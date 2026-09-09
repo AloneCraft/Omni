@@ -93,13 +93,13 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ResolveAutoFlightSpeed()
         {
-            LogicalScalar fallback = Parse("10");
-            LogicalScalar result = OmniNavigationMath.ResolveAutoFlightSpeed(
+            Omni.Logical.Scalar fallback = Parse("10");
+            Omni.Logical.Scalar result = OmniNavigationMath.ResolveAutoFlightSpeed(
                 Parse("1.16e6"), 10d, fallback);
-            AssertLogicalNear(result, 116000f, 1f);
+            AssertNear(result, 116000f, 1f);
 
             Assert.That(
-                OmniNavigationMath.ResolveAutoFlightSpeed(LogicalScalar.Zero, 10d, fallback),
+                OmniNavigationMath.ResolveAutoFlightSpeed(Omni.Logical.Scalar.Zero, 10d, fallback),
                 Is.EqualTo(fallback));
             Assert.That(
                 OmniNavigationMath.ResolveAutoFlightSpeed(Parse("-5"), 10d, fallback),
@@ -143,26 +143,26 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryResolveAbsolutePanDestination_IsIndependentOfDragEventSplitting()
         {
-            LogicalPosition3 startEye = new LogicalPosition3(new LogicalVector3(
+            Omni.Logical.Position3 startEye = new Omni.Logical.Position3(new Omni.Logical.Vector3(
                 Parse("1e12"), Parse("-2e12"), Parse("3e12")));
-            LogicalVector3 firstSample = new LogicalVector3(
-                Parse("10"), Parse("-5"), LogicalScalar.Zero);
-            LogicalVector3 finalSample = new LogicalVector3(
-                Parse("40"), Parse("-20"), LogicalScalar.Zero);
+            Omni.Logical.Vector3 firstSample = new Omni.Logical.Vector3(
+                Parse("10"), Parse("-5"), Omni.Logical.Scalar.Zero);
+            Omni.Logical.Vector3 finalSample = new Omni.Logical.Vector3(
+                Parse("40"), Parse("-20"), Omni.Logical.Scalar.Zero);
 
             Assert.That(
                 OmniNavigationMath.TryResolveAbsolutePanDestination(
-                    startEye, firstSample, out LogicalPosition3 afterFirstSample),
+                    startEye, firstSample, out Omni.Logical.Position3 afterFirstSample),
                 Is.True);
             Assert.That(
                 OmniNavigationMath.TryResolveAbsolutePanDestination(
-                    startEye, finalSample, out LogicalPosition3 afterFinalSample),
+                    startEye, finalSample, out Omni.Logical.Position3 afterFinalSample),
                 Is.True);
 
             Assert.That(afterFirstSample, Is.Not.EqualTo(afterFinalSample));
             Assert.That(
                 afterFinalSample,
-                Is.EqualTo(new LogicalPosition3(new LogicalVector3(
+                Is.EqualTo(new Omni.Logical.Position3(new Omni.Logical.Vector3(
                     Parse("1000000000040"),
                     Parse("-2000000000020"),
                     Parse("3e12")))));
@@ -218,8 +218,8 @@ namespace Omni.Editor.Manager.Tests
                 RadialMode.ThresholdLinearLog,
                 radialScale: 10f,
                 linearRadius: 10f);
-            LogicalVector3 startRelative = new LogicalVector3(
-                Parse("1e6"), LogicalScalar.Zero, LogicalScalar.Zero);
+            Omni.Logical.Vector3 startRelative = new Omni.Logical.Vector3(
+                Parse("1e6"), Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero);
 
             Assert.That(
                 curve.TryMap(startRelative, out Unity.Mathematics.float3 mappedStart),
@@ -229,7 +229,7 @@ namespace Omni.Editor.Manager.Tests
                     curve,
                     startRelative,
                     new Vector3(-1f, 0f, 0f),
-                    out LogicalVector3 resolvedRelative),
+                    out Omni.Logical.Vector3 resolvedRelative),
                 Is.True);
             Assert.That(
                 curve.TryMap(resolvedRelative, out Unity.Mathematics.float3 mappedResolved),
@@ -257,28 +257,28 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryResolveContinuousApproachDistance_MatchesWheelCurveAndIsReversible()
         {
-            LogicalScalar minimum = Parse("1e-6");
+            Omni.Logical.Scalar minimum = Parse("1e-6");
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    Parse("100"), 1d, ApproachStepRatio, minimum, out LogicalScalar eightyPixels),
+                    Parse("100"), 1d, ApproachStepRatio, minimum, out Omni.Logical.Scalar eightyPixels),
                 Is.True);
-            AssertLogicalNear(eightyPixels, 70f, 1e-3f);
+            AssertNear(eightyPixels, 70f, 1e-3f);
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    Parse("100"), 0.5d, ApproachStepRatio, minimum, out LogicalScalar fortyPixels),
+                    Parse("100"), 0.5d, ApproachStepRatio, minimum, out Omni.Logical.Scalar fortyPixels),
                 Is.True);
-            AssertLogicalNear(fortyPixels, Mathf.Sqrt(70f * 100f), 1e-3f);
+            AssertNear(fortyPixels, Mathf.Sqrt(70f * 100f), 1e-3f);
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    fortyPixels, -0.5d, ApproachStepRatio, minimum, out LogicalScalar restored),
+                    fortyPixels, -0.5d, ApproachStepRatio, minimum, out Omni.Logical.Scalar restored),
                 Is.True);
-            AssertLogicalNear(restored, 100f, 1e-2f);
+            AssertNear(restored, 100f, 1e-2f);
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    minimum, 1d, ApproachStepRatio, minimum, out LogicalScalar clamped),
+                    minimum, 1d, ApproachStepRatio, minimum, out Omni.Logical.Scalar clamped),
                 Is.True);
             Assert.That(clamped, Is.EqualTo(minimum));
         }
@@ -286,33 +286,33 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryResolveApproachDistance()
         {
-            LogicalScalar minimum = Parse("1e-6");
+            Omni.Logical.Scalar minimum = Parse("1e-6");
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    Parse("100"), 1, ApproachStepRatio, minimum, out LogicalScalar oneStep),
+                    Parse("100"), 1, ApproachStepRatio, minimum, out Omni.Logical.Scalar oneStep),
                 Is.True);
-            AssertLogicalNear(oneStep, 70f, 1e-3f);
+            AssertNear(oneStep, 70f, 1e-3f);
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    Parse("2.5e7"), 48, ApproachStepRatio, minimum, out LogicalScalar distant),
+                    Parse("2.5e7"), 48, ApproachStepRatio, minimum, out Omni.Logical.Scalar distant),
                 Is.True);
             Assert.That(distant < Parse("1"), Is.True);
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    Parse("100"), 5, ApproachStepRatio, minimum, out LogicalScalar approached),
+                    Parse("100"), 5, ApproachStepRatio, minimum, out Omni.Logical.Scalar approached),
                 Is.True);
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    approached, -5, ApproachStepRatio, minimum, out LogicalScalar receded),
+                    approached, -5, ApproachStepRatio, minimum, out Omni.Logical.Scalar receded),
                 Is.True);
-            AssertLogicalNear(receded, 100f, 1e-3f);
+            AssertNear(receded, 100f, 1e-3f);
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    Parse("1"), -50, ApproachStepRatio, minimum, out LogicalScalar farther),
+                    Parse("1"), -50, ApproachStepRatio, minimum, out Omni.Logical.Scalar farther),
                 Is.True);
             Assert.That(farther > Parse("1e6"), Is.True);
 
@@ -323,21 +323,21 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    Parse("-100"), -1, ApproachStepRatio, minimum, out LogicalScalar inside),
+                    Parse("-100"), -1, ApproachStepRatio, minimum, out Omni.Logical.Scalar inside),
                 Is.True);
-            AssertLogicalNear(inside, -70f, 1e-3f);
+            AssertNear(inside, -70f, 1e-3f);
 
-            LogicalScalar distance = Parse("-274000");
+            Omni.Logical.Scalar distance = Parse("-274000");
             bool crossedToOutside = false;
             for (int i = 0; i < 200 && !crossedToOutside; i++)
             {
                 Assert.That(
                     OmniNavigationMath.TryResolveApproachDistance(
-                        distance, -1, ApproachStepRatio, minimum, out LogicalScalar next),
+                        distance, -1, ApproachStepRatio, minimum, out Omni.Logical.Scalar next),
                     Is.True);
                 Assert.That(next > distance, Is.True);
                 distance = next;
-                crossedToOutside = distance > LogicalScalar.Zero;
+                crossedToOutside = distance > Omni.Logical.Scalar.Zero;
             }
 
             Assert.That(crossedToOutside, Is.True);
@@ -345,7 +345,7 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    LogicalScalar.Zero, -1, ApproachStepRatio, minimum, out LogicalScalar fromSurface),
+                    Omni.Logical.Scalar.Zero, -1, ApproachStepRatio, minimum, out Omni.Logical.Scalar fromSurface),
                 Is.True);
             Assert.That(fromSurface, Is.EqualTo(minimum));
 
@@ -359,40 +359,40 @@ namespace Omni.Editor.Manager.Tests
                 Is.False);
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    Parse("100"), 1, ApproachStepRatio, LogicalScalar.Zero, out _),
+                    Parse("100"), 1, ApproachStepRatio, Omni.Logical.Scalar.Zero, out _),
                 Is.False);
         }
 
         [Test]
         public void TryResolveCappedApproachDistance()
         {
-            LogicalScalar safeCeiling = Parse("250000");
+            Omni.Logical.Scalar safeCeiling = Parse("250000");
 
             Assert.That(
                 OmniNavigationMath.TryResolveCappedApproachDistance(
-                    Parse("100"), safeCeiling, out LogicalScalar uncapped, out LogicalScalar noExcess),
+                    Parse("100"), safeCeiling, out Omni.Logical.Scalar uncapped, out Omni.Logical.Scalar noExcess),
                 Is.True);
             Assert.That(uncapped, Is.EqualTo(Parse("100")));
-            Assert.That(noExcess, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(noExcess, Is.EqualTo(Omni.Logical.Scalar.Zero));
 
             Assert.That(
                 OmniNavigationMath.TryResolveCappedApproachDistance(
-                    safeCeiling, safeCeiling, out LogicalScalar atCeiling, out noExcess),
+                    safeCeiling, safeCeiling, out Omni.Logical.Scalar atCeiling, out noExcess),
                 Is.True);
             Assert.That(atCeiling, Is.EqualTo(safeCeiling));
-            Assert.That(noExcess, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(noExcess, Is.EqualTo(Omni.Logical.Scalar.Zero));
 
             Assert.That(
                 OmniNavigationMath.TryResolveCappedApproachDistance(
                     Parse("369215.5"), safeCeiling,
-                    out LogicalScalar capped, out LogicalScalar excess),
+                    out Omni.Logical.Scalar capped, out Omni.Logical.Scalar excess),
                 Is.True);
             Assert.That(capped, Is.EqualTo(safeCeiling));
             Assert.That(excess, Is.EqualTo(Parse("119215.5")));
 
             Assert.That(
                 OmniNavigationMath.TryResolveCappedApproachDistance(
-                    LogicalScalar.Zero, safeCeiling, out _, out _),
+                    Omni.Logical.Scalar.Zero, safeCeiling, out _, out _),
                 Is.False);
             Assert.That(
                 OmniNavigationMath.TryResolveCappedApproachDistance(
@@ -408,59 +408,59 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ResolveCameraDistancePrecisionCeiling()
         {
-            LogicalScalar step = Parse("0.00046");
-            LogicalScalar ceiling = OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(step);
+            Omni.Logical.Scalar step = Parse("0.00046");
+            Omni.Logical.Scalar ceiling = OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(step);
             Assert.That(ceiling < Parse("131072"), Is.True);
-            Assert.That(ceiling > LogicalScalar.Zero, Is.True);
+            Assert.That(ceiling > Omni.Logical.Scalar.Zero, Is.True);
 
             Assert.That(
                 OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(Parse("4.286")) >
                 Parse("100000"),
                 Is.True);
 
-            Assert.That(LogicalScalar.TryScaleByPowerOfTwo(step, 15, out LogicalScalar expected), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(step, 15, out Omni.Logical.Scalar expected), Is.True);
             Assert.That(ceiling, Is.EqualTo(expected));
             Assert.That(ceiling < Parse("16"), Is.True);
 
             Assert.That(
-                OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(LogicalScalar.Zero),
-                Is.EqualTo(LogicalScalar.MaxValue));
+                OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(Omni.Logical.Scalar.Zero),
+                Is.EqualTo(Omni.Logical.Scalar.MaxValue));
             Assert.That(
                 OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(Parse("-1")),
-                Is.EqualTo(LogicalScalar.MaxValue));
+                Is.EqualTo(Omni.Logical.Scalar.MaxValue));
         }
 
         [Test]
         public void ApproachCeilingComposition_MatchesReportedHugeSurfaceCase()
         {
-            LogicalScalar radius = Parse("131072");
-            LogicalScalar currentSurfaceDistance = Parse("0.00107");
-            LogicalScalar minimum = Parse("1e-6");
-            LogicalScalar safeCeiling = Parse("250000");
+            Omni.Logical.Scalar radius = Parse("131072");
+            Omni.Logical.Scalar currentSurfaceDistance = Parse("0.00107");
+            Omni.Logical.Scalar minimum = Parse("1e-6");
+            Omni.Logical.Scalar safeCeiling = Parse("250000");
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
                     currentSurfaceDistance, -1, ApproachStepRatio, minimum,
-                    out LogicalScalar newSurfaceDistance),
+                    out Omni.Logical.Scalar newSurfaceDistance),
                 Is.True);
             Assert.That(
-                LogicalScalar.TryAdd(newSurfaceDistance, radius, out LogicalScalar newTotalDistance),
+                Omni.Logical.Scalar.TryAdd(newSurfaceDistance, radius, out Omni.Logical.Scalar newTotalDistance),
                 Is.True);
-            LogicalScalar stepMagnitude = AbsoluteDifference(
+            Omni.Logical.Scalar stepMagnitude = AbsoluteDifference(
                 newSurfaceDistance, currentSurfaceDistance);
-            LogicalScalar precisionCeiling =
+            Omni.Logical.Scalar precisionCeiling =
                 OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(stepMagnitude);
-            LogicalScalar ceiling = precisionCeiling < safeCeiling ? precisionCeiling : safeCeiling;
+            Omni.Logical.Scalar ceiling = precisionCeiling < safeCeiling ? precisionCeiling : safeCeiling;
 
             Assert.That(
                 OmniNavigationMath.TryResolveCappedApproachDistance(
                     newTotalDistance, ceiling,
-                    out LogicalScalar cappedTotalDistance, out LogicalScalar pivotExcess),
+                    out Omni.Logical.Scalar cappedTotalDistance, out Omni.Logical.Scalar pivotExcess),
                 Is.True);
 
-            AssertLogicalNear(stepMagnitude, 0.00046f, 1e-5f);
+            AssertNear(stepMagnitude, 0.00046f, 1e-5f);
             Assert.That(
-                LogicalScalar.TryScaleByPowerOfTwo(radius, -23, out LogicalScalar priorFloatUlp),
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(radius, -23, out Omni.Logical.Scalar priorFloatUlp),
                 Is.True);
             Assert.That(stepMagnitude < priorFloatUlp, Is.True);
             Assert.That(precisionCeiling < safeCeiling, Is.True);
@@ -469,13 +469,13 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(pivotExcess > Parse("117964.8"), Is.True);
 
             Assert.That(
-                LogicalScalar.TryAdd(cappedTotalDistance, pivotExcess, out LogicalScalar reconstructed),
+                Omni.Logical.Scalar.TryAdd(cappedTotalDistance, pivotExcess, out Omni.Logical.Scalar reconstructed),
                 Is.True);
             Assert.That(reconstructed, Is.EqualTo(newTotalDistance));
             Assert.That(reconstructed > radius, Is.True);
 
             Assert.That(
-                LogicalScalar.TryScaleByPowerOfTwo(stepMagnitude, 15, out LogicalScalar expectedCeiling),
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(stepMagnitude, 15, out Omni.Logical.Scalar expectedCeiling),
                 Is.True);
             Assert.That(precisionCeiling, Is.EqualTo(expectedCeiling));
         }
@@ -483,61 +483,61 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ApproachCeilingComposition_NormalDistanceIsUnaffected()
         {
-            LogicalScalar radius = Parse("0.5");
-            LogicalScalar currentSurfaceDistance = Parse("9.5");
-            LogicalScalar minimum = Parse("1e-6");
-            LogicalScalar safeCeiling = Parse("250000");
+            Omni.Logical.Scalar radius = Parse("0.5");
+            Omni.Logical.Scalar currentSurfaceDistance = Parse("9.5");
+            Omni.Logical.Scalar minimum = Parse("1e-6");
+            Omni.Logical.Scalar safeCeiling = Parse("250000");
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
                     currentSurfaceDistance, -1, ApproachStepRatio, minimum,
-                    out LogicalScalar newSurfaceDistance),
+                    out Omni.Logical.Scalar newSurfaceDistance),
                 Is.True);
             Assert.That(
-                LogicalScalar.TryAdd(newSurfaceDistance, radius, out LogicalScalar newTotalDistance),
+                Omni.Logical.Scalar.TryAdd(newSurfaceDistance, radius, out Omni.Logical.Scalar newTotalDistance),
                 Is.True);
-            LogicalScalar stepMagnitude = AbsoluteDifference(
+            Omni.Logical.Scalar stepMagnitude = AbsoluteDifference(
                 newSurfaceDistance, currentSurfaceDistance);
-            LogicalScalar precisionCeiling =
+            Omni.Logical.Scalar precisionCeiling =
                 OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(stepMagnitude);
-            LogicalScalar ceiling = precisionCeiling < safeCeiling ? precisionCeiling : safeCeiling;
+            Omni.Logical.Scalar ceiling = precisionCeiling < safeCeiling ? precisionCeiling : safeCeiling;
 
             Assert.That(
                 OmniNavigationMath.TryResolveCappedApproachDistance(
                     newTotalDistance, ceiling,
-                    out LogicalScalar cappedTotalDistance, out LogicalScalar pivotExcess),
+                    out Omni.Logical.Scalar cappedTotalDistance, out Omni.Logical.Scalar pivotExcess),
                 Is.True);
 
             Assert.That(precisionCeiling > newTotalDistance, Is.True);
-            Assert.That(pivotExcess, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(pivotExcess, Is.EqualTo(Omni.Logical.Scalar.Zero));
             Assert.That(cappedTotalDistance, Is.EqualTo(newTotalDistance));
         }
 
         [Test]
         public void FrameCeilingComposition_MatchesReportedHugeSphereCase()
         {
-            LogicalScalar radius = Parse("262144");
-            LogicalScalar safeCeiling = Parse("250000");
+            Omni.Logical.Scalar radius = Parse("262144");
+            Omni.Logical.Scalar safeCeiling = Parse("250000");
             Assert.That(
-                LogicalScalar.TryMultiply(radius, Parse("1.2"), out LogicalScalar desiredTotalDistance),
+                Omni.Logical.Scalar.TryMultiply(radius, Parse("1.2"), out Omni.Logical.Scalar desiredTotalDistance),
                 Is.True);
 
             Assert.That(
                 OmniNavigationMath.TryResolveCappedApproachDistance(
                     desiredTotalDistance, safeCeiling,
-                    out LogicalScalar cappedTotalDistance, out LogicalScalar pivotExcess),
+                    out Omni.Logical.Scalar cappedTotalDistance, out Omni.Logical.Scalar pivotExcess),
                 Is.True);
 
             Assert.That(desiredTotalDistance > safeCeiling, Is.True);
             Assert.That(safeCeiling < radius, Is.True);
             Assert.That(cappedTotalDistance, Is.EqualTo(safeCeiling));
             Assert.That(
-                LogicalScalar.TrySubtract(
-                    desiredTotalDistance, safeCeiling, out LogicalScalar expectedExcess),
+                Omni.Logical.Scalar.TrySubtract(
+                    desiredTotalDistance, safeCeiling, out Omni.Logical.Scalar expectedExcess),
                 Is.True);
             Assert.That(pivotExcess, Is.EqualTo(expectedExcess));
             Assert.That(
-                LogicalScalar.TryAdd(cappedTotalDistance, pivotExcess, out LogicalScalar reconstructed),
+                Omni.Logical.Scalar.TryAdd(cappedTotalDistance, pivotExcess, out Omni.Logical.Scalar reconstructed),
                 Is.True);
             Assert.That(reconstructed, Is.EqualTo(desiredTotalDistance));
             Assert.That(reconstructed > radius, Is.True);
@@ -546,20 +546,20 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void FrameCeilingComposition_SmallSphereIsUnaffected()
         {
-            LogicalScalar radius = Parse("131072");
-            LogicalScalar safeCeiling = Parse("250000");
+            Omni.Logical.Scalar radius = Parse("131072");
+            Omni.Logical.Scalar safeCeiling = Parse("250000");
             Assert.That(
-                LogicalScalar.TryMultiply(radius, Parse("1.2"), out LogicalScalar desiredTotalDistance),
+                Omni.Logical.Scalar.TryMultiply(radius, Parse("1.2"), out Omni.Logical.Scalar desiredTotalDistance),
                 Is.True);
 
             Assert.That(
                 OmniNavigationMath.TryResolveCappedApproachDistance(
                     desiredTotalDistance, safeCeiling,
-                    out LogicalScalar cappedTotalDistance, out LogicalScalar pivotExcess),
+                    out Omni.Logical.Scalar cappedTotalDistance, out Omni.Logical.Scalar pivotExcess),
                 Is.True);
 
             Assert.That(desiredTotalDistance < safeCeiling, Is.True);
-            Assert.That(pivotExcess, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(pivotExcess, Is.EqualTo(Omni.Logical.Scalar.Zero));
             Assert.That(cappedTotalDistance, Is.EqualTo(desiredTotalDistance));
         }
 
@@ -843,7 +843,7 @@ namespace Omni.Editor.Manager.Tests
                 "Installed Unity must support cancelling only the pending Scene View menu.");
 
             string handlerBody = driverSource.Substring(handler);
-            StringAssert.Contains("TryMoveLogicalCamera", handlerBody);
+            StringAssert.Contains("TryMoveCamera", handlerBody);
             StringAssert.Contains("TryApplyTrackballOrbitAroundTarget", handlerBody);
             StringAssert.Contains(
                 "current.Use()", handlerBody,
@@ -862,39 +862,39 @@ namespace Omni.Editor.Manager.Tests
                 "Omni/Editor/SceneViewNavigation/OmniSpaceLookDriver.cs"));
 
             StringAssert.Contains(
-                "OmniSpaceLookDriver.NotifyLogicalTranslation(sceneView, translation)",
+                "OmniSpaceLookDriver.NotifyTranslation(sceneView, translation)",
                 freeFlightSource,
                 "Free-flight translation must rebase the delayed RMB-look origin.");
             StringAssert.Contains(
-                "TryRebaseForLogicalTranslation", spaceLookSource,
+                "TryRebaseForTranslation", spaceLookSource,
                 "Delayed RMB look must not restore the mouse-down StartEye after free-flight movement.");
         }
 
         [Test]
-        public void SpaceLookTranslationRebase_PreservesExactLogicalDisplacement()
+        public void SpaceLookTranslationRebase_PreservesExactDisplacement()
         {
-            LogicalPosition3 originEye = new LogicalPosition3(new LogicalVector3(
+            Omni.Logical.Position3 originEye = new Omni.Logical.Position3(new Omni.Logical.Vector3(
                 Parse("1e20"), Parse("-2e20"), Parse("3e20")));
-            LogicalPosition3 originFocus = new LogicalPosition3(new LogicalVector3(
+            Omni.Logical.Position3 originFocus = new Omni.Logical.Position3(new Omni.Logical.Vector3(
                 Parse("1e20"), Parse("-2e20"), Parse("3.000000000000001e20")));
-            LogicalVector3 translation = new LogicalVector3(
+            Omni.Logical.Vector3 translation = new Omni.Logical.Vector3(
                 Parse("125"), Parse("-250"), Parse("500"));
 
             Assert.That(
-                OmniSpaceLookDriver.TryRebaseForLogicalTranslation(
+                OmniSpaceLookDriver.TryRebaseForTranslation(
                     originEye,
                     originFocus,
                     translation,
-                    out LogicalPosition3 rebasedEye,
-                    out LogicalPosition3 rebasedFocus),
+                    out Omni.Logical.Position3 rebasedEye,
+                    out Omni.Logical.Position3 rebasedFocus),
                 Is.True);
             Assert.That(
-                LogicalPosition3.TryDifference(
-                    rebasedEye, originEye, out LogicalVector3 eyeDelta),
+                Omni.Logical.Position3.TryDifference(
+                    rebasedEye, originEye, out Omni.Logical.Vector3 eyeDelta),
                 Is.True);
             Assert.That(
-                LogicalPosition3.TryDifference(
-                    rebasedFocus, originFocus, out LogicalVector3 focusDelta),
+                Omni.Logical.Position3.TryDifference(
+                    rebasedFocus, originFocus, out Omni.Logical.Vector3 focusDelta),
                 Is.True);
             Assert.That(eyeDelta, Is.EqualTo(translation));
             Assert.That(focusDelta, Is.EqualTo(translation));
@@ -1133,20 +1133,20 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private static LogicalScalar Parse(string text)
+        private static Omni.Logical.Scalar Parse(string text)
         {
-            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar value), Is.True, text);
+            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True, text);
             return value;
         }
 
-        private static LogicalScalar AbsoluteDifference(
-            in LogicalScalar left,
-            in LogicalScalar right)
+        private static Omni.Logical.Scalar AbsoluteDifference(
+            in Omni.Logical.Scalar left,
+            in Omni.Logical.Scalar right)
         {
-            Assert.That(LogicalScalar.TrySubtract(left, right, out LogicalScalar difference), Is.True);
-            if (difference < LogicalScalar.Zero)
+            Assert.That(Omni.Logical.Scalar.TrySubtract(left, right, out Omni.Logical.Scalar difference), Is.True);
+            if (difference < Omni.Logical.Scalar.Zero)
             {
-                Assert.That(LogicalScalar.TryNegate(difference, out difference), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryNegate(difference, out difference), Is.True);
             }
 
             return difference;
@@ -1174,8 +1174,8 @@ namespace Omni.Editor.Manager.Tests
                 scenarioId + " up");
         }
 
-        private static void AssertLogicalNear(
-            in LogicalScalar value,
+        private static void AssertNear(
+            in Omni.Logical.Scalar value,
             float expected,
             float tolerance)
         {

@@ -1,5 +1,4 @@
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using Unity.Mathematics;
@@ -36,10 +35,10 @@ namespace Omni.Editor.Diagnostics
             view.orthographic = false;
             view.size = 20f;
             OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, true);
-            SceneViewLogicalViewportController.ResolveRenderContext(view.camera);
+            Omni.Logical.SceneViewViewportController.ResolveRenderContext(view.camera);
             Vector3 position = marker.transform.position;
-            if (LogicalPosition3.TryFromFloat3(new float3(position.x, position.y, position.z), out var eye))
-                SceneViewLogicalViewportController.TryMoveLogicalCamera(view, eye, marker.transform.rotation);
+            if (Omni.Logical.Position3.TryFromFloat3(new float3(position.x, position.y, position.z), out var eye))
+                Omni.Logical.SceneViewViewportController.TryMoveCamera(view, eye, marker.transform.rotation);
             view.Focus();
             view.Repaint();
         }

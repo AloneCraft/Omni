@@ -23,7 +23,7 @@ namespace Omni.Editor.Manager.Tests
         private bool m_DisableCullingSaved;
         private bool m_HasCullingDebug;
         private System.Func<Camera, RadialWarpSource> m_DriverProvider;
-        private System.Func<Camera, SceneViewLogicalRenderContext> m_ContextProvider;
+        private System.Func<Camera, Omni.Logical.SceneViewRenderContext> m_ContextProvider;
         private System.Func<Camera, float> m_AdditionalProjectionFarRequirementProvider;
 
         /// <summary>
@@ -34,25 +34,25 @@ namespace Omni.Editor.Manager.Tests
         public void SetUp()
         {
             m_DriverProvider = RadialGlobalRenderSystem.SceneViewDriverProvider;
-            m_ContextProvider = RadialGlobalRenderSystem.SceneViewLogicalContextProvider;
+            m_ContextProvider = RadialGlobalRenderSystem.SceneViewContextProvider;
             m_AdditionalProjectionFarRequirementProvider =
                 RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider;
             m_WarpEnabledSaved = RadialGlobalRenderSystem.WarpEnabled;
             m_HasWarpEnabled = true;
-            m_UseCullingSaved = OmniCullingDebug.UseCulling;
-            m_DisableCullingSaved = OmniCullingDebug.DisableCulling;
+            m_UseCullingSaved = Omni.Logical.OmniCullingDebug.UseCulling;
+            m_DisableCullingSaved = Omni.Logical.OmniCullingDebug.DisableCulling;
             m_HasCullingDebug = true;
 
             RadialGlobalRenderSystem.WarpEnabled = true;
-            OmniCullingDebug.UseCulling = true;
-            OmniCullingDebug.DisableCulling = false;
+            Omni.Logical.OmniCullingDebug.UseCulling = true;
+            Omni.Logical.OmniCullingDebug.DisableCulling = false;
         }
 
         [TearDown]
         public void TearDown()
         {
             RadialGlobalRenderSystem.SceneViewDriverProvider = m_DriverProvider;
-            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = m_ContextProvider;
+            RadialGlobalRenderSystem.SceneViewContextProvider = m_ContextProvider;
             RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
                 m_AdditionalProjectionFarRequirementProvider;
             RadialGlobalRenderSystem.RestoreAllCameraOverrides();
@@ -68,8 +68,8 @@ namespace Omni.Editor.Manager.Tests
 
             if (m_HasCullingDebug)
             {
-                OmniCullingDebug.UseCulling = m_UseCullingSaved;
-                OmniCullingDebug.DisableCulling = m_DisableCullingSaved;
+                Omni.Logical.OmniCullingDebug.UseCulling = m_UseCullingSaved;
+                Omni.Logical.OmniCullingDebug.DisableCulling = m_DisableCullingSaved;
             }
 
             if (m_HasWarpEnabled)
@@ -112,8 +112,8 @@ namespace Omni.Editor.Manager.Tests
                 Quaternion.Euler(8f, -24f, 0f));
             RadialGlobalRenderSystem.SceneViewDriverProvider =
                 _ => RadialWarpSource.SelfCentered(driver, applyShellCulling: false);
-            RadialGlobalRenderSystem.SceneViewLogicalContextProvider =
-                _ => SceneViewLogicalRenderContext.None;
+            RadialGlobalRenderSystem.SceneViewContextProvider =
+                _ => Omni.Logical.SceneViewRenderContext.None;
 
             AssertApplyUsesUnityStandardCullingAndRestores(selfCentered);
         }
@@ -129,13 +129,13 @@ namespace Omni.Editor.Manager.Tests
             observer.transform.position += new Vector3(150f, -40f, 85f);
             observer.transform.rotation = Quaternion.Euler(12f, 37f, 0f);
             RadialGlobalRenderSystem.SceneViewDriverProvider = _ => RadialWarpSource.Observer(driver);
-            RadialGlobalRenderSystem.SceneViewLogicalContextProvider =
-                _ => SceneViewLogicalRenderContext.None;
+            RadialGlobalRenderSystem.SceneViewContextProvider =
+                _ => Omni.Logical.SceneViewRenderContext.None;
 
             AssertApplyUsesUnityStandardCullingAndRestores(observer);
         }
         [Test]
-        public void SceneViewLogicalContext_UsesStandardCullingAndCanTryGetCullingParameters()
+        public void SceneViewContext_UsesStandardCullingAndCanTryGetCullingParameters()
         {
             Camera sceneLikeCamera = CreateOwnerDriverAndCamera(
                 out RadialCamera driver,
@@ -144,12 +144,12 @@ namespace Omni.Editor.Manager.Tests
                 autoRadialScale: false);
             ConfigureNonLinearProjection(driver);
 
-            LogicalScalar.TryFromFloat(0f, out LogicalScalar pivotValue);
-            var context = new SceneViewLogicalRenderContext(
-                new LogicalPosition3(new LogicalVector3(pivotValue, pivotValue, pivotValue)),
+            Omni.Logical.Scalar.TryFromFloat(0f, out Omni.Logical.Scalar pivotValue);
+            var context = new Omni.Logical.SceneViewRenderContext(
+                new Omni.Logical.Position3(new Omni.Logical.Vector3(pivotValue, pivotValue, pivotValue)),
                 Vector3.zero,
                 false);
-            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = _ => context;
+            RadialGlobalRenderSystem.SceneViewContextProvider = _ => context;
             RadialGlobalRenderSystem.SceneViewDriverProvider = _ => RadialWarpSource.Owner(driver);
 
             AssertApplyUsesUnityStandardCullingAndRestores(sceneLikeCamera);
@@ -389,11 +389,11 @@ namespace Omni.Editor.Manager.Tests
 
             RadialGlobalRenderSystem.SceneViewDriverProvider =
                 _ => RadialWarpSource.None;
-            RadialGlobalRenderSystem.SceneViewLogicalContextProvider =
-                _ => SceneViewLogicalRenderContext.None;
+            RadialGlobalRenderSystem.SceneViewContextProvider =
+                _ => Omni.Logical.SceneViewRenderContext.None;
             RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
                 candidate => candidate == camera ? 20000.0f : 0.0f;
-            OmniCullingDebug.DisableCulling = false;
+            Omni.Logical.OmniCullingDebug.DisableCulling = false;
 
             RadialGlobalRenderSystem.ApplyForCamera(camera);
 
@@ -402,9 +402,9 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(20000.0f).Within(0.01f),
                 "Renderer boundsが0件でも、Editor補助描画自身のfar要件を共通Camera投影へ反映する必要があります。");
             Assert.That(
-                OmniCullingDebug.TryGetPendingProjectionClip(
+                Omni.Logical.OmniCullingDebug.TryGetPendingProjectionClip(
                     camera,
-                    out OmniProjectionClip projectionClip),
+                    out Omni.Logical.OmniProjectionClip projectionClip),
                 Is.True);
             Assert.That(projectionClip.NeededFar, Is.EqualTo(20000.0f).Within(0.01f));
             Assert.That(projectionClip.Overridden, Is.True);
@@ -450,7 +450,7 @@ namespace Omni.Editor.Manager.Tests
             driver.autoRadialScale = autoRadialScale;
             driver.linearRadius = linearRadius;
             driver.octaveStep = 1f;
-            Assert.That(LogicalScalar.TryParse(logicalNear, out LogicalScalar parsed), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse(logicalNear, out Omni.Logical.Scalar parsed), Is.True);
             driver.nearClip = parsed;
             driver.farClip = RadialCamera.DefaultFarClip;
             return camera;
@@ -574,7 +574,7 @@ namespace Omni.Editor.Manager.Tests
                 "非一様scale/shearもshared camera packetを利用できる必要があります。");
 
             MeshRenderer logical = CreateMeshRenderer("Fallback_Logical", mesh, opaque);
-            logical.gameObject.AddComponent<LogicalTransform>();
+            logical.gameObject.AddComponent<Omni.Logical.Transform>();
             Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformCandidate(logical), Is.False);
 
             MeshRenderer rigid = CreateMeshRenderer("Fallback_Rigid", mesh, opaque);
@@ -729,7 +729,7 @@ namespace Omni.Editor.Manager.Tests
             renderer.localBounds = original;
 
             Bounds nativeWorldBounds = renderer.bounds;
-            float coverageExtent = LogicalPhysicalSafety.Limit + 8f;
+            float coverageExtent = Omni.Logical.PhysicalSafety.Limit + 8f;
             Assert.That(
                 RadialGlobalRenderSystem.TryBuildSharedFailOpenWorldBounds(
                     coverageExtent, out Bounds sharedBounds),
@@ -742,7 +742,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(renderer.localBounds, Is.EqualTo(original),
                 "opaque fast-pathの永続world BoundsはlocalBoundsを変更してはいけません。");
             Assert.That(renderer.bounds, Is.EqualTo(sharedBounds));
-            AssertWorldExtentsContain(renderer.bounds.extents, LogicalPhysicalSafety.Limit);
+            AssertWorldExtentsContain(renderer.bounds.extents, Omni.Logical.PhysicalSafety.Limit);
 
             parent.transform.rotation = Quaternion.Euler(71f, -13f, 101f);
             renderer.transform.localRotation = Quaternion.Euler(-23f, 83f, 7f);
@@ -832,7 +832,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.False,
                 "20kmの対象はRadial viewでもprecise経路である必要があります。");
             Assert.That(
-                LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer),
+                Omni.Logical.RenderProxyRegistry.IsCullingBoundsOverridden(renderer),
                 Is.True,
                 "Indexed BoundsからLogical Proxyへ所有権を移した実際のCamera経路を再現します。");
 
@@ -843,15 +843,15 @@ namespace Omni.Editor.Manager.Tests
             standardCamera.farClipPlane = 10000f;
             System.Func<Camera, RadialWarpSource> savedDriver =
                 RadialGlobalRenderSystem.SceneViewDriverProvider;
-            System.Func<Camera, SceneViewLogicalRenderContext> savedContext =
-                RadialGlobalRenderSystem.SceneViewLogicalContextProvider;
-            bool savedDisableCulling = OmniCullingDebug.DisableCulling;
+            System.Func<Camera, Omni.Logical.SceneViewRenderContext> savedContext =
+                RadialGlobalRenderSystem.SceneViewContextProvider;
+            bool savedDisableCulling = Omni.Logical.OmniCullingDebug.DisableCulling;
             try
             {
                 RadialGlobalRenderSystem.SceneViewDriverProvider = _ => RadialWarpSource.None;
-                RadialGlobalRenderSystem.SceneViewLogicalContextProvider =
-                    _ => SceneViewLogicalRenderContext.None;
-                OmniCullingDebug.DisableCulling = true;
+                RadialGlobalRenderSystem.SceneViewContextProvider =
+                    _ => Omni.Logical.SceneViewRenderContext.None;
+                Omni.Logical.OmniCullingDebug.DisableCulling = true;
 
                 Assert.That(
                     RadialGlobalRenderSystem.TryGetRadialIdentityFarRequirement(
@@ -865,7 +865,7 @@ namespace Omni.Editor.Manager.Tests
                 RadialGlobalRenderSystem.ApplyForCamera(standardCamera);
 
                 Assert.That(
-                    LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer),
+                    Omni.Logical.RenderProxyRegistry.IsCullingBoundsOverridden(renderer),
                     Is.False,
                     "driverなし恒等表示はRadial用custom Boundsを保持してはいけません。");
                 Assert.That(
@@ -891,8 +891,8 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 RadialGlobalRenderSystem.SceneViewDriverProvider = savedDriver;
-                RadialGlobalRenderSystem.SceneViewLogicalContextProvider = savedContext;
-                OmniCullingDebug.DisableCulling = savedDisableCulling;
+                RadialGlobalRenderSystem.SceneViewContextProvider = savedContext;
+                Omni.Logical.OmniCullingDebug.DisableCulling = savedDisableCulling;
             }
         }
 
@@ -904,23 +904,23 @@ namespace Omni.Editor.Manager.Tests
             renderer.transform.position = new Vector3(0f, 0f, 100f);
             Camera radialCamera =
                 CreateOwnerCamera("Refresh_StaleProxy_Camera", linearRadius: 10f);
-            LogicalPhysicalSafetyMode savedMode = LogicalPhysicalSafety.Mode;
+            Omni.Logical.PhysicalSafetyMode savedMode = Omni.Logical.PhysicalSafety.Mode;
             try
             {
-                LogicalPhysicalSafety.Mode = LogicalPhysicalSafetyMode.ForceProxy;
+                Omni.Logical.PhysicalSafety.Mode = Omni.Logical.PhysicalSafetyMode.ForceProxy;
                 Assert.That(
-                    LogicalRenderPose.TryResolve(
-                        renderer.transform, out LogicalRenderPose pose),
+                    Omni.Logical.RenderPose.TryResolve(
+                        renderer.transform, out Omni.Logical.RenderPose pose),
                     Is.True);
                 Assert.That(
-                    LogicalRenderProxyRegistry.TryPrepare(
+                    Omni.Logical.RenderProxyRegistry.TryPrepare(
                         renderer, radialCamera, in pose, out _, out _),
                     Is.True);
                 Assert.That(
-                    LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer),
+                    Omni.Logical.RenderProxyRegistry.IsCullingBoundsOverridden(renderer),
                     Is.True);
 
-                LogicalPhysicalSafety.Mode = LogicalPhysicalSafetyMode.Auto;
+                Omni.Logical.PhysicalSafety.Mode = Omni.Logical.PhysicalSafetyMode.Auto;
                 Assert.That(
                     RadialGlobalRenderSystem.IsFastUnityTransformCandidate(renderer),
                     Is.False,
@@ -929,7 +929,7 @@ namespace Omni.Editor.Manager.Tests
                 RadialGlobalRenderSystem.RefreshTargets();
 
                 Assert.That(
-                    LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer),
+                    Omni.Logical.RenderProxyRegistry.IsCullingBoundsOverridden(renderer),
                     Is.False,
                     "dirty再収集は前Cameraの一時Proxy Boundsをnativeへ戻す必要があります。");
                 Assert.That(
@@ -946,7 +946,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
-                LogicalPhysicalSafety.Mode = savedMode;
+                Omni.Logical.PhysicalSafety.Mode = savedMode;
             }
         }
 
@@ -1042,7 +1042,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(representative.bounds, Is.Not.EqualTo(representativeNativeWorldBounds));
             Assert.That(
                 representative.bounds.Contains(
-                    Vector3.one * (LogicalPhysicalSafety.Limit - 1f)),
+                    Vector3.one * (Omni.Logical.PhysicalSafety.Limit - 1f)),
                 Is.True);
 
             RadialGlobalRenderSystem.WarpEnabled = false;
@@ -1163,21 +1163,21 @@ namespace Omni.Editor.Manager.Tests
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.ApplyForCamera(camera);
             long searchesAfterRefresh = RadialGlobalRenderSystem.PoseProviderSearchCount;
-            SceneViewLogicalRenderContext context = default;
+            Omni.Logical.SceneViewRenderContext context = default;
 
             Assert.That(
-                RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
+                RadialGlobalRenderSystem.TryResolveRenderPose(
                     renderer, camera, in context, out _),
                 Is.True);
             Assert.That(
-                RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
+                RadialGlobalRenderSystem.TryResolveRenderPose(
                     renderer, camera, in context, out _),
                 Is.True);
             Assert.That(RadialGlobalRenderSystem.PoseProviderSearchCount, Is.EqualTo(searchesAfterRefresh));
             Assert.That(RadialGlobalRenderSystem.NegativePoseProviderTargetCount, Is.GreaterThan(0));
         }
         [Test]
-        public void CameraIndependentLogicalState_ReusesPoseAndSafetyAcrossCameras()
+        public void CameraIndependentState_ReusesPoseAndSafetyAcrossCameras()
         {
             Material transparent = CreateRadialMaterial();
             transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
@@ -1185,11 +1185,11 @@ namespace Omni.Editor.Manager.Tests
                 CreateMeshRenderer("Precise_SharedLogicalState", CreateMesh(), transparent);
             Camera cameraA = CreateOwnerCamera("Precise_SharedState_A", linearRadius: 10f);
             Camera cameraB = CreateOwnerCamera("Precise_SharedState_B", linearRadius: 20f);
-            SceneViewLogicalRenderContext context = default;
+            Omni.Logical.SceneViewRenderContext context = default;
             var before = RadialGlobalRenderSystem.CameraIndependentRenderStateCacheWork;
 
             Assert.That(
-                RadialGlobalRenderSystem.TryResolveLogicalRenderState(
+                RadialGlobalRenderSystem.TryResolveRenderState(
                     renderer,cameraA,in context,out _,out _,out bool firstSafety),
                 Is.True);
             var afterFirst = RadialGlobalRenderSystem.CameraIndependentRenderStateCacheWork;
@@ -1197,7 +1197,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(afterFirst.Misses, Is.EqualTo(before.Misses + 1));
 
             Assert.That(
-                RadialGlobalRenderSystem.TryResolveLogicalRenderState(
+                RadialGlobalRenderSystem.TryResolveRenderState(
                     renderer,cameraB,in context,out _,out _,out bool secondSafety),
                 Is.True);
             var afterSecond = RadialGlobalRenderSystem.CameraIndependentRenderStateCacheWork;
@@ -1207,7 +1207,7 @@ namespace Omni.Editor.Manager.Tests
 
             renderer.transform.position += Vector3.right;
             Assert.That(
-                RadialGlobalRenderSystem.TryResolveLogicalRenderState(
+                RadialGlobalRenderSystem.TryResolveRenderState(
                     renderer,cameraB,in context,out _,out _,out _),
                 Is.True);
             var afterMove = RadialGlobalRenderSystem.CameraIndependentRenderStateCacheWork;
@@ -1223,13 +1223,13 @@ namespace Omni.Editor.Manager.Tests
             MeshRenderer renderer =
                 CreateMeshRenderer("Precise_BasisResident", CreateMesh(), transparent);
             Assert.That(
-                LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose firstPose),
+                Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose firstPose),
                 Is.True);
 
             var before = RadialGlobalRenderSystem.RadialBasisResidentCacheWork;
             Assert.That(
                 RadialGlobalRenderSystem.TryGetRadialBasisResident(
-                    renderer, in firstPose, out RadialTransformBasisPacket firstPacket),
+                    renderer, in firstPose, out Omni.Rendering.Radial.BasisPacket firstPacket),
                 Is.True);
             var first = RadialGlobalRenderSystem.RadialBasisResidentCacheWork;
             Assert.That(first.Misses, Is.EqualTo(before.Misses + 1));
@@ -1237,7 +1237,7 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 RadialGlobalRenderSystem.TryGetRadialBasisResident(
-                    renderer, in firstPose, out RadialTransformBasisPacket reusedPacket),
+                    renderer, in firstPose, out Omni.Rendering.Radial.BasisPacket reusedPacket),
                 Is.True);
             var second = RadialGlobalRenderSystem.RadialBasisResidentCacheWork;
             Assert.That(second.Hits, Is.EqualTo(first.Hits + 1));
@@ -1246,11 +1246,11 @@ namespace Omni.Editor.Manager.Tests
 
             renderer.transform.rotation = Quaternion.Euler(13f, 27f, -9f);
             Assert.That(
-                LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose changedPose),
+                Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose changedPose),
                 Is.True);
             Assert.That(
                 RadialGlobalRenderSystem.TryGetRadialBasisResident(
-                    renderer, in changedPose, out RadialTransformBasisPacket changedPacket),
+                    renderer, in changedPose, out Omni.Rendering.Radial.BasisPacket changedPacket),
                 Is.True);
             var changed = RadialGlobalRenderSystem.RadialBasisResidentCacheWork;
             Assert.That(changed.Misses, Is.EqualTo(second.Misses + 1));
@@ -1267,7 +1267,7 @@ namespace Omni.Editor.Manager.Tests
             MeshRenderer renderer =
                 CreateMeshRenderer("Precise_BasisResident_Disabled", CreateMesh(), transparent);
             Assert.That(
-                LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose pose),
+                Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose),
                 Is.True);
             RadialGlobalRenderSystem.SetPreciseBasisResidentCacheEnabledForDebug(false);
 
@@ -1358,7 +1358,7 @@ namespace Omni.Editor.Manager.Tests
                 new Vector3(100f, -200f, 300f), Quaternion.Euler(19f, 41f, 7f));
             Bounds originalLocal = renderer.localBounds;
             Bounds nativeWorld = renderer.bounds;
-            float coverageExtent = LogicalPhysicalSafety.Limit + 8f;
+            float coverageExtent = Omni.Logical.PhysicalSafety.Limit + 8f;
             Assert.That(
                 RadialGlobalRenderSystem.TryBuildSharedFailOpenWorldBounds(
                     coverageExtent, out Bounds world),
@@ -1366,7 +1366,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 RadialRendererBoundsRegistry.TryApplySharedFailOpen(renderer, in world),
                 Is.True);
-            float limit = LogicalPhysicalSafety.Limit - 1f;
+            float limit = Omni.Logical.PhysicalSafety.Limit - 1f;
             Assert.That(IsFinite(world.center), Is.True);
             Assert.That(IsFinite(world.extents), Is.True);
             Assert.That(world.Contains(new Vector3(limit, limit, limit)), Is.True);
@@ -1414,7 +1414,7 @@ namespace Omni.Editor.Manager.Tests
                     out Bounds resetWorld),
                 Is.True);
             Assert.That(resetWorld.extents.x,
-                Is.EqualTo(LogicalPhysicalSafety.Limit + 8f).Within(0.001f),
+                Is.EqualTo(Omni.Logical.PhysicalSafety.Limit + 8f).Within(0.001f),
                 "遠距離Cameraが拡張したcoverageを次Sceneへ持ち越してはいけません。");
         }
 
@@ -1443,14 +1443,14 @@ namespace Omni.Editor.Manager.Tests
         {
             MeshRenderer renderer =
                 CreateMeshRenderer("Fast_CustomBoundsCenter", CreateMesh(), CreateRadialMaterial());
-            float safeOffset = LogicalPhysicalSafety.Limit * 0.25f;
+            float safeOffset = Omni.Logical.PhysicalSafety.Limit * 0.25f;
             Bounds source = new Bounds(
                 new Vector3(safeOffset, -safeOffset * 0.5f, safeOffset * 0.125f),
                 new Vector3(2f, 4f, 6f));
             renderer.localBounds = source;
 
             Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformCandidate(renderer), Is.True);
-            float coverageExtent = LogicalPhysicalSafety.Limit + 8f;
+            float coverageExtent = Omni.Logical.PhysicalSafety.Limit + 8f;
             Assert.That(
                 RadialGlobalRenderSystem.TryBuildSharedFailOpenWorldBounds(
                     coverageExtent, out Bounds world),
@@ -1460,14 +1460,14 @@ namespace Omni.Editor.Manager.Tests
                 Is.True);
             Assert.That(renderer.localBounds, Is.EqualTo(source),
                 "persistent world Boundsは安全性判定に使ったcustom local正本を変更してはいけません。");
-            float limit = LogicalPhysicalSafety.Limit - 1f;
+            float limit = Omni.Logical.PhysicalSafety.Limit - 1f;
             Assert.That(world.Contains(new Vector3(limit, limit, limit)), Is.True);
             Assert.That(world.Contains(new Vector3(-limit, -limit, -limit)), Is.True);
             RadialRendererBoundsRegistry.RestoreSharedFailOpen(renderer);
             Assert.That(renderer.localBounds, Is.EqualTo(source));
 
             renderer.localBounds = new Bounds(
-                Vector3.one * (LogicalPhysicalSafety.Limit * 4f), Vector3.one);
+                Vector3.one * (Omni.Logical.PhysicalSafety.Limit * 4f), Vector3.one);
             Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformCandidate(renderer), Is.False,
                 "生成中心と異なるmesh.boundsだけを検証してsafe判定してはいけません。");
             Assert.That(
@@ -1500,9 +1500,9 @@ namespace Omni.Editor.Manager.Tests
             string global = System.IO.File.ReadAllText(System.IO.Path.Combine(
                 root, "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs"));
             string proxy = System.IO.File.ReadAllText(System.IO.Path.Combine(
-                root, "Assets/Omni/Runtime/Render/LogicalRenderProxyRegistry.cs"));
+                root, "Assets/Omni/Runtime/Render/Logical/RenderProxyRegistry.cs"));
             int begin = global.IndexOf("private static void OnBeginCameraRenderingCore", System.StringComparison.Ordinal);
-            int end = global.IndexOf("private static void ApplyLogicalMaterialCompatibility", begin, System.StringComparison.Ordinal);
+            int end = global.IndexOf("private static void ApplyMaterialCompatibility", begin, System.StringComparison.Ordinal);
             Assert.That(begin, Is.GreaterThanOrEqualTo(0));
             Assert.That(end, Is.GreaterThan(begin));
             string hotPath = global.Substring(begin, end - begin);
@@ -1543,7 +1543,7 @@ namespace Omni.Editor.Manager.Tests
                 preciseLoop,
                 System.StringComparison.Ordinal);
             int precisePoseResolve = hotPath.IndexOf(
-                "TryResolveLogicalRenderState",
+                "TryResolveRenderState",
                 preciseLoop,
                 System.StringComparison.Ordinal);
             Assert.That(preciseLayerGate, Is.GreaterThan(preciseLoop));
@@ -1553,14 +1553,14 @@ namespace Omni.Editor.Manager.Tests
                 "複数CameraでCamera非依存の安全性評価を再実行してはいけません。");
 
             int compatibilityBegin = global.IndexOf(
-                "private static void ApplyLogicalMaterialCompatibility",
+                "private static void ApplyMaterialCompatibility",
                 System.StringComparison.Ordinal);
             int rendererHideBegin = global.IndexOf(
-                "private static bool HideLogicalRendererForCamera(",
+                "private static bool HideRendererForCamera(",
                 compatibilityBegin,
                 System.StringComparison.Ordinal);
             int terrainHideBegin = global.IndexOf(
-                "private static bool HideLogicalTerrainForCamera(",
+                "private static bool HideTerrainForCamera(",
                 rendererHideBegin,
                 System.StringComparison.Ordinal);
             int compatibilityEnd = global.IndexOf(

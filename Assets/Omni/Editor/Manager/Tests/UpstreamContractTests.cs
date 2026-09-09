@@ -98,7 +98,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void RadialVertexHooks_UsesLogicalCameraRelativeWarpContract()
+        public void RadialVertexHooks_UsesCameraRelativeWarpContract()
         {
             string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl");
 
@@ -127,7 +127,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void RadialVertexHooks_GenericNormalInputsUsePhysicalLogicalBasis()
+        public void RadialVertexHooks_GenericNormalInputsUsePhysicalBasis()
         {
             string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl");
             Match oneArgument = Regex.Match(
@@ -171,7 +171,7 @@ namespace Omni.Editor.Manager.Tests
         public void SceneViewComparison_UsesGpuForWireframeAndShading()
         {
             string text = ReadProjectFile(
-                "Assets/Omni/Editor/Overlay/LogicalLinearReferenceMeshRenderer.cs");
+                "Assets/Omni/Editor/Overlay/Logical/LinearReferenceMeshRenderer.cs");
 
             StringAssert.Contains("DrawWireframeGpu", text,
                 "WireframeがGPU描画経路から外れています。");
@@ -570,7 +570,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.AreEqual(result.Text, second.Text, "同じsidecarへ再適用して内容が変わりました。");
         }
         [Test]
-        public void RadialInject_LogicalViewDirectionUsesSurfaceToCameraSign()
+        public void RadialInject_ViewDirectionUsesSurfaceToCameraSign()
         {
             string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialInject.hlsl");
             StringAssert.Contains("return ScaleSpaceRadialSafeNormalize(-differenceMantissa, fallback);", text,
@@ -580,7 +580,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void RadialVertexHooks_UsesPhysicalViewInFragmentAndLogicalTransformMacros()
+        public void RadialVertexHooks_UsesPhysicalViewInFragmentAndTransformMacros()
         {
             string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl");
             StringAssert.Contains("#define TransformObjectToWorldNormal OmniGetLogicalObjectToWorldNormal", text);

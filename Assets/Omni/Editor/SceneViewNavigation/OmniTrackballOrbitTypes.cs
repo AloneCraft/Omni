@@ -13,7 +13,7 @@ namespace Omni.Editor.SceneViewNavigation
 
     internal enum TrackballOrbitTargetMode
     {
-        LogicalPivotFallback,
+        PivotFallback,
         ActiveSelection,
     }
 
@@ -24,8 +24,8 @@ namespace Omni.Editor.SceneViewNavigation
         internal readonly Vector3 CurrentVector;
         internal readonly Vector3 Axis;
         internal readonly float AngleDegrees;
-        internal readonly LogicalPosition3 LogicalPivot;
-        internal readonly LogicalPosition3 TargetLogicalPosition;
+        internal readonly Omni.Logical.Position3 Pivot;
+        internal readonly Omni.Logical.Position3 TargetPosition;
         internal readonly Vector2 ScreenCenter;
         internal readonly Vector2 TargetGuiPosition;
         internal readonly Vector2 CurrentTargetGuiPosition;
@@ -39,8 +39,8 @@ namespace Omni.Editor.SceneViewNavigation
             Vector3 currentVector,
             Vector3 axis,
             float angleDegrees,
-            in LogicalPosition3 logicalPivot,
-            in LogicalPosition3 targetLogicalPosition,
+            in Omni.Logical.Position3 logicalPivot,
+            in Omni.Logical.Position3 targetPosition,
             Vector2 screenCenter,
             Vector2 targetGuiPosition,
             Vector2 currentTargetGuiPosition,
@@ -53,8 +53,8 @@ namespace Omni.Editor.SceneViewNavigation
             CurrentVector = currentVector;
             Axis = axis;
             AngleDegrees = angleDegrees;
-            LogicalPivot = logicalPivot;
-            TargetLogicalPosition = targetLogicalPosition;
+            Pivot = logicalPivot;
+            TargetPosition = targetPosition;
             ScreenCenter = screenCenter;
             TargetGuiPosition = targetGuiPosition;
             CurrentTargetGuiPosition = currentTargetGuiPosition;

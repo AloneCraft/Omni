@@ -281,20 +281,20 @@ namespace Omni.Galaxy.Editor{
             var builder=new StringBuilder();
 
             Camera camera=Camera.main;
-            LogicalTransform cameraLogical=camera==null?null:camera.GetComponent<LogicalTransform>();
-            if(cameraLogical!=null&&cameraLogical.TryGetWorldLogicalTrs(out LogicalPosition3 cameraPosition,out LogicalQuaternion _,out LogicalVector3 _)){
+            Omni.Logical.Transform cameraPose=camera==null?null:camera.GetComponent<Omni.Logical.Transform>();
+            if(cameraPose!=null&&cameraPose.TryGetWorldTrs(out Omni.Logical.Position3 cameraPosition,out Omni.Logical.Quaternion _,out Omni.Logical.Vector3 _)){
                 builder.Append($"camLogical={cameraPosition}");
             }else{
                 builder.Append("camLogical=解決できません");
             }
 
-            if(camera!=null&&OmniCullingDebug.TryGetLastFrameWarpMode(camera,out OmniWarpMode warpMode)){
+            if(camera!=null&&Omni.Logical.OmniCullingDebug.TryGetLastFrameWarpMode(camera,out Omni.Logical.OmniWarpMode warpMode)){
                 builder.Append($" warp(identity={warpMode.Identity} enabled={warpMode.WarpEnabled} driver={warpMode.HasDriver})");
             }else{
                 builder.Append(" warp=未記録");
             }
 
-            if(camera!=null&&OmniCullingDebug.TryGetLastFrameCullingRange(camera,out OmniCullingRange range)){
+            if(camera!=null&&Omni.Logical.OmniCullingDebug.TryGetLastFrameCullingRange(camera,out Omni.Logical.OmniCullingRange range)){
                 builder.Append($" cull(near={range.CullNear:0.##e+00} far={range.CullFar:0.##e+00} unmapFailed={range.UnmapFailed})");
             }
 
@@ -306,7 +306,7 @@ namespace Omni.Galaxy.Editor{
             var registry=UnityEngine.Object.FindAnyObjectByType<GalaxyBodyRegistry>();
             if(registry!=null&&director.Show!=null&&director.Show.TryResolveShot(director.CurrentTime,out int shotIndex,out _,out _)){
                 GalaxyShot shot=director.Show.Shots[shotIndex];
-                if(registry.TryGetBodyWorldPosition(shot.TargetIsland,shot.TargetBody,out LogicalPosition3 bodyPosition,out GalaxyBodyInfo _)&&
+                if(registry.TryGetBodyWorldPosition(shot.TargetIsland,shot.TargetBody,out Omni.Logical.Position3 bodyPosition,out GalaxyBodyInfo _)&&
                     registry.TryGetBodyRenderer(shot.TargetIsland,shot.TargetBody,out MeshRenderer renderer)){
                     builder.Append($" target={shot.TargetBody} visible={renderer.isVisible} logicalPos={bodyPosition}");
                 }

@@ -50,29 +50,29 @@ namespace Omni.Galaxy.Editor{
                     builder.AppendLine($"RadialCamera: enabled={radial.enabled} mode={radial.mode} linearRadius={radial.linearRadius} autoScale={radial.autoRadialScale} nearClip={radial.EffectiveNearClip} farClip={radial.EffectiveFarClip} log2ViewScale={radial.EffectiveLog2ViewScale:0.###}");
                 }
 
-                OmniLogicalNearClip logicalNear;
-                if(OmniCullingDebug.TryGetPendingLogicalNearClip(camera,out logicalNear)||
-                    OmniCullingDebug.TryGetLastFrameLogicalNearClip(camera,out logicalNear)){
+                Omni.Logical.OmniNearClip logicalNear;
+                if(Omni.Logical.OmniCullingDebug.TryGetPendingNearClip(camera,out logicalNear)||
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameNearClip(camera,out logicalNear)){
                     builder.AppendLine(
                         $"lastFrame.logicalNear: resolved={logicalNear.Resolved} " +
                         $"renderNear={logicalNear.RenderNear:R} cameraNear={logicalNear.CameraNear:R} " +
-                        $"exact={logicalNear.HardwarePlaneMatchesLogical}");
+                        $"exact={logicalNear.HardwarePlaneMatches}");
                 }
 
-                OmniProjectionClip projectionClip;
-                if(OmniCullingDebug.TryGetPendingProjectionClip(camera,out projectionClip)||
-                    OmniCullingDebug.TryGetLastFrameProjectionClip(camera,out projectionClip)){
+                Omni.Logical.OmniProjectionClip projectionClip;
+                if(Omni.Logical.OmniCullingDebug.TryGetPendingProjectionClip(camera,out projectionClip)||
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameProjectionClip(camera,out projectionClip)){
                     builder.AppendLine(
                         $"lastFrame.projection: neededFar={projectionClip.NeededFar:R} " +
                         $"inputFar={projectionClip.InputFar:R} appliedFar={projectionClip.AppliedFar:R} " +
                         $"overridden={projectionClip.Overridden}");
                 }
 
-                LogicalTransform cameraLogical=camera.GetComponent<LogicalTransform>();
-                if(cameraLogical==null){
+                Omni.Logical.Transform cameraPose=camera.GetComponent<Omni.Logical.Transform>();
+                if(cameraPose==null){
                     builder.AppendLine("camera.LogicalTransform=NULL");
                 }else{
-                    if(cameraLogical.TryGetWorldLogicalTrs(out LogicalPosition3 position,out LogicalQuaternion _,out LogicalVector3 _)){
+                    if(cameraPose.TryGetWorldTrs(out Omni.Logical.Position3 position,out Omni.Logical.Quaternion _,out Omni.Logical.Vector3 _)){
                         builder.AppendLine($"camera.logicalPos={position}");
                     }else{
                         builder.AppendLine("camera.logicalPos=解決できません");
@@ -151,7 +151,7 @@ namespace Omni.Galaxy.Editor{
             for(int i=0;i<shots.Length;i++){
                 // 無効な島の天体は姿勢を解決できないため、Directorと同じ順序で有効化してから試します。
                 registry.SetActiveIsland(shots[i].TargetIsland);
-                bool resolved=registry.TryGetBodyWorldPosition(shots[i].TargetIsland,shots[i].TargetBody,out LogicalPosition3 position,out GalaxyBodyInfo info,out string reason);
+                bool resolved=registry.TryGetBodyWorldPosition(shots[i].TargetIsland,shots[i].TargetBody,out Omni.Logical.Position3 position,out GalaxyBodyInfo info,out string reason);
                 if(resolved){
                     builder.AppendLine($"shot{i} {shots[i].TargetIsland}/{shots[i].TargetBody} OK pos={position} r={info.RadiusMeters}");
                 }else{
@@ -182,9 +182,9 @@ namespace Omni.Galaxy.Editor{
                     hasRadialFlag=material.HasProperty("_RadialGlobal_UseRadialTransform");
                 }
 
-                var logical=renderer.GetComponent<LogicalTransform>();
+                var logical=renderer.GetComponent<Omni.Logical.Transform>();
                 string logicalText="(no LogicalTransform)";
-                if(logical!=null&&logical.TryGetWorldLogicalTrs(out LogicalPosition3 position,out LogicalQuaternion _,out LogicalVector3 scale)){
+                if(logical!=null&&logical.TryGetWorldTrs(out Omni.Logical.Position3 position,out Omni.Logical.Quaternion _,out Omni.Logical.Vector3 scale)){
                     logicalText=$"pos={position} scale={scale}";
                 }
 

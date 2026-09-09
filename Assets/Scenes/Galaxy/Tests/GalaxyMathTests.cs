@@ -63,27 +63,27 @@ namespace Omni.Galaxy.Tests{
         [Test,Category("Unit")]public void LerpDistanceLog2(){
             {
                 //端点がrawまで厳密に一致するテスト
-                LogicalScalar from=FromFloat(1000.0f);
-                LogicalScalar to=FromFloat(1.0e9f);
-                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryLerpDistanceLog2(from,to,0.0f,out LogicalScalar atStart));
-                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryLerpDistanceLog2(from,to,1.0f,out LogicalScalar atEnd));
+                Omni.Logical.Scalar from=FromFloat(1000.0f);
+                Omni.Logical.Scalar to=FromFloat(1.0e9f);
+                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryLerpDistanceLog2(from,to,0.0f,out Omni.Logical.Scalar atStart));
+                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryLerpDistanceLog2(from,to,1.0f,out Omni.Logical.Scalar atEnd));
                 Assert.AreEqual(from,atStart);
                 Assert.AreEqual(to,atEnd);
             }
             {
                 //中点が幾何平均になるテスト。対数空間の等速＝毎秒同じ倍率で近づくこと
-                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryLerpDistanceLog2(FromFloat(100.0f),FromFloat(10000.0f),0.5f,out LogicalScalar mid));
+                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryLerpDistanceLog2(FromFloat(100.0f),FromFloat(10000.0f),0.5f,out Omni.Logical.Scalar mid));
                 Assert.AreEqual(1000.0f,ToFloat(mid),1e-3f);
             }
             {
                 //0や負の距離では線形補間へ退避するテスト（0除算やNaNを出さない）
-                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryLerpDistanceLog2(LogicalScalar.Zero,FromFloat(100.0f),0.5f,out LogicalScalar value));
+                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryLerpDistanceLog2(Omni.Logical.Scalar.Zero,FromFloat(100.0f),0.5f,out Omni.Logical.Scalar value));
                 Assert.AreEqual(50.0f,ToFloat(value),1e-3f);
             }
         }
         [Test,Category("Unit")]public void LerpDistanceLog2_DoesNotAllocatePerEvaluation(){
-            LogicalScalar from=FromFloat(1000.0f);
-            LogicalScalar to=FromFloat(1.0e9f);
+            Omni.Logical.Scalar from=FromFloat(1000.0f);
+            Omni.Logical.Scalar to=FromFloat(1.0e9f);
             Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryLerpDistanceLog2(
                 from,to,0.25f,out _));
 
@@ -113,7 +113,7 @@ namespace Omni.Galaxy.Tests{
         [Test,Category("Unit")]public void DirectionFromYawPitch(){
             {
                 //yaw=0,pitch=0でZ+方向を向くテスト
-                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryDirectionFromYawPitch(0.0f,0.0f,out LogicalVector3 direction));
+                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryDirectionFromYawPitch(0.0f,0.0f,out Omni.Logical.Vector3 direction));
                 Assert.AreEqual(0.0f,ToFloat(direction.X),1e-5f);
                 Assert.AreEqual(0.0f,ToFloat(direction.Y),1e-5f);
                 Assert.AreEqual(1.0f,ToFloat(direction.Z),1e-5f);
@@ -121,22 +121,22 @@ namespace Omni.Galaxy.Tests{
             {
                 //常に単位ベクトルであるテスト
                 for(int i=0;i<36;i++){
-                    Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryDirectionFromYawPitch(i*10.0f,i*2.0f-30.0f,out LogicalVector3 direction));
-                    Assert.IsTrue(LogicalVector3.TryLength(direction,out LogicalScalar length));
+                    Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryDirectionFromYawPitch(i*10.0f,i*2.0f-30.0f,out Omni.Logical.Vector3 direction));
+                    Assert.IsTrue(Omni.Logical.Vector3.TryLength(direction,out Omni.Logical.Scalar length));
                     Assert.AreEqual(1.0f,ToFloat(length),1e-4f);
                 }
             }
             {
                 //極付近でもNaNにならずClampされるテスト
-                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryDirectionFromYawPitch(0.0f,120.0f,out LogicalVector3 up));
+                Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryDirectionFromYawPitch(0.0f,120.0f,out Omni.Logical.Vector3 up));
                 Assert.IsTrue(up.TryToFloat3(out Unity.Mathematics.float3 boundaryUp));
                 Assert.IsFalse(float.IsNaN(boundaryUp.x)||float.IsNaN(boundaryUp.y)||float.IsNaN(boundaryUp.z));
             }
         }
 
-        [Test,Category("Unit")]public void TryDirectionFromYawPitch_UsesLogicalVector(){
-            Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryDirectionFromYawPitch(37.0f,-21.0f,out LogicalVector3 direction));
-            Assert.IsTrue(LogicalVector3.TryLength(direction,out LogicalScalar length));
+        [Test,Category("Unit")]public void TryDirectionFromYawPitch_UsesVector(){
+            Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryDirectionFromYawPitch(37.0f,-21.0f,out Omni.Logical.Vector3 direction));
+            Assert.IsTrue(Omni.Logical.Vector3.TryLength(direction,out Omni.Logical.Scalar length));
             Assert.AreEqual(1.0f,ToFloat(length),1e-5f);
         }
 
@@ -169,10 +169,10 @@ namespace Omni.Galaxy.Tests{
         [Test,Category("EditMode")]public void GalaxyStillCapture_RestoresRawRotationAfterCaptureEvaluation(){
             var target=new GameObject("GalaxyStillCaptureRawPoseTest");
             try{
-                LogicalTransform logical=target.AddComponent<LogicalTransform>();
-                logical.LocalPosition=new LogicalVector3(FromFloat(123.25f),FromFloat(-45.5f),FromFloat(0.125f));
-                logical.LocalRotation=QuaternionToLogical(Quaternion.Euler(17.0f,-31.0f,9.0f));
-                logical.LocalScale=new LogicalVector3(FromFloat(1.25f),FromFloat(0.75f),FromFloat(2.5f));
+                Omni.Logical.Transform logical=target.AddComponent<Omni.Logical.Transform>();
+                logical.LocalPosition=new Omni.Logical.Vector3(FromFloat(123.25f),FromFloat(-45.5f),FromFloat(0.125f));
+                logical.LocalRotation=QuaternionTo(Quaternion.Euler(17.0f,-31.0f,9.0f));
+                logical.LocalScale=new Omni.Logical.Vector3(FromFloat(1.25f),FromFloat(0.75f),FromFloat(2.5f));
                 logical.SyncUnityTransform();
 
                 // 浮動小数の再正規化で失われやすい最下位bitを、既存の正規化済みrawへ加えます。
@@ -184,10 +184,10 @@ namespace Omni.Galaxy.Tests{
                 ulong[] beforeScaleX=CloneRaw(logical,"m_ScaleX");
 
                 Assert.IsTrue(target.activeSelf);
-                using(GalaxyStillCapture.CaptureLogicalPosesForTesting(logical)){
-                    logical.LocalPosition=new LogicalVector3(FromFloat(-900.0f),FromFloat(800.0f),FromFloat(-700.0f));
-                    logical.LocalRotation=QuaternionToLogical(Quaternion.Euler(-70.0f,45.0f,120.0f));
-                    logical.LocalScale=new LogicalVector3(FromFloat(3.0f),FromFloat(4.0f),FromFloat(5.0f));
+                using(GalaxyStillCapture.CapturePosesForTesting(logical)){
+                    logical.LocalPosition=new Omni.Logical.Vector3(FromFloat(-900.0f),FromFloat(800.0f),FromFloat(-700.0f));
+                    logical.LocalRotation=QuaternionTo(Quaternion.Euler(-70.0f,45.0f,120.0f));
+                    logical.LocalScale=new Omni.Logical.Vector3(FromFloat(3.0f),FromFloat(4.0f),FromFloat(5.0f));
                     logical.SyncUnityTransform();
                     target.SetActive(false);
                 }
@@ -227,22 +227,22 @@ namespace Omni.Galaxy.Tests{
 
         [Test,Category("Unit")]public void GalaxyShot_LookOffsetTracksLinearDistancePullback(){
             var shot=new GalaxyShot{
-                LookOffsetRadii=new LogicalVector3(
-                    LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(60.0f)),
+                LookOffsetRadii=new Omni.Logical.Vector3(
+                    Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,FromFloat(60.0f)),
                 InterpolateLookOffsetByDistance=true,
-                StartLookOffsetRadii=LogicalVector3.Zero,
-                EndLookOffsetRadii=new LogicalVector3(
-                    LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(60.0f)),
+                StartLookOffsetRadii=Omni.Logical.Vector3.Zero,
+                EndLookOffsetRadii=new Omni.Logical.Vector3(
+                    Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,FromFloat(60.0f)),
             };
-            LogicalScalar start=FromFloat(8.0f);
-            LogicalScalar end=FromFloat(50.0f);
+            Omni.Logical.Scalar start=FromFloat(8.0f);
+            Omni.Logical.Scalar end=FromFloat(50.0f);
 
             Assert.IsTrue(shot.TryEvaluateLookOffset(
-                start,end,start,out LogicalVector3 atStart));
+                start,end,start,out Omni.Logical.Vector3 atStart));
             Assert.IsTrue(shot.TryEvaluateLookOffset(
-                start,end,FromFloat(29.0f),out LogicalVector3 atHalf));
+                start,end,FromFloat(29.0f),out Omni.Logical.Vector3 atHalf));
             Assert.IsTrue(shot.TryEvaluateLookOffset(
-                start,end,end,out LogicalVector3 atEnd));
+                start,end,end,out Omni.Logical.Vector3 atEnd));
 
             Assert.AreEqual(0.0f,ToFloat(atStart.Z),1.0e-5f);
             Assert.AreEqual(30.0f,ToFloat(atHalf.Z),1.0e-4f);
@@ -253,27 +253,27 @@ namespace Omni.Galaxy.Tests{
             var shot=new GalaxyShot{
                 InterpolateLookOffsetByDistance=true,
             };
-            LogicalScalar radius=FromFloat(1.0f);
-            LogicalScalar currentDistance=FromFloat(20.29f);
-            LogicalVector3 lookOffset=new LogicalVector3(
-                LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(8.7f));
+            Omni.Logical.Scalar radius=FromFloat(1.0f);
+            Omni.Logical.Scalar currentDistance=FromFloat(20.29f);
+            Omni.Logical.Vector3 lookOffset=new Omni.Logical.Vector3(
+                Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,FromFloat(8.7f));
 
             Assert.IsTrue(shot.TryFitTargetDistanceForAspect(
                 radius,lookOffset,
-                new LogicalVector3(
-                    FromFloat(-1.0f),LogicalScalar.Zero,LogicalScalar.Zero),
+                new Omni.Logical.Vector3(
+                    FromFloat(-1.0f),Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero),
                 currentDistance,49.0f,16.0f/9.0f,
-                out LogicalScalar landscapeDistance));
+                out Omni.Logical.Scalar landscapeDistance));
             Assert.AreEqual(20.29f,ToFloat(landscapeDistance),1.0e-3f,
                 "16:9では既存Showの距離を変更しません。");
 
             float portraitAspect=347.0f/617.0f;
             Assert.IsTrue(shot.TryFitTargetDistanceForAspect(
                 radius,lookOffset,
-                new LogicalVector3(
-                    FromFloat(-1.0f),LogicalScalar.Zero,LogicalScalar.Zero),
+                new Omni.Logical.Vector3(
+                    FromFloat(-1.0f),Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero),
                 currentDistance,49.0f,portraitAspect,
-                out LogicalScalar portraitDistance));
+                out Omni.Logical.Scalar portraitDistance));
             float portraitDistanceRadii=ToFloat(portraitDistance);
             Assert.Greater(portraitDistanceRadii,20.29f);
             float horizontalExtent=
@@ -287,10 +287,10 @@ namespace Omni.Galaxy.Tests{
             var shot=new GalaxyShot{
                 InterpolateLookOffsetByDistance=false,
             };
-            LogicalVector3 lookOffset=new LogicalVector3(
-                FromFloat(-6.0f),LogicalScalar.Zero,LogicalScalar.Zero);
-            LogicalVector3 cameraDirection=new LogicalVector3(
-                LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(1.0f));
+            Omni.Logical.Vector3 lookOffset=new Omni.Logical.Vector3(
+                FromFloat(-6.0f),Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero);
+            Omni.Logical.Vector3 cameraDirection=new Omni.Logical.Vector3(
+                Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,FromFloat(1.0f));
 
             Assert.IsTrue(shot.TryFitTargetDistanceForAspect(
                 FromFloat(1.0f),
@@ -299,7 +299,7 @@ namespace Omni.Galaxy.Tests{
                 FromFloat(12.0f),
                 49.0f,
                 16.0f/9.0f,
-                out LogicalScalar landscape));
+                out Omni.Logical.Scalar landscape));
             Assert.AreEqual(12.0f,ToFloat(landscape),1.0e-4f,
                 "既に収まる16:9 Lineup構図は変更しません。");
 
@@ -311,7 +311,7 @@ namespace Omni.Galaxy.Tests{
                 FromFloat(12.0f),
                 49.0f,
                 portraitAspect,
-                out LogicalScalar portrait));
+                out Omni.Logical.Scalar portrait));
             Assert.Greater(ToFloat(portrait),25.0f,
                 "Lineup Shotも縦長Game Viewでは基準天体が水平画角内へ入るまで後退します。");
         }
@@ -324,10 +324,10 @@ namespace Omni.Galaxy.Tests{
             Omni.Galaxy.GalaxyShowDefinition show=null;
             RenderTexture targetTexture=null;
             try{
-                island.AddComponent<LogicalTransform>();
-                LogicalTransform body=bodyObject.AddComponent<LogicalTransform>();
+                island.AddComponent<Omni.Logical.Transform>();
+                Omni.Logical.Transform body=bodyObject.AddComponent<Omni.Logical.Transform>();
                 bodyObject.transform.SetParent(island.transform,false);
-                LogicalTransform cameraLogical=cameraObject.AddComponent<LogicalTransform>();
+                Omni.Logical.Transform cameraPose=cameraObject.AddComponent<Omni.Logical.Transform>();
                 Camera camera=cameraObject.AddComponent<Camera>();
                 targetTexture=new RenderTexture(347,617,24);
                 camera.targetTexture=targetTexture;
@@ -354,33 +354,33 @@ namespace Omni.Galaxy.Tests{
                     StartFieldOfView=49.0f,
                     EndFieldOfView=49.0f,
                     InterpolateLookOffsetByDistance=true,
-                    StartLookOffsetRadii=new LogicalVector3(
-                        LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(8.7f)),
-                    EndLookOffsetRadii=new LogicalVector3(
-                        LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(8.7f)),
+                    StartLookOffsetRadii=new Omni.Logical.Vector3(
+                        Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,FromFloat(8.7f)),
+                    EndLookOffsetRadii=new Omni.Logical.Vector3(
+                        Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,FromFloat(8.7f)),
                 };
                 show=ScriptableObject.CreateInstance<Omni.Galaxy.GalaxyShowDefinition>();
                 show.Configure("Portrait Distance",new[]{shot});
                 GalaxyDirector director=directorObject.AddComponent<GalaxyDirector>();
-                director.Configure(show,camera,cameraLogical,null,null,registry,null);
+                director.Configure(show,camera,cameraPose,null,null,registry,null);
 
                 director.Evaluate(0.0);
 
                 Assert.IsTrue(Omni.Galaxy.GalaxyBodyCatalog.TryGet(
                     "Earth",out GalaxyBodyInfo info));
-                Assert.IsTrue(cameraLogical.TryGetWorldLogicalTrs(
-                    out LogicalPosition3 cameraPosition,out _,out _));
-                Assert.IsTrue(LogicalVector3.TryScale(
+                Assert.IsTrue(cameraPose.TryGetWorldTrs(
+                    out Omni.Logical.Position3 cameraPosition,out _,out _));
+                Assert.IsTrue(Omni.Logical.Vector3.TryScale(
                     shot.EndLookOffsetRadii,info.RadiusMeters,
-                    out LogicalVector3 lookOffset));
-                Assert.IsTrue(LogicalPosition3.TryAdd(
-                    LogicalPosition3.Zero,lookOffset,out LogicalPosition3 lookAt));
-                Assert.IsTrue(LogicalPosition3.TryDifference(
-                    cameraPosition,lookAt,out LogicalVector3 cameraOffset));
-                Assert.IsTrue(LogicalVector3.TryLength(
-                    cameraOffset,out LogicalScalar cameraDistance));
-                Assert.IsTrue(LogicalScalar.TryDivide(
-                    cameraDistance,info.RadiusMeters,out LogicalScalar distanceRadii));
+                    out Omni.Logical.Vector3 lookOffset));
+                Assert.IsTrue(Omni.Logical.Position3.TryAdd(
+                    Omni.Logical.Position3.Zero,lookOffset,out Omni.Logical.Position3 lookAt));
+                Assert.IsTrue(Omni.Logical.Position3.TryDifference(
+                    cameraPosition,lookAt,out Omni.Logical.Vector3 cameraOffset));
+                Assert.IsTrue(Omni.Logical.Vector3.TryLength(
+                    cameraOffset,out Omni.Logical.Scalar cameraDistance));
+                Assert.IsTrue(Omni.Logical.Scalar.TryDivide(
+                    cameraDistance,info.RadiusMeters,out Omni.Logical.Scalar distanceRadii));
                 Assert.Greater(ToFloat(distanceRadii),35.0f,
                     "Directorが実Camera aspectを使わないと、縦長Game ViewでEarthが画角外へ出ます。");
             }finally{
@@ -424,32 +424,32 @@ namespace Omni.Galaxy.Tests{
             }
         }
 
-        private static LogicalQuaternion QuaternionToLogical(Quaternion value){
-            Assert.IsTrue(LogicalQuaternion.TryFromFloat4(value.x,value.y,value.z,value.w,out LogicalQuaternion result));
+        private static Omni.Logical.Quaternion QuaternionTo(Quaternion value){
+            Assert.IsTrue(Omni.Logical.Quaternion.TryFromFloat4(value.x,value.y,value.z,value.w,out Omni.Logical.Quaternion result));
             return result;
         }
 
-        private static ulong[] CloneRaw(LogicalTransform logical,string fieldName){
+        private static ulong[] CloneRaw(Omni.Logical.Transform logical,string fieldName){
             ulong[] raw=GetSerializedRaw(logical,fieldName);
             var copy=new ulong[raw.Length];
             Array.Copy(raw,copy,raw.Length);
             return copy;
         }
 
-        private static ulong[] GetSerializedRaw(LogicalTransform logical,string fieldName){
-            FieldInfo field=typeof(LogicalTransform).GetField(fieldName,BindingFlags.Instance|BindingFlags.NonPublic);
+        private static ulong[] GetSerializedRaw(Omni.Logical.Transform logical,string fieldName){
+            FieldInfo field=typeof(Omni.Logical.Transform).GetField(fieldName,BindingFlags.Instance|BindingFlags.NonPublic);
             Assert.IsNotNull(field,$"raw field was not found: {fieldName}");
             ulong[] raw=field.GetValue(logical) as ulong[];
             Assert.IsNotNull(raw,$"raw field was null: {fieldName}");
             return raw;
         }
 
-        private static LogicalScalar FromFloat(float value){
-            Assert.IsTrue(LogicalScalar.TryFromFloat(value,out LogicalScalar result));
+        private static Omni.Logical.Scalar FromFloat(float value){
+            Assert.IsTrue(Omni.Logical.Scalar.TryFromFloat(value,out Omni.Logical.Scalar result));
             return result;
         }
 
-        private static float ToFloat(in LogicalScalar value){
+        private static float ToFloat(in Omni.Logical.Scalar value){
             Assert.IsTrue(value.TryToFloat(out float result));
             return result;
         }

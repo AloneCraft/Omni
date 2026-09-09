@@ -1,36 +1,36 @@
 using System;
 using System.Numerics;
-using Omni.Core;
-using Omni.Editor;
-using M = Omni.Logic.Math;
+using Omni.Logical;
+
+using M = Omni.Logical.Math;
 
 // Unityの生成設定を変更せず、実ソースを別精度でコンパイルして検証します。
 internal static class Program
 {
-    private static readonly BigInteger Unit = BigInteger.One << LogicalPrecision.FractionalBits;
+    private static readonly BigInteger Unit = BigInteger.One << Omni.Logical.Precision.FractionalBits;
     private static int checks;
     private static void Check(bool condition, string message)
     { checks++; if (!condition) throw new Exception(message); }
-    private static BigInteger Raw(LogicalScalar value)
+    private static BigInteger Raw(Omni.Logical.Scalar value)
     {
         BigInteger r = 0;
-        for (int i = LogicalPrecision.LimbCount - 1; i >= 0; i--) r = (r << 64) | value.Raw.GetLimb(i);
-        return value.IsNegative ? r - (BigInteger.One << LogicalPrecision.TotalBits) : r;
+        for (int i = Omni.Logical.Precision.LimbCount - 1; i >= 0; i--) r = (r << 64) | value.Raw.GetLimb(i);
+        return value.IsNegative ? r - (BigInteger.One << Omni.Logical.Precision.TotalBits) : r;
     }
-    private static LogicalScalar L(string text)
-    { if (!LogicalScalar.TryParse(text, out var v)) throw new Exception(text); return v; }
-    private static LogicalScalar FromRaw(BigInteger raw)
+    private static Omni.Logical.Scalar L(string text)
+    { if (!Omni.Logical.Scalar.TryParse(text, out var v)) throw new Exception(text); return v; }
+    private static Omni.Logical.Scalar FromRaw(BigInteger raw)
     {
-        BigInteger modulus = BigInteger.One << LogicalPrecision.TotalBits;
+        BigInteger modulus = BigInteger.One << Omni.Logical.Precision.TotalBits;
         if (raw.Sign < 0) raw += modulus;
-        Span<ulong> limbs = stackalloc ulong[LogicalPrecision.LimbCount];
+        Span<ulong> limbs = stackalloc ulong[Omni.Logical.Precision.LimbCount];
         for (int i = 0; i < limbs.Length; i++)
         {
             limbs[i] = (ulong)(raw & ulong.MaxValue);
             raw >>= 64;
         }
 
-        return new LogicalScalar(new LogicalIntRaw(limbs));
+        return new Omni.Logical.Scalar(new Omni.Logical.IntRaw(limbs));
     }
 
     private static BigInteger RoundQuotient(BigInteger numerator, BigInteger denominator)
@@ -48,7 +48,7 @@ internal static class Program
 
     private static BigInteger RandomSignedRaw(Random random)
     {
-        byte[] bytes = new byte[LogicalPrecision.TotalBits / 8];
+        byte[] bytes = new byte[Omni.Logical.Precision.TotalBits / 8];
         random.NextBytes(bytes);
         bytes[bytes.Length - 1] &= 0x7f;
         BigInteger magnitude = new BigInteger(bytes);
@@ -86,19 +86,19 @@ internal static class Program
         if (fromRaw.Sign <= 0 || toRaw.Sign <= 0)
             return RoundQuotient(fromRaw * (Unit - tRaw) + toRaw * tRaw, Unit);
 
-        int guardBits = LogicalPrecision.FractionalBits + 8;
+        int guardBits = Omni.Logical.Precision.FractionalBits + 8;
         BigInteger left = fromRaw << guardBits;
         BigInteger right = toRaw << guardBits;
         BigInteger bits = tRaw;
         int lowestSetBit = 0;
         while (!bits.IsZero && bits.IsEven) { bits >>= 1; lowestSetBit++; }
-        int iterations = LogicalPrecision.FractionalBits - lowestSetBit;
+        int iterations = Omni.Logical.Precision.FractionalBits - lowestSetBit;
         for (int i = 1; i <= iterations; i++)
         {
             BigInteger product = left * right;
             BigInteger midpoint = Root(product);
             if (product - midpoint * midpoint > midpoint) midpoint++;
-            int bit = LogicalPrecision.FractionalBits - i;
+            int bit = Omni.Logical.Precision.FractionalBits - i;
             if ((tRaw & (BigInteger.One << bit)) != 0) left = midpoint;
             else right = midpoint;
         }
@@ -115,10 +115,10 @@ internal static class Program
             return numerator * BigInteger.Pow(10, decimalExponent);
         return RoundQuotient(numerator, BigInteger.Pow(10, -decimalExponent));
     }
-    private static void Constant(Func<LogicalScalar> get, BigInteger reference, BigInteger scale, string name)
+    private static void Constant(Func<Omni.Logical.Scalar> get, BigInteger reference, BigInteger scale, string name)
     {
         BigInteger expected = reference * Unit / scale;
-        if (expected >= (BigInteger.One << (LogicalPrecision.TotalBits - 1)))
+        if (expected >= (BigInteger.One << (Omni.Logical.Precision.TotalBits - 1)))
         {
             bool rejected = false; try { get(); } catch (OverflowException) { rejected = true; }
             Check(rejected, name + " must reject overflow"); return;
@@ -127,7 +127,7 @@ internal static class Program
     }
     private static void Main()
     {
-        BigInteger scale = BigInteger.One << (LogicalPrecision.FractionalBits + 96);
+        BigInteger scale = BigInteger.One << (Omni.Logical.Precision.FractionalBits + 96);
         // Piは製品のMachin公式とは別のBBP級数、eは階乗の直接計算で照合します。
         BigInteger pi = 0, termScale = scale;
         for (int k = 0; termScale > 0; k++, termScale /= 16)
@@ -140,12 +140,12 @@ internal static class Program
         Constant(() => M.E, e, scale, "E");
         Constant(() => M.Phi, (scale+Root(5*scale*scale))/2, scale, "Phi");
         Constant(() => M.Sqrt2, Root(2*scale*scale), scale, "Sqrt2");
-        var q = new LogicalScalar(LogicalIntRaw.One);
-        Check(M.TryDivideRounded(q,q,out var one) && one == LogicalScalar.One, "quantum / quantum");
-        Check(M.TryDivideRounded(LogicalScalar.MaxValue,LogicalScalar.MaxValue,out one) && one == LogicalScalar.One, "max / max");
-        Check(!M.TryDivideRounded(LogicalScalar.MinValue,L("-1"),out _), "min / -1 overflow");
-        Check(M.TryPowInteger(L("-1"),long.MinValue,out one) && one == LogicalScalar.One, "long.MinValue exponent");
-        foreach (var x in new[] { LogicalScalar.Zero, q, LogicalScalar.One, LogicalScalar.MaxValue })
+        var q = new Omni.Logical.Scalar(Omni.Logical.IntRaw.One);
+        Check(M.TryDivideRounded(q,q,out var one) && one == Omni.Logical.Scalar.One, "quantum / quantum");
+        Check(M.TryDivideRounded(Omni.Logical.Scalar.MaxValue,Omni.Logical.Scalar.MaxValue,out one) && one == Omni.Logical.Scalar.One, "max / max");
+        Check(!M.TryDivideRounded(Omni.Logical.Scalar.MinValue,L("-1"),out _), "min / -1 overflow");
+        Check(M.TryPowInteger(L("-1"),long.MinValue,out one) && one == Omni.Logical.Scalar.One, "long.MinValue exponent");
+        foreach (var x in new[] { Omni.Logical.Scalar.Zero, q, Omni.Logical.Scalar.One, Omni.Logical.Scalar.MaxValue })
         {
             Check(M.TrySqrt(x,out var r), "sqrt success");
             BigInteger n = Raw(x)*Unit, expected = Root(n);
@@ -153,7 +153,7 @@ internal static class Program
             Check(Raw(r)==expected, "sqrt nearest");
         }
         var random = new Random(0x4f4d4e49);
-        BigInteger limit = BigInteger.One << (LogicalPrecision.TotalBits - 1);
+        BigInteger limit = BigInteger.One << (Omni.Logical.Precision.TotalBits - 1);
         for (int i = 0; i < 1000; i++)
         {
             BigInteger numeratorRaw = RandomSignedRaw(random);
@@ -166,7 +166,7 @@ internal static class Program
                 FromRaw(denominatorRaw),
                 out var actual);
             BigInteger expected = RoundQuotient(
-                numeratorRaw << LogicalPrecision.FractionalBits,
+                numeratorRaw << Omni.Logical.Precision.FractionalBits,
                 denominatorRaw);
             bool representable = expected >= -limit && expected < limit;
             Check(succeeded == representable, "random divide success");
@@ -179,7 +179,7 @@ internal static class Program
             BigInteger raw = BigInteger.Abs(RandomSignedRaw(random));
             var input = FromRaw(raw);
             Check(M.TrySqrt(input, out var actual), "random sqrt success");
-            BigInteger scaled = raw << LogicalPrecision.FractionalBits;
+            BigInteger scaled = raw << Omni.Logical.Precision.FractionalBits;
             BigInteger expected = Root(scaled);
             int midpoint = (scaled << 2).CompareTo((expected * 2 + 1) * (expected * 2 + 1));
             if (midpoint > 0 || (midpoint == 0 && !expected.IsEven)) expected++;
@@ -192,7 +192,7 @@ internal static class Program
         {
             bool representable = logFrom[i] < limit && logTo[i] < limit;
             if (!representable) continue;
-            Check(LogicalScalar.TryLerpLog2(
+            Check(Omni.Logical.Scalar.TryLerpLog2(
                 FromRaw(logFrom[i]), FromRaw(logTo[i]), FromRaw(logT[i]), out var actual),
                 "log lerp success");
             Check(Raw(actual) == ExpectedLogLerp(logFrom[i], logTo[i], logT[i]),
@@ -200,7 +200,7 @@ internal static class Program
         }
         if (Unit * 100 < limit)
         {
-            Check(LogicalScalar.TryLerpLog2(
+            Check(Omni.Logical.Scalar.TryLerpLog2(
                 FromRaw(-Unit * 100), FromRaw(Unit * 100), FromRaw(Unit >> 1), out var actual),
                 "signed lerp success");
             Check(Raw(actual) == ExpectedLogLerp(-Unit * 100, Unit * 100, Unit >> 1),
@@ -216,7 +216,7 @@ internal static class Program
         {
             BigInteger expected = ExpectedDecimalRaw(sample.Coefficient, sample.Exponent);
             bool representable = expected >= -limit && expected < limit;
-            bool parsed = LogicalScalar.TryParse(sample.Text, out var actual);
+            bool parsed = Omni.Logical.Scalar.TryParse(sample.Text, out var actual);
             Check(parsed == representable, "decimal parse success: " + sample.Text);
             if (representable) Check(Raw(actual) == expected, "decimal parse raw: " + sample.Text);
         }
@@ -224,40 +224,40 @@ internal static class Program
         for (int i = 0; i < 32; i++)
         {
             BigInteger raw = RandomSignedRaw(random);
-            LogicalScalar source = FromRaw(raw);
+            Omni.Logical.Scalar source = FromRaw(raw);
             string text = source.ToString();
-            Check(LogicalScalar.TryParse(text, out var roundTrip), "decimal round-trip parse");
+            Check(Omni.Logical.Scalar.TryParse(text, out var roundTrip), "decimal round-trip parse");
             Check(Raw(roundTrip) == raw, "decimal round-trip raw");
         }
-        foreach (LogicalScalar source in new[] { LogicalScalar.MinValue, LogicalScalar.MaxValue, q })
+        foreach (Omni.Logical.Scalar source in new[] { Omni.Logical.Scalar.MinValue, Omni.Logical.Scalar.MaxValue, q })
         {
-            Check(LogicalScalar.TryParse(source.ToString(), out var roundTrip), "boundary round-trip parse");
+            Check(Omni.Logical.Scalar.TryParse(source.ToString(), out var roundTrip), "boundary round-trip parse");
             Check(roundTrip == source, "boundary round-trip raw");
         }
 
-        bool fractionOk = LogicalScalarExpression.TryEvaluate("1/1024",out var fraction,out _);
-        Check(LogicalPrecision.IntegerBits >= 11 ? fractionOk && Raw(fraction)==(Unit>>10) : !fractionOk,
+        bool fractionOk = Omni.Logical.ScalarExpression.TryEvaluate("1/1024",out var fraction,out _);
+        Check(Omni.Logical.Precision.IntegerBits >= 11 ? fractionOk && Raw(fraction)==(Unit>>10) : !fractionOk,
             "fraction expression / literal range");
-        bool nanoOk = LogicalScalarExpression.TryEvaluate("2^-30",out fraction,out _);
-        Check(LogicalPrecision.IntegerBits >= 5 ? nanoOk && Raw(fraction)==(Unit>>30) : !nanoOk,
+        bool nanoOk = Omni.Logical.ScalarExpression.TryEvaluate("2^-30",out fraction,out _);
+        Check(Omni.Logical.Precision.IntegerBits >= 5 ? nanoOk && Raw(fraction)==(Unit>>30) : !nanoOk,
             "nano expression / exponent literal range");
         // 小数部が大きく整数部が小さい構成では、2^-30は中間値の正のべき乗を作らず評価できます。
         var negative = L("-1"); M.TryAbs(negative,out _);
         long before=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<1000;i++) M.TryAbs(negative,out _);
         Check(GC.GetAllocatedBytesForCurrentThread()==before,"Abs allocations");
-        Console.WriteLine($"PASS bits={LogicalPrecision.TotalBits} fractional={LogicalPrecision.FractionalBits} checks={checks}");
+        Console.WriteLine($"PASS bits={Omni.Logical.Precision.TotalBits} fractional={Omni.Logical.Precision.FractionalBits} checks={checks}");
         var divisor = L("3");
-        M.TryDivideRounded(LogicalScalar.One,divisor,out _);
-        M.TrySqrt(LogicalScalar.MaxValue,out _);
+        M.TryDivideRounded(Omni.Logical.Scalar.One,divisor,out _);
+        M.TrySqrt(Omni.Logical.Scalar.MaxValue,out _);
         M.TryFloor(divisor,out _);
         M.TryCeiling(divisor,out _);
         M.TryRound(divisor,out _);
         before=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<100;i++)
         {
-            M.TryDivideRounded(LogicalScalar.One,divisor,out _);
-            M.TrySqrt(LogicalScalar.MaxValue,out _);
+            M.TryDivideRounded(Omni.Logical.Scalar.One,divisor,out _);
+            M.TrySqrt(Omni.Logical.Scalar.MaxValue,out _);
             M.TryFloor(divisor,out _);
             M.TryCeiling(divisor,out _);
             M.TryRound(divisor,out _);

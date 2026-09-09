@@ -61,7 +61,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 RadialSidePlaneEvaluator.TryCreate(
                     camera,
-                    in LogicalPosition3.Zero,
+                    in Omni.Logical.Position3.Zero,
                     planes,
                     out RadialSidePlaneEvaluator evaluator),
                 Is.True);
@@ -70,7 +70,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 for (int x = -4; x <= 4; x++)
                 {
-                    LogicalAabb visible = CreateBounds(
+                    Omni.Logical.Aabb visible = CreateBounds(
                         x, y, 10.0f, 0.01f);
                     Assert.That(
                         evaluator.Evaluate(in visible),
@@ -80,8 +80,8 @@ namespace Omni.Editor.Manager.Tests
             }
 
             float boundaryX = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * 0.5f) * 10.0f;
-            LogicalAabb boundary = CreateBounds(boundaryX, 0.0f, 10.0f, 0.001f);
-            LogicalAabb outside = CreateBounds(100.0f, 0.0f, 10.0f, 0.01f);
+            Omni.Logical.Aabb boundary = CreateBounds(boundaryX, 0.0f, 10.0f, 0.001f);
+            Omni.Logical.Aabb outside = CreateBounds(100.0f, 0.0f, 10.0f, 0.01f);
             Assert.That(
                 evaluator.Evaluate(in boundary),
                 Is.Not.EqualTo(RadialBakeSpatialRelation.Outside));
@@ -277,11 +277,11 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void IndexedGate_SelfCenteredView_DoesNotRequireLegacyShellPermission()
         {
-            bool previous = OmniCullingDebug.UseCulling;
+            bool previous = Omni.Logical.OmniCullingDebug.UseCulling;
             try
             {
-                OmniCullingDebug.UseCulling = true;
-                LogicalPosition3 center = LogicalPosition3.Zero;
+                Omni.Logical.OmniCullingDebug.UseCulling = true;
+                Omni.Logical.Position3 center = Omni.Logical.Position3.Zero;
                 Assert.That(
                     RadialGlobalRenderSystem.ShouldUseIndexedStaticCulling(
                         true, true, in center, true, in center),
@@ -289,7 +289,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
-                OmniCullingDebug.UseCulling = previous;
+                Omni.Logical.OmniCullingDebug.UseCulling = previous;
             }
         }
 
@@ -310,8 +310,8 @@ namespace Omni.Editor.Manager.Tests
             {
                 return RadialIndexedRendererCulling.ApplyForCamera(
                     camera,
-                    in LogicalPosition3.Zero,
-                    in LogicalPosition3.Zero,
+                    in Omni.Logical.Position3.Zero,
+                    in Omni.Logical.Position3.Zero,
                     physicalCameraCenter,
                     in settings,
                     includeUnwarpedCullingVolume: false,
@@ -332,13 +332,13 @@ namespace Omni.Editor.Manager.Tests
 
         private RadialBakeBinding CreateBinding(
             Scene scene,
-            RadialBakeEntry[] entries,
+            Omni.Rendering.Radial.BakeEntry[] entries,
             params Renderer[] renderers)
         {
             RadialBakeSpatialIndex spatialIndex = RadialBakeSpatialIndexBuilder.Build(entries);
-            RadialBakeData data = ScriptableObject.CreateInstance<RadialBakeData>();
+            Omni.Rendering.Radial.BakeData data = ScriptableObject.CreateInstance<Omni.Rendering.Radial.BakeData>();
             this.m_TransientObjects.Add(data);
-            LogicalAabb emptyRegion = CreateBounds(0.0f, 0.0f, 0.0f, 0.0f);
+            Omni.Logical.Aabb emptyRegion = CreateBounds(0.0f, 0.0f, 0.0f, 0.0f);
             data.SetData(
                 "indexed-test-scene",
                 RadialSettings.Default,
@@ -346,7 +346,7 @@ namespace Omni.Editor.Manager.Tests
                 false,
                 "indexed-test-content",
                 entries,
-                Array.Empty<RadialFarFieldGroup>(),
+                Array.Empty<Omni.Rendering.Radial.FarFieldGroup>(),
                 in spatialIndex);
             var host = new GameObject("Indexed Bake Binding");
             SceneManager.MoveGameObjectToScene(host, scene);
@@ -386,33 +386,33 @@ namespace Omni.Editor.Manager.Tests
             return renderer;
         }
 
-        private static RadialBakeEntry StaticEntry(float x, float y, float z)
+        private static Omni.Rendering.Radial.BakeEntry StaticEntry(float x, float y, float z)
         {
-            return new RadialBakeEntry
+            return new Omni.Rendering.Radial.BakeEntry
             {
                 IsStatic = true,
                 FarFieldGroup = -1,
-                LogicalBounds = RadialLogicalAabb.From(CreateBounds(x, y, z, 0.5f)),
+                Bounds = Omni.Rendering.Radial.Aabb.From(CreateBounds(x, y, z, 0.5f)),
             };
         }
 
-        private static LogicalAabb CreateBounds(
+        private static Omni.Logical.Aabb CreateBounds(
             float x,
             float y,
             float z,
             float extent)
         {
-            Assert.That(LogicalScalar.TryFromFloat(x, out LogicalScalar logicalX), Is.True);
-            Assert.That(LogicalScalar.TryFromFloat(y, out LogicalScalar logicalY), Is.True);
-            Assert.That(LogicalScalar.TryFromFloat(z, out LogicalScalar logicalZ), Is.True);
-            Assert.That(LogicalScalar.TryFromFloat(extent, out LogicalScalar logicalExtent), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(x, out Omni.Logical.Scalar logicalX), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(y, out Omni.Logical.Scalar logicalY), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(z, out Omni.Logical.Scalar logicalZ), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(extent, out Omni.Logical.Scalar logicalExtent), Is.True);
             Assert.That(
-                LogicalAabb.TryCreate(
-                    new LogicalPosition3(new LogicalVector3(
+                Omni.Logical.Aabb.TryCreate(
+                    new Omni.Logical.Position3(new Omni.Logical.Vector3(
                         logicalX, logicalY, logicalZ)),
-                    new LogicalVector3(
+                    new Omni.Logical.Vector3(
                         logicalExtent, logicalExtent, logicalExtent),
-                    out LogicalAabb bounds),
+                    out Omni.Logical.Aabb bounds),
                 Is.True);
             return bounds;
         }

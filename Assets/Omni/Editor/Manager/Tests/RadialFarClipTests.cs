@@ -1,8 +1,8 @@
+using Omni.Editor.Viewport;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -40,7 +40,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void LogicalFarClip_BoundsCullingReach()
+        public void FarClip_BoundsCullingReach()
         {
             // 論理 1e5 m にある対象が、Far の設定次第で残る／落ちることを固定します。
             //
@@ -109,14 +109,14 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryGetRadialFarRequirement_MatchesMappedLogicalFar()
+        public void TryGetRadialFarRequirement_MatchesMappedFar()
         {
             RadialCamera driver = CreateDriver(Logical("1e30"));
             RadialSettings settings = RadialSettings.FromDriver(driver);
 
             Assert.That(
                 settings.TryMapDistance(
-                    settings.LogicalFarClip,out float mappedFar),
+                    settings.FarClip,out float mappedFar),
                 Is.True);
             Assert.That(
                 RadialGlobalRenderSystem.TryGetRadialFarRequirement(driver, out float neededFar),
@@ -130,7 +130,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryGetRadialFarRequirement_GrowsWithLogicalFar()
+        public void TryGetRadialFarRequirement_GrowsWithFar()
         {
             RadialCamera near = CreateDriver(Logical("1e12"));
             RadialCamera far = CreateDriver(Logical("1e30"));
@@ -171,8 +171,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
                     sceneCamera,RadialWarpSource.Observer(driver),
-                    in SceneViewLogicalRenderContext.None,target.transform,
-                    out RadialTransform radialTransform),
+                    in Omni.Logical.SceneViewRenderContext.None,target.transform,
+                    out Omni.Rendering.Radial.DrawTransform radialTransform),
                 Is.True);
 
             float positionScale=Mathf.Pow(
@@ -195,7 +195,7 @@ namespace Omni.Editor.Manager.Tests
             target.transform.localScale = Vector3.one*RenderDistance("6.338253e29");
 
             Assert.That(
-                RadialTransform.TryCreate(driver.transform,target.transform,out RadialTransform radialTransform),
+                Omni.Rendering.Radial.DrawTransform.TryCreate(driver.transform,target.transform,out Omni.Rendering.Radial.DrawTransform radialTransform),
                 Is.True);
 
             Bounds localBounds=target.GetComponent<MeshFilter>().sharedMesh.bounds;
@@ -214,7 +214,7 @@ namespace Omni.Editor.Manager.Tests
             target.transform.position = RenderPosition("0","0","100");
             target.transform.localScale = Vector3.one*RenderDistance("10");
             Assert.That(
-                RadialTransform.TryCreate(driver.transform,target.transform,out radialTransform),
+                Omni.Rendering.Radial.DrawTransform.TryCreate(driver.transform,target.transform,out radialTransform),
                 Is.True);
             Assert.That(
                 RadialGlobalRenderSystem.TryBuildSafeSortBounds(
@@ -245,7 +245,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// <see cref="RadialCamera.farClip"/> に <see cref="Omni.Core.LogicalScalar.MaxValue"/> 級
+        /// <see cref="RadialCamera.farClip"/> に <see cref="Omni.Logical.Scalar.MaxValue"/> 級
         /// （≈1.65e63）の値を設定しても、カリング行列が有限であり続けることを固定します。
         /// </summary>
         /// <remarks>
@@ -262,14 +262,14 @@ namespace Omni.Editor.Manager.Tests
         /// </para>
         /// </remarks>
         [Test]
-        public void LogicalFarClip_AtLogicalScalarMaxValueScale_CullingMatrixStaysFinite()
+        public void FarClip_AtScalarMaxValueScale_CullingMatrixStaysFinite()
         {
             Assert.That(
-                LogicalScalar.MaxValue.TryToFloat(out _),
+                Omni.Logical.Scalar.MaxValue.TryToFloat(out _),
                 Is.False,
                 "前提が変わりました。テストの意図を見直してください。");
 
-            RadialCamera driver = CreateDriver(LogicalScalar.MaxValue);
+            RadialCamera driver = CreateDriver(Omni.Logical.Scalar.MaxValue);
             Matrix4x4 cullingMatrix = BuildCullingMatrix(driver);
 
             for (int row = 0; row < 4; row++)
@@ -308,7 +308,7 @@ namespace Omni.Editor.Manager.Tests
                 camera, driver, out float _, out float _, out bool _);
         }
 
-        private RadialCamera CreateDriver(LogicalScalar logicalFarClip)
+        private RadialCamera CreateDriver(Omni.Logical.Scalar logicalFarClip)
         {
             var gameObject = new GameObject("RadialFarClipTests Driver");
             m_CreatedObjects.Add(gameObject);
@@ -333,10 +333,10 @@ namespace Omni.Editor.Manager.Tests
             return driver;
         }
 
-        private static LogicalScalar Logical(string text)
+        private static Omni.Logical.Scalar Logical(string text)
         {
             Assert.That(
-                LogicalScalar.TryParse(text,out LogicalScalar value),
+                Omni.Logical.Scalar.TryParse(text,out Omni.Logical.Scalar value),
                 Is.True);
             return value;
         }
@@ -344,7 +344,7 @@ namespace Omni.Editor.Manager.Tests
         /// <summary>Logical計算後の空間値をUnity描画空間のfloatへ変換します。</summary>
         private static float RenderDistance(string text)
         {
-            LogicalScalar logicalDistance = Logical(text);
+            Omni.Logical.Scalar logicalDistance = Logical(text);
             Assert.That(logicalDistance.TryToFloat(out float renderDistance), Is.True);
             return renderDistance;
         }

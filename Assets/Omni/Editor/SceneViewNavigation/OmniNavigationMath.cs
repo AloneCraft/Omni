@@ -1,3 +1,4 @@
+using Omni.Editor.Viewport;
 using System;
 using Omni;
 using Omni.Core;
@@ -91,18 +92,18 @@ namespace Omni.Editor.SceneViewNavigation
 
         /// <summary>巨大座標をfloatへ落とさず、開始カメラ平面へパン差分を射影します。</summary>
         internal static bool TryConstrainPanToPlane(
-            in LogicalPosition3 start, in LogicalPosition3 candidate,
-            Vector3 forward, out LogicalPosition3 result)
+            in Omni.Logical.Position3 start, in Omni.Logical.Position3 candidate,
+            Vector3 forward, out Omni.Logical.Position3 result)
         {
             result = start;
-            return LogicalPosition3.TryDifference(candidate, start, out LogicalVector3 delta) &&
-                LogicalVector3.TryFromFloat3(new float3(forward.x, forward.y, forward.z), out LogicalVector3 normal) &&
-                LogicalVector3.TryDot(normal, normal, out LogicalScalar lengthSquared) &&
-                LogicalVector3.TryDot(delta, normal, out LogicalScalar along) &&
-                LogicalScalar.TryDivide(along, lengthSquared, out LogicalScalar factor) &&
-                LogicalVector3.TryScale(normal, factor, out LogicalVector3 axial) &&
-                LogicalVector3.TrySubtract(delta, axial, out LogicalVector3 planar) &&
-                LogicalPosition3.TryAdd(start, planar, out result);
+            return Omni.Logical.Position3.TryDifference(candidate, start, out Omni.Logical.Vector3 delta) &&
+                Omni.Logical.Vector3.TryFromFloat3(new float3(forward.x, forward.y, forward.z), out Omni.Logical.Vector3 normal) &&
+                Omni.Logical.Vector3.TryDot(normal, normal, out Omni.Logical.Scalar lengthSquared) &&
+                Omni.Logical.Vector3.TryDot(delta, normal, out Omni.Logical.Scalar along) &&
+                Omni.Logical.Scalar.TryDivide(along, lengthSquared, out Omni.Logical.Scalar factor) &&
+                Omni.Logical.Vector3.TryScale(normal, factor, out Omni.Logical.Vector3 axial) &&
+                Omni.Logical.Vector3.TrySubtract(delta, axial, out Omni.Logical.Vector3 planar) &&
+                Omni.Logical.Position3.TryAdd(start, planar, out result);
         }
 
         /// <summary>
@@ -113,11 +114,11 @@ namespace Omni.Editor.SceneViewNavigation
         /// この境界で開始Eyeを明示することで、イベントが何回に分割されても終点が変わりません。
         /// </remarks>
         internal static bool TryResolveAbsolutePanDestination(
-            in LogicalPosition3 startEye,
-            in LogicalVector3 totalLogicalDelta,
-            out LogicalPosition3 destinationEye)
+            in Omni.Logical.Position3 startEye,
+            in Omni.Logical.Vector3 totalDelta,
+            out Omni.Logical.Position3 destinationEye)
         {
-            return LogicalPosition3.TryAdd(startEye, totalLogicalDelta, out destinationEye);
+            return Omni.Logical.Position3.TryAdd(startEye, totalDelta, out destinationEye);
         }
 
         /// <summary>
@@ -221,9 +222,9 @@ namespace Omni.Editor.SceneViewNavigation
         /// </remarks>
         internal static bool TryResolveRadialPanRelative(
             in RadialSettings curve,
-            in LogicalVector3 startRelative,
+            in Omni.Logical.Vector3 startRelative,
             Vector3 mappedTotalDelta,
-            out LogicalVector3 resolvedRelative)
+            out Omni.Logical.Vector3 resolvedRelative)
         {
             resolvedRelative = startRelative;
             if (!IsFinite(mappedTotalDelta))
@@ -255,12 +256,12 @@ namespace Omni.Editor.SceneViewNavigation
             // 開始点から到達できる最後の位置で止めます。24回ならGUI上は1px未満です。
             float lower = 0f;
             float upper = 1f;
-            LogicalVector3 best = startRelative;
+            Omni.Logical.Vector3 best = startRelative;
             for (int i = 0; i < 24; i++)
             {
                 float middle = (lower + upper) * 0.5f;
                 float3 candidate = startMapped + (delta * middle);
-                if (curve.TryUnmap(candidate, out LogicalVector3 unmapped))
+                if (curve.TryUnmap(candidate, out Omni.Logical.Vector3 unmapped))
                 {
                     lower = middle;
                     best = unmapped;
@@ -390,18 +391,18 @@ namespace Omni.Editor.SceneViewNavigation
         /// <remarks>
         /// 距離と速度はLogicalのまま計算し、秒数だけは時刻入力としてdoubleを許容します。
         /// </remarks>
-        internal static LogicalScalar ResolveAutoFlightSpeed(
-            in LogicalScalar referenceDistanceMetres,
+        internal static Omni.Logical.Scalar ResolveAutoFlightSpeed(
+            in Omni.Logical.Scalar referenceDistanceMetres,
             double targetSeconds,
-            in LogicalScalar fallbackSpeed)
+            in Omni.Logical.Scalar fallbackSpeed)
         {
-            if (!(referenceDistanceMetres > LogicalScalar.Zero) ||
+            if (!(referenceDistanceMetres > Omni.Logical.Scalar.Zero) ||
                 !double.IsFinite(targetSeconds) || !(targetSeconds > 0d) ||
-                !LogicalScalar.TryFromFloat((float)targetSeconds, out LogicalScalar logicalSeconds) ||
-                !(logicalSeconds > LogicalScalar.Zero) ||
-                !LogicalScalar.TryDivide(
-                    referenceDistanceMetres, logicalSeconds, out LogicalScalar speed) ||
-                !(speed > LogicalScalar.Zero))
+                !Omni.Logical.Scalar.TryFromFloat((float)targetSeconds, out Omni.Logical.Scalar logicalSeconds) ||
+                !(logicalSeconds > Omni.Logical.Scalar.Zero) ||
+                !Omni.Logical.Scalar.TryDivide(
+                    referenceDistanceMetres, logicalSeconds, out Omni.Logical.Scalar speed) ||
+                !(speed > Omni.Logical.Scalar.Zero))
             {
                 return fallbackSpeed;
             }
@@ -417,33 +418,33 @@ namespace Omni.Editor.SceneViewNavigation
         /// <param name="minimum">表面外側として維持する最小の論理距離です。</param>
         /// <param name="newDistance">求めた論理表面距離です。</param>
         internal static bool TryResolveApproachDistance(
-            in LogicalScalar currentDistance,
+            in Omni.Logical.Scalar currentDistance,
             int steps,
             float ratio,
-            in LogicalScalar minimum,
-            out LogicalScalar newDistance)
+            in Omni.Logical.Scalar minimum,
+            out Omni.Logical.Scalar newDistance)
         {
-            newDistance = LogicalScalar.Zero;
+            newDistance = Omni.Logical.Scalar.Zero;
             if (!float.IsFinite(ratio) || ratio <= 0f || ratio == 1f ||
-                !(minimum > LogicalScalar.Zero) ||
-                !LogicalScalar.TryFromFloat(ratio, out LogicalScalar logicalRatio))
+                !(minimum > Omni.Logical.Scalar.Zero) ||
+                !Omni.Logical.Scalar.TryFromFloat(ratio, out Omni.Logical.Scalar logicalRatio))
             {
                 return false;
             }
 
-            if (currentDistance <= LogicalScalar.Zero)
+            if (currentDistance <= Omni.Logical.Scalar.Zero)
             {
                 if (steps >= 0 ||
-                    !LogicalScalar.TryNegate(currentDistance, out LogicalScalar depth) ||
-                    !TryPower(logicalRatio, steps, out LogicalScalar factor) ||
-                    !LogicalScalar.TryMultiply(depth, factor, out LogicalScalar newDepth))
+                    !Omni.Logical.Scalar.TryNegate(currentDistance, out Omni.Logical.Scalar depth) ||
+                    !TryPower(logicalRatio, steps, out Omni.Logical.Scalar factor) ||
+                    !Omni.Logical.Scalar.TryMultiply(depth, factor, out Omni.Logical.Scalar newDepth))
                 {
                     return false;
                 }
 
                 if (newDepth > minimum)
                 {
-                    return LogicalScalar.TryNegate(newDepth, out newDistance);
+                    return Omni.Logical.Scalar.TryNegate(newDepth, out newDistance);
                 }
 
                 newDistance = minimum;
@@ -452,9 +453,9 @@ namespace Omni.Editor.SceneViewNavigation
 
             // 下限より近い位置からでも、ゼロ入力や接近入力で後退させません。
             // 後退は実距離から始め、設定下限への不連続なジャンプを避けます。
-            LogicalScalar effectiveMinimum = currentDistance < minimum ? currentDistance : minimum;
-            if (!TryPower(logicalRatio, -(long)steps, out LogicalScalar scale) ||
-                !LogicalScalar.TryMultiply(currentDistance, scale, out LogicalScalar candidate))
+            Omni.Logical.Scalar effectiveMinimum = currentDistance < minimum ? currentDistance : minimum;
+            if (!TryPower(logicalRatio, -(long)steps, out Omni.Logical.Scalar scale) ||
+                !Omni.Logical.Scalar.TryMultiply(currentDistance, scale, out Omni.Logical.Scalar candidate))
             {
                 return false;
             }
@@ -468,21 +469,21 @@ namespace Omni.Editor.SceneViewNavigation
         /// </summary>
         /// <remarks>
         /// 整数段では従来実装と同一の固定小数点演算を使います。小数段は隣接する2つの
-        /// 整数結果を<see cref="LogicalScalar.TryLerpLog2"/>で幾何補間するため、80pxのDollyと
+        /// 整数結果を<see cref="Omni.Logical.Scalar.TryLerpLog2"/>で幾何補間するため、80pxのDollyと
         /// ホイール1段が完全一致し、40pxでも自然に中間距離になります。
         /// </remarks>
         internal static bool TryResolveApproachDistance(
-            in LogicalScalar currentDistance,
+            in Omni.Logical.Scalar currentDistance,
             double steps,
             float ratio,
-            in LogicalScalar minimum,
-            out LogicalScalar newDistance)
+            in Omni.Logical.Scalar minimum,
+            out Omni.Logical.Scalar newDistance)
         {
-            newDistance = LogicalScalar.Zero;
+            newDistance = Omni.Logical.Scalar.Zero;
             if (!double.IsFinite(steps) ||
                 steps < int.MinValue || steps > int.MaxValue ||
                 !float.IsFinite(ratio) || ratio <= 0f || ratio == 1f ||
-                !(minimum > LogicalScalar.Zero))
+                !(minimum > Omni.Logical.Scalar.Zero))
             {
                 return false;
             }
@@ -498,30 +499,30 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (lower == int.MaxValue ||
                 !TryResolveApproachDistance(
-                    currentDistance, lower, ratio, minimum, out LogicalScalar from) ||
+                    currentDistance, lower, ratio, minimum, out Omni.Logical.Scalar from) ||
                 !TryResolveApproachDistance(
-                    currentDistance, lower + 1, ratio, minimum, out LogicalScalar to) ||
-                !LogicalScalar.TryFromFloat((float)fraction, out LogicalScalar t))
+                    currentDistance, lower + 1, ratio, minimum, out Omni.Logical.Scalar to) ||
+                !Omni.Logical.Scalar.TryFromFloat((float)fraction, out Omni.Logical.Scalar t))
             {
                 return false;
             }
 
-            return LogicalScalar.TryLerpLog2(from, to, t, out newDistance);
+            return Omni.Logical.Scalar.TryLerpLog2(from, to, t, out newDistance);
         }
 
         /// <summary>
         /// 望んだ合計距離が<c>cameraDistance</c>の安全上限を超える場合、超過分をLogicalで分離します。
         /// </summary>
         internal static bool TryResolveCappedApproachDistance(
-            in LogicalScalar desiredTotalDistance,
-            in LogicalScalar safeCeiling,
-            out LogicalScalar cappedTotalDistance,
-            out LogicalScalar pivotExcess)
+            in Omni.Logical.Scalar desiredTotalDistance,
+            in Omni.Logical.Scalar safeCeiling,
+            out Omni.Logical.Scalar cappedTotalDistance,
+            out Omni.Logical.Scalar pivotExcess)
         {
             cappedTotalDistance = desiredTotalDistance;
-            pivotExcess = LogicalScalar.Zero;
-            if (!(desiredTotalDistance > LogicalScalar.Zero) ||
-                !(safeCeiling > LogicalScalar.Zero))
+            pivotExcess = Omni.Logical.Scalar.Zero;
+            if (!(desiredTotalDistance > Omni.Logical.Scalar.Zero) ||
+                !(safeCeiling > Omni.Logical.Scalar.Zero))
             {
                 return false;
             }
@@ -532,7 +533,7 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             cappedTotalDistance = safeCeiling;
-            return LogicalScalar.TrySubtract(
+            return Omni.Logical.Scalar.TrySubtract(
                 desiredTotalDistance, safeCeiling, out pivotExcess);
         }
 
@@ -543,28 +544,28 @@ namespace Omni.Editor.SceneViewNavigation
         /// <remarks>
         /// <c>C = stepMagnitude × 2^23 ÷ 2^8 = stepMagnitude × 2^15</c>なので、
         /// 浮動小数演算を使わず2進シフトだけで求められます。上限なしは
-        /// <see cref="LogicalScalar.MaxValue"/>で表します。
+        /// <see cref="Omni.Logical.Scalar.MaxValue"/>で表します。
         /// </remarks>
-        internal static LogicalScalar ResolveCameraDistancePrecisionCeiling(
-            in LogicalScalar stepMagnitude)
+        internal static Omni.Logical.Scalar ResolveCameraDistancePrecisionCeiling(
+            in Omni.Logical.Scalar stepMagnitude)
         {
-            if (!(stepMagnitude > LogicalScalar.Zero) ||
-                !LogicalScalar.TryScaleByPowerOfTwo(
-                    stepMagnitude, 15, out LogicalScalar ceiling) ||
-                !(ceiling > LogicalScalar.Zero))
+            if (!(stepMagnitude > Omni.Logical.Scalar.Zero) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    stepMagnitude, 15, out Omni.Logical.Scalar ceiling) ||
+                !(ceiling > Omni.Logical.Scalar.Zero))
             {
-                return LogicalScalar.MaxValue;
+                return Omni.Logical.Scalar.MaxValue;
             }
 
             return ceiling;
         }
 
         private static bool TryPower(
-            in LogicalScalar value, long exponent, out LogicalScalar result)
+            in Omni.Logical.Scalar value, long exponent, out Omni.Logical.Scalar result)
         {
             // 接近倍率の正数制約はナビゲーション側の契約です。
-            result = LogicalScalar.Zero;
-            return value > LogicalScalar.Zero && Omni.Logic.Math.TryPowInteger(value, exponent, out result);
+            result = Omni.Logical.Scalar.Zero;
+            return value > Omni.Logical.Scalar.Zero && Omni.Logical.Math.TryPowInteger(value, exponent, out result);
         }
         /// <summary>
         /// Scene ViewのGUI座標を、画面に内接する仮想Trackball上の単位ベクトルへ写像します。

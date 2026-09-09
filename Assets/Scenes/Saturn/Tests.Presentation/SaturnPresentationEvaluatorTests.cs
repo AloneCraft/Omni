@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -196,7 +197,7 @@ namespace Omni.Saturn.Presentation.Tests{
             serialized.FindProperty("m_VoiceProfile").objectReferenceValue=profile;
             serialized.FindProperty("m_AssetManifest").objectReferenceValue=manifest;
             serialized.FindProperty("m_BackgroundMusicAssetId").stringValue=SaturnPresentationDefinition.DefaultBackgroundMusicAssetId;
-            serialized.FindProperty("m_DurationSeconds").doubleValue=SaturnPresentationDefinition.StandardDurationSeconds;
+            serialized.FindProperty("m_DurationSeconds").stringValue="180";
             SerializedProperty soundEffects=serialized.FindProperty("m_RequiredSoundEffectAssetIds");
             soundEffects.arraySize=3;
             soundEffects.GetArrayElementAtIndex(0).stringValue=SaturnPresentationDefinition.DefaultMicrophoneBeepAssetId;
@@ -207,8 +208,9 @@ namespace Omni.Saturn.Presentation.Tests{
             for(int i=0;i<voiceCueCount;i++){
                 SerializedProperty cue=voiceCues.GetArrayElementAtIndex(i);
                 cue.FindPropertyRelative("m_CueId").stringValue=$"comm-{i+1:D2}";
-                cue.FindPropertyRelative("m_StartSequenceSeconds").doubleValue=1.0+i*4.0;
-                cue.FindPropertyRelative("m_DurationSeconds").doubleValue=2.0;
+                cue.FindPropertyRelative("m_StartSequenceSeconds").stringValue=
+                    (1+i*4).ToString(CultureInfo.InvariantCulture);
+                cue.FindPropertyRelative("m_DurationSeconds").stringValue="2";
                 cue.FindPropertyRelative("m_GeneratedWavAssetId").stringValue=$"voice-{i+1:D2}";
                 cue.FindPropertyRelative("m_Subtitle").stringValue=$"通信テスト {i+1}";
                 cue.FindPropertyRelative("m_SubtitleFadeInSeconds").floatValue=0.1f;

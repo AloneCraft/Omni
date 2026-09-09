@@ -124,7 +124,7 @@ namespace Omni
                         renderer,
                         RadialGlobalRenderSystem.ResolveCameraScopedBaseForceRenderingOff(
                             renderer,
-                            LogicalRenderProxyRegistry.ResolveBaseForceRenderingOff(
+                            Omni.Logical.RenderProxyRegistry.ResolveBaseForceRenderingOff(
                                 renderer, renderer.forceRenderingOff))),
                 Generation = 1,
             };
@@ -175,11 +175,11 @@ namespace Omni
             {
                 // BRG所有中に作られたProxyも同じAuthoring正本へrebaseします。
                 // bounds-only Proxyは抑止せず、Unsupported ProxyだけがBRG解放後も抑止します。
-                LogicalRenderProxyRegistry.RebaseForceRenderingOff(
+                Omni.Logical.RenderProxyRegistry.RebaseForceRenderingOff(
                     entry.Renderer, entry.OriginalForceRenderingOff);
                 entry.Renderer.forceRenderingOff =
                     entry.OriginalForceRenderingOff ||
-                    LogicalRenderProxyRegistry.IsSourceSuppressed(entry.Renderer) ||
+                    Omni.Logical.RenderProxyRegistry.IsSourceSuppressed(entry.Renderer) ||
                     IsTransientlySuppressed(entry.Renderer);
             }
 
@@ -271,7 +271,7 @@ namespace Omni
             if (!forceRenderingOff &&
                 (IsPersistentlySuppressed(renderer) ||
                  IsTransientlySuppressed(renderer) ||
-                 LogicalRenderProxyRegistry.IsSourceSuppressed(renderer)))
+                 Omni.Logical.RenderProxyRegistry.IsSourceSuppressed(renderer)))
             {
                 renderer.forceRenderingOff = true;
                 return;
@@ -426,7 +426,7 @@ namespace Omni
                     transient.Renderer.forceRenderingOff =
                         IsPersistentlySuppressed(transient.Renderer) ||
                         transient.OriginalForceRenderingOff ||
-                        LogicalRenderProxyRegistry.IsSourceSuppressed(transient.Renderer);
+                        Omni.Logical.RenderProxyRegistry.IsSourceSuppressed(transient.Renderer);
                 }
             }
 
@@ -435,11 +435,11 @@ namespace Omni
             {
                 if (entry.Renderer != null)
                 {
-                    LogicalRenderProxyRegistry.RebaseForceRenderingOff(
+                    Omni.Logical.RenderProxyRegistry.RebaseForceRenderingOff(
                         entry.Renderer, entry.OriginalForceRenderingOff);
                     entry.Renderer.forceRenderingOff =
                         entry.OriginalForceRenderingOff ||
-                        LogicalRenderProxyRegistry.IsSourceSuppressed(entry.Renderer);
+                        Omni.Logical.RenderProxyRegistry.IsSourceSuppressed(entry.Renderer);
                 }
             }
 

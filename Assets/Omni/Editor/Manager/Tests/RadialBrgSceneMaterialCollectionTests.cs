@@ -377,10 +377,10 @@ namespace Omni.Editor.Manager.Tests
                 "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs");
             string source = File.ReadAllText(path);
             int begin = source.IndexOf(
-                "private static void ApplyLogicalMaterialCompatibility",
+                "private static void ApplyMaterialCompatibility",
                 System.StringComparison.Ordinal);
             int end = source.IndexOf(
-                "private static bool HideLogicalRendererForCamera",
+                "private static bool HideRendererForCamera",
                 begin,
                 System.StringComparison.Ordinal);
             Assert.That(begin, Is.GreaterThanOrEqualTo(0));
@@ -453,12 +453,12 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void BrgPropertyChange_TransformAndLogicalPose_DoNotRequestFullRebuild()
+        public void BrgPropertyChange_TransformAndPose_DoNotRequestFullRebuild()
         {
             Scene scene = CreateScene();
             var target = new GameObject("Logical BRG target");
             SceneManager.MoveGameObjectToScene(target, scene);
-            LogicalTransform logical = target.AddComponent<LogicalTransform>();
+            Omni.Logical.Transform logical = target.AddComponent<Omni.Logical.Transform>();
 
             Assert.That(
                 RadialSceneBrgEditorIntegration

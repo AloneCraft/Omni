@@ -19,10 +19,10 @@ namespace Omni.Editor.SceneViewOrtho
         /// 投影済みの描画位置だけをfloatで返します。
         /// </summary>
         public static bool TryMapRectangleHybridLinearLog(
-            in LogicalScalar relativeX,
-            in LogicalScalar relativeY,
-            in LogicalScalar linearHalfWidth,
-            in LogicalScalar linearHalfHeight,
+            in Omni.Logical.Scalar relativeX,
+            in Omni.Logical.Scalar relativeY,
+            in Omni.Logical.Scalar linearHalfWidth,
+            in Omni.Logical.Scalar linearHalfHeight,
             float smaxX,
             float smaxY,
             out Vector2 mappedXY)
@@ -44,20 +44,20 @@ namespace Omni.Editor.SceneViewOrtho
         /// </summary>
         public static bool TryUnmapRectangleHybridLinearLog(
             Vector2 mappedXY,
-            in LogicalScalar linearHalfWidth,
-            in LogicalScalar linearHalfHeight,
+            in Omni.Logical.Scalar linearHalfWidth,
+            in Omni.Logical.Scalar linearHalfHeight,
             float smaxX,
             float smaxY,
-            out LogicalScalar relativeX,
-            out LogicalScalar relativeY)
+            out Omni.Logical.Scalar relativeX,
+            out Omni.Logical.Scalar relativeY)
         {
-            relativeX = LogicalScalar.Zero;
-            relativeY = LogicalScalar.Zero;
+            relativeX = Omni.Logical.Scalar.Zero;
+            relativeY = Omni.Logical.Scalar.Zero;
             if (!TryUnmapAxisBounded(mappedXY.x, linearHalfWidth, smaxX, out relativeX) ||
                 !TryUnmapAxisBounded(mappedXY.y, linearHalfHeight, smaxY, out relativeY))
             {
-                relativeX = LogicalScalar.Zero;
-                relativeY = LogicalScalar.Zero;
+                relativeX = Omni.Logical.Scalar.Zero;
+                relativeY = Omni.Logical.Scalar.Zero;
                 return false;
             }
 
@@ -66,8 +66,8 @@ namespace Omni.Editor.SceneViewOrtho
 
         /// <summary>Depth（Z）の符号付き有界対数写像です。</summary>
         public static bool TryMapDepthBounded(
-            in LogicalScalar relativeZ,
-            in LogicalScalar halfDepth,
+            in Omni.Logical.Scalar relativeZ,
+            in Omni.Logical.Scalar halfDepth,
             float smax,
             out float mappedZ)
         {
@@ -77,19 +77,19 @@ namespace Omni.Editor.SceneViewOrtho
         /// <summary><see cref="TryMapDepthBounded"/>の逆写像です。</summary>
         public static bool TryUnmapDepthBounded(
             float mappedZ,
-            in LogicalScalar halfDepth,
+            in Omni.Logical.Scalar halfDepth,
             float smax,
-            out LogicalScalar relativeZ)
+            out Omni.Logical.Scalar relativeZ)
         {
             return TryUnmapAxisBounded(mappedZ, halfDepth, smax, out relativeZ);
         }
 
         /// <summary>比較検証用のX/Y共通Smaxによる符号別対数写像です。</summary>
         public static bool TryMapRectangleSignLog(
-            in LogicalScalar relativeX,
-            in LogicalScalar relativeY,
-            in LogicalScalar linearHalfWidth,
-            in LogicalScalar linearHalfHeight,
+            in Omni.Logical.Scalar relativeX,
+            in Omni.Logical.Scalar relativeY,
+            in Omni.Logical.Scalar linearHalfWidth,
+            in Omni.Logical.Scalar linearHalfHeight,
             float smax,
             out Vector2 mappedXY)
         {
@@ -107,9 +107,9 @@ namespace Omni.Editor.SceneViewOrtho
         /// 有限qMaxで画面上のSmaxへ到達するよう、内部曲線のSmaxを求めます。
         /// qMaxの対数はLogical raw値から直接求め、空間値をfloatへ狭小化しません。
         /// </summary>
-        public static float ResolveSmaxCurve(float smaxVisual, in LogicalScalar qMax)
+        public static float ResolveSmaxCurve(float smaxVisual, in Omni.Logical.Scalar qMax)
         {
-            if (!IsValidSmax(smaxVisual) || qMax <= LogicalScalar.One ||
+            if (!IsValidSmax(smaxVisual) || qMax <= Omni.Logical.Scalar.One ||
                 !TryGetLog2Magnitude(qMax, out float log2QMax))
             {
                 return OrthographicViewSettings.DefaultSmax;
@@ -128,21 +128,21 @@ namespace Omni.Editor.SceneViewOrtho
         }
 
         private static bool TryMapAxisBounded(
-            in LogicalScalar relative,
-            in LogicalScalar halfExtent,
+            in Omni.Logical.Scalar relative,
+            in Omni.Logical.Scalar halfExtent,
             float smax,
             out float mapped)
         {
             mapped = 0f;
-            if (halfExtent <= LogicalScalar.Zero || !IsValidSmax(smax) ||
+            if (halfExtent <= Omni.Logical.Scalar.Zero || !IsValidSmax(smax) ||
                 !halfExtent.TryToFloat(out float renderHalfExtent))
             {
                 return false;
             }
 
             bool negative = relative.IsNegative;
-            LogicalScalar magnitude = relative;
-            if (negative && !LogicalScalar.TryNegate(relative, out magnitude))
+            Omni.Logical.Scalar magnitude = relative;
+            if (negative && !Omni.Logical.Scalar.TryNegate(relative, out magnitude))
             {
                 // MinValueは正のLogical値として表せないため、raw magnitudeだけを使う。
                 return TryMapMinValueAxis(halfExtent, smax, renderHalfExtent, out mapped);
@@ -182,13 +182,13 @@ namespace Omni.Editor.SceneViewOrtho
         }
 
         private static bool TryMapMinValueAxis(
-            in LogicalScalar halfExtent,
+            in Omni.Logical.Scalar halfExtent,
             float smax,
             float renderHalfExtent,
             out float mapped)
         {
             mapped = 0f;
-            if (!TryGetLog2Magnitude(LogicalScalar.MinValue, out float log2Magnitude) ||
+            if (!TryGetLog2Magnitude(Omni.Logical.Scalar.MinValue, out float log2Magnitude) ||
                 !TryGetLog2Magnitude(halfExtent, out float log2HalfExtent) ||
                 !TryBoundedFromLog2(log2Magnitude - log2HalfExtent, smax, out float normalized))
             {
@@ -207,12 +207,12 @@ namespace Omni.Editor.SceneViewOrtho
 
         private static bool TryUnmapAxisBounded(
             float mapped,
-            in LogicalScalar halfExtent,
+            in Omni.Logical.Scalar halfExtent,
             float smax,
-            out LogicalScalar relative)
+            out Omni.Logical.Scalar relative)
         {
-            relative = LogicalScalar.Zero;
-            if (!float.IsFinite(mapped) || halfExtent <= LogicalScalar.Zero ||
+            relative = Omni.Logical.Scalar.Zero;
+            if (!float.IsFinite(mapped) || halfExtent <= Omni.Logical.Scalar.Zero ||
                 !IsValidSmax(smax) || !halfExtent.TryToFloat(out float renderHalfExtent))
             {
                 return false;
@@ -220,17 +220,17 @@ namespace Omni.Editor.SceneViewOrtho
 
             float normalized = Mathf.Abs(mapped) / renderHalfExtent;
             if (!float.IsFinite(normalized) ||
-                !TryUnmapNormalized(normalized, smax, out LogicalScalar q))
+                !TryUnmapNormalized(normalized, smax, out Omni.Logical.Scalar q))
             {
                 return false;
             }
 
-            if (!LogicalScalar.TryMultiply(q, halfExtent, out LogicalScalar magnitude))
+            if (!Omni.Logical.Scalar.TryMultiply(q, halfExtent, out Omni.Logical.Scalar magnitude))
             {
                 return false;
             }
 
-            if (mapped < 0f && !LogicalScalar.TryNegate(magnitude, out magnitude))
+            if (mapped < 0f && !Omni.Logical.Scalar.TryNegate(magnitude, out magnitude))
             {
                 return false;
             }
@@ -276,9 +276,9 @@ namespace Omni.Editor.SceneViewOrtho
             return true;
         }
 
-        private static bool TryUnmapNormalized(float mapped, float smax, out LogicalScalar q)
+        private static bool TryUnmapNormalized(float mapped, float smax, out Omni.Logical.Scalar q)
         {
-            q = LogicalScalar.Zero;
+            q = Omni.Logical.Scalar.Zero;
             if (!float.IsFinite(mapped) || mapped < 0f || !IsValidSmax(smax))
             {
                 return false;
@@ -286,7 +286,7 @@ namespace Omni.Editor.SceneViewOrtho
 
             if (mapped <= 1f)
             {
-                return LogicalScalar.TryFromFloat(mapped, out q);
+                return Omni.Logical.Scalar.TryFromFloat(mapped, out q);
             }
 
             float u = (mapped - 1f) / (smax - 1f);
@@ -305,15 +305,15 @@ namespace Omni.Editor.SceneViewOrtho
             int exponent = Mathf.FloorToInt(log2Q);
             float significand = Mathf.Pow(2f, log2Q - exponent);
             if (!float.IsFinite(significand) ||
-                !LogicalScalar.TryFromFloat(significand, out LogicalScalar baseQ))
+                !Omni.Logical.Scalar.TryFromFloat(significand, out Omni.Logical.Scalar baseQ))
             {
                 return false;
             }
 
-            return LogicalScalar.TryScaleByPowerOfTwo(baseQ, exponent, out q);
+            return Omni.Logical.Scalar.TryScaleByPowerOfTwo(baseQ, exponent, out q);
         }
 
-        private static bool TryGetLog2Magnitude(in LogicalScalar value, out float log2Magnitude)
+        private static bool TryGetLog2Magnitude(in Omni.Logical.Scalar value, out float log2Magnitude)
         {
             log2Magnitude = 0f;
             if (value.IsZero)
@@ -359,7 +359,7 @@ namespace Omni.Editor.SceneViewOrtho
 
             float normalized = significand * InverseSignificandUnit;
             log2Magnitude =
-                (highestSetBit - LogicalScalar.FractionalBits) +
+                (highestSetBit - Omni.Logical.Scalar.FractionalBits) +
                 (Mathf.Log(normalized) * InverseNaturalLogOfTwo);
             return float.IsFinite(log2Magnitude);
         }

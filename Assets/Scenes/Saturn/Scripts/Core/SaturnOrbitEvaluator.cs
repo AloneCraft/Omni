@@ -1,97 +1,141 @@
-using System;
+using System.Globalization;
+using Omni.Logical;
+using Omni.Units;
 
-namespace Omni.Saturn{
-    /// <summary>
-    /// 32 byte粒子レコードを指定mission timeの解析的な軌道状態へ評価します。
-    /// Assets/Scenes/Saturn/Saturn.unity のCPU OmniカリングとBRG instance書き込みは
-    /// 前フレームを積分せず、この純粋評価結果だけを使います。
-    /// </summary>
-    public static class SaturnOrbitEvaluator{
-        /// <summary>
-        /// 粒子を解析的に評価します。
-        /// </summary>
-        /// <param name="definition">土星μとリング定義を持つ不変定義です。nullまたは無効ならinvalid状態を返します。</param>
-        /// <param name="particle">32 byteの粒子レコードです。</param>
-        /// <param name="missionTimeSeconds">軌道評価するmission time（秒）。非有限値ならinvalid状態を返します。</param>
-        public static SaturnParticleState Evaluate(SaturnDemoDefinition definition,in SaturnParticleRecord particle,double missionTimeSeconds){
-            if(definition==null||!definition.IsValid||!SaturnMath.IsFinite(missionTimeSeconds)){
+namespace Omni.Saturn
+{
+    /// <summary>粒子を固定小数点だけで解析的な軌道状態へ評価します。</summary>
+    public static class SaturnOrbitEvaluator
+    {
+        public static SaturnParticleState Evaluate(
+            SaturnDemoDefinition definition,
+            in SaturnParticleRecord particle,
+            Duration missionTime)
+        {
+            if (definition == null ||
+                !definition.IsValid ||
+                !SaturnMath.TryLerp(
+                    definition.Ring.InnerRadius,
+                    definition.Ring.OuterRadius,
+                    particle.RadialFractionQ32,
+                    out Scalar radius) ||
+                radius <= Scalar.Zero)
+            {
                 return SaturnParticleState.Invalid;
             }
 
-            double radius=definition.Ring.InnerRadiusMeters+
-                (definition.Ring.OuterRadiusMeters-definition.Ring.InnerRadiusMeters)*SaturnMath.Q32ToUnit(particle.RadialFractionQ32);
-            if(!SaturnMath.IsFinite(radius)||radius<=0.0){
+            int sector = SaturnOrbitKey.GetSectorIndex(particle.PackedOrbitKey);
+            if (sector >= definition.Ring.SectorCount ||
+                !definition.AngularVelocityLookup.TryEvaluate(
+                    particle.RadialFractionQ32,
+                    SaturnOrbitKey.GetOrbitClassQ16(particle.PackedOrbitKey),
+                    out AngularVelocity angularVelocity) ||
+                angularVelocity <= AngularVelocity.Zero ||
+                angularVelocity > definition.Ring.MaximumAngularVelocity)
+            {
                 return SaturnParticleState.Invalid;
             }
 
-            int sector=SaturnOrbitKey.GetSectorIndex(particle.PackedOrbitKey);
-            if(sector>=definition.Ring.SectorCount){
+            Angle initialPhase = Angle.FromSector(
+                sector,
+                particle.PhaseWithinSectorQ32,
+                definition.Ring.SectorCount);
+            if (!AngularVelocity.TryMultiply(
+                    angularVelocity,
+                    missionTime,
+                    out Angle displacement))
+            {
                 return SaturnParticleState.Invalid;
             }
 
-            double sectorWidth=SaturnMath.TwoPi/definition.Ring.SectorCount;
-            double initialPhase=sector*sectorWidth+SaturnMath.Q32ToUnit(particle.PhaseWithinSectorQ32)*sectorWidth;
-            double keplerianAngularVelocity=Math.Sqrt(definition.GravitationalParameterMetersCubedPerSecondSquared/(radius*radius*radius));
-            double orbitClass=SaturnOrbitKey.GetOrbitClassQ16(particle.PackedOrbitKey)/65535.0;
-            // 内縁の真円Kepler速度を超えず、速度のばらつきだけを与えます。
-            double angularVelocity=keplerianAngularVelocity*(0.9+0.1*orbitClass);
-            if(!SaturnMath.IsFinite(angularVelocity)||angularVelocity<=0.0||angularVelocity>definition.Ring.MaximumAngularVelocityRadiansPerSecond){
+            Angle phase = Angle.Add(initialPhase, displacement);
+            if (!SaturnMath.TryMultiplyQ31(
+                    definition.Ring.VerticalHalfHeight,
+                    particle.HeightFractionQ31,
+                    out Scalar height) ||
+                !phase.TrySinCos(out Scalar sine, out Scalar cosine) ||
+                !Scalar.TryMultiply(cosine, radius, out Scalar x) ||
+                !Scalar.TryMultiply(sine, radius, out Scalar z))
+            {
                 return SaturnParticleState.Invalid;
             }
 
-            double phase=SaturnMath.NormalizeRadians(initialPhase+angularVelocity*missionTimeSeconds);
-            double height=SaturnMath.Q31ToSignedUnit(particle.HeightFractionQ31)*definition.Ring.VerticalHalfHeightMeters;
-            double x=Math.Cos(phase)*radius;
-            double z=Math.Sin(phase)*radius;
-            if(!SaturnMath.IsFinite(x)||!SaturnMath.IsFinite(height)||!SaturnMath.IsFinite(z)){
-                return SaturnParticleState.Invalid;
-            }
+            return new SaturnParticleState(
+                radius,
+                phase,
+                height,
+                x,
+                z,
+                angularVelocity,
+                true);
+        }
 
-            return new SaturnParticleState(radius,phase,height,x,z,angularVelocity,true);
+        public static SaturnParticleState Evaluate(
+            SaturnDemoDefinition definition,
+            in SaturnParticleRecord particle,
+            double missionTimeSeconds)
+        {
+            return Duration.TryFromSeconds(missionTimeSeconds, out Duration missionTime)
+                ? Evaluate(definition, particle, missionTime)
+                : SaturnParticleState.Invalid;
         }
     }
 
-    /// <summary>
-    /// 解析的に評価済みの粒子状態です。UnityのTransformへは書き込まず、
-    /// BRGとカリング用の安全な入力データとしてのみ保持します。
-    /// </summary>
-    public readonly struct SaturnParticleState{
-        /// <summary>土星中心からの半径（m）です。</summary>
-        public double RadiusMeters{get;}
+    /// <summary>固定精度で評価済みの粒子状態です。</summary>
+    public readonly struct SaturnParticleState
+    {
+        public Scalar Radius { get; }
+        public Angle Phase { get; }
+        public Scalar Height { get; }
+        public Scalar X { get; }
+        public Scalar Z { get; }
+        public AngularVelocity AngularVelocity { get; }
+        public bool IsValid { get; }
 
-        /// <summary>リング平面の正規化済み位相（rad）です。</summary>
-        public double PhaseRadians{get;}
+        public double RadiusMeters => ToDouble(this.Radius);
+        public double PhaseRadians => this.Phase.ToRadians();
+        public double HeightMeters => ToDouble(this.Height);
+        public double XMeters => ToDouble(this.X);
+        public double ZMeters => ToDouble(this.Z);
+        public double AngularVelocityRadiansPerSecond =>
+            this.AngularVelocity.TryToRadiansPerSecond(out double value) ? value : 0.0;
 
-        /// <summary>リング平面からの高さ（m）です。</summary>
-        public double HeightMeters{get;}
-
-        /// <summary>土星中心基準のX座標（m）です。</summary>
-        public double XMeters{get;}
-
-        /// <summary>土星中心基準のZ座標（m）です。</summary>
-        public double ZMeters{get;}
-
-        /// <summary>この粒子の解析的な角速度（rad/mission秒）です。</summary>
-        public double AngularVelocityRadiansPerSecond{get;}
-
-        /// <summary>有限値として評価できたかを示します。</summary>
-        public bool IsValid{get;}
-
-        internal SaturnParticleState(double radiusMeters,double phaseRadians,double heightMeters,double xMeters,double zMeters,double angularVelocityRadiansPerSecond,bool isValid){
-            this.RadiusMeters=radiusMeters;
-            this.PhaseRadians=phaseRadians;
-            this.HeightMeters=heightMeters;
-            this.XMeters=xMeters;
-            this.ZMeters=zMeters;
-            this.AngularVelocityRadiansPerSecond=angularVelocityRadiansPerSecond;
-            this.IsValid=isValid;
+        internal SaturnParticleState(
+            Scalar radius,
+            Angle phase,
+            Scalar height,
+            Scalar x,
+            Scalar z,
+            AngularVelocity angularVelocity,
+            bool isValid)
+        {
+            this.Radius = radius;
+            this.Phase = phase;
+            this.Height = height;
+            this.X = x;
+            this.Z = z;
+            this.AngularVelocity = angularVelocity;
+            this.IsValid = isValid;
         }
 
-        /// <summary>非有限入力などで評価を中止した際の状態です。</summary>
-        public static SaturnParticleState Invalid{
-            get{
-                return new SaturnParticleState(0.0,0.0,0.0,0.0,0.0,0.0,false);
-            }
+        public static SaturnParticleState Invalid => new SaturnParticleState(
+            Scalar.Zero,
+            Angle.Zero,
+            Scalar.Zero,
+            Scalar.Zero,
+            Scalar.Zero,
+            AngularVelocity.Zero,
+            false);
+
+        private static double ToDouble(in Scalar value)
+        {
+            return double.TryParse(
+                value.ToString(),
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out double result)
+                ? result
+                : 0.0;
         }
     }
 }

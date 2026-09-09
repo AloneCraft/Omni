@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using UnityEditor;
 using UnityEngine;
@@ -110,12 +109,13 @@ namespace Omni.Editor.SceneViewNavigation
         /// <returns>MouseDragを所有し、姿勢を確定適用してEventを消費した場合だけtrueです。</returns>
         internal static bool TryHandleSceneGui(SceneView sceneView, OmniViewState viewState)
         {
-            int inputControlId = GUIUtility.GetControlID("OmniSpaceLook".GetHashCode(), FocusType.Passive);
             Event current = Event.current;
             if (sceneView?.camera == null || viewState == null || current == null)
             {
                 return false;
             }
+
+            int inputControlId = GUIUtility.GetControlID("OmniSpaceLook".GetHashCode(), FocusType.Passive);
 
             if (!OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView))
             {
@@ -228,15 +228,15 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             bool applied = state.Orthographic
-                ? SceneViewLogicalViewportController.TryApplyTrackballOrbitAroundTarget(
+                ? Omni.Logical.SceneViewViewportController.TryApplyTrackballOrbitAroundTarget(
                     sceneView,
-                    TrackballOrbitTargetMode.LogicalPivotFallback,
+                    TrackballOrbitTargetMode.PivotFallback,
                     state.RotationOriginFocusPivot,
                     state.RotationOriginEye,
                     state.StartRotation,
                     state.StartPivotDistance,
                     rotation)
-                : SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                : Omni.Logical.SceneViewViewportController.TryMoveCamera(
                     sceneView, state.RotationOriginEye, rotation);
             if (!applied)
             {
@@ -277,23 +277,23 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>
         /// 同じRMB gesture中に自由飛行が確定したとき、遅延回転の位置基準へその並進を合成します。
         /// </summary>
-        internal static void NotifyLogicalTranslation(
-            SceneView sceneView, in LogicalVector3 logicalDelta)
+        internal static void NotifyTranslation(
+            SceneView sceneView, in Omni.Logical.Vector3 logicalDelta)
         {
             if (sceneView == null ||
-                logicalDelta == LogicalVector3.Zero ||
+                logicalDelta == Omni.Logical.Vector3.Zero ||
                 !States.TryGetValue(sceneView, out DragState state) ||
                 !state.Active)
             {
                 return;
             }
 
-            if (!TryRebaseForLogicalTranslation(
+            if (!TryRebaseForTranslation(
                     state.RotationOriginEye,
                     state.RotationOriginFocusPivot,
                     logicalDelta,
-                    out LogicalPosition3 rebasedEye,
-                    out LogicalPosition3 rebasedFocusPivot))
+                    out Omni.Logical.Position3 rebasedEye,
+                    out Omni.Logical.Position3 rebasedFocusPivot))
             {
                 Cancel(sceneView, "cancelled:translation-rebase-failed");
                 return;
@@ -305,17 +305,17 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>自由飛行差分をRMB回転のEye／Focus基準へ同じ量だけ加算します。</summary>
-        internal static bool TryRebaseForLogicalTranslation(
-            in LogicalPosition3 originEye,
-            in LogicalPosition3 originFocusPivot,
-            in LogicalVector3 logicalDelta,
-            out LogicalPosition3 rebasedEye,
-            out LogicalPosition3 rebasedFocusPivot)
+        internal static bool TryRebaseForTranslation(
+            in Omni.Logical.Position3 originEye,
+            in Omni.Logical.Position3 originFocusPivot,
+            in Omni.Logical.Vector3 logicalDelta,
+            out Omni.Logical.Position3 rebasedEye,
+            out Omni.Logical.Position3 rebasedFocusPivot)
         {
-            rebasedEye = LogicalPosition3.Zero;
-            rebasedFocusPivot = LogicalPosition3.Zero;
-            return LogicalPosition3.TryAdd(originEye, logicalDelta, out rebasedEye) &&
-                LogicalPosition3.TryAdd(
+            rebasedEye = Omni.Logical.Position3.Zero;
+            rebasedFocusPivot = Omni.Logical.Position3.Zero;
+            return Omni.Logical.Position3.TryAdd(originEye, logicalDelta, out rebasedEye) &&
+                Omni.Logical.Position3.TryAdd(
                     originFocusPivot, logicalDelta, out rebasedFocusPivot);
         }
 
@@ -335,8 +335,8 @@ namespace Omni.Editor.SceneViewNavigation
         {
             internal readonly bool Completed;
             internal readonly Quaternion StartRotation;
-            internal readonly LogicalPosition3 StartEye;
-            internal readonly LogicalPosition3 RotationOriginEye;
+            internal readonly Omni.Logical.Position3 StartEye;
+            internal readonly Omni.Logical.Position3 RotationOriginEye;
             internal readonly Vector2 CumulativeDelta;
             internal readonly int AppliedDragEventCount;
             internal readonly Quaternion LastAppliedRotation;
@@ -350,8 +350,8 @@ namespace Omni.Editor.SceneViewNavigation
             internal SpaceLookDiagnostics(
                 bool completed,
                 Quaternion startRotation,
-                LogicalPosition3 startEye,
-                LogicalPosition3 rotationOriginEye,
+                Omni.Logical.Position3 startEye,
+                Omni.Logical.Position3 rotationOriginEye,
                 Vector2 cumulativeDelta,
                 int appliedDragEventCount,
                 Quaternion lastAppliedRotation,
@@ -494,11 +494,11 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static bool TryBegin(SceneView sceneView, string source)
         {
-            if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 logicalEye) ||
-                !SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+            if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 logicalEye) ||
+                !Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                     sceneView,
-                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+                    out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot))
             {
                 return false;
             }
@@ -517,9 +517,9 @@ namespace Omni.Editor.SceneViewNavigation
             state.Completed = false;
             state.StartRotation = sceneView.rotation;
             state.StartEye = logicalEye;
-            state.StartFocusPivot = snapshot.LogicalFocusPivot;
+            state.StartFocusPivot = snapshot.FocusPivot;
             state.RotationOriginEye = logicalEye;
-            state.RotationOriginFocusPivot = snapshot.LogicalFocusPivot;
+            state.RotationOriginFocusPivot = snapshot.FocusPivot;
             state.StartPivotDistance = sceneView.cameraDistance;
             state.Orthographic = sceneView.camera.orthographic;
             state.InvertHorizontal = settings.LookInvertHorizontal;
@@ -624,10 +624,10 @@ namespace Omni.Editor.SceneViewNavigation
             internal bool Active;
             internal bool Completed;
             internal Quaternion StartRotation;
-            internal LogicalPosition3 StartEye;
-            internal LogicalPosition3 StartFocusPivot;
-            internal LogicalPosition3 RotationOriginEye;
-            internal LogicalPosition3 RotationOriginFocusPivot;
+            internal Omni.Logical.Position3 StartEye;
+            internal Omni.Logical.Position3 StartFocusPivot;
+            internal Omni.Logical.Position3 RotationOriginEye;
+            internal Omni.Logical.Position3 RotationOriginFocusPivot;
             internal float StartPivotDistance;
             internal bool Orthographic;
             internal bool InvertHorizontal;

@@ -47,14 +47,14 @@ namespace Omni
         [Min(MinimumPositive)] public float linearRadius = 2f;   // ThresholdLinearLog の線形範囲
 
         /// <summary>論理 Near Clip の既定値です。Unity Camera の既定 Near Clip と揃えています。</summary>
-        public static readonly LogicalScalar DefaultNearClip =
-            LogicalScalarField.FromString("0.3");
+        public static readonly Omni.Logical.Scalar DefaultNearClip =
+            Omni.Logical.ScalarField.FromString("0.3");
 
         /// <summary>
         /// 論理 Far Clip の既定値です。現行デモの最大サイズ（約6.3e29 m）を余裕をもって覆います。
         /// </summary>
-        public static readonly LogicalScalar DefaultFarClip =
-            LogicalScalarField.FromString("1e30");
+        public static readonly Omni.Logical.Scalar DefaultFarClip =
+            (Omni.Logical.ScalarField)Omni.Logical.Scalar.MaxValue;
 
         /// <summary>
         /// 論理座標上の Near Clip 距離です（単位は論理メートル）。
@@ -92,19 +92,19 @@ namespace Omni
         /// 実際のクリップを行うのは Unity の投影行列ですが、それは「別物が切っている」という
         /// 意味ではありません。放射写像は方向を厳密に保存するため、<b>可視 Near 近傍で写像が
         /// 線形（恒等領域）である限り</b>、ハードウェア Near 平面はこの論理平面と厳密に一致します
-        /// （<see cref="LogicalNearClipMath"/> の恒等領域定理）。
+        /// （<see cref="Omni.Logical.NearClipMath"/> の恒等領域定理）。
         /// <see cref="RadialMode.ThresholdLinearLog"/> で
         /// <c>Camera.nearClipPlane / cosθ_min &lt;= linearRadius</c> を満たす構成がそれに当たります。
         /// </para>
         /// <para>
         /// 満たさない構成（<see cref="RadialMode.SmoothLinearLog"/>、または恒等半径が Near 近傍を
         /// 覆えていない設定）では、単一の平面では表現できないため
-        /// <see cref="LogicalNearClipMath.TryGetSafeRenderNear"/> が返す「四隅で過剰クリップしない」
+        /// <see cref="Omni.Logical.NearClipMath.TryGetSafeRenderNear"/> が返す「四隅で過剰クリップしない」
         /// 値へ倒します。この場合、画面中央のクリップ位置がこの値よりわずかに手前へずれます
         /// （量は Inspector の Center Under-clip に出ます）。
         /// </para>
         /// </summary>
-        public LogicalScalarField nearClip = DefaultNearClip;
+        public Omni.Logical.ScalarField nearClip = DefaultNearClip;
 
         /// <summary>
         /// 論理座標上の Far Clip 距離です（単位は論理メートル）。ここより遠い対象は描きません。
@@ -124,7 +124,7 @@ namespace Omni
         /// </list>
         /// </para>
         /// </summary>
-        public LogicalScalarField farClip = DefaultFarClip;
+        public Omni.Logical.ScalarField farClip = DefaultFarClip;
 
 
 
@@ -134,22 +134,22 @@ namespace Omni
             m_CachedCamera != null ? m_CachedCamera : (m_CachedCamera = GetComponent<Camera>());
 
         /// <summary>常に正で有限な論理 Near Clip です。不正値は既定値へ丸めます。</summary>
-        public LogicalScalar EffectiveNearClip
+        public Omni.Logical.Scalar EffectiveNearClip
         {
             get
             {
-                LogicalScalar value = nearClip;
-                return value > LogicalScalar.Zero ? value : DefaultNearClip;
+                Omni.Logical.Scalar value = nearClip;
+                return value > Omni.Logical.Scalar.Zero ? value : DefaultNearClip;
             }
         }
 
         /// <summary>常に正で有限な論理 Far Clip です。不正値は既定値へ丸めます。</summary>
-        public LogicalScalar EffectiveFarClip
+        public Omni.Logical.Scalar EffectiveFarClip
         {
             get
             {
-                LogicalScalar value = farClip;
-                return value > LogicalScalar.Zero ? value : DefaultFarClip;
+                Omni.Logical.Scalar value = farClip;
+                return value > Omni.Logical.Scalar.Zero ? value : DefaultFarClip;
             }
         }
 
@@ -190,8 +190,8 @@ namespace Omni
         {
             Camera camera = SiblingCamera;
             if (camera == null || !(camera.nearClipPlane > 0f) ||
-                !LogicalScalar.TryFromFloat(
-                    camera.nearClipPlane, out LogicalScalar logicalNear))
+                !Omni.Logical.Scalar.TryFromFloat(
+                    camera.nearClipPlane, out Omni.Logical.Scalar logicalNear))
             {
                 nearClip = DefaultNearClip;
                 return;

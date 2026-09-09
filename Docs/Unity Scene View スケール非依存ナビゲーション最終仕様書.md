@@ -199,14 +199,14 @@ Renderer
 ↓
 Collider
 ↓
-LogicalTransform.position
+Omni.Logical.Transform.position
 ```
 
 Rendererが存在する場合は、見た目の表面を優先する。
 
 RendererがなければCollider表面を使用する。
 
-RendererもColliderもなければ、LogicalTransform.positionを点Anchorとして使用する。
+RendererもColliderもなければ、Omni.Logical.Transform.positionを点Anchorとして使用する。
 
 ### 5.4 Anchorの固定
 
@@ -349,7 +349,7 @@ RendererもColliderも持たないLogicalTransformは、位置に小さな点ま
 ```text
 ◇
 ObjectName
-[LogicalTransform]
+[Omni.Logical.Transform]
 ```
 
 Navigation Scaleは、Scene View視点からLogicalTransform.positionまでの距離とする。
@@ -436,7 +436,7 @@ Anchorした具体的な表面位置に `⊙` マーカーを表示する。
 
 ```text
 ⊙ ObjectName
-  [MeshRenderer] [BoxCollider ×3] [LogicalTransform]
+  [MeshRenderer] [BoxCollider ×3] [Omni.Logical.Transform]
 ```
 
 用語を次のように統一する。
@@ -492,7 +492,7 @@ ObjectName
 [MeshRenderer ×2]
 [SkinnedMeshRenderer]
 [BoxCollider ×3]
-[LogicalTransform]
+[Omni.Logical.Transform]
 ```
 
 同じ型が複数存在する場合は、型名を1回だけ表示し、個数を付ける。
@@ -506,7 +506,7 @@ Renderer系
 ↓
 Collider系
 ↓
-LogicalTransform
+Omni.Logical.Transform
 ```
 
 Anchor位置決定に実際に使用したコンポーネントを強調しない。
@@ -564,7 +564,7 @@ Collider
 ↓
 Renderer Bounds
 ↓
-LogicalTransform.position
+Omni.Logical.Transform.position
 ```
 
 Logical Object内に複数Colliderがある場合、全Colliderから最も近い距離を採用する。
@@ -580,7 +580,7 @@ Colliderが1つでも存在する場合はColliderを優先する。
 
 Colliderがなければ、Logical Object全体のRenderer Boundsを使用する。
 
-ColliderもRendererもなければ、LogicalTransform.positionまでの距離を使用する。
+ColliderもRendererもなければ、Omni.Logical.Transform.positionまでの距離を使用する。
 
 厳密な全三角形最近傍検索は行わず、ColliderまたはBoundsによる軽量な近似値とする。
 
@@ -1300,7 +1300,7 @@ Scene Viewの位置の正本は、Scene Viewごとに持つ固定小数点の論
 論理ピボットが限界（`CameraPivotFloatLimit`、既定1,000,000m）の外にあるとき、
 物理ピボットはその位置を表現できないため原点へ固定する。
 
-**この限界はオブジェクトの安全域（`LogicalPhysicalSafety.Limit`、既定10000m。
+**この限界はオブジェクトの安全域（`Omni.Logical.PhysicalSafety.Limit`、既定10000m。
 finite proxy切替・境界キューブ・グリッド用）とは別の値**である。両者は互いに独立した
 判定であり、共有していたのは同じ既定値だっただけである。メインのジオメトリ描画は
 固定小数点の正本から再構成されるためカメラの物理ピボットとは無関係（§26.5.2）だが、

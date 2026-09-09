@@ -131,7 +131,7 @@ namespace Omni.BatchRendering
                 }
 
                 bool poseResolved = TryResolveResidentPose(
-                    renderer, out LogicalRenderPose pose, out bool cameraFacingLabel);
+                    renderer, out Omni.Logical.RenderPose pose, out bool cameraFacingLabel);
                 bool precise = poseResolved && pose.PrecisionGuaranteed;
                 bool usesRadialPose = precise || cameraFacingLabel;
                 if (cameraFacingLabel && !poseResolved)
@@ -146,9 +146,9 @@ namespace Omni.BatchRendering
                         renderer.gameObject.scene.path);
                     return RadialSceneBatchInitializationResult.Failed;
                 }
-                RadialTransform radialTransform = default;
-                if (usesRadialPose && !RadialTransform.TryCreate(
-                        LogicalPosition3.Zero, in pose, out radialTransform))
+                Omni.Rendering.Radial.DrawTransform radialTransform = default;
+                if (usesRadialPose && !Omni.Rendering.Radial.DrawTransform.TryCreate(
+                        Omni.Logical.Position3.Zero, in pose, out radialTransform))
                 {
                     reason = OmniL10n.Tr(
                         "{0}: LogicalTransform cannot be encoded for BRG.", renderer.name);
@@ -223,7 +223,7 @@ namespace Omni.BatchRendering
             // TransformAccessArrayはlive件数、対応表はGPU page容量で保持します。
             // Patch時にNativeArrayを再確保せず、先頭Transforms.length件だけを使用します。
             m_TransformResidentIndices = NewArray<int>(capacity);
-            m_DirtyLogicalResidents = new HashSet<int>(instances.Count);
+            m_DirtyResidents = new HashSet<int>(instances.Count);
             m_DirtyResidentScratch.Capacity = Math.Max(
                 m_DirtyResidentScratch.Capacity,
                 instances.Count);
@@ -233,15 +233,15 @@ namespace Omni.BatchRendering
             m_RadialUploadResidentScratch.Capacity = Math.Max(
                 m_RadialUploadResidentScratch.Capacity,
                 instances.Count);
-            m_LogicalUploadResidentScratch.Capacity = Math.Max(
-                m_LogicalUploadResidentScratch.Capacity,
+            m_UploadResidentScratch.Capacity = Math.Max(
+                m_UploadResidentScratch.Capacity,
                 instances.Count);
             m_BasisUploadResidentScratch.Capacity = Math.Max(
                 m_BasisUploadResidentScratch.Capacity,
                 instances.Count);
             m_RendererByResident = new MeshRenderer[capacity];
             m_MeshByResident = new Mesh[capacity];
-            m_LogicalRendererByResident = new MeshRenderer[capacity];
+            m_PreciseRendererByResident = new MeshRenderer[capacity];
             m_VisibilityRelayByResident =
                 new RadialSceneBatchVisibilityRelay[capacity];
             m_TransformIndexByResident = new int[capacity];
@@ -281,13 +281,13 @@ namespace Omni.BatchRendering
                 if (source.UsesRadialPose)
                 {
                     WriteRadialTransform(resident, in source.RadialTransform);
-                    m_LogicalResidents.Add(new LogicalResident(
+                    m_Residents.Add(new Resident(
                         source.ResidentHandle,
                         source.Renderer));
-                    m_LogicalRendererByResident[resident] = source.Renderer;
+                    m_PreciseRendererByResident[resident] = source.Renderer;
                     if (source.Precise)
                     {
-                        RegisterLogicalDependencies(
+                        RegisterDependencies(
                             source.Renderer.transform,
                             source.ResidentHandle);
                     }
@@ -301,11 +301,11 @@ namespace Omni.BatchRendering
         /// Rendererの描画姿勢へ寄与するLogicalTransformだけを登録時に依存表へ格納します。
         /// 毎フレームHierarchyを探索せず、変更通知から影響residentへ直接到達するための表です。
         /// </summary>
-        private void RegisterLogicalDependencies(
+        private void RegisterDependencies(
             Transform target,
             RadialSceneResidentHandle residentHandle)
         {
-            LogicalTransform owner = null;
+            Omni.Logical.Transform owner = null;
             for (Transform current = target; current != null; current = current.parent)
             {
                 if (current.TryGetComponent(out owner))
@@ -320,20 +320,20 @@ namespace Omni.BatchRendering
                     $"{GetHierarchyPath(target)} was classified as Logical without an owner.");
             }
 
-            for (LogicalTransform dependency = owner;
+            for (Omni.Logical.Transform dependency = owner;
                  dependency != null;
                  dependency = dependency.transform.parent != null
-                     ? dependency.transform.parent.GetComponent<LogicalTransform>()
+                     ? dependency.transform.parent.GetComponent<Omni.Logical.Transform>()
                      : null)
             {
                 ulong dependencyEntityId =
                     EntityId.ToULong(dependency.GetEntityId());
-                if (!m_LogicalDependents.TryGetValue(
+                if (!m_Dependents.TryGetValue(
                         dependencyEntityId,
                         out List<RadialSceneResidentHandle> residents))
                 {
                     residents = new List<RadialSceneResidentHandle>();
-                    m_LogicalDependents.Add(dependencyEntityId, residents);
+                    m_Dependents.Add(dependencyEntityId, residents);
                 }
 
                 residents.Add(residentHandle);
@@ -540,13 +540,13 @@ namespace Omni.BatchRendering
         /// </summary>
         private static bool TryResolveResidentPose(
             MeshRenderer renderer,
-            out LogicalRenderPose pose,
+            out Omni.Logical.RenderPose pose,
             out bool cameraFacingLabel)
         {
             pose = default;
-            IRadialBatchCameraFacingLabelProvider provider =
+            Omni.Logical.IRadialBatchCameraFacingLabelProvider provider =
                 renderer != null
-                    ? renderer.GetComponent<IRadialBatchCameraFacingLabelProvider>()
+                    ? renderer.GetComponent<Omni.Logical.IRadialBatchCameraFacingLabelProvider>()
                     : null;
             cameraFacingLabel = provider != null;
             if (cameraFacingLabel)
@@ -555,7 +555,7 @@ namespace Omni.BatchRendering
             }
 
             return renderer != null &&
-                LogicalRenderPose.TryResolve(renderer.transform, out pose);
+                Omni.Logical.RenderPose.TryResolve(renderer.transform, out pose);
         }
 
         /// <summary>

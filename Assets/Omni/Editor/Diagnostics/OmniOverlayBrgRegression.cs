@@ -5,7 +5,6 @@ using System.Text;
 using Omni.BatchRendering;
 using Omni.Core;
 using Omni.Editor.Overlay;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using Unity.Mathematics;
@@ -31,7 +30,7 @@ namespace Omni.Editor.Diagnostics
             SceneView view = SceneView.lastActiveSceneView;
             if (s_Running || view?.camera == null ||
                 EditorSceneManager.GetActiveScene().name != "LogicalOriginalTransform" ||
-                !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(view, out var originalEye))
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out var originalEye))
             {
                 throw new InvalidOperationException("LogicalOriginalTransformのScene Viewが必要です。");
             }
@@ -49,15 +48,15 @@ namespace Omni.Editor.Diagnostics
             var originalMode = RadialBatchRendererRegistry.Mode;
             var originalSceneMode = state.SceneViewMode;
             var transforms = new Dictionary<Transform, Matrix4x4>();
-            var logicalPositions = new Dictionary<LogicalTransform, LogicalPosition3>();
+            var logicalPositions = new Dictionary<Omni.Logical.Transform, Omni.Logical.Position3>();
             Camera gameCamera = null;
             foreach (GameObject root in EditorSceneManager.GetActiveScene().GetRootGameObjects())
             {
                 foreach (Transform target in root.GetComponentsInChildren<Transform>(true))
                 {
                     transforms.Add(target, target.localToWorldMatrix);
-                    if (target.TryGetComponent(out LogicalTransform logical) &&
-                        logical.TryGetWorldLogicalAffine(out var position, out _))
+                    if (target.TryGetComponent(out Omni.Logical.Transform logical) &&
+                        logical.TryGetWorldAffine(out var position, out _))
                     {
                         logicalPositions.Add(logical, position);
                     }
@@ -77,7 +76,7 @@ namespace Omni.Editor.Diagnostics
                 "far-radial", "far-standard-brg", "far-restored"
             };
             var report = new StringBuilder();
-            LogicalPosition3 expectedEye = originalEye;
+            Omni.Logical.Position3 expectedEye = originalEye;
             Quaternion expectedDisplayRotation = view.rotation;
             int stage = 0;
             s_Running = true;
@@ -88,7 +87,7 @@ namespace Omni.Editor.Diagnostics
                 if (!condition) throw new InvalidOperationException(message);
             }
 
-            void CheckPosition(in LogicalPosition3 expected, in LogicalPosition3 actual, string label)
+            void CheckPosition(in Omni.Logical.Position3 expected, in Omni.Logical.Position3 actual, string label)
             {
                 Require(expected.Value.X == actual.Value.X &&
                     expected.Value.Y == actual.Value.Y &&
@@ -137,9 +136,9 @@ namespace Omni.Editor.Diagnostics
                         float3 point = stage == 0
                             ? new float3(2f, 0f, 0f)
                             : new float3(50_000_000f, -20_000_000f, 30_000_000f);
-                        Require(LogicalPosition3.TryFromFloat3(point, out expectedEye), "座標変換失敗");
+                        Require(Omni.Logical.Position3.TryFromFloat3(point, out expectedEye), "座標変換失敗");
                         Quaternion tilted = Quaternion.Euler(18.0f, 267.0f, 11.0f);
-                        Require(SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        Require(Omni.Logical.SceneViewViewportController.TryMoveCamera(
                             view, expectedEye, tilted), "視点設定失敗");
                         expectedDisplayRotation = tilted;
                     }
@@ -150,7 +149,7 @@ namespace Omni.Editor.Diagnostics
                             {
                                 Require(success, message);
                                 Require(state.OverlayHidden == !visible, "実オーバーレイイベントが未反映です。");
-                                Require(SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                                Require(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                                     view, out var eye), "視点読出し失敗");
                                 CheckPosition(expectedEye, eye, names[stage]);
                                 if (!visible)
@@ -176,7 +175,7 @@ namespace Omni.Editor.Diagnostics
                                 }
                                 foreach (var pair in logicalPositions)
                                 {
-                                    Require(pair.Key.TryGetWorldLogicalAffine(out var position, out _),
+                                    Require(pair.Key.TryGetWorldAffine(out var position, out _),
                                         "論理オブジェクトの読出し失敗");
                                     CheckPosition(pair.Value, position, pair.Key.name);
                                 }
@@ -220,7 +219,7 @@ namespace Omni.Editor.Diagnostics
                     OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, originalVisible);
                     view.orthographic = originalOrthographic;
                     view.size = originalSize;
-                    Require(SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    Require(Omni.Logical.SceneViewViewportController.TryMoveCamera(
                         view, originalEye, originalRotation), "元の視点へ復元できませんでした。");
                     view.Repaint();
                 }
@@ -305,36 +304,36 @@ namespace Omni.Editor.Diagnostics
                             throw new InvalidOperationException(message);
                         }
 
-                        if (!LogicalLinearReferenceMeshRenderer.HasEffectiveComparisonTargets())
+                        if (!Omni.Logical.LinearReferenceMeshRenderer.HasEffectiveComparisonTargets())
                         {
                             throw new InvalidOperationException(
                                 "BRG所有中の比較対象が実効一覧にありません。");
                         }
 
-                        if (!LogicalLinearReferenceMeshRenderer.StatsValid ||
-                            LogicalLinearReferenceMeshRenderer.CandidateCount <= 0)
+                        if (!Omni.Logical.LinearReferenceMeshRenderer.StatsValid ||
+                            Omni.Logical.LinearReferenceMeshRenderer.CandidateCount <= 0)
                         {
                             throw new InvalidOperationException(
                                 "比較レンダラーが画面内候補を描画していません。");
                         }
 
-                        if (LogicalLinearReferenceMeshRenderer.StandardProxyCount <= 0)
+                        if (Omni.Logical.LinearReferenceMeshRenderer.StandardProxyCount <= 0)
                         {
                             throw new InvalidOperationException(
                                 "Standard側のワープ元プロキシが生成されていません。");
                         }
 
-                        if (LogicalLinearReferenceMeshRenderer.ConnectionVertexCount <= 0)
+                        if (Omni.Logical.LinearReferenceMeshRenderer.ConnectionVertexCount <= 0)
                         {
                             throw new InvalidOperationException(
                                 "Standard-Radial接続線がGPU描画へ投入されていません。");
                         }
 
                         report =
-                            $"comparisonTargets={LogicalLinearReferenceMeshRenderer.CandidateCount}, " +
-                            $"standardProxies={LogicalLinearReferenceMeshRenderer.StandardProxyCount}, " +
-                            $"connectionVertices={LogicalLinearReferenceMeshRenderer.ConnectionVertexCount}, " +
-                            $"skipped={LogicalLinearReferenceMeshRenderer.SkippedCount}, image={imagePath}";
+                            $"comparisonTargets={(Omni.Logical.LinearReferenceMeshRenderer.CandidateCount)}, " +
+                            $"standardProxies={(Omni.Logical.LinearReferenceMeshRenderer.StandardProxyCount)}, " +
+                            $"connectionVertices={(Omni.Logical.LinearReferenceMeshRenderer.ConnectionVertexCount)}, " +
+                            $"skipped={(Omni.Logical.LinearReferenceMeshRenderer.SkippedCount)}, image={imagePath}";
                     }
                     catch (Exception exception)
                     {

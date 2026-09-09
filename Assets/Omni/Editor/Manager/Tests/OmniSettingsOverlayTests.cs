@@ -1,7 +1,7 @@
+using Omni.Editor.Viewport;
 using System.IO;
 using NUnit.Framework;
 using Omni.Editor.Overlay;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using Omni.Localization;
@@ -21,8 +21,8 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniSettingsOverlayTests
     {
         private SceneView m_SceneView;
-        private LogicalScalar m_OriginalNearClip;
-        private LogicalScalar m_OriginalFarClip;
+        private Omni.Logical.Scalar m_OriginalNearClip;
+        private Omni.Logical.Scalar m_OriginalFarClip;
         private float m_OriginalApproachStepRatio;
         private bool m_OriginalTrackballOrbitEnabled;
         private bool m_OriginalLookInvertHorizontal;
@@ -38,8 +38,8 @@ namespace Omni.Editor.Manager.Tests
             OmniL10n.SetLocale("en");
 
             m_SceneView = ScriptableObject.CreateInstance<SceneView>();
-            m_OriginalNearClip = OmniEditorSettings.instance.RadialLogicalNearClip;
-            m_OriginalFarClip = OmniEditorSettings.instance.RadialLogicalFarClip;
+            m_OriginalNearClip = OmniEditorSettings.instance.RadialNearClip;
+            m_OriginalFarClip = OmniEditorSettings.instance.RadialFarClip;
             m_OriginalApproachStepRatio = OmniEditorSettings.instance.ApproachStepRatio;
             m_OriginalTrackballOrbitEnabled = OmniEditorSettings.instance.TrackballOrbitEnabled;
             m_OriginalLookInvertHorizontal = OmniEditorSettings.instance.LookInvertHorizontal;
@@ -49,8 +49,8 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
-            OmniEditorSettings.instance.RadialLogicalNearClip = m_OriginalNearClip;
-            OmniEditorSettings.instance.RadialLogicalFarClip = m_OriginalFarClip;
+            OmniEditorSettings.instance.RadialNearClip = m_OriginalNearClip;
+            OmniEditorSettings.instance.RadialFarClip = m_OriginalFarClip;
             OmniEditorSettings.instance.ApproachStepRatio = m_OriginalApproachStepRatio;
             OmniEditorSettings.instance.TrackballOrbitEnabled = m_OriginalTrackballOrbitEnabled;
             OmniEditorSettings.instance.LookInvertHorizontal = m_OriginalLookInvertHorizontal;
@@ -180,7 +180,7 @@ namespace Omni.Editor.Manager.Tests
         {
             {
                 //自己中心モードでは編集可能で、2の冪でないNearに警告が出ることのテスト
-                OmniViewStateRegistry.GetOrCreate(m_SceneView).LogicalNearClip = Logical("0.01");
+                OmniViewStateRegistry.GetOrCreate(m_SceneView).NearClip = Logical("0.01");
                 VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
 
                 var nearField = root.Q<TextField>(OmniSettingsOverlay.RadialNearClipFieldName);
@@ -191,7 +191,7 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 //2の冪ちょうどのNearでは警告が出ないことのテスト
-                OmniViewStateRegistry.GetOrCreate(m_SceneView).LogicalNearClip =
+                OmniViewStateRegistry.GetOrCreate(m_SceneView).NearClip =
                     Logical("0.0078125"); // 2^-7
                 VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
 
@@ -295,10 +295,10 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("OmniL10n.Tr(ApproachShrinkPresets[i].LabelKey)", source);
         }
 
-        private static LogicalScalar Logical(string text)
+        private static Omni.Logical.Scalar Logical(string text)
         {
             Assert.That(
-                LogicalScalar.TryParse(text, out LogicalScalar value),
+                Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value),
                 Is.True);
             return value;
         }

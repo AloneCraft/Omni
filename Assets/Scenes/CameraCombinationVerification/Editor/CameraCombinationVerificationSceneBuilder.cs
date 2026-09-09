@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 namespace Omni.Editor.Samples
 {
     /// <summary>
-    /// <see cref="LogicalTransform"/>（Logical）と<see cref="RadialCamera"/>（Radial）の
+    /// <see cref="Omni.Logical.Transform"/>（Logical）と<see cref="RadialCamera"/>（Radial）の
     /// 3通りの組み合わせを独立したカメラとして比較する検証用デモシーンです。
     /// </summary>
     internal static class CameraCombinationVerificationSceneBuilder
@@ -104,7 +104,7 @@ namespace Omni.Editor.Samples
 
         private static void CreateCamera(
             string name,
-            bool useLogical,
+            bool use,
             bool useRadial,
             bool startActive,
             Rect viewport,
@@ -121,9 +121,9 @@ namespace Omni.Editor.Samples
             camera.clearFlags = CameraClearFlags.SolidColor;
             cameraObject.AddComponent<AudioListener>();
 
-            if (useLogical)
+            if (use)
             {
-                var logicalTransform = cameraObject.AddComponent<LogicalTransform>();
+                var logicalTransform = cameraObject.AddComponent<Omni.Logical.Transform>();
                 logicalTransform.CaptureFromTransform(cameraObject.transform);
             }
 

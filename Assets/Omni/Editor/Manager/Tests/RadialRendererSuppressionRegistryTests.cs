@@ -206,7 +206,7 @@ namespace Omni.Editor.Manager.Tests
         public void RestoreAllCameraOverrides_RestoresTrackedCompatibilitySuppression()
         {
             m_Renderer.forceRenderingOff = true;
-            RadialGlobalRenderSystem.TrackCameraHiddenLogicalRendererForTests(m_Renderer);
+            RadialGlobalRenderSystem.TrackCameraHiddenRendererForTests(m_Renderer);
 
             RadialGlobalRenderSystem.RestoreAllCameraOverrides();
 
@@ -222,7 +222,7 @@ namespace Omni.Editor.Manager.Tests
             // Camera描画中だけのfalse→true変更を再現します。この瞬間にBRG rebuildが重なっても、
             // trueを作者の元値として記録してはいけません。
             m_Renderer.forceRenderingOff = true;
-            RadialGlobalRenderSystem.TrackCameraHiddenLogicalRendererForTests(m_Renderer);
+            RadialGlobalRenderSystem.TrackCameraHiddenRendererForTests(m_Renderer);
             RadialRendererSuppressionLease lease =
                 RadialRendererSuppressionRegistry.AcquirePersistent(m_Renderer);
 

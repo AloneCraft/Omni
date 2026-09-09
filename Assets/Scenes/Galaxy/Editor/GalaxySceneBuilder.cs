@@ -97,10 +97,10 @@ namespace Omni.Galaxy.Editor{
             var islandRoots=new List<Transform>();
             GameObject universe=CreateUniverse(materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings,islandRoots);
             CreateVolume();
-            (Camera camera,LogicalTransform cameraLogical)=CreateCameraRig();
+            (Camera camera,Omni.Logical.Transform cameraPose)=CreateCameraRig();
             GalaxyCaptionController caption=CreateCaptionCanvas();
             GalaxyAudioController audio=CreateAudio();
-            CreateDirector(shows,camera,cameraLogical,caption,audio,bindings.ToArray(),islandRoots.ToArray(),keyLight);
+            CreateDirector(shows,camera,cameraPose,caption,audio,bindings.ToArray(),islandRoots.ToArray(),keyLight);
 
             if(universe==null){
                 throw new InvalidOperationException("天体ルートの生成に失敗しました。");
@@ -148,7 +148,7 @@ namespace Omni.Galaxy.Editor{
         /// </summary>
         private static GameObject CreateUniverse(Dictionary<string,Material> materials,Mesh standardSphere,Mesh highSphere,Mesh ringMesh,Material ringMaterial,List<GalaxyBodyBinding> bindings,List<Transform> islandRoots){
             var universe=new GameObject("Universe");
-            universe.AddComponent<LogicalTransform>();
+            universe.AddComponent<Omni.Logical.Transform>();
 
             CreateLineupIsland(universe.transform,materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings,islandRoots);
 
@@ -169,9 +169,9 @@ namespace Omni.Galaxy.Editor{
         /// どのサイズ帯を見ても間隔が均等に感じられるようにしています。
         /// </summary>
         private static void CreateLineupIsland(Transform parent,Dictionary<string,Material> materials,Mesh standardSphere,Mesh highSphere,Mesh ringMesh,Material ringMaterial,List<GalaxyBodyBinding> bindings,List<Transform> islandRoots){
-            GameObject island=CreateIslandRoot(parent,GalaxyShowAssetBuilder.IslandLineup,LogicalVector3.Zero,islandRoots);
+            GameObject island=CreateIslandRoot(parent,GalaxyShowAssetBuilder.IslandLineup,Omni.Logical.Vector3.Zero,islandRoots);
 
-            LogicalScalar cursor=LogicalScalar.Zero;
+            Omni.Logical.Scalar cursor=Omni.Logical.Scalar.Zero;
             for(int i=0;i<GalaxyBodyCatalog.Bodies.Length;i++){
                 GalaxyBodyInfo info=GalaxyBodyCatalog.Bodies[i];
                 if(i>0){
@@ -179,7 +179,7 @@ namespace Omni.Galaxy.Editor{
                 }
 
                 cursor=AddOrThrow(cursor,info.RadiusMeters);
-                CreateBody(island.transform,GalaxyShowAssetBuilder.IslandLineup,in info,new LogicalVector3(cursor,LogicalScalar.Zero,LogicalScalar.Zero),materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings);
+                CreateBody(island.transform,GalaxyShowAssetBuilder.IslandLineup,in info,new Omni.Logical.Vector3(cursor,Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero),materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings);
                 cursor=AddOrThrow(cursor,info.RadiusMeters);
             }
         }
@@ -192,41 +192,41 @@ namespace Omni.Galaxy.Editor{
         /// </summary>
         private static void CreatePairIsland(Transform parent,string islandName,string largerKey,string smallerKey,int slot,Dictionary<string,Material> materials,Mesh standardSphere,Mesh highSphere,Mesh ringMesh,Material ringMaterial,List<GalaxyBodyBinding> bindings,List<Transform> islandRoots){
             _=slot;
-            GameObject island=CreateIslandRoot(parent,islandName,LogicalVector3.Zero,islandRoots);
+            GameObject island=CreateIslandRoot(parent,islandName,Omni.Logical.Vector3.Zero,islandRoots);
 
             GalaxyBodyInfo larger=GalaxyBodyCatalog.Get(largerKey);
             GalaxyBodyInfo smaller=GalaxyBodyCatalog.Get(smallerKey);
 
-            CreateBody(island.transform,islandName,in larger,LogicalVector3.Zero,materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings);
+            CreateBody(island.transform,islandName,in larger,Omni.Logical.Vector3.Zero,materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings);
 
-            LogicalScalar gap=MultiplyByFloatOrThrow(larger.DiameterMeters,PairGapRatio);
-            LogicalScalar smallerX=NegateOrThrow(AddOrThrow(AddOrThrow(larger.RadiusMeters,gap),smaller.RadiusMeters));
-            CreateBody(island.transform,islandName,in smaller,new LogicalVector3(smallerX,LogicalScalar.Zero,LogicalScalar.Zero),materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings);
+            Omni.Logical.Scalar gap=MultiplyByFloatOrThrow(larger.DiameterMeters,PairGapRatio);
+            Omni.Logical.Scalar smallerX=NegateOrThrow(AddOrThrow(AddOrThrow(larger.RadiusMeters,gap),smaller.RadiusMeters));
+            CreateBody(island.transform,islandName,in smaller,new Omni.Logical.Vector3(smallerX,Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero),materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings);
         }
         /// <summary>
         /// 2天体を実際の距離だけ離して置く島を作ります。
         /// 「地球と月は本当にこれだけ離れている」を見せるためのもので、
         /// 通常のレンダリングでは片方が1ピクセル未満になり成立しないカットです。
         /// </summary>
-        private static void CreateDistanceIsland(Transform parent,string islandName,string anchorKey,string farKey,LogicalScalar separationMeters,int slot,Dictionary<string,Material> materials,Mesh standardSphere,Mesh highSphere,Mesh ringMesh,Material ringMaterial,List<GalaxyBodyBinding> bindings,List<Transform> islandRoots){
+        private static void CreateDistanceIsland(Transform parent,string islandName,string anchorKey,string farKey,Omni.Logical.Scalar separationMeters,int slot,Dictionary<string,Material> materials,Mesh standardSphere,Mesh highSphere,Mesh ringMesh,Material ringMaterial,List<GalaxyBodyBinding> bindings,List<Transform> islandRoots){
             _=slot;
-            GameObject island=CreateIslandRoot(parent,islandName,LogicalVector3.Zero,islandRoots);
+            GameObject island=CreateIslandRoot(parent,islandName,Omni.Logical.Vector3.Zero,islandRoots);
 
             GalaxyBodyInfo anchor=GalaxyBodyCatalog.Get(anchorKey);
             GalaxyBodyInfo far=GalaxyBodyCatalog.Get(farKey);
 
-            CreateBody(island.transform,islandName,in anchor,LogicalVector3.Zero,materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings);
-            CreateBody(island.transform,islandName,in far,new LogicalVector3(LogicalScalar.Zero,LogicalScalar.Zero,separationMeters),materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings);
+            CreateBody(island.transform,islandName,in anchor,Omni.Logical.Vector3.Zero,materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings);
+            CreateBody(island.transform,islandName,in far,new Omni.Logical.Vector3(Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,separationMeters),materials,standardSphere,highSphere,ringMesh,ringMaterial,bindings);
         }
         /// <summary>
         /// 島のルートGameObjectを作ります。LogicalTransformを持たせ、島ごと論理座標で離します。
         /// </summary>
-        private static GameObject CreateIslandRoot(Transform parent,string name,LogicalVector3 position,List<Transform> islandRoots){
+        private static GameObject CreateIslandRoot(Transform parent,string name,Omni.Logical.Vector3 position,List<Transform> islandRoots){
             var island=new GameObject(name);
 
             // AddComponentは必ず親付けより先に行います。親付け後だとReset()が
             // 「祖先にLogicalTransformが無い」と誤判定してダイアログを出す場合があります。
-            var logical=island.AddComponent<LogicalTransform>();
+            var logical=island.AddComponent<Omni.Logical.Transform>();
             island.transform.SetParent(parent,false);
             logical.LocalPosition=position;
             logical.SyncUnityTransform();
@@ -237,9 +237,9 @@ namespace Omni.Galaxy.Editor{
         /// 天体を1つ生成します。直径をそのままスケールへ入れます
         /// （球メッシュを直径1mで作ってあるため、スケール＝実直径になります）。
         /// </summary>
-        private static void CreateBody(Transform islandRoot,string islandName,in GalaxyBodyInfo info,LogicalVector3 localPosition,Dictionary<string,Material> materials,Mesh standardSphere,Mesh highSphere,Mesh ringMesh,Material ringMaterial,List<GalaxyBodyBinding> bindings){
+        private static void CreateBody(Transform islandRoot,string islandName,in GalaxyBodyInfo info,Omni.Logical.Vector3 localPosition,Dictionary<string,Material> materials,Mesh standardSphere,Mesh highSphere,Mesh ringMesh,Material ringMaterial,List<GalaxyBodyBinding> bindings){
             var body=new GameObject(info.Key);
-            var logical=body.AddComponent<LogicalTransform>();
+            var logical=body.AddComponent<Omni.Logical.Transform>();
             body.transform.SetParent(islandRoot,false);
 
             MeshFilter filter=body.AddComponent<MeshFilter>();
@@ -262,9 +262,9 @@ namespace Omni.Galaxy.Editor{
             renderer.receiveShadows=false;
 
             logical.LocalPosition=localPosition;
-            logical.LocalScale=new LogicalVector3(info.DiameterMeters,info.DiameterMeters,info.DiameterMeters);
+            logical.LocalScale=new Omni.Logical.Vector3(info.DiameterMeters,info.DiameterMeters,info.DiameterMeters);
             Quaternion unityRotation=Quaternion.AngleAxis(info.AxialTiltDegrees,Vector3.forward);
-            if(!LogicalQuaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out LogicalQuaternion logicalRotation)){
+            if(!Omni.Logical.Quaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out Omni.Logical.Quaternion logicalRotation)){
                 throw new InvalidOperationException($"{info.Key}の傾斜回転をLogical型へ変換できません。");
             }
 
@@ -341,7 +341,7 @@ namespace Omni.Galaxy.Editor{
         /// Cinemachineは併用できません（LogicalTransformはTransformの唯一の書き手である必要があります）。
         /// </para>
         /// </summary>
-        private static (Camera,LogicalTransform) CreateCameraRig(){
+        private static (Camera,Omni.Logical.Transform) CreateCameraRig(){
             var cameraObject=new GameObject("Main Camera");
             cameraObject.tag="MainCamera";
 
@@ -369,12 +369,12 @@ namespace Omni.Galaxy.Editor{
             radial.mode=RadialMode.SmoothLinearLog;
             radial.octaveStep=1.0f;
             radial.linearRadius=10.0f;
-            radial.nearClip=LogicalScalarField.FromString("0.03");
-            radial.farClip=LogicalScalarField.FromString("1e30");
+            radial.nearClip=Omni.Logical.ScalarField.FromString("0.03");
+            radial.farClip=(Omni.Logical.ScalarField)Omni.Logical.Scalar.MaxValue;
             radial.autoRadialScale=true;
 
-            var logical=cameraObject.AddComponent<LogicalTransform>();
-            logical.LocalPosition=new LogicalVector3(LogicalScalar.Zero,LogicalScalar.Zero,NegateOrThrow(Meters("30000000")));
+            var logical=cameraObject.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition=new Omni.Logical.Vector3(Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,NegateOrThrow(Meters("30000000")));
             logical.SyncUnityTransform();
 
             // 追加の座標補正コンポーネントは付けません。カメラがLogicalTransformを持つ構成では、
@@ -572,7 +572,7 @@ namespace Omni.Galaxy.Editor{
         /// <summary>
         /// 進行役を作ります。既定はStandard(75秒)で、Play開始と同時に再生されます。
         /// </summary>
-        private static void CreateDirector(GalaxyShowDefinition[] shows,Camera camera,LogicalTransform cameraLogical,GalaxyCaptionController caption,GalaxyAudioController audio,GalaxyBodyBinding[] bindings,Transform[] islandRoots,Light keyLight){
+        private static void CreateDirector(GalaxyShowDefinition[] shows,Camera camera,Omni.Logical.Transform cameraPose,GalaxyCaptionController caption,GalaxyAudioController audio,GalaxyBodyBinding[] bindings,Transform[] islandRoots,Light keyLight){
             var directorObject=new GameObject("Galaxy Director");
 
             GalaxyBodyRegistry registry=directorObject.AddComponent<GalaxyBodyRegistry>();
@@ -585,35 +585,35 @@ namespace Omni.Galaxy.Editor{
                 defaultShow=shows[1];
             }
 
-            director.Configure(defaultShow,camera,cameraLogical,caption,audio,registry,keyLight);
+            director.Configure(defaultShow,camera,cameraPose,caption,audio,registry,keyLight);
         }
-        private static LogicalScalar Meters(string text){
-            if(!LogicalScalar.TryParse(text,out LogicalScalar value)){
+        private static Omni.Logical.Scalar Meters(string text){
+            if(!Omni.Logical.Scalar.TryParse(text,out Omni.Logical.Scalar value)){
                 throw new InvalidOperationException($"Logical距離を解析できません: {text}");
             }
 
             return value;
         }
 
-        private static LogicalScalar AddOrThrow(in LogicalScalar left,in LogicalScalar right){
-            if(!LogicalScalar.TryAdd(left,right,out LogicalScalar result)){
+        private static Omni.Logical.Scalar AddOrThrow(in Omni.Logical.Scalar left,in Omni.Logical.Scalar right){
+            if(!Omni.Logical.Scalar.TryAdd(left,right,out Omni.Logical.Scalar result)){
                 throw new InvalidOperationException("Logical距離の加算が範囲を超えました。");
             }
 
             return result;
         }
 
-        private static LogicalScalar NegateOrThrow(in LogicalScalar value){
-            if(!LogicalScalar.TryNegate(value,out LogicalScalar result)){
+        private static Omni.Logical.Scalar NegateOrThrow(in Omni.Logical.Scalar value){
+            if(!Omni.Logical.Scalar.TryNegate(value,out Omni.Logical.Scalar result)){
                 throw new InvalidOperationException("Logical距離の符号反転が範囲を超えました。");
             }
 
             return result;
         }
 
-        private static LogicalScalar MultiplyByFloatOrThrow(in LogicalScalar value,float factor){
-            if(!LogicalScalar.TryFromFloat(factor,out LogicalScalar logicalFactor)||
-                !LogicalScalar.TryMultiply(value,logicalFactor,out LogicalScalar result)){
+        private static Omni.Logical.Scalar MultiplyByFloatOrThrow(in Omni.Logical.Scalar value,float factor){
+            if(!Omni.Logical.Scalar.TryFromFloat(factor,out Omni.Logical.Scalar logicalFactor)||
+                !Omni.Logical.Scalar.TryMultiply(value,logicalFactor,out Omni.Logical.Scalar result)){
                 throw new InvalidOperationException("Logical距離の倍率計算に失敗しました。");
             }
 

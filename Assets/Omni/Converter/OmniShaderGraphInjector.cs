@@ -856,7 +856,7 @@ namespace Omni.Converter
             {
                 string json = objects[i].json;
                 if (IsCurrentFunction(json)) currentFunctionCount++;
-                if (IsCurrentLogicalViewFunction(json)) logicalViewFunctionCount++;
+                if (IsCurrentViewFunction(json)) logicalViewFunctionCount++;
                 if (IsCurrentPreserveEmissionFunction(json)) preserveEmissionFunctionCount++;
                 if (IsOwnedCustomBlock(json)) logicalViewBlockCount++;
                 if (IsOwnedCustomInterpolatorNode(json)) logicalViewInterpolatorCount++;
@@ -903,7 +903,7 @@ namespace Omni.Converter
             return IsFunction(json, FUNCTION_NAME);
         }
 
-        private static bool IsCurrentLogicalViewFunction(string json)
+        private static bool IsCurrentViewFunction(string json)
         {
             return IsFunction(json, LOGICAL_VIEW_FUNCTION_NAME);
         }
@@ -916,7 +916,7 @@ namespace Omni.Converter
         private static bool IsOwnedFunction(string json)
         {
             return IsCurrentFunction(json) ||
-                IsCurrentLogicalViewFunction(json) ||
+                IsCurrentViewFunction(json) ||
                 IsCurrentPreserveEmissionFunction(json);
         }
 

@@ -28,7 +28,7 @@ namespace Omni.Galaxy.Editor{
         internal const string IslandDistanceEarthMoon="Distance_EarthMoon";
         internal const string IslandDistanceSunEarth="Distance_SunEarth";
 
-        private static readonly LogicalScalar MetersPerKilometer=ParseLogical("1000");
+        private static readonly Omni.Logical.Scalar MetersPerKilometer=Parse("1000");
 
         public static void RebuildAndSave(){
             BuildAll();
@@ -77,7 +77,7 @@ namespace Omni.Galaxy.Editor{
         /// <param name="key">天体キー。</param>
         private static string DiameterCaption(string key){
             GalaxyBodyInfo info=GalaxyBodyCatalog.Get(key);
-            if(!LogicalScalar.TryDivide(info.DiameterMeters,MetersPerKilometer,out LogicalScalar kilometers)||
+            if(!Omni.Logical.Scalar.TryDivide(info.DiameterMeters,MetersPerKilometer,out Omni.Logical.Scalar kilometers)||
                 !kilometers.TryToFloat(out float kilometerValue)){
                 throw new System.InvalidOperationException($"{key}の直径を表示用kmへ変換できません。");
             }
@@ -91,15 +91,15 @@ namespace Omni.Galaxy.Editor{
                 TargetBody="Earth",
                 TargetIsland=IslandMoonEarth,
                 DurationSeconds=duration,
-                StartDistanceRadii=LogicalFromFloatOrThrow(9.0f),
-                EndDistanceRadii=LogicalFromFloatOrThrow(4.2f),
+                StartDistanceRadii=FromFloatOrThrow(9.0f),
+                EndDistanceRadii=FromFloatOrThrow(4.2f),
                 StartYawDegrees=-30.0f,
                 EndYawDegrees=8.0f,
                 StartPitchDegrees=14.0f,
                 EndPitchDegrees=4.0f,
                 StartFieldOfView=52.0f,
                 EndFieldOfView=46.0f,
-                LookOffsetRadii=LogicalVector3.Zero,
+                LookOffsetRadii=Omni.Logical.Vector3.Zero,
                 Ease=GalaxyEaseKind.EaseInOutSharp,
                 EaseSharpness=6.0f,
                 TitleText=title,
@@ -116,15 +116,15 @@ namespace Omni.Galaxy.Editor{
                 TargetBody="Earth",
                 TargetIsland=IslandLineup,
                 DurationSeconds=duration,
-                StartDistanceRadii=LogicalFromFloatOrThrow(40.0f),
-                EndDistanceRadii=LogicalFromFloatOrThrow(52.0f),
+                StartDistanceRadii=FromFloatOrThrow(40.0f),
+                EndDistanceRadii=FromFloatOrThrow(52.0f),
                 StartYawDegrees=6.0f,
                 EndYawDegrees=-6.0f,
                 StartPitchDegrees=8.0f,
                 EndPitchDegrees=12.0f,
                 StartFieldOfView=48.0f,
                 EndFieldOfView=50.0f,
-                LookOffsetRadii=LogicalVector3.Zero,
+                LookOffsetRadii=Omni.Logical.Vector3.Zero,
                 Ease=GalaxyEaseKind.EaseInOutSharp,
                 EaseSharpness=3.0f,
                 TitleText="Explore scale with Omni",
@@ -152,8 +152,8 @@ namespace Omni.Galaxy.Editor{
                 TargetBody=largerKey,
                 TargetIsland=island,
                 DurationSeconds=duration,
-                StartDistanceRadii=LogicalFromFloatOrThrow(startDistance),
-                EndDistanceRadii=LogicalFromFloatOrThrow(endDistance),
+                StartDistanceRadii=FromFloatOrThrow(startDistance),
+                EndDistanceRadii=FromFloatOrThrow(endDistance),
                 StartYawDegrees=-38.0f,
                 EndYawDegrees=18.0f,
                 StartPitchDegrees=10.0f,
@@ -162,7 +162,7 @@ namespace Omni.Galaxy.Editor{
                 EndFieldOfView=44.0f,
                 // 小さい方は大きい方の-X側に置くので、注視点を少し-Xへ寄せて
                 // 両方が画面に収まるようにします。
-                LookOffsetRadii=LogicalVectorFromFloatsOrThrow(-0.55f,0.0f,0.0f),
+                LookOffsetRadii=VectorFromFloatsOrThrow(-0.55f,0.0f,0.0f),
                 Ease=GalaxyEaseKind.ConstantSpeedEdges,
                 EaseSharpness=5.0f,
                 ConstantSpeedEdgeFraction=0.18f,
@@ -225,8 +225,8 @@ namespace Omni.Galaxy.Editor{
                 TargetBody="Saturn",
                 TargetIsland=IslandEarthSaturn,
                 DurationSeconds=duration,
-                StartDistanceRadii=LogicalFromFloatOrThrow(6.0f),
-                EndDistanceRadii=LogicalFromFloatOrThrow(3.4f),
+                StartDistanceRadii=FromFloatOrThrow(6.0f),
+                EndDistanceRadii=FromFloatOrThrow(3.4f),
                 StartYawDegrees=-70.0f,
                 EndYawDegrees=25.0f,
                 // 環の面すれすれ(2度)から見上げ(22度)へ。環が線から輪へ開いていきます。
@@ -234,7 +234,7 @@ namespace Omni.Galaxy.Editor{
                 EndPitchDegrees=22.0f,
                 StartFieldOfView=46.0f,
                 EndFieldOfView=42.0f,
-                LookOffsetRadii=LogicalVectorFromFloatsOrThrow(-0.5f,0.0f,0.0f),
+                LookOffsetRadii=VectorFromFloatsOrThrow(-0.5f,0.0f,0.0f),
                 Ease=GalaxyEaseKind.ConstantSpeedEdges,
                 EaseSharpness=4.0f,
                 ConstantSpeedEdgeFraction=0.2f,
@@ -259,24 +259,24 @@ namespace Omni.Galaxy.Editor{
         /// <param name="caption">下部メインキャプション。</param>
         /// <param name="sub">補足キャプション。</param>
         /// <param name="separationMeters">2天体の実距離(メートル)。</param>
-        private static GalaxyShot DistanceShot(string island,string anchorKey,double duration,string caption,string sub,LogicalScalar separationMeters){
+        private static GalaxyShot DistanceShot(string island,string anchorKey,double duration,string caption,string sub,Omni.Logical.Scalar separationMeters){
             GalaxyBodyInfo anchor=GalaxyBodyCatalog.Get(anchorKey);
 
             // 相手は+Z方向へ離して置くので、注視点を中間へ寄せて両方を画面へ入れます。
-            if(!LogicalScalar.TryDivide(separationMeters,anchor.RadiusMeters,out LogicalScalar fullOffsetRadii)||
-                !LogicalScalar.TryScaleByPowerOfTwo(fullOffsetRadii,-1,out LogicalScalar halfOffsetRadii)||
-                !LogicalScalar.TryMultiply(halfOffsetRadii,LogicalFromFloatOrThrow(1.35f),out LogicalScalar pullback)){
+            if(!Omni.Logical.Scalar.TryDivide(separationMeters,anchor.RadiusMeters,out Omni.Logical.Scalar fullOffsetRadii)||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(fullOffsetRadii,-1,out Omni.Logical.Scalar halfOffsetRadii)||
+                !Omni.Logical.Scalar.TryMultiply(halfOffsetRadii,FromFloatOrThrow(1.35f),out Omni.Logical.Scalar pullback)){
                 throw new System.InvalidOperationException("実距離ショットのLogical offsetを計算できません。");
             }
-            LogicalVector3 midpointOffset=new LogicalVector3(
-                LogicalScalar.Zero,LogicalScalar.Zero,halfOffsetRadii);
+            Omni.Logical.Vector3 midpointOffset=new Omni.Logical.Vector3(
+                Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,halfOffsetRadii);
 
             // 2天体の間隔全体が画面に入る距離まで引きます。ここでもfloatへ狭小化しません。
             return new GalaxyShot{
                 TargetBody=anchorKey,
                 TargetIsland=island,
                 DurationSeconds=duration,
-                StartDistanceRadii=LogicalFromFloatOrThrow(8.0f),
+                StartDistanceRadii=FromFloatOrThrow(8.0f),
                 EndDistanceRadii=pullback,
                 StartYawDegrees=-90.0f,
                 EndYawDegrees=-90.0f,
@@ -286,7 +286,7 @@ namespace Omni.Galaxy.Editor{
                 EndFieldOfView=52.0f,
                 LookOffsetRadii=midpointOffset,
                 InterpolateLookOffsetByDistance=true,
-                StartLookOffsetRadii=LogicalVector3.Zero,
+                StartLookOffsetRadii=Omni.Logical.Vector3.Zero,
                 EndLookOffsetRadii=midpointOffset,
                 Ease=GalaxyEaseKind.EaseInOutSharp,
                 EaseSharpness=5.0f,
@@ -307,8 +307,8 @@ namespace Omni.Galaxy.Editor{
                 TargetBody="Saturn",
                 TargetIsland=IslandLineup,
                 DurationSeconds=duration,
-                StartDistanceRadii=LogicalFromFloatOrThrow(14.0f),
-                EndDistanceRadii=LogicalFromFloatOrThrow(10.0f),
+                StartDistanceRadii=FromFloatOrThrow(14.0f),
+                EndDistanceRadii=FromFloatOrThrow(10.0f),
                 // 天体列は+X方向です。±90度付近は列の軸方向から見ることになり、
                 // MoonからSunまでが重なって対象本体を完全遮蔽します。
                 // Z側の横見を保った小さなorbitで、各天体の投影を分離します。
@@ -319,7 +319,7 @@ namespace Omni.Galaxy.Editor{
                 StartFieldOfView=50.0f,
                 EndFieldOfView=48.0f,
                 // 整列は+X方向へ並ぶので、注視点をX方向へ流して視線をパンさせます。
-                LookOffsetRadii=LogicalVectorFromFloatsOrThrow(-6.0f,0.0f,0.0f),
+                LookOffsetRadii=VectorFromFloatsOrThrow(-6.0f,0.0f,0.0f),
                 Ease=GalaxyEaseKind.Linear,
                 CaptionMain="From Moon to Jupiter",
                 CaptionSub="Every world, at the same scale",
@@ -338,8 +338,8 @@ namespace Omni.Galaxy.Editor{
                 TargetBody="Sun",
                 TargetIsland=IslandLineup,
                 DurationSeconds=duration,
-                StartDistanceRadii=LogicalFromFloatOrThrow(3.0f),
-                EndDistanceRadii=LogicalFromFloatOrThrow(13.0f),
+                StartDistanceRadii=FromFloatOrThrow(3.0f),
+                EndDistanceRadii=FromFloatOrThrow(13.0f),
                 StartYawDegrees=-60.0f,
                 EndYawDegrees=-88.0f,
                 StartPitchDegrees=6.0f,
@@ -347,7 +347,7 @@ namespace Omni.Galaxy.Editor{
                 StartFieldOfView=44.0f,
                 EndFieldOfView=54.0f,
                 // 太陽が右端にあるので、注視点を-X側（他の天体が並ぶ方）へ寄せます。
-                LookOffsetRadii=LogicalVectorFromFloatsOrThrow(-1.1f,0.0f,0.0f),
+                LookOffsetRadii=VectorFromFloatsOrThrow(-1.1f,0.0f,0.0f),
                 Ease=GalaxyEaseKind.EaseInOutSharp,
                 EaseSharpness=5.0f,
                 CaptionMain="From Moon to Sun, real sizes, one scene",
@@ -373,8 +373,8 @@ namespace Omni.Galaxy.Editor{
             return created;
         }
         /// <summary>IEEE単精度入力を無損失でLogical値へ変換します。</summary>
-        private static LogicalScalar LogicalFromFloatOrThrow(float value){
-            if(!LogicalScalar.TryFromFloat(value,out LogicalScalar result)){
+        private static Omni.Logical.Scalar FromFloatOrThrow(float value){
+            if(!Omni.Logical.Scalar.TryFromFloat(value,out Omni.Logical.Scalar result)){
                 throw new System.InvalidOperationException("Galaxyショーの無次元距離をLogical値へ変換できません。");
             }
 
@@ -382,15 +382,15 @@ namespace Omni.Galaxy.Editor{
         }
 
         /// <summary>ショットの無次元offsetを3成分ともLogical化します。</summary>
-        private static LogicalVector3 LogicalVectorFromFloatsOrThrow(float x,float y,float z){
-            return new LogicalVector3(
-                LogicalFromFloatOrThrow(x),
-                LogicalFromFloatOrThrow(y),
-                LogicalFromFloatOrThrow(z));
+        private static Omni.Logical.Vector3 VectorFromFloatsOrThrow(float x,float y,float z){
+            return new Omni.Logical.Vector3(
+                FromFloatOrThrow(x),
+                FromFloatOrThrow(y),
+                FromFloatOrThrow(z));
         }
 
-        private static LogicalScalar ParseLogical(string text){
-            if(!LogicalScalar.TryParse(text,out LogicalScalar value)){
+        private static Omni.Logical.Scalar Parse(string text){
+            if(!Omni.Logical.Scalar.TryParse(text,out Omni.Logical.Scalar value)){
                 throw new System.InvalidOperationException($"Logical値を解析できません: {text}");
             }
 

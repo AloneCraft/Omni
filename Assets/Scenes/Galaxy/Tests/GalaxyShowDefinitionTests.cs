@@ -122,17 +122,17 @@ namespace Omni.Galaxy.Tests{
             }
         }
 
-        [Test,Category("Unit")]public void ShotSpatialContractUsesLogicalValues(){
+        [Test,Category("Unit")]public void ShotSpatialContractUsesValues(){
             // カメラの距離・注視offsetはScriptableObject内でもLogical値を正本にします。
             Assert.AreEqual(typeof(double),typeof(Omni.Galaxy.GalaxyShot).GetField(nameof(Omni.Galaxy.GalaxyShot.DurationSeconds)).FieldType);
-            Assert.AreEqual(typeof(LogicalScalar),typeof(Omni.Galaxy.GalaxyShot).GetProperty(nameof(Omni.Galaxy.GalaxyShot.StartDistanceRadii)).PropertyType);
-            Assert.AreEqual(typeof(LogicalScalar),typeof(Omni.Galaxy.GalaxyShot).GetProperty(nameof(Omni.Galaxy.GalaxyShot.EndDistanceRadii)).PropertyType);
-            Assert.AreEqual(typeof(LogicalVector3),typeof(Omni.Galaxy.GalaxyShot).GetProperty(nameof(Omni.Galaxy.GalaxyShot.LookOffsetRadii)).PropertyType);
+            Assert.AreEqual(typeof(Omni.Logical.Scalar),typeof(Omni.Galaxy.GalaxyShot).GetProperty(nameof(Omni.Galaxy.GalaxyShot.StartDistanceRadii)).PropertyType);
+            Assert.AreEqual(typeof(Omni.Logical.Scalar),typeof(Omni.Galaxy.GalaxyShot).GetProperty(nameof(Omni.Galaxy.GalaxyShot.EndDistanceRadii)).PropertyType);
+            Assert.AreEqual(typeof(Omni.Logical.Vector3),typeof(Omni.Galaxy.GalaxyShot).GetProperty(nameof(Omni.Galaxy.GalaxyShot.LookOffsetRadii)).PropertyType);
 
             var shot=new Omni.Galaxy.GalaxyShot{
                 StartDistanceRadii=FromFloat(2.5f),
                 EndDistanceRadii=FromFloat(4.0f),
-                LookOffsetRadii=new LogicalVector3(FromFloat(-0.5f),LogicalScalar.Zero,FromFloat(3.0f)),
+                LookOffsetRadii=new Omni.Logical.Vector3(FromFloat(-0.5f),Omni.Logical.Scalar.Zero,FromFloat(3.0f)),
             };
 
             Assert.AreEqual(FromFloat(2.5f),shot.StartDistanceRadii);
@@ -160,7 +160,7 @@ namespace Omni.Galaxy.Tests{
                     distanceShotCount++;
                     string context=$"{paths[pathIndex]} shot {shotIndex}";
                     Assert.IsTrue(shot.InterpolateLookOffsetByDistance,context);
-                    Assert.AreEqual(LogicalVector3.Zero,shot.StartLookOffsetRadii,context);
+                    Assert.AreEqual(Omni.Logical.Vector3.Zero,shot.StartLookOffsetRadii,context);
                     Assert.AreEqual(shot.LookOffsetRadii,shot.EndLookOffsetRadii,context);
                 }
             }
@@ -196,7 +196,7 @@ namespace Omni.Galaxy.Tests{
             Assert.Greater(lineupDollyCount,0,"Lineup Dollyが検証対象にありません。");
         }
 
-        [Test,Category("Unit")]public void ShowAssetsSerializeOnlyLogicalSpatialFields(){
+        [Test,Category("Unit")]public void ShowAssetsSerializeOnlySpatialFields(){
             // Rebuild Shows後は、旧float空間フィールドを残さずraw limbのLogicalフィールドだけを保存します。
             string[] paths={GalaxyShowAssetBuilder.ShortPath,GalaxyShowAssetBuilder.StandardPath,GalaxyShowAssetBuilder.LongPath};
             for(int i=0;i<paths.Length;i++){
@@ -212,8 +212,8 @@ namespace Omni.Galaxy.Tests{
                 Assert.IsFalse(Regex.IsMatch(yaml,@"(?m)^\s+(?:StartDistanceRadii|EndDistanceRadii|LookOffsetRadii):"),paths[i]);
             }
         }
-        private static LogicalScalar FromFloat(float value){
-            Assert.IsTrue(LogicalScalar.TryFromFloat(value,out LogicalScalar result));
+        private static Omni.Logical.Scalar FromFloat(float value){
+            Assert.IsTrue(Omni.Logical.Scalar.TryFromFloat(value,out Omni.Logical.Scalar result));
             return result;
         }
     }

@@ -1,0 +1,345 @@
+using Omni.Editor.Viewport;
+using System;
+using System.Collections.Generic;
+using Omni.Core;
+using Omni.Editor.SceneViewNavigation;
+using Omni.Editor.SceneViewOrtho;
+using Omni.Editor.State;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Logical
+{
+[global::UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "Omni.Editor.Viewport", sourceAssembly: null, sourceClassName: "SceneViewLogicalViewportController")]
+    /// <summary>極小編集の操作を既存の論理視点へコミットします。位置の正本を複製しません。</summary>
+    internal static partial class SceneViewViewportController
+    {
+        private sealed partial class ViewportState
+        {
+            internal Omni.Logical.Scalar EditingSize = Omni.Logical.Scalar.One;
+            internal double LastNearUpdate;
+            internal bool EditingProjectionTracked, EditingOrthographic;
+            internal float EditingProjectionSize;
+            internal global::UnityEngine.Quaternion EditingRotation;
+            internal readonly List<EditingViewBookmark> EditingHistory = new();
+        }
+
+        private readonly struct EditingViewBookmark
+        {
+            internal readonly Omni.Logical.Position3 Eye, Focus;
+            internal readonly Omni.Logical.Scalar Size, Near;
+            internal readonly global::UnityEngine.Quaternion Rotation;
+            internal readonly float ViewSize;
+            internal readonly float OrthoDepthOffset;
+            internal readonly bool Orthographic, AutomaticNear, EditingPreview;
+            internal EditingViewBookmark(SceneView view, ViewportState viewport, Omni.Logical.Position3 eye)
+            {
+                Eye = eye; Focus = viewport.FocusPivot; Size = viewport.EditingSize;
+                Rotation = view.rotation; ViewSize = view.size; Orthographic = view.orthographic;
+                OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+                Near = state.NearClip; AutomaticNear = state.AutomaticNear;
+                EditingPreview = state.EditingOrthographicPreview;
+                OrthoDepthOffset = state.OrthoWarpDepthOffset;
+            }
+        }
+
+        /// <summary>編集尺度だけを公開します。選択変更では更新しません。</summary>
+        internal static Omni.Logical.Scalar GetEditingSize(SceneView view) =>
+            view != null && TryGetState(view, out var state) ? state.EditingSize : Omni.Logical.Scalar.One;
+
+        internal static bool CanRestoreEditingView(SceneView view) =>
+            view != null && TryGetState(view, out var state) && state.EditingHistory.Count > 0;
+
+        private static void CaptureEditingProjectionBasis(SceneView view, ViewportState state)
+        {
+            if (!state.EditingProjectionTracked) return;
+            state.EditingOrthographic = view.orthographic;
+            state.EditingProjectionSize = view.size;
+            state.EditingRotation = view.rotation;
+        }
+
+        /// <summary>Unity標準の投影／軸切替でも、表示用proxyの距離差を論理移動へ混入させません。</summary>
+        internal static bool SynchronizeNativeEditingProjection(SceneView view)
+        {
+            if (view?.camera == null || !TryGetState(view, out var state) ||
+                !state.EditingProjectionTracked ||
+                view.in2DMode || !OmniViewStateRegistry.GetOrCreate(view).IsSelfCenteredRadialSceneViewActive)
+                return false;
+            bool projectionChanged = state.EditingOrthographic != view.orthographic;
+            if (IsNativeFlying(view)) state.EditingRotation = view.rotation;
+            bool rotationChanged = !state.EditingRotation.Equals(view.rotation);
+            if (!projectionChanged && !rotationChanged) return false;
+            // 現在のcameraDistanceは既に新しい投影の値です。最後にコミットした基準からEyeを復元します。
+            if (!TryAddUnityDelta(state.Pivot, state.LastPhysicalCameraOffset, out var eye)) return false;
+            if (rotationChanged)
+            {
+                if (!Omni.Logical.Position3.TryDifference(eye, state.FocusPivot, out var offset) ||
+                    !Omni.Logical.Vector3.TryLength(offset, out var distance) ||
+                    !Omni.Logical.Vector3.TryFromFloat3((float3)(view.rotation * global::UnityEngine.Vector3.back), out var backward) ||
+                    !Omni.Logical.Vector3.TryScale(backward, distance, out var nextOffset) ||
+                    !Omni.Logical.Position3.TryAdd(state.FocusPivot, nextOffset, out eye)) return false;
+                state.EditingRotation = view.rotation;
+            }
+            float priorSize = state.EditingProjectionSize;
+            bool orthographic = view.orthographic;
+            state.EditingOrthographic = orthographic; // 再入する視点照会から同じ切替を処理させません。
+            if (projectionChanged) return SetEditingProjection(view, eye, orthographic, priorSize);
+            if (!TryAddUnityDelta(eye, -GetPhysicalCameraOffset(view), out var pivot)) return false;
+            state.Pivot = pivot;
+            // rotationのsetterやLookAtを呼ばず、Unity標準の軸切替アニメーションを継続させます。
+            CommitCameraState(view, state, GetPhysicalCameraOffset(view));
+            return true;
+        }
+
+        private static bool FocusEditingSelection(SceneView view)
+        {
+            if (Selection.gameObjects.Length == 0 || !TryGetState(view, out var state) ||
+                !TryResolveEditingEnvelope(Selection.gameObjects, out var focus, out var radius)) return false;
+            if (!(radius > Omni.Logical.Scalar.Zero))
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(state.EditingSize, -1, out radius);
+            float halfFov = EditingHalfFov(view);
+            float aspect = view.camera.aspect;
+            if (!float.IsFinite(aspect) || aspect <= 0 || !(halfFov > 0)) return false;
+            // SceneViewの保存画角は縦横の狭い側の画角です（縦長Viewでも同じ余白）。
+            float limitingAngle = halfFov;
+            if (!ScaleEditing(radius, 1.2f / Mathf.Sin(limitingAngle), out var distance) ||
+                !ScaleEditing(radius, 2f, out var diameter) ||
+                !TryGetCameraPosition(view, out var oldEye)) return false;
+            var bookmark = new EditingViewBookmark(view, state, oldEye);
+            if (!TryPlaceEditingView(view, focus, distance, view.rotation)) return false;
+            // 履歴は小さく制限し、Scene Viewを閉じると既存stateと共に解放します。
+            if (!TryGetCameraPosition(view, out var newEye) || oldEye != newEye ||
+                bookmark.Focus != focus || bookmark.Size != diameter)
+            {
+                if (state.EditingHistory.Count >= 16) state.EditingHistory.RemoveAt(0);
+                state.EditingHistory.Add(bookmark);
+            }
+            state.EditingSize = diameter;
+            state.LastFramedTarget = ResolveFocusIdentity(Selection.activeGameObject);
+            state.NearFrameApplied = false;
+            UpdateAutomaticNear(view);
+            if (view.orthographic) OmniViewStateRegistry.GetOrCreate(view).EditingOrthographicPreview = true;
+            return true;
+        }
+
+        /// <summary>全選択の子Rendererを論理Boundsで囲みます。重複Rendererは除外します。</summary>
+        internal static bool TryResolveEditingEnvelope(GameObject[] selection,
+            out Omni.Logical.Position3 center, out Omni.Logical.Scalar radius)
+        {
+            center = Omni.Logical.Position3.Zero; radius = Omni.Logical.Scalar.Zero;
+            if (selection == null) return false;
+            var renderers = new HashSet<Renderer>();
+            var points = new List<Omni.Logical.Position3>();
+            foreach (var selected in selection)
+            {
+                if (selected != null)
+                {
+                    bool hasRenderer = false;
+                    foreach (var renderer in selected.GetComponentsInChildren<Renderer>(false))
+                    {
+                        renderers.Add(renderer);
+                        hasRenderer |= Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer, out _);
+                    }
+                    if (!hasRenderer && Omni.Logical.RenderPose.TryResolve(selected.transform, out var pose) &&
+                        pose.TryGetPosition(out var position)) points.Add(position);
+                }
+            }
+            // Rendererの論理8頂点と、Rendererを持たない選択点を同じAABBへ加えます。
+            bool found = false;
+            Omni.Logical.Vector3 min = default, max = default;
+            foreach (var renderer in renderers)
+            {
+                if (!Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds bounds) ||
+                    !Omni.Logical.RenderPose.TryResolve(renderer.transform, out var pose) ||
+                    !pose.TryGetPosition(out var position)) continue;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    global::UnityEngine.Vector3 local = bounds.center + global::UnityEngine.Vector3.Scale(bounds.extents, new global::UnityEngine.Vector3(
+                        (corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1));
+                    if (!Omni.Logical.Vector3.TryFromFloat3((float3)local, out var logical) ||
+                        !Omni.Logical.Matrix3x3.TryMultiplyVector(pose.Basis, logical, out var offset) ||
+                        !Omni.Logical.Position3.TryAdd(position, offset, out var world)) return false;
+                    Include(world.Value);
+                }
+            }
+            foreach (var point in points) Include(point.Value);
+            void Include(Omni.Logical.Vector3 p)
+            {
+                if (!found) { min = max = p; found = true; }
+                else
+                {
+                    min = new Omni.Logical.Vector3(p.X < min.X ? p.X : min.X, p.Y < min.Y ? p.Y : min.Y, p.Z < min.Z ? p.Z : min.Z);
+                    max = new Omni.Logical.Vector3(p.X > max.X ? p.X : max.X, p.Y > max.Y ? p.Y : max.Y, p.Z > max.Z ? p.Z : max.Z);
+                }
+            }
+            if (!found || !Omni.Logical.Vector3.TrySubtract(max, min, out var span) ||
+                !ScaleEditingVector(span, 0.5f, out var half) ||
+                !Omni.Logical.Vector3.TryAdd(min, half, out var middle) ||
+                !Omni.Logical.Vector3.TryLength(half, out radius)) return false;
+            center = new Omni.Logical.Position3(middle); return true;
+        }
+
+        /// <summary>論理注視点と距離から視点を作り、有限なUnity proxyへ分離します。</summary>
+        internal static bool TryPlaceEditingView(SceneView view, in Omni.Logical.Position3 focus,
+            in Omni.Logical.Scalar distance, global::UnityEngine.Quaternion rotation)
+        {
+            if (view?.camera == null || !(distance > Omni.Logical.Scalar.Zero) || !IsFinite(rotation) ||
+                rotation.Equals(default(global::UnityEngine.Quaternion)) || !TryGetState(view, out var state)) return false;
+            if (!Omni.Logical.Vector3.TryFromFloat3((float3)(rotation * global::UnityEngine.Vector3.back), out var backward) ||
+                !Omni.Logical.Vector3.TryScale(backward, distance, out var offset) ||
+                !Omni.Logical.Position3.TryAdd(focus, offset, out var eye)) return false;
+            float sine = Mathf.Sin(EditingHalfFov(view));
+            float proxy = distance.TryToFloat(out float finiteDistance) && float.IsFinite(finiteDistance)
+                ? Mathf.Clamp(finiteDistance, MinimumCameraDistanceProxy, ResolveCameraDistanceSafeCeiling(view))
+                : ResolveCameraDistanceSafeCeiling(view);
+            float size = proxy * sine;
+            if (view.orthographic && (!ScaleEditing(distance, sine, out var halfHeight) ||
+                !halfHeight.TryToFloat(out size) || !float.IsFinite(size) || size <= 0)) return false;
+            state.EditingProjectionTracked = true;
+            CaptureEditingProjectionBasis(view, state);
+            view.LookAt(global::UnityEngine.Vector3.zero, rotation, size, view.orthographic, true);
+            view.camera.orthographic = view.orthographic;
+            if (!TryMoveCamera(view, eye, rotation, OmniViewStateRegistry.GetOrCreate(view).ComparisonMode)) return false;
+            OrthoSceneViewDriver.NotifyNavigationZoom(view, OmniViewStateRegistry.GetOrCreate(view));
+            state.FocusPivot = focus;
+            UpdateAutomaticNear(view);
+            return true;
+        }
+
+        /// <summary>一定倍率で接近します。透視では論理Eye、平行では表示範囲を更新します。</summary>
+        internal static bool StepEditingDistance(SceneView view, bool closer)
+        {
+            if (!TryGetState(view, out var state)) return false;
+            float factor = closer ? 1f / 1.2f : 1.2f;
+            if (view.orthographic)
+            {
+                if (!TryGetCameraPosition(view, out var eye)) return false;
+                float size = view.size * factor;
+                if (!float.IsFinite(size) || size <= 0) return false;
+                view.size = size;
+                bool moved = TryMoveCamera(view, eye, view.rotation);
+                OrthoSceneViewDriver.NotifyNavigationZoom(view, OmniViewStateRegistry.GetOrCreate(view));
+                return moved;
+            }
+            if (!TryGetCameraPosition(view, out var start) ||
+                !Omni.Logical.Position3.TryDifference(start, state.FocusPivot, out var delta) ||
+                !Omni.Logical.Vector3.TryLength(delta, out var distance) ||
+                !ScaleEditing(distance, factor, out var next)) return false;
+            return TryPlaceEditingView(view, state.FocusPivot, next, view.rotation);
+        }
+
+        /// <summary>軸方向／15度回転。距離を維持して論理回転中心の周囲を移動します。</summary>
+        internal static bool RotateEditingView(SceneView view, global::UnityEngine.Quaternion rotation)
+        {
+            if (!IsFinite(rotation) || rotation.Equals(default(global::UnityEngine.Quaternion))) return false;
+            // 連続回転の長さのずれを補正します。Fは保存済みの姿勢をそのまま使います。
+            rotation = rotation.normalized;
+            if (!TryGetState(view, out var state) || !TryGetCameraPosition(view, out var eye) ||
+                !Omni.Logical.Position3.TryDifference(eye, state.FocusPivot, out var offset) ||
+                !Omni.Logical.Vector3.TryLength(offset, out var distance)) return false;
+            float size = view.size;
+            bool result = TryPlaceEditingView(view, state.FocusPivot, distance, rotation);
+            if (result && view.orthographic && TryGetCameraPosition(view, out var rotatedEye))
+            {
+                view.size = size;
+                result = TryMoveCamera(view, rotatedEye, rotation);
+                OrthoSceneViewDriver.NotifyNavigationZoom(view, OmniViewStateRegistry.GetOrCreate(view));
+            }
+            return result;
+        }
+
+        /// <summary>回転中心の画面尺度を維持して透視／平行投影を切り替えます。</summary>
+        internal static bool ToggleEditingProjection(SceneView view)
+        {
+            if (!TryGetCameraPosition(view, out var eye)) return false;
+            return SetEditingProjection(view, eye, !view.orthographic, view.size);
+        }
+
+        private static bool SetEditingProjection(SceneView view, Omni.Logical.Position3 eye, bool orthographic, float priorSize)
+        {
+            if (!TryGetState(view, out var state) ||
+                !Omni.Logical.Position3.TryDifference(eye, state.FocusPivot, out var delta) ||
+                !Omni.Logical.Vector3.TryLength(delta, out var distance)) return false;
+            float halfFov = EditingHalfFov(view);
+            state.EditingProjectionTracked = true;
+            state.EditingOrthographic = orthographic;
+            if (orthographic)
+            {
+                if (!ScaleEditing(distance, Mathf.Tan(halfFov), out var height) ||
+                    !height.TryToFloat(out float size) || size <= 0 || !float.IsFinite(size)) return false;
+                view.LookAt(global::UnityEngine.Vector3.zero, view.rotation, size, true, true);
+                // LookAtはSceneViewの状態だけを更新します。実Cameraは次Repaintまで旧投影で、
+                // cameraDistanceがFOV=0の透視式へ入り最大値になるため、同時に同期します。
+                view.camera.orthographic = true;
+                OmniViewStateRegistry.GetOrCreate(view).EditingOrthographicPreview = true;
+                bool moved = TryMoveCamera(view, eye, view.rotation);
+                OrthoSceneViewDriver.NotifyNavigationZoom(view, OmniViewStateRegistry.GetOrCreate(view));
+                return moved;
+            }
+            if (!Omni.Logical.Scalar.TryFromFloat(priorSize / Mathf.Tan(halfFov), out distance)) return false;
+            view.orthographic = false;
+            view.camera.orthographic = false;
+            return TryPlaceEditingView(view, state.FocusPivot, distance, view.rotation);
+        }
+
+        /// <summary>Overlayから、直前のフォーカス前の視点へ戻します。</summary>
+        internal static bool RestoreEditingView(SceneView view)
+        {
+            if (!TryGetState(view, out var state) || state.EditingHistory.Count == 0) return false;
+            var prior = state.EditingHistory[state.EditingHistory.Count - 1];
+            state.EditingOrthographic = prior.Orthographic;
+            view.LookAt(global::UnityEngine.Vector3.zero, prior.Rotation, prior.ViewSize, prior.Orthographic, true);
+            view.camera.orthographic = prior.Orthographic;
+            if (!TryMoveCamera(view, prior.Eye, prior.Rotation)) return false;
+            state.EditingHistory.RemoveAt(state.EditingHistory.Count - 1);
+            state.FocusPivot = prior.Focus; state.EditingSize = prior.Size;
+            var settings = OmniViewStateRegistry.GetOrCreate(view);
+            settings.AutomaticNear = prior.AutomaticNear; settings.NearClip = prior.Near;
+            settings.EditingOrthographicPreview = prior.EditingPreview;
+            settings.OrthoWarpDepthOffset = prior.OrthoDepthOffset;
+            OrthoSceneViewDriver.NotifyNavigationZoom(view, settings);
+            return true;
+        }
+
+        /// <summary>描画直前にも呼び、接近時のNear低下を同一フレームへ反映します。</summary>
+        internal static void UpdateAutomaticNear(SceneView view)
+        {
+            if (view == null || !TryGetState(view, out var state)) return;
+            var settings = OmniViewStateRegistry.GetOrCreate(view);
+            double now = EditorApplication.timeSinceStartup;
+            double elapsed = global::System.Math.Max(0, global::System.Math.Min(0.1, now - state.LastNearUpdate));
+            state.LastNearUpdate = now;
+            if (!settings.AutomaticNear || !settings.IsSelfCenteredRadialSceneViewActive ||
+                !TryGetCameraPosition(view, out var eye) ||
+                !Omni.Logical.Position3.TryDifference(eye, state.FocusPivot, out var offset) ||
+                !Omni.Logical.Vector3.TryLength(offset, out var distance)) return;
+            settings.NearClip = ResolveEditingNear(settings.NearClip, distance, state.EditingSize, elapsed);
+        }
+
+        internal static Omni.Logical.Scalar ResolveEditingNear(Omni.Logical.Scalar current, Omni.Logical.Scalar distance,
+            Omni.Logical.Scalar size, double elapsed)
+        {
+            if (!ScaleEditing(distance < size ? distance : size, 0.01f, out var target)) return current;
+            Omni.Logical.Scalar.TryScaleByPowerOfTwo(Omni.Logical.Scalar.One, -Omni.Logical.Precision.FractionalBits, out var quantum);
+            if (target < quantum) target = quantum;
+            if (target <= current) return target;
+            if (Omni.Logical.Scalar.TryFromDouble(1 - global::System.Math.Exp(-global::System.Math.Max(0, elapsed) / 0.2), out var t) &&
+                Omni.Logical.Scalar.TryLerpLog2(current, target, t, out var smooth)) return smooth;
+            return current;
+        }
+
+        private static bool ScaleEditing(Omni.Logical.Scalar value, float factor, out Omni.Logical.Scalar result)
+        {
+            result = default;
+            return Omni.Logical.Scalar.TryFromFloat(factor, out var scale) && Omni.Logical.Scalar.TryMultiply(value, scale, out result);
+        }
+        // camera.fieldOfViewは平行投影で0になり得るため、保存された透視画角を使います。
+        private static float EditingHalfFov(SceneView view) => view.cameraSettings.fieldOfView * Mathf.Deg2Rad * 0.5f;
+        private static bool ScaleEditingVector(Omni.Logical.Vector3 value, float factor, out Omni.Logical.Vector3 result)
+        {
+            result = default;
+            return Omni.Logical.Scalar.TryFromFloat(factor, out var scale) && Omni.Logical.Vector3.TryScale(value, scale, out result);
+        }
+    }
+}

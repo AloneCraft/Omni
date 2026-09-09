@@ -4,7 +4,6 @@ using Omni.Core;
 using Omni.Diagnostics;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using Omni.Localization;
 using Omni;
@@ -29,7 +28,7 @@ namespace Omni.Editor.Overlay
     /// <para>
     /// ScaleSpaceプロジェクトの同名オーバーレイを移植したものです。
     /// Standard/Radial比較描画は System A（GPU頂点ワープ）のみ移植済みで、実体は
-    /// <see cref="LogicalLinearReferenceMeshRenderer"/> にあります。ここはその表示モードを
+    /// <see cref="Omni.Logical.LinearReferenceMeshRenderer"/> にあります。ここはその表示モードを
     /// 切り替えるUIだけを持ちます。
     /// </para>
     /// <para>
@@ -54,9 +53,9 @@ namespace Omni.Editor.Overlay
         internal const string ComparisonUnavailableLabelName = "omni-comparison-unavailable";
         internal const string OrthoLogGridToggleName = "omni-ortho-log-grid";
         internal const string OrthoLogGridDataTypeFieldName = "omni-ortho-log-grid-data-type";
-        internal const string LogicalCoordinateXFieldName = "omni-coordinate-logical-x";
-        internal const string LogicalCoordinateYFieldName = "omni-coordinate-logical-y";
-        internal const string LogicalCoordinateZFieldName = "omni-coordinate-logical-z";
+        internal const string CoordinateXFieldName = "omni-coordinate-logical-x";
+        internal const string CoordinateYFieldName = "omni-coordinate-logical-y";
+        internal const string CoordinateZFieldName = "omni-coordinate-logical-z";
         internal const string RotationXFieldName = "omni-coordinate-rotation-x";
         internal const string RotationYFieldName = "omni-coordinate-rotation-y";
         internal const string RotationZFieldName = "omni-coordinate-rotation-z";
@@ -345,8 +344,8 @@ namespace Omni.Editor.Overlay
             private readonly Vector3 m_PhysicalPosition;
             private readonly Quaternion m_PhysicalRotation;
             private readonly Quaternion m_SceneViewRotation;
-            private readonly bool m_HasLogicalPosition;
-            private readonly LogicalPosition3 m_LogicalPosition;
+            private readonly bool m_HasPosition;
+            private readonly Omni.Logical.Position3 m_Position;
             private readonly bool m_IsOrthographic;
             private readonly Matrix4x4 m_ProjectionMatrix;
 
@@ -356,8 +355,8 @@ namespace Omni.Editor.Overlay
                 Vector3 physicalPosition,
                 Quaternion physicalRotation,
                 Quaternion sceneViewRotation,
-                bool hasLogicalPosition,
-                LogicalPosition3 logicalPosition,
+                bool hasPosition,
+                Omni.Logical.Position3 logicalPosition,
                 bool isOrthographic,
                 Matrix4x4 projectionMatrix)
             {
@@ -366,8 +365,8 @@ namespace Omni.Editor.Overlay
                 m_PhysicalPosition = physicalPosition;
                 m_PhysicalRotation = physicalRotation;
                 m_SceneViewRotation = sceneViewRotation;
-                m_HasLogicalPosition = hasLogicalPosition;
-                m_LogicalPosition = logicalPosition;
+                m_HasPosition = hasPosition;
+                m_Position = logicalPosition;
                 m_IsOrthographic = isOrthographic;
                 m_ProjectionMatrix = projectionMatrix;
             }
@@ -381,16 +380,16 @@ namespace Omni.Editor.Overlay
 
                 Camera camera = sceneView.camera;
                 Transform cameraTransform = camera.transform;
-                bool hasLogicalPosition =
-                    SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                        sceneView, out LogicalPosition3 logicalPosition);
+                bool hasPosition =
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                        sceneView, out Omni.Logical.Position3 logicalPosition);
                 return new SceneViewSnapshot(
                     true,
                     camera.GetEntityId(),
                     cameraTransform.position,
                     cameraTransform.rotation,
                     sceneView.rotation,
-                    hasLogicalPosition,
+                    hasPosition,
                     logicalPosition,
                     camera.orthographic,
                     camera.projectionMatrix);
@@ -403,8 +402,8 @@ namespace Omni.Editor.Overlay
                     m_PhysicalPosition.Equals(other.m_PhysicalPosition) &&
                     m_PhysicalRotation.Equals(other.m_PhysicalRotation) &&
                     m_SceneViewRotation.Equals(other.m_SceneViewRotation) &&
-                    m_HasLogicalPosition == other.m_HasLogicalPosition &&
-                    (!m_HasLogicalPosition || m_LogicalPosition.Equals(other.m_LogicalPosition));
+                    m_HasPosition == other.m_HasPosition &&
+                    (!m_HasPosition || m_Position.Equals(other.m_Position));
             }
 
             internal bool ProjectionEquals(in SceneViewSnapshot other)
@@ -444,8 +443,8 @@ namespace Omni.Editor.Overlay
             {
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
                     sceneView, displayed);
-                if (!SceneViewLogicalViewportController.
-                        TrySetOverlayHiddenPreservingLogicalCoordinates(sceneView, !displayed))
+                if (!Omni.Logical.SceneViewViewportController.
+                        TrySetOverlayHiddenPreservingCoordinates(sceneView, !displayed))
                 {
                     OmniViewStateRegistry.GetOrCreate(sceneView).OverlayHidden = !displayed;
                     sceneView.Repaint();
@@ -489,8 +488,8 @@ namespace Omni.Editor.Overlay
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
                     sceneView, isDisplayed);
 
-                if (!SceneViewLogicalViewportController.
-                        TrySetOverlayHiddenPreservingLogicalCoordinates(sceneView, !isDisplayed))
+                if (!Omni.Logical.SceneViewViewportController.
+                        TrySetOverlayHiddenPreservingCoordinates(sceneView, !isDisplayed))
                 {
                     OmniViewStateRegistry.GetOrCreate(sceneView).OverlayHidden = !isDisplayed;
                     sceneView.Repaint();
@@ -692,9 +691,9 @@ namespace Omni.Editor.Overlay
             navigationLabel.style.whiteSpace = WhiteSpace.Normal;
 
             // Logical座標はfloat/doubleへ狭小化せず、全精度の10進文字列で編集します。
-            var positionX = new OmniScientificLengthField("X", true, true) { name = LogicalCoordinateXFieldName };
-            var positionY = new OmniScientificLengthField("Y", true, true) { name = LogicalCoordinateYFieldName };
-            var positionZ = new OmniScientificLengthField("Z", true, true) { name = LogicalCoordinateZFieldName };
+            var positionX = new OmniScientificLengthField("X", true, true) { name = CoordinateXFieldName };
+            var positionY = new OmniScientificLengthField("Y", true, true) { name = CoordinateYFieldName };
+            var positionZ = new OmniScientificLengthField("Z", true, true) { name = CoordinateZFieldName };
             TextField[] positionFields = { positionX, positionY, positionZ };
             string positionTooltip = OmniL10n.Tr(
                 "The logical position of the Scene View camera.\n" +
@@ -781,11 +780,11 @@ namespace Omni.Editor.Overlay
                 // 出ると物理ピボットは原点へピン留めされるため、正本が遥か彼方にあっても
                 // 「もっともらしい小さな値」が表示され、利用者が迷子になったことに気付けませんでした
                 // （実機で論理2.3e29mに対し物理(1067,334,-586)が表示されていた）。
-                LogicalPosition3 logical = LogicalPosition3.Zero;
-                if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                Omni.Logical.Position3 logical = Omni.Logical.Position3.Zero;
+                if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                         sceneView, out logical))
                 {
-                    LogicalPosition3.TryFromFloat3(
+                    Omni.Logical.Position3.TryFromFloat3(
                         new float3(unity.x, unity.y, unity.z), out logical);
                 }
 
@@ -793,7 +792,7 @@ namespace Omni.Editor.Overlay
                 // すぐ下のLogical座標（正本）とかけ離れて見える。これは表示バグではなく
                 // 設計どおりの状態（実位置は正本のLogicalが保持し、標準の描画は正しく行えない）
                 // だが、注記なしでは矛盾に見えるため、Unity座標の行へ直接明示する。
-                bool pinned = !SceneViewLogicalViewportController.IsLogicalPositionRepresentable(sceneView);
+                bool pinned = !Omni.Logical.SceneViewViewportController.IsPositionRepresentable(sceneView);
                 string pinnedNote = pinned
                     ? OmniL10n.Tr("  ⚠ Pinned (actual position is tracked via Logical)")
                     : string.Empty;
@@ -803,9 +802,9 @@ namespace Omni.Editor.Overlay
 
                 if (focusedFields.Count == 0)
                 {
-                    positionX.SetLogicalValueWithoutNotify(logical.Value.X);
-                    positionY.SetLogicalValueWithoutNotify(logical.Value.Y);
-                    positionZ.SetLogicalValueWithoutNotify(logical.Value.Z);
+                    positionX.SetValueWithoutNotify(logical.Value.X);
+                    positionY.SetValueWithoutNotify(logical.Value.Y);
+                    positionZ.SetValueWithoutNotify(logical.Value.Z);
 
                     Vector3 euler = sceneView.rotation.eulerAngles;
                     rotationX.SetValueWithoutNotify(euler.x);
@@ -822,17 +821,17 @@ namespace Omni.Editor.Overlay
             // 待ってから読み直します。
             EventCallback<ChangeEvent<string>> onPositionChanged = _ =>
             {
-                LogicalPosition3 target = LogicalPosition3.Zero;
-                bool moved = TryCreateLogicalPosition(
+                Omni.Logical.Position3 target = Omni.Logical.Position3.Zero;
+                bool moved = TryCreatePosition(
                         positionX.value, positionY.value, positionZ.value, out target) &&
-                    SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
                         sceneView, target, sceneView.rotation);
                 if (!moved)
                 {
                     precisionLabel.text = OmniL10n.Tr(
                         "⚠ Could not move the position (enter a finite Logical decimal or scientific value).");
                     Debug.LogWarning(OmniL10n.Tr(
-                        "[Omni] TryMoveLogicalCamera failed. target={0}", target));
+                        "[Omni] TryMoveCamera failed. target={0}", target));
                 }
 
                 EditorApplication.delayCall += Refresh;
@@ -845,10 +844,10 @@ namespace Omni.Editor.Overlay
             {
                 var euler = new Vector3(rotationX.value, rotationY.value, rotationZ.value);
                 bool moved = false;
-                if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                        sceneView, out LogicalPosition3 currentPosition))
+                if (Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                        sceneView, out Omni.Logical.Position3 currentPosition))
                 {
-                    moved = SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    moved = Omni.Logical.SceneViewViewportController.TryMoveCamera(
                         sceneView, currentPosition, Quaternion.Euler(euler));
                 }
 
@@ -858,7 +857,7 @@ namespace Omni.Editor.Overlay
                         "⚠ Could not change the orientation (the value is non-finite, or outside the " +
                         "representable range of logical coordinates).");
                     Debug.LogWarning(OmniL10n.Tr(
-                        "[Omni] TryMoveLogicalCamera failed while changing rotation. euler={0}", euler));
+                        "[Omni] TryMoveCamera failed while changing rotation. euler={0}", euler));
                 }
 
                 EditorApplication.delayCall += Refresh;
@@ -875,21 +874,21 @@ namespace Omni.Editor.Overlay
         /// 3つの任意精度10進入力をLogical位置へまとめます。
         /// Scene View Navigatorの文字列入力はここでのみ解析し、空間演算へdoubleを持ち込みません。
         /// </summary>
-        private static bool TryCreateLogicalPosition(
+        private static bool TryCreatePosition(
             string xText,
             string yText,
             string zText,
-            out LogicalPosition3 position)
+            out Omni.Logical.Position3 position)
         {
-            position = LogicalPosition3.Zero;
-            if (!OmniLengthFormat.TryParseOverlay(xText, true, true, out LogicalScalar x) ||
-                !OmniLengthFormat.TryParseOverlay(yText, true, true, out LogicalScalar y) ||
-                !OmniLengthFormat.TryParseOverlay(zText, true, true, out LogicalScalar z))
+            position = Omni.Logical.Position3.Zero;
+            if (!OmniLengthFormat.TryParseOverlay(xText, true, true, out Omni.Logical.Scalar x) ||
+                !OmniLengthFormat.TryParseOverlay(yText, true, true, out Omni.Logical.Scalar y) ||
+                !OmniLengthFormat.TryParseOverlay(zText, true, true, out Omni.Logical.Scalar z))
             {
                 return false;
             }
 
-            position = new LogicalPosition3(new LogicalVector3(x, y, z));
+            position = new Omni.Logical.Position3(new Omni.Logical.Vector3(x, y, z));
             return true;
         }
 
@@ -931,7 +930,7 @@ namespace Omni.Editor.Overlay
         /// <list type="number">
         /// <item><description>
         /// <b>高精度ビューポートが使えない</b> —
-        /// <see cref="RadialGlobalRenderSystem.TryGetLogicalViewportVeto"/>が拒否している対象を
+        /// <see cref="RadialGlobalRenderSystem.TryGetViewportVeto"/>が拒否している対象を
         /// 名指しします。この状態では安全域の外を正しく描けません。実機では「非Radialマテリアルの
         /// Cube 1個」が原因でしたが、それを突き止めるのにログの実測が必要でした。
         /// 二度と推測させないため、UIが直接名前を出します。
@@ -951,19 +950,19 @@ namespace Omni.Editor.Overlay
             }
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
-            bool wantsLogicalViewport =
+            bool wantsViewport =
                 state != null && !sceneView.camera.orthographic &&
                 (state.ComparisonMode || state.SceneViewMode == SceneViewWarpMode.Radial);
 
-            if (wantsLogicalViewport &&
-                RadialGlobalRenderSystem.TryGetLogicalViewportVeto(out string veto))
+            if (wantsViewport &&
+                RadialGlobalRenderSystem.TryGetViewportVeto(out string veto))
             {
                 return OmniL10n.Tr(
                     "⚠ The high-precision viewport is disabled ({0}). Outside the real-space extent " +
                     "(viewpoint), rendering will be incorrect.", veto);
             }
 
-            if (!SceneViewLogicalViewportController.IsLogicalPositionRepresentable(sceneView))
+            if (!Omni.Logical.SceneViewViewportController.IsPositionRepresentable(sceneView))
             {
                 return OmniL10n.Tr(
                     "⚠ This position cannot be represented as a float (outside the real-space extent " +
@@ -996,31 +995,31 @@ namespace Omni.Editor.Overlay
             }
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
-            LogicalScalar speed = LogicalScalar.Zero;
+            Omni.Logical.Scalar speed = Omni.Logical.Scalar.Zero;
             if (state != null)
             {
                 speed = OmniFreeFlightDriver.ResolveFlightSpeed(sceneView, state);
             }
-            else if (!LogicalScalar.TryFromFloat(10f, out speed))
+            else if (!Omni.Logical.Scalar.TryFromFloat(10f, out speed))
             {
                 return string.Empty;
             }
 
             string speedText = OmniLengthFormat.FormatOverlay(speed, "m/s");
-            if (!LogicalScalar.TryFromFloat(
-                    sceneView.cameraDistance, out LogicalScalar pivotDistance))
+            if (!Omni.Logical.Scalar.TryFromFloat(
+                    sceneView.cameraDistance, out Omni.Logical.Scalar pivotDistance))
             {
                 return OmniL10n.Tr("Nav: unavailable ｜ flight speed {0}", speedText);
             }
 
             bool hasFocus = OmniApproachDriver.TryResolveApproachFocus(
-                Selection.activeGameObject, out LogicalPosition3 focus, out LogicalScalar radius);
+                Selection.activeGameObject, out Omni.Logical.Position3 focus, out Omni.Logical.Scalar radius);
             if (!hasFocus ||
-                !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 eye) ||
-                !LogicalPosition3.TryDifference(focus, eye, out LogicalVector3 toFocus) ||
-                !LogicalVector3.TryLength(toFocus, out LogicalScalar focusDistance) ||
-                !LogicalScalar.TrySubtract(focusDistance, radius, out LogicalScalar surfaceDistance))
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 eye) ||
+                !Omni.Logical.Position3.TryDifference(focus, eye, out Omni.Logical.Vector3 toFocus) ||
+                !Omni.Logical.Vector3.TryLength(toFocus, out Omni.Logical.Scalar focusDistance) ||
+                !Omni.Logical.Scalar.TrySubtract(focusDistance, radius, out Omni.Logical.Scalar surfaceDistance))
             {
                 return OmniL10n.Tr(
                     "Nav: {0} to pivot ｜ flight speed {1}",
@@ -1167,11 +1166,11 @@ namespace Omni.Editor.Overlay
 
             void RebuildWarpCameraChoicesFor(Camera resolved)
             {
-                LogicalWarpCameraSelection.BuildChoices(warpCameraChoices, warpCameraTargets);
+                Omni.Logical.WarpCameraSelection.BuildChoices(warpCameraChoices, warpCameraTargets);
 
                 // カメラだけでは「Scene View自身が中心」を指すnullスロットを判定できないため、
                 // stateを見るオーバーロードを使う。
-                int index = LogicalWarpCameraSelection.FindSelectedIndex(state, warpCameraTargets);
+                int index = Omni.Logical.WarpCameraSelection.FindSelectedIndex(state, warpCameraTargets);
 
                 warpCameraButton.text = index >= 0
                     ? warpCameraChoices[index]
@@ -1180,9 +1179,9 @@ namespace Omni.Editor.Overlay
 
             void ShowWarpCameraMenu()
             {
-                LogicalWarpCameraSelection.BuildChoices(warpCameraChoices, warpCameraTargets);
+                Omni.Logical.WarpCameraSelection.BuildChoices(warpCameraChoices, warpCameraTargets);
 
-                int selected = LogicalWarpCameraSelection.FindSelectedIndex(state, warpCameraTargets);
+                int selected = Omni.Logical.WarpCameraSelection.FindSelectedIndex(state, warpCameraTargets);
 
                 var menu = new GenericMenu();
                 for (int i = 0; i < warpCameraChoices.Count; i++)
@@ -1204,7 +1203,7 @@ namespace Omni.Editor.Overlay
 
             void UpdateSceneViewRadialVisibility()
             {
-                Camera resolvedWarpCamera = LogicalWarpCameraSelection.Resolve(state);
+                Camera resolvedWarpCamera = Omni.Logical.WarpCameraSelection.Resolve(state);
                 RebuildWarpCameraChoicesFor(resolvedWarpCamera);
 
                 radialStatusLabel.text = BuildRadialStatusText(state, resolvedWarpCamera);
@@ -1363,7 +1362,7 @@ namespace Omni.Editor.Overlay
             Camera priority = resolved;
             if (priority == null)
             {
-                priority = LogicalActiveCameraResolver.Resolve();
+                priority = Omni.Logical.ActiveCameraResolver.Resolve();
             }
 
             if (useGameCamera)
@@ -1394,7 +1393,7 @@ namespace Omni.Editor.Overlay
             }
 
             return OmniL10n.Tr("Center = this Scene View camera") + "\n"
-                + FormatCurveLine(LogicalWarpCameraSelection.ResolveSceneViewCurve(state));
+                + FormatCurveLine(Omni.Logical.WarpCameraSelection.ResolveSceneViewCurve(state));
         }
 
         /// <summary>
@@ -1410,7 +1409,7 @@ namespace Omni.Editor.Overlay
         /// </para>
         /// <para>
         /// 件数を「0件」と断定するのは
-        /// <see cref="LogicalLinearReferenceMeshRenderer.StatsValid"/> が真のときだけです。
+        /// <see cref="Omni.Logical.LinearReferenceMeshRenderer.StatsValid"/> が真のときだけです。
         /// 集計はレンダラーの走査の中でしか代入されないため、早期returnの直後は
         /// 前回の値が残っており、混ぜると「対象が見つかりません」と嘘をつきます。
         /// </para>
@@ -1429,32 +1428,32 @@ namespace Omni.Editor.Overlay
                 return string.Empty;
             }
 
-            if (LogicalWarpCameraSelection.Resolve(state) == null)
+            if (Omni.Logical.WarpCameraSelection.Resolve(state) == null)
             {
                 return OmniL10n.Tr(
                     "⚠ Comparison display is not rendered because no reference camera with a valid " +
                     "RadialCamera was found.");
             }
 
-            if (!LogicalLinearReferenceMeshRenderer.HasEffectiveComparisonTargets())
+            if (!Omni.Logical.LinearReferenceMeshRenderer.HasEffectiveComparisonTargets())
             {
                 return OmniL10n.Tr(
                     "⚠ This scene has no targets with a Radial material. Apply a radial material in " +
                     "Omni Manager.");
             }
 
-            if (LogicalLinearReferenceMeshRenderer.StatsValid &&
-                LogicalLinearReferenceMeshRenderer.CandidateCount == 0)
+            if (Omni.Logical.LinearReferenceMeshRenderer.StatsValid &&
+                Omni.Logical.LinearReferenceMeshRenderer.CandidateCount == 0)
             {
                 return OmniL10n.Tr("No comparison targets are on screen (all are outside the view frustum).");
             }
 
-            if (LogicalLinearReferenceMeshRenderer.StatsValid &&
-                LogicalLinearReferenceMeshRenderer.SkippedCount > 0)
+            if (Omni.Logical.LinearReferenceMeshRenderer.StatsValid &&
+                Omni.Logical.LinearReferenceMeshRenderer.SkippedCount > 0)
             {
                 return OmniL10n.Tr(
                     "{0} items are not rendered due to the load limit (drawn nearest-first).",
-                    LogicalLinearReferenceMeshRenderer.SkippedCount);
+                    Omni.Logical.LinearReferenceMeshRenderer.SkippedCount);
             }
 
             return string.Empty;

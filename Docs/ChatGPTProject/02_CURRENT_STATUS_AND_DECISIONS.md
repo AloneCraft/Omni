@@ -12,7 +12,7 @@
 - Logical座標、Radial描画、Editor Navigation、Material変換、Bake/Culling、Batch Rendering、Galaxy/Saturnデモが実装されています。
 - 直近コミットはScene Viewの描画・操作負荷、境界表示、カリング、Saturn、ローカライズを中心に更新しています。
 - Build Settingsには次の5 Sceneが登録されています。
-  - `Assets/Scenes/LogicalTransform/LogicalTransform.unity`
+  - `Assets/Scenes/Omni.Logical.Transform/Omni.Logical.Transform.unity`
   - `Assets/Scenes/Terminal/TerminalScene.unity`
   - `Assets/Scenes/Oasis/OasisScene.unity`
   - `Assets/Scenes/Garden/GardenScene.unity`
@@ -43,7 +43,7 @@
 失敗は主に以下の領域に分布します。
 
 - Logical Near Clipの境界値
-- Scene内`LogicalTransform`数を固定値で期待する回帰テスト
+- Scene内`Omni.Logical.Transform`数を固定値で期待する回帰テスト
 - Scene View入力、camera state、culling stateの復元
 - Radial Bake spatial indexの可視集合
 - Overlayの状態永続化と長さParserの精度差
@@ -93,7 +93,7 @@ SaturnはGalaxyを破壊的に置換せず、共通化できる基盤だけを�
    Omniを「Editorで既存プロジェクトを変換する製品」「Runtime SDK」「極端スケール映像制作基盤」のどれとして最優先にするか。
 
 2. **安定版の定義**  
-   LogicalTransform、Radial描画、Scene View、変換/復元、Galaxy/Saturnのどこまでを同一リリースゲートに含めるか。
+   Omni.Logical.Transform、Radial描画、Scene View、変換/復元、Galaxy/Saturnのどこまでを同一リリースゲートに含めるか。
 
 3. **現在の失敗の扱い**  
    13件の記録済み失敗を、仕様変更による期待値更新、実回帰、flaky/環境依存へ分類し、赤いSuiteのまま機能拡張を続けるか判断する。

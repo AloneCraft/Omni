@@ -485,7 +485,7 @@ namespace Omni.Editor.Manager
 
             foreach ((Scene scene, string _) in staleScenes)
             {
-                RadialBakeData data = RadialBaker.BakeScene(scene);
+                Omni.Rendering.Radial.BakeData data = RadialBaker.BakeScene(scene);
                 Debug.Log(data != null
                     ? OmniL10n.Tr("[RadialSwitch] Bake complete: {0}", scene.name)
                     : OmniL10n.Tr(

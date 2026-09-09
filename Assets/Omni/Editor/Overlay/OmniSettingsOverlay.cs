@@ -1,7 +1,7 @@
+using Omni.Editor.Viewport;
 using System;
 using System.Collections.Generic;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Omni.Localization;
@@ -70,10 +70,10 @@ namespace Omni.Editor.Overlay
 
         static OmniSettingsOverlay()
         {
-            LogicalPhysicalSafety.Mode = (LogicalPhysicalSafetyMode)SessionState.GetInt(
-                ModeKey, (int)LogicalPhysicalSafetyMode.Auto);
-            LogicalPhysicalSafety.Limit = SessionState.GetFloat(
-                LimitKey, LogicalPhysicalSafety.DefaultLimit);
+            Omni.Logical.PhysicalSafety.Mode = (Omni.Logical.PhysicalSafetyMode)SessionState.GetInt(
+                ModeKey, (int)Omni.Logical.PhysicalSafetyMode.Auto);
+            Omni.Logical.PhysicalSafety.Limit = SessionState.GetFloat(
+                LimitKey, Omni.Logical.PhysicalSafety.DefaultLimit);
         }
 
         /// <inheritdoc />
@@ -227,12 +227,12 @@ namespace Omni.Editor.Overlay
         /// <summary>
         /// 描画経路（Auto/常にプロキシ）と実座標圏（物体）の設定です。
         /// 以前はOmni Debugにあった対話的コントロールで、値は共通の実行時状態
-        /// （<see cref="LogicalPhysicalSafety"/>）を
+        /// （<see cref="Omni.Logical.PhysicalSafety"/>）を
         /// そのまま読み書きするため、Scene View単位の<see cref="OmniViewState"/>は使いません。
         /// </summary>
         private static Action BuildRenderPathSection(VisualElement root)
         {
-            var modeField = new EnumField(OmniL10n.Tr("Render Path"), LogicalPhysicalSafety.Mode)
+            var modeField = new EnumField(OmniL10n.Tr("Render Path"), Omni.Logical.PhysicalSafety.Mode)
             {
                 name = RenderPathFieldName,
                 tooltip = OmniL10n.Tr(
@@ -249,9 +249,9 @@ namespace Omni.Editor.Overlay
                     "This is separate from the camera physical pivot limit (real-space extent " +
                     "(viewpoint)) in logarithmic (Radial)/reference-camera mode."),
             };
-            if (LogicalScalar.TryFromFloat(LogicalPhysicalSafety.Limit, out LogicalScalar initialLimit))
+            if (Omni.Logical.Scalar.TryFromFloat(Omni.Logical.PhysicalSafety.Limit, out Omni.Logical.Scalar initialLimit))
             {
-                limitField.SetLogicalValueWithoutNotify(initialLimit);
+                limitField.SetValueWithoutNotify(initialLimit);
             }
 
             root.Add(modeField);
@@ -259,32 +259,32 @@ namespace Omni.Editor.Overlay
 
             void ApplySettings()
             {
-                SessionState.SetInt(ModeKey, (int)LogicalPhysicalSafety.Mode);
-                SessionState.SetFloat(LimitKey, LogicalPhysicalSafety.Limit);
+                SessionState.SetInt(ModeKey, (int)Omni.Logical.PhysicalSafety.Mode);
+                SessionState.SetFloat(LimitKey, Omni.Logical.PhysicalSafety.Limit);
                 RadialGlobalRenderSystem.MarkDirty();
                 SceneView.RepaintAll();
             }
 
             modeField.RegisterValueChangedCallback(change =>
             {
-                LogicalPhysicalSafety.Mode = (LogicalPhysicalSafetyMode)change.newValue;
+                Omni.Logical.PhysicalSafety.Mode = (Omni.Logical.PhysicalSafetyMode)change.newValue;
                 ApplySettings();
             });
-            limitField.LogicalValueChanged += value =>
+            limitField.ValueChanged += value =>
             {
                 if (value.TryToFloat(out float limit))
                 {
-                    LogicalPhysicalSafety.Limit = limit;
+                    Omni.Logical.PhysicalSafety.Limit = limit;
                 }
                 ApplySettings();
             };
 
             void Refresh()
             {
-                modeField.SetValueWithoutNotify(LogicalPhysicalSafety.Mode);
-                if (LogicalScalar.TryFromFloat(LogicalPhysicalSafety.Limit, out LogicalScalar logicalLimit))
+                modeField.SetValueWithoutNotify(Omni.Logical.PhysicalSafety.Mode);
+                if (Omni.Logical.Scalar.TryFromFloat(Omni.Logical.PhysicalSafety.Limit, out Omni.Logical.Scalar logicalLimit))
                 {
-                    limitField.SetLogicalValueWithoutNotify(logicalLimit);
+                    limitField.SetValueWithoutNotify(logicalLimit);
                 }
 
             }
@@ -374,12 +374,12 @@ namespace Omni.Editor.Overlay
             root.Add(editingActions);
             var restoreView = new Button(() =>
             {
-                SceneViewLogicalViewportController.RestoreEditingView(targetSceneView);
+                Omni.Logical.SceneViewViewportController.RestoreEditingView(targetSceneView);
             }) { text = "フォーカス前の視点へ戻る", name = "OmniRestoreEditingView" };
             root.Add(restoreView);
             automaticNear.RegisterValueChangedCallback(change =>
             {
-                state.AutomaticLogicalNear = change.newValue;
+                state.AutomaticNear = change.newValue;
                 SceneView.RepaintAll();
                 Refresh();
             });
@@ -387,23 +387,23 @@ namespace Omni.Editor.Overlay
             root.Add(referenceLabel);
             root.Add(warningLabel);
 
-            nearField.LogicalValueChanged += value =>
+            nearField.ValueChanged += value =>
             {
-                state.LogicalNearClip = value;
-                state.AutomaticLogicalNear = false;
+                state.NearClip = value;
+                state.AutomaticNear = false;
                 SceneView.RepaintAll();
                 Refresh();
             };
-            farField.LogicalValueChanged += value =>
+            farField.ValueChanged += value =>
             {
-                OmniEditorSettings.instance.RadialLogicalFarClip = value;
+                OmniEditorSettings.instance.RadialFarClip = value;
                 Refresh();
             };
 
             void Refresh()
             {
                 bool isObserverMode = state != null && state.UseGameCameraAsWarpCenter;
-                Camera reference = isObserverMode ? LogicalWarpCameraSelection.Resolve(state) : null;
+                Camera reference = isObserverMode ? Omni.Logical.WarpCameraSelection.Resolve(state) : null;
                 RadialCamera referenceDriver = null;
                 if (reference != null)
                 {
@@ -411,22 +411,22 @@ namespace Omni.Editor.Overlay
                 }
 
                 bool readOnly = isObserverMode;
-                nearField.SetEnabled(!readOnly && !state.AutomaticLogicalNear);
+                nearField.SetEnabled(!readOnly && !state.AutomaticNear);
                 automaticNear.SetEnabled(!readOnly);
-                automaticNear.SetValueWithoutNotify(state.AutomaticLogicalNear);
-                nearHint.style.display = state.IsSelfCenteredRadialSceneViewActive && !state.AutomaticLogicalNear &&
-                    state.LogicalNearClip >= SceneViewLogicalViewportController.GetEditingSize(targetSceneView)
+                automaticNear.SetValueWithoutNotify(state.AutomaticNear);
+                nearHint.style.display = state.IsSelfCenteredRadialSceneViewActive && !state.AutomaticNear &&
+                    state.NearClip >= Omni.Logical.SceneViewViewportController.GetEditingSize(targetSceneView)
                     ? DisplayStyle.Flex : DisplayStyle.None;
-                editingScale.text = "編集尺度: " + OmniLengthFormat.FormatOverlay(SceneViewLogicalViewportController.GetEditingSize(targetSceneView));
+                editingScale.text = "編集尺度: " + OmniLengthFormat.FormatOverlay(Omni.Logical.SceneViewViewportController.GetEditingSize(targetSceneView));
                 editingScale.tooltip = "Fでフォーカス。補助ボタンで注視点を保った15°回転と一定倍率の接近ができます。";
                 editingActions.SetEnabled(state.IsSelfCenteredRadialSceneViewActive && targetSceneView != null);
                 orbitRow.SetEnabled(targetSceneView != null && !targetSceneView.in2DMode && !targetSceneView.isRotationLocked);
                 restoreView.SetEnabled(state.IsSelfCenteredRadialSceneViewActive &&
-                    SceneViewLogicalViewportController.CanRestoreEditingView(targetSceneView));
+                    Omni.Logical.SceneViewViewportController.CanRestoreEditingView(targetSceneView));
                 farField.SetEnabled(!readOnly);
 
-                LogicalScalar near;
-                LogicalScalar far;
+                Omni.Logical.Scalar near;
+                Omni.Logical.Scalar far;
                 if (readOnly && referenceDriver != null)
                 {
                     near = referenceDriver.EffectiveNearClip;
@@ -437,18 +437,18 @@ namespace Omni.Editor.Overlay
                 }
                 else
                 {
-                    near = state.LogicalNearClip;
-                    far = OmniEditorSettings.instance.RadialLogicalFarClip;
+                    near = state.NearClip;
+                    far = OmniEditorSettings.instance.RadialFarClip;
                     referenceLabel.text = readOnly
                         ? OmniL10n.Tr("No valid RadialCamera was found on the reference camera.")
                         : string.Empty;
                 }
 
-                nearField.SetLogicalValueWithoutNotify(near);
-                farField.SetLogicalValueWithoutNotify(far);
+                nearField.SetValueWithoutNotify(near);
+                farField.SetValueWithoutNotify(far);
 
-                if (!readOnly && !state.AutomaticLogicalNear &&
-                    !LogicalPrecisionValidation.TryGetPowerOfTwoExponent(
+                if (!readOnly && !state.AutomaticNear &&
+                    !Omni.Logical.Precision.TryGetPowerOfTwoExponent(
                         near, out _))
                 {
                     warningLabel.text = OmniL10n.Tr("⚠ Near is not a power of two");
@@ -768,7 +768,7 @@ namespace Omni.Editor.Overlay
                 OmniEditorSettings.instance.FlightAutoSpeedSeconds = change.newValue;
                 Refresh();
             });
-            flightSpeedBaseField.LogicalValueChanged += value =>
+            flightSpeedBaseField.ValueChanged += value =>
             {
                 OmniEditorSettings.instance.FlightSpeedBase = value;
                 Refresh();
@@ -787,7 +787,7 @@ namespace Omni.Editor.Overlay
 
                 Refresh();
             });
-            approachMinimumSurfaceDistanceField.LogicalValueChanged += value =>
+            approachMinimumSurfaceDistanceField.ValueChanged += value =>
             {
                 OmniEditorSettings.instance.ApproachMinimumSurfaceDistance = value;
                 Refresh();
@@ -817,12 +817,12 @@ namespace Omni.Editor.Overlay
             {
                 OmniEditorSettings settings = OmniEditorSettings.instance;
                 flightAutoSpeedSecondsField.SetValueWithoutNotify(settings.FlightAutoSpeedSeconds);
-                flightSpeedBaseField.SetLogicalValueWithoutNotify(settings.FlightSpeedBase);
+                flightSpeedBaseField.SetValueWithoutNotify(settings.FlightSpeedBase);
                 flightSpeedStepRatioField.SetValueWithoutNotify(settings.FlightSpeedStepRatio);
 
                 approachShrinkField.SetValueWithoutNotify(
                     ResolveApproachShrinkLabel(settings.ApproachStepRatio));
-                approachMinimumSurfaceDistanceField.SetLogicalValueWithoutNotify(
+                approachMinimumSurfaceDistanceField.SetValueWithoutNotify(
                     settings.ApproachMinimumSurfaceDistance);
                 scrollThresholdField.SetValueWithoutNotify(settings.NavigationScrollStepThreshold);
                 scrollMaxPerEventField.SetValueWithoutNotify(settings.NavigationScrollStepMaxPerEvent);

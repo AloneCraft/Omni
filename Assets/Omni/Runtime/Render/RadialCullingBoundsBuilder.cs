@@ -31,7 +31,7 @@ namespace Omni
         InvalidPhysicalWarpCenter,
 
         /// <summary>Logical AABB の最小・最大座標を解決できません。</summary>
-        InvalidLogicalBounds,
+        InvalidBounds,
 
         /// <summary>Logical AABB とワープ中心の距離範囲を計算できません。</summary>
         DistanceRangeUnavailable,
@@ -122,8 +122,8 @@ namespace Omni
         /// <param name="result">常に有限な Bounds を返します。falseの場合もFailOpen Boundsを適用して可視側へ倒します。</param>
         /// <returns>厳密な保守 Bounds を構築できた場合はtrueです。</returns>
         public static bool TryBuild(
-            in LogicalAabb logicalBounds,
-            in LogicalPosition3 logicalWarpCenter,
+            in Omni.Logical.Aabb logicalBounds,
+            in Omni.Logical.Position3 logicalWarpCenter,
             Vector3 physicalWarpCenter,
             in RadialSettings settings,
             bool includeUnwarpedCullingVolume,
@@ -153,8 +153,8 @@ namespace Omni
         /// <param name="result">常に有限な Bounds を返します。falseの場合もFailOpen Boundsを適用して可視側へ倒します。</param>
         /// <returns>厳密な保守 Bounds を構築できた場合はtrueです。</returns>
         public static bool TryBuild(
-            in LogicalAabb logicalBounds,
-            in LogicalPosition3 logicalWarpCenter,
+            in Omni.Logical.Aabb logicalBounds,
+            in Omni.Logical.Position3 logicalWarpCenter,
             Vector3 physicalWarpCenter,
             in RadialSettings settings,
             bool includeUnwarpedCullingVolume,
@@ -175,7 +175,7 @@ namespace Omni
             if (!RadialDistanceBounds.TryGetMaximumDistanceUpperBound(
                     logicalWarpCenter,
                     logicalBounds,
-                    out LogicalScalar maximumDistance))
+                    out Omni.Logical.Scalar maximumDistance))
             {
                 result = CreateFailOpen(
                     physicalWarpCenter,
@@ -252,9 +252,9 @@ namespace Omni
         /// <param name="result">常に有限な結果です。失敗時はcamera近傍へfail-openします。</param>
         /// <returns>厳密な保守Boundsを構築できた場合はtrueです。</returns>
         public static bool TryBuild(
-            in LogicalAabb logicalBounds,
-            in LogicalPosition3 logicalWarpCenter,
-            in LogicalPosition3 logicalEye,
+            in Omni.Logical.Aabb logicalBounds,
+            in Omni.Logical.Position3 logicalWarpCenter,
+            in Omni.Logical.Position3 logicalEye,
             Vector3 physicalCameraCenter,
             in RadialSettings settings,
             bool includeUnwarpedCullingVolume,
@@ -293,19 +293,19 @@ namespace Omni
         /// Rendererループから任意精度の長さ計算を除外するための内部経路です。
         /// </summary>
         internal static bool TryGetMappedEyeDistance(
-            in LogicalPosition3 logicalWarpCenter,
-            in LogicalPosition3 logicalEye,
+            in Omni.Logical.Position3 logicalWarpCenter,
+            in Omni.Logical.Position3 logicalEye,
             in RadialSettings settings,
             out float mappedEyeDistance)
         {
             mappedEyeDistance = 0.0f;
-            return LogicalPosition3.TryDifference(
+            return Omni.Logical.Position3.TryDifference(
                     logicalEye,
                     logicalWarpCenter,
-                    out LogicalVector3 eyeRelative) &&
-                LogicalVector3.TryLength(
+                    out Omni.Logical.Vector3 eyeRelative) &&
+                Omni.Logical.Vector3.TryLength(
                     eyeRelative,
-                    out LogicalScalar eyeDistance) &&
+                    out Omni.Logical.Scalar eyeDistance) &&
                 settings.TryMapDistance(
                     eyeDistance,
                     out mappedEyeDistance) &&
@@ -317,8 +317,8 @@ namespace Omni
         /// Camera単位で事前計算したobserver距離を使ってBoundsを構築します。
         /// </summary>
         internal static bool TryBuildWithMappedEyeDistance(
-            in LogicalAabb logicalBounds,
-            in LogicalPosition3 logicalWarpCenter,
+            in Omni.Logical.Aabb logicalBounds,
+            in Omni.Logical.Position3 logicalWarpCenter,
             float mappedEyeDistance,
             Vector3 physicalCameraCenter,
             in RadialSettings settings,
@@ -418,22 +418,22 @@ namespace Omni
         }
 
         private static bool TryCreateUnwarpedBounds(
-            in LogicalAabb logicalBounds,
-            in LogicalPosition3 logicalWarpCenter,
+            in Omni.Logical.Aabb logicalBounds,
+            in Omni.Logical.Position3 logicalWarpCenter,
             Vector3 physicalWarpCenter,
             out Bounds bounds)
         {
             bounds = default;
-            if (!logicalBounds.TryGetMinimum(out LogicalPosition3 logicalMinimum) ||
-                !logicalBounds.TryGetMaximum(out LogicalPosition3 logicalMaximum) ||
-                !LogicalPosition3.TryDifference(
+            if (!logicalBounds.TryGetMinimum(out Omni.Logical.Position3 logicalMinimum) ||
+                !logicalBounds.TryGetMaximum(out Omni.Logical.Position3 logicalMaximum) ||
+                !Omni.Logical.Position3.TryDifference(
                     logicalMinimum,
                     logicalWarpCenter,
-                    out LogicalVector3 minimumRelative) ||
-                !LogicalPosition3.TryDifference(
+                    out Omni.Logical.Vector3 minimumRelative) ||
+                !Omni.Logical.Position3.TryDifference(
                     logicalMaximum,
                     logicalWarpCenter,
-                    out LogicalVector3 maximumRelative) ||
+                    out Omni.Logical.Vector3 maximumRelative) ||
                 !minimumRelative.TryToFloat3(out float3 minimumRelativeFloat) ||
                 !maximumRelative.TryToFloat3(out float3 maximumRelativeFloat))
             {

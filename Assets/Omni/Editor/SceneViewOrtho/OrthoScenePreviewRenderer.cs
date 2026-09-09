@@ -38,7 +38,7 @@ namespace Omni.Editor.SceneViewOrtho
         private static readonly int SmaxXId = Shader.PropertyToID("_OrthoWarp_SmaxX");
         private static readonly int SmaxYId = Shader.PropertyToID("_OrthoWarp_SmaxY");
         private static readonly int SmaxZId = Shader.PropertyToID("_OrthoWarp_SmaxZ");
-        private static readonly int LogicalNearId = Shader.PropertyToID("_OrthoWarp_LogicalNear");
+        private static readonly int NearId = Shader.PropertyToID("_OrthoWarp_LogicalNear");
         private static readonly int DepthOffsetId = Shader.PropertyToID("_OrthoWarp_DepthOffset");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
@@ -137,8 +137,8 @@ namespace Omni.Editor.SceneViewOrtho
             }
 
             Vector3 physicalWarpOrigin=OrthoWarpCameraSelection.ResolveWarpOrigin(camera,state);
-            if(!OrthoWarpCameraSelection.TryResolveLogicalWarpOrigin(
-                    sceneView,state,out LogicalPosition3 logicalWarpOrigin))
+            if(!OrthoWarpCameraSelection.TryResolveWarpOrigin(
+                    sceneView,state,out Omni.Logical.Position3 logicalWarpOrigin))
             {
                 return;
             }
@@ -170,9 +170,9 @@ namespace Omni.Editor.SceneViewOrtho
             // （四隅の過剰クリップ補正が要らない唯一の経路）。float の表現域を下回る極小値は
             // 0 へ潰れますが、その場合の意味は「カメラ位置そのものより手前だけを切る」で
             // 正しい側です。
-            LogicalScalar logicalNear = state.LogicalNearClip;
+            Omni.Logical.Scalar logicalNear = state.NearClip;
             material.SetFloat(
-                LogicalNearId,
+                NearId,
                 logicalNear.TryToFloat(out float shaderNear)
                     ? shaderNear
                     : 0f);
@@ -198,9 +198,9 @@ namespace Omni.Editor.SceneViewOrtho
                 }
 
                 if(RadialGlobalRenderSystem.IsWarpExcluded(renderer)||
-                    !LogicalRenderPose.TryResolve(renderer.transform,out LogicalRenderPose pose)||
-                    !RadialTransform.TryCreate(
-                        logicalWarpOrigin,in pose,out RadialTransform radialTransform))
+                    !Omni.Logical.RenderPose.TryResolve(renderer.transform,out Omni.Logical.RenderPose pose)||
+                    !Omni.Rendering.Radial.DrawTransform.TryCreate(
+                        logicalWarpOrigin,in pose,out Omni.Rendering.Radial.DrawTransform radialTransform))
                 {
                     continue;
                 }
@@ -215,7 +215,7 @@ namespace Omni.Editor.SceneViewOrtho
                 ResolveDisplayTextureAndColor(sourceMaterial, out Texture texture, out Color color);
                 material.mainTexture = texture;
                 material.SetColor(ColorId, color);
-                WriteLogicalPose(material,in radialTransform);
+                WritePose(material,in radialTransform);
 
                 material.SetPass(0);
                 Graphics.DrawMeshNow(meshFilter.sharedMesh,Matrix4x4.identity);
@@ -229,7 +229,7 @@ namespace Omni.Editor.SceneViewOrtho
         /// </summary>
         /// <param name="material">非保存のOrthographicプレビュー用Material。</param>
         /// <param name="radialTransform">ワープ原点から見た相対中心とobject-to-logical基底。</param>
-        private static void WriteLogicalPose(Material material,in RadialTransform radialTransform)
+        private static void WritePose(Material material,in Omni.Rendering.Radial.DrawTransform radialTransform)
         {
             if(material==null)
             {

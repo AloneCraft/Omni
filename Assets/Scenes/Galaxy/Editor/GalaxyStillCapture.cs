@@ -71,7 +71,7 @@ namespace Omni.Galaxy.Editor{
             }
 
             GalaxyShowDefinition previousShow=director.Show;
-            LogicalPoseScope logicalPoseScope=LogicalPoseScope.CaptureActiveScene();
+            PoseScope logicalPoseScope=PoseScope.CaptureActiveScene();
             Directory.CreateDirectory(OutputFolder);
 
             var captured=new List<string>();
@@ -81,11 +81,11 @@ namespace Omni.Galaxy.Editor{
             RenderTexture previousTarget=camera.targetTexture;
             RenderTexture previousActive=RenderTexture.active;
             Texture2D readback=null;
-            bool previousDisableCulling=OmniCullingDebug.DisableCulling;
+            bool previousDisableCulling=Omni.Logical.OmniCullingDebug.DisableCulling;
 
             try{
                 director.SetShow(show);
-                OmniCullingDebug.DisableCulling=disableCulling;
+                Omni.Logical.OmniCullingDebug.DisableCulling=disableCulling;
                 renderTexture=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGB32){
                     antiAliasing=1,
                 };
@@ -145,7 +145,7 @@ namespace Omni.Galaxy.Editor{
                         DescribeFraming(director,camera,show,times[i]));
                 }
             }finally{
-                OmniCullingDebug.DisableCulling=previousDisableCulling;
+                Omni.Logical.OmniCullingDebug.DisableCulling=previousDisableCulling;
                 // Evaluateはカメラと有効な島の天体へfloat由来の回転を設定します。
                 // 保存済みSceneのraw limbを変えないよう、撮影前の正本を先に戻します。
                 director.SetShow(previousShow);
@@ -180,30 +180,30 @@ namespace Omni.Galaxy.Editor{
 
         /// <summary>
         /// Edit Mode回帰テスト用に、指定したLogicalTransformのrawローカル姿勢を退避します。
-        /// 実運用の撮影では<see cref="LogicalPoseScope.CaptureActiveScene"/>を使用します。
+        /// 実運用の撮影では<see cref="PoseScope.CaptureActiveScene"/>を使用します。
         /// </summary>
-        internal static LogicalPoseScope CaptureLogicalPosesForTesting(params LogicalTransform[] transforms){
-            return LogicalPoseScope.Capture(transforms);
+        internal static PoseScope CapturePosesForTesting(params Omni.Logical.Transform[] transforms){
+            return PoseScope.Capture(transforms);
         }
 
         /// <summary>
         /// 静止画撮影前のLogical姿勢をraw limbのまま退避し、終了時に復元します。
         /// </summary>
-        internal sealed class LogicalPoseScope:IDisposable{
+        internal sealed class PoseScope:IDisposable{
             private readonly Entry[] m_Entries;
             private bool m_Disposed;
 
-            private LogicalPoseScope(Entry[] entries){
+            private PoseScope(Entry[] entries){
                 this.m_Entries=entries;
             }
 
             /// <summary>アクティブシーンの有効・無効を問わない全LogicalTransformを退避します。</summary>
-            internal static LogicalPoseScope CaptureActiveScene(){
+            internal static PoseScope CaptureActiveScene(){
                 Scene activeScene=SceneManager.GetActiveScene();
-                LogicalTransform[] all=UnityEngine.Object.FindObjectsByType<LogicalTransform>(FindObjectsInactive.Include);
-                var sceneTransforms=new List<LogicalTransform>(all.Length);
+                Omni.Logical.Transform[] all=UnityEngine.Object.FindObjectsByType<Omni.Logical.Transform>(FindObjectsInactive.Include);
+                var sceneTransforms=new List<Omni.Logical.Transform>(all.Length);
                 for(int i=0;i<all.Length;i++){
-                    LogicalTransform logical=all[i];
+                    Omni.Logical.Transform logical=all[i];
                     if(logical!=null&&logical.gameObject.scene==activeScene){
                         sceneTransforms.Add(logical);
                     }
@@ -213,11 +213,11 @@ namespace Omni.Galaxy.Editor{
             }
 
             /// <summary>指定されたLogicalTransform群をraw limbのまま退避します。</summary>
-            internal static LogicalPoseScope Capture(IEnumerable<LogicalTransform> transforms){
+            internal static PoseScope Capture(IEnumerable<Omni.Logical.Transform> transforms){
                 var entries=new List<Entry>();
-                var seen=new HashSet<LogicalTransform>();
+                var seen=new HashSet<Omni.Logical.Transform>();
                 if(transforms!=null){
-                    foreach(LogicalTransform logical in transforms){
+                    foreach(Omni.Logical.Transform logical in transforms){
                         if(logical!=null&&seen.Add(logical)){
                             entries.Add(new Entry(logical,logical.CaptureRawLocalPose(),logical.gameObject.activeSelf));
                         }
@@ -226,7 +226,7 @@ namespace Omni.Galaxy.Editor{
 
                 // 親から同期しないと、子のworld安全判定が撮影中の親姿勢を見てしまいます。
                 entries.Sort(Entry.CompareHierarchyDepth);
-                return new LogicalPoseScope(entries.ToArray());
+                return new PoseScope(entries.ToArray());
             }
 
             /// <summary>退避したrawローカル姿勢と有効状態を一度だけ復元します。</summary>
@@ -250,11 +250,11 @@ namespace Omni.Galaxy.Editor{
             }
 
             private readonly struct Entry{
-                private readonly LogicalTransform m_Transform;
-                private readonly LogicalTransform.RawLocalPose m_Pose;
+                private readonly Omni.Logical.Transform m_Transform;
+                private readonly Omni.Logical.Transform.RawLocalPose m_Pose;
                 private readonly bool m_ActiveSelf;
 
-                internal Entry(LogicalTransform transform,in LogicalTransform.RawLocalPose pose,bool activeSelf){
+                internal Entry(Omni.Logical.Transform transform,in Omni.Logical.Transform.RawLocalPose pose,bool activeSelf){
                     this.m_Transform=transform;
                     this.m_Pose=pose;
                     this.m_ActiveSelf=activeSelf;
@@ -276,7 +276,7 @@ namespace Omni.Galaxy.Editor{
                     }
                 }
 
-                private static int GetHierarchyDepth(LogicalTransform logical){
+                private static int GetHierarchyDepth(Omni.Logical.Transform logical){
                     int depth=0;
                     for(Transform current=logical!=null?logical.transform.parent:null;current!=null;current=current.parent){
                         depth++;
@@ -297,18 +297,18 @@ namespace Omni.Galaxy.Editor{
 
             GalaxyShot shot=show.Shots[shotIndex];
             var registry=UnityEngine.Object.FindAnyObjectByType<GalaxyBodyRegistry>();
-            if(registry==null||!registry.TryGetBodyWorldPosition(shot.TargetIsland,shot.TargetBody,out LogicalPosition3 target,out GalaxyBodyInfo info)){
+            if(registry==null||!registry.TryGetBodyWorldPosition(shot.TargetIsland,shot.TargetBody,out Omni.Logical.Position3 target,out GalaxyBodyInfo info)){
                 return $"shot={shotIndex} {shot.TargetIsland}/{shot.TargetBody} 対象を解決できません";
             }
 
-            LogicalTransform cameraLogical=camera.GetComponent<LogicalTransform>();
-            if(cameraLogical==null||!cameraLogical.TryGetWorldLogicalTrs(out LogicalPosition3 cameraPosition,out LogicalQuaternion _,out LogicalVector3 _)){
+            Omni.Logical.Transform cameraPose=camera.GetComponent<Omni.Logical.Transform>();
+            if(cameraPose==null||!cameraPose.TryGetWorldTrs(out Omni.Logical.Position3 cameraPosition,out Omni.Logical.Quaternion _,out Omni.Logical.Vector3 _)){
                 return $"shot={shotIndex} カメラの論理位置を解決できません";
             }
 
-            if(!LogicalPosition3.TryDifference(target,cameraPosition,out LogicalVector3 delta)||
-                !LogicalVector3.TryLength(delta,out LogicalScalar distance)||
-                !LogicalScalar.TryDivide(distance,info.RadiusMeters,out LogicalScalar logicalRadii)||
+            if(!Omni.Logical.Position3.TryDifference(target,cameraPosition,out Omni.Logical.Vector3 delta)||
+                !Omni.Logical.Vector3.TryLength(delta,out Omni.Logical.Scalar distance)||
+                !Omni.Logical.Scalar.TryDivide(distance,info.RadiusMeters,out Omni.Logical.Scalar logicalRadii)||
                 !distance.TryToFloat(out float displayDistance)||
                 !logicalRadii.TryToFloat(out float radii)||
                 !info.RadiusMeters.TryToFloat(out float displayRadius)){
@@ -331,9 +331,9 @@ namespace Omni.Galaxy.Editor{
             // Omni自身のカリング診断を読みます。「消えた」ときに、それがカリングなのか
             // 頂点変換なのかを推測せずに切り分けるための正本です。
             var hidden=new StringBuilder();
-            for(int layer=0;layer<OmniCullingDebug.LayerCount;layer++){
-                var hideLayer=(OmniHideLayer)layer;
-                int count=OmniCullingDebug.GetLastFrameCount(hideLayer);
+            for(int layer=0;layer<Omni.Logical.OmniCullingDebug.LayerCount;layer++){
+                var hideLayer=(Omni.Logical.OmniHideLayer)layer;
+                int count=Omni.Logical.OmniCullingDebug.GetLastFrameCount(hideLayer);
                 if(count>0){
                     hidden.Append($" {hideLayer}={count}");
                 }
@@ -345,7 +345,7 @@ namespace Omni.Galaxy.Editor{
             }
 
             string rangeText=string.Empty;
-            if(OmniCullingDebug.TryGetLastFrameCullingRange(camera,out OmniCullingRange range)){
+            if(Omni.Logical.OmniCullingDebug.TryGetLastFrameCullingRange(camera,out Omni.Logical.OmniCullingRange range)){
                 rangeText=$" cullNear={range.CullNear:0.##e+00} cullFar={range.CullFar:0.##e+00} unmapFailed={range.UnmapFailed}";
             }
 

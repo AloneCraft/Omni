@@ -49,7 +49,7 @@ namespace Omni.Bake
     public interface IRadialBakeSpatialRelationEvaluator
     {
         /// <summary>指定AABBの関係を返します。</summary>
-        RadialBakeSpatialRelation Evaluate(in LogicalAabb bounds);
+        RadialBakeSpatialRelation Evaluate(in Omni.Logical.Aabb bounds);
     }
 
     /// <summary>
@@ -60,7 +60,7 @@ namespace Omni.Bake
     {
         internal RadialBakeSpatialQueryContext(
             RadialBakeBinding binding,
-            RadialBakeData data,
+            Omni.Rendering.Radial.BakeData data,
             in RadialBakeSpatialIndex spatialIndex,
             int bindingRevision)
         {
@@ -68,7 +68,7 @@ namespace Omni.Bake
             this.Data = data;
             this.SpatialIndex = spatialIndex;
             this.BindingRevision = bindingRevision;
-            this.Entries = data != null ? data.Entries : Array.Empty<RadialBakeEntry>();
+            this.Entries = data != null ? data.Entries : Array.Empty<Omni.Rendering.Radial.BakeEntry>();
             this.SpatialNodes = spatialIndex.SpatialNodes;
             this.StaticEntryOrder = spatialIndex.StaticEntryOrder;
             this.FallbackEntryIndices = spatialIndex.FallbackEntryIndices;
@@ -78,13 +78,13 @@ namespace Omni.Bake
         public RadialBakeBinding Binding { get; }
 
         /// <summary>検証済みEntryとBVHを所有するBake assetです。</summary>
-        public RadialBakeData Data { get; }
+        public Omni.Rendering.Radial.BakeData Data { get; }
 
         internal RadialBakeSpatialIndex SpatialIndex { get; }
 
         internal int BindingRevision { get; }
 
-        internal RadialBakeEntry[] Entries { get; }
+        internal Omni.Rendering.Radial.BakeEntry[] Entries { get; }
 
         internal RadialBakeSpatialNode[] SpatialNodes { get; }
 
@@ -109,8 +109,9 @@ namespace Omni.Bake
     [Serializable]
     public struct RadialBakeSpatialNode
     {
+[global::UnityEngine.Serialization.FormerlySerializedAs("LogicalBounds")]
         /// <summary>このノード配下すべてを含む保守的なLogical AABBです。</summary>
-        public RadialLogicalAabb LogicalBounds;
+        public Omni.Rendering.Radial.Aabb Bounds;
 
         /// <summary>左の子ノードの配列インデックスです。葉では-1です。</summary>
         public int LeftChildIndex;
@@ -118,7 +119,7 @@ namespace Omni.Bake
         /// <summary>右の子ノードの配列インデックスです。葉では-1です。</summary>
         public int RightChildIndex;
 
-        /// <summary><see cref="RadialBakeData.StaticEntryOrder"/>内の先頭位置です。</summary>
+        /// <summary><see cref="Omni.Rendering.Radial.BakeData.StaticEntryOrder"/>内の先頭位置です。</summary>
         public int FirstStaticEntryOrderIndex;
 
         /// <summary>このノード配下の静的Entry数です。</summary>
@@ -131,14 +132,14 @@ namespace Omni.Bake
         public bool IsLeaf;
 
         /// <summary>保守的なLogical AABBを取得します。</summary>
-        public bool TryGetLogicalBounds(out LogicalAabb bounds)
+        public bool TryGetBounds(out Omni.Logical.Aabb bounds)
         {
-            return this.LogicalBounds.TryGetValue(out bounds);
+            return this.Bounds.TryGetValue(out bounds);
         }
     }
 
     /// <summary>
-    /// <see cref="RadialBakeData"/>に直列化される決定的BVHのペイロードです。
+    /// <see cref="Omni.Rendering.Radial.BakeData"/>に直列化される決定的BVHのペイロードです。
     /// 実体はDataの個別配列で保持し、この型はBakerとquery間の不変な受け渡しにだけ使います。
     /// </summary>
     public readonly struct RadialBakeSpatialIndex
@@ -177,24 +178,24 @@ namespace Omni.Bake
         /// <summary>1葉に格納できる最大静的Entry数です。</summary>
         public const int LeafEntryCapacity = 32;
 
-        private static readonly LogicalScalar SmallestLogicalQuantum =
-            new LogicalScalar(LogicalIntRaw.One);
+        private static readonly Omni.Logical.Scalar SmallestQuantum =
+            new Omni.Logical.Scalar(Omni.Logical.IntRaw.One);
 
         /// <summary>指定Entry列からschema v2の決定的BVHを構築します。</summary>
-        public static RadialBakeSpatialIndex Build(RadialBakeEntry[] entries)
+        public static RadialBakeSpatialIndex Build(Omni.Rendering.Radial.BakeEntry[] entries)
         {
-            RadialBakeEntry[] sourceEntries = entries ?? Array.Empty<RadialBakeEntry>();
+            Omni.Rendering.Radial.BakeEntry[] sourceEntries = entries ?? Array.Empty<Omni.Rendering.Radial.BakeEntry>();
             var fallbackEntryIndices = new List<int>();
             var items = new List<SpatialItem>();
             for (int entryIndex = 0; entryIndex < sourceEntries.Length; entryIndex++)
             {
-                RadialBakeEntry entry = sourceEntries[entryIndex];
+                Omni.Rendering.Radial.BakeEntry entry = sourceEntries[entryIndex];
                 if (!entry.IsStatic)
                 {
                     continue;
                 }
 
-                if (!entry.TryGetLogicalBounds(out LogicalAabb bounds))
+                if (!entry.TryGetBounds(out Omni.Logical.Aabb bounds))
                 {
                     fallbackEntryIndices.Add(entryIndex);
                     continue;
@@ -224,7 +225,7 @@ namespace Omni.Bake
                 fingerprint, nodes, staticEntryOrder, fallback);
         }
 
-        private static RadialBakeSpatialIndex CreateFailOpenIndex(RadialBakeEntry[] entries)
+        private static RadialBakeSpatialIndex CreateFailOpenIndex(Omni.Rendering.Radial.BakeEntry[] entries)
         {
             var fallbackEntryIndices = new List<int>();
             for (int entryIndex = 0; entryIndex < entries.Length; entryIndex++)
@@ -255,7 +256,7 @@ namespace Omni.Bake
             if (count <= 0 ||
                 !TryGetAggregate(
                     context.Items, start, count,
-                    out LogicalAabb bounds,
+                    out Omni.Logical.Aabb bounds,
                     out RadialBakeSpatialAxis splitAxis))
             {
                 return false;
@@ -273,7 +274,7 @@ namespace Omni.Bake
 
                 context.Nodes[nodeIndex] = new RadialBakeSpatialNode
                 {
-                    LogicalBounds = RadialLogicalAabb.From(bounds),
+                    Bounds = Omni.Rendering.Radial.Aabb.From(bounds),
                     LeftChildIndex = -1,
                     RightChildIndex = -1,
                     FirstStaticEntryOrderIndex = firstEntryOrderIndex,
@@ -295,7 +296,7 @@ namespace Omni.Bake
             RadialBakeSpatialNode leftChild = context.Nodes[leftChildIndex];
             context.Nodes[nodeIndex] = new RadialBakeSpatialNode
             {
-                LogicalBounds = RadialLogicalAabb.From(bounds),
+                Bounds = Omni.Rendering.Radial.Aabb.From(bounds),
                 LeftChildIndex = leftChildIndex,
                 RightChildIndex = rightChildIndex,
                 FirstStaticEntryOrderIndex = leftChild.FirstStaticEntryOrderIndex,
@@ -310,7 +311,7 @@ namespace Omni.Bake
             List<SpatialItem> items,
             int start,
             int count,
-            out LogicalAabb aggregate,
+            out Omni.Logical.Aabb aggregate,
             out RadialBakeSpatialAxis splitAxis)
         {
             aggregate = default;
@@ -321,32 +322,32 @@ namespace Omni.Bake
             }
 
             SpatialItem first = items[start];
-            if (!first.Bounds.TryGetMinimum(out LogicalPosition3 minimum) ||
-                !first.Bounds.TryGetMaximum(out LogicalPosition3 maximum))
+            if (!first.Bounds.TryGetMinimum(out Omni.Logical.Position3 minimum) ||
+                !first.Bounds.TryGetMaximum(out Omni.Logical.Position3 maximum))
             {
                 return false;
             }
 
-            LogicalVector3 firstCenter = first.Bounds.Center.Value;
-            LogicalScalar minimumCenterX = firstCenter.X;
-            LogicalScalar minimumCenterY = firstCenter.Y;
-            LogicalScalar minimumCenterZ = firstCenter.Z;
-            LogicalScalar maximumCenterX = firstCenter.X;
-            LogicalScalar maximumCenterY = firstCenter.Y;
-            LogicalScalar maximumCenterZ = firstCenter.Z;
+            Omni.Logical.Vector3 firstCenter = first.Bounds.Center.Value;
+            Omni.Logical.Scalar minimumCenterX = firstCenter.X;
+            Omni.Logical.Scalar minimumCenterY = firstCenter.Y;
+            Omni.Logical.Scalar minimumCenterZ = firstCenter.Z;
+            Omni.Logical.Scalar maximumCenterX = firstCenter.X;
+            Omni.Logical.Scalar maximumCenterY = firstCenter.Y;
+            Omni.Logical.Scalar maximumCenterZ = firstCenter.Z;
 
             for (int itemIndex = start + 1; itemIndex < start + count; itemIndex++)
             {
-                LogicalAabb itemBounds = items[itemIndex].Bounds;
-                if (!itemBounds.TryGetMinimum(out LogicalPosition3 itemMinimum) ||
-                    !itemBounds.TryGetMaximum(out LogicalPosition3 itemMaximum))
+                Omni.Logical.Aabb itemBounds = items[itemIndex].Bounds;
+                if (!itemBounds.TryGetMinimum(out Omni.Logical.Position3 itemMinimum) ||
+                    !itemBounds.TryGetMaximum(out Omni.Logical.Position3 itemMaximum))
                 {
                     return false;
                 }
 
                 minimum = Min(minimum, itemMinimum);
                 maximum = Max(maximum, itemMaximum);
-                LogicalVector3 center = itemBounds.Center.Value;
+                Omni.Logical.Vector3 center = itemBounds.Center.Value;
                 if (center.X < minimumCenterX)
                 {
                     minimumCenterX = center.X;
@@ -379,12 +380,12 @@ namespace Omni.Bake
             }
 
             if (!TryCreateBounds(minimum, maximum, out aggregate) ||
-                !LogicalScalar.TrySubtract(
-                    maximumCenterX, minimumCenterX, out LogicalScalar spreadX) ||
-                !LogicalScalar.TrySubtract(
-                    maximumCenterY, minimumCenterY, out LogicalScalar spreadY) ||
-                !LogicalScalar.TrySubtract(
-                    maximumCenterZ, minimumCenterZ, out LogicalScalar spreadZ))
+                !Omni.Logical.Scalar.TrySubtract(
+                    maximumCenterX, minimumCenterX, out Omni.Logical.Scalar spreadX) ||
+                !Omni.Logical.Scalar.TrySubtract(
+                    maximumCenterY, minimumCenterY, out Omni.Logical.Scalar spreadY) ||
+                !Omni.Logical.Scalar.TrySubtract(
+                    maximumCenterZ, minimumCenterZ, out Omni.Logical.Scalar spreadZ))
             {
                 return false;
             }
@@ -393,61 +394,61 @@ namespace Omni.Bake
             return true;
         }
 
-        private static LogicalPosition3 Min(
-            in LogicalPosition3 left,
-            in LogicalPosition3 right)
+        private static Omni.Logical.Position3 Min(
+            in Omni.Logical.Position3 left,
+            in Omni.Logical.Position3 right)
         {
-            LogicalVector3 leftValue = left.Value;
-            LogicalVector3 rightValue = right.Value;
-            return new LogicalPosition3(new LogicalVector3(
+            Omni.Logical.Vector3 leftValue = left.Value;
+            Omni.Logical.Vector3 rightValue = right.Value;
+            return new Omni.Logical.Position3(new Omni.Logical.Vector3(
                 leftValue.X <= rightValue.X ? leftValue.X : rightValue.X,
                 leftValue.Y <= rightValue.Y ? leftValue.Y : rightValue.Y,
                 leftValue.Z <= rightValue.Z ? leftValue.Z : rightValue.Z));
         }
 
-        private static LogicalPosition3 Max(
-            in LogicalPosition3 left,
-            in LogicalPosition3 right)
+        private static Omni.Logical.Position3 Max(
+            in Omni.Logical.Position3 left,
+            in Omni.Logical.Position3 right)
         {
-            LogicalVector3 leftValue = left.Value;
-            LogicalVector3 rightValue = right.Value;
-            return new LogicalPosition3(new LogicalVector3(
+            Omni.Logical.Vector3 leftValue = left.Value;
+            Omni.Logical.Vector3 rightValue = right.Value;
+            return new Omni.Logical.Position3(new Omni.Logical.Vector3(
                 leftValue.X >= rightValue.X ? leftValue.X : rightValue.X,
                 leftValue.Y >= rightValue.Y ? leftValue.Y : rightValue.Y,
                 leftValue.Z >= rightValue.Z ? leftValue.Z : rightValue.Z));
         }
 
         private static bool TryCreateBounds(
-            in LogicalPosition3 minimum,
-            in LogicalPosition3 maximum,
-            out LogicalAabb bounds)
+            in Omni.Logical.Position3 minimum,
+            in Omni.Logical.Position3 maximum,
+            out Omni.Logical.Aabb bounds)
         {
             bounds = default;
-            if (!LogicalPosition3.TryDifference(maximum, minimum, out LogicalVector3 size) ||
-                !TryConservativeHalf(size.X, out LogicalScalar extentX) ||
-                !TryConservativeHalf(size.Y, out LogicalScalar extentY) ||
-                !TryConservativeHalf(size.Z, out LogicalScalar extentZ))
+            if (!Omni.Logical.Position3.TryDifference(maximum, minimum, out Omni.Logical.Vector3 size) ||
+                !TryConservativeHalf(size.X, out Omni.Logical.Scalar extentX) ||
+                !TryConservativeHalf(size.Y, out Omni.Logical.Scalar extentY) ||
+                !TryConservativeHalf(size.Z, out Omni.Logical.Scalar extentZ))
             {
                 return false;
             }
 
-            var extents = new LogicalVector3(extentX, extentY, extentZ);
-            if (!LogicalPosition3.TryAdd(minimum, extents, out LogicalPosition3 center))
+            var extents = new Omni.Logical.Vector3(extentX, extentY, extentZ);
+            if (!Omni.Logical.Position3.TryAdd(minimum, extents, out Omni.Logical.Position3 center))
             {
                 return false;
             }
 
-            return LogicalAabb.TryCreate(center, extents, out bounds);
+            return Omni.Logical.Aabb.TryCreate(center, extents, out bounds);
         }
 
         private static bool TryConservativeHalf(
-            in LogicalScalar value,
-            out LogicalScalar result)
+            in Omni.Logical.Scalar value,
+            out Omni.Logical.Scalar result)
         {
-            result = LogicalScalar.Zero;
+            result = Omni.Logical.Scalar.Zero;
             if (value.IsNegative ||
-                !LogicalScalar.TryScaleByPowerOfTwo(value, -1, out result) ||
-                !LogicalScalar.TryScaleByPowerOfTwo(result, 1, out LogicalScalar doubled))
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(value, -1, out result) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(result, 1, out Omni.Logical.Scalar doubled))
             {
                 return false;
             }
@@ -457,20 +458,20 @@ namespace Omni.Bake
                 return true;
             }
 
-            return LogicalScalar.TryAdd(
+            return Omni.Logical.Scalar.TryAdd(
                 result,
-                SmallestLogicalQuantum,
+                SmallestQuantum,
                 out result);
         }
 
         private static RadialBakeSpatialAxis ChooseMaximumSpreadAxis(
-            in LogicalScalar spreadX,
-            in LogicalScalar spreadY,
-            in LogicalScalar spreadZ)
+            in Omni.Logical.Scalar spreadX,
+            in Omni.Logical.Scalar spreadY,
+            in Omni.Logical.Scalar spreadZ)
         {
             // 同値は更新しないため、X -> Y -> Z の固定優先順になります。
             RadialBakeSpatialAxis axis = RadialBakeSpatialAxis.X;
-            LogicalScalar maximumSpread = spreadX;
+            Omni.Logical.Scalar maximumSpread = spreadX;
             if (spreadY > maximumSpread)
             {
                 axis = RadialBakeSpatialAxis.Y;
@@ -489,12 +490,12 @@ namespace Omni.Bake
         /// 直列化済みEntryとBVH配列から、内容検証用の決定的fingerprintを再計算します。
         /// </summary>
         public static string ComputeContentFingerprint(
-            RadialBakeEntry[] entries,
+            Omni.Rendering.Radial.BakeEntry[] entries,
             RadialBakeSpatialNode[] nodes,
             int[] staticEntryOrder,
             int[] fallbackEntryIndices)
         {
-            entries ??= Array.Empty<RadialBakeEntry>();
+            entries ??= Array.Empty<Omni.Rendering.Radial.BakeEntry>();
             nodes ??= Array.Empty<RadialBakeSpatialNode>();
             staticEntryOrder ??= Array.Empty<int>();
             fallbackEntryIndices ??= Array.Empty<int>();
@@ -504,12 +505,12 @@ namespace Omni.Bake
                 .Append('|');
             for (int entryIndex = 0; entryIndex < entries.Length; entryIndex++)
             {
-                RadialBakeEntry entry = entries[entryIndex];
+                Omni.Rendering.Radial.BakeEntry entry = entries[entryIndex];
                 builder.Append(entryIndex)
                     .Append(':')
                     .Append(entry.IsStatic ? 'S' : 'D')
                     .Append(':');
-                if (entry.TryGetLogicalBounds(out LogicalAabb bounds))
+                if (entry.TryGetBounds(out Omni.Logical.Aabb bounds))
                 {
                     AppendBounds(builder, in bounds);
                 }
@@ -526,7 +527,7 @@ namespace Omni.Bake
             {
                 RadialBakeSpatialNode node = nodes[nodeIndex];
                 builder.Append(nodeIndex).Append(':');
-                if (node.TryGetLogicalBounds(out LogicalAabb bounds))
+                if (node.TryGetBounds(out Omni.Logical.Aabb bounds))
                 {
                     AppendBounds(builder, in bounds);
                 }
@@ -555,10 +556,10 @@ namespace Omni.Bake
             return Hash128.Compute(builder.ToString()).ToString();
         }
 
-        private static void AppendBounds(StringBuilder builder, in LogicalAabb bounds)
+        private static void AppendBounds(StringBuilder builder, in Omni.Logical.Aabb bounds)
         {
-            LogicalVector3 center = bounds.Center.Value;
-            LogicalVector3 extents = bounds.Extents;
+            Omni.Logical.Vector3 center = bounds.Center.Value;
+            Omni.Logical.Vector3 extents = bounds.Extents;
             builder.Append(center.X).Append(',')
                 .Append(center.Y).Append(',')
                 .Append(center.Z).Append(',')
@@ -584,9 +585,9 @@ namespace Omni.Bake
         private readonly struct SpatialItem
         {
             public readonly int EntryIndex;
-            public readonly LogicalAabb Bounds;
+            public readonly Omni.Logical.Aabb Bounds;
 
-            public SpatialItem(int entryIndex, in LogicalAabb bounds)
+            public SpatialItem(int entryIndex, in Omni.Logical.Aabb bounds)
             {
                 this.EntryIndex = entryIndex;
                 this.Bounds = bounds;
@@ -624,8 +625,8 @@ namespace Omni.Bake
             }
         }
 
-        private static LogicalScalar GetAxis(
-            in LogicalVector3 value,
+        private static Omni.Logical.Scalar GetAxis(
+            in Omni.Logical.Vector3 value,
             RadialBakeSpatialAxis axis)
         {
             switch (axis)
@@ -663,7 +664,7 @@ namespace Omni.Bake
             context = default;
             if (!TryGetValidatedSpatialIndex(
                     binding,
-                    out RadialBakeData data,
+                    out Omni.Rendering.Radial.BakeData data,
                     out RadialBakeSpatialIndex spatialIndex))
             {
                 return false;
@@ -695,7 +696,7 @@ namespace Omni.Bake
             candidateEntryIndices.Clear();
             if (!TryGetValidatedSpatialIndex(
                     binding,
-                    out RadialBakeData data,
+                    out Omni.Rendering.Radial.BakeData data,
                     out RadialBakeSpatialIndex spatialIndex))
             {
                 AppendAllStaticEntryIndices(binding != null ? binding.Data : null, candidateEntryIndices);
@@ -736,7 +737,7 @@ namespace Omni.Bake
             }
 
             candidateEntryIndices.Clear();
-            RadialBakeData data = context.Data;
+            Omni.Rendering.Radial.BakeData data = context.Data;
             if (!context.IsCurrent)
             {
                 AppendAllStaticEntryIndices(data, candidateEntryIndices);
@@ -776,13 +777,13 @@ namespace Omni.Bake
             }
 
             dynamicEntryIndices.Clear();
-            if (!TryGetValidatedSpatialIndex(binding, out RadialBakeData data, out _))
+            if (!TryGetValidatedSpatialIndex(binding, out Omni.Rendering.Radial.BakeData data, out _))
             {
                 AppendAllDynamicEntryIndices(binding != null ? binding.Data : null, dynamicEntryIndices);
                 return RadialBakeSpatialQueryResult.FailOpen;
             }
 
-            RadialBakeEntry[] entries = data.Entries;
+            Omni.Rendering.Radial.BakeEntry[] entries = data.Entries;
             for (int entryIndex = 0; entryIndex < entries.Length; entryIndex++)
             {
                 if (!entries[entryIndex].IsStatic)
@@ -796,7 +797,7 @@ namespace Omni.Bake
 
         private static bool TryGetValidatedSpatialIndex(
             RadialBakeBinding binding,
-            out RadialBakeData data,
+            out Omni.Rendering.Radial.BakeData data,
             out RadialBakeSpatialIndex spatialIndex)
         {
             data = binding != null ? binding.Data : null;
@@ -828,7 +829,7 @@ namespace Omni.Bake
         }
 
         private static bool IsSpatialIndexStructurallyValid(
-            RadialBakeEntry[] entries,
+            Omni.Rendering.Radial.BakeEntry[] entries,
             in RadialBakeSpatialIndex spatialIndex)
         {
             if (string.IsNullOrEmpty(spatialIndex.ContentFingerprint) ||
@@ -844,12 +845,12 @@ namespace Omni.Bake
                     entries,
                     spatialIndex.StaticEntryOrder,
                     coveredStaticEntries,
-                    requireLogicalBounds: true) ||
+                    requireBounds: true) ||
                 !ValidateEntryOrder(
                     entries,
                     spatialIndex.FallbackEntryIndices,
                     coveredStaticEntries,
-                    requireLogicalBounds: false))
+                    requireBounds: false))
             {
                 return false;
             }
@@ -900,10 +901,10 @@ namespace Omni.Bake
         }
 
         private static bool ValidateEntryOrder(
-            RadialBakeEntry[] entries,
+            Omni.Rendering.Radial.BakeEntry[] entries,
             int[] entryOrder,
             bool[] coveredStaticEntries,
-            bool requireLogicalBounds)
+            bool requireBounds)
         {
             for (int orderIndex = 0; orderIndex < entryOrder.Length; orderIndex++)
             {
@@ -911,8 +912,8 @@ namespace Omni.Bake
                 if (entryIndex < 0 || entryIndex >= entries.Length ||
                     !entries[entryIndex].IsStatic ||
                     coveredStaticEntries[entryIndex] ||
-                    (requireLogicalBounds &&
-                     !entries[entryIndex].TryGetLogicalBounds(out LogicalAabb _)))
+                    (requireBounds &&
+                     !entries[entryIndex].TryGetBounds(out Omni.Logical.Aabb _)))
                 {
                     return false;
                 }
@@ -925,7 +926,7 @@ namespace Omni.Bake
 
         private static bool TryValidateNode(
             RadialBakeSpatialNode[] nodes,
-            RadialBakeEntry[] entries,
+            Omni.Rendering.Radial.BakeEntry[] entries,
             int[] staticEntryOrder,
             int nodeIndex,
             bool[] visitedNodes,
@@ -940,7 +941,7 @@ namespace Omni.Bake
             }
 
             RadialBakeSpatialNode node = nodes[nodeIndex];
-            if (!node.TryGetLogicalBounds(out LogicalAabb nodeBounds) ||
+            if (!node.TryGetBounds(out Omni.Logical.Aabb nodeBounds) ||
                 node.FirstStaticEntryOrderIndex < 0 ||
                 node.StaticEntryCount <= 0 ||
                 node.FirstStaticEntryOrderIndex > staticEntryOrder.Length - node.StaticEntryCount)
@@ -964,7 +965,7 @@ namespace Omni.Bake
                 for (int orderIndex = firstEntryOrderIndex; orderIndex < end; orderIndex++)
                 {
                     int entryIndex = staticEntryOrder[orderIndex];
-                    if (!entries[entryIndex].TryGetLogicalBounds(out LogicalAabb entryBounds) ||
+                    if (!entries[entryIndex].TryGetBounds(out Omni.Logical.Aabb entryBounds) ||
                         !Contains(in nodeBounds, in entryBounds))
                     {
                         return false;
@@ -994,8 +995,8 @@ namespace Omni.Bake
                 leftFirst != node.FirstStaticEntryOrderIndex ||
                 rightFirst != leftFirst + leftCount ||
                 node.StaticEntryCount != leftCount + rightCount ||
-                !nodes[node.LeftChildIndex].TryGetLogicalBounds(out LogicalAabb leftBounds) ||
-                !nodes[node.RightChildIndex].TryGetLogicalBounds(out LogicalAabb rightBounds) ||
+                !nodes[node.LeftChildIndex].TryGetBounds(out Omni.Logical.Aabb leftBounds) ||
+                !nodes[node.RightChildIndex].TryGetBounds(out Omni.Logical.Aabb rightBounds) ||
                 !Contains(in nodeBounds, in leftBounds) ||
                 !Contains(in nodeBounds, in rightBounds))
             {
@@ -1007,12 +1008,12 @@ namespace Omni.Bake
             return true;
         }
 
-        private static bool Contains(in LogicalAabb container, in LogicalAabb contained)
+        private static bool Contains(in Omni.Logical.Aabb container, in Omni.Logical.Aabb contained)
         {
-            return container.TryGetMinimum(out LogicalPosition3 containerMinimum) &&
-                container.TryGetMaximum(out LogicalPosition3 containerMaximum) &&
-                contained.TryGetMinimum(out LogicalPosition3 containedMinimum) &&
-                contained.TryGetMaximum(out LogicalPosition3 containedMaximum) &&
+            return container.TryGetMinimum(out Omni.Logical.Position3 containerMinimum) &&
+                container.TryGetMaximum(out Omni.Logical.Position3 containerMaximum) &&
+                contained.TryGetMinimum(out Omni.Logical.Position3 containedMinimum) &&
+                contained.TryGetMaximum(out Omni.Logical.Position3 containedMaximum) &&
                 containerMinimum.Value.X <= containedMinimum.Value.X &&
                 containerMinimum.Value.Y <= containedMinimum.Value.Y &&
                 containerMinimum.Value.Z <= containedMinimum.Value.Z &&
@@ -1024,14 +1025,14 @@ namespace Omni.Bake
         private static bool TryCollectNode<T>(
             RadialBakeSpatialNode[] nodes,
             int[] staticEntryOrder,
-            RadialBakeEntry[] entries,
+            Omni.Rendering.Radial.BakeEntry[] entries,
             int nodeIndex,
             ref T evaluator,
             List<int> candidateEntryIndices)
             where T : struct, IRadialBakeSpatialRelationEvaluator
         {
             if (nodeIndex < 0 || nodeIndex >= nodes.Length ||
-                !nodes[nodeIndex].TryGetLogicalBounds(out LogicalAabb nodeBounds))
+                !nodes[nodeIndex].TryGetBounds(out Omni.Logical.Aabb nodeBounds))
             {
                 return false;
             }
@@ -1085,7 +1086,7 @@ namespace Omni.Bake
         /// </summary>
         private static bool TryCollectIntersectingLeafEntries<T>(
             int[] staticEntryOrder,
-            RadialBakeEntry[] entries,
+            Omni.Rendering.Radial.BakeEntry[] entries,
             in RadialBakeSpatialNode leaf,
             ref T evaluator,
             List<int> candidateEntryIndices)
@@ -1103,7 +1104,7 @@ namespace Omni.Bake
             {
                 int entryIndex = staticEntryOrder[orderIndex];
                 if (entryIndex < 0 || entryIndex >= entries.Length ||
-                    !entries[entryIndex].TryGetLogicalBounds(out LogicalAabb entryBounds))
+                    !entries[entryIndex].TryGetBounds(out Omni.Logical.Aabb entryBounds))
                 {
                     return false;
                 }
@@ -1139,7 +1140,7 @@ namespace Omni.Bake
         }
 
         private static void AppendAllStaticEntryIndices(
-            RadialBakeData data,
+            Omni.Rendering.Radial.BakeData data,
             List<int> destination)
         {
             if (data == null)
@@ -1147,7 +1148,7 @@ namespace Omni.Bake
                 return;
             }
 
-            RadialBakeEntry[] entries = data.Entries;
+            Omni.Rendering.Radial.BakeEntry[] entries = data.Entries;
             for (int entryIndex = 0; entryIndex < entries.Length; entryIndex++)
             {
                 if (entries[entryIndex].IsStatic)
@@ -1158,7 +1159,7 @@ namespace Omni.Bake
         }
 
         private static void AppendAllDynamicEntryIndices(
-            RadialBakeData data,
+            Omni.Rendering.Radial.BakeData data,
             List<int> destination)
         {
             if (data == null)
@@ -1166,7 +1167,7 @@ namespace Omni.Bake
                 return;
             }
 
-            RadialBakeEntry[] entries = data.Entries;
+            Omni.Rendering.Radial.BakeEntry[] entries = data.Entries;
             for (int entryIndex = 0; entryIndex < entries.Length; entryIndex++)
             {
                 if (!entries[entryIndex].IsStatic)

@@ -217,9 +217,9 @@ namespace Omni.Editor.Manager.Radial
         /// 1 本ぶんのテキスト変換を行います。副作用はありません（ファイル入出力もログ出力もしません）。
         /// </summary>
         /// <param name="source">元シェーダーの全文。</param>
-        /// <param name="sourceLogicalPath">元シェーダーの論理パス。相対 include の基準になります。</param>
+        /// <param name="sourcePath">元シェーダーの論理パス。相対 include の基準になります。</param>
         /// <param name="uniqueShaderName"><c>Omni/Radial/</c> に続く一意名。</param>
-        internal static PatchResult Patch(string source, string sourceLogicalPath,
+        internal static PatchResult Patch(string source, string sourcePath,
                                           string uniqueShaderName, IShaderFileSystem fs,
                                           RadialPipelineProfile profile)
         {
@@ -248,12 +248,12 @@ namespace Omni.Editor.Manager.Radial
             var graph = new HlslIncludeGraph(fs, profile.GuardMacro, profile.HookSymbols,
                                              profile.PackagePrefixes, profile.FullscreenMarkerPaths);
             var edits = new List<Edit>();
-            string sourceDir = HlslIncludeResolver.DirectoryOf(sourceLogicalPath);
+            string sourceDir = HlslIncludeResolver.DirectoryOf(sourcePath);
 
             AddShaderNameEdit(doc, uniqueShaderName, edits);
             AddSubShaderTagEdits(source, doc, edits);
             if (!AddDeferredRadialPassEdits(
-                sourceLogicalPath, source, doc, edits, out string lightingContractError))
+                sourcePath, source, doc, edits, out string lightingContractError))
             {
                 result.LightingContractFailed = true;
                 result.LightingContractFailureReason = lightingContractError;
@@ -357,12 +357,12 @@ namespace Omni.Editor.Manager.Radial
         // ── ライティング契約: DeferredではRadial LitをForwardOnlyへ送る ──
 
         private static bool AddDeferredRadialPassEdits(
-            string sourceLogicalPath, string source, ShaderLabDocument doc, List<Edit> edits,
+            string sourcePath, string source, ShaderLabDocument doc, List<Edit> edits,
             out string failureReason)
         {
             failureReason = null;
-            if (sourceLogicalPath == null ||
-                !sourceLogicalPath.EndsWith(
+            if (sourcePath == null ||
+                !sourcePath.EndsWith(
                     "Shaders/Lit.shader", StringComparison.OrdinalIgnoreCase))
             {
                 return true;

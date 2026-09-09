@@ -66,7 +66,7 @@ namespace Omni.BatchRendering
                 {
                     EntityId viewId = context.viewID.GetEntityId();
                     bool hasCurrentSnapshot = RadialViewRegistry.TryGetCurrent(
-                        viewId, out RadialViewSnapshot snapshot);
+                        viewId, out Omni.Rendering.Radial.ViewSnapshot snapshot);
                     failOpen = ShouldFailOpenCameraCulling(
                         hasCurrentSnapshot,
                         snapshot.IsRadialActive,

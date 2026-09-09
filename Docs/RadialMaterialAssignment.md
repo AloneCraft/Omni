@@ -77,5 +77,5 @@ private static Material ResolveRadialMaterialIfAvailable(Material material)
 「対数レンダリングにするとRendererが消える／変な位置に描かれる」系の不具合を調査するときは、
 まず対象のRendererの`shader.name`を確認する。`Omni/Radial/...`で始まっていなければ、
 ワープ計算そのものより先に「なぜRadial変換済みマテリアルを参照していないのか」（＝この文書の
-話）を疑うこと。逆に`Omni/Radial/...`であれば、`RadialTransform`/`_RadialGlobal_*`の値を疑う
+話）を疑うこと。逆に`Omni/Radial/...`であれば、`Omni.Rendering.Radial.DrawTransform`/`_RadialGlobal_*`の値を疑う
 （`RadialGenerator_v3.md`・`RadialComparisonDisplay.md`側の話）。

@@ -5,7 +5,6 @@ using System.Linq;
 using System.Text;
 using Omni.Core;
 using Omni.Editor.Overlay;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -52,16 +51,16 @@ namespace Omni.Editor.Diagnostics
                     material.EnableKeyword("_EMISSION"); material.SetColor("_BaseColor", new Color(0.1f, 0.5f, 0.8f));
                     material.SetColor("_EmissionColor", new Color(0.1f, 0.5f, 0.8f));
                     target.GetComponent<Renderer>().sharedMaterial = material;
-                    var scale = (LogicalScalar)LogicalScalarField.FromString("1e-9");
-                    target.AddComponent<LogicalTransform>().LocalScale = new LogicalVector3(scale, scale, scale);
+                    var scale = (Omni.Logical.Scalar)Omni.Logical.ScalarField.FromString("1e-9");
+                    target.AddComponent<Omni.Logical.Transform>().LocalScale = new Omni.Logical.Vector3(scale, scale, scale);
                     var view = EditorWindow.CreateWindow<SceneView>(ViewTitle, typeof(SceneView));
                     SessionState.SetString(RootName + ".view", view.GetEntityId().ToString());
                     view.Show(); view.maximized = true; view.LookAt(Vector3.zero, Quaternion.identity, 5, false, true);
                     view.camera.cullingMask = 1 << 31;
                     var state = OmniViewStateRegistry.GetOrCreate(view);
                     state.SceneViewMode = SceneViewWarpMode.Radial; state.UseGameCameraAsWarpCenter = false;
-                    state.LogicalNearClip = LogicalScalarField.FromString("0.3");
-                    state.AutomaticLogicalNear = false; Selection.activeGameObject = target;
+                    state.NearClip = Omni.Logical.ScalarField.FromString("0.3");
+                    state.AutomaticNear = false; Selection.activeGameObject = target;
                     AttachPanel(view); view.Focus(); Settle(); return;
                 }
                 if (label == "end") { End(); Finish(true, "Existing scene restored."); return; }
@@ -81,9 +80,9 @@ namespace Omni.Editor.Diagnostics
                     try
                     {
                         var root = saved.GetRootGameObjects().Single(o => o.name == "__OmniExpressionRoot");
-                        var component = root.GetComponent(Type.GetType("LogicalCreateSphere, Assembly-CSharp"));
+                        var component = root.GetComponent(Type.GetType("Omni.Logical.CreateSphere, Assembly-CSharp"));
                         using (var so = new SerializedObject(component))
-                            File.AppendAllText(Path.Combine(Output, "expression-history.txt"), "Reload=" + LogicalScalarFieldDrawer.ReadValue(so.FindProperty("InitialDiameter.m_Limbs")) + "\n");
+                            File.AppendAllText(Path.Combine(Output, "expression-history.txt"), "Reload=" + Omni.Logical.ScalarFieldDrawer.ReadValue(so.FindProperty("InitialDiameter.m_Limbs")) + "\n");
                     }
                     finally { EditorSceneManager.CloseScene(saved, true); }
                     Settle(); return;
@@ -104,14 +103,14 @@ namespace Omni.Editor.Diagnostics
                 }
                 if (label.StartsWith("scale:", StringComparison.Ordinal))
                 {
-                    var scale = (LogicalScalar)LogicalScalarField.FromString(label.Substring(6));
-                    Target.GetComponent<LogicalTransform>().LocalScale = new LogicalVector3(scale, scale, scale);
+                    var scale = (Omni.Logical.Scalar)Omni.Logical.ScalarField.FromString(label.Substring(6));
+                    Target.GetComponent<Omni.Logical.Transform>().LocalScale = new Omni.Logical.Vector3(scale, scale, scale);
                     Selection.activeGameObject = Target; Settle(); return;
                 }
                 if (label == "huge")
                 {
-                    var p = (LogicalScalar)LogicalScalarField.FromString("1e30");
-                    Target.GetComponent<LogicalTransform>().LocalPosition = new LogicalVector3(p, p, p);
+                    var p = (Omni.Logical.Scalar)Omni.Logical.ScalarField.FromString("1e30");
+                    Target.GetComponent<Omni.Logical.Transform>().LocalPosition = new Omni.Logical.Vector3(p, p, p);
                     Selection.activeGameObject = Target; Settle(); return;
                 }
                 if (label == "select") { Selection.activeGameObject = Target; current.Focus(); Settle(); return; }
@@ -162,8 +161,8 @@ namespace Omni.Editor.Diagnostics
             if (view.rootVisualElement.Q("OmniExpressionInspector") != null) return;
             view.rootVisualElement.Q("OmniLiveSettings").style.display = DisplayStyle.None;
             var root = new GameObject("__OmniExpressionRoot");
-            root.AddComponent<LogicalTransform>();
-            var type = Type.GetType("LogicalCreateSphere, Assembly-CSharp", true);
+            root.AddComponent<Omni.Logical.Transform>();
+            var type = Type.GetType("Omni.Logical.CreateSphere, Assembly-CSharp", true);
             var component = root.AddComponent(type);
             var serialized = new SerializedObject(component);
             serialized.FindProperty("Count").intValue = 2;
@@ -174,17 +173,17 @@ namespace Omni.Editor.Diagnostics
             var editor = UnityEditor.Editor.CreateEditor(component);
             var panel = new IMGUIContainer(() =>
             {
-                EditorGUILayout.LabelField("LogicalCreateSphere — actual Inspector", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("Omni.Logical.CreateSphere — actual Inspector", EditorStyles.boldLabel);
                 editor.OnInspectorGUI();
                 serialized.Update();
-                var diameter = LogicalScalarFieldDrawer.ReadValue(serialized.FindProperty("InitialDiameter.m_Limbs"));
+                var diameter = Omni.Logical.ScalarFieldDrawer.ReadValue(serialized.FindProperty("InitialDiameter.m_Limbs"));
                 EditorGUILayout.LabelField("Saved diameter", diameter.ToString());
                 foreach (Transform child in root.transform)
-                    if (child.TryGetComponent<LogicalTransform>(out var logical))
+                    if (child.TryGetComponent<Omni.Logical.Transform>(out var logical))
                         EditorGUILayout.LabelField("Generated scale", logical.LocalScale.X.ToString());
                 if (Event.current.type == EventType.Repaint)
                     File.WriteAllText(Path.Combine(Output, "expression-state.txt"), "Diameter=" + diameter + "\nChildren=" + root.transform.childCount + "\n" +
-                        string.Join("\n", root.GetComponentsInChildren<LogicalTransform>().Select(l => l.name + ": " + l.LocalScale)));
+                        string.Join("\n", root.GetComponentsInChildren<Omni.Logical.Transform>().Select(l => l.name + ": " + l.LocalScale)));
             }) { name = "OmniExpressionInspector" };
             panel.style.position = Position.Absolute; panel.style.left = 300; panel.style.top = 100;
             panel.style.width = 600; panel.style.minHeight = 300;
@@ -216,24 +215,24 @@ namespace Omni.Editor.Diagnostics
         private static void WriteSnapshot(SceneView view)
         {
             var state = OmniViewStateRegistry.GetOrCreate(view);
-            SceneViewLogicalViewportController.TryGetLogicalCameraPosition(view, out var eye);
-            SceneViewLogicalViewportController.TryGetViewportStateSnapshot(view, out var snapshot);
-            LogicalPosition3.TryDifference(eye, snapshot.LogicalFocusPivot, out var delta);
-            LogicalVector3.TryLength(delta, out var distance);
+            Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out var eye);
+            Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(view, out var snapshot);
+            Omni.Logical.Position3.TryDifference(eye, snapshot.FocusPivot, out var delta);
+            Omni.Logical.Vector3.TryLength(delta, out var distance);
             var text = new StringBuilder();
             text.AppendLine(DateTime.UtcNow.ToString("O") + " " + label);
             text.AppendLine($"view={view.position}, ortho={view.orthographic}/{view.camera.orthographic}, size={view.size:R}, cameraDistance={view.cameraDistance:R}");
-            text.AppendLine($"eye={eye.Value}, focus={snapshot.LogicalFocusPivot.Value}, distance={distance}");
-            text.AppendLine($"near={state.LogicalNearClip}, auto={state.AutomaticLogicalNear}, orthoPreview={state.OrthoLogGridEnabled}, depthOffset={state.OrthoWarpDepthOffset:R}");
-            text.AppendLine($"rotation={view.rotation.eulerAngles}, selected={Selection.activeGameObject?.name}, focusKey={SceneViewLogicalViewportController.LastFocusKeyDiagnostic}");
+            text.AppendLine($"eye={eye.Value}, focus={snapshot.FocusPivot.Value}, distance={distance}");
+            text.AppendLine($"near={state.NearClip}, auto={state.AutomaticNear}, orthoPreview={state.OrthoLogGridEnabled}, depthOffset={state.OrthoWarpDepthOffset:R}");
+            text.AppendLine($"rotation={view.rotation.eulerAngles}, selected={Selection.activeGameObject?.name}, focusKey={(Omni.Logical.SceneViewViewportController.LastFocusKeyDiagnostic)}");
             text.AppendLine($"cameraRotation={view.camera.transform.rotation.eulerAngles}, cameraNear={view.camera.nearClipPlane:R}, cameraFar={view.camera.farClipPlane:R}, matrix={view.camera.projectionMatrix}");
             var focused = view.rootVisualElement.focusController?.focusedElement;
             text.AppendLine("focusedElement=" + (focused as VisualElement)?.name + " " + focused?.GetType().Name);
-            var rendered = SceneViewLogicalViewportController.GetLastRenderedContext(view.camera);
-            rendered.TryGetLogicalCameraPosition(view.camera.transform, out var renderedEye);
+            var rendered = Omni.Logical.SceneViewViewportController.GetLastRenderedContext(view.camera);
+            rendered.TryGetCameraPosition(view.camera.transform, out var renderedEye);
             text.AppendLine($"renderContextActive={rendered.IsActive}, renderedEye={renderedEye.Value}");
             if (RadialViewRegistry.TryGetLatest(view.camera.GetEntityId(), out var frame))
-                text.AppendLine($"gpuActive={frame.IsRadialActive}, gpuEye={frame.LogicalEye.Value}, gpuCenter={frame.WarpCenter.Value}, gpuM={frame.GpuFrame.Log2ViewScale:R}, gpuRows={frame.GpuFrame.ViewRow0}/{frame.GpuFrame.ViewRow2}");
+                text.AppendLine($"gpuActive={frame.IsRadialActive}, gpuEye={frame.Eye.Value}, gpuCenter={frame.WarpCenter.Value}, gpuM={frame.GpuFrame.Log2ViewScale:R}, gpuRows={frame.GpuFrame.ViewRow0}/{frame.GpuFrame.ViewRow2}");
             text.AppendLine($"targetHidden={SceneVisibilityManager.instance.IsHidden(Target)}, targetScale={Target.transform.localScale.ToString("G9")}, targetEnabled={Target.GetComponent<Renderer>().enabled}");
             var renderer = Target.GetComponent<Renderer>();
             var block = new MaterialPropertyBlock(); renderer.GetPropertyBlock(block);

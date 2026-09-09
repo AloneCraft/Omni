@@ -1,3 +1,4 @@
+using Omni.Editor.Viewport;
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
@@ -8,7 +9,6 @@ using System.Text;
 using Omni.BatchRendering;
 using Omni.Core;
 using Omni.Editor.Overlay;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using UnityEditor;
@@ -138,7 +138,7 @@ namespace Omni.Editor.Diagnostics
         private static string s_OutputDirectory;
 
         private static UnityEngine.Object[] s_RestoreSelection;
-        private static LogicalPosition3 s_RestoreEye;
+        private static Omni.Logical.Position3 s_RestoreEye;
         private static bool s_HasRestoreEye;
         private static Quaternion s_RestoreRotation;
         private static float s_RestoreSize;
@@ -527,7 +527,7 @@ namespace Omni.Editor.Diagnostics
         private static void SaveRestoreState()
         {
             s_RestoreSelection = Selection.objects;
-            s_HasRestoreEye = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+            s_HasRestoreEye = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                 s_SceneView, out s_RestoreEye);
             s_RestoreRotation = s_SceneView.rotation;
             s_RestoreSize = s_SceneView.size;
@@ -553,7 +553,7 @@ namespace Omni.Editor.Diagnostics
             s_RestoreGridYAxisColor = s_ViewState.GridYAxisColor;
             s_RestoreGridZAxisColor = s_ViewState.GridZAxisColor;
             s_RestoreBackendMode = RadialBatchRendererRegistry.Mode;
-            s_RestoreDisableCulling = OmniCullingDebug.DisableCulling;
+            s_RestoreDisableCulling = Omni.Logical.OmniCullingDebug.DisableCulling;
             GameObject unityMoon = GameObject.Find("UnityMoon");
             s_DiagnosticUnityMoonRenderer = unityMoon != null
                 ? unityMoon.GetComponent<Renderer>()
@@ -904,7 +904,7 @@ namespace Omni.Editor.Diagnostics
             // 意図的に非表示にします。安全域面の前後合成そのものを比較するため、
             // この経路だけ診断用の全表示を使います。Legacy/BRGは性能受入と同じ
             // 通常カリングONに固定し、検証終了時にユーザー状態を必ず復元します。
-            OmniCullingDebug.DisableCulling = spec.Path == DisplayPath.Unity;
+            Omni.Logical.OmniCullingDebug.DisableCulling = spec.Path == DisplayPath.Unity;
             s_ViewState.ComparisonMode = false;
             s_ViewState.UseGameCameraAsWarpCenter = false;
             s_ViewState.WarpCameraOverride = null;
@@ -926,8 +926,8 @@ namespace Omni.Editor.Diagnostics
                 ? s_RestoreNearClip
                 : UnityReferenceNearClip;
             s_SceneView.camera.farClipPlane = Mathf.Max(s_RestoreFarClip, 100000.0f);
-            if (!TryCreateLogicalPosition(spec.Eye, out LogicalPosition3 eye) ||
-                !SceneViewLogicalViewportController.TryMoveLogicalCamera(
+            if (!TryCreatePosition(spec.Eye, out Omni.Logical.Position3 eye) ||
+                !Omni.Logical.SceneViewViewportController.TryMoveCamera(
                     s_SceneView, eye, spec.Rotation))
             {
                 throw new InvalidOperationException(
@@ -972,18 +972,18 @@ namespace Omni.Editor.Diagnostics
             OmniEditorSpatialBoundary.InvalidateBoundaryGpuVerificationCacheForTesting();
         }
 
-        private static bool TryCreateLogicalPosition(
-            Vector3 value, out LogicalPosition3 result)
+        private static bool TryCreatePosition(
+            Vector3 value, out Omni.Logical.Position3 result)
         {
-            result = LogicalPosition3.Zero;
-            if (!LogicalScalar.TryFromFloat(value.x, out LogicalScalar x) ||
-                !LogicalScalar.TryFromFloat(value.y, out LogicalScalar y) ||
-                !LogicalScalar.TryFromFloat(value.z, out LogicalScalar z))
+            result = Omni.Logical.Position3.Zero;
+            if (!Omni.Logical.Scalar.TryFromFloat(value.x, out Omni.Logical.Scalar x) ||
+                !Omni.Logical.Scalar.TryFromFloat(value.y, out Omni.Logical.Scalar y) ||
+                !Omni.Logical.Scalar.TryFromFloat(value.z, out Omni.Logical.Scalar z))
             {
                 return false;
             }
 
-            result = new LogicalPosition3(new LogicalVector3(x, y, z));
+            result = new Omni.Logical.Position3(new Omni.Logical.Vector3(x, y, z));
             return true;
         }
 
@@ -994,14 +994,14 @@ namespace Omni.Editor.Diagnostics
                 ? camera.GetComponent<RadialCamera>()
                 : null;
             var result = new StringBuilder(512);
-            SceneViewLogicalRenderContext lastLogicalContext =
+            Omni.Logical.SceneViewRenderContext lastContext =
                 camera != null
-                    ? SceneViewLogicalViewportController.GetLastRenderedContext(camera)
-                    : SceneViewLogicalRenderContext.None;
-            SceneViewLogicalRenderContext resolvedLogicalContext =
+                    ? Omni.Logical.SceneViewViewportController.GetLastRenderedContext(camera)
+                    : Omni.Logical.SceneViewRenderContext.None;
+            Omni.Logical.SceneViewRenderContext resolvedContext =
                 camera != null
-                    ? SceneViewLogicalViewportController.ResolveRenderContext(camera)
-                    : SceneViewLogicalRenderContext.None;
+                    ? Omni.Logical.SceneViewViewportController.ResolveRenderContext(camera)
+                    : Omni.Logical.SceneViewRenderContext.None;
             result.Append("path=").Append(spec.Path)
                 .Append(",cameraPos=").Append(camera != null
                     ? camera.transform.position.ToString("R")
@@ -1015,7 +1015,7 @@ namespace Omni.Editor.Diagnostics
                     : "<none>")
                 .Append(",mask=").Append(camera != null ? camera.cullingMask : 0)
                 .Append(",visibleLayers=").Append(Tools.visibleLayers)
-                .Append(",disableCulling=").Append(OmniCullingDebug.DisableCulling)
+                .Append(",disableCulling=").Append(Omni.Logical.OmniCullingDebug.DisableCulling)
                 .Append(",ownDriver=")
                 .Append(ownDriver != null ? ownDriver.name : "<none>")
                 .Append("/").Append(ownDriver != null && ownDriver.enabled)
@@ -1023,10 +1023,10 @@ namespace Omni.Editor.Diagnostics
                 .Append(s_ViewState != null ? s_ViewState.SceneViewMode : 0)
                 .Append(",comparison=")
                 .Append(s_ViewState != null && s_ViewState.ComparisonMode)
-                .Append(",lastLogicalContext=")
-                .Append(lastLogicalContext.IsActive)
-                .Append(",resolvedLogicalContext=")
-                .Append(resolvedLogicalContext.IsActive)
+                .Append(",lastContext=")
+                .Append(lastContext.IsActive)
+                .Append(",resolvedContext=")
+                .Append(resolvedContext.IsActive)
                 .Append(",backend=").Append(RadialBatchRendererRegistry.Mode)
                 .Append(",brgActive=").Append(RadialSceneBatchRendererService.IsActive);
             RadialGlobalRenderSystem.SharedCameraPacket packet =
@@ -1171,7 +1171,7 @@ namespace Omni.Editor.Diagnostics
                     .Append(RadialSceneBatchRendererService.ResidentDiagnosticsForBackend);
             }
             if (camera != null &&
-                OmniCullingDebug.TryGetLastFrameWarpMode(camera, out OmniWarpMode warpMode))
+                Omni.Logical.OmniCullingDebug.TryGetLastFrameWarpMode(camera, out Omni.Logical.OmniWarpMode warpMode))
             {
                 result.Append(",lastWarp=")
                     .Append("identity:").Append(warpMode.Identity)
@@ -1214,12 +1214,12 @@ namespace Omni.Editor.Diagnostics
             {
                 result.Append(",gridMesh=<none>");
             }
-            OmniProjectionClip projectionClip=default;
+            Omni.Logical.OmniProjectionClip projectionClip=default;
             bool hasProjectionClip =
                 camera != null &&
-                (OmniCullingDebug.TryGetPendingProjectionClip(
+                (Omni.Logical.OmniCullingDebug.TryGetPendingProjectionClip(
                      camera,out projectionClip) ||
-                 OmniCullingDebug.TryGetLastFrameProjectionClip(
+                 Omni.Logical.OmniCullingDebug.TryGetLastFrameProjectionClip(
                      camera,out projectionClip));
             if (hasProjectionClip)
             {
@@ -1270,9 +1270,9 @@ namespace Omni.Editor.Diagnostics
                     .Append(",visible=").Append(renderer.isVisible)
                     .Append(",bounds=").Append(renderer.bounds.ToString("R"))
                     .Append(",logicalProxyBounds=")
-                    .Append(LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer))
+                    .Append(Omni.Logical.RenderProxyRegistry.IsCullingBoundsOverridden(renderer))
                     .Append(",proxySuppresses=")
-                    .Append(LogicalRenderProxyRegistry.IsSourceSuppressed(renderer))
+                    .Append(Omni.Logical.RenderProxyRegistry.IsSourceSuppressed(renderer))
                     .Append(",fastTarget=")
                     .Append(RadialGlobalRenderSystem.IsFastUnityTransformTarget(renderer))
                     .Append(",preciseTarget=")
@@ -1326,8 +1326,8 @@ namespace Omni.Editor.Diagnostics
                         result.Append(",cullingParameters=<unavailable>");
                     }
                 }
-                if (LogicalRenderProxyRegistry.TryGetLastResult(
-                        renderer, out LogicalPhysicalSafetyResult safety))
+                if (Omni.Logical.RenderProxyRegistry.TryGetLastResult(
+                        renderer, out Omni.Logical.PhysicalSafetyResult safety))
                 {
                     result.Append(",lastSafety=")
                         .Append(safety.IsSafe)
@@ -1956,7 +1956,7 @@ namespace Omni.Editor.Diagnostics
                 }
 
                 RadialBatchRendererRegistry.Mode = s_RestoreBackendMode;
-                OmniCullingDebug.DisableCulling = s_RestoreDisableCulling;
+                Omni.Logical.OmniCullingDebug.DisableCulling = s_RestoreDisableCulling;
                 RadialSceneBatchRendererService.RequestRebuild();
                 RadialSceneBatchRendererService.ProcessPendingChanges();
                 if (s_SceneView != null)
@@ -1971,7 +1971,7 @@ namespace Omni.Editor.Diagnostics
                         s_SceneView, s_RestoreNavigatorVisible);
                     if (s_HasRestoreEye)
                     {
-                        SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
                             s_SceneView, s_RestoreEye, s_RestoreRotation);
                     }
                     else

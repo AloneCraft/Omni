@@ -20,18 +20,18 @@
 
 ### Logical座標
 
-`LogicalScalar`、`LogicalPosition3`、`LogicalVector3`、`LogicalQuaternion`などが、通常のUnity `float`座標とは別の論理空間を表します。
+`Omni.Logical.Scalar`、`Omni.Logical.Position3`、`Omni.Logical.Vector3`、`Omni.Logical.Quaternion`などが、通常のUnity `float`座標とは別の論理空間を表します。
 
-- `LogicalScalar`は独自のraw整数表現と固定小数点精度を使います。
-- `LogicalTransform`は論理TRSとUnity `Transform`の橋渡しをします。
+- `Omni.Logical.Scalar`は独自のraw整数表現と固定小数点精度を使います。
+- `Omni.Logical.Transform`は論理TRSとUnity `Transform`の橋渡しをします。
 - `float`への変換は表示や物理Proxyなど有限範囲の境界でのみ行い、論理状態の正本にはしません。
 - 桁落ちを伴う変換や、絶対world座標を不用意にGPUへ渡す設計は避ける必要があります。
 
 主な根拠:
 
-- `Assets/Omni/Runtime/Core/LogicalScalar.cs`
-- `Assets/Omni/Runtime/Core/LogicalPosition3.cs`
-- `Assets/Omni/Runtime/LogicalTransform.cs`
+- `Assets/Omni/Runtime/Core/Omni.Logical.Scalar.cs`
+- `Assets/Omni/Runtime/Core/Omni.Logical.Position3.cs`
+- `Assets/Omni/Runtime/Omni.Logical.Transform.cs`
 - `Docs/Unity座標とLogical座標が一致しない件について.md`
 
 ### Radial投影とカメラ相対描画
@@ -55,7 +55,7 @@ Radial変換は、広大な論理距離を有限の表示空間へ写像しま�
 主な根拠:
 
 - `Assets/Omni/Editor/Manager/RadialBaker.cs`
-- `Assets/Omni/Runtime/Bake/RadialBakeData.cs`
+- `Assets/Omni/Runtime/Bake/Omni.Rendering.Radial.BakeData.cs`
 - `Assets/Omni/Runtime/Bake/RadialBakeSpatialIndex.cs`
 - `Assets/Omni/Runtime/Render/RadialIndexedRendererCulling.cs`
 - `Assets/Omni/Runtime/BatchRendering/RadialBatchRendererAdapter.cs`

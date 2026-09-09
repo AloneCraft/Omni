@@ -1,3 +1,4 @@
+using Omni.Editor.Viewport;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -10,7 +11,6 @@ using UnityEditor;
 using UnityEngine;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewRadial;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 
 namespace Omni.Editor.Manager.Tests
@@ -390,15 +390,15 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void SharedGridScale_CoversLogicalRangeAndKeepsPrimaryTierSafe()
+        public void SharedGridScale_CoversRangeAndKeepsPrimaryTierSafe()
         {
             int maximum = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
             Assert.That(maximum, Is.GreaterThanOrEqualTo(-4));
-            Assert.That(OmniEditorSpatialBoundary.TryGetGridBaseScale(-4, out LogicalScalar minimum), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridBaseScale(-4, out Omni.Logical.Scalar minimum), Is.True);
             Assert.That(minimum, Is.EqualTo(Scalar("0.0001")));
-            Assert.That(OmniEditorSpatialBoundary.TryGetGridBaseScale(maximum, out LogicalScalar maximumScale), Is.True);
-            LogicalScalar thousand = Scalar("1000");
-            Assert.That(LogicalScalar.TryMultiply(maximumScale, thousand, out _), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridBaseScale(maximum, out Omni.Logical.Scalar maximumScale), Is.True);
+            Omni.Logical.Scalar thousand = Scalar("1000");
+            Assert.That(Omni.Logical.Scalar.TryMultiply(maximumScale, thousand, out _), Is.True);
         }
 
         [Test]
@@ -449,7 +449,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void EffectiveRadialCenter_UsesSelectedCameraLogicalPositionAndCurve()
+        public void EffectiveRadialCenter_UsesSelectedCameraPositionAndCurve()
         {
             GameObject gameObject=new GameObject("Effective Radial Camera Test");
             try
@@ -465,27 +465,27 @@ namespace Omni.Editor.Manager.Tests
                 state.WarpCameraOverride=camera;
 
                 Assert.That(
-                    LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
-                        state,null,in SceneViewLogicalRenderContext.None,
-                        out LogicalPosition3 floatCenter),
+                    Omni.Logical.WarpCameraSelection.TryResolveEffectiveRadialCenter(
+                        state,null,in Omni.Logical.SceneViewRenderContext.None,
+                        out Omni.Logical.Position3 floatCenter),
                     Is.True);
                 Assert.That(floatCenter.Value.X,Is.EqualTo(Scalar("100")));
                 Assert.That(floatCenter.Value.Y,Is.EqualTo(Scalar("200")));
                 Assert.That(floatCenter.Value.Z,Is.EqualTo(Scalar("300")));
 
-                RadialSettings curve=LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state);
+                RadialSettings curve=Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(state);
                 Assert.That(curve.LinearRadius,Is.EqualTo(37f));
-                Assert.That(curve.LogicalFarClip,Is.EqualTo(Scalar("12345")));
+                Assert.That(curve.FarClip,Is.EqualTo(Scalar("12345")));
 
-                LogicalTransform logical=gameObject.AddComponent<LogicalTransform>();
-                LogicalScalar logicalX = Scalar("200");
-                logical.LocalPosition=new LogicalVector3(
-                    logicalX,LogicalScalar.Zero,LogicalScalar.Zero);
+                Omni.Logical.Transform logical=gameObject.AddComponent<Omni.Logical.Transform>();
+                Omni.Logical.Scalar logicalX = Scalar("200");
+                logical.LocalPosition=new Omni.Logical.Vector3(
+                    logicalX,Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero);
 
                 Assert.That(
-                    LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
-                        state,null,in SceneViewLogicalRenderContext.None,
-                        out LogicalPosition3 logicalCenter),
+                    Omni.Logical.WarpCameraSelection.TryResolveEffectiveRadialCenter(
+                        state,null,in Omni.Logical.SceneViewRenderContext.None,
+                        out Omni.Logical.Position3 logicalCenter),
                     Is.True);
                 Assert.That(logicalCenter.Value.X,Is.EqualTo(Scalar("200")));
             }
@@ -512,13 +512,13 @@ namespace Omni.Editor.Manager.Tests
 
                 {
                     //Rの近く(線形域)では、素の相対位置をそのまま足したものに近似するテスト
-                    LogicalScalar nearX = Scalar("150");
-                    LogicalScalar nearY = Scalar("200");
-                    LogicalScalar nearZ = Scalar("300");
-                    var nearPivot = new LogicalPosition3(new LogicalVector3(nearX, nearY, nearZ));
+                    Omni.Logical.Scalar nearX = Scalar("150");
+                    Omni.Logical.Scalar nearY = Scalar("200");
+                    Omni.Logical.Scalar nearZ = Scalar("300");
+                    var nearPivot = new Omni.Logical.Position3(new Omni.Logical.Vector3(nearX, nearY, nearZ));
 
-                    bool ok = SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
-                        state, null, in SceneViewLogicalRenderContext.None, in nearPivot,
+                    bool ok = Omni.Logical.SceneViewViewportController.TryResolveObserverModeGizmoPivot(
+                        state, null, in Omni.Logical.SceneViewRenderContext.None, in nearPivot,
                         Vector3.zero, out Vector3 unityPivot);
 
                     Assert.That(ok, Is.True);
@@ -529,13 +529,13 @@ namespace Omni.Editor.Manager.Tests
                 {
                     //Rから遥か遠く(対数圧縮域、1,000,000mを超える)でも、必ず有限な値を返す
                     //テスト(ピン留めが不要になることの直接の回帰テスト)
-                    LogicalScalar farX = Scalar("5000100");
-                    LogicalScalar farY = Scalar("200");
-                    LogicalScalar farZ = Scalar("300");
-                    var farPivot = new LogicalPosition3(new LogicalVector3(farX, farY, farZ));
+                    Omni.Logical.Scalar farX = Scalar("5000100");
+                    Omni.Logical.Scalar farY = Scalar("200");
+                    Omni.Logical.Scalar farZ = Scalar("300");
+                    var farPivot = new Omni.Logical.Position3(new Omni.Logical.Vector3(farX, farY, farZ));
 
-                    bool ok = SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
-                        state, null, in SceneViewLogicalRenderContext.None, in farPivot,
+                    bool ok = Omni.Logical.SceneViewViewportController.TryResolveObserverModeGizmoPivot(
+                        state, null, in Omni.Logical.SceneViewRenderContext.None, in farPivot,
                         Vector3.zero, out Vector3 unityPivot);
 
                     Assert.That(ok, Is.True);
@@ -552,9 +552,9 @@ namespace Omni.Editor.Manager.Tests
                     var selfCenteredState = new OmniViewState();
                     selfCenteredState.UseGameCameraAsWarpCenter = false;
 
-                    bool ok = SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
-                        selfCenteredState, null, in SceneViewLogicalRenderContext.None,
-                        in LogicalPosition3.Zero, Vector3.zero, out Vector3 _);
+                    bool ok = Omni.Logical.SceneViewViewportController.TryResolveObserverModeGizmoPivot(
+                        selfCenteredState, null, in Omni.Logical.SceneViewRenderContext.None,
+                        in Omni.Logical.Position3.Zero, Vector3.zero, out Vector3 _);
 
                     Assert.That(ok, Is.False);
                 }
@@ -620,18 +620,18 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryGetGridLineStride_ReturnsLogicalPowersOfTen()
+        public void TryGetGridLineStride_ReturnsPowersOfTen()
         {
-            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(0, out LogicalScalar stride0), Is.True);
-            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(1, out LogicalScalar stride1), Is.True);
-            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(3, out LogicalScalar stride3), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(0, out Omni.Logical.Scalar stride0), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(1, out Omni.Logical.Scalar stride1), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(3, out Omni.Logical.Scalar stride3), Is.True);
             Assert.That(stride0, Is.EqualTo(Scalar("1")));
             Assert.That(stride1, Is.EqualTo(Scalar("10")));
             Assert.That(stride3, Is.EqualTo(Scalar("1000")));
 
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridLineStride(
-                    OmniEditorSpatialBoundary.MaximumGridLodExponent, out LogicalScalar maximumStride),
+                    OmniEditorSpatialBoundary.MaximumGridLodExponent, out Omni.Logical.Scalar maximumStride),
                 Is.True);
             Assert.That(maximumStride.IsZero, Is.False);
             Assert.That(maximumStride.IsNegative, Is.False);
@@ -640,37 +640,37 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryGetGridAnchorIndex_LocksThePhaseToTheOrigin()
         {
-            LogicalScalar stride = Scalar("10");
+            Omni.Logical.Scalar stride = Scalar("10");
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridAnchorIndex(
-                    Scalar("71"), stride, out LogicalScalar firstAnchor),
+                    Scalar("71"), stride, out Omni.Logical.Scalar firstAnchor),
                 Is.True);
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridAnchorIndex(
-                    Scalar("76"), stride, out LogicalScalar secondAnchor),
+                    Scalar("76"), stride, out Omni.Logical.Scalar secondAnchor),
                 Is.True);
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridAnchorIndex(
-                    Scalar("-71"), stride, out LogicalScalar negativeAnchor),
+                    Scalar("-71"), stride, out Omni.Logical.Scalar negativeAnchor),
                 Is.True);
             Assert.That(firstAnchor, Is.EqualTo(Scalar("70")));
             Assert.That(secondAnchor, Is.EqualTo(Scalar("80")));
             Assert.That(negativeAnchor, Is.EqualTo(Scalar("-70")));
 
-            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(3, out LogicalScalar largeStride), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(3, out Omni.Logical.Scalar largeStride), Is.True);
             foreach (string centerText in new[] { "0", "1", "-1", "12345", "-98765" })
             {
-                LogicalScalar center = Scalar(centerText);
+                Omni.Logical.Scalar center = Scalar(centerText);
                 Assert.That(
-                    OmniEditorSpatialBoundary.TryGetGridAnchorIndex(center, largeStride, out LogicalScalar anchor),
+                    OmniEditorSpatialBoundary.TryGetGridAnchorIndex(center, largeStride, out Omni.Logical.Scalar anchor),
                     Is.True);
                 Assert.That(OmniEditorSpatialBoundary.IsGridDecadeMultiple(anchor, largeStride), Is.True);
-                Assert.That(LogicalScalar.TrySubtract(anchor, center, out LogicalScalar difference), Is.True);
+                Assert.That(Omni.Logical.Scalar.TrySubtract(anchor, center, out Omni.Logical.Scalar difference), Is.True);
                 Assert.That(Absolute(difference) <= Scalar("500"), Is.True);
             }
 
             Assert.That(
-                OmniEditorSpatialBoundary.TryGetGridAnchorIndex(Scalar("70"), LogicalScalar.Zero, out _),
+                OmniEditorSpatialBoundary.TryGetGridAnchorIndex(Scalar("70"), Omni.Logical.Scalar.Zero, out _),
                 Is.False);
         }
 
@@ -678,7 +678,7 @@ namespace Omni.Editor.Manager.Tests
         public void TryGetGridLevelIndexSpan_GrowsWithTheLevelSoLevelsNeverLeaveGaps()
         {
             const float ratio = 2.0f;
-            LogicalScalar planeDistance = Scalar("100");
+            Omni.Logical.Scalar planeDistance = Scalar("100");
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
                     ratio, planeDistance, 0, out _),
@@ -686,16 +686,16 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
-                    ratio, planeDistance, 1, out LogicalScalar firstSpan),
+                    ratio, planeDistance, 1, out Omni.Logical.Scalar firstSpan),
                 Is.True);
             Assert.That(firstSpan, Is.EqualTo(Scalar("200")));
 
-            LogicalScalar previous = LogicalScalar.Zero;
+            Omni.Logical.Scalar previous = Omni.Logical.Scalar.Zero;
             for (int level = 1; level <= 12; level++)
             {
                 Assert.That(
                     OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
-                        ratio, planeDistance, level, out LogicalScalar span),
+                        ratio, planeDistance, level, out Omni.Logical.Scalar span),
                     Is.True);
                 Assert.That(span > previous, Is.True);
                 previous = span;
@@ -707,7 +707,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.False);
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
-                    ratio, LogicalScalar.Zero, 3, out _),
+                    ratio, Omni.Logical.Scalar.Zero, 3, out _),
                 Is.False);
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
@@ -718,7 +718,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryFindFinestGridLevel_FallsBackWhenEveryLevelIsNumericallyBroken()
         {
-            LogicalScalar planeDistance = Scalar("100");
+            Omni.Logical.Scalar planeDistance = Scalar("100");
             Assert.That(
                 OmniEditorSpatialBoundary.TryFindFinestGridLevel(
                     0.5f, planeDistance, 0, out int immediateLevel),
@@ -739,45 +739,45 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 OmniEditorSpatialBoundary.TryFindFinestGridLevel(
-                    2.0f, LogicalScalar.Zero, 0, out _),
+                    2.0f, Omni.Logical.Scalar.Zero, 0, out _),
                 Is.False);
         }
 
         [Test]
-        public void IsGridDecadeMultiple_UsesLogicalIntegerIndices()
+        public void IsGridDecadeMultiple_UsesIntegerIndices()
         {
-            LogicalScalar ten = Scalar("10");
-            Assert.IsTrue(OmniEditorSpatialBoundary.IsGridDecadeMultiple(LogicalScalar.Zero, ten));
+            Omni.Logical.Scalar ten = Scalar("10");
+            Assert.IsTrue(OmniEditorSpatialBoundary.IsGridDecadeMultiple(Omni.Logical.Scalar.Zero, ten));
             Assert.IsTrue(OmniEditorSpatialBoundary.IsGridDecadeMultiple(Scalar("-30"), ten));
             Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(Scalar("5"), ten));
 
-            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(25, out LogicalScalar coarseStride), Is.True);
-            Assert.That(LogicalScalar.TryMultiply(coarseStride, Scalar("7"), out LogicalScalar multiple), Is.True);
-            Assert.That(LogicalScalar.TryMultiply(coarseStride, Scalar("0.3"), out LogicalScalar nonMultiple), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(25, out Omni.Logical.Scalar coarseStride), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryMultiply(coarseStride, Scalar("7"), out Omni.Logical.Scalar multiple), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryMultiply(coarseStride, Scalar("0.3"), out Omni.Logical.Scalar nonMultiple), Is.True);
             Assert.IsTrue(OmniEditorSpatialBoundary.IsGridDecadeMultiple(multiple, coarseStride));
             Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(nonMultiple, coarseStride));
-            Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(ten, LogicalScalar.Zero));
+            Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(ten, Omni.Logical.Scalar.Zero));
         }
 
         [Test]
         public void TryGetGridLineIndex_ThinsSymmetricallyAndWidensCoverage()
         {
-            LogicalScalar center = Scalar("70");
-            LogicalScalar unitStride = Scalar("1");
-            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineIndex(center, 0, unitStride, out LogicalScalar centerLine), Is.True);
-            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineIndex(center, 3, unitStride, out LogicalScalar positiveLine), Is.True);
-            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineIndex(center, -3, unitStride, out LogicalScalar negativeLine), Is.True);
+            Omni.Logical.Scalar center = Scalar("70");
+            Omni.Logical.Scalar unitStride = Scalar("1");
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineIndex(center, 0, unitStride, out Omni.Logical.Scalar centerLine), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineIndex(center, 3, unitStride, out Omni.Logical.Scalar positiveLine), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineIndex(center, -3, unitStride, out Omni.Logical.Scalar negativeLine), Is.True);
             Assert.That(centerLine, Is.EqualTo(Scalar("70")));
             Assert.That(positiveLine, Is.EqualTo(Scalar("73")));
             Assert.That(negativeLine, Is.EqualTo(Scalar("67")));
 
-            LogicalScalar thinnedStride = Scalar("10");
-            var indices = new List<LogicalScalar>();
+            Omni.Logical.Scalar thinnedStride = Scalar("10");
+            var indices = new List<Omni.Logical.Scalar>();
             for (int ordinal = -3; ordinal <= 3; ordinal++)
             {
                 Assert.That(
                     OmniEditorSpatialBoundary.TryGetGridLineIndex(
-                        center, ordinal, thinnedStride, out LogicalScalar index),
+                        center, ordinal, thinnedStride, out Omni.Logical.Scalar index),
                     Is.True);
                 indices.Add(index);
             }
@@ -786,14 +786,14 @@ namespace Omni.Editor.Manager.Tests
                 new[] { Scalar("40"), Scalar("50"), Scalar("60"), Scalar("70"), Scalar("80"), Scalar("90"), Scalar("100") },
                 indices);
 
-            LogicalScalar wideStride = Scalar("1000");
+            Omni.Logical.Scalar wideStride = Scalar("1000");
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridLineIndex(
-                    LogicalScalar.Zero, 100, wideStride, out LogicalScalar farPositive),
+                    Omni.Logical.Scalar.Zero, 100, wideStride, out Omni.Logical.Scalar farPositive),
                 Is.True);
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridLineIndex(
-                    LogicalScalar.Zero, -100, wideStride, out LogicalScalar farNegative),
+                    Omni.Logical.Scalar.Zero, -100, wideStride, out Omni.Logical.Scalar farNegative),
                 Is.True);
             Assert.That(farPositive, Is.EqualTo(Scalar("100000")));
             Assert.That(farNegative, Is.EqualTo(Scalar("-100000")));
@@ -835,7 +835,7 @@ namespace Omni.Editor.Manager.Tests
                 testCamera.fieldOfView = 60.0f;
                 testCamera.orthographic = false;
                 testCamera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
-                LogicalScalar planeDistance = Scalar("250");
+                Omni.Logical.Scalar planeDistance = Scalar("250");
 
                 testCamera.transform.rotation = Quaternion.identity;
                 bool measuredA = OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
@@ -887,7 +887,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void AnalyticBasePixelSpacing_RejectsInvalidLogicalDistance()
+        public void AnalyticBasePixelSpacing_RejectsInvalidDistance()
         {
             var testCamera = new GameObject("AnalyticBasePixelSpacingInvalidTestCamera").AddComponent<Camera>();
             try
@@ -901,7 +901,7 @@ namespace Omni.Editor.Manager.Tests
                     Is.False, "カメラ無しは拒否する");
                 Assert.That(
                     OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
-                        testCamera, LogicalScalar.Zero, out _),
+                        testCamera, Omni.Logical.Scalar.Zero, out _),
                     Is.False, "距離0は拒否する");
                 Assert.That(
                     OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
@@ -919,7 +919,7 @@ namespace Omni.Editor.Manager.Tests
             var unityPosition = new Vector3(123.25f, -456.5f, 789.75f);
 
             bool converted = OmniEditorSpatialBoundary.TryCreateGridCameraPosition(
-                unityPosition, out LogicalPosition3 logicalPosition);
+                unityPosition, out Omni.Logical.Position3 logicalPosition);
 
             Assert.That(converted, Is.True);
             Assert.That(logicalPosition.TryToFloat3(out float3 renderPosition), Is.True);
@@ -929,50 +929,50 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void CameraLocalInfiniteLine_RemainsFiniteAtLogicalMaximum()
+        public void CameraLocalInfiniteLine_RemainsFiniteAtMaximum()
         {
-            var cameraPosition = new LogicalPosition3(new LogicalVector3(
-                LogicalScalar.MaxValue, LogicalScalar.Zero, LogicalScalar.Zero));
+            var cameraPosition = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                Omni.Logical.Scalar.MaxValue, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero));
 
-            bool created = OmniEditorSpatialBoundary.TryCreateCameraLocalLogicalLine(
+            bool created = OmniEditorSpatialBoundary.TryCreateCameraLocalLine(
                 cameraPosition,
                 0,
                 1,
-                LogicalScalar.Zero,
+                Omni.Logical.Scalar.Zero,
                 2,
-                out LogicalPosition3 start,
-                out LogicalPosition3 end);
+                out Omni.Logical.Position3 start,
+                out Omni.Logical.Position3 end);
 
             Assert.That(created, Is.True);
-            Assert.That(LogicalPosition3.TryDifference(end, start, out LogicalVector3 difference), Is.True);
-            Assert.That(Absolute(difference.X), Is.EqualTo(LogicalScalar.One));
+            Assert.That(Omni.Logical.Position3.TryDifference(end, start, out Omni.Logical.Vector3 difference), Is.True);
+            Assert.That(Absolute(difference.X), Is.EqualTo(Omni.Logical.Scalar.One));
         }
         [Test]
-        public void LogicalLimit_EqualsLogicalScalarMaximum()
+        public void Limit_EqualsScalarMaximum()
         {
-            Assert.That(OmniEditorSpatialBoundary.LogicalLimit, Is.EqualTo(LogicalScalar.MaxValue));
+            Assert.That(OmniEditorSpatialBoundary.Limit, Is.EqualTo(Omni.Logical.Scalar.MaxValue));
         }
 
         [Test]
-        public void TryMapLogicalPoint_OppositeLogicalLimitsAndHugeViewScale_FailsAtFloatBoundary()
+        public void TryMapPoint_OppositeLimitsAndHugeViewScale_FailsAtFloatBoundary()
         {
-            Assert.That(LogicalScalar.TryNegate(
-                OmniEditorSpatialBoundary.LogicalLimit, out LogicalScalar negativeLimit), Is.True);
-            var point = new LogicalPosition3(new LogicalVector3(
-                OmniEditorSpatialBoundary.LogicalLimit,
-                LogicalScalar.Zero,
-                LogicalScalar.Zero));
-            var camera = new LogicalPosition3(new LogicalVector3(
+            Assert.That(Omni.Logical.Scalar.TryNegate(
+                OmniEditorSpatialBoundary.Limit, out Omni.Logical.Scalar negativeLimit), Is.True);
+            var point = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                OmniEditorSpatialBoundary.Limit,
+                Omni.Logical.Scalar.Zero,
+                Omni.Logical.Scalar.Zero));
+            var camera = new Omni.Logical.Position3(new Omni.Logical.Vector3(
                 negativeLimit,
-                LogicalScalar.Zero,
-                LogicalScalar.Zero));
+                Omni.Logical.Scalar.Zero,
+                Omni.Logical.Scalar.Zero));
             var curve = new RadialSettings(
                 RadialMode.ThresholdLinearLog,
                 RadialSettings.DefaultRadialScale,
                 RadialSettings.DefaultLinearRadius,
                 float.MaxValue / (RadialSettings.DefaultRadialScale * 2.0f));
 
-            bool mapped = OmniEditorSpatialBoundary.TryMapLogicalPoint(
+            bool mapped = OmniEditorSpatialBoundary.TryMapPoint(
                 point, camera, Vector3.zero, curve, out Vector3 result);
 
             Assert.That(mapped, Is.False);
@@ -1068,11 +1068,11 @@ namespace Omni.Editor.Manager.Tests
             foreach ((string spanText, string offsetText) in new[]
                 { ("10", "0"), ("10", "6"), ("10", "10"), ("1000", "999"), ("0.5", "0.3") })
             {
-                LogicalScalar span = Scalar(spanText);
-                LogicalScalar offset = Scalar(offsetText);
+                Omni.Logical.Scalar span = Scalar(spanText);
+                Omni.Logical.Scalar offset = Scalar(offsetText);
                 Assert.That(
                     OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
-                        span, offset, out LogicalScalar halfLength),
+                        span, offset, out Omni.Logical.Scalar halfLength),
                     Is.True);
                 Assert.That(halfLength.IsNegative, Is.False);
                 Assert.That(halfLength <= span, Is.True);
@@ -1080,12 +1080,12 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
-                    Scalar("10"), Scalar("10"), out LogicalScalar rimLength),
+                    Scalar("10"), Scalar("10"), out Omni.Logical.Scalar rimLength),
                 Is.True);
-            Assert.That(rimLength, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(rimLength, Is.EqualTo(Omni.Logical.Scalar.Zero));
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
-                    LogicalScalar.Zero, LogicalScalar.Zero, out _),
+                    Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero, out _),
                 Is.False);
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
@@ -1100,12 +1100,12 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void GridRebuildMath_CompletesWithinSceneViewInteractionBudget()
         {
-            LogicalScalar span = Scalar("100");
-            LogicalScalar planeDistance = Scalar("100");
-            var offsets = new LogicalScalar[201];
+            Omni.Logical.Scalar span = Scalar("100");
+            Omni.Logical.Scalar planeDistance = Scalar("100");
+            var offsets = new Omni.Logical.Scalar[201];
             for (int line = -100; line <= 100; line++)
             {
-                Assert.That(LogicalScalar.TryFromFloat(Math.Abs(line), out offsets[line + 100]), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryFromFloat(Math.Abs(line), out offsets[line + 100]), Is.True);
             }
 
             var stopwatch = Stopwatch.StartNew();
@@ -1119,7 +1119,7 @@ namespace Omni.Editor.Manager.Tests
                 {
                     Assert.That(
                         OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
-                            span, offsets[line + 100], out LogicalScalar halfLength),
+                            span, offsets[line + 100], out Omni.Logical.Scalar halfLength),
                         Is.True);
                     Assert.That(halfLength <= span, Is.True);
                 }
@@ -1146,31 +1146,31 @@ namespace Omni.Editor.Manager.Tests
         {
             Assert.That(
                 OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
-                    Scalar("10"), Scalar("6"), out LogicalScalar halfLength),
+                    Scalar("10"), Scalar("6"), out Omni.Logical.Scalar halfLength),
                 Is.True);
             Assert.That(halfLength, Is.EqualTo(Scalar("8")));
         }
 
         [Test]
-        public void TryCreateBoundedCameraLocalLogicalLine_ReturnsSymmetricFinitePoints()
+        public void TryCreateBoundedCameraLocalLine_ReturnsSymmetricFinitePoints()
         {
-            LogicalScalar cameraX = Scalar("100");
-            var cameraPosition = new LogicalPosition3(new LogicalVector3(
-                cameraX, LogicalScalar.Zero, LogicalScalar.Zero));
-            LogicalScalar halfLength = Scalar("5");
-            LogicalScalar coordinateValue = Scalar("7");
+            Omni.Logical.Scalar cameraX = Scalar("100");
+            var cameraPosition = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                cameraX, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero));
+            Omni.Logical.Scalar halfLength = Scalar("5");
+            Omni.Logical.Scalar coordinateValue = Scalar("7");
 
-            bool created = OmniEditorSpatialBoundary.TryCreateBoundedCameraLocalLogicalLine(
-                cameraPosition, 0, 1, coordinateValue, 2, LogicalScalar.Zero, halfLength,
-                out LogicalPosition3 start, out LogicalPosition3 end);
+            bool created = OmniEditorSpatialBoundary.TryCreateBoundedCameraLocalLine(
+                cameraPosition, 0, 1, coordinateValue, 2, Omni.Logical.Scalar.Zero, halfLength,
+                out Omni.Logical.Position3 start, out Omni.Logical.Position3 end);
 
             Assert.That(created, Is.True);
             Assert.That(start.Value.X, Is.EqualTo(Scalar("95")));
             Assert.That(end.Value.X, Is.EqualTo(Scalar("105")));
             Assert.That(start.Value.Y, Is.EqualTo(Scalar("7")));
             Assert.That(end.Value.Y, Is.EqualTo(Scalar("7")));
-            Assert.That(start.Value.Z, Is.EqualTo(LogicalScalar.Zero));
-            Assert.That(end.Value.Z, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(start.Value.Z, Is.EqualTo(Omni.Logical.Scalar.Zero));
+            Assert.That(end.Value.Z, Is.EqualTo(Omni.Logical.Scalar.Zero));
         }
 
         [Test]
@@ -1346,7 +1346,7 @@ namespace Omni.Editor.Manager.Tests
             var target = new GameObject("Lock gizmo test");
             try
             {
-                LogicalTransform logical = target.AddComponent<LogicalTransform>();
+                Omni.Logical.Transform logical = target.AddComponent<Omni.Logical.Transform>();
                 {
                     //安全域内はロックしないことのテスト
                     logical.LocalPosition = Vector("1234.5", "0", "0");
@@ -1385,7 +1385,7 @@ namespace Omni.Editor.Manager.Tests
             var target = new GameObject("Hide in scene view test");
             try
             {
-                LogicalTransform logical = target.AddComponent<LogicalTransform>();
+                Omni.Logical.Transform logical = target.AddComponent<Omni.Logical.Transform>();
                 {
                     //安全域内は両モードで隠さないことのテスト
                     logical.LocalPosition = Vector("1234.5", "0", "0");
@@ -1456,22 +1456,22 @@ namespace Omni.Editor.Manager.Tests
                 camera.transform.position = new Vector3(1.0f, 2.0f, 3.0f);
 
                 Vector3 unityResult = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
-                    camera, false, in LogicalPosition3.Zero);
+                    camera, false, in Omni.Logical.Position3.Zero);
                 Assert.That(unityResult, Is.EqualTo(camera.transform.position));
 
-                LogicalScalar x = Scalar("179119");
-                LogicalScalar y = Scalar("-205335");
-                LogicalScalar z = Scalar("720514");
-                var farLogical = new LogicalPosition3(new LogicalVector3(x, y, z));
+                Omni.Logical.Scalar x = Scalar("179119");
+                Omni.Logical.Scalar y = Scalar("-205335");
+                Omni.Logical.Scalar z = Scalar("720514");
+                var far = new Omni.Logical.Position3(new Omni.Logical.Vector3(x, y, z));
                 Vector3 radialResult = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
-                    camera, true, in farLogical);
+                    camera, true, in far);
                 Assert.That(radialResult.x, Is.EqualTo(179119.0f).Within(1.0f));
                 Assert.That(radialResult.y, Is.EqualTo(-205335.0f).Within(1.0f));
                 Assert.That(radialResult.z, Is.EqualTo(720514.0f).Within(1.0f));
 
-                LogicalScalar hugeX = Scalar("1e40");
-                var huge = new LogicalPosition3(
-                    new LogicalVector3(hugeX, LogicalScalar.Zero, LogicalScalar.Zero));
+                Omni.Logical.Scalar hugeX = Scalar("1e40");
+                var huge = new Omni.Logical.Position3(
+                    new Omni.Logical.Vector3(hugeX, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero));
                 Vector3 fallbackResult = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
                     camera, true, in huge);
                 Assert.That(fallbackResult, Is.EqualTo(camera.transform.position));
@@ -1488,14 +1488,14 @@ namespace Omni.Editor.Manager.Tests
             var sceneView = ScriptableObject.CreateInstance<SceneView>();
             try
             {
-                LogicalScalar x = Scalar("179119");
-                LogicalScalar y = Scalar("-205335");
-                LogicalScalar z = Scalar("720514");
-                var farLogical = new LogicalPosition3(new LogicalVector3(x, y, z));
+                Omni.Logical.Scalar x = Scalar("179119");
+                Omni.Logical.Scalar y = Scalar("-205335");
+                Omni.Logical.Scalar z = Scalar("720514");
+                var far = new Omni.Logical.Position3(new Omni.Logical.Vector3(x, y, z));
 
                 Assert.That(
                     OmniEditorSpatialBoundary.ResolveTrueGridCameraPosition(
-                        null, true, in farLogical, out LogicalPosition3 radialResult),
+                        null, true, in far, out Omni.Logical.Position3 radialResult),
                     Is.True);
                 Assert.That(radialResult.Value.X, Is.EqualTo(x));
                 Assert.That(radialResult.Value.Y, Is.EqualTo(y));
@@ -1503,11 +1503,11 @@ namespace Omni.Editor.Manager.Tests
 
                 Assert.That(
                     OmniEditorSpatialBoundary.ResolveTrueGridCameraPosition(
-                        sceneView, false, in LogicalPosition3.Zero, out LogicalPosition3 unityResult),
+                        sceneView, false, in Omni.Logical.Position3.Zero, out Omni.Logical.Position3 unityResult),
                     Is.True);
                 Assert.That(
                     OmniEditorSpatialBoundary.TryResolveGridCameraPosition(
-                        sceneView, out LogicalPosition3 expected),
+                        sceneView, out Omni.Logical.Position3 expected),
                     Is.True);
                 Assert.That(unityResult, Is.EqualTo(expected));
             }
@@ -1547,26 +1547,26 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private static LogicalScalar Scalar(string text)
+        private static Omni.Logical.Scalar Scalar(string text)
         {
-            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar value), Is.True, text);
+            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True, text);
             return value;
         }
 
-        private static LogicalScalar Absolute(in LogicalScalar value)
+        private static Omni.Logical.Scalar Absolute(in Omni.Logical.Scalar value)
         {
             if (!value.IsNegative)
             {
                 return value;
             }
 
-            Assert.That(LogicalScalar.TryNegate(value, out LogicalScalar result), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryNegate(value, out Omni.Logical.Scalar result), Is.True);
             return result;
         }
 
-        private static LogicalVector3 Vector(string x, string y, string z)
+        private static Omni.Logical.Vector3 Vector(string x, string y, string z)
         {
-            return new LogicalVector3(Scalar(x), Scalar(y), Scalar(z));
+            return new Omni.Logical.Vector3(Scalar(x), Scalar(y), Scalar(z));
         }
     }
 }

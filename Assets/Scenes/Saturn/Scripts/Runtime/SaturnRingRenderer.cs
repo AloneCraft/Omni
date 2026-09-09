@@ -4,6 +4,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Omni;
 using Omni.BatchRendering;
+using LogicalScalar = Omni.Logical.Scalar;
+using Omni.Units;
+using System.Globalization;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -361,7 +364,7 @@ namespace Omni.Saturn
                     Allocator.Persistent,
                     NativeArrayOptions.ClearMemory);
                 this.PopulateImmutableParticleRecords(definition);
-                this.ApplyMaterialParameters(definition, 0.0);
+                this.ApplyMaterialParameters(definition, Duration.Zero);
 
                 Bounds globalBounds = this.CreateConservativeGlobalBounds(definition);
                 var configuration = new RadialBatchRendererConfiguration(
@@ -420,7 +423,7 @@ namespace Omni.Saturn
         public bool ApplyFrame(in SaturnFrameState frameState)
         {
             this.BeginFrameCounters();
-            if (!frameState.IsValid || !double.IsFinite(frameState.MissionTimeSeconds))
+            if (!frameState.IsValid)
             {
                 this.MarkMacroOnly("無効なSaturnFrameStateを受け取りました。");
                 return false;
@@ -438,7 +441,7 @@ namespace Omni.Saturn
             }
 
             this.m_LastFrameState = frameState;
-            this.ApplyMaterialParameters(this.m_Definition, frameState.MissionTimeSeconds);
+            this.ApplyMaterialParameters(this.m_Definition, frameState.MissionTime);
             this.PumpDerivedCaches();
             return this.m_BatchAdapter != null && this.m_BatchAdapter.IsReady;
         }
@@ -461,33 +464,34 @@ namespace Omni.Saturn
             this.RefreshRuntimeState();
         }
 
-        private void ApplyMaterialParameters(SaturnDemoDefinition definition, double missionTimeSeconds)
+        private void ApplyMaterialParameters(SaturnDemoDefinition definition, Duration missionTime)
         {
             if (this.m_ParticleMaterial == null || definition == null)
             {
                 return;
             }
 
-            double inverseScale = 1.0 / this.m_MetersPerRenderUnit;
-            double innerRadius = definition.Ring.InnerRadiusMeters * inverseScale;
-            double outerRadius = definition.Ring.OuterRadiusMeters * inverseScale;
-            double verticalHalfHeight = definition.Ring.VerticalHalfHeightMeters * inverseScale;
-            double gravitationalParameter = definition.GravitationalParameterMetersCubedPerSecondSquared * inverseScale * inverseScale * inverseScale;
-            if (!double.IsFinite(innerRadius) || !double.IsFinite(outerRadius) ||
-                !double.IsFinite(verticalHalfHeight) || !double.IsFinite(gravitationalParameter) ||
-                !double.IsFinite(missionTimeSeconds) || innerRadius <= 0.0 || outerRadius <= innerRadius ||
-                verticalHalfHeight < 0.0 || gravitationalParameter <= 0.0)
+            if (!LogicalScalar.TryParse(
+                    this.m_MetersPerRenderUnit.ToString("R", CultureInfo.InvariantCulture),
+                    out LogicalScalar metersPerRenderUnit) ||
+                !LogicalScalar.TryDivide(definition.Ring.InnerRadius, metersPerRenderUnit, out LogicalScalar innerFixed) ||
+                !LogicalScalar.TryDivide(definition.Ring.OuterRadius, metersPerRenderUnit, out LogicalScalar outerFixed) ||
+                !LogicalScalar.TryDivide(definition.Ring.VerticalHalfHeight, metersPerRenderUnit, out LogicalScalar heightFixed) ||
+                !TryToFloat(innerFixed, out float innerRadius) ||
+                !TryToFloat(outerFixed, out float outerRadius) ||
+                !TryToFloat(heightFixed, out float verticalHalfHeight) ||
+                !missionTime.TryToSecondsFloat(out float missionTimeSeconds) ||
+                innerRadius <= 0.0f || outerRadius <= innerRadius || verticalHalfHeight < 0.0f)
             {
                 throw new InvalidOperationException("BRG shader\u3078\u6709\u9650\u306aSaturn\u30ea\u30f3\u30b0\u5b9a\u6570\u3092\u8a2d\u5b9a\u3067\u304d\u307e\u305b\u3093\u3002");
             }
 
-            this.m_ParticleMaterial.SetFloat("_RadialBrgInnerRadius", (float)innerRadius);
-            this.m_ParticleMaterial.SetFloat("_RadialBrgOuterRadius", (float)outerRadius);
-            this.m_ParticleMaterial.SetFloat("_RadialBrgVerticalHalfHeight", (float)verticalHalfHeight);
-            this.m_ParticleMaterial.SetFloat("_RadialBrgGravitationalParameter", (float)gravitationalParameter);
+            this.m_ParticleMaterial.SetFloat("_RadialBrgInnerRadius", innerRadius);
+            this.m_ParticleMaterial.SetFloat("_RadialBrgOuterRadius", outerRadius);
+            this.m_ParticleMaterial.SetFloat("_RadialBrgVerticalHalfHeight", verticalHalfHeight);
             this.m_ParticleMaterial.SetInt("_RadialBrgSectorCount", definition.Ring.SectorCount);
-            this.m_ParticleMaterial.SetFloat("_RadialBrgParticleSizeScale", (float)inverseScale);
-            this.m_ParticleMaterial.SetFloat("_RadialBrgMissionTime", (float)missionTimeSeconds);
+            this.m_ParticleMaterial.SetFloat("_RadialBrgParticleSizeScale", 1.0f / this.m_MetersPerRenderUnit);
+            this.m_ParticleMaterial.SetFloat("_RadialBrgMissionTime", missionTimeSeconds);
         }
 
         /// <summary>
@@ -754,7 +758,7 @@ namespace Omni.Saturn
             }
 
             RadialBatchViewKey viewKey = RadialBatchViewKey.FromCamera(camera);
-            if (!viewKey.IsValid || !RadialViewRegistry.TryGetCurrent(viewKey.Value, out RadialViewSnapshot snapshot) || !snapshot.IsBatchCameraView)
+            if (!viewKey.IsValid || !RadialViewRegistry.TryGetCurrent(viewKey.Value, out Omni.Rendering.Radial.ViewSnapshot snapshot) || !snapshot.IsBatchCameraView)
             {
                 this.IncrementStaleViewContextCounters();
                 this.RemoveCameraView(in viewKey);
@@ -780,7 +784,7 @@ namespace Omni.Saturn
 
             var parameters = new SaturnMesoViewCullingParameters(
                 this.m_CullingMode,
-                this.m_LastFrameState.MissionTimeSeconds,
+                this.m_LastFrameState.MissionTime,
                 this.m_OrbitOrigin.localToWorldMatrix,
                 this.m_CullingSafetyMarginRenderUnits,
                 forceAllCandidates,
@@ -821,11 +825,19 @@ namespace Omni.Saturn
         {
             NativeArray<SaturnMesoCullingRecord> cullingRecords = this.m_ContentProvider.BeginRecordWrite();
             this.m_GpuParticleRecords[0] = default;
-            double inverseScale = 1.0 / this.m_MetersPerRenderUnit;
+            if(!LogicalScalar.TryParse(
+                    this.m_MetersPerRenderUnit.ToString("R",CultureInfo.InvariantCulture),
+                    out LogicalScalar metersPerRenderUnit)){
+                throw new InvalidOperationException("描画単位を固定小数点へ変換できません。");
+            }
+
             for (uint particleId = 0U; particleId < (uint)definition.ResidentParticleCount; particleId++)
             {
                 SaturnParticleRecord record = SaturnParticleGenerator.Generate(definition, particleId);
-                SaturnParticleState state = SaturnOrbitEvaluator.Evaluate(definition, in record, 0.0);
+                SaturnParticleState state = SaturnOrbitEvaluator.Evaluate(
+                    definition,
+                    in record,
+                    Duration.Zero);
                 if (!state.IsValid)
                 {
                     throw new InvalidOperationException("有効なSaturn粒子を初期軌道へ評価できません。");
@@ -836,12 +848,17 @@ namespace Omni.Saturn
                 float baseRadius = Mathf.Max(
                     MinimumParticleCullingRadiusRenderUnits,
                     (record.SizeMeters * 0.5f) / this.m_MetersPerRenderUnit);
+                if(!LogicalScalar.TryDivide(state.Radius,metersPerRenderUnit,out LogicalScalar radiusUnits)||
+                    !LogicalScalar.TryDivide(state.Height,metersPerRenderUnit,out LogicalScalar heightUnits)){
+                    throw new InvalidOperationException("CPUカリング値を描画単位へ変換できません。");
+                }
+
                 cullingRecords[(int)particleId] = new SaturnMesoCullingRecord
                 {
-                    RadiusRenderUnits = state.RadiusMeters * inverseScale,
-                    HeightRenderUnits = state.HeightMeters * inverseScale,
-                    InitialPhaseRadians = state.PhaseRadians,
-                    AngularVelocityRadiansPerMissionSecond = state.AngularVelocityRadiansPerSecond,
+                    RadiusRenderUnits = radiusUnits,
+                    HeightRenderUnits = heightUnits,
+                    InitialPhase = state.Phase,
+                    AngularVelocity = state.AngularVelocity,
                     BaseRadiusRenderUnits = baseRadius,
                 };
             }
@@ -849,9 +866,14 @@ namespace Omni.Saturn
 
         private Bounds CreateConservativeGlobalBounds(SaturnDemoDefinition definition)
         {
-            double outerUnits = definition.Ring.OuterRadiusMeters / this.m_MetersPerRenderUnit;
-            double heightUnits = definition.Ring.VerticalHalfHeightMeters / this.m_MetersPerRenderUnit;
-            if (!double.IsFinite(outerUnits) || !double.IsFinite(heightUnits) || outerUnits <= 0.0 || heightUnits < 0.0)
+            if(!LogicalScalar.TryParse(
+                    this.m_MetersPerRenderUnit.ToString("R",CultureInfo.InvariantCulture),
+                    out LogicalScalar metersPerRenderUnit)||
+                !LogicalScalar.TryDivide(definition.Ring.OuterRadius,metersPerRenderUnit,out LogicalScalar outerFixed)||
+                !LogicalScalar.TryDivide(definition.Ring.VerticalHalfHeight,metersPerRenderUnit,out LogicalScalar heightFixed)||
+                !TryToFloat(outerFixed,out float outerUnits)||
+                !TryToFloat(heightFixed,out float heightUnits)||
+                outerUnits<=0.0f||heightUnits<0.0f)
             {
                 throw new InvalidOperationException("Saturnリングのglobal boundsを有限な描画単位へ変換できません。");
             }
@@ -863,8 +885,8 @@ namespace Omni.Saturn
                 throw new InvalidOperationException("Saturn Meso Orbit Originのscaleが無効です。");
             }
 
-            float radialExtent = ((float)outerUnits + this.m_CullingSafetyMarginRenderUnits + MinimumParticleCullingRadiusRenderUnits) * maximumScale;
-            float verticalExtent = ((float)heightUnits + this.m_CullingSafetyMarginRenderUnits + MinimumParticleCullingRadiusRenderUnits) * maximumScale;
+            float radialExtent = (outerUnits + this.m_CullingSafetyMarginRenderUnits + MinimumParticleCullingRadiusRenderUnits) * maximumScale;
+            float verticalExtent = (heightUnits + this.m_CullingSafetyMarginRenderUnits + MinimumParticleCullingRadiusRenderUnits) * maximumScale;
             float extent = Mathf.Max(radialExtent, verticalExtent);
             Vector3 center = this.m_OrbitOrigin.TransformPoint(Vector3.zero);
             if (!IsFinite(center) || !float.IsFinite(extent) || extent <= 0.0f)
@@ -906,8 +928,19 @@ namespace Omni.Saturn
             }
 
             this.m_IsEpochFallbackActive = false;
-            double windowProgress = (frameState.MissionTimeSeconds - current.WindowStartMissionSeconds) / current.WindowMissionSeconds;
-            if (double.IsFinite(windowProgress) && windowProgress >= this.m_EpochPrefetchThreshold && this.m_EpochBuildTask == null)
+            if (Duration.TrySubtract(
+                    frameState.MissionTime,
+                    current.WindowStartMissionTime,
+                    out Duration elapsed) &&
+                TimeScale.TryParse(
+                    this.m_EpochPrefetchThreshold.ToString("R",CultureInfo.InvariantCulture),
+                    out TimeScale prefetchThreshold) &&
+                Duration.TryScale(
+                    current.WindowMissionTime,
+                    prefetchThreshold,
+                    out Duration prefetchTime) &&
+                elapsed >= prefetchTime &&
+                this.m_EpochBuildTask == null)
             {
                 this.StartEpochBuild(current.EpochKey + 1L);
             }
@@ -961,7 +994,7 @@ namespace Omni.Saturn
 
         private IReadOnlyList<uint> PrepareOmniCandidates(
             Camera camera,
-            in RadialViewSnapshot snapshot,
+            in Omni.Rendering.Radial.ViewSnapshot snapshot,
             out ulong candidateFingerprint,
             out bool forceAllCandidates)
         {
@@ -1115,7 +1148,7 @@ namespace Omni.Saturn
 
         private bool TryCreateViewHeader(
             Camera camera,
-            in RadialViewSnapshot snapshot,
+            in Omni.Rendering.Radial.ViewSnapshot snapshot,
             out RadialBrgViewHeader header)
         {
             header = default;
@@ -1344,6 +1377,15 @@ namespace Omni.Saturn
         private static bool IsFinite(Vector3 value)
         {
             return float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
+        }
+
+        private static bool TryToFloat(LogicalScalar value,out float result)
+        {
+            return float.TryParse(
+                value.ToString(),
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out result)&&float.IsFinite(result);
         }
     }
 }

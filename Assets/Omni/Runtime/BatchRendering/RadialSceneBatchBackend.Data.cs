@@ -44,7 +44,7 @@ namespace Omni.BatchRendering
                 return false;
             }
 
-            if (!UpdateLogicalResidents(nativeTransformChanged))
+            if (!UpdateResidents(nativeTransformChanged))
             {
                 return false;
             }
@@ -56,7 +56,7 @@ namespace Omni.BatchRendering
 
             m_TransformUploadResidentScratch.Clear();
             m_RadialUploadResidentScratch.Clear();
-            m_LogicalUploadResidentScratch.Clear();
+            m_UploadResidentScratch.Clear();
             m_BasisUploadResidentScratch.Clear();
             int gpuUploadResidentCount = 0;
             for (int index = 0; index < m_DirtyResidentScratch.Count; index++)
@@ -79,7 +79,7 @@ namespace Omni.BatchRendering
 
                 if ((flags & RadialSceneResidentDirtyFlags.Logical) != 0)
                 {
-                    m_LogicalUploadResidentScratch.Add(record.Handle.Slot);
+                    m_UploadResidentScratch.Add(record.Handle.Slot);
                 }
 
                 if ((flags & RadialSceneResidentDirtyFlags.Basis) != 0)
@@ -103,7 +103,7 @@ namespace Omni.BatchRendering
             {
                 fullUpload |= UploadRadialData(
                     m_RadialUploadResidentScratch,
-                    m_LogicalUploadResidentScratch,
+                    m_UploadResidentScratch,
                     m_BasisUploadResidentScratch);
             }
 
@@ -147,43 +147,43 @@ namespace Omni.BatchRendering
         }
 
         /// <summary>Logical対象だけを既存論理姿勢キャッシュから再評価します。</summary>
-        private bool UpdateLogicalResidents(bool nativeTransformChanged)
+        private bool UpdateResidents(bool nativeTransformChanged)
         {
             if (nativeTransformChanged)
             {
-                foreach (LogicalResident resident in m_LogicalResidents)
+                foreach (Resident resident in m_Residents)
                 {
                     if (m_TransformChangedResidents[resident.ResidentIndex] != 0)
                     {
-                        m_DirtyLogicalResidents.Add(resident.ResidentIndex);
+                        m_DirtyResidents.Add(resident.ResidentIndex);
                     }
                 }
             }
 
-            if (m_DirtyLogicalResidents.Count == 0)
+            if (m_DirtyResidents.Count == 0)
             {
                 return true;
             }
 
-            foreach (int residentIndex in m_DirtyLogicalResidents)
+            foreach (int residentIndex in m_DirtyResidents)
             {
-                m_LogicalPoseResolutionCount++;
+                m_PoseResolutionCount++;
                 MeshRenderer renderer =
                     residentIndex > 0 &&
-                    residentIndex < m_LogicalRendererByResident.Length
-                        ? m_LogicalRendererByResident[residentIndex]
+                    residentIndex < m_PreciseRendererByResident.Length
+                        ? m_PreciseRendererByResident[residentIndex]
                         : null;
                 if (renderer == null)
                 {
                     EnterFatalFault(
                         "Logical resident Renderer was destroyed after registration.",
                         residentIndex);
-                    m_DirtyLogicalResidents.Clear();
+                    m_DirtyResidents.Clear();
                     return false;
                 }
 
                 if (!TryResolveResidentPose(
-                        renderer, out LogicalRenderPose pose, out bool cameraFacingLabel))
+                        renderer, out Omni.Logical.RenderPose pose, out bool cameraFacingLabel))
                 {
                     EnterFatalFault(
                         $"Logical pose resolution failed for {GetHierarchyPath(renderer.transform)} " +
@@ -191,7 +191,7 @@ namespace Omni.BatchRendering
                         $"localScale={renderer.transform.localScale}, " +
                         $"lossyScale={renderer.transform.lossyScale}).",
                         residentIndex);
-                    m_DirtyLogicalResidents.Clear();
+                    m_DirtyResidents.Clear();
                     return false;
                 }
 
@@ -202,18 +202,18 @@ namespace Omni.BatchRendering
                         $"{GetHierarchyPath(renderer.transform)} " +
                         $"(scene={renderer.gameObject.scene.path}).",
                         residentIndex);
-                    m_DirtyLogicalResidents.Clear();
+                    m_DirtyResidents.Clear();
                     return false;
                 }
 
-                if (!RadialTransform.TryCreate(
-                        LogicalPosition3.Zero, in pose, out RadialTransform radial))
+                if (!Omni.Rendering.Radial.DrawTransform.TryCreate(
+                        Omni.Logical.Position3.Zero, in pose, out Omni.Rendering.Radial.DrawTransform radial))
                 {
                     EnterFatalFault(
                         $"Logical pose encoding failed for {GetHierarchyPath(renderer.transform)} " +
                         $"(scene={renderer.gameObject.scene.path}).",
                         residentIndex);
-                    m_DirtyLogicalResidents.Clear();
+                    m_DirtyResidents.Clear();
                     return false;
                 }
 
@@ -230,7 +230,7 @@ namespace Omni.BatchRendering
                     EnterFatalFault(
                         "A Logical dependency no longer has a current resident Handle.",
                         residentIndex);
-                    m_DirtyLogicalResidents.Clear();
+                    m_DirtyResidents.Clear();
                     return false;
                 }
 
@@ -242,13 +242,13 @@ namespace Omni.BatchRendering
                     flags | RadialSceneResidentDirtyFlags.Bounds);
             }
 
-            m_DirtyLogicalResidents.Clear();
+            m_DirtyResidents.Clear();
             return true;
         }
 
         private RadialSceneResidentDirtyFlags GetRadialDirtyFlags(
             int index,
-            in RadialTransform radial)
+            in Omni.Rendering.Radial.DrawTransform radial)
         {
             Vector3 relative = radial.RelativePositionMantissa;
             var nextRelative = new Vector4(relative.x, relative.y, relative.z, 0f);
@@ -283,7 +283,7 @@ namespace Omni.BatchRendering
         /// 位置だけでなくBasis・法線・精度フラグまで比較します。
         /// Scale/Rotationだけの変更を「同じ位置」と誤認してGPU更新を落とさないためです。
         /// </summary>
-        private bool RadialTransformEquals(int index, in RadialTransform radial)
+        private bool RadialTransformEquals(int index, in Omni.Rendering.Radial.DrawTransform radial)
         {
             Vector3 relative = radial.RelativePositionMantissa;
             return m_RadialTransformRelative[index] ==
@@ -302,45 +302,45 @@ namespace Omni.BatchRendering
                 m_RadialNormalRow2[index] == radial.NormalRow2;
         }
 
-        private void SubscribeLogicalChangeEvents()
+        private void SubscribeChangeEvents()
         {
-            if (m_LogicalChangeEventsSubscribed)
+            if (m_ChangeEventsSubscribed)
             {
                 return;
             }
 
-            LogicalTransform.RenderPoseChanged += OnLogicalPoseChanged;
-            LogicalTransform.RenderHierarchyChanged += OnLogicalHierarchyChanged;
-            m_LogicalChangeEventsSubscribed = true;
+            Omni.Logical.Transform.RenderPoseChanged += OnPoseChanged;
+            Omni.Logical.Transform.RenderHierarchyChanged += OnHierarchyChanged;
+            m_ChangeEventsSubscribed = true;
         }
 
-        private void UnsubscribeLogicalChangeEvents()
+        private void UnsubscribeChangeEvents()
         {
-            if (!m_LogicalChangeEventsSubscribed)
+            if (!m_ChangeEventsSubscribed)
             {
                 return;
             }
 
-            LogicalTransform.RenderPoseChanged -= OnLogicalPoseChanged;
-            LogicalTransform.RenderHierarchyChanged -= OnLogicalHierarchyChanged;
-            m_LogicalChangeEventsSubscribed = false;
+            Omni.Logical.Transform.RenderPoseChanged -= OnPoseChanged;
+            Omni.Logical.Transform.RenderHierarchyChanged -= OnHierarchyChanged;
+            m_ChangeEventsSubscribed = false;
         }
 
-        private void OnLogicalPoseChanged(LogicalTransform changed)
+        private void OnPoseChanged(Omni.Logical.Transform changed)
         {
             if (m_Disposed || changed == null)
             {
                 return;
             }
 
-            m_LogicalPoseNotificationCount++;
+            m_PoseNotificationCount++;
             ulong changedEntityId = EntityId.ToULong(changed.GetEntityId());
-            m_LastLogicalPoseNotificationEntityId = unchecked((long)changedEntityId);
-            if (!m_LogicalDependents.TryGetValue(
+            m_LastPoseNotificationEntityId = unchecked((long)changedEntityId);
+            if (!m_Dependents.TryGetValue(
                     changedEntityId,
                     out List<RadialSceneResidentHandle> residents))
             {
-                m_UnmatchedLogicalPoseNotificationCount++;
+                m_UnmatchedPoseNotificationCount++;
                 m_ResidentStateIndex.RecordDependencyLookupMiss();
                 return;
             }
@@ -353,7 +353,7 @@ namespace Omni.BatchRendering
                         out RadialSceneResidentHandle current) &&
                     current == residentHandle)
                 {
-                    m_DirtyLogicalResidents.Add(residentHandle.Slot);
+                    m_DirtyResidents.Add(residentHandle.Slot);
                     matchedCount++;
                 }
                 else
@@ -368,21 +368,21 @@ namespace Omni.BatchRendering
             }
         }
 
-        private void OnLogicalHierarchyChanged()
+        private void OnHierarchyChanged()
         {
             if (m_Disposed)
             {
                 return;
             }
 
-            foreach (LogicalResident resident in m_LogicalResidents)
+            foreach (Resident resident in m_Residents)
             {
                 if (m_ResidentStateIndex.TryGetHandleBySlot(
                         resident.Handle.Slot,
                         out RadialSceneResidentHandle current) &&
                     current == resident.Handle)
                 {
-                    m_DirtyLogicalResidents.Add(resident.ResidentIndex);
+                    m_DirtyResidents.Add(resident.ResidentIndex);
                 }
                 else
                 {
@@ -390,7 +390,7 @@ namespace Omni.BatchRendering
                 }
             }
 
-            if (m_LogicalResidents.Count > 0)
+            if (m_Residents.Count > 0)
             {
                 RadialSceneBatchRendererService.RequestResidentDataUpdate();
             }
@@ -408,7 +408,7 @@ namespace Omni.BatchRendering
             return path;
         }
 
-        private void WriteRadialTransform(int index, in RadialTransform radial)
+        private void WriteRadialTransform(int index, in Omni.Rendering.Radial.DrawTransform radial)
         {
             Vector3 relative = radial.RelativePositionMantissa;
             m_RadialTransformRelative[index] = new Vector4(relative.x, relative.y, relative.z, 0f);
@@ -585,7 +585,7 @@ namespace Omni.BatchRendering
         /// <summary>明示的解除時だけ元Renderer状態を復元します。</summary>
         private void DisposeResources(bool restoreRenderers)
         {
-            UnsubscribeLogicalChangeEvents();
+            UnsubscribeChangeEvents();
             foreach (RadialSceneBatchVisibilityRelay relay in m_VisibilityRelays)
             {
                 if (relay == null) continue;
@@ -640,13 +640,13 @@ namespace Omni.BatchRendering
             DisposeArray(ref m_TransformChanged); DisposeArray(ref m_StaticFlags);
             DisposeArray(ref m_TransformChangedResidents);
             DisposeArray(ref m_TransformResidentIndices);
-            m_LogicalResidents.Clear();
-            m_LogicalDependents.Clear();
-            m_DirtyLogicalResidents.Clear();
+            m_Residents.Clear();
+            m_Dependents.Clear();
+            m_DirtyResidents.Clear();
             m_DrawReferences.Clear();
             m_RendererByResident = Array.Empty<MeshRenderer>();
             m_MeshByResident = Array.Empty<Mesh>();
-            m_LogicalRendererByResident = Array.Empty<MeshRenderer>();
+            m_PreciseRendererByResident = Array.Empty<MeshRenderer>();
             m_VisibilityRelayByResident =
                 Array.Empty<RadialSceneBatchVisibilityRelay>();
             m_TransformIndexByResident = Array.Empty<int>();

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Omni.Core;
 using Omni.Diagnostics;
 using Omni.Editor.Diagnostics;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewOrtho;
 using Omni.Editor.SceneViewRadial;
@@ -133,11 +132,11 @@ namespace Omni.Editor.SceneViewNavigation
         /// Navigatorが論理正本を直接更新するジェスチャーを現在所有しているか返します。
         /// </summary>
         /// <remarks>
-        /// この間の<see cref="SceneViewLogicalViewportController.PivotWritePath"/>は、操作経路ではなく
+        /// この間の<see cref="Omni.Logical.SceneViewViewportController.PivotWritePath"/>は、操作経路ではなく
         /// Scene View物理proxyの表現方法です。安全域を跨いで切り替わっても、Routerは生の
         /// Unity pivot差分を吸収せず論理正本を直接更新するため、旧I5の「経路不変」監視は適用しません。
         /// </remarks>
-        internal static bool IsLogicalGestureActive(SceneView sceneView)
+        internal static bool IsGestureActive(SceneView sceneView)
         {
             return sceneView != null &&
                 States.TryGetValue(sceneView, out RouterState state) &&
@@ -152,18 +151,18 @@ namespace Omni.Editor.SceneViewNavigation
         /// 正本を戻す必要がある診断・検証のための短命なView別状態です。次のOrbit開始時、
         /// View破棄時、Domain Reload時には無効化されます。
         /// </remarks>
-        internal static bool TryGetLastCompletedOrbitLogicalRotation(
-            SceneView sceneView, out LogicalQuaternion appliedRotation)
+        internal static bool TryGetLastCompletedOrbitRotation(
+            SceneView sceneView, out Omni.Logical.Quaternion appliedRotation)
         {
-            appliedRotation = LogicalQuaternion.Identity;
+            appliedRotation = Omni.Logical.Quaternion.Identity;
             if (sceneView == null ||
                 !States.TryGetValue(sceneView, out RouterState state) ||
-                !state.HasLastCompletedOrbitLogicalRotation)
+                !state.HasLastCompletedOrbitRotation)
             {
                 return false;
             }
 
-            appliedRotation = state.LastCompletedOrbitLogicalRotation;
+            appliedRotation = state.LastCompletedOrbitRotation;
             return true;
         }
         /// <summary>Overlay表示用の直近ナビゲーション診断を返します。</summary>
@@ -243,7 +242,7 @@ namespace Omni.Editor.SceneViewNavigation
             if (current.type == EventType.ScrollWheel)
             {
                 // RMB自由飛行中のホイールは既存の速度段変更に任せる。
-                return SceneViewLogicalViewportController.IsNativeFlying(sceneView)
+                return Omni.Logical.SceneViewViewportController.IsNativeFlying(sceneView)
                     ? false
                     : TryHandleWheel(sceneView, viewState, state, current);
             }
@@ -273,8 +272,8 @@ namespace Omni.Editor.SceneViewNavigation
                 : OmniNavigationAnchorResolver.TryResolve(
                     sceneView, viewState, current.mousePosition, out anchor);
             if (!anchorResolved ||
-                !SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 startEye))
+                !Omni.Logical.SceneViewViewportController.TryGetTrackballCameraPosition(
+                    sceneView, out Omni.Logical.Position3 startEye))
             {
                 ReportFailure(
                     sceneView, state, "anchor-resolution",
@@ -307,7 +306,7 @@ namespace Omni.Editor.SceneViewNavigation
                 StartPanCameraForward = camera.transform.forward,
                 StartPanAspect = camera.aspect,
                 StartPanFieldOfView = camera.fieldOfView,
-                Curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState),
+                Curve = Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(viewState),
                 Radial = viewState.SceneViewMode == SceneViewWarpMode.Radial,
                 Observer = viewState.UseGameCameraAsWarpCenter,
                 StartViewSize = sceneView.size,
@@ -315,8 +314,8 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (gesture.Radial && gesture.Observer)
             {
-                var context = SceneViewLogicalViewportController.GetLastRenderedContext(camera);
-                if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                var context = Omni.Logical.SceneViewViewportController.GetLastRenderedContext(camera);
+                if (!Omni.Logical.WarpCameraSelection.TryResolveEffectiveRadialCenter(
                     viewState, sceneView, in context, out gesture.ObserverCenter)) return false;
             }
 
@@ -345,8 +344,8 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (kind == OmniNavigationGestureKind.Orbit)
             {
-                state.HasLastCompletedOrbitLogicalRotation = false;
-                state.LastCompletedOrbitLogicalRotation = LogicalQuaternion.Identity;
+                state.HasLastCompletedOrbitRotation = false;
+                state.LastCompletedOrbitRotation = Omni.Logical.Quaternion.Identity;
             }
 
             state.Gesture = gesture;
@@ -370,7 +369,7 @@ namespace Omni.Editor.SceneViewNavigation
                 return gesture.OrthoLogFrame.TryUnprojectGuiAtMappedDepth(
                     gesture.StartMousePosition,
                     gesture.Anchor.MappedDepth,
-                    out gesture.StartPanLogicalPoint);
+                    out gesture.StartPanPoint);
             }
 
             if (!TryCreateStartPanRay(gesture, gesture.StartMousePosition, out Ray ray))
@@ -543,17 +542,17 @@ namespace Omni.Editor.SceneViewNavigation
             Gesture gesture,
             Vector2 currentMouse)
         {
-            LogicalPosition3 desiredEye;
+            Omni.Logical.Position3 desiredEye;
             if (gesture.HasOrthoLogFrame)
             {
                 if (!gesture.OrthoLogFrame.TryUnprojectGuiAtMappedDepth(
                         currentMouse,
                         gesture.Anchor.MappedDepth,
-                        out LogicalPosition3 currentPoint) ||
-                    !LogicalPosition3.TryDifference(
-                        gesture.StartPanLogicalPoint,
+                        out Omni.Logical.Position3 currentPoint) ||
+                    !Omni.Logical.Position3.TryDifference(
+                        gesture.StartPanPoint,
                         currentPoint,
-                        out LogicalVector3 logicalDelta) ||
+                        out Omni.Logical.Vector3 logicalDelta) ||
                     !OmniNavigationMath.TryResolveAbsolutePanDestination(
                         gesture.StartEye, logicalDelta, out desiredEye))
                 {
@@ -583,9 +582,9 @@ namespace Omni.Editor.SceneViewNavigation
             // currentMouseは開始点からの総移動量なので、直前フレームへ加算してはいけません。
             // 開始時の論理Eyeから絶対位置を再構成すれば、MouseDragの分割回数に関係なく同じ位置になる。
             if (!OmniNavigationMath.TryConstrainPanToPlane(
-                    gesture.StartEye, desiredEye, gesture.StartPanCameraForward, out LogicalPosition3 planarEye)) return false;
+                    gesture.StartEye, desiredEye, gesture.StartPanCameraForward, out Omni.Logical.Position3 planarEye)) return false;
             sceneView.size = gesture.StartViewSize;
-            return SceneViewLogicalViewportController.TryMoveLogicalCamera(
+            return Omni.Logical.SceneViewViewportController.TryMoveCamera(
                     sceneView,
                     planarEye,
                     gesture.StartRotation,
@@ -605,9 +604,9 @@ namespace Omni.Editor.SceneViewNavigation
             OmniViewState viewState,
             Gesture gesture,
             Vector3 physicalDelta,
-            out LogicalPosition3 desiredEye)
+            out Omni.Logical.Position3 desiredEye)
         {
-            desiredEye = LogicalPosition3.Zero;
+            desiredEye = Omni.Logical.Position3.Zero;
             if (!IsFinite(physicalDelta))
             {
                 return false;
@@ -615,7 +614,7 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (gesture.Orthographic || !gesture.Radial)
             {
-                return TryToLogicalVector(physicalDelta, out LogicalVector3 logicalDelta) &&
+                return TryToVector(physicalDelta, out Omni.Logical.Vector3 logicalDelta) &&
                     OmniNavigationMath.TryResolveAbsolutePanDestination(
                         gesture.StartEye, logicalDelta, out desiredEye);
             }
@@ -623,31 +622,31 @@ namespace Omni.Editor.SceneViewNavigation
             var curve = gesture.Curve;
             if (gesture.Observer)
             {
-                LogicalPosition3 observerCenter = gesture.ObserverCenter;
-                if (!LogicalPosition3.TryDifference(
-                        gesture.StartEye, observerCenter, out LogicalVector3 startRelative) ||
+                Omni.Logical.Position3 observerCenter = gesture.ObserverCenter;
+                if (!Omni.Logical.Position3.TryDifference(
+                        gesture.StartEye, observerCenter, out Omni.Logical.Vector3 startRelative) ||
                     !OmniNavigationMath.TryResolveRadialPanRelative(
-                        curve, startRelative, physicalDelta, out LogicalVector3 resolvedRelative))
+                        curve, startRelative, physicalDelta, out Omni.Logical.Vector3 resolvedRelative))
                 {
                     return false;
                 }
 
-                return LogicalPosition3.TryAdd(observerCenter, resolvedRelative, out desiredEye);
+                return Omni.Logical.Position3.TryAdd(observerCenter, resolvedRelative, out desiredEye);
             }
 
-            if (!LogicalPosition3.TryDifference(
-                    gesture.Anchor.LogicalPosition, gesture.StartEye, out LogicalVector3 anchorRelative) ||
+            if (!Omni.Logical.Position3.TryDifference(
+                    gesture.Anchor.Position, gesture.StartEye, out Omni.Logical.Vector3 anchorRelative) ||
                 !OmniNavigationMath.TryResolveRadialPanRelative(
                     curve, anchorRelative, -physicalDelta,
-                    out LogicalVector3 resolvedAnchorRelative) ||
-                !LogicalVector3.TryNegate(
-                    resolvedAnchorRelative, out LogicalVector3 inverseRelative))
+                    out Omni.Logical.Vector3 resolvedAnchorRelative) ||
+                !Omni.Logical.Vector3.TryNegate(
+                    resolvedAnchorRelative, out Omni.Logical.Vector3 inverseRelative))
             {
                 return false;
             }
 
-            return LogicalPosition3.TryAdd(
-                gesture.Anchor.LogicalPosition, inverseRelative, out desiredEye);
+            return Omni.Logical.Position3.TryAdd(
+                gesture.Anchor.Position, inverseRelative, out desiredEye);
         }
 
         private static bool TryApplyOrbit(
@@ -676,22 +675,22 @@ namespace Omni.Editor.SceneViewNavigation
             TrackballOrbitTargetMode targetMode =
                 gesture.Anchor.Source == OmniNavigationAnchorSource.ActiveSelection
                     ? TrackballOrbitTargetMode.ActiveSelection
-                    : TrackballOrbitTargetMode.LogicalPivotFallback;
-            if (!SceneViewLogicalViewportController.TryApplyTrackballOrbitAroundTarget(
+                    : TrackballOrbitTargetMode.PivotFallback;
+            if (!Omni.Logical.SceneViewViewportController.TryApplyTrackballOrbitAroundTarget(
                     sceneView,
                     targetMode,
-                    gesture.Anchor.LogicalPosition,
+                    gesture.Anchor.Position,
                     gesture.StartEye,
                     gesture.StartRotation,
                     gesture.StartPivotDistance,
                     rotation,
-                    out LogicalQuaternion appliedLogicalRotation))
+                    out Omni.Logical.Quaternion appliedRotation))
             {
                 return false;
             }
 
-            gesture.LastAppliedOrbitLogicalRotation = appliedLogicalRotation;
-            gesture.HasLastAppliedOrbitLogicalRotation = true;
+            gesture.LastAppliedOrbitRotation = appliedRotation;
+            gesture.HasLastAppliedOrbitRotation = true;
             // 標準・対数Orthoは、投影後に必要な平面補正だけを行いアンカーを1px以内に戻す。
             if (sceneView.camera.orthographic &&
                 !TryCorrectOrthographicAnchor(sceneView, viewState, gesture.Anchor))
@@ -800,8 +799,8 @@ namespace Omni.Editor.SceneViewNavigation
                 bool hasFrame = OmniOrthoNavigationFrame.TryCreate(
                     sceneView, viewState, out OmniOrthoNavigationFrame frame);
                 success =
-                    SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(
-                        sceneView, out LogicalPosition3 eye) &&
+                    Omni.Logical.SceneViewViewportController.TryGetTrackballCameraPosition(
+                        sceneView, out Omni.Logical.Position3 eye) &&
                     TryApplyOrthographicZoom(
                         sceneView,
                         viewState,
@@ -815,8 +814,8 @@ namespace Omni.Editor.SceneViewNavigation
             else
             {
                 success =
-                    SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(
-                        sceneView, out LogicalPosition3 eye) &&
+                    Omni.Logical.SceneViewViewportController.TryGetTrackballCameraPosition(
+                        sceneView, out Omni.Logical.Position3 eye) &&
                     TryApplyPerspectiveApproach(
                         sceneView,
                         anchor,
@@ -844,19 +843,19 @@ namespace Omni.Editor.SceneViewNavigation
         private static bool TryApplyPerspectiveApproach(
             SceneView sceneView,
             in OmniNavigationAnchor anchor,
-            in LogicalPosition3 startEye,
+            in Omni.Logical.Position3 startEye,
             Quaternion rotation,
             double steps)
         {
             bool applied =
-                TryToLogicalVector(rotation * Vector3.back, out LogicalVector3 fallbackFocusToEye) &&
+                TryToVector(rotation * Vector3.back, out Omni.Logical.Vector3 fallbackFocusToEye) &&
                 OmniApproachDriver.TryResolveAnchoredApproachEye(
                     anchor,
                     startEye,
                     fallbackFocusToEye,
                     steps,
-                    out LogicalPosition3 desiredEye) &&
-                SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    out Omni.Logical.Position3 desiredEye) &&
+                Omni.Logical.SceneViewViewportController.TryMoveCamera(
                     sceneView,
                     desiredEye,
                     rotation,
@@ -874,7 +873,7 @@ namespace Omni.Editor.SceneViewNavigation
             SceneView sceneView,
             OmniViewState viewState,
             in OmniNavigationAnchor anchor,
-            in LogicalPosition3 startEye,
+            in Omni.Logical.Position3 startEye,
             float startSize,
             bool hasOrthoLogFrame,
             in OmniOrthoNavigationFrame orthoLogFrame,
@@ -938,7 +937,7 @@ namespace Omni.Editor.SceneViewNavigation
         private static bool TryApplyStandardOrthographicZoom(
             SceneView sceneView,
             in OmniNavigationAnchor anchor,
-            in LogicalPosition3 startEye,
+            in Omni.Logical.Position3 startEye,
             float startSize,
             float newSize)
         {
@@ -953,9 +952,9 @@ namespace Omni.Editor.SceneViewNavigation
             Vector3 physicalDelta =
                 (camera.transform.right * (x * (startSize - newSize) * camera.aspect)) +
                 (camera.transform.up * (y * (startSize - newSize)));
-            return TryToLogicalVector(physicalDelta, out LogicalVector3 logicalDelta) &&
-                LogicalPosition3.TryAdd(startEye, logicalDelta, out LogicalPosition3 desiredEye) &&
-                SceneViewLogicalViewportController.TryMoveLogicalCamera(
+            return TryToVector(physicalDelta, out Omni.Logical.Vector3 logicalDelta) &&
+                Omni.Logical.Position3.TryAdd(startEye, logicalDelta, out Omni.Logical.Position3 desiredEye) &&
+                Omni.Logical.SceneViewViewportController.TryMoveCamera(
                     sceneView,
                     desiredEye,
                     sceneView.rotation,
@@ -972,8 +971,8 @@ namespace Omni.Editor.SceneViewNavigation
         {
             Camera camera = sceneView.camera;
             if (!float.IsFinite(distanceDelta) || camera.pixelWidth <= 0 || camera.pixelHeight <= 0 ||
-                !LogicalScalar.TryFromFloat(
-                    oldDepthOffset + distanceDelta, out LogicalScalar depthOffset) ||
+                !Omni.Logical.Scalar.TryFromFloat(
+                    oldDepthOffset + distanceDelta, out Omni.Logical.Scalar depthOffset) ||
                 !OrthoWarpCameraSelection.ResolveSceneViewSettings(
                         camera,
                         viewState).TryUnmap(
@@ -983,16 +982,16 @@ namespace Omni.Editor.SceneViewNavigation
                         (0.5f - (anchor.GuiPosition.y / camera.pixelHeight)) *
                             2f * camera.orthographicSize,
                         anchor.MappedDepth),
-                    out LogicalVector3 desiredTargetLocal) ||
-                !frame.TryResolveLogicalOriginForTarget(
-                    anchor.LogicalPosition,
+                    out Omni.Logical.Vector3 desiredTargetLocal) ||
+                !frame.TryResolveOriginForTarget(
+                    anchor.Position,
                     desiredTargetLocal,
-                    out LogicalPosition3 desiredOrigin) ||
-                !LogicalVector3.TryScale(
-                    frame.LogicalForward, depthOffset, out LogicalVector3 depthVector) ||
-                !LogicalVector3.TryNegate(depthVector, out LogicalVector3 inverseDepth) ||
-                !LogicalPosition3.TryAdd(
-                    desiredOrigin, inverseDepth, out LogicalPosition3 desiredEye))
+                    out Omni.Logical.Position3 desiredOrigin) ||
+                !Omni.Logical.Vector3.TryScale(
+                    frame.PreciseForward, depthOffset, out Omni.Logical.Vector3 depthVector) ||
+                !Omni.Logical.Vector3.TryNegate(depthVector, out Omni.Logical.Vector3 inverseDepth) ||
+                !Omni.Logical.Position3.TryAdd(
+                    desiredOrigin, inverseDepth, out Omni.Logical.Position3 desiredEye))
             {
                 return false;
             }
@@ -1001,7 +1000,7 @@ namespace Omni.Editor.SceneViewNavigation
             viewState.OrthoWarpDepthOffsetInitialized = true;
             viewState.OrthoWarpLastCameraDistance = sceneView.cameraDistance;
             viewState.OrthoWarpLastWasOrthographic = true;
-            return SceneViewLogicalViewportController.TryMoveLogicalCamera(
+            return Omni.Logical.SceneViewViewportController.TryMoveCamera(
                 sceneView,
                 desiredEye,
                 sceneView.rotation,
@@ -1016,7 +1015,7 @@ namespace Omni.Editor.SceneViewNavigation
             if (!OmniNavigationProjection.TryProject(
                     sceneView,
                     viewState,
-                    anchor.LogicalPosition,
+                    anchor.Position,
                     out Vector3 _,
                     out Vector2 currentGui,
                     out float mappedDepth))
@@ -1037,12 +1036,12 @@ namespace Omni.Editor.SceneViewNavigation
                 return frame.TryUnprojectGuiAtMappedDepth(
                         anchor.GuiPosition,
                         mappedDepth,
-                        out LogicalPosition3 desiredScreenPoint) &&
-                    LogicalPosition3.TryDifference(
-                        anchor.LogicalPosition,
+                        out Omni.Logical.Position3 desiredScreenPoint) &&
+                    Omni.Logical.Position3.TryDifference(
+                        anchor.Position,
                         desiredScreenPoint,
-                        out LogicalVector3 logicalDelta) &&
-                    SceneViewLogicalViewportController.TryTranslateLogicalCamera(
+                        out Omni.Logical.Vector3 logicalDelta) &&
+                    Omni.Logical.SceneViewViewportController.TryTranslateCamera(
                         sceneView, logicalDelta,
                         preferObserverWarped: ShouldPreferObserverWarped(sceneView));
             }
@@ -1058,8 +1057,8 @@ namespace Omni.Editor.SceneViewNavigation
                     (error.x / camera.pixelWidth * 2f * camera.orthographicSize * camera.aspect)) +
                 (camera.transform.up *
                     (error.y / camera.pixelHeight * 2f * camera.orthographicSize));
-            return TryToLogicalVector(physicalDelta, out LogicalVector3 standardDelta) &&
-                SceneViewLogicalViewportController.TryTranslateLogicalCamera(
+            return TryToVector(physicalDelta, out Omni.Logical.Vector3 standardDelta) &&
+                Omni.Logical.SceneViewViewportController.TryTranslateCamera(
                     sceneView, standardDelta,
                     preferObserverWarped: ShouldPreferObserverWarped(sceneView));
         }
@@ -1115,10 +1114,10 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (gesture != null &&
                 gesture.Kind == OmniNavigationGestureKind.Orbit &&
-                gesture.HasLastAppliedOrbitLogicalRotation)
+                gesture.HasLastAppliedOrbitRotation)
             {
-                state.LastCompletedOrbitLogicalRotation = gesture.LastAppliedOrbitLogicalRotation;
-                state.HasLastCompletedOrbitLogicalRotation = true;
+                state.LastCompletedOrbitRotation = gesture.LastAppliedOrbitRotation;
+                state.HasLastCompletedOrbitRotation = true;
             }
 
             ReleaseHotControl(gesture);
@@ -1280,11 +1279,11 @@ namespace Omni.Editor.SceneViewNavigation
             }
         }
 
-        private static bool TryToLogicalVector(Vector3 value, out LogicalVector3 logical)
+        private static bool TryToVector(Vector3 value, out Omni.Logical.Vector3 logical)
         {
-            logical = LogicalVector3.Zero;
+            logical = Omni.Logical.Vector3.Zero;
             return IsFinite(value) &&
-                LogicalVector3.TryFromFloat3(
+                Omni.Logical.Vector3.TryFromFloat3(
                     new float3(value.x, value.y, value.z), out logical);
         }
 
@@ -1367,8 +1366,8 @@ namespace Omni.Editor.SceneViewNavigation
             internal double LastWheelTime;
             internal bool HasDeferredWheelAnchor;
             internal OmniNavigationAnchor DeferredWheelAnchor;
-            internal bool HasLastCompletedOrbitLogicalRotation;
-            internal LogicalQuaternion LastCompletedOrbitLogicalRotation;
+            internal bool HasLastCompletedOrbitRotation;
+            internal Omni.Logical.Quaternion LastCompletedOrbitRotation;
             internal string Diagnostic;
         }
 
@@ -1381,13 +1380,13 @@ namespace Omni.Editor.SceneViewNavigation
             internal Vector2 StartMousePosition;
             internal Vector2 AccumulatedMouseDelta;
             internal Quaternion StartRotation;
-            internal LogicalPosition3 StartEye;
+            internal Omni.Logical.Position3 StartEye;
             internal float StartPivotDistance;
             internal float StartViewSize;
             internal RadialSettings Curve;
             internal bool Radial;
             internal bool Observer;
-            internal LogicalPosition3 ObserverCenter;
+            internal Omni.Logical.Position3 ObserverCenter;
             internal float StartOrthographicSize;
             internal float ExpectedOrthographicSize;
             internal bool Orthographic;
@@ -1403,11 +1402,11 @@ namespace Omni.Editor.SceneViewNavigation
             internal OmniOrthoNavigationFrame OrthoLogFrame;
             internal Plane PanPlane;
             internal Vector3 StartPanPhysicalPoint;
-            internal LogicalPosition3 StartPanLogicalPoint;
+            internal Omni.Logical.Position3 StartPanPoint;
             internal Vector2 TrackballCenter;
             internal Vector3 StartTrackballVector;
-            internal bool HasLastAppliedOrbitLogicalRotation;
-            internal LogicalQuaternion LastAppliedOrbitLogicalRotation;
+            internal bool HasLastAppliedOrbitRotation;
+            internal Omni.Logical.Quaternion LastAppliedOrbitRotation;
         }
     }
 }

@@ -13,9 +13,9 @@ namespace Omni.Editor.State
         }
 
         /// <summary>論理Editor単位長として使える正値かを検証します。</summary>
-        internal static bool IsValidEditorUnitSize(in LogicalScalar value)
+        internal static bool IsValidEditorUnitSize(in Omni.Logical.Scalar value)
         {
-            return value > LogicalScalar.Zero;
+            return value > Omni.Logical.Scalar.Zero;
         }
     }
 }

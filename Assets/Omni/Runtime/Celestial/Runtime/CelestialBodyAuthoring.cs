@@ -4,8 +4,9 @@ using UnityEngine;
 namespace Omni.Celestial{
     /// <summary>
     /// <see cref="CelestialCatalogAsset"/>に直列化する1天体分のAuthoring値です。
-    /// 数値はfloatではなく10進文字列で保持し、Snapshot化時に<see cref="Omni.Core.LogicalScalar"/>へ
-    /// 検証付きで変換します。これによりInspectorの表示精度やカルチャ差で物理定数を失いません。
+    /// 数値はfloatではなく10進文字列で保持し、Snapshot化時に幾何量は
+    /// <see cref="Omni.Logical.Scalar"/>、質量は<see cref="Omni.Units.Mass"/>へ検証付きで
+    /// 変換します。これによりInspectorの表示精度やカルチャ差で物理定数を失いません。
     /// </summary>
     [Serializable]
     public sealed class CelestialBodyAuthoring{

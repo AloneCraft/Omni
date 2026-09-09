@@ -113,12 +113,12 @@ namespace Omni
                 return false;
             }
 
-            LogicalScalar maximumSourceDistance = LogicalScalar.Zero;
+            Omni.Logical.Scalar maximumSourceDistance = Omni.Logical.Scalar.Zero;
 
             if (includeUnwarpedCullingVolume)
             {
                 // ワープ前の実座標がそのままF内に現れる可能性（Standard=Shadingプロキシ等）。
-                if (!LogicalScalar.TryFromFloat(
+                if (!Omni.Logical.Scalar.TryFromFloat(
                         maxRealDistanceInFrustum, out maximumSourceDistance))
                 {
                     return false;
@@ -130,7 +130,7 @@ namespace Omni
             if (maxRealDistanceInFrustum > 0.0f)
             {
                 if (!RadialSettings.FromDriver(driver).TryUnmapDistance(
-                        maxRealDistanceInFrustum, out LogicalScalar unmappedMaximum) ||
+                        maxRealDistanceInFrustum, out Omni.Logical.Scalar unmappedMaximum) ||
                     unmappedMaximum.IsNegative)
                 {
                     return false;
@@ -142,11 +142,11 @@ namespace Omni
 
             // 到達距離の上限は論理 Far Clip です。MaxCullingExtent はその上に重ねる
             // float32 の安全上限で、意図を表す値ではありません（定数のコメント参照）。
-            LogicalScalar logicalFar = RadialSettings.FromDriver(driver).LogicalFarClip;
-            LogicalScalar extentLogical = maximumSourceDistance < logicalFar
+            Omni.Logical.Scalar logicalFar = RadialSettings.FromDriver(driver).FarClip;
+            Omni.Logical.Scalar extentValue = maximumSourceDistance < logicalFar
                 ? maximumSourceDistance
                 : logicalFar;
-            float extent = extentLogical.TryToFloat(out float finiteExtent)
+            float extent = extentValue.TryToFloat(out float finiteExtent)
                 ? Mathf.Clamp(
                     finiteExtent * SafetyMarginFactor,
                     MinimumCullingExtent,

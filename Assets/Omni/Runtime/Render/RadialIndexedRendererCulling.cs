@@ -171,7 +171,7 @@ namespace Omni
                 }
 
                 var state = new BindingState(in context);
-                RadialBakeEntry[] entries = context.Data.Entries;
+                Omni.Rendering.Radial.BakeEntry[] entries = context.Data.Entries;
                 int staticEntryCount = 0;
                 for (int entryIndex = 0; entryIndex < entries.Length; entryIndex++)
                 {
@@ -181,7 +181,7 @@ namespace Omni
                     }
 
                     staticEntryCount++;
-                    if (!entries[entryIndex].TryGetLogicalBounds(out LogicalAabb bakedBounds))
+                    if (!entries[entryIndex].TryGetBounds(out Omni.Logical.Aabb bakedBounds))
                     {
                         continue;
                     }
@@ -201,9 +201,9 @@ namespace Omni
                         continue;
                     }
 
-                    if (!LogicalRenderPose.TryResolve(
-                            renderer.transform, out LogicalRenderPose livePose) ||
-                        !livePose.TryGetWorldAabb(meshBounds, out LogicalAabb liveBounds) ||
+                    if (!Omni.Logical.RenderPose.TryResolve(
+                            renderer.transform, out Omni.Logical.RenderPose livePose) ||
+                        !livePose.TryGetWorldAabb(meshBounds, out Omni.Logical.Aabb liveBounds) ||
                         !liveBounds.Equals(bakedBounds))
                     {
                         // fingerprintはlive Transform/Meshの変更を含まないため、ロード時点の
@@ -259,8 +259,8 @@ namespace Omni
         /// </summary>
         internal static RadialIndexedCullingResult ApplyForCamera(
             Camera camera,
-            in LogicalPosition3 logicalWarpCenter,
-            in LogicalPosition3 logicalEye,
+            in Omni.Logical.Position3 logicalWarpCenter,
+            in Omni.Logical.Position3 logicalEye,
             Vector3 physicalCameraCenter,
             in RadialSettings settings,
             bool includeUnwarpedCullingVolume,
@@ -323,10 +323,10 @@ namespace Omni
                 }
 
                 RadialBakeBinding binding = state.Context.Binding;
-                RadialBakeData data = state.Context.Data;
-                RadialBakeEntry[] entries = data != null
+                Omni.Rendering.Radial.BakeData data = state.Context.Data;
+                Omni.Rendering.Radial.BakeEntry[] entries = data != null
                     ? data.Entries
-                    : Array.Empty<RadialBakeEntry>();
+                    : Array.Empty<Omni.Rendering.Radial.BakeEntry>();
                 for (int candidateIndex = 0;
                      candidateIndex < view.CandidateEntryIndices.Count;
                      candidateIndex++)
@@ -334,7 +334,7 @@ namespace Omni
                     int entryIndex = view.CandidateEntryIndices[candidateIndex];
                     if (entryIndex < 0 || entryIndex >= entries.Length ||
                         !entries[entryIndex].IsStatic ||
-                        !entries[entryIndex].TryGetLogicalBounds(out LogicalAabb logicalBounds))
+                        !entries[entryIndex].TryGetBounds(out Omni.Logical.Aabb logicalBounds))
                     {
                         continue;
                     }
@@ -678,7 +678,7 @@ namespace Omni
         private const float FloatRoundingUnit = 1.192092896e-7f;
         private const float MinimumDotGuard = 1.0e-6f;
 
-        private readonly LogicalPosition3 m_LogicalEye;
+        private readonly Omni.Logical.Position3 m_Eye;
         private readonly Vector3 m_LeftNormal;
         private readonly Vector3 m_RightNormal;
         private readonly Vector3 m_BottomNormal;
@@ -686,14 +686,14 @@ namespace Omni
         private readonly bool m_IsValid;
 
         private RadialSidePlaneEvaluator(
-            in LogicalPosition3 logicalEye,
+            in Omni.Logical.Position3 logicalEye,
             Vector3 leftNormal,
             Vector3 rightNormal,
             Vector3 bottomNormal,
             Vector3 topNormal,
             bool isValid)
         {
-            this.m_LogicalEye = logicalEye;
+            this.m_Eye = logicalEye;
             this.m_LeftNormal = leftNormal;
             this.m_RightNormal = rightNormal;
             this.m_BottomNormal = bottomNormal;
@@ -704,7 +704,7 @@ namespace Omni
         /// <summary>Camera投影から非割当のside-plane評価器を作ります。</summary>
         internal static bool TryCreate(
             Camera camera,
-            in LogicalPosition3 logicalEye,
+            in Omni.Logical.Position3 logicalEye,
             Plane[] frustumPlanes,
             out RadialSidePlaneEvaluator evaluator)
         {
@@ -733,7 +733,7 @@ namespace Omni
 
         /// <summary>投影解決不能時に全AABBをIndeterminateへ倒す評価器です。</summary>
         internal static RadialSidePlaneEvaluator FailOpen(
-            in LogicalPosition3 logicalEye)
+            in Omni.Logical.Position3 logicalEye)
         {
             return new RadialSidePlaneEvaluator(
                 in logicalEye,
@@ -745,11 +745,11 @@ namespace Omni
         }
 
         /// <inheritdoc />
-        public RadialBakeSpatialRelation Evaluate(in LogicalAabb bounds)
+        public RadialBakeSpatialRelation Evaluate(in Omni.Logical.Aabb bounds)
         {
             if (!this.m_IsValid ||
-                !bounds.TryGetMinimum(out LogicalPosition3 minimum) ||
-                !bounds.TryGetMaximum(out LogicalPosition3 maximum))
+                !bounds.TryGetMinimum(out Omni.Logical.Position3 minimum) ||
+                !bounds.TryGetMaximum(out Omni.Logical.Position3 maximum))
             {
                 return RadialBakeSpatialRelation.Indeterminate;
             }
@@ -770,19 +770,19 @@ namespace Omni
 
         private bool EvaluatePlane(
             Vector3 normal,
-            in LogicalPosition3 minimum,
-            in LogicalPosition3 maximum,
+            in Omni.Logical.Position3 minimum,
+            in Omni.Logical.Position3 maximum,
             ref bool indeterminate)
         {
-            LogicalVector3 minimumValue = minimum.Value;
-            LogicalVector3 maximumValue = maximum.Value;
-            var support = new LogicalPosition3(new LogicalVector3(
+            Omni.Logical.Vector3 minimumValue = minimum.Value;
+            Omni.Logical.Vector3 maximumValue = maximum.Value;
+            var support = new Omni.Logical.Position3(new Omni.Logical.Vector3(
                 normal.x >= 0.0f ? maximumValue.X : minimumValue.X,
                 normal.y >= 0.0f ? maximumValue.Y : minimumValue.Y,
                 normal.z >= 0.0f ? maximumValue.Z : minimumValue.Z));
-            if (!LogicalPosition3.TryDifference(
-                    support, this.m_LogicalEye, out LogicalVector3 relative) ||
-                !RadialTransform.TryEncodeRelativeVector(
+            if (!Omni.Logical.Position3.TryDifference(
+                    support, this.m_Eye, out Omni.Logical.Vector3 relative) ||
+                !Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(
                     in relative, out Vector3 mantissa, out float exponent) ||
                 !float.IsFinite(exponent))
             {

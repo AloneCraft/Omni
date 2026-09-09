@@ -718,17 +718,17 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SceneCullingDiagnostics_TogglesSharedStateAndReportsIt()
         {
-            bool original = Omni.OmniCullingDebug.UseCulling;
+            bool original = Omni.Logical.OmniCullingDebug.UseCulling;
             try
             {
                 string disabled = (string)m_SetSceneCullingForDiagnostics.Invoke(
                     null, new object[] { false });
-                Assert.That(Omni.OmniCullingDebug.UseCulling, Is.False);
+                Assert.That(Omni.Logical.OmniCullingDebug.UseCulling, Is.False);
                 Assert.That(disabled, Does.Contain("useCulling=False"));
 
                 string enabled = (string)m_SetSceneCullingForDiagnostics.Invoke(
                     null, new object[] { true });
-                Assert.That(Omni.OmniCullingDebug.UseCulling, Is.True);
+                Assert.That(Omni.Logical.OmniCullingDebug.UseCulling, Is.True);
                 Assert.That(enabled, Does.Contain("useCulling=True"));
             }
             finally

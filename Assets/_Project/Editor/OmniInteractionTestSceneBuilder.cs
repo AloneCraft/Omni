@@ -55,8 +55,8 @@ namespace Omni.Editor
             Material[] materials = CreateMaterials();
 
             BuildScene(0, materials, BuildStandardPrimitive, replaceLoadedStage);
-            BuildScene(1, materials, BuildLogicalNear, replaceLoadedStage);
-            BuildScene(2, materials, BuildLogicalFarRadial, replaceLoadedStage);
+            BuildScene(1, materials, BuildNear, replaceLoadedStage);
+            BuildScene(2, materials, BuildFarRadial, replaceLoadedStage);
             BuildScene(3, materials, BuildBoundaryComposition, replaceLoadedStage);
             BuildScene(4, materials, BuildCachedPopulation, replaceLoadedStage);
             BuildScene(5, materials, BuildGalaxyRepresentative, replaceLoadedStage);
@@ -127,20 +127,20 @@ namespace Omni.Editor
             CreateStandardSphere("Moon", rig, new Vector3(0, 0, 10), 2.0f, materials[0]);
         }
 
-        private static void BuildLogicalNear(
+        private static void BuildNear(
             Scene scene, Transform rig, Material[] materials)
         {
             new GameObject("Expected_Logical_NoCache").transform.SetParent(rig, false);
             CreateCamera("Main Camera", rig, new Vector3(0, 0, -10), Quaternion.identity, false);
-            CreateLogicalSphere("Moon", rig, "0", "0", "10", "2", materials[0]);
+            CreateSphere("Moon", rig, "0", "0", "10", "2", materials[0]);
         }
 
-        private static void BuildLogicalFarRadial(
+        private static void BuildFarRadial(
             Scene scene, Transform rig, Material[] materials)
         {
             new GameObject("Expected_RadialLegacy_NoCache").transform.SetParent(rig, false);
             CreateCamera("Main Camera", rig, Vector3.zero, Quaternion.identity, true);
-            CreateLogicalSphere("Moon", rig, "0", "0", "1e12", "1e9", materials[0]);
+            CreateSphere("Moon", rig, "0", "0", "1e12", "1e9", materials[0]);
         }
 
         private static void BuildBoundaryComposition(
@@ -161,13 +161,13 @@ namespace Omni.Editor
                 "UnityMoon", unityReferences.transform, new Vector3(0, 0, 20000),
                 2000.0f, materials[0]);
             unityMoon.layer = InteractionStageBoundaryLayers.UnityMoon;
-            GameObject foreground = CreateLogicalSphere(
+            GameObject foreground = CreateSphere(
                 "ForegroundProbe", rig, "-2500", "0", "5000", "1000", materials[3]);
             foreground.layer = InteractionStageBoundaryLayers.RadialForeground;
-            GameObject moon = CreateLogicalSphere(
+            GameObject moon = CreateSphere(
                 "Moon", rig, "0", "0", "20000", "2000", materials[0]);
             moon.layer = InteractionStageBoundaryLayers.RadialMoon;
-            GameObject outside = CreateLogicalSphere(
+            GameObject outside = CreateSphere(
                 "OutsideProbe", rig, "2500", "0", "-20000", "2000", materials[2]);
             outside.layer = InteractionStageBoundaryLayers.RadialOutside;
         }
@@ -177,7 +177,7 @@ namespace Omni.Editor
         {
             new GameObject("Expected_RadialLegacy_CacheEnabled").transform.SetParent(rig, false);
             CreateCamera("Main Camera", rig, Vector3.zero, Quaternion.identity, true);
-            CreateLogicalSphere("Moon", rig, "0", "0", "1e8", "1e6", materials[0]);
+            CreateSphere("Moon", rig, "0", "0", "1e8", "1e6", materials[0]);
 
             var population = new GameObject("Population");
             population.transform.SetParent(rig, false);
@@ -189,7 +189,7 @@ namespace Omni.Editor
                     string px = ((x - 3.5) * 2.5e5).ToString("R", CultureInfo.InvariantCulture);
                     string py = ((y - 3.5) * 2.5e5).ToString("R", CultureInfo.InvariantCulture);
                     string pz = (1.0e7 + index * 1.0e6).ToString("R", CultureInfo.InvariantCulture);
-                    CreateLogicalSphere(
+                    CreateSphere(
                         $"CachedBody_{index:00}", population.transform,
                         px, py, pz, "1e5", materials[index % materials.Length]);
                 }
@@ -225,7 +225,7 @@ namespace Omni.Editor
 
             for (int i = 0; i < names.Length; i++)
             {
-                CreateLogicalSphere(
+                CreateSphere(
                     names[i], lineup.transform, "0", "0", distances[i], radii[i],
                     materials[i % materials.Length]);
             }
@@ -238,7 +238,7 @@ namespace Omni.Editor
                 string px = (Math.Cos(angle) * 2.0e12).ToString("R", CultureInfo.InvariantCulture);
                 string py = (Math.Sin(angle) * 2.0e12).ToString("R", CultureInfo.InvariantCulture);
                 string pz = (2.5e12 + i * 1.0e10).ToString("R", CultureInfo.InvariantCulture);
-                CreateLogicalSphere(
+                CreateSphere(
                     $"Star_{i:00}", stars.transform, px, py, pz, "2e9", materials[4]);
             }
         }
@@ -292,7 +292,7 @@ namespace Omni.Editor
             return sphere;
         }
 
-        private static GameObject CreateLogicalSphere(
+        private static GameObject CreateSphere(
             string name,
             Transform parent,
             string x,
@@ -301,17 +301,17 @@ namespace Omni.Editor
             string diameter,
             Material material)
         {
-            EnsureLogicalAncestry(parent);
+            EnsureAncestry(parent);
             GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             sphere.name = name;
             sphere.transform.SetParent(parent, false);
             sphere.GetComponent<Renderer>().sharedMaterial = material;
-            LogicalTransform logical = sphere.AddComponent<LogicalTransform>();
-            LogicalScalar scale = Parse(diameter);
-            if (!logical.SetWorldLogical(
-                    new LogicalPosition3(new LogicalVector3(Parse(x), Parse(y), Parse(z))),
-                    LogicalQuaternion.Identity,
-                    new LogicalVector3(scale, scale, scale)))
+            Omni.Logical.Transform logical = sphere.AddComponent<Omni.Logical.Transform>();
+            Omni.Logical.Scalar scale = Parse(diameter);
+            if (!logical.SetWorld(
+                    new Omni.Logical.Position3(new Omni.Logical.Vector3(Parse(x), Parse(y), Parse(z))),
+                    Omni.Logical.Quaternion.Identity,
+                    new Omni.Logical.Vector3(scale, scale, scale)))
             {
                 throw new InvalidOperationException("Failed to set logical pose for " + name);
             }
@@ -323,17 +323,17 @@ namespace Omni.Editor
         /// LogicalTransformは祖先もLogicalであることを要求します。Editorの確認ダイアログへ
         /// 暗黙追加を委ねると自動生成が停止するため、ルートから親まで決定的に作成します。
         /// </summary>
-        private static void EnsureLogicalAncestry(Transform owner)
+        private static void EnsureAncestry(Transform owner)
         {
             if (owner == null)
             {
                 return;
             }
 
-            EnsureLogicalAncestry(owner.parent);
-            if (!owner.TryGetComponent(out LogicalTransform _))
+            EnsureAncestry(owner.parent);
+            if (!owner.TryGetComponent(out Omni.Logical.Transform _))
             {
-                owner.gameObject.AddComponent<LogicalTransform>();
+                owner.gameObject.AddComponent<Omni.Logical.Transform>();
             }
         }
 
@@ -373,9 +373,9 @@ namespace Omni.Editor
             return materials;
         }
 
-        private static LogicalScalar Parse(string value)
+        private static Omni.Logical.Scalar Parse(string value)
         {
-            if (!LogicalScalar.TryParse(value, out LogicalScalar result))
+            if (!Omni.Logical.Scalar.TryParse(value, out Omni.Logical.Scalar result))
             {
                 throw new FormatException("Invalid LogicalScalar: " + value);
             }

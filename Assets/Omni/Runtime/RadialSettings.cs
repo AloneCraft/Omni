@@ -49,13 +49,14 @@ namespace Omni
         public const float DefaultLog2ViewScale = 0f;
 
         /// <summary>論理 Far Clip の既定値です。<see cref="RadialCamera.DefaultFarClip"/>と揃えます。</summary>
-        public static readonly LogicalScalar DefaultLogicalFarClip = RadialCamera.DefaultFarClip;
+        public static readonly Omni.Logical.Scalar DefaultFarClip = RadialCamera.DefaultFarClip;
 
         [SerializeField] private RadialMode m_Mode;
         [SerializeField] private float m_RadialScale;
         [SerializeField] private float m_LinearRadius;
         [SerializeField] private float m_Log2ViewScale;
-        [SerializeField] private LogicalScalarField m_LogicalFarClip;
+        [SerializeField] [global::UnityEngine.Serialization.FormerlySerializedAs("m_LogicalFarClip")]
+private Omni.Logical.ScalarField m_FarClip;
 
         /// <summary>
         /// 各パラメータを指定して設定を生成します。無効な値は既定値へ丸められます。
@@ -69,7 +70,7 @@ namespace Omni
             float radialScale,
             float linearRadius,
             float log2ViewScale = DefaultLog2ViewScale)
-            : this(mode, radialScale, linearRadius, log2ViewScale, DefaultLogicalFarClip)
+            : this(mode, radialScale, linearRadius, log2ViewScale, DefaultFarClip)
         {
         }
 
@@ -79,13 +80,13 @@ namespace Omni
             float radialScale,
             float linearRadius,
             float log2ViewScale,
-            in LogicalScalar logicalFarClip)
+            in Omni.Logical.Scalar logicalFarClip)
         {
             m_Mode = IsDefinedMode(mode) ? mode : DefaultMode;
             m_RadialScale = IsPositiveFinite(radialScale) ? radialScale : DefaultRadialScale;
             m_LinearRadius = IsPositiveFinite(linearRadius) ? linearRadius : DefaultLinearRadius;
             m_Log2ViewScale = IsFinite(log2ViewScale) ? log2ViewScale : DefaultLog2ViewScale;
-            m_LogicalFarClip = IsPositive(logicalFarClip) ? logicalFarClip : DefaultLogicalFarClip;
+            m_FarClip = IsPositive(logicalFarClip) ? logicalFarClip : DefaultFarClip;
         }
 
         /// <summary>SceneView Radial編集の既定設定です。</summary>
@@ -122,12 +123,12 @@ namespace Omni
         /// 0以下（＝未設定）は既定値へ丸めます。
         /// </para>
         /// </summary>
-        public LogicalScalar LogicalFarClip
+        public Omni.Logical.Scalar FarClip
         {
             get
             {
-                LogicalScalar value = m_LogicalFarClip;
-                return IsPositive(value) ? value : DefaultLogicalFarClip;
+                Omni.Logical.Scalar value = m_FarClip;
+                return IsPositive(value) ? value : DefaultFarClip;
             }
         }
 
@@ -144,10 +145,10 @@ namespace Omni
         /// <param name="relativePosition">ワープ中心からの相対位置。</param>
         /// <param name="mappedPosition">写像後の相対位置。失敗時はゼロ。</param>
         /// <returns>入出力がすべて有限であればtrue。</returns>
-        public bool TryMap(in LogicalVector3 relativePosition, out float3 mappedPosition)
+        public bool TryMap(in Omni.Logical.Vector3 relativePosition, out float3 mappedPosition)
         {
             mappedPosition = float3.zero;
-            if (relativePosition == LogicalVector3.Zero)
+            if (relativePosition == Omni.Logical.Vector3.Zero)
             {
                 return true;
             }
@@ -176,9 +177,9 @@ namespace Omni
         /// <param name="mappedPosition">描画空間でのワープ中心からの相対位置。</param>
         /// <param name="relativePosition">逆写像後の相対位置。失敗時はゼロ。</param>
         /// <returns>入出力がすべて有限であればtrue。</returns>
-        public bool TryUnmap(in float3 mappedPosition, out LogicalVector3 relativePosition)
+        public bool TryUnmap(in float3 mappedPosition, out Omni.Logical.Vector3 relativePosition)
         {
-            relativePosition = LogicalVector3.Zero;
+            relativePosition = Omni.Logical.Vector3.Zero;
             if (!IsFinite(mappedPosition))
             {
                 return false;
@@ -195,14 +196,14 @@ namespace Omni
                 return true;
             }
 
-            if (!TryUnmapDistance(mappedDistance, out LogicalScalar distance) || distance.IsZero)
+            if (!TryUnmapDistance(mappedDistance, out Omni.Logical.Scalar distance) || distance.IsZero)
             {
                 return false;
             }
 
             float3 direction = mappedPosition / mappedDistance;
-            return LogicalVector3.TryFromFloat3(direction, out LogicalVector3 logicalDirection) &&
-                LogicalVector3.TryScale(logicalDirection, distance, out relativePosition);
+            return Omni.Logical.Vector3.TryFromFloat3(direction, out Omni.Logical.Vector3 logicalDirection) &&
+                Omni.Logical.Vector3.TryScale(logicalDirection, distance, out relativePosition);
         }
 
         /// <summary>
@@ -212,7 +213,7 @@ namespace Omni
         /// <param name="distance">ワープ中心からの非負で有限な距離。</param>
         /// <param name="mappedDistance">写像後の距離（符号付き）。失敗時は0。</param>
         /// <returns>写像に成功した場合はtrue。</returns>
-        public bool TryMapDistance(in LogicalScalar distance, out float mappedDistance)
+        public bool TryMapDistance(in Omni.Logical.Scalar distance, out float mappedDistance)
         {
             mappedDistance = 0f;
             if (distance.IsNegative)
@@ -237,9 +238,9 @@ namespace Omni
         /// <param name="mappedDistance">非負で有限な描画距離。</param>
         /// <param name="distance">逆写像後の論理距離。失敗時は入力値のまま。</param>
         /// <returns>逆写像に成功した場合はtrue。</returns>
-        public bool TryUnmapDistance(float mappedDistance, out LogicalScalar distance)
+        public bool TryUnmapDistance(float mappedDistance, out Omni.Logical.Scalar distance)
         {
-            distance = LogicalScalar.Zero;
+            distance = Omni.Logical.Scalar.Zero;
             if (!IsFinite(mappedDistance) || mappedDistance < 0f)
             {
                 return false;
@@ -267,13 +268,13 @@ namespace Omni
         /// <param name="log2Scale">等方スケール倍率のlog2。失敗時は0。</param>
         /// <returns>写像と倍率の算出に成功した場合はtrue。</returns>
         public bool TryProject(
-            in LogicalVector3 relativePosition,
+            in Omni.Logical.Vector3 relativePosition,
             out float3 mappedPosition,
             out float log2Scale)
         {
             mappedPosition = float3.zero;
             log2Scale = OriginLog2Scale;
-            if (relativePosition == LogicalVector3.Zero)
+            if (relativePosition == Omni.Logical.Vector3.Zero)
             {
                 return IsFinite(log2Scale);
             }
@@ -305,7 +306,7 @@ namespace Omni
         /// <param name="distance">ワープ中心からの非負で有限な距離。</param>
         /// <param name="log2Scale">有限なスケール倍率のlog2。失敗時は0。</param>
         /// <returns>算出に成功した場合はtrue。</returns>
-        public bool TryGetLog2Scale(in LogicalScalar distance, out float log2Scale)
+        public bool TryGetLog2Scale(in Omni.Logical.Scalar distance, out float log2Scale)
         {
             log2Scale = OriginLog2Scale;
             if (distance.IsNegative)
@@ -344,8 +345,8 @@ namespace Omni
             float renderNear = driver.TryGetComponent(out Camera camera) && camera.nearClipPlane > 0f
                 ? camera.nearClipPlane
                 : 0.3f;
-            if (!LogicalScalar.TryFromFloat(renderNear, out LogicalScalar renderNearLogical) ||
-                !TryScaleByLog2(renderNearLogical, -Log2ViewScale, out LogicalScalar logicalNear) ||
+            if (!Omni.Logical.Scalar.TryFromFloat(renderNear, out Omni.Logical.Scalar nearValue) ||
+                !TryScaleByLog2(nearValue, -Log2ViewScale, out Omni.Logical.Scalar logicalNear) ||
                 !IsPositive(logicalNear))
             {
                 return false;
@@ -356,7 +357,7 @@ namespace Omni
             driver.octaveStep = RadialScale;
             driver.linearRadius = LinearRadius;
             driver.nearClip = logicalNear;
-            driver.farClip = LogicalFarClip;
+            driver.farClip = FarClip;
             return true;
         }
 
@@ -382,7 +383,7 @@ namespace Omni
         }
 
         /// <summary>正のLogical値のlog2をraw指数から求めます。</summary>
-        internal static bool TryGetLog2(in LogicalScalar value, out float log2Value)
+        internal static bool TryGetLog2(in Omni.Logical.Scalar value, out float log2Value)
         {
             log2Value = 0f;
             if (!IsPositive(value))
@@ -391,22 +392,22 @@ namespace Omni
             }
 
             int highestBit;
-            using (OmniPerformanceMarkers.LogicalGetLog2HighestBit.Auto())
+            using (OmniPerformanceMarkers.GetLog2HighestBit.Auto())
             {
-                highestBit = LogicalBitUtility.HighestSetBitPosition(value.Raw);
+                highestBit = Omni.Logical.BitUtility.HighestSetBitPosition(value.Raw);
             }
-            int exponent = highestBit - LogicalScalar.FractionalBits;
-            LogicalScalar normalized;
-            using (OmniPerformanceMarkers.LogicalGetLog2Scale.Auto())
+            int exponent = highestBit - Omni.Logical.Scalar.FractionalBits;
+            Omni.Logical.Scalar normalized;
+            using (OmniPerformanceMarkers.GetLog2Scale.Auto())
             {
-                if (!LogicalScalar.TryScaleByPowerOfTwo(value, -exponent, out normalized))
+                if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(value, -exponent, out normalized))
                 {
                     return false;
                 }
             }
 
             float normalizedFloat;
-            using (OmniPerformanceMarkers.LogicalGetLog2Convert.Auto())
+            using (OmniPerformanceMarkers.GetLog2Convert.Auto())
             {
                 if (!normalized.TryToFloat(out normalizedFloat) ||
                     !IsPositiveFinite(normalizedFloat))
@@ -416,7 +417,7 @@ namespace Omni
             }
 
             float candidate;
-            using (OmniPerformanceMarkers.LogicalGetLog2Finish.Auto())
+            using (OmniPerformanceMarkers.GetLog2Finish.Auto())
             {
                 candidate = exponent + Log2(normalizedFloat);
                 if (!IsFinite(candidate))
@@ -433,11 +434,11 @@ namespace Omni
         /// Logical値へ2の実数冪を掛けます。整数部はraw shift、端数部だけfloat設定値を使います。
         /// </summary>
         internal static bool TryScaleByLog2(
-            in LogicalScalar value,
+            in Omni.Logical.Scalar value,
             float log2Scale,
-            out LogicalScalar result)
+            out Omni.Logical.Scalar result)
         {
-            result = LogicalScalar.Zero;
+            result = Omni.Logical.Scalar.Zero;
             if (!IsFinite(log2Scale))
             {
                 return false;
@@ -452,20 +453,20 @@ namespace Omni
             int integerPart = (int)integerPartFloat;
             float fractionalPart = log2Scale - integerPartFloat;
             float factorFloat = Mathf.Pow(2f, fractionalPart);
-            if (!LogicalScalar.TryFromFloat(factorFloat, out LogicalScalar factor))
+            if (!Omni.Logical.Scalar.TryFromFloat(factorFloat, out Omni.Logical.Scalar factor))
             {
                 return false;
             }
 
             if (integerPart < 0)
             {
-                return LogicalScalar.TryScaleByPowerOfTwo(
-                        value, integerPart, out LogicalScalar scaled) &&
-                    LogicalScalar.TryMultiply(scaled, factor, out result);
+                return Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                        value, integerPart, out Omni.Logical.Scalar scaled) &&
+                    Omni.Logical.Scalar.TryMultiply(scaled, factor, out result);
             }
 
-            return LogicalScalar.TryMultiply(value, factor, out LogicalScalar multiplied) &&
-                LogicalScalar.TryScaleByPowerOfTwo(multiplied, integerPart, out result);
+            return Omni.Logical.Scalar.TryMultiply(value, factor, out Omni.Logical.Scalar multiplied) &&
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(multiplied, integerPart, out result);
         }
 
         /// <summary>log2距離をM-insideカーブへ通します。Near計算も同じ正本を使います。</summary>
@@ -514,7 +515,7 @@ namespace Omni
                 RadialScale.Equals(other.RadialScale) &&
                 LinearRadius.Equals(other.LinearRadius) &&
                 Log2ViewScale.Equals(other.Log2ViewScale) &&
-                LogicalFarClip.Equals(other.LogicalFarClip);
+                FarClip.Equals(other.FarClip);
         }
 
         /// <inheritdoc />
@@ -526,7 +527,7 @@ namespace Omni
         /// <inheritdoc />
         public override int GetHashCode()
         {
-            return HashCode.Combine(Mode, RadialScale, LinearRadius, Log2ViewScale, LogicalFarClip);
+            return HashCode.Combine(Mode, RadialScale, LinearRadius, Log2ViewScale, FarClip);
         }
 
         /// <inheritdoc />
@@ -579,9 +580,9 @@ namespace Omni
 
         private static bool TryCreatePositiveFromLog2(
             float log2Value,
-            out LogicalScalar value)
+            out Omni.Logical.Scalar value)
         {
-            value = LogicalScalar.Zero;
+            value = Omni.Logical.Scalar.Zero;
             if (!IsFinite(log2Value))
             {
                 return false;
@@ -595,13 +596,13 @@ namespace Omni
 
             int exponent = (int)exponentFloat;
             float mantissaFloat = Mathf.Pow(2f, log2Value - exponentFloat);
-            return LogicalScalar.TryFromFloat(
-                    mantissaFloat, out LogicalScalar mantissa) &&
-                LogicalScalar.TryScaleByPowerOfTwo(mantissa, exponent, out value);
+            return Omni.Logical.Scalar.TryFromFloat(
+                    mantissaFloat, out Omni.Logical.Scalar mantissa) &&
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(mantissa, exponent, out value);
         }
 
         private static bool TryGetDirectionAndLog2Length(
-            in LogicalVector3 value,
+            in Omni.Logical.Vector3 value,
             out float3 direction,
             out float log2Length)
         {
@@ -620,12 +621,12 @@ namespace Omni
                 return true;
             }
 
-            if (!LogicalScalar.TryScaleByPowerOfTwo(
-                    value.X, -commonExponent, out LogicalScalar x) ||
-                !LogicalScalar.TryScaleByPowerOfTwo(
-                    value.Y, -commonExponent, out LogicalScalar y) ||
-                !LogicalScalar.TryScaleByPowerOfTwo(
-                    value.Z, -commonExponent, out LogicalScalar z) ||
+            if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    value.X, -commonExponent, out Omni.Logical.Scalar x) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    value.Y, -commonExponent, out Omni.Logical.Scalar y) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    value.Z, -commonExponent, out Omni.Logical.Scalar z) ||
                 !x.TryToFloat(out float xf) ||
                 !y.TryToFloat(out float yf) ||
                 !z.TryToFloat(out float zf))
@@ -646,7 +647,7 @@ namespace Omni
         }
 
         private static bool TryGetComponentExponent(
-            in LogicalScalar value,
+            in Omni.Logical.Scalar value,
             out int exponent)
         {
             exponent = int.MinValue;
@@ -655,11 +656,11 @@ namespace Omni
                 return true;
             }
 
-            LogicalScalar magnitude = value;
+            Omni.Logical.Scalar magnitude = value;
             int compensation = 0;
-            if (value.Raw.Equals(LogicalIntRaw.MinValue))
+            if (value.Raw.Equals(Omni.Logical.IntRaw.MinValue))
             {
-                if (!LogicalScalar.TryScaleByPowerOfTwo(value, -1, out magnitude))
+                if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(value, -1, out magnitude))
                 {
                     return false;
                 }
@@ -668,13 +669,13 @@ namespace Omni
             }
 
             if (magnitude.IsNegative &&
-                !LogicalScalar.TryNegate(magnitude, out magnitude))
+                !Omni.Logical.Scalar.TryNegate(magnitude, out magnitude))
             {
                 return false;
             }
 
-            exponent = LogicalBitUtility.HighestSetBitPosition(magnitude.Raw) -
-                LogicalScalar.FractionalBits + compensation;
+            exponent = Omni.Logical.BitUtility.HighestSetBitPosition(magnitude.Raw) -
+                Omni.Logical.Scalar.FractionalBits + compensation;
             return true;
         }
 
@@ -754,7 +755,7 @@ namespace Omni
             return Mathf.Log(value) * InverseNaturalLogOfTwo;
         }
 
-        private static bool IsPositive(in LogicalScalar value)
+        private static bool IsPositive(in Omni.Logical.Scalar value)
         {
             // ゼロとの大小比較は不要です。IL2CPP Development Playerでは
             // LogicalScalar.CompareTo経路がGC.Alloc sampleを発生させるため、固定小数の

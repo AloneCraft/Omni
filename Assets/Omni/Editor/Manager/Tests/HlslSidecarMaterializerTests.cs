@@ -57,7 +57,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void DestinationPathFor_MirrorsFullLogicalPath()
+        public void DestinationPathFor_MirrorsFullPath()
         {
             string dest = HlslSidecarMaterializer.DestinationPathFor(LitForwardPassPath);
             Assert.AreEqual("Assets/Omni/Generated/Hlsl/" + LitForwardPassPath, dest);

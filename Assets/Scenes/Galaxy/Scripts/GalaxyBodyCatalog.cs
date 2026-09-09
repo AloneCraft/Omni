@@ -31,7 +31,7 @@ namespace Omni.Galaxy{
         }
 
         /// <summary>共有カタログの赤道直径（メートル）です。</summary>
-        public LogicalScalar DiameterMeters{
+        public Omni.Logical.Scalar DiameterMeters{
             get{
                 return this.Celestial.Physical.DiameterMeters;
             }
@@ -96,9 +96,9 @@ namespace Omni.Galaxy{
         }
 
         /// <summary>共有物理直径から導出した半径（メートル）です。</summary>
-        public LogicalScalar RadiusMeters{
+        public Omni.Logical.Scalar RadiusMeters{
             get{
-                if(!this.Celestial.Physical.TryGetRadiusMeters(out LogicalScalar radius)){
+                if(!this.Celestial.Physical.TryGetRadiusMeters(out Omni.Logical.Scalar radius)){
                     throw new InvalidOperationException($"天体半径をLogical型で計算できません: {this.Key}");
                 }
 
@@ -124,16 +124,16 @@ namespace Omni.Galaxy{
         }
 
         /// <summary>土星環の内縁半径（メートル）を既存Saturn Authoringから取得します。</summary>
-        public static LogicalScalar SaturnRingInnerRadiusMeters{
+        public static Omni.Logical.Scalar SaturnRingInnerRadiusMeters{
             get{
-                return ToLogicalMeters(SaturnRingSnapshotProvider.GetSnapshotOrThrow().InnerRadiusMeters,"土星環内縁");
+                return SaturnRingSnapshotProvider.GetSnapshotOrThrow().InnerRadius;
             }
         }
 
         /// <summary>土星環の外縁半径（メートル）を既存Saturn Authoringから取得します。</summary>
-        public static LogicalScalar SaturnRingOuterRadiusMeters{
+        public static Omni.Logical.Scalar SaturnRingOuterRadiusMeters{
             get{
-                return ToLogicalMeters(SaturnRingSnapshotProvider.GetSnapshotOrThrow().OuterRadiusMeters,"土星環外縁");
+                return SaturnRingSnapshotProvider.GetSnapshotOrThrow().OuterRadius;
             }
         }
 
@@ -152,14 +152,14 @@ namespace Omni.Galaxy{
         }
 
         /// <summary>月の共有軌道レコードに定義した地球からの軌道長半径です。</summary>
-        public static LogicalScalar EarthMoonDistanceMeters{
+        public static Omni.Logical.Scalar EarthMoonDistanceMeters{
             get{
                 return GetOrbitDistanceOrThrow("Moon","Earth");
             }
         }
 
         /// <summary>地球の共有軌道レコードに定義した太陽からの軌道長半径です。</summary>
-        public static LogicalScalar SunEarthDistanceMeters{
+        public static Omni.Logical.Scalar SunEarthDistanceMeters{
             get{
                 return GetOrbitDistanceOrThrow("Earth","Sun");
             }
@@ -230,7 +230,7 @@ namespace Omni.Galaxy{
             return string.CompareOrdinal(left.Key,right.Key);
         }
 
-        private static LogicalScalar GetOrbitDistanceOrThrow(string bodyKey,string expectedCenterKey){
+        private static Omni.Logical.Scalar GetOrbitDistanceOrThrow(string bodyKey,string expectedCenterKey){
             CelestialBodySnapshot body=Get(bodyKey).Celestial;
             if(!body.Orbit.IsDefined||!string.Equals(body.Orbit.CentralBodyKey,expectedCenterKey,StringComparison.Ordinal)){
                 throw new InvalidOperationException($"共有CelestialCatalogの{bodyKey}軌道が{expectedCenterKey}中心として定義されていません。");
@@ -239,17 +239,17 @@ namespace Omni.Galaxy{
             return body.Orbit.SemiMajorAxisMeters;
         }
 
-        private static LogicalScalar ToLogicalMeters(double meters,string label){
+        private static Omni.Logical.Scalar ToMeters(double meters,string label){
             string text=meters.ToString("R",CultureInfo.InvariantCulture);
-            if(!LogicalScalar.TryParse(text,out LogicalScalar value)||value<=LogicalScalar.Zero){
+            if(!Omni.Logical.Scalar.TryParse(text,out Omni.Logical.Scalar value)||value<=Omni.Logical.Scalar.Zero){
                 throw new InvalidOperationException($"{label}をLogical型へ変換できません: {text}");
             }
 
             return value;
         }
 
-        private static float DivideToDimensionlessFloat(in LogicalScalar numerator,in LogicalScalar denominator){
-            if(!LogicalScalar.TryDivide(numerator,denominator,out LogicalScalar ratio)||!ratio.TryToFloat(out float value)){
+        private static float DivideToDimensionlessFloat(in Omni.Logical.Scalar numerator,in Omni.Logical.Scalar denominator){
+            if(!Omni.Logical.Scalar.TryDivide(numerator,denominator,out Omni.Logical.Scalar ratio)||!ratio.TryToFloat(out float value)){
                 throw new InvalidOperationException("Logical比をfloat境界へ変換できません。");
             }
 

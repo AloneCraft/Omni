@@ -75,8 +75,8 @@ namespace Omni.Galaxy{
         /// Logical距離を対数2空間で補間します。端点はraw一致で保持し、中間だけを
         /// 倍精度の対数境界で評価してLogicalScalarへ無損失変換します。
         /// </summary>
-        public static bool TryLerpDistanceLog2(in LogicalScalar fromDistance,in LogicalScalar toDistance,float t,out LogicalScalar result){
-            result=LogicalScalar.Zero;
+        public static bool TryLerpDistanceLog2(in Omni.Logical.Scalar fromDistance,in Omni.Logical.Scalar toDistance,float t,out Omni.Logical.Scalar result){
+            result=Omni.Logical.Scalar.Zero;
             return GalaxyLogDistanceCurve.TryCreate(
                     fromDistance,toDistance,out GalaxyLogDistanceCurve curve)&&
                 curve.TryEvaluate(t,out result);
@@ -105,8 +105,8 @@ namespace Omni.Galaxy{
         /// <param name="yawDegrees">方位角(度)。</param>
         /// <param name="pitchDegrees">仰角(度)。±90度付近も安全です。</param>
         /// <param name="result">Logicalな単位方向。変換・正規化に失敗した場合はゼロです。</param>
-        public static bool TryDirectionFromYawPitch(float yawDegrees,float pitchDegrees,out LogicalVector3 result){
-            result=LogicalVector3.Zero;
+        public static bool TryDirectionFromYawPitch(float yawDegrees,float pitchDegrees,out Omni.Logical.Vector3 result){
+            result=Omni.Logical.Vector3.Zero;
             float yaw=yawDegrees*Mathf.Deg2Rad;
             float pitch=Mathf.Clamp(pitchDegrees,-89.9f,89.9f)*Mathf.Deg2Rad;
             float cosPitch=Mathf.Cos(pitch);
@@ -114,8 +114,8 @@ namespace Omni.Galaxy{
                 cosPitch*Mathf.Sin(yaw),
                 Mathf.Sin(pitch),
                 cosPitch*Mathf.Cos(yaw));
-            return LogicalVector3.TryFromFloat3(unityBoundaryDirection,out LogicalVector3 unnormalized)&&
-                LogicalVector3.TryNormalize(unnormalized,out result);
+            return Omni.Logical.Vector3.TryFromFloat3(unityBoundaryDirection,out Omni.Logical.Vector3 unnormalized)&&
+                Omni.Logical.Vector3.TryNormalize(unnormalized,out result);
         }
 
         /// <summary>
@@ -160,15 +160,15 @@ namespace Omni.Galaxy{
     /// 正本は端点のLogical値であり、キャッシュ一致判定もraw値だけで行います。
     /// </summary>
     internal readonly struct GalaxyLogDistanceCurve{
-        private readonly LogicalScalar m_From;
-        private readonly LogicalScalar m_To;
+        private readonly Omni.Logical.Scalar m_From;
+        private readonly Omni.Logical.Scalar m_To;
         private readonly double m_FromLog2;
         private readonly double m_ToLog2;
         private readonly bool m_UsesLogSpace;
         private readonly bool m_IsValid;
 
         private GalaxyLogDistanceCurve(
-            in LogicalScalar from,in LogicalScalar to,
+            in Omni.Logical.Scalar from,in Omni.Logical.Scalar to,
             double fromLog2,double toLog2,bool usesLogSpace){
             this.m_From=from;
             this.m_To=to;
@@ -178,14 +178,14 @@ namespace Omni.Galaxy{
             this.m_IsValid=true;
         }
 
-        internal bool Matches(in LogicalScalar from,in LogicalScalar to){
+        internal bool Matches(in Omni.Logical.Scalar from,in Omni.Logical.Scalar to){
             return this.m_IsValid&&this.m_From==from&&this.m_To==to;
         }
 
         internal static bool TryCreate(
-            in LogicalScalar from,in LogicalScalar to,out GalaxyLogDistanceCurve curve){
+            in Omni.Logical.Scalar from,in Omni.Logical.Scalar to,out GalaxyLogDistanceCurve curve){
             curve=default;
-            if(from<=LogicalScalar.Zero||to<=LogicalScalar.Zero){
+            if(from<=Omni.Logical.Scalar.Zero||to<=Omni.Logical.Scalar.Zero){
                 curve=new GalaxyLogDistanceCurve(from,to,0.0,0.0,false);
                 return true;
             }
@@ -203,8 +203,8 @@ namespace Omni.Galaxy{
             return true;
         }
 
-        internal bool TryEvaluate(float t,out LogicalScalar result){
-            result=LogicalScalar.Zero;
+        internal bool TryEvaluate(float t,out Omni.Logical.Scalar result){
+            result=Omni.Logical.Scalar.Zero;
             if(!this.m_IsValid||float.IsNaN(t)||t<0.0f||t>1.0f){
                 return false;
             }
@@ -220,14 +220,14 @@ namespace Omni.Galaxy{
             }
 
             if(!this.m_UsesLogSpace){
-                return LogicalScalar.TryFromFloat(t,out LogicalScalar logicalT)&&
-                    LogicalScalar.TryLerp(this.m_From,this.m_To,logicalT,out result);
+                return Omni.Logical.Scalar.TryFromFloat(t,out Omni.Logical.Scalar logicalT)&&
+                    Omni.Logical.Scalar.TryLerp(this.m_From,this.m_To,logicalT,out result);
             }
 
             double logValue=this.m_FromLog2+
                 ((this.m_ToLog2-this.m_FromLog2)*(double)t);
             double value=Math.Pow(2.0,logValue);
-            return LogicalScalar.TryFromDouble(value,out result);
+            return Omni.Logical.Scalar.TryFromDouble(value,out result);
         }
     }
 }

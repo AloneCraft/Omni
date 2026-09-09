@@ -269,12 +269,12 @@ namespace Omni.Editor.Manager
         /// <summary>
         /// テキスト変換だけを行います（ファイル入出力なし）。テストからも使います。
         /// </summary>
-        internal static OmniShaderPatcher.PatchResult PatchText(string sourceText, string srcLogicalPath)
+        internal static OmniShaderPatcher.PatchResult PatchText(string sourceText, string srcPath)
         {
             return OmniShaderPatcher.Patch(
                 sourceText,
-                srcLogicalPath,
-                GetUniqueShaderName(srcLogicalPath),
+                srcPath,
+                GetUniqueShaderName(srcPath),
                 new UnityShaderFileSystem(),
                 RadialPipelineProfile.Universal);
         }

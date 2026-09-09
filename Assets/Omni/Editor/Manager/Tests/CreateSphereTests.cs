@@ -50,7 +50,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void FloatCreateSphere_GeneratesExpectedFloatTransformsWithoutLogicalTransform()
+        public void FloatCreateSphere_GeneratesExpectedFloatTransformsWithoutTransform()
         {
             Component generator = CreateGenerator("FloatCreateSphere", 3, false);
 
@@ -62,28 +62,28 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void LogicalCreateSphere_GeneratesFiftyLogicalTransforms()
+        public void CreateSphere_GeneratesFiftyTransforms()
         {
             Component generator = CreateGenerator("LogicalCreateSphere", 50, true);
 
             Assert.That(m_Root.transform.childCount, Is.EqualTo(50));
-            Assert.That(LogicalScalar.TryParse("0.0009765625", out LogicalScalar diameter), Is.True);
-            Assert.That(LogicalScalar.TryParse("3", out LogicalScalar distance), Is.True);
-            Assert.That(LogicalScalar.TryParse("1.5", out LogicalScalar gapFactor), Is.True);
-            Assert.That(LogicalScalar.TryParse("2", out LogicalScalar growthRatio), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse("0.0009765625", out Omni.Logical.Scalar diameter), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse("3", out Omni.Logical.Scalar distance), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse("1.5", out Omni.Logical.Scalar gapFactor), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse("2", out Omni.Logical.Scalar growthRatio), Is.True);
 
             for (int index = 0; index < m_Root.transform.childCount; index++)
             {
                 Transform child = m_Root.transform.GetChild(index);
-                LogicalTransform logicalTransform = child.GetComponent<LogicalTransform>();
+                Omni.Logical.Transform logicalTransform = child.GetComponent<Omni.Logical.Transform>();
 
                 Assert.That(logicalTransform, Is.Not.Null, $"Sphere {index} にLogicalTransformがありません。");
-                Assert.That(child.GetComponents<LogicalTransform>(), Has.Length.EqualTo(1));
-                Assert.That(logicalTransform.LocalPosition, Is.EqualTo(new LogicalVector3(
-                    LogicalScalar.Zero, LogicalScalar.Zero, distance)));
-                Assert.That(logicalTransform.LocalRotation, Is.EqualTo(LogicalQuaternion.Identity));
+                Assert.That(child.GetComponents<Omni.Logical.Transform>(), Has.Length.EqualTo(1));
+                Assert.That(logicalTransform.LocalPosition, Is.EqualTo(new Omni.Logical.Vector3(
+                    Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero, distance)));
+                Assert.That(logicalTransform.LocalRotation, Is.EqualTo(Omni.Logical.Quaternion.Identity));
                 Assert.That(logicalTransform.LocalScale, Is.EqualTo(
-                    new LogicalVector3(diameter, diameter, diameter)));
+                    new Omni.Logical.Vector3(diameter, diameter, diameter)));
                 Assert.That(child.name, Is.EqualTo($"直径{diameter.ToString()}m,距離{distance.ToString()}m"));
 
                 if (index == m_Root.transform.childCount - 1)
@@ -91,30 +91,30 @@ namespace Omni.Editor.Manager.Tests
                     continue;
                 }
 
-                Assert.That(LogicalScalar.TryMultiply(diameter, gapFactor, out LogicalScalar gap), Is.True);
-                Assert.That(LogicalScalar.TryAdd(distance, gap, out distance), Is.True);
-                Assert.That(LogicalScalar.TryMultiply(diameter, growthRatio, out diameter), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryMultiply(diameter, gapFactor, out Omni.Logical.Scalar gap), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryAdd(distance, gap, out distance), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryMultiply(diameter, growthRatio, out diameter), Is.True);
             }
 
             Regenerate(generator);
             Assert.That(m_Root.transform.childCount, Is.EqualTo(50));
             for (int index = 0; index < m_Root.transform.childCount; index++)
             {
-                Assert.That(m_Root.transform.GetChild(index).GetComponents<LogicalTransform>(), Has.Length.EqualTo(1));
+                Assert.That(m_Root.transform.GetChild(index).GetComponents<Omni.Logical.Transform>(), Has.Length.EqualTo(1));
             }
         }
 
         [Test]
-        public void CreateShpere_UsesLogicalGenerationForLogicalRootAndIsIdempotent()
+        public void CreateShpere_UsesGenerationForRootAndIsIdempotent()
         {
             Component generator = CreateGenerator("CreateShpere", 4, true);
 
             Assert.That(m_Root.transform.childCount, Is.EqualTo(4));
-            AssertLogicalChildren(4);
+            AssertChildren(4);
 
             Regenerate(generator);
             Assert.That(m_Root.transform.childCount, Is.EqualTo(4));
-            AssertLogicalChildren(4);
+            AssertChildren(4);
         }
 
         [Test]
@@ -125,7 +125,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(m_Root.transform.childCount, Is.EqualTo(4));
             for (int index = 0; index < m_Root.transform.childCount; index++)
             {
-                Assert.That(m_Root.transform.GetChild(index).GetComponent<LogicalTransform>(), Is.Null);
+                Assert.That(m_Root.transform.GetChild(index).GetComponent<Omni.Logical.Transform>(), Is.Null);
             }
 
             Assert.That(generator, Is.Not.Null);
@@ -165,28 +165,28 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void LogicalCreateSphere_GapZero_TouchesRegardlessOfGrowthRatio()
+        public void CreateSphere_GapZero_TouchesRegardlessOfGrowthRatio()
         {
             Component generator = CreateGenerator("LogicalCreateSphere", 4, true);
             SetNumericLikeField(generator, "GrowthRatio", 3f);
             SetNumericLikeField(generator, "Gap", 0f);
             Regenerate(generator);
 
-            AssertLogicalChildrenTouch(m_Root.transform);
+            AssertChildrenTouch(m_Root.transform);
         }
 
         [Test]
-        public void LogicalCreateSphere_GapOne_AddsFullDiameterSpacing()
+        public void CreateSphere_GapOne_AddsFullDiameterSpacing()
         {
             Component generator = CreateGenerator("LogicalCreateSphere", 3, true);
             SetNumericLikeField(generator, "Gap", 1f);
             Regenerate(generator);
 
-            AssertLogicalSpacing(m_Root.transform, ParseLogical("1"));
+            AssertSpacing(m_Root.transform, Parse("1"));
         }
 
         [Test]
-        public void LogicalCreateSphere_Gap_DoesNotChangeRootRotation()
+        public void CreateSphere_Gap_DoesNotChangeRootRotation()
         {
             Component generator = CreateGenerator("LogicalCreateSphere", 2, true);
             Quaternion zeroGapRotation = m_Root.transform.localRotation;
@@ -203,7 +203,7 @@ namespace Omni.Editor.Manager.Tests
             Component logicalGenerator = CreateGenerator("CreateShpere", 3, true);
             SetNumericLikeField(logicalGenerator, "Gap", 1f);
             Regenerate(logicalGenerator);
-            AssertLogicalSpacing(m_Root.transform, ParseLogical("1"));
+            AssertSpacing(m_Root.transform, Parse("1"));
 
             UnityEngine.Object.DestroyImmediate(m_Root);
 
@@ -214,11 +214,11 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void FloatCreateSphere_RefusesLogicalRootWithoutChangingExistingChildren()
+        public void FloatCreateSphere_RefusesRootWithoutChangingExistingChildren()
         {
             m_Root = new GameObject("Logical Float Rejection Root");
             m_Root.SetActive(false);
-            m_Root.AddComponent<LogicalTransform>();
+            m_Root.AddComponent<Omni.Logical.Transform>();
             GameObject existingChild = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             existingChild.transform.SetParent(m_Root.transform, false);
             m_Root.SetActive(true);
@@ -227,11 +227,11 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(m_Root.transform.childCount, Is.EqualTo(1));
             Assert.That(m_Root.transform.GetChild(0).gameObject, Is.SameAs(existingChild));
-            Assert.That(existingChild.GetComponent<LogicalTransform>(), Is.Null);
+            Assert.That(existingChild.GetComponent<Omni.Logical.Transform>(), Is.Null);
         }
 
         [Test]
-        public void Migration_LogicalLegacy_ReplacesWithLogicalCreateSphereAndPreservesSettings()
+        public void Migration_Legacy_ReplacesWithCreateSphereAndPreservesSettings()
         {
             Component legacy = CreateGenerator("CreateShpere", 4, true);
             m_Material = CreateTestMaterial();
@@ -245,7 +245,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(GetCount(concrete), Is.EqualTo(4));
             Assert.That(GetMaterial(concrete), Is.SameAs(m_Material));
             Assert.That(m_Root.transform.childCount, Is.EqualTo(4));
-            AssertLogicalChildren(4);
+            AssertChildren(4);
         }
 
         [Test]
@@ -262,13 +262,13 @@ namespace Omni.Editor.Manager.Tests
             AssertFloatSphere(m_Root.transform.GetChild(0), 0.001f, 3f);
         }
 
-        private Component CreateGenerator(string typeName, int count, bool addLogicalTransform)
+        private Component CreateGenerator(string typeName, int count, bool addTransform)
         {
             m_Root = new GameObject(typeName + " Root");
             m_Root.SetActive(false);
-            if (addLogicalTransform)
+            if (addTransform)
             {
-                m_Root.AddComponent<LogicalTransform>();
+                m_Root.AddComponent<Omni.Logical.Transform>();
             }
 
             Component generator = m_Root.AddComponent(FindGeneratorType(typeName));
@@ -300,17 +300,17 @@ namespace Omni.Editor.Manager.Tests
             return m_SpherePrefab;
         }
 
-        private void AssertLogicalChildren(int expectedCount)
+        private void AssertChildren(int expectedCount)
         {
             for (int index = 0; index < expectedCount; index++)
             {
-                Assert.That(m_Root.transform.GetChild(index).GetComponents<LogicalTransform>(), Has.Length.EqualTo(1));
+                Assert.That(m_Root.transform.GetChild(index).GetComponents<Omni.Logical.Transform>(), Has.Length.EqualTo(1));
             }
         }
 
         private static void AssertFloatSphere(Transform child, float diameter, float distance)
         {
-            Assert.That(child.GetComponent<LogicalTransform>(), Is.Null);
+            Assert.That(child.GetComponent<Omni.Logical.Transform>(), Is.Null);
             Assert.That(child.localPosition, Is.EqualTo(new Vector3(0f, 0f, distance)));
             Assert.That(child.localRotation, Is.EqualTo(Quaternion.identity));
             Assert.That(child.localScale, Is.EqualTo(Vector3.one * diameter));
@@ -338,35 +338,35 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private static void AssertLogicalChildrenTouch(Transform root)
+        private static void AssertChildrenTouch(Transform root)
         {
-            AssertLogicalSpacing(root, LogicalScalar.Zero);
+            AssertSpacing(root, Omni.Logical.Scalar.Zero);
         }
 
-        private static void AssertLogicalSpacing(Transform root, in LogicalScalar gap)
+        private static void AssertSpacing(Transform root, in Omni.Logical.Scalar gap)
         {
-            LogicalScalar half = ParseLogical("0.5");
+            Omni.Logical.Scalar half = Parse("0.5");
             for (int index = 0; index < root.childCount - 1; index++)
             {
-                LogicalTransform current = root.GetChild(index).GetComponent<LogicalTransform>();
-                LogicalTransform next = root.GetChild(index + 1).GetComponent<LogicalTransform>();
-                LogicalScalar diameter = current.LocalScale.X;
-                LogicalScalar nextDiameter = next.LocalScale.X;
-                Assert.That(LogicalScalar.TryDivide(nextDiameter, diameter, out LogicalScalar growthRatio), Is.True);
-                Assert.That(LogicalScalar.TryAdd(LogicalScalar.One, growthRatio, out LogicalScalar onePlusGrowth), Is.True);
-                Assert.That(LogicalScalar.TryMultiply(onePlusGrowth, half, out LogicalScalar contactFactor), Is.True);
-                Assert.That(LogicalScalar.TryAdd(contactFactor, gap, out LogicalScalar distanceFactor), Is.True);
-                Assert.That(LogicalScalar.TryMultiply(diameter, distanceFactor, out LogicalScalar expectedDistance), Is.True);
-                Assert.That(LogicalScalar.TrySubtract(
-                    next.LocalPosition.Z, current.LocalPosition.Z, out LogicalScalar actualDistance), Is.True);
+                Omni.Logical.Transform current = root.GetChild(index).GetComponent<Omni.Logical.Transform>();
+                Omni.Logical.Transform next = root.GetChild(index + 1).GetComponent<Omni.Logical.Transform>();
+                Omni.Logical.Scalar diameter = current.LocalScale.X;
+                Omni.Logical.Scalar nextDiameter = next.LocalScale.X;
+                Assert.That(Omni.Logical.Scalar.TryDivide(nextDiameter, diameter, out Omni.Logical.Scalar growthRatio), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryAdd(Omni.Logical.Scalar.One, growthRatio, out Omni.Logical.Scalar onePlusGrowth), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryMultiply(onePlusGrowth, half, out Omni.Logical.Scalar contactFactor), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryAdd(contactFactor, gap, out Omni.Logical.Scalar distanceFactor), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryMultiply(diameter, distanceFactor, out Omni.Logical.Scalar expectedDistance), Is.True);
+                Assert.That(Omni.Logical.Scalar.TrySubtract(
+                    next.LocalPosition.Z, current.LocalPosition.Z, out Omni.Logical.Scalar actualDistance), Is.True);
                 Assert.That(actualDistance, Is.EqualTo(expectedDistance),
                     $"{index}番目と{index + 1}番目の球の間隔が想定と異なります。");
             }
         }
 
-        private static LogicalScalar ParseLogical(string text)
+        private static Omni.Logical.Scalar Parse(string text)
         {
-            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar value), Is.True,
+            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True,
                 $"LogicalScalarとして解析できません: {text}");
             return value;
         }
@@ -436,9 +436,9 @@ namespace Omni.Editor.Manager.Tests
                 return;
             }
 
-            if (field.FieldType == typeof(LogicalScalarField))
+            if (field.FieldType == typeof(Omni.Logical.ScalarField))
             {
-                field.SetValue(generator, LogicalScalarField.FromString(
+                field.SetValue(generator, Omni.Logical.ScalarField.FromString(
                     value.ToString("0.0###############", System.Globalization.CultureInfo.InvariantCulture)));
                 return;
             }

@@ -1,5 +1,4 @@
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewOrtho;
 using Omni.Editor.State;
 using Unity.Mathematics;
@@ -19,14 +18,14 @@ namespace Omni.Editor.SceneViewNavigation
     internal readonly struct OmniOrthoNavigationFrame
     {
         internal readonly Camera Camera;
-        internal readonly LogicalPosition3 LogicalWarpOrigin;
+        internal readonly Omni.Logical.Position3 WarpOrigin;
         internal readonly Vector3 PhysicalWarpOrigin;
         internal readonly Vector3 Right;
         internal readonly Vector3 Up;
         internal readonly Vector3 Forward;
-        internal readonly LogicalVector3 LogicalRight;
-        internal readonly LogicalVector3 LogicalUp;
-        internal readonly LogicalVector3 LogicalForward;
+        internal readonly Omni.Logical.Vector3 PreciseRight;
+        internal readonly Omni.Logical.Vector3 PreciseUp;
+        internal readonly Omni.Logical.Vector3 PreciseForward;
         internal readonly OrthographicViewSettings Settings;
         internal readonly float ViewHalfWidth;
         internal readonly float ViewHalfHeight;
@@ -35,14 +34,14 @@ namespace Omni.Editor.SceneViewNavigation
 
         private OmniOrthoNavigationFrame(
             Camera camera,
-            in LogicalPosition3 logicalWarpOrigin,
+            in Omni.Logical.Position3 logicalWarpOrigin,
             Vector3 physicalWarpOrigin,
             Vector3 right,
             Vector3 up,
             Vector3 forward,
-            in LogicalVector3 logicalRight,
-            in LogicalVector3 logicalUp,
-            in LogicalVector3 logicalForward,
+            in Omni.Logical.Vector3 logicalRight,
+            in Omni.Logical.Vector3 logicalUp,
+            in Omni.Logical.Vector3 logicalForward,
             in OrthographicViewSettings settings,
             float viewHalfWidth,
             float viewHalfHeight,
@@ -50,14 +49,14 @@ namespace Omni.Editor.SceneViewNavigation
             int pixelHeight)
         {
             Camera = camera;
-            LogicalWarpOrigin = logicalWarpOrigin;
+            WarpOrigin = logicalWarpOrigin;
             PhysicalWarpOrigin = physicalWarpOrigin;
             Right = right;
             Up = up;
             Forward = forward;
-            LogicalRight = logicalRight;
-            LogicalUp = logicalUp;
-            LogicalForward = logicalForward;
+            PreciseRight = logicalRight;
+            PreciseUp = logicalUp;
+            PreciseForward = logicalForward;
             Settings = settings;
             ViewHalfWidth = viewHalfWidth;
             ViewHalfHeight = viewHalfHeight;
@@ -83,8 +82,8 @@ namespace Omni.Editor.SceneViewNavigation
             if (!float.IsFinite(halfWidth) || !float.IsFinite(halfHeight) ||
                 !(halfWidth > 0f) || !(halfHeight > 0f) ||
                 camera.pixelWidth <= 0 || camera.pixelHeight <= 0 ||
-                !OrthoWarpCameraSelection.TryResolveLogicalWarpOrigin(
-                    sceneView, state, out LogicalPosition3 logicalOrigin))
+                !OrthoWarpCameraSelection.TryResolveWarpOrigin(
+                    sceneView, state, out Omni.Logical.Position3 logicalOrigin))
             {
                 return false;
             }
@@ -93,12 +92,12 @@ namespace Omni.Editor.SceneViewNavigation
             Vector3 up = camera.transform.up;
             Vector3 forward = camera.transform.forward;
             if (!IsFinite(right) || !IsFinite(up) || !IsFinite(forward) ||
-                !LogicalVector3.TryFromFloat3(
-                    new float3(right.x, right.y, right.z), out LogicalVector3 logicalRight) ||
-                !LogicalVector3.TryFromFloat3(
-                    new float3(up.x, up.y, up.z), out LogicalVector3 logicalUp) ||
-                !LogicalVector3.TryFromFloat3(
-                    new float3(forward.x, forward.y, forward.z), out LogicalVector3 logicalForward))
+                !Omni.Logical.Vector3.TryFromFloat3(
+                    new float3(right.x, right.y, right.z), out Omni.Logical.Vector3 logicalRight) ||
+                !Omni.Logical.Vector3.TryFromFloat3(
+                    new float3(up.x, up.y, up.z), out Omni.Logical.Vector3 logicalUp) ||
+                !Omni.Logical.Vector3.TryFromFloat3(
+                    new float3(forward.x, forward.y, forward.z), out Omni.Logical.Vector3 logicalForward))
             {
                 return false;
             }
@@ -123,7 +122,7 @@ namespace Omni.Editor.SceneViewNavigation
 
         /// <summary>Logical位置を、プレビューと同じ表示位置およびGUI位置へ写します。</summary>
         internal bool TryProject(
-            in LogicalPosition3 logicalPosition,
+            in Omni.Logical.Position3 logicalPosition,
             out Vector3 physicalPosition,
             out Vector2 guiPosition,
             out float mappedDepth)
@@ -132,7 +131,7 @@ namespace Omni.Editor.SceneViewNavigation
             guiPosition = Vector2.zero;
             mappedDepth = 0f;
             if (Camera == null ||
-                !TryGetLogicalCameraLocal(logicalPosition, out LogicalVector3 logicalLocal) ||
+                !TryGetCameraLocal(logicalPosition, out Omni.Logical.Vector3 logicalLocal) ||
                 !Settings.TryMap(logicalLocal, out Vector3 mapped) ||
                 !IsFinite(mapped))
             {
@@ -159,9 +158,9 @@ namespace Omni.Editor.SceneViewNavigation
         internal bool TryUnprojectGuiAtMappedDepth(
             Vector2 guiPosition,
             float mappedDepth,
-            out LogicalPosition3 logicalPosition)
+            out Omni.Logical.Position3 logicalPosition)
         {
-            logicalPosition = LogicalPosition3.Zero;
+            logicalPosition = Omni.Logical.Position3.Zero;
             if (!IsFinite(guiPosition) || !float.IsFinite(mappedDepth) ||
                 PixelWidth <= 0 || PixelHeight <= 0 ||
                 !(ViewHalfWidth > 0f) || !(ViewHalfHeight > 0f))
@@ -175,67 +174,67 @@ namespace Omni.Editor.SceneViewNavigation
                 normalizedX * ViewHalfWidth,
                 normalizedY * ViewHalfHeight,
                 mappedDepth);
-            return Settings.TryUnmap(mappedLocal, out LogicalVector3 local) &&
-                TryCameraLocalToLogicalPosition(local, out logicalPosition);
+            return Settings.TryUnmap(mappedLocal, out Omni.Logical.Vector3 local) &&
+                TryCameraLocalToPosition(local, out logicalPosition);
         }
 
         /// <summary>Logical位置をこのFrameのカメラローカル座標へ変換します。</summary>
-        internal bool TryGetLogicalCameraLocal(
-            in LogicalPosition3 logicalPosition,
-            out LogicalVector3 local)
+        internal bool TryGetCameraLocal(
+            in Omni.Logical.Position3 logicalPosition,
+            out Omni.Logical.Vector3 local)
         {
-            local = LogicalVector3.Zero;
-            return LogicalPosition3.TryDifference(
-                    logicalPosition, LogicalWarpOrigin, out LogicalVector3 relative) &&
-                LogicalVector3.TryDot(relative, LogicalRight, out LogicalScalar x) &&
-                LogicalVector3.TryDot(relative, LogicalUp, out LogicalScalar y) &&
-                LogicalVector3.TryDot(relative, LogicalForward, out LogicalScalar z) &&
-                TryCreateLogicalVector(x, y, z, out local);
+            local = Omni.Logical.Vector3.Zero;
+            return Omni.Logical.Position3.TryDifference(
+                    logicalPosition, WarpOrigin, out Omni.Logical.Vector3 relative) &&
+                Omni.Logical.Vector3.TryDot(relative, PreciseRight, out Omni.Logical.Scalar x) &&
+                Omni.Logical.Vector3.TryDot(relative, PreciseUp, out Omni.Logical.Scalar y) &&
+                Omni.Logical.Vector3.TryDot(relative, PreciseForward, out Omni.Logical.Scalar z) &&
+                TryCreateVector(x, y, z, out local);
         }
 
         /// <summary>カメラローカルLogical座標をワールドLogical位置へ変換します。</summary>
-        internal bool TryCameraLocalToLogicalPosition(
-            in LogicalVector3 local,
-            out LogicalPosition3 logicalPosition)
+        internal bool TryCameraLocalToPosition(
+            in Omni.Logical.Vector3 local,
+            out Omni.Logical.Position3 logicalPosition)
         {
-            logicalPosition = LogicalPosition3.Zero;
-            return TryCameraLocalToLogicalVector(local, out LogicalVector3 world) &&
-                LogicalPosition3.TryAdd(LogicalWarpOrigin, world, out logicalPosition);
+            logicalPosition = Omni.Logical.Position3.Zero;
+            return TryCameraLocalToVector(local, out Omni.Logical.Vector3 world) &&
+                Omni.Logical.Position3.TryAdd(WarpOrigin, world, out logicalPosition);
         }
 
         /// <summary>
         /// 指定した対象を指定のカメラローカルLogical位置へ置くためのWarp原点を解きます。
         /// </summary>
-        internal bool TryResolveLogicalOriginForTarget(
-            in LogicalPosition3 target,
-            in LogicalVector3 targetCameraLocal,
-            out LogicalPosition3 logicalOrigin)
+        internal bool TryResolveOriginForTarget(
+            in Omni.Logical.Position3 target,
+            in Omni.Logical.Vector3 targetCameraLocal,
+            out Omni.Logical.Position3 logicalOrigin)
         {
-            logicalOrigin = LogicalPosition3.Zero;
-            return TryCameraLocalToLogicalVector(targetCameraLocal, out LogicalVector3 world) &&
-                LogicalVector3.TryNegate(world, out LogicalVector3 inverse) &&
-                LogicalPosition3.TryAdd(target, inverse, out logicalOrigin);
+            logicalOrigin = Omni.Logical.Position3.Zero;
+            return TryCameraLocalToVector(targetCameraLocal, out Omni.Logical.Vector3 world) &&
+                Omni.Logical.Vector3.TryNegate(world, out Omni.Logical.Vector3 inverse) &&
+                Omni.Logical.Position3.TryAdd(target, inverse, out logicalOrigin);
         }
 
-        private bool TryCameraLocalToLogicalVector(
-            in LogicalVector3 local,
-            out LogicalVector3 world)
+        private bool TryCameraLocalToVector(
+            in Omni.Logical.Vector3 local,
+            out Omni.Logical.Vector3 world)
         {
-            world = LogicalVector3.Zero;
-            return LogicalVector3.TryScale(LogicalRight, local.X, out LogicalVector3 x) &&
-                LogicalVector3.TryScale(LogicalUp, local.Y, out LogicalVector3 y) &&
-                LogicalVector3.TryScale(LogicalForward, local.Z, out LogicalVector3 z) &&
-                LogicalVector3.TryAdd(x, y, out LogicalVector3 xy) &&
-                LogicalVector3.TryAdd(xy, z, out world);
+            world = Omni.Logical.Vector3.Zero;
+            return Omni.Logical.Vector3.TryScale(PreciseRight, local.X, out Omni.Logical.Vector3 x) &&
+                Omni.Logical.Vector3.TryScale(PreciseUp, local.Y, out Omni.Logical.Vector3 y) &&
+                Omni.Logical.Vector3.TryScale(PreciseForward, local.Z, out Omni.Logical.Vector3 z) &&
+                Omni.Logical.Vector3.TryAdd(x, y, out Omni.Logical.Vector3 xy) &&
+                Omni.Logical.Vector3.TryAdd(xy, z, out world);
         }
 
-        private static bool TryCreateLogicalVector(
-            in LogicalScalar x,
-            in LogicalScalar y,
-            in LogicalScalar z,
-            out LogicalVector3 value)
+        private static bool TryCreateVector(
+            in Omni.Logical.Scalar x,
+            in Omni.Logical.Scalar y,
+            in Omni.Logical.Scalar z,
+            out Omni.Logical.Vector3 value)
         {
-            value = new LogicalVector3(x, y, z);
+            value = new Omni.Logical.Vector3(x, y, z);
             return true;
         }
 

@@ -2,6 +2,9 @@ using System;
 using UnityEngine;
 using Omni.Celestial;
 using Omni.Localization;
+using Omni.Logical;
+using Omni.Units;
+using System.Globalization;
 
 namespace Omni.Saturn{
     /// <summary>
@@ -14,31 +17,31 @@ namespace Omni.Saturn{
     /// </summary>
     [CreateAssetMenu(fileName="SaturnRingDefinition",menuName="Omni/Saturn/Ring Definition")]
     public sealed class SaturnRingDefinitionAsset:ScriptableObject,ISaturnRingDefinitionSource{
-        [SerializeField]private double m_InnerRadiusMeters=74658000.0;
-        [SerializeField]private double m_OuterRadiusMeters=136780000.0;
-        [SerializeField]private double m_VerticalHalfHeightMeters=5000.0;
+        [SerializeField]private string m_InnerRadiusMeters="74658000";
+        [SerializeField]private string m_OuterRadiusMeters="136780000";
+        [SerializeField]private string m_VerticalHalfHeightMeters="5000";
         [SerializeField]private int m_AngularCellCount=2048;
         [SerializeField]private int m_SectorCount=1024;
-        [SerializeField]private double m_MaximumAngularVelocityRadiansPerSecond=0.000325;
+        [SerializeField]private string m_MaximumAngularVelocityRadiansPerSecond="0.000325";
 
         /// <summary>リング内縁半径（m）です。</summary>
         public double InnerRadiusMeters{
             get{
-                return this.m_InnerRadiusMeters;
+                return ParseDouble(this.m_InnerRadiusMeters);
             }
         }
 
         /// <summary>リング外縁半径（m）です。</summary>
         public double OuterRadiusMeters{
             get{
-                return this.m_OuterRadiusMeters;
+                return ParseDouble(this.m_OuterRadiusMeters);
             }
         }
 
         /// <summary>リング平面からの最大高さ（m）です。</summary>
         public double VerticalHalfHeightMeters{
             get{
-                return this.m_VerticalHalfHeightMeters;
+                return ParseDouble(this.m_VerticalHalfHeightMeters);
             }
         }
 
@@ -59,7 +62,7 @@ namespace Omni.Saturn{
         /// <summary>時間窓の安全性を導く最大角速度（rad/mission秒）です。</summary>
         public double MaximumAngularVelocityRadiansPerSecond{
             get{
-                return this.m_MaximumAngularVelocityRadiansPerSecond;
+                return ParseDouble(this.m_MaximumAngularVelocityRadiansPerSecond);
             }
         }
 
@@ -70,12 +73,15 @@ namespace Omni.Saturn{
         /// <param name="error">失敗時の日本語エラー。成功時は空文字。</param>
         /// <returns>内外縁と厚みが物理的に有効な場合はtrue。</returns>
         public bool TryCreateSnapshot(out SaturnRingSnapshot snapshot,out string error){
-            return SaturnRingSnapshot.TryCreate(
-                this.m_InnerRadiusMeters,
-                this.m_OuterRadiusMeters,
-                this.m_VerticalHalfHeightMeters,
-                out snapshot,
-                out error);
+            snapshot=default;
+            if(!Scalar.TryParse(this.m_InnerRadiusMeters,out Scalar inner)||
+                !Scalar.TryParse(this.m_OuterRadiusMeters,out Scalar outer)||
+                !Scalar.TryParse(this.m_VerticalHalfHeightMeters,out Scalar height)){
+                error=OmniL10n.Tr("The Saturn ring fixed-point authoring values are invalid.");
+                return false;
+            }
+
+            return SaturnRingSnapshot.TryCreate(inner,outer,height,out snapshot,out error);
         }
 
         /// <summary>
@@ -86,19 +92,25 @@ namespace Omni.Saturn{
         /// <returns>変換に成功した場合はtrue。</returns>
         public bool TryCreateCoreDefinition(out SaturnRingDefinition definition,out string error){
             definition=default;
-            if(!this.TryCreateSnapshot(out _,out error)){
+            if(!Scalar.TryParse(this.m_InnerRadiusMeters,out Scalar inner)||
+                !Scalar.TryParse(this.m_OuterRadiusMeters,out Scalar outer)||
+                !Scalar.TryParse(this.m_VerticalHalfHeightMeters,out Scalar height)||
+                !AngularVelocity.TryFromRadiansPerSecond(
+                    this.m_MaximumAngularVelocityRadiansPerSecond,
+                    out AngularVelocity maximumVelocity)){
+                error=OmniL10n.Tr("The Saturn ring fixed-point authoring values are invalid.");
                 return false;
             }
 
             error=string.Empty;
             try{
                 definition=new SaturnRingDefinition(
-                    this.m_InnerRadiusMeters,
-                    this.m_OuterRadiusMeters,
-                    this.m_VerticalHalfHeightMeters,
+                    inner,
+                    outer,
+                    height,
                     this.m_AngularCellCount,
                     this.m_SectorCount,
-                    this.m_MaximumAngularVelocityRadiansPerSecond);
+                    maximumVelocity);
                 return true;
             }catch(ArgumentException exception){
                 error=OmniL10n.Tr("The Saturn ring definition is invalid: {0}",exception.Message);
@@ -116,12 +128,21 @@ namespace Omni.Saturn{
         /// <param name="sectorCount">位相sector数。</param>
         /// <param name="maximumAngularVelocityRadiansPerSecond">最大角速度（rad/mission秒）。</param>
         public void ConfigureForEditor(double innerRadiusMeters,double outerRadiusMeters,double verticalHalfHeightMeters,int angularCellCount,int sectorCount,double maximumAngularVelocityRadiansPerSecond){
-            this.m_InnerRadiusMeters=innerRadiusMeters;
-            this.m_OuterRadiusMeters=outerRadiusMeters;
-            this.m_VerticalHalfHeightMeters=verticalHalfHeightMeters;
+            this.m_InnerRadiusMeters=innerRadiusMeters.ToString("R",CultureInfo.InvariantCulture);
+            this.m_OuterRadiusMeters=outerRadiusMeters.ToString("R",CultureInfo.InvariantCulture);
+            this.m_VerticalHalfHeightMeters=verticalHalfHeightMeters.ToString("R",CultureInfo.InvariantCulture);
             this.m_AngularCellCount=angularCellCount;
             this.m_SectorCount=sectorCount;
-            this.m_MaximumAngularVelocityRadiansPerSecond=maximumAngularVelocityRadiansPerSecond;
+            this.m_MaximumAngularVelocityRadiansPerSecond=
+                maximumAngularVelocityRadiansPerSecond.ToString("R",CultureInfo.InvariantCulture);
+        }
+
+        private static double ParseDouble(string text){
+            return double.TryParse(
+                text,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out double value)?value:0.0;
         }
     }
 }

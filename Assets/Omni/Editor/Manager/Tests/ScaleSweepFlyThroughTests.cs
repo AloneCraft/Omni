@@ -33,16 +33,16 @@ namespace Omni.Editor.Manager.Tests
         private const string ScenePath = "Assets/Scenes/Scale/Scale.unity";
         private const string CameraName = "1_Origin+Logical+Radial:Black:Camera";
         private const int ExpectedSphereCount = 55;
-        private static readonly LogicalScalar ExpectedGrowthRatio =
-            LogicalScalarField.FromString("2");
-        private static readonly LogicalScalar ExpectedStartLogicalNear =
-            LogicalScalarField.FromString("0.0000000004656612873077392578125"); // 2^-31 m
-        private static readonly LogicalScalar ExpectedEndLogicalNear =
-            LogicalScalarField.FromString("67108864"); // 2^26 m
-        private static readonly LogicalScalar ExpectedSmallestLogicalDiameter =
-            LogicalScalarField.FromString("0.000000000931322574615478515625"); // 2^-30 m
-        private static readonly LogicalScalar ExpectedLargestLogicalDiameter =
-            LogicalScalarField.FromString("16777216"); // 2^24 m
+        private static readonly Omni.Logical.Scalar ExpectedGrowthRatio =
+            Omni.Logical.ScalarField.FromString("2");
+        private static readonly Omni.Logical.Scalar ExpectedStartNear =
+            Omni.Logical.ScalarField.FromString("0.0000000004656612873077392578125"); // 2^-31 m
+        private static readonly Omni.Logical.Scalar ExpectedEndNear =
+            Omni.Logical.ScalarField.FromString("67108864"); // 2^26 m
+        private static readonly Omni.Logical.Scalar ExpectedSmallestDiameter =
+            Omni.Logical.ScalarField.FromString("0.000000000931322574615478515625"); // 2^-30 m
+        private static readonly Omni.Logical.Scalar ExpectedLargestDiameter =
+            Omni.Logical.ScalarField.FromString("16777216"); // 2^24 m
 
         private Scene m_Scene;
         private bool m_SceneLoaded;
@@ -71,21 +71,21 @@ namespace Omni.Editor.Manager.Tests
             Transform largest = root.GetChild(ExpectedSphereCount - 1);
 
             Assert.That(
-                GetLogicalTransform(smallest).LocalScale.X,
-                Is.EqualTo(ExpectedSmallestLogicalDiameter),
+                GetTransform(smallest).LocalScale.X,
+                Is.EqualTo(ExpectedSmallestDiameter),
                 "最小球の論理直径が2^-30mになっていません。");
             Assert.That(
-                GetLogicalTransform(largest).LocalScale.X,
-                Is.EqualTo(ExpectedLargestLogicalDiameter),
+                GetTransform(largest).LocalScale.X,
+                Is.EqualTo(ExpectedLargestDiameter),
                 "最大球の論理直径が2^24m（既存デモの上限）から変わっています。");
 
             // 成長率2が全区間で保たれていること（1箇所でも壊れると桁の連続性が崩れる）。
             for (int i = 0; i < root.childCount - 1; i++)
             {
-                LogicalScalar scaleA = GetLogicalTransform(root.GetChild(i)).LocalScale.X;
-                LogicalScalar scaleB = GetLogicalTransform(root.GetChild(i + 1)).LocalScale.X;
-                bool multiplied = LogicalScalar.TryMultiply(
-                    scaleA, ExpectedGrowthRatio, out LogicalScalar expectedScaleB);
+                Omni.Logical.Scalar scaleA = GetTransform(root.GetChild(i)).LocalScale.X;
+                Omni.Logical.Scalar scaleB = GetTransform(root.GetChild(i + 1)).LocalScale.X;
+                bool multiplied = Omni.Logical.Scalar.TryMultiply(
+                    scaleA, ExpectedGrowthRatio, out Omni.Logical.Scalar expectedScaleB);
                 Assert.That(
                     multiplied, Is.True,
                     $"index {i} の論理直径に成長率2を適用できません。");
@@ -97,8 +97,8 @@ namespace Omni.Editor.Manager.Tests
             // 論理距離も単調に伸びていること（隣接球が接する配置を維持）。
             for (int i = 0; i < root.childCount - 1; i++)
             {
-                LogicalScalar distanceA = GetLogicalTransform(root.GetChild(i)).LocalPosition.Z;
-                LogicalScalar distanceB = GetLogicalTransform(root.GetChild(i + 1)).LocalPosition.Z;
+                Omni.Logical.Scalar distanceA = GetTransform(root.GetChild(i)).LocalPosition.Z;
+                Omni.Logical.Scalar distanceB = GetTransform(root.GetChild(i + 1)).LocalPosition.Z;
                 Assert.That(distanceB, Is.GreaterThan(distanceA), $"index {i}→{i + 1} の論理距離");
             }
         }
@@ -117,20 +117,20 @@ namespace Omni.Editor.Manager.Tests
             var driver = cameraObject.GetComponent<RadialCamera>();
             Assert.That(driver, Is.Not.Null, "カメラにRadialCameraが付いていません。");
 
-            LogicalScalar startNear = GetPrivateLogicalScalar(sweep, "startLogicalNear");
-            LogicalScalar endNear = GetPrivateLogicalScalar(sweep, "endLogicalNear");
+            Omni.Logical.Scalar startNear = GetPrivateScalar(sweep, "startNear");
+            Omni.Logical.Scalar endNear = GetPrivateScalar(sweep, "endNear");
 
             Assert.That(
-                startNear, Is.EqualTo(ExpectedStartLogicalNear),
+                startNear, Is.EqualTo(ExpectedStartNear),
                 "開始Nearのraw値が2^-31mから変わっています。");
             Assert.That(
-                endNear, Is.EqualTo(ExpectedEndLogicalNear),
+                endNear, Is.EqualTo(ExpectedEndNear),
                 "終了Nearのraw値が2^26mから変わっています。");
             Assert.That(
-                startNear, Is.LessThan(ExpectedSmallestLogicalDiameter),
+                startNear, Is.LessThan(ExpectedSmallestDiameter),
                 "掃引の開始がScale.unityの最小球より奥から始まっています（最小球が見えません）。");
             Assert.That(
-                endNear, Is.GreaterThan(ExpectedLargestLogicalDiameter),
+                endNear, Is.GreaterThan(ExpectedLargestDiameter),
                 "掃引の終了がScale.unityの最大球より手前で終わっています（最大球まで届きません）。");
         }
 
@@ -155,9 +155,9 @@ namespace Omni.Editor.Manager.Tests
         /// Scale.unity の球が保持する空間正本を取得します。Unity Transformのfloat値ではなく
         /// LogicalTransformを検証することで、桁をまたぐScale列でもraw値の連続性を確認します。
         /// </summary>
-        private static LogicalTransform GetLogicalTransform(Transform target)
+        private static Omni.Logical.Transform GetTransform(Transform target)
         {
-            LogicalTransform logicalTransform = target.GetComponent<LogicalTransform>();
+            Omni.Logical.Transform logicalTransform = target.GetComponent<Omni.Logical.Transform>();
             if (logicalTransform == null)
             {
                 throw new AssertionException($"{target.name}にLogicalTransformがありません。");
@@ -199,15 +199,15 @@ namespace Omni.Editor.Manager.Tests
             return null;
         }
 
-        private static LogicalScalar GetPrivateLogicalScalar(Component component, string fieldName)
+        private static Omni.Logical.Scalar GetPrivateScalar(Component component, string fieldName)
         {
             FieldInfo field = component.GetType().GetField(
                 fieldName, BindingFlags.NonPublic | BindingFlags.Instance) ??
                 throw new MissingFieldException(component.GetType().FullName, fieldName);
             Assert.That(
-                field.FieldType, Is.EqualTo(typeof(LogicalScalarField)),
+                field.FieldType, Is.EqualTo(typeof(Omni.Logical.ScalarField)),
                 $"{fieldName}はLogicalScalarFieldで保持する必要があります。");
-            LogicalScalarField value = (LogicalScalarField)field.GetValue(component);
+            Omni.Logical.ScalarField value = (Omni.Logical.ScalarField)field.GetValue(component);
             return value;
         }
     }

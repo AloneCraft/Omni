@@ -31,7 +31,7 @@ namespace Omni.Editor.SceneViewNavigation
         private static readonly int SmaxXId = Shader.PropertyToID("_OrthoWarp_SmaxX");
         private static readonly int SmaxYId = Shader.PropertyToID("_OrthoWarp_SmaxY");
         private static readonly int SmaxZId = Shader.PropertyToID("_OrthoWarp_SmaxZ");
-        private static readonly int LogicalNearId = Shader.PropertyToID("_OrthoWarp_LogicalNear");
+        private static readonly int NearId = Shader.PropertyToID("_OrthoWarp_LogicalNear");
         private static readonly int DepthOffsetId = Shader.PropertyToID("_OrthoWarp_DepthOffset");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly int MainTextureId = Shader.PropertyToID("_MainTex");
@@ -68,8 +68,8 @@ namespace Omni.Editor.SceneViewNavigation
 
                 Material material = OrthoPreviewShaderProvider.GetOrCreateMaterial();
                 if (material == null ||
-                    !OrthoWarpCameraSelection.TryResolveLogicalWarpOrigin(
-                        sceneView, state, out LogicalPosition3 logicalWarpOrigin))
+                    !OrthoWarpCameraSelection.TryResolveWarpOrigin(
+                        sceneView, state, out Omni.Logical.Position3 logicalWarpOrigin))
                 {
                     return null;
                 }
@@ -113,9 +113,9 @@ namespace Omni.Editor.SceneViewNavigation
                     common.SetFloat(SmaxXId, settings.SmaxCurveX);
                     common.SetFloat(SmaxYId, settings.SmaxCurveY);
                     common.SetFloat(SmaxZId, settings.SmaxCurveZ);
-                    LogicalScalar near = state.LogicalNearClip;
+                    Omni.Logical.Scalar near = state.NearClip;
                     common.SetFloat(
-                        LogicalNearId,
+                        NearId,
                         near.TryToFloat(out float nearFloat) ? nearFloat : 0f);
                     common.SetTexture(MainTextureId, Texture2D.whiteTexture);
 
@@ -127,10 +127,10 @@ namespace Omni.Editor.SceneViewNavigation
                         if (renderer == null ||
                             !renderer.TryGetComponent(out MeshFilter filter) ||
                             filter.sharedMesh == null ||
-                            !LogicalRenderPose.TryResolve(
-                                renderer.transform, out LogicalRenderPose pose) ||
-                            !RadialTransform.TryCreate(
-                                logicalWarpOrigin, pose, out RadialTransform radialTransform))
+                            !Omni.Logical.RenderPose.TryResolve(
+                                renderer.transform, out Omni.Logical.RenderPose pose) ||
+                            !Omni.Rendering.Radial.DrawTransform.TryCreate(
+                                logicalWarpOrigin, pose, out Omni.Rendering.Radial.DrawTransform radialTransform))
                         {
                             continue;
                         }
@@ -140,7 +140,7 @@ namespace Omni.Editor.SceneViewNavigation
                         float encoded = (i + 1f) / (count + 1f);
                         // IDは色ではないため、Linear色空間への変換を避けて生の数値を送ります。
                         block.SetVector(ColorId, new Vector4(encoded, 0f, 0f, 1f));
-                        WriteLogicalPose(block, radialTransform);
+                        WritePose(block, radialTransform);
                         command.DrawMesh(
                             filter.sharedMesh,
                             Matrix4x4.identity,
@@ -243,9 +243,9 @@ namespace Omni.Editor.SceneViewNavigation
             };
         }
 
-        private static void WriteLogicalPose(
+        private static void WritePose(
             MaterialPropertyBlock block,
-            in RadialTransform radialTransform)
+            in Omni.Rendering.Radial.DrawTransform radialTransform)
         {
             Vector3 relative = radialTransform.RelativePositionMantissa;
             block.SetVector(
@@ -277,7 +277,7 @@ namespace Omni.Editor.SceneViewNavigation
             destination.SetFloat(SmaxXId, source.GetFloat(SmaxXId));
             destination.SetFloat(SmaxYId, source.GetFloat(SmaxYId));
             destination.SetFloat(SmaxZId, source.GetFloat(SmaxZId));
-            destination.SetFloat(LogicalNearId, source.GetFloat(LogicalNearId));
+            destination.SetFloat(NearId, source.GetFloat(NearId));
             destination.SetFloat(DepthOffsetId, source.GetFloat(DepthOffsetId));
             destination.SetTexture(MainTextureId, Texture2D.whiteTexture);
         }

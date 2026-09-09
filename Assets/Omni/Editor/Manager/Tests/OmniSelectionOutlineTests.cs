@@ -1,10 +1,10 @@
+using Omni.Editor.Viewport;
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using Omni.Editor.Overlay;
-using Omni.Editor.SceneViewLogical;
 using UnityEditor;
 using Unity.Mathematics;
 using UnityEngine;
@@ -48,23 +48,23 @@ namespace Omni.Editor.Manager.Tests
         /// float描画頂点が対象の広がりを保つことを固定します。
         /// </summary>
         [Test]
-        public void CameraRelativeVertices_AtExtremeLogicalDistance_KeepObjectExtent()
+        public void CameraRelativeVertices_AtExtremeDistance_KeepObjectExtent()
         {
-            LogicalScalar objectX = Parse("1e29");
-            LogicalScalar diameter = Parse("5e11");
-            LogicalScalar viewingDistance = Parse("1e12");
-            LogicalPosition3 objectPosition = new LogicalPosition3(
-                new LogicalVector3(objectX, LogicalScalar.Zero, LogicalScalar.Zero));
-            GameObject target = CreateLogicalCube(objectPosition, diameter);
-            LogicalPosition3 cameraPosition = CreateOffsetPosition(objectX, viewingDistance);
+            Omni.Logical.Scalar objectX = Parse("1e29");
+            Omni.Logical.Scalar diameter = Parse("5e11");
+            Omni.Logical.Scalar viewingDistance = Parse("1e12");
+            Omni.Logical.Position3 objectPosition = new Omni.Logical.Position3(
+                new Omni.Logical.Vector3(objectX, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero));
+            GameObject target = CreateCube(objectPosition, diameter);
+            Omni.Logical.Position3 cameraPosition = CreateOffsetPosition(objectX, viewingDistance);
 
-            LogicalScalar half = Parse("0.5");
-            Assert.That(LogicalScalar.TryMultiply(diameter, half, out LogicalScalar halfDiameter), Is.True);
+            Omni.Logical.Scalar half = Parse("0.5");
+            Assert.That(Omni.Logical.Scalar.TryMultiply(diameter, half, out Omni.Logical.Scalar halfDiameter), Is.True);
             Assert.That(
-                LogicalScalar.TrySubtract(objectX, cameraPosition.Value.X, out LogicalScalar centerRelativeX),
+                Omni.Logical.Scalar.TrySubtract(objectX, cameraPosition.Value.X, out Omni.Logical.Scalar centerRelativeX),
                 Is.True);
-            Assert.That(LogicalScalar.TrySubtract(centerRelativeX, halfDiameter, out LogicalScalar expectedMinimum), Is.True);
-            Assert.That(LogicalScalar.TryAdd(centerRelativeX, halfDiameter, out LogicalScalar expectedMaximum), Is.True);
+            Assert.That(Omni.Logical.Scalar.TrySubtract(centerRelativeX, halfDiameter, out Omni.Logical.Scalar expectedMinimum), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryAdd(centerRelativeX, halfDiameter, out Omni.Logical.Scalar expectedMaximum), Is.True);
             Assert.That(expectedMinimum.TryToFloat(out float displayMinimum), Is.True);
             Assert.That(expectedMaximum.TryToFloat(out float displayMaximum), Is.True);
             Assert.That(diameter.TryToFloat(out float displayDiameter), Is.True);
@@ -142,12 +142,12 @@ namespace Omni.Editor.Manager.Tests
         public void RadialVertices_MatchCurveTryMap()
         {
             var curve = new RadialSettings(RadialMode.ThresholdLinearLog, 10f, 10f);
-            LogicalScalar centerX = Parse("1000");
-            LogicalScalar scale = Parse("2");
-            GameObject target = CreateLogicalCube(
-                new LogicalPosition3(new LogicalVector3(centerX, LogicalScalar.Zero, LogicalScalar.Zero)),
+            Omni.Logical.Scalar centerX = Parse("1000");
+            Omni.Logical.Scalar scale = Parse("2");
+            GameObject target = CreateCube(
+                new Omni.Logical.Position3(new Omni.Logical.Vector3(centerX, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero)),
                 scale);
-            LogicalPosition3 cameraPosition = CreatePosition("0", "0", "0");
+            Omni.Logical.Position3 cameraPosition = CreatePosition("0", "0", "0");
             Vector3[] localVertices = UnitCubeVertices();
 
             Assert.That(
@@ -159,12 +159,12 @@ namespace Omni.Editor.Manager.Tests
             {
                 Vector3 local = localVertices[i];
                 Assert.That(
-                    LogicalVector3.TryFromFloat3(
-                        new float3(local.x, local.y, local.z), out LogicalVector3 localLogical),
+                    Omni.Logical.Vector3.TryFromFloat3(
+                        new float3(local.x, local.y, local.z), out Omni.Logical.Vector3 localValue),
                     Is.True);
-                Assert.That(LogicalVector3.TryScale(localLogical, scale, out LogicalVector3 scaled), Is.True);
-                Assert.That(LogicalScalar.TryAdd(centerX, scaled.X, out LogicalScalar x), Is.True);
-                LogicalVector3 relative = new LogicalVector3(x, scaled.Y, scaled.Z);
+                Assert.That(Omni.Logical.Vector3.TryScale(localValue, scale, out Omni.Logical.Vector3 scaled), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryAdd(centerX, scaled.X, out Omni.Logical.Scalar x), Is.True);
+                Omni.Logical.Vector3 relative = new Omni.Logical.Vector3(x, scaled.Y, scaled.Z);
                 Assert.That(curve.TryMap(relative, out float3 expected), Is.True);
                 Assert.That(m_Valid[i], Is.True);
                 Assert.That(m_Mapped[i].x, Is.EqualTo(expected.x).Within(1.0e-4f));
@@ -186,8 +186,8 @@ namespace Omni.Editor.Manager.Tests
             target.transform.localScale = new Vector3(2.0f, 3.0f, 4.0f);
 
             Assert.That(
-                LogicalPosition3.TryFromFloat3(
-                    new float3(20f, 5f, -1f), out LogicalPosition3 cameraPosition),
+                Omni.Logical.Position3.TryFromFloat3(
+                    new float3(20f, 5f, -1f), out Omni.Logical.Position3 cameraPosition),
                 Is.True);
             Vector3[] vertices = { new Vector3(0.25f, -0.5f, 0.75f) };
 
@@ -197,10 +197,10 @@ namespace Omni.Editor.Manager.Tests
                     vertices, m_Mapped, m_Valid),
                 Is.True);
             Assert.That(
-                LogicalRenderPose.TryResolve(target.transform, out LogicalRenderPose pose),
+                Omni.Logical.RenderPose.TryResolve(target.transform, out Omni.Logical.RenderPose pose),
                 Is.True);
             Assert.That(
-                RadialTransform.TryCreate(cameraPosition, in pose, out RadialTransform gpu),
+                Omni.Rendering.Radial.DrawTransform.TryCreate(cameraPosition, in pose, out Omni.Rendering.Radial.DrawTransform gpu),
                 Is.True);
 
             float positionScale = Mathf.Pow(2f, gpu.RelativePositionExponent);
@@ -222,7 +222,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(m_Mapped[0].x, Is.EqualTo(expected.x).Within(1.0e-4f));
             Assert.That(m_Mapped[0].y, Is.EqualTo(expected.y).Within(1.0e-4f));
             Assert.That(m_Mapped[0].z, Is.EqualTo(expected.z).Within(1.0e-4f));
-            Assert.That(target.GetComponent<LogicalTransform>(), Is.Null);
+            Assert.That(target.GetComponent<Omni.Logical.Transform>(), Is.Null);
         }
 
         /// <summary>親を選択した場合は有効な子の通常MeshFilterも輪郭対象に含めます。</summary>
@@ -243,8 +243,8 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(filters,Has.Length.EqualTo(1));
             Assert.That(filters[0],Is.SameAs(expected));
-            Assert.That(parent.GetComponent<LogicalTransform>(),Is.Null);
-            Assert.That(child.GetComponent<LogicalTransform>(),Is.Null);
+            Assert.That(parent.GetComponent<Omni.Logical.Transform>(),Is.Null);
+            Assert.That(child.GetComponent<Omni.Logical.Transform>(),Is.Null);
         }
 
         /// <summary>
@@ -336,8 +336,8 @@ namespace Omni.Editor.Manager.Tests
             var owner = new GameObject();
             m_CreatedObjects.Add(owner);
             Camera camera = CreateCamera();
-            LogicalPosition3 cameraPosition = LogicalPosition3.Zero;
-            Assert.That(LogicalRenderPose.TryResolve(owner.transform, out LogicalRenderPose pose), Is.True);
+            Omni.Logical.Position3 cameraPosition = Omni.Logical.Position3.Zero;
+            Assert.That(Omni.Logical.RenderPose.TryResolve(owner.transform, out Omni.Logical.RenderPose pose), Is.True);
             try
             {
                 Assert.That(
@@ -558,7 +558,7 @@ namespace Omni.Editor.Manager.Tests
                 // Perspective は標準モードでも抑制する（自前輪郭と二重にしないため）。
                 Camera camera = CreateCamera();
                 Assert.That(
-                    SceneViewLogicalViewportController.ShouldSuppressSelectionOutline(camera),
+                    Omni.Logical.SceneViewViewportController.ShouldSuppressSelectionOutline(camera),
                     Is.True);
             }
             {
@@ -566,12 +566,12 @@ namespace Omni.Editor.Manager.Tests
                 Camera camera = CreateCamera();
                 camera.orthographic = true;
                 Assert.That(
-                    SceneViewLogicalViewportController.ShouldSuppressSelectionOutline(camera),
+                    Omni.Logical.SceneViewViewportController.ShouldSuppressSelectionOutline(camera),
                     Is.True);
             }
             {
                 Assert.That(
-                    SceneViewLogicalViewportController.ShouldSuppressSelectionOutline(
+                    Omni.Logical.SceneViewViewportController.ShouldSuppressSelectionOutline(
                         (Camera)null),
                     Is.False);
             }
@@ -655,19 +655,19 @@ namespace Omni.Editor.Manager.Tests
             return camera;
         }
 
-        private GameObject CreateLogicalCube(
-            in LogicalPosition3 worldPosition,
-            in LogicalScalar uniformScale)
+        private GameObject CreateCube(
+            in Omni.Logical.Position3 worldPosition,
+            in Omni.Logical.Scalar uniformScale)
         {
             var gameObject = new GameObject("OmniSelectionOutlineTests Cube");
             m_CreatedObjects.Add(gameObject);
 
-            LogicalTransform logical = gameObject.AddComponent<LogicalTransform>();
+            Omni.Logical.Transform logical = gameObject.AddComponent<Omni.Logical.Transform>();
             Assert.That(
-                logical.SetWorldLogical(
+                logical.SetWorld(
                     worldPosition,
-                    LogicalQuaternion.Identity,
-                    new LogicalVector3(uniformScale, uniformScale, uniformScale)),
+                    Omni.Logical.Quaternion.Identity,
+                    new Omni.Logical.Vector3(uniformScale, uniformScale, uniformScale)),
                 Is.True);
             return gameObject;
         }
@@ -689,26 +689,26 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>X座標だけ、固定小数点のまま <paramref name="offset"/> だけずらした位置を作ります。</summary>
-        private static LogicalPosition3 CreateOffsetPosition(
-            in LogicalScalar baseX,
-            in LogicalScalar offset)
+        private static Omni.Logical.Position3 CreateOffsetPosition(
+            in Omni.Logical.Scalar baseX,
+            in Omni.Logical.Scalar offset)
         {
-            Assert.That(LogicalScalar.TryAdd(baseX, offset, out LogicalScalar sum), Is.True);
-            return new LogicalPosition3(
-                new LogicalVector3(sum, LogicalScalar.Zero, LogicalScalar.Zero));
+            Assert.That(Omni.Logical.Scalar.TryAdd(baseX, offset, out Omni.Logical.Scalar sum), Is.True);
+            return new Omni.Logical.Position3(
+                new Omni.Logical.Vector3(sum, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero));
         }
 
-        private static LogicalPosition3 CreatePosition(string x, string y, string z)
+        private static Omni.Logical.Position3 CreatePosition(string x, string y, string z)
         {
-            LogicalScalar sx = Parse(x);
-            LogicalScalar sy = Parse(y);
-            LogicalScalar sz = Parse(z);
-            return new LogicalPosition3(new LogicalVector3(sx, sy, sz));
+            Omni.Logical.Scalar sx = Parse(x);
+            Omni.Logical.Scalar sy = Parse(y);
+            Omni.Logical.Scalar sz = Parse(z);
+            return new Omni.Logical.Position3(new Omni.Logical.Vector3(sx, sy, sz));
         }
 
-        private static LogicalScalar Parse(string value)
+        private static Omni.Logical.Scalar Parse(string value)
         {
-            Assert.That(LogicalScalar.TryParse(value, out LogicalScalar result), Is.True,
+            Assert.That(Omni.Logical.Scalar.TryParse(value, out Omni.Logical.Scalar result), Is.True,
                 "LogicalScalarとして解析できません: " + value);
             return result;
         }

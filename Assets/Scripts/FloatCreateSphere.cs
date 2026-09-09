@@ -71,7 +71,7 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
 
         protected override bool CanGenerate(Transform root, out string reason)
         {
-            if (root.TryGetComponent(out Omni.LogicalTransform _))
+            if (root.TryGetComponent(out Omni.Logical.Transform _))
             {
                 reason = OmniL10n.Tr("Cannot generate with FloatCreateSphere because Root has a LogicalTransform.");
                 return false;
@@ -79,7 +79,7 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
 
             for (int index = 0; index < root.childCount; index++)
             {
-                if (root.GetChild(index).TryGetComponent(out Omni.LogicalTransform _))
+                if (root.GetChild(index).TryGetComponent(out Omni.Logical.Transform _))
                 {
                     reason = OmniL10n.Tr("Cannot generate with FloatCreateSphere because a managed child Sphere has a LogicalTransform.");
                     return false;

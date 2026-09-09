@@ -87,19 +87,19 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(cursor.Resolve((e,p)=>Pick(stack,e),a,_=>null).Hit,Is.SameAs(b));
         }
         [Test]
-        public void OrdinaryChildRotation_ChangesLogicalBasisAndUndoRestoresIt()
+        public void OrdinaryChildRotation_ChangesBasisAndUndoRestoresIt()
         {
-            var root=Target("Logical root");root.AddComponent<LogicalTransform>();
+            var root=Target("Logical root");root.AddComponent<Omni.Logical.Transform>();
             var child=Target("Ordinary child");child.transform.SetParent(root.transform,false);
-            Assert.That(LogicalRenderPose.TryResolve(child.transform,out var before),Is.True);
+            Assert.That(Omni.Logical.RenderPose.TryResolve(child.transform,out var before),Is.True);
             Undo.RecordObject(child.transform,"Log depth rotation verification");
             child.transform.localRotation=Quaternion.Euler(0,63,0);
             Undo.FlushUndoRecordObjects();
-            Assert.That(LogicalRenderPose.TryResolve(child.transform,out var after),Is.True);
+            Assert.That(Omni.Logical.RenderPose.TryResolve(child.transform,out var after),Is.True);
             Assert.That(after.Basis,Is.Not.EqualTo(before.Basis));
             Assert.That(after.Position,Is.EqualTo(before.Position));
             Undo.PerformUndo();
-            Assert.That(LogicalRenderPose.TryResolve(child.transform,out var restored),Is.True);
+            Assert.That(Omni.Logical.RenderPose.TryResolve(child.transform,out var restored),Is.True);
             Assert.That(restored.Basis,Is.EqualTo(before.Basis));
             Undo.ClearUndo(child.transform);
         }
@@ -110,13 +110,13 @@ namespace Omni.Editor.Manager.Tests
             return new(PickStatus.Miss,null,PickFailureStage.None,0,0,0);
         }
         [TestCase(0f,0f)] [TestCase(23f,67f)] [TestCase(89f,180f)]
-        public void Pan_RemovesForwardMotionWithoutReducingLogicalPrecision(float pitch,float yaw)
+        public void Pan_RemovesForwardMotionWithoutReducingPrecision(float pitch,float yaw)
         {
-            Assert.That(LogicalPosition3.TryFromFloat3(new float3(100,200,300),out var start),Is.True);
-            Assert.That(LogicalPosition3.TryFromFloat3(new float3(125,180,390),out var candidate),Is.True);
+            Assert.That(Omni.Logical.Position3.TryFromFloat3(new float3(100,200,300),out var start),Is.True);
+            Assert.That(Omni.Logical.Position3.TryFromFloat3(new float3(125,180,390),out var candidate),Is.True);
             Vector3 forward=Quaternion.Euler(pitch,yaw,0)*Vector3.forward;
             Assert.That(OmniNavigationMath.TryConstrainPanToPlane(start,candidate,forward,out var result),Is.True);
-            Assert.That(LogicalPosition3.TryDifference(result,start,out var delta),Is.True);
+            Assert.That(Omni.Logical.Position3.TryDifference(result,start,out var delta),Is.True);
             Assert.That(delta.TryToFloat3(out var value),Is.True);
             Assert.That(math.abs(math.dot(value,new float3(forward.x,forward.y,forward.z))),Is.LessThan(0.00002f));
         }
@@ -126,8 +126,8 @@ namespace Omni.Editor.Manager.Tests
             var target=Target("Rotation"); var editor=UnityEditor.Editor.CreateEditor(target.transform);
             try
             {
-                Assert.That(editor,Is.TypeOf<LogicalTransformReadOnlyEditor>());
-                var native=typeof(LogicalTransformReadOnlyEditor).GetField("m_NativeEditor",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(editor);
+                Assert.That(editor,Is.TypeOf<Omni.Logical.TransformReadOnlyEditor>());
+                var native=typeof(Omni.Logical.TransformReadOnlyEditor).GetField("m_NativeEditor",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(editor);
                 Assert.That(native,Is.Not.Null);
                 Assert.That(native.GetType().FullName,Is.EqualTo("UnityEditor.TransformInspector"));
             }

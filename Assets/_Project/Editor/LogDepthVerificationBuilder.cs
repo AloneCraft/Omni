@@ -45,7 +45,7 @@ namespace Omni.Editor
                 Marker(ordinary.transform, yellow);
                 var logical = new GameObject("Logical_Parent");
                 logical.transform.position = new Vector3(-15,0,45);
-                logical.AddComponent<LogicalTransform>();
+                logical.AddComponent<Omni.Logical.Transform>();
                 var child = Cube("Rotate_Ordinary_Child", Vector3.zero, Vector3.one*4, blue);
                 child.transform.SetParent(logical.transform, false);
                 Marker(child.transform, yellow);

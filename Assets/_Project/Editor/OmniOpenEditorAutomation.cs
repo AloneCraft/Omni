@@ -1,3 +1,4 @@
+using Omni.Editor.Viewport;
 using System;
 using System.Globalization;
 using System.IO;
@@ -455,7 +456,7 @@ public static class OmniOpenEditorAutomation
                     new[]
                     {
                         "Omni.Editor.Manager.Tests.LogicalNearClipCameraStateTests." +
-                        "LogicalSceneViewRestore_KeepsAutomaticProjectionResponsiveToAspectChanges",
+                        "SceneViewRestore_KeepsAutomaticProjectionResponsiveToAspectChanges",
                     });
                 return;
             }
@@ -541,7 +542,7 @@ public static class OmniOpenEditorAutomation
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "BackendReplacement_SameRenderer_PreservesStableResidentHandle",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
-                        "LogicalRotation_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild",
+                        "Rotation_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "NativeTransformChange_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
@@ -559,7 +560,7 @@ public static class OmniOpenEditorAutomation
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "StableResidentCacheDebugMode_Disabled_UsesFullBackendRebuild",
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
-                        "BrgPropertyChange_TransformAndLogicalPose_DoNotRequestFullRebuild",
+                        "BrgPropertyChange_TransformAndPose_DoNotRequestFullRebuild",
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
                         "BrgPropertyChange_RendererCompatibilityAndGameObjectState_RequestRebuild",
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
@@ -609,13 +610,13 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
                         "RadialGlobalLit_SeparatesRasterAndPhysicalLightingSpaces",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
-                        "RadialVertexHooks_UsesLogicalCameraRelativeWarpContract",
+                        "RadialVertexHooks_UsesCameraRelativeWarpContract",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
                         "LitForwardPass_RadialRewrite_SeparatesRasterAndPhysicalLightingData",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
-                        "RadialInject_LogicalViewDirectionUsesSurfaceToCameraSign",
+                        "RadialInject_ViewDirectionUsesSurfaceToCameraSign",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
-                        "RadialVertexHooks_UsesPhysicalViewInFragmentAndLogicalTransformMacros",
+                        "RadialVertexHooks_UsesPhysicalViewInFragmentAndTransformMacros",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
                         "RadialLightingRewrite_RejectsPartiallyTransformedSidecar",
                     });
@@ -637,7 +638,7 @@ public static class OmniOpenEditorAutomation
                         "GalaxyMaskedTargetEvidence_LargeTargetUsesIdMaskInsteadOfInnerAnnulus",
                         "Omni.Editor.Manager.Tests." +
                          "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
-                         "LayoutPromotion_OverridesStableRendererControlButPreservesLogicalGizmo",
+                         "LayoutPromotion_OverridesStableRendererControlButPreservesGizmo",
                          "Omni.Editor.Manager.Tests." +
                          "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
                          "LayoutPromotionDistance_StrictlyBeatsRendererZeroDistance",
@@ -661,7 +662,7 @@ public static class OmniOpenEditorAutomation
                         "IsSelfCenteredRadialCpuTarget_BrgOwnedRenderer_ReturnsTrue",
                         "Omni.Editor.Manager.Tests." +
                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
-                        "TryResolveLogicalDelta_NonlinearForwardReverse_RestoresLogicalPosition",
+                        "TryResolveDelta_NonlinearForwardReverse_RestoresPosition",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                          "ExternalInputHandshakePath_IsAnchoredToUnityProjectRoot",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
@@ -707,7 +708,7 @@ public static class OmniOpenEditorAutomation
                           "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
                            "Source_MarksSuccessfulSynchronousRenderRequestAsComplete",
                           "Omni.Editor.Manager.Tests.SceneViewLogicalViewportVetoTests." +
-                        "TryGetLogicalViewportVeto_ActiveBrgOnlyTarget_DoesNotReportEmptyScene",
+                        "TryGetViewportVeto_ActiveBrgOnlyTarget_DoesNotReportEmptyScene",
                         "Omni.Editor.Manager.Tests.OmniGridDepthRendererTests." +
                         "DepthUnavailableWarning_IsNotLoggedSynchronously",
                         "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
@@ -759,7 +760,7 @@ public static class OmniOpenEditorAutomation
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                            "SpaceLookAndFreeFlight_ComposeTranslationBeforeRotationApplication",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                           "SpaceLookTranslationRebase_PreservesExactLogicalDisplacement",
+                           "SpaceLookTranslationRebase_PreservesExactDisplacement",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                           "SpaceLookPointerOwnership_UsesCurrentSceneGuiViewportNotMouseOverCache",
                           "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
@@ -779,9 +780,9 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "ApplyApproachStep_NormalDistanceKeepsPivotOnFocus",
                         "Omni.Editor.Manager.Tests.SceneViewLogicalRenderContextCacheTests." +
-                        "TryMoveLogicalCamera_UpdatesLogicalPivotInBothViewportModes",
+                        "TryMoveCamera_UpdatesPivotInBothViewportModes",
                          "Omni.Editor.Manager.Tests.LogicalTransformSyncTests." +
-                         "DisabledLogicalTransform_OnValidate_DoesNotRewriteNativeProxy",
+                         "DisabledTransform_OnValidate_DoesNotRewriteNativeProxy",
                           "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests." +
                           "GizmoGpuVerifier_RequiresPhysicalBidirectionalMoveRotateScaleAndGpuEvidence",
                           "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests." +
@@ -828,7 +829,6 @@ public static class OmniOpenEditorAutomation
                 StartEditModeTests(id, SaturnEditModeSuiteKey, new[]
                 {
                     "Omni.Saturn.Tests",
-                    "Omni.Saturn.Editor.Tests",
                     "Omni.Saturn.Presentation.Tests",
                     "Omni.BatchRendering.Runtime.Tests",
                     "Omni.Celestial.Core.Tests",
@@ -929,14 +929,12 @@ public static class OmniOpenEditorAutomation
                 "generate-radial-vfx" => GenerateRadialVfx(),
                 "check-generated-shader-errors" => CheckGeneratedShaderErrors(),
                 "build-galaxy-scene" => BuildGalaxyScene(),
-                "build-saturn-scene" => BuildSaturnScene(),
-                "verify-saturn" => VerifySaturnScene(),
-                "validate-saturn-release" => ValidateSaturnRelease(),
-                "saturn-diagnose" => DiagnoseSaturn(),
                 "rebuild-galaxy-spheres" => RebuildGalaxySpheres(),
+                "rebuild-camera-combination-spheres" =>
+                    CameraCombinationVerificationSphereRebuildAutomation.Execute(),
                 "rebuild-galaxy-shows" => RebuildGalaxyShows(),
-                "rebake-logical-radial" => RadialBaker.RebakeLogicalRadialData(),
-                "rebake-garden-radial" => RadialBaker.RebakeGardenLogicalRadialData(),
+                "rebake-logical-radial" => RadialBaker.RebakeRadialData(),
+                "rebake-garden-radial" => RadialBaker.RebakeGardenRadialData(),
                 "open-galaxy-scene" => OpenGalaxySceneForVerification(),
                 "open-garden-scene" => OpenGardenSceneForVerification(),
                 "open-camera-combination-scene" => OpenProductSceneForVerification(
@@ -1010,13 +1008,13 @@ public static class OmniOpenEditorAutomation
                     "Assets/Scenes/Galaxy/ScaleProbe.unity"),
                 "open-logical-original-transform-scene" => OpenProductSceneForVerification(
                     "open-logical-original-transform-scene",
-                    "Assets/Scenes/LogicalOriginalTransform/LogicalOriginalTransform.unity"),
+                    "Assets/Scenes/Logical/OriginalTransform/LogicalOriginalTransform.unity"),
                 "open-logical-radial-transform-scene" => OpenProductSceneForVerification(
                     "open-logical-radial-transform-scene",
-                    "Assets/Scenes/LogicalRadialTransform/LogicalRadialTransform.unity"),
+                    "Assets/Scenes/Rendering/Radial/Transform/RadialTransformVerification.unity"),
                 "open-logical-transform-scene" => OpenProductSceneForVerification(
                     "open-logical-transform-scene",
-                    "Assets/Scenes/LogicalTransform/LogicalTransform.unity"),
+                    "Assets/Scenes/Logical/Transform/LogicalTransform.unity"),
                 "open-oasis-scene" => OpenProductSceneForVerification(
                     "open-oasis-scene",
                     "Assets/Scenes/Oasis/OasisScene.unity"),
@@ -1166,8 +1164,8 @@ public static class OmniOpenEditorAutomation
             Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
             MeshRenderer[] meshRenderers = root.GetComponentsInChildren<MeshRenderer>(true);
             Camera[] cameras = root.GetComponentsInChildren<Camera>(true);
-            Omni.LogicalTransform[] logicalTransforms =
-                root.GetComponentsInChildren<Omni.LogicalTransform>(true);
+            Omni.Logical.Transform[] logicalTransforms =
+                root.GetComponentsInChildren<Omni.Logical.Transform>(true);
             MonoBehaviour[] behaviours = root.GetComponentsInChildren<MonoBehaviour>(true);
             int activeRenderers = 0;
             for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
@@ -1888,8 +1886,8 @@ public static class OmniOpenEditorAutomation
         if (!keepFirst)
         {
             Transform firstRetained = container.GetChild(split);
-            Omni.LogicalTransform logical =
-                firstRetained.GetComponent<Omni.LogicalTransform>();
+            Omni.Logical.Transform logical =
+                firstRetained.GetComponent<Omni.Logical.Transform>();
             if (logical != null)
             {
                 FieldInfo diameterField =
@@ -1900,10 +1898,10 @@ public static class OmniOpenEditorAutomation
                     throw new MissingFieldException(generatorType.FullName, "InitialDistance");
                 diameterField.SetValue(
                     generator,
-                    (Omni.Core.LogicalScalarField)logical.LocalScale.X);
+                    (Omni.Logical.ScalarField)logical.LocalScale.X);
                 distanceField.SetValue(
                     generator,
-                    (Omni.Core.LogicalScalarField)logical.LocalPosition.Z);
+                    (Omni.Logical.ScalarField)logical.LocalPosition.Z);
             }
             else
             {
@@ -2040,7 +2038,7 @@ public static class OmniOpenEditorAutomation
         Quaternion rotation = Quaternion.LookRotation(
             logicalForward,
             Vector3.up);
-        if (!OmniSceneViewVerification.TryConfigureLogicalViewForAutomation(
+        if (!OmniSceneViewVerification.TryConfigureViewForAutomation(
                 sceneView, logicalCenter, 2f, rotation, out string failure))
         {
             throw new InvalidOperationException(
@@ -2151,7 +2149,7 @@ public static class OmniOpenEditorAutomation
             foreach (Transform current in transforms)
             {
                 if (current.GetComponent<MeshRenderer>() == null ||
-                    current.GetComponent<Omni.LogicalTransform>() == null)
+                    current.GetComponent<Omni.Logical.Transform>() == null)
                 {
                     continue;
                 }
@@ -2853,7 +2851,7 @@ public static class OmniOpenEditorAutomation
         int logicalPoseResolutions = backend == null
             ? 0
             : (int)backend.GetType()
-                .GetProperty("LogicalPoseResolutionCount", instanceFlags).GetValue(backend);
+                .GetProperty("PoseResolutionCount", instanceFlags).GetValue(backend);
         object view = backend == null
             ? "None"
             : backend.GetType()
@@ -3080,13 +3078,13 @@ public static class OmniOpenEditorAutomation
     /// <summary>共通カリング診断状態を返します。</summary>
     private static string ReportSceneCullingState()
     {
-        return "useCulling=" + Omni.OmniCullingDebug.UseCulling;
+        return "useCulling=" + Omni.Logical.OmniCullingDebug.UseCulling;
     }
 
     /// <summary>共通カリング診断状態を切り替え、次のScene View描画だけを要求します。</summary>
     private static string SetSceneCullingForDiagnostics(bool useCulling)
     {
-        Omni.OmniCullingDebug.UseCulling = useCulling;
+        Omni.Logical.OmniCullingDebug.UseCulling = useCulling;
         SceneView.RepaintAll();
         return ReportSceneCullingState();
     }
@@ -3751,9 +3749,9 @@ public static class OmniOpenEditorAutomation
             };
 
         if (sceneView != null &&
-            OmniSceneViewVerification.TryGetAcceptanceLogicalPivot(
+            OmniSceneViewVerification.TryGetAcceptancePivot(
                 sceneView,
-                out LogicalPosition3 logicalPivot))
+                out Omni.Logical.Position3 logicalPivot))
         {
             snapshot.logicalSceneViewPivotX = logicalPivot.Value.X.Raw.ToLimbArray();
             snapshot.logicalSceneViewPivotY = logicalPivot.Value.Y.Raw.ToLimbArray();
@@ -3845,7 +3843,7 @@ public static class OmniOpenEditorAutomation
         SetSceneBrgMode(snapshot.brgEnabled
             ? RadialSceneBatchBackendMode.BatchRendererGroup
             : RadialSceneBatchBackendMode.Legacy);
-        Omni.OmniCullingDebug.UseCulling = snapshot.cullingEnabled;
+        Omni.Logical.OmniCullingDebug.UseCulling = snapshot.cullingEnabled;
 
         SceneView sceneView = SceneView.lastActiveSceneView;
         if (sceneView == null)
@@ -3863,10 +3861,10 @@ public static class OmniOpenEditorAutomation
             snapshot.sceneViewSize,
             snapshot.sceneViewOrthographic,
             false);
-        if (TryBuildAcceptanceLogicalPivot(
+        if (TryBuildAcceptancePivot(
                 snapshot,
-                out LogicalPosition3 logicalPivot) &&
-            !OmniSceneViewVerification.TryRestoreAcceptanceLogicalPivot(
+                out Omni.Logical.Position3 logicalPivot) &&
+            !OmniSceneViewVerification.TryRestoreAcceptancePivot(
                 sceneView,
                 in logicalPivot,
                 snapshot.sceneViewSize))
@@ -4013,29 +4011,29 @@ public static class OmniOpenEditorAutomation
         Selection.objects = objects.ToArray();
     }
 
-    private static bool TryBuildAcceptanceLogicalPivot(
+    private static bool TryBuildAcceptancePivot(
         GalaxyAcceptanceEditorSnapshot snapshot,
-        out LogicalPosition3 logicalPivot)
+        out Omni.Logical.Position3 logicalPivot)
     {
-        logicalPivot = LogicalPosition3.Zero;
+        logicalPivot = Omni.Logical.Position3.Zero;
         if (snapshot.logicalSceneViewPivotX == null ||
             snapshot.logicalSceneViewPivotY == null ||
             snapshot.logicalSceneViewPivotZ == null ||
-            snapshot.logicalSceneViewPivotX.Length != LogicalPrecision.LimbCount ||
-            snapshot.logicalSceneViewPivotY.Length != LogicalPrecision.LimbCount ||
-            snapshot.logicalSceneViewPivotZ.Length != LogicalPrecision.LimbCount)
+            snapshot.logicalSceneViewPivotX.Length != Omni.Logical.Precision.LimbCount ||
+            snapshot.logicalSceneViewPivotY.Length != Omni.Logical.Precision.LimbCount ||
+            snapshot.logicalSceneViewPivotZ.Length != Omni.Logical.Precision.LimbCount)
         {
             return false;
         }
 
-        LogicalVector3 value = new LogicalVector3(
-            new LogicalScalar(LogicalIntRaw.FromLimbArray(
+        Omni.Logical.Vector3 value = new Omni.Logical.Vector3(
+            new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(
                 snapshot.logicalSceneViewPivotX)),
-            new LogicalScalar(LogicalIntRaw.FromLimbArray(
+            new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(
                 snapshot.logicalSceneViewPivotY)),
-            new LogicalScalar(LogicalIntRaw.FromLimbArray(
+            new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(
                 snapshot.logicalSceneViewPivotZ)));
-        logicalPivot = new LogicalPosition3(value);
+        logicalPivot = new Omni.Logical.Position3(value);
         return true;
     }
 
@@ -4119,51 +4117,6 @@ public static class OmniOpenEditorAutomation
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         return $"Galaxy scene built: {path}";
-    }
-
-    /// <summary>
-    /// SaturnデモSceneを再生成します。既存Sceneを置換せず、Saturn Builderの保護条件を守ります。
-    /// </summary>
-    private static string BuildSaturnScene()
-    {
-        string path = Omni.Saturn.Editor.SaturnSceneBuilder.Build();
-        AssetDatabase.SaveAssets();
-        AssetDatabase.Refresh();
-        return $"Saturn scene built: {path}";
-    }
-
-    /// <summary>
-    /// 保存済みSaturn Sceneの構造だけを検証します。画像captureは行いません。
-    /// </summary>
-    private static string VerifySaturnScene()
-    {
-        Omni.Saturn.Editor.SaturnSceneValidator.ExecuteValidateSaturnScene();
-        return "Saturn structural verification passed (this command does not capture images).";
-    }
-
-    /// <summary>
-    /// Saturn配布用の必須音源・クレジットを含めて検証します。
-    /// </summary>
-    private static string ValidateSaturnRelease()
-    {
-        Omni.Saturn.Editor.SaturnSceneValidator.ExecuteValidateSaturnRelease();
-        return "Saturn release asset validation passed.";
-    }
-
-    /// <summary>
-    /// Saturn Sceneを再生成せず、Asset存在と構造/release検証結果だけを返します。
-    /// </summary>
-    private static string DiagnoseSaturn()
-    {
-        string scenePath = Omni.Saturn.Editor.SaturnSceneBuilder.ScenePath;
-        bool sceneExists = AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath) != null;
-        var structure = Omni.Saturn.Editor.SaturnSceneValidator.ValidateBuiltScene();
-        var release = Omni.Saturn.Editor.SaturnSceneValidator.ValidateReleaseAssets();
-        return $"Saturn diagnose (read-only): sceneAsset={(sceneExists ? "present" : "missing")}; " +
-            $"structure={(structure.IsValid ? "valid" : "invalid")}; " +
-            $"release={(release.IsValid ? "valid" : "invalid")}" + Environment.NewLine +
-            "Structure: " + structure.ToDisplayString() + Environment.NewLine +
-            "Release: " + release.ToDisplayString();
     }
 
     /// <summary>

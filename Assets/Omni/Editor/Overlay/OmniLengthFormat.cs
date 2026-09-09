@@ -10,12 +10,12 @@ namespace Omni.Editor.Overlay
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Scene Viewの巨大座標・速度表示は、位置と距離の正本である<see cref="LogicalScalar"/>を
+    /// Scene Viewの巨大座標・速度表示は、位置と距離の正本である<see cref="Omni.Logical.Scalar"/>を
     /// 単位選択・除算・丸めまで維持します。Unity GUIへ渡すのは最終的な文字列だけです。
     /// </para>
     /// <para>
-    /// 数値の解析と整形はカルチャに依存しません。<see cref="LogicalScalar.TryParse"/>は
-    /// 固定小数点・科学表記を10進文字列から直接解析し、出力も<see cref="LogicalScalar.ToString"/>
+    /// 数値の解析と整形はカルチャに依存しません。<see cref="Omni.Logical.Scalar.TryParse"/>は
+    /// 固定小数点・科学表記を10進文字列から直接解析し、出力も<see cref="Omni.Logical.Scalar.ToString"/>
     /// のInvariantな10進表記を基に組み立てます。
     /// </para>
     /// </remarks>
@@ -27,31 +27,31 @@ namespace Omni.Editor.Overlay
         /// <summary>値を表示できないときに出す記号です。</summary>
         internal const string UnavailableText="—";
 
-        private static readonly LogicalScalar MetresPerNanometre=
-            CreateLogicalConstant("1e-9");
+        private static readonly Omni.Logical.Scalar MetresPerNanometre=
+            CreateConstant("1e-9");
 
-        private static readonly LogicalScalar MetresPerMicrometre=
-            CreateLogicalConstant("1e-6");
+        private static readonly Omni.Logical.Scalar MetresPerMicrometre=
+            CreateConstant("1e-6");
 
-        private static readonly LogicalScalar MetresPerMillimetre=
-            CreateLogicalConstant("1e-3");
+        private static readonly Omni.Logical.Scalar MetresPerMillimetre=
+            CreateConstant("1e-3");
 
-        private static readonly LogicalScalar MetresPerCentimetre=
-            CreateLogicalConstant("1e-2");
+        private static readonly Omni.Logical.Scalar MetresPerCentimetre=
+            CreateConstant("1e-2");
 
-        private static readonly LogicalScalar MetresPerKilometre=
-            CreateLogicalConstant("1e3");
+        private static readonly Omni.Logical.Scalar MetresPerKilometre=
+            CreateConstant("1e3");
         /// <summary>天文単位の定義値（m）。</summary>
-        private static readonly LogicalScalar MetresPerAstronomicalUnit=
-            CreateLogicalConstant("149597870700");
+        private static readonly Omni.Logical.Scalar MetresPerAstronomicalUnit=
+            CreateConstant("149597870700");
 
         /// <summary>光年の定義値（m）。ユリウス年 31 557 600 s × 光速 299 792 458 m/s。</summary>
-        private static readonly LogicalScalar MetresPerLightYear=
-            CreateLogicalConstant("9460730472580800");
+        private static readonly Omni.Logical.Scalar MetresPerLightYear=
+            CreateConstant("9460730472580800");
 
         /// <summary>パーセクの表示定義値（m）。(648000/π) au の既存表示精度です。</summary>
-        private static readonly LogicalScalar MetresPerParsec=
-            CreateLogicalConstant("30856775814913673");
+        private static readonly Omni.Logical.Scalar MetresPerParsec=
+            CreateConstant("30856775814913673");
 
         /// <summary>短い順に並べた全単位です。自動単位の選択がこの順序に依存します。</summary>
         private static readonly OmniLengthUnit[] AscendingUnits=
@@ -120,7 +120,7 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>1単位あたりのメートル数をLogicalScalarで返します。</summary>
-        internal static LogicalScalar ToMetres(OmniLengthUnit unit)
+        internal static Omni.Logical.Scalar ToMetres(OmniLengthUnit unit)
         {
             switch(unit)
             {
@@ -141,7 +141,7 @@ namespace Omni.Editor.Overlay
                 case OmniLengthUnit.Parsec:
                     return MetresPerParsec;
                 default:
-                    return LogicalScalar.One;
+                    return Omni.Logical.Scalar.One;
             }
         }
 
@@ -177,9 +177,9 @@ namespace Omni.Editor.Overlay
         /// 1000 m はちょうど km へ、999 m は m のままになります。ナノメートル未満は
         /// それ以上小さい単位が無いのでナノメートルに留めます。
         /// </remarks>
-        internal static OmniLengthUnit ResolveAutoUnit(in LogicalScalar metres)
+        internal static OmniLengthUnit ResolveAutoUnit(in Omni.Logical.Scalar metres)
         {
-            if(!TryGetMagnitude(metres,out LogicalScalar magnitude))
+            if(!TryGetMagnitude(metres,out Omni.Logical.Scalar magnitude))
             {
                 // MinValueだけは正の絶対値を同じ型に保持できません。全単位より大きいので、
                 // 自動選択としては最大単位へ倒します。
@@ -200,7 +200,7 @@ namespace Omni.Editor.Overlay
         /// <summary>自動単位で整形します。</summary>
         /// <param name="metres">論理メートル。</param>
         /// <param name="scientific">科学表記にするか。trueなら単位はメートルへ統一します。</param>
-        internal static string Format(in LogicalScalar metres,bool scientific)
+        internal static string Format(in Omni.Logical.Scalar metres,bool scientific)
         {
             if(scientific)
             {
@@ -213,9 +213,9 @@ namespace Omni.Editor.Overlay
             }
 
             OmniLengthUnit unit=ResolveAutoUnit(metres);
-            if(!TryScaleToUnit(metres,unit,out LogicalScalar scaled)||
+            if(!TryScaleToUnit(metres,unit,out Omni.Logical.Scalar scaled)||
                 !TryRoundToSignificant(
-                    scaled,DefaultSignificantDigits,out SignificantDecimal _,out LogicalScalar rounded))
+                    scaled,DefaultSignificantDigits,out SignificantDecimal _,out Omni.Logical.Scalar rounded))
             {
                 return UnavailableText;
             }
@@ -223,9 +223,9 @@ namespace Omni.Editor.Overlay
             // 丸めで1つ上の単位へ届く値は、そちらへ繰り上げます。999.7 m を丸めずに
             // 整形すると "1000 m"（整数部4桁）になり、有効数字3桁という契約を破ります。
             if(TryGetLargerUnit(unit,out OmniLengthUnit larger)&&
-                TryGetMagnitude(rounded,out LogicalScalar roundedMagnitude)&&
-                LogicalScalar.TryMultiply(
-                    roundedMagnitude,ToMetres(unit),out LogicalScalar roundedMetres)&&
+                TryGetMagnitude(rounded,out Omni.Logical.Scalar roundedMagnitude)&&
+                Omni.Logical.Scalar.TryMultiply(
+                    roundedMagnitude,ToMetres(unit),out Omni.Logical.Scalar roundedMetres)&&
                 roundedMetres>=ToMetres(larger))
             {
                 unit=larger;
@@ -256,7 +256,7 @@ namespace Omni.Editor.Overlay
         /// メートル基準の科学表記にします。仕様上、科学表記は距離の基本単位をメートルへ
         /// 統一するためです。
         /// </remarks>
-        internal static string Format(in LogicalScalar metres,OmniLengthUnit unit,bool scientific)
+        internal static string Format(in Omni.Logical.Scalar metres,OmniLengthUnit unit,bool scientific)
         {
             if(scientific)
             {
@@ -268,7 +268,7 @@ namespace Omni.Editor.Overlay
                 return "0 "+GetSuffix(unit);
             }
 
-            if(!TryScaleToUnit(metres,unit,out LogicalScalar scaled))
+            if(!TryScaleToUnit(metres,unit,out Omni.Logical.Scalar scaled))
             {
                 return UnavailableText;
             }
@@ -277,7 +277,7 @@ namespace Omni.Editor.Overlay
             return text==UnavailableText ? UnavailableText : text+" "+GetSuffix(unit);
         }
 
-        internal static string FormatOverlay(in LogicalScalar metres,string unitSuffix="m")
+        internal static string FormatOverlay(in Omni.Logical.Scalar metres,string unitSuffix="m")
         {
             string text=FormatScientific(metres);
             if(text==UnavailableText) return text;
@@ -285,11 +285,11 @@ namespace Omni.Editor.Overlay
                 ? text.Substring(0,text.Length-2) : text;
         }
 
-        internal static string FormatExactOverlay(in LogicalScalar metres,string unitSuffix="m")
+        internal static string FormatExactOverlay(in Omni.Logical.Scalar metres,string unitSuffix="m")
             => FormatExactScientificNumber(metres.ToString());
 
         internal static string FormatOverlay(float metres,string unitSuffix="m")
-            => float.IsFinite(metres)&&LogicalScalar.TryFromFloat(metres,out LogicalScalar value)
+            => float.IsFinite(metres)&&Omni.Logical.Scalar.TryFromFloat(metres,out Omni.Logical.Scalar value)
                 ? FormatOverlay(value,unitSuffix) : UnavailableText;
 
         internal static string FormatExactOverlay(float metres,string unitSuffix="m")
@@ -316,9 +316,9 @@ namespace Omni.Editor.Overlay
         /// <param name="metres">解析できた論理メートル。</param>
         /// <param name="usedUnit">実際に解釈へ使った単位。次回の引き継ぎ元になります。</param>
         internal static bool TryParse(
-            string text,OmniLengthUnit fallbackUnit,out LogicalScalar metres,out OmniLengthUnit usedUnit)
+            string text,OmniLengthUnit fallbackUnit,out Omni.Logical.Scalar metres,out OmniLengthUnit usedUnit)
         {
-            metres=LogicalScalar.Zero;
+            metres=Omni.Logical.Scalar.Zero;
             usedUnit=fallbackUnit;
             if(string.IsNullOrWhiteSpace(text))
             {
@@ -349,9 +349,9 @@ namespace Omni.Editor.Overlay
 
             numberPart=numberPart.Trim();
             if(numberPart.Length==0||
-                !LogicalScalar.TryParse(numberPart,out LogicalScalar value)||
+                !Omni.Logical.Scalar.TryParse(numberPart,out Omni.Logical.Scalar value)||
                 value.IsZero||value.IsNegative||
-                !LogicalScalar.TryMultiply(value,ToMetres(unit),out LogicalScalar candidateMetres)||
+                !Omni.Logical.Scalar.TryMultiply(value,ToMetres(unit),out Omni.Logical.Scalar candidateMetres)||
                 candidateMetres.IsZero||candidateMetres.IsNegative)
             {
                 return false;
@@ -368,9 +368,9 @@ namespace Omni.Editor.Overlay
         /// 空白付きの<c>1 m</c>だけは基準メートル、空白なしの<c>1m</c>はミリとして解釈します。
         /// </remarks>
         internal static bool TryParseOverlay(
-            string text,bool allowNegative,bool allowZero,out LogicalScalar metres)
+            string text,bool allowNegative,bool allowZero,out Omni.Logical.Scalar metres)
         {
-            metres=LogicalScalar.Zero;
+            metres=Omni.Logical.Scalar.Zero;
             if(string.IsNullOrWhiteSpace(text))
             {
                 return false;
@@ -398,7 +398,7 @@ namespace Omni.Editor.Overlay
                 suffix=compactSuffix;
             }
 
-            if(numberPart.Length==0||!LogicalScalar.TryParse(numberPart,out LogicalScalar value))
+            if(numberPart.Length==0||!Omni.Logical.Scalar.TryParse(numberPart,out Omni.Logical.Scalar value))
             {
                 return false;
             }
@@ -409,13 +409,13 @@ namespace Omni.Editor.Overlay
             }
 
             if(!TryGetSuffixScale(
-                    suffix,separated,out LogicalScalar scale,
+                    suffix,separated,out Omni.Logical.Scalar scale,
                     out int decimalExponent,out bool isDecimalPower))
             {
                 return false;
             }
 
-            LogicalScalar scaled;
+            Omni.Logical.Scalar scaled;
             if(isDecimalPower)
             {
                 // SI接頭辞を一度LogicalScalarへ量子化してから乗算すると、-2mのような
@@ -426,7 +426,7 @@ namespace Omni.Editor.Overlay
                     return false;
                 }
             }
-            else if(!LogicalScalar.TryMultiply(value,scale,out scaled))
+            else if(!Omni.Logical.Scalar.TryMultiply(value,scale,out scaled))
             {
                 return false;
             }
@@ -511,11 +511,11 @@ namespace Omni.Editor.Overlay
         private static bool TryGetSuffixScale(
             string suffix,
             bool separated,
-            out LogicalScalar scale,
+            out Omni.Logical.Scalar scale,
             out int decimalExponent,
             out bool isDecimalPower)
         {
-            scale=LogicalScalar.One;
+            scale=Omni.Logical.Scalar.One;
             decimalExponent=0;
             isDecimalPower=true;
             if(string.IsNullOrEmpty(suffix))
@@ -560,9 +560,9 @@ namespace Omni.Editor.Overlay
 
         /// <summary>10進入力へSI指数を合成し、一度の量子化でLogicalScalarへ変換します。</summary>
         private static bool TryParseWithDecimalExponent(
-            string numberPart,int decimalExponent,out LogicalScalar result)
+            string numberPart,int decimalExponent,out Omni.Logical.Scalar result)
         {
-            result=LogicalScalar.Zero;
+            result=Omni.Logical.Scalar.Zero;
             int exponentMarker=numberPart.IndexOf('e');
             if(exponentMarker<0)
             {
@@ -593,11 +593,11 @@ namespace Omni.Editor.Overlay
             string combined=combinedExponent==0
                 ? significand
                 : significand+"e"+combinedExponent.ToString(CultureInfo.InvariantCulture);
-            return LogicalScalar.TryParse(combined,out result);
+            return Omni.Logical.Scalar.TryParse(combined,out result);
         }
 
         /// <summary>メートル基準の科学表記へ整形します。</summary>
-        private static string FormatScientific(in LogicalScalar metres)
+        private static string FormatScientific(in Omni.Logical.Scalar metres)
         {
             if(metres.IsZero)
             {
@@ -605,7 +605,7 @@ namespace Omni.Editor.Overlay
             }
 
             if(!TryRoundToSignificant(
-                    metres,DefaultSignificantDigits,out SignificantDecimal rounded,out LogicalScalar _))
+                    metres,DefaultSignificantDigits,out SignificantDecimal rounded,out Omni.Logical.Scalar _))
             {
                 return UnavailableText;
             }
@@ -614,7 +614,7 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>指定した有効数字桁数で整形します。固定小数点で表せない大きさは指数表記へ落とします。</summary>
-        private static string FormatSignificant(in LogicalScalar value,int significantDigits)
+        private static string FormatSignificant(in Omni.Logical.Scalar value,int significantDigits)
         {
             if(value.IsZero)
             {
@@ -622,7 +622,7 @@ namespace Omni.Editor.Overlay
             }
 
             if(!TryRoundToSignificant(
-                    value,significantDigits,out SignificantDecimal rounded,out LogicalScalar _))
+                    value,significantDigits,out SignificantDecimal rounded,out Omni.Logical.Scalar _))
             {
                 return UnavailableText;
             }
@@ -639,13 +639,13 @@ namespace Omni.Editor.Overlay
 
         /// <summary>LogicalScalarの10進文字列を指定有効数字へ、0から離れる方向に丸めます。</summary>
         private static bool TryRoundToSignificant(
-            in LogicalScalar value,
+            in Omni.Logical.Scalar value,
             int significantDigits,
             out SignificantDecimal rounded,
-            out LogicalScalar roundedValue)
+            out Omni.Logical.Scalar roundedValue)
         {
             rounded=default;
-            roundedValue=LogicalScalar.Zero;
+            roundedValue=Omni.Logical.Scalar.Zero;
             if(value.IsZero||significantDigits<=0||
                 !TryExtractSignificantDigits(
                     value,out bool isNegative,out string sourceDigits,out int exponent))
@@ -667,13 +667,13 @@ namespace Omni.Editor.Overlay
             }
 
             rounded=new SignificantDecimal(isNegative,digits,exponent);
-            return LogicalScalar.TryParse(
+            return Omni.Logical.Scalar.TryParse(
                 FormatMantissaExponent(rounded),out roundedValue);
         }
 
         /// <summary>全精度のLogicalScalar文字列から先頭有効数字列と10進指数を取り出します。</summary>
         private static bool TryExtractSignificantDigits(
-            in LogicalScalar value,out bool isNegative,out string digits,out int exponent)
+            in Omni.Logical.Scalar value,out bool isNegative,out string digits,out int exponent)
         {
             isNegative=value.IsNegative;
             digits=string.Empty;
@@ -844,13 +844,13 @@ namespace Omni.Editor.Overlay
 
         /// <summary>単位で除算した論理値を返します。</summary>
         private static bool TryScaleToUnit(
-            in LogicalScalar metres,OmniLengthUnit unit,out LogicalScalar scaled)
+            in Omni.Logical.Scalar metres,OmniLengthUnit unit,out Omni.Logical.Scalar scaled)
         {
-            return LogicalScalar.TryDivide(metres,ToMetres(unit),out scaled);
+            return Omni.Logical.Scalar.TryDivide(metres,ToMetres(unit),out scaled);
         }
 
         /// <summary>符号を除いた大きさを返します。MinValueの絶対値だけは失敗します。</summary>
-        private static bool TryGetMagnitude(in LogicalScalar value,out LogicalScalar magnitude)
+        private static bool TryGetMagnitude(in Omni.Logical.Scalar value,out Omni.Logical.Scalar magnitude)
         {
             if(!value.IsNegative)
             {
@@ -858,13 +858,13 @@ namespace Omni.Editor.Overlay
                 return true;
             }
 
-            return LogicalScalar.TryNegate(value,out magnitude);
+            return Omni.Logical.Scalar.TryNegate(value,out magnitude);
         }
 
         /// <summary>不変10進文字列から単位定数を構築します。</summary>
-        private static LogicalScalar CreateLogicalConstant(string text)
+        private static Omni.Logical.Scalar CreateConstant(string text)
         {
-            if(!LogicalScalar.TryParse(text,out LogicalScalar value))
+            if(!Omni.Logical.Scalar.TryParse(text,out Omni.Logical.Scalar value))
             {
                 throw new InvalidOperationException("OmniLengthFormat の単位定数を構築できません: "+text);
             }
@@ -875,7 +875,7 @@ namespace Omni.Editor.Overlay
         /// <summary>全角の数字・記号・空白を半角へ直します。</summary>
         /// <remarks>
         /// 日本語IMEがオンのまま入力すると全角で確定されることがあります。入力欄で拒否せず、
-        /// <see cref="LogicalScalar.TryParse"/>へ渡せる不変10進文字列へ読み替えます。
+        /// <see cref="Omni.Logical.Scalar.TryParse"/>へ渡せる不変10進文字列へ読み替えます。
         /// </remarks>
         private static string NormalizeWideCharacters(string text)
         {

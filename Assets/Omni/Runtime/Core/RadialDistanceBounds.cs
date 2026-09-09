@@ -14,21 +14,21 @@ namespace Omni.Core
         /// カメラがAABB内部にある場合、最小距離はゼロです。
         /// </summary>
         public static bool TryGetRange(
-            in LogicalPosition3 cameraPosition,
-            in LogicalAabb bounds,
-            out LogicalScalar minimumDistance,
-            out LogicalScalar maximumDistance)
+            in Omni.Logical.Position3 cameraPosition,
+            in Omni.Logical.Aabb bounds,
+            out Omni.Logical.Scalar minimumDistance,
+            out Omni.Logical.Scalar maximumDistance)
         {
-            minimumDistance = LogicalScalar.Zero;
-            maximumDistance = LogicalScalar.Zero;
-            if (!bounds.TryGetMinimum(out LogicalPosition3 minimum) ||
-                !bounds.TryGetMaximum(out LogicalPosition3 maximum) ||
+            minimumDistance = Omni.Logical.Scalar.Zero;
+            maximumDistance = Omni.Logical.Scalar.Zero;
+            if (!bounds.TryGetMinimum(out Omni.Logical.Position3 minimum) ||
+                !bounds.TryGetMaximum(out Omni.Logical.Position3 maximum) ||
                 !TryPointToAabbRange(
                     cameraPosition, minimum, maximum,
                     out minimumDistance, out maximumDistance))
             {
-                minimumDistance = LogicalScalar.Zero;
-                maximumDistance = LogicalScalar.Zero;
+                minimumDistance = Omni.Logical.Scalar.Zero;
+                maximumDistance = Omni.Logical.Scalar.Zero;
                 return false;
             }
 
@@ -40,26 +40,26 @@ namespace Omni.Core
         /// Radial Boundsのように最大距離だけが必要な経路で、多倍長平方根を避けます。
         /// </summary>
         internal static bool TryGetMaximumDistanceUpperBound(
-            in LogicalPosition3 cameraPosition,
-            in LogicalAabb bounds,
-            out LogicalScalar maximumDistanceUpperBound)
+            in Omni.Logical.Position3 cameraPosition,
+            in Omni.Logical.Aabb bounds,
+            out Omni.Logical.Scalar maximumDistanceUpperBound)
         {
-            maximumDistanceUpperBound = LogicalScalar.Zero;
-            if (!bounds.TryGetMinimum(out LogicalPosition3 minimum) ||
-                !bounds.TryGetMaximum(out LogicalPosition3 maximum) ||
+            maximumDistanceUpperBound = Omni.Logical.Scalar.Zero;
+            if (!bounds.TryGetMinimum(out Omni.Logical.Position3 minimum) ||
+                !bounds.TryGetMaximum(out Omni.Logical.Position3 maximum) ||
                 !TryPointToIntervalRange(
                     cameraPosition.Value.X, minimum.Value.X, maximum.Value.X,
-                    out LogicalScalar _, out LogicalScalar maximumX) ||
+                    out Omni.Logical.Scalar _, out Omni.Logical.Scalar maximumX) ||
                 !TryPointToIntervalRange(
                     cameraPosition.Value.Y, minimum.Value.Y, maximum.Value.Y,
-                    out LogicalScalar _, out LogicalScalar maximumY) ||
+                    out Omni.Logical.Scalar _, out Omni.Logical.Scalar maximumY) ||
                 !TryPointToIntervalRange(
                     cameraPosition.Value.Z, minimum.Value.Z, maximum.Value.Z,
-                    out LogicalScalar _, out LogicalScalar maximumZ) ||
-                !LogicalScalar.TryAdd(maximumX, maximumY, out LogicalScalar maximumXY) ||
-                !LogicalScalar.TryAdd(maximumXY, maximumZ, out maximumDistanceUpperBound))
+                    out Omni.Logical.Scalar _, out Omni.Logical.Scalar maximumZ) ||
+                !Omni.Logical.Scalar.TryAdd(maximumX, maximumY, out Omni.Logical.Scalar maximumXY) ||
+                !Omni.Logical.Scalar.TryAdd(maximumXY, maximumZ, out maximumDistanceUpperBound))
             {
-                maximumDistanceUpperBound = LogicalScalar.Zero;
+                maximumDistanceUpperBound = Omni.Logical.Scalar.Zero;
                 return false;
             }
 
@@ -72,31 +72,31 @@ namespace Omni.Core
         /// </summary>
         /// <returns>二乗和を表現できる場合はtrue。失敗時は呼び出し側が可視側へ倒します。</returns>
         internal static bool TryGetSquaredRange(
-            in LogicalPosition3 cameraPosition,
-            in LogicalAabb bounds,
-            out LogicalWideInt minimumDistanceSquared,
-            out LogicalWideInt maximumDistanceSquared)
+            in Omni.Logical.Position3 cameraPosition,
+            in Omni.Logical.Aabb bounds,
+            out Omni.Logical.WideInt minimumDistanceSquared,
+            out Omni.Logical.WideInt maximumDistanceSquared)
         {
-            minimumDistanceSquared = LogicalWideInt.Zero;
-            maximumDistanceSquared = LogicalWideInt.Zero;
-            if (!bounds.TryGetMinimum(out LogicalPosition3 minimum) ||
-                !bounds.TryGetMaximum(out LogicalPosition3 maximum) ||
+            minimumDistanceSquared = Omni.Logical.WideInt.Zero;
+            maximumDistanceSquared = Omni.Logical.WideInt.Zero;
+            if (!bounds.TryGetMinimum(out Omni.Logical.Position3 minimum) ||
+                !bounds.TryGetMaximum(out Omni.Logical.Position3 maximum) ||
                 !TryPointToIntervalRange(
                     cameraPosition.Value.X, minimum.Value.X, maximum.Value.X,
-                    out LogicalScalar minimumX, out LogicalScalar maximumX) ||
+                    out Omni.Logical.Scalar minimumX, out Omni.Logical.Scalar maximumX) ||
                 !TryPointToIntervalRange(
                     cameraPosition.Value.Y, minimum.Value.Y, maximum.Value.Y,
-                    out LogicalScalar minimumY, out LogicalScalar maximumY) ||
+                    out Omni.Logical.Scalar minimumY, out Omni.Logical.Scalar maximumY) ||
                 !TryPointToIntervalRange(
                     cameraPosition.Value.Z, minimum.Value.Z, maximum.Value.Z,
-                    out LogicalScalar minimumZ, out LogicalScalar maximumZ) ||
+                    out Omni.Logical.Scalar minimumZ, out Omni.Logical.Scalar maximumZ) ||
                 !TryGetSquaredLength(
-                    new LogicalVector3(minimumX, minimumY, minimumZ), out minimumDistanceSquared) ||
+                    new Omni.Logical.Vector3(minimumX, minimumY, minimumZ), out minimumDistanceSquared) ||
                 !TryGetSquaredLength(
-                    new LogicalVector3(maximumX, maximumY, maximumZ), out maximumDistanceSquared))
+                    new Omni.Logical.Vector3(maximumX, maximumY, maximumZ), out maximumDistanceSquared))
             {
-                minimumDistanceSquared = LogicalWideInt.Zero;
-                maximumDistanceSquared = LogicalWideInt.Zero;
+                minimumDistanceSquared = Omni.Logical.WideInt.Zero;
+                maximumDistanceSquared = Omni.Logical.WideInt.Zero;
                 return false;
             }
 
@@ -107,7 +107,7 @@ namespace Omni.Core
         /// 非負のraw二乗値を符号なしとして比較します。符号付きoverflowが混入した場合は判定不能としてfalseを返します。
         /// </summary>
         internal static bool TryCompareNonNegativeSquared(
-            in LogicalWideInt left, in LogicalWideInt right, out int comparison)
+            in Omni.Logical.WideInt left, in Omni.Logical.WideInt right, out int comparison)
         {
             comparison = 0;
             if (left.IsNegative || right.IsNegative)
@@ -115,7 +115,7 @@ namespace Omni.Core
                 return false;
             }
 
-            for (int index = LogicalPrecision.WideLimbCount - 1; index >= 0; index--)
+            for (int index = Omni.Logical.Precision.WideLimbCount - 1; index >= 0; index--)
             {
                 ulong leftLimb = left.GetLimb(index);
                 ulong rightLimb = right.GetLimb(index);
@@ -136,23 +136,23 @@ namespace Omni.Core
         /// 可動領域内のどのカメラ位置からも成り立つ保守的な範囲で、ベイク時の距離帯分類に使います。
         /// </summary>
         public static bool TryGetRangeFromRegion(
-            in LogicalAabb cameraRegion,
-            in LogicalAabb bounds,
-            out LogicalScalar minimumDistance,
-            out LogicalScalar maximumDistance)
+            in Omni.Logical.Aabb cameraRegion,
+            in Omni.Logical.Aabb bounds,
+            out Omni.Logical.Scalar minimumDistance,
+            out Omni.Logical.Scalar maximumDistance)
         {
-            minimumDistance = LogicalScalar.Zero;
-            maximumDistance = LogicalScalar.Zero;
-            if (!cameraRegion.TryGetMinimum(out LogicalPosition3 regionMinimum) ||
-                !cameraRegion.TryGetMaximum(out LogicalPosition3 regionMaximum) ||
-                !bounds.TryGetMinimum(out LogicalPosition3 boundsMinimum) ||
-                !bounds.TryGetMaximum(out LogicalPosition3 boundsMaximum) ||
+            minimumDistance = Omni.Logical.Scalar.Zero;
+            maximumDistance = Omni.Logical.Scalar.Zero;
+            if (!cameraRegion.TryGetMinimum(out Omni.Logical.Position3 regionMinimum) ||
+                !cameraRegion.TryGetMaximum(out Omni.Logical.Position3 regionMaximum) ||
+                !bounds.TryGetMinimum(out Omni.Logical.Position3 boundsMinimum) ||
+                !bounds.TryGetMaximum(out Omni.Logical.Position3 boundsMaximum) ||
                 !TryAabbToAabbRange(
                     regionMinimum, regionMaximum, boundsMinimum, boundsMaximum,
                     out minimumDistance, out maximumDistance))
             {
-                minimumDistance = LogicalScalar.Zero;
-                maximumDistance = LogicalScalar.Zero;
+                minimumDistance = Omni.Logical.Scalar.Zero;
+                maximumDistance = Omni.Logical.Scalar.Zero;
                 return false;
             }
 
@@ -160,30 +160,30 @@ namespace Omni.Core
         }
 
         private static bool TryPointToAabbRange(
-            in LogicalPosition3 point,
-            in LogicalPosition3 minimum,
-            in LogicalPosition3 maximum,
-            out LogicalScalar minimumDistance,
-            out LogicalScalar maximumDistance)
+            in Omni.Logical.Position3 point,
+            in Omni.Logical.Position3 minimum,
+            in Omni.Logical.Position3 maximum,
+            out Omni.Logical.Scalar minimumDistance,
+            out Omni.Logical.Scalar maximumDistance)
         {
-            minimumDistance = LogicalScalar.Zero;
-            maximumDistance = LogicalScalar.Zero;
+            minimumDistance = Omni.Logical.Scalar.Zero;
+            maximumDistance = Omni.Logical.Scalar.Zero;
             if (!TryPointToIntervalRange(
                     point.Value.X, minimum.Value.X, maximum.Value.X,
-                    out LogicalScalar minimumX, out LogicalScalar maximumX) ||
+                    out Omni.Logical.Scalar minimumX, out Omni.Logical.Scalar maximumX) ||
                 !TryPointToIntervalRange(
                     point.Value.Y, minimum.Value.Y, maximum.Value.Y,
-                    out LogicalScalar minimumY, out LogicalScalar maximumY) ||
+                    out Omni.Logical.Scalar minimumY, out Omni.Logical.Scalar maximumY) ||
                 !TryPointToIntervalRange(
                     point.Value.Z, minimum.Value.Z, maximum.Value.Z,
-                    out LogicalScalar minimumZ, out LogicalScalar maximumZ) ||
-                !LogicalVector3.TryLength(
-                    new LogicalVector3(minimumX, minimumY, minimumZ), out minimumDistance) ||
+                    out Omni.Logical.Scalar minimumZ, out Omni.Logical.Scalar maximumZ) ||
+                !Omni.Logical.Vector3.TryLength(
+                    new Omni.Logical.Vector3(minimumX, minimumY, minimumZ), out minimumDistance) ||
                 !TryGetConservativeMaximumLength(
-                    new LogicalVector3(maximumX, maximumY, maximumZ), out maximumDistance))
+                    new Omni.Logical.Vector3(maximumX, maximumY, maximumZ), out maximumDistance))
             {
-                minimumDistance = LogicalScalar.Zero;
-                maximumDistance = LogicalScalar.Zero;
+                minimumDistance = Omni.Logical.Scalar.Zero;
+                maximumDistance = Omni.Logical.Scalar.Zero;
                 return false;
             }
 
@@ -191,34 +191,34 @@ namespace Omni.Core
         }
 
         private static bool TryAabbToAabbRange(
-            in LogicalPosition3 leftMinimum,
-            in LogicalPosition3 leftMaximum,
-            in LogicalPosition3 rightMinimum,
-            in LogicalPosition3 rightMaximum,
-            out LogicalScalar minimumDistance,
-            out LogicalScalar maximumDistance)
+            in Omni.Logical.Position3 leftMinimum,
+            in Omni.Logical.Position3 leftMaximum,
+            in Omni.Logical.Position3 rightMinimum,
+            in Omni.Logical.Position3 rightMaximum,
+            out Omni.Logical.Scalar minimumDistance,
+            out Omni.Logical.Scalar maximumDistance)
         {
-            minimumDistance = LogicalScalar.Zero;
-            maximumDistance = LogicalScalar.Zero;
+            minimumDistance = Omni.Logical.Scalar.Zero;
+            maximumDistance = Omni.Logical.Scalar.Zero;
             if (!TryIntervalToIntervalRange(
                     leftMinimum.Value.X, leftMaximum.Value.X,
                     rightMinimum.Value.X, rightMaximum.Value.X,
-                    out LogicalScalar minimumX, out LogicalScalar maximumX) ||
+                    out Omni.Logical.Scalar minimumX, out Omni.Logical.Scalar maximumX) ||
                 !TryIntervalToIntervalRange(
                     leftMinimum.Value.Y, leftMaximum.Value.Y,
                     rightMinimum.Value.Y, rightMaximum.Value.Y,
-                    out LogicalScalar minimumY, out LogicalScalar maximumY) ||
+                    out Omni.Logical.Scalar minimumY, out Omni.Logical.Scalar maximumY) ||
                 !TryIntervalToIntervalRange(
                     leftMinimum.Value.Z, leftMaximum.Value.Z,
                     rightMinimum.Value.Z, rightMaximum.Value.Z,
-                    out LogicalScalar minimumZ, out LogicalScalar maximumZ) ||
-                !LogicalVector3.TryLength(
-                    new LogicalVector3(minimumX, minimumY, minimumZ), out minimumDistance) ||
+                    out Omni.Logical.Scalar minimumZ, out Omni.Logical.Scalar maximumZ) ||
+                !Omni.Logical.Vector3.TryLength(
+                    new Omni.Logical.Vector3(minimumX, minimumY, minimumZ), out minimumDistance) ||
                 !TryGetConservativeMaximumLength(
-                    new LogicalVector3(maximumX, maximumY, maximumZ), out maximumDistance))
+                    new Omni.Logical.Vector3(maximumX, maximumY, maximumZ), out maximumDistance))
             {
-                minimumDistance = LogicalScalar.Zero;
-                maximumDistance = LogicalScalar.Zero;
+                minimumDistance = Omni.Logical.Scalar.Zero;
+                maximumDistance = Omni.Logical.Scalar.Zero;
                 return false;
             }
 
@@ -231,16 +231,16 @@ namespace Omni.Core
         /// 呼び出し側をfail-openへ倒します。
         /// </summary>
         private static bool TryGetConservativeMaximumLength(
-            in LogicalVector3 vector,
-            out LogicalScalar result)
+            in Omni.Logical.Vector3 vector,
+            out Omni.Logical.Scalar result)
         {
-            result = LogicalScalar.Zero;
+            result = Omni.Logical.Scalar.Zero;
 
-            LogicalWideInt xSquared = LogicalWideInt.FromSignedProduct(vector.X.Raw, vector.X.Raw);
-            LogicalWideInt ySquared = LogicalWideInt.FromSignedProduct(vector.Y.Raw, vector.Y.Raw);
-            LogicalWideInt zSquared = LogicalWideInt.FromSignedProduct(vector.Z.Raw, vector.Z.Raw);
-            if (!LogicalWideInt.TryAdd(xSquared, ySquared, out LogicalWideInt sumXY) ||
-                !LogicalWideInt.TryAdd(sumXY, zSquared, out LogicalWideInt squaredLength))
+            Omni.Logical.WideInt xSquared = Omni.Logical.WideInt.FromSignedProduct(vector.X.Raw, vector.X.Raw);
+            Omni.Logical.WideInt ySquared = Omni.Logical.WideInt.FromSignedProduct(vector.Y.Raw, vector.Y.Raw);
+            Omni.Logical.WideInt zSquared = Omni.Logical.WideInt.FromSignedProduct(vector.Z.Raw, vector.Z.Raw);
+            if (!Omni.Logical.WideInt.TryAdd(xSquared, ySquared, out Omni.Logical.WideInt sumXY) ||
+                !Omni.Logical.WideInt.TryAdd(sumXY, zSquared, out Omni.Logical.WideInt squaredLength))
             {
                 return false;
             }
@@ -253,17 +253,17 @@ namespace Omni.Core
         /// Shell cullingの閾値比較にそのまま使えます。
         /// </summary>
         internal static bool TryGetSquaredLength(
-            in LogicalVector3 vector, out LogicalWideInt squaredLength)
+            in Omni.Logical.Vector3 vector, out Omni.Logical.WideInt squaredLength)
         {
-            squaredLength = LogicalWideInt.Zero;
-            LogicalWideInt xSquared = LogicalWideInt.FromSignedProduct(vector.X.Raw, vector.X.Raw);
-            LogicalWideInt ySquared = LogicalWideInt.FromSignedProduct(vector.Y.Raw, vector.Y.Raw);
-            LogicalWideInt zSquared = LogicalWideInt.FromSignedProduct(vector.Z.Raw, vector.Z.Raw);
-            if (!LogicalWideInt.TryAdd(xSquared, ySquared, out LogicalWideInt sumXY) ||
-                !LogicalWideInt.TryAdd(sumXY, zSquared, out squaredLength) ||
+            squaredLength = Omni.Logical.WideInt.Zero;
+            Omni.Logical.WideInt xSquared = Omni.Logical.WideInt.FromSignedProduct(vector.X.Raw, vector.X.Raw);
+            Omni.Logical.WideInt ySquared = Omni.Logical.WideInt.FromSignedProduct(vector.Y.Raw, vector.Y.Raw);
+            Omni.Logical.WideInt zSquared = Omni.Logical.WideInt.FromSignedProduct(vector.Z.Raw, vector.Z.Raw);
+            if (!Omni.Logical.WideInt.TryAdd(xSquared, ySquared, out Omni.Logical.WideInt sumXY) ||
+                !Omni.Logical.WideInt.TryAdd(sumXY, zSquared, out squaredLength) ||
                 squaredLength.IsNegative)
             {
-                squaredLength = LogicalWideInt.Zero;
+                squaredLength = Omni.Logical.WideInt.Zero;
                 return false;
             }
 
@@ -272,12 +272,12 @@ namespace Omni.Core
 
         /// <summary>Logicalスカラーの二乗をraw積として返します。</summary>
         internal static bool TryGetSquaredLength(
-            in LogicalScalar value, out LogicalWideInt squaredLength)
+            in Omni.Logical.Scalar value, out Omni.Logical.WideInt squaredLength)
         {
-            squaredLength = LogicalWideInt.FromSignedProduct(value.Raw, value.Raw);
+            squaredLength = Omni.Logical.WideInt.FromSignedProduct(value.Raw, value.Raw);
             if (squaredLength.IsNegative)
             {
-                squaredLength = LogicalWideInt.Zero;
+                squaredLength = Omni.Logical.WideInt.Zero;
                 return false;
             }
 
@@ -288,35 +288,35 @@ namespace Omni.Core
         /// Logical raw値の二乗和を、raw表現のまま切り上げ平方根へ変換します。
         /// </summary>
         private static bool TryGetCeilingSquareRoot(
-            in LogicalWideInt squaredLength,
-            out LogicalScalar result)
+            in Omni.Logical.WideInt squaredLength,
+            out Omni.Logical.Scalar result)
         {
-            return Omni.Logic.LogicalFixedUnsigned.TryCeilingSquareRoot(
+            return Omni.Logical.FixedUnsigned.TryCeilingSquareRoot(
                 squaredLength,
                 out result);
         }
         private static bool TryPointToIntervalRange(
-            in LogicalScalar point,
-            in LogicalScalar minimum,
-            in LogicalScalar maximum,
-            out LogicalScalar minimumDistance,
-            out LogicalScalar maximumDistance)
+            in Omni.Logical.Scalar point,
+            in Omni.Logical.Scalar minimum,
+            in Omni.Logical.Scalar maximum,
+            out Omni.Logical.Scalar minimumDistance,
+            out Omni.Logical.Scalar maximumDistance)
         {
-            minimumDistance = LogicalScalar.Zero;
-            maximumDistance = LogicalScalar.Zero;
+            minimumDistance = Omni.Logical.Scalar.Zero;
+            maximumDistance = Omni.Logical.Scalar.Zero;
             if (point < minimum)
             {
-                if (!LogicalScalar.TrySubtract(minimum, point, out minimumDistance))
+                if (!Omni.Logical.Scalar.TrySubtract(minimum, point, out minimumDistance))
                     return false;
             }
             else if (point > maximum &&
-                     !LogicalScalar.TrySubtract(point, maximum, out minimumDistance))
+                     !Omni.Logical.Scalar.TrySubtract(point, maximum, out minimumDistance))
             {
                 return false;
             }
 
-            if (!TryAbsoluteDifference(point, minimum, out LogicalScalar minimumEndpointDistance) ||
-                !TryAbsoluteDifference(point, maximum, out LogicalScalar maximumEndpointDistance))
+            if (!TryAbsoluteDifference(point, minimum, out Omni.Logical.Scalar minimumEndpointDistance) ||
+                !TryAbsoluteDifference(point, maximum, out Omni.Logical.Scalar maximumEndpointDistance))
             {
                 return false;
             }
@@ -328,28 +328,28 @@ namespace Omni.Core
         }
 
         private static bool TryIntervalToIntervalRange(
-            in LogicalScalar leftMinimum,
-            in LogicalScalar leftMaximum,
-            in LogicalScalar rightMinimum,
-            in LogicalScalar rightMaximum,
-            out LogicalScalar minimumDistance,
-            out LogicalScalar maximumDistance)
+            in Omni.Logical.Scalar leftMinimum,
+            in Omni.Logical.Scalar leftMaximum,
+            in Omni.Logical.Scalar rightMinimum,
+            in Omni.Logical.Scalar rightMaximum,
+            out Omni.Logical.Scalar minimumDistance,
+            out Omni.Logical.Scalar maximumDistance)
         {
-            minimumDistance = LogicalScalar.Zero;
-            maximumDistance = LogicalScalar.Zero;
+            minimumDistance = Omni.Logical.Scalar.Zero;
+            maximumDistance = Omni.Logical.Scalar.Zero;
             if (leftMaximum < rightMinimum)
             {
-                if (!LogicalScalar.TrySubtract(rightMinimum, leftMaximum, out minimumDistance))
+                if (!Omni.Logical.Scalar.TrySubtract(rightMinimum, leftMaximum, out minimumDistance))
                     return false;
             }
             else if (rightMaximum < leftMinimum &&
-                     !LogicalScalar.TrySubtract(leftMinimum, rightMaximum, out minimumDistance))
+                     !Omni.Logical.Scalar.TrySubtract(leftMinimum, rightMaximum, out minimumDistance))
             {
                 return false;
             }
 
-            if (!TryAbsoluteDifference(leftMinimum, rightMaximum, out LogicalScalar acrossA) ||
-                !TryAbsoluteDifference(leftMaximum, rightMinimum, out LogicalScalar acrossB))
+            if (!TryAbsoluteDifference(leftMinimum, rightMaximum, out Omni.Logical.Scalar acrossA) ||
+                !TryAbsoluteDifference(leftMaximum, rightMinimum, out Omni.Logical.Scalar acrossB))
             {
                 return false;
             }
@@ -359,12 +359,12 @@ namespace Omni.Core
         }
 
         private static bool TryAbsoluteDifference(
-            in LogicalScalar left,
-            in LogicalScalar right,
-            out LogicalScalar result)
+            in Omni.Logical.Scalar left,
+            in Omni.Logical.Scalar right,
+            out Omni.Logical.Scalar result)
         {
-            result = LogicalScalar.Zero;
-            if (!LogicalScalar.TrySubtract(left, right, out LogicalScalar difference))
+            result = Omni.Logical.Scalar.Zero;
+            if (!Omni.Logical.Scalar.TrySubtract(left, right, out Omni.Logical.Scalar difference))
                 return false;
 
             if (!difference.IsNegative)
@@ -373,7 +373,7 @@ namespace Omni.Core
                 return true;
             }
 
-            return LogicalScalar.TryNegate(difference, out result);
+            return Omni.Logical.Scalar.TryNegate(difference, out result);
         }
     }
 }

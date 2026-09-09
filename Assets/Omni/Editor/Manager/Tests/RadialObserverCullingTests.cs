@@ -59,7 +59,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.True,
                 $"Radial変形後の点はScene View内に入ること: {mappedPoint}");
             Assert.That(
-                settings.TryMapDistance(LogicalScalar.One, out _),
+                settings.TryMapDistance(Omni.Logical.Scalar.One, out _),
                 Is.True);
         }
 
@@ -140,7 +140,7 @@ namespace Omni.Editor.Manager.Tests
                 float mappedDistance = relativeMapped.magnitude;
                 Assert.That(
                     settings.TryUnmapDistance(
-                        mappedDistance,out LogicalScalar sourceDistance),
+                        mappedDistance,out Omni.Logical.Scalar sourceDistance),
                     Is.True,
                     $"逆写像できない描画距離: {mappedDistance}");
                 Assert.That(sourceDistance.TryToFloat(out float sourceDistanceFloat),Is.True);
@@ -318,7 +318,7 @@ namespace Omni.Editor.Manager.Tests
             driver.autoRadialScale = false;
             driver.octaveStep = 1f;
             driver.linearRadius = 1f;
-            driver.nearClip = LogicalScalar.One;
+            driver.nearClip = Omni.Logical.Scalar.One;
             return driver;
         }
 
@@ -345,9 +345,9 @@ namespace Omni.Editor.Manager.Tests
             settings = RadialSettings.FromDriver(driver);
             Vector3 relative = sourcePoint - driver.transform.position;
             Assert.That(
-                LogicalVector3.TryFromFloat3(
+                Omni.Logical.Vector3.TryFromFloat3(
                     new float3(relative.x,relative.y,relative.z),
-                    out LogicalVector3 logicalRelative),
+                    out Omni.Logical.Vector3 logicalRelative),
                 Is.True);
             Assert.That(
                 settings.TryMap(logicalRelative,out float3 mapped),
@@ -356,10 +356,10 @@ namespace Omni.Editor.Manager.Tests
                 mapped.x,mapped.y,mapped.z);
         }
 
-        private static LogicalScalar Logical(string text)
+        private static Omni.Logical.Scalar Logical(string text)
         {
             Assert.That(
-                LogicalScalar.TryParse(text,out LogicalScalar value),
+                Omni.Logical.Scalar.TryParse(text,out Omni.Logical.Scalar value),
                 Is.True);
             return value;
         }

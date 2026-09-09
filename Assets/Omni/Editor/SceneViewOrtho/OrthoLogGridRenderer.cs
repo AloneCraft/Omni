@@ -25,13 +25,13 @@ namespace Omni.Editor.SceneViewOrtho
         private static readonly Color BorderColorHidden = new(1f, 0.85f, 0.2f, 0.25f);
 
         private static Material s_LineMaterial;
-        private static readonly List<LogicalScalar> s_DecadeMarksX = new();
-        private static readonly List<LogicalScalar> s_DecadeMarksY = new();
-        private static readonly List<LogicalScalar> s_CurveBreakpointsX = new();
-        private static readonly List<LogicalScalar> s_CurveBreakpointsY = new();
+        private static readonly List<Omni.Logical.Scalar> s_DecadeMarksX = new();
+        private static readonly List<Omni.Logical.Scalar> s_DecadeMarksY = new();
+        private static readonly List<Omni.Logical.Scalar> s_CurveBreakpointsX = new();
+        private static readonly List<Omni.Logical.Scalar> s_CurveBreakpointsY = new();
         private static readonly List<Vector2> s_MappedBuffer = new();
-        private static readonly LogicalScalar Ten = ParseRequired("10");
-        private static readonly LogicalScalar SqrtTen =
+        private static readonly Omni.Logical.Scalar Ten = ParseRequired("10");
+        private static readonly Omni.Logical.Scalar SqrtTen =
             ParseRequired("3.1622776601683793319988935444327");
         private static readonly List<bool> s_MappedBufferValid = new();
 
@@ -166,18 +166,18 @@ namespace Omni.Editor.SceneViewOrtho
             Vector3 planeOrigin,
             Vector3 right,
             Vector3 up,
-            List<LogicalScalar> fixedAxisDecadeMarks,
-            List<LogicalScalar> variableAxisCurveBreakpoints)
+            List<Omni.Logical.Scalar> fixedAxisDecadeMarks,
+            List<Omni.Logical.Scalar> variableAxisCurveBreakpoints)
         {
-            LogicalScalar fixedHalfExtent = isHorizontal
+            Omni.Logical.Scalar fixedHalfExtent = isHorizontal
                 ? settings.LinearHalfHeight
                 : settings.LinearHalfWidth;
             for (int i = 0; i < fixedAxisDecadeMarks.Count; i++)
             {
-                if (!LogicalScalar.TryMultiply(
+                if (!Omni.Logical.Scalar.TryMultiply(
                         fixedAxisDecadeMarks[i],
                         fixedHalfExtent,
-                        out LogicalScalar fixedLocalPositive))
+                        out Omni.Logical.Scalar fixedLocalPositive))
                 {
                     continue;
                 }
@@ -189,26 +189,26 @@ namespace Omni.Editor.SceneViewOrtho
 
         private static void DrawSymmetricLine(
             bool isHorizontal,
-            LogicalScalar fixedLocalPositive,
-            List<LogicalScalar> variableBreakpoints,
+            Omni.Logical.Scalar fixedLocalPositive,
+            List<Omni.Logical.Scalar> variableBreakpoints,
             Vector3 planeOrigin,
             Vector3 right,
             Vector3 up,
             in OrthographicViewSettings settings)
         {
-            LogicalScalar variableHalfExtent = isHorizontal
+            Omni.Logical.Scalar variableHalfExtent = isHorizontal
                 ? settings.LinearHalfWidth
                 : settings.LinearHalfHeight;
             s_MappedBuffer.Clear();
             s_MappedBufferValid.Clear();
             for (int i = 0; i < variableBreakpoints.Count; i++)
             {
-                bool isValid = LogicalScalar.TryMultiply(
+                bool isValid = Omni.Logical.Scalar.TryMultiply(
                     variableBreakpoints[i],
                     variableHalfExtent,
-                    out LogicalScalar variableLocal);
-                LogicalScalar localX = isHorizontal ? variableLocal : fixedLocalPositive;
-                LogicalScalar localY = isHorizontal ? fixedLocalPositive : variableLocal;
+                    out Omni.Logical.Scalar variableLocal);
+                Omni.Logical.Scalar localX = isHorizontal ? variableLocal : fixedLocalPositive;
+                Omni.Logical.Scalar localY = isHorizontal ? fixedLocalPositive : variableLocal;
                 if (isValid)
                 {
                     isValid = ProjectPoint(localX, localY, settings, out Vector2 mapped);
@@ -255,19 +255,19 @@ namespace Omni.Editor.SceneViewOrtho
                 : new Vector2(mapped.x * fixedSign, mapped.y * variableSign);
         }
 
-        private static void BuildDecadeMarks(LogicalScalar qMax, List<LogicalScalar> buffer)
+        private static void BuildDecadeMarks(Omni.Logical.Scalar qMax, List<Omni.Logical.Scalar> buffer)
         {
             buffer.Clear();
-            if (qMax <= LogicalScalar.One)
+            if (qMax <= Omni.Logical.Scalar.One)
             {
                 return;
             }
 
-            LogicalScalar mark = Ten;
+            Omni.Logical.Scalar mark = Ten;
             while (mark < qMax)
             {
                 buffer.Add(mark);
-                if (!LogicalScalar.TryMultiply(mark, Ten, out mark))
+                if (!Omni.Logical.Scalar.TryMultiply(mark, Ten, out mark))
                 {
                     break;
                 }
@@ -276,27 +276,27 @@ namespace Omni.Editor.SceneViewOrtho
             buffer.Add(qMax);
         }
 
-        private static void BuildCurveBreakpoints(LogicalScalar qMax, List<LogicalScalar> buffer)
+        private static void BuildCurveBreakpoints(Omni.Logical.Scalar qMax, List<Omni.Logical.Scalar> buffer)
         {
             buffer.Clear();
-            buffer.Add(LogicalScalar.Zero);
-            if (qMax <= LogicalScalar.One)
+            buffer.Add(Omni.Logical.Scalar.Zero);
+            if (qMax <= Omni.Logical.Scalar.One)
             {
-                buffer.Add(qMax > LogicalScalar.Zero ? qMax : LogicalScalar.One);
+                buffer.Add(qMax > Omni.Logical.Scalar.Zero ? qMax : Omni.Logical.Scalar.One);
                 return;
             }
 
-            buffer.Add(LogicalScalar.One);
-            LogicalScalar decadeStart = LogicalScalar.One;
+            buffer.Add(Omni.Logical.Scalar.One);
+            Omni.Logical.Scalar decadeStart = Omni.Logical.Scalar.One;
             while (decadeStart < qMax)
             {
-                bool hasNextDecade = LogicalScalar.TryMultiply(decadeStart, Ten, out LogicalScalar nextDecade);
-                LogicalScalar segmentEnd = hasNextDecade && nextDecade < qMax
+                bool hasNextDecade = Omni.Logical.Scalar.TryMultiply(decadeStart, Ten, out Omni.Logical.Scalar nextDecade);
+                Omni.Logical.Scalar segmentEnd = hasNextDecade && nextDecade < qMax
                     ? nextDecade
                     : qMax;
 
                 if (SubdivisionsPerDecade == 2 &&
-                    LogicalScalar.TryMultiply(decadeStart, SqrtTen, out LogicalScalar midpoint) &&
+                    Omni.Logical.Scalar.TryMultiply(decadeStart, SqrtTen, out Omni.Logical.Scalar midpoint) &&
                     midpoint < segmentEnd)
                 {
                     buffer.Add(midpoint);
@@ -318,8 +318,8 @@ namespace Omni.Editor.SceneViewOrtho
 
         /// <summary>グリッドの空間ローカル座標をLogicalのまま投影正本へ渡します。</summary>
         private static bool ProjectPoint(
-            in LogicalScalar localX,
-            in LogicalScalar localY,
+            in Omni.Logical.Scalar localX,
+            in Omni.Logical.Scalar localY,
             in OrthographicViewSettings settings,
             out Vector2 mapped)
         {
@@ -426,11 +426,11 @@ namespace Omni.Editor.SceneViewOrtho
             }
         }
 
-        private static LogicalScalar ParseRequired(string text)
+        private static Omni.Logical.Scalar ParseRequired(string text)
         {
-            return LogicalScalar.TryParse(text, out LogicalScalar value)
+            return Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value)
                 ? value
-                : LogicalScalar.One;
+                : Omni.Logical.Scalar.One;
         }
         private static float ComputeGridSpacing(float halfHeight)
         {

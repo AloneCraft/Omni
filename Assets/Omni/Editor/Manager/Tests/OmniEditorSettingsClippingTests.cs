@@ -50,9 +50,9 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 // 対数モードの論理Near/Far。
-                LogicalScalar near = OmniEditorSettings.instance.RadialLogicalNearClip;
-                LogicalScalar far = OmniEditorSettings.instance.RadialLogicalFarClip;
-                Assert.That(near, Is.GreaterThan(LogicalScalar.Zero));
+                Omni.Logical.Scalar near = OmniEditorSettings.instance.RadialNearClip;
+                Omni.Logical.Scalar far = OmniEditorSettings.instance.RadialFarClip;
+                Assert.That(near, Is.GreaterThan(Omni.Logical.Scalar.Zero));
                 Assert.That(far, Is.GreaterThan(near));
             }
         }
@@ -66,13 +66,13 @@ namespace Omni.Editor.Manager.Tests
         /// （2^-FractionalBits）ならその心配が無い、というのが既定値選定の理由でした。
         /// </remarks>
         [Test]
-        public void FixedPointQuantum_IsAUsableLogicalNearClip()
+        public void FixedPointQuantum_IsAUsableNearClip()
         {
-            LogicalScalar quantum = LogicalPrecisionValidation.CurrentResolution;
+            Omni.Logical.Scalar quantum = Omni.Logical.Precision.CurrentResolution;
 
-            Assert.That(quantum, Is.EqualTo(new LogicalScalar(LogicalIntRaw.One)));
-            Assert.That(quantum, Is.GreaterThan(LogicalScalar.Zero));
-            Assert.That(quantum, Is.LessThan(RadialSettings.DefaultLogicalFarClip));
+            Assert.That(quantum, Is.EqualTo(new Omni.Logical.Scalar(Omni.Logical.IntRaw.One)));
+            Assert.That(quantum, Is.GreaterThan(Omni.Logical.Scalar.Zero));
+            Assert.That(quantum, Is.LessThan(RadialSettings.DefaultFarClip));
         }
 
         [Test]
@@ -106,39 +106,39 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void RadialLogicalNearClip_RoundTripsExtremeValues()
+        public void RadialNearClip_RoundTripsExtremeValues()
         {
             // 現在の固定小数点量子をdoubleへ落とさず、raw limbのまま往復できること。
-            LogicalScalar original = OmniEditorSettings.instance.RadialLogicalNearClip;
+            Omni.Logical.Scalar original = OmniEditorSettings.instance.RadialNearClip;
             try
             {
-                LogicalScalar extreme = LogicalPrecisionValidation.CurrentResolution;
-                OmniEditorSettings.instance.RadialLogicalNearClip = extreme;
+                Omni.Logical.Scalar extreme = Omni.Logical.Precision.CurrentResolution;
+                OmniEditorSettings.instance.RadialNearClip = extreme;
                 Assert.That(
-                    OmniEditorSettings.instance.RadialLogicalNearClip,
+                    OmniEditorSettings.instance.RadialNearClip,
                     Is.EqualTo(extreme));
             }
             finally
             {
-                OmniEditorSettings.instance.RadialLogicalNearClip = original;
+                OmniEditorSettings.instance.RadialNearClip = original;
             }
         }
 
         [Test]
-        public void RadialLogicalFarClip_RoundTrips()
+        public void RadialFarClip_RoundTrips()
         {
-            LogicalScalar original = OmniEditorSettings.instance.RadialLogicalFarClip;
-            LogicalScalar expected = Logical("1e20");
+            Omni.Logical.Scalar original = OmniEditorSettings.instance.RadialFarClip;
+            Omni.Logical.Scalar expected = Logical("1e20");
             try
             {
-                OmniEditorSettings.instance.RadialLogicalFarClip = expected;
+                OmniEditorSettings.instance.RadialFarClip = expected;
                 Assert.That(
-                    OmniEditorSettings.instance.RadialLogicalFarClip,
+                    OmniEditorSettings.instance.RadialFarClip,
                     Is.EqualTo(expected));
             }
             finally
             {
-                OmniEditorSettings.instance.RadialLogicalFarClip = original;
+                OmniEditorSettings.instance.RadialFarClip = original;
             }
         }
 
@@ -148,41 +148,41 @@ namespace Omni.Editor.Manager.Tests
             // GridMinorLineThickness等の既存プロパティと同じく、同じ値を再設定しても
             // 例外なく完了すること（Saveの過剰呼び出しを避ける等価チェックの経路を通す）。
             float originalNear = OmniEditorSettings.instance.StandardSceneViewNearClip;
-            LogicalScalar originalLogicalFar =
-                OmniEditorSettings.instance.RadialLogicalFarClip;
+            Omni.Logical.Scalar originalFar =
+                OmniEditorSettings.instance.RadialFarClip;
             try
             {
                 OmniEditorSettings.instance.StandardSceneViewNearClip = originalNear;
-                OmniEditorSettings.instance.RadialLogicalFarClip = originalLogicalFar;
+                OmniEditorSettings.instance.RadialFarClip = originalFar;
 
                 Assert.That(OmniEditorSettings.instance.StandardSceneViewNearClip, Is.EqualTo(originalNear));
                 Assert.That(
-                    OmniEditorSettings.instance.RadialLogicalFarClip, Is.EqualTo(originalLogicalFar));
+                    OmniEditorSettings.instance.RadialFarClip, Is.EqualTo(originalFar));
             }
             finally
             {
                 OmniEditorSettings.instance.StandardSceneViewNearClip = originalNear;
-                OmniEditorSettings.instance.RadialLogicalFarClip = originalLogicalFar;
+                OmniEditorSettings.instance.RadialFarClip = originalFar;
             }
         }
 
         [Test]
-        public void SpatialSettings_KeepLogicalValuesAndTextInput()
+        public void SpatialSettings_KeepValuesAndTextInput()
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
-            LogicalPosition3 originalAnchor = settings.DefaultEditorAnchor;
-            LogicalScalar originalUnitSize = settings.DefaultEditorUnitSize;
-            LogicalScalar originalFlightSpeed = settings.FlightSpeedBase;
-            LogicalScalar originalApproachMinimum = settings.ApproachMinimumSurfaceDistance;
+            Omni.Logical.Position3 originalAnchor = settings.DefaultEditorAnchor;
+            Omni.Logical.Scalar originalUnitSize = settings.DefaultEditorUnitSize;
+            Omni.Logical.Scalar originalFlightSpeed = settings.FlightSpeedBase;
+            Omni.Logical.Scalar originalApproachMinimum = settings.ApproachMinimumSurfaceDistance;
             try
             {
-                var expectedAnchor = new LogicalPosition3(new LogicalVector3(
+                var expectedAnchor = new Omni.Logical.Position3(new Omni.Logical.Vector3(
                     Logical("1e20"),
                     Logical("-2.5e-10"),
                     Logical("123.125")));
-                LogicalScalar expectedUnitSize = Logical("0.125");
-                LogicalScalar expectedFlightSpeed = Logical("1.25e20");
-                LogicalScalar expectedApproachMinimum = Logical("2.5e-12");
+                Omni.Logical.Scalar expectedUnitSize = Logical("0.125");
+                Omni.Logical.Scalar expectedFlightSpeed = Logical("1.25e20");
+                Omni.Logical.Scalar expectedApproachMinimum = Logical("2.5e-12");
 
                 settings.DefaultEditorAnchor = expectedAnchor;
                 settings.DefaultEditorUnitSize = expectedUnitSize;
@@ -217,25 +217,25 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void LogicalClipTextSetters_RoundTripScientificNotation()
+        public void ClipTextSetters_RoundTripScientificNotation()
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
-            LogicalScalar originalNear = settings.RadialLogicalNearClip;
-            LogicalScalar originalFar = settings.RadialLogicalFarClip;
+            Omni.Logical.Scalar originalNear = settings.RadialNearClip;
+            Omni.Logical.Scalar originalFar = settings.RadialFarClip;
             try
             {
-                Assert.That(settings.TrySetRadialLogicalNearClipFromString("7.8125e-3"), Is.True);
-                Assert.That(settings.TrySetRadialLogicalFarClipFromString("1e20"), Is.True);
-                Assert.That(settings.RadialLogicalNearClip, Is.EqualTo(Logical("0.0078125")));
-                Assert.That(settings.RadialLogicalFarClip, Is.EqualTo(Logical("1e20")));
+                Assert.That(settings.TrySetRadialNearClipFromString("7.8125e-3"), Is.True);
+                Assert.That(settings.TrySetRadialFarClipFromString("1e20"), Is.True);
+                Assert.That(settings.RadialNearClip, Is.EqualTo(Logical("0.0078125")));
+                Assert.That(settings.RadialFarClip, Is.EqualTo(Logical("1e20")));
 
-                Assert.That(settings.TrySetRadialLogicalNearClipFromString("0"), Is.False);
-                Assert.That(settings.TrySetRadialLogicalFarClipFromString("invalid"), Is.False);
+                Assert.That(settings.TrySetRadialNearClipFromString("0"), Is.False);
+                Assert.That(settings.TrySetRadialFarClipFromString("invalid"), Is.False);
             }
             finally
             {
-                settings.RadialLogicalNearClip = originalNear;
-                settings.RadialLogicalFarClip = originalFar;
+                settings.RadialNearClip = originalNear;
+                settings.RadialFarClip = originalFar;
             }
         }
 
@@ -268,10 +268,10 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private static LogicalScalar Logical(string text)
+        private static Omni.Logical.Scalar Logical(string text)
         {
             Assert.That(
-                LogicalScalar.TryParse(text, out LogicalScalar value),
+                Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value),
                 Is.True);
             return value;
         }

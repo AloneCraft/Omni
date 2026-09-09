@@ -38,17 +38,17 @@ namespace Omni.Galaxy.Editor{
 
         private readonly struct ProbeCase{
             internal readonly string Name;
-            internal readonly LogicalScalar DiameterMeters;
-            internal readonly LogicalScalar DistanceRadii;
-            internal readonly bool CameraAtLogicalZero;
+            internal readonly Omni.Logical.Scalar DiameterMeters;
+            internal readonly Omni.Logical.Scalar DistanceRadii;
+            internal readonly bool CameraAtZero;
             internal readonly bool UseGalaxyAssets;
             internal readonly bool SpreadCameraAcrossAxes;
 
-            internal ProbeCase(string name,string diameterMeters,string distanceRadii,bool cameraAtLogicalZero,bool useGalaxyAssets=false,bool spreadCameraAcrossAxes=false){
+            internal ProbeCase(string name,string diameterMeters,string distanceRadii,bool cameraAtZero,bool useGalaxyAssets=false,bool spreadCameraAcrossAxes=false){
                 this.Name=name;
-                this.DiameterMeters=ParseLogical(diameterMeters);
-                this.DistanceRadii=ParseLogical(distanceRadii);
-                this.CameraAtLogicalZero=cameraAtLogicalZero;
+                this.DiameterMeters=Parse(diameterMeters);
+                this.DistanceRadii=Parse(distanceRadii);
+                this.CameraAtZero=cameraAtZero;
                 this.UseGalaxyAssets=useGalaxyAssets;
                 this.SpreadCameraAcrossAxes=spreadCameraAcrossAxes;
             }
@@ -96,7 +96,7 @@ namespace Omni.Galaxy.Editor{
         private static void BuildScene(){
             Scene scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             CreateLighting();
-            CreateCamera(out Camera camera,out LogicalTransform cameraLogical);
+            CreateCamera(out Camera camera,out Omni.Logical.Transform cameraPose);
 
             Material probeMaterial=AssetDatabase.LoadAssetAtPath<Material>(ProbeMaterialPath);
             Mesh builtinSphere=Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
@@ -113,26 +113,26 @@ namespace Omni.Galaxy.Editor{
                     throw new InvalidOperationException("Galaxyアセット比較には先にbuild-galaxy-sceneが必要です。");
                 }
 
-                LogicalScalar diameter=probe.DiameterMeters;
-                LogicalScalar distance=CalculateDistance(diameter,probe.DistanceRadii);
+                Omni.Logical.Scalar diameter=probe.DiameterMeters;
+                Omni.Logical.Scalar distance=CalculateDistance(diameter,probe.DistanceRadii);
                 var sphere=new GameObject($"Probe_{probe.Name}");
-                LogicalTransform logical=sphere.AddComponent<LogicalTransform>();
+                Omni.Logical.Transform logical=sphere.AddComponent<Omni.Logical.Transform>();
                 MeshFilter filter=sphere.AddComponent<MeshFilter>();
                 MeshRenderer renderer=sphere.AddComponent<MeshRenderer>();
                 filter.sharedMesh=useGalaxy?galaxyMesh:builtinSphere;
                 renderer.sharedMaterial=useGalaxy?galaxyMaterial:probeMaterial;
                 renderer.shadowCastingMode=ShadowCastingMode.Off;
                 renderer.receiveShadows=false;
-                logical.LocalPosition=probe.CameraAtLogicalZero
-                    ?new LogicalVector3(LogicalScalar.Zero,LogicalScalar.Zero,distance)
-                    :LogicalVector3.Zero;
-                logical.LocalScale=new LogicalVector3(diameter,diameter,diameter);
+                logical.LocalPosition=probe.CameraAtZero
+                    ?new Omni.Logical.Vector3(Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,distance)
+                    :Omni.Logical.Vector3.Zero;
+                logical.LocalScale=new Omni.Logical.Vector3(diameter,diameter,diameter);
                 logical.SyncUnityTransform();
                 sphere.SetActive(false);
             }
 
-            cameraLogical.LocalPosition=LogicalVector3.Zero;
-            cameraLogical.SyncUnityTransform();
+            cameraPose.LocalPosition=Omni.Logical.Vector3.Zero;
+            cameraPose.SyncUnityTransform();
             GalaxyAssetUtility.EnsureFolder(SceneFolderPath);
             if(!EditorSceneManager.SaveScene(scene,ScenePath)){
                 throw new InvalidOperationException($"Scale Probeシーンの保存に失敗しました: {ScenePath}");
@@ -150,7 +150,7 @@ namespace Omni.Galaxy.Editor{
             RenderSettings.ambientLight=new Color(0.05f,0.05f,0.06f);
         }
 
-        private static void CreateCamera(out Camera camera,out LogicalTransform logical){
+        private static void CreateCamera(out Camera camera,out Omni.Logical.Transform logical){
             var cameraObject=new GameObject("Main Camera");
             cameraObject.tag="MainCamera";
             camera=cameraObject.AddComponent<Camera>();
@@ -164,10 +164,10 @@ namespace Omni.Galaxy.Editor{
             radial.mode=RadialMode.SmoothLinearLog;
             radial.octaveStep=1.0f;
             radial.linearRadius=10.0f;
-            radial.nearClip=LogicalScalarField.FromString("0.03");
-            radial.farClip=LogicalScalarField.FromString("1e30");
+            radial.nearClip=Omni.Logical.ScalarField.FromString("0.03");
+            radial.farClip=(Omni.Logical.ScalarField)Omni.Logical.Scalar.MaxValue;
             radial.autoRadialScale=true;
-            logical=cameraObject.AddComponent<LogicalTransform>();
+            logical=cameraObject.AddComponent<Omni.Logical.Transform>();
         }
 
         private static void Tick(){
@@ -218,8 +218,8 @@ namespace Omni.Galaxy.Editor{
         }
 
         private static void Apply(ProbeCase probe){
-            LogicalTransform target=null;
-            LogicalTransform[] all=UnityEngine.Object.FindObjectsByType<LogicalTransform>(FindObjectsInactive.Include,FindObjectsSortMode.None);
+            Omni.Logical.Transform target=null;
+            Omni.Logical.Transform[] all=UnityEngine.Object.FindObjectsByType<Omni.Logical.Transform>(FindObjectsInactive.Include,FindObjectsSortMode.None);
             for(int i=0;i<all.Length;i++){
                 if(!all[i].name.StartsWith("Probe_",StringComparison.Ordinal)){
                     continue;
@@ -237,42 +237,42 @@ namespace Omni.Galaxy.Editor{
                 return;
             }
 
-            LogicalTransform cameraLogical=camera.GetComponent<LogicalTransform>();
-            if(cameraLogical==null){
+            Omni.Logical.Transform cameraPose=camera.GetComponent<Omni.Logical.Transform>();
+            if(cameraPose==null){
                 return;
             }
 
-            LogicalScalar diameter=probe.DiameterMeters;
-            LogicalScalar distance=CalculateDistance(diameter,probe.DistanceRadii);
-            LogicalVector3 viewDirection=probe.SpreadCameraAcrossAxes
+            Omni.Logical.Scalar diameter=probe.DiameterMeters;
+            Omni.Logical.Scalar distance=CalculateDistance(diameter,probe.DistanceRadii);
+            Omni.Logical.Vector3 viewDirection=probe.SpreadCameraAcrossAxes
                 ?MultiAxisViewDirection
                 :ForwardViewDirection;
-            LogicalVector3 cameraPosition=probe.CameraAtLogicalZero
-                ?LogicalVector3.Zero
+            Omni.Logical.Vector3 cameraPosition=probe.CameraAtZero
+                ?Omni.Logical.Vector3.Zero
                 :NegateVector(ScaleDirection(viewDirection,distance));
-            cameraLogical.LocalPosition=cameraPosition;
+            cameraPose.LocalPosition=cameraPosition;
 
             if(!viewDirection.TryToFloat3(out float3 unityDirectionFloat)){
                 return;
             }
 
             Quaternion unityRotation=Quaternion.LookRotation(new Vector3(unityDirectionFloat.x,unityDirectionFloat.y,unityDirectionFloat.z),Vector3.up);
-            if(LogicalQuaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out LogicalQuaternion logicalRotation)){
-                cameraLogical.LocalRotation=logicalRotation;
+            if(Omni.Logical.Quaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out Omni.Logical.Quaternion logicalRotation)){
+                cameraPose.LocalRotation=logicalRotation;
             }
 
-            cameraLogical.SyncUnityTransform();
+            cameraPose.SyncUnityTransform();
         }
 
         private static string Describe(ProbeCase probe){
             Camera camera=Camera.main;
-            LogicalTransform cameraLogical=camera!=null?camera.GetComponent<LogicalTransform>():null;
+            Omni.Logical.Transform cameraPose=camera!=null?camera.GetComponent<Omni.Logical.Transform>():null;
             string position="(camera unavailable)";
-            if(cameraLogical!=null&&cameraLogical.TryGetWorldLogicalTrs(out LogicalPosition3 worldPosition,out LogicalQuaternion _,out LogicalVector3 _)){
+            if(cameraPose!=null&&cameraPose.TryGetWorldTrs(out Omni.Logical.Position3 worldPosition,out Omni.Logical.Quaternion _,out Omni.Logical.Vector3 _)){
                 position=worldPosition.ToString();
             }
 
-            return $"diameter={probe.DiameterMeters} distanceRadii={probe.DistanceRadii} cameraAtLogicalZero={probe.CameraAtLogicalZero} galaxyAssets={probe.UseGalaxyAssets} hugeXYZ={probe.SpreadCameraAcrossAxes} cameraLogical={position}";
+            return $"diameter={probe.DiameterMeters} distanceRadii={probe.DistanceRadii} cameraAtLogicalZero={probe.CameraAtZero} galaxyAssets={probe.UseGalaxyAssets} hugeXYZ={probe.SpreadCameraAcrossAxes} cameraLogical={position}";
         }
 
         private static void Finish(string status){
@@ -288,45 +288,45 @@ namespace Omni.Galaxy.Editor{
             }
         }
 
-        private static LogicalScalar ParseLogical(string text){
-            if(!LogicalScalar.TryParse(text,out LogicalScalar value)){
+        private static Omni.Logical.Scalar Parse(string text){
+            if(!Omni.Logical.Scalar.TryParse(text,out Omni.Logical.Scalar value)){
                 throw new InvalidOperationException($"Logical値を解析できません: {text}");
             }
 
             return value;
         }
 
-        private static readonly LogicalVector3 ForwardViewDirection=new LogicalVector3(LogicalScalar.Zero,LogicalScalar.Zero,LogicalScalar.One);
-        private static readonly LogicalVector3 MultiAxisViewDirection=NormalizeDirectionOrThrow(
-            new LogicalVector3(ParseLogical("-0.293"),ParseLogical("0.041"),ParseLogical("0.955")));
+        private static readonly Omni.Logical.Vector3 ForwardViewDirection=new Omni.Logical.Vector3(Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.One);
+        private static readonly Omni.Logical.Vector3 MultiAxisViewDirection=NormalizeDirectionOrThrow(
+            new Omni.Logical.Vector3(Parse("-0.293"),Parse("0.041"),Parse("0.955")));
 
-        private static LogicalScalar CalculateDistance(in LogicalScalar diameter,in LogicalScalar distanceRadii){
-            if(!LogicalScalar.TryScaleByPowerOfTwo(diameter,-1,out LogicalScalar radius)||
-                !LogicalScalar.TryMultiply(radius,distanceRadii,out LogicalScalar distance)){
+        private static Omni.Logical.Scalar CalculateDistance(in Omni.Logical.Scalar diameter,in Omni.Logical.Scalar distanceRadii){
+            if(!Omni.Logical.Scalar.TryScaleByPowerOfTwo(diameter,-1,out Omni.Logical.Scalar radius)||
+                !Omni.Logical.Scalar.TryMultiply(radius,distanceRadii,out Omni.Logical.Scalar distance)){
                 throw new InvalidOperationException("Probe距離をLogical型で計算できません。");
             }
 
             return distance;
         }
 
-        private static LogicalVector3 ScaleDirection(in LogicalVector3 direction,in LogicalScalar distance){
-            if(!LogicalVector3.TryScale(direction,distance,out LogicalVector3 result)){
+        private static Omni.Logical.Vector3 ScaleDirection(in Omni.Logical.Vector3 direction,in Omni.Logical.Scalar distance){
+            if(!Omni.Logical.Vector3.TryScale(direction,distance,out Omni.Logical.Vector3 result)){
                 throw new InvalidOperationException("Probeカメラ方向をLogical型で計算できません。");
             }
 
             return result;
         }
 
-        private static LogicalVector3 NormalizeDirectionOrThrow(in LogicalVector3 direction){
-            if(!LogicalVector3.TryNormalize(direction,out LogicalVector3 result)){
+        private static Omni.Logical.Vector3 NormalizeDirectionOrThrow(in Omni.Logical.Vector3 direction){
+            if(!Omni.Logical.Vector3.TryNormalize(direction,out Omni.Logical.Vector3 result)){
                 throw new InvalidOperationException("Probeカメラ方向をLogical型で正規化できません。");
             }
 
             return result;
         }
 
-        private static LogicalVector3 NegateVector(in LogicalVector3 value){
-            if(!LogicalVector3.TryNegate(value,out LogicalVector3 result)){
+        private static Omni.Logical.Vector3 NegateVector(in Omni.Logical.Vector3 value){
+            if(!Omni.Logical.Vector3.TryNegate(value,out Omni.Logical.Vector3 result)){
                 throw new InvalidOperationException("Probeカメラ位置の符号反転に失敗しました。");
             }
 

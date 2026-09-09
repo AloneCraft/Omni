@@ -4,7 +4,6 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
@@ -297,15 +296,15 @@ namespace Omni.Editor.Performance
     /// </summary>
     /// <remarks>
     /// GardenSceneで実際のナビゲーションと同じ
-    /// <see cref="SceneViewLogicalViewportController.TryTranslateLogicalCamera(SceneView,in LogicalVector3)"/>
+    /// <see cref="Omni.Logical.SceneViewViewportController.TryTranslateCamera(SceneView,in Omni.Logical.Vector3)"/>
     /// を通します。適用済み差分の収支だけを保持し、中断・失敗を含む破棄時に逆差分を適用するため、
     /// Scene、Prefab、Scene Viewの回転・サイズを変更しません。
     /// </remarks>
     internal sealed class ProfilerSceneViewMotionDriver : IDisposable
     {
         private readonly SceneView m_SceneView;
-        private readonly LogicalVector3 m_PositiveStep;
-        private readonly LogicalVector3 m_NegativeStep;
+        private readonly Omni.Logical.Vector3 m_PositiveStep;
+        private readonly Omni.Logical.Vector3 m_NegativeStep;
         private int m_AppliedStepBalance;
         private bool m_NextStepIsPositive = true;
         private bool m_Disposed;
@@ -315,10 +314,10 @@ namespace Omni.Editor.Performance
             m_SceneView = sceneView != null
                 ? sceneView
                 : throw new ArgumentNullException(nameof(sceneView));
-            if (!LogicalVector3.TryFromFloat3(
+            if (!Omni.Logical.Vector3.TryFromFloat3(
                     new float3(0.25f, 0.0f, 0.0f), out m_PositiveStep) ||
-                !LogicalVector3.TryNegate(m_PositiveStep, out m_NegativeStep) ||
-                !SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                !Omni.Logical.Vector3.TryNegate(m_PositiveStep, out m_NegativeStep) ||
+                !Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                     sceneView, out _))
             {
                 throw new InvalidOperationException(
@@ -334,10 +333,10 @@ namespace Omni.Editor.Performance
                 throw new ObjectDisposedException(nameof(ProfilerSceneViewMotionDriver));
             }
 
-            LogicalVector3 delta = m_NextStepIsPositive
+            Omni.Logical.Vector3 delta = m_NextStepIsPositive
                 ? m_PositiveStep
                 : m_NegativeStep;
-            if (!SceneViewLogicalViewportController.TryTranslateLogicalCamera(
+            if (!Omni.Logical.SceneViewViewportController.TryTranslateCamera(
                     m_SceneView, delta))
             {
                 throw new InvalidOperationException(
@@ -362,10 +361,10 @@ namespace Omni.Editor.Performance
                 return;
             }
 
-            LogicalVector3 restoration = m_AppliedStepBalance > 0
+            Omni.Logical.Vector3 restoration = m_AppliedStepBalance > 0
                 ? m_NegativeStep
                 : m_PositiveStep;
-            if (!SceneViewLogicalViewportController.TryTranslateLogicalCamera(
+            if (!Omni.Logical.SceneViewViewportController.TryTranslateCamera(
                     m_SceneView, restoration))
             {
                 throw new InvalidOperationException(

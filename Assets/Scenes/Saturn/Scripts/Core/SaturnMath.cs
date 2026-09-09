@@ -1,4 +1,5 @@
 using System;
+using Omni.Logical;
 
 namespace Omni.Saturn{
     /// <summary>
@@ -15,6 +16,53 @@ namespace Omni.Saturn{
 
         /// <summary>符号付きQ31を-1〜1未満へ写す分母です。</summary>
         public const double Q31Denominator=2147483648.0;
+
+        /// <summary>Q32比率でScalarを固定小数点補間します。</summary>
+        public static bool TryLerp(
+            in Scalar from,
+            in Scalar to,
+            uint ratioQ32,
+            out Scalar result)
+        {
+            result=Scalar.Zero;
+            if(!Scalar.TrySubtract(to,from,out Scalar delta))
+            {
+                return false;
+            }
+
+            WideInt product=WideInt.FromSignedProduct(
+                delta.Raw,
+                new IntRaw(ratioQ32,0UL));
+            if(!WideInt.TryRoundToScaleInt(product,32,out IntRaw scaledRaw)||
+                !Scalar.TryAdd(from,new Scalar(scaledRaw),out result))
+            {
+                result=Scalar.Zero;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>符号付きQ31比率をScalarへ掛けます。</summary>
+        public static bool TryMultiplyQ31(
+            in Scalar value,
+            int ratioQ31,
+            out Scalar result)
+        {
+            long signed=ratioQ31;
+            IntRaw ratioRaw=new IntRaw(
+                unchecked((ulong)signed),
+                signed<0L?ulong.MaxValue:0UL);
+            WideInt product=WideInt.FromSignedProduct(value.Raw,ratioRaw);
+            if(!WideInt.TryRoundToScaleInt(product,31,out IntRaw raw))
+            {
+                result=Scalar.Zero;
+                return false;
+            }
+
+            result=new Scalar(raw);
+            return true;
+        }
 
         /// <summary>
         /// doubleがNaNでも無限大でもないかを返します。
@@ -51,7 +99,7 @@ namespace Omni.Saturn{
                 return 0.0;
             }
 
-            double normalized=radians-Math.Floor(radians/TwoPi)*TwoPi;
+            double normalized=radians-System.Math.Floor(radians/TwoPi)*TwoPi;
             if(normalized>=TwoPi){
                 return 0.0;
             }
@@ -99,11 +147,11 @@ namespace Omni.Saturn{
         /// <param name="rightRadians">もう一方のラジアン角。</param>
         public static double AbsoluteShortestAngularDifference(double leftRadians,double rightRadians){
             double difference=NormalizeRadians(leftRadians-rightRadians);
-            if(difference>Math.PI){
+            if(difference>System.Math.PI){
                 difference=TwoPi-difference;
             }
 
-            return Math.Abs(difference);
+            return System.Math.Abs(difference);
         }
     }
 }

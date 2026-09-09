@@ -1,9 +1,9 @@
+using Omni.Editor.Viewport;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using Omni;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Unity.Collections;
 using UnityEditor;
 using UnityEngine;
@@ -145,7 +145,7 @@ namespace Omni.Editor.Overlay
         /// <summary>クリック位置の最前面 Radial GameObject を同期取得します。</summary>
         internal static PickStatus TryPick(
             SceneView sceneView,
-            in SceneViewLogicalRenderContext context,
+            in Omni.Logical.SceneViewRenderContext context,
             Vector2 guiPosition,
             out GameObject hit)
         {
@@ -157,7 +157,7 @@ namespace Omni.Editor.Overlay
         /// <summary>クリック結果とGPU描画段階を内部テストへ返します。</summary>
         internal static PickResult TryPickDetailed(
             SceneView sceneView,
-            in SceneViewLogicalRenderContext context,
+            in Omni.Logical.SceneViewRenderContext context,
             Vector2 guiPosition, ISet<GameObject> excluded = null, int samplePixelIndex = -1)
         {
             if (!float.IsFinite(guiPosition.x) || !float.IsFinite(guiPosition.y))
@@ -166,7 +166,7 @@ namespace Omni.Editor.Overlay
                     PickStatus.NotReady, null, PickFailureStage.InvalidInput, 0, 0, 0);
             }
 
-            if (!TryPrepare(sceneView, out RadialViewSnapshot snapshot, out PickFailureStage stage))
+            if (!TryPrepare(sceneView, out Omni.Rendering.Radial.ViewSnapshot snapshot, out PickFailureStage stage))
             {
                 return new PickResult(PickStatus.NotReady, null, stage, 0, 0, 0);
             }
@@ -182,7 +182,7 @@ namespace Omni.Editor.Overlay
         /// <summary>指定矩形に含まれる Radial GameObject を同期取得します。</summary>
         internal static PickStatus TryPickRect(
             SceneView sceneView,
-            in SceneViewLogicalRenderContext context,
+            in Omni.Logical.SceneViewRenderContext context,
             Rect guiRect,
             List<GameObject> hits)
         {
@@ -195,7 +195,7 @@ namespace Omni.Editor.Overlay
         /// </summary>
         internal static PickResult TryPickRectDetailed(
             SceneView sceneView,
-            in SceneViewLogicalRenderContext context,
+            in Omni.Logical.SceneViewRenderContext context,
             Rect guiRect,
             List<GameObject> hits)
         {
@@ -209,7 +209,7 @@ namespace Omni.Editor.Overlay
             s_HitIds.Clear();
             if (!TryPrepare(
                     sceneView,
-                    out RadialViewSnapshot snapshot,
+                    out Omni.Rendering.Radial.ViewSnapshot snapshot,
                     out PickFailureStage failureStage))
             {
                 return new PickResult(
@@ -275,8 +275,8 @@ namespace Omni.Editor.Overlay
 
             int width = Mathf.Clamp(Mathf.CeilToInt(clipped.width), 1, camera.pixelWidth);
             int height = Mathf.Clamp(Mathf.CeilToInt(clipped.height), 1, camera.pixelHeight);
-            SceneViewLogicalRenderContext context = default;
-            RadialViewSnapshot snapshot = default;
+            Omni.Logical.SceneViewRenderContext context = default;
+            Omni.Rendering.Radial.ViewSnapshot snapshot = default;
             PickResult result = RenderAndRead(
                 sceneView.GetEntityId(), camera, in context, in snapshot, clipped,
                 clipped.center, width, height, false,
@@ -318,8 +318,8 @@ namespace Omni.Editor.Overlay
 
             // 明示的なcold-path収集を保証します（TryPickUnityRectDetailedと同じ理由）。
             RadialGlobalRenderSystem.EnsureTargetsCollected();
-            SceneViewLogicalRenderContext context = default;
-            RadialViewSnapshot snapshot = default;
+            Omni.Logical.SceneViewRenderContext context = default;
+            Omni.Rendering.Radial.ViewSnapshot snapshot = default;
             // Rectの中心は半ピクセルずれるため、クリック座標そのものを中心として渡します
             // （TryPickDetailedと同じ理由）。
             Rect region = new(guiPosition.x, guiPosition.y, 1.0f, 1.0f);
@@ -354,7 +354,7 @@ namespace Omni.Editor.Overlay
 
             if (!TryPrepareCamera(
                     camera,
-                    out RadialViewSnapshot snapshot,
+                    out Omni.Rendering.Radial.ViewSnapshot snapshot,
                     out PickFailureStage failureStage))
             {
                 return new PickResult(
@@ -370,7 +370,7 @@ namespace Omni.Editor.Overlay
 
             int width = Mathf.Clamp(Mathf.CeilToInt(clipped.width), 1, camera.pixelWidth);
             int height = Mathf.Clamp(Mathf.CeilToInt(clipped.height), 1, camera.pixelHeight);
-            SceneViewLogicalRenderContext context = default;
+            Omni.Logical.SceneViewRenderContext context = default;
             PickResult result = RenderAndRead(
                 camera.GetEntityId(), camera, in context, in snapshot, clipped,
                 clipped.center, width, height, false, ProjectionContract.Radial);
@@ -539,7 +539,7 @@ namespace Omni.Editor.Overlay
 
         private static bool TryPrepare(
             SceneView sceneView,
-            out RadialViewSnapshot snapshot,
+            out Omni.Rendering.Radial.ViewSnapshot snapshot,
             out PickFailureStage failureStage)
         {
             snapshot = default;
@@ -581,7 +581,7 @@ namespace Omni.Editor.Overlay
 
         private static bool TryPrepareCamera(
             Camera camera,
-            out RadialViewSnapshot snapshot,
+            out Omni.Rendering.Radial.ViewSnapshot snapshot,
             out PickFailureStage failureStage)
         {
             snapshot = default;
@@ -613,7 +613,7 @@ namespace Omni.Editor.Overlay
         }
 
         private static bool IsUsableSnapshot(
-            Camera camera, out RadialViewSnapshot snapshot)
+            Camera camera, out Omni.Rendering.Radial.ViewSnapshot snapshot)
         {
             snapshot = default;
             return camera != null &&
@@ -621,26 +621,26 @@ namespace Omni.Editor.Overlay
                    IsUsableSnapshot(in snapshot);
         }
 
-        internal static bool IsUsableSnapshotForTesting(in RadialViewSnapshot snapshot)
+        internal static bool IsUsableSnapshotForTesting(in Omni.Rendering.Radial.ViewSnapshot snapshot)
         {
             return IsUsableSnapshot(in snapshot);
         }
 
-        private static bool IsUsableSnapshot(in RadialViewSnapshot snapshot)
+        private static bool IsUsableSnapshot(in Omni.Rendering.Radial.ViewSnapshot snapshot)
         {
             // 自己中心だけでなく、基準カメラをワープ中心にしたScene Viewの
             // 圧縮Radial表示も同じGPUフレームで描きます。どちらもGpuFrameと
             // WarpCenterが有効なら、Picking Passの頂点ワープ条件は表示と一致します。
             return snapshot.IsRadialActive &&
                    !snapshot.IsFailOpen && snapshot.GpuFrame.IsUsable &&
-                   snapshot.LogicalFrustum.IsValid;
+                   snapshot.Frustum.IsValid;
         }
 
         private static PickResult RenderAndRead(
             EntityId viewId,
             Camera camera,
-            in SceneViewLogicalRenderContext context,
-            in RadialViewSnapshot snapshot,
+            in Omni.Logical.SceneViewRenderContext context,
+            in Omni.Rendering.Radial.ViewSnapshot snapshot,
             Rect region,
             Vector2 sampleCenter,
             int width,
@@ -722,7 +722,7 @@ namespace Omni.Editor.Overlay
                     if (!CanDraw(
                             renderer, camera, in context, in snapshot,
                             projectionContract,
-                            out RadialTransform radialTransform))
+                            out Omni.Rendering.Radial.DrawTransform radialTransform))
                     {
                         continue;
                     }
@@ -845,10 +845,10 @@ namespace Omni.Editor.Overlay
         private static bool CanDraw(
             Renderer renderer,
             Camera camera,
-            in SceneViewLogicalRenderContext context,
-            in RadialViewSnapshot snapshot,
+            in Omni.Logical.SceneViewRenderContext context,
+            in Omni.Rendering.Radial.ViewSnapshot snapshot,
             ProjectionContract projectionContract,
-            out RadialTransform radialTransform)
+            out Omni.Rendering.Radial.DrawTransform radialTransform)
         {
             radialTransform = default;
             if (renderer == null || !renderer.enabled ||
@@ -879,9 +879,9 @@ namespace Omni.Editor.Overlay
             }
 
             if (projectionContract == ProjectionContract.Radial &&
-                (!RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
-                     renderer, camera, in context, out LogicalRenderPose pose) ||
-                 !RadialTransform.TryCreate(
+                (!RadialGlobalRenderSystem.TryResolveRenderPose(
+                     renderer, camera, in context, out Omni.Logical.RenderPose pose) ||
+                 !Omni.Rendering.Radial.DrawTransform.TryCreate(
                      snapshot.WarpCenter, in pose, out radialTransform)))
             {
                 return false;
@@ -1100,7 +1100,7 @@ namespace Omni.Editor.Overlay
             return color.r | (color.g << 8) | (color.b << 16);
         }
 
-        private static void WriteGpuFrame(MaterialPropertyBlock block, in RadialGpuFrame frame)
+        private static void WriteGpuFrame(MaterialPropertyBlock block, in Omni.Rendering.Radial.GpuFrame frame)
         {
             block.SetFloat(RadialScaleId, frame.RadialScale);
             block.SetFloat(RadialModeId, frame.Mode);
@@ -1114,7 +1114,7 @@ namespace Omni.Editor.Overlay
         }
 
         private static void WriteRadialTransform(
-            MaterialPropertyBlock block, in RadialTransform transform, bool rigidAnchor)
+            MaterialPropertyBlock block, in Omni.Rendering.Radial.DrawTransform transform, bool rigidAnchor)
         {
             block.SetFloat(UseRadialTransformId, 1.0f);
             Vector3 relative = transform.RelativePositionMantissa;

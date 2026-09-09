@@ -710,7 +710,7 @@ namespace Omni.Editor.BatchRendering
         {
             // TransformAccessArrayとLogicalTransform.RenderPoseChangedが、これらの姿勢を
             // resident単位で更新します。Scene全体再構築へ昇格させてはいけません。
-            if (changedObject is Transform || changedObject is LogicalTransform ||
+            if (changedObject is Transform || changedObject is Omni.Logical.Transform ||
                 changedObject is Camera)
             {
                 return false;

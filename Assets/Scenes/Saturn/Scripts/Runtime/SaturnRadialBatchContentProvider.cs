@@ -5,6 +5,8 @@ using Omni;
 using Omni.BatchRendering;
 using Omni.Core;
 using Omni.Diagnostics;
+using LogicalScalar = Omni.Logical.Scalar;
+using Omni.Units;
 using Unity.Collections;
 using Unity.Jobs;
 using UnityEngine;
@@ -22,16 +24,16 @@ namespace Omni.Saturn
     public struct SaturnMesoCullingRecord
     {
         /// <summary>軌道半径（render unit）です。</summary>
-        public double RadiusRenderUnits;
+        public LogicalScalar RadiusRenderUnits;
 
         /// <summary>リング平面からの高さ（render unit）です。</summary>
-        public double HeightRenderUnits;
+        public LogicalScalar HeightRenderUnits;
 
         /// <summary>mission time 0における位相（rad）です。</summary>
-        public double InitialPhaseRadians;
+        public Angle InitialPhase;
 
         /// <summary>解析軌道の角速度（rad/mission秒）です。</summary>
-        public double AngularVelocityRadiansPerMissionSecond;
+        public AngularVelocity AngularVelocity;
 
         /// <summary>粒子半径と安全余白を除く基本の表示半径（render unit）です。</summary>
         public float BaseRadiusRenderUnits;
@@ -41,12 +43,8 @@ namespace Omni.Saturn
         {
             get
             {
-                return double.IsFinite(this.RadiusRenderUnits) &&
-                    double.IsFinite(this.HeightRenderUnits) &&
-                    double.IsFinite(this.InitialPhaseRadians) &&
-                    double.IsFinite(this.AngularVelocityRadiansPerMissionSecond) &&
+                return !this.RadiusRenderUnits.IsNegative &&
                     float.IsFinite(this.BaseRadiusRenderUnits) &&
-                    this.RadiusRenderUnits >= 0.0 &&
                     this.BaseRadiusRenderUnits >= 0.0f;
             }
         }
@@ -65,7 +63,7 @@ namespace Omni.Saturn
         public readonly SaturnRingCullingMode CullingMode;
 
         /// <summary>CoreのFrameStateに対応するmission time（秒）です。</summary>
-        public readonly double MissionTimeSeconds;
+        public readonly Duration MissionTime;
 
         /// <summary>リングローカル座標をUnity world座標へ写す行列です。</summary>
         public readonly Matrix4x4 OrbitLocalToWorld;
@@ -90,14 +88,14 @@ namespace Omni.Saturn
         /// <param name="usePhysicalFrustumPlanes">Unity物理Planeを使う場合はtrueです。Radial有効または論理入力不全ならfalseを渡します。</param>
         public SaturnMesoViewCullingParameters(
             SaturnRingCullingMode cullingMode,
-            double missionTimeSeconds,
+            Duration missionTime,
             Matrix4x4 orbitLocalToWorld,
             float cullingSafetyMarginRenderUnits,
             bool forceAllCandidates,
             bool usePhysicalFrustumPlanes)
         {
             this.CullingMode = cullingMode;
-            this.MissionTimeSeconds = missionTimeSeconds;
+            this.MissionTime = missionTime;
             this.OrbitLocalToWorld = orbitLocalToWorld;
             this.CullingSafetyMarginRenderUnits = cullingSafetyMarginRenderUnits;
             this.ForceAllCandidates = forceAllCandidates;
@@ -109,8 +107,7 @@ namespace Omni.Saturn
         {
             get
             {
-                return double.IsFinite(this.MissionTimeSeconds) &&
-                    float.IsFinite(this.CullingSafetyMarginRenderUnits) &&
+                return float.IsFinite(this.CullingSafetyMarginRenderUnits) &&
                     this.CullingSafetyMarginRenderUnits >= 0.0f &&
                     IsFiniteMatrix(this.OrbitLocalToWorld);
             }
@@ -192,10 +189,10 @@ namespace Omni.Saturn
         public readonly int UnityFrameIndex;
 
         /// <summary>RadialViewSnapshot由来の論理near clipです。</summary>
-        public readonly LogicalScalar LogicalNearClip;
+        public readonly Omni.Logical.Scalar NearClip;
 
         /// <summary>RadialViewSnapshot由来の論理far clipです。</summary>
-        public readonly LogicalScalar LogicalFarClip;
+        public readonly Omni.Logical.Scalar FarClip;
 
         /// <summary>RadialViewSnapshot由来の描画near clipです。</summary>
         public readonly float RenderNearClip;
@@ -237,8 +234,8 @@ namespace Omni.Saturn
             ulong viewKey,
             ulong frameRevision,
             int unityFrameIndex,
-            in LogicalScalar logicalNearClip,
-            in LogicalScalar logicalFarClip,
+            in Omni.Logical.Scalar logicalNearClip,
+            in Omni.Logical.Scalar logicalFarClip,
             float renderNearClip,
             float renderFarClip,
             bool isRadialActive,
@@ -250,8 +247,8 @@ namespace Omni.Saturn
             this.ViewKey = viewKey;
             this.FrameRevision = frameRevision;
             this.UnityFrameIndex = unityFrameIndex;
-            this.LogicalNearClip = logicalNearClip;
-            this.LogicalFarClip = logicalFarClip;
+            this.NearClip = logicalNearClip;
+            this.FarClip = logicalFarClip;
             this.RenderNearClip = renderNearClip;
             this.RenderFarClip = renderFarClip;
             this.IsRadialActive = isRadialActive;
@@ -376,7 +373,7 @@ namespace Omni.Saturn
         /// <param name="viewKey">Camera EntityId由来のviewキーです。</param>
         /// <param name="snapshot">同じviewキーでRegistryが公開した不変Snapshotです。</param>
         /// <returns>準備済みviewへ対応する有限Snapshotを記録できた場合trueです。</returns>
-        public bool PublishViewSnapshot(in RadialBatchViewKey viewKey, in RadialViewSnapshot snapshot)
+        public bool PublishViewSnapshot(in RadialBatchViewKey viewKey, in Omni.Rendering.Radial.ViewSnapshot snapshot)
         {
             if (!viewKey.IsValid || snapshot.ViewKey != viewKey.Value || !snapshot.IsBatchCameraView)
             {
@@ -466,13 +463,13 @@ namespace Omni.Saturn
                     return false;
                 }
 
-                RadialViewSnapshot radialSnapshot = state.ViewSnapshot;
+                Omni.Rendering.Radial.ViewSnapshot radialSnapshot = state.ViewSnapshot;
                 snapshot = new SaturnMesoViewCullingSnapshot(
                     viewKey.Value,
                     radialSnapshot.FrameRevision,
                     radialSnapshot.UnityFrameIndex,
-                    in radialSnapshot.LogicalNearClip,
-                    in radialSnapshot.LogicalFarClip,
+                    in radialSnapshot.NearClip,
+                    in radialSnapshot.FarClip,
                     radialSnapshot.RenderNearClip,
                     radialSnapshot.RenderFarClip,
                     radialSnapshot.IsRadialActive,
@@ -665,9 +662,9 @@ namespace Omni.Saturn
             bool forceAllVisible = input.ForceAllVisible ||
                 !parameters.UsePhysicalFrustumPlanes ||
                 !parameters.IsFinite ||
-                !input.LogicalFrustum.IsValid ||
-                input.LogicalNearClip <= LogicalScalar.Zero ||
-                input.LogicalFarClip <= LogicalScalar.Zero ||
+                !input.Frustum.IsValid ||
+                input.NearClip <= Omni.Logical.Scalar.Zero ||
+                input.FarClip <= Omni.Logical.Scalar.Zero ||
                 !input.CullingPlanes.IsCreated || input.CullingPlanes.Length == 0;
             bool useCompactCandidatePath = useCompactCandidates && !forceAllVisible;
             if (forceAllVisible && parameters.CullingMode == SaturnRingCullingMode.Omni)
@@ -884,7 +881,7 @@ namespace Omni.Saturn
             internal NativeReference<SaturnMesoCullingMetrics> Metrics;
             internal SaturnMesoViewCullingParameters Parameters;
             internal JobHandle LastScheduledHandle;
-            internal RadialViewSnapshot ViewSnapshot;
+            internal Omni.Rendering.Radial.ViewSnapshot ViewSnapshot;
             internal ulong CullingFrameRevision;
             internal bool HasViewSnapshot;
             internal bool HasCullingResult;
@@ -973,21 +970,26 @@ namespace Omni.Saturn
         {
             worldPosition = Vector3.zero;
             radius = 0.0f;
-            double phase = record.InitialPhaseRadians +
-                (record.AngularVelocityRadiansPerMissionSecond * parameters.MissionTimeSeconds);
-            if (!double.IsFinite(phase))
+            if (!AngularVelocity.TryMultiply(
+                    record.AngularVelocity,
+                    parameters.MissionTime,
+                    out Angle displacement))
             {
                 return false;
             }
 
-            double x = Math.Cos(phase) * record.RadiusRenderUnits;
-            double z = Math.Sin(phase) * record.RadiusRenderUnits;
-            if (!double.IsFinite(x) || !double.IsFinite(z) || !double.IsFinite(record.HeightRenderUnits))
+            Angle phase=Angle.Add(record.InitialPhase,displacement);
+            if (!phase.TrySinCos(out LogicalScalar sine,out LogicalScalar cosine)||
+                !LogicalScalar.TryMultiply(cosine,record.RadiusRenderUnits,out LogicalScalar x)||
+                !LogicalScalar.TryMultiply(sine,record.RadiusRenderUnits,out LogicalScalar z)||
+                !x.TryToFloat(out float xFloat)||
+                !record.HeightRenderUnits.TryToFloat(out float heightFloat)||
+                !z.TryToFloat(out float zFloat))
             {
                 return false;
             }
 
-            Vector3 localPosition = new Vector3((float)x, (float)record.HeightRenderUnits, (float)z);
+            Vector3 localPosition = new Vector3(xFloat,heightFloat,zFloat);
             if (!float.IsFinite(localPosition.x) || !float.IsFinite(localPosition.y) || !float.IsFinite(localPosition.z))
             {
                 return false;

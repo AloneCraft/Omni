@@ -67,7 +67,7 @@ namespace Omni.Editor
             CinemachineVirtualCameraBase[] cameras = CollectSunCameras(targets);
 
             RemoveExistingTourRoot();
-            RemoveLogicalTransformFromCamera(mainCamera.gameObject);
+            RemoveTransformFromCamera(mainCamera.gameObject);
 
             CinemachineBrain brain = mainCamera.GetComponent<CinemachineBrain>();
             if (brain == null)
@@ -166,7 +166,7 @@ namespace Omni.Editor
             serializedController.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        private static void RemoveLogicalTransformFromCamera(GameObject mainCameraObject)
+        private static void RemoveTransformFromCamera(GameObject mainCameraObject)
         {
             // BrainがTransformを書き込む実カメラにはLogicalTransformを併用しません。
             Component logicalTransform = mainCameraObject.GetComponent("LogicalTransform");

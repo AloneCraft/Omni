@@ -28,11 +28,12 @@ namespace Omni.Galaxy{
         /// Radial系シェーダーは背面カリングするため、カメラがメッシュ内部へ入ると
         /// 画面が真っ黒になります。1.15はDemoの既存ツアーが使っている実績値です。
         /// </remarks>
-        private static readonly LogicalScalar MinimumDistanceRadii=LogicalFromFloatOrThrow(1.15f);
+        private static readonly Omni.Logical.Scalar MinimumDistanceRadii=FromFloatOrThrow(1.15f);
 
         [SerializeField]private GalaxyShowDefinition m_Show;
         [SerializeField]private Camera m_Camera;
-        [SerializeField]private LogicalTransform m_CameraLogicalTransform;
+        [SerializeField][global::UnityEngine.Serialization.FormerlySerializedAs("m_CameraLogicalTransform")]
+private Omni.Logical.Transform m_CameraTransform;
         [SerializeField]private GalaxyCaptionController m_Caption;
         [SerializeField]private GalaxyAudioController m_Audio;
         [SerializeField]private GalaxyBodyRegistry m_Bodies;
@@ -83,15 +84,15 @@ namespace Omni.Galaxy{
         /// </summary>
         /// <param name="show">再生するショー定義。</param>
         /// <param name="camera">駆動対象のカメラ。</param>
-        /// <param name="cameraLogicalTransform">カメラのLogicalTransform（論理座標の書き込み先）。</param>
+        /// <param name="cameraTransform">カメラのLogicalTransform（論理座標の書き込み先）。</param>
         /// <param name="caption">キャプション表示。nullでも動きます。</param>
         /// <param name="audio">音の再生。nullでも動きます。</param>
         /// <param name="bodies">天体の実体を引くレジストリ。</param>
         /// <param name="keyLight">主光源。カメラに追従させて、どの構図でも陰影が出るようにします。</param>
-        public void Configure(GalaxyShowDefinition show,Camera camera,LogicalTransform cameraLogicalTransform,GalaxyCaptionController caption,GalaxyAudioController audio,GalaxyBodyRegistry bodies,Light keyLight){
+        public void Configure(GalaxyShowDefinition show,Camera camera,Omni.Logical.Transform cameraTransform,GalaxyCaptionController caption,GalaxyAudioController audio,GalaxyBodyRegistry bodies,Light keyLight){
             this.m_Show=show;
             this.m_Camera=camera;
-            this.m_CameraLogicalTransform=cameraLogicalTransform;
+            this.m_CameraTransform=cameraTransform;
             this.m_Caption=caption;
             this.m_Audio=audio;
             this.m_Bodies=bodies;
@@ -245,11 +246,11 @@ namespace Omni.Galaxy{
         /// </summary>
         private void ApplyCamera(in GalaxyShot shot,float normalized){
             using(OmniPerformanceMarkers.GalaxyDirectorApplyCamera.Auto()){
-                if(this.m_CameraLogicalTransform==null){
+                if(this.m_CameraTransform==null){
                     return;
                 }
 
-                LogicalPosition3 targetPosition;
+                Omni.Logical.Position3 targetPosition;
                 GalaxyBodyInfo info;
                 using(OmniPerformanceMarkers.GalaxyDirectorApplyCameraResolveTarget.Auto()){
                     if(!this.m_Bodies.TryGetBodyWorldPosition(shot.TargetIsland,shot.TargetBody,out targetPosition,out info)){
@@ -259,16 +260,16 @@ namespace Omni.Galaxy{
 
                 float eased;
                 float fieldOfView;
-                LogicalPosition3 cameraPosition;
-                LogicalVector3 direction;
-                using(OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildLogicalPose.Auto()){
+                Omni.Logical.Position3 cameraPosition;
+                Omni.Logical.Vector3 direction;
+                using(OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildPose.Auto()){
                     eased=shot.ApplyEase(normalized);
                     fieldOfView=Mathf.Lerp(
                         shot.StartFieldOfView,shot.EndFieldOfView,eased);
-                    LogicalScalar startRadii=MaxLogical(shot.StartDistanceRadii,MinimumDistanceRadii);
-                    LogicalScalar endRadii=MaxLogical(shot.EndDistanceRadii,MinimumDistanceRadii);
-                    if(!LogicalScalar.TryMultiply(info.RadiusMeters,startRadii,out LogicalScalar startDistance)||
-                        !LogicalScalar.TryMultiply(info.RadiusMeters,endRadii,out LogicalScalar endDistance)){
+                    Omni.Logical.Scalar startRadii=Max(shot.StartDistanceRadii,MinimumDistanceRadii);
+                    Omni.Logical.Scalar endRadii=Max(shot.EndDistanceRadii,MinimumDistanceRadii);
+                    if(!Omni.Logical.Scalar.TryMultiply(info.RadiusMeters,startRadii,out Omni.Logical.Scalar startDistance)||
+                        !Omni.Logical.Scalar.TryMultiply(info.RadiusMeters,endRadii,out Omni.Logical.Scalar endDistance)){
                         return;
                     }
 
@@ -281,7 +282,7 @@ namespace Omni.Galaxy{
                         this.m_DistanceCurve=rebuiltCurve;
                     }
 
-                    if(!this.m_DistanceCurve.TryEvaluate(eased,out LogicalScalar distance)){
+                    if(!this.m_DistanceCurve.TryEvaluate(eased,out Omni.Logical.Scalar distance)){
                         return;
                     }
 
@@ -293,7 +294,7 @@ namespace Omni.Galaxy{
 
                     if(!shot.TryEvaluateLookOffset(
                             startDistance,endDistance,distance,
-                            out LogicalVector3 lookOffsetRadii)||
+                            out Omni.Logical.Vector3 lookOffsetRadii)||
                         !shot.TryFitTargetDistanceForAspect(
                             info.RadiusMeters,
                             lookOffsetRadii,
@@ -301,21 +302,21 @@ namespace Omni.Galaxy{
                             distance,
                             fieldOfView,
                             ResolveCameraAspect(this.m_Camera),
-                            out LogicalScalar aspectFittedDistance)||
-                        !LogicalVector3.TryScale(
+                            out Omni.Logical.Scalar aspectFittedDistance)||
+                        !Omni.Logical.Vector3.TryScale(
                             lookOffsetRadii,info.RadiusMeters,
-                            out LogicalVector3 lookOffset)||
-                        !LogicalPosition3.TryAdd(targetPosition,lookOffset,out LogicalPosition3 lookAt)||
-                        !LogicalVector3.TryScale(
+                            out Omni.Logical.Vector3 lookOffset)||
+                        !Omni.Logical.Position3.TryAdd(targetPosition,lookOffset,out Omni.Logical.Position3 lookAt)||
+                        !Omni.Logical.Vector3.TryScale(
                             direction,aspectFittedDistance,
-                            out LogicalVector3 cameraOffset)||
-                        !LogicalPosition3.TryAdd(lookAt,cameraOffset,out cameraPosition)){
+                            out Omni.Logical.Vector3 cameraOffset)||
+                        !Omni.Logical.Position3.TryAdd(lookAt,cameraOffset,out cameraPosition)){
                         return;
                     }
                 }
 
                 using(OmniPerformanceMarkers.GalaxyDirectorApplyCameraSyncTransform.Auto()){
-                    this.m_CameraLogicalTransform.LocalPosition=cameraPosition.Value;
+                    this.m_CameraTransform.LocalPosition=cameraPosition.Value;
                     if(!direction.TryToFloat3(out float3 unityDirectionFloat)){
                         return;
                     }
@@ -327,15 +328,15 @@ namespace Omni.Galaxy{
                     if(unityDirection.sqrMagnitude>1e-12f){
                         Quaternion unityRotation=Quaternion.LookRotation(
                             -unityDirection,Vector3.up);
-                        if(LogicalQuaternion.TryFromFloat4(
+                        if(Omni.Logical.Quaternion.TryFromFloat4(
                             unityRotation.x,unityRotation.y,
                             unityRotation.z,unityRotation.w,
-                            out LogicalQuaternion logicalRotation)){
-                            this.m_CameraLogicalTransform.LocalRotation=logicalRotation;
+                            out Omni.Logical.Quaternion logicalRotation)){
+                            this.m_CameraTransform.LocalRotation=logicalRotation;
                         }
                     }
 
-                    this.m_CameraLogicalTransform.SyncUnityTransform();
+                    this.m_CameraTransform.SyncUnityTransform();
                     if(this.m_Camera!=null){
                         this.m_Camera.fieldOfView=fieldOfView;
                     }
@@ -346,7 +347,7 @@ namespace Omni.Galaxy{
                 }
             }
         }
-        private static LogicalScalar MaxLogical(in LogicalScalar left,in LogicalScalar right){
+        private static Omni.Logical.Scalar Max(in Omni.Logical.Scalar left,in Omni.Logical.Scalar right){
             return left>=right?left:right;
         }
 
@@ -375,8 +376,8 @@ namespace Omni.Galaxy{
                 : fallbackAspect;
         }
 
-        private static LogicalScalar LogicalFromFloatOrThrow(float value){
-            if(!LogicalScalar.TryFromFloat(value,out LogicalScalar result)){
+        private static Omni.Logical.Scalar FromFloatOrThrow(float value){
+            if(!Omni.Logical.Scalar.TryFromFloat(value,out Omni.Logical.Scalar result)){
                 throw new InvalidOperationException("Galaxy Directorの無次元距離をLogical値へ変換できません。");
             }
 
@@ -392,11 +393,11 @@ namespace Omni.Galaxy{
         /// </para>
         /// </summary>
         private void ApplyKeyLight(){
-            if(this.m_KeyLight==null||this.m_CameraLogicalTransform==null){
+            if(this.m_KeyLight==null||this.m_CameraTransform==null){
                 return;
             }
 
-            if(!this.m_CameraLogicalTransform.TryGetWorldLogicalTrs(out LogicalPosition3 _,out LogicalQuaternion logicalCameraRotation,out LogicalVector3 _)||
+            if(!this.m_CameraTransform.TryGetWorldTrs(out Omni.Logical.Position3 _,out Omni.Logical.Quaternion logicalCameraRotation,out Omni.Logical.Vector3 _)||
                 !logicalCameraRotation.TryToFloat4(out float x,out float y,out float z,out float w)){
                 return;
             }

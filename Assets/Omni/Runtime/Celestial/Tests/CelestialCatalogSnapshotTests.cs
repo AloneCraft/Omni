@@ -18,6 +18,11 @@ namespace Omni.Celestial.Tests{
             Assert.AreEqual(2,first.Count);
             Assert.IsTrue(first.TryGet("Saturn",out CelestialBodySnapshot body));
             Assert.AreEqual("Sun",body.Orbit.CentralBodyKey);
+            Assert.IsTrue(first.TryGet("Sun",out CelestialBodySnapshot sunBody));
+            Assert.IsTrue(Omni.Units.Mass.TryFromKilograms(
+                "1988500000000000000000000000000",out Omni.Units.Mass expectedSunMass));
+            Assert.AreEqual(expectedSunMass,sunBody.Physical.Mass,
+                "Authoringのkg値は質量専用型のSI正規値として保持されます。");
         }
 
         [Test,Category("Unit")]

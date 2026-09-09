@@ -36,8 +36,8 @@ namespace Omni.Galaxy.Tests{
                 //直径が正の有限値であるテスト
                 GalaxyBodyInfo[] bodies=Omni.Galaxy.GalaxyBodyCatalog.Bodies;
                 for(int i=0;i<bodies.Length;i++){
-                    Assert.IsTrue(bodies[i].DiameterMeters>LogicalScalar.Zero);
-                    Assert.IsTrue(LogicalScalar.TryScaleByPowerOfTwo(bodies[i].DiameterMeters,-1,out LogicalScalar expectedRadius));
+                    Assert.IsTrue(bodies[i].DiameterMeters>Omni.Logical.Scalar.Zero);
+                    Assert.IsTrue(Omni.Logical.Scalar.TryScaleByPowerOfTwo(bodies[i].DiameterMeters,-1,out Omni.Logical.Scalar expectedRadius));
                     Assert.AreEqual(expectedRadius,bodies[i].RadiusMeters);
                 }
             }
@@ -144,7 +144,7 @@ namespace Omni.Galaxy.Tests{
             }
             {
                 //環の直径が270,000km超であるテスト。キャプションの"over 270,000 km"と整合させる
-                Assert.IsTrue(LogicalScalar.TryScaleByPowerOfTwo(Omni.Galaxy.GalaxyBodyCatalog.SaturnRingOuterRadiusMeters,1,out LogicalScalar ringDiameter));
+                Assert.IsTrue(Omni.Logical.Scalar.TryScaleByPowerOfTwo(Omni.Galaxy.GalaxyBodyCatalog.SaturnRingOuterRadiusMeters,1,out Omni.Logical.Scalar ringDiameter));
                 float ringDiameterKm=ToFloat(DivideOrThrow(ringDiameter,MetersPerKilometer));
                 Assert.Greater(ringDiameterKm,270000.0f,
                     $"環の直径は{ringDiameterKm:#,0}kmです。キャプションの数値を見直してください");
@@ -175,26 +175,26 @@ namespace Omni.Galaxy.Tests{
                 Assert.IsTrue(Omni.Galaxy.GalaxyBodyCatalog.EarthMoonDistanceMeters>MultiplyOrThrow(earth.DiameterMeters,10.0f));
             }
         }
-        private static readonly LogicalScalar MetersPerKilometer=Parse("1000");
-        private static readonly LogicalScalar MetersPerBillion=Parse("1000000000");
+        private static readonly Omni.Logical.Scalar MetersPerKilometer=Parse("1000");
+        private static readonly Omni.Logical.Scalar MetersPerBillion=Parse("1000000000");
 
-        private static LogicalScalar Parse(string text){
-            Assert.IsTrue(LogicalScalar.TryParse(text,out LogicalScalar value));
+        private static Omni.Logical.Scalar Parse(string text){
+            Assert.IsTrue(Omni.Logical.Scalar.TryParse(text,out Omni.Logical.Scalar value));
             return value;
         }
 
-        private static LogicalScalar DivideOrThrow(in LogicalScalar numerator,in LogicalScalar denominator){
-            Assert.IsTrue(LogicalScalar.TryDivide(numerator,denominator,out LogicalScalar result));
+        private static Omni.Logical.Scalar DivideOrThrow(in Omni.Logical.Scalar numerator,in Omni.Logical.Scalar denominator){
+            Assert.IsTrue(Omni.Logical.Scalar.TryDivide(numerator,denominator,out Omni.Logical.Scalar result));
             return result;
         }
 
-        private static LogicalScalar MultiplyOrThrow(in LogicalScalar value,float factor){
-            Assert.IsTrue(LogicalScalar.TryFromFloat(factor,out LogicalScalar logicalFactor));
-            Assert.IsTrue(LogicalScalar.TryMultiply(value,logicalFactor,out LogicalScalar result));
+        private static Omni.Logical.Scalar MultiplyOrThrow(in Omni.Logical.Scalar value,float factor){
+            Assert.IsTrue(Omni.Logical.Scalar.TryFromFloat(factor,out Omni.Logical.Scalar logicalFactor));
+            Assert.IsTrue(Omni.Logical.Scalar.TryMultiply(value,logicalFactor,out Omni.Logical.Scalar result));
             return result;
         }
 
-        private static float ToFloat(in LogicalScalar value){
+        private static float ToFloat(in Omni.Logical.Scalar value){
             Assert.IsTrue(value.TryToFloat(out float result));
             return result;
         }

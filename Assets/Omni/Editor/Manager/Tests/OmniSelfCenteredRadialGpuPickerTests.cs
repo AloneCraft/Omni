@@ -14,7 +14,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniSelfCenteredRadialGpuPickerTests
     {
         [Test]
-        public void DepthConvention_Dx12ReversedZ_UsesShaderLabLessEqualAndLogicalFarClear()
+        public void DepthConvention_Dx12ReversedZ_UsesShaderLabLessEqualAndFarClear()
         {
             OmniSelfCenteredRadialGpuPicker.ResolveDepthConventionForTesting(
                 true, out CompareFunction depthTest, out float clearDepth);
@@ -267,10 +267,10 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void IsUsableSnapshotForTesting_ReferenceCameraObserver_IsPickable()
         {
-            LogicalPosition3 origin = LogicalPosition3.Zero;
-            var frustum = new RadialLogicalFrustum(
+            Omni.Logical.Position3 origin = Omni.Logical.Position3.Zero;
+            var frustum = new Omni.Rendering.Radial.Frustum(
                 in origin, Vector3.forward, Vector3.up, 60.0f, 1.0f, false, 1.0f, true);
-            var frame = new RadialGpuFrame(
+            var frame = new Omni.Rendering.Radial.GpuFrame(
                 10.0f,
                 0.0f,
                 10.0f,
@@ -280,12 +280,12 @@ namespace Omni.Editor.Manager.Tests
                 new Vector4(1.0f, 0.0f, 0.0f, 0.0f),
                 new Vector4(0.0f, 1.0f, 0.0f, 0.0f),
                 new Vector4(0.0f, 0.0f, 1.0f, 0.0f));
-            LogicalScalar near = LogicalScalar.One;
+            Omni.Logical.Scalar near = Omni.Logical.Scalar.One;
             var settings = new RadialSettings(RadialMode.ThresholdLinearLog, 10.0f, 10.0f);
-            var snapshot = new RadialViewSnapshot(
+            var snapshot = new Omni.Rendering.Radial.ViewSnapshot(
                 default,
                 default,
-                RadialViewKind.SceneView,
+                Omni.Rendering.Radial.ViewKind.SceneView,
                 in origin,
                 in frustum,
                 in near,

@@ -49,7 +49,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Assert.That(
                 typeof(RadialBaker).GetMethod(
-                    nameof(RadialBaker.RebakeGardenLogicalRadialData)),
+                    nameof(RadialBaker.RebakeGardenRadialData)),
                 Is.Not.Null);
 
             string projectRoot = Path.GetDirectoryName(Application.dataPath);
@@ -65,7 +65,7 @@ namespace Omni.Editor.Manager.Tests
                 "Invoke-OmniOpenEditorCommand.ps1"));
 
             StringAssert.Contains(
-                @"""rebake-garden-radial"" => RadialBaker.RebakeGardenLogicalRadialData()",
+                "\"rebake-garden-radial\" => RadialBaker.RebakeGardenRadialData()",
                 automation);
             StringAssert.Contains(
                 @"""open-garden-scene"" => OpenGardenSceneForVerification()",
@@ -85,7 +85,7 @@ namespace Omni.Editor.Manager.Tests
                 "RadialBaker.cs");
             string source = File.ReadAllText(sourcePath);
             int start = source.IndexOf(
-                "public static string RebakeGardenLogicalRadialData()",
+                "public static string RebakeGardenRadialData()",
                 StringComparison.Ordinal);
             int end = source.IndexOf(
                 "public static int BakeAllLoadedScenes()",
@@ -113,7 +113,7 @@ namespace Omni.Editor.Manager.Tests
             Scene scene = CreateTemporaryScene();
             Renderer first = CreateRenderer(scene, "First");
             Renderer second = CreateRenderer(scene, "Second");
-            RadialBakeData data = CreateBakeData(2);
+            Omni.Rendering.Radial.BakeData data = CreateBakeData(2);
             RadialBakeBinding binding = CreateBinding(scene, data, first, second);
 
             bool compatible = RadialBaker.TryValidateGardenRendererSet(
@@ -132,7 +132,7 @@ namespace Omni.Editor.Manager.Tests
             Scene scene = CreateTemporaryScene();
             Renderer first = CreateRenderer(scene, "First");
             Renderer second = CreateRenderer(scene, "Second");
-            RadialBakeData data = CreateBakeData(2);
+            Omni.Rendering.Radial.BakeData data = CreateBakeData(2);
 
             RadialBakeBinding nullBinding = CreateBinding(scene, data, first, null);
             Assert.That(
@@ -182,7 +182,7 @@ namespace Omni.Editor.Manager.Tests
             Renderer second = CreateRenderer(scene, "Second");
             Renderer added = CreateRenderer(scene, "Added");
             Renderer foreign = CreateRenderer(foreignScene, "Foreign");
-            RadialBakeData data = CreateBakeData(2);
+            Omni.Rendering.Radial.BakeData data = CreateBakeData(2);
             RadialBakeBinding binding = CreateBinding(scene, data, first, second);
 
             Assert.That(
@@ -227,9 +227,9 @@ namespace Omni.Editor.Manager.Tests
             Scene scene = CreateTemporaryScene();
             Renderer first = CreateRenderer(scene, "First");
             Renderer second = CreateRenderer(scene, "Second");
-            RadialBakeData data = CreateBakeData(2);
-            RadialBakeData otherData = CreateBakeData(2);
-            RadialBakeData wrongCountData = CreateBakeData(1);
+            Omni.Rendering.Radial.BakeData data = CreateBakeData(2);
+            Omni.Rendering.Radial.BakeData otherData = CreateBakeData(2);
+            Omni.Rendering.Radial.BakeData wrongCountData = CreateBakeData(1);
             RadialBakeBinding binding = CreateBinding(scene, data, first, second);
             RadialBakeBinding wrongCountBinding =
                 CreateBinding(scene, wrongCountData, first, second);
@@ -347,7 +347,7 @@ namespace Omni.Editor.Manager.Tests
 
         private static RadialBakeBinding CreateBinding(
             Scene scene,
-            RadialBakeData data,
+            Omni.Rendering.Radial.BakeData data,
             params Renderer[] renderers)
         {
             var host = new GameObject("RadialBakeBinding");
@@ -357,15 +357,15 @@ namespace Omni.Editor.Manager.Tests
             return binding;
         }
 
-        private RadialBakeData CreateBakeData(int entryCount)
+        private Omni.Rendering.Radial.BakeData CreateBakeData(int entryCount)
         {
-            RadialBakeData data = ScriptableObject.CreateInstance<RadialBakeData>();
+            Omni.Rendering.Radial.BakeData data = ScriptableObject.CreateInstance<Omni.Rendering.Radial.BakeData>();
             m_TransientObjects.Add(data);
             Assert.That(
-                LogicalAabb.TryCreate(
-                    LogicalPosition3.Zero,
-                    LogicalVector3.Zero,
-                    out LogicalAabb region),
+                Omni.Logical.Aabb.TryCreate(
+                    Omni.Logical.Position3.Zero,
+                    Omni.Logical.Vector3.Zero,
+                    out Omni.Logical.Aabb region),
                 Is.True);
             data.SetData(
                 "test-scene-guid",
@@ -373,8 +373,8 @@ namespace Omni.Editor.Manager.Tests
                 in region,
                 false,
                 "test-content",
-                new RadialBakeEntry[entryCount],
-                Array.Empty<RadialFarFieldGroup>());
+                new Omni.Rendering.Radial.BakeEntry[entryCount],
+                Array.Empty<Omni.Rendering.Radial.FarFieldGroup>());
             return data;
         }
     }

@@ -1,3 +1,4 @@
+using Omni.Editor.Viewport;
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
@@ -127,7 +128,7 @@ namespace Omni.Editor.Diagnostics
                     {
                         if (root.name.StartsWith("2_", StringComparison.Ordinal))
                             report.AppendLine($"  {renderer.name}, parent={renderer.transform.parent?.name}, position={renderer.transform.position:R}, scale={renderer.transform.lossyScale:R}, material={renderer.sharedMaterial?.name}, shader={renderer.sharedMaterial?.shader.name}, mesh={renderer.GetComponent<MeshFilter>()?.sharedMesh?.name}");
-                        var logical = renderer.GetComponentInParent<LogicalTransform>();
+                        var logical = renderer.GetComponentInParent<Omni.Logical.Transform>();
                         if (renderer.name == "Cube")
                         {
                             var block = new MaterialPropertyBlock(); renderer.GetPropertyBlock(block);
@@ -199,7 +200,7 @@ namespace Omni.Editor.Diagnostics
         private static void CapturePacket(ScriptableRenderContext context, Camera camera)
         {
             if (camera != packetCamera || packetRenderer == null) return;
-            if (diagnosticMode == "nogrid") Omni.Editor.SceneViewLogical.OmniGridDepthRenderer.Dispose(SceneView.lastActiveSceneView);
+            if (diagnosticMode == "nogrid") Omni.Editor.Viewport.OmniGridDepthRenderer.Dispose(SceneView.lastActiveSceneView);
             var block = new MaterialPropertyBlock(); packetRenderer.GetPropertyBlock(block);
             var material = packetRenderer.sharedMaterial;
             var packet = new OmniSceneNoisePacket

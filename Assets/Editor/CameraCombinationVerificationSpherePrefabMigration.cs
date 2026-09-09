@@ -177,6 +177,15 @@ public static class CameraCombinationVerificationSpherePrefabMigration
         // 古いラベルがそのまま生き残ってしまうためです。
         DestroyChildren(generator.transform);
 
+        if (!generator.TryRegenerateNow(out string reason))
+        {
+            Debug.LogError(
+                OmniL10n.Tr("{0}: Sphere regeneration failed: {1}", generator.gameObject.name, reason),
+                generator);
+            generator.enabled = true;
+            return false;
+        }
+
         generator.enabled = true;
         EditorUtility.SetDirty(generator.gameObject);
         return true;

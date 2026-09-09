@@ -14,7 +14,7 @@ using UnityEngine;
 /// <para>
 /// 「見えるRenderer」と「見えないRenderer」を両方選択してから実行すると、両者の
 /// MaterialPropertyBlockの<c>_RadialGlobal_*</c>値・<see cref="RadialGlobalRenderSystem"/>の
-/// 収集状態・<see cref="LogicalTransform"/>の位置解決結果を並べて比較できます。
+/// 収集状態・<see cref="Omni.Logical.Transform"/>の位置解決結果を並べて比較できます。
 /// </para>
 /// <para>
 /// 最重要なのは<c>_RadialGlobal_UseRadialTransform</c>です。これが0のRendererは
@@ -74,10 +74,10 @@ public static class OmniRadialTransformDiagnostics
             $"far={cam.farClipPlane} orthographic={cam.orthographic}");
         report.AppendLine(
             $"[Env] SceneViewCamera hasLogicalTransform=" +
-            $"{cam.GetComponent<LogicalTransform>() != null}");
+            $"{cam.GetComponent<Omni.Logical.Transform>() != null}");
         report.AppendLine(
             $"[Env] RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport()=" +
-            $"{RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport()}");
+            $"{RadialGlobalRenderSystem.SupportsSceneViewViewport()}");
         report.AppendLine(OmniL10n.Tr(
             "[Env] Targets total={0} TerrainTargets total={1}",
             RadialGlobalRenderSystem.Targets.Count, RadialGlobalRenderSystem.TerrainTargets.Count));
@@ -95,17 +95,17 @@ public static class OmniRadialTransformDiagnostics
             $"[{name}] Renderer forceRenderingOff={renderer.forceRenderingOff} " +
             $"isVisible={renderer.isVisible} enabled={renderer.enabled} bounds={renderer.bounds}");
 
-        var logicalTransform = t.GetComponentInParent<LogicalTransform>(true);
+        var logicalTransform = t.GetComponentInParent<Omni.Logical.Transform>(true);
         report.AppendLine(OmniL10n.Tr(
-            "[{0}] under LogicalTransform={1} owner={2}",
+            "[{0}] under Omni.Logical.Transform={1} owner={2}",
             name, logicalTransform != null, logicalTransform != null ? GetPath(logicalTransform.transform) : Missing));
         if (logicalTransform != null)
         {
-            bool worldOk = logicalTransform.TryGetWorldLogicalAffine(
-                out LogicalPosition3 worldPos, out LogicalMatrix3x3 _);
+            bool worldOk = logicalTransform.TryGetWorldAffine(
+                out Omni.Logical.Position3 worldPos, out Omni.Logical.Matrix3x3 _);
             report.AppendLine(OmniL10n.Tr(
-                "[{0}] LogicalTransform.TryGetWorldLogicalAffine succeeded={1} worldPos={2}",
-                name, worldOk, worldOk ? DescribeLogicalPosition(worldPos) : Missing));
+                "[{0}] Omni.Logical.Transform.TryGetWorldAffine succeeded={1} worldPos={2}",
+                name, worldOk, worldOk ? DescribePosition(worldPos) : Missing));
         }
 
         Material mat = renderer.sharedMaterial;
@@ -157,7 +157,7 @@ public static class OmniRadialTransformDiagnostics
     }
 
     /// <summary>
-    /// <see cref="Omni.RadialTransform.TryCreate(Transform,Transform,out Omni.RadialTransform)"/>を
+    /// <see cref="Omni.Rendering.Radial.DrawTransform.TryCreate(Transform,Transform,out Omni.Rendering.Radial.DrawTransform)"/>を
     /// SceneViewカメラのTransformを基準中心として再現し、camera-relativeなLogical描画姿勢を
     /// 構成できるか確認します。
     /// </summary>
@@ -176,10 +176,10 @@ public static class OmniRadialTransformDiagnostics
         }
 
         Transform radialCenter = sceneView.camera.transform;
-        bool created = Omni.RadialTransform.TryCreate(
-            radialCenter, target, out Omni.RadialTransform result);
+        bool created = Omni.Rendering.Radial.DrawTransform.TryCreate(
+            radialCenter, target, out Omni.Rendering.Radial.DrawTransform result);
         report.AppendLine(OmniL10n.Tr(
-            "[{0}] RadialTransform.TryCreate(relative to SceneViewCamera) succeeded={1}", renderer.name, created));
+            "[{0}] Omni.Rendering.Radial.DrawTransform.TryCreate(relative to SceneViewCamera) succeeded={1}", renderer.name, created));
         if (created)
         {
             report.AppendLine(
@@ -193,7 +193,7 @@ public static class OmniRadialTransformDiagnostics
             renderer.name));
     }
 
-    private static string DescribeLogicalPosition(in LogicalPosition3 position)
+    private static string DescribePosition(in Omni.Logical.Position3 position)
     {
         return position.ToString();
     }

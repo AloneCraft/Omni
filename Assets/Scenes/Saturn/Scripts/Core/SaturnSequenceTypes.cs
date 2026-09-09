@@ -1,138 +1,165 @@
 using System;
+using Omni.Units;
 
-namespace Omni.Saturn{
-    /// <summary>
-    /// Standard 180秒ショー上の評価時刻です。時刻値だけを保持し、再生状態や
-    /// Unity Objectを持たないため、任意seek・逆再生でも同じ入力を作れます。
-    /// </summary>
-    public readonly struct SaturnSequenceTime:IEquatable<SaturnSequenceTime>{
-        /// <summary>ショー開始からの秒数です。非有限値は評価側がinvalidとして扱います。</summary>
-        public readonly double Seconds;
+namespace Omni.Saturn
+{
+    /// <summary>Standardショー上の固定精度評価時刻です。</summary>
+    public readonly struct SaturnSequenceTime : IEquatable<SaturnSequenceTime>
+    {
+        public readonly Duration Value;
 
-        /// <summary>
-        /// 時刻を作ります。
-        /// </summary>
-        /// <param name="seconds">ショー開始からの秒数。負値は評価時に0へクランプされます。</param>
-        public SaturnSequenceTime(double seconds){
-            this.Seconds=seconds;
+        public SaturnSequenceTime(Duration value)
+        {
+            this.Value = value;
         }
 
-        /// <inheritdoc/>
-        public bool Equals(SaturnSequenceTime other){
-            return BitConverter.DoubleToInt64Bits(this.Seconds)==BitConverter.DoubleToInt64Bits(other.Seconds);
+        /// <summary>Unity・benchmark境界用の互換コンストラクターです。</summary>
+        public SaturnSequenceTime(double seconds)
+        {
+            if (!Duration.TryFromSeconds(seconds, out this.Value))
+            {
+                this.Value = Duration.Zero;
+            }
         }
 
-        /// <inheritdoc/>
-        public override bool Equals(object obj){
-            return obj is SaturnSequenceTime other&&this.Equals(other);
-        }
+        /// <summary>表示境界用の秒値です。CPUの正本ではありません。</summary>
+        public double Seconds => this.Value.TryToSeconds(out double value) ? value : 0.0;
 
-        /// <inheritdoc/>
-        public override int GetHashCode(){
-            return BitConverter.DoubleToInt64Bits(this.Seconds).GetHashCode();
-        }
+        public bool Equals(SaturnSequenceTime other) => this.Value.Equals(other.Value);
+        public override bool Equals(object obj) => obj is SaturnSequenceTime other && this.Equals(other);
+        public override int GetHashCode() => this.Value.GetHashCode();
     }
 
-    /// <summary>
-    /// Saturnデモのショー全体に関する時刻写像の不変定義です。
-    /// Assets/Scenes/Saturn/Saturn.unity のShow Controllerは、この定義をAssetから
-    /// 作った後に純粋評価へ渡すだけで、180秒の任意時刻を再現できます。
-    /// </summary>
-    public sealed class SaturnShowDefinition{
-        /// <summary>ショーの尺（秒）です。v1 Standardは180秒です。</summary>
-        public double DurationSeconds{get;}
+    /// <summary>Saturnショー全体の固定精度時刻写像です。</summary>
+    public sealed class SaturnShowDefinition
+    {
+        public Duration Duration { get; }
+        public TimeScale MissionTimeScale { get; }
+        public Duration MissionStart { get; }
+        public AngularVelocity RingPresentationAngularVelocity { get; }
 
-        /// <summary>SequenceTimeの1秒を何mission秒へ進めるかの倍率です。</summary>
-        public double MissionSecondsPerSequenceSecond{get;}
+        public double DurationSeconds => this.Duration.TryToSeconds(out double value) ? value : 0.0;
+        public double MissionSecondsPerSequenceSecond =>
+            this.MissionTimeScale.TryToDouble(out double value) ? value : 0.0;
+        public double MissionStartSeconds =>
+            this.MissionStart.TryToSeconds(out double value) ? value : 0.0;
+        public double RingPresentationAngularVelocityRadiansPerSecond =>
+            this.RingPresentationAngularVelocity.TryToRadiansPerSecond(out double value) ? value : 0.0;
 
-        /// <summary>SequenceTime=0に対応するmission time（秒）です。</summary>
-        public double MissionStartSeconds{get;}
+        public SaturnShowDefinition(
+            Duration duration,
+            TimeScale missionTimeScale,
+            Duration missionStart,
+            AngularVelocity ringPresentationAngularVelocity)
+        {
+            if (duration <= Duration.Zero)
+            {
+                throw new ArgumentOutOfRangeException(nameof(duration));
+            }
 
-        /// <summary>Macroリングの演出回転速度（rad/mission秒）です。</summary>
-        public double RingPresentationAngularVelocityRadiansPerSecond{get;}
+            if (missionTimeScale <= TimeScale.Zero)
+            {
+                throw new ArgumentOutOfRangeException(nameof(missionTimeScale));
+            }
 
-        /// <summary>
-        /// ショーの時刻写像を作ります。
-        /// </summary>
-        /// <param name="durationSeconds">ショー尺（秒）。0より大きい有限値を渡します。</param>
-        /// <param name="missionSecondsPerSequenceSecond">Sequence秒からmission秒への正の倍率です。</param>
-        /// <param name="missionStartSeconds">ショー先頭のmission time（秒）。有限値を渡します。</param>
-        /// <param name="ringPresentationAngularVelocityRadiansPerSecond">Macroリング演出の角速度（rad/mission秒）。有限値を渡します。</param>
-        public SaturnShowDefinition(double durationSeconds,double missionSecondsPerSequenceSecond,double missionStartSeconds,double ringPresentationAngularVelocityRadiansPerSecond){
-            if(!SaturnMath.IsFinite(durationSeconds)||durationSeconds<=0.0){
+            this.Duration = duration;
+            this.MissionTimeScale = missionTimeScale;
+            this.MissionStart = missionStart;
+            this.RingPresentationAngularVelocity = ringPresentationAngularVelocity;
+        }
+
+        public SaturnShowDefinition(
+            double durationSeconds,
+            double missionSecondsPerSequenceSecond,
+            double missionStartSeconds,
+            double ringPresentationAngularVelocityRadiansPerSecond)
+        {
+            if (!Duration.TryFromSeconds(durationSeconds, out Duration duration) ||
+                duration <= Duration.Zero ||
+                !TimeScale.TryFromDouble(missionSecondsPerSequenceSecond, out TimeScale timeScale) ||
+                timeScale <= TimeScale.Zero ||
+                !Duration.TryFromSeconds(missionStartSeconds, out Duration missionStart) ||
+                !AngularVelocity.TryFromRadiansPerSecond(
+                    ringPresentationAngularVelocityRadiansPerSecond,
+                    out AngularVelocity angularVelocity))
+            {
                 throw new ArgumentOutOfRangeException(nameof(durationSeconds));
             }
 
-            if(!SaturnMath.IsFinite(missionSecondsPerSequenceSecond)||missionSecondsPerSequenceSecond<=0.0){
-                throw new ArgumentOutOfRangeException(nameof(missionSecondsPerSequenceSecond));
-            }
-
-            if(!SaturnMath.IsFinite(missionStartSeconds)){
-                throw new ArgumentOutOfRangeException(nameof(missionStartSeconds));
-            }
-
-            if(!SaturnMath.IsFinite(ringPresentationAngularVelocityRadiansPerSecond)){
-                throw new ArgumentOutOfRangeException(nameof(ringPresentationAngularVelocityRadiansPerSecond));
-            }
-
-            this.DurationSeconds=durationSeconds;
-            this.MissionSecondsPerSequenceSecond=missionSecondsPerSequenceSecond;
-            this.MissionStartSeconds=missionStartSeconds;
-            this.RingPresentationAngularVelocityRadiansPerSecond=ringPresentationAngularVelocityRadiansPerSecond;
+            this.Duration = duration;
+            this.MissionTimeScale = timeScale;
+            this.MissionStart = missionStart;
+            this.RingPresentationAngularVelocity = angularVelocity;
         }
 
-        /// <summary>
-        /// SequenceTimeをショー範囲にクランプしてmission timeへ変換します。
-        /// </summary>
-        /// <param name="sequenceTime">ショー上の評価時刻。非有限値ならfalseです。</param>
-        /// <param name="missionTimeSeconds">求めたmission time（秒）。失敗時は0です。</param>
-        public bool TryMapToMissionTime(in SaturnSequenceTime sequenceTime,out double missionTimeSeconds){
-            missionTimeSeconds=0.0;
-            if(!SaturnMath.IsFinite(sequenceTime.Seconds)){
+        public bool TryMapToMissionTime(
+            in SaturnSequenceTime sequenceTime,
+            out Duration missionTime)
+        {
+            Duration clamped = sequenceTime.Value < Duration.Zero
+                ? Duration.Zero
+                : sequenceTime.Value > this.Duration
+                    ? this.Duration
+                    : sequenceTime.Value;
+            if (!Duration.TryScale(clamped, this.MissionTimeScale, out Duration scaled) ||
+                !Duration.TryAdd(this.MissionStart, scaled, out missionTime))
+            {
+                missionTime = Duration.Zero;
                 return false;
             }
 
-            double clamped=SaturnMath.Clamp(sequenceTime.Seconds,0.0,this.DurationSeconds);
-            missionTimeSeconds=this.MissionStartSeconds+clamped*this.MissionSecondsPerSequenceSecond;
-            return SaturnMath.IsFinite(missionTimeSeconds);
+            return true;
+        }
+
+        public bool TryMapToMissionTime(
+            in SaturnSequenceTime sequenceTime,
+            out double missionTimeSeconds)
+        {
+            missionTimeSeconds = 0.0;
+            return this.TryMapToMissionTime(sequenceTime, out Duration missionTime) &&
+                missionTime.TryToSeconds(out missionTimeSeconds);
         }
     }
 
-    /// <summary>
-    /// 純粋な時刻評価の出力です。FrameStateそのものは派生物であり、
-    /// Assets/Scenes/Saturn/Saturn.unity のRuntimeがLogicalTransform、BRG、字幕へ適用します。
-    /// </summary>
-    public readonly struct SaturnFrameState{
-        /// <summary>入力として評価したショー時刻です。</summary>
-        public SaturnSequenceTime SequenceTime{get;}
+    /// <summary>純粋な固定精度時刻評価の出力です。</summary>
+    public readonly struct SaturnFrameState
+    {
+        public SaturnSequenceTime SequenceTime { get; }
+        public Duration MissionTime { get; }
+        public long EpochKey { get; }
+        public Angle RingRotation { get; }
+        public ulong ContentFingerprint { get; }
+        public bool IsValid { get; }
 
-        /// <summary>軌道とepoch索引に渡すmission time（秒）です。</summary>
-        public double MissionTimeSeconds{get;}
+        public double MissionTimeSeconds =>
+            this.MissionTime.TryToSeconds(out double value) ? value : 0.0;
+        public double RingRotationRadians => this.RingRotation.ToRadians();
 
-        /// <summary>現在mission timeが属する時間窓のキーです。</summary>
-        public long EpochKey{get;}
-
-        /// <summary>Macroリングへ適用する正規化済み回転角（rad）です。</summary>
-        public double RingRotationRadians{get;}
-
-        /// <summary>全Resident粒子レコードに対する固定内容fingerprintです。</summary>
-        public ulong ContentFingerprint{get;}
-
-        /// <summary>有効な定義と有限時刻から評価できたかを示します。</summary>
-        public bool IsValid{get;}
-
-        internal SaturnFrameState(SaturnSequenceTime sequenceTime,double missionTimeSeconds,long epochKey,double ringRotationRadians,ulong contentFingerprint,bool isValid){
-            this.SequenceTime=sequenceTime;
-            this.MissionTimeSeconds=missionTimeSeconds;
-            this.EpochKey=epochKey;
-            this.RingRotationRadians=ringRotationRadians;
-            this.ContentFingerprint=contentFingerprint;
-            this.IsValid=isValid;
+        internal SaturnFrameState(
+            SaturnSequenceTime sequenceTime,
+            Duration missionTime,
+            long epochKey,
+            Angle ringRotation,
+            ulong contentFingerprint,
+            bool isValid)
+        {
+            this.SequenceTime = sequenceTime;
+            this.MissionTime = missionTime;
+            this.EpochKey = epochKey;
+            this.RingRotation = ringRotation;
+            this.ContentFingerprint = contentFingerprint;
+            this.IsValid = isValid;
         }
 
-        /// <summary>評価不能な入力に対するfail-open用の無効状態です。</summary>
-        public static SaturnFrameState Invalid(SaturnSequenceTime sequenceTime){
-            return new SaturnFrameState(sequenceTime,0.0,long.MinValue,0.0,0UL,false);
+        public static SaturnFrameState Invalid(SaturnSequenceTime sequenceTime)
+        {
+            return new SaturnFrameState(
+                sequenceTime,
+                Duration.Zero,
+                long.MinValue,
+                Angle.Zero,
+                0UL,
+                false);
         }
     }
 }

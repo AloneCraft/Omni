@@ -97,7 +97,7 @@ namespace Omni.BatchRendering
         /// <param name="header">成功時の208 byte header。失敗時はIdentityで、呼び出し側は全Resident可視へ倒します。</param>
         /// <returns>Camera限定のBRG描画に安全なheaderを作れた場合はtrueです。</returns>
         public static bool TryCreate(
-            in RadialViewSnapshot snapshot,
+            in Omni.Rendering.Radial.ViewSnapshot snapshot,
             Matrix4x4 gpuProjection,
             Matrix4x4 orbitLocalToWorld,
             out RadialBrgViewHeader header)
@@ -108,7 +108,7 @@ namespace Omni.BatchRendering
                 return false;
             }
 
-            RadialGpuFrame frame = snapshot.GpuFrame;
+            Omni.Rendering.Radial.GpuFrame frame = snapshot.GpuFrame;
             header = new RadialBrgViewHeader
             {
                 Projection = gpuProjection,
@@ -139,7 +139,7 @@ namespace Omni.BatchRendering
         /// <param name="header">成功時の208 byte headerです。</param>
         /// <returns>Camera限定のBRG描画に安全なheaderを作れた場合はtrueです。</returns>
         public static bool TryCreate(
-            in RadialViewSnapshot snapshot,
+            in Omni.Rendering.Radial.ViewSnapshot snapshot,
             Matrix4x4 gpuProjection,
             out RadialBrgViewHeader header)
         {

@@ -28,7 +28,7 @@ Unityの Scene View は視点を `pivot`(Vector3, float32)・`rotation`・`size`
 ギズモ・ピッキング・Fキーフォーカスは、すべてUnity純正のクローズドソースなコードが
 `sceneView.pivot`を直接読み書きして実現している。こちらのコードが割り込める隙間はない。
 
-一方、このプロジェクトは視点の正本を`ViewportState.LogicalPivot`という384bit固定小数点で
+一方、このプロジェクトは視点の正本を`ViewportState.Pivot`という128bit固定Q95.32で
 持っている（**正本はすでにLogicalで保持されている**。floatの写しが不要になったわけではない）。
 `sceneView.pivot`は、正本から毎フレーム作られる**Unity純正機能向けの写し**であり、
 「物理ピボット」はこの写しを指す。
@@ -50,11 +50,11 @@ Unityの Scene View は視点を `pivot`(Vector3, float32)・`rotation`・`size`
 
 | 用途 | 値 | どこで見えるか |
 |---|---|---|
-| オブジェクトの有限プロキシ切替・境界キューブ・グリッド | `LogicalPhysicalSafety.Limit` = 10,000m | Omni Debugの「安全域 (m)」 |
+| オブジェクトの有限プロキシ切替・境界キューブ・グリッド | `Omni.Logical.PhysicalSafety.Limit` = 10,000m | Omni Debugの「安全域 (m)」 |
 | 標準モードの物理ピボット上限 | 同じく10,000m | 同上（間接的） |
 | **対数/基準カメラモード**の物理ピボット上限 | `CameraPivotFloatLimit` = **1,000,000m** | **Project Settingsのみ。オーバーレイに出ない** |
 
-`SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit`がモードで切り替える。
+`Omni.Logical.SceneViewViewportController.ResolveCameraPivotFloatLimit`がモードで切り替える。
 
 ### しきい値を変えても一致は直らない
 
@@ -97,7 +97,7 @@ float32のulp（表現できる最小刻み）は値の大きさに比例して�
 `TryReconstructObserverModeLogicalPivot`（`RadialSettings.TryUnmap`経由の逆写像、新設）で
 `currentPivot`1点から論理ピボットを丸ごと再構成する方式に変更。詳細は
 `unity-scene-view-iterative-wolf`計画ファイルの該当セクション、および
-`SceneViewLogicalViewportController.cs`の`TryReconstructObserverModeLogicalPivot`のdocを参照。
+`Omni.Logical.SceneViewViewportController.cs`の`TryReconstructObserverModeLogicalPivot`のdocを参照。
 EditModeテスト`passed=265/failed=9`（既知の9件のみ、新規4件合格）で検証済み、実機確認待ち。
 
 ## 検討したが今回は実装しない1件（記録のみ）
@@ -111,7 +111,7 @@ EditModeテスト`passed=265/failed=9`（既知の9件のみ、新規4件合格�
 ## 次にやるとすれば（未着手）
 
 「どの経路でpivotを決めたか」を`ApplyLogicalViewportPhysicalState`の3分岐（素の変換／
-Observer圧縮／原点ピン留め）で**決めた時点に記録**し（`OmniCullingDebug.NoteWarpMode`と
+Observer圧縮／原点ピン留め）で**決めた時点に記録**し（`Omni.Logical.OmniCullingDebug.NoteWarpMode`と
 同じパターン）、Omniオーバーレイ・Omni Debugへその記録から注記・警告を組み立て直す。
 推測での再計算をやめ、実際に使った経路と一致させることで、上記の欠陥1・2・3を解消する。
 

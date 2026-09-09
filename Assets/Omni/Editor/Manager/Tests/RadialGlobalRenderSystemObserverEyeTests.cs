@@ -36,7 +36,7 @@ namespace Omni.Editor.Manager.Tests
             RadialCamera driver = CreateDriver(new Vector3(1f, 2f, 3f), linearRadius: 10f);
             Camera owner = driver.GetComponent<Camera>();
             RadialWarpSource ownerSource = RadialWarpSource.Owner(driver);
-            SceneViewLogicalRenderContext noContext = SceneViewLogicalRenderContext.None;
+            Omni.Logical.SceneViewRenderContext noContext = Omni.Logical.SceneViewRenderContext.None;
 
             Assert.IsTrue(RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
                 owner, in ownerSource, in noContext, identity: false,
@@ -56,18 +56,18 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void Observer_EyeRelativeEncodesLogicalDifferenceWithoutFloatWorldRecovery()
+        public void Observer_EyeRelativeEncodesDifferenceWithoutFloatWorldRecovery()
         {
             RadialCamera driver = CreateDriver(Vector3.zero, linearRadius: 10f);
-            LogicalTransform driverLogical = driver.gameObject.AddComponent<LogicalTransform>();
-            driverLogical.LocalPosition = Vector("100000000000000000000", "-200000000000000000000", "300000000000000000000");
+            Omni.Logical.Transform driverPose = driver.gameObject.AddComponent<Omni.Logical.Transform>();
+            driverPose.LocalPosition = Vector("100000000000000000000", "-200000000000000000000", "300000000000000000000");
 
             Camera eye = CreateEye(Vector3.zero);
-            LogicalTransform eyeLogical = eye.gameObject.AddComponent<LogicalTransform>();
-            eyeLogical.LocalPosition = Vector("100000000000000000001", "-200000000000000000002", "300000000000000000003");
+            Omni.Logical.Transform eyePose = eye.gameObject.AddComponent<Omni.Logical.Transform>();
+            eyePose.LocalPosition = Vector("100000000000000000001", "-200000000000000000002", "300000000000000000003");
 
             RadialWarpSource observerSource = RadialWarpSource.Observer(driver);
-            SceneViewLogicalRenderContext noContext = SceneViewLogicalRenderContext.None;
+            Omni.Logical.SceneViewRenderContext noContext = Omni.Logical.SceneViewRenderContext.None;
             Assert.IsTrue(RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
                 eye, in observerSource, in noContext, identity: false,
                 out RadialGlobalRenderSystem.WarpParameters parameters));
@@ -87,7 +87,7 @@ namespace Omni.Editor.Manager.Tests
             eye.transform.rotation = Quaternion.Euler(17f, -41f, 29f);
 
             RadialWarpSource source = RadialWarpSource.None;
-            SceneViewLogicalRenderContext noContext = SceneViewLogicalRenderContext.None;
+            Omni.Logical.SceneViewRenderContext noContext = Omni.Logical.SceneViewRenderContext.None;
             Assert.IsTrue(RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
                 eye, in source, in noContext, identity: true,
                 out RadialGlobalRenderSystem.WarpParameters before));
@@ -130,12 +130,12 @@ namespace Omni.Editor.Manager.Tests
             return gameObject.AddComponent<Camera>();
         }
 
-        private static LogicalVector3 Vector(string x, string y, string z) =>
+        private static Omni.Logical.Vector3 Vector(string x, string y, string z) =>
             new(Parse(x), Parse(y), Parse(z));
 
-        private static LogicalScalar Parse(string text)
+        private static Omni.Logical.Scalar Parse(string text)
         {
-            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar value), Is.True, text);
+            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True, text);
             return value;
         }
 

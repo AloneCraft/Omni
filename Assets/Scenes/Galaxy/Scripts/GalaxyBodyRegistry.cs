@@ -18,7 +18,7 @@ namespace Omni.Galaxy{
         public string BodyKey;
 
         /// <summary>天体本体のLogicalTransform。</summary>
-        public LogicalTransform Body;
+        public Omni.Logical.Transform Body;
     }
 
     /// <summary>
@@ -180,7 +180,7 @@ namespace Omni.Galaxy{
         /// <param name="bodyKey">天体キー。</param>
         /// <param name="worldPosition">ワールド論理位置（メートル）。</param>
         /// <param name="info">カタログ上の天体情報。</param>
-        public bool TryGetBodyWorldPosition(string island,string bodyKey,out LogicalPosition3 worldPosition,out GalaxyBodyInfo info){
+        public bool TryGetBodyWorldPosition(string island,string bodyKey,out Omni.Logical.Position3 worldPosition,out GalaxyBodyInfo info){
             return this.TryGetBodyWorldPosition(island,bodyKey,out worldPosition,out info,out string _);
         }
 
@@ -192,8 +192,8 @@ namespace Omni.Galaxy{
         /// <param name="worldPosition">ワールド論理位置（メートル）。</param>
         /// <param name="info">カタログ上の天体情報。</param>
         /// <param name="failureReason">失敗した理由。成功時は空文字。</param>
-        public bool TryGetBodyWorldPosition(string island,string bodyKey,out LogicalPosition3 worldPosition,out GalaxyBodyInfo info,out string failureReason){
-            worldPosition=LogicalPosition3.Zero;
+        public bool TryGetBodyWorldPosition(string island,string bodyKey,out Omni.Logical.Position3 worldPosition,out GalaxyBodyInfo info,out string failureReason){
+            worldPosition=Omni.Logical.Position3.Zero;
             info=default;
             failureReason=string.Empty;
             this.BuildLookupIfNeeded();
@@ -203,13 +203,13 @@ namespace Omni.Galaxy{
                 return false;
             }
 
-            LogicalTransform body=this.m_Bindings[index].Body;
+            Omni.Logical.Transform body=this.m_Bindings[index].Body;
             if(body==null){
                 failureReason="Bodyの参照がnull";
                 return false;
             }
 
-            if(!body.TryGetWorldLogicalTrs(out worldPosition,out LogicalQuaternion _,out LogicalVector3 _)){
+            if(!body.TryGetWorldTrs(out worldPosition,out Omni.Logical.Quaternion _,out Omni.Logical.Vector3 _)){
                 failureReason="TryGetWorldLogicalTrsが失敗";
                 return false;
             }
@@ -235,7 +235,7 @@ namespace Omni.Galaxy{
                 return false;
             }
 
-            LogicalTransform body=this.m_Bindings[index].Body;
+            Omni.Logical.Transform body=this.m_Bindings[index].Body;
             if(body==null){
                 return false;
             }
@@ -249,7 +249,7 @@ namespace Omni.Galaxy{
         /// </summary>
         /// <param name="island">島の名前。</param>
         /// <param name="root">見つかった島ルートのLogicalTransform。</param>
-        public bool TryGetIslandRoot(string island,out LogicalTransform root){
+        public bool TryGetIslandRoot(string island,out Omni.Logical.Transform root){
             root=null;
             if(this.m_IslandRoots==null){
                 return false;
@@ -310,7 +310,7 @@ namespace Omni.Galaxy{
 
                 for(int i=0;i<this.m_Bindings.Length;i++){
                     GalaxyBodyBinding binding=this.m_Bindings[i];
-                    LogicalTransform body=binding.Body;
+                    Omni.Logical.Transform body=binding.Body;
                     GalaxyBodyInfo info;
                     Quaternion unityRotation;
                     using(OmniPerformanceMarkers.GalaxyDirectorApplySpinResolveRotation.Auto()){
@@ -325,7 +325,7 @@ namespace Omni.Galaxy{
                     }
 
                     using(OmniPerformanceMarkers.GalaxyDirectorApplySpinSyncTransform.Auto()){
-                        if(LogicalQuaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out LogicalQuaternion logicalRotation)){
+                        if(Omni.Logical.Quaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out Omni.Logical.Quaternion logicalRotation)){
                             body.LocalRotation=logicalRotation;
                             body.SyncUnityTransform();
                         }

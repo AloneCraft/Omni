@@ -1,5 +1,4 @@
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using UnityEditor;
 using Unity.Mathematics;
@@ -37,14 +36,14 @@ namespace Omni.Editor.SceneViewOrtho
             float smaxX = 1f / widthFraction;
             float smaxY = 1f / heightFraction;
 
-            if (!LogicalScalar.TryFromFloat(halfWidth, out LogicalScalar logicalHalfWidth) ||
-                !LogicalScalar.TryFromFloat(halfHeight, out LogicalScalar logicalHalfHeight) ||
-                !LogicalScalar.TryFromFloat(halfDepth, out LogicalScalar logicalHalfDepth))
+            if (!Omni.Logical.Scalar.TryFromFloat(halfWidth, out Omni.Logical.Scalar logicalHalfWidth) ||
+                !Omni.Logical.Scalar.TryFromFloat(halfHeight, out Omni.Logical.Scalar logicalHalfHeight) ||
+                !Omni.Logical.Scalar.TryFromFloat(halfDepth, out Omni.Logical.Scalar logicalHalfDepth))
             {
                 return OrthographicViewSettings.Default;
             }
 
-            LogicalScalar qMax = ResolveQMax(
+            Omni.Logical.Scalar qMax = ResolveQMax(
                 state?.OrthoLogGridDataType ?? OrthoLogGridDataType.Float);
             return new OrthographicViewSettings(
                 logicalHalfWidth,
@@ -61,21 +60,21 @@ namespace Omni.Editor.SceneViewOrtho
         /// <summary>
         /// 選択されたデータ型が表現できる最大のLogical qMaxを解決します。
         /// </summary>
-        private static LogicalScalar ResolveQMax(OrthoLogGridDataType dataType)
+        private static Omni.Logical.Scalar ResolveQMax(OrthoLogGridDataType dataType)
         {
             if (dataType == OrthoLogGridDataType.Logic)
             {
-                return LogicalScalar.MaxValue;
+                return Omni.Logical.Scalar.MaxValue;
             }
 
-            return LogicalScalar.TryFromFloat(float.MaxValue, out LogicalScalar value)
+            return Omni.Logical.Scalar.TryFromFloat(float.MaxValue, out Omni.Logical.Scalar value)
                 ? value
                 : OrthographicViewSettings.DefaultQMax;
         }
 
         /// <summary>
         /// Unity/GPU境界で使うfloatのワープ原点を解決します。
-        /// 論理オブジェクトの相対姿勢には使用せず、<see cref="TryResolveLogicalWarpOrigin"/>を使います。
+        /// 論理オブジェクトの相対姿勢には使用せず、<see cref="TryResolveWarpOrigin"/>を使います。
         /// </summary>
         public static Vector3 ResolveWarpOrigin(Camera sceneViewCamera, OmniViewState state)
         {
@@ -89,29 +88,29 @@ namespace Omni.Editor.SceneViewOrtho
             return camT.position + (camT.forward * offset);
         }
 
-        internal static bool TryResolveLogicalWarpOrigin(
+        internal static bool TryResolveWarpOrigin(
             SceneView sceneView,
             OmniViewState state,
-            out LogicalPosition3 logicalOrigin)
+            out Omni.Logical.Position3 logicalOrigin)
         {
-            logicalOrigin = LogicalPosition3.Zero;
+            logicalOrigin = Omni.Logical.Position3.Zero;
             if (sceneView?.camera == null ||
-                !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 logicalCameraPosition))
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 logicalCameraPosition))
             {
                 return false;
             }
 
             float offset = state?.OrthoWarpDepthOffset ?? 0f;
             Vector3 forward = sceneView.camera.transform.forward * offset;
-            if (!LogicalVector3.TryFromFloat3(
+            if (!Omni.Logical.Vector3.TryFromFloat3(
                     new float3(forward.x, forward.y, forward.z),
-                    out LogicalVector3 logicalOffset))
+                    out Omni.Logical.Vector3 logicalOffset))
             {
                 return false;
             }
 
-            return LogicalPosition3.TryAdd(
+            return Omni.Logical.Position3.TryAdd(
                 logicalCameraPosition, logicalOffset, out logicalOrigin);
         }
     }

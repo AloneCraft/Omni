@@ -19,15 +19,15 @@ namespace Omni.Editor.Overlay
         private readonly bool m_AllowNegative;
         private readonly bool m_AllowZero;
         private readonly string m_UnitSuffix;
-        private LogicalScalar m_LogicalValue;
-        private bool m_HasLogicalValue;
+        private Omni.Logical.Scalar m_Value;
+        private bool m_HasValue;
         private bool m_IsFocused;
 
         /// <summary>解析成功時に確定したLogical値を通知します。</summary>
-        internal event Action<LogicalScalar> LogicalValueChanged;
+        internal event Action<Omni.Logical.Scalar> ValueChanged;
 
         /// <summary>最後に確定したLogical値です。</summary>
-        internal LogicalScalar LogicalValue => m_LogicalValue;
+        internal Omni.Logical.Scalar Value => m_Value;
 
         /// <summary>
         /// 高精度測定値入力欄を作ります。
@@ -53,13 +53,13 @@ namespace Omni.Editor.Overlay
             RegisterCallback<ChangeEvent<string>>(change =>
             {
                 if(OmniLengthFormat.TryParseOverlay(
-                        change.newValue,m_AllowNegative,m_AllowZero,out LogicalScalar parsed))
+                        change.newValue,m_AllowNegative,m_AllowZero,out Omni.Logical.Scalar parsed))
                 {
-                    m_LogicalValue=parsed;
-                    m_HasLogicalValue=true;
-                    LogicalValueChanged?.Invoke(parsed);
+                    m_Value=parsed;
+                    m_HasValue=true;
+                    ValueChanged?.Invoke(parsed);
                 }
-                else if(m_HasLogicalValue)
+                else if(m_HasValue)
                 {
                     ShowExactValue();
                 }
@@ -80,10 +80,10 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>外部同期用に保存値を更新し、編集中でなければ短縮表示します。</summary>
-        internal void SetLogicalValueWithoutNotify(in LogicalScalar value)
+        internal void SetValueWithoutNotify(in Omni.Logical.Scalar value)
         {
-            m_LogicalValue=value;
-            m_HasLogicalValue=true;
+            m_Value=value;
+            m_HasValue=true;
             if(!m_IsFocused)
             {
                 ShowCompactValue();
@@ -93,20 +93,20 @@ namespace Omni.Editor.Overlay
         /// <summary>完全精度の値を表示します。</summary>
         private void ShowExactValue()
         {
-            if(m_HasLogicalValue)
+            if(m_HasValue)
             {
                 base.SetValueWithoutNotify(
-                    OmniLengthFormat.FormatExactOverlay(m_LogicalValue,m_UnitSuffix));
+                    OmniLengthFormat.FormatExactOverlay(m_Value,m_UnitSuffix));
             }
         }
 
         /// <summary>通常時の3桁科学表記を表示します。</summary>
         private void ShowCompactValue()
         {
-            if(!m_IsFocused&&m_HasLogicalValue)
+            if(!m_IsFocused&&m_HasValue)
             {
                 base.SetValueWithoutNotify(
-                    OmniLengthFormat.FormatOverlay(m_LogicalValue,m_UnitSuffix));
+                    OmniLengthFormat.FormatOverlay(m_Value,m_UnitSuffix));
             }
         }
     }

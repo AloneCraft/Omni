@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Localization;
+using Omni.Units;
 using UnityEngine;
 
 namespace Omni.Saturn{
@@ -17,6 +18,7 @@ namespace Omni.Saturn{
     public sealed class SaturnPresentationDefinition:ScriptableObject{
         /// <summary>v1 Standardショーの確定尺です。</summary>
         public const double StandardDurationSeconds=180.0;
+        private const string StandardDurationSecondsText="180";
 
         /// <summary>固定採用するPixabay BGMの資産台帳IDです。</summary>
         public const string DefaultBackgroundMusicAssetId="pixabay-space-ambient-cinematic-music-338203";
@@ -37,13 +39,13 @@ namespace Omni.Saturn{
         public const int RequiredGeneratedVoiceWavCountForRelease=5;
 
         [SerializeField]private string m_DisplayName="Saturn Standard 180s";
-        [SerializeField]private double m_DurationSeconds=StandardDurationSeconds;
+        [SerializeField]private string m_DurationSeconds=StandardDurationSecondsText;
         [SerializeField]private VoicePresentationProfileAsset m_VoiceProfile;
         [SerializeField]private SaturnAssetManifest m_AssetManifest;
         [SerializeField]private string m_BackgroundMusicAssetId=DefaultBackgroundMusicAssetId;
         [Range(0.0f,1.0f)][SerializeField]private float m_BackgroundMusicVolume=0.7f;
         [SerializeField]private bool m_LoopBackgroundMusic;
-        [SerializeField]private double m_BgmSeekToleranceSeconds=0.05;
+        [SerializeField]private string m_BgmSeekToleranceSeconds="0.05";
         [SerializeField]private string[] m_RequiredSoundEffectAssetIds={
             DefaultMicrophoneBeepAssetId,
             DefaultAlarmAmbienceAssetId,
@@ -61,7 +63,16 @@ namespace Omni.Saturn{
         /// <summary>ショーの確定尺です。v1では180秒でなければrelease validationに失敗します。</summary>
         public double DurationSeconds{
             get{
-                return this.m_DurationSeconds;
+                return this.Duration.TryToSeconds(out double value)?value:0.0;
+            }
+        }
+
+        /// <summary>ショーの確定尺を表す固定精度値です。</summary>
+        public Duration Duration{
+            get{
+                return Duration.TryFromSeconds(this.m_DurationSeconds,out Duration value)
+                    ?value
+                    :Duration.Zero;
             }
         }
 
@@ -103,7 +114,16 @@ namespace Omni.Saturn{
         /// <summary>seek後に許容するBGMとSequenceTimeの最大ずれ秒数です。</summary>
         public double BgmSeekToleranceSeconds{
             get{
-                return this.m_BgmSeekToleranceSeconds;
+                return this.BgmSeekTolerance.TryToSeconds(out double value)?value:0.0;
+            }
+        }
+
+        /// <summary>seek後に許容するBGMずれの固定精度値です。</summary>
+        public Duration BgmSeekTolerance{
+            get{
+                return Duration.TryFromSeconds(this.m_BgmSeekToleranceSeconds,out Duration value)
+                    ?value
+                    :Duration.Zero;
             }
         }
 
@@ -189,7 +209,8 @@ namespace Omni.Saturn{
             }
 
             int issueStart=issues.Count;
-            if(Math.Abs(this.m_DurationSeconds-StandardDurationSeconds)>1e-9){
+            Duration.TryFromSeconds(StandardDurationSecondsText,out Duration standardDuration);
+            if(this.Duration!=standardDuration){
                 issues.Add(new SaturnAssetValidationIssue(SaturnAssetValidationSeverity.Error,SaturnAssetValidationCode.RequiredAssetMissing,"presentation-duration",OmniL10n.Tr("v1 releases only the Standard 180-second show.")));
             }
 
@@ -267,7 +288,9 @@ namespace Omni.Saturn{
 
             var cueIds=new HashSet<string>(StringComparer.Ordinal);
             var generatedWavAssetIds=new HashSet<string>(StringComparer.Ordinal);
-            double previousStart=-1.0;
+            Duration presentationDuration=this.Duration;
+            Duration previousStart=Duration.Zero;
+            bool hasPreviousStart=false;
             for(int i=0;i<this.m_VoiceCues.Length;i++){
                 SaturnVoiceCue cue=this.m_VoiceCues[i];
                 VoicePresentationLineResolver.Resolve(this.m_VoiceProfile,in cue,out string generatedWavAssetId,out string subtitle,out _,out _);
@@ -279,11 +302,18 @@ namespace Omni.Saturn{
                     issues.Add(new SaturnAssetValidationIssue(SaturnAssetValidationSeverity.Error,SaturnAssetValidationCode.RequiredAssetMissing,$"voice-cue-{i}",OmniL10n.Tr("Set the communication script cue's ID, caption, and WAV manifest ID, and do not duplicate the ID.")));
                 }
 
-                if(!IsFinite(cue.StartSequenceSeconds)||!IsFinite(cue.DurationSeconds)||cue.StartSequenceSeconds<0.0||cue.DurationSeconds<=0.0||cue.StartSequenceSeconds+cue.DurationSeconds>this.m_DurationSeconds||cue.StartSequenceSeconds<previousStart){
+                Duration cueStart=cue.StartSequenceTime;
+                Duration cueDuration=cue.DisplayDuration;
+                if(cueStart<Duration.Zero||
+                    cueDuration<=Duration.Zero||
+                    !Duration.TryAdd(cueStart,cueDuration,out Duration cueEnd)||
+                    cueEnd>presentationDuration||
+                    (hasPreviousStart&&cueStart<previousStart)){
                     issues.Add(new SaturnAssetValidationIssue(SaturnAssetValidationSeverity.Error,SaturnAssetValidationCode.RequiredAssetMissing,cue.CueId,OmniL10n.Tr("The communication script cue's time is out of range or not in chronological order.")));
                 }
 
-                previousStart=cue.StartSequenceSeconds;
+                previousStart=cueStart;
+                hasPreviousStart=true;
                 if(this.m_AssetManifest==null||!this.m_AssetManifest.TryGetEntry(generatedWavAssetId,out SaturnAssetManifestEntry entry)){
                     issues.Add(new SaturnAssetValidationIssue(SaturnAssetValidationSeverity.Error,SaturnAssetValidationCode.RequiredAssetIdUnresolved,generatedWavAssetId,OmniL10n.Tr("The communication cue's generated WAV could not be resolved from the manifest.")));
                 }else{
@@ -312,8 +342,5 @@ namespace Omni.Saturn{
             return false;
         }
 
-        private static bool IsFinite(double value){
-            return !double.IsNaN(value)&&!double.IsInfinity(value);
-        }
     }
 }

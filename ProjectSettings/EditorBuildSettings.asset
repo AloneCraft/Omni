@@ -6,7 +6,7 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/LogicalTransform/LogicalTransform.unity
+    path: Assets/Scenes/Logical/Transform/LogicalTransform.unity
     guid: efd7df73bb1bdce418cc0b42cfd2bbe6
   - enabled: 1
     path: Assets/Scenes/Terminal/TerminalScene.unity

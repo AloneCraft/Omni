@@ -1,3 +1,4 @@
+using Omni.Editor.Viewport;
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
@@ -7,7 +8,6 @@ using System.Text;
 using Omni.BatchRendering;
 using Omni.Core;
 using Omni.Editor.Overlay;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using Unity.Mathematics;
@@ -65,16 +65,16 @@ namespace Omni.Editor.Diagnostics
 
         private readonly struct PoseSnapshot
         {
-            internal PoseSnapshot(LogicalTransform logical)
+            internal PoseSnapshot(Omni.Logical.Transform logical)
             {
                 Position = logical.LocalPosition;
                 Rotation = logical.LocalRotation;
                 Scale = logical.LocalScale;
             }
 
-            internal LogicalVector3 Position { get; }
-            internal LogicalQuaternion Rotation { get; }
-            internal LogicalVector3 Scale { get; }
+            internal Omni.Logical.Vector3 Position { get; }
+            internal Omni.Logical.Quaternion Rotation { get; }
+            internal Omni.Logical.Vector3 Scale { get; }
         }
 
         private readonly struct DragCandidate
@@ -111,14 +111,14 @@ namespace Omni.Editor.Diagnostics
             internal double Coverage;
             internal float TargetP90;
             internal ulong MaskedColorHash;
-            internal int BrgLogicalPoseResolutionCount;
-            internal int BrgLogicalPoseNotificationCount;
-            internal int BrgUnmatchedLogicalPoseNotificationCount;
-            internal ulong BrgLastLogicalPoseNotificationEntityId;
+            internal int BrgPoseResolutionCount;
+            internal int BrgPoseNotificationCount;
+            internal int BrgUnmatchedPoseNotificationCount;
+            internal ulong BrgLastPoseNotificationEntityId;
             internal int BrgTargetResidentIndex;
             internal int BrgTargetDependencyResidentCount;
             internal bool BrgTargetDependencyContainsResident;
-            internal bool BrgLogicalChangeEventsSubscribed;
+            internal bool BrgChangeEventsSubscribed;
             internal int BrgBackendGeneration;
             internal Quaternion NativeLocalRotation;
         }
@@ -143,7 +143,7 @@ namespace Omni.Editor.Diagnostics
         private static Scene s_Scene;
         private static SceneView s_SceneView;
         private static GameObject s_Target;
-        private static LogicalTransform s_LogicalTarget;
+        private static Omni.Logical.Transform s_PoseTarget;
         private static OmniViewState s_ViewState;
         private static bool s_Running;
         private static Phase s_Phase;
@@ -188,8 +188,8 @@ namespace Omni.Editor.Diagnostics
         private static bool s_RestoreGridShowPlaneXY;
         private static bool s_RestoreGridShowPlaneYZ;
         private static bool s_RestoreNavigatorOverlayVisible;
-        private static LogicalPosition3 s_RestoreLogicalCameraPosition;
-        private static bool s_HasRestoreLogicalCameraPosition;
+        private static Omni.Logical.Position3 s_RestoreCameraPosition;
+        private static bool s_HasRestoreCameraPosition;
         private static Quaternion s_RestoreSceneViewRotation;
         private static float s_RestoreSceneViewSize;
         private static bool s_RestoreOrthographic;
@@ -234,8 +234,8 @@ namespace Omni.Editor.Diagnostics
 
             SceneView sceneView = SceneView.lastActiveSceneView;
             GameObject target = ResolveGizmoVerificationTarget(scene);
-            LogicalTransform logical = target != null
-                ? target.GetComponent<LogicalTransform>()
+            Omni.Logical.Transform logical = target != null
+                ? target.GetComponent<Omni.Logical.Transform>()
                 : null;
             OmniViewState state = sceneView != null
                 ? OmniViewStateRegistry.GetOrCreate(sceneView)
@@ -243,10 +243,10 @@ namespace Omni.Editor.Diagnostics
             if (sceneView == null || sceneView.camera == null || target == null ||
                 logical == null || state == null ||
                 !OmniApproachDriver.TryResolveApproachFocus(
-                    target, out LogicalPosition3 _, out LogicalScalar _))
+                    target, out Omni.Logical.Position3 _, out Omni.Logical.Scalar _))
             {
                 throw new InvalidOperationException(
-                    "The active Scene View or direct LogicalTransform target is unavailable.");
+                    "The active Scene View or direct Omni.Logical.Transform target is unavailable.");
             }
 
             if (expectedMode == RadialSceneBatchBackendMode.BatchRendererGroup)
@@ -256,7 +256,7 @@ namespace Omni.Editor.Diagnostics
                 MeshRenderer targetRenderer =
                     target.GetComponentInChildren<MeshRenderer>(true);
                 bool registered =
-                    RadialSceneBatchRendererService.TryGetLogicalResidentDiagnostics(
+                    RadialSceneBatchRendererService.TryGetResidentDiagnostics(
                         targetRenderer,
                         logical,
                         out int residentIndex,
@@ -272,9 +272,9 @@ namespace Omni.Editor.Diagnostics
                         $"targetRenderer={targetRenderer?.name ?? "<null>"}, " +
                         $"resident={residentIndex}, dependencyResidents={dependencyResidentCount}, " +
                         $"containsResident={dependencyContainsResident}, " +
-                        $"logicalResidents={RadialSceneBatchRendererService.LogicalResidentCountForDiagnostics}, " +
-                        $"dependencyKeys={RadialSceneBatchRendererService.LogicalDependencyKeyCountForDiagnostics}, " +
-                        $"subscribed={RadialSceneBatchRendererService.LogicalChangeEventsSubscribedForDiagnostics}.");
+                        $"logicalResidents={RadialSceneBatchRendererService.ResidentCountForDiagnostics}, " +
+                        $"dependencyKeys={RadialSceneBatchRendererService.DependencyKeyCountForDiagnostics}, " +
+                        $"subscribed={RadialSceneBatchRendererService.ChangeEventsSubscribedForDiagnostics}.");
                 }
             }
 
@@ -283,7 +283,7 @@ namespace Omni.Editor.Diagnostics
             s_Scene = scene;
             s_SceneView = sceneView;
             s_Target = target;
-            s_LogicalTarget = logical;
+            s_PoseTarget = logical;
             s_ViewState = state;
             s_Deadline = EditorApplication.timeSinceStartup + OverallTimeoutSeconds;
             s_RunDirectory = Path.GetFullPath(Path.Combine(
@@ -317,7 +317,7 @@ namespace Omni.Editor.Diagnostics
             state.GridShowPlaneXY = false;
             state.GridShowPlaneYZ = false;
             OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, false);
-            SceneViewLogicalViewportController.CameraDistanceSafeCeilingOverrideForTesting =
+            Omni.Logical.SceneViewViewportController.CameraDistanceSafeCeilingOverrideForTesting =
                 ForcedCameraDistanceCeiling;
             sceneView.in2DMode = false;
             sceneView.isRotationLocked = false;
@@ -328,8 +328,8 @@ namespace Omni.Editor.Diagnostics
             Tools.current = Tool.Move;
             Selection.activeGameObject = target;
 
-            if (!SceneViewLogicalViewportController.ResetFocusFrameCycleForTesting(sceneView) ||
-                !SceneViewLogicalViewportController.FocusSelection(sceneView))
+            if (!Omni.Logical.SceneViewViewportController.ResetFocusFrameCycleForTesting(sceneView) ||
+                !Omni.Logical.SceneViewViewportController.FocusSelection(sceneView))
             {
                 Finish(false, "Could not establish the deterministic logical focus used by gizmo verification.");
                 return;
@@ -361,11 +361,11 @@ namespace Omni.Editor.Diagnostics
             s_RestoreIn2DMode = s_SceneView.in2DMode;
             s_RestoreRotationLocked = s_SceneView.isRotationLocked;
             s_RestoreCameraDistanceSafeCeilingOverride =
-                SceneViewLogicalViewportController.CameraDistanceSafeCeilingOverrideForTesting;
-            s_HasRestoreLogicalCameraPosition =
-                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    s_SceneView, out s_RestoreLogicalCameraPosition);
-            s_RestoreTargetPose = new PoseSnapshot(s_LogicalTarget);
+                Omni.Logical.SceneViewViewportController.CameraDistanceSafeCeilingOverrideForTesting;
+            s_HasRestoreCameraPosition =
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    s_SceneView, out s_RestoreCameraPosition);
+            s_RestoreTargetPose = new PoseSnapshot(s_PoseTarget);
             s_RestoreSceneWasDirty = s_Scene.isDirty;
             s_HasRestoreCursorPosition = GetCursorPos(out s_RestoreCursorPosition);
         }
@@ -385,7 +385,7 @@ namespace Omni.Editor.Diagnostics
         private static void TickCore()
         {
             if (!s_Running || s_SceneView == null || s_SceneView.camera == null ||
-                s_Target == null || s_LogicalTarget == null)
+                s_Target == null || s_PoseTarget == null)
             {
                 Finish(false, "Scene View or gizmo target closed during verification.");
                 return;
@@ -532,7 +532,7 @@ namespace Omni.Editor.Diagnostics
 
         private static void WaitForProductLayout()
         {
-            if (!TryGetValidLayout(out LogicalLinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot))
+            if (!TryGetValidLayout(out Omni.Logical.LinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot))
             {
                 s_LayoutAttempts++;
                 if (s_LayoutAttempts >= MaximumLayoutAttempts)
@@ -558,9 +558,9 @@ namespace Omni.Editor.Diagnostics
         }
 
         private static bool TryGetValidLayout(
-            out LogicalLinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot)
+            out Omni.Logical.LinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot)
         {
-            return LogicalLinearReferenceMeshRenderer.TryGetLastRadialGizmoLayoutSnapshot(
+            return Omni.Logical.LinearReferenceMeshRenderer.TryGetLastRadialGizmoLayoutSnapshot(
                        s_SceneView, out snapshot) &&
                    snapshot.GeometryValid &&
                    snapshot.Tool == s_CurrentTool &&
@@ -570,9 +570,9 @@ namespace Omni.Editor.Diagnostics
 
         private static string DescribeLastLayout()
         {
-            if (!LogicalLinearReferenceMeshRenderer.TryGetLastRadialGizmoLayoutSnapshot(
+            if (!Omni.Logical.LinearReferenceMeshRenderer.TryGetLastRadialGizmoLayoutSnapshot(
                     s_SceneView,
-                    out LogicalLinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot))
+                    out Omni.Logical.LinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot))
             {
                 return "lastLayout=unavailable";
             }
@@ -591,7 +591,7 @@ namespace Omni.Editor.Diagnostics
         }
 
         private static void RequestGizmoPresentationCapture(
-            LogicalLinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot)
+            Omni.Logical.LinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot)
         {
             string path = Path.Combine(
                 s_RunDirectory,
@@ -626,7 +626,7 @@ namespace Omni.Editor.Diagnostics
 
         private static void StartCandidateProbe(bool forward)
         {
-            if (!TryGetValidLayout(out LogicalLinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot))
+            if (!TryGetValidLayout(out Omni.Logical.LinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot))
             {
                 s_LayoutAttempts = 0;
                 s_ForwardGesture = forward;
@@ -680,9 +680,9 @@ namespace Omni.Editor.Diagnostics
 
         private static void CheckCandidateHover()
         {
-            if (!TryGetValidLayout(out LogicalLinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot) ||
+            if (!TryGetValidLayout(out Omni.Logical.LinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot) ||
                 Vector2.Distance(snapshot.MousePosition, s_ActiveCandidate.Start) > 5.0f ||
-                !snapshot.LogicalGizmoBecameNearest)
+                !snapshot.GizmoBecameNearest)
             {
                 RequestNextCandidateMove();
                 return;
@@ -776,7 +776,7 @@ namespace Omni.Editor.Diagnostics
                     return;
                 }
 
-                s_ScalePoseBeforeLastDrag = new PoseSnapshot(s_LogicalTarget);
+                s_ScalePoseBeforeLastDrag = new PoseSnapshot(s_PoseTarget);
                 s_LastScaleSignedDragPixels = signedPixels;
                 s_LastReverseScaleDragPixels = Mathf.Abs(signedPixels);
                 s_PendingScaleSignedDragPixels = float.NaN;
@@ -802,7 +802,7 @@ namespace Omni.Editor.Diagnostics
         }
 
         private static void BuildCandidates(
-            in LogicalLinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot,
+            in Omni.Logical.LinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot,
             List<DragCandidate> output)
         {
             if (s_CurrentTool == Tool.Move || s_CurrentTool == Tool.Scale)
@@ -1112,8 +1112,8 @@ namespace Omni.Editor.Diagnostics
         {
             evidence = null;
             failure = null;
-            SceneViewLogicalRenderContext context =
-                SceneViewLogicalViewportController.GetLastRenderedContext(s_SceneView.camera);
+            Omni.Logical.SceneViewRenderContext context =
+                Omni.Logical.SceneViewViewportController.GetLastRenderedContext(s_SceneView.camera);
             var hits = new List<GameObject>();
             byte[] mask = null;
             int maskWidth = 0;
@@ -1199,16 +1199,16 @@ namespace Omni.Editor.Diagnostics
 
                 MeshRenderer targetRenderer =
                     s_Target.GetComponentInChildren<MeshRenderer>(true);
-                RadialSceneBatchRendererService.TryGetLogicalResidentDiagnostics(
+                RadialSceneBatchRendererService.TryGetResidentDiagnostics(
                     targetRenderer,
-                    s_LogicalTarget,
+                    s_PoseTarget,
                     out int residentIndex,
                     out int dependencyResidentCount,
                     out bool dependencyContainsResident);
                 evidence = new TargetEvidence
                 {
                     Label = label,
-                    Pose = new PoseSnapshot(s_LogicalTarget),
+                    Pose = new PoseSnapshot(s_PoseTarget),
                     ColorPath = colorPath,
                     MaskPath = maskPath,
                     Width = image.width,
@@ -1219,19 +1219,19 @@ namespace Omni.Editor.Diagnostics
                     Coverage = coverage,
                     TargetP90 = targetP90,
                     MaskedColorHash = ComputeMaskedColorHash(pixels, mask),
-                    BrgLogicalPoseResolutionCount =
-                        RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics,
-                    BrgLogicalPoseNotificationCount =
-                        RadialSceneBatchRendererService.LogicalPoseNotificationCountForDiagnostics,
-                    BrgUnmatchedLogicalPoseNotificationCount =
-                        RadialSceneBatchRendererService.UnmatchedLogicalPoseNotificationCountForDiagnostics,
-                    BrgLastLogicalPoseNotificationEntityId =
-                        RadialSceneBatchRendererService.LastLogicalPoseNotificationEntityIdForDiagnostics,
+                    BrgPoseResolutionCount =
+                        RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics,
+                    BrgPoseNotificationCount =
+                        RadialSceneBatchRendererService.PoseNotificationCountForDiagnostics,
+                    BrgUnmatchedPoseNotificationCount =
+                        RadialSceneBatchRendererService.UnmatchedPoseNotificationCountForDiagnostics,
+                    BrgLastPoseNotificationEntityId =
+                        RadialSceneBatchRendererService.LastPoseNotificationEntityIdForDiagnostics,
                     BrgTargetResidentIndex = residentIndex,
                     BrgTargetDependencyResidentCount = dependencyResidentCount,
                     BrgTargetDependencyContainsResident = dependencyContainsResident,
-                    BrgLogicalChangeEventsSubscribed =
-                        RadialSceneBatchRendererService.LogicalChangeEventsSubscribedForDiagnostics,
+                    BrgChangeEventsSubscribed =
+                        RadialSceneBatchRendererService.ChangeEventsSubscribedForDiagnostics,
                     BrgBackendGeneration =
                         RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
                     NativeLocalRotation = s_Target.transform.localRotation,
@@ -1416,18 +1416,18 @@ namespace Omni.Editor.Diagnostics
                             $"scaleDelta={scaleChange:G6}, colourHash=" +
                             $"{s_Baseline.MaskedColorHash:X16}->{s_Forward.MaskedColorHash:X16}, " +
                             $"brgPoseResolutions=" +
-                            $"{s_Baseline.BrgLogicalPoseResolutionCount}->" +
-                            $"{s_Forward.BrgLogicalPoseResolutionCount}, " +
-                            $"brgNotifications={s_Baseline.BrgLogicalPoseNotificationCount}->" +
-                            $"{s_Forward.BrgLogicalPoseNotificationCount}, " +
-                            $"unmatched={s_Baseline.BrgUnmatchedLogicalPoseNotificationCount}->" +
-                            $"{s_Forward.BrgUnmatchedLogicalPoseNotificationCount}, " +
-                            $"lastNotification={s_Forward.BrgLastLogicalPoseNotificationEntityId}/" +
-                            $"target={EntityId.ToULong(s_LogicalTarget.GetEntityId())}, resident=" +
+                            $"{s_Baseline.BrgPoseResolutionCount}->" +
+                            $"{s_Forward.BrgPoseResolutionCount}, " +
+                            $"brgNotifications={s_Baseline.BrgPoseNotificationCount}->" +
+                            $"{s_Forward.BrgPoseNotificationCount}, " +
+                            $"unmatched={s_Baseline.BrgUnmatchedPoseNotificationCount}->" +
+                            $"{s_Forward.BrgUnmatchedPoseNotificationCount}, " +
+                            $"lastNotification={s_Forward.BrgLastPoseNotificationEntityId}/" +
+                            $"target={EntityId.ToULong(s_PoseTarget.GetEntityId())}, resident=" +
                             $"{s_Forward.BrgTargetResidentIndex}, dependencies=" +
                             $"{s_Forward.BrgTargetDependencyResidentCount}, contains=" +
                             $"{s_Forward.BrgTargetDependencyContainsResident}, subscribed=" +
-                            $"{s_Forward.BrgLogicalChangeEventsSubscribed}, " +
+                            $"{s_Forward.BrgChangeEventsSubscribed}, " +
                             $"nativeRotation=" +
                             $"{Quaternion.Angle(s_Baseline.NativeLocalRotation, s_Forward.NativeLocalRotation):G6}deg, " +
                             $"candidate={s_ActiveCandidate.Label}, input=[{s_LastInputEvidence}].";
@@ -1515,9 +1515,9 @@ namespace Omni.Editor.Diagnostics
                     $"positionRatio={positionRatio:G6}, rotationError={rotationError:G6}deg, " +
                     $"scaleError={scaleError:G6}, centreError={centreError:G6}px, " +
                     $"areaError={areaError:R}, candidate={s_ActiveCandidate.Label}, " +
-                    $"scale={DescribeLogicalVector(s_Baseline.Pose.Scale)}->" +
-                    $"{DescribeLogicalVector(s_Forward.Pose.Scale)}->" +
-                    $"{DescribeLogicalVector(s_Restored.Pose.Scale)}, " +
+                    $"scale={DescribeVector(s_Baseline.Pose.Scale)}->" +
+                    $"{DescribeVector(s_Forward.Pose.Scale)}->" +
+                    $"{DescribeVector(s_Restored.Pose.Scale)}, " +
                     $"appliedScaleAxis={s_AppliedScaleAxis}, " +
                     $"reverseScalePixels={s_LastReverseScaleDragPixels:G6}, " +
                     $"moveCorrections={s_MoveReverseCorrectionCount}, " +
@@ -1695,14 +1695,14 @@ namespace Omni.Editor.Diagnostics
             out float ratio)
         {
             ratio = float.PositiveInfinity;
-            if (!LogicalVector3.TrySubtract(
-                    forward.Position, baseline.Position, out LogicalVector3 forwardDelta) ||
-                !LogicalVector3.TrySubtract(
-                    restored.Position, baseline.Position, out LogicalVector3 restoredDelta) ||
-                !LogicalVector3.TryLength(
-                    forwardDelta, out LogicalScalar forwardLength) ||
-                !LogicalVector3.TryLength(
-                    restoredDelta, out LogicalScalar restoredLength))
+            if (!Omni.Logical.Vector3.TrySubtract(
+                    forward.Position, baseline.Position, out Omni.Logical.Vector3 forwardDelta) ||
+                !Omni.Logical.Vector3.TrySubtract(
+                    restored.Position, baseline.Position, out Omni.Logical.Vector3 restoredDelta) ||
+                !Omni.Logical.Vector3.TryLength(
+                    forwardDelta, out Omni.Logical.Scalar forwardLength) ||
+                !Omni.Logical.Vector3.TryLength(
+                    restoredDelta, out Omni.Logical.Scalar restoredLength))
             {
                 return false;
             }
@@ -1712,15 +1712,15 @@ namespace Omni.Editor.Diagnostics
                 ratio = restoredLength.IsZero ? 0.0f : float.PositiveInfinity;
                 return true;
             }
-            return LogicalScalar.TryDivide(
-                       restoredLength, forwardLength, out LogicalScalar logicalRatio) &&
+            return Omni.Logical.Scalar.TryDivide(
+                       restoredLength, forwardLength, out Omni.Logical.Scalar logicalRatio) &&
                    logicalRatio.TryToFloat(out ratio) &&
                    float.IsFinite(ratio);
         }
 
         private static float RotationAngle(
-            in LogicalQuaternion first,
-            in LogicalQuaternion second)
+            in Omni.Logical.Quaternion first,
+            in Omni.Logical.Quaternion second)
         {
             if (!first.TryToFloat4(out float ax, out float ay, out float az, out float aw) ||
                 !second.TryToFloat4(out float bx, out float by, out float bz, out float bw))
@@ -1734,8 +1734,8 @@ namespace Omni.Editor.Diagnostics
         }
 
         private static float ScaleRelativeDifference(
-            in LogicalVector3 first,
-            in LogicalVector3 second)
+            in Omni.Logical.Vector3 first,
+            in Omni.Logical.Vector3 second)
         {
             if (!first.TryToFloat3(out float3 a) || !second.TryToFloat3(out float3 b))
             {
@@ -1746,7 +1746,7 @@ namespace Omni.Editor.Diagnostics
             return math.cmax(math.abs(b - a) / denominator);
         }
 
-        private static string DescribeLogicalVector(in LogicalVector3 value)
+        private static string DescribeVector(in Omni.Logical.Vector3 value)
         {
             return value.TryToFloat3(out float3 converted)
                 ? $"({converted.x:G9},{converted.y:G9},{converted.z:G9})"
@@ -1769,19 +1769,19 @@ namespace Omni.Editor.Diagnostics
                 $"rotation={rotationChange:G6}deg, scaleDelta={scaleChange:G6}, " +
                 $"pixels={s_Baseline.TargetPixels}/{s_Forward.TargetPixels}/" +
                 $"{s_Restored.TargetPixels}, stableRepaints={PostGestureStabilityUpdates}, " +
-                $"brgPoseResolutions={s_Baseline.BrgLogicalPoseResolutionCount}/" +
-                $"{s_Forward.BrgLogicalPoseResolutionCount}/" +
-                $"{s_Restored.BrgLogicalPoseResolutionCount}, " +
-                $"brgNotifications={s_Baseline.BrgLogicalPoseNotificationCount}/" +
-                $"{s_Forward.BrgLogicalPoseNotificationCount}/" +
-                $"{s_Restored.BrgLogicalPoseNotificationCount}, unmatched=" +
-                $"{s_Baseline.BrgUnmatchedLogicalPoseNotificationCount}/" +
-                $"{s_Forward.BrgUnmatchedLogicalPoseNotificationCount}/" +
-                $"{s_Restored.BrgUnmatchedLogicalPoseNotificationCount}, resident=" +
+                $"brgPoseResolutions={s_Baseline.BrgPoseResolutionCount}/" +
+                $"{s_Forward.BrgPoseResolutionCount}/" +
+                $"{s_Restored.BrgPoseResolutionCount}, " +
+                $"brgNotifications={s_Baseline.BrgPoseNotificationCount}/" +
+                $"{s_Forward.BrgPoseNotificationCount}/" +
+                $"{s_Restored.BrgPoseNotificationCount}, unmatched=" +
+                $"{s_Baseline.BrgUnmatchedPoseNotificationCount}/" +
+                $"{s_Forward.BrgUnmatchedPoseNotificationCount}/" +
+                $"{s_Restored.BrgUnmatchedPoseNotificationCount}, resident=" +
                 $"{s_Restored.BrgTargetResidentIndex}, dependencies=" +
                 $"{s_Restored.BrgTargetDependencyResidentCount}, contains=" +
                 $"{s_Restored.BrgTargetDependencyContainsResident}, subscribed=" +
-                $"{s_Restored.BrgLogicalChangeEventsSubscribed}, " +
+                $"{s_Restored.BrgChangeEventsSubscribed}, " +
                 $"brgGeneration={s_Baseline.BrgBackendGeneration}/" +
                 $"{s_Forward.BrgBackendGeneration}/" +
                 $"{s_Restored.BrgBackendGeneration}, " +
@@ -1832,7 +1832,7 @@ namespace Omni.Editor.Diagnostics
 
         private static bool ValidateMoveAxisPresentation(
             string path,
-            LogicalLinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot,
+            Omni.Logical.LinearReferenceMeshRenderer.RadialGizmoLayoutSnapshot snapshot,
             out string failure)
         {
             failure = null;
@@ -2133,15 +2133,15 @@ namespace Omni.Editor.Diagnostics
 
         private static void RestoreTargetPose(PoseSnapshot pose)
         {
-            if (s_LogicalTarget == null)
+            if (s_PoseTarget == null)
             {
                 return;
             }
 
-            s_LogicalTarget.LocalPosition = pose.Position;
-            s_LogicalTarget.LocalRotation = pose.Rotation;
-            s_LogicalTarget.LocalScale = pose.Scale;
-            s_LogicalTarget.SyncUnityTransform();
+            s_PoseTarget.LocalPosition = pose.Position;
+            s_PoseTarget.LocalRotation = pose.Rotation;
+            s_PoseTarget.LocalScale = pose.Scale;
+            s_PoseTarget.SyncUnityTransform();
             RadialGlobalRenderSystem.MarkDirty();
             OmniSceneRendererRegistry.MarkDirty();
             s_SceneView?.Repaint();
@@ -2275,11 +2275,11 @@ namespace Omni.Editor.Diagnostics
                     {
                         s_SceneView.size = s_RestoreSceneViewSize;
                     }
-                    if (s_HasRestoreLogicalCameraPosition)
+                    if (s_HasRestoreCameraPosition)
                     {
-                        SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
                             s_SceneView,
-                            s_RestoreLogicalCameraPosition,
+                            s_RestoreCameraPosition,
                             s_RestoreSceneViewRotation);
                     }
                     else
@@ -2297,7 +2297,7 @@ namespace Omni.Editor.Diagnostics
                 {
                     SetCursorPos(s_RestoreCursorPosition.X, s_RestoreCursorPosition.Y);
                 }
-                SceneViewLogicalViewportController.CameraDistanceSafeCeilingOverrideForTesting =
+                Omni.Logical.SceneViewViewportController.CameraDistanceSafeCeilingOverrideForTesting =
                     s_RestoreCameraDistanceSafeCeilingOverride;
                 if (!s_RestoreSceneWasDirty && s_Scene.IsValid() && s_Scene.isLoaded)
                 {
@@ -2338,7 +2338,7 @@ namespace Omni.Editor.Diagnostics
             s_Scene = default;
             s_SceneView = null;
             s_Target = null;
-            s_LogicalTarget = null;
+            s_PoseTarget = null;
             s_ViewState = null;
             s_Phase = Phase.None;
             s_RemainingUpdates = 0;
@@ -2368,7 +2368,7 @@ namespace Omni.Editor.Diagnostics
             s_Restored = null;
             s_RestoreSelection = null;
             s_ViewState = null;
-            s_HasRestoreLogicalCameraPosition = false;
+            s_HasRestoreCameraPosition = false;
             s_HasRestoreCursorPosition = false;
             Candidates.Clear();
             Report.Clear();

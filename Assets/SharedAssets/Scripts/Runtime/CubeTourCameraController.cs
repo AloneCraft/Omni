@@ -35,7 +35,7 @@ using UnityEngine;
 /// Asin/Atan2だけの分岐のない閉形式にしています。
 /// </para>
 /// <para>
-/// ターゲットが <see cref="LogicalTransform"/> を持つ場合は、固定小数点の論理位置から
+/// ターゲットが <see cref="Omni.Logical.Transform"/> を持つ場合は、固定小数点の論理位置から
 /// 距離・向きを求めます。素のTransformの場合は <see cref="Transform.position"/> を境界入力として
 /// 扱います。巨大座標での挙動差を確認するため、両経路を同じ巡回演出で使います。
 ///
@@ -359,23 +359,23 @@ public sealed class CubeTourCameraController : MonoBehaviour
     }
 
     /// <summary>
-    /// 対象のワールド論理位置を返します。<see cref="LogicalTransform"/>を持たない相手は
+    /// 対象のワールド論理位置を返します。<see cref="Omni.Logical.Transform"/>を持たない相手は
     /// Unityの単精度位置をLogicalへ無損失に取り込みます。
     /// </summary>
-    private static LogicalPosition3 GetWorldLogicalPosition(Transform target)
+    private static Omni.Logical.Position3 GetWorldPosition(Transform target)
     {
-        if (target.TryGetComponent(out LogicalTransform logical) &&
-            logical.TryGetWorldLogicalTrs(
-                out LogicalPosition3 world, out LogicalQuaternion _, out LogicalVector3 _))
+        if (target.TryGetComponent(out Omni.Logical.Transform logical) &&
+            logical.TryGetWorldTrs(
+                out Omni.Logical.Position3 world, out Omni.Logical.Quaternion _, out Omni.Logical.Vector3 _))
         {
             return world;
         }
 
         Vector3 unity = target.position;
-        if (!LogicalPosition3.TryFromFloat3(
-                new float3(unity.x, unity.y, unity.z), out LogicalPosition3 result))
+        if (!Omni.Logical.Position3.TryFromFloat3(
+                new float3(unity.x, unity.y, unity.z), out Omni.Logical.Position3 result))
         {
-            return LogicalPosition3.Zero;
+            return Omni.Logical.Position3.Zero;
         }
 
         return result;
@@ -383,7 +383,7 @@ public sealed class CubeTourCameraController : MonoBehaviour
 
     /// <summary>
     /// <paramref name="target"/> と <see cref="m_FocusTracker"/> の距離、および
-    /// FocusTrackerから見たTargetの方向を、論理空間上の位置（<see cref="GetWorldLogicalPosition"/>）
+    /// FocusTrackerから見たTargetの方向を、論理空間上の位置（<see cref="GetWorldPosition"/>）
     /// から求めます。
     /// </summary>
     private void GetOrbitParameters(Transform target, out float distance, out Vector3 direction)
@@ -391,10 +391,10 @@ public sealed class CubeTourCameraController : MonoBehaviour
         distance = 0f;
         direction = Vector3.back;
 
-        LogicalPosition3 targetPos = GetWorldLogicalPosition(target);
-        LogicalPosition3 trackerPos = GetWorldLogicalPosition(m_FocusTracker);
-        if (!LogicalPosition3.TryDifference(targetPos, trackerPos, out LogicalVector3 offset) ||
-            !LogicalVector3.TryLength(offset, out LogicalScalar length))
+        Omni.Logical.Position3 targetPos = GetWorldPosition(target);
+        Omni.Logical.Position3 trackerPos = GetWorldPosition(m_FocusTracker);
+        if (!Omni.Logical.Position3.TryDifference(targetPos, trackerPos, out Omni.Logical.Vector3 offset) ||
+            !Omni.Logical.Vector3.TryLength(offset, out Omni.Logical.Scalar length))
         {
             return;
         }
@@ -405,7 +405,7 @@ public sealed class CubeTourCameraController : MonoBehaviour
         }
 
         if (distance > 0f &&
-            LogicalVector3.TryNormalize(offset, out LogicalVector3 normalized) &&
+            Omni.Logical.Vector3.TryNormalize(offset, out Omni.Logical.Vector3 normalized) &&
             normalized.TryToFloat3(out float3 normalizedFloat))
         {
             direction = new Vector3(

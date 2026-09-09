@@ -1,3 +1,4 @@
+using Omni.Units;
 using UnityEngine;
 
 namespace Omni.Saturn{
@@ -16,14 +17,17 @@ namespace Omni.Saturn{
         [SerializeField]private SaturnCaptionController m_Caption;
         [SerializeField]private SaturnSequenceAudioController m_Audio;
 
-        private double m_CurrentSequenceTime;
+        private Duration m_CurrentSequenceTime;
 
         /// <summary>最後に適用したSequenceTimeです。</summary>
         public double CurrentSequenceTime{
             get{
-                return this.m_CurrentSequenceTime;
+                return this.m_CurrentSequenceTime.TryToSeconds(out double value)?value:0.0;
             }
         }
+
+        /// <summary>最後に適用した固定精度SequenceTimeです。</summary>
+        public Duration CurrentSequenceTimeValue=>this.m_CurrentSequenceTime;
 
         /// <summary>現在の通信・字幕・BGM演出定義です。</summary>
         public SaturnPresentationDefinition Presentation{
@@ -61,6 +65,13 @@ namespace Omni.Saturn{
         /// </summary>
         /// <param name="sequenceTime">再生を開始するSequenceTime。</param>
         public void BeginNewPlayback(double sequenceTime=0.0){
+            if(Duration.TryFromSeconds(sequenceTime,out Duration fixedTime)){
+                this.BeginNewPlayback(fixedTime);
+            }
+        }
+
+        /// <summary>固定精度SequenceTimeから新しい前進再生を開始します。</summary>
+        public void BeginNewPlayback(Duration sequenceTime){
             if(this.m_Audio!=null){
                 this.m_Audio.BeginNewPlayback(sequenceTime);
             }
@@ -73,6 +84,13 @@ namespace Omni.Saturn{
         /// </summary>
         /// <param name="sequenceTime">seek先のSequenceTime。</param>
         public void SeekAndEvaluate(double sequenceTime){
+            if(Duration.TryFromSeconds(sequenceTime,out Duration fixedTime)){
+                this.SeekAndEvaluate(fixedTime);
+            }
+        }
+
+        /// <summary>固定精度SequenceTimeへseekして表示とBGMを同期します。</summary>
+        public void SeekAndEvaluate(Duration sequenceTime){
             this.Evaluate(sequenceTime,sequenceTime,false);
         }
 
@@ -84,6 +102,16 @@ namespace Omni.Saturn{
         /// <param name="sequenceTime">現在評価するSequenceTime。</param>
         /// <param name="isForwardPlayback">実時間の前進再生ならtrueです。</param>
         public void Evaluate(double previousSequenceTime,double sequenceTime,bool isForwardPlayback){
+            if(!Duration.TryFromSeconds(previousSequenceTime,out Duration previousFixed)||
+                !Duration.TryFromSeconds(sequenceTime,out Duration fixedTime)){
+                return;
+            }
+
+            this.Evaluate(previousFixed,fixedTime,isForwardPlayback);
+        }
+
+        /// <summary>固定精度SequenceTimeで通信演出を適用します。</summary>
+        public void Evaluate(Duration previousSequenceTime,Duration sequenceTime,bool isForwardPlayback){
             this.m_CurrentSequenceTime=sequenceTime;
             SaturnPresentationFrame frame=SaturnPresentationEvaluator.Evaluate(this.m_Presentation,sequenceTime);
             if(this.m_Caption!=null){

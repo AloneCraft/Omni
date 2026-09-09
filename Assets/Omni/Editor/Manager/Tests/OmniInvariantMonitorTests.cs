@@ -1,7 +1,6 @@
 using NUnit.Framework;
 using Omni.Core;
 using Omni.Editor.Diagnostics;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using Omni.Localization;
 using UnityEngine;
@@ -415,7 +414,7 @@ namespace Omni.Editor.Manager.Tests
                 //Unity純正との綱引きが起きている状態そのもので、Pan入力が永久に失われる
                 //不具合（9cb90ba）はまさにその状態だった
                 OmniInvariantResult result = OmniInvariantMonitor.EvaluatePivotMirrorValues(
-                    LogicalPosition3.Zero, new Vector3(5.0f, 0.0f, 0.0f));
+                    Omni.Logical.Position3.Zero, new Vector3(5.0f, 0.0f, 0.0f));
 
                 Assert.That(result.Ok, Is.False);
             }
@@ -603,8 +602,8 @@ namespace Omni.Editor.Manager.Tests
                 OmniInvariantResult result =
                     OmniInvariantMonitor.EvaluatePivotPathStableValues(
                         true,
-                        SceneViewLogicalViewportController.PivotWritePath.Native,
-                        SceneViewLogicalViewportController.PivotWritePath.Native);
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.Native,
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.Native);
 
                 Assert.That(result.Ok, Is.True);
             }
@@ -614,8 +613,8 @@ namespace Omni.Editor.Manager.Tests
                 OmniInvariantResult result =
                     OmniInvariantMonitor.EvaluatePivotPathStableValues(
                         true,
-                        SceneViewLogicalViewportController.PivotWritePath.Native,
-                        SceneViewLogicalViewportController.PivotWritePath.PinnedToOrigin);
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.Native,
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.PinnedToOrigin);
 
                 Assert.That(result.Ok, Is.False);
                 Assert.That(result.Detail, Does.Contain("mid-drag"));
@@ -625,8 +624,8 @@ namespace Omni.Editor.Manager.Tests
                 OmniInvariantResult result =
                     OmniInvariantMonitor.EvaluatePivotPathStableValues(
                         false,
-                        SceneViewLogicalViewportController.PivotWritePath.Native,
-                        SceneViewLogicalViewportController.PivotWritePath.PinnedToOrigin);
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.Native,
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.PinnedToOrigin);
 
                 Assert.That(result.Ok, Is.True);
                 Assert.That(result.Skipped, Is.True);
@@ -638,8 +637,8 @@ namespace Omni.Editor.Manager.Tests
                     OmniInvariantMonitor.EvaluatePivotPathStableValues(
                         true,
                         true,
-                        SceneViewLogicalViewportController.PivotWritePath.Native,
-                        SceneViewLogicalViewportController.PivotWritePath.ObserverWarped);
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.Native,
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.ObserverWarped);
 
                 Assert.That(result.Ok, Is.True);
                 Assert.That(result.Skipped, Is.True);
@@ -651,8 +650,8 @@ namespace Omni.Editor.Manager.Tests
                     OmniInvariantMonitor.EvaluatePivotPathStableValues(
                         true,
                         false,
-                        SceneViewLogicalViewportController.PivotWritePath.Native,
-                        SceneViewLogicalViewportController.PivotWritePath.ObserverWarped);
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.Native,
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.ObserverWarped);
 
                 Assert.That(result.Ok, Is.False);
             }
@@ -674,19 +673,19 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private static LogicalScalar Scalar(string text)
+        private static Omni.Logical.Scalar Scalar(string text)
         {
             Assert.That(
-                LogicalScalar.TryParse(text, out LogicalScalar value),
+                Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value),
                 Is.True,
                 text);
             return value;
         }
 
-        private static LogicalPosition3 Position(string x, string y, string z)
+        private static Omni.Logical.Position3 Position(string x, string y, string z)
         {
-            return new LogicalPosition3(
-                new LogicalVector3(Scalar(x), Scalar(y), Scalar(z)));
+            return new Omni.Logical.Position3(
+                new Omni.Logical.Vector3(Scalar(x), Scalar(y), Scalar(z)));
         }
     }
 }

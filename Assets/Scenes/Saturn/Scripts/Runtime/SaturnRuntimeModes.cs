@@ -91,10 +91,10 @@ namespace Omni.Saturn
         public readonly int UnityFrameIndex;
 
         /// <summary>RadialViewSnapshot由来の論理near clipです。</summary>
-        public readonly LogicalScalar LogicalNearClip;
+        public readonly Omni.Logical.Scalar NearClip;
 
         /// <summary>RadialViewSnapshot由来の論理far clipです。</summary>
-        public readonly LogicalScalar LogicalFarClip;
+        public readonly Omni.Logical.Scalar FarClip;
 
         /// <summary>RadialViewSnapshot由来の描画near clipです。</summary>
         public readonly float RenderNearClip;
@@ -137,8 +137,8 @@ namespace Omni.Saturn
             this.ViewKey = culling.ViewKey;
             this.FrameRevision = culling.FrameRevision;
             this.UnityFrameIndex = culling.UnityFrameIndex;
-            this.LogicalNearClip = culling.LogicalNearClip;
-            this.LogicalFarClip = culling.LogicalFarClip;
+            this.NearClip = culling.NearClip;
+            this.FarClip = culling.FarClip;
             this.RenderNearClip = culling.RenderNearClip;
             this.RenderFarClip = culling.RenderFarClip;
             this.VisibleIdFingerprint = culling.VisibleIdFingerprint;

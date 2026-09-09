@@ -24,8 +24,8 @@ namespace Omni.Editor.Manager.Tests
                 RadialSettings settings = Make(
                     RadialMode.ThresholdLinearLog, log2M);
                 Assert.That(
-                    LogicalScalar.TryScaleByPowerOfTwo(
-                        Logical("10"), -log2M, out LogicalScalar transition),
+                    Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                        Logical("10"), -log2M, out Omni.Logical.Scalar transition),
                     Is.True);
 
                 Assert.That(
@@ -67,7 +67,7 @@ namespace Omni.Editor.Manager.Tests
                 RadialSettings scaled = Make(mode, 8f);
                 foreach (string distanceText in new[] { "0.125", "1", "10", "1000" })
                 {
-                    LogicalScalar distance = Logical(distanceText);
+                    Omni.Logical.Scalar distance = Logical(distanceText);
                     Assert.That(
                         baseline.TryMapDistance(
                             Scale(distance, "256"), out float expected),
@@ -85,14 +85,14 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryMap_MaxLogicalMagnitude_ProducesFiniteDrawValue()
+        public void TryMap_MaxMagnitude_ProducesFiniteDrawValue()
         {
             RadialSettings settings = Make(
                 RadialMode.ThresholdLinearLog, 173f);
-            var relative = new LogicalVector3(
-                LogicalScalar.MaxValue,
-                LogicalScalar.One,
-                LogicalScalar.Zero);
+            var relative = new Omni.Logical.Vector3(
+                Omni.Logical.Scalar.MaxValue,
+                Omni.Logical.Scalar.One,
+                Omni.Logical.Scalar.Zero);
 
             Assert.That(settings.TryMap(relative, out float3 mapped), Is.True);
             Assert.That(math.all(math.isfinite(mapped)), Is.True);
@@ -100,7 +100,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryMapDistance_TryUnmapDistance_RoundTripsLogicalValues()
+        public void TryMapDistance_TryUnmapDistance_RoundTripsValues()
         {
             foreach (RadialMode mode in new[]
                      {
@@ -113,29 +113,29 @@ namespace Omni.Editor.Manager.Tests
                     RadialSettings settings = Make(mode, log2M);
                     foreach (string source in new[] { "0.01", "1", "10", "100000" })
                     {
-                        LogicalScalar original = Logical(source);
+                        Omni.Logical.Scalar original = Logical(source);
                         Assert.That(
                             settings.TryMapDistance(original, out float mapped),
                             Is.True,
                             $"{mode} log2M={log2M} d={source}");
                         Assert.That(
-                            settings.TryUnmapDistance(mapped, out LogicalScalar restored),
+                            settings.TryUnmapDistance(mapped, out Omni.Logical.Scalar restored),
                             Is.True);
 
-                        AssertLogicalApproximatelyEqual(original, restored);
+                        AssertApproximatelyEqual(original, restored);
                     }
                 }
             }
         }
 
         [Test]
-        public void TryUnmapDistance_OutsideLogicalRange_ReturnsFalse()
+        public void TryUnmapDistance_OutsideRange_ReturnsFalse()
         {
             RadialSettings settings = Make(
                 RadialMode.ThresholdLinearLog, 0f);
 
             Assert.That(
-                settings.TryUnmapDistance(float.MaxValue, out LogicalScalar _),
+                settings.TryUnmapDistance(float.MaxValue, out Omni.Logical.Scalar _),
                 Is.False,
                 "Logicalの表現域を超える逆写像は、距離を捏造せず呼び出し側をfail-openへ導く必要があります。");
         }
@@ -147,7 +147,7 @@ namespace Omni.Editor.Manager.Tests
                 RadialMode.ThresholdLinearLog, 10f);
             Assert.That(
                 threshold.TryGetLog2Scale(
-                    LogicalScalar.Zero, out float thresholdScale),
+                    Omni.Logical.Scalar.Zero, out float thresholdScale),
                 Is.True);
             Assert.That(thresholdScale, Is.EqualTo(10f).Within(1.0e-6f));
 
@@ -155,7 +155,7 @@ namespace Omni.Editor.Manager.Tests
                 RadialMode.SmoothLinearLog, 10f);
             Assert.That(
                 smooth.TryGetLog2Scale(
-                    LogicalScalar.Zero, out float smoothScale),
+                    Omni.Logical.Scalar.Zero, out float smoothScale),
                 Is.True);
             Assert.That(smoothScale, Is.GreaterThan(thresholdScale));
         }
@@ -171,7 +171,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ConstructionAndModeRead_HotPathAllocatesZeroBytes()
         {
-            LogicalScalar far = Logical("1e20");
+            Omni.Logical.Scalar far = Logical("1e20");
 
             // Mono/IL2CPP の初回実行に伴う一時コストを計測区間から外します。
             RadialSettings warmup = new(
@@ -215,7 +215,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ApplyTo_FromDriver_RoundTripsLog2ScaleAndLogicalFar()
+        public void ApplyTo_FromDriver_RoundTripsLog2ScaleAndFar()
         {
             var gameObject = new GameObject("RadialSettingsTests Driver");
             try
@@ -223,7 +223,7 @@ namespace Omni.Editor.Manager.Tests
                 Camera camera = gameObject.AddComponent<Camera>();
                 camera.nearClipPlane = 0.125f;
                 RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-                LogicalScalar far = Logical("1e20");
+                Omni.Logical.Scalar far = Logical("1e20");
                 var source = new RadialSettings(
                     RadialMode.ThresholdLinearLog,
                     RadialSettings.SeamlessRadialScale(LinearRadius),
@@ -241,7 +241,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(
                     restored.Log2ViewScale,
                     Is.EqualTo(source.Log2ViewScale).Within(2.0e-4f));
-                Assert.That(restored.LogicalFarClip, Is.EqualTo(far));
+                Assert.That(restored.FarClip, Is.EqualTo(far));
             }
             finally
             {
@@ -260,45 +260,45 @@ namespace Omni.Editor.Manager.Tests
                 mode, radialScale, LinearRadius, log2ViewScale);
         }
 
-        private static LogicalScalar Logical(string text)
+        private static Omni.Logical.Scalar Logical(string text)
         {
-            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar value), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True);
             return value;
         }
 
         /// <summary>論理距離へ指定倍率をLogical演算で適用します。</summary>
-        private static LogicalScalar Scale(
-            in LogicalScalar value, string factorText)
+        private static Omni.Logical.Scalar Scale(
+            in Omni.Logical.Scalar value, string factorText)
         {
-            LogicalScalar factor = Logical(factorText);
+            Omni.Logical.Scalar factor = Logical(factorText);
             Assert.That(
-                LogicalScalar.TryMultiply(value, factor, out LogicalScalar result),
+                Omni.Logical.Scalar.TryMultiply(value, factor, out Omni.Logical.Scalar result),
                 Is.True);
             return result;
         }
 
         /// <summary>float写像を往復した論理距離をLogical誤差幅で比較します。</summary>
-        private static void AssertLogicalApproximatelyEqual(
-            in LogicalScalar expected, in LogicalScalar actual)
+        private static void AssertApproximatelyEqual(
+            in Omni.Logical.Scalar expected, in Omni.Logical.Scalar actual)
         {
-            LogicalScalar difference;
+            Omni.Logical.Scalar difference;
             bool subtracted;
             if (expected >= actual)
             {
-                subtracted = LogicalScalar.TrySubtract(expected, actual, out difference);
+                subtracted = Omni.Logical.Scalar.TrySubtract(expected, actual, out difference);
             }
             else
             {
-                subtracted = LogicalScalar.TrySubtract(actual, expected, out difference);
+                subtracted = Omni.Logical.Scalar.TrySubtract(actual, expected, out difference);
             }
             Assert.That(subtracted, Is.True);
 
-            LogicalScalar minimumTolerance = Logical("0.00001");
+            Omni.Logical.Scalar minimumTolerance = Logical("0.00001");
             Assert.That(
-                LogicalScalar.TryMultiply(
-                    expected, Logical("0.0002"), out LogicalScalar relativeTolerance),
+                Omni.Logical.Scalar.TryMultiply(
+                    expected, Logical("0.0002"), out Omni.Logical.Scalar relativeTolerance),
                 Is.True);
-            LogicalScalar tolerance = relativeTolerance > minimumTolerance
+            Omni.Logical.Scalar tolerance = relativeTolerance > minimumTolerance
                 ? relativeTolerance
                 : minimumTolerance;
             Assert.That(

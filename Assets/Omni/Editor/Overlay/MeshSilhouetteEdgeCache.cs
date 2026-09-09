@@ -1,3 +1,4 @@
+using Omni.Editor.Viewport;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
@@ -24,7 +25,7 @@ namespace Omni.Editor.Overlay
     /// </summary>
     /// <remarks>
     /// Scene View の自前選択輪郭（<c>OmniSelectionOutline</c>）から使います。
-    /// 比較表示（<see cref="LogicalLinearReferenceMeshRenderer"/>）は頂点位置での溶接が必要で
+    /// 比較表示（<see cref="Omni.Logical.LinearReferenceMeshRenderer"/>）は頂点位置での溶接が必要で
     /// 辺の同一視規則が異なるため、こちらへは集約せず独自のシルエット辺構造を別に持ちます。
     /// </remarks>
     [InitializeOnLoad]

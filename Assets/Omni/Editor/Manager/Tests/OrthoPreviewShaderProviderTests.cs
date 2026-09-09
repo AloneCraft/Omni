@@ -55,7 +55,7 @@ namespace Omni.Editor.Manager.Tests
         /// 「平行投影だけ Near が効かない」という気づきにくい状態になります。
         /// </remarks>
         [Test]
-        public void LogicalNearPropertyExists()
+        public void NearPropertyExists()
         {
             Material material = OrthoPreviewShaderProvider.GetOrCreateMaterial();
             Assert.That(material, Is.Not.Null);

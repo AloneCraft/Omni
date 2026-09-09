@@ -3,6 +3,7 @@
     "rootNamespace": "Omni.Saturn.Tests",
     "references": [
         "Omni.Saturn.Core",
+        "Radial.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

@@ -12,7 +12,7 @@ namespace Omni.Editor.SceneViewOrtho
     internal struct OrthographicViewSettings : IEquatable<OrthographicViewSettings>
     {
         /// <summary>恒等領域の半高の既定値です。</summary>
-        public static readonly LogicalScalar DefaultHalfHeight = ParseRequired("5");
+        public static readonly Omni.Logical.Scalar DefaultHalfHeight = ParseRequired("5");
 
         /// <summary>恒等領域の半幅・半高の画面半幅・半高に対する既定比率です。</summary>
         public const float DefaultHalfExtentFraction = 0.5f;
@@ -21,31 +21,31 @@ namespace Omni.Editor.SceneViewOrtho
         public const float DefaultSmax = 2f;
 
         /// <summary>既定の世界側qMaxです。</summary>
-        public static readonly LogicalScalar DefaultQMax = CreateDefaultQMax();
+        public static readonly Omni.Logical.Scalar DefaultQMax = CreateDefaultQMax();
 
-        private static readonly LogicalScalar DefaultHalfWidth = CreateDefaultHalfWidth();
+        private static readonly Omni.Logical.Scalar DefaultHalfWidth = CreateDefaultHalfWidth();
 
-        [SerializeField] private LogicalScalarField m_LinearHalfWidth;
-        [SerializeField] private LogicalScalarField m_LinearHalfHeight;
-        [SerializeField] private LogicalScalarField m_HalfDepth;
+        [SerializeField] private Omni.Logical.ScalarField m_LinearHalfWidth;
+        [SerializeField] private Omni.Logical.ScalarField m_LinearHalfHeight;
+        [SerializeField] private Omni.Logical.ScalarField m_HalfDepth;
         [SerializeField] private float m_SmaxX;
         [SerializeField] private float m_SmaxY;
         [SerializeField] private float m_SmaxZ;
-        [SerializeField] private LogicalScalarField m_QMaxX;
-        [SerializeField] private LogicalScalarField m_QMaxY;
-        [SerializeField] private LogicalScalarField m_QMaxZ;
+        [SerializeField] private Omni.Logical.ScalarField m_QMaxX;
+        [SerializeField] private Omni.Logical.ScalarField m_QMaxY;
+        [SerializeField] private Omni.Logical.ScalarField m_QMaxZ;
 
         /// <summary>各Logical空間パラメータを指定して設定を生成します。</summary>
         public OrthographicViewSettings(
-            LogicalScalar linearHalfWidth,
-            LogicalScalar linearHalfHeight,
-            LogicalScalar halfDepth,
+            Omni.Logical.Scalar linearHalfWidth,
+            Omni.Logical.Scalar linearHalfHeight,
+            Omni.Logical.Scalar halfDepth,
             float smaxX = DefaultSmax,
             float smaxY = DefaultSmax,
             float smaxZ = DefaultSmax,
-            LogicalScalar qMaxX = default,
-            LogicalScalar qMaxY = default,
-            LogicalScalar qMaxZ = default)
+            Omni.Logical.Scalar qMaxX = default,
+            Omni.Logical.Scalar qMaxY = default,
+            Omni.Logical.Scalar qMaxZ = default)
         {
             m_LinearHalfWidth = IsPositive(linearHalfWidth) ? linearHalfWidth : DefaultHalfHeight;
             m_LinearHalfHeight = IsPositive(linearHalfHeight) ? linearHalfHeight : DefaultHalfHeight;
@@ -65,31 +65,31 @@ namespace Omni.Editor.SceneViewOrtho
             DefaultHalfHeight);
 
         /// <summary>恒等領域の半幅です。</summary>
-        public LogicalScalar LinearHalfWidth
+        public Omni.Logical.Scalar LinearHalfWidth
         {
             get
             {
-                LogicalScalar value = m_LinearHalfWidth;
+                Omni.Logical.Scalar value = m_LinearHalfWidth;
                 return IsPositive(value) ? value : DefaultHalfHeight;
             }
         }
 
         /// <summary>恒等領域の半高です。</summary>
-        public LogicalScalar LinearHalfHeight
+        public Omni.Logical.Scalar LinearHalfHeight
         {
             get
             {
-                LogicalScalar value = m_LinearHalfHeight;
+                Omni.Logical.Scalar value = m_LinearHalfHeight;
                 return IsPositive(value) ? value : DefaultHalfHeight;
             }
         }
 
         /// <summary>恒等領域の半奥行きです。</summary>
-        public LogicalScalar HalfDepth
+        public Omni.Logical.Scalar HalfDepth
         {
             get
             {
-                LogicalScalar value = m_HalfDepth;
+                Omni.Logical.Scalar value = m_HalfDepth;
                 return IsPositive(value) ? value : DefaultHalfHeight;
             }
         }
@@ -104,13 +104,13 @@ namespace Omni.Editor.SceneViewOrtho
         public float SmaxZ => IsValidSmax(m_SmaxZ) ? m_SmaxZ : DefaultSmax;
 
         /// <summary>X方向の世界側qMaxです。</summary>
-        public LogicalScalar QMaxX => ResolveQMax(m_QMaxX);
+        public Omni.Logical.Scalar QMaxX => ResolveQMax(m_QMaxX);
 
         /// <summary>Y方向の世界側qMaxです。</summary>
-        public LogicalScalar QMaxY => ResolveQMax(m_QMaxY);
+        public Omni.Logical.Scalar QMaxY => ResolveQMax(m_QMaxY);
 
         /// <summary>Z方向の世界側qMaxです。</summary>
-        public LogicalScalar QMaxZ => ResolveQMax(m_QMaxZ);
+        public Omni.Logical.Scalar QMaxZ => ResolveQMax(m_QMaxZ);
 
         /// <summary>X方向の内部曲線用Smaxです。</summary>
         public float SmaxCurveX => OrthoProjectionMath.ResolveSmaxCurve(SmaxX, QMaxX);
@@ -145,7 +145,7 @@ namespace Omni.Editor.SceneViewOrtho
         /// <summary>
         /// Logicalなカメラローカル相対位置を、最終描画用のfloatカメラローカル位置へ写像します。
         /// </summary>
-        public bool TryMap(in LogicalVector3 relativeCameraLocal, out Vector3 mappedCameraLocal)
+        public bool TryMap(in Omni.Logical.Vector3 relativeCameraLocal, out Vector3 mappedCameraLocal)
         {
             mappedCameraLocal = Vector3.zero;
             if (!OrthoProjectionMath.TryMapRectangleHybridLinearLog(
@@ -174,27 +174,27 @@ namespace Omni.Editor.SceneViewOrtho
         /// <summary>
         /// 最終描画境界のfloatカメラローカル相対位置をLogical空間へ逆写像します。
         /// </summary>
-        public bool TryUnmap(Vector3 mappedCameraLocal, out LogicalVector3 relativeCameraLocal)
+        public bool TryUnmap(Vector3 mappedCameraLocal, out Omni.Logical.Vector3 relativeCameraLocal)
         {
-            relativeCameraLocal = LogicalVector3.Zero;
+            relativeCameraLocal = Omni.Logical.Vector3.Zero;
             if (!OrthoProjectionMath.TryUnmapRectangleHybridLinearLog(
                     new Vector2(mappedCameraLocal.x, mappedCameraLocal.y),
                     LinearHalfWidth,
                     LinearHalfHeight,
                     SmaxCurveX,
                     SmaxCurveY,
-                    out LogicalScalar x,
-                    out LogicalScalar y) ||
+                    out Omni.Logical.Scalar x,
+                    out Omni.Logical.Scalar y) ||
                 !OrthoProjectionMath.TryUnmapDepthBounded(
                     mappedCameraLocal.z,
                     HalfDepth,
                     SmaxCurveZ,
-                    out LogicalScalar z))
+                    out Omni.Logical.Scalar z))
             {
                 return false;
             }
 
-            relativeCameraLocal = new LogicalVector3(x, y, z);
+            relativeCameraLocal = new Omni.Logical.Vector3(x, y, z);
             return true;
         }
 
@@ -242,37 +242,37 @@ namespace Omni.Editor.SceneViewOrtho
                 $"QMaxX={QMaxX} QMaxY={QMaxY} QMaxZ={QMaxZ}";
         }
 
-        private static LogicalScalar CreateDefaultHalfWidth()
+        private static Omni.Logical.Scalar CreateDefaultHalfWidth()
         {
-            LogicalScalar numerator = ParseRequired("80");
-            LogicalScalar denominator = ParseRequired("9");
-            return LogicalScalar.TryDivide(numerator, denominator, out LogicalScalar value)
+            Omni.Logical.Scalar numerator = ParseRequired("80");
+            Omni.Logical.Scalar denominator = ParseRequired("9");
+            return Omni.Logical.Scalar.TryDivide(numerator, denominator, out Omni.Logical.Scalar value)
                 ? value
                 : DefaultHalfHeight;
         }
 
-        private static LogicalScalar CreateDefaultQMax()
+        private static Omni.Logical.Scalar CreateDefaultQMax()
         {
-            return LogicalScalar.TryFromFloat(float.MaxValue, out LogicalScalar value)
+            return Omni.Logical.Scalar.TryFromFloat(float.MaxValue, out Omni.Logical.Scalar value)
                 ? value
-                : LogicalScalar.One;
+                : Omni.Logical.Scalar.One;
         }
 
-        private static LogicalScalar ParseRequired(string text)
+        private static Omni.Logical.Scalar ParseRequired(string text)
         {
-            return LogicalScalar.TryParse(text, out LogicalScalar value)
+            return Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value)
                 ? value
-                : LogicalScalar.One;
+                : Omni.Logical.Scalar.One;
         }
 
-        private static bool IsPositive(in LogicalScalar value)
+        private static bool IsPositive(in Omni.Logical.Scalar value)
         {
-            return value > LogicalScalar.Zero;
+            return value > Omni.Logical.Scalar.Zero;
         }
 
-        private static bool IsValidQMax(in LogicalScalar value)
+        private static bool IsValidQMax(in Omni.Logical.Scalar value)
         {
-            return value > LogicalScalar.One;
+            return value > Omni.Logical.Scalar.One;
         }
 
         private static bool IsValidSmax(float value)
@@ -280,9 +280,9 @@ namespace Omni.Editor.SceneViewOrtho
             return float.IsFinite(value) && value > 1f;
         }
 
-        private static LogicalScalar ResolveQMax(LogicalScalarField field)
+        private static Omni.Logical.Scalar ResolveQMax(Omni.Logical.ScalarField field)
         {
-            LogicalScalar value = field;
+            Omni.Logical.Scalar value = field;
             return IsValidQMax(value) ? value : DefaultQMax;
         }
 

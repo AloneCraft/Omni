@@ -30,7 +30,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void EffectiveLog2ViewScale_IsRenderNearLogMinusLogicalNearLog()
+        public void EffectiveLog2ViewScale_IsRenderNearLogMinusNearLog()
         {
             m_Camera.nearClipPlane = 0.5f;
             m_Driver.nearClip = Logical("0.5");
@@ -41,29 +41,29 @@ namespace Omni.Editor.Manager.Tests
 
             m_Camera.nearClipPlane = 1f;
             Assert.That(
-                LogicalScalar.TryScaleByPowerOfTwo(
-                    LogicalScalar.One, -173, out LogicalScalar tiny),
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    Omni.Logical.Scalar.One, -173, out Omni.Logical.Scalar tiny),
                 Is.True);
             m_Driver.nearClip = tiny;
             Assert.That(m_Driver.EffectiveLog2ViewScale, Is.EqualTo(173f).Within(1.0e-5f));
         }
 
         [Test]
-        public void EffectiveLog2ViewScale_LogicalExtremesRemainFinite()
+        public void EffectiveLog2ViewScale_ExtremesRemainFinite()
         {
             m_Camera.nearClipPlane = 0.3f;
             Assert.That(
-                LogicalScalar.TryScaleByPowerOfTwo(
-                    LogicalScalar.One,
-                    -LogicalScalar.FractionalBits,
-                    out LogicalScalar minimumQuantum),
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    Omni.Logical.Scalar.One,
+                    -Omni.Logical.Scalar.FractionalBits,
+                    out Omni.Logical.Scalar minimumQuantum),
                 Is.True);
-            foreach (LogicalScalar near in new[]
+            foreach (Omni.Logical.Scalar near in new[]
                      {
                          minimumQuantum,
                          Logical("1e-9"),
-                         LogicalScalar.One,
-                         LogicalScalar.MaxValue,
+                         Omni.Logical.Scalar.One,
+                         Omni.Logical.Scalar.MaxValue,
                      })
             {
                 m_Driver.nearClip = near;
@@ -74,11 +74,11 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void EffectiveNearAndFar_FallBackOnNonPositiveValues()
         {
-            m_Driver.nearClip = LogicalScalar.Zero;
+            m_Driver.nearClip = Omni.Logical.Scalar.Zero;
             Assert.That(m_Driver.EffectiveNearClip, Is.EqualTo(RadialCamera.DefaultNearClip));
 
             Assert.That(
-                LogicalScalar.TryNegate(LogicalScalar.One, out LogicalScalar negative),
+                Omni.Logical.Scalar.TryNegate(Omni.Logical.Scalar.One, out Omni.Logical.Scalar negative),
                 Is.True);
             m_Driver.farClip = negative;
             Assert.That(m_Driver.EffectiveFarClip, Is.EqualTo(RadialCamera.DefaultFarClip));
@@ -97,9 +97,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(near, Is.EqualTo(0.125f));
         }
 
-        private static LogicalScalar Logical(string text)
+        private static Omni.Logical.Scalar Logical(string text)
         {
-            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar value), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True);
             return value;
         }
     }

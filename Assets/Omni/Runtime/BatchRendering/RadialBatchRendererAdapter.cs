@@ -447,7 +447,7 @@ namespace Omni.BatchRendering
                 return default;
             }
 
-            bool hasCurrentSnapshot = RadialViewRegistry.TryGetCurrent(viewId, out RadialViewSnapshot snapshot);
+            bool hasCurrentSnapshot = RadialViewRegistry.TryGetCurrent(viewId, out Omni.Rendering.Radial.ViewSnapshot snapshot);
             bool hasMatchingViewData = hasCurrentSnapshot &&
                 snapshot.Matches(viewId, resources.FrameRevision);
             if (!hasMatchingViewData || !snapshot.IsBatchCameraView ||
@@ -481,9 +481,9 @@ namespace Omni.BatchRendering
                 RadialBatchCullingInput input = new RadialBatchCullingInput(
                     in viewKey,
                     snapshot.FrameRevision,
-                    in snapshot.LogicalFrustum,
-                    in snapshot.LogicalNearClip,
-                    in snapshot.LogicalFarClip,
+                    in snapshot.Frustum,
+                    in snapshot.NearClip,
+                    in snapshot.FarClip,
                     cullingContext.cullingPlanes,
                     cullingContext.cullingSplits,
                     cullingContext.projectionType,

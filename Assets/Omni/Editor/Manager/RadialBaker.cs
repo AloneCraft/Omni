@@ -42,7 +42,7 @@ namespace Omni.Editor.Manager
     }
 
     /// <summary>
-    /// Radial ワープのカメラ非依存な静的データ（<see cref="RadialBakeData"/>）を生成する
+    /// Radial ワープのカメラ非依存な静的データ（<see cref="Omni.Rendering.Radial.BakeData"/>）を生成する
     /// Editor ツールです。運用感は Unity の Lightmap ベイクに準じます
     /// （明示実行 → ディスクへアセット保存 → シーン/ワープ設定の変更で再ベイクが要る）。
     /// <para>
@@ -62,30 +62,30 @@ namespace Omni.Editor.Manager
         public const float DefaultAngularTolerance = 1.0e-3f;
 
         /// <summary>遠景グループ化の空間的近接半径（Logicalワールド単位）。</summary>
-        private static readonly LogicalScalar DefaultFarFieldGroupingRadius =
-            LogicalScalarField.FromString("100");
+        private static readonly Omni.Logical.Scalar DefaultFarFieldGroupingRadius =
+            Omni.Logical.ScalarField.FromString("100");
 
         /// <summary>遠景キャッシュの無効化距離に課すLogical下限です。</summary>
-        private static readonly LogicalScalar MinimumInvalidationDistance =
-            LogicalScalarField.FromString("0.01");
+        private static readonly Omni.Logical.Scalar MinimumInvalidationDistance =
+            Omni.Logical.ScalarField.FromString("0.01");
 
-        // LogicalTransformを正本とするSceneのうち、汎用スキーマ再ベイク対象です。
+        // Omni.Logical.Transformを正本とするSceneのうち、汎用スキーマ再ベイク対象です。
         // GardenはScene/Binding/Registryを変更しない専用asset-only経路だけから処理します。
-        private static readonly string[] LogicalMigrationScenePaths =
+        private static readonly string[] MigrationScenePaths =
         {
             "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity",
             "Assets/Scenes/Galaxy/Galaxy.unity",
             "Assets/Scenes/Galaxy/ScaleProbe.unity",
-            "Assets/Scenes/LogicalOriginalTransform/LogicalOriginalTransform.unity",
-            "Assets/Scenes/LogicalRadialTransform/LogicalRadialTransform.unity",
-            "Assets/Scenes/LogicalTransform/LogicalTransform.unity",
+            "Assets/Scenes/Logical/OriginalTransform/LogicalOriginalTransform.unity",
+            "Assets/Scenes/Rendering/Radial/Transform/RadialTransformVerification.unity",
+            "Assets/Scenes/Logical/Transform/LogicalTransform.unity",
             "Assets/Scenes/Scale/Scale.unity",
         };
 
         public static void BakeActiveSceneMenuItem()
         {
             Scene scene = SceneManager.GetActiveScene();
-            RadialBakeData data = BakeScene(scene);
+            Omni.Rendering.Radial.BakeData data = BakeScene(scene);
             if (data != null)
             {
                 Debug.Log(OmniL10n.Tr(
@@ -99,9 +99,9 @@ namespace Omni.Editor.Manager
             Debug.Log(OmniL10n.Tr("[RadialBaker] Baked {0} scene(s).", count));
         }
 
-        public static void RebakeLogicalRadialDataMenuItem()
+        public static void RebakeRadialDataMenuItem()
         {
-            Debug.Log(RebakeLogicalRadialData());
+            Debug.Log(RebakeRadialData());
         }
 
         /// <summary>
@@ -114,7 +114,7 @@ namespace Omni.Editor.Manager
         /// 特にCameraCombinationVerificationは利用者のdirty差分を保護するため、Bindingを自動追加しません。
         /// Binding追加とScene保存は明示承認を要する別作業です。
         /// </remarks>
-        public static string RebakeLogicalRadialData()
+        public static string RebakeRadialData()
         {
             if (Application.isPlaying)
             {
@@ -124,7 +124,7 @@ namespace Omni.Editor.Manager
             var rebaked = new List<string>();
             var schemaMigrated = new List<string>();
             var skipped = new List<string>();
-            foreach (string scenePath in LogicalMigrationScenePaths)
+            foreach (string scenePath in MigrationScenePaths)
             {
                 bool openedByCommand = !TryGetLoadedScene(scenePath, out Scene scene);
                 if (openedByCommand)
@@ -142,7 +142,7 @@ namespace Omni.Editor.Manager
                 {
                     if (TryGetCompatibleExistingBinding(scene, out string compatibilityReason))
                     {
-                        RadialBakeData data = BakeScene(scene);
+                        Omni.Rendering.Radial.BakeData data = BakeScene(scene);
                         if (data != null)
                         {
                             rebaked.Add(scene.name);
@@ -182,7 +182,7 @@ namespace Omni.Editor.Manager
         /// Gardenの既存Bake assetだけをschema v2で再生成します。既存BindingとRegistryが
         /// 同じassetを指す場合に限り実行し、Scene・Binding・Registryは保存しません。
         /// </summary>
-        public static string RebakeGardenLogicalRadialData()
+        public static string RebakeGardenRadialData()
         {
             if (Application.isPlaying)
             {
@@ -208,8 +208,8 @@ namespace Omni.Editor.Manager
 
             try
             {
-                RadialBakeData existingData =
-                    AssetDatabase.LoadAssetAtPath<RadialBakeData>(GetBakeAssetPath(scene));
+                Omni.Rendering.Radial.BakeData existingData =
+                    AssetDatabase.LoadAssetAtPath<Omni.Rendering.Radial.BakeData>(GetBakeAssetPath(scene));
                 if (existingData == null)
                 {
                     return "[RadialBaker] rebake-garden-radial skipped: Bake asset missing.";
@@ -225,7 +225,7 @@ namespace Omni.Editor.Manager
                 string sceneGuid = AssetDatabase.AssetPathToGUID(scene.path);
                 RadialBakeRegistry registry = RadialBakeRegistry.Instance;
                 if (registry == null ||
-                    !registry.TryGetData(sceneGuid, out RadialBakeData registeredData) ||
+                    !registry.TryGetData(sceneGuid, out Omni.Rendering.Radial.BakeData registeredData) ||
                     registeredData != existingData)
                 {
                     return "[RadialBaker] rebake-garden-radial skipped: " +
@@ -269,7 +269,7 @@ namespace Omni.Editor.Manager
         internal static bool TryValidateGardenRendererSet(
             Scene scene,
             RadialBakeBinding binding,
-            RadialBakeData data,
+            Omni.Rendering.Radial.BakeData data,
             IReadOnlyList<Renderer> currentRenderers,
             out string reason)
         {
@@ -394,7 +394,7 @@ namespace Omni.Editor.Manager
         private static bool TryBakeExistingGardenAssetOnly(
             Scene scene,
             RadialBakeBinding binding,
-            RadialBakeData existingData,
+            Omni.Rendering.Radial.BakeData existingData,
             out string reason)
         {
             reason = string.Empty;
@@ -419,24 +419,24 @@ namespace Omni.Editor.Manager
             }
 
             RadialSettings settings = RadialSettings.FromDriver(driver);
-            bool hasLogicalCameraRegion =
-                TryComputeSceneRegion(renderersInEntryIdOrder, out LogicalAabb region);
-            if (!hasLogicalCameraRegion &&
-                !LogicalAabb.TryCreate(
-                    LogicalPosition3.Zero,
-                    LogicalVector3.Zero,
+            bool hasCameraRegion =
+                TryComputeSceneRegion(renderersInEntryIdOrder, out Omni.Logical.Aabb region);
+            if (!hasCameraRegion &&
+                !Omni.Logical.Aabb.TryCreate(
+                    Omni.Logical.Position3.Zero,
+                    Omni.Logical.Vector3.Zero,
                     out region))
             {
                 reason = "the fallback logical camera region could not be created";
                 return false;
             }
 
-            RadialBakeEntry[] entries = BuildEntries(
+            Omni.Rendering.Radial.BakeEntry[] entries = BuildEntries(
                 renderersInEntryIdOrder,
                 settings,
                 region,
-                hasLogicalCameraRegion);
-            RadialFarFieldGroup[] groups = BuildFarFieldGroups(entries);
+                hasCameraRegion);
+            Omni.Rendering.Radial.FarFieldGroup[] groups = BuildFarFieldGroups(entries);
             RadialBakeSpatialIndex spatialIndex =
                 RadialBakeSpatialIndexBuilder.Build(entries);
             string sceneGuid = AssetDatabase.AssetPathToGUID(scene.path);
@@ -448,7 +448,7 @@ namespace Omni.Editor.Manager
                 sceneGuid,
                 settings,
                 in region,
-                hasLogicalCameraRegion,
+                hasCameraRegion,
                 contentHash,
                 entries,
                 groups,
@@ -483,7 +483,7 @@ namespace Omni.Editor.Manager
         /// シーン内に有効な <see cref="RadialCamera"/> が1つも無い場合はベイクせず null を返します
         /// （ワープ設定が定まらないため）。
         /// </summary>
-        public static RadialBakeData BakeScene(Scene scene, LogicalAabb? cameraRegion = null)
+        public static Omni.Rendering.Radial.BakeData BakeScene(Scene scene, Omni.Logical.Aabb? cameraRegion = null)
         {
             if (Application.isPlaying)
             {
@@ -515,39 +515,39 @@ namespace Omni.Editor.Manager
             List<Renderer> renderers = CollectSceneTargets(scene);
             renderers.Sort(CompareRenderersDeterministically);
 
-            LogicalAabb region;
-            bool hasLogicalCameraRegion;
+            Omni.Logical.Aabb region;
+            bool hasCameraRegion;
             if (cameraRegion.HasValue)
             {
                 region = cameraRegion.Value;
-                hasLogicalCameraRegion = true;
+                hasCameraRegion = true;
             }
             else
             {
-                hasLogicalCameraRegion = TryComputeSceneRegion(renderers, out region);
-                if (!hasLogicalCameraRegion &&
-                    !LogicalAabb.TryCreate(
-                        LogicalPosition3.Zero, LogicalVector3.Zero, out region))
+                hasCameraRegion = TryComputeSceneRegion(renderers, out region);
+                if (!hasCameraRegion &&
+                    !Omni.Logical.Aabb.TryCreate(
+                        Omni.Logical.Position3.Zero, Omni.Logical.Vector3.Zero, out region))
                 {
                     return null;
                 }
             }
 
-            RadialBakeEntry[] entries = BuildEntries(
-                renderers, settings, region, hasLogicalCameraRegion);
-            RadialFarFieldGroup[] groups = BuildFarFieldGroups(entries);
+            Omni.Rendering.Radial.BakeEntry[] entries = BuildEntries(
+                renderers, settings, region, hasCameraRegion);
+            Omni.Rendering.Radial.FarFieldGroup[] groups = BuildFarFieldGroups(entries);
             RadialBakeSpatialIndex spatialIndex =
                 RadialBakeSpatialIndexBuilder.Build(entries);
 
             string sceneGuid = AssetDatabase.AssetPathToGUID(scene.path);
             string contentHash = ComputeSceneContentHash(renderers);
 
-            RadialBakeData data = LoadOrCreateBakeAsset(scene);
+            Omni.Rendering.Radial.BakeData data = LoadOrCreateBakeAsset(scene);
             data.SetData(
                 sceneGuid,
                 settings,
                 in region,
-                hasLogicalCameraRegion,
+                hasCameraRegion,
                 contentHash,
                 entries,
                 groups,
@@ -558,7 +558,7 @@ namespace Omni.Editor.Manager
 
             RadialBakeRegistry registry = RadialBakeRegistry.GetOrCreateForEditor();
             bool registryChanged =
-                !registry.TryGetData(sceneGuid, out RadialBakeData registeredData) ||
+                !registry.TryGetData(sceneGuid, out Omni.Rendering.Radial.BakeData registeredData) ||
                 registeredData != data;
             if (registryChanged)
             {
@@ -576,25 +576,25 @@ namespace Omni.Editor.Manager
 
         // ── エントリ構築 ──────────────────────────────────
 
-        private static RadialBakeEntry[] BuildEntries(
+        private static Omni.Rendering.Radial.BakeEntry[] BuildEntries(
             List<Renderer> renderers,
             RadialSettings settings,
-            in LogicalAabb cameraRegion,
-            bool hasLogicalCameraRegion)
+            in Omni.Logical.Aabb cameraRegion,
+            bool hasCameraRegion)
         {
-            LogicalScalar identityRadius = LogicalScalar.Zero;
-            LogicalScalar farFieldThreshold = LogicalScalar.Zero;
-            bool hasClassificationThresholds = hasLogicalCameraRegion &&
+            Omni.Logical.Scalar identityRadius = Omni.Logical.Scalar.Zero;
+            Omni.Logical.Scalar farFieldThreshold = Omni.Logical.Scalar.Zero;
+            bool hasClassificationThresholds = hasCameraRegion &&
                 TryGetClassificationThresholds(
                     settings, out identityRadius, out farFieldThreshold);
 
-            var entries = new RadialBakeEntry[renderers.Count];
+            var entries = new Omni.Rendering.Radial.BakeEntry[renderers.Count];
             for (int i = 0; i < renderers.Count; i++)
             {
                 Renderer renderer = renderers[i];
-                var entry = new RadialBakeEntry
+                var entry = new Omni.Rendering.Radial.BakeEntry
                 {
-                    Tier = RadialBakeTier.NearField,
+                    Tier = Omni.Rendering.Radial.BakeTier.NearField,
                     IsStatic = renderer != null && renderer.gameObject.isStatic,
                     BoxProjectionError = 0f,
                     FarFieldGroup = -1,
@@ -602,8 +602,8 @@ namespace Omni.Editor.Manager
 
                 // Renderer.localBounds はUnity側のメッシュ境界入力です。この境界を受け取った直後に
                 // Logical姿勢でLogical AABBへ変換し、以降の位置・距離・サイズ演算にはfloatを使いません。
-                if (!TryGetRendererLogicalBounds(renderer, out LogicalAabb logicalBounds) ||
-                    !LogicalVector3.TryLength(logicalBounds.Extents, out LogicalScalar boundingRadius))
+                if (!TryGetRendererBounds(renderer, out Omni.Logical.Aabb logicalBounds) ||
+                    !Omni.Logical.Vector3.TryLength(logicalBounds.Extents, out Omni.Logical.Scalar boundingRadius))
                 {
                     // Boundsの復元や長さが失敗した対象は、shell culling / far cacheの根拠にしない。
                     // 呼び出し側はこの欠落を可視・毎フレーム更新側として扱う（fail-open）。
@@ -611,14 +611,14 @@ namespace Omni.Editor.Manager
                     continue;
                 }
 
-                entry.LogicalBounds = RadialLogicalAabb.From(logicalBounds);
+                entry.Bounds = Omni.Rendering.Radial.Aabb.From(logicalBounds);
                 entry.BoundingRadius = boundingRadius;
 
-                if (!hasLogicalCameraRegion ||
+                if (!hasCameraRegion ||
                     !RadialDistanceBounds.TryGetRangeFromRegion(
                         cameraRegion, logicalBounds,
-                        out LogicalScalar minimumDistance,
-                        out LogicalScalar maximumDistance))
+                        out Omni.Logical.Scalar minimumDistance,
+                        out Omni.Logical.Scalar maximumDistance))
                 {
                     entries[i] = entry;
                     continue;
@@ -626,16 +626,16 @@ namespace Omni.Editor.Manager
 
                 entry.MinimumDistanceFromCameraRegion = minimumDistance;
                 entry.MaximumDistanceFromCameraRegion = maximumDistance;
-                entry.HasLogicalDistanceRange = true;
+                entry.HasDistanceRange = true;
                 entry.BoxProjectionError = EstimateBoxProjectionError(settings, maximumDistance);
 
                 if (hasClassificationThresholds)
                 {
                     entry.Tier = minimumDistance <= identityRadius
-                        ? RadialBakeTier.NearField
+                        ? Omni.Rendering.Radial.BakeTier.NearField
                         : minimumDistance <= farFieldThreshold
-                            ? RadialBakeTier.MidField
-                            : RadialBakeTier.FarField;
+                            ? Omni.Rendering.Radial.BakeTier.MidField
+                            : Omni.Rendering.Radial.BakeTier.FarField;
                 }
 
                 entries[i] = entry;
@@ -646,29 +646,29 @@ namespace Omni.Editor.Manager
 
         private static bool TryGetClassificationThresholds(
             in RadialSettings settings,
-            out LogicalScalar identityRadius,
-            out LogicalScalar farFieldThreshold)
+            out Omni.Logical.Scalar identityRadius,
+            out Omni.Logical.Scalar farFieldThreshold)
         {
-            identityRadius = LogicalScalar.Zero;
-            farFieldThreshold = LogicalScalar.Zero;
-            if (!LogicalScalar.TryFromFloat(settings.IdentityRadius, out identityRadius) ||
-                !LogicalScalar.TryFromFloat(settings.LinearRadius, out LogicalScalar linearRadius) ||
-                !LogicalScalar.TryFromFloat(settings.RadialScale, out LogicalScalar radialScale) ||
-                !LogicalScalar.TryFromFloat(DefaultFarFieldFactor, out LogicalScalar factor))
+            identityRadius = Omni.Logical.Scalar.Zero;
+            farFieldThreshold = Omni.Logical.Scalar.Zero;
+            if (!Omni.Logical.Scalar.TryFromFloat(settings.IdentityRadius, out identityRadius) ||
+                !Omni.Logical.Scalar.TryFromFloat(settings.LinearRadius, out Omni.Logical.Scalar linearRadius) ||
+                !Omni.Logical.Scalar.TryFromFloat(settings.RadialScale, out Omni.Logical.Scalar radialScale) ||
+                !Omni.Logical.Scalar.TryFromFloat(DefaultFarFieldFactor, out Omni.Logical.Scalar factor))
             {
                 return false;
             }
 
-            LogicalScalar characteristicScale = linearRadius >= radialScale
+            Omni.Logical.Scalar characteristicScale = linearRadius >= radialScale
                 ? linearRadius
                 : radialScale;
-            return LogicalScalar.TryMultiply(
+            return Omni.Logical.Scalar.TryMultiply(
                 factor, characteristicScale, out farFieldThreshold);
         }
 
-        private static bool TryGetRendererLogicalBounds(
+        private static bool TryGetRendererBounds(
             Renderer renderer,
-            out LogicalAabb bounds)
+            out Omni.Logical.Aabb bounds)
         {
             bounds = default;
             if (renderer == null)
@@ -689,13 +689,13 @@ namespace Omni.Editor.Manager
             }
 
             return renderer != null &&
-                LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose pose) &&
+                Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose) &&
                 pose.TryGetWorldAabb(sourceLocalBounds, out bounds);
         }
 
         private static float EstimateBoxProjectionError(
             in RadialSettings settings,
-            in LogicalScalar maximumDistance)
+            in Omni.Logical.Scalar maximumDistance)
         {
             // これはManager GUI用の診断値だけです。Logical距離をfloatへ狭小化できない巨大ケースは
             // 推定不能としてゼロを返し、カリングやベイク分類の判定には一切使いません。
@@ -800,13 +800,13 @@ namespace Omni.Editor.Manager
 
         private static bool TryComputeSceneRegion(
             IReadOnlyList<Renderer> renderers,
-            out LogicalAabb region)
+            out Omni.Logical.Aabb region)
         {
             region = default;
             bool hasRegion = false;
             for (int i = 0; i < renderers.Count; i++)
             {
-                if (!TryGetRendererLogicalBounds(renderers[i], out LogicalAabb rendererBounds))
+                if (!TryGetRendererBounds(renderers[i], out Omni.Logical.Aabb rendererBounds))
                 {
                     // 1つでもLogical境界を構築できない対象がある場合、合成Regionは完全ではない。
                     // 推測した領域で距離帯を分類すると遠景キャッシュの誤再利用を招くため、失敗を返す。
@@ -824,56 +824,56 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            return hasRegion || LogicalAabb.TryCreate(
-                LogicalPosition3.Zero, LogicalVector3.Zero, out region);
+            return hasRegion || Omni.Logical.Aabb.TryCreate(
+                Omni.Logical.Position3.Zero, Omni.Logical.Vector3.Zero, out region);
         }
 
         private static bool TryEncapsulate(
-            in LogicalAabb left,
-            in LogicalAabb right,
-            out LogicalAabb result)
+            in Omni.Logical.Aabb left,
+            in Omni.Logical.Aabb right,
+            out Omni.Logical.Aabb result)
         {
             result = default;
-            if (!left.TryGetMinimum(out LogicalPosition3 leftMinimum) ||
-                !left.TryGetMaximum(out LogicalPosition3 leftMaximum) ||
-                !right.TryGetMinimum(out LogicalPosition3 rightMinimum) ||
-                !right.TryGetMaximum(out LogicalPosition3 rightMaximum))
+            if (!left.TryGetMinimum(out Omni.Logical.Position3 leftMinimum) ||
+                !left.TryGetMaximum(out Omni.Logical.Position3 leftMaximum) ||
+                !right.TryGetMinimum(out Omni.Logical.Position3 rightMinimum) ||
+                !right.TryGetMaximum(out Omni.Logical.Position3 rightMaximum))
             {
                 return false;
             }
 
-            var minimum = new LogicalPosition3(new LogicalVector3(
+            var minimum = new Omni.Logical.Position3(new Omni.Logical.Vector3(
                 leftMinimum.Value.X <= rightMinimum.Value.X ? leftMinimum.Value.X : rightMinimum.Value.X,
                 leftMinimum.Value.Y <= rightMinimum.Value.Y ? leftMinimum.Value.Y : rightMinimum.Value.Y,
                 leftMinimum.Value.Z <= rightMinimum.Value.Z ? leftMinimum.Value.Z : rightMinimum.Value.Z));
-            var maximum = new LogicalPosition3(new LogicalVector3(
+            var maximum = new Omni.Logical.Position3(new Omni.Logical.Vector3(
                 leftMaximum.Value.X >= rightMaximum.Value.X ? leftMaximum.Value.X : rightMaximum.Value.X,
                 leftMaximum.Value.Y >= rightMaximum.Value.Y ? leftMaximum.Value.Y : rightMaximum.Value.Y,
                 leftMaximum.Value.Z >= rightMaximum.Value.Z ? leftMaximum.Value.Z : rightMaximum.Value.Z));
 
-            if (!LogicalPosition3.TryDifference(maximum, minimum, out LogicalVector3 size) ||
-                !TryHalve(size, out LogicalVector3 extents) ||
-                !LogicalPosition3.TryAdd(minimum, extents, out LogicalPosition3 center))
+            if (!Omni.Logical.Position3.TryDifference(maximum, minimum, out Omni.Logical.Vector3 size) ||
+                !TryHalve(size, out Omni.Logical.Vector3 extents) ||
+                !Omni.Logical.Position3.TryAdd(minimum, extents, out Omni.Logical.Position3 center))
             {
                 return false;
             }
 
-            return LogicalAabb.TryCreate(center, extents, out result);
+            return Omni.Logical.Aabb.TryCreate(center, extents, out result);
         }
 
         private static bool TryHalve(
-            in LogicalVector3 value,
-            out LogicalVector3 result)
+            in Omni.Logical.Vector3 value,
+            out Omni.Logical.Vector3 result)
         {
-            result = LogicalVector3.Zero;
-            if (!LogicalScalar.TryScaleByPowerOfTwo(value.X, -1, out LogicalScalar x) ||
-                !LogicalScalar.TryScaleByPowerOfTwo(value.Y, -1, out LogicalScalar y) ||
-                !LogicalScalar.TryScaleByPowerOfTwo(value.Z, -1, out LogicalScalar z))
+            result = Omni.Logical.Vector3.Zero;
+            if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(value.X, -1, out Omni.Logical.Scalar x) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(value.Y, -1, out Omni.Logical.Scalar y) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(value.Z, -1, out Omni.Logical.Scalar z))
             {
                 return false;
             }
 
-            result = new LogicalVector3(x, y, z);
+            result = new Omni.Logical.Vector3(x, y, z);
             return true;
         }
 
@@ -884,49 +884,49 @@ namespace Omni.Editor.Manager
         /// 空間分割構造を使わない単純な O(n^2) 法ですが、「常に遠い背景」は通常シーン内の
         /// ごく一部にしか該当しないため、実用上はこれで十分です。
         /// </summary>
-        private static RadialFarFieldGroup[] BuildFarFieldGroups(RadialBakeEntry[] entries)
+        private static Omni.Rendering.Radial.FarFieldGroup[] BuildFarFieldGroups(Omni.Rendering.Radial.BakeEntry[] entries)
         {
             // 空間半径と距離閾値はLogicalで比較する。角度εだけは角度契約のfloat入力なので、
             // この境界で一度だけLogicalScalarへ変換して距離との積もLogicalで求める。
-            if (!LogicalScalar.TryFromFloat(DefaultAngularTolerance, out LogicalScalar angularTolerance))
+            if (!Omni.Logical.Scalar.TryFromFloat(DefaultAngularTolerance, out Omni.Logical.Scalar angularTolerance))
             {
-                return System.Array.Empty<RadialFarFieldGroup>();
+                return System.Array.Empty<Omni.Rendering.Radial.FarFieldGroup>();
             }
 
             var candidateIndices = new List<int>();
             for (int i = 0; i < entries.Length; i++)
             {
-                if (entries[i].Tier == RadialBakeTier.FarField &&
+                if (entries[i].Tier == Omni.Rendering.Radial.BakeTier.FarField &&
                     entries[i].IsStatic &&
-                    entries[i].HasLogicalDistanceRange &&
-                    entries[i].TryGetLogicalBounds(out LogicalAabb _))
+                    entries[i].HasDistanceRange &&
+                    entries[i].TryGetBounds(out Omni.Logical.Aabb _))
                 {
                     candidateIndices.Add(i);
                 }
             }
 
-            var groups = new List<RadialFarFieldGroup>();
+            var groups = new List<Omni.Rendering.Radial.FarFieldGroup>();
             var assigned = new bool[candidateIndices.Count];
 
             for (int i = 0; i < candidateIndices.Count; i++)
             {
                 if (assigned[i] ||
-                    !entries[candidateIndices[i]].TryGetLogicalBounds(out LogicalAabb seedBounds))
+                    !entries[candidateIndices[i]].TryGetBounds(out Omni.Logical.Aabb seedBounds))
                 {
                     continue;
                 }
 
                 var memberEntryIndices = new List<int> { candidateIndices[i] };
                 assigned[i] = true;
-                LogicalPosition3 seedCenter = seedBounds.Center;
+                Omni.Logical.Position3 seedCenter = seedBounds.Center;
 
                 for (int j = i + 1; j < candidateIndices.Count; j++)
                 {
                     if (assigned[j] ||
-                        !entries[candidateIndices[j]].TryGetLogicalBounds(out LogicalAabb candidateBounds) ||
-                        !LogicalPosition3.TryDifference(
-                            candidateBounds.Center, seedCenter, out LogicalVector3 separation) ||
-                        !LogicalVector3.TryLength(separation, out LogicalScalar distance))
+                        !entries[candidateIndices[j]].TryGetBounds(out Omni.Logical.Aabb candidateBounds) ||
+                        !Omni.Logical.Position3.TryDifference(
+                            candidateBounds.Center, seedCenter, out Omni.Logical.Vector3 separation) ||
+                        !Omni.Logical.Vector3.TryLength(separation, out Omni.Logical.Scalar distance))
                     {
                         continue;
                     }
@@ -939,12 +939,12 @@ namespace Omni.Editor.Manager
                 }
 
                 bool hasMinimumDistance = false;
-                LogicalScalar minimumDistance = LogicalScalar.Zero;
+                Omni.Logical.Scalar minimumDistance = Omni.Logical.Scalar.Zero;
                 bool hasCompleteRange = true;
                 foreach (int entryIndex in memberEntryIndices)
                 {
-                    if (!entries[entryIndex].TryGetLogicalDistanceRange(
-                            out LogicalScalar entryMinimum, out LogicalScalar _))
+                    if (!entries[entryIndex].TryGetDistanceRange(
+                            out Omni.Logical.Scalar entryMinimum, out Omni.Logical.Scalar _))
                     {
                         hasCompleteRange = false;
                         break;
@@ -958,8 +958,8 @@ namespace Omni.Editor.Manager
                 }
 
                 if (!hasCompleteRange || !hasMinimumDistance ||
-                    !LogicalScalar.TryMultiply(
-                        angularTolerance, minimumDistance, out LogicalScalar invalidationDistance))
+                    !Omni.Logical.Scalar.TryMultiply(
+                        angularTolerance, minimumDistance, out Omni.Logical.Scalar invalidationDistance))
                 {
                     // 範囲演算・乗算の失敗はキャッシュを作らない。各Rendererは毎フレーム更新される。
                     continue;
@@ -971,14 +971,14 @@ namespace Omni.Editor.Manager
                 }
 
                 int groupIndex = groups.Count;
-                groups.Add(new RadialFarFieldGroup
+                groups.Add(new Omni.Rendering.Radial.FarFieldGroup
                 {
                     // 平均中心を絶対座標で合成する必要はない。キャッシュ判定は無効化距離だけを使うため、
                     // Logicalのまま保持できる種中心を代表値にする。
-                    RepresentativeCenter = RadialLogicalPosition3.From(seedCenter),
+                    RepresentativeCenter = Omni.Rendering.Radial.Position3.From(seedCenter),
                     MinimumDistanceFromCameraRegion = minimumDistance,
                     InvalidationDistance = invalidationDistance,
-                    HasLogicalInvalidationDistance = true,
+                    HasInvalidationDistance = true,
                     EntryIndices = memberEntryIndices.ToArray(),
                 });
 
@@ -995,7 +995,7 @@ namespace Omni.Editor.Manager
 
         /// <summary>
         /// 現在のシーン内容から、ベイク時と同じ規則でハッシュを計算します。
-        /// <see cref="RadialBakeData.SceneContentHash"/> と比較すれば陳腐化を検出できます
+        /// <see cref="Omni.Rendering.Radial.BakeData.SceneContentHash"/> と比較すれば陳腐化を検出できます
         /// （<c>OmniValidator</c> が使用）。
         /// </summary>
         public static string ComputeCurrentSceneContentHash(Scene scene)
@@ -1009,7 +1009,7 @@ namespace Omni.Editor.Manager
         /// メッシュ名を、階層パスで安定ソートした順に連結して計算します
         /// （FindObjectsByType は順序を保証しないため、ハッシュ計算前に必ずソートすること）。
         /// <para>
-        /// 位置・基底は <see cref="LogicalRenderPose"/> のLogical正本を全精度・Invariantな文字列で
+        /// 位置・基底は <see cref="Omni.Logical.RenderPose"/> のLogical正本を全精度・Invariantな文字列で
         /// 記録します。これにより巨大座標でUnity Transformのfloatプロキシが同値に潰れても、
         /// 論理的に異なる移動・変形を見逃しません。Logical姿勢を解決できない対象は明示sentinelを
         /// 記録し、floatフォールバックを混ぜずに再ベイクが必要な状態として扱います。
@@ -1028,9 +1028,9 @@ namespace Omni.Editor.Manager
             {
                 sb.Append(GetHierarchyPath(r.transform)).Append(';');
                 sb.Append(GetPersistentGlobalObjectId(r)).Append(';');
-                if (LogicalRenderPose.TryResolve(r.transform, out LogicalRenderPose pose))
+                if (Omni.Logical.RenderPose.TryResolve(r.transform, out Omni.Logical.RenderPose pose))
                 {
-                    AppendLogicalPoseHash(sb, in pose);
+                    AppendPoseHash(sb, in pose);
                 }
                 else
                 {
@@ -1078,9 +1078,9 @@ namespace Omni.Editor.Manager
                 : GlobalObjectId.GetGlobalObjectIdSlow(renderer).ToString();
         }
 
-        private static void AppendLogicalPoseHash(StringBuilder sb, in LogicalRenderPose pose)
+        private static void AppendPoseHash(StringBuilder sb, in Omni.Logical.RenderPose pose)
         {
-            LogicalMatrix3x3 basis = pose.Basis;
+            Omni.Logical.Matrix3x3 basis = pose.Basis;
             sb.Append(pose.Position).Append(';')
                 .Append(basis.M00).Append(',').Append(basis.M01).Append(',').Append(basis.M02).Append(',')
                 .Append(basis.M10).Append(',').Append(basis.M11).Append(',').Append(basis.M12).Append(',')
@@ -1100,10 +1100,10 @@ namespace Omni.Editor.Manager
             return $"Assets/Omni/Generated/Bake/{sceneName}.RadialBake.asset";
         }
 
-        private static RadialBakeData LoadOrCreateBakeAsset(Scene scene)
+        private static Omni.Rendering.Radial.BakeData LoadOrCreateBakeAsset(Scene scene)
         {
             string path = GetBakeAssetPath(scene);
-            RadialBakeData existing = AssetDatabase.LoadAssetAtPath<RadialBakeData>(path);
+            Omni.Rendering.Radial.BakeData existing = AssetDatabase.LoadAssetAtPath<Omni.Rendering.Radial.BakeData>(path);
             if (existing != null)
                 return existing;
 
@@ -1118,14 +1118,14 @@ namespace Omni.Editor.Manager
             // 次回生成時も同じGUIDになるようにする（マテリアル/シェーダー生成物と同じ方式）。
             Omni.Converter.OmniGuidManifest.PinGuidIfKnown(path);
 
-            RadialBakeData created = ScriptableObject.CreateInstance<RadialBakeData>();
+            Omni.Rendering.Radial.BakeData created = ScriptableObject.CreateInstance<Omni.Rendering.Radial.BakeData>();
             AssetDatabase.CreateAsset(created, path);
             Omni.Converter.OmniGuidManifest.RecordGuid(path, created);
             Omni.Converter.OmniGuidManifest.SaveIfDirty();
             return created;
         }
 
-        private static void EnsureBinding(Scene scene, RadialBakeData data, List<Renderer> renderers)
+        private static void EnsureBinding(Scene scene, Omni.Rendering.Radial.BakeData data, List<Renderer> renderers)
         {
             RadialBakeBinding binding = FindExistingBinding(scene);
 
@@ -1165,7 +1165,7 @@ namespace Omni.Editor.Manager
         private static bool TryGetCompatibleExistingBinding(Scene scene, out string reason)
         {
             reason = string.Empty;
-            RadialBakeData data = AssetDatabase.LoadAssetAtPath<RadialBakeData>(GetBakeAssetPath(scene));
+            Omni.Rendering.Radial.BakeData data = AssetDatabase.LoadAssetAtPath<Omni.Rendering.Radial.BakeData>(GetBakeAssetPath(scene));
             if (data == null)
             {
                 reason = "Bake asset missing";
@@ -1195,7 +1195,7 @@ namespace Omni.Editor.Manager
         {
             reason = string.Empty;
             string path = GetBakeAssetPath(scene);
-            RadialBakeData data = AssetDatabase.LoadAssetAtPath<RadialBakeData>(path);
+            Omni.Rendering.Radial.BakeData data = AssetDatabase.LoadAssetAtPath<Omni.Rendering.Radial.BakeData>(path);
             if (data == null ||
                 !data.TryGetSpatialIndex(out _) ||
                 !RadialBakeSpatialQuery.HasValidSpatialIndex(FindExistingBinding(scene)))
@@ -1226,7 +1226,7 @@ namespace Omni.Editor.Manager
 
         private static bool BindingMatches(
             RadialBakeBinding binding,
-            RadialBakeData data,
+            Omni.Rendering.Radial.BakeData data,
             IReadOnlyList<Renderer> renderers)
         {
             if (binding == null || binding.Data != data || binding.RendererCount != renderers.Count)
@@ -1287,7 +1287,7 @@ namespace Omni.Editor.Manager
                 return true;
             }
 
-            RadialBakeData data = binding.Data;
+            Omni.Rendering.Radial.BakeData data = binding.Data;
 
             RadialSettings currentSettings = RadialSettings.FromDriver(driver);
             if (!currentSettings.Equals(data.BakedSettings))

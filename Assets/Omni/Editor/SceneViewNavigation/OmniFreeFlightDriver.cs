@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Omni.Core;
 using Omni.Diagnostics;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using Unity.Mathematics;
 using UnityEditor;
@@ -30,12 +29,12 @@ namespace Omni.Editor.SceneViewNavigation
     /// </para>
     /// <para>
     /// <b>並進は入力があるときだけ、Layoutごとに1回反映します。</b>
-    /// <see cref="SceneViewLogicalViewportController.TryTranslateLogicalCamera"/>は
+    /// <see cref="Omni.Logical.SceneViewViewportController.TryTranslateCamera"/>は
     /// 入力が無いフレームでは呼ばず、0入力時にUnity標準飛行の再構築/再描画を増やさないための最適化です。
     /// </para>
     /// <para>
     /// <b>回転由来のUnity側delta吸収（旧<c>rotationOnlyDelta</c>）は不要です。</b>正本
-    /// （<see cref="ViewState.LogicalPivot"/>相当）は我々の計算した並進だけを積み、物理ピボットは
+    /// （<see cref="ViewState.Pivot"/>相当）は我々の計算した並進だけを積み、物理ピボットは
     /// 正本から作り直すため、Unity側のpivotの生の値を一切読み書きの基準にしません。
     /// </para>
     /// </remarks>
@@ -72,7 +71,7 @@ namespace Omni.Editor.SceneViewNavigation
             /// <summary>Bridgeは利用可能ですが、論理並進は適用していません。</summary>
             ObserveNative,
             /// <summary>非ゼロ入力を論理カメラへ適用しました。</summary>
-            AppliedLogicalTranslation,
+            AppliedTranslation,
         }
 
         static OmniFreeFlightDriver()
@@ -88,7 +87,7 @@ namespace Omni.Editor.SceneViewNavigation
         /// </summary>
         /// <returns>
         /// このフレームの責務を示す<see cref="FreeFlightFrameResult"/>。論理並進を適用した場合だけ
-        /// <see cref="FreeFlightFrameResult.AppliedLogicalTranslation"/>になります。
+        /// <see cref="FreeFlightFrameResult.AppliedTranslation"/>になります。
         /// </returns>
         internal static FreeFlightFrameResult TryDrive(SceneView sceneView, OmniViewState viewState)
         {
@@ -230,7 +229,7 @@ namespace Omni.Editor.SceneViewNavigation
             s_LastAppliedTranslation = appliedTranslation;
 
             result = appliedTranslation
-                ? FreeFlightFrameResult.AppliedLogicalTranslation
+                ? FreeFlightFrameResult.AppliedTranslation
                 : FreeFlightFrameResult.ObserveNative;
             return appliedTranslation || scrollHandled;
         }
@@ -276,7 +275,7 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>入力がActiveのときだけ論理並進を適用することを固定します。</summary>
-        internal static bool ShouldApplyLogicalTranslation(
+        internal static bool ShouldApplyTranslation(
             OmniSceneNavigationInputBridge.SceneNavigationInputState inputState)
         {
             return inputState == OmniSceneNavigationInputBridge.SceneNavigationInputState.Active;
@@ -434,7 +433,7 @@ namespace Omni.Editor.SceneViewNavigation
 
             // 何も入力がないなら、正本から物理pivotを再構築しない。
             // 時刻だけは次の入力の基準として更新し、アイドル時間を移動量へ持ち越さない。
-            if (!ShouldApplyLogicalTranslation(inputState))
+            if (!ShouldApplyTranslation(inputState))
             {
                 viewState.FlightLastFrameTime = now;
                 return false;
@@ -445,21 +444,21 @@ namespace Omni.Editor.SceneViewNavigation
                 now, previous, settings.FlightMaxFrameDeltaSeconds);
             viewState.FlightLastFrameTime = now;
 
-            LogicalScalar speed = ResolveFlightSpeed(sceneView, viewState);
+            Omni.Logical.Scalar speed = ResolveFlightSpeed(sceneView, viewState);
             speed = ResolveShiftAdjustedSpeed(speed, shiftHeld);
-            LogicalVector3 translation = ComputeFlightTranslation(
+            Omni.Logical.Vector3 translation = ComputeFlightTranslation(
                 inputSample.LocalDirection,
                 sceneView.rotation,
                 speed,
                 deltaTime);
 
-            if (translation == LogicalVector3.Zero)
+            if (translation == Omni.Logical.Vector3.Zero)
             {
                 return false;
             }
 
             // 非ゼロ入力のときだけ論理カメラを更新し、Commit/Repaintを抑止します。
-            if (!SceneViewLogicalViewportController.TryTranslateLogicalCamera(
+            if (!Omni.Logical.SceneViewViewportController.TryTranslateCamera(
                     sceneView, translation))
             {
                 return false;
@@ -467,29 +466,29 @@ namespace Omni.Editor.SceneViewNavigation
 
             // RMB MouseDown時のEyeを使う遅延Lookが、この並進を古い位置へ戻さないようにする。
             // 論理正本へのCommitが成功した後だけ、同じ差分をLookの適用基準へ合成する。
-            OmniSpaceLookDriver.NotifyLogicalTranslation(sceneView, translation);
+            OmniSpaceLookDriver.NotifyTranslation(sceneView, translation);
             return true;
         }
 
         /// <summary>現在の自由飛行速度をLogical速度(m/s)として求めます。</summary>
-        internal static LogicalScalar ResolveFlightSpeed(SceneView sceneView, OmniViewState viewState)
+        internal static Omni.Logical.Scalar ResolveFlightSpeed(SceneView sceneView, OmniViewState viewState)
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
-            LogicalScalar fallbackSpeed = settings.FlightSpeedBase;
-            if (!(fallbackSpeed > LogicalScalar.Zero))
+            Omni.Logical.Scalar fallbackSpeed = settings.FlightSpeedBase;
+            if (!(fallbackSpeed > Omni.Logical.Scalar.Zero))
             {
-                return LogicalScalar.Zero;
+                return Omni.Logical.Scalar.Zero;
             }
 
-            LogicalScalar referenceDistance = ResolveSpeedReferenceDistance(sceneView);
-            LogicalScalar baseSpeed = OmniNavigationMath.ResolveAutoFlightSpeed(
+            Omni.Logical.Scalar referenceDistance = ResolveSpeedReferenceDistance(sceneView);
+            Omni.Logical.Scalar baseSpeed = OmniNavigationMath.ResolveAutoFlightSpeed(
                 referenceDistance, settings.FlightAutoSpeedSeconds, fallbackSpeed);
             float multiplier = OmniNavigationMath.ResolveSpeedMultiplier(
                 viewState.FlightSpeedStep, settings.FlightSpeedStepRatio);
-            if (!LogicalScalar.TryFromFloat(multiplier, out LogicalScalar logicalMultiplier) ||
-                !LogicalScalar.TryMultiply(
-                    baseSpeed, logicalMultiplier, out LogicalScalar speed) ||
-                !(speed > LogicalScalar.Zero))
+            if (!Omni.Logical.Scalar.TryFromFloat(multiplier, out Omni.Logical.Scalar logicalMultiplier) ||
+                !Omni.Logical.Scalar.TryMultiply(
+                    baseSpeed, logicalMultiplier, out Omni.Logical.Scalar speed) ||
+                !(speed > Omni.Logical.Scalar.Zero))
             {
                 return fallbackSpeed;
             }
@@ -498,70 +497,70 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>Shift保持中だけ自由飛行速度を正確に2倍へ上げます。</summary>
-        internal static LogicalScalar ResolveShiftAdjustedSpeed(
-            in LogicalScalar speed, bool shiftHeld)
+        internal static Omni.Logical.Scalar ResolveShiftAdjustedSpeed(
+            in Omni.Logical.Scalar speed, bool shiftHeld)
         {
-            if (!shiftHeld || !(speed > LogicalScalar.Zero))
+            if (!shiftHeld || !(speed > Omni.Logical.Scalar.Zero))
             {
                 return speed;
             }
 
-            return LogicalScalar.TryScaleByPowerOfTwo(speed, 1, out LogicalScalar doubled)
+            return Omni.Logical.Scalar.TryScaleByPowerOfTwo(speed, 1, out Omni.Logical.Scalar doubled)
                 ? doubled
                 : speed;
         }
 
         /// <summary>基準速度の算出に使う距離を選択対象の表面までのLogical距離として求めます。</summary>
-        private static LogicalScalar ResolveSpeedReferenceDistance(SceneView sceneView)
+        private static Omni.Logical.Scalar ResolveSpeedReferenceDistance(SceneView sceneView)
         {
             if (OmniApproachDriver.TryResolveApproachFocus(
-                    Selection.activeGameObject, out LogicalPosition3 focus, out LogicalScalar radius) &&
-                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 eye) &&
-                LogicalPosition3.TryDifference(focus, eye, out LogicalVector3 toFocus) &&
-                LogicalVector3.TryLength(toFocus, out LogicalScalar centreDistance) &&
-                LogicalScalar.TrySubtract(
-                    centreDistance, radius, out LogicalScalar surfaceDistance) &&
-                surfaceDistance > LogicalScalar.Zero)
+                    Selection.activeGameObject, out Omni.Logical.Position3 focus, out Omni.Logical.Scalar radius) &&
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 eye) &&
+                Omni.Logical.Position3.TryDifference(focus, eye, out Omni.Logical.Vector3 toFocus) &&
+                Omni.Logical.Vector3.TryLength(toFocus, out Omni.Logical.Scalar centreDistance) &&
+                Omni.Logical.Scalar.TrySubtract(
+                    centreDistance, radius, out Omni.Logical.Scalar surfaceDistance) &&
+                surfaceDistance > Omni.Logical.Scalar.Zero)
             {
                 return surfaceDistance;
             }
 
-            return LogicalScalar.TryFromFloat(
-                sceneView.cameraDistance, out LogicalScalar cameraDistance) &&
-                cameraDistance > LogicalScalar.Zero
+            return Omni.Logical.Scalar.TryFromFloat(
+                sceneView.cameraDistance, out Omni.Logical.Scalar cameraDistance) &&
+                cameraDistance > Omni.Logical.Scalar.Zero
                 ? cameraDistance
-                : LogicalScalar.Zero;
+                : Omni.Logical.Scalar.Zero;
         }
 
         /// <summary>Unity入力方向・回転・Logical速度・経過秒から1フレーム分のLogical並進量を求めます。</summary>
-        internal static LogicalVector3 ComputeFlightTranslation(
+        internal static Omni.Logical.Vector3 ComputeFlightTranslation(
             Vector3 localDirectionUnity,
             Quaternion rotation,
-            in LogicalScalar speed,
+            in Omni.Logical.Scalar speed,
             double deltaTime)
         {
-            if (localDirectionUnity == Vector3.zero || !(speed > LogicalScalar.Zero) ||
+            if (localDirectionUnity == Vector3.zero || !(speed > Omni.Logical.Scalar.Zero) ||
                 !double.IsFinite(deltaTime) || !(deltaTime > 0d))
             {
-                return LogicalVector3.Zero;
+                return Omni.Logical.Vector3.Zero;
             }
 
             Vector3 worldDirectionUnity = rotation * localDirectionUnity.normalized;
-            return LogicalVector3.TryFromFloat3(
+            return Omni.Logical.Vector3.TryFromFloat3(
                     new float3(
                         worldDirectionUnity.x,
                         worldDirectionUnity.y,
                         worldDirectionUnity.z),
-                    out LogicalVector3 logicalDirection) &&
-                LogicalScalar.TryFromFloat(
-                    (float)deltaTime, out LogicalScalar logicalDeltaTime) &&
-                LogicalScalar.TryMultiply(
-                    speed, logicalDeltaTime, out LogicalScalar magnitude) &&
-                LogicalVector3.TryScale(
-                    logicalDirection, magnitude, out LogicalVector3 translation)
+                    out Omni.Logical.Vector3 logicalDirection) &&
+                Omni.Logical.Scalar.TryFromFloat(
+                    (float)deltaTime, out Omni.Logical.Scalar logicalDeltaTime) &&
+                Omni.Logical.Scalar.TryMultiply(
+                    speed, logicalDeltaTime, out Omni.Logical.Scalar magnitude) &&
+                Omni.Logical.Vector3.TryScale(
+                    logicalDirection, magnitude, out Omni.Logical.Vector3 translation)
                 ? translation
-                : LogicalVector3.Zero;
+                : Omni.Logical.Vector3.Zero;
         }
 
         /// <summary>

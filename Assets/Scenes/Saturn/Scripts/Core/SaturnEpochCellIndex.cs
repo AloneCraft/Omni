@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using Omni.Units;
 
 namespace Omni.Saturn{
     /// <summary>
@@ -107,10 +108,20 @@ namespace Omni.Saturn{
         public long EpochKey{get;}
 
         /// <summary>epoch開始のmission time（秒）です。</summary>
-        public double WindowStartMissionSeconds{get;}
+        public Duration WindowStartMissionTime{get;}
+        public double WindowStartMissionSeconds{
+            get{
+                return this.WindowStartMissionTime.TryToSeconds(out double value)?value:0.0;
+            }
+        }
 
         /// <summary>このepochの時間窓（mission秒）です。</summary>
-        public double WindowMissionSeconds{get;}
+        public Duration WindowMissionTime{get;}
+        public double WindowMissionSeconds{
+            get{
+                return this.WindowMissionTime.TryToSeconds(out double value)?value:0.0;
+            }
+        }
 
         /// <summary>角度セル総数です。</summary>
         public int CellCount{
@@ -122,10 +133,10 @@ namespace Omni.Saturn{
         /// <summary>索引のepochと配列順を含む64bit fingerprintです。</summary>
         public ulong ContentFingerprint{get;}
 
-        private SaturnEpochCellIndex(long epochKey,double windowStartMissionSeconds,double windowMissionSeconds,int[] cellOffsets,uint[] particleIds,ulong contentFingerprint){
+        private SaturnEpochCellIndex(long epochKey,Duration windowStartMissionTime,Duration windowMissionTime,int[] cellOffsets,uint[] particleIds,ulong contentFingerprint){
             this.EpochKey=epochKey;
-            this.WindowStartMissionSeconds=windowStartMissionSeconds;
-            this.WindowMissionSeconds=windowMissionSeconds;
+            this.WindowStartMissionTime=windowStartMissionTime;
+            this.WindowMissionTime=windowMissionTime;
             this.m_CellOffsets=cellOffsets;
             this.m_ParticleIds=particleIds;
             this.ContentFingerprint=contentFingerprint;
@@ -145,9 +156,8 @@ namespace Omni.Saturn{
                 throw new ArgumentException("Saturnデモ定義が無効です。",nameof(definition));
             }
 
-            double window=definition.Ring.WindowMissionSeconds;
-            double windowStart=epochKey*window;
-            if(!SaturnMath.IsFinite(windowStart)){
+            Duration window=definition.Ring.WindowMissionTime;
+            if(!Duration.TryMultiply(window,epochKey,out Duration windowStart)){
                 throw new ArgumentOutOfRangeException(nameof(epochKey));
             }
 
@@ -160,7 +170,7 @@ namespace Omni.Saturn{
                     throw new InvalidOperationException("有効なSaturn定義から粒子軌道を評価できません。");
                 }
 
-                counts[GetCellIndex(definition.Ring,state.PhaseRadians)]++;
+                counts[state.Phase.GetCellIndex(definition.Ring.AngularCellCount)]++;
             }
 
             var offsets=new int[cellCount+1];
@@ -176,7 +186,7 @@ namespace Omni.Saturn{
             for(uint id=0U;id<(uint)definition.ResidentParticleCount;id++){
                 SaturnParticleRecord particle=SaturnParticleGenerator.GenerateUnchecked(definition,id);
                 SaturnParticleState state=SaturnOrbitEvaluator.Evaluate(definition,particle,windowStart);
-                int cell=GetCellIndex(definition.Ring,state.PhaseRadians);
+                int cell=state.Phase.GetCellIndex(definition.Ring.AngularCellCount);
                 particleIds[writeOffsets[cell]++]=id;
             }
 
@@ -234,20 +244,6 @@ namespace Omni.Saturn{
             }
         }
 
-        private static int GetCellIndex(SaturnRingDefinition ring,double phaseRadians){
-            double normalized=SaturnMath.NormalizeRadians(phaseRadians);
-            int cell=(int)Math.Floor(normalized/ring.CellAngularWidthRadians);
-            if(cell<0){
-                return 0;
-            }
-
-            if(cell>=ring.AngularCellCount){
-                return ring.AngularCellCount-1;
-            }
-
-            return cell;
-        }
-
         private void ValidateCellIndex(int cellIndex){
             if(cellIndex<0||cellIndex>=this.CellCount){
                 throw new ArgumentOutOfRangeException(nameof(cellIndex));
@@ -284,16 +280,22 @@ namespace Omni.Saturn{
         /// </summary>
         /// <param name="missionTimeSeconds">評価するmission time（秒）。非有限値は例外にします。</param>
         public SaturnEpochCellIndex GetOrBuildForMissionTime(double missionTimeSeconds){
-            if(!SaturnMath.IsFinite(missionTimeSeconds)){
-                throw new ArgumentOutOfRangeException(nameof(missionTimeSeconds));
+            if(!Duration.TryFromSeconds(missionTimeSeconds,out Duration missionTime)){
+                throw new ArgumentOutOfRangeException(nameof(missionTime));
             }
 
-            double epochAsDouble=Math.Floor(missionTimeSeconds/this.m_Definition.Ring.WindowMissionSeconds);
-            if(epochAsDouble<long.MinValue||epochAsDouble>long.MaxValue){
-                throw new ArgumentOutOfRangeException(nameof(missionTimeSeconds));
+            return this.GetOrBuildForMissionTime(missionTime);
+        }
+
+        public SaturnEpochCellIndex GetOrBuildForMissionTime(Duration missionTime){
+            if(!Duration.TryDivideToFloor(
+                    missionTime,
+                    this.m_Definition.Ring.WindowMissionTime,
+                    out long epochKey)){
+                throw new ArgumentOutOfRangeException(nameof(missionTime));
             }
 
-            return this.GetOrBuild((long)epochAsDouble);
+            return this.GetOrBuild(epochKey);
         }
 
         /// <summary>

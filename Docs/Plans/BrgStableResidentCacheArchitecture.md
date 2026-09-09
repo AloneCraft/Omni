@@ -18,7 +18,7 @@ Galaxyで成立したLogical姿勢の増分更新を、通常Scene Mesh全体へ
 - local bounds、変換後bounds、Object Entity ID、enabled状態、static分類
 - BatchKey順に平坦化したBatch情報とResident ID列
 - `TransformAccessArray`
-- Logical resident一覧と`LogicalTransform -> List<ResidentIndex>`逆引き
+- Logical resident一覧と`Omni.Logical.Transform -> List<ResidentIndex>`逆引き
 
 ### IDとgeneration
 
@@ -29,7 +29,7 @@ Galaxyで成立したLogical姿勢の増分更新を、通常Scene Mesh全体へ
 
 ### 更新経路
 
-- `LogicalTransform.RenderPoseChanged`は登録時の逆引きから対象Residentだけをdirty化する。同一Editor update内の通知は1 commitへ集約済み。
+- `Omni.Logical.Transform.RenderPoseChanged`は登録時の逆引きから対象Residentだけをdirty化する。同一Editor update内の通知は1 commitへ集約済み。
 - Logical親子関係の包括変更は全Logical residentをdirty化する。
 - 通常Transformは毎Backend Tickで全`TransformAccessArray`をBurst比較する。変更ResidentのCPU行列とboundsだけは更新するが、1件でも変わると行列配列4本を全GPU uploadする。
 - Logical 1件の変更でもRadial関連配列11本を全GPU uploadする。
@@ -44,7 +44,7 @@ Galaxyで成立したLogical姿勢の増分更新を、通常Scene Mesh全体へ
 - 公開RegistryのRegister / Unregister / MarkDirty（DirtyFlagsの種類にかかわらない）
 - sidecar準備後のEditor refresh
 
-`hierarchyChanged`直結は既に廃止され、ObjectChangeEventsでTransform / LogicalTransform / Camera propertyを全Rebuildから除外している。この改善は維持する。
+`hierarchyChanged`直結は既に廃止され、ObjectChangeEventsでTransform / Omni.Logical.Transform / Camera propertyを全Rebuildから除外している。この改善は維持する。
 
 ### CPU全走査とGPU全upload
 
@@ -99,7 +99,7 @@ Renderer Entity ID
 
 - `Renderer Entity ID -> Stable Handle`
 - `Renderer / MeshFilter / Material / Mesh -> affected Handle集合`
-- `LogicalTransform -> affected Handle集合`
+- `Omni.Logical.Transform -> affected Handle集合`
 - `GPU slot -> Renderer / current binding`
 
 Logical通知missは診断カウンタを進める。登録、Patch、Unregister、Scene reload後に双方向対応が一致しなければ、そのcommitを拒否する。

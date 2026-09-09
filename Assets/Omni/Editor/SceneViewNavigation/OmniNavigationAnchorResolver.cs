@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using UnityEditor;
 using UnityEngine;
@@ -12,7 +11,7 @@ namespace Omni.Editor.SceneViewNavigation
     {
         ActiveSelection,
         PointerHit,
-        LogicalPivot,
+        Pivot,
     }
 
     /// <summary>
@@ -25,8 +24,8 @@ namespace Omni.Editor.SceneViewNavigation
     internal readonly struct OmniNavigationAnchor
     {
         internal readonly OmniNavigationAnchorSource Source;
-        internal readonly LogicalPosition3 LogicalPosition;
-        internal readonly LogicalScalar LogicalRadius;
+        internal readonly Omni.Logical.Position3 Position;
+        internal readonly Omni.Logical.Scalar Radius;
         internal readonly Vector3 DisplayPosition;
         internal readonly Vector2 GuiPosition;
         internal readonly float MappedDepth;
@@ -35,16 +34,16 @@ namespace Omni.Editor.SceneViewNavigation
 
         internal OmniNavigationAnchor(
             OmniNavigationAnchorSource source,
-            in LogicalPosition3 logicalPosition,
-            in LogicalScalar logicalRadius,
+            in Omni.Logical.Position3 logicalPosition,
+            in Omni.Logical.Scalar logicalRadius,
             Vector3 displayPosition,
             Vector2 guiPosition,
             float mappedDepth,
             GameObject target)
         {
             Source = source;
-            LogicalPosition = logicalPosition;
-            LogicalRadius = logicalRadius;
+            Position = logicalPosition;
+            Radius = logicalRadius;
             DisplayPosition = displayPosition;
             GuiPosition = guiPosition;
             MappedDepth = mappedDepth;
@@ -89,8 +88,8 @@ namespace Omni.Editor.SceneViewNavigation
         {
             anchor = default;
             if (sceneView?.camera == null || viewState == null ||
-                !SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
-                    sceneView, out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+                !Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
+                    sceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot))
             {
                 return false;
             }
@@ -112,8 +111,8 @@ namespace Omni.Editor.SceneViewNavigation
                 return true;
             }
 
-            return TryResolveLogicalPivot(
-                sceneView, viewState, snapshot.LogicalPivot, out anchor);
+            return TryResolvePivot(
+                sceneView, viewState, snapshot.Pivot, out anchor);
         }
 
         /// <summary>
@@ -127,8 +126,8 @@ namespace Omni.Editor.SceneViewNavigation
         {
             anchor = default;
             if (sceneView?.camera == null || viewState == null ||
-                !SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
-                    sceneView, out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+                !Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
+                    sceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot))
             {
                 return false;
             }
@@ -143,14 +142,14 @@ namespace Omni.Editor.SceneViewNavigation
                 return true;
             }
 
-            return TryResolveLogicalPivot(
-                sceneView, viewState, snapshot.LogicalPivot, out anchor);
+            return TryResolvePivot(
+                sceneView, viewState, snapshot.Pivot, out anchor);
         }
 
-        internal static bool TryResolveLogicalPivot(
+        internal static bool TryResolvePivot(
             SceneView sceneView,
             OmniViewState viewState,
-            in LogicalPosition3 logicalPivot,
+            in Omni.Logical.Position3 logicalPivot,
             out OmniNavigationAnchor anchor)
         {
             anchor = default;
@@ -163,9 +162,9 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             anchor = new OmniNavigationAnchor(
-                OmniNavigationAnchorSource.LogicalPivot,
+                OmniNavigationAnchorSource.Pivot,
                 logicalPivot,
-                LogicalScalar.Zero,
+                Omni.Logical.Scalar.Zero,
                 display,
                 gui,
                 mappedDepth,
@@ -183,7 +182,7 @@ namespace Omni.Editor.SceneViewNavigation
             anchor = default;
             if (target == null ||
                 !TryResolveObjectFocus(
-                    target, out LogicalPosition3 logicalCenter, out LogicalScalar logicalRadius) ||
+                    target, out Omni.Logical.Position3 logicalCenter, out Omni.Logical.Scalar logicalRadius) ||
                 !OmniNavigationProjection.TryProject(
                     sceneView, viewState, logicalCenter,
                     out Vector3 display, out Vector2 gui, out float mappedDepth))
@@ -263,8 +262,8 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static bool TryResolveObjectFocus(
             GameObject target,
-            out LogicalPosition3 focus,
-            out LogicalScalar radius)
+            out Omni.Logical.Position3 focus,
+            out Omni.Logical.Scalar radius)
         {
             if (OmniApproachDriver.TryResolveApproachFocus(target, out focus, out radius))
             {
@@ -283,8 +282,8 @@ namespace Omni.Editor.SceneViewNavigation
                 }
             }
 
-            focus = LogicalPosition3.Zero;
-            radius = LogicalScalar.Zero;
+            focus = Omni.Logical.Position3.Zero;
+            radius = Omni.Logical.Scalar.Zero;
             return false;
         }
 
@@ -329,7 +328,7 @@ namespace Omni.Editor.SceneViewNavigation
         internal static bool TryProject(
             SceneView sceneView,
             OmniViewState viewState,
-            in LogicalPosition3 logicalPosition,
+            in Omni.Logical.Position3 logicalPosition,
             out Vector3 displayPosition,
             out Vector2 guiPosition,
             out float mappedDepth)
@@ -344,7 +343,7 @@ namespace Omni.Editor.SceneViewNavigation
                         logicalPosition, out displayPosition, out guiPosition, out mappedDepth);
             }
 
-            return SceneViewLogicalViewportController.TryProjectTrackballLogicalPosition(
+            return Omni.Logical.SceneViewViewportController.TryProjectTrackballPosition(
                 sceneView, in logicalPosition, out displayPosition, out guiPosition, out mappedDepth);
         }
 

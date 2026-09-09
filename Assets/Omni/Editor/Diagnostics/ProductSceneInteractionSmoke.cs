@@ -3,7 +3,6 @@ using System;
 using System.IO;
 using Omni.Core;
 using Omni.Editor.SceneViewNavigation;
-using Omni.Editor.SceneViewLogical;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -24,10 +23,10 @@ namespace Omni.Editor.Diagnostics
         private static string s_AfterPath;
         private static int s_RemainingUpdates;
         private static Quaternion s_StartRotation;
-        private static LogicalPosition3 s_StartEye;
+        private static Omni.Logical.Position3 s_StartEye;
         private static bool s_HasStartEye;
         private static Quaternion s_RestoreRotation;
-        private static LogicalPosition3 s_RestoreEye;
+        private static Omni.Logical.Position3 s_RestoreEye;
         private static bool s_HasRestoreEye;
         private static float s_RestoreSize;
         private static bool s_RestoreOrthographic;
@@ -97,7 +96,7 @@ namespace Omni.Editor.Diagnostics
             s_Completion = completion;
             s_ScenePath = scene.path;
             s_RestoreRotation = sceneView.rotation;
-            s_HasRestoreEye = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+            s_HasRestoreEye = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                 sceneView, out s_RestoreEye);
             s_RestoreSize = sceneView.size;
             s_RestoreOrthographic = sceneView.orthographic;
@@ -162,7 +161,7 @@ namespace Omni.Editor.Diagnostics
         {
             OmniSpaceLookDriver.ResetDiagnosticsForTesting(s_SceneView);
             s_StartRotation = s_SceneView.rotation;
-            s_HasStartEye = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+            s_HasStartEye = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                 s_SceneView, out s_StartEye);
 
             Camera camera = s_SceneView.camera;
@@ -222,8 +221,8 @@ namespace Omni.Editor.Diagnostics
             Quaternion actualRotation = s_SceneView.rotation;
             bool horizontal = IsHorizontalLookDominantForTesting(
                 s_StartRotation, actualRotation, out string rotationDiagnostic);
-            bool hasActualEye = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                s_SceneView, out LogicalPosition3 actualEye);
+            bool hasActualEye = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                s_SceneView, out Omni.Logical.Position3 actualEye);
             bool eyeStable = !s_HasStartEye || (hasActualEye && actualEye.Equals(s_StartEye));
             string driverDiagnostic = DescribeSpaceLookDriver();
             if (!horizontal || !eyeStable)
@@ -325,7 +324,7 @@ namespace Omni.Editor.Diagnostics
                     s_SceneView.size = s_RestoreSize;
                     if (s_HasRestoreEye)
                     {
-                        if (!SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        if (!Omni.Logical.SceneViewViewportController.TryMoveCamera(
                                 s_SceneView, s_RestoreEye, s_RestoreRotation))
                         {
                             throw new InvalidOperationException(

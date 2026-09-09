@@ -17,7 +17,6 @@ CBUFFER_START(UnityPerMaterial)
     float _RadialBrgInnerRadius;
     float _RadialBrgOuterRadius;
     float _RadialBrgVerticalHalfHeight;
-    float _RadialBrgGravitationalParameter;
     float _RadialBrgSectorCount;
     float _RadialBrgParticleSizeScale;
     float _RadialBrgMissionTime;
@@ -182,8 +181,7 @@ bool RadialBrgTryEvaluateParticle(
     float outerRadius = max(_RadialBrgOuterRadius, innerRadius);
     float radius = lerp(innerRadius, outerRadius, RadialBrgQ32ToUnit(particle.radialFractionQ32));
     float size = particle.sizeMeters * _RadialBrgParticleSizeScale;
-    float mu = max(_RadialBrgGravitationalParameter, 0.0);
-    if (!isfinite(radius) || !isfinite(size) || !isfinite(mu) || radius <= 0.0 || size <= 0.0)
+    if (!isfinite(radius) || !isfinite(size) || radius <= 0.0 || size <= 0.0)
     {
         return false;
     }
@@ -195,8 +193,8 @@ bool RadialBrgTryEvaluateParticle(
     }
 
     float sectorWidth = TWO_PI / sectorCount;
-    float orbitClass = (float)(particle.packedOrbitKey >> 16u) / 65535.0;
-    float angularVelocity = sqrt(mu / max(radius * radius * radius, 1.0e-18)) * (0.9 + (0.1 * orbitClass));
+    // Kepler速度はCPU固定小数点から32-byte recordへ丸めた値を使います。
+    float angularVelocity = particle.spinRate;
     float phase = (sector * sectorWidth) +
         (RadialBrgQ32ToUnit(particle.phaseWithinSectorQ32) * sectorWidth) +
         (angularVelocity * _RadialBrgMissionTime);
@@ -207,8 +205,9 @@ bool RadialBrgTryEvaluateParticle(
     float3 tangent = float3(-sine, 0.0, cosine);
     float height = RadialBrgQ31ToSignedUnit(particle.heightFractionQ31) * _RadialBrgVerticalHalfHeight;
 
+    float visualSpinRate = ((float)(particle.packedSpinAxis >> 16u) / 65535.0) * 2.0;
     float spinPhase = RadialBrgQ32ToUnit(particle.spinPhaseQ32) * TWO_PI +
-        (particle.spinRate * _RadialBrgMissionTime);
+        (visualSpinRate * _RadialBrgMissionTime);
     float spinSine;
     float spinCosine;
     sincos(spinPhase, spinSine, spinCosine);

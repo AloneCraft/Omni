@@ -1,7 +1,7 @@
+using Omni.Editor.Viewport;
 using System;
 using Omni;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using UnityEditor;
 using UnityEngine;
@@ -20,27 +20,27 @@ namespace Omni.Editor.State
 
         internal OmniViewState()
         {
-            m_LogicalNearClip = OmniEditorSettings.instance.RadialLogicalNearClip;
+            m_NearClip = OmniEditorSettings.instance.RadialNearClip;
         }
 
-        private LogicalScalar m_LogicalNearClip;
-        private bool m_AutomaticLogicalNear;
+        private Omni.Logical.Scalar m_NearClip;
+        private bool m_AutomaticNear;
 
         /// <summary>このScene Viewだけの論理Nearです。描画proxyのNearとは独立です。</summary>
-        public LogicalScalar LogicalNearClip
+        public Omni.Logical.Scalar NearClip
         {
-            get => m_LogicalNearClip;
+            get => m_NearClip;
             set
             {
-                if (value > LogicalScalar.Zero) SetValue(ref m_LogicalNearClip, value);
+                if (value > Omni.Logical.Scalar.Zero) SetValue(ref m_NearClip, value);
             }
         }
 
         /// <summary>編集尺度と撮影距離からNearを調整します。既定は固定です。</summary>
-        public bool AutomaticLogicalNear
+        public bool AutomaticNear
         {
-            get => m_AutomaticLogicalNear;
-            set => SetValue(ref m_AutomaticLogicalNear, value);
+            get => m_AutomaticNear;
+            set => SetValue(ref m_AutomaticNear, value);
         }
 
         /// <summary>状態が変更されたときに発生します。</summary>
@@ -520,9 +520,9 @@ namespace Omni.Editor.State
         private int m_TrackballOrbitControlId;
         private Vector2 m_TrackballOrbitStartMousePosition;
         private Quaternion m_TrackballOrbitStartCameraRotation = Quaternion.identity;
-        private LogicalPosition3 m_TrackballOrbitStartLogicalPivot = LogicalPosition3.Zero;
-        private LogicalPosition3 m_TrackballOrbitStartLogicalCameraPosition = LogicalPosition3.Zero;
-        private LogicalPosition3 m_TrackballOrbitTargetLogicalPosition = LogicalPosition3.Zero;
+        private Omni.Logical.Position3 m_TrackballOrbitStartPivot = Omni.Logical.Position3.Zero;
+        private Omni.Logical.Position3 m_TrackballOrbitStartCameraPosition = Omni.Logical.Position3.Zero;
+        private Omni.Logical.Position3 m_TrackballOrbitTargetPosition = Omni.Logical.Position3.Zero;
         private Vector2 m_TrackballOrbitScreenCenter;
         private Vector2 m_TrackballOrbitTargetGuiPosition;
         private Vector2 m_TrackballOrbitCurrentTargetGuiPosition;
@@ -622,15 +622,15 @@ namespace Omni.Editor.State
         }
 
         /// <summary>Orbit開始時の高精度LogicalPivotです。</summary>
-        internal LogicalPosition3 TrackballOrbitStartLogicalPivot
+        internal Omni.Logical.Position3 TrackballOrbitStartPivot
         {
-            get => m_TrackballOrbitStartLogicalPivot;
-            set => m_TrackballOrbitStartLogicalPivot = value;
+            get => m_TrackballOrbitStartPivot;
+            set => m_TrackballOrbitStartPivot = value;
         }
 
-        internal LogicalPosition3 TrackballOrbitStartLogicalCameraPosition { get => m_TrackballOrbitStartLogicalCameraPosition; set => m_TrackballOrbitStartLogicalCameraPosition = value; }
+        internal Omni.Logical.Position3 TrackballOrbitStartCameraPosition { get => m_TrackballOrbitStartCameraPosition; set => m_TrackballOrbitStartCameraPosition = value; }
 
-        internal LogicalPosition3 TrackballOrbitTargetLogicalPosition { get => m_TrackballOrbitTargetLogicalPosition; set => m_TrackballOrbitTargetLogicalPosition = value; }
+        internal Omni.Logical.Position3 TrackballOrbitTargetPosition { get => m_TrackballOrbitTargetPosition; set => m_TrackballOrbitTargetPosition = value; }
 
 
 
@@ -696,8 +696,8 @@ namespace Omni.Editor.State
                 m_TrackballOrbitCurrentVector,
                 m_TrackballOrbitAxis,
                 m_TrackballOrbitAngleDegrees,
-                in m_TrackballOrbitStartLogicalPivot,
-                in m_TrackballOrbitTargetLogicalPosition,
+                in m_TrackballOrbitStartPivot,
+                in m_TrackballOrbitTargetPosition,
                 m_TrackballOrbitScreenCenter,
                 m_TrackballOrbitTargetGuiPosition,
                 m_TrackballOrbitCurrentTargetGuiPosition,

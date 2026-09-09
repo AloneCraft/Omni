@@ -397,7 +397,7 @@ namespace Omni.Editor.Manager.Tests
                         qMercury.GetComponent<MeshRenderer>().sharedMaterial),
                     Does.EndWith("/GalaxyMars.mat"));
                 Assert.That(qMercury.GetComponents<Collider>(), Is.Empty);
-                LogicalTransform qLogical = qMercury.GetComponent<LogicalTransform>();
+                Omni.Logical.Transform qPose = qMercury.GetComponent<Omni.Logical.Transform>();
 
                 const string galaxyPath = "Assets/Scenes/Galaxy/Galaxy.unity";
                 Scene galaxy = SceneManager.GetSceneByPath(galaxyPath);
@@ -408,25 +408,25 @@ namespace Omni.Editor.Manager.Tests
                         galaxyPath, OpenSceneMode.Additive);
                 }
 
-                LogicalVector3 exactPosition;
-                LogicalQuaternion exactRotation;
-                LogicalVector3 exactScale;
+                Omni.Logical.Vector3 exactPosition;
+                Omni.Logical.Quaternion exactRotation;
+                Omni.Logical.Vector3 exactScale;
                 Vector3 exactNativePosition;
                 Vector3 exactNativeScale;
                 try
                 {
                     Transform exactMercury = FindTransformInScene(galaxy, "Mercury");
                     Assert.That(exactMercury, Is.Not.Null);
-                    LogicalTransform exactLogical =
-                        exactMercury.GetComponent<LogicalTransform>();
-                    exactPosition = exactLogical.LocalPosition;
-                    exactRotation = exactLogical.LocalRotation;
-                    exactScale = exactLogical.LocalScale;
+                    Omni.Logical.Transform exact =
+                        exactMercury.GetComponent<Omni.Logical.Transform>();
+                    exactPosition = exact.LocalPosition;
+                    exactRotation = exact.LocalRotation;
+                    exactScale = exact.LocalScale;
                     exactNativePosition = exactMercury.localPosition;
                     exactNativeScale = exactMercury.localScale;
-                    Assert.That(qLogical.LocalPosition, Is.EqualTo(exactPosition));
-                    Assert.That(qLogical.LocalRotation, Is.EqualTo(exactRotation));
-                    Assert.That(qLogical.LocalScale, Is.EqualTo(exactScale));
+                    Assert.That(qPose.LocalPosition, Is.EqualTo(exactPosition));
+                    Assert.That(qPose.LocalRotation, Is.EqualTo(exactRotation));
+                    Assert.That(qPose.LocalScale, Is.EqualTo(exactScale));
                 }
                 finally
                 {
@@ -444,10 +444,10 @@ namespace Omni.Editor.Manager.Tests
                         rMercury.GetComponent<MeshRenderer>().sharedMaterial),
                     Does.EndWith("/GalaxyMercury.mat"));
                 Assert.That(rMercury.GetComponents<Collider>(), Is.Not.Empty);
-                LogicalTransform rLogical = rMercury.GetComponent<LogicalTransform>();
-                LogicalVector3 syntheticPosition = rLogical.LocalPosition;
-                LogicalQuaternion syntheticRotation = rLogical.LocalRotation;
-                LogicalVector3 syntheticScale = rLogical.LocalScale;
+                Omni.Logical.Transform rPose = rMercury.GetComponent<Omni.Logical.Transform>();
+                Omni.Logical.Vector3 syntheticPosition = rPose.LocalPosition;
+                Omni.Logical.Quaternion syntheticRotation = rPose.LocalRotation;
+                Omni.Logical.Vector3 syntheticScale = rPose.LocalScale;
                 Vector3 syntheticNativePosition = rMercury.localPosition;
                 Vector3 syntheticNativeScale = rMercury.localScale;
 
@@ -474,56 +474,56 @@ namespace Omni.Editor.Manager.Tests
                 Scene u = sceneScope.Open(
                     Directory + "/S08U_ExactMercuryPosition.unity");
                 Transform uMercury = FindTransformInScene(u, "Mercury");
-                LogicalTransform uLogical = uMercury.GetComponent<LogicalTransform>();
-                Assert.That(uLogical.LocalPosition, Is.EqualTo(exactPosition));
-                Assert.That(uLogical.LocalRotation, Is.EqualTo(syntheticRotation));
-                Assert.That(uLogical.LocalScale, Is.EqualTo(syntheticScale));
+                Omni.Logical.Transform uPose = uMercury.GetComponent<Omni.Logical.Transform>();
+                Assert.That(uPose.LocalPosition, Is.EqualTo(exactPosition));
+                Assert.That(uPose.LocalRotation, Is.EqualTo(syntheticRotation));
+                Assert.That(uPose.LocalScale, Is.EqualTo(syntheticScale));
                 Assert.That(uMercury.GetComponents<Collider>(), Is.Not.Empty);
 
                 Scene v = sceneScope.Open(
                     Directory + "/S08V_ExactMercuryRotationScale.unity");
                 Transform vMercury = FindTransformInScene(v, "Mercury");
-                LogicalTransform vLogical = vMercury.GetComponent<LogicalTransform>();
-                Assert.That(vLogical.LocalPosition, Is.EqualTo(syntheticPosition));
-                Assert.That(vLogical.LocalRotation, Is.EqualTo(exactRotation));
-                Assert.That(vLogical.LocalScale, Is.EqualTo(exactScale));
+                Omni.Logical.Transform vPose = vMercury.GetComponent<Omni.Logical.Transform>();
+                Assert.That(vPose.LocalPosition, Is.EqualTo(syntheticPosition));
+                Assert.That(vPose.LocalRotation, Is.EqualTo(exactRotation));
+                Assert.That(vPose.LocalScale, Is.EqualTo(exactScale));
                 Assert.That(vMercury.GetComponents<Collider>(), Is.Not.Empty);
 
                 Scene w = sceneScope.Open(
                     Directory + "/S08W_ExactMercuryPositionRotation.unity");
                 Transform wMercury = FindTransformInScene(w, "Mercury");
-                LogicalTransform wLogical = wMercury.GetComponent<LogicalTransform>();
-                Assert.That(wLogical.LocalPosition, Is.EqualTo(exactPosition));
-                Assert.That(wLogical.LocalRotation, Is.EqualTo(exactRotation));
-                Assert.That(wLogical.LocalScale, Is.EqualTo(syntheticScale));
+                Omni.Logical.Transform wPose = wMercury.GetComponent<Omni.Logical.Transform>();
+                Assert.That(wPose.LocalPosition, Is.EqualTo(exactPosition));
+                Assert.That(wPose.LocalRotation, Is.EqualTo(exactRotation));
+                Assert.That(wPose.LocalScale, Is.EqualTo(syntheticScale));
                 Assert.That(wMercury.GetComponents<Collider>(), Is.Not.Empty);
 
                 Scene x1 = sceneScope.Open(
                     Directory + "/S08X1_ExactMercuryPositionScale.unity");
                 Transform x1Mercury = FindTransformInScene(x1, "Mercury");
-                LogicalTransform x1Logical = x1Mercury.GetComponent<LogicalTransform>();
-                Assert.That(x1Logical.LocalPosition, Is.EqualTo(exactPosition));
-                Assert.That(x1Logical.LocalRotation, Is.EqualTo(syntheticRotation));
-                Assert.That(x1Logical.LocalScale, Is.EqualTo(exactScale));
+                Omni.Logical.Transform x1Pose = x1Mercury.GetComponent<Omni.Logical.Transform>();
+                Assert.That(x1Pose.LocalPosition, Is.EqualTo(exactPosition));
+                Assert.That(x1Pose.LocalRotation, Is.EqualTo(syntheticRotation));
+                Assert.That(x1Pose.LocalScale, Is.EqualTo(exactScale));
                 Assert.That(x1Mercury.GetComponents<Collider>(), Is.Not.Empty);
 
                 Scene y1 = sceneScope.Open(
                     Directory + "/S08Y1_LogicalExactNativeSynthetic.unity");
                 Transform y1Mercury = FindTransformInScene(y1, "Mercury");
-                LogicalTransform y1Logical = y1Mercury.GetComponent<LogicalTransform>();
-                Assert.That(y1Logical.enabled, Is.False);
-                Assert.That(y1Logical.LocalPosition, Is.EqualTo(exactPosition));
-                Assert.That(y1Logical.LocalScale, Is.EqualTo(exactScale));
+                Omni.Logical.Transform y1Pose = y1Mercury.GetComponent<Omni.Logical.Transform>();
+                Assert.That(y1Pose.enabled, Is.False);
+                Assert.That(y1Pose.LocalPosition, Is.EqualTo(exactPosition));
+                Assert.That(y1Pose.LocalScale, Is.EqualTo(exactScale));
                 Assert.That(y1Mercury.localPosition, Is.EqualTo(syntheticNativePosition));
                 Assert.That(y1Mercury.localScale, Is.EqualTo(syntheticNativeScale));
 
                 Scene z1 = sceneScope.Open(
                     Directory + "/S08Z1_LogicalSyntheticNativeExact.unity");
                 Transform z1Mercury = FindTransformInScene(z1, "Mercury");
-                LogicalTransform z1Logical = z1Mercury.GetComponent<LogicalTransform>();
-                Assert.That(z1Logical.enabled, Is.False);
-                Assert.That(z1Logical.LocalPosition, Is.EqualTo(syntheticPosition));
-                Assert.That(z1Logical.LocalScale, Is.EqualTo(syntheticScale));
+                Omni.Logical.Transform z1Pose = z1Mercury.GetComponent<Omni.Logical.Transform>();
+                Assert.That(z1Pose.enabled, Is.False);
+                Assert.That(z1Pose.LocalPosition, Is.EqualTo(syntheticPosition));
+                Assert.That(z1Pose.LocalScale, Is.EqualTo(syntheticScale));
                 Assert.That(z1Mercury.localPosition, Is.EqualTo(exactNativePosition));
                 Assert.That(z1Mercury.localScale, Is.EqualTo(exactNativeScale));
             }

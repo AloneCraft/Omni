@@ -108,7 +108,7 @@ namespace Omni.Editor.Overlay
             m_Modifiers = modifiers;
             float distance = Vector2.Distance(m_Start, m_Current);
             m_MarqueeThresholdExceeded |=
-                distance > LogicalLinearReferenceMeshRenderer.MarqueeMinDragDistance;
+                distance > Omni.Logical.LinearReferenceMeshRenderer.MarqueeMinDragDistance;
             return distance;
         }
 
@@ -119,7 +119,7 @@ namespace Omni.Editor.Overlay
         internal bool Complete(Vector2 end, EventModifiers modifiers)
         {
             Update(end, modifiers);
-            bool marquee = LogicalLinearReferenceMeshRenderer
+            bool marquee = Omni.Logical.LinearReferenceMeshRenderer
                 .ResolveSelfCenteredMarqueeForTesting(
                     m_MarqueeThresholdExceeded,
                     m_Start,
@@ -306,7 +306,7 @@ namespace Omni.Editor.Overlay
                     float distance = m_Gesture.Update(
                         currentEvent.mousePosition,
                         currentEvent.modifiers);
-                    LogicalLinearReferenceMeshRenderer.RecordPanelPointerDragDiagnostic(
+                    Omni.Logical.LinearReferenceMeshRenderer.RecordPanelPointerDragDiagnostic(
                         m_Gesture.Current,
                         distance);
                     return true;
@@ -318,7 +318,7 @@ namespace Omni.Editor.Overlay
                     bool marquee = m_Gesture.Complete(
                         currentEvent.mousePosition,
                         currentEvent.modifiers);
-                    LogicalLinearReferenceMeshRenderer.RecordPanelPointerUpDiagnostic(marquee);
+                    Omni.Logical.LinearReferenceMeshRenderer.RecordPanelPointerUpDiagnostic(marquee);
                     ReleasePointerCapture(pointerId);
                     m_SceneView.Repaint();
                     return true;
@@ -361,7 +361,7 @@ namespace Omni.Editor.Overlay
             internal void CancelIfModeUnavailable(OmniViewState state)
             {
                 PanelPickingRoute currentRoute =
-                    LogicalLinearReferenceMeshRenderer.ResolvePanelPickingRoute(
+                    Omni.Logical.LinearReferenceMeshRenderer.ResolvePanelPickingRoute(
                         m_SceneView,
                         state);
                 bool activeRouteMatches =
@@ -407,10 +407,10 @@ namespace Omni.Editor.Overlay
                     ? OmniViewStateRegistry.GetOrCreate(m_SceneView)
                     : null;
                 PanelPickingRoute route =
-                    LogicalLinearReferenceMeshRenderer.ResolvePanelPickingRoute(
+                    Omni.Logical.LinearReferenceMeshRenderer.ResolvePanelPickingRoute(
                         m_SceneView,
                         state);
-                LogicalLinearReferenceMeshRenderer.ResolvePanelPickingLayout(
+                Omni.Logical.LinearReferenceMeshRenderer.ResolvePanelPickingLayout(
                     m_SceneView,
                     route,
                     out int pickingControl,
@@ -419,18 +419,18 @@ namespace Omni.Editor.Overlay
                     out bool cachedCaptureEligible,
                     out int cachedNearestControl);
                 bool alreadyOwned = m_Gesture.OwnsPointer ||
-                    LogicalLinearReferenceMeshRenderer.IsPickingControlOwned(
+                    Omni.Logical.LinearReferenceMeshRenderer.IsPickingControlOwned(
                         route,
                         m_SceneView);
                 int hotControl = GUIUtility.hotControl;
                 int nearestControl =
-                    LogicalLinearReferenceMeshRenderer.ResolvePanelPointerNearestForTesting(
+                    Omni.Logical.LinearReferenceMeshRenderer.ResolvePanelPointerNearestForTesting(
                         cachedLayoutMatches,
                         cachedCaptureEligible,
                         cachedNearestControl,
                         HandleUtility.nearestControl);
                 bool shouldCapture =
-                    LogicalLinearReferenceMeshRenderer.ShouldCapturePanelPointerForTesting(
+                    Omni.Logical.LinearReferenceMeshRenderer.ShouldCapturePanelPointerForTesting(
                         pointerEvent?.button ?? -1,
                         pointerEvent?.altKey ?? false,
                         targetIsSceneCanvas,
@@ -440,7 +440,7 @@ namespace Omni.Editor.Overlay
                         hotControl,
                         pickingControl,
                         nearestControl);
-                LogicalLinearReferenceMeshRenderer.RecordPanelPointerEvaluationDiagnostic(
+                Omni.Logical.LinearReferenceMeshRenderer.RecordPanelPointerEvaluationDiagnostic(
                     DescribeTarget(
                         pointerEvent?.target as VisualElement,
                         m_SceneView?.rootVisualElement),
@@ -467,7 +467,7 @@ namespace Omni.Editor.Overlay
                     BuildModifiers(pointerEvent),
                     route);
                 m_CaptureTarget.CapturePointer(m_Gesture.PointerId);
-                LogicalLinearReferenceMeshRenderer.RecordPanelPointerDownDiagnostic(start);
+                Omni.Logical.LinearReferenceMeshRenderer.RecordPanelPointerDownDiagnostic(start);
 
                 Consume(pointerEvent);
             }
@@ -484,7 +484,7 @@ namespace Omni.Editor.Overlay
                 float distance = m_Gesture.Update(
                     current,
                     BuildModifiers(pointerEvent));
-                LogicalLinearReferenceMeshRenderer.RecordPanelPointerDragDiagnostic(
+                Omni.Logical.LinearReferenceMeshRenderer.RecordPanelPointerDragDiagnostic(
                     m_Gesture.Current,
                     distance);
                 m_SceneView.Repaint();
@@ -504,7 +504,7 @@ namespace Omni.Editor.Overlay
                 bool marquee = m_Gesture.Complete(
                     end,
                     BuildModifiers(pointerEvent));
-                LogicalLinearReferenceMeshRenderer.RecordPanelPointerUpDiagnostic(marquee);
+                Omni.Logical.LinearReferenceMeshRenderer.RecordPanelPointerUpDiagnostic(marquee);
 
                 ReleasePointerCapture(pointerId);
                 m_SceneView.Repaint();

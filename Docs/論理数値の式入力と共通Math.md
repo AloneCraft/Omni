@@ -1,11 +1,11 @@
 # 論理数値の式入力と共通Math
 
-Runtimeの公開名は `Omni.Logic.Math`。数値表現は従来の `Omni.Core.LogicalScalar` を維持する。
-`using LogicMath = Omni.Logic.Math;` で `System.Math` との衝突を避けられる。
+Runtimeの公開名は `Omni.Logical.Math`。数値表現は従来の `Omni.Logical.Scalar` を維持する。
+`using LogicMath = Omni.Logical.Math;` で `System.Math` との衝突を避けられる。
 
 ## 入力
 
-`LogicalScalarFieldDrawer` を使うInspector欄は `1/1024`、`2^-30`、`(1+3)/8`、
+`Omni.Logical.ScalarFieldDrawer` を使うInspector欄は `1/1024`、`2^-30`、`(1+3)/8`、
 `sqrt(2)`、`abs(-1e-9)`、`min(1e-9,1/1024)`、`clamp(2^-30,1e-12,1)`、
 `pi/180`、`floor(3.5)` を受け付ける。名前は大文字小文字を区別しない。
 `^` は右結合。`-2^2=-4`、`(-2)^2=4`。指数は整数に限る。
@@ -30,9 +30,9 @@ Enterまたはフォーカス移動で評価し、成功時は数値表示に戻
 - `DivideRounded` は拡張整数の商・余りから最近接偶数へ丸め、誤差は最大半量子。
 - `Sqrt` は固定長整数Newton法と根の中点比較で最近接偶数へ丸める。0は成功する。
 - `PowInteger` は符号付き `long` 指数の二分累乗。負指数では最初に逆数を最近接偶数へ丸める。
-  各乗算は既存 `LogicalScalar.TryMultiply` の丸めを使うため、合成結果に半量子保証はない。
+  各乗算は既存 `Omni.Logical.Scalar.TryMultiply` の丸めを使うため、合成結果に半量子保証はない。
   `long.MinValue` を符号付き反転せず扱い、中間オーバーフローは失敗する。
-- `Lerp` は既存 `LogicalScalar.TryLerp` の契約を使う。補間率は0〜1。
+- `Lerp` は既存 `Omni.Logical.Scalar.TryLerp` の契約を使う。補間率は0〜1。
 - 定数はEditorコード生成時に96 guard bitsを加えた整数計算から現在のQ形式へ最近接偶数丸めする。
   Playerは生成済みRaw limbを構築するだけで、定数計算も `float` / `double` 変換も行わない。
 
@@ -53,8 +53,8 @@ Rawの約4倍のbit幅を `BigInteger` が暗黙に確保していた。これ�
 
 ## 移行
 
-接近倍率の整数べき乗、`OmniApproachDriver` / `LogicalRenderPose` の単純Abs、
-`LogicalAffineMath` の平方根、境界グリッドの丸め除算・平方根を共通化した。
+接近倍率の整数べき乗、`OmniApproachDriver` / `Omni.Logical.RenderPose` の単純Abs、
+`Omni.Logical.AffineMath` の平方根、境界グリッドの丸め除算・平方根を共通化した。
 接近倍率の正数制約とグリッド境界内へ収める補正は呼出側に残す。
 Runtime側の精度要件検証クラスはEditorへ移し、Player assemblyから不要なEditor検証依存を除いた。
 
@@ -68,7 +68,7 @@ managed fallbackはportable分割乗算を使う。CPU種類をOS用 `#if` で�
 512/508、512/509の10構成が成功した。各構成で2,117〜2,242件を独立BigInteger参照値と比較し、
 managed core演算100回の割当は全構成0 byteだった。
 
-Unity Editor回帰はMath、式入力、LogicalScalar、行列分解、描画姿勢、接近操作、境界グリッド、
+Unity Editor回帰はMath、式入力、Omni.Logical.Scalar、行列分解、描画姿勢、接近操作、境界グリッド、
 境界Shader契約を合わせて223件成功、失敗0、skip 0。
 Burst function pointerの100回中央値は除算約0.330 ms、平方根約1.155 ms、割当0 byte。
 旧BigInteger基準の除算約0.8 ms、平方根約2.2 msを下回った。

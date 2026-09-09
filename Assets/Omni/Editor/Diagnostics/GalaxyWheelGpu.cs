@@ -4,7 +4,6 @@ using System.IO;
 using Omni.BatchRendering;
 using Omni.Core;
 using Omni.Editor.Overlay;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using UnityEditor;
@@ -56,12 +55,12 @@ namespace Omni.Editor.Diagnostics
         private static bool s_RestoreNavigatorOverlayVisible;
         private static GameObject s_Moon;
         private static MeshRenderer[] s_MoonRenderers;
-        private static LogicalPosition3 s_RestoreCameraPosition;
+        private static Omni.Logical.Position3 s_RestoreCameraPosition;
         private static Quaternion s_RestoreCameraRotation;
-        private static LogicalPosition3 s_BeforeCameraPosition;
-        private static LogicalPosition3 s_AfterCameraPosition;
-        private static LogicalPosition3 s_TargetPosition;
-        private static LogicalScalar s_TargetRadius;
+        private static Omni.Logical.Position3 s_BeforeCameraPosition;
+        private static Omni.Logical.Position3 s_AfterCameraPosition;
+        private static Omni.Logical.Position3 s_TargetPosition;
+        private static Omni.Logical.Scalar s_TargetRadius;
         private static float s_RestoreSceneViewSize;
         private static float s_BeforeApparentSize;
         private static float s_AfterApparentSize;
@@ -134,7 +133,7 @@ namespace Omni.Editor.Diagnostics
 
             MeshRenderer[] renderers = moon.GetComponentsInChildren<MeshRenderer>(false);
             bool hasFocus = OmniApproachDriver.TryResolveApproachFocus(
-                moon, out LogicalPosition3 target, out LogicalScalar radius);
+                moon, out Omni.Logical.Position3 target, out Omni.Logical.Scalar radius);
             // Domain Reload直後の最初のEditor updateでも、検証開始前に保留再構築を消化します。
             RadialSceneBatchRendererService.ProcessPendingChanges();
             bool brgActive = RadialSceneBatchRendererService.IsActive;
@@ -148,8 +147,8 @@ namespace Omni.Editor.Diagnostics
                     $"brgActive={brgActive}.");
             }
 
-            if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 restorePosition))
+            if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 restorePosition))
             {
                 throw new InvalidOperationException(
                     "Could not read the current logical Scene View camera position.");
@@ -173,7 +172,7 @@ namespace Omni.Editor.Diagnostics
             s_RestoreCameraPosition = restorePosition;
             s_RestoreCameraRotation = sceneView.rotation;
             s_RestoreSceneViewSize = sceneView.size;
-            if (!SceneViewLogicalViewportController.ResetFocusFrameCycleForTesting(sceneView))
+            if (!Omni.Logical.SceneViewViewportController.ResetFocusFrameCycleForTesting(sceneView))
             {
                 ClearState();
                 throw new InvalidOperationException(
@@ -309,8 +308,8 @@ namespace Omni.Editor.Diagnostics
             if (clickRevisionAfter <= clickRevisionBefore ||
                 !ReferenceEquals(clickedMoon, s_Moon))
             {
-                SceneViewLogicalRenderContext context =
-                    SceneViewLogicalViewportController.GetLastRenderedContext(s_SceneView.camera);
+                Omni.Logical.SceneViewRenderContext context =
+                    Omni.Logical.SceneViewViewportController.GetLastRenderedContext(s_SceneView.camera);
                 OmniSelfCenteredRadialGpuPicker.PickResult picker =
                     OmniSelfCenteredRadialGpuPicker.TryPickDetailed(
                         s_SceneView, in context, guiPosition);
@@ -352,7 +351,7 @@ namespace Omni.Editor.Diagnostics
                     $"mouseUpUsed={mouseUpUsed}, " +
                     $"clickRevision={clickRevisionBefore}->{clickRevisionAfter}, " +
                     $"selected={selected?.name ?? "<none>"}, " +
-                    $"control={LogicalLinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic}, " +
+                    $"control={(Omni.Logical.LinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic)}, " +
                     $"selectedPath={GetHierarchyPath(selected?.transform)}, " +
                     $"projectedPath={GetHierarchyPath(s_Moon?.transform)}, " +
                     $"pickerStatus={picker.Status}, stage={picker.FailureStage}, " +
@@ -519,7 +518,7 @@ namespace Omni.Editor.Diagnostics
             {
                 Vector2 beforeCentre = Vector2.zero;
                 bool cameraValid =
-                    SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                         s_SceneView, out s_BeforeCameraPosition) &&
                     TryMeasureApparentSize(out s_BeforeApparentSize, out beforeCentre) &&
                     IsInsideViewport(beforeCentre);
@@ -575,7 +574,7 @@ namespace Omni.Editor.Diagnostics
             {
                 Vector2 afterCentre = Vector2.zero;
                 bool cameraValid =
-                    SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                         s_SceneView, out s_AfterCameraPosition) &&
                     TryMeasureApparentSize(out s_AfterApparentSize, out afterCentre) &&
                     IsInsideViewport(afterCentre);
@@ -618,11 +617,11 @@ namespace Omni.Editor.Diagnostics
                     return;
                 }
 
-                if (!LogicalPosition3.TryDifference(
+                if (!Omni.Logical.Position3.TryDifference(
                         s_BeforeCameraPosition,
                         s_AfterCameraPosition,
-                        out LogicalVector3 movement) ||
-                    !LogicalVector3.TryLength(movement, out LogicalScalar movementLength) ||
+                        out Omni.Logical.Vector3 movement) ||
+                    !Omni.Logical.Vector3.TryLength(movement, out Omni.Logical.Scalar movementLength) ||
                     movementLength.IsZero ||
                     s_BeforeApparentSize < MinimumApparentSizePixels ||
                     s_AfterApparentSize <
@@ -675,14 +674,14 @@ namespace Omni.Editor.Diagnostics
             {
                 Vector2 backoffCentre = Vector2.zero;
                 bool backoffValid =
-                    SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                        s_SceneView, out LogicalPosition3 backoffPosition) &&
-                    LogicalPosition3.TryDifference(
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                        s_SceneView, out Omni.Logical.Position3 backoffPosition) &&
+                    Omni.Logical.Position3.TryDifference(
                         s_AfterCameraPosition,
                         backoffPosition,
-                        out LogicalVector3 backoffMovement) &&
-                    LogicalVector3.TryLength(
-                        backoffMovement, out LogicalScalar backoffMovementLength) &&
+                        out Omni.Logical.Vector3 backoffMovement) &&
+                    Omni.Logical.Vector3.TryLength(
+                        backoffMovement, out Omni.Logical.Scalar backoffMovementLength) &&
                     !backoffMovementLength.IsZero &&
                     TryMeasureApparentSize(
                         out s_BackoffApparentSize, out backoffCentre) &&
@@ -929,7 +928,7 @@ namespace Omni.Editor.Diagnostics
                         $"keyboardControl={GUIUtility.keyboardControl}, hotControl={GUIUtility.hotControl}, " +
                         $"editingText={EditorGUIUtility.editingTextField}, focused={focused}, " +
                         $"focusInvariant={invariant}, " +
-                        $"event={SceneViewLogicalViewportController.LastFocusKeyDiagnostic}.");
+                        $"event={(Omni.Logical.SceneViewViewportController.LastFocusKeyDiagnostic)}.");
                     return;
                 }
 
@@ -1074,25 +1073,25 @@ namespace Omni.Editor.Diagnostics
                 !OmniNavigationProjection.TryProject(
                     s_SceneView, state, s_TargetPosition,
                     out Vector3 _, out centre, out float depth) || depth <= 0.0f ||
-                !LogicalScalar.TryNegate(s_TargetRadius, out LogicalScalar negativeRadius))
+                !Omni.Logical.Scalar.TryNegate(s_TargetRadius, out Omni.Logical.Scalar negativeRadius))
             {
                 return false;
             }
 
-            LogicalVector3[] offsets =
+            Omni.Logical.Vector3[] offsets =
             {
-                new(s_TargetRadius, LogicalScalar.Zero, LogicalScalar.Zero),
-                new(negativeRadius, LogicalScalar.Zero, LogicalScalar.Zero),
-                new(LogicalScalar.Zero, s_TargetRadius, LogicalScalar.Zero),
-                new(LogicalScalar.Zero, negativeRadius, LogicalScalar.Zero),
-                new(LogicalScalar.Zero, LogicalScalar.Zero, s_TargetRadius),
-                new(LogicalScalar.Zero, LogicalScalar.Zero, negativeRadius),
+                new(s_TargetRadius, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero),
+                new(negativeRadius, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero),
+                new(Omni.Logical.Scalar.Zero, s_TargetRadius, Omni.Logical.Scalar.Zero),
+                new(Omni.Logical.Scalar.Zero, negativeRadius, Omni.Logical.Scalar.Zero),
+                new(Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero, s_TargetRadius),
+                new(Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero, negativeRadius),
             };
             Vector2[] projected = new Vector2[offsets.Length];
             for (int i = 0; i < offsets.Length; i++)
             {
-                if (!LogicalPosition3.TryAdd(
-                        s_TargetPosition, offsets[i], out LogicalPosition3 point) ||
+                if (!Omni.Logical.Position3.TryAdd(
+                        s_TargetPosition, offsets[i], out Omni.Logical.Position3 point) ||
                     !OmniNavigationProjection.TryProject(
                         s_SceneView, state, point,
                         out Vector3 _, out projected[i], out float pointDepth) ||
@@ -1179,8 +1178,8 @@ namespace Omni.Editor.Diagnostics
         {
             ratio = 0.0;
             failure = null;
-            SceneViewLogicalRenderContext context =
-                SceneViewLogicalViewportController.GetLastRenderedContext(s_SceneView.camera);
+            Omni.Logical.SceneViewRenderContext context =
+                Omni.Logical.SceneViewViewportController.GetLastRenderedContext(s_SceneView.camera);
             var hits = new System.Collections.Generic.List<GameObject>();
             OmniSelfCenteredRadialGpuPicker.PickStatus pickStatus =
                 OmniSelfCenteredRadialGpuPicker.TryPickRect(
@@ -1450,7 +1449,7 @@ namespace Omni.Editor.Diagnostics
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
                     s_SceneView, s_RestoreNavigatorOverlayVisible);
                 s_SceneView.size = s_RestoreSceneViewSize;
-                SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                Omni.Logical.SceneViewViewportController.TryMoveCamera(
                     s_SceneView,
                     s_RestoreCameraPosition,
                     s_RestoreCameraRotation);

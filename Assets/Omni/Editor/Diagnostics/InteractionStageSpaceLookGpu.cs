@@ -6,7 +6,6 @@ using System.Runtime.InteropServices;
 using Omni.BatchRendering;
 using Omni.Core;
 using Omni.Editor.Overlay;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using UnityEditor;
@@ -155,19 +154,19 @@ namespace Omni.Editor.Diagnostics
         private static int s_AfterTargetPixels;
         private static bool s_ExternalInputSucceeded;
         private static string s_ExternalInputEvidence;
-        private static LogicalPosition3 s_StartEye;
+        private static Omni.Logical.Position3 s_StartEye;
         private static Quaternion s_StartRotation;
-        private static SceneViewLogicalViewportController.ViewportStateSnapshot s_StartSnapshot;
+        private static Omni.Logical.SceneViewViewportController.ViewportStateSnapshot s_StartSnapshot;
         private static Quaternion s_PostInputRotation;
-        private static LogicalPosition3 s_PostInputEye;
-        private static SceneViewLogicalViewportController.ViewportStateSnapshot s_PostInputSnapshot;
+        private static Omni.Logical.Position3 s_PostInputEye;
+        private static Omni.Logical.SceneViewViewportController.ViewportStateSnapshot s_PostInputSnapshot;
         private static bool s_HasPostInputState;
         private static string s_SceneName;
         private static SpaceLookScenario s_Scenario;
         private static string s_SetupTrace;
 
         private static GameObject s_RestoreSelection;
-        private static LogicalPosition3 s_RestoreEye;
+        private static Omni.Logical.Position3 s_RestoreEye;
         private static bool s_HasRestoreEye;
         private static Quaternion s_RestoreRotation;
         private static float s_RestoreSize;
@@ -355,12 +354,12 @@ namespace Omni.Editor.Diagnostics
             s_StartRotation = Quaternion.identity;
             s_StartSnapshot = default;
             s_PostInputRotation = Quaternion.identity;
-            s_PostInputEye = LogicalPosition3.Zero;
+            s_PostInputEye = Omni.Logical.Position3.Zero;
             s_PostInputSnapshot = default;
             s_HasPostInputState = false;
             s_SetupTrace = string.Empty;
             s_RestoreSelection = Selection.activeGameObject;
-            s_HasRestoreEye = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+            s_HasRestoreEye = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                 sceneView, out s_RestoreEye);
             s_RestoreRotation = sceneView.rotation;
             s_RestoreSize = sceneView.size;
@@ -427,11 +426,11 @@ namespace Omni.Editor.Diagnostics
                 sceneView.orthographic = false;
                 sceneView.size = 6.0f;
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, true);
-                if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                        sceneView, out LogicalPosition3 initialEye) ||
-                    !SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                        sceneView, out Omni.Logical.Position3 initialEye) ||
+                    !Omni.Logical.SceneViewViewportController.TryMoveCamera(
                         sceneView, initialEye, s_Scenario.StartRotation) ||
-                    !SceneViewLogicalViewportController.ResetFocusFrameCycleForTesting(
+                    !Omni.Logical.SceneViewViewportController.ResetFocusFrameCycleForTesting(
                         sceneView))
                 {
                     throw new InvalidOperationException(
@@ -614,9 +613,9 @@ namespace Omni.Editor.Diagnostics
 
                         if (before)
                         {
-                            if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                            if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                                     s_SceneView, out s_StartEye) ||
-                                !SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                                !Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                                     s_SceneView, out s_StartSnapshot))
                             {
                                 Finish(
@@ -749,8 +748,8 @@ namespace Omni.Editor.Diagnostics
         private static bool TryFocusTarget(out string error)
         {
             Selection.activeGameObject = s_Target;
-            if (!SceneViewLogicalViewportController.FocusSelection(s_SceneView) ||
-                !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+            if (!Omni.Logical.SceneViewViewportController.FocusSelection(s_SceneView) ||
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                     s_SceneView, out s_StartEye))
             {
                 error =
@@ -904,9 +903,9 @@ namespace Omni.Editor.Diagnostics
 
         private static void RecordPostInputState()
         {
-            if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+            if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                     s_SceneView, out s_PostInputEye) ||
-                !SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                !Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                     s_SceneView, out s_PostInputSnapshot))
             {
                 Finish(
@@ -968,12 +967,12 @@ namespace Omni.Editor.Diagnostics
                 hasDriverDiagnostics && driver.HasLastAppliedRotation
                     ? Quaternion.Angle(actual, driver.LastAppliedRotation)
                     : float.PositiveInfinity;
-            bool eyeAvailable = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                s_SceneView, out LogicalPosition3 actualEye);
+            bool eyeAvailable = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                s_SceneView, out Omni.Logical.Position3 actualEye);
             bool snapshotAvailable =
-                SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
-                    s_SceneView, out SceneViewLogicalViewportController.ViewportStateSnapshot actualSnapshot);
-            LogicalPosition3 expectedEye = hasDriverDiagnostics
+                Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
+                    s_SceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot actualSnapshot);
+            Omni.Logical.Position3 expectedEye = hasDriverDiagnostics
                 ? driver.StartEye
                 : s_StartEye;
             bool requiresEyeTranslation = orthographic ||
@@ -994,12 +993,12 @@ namespace Omni.Editor.Diagnostics
                 actualEye.Equals(s_PostInputEye);
             bool recordedPivotStable = snapshotAvailable &&
                 s_HasPostInputState &&
-                actualSnapshot.LogicalFocusPivot.Equals(
-                    s_PostInputSnapshot.LogicalFocusPivot);
+                actualSnapshot.FocusPivot.Equals(
+                    s_PostInputSnapshot.FocusPivot);
             bool orbitPivotStable = !orthographic ||
                 (snapshotAvailable &&
-                 actualSnapshot.LogicalFocusPivot.Equals(
-                     s_StartSnapshot.LogicalFocusPivot));
+                 actualSnapshot.FocusPivot.Equals(
+                     s_StartSnapshot.FocusPivot));
             Vector2 gpuShift = s_AfterTargetCentre - s_BeforeTargetCentre;
             string driverDeltaDiagnostic = "driver-diagnostics-unavailable";
             bool driverDeltaValid = hasDriverDiagnostics &&
@@ -1123,25 +1122,25 @@ namespace Omni.Editor.Diagnostics
             bool hasDriverDiagnostics = OmniSpaceLookDriver.TryGetLastDiagnostics(
                 s_SceneView,
                 out OmniSpaceLookDriver.SpaceLookDiagnostics driver);
-            bool eyeAvailable = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                s_SceneView, out LogicalPosition3 actualEye);
+            bool eyeAvailable = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                s_SceneView, out Omni.Logical.Position3 actualEye);
             bool snapshotAvailable =
-                SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
-                    s_SceneView, out SceneViewLogicalViewportController.ViewportStateSnapshot actualSnapshot);
+                Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
+                    s_SceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot actualSnapshot);
             float rotationChange = Quaternion.Angle(s_StartRotation, actualRotation);
             float recordedRotationDrift = s_HasPostInputState
                 ? Quaternion.Angle(s_PostInputRotation, actualRotation)
                 : float.PositiveInfinity;
             bool eyeChanged = eyeAvailable && !actualEye.Equals(s_StartEye);
             bool pivotChanged = snapshotAvailable &&
-                !actualSnapshot.LogicalFocusPivot.Equals(s_StartSnapshot.LogicalFocusPivot);
+                !actualSnapshot.FocusPivot.Equals(s_StartSnapshot.FocusPivot);
             bool recordedEyeStable = eyeAvailable &&
                 s_HasPostInputState &&
                 actualEye.Equals(s_PostInputEye);
             bool recordedPivotStable = snapshotAvailable &&
                 s_HasPostInputState &&
-                actualSnapshot.LogicalFocusPivot.Equals(
-                    s_PostInputSnapshot.LogicalFocusPivot);
+                actualSnapshot.FocusPivot.Equals(
+                    s_PostInputSnapshot.FocusPivot);
             Vector2 gpuShift = s_AfterTargetCentre - s_BeforeTargetCentre;
             bool gpuShiftValid = TryValidateNativePanGpuShift(
                 gpuShift,
@@ -1484,8 +1483,8 @@ namespace Omni.Editor.Diagnostics
                         string.Equals(renderer.gameObject.name, "Cube", StringComparison.Ordinal) &&
                         OmniApproachDriver.TryResolveApproachFocus(
                             renderer.gameObject,
-                            out LogicalPosition3 _,
-                            out LogicalScalar _))
+                            out Omni.Logical.Position3 _,
+                            out Omni.Logical.Scalar _))
                     {
                         return renderer.gameObject;
                     }
@@ -1567,8 +1566,8 @@ namespace Omni.Editor.Diagnostics
             centre = Vector2.zero;
             pixelCount = 0;
             diagnostic = "radial-target-mask-unavailable";
-            SceneViewLogicalRenderContext context =
-                SceneViewLogicalViewportController.GetLastRenderedContext(s_SceneView.camera);
+            Omni.Logical.SceneViewRenderContext context =
+                Omni.Logical.SceneViewViewportController.GetLastRenderedContext(s_SceneView.camera);
             var hits = new List<GameObject>();
             var fullViewport = new Rect(
                 0.0f,
@@ -1821,14 +1820,14 @@ namespace Omni.Editor.Diagnostics
                         s_SceneView, s_RestoreNavigatorVisible);
                     if (s_HasRestoreEye)
                     {
-                        SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
                             s_SceneView, s_RestoreEye, s_RestoreRotation);
                     }
                     else
                     {
                         s_SceneView.rotation = s_RestoreRotation;
                     }
-                    SceneViewLogicalViewportController.ResetFocusFrameCycleForTesting(
+                    Omni.Logical.SceneViewViewportController.ResetFocusFrameCycleForTesting(
                         s_SceneView);
                     s_SceneView.Repaint();
                 }

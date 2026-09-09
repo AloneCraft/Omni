@@ -1,7 +1,9 @@
 {
     "name": "Omni.Saturn.Core",
     "rootNamespace": "Omni.Saturn",
-    "references": [],
+    "references": [
+        "Radial.Runtime"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

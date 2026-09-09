@@ -1,6 +1,6 @@
+using Omni.Editor.Viewport;
 using System.Collections;
 using Omni.Editor.State;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.Overlay;
 using Omni;
 using UnityEditor;
@@ -21,8 +21,8 @@ namespace Omni.Editor.SceneViewRadial
         static RadialGlobalEditorDriver()
         {
             RadialGlobalRenderSystem.SceneViewDriverProvider = ResolveDriver;
-            RadialGlobalRenderSystem.SceneViewLogicalContextProvider =
-                SceneViewLogicalViewportController.ResolveRenderContext;
+            RadialGlobalRenderSystem.SceneViewContextProvider =
+                Omni.Logical.SceneViewViewportController.ResolveRenderContext;
             RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
                 OmniEditorSpatialBoundary.ResolveProjectionFarRequirement;
         }
@@ -64,7 +64,7 @@ namespace Omni.Editor.SceneViewRadial
 
                 // WarpCameraOverride が無効ならランク付けから解決
                 return RadialWarpSource.Observer(
-                    LogicalWarpCameraSelection.ResolveRadialCamera(state),
+                    Omni.Logical.WarpCameraSelection.ResolveRadialCamera(state),
                     includeUnwarpedCullingVolume: true);
             }
 
@@ -82,11 +82,11 @@ namespace Omni.Editor.SceneViewRadial
             // ただしシェルカリングは Edit モード限定で、Play 中は Game カメラへ譲る）。
             // カーブは LogicalWarpCameraSelection.ResolveSceneViewCurve に一元化されている
             // （グリッド・ステータス表示と同じ判定。以前はここだけ常に既定値を使っていて食い違っていた）。
-            var settings = LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
-            SceneViewLogicalViewportController.UpdateAutomaticLogicalNear(sceneView);
+            var settings = Omni.Logical.WarpCameraSelection.ResolveSceneViewCurve(state);
+            Omni.Logical.SceneViewViewportController.UpdateAutomaticNear(sceneView);
             RadialCamera anchorDriver = RadialGlobalEditorAnchor.Update(
-                camera.transform.position, SceneViewLogicalViewportController.RadialFixedCameraNearClip,
-                settings, state.LogicalNearClip);
+                camera.transform.position, Omni.Logical.SceneViewViewportController.RadialFixedCameraNearClip,
+                settings, state.NearClip);
             return RadialWarpSource.SelfCentered(anchorDriver, allowShellCulling);
         }
         /// <summary>

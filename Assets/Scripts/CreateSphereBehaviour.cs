@@ -50,9 +50,8 @@ public abstract class CreateSphereBehaviour : MonoBehaviour
     /// <summary>Inspector変更やシーン読み込み後にSphere列を再同期します。</summary>
     protected void Regenerate()
     {
-        if (TryRegenerate(out string reason))
+        if (this.TryRegenerateNow(out string reason))
         {
-            m_ConfigurationWarningLogged = false;
             return;
         }
 
@@ -63,6 +62,21 @@ public abstract class CreateSphereBehaviour : MonoBehaviour
 
         m_ConfigurationWarningLogged = true;
         Debug.LogWarning($"{GetType().Name}: {reason}", this);
+    }
+
+    /// <summary>
+    /// Editor移行・テストが、UnityのOnEnable通知タイミングに依存せず現在設定を即時反映します。
+    /// Inspectorボタン用ではなく、再生成の成否を呼び出し側で検証するための入口です。
+    /// </summary>
+    public bool TryRegenerateNow(out string reason)
+    {
+        bool succeeded = TryRegenerate(out reason);
+        if (succeeded)
+        {
+            m_ConfigurationWarningLogged = false;
+        }
+
+        return succeeded;
     }
 
     /// <summary>派生コンポーネント固有のSphere列同期を実行します。</summary>

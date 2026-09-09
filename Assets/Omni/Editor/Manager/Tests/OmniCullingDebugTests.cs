@@ -17,7 +17,7 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
-            OmniCullingDebug.ResetDefaults();
+            Omni.Logical.OmniCullingDebug.ResetDefaults();
             for(int i=this.m_CreatedObjects.Count-1;i>=0;i--)
             {
                 if(this.m_CreatedObjects[i]!=null)
@@ -34,17 +34,17 @@ namespace Omni.Editor.Manager.Tests
         {
             {
                 //既定はOFFで、通常の描画を一切変えないことのテスト
-                Assert.That(OmniCullingDebug.DisableCulling,Is.False);
+                Assert.That(Omni.Logical.OmniCullingDebug.DisableCulling,Is.False);
             }
             {
                 //ONへ切り替えられることのテスト
-                OmniCullingDebug.DisableCulling=true;
-                Assert.That(OmniCullingDebug.DisableCulling,Is.True);
+                Omni.Logical.OmniCullingDebug.DisableCulling=true;
+                Assert.That(Omni.Logical.OmniCullingDebug.DisableCulling,Is.True);
             }
             {
                 //ResetDefaultsでOFFへ戻ることのテスト（切り忘れ対策の最終防波堤）
-                OmniCullingDebug.ResetDefaults();
-                Assert.That(OmniCullingDebug.DisableCulling,Is.False);
+                Omni.Logical.OmniCullingDebug.ResetDefaults();
+                Assert.That(Omni.Logical.OmniCullingDebug.DisableCulling,Is.False);
             }
         }
 
@@ -54,8 +54,8 @@ namespace Omni.Editor.Manager.Tests
             {
                 //全ての層が集計対象になっていることのテスト
                 Assert.That(
-                    OmniCullingDebug.LayerCount,
-                    Is.EqualTo(System.Enum.GetValues(typeof(OmniHideLayer)).Length));
+                    Omni.Logical.OmniCullingDebug.LayerCount,
+                    Is.EqualTo(System.Enum.GetValues(typeof(Omni.Logical.OmniHideLayer)).Length));
             }
         }
 
@@ -65,32 +65,32 @@ namespace Omni.Editor.Manager.Tests
             Renderer renderer=this.CreateRenderer("BeginFrame target");
             {
                 //フレーム境界で蓄積中の集計が確定することのテスト
-                OmniCullingDebug.BeginFrame(1);
-                OmniCullingDebug.NoteHidden(renderer,OmniHideLayer.ShellCulling);
-                Assert.That(OmniCullingDebug.GetLastFrameCount(OmniHideLayer.ShellCulling),Is.EqualTo(0));
+                Omni.Logical.OmniCullingDebug.BeginFrame(1);
+                Omni.Logical.OmniCullingDebug.NoteHidden(renderer,Omni.Logical.OmniHideLayer.ShellCulling);
+                Assert.That(Omni.Logical.OmniCullingDebug.GetLastFrameCount(Omni.Logical.OmniHideLayer.ShellCulling),Is.EqualTo(0));
 
-                OmniCullingDebug.BeginFrame(2);
-                Assert.That(OmniCullingDebug.GetLastFrameCount(OmniHideLayer.ShellCulling),Is.EqualTo(1));
+                Omni.Logical.OmniCullingDebug.BeginFrame(2);
+                Assert.That(Omni.Logical.OmniCullingDebug.GetLastFrameCount(Omni.Logical.OmniHideLayer.ShellCulling),Is.EqualTo(1));
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameLayer(renderer,out OmniHideLayer layer),Is.True);
-                Assert.That(layer,Is.EqualTo(OmniHideLayer.ShellCulling));
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameLayer(renderer,out Omni.Logical.OmniHideLayer layer),Is.True);
+                Assert.That(layer,Is.EqualTo(Omni.Logical.OmniHideLayer.ShellCulling));
             }
             {
                 //同一フレーム内の再呼び出しでは確定し直さないことのテスト
-                OmniCullingDebug.NoteHidden(renderer,OmniHideLayer.EditorBoundary);
-                OmniCullingDebug.BeginFrame(2);
-                Assert.That(OmniCullingDebug.GetPendingCount(OmniHideLayer.EditorBoundary),Is.EqualTo(1));
-                Assert.That(OmniCullingDebug.GetLastFrameCount(OmniHideLayer.ShellCulling),Is.EqualTo(1));
+                Omni.Logical.OmniCullingDebug.NoteHidden(renderer,Omni.Logical.OmniHideLayer.EditorBoundary);
+                Omni.Logical.OmniCullingDebug.BeginFrame(2);
+                Assert.That(Omni.Logical.OmniCullingDebug.GetPendingCount(Omni.Logical.OmniHideLayer.EditorBoundary),Is.EqualTo(1));
+                Assert.That(Omni.Logical.OmniCullingDebug.GetLastFrameCount(Omni.Logical.OmniHideLayer.ShellCulling),Is.EqualTo(1));
             }
             {
                 //何も消さなかったフレームでは件数が0へ戻ることのテスト
                 //（全表示モードをONにした直後に古い件数が残り続けないことを保証する）
-                OmniCullingDebug.BeginFrame(3);
-                OmniCullingDebug.BeginFrame(4);
-                Assert.That(OmniCullingDebug.GetLastFrameCount(OmniHideLayer.ShellCulling),Is.EqualTo(0));
-                Assert.That(OmniCullingDebug.GetLastFrameCount(OmniHideLayer.EditorBoundary),Is.EqualTo(0));
+                Omni.Logical.OmniCullingDebug.BeginFrame(3);
+                Omni.Logical.OmniCullingDebug.BeginFrame(4);
+                Assert.That(Omni.Logical.OmniCullingDebug.GetLastFrameCount(Omni.Logical.OmniHideLayer.ShellCulling),Is.EqualTo(0));
+                Assert.That(Omni.Logical.OmniCullingDebug.GetLastFrameCount(Omni.Logical.OmniHideLayer.EditorBoundary),Is.EqualTo(0));
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameLayer(renderer,out OmniHideLayer _),Is.False);
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameLayer(renderer,out Omni.Logical.OmniHideLayer _),Is.False);
             }
         }
 
@@ -101,32 +101,32 @@ namespace Omni.Editor.Manager.Tests
             Renderer second=this.CreateRenderer("NoteHidden second");
             {
                 //層ごとに件数が分かれることのテスト
-                OmniCullingDebug.BeginFrame(10);
-                OmniCullingDebug.NoteHidden(first,OmniHideLayer.ShellCulling);
-                OmniCullingDebug.NoteHidden(second,OmniHideLayer.FiniteProxy);
-                OmniCullingDebug.BeginFrame(11);
+                Omni.Logical.OmniCullingDebug.BeginFrame(10);
+                Omni.Logical.OmniCullingDebug.NoteHidden(first,Omni.Logical.OmniHideLayer.ShellCulling);
+                Omni.Logical.OmniCullingDebug.NoteHidden(second,Omni.Logical.OmniHideLayer.FiniteProxy);
+                Omni.Logical.OmniCullingDebug.BeginFrame(11);
 
-                Assert.That(OmniCullingDebug.GetLastFrameCount(OmniHideLayer.ShellCulling),Is.EqualTo(1));
-                Assert.That(OmniCullingDebug.GetLastFrameCount(OmniHideLayer.FiniteProxy),Is.EqualTo(1));
-                Assert.That(OmniCullingDebug.GetLastFrameCount(OmniHideLayer.EditorBoundary),Is.EqualTo(0));
+                Assert.That(Omni.Logical.OmniCullingDebug.GetLastFrameCount(Omni.Logical.OmniHideLayer.ShellCulling),Is.EqualTo(1));
+                Assert.That(Omni.Logical.OmniCullingDebug.GetLastFrameCount(Omni.Logical.OmniHideLayer.FiniteProxy),Is.EqualTo(1));
+                Assert.That(Omni.Logical.OmniCullingDebug.GetLastFrameCount(Omni.Logical.OmniHideLayer.EditorBoundary),Is.EqualTo(0));
             }
             {
                 //同一フレームに複数の層が同じRendererを消したら最初の層だけを残すことのテスト
-                OmniCullingDebug.NoteHidden(first,OmniHideLayer.EditorBoundary);
-                OmniCullingDebug.NoteHidden(first,OmniHideLayer.MaterialCompatibility);
-                OmniCullingDebug.BeginFrame(12);
+                Omni.Logical.OmniCullingDebug.NoteHidden(first,Omni.Logical.OmniHideLayer.EditorBoundary);
+                Omni.Logical.OmniCullingDebug.NoteHidden(first,Omni.Logical.OmniHideLayer.MaterialCompatibility);
+                Omni.Logical.OmniCullingDebug.BeginFrame(12);
 
-                Assert.That(OmniCullingDebug.GetLastFrameCount(OmniHideLayer.EditorBoundary),Is.EqualTo(1));
+                Assert.That(Omni.Logical.OmniCullingDebug.GetLastFrameCount(Omni.Logical.OmniHideLayer.EditorBoundary),Is.EqualTo(1));
                 Assert.That(
-                    OmniCullingDebug.GetLastFrameCount(OmniHideLayer.MaterialCompatibility),Is.EqualTo(0));
+                    Omni.Logical.OmniCullingDebug.GetLastFrameCount(Omni.Logical.OmniHideLayer.MaterialCompatibility),Is.EqualTo(0));
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameLayer(first,out OmniHideLayer layer),Is.True);
-                Assert.That(layer,Is.EqualTo(OmniHideLayer.EditorBoundary));
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameLayer(first,out Omni.Logical.OmniHideLayer layer),Is.True);
+                Assert.That(layer,Is.EqualTo(Omni.Logical.OmniHideLayer.EditorBoundary));
             }
             {
                 //nullを渡しても件数が動かないことのテスト
-                OmniCullingDebug.NoteHidden(null,OmniHideLayer.Unsupported);
-                Assert.That(OmniCullingDebug.GetPendingCount(OmniHideLayer.Unsupported),Is.EqualTo(0));
+                Omni.Logical.OmniCullingDebug.NoteHidden(null,Omni.Logical.OmniHideLayer.Unsupported);
+                Assert.That(Omni.Logical.OmniCullingDebug.GetPendingCount(Omni.Logical.OmniHideLayer.Unsupported),Is.EqualTo(0));
             }
         }
 
@@ -139,12 +139,12 @@ namespace Omni.Editor.Manager.Tests
                 //Scene Viewカメラの上書きはendCameraRenderingで解除されるため、
                 //あとからcamera.cullingMatrixを読んでも実際に使われた行列は得られない。
                 Matrix4x4 applied=Matrix4x4.Perspective(60.0f,1.5f,0.5f,1234.0f);
-                OmniCullingDebug.BeginFrame(20);
-                OmniCullingDebug.NoteCullingMatrix(camera,in applied,"第1層（実距離錐台）");
-                OmniCullingDebug.BeginFrame(21);
+                Omni.Logical.OmniCullingDebug.BeginFrame(20);
+                Omni.Logical.OmniCullingDebug.NoteCullingMatrix(camera,in applied,"第1層（実距離錐台）");
+                Omni.Logical.OmniCullingDebug.BeginFrame(21);
 
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameCullingMatrix(
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameCullingMatrix(
                         camera,out Matrix4x4 recorded,out string source),Is.True);
                 Assert.That(recorded,Is.EqualTo(applied));
                 Assert.That(source,Is.EqualTo("第1層（実距離錐台）"));
@@ -153,21 +153,21 @@ namespace Omni.Editor.Manager.Tests
                 //同一フレーム内は最後の適用が残ることのテスト（描画へ効くのも最後の適用）
                 Matrix4x4 first=Matrix4x4.Perspective(60.0f,1.5f,0.5f,1234.0f);
                 Matrix4x4 last=Matrix4x4.Ortho(-1.0f,1.0f,-1.0f,1.0f,0.0f,2.0f);
-                OmniCullingDebug.NoteCullingMatrix(camera,in first,"最初");
-                OmniCullingDebug.NoteCullingMatrix(camera,in last,"最後");
-                OmniCullingDebug.BeginFrame(22);
+                Omni.Logical.OmniCullingDebug.NoteCullingMatrix(camera,in first,"最初");
+                Omni.Logical.OmniCullingDebug.NoteCullingMatrix(camera,in last,"最後");
+                Omni.Logical.OmniCullingDebug.BeginFrame(22);
 
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameCullingMatrix(
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameCullingMatrix(
                         camera,out Matrix4x4 recorded,out string source),Is.True);
                 Assert.That(recorded,Is.EqualTo(last));
                 Assert.That(source,Is.EqualTo("最後"));
             }
             {
                 //記録の無いフレームではfalseになることのテスト
-                OmniCullingDebug.BeginFrame(23);
+                Omni.Logical.OmniCullingDebug.BeginFrame(23);
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameCullingMatrix(
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameCullingMatrix(
                         camera,out Matrix4x4 _,out string _),Is.False);
             }
         }
@@ -178,13 +178,13 @@ namespace Omni.Editor.Manager.Tests
             Camera camera=this.CreateCamera("Culling range camera");
             {
                 //描画near/farと逆写像した実距離が対で読めることのテスト
-                OmniCullingDebug.BeginFrame(30);
-                OmniCullingDebug.NoteCullingRange(camera,0.3f,1000f,0.19f,1.0e18f,false);
-                OmniCullingDebug.BeginFrame(31);
+                Omni.Logical.OmniCullingDebug.BeginFrame(30);
+                Omni.Logical.OmniCullingDebug.NoteCullingRange(camera,0.3f,1000f,0.19f,1.0e18f,false);
+                Omni.Logical.OmniCullingDebug.BeginFrame(31);
 
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameCullingRange(
-                        camera,out OmniCullingRange range),Is.True);
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameCullingRange(
+                        camera,out Omni.Logical.OmniCullingRange range),Is.True);
                 Assert.That(range.RenderNear,Is.EqualTo(0.3f));
                 Assert.That(range.RenderFar,Is.EqualTo(1000f));
                 Assert.That(range.CullNear,Is.EqualTo(0.19f));
@@ -193,37 +193,37 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 //逆写像失敗の事実が残ることのテスト（この場合カリングは原因ではない）
-                OmniCullingDebug.NoteCullingRange(camera,137f,1.0e9f,1.0e-9f,1.0e30f,true);
-                OmniCullingDebug.BeginFrame(32);
+                Omni.Logical.OmniCullingDebug.NoteCullingRange(camera,137f,1.0e9f,1.0e-9f,1.0e30f,true);
+                Omni.Logical.OmniCullingDebug.BeginFrame(32);
 
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameCullingRange(
-                        camera,out OmniCullingRange range),Is.True);
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameCullingRange(
+                        camera,out Omni.Logical.OmniCullingRange range),Is.True);
                 Assert.That(range.UnmapFailed,Is.True);
             }
         }
 
         [Test]
-        public void NoteLogicalNearClip_PreservesLogicalValueOutsideFloatRange()
+        public void NoteNearClip_PreservesValueOutsideFloatRange()
         {
             Camera camera=this.CreateCamera("Logical near camera");
             Assert.That(
-                LogicalScalar.TryParse("1e40",out LogicalScalar logicalNear),
+                Omni.Logical.Scalar.TryParse("1e40",out Omni.Logical.Scalar logicalNear),
                 Is.True);
 
-            OmniCullingDebug.BeginFrame(35);
-            OmniCullingDebug.NoteLogicalNearClip(
-                camera,resolved:true,hardwarePlaneMatchesLogical:false,
+            Omni.Logical.OmniCullingDebug.BeginFrame(35);
+            Omni.Logical.OmniCullingDebug.NoteNearClip(
+                camera,resolved:true,hardwarePlaneMatches:false,
                 orthographic:false,logicalNear,
                 renderNear:3.5f,cameraNear:0.1f,
                 cosMinAngle:0.75f,centerUnderClipRatio:0.125f);
-            OmniCullingDebug.BeginFrame(36);
+            Omni.Logical.OmniCullingDebug.BeginFrame(36);
 
             Assert.That(
-                OmniCullingDebug.TryGetLastFrameLogicalNearClip(
-                    camera,out OmniLogicalNearClip record),
+                Omni.Logical.OmniCullingDebug.TryGetLastFrameNearClip(
+                    camera,out Omni.Logical.OmniNearClip record),
                 Is.True);
-            Assert.That(record.LogicalNear,Is.EqualTo(logicalNear));
+            Assert.That(record.Near,Is.EqualTo(logicalNear));
             Assert.That(record.RenderNear,Is.EqualTo(3.5f));
             Assert.That(record.CenterUnderClipRatio,Is.EqualTo(0.125f));
         }
@@ -236,13 +236,13 @@ namespace Omni.Editor.Manager.Tests
                 //恒等になった判断材料がフレーム確定後に読めることのテスト。
                 //3条件は描画後に読み直しても当時の値を復元できないため、
                 //決めた時点の記録だけが「なぜ恒等になったか」の根拠になる。
-                OmniCullingDebug.BeginFrame(40);
-                OmniCullingDebug.NoteWarpMode(camera,true,false,true,false);
-                OmniCullingDebug.BeginFrame(41);
+                Omni.Logical.OmniCullingDebug.BeginFrame(40);
+                Omni.Logical.OmniCullingDebug.NoteWarpMode(camera,true,false,true,false);
+                Omni.Logical.OmniCullingDebug.BeginFrame(41);
 
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameWarpMode(
-                        camera,out OmniWarpMode mode),Is.True);
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameWarpMode(
+                        camera,out Omni.Logical.OmniWarpMode mode),Is.True);
                 Assert.That(mode.Identity,Is.True);
                 Assert.That(mode.WarpEnabled,Is.False);
                 Assert.That(mode.HasDriver,Is.True);
@@ -250,30 +250,30 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 //同一フレーム内は最後の適用が残ることのテスト（描画へ効くのも最後の適用）
-                OmniCullingDebug.NoteWarpMode(camera,true,true,false,false);
-                OmniCullingDebug.NoteWarpMode(camera,false,true,true,false);
-                OmniCullingDebug.BeginFrame(42);
+                Omni.Logical.OmniCullingDebug.NoteWarpMode(camera,true,true,false,false);
+                Omni.Logical.OmniCullingDebug.NoteWarpMode(camera,false,true,true,false);
+                Omni.Logical.OmniCullingDebug.BeginFrame(42);
 
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameWarpMode(
-                        camera,out OmniWarpMode mode),Is.True);
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameWarpMode(
+                        camera,out Omni.Logical.OmniWarpMode mode),Is.True);
                 Assert.That(mode.Identity,Is.False);
                 Assert.That(mode.HasDriver,Is.True);
             }
             {
                 //記録の無いフレームではfalseになることのテスト
-                OmniCullingDebug.BeginFrame(43);
+                Omni.Logical.OmniCullingDebug.BeginFrame(43);
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameWarpMode(
-                        camera,out OmniWarpMode _),Is.False);
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameWarpMode(
+                        camera,out Omni.Logical.OmniWarpMode _),Is.False);
             }
             {
                 //nullカメラを渡しても記録されないことのテスト
-                OmniCullingDebug.NoteWarpMode(null,true,false,false,false);
-                OmniCullingDebug.BeginFrame(44);
+                Omni.Logical.OmniCullingDebug.NoteWarpMode(null,true,false,false,false);
+                Omni.Logical.OmniCullingDebug.BeginFrame(44);
                 Assert.That(
-                    OmniCullingDebug.TryGetLastFrameWarpMode(
-                        null,out OmniWarpMode _),Is.False);
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameWarpMode(
+                        null,out Omni.Logical.OmniWarpMode _),Is.False);
             }
         }
 
@@ -282,9 +282,9 @@ namespace Omni.Editor.Manager.Tests
         {
             {
                 //全ての層が空でない表示名を持つことのテスト
-                for(int i=0;i<OmniCullingDebug.LayerCount;i++)
+                for(int i=0;i<Omni.Logical.OmniCullingDebug.LayerCount;i++)
                 {
-                    string name=OmniCullingDebug.GetLayerDisplayName((OmniHideLayer)i);
+                    string name=Omni.Logical.OmniCullingDebug.GetLayerDisplayName((Omni.Logical.OmniHideLayer)i);
                     Assert.That(string.IsNullOrEmpty(name),Is.False,$"層{i}の表示名が空です");
                 }
             }

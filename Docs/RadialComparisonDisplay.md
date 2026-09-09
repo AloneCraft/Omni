@@ -1,7 +1,7 @@
 # Standard/Radial 比較表示 — 確定仕様と回帰防止メモ
 
 Scene View の「Omni」オーバーレイにある `Standard` / `Radial` ドロップダウン（ワープ前後の
-比較表示）の仕様書。実体は `Assets/Omni/Editor/Overlay/LogicalLinearReferenceMeshRenderer.cs`
+比較表示）の仕様書。実体は `Assets/Omni/Editor/Overlay/Omni.Logical.LinearReferenceMeshRenderer.cs`
 （描画本体）と `Assets/Omni/Editor/Overlay/OmniSceneOverlay.cs`（UI）。
 
 元ネタは `G:\Unity\6.5\ScaleSpace\Assets\ScaleSpace\Editor\Overlay\ScaleLinearReferenceMeshRenderer.cs`
@@ -115,7 +115,7 @@ Game Viewの通常Rendererには影響しない。
 ## アーキテクチャ概要（詳細はコード内コメント参照）
 
 - 毎フレームの入口は`OnSceneGui`。早期returnの順序と、どの後始末を通すかは
-  `LogicalLinearReferenceMeshRenderer.cs`冒頭のクラスdocと各メソッドのXMLコメントに
+  `Omni.Logical.LinearReferenceMeshRenderer.cs`冒頭のクラスdocと各メソッドのXMLコメントに
   理由つきで書いてある。
 - `Event.current.type == EventType.Repaint`のときだけ実際の走査・描画を行う
   （`duringSceneGui`は1フレームにLayout/Repaint/MouseMove等で何度も呼ばれるため）。

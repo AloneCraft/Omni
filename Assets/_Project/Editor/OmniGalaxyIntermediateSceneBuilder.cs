@@ -89,9 +89,11 @@ namespace Omni.Editor
             SceneDirectory + "/S08W_ExactMercuryPositionRotation.unity";
         public const string ExactMercuryPositionScaleScenePath =
             SceneDirectory + "/S08X1_ExactMercuryPositionScale.unity";
-        public const string LogicalExactNativeSyntheticScenePath =
+[global::UnityEngine.Serialization.FormerlySerializedAs("LogicalExactNativeSyntheticScenePath")]
+        public const string ExactNativeSyntheticScenePath =
             SceneDirectory + "/S08Y1_LogicalExactNativeSynthetic.unity";
-        public const string LogicalSyntheticNativeExactScenePath =
+[global::UnityEngine.Serialization.FormerlySerializedAs("LogicalSyntheticNativeExactScenePath")]
+        public const string SyntheticNativeExactScenePath =
             SceneDirectory + "/S08Z1_LogicalSyntheticNativeExact.unity";
 
         private static readonly string[] InnerLineupBodyNames =
@@ -576,7 +578,7 @@ namespace Omni.Editor
                 // 診断SceneではLogicalTransformを無効化し、OnEnable/Updateが保存proxyを
                 // 再同期しない状態でBRGが論理値を直接解決できるかも同時に確認します。
                 Scene logicalExactNativeSynthetic = CopyAndOpen(
-                    ExactMoonScenePath, LogicalExactNativeSyntheticScenePath);
+                    ExactMoonScenePath, ExactNativeSyntheticScenePath);
                 ApplyLineupBodyComponentMixFromGalaxy(
                     logicalExactNativeSynthetic,
                     destinationBodyName: "Mercury",
@@ -589,7 +591,7 @@ namespace Omni.Editor
                     copyNativePosition: false,
                     copyNativeRotation: false,
                     copyNativeScale: false,
-                    disableLogicalComponent: true);
+                    disableComponent: true);
                 SetUniverseIslandsActive(
                     logicalExactNativeSynthetic, allActive: false);
                 AddMarker(
@@ -600,10 +602,10 @@ namespace Omni.Editor
                     "Bisection_LogicalExact_NativeSynthetic");
                 Save(
                     logicalExactNativeSynthetic,
-                    LogicalExactNativeSyntheticScenePath);
+                    ExactNativeSyntheticScenePath);
 
                 Scene logicalSyntheticNativeExact = CopyAndOpen(
-                    ExactMoonScenePath, LogicalSyntheticNativeExactScenePath);
+                    ExactMoonScenePath, SyntheticNativeExactScenePath);
                 ApplyLineupBodyComponentMixFromGalaxy(
                     logicalSyntheticNativeExact,
                     destinationBodyName: "Mercury",
@@ -616,7 +618,7 @@ namespace Omni.Editor
                     copyNativePosition: true,
                     copyNativeRotation: false,
                     copyNativeScale: true,
-                    disableLogicalComponent: true);
+                    disableComponent: true);
                 SetUniverseIslandsActive(
                     logicalSyntheticNativeExact, allActive: false);
                 AddMarker(
@@ -627,7 +629,7 @@ namespace Omni.Editor
                     "Bisection_LogicalSynthetic_NativeExact");
                 Save(
                     logicalSyntheticNativeExact,
-                    LogicalSyntheticNativeExactScenePath);
+                    SyntheticNativeExactScenePath);
 
                 // L8: 全Islandを同時Activeにして、重なりと重複名だけを追加します。
                 Scene level8 = CopyAndOpen(ScenePaths[6], ScenePaths[7]);
@@ -942,7 +944,7 @@ namespace Omni.Editor
             bool? copyNativePosition = null,
             bool? copyNativeRotation = null,
             bool? copyNativeScale = null,
-            bool disableLogicalComponent = false)
+            bool disableComponent = false)
         {
             Transform destinationTransform = FindTransformByPath(
                 destination, "Universe/Lineup/" + destinationBodyName);
@@ -969,14 +971,14 @@ namespace Omni.Editor
                 Vector3 originalNativePosition = destinationTransform.localPosition;
                 Quaternion originalNativeRotation = destinationTransform.localRotation;
                 Vector3 originalNativeScale = destinationTransform.localScale;
-                LogicalTransform destinationLogical =
-                    destinationTransform.GetComponent<LogicalTransform>();
+                Omni.Logical.Transform destinationPose =
+                    destinationTransform.GetComponent<Omni.Logical.Transform>();
 
                 if (copySpatialPosition || copySpatialRotation || copySpatialScale)
                 {
-                    LogicalTransform sourceLogical =
-                        spatialSource.GetComponent<LogicalTransform>();
-                    if (sourceLogical == null || destinationLogical == null)
+                    Omni.Logical.Transform sourcePose =
+                        spatialSource.GetComponent<Omni.Logical.Transform>();
+                    if (sourcePose == null || destinationPose == null)
                     {
                         throw new InvalidOperationException(
                             "Component-mix spatial source/destination requires LogicalTransform.");
@@ -984,28 +986,28 @@ namespace Omni.Editor
 
                     if (copySpatialPosition)
                     {
-                        destinationLogical.LocalPosition = sourceLogical.LocalPosition;
+                        destinationPose.LocalPosition = sourcePose.LocalPosition;
                     }
                     if (copySpatialRotation)
                     {
-                        destinationLogical.LocalRotation = sourceLogical.LocalRotation;
+                        destinationPose.LocalRotation = sourcePose.LocalRotation;
                     }
                     if (copySpatialScale)
                     {
-                        destinationLogical.LocalScale = sourceLogical.LocalScale;
+                        destinationPose.LocalScale = sourcePose.LocalScale;
                     }
-                    destinationLogical.SyncUnityTransform();
+                    destinationPose.SyncUnityTransform();
 
                 }
 
-                if (disableLogicalComponent)
+                if (disableComponent)
                 {
-                    if (destinationLogical == null)
+                    if (destinationPose == null)
                     {
                         throw new InvalidOperationException(
                             "Component-mix destination requires LogicalTransform.");
                     }
-                    destinationLogical.enabled = false;
+                    destinationPose.enabled = false;
                 }
 
                 // 通常はLogical側と同じ成分をnative proxyへ複製します。Y1/Z1だけは
@@ -1148,22 +1150,22 @@ namespace Omni.Editor
             }
 
             var island = new GameObject(islandName);
-            LogicalTransform islandLogical = island.AddComponent<LogicalTransform>();
+            Omni.Logical.Transform islandPose = island.AddComponent<Omni.Logical.Transform>();
             island.transform.SetParent(universe, false);
-            islandLogical.LocalPosition = LogicalVector3.Zero;
+            islandPose.LocalPosition = Omni.Logical.Vector3.Zero;
 
             GameObject first = UnityEngine.Object.Instantiate(firstSource.gameObject, island.transform);
             first.name = firstName;
-            LogicalTransform firstLogical = first.GetComponent<LogicalTransform>();
-            firstLogical.LocalPosition = LogicalVector3.Zero;
-            firstLogical.SyncUnityTransform();
+            Omni.Logical.Transform firstPose = first.GetComponent<Omni.Logical.Transform>();
+            firstPose.LocalPosition = Omni.Logical.Vector3.Zero;
+            firstPose.SyncUnityTransform();
 
             GameObject second = UnityEngine.Object.Instantiate(secondSource.gameObject, island.transform);
             second.name = secondName;
-            LogicalTransform secondLogical = second.GetComponent<LogicalTransform>();
-            secondLogical.LocalPosition = new LogicalVector3(
-                Parse(secondX), LogicalScalar.Zero, LogicalScalar.Zero);
-            secondLogical.SyncUnityTransform();
+            Omni.Logical.Transform secondPose = second.GetComponent<Omni.Logical.Transform>();
+            secondPose.LocalPosition = new Omni.Logical.Vector3(
+                Parse(secondX), Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero);
+            secondPose.SyncUnityTransform();
         }
 
         private static void AddRings(Scene scene)
@@ -1343,9 +1345,9 @@ namespace Omni.Editor
             return values.ToArray();
         }
 
-        private static LogicalScalar Parse(string value)
+        private static Omni.Logical.Scalar Parse(string value)
         {
-            if (!LogicalScalar.TryParse(value, out LogicalScalar result))
+            if (!Omni.Logical.Scalar.TryParse(value, out Omni.Logical.Scalar result))
             {
                 throw new FormatException("Invalid LogicalScalar: " + value);
             }

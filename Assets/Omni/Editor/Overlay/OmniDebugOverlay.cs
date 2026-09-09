@@ -1,6 +1,5 @@
 using System;
 using Omni.Editor.Diagnostics;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
@@ -54,7 +53,7 @@ namespace Omni.Editor.Overlay
             bool legacyDefault=!SessionState.GetBool(LegacyDisableCullingKey,false);
             bool useCulling=SessionState.GetBool(UseCullingKey,legacyDefault);
             SessionState.SetBool(UseCullingKey,useCulling);
-            OmniCullingDebug.UseCulling=useCulling;
+            Omni.Logical.OmniCullingDebug.UseCulling=useCulling;
         }
 
         /// <summary>
@@ -62,7 +61,7 @@ namespace Omni.Editor.Overlay
         /// </summary>
         internal static void ApplyUseCulling(bool useCulling)
         {
-            OmniCullingDebug.UseCulling=useCulling;
+            Omni.Logical.OmniCullingDebug.UseCulling=useCulling;
             SessionState.SetBool(UseCullingKey,useCulling);
             RadialGlobalRenderSystem.MarkDirty();
             SceneView.RepaintAll();
@@ -110,7 +109,7 @@ namespace Omni.Editor.Overlay
             var useCullingToggle=new Toggle(OmniL10n.Tr("Use Culling"))
             {
                 name=UseCullingToggleName,
-                value=OmniCullingDebug.UseCulling,
+                value=Omni.Logical.OmniCullingDebug.UseCulling,
                 tooltip=OmniL10n.Tr(
                     "When OFF, all Omni-originated culling and hiding fail open so missing objects can be diagnosed. " +
                     "The bounded-render proxy stays active because it is a drawing safety mechanism. " +
@@ -184,15 +183,15 @@ namespace Omni.Editor.Overlay
             // Selection/Undo/展開直後だけに限定し、通常のScene GUI Repaintでは前回値を再利用します。
             void Refresh(bool includeSelectedReason)
             {
-                useCullingToggle.SetValueWithoutNotify(OmniCullingDebug.UseCulling);
-                cullingDisabledWarning.style.display=OmniCullingDebug.UseCulling
+                useCullingToggle.SetValueWithoutNotify(Omni.Logical.OmniCullingDebug.UseCulling);
+                cullingDisabledWarning.style.display=Omni.Logical.OmniCullingDebug.UseCulling
                     ?DisplayStyle.None
                     :DisplayStyle.Flex;
                 countLabel.text=OmniL10n.Tr(
                     "Bounds overrides: {0}  Unsupported: {1}",
-                    LogicalRenderProxyRegistry.ProxyCount,LogicalRenderProxyRegistry.UnsupportedCount);
+                    Omni.Logical.RenderProxyRegistry.ProxyCount,Omni.Logical.RenderProxyRegistry.UnsupportedCount);
                 rangeLabel.text=BuildCullingRange(targetSceneView);
-                nearClipLabel.text=BuildLogicalNearClip(targetSceneView);
+                nearClipLabel.text=BuildNearClip(targetSceneView);
                 warpModeLabel.text=BuildWarpMode(targetSceneView);
                 eyeOverrideLabel.text=BuildEyeOverride(targetSceneView);
                 trackballLabel.text=BuildTrackballOrbit(targetSceneView);
@@ -328,8 +327,8 @@ namespace Omni.Editor.Overlay
                 return OmniL10n.Tr("Warp path: no Scene View");
             }
 
-            if(!OmniCullingDebug.TryGetLastFrameWarpMode(
-                sceneView.camera,out OmniWarpMode mode))
+            if(!Omni.Logical.OmniCullingDebug.TryGetLastFrameWarpMode(
+                sceneView.camera,out Omni.Logical.OmniWarpMode mode))
             {
                 return OmniL10n.Tr("Warp path: no record (this camera has not rendered yet)");
             }
@@ -377,8 +376,8 @@ namespace Omni.Editor.Overlay
                 return OmniL10n.Tr("Eye override: no Scene View");
             }
 
-            if(!OmniCullingDebug.TryGetLastFrameEyeOverride(
-                sceneView.camera,out OmniEyeOverride eyeOverride))
+            if(!Omni.Logical.OmniCullingDebug.TryGetLastFrameEyeOverride(
+                sceneView.camera,out Omni.Logical.OmniEyeOverride eyeOverride))
             {
                 return OmniL10n.Tr("Eye override: no record (this camera has not rendered yet)");
             }
@@ -407,8 +406,8 @@ namespace Omni.Editor.Overlay
             Vector3 start = diagnostics.StartVector;
             Vector3 current = diagnostics.CurrentVector;
             Vector3 axis = diagnostics.Axis;
-            LogicalPosition3 pivot = diagnostics.LogicalPivot;
-            LogicalPosition3 target = diagnostics.TargetLogicalPosition;
+            Omni.Logical.Position3 pivot = diagnostics.Pivot;
+            Omni.Logical.Position3 target = diagnostics.TargetPosition;
             Vector2 center = diagnostics.ScreenCenter;
             Vector2 targetGui = diagnostics.TargetGuiPosition;
             Vector2 currentGui = diagnostics.CurrentTargetGuiPosition;
@@ -489,12 +488,12 @@ namespace Omni.Editor.Overlay
         {
             var builder=new System.Text.StringBuilder(OmniL10n.Tr("Hidden this frame:"));
             int total=0;
-            for(int i=0;i<OmniCullingDebug.LayerCount;i++)
+            for(int i=0;i<Omni.Logical.OmniCullingDebug.LayerCount;i++)
             {
-                var layer=(OmniHideLayer)i;
-                int count=OmniCullingDebug.GetLastFrameCount(layer);
+                var layer=(Omni.Logical.OmniHideLayer)i;
+                int count=Omni.Logical.OmniCullingDebug.GetLastFrameCount(layer);
                 total+=count;
-                builder.Append($"\n  {OmniCullingDebug.GetLayerDisplayName(layer)}: {count}");
+                builder.Append($"\n  {(Omni.Logical.OmniCullingDebug.GetLayerDisplayName(layer))}: {count}");
             }
 
             if(total==0)
@@ -526,8 +525,8 @@ namespace Omni.Editor.Overlay
                 }
 
                 target??=renderers[i];
-                if(LogicalRenderProxyRegistry.TryGetLastResult(
-                    renderers[i],out LogicalPhysicalSafetyResult result))
+                if(Omni.Logical.RenderProxyRegistry.TryGetLastResult(
+                    renderers[i],out Omni.Logical.PhysicalSafetyResult result))
                 {
                     target=renderers[i];
                     if(result.IsSafe)
@@ -556,9 +555,9 @@ namespace Omni.Editor.Overlay
                 builder.Append(OmniL10n.Tr("\nReason: {0}", reason));
             }
 
-            if(OmniCullingDebug.TryGetLastFrameLayer(target,out OmniHideLayer layer))
+            if(Omni.Logical.OmniCullingDebug.TryGetLastFrameLayer(target,out Omni.Logical.OmniHideLayer layer))
             {
-                builder.Append(OmniL10n.Tr("\nHidden layer: {0}", OmniCullingDebug.GetLayerDisplayName(layer)));
+                builder.Append(OmniL10n.Tr("\nHidden layer: {0}", Omni.Logical.OmniCullingDebug.GetLayerDisplayName(layer)));
             }
             else
             {
@@ -567,8 +566,8 @@ namespace Omni.Editor.Overlay
 
             builder.Append(OmniL10n.Tr("\nFrustum test: {0}", DescribeCullingVolumeTest(target,sceneView)));
             builder.Append($"\n{DescribeSelectedDistance(target,sceneView)}");
-            if(LogicalRenderProxyRegistry.TryGetProxyDiagnostics(
-                target,out LogicalRenderProxyDiagnostics proxy))
+            if(Omni.Logical.RenderProxyRegistry.TryGetProxyDiagnostics(
+                target,out Omni.Logical.RenderProxyDiagnostics proxy))
             {
                 builder.Append($"\n{DescribeProxy(in proxy,sceneView)}");
             }
@@ -580,7 +579,7 @@ namespace Omni.Editor.Overlay
         /// プロキシ経路の対象について、プロキシが実際に描かれ得る状態かを返します。
         /// プロキシは常に描画カメラの至近にいることだけが存在意義なので、位置と同期フレームが要点です。
         /// </summary>
-        private static string DescribeProxy(in LogicalRenderProxyDiagnostics proxy,SceneView sceneView)
+        private static string DescribeProxy(in Omni.Logical.RenderProxyDiagnostics proxy,SceneView sceneView)
         {
             if(proxy.Unsupported)
             {
@@ -631,17 +630,17 @@ namespace Omni.Editor.Overlay
 
             // 有限プロキシ判定で既に計算済みのLogical AABBを再利用します。
             // Renderer.boundsは安全域外のLogicalTransformでは意味を持たないため使えません。
-            if(!LogicalRenderProxyRegistry.TryGetLastResult(
-                renderer,out LogicalPhysicalSafetyResult result))
+            if(!Omni.Logical.RenderProxyRegistry.TryGetLastResult(
+                renderer,out Omni.Logical.PhysicalSafetyResult result))
             {
                 return OmniL10n.Tr("Real distance: pending");
             }
 
-            if(!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                   sceneView,out LogicalPosition3 cameraPosition)||
-               !LogicalPosition3.TryDifference(
-                   result.LogicalBounds.Center,cameraPosition,out LogicalVector3 relative)||
-               !LogicalVector3.TryLength(relative,out LogicalScalar distance))
+            if(!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                   sceneView,out Omni.Logical.Position3 cameraPosition)||
+               !Omni.Logical.Position3.TryDifference(
+                   result.Bounds.Center,cameraPosition,out Omni.Logical.Vector3 relative)||
+               !Omni.Logical.Vector3.TryLength(relative,out Omni.Logical.Scalar distance))
             {
                 return OmniL10n.Tr("Real distance: cannot determine (non-finite)");
             }
@@ -654,7 +653,7 @@ namespace Omni.Editor.Overlay
                 return OmniL10n.Tr("Real distance: {0} (render depth unknown)",distanceText);
             }
 
-            RadialSettings settings=LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
+            RadialSettings settings=Omni.Logical.WarpCameraSelection.ResolveSceneViewCurve(state);
             if(!settings.TryMapDistance(distance,out float depth))
             {
                 return OmniL10n.Tr(
@@ -675,7 +674,7 @@ namespace Omni.Editor.Overlay
         /// 推測ではなく実値で切り分けられるようにします。
         /// </para>
         /// </summary>
-        private static string BuildLogicalNearClip(SceneView sceneView)
+        private static string BuildNearClip(SceneView sceneView)
         {
             if(sceneView==null||sceneView.camera==null)
             {
@@ -683,8 +682,8 @@ namespace Omni.Editor.Overlay
             }
 
             Camera camera=sceneView.camera;
-            if(!OmniCullingDebug.TryGetLastFrameLogicalNearClip(
-                camera,out OmniLogicalNearClip nearClip)||!nearClip.Resolved)
+            if(!Omni.Logical.OmniCullingDebug.TryGetLastFrameNearClip(
+                camera,out Omni.Logical.OmniNearClip nearClip)||!nearClip.Resolved)
             {
                 return OmniL10n.Tr(
                     "Logical Near Clip: not applied (camera id {0})",camera.GetEntityId());
@@ -693,11 +692,11 @@ namespace Omni.Editor.Overlay
             string projection=nearClip.Orthographic
                 ? OmniL10n.Tr("orthographic")
                 : OmniL10n.Tr("perspective");
-            string regime=nearClip.HardwarePlaneMatchesLogical
+            string regime=nearClip.HardwarePlaneMatches
                 ? OmniL10n.Tr("hardware plane matches Logical")
                 : OmniL10n.Tr("conservative (never over-clips)");
 
-            string logicalNearText=OmniLengthFormat.FormatOverlay(nearClip.LogicalNear);
+            string logicalNearText=OmniLengthFormat.FormatOverlay(nearClip.Near);
             string text=OmniL10n.Tr(
                 "Logical Near Clip: {0} ({1}, {2})\n"+
                 "  camera id {3}  render near {4} (Camera Near {5})  corner cos {6:G4}",
@@ -705,7 +704,7 @@ namespace Omni.Editor.Overlay
                 OmniLengthFormat.FormatOverlay(nearClip.RenderNear),
                 OmniLengthFormat.FormatOverlay(nearClip.CameraNear),nearClip.CosMinAngle);
 
-            if(!nearClip.HardwarePlaneMatchesLogical&&nearClip.CenterUnderClipRatio>0.0f)
+            if(!nearClip.HardwarePlaneMatches&&nearClip.CenterUnderClipRatio>0.0f)
             {
                 text+=OmniL10n.Tr(
                     "\n  center under-clip {0:G4}% (geometry slightly nearer than Near stays " +
@@ -736,8 +735,8 @@ namespace Omni.Editor.Overlay
                 return OmniL10n.Tr("Culling range: no Scene View");
             }
 
-            if(!OmniCullingDebug.TryGetLastFrameCullingRange(
-                sceneView.camera,out OmniCullingRange range))
+            if(!Omni.Logical.OmniCullingDebug.TryGetLastFrameCullingRange(
+                sceneView.camera,out Omni.Logical.OmniCullingRange range))
             {
                 return OmniL10n.Tr("Culling range: layer 1 is unused");
             }
@@ -756,7 +755,7 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// 直近フレームに実際へ適用されたカリング行列（<see cref="OmniCullingDebug"/> の記録）に対して、
+        /// 直近フレームに実際へ適用されたカリング行列（<see cref="Omni.Logical.OmniCullingDebug"/> の記録）に対して、
         /// 選択Rendererの実空間Boundsが内外どちらだったかを判定します。第1層は「何が落ちたか」を
         /// 列挙できませんが、対象が1つなら確定的に答えられます。
         /// <para>
@@ -777,7 +776,7 @@ namespace Omni.Editor.Overlay
                 return OmniL10n.Tr("not applicable (already hidden via forceRenderingOff)");
             }
 
-            if(!OmniCullingDebug.TryGetLastFrameCullingMatrix(
+            if(!Omni.Logical.OmniCullingDebug.TryGetLastFrameCullingMatrix(
                 sceneView.camera,out Matrix4x4 cullingMatrix,out string source))
             {
                 return OmniL10n.Tr("no record (this camera has not rendered yet)");
@@ -805,13 +804,13 @@ namespace Omni.Editor.Overlay
 
         private static string BuildUnsupportedDescription()
         {
-            if(LogicalRenderProxyRegistry.UnsupportedDescriptions.Count==0)
+            if(Omni.Logical.RenderProxyRegistry.UnsupportedDescriptions.Count==0)
             {
                 return OmniL10n.Tr("Unsupported Renderer/Material: none");
             }
 
             return OmniL10n.Tr("Unsupported Renderer/Material:")+"\n"+
-                string.Join("\n",LogicalRenderProxyRegistry.UnsupportedDescriptions);
+                string.Join("\n",Omni.Logical.RenderProxyRegistry.UnsupportedDescriptions);
         }
     }
 

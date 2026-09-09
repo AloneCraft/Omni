@@ -1,6 +1,6 @@
+using Omni.Editor.Viewport;
 using NUnit.Framework;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni;
 using UnityEngine;
 
@@ -12,7 +12,7 @@ namespace Omni.Editor.Manager.Tests
     /// <remarks>
     /// Scene Viewのピボットは視点ではなく注視点であり、視点を基準カメラへ一致させるには
     /// cameraDistance分の押し戻しが要ります。この非自明な仕様が将来失われないよう、
-    /// <see cref="SceneViewLogicalRenderContext.TryGetLogicalCameraPosition"/>との
+    /// <see cref="Omni.Logical.SceneViewRenderContext.TryGetCameraPosition"/>との
     /// ラウンドトリップで直接固定します。
     /// </remarks>
     [TestFixture]
@@ -68,7 +68,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void LogicalPivot_RoundTripsToReferenceCameraPosition()
+        public void Pivot_RoundTripsToReferenceCameraPosition()
         {
             {
                 //求めた注視点から視点を逆算すると基準カメラ位置へ戻るテスト。
@@ -80,11 +80,11 @@ namespace Omni.Editor.Manager.Tests
 
                 Vector3 pivot = SceneViewCameraSyncMath.ComputePivot(cameraPosition, rotation, distance);
 
-                Assert.That(LogicalPosition3.TryFromFloat3(
+                Assert.That(Omni.Logical.Position3.TryFromFloat3(
                     new Unity.Mathematics.float3(pivot.x, pivot.y, pivot.z),
-                    out LogicalPosition3 logicalPivot), Is.True);
+                    out Omni.Logical.Position3 logicalPivot), Is.True);
 
-                var context = new SceneViewLogicalRenderContext(logicalPivot, Vector3.zero, true);
+                var context = new Omni.Logical.SceneViewRenderContext(logicalPivot, Vector3.zero, true);
 
                 var cameraObject = new GameObject("SceneViewCameraSyncTests Camera");
                 try
@@ -93,8 +93,8 @@ namespace Omni.Editor.Manager.Tests
                         rotation * new Vector3(0.0f, 0.0f, -distance), rotation);
 
                     Assert.That(
-                        context.TryGetLogicalCameraPosition(
-                            cameraObject.transform, out LogicalPosition3 resolved),
+                        context.TryGetCameraPosition(
+                            cameraObject.transform, out Omni.Logical.Position3 resolved),
                         Is.True);
 
                     Assert.That(resolved.TryToFloat3(out Unity.Mathematics.float3 resolvedFloat), Is.True);

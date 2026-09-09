@@ -220,13 +220,13 @@ namespace Omni.BatchRendering
             if (source.UsesRadialPose)
             {
                 WriteRadialTransform(resident, in source.RadialTransform);
-                m_LogicalResidents.Add(new LogicalResident(
+                m_Residents.Add(new Resident(
                     source.ResidentHandle,
                     renderer));
-                m_LogicalRendererByResident[resident] = renderer;
+                m_PreciseRendererByResident[resident] = renderer;
                 if (source.Precise)
                 {
-                    RegisterLogicalDependencies(
+                    RegisterDependencies(
                         renderer.transform,
                         source.ResidentHandle);
                 }
@@ -272,25 +272,25 @@ namespace Omni.BatchRendering
                 m_TransformIndexByResident[resident] = -1;
             }
 
-            RemoveLogicalResident(handle);
+            RemovePreciseResident(handle);
             RemoveVisibilityRelay(resident);
             RemoveRendererOwnership(resident);
             ClearResidentSlot(resident);
         }
 
-        private void RemoveLogicalResident(RadialSceneResidentHandle handle)
+        private void RemovePreciseResident(RadialSceneResidentHandle handle)
         {
-            for (int index = m_LogicalResidents.Count - 1; index >= 0; index--)
+            for (int index = m_Residents.Count - 1; index >= 0; index--)
             {
-                if (m_LogicalResidents[index].Handle == handle)
+                if (m_Residents[index].Handle == handle)
                 {
-                    m_LogicalResidents.RemoveAt(index);
+                    m_Residents.RemoveAt(index);
                 }
             }
 
             var emptyDependencies = new List<ulong>();
             foreach (KeyValuePair<ulong, List<RadialSceneResidentHandle>> pair
-                     in m_LogicalDependents)
+                     in m_Dependents)
             {
                 pair.Value.RemoveAll(candidate => candidate == handle);
                 if (pair.Value.Count == 0)
@@ -301,11 +301,11 @@ namespace Omni.BatchRendering
 
             for (int index = 0; index < emptyDependencies.Count; index++)
             {
-                m_LogicalDependents.Remove(emptyDependencies[index]);
+                m_Dependents.Remove(emptyDependencies[index]);
             }
 
-            m_DirtyLogicalResidents.Remove(handle.Slot);
-            m_LogicalRendererByResident[handle.Slot] = null;
+            m_DirtyResidents.Remove(handle.Slot);
+            m_PreciseRendererByResident[handle.Slot] = null;
         }
 
         private void RemoveVisibilityRelay(int resident)

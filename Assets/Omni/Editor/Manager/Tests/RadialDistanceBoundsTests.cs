@@ -16,49 +16,49 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryGetRange_PointInsideAabb_ReturnsZeroToFarthestCorner()
         {
-            LogicalAabb bounds = Bounds(
+            Omni.Logical.Aabb bounds = Bounds(
                 Position("0", "0", "0"), Vector("3", "4", "0"));
 
             Assert.That(
                 RadialDistanceBounds.TryGetRange(
                     Position("0", "0", "0"), bounds,
-                    out LogicalScalar minimum, out LogicalScalar maximum),
+                    out Omni.Logical.Scalar minimum, out Omni.Logical.Scalar maximum),
                 Is.True);
-            Assert.That(minimum, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(minimum, Is.EqualTo(Omni.Logical.Scalar.Zero));
             Assert.That(maximum, Is.EqualTo(Scalar("5")));
         }
 
         [Test]
         public void TryGetSquaredRange_PointInsideAabb_ReturnsRawSquares()
         {
-            LogicalAabb bounds = Bounds(
+            Omni.Logical.Aabb bounds = Bounds(
                 Position("0", "0", "0"), Vector("3", "4", "0"));
-            LogicalScalar five = Scalar("5");
-            LogicalWideInt expectedMaximum =
-                LogicalWideInt.FromSignedProduct(five.Raw, five.Raw);
+            Omni.Logical.Scalar five = Scalar("5");
+            Omni.Logical.WideInt expectedMaximum =
+                Omni.Logical.WideInt.FromSignedProduct(five.Raw, five.Raw);
 
             Assert.That(
                 RadialDistanceBounds.TryGetSquaredRange(
                     Position("0", "0", "0"), bounds,
-                    out LogicalWideInt minimumSquared,
-                    out LogicalWideInt maximumSquared),
+                    out Omni.Logical.WideInt minimumSquared,
+                    out Omni.Logical.WideInt maximumSquared),
                 Is.True);
-            Assert.That(minimumSquared, Is.EqualTo(LogicalWideInt.Zero));
+            Assert.That(minimumSquared, Is.EqualTo(Omni.Logical.WideInt.Zero));
             Assert.That(maximumSquared, Is.EqualTo(expectedMaximum));
         }
 
         [Test]
-        public void TryGetRangeFromRegion_UsesLogicalAabbIntervalBounds()
+        public void TryGetRangeFromRegion_UsesAabbIntervalBounds()
         {
-            LogicalAabb cameraRegion = Bounds(
+            Omni.Logical.Aabb cameraRegion = Bounds(
                 Position("0", "0", "0"), Vector("1", "0", "0"));
-            LogicalAabb target = Bounds(
+            Omni.Logical.Aabb target = Bounds(
                 Position("6", "0", "0"), Vector("1", "0", "0"));
 
             Assert.That(
                 RadialDistanceBounds.TryGetRangeFromRegion(
                     cameraRegion, target,
-                    out LogicalScalar minimum, out LogicalScalar maximum),
+                    out Omni.Logical.Scalar minimum, out Omni.Logical.Scalar maximum),
                 Is.True);
             Assert.That(minimum, Is.EqualTo(Scalar("4")));
             Assert.That(maximum, Is.EqualTo(Scalar("8")));
@@ -67,15 +67,15 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryGetRange_PreservesSmallOffsetAfterHugeCommonTranslation()
         {
-            LogicalAabb target = Bounds(
+            Omni.Logical.Aabb target = Bounds(
                 Position("100000000000000000000", "0", "0"),
                 Vector("1", "0", "0"));
-            LogicalPosition3 camera = Position("100000000000000000003", "0", "0");
+            Omni.Logical.Position3 camera = Position("100000000000000000003", "0", "0");
 
             Assert.That(
                 RadialDistanceBounds.TryGetRange(
                     camera, target,
-                    out LogicalScalar minimum, out LogicalScalar maximum),
+                    out Omni.Logical.Scalar minimum, out Omni.Logical.Scalar maximum),
                 Is.True);
             Assert.That(minimum, Is.EqualTo(Scalar("2")));
             Assert.That(maximum, Is.EqualTo(Scalar("4")));
@@ -85,16 +85,16 @@ namespace Omni.Editor.Manager.Tests
         public void TryGetRange_Overflow_ReturnsFalseForFailOpenCaller()
         {
             Assert.That(
-                LogicalAabb.TryCreate(
-                    Position(LogicalScalar.MaxValue, LogicalScalar.Zero, LogicalScalar.Zero),
-                    new LogicalVector3(LogicalScalar.One, LogicalScalar.Zero, LogicalScalar.Zero),
-                    out LogicalAabb bounds),
+                Omni.Logical.Aabb.TryCreate(
+                    Position(Omni.Logical.Scalar.MaxValue, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero),
+                    new Omni.Logical.Vector3(Omni.Logical.Scalar.One, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero),
+                    out Omni.Logical.Aabb bounds),
                 Is.True);
 
             Assert.That(
                 RadialDistanceBounds.TryGetRange(
-                    LogicalPosition3.Zero, bounds,
-                    out LogicalScalar _, out LogicalScalar _),
+                    Omni.Logical.Position3.Zero, bounds,
+                    out Omni.Logical.Scalar _, out Omni.Logical.Scalar _),
                 Is.False);
         }
 
@@ -102,38 +102,38 @@ namespace Omni.Editor.Manager.Tests
         public void TryGetSquaredRange_Overflow_ReturnsFalseForFailOpenCaller()
         {
             Assert.That(
-                LogicalAabb.TryCreate(
-                    Position(LogicalScalar.MaxValue, LogicalScalar.Zero, LogicalScalar.Zero),
-                    new LogicalVector3(LogicalScalar.One, LogicalScalar.Zero, LogicalScalar.Zero),
-                    out LogicalAabb bounds),
+                Omni.Logical.Aabb.TryCreate(
+                    Position(Omni.Logical.Scalar.MaxValue, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero),
+                    new Omni.Logical.Vector3(Omni.Logical.Scalar.One, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero),
+                    out Omni.Logical.Aabb bounds),
                 Is.True);
 
             Assert.That(
                 RadialDistanceBounds.TryGetSquaredRange(
-                    LogicalPosition3.Zero, bounds,
-                    out LogicalWideInt _, out LogicalWideInt _),
+                    Omni.Logical.Position3.Zero, bounds,
+                    out Omni.Logical.WideInt _, out Omni.Logical.WideInt _),
                 Is.False);
         }
 
         [Test]
-        public void UnknownBakeValues_OptOutOfLogicalCullingAndCaching()
+        public void UnknownBakeValues_OptOutOfCullingAndCaching()
         {
-            RadialBakeEntry entry = default;
-            Assert.That(entry.TryGetLogicalBounds(out LogicalAabb _), Is.False);
+            Omni.Rendering.Radial.BakeEntry entry = default;
+            Assert.That(entry.TryGetBounds(out Omni.Logical.Aabb _), Is.False);
             Assert.That(
-                entry.TryGetLogicalDistanceRange(
-                    out LogicalScalar _, out LogicalScalar _),
+                entry.TryGetDistanceRange(
+                    out Omni.Logical.Scalar _, out Omni.Logical.Scalar _),
                 Is.False);
 
-            RadialFarFieldGroup group = default;
+            Omni.Rendering.Radial.FarFieldGroup group = default;
             Assert.That(
-                group.TryGetLogicalInvalidationDistance(out LogicalScalar _),
+                group.TryGetInvalidationDistance(out Omni.Logical.Scalar _),
                 Is.False);
 
-            RadialBakeData data = ScriptableObject.CreateInstance<RadialBakeData>();
+            Omni.Rendering.Radial.BakeData data = ScriptableObject.CreateInstance<Omni.Rendering.Radial.BakeData>();
             try
             {
-                Assert.That(data.TryGetCameraRegion(out LogicalAabb _), Is.False);
+                Assert.That(data.TryGetCameraRegion(out Omni.Logical.Aabb _), Is.False);
             }
             finally
             {
@@ -141,24 +141,24 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private static LogicalAabb Bounds(LogicalPosition3 center, LogicalVector3 extents)
+        private static Omni.Logical.Aabb Bounds(Omni.Logical.Position3 center, Omni.Logical.Vector3 extents)
         {
-            Assert.That(LogicalAabb.TryCreate(center, extents, out LogicalAabb bounds), Is.True);
+            Assert.That(Omni.Logical.Aabb.TryCreate(center, extents, out Omni.Logical.Aabb bounds), Is.True);
             return bounds;
         }
 
-        private static LogicalPosition3 Position(string x, string y, string z) =>
+        private static Omni.Logical.Position3 Position(string x, string y, string z) =>
             Position(Scalar(x), Scalar(y), Scalar(z));
 
-        private static LogicalPosition3 Position(LogicalScalar x, LogicalScalar y, LogicalScalar z) =>
-            new LogicalPosition3(new LogicalVector3(x, y, z));
+        private static Omni.Logical.Position3 Position(Omni.Logical.Scalar x, Omni.Logical.Scalar y, Omni.Logical.Scalar z) =>
+            new Omni.Logical.Position3(new Omni.Logical.Vector3(x, y, z));
 
-        private static LogicalVector3 Vector(string x, string y, string z) =>
-            new LogicalVector3(Scalar(x), Scalar(y), Scalar(z));
+        private static Omni.Logical.Vector3 Vector(string x, string y, string z) =>
+            new Omni.Logical.Vector3(Scalar(x), Scalar(y), Scalar(z));
 
-        private static LogicalScalar Scalar(string text)
+        private static Omni.Logical.Scalar Scalar(string text)
         {
-            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar value), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True);
             return value;
         }
     }

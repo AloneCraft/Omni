@@ -120,7 +120,7 @@ namespace Omni.Editor.Manager.Tests
                 RadialGlobalRenderSystem.ClearAll();
                 RadialGlobalRenderSystem.EnsureTargetsCollected();
                 long refreshesBefore =
-                    RadialGlobalRenderSystem.LogicalViewportVetoCacheWork.Refreshes;
+                    RadialGlobalRenderSystem.ViewportVetoCacheWork.Refreshes;
 
                 for (int index = 0; index < 100; index++)
                 {
@@ -131,7 +131,7 @@ namespace Omni.Editor.Manager.Tests
                 }
 
                 Assert.That(
-                    RadialGlobalRenderSystem.LogicalViewportVetoCacheWork.Refreshes,
+                    RadialGlobalRenderSystem.ViewportVetoCacheWork.Refreshes,
                     Is.EqualTo(refreshesBefore),
                     "Scene View移動・描画だけでRenderer/Materialを再走査してはいけません。");
 
@@ -140,7 +140,7 @@ namespace Omni.Editor.Manager.Tests
                     OmniRenderCacheChangeReason.MaterialReferenceChanged);
                 RadialGlobalRenderSystem.EnsureTargetsCollected();
                 Assert.That(
-                    RadialGlobalRenderSystem.LogicalViewportVetoCacheWork.Refreshes,
+                    RadialGlobalRenderSystem.ViewportVetoCacheWork.Refreshes,
                     Is.EqualTo(refreshesBefore + 1),
                     "Material互換世代の変更は次の参照で一度だけ再収集する必要があります。");
             }

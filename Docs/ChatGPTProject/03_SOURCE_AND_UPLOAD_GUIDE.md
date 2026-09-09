@@ -29,18 +29,18 @@ ChatGPTが情報の矛盾を見つけた場合は、原則として次の順に�
 
 ### Logical数値・Transform
 
-- `Assets/Omni/Runtime/Core/LogicalScalar.cs`
-- `Assets/Omni/Runtime/Core/LogicalIntRaw.cs`
-- `Assets/Omni/Runtime/Core/LogicalPosition3.cs`
-- `Assets/Omni/Runtime/Core/LogicalVector3.cs`
-- `Assets/Omni/Runtime/LogicalTransform.cs`
+- `Assets/Omni/Runtime/Core/Omni.Logical.Scalar.cs`
+- `Assets/Omni/Runtime/Core/Omni.Logical.IntRaw.cs`
+- `Assets/Omni/Runtime/Core/Omni.Logical.Position3.cs`
+- `Assets/Omni/Runtime/Core/Omni.Logical.Vector3.cs`
+- `Assets/Omni/Runtime/Omni.Logical.Transform.cs`
 - `Docs/Unity座標とLogical座標が一致しない件について.md`
 
 ### Radial描画・Camera・Near Clip
 
 - `Assets/Omni/Runtime/RadialCamera.cs`
 - `Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs`
-- `Assets/Omni/Runtime/Render/LogicalRenderPose.cs`
+- `Assets/Omni/Runtime/Render/Omni.Logical.RenderPose.cs`
 - `Assets/Omni/Runtime/Sharders/RadialWarp.hlsl`
 - `Assets/Omni/Runtime/Sharders/RadialInject.hlsl`
 - `Docs/LogicalNearClip仕様.md`
@@ -61,7 +61,7 @@ VFX関連は未追跡ファイルを含むため、相談時には必ず`git sta
 ### Bake・Culling・Batch Rendering
 
 - `Assets/Omni/Editor/Manager/RadialBaker.cs`
-- `Assets/Omni/Runtime/Bake/RadialBakeData.cs`
+- `Assets/Omni/Runtime/Bake/Omni.Rendering.Radial.BakeData.cs`
 - `Assets/Omni/Runtime/Bake/RadialBakeSpatialIndex.cs`
 - `Assets/Omni/Runtime/Render/RadialCullingSystem.cs`
 - `Assets/Omni/Runtime/Render/RadialIndexedRendererCulling.cs`
@@ -93,7 +93,7 @@ VFX関連は未追跡ファイルを含むため、相談時には必ず`git sta
 
 - `Assets/Omni/Editor/Manager/OmniManagerWindow.cs`
 - `Assets/Omni/Editor/Overlay/`
-- `Assets/Omni/Editor/SceneViewLogical/`
+- `Assets/Omni/Editor/Viewport/`
 - `Assets/Omni/Editor/SceneViewNavigation/`
 - `Assets/Omni/Editor/SceneViewOrtho/`
 - `Docs/Unity Scene View スケール非依存ナビゲーション最終仕様書.md`
@@ -124,13 +124,13 @@ ChatGPTの個人向けプランで使用する場合は、データコントロ�
 
 | 関心事 | 最初に見るsymbol |
 | --- | --- |
-| Logical数値 | `LogicalScalar`, `LogicalIntRaw`, `LogicalPrecision` |
-| 論理階層 | `LogicalTransform`, `LogicalTransformHierarchy` |
+| Logical数値 | `Omni.Logical.Scalar`, `Omni.Logical.IntRaw`, `Omni.Logical.Precision` |
+| 論理階層 | `Omni.Logical.Transform`, `Omni.Logical.TransformHierarchy` |
 | Camera設定 | `RadialCamera`, `RadialSettings` |
 | Camera別描画 | `RadialGlobalRenderSystem.ApplyForCamera` |
 | カリング | `RadialCullingSystem`, `RadialIndexedRendererCulling` |
-| Render pose | `LogicalRenderPose`, `LogicalRenderProxyRegistry` |
-| Bake | `RadialBaker`, `RadialBakeData`, `RadialBakeSpatialIndex` |
+| Render pose | `Omni.Logical.RenderPose`, `Omni.Logical.RenderProxyRegistry` |
+| Bake | `RadialBaker`, `Omni.Rendering.Radial.BakeData`, `RadialBakeSpatialIndex` |
 | 大量描画 | `RadialBatchRendererAdapter`, `IRadialBatchContentProvider` |
 | 変換 | `RadialMaterialConverter`, `RadialMaterialApplier` |
 | Unity/Radial切替 | `RadialRenderingSwitch` |

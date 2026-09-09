@@ -47,8 +47,8 @@ namespace Omni.Galaxy.Tests{
 
         private static Omni.Galaxy.GalaxyShot CreateShot(
             string island,string body,double duration,float startDistance,float endDistance){
-            Assert.That(LogicalScalar.TryFromFloat(startDistance,out LogicalScalar start),Is.True);
-            Assert.That(LogicalScalar.TryFromFloat(endDistance,out LogicalScalar end),Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(startDistance,out Omni.Logical.Scalar start),Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(endDistance,out Omni.Logical.Scalar end),Is.True);
             return new Omni.Galaxy.GalaxyShot{
                 TargetIsland=island,
                 TargetBody=body,

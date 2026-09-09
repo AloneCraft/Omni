@@ -32,9 +32,9 @@ namespace Omni.BatchRendering
         public RadialBatchCullingInput(
             in RadialBatchViewKey viewKey,
             ulong frameRevision,
-            in RadialLogicalFrustum logicalFrustum,
-            in LogicalScalar logicalNearClip,
-            in LogicalScalar logicalFarClip,
+            in Omni.Rendering.Radial.Frustum logicalFrustum,
+            in Omni.Logical.Scalar logicalNearClip,
+            in Omni.Logical.Scalar logicalFarClip,
             NativeArray<Plane> cullingPlanes,
             NativeArray<CullingSplit> cullingSplits,
             BatchCullingProjectionType projectionType,
@@ -43,9 +43,9 @@ namespace Omni.BatchRendering
         {
             ViewKey = viewKey;
             FrameRevision = frameRevision;
-            LogicalFrustum = logicalFrustum;
-            LogicalNearClip = logicalNearClip;
-            LogicalFarClip = logicalFarClip;
+            Frustum = logicalFrustum;
+            NearClip = logicalNearClip;
+            FarClip = logicalFarClip;
             CullingPlanes = cullingPlanes;
             CullingSplits = cullingSplits;
             ProjectionType = projectionType;
@@ -60,13 +60,13 @@ namespace Omni.BatchRendering
         public ulong FrameRevision { get; }
 
         /// <summary>RadialViewSnapshot由来の論理錐台です。無効値ならproviderは全Resident可視へ倒します。</summary>
-        public RadialLogicalFrustum LogicalFrustum { get; }
+        public Omni.Rendering.Radial.Frustum Frustum { get; }
 
         /// <summary>RadialViewSnapshot由来の論理near clipです。0以下はfail-openとして扱います。</summary>
-        public LogicalScalar LogicalNearClip { get; }
+        public Omni.Logical.Scalar NearClip { get; }
 
         /// <summary>RadialViewSnapshot由来の論理far clipです。0以下はfail-openとして扱います。</summary>
-        public LogicalScalar LogicalFarClip { get; }
+        public Omni.Logical.Scalar FarClip { get; }
 
         /// <summary>Unityが所有する読み取り専用のculling平面です。</summary>
         public NativeArray<Plane> CullingPlanes { get; }

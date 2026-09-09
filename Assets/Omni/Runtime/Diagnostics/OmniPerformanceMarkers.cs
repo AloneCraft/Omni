@@ -12,13 +12,13 @@ namespace Omni.Diagnostics{
         /// <summary>
         /// LogicalTransformのWorld変換・親子合成を計測します。
         /// </summary>
-        public static readonly ProfilerMarker LogicalTransformWorld=
+        public static readonly ProfilerMarker TransformWorld=
             new ProfilerMarker("Omni.Logical.Transform.World");
 
         /// <summary>
         /// Logical poseから描画姿勢を組み立てる処理を計測します。
         /// </summary>
-        public static readonly ProfilerMarker LogicalRenderPose=
+        public static readonly ProfilerMarker RenderPose=
             new ProfilerMarker("Omni.Logical.RenderPose");
 
         /// <summary>
@@ -116,19 +116,19 @@ namespace Omni.Diagnostics{
             new ProfilerMarker("Omni.Radial.View.Publish.Commit");
 
         /// <summary>LogicalScalar log2変換の最上位bit解決を計測します。</summary>
-        public static readonly ProfilerMarker LogicalGetLog2HighestBit=
+        public static readonly ProfilerMarker GetLog2HighestBit=
             new ProfilerMarker("Omni.Logical.GetLog2.HighestBit");
 
         /// <summary>LogicalScalar log2変換の仮数正規化を計測します。</summary>
-        public static readonly ProfilerMarker LogicalGetLog2Scale=
+        public static readonly ProfilerMarker GetLog2Scale=
             new ProfilerMarker("Omni.Logical.GetLog2.Scale");
 
         /// <summary>正規化済みLogicalScalarのfloat変換を計測します。</summary>
-        public static readonly ProfilerMarker LogicalGetLog2Convert=
+        public static readonly ProfilerMarker GetLog2Convert=
             new ProfilerMarker("Omni.Logical.GetLog2.Convert");
 
         /// <summary>正規化仮数から最終log2値を確定します。</summary>
-        public static readonly ProfilerMarker LogicalGetLog2Finish=
+        public static readonly ProfilerMarker GetLog2Finish=
             new ProfilerMarker("Omni.Logical.GetLog2.Finish");
 
         /// <summary>
@@ -371,7 +371,7 @@ namespace Omni.Diagnostics{
         public static readonly ProfilerMarker GalaxyDirectorApplyCameraResolveTarget=
             new ProfilerMarker("Omni.Galaxy.Director.ApplyCamera.ResolveTarget");
         /// <summary>カメラLogical姿勢の構築を計測します。</summary>
-        public static readonly ProfilerMarker GalaxyDirectorApplyCameraBuildLogicalPose=
+        public static readonly ProfilerMarker GalaxyDirectorApplyCameraBuildPose=
             new ProfilerMarker("Omni.Galaxy.Director.ApplyCamera.BuildLogicalPose");
         /// <summary>カメラTransform同期を計測します。</summary>
         public static readonly ProfilerMarker GalaxyDirectorApplyCameraSyncTransform=

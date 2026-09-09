@@ -1,4 +1,3 @@
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using UnityEditor;
 using UnityEditor.ShortcutManagement;
@@ -15,7 +14,7 @@ namespace Omni.Editor.SceneViewNavigation
         // 編集中の文字列やマウスジェスチャーへ割り込まない共通ガードです。
         internal static bool CanNavigate(SceneView view, bool allowRotationLocked = false) => view != null &&
             ReferenceEquals(EditorWindow.focusedWindow, view) && !EditorGUIUtility.editingTextField &&
-            GUIUtility.hotControl == 0 && !SceneViewLogicalViewportController.IsNativeFlying(view) &&
+            GUIUtility.hotControl == 0 && !Omni.Logical.SceneViewViewportController.IsNativeFlying(view) &&
             (allowRotationLocked || (!view.in2DMode && !view.isRotationLocked)) &&
             !IsTextInputFocused(view) &&
             OmniViewStateRegistry.GetOrCreate(view).IsSelfCenteredRadialSceneViewActive;
@@ -34,11 +33,11 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             switch (action)
             {
-                case "Focus": return SceneViewLogicalViewportController.FocusSelection(view);
-                case "Projection": return SceneViewLogicalViewportController.ToggleEditingProjection(view);
-                case "Closer": return SceneViewLogicalViewportController.StepEditingDistance(view, true);
-                case "Further": return SceneViewLogicalViewportController.StepEditingDistance(view, false);
-                case "Restore": return SceneViewLogicalViewportController.RestoreEditingView(view);
+                case "Focus": return Omni.Logical.SceneViewViewportController.FocusSelection(view);
+                case "Projection": return Omni.Logical.SceneViewViewportController.ToggleEditingProjection(view);
+                case "Closer": return Omni.Logical.SceneViewViewportController.StepEditingDistance(view, true);
+                case "Further": return Omni.Logical.SceneViewViewportController.StepEditingDistance(view, false);
+                case "Restore": return Omni.Logical.SceneViewViewportController.RestoreEditingView(view);
             }
             if (view.in2DMode || view.isRotationLocked) return false;
             Quaternion rotation = action switch
@@ -56,7 +55,7 @@ namespace Omni.Editor.SceneViewNavigation
                 _ => default,
             };
             if (rotation.Equals(default(Quaternion))) return false;
-            return SceneViewLogicalViewportController.RotateEditingView(view, rotation);
+            return Omni.Logical.SceneViewViewportController.RotateEditingView(view, rotation);
         }
 
         private static void Invoke(ShortcutArguments args, string action)

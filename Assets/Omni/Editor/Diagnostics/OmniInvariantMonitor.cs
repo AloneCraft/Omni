@@ -1,8 +1,8 @@
+using Omni.Editor.Viewport;
 using System;
 using System.Collections.Generic;
 using Omni;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using Omni.Localization;
@@ -26,7 +26,7 @@ namespace Omni.Editor.Diagnostics
         CullingBoundsFollowsCamera,
 
         /// <summary>純回転（カメラ位置が動かない見回し）で、論理カメラ位置が動かないこと。</summary>
-        LogicalCameraRotationInvariant,
+        CameraRotationInvariant,
 
         /// <summary><c>cameraDistance</c>が表現限界の範囲内にクランプされていること。</summary>
         CameraDistanceClamped,
@@ -237,11 +237,11 @@ namespace Omni.Editor.Diagnostics
     {
         internal Quaternion PreviousRotation = Quaternion.identity;
         internal Vector3 PreviousCameraPosition;
-        internal LogicalPosition3 PreviousLogicalCameraPosition;
+        internal Omni.Logical.Position3 PreviousPreciseCameraPosition;
         internal bool HasPreviousFrame;
         internal bool InputSincePreviousFrame;
         internal bool Dragging;
-        internal SceneViewLogicalViewportController.PivotWritePath PreviousPivotWritePath;
+        internal Omni.Logical.SceneViewViewportController.PivotWritePath PreviousPivotWritePath;
         internal bool HasPreviousPivotWritePath;
         internal bool FocusFrameAppliedSincePreviousFrame;
         internal bool ApproachFrameAppliedSincePreviousFrame;
@@ -346,7 +346,7 @@ namespace Omni.Editor.Diagnostics
     /// </para>
     /// <para>
     /// <b>意図的に不変条件が緩む区間はスキップします。</b>ネイティブ飛行中
-    /// （<see cref="SceneViewLogicalViewportController.IsNativeFlying"/>）は
+    /// （<see cref="Omni.Logical.SceneViewViewportController.IsNativeFlying"/>）は
     /// 物理ピボットの再構築自体を止めてUnity純正のFPS Lookへ委ねる設計なので、
     /// そこで座標の一致を要求すると警告が出っぱなしになります。
     /// </para>
@@ -375,7 +375,7 @@ namespace Omni.Editor.Diagnostics
         private const float StationaryCameraToleranceMetres = 0.001f;
 
         /// <summary>論理カメラ位置が動いたとみなす距離です。</summary>
-        private static readonly LogicalScalar LogicalCameraDriftToleranceMetres = LogicalScalarField.FromString("1");
+        private static readonly Omni.Logical.Scalar CameraDriftToleranceMetres = Omni.Logical.ScalarField.FromString("1");
 
         /// <summary>正本と物理ピボットが一致しているとみなす距離です。</summary>
         private const float PivotMirrorToleranceMetres = 1.0f;
@@ -389,7 +389,7 @@ namespace Omni.Editor.Diagnostics
         /// 「正本をUnityと共有するfloat変数から差分で再構成している」という設計上の問題の
         /// 現れであり、隠さず検出するのがこの不変条件の目的です。
         /// </remarks>
-        private static readonly LogicalScalar InputlessDriftToleranceMetres = LogicalScalarField.FromString("0.05");
+        private static readonly Omni.Logical.Scalar InputlessDriftToleranceMetres = Omni.Logical.ScalarField.FromString("0.05");
 
         /// <summary>入力が無いフレームで許容する回転量です。</summary>
         private const float InputlessRotationToleranceDegrees = 0.01f;
@@ -463,7 +463,7 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
-            bool flying = SceneViewLogicalViewportController.IsNativeFlying(sceneView);
+            bool flying = Omni.Logical.SceneViewViewportController.IsNativeFlying(sceneView);
             bool nativeInputRevisionAdvanced = TryResolveNativeInputRevisionAdvanced(
                 sceneView, frameState);
             OmniInvariantCameraConvergenceStatus cameraConvergence =
@@ -479,8 +479,8 @@ namespace Omni.Editor.Diagnostics
                 OmniInvariantId.CullingBoundsFollowsCamera,
                 EvaluateCullingBoundsFollowsCamera(sceneView), context);
             Record(
-                OmniInvariantId.LogicalCameraRotationInvariant,
-                EvaluateLogicalCameraRotationInvariant(sceneView, flying, frameState), context);
+                OmniInvariantId.CameraRotationInvariant,
+                EvaluateCameraRotationInvariant(sceneView, flying, frameState), context);
             Record(
                 OmniInvariantId.CameraDistanceClamped,
                 EvaluateCameraDistanceClamped(sceneView), context);
@@ -575,7 +575,7 @@ namespace Omni.Editor.Diagnostics
                 {
                     return OmniL10n.Tr("Culling bounds follow");
                 }
-                case OmniInvariantId.LogicalCameraRotationInvariant:
+                case OmniInvariantId.CameraRotationInvariant:
                 {
                     return OmniL10n.Tr("Rotation invariant");
                 }
@@ -894,9 +894,9 @@ namespace Omni.Editor.Diagnostics
         /// </remarks>
         private static OmniInvariantResult EvaluatePivotMirror(SceneView sceneView)
         {
-            if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+            if (!Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                     sceneView,
-                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+                    out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot))
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("No state"));
             }
@@ -907,24 +907,24 @@ namespace Omni.Editor.Diagnostics
                     OmniL10n.Tr("Pending unabsorbed pivot delta"));
             }
 
-            LogicalPosition3 expected;
+            Omni.Logical.Position3 expected;
             switch (snapshot.PivotWritePath)
             {
-                case SceneViewLogicalViewportController.PivotWritePath.Native:
-                    expected = snapshot.LogicalPivot;
+                case Omni.Logical.SceneViewViewportController.PivotWritePath.Native:
+                    expected = snapshot.Pivot;
                     break;
 
-                case SceneViewLogicalViewportController.PivotWritePath.ObserverWarped:
+                case Omni.Logical.SceneViewViewportController.PivotWritePath.ObserverWarped:
                 {
                     OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
                     if (viewState == null ||
-                        !SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
+                        !Omni.Logical.SceneViewViewportController.TryResolveObserverModeGizmoPivot(
                             viewState, sceneView,
-                            SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera),
-                            snapshot.LogicalPivot,
-                            SceneViewLogicalViewportController.GetPhysicalCameraOffset(sceneView),
+                            Omni.Logical.SceneViewViewportController.GetLastRenderedContext(sceneView.camera),
+                            snapshot.Pivot,
+                            Omni.Logical.SceneViewViewportController.GetPhysicalCameraOffset(sceneView),
                             out Vector3 observerPivot) ||
-                        !LogicalPosition3.TryFromFloat3(
+                        !Omni.Logical.Position3.TryFromFloat3(
                             new float3(observerPivot.x, observerPivot.y, observerPivot.z),
                             out expected))
                     {
@@ -935,8 +935,8 @@ namespace Omni.Editor.Diagnostics
                     break;
                 }
 
-                case SceneViewLogicalViewportController.PivotWritePath.PinnedToOrigin:
-                    expected = LogicalPosition3.Zero;
+                case Omni.Logical.SceneViewViewportController.PivotWritePath.PinnedToOrigin:
+                    expected = Omni.Logical.Position3.Zero;
                     break;
 
                 default:
@@ -949,12 +949,12 @@ namespace Omni.Editor.Diagnostics
 
         /// <summary>論理正本と物理pivotの一致を、Logical差分で判定します。</summary>
         internal static OmniInvariantResult EvaluatePivotMirrorValues(
-            in LogicalPosition3 logicalPivot, Vector3 pivot)
+            in Omni.Logical.Position3 logicalPivot, Vector3 pivot)
         {
-            if (!LogicalPosition3.TryFromFloat3(
-                    new float3(pivot.x, pivot.y, pivot.z), out LogicalPosition3 physicalPivot) ||
-                !LogicalPosition3.TryDifference(logicalPivot, physicalPivot, out LogicalVector3 difference) ||
-                !LogicalVector3.TryLength(difference, out LogicalScalar distance) ||
+            if (!Omni.Logical.Position3.TryFromFloat3(
+                    new float3(pivot.x, pivot.y, pivot.z), out Omni.Logical.Position3 physicalPivot) ||
+                !Omni.Logical.Position3.TryDifference(logicalPivot, physicalPivot, out Omni.Logical.Vector3 difference) ||
+                !Omni.Logical.Vector3.TryLength(difference, out Omni.Logical.Scalar distance) ||
                 !logicalPivot.TryToFloat3(out float3 physicalExpected))
             {
                 return OmniInvariantResult.Skip(
@@ -966,7 +966,7 @@ namespace Omni.Editor.Diagnostics
             float tolerance = Mathf.Max(
                 PivotMirrorToleranceMetres,
                 ResolveFloat32Ulp(expected.magnitude));
-            if (!LogicalScalar.TryFromFloat(tolerance, out LogicalScalar logicalTolerance))
+            if (!Omni.Logical.Scalar.TryFromFloat(tolerance, out Omni.Logical.Scalar logicalTolerance))
             {
                 return OmniInvariantResult.Skip(
                     OmniL10n.Tr("Cannot represent the physical pivot tolerance logically"));
@@ -1000,8 +1000,8 @@ namespace Omni.Editor.Diagnostics
                     OmniL10n.Tr("Eye != center is normal in reference-camera mode"));
             }
 
-            if (!OmniCullingDebug.TryGetLastFrameWarpMode(
-                    sceneView.camera, out OmniWarpMode warpMode))
+            if (!Omni.Logical.OmniCullingDebug.TryGetLastFrameWarpMode(
+                    sceneView.camera, out Omni.Logical.OmniWarpMode warpMode))
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("Not rendered yet"));
             }
@@ -1011,8 +1011,8 @@ namespace Omni.Editor.Diagnostics
                 return OmniInvariantResult.Skip(OmniL10n.Tr("Identity (no warp)"));
             }
 
-            if (!OmniCullingDebug.TryGetLastFrameEyeOverride(
-                    sceneView.camera, out OmniEyeOverride eyeOverride) ||
+            if (!Omni.Logical.OmniCullingDebug.TryGetLastFrameEyeOverride(
+                    sceneView.camera, out Omni.Logical.OmniEyeOverride eyeOverride) ||
                 !eyeOverride.Applied)
             {
                 return OmniInvariantResult.Pass();
@@ -1051,8 +1051,8 @@ namespace Omni.Editor.Diagnostics
                     continue;
                 }
 
-                if (!LogicalRenderProxyRegistry.TryGetProxyDiagnostics(
-                        renderer, out LogicalRenderProxyDiagnostics diagnostics))
+                if (!Omni.Logical.RenderProxyRegistry.TryGetProxyDiagnostics(
+                        renderer, out Omni.Logical.RenderProxyDiagnostics diagnostics))
                 {
                     continue;
                 }
@@ -1107,7 +1107,7 @@ namespace Omni.Editor.Diagnostics
         /// 正本が実際の移動と無関係な方向へ押し出されます（実機で確認済み）。
         /// オービットはカメラ位置自体が動くため、この条件の対象外です。
         /// </remarks>
-        private static OmniInvariantResult EvaluateLogicalCameraRotationInvariant(
+        private static OmniInvariantResult EvaluateCameraRotationInvariant(
             SceneView sceneView, bool flying, OmniInvariantViewFrameState frameState)
         {
             if (!frameState.HasPreviousFrame)
@@ -1127,22 +1127,22 @@ namespace Omni.Editor.Diagnostics
                 return OmniInvariantResult.Skip(OmniL10n.Tr("Not rotating"));
             }
 
-            if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 current) ||
-                !LogicalPosition3.TryDifference(
-                    current, frameState.PreviousLogicalCameraPosition,
-                    out LogicalVector3 difference))
+            if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 current) ||
+                !Omni.Logical.Position3.TryDifference(
+                    current, frameState.PreviousPreciseCameraPosition,
+                    out Omni.Logical.Vector3 difference))
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("Cannot get the logical camera position"));
             }
 
-            if (!LogicalVector3.TryLength(difference, out LogicalScalar moved))
+            if (!Omni.Logical.Vector3.TryLength(difference, out Omni.Logical.Scalar moved))
             {
                 return OmniInvariantResult.Skip(
                     OmniL10n.Tr("Cannot measure the logical camera movement"));
             }
 
-            if (moved > LogicalCameraDriftToleranceMetres)
+            if (moved > CameraDriftToleranceMetres)
             {
                 string suffix = flying
                     ? OmniL10n.Tr("(flying)")
@@ -1166,14 +1166,14 @@ namespace Omni.Editor.Diagnostics
         /// </remarks>
         private static OmniInvariantResult EvaluateCameraDistanceClamped(SceneView sceneView)
         {
-            if (!SceneViewLogicalViewportController.UsesVirtualViewport(sceneView))
+            if (!Omni.Logical.SceneViewViewportController.UsesVirtualViewport(sceneView))
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("Virtual viewport disabled"));
             }
 
             float limit =
-                SceneViewLogicalViewportController.ResolveCameraDistanceSafeCeiling(sceneView) *
-                SceneViewLogicalViewportController.CameraDistanceLimitTolerance;
+                Omni.Logical.SceneViewViewportController.ResolveCameraDistanceSafeCeiling(sceneView) *
+                Omni.Logical.SceneViewViewportController.CameraDistanceLimitTolerance;
             return EvaluateCameraDistanceValue(sceneView.cameraDistance, limit);
         }
 
@@ -1209,7 +1209,7 @@ namespace Omni.Editor.Diagnostics
             for (int i = 0; i < selected.Length; i++)
             {
                 if (selected[i] == null ||
-                    !selected[i].TryGetComponent(out LogicalTransform logical))
+                    !selected[i].TryGetComponent(out Omni.Logical.Transform logical))
                 {
                     continue;
                 }
@@ -1279,12 +1279,12 @@ namespace Omni.Editor.Diagnostics
             float rotationDelta = Quaternion.Angle(
                 sceneView.rotation, frameState.PreviousRotation);
 
-            if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 current) ||
-                !LogicalPosition3.TryDifference(
-                    current, frameState.PreviousLogicalCameraPosition,
-                    out LogicalVector3 difference) ||
-                !LogicalVector3.TryLength(difference, out LogicalScalar moved))
+            if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 current) ||
+                !Omni.Logical.Position3.TryDifference(
+                    current, frameState.PreviousPreciseCameraPosition,
+                    out Omni.Logical.Vector3 difference) ||
+                !Omni.Logical.Vector3.TryLength(difference, out Omni.Logical.Scalar moved))
             {
                 return OmniInvariantResult.Skip(
                     OmniL10n.Tr("Cannot measure the logical camera movement"));
@@ -1295,7 +1295,7 @@ namespace Omni.Editor.Diagnostics
 
         /// <summary>入力が無いフレームの安定性を、値だけで判定します。</summary>
         internal static OmniInvariantResult EvaluateInputlessStabilityValues(
-            float rotationDeltaDegrees, in LogicalScalar movedMetres)
+            float rotationDeltaDegrees, in Omni.Logical.Scalar movedMetres)
         {
             if (!float.IsFinite(rotationDeltaDegrees) ||
                 rotationDeltaDegrees > InputlessRotationToleranceDegrees)
@@ -1359,20 +1359,20 @@ namespace Omni.Editor.Diagnostics
                     OmniL10n.Tr("Intentional wheel/dolly approach movement"));
             }
 
-            if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 current) ||
-                !LogicalPosition3.TryDifference(
-                    current, frameState.PreviousLogicalCameraPosition,
-                    out LogicalVector3 difference) ||
-                !LogicalVector3.TryLength(difference, out LogicalScalar moved) ||
-                !SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+            if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 current) ||
+                !Omni.Logical.Position3.TryDifference(
+                    current, frameState.PreviousPreciseCameraPosition,
+                    out Omni.Logical.Vector3 difference) ||
+                !Omni.Logical.Vector3.TryLength(difference, out Omni.Logical.Scalar moved) ||
+                !Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                     sceneView,
-                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) ||
-                !LogicalPosition3.TryDifference(
-                    current, snapshot.LogicalPivot, out LogicalVector3 toPivot) ||
-                !LogicalVector3.TryLength(toPivot, out LogicalScalar radius) ||
-                !LogicalScalar.TryFromFloat(
-                    sceneView.cameraDistance, out LogicalScalar cameraDistance))
+                    out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot) ||
+                !Omni.Logical.Position3.TryDifference(
+                    current, snapshot.Pivot, out Omni.Logical.Vector3 toPivot) ||
+                !Omni.Logical.Vector3.TryLength(toPivot, out Omni.Logical.Scalar radius) ||
+                !Omni.Logical.Scalar.TryFromFloat(
+                    sceneView.cameraDistance, out Omni.Logical.Scalar cameraDistance))
             {
                 return OmniInvariantResult.Skip(
                     OmniL10n.Tr("Cannot measure the logical camera movement"));
@@ -1412,14 +1412,14 @@ namespace Omni.Editor.Diagnostics
                 return OmniInvariantCameraConvergenceStatus.Inactive;
             }
 
-            LogicalScalar moved = LogicalScalar.Zero;
+            Omni.Logical.Scalar moved = Omni.Logical.Scalar.Zero;
             bool hasComparison = frameState.HasPreviousFrame &&
-                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 current) &&
-                LogicalPosition3.TryDifference(
-                    current, frameState.PreviousLogicalCameraPosition,
-                    out LogicalVector3 difference) &&
-                LogicalVector3.TryLength(difference, out moved);
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 current) &&
+                Omni.Logical.Position3.TryDifference(
+                    current, frameState.PreviousPreciseCameraPosition,
+                    out Omni.Logical.Vector3 difference) &&
+                Omni.Logical.Vector3.TryLength(difference, out moved);
             if (!hasComparison)
             {
                 return convergence.Observe(false, false);
@@ -1499,14 +1499,14 @@ namespace Omni.Editor.Diagnostics
         /// 1フレームの移動量が上界内かを、値だけで判定します。
         /// </summary>
         /// <remarks>
-        /// 上界の式は<see cref="SceneViewLogicalViewportController.TryResolveCameraMoveBoundMetres"/>
+        /// 上界の式は<see cref="Omni.Logical.SceneViewViewportController.TryResolveCameraMoveBoundMetres"/>
         /// と共有します（正当なナビゲーションの1フレームの移動量は、カメラからピボットまでの
         /// 論理距離の数倍を超えないという同じ前提）。同じAbsorbViewportDeltaが検出だけでなく
         /// 実際の棄却にもこの式を使うため、2箇所で式が食い違わないようこちらへ一本化しました。
         /// </remarks>
         internal static OmniInvariantResult EvaluateCameraMoveBoundedValues(
-            in LogicalScalar movedMetres, in LogicalScalar orbitRadiusMetres,
-            in LogicalScalar cameraDistance)
+            in Omni.Logical.Scalar movedMetres, in Omni.Logical.Scalar orbitRadiusMetres,
+            in Omni.Logical.Scalar cameraDistance)
         {
             return EvaluateCameraMoveBoundedValues(
                 false, movedMetres, orbitRadiusMetres, cameraDistance);
@@ -1514,8 +1514,8 @@ namespace Omni.Editor.Diagnostics
 
         internal static OmniInvariantResult EvaluateCameraMoveBoundedValues(
             bool focusFrameApplied,
-            in LogicalScalar movedMetres, in LogicalScalar orbitRadiusMetres,
-            in LogicalScalar cameraDistance)
+            in Omni.Logical.Scalar movedMetres, in Omni.Logical.Scalar orbitRadiusMetres,
+            in Omni.Logical.Scalar cameraDistance)
         {
             return EvaluateCameraMoveBoundedValues(
                 focusFrameApplied, false, movedMetres, orbitRadiusMetres, cameraDistance);
@@ -1523,8 +1523,8 @@ namespace Omni.Editor.Diagnostics
 
         internal static OmniInvariantResult EvaluateCameraMoveBoundedValues(
             bool focusFrameApplied, bool approachFrameApplied,
-            in LogicalScalar movedMetres, in LogicalScalar orbitRadiusMetres,
-            in LogicalScalar cameraDistance)
+            in Omni.Logical.Scalar movedMetres, in Omni.Logical.Scalar orbitRadiusMetres,
+            in Omni.Logical.Scalar cameraDistance)
         {
             if (focusFrameApplied)
             {
@@ -1540,8 +1540,8 @@ namespace Omni.Editor.Diagnostics
 
             if (movedMetres.IsNegative || orbitRadiusMetres.IsNegative ||
                 cameraDistance.IsNegative ||
-                !SceneViewLogicalViewportController.TryResolveCameraMoveBoundMetres(
-                    orbitRadiusMetres, cameraDistance, out LogicalScalar bound))
+                !Omni.Logical.SceneViewViewportController.TryResolveCameraMoveBoundMetres(
+                    orbitRadiusMetres, cameraDistance, out Omni.Logical.Scalar bound))
             {
                 return OmniInvariantResult.Fail(
                     OmniL10n.Tr("Cannot resolve the logical camera movement bound"));
@@ -1569,9 +1569,9 @@ namespace Omni.Editor.Diagnostics
         private static OmniInvariantResult EvaluatePivotPathStableDuringDrag(
             SceneView sceneView, OmniInvariantViewFrameState frameState)
         {
-            if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+            if (!Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                     sceneView,
-                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+                    out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot))
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("No state"));
             }
@@ -1581,10 +1581,10 @@ namespace Omni.Editor.Diagnostics
                 return OmniInvariantResult.Skip(OmniL10n.Tr("No previous frame"));
             }
 
-            bool directLogicalGesture =
-                OmniSceneNavigationGestureRouter.IsLogicalGestureActive(sceneView);
+            bool directGesture =
+                OmniSceneNavigationGestureRouter.IsGestureActive(sceneView);
             return EvaluatePivotPathStableValues(
-                frameState.Dragging, directLogicalGesture,
+                frameState.Dragging, directGesture,
                 frameState.PreviousPivotWritePath, snapshot.PivotWritePath);
         }
 
@@ -1597,11 +1597,11 @@ namespace Omni.Editor.Diagnostics
         /// </remarks>
         internal static OmniInvariantResult EvaluatePivotPathStableValues(
             bool dragging,
-            bool directLogicalGesture,
-            SceneViewLogicalViewportController.PivotWritePath previous,
-            SceneViewLogicalViewportController.PivotWritePath current)
+            bool directGesture,
+            Omni.Logical.SceneViewViewportController.PivotWritePath previous,
+            Omni.Logical.SceneViewViewportController.PivotWritePath current)
         {
-            if (directLogicalGesture)
+            if (directGesture)
             {
                 return OmniInvariantResult.Skip(
                     OmniL10n.Tr("Direct logical Navigator gesture; proxy handoff is checked by pivot mirror"));
@@ -1613,8 +1613,8 @@ namespace Omni.Editor.Diagnostics
         /// <summary>Unity生差分を吸収するドラッグ中の経路安定性を、値だけで判定します。</summary>
         internal static OmniInvariantResult EvaluatePivotPathStableValues(
             bool dragging,
-            SceneViewLogicalViewportController.PivotWritePath previous,
-            SceneViewLogicalViewportController.PivotWritePath current)
+            Omni.Logical.SceneViewViewportController.PivotWritePath previous,
+            Omni.Logical.SceneViewViewportController.PivotWritePath current)
         {
             if (previous == current)
             {
@@ -1637,16 +1637,16 @@ namespace Omni.Editor.Diagnostics
             SceneView sceneView, OmniViewState viewState, bool flying)
         {
             string logical = OmniL10n.Tr("Failed to get Logical");
-            if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 logicalCamera))
+            if (Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 logicalCamera))
             {
                 logical = OmniL10n.Tr("Logical={0}", logicalCamera);
             }
 
             string path = OmniL10n.Tr("Unknown path");
-            if (SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+            if (Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                     sceneView,
-                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+                    out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot))
             {
                 path = OmniL10n.Tr("path={0}", snapshot.PivotWritePath) +
                     (snapshot.PivotPinned ? OmniL10n.Tr("(pinned)") : string.Empty);
@@ -1670,13 +1670,13 @@ namespace Omni.Editor.Diagnostics
             frameState.PreviousSceneViewSize = sceneView.size;
             frameState.PreviousCameraDistance = sceneView.cameraDistance;
             frameState.HasPreviousFrame =
-                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out frameState.PreviousLogicalCameraPosition);
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out frameState.PreviousPreciseCameraPosition);
 
             frameState.HasPreviousPivotWritePath =
-                SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                     sceneView,
-                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot);
+                    out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot);
             if (frameState.HasPreviousPivotWritePath)
             {
                 frameState.PreviousPivotWritePath = snapshot.PivotWritePath;
@@ -1711,9 +1711,9 @@ namespace Omni.Editor.Diagnostics
         private static bool TryResolveNativeInputRevisionAdvanced(
             SceneView sceneView, OmniInvariantViewFrameState frameState)
         {
-            return SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+            return Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                     sceneView,
-                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) &&
+                    out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot) &&
                 HasNativeInputRevisionAdvancedForTesting(
                     frameState.HasPreviousNativeViewportInputRevision,
                     frameState.PreviousNativeViewportInputRevision,

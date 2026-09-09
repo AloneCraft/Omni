@@ -72,7 +72,7 @@
 | G-04/G-06/G-12/G-19/G-22 | `verify-sceneview:GalaxyWheelGpu`。外部Windows `SendInput`で実クリック・実ホイールを送り、GPU PickerのMoon Instance IDマスクと同一フレームのカラー画像を相関させてから見かけサイズ・画像変化・逆操作復元を評価する |
 | G-05 | Scene Viewギズモ画像計測シナリオ。数値状態テストだけでは代替不可 |
 | G-07 | `OmniSelfCenteredRadialGpuPickerTests`のBRG所有候補テスト、および`GalaxyWheelGpu`冒頭の実クリック選択 |
-| G-13/G-14 | `LogicalLinearReferenceMeshRendererSelfCenteredPickingTests`、`OmniSelectionOutlineTests`。Galaxy実クリック画像シナリオを最終証拠とする |
+| G-13/G-14 | `Omni.Logical.LinearReferenceMeshRendererSelfCenteredPickingTests`、`OmniSelectionOutlineTests`。Galaxy実クリック画像シナリオを最終証拠とする |
 | G-15 | `OmniEditorSpatialBoundaryTests`のBlend／Shader contract。内外3配置×Unity／Legacy／BRGのGPU画像は最終証拠として別途保存する |
 | G-16 | `OmniApproachDriverTests`の入力所有権・論理Bounds・遠/近状態遷移・同一KeyDown集約テスト、および`InteractionStageFocusGpu`の外部Fごとの実size/GPU検証。Overlay表示／非表示のGalaxy実Fシナリオを最終証拠とする |
 | G-17 | `OmniEditorSpatialBoundaryTests.BoundaryFaceVertices_AreExactlyTheSameEightCornersAsBoundaryEdges`と`BoundaryFaceEdgeAligned`実行時監視。GPU画像の1px計測を最終証拠とする |

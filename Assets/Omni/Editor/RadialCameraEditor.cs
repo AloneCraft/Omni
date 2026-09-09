@@ -231,7 +231,7 @@ namespace Omni.Editor
         /// </summary>
         /// <remarks>
         /// Unity Camera の Clipping Planes は「1つのラベルの下に Near / Far を縦に並べる」形なので、
-        /// それに揃えます。行の分割は <see cref="Omni.Editor.LogicalTransformEditor"/> と同じ
+        /// それに揃えます。行の分割は <see cref="Omni.Editor.Omni.Logical.TransformEditor"/> と同じ
         /// <c>EditorGUI.PrefixLabel</c> + <c>indentLevel = 0</c> + <c>labelWidth</c> 退避/復元の
         /// イディオムで行います。
         /// </remarks>
@@ -249,7 +249,7 @@ namespace Omni.Editor
                 return;
             }
 
-            WarnIfLogicalNearClipRequiresConservativePlane();
+            WarnIfNearClipRequiresConservativePlane();
 
             EditorGUILayout.Space();
             DrawViewScaleDiagnostics();
@@ -280,8 +280,8 @@ namespace Omni.Editor
                 return;
             }
 
-            LogicalScalar logicalNear = ReadLogicalDistance(m_NearClip);
-            LogicalScalar logicalFar = ReadLogicalDistance(m_FarClip);
+            Omni.Logical.Scalar logicalNear = ReadDistance(m_NearClip);
+            Omni.Logical.Scalar logicalFar = ReadDistance(m_FarClip);
             if (logicalFar > logicalNear)
             {
                 return;
@@ -313,10 +313,10 @@ namespace Omni.Editor
             using (new EditorGUI.DisabledScope(true))
             {
                 EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Fractional Bits"), LogicalPrecision.FractionalBits.ToString());
+                    OmniL10n.Tr("Fractional Bits"), Omni.Logical.Precision.FractionalBits.ToString());
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr("Minimum Fixed-Point Unit"),
-                    $"2^-{LogicalPrecision.FractionalBits}m");
+                    $"2^-{(Omni.Logical.Precision.FractionalBits)}m");
 
                 // View Scale は無次元の倍率なので、メートル表記にはしません。
                 EditorGUILayout.LabelField(
@@ -336,7 +336,7 @@ namespace Omni.Editor
                 DrawUnmappedDistance(settings, camera, camera != null ? camera.farClipPlane : 0f,
                     OmniL10n.Tr("Logical Distance of Camera Far Clip"));
 
-                DrawLogicalNearClipDiagnostics(driver, camera, in settings);
+                DrawNearClipDiagnostics(driver, camera, in settings);
 
                 if (Omni.RadialGlobalRenderSystem.TryGetRadialFarRequirement(
                         driver, out float requiredRenderFar))
@@ -373,7 +373,7 @@ namespace Omni.Editor
         /// 過小クリップ（＝ Near より手前が残る）します。その量が Center Under-clip です。
         /// </para>
         /// </remarks>
-        private void DrawLogicalNearClipDiagnostics(
+        private void DrawNearClipDiagnostics(
             RadialCamera driver, Camera camera, in RadialSettings settings)
         {
             if (m_NearClip.hasMultipleDifferentValues)
@@ -381,7 +381,7 @@ namespace Omni.Editor
                 return;
             }
 
-            LogicalScalar logicalNear = driver.EffectiveNearClip;
+            Omni.Logical.Scalar logicalNear = driver.EffectiveNearClip;
             bool orthographic = camera != null && camera.orthographic;
             bool resolved = false;
             float cosMinAngle = 0f;
@@ -389,12 +389,12 @@ namespace Omni.Editor
             {
                 if (orthographic)
                 {
-                    resolved = LogicalNearClipMath.TryGetOrthographicCosMinAngle(
+                    resolved = Omni.Logical.NearClipMath.TryGetOrthographicCosMinAngle(
                         in logicalNear, camera.orthographicSize, camera.aspect, out cosMinAngle);
                 }
                 else
                 {
-                    resolved = LogicalNearClipMath.TryGetPerspectiveCosMinAngle(
+                    resolved = Omni.Logical.NearClipMath.TryGetPerspectiveCosMinAngle(
                         camera.fieldOfView, camera.aspect, out cosMinAngle);
                 }
             }
@@ -408,8 +408,8 @@ namespace Omni.Editor
             }
 
             // 平行投影は放射ワープを通らないので、写像の非線形性そのものが存在せず常に厳密です。
-            bool hardwarePlaneMatchesLogical = orthographic ||
-                LogicalNearClipMath.IsLinearNearPlaneRegime(
+            bool hardwarePlaneMatches = orthographic ||
+                Omni.Logical.NearClipMath.IsLinearNearPlaneRegime(
                     in settings, in logicalNear, cosMinAngle);
 
             float renderNear;
@@ -418,11 +418,11 @@ namespace Omni.Editor
             {
                 renderNearResolved = logicalNear.TryToFloat(out renderNear);
             }
-            else if (hardwarePlaneMatchesLogical)
+            else if (hardwarePlaneMatches)
             {
                 renderNear = camera.nearClipPlane;
             }
-            else if (!LogicalNearClipMath.TryGetSafeRenderNear(
+            else if (!Omni.Logical.NearClipMath.TryGetSafeRenderNear(
                          in settings, in logicalNear, cosMinAngle, out renderNear))
             {
                 renderNear = camera.nearClipPlane;
@@ -435,18 +435,18 @@ namespace Omni.Editor
                 renderNearResolved ? FormatMeters(renderNear) : OmniL10n.Tr("- (outside float render range)"));
             EditorGUILayout.LabelField(
                 OmniL10n.Tr("Clip Regime"),
-                hardwarePlaneMatchesLogical
+                hardwarePlaneMatches
                     ? OmniL10n.Tr("Hardware plane matches Logical")
                     : OmniL10n.Tr("Conservative"));
             EditorGUILayout.LabelField(
                 OmniL10n.Tr("Frustum Corner cos"), cosMinAngle.ToString("0.######"));
 
-            if (hardwarePlaneMatchesLogical)
+            if (hardwarePlaneMatches)
             {
                 return;
             }
 
-            if (LogicalNearClipMath.TryGetCenterUnderClipRatio(
+            if (Omni.Logical.NearClipMath.TryGetCenterUnderClipRatio(
                     in settings, in logicalNear, cosMinAngle, out float underClipRatio))
             {
                 EditorGUILayout.LabelField(
@@ -461,7 +461,7 @@ namespace Omni.Editor
         /// 「切れ方が仕様と違う」ときに原因が2つ（モードか恒等半径か）しかないので、
         /// どちらなのかをここで確定させます。強制はせず、警告に留めます。
         /// </remarks>
-        private void WarnIfLogicalNearClipRequiresConservativePlane()
+        private void WarnIfNearClipRequiresConservativePlane()
         {
             var driver = target as RadialCamera;
             if (driver == null || m_NearClip.hasMultipleDifferentValues)
@@ -475,15 +475,15 @@ namespace Omni.Editor
                 return;
             }
 
-            if (!LogicalNearClipMath.TryGetPerspectiveCosMinAngle(
+            if (!Omni.Logical.NearClipMath.TryGetPerspectiveCosMinAngle(
                     camera.fieldOfView, camera.aspect, out float cosMinAngle))
             {
                 return;
             }
 
             RadialSettings settings = RadialSettings.FromDriver(driver);
-            LogicalScalar logicalNear = driver.EffectiveNearClip;
-            if (LogicalNearClipMath.IsLinearNearPlaneRegime(
+            Omni.Logical.Scalar logicalNear = driver.EffectiveNearClip;
+            if (Omni.Logical.NearClipMath.IsLinearNearPlaneRegime(
                     in settings, in logicalNear, cosMinAngle))
             {
                 return;
@@ -516,7 +516,7 @@ namespace Omni.Editor
             in RadialSettings settings, Camera camera, float mappedDistance, string label)
         {
             if (camera != null &&
-                settings.TryUnmapDistance(mappedDistance, out LogicalScalar logical))
+                settings.TryUnmapDistance(mappedDistance, out Omni.Logical.Scalar logical))
             {
                 EditorGUILayout.LabelField(label, FormatMeters(logical));
                 return;
@@ -548,7 +548,7 @@ namespace Omni.Editor
         private static void WarnIfNotPositiveDistance(SerializedProperty property, string label)
         {
             if (property.hasMultipleDifferentValues ||
-                ReadLogicalDistance(property) > LogicalScalar.Zero)
+                ReadDistance(property) > Omni.Logical.Scalar.Zero)
             {
                 return;
             }
@@ -560,12 +560,12 @@ namespace Omni.Editor
                 MessageType.Warning);
         }
 
-        private static LogicalScalar ReadLogicalDistance(SerializedProperty property)
+        private static Omni.Logical.Scalar ReadDistance(SerializedProperty property)
         {
             SerializedProperty limbs = property.FindPropertyRelative("m_Limbs");
             return limbs != null
-                ? LogicalScalarFieldDrawer.ReadValue(limbs)
-                : LogicalScalar.Zero;
+                ? Omni.Logical.ScalarFieldDrawer.ReadValue(limbs)
+                : Omni.Logical.Scalar.Zero;
         }
 
         /// <summary>無次元の倍率（View Scale）をlog2表現から表示用に整形します。</summary>
@@ -600,7 +600,7 @@ namespace Omni.Editor
             return value.ToString("0.########");
         }
 
-        private static string FormatMeters(in LogicalScalar meters)
+        private static string FormatMeters(in Omni.Logical.Scalar meters)
         {
             return meters.ToString() + "m";
         }

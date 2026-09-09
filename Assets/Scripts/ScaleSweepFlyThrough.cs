@@ -9,7 +9,7 @@ using UnityEngine;
 /// <remarks>
 /// <para>
 /// <b>カメラは動かしません。</b>この Scale シーンでは、球の列を生成する Root がカメラ自身の
-/// <see cref="LogicalTransform"/> の子になっており、球の位置はカメラからの相対位置として
+/// <see cref="Omni.Logical.Transform"/> の子になっており、球の位置はカメラからの相対位置として
 /// 定義されています。カメラの位置を動かしても、子である球はそのまま追従してしまい
 /// 「近づく」効果になりません。かわりに <see cref="RadialCamera.nearClip"/>（View Scale の
 /// 分母）を動かすと、全ての球が同時に描画空間で拡大・縮小され、あたかもカメラが
@@ -22,8 +22,8 @@ using UnityEngine;
 /// 瞬間になります。
 /// </para>
 /// <para>
-/// 実際の対数補間は <see cref="LogicalScalar.TryLerpLog2"/>（固定小数点、丸め誤差なし）に
-/// 委譲します。<see cref="LogicalScaleSweep"/> は経過時間を <c>[0,1]</c> の位相へ畳むだけで、
+/// 実際の対数補間は <see cref="Omni.Logical.Scalar.TryLerpLog2"/>（固定小数点、丸め誤差なし）に
+/// 委譲します。<see cref="Omni.Logical.ScaleSweep"/> は経過時間を <c>[0,1]</c> の位相へ畳むだけで、
 /// スケール値そのものの補間は担いません。
 /// </para>
 /// </remarks>
@@ -35,10 +35,12 @@ public sealed class ScaleSweepFlyThrough : MonoBehaviour
     // 2^26 は最大球（距離 約2^24.6m）よりわずかに奥になります。
     // LogicalScalarFieldでraw limbをそのまま保持します。2^-31と2^26はいずれも2進有限小数
     // なので、10進文字列の初期値も丸めなしで同じLogical値へ復元されます。
-    [SerializeField] private LogicalScalarField startLogicalNear =
-        LogicalScalarField.FromString("0.0000000004656612873077392578125");
-    [SerializeField] private LogicalScalarField endLogicalNear =
-        LogicalScalarField.FromString("67108864");
+    [SerializeField] [global::UnityEngine.Serialization.FormerlySerializedAs("startLogicalNear")]
+private Omni.Logical.ScalarField startNear =
+        Omni.Logical.ScalarField.FromString("0.0000000004656612873077392578125");
+    [SerializeField] [global::UnityEngine.Serialization.FormerlySerializedAs("endLogicalNear")]
+private Omni.Logical.ScalarField endNear =
+        Omni.Logical.ScalarField.FromString("67108864");
 
     [SerializeField] private double durationSeconds = 20.0;
 
@@ -49,19 +51,19 @@ public sealed class ScaleSweepFlyThrough : MonoBehaviour
 
     private RadialCamera m_Driver;
     private double m_Elapsed;
-    private LogicalScalar m_StartLogicalNear;
-    private LogicalScalar m_EndLogicalNear;
+    private Omni.Logical.Scalar m_StartNear;
+    private Omni.Logical.Scalar m_EndNear;
     private bool m_HasRange;
 
     private void OnEnable()
     {
         this.m_Driver = this.GetComponent<RadialCamera>();
         this.m_Elapsed = 0.0;
-        this.m_StartLogicalNear = this.startLogicalNear;
-        this.m_EndLogicalNear = this.endLogicalNear;
+        this.m_StartNear = this.startNear;
+        this.m_EndNear = this.endNear;
         this.m_HasRange =
-            this.m_StartLogicalNear > LogicalScalar.Zero &&
-            this.m_EndLogicalNear > LogicalScalar.Zero;
+            this.m_StartNear > Omni.Logical.Scalar.Zero &&
+            this.m_EndNear > Omni.Logical.Scalar.Zero;
     }
 
     private void Update()
@@ -72,16 +74,16 @@ public sealed class ScaleSweepFlyThrough : MonoBehaviour
         }
 
         this.m_Elapsed += Time.deltaTime;
-        double normalizedTime = LogicalScaleSweep.NormalizeTime(
+        double normalizedTime = Omni.Logical.ScaleSweep.NormalizeTime(
             this.m_Elapsed, this.durationSeconds, this.loop, this.pingPong);
 
-        if (!LogicalScalar.TryFromFloat((float)normalizedTime, out LogicalScalar t))
+        if (!Omni.Logical.Scalar.TryFromFloat((float)normalizedTime, out Omni.Logical.Scalar t))
         {
             return;
         }
 
-        if (LogicalScalar.TryLerpLog2(
-                this.m_StartLogicalNear, this.m_EndLogicalNear, t, out LogicalScalar nearClip))
+        if (Omni.Logical.Scalar.TryLerpLog2(
+                this.m_StartNear, this.m_EndNear, t, out Omni.Logical.Scalar nearClip))
         {
             this.m_Driver.nearClip = nearClip;
         }

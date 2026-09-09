@@ -180,7 +180,7 @@ namespace Omni.Editor.Manager.Tests{
             ProfilerMarker[] markers={
                 OmniPerformanceMarkers.GalaxyDirectorApplyCamera,
                 OmniPerformanceMarkers.GalaxyDirectorApplyCameraResolveTarget,
-                OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildLogicalPose,
+                OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildPose,
                 OmniPerformanceMarkers.GalaxyDirectorApplyCameraSyncTransform,
                 OmniPerformanceMarkers.GalaxyDirectorApplyCameraApplyKeyLight,
                 OmniPerformanceMarkers.GalaxyDirectorApplySpin,

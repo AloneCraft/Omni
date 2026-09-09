@@ -7,14 +7,14 @@ using UnityEngine.SceneManagement;
 namespace Omni
 {
     /// <summary>
-    /// 遠景（<see cref="RadialBakeEntry.FarFieldGroup"/> が割り当てられた静的Renderer群）の
+    /// 遠景（<see cref="Omni.Rendering.Radial.BakeEntry.FarFieldGroup"/> が割り当てられた静的Renderer群）の
     /// ワープパラメータMPB更新を、カメラが十分動くまで省略するキャッシュです。
     /// <para>
     /// ThresholdLinearLog で <c>d &gt;&gt; R</c> のとき <c>mapped(d) = R + S・log2(d/R)</c> であり、
     /// カメラが δ 動いたときの写像距離の変化は概ね <c>S・δ/(d・ln2)</c>、角度の変化は概ね <c>δ/d</c> です。
     /// 十分遠い対象ではワープ後の描画はカメラ移動に対してほぼ不変になるため、<c>RadialBaker</c> が
     /// ベイク時に許容角度誤差εから求めた無効化半径
-    /// <c>δmax = ε・dMin</c>（<see cref="RadialFarFieldGroup.InvalidationDistance"/>）の範囲内であれば、
+    /// <c>δmax = ε・dMin</c>（<see cref="Omni.Rendering.Radial.FarFieldGroup.InvalidationDistance"/>）の範囲内であれば、
     /// 前回書き込んだMPB値をそのまま使い回してよいとみなします。
     /// </para>
     /// <para>
@@ -26,7 +26,7 @@ namespace Omni
     {
         private struct GroupState
         {
-            public LogicalPosition3 CachedCameraPosition;
+            public Omni.Logical.Position3 CachedCameraPosition;
             public bool HasCachedPosition;
 
             /// <summary>
@@ -58,10 +58,10 @@ namespace Omni
             /// </summary>
             public int CachedCurveKey;
 
-            public LogicalWideInt InvalidationDistanceSquared;
+            public Omni.Logical.WideInt InvalidationDistanceSquared;
 
             // 同じグループをRendererごとに照会しても、カメラ移動の二乗比較は一度だけ行う。
-            public LogicalPosition3 LastCheckedCameraPosition;
+            public Omni.Logical.Position3 LastCheckedCameraPosition;
             public bool HasLastCheckedCameraPosition;
             public bool LastCheckWithinInvalidation;
 
@@ -80,7 +80,7 @@ namespace Omni
 
         // シーン単位の「Renderer → 所属FarFieldGroupのインデックス」逆引きです。
         private static readonly Dictionary<Scene, Dictionary<Renderer, int>> s_RendererToGroup = new();
-        private static readonly Dictionary<Scene, RadialFarFieldGroup[]> s_SceneGroups = new();
+        private static readonly Dictionary<Scene, Omni.Rendering.Radial.FarFieldGroup[]> s_SceneGroups = new();
         private static readonly Dictionary<Scene, GroupState[]> s_GroupStates = new();
         private static readonly Dictionary<Scene, Dictionary<Renderer, RendererState>> s_RendererStates = new();
         private static readonly Dictionary<Scene, int[]> s_GroupMemberCounts = new();
@@ -103,7 +103,7 @@ namespace Omni
         /// </param>
         public static bool ShouldSkipUpdate(
             Renderer renderer,
-            in LogicalPosition3 cameraPosition,
+            in Omni.Logical.Position3 cameraPosition,
             Camera camera,
             RadialCamera driver,
             int curveKey)
@@ -117,13 +117,13 @@ namespace Omni
             if (!s_RendererToGroup.TryGetValue(scene, out Dictionary<Renderer, int> map) ||
                 !map.TryGetValue(renderer, out int groupIndex) ||
                 !s_GroupStates.TryGetValue(scene, out GroupState[] states) ||
-                !s_SceneGroups.TryGetValue(scene, out RadialFarFieldGroup[] groups) ||
+                !s_SceneGroups.TryGetValue(scene, out Omni.Rendering.Radial.FarFieldGroup[] groups) ||
                 !s_GroupMemberCounts.TryGetValue(scene, out int[] groupMemberCounts) ||
                 !s_RendererStates.TryGetValue(scene, out Dictionary<Renderer, RendererState> rendererStates) ||
                 groupIndex < 0 || groupIndex >= states.Length || groupIndex >= groups.Length ||
                 groupIndex >= groupMemberCounts.Length ||
-                !groups[groupIndex].TryGetLogicalInvalidationDistance(
-                    out LogicalScalar invalidationDistance))
+                !groups[groupIndex].TryGetInvalidationDistance(
+                    out Omni.Logical.Scalar invalidationDistance))
             {
                 // データ欠落・旧asset・距離復元失敗は更新を省略しない（fail-open）。
                 return false;
@@ -131,7 +131,7 @@ namespace Omni
 
             if (invalidationDistance.IsNegative ||
                 !RadialDistanceBounds.TryGetSquaredLength(
-                    invalidationDistance, out LogicalWideInt invalidationDistanceSquared))
+                    invalidationDistance, out Omni.Logical.WideInt invalidationDistanceSquared))
             {
                 return false;
             }
@@ -158,11 +158,11 @@ namespace Omni
                 {
                     state.LastCheckedCameraPosition = cameraPosition;
                     state.HasLastCheckedCameraPosition = true;
-                    if (!LogicalPosition3.TryDifference(
+                    if (!Omni.Logical.Position3.TryDifference(
                             cameraPosition, state.CachedCameraPosition,
-                            out LogicalVector3 movement) ||
+                            out Omni.Logical.Vector3 movement) ||
                         !RadialDistanceBounds.TryGetSquaredLength(
-                            movement, out LogicalWideInt movementSquared) ||
+                            movement, out Omni.Logical.WideInt movementSquared) ||
                         !RadialDistanceBounds.TryCompareNonNegativeSquared(
                             movementSquared, invalidationDistanceSquared, out int comparison))
                     {
@@ -255,11 +255,11 @@ namespace Omni
             GroupState[] states,
             int groupIndex,
             int groupMemberCount,
-            in LogicalPosition3 cameraPosition,
+            in Omni.Logical.Position3 cameraPosition,
             Camera camera,
             RadialCamera driver,
             int curveKey,
-            in LogicalWideInt invalidationDistanceSquared)
+            in Omni.Logical.WideInt invalidationDistanceSquared)
         {
             GroupState state = states[groupIndex];
             state.CachedCameraPosition = cameraPosition;
@@ -342,12 +342,12 @@ namespace Omni
             if (!RadialBakeLookup.TryFindBinding(scene, out RadialBakeBinding binding))
                 return;
 
-            RadialBakeData data = binding.Data;
+            Omni.Rendering.Radial.BakeData data = binding.Data;
             if (data == null)
                 return;
 
-            RadialBakeEntry[] entries = data.Entries;
-            RadialFarFieldGroup[] groups = data.Groups;
+            Omni.Rendering.Radial.BakeEntry[] entries = data.Entries;
+            Omni.Rendering.Radial.FarFieldGroup[] groups = data.Groups;
             int count = Mathf.Min(entries.Length, binding.RendererCount);
 
             var map = new Dictionary<Renderer, int>();
@@ -358,7 +358,7 @@ namespace Omni
 
                 int groupIndex = entries[i].FarFieldGroup;
                 if (groupIndex < 0 || groupIndex >= groups.Length ||
-                    !groups[groupIndex].TryGetLogicalInvalidationDistance(out LogicalScalar _))
+                    !groups[groupIndex].TryGetInvalidationDistance(out Omni.Logical.Scalar _))
                 {
                     continue;
                 }

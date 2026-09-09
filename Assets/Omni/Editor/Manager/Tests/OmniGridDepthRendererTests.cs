@@ -1,7 +1,7 @@
+using Omni.Editor.Viewport;
 using System;
 using System.Reflection;
 using NUnit.Framework;
-using Omni.Editor.SceneViewLogical;
 using UnityEngine;
 using UnityEngine.Rendering;
 

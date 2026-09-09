@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 namespace Omni
 {
     /// <summary>
-    /// ベイク済みのLogical AABB（<see cref="RadialBakeEntry"/>）を使い、near/far方向の
+    /// ベイク済みのLogical AABB（<see cref="Omni.Rendering.Radial.BakeEntry"/>）を使い、near/far方向の
     /// 放射距離をLogical正本で判定してカリングする「第2層」です。
     /// <para>
     /// <see cref="RadialGlobalRenderSystem"/> のUnity cullingMatrix 補正（第1層）は保守的broad phaseに限定し、
@@ -19,7 +19,7 @@ namespace Omni
     /// このシステムは near/far のみを <see cref="Renderer.forceRenderingOff"/> で追加カリングします。
     /// </para>
     /// <para>
-    /// 対象は「静的（<see cref="RadialBakeEntry.IsStatic"/>）」なベイク済みEntryのみです。
+    /// 対象は「静的（<see cref="Omni.Rendering.Radial.BakeEntry.IsStatic"/>）」なベイク済みEntryのみです。
     /// 動的オブジェクトはベイク時のLogical AABBが現在の実位置と一致する保証が無いため対象外とし、
     /// Unityの保守的broad phaseにのみ委ねます。
     /// </para>
@@ -48,16 +48,16 @@ namespace Omni
 
         private readonly struct SquaredShellThresholds
         {
-            public readonly LogicalWideInt NearSquared;
+            public readonly Omni.Logical.WideInt NearSquared;
             public readonly bool HasFar;
-            public readonly LogicalWideInt FarVisibleSquared;
-            public readonly LogicalWideInt FarCulledSquared;
+            public readonly Omni.Logical.WideInt FarVisibleSquared;
+            public readonly Omni.Logical.WideInt FarCulledSquared;
 
             public SquaredShellThresholds(
-                in LogicalWideInt nearSquared,
+                in Omni.Logical.WideInt nearSquared,
                 bool hasFar,
-                in LogicalWideInt farVisibleSquared,
-                in LogicalWideInt farCulledSquared)
+                in Omni.Logical.WideInt farVisibleSquared,
+                in Omni.Logical.WideInt farCulledSquared)
             {
                 NearSquared = nearSquared;
                 HasFar = hasFar;
@@ -99,15 +99,15 @@ namespace Omni
 
             // 全表示モードは fail-open 側へ倒す。呼び出し側でも同じ判定をしているが、
             // この API は権限を持つ他の経路からも呼ばれ得るのでここでも閉じる。
-            if (OmniCullingDebug.DisableCulling)
+            if (Omni.Logical.OmniCullingDebug.DisableCulling)
             {
                 ClearAll();
                 return;
             }
 
             RadialSettings settings = RadialSettings.FromDriver(driver);
-            if (!LogicalRenderPose.TryResolve(camera.transform, out LogicalRenderPose cameraPose) ||
-                !cameraPose.TryGetLogicalPosition(out LogicalPosition3 cameraPosition))
+            if (!Omni.Logical.RenderPose.TryResolve(camera.transform, out Omni.Logical.RenderPose cameraPose) ||
+                !cameraPose.TryGetPosition(out Omni.Logical.Position3 cameraPosition))
             {
                 // Logicalカメラ位置を解決できないフレームは、旧判定を残さず全表示へ戻す。
                 ClearAll();
@@ -122,8 +122,8 @@ namespace Omni
             // 以前は描画空間の camera.nearClipPlane と map(dMax) を比べていましたが、これは
             // 「論理 Near がいくつか」ではなく「ハードウェア near がどこか」を見ており、
             // 非恒等領域で論理 Near と一致しませんでした。
-            LogicalScalar logicalNear =
-                LogicalNearClipMath.ConservativeCullingNear(driver.EffectiveNearClip);
+            Omni.Logical.Scalar logicalNear =
+                Omni.Logical.NearClipMath.ConservativeCullingNear(driver.EffectiveNearClip);
             bool canUseSquaredShellThresholds =
                 TryCreateSquaredShellThresholds(
                     in settings, far, in logicalNear, out SquaredShellThresholds thresholds);
@@ -139,7 +139,7 @@ namespace Omni
                     continue;
                 }
 
-                RadialBakeEntry[] entries = binding.Data.Entries;
+                Omni.Rendering.Radial.BakeEntry[] entries = binding.Data.Entries;
                 int count = Mathf.Min(entries.Length, binding.RendererCount);
 
                 for (int i = 0; i < count; i++)
@@ -162,7 +162,7 @@ namespace Omni
                         continue;
                     }
 
-                    if (!entries[i].TryGetLogicalBounds(out LogicalAabb logicalBounds))
+                    if (!entries[i].TryGetBounds(out Omni.Logical.Aabb logicalBounds))
                     {
                         RegisterFailOpen(renderer);
                         continue;
@@ -173,8 +173,8 @@ namespace Omni
                         canUseSquaredShellThresholds &&
                         RadialDistanceBounds.TryGetSquaredRange(
                             cameraPosition, logicalBounds,
-                            out LogicalWideInt minimumDistanceSquared,
-                            out LogicalWideInt maximumDistanceSquared) &&
+                            out Omni.Logical.WideInt minimumDistanceSquared,
+                            out Omni.Logical.WideInt maximumDistanceSquared) &&
                         TryClassifySquaredShell(
                             in thresholds,
                             in minimumDistanceSquared,
@@ -192,7 +192,7 @@ namespace Omni
 
                     SetForceRenderingOff(renderer, culled);
                     if (culled)
-                        OmniCullingDebug.NoteHidden(renderer, OmniHideLayer.ShellCulling);
+                        Omni.Logical.OmniCullingDebug.NoteHidden(renderer, Omni.Logical.OmniHideLayer.ShellCulling);
                     s_EvaluatedRenderers.Add(renderer);
                     s_ManagedRenderers.Add(renderer);
                 }
@@ -204,13 +204,13 @@ namespace Omni
         private static bool TryCreateSquaredShellThresholds(
             in RadialSettings settings,
             float far,
-            in LogicalScalar logicalNear,
+            in Omni.Logical.Scalar logicalNear,
             out SquaredShellThresholds thresholds)
         {
             thresholds = default;
             if (logicalNear.IsNegative ||
                 !RadialDistanceBounds.TryGetSquaredLength(
-                    logicalNear, out LogicalWideInt nearSquared))
+                    logicalNear, out Omni.Logical.WideInt nearSquared))
             {
                 return false;
             }
@@ -219,18 +219,18 @@ namespace Omni
             {
                 thresholds = new SquaredShellThresholds(
                     in nearSquared, false,
-                    LogicalWideInt.Zero, LogicalWideInt.Zero);
+                    Omni.Logical.WideInt.Zero, Omni.Logical.WideInt.Zero);
                 return true;
             }
 
-            if (!TryBuildFarLogicalThresholds(
+            if (!TryBuildFarThresholds(
                     in settings, far,
-                    out LogicalScalar farVisible,
-                    out LogicalScalar farCulled) ||
+                    out Omni.Logical.Scalar farVisible,
+                    out Omni.Logical.Scalar farCulled) ||
                 !RadialDistanceBounds.TryGetSquaredLength(
-                    farVisible, out LogicalWideInt farVisibleSquared) ||
+                    farVisible, out Omni.Logical.WideInt farVisibleSquared) ||
                 !RadialDistanceBounds.TryGetSquaredLength(
-                    farCulled, out LogicalWideInt farCulledSquared))
+                    farCulled, out Omni.Logical.WideInt farCulledSquared))
             {
                 return false;
             }
@@ -241,15 +241,15 @@ namespace Omni
             return true;
         }
 
-        private static bool TryBuildFarLogicalThresholds(
+        private static bool TryBuildFarThresholds(
             in RadialSettings settings,
             float far,
-            out LogicalScalar visibleThreshold,
-            out LogicalScalar culledThreshold)
+            out Omni.Logical.Scalar visibleThreshold,
+            out Omni.Logical.Scalar culledThreshold)
         {
-            visibleThreshold = LogicalScalar.Zero;
-            culledThreshold = LogicalScalar.Zero;
-            if (!settings.TryUnmapDistance(far, out LogicalScalar seed) ||
+            visibleThreshold = Omni.Logical.Scalar.Zero;
+            culledThreshold = Omni.Logical.Scalar.Zero;
+            if (!settings.TryUnmapDistance(far, out Omni.Logical.Scalar seed) ||
                 !settings.TryMapDistance(seed, out float mappedSeed))
             {
                 return false;
@@ -280,7 +280,7 @@ namespace Omni
             {
                 if (!TryGetMidpoint(
                         in visibleThreshold, in culledThreshold,
-                        out LogicalScalar midpoint))
+                        out Omni.Logical.Scalar midpoint))
                 {
                     break;
                 }
@@ -306,15 +306,15 @@ namespace Omni
         private static bool TryFindMappedGreaterThan(
             in RadialSettings settings,
             float far,
-            in LogicalScalar start,
-            out LogicalScalar result)
+            in Omni.Logical.Scalar start,
+            out Omni.Logical.Scalar result)
         {
-            LogicalScalar candidate = start.IsZero ? LogicalScalar.One : start;
-            for (int iteration = 0; iteration < LogicalPrecision.TotalBits; iteration++)
+            Omni.Logical.Scalar candidate = start.IsZero ? Omni.Logical.Scalar.One : start;
+            for (int iteration = 0; iteration < Omni.Logical.Precision.TotalBits; iteration++)
             {
                 if (!settings.TryMapDistance(candidate, out float mappedDistance))
                 {
-                    result = LogicalScalar.Zero;
+                    result = Omni.Logical.Scalar.Zero;
                     return false;
                 }
 
@@ -324,30 +324,30 @@ namespace Omni
                     return true;
                 }
 
-                if (!LogicalScalar.TryScaleByPowerOfTwo(candidate, 1, out candidate))
+                if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(candidate, 1, out candidate))
                 {
-                    result = LogicalScalar.Zero;
+                    result = Omni.Logical.Scalar.Zero;
                     return false;
                 }
             }
 
-            result = LogicalScalar.Zero;
+            result = Omni.Logical.Scalar.Zero;
             return false;
         }
 
         private static bool TryFindMappedAtMost(
             in RadialSettings settings,
             float far,
-            in LogicalScalar start,
-            out LogicalScalar result)
+            in Omni.Logical.Scalar start,
+            out Omni.Logical.Scalar result)
         {
-            LogicalScalar candidate = start;
-            for (int iteration = 0; iteration < LogicalPrecision.TotalBits; iteration++)
+            Omni.Logical.Scalar candidate = start;
+            for (int iteration = 0; iteration < Omni.Logical.Precision.TotalBits; iteration++)
             {
-                if (!LogicalScalar.TryScaleByPowerOfTwo(candidate, -1, out candidate) ||
+                if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(candidate, -1, out candidate) ||
                     !settings.TryMapDistance(candidate, out float mappedDistance))
                 {
-                    result = LogicalScalar.Zero;
+                    result = Omni.Logical.Scalar.Zero;
                     return false;
                 }
 
@@ -358,24 +358,24 @@ namespace Omni
                 }
             }
 
-            result = LogicalScalar.Zero;
+            result = Omni.Logical.Scalar.Zero;
             return false;
         }
 
         private static bool TryGetMidpoint(
-            in LogicalScalar lower,
-            in LogicalScalar upper,
-            out LogicalScalar midpoint)
+            in Omni.Logical.Scalar lower,
+            in Omni.Logical.Scalar upper,
+            out Omni.Logical.Scalar midpoint)
         {
-            midpoint = LogicalScalar.Zero;
+            midpoint = Omni.Logical.Scalar.Zero;
             if (lower >= upper ||
-                !LogicalScalar.TrySubtract(upper, lower, out LogicalScalar span) ||
-                !LogicalScalar.TryScaleByPowerOfTwo(span, -1, out LogicalScalar halfSpan) ||
+                !Omni.Logical.Scalar.TrySubtract(upper, lower, out Omni.Logical.Scalar span) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(span, -1, out Omni.Logical.Scalar halfSpan) ||
                 halfSpan.IsZero ||
-                !LogicalScalar.TryAdd(lower, halfSpan, out midpoint) ||
+                !Omni.Logical.Scalar.TryAdd(lower, halfSpan, out midpoint) ||
                 midpoint <= lower || midpoint >= upper)
             {
-                midpoint = LogicalScalar.Zero;
+                midpoint = Omni.Logical.Scalar.Zero;
                 return false;
             }
 
@@ -384,8 +384,8 @@ namespace Omni
 
         private static bool TryClassifySquaredShell(
             in SquaredShellThresholds thresholds,
-            in LogicalWideInt minimumDistanceSquared,
-            in LogicalWideInt maximumDistanceSquared,
+            in Omni.Logical.WideInt minimumDistanceSquared,
+            in Omni.Logical.WideInt maximumDistanceSquared,
             out bool culled)
         {
             culled = false;
@@ -439,16 +439,16 @@ namespace Omni
         private static bool TryClassifyMappedShell(
             in RadialSettings settings,
             float far,
-            in LogicalScalar logicalNear,
-            in LogicalPosition3 cameraPosition,
-            in LogicalAabb logicalBounds,
+            in Omni.Logical.Scalar logicalNear,
+            in Omni.Logical.Position3 cameraPosition,
+            in Omni.Logical.Aabb logicalBounds,
             out bool culled)
         {
             culled = false;
             if (!RadialDistanceBounds.TryGetRange(
                     cameraPosition, logicalBounds,
-                    out LogicalScalar minimumDistance,
-                    out LogicalScalar maximumDistance))
+                    out Omni.Logical.Scalar minimumDistance,
+                    out Omni.Logical.Scalar maximumDistance))
             {
                 return false;
             }

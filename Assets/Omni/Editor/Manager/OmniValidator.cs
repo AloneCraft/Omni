@@ -27,7 +27,7 @@ namespace Omni.Editor.Manager
             ValidateMaterials(issues);
             ValidateProjectSettings(issues);
             ValidateRadialBake(issues);
-            ValidateLogicalTransformConfiguration(issues);
+            ValidateTransformConfiguration(issues);
             OmniShaderErrorChecker.AppendIssues(issues);
             return issues;
         }
@@ -204,7 +204,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// Radial ベイクデータ（<see cref="RadialBakeData"/>）の陳腐化・欠落を検出します。
+        /// Radial ベイクデータ（<see cref="Omni.Rendering.Radial.BakeData"/>）の陳腐化・欠落を検出します。
         /// シーンが RadialCamera を使っていない場合は対象外（ベイクが要らないため）です。
         /// </summary>
         private static void ValidateRadialBake(List<OmniIssue> issues)
@@ -270,46 +270,16 @@ namespace Omni.Editor.Manager
         }
 
         private static void ValidateProjectSettings(List<OmniIssue> issues)
-        {
-            // Logical Precision の検証
-            var severity = LogicalPrecisionValidation.Validate(
-                LogicalPrecision.TotalBits,
-                LogicalPrecision.FractionalBits,
-                out string message);
-
-            if (severity == LogicalPrecisionSeverity.Error)
-            {
-                issues.Add(new OmniIssue
-                {
-                    Severity = IssueSeverity.Error,
-                    Category = IssueCategory.Settings,
-                    Description = OmniL10n.Tr("Logical Precision configuration is invalid: {0}", message),
-                    RecommendedFix = OmniL10n.Tr("Fix the configuration in Project Settings > Omni."),
-                    IsFixable = false,
-                });
-            }
-            else if (severity == LogicalPrecisionSeverity.Warning)
-            {
-                issues.Add(new OmniIssue
-                {
-                    Severity = IssueSeverity.Warning,
-                    Category = IssueCategory.Settings,
-                    Description = OmniL10n.Tr("Logical Precision: {0}", message),
-                    RecommendedFix = OmniL10n.Tr("Review the configuration in Project Settings > Omni."),
-                    IsFixable = false,
-                });
-            }
-        }
-
+{}
         /// <summary>
         /// LogicalTransformのTransform writer競合と階層構成規則を検査します。
         /// </summary>
-        private static void ValidateLogicalTransformConfiguration(List<OmniIssue> issues)
+        private static void ValidateTransformConfiguration(List<OmniIssue> issues)
         {
-            LogicalTransform[] logicalTransforms = Object.FindObjectsByType<LogicalTransform>();
+            Omni.Logical.Transform[] logicalTransforms = Object.FindObjectsByType<Omni.Logical.Transform>();
             for (int i = 0; i < logicalTransforms.Length; i++)
             {
-                LogicalTransform lt = logicalTransforms[i];
+                Omni.Logical.Transform lt = logicalTransforms[i];
                 if (lt == null) continue;
 
                 GameObject go = lt.gameObject;

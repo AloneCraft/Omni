@@ -4,6 +4,8 @@ using NUnit.Framework;
 using Omni;
 using Omni.BatchRendering;
 using Omni.Core;
+using LogicalScalar=Omni.Logical.Scalar;
+using Omni.Units;
 using Unity.Collections;
 using Unity.Jobs;
 using UnityEngine;
@@ -147,15 +149,22 @@ namespace Omni.Saturn.PlayMode.Tests
         {
             var provider = new SaturnRadialBatchContentProvider(ResidentCount);
             NativeArray<SaturnMesoCullingRecord> records = provider.BeginRecordWrite();
-            double[] phases = { 0.0, Math.PI, Math.PI * 0.5, -Math.PI * 0.5, Math.PI };
+            Assert.IsTrue(LogicalScalar.TryParse("10",out LogicalScalar radius));
+            Angle[] phases = {
+                Angle.FromSector(0,0U,4),
+                Angle.FromSector(2,0U,4),
+                Angle.FromSector(1,0U,4),
+                Angle.FromSector(3,0U,4),
+                Angle.FromSector(2,0U,4),
+            };
             for (int index = 0; index < records.Length; index++)
             {
                 records[index] = new SaturnMesoCullingRecord
                 {
-                    RadiusRenderUnits = 10.0,
-                    HeightRenderUnits = 0.0,
-                    InitialPhaseRadians = phases[index],
-                    AngularVelocityRadiansPerMissionSecond = 0.0,
+                    RadiusRenderUnits = radius,
+                    HeightRenderUnits = LogicalScalar.Zero,
+                    InitialPhase = phases[index],
+                    AngularVelocity = AngularVelocity.Zero,
                     BaseRadiusRenderUnits = 0.001f,
                 };
             }
@@ -168,7 +177,7 @@ namespace Omni.Saturn.PlayMode.Tests
         {
             return new SaturnMesoViewCullingParameters(
                 mode,
-                missionTimeSeconds: 0.0,
+                missionTime: Duration.Zero,
                 orbitLocalToWorld: Matrix4x4.identity,
                 cullingSafetyMarginRenderUnits: 0.0f,
                 forceAllCandidates: false,
@@ -196,8 +205,8 @@ namespace Omni.Saturn.PlayMode.Tests
             in RadialBatchViewKey viewKey,
             NativeArray<Plane> cullingPlanes)
         {
-            LogicalPosition3 origin = LogicalPosition3.Zero;
-            var logicalFrustum = new RadialLogicalFrustum(
+            Omni.Logical.Position3 origin = Omni.Logical.Position3.Zero;
+            var logicalFrustum = new Omni.Rendering.Radial.Frustum(
                 in origin,
                 Vector3.forward,
                 Vector3.up,
@@ -206,8 +215,8 @@ namespace Omni.Saturn.PlayMode.Tests
                 isOrthographic: false,
                 orthographicSize: 0.0f,
                 isValid: true);
-            LogicalScalar nearClip = LogicalScalar.One;
-            LogicalScalar farClip = LogicalScalar.One;
+            Omni.Logical.Scalar nearClip = Omni.Logical.Scalar.One;
+            Omni.Logical.Scalar farClip = Omni.Logical.Scalar.One;
             return new RadialBatchCullingInput(
                 in viewKey,
                 frameRevision: 1UL,

@@ -23,7 +23,7 @@ namespace Omni.Galaxy
 
         private Camera m_Camera;
         private GalaxyBodyRegistry m_Bodies;
-        private LogicalTransform m_CameraLogicalTransform;
+        private Omni.Logical.Transform m_CameraTransform;
         private GalaxyDirector m_Director;
         private MeshRenderer m_SelectedRenderer;
         private string m_SelectedIsland = string.Empty;
@@ -55,12 +55,12 @@ namespace Omni.Galaxy
         public void Configure(
             Camera camera,
             GalaxyBodyRegistry bodies,
-            LogicalTransform cameraLogicalTransform,
+            Omni.Logical.Transform cameraTransform,
             GalaxyDirector director)
         {
             this.m_Camera = camera;
             this.m_Bodies = bodies;
-            this.m_CameraLogicalTransform = cameraLogicalTransform;
+            this.m_CameraTransform = cameraTransform;
             this.m_Director = director;
             if (this.m_Director != null)
             {
@@ -153,7 +153,7 @@ namespace Omni.Galaxy
             if (mouse == null || keyboard == null ||
                 this.m_Camera == null ||
                 this.m_Bodies == null ||
-                this.m_CameraLogicalTransform == null)
+                this.m_CameraTransform == null)
             {
                 return;
             }
@@ -326,11 +326,11 @@ namespace Omni.Galaxy
             if (this.m_SelectedRenderer == null ||
                 !this.m_SelectedRenderer.gameObject.activeInHierarchy ||
                 !this.m_SelectedRenderer.transform.TryGetComponent(
-                    out LogicalTransform targetTransform) ||
-                !targetTransform.TryGetWorldLogicalTrs(
-                    out LogicalPosition3 targetPosition,
-                    out LogicalQuaternion _,
-                    out LogicalVector3 _))
+                    out Omni.Logical.Transform targetTransform) ||
+                !targetTransform.TryGetWorldTrs(
+                    out Omni.Logical.Position3 targetPosition,
+                    out Omni.Logical.Quaternion _,
+                    out Omni.Logical.Vector3 _))
             {
                 return false;
             }
@@ -348,24 +348,24 @@ namespace Omni.Galaxy
                     FocusDistanceMultiplier,
                 MinimumFocusDistanceMeters);
             Vector3 offset = fromTarget * distance;
-            if (!LogicalVector3.TryFromFloat3(
+            if (!Omni.Logical.Vector3.TryFromFloat3(
                     new float3(offset.x, offset.y, offset.z),
-                    out LogicalVector3 logicalOffset) ||
-                !LogicalPosition3.TryAdd(
+                    out Omni.Logical.Vector3 logicalOffset) ||
+                !Omni.Logical.Position3.TryAdd(
                     targetPosition,
                     logicalOffset,
-                    out LogicalPosition3 cameraPosition) ||
-                !this.m_CameraLogicalTransform.TryGetWorldLogicalTrs(
-                    out LogicalPosition3 _,
-                    out LogicalQuaternion _,
-                    out LogicalVector3 cameraScale) ||
-                !LogicalQuaternion.TryFromFloat4(
+                    out Omni.Logical.Position3 cameraPosition) ||
+                !this.m_CameraTransform.TryGetWorldTrs(
+                    out Omni.Logical.Position3 _,
+                    out Omni.Logical.Quaternion _,
+                    out Omni.Logical.Vector3 cameraScale) ||
+                !Omni.Logical.Quaternion.TryFromFloat4(
                     Quaternion.LookRotation(-fromTarget, Vector3.up).x,
                     Quaternion.LookRotation(-fromTarget, Vector3.up).y,
                     Quaternion.LookRotation(-fromTarget, Vector3.up).z,
                     Quaternion.LookRotation(-fromTarget, Vector3.up).w,
-                    out LogicalQuaternion cameraRotation) ||
-                !this.m_CameraLogicalTransform.SetWorldLogical(
+                    out Omni.Logical.Quaternion cameraRotation) ||
+                !this.m_CameraTransform.SetWorld(
                     cameraPosition,
                     cameraRotation,
                     cameraScale))
@@ -373,7 +373,7 @@ namespace Omni.Galaxy
                 return false;
             }
 
-            this.m_CameraLogicalTransform.SyncUnityTransform();
+            this.m_CameraTransform.SyncUnityTransform();
             return true;
         }
 
@@ -382,25 +382,25 @@ namespace Omni.Galaxy
             if (!float.IsFinite(worldDelta.x) ||
                 !float.IsFinite(worldDelta.y) ||
                 !float.IsFinite(worldDelta.z) ||
-                !LogicalVector3.TryFromFloat3(
+                !Omni.Logical.Vector3.TryFromFloat3(
                     new float3(worldDelta.x, worldDelta.y, worldDelta.z),
-                    out LogicalVector3 logicalDelta) ||
-                !this.m_CameraLogicalTransform.TranslateWorldLogical(
+                    out Omni.Logical.Vector3 logicalDelta) ||
+                !this.m_CameraTransform.TranslateWorld(
                     in logicalDelta))
             {
                 return false;
             }
 
-            this.m_CameraLogicalTransform.SyncUnityTransform();
+            this.m_CameraTransform.SyncUnityTransform();
             return true;
         }
 
         private bool TryRotateCamera(float yawDegrees, float pitchDegrees)
         {
-            if (!this.m_CameraLogicalTransform.TryGetWorldLogicalTrs(
-                    out LogicalPosition3 position,
-                    out LogicalQuaternion _,
-                    out LogicalVector3 scale))
+            if (!this.m_CameraTransform.TryGetWorldTrs(
+                    out Omni.Logical.Position3 position,
+                    out Omni.Logical.Quaternion _,
+                    out Omni.Logical.Vector3 scale))
             {
                 return false;
             }
@@ -410,13 +410,13 @@ namespace Omni.Galaxy
             rotation = rotation * Quaternion.AngleAxis(
                 pitchDegrees,
                 Vector3.right);
-            if (!LogicalQuaternion.TryFromFloat4(
+            if (!Omni.Logical.Quaternion.TryFromFloat4(
                     rotation.x,
                     rotation.y,
                     rotation.z,
                     rotation.w,
-                    out LogicalQuaternion logicalRotation) ||
-                !this.m_CameraLogicalTransform.SetWorldLogical(
+                    out Omni.Logical.Quaternion logicalRotation) ||
+                !this.m_CameraTransform.SetWorld(
                     position,
                     logicalRotation,
                     scale))
@@ -424,7 +424,7 @@ namespace Omni.Galaxy
                 return false;
             }
 
-            this.m_CameraLogicalTransform.SyncUnityTransform();
+            this.m_CameraTransform.SyncUnityTransform();
             return true;
         }
 
@@ -444,7 +444,7 @@ namespace Omni.Galaxy
                 screenX = screenPoint.x,
                 screenY = screenPoint.y,
                 selectionId = this.m_SelectedEntityId,
-                logicalEye = this.ReadLogicalEye(),
+                logicalEye = this.ReadEye(),
                 cameraRotation = this.m_Camera.transform.rotation.ToString(),
                 cameraDistance = this.ResolveCameraDistance(),
                 outlineVisible = this.m_SelectionOutline != null &&
@@ -465,12 +465,12 @@ namespace Omni.Galaxy
                 this.m_Camera.WorldToScreenPoint(position));
         }
 
-        private string ReadLogicalEye()
+        private string ReadEye()
         {
-            if (!this.m_CameraLogicalTransform.TryGetWorldLogicalTrs(
-                    out LogicalPosition3 position,
-                    out LogicalQuaternion _,
-                    out LogicalVector3 _))
+            if (!this.m_CameraTransform.TryGetWorldTrs(
+                    out Omni.Logical.Position3 position,
+                    out Omni.Logical.Quaternion _,
+                    out Omni.Logical.Vector3 _))
             {
                 return string.Empty;
             }
@@ -484,19 +484,19 @@ namespace Omni.Galaxy
                 !this.m_Bodies.TryGetBodyWorldPosition(
                     this.m_SelectedIsland,
                     this.m_SelectedBody,
-                    out LogicalPosition3 target,
+                    out Omni.Logical.Position3 target,
                     out GalaxyBodyInfo _ ) ||
-                !this.m_CameraLogicalTransform.TryGetWorldLogicalTrs(
-                    out LogicalPosition3 camera,
-                    out LogicalQuaternion _,
-                    out LogicalVector3 _ ) ||
-                !LogicalPosition3.TryDifference(
+                !this.m_CameraTransform.TryGetWorldTrs(
+                    out Omni.Logical.Position3 camera,
+                    out Omni.Logical.Quaternion _,
+                    out Omni.Logical.Vector3 _ ) ||
+                !Omni.Logical.Position3.TryDifference(
                     camera,
                     target,
-                    out LogicalVector3 difference) ||
-                !LogicalVector3.TryLength(
+                    out Omni.Logical.Vector3 difference) ||
+                !Omni.Logical.Vector3.TryLength(
                     difference,
-                    out LogicalScalar distance) ||
+                    out Omni.Logical.Scalar distance) ||
                 !distance.TryToFloat(out float result) ||
                 !float.IsFinite(result))
             {

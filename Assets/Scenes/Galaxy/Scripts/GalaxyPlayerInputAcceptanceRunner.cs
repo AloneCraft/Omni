@@ -80,14 +80,22 @@ namespace Omni.Galaxy
             public bool focusReceived;
             public bool rightDragReceived;
             public bool rightDragWReceived;
-            public string beforeLogicalEye;
-            public string afterClickLogicalEye;
-            public string afterMissLogicalEye;
-            public string afterWheelForwardLogicalEye;
-            public string afterWheelReverseLogicalEye;
-            public string afterFocusLogicalEye;
-            public string afterRmbLogicalEye;
-            public string afterRmbWLogicalEye;
+[global::UnityEngine.Serialization.FormerlySerializedAs("beforeLogicalEye")]
+            public string beforeEye;
+[global::UnityEngine.Serialization.FormerlySerializedAs("afterClickLogicalEye")]
+            public string afterClickEye;
+[global::UnityEngine.Serialization.FormerlySerializedAs("afterMissLogicalEye")]
+            public string afterMissEye;
+[global::UnityEngine.Serialization.FormerlySerializedAs("afterWheelForwardLogicalEye")]
+            public string afterWheelForwardEye;
+[global::UnityEngine.Serialization.FormerlySerializedAs("afterWheelReverseLogicalEye")]
+            public string afterWheelReverseEye;
+[global::UnityEngine.Serialization.FormerlySerializedAs("afterFocusLogicalEye")]
+            public string afterFocusEye;
+[global::UnityEngine.Serialization.FormerlySerializedAs("afterRmbLogicalEye")]
+            public string afterRmbEye;
+[global::UnityEngine.Serialization.FormerlySerializedAs("afterRmbWLogicalEye")]
+            public string afterRmbWEye;
             public OmniGalaxyRuntimeInputEvidence[] inputEvidence;
             public string[] screenshots;
         }
@@ -113,7 +121,7 @@ namespace Omni.Galaxy
         private float m_TimeoutSeconds;
         private GalaxyDirector m_Director;
         private GalaxyBodyRegistry m_Bodies;
-        private LogicalTransform m_CameraLogicalTransform;
+        private Omni.Logical.Transform m_CameraTransform;
         private OmniGalaxyRuntimeInputAdapter m_InputAdapter;
         private GalaxyPlayerInputAcceptanceTimeline m_Timeline;
         private AcceptanceStage m_Stage;
@@ -244,7 +252,7 @@ namespace Omni.Galaxy
                 out Vector2 missScreenPoint);
 
             yield return this.SettleAndCapture("before.png");
-            this.m_Result.beforeLogicalEye=this.ReadLogicalEye();
+            this.m_Result.beforeEye=this.ReadEye();
 
             yield return this.RequestAndObserve(
                 1,
@@ -260,7 +268,7 @@ namespace Omni.Galaxy
                 this.inputEvidence[this.inputEvidence.Count-1];
             this.m_Result.clickReceived=true;
             this.m_Result.clickHit=clickEvidence.hit;
-            this.m_Result.afterClickLogicalEye=clickEvidence.logicalEye;
+            this.m_Result.afterClickEye=clickEvidence.logicalEye;
             if(!clickEvidence.hit||
                !string.Equals(
                    clickEvidence.selectionId,
@@ -289,7 +297,7 @@ namespace Omni.Galaxy
                 this.inputEvidence[this.inputEvidence.Count-1];
             this.m_Result.missReceived=true;
             this.m_Result.missHit=missEvidence.hit;
-            this.m_Result.afterMissLogicalEye=missEvidence.logicalEye;
+            this.m_Result.afterMissEye=missEvidence.logicalEye;
             if(missEvidence.hit||
                !string.Equals(
                    missEvidence.selectionId,
@@ -315,7 +323,7 @@ namespace Omni.Galaxy
                 yield break;
             }
             this.m_Result.wheelForwardReceived=true;
-            this.m_Result.afterWheelForwardLogicalEye=
+            this.m_Result.afterWheelForwardEye=
                 this.inputEvidence[this.inputEvidence.Count-1].logicalEye;
             if(!this.inputEvidence[this.inputEvidence.Count-1].stateChanged)
             {
@@ -337,7 +345,7 @@ namespace Omni.Galaxy
                 yield break;
             }
             this.m_Result.wheelReverseReceived=true;
-            this.m_Result.afterWheelReverseLogicalEye=
+            this.m_Result.afterWheelReverseEye=
                 this.inputEvidence[this.inputEvidence.Count-1].logicalEye;
             if(!this.inputEvidence[this.inputEvidence.Count-1].stateChanged)
             {
@@ -359,7 +367,7 @@ namespace Omni.Galaxy
                 yield break;
             }
             this.m_Result.focusReceived=true;
-            this.m_Result.afterFocusLogicalEye=
+            this.m_Result.afterFocusEye=
                 this.inputEvidence[this.inputEvidence.Count-1].logicalEye;
             if(!this.inputEvidence[this.inputEvidence.Count-1].stateChanged||
                this.inputEvidence[this.inputEvidence.Count-1].cameraDistance<=0.0f)
@@ -382,7 +390,7 @@ namespace Omni.Galaxy
                 yield break;
             }
             this.m_Result.rightDragReceived=true;
-            this.m_Result.afterRmbLogicalEye=
+            this.m_Result.afterRmbEye=
                 this.inputEvidence[this.inputEvidence.Count-1].logicalEye;
             if(!this.inputEvidence[this.inputEvidence.Count-1].stateChanged)
             {
@@ -404,7 +412,7 @@ namespace Omni.Galaxy
                 yield break;
             }
             this.m_Result.rightDragWReceived=true;
-            this.m_Result.afterRmbWLogicalEye=
+            this.m_Result.afterRmbWEye=
                 this.inputEvidence[this.inputEvidence.Count-1].logicalEye;
             if(!this.inputEvidence[this.inputEvidence.Count-1].stateChanged)
             {
@@ -435,14 +443,14 @@ namespace Omni.Galaxy
                         FindObjectsInactive.Include);
                 }
 
-                this.m_CameraLogicalTransform=camera!=null
-                    ? camera.GetComponent<LogicalTransform>()
+                this.m_CameraTransform=camera!=null
+                    ? camera.GetComponent<Omni.Logical.Transform>()
                     : null;
                 if(this.m_Director!=null&&
                    this.m_Director.Show!=null&&
                    this.m_Bodies!=null&&
                    camera!=null&&
-                   this.m_CameraLogicalTransform!=null&&
+                   this.m_CameraTransform!=null&&
                    Mouse.current!=null&&
                    Keyboard.current!=null)
                 {
@@ -451,7 +459,7 @@ namespace Omni.Galaxy
                     this.m_InputAdapter.Configure(
                         camera,
                         this.m_Bodies,
-                        this.m_CameraLogicalTransform,
+                        this.m_CameraTransform,
                         this.m_Director);
                     yield return null;
                     yield break;
@@ -572,13 +580,13 @@ namespace Omni.Galaxy
             }
         }
 
-        private string ReadLogicalEye()
+        private string ReadEye()
         {
-            if(this.m_CameraLogicalTransform==null||
-               !this.m_CameraLogicalTransform.TryGetWorldLogicalTrs(
-                   out LogicalPosition3 position,
-                   out LogicalQuaternion _,
-                   out LogicalVector3 _))
+            if(this.m_CameraTransform==null||
+               !this.m_CameraTransform.TryGetWorldTrs(
+                   out Omni.Logical.Position3 position,
+                   out Omni.Logical.Quaternion _,
+                   out Omni.Logical.Vector3 _))
             {
                 return string.Empty;
             }

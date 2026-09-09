@@ -34,7 +34,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Build_SameEntries_ProducesBitStableIndex()
         {
-            RadialBakeEntry[] entries = CreateStaticEntries(65, axis => axis.ToString());
+            Omni.Rendering.Radial.BakeEntry[] entries = CreateStaticEntries(65, axis => axis.ToString());
 
             RadialBakeSpatialIndex first = RadialBakeSpatialIndexBuilder.Build(entries);
             RadialBakeSpatialIndex second = RadialBakeSpatialIndexBuilder.Build(entries);
@@ -47,8 +47,8 @@ namespace Omni.Editor.Manager.Tests
             {
                 RadialBakeSpatialNode expected = first.SpatialNodes[index];
                 RadialBakeSpatialNode actual = second.SpatialNodes[index];
-                Assert.That(actual.LogicalBounds.TryGetValue(out LogicalAabb actualBounds), Is.True);
-                Assert.That(expected.LogicalBounds.TryGetValue(out LogicalAabb expectedBounds), Is.True);
+                Assert.That(actual.Bounds.TryGetValue(out Omni.Logical.Aabb actualBounds), Is.True);
+                Assert.That(expected.Bounds.TryGetValue(out Omni.Logical.Aabb expectedBounds), Is.True);
                 Assert.That(actualBounds, Is.EqualTo(expectedBounds));
                 Assert.That(actual.LeftChildIndex, Is.EqualTo(expected.LeftChildIndex));
                 Assert.That(actual.RightChildIndex, Is.EqualTo(expected.RightChildIndex));
@@ -62,7 +62,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Build_EqualMaximumSpread_UsesXAxisBeforeYAxis()
         {
-            var entries = new RadialBakeEntry[33];
+            var entries = new Omni.Rendering.Radial.BakeEntry[33];
             for (int index = 0; index < entries.Length; index++)
             {
                 entries[index] = StaticEntry(index.ToString(), index.ToString(), "0");
@@ -77,7 +77,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Build_EqualMaximumSpread_UsesYAxisBeforeZAxis()
         {
-            var entries = new RadialBakeEntry[33];
+            var entries = new Omni.Rendering.Radial.BakeEntry[33];
             for (int index = 0; index < entries.Length; index++)
             {
                 entries[index] = StaticEntry("0", index.ToString(), index.ToString());
@@ -92,7 +92,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Build_EqualCentres_UsesStableEntryIdTieBreak()
         {
-            var entries = new RadialBakeEntry[33];
+            var entries = new Omni.Rendering.Radial.BakeEntry[33];
             for (int entryIndex = 0; entryIndex < entries.Length; entryIndex++)
             {
                 entries[entryIndex] = StaticEntry("0", "0", "0");
@@ -137,48 +137,48 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void Build_OddLogicalSpan_UsesConservativeParentBounds()
+        public void Build_OddSpan_UsesConservativeParentBounds()
         {
-            LogicalScalar quantum = new LogicalScalar(LogicalIntRaw.One);
-            var entries = new RadialBakeEntry[33];
+            Omni.Logical.Scalar quantum = new Omni.Logical.Scalar(Omni.Logical.IntRaw.One);
+            var entries = new Omni.Rendering.Radial.BakeEntry[33];
             for (int index = 0; index < entries.Length; index++)
             {
-                LogicalScalar x = index % 2 == 0 ? LogicalScalar.Zero : quantum;
+                Omni.Logical.Scalar x = index % 2 == 0 ? Omni.Logical.Scalar.Zero : quantum;
                 Assert.That(
-                    LogicalAabb.TryCreate(
-                        new LogicalPosition3(new LogicalVector3(
+                    Omni.Logical.Aabb.TryCreate(
+                        new Omni.Logical.Position3(new Omni.Logical.Vector3(
                             x,
-                            LogicalScalar.Zero,
-                            LogicalScalar.Zero)),
-                        LogicalVector3.Zero,
-                        out LogicalAabb bounds),
+                            Omni.Logical.Scalar.Zero,
+                            Omni.Logical.Scalar.Zero)),
+                        Omni.Logical.Vector3.Zero,
+                        out Omni.Logical.Aabb bounds),
                     Is.True);
-                entries[index] = new RadialBakeEntry
+                entries[index] = new Omni.Rendering.Radial.BakeEntry
                 {
                     IsStatic = true,
                     FarFieldGroup = -1,
-                    LogicalBounds = RadialLogicalAabb.From(bounds),
+                    Bounds = Omni.Rendering.Radial.Aabb.From(bounds),
                 };
             }
 
             RadialBakeSpatialIndex spatialIndex = RadialBakeSpatialIndexBuilder.Build(entries);
 
-            Assert.That(spatialIndex.SpatialNodes[0].TryGetLogicalBounds(out LogicalAabb rootBounds), Is.True);
-            Assert.That(rootBounds.TryGetMaximum(out LogicalPosition3 maximum), Is.True);
+            Assert.That(spatialIndex.SpatialNodes[0].TryGetBounds(out Omni.Logical.Aabb rootBounds), Is.True);
+            Assert.That(rootBounds.TryGetMaximum(out Omni.Logical.Position3 maximum), Is.True);
             Assert.That(maximum.Value.X, Is.GreaterThanOrEqualTo(quantum));
         }
 
         [Test]
         public void CollectStaticCandidates_ExcludesOnlyOutsideAndKeepsFallbackVisible()
         {
-            RadialBakeEntry[] entries =
+            Omni.Rendering.Radial.BakeEntry[] entries =
             {
                 StaticEntry("0", "0", "0"),
                 StaticEntry("10", "0", "0"),
-                new RadialBakeEntry { IsStatic = true, FarFieldGroup = -1 },
+                new Omni.Rendering.Radial.BakeEntry { IsStatic = true, FarFieldGroup = -1 },
                 DynamicEntry("5", "0", "0"),
             };
-            (RadialBakeData data, RadialBakeBinding binding) = this.CreateBinding(entries);
+            (Omni.Rendering.Radial.BakeData data, RadialBakeBinding binding) = this.CreateBinding(entries);
             var candidates = new List<int>();
             var evaluator = new PositiveXOutsideEvaluator();
 
@@ -196,7 +196,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CollectDynamicLiveSet_ExcludesStaticSpatialEntries()
         {
-            RadialBakeEntry[] entries =
+            Omni.Rendering.Radial.BakeEntry[] entries =
             {
                 StaticEntry("0", "0", "0"),
                 DynamicEntry("1", "0", "0"),
@@ -215,13 +215,13 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CollectStaticCandidates_LegacyOrIncompleteSchema_FailsOpen()
         {
-            RadialBakeEntry[] entries =
+            Omni.Rendering.Radial.BakeEntry[] entries =
             {
                 StaticEntry("0", "0", "0"),
                 StaticEntry("10", "0", "0"),
                 DynamicEntry("20", "0", "0"),
             };
-            RadialBakeData legacyData = ScriptableObject.CreateInstance<RadialBakeData>();
+            Omni.Rendering.Radial.BakeData legacyData = ScriptableObject.CreateInstance<Omni.Rendering.Radial.BakeData>();
             this.m_CreatedObjects.Add(legacyData);
             legacyData.SetData(
                 string.Empty,
@@ -230,7 +230,7 @@ namespace Omni.Editor.Manager.Tests
                 false,
                 "scene-hash",
                 entries,
-                Array.Empty<RadialFarFieldGroup>());
+                Array.Empty<Omni.Rendering.Radial.FarFieldGroup>());
             SetSchemaVersion(legacyData, 0);
             RadialBakeBinding legacyBinding = this.CreateBindingHost(entries, legacyData);
             var candidates = new List<int>();
@@ -245,7 +245,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(candidates, Is.EqualTo(new[] { 0, 1 }));
 
             candidates.Clear();
-            RadialBakeData incompleteData = ScriptableObject.CreateInstance<RadialBakeData>();
+            Omni.Rendering.Radial.BakeData incompleteData = ScriptableObject.CreateInstance<Omni.Rendering.Radial.BakeData>();
             this.m_CreatedObjects.Add(incompleteData);
             incompleteData.SetData(
                 string.Empty,
@@ -254,14 +254,14 @@ namespace Omni.Editor.Manager.Tests
                 false,
                 "scene-hash",
                 entries,
-                Array.Empty<RadialFarFieldGroup>());
+                Array.Empty<Omni.Rendering.Radial.FarFieldGroup>());
             RadialBakeBinding incompleteBinding = this.CreateBindingHost(entries, incompleteData);
 
             RadialBakeSpatialQueryResult incompleteResult =
                 RadialBakeSpatialQuery.CollectStaticCandidateEntryIndices(
                     incompleteBinding, ref evaluator, candidates);
 
-            Assert.That(incompleteData.SchemaVersion, Is.EqualTo(RadialBakeData.CurrentSchemaVersion));
+            Assert.That(incompleteData.SchemaVersion, Is.EqualTo(Omni.Rendering.Radial.BakeData.CurrentSchemaVersion));
             Assert.That(incompleteResult, Is.EqualTo(RadialBakeSpatialQueryResult.FailOpen));
             Assert.That(candidates, Is.EqualTo(new[] { 0, 1 }));
         }
@@ -269,14 +269,14 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CollectStaticCandidates_FingerprintMismatch_FailsOpen()
         {
-            RadialBakeEntry[] before =
+            Omni.Rendering.Radial.BakeEntry[] before =
             {
                 StaticEntry("0", "0", "0"),
                 StaticEntry("10", "0", "0"),
             };
-            (RadialBakeData data, RadialBakeBinding binding) = this.CreateBinding(before);
+            (Omni.Rendering.Radial.BakeData data, RadialBakeBinding binding) = this.CreateBinding(before);
             RadialBakeSpatialIndex originalIndex = RadialBakeSpatialIndexBuilder.Build(before);
-            RadialBakeEntry[] after =
+            Omni.Rendering.Radial.BakeEntry[] after =
             {
                 StaticEntry("0", "0", "0"),
                 StaticEntry("20", "0", "0"),
@@ -288,7 +288,7 @@ namespace Omni.Editor.Manager.Tests
                 false,
                 "scene-hash",
                 after,
-                Array.Empty<RadialFarFieldGroup>(),
+                Array.Empty<Omni.Rendering.Radial.FarFieldGroup>(),
                 in originalIndex);
             var candidates = new List<int>();
             var evaluator = new AlwaysOutsideEvaluator();
@@ -305,14 +305,14 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SetData_WithSpatialIndex_CommitsSchemaAndSpatialPayloadTogether()
         {
-            RadialBakeEntry[] entries =
+            Omni.Rendering.Radial.BakeEntry[] entries =
             {
                 StaticEntry("0", "0", "0"),
-                new RadialBakeEntry { IsStatic = true, FarFieldGroup = -1 },
+                new Omni.Rendering.Radial.BakeEntry { IsStatic = true, FarFieldGroup = -1 },
                 DynamicEntry("3", "0", "0"),
             };
             RadialBakeSpatialIndex spatialIndex = RadialBakeSpatialIndexBuilder.Build(entries);
-            RadialBakeData data = ScriptableObject.CreateInstance<RadialBakeData>();
+            Omni.Rendering.Radial.BakeData data = ScriptableObject.CreateInstance<Omni.Rendering.Radial.BakeData>();
             this.m_CreatedObjects.Add(data);
 
             data.SetData(
@@ -322,10 +322,10 @@ namespace Omni.Editor.Manager.Tests
                 false,
                 "scene-hash",
                 entries,
-                Array.Empty<RadialFarFieldGroup>(),
+                Array.Empty<Omni.Rendering.Radial.FarFieldGroup>(),
                 in spatialIndex);
 
-            Assert.That(data.SchemaVersion, Is.EqualTo(RadialBakeData.CurrentSchemaVersion));
+            Assert.That(data.SchemaVersion, Is.EqualTo(Omni.Rendering.Radial.BakeData.CurrentSchemaVersion));
             Assert.That(data.SpatialContentFingerprint, Is.EqualTo(spatialIndex.ContentFingerprint));
             Assert.That(data.SpatialNodes, Is.EqualTo(spatialIndex.SpatialNodes));
             Assert.That(data.StaticEntryOrder, Is.EqualTo(spatialIndex.StaticEntryOrder));
@@ -335,8 +335,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ValidatedContext_BindingRevisionChanged_FailsOpenWithoutUsingOldBvh()
         {
-            RadialBakeEntry[] entries = CreateStaticEntries(65, value => value.ToString());
-            (RadialBakeData data, RadialBakeBinding binding) = this.CreateBinding(entries);
+            Omni.Rendering.Radial.BakeEntry[] entries = CreateStaticEntries(65, value => value.ToString());
+            (Omni.Rendering.Radial.BakeData data, RadialBakeBinding binding) = this.CreateBinding(entries);
             Assert.That(
                 RadialBakeSpatialQuery.TryCreateValidatedContext(
                     binding, out RadialBakeSpatialQueryContext context),
@@ -363,7 +363,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ValidatedContext_HotQuery_AfterWarmup_AllocatesZeroBytes()
         {
-            RadialBakeEntry[] entries = CreateStaticEntries(65, value => value.ToString());
+            Omni.Rendering.Radial.BakeEntry[] entries = CreateStaticEntries(65, value => value.ToString());
             (_, RadialBakeBinding binding) = this.CreateBinding(entries);
             Assert.That(
                 RadialBakeSpatialQuery.TryCreateValidatedContext(
@@ -404,10 +404,10 @@ namespace Omni.Editor.Manager.Tests
             return result;
         }
 
-        private (RadialBakeData Data, RadialBakeBinding Binding) CreateBinding(RadialBakeEntry[] entries)
+        private (Omni.Rendering.Radial.BakeData Data, RadialBakeBinding Binding) CreateBinding(Omni.Rendering.Radial.BakeEntry[] entries)
         {
             RadialBakeSpatialIndex spatialIndex = RadialBakeSpatialIndexBuilder.Build(entries);
-            RadialBakeData data = ScriptableObject.CreateInstance<RadialBakeData>();
+            Omni.Rendering.Radial.BakeData data = ScriptableObject.CreateInstance<Omni.Rendering.Radial.BakeData>();
             this.m_CreatedObjects.Add(data);
             data.SetData(
                 string.Empty,
@@ -416,15 +416,15 @@ namespace Omni.Editor.Manager.Tests
                 false,
                 "scene-hash",
                 entries,
-                Array.Empty<RadialFarFieldGroup>(),
+                Array.Empty<Omni.Rendering.Radial.FarFieldGroup>(),
                 in spatialIndex);
             RadialBakeBinding binding = this.CreateBindingHost(entries, data);
             return (data, binding);
         }
 
         private RadialBakeBinding CreateBindingHost(
-            RadialBakeEntry[] entries,
-            RadialBakeData data)
+            Omni.Rendering.Radial.BakeEntry[] entries,
+            Omni.Rendering.Radial.BakeData data)
         {
             var host = new GameObject("Radial Bake Spatial Binding");
             this.m_CreatedObjects.Add(host);
@@ -441,11 +441,11 @@ namespace Omni.Editor.Manager.Tests
             return binding;
         }
 
-        private static RadialBakeEntry[] CreateStaticEntries(
+        private static Omni.Rendering.Radial.BakeEntry[] CreateStaticEntries(
             int count,
             Func<int, string> coordinate)
         {
-            var entries = new RadialBakeEntry[count];
+            var entries = new Omni.Rendering.Radial.BakeEntry[count];
             for (int index = 0; index < count; index++)
             {
                 entries[index] = StaticEntry(coordinate(index), "0", "0");
@@ -454,37 +454,37 @@ namespace Omni.Editor.Manager.Tests
             return entries;
         }
 
-        private static RadialBakeEntry StaticEntry(string x, string y, string z)
+        private static Omni.Rendering.Radial.BakeEntry StaticEntry(string x, string y, string z)
         {
-            return new RadialBakeEntry
+            return new Omni.Rendering.Radial.BakeEntry
             {
                 IsStatic = true,
                 FarFieldGroup = -1,
-                LogicalBounds = RadialLogicalAabb.From(CreateBounds(x, y, z)),
+                Bounds = Omni.Rendering.Radial.Aabb.From(CreateBounds(x, y, z)),
             };
         }
 
-        private static RadialBakeEntry DynamicEntry(string x, string y, string z)
+        private static Omni.Rendering.Radial.BakeEntry DynamicEntry(string x, string y, string z)
         {
-            return new RadialBakeEntry
+            return new Omni.Rendering.Radial.BakeEntry
             {
                 IsStatic = false,
                 FarFieldGroup = -1,
-                LogicalBounds = RadialLogicalAabb.From(CreateBounds(x, y, z)),
+                Bounds = Omni.Rendering.Radial.Aabb.From(CreateBounds(x, y, z)),
             };
         }
 
-        private static LogicalAabb EmptyBounds()
+        private static Omni.Logical.Aabb EmptyBounds()
         {
             return CreateBounds("0", "0", "0", "0", "0", "0");
         }
 
-        private static LogicalAabb CreateBounds(string x, string y, string z)
+        private static Omni.Logical.Aabb CreateBounds(string x, string y, string z)
         {
             return CreateBounds(x, y, z, "0.5", "0.5", "0.5");
         }
 
-        private static LogicalAabb CreateBounds(
+        private static Omni.Logical.Aabb CreateBounds(
             string x,
             string y,
             string z,
@@ -493,25 +493,25 @@ namespace Omni.Editor.Manager.Tests
             string extentZ)
         {
             Assert.That(
-                LogicalAabb.TryCreate(
-                    new LogicalPosition3(new LogicalVector3(
+                Omni.Logical.Aabb.TryCreate(
+                    new Omni.Logical.Position3(new Omni.Logical.Vector3(
                         Scalar(x), Scalar(y), Scalar(z))),
-                    new LogicalVector3(
+                    new Omni.Logical.Vector3(
                         Scalar(extentX), Scalar(extentY), Scalar(extentZ)),
-                    out LogicalAabb bounds),
+                    out Omni.Logical.Aabb bounds),
                 Is.True);
             return bounds;
         }
 
-        private static LogicalScalar Scalar(string text)
+        private static Omni.Logical.Scalar Scalar(string text)
         {
-            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar value), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True);
             return value;
         }
 
-        private static void SetSchemaVersion(RadialBakeData data, int schemaVersion)
+        private static void SetSchemaVersion(Omni.Rendering.Radial.BakeData data, int schemaVersion)
         {
-            FieldInfo field = typeof(RadialBakeData).GetField(
+            FieldInfo field = typeof(Omni.Rendering.Radial.BakeData).GetField(
                 "m_SchemaVersion",
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(field, Is.Not.Null);
@@ -520,10 +520,10 @@ namespace Omni.Editor.Manager.Tests
 
         private struct PositiveXOutsideEvaluator : IRadialBakeSpatialRelationEvaluator
         {
-            public RadialBakeSpatialRelation Evaluate(in LogicalAabb bounds)
+            public RadialBakeSpatialRelation Evaluate(in Omni.Logical.Aabb bounds)
             {
-                Assert.That(bounds.TryGetMinimum(out LogicalPosition3 minimum), Is.True);
-                return minimum.Value.X > LogicalScalar.Zero
+                Assert.That(bounds.TryGetMinimum(out Omni.Logical.Position3 minimum), Is.True);
+                return minimum.Value.X > Omni.Logical.Scalar.Zero
                     ? RadialBakeSpatialRelation.Outside
                     : RadialBakeSpatialRelation.Intersecting;
             }
@@ -531,7 +531,7 @@ namespace Omni.Editor.Manager.Tests
 
         private struct AlwaysOutsideEvaluator : IRadialBakeSpatialRelationEvaluator
         {
-            public RadialBakeSpatialRelation Evaluate(in LogicalAabb bounds)
+            public RadialBakeSpatialRelation Evaluate(in Omni.Logical.Aabb bounds)
             {
                 return RadialBakeSpatialRelation.Outside;
             }

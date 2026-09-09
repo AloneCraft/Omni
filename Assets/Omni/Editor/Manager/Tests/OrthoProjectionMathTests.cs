@@ -8,9 +8,9 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public class OrthoProjectionMathTests
     {
-        private static readonly LogicalScalar HalfWidth = Scalar("16");
-        private static readonly LogicalScalar HalfHeight = Scalar("9");
-        private static readonly LogicalScalar HalfDepth = Scalar("9");
+        private static readonly Omni.Logical.Scalar HalfWidth = Scalar("16");
+        private static readonly Omni.Logical.Scalar HalfHeight = Scalar("9");
+        private static readonly Omni.Logical.Scalar HalfDepth = Scalar("9");
         private const float Smax = 2f;
 
         [Test]
@@ -23,7 +23,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(mapped.y, Is.EqualTo(2.25f).Within(1e-5f));
 
             Assert.IsTrue(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                HalfWidth, LogicalScalar.Zero, HalfWidth, HalfHeight, Smax, Smax,
+                HalfWidth, Omni.Logical.Scalar.Zero, HalfWidth, HalfHeight, Smax, Smax,
                 out mapped));
             Assert.That(mapped.x, Is.EqualTo(16f).Within(1e-5f));
         }
@@ -32,7 +32,7 @@ namespace Omni.Editor.Manager.Tests
         public void TryMapRectangleHybridLinearLog_IsAxisIndependent()
         {
             Assert.IsTrue(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                Scalar("64"), LogicalScalar.Zero, HalfWidth, HalfHeight, 3f, 1.5f,
+                Scalar("64"), Omni.Logical.Scalar.Zero, HalfWidth, HalfHeight, 3f, 1.5f,
                 out Vector2 yZero));
             Assert.IsTrue(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
                 Scalar("64"), Scalar("900"), HalfWidth, HalfHeight, 3f, 1.5f,
@@ -43,14 +43,14 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryMapRectangleHybridLinearLog_IsMonotonicAndBoundedForHugeLogicalInput()
+        public void TryMapRectangleHybridLinearLog_IsMonotonicAndBoundedForHugeInput()
         {
             string[] values = { "1e3", "1e6", "1e20", "1e50" };
             float previous = 16f;
             foreach (string text in values)
             {
                 Assert.IsTrue(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                    Scalar(text), LogicalScalar.Zero, HalfWidth, HalfHeight, Smax, Smax,
+                    Scalar(text), Omni.Logical.Scalar.Zero, HalfWidth, HalfHeight, Smax, Smax,
                     out Vector2 mapped));
                 Assert.Greater(mapped.x, previous);
                 Assert.Less(mapped.x, HalfWidthToFloat() * Smax);
@@ -59,15 +59,15 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryUnmapRectangleHybridLinearLog_RestoresLogicalSpatialValues()
+        public void TryUnmapRectangleHybridLinearLog_RestoresSpatialValues()
         {
-            LogicalScalar sourceX = Scalar("1600000");
-            LogicalScalar sourceY = Scalar("-900000");
+            Omni.Logical.Scalar sourceX = Scalar("1600000");
+            Omni.Logical.Scalar sourceY = Scalar("-900000");
             Assert.IsTrue(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
                 sourceX, sourceY, HalfWidth, HalfHeight, Smax, Smax, out Vector2 mapped));
             Assert.IsTrue(OrthoProjectionMath.TryUnmapRectangleHybridLinearLog(
                 mapped, HalfWidth, HalfHeight, Smax, Smax,
-                out LogicalScalar restoredX, out LogicalScalar restoredY));
+                out Omni.Logical.Scalar restoredX, out Omni.Logical.Scalar restoredY));
 
             AssertScalarNear(sourceX, restoredX, Scalar("1000"));
             AssertScalarNear(sourceY, restoredY, Scalar("1000"));
@@ -84,8 +84,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryMapRectangleSignLog_MatchesHybridWhenSmaxMatches()
         {
-            LogicalScalar x = Scalar("48");
-            LogicalScalar y = Scalar("1.8");
+            Omni.Logical.Scalar x = Scalar("48");
+            Omni.Logical.Scalar y = Scalar("1.8");
             Assert.IsTrue(OrthoProjectionMath.TryMapRectangleSignLog(
                 x, y, HalfWidth, HalfHeight, Smax, out Vector2 signLog));
             Assert.IsTrue(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
@@ -110,11 +110,11 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryUnmapDepthBounded_RestoresLogicalValue()
+        public void TryUnmapDepthBounded_RestoresValue()
         {
-            LogicalScalar source = Scalar("-1000000");
+            Omni.Logical.Scalar source = Scalar("-1000000");
             Assert.IsTrue(OrthoProjectionMath.TryMapDepthBounded(source, HalfDepth, Smax, out float mapped));
-            Assert.IsTrue(OrthoProjectionMath.TryUnmapDepthBounded(mapped, HalfDepth, Smax, out LogicalScalar restored));
+            Assert.IsTrue(OrthoProjectionMath.TryUnmapDepthBounded(mapped, HalfDepth, Smax, out Omni.Logical.Scalar restored));
             AssertScalarNear(source, restored, Scalar("1000"));
         }
 
@@ -122,7 +122,7 @@ namespace Omni.Editor.Manager.Tests
         public void InvalidInputs_FailWithoutLegacyNumericTypes()
         {
             Assert.IsFalse(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                Scalar("1"), Scalar("1"), LogicalScalar.Zero, HalfHeight, Smax, Smax,
+                Scalar("1"), Scalar("1"), Omni.Logical.Scalar.Zero, HalfHeight, Smax, Smax,
                 out _));
             Assert.IsFalse(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
                 Scalar("1"), Scalar("1"), HalfWidth, HalfHeight, 1f, Smax,
@@ -137,21 +137,21 @@ namespace Omni.Editor.Manager.Tests
             return value;
         }
 
-        private static LogicalScalar Scalar(string text)
+        private static Omni.Logical.Scalar Scalar(string text)
         {
-            Assert.IsTrue(LogicalScalar.TryParse(text, out LogicalScalar value), text);
+            Assert.IsTrue(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), text);
             return value;
         }
 
         private static void AssertScalarNear(
-            in LogicalScalar expected,
-            in LogicalScalar actual,
-            in LogicalScalar tolerance)
+            in Omni.Logical.Scalar expected,
+            in Omni.Logical.Scalar actual,
+            in Omni.Logical.Scalar tolerance)
         {
-            Assert.IsTrue(LogicalScalar.TrySubtract(expected, actual, out LogicalScalar difference));
+            Assert.IsTrue(Omni.Logical.Scalar.TrySubtract(expected, actual, out Omni.Logical.Scalar difference));
             if (difference.IsNegative)
             {
-                Assert.IsTrue(LogicalScalar.TryNegate(difference, out difference));
+                Assert.IsTrue(Omni.Logical.Scalar.TryNegate(difference, out difference));
             }
 
             Assert.IsTrue(difference <= tolerance);

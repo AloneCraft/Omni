@@ -1,3 +1,4 @@
+using Omni.Editor.Viewport;
 using System;
 using System.IO;
 using System.Linq;
@@ -6,9 +7,8 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using NUnit.Framework;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Unity.Burst;
-using LogicMath = Omni.Logic.Math;
+using LogicMath = Omni.Logical.Math;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -17,26 +17,26 @@ namespace Omni.Editor.Manager.Tests
     {
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int DivideBurstDelegate(
-            LogicalScalar numerator,
-            LogicalScalar denominator,
-            out LogicalScalar result);
+            Omni.Logical.Scalar numerator,
+            Omni.Logical.Scalar denominator,
+            out Omni.Logical.Scalar result);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int SqrtBurstDelegate(
-            LogicalScalar value,
-            out LogicalScalar result);
+            Omni.Logical.Scalar value,
+            out Omni.Logical.Scalar result);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int MultiplyBurstDelegate(
-            LogicalScalar left,
-            LogicalScalar right,
-            out LogicalScalar result);
+            Omni.Logical.Scalar left,
+            Omni.Logical.Scalar right,
+            out Omni.Logical.Scalar result);
 
         [BurstCompile(CompileSynchronously = true)]
         private static int DivideBurst(
-            LogicalScalar numerator,
-            LogicalScalar denominator,
-            out LogicalScalar result)
+            Omni.Logical.Scalar numerator,
+            Omni.Logical.Scalar denominator,
+            out Omni.Logical.Scalar result)
         {
             return LogicMath.TryDivideRounded(
                 numerator,
@@ -46,8 +46,8 @@ namespace Omni.Editor.Manager.Tests
 
         [BurstCompile(CompileSynchronously = true)]
         private static int SqrtBurst(
-            LogicalScalar value,
-            out LogicalScalar result)
+            Omni.Logical.Scalar value,
+            out Omni.Logical.Scalar result)
         {
             return LogicMath.TrySqrt(value, out result) ? 1 : 0;
         }
@@ -55,26 +55,26 @@ namespace Omni.Editor.Manager.Tests
 
         [BurstCompile(CompileSynchronously = true)]
         private static int MultiplyBurst(
-            LogicalScalar left,
-            LogicalScalar right,
-            out LogicalScalar result)
+            Omni.Logical.Scalar left,
+            Omni.Logical.Scalar right,
+            out Omni.Logical.Scalar result)
         {
-            return LogicalScalar.TryMultiply(left, right, out result) ? 1 : 0;
+            return Omni.Logical.Scalar.TryMultiply(left, right, out result) ? 1 : 0;
         }
-        private static LogicalScalar L(string text) => LogicalScalarField.FromString(text);
-        private static BigInteger Unit => BigInteger.One << LogicalScalar.FractionalBits;
-        private static BigInteger Raw(LogicalScalar value)
+        private static Omni.Logical.Scalar L(string text) => Omni.Logical.ScalarField.FromString(text);
+        private static BigInteger Unit => BigInteger.One << Omni.Logical.Scalar.FractionalBits;
+        private static BigInteger Raw(Omni.Logical.Scalar value)
         {
             BigInteger n = 0;
-            for (int i = LogicalPrecision.LimbCount - 1; i >= 0; i--) n = (n << 64) + value.Raw.GetLimb(i);
-            return value.IsNegative ? n - (BigInteger.One << LogicalPrecision.TotalBits) : n;
+            for (int i = Omni.Logical.Precision.LimbCount - 1; i >= 0; i--) n = (n << 64) + value.Raw.GetLimb(i);
+            return value.IsNegative ? n - (BigInteger.One << Omni.Logical.Precision.TotalBits) : n;
         }
-        private static LogicalScalar FromRaw(BigInteger raw)
+        private static Omni.Logical.Scalar FromRaw(BigInteger raw)
         {
-            if (raw.Sign < 0) raw += BigInteger.One << LogicalPrecision.TotalBits;
-            ulong[] limbs = new ulong[LogicalPrecision.LimbCount];
+            if (raw.Sign < 0) raw += BigInteger.One << Omni.Logical.Precision.TotalBits;
+            ulong[] limbs = new ulong[Omni.Logical.Precision.LimbCount];
             for (int i = 0; i < limbs.Length; i++) { limbs[i] = (ulong)(raw & ulong.MaxValue); raw >>= 64; }
-            return new LogicalScalar(LogicalIntRaw.FromLimbArray(limbs));
+            return new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(limbs));
         }
         [TestCase("1", "1024", "0.0009765625")]
         [TestCase("-1", "8", "-0.125")]
@@ -87,19 +87,19 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void DivisionExtremesAndTies()
         {
-            var quantum = new LogicalScalar(LogicalIntRaw.One);
+            var quantum = new Omni.Logical.Scalar(Omni.Logical.IntRaw.One);
             Assert.That(LogicMath.TryDivideRounded(quantum, quantum, out var one), Is.True);
-            Assert.That(one, Is.EqualTo(LogicalScalar.One));
-            Assert.That(LogicMath.TryDivideRounded(LogicalScalar.MaxValue, LogicalScalar.MaxValue, out one), Is.True);
-            Assert.That(one, Is.EqualTo(LogicalScalar.One));
+            Assert.That(one, Is.EqualTo(Omni.Logical.Scalar.One));
+            Assert.That(LogicMath.TryDivideRounded(Omni.Logical.Scalar.MaxValue, Omni.Logical.Scalar.MaxValue, out one), Is.True);
+            Assert.That(one, Is.EqualTo(Omni.Logical.Scalar.One));
             foreach (int n in new[] { -7, -5, -3, -1, 1, 3, 5, 7 })
             {
                 Assert.That(LogicMath.TryDivideRounded(FromRaw(n), L("2"), out var r), Is.True);
                 Assert.That(Raw(r), Is.EqualTo(new BigInteger(decimal.Round(n / 2m, MidpointRounding.ToEven))));
             }
-            Assert.That(LogicMath.TryDivideRounded(one, LogicalScalar.Zero, out _), Is.False);
-            Assert.That(LogicMath.TryDivideRounded(one, quantum, out _), Is.EqualTo(LogicalPrecision.IntegerBits > LogicalScalar.FractionalBits));
-            Assert.That(LogicMath.TryDivideRounded(LogicalScalar.MinValue, L("-1"), out _), Is.False);
+            Assert.That(LogicMath.TryDivideRounded(one, Omni.Logical.Scalar.Zero, out _), Is.False);
+            Assert.That(LogicMath.TryDivideRounded(one, quantum, out _), Is.EqualTo(Omni.Logical.Precision.IntegerBits > Omni.Logical.Scalar.FractionalBits));
+            Assert.That(LogicMath.TryDivideRounded(Omni.Logical.Scalar.MinValue, L("-1"), out _), Is.False);
         }
         [Test]
         public void SqrtMatchesIndependentBinarySearch()
@@ -107,11 +107,11 @@ namespace Omni.Editor.Manager.Tests
             var random = new Random(8137);
             for (int i = 0; i < 64; i++)
             {
-                BigInteger raw = i == 0 ? 0 : i == 1 ? 1 : i == 2 ? Raw(LogicalScalar.MaxValue) :
-                    new BigInteger(random.Next(1, 100000)) << (i * 5 % (LogicalPrecision.TotalBits - 20));
+                BigInteger raw = i == 0 ? 0 : i == 1 ? 1 : i == 2 ? Raw(Omni.Logical.Scalar.MaxValue) :
+                    new BigInteger(random.Next(1, 100000)) << (i * 5 % (Omni.Logical.Precision.TotalBits - 20));
                 var input = FromRaw(raw);
                 Assert.That(LogicMath.TrySqrt(input, out var actual), Is.True);
-                BigInteger n = raw * Unit, lo = 0, hi = BigInteger.One << LogicalPrecision.TotalBits;
+                BigInteger n = raw * Unit, lo = 0, hi = BigInteger.One << Omni.Logical.Precision.TotalBits;
                 while (hi - lo > 1)
                 {
                     BigInteger mid = (hi + lo) / 2;
@@ -135,10 +135,10 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void PowerEndpointsAndAliasing()
         {
-            Assert.That(LogicMath.TryPowInteger(LogicalScalar.Zero, 0, out _), Is.False);
-            Assert.That(LogicMath.TryPowInteger(LogicalScalar.Zero, -1, out _), Is.False);
+            Assert.That(LogicMath.TryPowInteger(Omni.Logical.Scalar.Zero, 0, out _), Is.False);
+            Assert.That(LogicMath.TryPowInteger(Omni.Logical.Scalar.Zero, -1, out _), Is.False);
             Assert.That(LogicMath.TryPowInteger(L("-1"), long.MinValue, out var r), Is.True);
-            Assert.That(r, Is.EqualTo(LogicalScalar.One));
+            Assert.That(r, Is.EqualTo(Omni.Logical.Scalar.One));
             Assert.That(LogicMath.TryPowInteger(L("2"), long.MaxValue, out _), Is.False);
             r = L("2"); Assert.That(LogicMath.TryPowInteger(r, -3, out r), Is.True); Assert.That(r, Is.EqualTo(L("0.125")));
             r = L("8"); Assert.That(LogicMath.TryDivideRounded(r, L("2"), out r), Is.True); Assert.That(r, Is.EqualTo(L("4")));
@@ -157,11 +157,11 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void BasicContractsAndAllocation()
         {
-            Assert.That(LogicMath.TryAbs(LogicalScalar.MinValue, out _), Is.False);
-            Assert.That(LogicMath.TryCeiling(LogicalScalar.MaxValue, out _), Is.False);
-            Assert.That(LogicMath.TryRound(LogicalScalar.MaxValue, out _), Is.False);
-            Assert.That(LogicMath.TryFloor(LogicalScalar.MinValue, out var r), Is.True);
-            Assert.That(r, Is.EqualTo(LogicalScalar.MinValue));
+            Assert.That(LogicMath.TryAbs(Omni.Logical.Scalar.MinValue, out _), Is.False);
+            Assert.That(LogicMath.TryCeiling(Omni.Logical.Scalar.MaxValue, out _), Is.False);
+            Assert.That(LogicMath.TryRound(Omni.Logical.Scalar.MaxValue, out _), Is.False);
+            Assert.That(LogicMath.TryFloor(Omni.Logical.Scalar.MinValue, out var r), Is.True);
+            Assert.That(r, Is.EqualTo(Omni.Logical.Scalar.MinValue));
             Assert.That(LogicMath.TryClamp(L("2"), L("3"), L("1"), out _), Is.False);
             Assert.That(LogicMath.TryClamp(L("5"), L("1"), L("3"), out r), Is.True); Assert.That(r, Is.EqualTo(L("3")));
             Assert.That(LogicMath.TryLerp(L("2"), L("4"), L("0.5"), out r), Is.True); Assert.That(r, Is.EqualTo(L("3")));
@@ -200,53 +200,53 @@ namespace Omni.Editor.Manager.Tests
             var multiply = BurstCompiler.CompileFunctionPointer<MultiplyBurstDelegate>(MultiplyBurst);
             var vectors = new[]
             {
-                LogicalScalar.Zero,
-                new LogicalScalar(LogicalIntRaw.One),
+                Omni.Logical.Scalar.Zero,
+                new Omni.Logical.Scalar(Omni.Logical.IntRaw.One),
                 L("-7.5"),
                 L("0.000000001"),
                 L("3"),
-                LogicalScalar.MaxValue,
-                LogicalScalar.MinValue,
+                Omni.Logical.Scalar.MaxValue,
+                Omni.Logical.Scalar.MinValue,
             };
 
-            foreach (LogicalScalar numerator in vectors)
+            foreach (Omni.Logical.Scalar numerator in vectors)
             {
-                foreach (LogicalScalar denominator in vectors)
+                foreach (Omni.Logical.Scalar denominator in vectors)
                 {
                     bool managedSuccess = LogicMath.TryDivideRounded(
                         numerator,
                         denominator,
-                        out LogicalScalar managed);
+                        out Omni.Logical.Scalar managed);
                     bool burstSuccess = divide.Invoke(
                         numerator,
                         denominator,
-                        out LogicalScalar burst) != 0;
+                        out Omni.Logical.Scalar burst) != 0;
                     Assert.That(burstSuccess, Is.EqualTo(managedSuccess));
                     Assert.That(burst.Raw, Is.EqualTo(managed.Raw));
                 }
             }
 
-            foreach (LogicalScalar value in vectors)
+            foreach (Omni.Logical.Scalar value in vectors)
             {
-                bool managedSuccess = LogicMath.TrySqrt(value, out LogicalScalar managed);
-                bool burstSuccess = sqrt.Invoke(value, out LogicalScalar burst) != 0;
+                bool managedSuccess = LogicMath.TrySqrt(value, out Omni.Logical.Scalar managed);
+                bool burstSuccess = sqrt.Invoke(value, out Omni.Logical.Scalar burst) != 0;
                 Assert.That(burstSuccess, Is.EqualTo(managedSuccess));
                 Assert.That(burst.Raw, Is.EqualTo(managed.Raw));
             }
 
 
-            foreach (LogicalScalar left in vectors)
+            foreach (Omni.Logical.Scalar left in vectors)
             {
-                foreach (LogicalScalar right in vectors)
+                foreach (Omni.Logical.Scalar right in vectors)
                 {
-                    bool managedSuccess = LogicalScalar.TryMultiply(
+                    bool managedSuccess = Omni.Logical.Scalar.TryMultiply(
                         left,
                         right,
-                        out LogicalScalar managed);
+                        out Omni.Logical.Scalar managed);
                     bool burstSuccess = multiply.Invoke(
                         left,
                         right,
-                        out LogicalScalar burst) != 0;
+                        out Omni.Logical.Scalar burst) != 0;
                     Assert.That(burstSuccess, Is.EqualTo(managedSuccess));
                     Assert.That(burst.Raw, Is.EqualTo(managed.Raw));
                 }
@@ -256,10 +256,10 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CoreOperationsDoNotAllocateManagedMemory()
         {
-            LogicalScalar numerator = L("1.25");
-            LogicalScalar denominator = L("3");
-            LogicalScalar square = LogicalScalar.MaxValue;
-            LogicalScalar rounded = L("3.5");
+            Omni.Logical.Scalar numerator = L("1.25");
+            Omni.Logical.Scalar denominator = L("3");
+            Omni.Logical.Scalar square = Omni.Logical.Scalar.MaxValue;
+            Omni.Logical.Scalar rounded = L("3.5");
 
             LogicMath.TryDivideRounded(numerator, denominator, out _);
             LogicMath.TrySqrt(square, out _);
@@ -283,7 +283,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ConstantsMatchIndependentDecimalDefinitions()
         {
-            // 現行173bitに対して十分な80桁以上の独立した十進参照値です。
+            // 現行Q95.32に対して十分な80桁以上の独立した十進参照値です。
             var pairs = new[] {
                 (LogicMath.Pi, "3.1415926535897932384626433832795028841971693993751058209749445923078164062862089986280348253421170679"),
                 (LogicMath.Tau, "6.2831853071795864769252867665590057683943387987502116419498891846156328125724179972560696506842341359"),
@@ -300,15 +300,15 @@ namespace Omni.Editor.Manager.Tests
             var sqrt = type.GetMethod("TrySqrtGridScalar", BindingFlags.NonPublic | BindingFlags.Static);
             foreach (string text in new[] { "1e-30", "1e-9", "0.3", "1", "1e30", "1e60" })
             {
-                var v = L(text); var args = new object[] { v, default(LogicalScalar) };
+                var v = L(text); var args = new object[] { v, default(Omni.Logical.Scalar) };
                 Assert.That((bool)sqrt.Invoke(null, args), Is.True);
                 Assert.That(LogicMath.TrySqrt(v, out var r), Is.True); Assert.That(r, Is.EqualTo(args[1]));
-                args = new object[] { v, L("3"), default(LogicalScalar) };
+                args = new object[] { v, L("3"), default(Omni.Logical.Scalar) };
                 Assert.That((bool)divide.Invoke(null, args), Is.True);
                 Assert.That(LogicMath.TryDivideRounded(v, L("3"), out r), Is.True); Assert.That(r, Is.EqualTo(args[2]));
             }
-            LogicalScalar a = L("1.25"), b = L("3");
-            LogicalScalar.TryDivide(a, b, out _);
+            Omni.Logical.Scalar a = L("1.25"), b = L("3");
+            Omni.Logical.Scalar.TryDivide(a, b, out _);
             LogicMath.TryDivideRounded(a, b, out _);
             var burstDivide = BurstCompiler.CompileFunctionPointer<DivideBurstDelegate>(DivideBurst);
             var burstSqrt = BurstCompiler.CompileFunctionPointer<SqrtBurstDelegate>(SqrtBurst);
@@ -322,10 +322,10 @@ namespace Omni.Editor.Manager.Tests
             }
             Directory.CreateDirectory("Logs/LogicalExpressions");
             File.WriteAllLines("Logs/LogicalExpressions/math-performance.txt", new[] {
-                Measure("Legacy reciprocal division", () => LogicalScalar.TryDivide(a, b, out _)),
+                Measure("Legacy reciprocal division", () => Omni.Logical.Scalar.TryDivide(a, b, out _)),
                 Measure("Rounded division direct", () => LogicMath.TryDivideRounded(a, b, out _)),
                 Measure("Rounded division Burst function pointer", () => burstDivide.Invoke(a, b, out _)),
-                Measure("Legacy sqrt", () => LogicalScalar.TrySqrt(a, out _)),
+                Measure("Legacy sqrt", () => Omni.Logical.Scalar.TrySqrt(a, out _)),
                 Measure("Rounded sqrt direct", () => LogicMath.TrySqrt(a, out _)),
                 Measure("Rounded sqrt Burst function pointer", () => burstSqrt.Invoke(a, out _)) });
         }

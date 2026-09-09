@@ -1,7 +1,6 @@
 using System;
 using Omni;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using UnityEditor;
 using UnityEngine;
@@ -167,15 +166,15 @@ namespace Omni.Editor.SceneViewNavigation
         private static bool BeginOrbit(
             SceneView sceneView, OmniViewState state, Event current, int controlId)
         {
-            if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
-                    sceneView, out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) ||
-                !SceneViewLogicalViewportController.TryResolveTrackballTarget(
-                    sceneView, in snapshot.LogicalFocusPivot,
-                    out LogicalPosition3 targetLogical,
+            if (!Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
+                    sceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot) ||
+                !Omni.Logical.SceneViewViewportController.TryResolveTrackballTarget(
+                    sceneView, in snapshot.FocusPivot,
+                    out Omni.Logical.Position3 target,
                     out Vector2 targetGui, out Vector3 targetPhysical,
                     out TrackballOrbitTargetMode targetMode) ||
-                !SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 startCameraLogical))
+                !Omni.Logical.SceneViewViewportController.TryGetTrackballCameraPosition(
+                    sceneView, out Omni.Logical.Position3 startCamera))
             {
                 return false;
             }
@@ -202,9 +201,9 @@ namespace Omni.Editor.SceneViewNavigation
             state.TrackballOrbitControlId = controlId;
             state.TrackballOrbitStartMousePosition = current.mousePosition;
             state.TrackballOrbitStartCameraRotation = sceneView.rotation;
-            state.TrackballOrbitStartLogicalPivot = snapshot.LogicalPivot;
-            state.TrackballOrbitStartLogicalCameraPosition = startCameraLogical;
-            state.TrackballOrbitTargetLogicalPosition = targetLogical;
+            state.TrackballOrbitStartPivot = snapshot.Pivot;
+            state.TrackballOrbitStartCameraPosition = startCamera;
+            state.TrackballOrbitTargetPosition = target;
             state.TrackballOrbitScreenCenter = screenCenter;
             state.TrackballOrbitTargetGuiPosition = targetGui;
             state.TrackballOrbitCurrentTargetGuiPosition = targetGui;
@@ -243,20 +242,20 @@ namespace Omni.Editor.SceneViewNavigation
 
             Quaternion rotation = NormalizeRotation(
                 state.TrackballOrbitStartCameraRotation * deltaRotation);
-            LogicalPosition3 targetLogical = state.TrackballOrbitTargetLogicalPosition;
-            LogicalPosition3 startCameraLogical = state.TrackballOrbitStartLogicalCameraPosition;
-            if (!SceneViewLogicalViewportController.TryApplyTrackballOrbitAroundTarget(
+            Omni.Logical.Position3 target = state.TrackballOrbitTargetPosition;
+            Omni.Logical.Position3 startCamera = state.TrackballOrbitStartCameraPosition;
+            if (!Omni.Logical.SceneViewViewportController.TryApplyTrackballOrbitAroundTarget(
                     sceneView, state.TrackballOrbitTargetMode,
-                    in targetLogical,
-                    in startCameraLogical,
+                    in target,
+                    in startCamera,
                     state.TrackballOrbitStartCameraRotation,
                     state.TrackballOrbitStartPivotDistance, rotation))
             {
                 return;
             }
 
-            if (SceneViewLogicalViewportController.TryProjectTrackballLogicalPosition(
-                    sceneView, in targetLogical, out Vector3 _, out Vector2 currentGui, out float _))
+            if (Omni.Logical.SceneViewViewportController.TryProjectTrackballPosition(
+                    sceneView, in target, out Vector3 _, out Vector2 currentGui, out float _))
             {
                 state.TrackballOrbitCurrentTargetGuiPosition = currentGui;
                 state.TrackballOrbitTargetScreenErrorPixels =

@@ -58,7 +58,7 @@ namespace Omni.Editor.Manager
         private void BakeActiveScene()
         {
             Scene scene = SceneManager.GetActiveScene();
-            RadialBakeData data = RadialBaker.BakeScene(scene);
+            Omni.Rendering.Radial.BakeData data = RadialBaker.BakeScene(scene);
             AppendLog(data != null
                 ? OmniL10n.Tr("Bake complete: {0} → {1}", scene.name, AssetDatabase.GetAssetPath(data))
                 : OmniL10n.Tr("Bake failed: {0} (no valid RadialCamera found)", scene.name));
@@ -87,16 +87,16 @@ namespace Omni.Editor.Manager
                 return;
             }
 
-            RadialBakeData data = binding.Data;
+            Omni.Rendering.Radial.BakeData data = binding.Data;
             int near = 0, mid = 0, far = 0, grouped = 0;
             float maxBoxProjectionError = 0f;
-            foreach (RadialBakeEntry entry in data.Entries)
+            foreach (Omni.Rendering.Radial.BakeEntry entry in data.Entries)
             {
                 switch (entry.Tier)
                 {
-                    case RadialBakeTier.NearField: near++; break;
-                    case RadialBakeTier.MidField: mid++; break;
-                    case RadialBakeTier.FarField: far++; break;
+                    case Omni.Rendering.Radial.BakeTier.NearField: near++; break;
+                    case Omni.Rendering.Radial.BakeTier.MidField: mid++; break;
+                    case Omni.Rendering.Radial.BakeTier.FarField: far++; break;
                 }
                 if (entry.FarFieldGroup >= 0) grouped++;
                 maxBoxProjectionError = Mathf.Max(maxBoxProjectionError, entry.BoxProjectionError);

@@ -1,5 +1,5 @@
+using Omni.Editor.Viewport;
 using NUnit.Framework;
-using Omni.Editor.SceneViewLogical;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests

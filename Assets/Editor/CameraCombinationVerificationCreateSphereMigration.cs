@@ -151,7 +151,7 @@ public static class CameraCombinationVerificationCreateSphereMigration
     private static bool MigrateRoot(
         GameObject root, Material material, int count, GameObject prefab, CreateShpere legacy)
     {
-        bool isLogical = root.TryGetComponent(out LogicalTransform _);
+        bool usesPreciseTransform = root.TryGetComponent(out Omni.Logical.Transform _);
 
         // Prefabが未指定なら既定のSphere.prefabを使います。生成器はPrefabがnullだと
         // 何も生成しないため、ここで解決できないと置換検証が必ず失敗します。
@@ -167,18 +167,18 @@ public static class CameraCombinationVerificationCreateSphereMigration
             legacy.enabled = false;
         }
 
-        CreateSphereBehaviour concrete = isLogical
-            ? root.GetComponent<LogicalCreateSphere>()
+        CreateSphereBehaviour concrete = usesPreciseTransform
+            ? root.GetComponent<Omni.Logical.CreateSphere>()
             : root.GetComponent<FloatCreateSphere>();
         if (concrete == null)
         {
-            concrete = isLogical
-                ? Undo.AddComponent<LogicalCreateSphere>(root)
+            concrete = usesPreciseTransform
+                ? Undo.AddComponent<Omni.Logical.CreateSphere>(root)
                 : Undo.AddComponent<FloatCreateSphere>(root);
         }
 
         bool settingsApplied = CopySettingsAndRegenerate(concrete, material, count, prefab);
-        bool valid = settingsApplied && ValidateMigration(root.transform, concrete, count, isLogical);
+        bool valid = settingsApplied && ValidateMigration(root.transform, concrete, count, usesPreciseTransform);
         if (!valid)
         {
             if (legacy != null)
@@ -191,7 +191,7 @@ public static class CameraCombinationVerificationCreateSphereMigration
                 OmniL10n.Tr(
                     "{0}: Verification of the replacement with a concrete generator failed." +
                     " expectedCount={1}, actualCount={2}, logical={3}, concrete={4}, settingsApplied={5}",
-                    root.name, count, root.transform.childCount, isLogical, concrete.GetType().Name, settingsApplied),
+                    root.name, count, root.transform.childCount, usesPreciseTransform, concrete.GetType().Name, settingsApplied),
                 root);
             return false;
         }
@@ -266,27 +266,27 @@ public static class CameraCombinationVerificationCreateSphereMigration
     }
 
     private static bool ValidateMigration(
-        Transform root, CreateSphereBehaviour concrete, int expectedCount, bool isLogical)
+        Transform root, CreateSphereBehaviour concrete, int expectedCount, bool usesPreciseTransform)
     {
         if (concrete == null || root.childCount != Mathf.Max(0, expectedCount))
         {
             return false;
         }
 
-        if (isLogical != (concrete is LogicalCreateSphere))
+        if (usesPreciseTransform != (concrete is Omni.Logical.CreateSphere))
         {
             return false;
         }
 
         for (int index = 0; index < root.childCount; index++)
         {
-            LogicalTransform[] logicalTransforms = root.GetChild(index).GetComponents<LogicalTransform>();
-            if (isLogical && logicalTransforms.Length != 1)
+            Omni.Logical.Transform[] logicalTransforms = root.GetChild(index).GetComponents<Omni.Logical.Transform>();
+            if (usesPreciseTransform && logicalTransforms.Length != 1)
             {
                 return false;
             }
 
-            if (!isLogical && logicalTransforms.Length != 0)
+            if (!usesPreciseTransform && logicalTransforms.Length != 0)
             {
                 return false;
             }

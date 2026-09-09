@@ -131,16 +131,16 @@ namespace Omni.Editor.Overlay
         /// <summary>現在ゲームビューが使うカメラの<see cref="RadialCamera"/>を返します。</summary>
         internal static RadialCamera ResolveActiveRadialDriver()
         {
-            return ResolveRadialDriverOn(LogicalActiveCameraResolver.Resolve());
+            return ResolveRadialDriverOn(Omni.Logical.ActiveCameraResolver.Resolve());
         }
 
         /// <summary>指定した Scene View が基準にしているカメラの<see cref="RadialCamera"/>を返します。</summary>
         internal static RadialCamera ResolveActiveRadialDriver(OmniViewState state)
         {
-            Camera camera = LogicalWarpCameraSelection.Resolve(state);
+            Camera camera = Omni.Logical.WarpCameraSelection.Resolve(state);
             if (camera == null)
             {
-                camera = LogicalActiveCameraResolver.Resolve();
+                camera = Omni.Logical.ActiveCameraResolver.Resolve();
             }
 
             return ResolveRadialDriverOn(camera);

@@ -13,7 +13,7 @@ using UnityEditor;
 /// </summary>
 [ExecuteAlways]
 public sealed class SphereLabelBillboard : MonoBehaviour,
-    ILogicalRenderPoseProvider,IRadialBatchCameraFacingLabelProvider
+    Omni.Logical.IRenderPoseProvider,Omni.Logical.IRadialBatchCameraFacingLabelProvider
 {
     private MeshRenderer m_LabelRenderer;
     private RadialBatchInstanceHandle m_BatchHandle;
@@ -47,7 +47,7 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
     /// BRGへ親球の論理中心・基底だけを渡します。球面アンカーとカメラ正対姿勢は
     /// Shaderが共有カメラpacketから算出するため、Scene/Game/Lightの描画順に依存しません。
     /// </summary>
-    public bool TryGetBatchAnchorPose(out LogicalRenderPose pose)
+    public bool TryGetBatchAnchorPose(out Omni.Logical.RenderPose pose)
     {
         Transform parent=this.transform.parent;
         if(parent==null)
@@ -56,7 +56,7 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
             return false;
         }
 
-        return LogicalRenderPose.TryResolve(parent,out pose);
+        return Omni.Logical.RenderPose.TryResolve(parent,out pose);
     }
 
     private void OnValidate()
@@ -94,8 +94,8 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
     /// <summary>
     /// 球面アンカー、カメラ向き回転、親球の累積Scaleをカメラ単位の論理姿勢として返します。
     /// </summary>
-    public bool TryGetLogicalRenderPose(
-        Camera camera, in SceneViewLogicalRenderContext context, out LogicalRenderPose pose)
+    public bool TryGetRenderPose(
+        Camera camera, in Omni.Logical.SceneViewRenderContext context, out Omni.Logical.RenderPose pose)
     {
         pose = default;
         Transform parent = this.transform.parent;
@@ -104,25 +104,25 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
             return false;
         }
 
-        if (!LogicalRenderPose.TryResolve(parent, out LogicalRenderPose spherePose))
+        if (!Omni.Logical.RenderPose.TryResolve(parent, out Omni.Logical.RenderPose spherePose))
         {
             return false;
         }
 
-        if (!TryGetLogicalCameraPosition(
-                camera, in context, out LogicalPosition3 cameraPosition))
+        if (!TryGetCameraPosition(
+                camera, in context, out Omni.Logical.Position3 cameraPosition))
         {
             return false;
         }
 
         if (!spherePose.TryGetRelative(
-                cameraPosition, out LogicalVector3 sphereFromCamera))
+                cameraPosition, out Omni.Logical.Vector3 sphereFromCamera))
         {
             return false;
         }
 
-        if (!LogicalVector3.TryNegate(
-                sphereFromCamera, out LogicalVector3 directionToCamera))
+        if (!Omni.Logical.Vector3.TryNegate(
+                sphereFromCamera, out Omni.Logical.Vector3 directionToCamera))
         {
             return false;
         }
@@ -133,7 +133,7 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
             return false;
         }
 
-        if (!RadialTransform.TryEncodeBasis(
+        if (!Omni.Rendering.Radial.DrawTransform.TryEncodeBasis(
                 spherePose.Basis, out float3x3 sphereBasis, out int basisExponent))
         {
             return false;
@@ -145,17 +145,17 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
             return false;
         }
 
-        if (!TryCreateLogicalVector(
+        if (!TryCreateVector(
                 math.mul(sphereBasis, normalizedLocalDirection * 0.5f),
                 basisExponent,
-                out LogicalVector3 surfaceOffset))
+                out Omni.Logical.Vector3 surfaceOffset))
         {
             return false;
         }
 
         if (!TryCreateBillboardBasis(
                 normalizedDirectionToCamera, camera.transform.up, sphereBasis, basisExponent,
-                out LogicalMatrix3x3 billboardBasis))
+                out Omni.Logical.Matrix3x3 billboardBasis))
         {
             return false;
         }
@@ -196,11 +196,11 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
     }
 
     private static bool TryGetNormalizedDirection(
-        in LogicalVector3 value,
+        in Omni.Logical.Vector3 value,
         out float3 direction)
     {
         direction = float3.zero;
-        if (!RadialTransform.TryEncodeRelativeVector(
+        if (!Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(
                 value, out Vector3 mantissa, out _) ||
             !IsFinite(mantissa))
         {
@@ -242,24 +242,24 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
         return math.all(math.isfinite(localDirection));
     }
 
-    private static bool TryGetLogicalCameraPosition(
-        Camera camera,in SceneViewLogicalRenderContext context,
-        out LogicalPosition3 cameraPosition)
+    private static bool TryGetCameraPosition(
+        Camera camera,in Omni.Logical.SceneViewRenderContext context,
+        out Omni.Logical.Position3 cameraPosition)
     {
-        cameraPosition=LogicalPosition3.Zero;
+        cameraPosition=Omni.Logical.Position3.Zero;
         if(context.IsActive&&
-            context.TryGetLogicalCameraPosition(camera.transform,out cameraPosition))
+            context.TryGetCameraPosition(camera.transform,out cameraPosition))
         {
             return true;
         }
 
-        if(!LogicalRenderPose.TryResolve(
-            camera.transform,out LogicalRenderPose cameraPose))
+        if(!Omni.Logical.RenderPose.TryResolve(
+            camera.transform,out Omni.Logical.RenderPose cameraPose))
         {
             return false;
         }
 
-        return cameraPose.TryGetLogicalPosition(out cameraPosition);
+        return cameraPose.TryGetPosition(out cameraPosition);
     }
 
     private static bool TryCreateBillboardBasis(
@@ -267,9 +267,9 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
         Vector3 cameraUp,
         in float3x3 parentBasis,
         int basisExponent,
-        out LogicalMatrix3x3 billboardBasis)
+        out Omni.Logical.Matrix3x3 billboardBasis)
     {
-        billboardBasis = LogicalMatrix3x3.Identity;
+        billboardBasis = Omni.Logical.Matrix3x3.Identity;
         float3 forward = -directionToCamera;
         float3 cameraUpFloat = new float3(cameraUp.x, cameraUp.y, cameraUp.z);
         float3 rejectedUp = cameraUpFloat - (forward * math.dot(cameraUpFloat, forward));
@@ -311,17 +311,17 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
             math.length(parentBasis.c2));
         if (!math.all(math.isfinite(parentScale)) ||
             math.any(parentScale <= math.FLT_MIN_NORMAL) ||
-            !TryCreateLogicalVector(
-                right * parentScale.x, basisExponent, out LogicalVector3 rightColumn) ||
-            !TryCreateLogicalVector(
-                orthogonalUp * parentScale.y, basisExponent, out LogicalVector3 upColumn) ||
-            !TryCreateLogicalVector(
-                forward * parentScale.z, basisExponent, out LogicalVector3 forwardColumn))
+            !TryCreateVector(
+                right * parentScale.x, basisExponent, out Omni.Logical.Vector3 rightColumn) ||
+            !TryCreateVector(
+                orthogonalUp * parentScale.y, basisExponent, out Omni.Logical.Vector3 upColumn) ||
+            !TryCreateVector(
+                forward * parentScale.z, basisExponent, out Omni.Logical.Vector3 forwardColumn))
         {
             return false;
         }
 
-        billboardBasis = new LogicalMatrix3x3(
+        billboardBasis = new Omni.Logical.Matrix3x3(
             rightColumn.X, upColumn.X, forwardColumn.X,
             rightColumn.Y, upColumn.Y, forwardColumn.Y,
             rightColumn.Z, upColumn.Z, forwardColumn.Z);
@@ -333,24 +333,24 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
     /// 球中心から表面までの局所offsetと、カメラ向きBasis列だけに使用し、
     /// 巨大な絶対座標は復元しません。
     /// </summary>
-    private static bool TryCreateLogicalVector(
+    private static bool TryCreateVector(
         in float3 mantissa,
         int exponent,
-        out LogicalVector3 result)
+        out Omni.Logical.Vector3 result)
     {
-        result = LogicalVector3.Zero;
+        result = Omni.Logical.Vector3.Zero;
         if (!math.all(math.isfinite(mantissa)) ||
-            !LogicalScalar.TryFromFloat(mantissa.x, out LogicalScalar x) ||
-            !LogicalScalar.TryFromFloat(mantissa.y, out LogicalScalar y) ||
-            !LogicalScalar.TryFromFloat(mantissa.z, out LogicalScalar z) ||
-            !LogicalScalar.TryScaleByPowerOfTwo(x, exponent, out LogicalScalar scaledX) ||
-            !LogicalScalar.TryScaleByPowerOfTwo(y, exponent, out LogicalScalar scaledY) ||
-            !LogicalScalar.TryScaleByPowerOfTwo(z, exponent, out LogicalScalar scaledZ))
+            !Omni.Logical.Scalar.TryFromFloat(mantissa.x, out Omni.Logical.Scalar x) ||
+            !Omni.Logical.Scalar.TryFromFloat(mantissa.y, out Omni.Logical.Scalar y) ||
+            !Omni.Logical.Scalar.TryFromFloat(mantissa.z, out Omni.Logical.Scalar z) ||
+            !Omni.Logical.Scalar.TryScaleByPowerOfTwo(x, exponent, out Omni.Logical.Scalar scaledX) ||
+            !Omni.Logical.Scalar.TryScaleByPowerOfTwo(y, exponent, out Omni.Logical.Scalar scaledY) ||
+            !Omni.Logical.Scalar.TryScaleByPowerOfTwo(z, exponent, out Omni.Logical.Scalar scaledZ))
         {
             return false;
         }
 
-        result = new LogicalVector3(scaledX, scaledY, scaledZ);
+        result = new Omni.Logical.Vector3(scaledX, scaledY, scaledZ);
         return true;
     }
 

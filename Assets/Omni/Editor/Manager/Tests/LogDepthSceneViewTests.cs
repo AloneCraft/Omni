@@ -6,7 +6,6 @@ using Omni.Core;
 using Omni.BatchRendering;
 using Omni.Editor.Overlay;
 using Omni.Editor.Diagnostics;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
@@ -63,8 +62,8 @@ namespace Omni.Editor.Manager.Tests
             bool previousConnections = state.ConnectionWireEnabled;
             Object[] previousSelection = Selection.objects;
             bool hasPreviousEye =
-                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    view, out LogicalPosition3 previousEye);
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    view, out Omni.Logical.Position3 previousEye);
             Directory.CreateDirectory("Temp/OmniLogDepthVerification");
 
             try
@@ -79,7 +78,7 @@ namespace Omni.Editor.Manager.Tests
                 state.ConnectionWireEnabled = true;
                 view.orthographic = false;
                 view.LookAtDirect(Vector3.forward * 20.0f, Quaternion.identity, 20.0f);
-                Assert.That(LogicalWarpCameraSelection.Resolve(state), Is.Not.Null);
+                Assert.That(Omni.Logical.WarpCameraSelection.Resolve(state), Is.Not.Null);
 
                 foreach (RadialSceneBatchBackendMode backend in new[]
                          {
@@ -147,10 +146,10 @@ namespace Omni.Editor.Manager.Tests
                     yield return ClickAndAssertSelection(
                         view, point, "A_Front_Click_1", backend + " Both");
                     Assert.That(
-                        LogicalLinearReferenceMeshRenderer.StandardProxyCount,
+                        Omni.Logical.LinearReferenceMeshRenderer.StandardProxyCount,
                         Is.GreaterThan(0));
                     Assert.That(
-                        LogicalLinearReferenceMeshRenderer.SkippedCount,
+                        Omni.Logical.LinearReferenceMeshRenderer.SkippedCount,
                         Is.Zero);
                 }
             }
@@ -173,7 +172,7 @@ namespace Omni.Editor.Manager.Tests
                 view.pivot = previousPivot;
                 if (hasPreviousEye)
                 {
-                    SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
                         view, previousEye, previousRotation, previousObserver);
                 }
                 view.maximized = previousMaximized;
@@ -218,7 +217,7 @@ namespace Omni.Editor.Manager.Tests
                 Selection.activeGameObject?.name,
                 Is.EqualTo(expectedName),
                 stage + ": " +
-                LogicalLinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic);
+                Omni.Logical.LinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic);
             Assert.That(
                 OmniInvariantMonitor.SelectionClickAppliedRevision,
                 Is.EqualTo(revisionBefore + 1),
@@ -269,7 +268,7 @@ namespace Omni.Editor.Manager.Tests
             var previousState=OmniViewStateRegistry.GetOrCreate(view);
             bool previousHidden=previousState.OverlayHidden;bool previousObserver=previousState.UseGameCameraAsWarpCenter;
             bool previousComparison=previousState.ComparisonMode;var previousMode=previousState.SceneViewMode;
-            bool hasPreviousEye=SceneViewLogicalViewportController.TryGetLogicalCameraPosition(view,out var previousEye);
+            bool hasPreviousEye=Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view,out var previousEye);
             try
             {
                 RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
@@ -282,12 +281,12 @@ namespace Omni.Editor.Manager.Tests
                 view.orthographic=orthographic;view.LookAtDirect(Vector3.forward*20,Quaternion.identity,20);
                 RadialGlobalRenderSystem.MarkDirty();
                 for(int i=0;i<5;i++){view.Repaint();yield return null;}
-                SceneViewLogicalViewportController.ResolveRenderContext(view.camera);
-                Assert.That(SceneViewLogicalViewportController.TryMoveLogicalCamera(view,LogicalPosition3.Zero,Quaternion.identity),Is.True);
+                Omni.Logical.SceneViewViewportController.ResolveRenderContext(view.camera);
+                Assert.That(Omni.Logical.SceneViewViewportController.TryMoveCamera(view,Omni.Logical.Position3.Zero,Quaternion.identity),Is.True);
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view,true);
                 for(int i=0;i<5;i++){view.Repaint();yield return null;}
                 Assert.That(view.camera.orthographic, Is.EqualTo(orthographic));
-                var context=SceneViewLogicalViewportController.GetLastRenderedContext(view.camera);
+                var context=Omni.Logical.SceneViewViewportController.GetLastRenderedContext(view.camera);
                 var point=new Vector2(view.camera.pixelWidth,view.camera.pixelHeight)/(2*EditorGUIUtility.pixelsPerPoint);
                 // Orthographic Scene Viewは専用の軸別ワープpreviewを使用し、Radial snapshotを持ちません。
                 // Radial GPU深度の直交投影はLogDepthGpuTests、ここでは直交の実操作を検証します。
@@ -334,21 +333,21 @@ namespace Omni.Editor.Manager.Tests
                         while(EditorApplication.timeSinceStartup<repaintDeadline){view.Repaint();yield return null;}
                         actual = Selection.activeGameObject?.name;
                     }
-                    Assert.That(actual,Is.EqualTo(expected),LogicalLinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic);
+                    Assert.That(actual,Is.EqualTo(expected),Omni.Logical.LinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic);
                 }
                 yield return VerifyHeldFlyModeReleaseOrders(view, point);
                 }
-                Assert.That(SceneViewLogicalViewportController.TryGetLogicalCameraPosition(view,out var start),Is.True);
+                Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view,out var start),Is.True);
                 Quaternion rotation=view.rotation;float size=view.size;float fov=view.camera.fieldOfView;
                 Send(view,EventType.MouseDown,2,point,Vector2.zero);
-                Assert.That(OmniSceneNavigationGestureRouter.IsLogicalGestureActive(view),Is.True,"MMB captures gesture");
+                Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view),Is.True,"MMB captures gesture");
                 Send(view,EventType.MouseDrag,2,new Vector2(-100,-100),new Vector2(30,12));
                 Send(view,EventType.MouseDrag,2,new Vector2(-150,-150),new Vector2(20,-5));
-                Assert.That(OmniSceneNavigationGestureRouter.IsLogicalGestureActive(view),Is.True,"outside drag stays active");
+                Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view),Is.True,"outside drag stays active");
                 Send(view,EventType.MouseUp,2,new Vector2(-150,-150),Vector2.zero);
-                Assert.That(OmniSceneNavigationGestureRouter.IsLogicalGestureActive(view),Is.False);
-                Assert.That(SceneViewLogicalViewportController.TryGetLogicalCameraPosition(view,out var end),Is.True);
-                Assert.That(LogicalPosition3.TryDifference(end,start,out var delta),Is.True);
+                Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view),Is.False);
+                Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view,out var end),Is.True);
+                Assert.That(Omni.Logical.Position3.TryDifference(end,start,out var delta),Is.True);
                 Assert.That(delta.TryToFloat3(out var displacement),Is.True);
                 Assert.That(math.length(displacement),Is.GreaterThan(0.0001f));
                 Vector3 forward=rotation*Vector3.forward;
@@ -356,14 +355,14 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(Quaternion.Angle(view.rotation,rotation),Is.LessThan(0.001f));
                 Assert.That(view.size,Is.EqualTo(size).Within(0.0001f));
                 Assert.That(view.camera.fieldOfView,Is.EqualTo(fov).Within(0.0001f));
-                Assert.That(SceneViewLogicalViewportController.TryMoveLogicalCamera(view,start,rotation),Is.True);
+                Assert.That(Omni.Logical.SceneViewViewportController.TryMoveCamera(view,start,rotation),Is.True);
                 double panSettle=EditorApplication.timeSinceStartup+0.3;
                 while(EditorApplication.timeSinceStartup<panSettle){view.Repaint();yield return null;}
                 Send(view,EventType.MouseDown,2,point,Vector2.zero);
                 Send(view,EventType.MouseDrag,2,new Vector2(-150,-150),new Vector2(50,7));
                 Send(view,EventType.MouseUp,2,new Vector2(-150,-150),Vector2.zero);
-                Assert.That(SceneViewLogicalViewportController.TryGetLogicalCameraPosition(view,out var singleEnd),Is.True);
-                Assert.That(LogicalPosition3.TryDifference(singleEnd,end,out var splitError),Is.True);
+                Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view,out var singleEnd),Is.True);
+                Assert.That(Omni.Logical.Position3.TryDifference(singleEnd,end,out var splitError),Is.True);
                 Assert.That(splitError.TryToFloat3(out var splitDifference),Is.True);
                 Assert.That(math.length(splitDifference),Is.LessThan(0.0001f),"pan endpoint is independent of event splitting");
                 bool dragged=false;bool dragOk=false;string dragReport=null;
@@ -408,7 +407,7 @@ namespace Omni.Editor.Manager.Tests
                 previousState.UseGameCameraAsWarpCenter=previousObserver;previousState.ComparisonMode=previousComparison;
                 previousState.SceneViewMode=previousMode;previousState.OverlayHidden=previousHidden;
                 view.orthographic=previousOrtho;view.rotation=previousRotation;view.size=previousSize;view.pivot=previousPivot;
-                if(hasPreviousEye)SceneViewLogicalViewportController.TryMoveLogicalCamera(view,previousEye,previousRotation,previousObserver);
+                if(hasPreviousEye)Omni.Logical.SceneViewViewportController.TryMoveCamera(view,previousEye,previousRotation,previousObserver);
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view,!previousHidden);
                 view.maximized=previousMaximized;view.Repaint();
                 Application.logMessageReceived -= captureError;
@@ -504,7 +503,7 @@ namespace Omni.Editor.Manager.Tests
         [UnityTest]
         public IEnumerator OriginalYRotationCube_ReflectsEachAxisWithOverlayShownAndHidden()
         {
-            var scene = EditorSceneManager.OpenScene("Assets/Scenes/LogicalOriginalTransform/LogicalOriginalTransform.unity");
+            var scene = EditorSceneManager.OpenScene("Assets/Scenes/Logical/OriginalTransform/LogicalOriginalTransform.unity");
             var cube = GameObject.Find("Y軸回転Cube");
             Assert.That(cube, Is.Not.Null);
             var view = SceneView.lastActiveSceneView;
@@ -521,14 +520,14 @@ namespace Omni.Editor.Manager.Tests
                     for (int axis = 0; axis < 3; axis++)
                     {
                         cube.transform.localRotation = Quaternion.identity;
-                        Assert.That(LogicalRenderPose.TryResolve(cube.transform, out var before), Is.True);
+                        Assert.That(Omni.Logical.RenderPose.TryResolve(cube.transform, out var before), Is.True);
                         Vector3 angles = Vector3.zero; angles[axis] = 37;
                         Undo.RecordObject(cube.transform, "Verify original cube rotation");
                         cube.transform.localRotation = Quaternion.Euler(angles);
                         Undo.FlushUndoRecordObjects();
                         RadialGlobalRenderSystem.MarkDirty();
                         for (int frame = 0; frame < 3; frame++) { view.Repaint(); yield return null; }
-                        Assert.That(LogicalRenderPose.TryResolve(cube.transform, out var after), Is.True);
+                        Assert.That(Omni.Logical.RenderPose.TryResolve(cube.transform, out var after), Is.True);
                         Assert.That(after.Basis, Is.Not.EqualTo(before.Basis), $"overlay={shown}, axis={axis}");
                         Assert.That(cube.transform.localPosition, Is.EqualTo(position));
                         Assert.That(cube.GetComponent<Renderer>().sharedMaterial, Is.SameAs(material));

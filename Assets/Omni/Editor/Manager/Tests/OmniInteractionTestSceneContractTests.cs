@@ -26,8 +26,8 @@ namespace Omni.Editor.Manager.Tests
         [TestCase("S03_BoundaryComposition.unity", 3, 3, 2)]
         [TestCase("S04_CachedPopulation.unity", 65, 65, 1)]
         [TestCase("S05_GalaxyRepresentativeBrg.unity", 34, 34, 1)]
-        public void StageScene_HasExpectedRendererLogicalAndCameraLayers(
-            string fileName, int minimumRenderers, int minimumLogical, int radialCameras)
+        public void StageScene_HasExpectedRendererAndCameraLayers(
+            string fileName, int minimumRenderers, int minimum, int radialCameras)
         {
             WithScene(fileName, scene =>
             {
@@ -38,8 +38,8 @@ namespace Omni.Editor.Manager.Tests
                     rig.GetComponentsInChildren<MeshRenderer>(true).Length,
                     Is.GreaterThanOrEqualTo(minimumRenderers));
                 Assert.That(
-                    rig.GetComponentsInChildren<LogicalTransform>(true).Length,
-                    Is.GreaterThanOrEqualTo(minimumLogical));
+                    rig.GetComponentsInChildren<Omni.Logical.Transform>(true).Length,
+                    Is.GreaterThanOrEqualTo(minimum));
                 Assert.That(
                     rig.GetComponentsInChildren<RadialCamera>(true).Length,
                     Is.EqualTo(radialCameras));
@@ -123,11 +123,11 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(
                     Find(scene, "OutsideProbe").layer,
                     Is.EqualTo(InteractionStageBoundaryLayers.RadialOutside));
-                Assert.That(unityForeground.GetComponent<LogicalTransform>(), Is.Null);
-                Assert.That(unityMoon.GetComponent<LogicalTransform>(), Is.Null);
+                Assert.That(unityForeground.GetComponent<Omni.Logical.Transform>(), Is.Null);
+                Assert.That(unityMoon.GetComponent<Omni.Logical.Transform>(), Is.Null);
                 Assert.That(
-                    unityForeground.GetComponentInParent<LogicalTransform>(), Is.Null);
-                Assert.That(unityMoon.GetComponentInParent<LogicalTransform>(), Is.Null);
+                    unityForeground.GetComponentInParent<Omni.Logical.Transform>(), Is.Null);
+                Assert.That(unityMoon.GetComponentInParent<Omni.Logical.Transform>(), Is.Null);
                 Assert.That(unityForeground.transform.position, Is.EqualTo(
                     new Vector3(-2500.0f, 0.0f, 5000.0f)));
                 Assert.That(unityMoon.transform.position, Is.EqualTo(
@@ -225,30 +225,30 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void FocusGpuVerifier_FarReturnToleranceAcceptsSubNanometreButRejectsLargerDrift()
         {
-            LogicalScalar halfNanometre = LogicalScalarField.FromString("0.0000000005");
-            LogicalScalar overNanometre = LogicalScalarField.FromString("0.0000000011");
-            var within = new LogicalPosition3(new LogicalVector3(
-                halfNanometre, LogicalScalar.Zero, LogicalScalar.Zero));
-            var beyond = new LogicalPosition3(new LogicalVector3(
-                overNanometre, LogicalScalar.Zero, LogicalScalar.Zero));
+            Omni.Logical.Scalar halfNanometre = Omni.Logical.ScalarField.FromString("0.0000000005");
+            Omni.Logical.Scalar overNanometre = Omni.Logical.ScalarField.FromString("0.0000000011");
+            var within = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                halfNanometre, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero));
+            var beyond = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                overNanometre, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero));
 
             Assert.That(
                 InteractionStageFocusGpu.IsFarReturnWithinToleranceForTesting(
-                    LogicalPosition3.Zero,
+                    Omni.Logical.Position3.Zero,
                     within,
-                    LogicalScalar.Zero,
+                    Omni.Logical.Scalar.Zero,
                     halfNanometre,
-                    out LogicalScalar _,
-                    out LogicalScalar _),
+                    out Omni.Logical.Scalar _,
+                    out Omni.Logical.Scalar _),
                 Is.True);
             Assert.That(
                 InteractionStageFocusGpu.IsFarReturnWithinToleranceForTesting(
-                    LogicalPosition3.Zero,
+                    Omni.Logical.Position3.Zero,
                     beyond,
-                    LogicalScalar.Zero,
-                    LogicalScalar.Zero,
-                    out LogicalScalar _,
-                    out LogicalScalar _),
+                    Omni.Logical.Scalar.Zero,
+                    Omni.Logical.Scalar.Zero,
+                    out Omni.Logical.Scalar _,
+                    out Omni.Logical.Scalar _),
                 Is.False);
         }
 
@@ -276,7 +276,7 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("PostGestureStabilityUpdates = 10", source);
             StringAssert.Contains("GUIUtility.hotControl", source);
             StringAssert.Contains("RadialSceneBatchRendererService.IsActive", source);
-            StringAssert.Contains("TryGetLogicalResidentDiagnostics", source);
+            StringAssert.Contains("TryGetResidentDiagnostics", source);
             StringAssert.Contains("dependencyContainsResident", source);
             StringAssert.Contains("state.GridShowPlaneXZ = false", source);
             StringAssert.Contains("state.GridShowPlaneXY = false", source);
@@ -288,17 +288,17 @@ namespace Omni.Editor.Manager.Tests
         public void RadialGizmoLayout_PositionHandleUsesUnityVisualArrowExtentOnlyForMove()
         {
             Assert.That(
-                LogicalLinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(Tool.Move),
+                Omni.Logical.LinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(Tool.Move),
                 Is.EqualTo(1.15f));
             Assert.That(
-                LogicalLinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(
+                Omni.Logical.LinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(
                     Tool.Transform),
                 Is.EqualTo(1.15f));
             Assert.That(
-                LogicalLinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(Tool.Scale),
+                Omni.Logical.LinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(Tool.Scale),
                 Is.EqualTo(1.0f));
             Assert.That(
-                LogicalLinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(Tool.Rotate),
+                Omni.Logical.LinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(Tool.Rotate),
                 Is.EqualTo(1.0f));
         }
 

@@ -37,17 +37,17 @@ namespace Omni{
         /// <param name="minimumDistanceToFar">AABB最短距離とfarの関係です。far未使用・失敗時はIndeterminateです。</param>
         /// <returns>距離範囲と必要な境界を安全に算出できた場合はtrueです。</returns>
         public static bool TryClassifyBounds(
-            in LogicalPosition3 origin,in LogicalAabb bounds,
-            in LogicalScalar near,in LogicalScalar far,bool hasFarClip,
+            in Omni.Logical.Position3 origin,in Omni.Logical.Aabb bounds,
+            in Omni.Logical.Scalar near,in Omni.Logical.Scalar far,bool hasFarClip,
             out RadialShellRelation maximumDistanceToNear,
             out RadialShellRelation minimumDistanceToFar){
             maximumDistanceToNear=RadialShellRelation.Indeterminate;
             minimumDistanceToFar=RadialShellRelation.Indeterminate;
-            if(near<=LogicalScalar.Zero||
-                (hasFarClip&&(far<=LogicalScalar.Zero||far<near))||
+            if(near<=Omni.Logical.Scalar.Zero||
+                (hasFarClip&&(far<=Omni.Logical.Scalar.Zero||far<near))||
                 !RadialDistanceBounds.TryGetRange(
-                    origin,bounds,out LogicalScalar minimumDistance,
-                    out LogicalScalar maximumDistance)){
+                    origin,bounds,out Omni.Logical.Scalar minimumDistance,
+                    out Omni.Logical.Scalar maximumDistance)){
                 return false;
             }
 
@@ -69,18 +69,18 @@ namespace Omni{
         /// <param name="minimumDistanceToFar">AABB最短距離とfarの関係です。失敗時はIndeterminateです。</param>
         /// <returns>自己中心Radialのシェル判定入力が完全に利用可能な場合はtrueです。</returns>
         public static bool TryClassifyBounds(
-            in RadialViewSnapshot snapshot,in LogicalAabb bounds,
+            in Omni.Rendering.Radial.ViewSnapshot snapshot,in Omni.Logical.Aabb bounds,
             out RadialShellRelation maximumDistanceToNear,
             out RadialShellRelation minimumDistanceToFar){
             maximumDistanceToNear=RadialShellRelation.Indeterminate;
             minimumDistanceToFar=RadialShellRelation.Indeterminate;
-            if(!snapshot.CanUseLogicalShellCulling){
+            if(!snapshot.CanUseShellCulling){
                 return false;
             }
 
-            LogicalPosition3 logicalEye=snapshot.LogicalEye;
-            LogicalScalar logicalNear=snapshot.LogicalNearClip;
-            LogicalScalar logicalFar=snapshot.LogicalFarClip;
+            Omni.Logical.Position3 logicalEye=snapshot.Eye;
+            Omni.Logical.Scalar logicalNear=snapshot.NearClip;
+            Omni.Logical.Scalar logicalFar=snapshot.FarClip;
             return TryClassifyBounds(
                 in logicalEye,in bounds,
                 in logicalNear,in logicalFar,hasFarClip:true,
@@ -117,7 +117,7 @@ namespace Omni{
         /// <param name="right">比較する右辺の有限論理距離です。</param>
         /// <returns>固定小数点の順序に対応する関係です。</returns>
         public static RadialShellRelation Compare(
-            in LogicalScalar left,in LogicalScalar right){
+            in Omni.Logical.Scalar left,in Omni.Logical.Scalar right){
             return FromComparison(true,left.CompareTo(right));
         }
 

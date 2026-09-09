@@ -1,4 +1,6 @@
 using System;
+using Omni.Logical;
+using Omni.Units;
 
 namespace Omni.Saturn{
     /// <summary>
@@ -34,15 +36,29 @@ namespace Omni.Saturn{
             int height=unchecked((int)SaturnIntegerHash.Hash(definition.Seed,particleId,definition.Revision,2U));
             int sector=(int)(SaturnIntegerHash.Hash(definition.Seed,particleId,definition.Revision,3U)%(uint)definition.Ring.SectorCount);
             ushort orbitClass=(ushort)(SaturnIntegerHash.Hash(definition.Seed,particleId,definition.Revision,4U)>>16);
-            float size=Lerp(definition.MinimumParticleSizeMeters,definition.MaximumParticleSizeMeters,SaturnMath.Q32ToUnit(SaturnIntegerHash.Hash(definition.Seed,particleId,definition.Revision,5U)));
+            uint sizeRatio=SaturnIntegerHash.Hash(definition.Seed,particleId,definition.Revision,5U);
+            if(!SaturnMath.TryLerp(
+                    definition.MinimumParticleSize,
+                    definition.MaximumParticleSize,
+                    sizeRatio,
+                    out Scalar sizeFixed)||
+                !sizeFixed.TryToFloat(out float size)){
+                throw new InvalidOperationException("粒子サイズの固定小数点補間に失敗しました。");
+            }
+
             uint spinAxis=SaturnIntegerHash.Hash(definition.Seed,particleId,definition.Revision,6U);
-            float spinRate=Lerp(definition.MinimumSpinRateRadiansPerSecond,definition.MaximumSpinRateRadiansPerSecond,SaturnMath.Q32ToUnit(SaturnIntegerHash.Hash(definition.Seed,particleId,definition.Revision,7U)));
+            if(!definition.AngularVelocityLookup.TryEvaluate(
+                    radial,
+                    orbitClass,
+                    out AngularVelocity orbitVelocity)||
+                !orbitVelocity.TryToRadiansPerSecond(out double orbitVelocityDouble)){
+                throw new InvalidOperationException("GPU用軌道角速度の固定小数点評価に失敗しました。");
+            }
+
+            float spinRate=(float)orbitVelocityDouble;
             uint spinPhase=SaturnIntegerHash.Hash(definition.Seed,particleId,definition.Revision,8U);
             return new SaturnParticleRecord(radial,phase,height,SaturnOrbitKey.Pack(sector,orbitClass),size,spinAxis,spinRate,spinPhase);
         }
 
-        private static float Lerp(float minimum,float maximum,double normalized){
-            return (float)(minimum+(maximum-minimum)*normalized);
-        }
     }
 }

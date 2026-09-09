@@ -52,21 +52,21 @@ namespace Omni.Galaxy{
 
         // 距離・offsetはUnityのfloatシリアライズではなく、raw limbを持つLogicalScalarFieldで
         // 保存します。これによりShowアセットからDirectorまでの空間値を一度もfloatへ戻しません。
-        [SerializeField]private LogicalScalarField m_StartDistanceRadii;
-        [SerializeField]private LogicalScalarField m_EndDistanceRadii;
-        [SerializeField]private LogicalScalarField m_LookOffsetRadiiX;
-        [SerializeField]private LogicalScalarField m_LookOffsetRadiiY;
-        [SerializeField]private LogicalScalarField m_LookOffsetRadiiZ;
+        [SerializeField]private Omni.Logical.ScalarField m_StartDistanceRadii;
+        [SerializeField]private Omni.Logical.ScalarField m_EndDistanceRadii;
+        [SerializeField]private Omni.Logical.ScalarField m_LookOffsetRadiiX;
+        [SerializeField]private Omni.Logical.ScalarField m_LookOffsetRadiiY;
+        [SerializeField]private Omni.Logical.ScalarField m_LookOffsetRadiiZ;
         [SerializeField]private bool m_InterpolateLookOffsetByDistance;
-        [SerializeField]private LogicalScalarField m_StartLookOffsetRadiiX;
-        [SerializeField]private LogicalScalarField m_StartLookOffsetRadiiY;
-        [SerializeField]private LogicalScalarField m_StartLookOffsetRadiiZ;
-        [SerializeField]private LogicalScalarField m_EndLookOffsetRadiiX;
-        [SerializeField]private LogicalScalarField m_EndLookOffsetRadiiY;
-        [SerializeField]private LogicalScalarField m_EndLookOffsetRadiiZ;
+        [SerializeField]private Omni.Logical.ScalarField m_StartLookOffsetRadiiX;
+        [SerializeField]private Omni.Logical.ScalarField m_StartLookOffsetRadiiY;
+        [SerializeField]private Omni.Logical.ScalarField m_StartLookOffsetRadiiZ;
+        [SerializeField]private Omni.Logical.ScalarField m_EndLookOffsetRadiiX;
+        [SerializeField]private Omni.Logical.ScalarField m_EndLookOffsetRadiiY;
+        [SerializeField]private Omni.Logical.ScalarField m_EndLookOffsetRadiiZ;
 
         /// <summary>開始時のカメラ距離。注視天体半径に掛けるLogicalな無次元倍率です。</summary>
-        public LogicalScalar StartDistanceRadii{
+        public Omni.Logical.Scalar StartDistanceRadii{
             get{
                 return this.m_StartDistanceRadii;
             }
@@ -76,7 +76,7 @@ namespace Omni.Galaxy{
         }
 
         /// <summary>終了時のカメラ距離。注視天体半径に掛けるLogicalな無次元倍率です。</summary>
-        public LogicalScalar EndDistanceRadii{
+        public Omni.Logical.Scalar EndDistanceRadii{
             get{
                 return this.m_EndDistanceRadii;
             }
@@ -104,9 +104,9 @@ namespace Omni.Galaxy{
         public float EndFieldOfView;
 
         /// <summary>注視点のoffset（注視天体の半径の倍数）。全成分をLogical値で保持します。</summary>
-        public LogicalVector3 LookOffsetRadii{
+        public Omni.Logical.Vector3 LookOffsetRadii{
             get{
-                return new LogicalVector3(this.m_LookOffsetRadiiX,this.m_LookOffsetRadiiY,this.m_LookOffsetRadiiZ);
+                return new Omni.Logical.Vector3(this.m_LookOffsetRadiiX,this.m_LookOffsetRadiiY,this.m_LookOffsetRadiiZ);
             }
             set{
                 this.m_LookOffsetRadiiX=value.X;
@@ -121,8 +121,8 @@ namespace Omni.Galaxy{
             set => this.m_InterpolateLookOffsetByDistance=value;
         }
 
-        internal LogicalVector3 StartLookOffsetRadii{
-            get => new LogicalVector3(
+        internal Omni.Logical.Vector3 StartLookOffsetRadii{
+            get => new Omni.Logical.Vector3(
                 this.m_StartLookOffsetRadiiX,
                 this.m_StartLookOffsetRadiiY,
                 this.m_StartLookOffsetRadiiZ);
@@ -133,8 +133,8 @@ namespace Omni.Galaxy{
             }
         }
 
-        internal LogicalVector3 EndLookOffsetRadii{
-            get => new LogicalVector3(
+        internal Omni.Logical.Vector3 EndLookOffsetRadii{
+            get => new Omni.Logical.Vector3(
                 this.m_EndLookOffsetRadiiX,
                 this.m_EndLookOffsetRadiiY,
                 this.m_EndLookOffsetRadiiZ);
@@ -150,34 +150,34 @@ namespace Omni.Galaxy{
         /// 対数距離補間の中間で注視点だけ先行し、対象が画角外へ出ることを防ぎます。
         /// </summary>
         internal bool TryEvaluateLookOffset(
-            in LogicalScalar startDistance,
-            in LogicalScalar endDistance,
-            in LogicalScalar currentDistance,
-            out LogicalVector3 result){
+            in Omni.Logical.Scalar startDistance,
+            in Omni.Logical.Scalar endDistance,
+            in Omni.Logical.Scalar currentDistance,
+            out Omni.Logical.Vector3 result){
             if(!this.m_InterpolateLookOffsetByDistance){
                 result=this.LookOffsetRadii;
                 return true;
             }
 
-            if(!LogicalScalar.TrySubtract(
-                    endDistance,startDistance,out LogicalScalar distanceRange)||
-                distanceRange==LogicalScalar.Zero){
+            if(!Omni.Logical.Scalar.TrySubtract(
+                    endDistance,startDistance,out Omni.Logical.Scalar distanceRange)||
+                distanceRange==Omni.Logical.Scalar.Zero){
                 result=this.EndLookOffsetRadii;
                 return true;
             }
-            if(!LogicalScalar.TrySubtract(
-                    currentDistance,startDistance,out LogicalScalar elapsedDistance)||
-                !LogicalScalar.TryDivide(
-                    elapsedDistance,distanceRange,out LogicalScalar fraction)){
-                result=LogicalVector3.Zero;
+            if(!Omni.Logical.Scalar.TrySubtract(
+                    currentDistance,startDistance,out Omni.Logical.Scalar elapsedDistance)||
+                !Omni.Logical.Scalar.TryDivide(
+                    elapsedDistance,distanceRange,out Omni.Logical.Scalar fraction)){
+                result=Omni.Logical.Vector3.Zero;
                 return false;
             }
-            if(fraction<LogicalScalar.Zero){
-                fraction=LogicalScalar.Zero;
-            }else if(fraction>LogicalScalar.One){
-                fraction=LogicalScalar.One;
+            if(fraction<Omni.Logical.Scalar.Zero){
+                fraction=Omni.Logical.Scalar.Zero;
+            }else if(fraction>Omni.Logical.Scalar.One){
+                fraction=Omni.Logical.Scalar.One;
             }
-            return LogicalVector3.TryLerp(
+            return Omni.Logical.Vector3.TryLerp(
                 this.StartLookOffsetRadii,
                 this.EndLookOffsetRadii,
                 fraction,
@@ -190,13 +190,13 @@ namespace Omni.Galaxy{
         /// 除外し、画面の水平・垂直成分だけを評価します。既に収まる画面では入力距離を保持します。
         /// </summary>
         internal bool TryFitTargetDistanceForAspect(
-            in LogicalScalar targetRadius,
-            in LogicalVector3 lookOffsetRadii,
-            in LogicalVector3 cameraOffsetDirection,
-            in LogicalScalar currentDistance,
+            in Omni.Logical.Scalar targetRadius,
+            in Omni.Logical.Vector3 lookOffsetRadii,
+            in Omni.Logical.Vector3 cameraOffsetDirection,
+            in Omni.Logical.Scalar currentDistance,
             float verticalFieldOfViewDegrees,
             float aspect,
-            out LogicalScalar result){
+            out Omni.Logical.Scalar result){
             result=currentDistance;
             if(!float.IsFinite(verticalFieldOfViewDegrees)||
                 !float.IsFinite(aspect)||aspect<=0.0f||
@@ -243,10 +243,10 @@ namespace Omni.Galaxy{
                 requiredHorizontalDistanceRadii,
                 requiredVerticalDistanceRadii);
             if(!double.IsFinite(requiredDistanceRadii)||requiredDistanceRadii<=0.0||
-                !LogicalScalar.TryFromFloat(
-                    (float)requiredDistanceRadii,out LogicalScalar requiredRadii)||
-                !LogicalScalar.TryMultiply(
-                    targetRadius,requiredRadii,out LogicalScalar requiredDistance)){
+                !Omni.Logical.Scalar.TryFromFloat(
+                    (float)requiredDistanceRadii,out Omni.Logical.Scalar requiredRadii)||
+                !Omni.Logical.Scalar.TryMultiply(
+                    targetRadius,requiredRadii,out Omni.Logical.Scalar requiredDistance)){
                 return false;
             }
 

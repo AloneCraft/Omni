@@ -294,7 +294,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void CameraFacingAnchor_NormalTransform_CanUseRadialPoseWithoutLogicalOwner()
+        public void CameraFacingAnchor_NormalTransform_CanUseRadialPoseWithoutOwner()
         {
             var parent = new GameObject("NormalTransformSphere");
             try
@@ -304,15 +304,15 @@ namespace Omni.Editor.Manager.Tests
                 parent.transform.localScale = new Vector3(2f, 3f, 4f);
 
                 Assert.That(
-                    LogicalRenderPose.TryResolve(parent.transform, out LogicalRenderPose pose),
+                    Omni.Logical.RenderPose.TryResolve(parent.transform, out Omni.Logical.RenderPose pose),
                     Is.True);
                 Assert.That(
                     pose.PrecisionGuaranteed,
                     Is.False,
                     "通常Transform fallbackがLogical所有と誤分類されています。");
                 Assert.That(
-                    RadialTransform.TryCreate(
-                        LogicalPosition3.Zero, in pose, out RadialTransform radial),
+                    Omni.Rendering.Radial.DrawTransform.TryCreate(
+                        Omni.Logical.Position3.Zero, in pose, out Omni.Rendering.Radial.DrawTransform radial),
                     Is.True,
                     "有限な通常Transform姿勢はTMP用Radial packetへ符号化できる必要があります。");
                 Assert.That(radial.PrecisionGuaranteed, Is.False);
@@ -501,7 +501,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void SphereLabelBillboard_UnderActiveSceneViewLogicalContext_StaysNearSphere()
+        public void SphereLabelBillboard_UnderActiveSceneViewContext_StaysNearSphere()
         {
             // 回帰対象の疑い: Scale.unityの実測で、Scene Viewの仮想論理視点
             // (SceneViewLogicalRenderContext.IsActive=true)が有効な間、直径に関わらずラベルが
@@ -513,45 +513,45 @@ namespace Omni.Editor.Manager.Tests
 
             Component billboard = labelRenderer.GetComponent(FindBillboardType());
             Assert.That(billboard, Is.Not.Null);
-            var provider = (ILogicalRenderPoseProvider)billboard;
+            var provider = (Omni.Logical.IRenderPoseProvider)billboard;
 
             m_CameraObject = new GameObject("Camera");
             Camera camera = m_CameraObject.AddComponent<Camera>();
             camera.transform.position = Vector3.zero;
 
-            Assert.IsTrue(LogicalRenderPose.TryResolve(sphere, out LogicalRenderPose spherePose),
+            Assert.IsTrue(Omni.Logical.RenderPose.TryResolve(sphere, out Omni.Logical.RenderPose spherePose),
                 "球本体の位置解決に失敗しました(テスト前提が崩れています)。");
-            Assert.IsTrue(spherePose.TryGetWorldPosition(out LogicalPosition3 sphereWorldPosition),
+            Assert.IsTrue(spherePose.TryGetWorldPosition(out Omni.Logical.Position3 sphereWorldPosition),
                 "球本体のワールド位置取得に失敗しました(テスト前提が崩れています)。");
 
-            LogicalPosition3 pivot = CreatePosition(
+            Omni.Logical.Position3 pivot = CreatePosition(
                 camera.transform.position.x, camera.transform.position.y, camera.transform.position.z);
-            var context = new SceneViewLogicalRenderContext(pivot, camera.transform.position, false);
+            var context = new Omni.Logical.SceneViewRenderContext(pivot, camera.transform.position, false);
 
             Assert.IsTrue(
-                provider.TryGetLogicalRenderPose(camera, in context, out LogicalRenderPose labelPose),
+                provider.TryGetRenderPose(camera, in context, out Omni.Logical.RenderPose labelPose),
                 "Scene View論理コンテキスト有効時にTryGetLogicalRenderPoseが失敗しました。");
-            Assert.IsTrue(labelPose.TryGetWorldPosition(out LogicalPosition3 labelWorldPosition),
+            Assert.IsTrue(labelPose.TryGetWorldPosition(out Omni.Logical.Position3 labelWorldPosition),
                 "ラベルのワールド位置取得に失敗しました。");
-            Assert.IsTrue(LogicalPosition3.TryDifference(
-                sphereWorldPosition, labelWorldPosition, out LogicalVector3 sphereToLabel));
-            Assert.IsTrue(LogicalVector3.TryLength(sphereToLabel, out LogicalScalar distance));
-            Assert.IsTrue(LogicalScalar.TryFromFloat(sphere.lossyScale.x, out LogicalScalar diameter));
+            Assert.IsTrue(Omni.Logical.Position3.TryDifference(
+                sphereWorldPosition, labelWorldPosition, out Omni.Logical.Vector3 sphereToLabel));
+            Assert.IsTrue(Omni.Logical.Vector3.TryLength(sphereToLabel, out Omni.Logical.Scalar distance));
+            Assert.IsTrue(Omni.Logical.Scalar.TryFromFloat(sphere.lossyScale.x, out Omni.Logical.Scalar diameter));
             Assert.IsTrue(distance < diameter,
                 $"ラベルが球本体から{distance}m離れています(球の直径{diameter}m以内であるべき)。" +
                 $"sphere={sphereWorldPosition} label={labelWorldPosition}");
         }
 
-        private static LogicalPosition3 CreatePosition(float x, float y, float z)
+        private static Omni.Logical.Position3 CreatePosition(float x, float y, float z)
         {
-            Assert.That(LogicalScalar.TryFromFloat(x, out LogicalScalar sx), Is.True);
-            Assert.That(LogicalScalar.TryFromFloat(y, out LogicalScalar sy), Is.True);
-            Assert.That(LogicalScalar.TryFromFloat(z, out LogicalScalar sz), Is.True);
-            return new LogicalPosition3(new LogicalVector3(sx, sy, sz));
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(x, out Omni.Logical.Scalar sx), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(y, out Omni.Logical.Scalar sy), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(z, out Omni.Logical.Scalar sz), Is.True);
+            return new Omni.Logical.Position3(new Omni.Logical.Vector3(sx, sy, sz));
         }
 
         [Test]
-        public void RadialTransform_TryCreate_MatchesNaiveFloatDifference_WithoutLogicalTransform()
+        public void RadialTransform_TryCreate_MatchesNaiveFloatDifference_WithoutTransform()
         {
             var cameraGo = new GameObject("Camera");
             var targetGo = new GameObject("Target");
@@ -560,8 +560,8 @@ namespace Omni.Editor.Manager.Tests
                 cameraGo.transform.position = new Vector3(10f, 20f, 30f);
                 targetGo.transform.position = new Vector3(13f, 24f, 35f);
 
-                Assert.IsTrue(Omni.RadialTransform.TryCreate(
-                    cameraGo.transform, targetGo.transform, out Omni.RadialTransform result));
+                Assert.IsTrue(Omni.Rendering.Radial.DrawTransform.TryCreate(
+                    cameraGo.transform, targetGo.transform, out Omni.Rendering.Radial.DrawTransform result));
 
                 Vector3 relative = DecodeRelativePosition(result);
                 Vector3 expected = targetGo.transform.position - cameraGo.transform.position;
@@ -577,35 +577,35 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void RadialTransform_TryCreate_WithLogicalTransform_IsMorePreciseThanNaiveFloatSubtraction()
+        public void RadialTransform_TryCreate_WithTransform_IsMorePreciseThanNaiveFloatSubtraction()
         {
             var cameraGo = new GameObject("Camera");
             var sphereRootGo = new GameObject("SphereRoot");
             try
             {
-                LogicalTransform logical = sphereRootGo.AddComponent<LogicalTransform>();
+                Omni.Logical.Transform logical = sphereRootGo.AddComponent<Omni.Logical.Transform>();
 
                 // カメラのUnity Transform.positionは、float表現可能な1e11の最近似値そのものにする
                 // (演算による丸めを避けるため)。球側の論理距離はそこから正確に+10した値。
                 float hugeFloat = 1.0e11f;
-                Assert.IsTrue(LogicalScalar.TryFromFloat(hugeFloat, out LogicalScalar cameraLogicalZ));
-                Assert.IsTrue(LogicalScalar.TryFromFloat(10f, out LogicalScalar intendedOffset));
-                Assert.IsTrue(LogicalScalar.TryAdd(
-                    cameraLogicalZ, intendedOffset, out LogicalScalar hugeDistance));
+                Assert.IsTrue(Omni.Logical.Scalar.TryFromFloat(hugeFloat, out Omni.Logical.Scalar cameraZ));
+                Assert.IsTrue(Omni.Logical.Scalar.TryFromFloat(10f, out Omni.Logical.Scalar intendedOffset));
+                Assert.IsTrue(Omni.Logical.Scalar.TryAdd(
+                    cameraZ, intendedOffset, out Omni.Logical.Scalar hugeDistance));
 
-                logical.LocalPosition = new LogicalVector3(
-                    LogicalScalar.Zero, LogicalScalar.Zero, hugeDistance);
+                logical.LocalPosition = new Omni.Logical.Vector3(
+                    Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero, hugeDistance);
                 logical.SyncUnityTransform();
 
                 cameraGo.transform.position = new Vector3(0f, 0f, hugeFloat);
 
-                Assert.IsTrue(Omni.RadialTransform.TryCreate(
-                    cameraGo.transform, sphereRootGo.transform, out Omni.RadialTransform result));
+                Assert.IsTrue(Omni.Rendering.Radial.DrawTransform.TryCreate(
+                    cameraGo.transform, sphereRootGo.transform, out Omni.Rendering.Radial.DrawTransform result));
                 Assert.IsTrue(result.PrecisionGuaranteed);
 
                 Vector3 relative = DecodeRelativePosition(result);
-                Assert.IsTrue(LogicalScalar.TrySubtract(
-                    hugeDistance, cameraLogicalZ, out LogicalScalar expectedRelativeZ));
+                Assert.IsTrue(Omni.Logical.Scalar.TrySubtract(
+                    hugeDistance, cameraZ, out Omni.Logical.Scalar expectedRelativeZ));
                 Assert.IsTrue(expectedRelativeZ.TryToFloat(out float expectedRelativeZFloat));
 
                 Assert.That(relative.z, Is.EqualTo(expectedRelativeZFloat).Within(1e-3f),
@@ -673,7 +673,7 @@ namespace Omni.Editor.Manager.Tests
             return File.ReadAllText(full);
         }
 
-        private static Vector3 DecodeRelativePosition(Omni.RadialTransform result)
+        private static Vector3 DecodeRelativePosition(Omni.Rendering.Radial.DrawTransform result)
         {
             Vector3 mantissa = result.RelativePositionMantissa;
             float scale = Mathf.Pow(2f, result.RelativePositionExponent);
@@ -698,7 +698,7 @@ namespace Omni.Editor.Manager.Tests
 
             m_Root = new GameObject("SphereLabelRigidAnchorTests Root");
             m_Root.SetActive(false);
-            m_Root.AddComponent<LogicalTransform>();
+            m_Root.AddComponent<Omni.Logical.Transform>();
             Type generatorType = Type.GetType("LogicalCreateSphere, Assembly-CSharp") ??
                 throw new TypeLoadException("Assembly-CSharpにLogicalCreateSphereが見つかりません。");
             Component generator = m_Root.AddComponent(generatorType);
@@ -707,12 +707,12 @@ namespace Omni.Editor.Manager.Tests
             // Scale.unity(1_Origin+Logical+Radial:Black:Camera配下)と同じ初期直径1・倍率2に揃える。
             // Generator既定値(直径2^-10始まり)のままだと、countを揃えても実際のシーンと
             // 同じ直径域を再現できない。
-            Assert.That(LogicalScalar.TryParse("1", out LogicalScalar initialDiameter), Is.True);
-            Assert.That(LogicalScalar.TryParse("1", out LogicalScalar initialDistance), Is.True);
-            Assert.That(LogicalScalar.TryParse("2", out LogicalScalar growthRatio), Is.True);
-            SetField(generator, "InitialDiameter", (LogicalScalarField)initialDiameter);
-            SetField(generator, "InitialDistance", (LogicalScalarField)initialDistance);
-            SetField(generator, "GrowthRatio", (LogicalScalarField)growthRatio);
+            Assert.That(Omni.Logical.Scalar.TryParse("1", out Omni.Logical.Scalar initialDiameter), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse("1", out Omni.Logical.Scalar initialDistance), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse("2", out Omni.Logical.Scalar growthRatio), Is.True);
+            SetField(generator, "InitialDiameter", (Omni.Logical.ScalarField)initialDiameter);
+            SetField(generator, "InitialDistance", (Omni.Logical.ScalarField)initialDistance);
+            SetField(generator, "GrowthRatio", (Omni.Logical.ScalarField)growthRatio);
             SetField(generator, "Prefab", CreateSpherePrefab());
             m_Root.SetActive(true);
 

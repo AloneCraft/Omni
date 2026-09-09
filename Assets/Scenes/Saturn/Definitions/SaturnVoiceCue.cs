@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using Omni.Units;
 using UnityEngine;
 
 namespace Omni.Saturn{
@@ -12,8 +14,8 @@ namespace Omni.Saturn{
     [Serializable]
     public struct SaturnVoiceCue{
         [SerializeField]private string m_CueId;
-        [SerializeField]private double m_StartSequenceSeconds;
-        [SerializeField]private double m_DurationSeconds;
+        [SerializeField]private string m_StartSequenceSeconds;
+        [SerializeField]private string m_DurationSeconds;
         [SerializeField]private string m_GeneratedWavAssetId;
         [TextArea(2,6)][SerializeField]private string m_Subtitle;
         [SerializeField]private float m_SubtitleFadeInSeconds;
@@ -31,14 +33,32 @@ namespace Omni.Saturn{
         /// <summary>通信開始を判定するSequenceTimeです。</summary>
         public double StartSequenceSeconds{
             get{
-                return this.m_StartSequenceSeconds;
+                return this.StartSequenceTime.TryToSeconds(out double value)?value:0.0;
+            }
+        }
+
+        /// <summary>通信開始を判定する固定精度SequenceTimeです。</summary>
+        public Duration StartSequenceTime{
+            get{
+                return Duration.TryFromSeconds(this.m_StartSequenceSeconds,out Duration value)
+                    ?value
+                    :Duration.Zero;
             }
         }
 
         /// <summary>字幕と立ち絵を表示する長さです。</summary>
         public double DurationSeconds{
             get{
-                return this.m_DurationSeconds;
+                return this.DisplayDuration.TryToSeconds(out double value)?value:0.0;
+            }
+        }
+
+        /// <summary>字幕と立ち絵を表示する固定精度の長さです。</summary>
+        public Duration DisplayDuration{
+            get{
+                return Duration.TryFromSeconds(this.m_DurationSeconds,out Duration value)
+                    ?value
+                    :Duration.Zero;
             }
         }
 
@@ -95,8 +115,8 @@ namespace Omni.Saturn{
         public static SaturnVoiceCue Create(string cueId,double startSequenceSeconds,double durationSeconds,string generatedWavAssetId,string subtitle,float volume=1.0f){
             return new SaturnVoiceCue{
                 m_CueId=cueId,
-                m_StartSequenceSeconds=startSequenceSeconds,
-                m_DurationSeconds=durationSeconds,
+                m_StartSequenceSeconds=startSequenceSeconds.ToString("R",CultureInfo.InvariantCulture),
+                m_DurationSeconds=durationSeconds.ToString("R",CultureInfo.InvariantCulture),
                 m_GeneratedWavAssetId=generatedWavAssetId,
                 m_Subtitle=subtitle,
                 m_SubtitleFadeInSeconds=0.15f,
@@ -110,28 +130,45 @@ namespace Omni.Saturn{
         /// <param name="sequenceTime">判定するSequenceTime。</param>
         /// <returns>このキューが表示範囲内ならtrueです。</returns>
         public bool IsActiveAt(double sequenceTime){
-            return IsFinite(sequenceTime)&&IsFinite(this.m_StartSequenceSeconds)&&IsFinite(this.m_DurationSeconds)&&
-                this.m_DurationSeconds>0.0&&sequenceTime>=this.m_StartSequenceSeconds&&
-                sequenceTime<this.m_StartSequenceSeconds+this.m_DurationSeconds;
+            return Duration.TryFromSeconds(sequenceTime,out Duration fixedTime)&&this.IsActiveAt(fixedTime);
+        }
+
+        /// <summary>固定精度時刻に字幕／立ち絵が表示中ならtrueです。</summary>
+        public bool IsActiveAt(Duration sequenceTime){
+            Duration start=this.StartSequenceTime;
+            Duration duration=this.DisplayDuration;
+            return duration>Duration.Zero&&
+                Duration.TryAdd(start,duration,out Duration end)&&
+                sequenceTime>=start&&sequenceTime<end;
         }
 
         /// <summary>指定時刻における字幕のフェード係数を返します。</summary>
         /// <param name="sequenceTime">評価するSequenceTime。</param>
         /// <returns>表示していなければ0、完全表示なら1です。</returns>
         public float EvaluateSubtitleAlpha(double sequenceTime){
+            return Duration.TryFromSeconds(sequenceTime,out Duration fixedTime)
+                ?this.EvaluateSubtitleAlpha(fixedTime)
+                :0.0f;
+        }
+
+        /// <summary>固定精度時刻における字幕フェード係数を返します。</summary>
+        public float EvaluateSubtitleAlpha(Duration sequenceTime){
             if(!this.IsActiveAt(sequenceTime)){
                 return 0.0f;
             }
 
-            double elapsed=sequenceTime-this.m_StartSequenceSeconds;
-            double remaining=this.m_StartSequenceSeconds+this.m_DurationSeconds-sequenceTime;
-            float fadeIn=this.m_SubtitleFadeInSeconds<=0.0f?1.0f:Mathf.Clamp01((float)(elapsed/this.m_SubtitleFadeInSeconds));
-            float fadeOut=this.m_SubtitleFadeOutSeconds<=0.0f?1.0f:Mathf.Clamp01((float)(remaining/this.m_SubtitleFadeOutSeconds));
-            return Mathf.Min(fadeIn,fadeOut);
-        }
+            Duration start=this.StartSequenceTime;
+            if(!Duration.TrySubtract(sequenceTime,start,out Duration elapsed)||
+                !Duration.TryAdd(start,this.DisplayDuration,out Duration end)||
+                !Duration.TrySubtract(end,sequenceTime,out Duration remaining)||
+                !elapsed.TryToSecondsFloat(out float elapsedSeconds)||
+                !remaining.TryToSecondsFloat(out float remainingSeconds)){
+                return 0.0f;
+            }
 
-        private static bool IsFinite(double value){
-            return !double.IsNaN(value)&&!double.IsInfinity(value);
+            float fadeIn=this.m_SubtitleFadeInSeconds<=0.0f?1.0f:Mathf.Clamp01(elapsedSeconds/this.m_SubtitleFadeInSeconds);
+            float fadeOut=this.m_SubtitleFadeOutSeconds<=0.0f?1.0f:Mathf.Clamp01(remainingSeconds/this.m_SubtitleFadeOutSeconds);
+            return Mathf.Min(fadeIn,fadeOut);
         }
     }
 }

@@ -38,7 +38,7 @@ namespace Omni.Editor.Overlay
             s_ExpectedSelection = null;
         }
 
-        internal static PickResult Pick(SceneView view, in SceneViewLogicalRenderContext context,
+        internal static PickResult Pick(SceneView view, in Omni.Logical.SceneViewRenderContext context,
             Vector2 position, Event evt)
         {
             if (evt.shift || evt.control || evt.command || evt.alt)

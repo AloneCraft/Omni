@@ -104,7 +104,7 @@ namespace Omni.Saturn.Gpu.Tests
                 yield return WaitForRenderedFrame();
                 RadialBatchViewKey keyA = RadialBatchViewKey.FromCamera(cameraA);
                 Assert.That(keyA.IsValid, Is.True, "Camera AのRadial view keyが無効です。");
-                Assert.That(RadialViewRegistry.TryGetCurrent(keyA.Value, out RadialViewSnapshot snapshotAFirst), Is.True,
+                Assert.That(RadialViewRegistry.TryGetCurrent(keyA.Value, out Omni.Rendering.Radial.ViewSnapshot snapshotAFirst), Is.True,
                     "Camera Aの現在フレームRadialViewSnapshotがありません。");
                 Assert.That(snapshotAFirst.IsBatchCameraView, Is.True,
                     "Camera AのRadialViewSnapshotがBRG向けCamera viewとして有効ではありません。");
@@ -124,7 +124,7 @@ namespace Omni.Saturn.Gpu.Tests
                 RadialBatchViewKey keyB = RadialBatchViewKey.FromCamera(cameraB);
                 Assert.That(keyB.IsValid, Is.True, "Camera BのRadial view keyが無効です。");
                 Assert.That(keyB.Value, Is.Not.EqualTo(keyA.Value), "AとBで同じRadial view keyを共有しています。");
-                Assert.That(RadialViewRegistry.TryGetCurrent(keyB.Value, out RadialViewSnapshot snapshotB), Is.True,
+                Assert.That(RadialViewRegistry.TryGetCurrent(keyB.Value, out Omni.Rendering.Radial.ViewSnapshot snapshotB), Is.True,
                     "Camera Bの現在フレームRadialViewSnapshotがありません。");
                 Assert.That(snapshotB.IsBatchCameraView, Is.True,
                     "Camera BのRadialViewSnapshotがBRG向けCamera viewとして有効ではありません。");
@@ -138,7 +138,7 @@ namespace Omni.Saturn.Gpu.Tests
                     "Camera B");
                 Assert.That(diagnosticsB.ViewKey, Is.Not.EqualTo(diagnosticsAFirst.ViewKey),
                     "Camera AとBが同じBRG view diagnostics keyを共有しています。");
-                Assert.That(RadialViewRegistry.TryGetLatest(snapshotAFirst.ViewId, out RadialViewSnapshot latestAAfterB), Is.True,
+                Assert.That(RadialViewRegistry.TryGetLatest(snapshotAFirst.ViewId, out Omni.Rendering.Radial.ViewSnapshot latestAAfterB), Is.True,
                     "Camera B描画後にCamera Aの登録済みSnapshotを保持できませんでした。");
                 Assert.That(latestAAfterB.ViewKey, Is.EqualTo(keyA.Value), "Camera B描画がCamera Aのview keyを上書きしました。");
                 Assert.That(latestAAfterB.CameraInstanceId, Is.EqualTo(snapshotAFirst.CameraInstanceId),
@@ -154,7 +154,7 @@ namespace Omni.Saturn.Gpu.Tests
                 cameraB.enabled = false;
                 cameraA.enabled = true;
                 yield return WaitForRenderedFrame();
-                Assert.That(RadialViewRegistry.TryGetCurrent(keyA.Value, out RadialViewSnapshot snapshotASecond), Is.True,
+                Assert.That(RadialViewRegistry.TryGetCurrent(keyA.Value, out Omni.Rendering.Radial.ViewSnapshot snapshotASecond), Is.True,
                     "A→B→Aの最終A描画で現在フレームSnapshotを取得できませんでした。");
                 Assert.That(snapshotASecond.ViewKey, Is.EqualTo(keyA.Value), "最終A描画でBのview keyが混入しました。");
                 Assert.That(snapshotASecond.ViewId, Is.EqualTo(snapshotAFirst.ViewId), "最終A描画でAのview IDが変化しました。");
@@ -176,7 +176,7 @@ namespace Omni.Saturn.Gpu.Tests
                     diagnosticsASecond,
                     requireSameRevision: false,
                     "Camera AのA→B→A比較");
-                Assert.That(RadialViewRegistry.TryGetLatest(snapshotB.ViewId, out RadialViewSnapshot latestBAfterA), Is.True,
+                Assert.That(RadialViewRegistry.TryGetLatest(snapshotB.ViewId, out Omni.Rendering.Radial.ViewSnapshot latestBAfterA), Is.True,
                     "最終A描画後にCamera BのSnapshotを保持できませんでした。");
                 Assert.That(latestBAfterA.ViewKey, Is.EqualTo(keyB.Value), "最終A描画がCamera Bのview keyを上書きしました。");
                 Assert.That(ringRenderer.TryCaptureViewDiagnostics(cameraB, true, out SaturnRingViewDiagnosticsSnapshot diagnosticsBAfterA), Is.True,
@@ -386,7 +386,7 @@ namespace Omni.Saturn.Gpu.Tests
         /// </summary>
         private static void AssertViewDiagnosticsMatchesRadialSnapshot(
             SaturnRingViewDiagnosticsSnapshot diagnostics,
-            RadialViewSnapshot radialSnapshot,
+            Omni.Rendering.Radial.ViewSnapshot radialSnapshot,
             RadialBatchViewKey expectedViewKey,
             string context)
         {
@@ -398,9 +398,9 @@ namespace Omni.Saturn.Gpu.Tests
                 $"{context}のBRG diagnostics revisionがRadialViewSnapshotと一致しません。");
             Assert.That(diagnostics.UnityFrameIndex, Is.EqualTo(radialSnapshot.UnityFrameIndex),
                 $"{context}のBRG diagnostics Unity frameがRadialViewSnapshotと一致しません。");
-            Assert.That(diagnostics.LogicalNearClip, Is.EqualTo(radialSnapshot.LogicalNearClip),
+            Assert.That(diagnostics.NearClip, Is.EqualTo(radialSnapshot.NearClip),
                 $"{context}の論理near clipがRadialViewSnapshotと一致しません。");
-            Assert.That(diagnostics.LogicalFarClip, Is.EqualTo(radialSnapshot.LogicalFarClip),
+            Assert.That(diagnostics.FarClip, Is.EqualTo(radialSnapshot.FarClip),
                 $"{context}の論理far clipがRadialViewSnapshotと一致しません。");
             Assert.That(diagnostics.RenderNearClip, Is.EqualTo(radialSnapshot.RenderNearClip),
                 $"{context}の描画near clipがRadialViewSnapshotと一致しません。");
@@ -438,9 +438,9 @@ namespace Omni.Saturn.Gpu.Tests
                 $"{context}で可視ID fingerprintが変化しました。");
             Assert.That(actual.VisibleInstanceCount, Is.EqualTo(expected.VisibleInstanceCount),
                 $"{context}で可視instance ID数が変化しました。");
-            Assert.That(actual.LogicalNearClip, Is.EqualTo(expected.LogicalNearClip),
+            Assert.That(actual.NearClip, Is.EqualTo(expected.NearClip),
                 $"{context}で論理near clipが変化しました。");
-            Assert.That(actual.LogicalFarClip, Is.EqualTo(expected.LogicalFarClip),
+            Assert.That(actual.FarClip, Is.EqualTo(expected.FarClip),
                 $"{context}で論理far clipが変化しました。");
             Assert.That(actual.RenderNearClip, Is.EqualTo(expected.RenderNearClip),
                 $"{context}で描画near clipが変化しました。");

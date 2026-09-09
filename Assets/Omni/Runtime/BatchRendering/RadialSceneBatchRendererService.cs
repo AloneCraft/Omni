@@ -101,36 +101,36 @@ namespace Omni.BatchRendering
             s_Backend?.LastCullingViewType ?? default;
         internal static int CameraCullingInvocationCountForDiagnostics =>
             s_Backend?.CameraCullingInvocationCount ?? 0;
-        internal static int LogicalPoseResolutionCountForDiagnostics =>
-            s_Backend?.LogicalPoseResolutionCount ?? 0;
-        internal static int LogicalPoseNotificationCountForDiagnostics =>
-            s_Backend?.LogicalPoseNotificationCount ?? 0;
-        internal static int UnmatchedLogicalPoseNotificationCountForDiagnostics =>
-            s_Backend?.UnmatchedLogicalPoseNotificationCount ?? 0;
-        internal static ulong LastLogicalPoseNotificationEntityIdForDiagnostics =>
-            s_Backend?.LastLogicalPoseNotificationEntityId ?? 0UL;
-        internal static int LogicalResidentCountForDiagnostics =>
-            s_Backend?.LogicalResidentCount ?? 0;
-        internal static int LogicalDependencyKeyCountForDiagnostics =>
-            s_Backend?.LogicalDependencyKeyCount ?? 0;
-        internal static bool LogicalChangeEventsSubscribedForDiagnostics =>
-            s_Backend?.LogicalChangeEventsSubscribed == true;
+        internal static int PoseResolutionCountForDiagnostics =>
+            s_Backend?.PoseResolutionCount ?? 0;
+        internal static int PoseNotificationCountForDiagnostics =>
+            s_Backend?.PoseNotificationCount ?? 0;
+        internal static int UnmatchedPoseNotificationCountForDiagnostics =>
+            s_Backend?.UnmatchedPoseNotificationCount ?? 0;
+        internal static ulong LastPoseNotificationEntityIdForDiagnostics =>
+            s_Backend?.LastPoseNotificationEntityId ?? 0UL;
+        internal static int ResidentCountForDiagnostics =>
+            s_Backend?.ResidentCount ?? 0;
+        internal static int DependencyKeyCountForDiagnostics =>
+            s_Backend?.DependencyKeyCount ?? 0;
+        internal static bool ChangeEventsSubscribedForDiagnostics =>
+            s_Backend?.ChangeEventsSubscribed == true;
         internal static int LastCameraVisibleCountForDiagnostics =>
             s_Backend?.LastCameraVisibleCount ?? 0;
         internal static int LastCameraCommandCountForDiagnostics =>
             s_Backend?.LastCameraCommandCount ?? 0;
         internal static RadialBatchViewKey LastCameraViewKeyForDiagnostics =>
             s_Backend?.LastCameraViewKey ?? default;
-        internal static bool TryGetLogicalResidentDiagnostics(
+        internal static bool TryGetResidentDiagnostics(
             MeshRenderer renderer,
-            LogicalTransform logical,
+            Omni.Logical.Transform logical,
             out int residentIndex,
             out int dependencyResidentCount,
             out bool dependencyContainsResident)
         {
             if (s_Backend != null)
             {
-                return s_Backend.TryGetLogicalResidentDiagnostics(
+                return s_Backend.TryGetResidentDiagnostics(
                     renderer,
                     logical,
                     out residentIndex,

@@ -34,9 +34,9 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryBuild_ContainsEveryMappedAabbCorner()
         {
-            Assert.That(LogicalPosition3.TryFromFloat3(new float3(120.0f, -40.0f, 70.0f), out LogicalPosition3 center), Is.True);
-            Assert.That(LogicalVector3.TryFromFloat3(new float3(12.0f, 8.0f, 20.0f), out LogicalVector3 extents), Is.True);
-            Assert.That(LogicalAabb.TryCreate(center, extents, out LogicalAabb logicalBounds), Is.True);
+            Assert.That(Omni.Logical.Position3.TryFromFloat3(new float3(120.0f, -40.0f, 70.0f), out Omni.Logical.Position3 center), Is.True);
+            Assert.That(Omni.Logical.Vector3.TryFromFloat3(new float3(12.0f, 8.0f, 20.0f), out Omni.Logical.Vector3 extents), Is.True);
+            Assert.That(Omni.Logical.Aabb.TryCreate(center, extents, out Omni.Logical.Aabb logicalBounds), Is.True);
 
             RadialSettings settings = new RadialSettings(
                 RadialMode.ThresholdLinearLog,
@@ -45,7 +45,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 RadialCullingBoundsBuilder.TryBuild(
                     logicalBounds,
-                    LogicalPosition3.Zero,
+                    Omni.Logical.Position3.Zero,
                     new Vector3(3.0f, -2.0f, 5.0f),
                     settings,
                     false,
@@ -57,8 +57,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.CameraRevision, Is.EqualTo(11UL));
             Assert.That(result.ContentRevision, Is.EqualTo(23UL));
 
-            Assert.That(logicalBounds.TryGetMinimum(out LogicalPosition3 minimum), Is.True);
-            Assert.That(logicalBounds.TryGetMaximum(out LogicalPosition3 maximum), Is.True);
+            Assert.That(logicalBounds.TryGetMinimum(out Omni.Logical.Position3 minimum), Is.True);
+            Assert.That(logicalBounds.TryGetMaximum(out Omni.Logical.Position3 maximum), Is.True);
             for (int x = 0; x < 2; x++)
             {
                 for (int y = 0; y < 2; y++)
@@ -66,15 +66,15 @@ namespace Omni.Editor.Manager.Tests
                     for (int z = 0; z < 2; z++)
                     {
                         Assert.That(
-                            LogicalPosition3.TryFromFloat3(
+                            Omni.Logical.Position3.TryFromFloat3(
                                 new float3(
                                     x == 0 ? GetComponent(minimum, 0) : GetComponent(maximum, 0),
                                     y == 0 ? GetComponent(minimum, 1) : GetComponent(maximum, 1),
                                     z == 0 ? GetComponent(minimum, 2) : GetComponent(maximum, 2)),
-                                out LogicalPosition3 corner),
+                                out Omni.Logical.Position3 corner),
                             Is.True);
                         Assert.That(
-                            LogicalPosition3.TryDifference(corner, LogicalPosition3.Zero, out LogicalVector3 relative),
+                            Omni.Logical.Position3.TryDifference(corner, Omni.Logical.Position3.Zero, out Omni.Logical.Vector3 relative),
                             Is.True);
                         Assert.That(settings.TryMap(relative, out float3 mapped), Is.True);
 
@@ -89,34 +89,34 @@ namespace Omni.Editor.Manager.Tests
         public void MaximumDistanceUpperBound_IsNeverSmallerThanExactMaximum()
         {
             Assert.That(
-                LogicalPosition3.TryFromFloat3(
+                Omni.Logical.Position3.TryFromFloat3(
                     new float3(120.0f, -40.0f, 70.0f),
-                    out LogicalPosition3 center),
+                    out Omni.Logical.Position3 center),
                 Is.True);
             Assert.That(
-                LogicalVector3.TryFromFloat3(
+                Omni.Logical.Vector3.TryFromFloat3(
                     new float3(12.0f, 8.0f, 20.0f),
-                    out LogicalVector3 extents),
+                    out Omni.Logical.Vector3 extents),
                 Is.True);
-            Assert.That(LogicalAabb.TryCreate(center, extents, out LogicalAabb bounds), Is.True);
+            Assert.That(Omni.Logical.Aabb.TryCreate(center, extents, out Omni.Logical.Aabb bounds), Is.True);
             Assert.That(
-                LogicalPosition3.TryFromFloat3(
+                Omni.Logical.Position3.TryFromFloat3(
                     new float3(-15.0f, 11.0f, 4.0f),
-                    out LogicalPosition3 eye),
+                    out Omni.Logical.Position3 eye),
                 Is.True);
 
             Assert.That(
                 RadialDistanceBounds.TryGetRange(
                     eye,
                     bounds,
-                    out LogicalScalar _,
-                    out LogicalScalar exactMaximum),
+                    out Omni.Logical.Scalar _,
+                    out Omni.Logical.Scalar exactMaximum),
                 Is.True);
             Assert.That(
                 RadialDistanceBounds.TryGetMaximumDistanceUpperBound(
                     eye,
                     bounds,
-                    out LogicalScalar upperBound),
+                    out Omni.Logical.Scalar upperBound),
                 Is.True);
             Assert.That(upperBound, Is.GreaterThanOrEqualTo(exactMaximum));
         }
@@ -125,20 +125,20 @@ namespace Omni.Editor.Manager.Tests
         public void TryBuild_ObserverEyeOffsetContainsCameraRelativeMappedPoint()
         {
             Assert.That(
-                LogicalPosition3.TryFromFloat3(
+                Omni.Logical.Position3.TryFromFloat3(
                     new float3(120.0f, 25.0f, -10.0f),
-                    out LogicalPosition3 objectCenter),
+                    out Omni.Logical.Position3 objectCenter),
                 Is.True);
             Assert.That(
-                LogicalVector3.TryFromFloat3(
+                Omni.Logical.Vector3.TryFromFloat3(
                     new float3(2.0f, 3.0f, 4.0f),
-                    out LogicalVector3 objectExtents),
+                    out Omni.Logical.Vector3 objectExtents),
                 Is.True);
-            Assert.That(LogicalAabb.TryCreate(objectCenter, objectExtents, out LogicalAabb logicalBounds), Is.True);
+            Assert.That(Omni.Logical.Aabb.TryCreate(objectCenter, objectExtents, out Omni.Logical.Aabb logicalBounds), Is.True);
             Assert.That(
-                LogicalPosition3.TryFromFloat3(
+                Omni.Logical.Position3.TryFromFloat3(
                     new float3(80.0f, -10.0f, 5.0f),
-                    out LogicalPosition3 logicalEye),
+                    out Omni.Logical.Position3 logicalEye),
                 Is.True);
 
             RadialSettings settings = new RadialSettings(
@@ -149,7 +149,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 RadialCullingBoundsBuilder.TryBuild(
                     logicalBounds,
-                    LogicalPosition3.Zero,
+                    Omni.Logical.Position3.Zero,
                     logicalEye,
                     physicalCamera,
                     settings,
@@ -160,10 +160,10 @@ namespace Omni.Editor.Manager.Tests
                 Is.True);
 
             Assert.That(
-                LogicalPosition3.TryDifference(objectCenter, LogicalPosition3.Zero, out LogicalVector3 objectRelative),
+                Omni.Logical.Position3.TryDifference(objectCenter, Omni.Logical.Position3.Zero, out Omni.Logical.Vector3 objectRelative),
                 Is.True);
             Assert.That(
-                LogicalPosition3.TryDifference(logicalEye, LogicalPosition3.Zero, out LogicalVector3 eyeRelative),
+                Omni.Logical.Position3.TryDifference(logicalEye, Omni.Logical.Position3.Zero, out Omni.Logical.Vector3 eyeRelative),
                 Is.True);
             Assert.That(settings.TryMap(objectRelative, out float3 objectMapped), Is.True);
             Assert.That(settings.TryMap(eyeRelative, out float3 eyeMapped), Is.True);
@@ -181,22 +181,22 @@ namespace Omni.Editor.Manager.Tests
         public void TryBuildWithMappedEyeDistance_MatchesObserverOverload()
         {
             Assert.That(
-                LogicalPosition3.TryFromFloat3(
+                Omni.Logical.Position3.TryFromFloat3(
                     new float3(120.0f, 25.0f, -10.0f),
-                    out LogicalPosition3 objectCenter),
+                    out Omni.Logical.Position3 objectCenter),
                 Is.True);
             Assert.That(
-                LogicalVector3.TryFromFloat3(
+                Omni.Logical.Vector3.TryFromFloat3(
                     new float3(2.0f, 3.0f, 4.0f),
-                    out LogicalVector3 objectExtents),
+                    out Omni.Logical.Vector3 objectExtents),
                 Is.True);
             Assert.That(
-                LogicalAabb.TryCreate(objectCenter, objectExtents, out LogicalAabb logicalBounds),
+                Omni.Logical.Aabb.TryCreate(objectCenter, objectExtents, out Omni.Logical.Aabb logicalBounds),
                 Is.True);
             Assert.That(
-                LogicalPosition3.TryFromFloat3(
+                Omni.Logical.Position3.TryFromFloat3(
                     new float3(80.0f, -10.0f, 5.0f),
-                    out LogicalPosition3 logicalEye),
+                    out Omni.Logical.Position3 logicalEye),
                 Is.True);
 
             RadialSettings settings = new RadialSettings(
@@ -207,7 +207,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 RadialCullingBoundsBuilder.TryBuild(
                     logicalBounds,
-                    LogicalPosition3.Zero,
+                    Omni.Logical.Position3.Zero,
                     logicalEye,
                     physicalCamera,
                     settings,
@@ -218,7 +218,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.True);
             Assert.That(
                 RadialCullingBoundsBuilder.TryGetMappedEyeDistance(
-                    LogicalPosition3.Zero,
+                    Omni.Logical.Position3.Zero,
                     logicalEye,
                     settings,
                     out float mappedEyeDistance),
@@ -226,7 +226,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 RadialCullingBoundsBuilder.TryBuildWithMappedEyeDistance(
                     logicalBounds,
-                    LogicalPosition3.Zero,
+                    Omni.Logical.Position3.Zero,
                     mappedEyeDistance,
                     physicalCamera,
                     settings,
@@ -246,13 +246,13 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryBuild_InvalidPhysicalCenter_ReturnsFiniteFailOpenBounds()
         {
-            Assert.That(LogicalAabb.TryCreate(LogicalPosition3.Zero, LogicalVector3.One, out LogicalAabb logicalBounds), Is.True);
+            Assert.That(Omni.Logical.Aabb.TryCreate(Omni.Logical.Position3.Zero, Omni.Logical.Vector3.One, out Omni.Logical.Aabb logicalBounds), Is.True);
             RadialSettings settings = RadialSettings.Default;
 
             Assert.That(
                 RadialCullingBoundsBuilder.TryBuild(
                     logicalBounds,
-                    LogicalPosition3.Zero,
+                    Omni.Logical.Position3.Zero,
                     new Vector3(float.NaN, 0.0f, 0.0f),
                     settings,
                     false,
@@ -534,7 +534,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(actual.extents, Is.EqualTo(expected.extents));
         }
 
-        private static float GetComponent(LogicalPosition3 position, int axis)
+        private static float GetComponent(Omni.Logical.Position3 position, int axis)
         {
             Assert.That(position.TryToFloat3(out float3 value), Is.True);
             return axis == 0 ? value.x : axis == 1 ? value.y : value.z;

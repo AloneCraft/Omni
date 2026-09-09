@@ -2,6 +2,9 @@ using System;
 using Omni.Celestial;
 using Omni.Localization;
 using UnityEngine;
+using Omni.Logical;
+using Omni.Units;
+using System.Globalization;
 
 namespace Omni.Saturn{
 
@@ -18,11 +21,11 @@ namespace Omni.Saturn{
         [SerializeField]private int m_ResidentParticleCount=1000000;
         [SerializeField]private SaturnRingDefinitionAsset m_RingDefinition;
         [SerializeField]private SaturnShowDefinitionAsset m_ShowDefinition;
-        [SerializeField]private float m_MinimumParticleSizeMeters=0.25f;
-        [SerializeField]private float m_MaximumParticleSizeMeters=3.0f;
-        [SerializeField]private float m_MinimumSpinRateRadiansPerSecond;
-        [SerializeField]private float m_MaximumSpinRateRadiansPerSecond=2.0f;
-        [SerializeField]private double m_GravitationalParameterMetersCubedPerSecondSquared=3.7931187e16;
+        [SerializeField]private string m_MinimumParticleSizeMeters="0.25";
+        [SerializeField]private string m_MaximumParticleSizeMeters="3";
+        [SerializeField]private string m_MinimumSpinRateRadiansPerSecond="0";
+        [SerializeField]private string m_MaximumSpinRateRadiansPerSecond="2";
+        [SerializeField]private string m_GravitationalParameterMetersCubedPerSecondSquared="37931187000000000";
 
         /// <summary>共有天体定数の唯一のAuthoringカタログです。</summary>
         public CelestialCatalogAsset CelestialCatalog{
@@ -87,6 +90,17 @@ namespace Omni.Saturn{
 
             this.m_RingDefinition.TryCreateCoreDefinition(out SaturnRingDefinition ring,out _);
             this.m_ShowDefinition.TryCreateCoreDefinition(out SaturnShowDefinition show,out _);
+            Scalar.TryParse(this.m_MinimumParticleSizeMeters,out Scalar minimumSize);
+            Scalar.TryParse(this.m_MaximumParticleSizeMeters,out Scalar maximumSize);
+            AngularVelocity.TryFromRadiansPerSecond(
+                this.m_MinimumSpinRateRadiansPerSecond,
+                out AngularVelocity minimumSpin);
+            AngularVelocity.TryFromRadiansPerSecond(
+                this.m_MaximumSpinRateRadiansPerSecond,
+                out AngularVelocity maximumSpin);
+            GravitationalParameter.TryFromMetersCubedPerSecondSquared(
+                this.m_GravitationalParameterMetersCubedPerSecondSquared,
+                out GravitationalParameter gravitationalParameter);
             try{
                 definition=new SaturnDemoDefinition(
                     this.m_Seed,
@@ -94,11 +108,11 @@ namespace Omni.Saturn{
                     this.m_ResidentParticleCount,
                     ring,
                     show,
-                    this.m_MinimumParticleSizeMeters,
-                    this.m_MaximumParticleSizeMeters,
-                    this.m_MinimumSpinRateRadiansPerSecond,
-                    this.m_MaximumSpinRateRadiansPerSecond,
-                    this.m_GravitationalParameterMetersCubedPerSecondSquared);
+                    minimumSize,
+                    maximumSize,
+                    minimumSpin,
+                    maximumSpin,
+                    gravitationalParameter);
                 error=string.Empty;
                 return true;
             }catch(ArgumentException exception){
@@ -142,11 +156,20 @@ namespace Omni.Saturn{
                 return false;
             }
 
-            if(this.m_ResidentParticleCount<=0||!IsFinitePositive(this.m_MinimumParticleSizeMeters)||
-                !IsFinitePositive(this.m_MaximumParticleSizeMeters)||this.m_MaximumParticleSizeMeters<this.m_MinimumParticleSizeMeters||
-                !IsFinite(this.m_MinimumSpinRateRadiansPerSecond)||!IsFinite(this.m_MaximumSpinRateRadiansPerSecond)||
-                this.m_MaximumSpinRateRadiansPerSecond<this.m_MinimumSpinRateRadiansPerSecond||
-                !IsFinitePositive(this.m_GravitationalParameterMetersCubedPerSecondSquared)){
+            if(this.m_ResidentParticleCount<=0||
+                !Scalar.TryParse(this.m_MinimumParticleSizeMeters,out Scalar minimumSize)||
+                !Scalar.TryParse(this.m_MaximumParticleSizeMeters,out Scalar maximumSize)||
+                minimumSize<=Scalar.Zero||maximumSize<minimumSize||
+                !AngularVelocity.TryFromRadiansPerSecond(
+                    this.m_MinimumSpinRateRadiansPerSecond,
+                    out AngularVelocity minimumSpin)||
+                !AngularVelocity.TryFromRadiansPerSecond(
+                    this.m_MaximumSpinRateRadiansPerSecond,
+                    out AngularVelocity maximumSpin)||
+                maximumSpin<minimumSpin||
+                !GravitationalParameter.TryFromMetersCubedPerSecondSquared(
+                    this.m_GravitationalParameterMetersCubedPerSecondSquared,
+                    out _)){
                 error=OmniL10n.Tr("The particle count, size, spin, or Saturn gravity parameters are invalid.");
                 return false;
             }
@@ -189,11 +212,16 @@ namespace Omni.Saturn{
             this.m_ResidentParticleCount=residentParticleCount;
             this.m_RingDefinition=ringDefinition;
             this.m_ShowDefinition=showDefinition;
-            this.m_MinimumParticleSizeMeters=minimumParticleSizeMeters;
-            this.m_MaximumParticleSizeMeters=maximumParticleSizeMeters;
-            this.m_MinimumSpinRateRadiansPerSecond=minimumSpinRateRadiansPerSecond;
-            this.m_MaximumSpinRateRadiansPerSecond=maximumSpinRateRadiansPerSecond;
-            this.m_GravitationalParameterMetersCubedPerSecondSquared=gravitationalParameterMetersCubedPerSecondSquared;
+            this.m_MinimumParticleSizeMeters=
+                minimumParticleSizeMeters.ToString("R",CultureInfo.InvariantCulture);
+            this.m_MaximumParticleSizeMeters=
+                maximumParticleSizeMeters.ToString("R",CultureInfo.InvariantCulture);
+            this.m_MinimumSpinRateRadiansPerSecond=
+                minimumSpinRateRadiansPerSecond.ToString("R",CultureInfo.InvariantCulture);
+            this.m_MaximumSpinRateRadiansPerSecond=
+                maximumSpinRateRadiansPerSecond.ToString("R",CultureInfo.InvariantCulture);
+            this.m_GravitationalParameterMetersCubedPerSecondSquared=
+                gravitationalParameterMetersCubedPerSecondSquared.ToString("R",CultureInfo.InvariantCulture);
         }
 
         private static bool IsFinite(float value){

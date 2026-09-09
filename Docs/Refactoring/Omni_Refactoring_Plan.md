@@ -30,7 +30,7 @@
 
 Omni の中心的な問題は、単純なクラス数の多さではなく、次の二つの巨大な Editor/Runtime クラスへ複数の状態機械とリソース所有権が集約されていることである。
 
-- `LogicalLinearReferenceMeshRenderer`（約 6,425 行）は、比較対象の収集、Legacy/BRG/Terrain の統合、描画、CPU/GPU ピッキング、SceneView の UI Toolkit/IMGUI 入力、マーキー、選択反映、非表示制御、GraphicsBuffer と各種キャッシュの生存期間を同時に扱う。
+- `Omni.Logical.LinearReferenceMeshRenderer`（約 6,425 行）は、比較対象の収集、Legacy/BRG/Terrain の統合、描画、CPU/GPU ピッキング、SceneView の UI Toolkit/IMGUI 入力、マーキー、選択反映、非表示制御、GraphicsBuffer と各種キャッシュの生存期間を同時に扱う。
 - `RadialGlobalRenderSystem`（約 6,199 行）は、カメラ開始・終了、ビュー派生状態、対象収集、可視性、bounds、互換レンダラー、Terrain/VFX、shader global、BRG packet 転送、復元処理を同時に扱う。
 
 直近の `d9040b75` で BRG 所有下の authoring renderer を比較対象へ戻し、`a802e767` で Unity 6.5 の UI Toolkit イベント順序に対応して比較表示のクリック選択を復旧した。この領域を一度に再設計すると、R-01、R-02、R-06、R-07、R-19、およびカメラ A/B/A 分離を再発させる危険が高い。
@@ -59,7 +59,7 @@ Omni の中心的な問題は、単純なクラス数の多さではなく、次
 ### 2.1 調査した範囲
 
 - Git の現在地、直近コミット、直近の比較表示および入力修正差分
-- `Assets/Omni/Runtime` の LogicalTransform、radial view、render system、suppression、bounds、Terrain、VFX registry
+- `Assets/Omni/Runtime` の Omni.Logical.Transform、radial view、render system、suppression、bounds、Terrain、VFX registry
 - `Assets/Omni/Runtime/Rendering/BatchRendering` の BRG service/backend、camera packet、NativeArray、culling、resource disposal
 - `Assets/Omni/Editor` の比較表示、SceneView overlay、GPU picker、pick cycle、selection outline、space-look、shader generator
 - HLSL radial depth rewrite、ForwardOnly/DepthOnly/DepthNormals/MotionVectors、ShadowCaster/Meta の境界
@@ -113,7 +113,7 @@ Omni の中心的な問題は、単純なクラス数の多さではなく、次
 
 | ID | 分類 | 根拠 | 計画上の結論 |
 | --- | --- | --- | --- |
-| EV-01 | E3 | `LogicalTransform` は 384-bit fixed-point、position fractional 173 bits、rotation fractional 382 bits。`LogicalRenderPose` で差分後に float 化 | canonical logical state と Unity Transform proxy を統合・置換しない |
+| EV-01 | E3 | `Omni.Logical.Transform` は固定128-bit。position/scaleはQ95.32、rotationは小数部126 bits。`Omni.Logical.RenderPose` で差分後に float 化 | canonical logical state と Unity Transform proxy を統合・置換しない |
 | EV-02 | E3 | `RefreshRadialTargetLookups` が global targets と `AppendPersistentlySuppressed` と Terrain を統合し、描画・raycast・marquee・hide から参照される | 収集責務だけを `RF-01` で抽出し、集合の意味は維持する |
 | EV-03 | E3 | `a802e767` が UI Toolkit `PointerDown` と `duringSceneGui` の順序差、Layout control、raw event、Repaint を跨ぐ click retention を修正 | `RF-02` の golden behavior として固定する |
 | EV-04 | E2 | `RadialSceneBatchBackend.SetSharedCameraPacket` は slot/capacity/create failure で false を返すが、service 側転送は戻り値を使用しない | `BF-01`。単なるリファクタリングへ混ぜない |
@@ -134,12 +134,12 @@ Omni の中心的な問題は、単純なクラス数の多さではなく、次
 authoring / user input
         |
         v
-LogicalTransform (canonical fixed-point state)
+Omni.Logical.Transform (canonical fixed-point state)
         |
-        +--> LogicalRenderPose / camera-relative difference --[ここで float 化]--+
+        +--> Omni.Logical.RenderPose / camera-relative difference --[ここで float 化]--+
         |                                                                  |
         |                                                                  v
-        |      Camera + view parameters --> RadialViewSnapshot --> radial/log view state
+        |      Camera + view parameters --> Omni.Rendering.Radial.ViewSnapshot --> radial/log view state
         |                                                                  |
         |                                                                  v
         +--------------------------> RadialGlobalRenderSystem (per-camera begin/end)
@@ -169,14 +169,14 @@ global targets + persistent BRG suppression owners + Terrain
 
 | 状態 | 区分 | 現在の owner | 書き込み入口・寿命 | 計画上の扱い |
 | --- | --- | --- | --- | --- |
-| logical position/rotation/scale | canonical | `LogicalTransform` | authoring/runtime API、許可された EditMode reverse capture。component lifetime | 数式・bit 幅・書き込み条件を変更しない |
-| Unity `Transform` | derived/compatibility proxy | `LogicalTransform` 同期経路と Unity | logical sync、許可された reverse edit | canonical へ昇格させない。すべての逆書き込みを禁止しない |
-| per-camera radial view | derived, transient | `RadialViewSnapshot` / `RadialViewRegistry` | camera/render revision 単位。remove/prune/clear | shared authoring state に書き戻さない |
+| logical position/rotation/scale | canonical | `Omni.Logical.Transform` | authoring/runtime API、許可された EditMode reverse capture。component lifetime | 数式・bit 幅・書き込み条件を変更しない |
+| Unity `Transform` | derived/compatibility proxy | `Omni.Logical.Transform` 同期経路と Unity | logical sync、許可された reverse edit | canonical へ昇格させない。すべての逆書き込みを禁止しない |
+| per-camera radial view | derived, transient | `Omni.Rendering.Radial.ViewSnapshot` / `RadialViewRegistry` | camera/render revision 単位。remove/prune/clear | shared authoring state に書き戻さない |
 | render-derived target state | derived/cache | `RadialGlobalRenderSystem` | dependency generation、camera/view、scene lifecycle | invalidation key を明文化してから分割する |
 | persistent suppression lease | ownership state | `RadialRendererSuppressionRegistry` | owner lease。明示 release / lifecycle cleanup | 単なる bool として複製しない |
 | BRG resident/batch/buffer | native/GPU resource | `RadialSceneBatchBackend` / service state | backend lifetime、rebuild、dispose | owner と release 順序を維持する |
 | BRG camera packet slot | bounded native/GPU cache | `RadialSceneBatchBackend` | camera key から固定 slot。全 dispose は確認済み | dead camera lifetime は `BF-01` で検証 |
-| comparison effective targets | transient/reused cache | `LogicalLinearReferenceMeshRenderer` | 操作・描画入口で refresh | `RF-01` で concrete catalog へ移す |
+| comparison effective targets | transient/reused cache | `Omni.Logical.LinearReferenceMeshRenderer` | 操作・描画入口で refresh | `RF-01` で concrete catalog へ移す |
 | SceneView pointer/gesture | transient Editor state | comparison renderer 内の router と辞書 | SceneView/panel/pointer lifetime、reload/quitting cleanup | `RF-02` で concrete input owner へ移す |
 | picker cycle cursor | transient Editor state | `OmniPickCycle` static dictionary | SceneView/cursor/selection/lifecycle | `OPT-01` でも並び順と status を維持する |
 | Terrain patch mesh/renderer | generated runtime resource | `RadialTerrainPatchRegistry` | Terrain record、rebuild、release、scene lifecycle | LOD0/quadtree を第一スコープで変えない |
@@ -186,8 +186,8 @@ global targets + persistent BRG suppression owners + Terrain
 
 | 段階 | 代表 | 精度・契約 |
 | --- | --- | --- |
-| Logical | fixed-point position/rotation/scale | canonical。position は 384 bits / fractional 173 bits |
-| Camera relative | `LogicalRenderPose` と camera logical origin の差 | 巨大座標同士を先に高精度で減算する |
+| Logical | fixed-point position/rotation/scale | canonical。position/scaleは固定128 bits / fractional 32 bits |
+| Camera relative | `Omni.Logical.RenderPose` と camera logical origin の差 | 巨大座標同士を先に高精度で減算する |
 | Radial/log view | radial basis、log-compressed distance、Near contract | 既存式と mode 判定を保持する |
 | Render/View/Clip | shader/BRG camera packet | camera A の値が camera B に漏れない。pass 間で同じ spatial contract |
 | Screen/depth | color/depth/normal/picking | target pixel、depth ordering、outline ordering を結果基準にする |
@@ -202,7 +202,7 @@ global targets + persistent BRG suppression owners + Terrain
 
 | ID | Golden behavior / invariant | 主な保護対象 |
 | --- | --- | --- |
-| INV-01 | logical fixed-point の精度を保ち、camera-relative 差分より前に float 化しない | LogicalTransform、render pose、BRG packet |
+| INV-01 | logical fixed-point の精度を保ち、camera-relative 差分より前に float 化しない | Omni.Logical.Transform、render pose、BRG packet |
 | INV-02 | API から明示されない raw state 変更を起こさない。ただし許可された EditMode reverse capture は維持する | authoring、undo/redo、serialization |
 | INV-03 | logical Near は `dot(P-C,F) >= N` の契約を維持する | culling、depth、picking、Scene/Game view |
 | INV-04 | 成功基準は target pixel と見た目であり、draw count だけを合格根拠にしない | Legacy/BRG/Terrain/VFX、comparison |
@@ -391,10 +391,10 @@ interface は複数実装、テスト境界、または package boundary が実�
    `RF-01` / Extract effective comparison target catalog / RF / R0 / Verification Required。`SAF-01` 合格後の最初の製品コード変更。
 
 2. **問題・根拠・原因・回帰との関係**
-   `LogicalLinearReferenceMeshRenderer.RefreshRadialTargetLookups` が global targets、BRG persistent suppression owners、Terrain を統合し、draw、raycast、marquee、hiding、availability 判定の各所から呼ばれる。対象集合を一か所修正し忘れると R-01/R-02/R-06/R-10/R-19 が再発する。
+   `Omni.Logical.LinearReferenceMeshRenderer.RefreshRadialTargetLookups` が global targets、BRG persistent suppression owners、Terrain を統合し、draw、raycast、marquee、hiding、availability 判定の各所から呼ばれる。対象集合を一か所修正し忘れると R-01/R-02/R-06/R-10/R-19 が再発する。
 
 3. **対象ファイル・symbol・現在→将来の責務・依存**
-   主対象は `LogicalLinearReferenceMeshRenderer.cs` の `RefreshRadialTargetLookups`、`HasEffectiveComparisonTargets`、standard raycast、draw/marquee/hiding call site、`RadialRendererSuppressionRegistry.AppendPersistentlySuppressed`。Editor-only concrete class `OmniComparisonTargetCatalog`（最終命名は既存 namespace 規約へ合わせる）を同一 assembly に追加する。現在 renderer が持つ renderer list/lookup と Terrain lookup の所有を catalog へ移し、renderer は current catalog snapshot/revision を読む。
+   主対象は `Omni.Logical.LinearReferenceMeshRenderer.cs` の `RefreshRadialTargetLookups`、`HasEffectiveComparisonTargets`、standard raycast、draw/marquee/hiding call site、`RadialRendererSuppressionRegistry.AppendPersistentlySuppressed`。Editor-only concrete class `OmniComparisonTargetCatalog`（最終命名は既存 namespace 規約へ合わせる）を同一 assembly に追加する。現在 renderer が持つ renderer list/lookup と Terrain lookup の所有を catalog へ移し、renderer は current catalog snapshot/revision を読む。
 
 4. **正確な変更・削除・保持・非変更**
    catalog は既存の `RadialGlobalRenderSystem.Targets`、persistent suppression owner、`TerrainTargets` を既存順序・重複排除規則で収集する。renderer 内の重複した list/hashset field と refresh 本体だけを削除する。draw、bounds、mesh filter、silhouette、raycast、selection、hiding の判定式は保持する。suppression lease API と BRG ownership を変更しない。第一段階では interface、event bus、runtime service にしない。
@@ -435,7 +435,7 @@ interface は複数実装、テスト境界、または package boundary が実�
    panel-level `PointerDown` router、SceneView ごとの cached Layout control、raw event fallback、pointer capture、Repaint を跨ぐ pending click、IMGUI mouse-up fallback、marquee state が renderer の描画・hit-test と同居する。Unity 6.5 の event 順序差が R-06 を再発させた直後であり、状態遷移を明示しない移動は危険である。
 
 3. **対象ファイル・symbol・現在→将来の責務・依存**
-   `LogicalLinearReferenceMeshRenderer.cs` の `SceneViewPanelPointerRouter`、SceneView state dictionaries、route resolution、ensure/process/dispose、self-centered/comparison click entry。concrete Editor-only `OmniSceneViewSelectionInput` と `SelectionGestureState`（仮称）へ panel subscription と gesture lifecycle を移す。renderer は hit-test、selection application、draw data を保持し、input owner から一回だけ gesture command を受ける。
+   `Omni.Logical.LinearReferenceMeshRenderer.cs` の `SceneViewPanelPointerRouter`、SceneView state dictionaries、route resolution、ensure/process/dispose、self-centered/comparison click entry。concrete Editor-only `OmniSceneViewSelectionInput` と `SelectionGestureState`（仮称）へ panel subscription と gesture lifecycle を移す。renderer は hit-test、selection application、draw data を保持し、input owner から一回だけ gesture command を受ける。
 
 4. **正確な変更・削除・保持・非変更**
    TrickleDown pointer registration、cached Layout control ID、`rawType` fallback、pointer capture/release、pending non-marquee click、IMGUI mouse-up fallback、hotControl、SceneView cleanup を同じ条件式のまま移動する。hit candidate ordering、root resolution、pick cycle status、modifier semantics、empty click、marquee rectangle、self-centered/comparison の適用結果を変更しない。最初は gesture command を小さな concrete value とし、汎用 input framework を作らない。
@@ -675,7 +675,7 @@ BF-01 は静的には強い疑いがあるが、現行 runtime で容量枯渇�
 - HEAD、Unity、URP/Input/Test Framework、active renderer、supported platform が変わる。
 - R 台帳へ新しい回帰が追加される、または既存 R-ID の正式仕様が確定する。
 - full EditMode/PlayMode、real-input、GPU image、Profiler/Memory Profiler の新しい基準証跡が得られる。
-- `LogicalTransform` の bit layout、Near/depth formula、camera packet schema、shader pass policy、serialized/public API を変える提案が出る。
+- `Omni.Logical.Transform` の bit layout、Near/depth formula、camera packet schema、shader pass policy、serialized/public API を変える提案が出る。
 - BF-01 の容量枯渇が再現または否定され、camera lifetime contract が確定する。
 - Terrain/VFX/Deferred/Entities の新しい製品要件が承認される。
 - generator や cache 文書の canonical/history 区分が確定する。

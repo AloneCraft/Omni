@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
@@ -30,11 +29,11 @@ namespace Omni.Editor.Manager.Tests
             view.Show();
             view.LookAt(Vector3.zero, Quaternion.identity, 5f, false, true);
             OmniViewStateRegistry.GetOrCreate(view).SceneViewMode = SceneViewWarpMode.Radial;
-            OmniViewStateRegistry.GetOrCreate(view).LogicalNearClip = L("0.3");
+            OmniViewStateRegistry.GetOrCreate(view).NearClip = L("0.3");
             target = GameObject.CreatePrimitive(PrimitiveType.Cube);
             material = new Material(Shader.Find("Omni/RadialGlobalLit"));
             target.GetComponent<Renderer>().sharedMaterial = material;
-            target.AddComponent<LogicalTransform>().LocalScale = new LogicalVector3(L("1e-9"), L("1e-9"), L("1e-9"));
+            target.AddComponent<Omni.Logical.Transform>().LocalScale = new Omni.Logical.Vector3(L("1e-9"), L("1e-9"), L("1e-9"));
             Selection.activeGameObject = target;
         }
 
@@ -50,14 +49,14 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void RepeatedNanoFocus_PreservesCameraPosition()
         {
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
-            Assert.That(SceneViewLogicalViewportController.TryGetLogicalCameraPosition(view, out var first), Is.True);
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
-            Assert.That(SceneViewLogicalViewportController.TryGetLogicalCameraPosition(view, out var second), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out var first), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out var second), Is.True);
             Assert.That(second, Is.EqualTo(first), "Fを繰り返しても極小対象から遠ざからないこと。");
         }
 
-        private static LogicalScalar L(string value) => LogicalScalarField.FromString(value);
+        private static Omni.Logical.Scalar L(string value) => Omni.Logical.ScalarField.FromString(value);
 
         [TestCase(0)]
         [TestCase(1)]
@@ -72,7 +71,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void NativeProjectionToggle_PreservesNanoEyeWithoutAnotherFocus()
         {
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
             var original = Eye(); double distance = Distance();
             // 補助Projectionコマンドを通さず、Unity標準UIが変更する公開状態を変更します。
             view.orthographic = true; view.camera.orthographic = true;
@@ -86,7 +85,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void NativeAxisChange_PreservesNanoFocusDistance()
         {
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
             double distance = Distance();
             foreach (var rotation in new[] { Quaternion.Euler(0, 90, 0), Quaternion.Euler(90, 0, 0), Quaternion.identity })
             {
@@ -99,22 +98,22 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void RenderContext_FreezesNanoEyeBeforeNativeFloatRounding()
         {
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
             Assert.That(OmniEditingShortcuts.Execute(view, "OrbitRight"), Is.True);
             var original = Eye();
-            var context = SceneViewLogicalViewportController.ResolveRenderContext(view.camera);
+            var context = Omni.Logical.SceneViewViewportController.ResolveRenderContext(view.camera);
             view.camera.transform.position = Vector3.zero;
-            Assert.That(context.TryGetLogicalCameraPosition(view.camera.transform, out var renderedEye), Is.True);
+            Assert.That(context.TryGetCameraPosition(view.camera.transform, out var renderedEye), Is.True);
             Assert.That(renderedEye, Is.EqualTo(original), "面・輪郭・選択が同じ凍結したEyeを使うこと。");
         }
 
         [Test]
         public void NanoRenderer_CullingBoundsContainExpandedGeometry()
         {
-            target.GetComponent<LogicalTransform>().SyncUnityTransform();
-            OmniViewStateRegistry.GetOrCreate(view).AutomaticLogicalNear = true;
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
-            view.camera.nearClipPlane = SceneViewLogicalViewportController.RadialFixedCameraNearClip;
+            target.GetComponent<Omni.Logical.Transform>().SyncUnityTransform();
+            OmniViewStateRegistry.GetOrCreate(view).AutomaticNear = true;
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
+            view.camera.nearClipPlane = Omni.Logical.SceneViewViewportController.RadialFixedCameraNearClip;
             try
             {
                 RadialGlobalRenderSystem.RefreshTargets();
@@ -130,7 +129,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void LockedView_RejectsOrbitButAllowsDistanceButtons()
         {
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
             var rotation = view.rotation;
             view.isRotationLocked = true;
             Assert.That(OmniEditingShortcuts.Execute(view, "OrbitRight"), Is.False);
@@ -144,9 +143,9 @@ namespace Omni.Editor.Manager.Tests
         [TestCase("1000")]
         public void FocusAndDolly_PreserveScaleAndFov(string scale)
         {
-            var logical = target.GetComponent<LogicalTransform>();
-            logical.LocalScale = new LogicalVector3(L(scale), L(scale), L(scale));
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+            var logical = target.GetComponent<Omni.Logical.Transform>();
+            logical.LocalScale = new Omni.Logical.Vector3(L(scale), L(scale), L(scale));
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
             double distance = Distance();
             Assert.That(L(scale).TryToDouble(out double diameter), Is.True);
             Assert.That(distance / diameter, Is.InRange(1.5, 10));
@@ -160,8 +159,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void HugeOrigin_NanoFocusAndOrbitRetainLocalPrecision()
         {
-            target.GetComponent<LogicalTransform>().LocalPosition = new LogicalVector3(L("1e30"), L("-1e30"), L("1e30"));
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+            target.GetComponent<Omni.Logical.Transform>().LocalPosition = new Omni.Logical.Vector3(L("1e30"), L("-1e30"), L("1e30"));
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
             double distance = Distance();
             Assert.That(distance, Is.InRange(1e-9, 1e-8));
             foreach (string action in new[] { "Front", "Back", "Top", "Bottom", "Right", "Left", "OrbitUp", "OrbitLeft" })
@@ -174,8 +173,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void IncrementalOrbit_MovesFifteenDegreesAndReturnsToOriginalView()
         {
-            target.GetComponent<LogicalTransform>().LocalPosition = new LogicalVector3(L("1e30"), L("-1e30"), L("1e30"));
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+            target.GetComponent<Omni.Logical.Transform>().LocalPosition = new Omni.Logical.Vector3(L("1e30"), L("-1e30"), L("1e30"));
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
             var initialEye = Eye();
             var initialRotation = view.rotation;
             double initialDistance = Distance();
@@ -184,8 +183,8 @@ namespace Omni.Editor.Manager.Tests
             for (int i = 1; i < 24; i++)
                 Assert.That(OmniEditingShortcuts.Execute(view, "OrbitRight"), Is.True);
             Assert.That(Quaternion.Angle(initialRotation, view.rotation), Is.LessThan(0.01));
-            Assert.That(LogicalPosition3.TryDifference(Eye(), initialEye, out var delta), Is.True);
-            Assert.That(LogicalVector3.TryLength(delta, out var error), Is.True);
+            Assert.That(Omni.Logical.Position3.TryDifference(Eye(), initialEye, out var delta), Is.True);
+            Assert.That(Omni.Logical.Vector3.TryLength(delta, out var error), Is.True);
             Assert.That(error.TryToDouble(out double errorMeters), Is.True);
             Assert.That(errorMeters / initialDistance, Is.LessThan(1e-5));
             Assert.That(Distance() / initialDistance, Is.EqualTo(1).Within(1e-5));
@@ -193,10 +192,10 @@ namespace Omni.Editor.Manager.Tests
 
         [TestCase("1e-9")]
         [TestCase("1000")]
-        public void ProjectionRoundTripAndOrthoOrbit_KeepLogicalEyeAndExtent(string scale)
+        public void ProjectionRoundTripAndOrthoOrbit_KeepEyeAndExtent(string scale)
         {
-            target.GetComponent<LogicalTransform>().LocalScale = new LogicalVector3(L(scale), L(scale), L(scale));
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+            target.GetComponent<Omni.Logical.Transform>().LocalScale = new Omni.Logical.Vector3(L(scale), L(scale), L(scale));
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
             var before = Eye();
             double distance = Distance();
             Assert.That(OmniEditingShortcuts.Execute(view, "Projection"), Is.True);
@@ -213,13 +212,13 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void AutomaticNear_LowersImmediatelyAndRaisesSmoothly()
         {
-            var next = SceneViewLogicalViewportController.ResolveEditingNear(L("0.3"), L("2e-9"), L("1e-9"), 0);
+            var next = Omni.Logical.SceneViewViewportController.ResolveEditingNear(L("0.3"), L("2e-9"), L("1e-9"), 0);
             Assert.That(next.TryToDouble(out double value), Is.True);
             Assert.That(value, Is.EqualTo(1e-11).Within(1e-17));
-            var raised = SceneViewLogicalViewportController.ResolveEditingNear(next, L("1"), L("1"), 0.02);
+            var raised = Omni.Logical.SceneViewViewportController.ResolveEditingNear(next, L("1"), L("1"), 0.02);
             Assert.That(raised > next && raised < L("0.01"), Is.True);
-            var floor = SceneViewLogicalViewportController.ResolveEditingNear(next, LogicalScalar.Zero, LogicalScalar.Zero, 0);
-            LogicalScalar.TryScaleByPowerOfTwo(LogicalScalar.One, -LogicalPrecision.FractionalBits, out var quantum);
+            var floor = Omni.Logical.SceneViewViewportController.ResolveEditingNear(next, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero, 0);
+            Omni.Logical.Scalar.TryScaleByPowerOfTwo(Omni.Logical.Scalar.One, -Omni.Logical.Precision.FractionalBits, out var quantum);
             Assert.That(floor, Is.EqualTo(quantum));
         }
 
@@ -231,17 +230,17 @@ namespace Omni.Editor.Manager.Tests
             {
                 var otherState = OmniViewStateRegistry.GetOrCreate(other);
                 var state = OmniViewStateRegistry.GetOrCreate(view);
-                var oldNear = otherState.LogicalNearClip;
-                Assert.That(state.AutomaticLogicalNear, Is.False);
-                Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+                var oldNear = otherState.NearClip;
+                Assert.That(state.AutomaticNear, Is.False);
+                Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
                 var eye = Eye();
-                state.AutomaticLogicalNear = true;
-                SceneViewLogicalViewportController.UpdateAutomaticLogicalNear(view);
-                Assert.That(state.LogicalNearClip < L("1e-9"), Is.True);
-                Assert.That(otherState.LogicalNearClip, Is.EqualTo(oldNear));
+                state.AutomaticNear = true;
+                Omni.Logical.SceneViewViewportController.UpdateAutomaticNear(view);
+                Assert.That(state.NearClip < L("1e-9"), Is.True);
+                Assert.That(otherState.NearClip, Is.EqualTo(oldNear));
                 Assert.That(Eye(), Is.EqualTo(eye));
-                Assert.That(LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state).Log2ViewScale,
-                    Is.Not.EqualTo(LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(otherState).Log2ViewScale));
+                Assert.That(Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(state).Log2ViewScale,
+                    Is.Not.EqualTo(Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(otherState).Log2ViewScale));
             }
             finally { Object.DestroyImmediate(other); }
         }
@@ -251,17 +250,17 @@ namespace Omni.Editor.Manager.Tests
         {
             var state = OmniViewStateRegistry.GetOrCreate(view);
             var eye = Eye();
-            state.LogicalNearClip = L("0.125");
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
-            state.LogicalNearClip = L("1e-11");
-            Assert.That(SceneViewLogicalViewportController.RestoreEditingView(view), Is.True);
+            state.NearClip = L("0.125");
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
+            state.NearClip = L("1e-11");
+            Assert.That(Omni.Logical.SceneViewViewportController.RestoreEditingView(view), Is.True);
             Assert.That(Eye(), Is.EqualTo(eye));
-            Assert.That(state.LogicalNearClip, Is.EqualTo(L("0.125")));
+            Assert.That(state.NearClip, Is.EqualTo(L("0.125")));
         }
 
-        private LogicalPosition3 Eye()
+        private Omni.Logical.Position3 Eye()
         {
-            Assert.That(SceneViewLogicalViewportController.TryGetLogicalCameraPosition(view, out var eye), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out var eye), Is.True);
             return eye;
         }
 
@@ -271,15 +270,15 @@ namespace Omni.Editor.Manager.Tests
             var point = new GameObject("PointOnlySelection");
             try
             {
-                point.AddComponent<LogicalTransform>().LocalPosition =
-                    new LogicalVector3(L("1e-8"), LogicalScalar.Zero, LogicalScalar.Zero);
-                Assert.That(SceneViewLogicalViewportController.TryResolveEditingEnvelope(
+                point.AddComponent<Omni.Logical.Transform>().LocalPosition =
+                    new Omni.Logical.Vector3(L("1e-8"), Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero);
+                Assert.That(Omni.Logical.SceneViewViewportController.TryResolveEditingEnvelope(
                     new[] { target, point, target }, out var focus, out var radius), Is.True);
                 Assert.That(focus.Value.X.TryToDouble(out double x), Is.True);
                 Assert.That(x, Is.EqualTo(4.75e-9).Within(1e-20));
                 Assert.That(radius > L("5e-9"), Is.True);
                 Selection.objects = new Object[] { target, point };
-                Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+                Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
                 Assert.That(Selection.objects.Length, Is.EqualTo(2));
             }
             finally { Object.DestroyImmediate(point); }
@@ -293,7 +292,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 var otherState = OmniViewStateRegistry.GetOrCreate(other);
                 bool before = otherState.OrthoLogGridEnabled;
-                Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+                Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
                 Assert.That(OmniEditingShortcuts.Execute(view, "Projection"), Is.True);
                 Assert.That(OmniViewStateRegistry.GetOrCreate(view).OrthoLogGridEnabled, Is.True);
                 Assert.That(otherState.OrthoLogGridEnabled, Is.EqualTo(before));
@@ -351,13 +350,13 @@ namespace Omni.Editor.Manager.Tests
                 var b = OmniViewStateRegistry.GetOrCreate(other);
                 b.SceneViewMode = SceneViewWarpMode.Radial;
                 b.UseGameCameraAsWarpCenter = false;
-                a.LogicalNearClip = L("1e-11");
-                b.LogicalNearClip = L("0.25");
+                a.NearClip = L("1e-11");
+                b.NearClip = L("0.25");
                 foreach (var window in new[] { view, other, view })
                 {
                     RadialGlobalRenderSystem.ApplyForCamera(window.camera);
                     Assert.That(RadialGlobalEditorAnchor.Current.EffectiveNearClip,
-                        Is.EqualTo(OmniViewStateRegistry.GetOrCreate(window).LogicalNearClip));
+                        Is.EqualTo(OmniViewStateRegistry.GetOrCreate(window).NearClip));
                 }
                 Assert.That(driver.EffectiveNearClip, Is.EqualTo(L("0.125")));
                 Assert.That(camera.nearClipPlane, Is.EqualTo(0.3f).Within(1e-6));
@@ -369,15 +368,15 @@ namespace Omni.Editor.Manager.Tests
         [TestCase("1e-6")]
         [TestCase("1")]
         [TestCase("1000")]
-        public void ProductionGpu_SeesFocusedObjectAndDepthAndLogicalClip(string scale)
+        public void ProductionGpu_SeesFocusedObjectAndDepthAndClip(string scale)
         {
             var length = L(scale);
-            var logical = target.GetComponent<LogicalTransform>();
-            logical.LocalScale = new LogicalVector3(length, length, length);
-            logical.LocalPosition = new LogicalVector3(L("1e30"), L("1e30"), L("1e30"));
+            var logical = target.GetComponent<Omni.Logical.Transform>();
+            logical.LocalScale = new Omni.Logical.Vector3(length, length, length);
+            logical.LocalPosition = new Omni.Logical.Vector3(L("1e30"), L("1e30"), L("1e30"));
             var state = OmniViewStateRegistry.GetOrCreate(view);
-            state.AutomaticLogicalNear = true;
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+            state.AutomaticNear = true;
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
             target.layer = 31;
             material.SetColor("_BaseColor", Color.black);
             material.EnableKeyword("_EMISSION");
@@ -388,24 +387,24 @@ namespace Omni.Editor.Manager.Tests
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Color.black;
             camera.cullingMask = 1 << 31;
-            camera.nearClipPlane = SceneViewLogicalViewportController.RadialFixedCameraNearClip;
+            camera.nearClipPlane = Omni.Logical.SceneViewViewportController.RadialFixedCameraNearClip;
             camera.farClipPlane = 10000f;
             camera.fieldOfView = view.cameraSettings.fieldOfView;
             camera.aspect = 1;
             cameraObject.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = false;
-            cameraObject.AddComponent<LogicalTransform>().LocalPosition = Eye().Value;
+            cameraObject.AddComponent<Omni.Logical.Transform>().LocalPosition = Eye().Value;
             var driver = cameraObject.AddComponent<RadialCamera>();
-            driver.nearClip = state.LogicalNearClip;
+            driver.nearClip = state.NearClip;
             var behind = Object.Instantiate(target);
             var blue = new Material(material);
             blue.SetColor("_EmissionColor", Color.blue);
             behind.GetComponent<Renderer>().sharedMaterial = blue;
-            Assert.That(LogicalScalar.TryMultiply(length, L("2"), out var twice), Is.True);
-            var behindLogical = behind.GetComponent<LogicalTransform>();
-            behindLogical.LocalScale = new LogicalVector3(twice, twice, twice);
-            Assert.That(LogicalVector3.TryAdd(logical.LocalPosition,
-                new LogicalVector3(LogicalScalar.Zero, LogicalScalar.Zero, twice), out var position), Is.True);
-            behindLogical.LocalPosition = position;
+            Assert.That(Omni.Logical.Scalar.TryMultiply(length, L("2"), out var twice), Is.True);
+            var behindPose = behind.GetComponent<Omni.Logical.Transform>();
+            behindPose.LocalScale = new Omni.Logical.Vector3(twice, twice, twice);
+            Assert.That(Omni.Logical.Vector3.TryAdd(logical.LocalPosition,
+                new Omni.Logical.Vector3(Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero, twice), out var position), Is.True);
+            behindPose.LocalPosition = position;
             var rt = new RenderTexture(256, 256, 24, RenderTextureFormat.ARGB32);
             var pixels = new Texture2D(256, 256, TextureFormat.RGBA32, false);
             var previousTarget = RenderTexture.active;
@@ -451,12 +450,12 @@ namespace Omni.Editor.Manager.Tests
         [TestCase("1")]
         public void OrthographicGpuPicker_SeesObjectAwayFromExactCenter(string scale)
         {
-            var logical = target.GetComponent<LogicalTransform>();
-            logical.LocalScale = new LogicalVector3(L(scale), L(scale), L(scale));
-            logical.LocalPosition = new LogicalVector3(L("1e30"), L("-1e30"), L("1e30"));
+            var logical = target.GetComponent<Omni.Logical.Transform>();
+            logical.LocalScale = new Omni.Logical.Vector3(L(scale), L(scale), L(scale));
+            logical.LocalPosition = new Omni.Logical.Vector3(L("1e30"), L("-1e30"), L("1e30"));
             var state = OmniViewStateRegistry.GetOrCreate(view);
-            state.AutomaticLogicalNear = true;
-            Assert.That(SceneViewLogicalViewportController.FocusSelection(view), Is.True);
+            state.AutomaticNear = true;
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
             Assert.That(OmniEditingShortcuts.Execute(view, "Projection"), Is.True);
             var preview = OrthoPreviewShaderProvider.GetOrCreateMaterial();
             Assert.That(preview, Is.Not.Null);
@@ -466,7 +465,7 @@ namespace Omni.Editor.Manager.Tests
             camera.aspect = 1;
             camera.orthographicSize = view.size;
             camera.transform.SetPositionAndRotation(
-                view.pivot + SceneViewLogicalViewportController.GetPhysicalCameraOffset(view), view.rotation);
+                view.pivot + Omni.Logical.SceneViewViewportController.GetPhysicalCameraOffset(view), view.rotation);
             camera.ResetWorldToCameraMatrix();
             camera.projectionMatrix = Matrix4x4.Ortho(-view.size, view.size, -view.size, view.size, 0, view.size * 10);
             // 本番プレビューと同じShaderのGPU IDパスです。中央一点だけでは旧0.1mm床を検出できません。
@@ -489,7 +488,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(OmniOrthoLogGpuPicker.TryPick(view, state,
                     new Vector2(camera.pixelWidth * 0.55f, camera.pixelHeight * 0.5f)), Is.SameAs(target),
                     "ワープ深度オフセットがあってもカメラ相対で選択できること。");
-                state.LogicalNearClip = L("1e10");
+                state.NearClip = L("1e10");
                 Assert.That(OmniOrthoLogGpuPicker.TryPick(view, state,
                     new Vector2(camera.pixelWidth * 0.55f, camera.pixelHeight * 0.5f)), Is.Null,
                     "論理Nearの手前にある面を選択しないこと。");
@@ -498,9 +497,9 @@ namespace Omni.Editor.Manager.Tests
         }
         private double Distance()
         {
-            Assert.That(SceneViewLogicalViewportController.TryGetViewportStateSnapshot(view, out var snapshot), Is.True);
-            Assert.That(LogicalPosition3.TryDifference(Eye(), snapshot.LogicalFocusPivot, out var delta), Is.True);
-            Assert.That(LogicalVector3.TryLength(delta, out var distance), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(view, out var snapshot), Is.True);
+            Assert.That(Omni.Logical.Position3.TryDifference(Eye(), snapshot.FocusPivot, out var delta), Is.True);
+            Assert.That(Omni.Logical.Vector3.TryLength(delta, out var distance), Is.True);
             Assert.That(distance.TryToDouble(out double result), Is.True);
             return result;
         }

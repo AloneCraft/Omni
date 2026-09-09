@@ -1,3 +1,4 @@
+using Omni.Editor.Viewport;
 using Omni;
 using Omni.Core;
 using Omni.Localization;
@@ -18,11 +19,11 @@ namespace Omni.Editor.State
     internal sealed class OmniEditorSettings :
         ScriptableSingleton<OmniEditorSettings>
     {
-        private static readonly LogicalScalar DefaultLogicalFlightSpeedBase =
-            LogicalScalarField.FromString("10");
+        private static readonly Omni.Logical.Scalar DefaultFlightSpeedBase =
+            Omni.Logical.ScalarField.FromString("10");
 
-        private static readonly LogicalScalar DefaultLogicalApproachMinimumSurfaceDistance =
-            LogicalScalarField.FromString("0.000001");
+        private static readonly Omni.Logical.Scalar DefaultApproachMinimumSurfaceDistance =
+            Omni.Logical.ScalarField.FromString("0.000001");
 
         // 表示言語。空文字は「自動(Unity Editorの言語に追従)」を意味する。
         // OmniL10n.AvailableLocalesが返すロケールコード("ja"/"en"等)をそのまま持つ。
@@ -37,23 +38,28 @@ namespace Omni.Editor.State
 
 
         [SerializeField]
-        private LogicalScalarField m_DefaultLogicalEditorAnchorX =
-            LogicalScalarField.FromString("0");
+[global::UnityEngine.Serialization.FormerlySerializedAs("m_DefaultLogicalEditorAnchorX")]
+        private Omni.Logical.ScalarField m_DefaultEditorAnchorX =
+            Omni.Logical.ScalarField.FromString("0");
 
         [SerializeField]
-        private LogicalScalarField m_DefaultLogicalEditorAnchorY =
-            LogicalScalarField.FromString("0");
+[global::UnityEngine.Serialization.FormerlySerializedAs("m_DefaultLogicalEditorAnchorY")]
+        private Omni.Logical.ScalarField m_DefaultEditorAnchorY =
+            Omni.Logical.ScalarField.FromString("0");
 
         [SerializeField]
-        private LogicalScalarField m_DefaultLogicalEditorAnchorZ =
-            LogicalScalarField.FromString("0");
+[global::UnityEngine.Serialization.FormerlySerializedAs("m_DefaultLogicalEditorAnchorZ")]
+        private Omni.Logical.ScalarField m_DefaultEditorAnchorZ =
+            Omni.Logical.ScalarField.FromString("0");
 
         [SerializeField]
-        private LogicalScalarField m_DefaultLogicalEditorUnitSize =
-            LogicalScalarField.FromString("1");
+[global::UnityEngine.Serialization.FormerlySerializedAs("m_DefaultLogicalEditorUnitSize")]
+        private Omni.Logical.ScalarField m_DefaultEditorUnitSize =
+            Omni.Logical.ScalarField.FromString("1");
 
         [SerializeField]
-        private bool m_DefaultLogicalBounds;
+[global::UnityEngine.Serialization.FormerlySerializedAs("m_DefaultLogicalBounds")]
+        private bool m_DefaultBounds;
 
         [SerializeField]
         private bool m_DefaultDistortionGuides;
@@ -69,12 +75,14 @@ namespace Omni.Editor.State
         private float m_StandardSceneViewFarClip=10000f;
 
         [SerializeField]
-        private LogicalScalarField m_RadialLogicalNearClip =
-            LogicalPrecisionValidation.CurrentResolution;
+[global::UnityEngine.Serialization.FormerlySerializedAs("m_RadialLogicalNearClip")]
+        private Omni.Logical.ScalarField m_RadialNearClip =
+            Omni.Logical.Precision.CurrentResolution;
 
         [SerializeField]
-        private LogicalScalarField m_RadialLogicalFarClip =
-            RadialSettings.DefaultLogicalFarClip;
+[global::UnityEngine.Serialization.FormerlySerializedAs("m_RadialLogicalFarClip")]
+        private Omni.Logical.ScalarField m_RadialFarClip =
+            RadialSettings.DefaultFarClip;
 
         // ── Scene View 物理ピボットの表現限界 ──────────────────────
         // 元は「スケール非依存ナビゲーション」機能の一部だったが、Scene Viewのモード
@@ -96,8 +104,9 @@ namespace Omni.Editor.State
 
 
         [SerializeField]
-        private LogicalScalarField m_LogicalFlightSpeedBase =
-            LogicalScalarField.FromString("10");
+[global::UnityEngine.Serialization.FormerlySerializedAs("m_LogicalFlightSpeedBase")]
+        private Omni.Logical.ScalarField m_FlightSpeedBase =
+            Omni.Logical.ScalarField.FromString("10");
 
 
         [SerializeField]
@@ -116,8 +125,9 @@ namespace Omni.Editor.State
 
 
         [SerializeField]
-        private LogicalScalarField m_LogicalApproachMinimumSurfaceDistance =
-            LogicalScalarField.FromString("0.000001");
+[global::UnityEngine.Serialization.FormerlySerializedAs("m_LogicalApproachMinimumSurfaceDistance")]
+        private Omni.Logical.ScalarField m_ApproachMinimumSurfaceDistance =
+            Omni.Logical.ScalarField.FromString("0.000001");
 
 
         [SerializeField]
@@ -131,15 +141,6 @@ namespace Omni.Editor.State
         private bool m_LookInvertHorizontal;
         [SerializeField]
         private bool m_LookInvertVertical;
-
-        // Scale 固定小数点の構成。実際にコードへ効くのは ScalePrecision.Generated.cs の方で、
-        // ここに持つのは「UI が編集中の値」。Apply を押して初めて生成・再コンパイルされる。
-        // 保存しておかないと、再コンパイル後に UI が生成済みの値を復元できない。
-        [SerializeField]
-        private int m_ScaleTotalBits = LogicalPrecision.TotalBits;
-
-        [SerializeField]
-        private int m_ScaleFractionalBits = LogicalPrecision.FractionalBits;
 
         // ── 固定グリッドの2進LOD調整値 ────────────────────────────────
         // Scene Viewごとに変える値ではなく「一度決めたら触らない」チューニング値なので、
@@ -248,14 +249,14 @@ namespace Omni.Editor.State
         }
 
         /// <summary>Scene View既定の論理ピボット位置です。</summary>
-        internal LogicalPosition3 DefaultEditorAnchor
+        internal Omni.Logical.Position3 DefaultEditorAnchor
         {
             get
             {
-                LogicalScalar x = m_DefaultLogicalEditorAnchorX;
-                LogicalScalar y = m_DefaultLogicalEditorAnchorY;
-                LogicalScalar z = m_DefaultLogicalEditorAnchorZ;
-                return new LogicalPosition3(new LogicalVector3(x, y, z));
+                Omni.Logical.Scalar x = m_DefaultEditorAnchorX;
+                Omni.Logical.Scalar y = m_DefaultEditorAnchorY;
+                Omni.Logical.Scalar z = m_DefaultEditorAnchorZ;
+                return new Omni.Logical.Position3(new Omni.Logical.Vector3(x, y, z));
             }
             set
             {
@@ -264,18 +265,18 @@ namespace Omni.Editor.State
                     return;
                 }
 
-                m_DefaultLogicalEditorAnchorX = value.Value.X;
-                m_DefaultLogicalEditorAnchorY = value.Value.Y;
-                m_DefaultLogicalEditorAnchorZ = value.Value.Z;
+                m_DefaultEditorAnchorX = value.Value.X;
+                m_DefaultEditorAnchorY = value.Value.Y;
+                m_DefaultEditorAnchorZ = value.Value.Z;
                 Save(true);
             }
         }
 
         /// <summary>Scene View既定の論理単位長です。</summary>
-        internal LogicalScalar DefaultEditorUnitSize
+        internal Omni.Logical.Scalar DefaultEditorUnitSize
         {
-            get => ResolvePositive(m_DefaultLogicalEditorUnitSize, LogicalScalar.One);
-            set => SetPositive(ref m_DefaultLogicalEditorUnitSize, value);
+            get => ResolvePositive(m_DefaultEditorUnitSize, Omni.Logical.Scalar.One);
+            set => SetPositive(ref m_DefaultEditorUnitSize, value);
         }
 
         /// <summary>標準モードのScene ViewカメラのNear Clipです。</summary>
@@ -295,7 +296,7 @@ namespace Omni.Editor.State
                 }
 
                 this.m_StandardSceneViewNearClip=value;
-                if (LogicalScalar.TryFromFloat(value, out LogicalScalar logicalValue))
+                if (Omni.Logical.Scalar.TryFromFloat(value, out Omni.Logical.Scalar logicalValue))
                 {
                     WarnIfNearClipNotPowerOfTwo(nameof(StandardSceneViewNearClip), logicalValue);
                 }
@@ -326,73 +327,73 @@ namespace Omni.Editor.State
         /// 2の冪でないと<see cref="RadialCamera.EffectiveLog2ViewScale"/>（GPUへ渡すMの対数）が
         /// 超越関数の近似（丸め誤差あり）に落ちます。強制はせず警告のみに留めます。
         /// </remarks>
-        internal LogicalScalar RadialLogicalNearClip
+        internal Omni.Logical.Scalar RadialNearClip
         {
             get
             {
-                LogicalScalar value = this.m_RadialLogicalNearClip;
-                return value > LogicalScalar.Zero
+                Omni.Logical.Scalar value = this.m_RadialNearClip;
+                return value > Omni.Logical.Scalar.Zero
                     ? value
-                    : LogicalPrecisionValidation.CurrentResolution;
+                    : Omni.Logical.Precision.CurrentResolution;
             }
             set
             {
-                LogicalScalar resolved = value > LogicalScalar.Zero
+                Omni.Logical.Scalar resolved = value > Omni.Logical.Scalar.Zero
                     ? value
-                    : LogicalPrecisionValidation.CurrentResolution;
-                LogicalScalar current = this.m_RadialLogicalNearClip;
+                    : Omni.Logical.Precision.CurrentResolution;
+                Omni.Logical.Scalar current = this.m_RadialNearClip;
                 if (current.Equals(resolved))
                 {
                     return;
                 }
 
-                this.m_RadialLogicalNearClip = resolved;
+                this.m_RadialNearClip = resolved;
                 WarnIfNearClipNotPowerOfTwo(
-                    nameof(RadialLogicalNearClip), resolved);
+                    nameof(RadialNearClip), resolved);
                 this.Save(true);
             }
         }
 
         /// <summary>対数モードでScene View自身が中心のときの論理Far Clipです。</summary>
-        internal LogicalScalar RadialLogicalFarClip
+        internal Omni.Logical.Scalar RadialFarClip
         {
             get
             {
-                LogicalScalar value = this.m_RadialLogicalFarClip;
-                return value > LogicalScalar.Zero
+                Omni.Logical.Scalar value = this.m_RadialFarClip;
+                return value > Omni.Logical.Scalar.Zero
                     ? value
-                    : RadialSettings.DefaultLogicalFarClip;
+                    : RadialSettings.DefaultFarClip;
             }
             set
             {
-                LogicalScalar resolved = value > LogicalScalar.Zero
+                Omni.Logical.Scalar resolved = value > Omni.Logical.Scalar.Zero
                     ? value
-                    : RadialSettings.DefaultLogicalFarClip;
-                LogicalScalar current = this.m_RadialLogicalFarClip;
+                    : RadialSettings.DefaultFarClip;
+                Omni.Logical.Scalar current = this.m_RadialFarClip;
                 if (current.Equals(resolved))
                 {
                     return;
                 }
 
-                this.m_RadialLogicalFarClip = resolved;
+                this.m_RadialFarClip = resolved;
                 this.Save(true);
             }
         }
 
         /// <summary>任意精度10進文字列から論理Near Clipを設定します。</summary>
-        internal bool TrySetRadialLogicalNearClipFromString(string text)
+        internal bool TrySetRadialNearClipFromString(string text)
         {
             if (!TryParsePositiveField(
-                    text, out LogicalScalar parsed, out LogicalScalarField field))
+                    text, out Omni.Logical.Scalar parsed, out Omni.Logical.ScalarField field))
             {
                 return false;
             }
 
-            LogicalScalar current = m_RadialLogicalNearClip;
+            Omni.Logical.Scalar current = m_RadialNearClip;
             if (!current.Equals(parsed))
             {
-                m_RadialLogicalNearClip = field;
-                WarnIfNearClipNotPowerOfTwo(nameof(RadialLogicalNearClip), parsed);
+                m_RadialNearClip = field;
+                WarnIfNearClipNotPowerOfTwo(nameof(RadialNearClip), parsed);
                 Save(true);
             }
 
@@ -400,18 +401,18 @@ namespace Omni.Editor.State
         }
 
         /// <summary>任意精度10進文字列から論理Far Clipを設定します。</summary>
-        internal bool TrySetRadialLogicalFarClipFromString(string text)
+        internal bool TrySetRadialFarClipFromString(string text)
         {
             if (!TryParsePositiveField(
-                    text, out LogicalScalar parsed, out LogicalScalarField field))
+                    text, out Omni.Logical.Scalar parsed, out Omni.Logical.ScalarField field))
             {
                 return false;
             }
 
-            LogicalScalar current = m_RadialLogicalFarClip;
+            Omni.Logical.Scalar current = m_RadialFarClip;
             if (!current.Equals(parsed))
             {
-                m_RadialLogicalFarClip = field;
+                m_RadialFarClip = field;
                 Save(true);
             }
 
@@ -427,8 +428,8 @@ namespace Omni.Editor.State
         /// （<c>SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit</c>参照）。
         /// </summary>
         /// <remarks>
-        /// <c>Omni.Editor.SceneViewLogical.SceneViewLogicalViewportController.TryResolveNativeGizmoPivot</c>
-        /// が使います。<see cref="LogicalPhysicalSafety.Limit"/>（オブジェクトのfinite proxy切替・
+        /// <c>Omni.Editor.Viewport.SceneViewLogicalViewportController.TryResolveNativeGizmoPivot</c>
+        /// が使います。<see cref="Omni.Logical.PhysicalSafety.Limit"/>（オブジェクトのfinite proxy切替・
         /// 境界キューブ・グリッド用、既定10000）とは意図的に別の値です。メインのジオメトリ描画は
         /// 固定小数点の正本から再構成されるためこの限界と無関係ですが、剛体アンカー対象と
         /// グローバルシェーダー材質（ShaderGraph等）は物理ピボットから導出したカメラ位置を
@@ -511,10 +512,10 @@ namespace Omni.Editor.State
         /// その距離が0または非有限（対象の内部にいる等）のときだけ、この値へ倒れます
         /// （<see cref="Omni.Editor.SceneViewNavigation.OmniNavigationMath.ResolveAutoFlightSpeed"/>参照）。
         /// </remarks>
-        internal LogicalScalar FlightSpeedBase
+        internal Omni.Logical.Scalar FlightSpeedBase
         {
-            get => ResolvePositive(m_LogicalFlightSpeedBase, DefaultLogicalFlightSpeedBase);
-            set => SetPositive(ref m_LogicalFlightSpeedBase, value);
+            get => ResolvePositive(m_FlightSpeedBase, DefaultFlightSpeedBase);
+            set => SetPositive(ref m_FlightSpeedBase, value);
         }
 
         /// <summary>自由飛行の速度、1段あたりの倍率です。段数に上限・下限はありません。</summary>
@@ -568,25 +569,25 @@ namespace Omni.Editor.State
         }
 
         /// <summary>ホイール接近の表面残り距離の下限です。符号破綻を防ぎます。</summary>
-        internal LogicalScalar ApproachMinimumSurfaceDistance
+        internal Omni.Logical.Scalar ApproachMinimumSurfaceDistance
         {
             get => ResolvePositive(
-                m_LogicalApproachMinimumSurfaceDistance,
-                DefaultLogicalApproachMinimumSurfaceDistance);
-            set => SetPositive(ref m_LogicalApproachMinimumSurfaceDistance, value);
+                m_ApproachMinimumSurfaceDistance,
+                DefaultApproachMinimumSurfaceDistance);
+            set => SetPositive(ref m_ApproachMinimumSurfaceDistance, value);
         }
 
         /// <summary>任意精度10進文字列から自由飛行のフォールバック速度を設定します。</summary>
         internal bool TrySetFlightSpeedBaseFromString(string text)
         {
-            return TrySetPositiveFromString(ref m_LogicalFlightSpeedBase, text);
+            return TrySetPositiveFromString(ref m_FlightSpeedBase, text);
         }
 
         /// <summary>任意精度10進文字列から接近の表面残り距離下限を設定します。</summary>
         internal bool TrySetApproachMinimumSurfaceDistanceFromString(string text)
         {
             return TrySetPositiveFromString(
-                ref m_LogicalApproachMinimumSurfaceDistance, text);
+                ref m_ApproachMinimumSurfaceDistance, text);
         }
 
         /// <summary>
@@ -676,9 +677,9 @@ namespace Omni.Editor.State
         /// </remarks>
         private static void WarnIfNearClipNotPowerOfTwo(
             string settingName,
-            in LogicalScalar value)
+            in Omni.Logical.Scalar value)
         {
-            if (LogicalPrecisionValidation.TryGetPowerOfTwoExponent(
+            if (Omni.Logical.Precision.TryGetPowerOfTwoExponent(
                     value, out _))
             {
                 return;
@@ -692,12 +693,12 @@ namespace Omni.Editor.State
         }
 
         /// <summary>正のLogical値だけを通し、それ以外は既定値へ丸めます。</summary>
-        private static LogicalScalar ResolvePositive(
-            in LogicalScalarField field,
-            in LogicalScalar fallback)
+        private static Omni.Logical.Scalar ResolvePositive(
+            in Omni.Logical.ScalarField field,
+            in Omni.Logical.Scalar fallback)
         {
-            LogicalScalar value = field;
-            return value > LogicalScalar.Zero ? value : fallback;
+            Omni.Logical.Scalar value = field;
+            return value > Omni.Logical.Scalar.Zero ? value : fallback;
         }
 
         /// <summary>正で有限なfloat値だけを通し、それ以外は既定値へ丸めます。</summary>
@@ -729,14 +730,14 @@ namespace Omni.Editor.State
         }
 
         /// <summary>正のLogical値を保存します。</summary>
-        private void SetPositive(ref LogicalScalarField field, in LogicalScalar value)
+        private void SetPositive(ref Omni.Logical.ScalarField field, in Omni.Logical.Scalar value)
         {
-            if (!(value > LogicalScalar.Zero))
+            if (!(value > Omni.Logical.Scalar.Zero))
             {
                 return;
             }
 
-            LogicalScalar current = field;
+            Omni.Logical.Scalar current = field;
             if (current.Equals(value))
             {
                 return;
@@ -761,15 +762,15 @@ namespace Omni.Editor.State
         /// <summary>
         /// GUIの任意精度10進入力を検証し、LogicalScalarFieldとして保存します。
         /// </summary>
-        private bool TrySetPositiveFromString(ref LogicalScalarField field, string text)
+        private bool TrySetPositiveFromString(ref Omni.Logical.ScalarField field, string text)
         {
             if (!TryParsePositiveField(
-                    text, out LogicalScalar parsed, out LogicalScalarField parsedField))
+                    text, out Omni.Logical.Scalar parsed, out Omni.Logical.ScalarField parsedField))
             {
                 return false;
             }
 
-            LogicalScalar current = field;
+            Omni.Logical.Scalar current = field;
             if (!current.Equals(parsed))
             {
                 field = parsedField;
@@ -784,18 +785,18 @@ namespace Omni.Editor.State
         /// </summary>
         private static bool TryParsePositiveField(
             string text,
-            out LogicalScalar parsed,
-            out LogicalScalarField field)
+            out Omni.Logical.Scalar parsed,
+            out Omni.Logical.ScalarField field)
         {
             field = default;
-            if (!LogicalScalar.TryParse(text, out parsed) ||
-                !(parsed > LogicalScalar.Zero))
+            if (!Omni.Logical.Scalar.TryParse(text, out parsed) ||
+                !(parsed > Omni.Logical.Scalar.Zero))
             {
                 return false;
             }
 
-            field = LogicalScalarField.FromString(text);
-            LogicalScalar encoded = field;
+            field = Omni.Logical.ScalarField.FromString(text);
+            Omni.Logical.Scalar encoded = field;
             return encoded.Equals(parsed);
         }
 
@@ -819,55 +820,6 @@ namespace Omni.Editor.State
 
             field=value;
             this.Save(true);
-        }
-
-        /// <summary>
-        /// Project Settings で編集中の総ビット数です。
-        /// 生成済みコードに反映されるのは Apply を押した後です。
-        /// </summary>
-        internal int ScaleTotalBits
-        {
-            get => m_ScaleTotalBits;
-            set
-            {
-                if (m_ScaleTotalBits == value)
-                {
-                    return;
-                }
-
-                m_ScaleTotalBits = value;
-                Save(true);
-            }
-        }
-
-        /// <summary>
-        /// Project Settings で編集中の小数部ビット数です。
-        /// 生成済みコードに反映されるのは Apply を押した後です。
-        /// </summary>
-        internal int ScaleFractionalBits
-        {
-            get => m_ScaleFractionalBits;
-            set
-            {
-                if (m_ScaleFractionalBits == value)
-                {
-                    return;
-                }
-
-                m_ScaleFractionalBits = value;
-                Save(true);
-            }
-        }
-
-        /// <summary>
-        /// 編集中の値を、実際にコンパイルされている構成へ戻します。
-        /// 再コンパイル後に UI と生成済みコードがずれないようにするために使います。
-        /// </summary>
-        internal void ResetLogicalPrecisionToCompiled()
-        {
-            m_ScaleTotalBits = LogicalPrecision.TotalBits;
-            m_ScaleFractionalBits = LogicalPrecision.FractionalBits;
-            Save(true);
         }
 
     }

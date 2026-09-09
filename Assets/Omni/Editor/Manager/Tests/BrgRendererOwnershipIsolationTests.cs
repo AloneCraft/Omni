@@ -1,5 +1,5 @@
+using Omni.Editor.Viewport;
 using NUnit.Framework;
-using Omni.Editor.SceneViewLogical;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -58,7 +58,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CameraCompatibilityRestore_DoesNotReleaseBrgOwnership()
         {
-            RadialGlobalRenderSystem.TrackCameraHiddenLogicalRendererForTests(m_Renderer);
+            RadialGlobalRenderSystem.TrackCameraHiddenRendererForTests(m_Renderer);
 
             RadialGlobalRenderSystem.RestoreCameraScopedVisibilityForTests();
 

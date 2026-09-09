@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Omni.Units;
 using UnityEngine;
 
 namespace Omni.Saturn{
@@ -19,7 +20,7 @@ namespace Omni.Saturn{
 
         private readonly HashSet<int> m_FiredVoiceCueIndices=new HashSet<int>();
         private bool m_IsNewPlayback=true;
-        private double m_NewPlaybackStartExclusive=-1e-9;
+        private Duration m_NewPlaybackStartExclusive=Duration.Zero;
         private int m_BgmResynchronizationCount;
         private int m_VoiceCueFireCount;
         private int m_VoiceCueSuppressedCount;
@@ -80,6 +81,13 @@ namespace Omni.Saturn{
         /// キューを発火対象にします。seekではこのメソッドを呼びません。
         /// </summary>
         public void BeginNewPlayback(double sequenceTime=0.0){
+            if(Duration.TryFromSeconds(sequenceTime,out Duration fixedTime)){
+                this.BeginNewPlayback(fixedTime);
+            }
+        }
+
+        /// <summary>固定精度SequenceTimeから新しい前進再生を開始します。</summary>
+        public void BeginNewPlayback(Duration sequenceTime){
             this.ResetPlaybackSession(sequenceTime);
         }
 
@@ -91,12 +99,18 @@ namespace Omni.Saturn{
         /// <param name="sequenceTime">現在評価するSequenceTime。</param>
         /// <param name="isForwardPlayback">実時間の前進再生であればtrue。seek・逆再生ではfalse。</param>
         public void Evaluate(double previousSequenceTime,double sequenceTime,bool isForwardPlayback){
-            if(!IsFinite(sequenceTime)){
+            if(!Duration.TryFromSeconds(previousSequenceTime,out Duration previousFixed)||
+                !Duration.TryFromSeconds(sequenceTime,out Duration fixedTime)){
                 return;
             }
 
+            this.Evaluate(previousFixed,fixedTime,isForwardPlayback);
+        }
+
+        /// <summary>固定精度区間の音声副作用を反映します。</summary>
+        public void Evaluate(Duration previousSequenceTime,Duration sequenceTime,bool isForwardPlayback){
             this.SyncBackgroundMusic(sequenceTime);
-            if(!isForwardPlayback||!IsFinite(previousSequenceTime)||sequenceTime<previousSequenceTime){
+            if(!isForwardPlayback||sequenceTime<previousSequenceTime){
                 if(!isForwardPlayback){
                     this.m_IsNewPlayback=false;
                 }
@@ -104,7 +118,7 @@ namespace Omni.Saturn{
                 return;
             }
 
-            double startExclusive=this.m_IsNewPlayback?this.m_NewPlaybackStartExclusive:previousSequenceTime;
+            Duration startExclusive=this.m_IsNewPlayback?this.m_NewPlaybackStartExclusive:previousSequenceTime;
             this.m_IsNewPlayback=false;
             this.FireForwardVoiceCues(startExclusive,sequenceTime);
         }
@@ -124,7 +138,7 @@ namespace Omni.Saturn{
             this.StopAll();
         }
 
-        private void SyncBackgroundMusic(double sequenceTime){
+        private void SyncBackgroundMusic(Duration sequenceTime){
             if(this.m_BackgroundMusicSource==null||this.m_Presentation==null){
                 return;
             }
@@ -143,12 +157,16 @@ namespace Omni.Saturn{
 
             this.m_BackgroundMusicSource.volume=this.m_Presentation.BackgroundMusicVolume;
             this.m_BackgroundMusicSource.loop=this.m_Presentation.LoopBackgroundMusic;
-            if(!this.m_Presentation.LoopBackgroundMusic&&sequenceTime>=clip.length){
+            if(!sequenceTime.TryToSeconds(out double sequenceTimeSeconds)){
+                return;
+            }
+
+            if(!this.m_Presentation.LoopBackgroundMusic&&sequenceTimeSeconds>=clip.length){
                 this.m_BackgroundMusicSource.Stop();
                 return;
             }
 
-            double targetTime=ResolveBgmTime(sequenceTime,clip.length,this.m_Presentation.LoopBackgroundMusic);
+            double targetTime=ResolveBgmTime(sequenceTimeSeconds,clip.length,this.m_Presentation.LoopBackgroundMusic);
             double tolerance=this.m_Presentation.BgmSeekToleranceSeconds;
             if(tolerance<0.0){
                 tolerance=0.0;
@@ -169,13 +187,15 @@ namespace Omni.Saturn{
             this.m_BgmResynchronizationCount++;
         }
 
-        private void FireForwardVoiceCues(double startExclusive,double endInclusive){
+        private void FireForwardVoiceCues(Duration startExclusive,Duration endInclusive){
             if(this.m_Presentation==null||this.m_VoiceSource==null){
                 return;
             }
 
             for(int i=0;i<this.m_Presentation.VoiceCueCount;i++){
-                if(!this.m_Presentation.TryGetVoiceCue(i,out SaturnVoiceCue cue)||cue.StartSequenceSeconds<=startExclusive||cue.StartSequenceSeconds>endInclusive){
+                if(!this.m_Presentation.TryGetVoiceCue(i,out SaturnVoiceCue cue)||
+                    cue.StartSequenceTime<=startExclusive||
+                    cue.StartSequenceTime>endInclusive){
                     continue;
                 }
 
@@ -196,9 +216,18 @@ namespace Omni.Saturn{
         }
 
         private void ResetPlaybackSession(double sequenceTime=0.0){
+            if(Duration.TryFromSeconds(sequenceTime,out Duration fixedTime)){
+                this.ResetPlaybackSession(fixedTime);
+            }
+        }
+
+        private void ResetPlaybackSession(Duration sequenceTime){
             this.m_FiredVoiceCueIndices.Clear();
             this.m_IsNewPlayback=true;
-            this.m_NewPlaybackStartExclusive=IsFinite(sequenceTime)?sequenceTime-1e-9:-1e-9;
+            Duration.TryFromSeconds("0.000000001",out Duration epsilon);
+            this.m_NewPlaybackStartExclusive=Duration.TrySubtract(sequenceTime,epsilon,out Duration before)
+                ?before
+                :sequenceTime;
             this.m_BgmResynchronizationCount=0;
             this.m_VoiceCueFireCount=0;
             this.m_VoiceCueSuppressedCount=0;
@@ -219,8 +248,5 @@ namespace Omni.Saturn{
             return System.Math.Min(sequenceTime,finalSample);
         }
 
-        private static bool IsFinite(double value){
-            return !double.IsNaN(value)&&!double.IsInfinity(value);
-        }
     }
 }

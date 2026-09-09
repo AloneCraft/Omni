@@ -1,6 +1,6 @@
 # Logical Near Clip 仕様
 
-対象: `RadialCamera.nearClip` / `LogicalNearClipMath` / `RadialGlobalRenderSystem` / `OrthoPreviewShaderSource`
+対象: `RadialCamera.nearClip` / `Omni.Logical.NearClipMath` / `RadialGlobalRenderSystem` / `OrthoPreviewShaderSource`
 
 関連: [ナノサイズレンダリングでの制限を解消する仕様.md](ナノサイズレンダリングでの制限を解消する仕様.md)（`RadialCamera.NearClip` を「Small Scale 正規化の基準」として導入した元仕様。第9節の「Perspective Near Clip は球ではない」がこの文書の出発点）
 
@@ -163,7 +163,7 @@ Renderer 単位でしか効かないため部分クリップになりません�
 | # | 欠陥 | 是正 |
 |---|---|---|
 | D1 | `SmoothLinearLog` では `nearClip` が実際のクリップ距離とずれる。実クリップ位置は `S(2^(n/S)-1)/M` で、S=1・n=0.3 なら **0.77·N**、S=R·ln2=6.93 なら **0.70·N**。＝ N を 1.3〜1.4 倍過大に申告していた | `safeRenderNear` を適用。四隅で厳密、中央のみ数 % の過小クリップ（量は Inspector の Center Under-clip） |
-| D2 | CPU カリング錐台の near が `Clamp(cullNear, 1.0e-9, 1.0e9)` で下から 1e-9 へ**切り上げ**られ、1nm 未満の論理 Near で手前が丸ごと消えていた | `LogicalNearClipMath.ConservativeCullingNear` で下方向にのみ丸める |
+| D2 | CPU カリング錐台の near が `Clamp(cullNear, 1.0e-9, 1.0e9)` で下から 1e-9 へ**切り上げ**られ、1nm 未満の論理 Near で手前が丸ごと消えていた | `Omni.Logical.NearClipMath.ConservativeCullingNear` で下方向にのみ丸める |
 | D3 | 同 near を `unmap(camera.nearClipPlane) × cos(対角半画角)` と逆写像経由で再導出していた（正本があるのに近似を挟み、逆写像失敗時は 1e-9 ハードコードへ落ちる） | 論理 Near を直接使用。`CullingNearSafetyFactor` は削除 |
 | D4 | 画面四隅の過剰クリップ保護が CPU カリング側にしか無く、GPU 実クリップ側に無かった | `ResolvePerspectiveSafeRenderNear` を追加し、投影行列の near を四隅基準で決定 |
 | D5 | Orthographic Scene View プレビューに near クリップが無かった（`z = dot(rel, camForward)` を計算済みなのに未使用） | `_OrthoWarp_LogicalNear` を追加し、圧縮前の前方成分で `clip()` |
@@ -182,9 +182,9 @@ Renderer 単位でしか効かないため部分クリップになりません�
 
 判定に使うのは**圧縮前のカメラ相対論理ベクトル**です。巨大な論理絶対座標を double / float へ落としてからカメラ位置を引く経路は使いません。
 
-- 相対化は固定小数点のまま行います（`LogicalPosition3.TryDifference` → `LogicalRenderPose.TryGetRelative`）。384bit・小数部 173bit なので、最小量子は約 8.4e-53 m です。
-- `LogicalNearClipMath.TryGetLogicalViewDepth` は内積の前に除算を挟みません（`1e150` を超える巨大入力のときだけ正規化経路へ切り替えます）。したがってカメラ相対化の時点で保たれていた精度がそのまま判定へ通ります。
-- 論理原点が 1e20 m 級でも、相対差 1nm を保ったまま `N = 0.5nm` / `N = 2nm` の前後を正しく分けられることを `LogicalNearClipMathTests.HugeLogicalOriginWithNanometerRelativeDifference` が固定しています。同テストは「先に double 化してから引くと 1nm が消える」ことも同時に測り、なぜ固定小数点のまま引くのかを実測で示しています。
+- 相対化は固定小数点のまま行います（`Omni.Logical.Position3.TryDifference` → `Omni.Logical.RenderPose.TryGetRelative`）。固定Q95.32（128bit）なので、最小量子は 2^-32 m（約2.33e-10 m）です。これ未満のNear値はゼロへ量子化されます。
+- `Omni.Logical.NearClipMath.TryGetLogicalViewDepth` は内積の前に除算を挟みません（`1e150` を超える巨大入力のときだけ正規化経路へ切り替えます）。したがってカメラ相対化の時点で保たれていた精度がそのまま判定へ通ります。
+- 論理原点が 1e20 m 級でも、Q95.32で表現可能なナノメートル級の相対差を固定小数点のまま保てることをNear Clipテストが固定しています。入力値は保存時に2^-32 m単位へ最近接偶数丸めされるため、判定側は量子化済み値を正本として使います。
 
 ---
 
@@ -193,7 +193,7 @@ Renderer 単位でしか効かないため部分クリップになりません�
 - GPU uniform を増やしていないので、シェーダーバリアントも定数バッファのレイアウトも変わりません。
 - Renderer ごとの Material 複製はありません（既存の単一 `MaterialPropertyBlock` 使い回しのまま）。
 - 追加される CPU 計算はカメラ 1 台あたり毎フレーム数十 flops（`cosθ_min` と、非厳密構成でのみ `map`/`unmap` を 1 往復）です。オブジェクト単位の追加計算はありません。
-- 診断用の記録は既存の `OmniCullingDebug` の辞書へ 1 エントリ増やすだけで、構造体は `readonly struct` なのでボックス化しません。
+- 診断用の記録は既存の `Omni.Logical.OmniCullingDebug` の辞書へ 1 エントリ増やすだけで、構造体は `readonly struct` なのでボックス化しません。
 
 ---
 
@@ -222,10 +222,10 @@ Tools\Invoke-OmniOpenEditorCommand.ps1 -Command run-editmode-tests
 
 | テスト | 内容 |
 |---|---|
-| `LogicalNearClipMathTests` | 符号付き距離／カメラ回転時の view depth／四隅の cos／安全 render near（**解析解 ≤ θ を 256 分割した全サンプル**で最小性を固定）／恒等領域での `Camera.nearClipPlane` との厳密一致／線形域・対数域・接続境界／N = 1m, 1mm, 1µm, 100nm, 10nm, 1nm／巨大論理原点（1e20 m）+ 1nm 相対差／不正入力／Near-Far 逆転／FOV・aspect 変更 |
-| `LogicalNearClipCullingTests` | カリング錐台の near が論理 N そのもの／**ナノ以下で切り上げが起きない**（D2 回帰）／near 平面が球ではなく平面であること（横方向にずらしても境界が動かない）／Near を跨ぐ Bounds を落とさない／完全に手前の Bounds だけ落とす／論理 Far &lt; Near でも例外を出さない |
-| `LogicalNearClipCameraStateTests` | 恒等領域で投影行列を上書きしない／非恒等で安全 near へ差し替える／同一フレームで 3 台が独立した N を持つ／`RestoreAllCameraOverrides` で完全復元／Perspective↔Orthographic 往復／ドライバ無効化で前の値が残らない／N を毎フレーム変えても 1 フレーム遅延しない |
-| `LogicalNearClipRenderTests` | **実描画**。RenderTexture へ描き、対象の有無の差分ピクセル数で判定。手前・N-eps・N+eps・奥／画面中央と上下左右端と四隅で同一境界／恒等領域外でも四隅が切られない／Near を横切るメッシュの部分描画／平行投影／カメラ回転・移動／対象の回転・拡縮／2 台のカメラが同一フレームで別の N／1µm〜1nm／Alpha Clipping・Transparent／描画後の残留なし |
+| `Omni.Logical.NearClipMathTests` | 符号付き距離／カメラ回転時の view depth／四隅の cos／安全 render near（**解析解 ≤ θ を 256 分割した全サンプル**で最小性を固定）／恒等領域での `Camera.nearClipPlane` との厳密一致／線形域・対数域・接続境界／N = 1m, 1mm, 1µm, 100nm, 10nm, 1nm／巨大論理原点（1e20 m）+ 1nm 相対差／不正入力／Near-Far 逆転／FOV・aspect 変更 |
+| `Omni.Logical.NearClipCullingTests` | カリング錐台の near が論理 N そのもの／**ナノ以下で切り上げが起きない**（D2 回帰）／near 平面が球ではなく平面であること（横方向にずらしても境界が動かない）／Near を跨ぐ Bounds を落とさない／完全に手前の Bounds だけ落とす／論理 Far &lt; Near でも例外を出さない |
+| `Omni.Logical.NearClipCameraStateTests` | 恒等領域で投影行列を上書きしない／非恒等で安全 near へ差し替える／同一フレームで 3 台が独立した N を持つ／`RestoreAllCameraOverrides` で完全復元／Perspective↔Orthographic 往復／ドライバ無効化で前の値が残らない／N を毎フレーム変えても 1 フレーム遅延しない |
+| `Omni.Logical.NearClipRenderTests` | **実描画**。RenderTexture へ描き、対象の有無の差分ピクセル数で判定。手前・N-eps・N+eps・奥／画面中央と上下左右端と四隅で同一境界／恒等領域外でも四隅が切られない／Near を横切るメッシュの部分描画／平行投影／カメラ回転・移動／対象の回転・拡縮／2 台のカメラが同一フレームで別の N／1µm〜1nm／Alpha Clipping・Transparent／描画後の残留なし |
 | `OrthoPreviewShaderProviderTests` | 平行投影プレビューシェーダーが実際にコンパイルできること（実行時生成なので C# コンパイルでも `check-generated-shader-errors` でも検出できない経路） |
 
 ### 検証結果（Unity 6000.5.9f1 / DX12 / URP 17.5.0 / Forward+ / Depth Priming Forced）
@@ -235,7 +235,7 @@ Tools\Invoke-OmniOpenEditorCommand.ps1 -Command run-editmode-tests
 | ベースライン（本変更を戻した状態） | 353 | 343 | 10 |
 | 本変更適用後 | 388 | 378 | 10 |
 
-失敗 10 件はテスト名まで両者で完全に一致します（`LogicalRenderProxyRegistryTests` 6 件・
+失敗 10 件はテスト名まで両者で完全に一致します（`Omni.Logical.RenderProxyRegistryTests` 6 件・
 `ShaderPatcherCorpusTests`・`SphereLabelRigidAnchorTests`・`UpstreamContractTests`・
 `_TempScalarBenchmark`）。いずれも本変更が触っていないファイルのテストで、**本変更による回帰は 0 件**です。
 

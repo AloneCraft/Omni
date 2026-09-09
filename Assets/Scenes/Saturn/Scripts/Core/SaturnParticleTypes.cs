@@ -27,7 +27,7 @@ namespace Omni.Saturn{
         /// <summary>自転軸を表すhash由来のpacked値です。</summary>
         public uint PackedSpinAxis;
 
-        /// <summary>自転速度（rad/秒）です。</summary>
+        /// <summary>CPU固定小数点から導出した軌道角速度（rad/mission秒）です。</summary>
         public float SpinRate;
 
         /// <summary>自転初期位相を表す符号なしQ32です。</summary>
@@ -42,7 +42,7 @@ namespace Omni.Saturn{
         /// <param name="packedOrbitKey">sectorと速度係数のpacked keyです。</param>
         /// <param name="sizeMeters">粒子サイズ（m）です。</param>
         /// <param name="packedSpinAxis">自転軸のpacked値です。</param>
-        /// <param name="spinRate">自転速度（rad/秒）です。</param>
+        /// <param name="spinRate">CPU由来の軌道角速度（rad/mission秒）です。</param>
         /// <param name="spinPhaseQ32">自転初期位相Q32です。</param>
         public SaturnParticleRecord(uint radialFractionQ32,uint phaseWithinSectorQ32,int heightFractionQ31,uint packedOrbitKey,float sizeMeters,uint packedSpinAxis,float spinRate,uint spinPhaseQ32){
             this.RadialFractionQ32=radialFractionQ32;

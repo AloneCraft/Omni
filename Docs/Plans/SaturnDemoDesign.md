@@ -37,7 +37,7 @@
 | 依頼の要求 | 実態 |
 |---|---|
 | 「決定的で、任意時刻から評価でき、Recorder で再現するシーケンサー」 | **既に存在** [C]。`GalaxyDirector.Evaluate(double)` が時刻の純関数として設計され、その理由も明文化されている（`Assets/Scenes/Galaxy/Scripts/GalaxyDirector.cs:8-23`） |
-| 「巨大座標を float カーブへ損失保存しない」 | **既に達成** [C]。`GalaxyShot` は距離を `LogicalScalarField` で保存（`Assets/Scenes/Galaxy/Scripts/GalaxyShot.cs:55-59`） |
+| 「巨大座標を float カーブへ損失保存しない」 | **既に達成** [C]。`GalaxyShot` は距離を `Omni.Logical.ScalarField` で保存（`Assets/Scenes/Galaxy/Scripts/GalaxyShot.cs:55-59`） |
 | 「ベンチマーク基盤、CSV/JSON 出力、中央値と上位パーセンタイル」 | **既に存在** [C]。`ProfilerCaptureStatistics` が Mean/Median/P95/P99（nearest-rank）、Exporter が JSON + frames CSV + markers CSV |
 | 「土星と環」 | **既に存在** [C]。環メッシュ・マテリアル・テクスチャ・内外縁の実測値・環専用カットまで実装済み |
 | 「Omni カリング」 | **存在するが、動くオブジェクトには効かない** [C]。ここが本デモの主戦場（1.3 参照） |
@@ -162,18 +162,18 @@ SequenceTime（GalaxyDirector.m_Time、Update で += Time.deltaTime）
   ↓  GalaxyShowDefinition.TryResolveShot(t) → shotIndex / elapsedInShot / normalized
 GalaxyShot（1 カットの定義）
   ↓  shot.ApplyEase(normalized) → eased
-  ↓  距離: LogicalScalar.TryMultiply(info.RadiusMeters, radii) → GalaxyMath.TryLerpDistanceLog2（log2 空間で補間）
-  ↓  方向: GalaxyMath.TryDirectionFromYawPitch(yaw, pitch) → LogicalVector3
-  ↓  合成: LogicalVector3.TryScale + LogicalPosition3.TryAdd（すべて Logical のまま）
-LogicalTransform.LocalPosition / LocalRotation へ書く（書き手はひとり）
-  ↓  LogicalTransform.SyncUnityTransform()
+  ↓  距離: Omni.Logical.Scalar.TryMultiply(info.RadiusMeters, radii) → GalaxyMath.TryLerpDistanceLog2（log2 空間で補間）
+  ↓  方向: GalaxyMath.TryDirectionFromYawPitch(yaw, pitch) → Omni.Logical.Vector3
+  ↓  合成: Omni.Logical.Vector3.TryScale + Omni.Logical.Position3.TryAdd（すべて Logical のまま）
+Omni.Logical.Transform.LocalPosition / LocalRotation へ書く（書き手はひとり）
+  ↓  Omni.Logical.Transform.SyncUnityTransform()
 Unity Transform（10,000 m 超では中立化され、正本ではなくなる）
   ↓
 【ここから描画。RenderPipelineManager.beginCameraRendering】
   ↓  ① camera.cullingMatrix を「ワープ後の見え方から逆算した実距離ボリューム」へ上書き
   ↓  ② RadialCullingSystem.ApplyShellCulling（静的 Entry のみ、forceRenderingOff）
   ↓  ③ TryCreateCameraRelativeWarpParameters（目 − ワープ中心の Logical 差分 → 仮数/指数）
-  ↓  ④ Renderer ごと: TryResolveLogicalRenderPose → LogicalPhysicalSafety.Evaluate
+  ↓  ④ Renderer ごと: TryResolveLogicalRenderPose → Omni.Logical.PhysicalSafety.Evaluate
   ↓                    → localBounds 差し替え → MaterialPropertyBlock 書き込み
   ↓  ⑤ Shader.SetGlobal*（フルスクリーンパス用の保険）
 Unity ネイティブのカリング（①の cullingMatrix と②の forceRenderingOff と④の localBounds が効く）
@@ -253,55 +253,55 @@ URP DrawRenderers
 | `Omni.Galaxy.Runtime` / `.Editor` / `.Tests` | 全 / Editor / Editor | |
 
 **Build Settings 登録シーン** [C]（`ProjectSettings/EditorBuildSettings.asset`、5 件）:
-`LogicalTransform` / `TerminalScene` / `OasisScene` / `GardenScene` / `CockpitScene`。
+`Omni.Logical.Transform` / `TerminalScene` / `OasisScene` / `GardenScene` / `CockpitScene`。
 **Galaxy も Scale も未登録**です。だから `OmniPerformancePlayerBuilder` が `BuildPlayerOptions.scenes` を明示指定します。
 
 ### 4.2 論理座標基盤 [C]
 
-**精度**（`Assets/Omni/Runtime/Core/LogicalPrecision.Generated.cs`、Project Settings > Omni から自動生成・手編集禁止）
+**精度**（`Assets/Omni/Runtime/Logical/Precision.cs`に固定。Project Settingsやコード生成は使用しない）
 
 | 定数 | 値 |
 |---|---|
-| `TotalBits` | **384** |
-| `FractionalBits` | **173**（位置・Scale） |
-| `RotationFractionalBits` | **382**（回転） |
-| `IntegerBits` | **210** |
-| `LimbCount` | **6** |
+| `TotalBits` | **128** |
+| `FractionalBits` | **32**（位置・Scale） |
+| `RotationFractionalBits` | **126**（回転） |
+| `IntegerBits` | **95**（符号bitを除く） |
+| `LimbCount` | **2** |
 
-→ 表現範囲は約 ±1.6e63 m、分解能は約 8.4e-53 m。
+→ 表現範囲は約 ±3.96e28 m、分解能は約 2.33e-10 m。
 **土星系（約 1e12 m）からリング粒子（約 1e-2 m）まで、1 つのスケールに余裕で収まります。**
 
-**`LogicalTransform`**（`Assets/Omni/Runtime/LogicalTransform.cs`、1,804 行）[C]
+**`Omni.Logical.Transform`**（`Assets/Omni/Runtime/Omni.Logical.Transform.cs`、1,804 行）[C]
 
-- `public sealed class LogicalTransform : MonoBehaviour, ISceneViewLogicalPositionProvider, ISerializationCallbackReceiver`(`:18-19`)
-- プロパティ: `LocalPosition`(LogicalVector3, `:377`) / `LocalRotation`(LogicalQuaternion, `:387`) / `LocalScale`(LogicalVector3, `:398`)
+- `public sealed class Omni.Logical.Transform : MonoBehaviour, Omni.Logical.ISceneViewPositionProvider, ISerializationCallbackReceiver`(`:18-19`)
+- プロパティ: `LocalPosition`(Omni.Logical.Vector3, `:377`) / `LocalRotation`(Omni.Logical.Quaternion, `:387`) / `LocalScale`(Omni.Logical.Vector3, `:398`)
 - World API: `TryGetWorldLogical`(`:467`) / `TryGetWorldLogicalTrs`(`:484`) / **`TryGetWorldLogicalAffine`**(`:497`、回転・非一様 Scale・Shear を含む基底。毎フレーム描画が使う本命) / `SetWorldLogical`(`:509`) / `TranslateWorldLogical`(`:567`)
 - 同期: **`SyncUnityTransform()`**(`:634`) が論理値 → Unity Transform の唯一の正当な書き手
 - シリアライズ: `[SerializeField] private ulong[] m_PositionX/Y/Z, m_RotationX/Y/Z/W, m_ScaleX/Y/Z`（**10 本**、`:48-57`）。YAML では 96 文字の hex ブロブ
-- 階層規則: **祖先に `LogicalTransform` があるなら、それは必ず直接の親**（`Assets/Omni/Runtime/LogicalTransformHierarchy.cs:39-71`）。`LogicalTransform → 素の Transform → LogicalTransform` のサンドイッチは禁止
+- 階層規則: **祖先に `Omni.Logical.Transform` があるなら、それは必ず直接の親**（`Assets/Omni/Runtime/Omni.Logical.TransformHierarchy.cs:39-71`）。`Omni.Logical.Transform → 素の Transform → Omni.Logical.Transform` のサンドイッチは禁止
 - キャッシュ: core（位置・回転・基底）と scale の 2 段メモ化。Scale 分解（Gram-Schmidt）は**要求した呼び出しだけが払う**
 - **単一書き手の不変条件**: `CheckSingleWriterInvariant`(`:822-842`)。`WarnIfConflictingWriterPresent`(`:1199-1235`) が **CinemachineBrain / CinemachineCamera・CharacterController・非 kinematic Rigidbody** の同居を `LogError`
 
-**`LogicalScalarField`**（`Assets/Omni/Runtime/Core/LogicalScalarField.cs`）[C]
-`[Serializable] struct` + `ISerializationCallbackReceiver`。`ulong[] m_Limbs` にパックし `LogicalScalar` と暗黙変換。
+**`Omni.Logical.ScalarField`**（`Assets/Omni/Runtime/Core/Omni.Logical.ScalarField.cs`）[C]
+`[Serializable] struct` + `ISerializationCallbackReceiver`。`ulong[] m_Limbs` にパックし `Omni.Logical.Scalar` と暗黙変換。
 `FromString(string)` で任意精度 10 進文字列から構築。**Inspector に高精度値を出す唯一の型**です。
 `RadialCamera.nearClip/farClip`、`GalaxyShot` の距離がこれを使っています。
-なお **`LogicalPosition3Field` という型は存在しません** [C]。3 成分が要る箇所は `LogicalScalarField` を 3 本並べます（`GalaxyShot.cs:57-59`）。
+なお **`LogicalPosition3Field` という型は存在しません** [C]。3 成分が要る箇所は `Omni.Logical.ScalarField` を 3 本並べます（`GalaxyShot.cs:57-59`）。
 
 **Burst 互換性は部分的です** [C]（共通コア設計の最重要制約）
 
 | 分類 | 内容 |
 |---|---|
 | **limb 演算のみ（BigInteger 不使用）** | `TryAdd` / `TrySubtract` / `TryMultiply` / `TryReciprocal` / `TrySqrt` / `TryReciprocalSqrt` / `TryScaleByPowerOfTwo` / 比較演算子 |
-| **`System.Numerics.BigInteger` 使用（ヒープ確保・Burst 不可）** | `LogicalScalar.TryLerpLog2` / `TryLerpRaw` / `ToString` / `TryParse`（計 70 箇所）、`RadialDistanceBounds` の平方根境界ケース（15 箇所）、`LogicalPrecisionRequirement`（23 箇所） |
+| **managed境界（文字列割当あり）** | `ToString`。`TryParse`は固定長wordとstackallocで処理し、Runtimeに`BigInteger`は持ち込まない |
 
-`LogicalIntRaw.ToLimbArray()` は `ulong[]` を確保します。無割り当て版は `TryCopyTo(ulong[])` です。
+`Omni.Logical.IntRaw.ToLimbArray()` は `ulong[]` を確保します。無割り当て版は `TryCopyTo(ulong[])` です。
 
-**`TryLerpLog2` の方式** [C]（`LogicalScalar.cs:379-440`）:
+**`TryLerpLog2` の方式** [C]（`Omni.Logical.Scalar.cs:379-440`）:
 `exp2`/`log2` の超越関数近似を使わず、**t の 2 進展開による幾何平均の二分法**。
 `guardBits = FractionalBits + 8 = 181` のガードを持ち、端点は raw までビット一致。
 反復回数は t の最下位立ちビット依存（最大 173 回）。
-テストで `100→10000` の t=0.5 が `1000` とビット一致することが確認済み（`Assets/Omni/Editor/Manager/Tests/LogicalScalarTests.cs:104-142`）。
+テストで `100→10000` の t=0.5 が `1000` とビット一致することが確認済み（`Assets/Omni/Editor/Manager/Tests/Omni.Logical.ScalarTests.cs:104-142`）。
 
 ### 4.3 描画とカリング [C]
 
@@ -317,14 +317,14 @@ Camera.onPreCull                           += OnCameraPreCull;  // Built-in RP �
 `Assets/Omni/` に `ScriptableRendererFeature` / `ScriptableRenderPass` の実装はありません [C]。
 
 **Play モード（Game View）で動作します** [C]。Scene View 専用ではありません。
-必要なのは `Camera` + `RadialCamera`（enabled）+ 透視投影。Logical 座標で動かすならカメラにも `LogicalTransform`。
+必要なのは `Camera` + `RadialCamera`（enabled）+ 透視投影。Logical 座標で動かすならカメラにも `Omni.Logical.Transform`。
 Radial 対応マテリアルを持つ Renderer は自動収集されるのでマーカー不要（`RefreshTargets`, `:634`）。
 
-**高精度 → float に落ちる唯一の地点** [C]（`Assets/Omni/Runtime/Render/RadialTransform.cs:247-256`）:
+**高精度 → float に落ちる唯一の地点** [C]（`Assets/Omni/Runtime/Render/Omni.Rendering.Radial.DrawTransform.cs:247-256`）:
 
 ```csharp
-private static bool TryScaleToFloat(in LogicalScalar value, int exponent, out float scaled)
-    => LogicalScalar.TryScaleByPowerOfTwo(value, -exponent, out var normalized)  // 厳密なビットシフト
+private static bool TryScaleToFloat(in Omni.Logical.Scalar value, int exponent, out float scaled)
+    => Omni.Logical.Scalar.TryScaleByPowerOfTwo(value, -exponent, out var normalized)  // 厳密なビットシフト
        && normalized.TryToFloat(out scaled);                                      // ここで初めて float
 ```
 
@@ -355,11 +355,11 @@ Renderer ごとに MPB で配る `WriteWarpParameters`(`:2367`) / `WriteRadialTr
 **数値安全弁** [C]: `MaxSafeCullingFarNearRatio = 2^20`。超えると射影行列の `m22` が -1.0f に潰れ、
 "Screen position out of view frustum" が毎フレーム出ます（実機確認済みと記録あり）。
 
-**10,000 m 境界** [C]（`Assets/Omni/Runtime/Render/LogicalPhysicalSafety.cs:58`、`DefaultLimit = 10000.0f`）
+**10,000 m 境界** [C]（`Assets/Omni/Runtime/Render/Omni.Logical.PhysicalSafety.cs:58`、`DefaultLimit = 10000.0f`）
 
 | しきい値 | 効果 |
 |---|---|
-| `LogicalPhysicalSafety.Limit`（10,000 m） | Transform が正本でなくなる。`localBounds` がカメラを包む有限の箱へ差し替わる（`LogicalRenderProxyRegistry.cs:466-515`）。**Radial 対応マテリアルでないと `forceRenderingOff` で消える**（`:224-234`） |
+| `Omni.Logical.PhysicalSafety.Limit`（10,000 m） | Transform が正本でなくなる。`localBounds` がカメラを包む有限の箱へ差し替わる（`Omni.Logical.RenderProxyRegistry.cs:466-515`）。**Radial 対応マテリアルでないと `forceRenderingOff` で消える**（`:224-234`） |
 | `WorldPoseNativeLimit`（1e18 m） | `localPosition = zero` / `localScale = one` の完全な中立プレースホルダになる |
 
 **土星系（約 1e12 m）は前者の領域に全て入り、後者には届きません。**
@@ -413,14 +413,14 @@ P95 ≤ **16.67 ms** / Max ≤ **33.3 ms**、CPU・GPU 両方、Quality `"PC Hig
 前回チャットでは「既存の Cinemachine 未対応のため、カメラ制御はスクリプトで実装」とされていました。
 **Cinemachine 3.1.6 は導入済みです。** 正確には次のとおりです。
 
-> **Cinemachine と LogicalTransform は併用できません**
+> **Cinemachine と Omni.Logical.Transform は併用できません**
 > （`Assets/Scenes/Galaxy/Editor/GalaxySceneBuilder.cs:342-343` に明記。
-> 「LogicalTransform は Transform の唯一の書き手である必要があります」）
+> 「Omni.Logical.Transform は Transform の唯一の書き手である必要があります」）
 
 裏付け [C]:
-- `LogicalTransform.WarnIfConflictingWriterPresent`(`:1199-1235`) が CinemachineBrain / CinemachineCamera の同居を `LogError`（型ではなく文字列で検出、`:1187-1191`）
+- `Omni.Logical.Transform.WarnIfConflictingWriterPresent`(`:1199-1235`) が CinemachineBrain / CinemachineCamera の同居を `LogError`（型ではなく文字列で検出、`:1187-1191`）
 - `Omni.Galaxy.Runtime.asmdef` は Cinemachine を参照していない
-- `DemoPlanetCameraTourBuilder.cs:171-179` は Cinemachine を使うために **MainCamera から `LogicalTransform` を削除**している
+- `DemoPlanetCameraTourBuilder.cs:171-179` は Cinemachine を使うために **MainCamera から `Omni.Logical.Transform` を削除**している
 
 → **Saturn でも Cinemachine は使えません。** これは「パッケージが無い」ではなく「アーキテクチャ上の排他」です。
 
@@ -439,12 +439,12 @@ P95 ≤ **16.67 ms** / Max ≤ **33.3 ms**、CPU・GPU 両方、Quality `"PC Hig
 依頼では「ScaleLevel を反映する」「ScaleLevel の決定方法」「ScaleLevel 切り替え」が繰り返し登場しますが、
 `scalelevel` / `scale_level` / `LevelOfScale` の grep は **0 件**です。
 
-Omni は離散的なスケール階層を持たず、**連続的な対数圧縮 + 384 bit 固定小数点**で実現しています。
+Omni は離散的なスケール階層を持たず、**連続的な対数圧縮 + 128bit固定Q95.32**で実現しています。
 対応する概念は 3 種類の log2 量です [C]。
 
 | 名前 | 場所 | 意味 |
 |---|---|---|
-| `RelativePositionExponent` / `BasisExponent` | `RadialTransform.cs:14,17`（float） | **オブジェクトごと**の 2 進指数。値の最上位ビット位置そのもの |
+| `RelativePositionExponent` / `BasisExponent` | `Omni.Rendering.Radial.DrawTransform.cs:14,17`（float） | **オブジェクトごと**の 2 進指数。値の最上位ビット位置そのもの |
 | `EyeRelativeExponent` | `RadialGlobalRenderSystem.cs:1621` | 目 − ワープ中心の Logical 差分の指数 |
 | `Log2ViewScale` | 同 `:1619` | View Scale M = `Camera.nearClipPlane / RadialCamera.nearClip` の log2 |
 
@@ -475,7 +475,7 @@ Omni は離散的なスケール階層を持たず、**連続的な対数圧縮 
 設計時点で次が未コミットです。
 
 - **未追跡（`??`）**: `Assets/Omni/Runtime/Diagnostics/`、`Assets/Omni/Editor/Manager/Performance/`、対応テスト 4 本
-- **変更（`M`）**: `RadialCullingSystem.cs` / `RadialGlobalRenderSystem.cs` / `LogicalTransform.cs` / `LogicalRenderPose.cs` / `GalaxyDirector.cs` / `GalaxyBodyRegistry.cs` / `AssemblyInfo.cs`（いずれも ProfilerMarker 計装の追加）
+- **変更（`M`）**: `RadialCullingSystem.cs` / `RadialGlobalRenderSystem.cs` / `Omni.Logical.Transform.cs` / `Omni.Logical.RenderPose.cs` / `GalaxyDirector.cs` / `GalaxyBodyRegistry.cs` / `AssemblyInfo.cs`（いずれも ProfilerMarker 計装の追加）
 - `GalaxyStillCapture.cs`（`LogicalPoseScope` によるバグ修正）、`Galaxy.unity`（**撮影の副作用**：島 6 個の `m_IsActive` と回転 raw limb 3 件）
 
 → **Phase 0 でこの一式をコミットしてから着手してください。**未コミットのまま進めると、回帰の基準が取れません。
@@ -488,8 +488,8 @@ Omni は離散的なスケール階層を持たず、**連続的な対数圧縮 
 
 | # | 要素 | 分類 | 対象 | 根拠・方針 |
 |---|---|---|---|---|
-| 1 | **シーケンサー** | **EXTEND** | `GalaxyDirector` / `GalaxyShowDefinition` / `GalaxyShot` | 時刻の純関数・`LogicalScalarField` 保存・キャプション同居は要求を既に満たす。カメラ軌道表現だけが不足（13 章） |
-| 2 | **LogicalTransform 制御** | **REUSE** | `LogicalTransform`（`Assets/Omni/Runtime/LogicalTransform.cs`） | 変更しない。単一書き手の規約に従う側が合わせる |
+| 1 | **シーケンサー** | **EXTEND** | `GalaxyDirector` / `GalaxyShowDefinition` / `GalaxyShot` | 時刻の純関数・`Omni.Logical.ScalarField` 保存・キャプション同居は要求を既に満たす。カメラ軌道表現だけが不足（13 章） |
+| 2 | **Omni.Logical.Transform 制御** | **REUSE** | `Omni.Logical.Transform`（`Assets/Omni/Runtime/Omni.Logical.Transform.cs`） | 変更しない。単一書き手の規約に従う側が合わせる |
 | 3 | **Camera 制御** | **EXTEND** | `GalaxyDirector.ApplyCamera`(`:203-258`) | 球面座標カットは REUSE。自由 Logical パスのカット種別を追加 |
 | 4 | **Mission Time / デモ時間** | **新規（既存契約の上に）** | — | `SequenceTime` は既存。`MissionSimulationTime` を新設し、写像も純関数にする（14 章） |
 | 5 | **軌道計算** | **新規** | — | Galaxy には自転（`ApplySpin`）しかなく公転が無い。共通コアへ新設（15 章） |
@@ -513,7 +513,7 @@ Omni は離散的なスケール階層を持たず、**連続的な対数圧縮 
 | 軌道計算・粒子生成・決定論的乱数 | 粒子の**見た目**（Mesh / Material Variant） |
 | `MissionSimulationTime` の写像 | 各章の時刻配分 |
 | イージング・補間の純関数 | ショット定義の中身 |
-| 高精度 → float の正規化（既存 `RadialTransform`） | — |
+| 高精度 → float の正規化（既存 `Omni.Rendering.Radial.DrawTransform`） | — |
 
 **明示的に共通化しないもの** [D]:
 - **シーン生成器**（`GalaxySceneBuilder` と `SaturnSceneBuilder`）— 生成するヒエラルキーが全く違い、共通化すると分岐だらけの巨大クラスになる。共有するのは `EnsureFolder` 等の小物のみ
@@ -530,9 +530,9 @@ Omni は離散的なスケール階層を持たず、**連続的な対数圧縮 
 | 「DOTS で大量描画」 | **BRG + Burst Jobs**（Entities 非導入） | Entities 未導入 [C]。Entities Graphics は独自カリングを持ち、Omni カリングと二重処理になる。BRG は Core Engine API で Entities 不要 |
 | 「ScaleLevel を反映」 | `RelativePositionExponent` / `EyeRelativeExponent` / `Log2ViewScale` の 3 量を正しく扱う | ScaleLevel は存在しない [C]（5.3） |
 | 「MonoBehaviour 用カリング数学と DOTS 用を二重実装しない」 | **既存 `RadialCullingSystem` から数学を抽出**し、両 Adapter が使う | 既存が先にある。新規側だけ作ると既存が取り残される |
-| 「Timeline / シーケンサーに LogicalTransform を正式対応させる」 | **Galaxy の自作シーケンサーを拡張**。Timeline は使わない | 標準トラックは単一書き手と衝突、カスタムは前例ゼロ [C]（5.2） |
+| 「Timeline / シーケンサーに Omni.Logical.Transform を正式対応させる」 | **Galaxy の自作シーケンサーを拡張**。Timeline は使わない | 標準トラックは単一書き手と衝突、カスタムは前例ゼロ [C]（5.2） |
 | 「土星の表面」 | **雲頂すれすれの飛行**（固体表面として扱わない） | 依頼自身が指定 |
-| 「Culling On/Off で可視結果が一致することを検証」 | **Omni カリング On と全カリング Off** の 2 状態でスクリーンショット差分 | `OmniCullingDebug.DisableCulling` が既に存在 [C] |
+| 「Culling On/Off で可視結果が一致することを検証」 | **Omni カリング On と全カリング Off** の 2 状態でスクリーンショット差分 | `Omni.Logical.OmniCullingDebug.DisableCulling` が既に存在 [C] |
 | 「負荷 Preset の粒子数」 | **設計書には逆算式と計測手順のみ**。具体数は Phase 4 の実測で確定 | ユーザー確定事項 |
 
 ---
@@ -603,16 +603,16 @@ Omni は離散的なスケール階層を持たず、**連続的な対数圧縮 
 - **Streaming**: セルの生成・破棄・再利用を含む実運用性能を比較する
 - 両者を同じ表に混ぜず、**別のレポートとして出力する**（20 章）
 
-### 8.5 Burst 化 vs `LogicalScalar` の BigInteger 依存
+### 8.5 Burst 化 vs `Omni.Logical.Scalar` の BigInteger 依存
 
 **対立**: カリング数学を Burst 化したいが、`RadialDistanceBounds` は平方根の境界ケースで `System.Numerics.BigInteger` を使います [C]（15 箇所）。
-`LogicalScalar.TryLerpLog2` も BigInteger 依存で Burst 不可です。
+`Omni.Logical.Scalar.TryLerpLog2` も BigInteger 依存で Burst 不可です。
 
-**判断 [D]**: **粒子ごとのホットループでは `LogicalScalar` を使わない。**
+**判断 [D]**: **粒子ごとのホットループでは `Omni.Logical.Scalar` を使わない。**
 
 - 粒子の位置は「土星中心からの軌道要素（`double`）」で持ち、カメラ − 土星の Logical 差分は**フレームに 1 回だけ**高精度で計算する（17 章・18 章）
 - ホットループは `double` / `float` と `Unity.Mathematics` のみで構成し、Burst 互換にする
-- **`LogicalScalar` を使うのはフレームあたり数回の「アンカー計算」だけ**（Burst 外）
+- **`Omni.Logical.Scalar` を使うのはフレームあたり数回の「アンカー計算」だけ**（Burst 外）
 - **[A] ASSUMPTION**: この分離で精度が足りることは 17.2 で数値的に示しますが、実測での確認は Phase 3 で行います
 
 ---
@@ -692,7 +692,7 @@ Assets/Scenes/Saturn/
 | 観点 | A: Entities Graphics | **B: BRG + Burst（採用）** | C: RenderMeshIndirect | D: 近距離 BRG + 遠距離 GPU |
 |---|---|---|---|---|
 | パッケージ追加 | entities + entities.graphics | **なし** | なし | なし |
-| LogicalTransform の保存場所 | Entity Component | **NativeArray（軌道要素）** | 同左 | 同左 |
+| Omni.Logical.Transform の保存場所 | Entity Component | **NativeArray（軌道要素）** | 同左 | 同左 |
 | Camera Relative Render Pose の生成場所 | Entities Graphics 内部 | **自前の Burst Job** | 自前 | 自前 |
 | Omni カリングの挿入位置 | 困難（内部カリングと二重） | **`OnPerformCulling`** | GPU 側 | BRG 側のみ |
 | カリング効果の計測 | 切り分け困難 | **直接カウント可能** | 困難 | 近距離のみ |
@@ -712,7 +712,7 @@ Assets/Scenes/Saturn/
 
 | 観点 | Timeline カスタムトラック | **Galaxy 方式の拡張（採用）** | Saturn 専用に新規 |
 |---|---|---|---|
-| 高精度値の保存 | 自前で `LogicalScalarField` を持てば可 | **既に達成** | 可 |
+| 高精度値の保存 | 自前で `Omni.Logical.ScalarField` を持てば可 | **既に達成** | 可 |
 | 単一書き手との整合 | 標準トラック併用時に衝突 | **既に整合** | 可 |
 | 任意時刻評価 | 可 | **既に達成**（`TryResolveShot`） | 可 |
 | Recorder 決定性 | 可 | **既に達成** | 可 |
@@ -789,16 +789,16 @@ SaturnRingRenderer（新規・BRG）                                  ← ⓔ �
 ```
 [Update]
   ① ユーザースクリプトの Update()
-       GalaxyDirector.Update() → Evaluate(t) → LogicalTransform へ書く → SyncUnityTransform()
-       （LogicalTransform の world 解決はここでは走らない。pull 型でメモ化される）
+       GalaxyDirector.Update() → Evaluate(t) → Omni.Logical.Transform へ書く → SyncUnityTransform()
+       （Omni.Logical.Transform の world 解決はここでは走らない。pull 型でメモ化される）
 
 [LateUpdate]
-  ② LogicalTransform.DirectRemovalFallbackDispatcher.LateUpdate()（後始末のみ、通常は空振り）
+  ② Omni.Logical.Transform.DirectRemovalFallbackDispatcher.LateUpdate()（後始末のみ、通常は空振り）
 
 [Rendering: URP がカメラを 1 台ずつ処理]
   ③ RenderPipelineManager.beginCameraRendering
        → RadialGlobalRenderSystem.OnBeginCameraRenderingCore   (:1040)
-         a. OmniCullingDebug.BeginFrame / 各種 Restore          (:1045-1048)
+         a. Omni.Logical.OmniCullingDebug.BeginFrame / 各種 Restore          (:1045-1048)
          b. Preview / Reflection カメラは早期 return            (:1049-1054)
          c. ワープ元解決（Owner → Registry → SceneViewProvider）(:1062-1075)
          d. identity 判定                                       (:1093)
@@ -808,7 +808,7 @@ SaturnRingRenderer（新規・BRG）                                  ← ⓔ �
          h. RefreshTargets（dirty 時のみ、全 Renderer 走査）     (:1243-1246)
          j. WriteGlobalWarpParameters（Shader.SetGlobal*）      (:1265-1268)
          k. Renderer ごと: TryResolveLogicalRenderPose          (:1310)  ← world 解決が実際に走る
-                           LogicalRenderProxyRegistry.TryPrepare (:1312)  ← localBounds 上書き
+                           Omni.Logical.RenderProxyRegistry.TryPrepare (:1312)  ← localBounds 上書き
                            MPB 書き込み                          (:1319-1339)
   ④ URP: camera.TryGetCullingParameters → context.Cull
   ⑤ URP: DrawRenderers
@@ -825,7 +825,7 @@ SaturnRingRenderer（新規・BRG）                                  ← ⓔ �
 |---|---|---|
 | 1 | SequenceTime 評価 | `SaturnDirector.Update()`（積算 1 行） |
 | 2 | MissionSimulationTime 決定 | `SaturnDirector.Evaluate()` 冒頭（純関数） |
-| 3 | LogicalTransform Sequence 評価 | 同 `Evaluate()` 内 |
+| 3 | Omni.Logical.Transform Sequence 評価 | 同 `Evaluate()` 内 |
 | 4 | 惑星・衛星・探査機・リング軌道評価 | 同 `Evaluate()` 内（リング粒子は**ここでは評価しない**） |
 | 5 | 親子 Logical Transform 解決 | **pull 型**。③k の `TryResolveLogicalRenderPose` で必要時に解決 |
 | 6 | Camera Logical Pose 確定 | 同 `Evaluate()` 内 → `SyncUnityTransform()` |
@@ -844,7 +844,7 @@ BRG 経路は既存の `beginCameraRendering` の**後**に働きます。
 
 ---
 
-## 13. LogicalTransform 対応シーケンサー
+## 13. Omni.Logical.Transform 対応シーケンサー
 
 ### 13.1 現状の到達点と不足 [C]
 
@@ -852,12 +852,12 @@ BRG 経路は既存の `beginCameraRendering` の**後**に働きます。
 
 | 要求 | 実装 |
 |---|---|
-| 高精度位置の損失なし保存 | `GalaxyShot` の `LogicalScalarField` × 5（`GalaxyShot.cs:55-59`） |
+| 高精度位置の損失なし保存 | `GalaxyShot` の `Omni.Logical.ScalarField` × 5（`GalaxyShot.cs:55-59`） |
 | 任意時刻から評価可能 | `GalaxyShowDefinition.TryResolveShot(double)`（`:72-108`） |
 | フレームレート非依存・Recorder 決定的 | `GalaxyDirector.Evaluate` が時刻の純関数（`:160-198`） |
 | シーク | `SeekAndEvaluate(double)`（`:130-136`、効果音抑止付き） |
 | Ease | `GalaxyEaseKind` 3 種 + `ApplyEase`（`GalaxyShot.cs:160-170`） |
-| Scale の対数補間 | `GalaxyMath.TryLerpDistanceLog2` → `LogicalScalar.TryLerpLog2` |
+| Scale の対数補間 | `GalaxyMath.TryLerpDistanceLog2` → `Omni.Logical.Scalar.TryLerpLog2` |
 | Editor プレビュー | `GalaxyStillCapture` + `LogicalPoseScope`（raw limb 非破壊） |
 | Undo/Redo・Scene 保存で値が変わらない | `LogicalPoseScope` が `CaptureRawLocalPose`/`RestoreRawLocalPose` で最下位ビットまで保持 |
 
@@ -885,7 +885,7 @@ BRG 経路は既存の `beginCameraRendering` の**後**に働きます。
 |---|---|---|
 | `SaturnShotKind` | enum | `OrbitAroundTarget` / `FreePath` / `FollowSpacecraft` / `CullingCompare` |
 | `SaturnShot` | `[Serializable] struct` + `ISerializationCallbackReceiver` | 1 カット。共通フィールド + 種別ごとのフィールド |
-| `SaturnKeyframe` | `[Serializable] struct` | 自由パスの 1 キーフレーム。位置は `LogicalScalarField` × 3 |
+| `SaturnKeyframe` | `[Serializable] struct` | 自由パスの 1 キーフレーム。位置は `Omni.Logical.ScalarField` × 3 |
 | `SaturnShowDefinition` | `ScriptableObject` | ショット列。`TryResolveShot` は `GalaxyShowDefinition` と同じ契約 |
 | `SaturnDirector` | `MonoBehaviour` | `Evaluate(double)` が時刻の純関数 |
 | `SaturnCameraPath` | `static class`（純関数） | キーフレーム列 + t → Logical 姿勢 |
@@ -896,16 +896,16 @@ BRG 経路は既存の `beginCameraRendering` の**後**に働きます。
 
 | 対象 | 方式 | 理由 |
 |---|---|---|
-| **Logical Position（自由パス）** | セグメントごとに**高精度な基準点（アンカー）を持ち、そこからの相対を double で Catmull-Rom 補間** | 巨大絶対座標を毎回 384 bit で補間するのは高コスト。アンカー相対なら double で十分（13.4 で数値的に示す） |
+| **Logical Position（自由パス）** | セグメントごとに**高精度な基準点（アンカー）を持ち、そこからの相対を double で Catmull-Rom 補間** | 巨大絶対座標を毎回128bit固定小数点で補間するより、アンカー相対ならdoubleで十分（13.4で数値的に示す） |
 | **Logical Position（軌道上）** | **解析的に軌道要素から求める**（補間しない） | 途中再生でも破綻しない。依頼の必須条件「任意時刻から評価可能」「前フレームからの積算だけに依存しない」を構造的に満たす |
 | **距離（注視点からの寄り引き）** | **log2 空間で補間**（既存 `TryLerpDistanceLog2`） | 桁が動くため。既存で実証済み |
-| **Rotation** | Slerp（`LogicalQuaternion` は正規化を保証） | 角度は float で十分（回転は無次元） |
+| **Rotation** | Slerp（`Omni.Logical.Quaternion` は正規化を保証） | 角度は float で十分（回転は無次元） |
 | **Scale** | **log2 空間で補間** | 桁が動くため |
 | **FOV** | 線形（float） | 無次元かつ狭い範囲 |
 
 **アンカーの取り方** [D]: セグメント（連続するキーフレーム 2 点）ごとに、始点の Logical 位置をアンカーとする。
 補間はアンカーからの相対ベクトル（double3）で行い、最後にアンカーへ Logical で足し戻す。
-これは既存の `LogicalMove.cs:22-25` が採っている「基準値を一度だけ読み、以後そこからのみ再計算する（read-modify-write による正本劣化を避ける）」という作法と同じ思想です [C]。
+これは既存の `Omni.Logical.Move.cs:22-25` が採っている「基準値を一度だけ読み、以後そこからのみ再計算する（read-modify-write による正本劣化を避ける）」という作法と同じ思想です [C]。
 
 ### 13.4 アンカー相対を double で扱う精度の根拠 [D]
 
@@ -940,11 +940,11 @@ BRG 経路は既存の `beginCameraRendering` の**後**に働きます。
 
 | 対象 | 指定方法 | 姿勢の供給 |
 |---|---|---|
-| 個別オブジェクト（土星・衛星・探査機・カメラ） | `SaturnBodyId` | `LogicalTransform` へ書く（単一書き手） |
+| 個別オブジェクト（土星・衛星・探査機・カメラ） | `SaturnBodyId` | `Omni.Logical.Transform` へ書く（単一書き手） |
 | リング粒子（大量） | セル ID + 粒子インデックス | **Transform を持たない**。BRG の per-instance データとして直接生成 |
 
 依頼が示した `Sequence Evaluator → LogicalPoseCommand → Adapter` の構造は、
-**個別オブジェクトについてはそのまま採用します**（`SaturnDirector` が `LogicalTransform` へ書く）。
+**個別オブジェクトについてはそのまま採用します**（`SaturnDirector` が `Omni.Logical.Transform` へ書く）。
 リング粒子は Transform を持たないため、この経路を通りません。
 
 ---
@@ -985,7 +985,7 @@ Mission 全体は打上げから約 7 年（Cassini の実績 6 年 9 ヶ月に�
 
 - **Reason**: 時間の桁が 10 分 〜 7 年（約 3.7e5 倍）動くため、線形写像では Ch3 が支配的になり Ch1 が潰れます
 - 区分の端点で連続、各区分内で単調増加 → **全体で単調**
-- `log2` / `exp2` は `double` の標準関数で足ります（`LogicalScalar.TryLerpLog2` は不要）。時間は 384 bit の精度を要しません
+- `log2` / `exp2` は `double` の標準関数で足ります（`Omni.Logical.Scalar.TryLerpLog2` は不要）。時間は128bit固定小数点の精度を要しません
 
 **[D] 時刻の型**: `MissionSimulationTime` は **`double`（単位: 秒）** とします。
 7 年 ≈ 2.2e8 秒。double の分解能は 2.2e8 / 4.5e15 ≈ **5e-8 秒**。十分です。
@@ -1038,13 +1038,13 @@ Assets/Scenes/Saturn/Scripts/Core/     ← すべて Unity 非依存の純粋計
 
 ホットループ（粒子ごと）で守るルール:
 
-- `LogicalScalar` / `LogicalVector3` / `LogicalPosition3` を**使わない**（BigInteger 依存を避ける、8.5 参照）
+- `Omni.Logical.Scalar` / `Omni.Logical.Vector3` / `Omni.Logical.Position3` を**使わない**（BigInteger 依存を避ける、8.5 参照）
 - `double` / `float` / `Unity.Mathematics` の型のみ
 - GC 確保なし、LINQ なし、managed interface なし、virtual dispatch なし、`UnityEngine.Object` 参照なし
 - `NativeArray<T>` / `NativeSlice<T>` で入出力
 
 **フレームに 1 回だけ払う高精度計算**（Burst 外）:
-- カメラ − 土星中心の Logical 差分（`LogicalPosition3.TryDifference`）
+- カメラ − 土星中心の Logical 差分（`Omni.Logical.Position3.TryDifference`）
 - その差分を土星ローカル座標系の `double3` へ落とす
 - 各衛星・探査機の Logical 位置
 
@@ -1189,8 +1189,8 @@ BRG の `OnPerformCulling` には `BatchCullingContext.cullingPlanes` が渡さ�
 
 **Decision** [D]: 粒子は **Logical 座標を持たず、所属セルからの相対な軌道要素**で持つ。
 
-**Reason**: `LogicalPosition3` は 3 × 48 = 144 バイト。100 万粒子で 144 MB になり非現実的です。
-また `LogicalScalar` の演算は BigInteger 経路を含み Burst 化できません（8.5）。
+**Reason**: `Omni.Logical.Position3` は 3 × 48 = 144 バイト。100 万粒子で 144 MB になり非現実的です。
+また `Omni.Logical.Scalar` の演算は BigInteger 経路を含み Burst 化できません（8.5）。
 
 | フィールド | 型 | バイト | 内容 |
 |---|---|---|---|
@@ -1402,9 +1402,9 @@ Phase 2 の最初にこれを確認してください。
 
 ```
 【フレーム 1 回・Burst 外】
-  カメラ − 土星中心の Logical 差分       LogicalPosition3.TryDifference
+  カメラ − 土星中心の Logical 差分       Omni.Logical.Position3.TryDifference
   → 土星ローカル座標系でのカメラ位置 double3
-  → 論理 near / far のしきい値（LogicalNearClipMath 由来）
+  → 論理 near / far のしきい値（Omni.Logical.NearClipMath 由来）
 
 【第 1 段: セル単位・Burst Job】
   各セルについて:
@@ -1467,7 +1467,7 @@ Phase 2 の最初にこれを確認してください。
 
 **[O] OPEN**: 許容しきい値の具体値は Phase 3 の実測で決めます。
 
-既存の `OmniCullingDebug.DisableCulling` [C] を Culling Off に流用します。
+既存の `Omni.Logical.OmniCullingDebug.DisableCulling` [C] を Culling Off に流用します。
 
 ### 19.6 既存 MonoBehaviour 経路への影響
 
@@ -1914,19 +1914,19 @@ MissionSimulationTime だけを進めます。
 ```
 Saturn.unity（すべて SaturnSceneBuilder が生成。手編集しない前提）
 ├─ Sun Light                [Transform, Light(Directional), UniversalAdditionalLightData]
-├─ Universe                 [Transform, LogicalTransform]        ← 論理原点
-│   ├─ Earth                [Transform, LogicalTransform, MeshFilter, MeshRenderer]
+├─ Universe                 [Transform, Omni.Logical.Transform]        ← 論理原点
+│   ├─ Earth                [Transform, Omni.Logical.Transform, MeshFilter, MeshRenderer]
 │   │   └─ Launch Site      [Transform]                          ← Ch1 用の基準点
-│   ├─ Moon                 [Transform, LogicalTransform, MeshFilter, MeshRenderer]
-│   ├─ Saturn               [Transform, LogicalTransform, MeshFilter, MeshRenderer]
+│   ├─ Moon                 [Transform, Omni.Logical.Transform, MeshFilter, MeshRenderer]
+│   ├─ Saturn               [Transform, Omni.Logical.Transform, MeshFilter, MeshRenderer]
 │   │   ├─ Ring Macro       [Transform, MeshFilter, MeshRenderer] ← 既存 GalaxyRing.asset
 │   │   └─ Ring System      [Transform, SaturnRingRenderer]       ← BRG。子オブジェクトを持たない
-│   ├─ Titan                [Transform, LogicalTransform, MeshFilter, MeshRenderer]
-│   ├─ Enceladus            [Transform, LogicalTransform, MeshFilter, MeshRenderer]
-│   └─ Spacecraft           [Transform, LogicalTransform, MeshFilter, MeshRenderer]
+│   ├─ Titan                [Transform, Omni.Logical.Transform, MeshFilter, MeshRenderer]
+│   ├─ Enceladus            [Transform, Omni.Logical.Transform, MeshFilter, MeshRenderer]
+│   └─ Spacecraft           [Transform, Omni.Logical.Transform, MeshFilter, MeshRenderer]
 ├─ Global Volume            [Transform, Volume]                   ← Saturn 専用プロファイル
 ├─ Main Camera              [Transform, Camera, UniversalAdditionalCameraData,
-│                            AudioListener, RadialCamera, LogicalTransform]
+│                            AudioListener, RadialCamera, Omni.Logical.Transform]
 ├─ Caption Canvas           [RectTransform, Canvas(ScreenSpaceOverlay), CanvasScaler,
 │   │                        SaturnCaptionController]
 │   ├─ Letterbox            [RectTransform, CanvasGroup]
@@ -1966,7 +1966,7 @@ Camera        nearClipPlane = 0.3, farClipPlane = 1000, fieldOfView = 49, 透視
 RadialCamera  mode = SmoothLinearLog, octaveStep = 1, linearRadius = 10,
               nearClip = "0.03", farClip = "1e30", autoRadialScale = true
               → View Scale M = 0.3 / 0.03 = 10
-LogicalTransform（カメラ自身の論理位置。SaturnDirector が唯一の書き手）
+Omni.Logical.Transform（カメラ自身の論理位置。SaturnDirector が唯一の書き手）
 ```
 
 **[O] OPEN**: Ch7 でリング粒子（1e-2 m）を至近で見るには、
@@ -1978,7 +1978,7 @@ LogicalTransform（カメラ自身の論理位置。SaturnDirector が唯一の�
 
 すべての天体・粒子は **Radial 対応マテリアル**である必要があります。
 10,000 m を超えると非対応マテリアルは `forceRenderingOff` で消えるためです [C]
-（`LogicalRenderProxyRegistry.cs:224-234`）。土星系は全てこの領域です。
+（`Omni.Logical.RenderProxyRegistry.cs:224-234`）。土星系は全てこの領域です。
 
 生成は Galaxy と同じ経路を使います [C]:
 `GalaxyMaterialBuilder` と同様に、URP Lit を作って `RadialMaterialConverter.ConvertMaterial` に通します。
@@ -2039,7 +2039,7 @@ LogicalTransform（カメラ自身の論理位置。SaturnDirector が唯一の�
   `UniversalRenderPipeline.SingleCameraRequest` + `RenderPipeline.SubmitRenderRequest` を使う（`:320-343`）
 - `RenderThroughPipeline` を **2 回**呼ぶ。カリング用 Bounds がカメラ位置基準で書き換わるため、
   1 回目は前フレーム位置基準になる（`:95-96`）
-- `LogicalPoseScope` で全 `LogicalTransform` の raw limb を退避・復元し、**保存済みシーンを汚さない**（`:145-237`）
+- `LogicalPoseScope` で全 `Omni.Logical.Transform` の raw limb を退避・復元し、**保存済みシーンを汚さない**（`:145-237`）
 
 ### 25.4 Editor 自動化コマンドへの登録 [D]
 
@@ -2147,7 +2147,7 @@ LogicalTransform（カメラ自身の論理位置。SaturnDirector が唯一の�
 | `Assets/Omni/Editor/Manager/Performance/OmniPerformancePlayerBuilder.cs` | シーン対応表に Saturn を追加（`:15-16, 93-106`） | 低 |
 | `Assets/_Project/Editor/OmniOpenEditorAutomation.cs` | Saturn 用コマンドの追加（25.4） | 低 |
 | `Tools/Invoke-OmniOpenEditorCommand.ps1` | 許可コマンドの追加（`build-performance` に Saturn を追加） | 低 |
-| `Assets/Omni/Runtime/LogicalTransform.cs` | **`[ExecuteAlways]` の復旧のみ**（Phase 0、5.6・29.1） | 低（ただし挙動が変わるので要確認） |
+| `Assets/Omni/Runtime/Omni.Logical.Transform.cs` | **`[ExecuteAlways]` の復旧のみ**（Phase 0、5.6・29.1） | 低（ただし挙動が変わるので要確認） |
 | `Assets/Omni/Runtime/Core/RadialDistanceBounds.cs` | 19.2 の検証結果次第。**Burst 互換なら変更なし** | 条件付き |
 | `Assets/Omni/Editor/Manager/Tests/OmniPerformanceBenchmarkRunnerTests.cs` ほか | 上記変更に対応するテスト更新 | 低 |
 
@@ -2184,7 +2184,7 @@ LogicalTransform（カメラ自身の論理位置。SaturnDirector が唯一の�
 | 型 | 責務 | やらないこと |
 |---|---|---|
 | `SaturnDirector` | 時刻の解決、カメラ姿勢の決定、字幕・音の駆動 | 粒子の位置計算（BRG 側の仕事） |
-| `SaturnBodyRegistry` | `SaturnBodyId` → `LogicalTransform` の索引 | 姿勢の決定 |
+| `SaturnBodyRegistry` | `SaturnBodyId` → `Omni.Logical.Transform` の索引 | 姿勢の決定 |
 | `SaturnRingRenderer` | BRG の生存管理、カリング Job の起動、per-instance 生成 | 軌道の数学（Core の仕事） |
 | `SaturnOrbitMath` | 軌道要素 + 時刻 → 位置 | Unity への書き込み |
 | `SaturnMissionTime` | 時刻写像、片道光時間 | 状態の保持 |
@@ -2192,13 +2192,13 @@ LogicalTransform（カメラ自身の論理位置。SaturnDirector が唯一の�
 
 ### 27.2 「書き手はひとり」の遵守 [D]
 
-`LogicalTransform` は単一書き手を不変条件とします [C]（`LogicalTransform.cs:822-842`）。
+`Omni.Logical.Transform` は単一書き手を不変条件とします [C]（`Omni.Logical.Transform.cs:822-842`）。
 
 | 対象 | 唯一の書き手 |
 |---|---|
-| Main Camera の `LogicalTransform` | `SaturnDirector` |
-| 天体・衛星・探査機の `LogicalTransform` | `SaturnDirector`（`SaturnBodyRegistry` 経由で解決した参照へ書く） |
-| リング粒子 | **`LogicalTransform` を持たない**（BRG の per-instance データのみ） |
+| Main Camera の `Omni.Logical.Transform` | `SaturnDirector` |
+| 天体・衛星・探査機の `Omni.Logical.Transform` | `SaturnDirector`（`SaturnBodyRegistry` 経由で解決した参照へ書く） |
+| リング粒子 | **`Omni.Logical.Transform` を持たない**（BRG の per-instance データのみ） |
 
 **Cinemachine は使いません** [C]（5.1）。
 
@@ -2211,7 +2211,7 @@ LogicalTransform（カメラ自身の論理位置。SaturnDirector が唯一の�
 ```
 ① SaturnDirector が SequenceTime を評価           → 純関数であることをテストで確認
 ② SaturnMissionTime が MissionSimulationTime へ写像 → 単調性・連続性をテストで確認
-③ カメラの Logical Pose が決まる                   → LogicalTransform へ書かれる
+③ カメラの Logical Pose が決まる                   → Omni.Logical.Transform へ書かれる
 ④ リングセル 1 領域が定義される                    → セル AABB が解析的に求まる
 ⑤ Seed から粒子が決定論的に生成される              → 2 回生成して bit 一致をテスト
 ⑥ BRG が粒子を描画する                            → 画面に氷塊が見える
@@ -2262,7 +2262,7 @@ LogicalTransform（カメラ自身の論理位置。SaturnDirector が唯一の�
 **前提**: なし（最初に行う）
 
 **変更対象**:
-- `Assets/Omni/Runtime/LogicalTransform.cs`（`[ExecuteAlways]` の復旧のみ）
+- `Assets/Omni/Runtime/Omni.Logical.Transform.cs`（`[ExecuteAlways]` の復旧のみ）
 
 **実装内容**:
 1. **未コミット一式をコミットする** [C]（5.6）。
@@ -2270,7 +2270,7 @@ LogicalTransform（カメラ自身の論理位置。SaturnDirector が唯一の�
    および ProfilerMarker 計装の変更 7 ファイル。
    `Galaxy.unity` の差分は**撮影の副作用**（島 6 個の `m_IsActive`、回転 raw limb 3 件）なので、
    意図した状態に戻してからコミットする
-2. **`[ExecuteAlways]` を復旧する** [C]。`LogicalTransform.cs:15` が
+2. **`[ExecuteAlways]` を復旧する** [C]。`Omni.Logical.Transform.cs:15` が
    `/// </summary>    [ExecuteAlways]` となっており属性として効いていない。
    混入元は `c5a880f`。行を分割して属性を復活させる
 3. **Galaxy デモの基準を取る**:
@@ -2306,11 +2306,11 @@ Scene View でオブジェクトをドラッグして論理値が更新される
 `SaturnShowDefinition.cs` / `SaturnDirector.cs` / `SaturnCameraPath.cs` / `SaturnBodyId.cs` /
 `SaturnBodyRegistry.cs` / `Omni.Saturn.Runtime.asmdef` / 対応テスト 4 本
 
-**再利用**: `GalaxyMath`（イージング・角度補間・フェード）、`LogicalScalar.TryLerpLog2`
+**再利用**: `GalaxyMath`（イージング・角度補間・フェード）、`Omni.Logical.Scalar.TryLerpLog2`
 
 **実装内容**:
 1. `SaturnMissionTime` の写像（14 章）
-2. `SaturnShot` / `SaturnShowDefinition`（距離は `LogicalScalarField`、13.2）
+2. `SaturnShot` / `SaturnShowDefinition`（距離は `Omni.Logical.ScalarField`、13.2）
 3. `SaturnCameraPath`（アンカー相対 double の Catmull-Rom、13.3-13.4）
 4. `SaturnDirector.Evaluate(double)` を純関数として実装
 5. **この時点ではカメラだけを動かす**。天体は静止でよい
@@ -2578,7 +2578,7 @@ Saturn 系カウンタを含む JSON が出る。可視一致検証が自動で�
 | 旧 Sequence Asset を読み込める | `GalaxyShow_{Short,Standard,Long}.asset` を**変更しない**ため自明 |
 | Migration 不要であること | `GalaxyShot` の構造を変更しないため（13.2） |
 
-### 30.3 LogicalTransform のテスト
+### 30.3 Omni.Logical.Transform のテスト
 
 依頼が挙げた項目への対応です。
 
@@ -2596,8 +2596,8 @@ Saturn 系カウンタを含む JSON が出る。可視一致検証が自動で�
 | Recorder | 同じ時刻列で 2 回撮って PNG が bit 一致 |
 | MonoBehaviour Target | `SaturnBodyRegistry` が全 `SaturnBodyId` を解決できる |
 | **Entity Target** | **該当なし** [D]。Entities を導入しないため |
-| 親子 Transform | 既存 `LogicalTransformCompositionTests` で担保 [C] |
-| float への損失変換がない | `SaturnShot` の距離が `LogicalScalarField` であることを型で保証 |
+| 親子 Transform | 既存 `Omni.Logical.TransformCompositionTests` で担保 [C] |
+| float への損失変換がない | `SaturnShot` の距離が `Omni.Logical.ScalarField` であることを型で保証 |
 
 ### 30.4 共通コアのテスト
 
@@ -2771,7 +2771,7 @@ Saturn 用に **`saturn` セクション**を JSON へ追加し、31.3 のカウ
 | 変更 | Galaxy への影響 | 確認方法 |
 |---|---|---|
 | `RadialInject.hlsl` への instancing 追加 | **あり得る**（全シェーダーに影響） | 5 シーンでマゼンタ化ゼロ + 基準画像との差分 |
-| `LogicalTransform.cs` の `[ExecuteAlways]` 復旧 | **あり得る**（Edit Mode の挙動） | 既存テスト全件 + Scene View での目視 |
+| `Omni.Logical.Transform.cs` の `[ExecuteAlways]` 復旧 | **あり得る**（Edit Mode の挙動） | 既存テスト全件 + Scene View での目視 |
 | `OmniPerformanceMarkers.cs` へのマーカー追加 | ほぼなし | 既存テスト |
 | `OmniPerformanceBenchmarkRunner.cs` のカウンタ対応 | ほぼなし | `OmniPerformanceBenchmarkRunnerTests` |
 | `ProfilerCaptureStatistics` の移動（31.4） | **あり得る**（asmdef をまたぐ） | `ProfilerCaptureStatisticsTests` |
@@ -2793,7 +2793,7 @@ Saturn 用に **`saturn` セクション**を JSON へ追加し、31.3 のカウ
 |---|---|
 | `GalaxyShot` | **構造を変更しない** → 互換 |
 | `GalaxyShowDefinition` | 同上 |
-| `Galaxy.unity` の `LogicalTransform` | 変更しない → 互換 |
+| `Galaxy.unity` の `Omni.Logical.Transform` | 変更しない → 互換 |
 | `RadialCamera.nearClip` 等 | 変更しない → 互換 |
 
 **旧 Sequence Asset の Migration は不要です** [D]。`GalaxyShot` を変更しないためです。
@@ -2969,10 +2969,10 @@ Titan / Enceladus は Ch6 の 18 秒間しか映らず、
 | 順 | ファイル | 何を確認するか |
 |---|---|---|
 | 1 | `Assets/Scenes/Galaxy/Scripts/GalaxyDirector.cs`（295 行） | **時刻の純関数という契約**。`:8-23` の doc が設計の核心 |
-| 2 | `Assets/Scenes/Galaxy/Scripts/GalaxyShot.cs`（172 行） | `LogicalScalarField` での高精度保存、キャプション同居の理由 |
+| 2 | `Assets/Scenes/Galaxy/Scripts/GalaxyShot.cs`（172 行） | `Omni.Logical.ScalarField` での高精度保存、キャプション同居の理由 |
 | 3 | `Assets/Scenes/Galaxy/Scripts/GalaxyShowDefinition.cs`（129 行） | `TryResolveShot` の契約 |
 | 4 | `Assets/Omni/Runtime/Render/RadialCullingSystem.cs`（524 行） | **2 層カリングと、静的 Entry 限定であること**（`:11-42`, `:147`） |
-| 5 | `Assets/Omni/Runtime/Render/RadialTransform.cs`（292 行） | **float に落ちる唯一の地点**（`:247-256`） |
+| 5 | `Assets/Omni/Runtime/Render/Omni.Rendering.Radial.DrawTransform.cs`（292 行） | **float に落ちる唯一の地点**（`:247-256`） |
 | 6 | `Assets/Omni/Runtime/Sharders/RadialInject.hlsl`（209 行） | `_RadialGlobal_*` の CBUFFER 構造 |
 | 7 | `Assets/Scenes/Galaxy/Editor/GalaxySceneBuilder.cs`（624 行） | シーン生成の作法。`:342-343` の Cinemachine 併用不可 |
 | 8 | `Assets/Omni/Runtime/Diagnostics/OmniPerformanceBenchmarkRunner.cs`（714 行） | 計測の既存契約 |

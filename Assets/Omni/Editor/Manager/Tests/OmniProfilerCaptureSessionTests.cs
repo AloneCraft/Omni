@@ -4,7 +4,6 @@ using System.IO;
 using System.Reflection;
 using NUnit.Framework;
 using Omni.Editor.Performance;
-using Omni.Editor.SceneViewLogical;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
@@ -458,13 +457,13 @@ namespace Omni.Editor.Manager.Tests
         /// 奇数回で中断しても、診断移動の未相殺差分を破棄時にbit一致で開始位置へ戻します。
         /// </summary>
         [Test]
-        public void CameraMotionDriver_OddStepThenDispose_RestoresLogicalPivotExactly()
+        public void CameraMotionDriver_OddStepThenDispose_RestoresPivotExactly()
         {
             SceneView sceneView = ScriptableObject.CreateInstance<SceneView>();
             try
             {
                 Assert.That(
-                    SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                         sceneView, out var before),
                     Is.True);
 
@@ -473,10 +472,10 @@ namespace Omni.Editor.Manager.Tests
                 driver.Dispose();
 
                 Assert.That(
-                    SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                         sceneView, out var after),
                     Is.True);
-                Assert.That(after.LogicalPivot, Is.EqualTo(before.LogicalPivot));
+                Assert.That(after.Pivot, Is.EqualTo(before.Pivot));
             }
             finally
             {

@@ -7,7 +7,7 @@ Galaxyの実データだけで選択・Fフォーカス・安全圏表示を調�
 | Stage | Scene | 追加される要素 | 必須確認 |
 | --- | --- | --- | --- |
 | S00 | `S00_StandardPrimitive` | 通常Transform・通常Rendererのみ | MoonのHit/Miss、輪郭、F |
-| S01 | `S01_LogicalNear` | LogicalTransform（近距離） | S00と同じ結果 |
+| S01 | `S01_LogicalNear` | Omni.Logical.Transform（近距離） | S00と同じ結果 |
 | S02 | `S02_LogicalFarRadial` | 遠距離Logical・RadialCamera | 遠距離Hit、輪郭、Fで中央化、2回目Fで近距離化 |
 | S03 | `S03_BoundaryComposition` | 安全圏内外のCameraと対象 | 面/線1px以内、深度順Alpha Blend |
 | S04 | `S04_CachedPopulation` | 65対象・イベント駆動キャッシュ | 100 Repaint再走査0、操作結果不変 |

@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Omni{
     /// <summary>
-    /// カメラ描画ごとの不変<see cref="RadialViewSnapshot"/>を、Unity 6000の
+    /// カメラ描画ごとの不変<see cref="Omni.Rendering.Radial.ViewSnapshot"/>を、Unity 6000の
     /// <see cref="EntityId"/> viewIDで管理するレジストリです。BRGのculling callbackは
     /// <c>context.viewID.GetEntityId()</c>で得た値から本レジストリを読むため、
     /// Shader.SetGlobal*をカメラ状態の正本にしません。SaturnシーンのMesoリングBRG描画で使用します。
@@ -15,14 +15,14 @@ namespace Omni{
         private sealed class Entry{
             private readonly WeakReference<Camera> m_Camera;
 
-            internal Entry(Camera camera,in RadialViewSnapshot snapshot){
+            internal Entry(Camera camera,in Omni.Rendering.Radial.ViewSnapshot snapshot){
                 this.m_Camera=new WeakReference<Camera>(camera);
                 this.Snapshot=snapshot;
             }
 
-            internal RadialViewSnapshot Snapshot{get;private set;}
+            internal Omni.Rendering.Radial.ViewSnapshot Snapshot{get;private set;}
 
-            internal void Update(in RadialViewSnapshot snapshot){
+            internal void Update(in Omni.Rendering.Radial.ViewSnapshot snapshot){
                 this.Snapshot=snapshot;
             }
 
@@ -72,8 +72,8 @@ namespace Omni{
         /// <param name="published">採番済みのSnapshot。失敗時はdefaultです。</param>
         /// <returns>Camera ID、EntityId、草案の対応が一致して公開できた場合はtrueです。</returns>
         public static bool Publish(
-            Camera camera,EntityId viewId,in RadialViewSnapshot draft,
-            out RadialViewSnapshot published){
+            Camera camera,EntityId viewId,in Omni.Rendering.Radial.ViewSnapshot draft,
+            out Omni.Rendering.Radial.ViewSnapshot published){
             published=default;
             EntityId cameraInstanceId;
             using(OmniPerformanceMarkers.RadialViewPublishIdentity.Auto()){
@@ -145,7 +145,7 @@ namespace Omni{
         /// <param name="snapshot">一致時のSnapshot。失敗時はdefaultです。</param>
         /// <returns>カメラとrevisionが完全一致した場合はtrueです。</returns>
         public static bool TryGetCamera(
-            EntityId cameraInstanceId,ulong frameRevision,out RadialViewSnapshot snapshot){
+            EntityId cameraInstanceId,ulong frameRevision,out Omni.Rendering.Radial.ViewSnapshot snapshot){
             snapshot=default;
             if(cameraInstanceId==EntityId.None||frameRevision==0UL){
                 return false;
@@ -172,7 +172,7 @@ namespace Omni{
         /// <param name="snapshot">一致時のSnapshot。失敗時はdefaultです。</param>
         /// <returns>viewIDとrevisionが完全一致した場合はtrueです。</returns>
         public static bool TryGet(
-            EntityId viewId,ulong frameRevision,out RadialViewSnapshot snapshot){
+            EntityId viewId,ulong frameRevision,out Omni.Rendering.Radial.ViewSnapshot snapshot){
             if(viewId==EntityId.None){
                 snapshot=default;
                 return false;
@@ -190,7 +190,7 @@ namespace Omni{
         /// <param name="snapshot">一致時のSnapshot。失敗時はdefaultです。</param>
         /// <returns>view keyとrevisionが完全一致した場合はtrueです。</returns>
         public static bool TryGet(
-            ulong viewKey,ulong frameRevision,out RadialViewSnapshot snapshot){
+            ulong viewKey,ulong frameRevision,out Omni.Rendering.Radial.ViewSnapshot snapshot){
             snapshot=default;
             if(viewKey==0UL||frameRevision==0UL){
                 return false;
@@ -215,7 +215,7 @@ namespace Omni{
         /// <param name="viewId">BRG callbackが渡すEntityId。Noneは無効です。</param>
         /// <param name="snapshot">現フレームのSnapshot。失敗時はdefaultです。</param>
         /// <returns>現フレームのCamera Snapshotを安全に取得できた場合はtrueです。</returns>
-        public static bool TryGetCurrent(EntityId viewId,out RadialViewSnapshot snapshot){
+        public static bool TryGetCurrent(EntityId viewId,out Omni.Rendering.Radial.ViewSnapshot snapshot){
             if(viewId==EntityId.None){
                 snapshot=default;
                 return false;
@@ -230,7 +230,7 @@ namespace Omni{
         /// <param name="viewKey">EntityId.ToULongで正規化したview keyです。0は無効です。</param>
         /// <param name="snapshot">現フレームのSnapshot。失敗時はdefaultです。</param>
         /// <returns>現フレームのSnapshotを安全に取得できた場合はtrueです。</returns>
-        public static bool TryGetCurrent(ulong viewKey,out RadialViewSnapshot snapshot){
+        public static bool TryGetCurrent(ulong viewKey,out Omni.Rendering.Radial.ViewSnapshot snapshot){
             snapshot=default;
             if(viewKey==0UL){
                 return false;
@@ -250,12 +250,12 @@ namespace Omni{
 
         /// <summary>
         /// 指定viewIDの最新Snapshotを取得します。診断用途専用であり、BRG callbackは
-        /// stale防止のため<see cref="TryGetCurrent(EntityId,out RadialViewSnapshot)"/>を使います。
+        /// stale防止のため<see cref="TryGetCurrent(EntityId,out Omni.Rendering.Radial.ViewSnapshot)"/>を使います。
         /// </summary>
         /// <param name="viewId">参照したいCameraのEntityIdです。</param>
         /// <param name="snapshot">登録済みの最新Snapshot。失敗時はdefaultです。</param>
         /// <returns>登録済みのSnapshotがある場合はtrueです。</returns>
-        public static bool TryGetLatest(EntityId viewId,out RadialViewSnapshot snapshot){
+        public static bool TryGetLatest(EntityId viewId,out Omni.Rendering.Radial.ViewSnapshot snapshot){
             snapshot=default;
             if(viewId==EntityId.None){
                 return false;

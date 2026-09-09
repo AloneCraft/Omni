@@ -318,17 +318,17 @@ public sealed class CreateShpere : CreateSphereBehaviour
     [SerializeField] private float Gap = 0f;
 
     private readonly FloatCreateSphere.Generator m_FloatGenerator = new();
-    private readonly LogicalCreateSphere.Generator m_LogicalGenerator = new();
+    private readonly Omni.Logical.CreateSphere.Generator m_Generator = new();
 
     protected override bool TryRegenerate(out string reason)
     {
         m_FloatGenerator.SetPrefab(Prefab);
-        m_LogicalGenerator.SetPrefab(Prefab);
+        m_Generator.SetPrefab(Prefab);
         m_FloatGenerator.SetGap(Gap);
-        m_LogicalGenerator.SetGap(
-            LogicalScalar.TryFromFloat(Gap, out LogicalScalar logicalGap) ? logicalGap : LogicalScalar.Zero);
-        return TryGetComponent(out Omni.LogicalTransform _)
-            ? m_LogicalGenerator.Regenerate(transform, Material, Count, out reason)
+        m_Generator.SetGap(
+            Omni.Logical.Scalar.TryFromFloat(Gap, out Omni.Logical.Scalar logicalGap) ? logicalGap : Omni.Logical.Scalar.Zero);
+        return TryGetComponent(out Omni.Logical.Transform _)
+            ? m_Generator.Regenerate(transform, Material, Count, out reason)
             : m_FloatGenerator.Regenerate(transform, Material, Count, out reason);
     }
 }

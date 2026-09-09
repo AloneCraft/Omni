@@ -329,15 +329,15 @@ namespace Omni.BatchRendering.Tests
         /// Stable Handle、構造、Material cache、無関係residentを変えません。
         /// </summary>
         [Test]
-        public void LogicalRotation_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild()
+        public void Rotation_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild()
         {
             CreateRenderer(
                 out MeshRenderer changedRenderer,
                 out _,
                 out Material source,
                 out Material sidecar);
-            LogicalTransform changed =
-                changedRenderer.gameObject.AddComponent<LogicalTransform>();
+            Omni.Logical.Transform changed =
+                changedRenderer.gameObject.AddComponent<Omni.Logical.Transform>();
             MeshRenderer unchangedRenderer =
                 DuplicateRenderer(changedRenderer, "Unchanged Logical Resident");
             SetManifest(CreateManifest(source, sidecar));
@@ -357,9 +357,9 @@ namespace Omni.BatchRendering.Tests
             RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
 
             Quaternion rotation = Quaternion.Euler(17f, 43f, -11f);
-            Assert.That(LogicalQuaternion.TryFromFloat4(
+            Assert.That(Omni.Logical.Quaternion.TryFromFloat4(
                 rotation.x, rotation.y, rotation.z, rotation.w,
-                out LogicalQuaternion logicalRotation), Is.True);
+                out Omni.Logical.Quaternion logicalRotation), Is.True);
             changed.LocalRotation = logicalRotation;
             RadialSceneBatchRendererService.ProcessPendingChanges();
 
@@ -1115,18 +1115,18 @@ namespace Omni.BatchRendering.Tests
 
         /// <summary>通常のRepaint相当の更新ではLogical姿勢を再解決しません。</summary>
         [Test]
-        public void UpdateResidentData_UnchangedLogicalResident_ResolvesZeroTimesAcross100Updates()
+        public void UpdateResidentData_UnchangedResident_ResolvesZeroTimesAcross100Updates()
         {
             CreateRenderer(
                 out MeshRenderer renderer,
                 out _,
                 out Material source,
                 out Material sidecar);
-            renderer.gameObject.AddComponent<LogicalTransform>();
+            renderer.gameObject.AddComponent<Omni.Logical.Transform>();
             SetManifest(CreateManifest(source, sidecar));
             ProcessBrgRebuild();
             int baseline =
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics;
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics;
 
             for (int index = 0; index < 100; index++)
             {
@@ -1134,68 +1134,68 @@ namespace Omni.BatchRendering.Tests
             }
 
             Assert.That(
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics,
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics,
                 Is.EqualTo(baseline));
             LogAssert.NoUnexpectedReceived();
         }
 
         /// <summary>複数residentのうち論理値が変わった対象だけを再解決します。</summary>
         [Test]
-        public void UpdateResidentData_OneLogicalResidentChanged_ResolvesOnlyAffectedResident()
+        public void UpdateResidentData_OneResidentChanged_ResolvesOnlyAffectedResident()
         {
             CreateRenderer(
                 out MeshRenderer firstRenderer,
                 out _,
                 out Material source,
                 out Material sidecar);
-            LogicalTransform first =
-                firstRenderer.gameObject.AddComponent<LogicalTransform>();
+            Omni.Logical.Transform first =
+                firstRenderer.gameObject.AddComponent<Omni.Logical.Transform>();
             DuplicateRenderer(firstRenderer, "Second Logical Resident");
             SetManifest(CreateManifest(source, sidecar));
             ProcessBrgRebuild();
             int baseline =
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics;
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics;
 
             first.LocalPosition = Vector("100", "0", "0");
             RadialSceneBatchRendererService.ProcessPendingChanges();
 
             Assert.That(
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics,
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics,
                 Is.EqualTo(baseline + 1));
             LogAssert.NoUnexpectedReceived();
         }
 
         /// <summary>BRG residentでないLogicalTransformの変更はresidentを再解決しません。</summary>
         [Test]
-        public void UpdateResidentData_UnrelatedLogicalTransformChanged_ResolvesZeroResidents()
+        public void UpdateResidentData_UnrelatedTransformChanged_ResolvesZeroResidents()
         {
             CreateRenderer(
                 out MeshRenderer renderer,
                 out _,
                 out Material source,
                 out Material sidecar);
-            renderer.gameObject.AddComponent<LogicalTransform>();
+            renderer.gameObject.AddComponent<Omni.Logical.Transform>();
             var unrelatedObject = new GameObject("Unrelated Logical Camera");
             SceneManager.MoveGameObjectToScene(unrelatedObject, m_TestScene);
-            LogicalTransform unrelated = unrelatedObject.AddComponent<LogicalTransform>();
+            Omni.Logical.Transform unrelated = unrelatedObject.AddComponent<Omni.Logical.Transform>();
             m_Objects.Add(unrelatedObject);
             SetManifest(CreateManifest(source, sidecar));
             ProcessBrgRebuild();
             int baseline =
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics;
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics;
 
             unrelated.LocalPosition = Vector("200", "0", "0");
             RadialSceneBatchRendererService.ProcessPendingChanges();
 
             Assert.That(
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics,
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics,
                 Is.EqualTo(baseline));
             LogAssert.NoUnexpectedReceived();
         }
 
         /// <summary>論理親の変更はその子residentを再解決します。</summary>
         [Test]
-        public void UpdateResidentData_LogicalParentChanged_ResolvesDescendantResident()
+        public void UpdateResidentData_ParentChanged_ResolvesDescendantResident()
         {
             CreateRenderer(
                 out MeshRenderer renderer,
@@ -1204,20 +1204,20 @@ namespace Omni.BatchRendering.Tests
                 out Material sidecar);
             var parentObject = new GameObject("Logical Parent");
             SceneManager.MoveGameObjectToScene(parentObject, m_TestScene);
-            LogicalTransform parent = parentObject.AddComponent<LogicalTransform>();
+            Omni.Logical.Transform parent = parentObject.AddComponent<Omni.Logical.Transform>();
             renderer.transform.SetParent(parentObject.transform, false);
-            renderer.gameObject.AddComponent<LogicalTransform>();
+            renderer.gameObject.AddComponent<Omni.Logical.Transform>();
             m_Objects.Add(parentObject);
             SetManifest(CreateManifest(source, sidecar));
             ProcessBrgRebuild();
             int baseline =
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics;
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics;
 
             parent.LocalPosition = Vector("300", "0", "0");
             RadialSceneBatchRendererService.ProcessPendingChanges();
 
             Assert.That(
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics,
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics,
                 Is.EqualTo(baseline + 1));
             LogAssert.NoUnexpectedReceived();
         }
@@ -1233,46 +1233,46 @@ namespace Omni.BatchRendering.Tests
                 out Material sidecar);
             var ownerObject = new GameObject("Logical Owner");
             SceneManager.MoveGameObjectToScene(ownerObject, m_TestScene);
-            ownerObject.AddComponent<LogicalTransform>();
+            ownerObject.AddComponent<Omni.Logical.Transform>();
             renderer.transform.SetParent(ownerObject.transform, false);
             m_Objects.Add(ownerObject);
             SetManifest(CreateManifest(source, sidecar));
             ProcessBrgRebuild();
             int baseline =
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics;
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics;
 
             renderer.transform.localPosition = new Vector3(4f, 0f, 0f);
             RadialSceneBatchRendererService.ProcessPendingChanges();
 
             Assert.That(
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics,
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics,
                 Is.EqualTo(baseline + 1));
             LogAssert.NoUnexpectedReceived();
         }
 
         /// <summary>位置が同じままScaleだけ変わってもGPU用basisを更新します。</summary>
         [Test]
-        public void UpdateResidentData_LogicalScaleChanged_UpdatesRadialBasis()
+        public void UpdateResidentData_ScaleChanged_UpdatesRadialBasis()
         {
             CreateRenderer(
                 out MeshRenderer renderer,
                 out _,
                 out Material source,
                 out Material sidecar);
-            LogicalTransform logical =
-                renderer.gameObject.AddComponent<LogicalTransform>();
+            Omni.Logical.Transform logical =
+                renderer.gameObject.AddComponent<Omni.Logical.Transform>();
             SetManifest(CreateManifest(source, sidecar));
             ProcessBrgRebuild();
 
             logical.LocalScale = Vector("3", "2", "1");
             RadialSceneBatchRendererService.ProcessPendingChanges();
             Assert.That(
-                LogicalRenderPose.TryResolve(
-                    renderer.transform, out LogicalRenderPose pose),
+                Omni.Logical.RenderPose.TryResolve(
+                    renderer.transform, out Omni.Logical.RenderPose pose),
                 Is.True);
             Assert.That(
-                RadialTransform.TryCreate(
-                    LogicalPosition3.Zero, in pose, out RadialTransform expected),
+                Omni.Rendering.Radial.DrawTransform.TryCreate(
+                    Omni.Logical.Position3.Zero, in pose, out Omni.Rendering.Radial.DrawTransform expected),
                 Is.True);
 
             Assert.That(
@@ -1289,20 +1289,20 @@ namespace Omni.BatchRendering.Tests
         /// 次の明示的な安全境界で対象residentだけをGPU用basisへ反映します。
         /// </summary>
         [Test]
-        public void LogicalRotationChanges_CoalesceOneScheduledResidentCommitAndUpdateBasis()
+        public void RotationChanges_CoalesceOneScheduledResidentCommitAndUpdateBasis()
         {
             CreateRenderer(
                 out MeshRenderer renderer,
                 out _,
                 out Material source,
                 out Material sidecar);
-            LogicalTransform logical =
-                renderer.gameObject.AddComponent<LogicalTransform>();
+            Omni.Logical.Transform logical =
+                renderer.gameObject.AddComponent<Omni.Logical.Transform>();
             SetManifest(CreateManifest(source, sidecar));
             ProcessBrgRebuild();
             RadialSceneBatchRendererService.ResetEditorResidentDataUpdateDiagnosticsForTests();
             Assert.That(
-                RadialSceneBatchRendererService.TryGetLogicalResidentDiagnostics(
+                RadialSceneBatchRendererService.TryGetResidentDiagnostics(
                     renderer,
                     logical,
                     out int residentIndex,
@@ -1313,24 +1313,24 @@ namespace Omni.BatchRendering.Tests
             Assert.That(dependencyResidentCount, Is.EqualTo(1));
             Assert.That(dependencyContainsResident, Is.True);
             Assert.That(
-                RadialSceneBatchRendererService.LogicalChangeEventsSubscribedForDiagnostics,
+                RadialSceneBatchRendererService.ChangeEventsSubscribedForDiagnostics,
                 Is.True);
             int baselineResolutions =
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics;
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics;
             int baselineNotifications =
-                RadialSceneBatchRendererService.LogicalPoseNotificationCountForDiagnostics;
+                RadialSceneBatchRendererService.PoseNotificationCountForDiagnostics;
 
             Quaternion first = Quaternion.Euler(9f, 31f, -7f);
             Quaternion second = Quaternion.Euler(-13f, 47f, 21f);
-            Assert.That(LogicalQuaternion.TryFromFloat4(
+            Assert.That(Omni.Logical.Quaternion.TryFromFloat4(
                 first.x, first.y, first.z, first.w,
-                out LogicalQuaternion firstLogical), Is.True);
-            Assert.That(LogicalQuaternion.TryFromFloat4(
+                out Omni.Logical.Quaternion firstRotation), Is.True);
+            Assert.That(Omni.Logical.Quaternion.TryFromFloat4(
                 second.x, second.y, second.z, second.w,
-                out LogicalQuaternion secondLogical), Is.True);
+                out Omni.Logical.Quaternion secondRotation), Is.True);
 
-            logical.LocalRotation = firstLogical;
-            logical.LocalRotation = secondLogical;
+            logical.LocalRotation = firstRotation;
+            logical.LocalRotation = secondRotation;
 
             Assert.That(
                 RadialSceneBatchRendererService.EditorResidentDataUpdateScheduledForDiagnostics,
@@ -1339,13 +1339,13 @@ namespace Omni.BatchRendering.Tests
                 RadialSceneBatchRendererService.EditorResidentDataUpdateScheduleCountForDiagnostics,
                 Is.EqualTo(1));
             Assert.That(
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics,
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics,
                 Is.EqualTo(baselineResolutions));
             Assert.That(
-                RadialSceneBatchRendererService.LogicalPoseNotificationCountForDiagnostics,
+                RadialSceneBatchRendererService.PoseNotificationCountForDiagnostics,
                 Is.EqualTo(baselineNotifications + 2));
             Assert.That(
-                RadialSceneBatchRendererService.UnmatchedLogicalPoseNotificationCountForDiagnostics,
+                RadialSceneBatchRendererService.UnmatchedPoseNotificationCountForDiagnostics,
                 Is.Zero);
 
             RadialSceneBatchRendererService.ProcessPendingChanges();
@@ -1357,15 +1357,15 @@ namespace Omni.BatchRendering.Tests
                 RadialSceneBatchRendererService.EditorResidentDataCommitCountForDiagnostics,
                 Is.EqualTo(1));
             Assert.That(
-                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics,
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics,
                 Is.EqualTo(baselineResolutions + 1));
             Assert.That(
-                LogicalRenderPose.TryResolve(
-                    renderer.transform, out LogicalRenderPose pose),
+                Omni.Logical.RenderPose.TryResolve(
+                    renderer.transform, out Omni.Logical.RenderPose pose),
                 Is.True);
             Assert.That(
-                RadialTransform.TryCreate(
-                    LogicalPosition3.Zero, in pose, out RadialTransform expected),
+                Omni.Rendering.Radial.DrawTransform.TryCreate(
+                    Omni.Logical.Position3.Zero, in pose, out Omni.Rendering.Radial.DrawTransform expected),
                 Is.True);
             Assert.That(
                 RadialSceneBatchRendererService.FirstResidentRadialBasisRow0ForDiagnostics,
@@ -1494,12 +1494,12 @@ namespace Omni.BatchRendering.Tests
             return renderer;
         }
 
-        private static LogicalVector3 Vector(string x, string y, string z)
+        private static Omni.Logical.Vector3 Vector(string x, string y, string z)
         {
-            Assert.That(LogicalScalar.TryParse(x, out LogicalScalar sx), Is.True);
-            Assert.That(LogicalScalar.TryParse(y, out LogicalScalar sy), Is.True);
-            Assert.That(LogicalScalar.TryParse(z, out LogicalScalar sz), Is.True);
-            return new LogicalVector3(sx, sy, sz);
+            Assert.That(Omni.Logical.Scalar.TryParse(x, out Omni.Logical.Scalar sx), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse(y, out Omni.Logical.Scalar sy), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryParse(z, out Omni.Logical.Scalar sz), Is.True);
+            return new Omni.Logical.Vector3(sx, sy, sz);
         }
     }
 }

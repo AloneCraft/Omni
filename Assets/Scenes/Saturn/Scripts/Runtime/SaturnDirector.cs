@@ -1,5 +1,7 @@
 using System;
+using System.Globalization;
 using Omni.Diagnostics;
+using Omni.Units;
 using UnityEngine;
 
 namespace Omni.Saturn
@@ -26,13 +28,14 @@ namespace Omni.Saturn
         [SerializeField] private SaturnRingRenderer m_RingRenderer;
         [SerializeField] private SaturnBenchmarkCameraRig m_BenchmarkCameraRig;
         [SerializeField] private bool m_PlayOnEnable = true;
-        [SerializeField] private double m_InitialSequenceTime;
-        [SerializeField] private double m_PlaybackRate = 1.0;
+        [SerializeField] private string m_InitialSequenceTimeSeconds = "0";
+        [SerializeField] private string m_PlaybackRate = "1";
 
         private SaturnDemoDefinition m_Definition;
         private SaturnFrameState m_CurrentFrameState;
-        private double m_CurrentSequenceTime;
-        private double m_PreviousSequenceTime;
+        private Duration m_CurrentSequenceTime;
+        private Duration m_PreviousSequenceTime;
+        private TimeScale m_PlaybackTimeScale = TimeScale.One;
         private string m_LastError = string.Empty;
         private bool m_HasInitialized;
         private bool m_IsPlaying;
@@ -62,18 +65,24 @@ namespace Omni.Saturn
         {
             get
             {
-                return this.m_CurrentSequenceTime;
+                return this.m_CurrentSequenceTime.TryToSeconds(out double value) ? value : 0.0;
             }
         }
+
+        /// <summary>現在のショー時刻を表すCPU側の固定精度値です。</summary>
+        public Duration CurrentSequenceTimeValue => this.m_CurrentSequenceTime;
 
         /// <summary>直前に適用したショー時刻（秒）です。</summary>
         public double PreviousSequenceTime
         {
             get
             {
-                return this.m_PreviousSequenceTime;
+                return this.m_PreviousSequenceTime.TryToSeconds(out double value) ? value : 0.0;
             }
         }
+
+        /// <summary>直前のショー時刻を表すCPU側の固定精度値です。</summary>
+        public Duration PreviousSequenceTimeValue => this.m_PreviousSequenceTime;
 
         /// <summary>通常再生が有効ならtrueです。</summary>
         public bool IsPlaying
@@ -105,13 +114,19 @@ namespace Omni.Saturn
                 return;
             }
 
+            if (!Duration.TryFromSeconds(this.m_InitialSequenceTimeSeconds, out Duration initialSequenceTime))
+            {
+                this.m_LastError = "初期SequenceTimeを固定小数点値として解釈できません。";
+                return;
+            }
+
             if (this.m_PlayOnEnable)
             {
-                this.BeginPlayback(this.m_InitialSequenceTime);
+                this.BeginPlayback(initialSequenceTime);
             }
             else
             {
-                this.SeekAndEvaluate(this.m_InitialSequenceTime);
+                this.SeekAndEvaluate(initialSequenceTime);
             }
         }
 
@@ -128,16 +143,26 @@ namespace Omni.Saturn
                 return;
             }
 
-            double delta = Time.unscaledDeltaTime * this.m_PlaybackRate;
-            if (!double.IsFinite(delta) || delta == 0.0)
+            if (!Duration.TryFromSeconds(
+                    Time.unscaledDeltaTime.ToString("R", CultureInfo.InvariantCulture),
+                    out Duration frameDelta) ||
+                !Duration.TryScale(frameDelta, this.m_PlaybackTimeScale, out Duration delta) ||
+                delta.IsZero)
             {
                 return;
             }
 
-            double nextSequenceTime = this.m_CurrentSequenceTime + delta;
-            bool isForwardPlayback = delta > 0.0;
+            if (!Duration.TryAdd(this.m_CurrentSequenceTime, delta, out Duration nextSequenceTime))
+            {
+                this.m_LastError = "SequenceTimeの固定小数点加算が範囲外になりました。";
+                this.m_IsPlaying = false;
+                return;
+            }
+
+            bool isForwardPlayback = !delta.IsNegative;
             this.ApplySequenceTime(nextSequenceTime, isForwardPlayback, PresentationApplyMode.Evaluate);
-            if (this.m_CurrentSequenceTime <= 0.0 || this.m_CurrentSequenceTime >= this.m_Definition.Show.DurationSeconds)
+            if (this.m_CurrentSequenceTime <= Duration.Zero ||
+                this.m_CurrentSequenceTime >= this.m_Definition.Show.Duration)
             {
                 this.m_IsPlaying = false;
             }
@@ -205,9 +230,14 @@ namespace Omni.Saturn
             }
 
             this.m_Definition = definition;
+            if (!TimeScale.TryParse(this.m_PlaybackRate, out this.m_PlaybackTimeScale))
+            {
+                return this.Fail("PlaybackRateを固定小数点値として解釈できません。", out error);
+            }
+
             this.m_HasInitialized = true;
-            this.m_CurrentSequenceTime = 0.0;
-            this.m_PreviousSequenceTime = 0.0;
+            this.m_CurrentSequenceTime = Duration.Zero;
+            this.m_PreviousSequenceTime = Duration.Zero;
             this.m_MacroRingController?.SetVisible(true);
             if (this.m_RingRenderer != null)
             {
@@ -224,6 +254,13 @@ namespace Omni.Saturn
         /// <param name="sequenceTime">開始するショー時刻（秒）。範囲外は0〜ショー尺へクランプします。</param>
         /// <returns>有効なFrameStateを適用できた場合はtrueです。</returns>
         public bool BeginPlayback(double sequenceTime = 0.0)
+        {
+            return TryConvertSequenceTime(sequenceTime, out Duration fixedTime) &&
+                this.BeginPlayback(fixedTime);
+        }
+
+        /// <summary>固定精度のショー時刻から新しい前進再生を開始します。</summary>
+        public bool BeginPlayback(Duration sequenceTime)
         {
             this.EndBenchmark();
             if (!this.TryInitialize(out _))
@@ -247,6 +284,13 @@ namespace Omni.Saturn
         /// <returns>有効なFrameStateを適用できた場合はtrueです。</returns>
         public bool SeekAndEvaluate(double sequenceTime)
         {
+            return TryConvertSequenceTime(sequenceTime, out Duration fixedTime) &&
+                this.SeekAndEvaluate(fixedTime);
+        }
+
+        /// <summary>固定精度のショー時刻へseekします。</summary>
+        public bool SeekAndEvaluate(Duration sequenceTime)
+        {
             this.ExitBenchmarkIfActive();
             if (!this.TryInitialize(out _))
             {
@@ -264,6 +308,13 @@ namespace Omni.Saturn
         /// <param name="isForwardPlayback">実時間の前進再生ならtrue。seek・逆順・captureはfalseです。</param>
         /// <returns>有効なFrameStateを適用できた場合はtrueです。</returns>
         public bool EvaluateSequenceTime(double sequenceTime, bool isForwardPlayback)
+        {
+            return TryConvertSequenceTime(sequenceTime, out Duration fixedTime) &&
+                this.EvaluateSequenceTime(fixedTime, isForwardPlayback);
+        }
+
+        /// <summary>固定精度のショー時刻を明示した再現可能な評価フックです。</summary>
+        public bool EvaluateSequenceTime(Duration sequenceTime, bool isForwardPlayback)
         {
             // 通常のcapture／テスト評価では再生を止めず、benchmark中だけCamera Rigを復帰します。
             this.ExitBenchmarkIfActive();
@@ -444,7 +495,7 @@ namespace Omni.Saturn
             }
 
             this.m_RingRenderer?.PumpDerivedCaches();
-            sequenceTimeSeconds = this.m_CurrentSequenceTime;
+            sequenceTimeSeconds = this.CurrentSequenceTime;
             if (!double.IsFinite(sequenceTimeSeconds))
             {
                 rejectionReason = "benchmark-sample-sequence-time-nonfinite";
@@ -481,9 +532,15 @@ namespace Omni.Saturn
 
         private bool ApplySequenceTime(double sequenceTime, bool isForwardPlayback, PresentationApplyMode presentationApplyMode)
         {
-            if (!TryClampSequenceTime(sequenceTime, out double clampedSequenceTime))
+            return TryConvertSequenceTime(sequenceTime, out Duration fixedTime) &&
+                this.ApplySequenceTime(fixedTime, isForwardPlayback, presentationApplyMode);
+        }
+
+        private bool ApplySequenceTime(Duration sequenceTime, bool isForwardPlayback, PresentationApplyMode presentationApplyMode)
+        {
+            if (!this.TryClampSequenceTime(sequenceTime, out Duration clampedSequenceTime))
             {
-                this.m_LastError = "SequenceTimeが有限値ではありません。";
+                this.m_LastError = "SequenceTimeを固定小数点範囲へクランプできません。";
                 return false;
             }
 
@@ -496,10 +553,17 @@ namespace Omni.Saturn
                 return false;
             }
 
-            double previousSequenceTime = this.m_CurrentSequenceTime;
+            Duration previousSequenceTime = this.m_CurrentSequenceTime;
             this.m_MacroRingController?.Apply(in frameState);
             this.m_RingRenderer?.ApplyFrame(in frameState);
-            this.ApplyPresentation(previousSequenceTime, clampedSequenceTime, isForwardPlayback, presentationApplyMode);
+            if (!previousSequenceTime.TryToSeconds(out double previousSeconds) ||
+                !clampedSequenceTime.TryToSeconds(out double sequenceSeconds))
+            {
+                this.m_LastError = "Presentation境界へSequenceTimeを変換できません。";
+                return false;
+            }
+
+            this.ApplyPresentation(previousSeconds, sequenceSeconds, isForwardPlayback, presentationApplyMode);
             this.m_PreviousSequenceTime = previousSequenceTime;
             this.m_CurrentSequenceTime = clampedSequenceTime;
             this.m_CurrentFrameState = frameState;
@@ -532,16 +596,26 @@ namespace Omni.Saturn
             }
         }
 
-        private bool TryClampSequenceTime(double sequenceTime, out double clampedSequenceTime)
+        private bool TryClampSequenceTime(Duration sequenceTime, out Duration clampedSequenceTime)
         {
-            clampedSequenceTime = 0.0;
-            if (this.m_Definition == null || !double.IsFinite(sequenceTime))
+            clampedSequenceTime = Duration.Zero;
+            if (this.m_Definition == null)
             {
                 return false;
             }
 
-            clampedSequenceTime = Math.Max(0.0, Math.Min(this.m_Definition.Show.DurationSeconds, sequenceTime));
+            clampedSequenceTime = sequenceTime < Duration.Zero
+                ? Duration.Zero
+                : sequenceTime > this.m_Definition.Show.Duration
+                    ? this.m_Definition.Show.Duration
+                    : sequenceTime;
             return true;
+        }
+
+        private static bool TryConvertSequenceTime(double sequenceTime, out Duration result)
+        {
+            result = Duration.Zero;
+            return double.IsFinite(sequenceTime) && Duration.TryFromSeconds(sequenceTime, out result);
         }
 
         private bool Fail(string reason, out string error)

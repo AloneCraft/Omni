@@ -22,14 +22,14 @@ namespace Omni.Editor.Manager.Tests
         public void SetUp()
         {
             m_PreviousLocale = OmniL10n.CurrentLocale;
-            m_PreviousUseCulling = OmniCullingDebug.UseCulling;
+            m_PreviousUseCulling = Omni.Logical.OmniCullingDebug.UseCulling;
             m_PreviousUseCullingSessionValue = SessionState.GetBool("Omni.Debug.UseCulling", true);
             m_PreviousLegacyDisableCullingSessionValue =
                 SessionState.GetBool("Omni.Debug.DisableCulling", false);
             OmniL10n.SetLocale("en");
             SessionState.SetBool("Omni.Debug.UseCulling", true);
             SessionState.SetBool("Omni.Debug.DisableCulling", false);
-            OmniCullingDebug.UseCulling = true;
+            Omni.Logical.OmniCullingDebug.UseCulling = true;
         }
 
         [TearDown]
@@ -38,7 +38,7 @@ namespace Omni.Editor.Manager.Tests
             SessionState.SetBool("Omni.Debug.UseCulling", m_PreviousUseCullingSessionValue);
             SessionState.SetBool(
                 "Omni.Debug.DisableCulling", m_PreviousLegacyDisableCullingSessionValue);
-            OmniCullingDebug.UseCulling = m_PreviousUseCulling;
+            Omni.Logical.OmniCullingDebug.UseCulling = m_PreviousUseCulling;
             OmniL10n.SetLocale(m_PreviousLocale);
         }
 
@@ -62,7 +62,7 @@ namespace Omni.Editor.Manager.Tests
             Toggle useCulling = root.Q<Toggle>(OmniDebugOverlay.UseCullingToggleName);
             VisualElement warning = root.Q(OmniDebugOverlay.CullingDisabledWarningName);
 
-            Assert.That(OmniCullingDebug.UseCulling, Is.False);
+            Assert.That(Omni.Logical.OmniCullingDebug.UseCulling, Is.False);
             Assert.That(SessionState.GetBool("Omni.Debug.UseCulling", true), Is.False);
             Assert.That(useCulling.value, Is.False);
             Assert.That(warning.style.display.value, Is.EqualTo(DisplayStyle.Flex));
@@ -76,7 +76,7 @@ namespace Omni.Editor.Manager.Tests
 
             OmniDebugOverlay.RestoreUseCullingFromSession();
 
-            Assert.That(OmniCullingDebug.UseCulling, Is.True);
+            Assert.That(Omni.Logical.OmniCullingDebug.UseCulling, Is.True);
         }
 
         [Test]

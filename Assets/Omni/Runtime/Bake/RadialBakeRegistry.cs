@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Omni.Bake
 {
     /// <summary>
-    /// シーンGUID → <see cref="RadialBakeData"/> の対応表です。プロジェクトに1つ。
+    /// シーンGUID → <see cref="Omni.Rendering.Radial.BakeData"/> の対応表です。プロジェクトに1つ。
     /// <para>
     /// <c>Assets/Omni/Resources/</c> 配下に置き、ランタイムから <see cref="Resources.Load"/> で
     /// 引けるようにします（<c>[CreateAssetMenu]</c> は使わず、固定パスでロード/生成する
@@ -29,12 +29,12 @@ namespace Omni.Bake
         private struct RegistryEntry
         {
             public string SceneGuid;
-            public RadialBakeData Data;
+            public Omni.Rendering.Radial.BakeData Data;
         }
 
         [SerializeField] private List<RegistryEntry> m_Entries = new();
 
-        [NonSerialized] private Dictionary<string, RadialBakeData> m_Lookup;
+        [NonSerialized] private Dictionary<string, Omni.Rendering.Radial.BakeData> m_Lookup;
 
         private static RadialBakeRegistry s_Instance;
         private static bool s_LoadAttempted;
@@ -59,14 +59,14 @@ namespace Omni.Bake
         }
 
         /// <summary>指定シーンGUIDのベイクデータを取得します。</summary>
-        public bool TryGetData(string sceneGuid, out RadialBakeData data)
+        public bool TryGetData(string sceneGuid, out Omni.Rendering.Radial.BakeData data)
         {
             EnsureLookup();
             return m_Lookup.TryGetValue(sceneGuid, out data) && data != null;
         }
 
         /// <summary>指定シーンGUIDのベイクデータを登録・更新します。</summary>
-        public void SetData(string sceneGuid, RadialBakeData data)
+        public void SetData(string sceneGuid, Omni.Rendering.Radial.BakeData data)
         {
             if (string.IsNullOrEmpty(sceneGuid))
                 return;
@@ -100,7 +100,7 @@ namespace Omni.Bake
             if (m_Lookup != null)
                 return;
 
-            m_Lookup = new Dictionary<string, RadialBakeData>();
+            m_Lookup = new Dictionary<string, Omni.Rendering.Radial.BakeData>();
             foreach (RegistryEntry entry in m_Entries)
             {
                 if (!string.IsNullOrEmpty(entry.SceneGuid) && entry.Data != null)

@@ -93,8 +93,8 @@ namespace Omni.Diagnostics{
         private bool m_RuntimeProfilerAllocationCallstacksOwned;
         private bool m_RuntimeProfilerPreviousAllocationCallstacks;
 
-        private ProfilerRecorder m_LogicalTransformWorldRecorder;
-        private ProfilerRecorder m_LogicalRenderPoseRecorder;
+        private ProfilerRecorder m_TransformWorldRecorder;
+        private ProfilerRecorder m_RenderPoseRecorder;
         private ProfilerRecorder m_RadialCameraPreparationRecorder;
         private ProfilerRecorder m_RadialCullingRecorder;
         private ProfilerRecorder m_RadialGlobalBindingsRecorder;
@@ -114,7 +114,7 @@ namespace Omni.Diagnostics{
         private ProfilerRecorder m_GalaxyBodyRegistryRecorder;
         private ProfilerRecorder m_GalaxyDirectorApplyCameraRecorder;
         private ProfilerRecorder m_GalaxyDirectorApplyCameraResolveTargetRecorder;
-        private ProfilerRecorder m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder;
+        private ProfilerRecorder m_GalaxyDirectorApplyCameraBuildPoseRecorder;
         private ProfilerRecorder m_GalaxyDirectorApplyCameraSyncTransformRecorder;
         private ProfilerRecorder m_GalaxyDirectorApplyCameraApplyKeyLightRecorder;
         private ProfilerRecorder m_GalaxyDirectorApplySpinRecorder;
@@ -863,10 +863,10 @@ namespace Omni.Diagnostics{
 
         private void StartRecorders(){
             if(!this.m_Options.MinimalRecorders){
-                this.m_LogicalTransformWorldRecorder=ProfilerRecorder.StartNew(
-                    OmniPerformanceMarkers.LogicalTransformWorld);
-                this.m_LogicalRenderPoseRecorder=ProfilerRecorder.StartNew(
-                    OmniPerformanceMarkers.LogicalRenderPose);
+                this.m_TransformWorldRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.TransformWorld);
+                this.m_RenderPoseRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.RenderPose);
                 this.m_RadialCameraPreparationRecorder=ProfilerRecorder.StartNew(
                     OmniPerformanceMarkers.RadialCameraPreparation);
                 this.m_RadialCullingRecorder=ProfilerRecorder.StartNew(
@@ -904,7 +904,7 @@ namespace Omni.Diagnostics{
                     OmniPerformanceMarkers.GalaxyBodyRegistry);
                 this.m_GalaxyDirectorApplyCameraRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCamera);
                 this.m_GalaxyDirectorApplyCameraResolveTargetRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraResolveTarget);
-                this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildLogicalPose);
+                this.m_GalaxyDirectorApplyCameraBuildPoseRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildPose);
                 this.m_GalaxyDirectorApplyCameraSyncTransformRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraSyncTransform);
                 this.m_GalaxyDirectorApplyCameraApplyKeyLightRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraApplyKeyLight);
                 this.m_GalaxyDirectorApplySpinRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpin);
@@ -1003,9 +1003,9 @@ namespace Omni.Diagnostics{
                 hasEffectiveSequenceTime=this.m_CurrentSampleFrameHasSequenceTime,
                 effectiveSequenceTimeSeconds=this.m_CurrentSampleFrameSequenceTime,
                 logicalTransformWorldNanoseconds=ReadRecorderValueIfEnabled(
-                    detailedRecordersEnabled,this.m_LogicalTransformWorldRecorder),
+                    detailedRecordersEnabled,this.m_TransformWorldRecorder),
                 logicalRenderPoseNanoseconds=ReadRecorderValueIfEnabled(
-                    detailedRecordersEnabled,this.m_LogicalRenderPoseRecorder),
+                    detailedRecordersEnabled,this.m_RenderPoseRecorder),
                 radialCameraPreparationNanoseconds=ReadRecorderValueIfEnabled(
                     detailedRecordersEnabled,this.m_RadialCameraPreparationRecorder),
                 radialCullingNanoseconds=ReadRecorderValueIfEnabled(
@@ -1038,8 +1038,8 @@ namespace Omni.Diagnostics{
                     detailedRecordersEnabled,this.m_GalaxyDirectorApplyCameraRecorder),
                 galaxyDirectorApplyCameraResolveTargetNanoseconds=ReadRecorderValueIfEnabled(
                     detailedRecordersEnabled,this.m_GalaxyDirectorApplyCameraResolveTargetRecorder),
-                galaxyDirectorApplyCameraBuildLogicalPoseNanoseconds=ReadRecorderValueIfEnabled(
-                    detailedRecordersEnabled,this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder),
+                galaxyDirectorApplyCameraBuildPoseNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_GalaxyDirectorApplyCameraBuildPoseRecorder),
                 galaxyDirectorApplyCameraSyncTransformNanoseconds=ReadRecorderValueIfEnabled(
                     detailedRecordersEnabled,this.m_GalaxyDirectorApplyCameraSyncTransformRecorder),
                 galaxyDirectorApplyCameraApplyKeyLightNanoseconds=ReadRecorderValueIfEnabled(
@@ -1304,7 +1304,7 @@ namespace Omni.Diagnostics{
             return new[]{
                 BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera",frames,static frame=>frame.galaxyDirectorApplyCameraNanoseconds),
                 BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.ResolveTarget",frames,static frame=>frame.galaxyDirectorApplyCameraResolveTargetNanoseconds),
-                BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.BuildLogicalPose",frames,static frame=>frame.galaxyDirectorApplyCameraBuildLogicalPoseNanoseconds),
+                BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.BuildLogicalPose",frames,static frame=>frame.galaxyDirectorApplyCameraBuildPoseNanoseconds),
                 BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.SyncTransform",frames,static frame=>frame.galaxyDirectorApplyCameraSyncTransformNanoseconds),
                 BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.ApplyKeyLight",frames,static frame=>frame.galaxyDirectorApplyCameraApplyKeyLightNanoseconds),
                 BuildMarkerStatistics("Omni.Galaxy.Director.ApplySpin",frames,static frame=>frame.galaxyDirectorApplySpinNanoseconds),
@@ -1325,7 +1325,7 @@ namespace Omni.Diagnostics{
                 BuildMarkerStatistics("Omni.Galaxy.BodyRegistry",frames,static frame=>frame.galaxyBodyRegistryNanoseconds),
                 BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera",frames,static frame=>frame.galaxyDirectorApplyCameraNanoseconds),
                 BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.ResolveTarget",frames,static frame=>frame.galaxyDirectorApplyCameraResolveTargetNanoseconds),
-                BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.BuildLogicalPose",frames,static frame=>frame.galaxyDirectorApplyCameraBuildLogicalPoseNanoseconds),
+                BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.BuildLogicalPose",frames,static frame=>frame.galaxyDirectorApplyCameraBuildPoseNanoseconds),
                 BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.SyncTransform",frames,static frame=>frame.galaxyDirectorApplyCameraSyncTransformNanoseconds),
                 BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.ApplyKeyLight",frames,static frame=>frame.galaxyDirectorApplyCameraApplyKeyLightNanoseconds),
                 BuildMarkerStatistics("Omni.Galaxy.Director.ApplySpin",frames,static frame=>frame.galaxyDirectorApplySpinNanoseconds),
@@ -1612,10 +1612,10 @@ namespace Omni.Diagnostics{
             return new[]{
                 CreateRecorderStatus(
                     "Omni.Logical.Transform.World",
-                    this.m_LogicalTransformWorldRecorder),
+                    this.m_TransformWorldRecorder),
                 CreateRecorderStatus(
                     "Omni.Logical.RenderPose",
-                    this.m_LogicalRenderPoseRecorder),
+                    this.m_RenderPoseRecorder),
                 CreateRecorderStatus(
                     "Omni.Radial.Camera.Prepare",
                     this.m_RadialCameraPreparationRecorder),
@@ -1657,7 +1657,7 @@ namespace Omni.Diagnostics{
                     this.m_GalaxyBodyRegistryRecorder),
                 CreateRecorderStatus("Omni.Galaxy.Director.ApplyCamera",this.m_GalaxyDirectorApplyCameraRecorder),
                 CreateRecorderStatus("Omni.Galaxy.Director.ApplyCamera.ResolveTarget",this.m_GalaxyDirectorApplyCameraResolveTargetRecorder),
-                CreateRecorderStatus("Omni.Galaxy.Director.ApplyCamera.BuildLogicalPose",this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder),
+                CreateRecorderStatus("Omni.Galaxy.Director.ApplyCamera.BuildLogicalPose",this.m_GalaxyDirectorApplyCameraBuildPoseRecorder),
                 CreateRecorderStatus("Omni.Galaxy.Director.ApplyCamera.SyncTransform",this.m_GalaxyDirectorApplyCameraSyncTransformRecorder),
                 CreateRecorderStatus("Omni.Galaxy.Director.ApplyCamera.ApplyKeyLight",this.m_GalaxyDirectorApplyCameraApplyKeyLightRecorder),
                 CreateRecorderStatus("Omni.Galaxy.Director.ApplySpin",this.m_GalaxyDirectorApplySpinRecorder),
@@ -1841,8 +1841,8 @@ namespace Omni.Diagnostics{
             }
             this.m_GcMeasurementActive=false;
 
-            this.m_LogicalTransformWorldRecorder.Dispose();
-            this.m_LogicalRenderPoseRecorder.Dispose();
+            this.m_TransformWorldRecorder.Dispose();
+            this.m_RenderPoseRecorder.Dispose();
             this.m_RadialCameraPreparationRecorder.Dispose();
             this.m_RadialCullingRecorder.Dispose();
             this.m_RadialGlobalBindingsRecorder.Dispose();
@@ -1862,7 +1862,7 @@ namespace Omni.Diagnostics{
             this.m_GalaxyBodyRegistryRecorder.Dispose();
             this.m_GalaxyDirectorApplyCameraRecorder.Dispose();
             this.m_GalaxyDirectorApplyCameraResolveTargetRecorder.Dispose();
-            this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder.Dispose();
+            this.m_GalaxyDirectorApplyCameraBuildPoseRecorder.Dispose();
             this.m_GalaxyDirectorApplyCameraSyncTransformRecorder.Dispose();
             this.m_GalaxyDirectorApplyCameraApplyKeyLightRecorder.Dispose();
             this.m_GalaxyDirectorApplySpinRecorder.Dispose();
@@ -2315,7 +2315,8 @@ namespace Omni.Diagnostics{
             public long galaxyBodyRegistryNanoseconds;
             public long galaxyDirectorApplyCameraNanoseconds;
             public long galaxyDirectorApplyCameraResolveTargetNanoseconds;
-            public long galaxyDirectorApplyCameraBuildLogicalPoseNanoseconds;
+[global::UnityEngine.Serialization.FormerlySerializedAs("galaxyDirectorApplyCameraBuildLogicalPoseNanoseconds")]
+            public long galaxyDirectorApplyCameraBuildPoseNanoseconds;
             public long galaxyDirectorApplyCameraSyncTransformNanoseconds;
             public long galaxyDirectorApplyCameraApplyKeyLightNanoseconds;
             public long galaxyDirectorApplySpinNanoseconds;

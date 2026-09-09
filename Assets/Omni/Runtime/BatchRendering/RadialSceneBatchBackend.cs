@@ -39,9 +39,9 @@ namespace Omni.BatchRendering
     internal sealed unsafe partial class RadialSceneBatchBackend : IDisposable
     {
         private readonly List<RendererOwnership> m_Ownership = new();
-        private readonly List<LogicalResident> m_LogicalResidents = new();
+        private readonly List<Resident> m_Residents = new();
         private readonly Dictionary<ulong, List<RadialSceneResidentHandle>>
-            m_LogicalDependents = new();
+            m_Dependents = new();
         private readonly List<PendingRendererOwnership> m_PendingOwnership = new();
         private readonly List<RadialSceneBatchVisibilityRelay> m_VisibilityRelays = new();
         private readonly List<DrawReferenceBuildRecord> m_DrawReferences = new();
@@ -51,7 +51,7 @@ namespace Omni.BatchRendering
         private readonly List<RadialSceneResidentDirtyRecord> m_DirtyResidentScratch = new();
         private readonly List<int> m_TransformUploadResidentScratch = new();
         private readonly List<int> m_RadialUploadResidentScratch = new();
-        private readonly List<int> m_LogicalUploadResidentScratch = new();
+        private readonly List<int> m_UploadResidentScratch = new();
         private readonly List<int> m_BasisUploadResidentScratch = new();
 
         private BatchRendererGroup m_Group;
@@ -94,14 +94,14 @@ namespace Omni.BatchRendering
         private NativeArray<byte> m_TransformChangedResidents;
         private NativeArray<byte> m_StaticFlags;
         private NativeArray<int> m_TransformResidentIndices;
-        private HashSet<int> m_DirtyLogicalResidents = new();
+        private HashSet<int> m_DirtyResidents = new();
         private MeshRenderer[] m_RendererByResident = Array.Empty<MeshRenderer>();
         private Mesh[] m_MeshByResident = Array.Empty<Mesh>();
-        private MeshRenderer[] m_LogicalRendererByResident = Array.Empty<MeshRenderer>();
+        private MeshRenderer[] m_PreciseRendererByResident = Array.Empty<MeshRenderer>();
         private RadialSceneBatchVisibilityRelay[] m_VisibilityRelayByResident =
             Array.Empty<RadialSceneBatchVisibilityRelay>();
         private int[] m_TransformIndexByResident = Array.Empty<int>();
-        private bool m_LogicalChangeEventsSubscribed;
+        private bool m_ChangeEventsSubscribed;
         private bool m_ResidentRegistrationActive;
         private bool m_Disposed;
         private bool m_TransitionQuiesced;
@@ -120,10 +120,10 @@ namespace Omni.BatchRendering
         private int m_LastCommandCount;
         private int m_LastCullingViewType;
         private int m_CameraCullingInvocationCount;
-        private int m_LogicalPoseResolutionCount;
-        private int m_LogicalPoseNotificationCount;
-        private int m_UnmatchedLogicalPoseNotificationCount;
-        private long m_LastLogicalPoseNotificationEntityId;
+        private int m_PoseResolutionCount;
+        private int m_PoseNotificationCount;
+        private int m_UnmatchedPoseNotificationCount;
+        private long m_LastPoseNotificationEntityId;
         private int m_LastCameraVisibleCount;
         private int m_LastCameraCommandCount;
         private long m_LastCameraViewEntityId;
@@ -245,17 +245,17 @@ namespace Omni.BatchRendering
             (BatchCullingViewType)Volatile.Read(ref m_LastCullingViewType);
         internal int CameraCullingInvocationCount =>
             Volatile.Read(ref m_CameraCullingInvocationCount);
-        internal int LogicalPoseResolutionCount =>
-            Volatile.Read(ref m_LogicalPoseResolutionCount);
-        internal int LogicalPoseNotificationCount =>
-            Volatile.Read(ref m_LogicalPoseNotificationCount);
-        internal int UnmatchedLogicalPoseNotificationCount =>
-            Volatile.Read(ref m_UnmatchedLogicalPoseNotificationCount);
-        internal ulong LastLogicalPoseNotificationEntityId =>
-            unchecked((ulong)Volatile.Read(ref m_LastLogicalPoseNotificationEntityId));
-        internal int LogicalResidentCount => m_LogicalResidents.Count;
-        internal int LogicalDependencyKeyCount => m_LogicalDependents.Count;
-        internal bool LogicalChangeEventsSubscribed => m_LogicalChangeEventsSubscribed;
+        internal int PoseResolutionCount =>
+            Volatile.Read(ref m_PoseResolutionCount);
+        internal int PoseNotificationCount =>
+            Volatile.Read(ref m_PoseNotificationCount);
+        internal int UnmatchedPoseNotificationCount =>
+            Volatile.Read(ref m_UnmatchedPoseNotificationCount);
+        internal ulong LastPoseNotificationEntityId =>
+            unchecked((ulong)Volatile.Read(ref m_LastPoseNotificationEntityId));
+        internal int ResidentCount => m_Residents.Count;
+        internal int DependencyKeyCount => m_Dependents.Count;
+        internal bool ChangeEventsSubscribed => m_ChangeEventsSubscribed;
         internal int LastCameraVisibleCount => Volatile.Read(ref m_LastCameraVisibleCount);
         internal int LastCameraCommandCount => Volatile.Read(ref m_LastCameraCommandCount);
         internal RadialBatchViewKey LastCameraViewKey => new(
@@ -805,9 +805,9 @@ namespace Omni.BatchRendering
         /// 指定RendererがLogical residentとして登録され、指定LogicalTransformの依存先に
         /// 同じresidentが含まれるかを返します。物理入力の受入診断専用で、描画経路からは呼びません。
         /// </summary>
-        internal bool TryGetLogicalResidentDiagnostics(
+        internal bool TryGetResidentDiagnostics(
             MeshRenderer renderer,
-            LogicalTransform logical,
+            Omni.Logical.Transform logical,
             out int residentIndex,
             out int dependencyResidentCount,
             out bool dependencyContainsResident)
@@ -820,9 +820,9 @@ namespace Omni.BatchRendering
                 return false;
             }
 
-            for (int index = 1; index < m_LogicalRendererByResident.Length; index++)
+            for (int index = 1; index < m_PreciseRendererByResident.Length; index++)
             {
-                if (m_LogicalRendererByResident[index] == renderer)
+                if (m_PreciseRendererByResident[index] == renderer)
                 {
                     residentIndex = index;
                     break;
@@ -830,7 +830,7 @@ namespace Omni.BatchRendering
             }
 
             ulong logicalEntityId = EntityId.ToULong(logical.GetEntityId());
-            if (m_LogicalDependents.TryGetValue(
+            if (m_Dependents.TryGetValue(
                     logicalEntityId,
                     out List<RadialSceneResidentHandle> residents))
             {
@@ -1214,7 +1214,7 @@ namespace Omni.BatchRendering
                 }
 
                 m_PendingOwnership.Clear();
-                SubscribeLogicalChangeEvents();
+                SubscribeChangeEvents();
                 m_State = (int)RadialBatchBackendState.Active;
                 return true;
             }
@@ -1263,13 +1263,13 @@ namespace Omni.BatchRendering
             public readonly bool Precise;
             public readonly bool CameraFacingLabel;
             public bool UsesRadialPose => Precise || CameraFacingLabel;
-            public readonly RadialTransform RadialTransform;
+            public readonly Omni.Rendering.Radial.DrawTransform RadialTransform;
             public InstanceBuildRecord(
                 MeshRenderer renderer,
                 Mesh mesh,
                 RadialSceneResidentHandle residentHandle,
                 bool precise, bool cameraFacingLabel,
-                in RadialTransform radialTransform)
+                in Omni.Rendering.Radial.DrawTransform radialTransform)
             {
                 Renderer = renderer; Mesh = mesh; ResidentHandle = residentHandle;
                 Precise = precise; CameraFacingLabel = cameraFacingLabel;
@@ -1322,12 +1322,12 @@ namespace Omni.BatchRendering
             }
         }
 
-        private readonly struct LogicalResident
+        private readonly struct Resident
         {
             public readonly RadialSceneResidentHandle Handle;
             public int ResidentIndex => Handle.Slot;
             public readonly MeshRenderer Renderer;
-            public LogicalResident(
+            public Resident(
                 RadialSceneResidentHandle handle,
                 MeshRenderer renderer)
             { Handle = handle; Renderer = renderer; }

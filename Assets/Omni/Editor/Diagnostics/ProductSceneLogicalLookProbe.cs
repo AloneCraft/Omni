@@ -1,7 +1,6 @@
 #if UNITY_EDITOR
 using System;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -9,14 +8,14 @@ using UnityEngine.SceneManagement;
 namespace Omni.Editor.Diagnostics
 {
     /// <summary>物理入力を介さず、論理Eye固定の回転1回と後続Repaintだけを分離測定します。</summary>
-    internal static class ProductSceneLogicalLookProbe
+    internal static class ProductSceneLookProbe
     {
         private const double TimeoutSeconds = 10.0;
         private static bool s_Running;
         private static SceneView s_SceneView;
         private static Action<bool, string> s_Completion;
         private static double s_StartedAt;
-        private static LogicalPosition3 s_StartEye;
+        private static Omni.Logical.Position3 s_StartEye;
         private static Quaternion s_StartRotation;
         private static Quaternion s_TargetRotation;
         private static string s_ScenePath;
@@ -44,8 +43,8 @@ namespace Omni.Editor.Diagnostics
             SceneView sceneView = SceneView.lastActiveSceneView;
             if (!scene.IsValid() || !scene.isLoaded || scene.isDirty ||
                 sceneView == null || sceneView.camera == null || completion == null ||
-                !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 eye))
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 eye))
             {
                 throw new InvalidOperationException(
                     "A clean active Scene and logical Scene View camera are required.");
@@ -65,10 +64,10 @@ namespace Omni.Editor.Diagnostics
             AssemblyReloadEvents.beforeAssemblyReload += AbortForReload;
             EditorApplication.quitting += AbortForQuit;
             s_StartedAt = EditorApplication.timeSinceStartup;
-            if (!SceneViewLogicalViewportController.TryMoveLogicalCamera(
+            if (!Omni.Logical.SceneViewViewportController.TryMoveCamera(
                     sceneView, s_StartEye, s_TargetRotation))
             {
-                Finish(false, "TryMoveLogicalCamera rejected the diagnostic rotation.");
+                Finish(false, "TryMoveCamera rejected the diagnostic rotation.");
             }
         }
 
@@ -87,16 +86,16 @@ namespace Omni.Editor.Diagnostics
             {
                 s_AppliedStep++;
                 s_TargetRotation = ResolveTargetRotation(s_AppliedStep);
-                if (!SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                if (!Omni.Logical.SceneViewViewportController.TryMoveCamera(
                         sceneView, s_StartEye, s_TargetRotation))
                 {
-                    _ = SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    _ = Omni.Logical.SceneViewViewportController.TryMoveCamera(
                         sceneView, s_StartEye, s_StartRotation);
                     Finish(false, $"Sequence step {s_AppliedStep} was rejected.");
                 }
                 return;
             }
-            bool restored = SceneViewLogicalViewportController.TryMoveLogicalCamera(
+            bool restored = Omni.Logical.SceneViewViewportController.TryMoveCamera(
                 sceneView, s_StartEye, s_StartRotation);
             Finish(
                 restored && appliedDegrees >= 0.1f,
@@ -109,7 +108,7 @@ namespace Omni.Editor.Diagnostics
             if (s_Running &&
                 EditorApplication.timeSinceStartup - s_StartedAt >= TimeoutSeconds)
             {
-                _ = SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                _ = Omni.Logical.SceneViewViewportController.TryMoveCamera(
                     s_SceneView, s_StartEye, s_StartRotation);
                 Finish(false, $"Logical look Repaint exceeded {TimeoutSeconds:F0}s: {s_ScenePath}");
             }

@@ -1,8 +1,8 @@
+using Omni.Editor.Viewport;
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni.Core;
-using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using UnityEngine;
 using GC = System.GC;
@@ -220,7 +220,7 @@ namespace Omni.Editor.Manager.Tests
         public void BoundaryCandidates_UnityRadialUnityQueriesDoNotMixModesOrRebuildForCameraOnlyChanges()
         {
             var root = new GameObject("OmniSceneRendererRegistryTests Logical Owner");
-            root.AddComponent<LogicalTransform>();
+            root.AddComponent<Omni.Logical.Transform>();
             var child = new GameObject("OmniSceneRendererRegistryTests Logical Child");
             child.transform.SetParent(root.transform, false);
             child.transform.localPosition =
