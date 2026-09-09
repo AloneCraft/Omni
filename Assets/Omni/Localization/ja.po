@@ -381,8 +381,11 @@ msgstr "10%詰める"
 msgid "Reduce by 20%"
 msgstr "20%詰める"
 
-msgid "Reduce by 30% (default)"
-msgstr "30%詰める（既定）"
+msgid "Reduce by 5% (default)"
+msgstr "5%詰める（既定）"
+
+msgid "Reduce by 30%"
+msgstr "30%詰める"
 
 msgid "Reduce by 50%"
 msgstr "50%詰める"
@@ -468,8 +471,8 @@ msgstr "RMB+ホイール1段あたりの倍率です。段数に上限はあり�
 msgid "Approach Shrink Ratio"
 msgstr "接近の縮小率"
 
-msgid "The fraction the remaining distance shrinks to per wheel notch. The default is reduce by 30% (70% remains)."
-msgstr "ホイール1ノッチで残り距離が縮む先の割合です。既定は30%詰める（70%残る）。"
+msgid "The fraction the remaining distance shrinks to per wheel notch. The default is reduce by 5% (95% remains)."
+msgstr "ホイール1ノッチで残り距離が縮む先の割合です。既定は5%詰める（95%残る）。"
 
 msgid "Wheel Sensitivity"
 msgstr "ホイール感度"

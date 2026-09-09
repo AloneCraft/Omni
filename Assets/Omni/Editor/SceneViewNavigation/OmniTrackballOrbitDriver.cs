@@ -173,7 +173,7 @@ namespace Omni.Editor.SceneViewNavigation
                     out Omni.Logical.Position3 target,
                     out Vector2 targetGui, out Vector3 targetPhysical,
                     out TrackballOrbitTargetMode targetMode) ||
-                !Omni.Logical.SceneViewViewportController.TryGetTrackballCameraPosition(
+                !Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
                     sceneView, out Omni.Logical.Position3 startCamera))
             {
                 return false;

@@ -56,6 +56,60 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(second, Is.EqualTo(first), "Fを繰り返しても極小対象から遠ざからないこと。");
         }
 
+        [Test]
+        public void MinimumQuantumFocus_DoesNotDependOnPreviousEditingSize()
+        {
+            Omni.Logical.Transform logical =
+                target.GetComponent<Omni.Logical.Transform>();
+            Omni.Logical.Scalar quantum =
+                L("0.00000000023283064365386962890625");
+            logical.LocalPosition = new Omni.Logical.Vector3(
+                Omni.Logical.Scalar.Zero,
+                Omni.Logical.Scalar.Zero,
+                L("0.0000000004656612873077392578125"));
+            logical.LocalScale = new Omni.Logical.Vector3(
+                quantum, quantum, quantum);
+
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.FocusSelection(view),
+                Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    view, out var initialEye),
+                Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
+                    view, out var initialState),
+                Is.True);
+
+            logical.LocalScale = new Omni.Logical.Vector3(
+                Omni.Logical.Scalar.One,
+                Omni.Logical.Scalar.One,
+                Omni.Logical.Scalar.One);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.FocusSelection(view),
+                Is.True);
+
+            logical.LocalScale = new Omni.Logical.Vector3(
+                quantum, quantum, quantum);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.FocusSelection(view),
+                Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    view, out var afterLargeEye),
+                Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
+                    view, out var afterLargeState),
+                Is.True);
+
+            Assert.That(afterLargeState.FocusPivot, Is.EqualTo(initialState.FocusPivot));
+            Assert.That(
+                afterLargeEye, Is.EqualTo(initialEye),
+                "最小対象のフォーカス距離は以前のEditingSizeに依存してはいけません。");
+        }
+
         private static Omni.Logical.Scalar L(string value) => Omni.Logical.ScalarField.FromString(value);
 
         [TestCase(0)]
@@ -63,9 +117,11 @@ namespace Omni.Editor.Manager.Tests
         public void ApproachBelowConfiguredMinimum_DoesNotRetreat(int steps)
         {
             Assert.That(OmniNavigationMath.TryResolveApproachDistance(
-                L("1e-9"), steps, 1f / 0.7f, L("1e-6"), out var next), Is.True);
+                L("1e-9"), steps, 1f / 0.95f, L("1e-6"), out var next), Is.True);
             Assert.That(next <= L("1e-9"), Is.True, "接近・ゼロ入力で元の距離より遠ざけないこと。");
-            Assert.That(OmniApproachDriver.ResolveMinimumSurfaceDistance(L("1e-9"), L("1e-9")) < L("1e-10"), Is.True);
+            Assert.That(
+                OmniApproachDriver.ResolveMinimumSurfaceDistance(L("1e-9"), L("1e-9")),
+                Is.EqualTo(L("0.00000000023283064365386962890625")));
         }
 
         [Test]
@@ -273,10 +329,9 @@ namespace Omni.Editor.Manager.Tests
                 point.AddComponent<Omni.Logical.Transform>().LocalPosition =
                     new Omni.Logical.Vector3(L("1e-8"), Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero);
                 Assert.That(Omni.Logical.SceneViewViewportController.TryResolveEditingEnvelope(
-                    new[] { target, point, target }, out var focus, out var radius), Is.True);
-                Assert.That(focus.Value.X.TryToDouble(out double x), Is.True);
-                Assert.That(x, Is.EqualTo(4.75e-9).Within(1e-20));
-                Assert.That(radius > L("5e-9"), Is.True);
+                    new[] { target, point, target }, out var focus, out var diameter), Is.True);
+                Assert.That(focus.Value.X, Is.EqualTo(L("4.75e-9")));
+                Assert.That(diameter > L("5e-9"), Is.True);
                 Selection.objects = new Object[] { target, point };
                 Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
                 Assert.That(Selection.objects.Length, Is.EqualTo(2));

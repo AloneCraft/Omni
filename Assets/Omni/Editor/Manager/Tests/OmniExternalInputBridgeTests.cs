@@ -71,6 +71,30 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ValidateRequest_AltRightDragAcrossBoundary_LatchesAltAndReturnsInside()
+        {
+            OmniExternalInputRequest request = CreateValidRequest();
+            request.kind =
+                OmniExternalInputKind.MouseAltRightDragAcrossBoundary.ToString();
+            request.virtualKey = 0x12;
+            request.holdVirtualKeyDuringDrag = true;
+            request.releaseMouseBeforeKey = true;
+
+            Assert.That(
+                OmniExternalInputBridge.ValidateRequestForTesting(
+                    request, out string reason),
+                Is.True,
+                reason);
+
+            request.virtualKey = 0x11;
+            Assert.That(
+                OmniExternalInputBridge.ValidateRequestForTesting(
+                    request, out reason),
+                Is.False,
+                "専用操作はAlt以外の修飾キーを受け入れてはいけません。");
+        }
+
+        [Test]
         public void ValidateRequest_LeftDragEndOutsideSceneView_RejectsRequest()
         {
             OmniExternalInputRequest request = CreateValidRequest();

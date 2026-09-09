@@ -6,6 +6,8 @@ using Omni;
 using Omni.Core;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewNavigation;
+using Omni.Editor.State;
+using UnityEditor;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -17,7 +19,7 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class OmniNavigationMathTests
     {
-        private const float ApproachStepRatio = 1f / 0.7f;
+        private const float ApproachStepRatio = 1f / 0.95f;
 
         [Test]
         public void ResolveSpeedMultiplier()
@@ -230,7 +232,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ResolvePanPointerDelta_OutsideViewportRemainsAbsoluteUntilWrap()
         {
-            var state = new OmniPanPointerState(new Vector2(100f, 100f));
+            var state = new OmniPointerDeltaState(new Vector2(100f, 100f));
             Vector2 outside =
                 OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
                     ref state, new Vector2(-20f, 130f), new Vector2(-240f, 60f),
@@ -238,6 +240,59 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(outside, Is.EqualTo(new Vector2(-120f, 30f)));
             Assert.That(state.UsesVirtualDelta, Is.False);
+        }
+
+        [Test]
+        public void ResolveCapturedPointerDelta_AdditionalMotionOutsideViewportContinues()
+        {
+            var state = new OmniPointerDeltaState(new Vector2(100f, 100f));
+            Vector2 first =
+                OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
+                    ref state, new Vector2(-20f, 130f), new Vector2(-120f, 30f),
+                    800f, 600f);
+            Vector2 second =
+                OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
+                    ref state, new Vector2(-80f, 180f), new Vector2(-60f, 50f),
+                    800f, 600f);
+
+            Assert.That(first, Is.EqualTo(new Vector2(-120f, 30f)));
+            Assert.That(second, Is.EqualTo(new Vector2(-180f, 80f)));
+            Assert.That(
+                second, Is.Not.EqualTo(first),
+                "SceneView外へ出た後の追加deltaもDollyへ届く必要があります。");
+        }
+
+        [Test]
+        public void ResolvePanPolicy_SeparatesCameraRelativeFromSelfCenteredRadial()
+        {
+            SceneView view = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+                state.SceneViewMode = SceneViewWarpMode.Radial;
+                state.ComparisonMode = false;
+                state.UseGameCameraAsWarpCenter = false;
+                state.OverlayHidden = false;
+
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.ResolvePanPolicy(view, state),
+                    Is.EqualTo(OmniNavigationPanPolicy.SelfCenteredLogical));
+
+                state.UseGameCameraAsWarpCenter = true;
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.ResolvePanPolicy(view, state),
+                    Is.EqualTo(OmniNavigationPanPolicy.CameraRelativeNative));
+
+                state.UseGameCameraAsWarpCenter = false;
+                state.ComparisonMode = true;
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.ResolvePanPolicy(view, state),
+                    Is.EqualTo(OmniNavigationPanPolicy.CameraRelativeNative));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(view);
+            }
         }
 
         [Test]
@@ -249,6 +304,43 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 OmniSceneNavigationGestureRouter.ResolveGestureKindForTesting(2, true),
                 Is.EqualTo(OmniNavigationGestureKind.None));
+        }
+
+        [Test]
+        public void RelativePointerCapture_IncludesAltRightDollyButNotOrbit()
+        {
+            Assert.That(
+                OmniSceneNavigationGestureRouter.UsesRelativePointerCapture(
+                    OmniNavigationGestureKind.Pan),
+                Is.True);
+            Assert.That(
+                OmniSceneNavigationGestureRouter.UsesRelativePointerCapture(
+                    OmniNavigationGestureKind.Dolly),
+                Is.True);
+            Assert.That(
+                OmniSceneNavigationGestureRouter.UsesRelativePointerCapture(
+                    OmniNavigationGestureKind.Orbit),
+                Is.False);
+        }
+
+        [Test]
+        public void ResolveDollyPointerDelta_UsesOnlyContinuousRelativeDeltas()
+        {
+            var state = new OmniPointerDeltaState(new Vector2(100f, 100f));
+
+            Vector2 outside =
+                OmniSceneNavigationGestureRouter.ResolveDollyPointerDeltaForTesting(
+                    ref state, new Vector2(24f, -8f));
+            Vector2 fartherOutside =
+                OmniSceneNavigationGestureRouter.ResolveDollyPointerDeltaForTesting(
+                    ref state, new Vector2(17f, -6f));
+            Vector2 returned =
+                OmniSceneNavigationGestureRouter.ResolveDollyPointerDeltaForTesting(
+                    ref state, new Vector2(-9f, 3f));
+
+            Assert.That(outside, Is.EqualTo(new Vector2(24f, -8f)));
+            Assert.That(fartherOutside, Is.EqualTo(new Vector2(41f, -14f)));
+            Assert.That(returned, Is.EqualTo(new Vector2(32f, -11f)));
         }
 
         [Test]
@@ -278,7 +370,7 @@ namespace Omni.Editor.Manager.Tests
             float expectedY)
         {
             // MouseJumping中のEvent.deltaが実カーソル移動の2倍でも、見えているカーソルを正本にします。
-            var state = new OmniPanPointerState(new Vector2(100f, 100f));
+            var state = new OmniPointerDeltaState(new Vector2(100f, 100f));
 
             Vector2 actual =
                 OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
@@ -295,14 +387,14 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ResolvePanPointerDelta_EventSplittingDoesNotChangeVisibleEndpoint()
         {
-            var split = new OmniPanPointerState(new Vector2(100f, 100f));
+            var split = new OmniPointerDeltaState(new Vector2(100f, 100f));
             OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
                 ref split, new Vector2(120f, 110f), new Vector2(40f, 20f), 800, 600);
             Vector2 splitEnd =
                 OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
                     ref split, new Vector2(150f, 130f), new Vector2(60f, 40f), 800, 600);
 
-            var combined = new OmniPanPointerState(new Vector2(100f, 100f));
+            var combined = new OmniPointerDeltaState(new Vector2(100f, 100f));
             Vector2 combinedEnd =
                 OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
                     ref combined, new Vector2(150f, 130f), new Vector2(100f, 60f), 800, 600);
@@ -314,7 +406,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ResolvePanPointerDelta_WrapUsesCalibratedVirtualDeltaWithoutAbsoluteJump()
         {
-            var state = new OmniPanPointerState(new Vector2(100f, 100f));
+            var state = new OmniPointerDeltaState(new Vector2(100f, 100f));
             Vector2 beforeWrap =
                 OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
                     ref state, new Vector2(120f, 100f), new Vector2(40f, 0f), 800, 600);
@@ -422,13 +514,13 @@ namespace Omni.Editor.Manager.Tests
                 OmniNavigationMath.TryResolveApproachDistance(
                     Parse("100"), 1d, ApproachStepRatio, minimum, out Omni.Logical.Scalar eightyPixels),
                 Is.True);
-            AssertNear(eightyPixels, 70f, 1e-3f);
+            AssertNear(eightyPixels, 95f, 1e-3f);
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
                     Parse("100"), 0.5d, ApproachStepRatio, minimum, out Omni.Logical.Scalar fortyPixels),
                 Is.True);
-            AssertNear(fortyPixels, Mathf.Sqrt(70f * 100f), 1e-3f);
+            AssertNear(fortyPixels, Mathf.Sqrt(95f * 100f), 1e-3f);
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
@@ -444,6 +536,32 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void DefaultApproachRatio_HasRepresentableLogicalReciprocal()
+        {
+            Assert.That(
+                Omni.Logical.Scalar.TryFromFloat(
+                    ApproachStepRatio, out Omni.Logical.Scalar ratio),
+                Is.True);
+            Assert.That(
+                Omni.Logical.Math.TryDivideRounded(
+                    Omni.Logical.Scalar.One,
+                    ratio,
+                    out Omni.Logical.Scalar reciprocal),
+                Is.True,
+                "The default approach factor must be representable without a float distance round-trip.");
+            AssertNear(reciprocal, 0.95f, 1e-6f);
+            Assert.That(
+                OmniNavigationMath.TryResolveApproachDistance(
+                    Parse("100"),
+                    1,
+                    ApproachStepRatio,
+                    Parse("1e-6"),
+                    out Omni.Logical.Scalar approached),
+                Is.True);
+            AssertNear(approached, 95f, 1e-3f);
+        }
+
+        [Test]
         public void TryResolveApproachDistance()
         {
             Omni.Logical.Scalar minimum = Parse("1e-6");
@@ -452,11 +570,11 @@ namespace Omni.Editor.Manager.Tests
                 OmniNavigationMath.TryResolveApproachDistance(
                     Parse("100"), 1, ApproachStepRatio, minimum, out Omni.Logical.Scalar oneStep),
                 Is.True);
-            AssertNear(oneStep, 70f, 1e-3f);
+            AssertNear(oneStep, 95f, 1e-3f);
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    Parse("2.5e7"), 48, ApproachStepRatio, minimum, out Omni.Logical.Scalar distant),
+                    Parse("2.5e7"), 360, ApproachStepRatio, minimum, out Omni.Logical.Scalar distant),
                 Is.True);
             Assert.That(distant < Parse("1"), Is.True);
 
@@ -472,7 +590,7 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
-                    Parse("1"), -50, ApproachStepRatio, minimum, out Omni.Logical.Scalar farther),
+                    Parse("1"), -300, ApproachStepRatio, minimum, out Omni.Logical.Scalar farther),
                 Is.True);
             Assert.That(farther > Parse("1e6"), Is.True);
 
@@ -485,11 +603,11 @@ namespace Omni.Editor.Manager.Tests
                 OmniNavigationMath.TryResolveApproachDistance(
                     Parse("-100"), -1, ApproachStepRatio, minimum, out Omni.Logical.Scalar inside),
                 Is.True);
-            AssertNear(inside, -70f, 1e-3f);
+            AssertNear(inside, -95f, 1e-3f);
 
             Omni.Logical.Scalar distance = Parse("-274000");
             bool crossedToOutside = false;
-            for (int i = 0; i < 200 && !crossedToOutside; i++)
+            for (int i = 0; i < 1000 && !crossedToOutside; i++)
             {
                 Assert.That(
                     OmniNavigationMath.TryResolveApproachDistance(
@@ -618,7 +736,7 @@ namespace Omni.Editor.Manager.Tests
                     out Omni.Logical.Scalar cappedTotalDistance, out Omni.Logical.Scalar pivotExcess),
                 Is.True);
 
-            AssertNear(stepMagnitude, 0.00046f, 1e-5f);
+            AssertNear(stepMagnitude, 0.0000563158f, 1e-7f);
             Assert.That(
                 Omni.Logical.Scalar.TryScaleByPowerOfTwo(radius, -23, out Omni.Logical.Scalar priorFloatUlp),
                 Is.True);
@@ -961,7 +1079,7 @@ namespace Omni.Editor.Manager.Tests
         {
             string controllerSource = File.ReadAllText(Path.Combine(
                 UnityEngine.Application.dataPath,
-                "Omni/Editor/SceneViewLogical/SceneViewLogicalViewportController.cs"));
+                "Omni/Editor/Viewport/Logical/SceneViewViewportController.cs"));
             int beforeSceneGui = controllerSource.IndexOf(
                 "private static void OnBeforeSceneGui", StringComparison.Ordinal);
             int shortcut = controllerSource.IndexOf(

@@ -23,6 +23,7 @@ namespace Omni.Editor.Diagnostics
         CaptureSceneView,
         MouseLeftDrag,
         MouseMiddleDrag,
+        MouseAltRightDragAcrossBoundary,
     }
 
     /// <summary>
@@ -82,6 +83,8 @@ namespace Omni.Editor.Diagnostics
         public string requestId;
         public string kind;
         public int sequence;
+        public bool gestureActive;
+        public int hotControl;
     }
 
     /// <summary>
@@ -281,6 +284,32 @@ namespace Omni.Editor.Diagnostics
                 true,
                 releaseMouseBeforeKey);
         }
+
+        /// <summary>
+        /// Scene View内でAlt+RMBを開始し、境界外・さらに外側・Scene View内への復帰を
+        /// 一つの実Windows入力列として送ります。
+        /// </summary>
+        internal static void RequestAltRightDragAcrossBoundary(
+            SceneView sceneView,
+            Vector2 startGuiPosition,
+            Vector2 returnGuiPosition,
+            Action<bool, string> completion,
+            bool focusSceneViewBeforeSending = true)
+        {
+            const int VirtualKeyMenu = 0x12;
+            RequestCore(
+                sceneView,
+                startGuiPosition,
+                returnGuiPosition,
+                OmniExternalInputKind.MouseAltRightDragAcrossBoundary,
+                VirtualKeyMenu,
+                0,
+                null,
+                completion,
+                focusSceneViewBeforeSending,
+                true,
+                true);
+        }
         /// <summary>
         /// Scene View上の始点から終点へ、外部Windowsプロセスで実LMBドラッグを送ります。
         /// Move/Rotate/Scaleギズモの検証では製品APIを直接呼ばず、この物理入力列だけを使います。
@@ -373,6 +402,8 @@ namespace Omni.Editor.Diagnostics
             _ = TryDeleteIfExists(RightDragObservedPath);
             SceneView.beforeSceneGui -= ObserveMouseDown;
             SceneView.beforeSceneGui -= ObserveRightDrag;
+            OmniSceneNavigationGestureRouter.GestureInputObserved -=
+                ObserveNavigationGestureInput;
             sceneView.rootVisualElement.UnregisterCallback<PointerDownEvent>(
                 ObservePointerDown, TrickleDown.TrickleDown);
             sceneView.rootVisualElement.UnregisterCallback<IMGUIEvent>(
@@ -397,6 +428,12 @@ namespace Omni.Editor.Diagnostics
             {
                 s_RightDragObservationSequence = 0;
                 SceneView.beforeSceneGui += ObserveRightDrag;
+            }
+            else if (kind == OmniExternalInputKind.MouseAltRightDragAcrossBoundary)
+            {
+                s_RightDragObservationSequence = 0;
+                OmniSceneNavigationGestureRouter.GestureInputObserved +=
+                    ObserveNavigationGestureInput;
             }
             SceneView.duringSceneGui -= CaptureAndPublishRequest;
             SceneView.duringSceneGui += CaptureAndPublishRequest;
@@ -476,6 +513,7 @@ namespace Omni.Editor.Diagnostics
                 return false;
             }
             if (kind != OmniExternalInputKind.MouseRightDrag &&
+                kind != OmniExternalInputKind.MouseAltRightDragAcrossBoundary &&
                 (request.holdVirtualKeyDuringDrag || request.releaseMouseBeforeKey))
             {
                 reason = "key hold flags require a right mouse drag";
@@ -505,6 +543,20 @@ namespace Omni.Editor.Diagnostics
                         return false;
                     }
                     // RMBはScene View内で開始後、相対移動を領域外まで継続できます。
+                    break;
+                case OmniExternalInputKind.MouseAltRightDragAcrossBoundary:
+                    if (request.virtualKey != 0x12 ||
+                        request.wheelDelta != 0 ||
+                        !request.holdVirtualKeyDuringDrag ||
+                        !request.releaseMouseBeforeKey ||
+                        request.screenEndX < request.sceneViewLeft ||
+                        request.screenEndX >= request.sceneViewRight ||
+                        request.screenEndY < request.sceneViewTop ||
+                        request.screenEndY >= request.sceneViewBottom)
+                    {
+                        reason = "Alt+RMB boundary drag payload is invalid";
+                        return false;
+                    }
                     break;
                 case OmniExternalInputKind.MouseLeftDrag:
                 case OmniExternalInputKind.MouseMiddleDrag:
@@ -653,7 +705,8 @@ namespace Omni.Editor.Diagnostics
                     target,
                     out string geometryReason) ||
                 (s_Kind != OmniExternalInputKind.MouseRightDrag &&
-                 !IsConvertedScreenRectPlausibleForTesting(
+                 s_Kind != OmniExternalInputKind.MouseAltRightDragAcrossBoundary &&
+                  !IsConvertedScreenRectPlausibleForTesting(
                     sceneView.position,
                     topLeft,
                     bottomRight,
@@ -702,7 +755,7 @@ namespace Omni.Editor.Diagnostics
             }
 
             if (OmniSpaceLookDriver.s_EnableFocusDiagnosticsForTesting &&
-                s_Kind == OmniExternalInputKind.MouseRightDrag)
+                IsRightDragKind(s_Kind))
             {
                 Debug.Log(
                     "[OmniExternalInputBridge][DIAG] publishing RMB drag request " +
@@ -741,7 +794,7 @@ namespace Omni.Editor.Diagnostics
             }
 
             s_WaitingForScreenRect = false;
-            double responseTimeout = s_Kind == OmniExternalInputKind.MouseRightDrag
+            double responseTimeout = IsRightDragKind(s_Kind)
                 ? ResponseTimeoutSeconds * 2.0
                 : ResponseTimeoutSeconds;
             s_Deadline = EditorApplication.timeSinceStartup + responseTimeout;
@@ -940,6 +993,8 @@ namespace Omni.Editor.Diagnostics
             SceneView.duringSceneGui -= CaptureAndPublishRequest;
             SceneView.beforeSceneGui -= ObserveMouseDown;
             SceneView.beforeSceneGui -= ObserveRightDrag;
+            OmniSceneNavigationGestureRouter.GestureInputObserved -=
+                ObserveNavigationGestureInput;
             if (s_SceneView != null)
             {
                 s_SceneView.rootVisualElement.UnregisterCallback<PointerDownEvent>(
@@ -981,7 +1036,7 @@ namespace Omni.Editor.Diagnostics
         private static void ObserveRightDrag(SceneView sceneView)
         {
             Event current = Event.current;
-            if (!IsPending || s_Kind != OmniExternalInputKind.MouseRightDrag ||
+            if (!IsPending || !IsRightDragKind(s_Kind) ||
                 !ReferenceEquals(sceneView, s_SceneView) || current == null ||
                 current.button != 1)
             {
@@ -995,16 +1050,51 @@ namespace Omni.Editor.Diagnostics
             }
             if (type == EventType.MouseDown)
             {
-                PublishRightDragObservation("MouseDown", 0);
+                PublishRightDragObservation(sceneView, "MouseDown", 0);
             }
             else if (type == EventType.MouseDrag)
             {
                 s_RightDragObservationSequence++;
-                PublishRightDragObservation("MouseDrag", s_RightDragObservationSequence);
+                PublishRightDragObservation(
+                    sceneView, "MouseDrag", s_RightDragObservationSequence);
             }
         }
 
-        private static void PublishRightDragObservation(string kind, int sequence)
+        private static void ObserveNavigationGestureInput(
+            SceneView sceneView,
+            OmniNavigationGestureKind kind,
+            EventType type)
+        {
+            if (!IsPending ||
+                s_Kind != OmniExternalInputKind.MouseAltRightDragAcrossBoundary ||
+                !ReferenceEquals(sceneView, s_SceneView) ||
+                kind != OmniNavigationGestureKind.Dolly)
+            {
+                return;
+            }
+
+            if (type == EventType.MouseDown)
+            {
+                PublishRightDragObservation(sceneView, "MouseDown", 0);
+            }
+            else if (type == EventType.MouseDrag)
+            {
+                s_RightDragObservationSequence++;
+                PublishRightDragObservation(
+                    sceneView, "MouseDrag", s_RightDragObservationSequence);
+            }
+        }
+
+        private static bool IsRightDragKind(OmniExternalInputKind kind)
+        {
+            return kind == OmniExternalInputKind.MouseRightDrag ||
+                kind == OmniExternalInputKind.MouseAltRightDragAcrossBoundary;
+        }
+
+        private static void PublishRightDragObservation(
+            SceneView sceneView,
+            string kind,
+            int sequence)
         {
             var observation = new OmniExternalInputObservation
             {
@@ -1012,6 +1102,9 @@ namespace Omni.Editor.Diagnostics
                 requestId = s_RequestId,
                 kind = kind,
                 sequence = sequence,
+                gestureActive =
+                    OmniSceneNavigationGestureRouter.IsGestureActive(sceneView),
+                hotControl = GUIUtility.hotControl,
             };
             try
             {

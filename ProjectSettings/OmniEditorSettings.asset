@@ -45,7 +45,7 @@ MonoBehaviour:
   m_FlightSpeedStepMultiplier: 2
   m_FlightAutoSpeedSeconds: 10
   m_FlightMaxFrameDeltaSeconds: 0.25
-  m_ApproachStepMultiplier: 1.4285715
+  m_ApproachStepMultiplier: 1.0526316
   m_ApproachMinimumSurfaceDistance:
     m_Limbs: c7100000000000000000000000000000
   m_NavigationScrollInputThreshold: 1

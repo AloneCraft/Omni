@@ -118,10 +118,10 @@ namespace Omni.Editor.State
         [SerializeField]
         private double m_FlightMaxFrameDeltaSeconds=0.25;
 
-        // 1/(1-0.30) 。ホイール1ノッチで残り距離の30%を詰めるためのfloat入力倍率です。
+        // 1/(1-0.05) 。ホイール1ノッチで残り距離の5%を詰めるためのfloat入力倍率です。
 
         [SerializeField]
-        private float m_ApproachStepMultiplier = 1f / 0.7f;
+        private float m_ApproachStepMultiplier = 1f / 0.95f;
 
 
         [SerializeField]
@@ -532,7 +532,7 @@ namespace Omni.Editor.State
         /// 基準速度(速度段0) = 対象までの距離 ÷ この秒数、という単純なETA基準です。
         /// 対象を選び直すたびに、その距離だけおおよそこの秒数で詰められる速さへ自動的に
         /// 合います。既定10秒は<see cref="Omni.Editor.SceneViewNavigation.OmniApproachDriver"/>
-        /// のホイール接近が想定する体感（1ノッチ30%・数十ノッチで全域踏破）と揃えた値です。
+        /// のホイール接近が想定する体感（1ノッチ5%・数百ノッチで全域踏破）と揃えた値です。
         /// </remarks>
         internal double FlightAutoSpeedSeconds
         {
@@ -555,15 +555,15 @@ namespace Omni.Editor.State
         /// <c>newDistance = distance × ApproachStepRatio^(-n)</c>。
         /// </summary>
         /// <remarks>
-        /// 既定値<c>1/0.7≒1.4286</c>は「1ノッチで残り距離の30%を詰める」というユーザー確定仕様の
+        /// 既定値<c>1/0.95≒1.05263</c>は「1ノッチで残り距離の5%を詰める」というユーザー確定仕様の
         /// 逆算値です。1より大きい値である必要があります（1だと距離が変化しません）。
         /// </remarks>
         internal float ApproachStepRatio
         {
             get
             {
-                float value = ResolvePositive(m_ApproachStepMultiplier, 1f / 0.7f);
-                return value.Equals(1f) ? 1f / 0.7f : value;
+                float value = ResolvePositive(m_ApproachStepMultiplier, 1f / 0.95f);
+                return value.Equals(1f) ? 1f / 0.95f : value;
             }
             set => SetPositive(ref m_ApproachStepMultiplier, value);
         }

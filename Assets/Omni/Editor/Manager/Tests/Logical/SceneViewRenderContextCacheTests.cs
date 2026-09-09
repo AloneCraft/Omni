@@ -238,6 +238,51 @@ namespace Omni.Logical
         }
 
         /// <summary>
+        /// Wheel/Orbit/Dollyが読むLogical eyeは、前フレームの描画スナップショットではなく
+        /// 現在のViewportStateだけから復元されることを確認します。
+        /// </summary>
+        [Test]
+        public void LogicalNavigationEye_IgnoresStaleLastRenderedContext()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+
+            Omni.Logical.SceneViewRenderContext stale =
+                Omni.Logical.SceneViewViewportController.ResolveRenderContext(m_SceneView.camera);
+            Assert.That(stale.IsActive, Is.True);
+
+            Omni.Logical.Position3 moved = CreatePosition(10f, 20f, 30f);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                    m_SceneView, moved, global::UnityEngine.Quaternion.identity),
+                Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
+                    m_SceneView, out Omni.Logical.Position3 navigationEye),
+                Is.True);
+
+            AssertPositionEqual(moved, navigationEye);
+            Omni.Logical.SceneViewRenderContext stillStale =
+                Omni.Logical.SceneViewViewportController.GetLastRenderedContext(m_SceneView.camera);
+            Assert.That(
+                stillStale.TryGetCameraPosition(
+                    m_SceneView.camera.transform, out Omni.Logical.Position3 stillStaleEye),
+                Is.True);
+            Assert.That(
+                stale.TryGetCameraPosition(
+                    m_SceneView.camera.transform, out Omni.Logical.Position3 staleEye),
+                Is.True);
+            Assert.That(
+                stillStaleEye.Value.X,
+                Is.EqualTo(staleEye.Value.X),
+                "Logical navigation read must not refresh or consume the render snapshot.");
+            Assert.That(
+                navigationEye.Value.X,
+                Is.Not.EqualTo(staleEye.Value.X),
+                "The test requires a stale render eye distinct from the current Logical eye.");
+        }
+
+        /// <summary>
         /// ObserverWarpedのunsafeなnative proxy差分は、Layoutで安全性が確定する前のGPU描画へ
         /// 1:1の論理メートルとして渡してはいけないことを確認します。
         /// </summary>
@@ -1918,9 +1963,9 @@ namespace Omni.Logical
             Omni.Logical.Position3 focus = CreatePositionFromUnity(2.5e7f, 0f, 0f);
             float distance = 2.5e7f;
 
-            for (int notch = 0; notch < 48; notch++)
+            for (int notch = 0; notch < 336; notch++)
             {
-                distance *= 0.7f;
+                distance *= 0.95f;
                 float newSize = Mathf.Max(distance, 1e-3f);
 
                 bool ok = Omni.Logical.SceneViewViewportController.TryRecenterPivot(
@@ -1977,9 +2022,9 @@ namespace Omni.Logical
             Omni.Logical.Position3 focus = CreatePositionFromUnity(500000f, 0f, 0f);
             float distance = 200000f;
 
-            for (int notch = 0; notch < 20; notch++)
+            for (int notch = 0; notch < 140; notch++)
             {
-                distance *= 0.7f;
+                distance *= 0.95f;
                 float newSize = Mathf.Max(distance, 1e-3f);
 
                 bool ok = Omni.Logical.SceneViewViewportController.TryRecenterPivot(

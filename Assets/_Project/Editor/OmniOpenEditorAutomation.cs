@@ -383,6 +383,26 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            const string filteredEditModePrefix = "run-editmode-tests:";
+            if (command.StartsWith(filteredEditModePrefix, StringComparison.Ordinal))
+            {
+                string testName = command.Substring(filteredEditModePrefix.Length).Trim();
+                if (!testName.StartsWith("Omni.", StringComparison.Ordinal) ||
+                    !IsValidAbortActiveTestRequestId(testName))
+                {
+                    WriteResponse(id, false, "Invalid EditMode test name.");
+                    return;
+                }
+
+                StartTests(
+                    id,
+                    "manager-editmode-filtered",
+                    new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode,
+                    new[] { testName });
+                return;
+            }
+
             if (command == "run-galaxy-acceptance-contract-tests")
             {
                 StartTests(

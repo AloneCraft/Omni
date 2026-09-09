@@ -34,7 +34,8 @@ namespace OmniGalaxyExternalInput
         KeyUp,
         CaptureSceneView,
         MouseLeftDrag,
-        MouseMiddleDrag
+        MouseMiddleDrag,
+        MouseAltRightDragAcrossBoundary
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -131,6 +132,8 @@ namespace OmniGalaxyExternalInput
         public const uint RightDragExpectedInputCount = RightDragMoveSteps + 2;
         private const int RightDragPreDragKeyHoldMilliseconds = 400;
         public const uint RightDragWithPreDragKeyExpectedInputCount = RightDragMoveSteps + 4;
+        public const uint AltRightBoundaryDragExpectedInputCount =
+            (RightDragMoveSteps * 3) + 4;
         public const uint LeftDragExpectedInputCount = LeftDragMoveSteps + 2;
         public const uint MiddleDragExpectedInputCount = LeftDragMoveSteps + 2;
 
@@ -379,6 +382,8 @@ namespace OmniGalaxyExternalInput
             int startY,
             int endX,
             int endY,
+            int sceneViewRight,
+            bool traverseOutsideAndReturn,
             int preDragVirtualKey,
             bool holdVirtualKeyDuringDrag,
             bool releaseMouseBeforeKey,
@@ -470,6 +475,23 @@ namespace OmniGalaxyExternalInput
 
             try
             {
+                if (traverseOutsideAndReturn && preDragVirtualKey != 0)
+                {
+                    Input keyInput = new Input { Type = InputKeyboard };
+                    keyInput.Union.Keyboard = new KeyboardInput
+                    {
+                        VirtualKey = checked((ushort)preDragVirtualKey),
+                        Flags = 0u,
+                    };
+                    keyDownAccepted = SendInput(1u, new[] { keyInput }, inputSize);
+                    accepted += keyDownAccepted;
+                    keyDownSent = keyDownAccepted == 1u;
+                    if (!keyDownSent)
+                    {
+                        result.Failure = "SendInput did not accept Alt down before RMB down.";
+                    }
+                }
+
                 Input input = new Input { Type = InputMouse };
                 input.Union.Mouse = new MouseInput { Flags = MouseRightDown };
                 rightDownAccepted = SendInput(1u, new[] { input }, inputSize);
@@ -485,6 +507,7 @@ namespace OmniGalaxyExternalInput
                     requestId,
                     "MouseDown",
                     0,
+                    false,
                     RightDragObservationTimeoutMilliseconds,
                     out observedSequence);
                 if (rightDownSent && !result.MouseDownObserved)
@@ -492,7 +515,7 @@ namespace OmniGalaxyExternalInput
                     result.Failure = "Unity did not observe RMB MouseDown before the bounded timeout.";
                 }
 
-                if (result.MouseDownObserved && preDragVirtualKey != 0)
+                if (result.MouseDownObserved && preDragVirtualKey != 0 && !keyDownSent)
                 {
                     Input keyInput = new Input { Type = InputKeyboard };
                     keyInput.Union.Keyboard = new KeyboardInput
@@ -527,46 +550,67 @@ namespace OmniGalaxyExternalInput
 
                 int sentX = 0;
                 int sentY = 0;
-                int totalX = endX - startX;
-                int totalY = endY - startY;
-                for (int step = 1;
+                int[] targetXs = traverseOutsideAndReturn
+                    ? new[] { sceneViewRight + 40, sceneViewRight + 140, endX }
+                    : new[] { endX };
+                int[] targetYs = traverseOutsideAndReturn
+                    ? new[] { startY, startY, endY }
+                    : new[] { endY };
+                int observationStep = 0;
+                for (int segment = 0;
                      result.MouseDownObserved &&
                      String.IsNullOrEmpty(result.Failure) &&
-                     step <= RightDragMoveSteps;
-                     step++)
+                     segment < targetXs.Length;
+                     segment++)
                 {
-                    int cumulativeX = (int)Math.Round(totalX * (step / (double)RightDragMoveSteps));
-                    int cumulativeY = (int)Math.Round(totalY * (step / (double)RightDragMoveSteps));
-                    input.Union.Mouse = new MouseInput
+                    int segmentStartX = sentX;
+                    int segmentStartY = sentY;
+                    int segmentTargetX = targetXs[segment] - startX;
+                    int segmentTargetY = targetYs[segment] - startY;
+                    for (int step = 1;
+                         String.IsNullOrEmpty(result.Failure) &&
+                         step <= RightDragMoveSteps;
+                         step++)
                     {
-                        Dx = cumulativeX - sentX,
-                        Dy = cumulativeY - sentY,
-                        Flags = MouseMove,
-                    };
-                    uint moveAccepted = SendInput(1u, new[] { input }, inputSize);
-                    accepted += moveAccepted;
-                    dragAccepted += moveAccepted;
-                    sentX = cumulativeX;
-                    sentY = cumulativeY;
-                    bool observed = WaitForObservation(
-                        observationPath,
-                        requestId,
-                        "MouseDrag",
-                        step,
-                        RightDragObservationTimeoutMilliseconds,
-                        out observedSequence);
-                    result.DragObservedCount = Math.Max(
-                        result.DragObservedCount, observedSequence);
-                    if (!observed)
-                    {
-                        result.Failure =
-                            "Unity did not observe RMB MouseDrag step " + step +
-                            " before the bounded timeout.";
-                        break;
+                        int cumulativeX = segmentStartX + (int)Math.Round(
+                            (segmentTargetX - segmentStartX) *
+                            (step / (double)RightDragMoveSteps));
+                        int cumulativeY = segmentStartY + (int)Math.Round(
+                            (segmentTargetY - segmentStartY) *
+                            (step / (double)RightDragMoveSteps));
+                        input.Union.Mouse = new MouseInput
+                        {
+                            Dx = cumulativeX - sentX,
+                            Dy = cumulativeY - sentY,
+                            Flags = MouseMove,
+                        };
+                        uint moveAccepted = SendInput(1u, new[] { input }, inputSize);
+                        accepted += moveAccepted;
+                        dragAccepted += moveAccepted;
+                        sentX = cumulativeX;
+                        sentY = cumulativeY;
+                        observationStep++;
+                        bool observed = WaitForObservation(
+                            observationPath,
+                            requestId,
+                            "MouseDrag",
+                            observationStep,
+                            traverseOutsideAndReturn,
+                            RightDragObservationTimeoutMilliseconds,
+                            out observedSequence);
+                        result.DragObservedCount = Math.Max(
+                            result.DragObservedCount, observedSequence);
+                        if (!observed)
+                        {
+                            result.Failure =
+                                "Unity did not observe RMB MouseDrag step " +
+                                observationStep + " before the bounded timeout.";
+                            break;
+                        }
+                        System.Threading.Thread.Sleep(holdVirtualKeyDuringDrag
+                            ? RightDragHeldKeyMoveDelayMilliseconds
+                            : RightDragMoveDelayMilliseconds);
                     }
-                    System.Threading.Thread.Sleep(holdVirtualKeyDuringDrag
-                        ? RightDragHeldKeyMoveDelayMilliseconds
-                        : RightDragMoveDelayMilliseconds);
                 }
 
                 if (holdVirtualKeyDuringDrag && releaseMouseBeforeKey)
@@ -631,9 +675,11 @@ namespace OmniGalaxyExternalInput
                 GetCursorPos(out cursor);
                 result.CursorX = cursor.X;
                 result.CursorY = cursor.Y;
-                uint expectedInputCount = preDragVirtualKey == 0
-                    ? RightDragExpectedInputCount
-                    : RightDragWithPreDragKeyExpectedInputCount;
+                uint expectedInputCount = traverseOutsideAndReturn
+                    ? AltRightBoundaryDragExpectedInputCount
+                    : preDragVirtualKey == 0
+                        ? RightDragExpectedInputCount
+                        : RightDragWithPreDragKeyExpectedInputCount;
                 if (accepted != expectedInputCount)
                 {
                     result.Failure =
@@ -685,6 +731,7 @@ namespace OmniGalaxyExternalInput
             string requestId,
             string kind,
             int minimumSequence,
+            bool requireGestureActive,
             int timeoutMilliseconds,
             out int sequence)
         {
@@ -700,6 +747,9 @@ namespace OmniGalaxyExternalInput
                         int parsedSequence = ReadObservationSequence(text);
                         if (text.IndexOf(requestId, StringComparison.Ordinal) >= 0 &&
                             text.IndexOf(kind, StringComparison.Ordinal) >= 0 &&
+                            (!requireGestureActive ||
+                             (text.IndexOf("gestureActive", StringComparison.Ordinal) >= 0 &&
+                              text.IndexOf("true", StringComparison.Ordinal) >= 0)) &&
                             parsedSequence >= minimumSequence)
                         {
                             sequence = parsedSequence;
@@ -1292,13 +1342,16 @@ function Invoke-ExternalInputRequest {
             }
             Move-Item -LiteralPath $temporaryPath -Destination $outputPath -Force
         }
-    } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag) {
+    } elseif (($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag) -or
+              ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseAltRightDragAcrossBoundary)) {
         $native = [OmniGalaxyExternalInput.NativeInput]::SendRightDrag(
             [long]$Request.mainWindowHandle,
             [int]$Request.screenX,
             [int]$Request.screenY,
             [int]$Request.screenEndX,
             [int]$Request.screenEndY,
+            [int]$Request.sceneViewRight,
+            ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseAltRightDragAcrossBoundary),
             [int]$Request.virtualKey,
             [bool]$Request.holdVirtualKeyDuringDrag,
             [bool]$Request.releaseMouseBeforeKey,
@@ -1385,6 +1438,8 @@ function Invoke-ExternalInputRequest {
         } else {
             [OmniGalaxyExternalInput.NativeInput]::RightDragWithPreDragKeyExpectedInputCount
         }
+    } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseAltRightDragAcrossBoundary) {
+        [OmniGalaxyExternalInput.NativeInput]::AltRightBoundaryDragExpectedInputCount
     } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseLeftDrag) {
         [OmniGalaxyExternalInput.NativeInput]::LeftDragExpectedInputCount
     } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseMiddleDrag) {

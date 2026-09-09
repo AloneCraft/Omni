@@ -166,24 +166,24 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryResolveApproachFocus()
+        public void TryResolveNavigationTarget()
         {
             {
-                //LogicalTransformを持つ選択対象は、正確な論理位置と合成スケールの半分を
-                //半径として返すことのテスト
+                // LogicalTransformを持つ選択対象は、正確な論理位置と合成スケールを
+                // 全直径として返します。半径を中間表現にしないことが契約です。
                 m_Target = new GameObject("Approach focus with LogicalTransform");
                 Omni.Logical.Transform logical = m_Target.AddComponent<Omni.Logical.Transform>();
                 logical.LocalPosition = Vector("1e10", "2e10", "3e10");
                 logical.LocalScale = Vector("8", "8", "8");
 
-                bool ok = OmniApproachDriver.TryResolveApproachFocus(
-                    m_Target, out Omni.Logical.Position3 focus, out Omni.Logical.Scalar radius);
+                bool ok = OmniApproachDriver.TryResolveNavigationTarget(
+                    m_Target, out OmniNavigationTarget target);
 
                 Assert.That(ok, Is.True);
-                Assert.That(focus.Value.X, Is.EqualTo(Parse("1e10")));
-                Assert.That(focus.Value.Y, Is.EqualTo(Parse("2e10")));
-                Assert.That(focus.Value.Z, Is.EqualTo(Parse("3e10")));
-                Assert.That(radius, Is.EqualTo(Parse("4")));
+                Assert.That(target.Position.Value.X, Is.EqualTo(Parse("1e10")));
+                Assert.That(target.Position.Value.Y, Is.EqualTo(Parse("2e10")));
+                Assert.That(target.Position.Value.Z, Is.EqualTo(Parse("3e10")));
+                Assert.That(target.Diameter, Is.EqualTo(Parse("8")));
 
                 Object.DestroyImmediate(m_Target);
                 m_Target = null;
@@ -195,19 +195,19 @@ namespace Omni.Editor.Manager.Tests
                 m_Target.transform.position = new Vector3(10.0f, 0.0f, 0.0f);
                 m_Target.transform.localScale = Vector3.one * 2.0f;
 
-                bool ok = OmniApproachDriver.TryResolveApproachFocus(
-                    m_Target, out Omni.Logical.Position3 _, out Omni.Logical.Scalar radius);
+                bool ok = OmniApproachDriver.TryResolveNavigationTarget(
+                    m_Target, out OmniNavigationTarget target);
 
                 Assert.That(ok, Is.True);
-                Assert.That(radius, Is.GreaterThan(Omni.Logical.Scalar.Zero));
+                Assert.That(target.Diameter, Is.GreaterThan(Omni.Logical.Scalar.Zero));
 
                 Object.DestroyImmediate(m_Target);
                 m_Target = null;
             }
             {
                 //選択なし(null)なら失敗することのテスト
-                bool ok = OmniApproachDriver.TryResolveApproachFocus(
-                    null, out Omni.Logical.Position3 _, out Omni.Logical.Scalar _);
+                bool ok = OmniApproachDriver.TryResolveNavigationTarget(
+                    null, out OmniNavigationTarget _);
 
                 Assert.That(ok, Is.False);
             }
@@ -215,11 +215,32 @@ namespace Omni.Editor.Manager.Tests
                 //LogicalTransformもRendererも持たない対象は失敗することのテスト
                 m_Target = new GameObject("Approach focus with nothing resolvable");
 
-                bool ok = OmniApproachDriver.TryResolveApproachFocus(
-                    m_Target, out Omni.Logical.Position3 _, out Omni.Logical.Scalar _);
+                bool ok = OmniApproachDriver.TryResolveNavigationTarget(
+                    m_Target, out OmniNavigationTarget _);
 
                 Assert.That(ok, Is.False);
             }
+        }
+
+        [Test]
+        public void TryResolveNavigationTarget_MinimumLogicalDiameterRemainsNonZero()
+        {
+            m_Target = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Omni.Logical.Transform logical = m_Target.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition = Vector("0", "0", "0.0000000004656612873077392578125");
+            logical.LocalScale = Vector(
+                "0.00000000023283064365386962890625",
+                "0.00000000023283064365386962890625",
+                "0.00000000023283064365386962890625");
+
+            Assert.That(
+                OmniApproachDriver.TryResolveNavigationTarget(
+                    m_Target, out OmniNavigationTarget target),
+                Is.True);
+            Assert.That(
+                target.Diameter,
+                Is.GreaterThanOrEqualTo(Parse("0.00000000023283064365386962890625")),
+                "Q95.32の最小量子を半径へ変換してゼロへ落としてはいけません。");
         }
 
         /// <summary>
@@ -268,9 +289,9 @@ namespace Omni.Editor.Manager.Tests
                 Omni.Logical.SceneViewViewportController.ResolveCameraDistanceSafeCeiling(m_SceneView);
 
             // 1回で残り距離を大きく伸ばし、確実に上限を超えさせる
-            // （newDistance = currentDistance × ratio^(-steps)、ratio≒1.4286なので
-            // steps=-40で1000m規模から余裕を持って250,000m超まで届く）。
-            OmniApproachDriver.ApplyApproachStep(m_SceneView, -40);
+            // （newDistance = currentDistance × ratio^(-steps)、5%仕様のratio≒1.05263では
+            // steps=-160で1000m規模から余裕を持って250,000m超まで届く）。
+            OmniApproachDriver.ApplyApproachStep(m_SceneView, -160);
 
             Assert.That(
                 m_SceneView.cameraDistance,
@@ -383,48 +404,84 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 軸整列に見える回転が持つ1e-7～1e-8オーダーの浮動小数点残差が、
-        /// フォールバック方向へそのまま漏れ出さないことを確認します。
+        /// Logicalの開始軸から絶対位置を再計算し、往復しても意図した斜め軸を
+        /// epsilon丸めで別の軸へ変えないことを確認します。
         /// </summary>
         /// <remarks>
-        /// 無選択でホイールを操作し続けて基準アンカーへ到達した（<c>centreDistance &lt;= 0</c>）
-        /// ときのフォールバック方向がこの経路です。丸めずに使うと、見た目上軸が揃っている
-        /// はずの後退・接近でも別軸へわずかに動いてしまいます（実機で確認済みの不具合）。
+        /// Nステップ離脱後に-Nステップを開始状態から解くため、前フレームの量子化誤差を
+        /// 累積しません。
         /// </remarks>
         [Test]
-        public void TrySnapAndNormalize_RemovesSubEpsilonAxisResidual()
+        public void TryResolveAnchoredApproachEye_RoundTripPreservesLogicalAxis()
         {
+            Omni.Logical.Position3 focus = Position("0", "0", "0");
+            Omni.Logical.Position3 startEye = Position("3", "4", "5");
+            var anchor = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.ActiveSelection,
+                focus,
+                Parse("0.00000000023283064365386962890625"),
+                Vector3.zero,
+                Vector2.zero,
+                1f,
+                null);
+
+            Omni.Logical.Position3 farEye = startEye;
+            for (int steps = -1; steps >= -24; steps--)
             {
-                // 支配軸(Y)に対して1e-7オーダーの残差を持つX/Zは、丸められて厳密なゼロになる。
-                // 残差を丸めずに使うと、この後の正規化・スケールでX/Zへその比率がそのまま漏れる。
-                var withResidual = new Vector3(1e-7f, 0.9999999f, -3e-8f);
                 Assert.That(
-                    OmniApproachDriver.TrySnapAndNormalizeForTesting(
-                        withResidual, out Omni.Logical.Vector3 snapped),
-                    Is.True);
-                Assert.That(snapped.X, Is.EqualTo(Omni.Logical.Scalar.Zero),
-                    "支配軸の1e-7残差はドリー方向として丸めてゼロにするべきです。");
-                Assert.That(snapped.Z, Is.EqualTo(Omni.Logical.Scalar.Zero),
-                    "支配軸の3e-8残差はドリー方向として丸めてゼロにするべきです。");
-                Assert.That(snapped.Y.TryToFloat(out float snappedY), Is.True);
-                Assert.That(snappedY, Is.EqualTo(1f).Within(1e-5f));
+                    OmniApproachDriver.TryResolveAnchoredApproachEye(
+                        anchor, startEye, Vector("3", "4", "5"), steps, out farEye),
+                    Is.True,
+                    $"開始状態からの絶対再計算がsteps={steps}で失敗しました。");
             }
-            {
-                // 閾値を明確に超える成分（意図した斜め方向）は丸めず、そのまま正規化される。
-                var diagonal = new Vector3(1f, 1f, 0f);
-                Assert.That(
-                    OmniApproachDriver.TrySnapAndNormalizeForTesting(
-                        diagonal, out Omni.Logical.Vector3 normalizedDiagonal),
-                    Is.True);
-                Assert.That(normalizedDiagonal.Z, Is.EqualTo(Omni.Logical.Scalar.Zero));
-                Assert.That(
-                    Omni.Logical.Vector3.TryLength(
-                        normalizedDiagonal, out Omni.Logical.Scalar diagonalLength),
-                    Is.True);
-                Assert.That(diagonalLength.TryToFloat(out float diagonalLengthFloat), Is.True);
-                Assert.That(diagonalLengthFloat, Is.EqualTo(1f).Within(1e-5f),
-                    "意図した斜め方向は丸めずにそのまま正規化するべきです。");
-            }
+            Assert.That(
+                OmniApproachDriver.TryResolveAnchoredApproachEye(
+                    anchor, startEye, Vector("3", "4", "5"), 0, out Omni.Logical.Position3 returnedEye),
+                Is.True);
+            Assert.That(returnedEye, Is.EqualTo(startEye));
+
+            Assert.That(Omni.Logical.Position3.TryDifference(focus, farEye, out var farAxis), Is.True);
+            Assert.That(Omni.Logical.Position3.TryDifference(focus, startEye, out var startAxis), Is.True);
+            Assert.That(Omni.Logical.Vector3.TryCross(startAxis, farAxis, out var cross), Is.True);
+            Assert.That(Omni.Logical.Vector3.TryLength(cross, out var crossLength), Is.True);
+            Assert.That(
+                crossLength,
+                Is.LessThanOrEqualTo(Parse("0.00000001")),
+                "Wheelは開始時のLogical視線軸から横方向へドリフトしてはいけません。");
+        }
+
+        [Test]
+        public void TryResolveAnchoredApproachEye_MinimumDiameterSupportsContinuousDollySteps()
+        {
+            Omni.Logical.Position3 focus = Position("0", "0", "0");
+            Omni.Logical.Position3 startEye = Position("0", "0", "2");
+            var anchor = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.ActiveSelection,
+                focus,
+                Parse("0.00000000023283064365386962890625"),
+                Vector3.zero,
+                Vector2.zero,
+                1f,
+                null);
+
+            Assert.That(
+                OmniApproachDriver.TryResolveAnchoredApproachEye(
+                    anchor,
+                    startEye,
+                    Vector("0", "0", "1"),
+                    0.5d,
+                    out Omni.Logical.Position3 approached),
+                Is.True);
+            Assert.That(approached, Is.Not.EqualTo(startEye));
+            Assert.That(
+                OmniApproachDriver.TryResolveAnchoredApproachEye(
+                    anchor,
+                    startEye,
+                    Vector("0", "0", "1"),
+                    0d,
+                    out Omni.Logical.Position3 returned),
+                Is.True);
+            Assert.That(returned, Is.EqualTo(startEye));
         }
 
         [Test]
@@ -489,9 +546,10 @@ namespace Omni.Editor.Manager.Tests
             Selection.activeGameObject = m_Target;
 
             Assert.That(
-                OmniApproachDriver.TryResolveApproachFocus(
-                    m_Target, out Omni.Logical.Position3 expectedFocus, out Omni.Logical.Scalar _),
+                OmniApproachDriver.TryResolveNavigationTarget(
+                    m_Target, out OmniNavigationTarget expectedTarget),
                 Is.True);
+            Omni.Logical.Position3 expectedFocus = expectedTarget.Position;
             Quaternion rotationBefore = m_SceneView.rotation;
 
             Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(m_SceneView), Is.True);

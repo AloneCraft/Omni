@@ -8,6 +8,27 @@ using UnityEngine;
 namespace Omni.Editor.SceneViewNavigation
 {
     /// <summary>
+    /// Logicalナビゲーションが参照する対象Boundsです。
+    /// </summary>
+    /// <remarks>
+    /// Q95.32の最小量子を半径へ変換するとゼロになるため、対象の大きさは全直径で保持します。
+    /// SceneView用のfloat proxyや描画済みRenderContextはこの型へ入りません。
+    /// </remarks>
+    internal readonly struct OmniNavigationTarget
+    {
+        internal readonly Omni.Logical.Position3 Position;
+        internal readonly Omni.Logical.Scalar Diameter;
+
+        internal OmniNavigationTarget(
+            in Omni.Logical.Position3 position,
+            in Omni.Logical.Scalar diameter)
+        {
+            Position = position;
+            Diameter = diameter;
+        }
+    }
+
+    /// <summary>
     /// ホイール単独での、選択対象（またはpivot）への接近・後退を扱います。
     /// </summary>
     /// <remarks>
@@ -99,8 +120,16 @@ namespace Omni.Editor.SceneViewNavigation
         internal static void ApplyApproachStep(SceneView sceneView, int steps)
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
-            bool hasFocus = TryResolveApproachFocus(
-                Selection.activeGameObject, out Omni.Logical.Position3 focus, out Omni.Logical.Scalar radius);
+            bool hasFocus = TryResolveNavigationTarget(
+                Selection.activeGameObject, out OmniNavigationTarget target);
+            Omni.Logical.Position3 focus = target.Position;
+            Omni.Logical.Scalar radius = Omni.Logical.Scalar.Zero;
+            if (hasFocus &&
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    target.Diameter, -1, out radius))
+            {
+                return;
+            }
 
             Omni.Logical.Scalar currentDistance;
             Omni.Logical.Vector3 focusToEye = Omni.Logical.Vector3.Zero;
@@ -249,38 +278,102 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            Omni.Logical.Vector3 direction;
+            // 半径を作らず、2×中心距離−全直径を表面距離の正本とします。
+            // 最小Logical量子の直径でも全直径は非ゼロのまま残ります。
+            if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    centreDistance, 1, out Omni.Logical.Scalar doubledCentreDistance) ||
+                !Omni.Logical.Scalar.TrySubtract(
+                    doubledCentreDistance, anchor.Diameter,
+                    out Omni.Logical.Scalar doubledSurfaceDistance) ||
+                !OmniNavigationMath.TryResolveApproachDistance(
+                    doubledSurfaceDistance,
+                    steps,
+                    OmniEditorSettings.instance.ApproachStepRatio,
+                    ResolveMinimumDoubledSurfaceDistance(
+                        anchor.Diameter, doubledSurfaceDistance),
+                    out Omni.Logical.Scalar newDoubledSurfaceDistance) ||
+                !Omni.Logical.Scalar.TryAdd(
+                    newDoubledSurfaceDistance, anchor.Diameter,
+                    out Omni.Logical.Scalar newDoubledCentreDistance) ||
+                !(newDoubledCentreDistance > Omni.Logical.Scalar.Zero))
+            {
+                return false;
+            }
+
+            Omni.Logical.Vector3 newFocusToEye;
             if (centreDistance > Omni.Logical.Scalar.Zero)
             {
-                if (!Omni.Logical.Vector3.TryNormalize(focusToEye, out direction))
+                // 非ゼロ軸はQuaternionやfloat単位ベクトルへ変換せず、開始時のLogical差分を
+                // そのまま一様スケールします。これにより横方向成分の丸めを増幅しません。
+                if (!Omni.Logical.Scalar.TryDivide(
+                        newDoubledCentreDistance, doubledCentreDistance,
+                        out Omni.Logical.Scalar scale) ||
+                    !Omni.Logical.Vector3.TryScale(
+                        focusToEye, scale, out newFocusToEye))
                 {
                     return false;
                 }
             }
-            else if (!Omni.Logical.Vector3.TryNormalize(fallbackFocusToEye, out direction))
+            else
             {
-                return false;
-            }
-
-            if (!Omni.Logical.Scalar.TrySubtract(
-                    centreDistance, anchor.Radius, out Omni.Logical.Scalar surfaceDistance) ||
-                !OmniNavigationMath.TryResolveApproachDistance(
-                    surfaceDistance,
-                    steps,
-                    OmniEditorSettings.instance.ApproachStepRatio,
-                    ResolveMinimumSurfaceDistance(anchor.Radius, surfaceDistance),
-                    out Omni.Logical.Scalar newSurfaceDistance) ||
-                !Omni.Logical.Scalar.TryAdd(
-                    newSurfaceDistance, anchor.Radius, out Omni.Logical.Scalar newCentreDistance) ||
-                !(newCentreDistance > Omni.Logical.Scalar.Zero) ||
-                !Omni.Logical.Vector3.TryScale(
-                    direction, newCentreDistance, out Omni.Logical.Vector3 newFocusToEye))
-            {
-                return false;
+                if (!Omni.Logical.Vector3.TryNormalize(
+                        fallbackFocusToEye, out Omni.Logical.Vector3 direction) ||
+                    !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                        newDoubledCentreDistance, -1,
+                        out Omni.Logical.Scalar newCentreDistance) ||
+                    !Omni.Logical.Vector3.TryScale(
+                        direction, newCentreDistance, out newFocusToEye))
+                {
+                    return false;
+                }
             }
 
             return Omni.Logical.Position3.TryAdd(
                 anchor.Position, newFocusToEye, out desiredEye);
+        }
+
+        /// <summary>
+        /// 倍距離形式の表面距離に対応する接近限界を返します。
+        /// </summary>
+        private static Omni.Logical.Scalar ResolveMinimumDoubledSurfaceDistance(
+            in Omni.Logical.Scalar diameter,
+            in Omni.Logical.Scalar doubledSurfaceDistance)
+        {
+            Omni.Logical.Scalar configured =
+                OmniEditorSettings.instance.ApproachMinimumSurfaceDistance;
+            if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    configured, 1,
+                    out Omni.Logical.Scalar doubledConfigured))
+            {
+                return configured;
+            }
+            configured = doubledConfigured;
+
+            Omni.Logical.Scalar scale = diameter;
+            if (!(scale > Omni.Logical.Scalar.Zero) &&
+                !TryAbsolute(doubledSurfaceDistance, out scale))
+            {
+                return configured;
+            }
+
+            if (!Omni.Logical.Scalar.TryFromFloat(
+                    0.01f, out Omni.Logical.Scalar fraction) ||
+                !Omni.Logical.Scalar.TryMultiply(
+                    scale, fraction, out Omni.Logical.Scalar relative))
+            {
+                return configured;
+            }
+
+            Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                Omni.Logical.Scalar.One,
+                -Omni.Logical.Precision.FractionalBits,
+                out Omni.Logical.Scalar quantum);
+            if (relative < quantum)
+            {
+                relative = quantum;
+            }
+
+            return relative < configured ? relative : configured;
         }
 
 
@@ -330,43 +423,20 @@ namespace Omni.Editor.SceneViewNavigation
                 return true;
             }
 
-            return TrySnapAndNormalize(sceneView.rotation * Vector3.back, out result);
-        }
-
-        /// <summary>
-        /// 軸に沿っているはずの回転でも、Quaternionの内部表現は1e-7～1e-8オーダーの
-        /// 残差を持つことがあります。丸めずに使うとフォールバック方向が別軸へわずかに
-        /// ずれ、その後の移動量全体へ乗算されてしまいます（実機で確認済みの不具合）。
-        /// </summary>
-        private static bool TrySnapAndNormalize(Vector3 value, out Omni.Logical.Vector3 result)
-        {
-            const float snapEpsilon = 1e-6f;
-            result = Omni.Logical.Vector3.Zero;
-            float x = Mathf.Abs(value.x) < snapEpsilon ? 0f : value.x;
-            float y = Mathf.Abs(value.y) < snapEpsilon ? 0f : value.y;
-            float z = Mathf.Abs(value.z) < snapEpsilon ? 0f : value.z;
             return Omni.Logical.Vector3.TryFromFloat3(
-                    new float3(x, y, z),
+                    (float3)(sceneView.rotation * Vector3.back),
                     out Omni.Logical.Vector3 logicalBackward) &&
                 Omni.Logical.Vector3.TryNormalize(logicalBackward, out result);
-        }
-
-        /// <summary>単体テスト専用に、軸残差の丸めと正規化だけを公開します。</summary>
-        internal static bool TrySnapAndNormalizeForTesting(Vector3 value, out Omni.Logical.Vector3 result)
-        {
-            return TrySnapAndNormalize(value, out result);
         }
 
         /// <summary>
         /// 選択対象から、接近の基準となる論理位置と論理半径を解決します。
         /// </summary>
-        internal static bool TryResolveApproachFocus(
+        internal static bool TryResolveNavigationTarget(
             GameObject selected,
-            out Omni.Logical.Position3 focus,
-            out Omni.Logical.Scalar radius)
+            out OmniNavigationTarget target)
         {
-            focus = Omni.Logical.Position3.Zero;
-            radius = Omni.Logical.Scalar.Zero;
+            target = default;
             if (selected == null)
             {
                 return false;
@@ -375,23 +445,22 @@ namespace Omni.Editor.SceneViewNavigation
             // 子を含む全Rendererの8頂点をLogical空間で包む。Transform自身のScaleだけを
             // 半径にすると、複数Rendererを持つPrefabでDolly基準が一部の見た目を貫通します。
             Renderer[] renderers = selected.GetComponentsInChildren<Renderer>(false);
-            if (TryResolveRendererEnvelope(renderers, out focus, out radius))
+            if (TryResolveRendererEnvelope(
+                    renderers, out Omni.Logical.Position3 focus,
+                    out Omni.Logical.Scalar diameter))
             {
+                target = new OmniNavigationTarget(focus, diameter);
                 return true;
             }
 
-            // Rendererを持たないLogicalTransformは、従来どおり合成スケールの半分を
-            // 半径にする。論理オブジェクトだけで構成された既存シーンのDolly基準を保つ。
+            // Rendererを持たないLogicalTransformは、合成スケールそのものを全直径にします。
             if (selected.TryGetComponent(out Omni.Logical.Transform logicalTransform) &&
                 logicalTransform.TryGetWorld(
                     out Omni.Logical.Position3 logicalPosition, out Omni.Logical.Quaternion _,
                     out Omni.Logical.Scalar scale) &&
-                TryAbsolute(scale, out Omni.Logical.Scalar absoluteScale) &&
-                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
-                    absoluteScale, -1, out Omni.Logical.Scalar logicalRadius))
+                TryAbsolute(scale, out Omni.Logical.Scalar absoluteScale))
             {
-                focus = logicalPosition;
-                radius = logicalRadius;
+                target = new OmniNavigationTarget(logicalPosition, absoluteScale);
                 return true;
             }
 
@@ -400,15 +469,40 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
-        /// 各RendererのローカルBoundsの8頂点を世界Logical座標へ変換し、全体を囲む球を返します。
+        /// 既存の診断・Overlay表示向けに半径を投影します。
         /// </summary>
-        private static bool TryResolveRendererEnvelope(
-            Renderer[] renderers,
+        /// <remarks>
+        /// ナビゲーション入力はこの互換境界を使用せず、必ず
+        /// <see cref="TryResolveNavigationTarget"/>の全直径を正本にします。
+        /// </remarks>
+        internal static bool TryResolveApproachFocus(
+            GameObject selected,
             out Omni.Logical.Position3 focus,
             out Omni.Logical.Scalar radius)
         {
             focus = Omni.Logical.Position3.Zero;
             radius = Omni.Logical.Scalar.Zero;
+            if (!TryResolveNavigationTarget(selected, out OmniNavigationTarget target) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    target.Diameter, -1, out radius))
+            {
+                return false;
+            }
+
+            focus = target.Position;
+            return true;
+        }
+
+        /// <summary>
+        /// 各RendererのローカルBoundsの8頂点を世界Logical座標へ変換し、全体を囲む球を返します。
+        /// </summary>
+        private static bool TryResolveRendererEnvelope(
+            Renderer[] renderers,
+            out Omni.Logical.Position3 focus,
+            out Omni.Logical.Scalar diameter)
+        {
+            focus = Omni.Logical.Position3.Zero;
+            diameter = Omni.Logical.Scalar.Zero;
             bool hasCorner = false;
             Omni.Logical.Scalar minX = Omni.Logical.Scalar.Zero;
             Omni.Logical.Scalar minY = Omni.Logical.Scalar.Zero;
@@ -432,25 +526,33 @@ namespace Omni.Editor.SceneViewNavigation
                     continue;
                 }
 
-                Vector3 center = localBounds.center;
-                Vector3 extents = localBounds.extents;
+                Vector3 doubledCenter = localBounds.center * 2f;
+                Vector3 size = localBounds.size;
                 for (int corner = 0; corner < 8; corner++)
                 {
-                    Vector3 localCorner = center + new Vector3(
-                        (corner & 1) == 0 ? -extents.x : extents.x,
-                        (corner & 2) == 0 ? -extents.y : extents.y,
-                        (corner & 4) == 0 ? -extents.z : extents.z);
+                    // 2×world cornerを先に作ります。localBounds.extents（size/2）を
+                    // Logical化すると最小量子のscaleではゼロになるためです。
+                    Vector3 doubledLocalCorner = doubledCenter + new Vector3(
+                        (corner & 1) == 0 ? -size.x : size.x,
+                        (corner & 2) == 0 ? -size.y : size.y,
+                        (corner & 4) == 0 ? -size.z : size.z);
                     if (!Omni.Logical.Vector3.TryFromFloat3(
-                            new float3(localCorner.x, localCorner.y, localCorner.z),
-                            out Omni.Logical.Vector3 logicalCorner) ||
+                            (float3)doubledLocalCorner,
+                            out Omni.Logical.Vector3 logicalDoubledCorner) ||
                         !Omni.Logical.Matrix3x3.TryMultiplyVector(
-                            pose.Basis, logicalCorner, out Omni.Logical.Vector3 worldOffset) ||
-                        !Omni.Logical.Position3.TryAdd(position, worldOffset, out Omni.Logical.Position3 worldCorner))
+                            pose.Basis, logicalDoubledCorner,
+                            out Omni.Logical.Vector3 doubledWorldOffset) ||
+                        !TryScaleVectorByPowerOfTwo(
+                            position.Value, 1,
+                            out Omni.Logical.Vector3 doubledPosition) ||
+                        !Omni.Logical.Vector3.TryAdd(
+                            doubledPosition, doubledWorldOffset,
+                            out Omni.Logical.Vector3 doubledWorldCorner))
                     {
                         return false;
                     }
 
-                    Omni.Logical.Vector3 value = worldCorner.Value;
+                    Omni.Logical.Vector3 value = doubledWorldCorner;
                     if (!hasCorner)
                     {
                         minX = maxX = value.X;
@@ -473,20 +575,42 @@ namespace Omni.Editor.SceneViewNavigation
                 !Omni.Logical.Scalar.TryAdd(minX, maxX, out Omni.Logical.Scalar sumX) ||
                 !Omni.Logical.Scalar.TryAdd(minY, maxY, out Omni.Logical.Scalar sumY) ||
                 !Omni.Logical.Scalar.TryAdd(minZ, maxZ, out Omni.Logical.Scalar sumZ) ||
-                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(sumX, -1, out Omni.Logical.Scalar centerX) ||
-                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(sumY, -1, out Omni.Logical.Scalar centerY) ||
-                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(sumZ, -1, out Omni.Logical.Scalar centerZ) ||
+                // min/maxは2×world座標なので、その中点は(min+max)/4です。
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(sumX, -2, out Omni.Logical.Scalar centerX) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(sumY, -2, out Omni.Logical.Scalar centerY) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(sumZ, -2, out Omni.Logical.Scalar centerZ) ||
                 !Omni.Logical.Scalar.TrySubtract(maxX, minX, out Omni.Logical.Scalar width) ||
                 !Omni.Logical.Scalar.TrySubtract(maxY, minY, out Omni.Logical.Scalar height) ||
                 !Omni.Logical.Scalar.TrySubtract(maxZ, minZ, out Omni.Logical.Scalar depth) ||
                 !Omni.Logical.Vector3.TryLength(
                     new Omni.Logical.Vector3(width, height, depth), out Omni.Logical.Scalar diagonal) ||
-                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(diagonal, -1, out radius))
+                // 2×world AABBの対角線/2が、world AABBの全対角線（全直径）です。
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(diagonal, -1, out diameter))
             {
                 return false;
             }
 
             focus = new Omni.Logical.Position3(new Omni.Logical.Vector3(centerX, centerY, centerZ));
+            return true;
+        }
+
+        private static bool TryScaleVectorByPowerOfTwo(
+            in Omni.Logical.Vector3 value,
+            int exponent,
+            out Omni.Logical.Vector3 result)
+        {
+            result = Omni.Logical.Vector3.Zero;
+            if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    value.X, exponent, out Omni.Logical.Scalar x) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    value.Y, exponent, out Omni.Logical.Scalar y) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    value.Z, exponent, out Omni.Logical.Scalar z))
+            {
+                return false;
+            }
+
+            result = new Omni.Logical.Vector3(x, y, z);
             return true;
         }
 

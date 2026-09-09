@@ -61,9 +61,10 @@ namespace Omni.Editor.Overlay
         // ロケール切替後も表示を追従させるため、ここには翻訳済み文字列ではなく不変のLabelKeyを保持します。
         private static readonly (string LabelKey, float RemainingFraction)[] ApproachShrinkPresets =
         {
+            ("Reduce by 5% (default)", 0.95f),
             ("Reduce by 10%", 0.9f),
             ("Reduce by 20%", 0.8f),
-            ("Reduce by 30% (default)", 0.7f),
+            ("Reduce by 30%", 0.7f),
             ("Reduce by 50%", 0.5f),
             ("Reduce by 70%", 0.3f),
         };
@@ -714,7 +715,7 @@ namespace Omni.Editor.Overlay
                 name = ApproachShrinkFieldName,
                 tooltip = OmniL10n.Tr(
                     "The fraction the remaining distance shrinks to per wheel notch. The default is " +
-                    "reduce by 30% (70% remains)."),
+                    "reduce by 5% (95% remains)."),
             };
             var approachMinimumSurfaceDistanceField = new OmniScientificLengthField(
                 OmniL10n.Tr("Approach Minimum Distance"), false, false)

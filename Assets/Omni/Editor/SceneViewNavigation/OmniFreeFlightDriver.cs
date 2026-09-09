@@ -513,14 +513,21 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>基準速度の算出に使う距離を選択対象の表面までのLogical距離として求めます。</summary>
         private static Omni.Logical.Scalar ResolveSpeedReferenceDistance(SceneView sceneView)
         {
-            if (OmniApproachDriver.TryResolveApproachFocus(
-                    Selection.activeGameObject, out Omni.Logical.Position3 focus, out Omni.Logical.Scalar radius) &&
+            if (OmniApproachDriver.TryResolveNavigationTarget(
+                    Selection.activeGameObject, out OmniNavigationTarget target) &&
                 Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                     sceneView, out Omni.Logical.Position3 eye) &&
-                Omni.Logical.Position3.TryDifference(focus, eye, out Omni.Logical.Vector3 toFocus) &&
+                Omni.Logical.Position3.TryDifference(
+                    target.Position, eye, out Omni.Logical.Vector3 toFocus) &&
                 Omni.Logical.Vector3.TryLength(toFocus, out Omni.Logical.Scalar centreDistance) &&
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    centreDistance, 1, out Omni.Logical.Scalar doubledCentreDistance) &&
                 Omni.Logical.Scalar.TrySubtract(
-                    centreDistance, radius, out Omni.Logical.Scalar surfaceDistance) &&
+                    doubledCentreDistance, target.Diameter,
+                    out Omni.Logical.Scalar doubledSurfaceDistance) &&
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    doubledSurfaceDistance, -1,
+                    out Omni.Logical.Scalar surfaceDistance) &&
                 surfaceDistance > Omni.Logical.Scalar.Zero)
             {
                 return surfaceDistance;

@@ -542,7 +542,7 @@ namespace Omni.Editor.SceneViewNavigation
             out Omni.Logical.Scalar newDistance)
         {
             newDistance = Omni.Logical.Scalar.Zero;
-            if (!float.IsFinite(ratio) || ratio <= 0f || ratio == 1f ||
+            if (!float.IsFinite(ratio) || ratio <= 1f ||
                 !(minimum > Omni.Logical.Scalar.Zero) ||
                 !Omni.Logical.Scalar.TryFromFloat(ratio, out Omni.Logical.Scalar logicalRatio))
             {
@@ -553,8 +553,9 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 if (steps >= 0 ||
                     !Omni.Logical.Scalar.TryNegate(currentDistance, out Omni.Logical.Scalar depth) ||
-                    !TryPower(logicalRatio, steps, out Omni.Logical.Scalar factor) ||
-                    !Omni.Logical.Scalar.TryMultiply(depth, factor, out Omni.Logical.Scalar newDepth))
+                    !TryScaleApproachMagnitude(
+                        depth, -(long)steps, logicalRatio,
+                        out Omni.Logical.Scalar newDepth))
                 {
                     return false;
                 }
@@ -571,8 +572,9 @@ namespace Omni.Editor.SceneViewNavigation
             // 下限より近い位置からでも、ゼロ入力や接近入力で後退させません。
             // 後退は実距離から始め、設定下限への不連続なジャンプを避けます。
             Omni.Logical.Scalar effectiveMinimum = currentDistance < minimum ? currentDistance : minimum;
-            if (!TryPower(logicalRatio, -(long)steps, out Omni.Logical.Scalar scale) ||
-                !Omni.Logical.Scalar.TryMultiply(currentDistance, scale, out Omni.Logical.Scalar candidate))
+            if (!TryScaleApproachMagnitude(
+                    currentDistance, steps, logicalRatio,
+                    out Omni.Logical.Scalar candidate))
             {
                 return false;
             }
@@ -599,7 +601,7 @@ namespace Omni.Editor.SceneViewNavigation
             newDistance = Omni.Logical.Scalar.Zero;
             if (!double.IsFinite(steps) ||
                 steps < int.MinValue || steps > int.MaxValue ||
-                !float.IsFinite(ratio) || ratio <= 0f || ratio == 1f ||
+                !float.IsFinite(ratio) || ratio <= 1f ||
                 !(minimum > Omni.Logical.Scalar.Zero))
             {
                 return false;
@@ -625,6 +627,56 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             return Omni.Logical.Scalar.TryLerpLog2(from, to, t, out newDistance);
+        }
+
+        /// <summary>
+        /// 正の距離を、正stepでは接近、負stepでは離脱するようLogicalだけで倍率適用します。
+        /// </summary>
+        /// <remarks>
+        /// <c>ratio^-steps</c>を直接計算すると、既定値<c>1/0.95</c>の負指数が
+        /// <see cref="Omni.Logical.Math.TryPowInteger"/>で失敗し、接近だけが停止します。
+        /// 接近は<c>distance / ratio^steps</c>、離脱は<c>distance * ratio^-steps</c>として
+        /// 正指数だけを使い、同じLogical曲線を対称に評価します。
+        /// </remarks>
+        private static bool TryScaleApproachMagnitude(
+            in Omni.Logical.Scalar magnitude,
+            long steps,
+            in Omni.Logical.Scalar logicalRatio,
+            out Omni.Logical.Scalar result)
+        {
+            result = magnitude;
+            if (steps == 0L)
+            {
+                return true;
+            }
+
+            if (steps > 0L)
+            {
+                if (!TryPower(
+                        logicalRatio, steps,
+                        out Omni.Logical.Scalar divisor))
+                {
+                    // ratio>1の正指数が表現範囲を超えた場合、商は1量子未満です。
+                    // 呼び出し側がLogical minimumへ丸めるため、0を返して成功とします。
+                    result = Omni.Logical.Scalar.Zero;
+                    return true;
+                }
+
+                return Omni.Logical.Math.TryDivideRounded(
+                    magnitude, divisor, out result);
+            }
+
+            ulong absolute = (ulong)(-(steps + 1L)) + 1UL;
+            if (absolute > long.MaxValue ||
+                !TryPower(
+                    logicalRatio, (long)absolute,
+                    out Omni.Logical.Scalar multiplier))
+            {
+                return false;
+            }
+
+            return Omni.Logical.Scalar.TryMultiply(
+                magnitude, multiplier, out result);
         }
 
         /// <summary>

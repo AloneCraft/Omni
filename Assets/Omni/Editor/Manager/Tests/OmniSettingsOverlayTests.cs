@@ -139,12 +139,12 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void NavigationSection_ApproachShrinkDropdownDefaultsToCurrentValue()
         {
-            OmniEditorSettings.instance.ApproachStepRatio = 1f / 0.7f;
+            OmniEditorSettings.instance.ApproachStepRatio = 1f / 0.95f;
 
             VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
             var dropdown = root.Q<DropdownField>(OmniSettingsOverlay.ApproachShrinkFieldName);
 
-            Assert.That(dropdown.value, Is.EqualTo("Reduce by 30% (default)"));
+            Assert.That(dropdown.value, Is.EqualTo("Reduce by 5% (default)"));
         }
 
         [Test]
@@ -153,14 +153,14 @@ namespace Omni.Editor.Manager.Tests
             // SetUpで英語化された後に切り替えても、static readonly配列が翻訳済み文字列を
             // 固定していないことを確認する。
             Assert.That(
-                OmniSettingsOverlay.ResolveApproachShrinkLabel(1f / 0.7f),
-                Is.EqualTo("Reduce by 30% (default)"));
+                OmniSettingsOverlay.ResolveApproachShrinkLabel(1f / 0.95f),
+                Is.EqualTo("Reduce by 5% (default)"));
 
             OmniL10n.SetLocale("ja");
 
             Assert.That(
-                OmniSettingsOverlay.ResolveApproachShrinkLabel(1f / 0.7f),
-                Is.EqualTo(OmniL10n.Tr("Reduce by 30% (default)")));
+                OmniSettingsOverlay.ResolveApproachShrinkLabel(1f / 0.95f),
+                Is.EqualTo(OmniL10n.Tr("Reduce by 5% (default)")));
         }
 
         [Test]

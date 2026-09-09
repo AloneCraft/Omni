@@ -25,7 +25,7 @@ namespace Omni.Editor.SceneViewNavigation
     {
         internal readonly OmniNavigationAnchorSource Source;
         internal readonly Omni.Logical.Position3 Position;
-        internal readonly Omni.Logical.Scalar Radius;
+        internal readonly Omni.Logical.Scalar Diameter;
         internal readonly Vector3 DisplayPosition;
         internal readonly Vector2 GuiPosition;
         internal readonly float MappedDepth;
@@ -35,7 +35,7 @@ namespace Omni.Editor.SceneViewNavigation
         internal OmniNavigationAnchor(
             OmniNavigationAnchorSource source,
             in Omni.Logical.Position3 logicalPosition,
-            in Omni.Logical.Scalar logicalRadius,
+            in Omni.Logical.Scalar logicalDiameter,
             Vector3 displayPosition,
             Vector2 guiPosition,
             float mappedDepth,
@@ -43,7 +43,7 @@ namespace Omni.Editor.SceneViewNavigation
         {
             Source = source;
             Position = logicalPosition;
-            Radius = logicalRadius;
+            Diameter = logicalDiameter;
             DisplayPosition = displayPosition;
             GuiPosition = guiPosition;
             MappedDepth = mappedDepth;
@@ -182,7 +182,7 @@ namespace Omni.Editor.SceneViewNavigation
             anchor = default;
             if (target == null ||
                 !TryResolveObjectFocus(
-                    target, out Omni.Logical.Position3 logicalCenter, out Omni.Logical.Scalar logicalRadius) ||
+                    target, out Omni.Logical.Position3 logicalCenter, out Omni.Logical.Scalar logicalDiameter) ||
                 !OmniNavigationProjection.TryProject(
                     sceneView, viewState, logicalCenter,
                     out Vector3 display, out Vector2 gui, out float mappedDepth))
@@ -193,7 +193,7 @@ namespace Omni.Editor.SceneViewNavigation
             anchor = new OmniNavigationAnchor(
                 source,
                 logicalCenter,
-                logicalRadius,
+                logicalDiameter,
                 display,
                 gui,
                 mappedDepth,
@@ -263,10 +263,13 @@ namespace Omni.Editor.SceneViewNavigation
         private static bool TryResolveObjectFocus(
             GameObject target,
             out Omni.Logical.Position3 focus,
-            out Omni.Logical.Scalar radius)
+            out Omni.Logical.Scalar diameter)
         {
-            if (OmniApproachDriver.TryResolveApproachFocus(target, out focus, out radius))
+            if (OmniApproachDriver.TryResolveNavigationTarget(
+                    target, out OmniNavigationTarget navigationTarget))
             {
+                focus = navigationTarget.Position;
+                diameter = navigationTarget.Diameter;
                 return true;
             }
 
@@ -275,15 +278,17 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 Renderer renderer = children[i];
                 if (renderer != null &&
-                    OmniApproachDriver.TryResolveApproachFocus(
-                        renderer.gameObject, out focus, out radius))
+                    OmniApproachDriver.TryResolveNavigationTarget(
+                        renderer.gameObject, out navigationTarget))
                 {
+                    focus = navigationTarget.Position;
+                    diameter = navigationTarget.Diameter;
                     return true;
                 }
             }
 
             focus = Omni.Logical.Position3.Zero;
-            radius = Omni.Logical.Scalar.Zero;
+            diameter = Omni.Logical.Scalar.Zero;
             return false;
         }
 

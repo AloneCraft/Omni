@@ -321,7 +321,22 @@ namespace Omni.Logical
             {
                 var viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
                 OmniSpaceLookDriver.ObserveBeforeSceneGui(sceneView, viewState);
-                OmniSceneNavigationGestureRouter.TryHandleSceneGui(sceneView, viewState, capturePanOnly: true);
+                bool handled = OmniSceneNavigationGestureRouter.TryHandleSceneGui(
+                    sceneView, viewState, capturePanOnly: true);
+                if (!handled &&
+                    OmniSceneNavigationGestureRouter.ResolvePanPolicy(
+                        sceneView, viewState) ==
+                        OmniNavigationPanPolicy.CameraRelativeNative &&
+                    current != null &&
+                    (current.type == EventType.MouseDown ||
+                     current.type == EventType.MouseDrag ||
+                     current.type == EventType.MouseUp) &&
+                    current.button == 2)
+                {
+                    // Unityが標準Panとして消費する前に入力の意味だけを記録します。
+                    // 実際の物理pivot差分は次Layoutで既存proxy吸収経路が同期します。
+                    RecordNativeViewportManipulation(sceneView, current);
+                }
             }
 
             if (sceneView == null ||
@@ -457,16 +472,18 @@ namespace Omni.Logical
 
             GameObject selected = Selection.activeGameObject;
             if (UsesVirtualViewport(sceneView) &&
-                OmniApproachDriver.TryResolveApproachFocus(
-                    selected, out Omni.Logical.Position3 logicalFocus, out Omni.Logical.Scalar logicalRadius))
+                OmniApproachDriver.TryResolveNavigationTarget(
+                    selected, out OmniNavigationTarget navigationTarget))
             {
+                Omni.Logical.Position3 logicalFocus = navigationTarget.Position;
                 state.Pivot = logicalFocus;
                 state.FocusPivot = logicalFocus;
                 state.PrecisionGuaranteed = true;
                 state.FloatFallbackActive = false;
                 global::UnityEngine.Quaternion rotationBefore = sceneView.rotation;
                 bool framed = FrameSelection(
-                    sceneView, state, ResolveFocusIdentity(selected), logicalRadius);
+                    sceneView, state, ResolveFocusIdentity(selected),
+                    navigationTarget.Diameter);
                 CommitCameraState(sceneView, state, GetPhysicalCameraOffset(sceneView));
 
                 // LookAtへ現在回転を渡しますが、Unity側の補正で変化しないことも契約として固定します。
@@ -498,10 +515,7 @@ namespace Omni.Logical
                 {
                     FrameSelection(
                         sceneView, state, ResolveFocusIdentity(selected),
-                        Omni.Logical.Scalar.TryScaleByPowerOfTwo(
-                            scale, -1, out Omni.Logical.Scalar radius)
-                            ? radius
-                            : scale);
+                        scale);
                 }
 
                 // 非仮想でも物理ピボットは正本から導出します（以前は対象のTransform位置を
@@ -856,7 +870,7 @@ namespace Omni.Logical
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
             global::UnityEngine.Vector3 physicalCameraOffset = GetPhysicalCameraOffset(sceneView);
             if (TryResolveObserverModeGizmoPivot(
-                    viewState, sceneView, GetLastRenderedContext(sceneView.camera),
+                    viewState, sceneView, Omni.Logical.SceneViewRenderContext.None,
                     state.Pivot, physicalCameraOffset, out global::UnityEngine.Vector3 _))
             {
                 return true;
@@ -1051,41 +1065,24 @@ namespace Omni.Logical
             return IsFinite(guiPosition) && IsFinite(physicalPosition);
         }
 
+        /// <summary>
+        /// Wheel / Orbit / Dollyが読むLogical eyeです。
+        /// </summary>
+        /// <remarks>
+        /// ViewportStateからのみ再構成し、LastRenderedContext、Radial圧縮済み座標、
+        /// Camera.transform.positionは読みません。
+        /// </remarks>
+        internal static bool TryGetLogicalNavigationEye(
+            SceneView sceneView, out Omni.Logical.Position3 logicalCameraPosition)
+        {
+            return TryGetCameraPosition(sceneView, out logicalCameraPosition);
+        }
+
+        /// <summary>診断・投影側の旧名互換です。入力経路では使用しません。</summary>
         internal static bool TryGetTrackballCameraPosition(
             SceneView sceneView, out Omni.Logical.Position3 logicalCameraPosition)
         {
-            logicalCameraPosition = Omni.Logical.Position3.Zero;
-            if (sceneView?.camera == null || !TryGetState(sceneView, out ViewportState state))
-            {
-                return false;
-            }
-
-            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
-            if (UsesVirtualViewport(sceneView))
-            {
-                Omni.Logical.SceneViewRenderContext context = GetLastRenderedContext(sceneView.camera);
-                if (!Omni.Logical.WarpCameraSelection.TryResolveEffectiveRadialCenter(
-                        viewState, sceneView, in context, out Omni.Logical.Position3 center))
-                {
-                    return false;
-                }
-
-                Camera reference = Omni.Logical.WarpCameraSelection.Resolve(viewState);
-                if (reference == null)
-                {
-                    logicalCameraPosition = center;
-                    return true;
-                }
-
-                // ObserverWarpedのsceneView.pivotは描画・Gizmoのための圧縮proxyであり、論理カメラの
-                // 正本ではありません。camera.transform.position - reference.position のような遠方floatの
-                // 絶対差からTryUnmapすると、setter直後の同期順と桁落ちだけで誤った巨大な位置になります。
-                // Trackballを含む全経路で LogicalPivot + 正準の相対camera offset を唯一の読出しにする。
-                // referenceが無い場合だけ上のcenterを安全なフォールバックとして返します。
-                return TryGetCameraPosition(sceneView, out logicalCameraPosition);
-            }
-
-            return TryGetCameraPosition(sceneView, out logicalCameraPosition);
+            return TryGetLogicalNavigationEye(sceneView, out logicalCameraPosition);
         }
 
         /// <summary>
@@ -1369,7 +1366,7 @@ namespace Omni.Logical
         {
             cameraRelative = float3.zero;
             if (sceneView?.camera == null ||
-                !TryGetTrackballCameraPosition(
+                !TryGetLogicalNavigationEye(
                     sceneView, out Omni.Logical.Position3 logicalEye))
             {
                 return false;
@@ -2734,7 +2731,7 @@ namespace Omni.Logical
             // 切り替えただけで見た目が飛ぶ回帰を起こす（実機で確認済み）。
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
             if (TryResolveObserverModeGizmoPivot(
-                    viewState, sceneView, GetLastRenderedContext(sceneView.camera),
+                    viewState, sceneView, Omni.Logical.SceneViewRenderContext.None,
                     state.Pivot, physicalCameraOffset, out global::UnityEngine.Vector3 observerPivot))
             {
                 state.PivotPinned=false;
@@ -3914,7 +3911,7 @@ namespace Omni.Logical
                 {
                     global::UnityEngine.Vector3 currentCamera = currentPivot + physicalCameraOffset;
                     if (TryResolveObserverModeDelta(
-                            viewState, sceneView, GetLastRenderedContext(sceneView.camera),
+                            viewState, sceneView, Omni.Logical.SceneViewRenderContext.None,
                             state.Pivot, state.LastPhysicalCameraOffset,
                             lastCamera, currentCamera, cameraDelta,
                             out Omni.Logical.Vector3 movementDelta, out rejectionReason) &&
@@ -4271,9 +4268,9 @@ namespace Omni.Logical
         /// </remarks>
         private static bool FrameSelection(
             SceneView sceneView, ViewportState state, GameObject focusIdentity,
-            in Omni.Logical.Scalar radius)
+            in Omni.Logical.Scalar diameter)
         {
-            if (sceneView == null || radius.IsNegative || radius.IsZero)
+            if (sceneView == null || diameter.IsNegative || diameter.IsZero)
             {
                 return false;
             }
@@ -4287,8 +4284,10 @@ namespace Omni.Logical
                 ? Mathf.Min(1.0f, aspect)
                 : 1.0f;
             float margin = (useNear ? NearFrameMargin : FarFrameMargin) / shortAxisScale;
-            if (!Omni.Logical.Scalar.TryFromFloat(margin, out Omni.Logical.Scalar logicalMargin) ||
-                !Omni.Logical.Scalar.TryMultiply(radius, logicalMargin, out Omni.Logical.Scalar desiredSize))
+            if (!Omni.Logical.Scalar.TryFromFloat(
+                    margin * 0.5f, out Omni.Logical.Scalar logicalHalfMargin) ||
+                !Omni.Logical.Scalar.TryMultiply(
+                    diameter, logicalHalfMargin, out Omni.Logical.Scalar desiredSize))
             {
                 return false;
             }
@@ -4310,8 +4309,8 @@ namespace Omni.Logical
                 Omni.Logical.Scalar.TryFromFloat(safeCeilingFloat, out Omni.Logical.Scalar safeCeiling))
             {
                 if (useNear &&
-                    !TryKeepNearFrameOutsideSurface(
-                        radius, desiredTotalDistance, out desiredTotalDistance))
+                    !TryKeepNearFrameOutsideDiameter(
+                        diameter, desiredTotalDistance, out desiredTotalDistance))
                 {
                     return false;
                 }
@@ -4363,6 +4362,51 @@ namespace Omni.Logical
             state.LastFramedTarget = focusIdentity;
             state.NearFrameApplied = useNear;
             return true;
+        }
+
+        private static bool TryKeepNearFrameOutsideDiameter(
+            in Omni.Logical.Scalar diameter,
+            in Omni.Logical.Scalar proposedCentreDistance,
+            out Omni.Logical.Scalar centreDistance)
+        {
+            centreDistance = proposedCentreDistance;
+            if (diameter.IsNegative || diameter.IsZero ||
+                proposedCentreDistance.IsNegative ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    proposedCentreDistance, 1,
+                    out Omni.Logical.Scalar doubledCentreDistance) ||
+                !Omni.Logical.Scalar.TryFromFloat(
+                    NearFrameMinimumCentreDistanceRatio,
+                    out Omni.Logical.Scalar centreRatio) ||
+                !Omni.Logical.Scalar.TryMultiply(
+                    diameter, centreRatio,
+                    out Omni.Logical.Scalar doubledRadiusMinimum) ||
+                !Omni.Logical.Scalar.TryFromFloat(
+                    RadialFixedCameraNearClip *
+                    NearFrameMinimumNearClipClearanceRatio,
+                    out Omni.Logical.Scalar nearClearance) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    nearClearance, 1,
+                    out Omni.Logical.Scalar doubledNearClearance) ||
+                !Omni.Logical.Scalar.TryAdd(
+                    diameter, doubledNearClearance,
+                    out Omni.Logical.Scalar doubledClipMinimum))
+            {
+                return false;
+            }
+
+            if (doubledCentreDistance < doubledRadiusMinimum)
+            {
+                doubledCentreDistance = doubledRadiusMinimum;
+            }
+            if (doubledCentreDistance < doubledClipMinimum)
+            {
+                doubledCentreDistance = doubledClipMinimum;
+            }
+
+            return doubledCentreDistance > diameter &&
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    doubledCentreDistance, -1, out centreDistance);
         }
 
         /// <summary>

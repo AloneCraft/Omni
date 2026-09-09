@@ -95,16 +95,22 @@ namespace Omni.Logical
         private static bool FocusEditingSelection(SceneView view)
         {
             if (Selection.gameObjects.Length == 0 || !TryGetState(view, out var state) ||
-                !TryResolveEditingEnvelope(Selection.gameObjects, out var focus, out var radius)) return false;
-            if (!(radius > Omni.Logical.Scalar.Zero))
-                Omni.Logical.Scalar.TryScaleByPowerOfTwo(state.EditingSize, -1, out radius);
+                !TryResolveEditingEnvelope(
+                    Selection.gameObjects, out var focus, out var diameter)) return false;
+            if (!(diameter > Omni.Logical.Scalar.Zero))
+            {
+                // Rendererを持たない点対象にも、操作履歴ではなくLogical表現の最小単位を与えます。
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    Omni.Logical.Scalar.One,
+                    -Omni.Logical.Precision.FractionalBits,
+                    out diameter);
+            }
             float halfFov = EditingHalfFov(view);
             float aspect = view.camera.aspect;
             if (!float.IsFinite(aspect) || aspect <= 0 || !(halfFov > 0)) return false;
             // SceneViewの保存画角は縦横の狭い側の画角です（縦長Viewでも同じ余白）。
             float limitingAngle = halfFov;
-            if (!ScaleEditing(radius, 1.2f / Mathf.Sin(limitingAngle), out var distance) ||
-                !ScaleEditing(radius, 2f, out var diameter) ||
+            if (!ScaleEditing(diameter, 0.6f / Mathf.Sin(limitingAngle), out var distance) ||
                 !TryGetCameraPosition(view, out var oldEye)) return false;
             var bookmark = new EditingViewBookmark(view, state, oldEye);
             if (!TryPlaceEditingView(view, focus, distance, view.rotation)) return false;
@@ -125,9 +131,9 @@ namespace Omni.Logical
 
         /// <summary>全選択の子Rendererを論理Boundsで囲みます。重複Rendererは除外します。</summary>
         internal static bool TryResolveEditingEnvelope(GameObject[] selection,
-            out Omni.Logical.Position3 center, out Omni.Logical.Scalar radius)
+            out Omni.Logical.Position3 center, out Omni.Logical.Scalar diameter)
         {
-            center = Omni.Logical.Position3.Zero; radius = Omni.Logical.Scalar.Zero;
+            center = Omni.Logical.Position3.Zero; diameter = Omni.Logical.Scalar.Zero;
             if (selection == null) return false;
             var renderers = new HashSet<Renderer>();
             var points = new List<Omni.Logical.Position3>();
@@ -155,15 +161,37 @@ namespace Omni.Logical
                     !pose.TryGetPosition(out var position)) continue;
                 for (int corner = 0; corner < 8; corner++)
                 {
-                    global::UnityEngine.Vector3 local = bounds.center + global::UnityEngine.Vector3.Scale(bounds.extents, new global::UnityEngine.Vector3(
-                        (corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1));
-                    if (!Omni.Logical.Vector3.TryFromFloat3((float3)local, out var logical) ||
-                        !Omni.Logical.Matrix3x3.TryMultiplyVector(pose.Basis, logical, out var offset) ||
-                        !Omni.Logical.Position3.TryAdd(position, offset, out var world)) return false;
-                    Include(world.Value);
+                    global::UnityEngine.Vector3 doubledLocal =
+                        bounds.center * 2f +
+                        global::UnityEngine.Vector3.Scale(
+                            bounds.size,
+                            new global::UnityEngine.Vector3(
+                                (corner & 1) == 0 ? -1 : 1,
+                                (corner & 2) == 0 ? -1 : 1,
+                                (corner & 4) == 0 ? -1 : 1));
+                    if (!Omni.Logical.Vector3.TryFromFloat3(
+                            (float3)doubledLocal, out var logicalDoubled) ||
+                        !Omni.Logical.Matrix3x3.TryMultiplyVector(
+                            pose.Basis, logicalDoubled, out var doubledOffset) ||
+                        !ScaleEditingVectorByPowerOfTwo(
+                            position.Value, 1, out var doubledPosition) ||
+                        !Omni.Logical.Vector3.TryAdd(
+                            doubledPosition, doubledOffset, out var doubledWorld))
+                    {
+                        return false;
+                    }
+                    Include(doubledWorld);
                 }
             }
-            foreach (var point in points) Include(point.Value);
+            foreach (var point in points)
+            {
+                if (!ScaleEditingVectorByPowerOfTwo(
+                        point.Value, 1, out var doubledPoint))
+                {
+                    return false;
+                }
+                Include(doubledPoint);
+            }
             void Include(Omni.Logical.Vector3 p)
             {
                 if (!found) { min = max = p; found = true; }
@@ -174,9 +202,10 @@ namespace Omni.Logical
                 }
             }
             if (!found || !Omni.Logical.Vector3.TrySubtract(max, min, out var span) ||
-                !ScaleEditingVector(span, 0.5f, out var half) ||
-                !Omni.Logical.Vector3.TryAdd(min, half, out var middle) ||
-                !Omni.Logical.Vector3.TryLength(half, out radius)) return false;
+                !ScaleEditingVectorByPowerOfTwo(span, -1, out var worldSpan) ||
+                !Omni.Logical.Vector3.TryAdd(min, max, out var doubledSum) ||
+                !ScaleEditingVectorByPowerOfTwo(doubledSum, -2, out var middle) ||
+                !Omni.Logical.Vector3.TryLength(worldSpan, out diameter)) return false;
             center = new Omni.Logical.Position3(middle); return true;
         }
 
@@ -340,6 +369,26 @@ namespace Omni.Logical
         {
             result = default;
             return Omni.Logical.Scalar.TryFromFloat(factor, out var scale) && Omni.Logical.Vector3.TryScale(value, scale, out result);
+        }
+
+        private static bool ScaleEditingVectorByPowerOfTwo(
+            in Omni.Logical.Vector3 value,
+            int exponent,
+            out Omni.Logical.Vector3 result)
+        {
+            result = default;
+            if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    value.X, exponent, out var x) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    value.Y, exponent, out var y) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    value.Z, exponent, out var z))
+            {
+                return false;
+            }
+
+            result = new Omni.Logical.Vector3(x, y, z);
+            return true;
         }
     }
 }
