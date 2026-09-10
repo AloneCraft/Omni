@@ -31,6 +31,9 @@ namespace Omni.Logical
         private readonly bool hasEye;
         private readonly Omni.Logical.Position3 logicalEye;
 
+        /// <summary>自己中心Scene Viewの論理Eyeから表示Eyeへのメートル残差。Q95.32へ丸めず、保存しません。</summary>
+        internal readonly double3 EyePresentationResidual;
+
         /// <summary>
         /// Scene Viewの仮想論理視点を構築します。
         /// </summary>
@@ -43,6 +46,7 @@ namespace Omni.Logical
             IsComparisonMode = isComparisonMode;
             hasEye = false;
             logicalEye = default;
+            EyePresentationResidual = double3.zero;
         }
 
         /// <summary>Editorが相対基準から求めた論理Eyeを描画時点で凍結します。</summary>
@@ -52,6 +56,40 @@ namespace Omni.Logical
         {
             hasEye = true;
             logicalEye = logicalCameraPosition;
+        }
+
+        /// <summary>極小Orbitの論理Eyeと連続表示残差を同じ描画時点で凍結します。</summary>
+        internal SceneViewRenderContext(in Position3 logicalPivot, global::UnityEngine.Vector3 physicalPivot,
+            bool isComparisonMode, in Position3 logicalCameraPosition, in double3 eyePresentationResidual)
+            : this(logicalPivot, physicalPivot, isComparisonMode, logicalCameraPosition)
+        {
+            EyePresentationResidual = math.all(math.isfinite(eyePresentationResidual))
+                ? eyePresentationResidual : double3.zero;
+        }
+
+        /// <summary>表示残差をGPUと共通の2進仮数・指数へ変換します。</summary>
+        internal bool TryEncodeEyePresentationResidual(out float3 mantissa, out float exponent)
+        {
+            mantissa = float3.zero;
+            exponent = 0;
+            double maximum = math.cmax(math.abs(EyePresentationResidual));
+            if (!double.IsFinite(maximum)) return false;
+            if (maximum == 0) return true;
+            exponent = (float)System.Math.Floor(System.Math.Log(maximum, 2));
+            mantissa = (float3)(EyePresentationResidual / System.Math.Pow(2, exponent));
+            return math.all(math.isfinite(mantissa));
+        }
+
+        /// <summary>GPU同様、Radial写像前の相対値から残差を引き、非線形写像の量子境界を解消します。</summary>
+        internal bool TrySubtractEyePresentationResidual(ref float3 mantissa, ref float exponent)
+        {
+            if (math.all(EyePresentationResidual == double3.zero)) return true;
+            if (!TryEncodeEyePresentationResidual(out float3 eye, out float eyeExponent)) return false;
+            float commonExponent = math.max(exponent, eyeExponent);
+            mantissa = mantissa * math.exp2(math.clamp(exponent - commonExponent, -126f, 0f)) -
+                eye * math.exp2(math.clamp(eyeExponent - commonExponent, -126f, 0f));
+            exponent = commonExponent;
+            return math.all(math.isfinite(mantissa));
         }
 
         /// <summary>

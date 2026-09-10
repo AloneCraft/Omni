@@ -170,7 +170,7 @@ namespace Omni.Editor.Viewport
 
             budget -= data.Vertices.Length;
             if (!OmniSelectionOutline.TryFillCameraRelativeVertices(
-                    in pose, cameraPosition, curve, radial, data.Vertices, Mapped, Valid))
+                    in pose, cameraPosition, curve, radial, data.Vertices, Mapped, Valid, context))
             {
                 return 0;
             }
@@ -240,7 +240,8 @@ namespace Omni.Editor.Viewport
 
             if (!OmniSelectionOutline.TryFillCameraRelativeVertices(
                     in pose, cameraPosition, curve, radial,
-                    BoundsVertices, Mapped, Valid))
+                    BoundsVertices, Mapped, Valid,
+                    Omni.Logical.SceneViewViewportController.GetLastRenderedContext(sceneView.camera)))
             {
                 return false;
             }

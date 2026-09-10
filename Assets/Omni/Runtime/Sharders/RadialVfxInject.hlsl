@@ -37,6 +37,18 @@ float3 OmniVfxSharedWorldToCameraRelative(float3 positionWS)
         relativeMantissa,
         relativeExponent);
 
+    // shared cameraの自己中心Orbit残差も、通常Meshと同じく写像前に適用します。
+    bool presentationEye = _OmniRadialCamera_State.z > 0.5f;
+    if (presentationEye)
+    {
+        float3 corrected;
+        float correctedExponent;
+        RadialAddExponentVectors(relativeMantissa, relativeExponent,
+            -_OmniRadialCamera_EyeRelative.xyz, _OmniRadialCamera_EyeRelative.w,
+            corrected, correctedExponent);
+        relativeMantissa = corrected;
+        relativeExponent = correctedExponent;
+    }
     RadialMapSample objectSample = RadialSampleRelativeExponent(
         relativeMantissa,
         relativeExponent,
@@ -45,7 +57,7 @@ float3 OmniVfxSharedWorldToCameraRelative(float3 positionWS)
         _OmniRadialCamera_Curve.z,
         _OmniRadialCamera_Curve.w);
     RadialMapSample eyeSample = RadialSampleRelativeExponent(
-        _OmniRadialCamera_EyeRelative.xyz,
+        presentationEye ? float3(0, 0, 0) : _OmniRadialCamera_EyeRelative.xyz,
         _OmniRadialCamera_EyeRelative.w,
         _OmniRadialCamera_Curve.x,
         _OmniRadialCamera_Curve.y,

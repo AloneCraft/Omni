@@ -108,6 +108,11 @@ namespace Omni.Logical
             /// cameraDistanceを物理proxyへ縮めても移動しません。
             /// </summary>
             internal Omni.Logical.Position3 FocusPivot;
+            // CameraCombinationVerificationの極小Orbit専用。一時表示Eyeはpivot往復でも再量子化しません。
+            internal bool HasOrbitPresentation;
+            internal Omni.Logical.Position3 OrbitPresentationEye;
+            internal double3 OrbitPresentationResidual;
+            internal global::UnityEngine.Quaternion OrbitPresentationRotation;
             internal global::UnityEngine.Vector3 LastUnityPivot;
 
             /// <summary>
@@ -421,8 +426,14 @@ namespace Omni.Logical
 
             if (!TryAddUnityDelta(renderPivot, GetPhysicalCameraOffset(sceneView), out var renderEye))
                 return Omni.Logical.SceneViewRenderContext.None;
+            double3 presentationResidual = double3.zero;
+            if (HasValidOrbitPresentation(sceneView, state))
+            {
+                renderEye = state.OrbitPresentationEye;
+                presentationResidual = state.OrbitPresentationResidual;
+            }
             var context = new Omni.Logical.SceneViewRenderContext(
-                renderPivot,sceneView.pivot,viewState.ComparisonMode,renderEye);
+                renderPivot,sceneView.pivot,viewState.ComparisonMode,renderEye,presentationResidual);
             state.LastRenderedContext = context;
             return context;
         }
@@ -1025,9 +1036,94 @@ namespace Omni.Logical
             // （GetPhysicalCameraOffset）に統一します。無効なScene View値だけ同メソッド内で
             // transform差へ安全にフォールバックします。
             SynchronizeNativeEditingProjection(sceneView);
+            if (HasValidOrbitPresentation(sceneView, state))
+            {
+                logicalCameraPosition = state.OrbitPresentationEye;
+                return true;
+            }
             global::UnityEngine.Vector3 physicalOffset = GetPhysicalCameraOffset(sceneView);
             return TryAddUnityDelta(
                 state.Pivot, physicalOffset, out logicalCameraPosition);
+        }
+
+        /// <summary>Orbit開始時の連続相対位置です。ドラッグイベント数による誤差蓄積を防ぎます。</summary>
+        internal readonly struct OrbitPresentationState
+        {
+            internal readonly bool Enabled;
+            internal readonly double3 Relative;
+            internal readonly double3 Residual;
+
+            internal OrbitPresentationState(double3 relative, double3 residual)
+            {
+                Enabled = true;
+                Relative = relative;
+                Residual = residual;
+            }
+        }
+
+        /// <summary>1論理量子が0.25 GUI px以上となる自己中心透視Orbitだけ、連続相対値を取得します。</summary>
+        internal static OrbitPresentationState CaptureOrbitPresentation(
+            SceneView sceneView, in Position3 target, in Position3 eye)
+        {
+            if (sceneView?.camera == null || !TryGetState(sceneView, out ViewportState state) ||
+                !UsesOrbitPresentation(sceneView) ||
+                !Position3.TryDifference(eye, target, out Omni.Logical.Vector3 relative) ||
+                !TryToPresentationVector(relative, out double3 value)) return default;
+            double3 residual = HasValidOrbitPresentation(sceneView, state)
+                ? state.OrbitPresentationResidual : double3.zero;
+            value += residual;
+            double radius = math.length(value);
+            double focal = sceneView.camera.pixelHeight /
+                (2.0 * System.Math.Tan(sceneView.camera.fieldOfView * System.Math.PI / 360.0) *
+                 System.Math.Max(EditorGUIUtility.pixelsPerPoint, 1e-6f));
+            double quantumPixels = System.Math.Pow(2, -Scalar.FractionalBits) * focal / radius;
+            return double.IsFinite(radius) && radius > 0 && double.IsFinite(quantumPixels) &&
+                (quantumPixels >= 0.25 || state.HasOrbitPresentation)
+                ? new OrbitPresentationState(value, residual) : default;
+        }
+
+        private static bool UsesOrbitPresentation(SceneView view) =>
+            view?.camera != null && !view.orthographic && !view.camera.orthographic &&
+            UsesVirtualViewport(view) &&
+            OmniViewStateRegistry.GetOrCreate(view).IsSelfCenteredRadialSceneViewActive &&
+            Omni.Logical.WarpCameraSelection.Resolve(OmniViewStateRegistry.GetOrCreate(view)) == null;
+
+        private static bool HasValidOrbitPresentation(SceneView view, ViewportState state)
+        {
+            if (state.HasOrbitPresentation && (!UsesOrbitPresentation(view) ||
+                view.rotation != state.OrbitPresentationRotation))
+            {
+                state.HasOrbitPresentation = false;
+                state.OrbitPresentationResidual = double3.zero;
+            }
+            return state.HasOrbitPresentation;
+        }
+
+        private static bool TryToPresentationVector(in Omni.Logical.Vector3 value, out double3 result)
+        {
+            result = default;
+            if (!value.X.TryToDouble(out double x) || !value.Y.TryToDouble(out double y) ||
+                !value.Z.TryToDouble(out double z)) return false;
+            result = new double3(x, y, z);
+            return math.all(math.isfinite(result));
+        }
+
+        /// <summary>絶対worldをdouble化せず、対象との差だけを回し、最後のQ95.32丸めの残差を保持します。</summary>
+        internal static bool TryResolveOrbitPresentation(in OrbitPresentationState start,
+            in Omni.Logical.Quaternion rotation, out Omni.Logical.Vector3 relative, out double3 residual)
+        {
+            relative = default;
+            residual = default;
+            if (!start.Enabled || !rotation.TryToFloat4(out float x, out float y, out float z, out float w)) return false;
+            double4 q = math.normalize(new double4(x, y, z, w));
+            double3 cross = 2.0 * math.cross(q.xyz, start.Relative);
+            double3 ideal = start.Relative + q.w * cross + math.cross(q.xyz, cross);
+            if (!math.all(math.isfinite(ideal)) || !Scalar.TryFromDouble(ideal.x, out Scalar rx) ||
+                !Scalar.TryFromDouble(ideal.y, out Scalar ry) || !Scalar.TryFromDouble(ideal.z, out Scalar rz)) return false;
+            relative = new Omni.Logical.Vector3(rx, ry, rz);
+            if (!TryToPresentationVector(relative, out double3 rounded)) return false;
+            residual = ideal - rounded;
+            return math.all(math.isfinite(residual));
         }
 
         internal static bool TryResolveTrackballTarget(
@@ -1150,6 +1246,17 @@ namespace Omni.Logical
             global::UnityEngine.Quaternion startRotation, float pivotDistance, global::UnityEngine.Quaternion rotation,
             out Omni.Logical.Quaternion appliedRotation)
         {
+            return TryApplyTrackballOrbitAroundTarget(sceneView, targetMode, targetPosition, startCameraPosition,
+                startRotation, pivotDistance, rotation, default, out appliedRotation);
+        }
+
+        /// <summary>ジェスチャー開始時に固定した残差を使い、毎回同じ開始位置からOrbitを解きます。</summary>
+        internal static bool TryApplyTrackballOrbitAroundTarget(
+            SceneView sceneView, TrackballOrbitTargetMode targetMode,
+            in Omni.Logical.Position3 targetPosition, in Omni.Logical.Position3 startCameraPosition,
+            global::UnityEngine.Quaternion startRotation, float pivotDistance, global::UnityEngine.Quaternion rotation,
+            in OrbitPresentationState presentation, out Omni.Logical.Quaternion appliedRotation)
+        {
             appliedRotation = Omni.Logical.Quaternion.Identity;
             if (!IsFinite(startRotation) ||
                 !TryBuildTrackballRotationDelta(
@@ -1161,7 +1268,7 @@ namespace Omni.Logical
                     startCameraPosition,
                     logicalRotation,
                     pivotDistance,
-                    rotation))
+                    rotation, presentation))
             {
                 return false;
             }
@@ -1184,7 +1291,8 @@ namespace Omni.Logical
             in Omni.Logical.Position3 startCameraPosition,
             in Omni.Logical.Quaternion logicalRotation,
             float pivotDistance,
-            global::UnityEngine.Quaternion rotation)
+            global::UnityEngine.Quaternion rotation,
+            OrbitPresentationState presentation = default)
         {
             if (sceneView?.camera == null || !TryGetState(sceneView, out ViewportState state) ||
                 !IsFinite(rotation) || !float.IsFinite(pivotDistance) || pivotDistance < 0.0f)
@@ -1203,6 +1311,14 @@ namespace Omni.Logical
                 return false;
             }
 
+            double3 residual = double3.zero;
+            Position3 presentationEye = logicalCameraPosition;
+            bool hasPresentation = presentation.Enabled && UsesOrbitPresentation(sceneView) &&
+                TryResolveOrbitPresentation(presentation, logicalRotation, out var continuousRounded, out residual) &&
+                Position3.TryAdd(targetPosition, continuousRounded, out presentationEye);
+            if (hasPresentation)
+                logicalCameraPosition = presentationEye;
+
             global::UnityEngine.Vector3 physicalCameraOffset = -SceneViewCameraSyncMath.ComputePivotOffset(
                 rotation, pivotDistance);
             if (!IsFinite(physicalCameraOffset) ||
@@ -1215,9 +1331,13 @@ namespace Omni.Logical
             state.Pivot = logicalPivot;
             state.FocusPivot = targetPosition;
             sceneView.rotation = rotation;
+            state.HasOrbitPresentation = hasPresentation;
+            state.OrbitPresentationEye = logicalCameraPosition;
+            state.OrbitPresentationResidual = hasPresentation ? residual : double3.zero;
+            state.OrbitPresentationRotation = rotation;
             // 書き込み経路は表現可否で決まる通常の判定に任せます。軌道は常に論理空間で
             // 組むので、経路が何であれ軌道の計算は変わりません。
-            CommitCameraState(sceneView, state, physicalCameraOffset);
+            CommitCameraState(sceneView, state, physicalCameraOffset, preserveOrbitPresentation: hasPresentation);
 
             // Scene Viewはpivot/sizeの書込みを処理する際、同一GUIイベント内で保持していた
             // 回転を再適用することがあります。最後に要求姿勢を再アサートし、記録する基底も
@@ -1382,6 +1502,20 @@ namespace Omni.Logical
 
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
             Omni.Logical.SceneViewRenderContext context = GetLastRenderedContext(sceneView.camera);
+            if (UsesOrbitPresentation(sceneView) && TryGetState(sceneView, out ViewportState presentationState) &&
+                HasValidOrbitPresentation(sceneView, presentationState))
+            {
+                // 入力投影は最新Eye、描画輪郭は凍結Eyeを使い、それぞれ同じ残差を一度だけ適用します。
+                if (!Position3.TryDifference(logicalPosition, logicalEye, out Omni.Logical.Vector3 relative) ||
+                    !Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(relative, out var m, out float e))
+                    return false;
+                float3 mantissa = new float3(m.x, m.y, m.z);
+                var currentContext = new SceneViewRenderContext(presentationState.Pivot, sceneView.pivot,
+                    false, logicalEye, presentationState.OrbitPresentationResidual);
+                return currentContext.TrySubtractEyePresentationResidual(ref mantissa, ref e) &&
+                    Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(viewState)
+                        .TryMapRelativeExponent(mantissa, e, out cameraRelative);
+            }
             if (!Omni.Logical.WarpCameraSelection.TryResolveEffectiveRadialCenter(
                     viewState, sceneView, in context, out Omni.Logical.Position3 center) ||
                 !Omni.Logical.Position3.TryDifference(
@@ -1750,9 +1884,14 @@ namespace Omni.Logical
         /// </remarks>
         private static void CommitCameraState(
             SceneView sceneView, ViewportState state, global::UnityEngine.Vector3 physicalCameraOffset,
-            bool preferObserverWarped = false)
+            bool preferObserverWarped = false, bool preserveOrbitPresentation = false)
         {
             using var commitScope = OmniPerformanceMarkers.SceneViewNavigationCommit.Auto();
+            if (!preserveOrbitPresentation)
+            {
+                state.HasOrbitPresentation = false;
+                state.OrbitPresentationResidual = double3.zero;
+            }
             ClampCameraDistance(sceneView);
 
             // ClampCameraDistance は size を通じて cameraDistance を変更します。呼び出し前に
@@ -2715,6 +2854,12 @@ namespace Omni.Logical
                     state.Pivot,physicalCameraOffset,
                     ResolveCameraPivotFloatLimit(sceneView),out global::UnityEngine.Vector3 unityPivot))
             {
+                if (state.HasOrbitPresentation && state.OrbitPresentationEye.TryToFloat3(out float3 eye))
+                {
+                    double3 pivot = (double3)eye + state.OrbitPresentationResidual -
+                        new double3(physicalCameraOffset.x, physicalCameraOffset.y, physicalCameraOffset.z);
+                    unityPivot = new global::UnityEngine.Vector3((float)pivot.x, (float)pivot.y, (float)pivot.z);
+                }
                 state.PivotPinned=false;
                 state.PivotJustReset=false;
                 state.ObserverWarpedBasisSyncPending=false;
@@ -3777,6 +3922,17 @@ namespace Omni.Logical
                 hasActualPhysicalViewportDelta;
             state.NativeViewportInputPending = false;
             state.NativeViewportInputKindsPending = NativeViewportInputKind.None;
+            if (HasValidOrbitPresentation(sceneView, state))
+            {
+                if (!hadNativeViewportInput && !isNativeFlying)
+                {
+                    // Unityのsetter後の基底同期をユーザー移動として再量子化しません。
+                    RecordViewBasis(state, currentPivot, physicalCameraOffset);
+                    return;
+                }
+                state.HasOrbitPresentation = false;
+                state.OrbitPresentationResidual = double3.zero;
+            }
             if (state.PivotPinned && !hadNativeViewportInput && !isNativeFlying)
             {
                 // ピン留め中はUnityがpivot setterの後に複数回、絶対座標を再構成することがあるため、

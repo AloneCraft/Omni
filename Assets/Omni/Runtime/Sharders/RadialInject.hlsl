@@ -480,6 +480,15 @@ void ScaleSpaceRadialCameraFacingLabelFrame(
 
 RadialMapSample ScaleSpaceRadialEyeSample()
 {
+    // 自己中心Orbitの残差は頂点へ写像前に適用するため、写像後のEyeは原点です。
+#if defined(UNITY_DOTS_INSTANCING_ENABLED)
+    bool presentationEye = ScaleSpaceRadialCameraStateValue().z > 0.5f;
+#else
+    bool presentationEye = ScaleSpaceRadialUsesSharedUnityTransform()
+        ? ScaleSpaceRadialCameraStateValue().z > 0.5f : _RadialGlobal_EyeRelative.w > 0.5f;
+#endif
+    if (presentationEye)
+        return RadialSampleRelativeExponent(float3(0, 0, 0), 0, 1, 2, 10, 0);
     if (ScaleSpaceRadialUsesSharedUnityTransform())
     {
         return RadialSampleRelativeExponent(
@@ -505,6 +514,28 @@ RadialMapSample ScaleSpaceRadialEyeSample()
 #endif
 }
 
+// Q95.32のEyeを中心に組み立てた連続頂点を、表示Eye中心へ写像前に移します。
+void ScaleSpaceRadialApplyPresentationEye(inout float3 mantissa, inout float exponent)
+{
+#if defined(UNITY_DOTS_INSTANCING_ENABLED)
+    bool enabled = ScaleSpaceRadialCameraStateValue().z > 0.5f;
+    float4 eye = ScaleSpaceRadialCameraEyeRelativeValue();
+#else
+    bool usesSharedTransform = ScaleSpaceRadialUsesSharedUnityTransform();
+    bool enabled = usesSharedTransform ? ScaleSpaceRadialCameraStateValue().z > 0.5f : _RadialGlobal_EyeRelative.w > 0.5f;
+    float4 eye = usesSharedTransform ? ScaleSpaceRadialCameraEyeRelativeValue()
+        : float4(_RadialGlobal_EyeRelative.xyz, _RadialGlobal_EyeRelativeExponent);
+#endif
+    if (enabled)
+    {
+        float3 corrected;
+        float correctedExponent;
+        RadialAddExponentVectors(mantissa, exponent, -eye.xyz, eye.w, corrected, correctedExponent);
+        mantissa = corrected;
+        exponent = correctedExponent;
+    }
+}
+
 RadialMapSample ScaleSpaceRadialObjectSample(float3 positionOS)
 {
     float3 relativeMantissa;
@@ -522,6 +553,7 @@ RadialMapSample ScaleSpaceRadialObjectSample(float3 positionOS)
             0.0f,
             relativeMantissa,
             relativeExponent);
+        ScaleSpaceRadialApplyPresentationEye(relativeMantissa, relativeExponent);
         return RadialSampleRelativeExponent(
             relativeMantissa,
             relativeExponent,
@@ -544,6 +576,7 @@ RadialMapSample ScaleSpaceRadialObjectSample(float3 positionOS)
         relativeMantissa,
         relativeExponent);
     float4 curve = ScaleSpaceRadialCurveValue();
+    ScaleSpaceRadialApplyPresentationEye(relativeMantissa, relativeExponent);
     return RadialSampleRelativeExponent(
         relativeMantissa,
         relativeExponent,
@@ -568,6 +601,7 @@ float3 ScaleSpaceRadialRigidObjectMappedRelative(float3 positionOS)
     }
     float4 curve = ScaleSpaceRadialCurveValue();
     float4 exponents = ScaleSpaceRadialTransformExponentsValue();
+    ScaleSpaceRadialApplyPresentationEye(centerMantissa, centerExponent);
     RadialMapSample center = RadialSampleRelativeExponent(
         centerMantissa, centerExponent, curve.x, curve.y, curve.z, curve.w);
     float3 localMantissa = mul(rigidBasis, positionOS);

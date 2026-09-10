@@ -39,7 +39,7 @@ namespace Omni.Rendering.Radial{
         /// <summary>View Scaleの2進対数です。</summary>
         public readonly float Log2ViewScale;
 
-        /// <summary>ワープ中心から見た目の相対位置の仮数です。</summary>
+        /// <summary>ワープ中心から見た目の相対仮数。w=1は自己中心Orbitの写像前表示残差、w=0は通常のObserver Eyeです。</summary>
         public readonly Vector4 EyeRelative;
 
         /// <summary><see cref="EyeRelative"/>の2進指数です。</summary>

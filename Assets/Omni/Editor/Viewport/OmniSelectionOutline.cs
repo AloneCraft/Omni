@@ -265,7 +265,7 @@ namespace Omni.Editor.Viewport
                  !RadialGlobalRenderSystem.TryResolveRenderPose(
                      renderer,sceneView.camera,in context,out pose))||
                 !TryFillCameraRelativeVertices(
-                    in pose,cameraPosition,curve,radial,vertices,Mapped,Valid))
+                    in pose,cameraPosition,curve,radial,vertices,Mapped,Valid,context))
             {
                 return 0;
             }
@@ -375,7 +375,8 @@ namespace Omni.Editor.Viewport
             bool radial,
             Vector3[] localVertices,
             List<float3> mapped,
-            List<bool> valid)
+            List<bool> valid,
+            Omni.Logical.SceneViewRenderContext context = default)
         {
             mapped.Clear();
             valid.Clear();
@@ -390,7 +391,7 @@ namespace Omni.Editor.Viewport
             }
 
             return TryFillCameraRelativeVertices(
-                in pose,cameraPosition,curve,radial,localVertices,mapped,valid);
+                in pose,cameraPosition,curve,radial,localVertices,mapped,valid,context);
         }
 
         internal static bool TryFillCameraRelativeVertices(
@@ -400,7 +401,8 @@ namespace Omni.Editor.Viewport
             bool radial,
             Vector3[] localVertices,
             List<float3> mapped,
-            List<bool> valid)
+            List<bool> valid,
+            Omni.Logical.SceneViewRenderContext context = default)
         {
             mapped.Clear();
             valid.Clear();
@@ -437,8 +439,11 @@ namespace Omni.Editor.Viewport
 
                 // GPU本体と同じ仮数・指数のままRadial写像し、Mesh表面をLogicalの
                 // 最小量子へ丸めません。直径1量子でも半径0.5量子の頂点を保持します。
-                bool mappedOk = curve.TryMapRelativeExponent(
-                    relativeMantissa, relativeExponent, out float3 warped);
+                // 描画時に凍結したEye残差を写像前に引き、本体と輪郭の量子境界を一致させます。
+                float3 warped = float3.zero;
+                bool mappedOk = context.TrySubtractEyePresentationResidual(ref relativeMantissa, ref relativeExponent) &&
+                    curve.TryMapRelativeExponent(
+                    relativeMantissa, relativeExponent, out warped);
                 mapped.Add(mappedOk ? warped : float3.zero);
                 valid.Add(mappedOk);
             }

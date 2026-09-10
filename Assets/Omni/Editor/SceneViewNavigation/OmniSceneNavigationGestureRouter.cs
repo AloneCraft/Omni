@@ -646,6 +646,8 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static bool TryBeginOrbit(SceneView sceneView, Gesture gesture)
         {
+            gesture.OrbitPresentation = Omni.Logical.SceneViewViewportController.CaptureOrbitPresentation(
+                sceneView, gesture.Anchor.Position, gesture.StartEye);
             gesture.TrackballCenter = gesture.Anchor.GuiPosition;
             return OmniNavigationMath.TryProjectTrackballPoint(
                 gesture.StartMousePosition,
@@ -669,6 +671,15 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (current.type == EventType.KeyDown && current.keyCode == KeyCode.Escape)
             {
+                if (gesture.Kind == OmniNavigationGestureKind.Orbit && gesture.OrbitPresentation.Enabled)
+                {
+                    // Escapeだけは開始時の連続位置へ復元し、capture喪失時は確定済み姿勢を維持します。
+                    sceneView.size = gesture.StartViewSize;
+                    Omni.Logical.SceneViewViewportController.TryApplyTrackballOrbitAroundTarget(
+                        sceneView, TrackballOrbitTargetMode.ActiveSelection, gesture.Anchor.Position,
+                        gesture.StartEye, gesture.StartRotation, gesture.StartPivotDistance,
+                        gesture.StartRotation, gesture.OrbitPresentation, out _);
+                }
                 CancelGesture(sceneView, state, OmniL10n.Tr("Canceled the operation with Escape."));
                 current.Use();
                 return true;
@@ -959,6 +970,7 @@ namespace Omni.Editor.SceneViewNavigation
                     gesture.StartRotation,
                     gesture.StartPivotDistance,
                     rotation,
+                    gesture.OrbitPresentation,
                     out Omni.Logical.Quaternion appliedRotation))
             {
                 return false;
@@ -1110,6 +1122,8 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             bool success;
+            OmniApproachFailureReason wheelFailureReason =
+                OmniApproachFailureReason.None;
             double previousTotalSteps = state.WheelTotalSteps;
             Omni.Logical.Position3 previousEye = state.WheelLastEye;
             PerspectiveWheelResolution perspectiveResolution = default;
@@ -1145,7 +1159,8 @@ namespace Omni.Editor.SceneViewNavigation
                         state.WheelTotalSteps,
                         state.WheelLastEye,
                         steps,
-                        out perspectiveResolution);
+                        out perspectiveResolution,
+                        out wheelFailureReason);
                 if (success)
                 {
                     effectiveTotalSteps = perspectiveResolution.TotalSteps;
@@ -1160,9 +1175,21 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (!success)
             {
+                string failureType =
+                    wheelFailureReason == OmniApproachFailureReason.PresentationCommitFailure
+                        ? "wheel-presentation"
+                        : "wheel-projection";
+                string failureDetail =
+                    wheelFailureReason == OmniApproachFailureReason.PresentationCommitFailure
+                        ? OmniL10n.Tr("Scene View presentation of the wheel movement failed.")
+                        : OmniL10n.Tr("Logical projection of the wheel movement failed.");
+                string failureContext =
+                    $" Reason={wheelFailureReason}; direction={Math.Sign(steps)}; " +
+                    $"steps={state.WheelTotalSteps}+{steps}; eye={state.WheelLastEye}; " +
+                    $"anchor={anchor.Position}; diameter={anchor.Diameter}.";
                 ReportFailure(
-                    sceneView, state, "wheel-projection",
-                    OmniL10n.Tr("Logical projection of the wheel movement failed."),
+                    sceneView, state, failureType,
+                    failureDetail + failureContext,
                     OmniL10n.Tr(
                         "Kept the last confirmed pose and fell back to Unity's standard operation."));
                 return false;
@@ -1207,9 +1234,11 @@ namespace Omni.Editor.SceneViewNavigation
             double currentTotalSteps,
             in Omni.Logical.Position3 currentEye,
             int inputSteps,
-            out PerspectiveWheelResolution resolution)
+            out PerspectiveWheelResolution resolution,
+            out OmniApproachFailureReason failureReason)
         {
             resolution = default;
+            failureReason = OmniApproachFailureReason.None;
             if (!TryResolveDistinctPerspectiveWheelSteps(
                     anchor,
                     startEye,
@@ -1219,6 +1248,9 @@ namespace Omni.Editor.SceneViewNavigation
                     inputSteps,
                     out resolution))
             {
+                failureReason = resolution.FailureReason != OmniApproachFailureReason.None
+                    ? resolution.FailureReason
+                    : OmniApproachFailureReason.DistanceResolutionFailure;
                 return false;
             }
 
@@ -1233,6 +1265,7 @@ namespace Omni.Editor.SceneViewNavigation
                     rotation,
                     preferObserverWarped: ShouldPreferObserverWarped(sceneView)))
             {
+                failureReason = OmniApproachFailureReason.PresentationCommitFailure;
                 return false;
             }
 
@@ -1255,16 +1288,12 @@ namespace Omni.Editor.SceneViewNavigation
             Quaternion rotation,
             double steps)
         {
-            if (!TryResolvePerspectiveApproachEye(
-                    anchor,
-                    startEye,
-                    rotation,
-                    steps,
-                    out Omni.Logical.Position3 desiredEye,
-                    out _) ||
+            OmniApproachResolution resolution = ResolvePerspectiveApproachEye(
+                anchor, startEye, rotation, steps);
+            if (!resolution.Succeeded ||
                 !Omni.Logical.SceneViewViewportController.TryMoveCamera(
                     sceneView,
-                    desiredEye,
+                    resolution.Eye,
                     rotation,
                     preferObserverWarped: ShouldPreferObserverWarped(sceneView)))
             {
@@ -1294,12 +1323,15 @@ namespace Omni.Editor.SceneViewNavigation
                 currentEye,
                 moved: false,
                 atApproachLimit: false,
-                skippedPlateauSteps: 0);
+                skippedPlateauSteps: 0,
+                failureReason: OmniApproachFailureReason.None);
             if (!double.IsFinite(currentTotalSteps) ||
                 currentTotalSteps < int.MinValue ||
                 currentTotalSteps > int.MaxValue ||
                 Math.Truncate(currentTotalSteps) != currentTotalSteps)
             {
+                resolution = resolution.WithFailure(
+                    OmniApproachFailureReason.InvalidInput);
                 return false;
             }
 
@@ -1328,8 +1360,13 @@ namespace Omni.Editor.SceneViewNavigation
                         out Omni.Logical.Position3 nextEye,
                         out candidateEye,
                         out bool nextAtApproachLimit,
-                        out int skipped))
+                        out int skipped,
+                        out OmniApproachFailureReason failureReason))
                 {
+                    resolution = resolution.WithFailure(
+                        failureReason != OmniApproachFailureReason.None
+                            ? failureReason
+                            : OmniApproachFailureReason.DistanceResolutionFailure);
                     return false;
                 }
 
@@ -1354,7 +1391,8 @@ namespace Omni.Editor.SceneViewNavigation
                 candidateEye,
                 eye != currentEye,
                 atApproachLimit,
-                skippedPlateauSteps);
+                skippedPlateauSteps,
+                OmniApproachFailureReason.None);
             return true;
         }
 
@@ -1384,27 +1422,40 @@ namespace Omni.Editor.SceneViewNavigation
             out Omni.Logical.Position3 nextEye,
             out Omni.Logical.Position3 candidateEye,
             out bool atApproachLimit,
-            out int skippedPlateauSteps)
+            out int skippedPlateauSteps,
+            out OmniApproachFailureReason failureReason)
         {
             nextTotalSteps = currentTotalSteps;
             nextEye = currentEye;
             candidateEye = currentEye;
             atApproachLimit = false;
             skippedPlateauSteps = 0;
+            failureReason = OmniApproachFailureReason.None;
             if ((direction != -1 && direction != 1) ||
                 !TryOffsetWheelCurveSteps(
-                    currentTotalSteps, direction, 1, out double directSteps) ||
-                !TryResolvePerspectiveApproachEye(
-                    anchor,
-                    startEye,
-                    rotation,
-                    directSteps,
-                    out candidateEye,
-                    out bool directAtSurfaceMinimum))
+                    currentTotalSteps, direction, 1, out double directSteps))
             {
+                failureReason = OmniApproachFailureReason.InvalidInput;
                 return false;
             }
 
+            OmniApproachResolution direct = ResolvePerspectiveApproachEye(
+                anchor, startEye, rotation, directSteps);
+            candidateEye = direct.Eye;
+            if (!direct.Succeeded)
+            {
+                failureReason = direct.FailureReason;
+                return false;
+            }
+
+            if (direct.Status == OmniApproachResolutionStatus.BlockedAtRetreatLimit)
+            {
+                return true;
+            }
+
+            bool directAtSurfaceMinimum =
+                direct.ReachedMinimum ||
+                direct.Status == OmniApproachResolutionStatus.BlockedAtApproachLimit;
             if (candidateEye != currentEye)
             {
                 nextTotalSteps = directSteps;
@@ -1417,7 +1468,8 @@ namespace Omni.Editor.SceneViewNavigation
                         directSteps,
                         candidateEye,
                         directAtSurfaceMinimum,
-                        out atApproachLimit))
+                        out atApproachLimit,
+                        out failureReason))
                 {
                     return false;
                 }
@@ -1438,18 +1490,29 @@ namespace Omni.Editor.SceneViewNavigation
                         currentTotalSteps,
                         direction,
                         upperOffset,
-                        out double probeSteps) ||
-                    !TryResolvePerspectiveApproachEye(
-                        anchor,
-                        startEye,
-                        rotation,
-                        probeSteps,
-                        out Omni.Logical.Position3 probeEye,
-                        out bool probeAtSurfaceMinimum))
+                        out double probeSteps))
                 {
+                    failureReason = OmniApproachFailureReason.InvalidInput;
                     return false;
                 }
 
+                OmniApproachResolution probe = ResolvePerspectiveApproachEye(
+                    anchor, startEye, rotation, probeSteps);
+                if (!probe.Succeeded)
+                {
+                    failureReason = probe.FailureReason;
+                    return false;
+                }
+
+                Omni.Logical.Position3 probeEye = probe.Eye;
+                if (probe.Status == OmniApproachResolutionStatus.BlockedAtRetreatLimit)
+                {
+                    return true;
+                }
+
+                bool probeAtSurfaceMinimum =
+                    probe.ReachedMinimum ||
+                    probe.Status == OmniApproachResolutionStatus.BlockedAtApproachLimit;
                 if (probeEye != currentEye)
                 {
                     candidateEye = probeEye;
@@ -1465,6 +1528,7 @@ namespace Omni.Editor.SceneViewNavigation
 
                 if (upperOffset == int.MaxValue)
                 {
+                    failureReason = OmniApproachFailureReason.DistanceResolutionFailure;
                     return false;
                 }
 
@@ -1482,18 +1546,21 @@ namespace Omni.Editor.SceneViewNavigation
                         currentTotalSteps,
                         direction,
                         middleOffset,
-                        out double middleSteps) ||
-                    !TryResolvePerspectiveApproachEye(
-                        anchor,
-                        startEye,
-                        rotation,
-                        middleSteps,
-                        out Omni.Logical.Position3 middleEye,
-                        out _))
+                        out double middleSteps))
                 {
+                    failureReason = OmniApproachFailureReason.InvalidInput;
                     return false;
                 }
 
+                OmniApproachResolution middle = ResolvePerspectiveApproachEye(
+                    anchor, startEye, rotation, middleSteps);
+                if (!middle.Succeeded)
+                {
+                    failureReason = middle.FailureReason;
+                    return false;
+                }
+
+                Omni.Logical.Position3 middleEye = middle.Eye;
                 if (middleEye == currentEye)
                 {
                     lowerOffset = middleOffset + 1;
@@ -1508,18 +1575,32 @@ namespace Omni.Editor.SceneViewNavigation
                     currentTotalSteps,
                     direction,
                     lowerOffset,
-                    out nextTotalSteps) ||
-                !TryResolvePerspectiveApproachEye(
-                    anchor,
-                    startEye,
-                    rotation,
-                    nextTotalSteps,
-                    out nextEye,
-                    out bool finalAtSurfaceMinimum))
+                    out nextTotalSteps))
             {
+                failureReason = OmniApproachFailureReason.InvalidInput;
                 return false;
             }
 
+            OmniApproachResolution final = ResolvePerspectiveApproachEye(
+                anchor, startEye, rotation, nextTotalSteps);
+            if (!final.Succeeded)
+            {
+                failureReason = final.FailureReason;
+                return false;
+            }
+
+            if (final.Status == OmniApproachResolutionStatus.BlockedAtRetreatLimit)
+            {
+                nextTotalSteps = currentTotalSteps;
+                nextEye = currentEye;
+                candidateEye = currentEye;
+                return true;
+            }
+
+            nextEye = final.Eye;
+            bool finalAtSurfaceMinimum =
+                final.ReachedMinimum ||
+                final.Status == OmniApproachResolutionStatus.BlockedAtApproachLimit;
             candidateEye = nextEye;
             if (direction > 0 &&
                 !TryResolveEffectiveApproachLimit(
@@ -1529,7 +1610,8 @@ namespace Omni.Editor.SceneViewNavigation
                     nextTotalSteps,
                     nextEye,
                     finalAtSurfaceMinimum,
-                    out atApproachLimit))
+                    out atApproachLimit,
+                    out failureReason))
             {
                 return false;
             }
@@ -1548,9 +1630,11 @@ namespace Omni.Editor.SceneViewNavigation
             double currentTotalSteps,
             in Omni.Logical.Position3 currentEye,
             bool alreadyAtSurfaceMinimum,
-            out bool atApproachLimit)
+            out bool atApproachLimit,
+            out OmniApproachFailureReason failureReason)
         {
             atApproachLimit = alreadyAtSurfaceMinimum;
+            failureReason = OmniApproachFailureReason.None;
             if (alreadyAtSurfaceMinimum)
             {
                 return true;
@@ -1563,18 +1647,24 @@ namespace Omni.Editor.SceneViewNavigation
                         currentTotalSteps,
                         direction: 1,
                         probeOffset,
-                        out double probeSteps) ||
-                    !TryResolvePerspectiveApproachEye(
-                        anchor,
-                        startEye,
-                        rotation,
-                        probeSteps,
-                        out Omni.Logical.Position3 probeEye,
-                        out bool probeAtSurfaceMinimum))
+                        out double probeSteps))
                 {
+                    failureReason = OmniApproachFailureReason.InvalidInput;
                     return false;
                 }
 
+                OmniApproachResolution probe = ResolvePerspectiveApproachEye(
+                    anchor, startEye, rotation, probeSteps);
+                if (!probe.Succeeded)
+                {
+                    failureReason = probe.FailureReason;
+                    return false;
+                }
+
+                Omni.Logical.Position3 probeEye = probe.Eye;
+                bool probeAtSurfaceMinimum =
+                    probe.ReachedMinimum ||
+                    probe.Status == OmniApproachResolutionStatus.BlockedAtApproachLimit;
                 if (probeEye != currentEye)
                 {
                     return true;
@@ -1588,6 +1678,7 @@ namespace Omni.Editor.SceneViewNavigation
 
                 if (probeOffset == int.MaxValue)
                 {
+                    failureReason = OmniApproachFailureReason.DistanceResolutionFailure;
                     return false;
                 }
 
@@ -1613,27 +1704,28 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>
         /// 固定アンカー・開始eye・開始回転からPerspective WheelのLogical eyeだけを解きます。
         /// </summary>
-        private static bool TryResolvePerspectiveApproachEye(
+        private static OmniApproachResolution ResolvePerspectiveApproachEye(
             in OmniNavigationAnchor anchor,
             in Omni.Logical.Position3 startEye,
             Quaternion rotation,
-            double steps,
-            out Omni.Logical.Position3 desiredEye,
-            out bool reachedMinimum)
+            double steps)
         {
-            desiredEye = startEye;
-            reachedMinimum = false;
-            return
-                TryToVector(
+            if (!TryToVector(
                     rotation * Vector3.back,
-                    out Omni.Logical.Vector3 fallbackFocusToEye) &&
-                OmniApproachDriver.TryResolveAnchoredApproachEye(
-                    anchor,
+                    out Omni.Logical.Vector3 fallbackFocusToEye))
+            {
+                return new OmniApproachResolution(
+                    OmniApproachResolutionStatus.NumericFailure,
+                    OmniApproachFailureReason.InvalidAxis,
                     startEye,
-                    fallbackFocusToEye,
-                    steps,
-                    out desiredEye,
-                    out reachedMinimum);
+                    reachedMinimum: false);
+            }
+
+            return OmniApproachDriver.ResolveAnchoredApproachEye(
+                anchor,
+                startEye,
+                fallbackFocusToEye,
+                steps);
         }
 
         private static void LogPerspectiveWheelDiagnostic(
@@ -2393,6 +2485,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal readonly bool Moved;
             internal readonly bool AtApproachLimit;
             internal readonly int SkippedPlateauSteps;
+            internal readonly OmniApproachFailureReason FailureReason;
 
             internal PerspectiveWheelResolution(
                 double totalSteps,
@@ -2400,7 +2493,8 @@ namespace Omni.Editor.SceneViewNavigation
                 in Omni.Logical.Position3 candidateEye,
                 bool moved,
                 bool atApproachLimit,
-                int skippedPlateauSteps)
+                int skippedPlateauSteps,
+                OmniApproachFailureReason failureReason)
             {
                 TotalSteps = totalSteps;
                 Eye = eye;
@@ -2408,6 +2502,20 @@ namespace Omni.Editor.SceneViewNavigation
                 Moved = moved;
                 AtApproachLimit = atApproachLimit;
                 SkippedPlateauSteps = skippedPlateauSteps;
+                FailureReason = failureReason;
+            }
+
+            internal PerspectiveWheelResolution WithFailure(
+                OmniApproachFailureReason failureReason)
+            {
+                return new PerspectiveWheelResolution(
+                    TotalSteps,
+                    Eye,
+                    CandidateEye,
+                    Moved,
+                    AtApproachLimit,
+                    SkippedPlateauSteps,
+                    failureReason);
             }
         }
 
@@ -2475,6 +2583,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal Vector3 StartPanPhysicalPoint;
             internal Vector2 TrackballCenter;
             internal Vector3 StartTrackballVector;
+            internal Omni.Logical.SceneViewViewportController.OrbitPresentationState OrbitPresentation;
             internal bool HasLastAppliedOrbitRotation;
             internal Omni.Logical.Quaternion LastAppliedOrbitRotation;
         }

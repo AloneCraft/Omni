@@ -203,7 +203,7 @@ namespace Omni
                 this.State = new Vector4(
                     enabled ? 1.0f : 0.0f,
                     labelVisible ? 1.0f : 0.0f,
-                    0.0f,
+                    parameters.EyeRelative.w,
                     0.0f);
                 this.Curve = new Vector4(
                     parameters.RadialScale, parameters.Mode,
@@ -2053,8 +2053,22 @@ namespace Omni
                     sourceWorldBounds.center,
                     0.0f,
                     out Vector3 objectMantissa,
-                    out float objectExponent) ||
-                !TryMapSharedRelative(
+                    out float objectExponent))
+            {
+                return false;
+            }
+
+            // GPUと同じ表示Eyeを基準にboundsを写像し、透明物のsorting中心も一致させます。
+            Vector3 eyeMantissa = new(
+                packet.EyeRelative.x, packet.EyeRelative.y, packet.EyeRelative.z);
+            bool usesPresentationEye = packet.State.z > 0.5f;
+            if (usesPresentationEye && !TryAddSharedExponentVectors(
+                    objectMantissa, objectExponent, -eyeMantissa, packet.EyeRelative.w,
+                    out objectMantissa, out objectExponent))
+            {
+                return false;
+            }
+            if (!TryMapSharedRelative(
                     objectMantissa,
                     objectExponent,
                     in packet,
@@ -2064,13 +2078,12 @@ namespace Omni
                 return false;
             }
 
-            Vector3 eyeMantissa = new(
-                packet.EyeRelative.x, packet.EyeRelative.y, packet.EyeRelative.z);
-            if (!TryMapSharedRelative(
+            Vector3 mappedEye = Vector3.zero;
+            if (!usesPresentationEye && !TryMapSharedRelative(
                     eyeMantissa,
                     packet.EyeRelative.w,
                     in packet,
-                    out Vector3 mappedEye,
+                    out mappedEye,
                     out _))
             {
                 return false;
@@ -4715,7 +4728,7 @@ namespace Omni
 
         /// <summary>
         /// 指定カメラのLogical中心・目の差分と、平行移動を持たないworld-to-view回転を
-        /// GPU用frameへ書き出します。Observerだけが非ゼロのeye差分を持ちます。
+        /// GPU用frameへ書き出します。Observerのeye差分に加え、自己中心Orbitは写像前表示残差を持ちます。
         /// </summary>
         internal static bool TryCreateCameraRelativeWarpParameters(
             Camera camera,
@@ -4750,6 +4763,16 @@ namespace Omni
             // 目=中心です。巨大な絶対float座標を一切復元せず、ゼロをそのまま送ります。
             if (IsEyeAtWarpCenter(camera, in source))
             {
+                // 自己中心Orbitの表示残差は写像前に差し引く。wは既存packetの未使用成分です。
+                if (source.IsSelfCentered && !identity && !camera.orthographic &&
+                    logicalContext.IsActive && !logicalContext.IsComparisonMode &&
+                    math.any(logicalContext.EyePresentationResidual != double3.zero))
+                {
+                    if (!logicalContext.TryEncodeEyePresentationResidual(out float3 residual, out float exponent))
+                        return false;
+                    parameters.EyeRelative = new Vector4(residual.x, residual.y, residual.z, 1f);
+                    parameters.EyeRelativeExponent = exponent;
+                }
                 return true;
             }
 
