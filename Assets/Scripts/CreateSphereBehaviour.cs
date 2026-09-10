@@ -5,51 +5,61 @@ using UnityEngine;
 /// </summary>
 public abstract class CreateSphereBehaviour : MonoBehaviour
 {
-    private bool m_ConfigurationWarningLogged;
-
-    protected virtual void OnEnable()
-    {
-        Regenerate();
-    }
-
     protected virtual void Start()
     {
         if (Application.isPlaying)
         {
-            transform.SetParent(null, true);
+            this.DetachFromParentPreservingWorld();
         }
     }
 
-    /// <summary>シーン読み込み、または明示的な生成操作でSphere列を再同期します。</summary>
-    protected void Regenerate()
+    /// <summary>
+    /// CameraCombinationVerificationのRootをカメラから外し、論理ワールド姿勢を保持します。
+    /// UnityのworldPositionStaysだけではLogicalTransformの正本は更新されません。
+    /// </summary>
+    protected bool DetachFromParentPreservingWorld()
     {
-        if (this.TryRegenerateNow(out string reason))
+        if (this.transform.parent == null) return true;
+        if (!this.TryGetComponent(out Omni.Logical.Transform logical))
         {
-            return;
+            this.transform.SetParent(null, true);
+            return true;
         }
 
-        if (m_ConfigurationWarningLogged)
+        if (!logical.TryGetWorldTrs(out var position, out var rotation, out var scale))
         {
-            return;
+            Debug.LogError("[Omni] Sphere列の論理ワールド姿勢を取得できないため、親解除を中止しました。", this);
+            return false;
         }
 
-        m_ConfigurationWarningLogged = true;
-        Debug.LogWarning($"{GetType().Name}: {reason}", this);
+        Transform previousParent = this.transform.parent;
+        int siblingIndex = this.transform.GetSiblingIndex();
+        var localPosition = logical.LocalPosition;
+        var localRotation = logical.LocalRotation;
+        var localScale = logical.LocalScale;
+        this.transform.SetParent(null, false);
+        if (logical.SetWorld(position, rotation, scale))
+        {
+            logical.SyncUnityTransform();
+            return true;
+        }
+
+        this.transform.SetParent(previousParent, false);
+        this.transform.SetSiblingIndex(siblingIndex);
+        logical.LocalPosition = localPosition;
+        logical.LocalRotation = localRotation;
+        logical.LocalScale = localScale;
+        logical.SyncUnityTransform();
+        Debug.LogError("[Omni] Sphere列の論理ワールド姿勢を維持できないため、親解除を取り消しました。", this);
+        return false;
     }
-
     /// <summary>
     /// Inspectorの生成ボタン、Editor移行、テストが、UnityのOnEnable通知タイミングに
     /// 依存せず現在設定を明示的に反映するための入口です。
     /// </summary>
     public bool TryRegenerateNow(out string reason)
     {
-        bool succeeded = TryRegenerate(out reason);
-        if (succeeded)
-        {
-            m_ConfigurationWarningLogged = false;
-        }
-
-        return succeeded;
+        return TryRegenerate(out reason);
     }
 
     /// <summary>派生コンポーネント固有のSphere列同期を実行します。</summary>

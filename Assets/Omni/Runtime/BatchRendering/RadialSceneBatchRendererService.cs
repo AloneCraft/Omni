@@ -563,7 +563,8 @@ namespace Omni.BatchRendering
             }
 
 #if UNITY_EDITOR
-            if (!Application.isPlaying && s_EditorManifestPreparationPending)
+            if (s_EditorManifestPreparationPending &&
+                RadialBatchRendererRegistry.Mode != RadialSceneBatchBackendMode.Legacy)
             {
                 // Scene transition/domain reload中は、Editor integrationが新しい
                 // manifestとsidecarを確定するまで、空Manifestをエラーにしません。

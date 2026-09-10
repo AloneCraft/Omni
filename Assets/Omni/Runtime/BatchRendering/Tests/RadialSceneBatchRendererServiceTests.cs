@@ -25,6 +25,33 @@ namespace Omni.BatchRendering.Tests
         private RadialSceneBatchManifestTestState m_PreviousManifestState;
         private bool m_PreviousStableResidentCacheEnabled;
         private string m_PreviousLocale;
+        /// <summary>manifest準備待機中は要求を保持し、公開後に一度だけ消化します。</summary>
+        [Test]
+        public void ProcessPendingChanges_PreparationPending_PreservesRequestUntilPublished()
+        {
+            RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
+            ProcessBrgRebuild();
+            Assert.That(RadialSceneBatchRendererService.RebuildRequestedForDiagnostics, Is.True);
+            SetManifest(CreateManifest());
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.RebuildRequestedForDiagnostics, Is.False);
+            Assert.That(RadialSceneBatchRendererService.EditorManifestPreparationPendingForDiagnostics, Is.False);
+            Assert.That(RadialSceneBatchRendererService.LastFailureReason, Is.Empty);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>準備待機中でもLegacyへの明示切替と所有権解放を妨げません。</summary>
+        [Test]
+        public void ProcessPendingChanges_PreparationPending_AllowsLegacyShutdown()
+        {
+            RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
+            RadialBatchRendererRegistry.Mode = RadialSceneBatchBackendMode.Legacy;
+            RadialSceneBatchRendererService.RequestRebuild();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.RebuildRequestedForDiagnostics, Is.False);
+            Assert.That(RadialSceneBatchRendererService.IsActive, Is.False);
+            LogAssert.NoUnexpectedReceived();
+        }
 
         [SetUp]
         public void SetUp()

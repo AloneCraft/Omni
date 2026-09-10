@@ -21,6 +21,44 @@ namespace Omni.Editor.Manager.Tests
         private Material m_Material;
         private GameObject m_SpherePrefab;
 
+        /// <summary>CameraCombinationVerificationの親解除で論理ワールド姿勢を保持します。</summary>
+        [Test]
+        public void DetachFromParentPreservingWorld_LogicalPoseSurvivesRotatedParent()
+        {
+            Component generator = CreateGenerator("LogicalCreateSphere", 2, true);
+            var parentObject = new GameObject("Rotated logical parent");
+            try
+            {
+                var parent = parentObject.AddComponent<Omni.Logical.Transform>();
+                Assert.That(Omni.Logical.Scalar.TryParse("1000000000000.000000001", out var huge), Is.True);
+                parent.LocalPosition = new Omni.Logical.Vector3(huge, Omni.Logical.Scalar.Zero, huge);
+                Assert.That(Omni.Logical.Quaternion.TryFromFloat4(0f, 1f, 0f, 0f, out var rotation), Is.True);
+                parent.LocalRotation = rotation;
+                m_Root.transform.SetParent(parentObject.transform, false);
+                var logical = m_Root.GetComponent<Omni.Logical.Transform>();
+                logical.LocalRotation = Omni.Logical.Quaternion.Identity;
+                var sphere = m_Root.transform.GetChild(0).GetComponent<Omni.Logical.Transform>();
+                Assert.That(logical.TryGetWorldTrs(out var position, out var worldRotation, out var scale), Is.True);
+                Assert.That(sphere.TryGetWorldTrs(out var spherePosition, out _, out _), Is.True);
+                MethodInfo detach = FindGeneratorType("CreateSphereBehaviour").GetMethod(
+                    "DetachFromParentPreservingWorld", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.That(detach, Is.Not.Null);
+                Assert.That((bool)detach.Invoke(generator, null), Is.True);
+                Assert.That(m_Root.transform.parent, Is.Null);
+                Assert.That(logical.TryGetWorldTrs(out var afterPosition, out var afterRotation, out var afterScale), Is.True);
+                Assert.That(afterPosition, Is.EqualTo(position));
+                Assert.That(afterRotation, Is.EqualTo(worldRotation));
+                Assert.That(afterScale, Is.EqualTo(scale));
+                Assert.That(sphere.TryGetWorldTrs(out var afterSpherePosition, out _, out _), Is.True);
+                Assert.That(afterSpherePosition, Is.EqualTo(spherePosition));
+            }
+            finally
+            {
+                if (m_Root != null) m_Root.transform.SetParent(null, false);
+                UnityEngine.Object.DestroyImmediate(parentObject);
+            }
+        }
+
         [TearDown]
         public void TearDown()
         {
@@ -349,6 +387,7 @@ namespace Omni.Editor.Manager.Tests
             SetCount(generator, count);
             SetPrefab(generator, EnsureSpherePrefab());
             m_Root.SetActive(true);
+            InvokeExplicitGenerate(generator);
             return generator;
         }
 
@@ -461,6 +500,7 @@ namespace Omni.Editor.Manager.Tests
 
         private static Type FindGeneratorType(string typeName)
         {
+            if (typeName == "LogicalCreateSphere") typeName = "Omni.Logical.CreateSphere";
             return Type.GetType(typeName + ", Assembly-CSharp") ??
                 throw new TypeLoadException($"Assembly-CSharpに{typeName}が見つかりません。");
         }
@@ -482,9 +522,23 @@ namespace Omni.Editor.Manager.Tests
                 "CreateSphereBehaviourEditor, Assembly-CSharp-Editor") ??
                 throw new TypeLoadException("CreateSphereBehaviourEditorが見つかりません。");
             MethodInfo generate = editorType.GetMethod(
-                "GenerateTargets", BindingFlags.NonPublic | BindingFlags.Static) ??
-                throw new MissingMethodException(editorType.FullName, "GenerateTargets");
+                "GenerateTargetsWithoutUndoForTesting", BindingFlags.NonPublic | BindingFlags.Static) ??
+                throw new MissingMethodException(editorType.FullName, "GenerateTargetsWithoutUndoForTesting");
             generate.Invoke(null, new object[] { new UnityEngine.Object[] { generator } });
+        }
+
+        /// <summary>
+        /// テストの初期配置は製品の明示生成APIを直接使います。InspectorのUndo登録まで
+        /// 各テストのセットアップへ混ぜると、Unity Test Frameworkが終了時に行う
+        /// RevertAllDownToGroupと破棄済み一時Hierarchyが競合します。
+        /// </summary>
+        private static void InvokeExplicitGenerate(Component generator)
+        {
+            MethodInfo generate = FindGeneratorType("CreateSphereBehaviour").GetMethod(
+                "TryRegenerateNow", BindingFlags.Public | BindingFlags.Instance) ??
+                throw new MissingMethodException("CreateSphereBehaviour", "TryRegenerateNow");
+            object[] arguments = { null };
+            Assert.That((bool)generate.Invoke(generator, arguments), Is.True, arguments[0] as string);
         }
 
         private static Material CreateTestMaterial()
@@ -496,6 +550,12 @@ namespace Omni.Editor.Manager.Tests
 
         private static void Regenerate(Component generator)
         {
+            if (FindGeneratorType("CreateSphereBehaviour").IsInstanceOfType(generator))
+            {
+                InvokeExplicitGenerate(generator);
+                return;
+            }
+
             Behaviour behaviour = generator as Behaviour;
             Assert.That(behaviour, Is.Not.Null);
             behaviour.enabled = false;

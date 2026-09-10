@@ -1251,6 +1251,7 @@ namespace Omni
             // （OrthoScenePreviewRenderer、Omni.Logical.LinearReferenceMeshRenderer）は既にこの
             // イベントを購読しており、ここも同じパターンで揃えます。
             UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += OnEditorSceneOpened;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneClosing += OnEditorSceneClosing;
             UnityEditor.SceneManagement.EditorSceneManager.sceneClosed += OnEditorSceneClosed;
 
             // ── ランタイムインスタンスがディスクや境界を跨がないようにする ──
@@ -1301,6 +1302,12 @@ namespace Omni
             ResetForSceneTopologyChange();
         }
 
+        // Rendererが残っていてもsceneClosedではTransform hierarchyを参照できない場合があるため、
+        // Boundsと描画用の一時状態は破棄前に返却します。
+        private static void OnEditorSceneClosing(UnityEngine.SceneManagement.Scene scene, bool removingScene)
+        {
+            ResetForSceneTopologyChange();
+        }
         private static void OnEditorSceneClosed(UnityEngine.SceneManagement.Scene scene)
         {
             OmniRenderCacheCoherency.Invalidate(
@@ -1334,7 +1341,8 @@ namespace Omni
 
         private static void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange change)
         {
-            if (change == UnityEditor.PlayModeStateChange.ExitingEditMode)
+            if (change == UnityEditor.PlayModeStateChange.ExitingEditMode ||
+                change == UnityEditor.PlayModeStateChange.ExitingPlayMode)
             {
                 RestoreAllCameraOverrides();
                 Omni.Logical.RenderProxyRegistry.RestoreAll();

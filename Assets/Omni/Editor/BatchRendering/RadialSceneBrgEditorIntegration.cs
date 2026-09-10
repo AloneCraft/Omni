@@ -15,7 +15,7 @@ namespace Omni.Editor.BatchRendering
 {
     /// <summary>Scene BRGのEditor通知集約、sidecar生成、Build検証を管理します。</summary>
     [InitializeOnLoad]
-    public static class RadialSceneBrgEditorIntegration
+    public static partial class RadialSceneBrgEditorIntegration
     {
         private const string DotsInstancingKeyword = "DOTS_INSTANCING_ON";
         private const string SidecarGeneratorSchema = "radial-base-v4-camera-metadata";
@@ -471,6 +471,24 @@ namespace Omni.Editor.BatchRendering
                 return;
             }
 
+            // Play移行中のScene入れ替えでは再構築しません。Entered通知で再予約します。
+            if (!EditorApplication.isPlaying && EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                return;
+            }
+
+            if (EditorApplication.isPlaying &&
+                RadialBatchRendererRegistry.Mode != RadialSceneBatchBackendMode.Legacy &&
+                (RadialSceneBatchRendererService.EditorManifestPreparationPendingForDiagnostics ||
+                 !RadialSceneBatchRendererService.EditorManifestPresentForDiagnostics))
+            {
+                if (!TryRestorePlayManifest(out string playReason))
+                {
+                    AbortPlayPreparation(playReason);
+                    return;
+                }
+            }
+
             if (!EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 if (!TryEnsureLoadedSceneSidecars(
@@ -761,7 +779,6 @@ namespace Omni.Editor.BatchRendering
             RadialSceneBatchRendererService.PrepareForEditorSceneTransition();
         }
         private static void OnSceneClosed(Scene scene) => QueueRefresh();
-        private static void OnPlayModeStateChanged(PlayModeStateChange state) => QueueRefresh();
 
         /// <summary>
         /// 現在ロード済みの通常Sceneに不足するsidecarだけを生成します。
