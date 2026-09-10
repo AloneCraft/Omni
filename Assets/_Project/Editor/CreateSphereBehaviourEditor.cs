@@ -31,14 +31,32 @@ public sealed class CreateSphereBehaviourEditor : UnityEditor.Editor
     /// <param name="selectedTargets">生成対象。CreateSphereBehaviour以外とnullは無視します。</param>
     internal static void GenerateTargets(Object[] selectedTargets)
     {
+        GenerateTargets(selectedTargets, true);
+    }
+
+    /// <summary>
+    /// EditModeテストで生成ボタンと同じ生成処理を検証します。Unity Test Framework自身の
+    /// Undo復元と二重管理しないため、テスト用一時Hierarchyには製品Undoを登録しません。
+    /// </summary>
+    internal static void GenerateTargetsWithoutUndoForTesting(Object[] selectedTargets)
+    {
+        GenerateTargets(selectedTargets, false);
+    }
+
+    private static void GenerateTargets(Object[] selectedTargets, bool registerUndo)
+    {
         if (selectedTargets == null || selectedTargets.Length == 0)
         {
             return;
         }
 
-        Undo.IncrementCurrentGroup();
-        int undoGroup = Undo.GetCurrentGroup();
-        Undo.SetCurrentGroupName(OmniL10n.Tr("Generate Spheres"));
+        int undoGroup = -1;
+        if (registerUndo)
+        {
+            Undo.IncrementCurrentGroup();
+            undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName(OmniL10n.Tr("Generate Spheres"));
+        }
         try
         {
             for (int index = 0; index < selectedTargets.Length; index++)
@@ -48,9 +66,15 @@ public sealed class CreateSphereBehaviourEditor : UnityEditor.Editor
                     continue;
                 }
 
-                Undo.RegisterFullObjectHierarchyUndo(
-                    generator.gameObject, OmniL10n.Tr("Generate Spheres"));
-                if (!generator.TryRegenerateNow(out string reason))
+                if (registerUndo)
+                {
+                    Undo.RegisterFullObjectHierarchyUndo(
+                        generator.gameObject, OmniL10n.Tr("Generate Spheres"));
+                }
+                bool generated = registerUndo
+                    ? generator.TryRegenerateNowWithEditorUndo(out string reason)
+                    : generator.TryRegenerateNow(out reason);
+                if (!generated)
                 {
                     Debug.LogWarning($"{generator.GetType().Name}: {reason}", generator);
                     continue;
@@ -65,7 +89,10 @@ public sealed class CreateSphereBehaviourEditor : UnityEditor.Editor
         }
         finally
         {
-            Undo.CollapseUndoOperations(undoGroup);
+            if (registerUndo)
+            {
+                Undo.CollapseUndoOperations(undoGroup);
+            }
         }
     }
 }

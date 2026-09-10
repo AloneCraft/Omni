@@ -288,6 +288,12 @@ namespace Omni.Editor.Manager.Tests
             float ceiling =
                 Omni.Logical.SceneViewViewportController.ResolveCameraDistanceSafeCeiling(m_SceneView);
 
+            // 物理proxyの距離はRadial設定に依存するため、対象外のLogical開始Eyeを明示します。
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                    m_SceneView, Position("0", "0", "900"), Quaternion.identity),
+                Is.True);
+
             // 1回で残り距離を大きく伸ばし、確実に上限を超えさせる
             // （newDistance = currentDistance × ratio^(-steps)、5%仕様のratio≒1.05263では
             // steps=-160で1000m規模から余裕を持って250,000m超まで届く）。
@@ -482,6 +488,123 @@ namespace Omni.Editor.Manager.Tests
                     out Omni.Logical.Position3 returned),
                 Is.True);
             Assert.That(returned, Is.EqualTo(startEye));
+        }
+
+        /// <summary>
+        /// Eyeが対象中心またはBounds内部にあるときの追加接近は数値失敗ではなく
+        /// 正常な接近限界です。追加接近を蓄積せず、次の離脱1ノッチで動けることを確認します。
+        /// </summary>
+        [TestCase("0")]
+        [TestCase("0.25")]
+        [TestCase("0.5")]
+        public void InsideTargetApproach_IsExpectedLimitAndRetreatsInOneNotch(string eyeZ)
+        {
+            Omni.Logical.Position3 focus = Position("0", "0", "0");
+            Omni.Logical.Position3 centreEye = Position("0", "0", eyeZ);
+            var anchor = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.ActiveSelection,
+                focus,
+                Parse("1"),
+                Vector3.zero,
+                Vector2.zero,
+                1f,
+                null);
+
+            OmniApproachResolution blocked =
+                OmniApproachDriver.ResolveAnchoredApproachEye(
+                    anchor,
+                    centreEye,
+                    Vector("0", "0", "1"),
+                    10d);
+            Assert.That(blocked.Status, Is.EqualTo(
+                OmniApproachResolutionStatus.BlockedAtApproachLimit));
+            Assert.That(blocked.Eye, Is.EqualTo(centreEye));
+            Assert.That(blocked.ReachedMinimum, Is.True);
+
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    centreEye,
+                    Quaternion.identity,
+                    0d,
+                    centreEye,
+                    10,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution saturated),
+                Is.True);
+            Assert.That(saturated.Eye, Is.EqualTo(centreEye));
+            Assert.That(saturated.TotalSteps, Is.EqualTo(0d));
+            Assert.That(saturated.AtApproachLimit, Is.True);
+
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    centreEye,
+                    Quaternion.identity,
+                    saturated.TotalSteps,
+                    saturated.Eye,
+                    -1,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution retreated),
+                Is.True);
+            Assert.That(retreated.Eye, Is.Not.EqualTo(centreEye));
+            Assert.That(retreated.TotalSteps, Is.LessThan(0d));
+        }
+
+        [Test]
+        public void ResolveAnchoredApproachEye_InvalidStepsRemainNumericFailure()
+        {
+            Omni.Logical.Position3 focus = Position("0", "0", "0");
+            var anchor = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.ActiveSelection,
+                focus,
+                Parse("1"),
+                Vector3.zero,
+                Vector2.zero,
+                1f,
+                null);
+
+            OmniApproachResolution resolution =
+                OmniApproachDriver.ResolveAnchoredApproachEye(
+                    anchor,
+                    Position("0", "0", "2"),
+                    Vector("0", "0", "1"),
+                    double.NaN);
+
+            Assert.That(
+                resolution.Status,
+                Is.EqualTo(OmniApproachResolutionStatus.NumericFailure));
+            Assert.That(
+                resolution.FailureReason,
+                Is.EqualTo(OmniApproachFailureReason.InvalidInput));
+        }
+
+        [Test]
+        public void PerspectiveWheel_InvalidRotationReportsInvalidAxis()
+        {
+            Omni.Logical.Position3 focus = Position("0", "0", "0");
+            Omni.Logical.Position3 eye = Position("0", "0", "2");
+            var anchor = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.ActiveSelection,
+                focus,
+                Parse("1"),
+                Vector3.zero,
+                Vector2.zero,
+                1f,
+                null);
+            var invalidRotation = new Quaternion(float.NaN, 0f, 0f, 1f);
+
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    eye,
+                    invalidRotation,
+                    0d,
+                    eye,
+                    1,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution resolution),
+                Is.False);
+            Assert.That(
+                resolution.FailureReason,
+                Is.EqualTo(OmniApproachFailureReason.InvalidAxis));
         }
 
         /// <summary>

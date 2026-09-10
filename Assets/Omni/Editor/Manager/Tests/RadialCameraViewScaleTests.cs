@@ -42,10 +42,14 @@ namespace Omni.Editor.Manager.Tests
             m_Camera.nearClipPlane = 1f;
             Assert.That(
                 Omni.Logical.Scalar.TryScaleByPowerOfTwo(
-                    Omni.Logical.Scalar.One, -173, out Omni.Logical.Scalar tiny),
+                    Omni.Logical.Scalar.One,
+                    -Omni.Logical.Scalar.FractionalBits,
+                    out Omni.Logical.Scalar tiny),
                 Is.True);
             m_Driver.nearClip = tiny;
-            Assert.That(m_Driver.EffectiveLog2ViewScale, Is.EqualTo(173f).Within(1.0e-5f));
+            Assert.That(
+                m_Driver.EffectiveLog2ViewScale,
+                Is.EqualTo(Omni.Logical.Scalar.FractionalBits).Within(1.0e-5f));
         }
 
         [Test]

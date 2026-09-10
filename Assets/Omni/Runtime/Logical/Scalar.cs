@@ -171,13 +171,14 @@ namespace Omni.Logical
         /// </summary>
         public static bool TryReciprocalSqrt(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)
         {
+            Omni.Logical.Scalar input = value;
             result = Zero;
-            if (value.IsZero || value.IsNegative || !IsDivisionSupported)
+            if (input.IsZero || input.IsNegative || !IsDivisionSupported)
             {
                 return false;
             }
 
-            int highestBit = Omni.Logical.BitUtility.HighestSetBitPosition(value.Raw);
+            int highestBit = Omni.Logical.BitUtility.HighestSetBitPosition(input.Raw);
             int k = Omni.Logical.BitUtility.FloorDivideByTwo(FractionalBits - highestBit);
             int y0BitPosition = k + FractionalBits;
             if (!Omni.Logical.BitUtility.TryBuildPositivePowerOfTwoRaw(y0BitPosition, out Omni.Logical.IntRaw y0Raw))
@@ -194,7 +195,7 @@ namespace Omni.Logical
                     return false;
                 }
 
-                if (!TryMultiply(value, ySquared, out Omni.Logical.Scalar valueYSquared))
+                if (!TryMultiply(input, ySquared, out Omni.Logical.Scalar valueYSquared))
                 {
                     return false;
                 }
@@ -227,13 +228,14 @@ namespace Omni.Logical
         /// </summary>
         public static bool TrySqrt(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)
         {
+            Omni.Logical.Scalar input = value;
             result = Zero;
-            if (value.IsZero || value.IsNegative || !IsDivisionSupported)
+            if (input.IsZero || input.IsNegative || !IsDivisionSupported)
             {
                 return false;
             }
 
-            return FixedUnsigned.TrySqrt(value, out result);
+            return FixedUnsigned.TrySqrt(input, out result);
         }
 
         /// <summary>
@@ -246,8 +248,9 @@ namespace Omni.Logical
         /// </summary>
         public static bool TryScaleByPowerOfTwo(in Omni.Logical.Scalar value, int exponent, out Omni.Logical.Scalar result)
         {
+            Omni.Logical.Scalar input = value;
             result = Zero;
-            if (value.IsZero)
+            if (input.IsZero)
             {
                 return true;
             }
@@ -266,7 +269,7 @@ namespace Omni.Logical
                     return false;
                 }
 
-                Omni.Logical.WideInt product = Omni.Logical.WideInt.FromSignedProduct(value.Raw, powerRaw);
+                Omni.Logical.WideInt product = Omni.Logical.WideInt.FromSignedProduct(input.Raw, powerRaw);
                 if (!Omni.Logical.WideInt.TryRoundToScaleInt(product, 0, out shiftedRaw))
                 {
                     return false;
@@ -274,7 +277,7 @@ namespace Omni.Logical
             }
             else
             {
-                Omni.Logical.WideInt wide = Omni.Logical.WideInt.FromSignedProduct(value.Raw, Omni.Logical.IntRaw.One);
+                Omni.Logical.WideInt wide = Omni.Logical.WideInt.FromSignedProduct(input.Raw, Omni.Logical.IntRaw.One);
                 if (!Omni.Logical.WideInt.TryRoundToScaleInt(wide, -exponent, out shiftedRaw))
                 {
                     return false;

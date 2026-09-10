@@ -10,6 +10,60 @@ namespace Omni.Editor.Manager.Tests
     /// <summary>GPU深度グリッドのReversed-Z・fail-open契約を検証します。</summary>
     public sealed class OmniGridDepthRendererTests
     {
+        /// <summary>
+        /// Scene View CameraはEditorが明示的に描画するため、Camera.enabledを
+        /// depth bufferの有無として扱わないことを確認します。
+        /// </summary>
+        [Test]
+        public void ResolveDepthAvailability_UsesViewportReadinessInsteadOfCameraEnabled()
+        {
+            Assert.That(
+                OmniGridDepthRenderer.ResolveDepthAvailabilityForTesting(
+                    requestDepthOcclusion: true,
+                    hasCamera: true,
+                    cameraEnabled: false,
+                    pixelWidth: 640,
+                    pixelHeight: 480,
+                    resourcesAvailable: true),
+                Is.EqualTo(OmniGridDepthAvailability.Ready));
+        }
+
+        /// <summary>
+        /// Domain reload直後などのゼロサイズScene Viewは一時状態であり、永続的な
+        /// depth障害として警告しないことを確認します。
+        /// </summary>
+        [Test]
+        public void ResolveDepthAvailability_SeparatesDeferredAndUnavailableStates()
+        {
+            Assert.That(
+                OmniGridDepthRenderer.ResolveDepthAvailabilityForTesting(
+                    requestDepthOcclusion: true,
+                    hasCamera: true,
+                    cameraEnabled: false,
+                    pixelWidth: 0,
+                    pixelHeight: 480,
+                    resourcesAvailable: true),
+                Is.EqualTo(OmniGridDepthAvailability.Deferred));
+            Assert.That(
+                OmniGridDepthRenderer.ResolveDepthAvailabilityForTesting(
+                    requestDepthOcclusion: false,
+                    hasCamera: true,
+                    cameraEnabled: false,
+                    pixelWidth: 640,
+                    pixelHeight: 480,
+                    resourcesAvailable: true),
+                Is.EqualTo(OmniGridDepthAvailability.NotRequested));
+            Assert.That(
+                OmniGridDepthRenderer.ResolveDepthAvailabilityForTesting(
+                    requestDepthOcclusion: true,
+                    hasCamera: true,
+                    cameraEnabled: false,
+                    pixelWidth: 640,
+                    pixelHeight: 480,
+                    resourcesAvailable: false),
+                Is.EqualTo(OmniGridDepthAvailability.Unavailable));
+        }
+
         [Test]
         public void ResolveDepthTests_SelectsOppositePasses()
         {
@@ -22,6 +76,47 @@ namespace Omni.Editor.Manager.Tests
                 true, out CompareFunction reversedVisible, out CompareFunction reversedOccluded);
             Assert.That(reversedVisible, Is.EqualTo(CompareFunction.GreaterEqual));
             Assert.That(reversedOccluded, Is.EqualTo(CompareFunction.Less));
+        }
+
+        [Test]
+        public void DepthAvailability_OnlyUnavailableWarnsOnceAndCanRecover()
+        {
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            Type renderer = typeof(OmniGridDepthRenderer);
+            Type stateType = renderer.GetNestedType("PerSceneViewState", BindingFlags.NonPublic);
+            object state = Activator.CreateInstance(stateType,
+                BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { null }, null);
+            MethodInfo resolve = renderer.GetMethod("ResolveSubmission", flags);
+            MethodInfo flush = renderer.GetMethod("FlushDepthUnavailableWarning", flags);
+            FieldInfo pending = renderer.GetField("s_DepthUnavailableWarningPending", flags);
+            OmniGridDepthRenderer.CancelDeferredDepthUnavailableWarningForTesting();
+            try
+            {
+                foreach (var availability in new[] { OmniGridDepthAvailability.Deferred,
+                    OmniGridDepthAvailability.NotRequested, OmniGridDepthAvailability.Ready })
+                {
+                    resolve.Invoke(null, new[] { state, (object)availability });
+                    Assert.That(pending.GetValue(null), Is.False, availability.ToString());
+                }
+
+                var unavailable = (OmniGridDepthSubmissionResult)resolve.Invoke(null,
+                    new[] { state, (object)OmniGridDepthAvailability.Unavailable });
+                Assert.That(unavailable.Status, Is.Not.EqualTo(OmniGridDepthRenderStatus.Ready));
+                Assert.That(pending.GetValue(null), Is.True);
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Warning,
+                    "[Omni] Scene View depth is unavailable; grid occlusion is disabled and drawing remains fail-open.");
+                flush.Invoke(null, null);
+                resolve.Invoke(null, new[] { state, (object)OmniGridDepthAvailability.Unavailable });
+                Assert.That(pending.GetValue(null), Is.False, "同一viewの障害を繰り返し警告しないこと。");
+                var recovered = (OmniGridDepthSubmissionResult)resolve.Invoke(null,
+                    new[] { state, (object)OmniGridDepthAvailability.Ready });
+                Assert.That(recovered.Status, Is.EqualTo(OmniGridDepthRenderStatus.Ready));
+            }
+            finally
+            {
+                OmniGridDepthRenderer.CancelDeferredDepthUnavailableWarningForTesting();
+                ((IDisposable)state).Dispose();
+            }
         }
 
         [Test]

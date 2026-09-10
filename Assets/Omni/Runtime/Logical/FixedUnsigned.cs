@@ -27,10 +27,14 @@ namespace Omni.Logical
             in Omni.Logical.Scalar denominator,
             out Omni.Logical.Scalar result)
         {
+            // in と out に同じ変数を渡せる契約を維持するため、result を初期化する前に
+            // 両入力の Raw を退避する。out への書き込みは呼び出し元の同一変数を上書きする。
+            Omni.Logical.IntRaw numeratorRaw = numerator.Raw;
+            Omni.Logical.IntRaw denominatorRaw = denominator.Raw;
             result = Omni.Logical.Scalar.Zero;
             if (!TryDivideRounded(
-                    numerator.Raw,
-                    denominator.Raw,
+                    numeratorRaw,
+                    denominatorRaw,
                     Omni.Logical.Scalar.FractionalBits,
                     out Omni.Logical.IntRaw raw))
             {
@@ -115,9 +119,11 @@ namespace Omni.Logical
         #endif
         internal static bool TrySqrt(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)
         {
+            // value と result が同じ変数でも入力を失わないよう、先に Raw を退避する。
+            Omni.Logical.IntRaw valueRaw = value.Raw;
             result = Omni.Logical.Scalar.Zero;
             if (!TrySqrt(
-                    value.Raw,
+                    valueRaw,
                     Omni.Logical.Scalar.FractionalBits,
                     out Omni.Logical.IntRaw raw))
             {

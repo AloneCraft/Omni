@@ -28,6 +28,55 @@ namespace Omni.Editor.SceneViewNavigation
         }
     }
 
+    /// <summary>Logical接近計算の結果分類です。</summary>
+    internal enum OmniApproachResolutionStatus
+    {
+        /// <summary>指定段数に対応するLogical eyeを解決しました。</summary>
+        Resolved,
+        /// <summary>対象内部・表面・最小表面距離にあり、これ以上接近できません。</summary>
+        BlockedAtApproachLimit,
+        /// <summary>Logical座標の表現上限にあり、これ以上離脱できません。</summary>
+        BlockedAtRetreatLimit,
+        /// <summary>入力またはLogical演算が不正で、位置を解決できません。</summary>
+        NumericFailure,
+    }
+
+    /// <summary>Logical接近計算が失敗した段階です。</summary>
+    internal enum OmniApproachFailureReason
+    {
+        None,
+        InvalidInput,
+        ArithmeticOverflow,
+        DistanceResolutionFailure,
+        InvalidAxis,
+        EyeConstructionFailure,
+        PresentationCommitFailure,
+    }
+
+    /// <summary>Logical eye、接近限界、失敗理由を不可分に返す内部結果です。</summary>
+    internal readonly struct OmniApproachResolution
+    {
+        internal readonly OmniApproachResolutionStatus Status;
+        internal readonly OmniApproachFailureReason FailureReason;
+        internal readonly Omni.Logical.Position3 Eye;
+        internal readonly bool ReachedMinimum;
+
+        internal bool Succeeded =>
+            Status != OmniApproachResolutionStatus.NumericFailure;
+
+        internal OmniApproachResolution(
+            OmniApproachResolutionStatus status,
+            OmniApproachFailureReason failureReason,
+            in Omni.Logical.Position3 eye,
+            bool reachedMinimum)
+        {
+            Status = status;
+            FailureReason = failureReason;
+            Eye = eye;
+            ReachedMinimum = reachedMinimum;
+        }
+    }
+
     /// <summary>
     /// ホイール単独での、選択対象（またはpivot）への接近・後退を扱います。
     /// </summary>
@@ -56,10 +105,9 @@ namespace Omni.Editor.SceneViewNavigation
     /// 基準距離として使います。
     /// </para>
     /// <para>
-    /// <b>対象の内側にいる場合の挙動（後退で抜け出す・近づく方向は無効）は、
-    /// このクラスではなく<see cref="OmniNavigationMath.TryResolveApproachDistance"/>側の
-    /// 対称モデルに委ねています。</b>ここでは<c>currentDistance</c>（中心距離−半径、
-    /// 負なら内側）をそのまま渡すだけで、符号による分岐は一切持ちません。
+    /// <b>対象の内側では、後退だけを距離曲線へ渡し、追加接近は正常な限界として扱います。</b>
+    /// この区別により、操作不能な接近を数値投影失敗として警告せず、次の後退を
+    /// 最初のノッチから反映できます。
     /// </para>
     /// <para>
     /// <b>後退でcameraDistanceの安全上限を超える場合、超過分をLogicalPivotへ逃がします。</b>
@@ -290,13 +338,36 @@ namespace Omni.Editor.SceneViewNavigation
             out Omni.Logical.Position3 desiredEye,
             out bool reachedMinimum)
         {
-            desiredEye = startEye;
-            reachedMinimum = false;
+            OmniApproachResolution resolution = ResolveAnchoredApproachEye(
+                anchor, startEye, fallbackFocusToEye, steps);
+            desiredEye = resolution.Eye;
+            reachedMinimum = resolution.ReachedMinimum;
+            return resolution.Succeeded;
+        }
+
+        /// <summary>
+        /// 固定アンカーからの接近を、正常な表現限界と数値失敗を区別して解決します。
+        /// </summary>
+        internal static OmniApproachResolution ResolveAnchoredApproachEye(
+            in OmniNavigationAnchor anchor,
+            in Omni.Logical.Position3 startEye,
+            in Omni.Logical.Vector3 fallbackFocusToEye,
+            double steps)
+        {
+            if (!double.IsFinite(steps) ||
+                steps < int.MinValue ||
+                steps > int.MaxValue)
+            {
+                return Failure(
+                    startEye, OmniApproachFailureReason.InvalidInput);
+            }
+
             if (!Omni.Logical.Position3.TryDifference(
                     startEye, anchor.Position, out Omni.Logical.Vector3 focusToEye) ||
                 !Omni.Logical.Vector3.TryLength(focusToEye, out Omni.Logical.Scalar centreDistance))
             {
-                return false;
+                return Failure(
+                    startEye, OmniApproachFailureReason.EyeConstructionFailure);
             }
 
             // 半径を作らず、2×中心距離−全直径を表面距離の正本とします。
@@ -307,26 +378,74 @@ namespace Omni.Editor.SceneViewNavigation
                     doubledCentreDistance, anchor.Diameter,
                     out Omni.Logical.Scalar doubledSurfaceDistance))
             {
-                return false;
+                return Failure(
+                    startEye, OmniApproachFailureReason.ArithmeticOverflow);
             }
 
             Omni.Logical.Scalar minimum = ResolveMinimumDoubledSurfaceDistance(
                 anchor.Diameter, doubledSurfaceDistance);
+            float ratio = OmniEditorSettings.instance.ApproachStepRatio;
+            if (!float.IsFinite(ratio) ||
+                ratio <= 1f ||
+                !(minimum > Omni.Logical.Scalar.Zero) ||
+                !Omni.Logical.Scalar.TryFromFloat(ratio, out _))
+            {
+                return Failure(
+                    startEye, OmniApproachFailureReason.InvalidInput);
+            }
+
+            if (doubledSurfaceDistance <= Omni.Logical.Scalar.Zero && steps >= 0d)
+            {
+                // 対象内部または表面上での追加接近は、投影失敗ではなく正常なno-opです。
+                return new OmniApproachResolution(
+                    OmniApproachResolutionStatus.BlockedAtApproachLimit,
+                    OmniApproachFailureReason.None,
+                    startEye,
+                    reachedMinimum: true);
+            }
+
             if (!OmniNavigationMath.TryResolveApproachDistance(
                     doubledSurfaceDistance,
                     steps,
-                    OmniEditorSettings.instance.ApproachStepRatio,
+                    ratio,
                     minimum,
-                    out Omni.Logical.Scalar newDoubledSurfaceDistance) ||
-                !Omni.Logical.Scalar.TryAdd(
-                    newDoubledSurfaceDistance, anchor.Diameter,
-                    out Omni.Logical.Scalar newDoubledCentreDistance) ||
-                !(newDoubledCentreDistance > Omni.Logical.Scalar.Zero))
+                    out Omni.Logical.Scalar newDoubledSurfaceDistance))
             {
-                return false;
+                return steps < 0d
+                    ? new OmniApproachResolution(
+                        OmniApproachResolutionStatus.BlockedAtRetreatLimit,
+                        OmniApproachFailureReason.None,
+                        startEye,
+                        reachedMinimum: false)
+                    : Failure(
+                        startEye,
+                        OmniApproachFailureReason.DistanceResolutionFailure);
             }
 
-            reachedMinimum = newDoubledSurfaceDistance == minimum;
+            if (!Omni.Logical.Scalar.TryAdd(
+                    newDoubledSurfaceDistance, anchor.Diameter,
+                    out Omni.Logical.Scalar newDoubledCentreDistance))
+            {
+                return steps < 0d
+                    ? new OmniApproachResolution(
+                        OmniApproachResolutionStatus.BlockedAtRetreatLimit,
+                        OmniApproachFailureReason.None,
+                        startEye,
+                        reachedMinimum: false)
+                    : Failure(
+                        startEye, OmniApproachFailureReason.ArithmeticOverflow);
+            }
+
+            if (!(newDoubledCentreDistance > Omni.Logical.Scalar.Zero))
+            {
+                return new OmniApproachResolution(
+                    OmniApproachResolutionStatus.BlockedAtApproachLimit,
+                    OmniApproachFailureReason.None,
+                    startEye,
+                    reachedMinimum: true);
+            }
+
+            bool reachedMinimum = newDoubledSurfaceDistance == minimum;
 
             Omni.Logical.Vector3 newFocusToEye;
             if (centreDistance > Omni.Logical.Scalar.Zero)
@@ -339,25 +458,72 @@ namespace Omni.Editor.SceneViewNavigation
                     !Omni.Logical.Vector3.TryScale(
                         focusToEye, scale, out newFocusToEye))
                 {
-                    return false;
+                    return steps < 0d
+                        ? new OmniApproachResolution(
+                            OmniApproachResolutionStatus.BlockedAtRetreatLimit,
+                            OmniApproachFailureReason.None,
+                            startEye,
+                            reachedMinimum: false)
+                        : Failure(
+                            startEye, OmniApproachFailureReason.InvalidAxis);
                 }
             }
             else
             {
                 if (!Omni.Logical.Vector3.TryNormalize(
-                        fallbackFocusToEye, out Omni.Logical.Vector3 direction) ||
-                    !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                        fallbackFocusToEye, out Omni.Logical.Vector3 direction))
+                {
+                    return Failure(
+                        startEye, OmniApproachFailureReason.InvalidAxis);
+                }
+
+                if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(
                         newDoubledCentreDistance, -1,
                         out Omni.Logical.Scalar newCentreDistance) ||
                     !Omni.Logical.Vector3.TryScale(
                         direction, newCentreDistance, out newFocusToEye))
                 {
-                    return false;
+                    return steps < 0d
+                        ? new OmniApproachResolution(
+                            OmniApproachResolutionStatus.BlockedAtRetreatLimit,
+                            OmniApproachFailureReason.None,
+                            startEye,
+                            reachedMinimum: false)
+                        : Failure(
+                            startEye, OmniApproachFailureReason.InvalidAxis);
                 }
             }
 
-            return Omni.Logical.Position3.TryAdd(
-                anchor.Position, newFocusToEye, out desiredEye);
+            if (!Omni.Logical.Position3.TryAdd(
+                    anchor.Position, newFocusToEye,
+                    out Omni.Logical.Position3 desiredEye))
+            {
+                return steps < 0d
+                    ? new OmniApproachResolution(
+                        OmniApproachResolutionStatus.BlockedAtRetreatLimit,
+                        OmniApproachFailureReason.None,
+                        startEye,
+                        reachedMinimum: false)
+                    : Failure(
+                        startEye, OmniApproachFailureReason.EyeConstructionFailure);
+            }
+
+            return new OmniApproachResolution(
+                OmniApproachResolutionStatus.Resolved,
+                OmniApproachFailureReason.None,
+                desiredEye,
+                reachedMinimum);
+        }
+
+        private static OmniApproachResolution Failure(
+            in Omni.Logical.Position3 eye,
+            OmniApproachFailureReason reason)
+        {
+            return new OmniApproachResolution(
+                OmniApproachResolutionStatus.NumericFailure,
+                reason,
+                eye,
+                reachedMinimum: false);
         }
 
         /// <summary>

@@ -105,7 +105,7 @@ namespace Omni.Editor.Diagnostics
             $"renderRequested={s_RenderRequested}, " +
             $"frameRendered={s_FrameRendered}, pendingCompletion={s_PendingCompletion != null}, " +
             $"sceneView={s_SceneView?.titleContent?.text ?? "<null>"}, " +
-            $"camera={s_SceneView?.camera?.GetEntityId() ?? 0}, target={s_OutputPath ?? "<null>"}";
+            $"camera={s_SceneView?.camera?.GetEntityId() ?? EntityId.None}, target={s_OutputPath ?? "<null>"}";
 
         /// <summary>
         /// 2枚のPNGをRGBAの各channel差分2/255超で比較し、差分率を返します。

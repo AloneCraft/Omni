@@ -148,6 +148,18 @@ namespace Omni.Editor.Manager.Tests
 
             Transform root = cameraObject.transform.Find("Root");
             Assert.That(root, Is.Not.Null, "カメラ配下にRootが見つかりません。");
+
+            Type generatorType = OmniTestContractResolver.ResolveCreateSphereType("LogicalCreateSphere");
+            Component generator = root.GetComponent(generatorType);
+            Assert.That(generator, Is.Not.Null, "RootにOmni.Logical.CreateSphereが見つかりません。");
+            MethodInfo regenerate = generatorType.GetMethod(
+                "TryRegenerateNow", BindingFlags.Public | BindingFlags.Instance) ??
+                throw new MissingMethodException(generatorType.FullName, "TryRegenerateNow");
+            object[] arguments = { null };
+            Assert.That(
+                (bool)regenerate.Invoke(generator, arguments),
+                Is.True,
+                arguments[0] as string);
             return root;
         }
 

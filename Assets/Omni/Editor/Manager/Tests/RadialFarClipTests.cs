@@ -111,7 +111,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryGetRadialFarRequirement_MatchesMappedFar()
         {
-            RadialCamera driver = CreateDriver(Logical("1e30"));
+            RadialCamera driver = CreateDriver(Logical("1e28"));
             RadialSettings settings = RadialSettings.FromDriver(driver);
 
             Assert.That(
@@ -133,7 +133,7 @@ namespace Omni.Editor.Manager.Tests
         public void TryGetRadialFarRequirement_GrowsWithFar()
         {
             RadialCamera near = CreateDriver(Logical("1e12"));
-            RadialCamera far = CreateDriver(Logical("1e30"));
+            RadialCamera far = CreateDriver(Logical("1e28"));
 
             Assert.That(RadialGlobalRenderSystem.TryGetRadialFarRequirement(near, out float nearNeeded), Is.True);
             Assert.That(RadialGlobalRenderSystem.TryGetRadialFarRequirement(far, out float farNeeded), Is.True);
@@ -144,7 +144,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryGetRadialFarRequirement_DisabledDriver_ReturnsFalse()
         {
-            RadialCamera driver = CreateDriver(Logical("1e30"));
+            RadialCamera driver = CreateDriver(Logical("1e28"));
             driver.enabled = false;
 
             Assert.That(
@@ -156,7 +156,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CameraScopedRadialTransform_UsesWarpSourceDriverWhenSceneViewDiffers()
         {
-            RadialCamera driver=this.CreateDriver(Logical("1e30"));
+            RadialCamera driver=this.CreateDriver(Logical("1e28"));
             driver.transform.position=RenderPosition("100","0","0");
 
             GameObject sceneCameraObject=new GameObject("Scene View Camera");
@@ -187,12 +187,12 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryBuildSafeSortBounds_HugeRenderer_ReturnsFiniteCameraCenteredBounds()
         {
-            RadialCamera driver=this.CreateDriver(Logical("1e30"));
+            RadialCamera driver=this.CreateDriver(Logical("1e28"));
             GameObject target=GameObject.CreatePrimitive(PrimitiveType.Sphere);
             target.name="Huge Yellow Sphere";
             this.m_CreatedObjects.Add(target);
-            target.transform.position = RenderPosition("0","0","9.5073795e29");
-            target.transform.localScale = Vector3.one*RenderDistance("6.338253e29");
+            target.transform.position = RenderPosition("0","0","9.5073795e27");
+            target.transform.localScale = Vector3.one*RenderDistance("6.338253e27");
 
             Assert.That(
                 Omni.Rendering.Radial.DrawTransform.TryCreate(driver.transform,target.transform,out Omni.Rendering.Radial.DrawTransform radialTransform),
@@ -226,7 +226,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SafeSortMode_RestoresCameraSettings()
         {
-            RadialCamera driver=this.CreateDriver(Logical("1e30"));
+            RadialCamera driver=this.CreateDriver(Logical("1e28"));
             Camera camera=driver.GetComponent<Camera>();
             camera.opaqueSortMode=OpaqueSortMode.FrontToBack;
             camera.transparencySortMode=TransparencySortMode.Perspective;
@@ -246,7 +246,7 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// <see cref="RadialCamera.farClip"/> に <see cref="Omni.Logical.Scalar.MaxValue"/> 級
-        /// （≈1.65e63）の値を設定しても、カリング行列が有限であり続けることを固定します。
+        /// （Q95.32の上限）の値を設定しても、カリング行列が有限であり続けることを固定します。
         /// </summary>
         /// <remarks>
         /// <para>
@@ -264,10 +264,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void FarClip_AtScalarMaxValueScale_CullingMatrixStaysFinite()
         {
-            Assert.That(
-                Omni.Logical.Scalar.MaxValue.TryToFloat(out _),
-                Is.False,
-                "前提が変わりました。テストの意図を見直してください。");
+            Assert.That(Omni.Logical.Scalar.MaxValue.TryToFloat(out float maximum), Is.True);
+            Assert.That(float.IsFinite(maximum), Is.True);
 
             RadialCamera driver = CreateDriver(Omni.Logical.Scalar.MaxValue);
             Matrix4x4 cullingMatrix = BuildCullingMatrix(driver);

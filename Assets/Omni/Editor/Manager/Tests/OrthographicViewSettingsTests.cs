@@ -53,7 +53,7 @@ namespace Omni.Editor.Manager.Tests
         public void TryMap_HugeDistance_ProducesFiniteDrawPosition()
         {
             OrthographicViewSettings settings = Make();
-            Omni.Logical.Vector3 relative = new(Scalar("1e50"), Scalar("1e50"), Scalar("-1e50"));
+            Omni.Logical.Vector3 relative = new(Scalar("1e28"), Scalar("1e28"), Scalar("-1e28"));
 
             Assert.IsTrue(settings.TryMap(relative, out Vector3 mapped));
             Assert.IsTrue(float.IsFinite(mapped.x));

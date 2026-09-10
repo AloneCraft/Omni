@@ -43,10 +43,10 @@ namespace Omni.Editor.Manager.Tests
         public void ResolveAutoUnit_UsesThresholdComparisons()
         {
             Assert.That(
-                OmniLengthFormat.ResolveAutoUnit(Parse("1e-9")),
+                OmniLengthFormat.ResolveAutoUnit(OmniLengthFormat.ToMetres(OmniLengthUnit.Nanometre)),
                 Is.EqualTo(OmniLengthUnit.Nanometre));
             Assert.That(
-                OmniLengthFormat.ResolveAutoUnit(Parse("1e-6")),
+                OmniLengthFormat.ResolveAutoUnit(OmniLengthFormat.ToMetres(OmniLengthUnit.Micrometre)),
                 Is.EqualTo(OmniLengthUnit.Micrometre));
             Assert.That(
                 OmniLengthFormat.ResolveAutoUnit(Omni.Logical.Scalar.One),
@@ -67,10 +67,10 @@ namespace Omni.Editor.Manager.Tests
                 OmniLengthFormat.ResolveAutoUnit(Parse("999")),
                 Is.EqualTo(OmniLengthUnit.Metre));
             Assert.That(
-                OmniLengthFormat.ResolveAutoUnit(Parse("1e-40")),
+                OmniLengthFormat.ResolveAutoUnit(Omni.Logical.Precision.CurrentResolution),
                 Is.EqualTo(OmniLengthUnit.Nanometre));
             Assert.That(
-                OmniLengthFormat.ResolveAutoUnit(Parse("1e30")),
+                OmniLengthFormat.ResolveAutoUnit(Omni.Logical.Scalar.MaxValue),
                 Is.EqualTo(OmniLengthUnit.Parsec));
             Assert.That(
                 OmniLengthFormat.ResolveAutoUnit(Parse("-1500")),
@@ -84,7 +84,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniLengthFormat.Format(Parse("12.34"),false),Is.EqualTo("12.3 m"));
             Assert.That(OmniLengthFormat.Format(Parse("123.4"),false),Is.EqualTo("123 m"));
             Assert.That(OmniLengthFormat.Format(Parse("999.7"),false),Is.EqualTo("1.00 km"));
-            Assert.That(OmniLengthFormat.Format(Parse("1e-9"),false),Is.EqualTo("1.00 nm"));
+            Assert.That(
+                OmniLengthFormat.Format(OmniLengthFormat.ToMetres(OmniLengthUnit.Nanometre),false),
+                Is.EqualTo("1.00 nm"));
             Assert.That(OmniLengthFormat.Format(Parse("0.5"),false),Is.EqualTo("50.0 cm"));
             Assert.That(OmniLengthFormat.Format(Omni.Logical.Scalar.Zero,false),Is.EqualTo("0 m"));
             Assert.That(
@@ -94,8 +96,8 @@ namespace Omni.Editor.Manager.Tests
                 OmniLengthFormat.Format(Parse("1e28"),false),
                 Is.EqualTo("3.24e11 pc"));
             Assert.That(
-                OmniLengthFormat.Format(Parse("1e-40"),false),
-                Is.EqualTo("1.00e-31 nm"));
+                OmniLengthFormat.Format(Omni.Logical.Precision.CurrentResolution,false),
+                Is.EqualTo("233 pm"));
             Assert.That(
                 OmniLengthFormat.Format(Parse("1e10"),false),
                 Is.EqualTo("1.00e7 km"));
@@ -320,7 +322,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void OverlayFormat_UsesThreeDigitScientificNotation()
         {
-            Assert.That(OmniLengthFormat.FormatOverlay(Parse("1e30")), Is.EqualTo("1.00e30"));
+            Assert.That(OmniLengthFormat.FormatOverlay(Parse("1e28")), Is.EqualTo("1.00e28"));
             Assert.That(OmniLengthFormat.FormatOverlay(Parse("-1.234e4")), Is.EqualTo("-1.23e4"));
             Assert.That(OmniLengthFormat.FormatOverlay(Omni.Logical.Scalar.Zero), Is.EqualTo("0"));
             Assert.That(OmniLengthFormat.FormatOverlay(Parse("1e3"), "m/s"), Is.EqualTo("1.00e3"));
@@ -329,7 +331,10 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void OverlayExactFormat_RoundTripsScalarRaw()
         {
-            Omni.Logical.Scalar source=Parse("-8.35238719703811394189176176459848380871297490250328277181131e-49");
+            Assert.That(
+                Omni.Logical.Scalar.TryNegate(
+                    Omni.Logical.Precision.CurrentResolution, out Omni.Logical.Scalar source),
+                Is.True);
             string text=OmniLengthFormat.FormatExactOverlay(source);
             Assert.That(OmniLengthFormat.TryParseOverlay(text, true, true, out Omni.Logical.Scalar parsed), Is.True);
             Assert.That(parsed.Raw, Is.EqualTo(source.Raw));

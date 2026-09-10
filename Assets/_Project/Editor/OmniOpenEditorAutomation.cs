@@ -933,6 +933,7 @@ public static class OmniOpenEditorAutomation
                     RequestDomainReloadForDiagnostics(),
                 "diagnostic-domain-reload-state" =>
                     ReportDomainReloadState(),
+                "save-camera-combination-scene" => SaveCameraCombinationScene(),
                 "scene-culling-state" => ReportSceneCullingState(),
                 "scene-culling-on" => SetSceneCullingForDiagnostics(true),
                 "scene-culling-off" => SetSceneCullingForDiagnostics(false),
@@ -2355,6 +2356,24 @@ public static class OmniOpenEditorAutomation
 
         SceneView.RepaintAll();
         return $"Disabled colliders for: {mercury.name}, count={colliders.Length}";
+    }
+
+    /// <summary>ユーザーの保存承認後に、検証シーンだけを保存します。他の未保存Sceneは変更しません。</summary>
+    private static string SaveCameraCombinationScene()
+    {
+        const string path = "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+        Scene scene = EditorSceneManager.GetSceneByPath(path);
+        if (EditorApplication.isPlayingOrWillChangePlaymode || !scene.IsValid() || !scene.isLoaded)
+        {
+            throw new InvalidOperationException("The verification Scene is not available for saving in Edit Mode.");
+        }
+
+        if (!EditorSceneManager.SaveScene(scene))
+        {
+            throw new InvalidOperationException("Saving the verification Scene failed.");
+        }
+
+        return $"Saved {path}; sceneDirty={scene.isDirty}";
     }
 
     private static string ReloadActiveSceneForDiagnostics()

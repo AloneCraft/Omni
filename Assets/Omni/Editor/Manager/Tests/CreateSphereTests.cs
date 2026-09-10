@@ -120,6 +120,31 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void InspectorGenerate_UndoRoundTripDoesNotLeaveDanglingComponents()
+        {
+            Component generator = CreateGenerator("LogicalCreateSphere", 2, true);
+            var serializedGenerator = new SerializedObject(generator);
+            SerializedProperty count = serializedGenerator.FindProperty("Count");
+            Assert.That(count, Is.Not.Null);
+            count.intValue = 3;
+            Assert.That(serializedGenerator.ApplyModifiedProperties(), Is.True);
+
+            InvokeInspectorGenerateWithUndo(generator);
+            Assert.That(m_Root.transform.childCount, Is.EqualTo(3));
+            for (int index = 0; index < m_Root.transform.childCount; index++)
+            {
+                Assert.That(
+                    m_Root.transform.GetChild(index).GetComponents<Omni.Logical.Transform>(),
+                    Has.Length.EqualTo(1));
+            }
+
+            Assert.DoesNotThrow(Undo.PerformUndo);
+            Assert.That(m_Root.transform.childCount, Is.EqualTo(2));
+            Assert.DoesNotThrow(Undo.PerformRedo);
+            Assert.That(m_Root.transform.childCount, Is.EqualTo(3));
+        }
+
+        [Test]
         public void ConcreteGenerators_UseGenerateButtonInspector()
         {
             Component generator = CreateGenerator("FloatCreateSphere", 2, false);
@@ -500,9 +525,7 @@ namespace Omni.Editor.Manager.Tests
 
         private static Type FindGeneratorType(string typeName)
         {
-            if (typeName == "LogicalCreateSphere") typeName = "Omni.Logical.CreateSphere";
-            return Type.GetType(typeName + ", Assembly-CSharp") ??
-                throw new TypeLoadException($"Assembly-CSharpに{typeName}が見つかりません。");
+            return OmniTestContractResolver.ResolveCreateSphereType(typeName);
         }
 
         private static bool InvokeMigration(Component legacy)
@@ -524,6 +547,21 @@ namespace Omni.Editor.Manager.Tests
             MethodInfo generate = editorType.GetMethod(
                 "GenerateTargetsWithoutUndoForTesting", BindingFlags.NonPublic | BindingFlags.Static) ??
                 throw new MissingMethodException(editorType.FullName, "GenerateTargetsWithoutUndoForTesting");
+            generate.Invoke(null, new object[] { new UnityEngine.Object[] { generator } });
+        }
+
+        private static void InvokeInspectorGenerateWithUndo(Component generator)
+        {
+            Type editorType = Type.GetType(
+                "CreateSphereBehaviourEditor, Assembly-CSharp-Editor") ??
+                throw new TypeLoadException("CreateSphereBehaviourEditorが見つかりません。");
+            MethodInfo generate = editorType.GetMethod(
+                "GenerateTargets",
+                BindingFlags.NonPublic | BindingFlags.Static,
+                binder: null,
+                types: new[] { typeof(UnityEngine.Object[]) },
+                modifiers: null) ??
+                throw new MissingMethodException(editorType.FullName, "GenerateTargets");
             generate.Invoke(null, new object[] { new UnityEngine.Object[] { generator } });
         }
 

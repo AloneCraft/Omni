@@ -251,7 +251,30 @@ public abstract class CreateSphere<TState>
     private Transform CreateSphereChild(Transform root)
     {
         GameObject instance = Object.Instantiate(m_Prefab, root, false);
+#if UNITY_EDITOR
+        if (!Application.isPlaying && CreateSphereBehaviour.IsEditorUndoGenerationActive)
+        {
+            Undo.RegisterCreatedObjectUndo(instance, OmniL10n.Tr("Generate Spheres"));
+        }
+#endif
         return instance.transform;
+    }
+
+    /// <summary>
+    /// 生成対象へ必要なComponentを追加します。InspectorのUndoスコープ中は
+    /// <see cref="Undo.AddComponent(GameObject, System.Type)"/>を使用し、通常のAddComponentで
+    /// 作られたComponentがUndo復元時に孤立しないようにします。
+    /// </summary>
+    protected static TComponent AddGeneratedComponent<TComponent>(GameObject target)
+        where TComponent : Component
+    {
+#if UNITY_EDITOR
+        if (!Application.isPlaying && CreateSphereBehaviour.IsEditorUndoGenerationActive)
+        {
+            return Undo.AddComponent(target, typeof(TComponent)) as TComponent;
+        }
+#endif
+        return target.AddComponent<TComponent>();
     }
 
     /// <summary>
@@ -335,6 +358,12 @@ public abstract class CreateSphere<TState>
         }
 
         GameObject instance = Object.Instantiate(template.gameObject, sphere, false);
+#if UNITY_EDITOR
+        if (!Application.isPlaying && CreateSphereBehaviour.IsEditorUndoGenerationActive)
+        {
+            Undo.RegisterCreatedObjectUndo(instance, OmniL10n.Tr("Generate Spheres"));
+        }
+#endif
         instance.name = template.gameObject.name;
         return instance.GetComponent<TextMeshPro>();
     }
@@ -351,7 +380,14 @@ public abstract class CreateSphere<TState>
             else
             {
 #if UNITY_EDITOR
-                Object.DestroyImmediate(child);
+                if (CreateSphereBehaviour.IsEditorUndoGenerationActive)
+                {
+                    Undo.DestroyObjectImmediate(child);
+                }
+                else
+                {
+                    Object.DestroyImmediate(child);
+                }
 #else
                 Object.Destroy(child);
 #endif

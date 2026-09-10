@@ -298,7 +298,17 @@ namespace Omni.Editor.Manager.Tests
             var type = typeof(OmniEditorSpatialBoundary);
             var divide = type.GetMethod("TryDivideGridScalar", BindingFlags.NonPublic | BindingFlags.Static);
             var sqrt = type.GetMethod("TrySqrtGridScalar", BindingFlags.NonPublic | BindingFlags.Static);
-            foreach (string text in new[] { "1e-30", "1e-9", "0.3", "1", "1e30", "1e60" })
+            // Grid演算はQ95.32を受け取る。表現域外の1e-30/1e30/1e60を
+            // ScalarField経由でゼロまたは失敗へ潰して成功扱いしてはならない。
+            foreach (string text in new[]
+                     {
+                         "0.00000000023283064365386962890625",
+                         "0.000000001",
+                         "0.3",
+                         "1",
+                         "1000000000000",
+                         "1000000000000000000000000",
+                     })
             {
                 var v = L(text); var args = new object[] { v, default(Omni.Logical.Scalar) };
                 Assert.That((bool)sqrt.Invoke(null, args), Is.True);

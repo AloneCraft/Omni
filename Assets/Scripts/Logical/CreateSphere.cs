@@ -102,7 +102,7 @@ namespace Omni.Logical
 
                 if (!child.TryGetComponent(out Omni.Logical.Transform logicalTransform))
                 {
-                    logicalTransform = child.gameObject.AddComponent<Omni.Logical.Transform>();
+                    logicalTransform = AddGeneratedComponent<Omni.Logical.Transform>(child.gameObject);
                 }
 
                 logicalTransform.LocalPosition = new Omni.Logical.Vector3(Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero, state.Distance);

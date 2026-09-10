@@ -114,7 +114,8 @@ namespace Omni.Editor.Diagnostics
                     primingRenderer.depthPrimingMode = DepthPrimingMode.Disabled;
                 }
                 if (parts.Length > 2 && parts[2] == "noshadows")
-                    foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                    foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(
+                                 FindObjectsInactive.Exclude))
                     {
                         Lights.Add((light, light.shadows));
                         light.shadows = LightShadows.None;

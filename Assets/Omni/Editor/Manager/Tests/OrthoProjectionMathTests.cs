@@ -45,7 +45,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryMapRectangleHybridLinearLog_IsMonotonicAndBoundedForHugeInput()
         {
-            string[] values = { "1e3", "1e6", "1e20", "1e50" };
+            string[] values = { "1e3", "1e6", "1e20", "1e28" };
             float previous = 16f;
             foreach (string text in values)
             {
@@ -98,7 +98,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryMapDepthBounded_PreservesSignAndOrdering()
         {
-            string[] values = { "-1e50", "-100", "-1", "0", "1", "100", "1e50" };
+            string[] values = { "-1e28", "-100", "-1", "0", "1", "100", "1e28" };
             float previous = float.NegativeInfinity;
             foreach (string text in values)
             {

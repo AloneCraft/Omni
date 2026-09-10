@@ -143,6 +143,21 @@ namespace Omni.Editor.Viewport
         }
     }
 
+    /// <summary>
+    /// Scene Viewのdepth occlusion要求を、描画可能性とは独立して分類します。
+    /// </summary>
+    internal enum OmniGridDepthAvailability
+    {
+        /// <summary>呼び出し側がdepth occlusionを要求していません。</summary>
+        NotRequested,
+        /// <summary>現在のScene View render targetでdepth testを実行できます。</summary>
+        Ready,
+        /// <summary>Domain reload直後やゼロサイズviewportのため、次のRepaintで再評価します。</summary>
+        Deferred,
+        /// <summary>必要なGPU資源を解決できない永続的な障害です。</summary>
+        Unavailable,
+    }
+
     /// <summary>GPU深度グリッドの提出結果です。</summary>
     internal enum OmniGridDepthRenderStatus
     {
@@ -253,6 +268,8 @@ namespace Omni.Editor.Viewport
             PerSceneViewState state = GetOrCreate(sceneView);
             if (!state.TryEnsureResources(out string resourceDiagnostic))
             {
+                ResolveSubmission(state, ResolveDepthAvailability(
+                    frame.RequestDepthOcclusion, sceneView.camera, resourcesAvailable: false));
                 return new OmniGridDepthSubmissionResult(
                     OmniGridDepthRenderStatus.Faulted,
                     resourceDiagnostic);
@@ -262,22 +279,9 @@ namespace Omni.Editor.Viewport
             BuildMesh(state.GlyphMesh, sceneView.camera, null, frame.LabelGlyphs);
             state.SetGlyphTexture(frame.GlyphTexture);
             state.HasPendingFrame = state.Mesh.vertexCount > 0 || state.GlyphMesh.vertexCount > 0;
-            state.UseDepthOcclusion = frame.RequestDepthOcclusion && CanUseCameraDepth(sceneView.camera);
-            if (state.UseDepthOcclusion)
-            {
-                return new OmniGridDepthSubmissionResult(OmniGridDepthRenderStatus.Ready, string.Empty);
-            }
-
-            // GPU障害/深度未準備時はCPUの全Renderer遮蔽へ戻らず、すべて可視の1passだけを出します。
-            if (!state.DepthUnavailableLogged)
-            {
-                state.DepthUnavailableLogged = true;
-                QueueDepthUnavailableWarning();
-            }
-
-            return new OmniGridDepthSubmissionResult(
-                OmniGridDepthRenderStatus.FallbackUnoccluded,
-                "Scene View depth is unavailable; drawing the grid unoccluded.");
+            OmniGridDepthAvailability availability = ResolveDepthAvailability(
+                frame.RequestDepthOcclusion, sceneView.camera, resourcesAvailable: true);
+            return ResolveSubmission(state, availability);
         }
 
         /// <summary>
@@ -374,20 +378,22 @@ namespace Omni.Editor.Viewport
         {
             if (sceneView == null || sceneView.camera == null ||
                 !States.TryGetValue(sceneView.camera.GetEntityId(), out PerSceneViewState state) ||
-                state.SceneView != sceneView || state.Mesh == null || state.GlyphMesh == null ||
-                state.Material == null || state.GlyphMaterial == null)
+                state.SceneView != sceneView)
             {
                 return false;
             }
 
-            state.UseDepthOcclusion =
-                requestDepthOcclusion && CanUseCameraDepth(sceneView.camera);
+            if (!state.TryEnsureResources(out _))
+            {
+                ResolveSubmission(state, ResolveDepthAvailability(
+                    requestDepthOcclusion, sceneView.camera, resourcesAvailable: false));
+                return false;
+            }
+
+            OmniGridDepthAvailability availability = ResolveDepthAvailability(
+                requestDepthOcclusion, sceneView.camera, resourcesAvailable: true);
+            OmniGridDepthSubmissionResult submission = ResolveSubmission(state, availability);
             state.HasPendingFrame = state.Mesh.vertexCount > 0 || state.GlyphMesh.vertexCount > 0;
-            OmniGridDepthSubmissionResult submission = new OmniGridDepthSubmissionResult(
-                state.UseDepthOcclusion
-                    ? OmniGridDepthRenderStatus.Ready
-                    : OmniGridDepthRenderStatus.FallbackUnoccluded,
-                state.UseDepthOcclusion ? string.Empty : "Scene View depth is unavailable; drawing the grid unoccluded.");
             return RenderImmediate(sceneView, in submission);
         }
 
@@ -604,11 +610,87 @@ namespace Omni.Editor.Viewport
             return state;
         }
 
-        private static bool CanUseCameraDepth(Camera camera)
+        /// <summary>
+        /// Scene Viewカメラの一時状態とGPU資源障害を分離します。
+        /// Camera.enabledはEditorによる明示描画の可否を表さないため判定に使用しません。
+        /// </summary>
+        private static OmniGridDepthAvailability ResolveDepthAvailability(
+            bool requestDepthOcclusion,
+            Camera camera,
+            bool resourcesAvailable)
         {
-            // Scene ViewのCamera targetに対するZTestは深度Texture要求とは異なり、深度Bufferが存在すれば
-            // 利用できます。Preview/無効Cameraだけは安全側に非遮蔽へ縮退します。
-            return camera != null && camera.enabled && camera.pixelWidth > 0 && camera.pixelHeight > 0;
+            return ResolveDepthAvailabilityForTesting(
+                requestDepthOcclusion,
+                camera != null,
+                camera != null && camera.enabled,
+                camera != null ? camera.pixelWidth : 0,
+                camera != null ? camera.pixelHeight : 0,
+                resourcesAvailable);
+        }
+
+        /// <summary>
+        /// Scene View render targetのdepth readinessを純粋値から判定します。
+        /// </summary>
+        internal static OmniGridDepthAvailability ResolveDepthAvailabilityForTesting(
+            bool requestDepthOcclusion,
+            bool hasCamera,
+            bool cameraEnabled,
+            int pixelWidth,
+            int pixelHeight,
+            bool resourcesAvailable)
+        {
+            // 引数は「enabledへ依存しない」契約をテストから明示するために保持します。
+            _ = cameraEnabled;
+            if (!requestDepthOcclusion)
+            {
+                return OmniGridDepthAvailability.NotRequested;
+            }
+
+            if (!resourcesAvailable)
+            {
+                return OmniGridDepthAvailability.Unavailable;
+            }
+
+            if (!hasCamera || pixelWidth <= 0 || pixelHeight <= 0)
+            {
+                return OmniGridDepthAvailability.Deferred;
+            }
+
+            return OmniGridDepthAvailability.Ready;
+        }
+
+        /// <summary>
+        /// depth readinessを既存の描画結果へ変換し、真のUnavailableだけを警告します。
+        /// </summary>
+        private static OmniGridDepthSubmissionResult ResolveSubmission(
+            PerSceneViewState state,
+            OmniGridDepthAvailability availability)
+        {
+            state.UseDepthOcclusion = availability == OmniGridDepthAvailability.Ready;
+            if (state.UseDepthOcclusion)
+            {
+                return new OmniGridDepthSubmissionResult(
+                    OmniGridDepthRenderStatus.Ready, string.Empty);
+            }
+
+            if (availability == OmniGridDepthAvailability.Unavailable &&
+                !state.DepthUnavailableLogged)
+            {
+                state.DepthUnavailableLogged = true;
+                QueueDepthUnavailableWarning();
+            }
+
+            string diagnostic = availability switch
+            {
+                OmniGridDepthAvailability.NotRequested =>
+                    "Depth occlusion was not requested; drawing the grid unoccluded.",
+                OmniGridDepthAvailability.Deferred =>
+                    "Scene View render target is not ready; drawing the grid unoccluded until the next repaint.",
+                _ => "Scene View depth is unavailable; drawing the grid unoccluded.",
+            };
+            return new OmniGridDepthSubmissionResult(
+                OmniGridDepthRenderStatus.FallbackUnoccluded,
+                diagnostic);
         }
 
         private static void BuildMesh(
@@ -805,7 +887,9 @@ namespace Omni.Editor.Viewport
                     if (!ShaderMissingLogged)
                     {
                         ShaderMissingLogged = true;
-                        Debug.LogWarning("[Omni] EditorGridDepth shader is unavailable; GPU grid is faulted.");
+                        // 資源障害もRepaint中にConsoleを再入させないよう遅延通知します。
+                        EditorApplication.delayCall += () =>
+                            Debug.LogWarning("[Omni] EditorGridDepth shader is unavailable; GPU grid is faulted.");
                     }
 
                     diagnostic = "Hidden/Omni/EditorGridDepth shader is unavailable.";

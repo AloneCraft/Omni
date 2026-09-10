@@ -40,9 +40,9 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ViewportDiagnostics_AreOptInAndDoNotCaptureStackTraces()
         {
-            string controller = ReadProjectFile(
-                "Assets", "Omni", "Editor", "SceneViewLogical",
-                "SceneViewLogicalViewportController.cs");
+            string controller = OmniTestContractResolver.ReadProductSource(
+                OmniTestContractResolver.ViewportControllerSource,
+                "class SceneViewViewportController");
             string diagnostic = Slice(
                 controller,
                 "private static void LogViewportReconstructionJump(",

@@ -699,8 +699,7 @@ namespace Omni.Editor.Manager.Tests
             m_Root = new GameObject("SphereLabelRigidAnchorTests Root");
             m_Root.SetActive(false);
             m_Root.AddComponent<Omni.Logical.Transform>();
-            Type generatorType = Type.GetType("LogicalCreateSphere, Assembly-CSharp") ??
-                throw new TypeLoadException("Assembly-CSharpにLogicalCreateSphereが見つかりません。");
+            Type generatorType = OmniTestContractResolver.ResolveCreateSphereType("LogicalCreateSphere");
             Component generator = m_Root.AddComponent(generatorType);
             SetField(generator, "Material", m_SphereMaterial);
             SetField(generator, "Count", count);
@@ -715,6 +714,14 @@ namespace Omni.Editor.Manager.Tests
             SetField(generator, "GrowthRatio", (Omni.Logical.ScalarField)growthRatio);
             SetField(generator, "Prefab", CreateSpherePrefab());
             m_Root.SetActive(true);
+            MethodInfo regenerate = generatorType.GetMethod(
+                "TryRegenerateNow", BindingFlags.Public | BindingFlags.Instance) ??
+                throw new MissingMethodException(generatorType.FullName, "TryRegenerateNow");
+            object[] regenerateArguments = { null };
+            Assert.That(
+                (bool)regenerate.Invoke(generator, regenerateArguments),
+                Is.True,
+                regenerateArguments[0] as string);
 
             Assert.That(m_Root.transform.childCount, Is.EqualTo(count));
             Transform sphere = m_Root.transform.GetChild(count - 1);

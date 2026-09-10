@@ -55,8 +55,7 @@ namespace Omni
         [SerializeField] private float m_RadialScale;
         [SerializeField] private float m_LinearRadius;
         [SerializeField] private float m_Log2ViewScale;
-        [SerializeField] [global::UnityEngine.Serialization.FormerlySerializedAs("m_LogicalFarClip")]
-private Omni.Logical.ScalarField m_FarClip;
+        [SerializeField] private Omni.Logical.ScalarField m_FarClip;
 
         /// <summary>
         /// 各パラメータを指定して設定を生成します。無効な値は既定値へ丸められます。

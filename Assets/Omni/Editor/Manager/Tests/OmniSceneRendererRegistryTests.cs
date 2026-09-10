@@ -68,12 +68,9 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SpatialBoundary_DoesNotScanRenderersInCameraHotPath()
         {
-            string boundaryPath = System.IO.Path.Combine(
-                Application.dataPath, "Omni", "Editor", "SceneViewLogical",
-                "OmniEditorSpatialBoundary.cs");
-            Assert.That(System.IO.File.Exists(boundaryPath), Is.True,
-                "Boundary source must be available for the static hot-path contract.");
-            string source = System.IO.File.ReadAllText(boundaryPath);
+            string source = OmniTestContractResolver.ReadProductSource(
+                OmniTestContractResolver.SpatialBoundarySource,
+                "class OmniEditorSpatialBoundary");
             StringAssert.DoesNotContain("FindObjectsByType<Renderer>", source);
             StringAssert.DoesNotContain("FindObjectsOfType<Renderer>", source);
             StringAssert.DoesNotContain("OmniSceneRendererRegistry.GetSnapshot()", source,

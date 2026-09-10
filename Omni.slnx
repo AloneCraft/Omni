@@ -23,4 +23,5 @@
   <Project Path="Unity.RenderPipelines.Universal.Config.Editor.Tests.csproj" />
   <Project Path="Omni.Saturn.Gpu.Tests.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.Config.Runtime.csproj" />
+  <Project Path="Assembly-CSharp-firstpass.csproj" />
 </Solution>

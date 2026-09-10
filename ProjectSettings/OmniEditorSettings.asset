@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.Editor::ScaleSpace.Editor.State.ScaleSpaceEditorSettings
   m_UiLanguage: 
-  m_DefaultProjectionMode: 0
   m_DefaultEditorAnchorX:
     m_Limbs: 00000000000000000000000000000000
   m_DefaultEditorAnchorY:

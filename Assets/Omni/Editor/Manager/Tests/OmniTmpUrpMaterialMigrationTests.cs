@@ -28,6 +28,12 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/" +
             "FontsAndMaterials/LiberationSansSDF_Materials/" +
             "LiberationSans_SDF_Material.mat";
+        private const string CameraCubeSourceMaterialPath =
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
+            "TMP_SDF_URP_Lit_LiberationSans.mat";
+        private const string CameraCubeGeneratedMaterialPath =
+            "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/" +
+            "FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string RadialContractProperty =
             "_RadialGlobal_UseRadialTransform";
 
@@ -91,6 +97,48 @@ namespace Omni.Editor.Manager.Tests
                 OmniTmpUrpMaterialMigration.CountReferencedLegacyTmpMaterialsForTests(scene),
                 Is.EqualTo(0),
                 "Scene内の旧BRP TMP参照は、移行コマンド完了後に残ってはいけません。");
+        }
+
+        /// <summary>
+        /// CameraCombinationVerificationのLogical camera表示Cubeが、通常TMP Materialへ
+        /// 戻ってRadial表示から消える回帰を防ぎます。
+        /// </summary>
+        [Test]
+        public void CameraCombinationVerification_CameraCubeUsesGeneratedRadialMaterial()
+        {
+            Scene scene = OpenCameraCombinationScene();
+            Material source = AssetDatabase.LoadAssetAtPath<Material>(
+                CameraCubeSourceMaterialPath);
+            Material generated = AssetDatabase.LoadAssetAtPath<Material>(
+                CameraCubeGeneratedMaterialPath);
+            Assert.That(source, Is.Not.Null, CameraCubeSourceMaterialPath);
+            Assert.That(generated, Is.Not.Null, CameraCubeGeneratedMaterialPath);
+            Assert.That(generated.HasProperty(RadialContractProperty), Is.True);
+
+            bool foundGeneratedCameraCube = false;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (renderer.name != "Cube" ||
+                        renderer.GetComponentInParent<Omni.Logical.Transform>() == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (Material material in renderer.sharedMaterials)
+                    {
+                        Assert.That(
+                            material,
+                            Is.Not.SameAs(source),
+                            renderer.name + " が非Radial TMP Materialを参照しています。");
+                        foundGeneratedCameraCube |= material == generated;
+                    }
+                }
+            }
+
+            Assert.That(foundGeneratedCameraCube, Is.True,
+                "Camera可視化Cubeに生成済みRadial TMP Materialが割り当てられていません。");
         }
 
         [Test]

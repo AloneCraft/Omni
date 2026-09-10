@@ -30,15 +30,9 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SceneGui_DoesNotContainPerRepaintRotationDiagnosticLog()
         {
-            string projectRoot = Path.GetDirectoryName(Application.dataPath);
-            string sourcePath = Path.Combine(
-                projectRoot,
-                "Assets",
-                "Omni",
-                "Editor",
-                "SceneViewLogical",
-                "OmniEditorSpatialBoundary.cs");
-            string source = File.ReadAllText(sourcePath);
+            string source = OmniTestContractResolver.ReadProductSource(
+                OmniTestContractResolver.SpatialBoundarySource,
+                "class OmniEditorSpatialBoundary");
 
             StringAssert.DoesNotContain("[OmniRotDiag]", source);
         }

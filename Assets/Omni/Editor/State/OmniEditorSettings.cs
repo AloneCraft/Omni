@@ -32,12 +32,6 @@ namespace Omni.Editor.State
         private string m_UiLanguage = string.Empty;
 
         [SerializeField]
-        private ScaleProjectionMode m_DefaultProjectionMode =
-            ScaleProjectionMode.Linear;
-
-
-
-        [SerializeField]
 [global::UnityEngine.Serialization.FormerlySerializedAs("m_DefaultLogicalEditorAnchorX")]
         private Omni.Logical.ScalarField m_DefaultEditorAnchorX =
             Omni.Logical.ScalarField.FromString("0");
