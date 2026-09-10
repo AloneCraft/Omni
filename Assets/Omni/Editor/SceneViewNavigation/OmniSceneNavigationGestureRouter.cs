@@ -169,6 +169,28 @@ namespace Omni.Editor.SceneViewNavigation
                 state.OverlayVisible;
         }
 
+        /// <summary>Scene View回帰テスト向けに、表示proxyを含まないWheel状態を返します。</summary>
+        internal static bool TryGetWheelStateForTesting(
+            SceneView sceneView,
+            out WheelStateSnapshot snapshot)
+        {
+            snapshot = default;
+            if (sceneView == null ||
+                !States.TryGetValue(sceneView, out RouterState state) ||
+                !state.HasWheelSession)
+            {
+                return false;
+            }
+
+            snapshot = new WheelStateSnapshot(
+                state.WheelTotalSteps,
+                state.WheelAccumulator,
+                state.WheelAtApproachLimit,
+                state.WheelStartEye,
+                state.WheelLastEye);
+            return true;
+        }
+
         /// <summary>
         /// Navigatorが論理正本を直接更新するジェスチャーを現在所有しているか返します。
         /// </summary>
@@ -1034,6 +1056,7 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 state.WheelAccumulator = 0d;
                 state.WheelTotalSteps = 0d;
+                state.WheelAtApproachLimit = false;
                 if (!Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
                         sceneView, out state.WheelStartEye))
                 {
@@ -1049,13 +1072,16 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             OmniEditorSettings settings = OmniEditorSettings.instance;
-            int steps = OmniNavigationMath.ResolveScrollSteps(
+            double accumulatedWheel = ResolveWheelAccumulatorAtApproachLimit(
                 state.WheelAccumulator - current.delta.y,
+                state.WheelAtApproachLimit);
+
+            int steps = OmniNavigationMath.ResolveScrollSteps(
+                accumulatedWheel,
                 settings.NavigationScrollStepThreshold,
                 settings.NavigationScrollStepMaxPerEvent,
                 out double remaining);
             state.WheelAccumulator = remaining;
-            state.WheelTotalSteps += steps;
             state.WheelAnchor = anchor;
             state.HasWheelAnchor = true;
             state.LastWheelMouse = current.mousePosition;
@@ -1063,6 +1089,20 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (steps == 0)
             {
+                LogPerspectiveWheelDiagnostic(
+                    sceneView,
+                    current.delta.y,
+                    steps,
+                    state.WheelTotalSteps,
+                    state.WheelTotalSteps,
+                    state.WheelAccumulator,
+                    state.WheelStartEye,
+                    state.WheelLastEye,
+                state.WheelLastEye,
+                state.WheelLastEye,
+                state.WheelAtApproachLimit,
+                anchor,
+                skippedPlateauSteps: 0);
                 SetDiagnostic(
                     state, OmniNavigationGestureKind.None, anchor, OmniL10n.Tr("wheel accumulating"));
                 current.Use();
@@ -1070,8 +1110,14 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             bool success;
+            double previousTotalSteps = state.WheelTotalSteps;
+            Omni.Logical.Position3 previousEye = state.WheelLastEye;
+            PerspectiveWheelResolution perspectiveResolution = default;
+            double requestedTotalSteps = state.WheelTotalSteps + steps;
             if (sceneView.camera.orthographic)
             {
+                state.WheelAtApproachLimit = false;
+                state.WheelTotalSteps = requestedTotalSteps;
                 bool hasFrame = OmniOrthoNavigationFrame.TryCreate(
                     sceneView, viewState, out OmniOrthoNavigationFrame frame);
                 success =
@@ -1084,18 +1130,32 @@ namespace Omni.Editor.SceneViewNavigation
                         state.WheelStartOrthographicSize,
                         hasFrame,
                         frame,
-                        state.WheelTotalSteps);
+                        requestedTotalSteps);
             }
             else
             {
+                double effectiveTotalSteps = state.WheelTotalSteps;
                 success =
                     state.HasWheelSession &&
-                    TryApplyPerspectiveApproach(
+                    TryApplyPerspectiveWheelSteps(
                         sceneView,
                         anchor,
                         state.WheelStartEye,
                         state.WheelStartRotation,
-                        state.WheelTotalSteps);
+                        state.WheelTotalSteps,
+                        state.WheelLastEye,
+                        steps,
+                        out perspectiveResolution);
+                if (success)
+                {
+                    effectiveTotalSteps = perspectiveResolution.TotalSteps;
+                    state.WheelTotalSteps = effectiveTotalSteps;
+                    state.WheelAtApproachLimit = perspectiveResolution.AtApproachLimit;
+                    if (state.WheelAtApproachLimit && steps > 0)
+                    {
+                        state.WheelAccumulator = 0d;
+                    }
+                }
             }
 
             if (!success)
@@ -1115,12 +1175,79 @@ namespace Omni.Editor.SceneViewNavigation
             }
             state.WheelLastOrthographicSize = sceneView.camera.orthographicSize;
 
+            LogPerspectiveWheelDiagnostic(
+                sceneView,
+                current.delta.y,
+                steps,
+                previousTotalSteps,
+                state.WheelTotalSteps,
+                state.WheelAccumulator,
+                state.WheelStartEye,
+                previousEye,
+                perspectiveResolution.CandidateEye,
+                state.WheelLastEye,
+                state.WheelAtApproachLimit,
+                anchor,
+                perspectiveResolution.SkippedPlateauSteps);
+
             SetDiagnostic(state, OmniNavigationGestureKind.None, anchor, OmniL10n.Tr("wheel"));
             current.Use();
             sceneView.Repaint();
             return true;
         }
 
+        /// <summary>
+        /// 物理Wheelノッチを、5%曲線上の次に異なるLogical eyeへ解決して適用します。
+        /// </summary>
+        private static bool TryApplyPerspectiveWheelSteps(
+            SceneView sceneView,
+            in OmniNavigationAnchor anchor,
+            in Omni.Logical.Position3 startEye,
+            Quaternion rotation,
+            double currentTotalSteps,
+            in Omni.Logical.Position3 currentEye,
+            int inputSteps,
+            out PerspectiveWheelResolution resolution)
+        {
+            resolution = default;
+            if (!TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    startEye,
+                    rotation,
+                    currentTotalSteps,
+                    currentEye,
+                    inputSteps,
+                    out resolution))
+            {
+                return false;
+            }
+
+            if (!resolution.Moved)
+            {
+                return true;
+            }
+
+            if (!Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                    sceneView,
+                    resolution.Eye,
+                    rotation,
+                    preferObserverWarped: ShouldPreferObserverWarped(sceneView)))
+            {
+                return false;
+            }
+
+            OmniInvariantMonitor.NotifyApproachFrameApplied(
+                sceneView, "perspective approach");
+            return true;
+        }
+
+        /// <summary>
+        /// Wheel以外のPerspective接近操作を、開始Logical eyeから直接適用します。
+        /// </summary>
+        /// <remarks>
+        /// 下限での無効入力を累積段数から除く飽和はWheel固有の入力契約です。
+        /// Alt+RMB Dollyは、このメソッドで従来どおり開始状態と現在deltaから解きます。
+        /// </remarks>
         private static bool TryApplyPerspectiveApproach(
             SceneView sceneView,
             in OmniNavigationAnchor anchor,
@@ -1128,7 +1255,375 @@ namespace Omni.Editor.SceneViewNavigation
             Quaternion rotation,
             double steps)
         {
-            bool applied =
+            if (!TryResolvePerspectiveApproachEye(
+                    anchor,
+                    startEye,
+                    rotation,
+                    steps,
+                    out Omni.Logical.Position3 desiredEye,
+                    out _) ||
+                !Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                    sceneView,
+                    desiredEye,
+                    rotation,
+                    preferObserverWarped: ShouldPreferObserverWarped(sceneView)))
+            {
+                return false;
+            }
+
+            OmniInvariantMonitor.NotifyApproachFrameApplied(
+                sceneView, "perspective dolly");
+            return true;
+        }
+
+        /// <summary>
+        /// 表示状態を読まず、各物理Wheelノッチを次の異なるLogical eyeへ解決します。
+        /// </summary>
+        internal static bool TryResolveDistinctPerspectiveWheelSteps(
+            in OmniNavigationAnchor anchor,
+            in Omni.Logical.Position3 startEye,
+            Quaternion rotation,
+            double currentTotalSteps,
+            in Omni.Logical.Position3 currentEye,
+            int inputSteps,
+            out PerspectiveWheelResolution resolution)
+        {
+            resolution = new PerspectiveWheelResolution(
+                currentTotalSteps,
+                currentEye,
+                currentEye,
+                moved: false,
+                atApproachLimit: false,
+                skippedPlateauSteps: 0);
+            if (!double.IsFinite(currentTotalSteps) ||
+                currentTotalSteps < int.MinValue ||
+                currentTotalSteps > int.MaxValue ||
+                Math.Truncate(currentTotalSteps) != currentTotalSteps)
+            {
+                return false;
+            }
+
+            if (inputSteps == 0)
+            {
+                return true;
+            }
+
+            int direction = Math.Sign(inputSteps);
+            int count = (int)Math.Min(int.MaxValue, Math.Abs((long)inputSteps));
+            double totalSteps = currentTotalSteps;
+            Omni.Logical.Position3 eye = currentEye;
+            Omni.Logical.Position3 candidateEye = currentEye;
+            int skippedPlateauSteps = 0;
+            bool atApproachLimit = false;
+            for (int index = 0; index < count; index++)
+            {
+                if (!TryResolveNextDistinctPerspectiveWheelStep(
+                        anchor,
+                        startEye,
+                        rotation,
+                        totalSteps,
+                        eye,
+                        direction,
+                        out double nextTotalSteps,
+                        out Omni.Logical.Position3 nextEye,
+                        out candidateEye,
+                        out bool nextAtApproachLimit,
+                        out int skipped))
+                {
+                    return false;
+                }
+
+                skippedPlateauSteps += skipped;
+                atApproachLimit = nextAtApproachLimit;
+                if (nextEye == eye)
+                {
+                    break;
+                }
+
+                totalSteps = nextTotalSteps;
+                eye = nextEye;
+                if (direction > 0 && atApproachLimit)
+                {
+                    break;
+                }
+            }
+
+            resolution = new PerspectiveWheelResolution(
+                totalSteps,
+                eye,
+                candidateEye,
+                eye != currentEye,
+                atApproachLimit,
+                skippedPlateauSteps);
+            return true;
+        }
+
+        /// <summary>
+        /// 表現可能な接近下限では、奥方向の未満入力を後の離脱入力へ持ち越しません。
+        /// </summary>
+        internal static double ResolveWheelAccumulatorAtApproachLimit(
+            double accumulatedWheel,
+            bool atApproachLimit)
+        {
+            return atApproachLimit && accumulatedWheel > 0d
+                ? 0d
+                : accumulatedWheel;
+        }
+
+        /// <summary>
+        /// 曲線段数を同方向へ探索し、現在eyeと異なる最も近い段数を返します。
+        /// </summary>
+        private static bool TryResolveNextDistinctPerspectiveWheelStep(
+            in OmniNavigationAnchor anchor,
+            in Omni.Logical.Position3 startEye,
+            Quaternion rotation,
+            double currentTotalSteps,
+            in Omni.Logical.Position3 currentEye,
+            int direction,
+            out double nextTotalSteps,
+            out Omni.Logical.Position3 nextEye,
+            out Omni.Logical.Position3 candidateEye,
+            out bool atApproachLimit,
+            out int skippedPlateauSteps)
+        {
+            nextTotalSteps = currentTotalSteps;
+            nextEye = currentEye;
+            candidateEye = currentEye;
+            atApproachLimit = false;
+            skippedPlateauSteps = 0;
+            if ((direction != -1 && direction != 1) ||
+                !TryOffsetWheelCurveSteps(
+                    currentTotalSteps, direction, 1, out double directSteps) ||
+                !TryResolvePerspectiveApproachEye(
+                    anchor,
+                    startEye,
+                    rotation,
+                    directSteps,
+                    out candidateEye,
+                    out bool directAtSurfaceMinimum))
+            {
+                return false;
+            }
+
+            if (candidateEye != currentEye)
+            {
+                nextTotalSteps = directSteps;
+                nextEye = candidateEye;
+                if (direction > 0 &&
+                    !TryResolveEffectiveApproachLimit(
+                        anchor,
+                        startEye,
+                        rotation,
+                        directSteps,
+                        candidateEye,
+                        directAtSurfaceMinimum,
+                        out atApproachLimit))
+                {
+                    return false;
+                }
+                return true;
+            }
+
+            if (direction > 0 && directAtSurfaceMinimum)
+            {
+                atApproachLimit = true;
+                return true;
+            }
+
+            int lowerSameOffset = 1;
+            int upperOffset = 2;
+            while (true)
+            {
+                if (!TryOffsetWheelCurveSteps(
+                        currentTotalSteps,
+                        direction,
+                        upperOffset,
+                        out double probeSteps) ||
+                    !TryResolvePerspectiveApproachEye(
+                        anchor,
+                        startEye,
+                        rotation,
+                        probeSteps,
+                        out Omni.Logical.Position3 probeEye,
+                        out bool probeAtSurfaceMinimum))
+                {
+                    return false;
+                }
+
+                if (probeEye != currentEye)
+                {
+                    candidateEye = probeEye;
+                    break;
+                }
+
+                if (direction > 0 && probeAtSurfaceMinimum)
+                {
+                    candidateEye = probeEye;
+                    atApproachLimit = true;
+                    return true;
+                }
+
+                if (upperOffset == int.MaxValue)
+                {
+                    return false;
+                }
+
+                lowerSameOffset = upperOffset;
+                upperOffset = upperOffset > int.MaxValue / 2
+                    ? int.MaxValue
+                    : upperOffset * 2;
+            }
+
+            int lowerOffset = lowerSameOffset + 1;
+            while (lowerOffset < upperOffset)
+            {
+                int middleOffset = lowerOffset + ((upperOffset - lowerOffset) / 2);
+                if (!TryOffsetWheelCurveSteps(
+                        currentTotalSteps,
+                        direction,
+                        middleOffset,
+                        out double middleSteps) ||
+                    !TryResolvePerspectiveApproachEye(
+                        anchor,
+                        startEye,
+                        rotation,
+                        middleSteps,
+                        out Omni.Logical.Position3 middleEye,
+                        out _))
+                {
+                    return false;
+                }
+
+                if (middleEye == currentEye)
+                {
+                    lowerOffset = middleOffset + 1;
+                }
+                else
+                {
+                    upperOffset = middleOffset;
+                }
+            }
+
+            if (!TryOffsetWheelCurveSteps(
+                    currentTotalSteps,
+                    direction,
+                    lowerOffset,
+                    out nextTotalSteps) ||
+                !TryResolvePerspectiveApproachEye(
+                    anchor,
+                    startEye,
+                    rotation,
+                    nextTotalSteps,
+                    out nextEye,
+                    out bool finalAtSurfaceMinimum))
+            {
+                return false;
+            }
+
+            candidateEye = nextEye;
+            if (direction > 0 &&
+                !TryResolveEffectiveApproachLimit(
+                    anchor,
+                    startEye,
+                    rotation,
+                    nextTotalSteps,
+                    nextEye,
+                    finalAtSurfaceMinimum,
+                    out atApproachLimit))
+            {
+                return false;
+            }
+            skippedPlateauSteps = lowerOffset - 1;
+            return nextEye != currentEye;
+        }
+
+        /// <summary>
+        /// 現在eyeより接近側の5%曲線を調べ、表面距離下限まで最終eyeが変わらない場合だけ
+        /// 現在位置を表現可能なLogical eye下限と判定します。
+        /// </summary>
+        private static bool TryResolveEffectiveApproachLimit(
+            in OmniNavigationAnchor anchor,
+            in Omni.Logical.Position3 startEye,
+            Quaternion rotation,
+            double currentTotalSteps,
+            in Omni.Logical.Position3 currentEye,
+            bool alreadyAtSurfaceMinimum,
+            out bool atApproachLimit)
+        {
+            atApproachLimit = alreadyAtSurfaceMinimum;
+            if (alreadyAtSurfaceMinimum)
+            {
+                return true;
+            }
+
+            int probeOffset = 1;
+            while (true)
+            {
+                if (!TryOffsetWheelCurveSteps(
+                        currentTotalSteps,
+                        direction: 1,
+                        probeOffset,
+                        out double probeSteps) ||
+                    !TryResolvePerspectiveApproachEye(
+                        anchor,
+                        startEye,
+                        rotation,
+                        probeSteps,
+                        out Omni.Logical.Position3 probeEye,
+                        out bool probeAtSurfaceMinimum))
+                {
+                    return false;
+                }
+
+                if (probeEye != currentEye)
+                {
+                    return true;
+                }
+
+                if (probeAtSurfaceMinimum)
+                {
+                    atApproachLimit = true;
+                    return true;
+                }
+
+                if (probeOffset == int.MaxValue)
+                {
+                    return false;
+                }
+
+                probeOffset = probeOffset > int.MaxValue / 2
+                    ? int.MaxValue
+                    : probeOffset * 2;
+            }
+        }
+
+        private static bool TryOffsetWheelCurveSteps(
+            double currentTotalSteps,
+            int direction,
+            int offset,
+            out double result)
+        {
+            result = currentTotalSteps + ((double)direction * offset);
+            return offset > 0 &&
+                double.IsFinite(result) &&
+                result >= int.MinValue &&
+                result <= int.MaxValue;
+        }
+
+        /// <summary>
+        /// 固定アンカー・開始eye・開始回転からPerspective WheelのLogical eyeだけを解きます。
+        /// </summary>
+        private static bool TryResolvePerspectiveApproachEye(
+            in OmniNavigationAnchor anchor,
+            in Omni.Logical.Position3 startEye,
+            Quaternion rotation,
+            double steps,
+            out Omni.Logical.Position3 desiredEye,
+            out bool reachedMinimum)
+        {
+            desiredEye = startEye;
+            reachedMinimum = false;
+            return
                 TryToVector(
                     rotation * Vector3.back,
                     out Omni.Logical.Vector3 fallbackFocusToEye) &&
@@ -1137,19 +1632,58 @@ namespace Omni.Editor.SceneViewNavigation
                     startEye,
                     fallbackFocusToEye,
                     steps,
-                    out Omni.Logical.Position3 desiredEye) &&
-                Omni.Logical.SceneViewViewportController.TryMoveCamera(
-                    sceneView,
-                    desiredEye,
-                    rotation,
-                    preferObserverWarped: ShouldPreferObserverWarped(sceneView));
-            if (applied)
+                    out desiredEye,
+                    out reachedMinimum);
+        }
+
+        private static void LogPerspectiveWheelDiagnostic(
+            SceneView sceneView,
+            float deltaY,
+            int inputSteps,
+            double previousTotalSteps,
+            double totalSteps,
+            double accumulator,
+            in Omni.Logical.Position3 startEye,
+            in Omni.Logical.Position3 previousEye,
+            in Omni.Logical.Position3 candidateEye,
+            in Omni.Logical.Position3 confirmedEye,
+            bool atApproachLimit,
+            in OmniNavigationAnchor anchor,
+            int skippedPlateauSteps)
+        {
+            if (sceneView == null ||
+                sceneView.camera == null ||
+                sceneView.camera.orthographic ||
+                !OmniEditorSettings.instance.LogViewportReconstruction)
             {
-                OmniInvariantMonitor.NotifyApproachFrameApplied(
-                    sceneView, "perspective approach");
+                return;
             }
 
-            return applied;
+            string doubledSurfaceMinimum =
+                OmniApproachDriver.TryResolveMinimumDoubledSurfaceDistance(
+                    anchor, startEye, out Omni.Logical.Scalar minimum)
+                    ? minimum.ToString()
+                    : "<unresolved>";
+            Debug.LogFormat(
+                LogType.Log,
+                LogOption.NoStacktrace,
+                null,
+                "[Omni] Wheel: deltaY={0:G9} inputSteps={1} total={2:G17}->{3:G17} " +
+                "accumulator={4:G17} startEye={5} previousEye={6} candidateEye={7} " +
+                "confirmedEye={8} doubledSurfaceMinimum={9} atApproachLimit={10} " +
+                "skippedPlateauSteps={11}",
+                deltaY,
+                inputSteps,
+                previousTotalSteps,
+                totalSteps,
+                accumulator,
+                startEye,
+                previousEye,
+                candidateEye,
+                confirmedEye,
+                doubledSurfaceMinimum,
+                atApproachLimit,
+                skippedPlateauSteps);
         }
 
         private static bool CanContinueLogicalWheelSession(
@@ -1840,6 +2374,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal Omni.Logical.Position3 WheelLastEye;
             internal float WheelLastOrthographicSize;
             internal double WheelTotalSteps;
+            internal bool WheelAtApproachLimit;
             internal bool HasDeferredWheelAnchor;
             internal OmniNavigationAnchor DeferredWheelAnchor;
             internal bool HasLastCompletedOrbitRotation;
@@ -1847,6 +2382,57 @@ namespace Omni.Editor.SceneViewNavigation
             internal bool SuppressAltMiddleUntilMouseUp;
             internal int SuppressedAltMiddleControlId;
             internal string Diagnostic;
+        }
+
+        /// <summary>1回のWheelイベント後に確定したLogicalナビゲーション結果です。</summary>
+        internal readonly struct PerspectiveWheelResolution
+        {
+            internal readonly double TotalSteps;
+            internal readonly Omni.Logical.Position3 Eye;
+            internal readonly Omni.Logical.Position3 CandidateEye;
+            internal readonly bool Moved;
+            internal readonly bool AtApproachLimit;
+            internal readonly int SkippedPlateauSteps;
+
+            internal PerspectiveWheelResolution(
+                double totalSteps,
+                in Omni.Logical.Position3 eye,
+                in Omni.Logical.Position3 candidateEye,
+                bool moved,
+                bool atApproachLimit,
+                int skippedPlateauSteps)
+            {
+                TotalSteps = totalSteps;
+                Eye = eye;
+                CandidateEye = candidateEye;
+                Moved = moved;
+                AtApproachLimit = atApproachLimit;
+                SkippedPlateauSteps = skippedPlateauSteps;
+            }
+        }
+
+        /// <summary>テストがWheelのLogical正本と入力accumulatorを検証する読取専用値です。</summary>
+        internal readonly struct WheelStateSnapshot
+        {
+            internal readonly double TotalSteps;
+            internal readonly double Accumulator;
+            internal readonly bool AtApproachLimit;
+            internal readonly Omni.Logical.Position3 StartEye;
+            internal readonly Omni.Logical.Position3 LastEye;
+
+            internal WheelStateSnapshot(
+                double totalSteps,
+                double accumulator,
+                bool atApproachLimit,
+                in Omni.Logical.Position3 startEye,
+                in Omni.Logical.Position3 lastEye)
+            {
+                TotalSteps = totalSteps;
+                Accumulator = accumulator;
+                AtApproachLimit = atApproachLimit;
+                StartEye = startEye;
+                LastEye = lastEye;
+            }
         }
 
         private sealed class Gesture

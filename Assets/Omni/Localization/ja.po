@@ -3185,3 +3185,6 @@ msgstr "未ワープ"
 
 msgid " ({0} unwarped)"
 msgstr "(未ワープ{0}件)"
+
+msgid "Generate Spheres"
+msgstr "生成"

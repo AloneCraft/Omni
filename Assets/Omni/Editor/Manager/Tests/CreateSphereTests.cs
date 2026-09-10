@@ -1,9 +1,12 @@
 using System;
+using System.Collections;
 using System.Reflection;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -47,6 +50,50 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(logicalType.BaseType, Is.EqualTo(behaviourType));
             Assert.That(floatType.BaseType.IsGenericType, Is.False);
             Assert.That(logicalType.BaseType.IsGenericType, Is.False);
+        }
+
+        /// <summary>
+        /// Inspectorの設定入力は生成済みHierarchyへ即時反映せず、明示した生成操作でだけ反映します。
+        /// CameraCombinationVerificationで極小値を一文字ずつ編集するときの中間値生成を防ぎます。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator InspectorInputChange_WaitsForGenerateButton()
+        {
+            Component generator = CreateGenerator("FloatCreateSphere", 3, false);
+
+            // OnEnable直後のEditor更新をまたいでから、Inspector変更だけの副作用を観測します。
+            yield return null;
+            Assert.That(m_Root.transform.childCount, Is.EqualTo(3));
+
+            var serializedGenerator = new SerializedObject(generator);
+            SerializedProperty count = serializedGenerator.FindProperty("Count");
+            Assert.That(count, Is.Not.Null);
+            count.intValue = 5;
+            Assert.That(serializedGenerator.ApplyModifiedProperties(), Is.True);
+
+            yield return null;
+            yield return null;
+            Assert.That(m_Root.transform.childCount, Is.EqualTo(3),
+                "Inspector入力だけでSphere列が再生成されました。");
+
+            InvokeInspectorGenerate(generator);
+            Assert.That(m_Root.transform.childCount, Is.EqualTo(5));
+        }
+
+        [Test]
+        public void ConcreteGenerators_UseGenerateButtonInspector()
+        {
+            Component generator = CreateGenerator("FloatCreateSphere", 2, false);
+            UnityEditor.Editor editor = UnityEditor.Editor.CreateEditor(generator);
+            try
+            {
+                Assert.That(editor, Is.Not.Null);
+                Assert.That(editor.GetType().Name, Is.EqualTo("CreateSphereBehaviourEditor"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(editor);
+            }
         }
 
         [Test]
@@ -386,6 +433,17 @@ namespace Omni.Editor.Manager.Tests
                 "MigrateLegacy", BindingFlags.Public | BindingFlags.Static) ??
                 throw new MissingMethodException(migrationType.FullName, "MigrateLegacy");
             return (bool)migration.Invoke(null, new object[] { legacy });
+        }
+
+        private static void InvokeInspectorGenerate(Component generator)
+        {
+            Type editorType = Type.GetType(
+                "CreateSphereBehaviourEditor, Assembly-CSharp-Editor") ??
+                throw new TypeLoadException("CreateSphereBehaviourEditorが見つかりません。");
+            MethodInfo generate = editorType.GetMethod(
+                "GenerateTargets", BindingFlags.NonPublic | BindingFlags.Static) ??
+                throw new MissingMethodException(editorType.FullName, "GenerateTargets");
+            generate.Invoke(null, new object[] { new UnityEngine.Object[] { generator } });
         }
 
         private static Material CreateTestMaterial()

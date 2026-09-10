@@ -270,7 +270,28 @@ namespace Omni.Editor.SceneViewNavigation
             double steps,
             out Omni.Logical.Position3 desiredEye)
         {
+            return TryResolveAnchoredApproachEye(
+                anchor, startEye, fallbackFocusToEye, steps, out desiredEye, out _);
+        }
+
+        /// <summary>
+        /// 固定アンカーの画面位置を保ったまま、指定した累積Wheel段数のLogical eyeを解きます。
+        /// </summary>
+        /// <param name="reachedMinimum">
+        /// 倍表面距離がこのアンカーの接近下限へ到達した場合はtrueです。
+        /// Routerはこれを曲線探索の終端にだけ使い、最終的な接近限界は生成された
+        /// Logical eyeが変化するかどうかで判定します。
+        /// </param>
+        internal static bool TryResolveAnchoredApproachEye(
+            in OmniNavigationAnchor anchor,
+            in Omni.Logical.Position3 startEye,
+            in Omni.Logical.Vector3 fallbackFocusToEye,
+            double steps,
+            out Omni.Logical.Position3 desiredEye,
+            out bool reachedMinimum)
+        {
             desiredEye = startEye;
+            reachedMinimum = false;
             if (!Omni.Logical.Position3.TryDifference(
                     startEye, anchor.Position, out Omni.Logical.Vector3 focusToEye) ||
                 !Omni.Logical.Vector3.TryLength(focusToEye, out Omni.Logical.Scalar centreDistance))
@@ -284,13 +305,18 @@ namespace Omni.Editor.SceneViewNavigation
                     centreDistance, 1, out Omni.Logical.Scalar doubledCentreDistance) ||
                 !Omni.Logical.Scalar.TrySubtract(
                     doubledCentreDistance, anchor.Diameter,
-                    out Omni.Logical.Scalar doubledSurfaceDistance) ||
-                !OmniNavigationMath.TryResolveApproachDistance(
+                    out Omni.Logical.Scalar doubledSurfaceDistance))
+            {
+                return false;
+            }
+
+            Omni.Logical.Scalar minimum = ResolveMinimumDoubledSurfaceDistance(
+                anchor.Diameter, doubledSurfaceDistance);
+            if (!OmniNavigationMath.TryResolveApproachDistance(
                     doubledSurfaceDistance,
                     steps,
                     OmniEditorSettings.instance.ApproachStepRatio,
-                    ResolveMinimumDoubledSurfaceDistance(
-                        anchor.Diameter, doubledSurfaceDistance),
+                    minimum,
                     out Omni.Logical.Scalar newDoubledSurfaceDistance) ||
                 !Omni.Logical.Scalar.TryAdd(
                     newDoubledSurfaceDistance, anchor.Diameter,
@@ -299,6 +325,8 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 return false;
             }
+
+            reachedMinimum = newDoubledSurfaceDistance == minimum;
 
             Omni.Logical.Vector3 newFocusToEye;
             if (centreDistance > Omni.Logical.Scalar.Zero)
@@ -374,6 +402,42 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             return relative < configured ? relative : configured;
+        }
+
+        /// <summary>
+        /// 診断・テスト向けに、実際のWheel解決と同じ経路で倍表面距離下限を返します。
+        /// </summary>
+        internal static bool TryResolveMinimumDoubledSurfaceDistance(
+            in OmniNavigationAnchor anchor,
+            in Omni.Logical.Position3 startEye,
+            out Omni.Logical.Scalar minimum)
+        {
+            minimum = Omni.Logical.Scalar.Zero;
+            return
+                Omni.Logical.Position3.TryDifference(
+                    startEye, anchor.Position, out Omni.Logical.Vector3 focusToEye) &&
+                Omni.Logical.Vector3.TryLength(
+                    focusToEye, out Omni.Logical.Scalar centreDistance) &&
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    centreDistance, 1, out Omni.Logical.Scalar doubledCentreDistance) &&
+                Omni.Logical.Scalar.TrySubtract(
+                    doubledCentreDistance,
+                    anchor.Diameter,
+                    out Omni.Logical.Scalar doubledSurfaceDistance) &&
+                TryResolveMinimumDoubledSurfaceDistanceCore(
+                    anchor.Diameter,
+                    doubledSurfaceDistance,
+                    out minimum);
+        }
+
+        private static bool TryResolveMinimumDoubledSurfaceDistanceCore(
+            in Omni.Logical.Scalar diameter,
+            in Omni.Logical.Scalar doubledSurfaceDistance,
+            out Omni.Logical.Scalar minimum)
+        {
+            minimum = ResolveMinimumDoubledSurfaceDistance(
+                diameter, doubledSurfaceDistance);
+            return minimum > Omni.Logical.Scalar.Zero;
         }
 
 

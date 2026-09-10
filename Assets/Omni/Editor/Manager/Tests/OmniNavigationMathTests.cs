@@ -535,6 +535,45 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(clamped, Is.EqualTo(minimum));
         }
 
+        /// <summary>
+        /// Q95.32 の最小量子では既定の5%倍率が同じ量子へ丸められます。
+        /// その場合も、手前へ1ノッチで次の表現可能距離へ離れ、奥へ1ノッチで
+        /// 同じ下限へ戻れることを確認します。
+        /// </summary>
+        [Test]
+        public void MinimumQuantumApproachDistance_UsesDirectedAdjacentQuantum()
+        {
+            Omni.Logical.Scalar quantum =
+                Parse("0.00000000023283064365386962890625");
+            Assert.That(
+                OmniNavigationMath.TryResolveApproachDistance(
+                    quantum, -1, ApproachStepRatio, quantum,
+                    out Omni.Logical.Scalar receded),
+                Is.True);
+            Assert.That(
+                Omni.Logical.Scalar.TryAdd(
+                    quantum, quantum, out Omni.Logical.Scalar nextQuantum),
+                Is.True);
+            Assert.That(
+                receded,
+                Is.EqualTo(nextQuantum),
+                "最小接近距離から手前へ1ノッチで、少なくとも1 Logical量子は離れること。");
+
+            Assert.That(
+                OmniNavigationMath.TryResolveApproachDistance(
+                    receded, 1, ApproachStepRatio, quantum,
+                    out Omni.Logical.Scalar returned),
+                Is.True);
+            Assert.That(returned, Is.EqualTo(quantum));
+
+            Assert.That(
+                OmniNavigationMath.TryResolveApproachDistance(
+                    quantum, 10, ApproachStepRatio, quantum,
+                    out Omni.Logical.Scalar clamped),
+                Is.True);
+            Assert.That(clamped, Is.EqualTo(quantum));
+        }
+
         [Test]
         public void DefaultApproachRatio_HasRepresentableLogicalReciprocal()
         {

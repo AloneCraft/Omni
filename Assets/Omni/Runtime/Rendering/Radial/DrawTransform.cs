@@ -277,6 +277,57 @@ namespace Omni.Rendering.Radial
                 math.all(math.isfinite(mantissa.c2));
         }
 
+        /// <summary>
+        /// GPUのRadial頂点処理と同じ仮数・指数演算で、ローカル頂点を
+        /// ワープ中心相対のLogical頂点へ合成します。
+        /// </summary>
+        /// <remarks>
+        /// Mesh頂点は描画時だけ存在する連続な相対値です。Logicalの最小量子より小さい
+        /// 表面オフセットを保持するため、合成結果をLogical.Vector3へ戻しません。
+        /// </remarks>
+        internal bool TryComposeLocalPoint(
+            in float3 positionOS,
+            out float3 relativeMantissa,
+            out float relativeExponent)
+        {
+            relativeMantissa = float3.zero;
+            relativeExponent = 0.0f;
+            if (!math.all(math.isfinite(positionOS)) ||
+                !float.IsFinite(RelativePositionExponent) ||
+                !float.IsFinite(BasisExponent))
+            {
+                return false;
+            }
+
+            float3 row0 = new(BasisRow0.x, BasisRow0.y, BasisRow0.z);
+            float3 row1 = new(BasisRow1.x, BasisRow1.y, BasisRow1.z);
+            float3 row2 = new(BasisRow2.x, BasisRow2.y, BasisRow2.z);
+            float3 localMantissa = new(
+                math.dot(row0, positionOS),
+                math.dot(row1, positionOS),
+                math.dot(row2, positionOS));
+            float3 centerMantissa = new(
+                RelativePositionMantissa.x,
+                RelativePositionMantissa.y,
+                RelativePositionMantissa.z);
+            if (!math.all(math.isfinite(localMantissa)) ||
+                !math.all(math.isfinite(centerMantissa)))
+            {
+                return false;
+            }
+
+            relativeExponent = math.max(
+                RelativePositionExponent, BasisExponent);
+            float centerShift = math.clamp(
+                RelativePositionExponent - relativeExponent, -126.0f, 0.0f);
+            float localShift = math.clamp(
+                BasisExponent - relativeExponent, -126.0f, 0.0f);
+            relativeMantissa =
+                centerMantissa * math.exp2(centerShift) +
+                localMantissa * math.exp2(localShift);
+            return math.all(math.isfinite(relativeMantissa));
+        }
+
         private static bool TryEncode(
             in Omni.Logical.Vector3 relative,
             in Omni.Logical.Matrix3x3 basis,

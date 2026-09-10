@@ -484,6 +484,284 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(returned, Is.EqualTo(startEye));
         }
 
+        /// <summary>
+        /// 最小接近位置で奥へ入力した無効段数を蓄積せず、直後の手前1ノッチが
+        /// 次の表現可能なLogical距離へ離脱することを確認します。
+        /// </summary>
+        [Test]
+        public void SaturatedPerspectiveWheel_DiscardsOverflowAndRecedesInOneStep()
+        {
+            Omni.Logical.Scalar quantum =
+                Parse("0.00000000023283064365386962890625");
+            Omni.Logical.Position3 focus = Position("0", "0", "0");
+            Omni.Logical.Position3 minimumEye = Position(
+                "0", "0.00000000023283064365386962890625", "0");
+            var anchor = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.ActiveSelection,
+                focus,
+                quantum,
+                Vector3.zero,
+                Vector2.zero,
+                1f,
+                null);
+
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    minimumEye,
+                    Quaternion.identity,
+                    0d,
+                    minimumEye,
+                    10,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution saturated),
+                Is.True);
+            Assert.That(saturated.TotalSteps, Is.EqualTo(0d));
+            Assert.That(saturated.Eye, Is.EqualTo(minimumEye));
+            Assert.That(saturated.AtApproachLimit, Is.True);
+
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    minimumEye,
+                    Quaternion.identity,
+                    saturated.TotalSteps,
+                    saturated.Eye,
+                    -1,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution departed),
+                Is.True);
+            Assert.That(departed.TotalSteps, Is.LessThan(0d));
+            Assert.That(departed.Eye, Is.Not.EqualTo(minimumEye));
+            Assert.That(
+                Omni.Logical.Position3.TryDifference(
+                    departed.Eye, focus, out Omni.Logical.Vector3 departureAxis),
+                Is.True);
+            Assert.That(departureAxis.Y, Is.GreaterThan(quantum));
+
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    minimumEye,
+                    Quaternion.identity,
+                    departed.TotalSteps,
+                    departed.Eye,
+                    1,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution returned),
+                Is.True);
+            Assert.That(returned.Eye, Is.EqualTo(minimumEye));
+            Assert.That(returned.AtApproachLimit, Is.True);
+
+            // 1イベントに複数ノッチが入って遠方から下限を跨いでも、下限を越えた
+            // 段数だけを残さず、次の手前1ノッチで直ちに離脱できること。
+            Omni.Logical.Position3 remoteEye = Position(
+                "0", "0.000000000931322574615478515625", "0");
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    remoteEye,
+                    Quaternion.identity,
+                    0d,
+                    remoteEye,
+                    100,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution remoteMinimum),
+                Is.True);
+            Assert.That(remoteMinimum.TotalSteps, Is.GreaterThan(0d));
+            Assert.That(remoteMinimum.Eye, Is.EqualTo(minimumEye));
+            Assert.That(remoteMinimum.AtApproachLimit, Is.True);
+
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    remoteEye,
+                    Quaternion.identity,
+                    remoteMinimum.TotalSteps,
+                    remoteMinimum.Eye,
+                    -1,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution remoteRetreated),
+                Is.True);
+            Assert.That(remoteRetreated.Eye, Is.Not.EqualTo(minimumEye));
+
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    remoteEye,
+                    Quaternion.identity,
+                    remoteRetreated.TotalSteps,
+                    remoteRetreated.Eye,
+                    1,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution remoteReturned),
+                Is.True);
+            Assert.That(remoteReturned.Eye, Is.EqualTo(minimumEye));
+            Assert.That(remoteReturned.AtApproachLimit, Is.True);
+        }
+
+        /// <summary>
+        /// 最小SphereのRenderer Boundsでは、中心と全直径の量子化により、異なる
+        /// 倍表面距離が同じ最終Logical eyeへ写るplateauが生じます。その状態でも
+        /// 無効な接近段数を残さず、離脱1ノッチ目で次のeyeへ進むことを確認します。
+        /// </summary>
+        [Test]
+        public void MinimumSphereEyePlateau_DiscardsApproachAndRecedesInOneStep()
+        {
+            Omni.Logical.Scalar quantum =
+                Parse("0.00000000023283064365386962890625");
+            Assert.That(
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    quantum, 1, out Omni.Logical.Scalar doubledQuantum),
+                Is.True);
+
+            Omni.Logical.Position3 focus = Position(
+                "0", "-0.00000000023283064365386962890625", "0");
+            Omni.Logical.Position3 effectiveMinimumEye = Position(
+                "0", "0.00000000023283064365386962890625", "0");
+            var anchor = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.ActiveSelection,
+                focus,
+                doubledQuantum,
+                Vector3.zero,
+                Vector2.zero,
+                1f,
+                null);
+
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    effectiveMinimumEye,
+                    Quaternion.identity,
+                    0d,
+                    effectiveMinimumEye,
+                    10,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution saturated),
+                Is.True);
+            Assert.That(saturated.Eye, Is.EqualTo(effectiveMinimumEye));
+            Assert.That(
+                saturated.TotalSteps,
+                Is.EqualTo(0d),
+                "倍表面距離が異なっても最終eyeが同じ接近段数は保持しないこと。");
+            Assert.That(saturated.AtApproachLimit, Is.True);
+
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    effectiveMinimumEye,
+                    Quaternion.identity,
+                    saturated.TotalSteps,
+                    saturated.Eye,
+                    -1,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution retreated),
+                Is.True);
+            Assert.That(retreated.Eye, Is.Not.EqualTo(effectiveMinimumEye));
+            Assert.That(retreated.TotalSteps, Is.LessThan(0d));
+            Assert.That(retreated.SkippedPlateauSteps, Is.GreaterThan(0));
+
+            Assert.That(
+                OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                    anchor,
+                    effectiveMinimumEye,
+                    Quaternion.identity,
+                    retreated.TotalSteps,
+                    retreated.Eye,
+                    1,
+                    out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution returned),
+                Is.True);
+            Assert.That(returned.Eye, Is.EqualTo(effectiveMinimumEye));
+            Assert.That(
+                returned.AtApproachLimit,
+                Is.True,
+                "最小eyeへ戻った同じイベントから端数入力も破棄できること。");
+        }
+
+        /// <summary>
+        /// Logical eyeが1曲線段ごとに変化する通常域ではplateau探索を発動せず、
+        /// 従来の5%曲線とイベント分割非依存性をそのまま維持します。
+        /// </summary>
+        [Test]
+        public void PerspectiveWheel_ResolvableScalesKeepFivePercentCurveAndEventSplitting()
+        {
+            Omni.Logical.Scalar quantum =
+                Parse("0.00000000023283064365386962890625");
+            Omni.Logical.Position3 focus = Position("0", "0", "0");
+            Omni.Logical.Position3 startEye = Position("0", "0", "1");
+
+            for (int diameterPower = 1; diameterPower <= 3; diameterPower++)
+            {
+                Assert.That(
+                    Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                        quantum, diameterPower, out Omni.Logical.Scalar diameter),
+                    Is.True);
+                var anchor = new OmniNavigationAnchor(
+                    OmniNavigationAnchorSource.ActiveSelection,
+                    focus,
+                    diameter,
+                    Vector3.zero,
+                    Vector2.zero,
+                    1f,
+                    null);
+
+                Assert.That(
+                    OmniApproachDriver.TryResolveAnchoredApproachEye(
+                        anchor,
+                        startEye,
+                        Vector("0", "0", "1"),
+                        -8d,
+                        out Omni.Logical.Position3 expected),
+                    Is.True);
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                        anchor,
+                        startEye,
+                        Quaternion.identity,
+                        0d,
+                        startEye,
+                        -8,
+                        out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution combined),
+                    Is.True);
+                Assert.That(combined.Eye, Is.EqualTo(expected));
+                Assert.That(combined.TotalSteps, Is.EqualTo(-8d));
+                Assert.That(combined.SkippedPlateauSteps, Is.EqualTo(0));
+
+                double splitTotal = 0d;
+                Omni.Logical.Position3 splitEye = startEye;
+                int splitSkipped = 0;
+                for (int index = 0; index < 8; index++)
+                {
+                    Assert.That(
+                        OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                            anchor,
+                            startEye,
+                            Quaternion.identity,
+                            splitTotal,
+                            splitEye,
+                            -1,
+                            out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution split),
+                        Is.True);
+                    splitTotal = split.TotalSteps;
+                    splitEye = split.Eye;
+                    splitSkipped += split.SkippedPlateauSteps;
+                }
+
+                Assert.That(splitTotal, Is.EqualTo(combined.TotalSteps));
+                Assert.That(splitEye, Is.EqualTo(combined.Eye));
+                Assert.That(splitSkipped, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public void PerspectiveWheel_ApproachLimitDiscardsOnlyApproachRemainder()
+        {
+            Assert.That(
+                OmniSceneNavigationGestureRouter.ResolveWheelAccumulatorAtApproachLimit(
+                    0.75d, atApproachLimit: true),
+                Is.EqualTo(0d));
+            Assert.That(
+                OmniSceneNavigationGestureRouter.ResolveWheelAccumulatorAtApproachLimit(
+                    -0.75d, atApproachLimit: true),
+                Is.EqualTo(-0.75d));
+            Assert.That(
+                OmniSceneNavigationGestureRouter.ResolveWheelAccumulatorAtApproachLimit(
+                    0.75d, atApproachLimit: false),
+                Is.EqualTo(0.75d));
+        }
+
         [Test]
         public void FocusKeyContract_IsIndependentFromNavigatorOverlayAndRespectsGuiOwnership()
         {

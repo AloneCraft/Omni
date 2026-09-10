@@ -580,7 +580,58 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             newDistance = candidate > effectiveMinimum ? candidate : effectiveMinimum;
+            if (steps != 0 && newDistance == currentDistance)
+            {
+                return TryResolveAdjacentApproachQuantum(
+                    currentDistance, steps, effectiveMinimum, out newDistance);
+            }
+
             return true;
+        }
+
+        /// <summary>
+        /// 指数倍率がQ95.32の同一量子へ丸められたとき、入力方向へ最低1量子進めます。
+        /// </summary>
+        /// <remarks>
+        /// これは極小対象専用の係数ではありません。任意の正のLogical距離に対して、
+        /// 非ゼロ入力が同じ表現可能値へ丸められる場合にだけ適用する離散操作の契約です。
+        /// 接近では下限を越えず、離脱では次の表現可能距離へ進みます。
+        /// </remarks>
+        private static bool TryResolveAdjacentApproachQuantum(
+            in Omni.Logical.Scalar currentDistance,
+            int steps,
+            in Omni.Logical.Scalar minimum,
+            out Omni.Logical.Scalar newDistance)
+        {
+            newDistance = currentDistance;
+            if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    Omni.Logical.Scalar.One,
+                    -Omni.Logical.Precision.FractionalBits,
+                    out Omni.Logical.Scalar quantum))
+            {
+                return false;
+            }
+
+            if (steps > 0)
+            {
+                if (currentDistance <= minimum)
+                {
+                    newDistance = minimum;
+                    return true;
+                }
+
+                if (!Omni.Logical.Scalar.TrySubtract(
+                        currentDistance, quantum, out Omni.Logical.Scalar closer))
+                {
+                    return false;
+                }
+
+                newDistance = closer > minimum ? closer : minimum;
+                return true;
+            }
+
+            return Omni.Logical.Scalar.TryAdd(
+                currentDistance, quantum, out newDistance);
         }
 
         /// <summary>

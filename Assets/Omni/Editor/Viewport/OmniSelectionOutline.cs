@@ -352,14 +352,15 @@ namespace Omni.Editor.Viewport
         // ── 頂点 ──────────────────────────────────────────────────────────
 
         /// <summary>
-        /// メッシュ頂点を「ワープ後のカメラ相対double」へ変換して
+        /// メッシュ頂点を「ワープ後のカメラ相対float」へ変換して
         /// <paramref name="mapped"/>／<paramref name="valid"/> へ詰めます。
         /// </summary>
         /// <remarks>
         /// <para>
-        /// 位置は論理固定小数点の厳密差から、スケールは
-        /// <see cref="Omni.Logical.Transform"/> の論理値から作ります。回転だけは
-        /// <c>transform.rotation</c>（単位クォータニオンなのでfloatで十分）を使います。
+        /// 位置は論理固定小数点の厳密差から、スケールと回転は
+        /// <see cref="Omni.Logical.Transform"/> の論理Basisから作ります。GPU用の
+        /// 仮数・指数packetへ変換してからfloatローカル頂点を掛けるため、表面頂点を
+        /// Q95.32へ再量子化しません。
         /// </para>
         /// <para>
         /// 論理値を持たない通常オブジェクトは、Unity Transformの位置を論理位置へ変換して
@@ -404,7 +405,9 @@ namespace Omni.Editor.Viewport
             mapped.Clear();
             valid.Clear();
             if (localVertices == null ||
-                !pose.TryGetRelative(cameraPosition, out Omni.Logical.Vector3 center))
+                !Omni.Rendering.Radial.DrawTransform.TryCreate(
+                    cameraPosition, in pose,
+                    out Omni.Rendering.Radial.DrawTransform drawTransform))
             {
                 return false;
             }
@@ -412,17 +415,10 @@ namespace Omni.Editor.Viewport
             for (int i = 0; i < localVertices.Length; i++)
             {
                 Vector3 local = localVertices[i];
-                Omni.Logical.Vector3 relative = Omni.Logical.Vector3.Zero;
-                bool relativeOk =
-                    Omni.Logical.Vector3.TryFromFloat3(
+                if (!drawTransform.TryComposeLocalPoint(
                         new float3(local.x, local.y, local.z),
-                        out Omni.Logical.Vector3 localValue) &&
-                    Omni.Logical.Matrix3x3.TryMultiplyVector(
-                        pose.Basis,
-                        localValue,
-                        out Omni.Logical.Vector3 localOffset) &&
-                    Omni.Logical.Vector3.TryAdd(center, localOffset, out relative);
-                if (!relativeOk)
+                        out float3 relativeMantissa,
+                        out float relativeExponent))
                 {
                     mapped.Add(float3.zero);
                     valid.Add(false);
@@ -431,15 +427,18 @@ namespace Omni.Editor.Viewport
 
                 if (!radial)
                 {
-                    bool displayable = relative.TryToFloat3(out float3 displayRelative);
+                    float3 displayRelative =
+                        relativeMantissa * math.exp2(relativeExponent);
+                    bool displayable = math.all(math.isfinite(displayRelative));
                     mapped.Add(displayable ? displayRelative : float3.zero);
                     valid.Add(displayable);
                     continue;
                 }
 
-                // 自己中心の対数表示ではワープ中心＝Scene Viewカメラなので、カメラ相対の
-                // Logical差分をそのままカーブへ渡し、写像後だけfloat描画座標にします。
-                bool mappedOk = curve.TryMap(relative, out float3 warped);
+                // GPU本体と同じ仮数・指数のままRadial写像し、Mesh表面をLogicalの
+                // 最小量子へ丸めません。直径1量子でも半径0.5量子の頂点を保持します。
+                bool mappedOk = curve.TryMapRelativeExponent(
+                    relativeMantissa, relativeExponent, out float3 warped);
                 mapped.Add(mappedOk ? warped : float3.zero);
                 valid.Add(mappedOk);
             }

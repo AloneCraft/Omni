@@ -171,6 +171,56 @@ private Omni.Logical.ScalarField m_FarClip;
         }
 
         /// <summary>
+        /// 仮数と2進指数で表したLogical相対位置を、GPUの
+        /// RadialSampleRelativeExponentと同じ順序で描画位置へ写像します。
+        /// </summary>
+        /// <remarks>
+        /// Meshのローカル頂点をLogical.Vector3へ再量子化せず、選択輪郭・Pickingと
+        /// GPU本体の表面位置を一致させる内部描画境界です。
+        /// </remarks>
+        internal bool TryMapRelativeExponent(
+            in float3 relativeMantissa,
+            float relativeExponent,
+            out float3 mappedPosition)
+        {
+            mappedPosition = float3.zero;
+            if (!IsFinite(relativeMantissa) ||
+                !float.IsFinite(relativeExponent))
+            {
+                return false;
+            }
+
+            float mantissaDistance = math.length(relativeMantissa);
+            if (!IsFinite(mantissaDistance))
+            {
+                return false;
+            }
+
+            if (!(mantissaDistance > 0.0f))
+            {
+                return true;
+            }
+
+            float log2Distance =
+                Log2(mantissaDistance) + relativeExponent;
+            if (!IsFinite(log2Distance) ||
+                !TryMapLog2Distance(log2Distance, out float mappedDistance))
+            {
+                return false;
+            }
+
+            float3 candidate =
+                relativeMantissa * (mappedDistance / mantissaDistance);
+            if (!IsFinite(candidate))
+            {
+                return false;
+            }
+
+            mappedPosition = candidate;
+            return true;
+        }
+
+        /// <summary>
         /// 描画空間の相対位置を、ワープ中心からの論理的な相対位置へ逆写像します。
         /// <see cref="TryMap"/> の逆変換です。
         /// </summary>

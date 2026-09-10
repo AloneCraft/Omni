@@ -1,7 +1,4 @@
 using UnityEngine;
-#if UNITY_EDITOR
-using UnityEditor;
-#endif
 /// <summary>
 /// 具体的なSphere生成コンポーネントが共有するUnityライフサイクルです。
 /// 継承先は非ジェネリックのため、Inspectorには各具体コンポーネント名だけが表示されます。
@@ -13,12 +10,6 @@ public abstract class CreateSphereBehaviour : MonoBehaviour
     protected virtual void OnEnable()
     {
         Regenerate();
-#if UNITY_EDITOR
-        if (!Application.isPlaying)
-        {
-            EditorApplication.delayCall += RegenerateIfAlive;
-        }
-#endif
     }
 
     protected virtual void Start()
@@ -29,25 +20,7 @@ public abstract class CreateSphereBehaviour : MonoBehaviour
         }
     }
 
-#if UNITY_EDITOR
-    protected virtual void OnValidate()
-    {
-        if (!Application.isPlaying)
-        {
-            EditorApplication.delayCall += RegenerateIfAlive;
-        }
-    }
-
-    private void RegenerateIfAlive()
-    {
-        if (this != null)
-        {
-            Regenerate();
-        }
-    }
-#endif
-
-    /// <summary>Inspector変更やシーン読み込み後にSphere列を再同期します。</summary>
+    /// <summary>シーン読み込み、または明示的な生成操作でSphere列を再同期します。</summary>
     protected void Regenerate()
     {
         if (this.TryRegenerateNow(out string reason))
@@ -65,8 +38,8 @@ public abstract class CreateSphereBehaviour : MonoBehaviour
     }
 
     /// <summary>
-    /// Editor移行・テストが、UnityのOnEnable通知タイミングに依存せず現在設定を即時反映します。
-    /// Inspectorボタン用ではなく、再生成の成否を呼び出し側で検証するための入口です。
+    /// Inspectorの生成ボタン、Editor移行、テストが、UnityのOnEnable通知タイミングに
+    /// 依存せず現在設定を明示的に反映するための入口です。
     /// </summary>
     public bool TryRegenerateNow(out string reason)
     {

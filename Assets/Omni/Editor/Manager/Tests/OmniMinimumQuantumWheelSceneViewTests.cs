@@ -191,6 +191,208 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// 最小接近位置で奥へ回した無効なWheel入力が、次の手前1ノッチを
+        /// 打ち消さないことを、保存済み最小量子Sphereへの実SceneViewイベントで確認します。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator MinimumApproachOverflow_RecedesWithTheNextSingleWheelNotch()
+        {
+            Scene previousScene = SceneManager.GetActiveScene();
+            string previousScenePath = previousScene.path;
+            if (previousScene.isDirty &&
+                !string.Equals(previousScenePath, ScenePath, StringComparison.Ordinal))
+            {
+                Assert.Ignore("Minimum-quantum verification requires a clean active scene.");
+            }
+
+            SceneView view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+            Tool previousTool = Tools.current;
+            Quaternion previousRotation = view.rotation;
+            Vector3 previousPivot = view.pivot;
+            float previousSize = view.size;
+            bool previousOrtho = view.orthographic;
+            bool previousMaximized = view.maximized;
+            bool hasPreviousEye =
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    view, out Omni.Logical.Position3 previousEye);
+            UnityEngine.Object[] previousSelection = Selection.objects;
+            float previousApproachRatio = OmniEditorSettings.instance.ApproachStepRatio;
+            bool previousNavigatorVisible =
+                OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(view);
+            bool previousHidden = state.OverlayHidden;
+            bool previousObserver = state.UseGameCameraAsWarpCenter;
+            bool previousComparison = state.ComparisonMode;
+            SceneViewWarpMode previousMode = state.SceneViewMode;
+
+            try
+            {
+                EditorSceneManager.OpenScene(ScenePath);
+                GameObject target = Resources.FindObjectsOfTypeAll<GameObject>()
+                    .FirstOrDefault(candidate =>
+                        candidate.scene.IsValid() &&
+                        string.Equals(candidate.scene.path, ScenePath, StringComparison.Ordinal) &&
+                        string.Equals(candidate.name, TargetName, StringComparison.Ordinal));
+                Assert.That(target, Is.Not.Null, TargetName);
+
+                view = SceneView.lastActiveSceneView;
+                state = OmniViewStateRegistry.GetOrCreate(view);
+                view.Focus();
+                Tools.current = Tool.None;
+                state.OverlayHidden = false;
+                state.SceneViewMode = SceneViewWarpMode.Radial;
+                state.ComparisonMode = false;
+                state.UseGameCameraAsWarpCenter = false;
+                OmniEditorSettings.instance.ApproachStepRatio = 1f / 0.95f;
+                view.orthographic = false;
+                view.LookAtDirect(Vector3.zero, Quaternion.Euler(90f, 0f, 0f), 5f);
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, true);
+                Selection.activeGameObject = target;
+                Assert.That(
+                    OmniApproachDriver.TryResolveNavigationTarget(
+                        target, out OmniNavigationTarget navigationTarget),
+                    Is.True);
+                Assert.That(navigationTarget.Diameter, Is.GreaterThan(Omni.Logical.Scalar.Zero));
+                Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
+                for (int frame = 0; frame < 4; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                Vector2 wheelPoint = new Vector2(
+                    view.camera.pixelWidth * 0.5f,
+                    view.camera.pixelHeight * 0.5f) /
+                    Mathf.Max(0.0001f, EditorGUIUtility.pixelsPerPoint);
+
+                // ScrollWheel deltaの負方向はRouterで正の「接近」段数として解決されます。
+                // 物理操作と同じく別イベントの1ノッチを送り、実Renderer Boundsから解いた
+                // Logical eyeが表現可能な下限へ到達するまで進めます。
+                OmniSceneNavigationGestureRouter.WheelStateSnapshot lowerLimitState = default;
+                bool reachedLogicalEyeLimit = false;
+                for (int index = 0; index < 64; index++)
+                {
+                    SendWheel(view, wheelPoint, -1f);
+                    view.Repaint();
+                    yield return null;
+                    Assert.That(
+                        OmniSceneNavigationGestureRouter.TryGetWheelStateForTesting(
+                            view, out lowerLimitState),
+                        Is.True);
+                    if (lowerLimitState.AtApproachLimit)
+                    {
+                        reachedLogicalEyeLimit = true;
+                        break;
+                    }
+                }
+
+                Assert.That(
+                    reachedLogicalEyeLimit,
+                    Is.True,
+                    "実対象の最終Logical eye下限へ64ノッチ以内に到達すること。");
+                Assert.That(lowerLimitState.Accumulator, Is.EqualTo(0d));
+                Omni.Logical.Position3 minimumEye = lowerLimitState.LastEye;
+                double minimumCurveSteps = lowerLimitState.TotalSteps;
+
+                // 下限後の奥10ノッチは、eyeだけでなく曲線段数と端数にも一切残しません。
+                for (int index = 0; index < 10; index++)
+                {
+                    SendWheel(view, wheelPoint, -1f);
+                    view.Repaint();
+                    yield return null;
+                    Assert.That(
+                        OmniSceneNavigationGestureRouter.TryGetWheelStateForTesting(
+                            view, out OmniSceneNavigationGestureRouter.WheelStateSnapshot overflowState),
+                        Is.True);
+                    Assert.That(overflowState.LastEye, Is.EqualTo(minimumEye));
+                    Assert.That(overflowState.TotalSteps, Is.EqualTo(minimumCurveSteps));
+                    Assert.That(overflowState.Accumulator, Is.EqualTo(0d));
+                    Assert.That(overflowState.AtApproachLimit, Is.True);
+                }
+
+                SendWheel(view, wheelPoint, 1f);
+                view.Repaint();
+                yield return null;
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
+                        view, out Omni.Logical.Position3 receded),
+                    Is.True);
+                Assert.That(receded, Is.Not.EqualTo(minimumEye));
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(
+                        receded, minimumEye, out Omni.Logical.Vector3 oneStepDelta),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Vector3.TryLength(
+                        oneStepDelta, out Omni.Logical.Scalar oneStepLength),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                        Omni.Logical.Scalar.One,
+                        -Omni.Logical.Precision.FractionalBits,
+                        out Omni.Logical.Scalar quantum),
+                    Is.True);
+                Assert.That(
+                    oneStepLength,
+                    Is.GreaterThanOrEqualTo(quantum));
+
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.TryGetWheelStateForTesting(
+                        view, out OmniSceneNavigationGestureRouter.WheelStateSnapshot recededState),
+                    Is.True);
+                Assert.That(recededState.TotalSteps, Is.LessThan(minimumCurveSteps));
+                Assert.That(recededState.AtApproachLimit, Is.False);
+
+                SendWheel(view, wheelPoint, -1f);
+                view.Repaint();
+                yield return null;
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
+                        view, out Omni.Logical.Position3 returnedEye),
+                    Is.True);
+                Assert.That(returnedEye, Is.EqualTo(minimumEye));
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.TryGetWheelStateForTesting(
+                        view, out OmniSceneNavigationGestureRouter.WheelStateSnapshot returnedState),
+                    Is.True);
+                Assert.That(returnedState.AtApproachLimit, Is.True);
+            }
+            finally
+            {
+                OmniSceneNavigationGestureRouter.ResetAll();
+                OmniEditorSettings.instance.ApproachStepRatio = previousApproachRatio;
+                Selection.objects = previousSelection;
+                Tools.current = previousTool;
+                if (view != null)
+                {
+                    state = OmniViewStateRegistry.GetOrCreate(view);
+                    state.OverlayHidden = previousHidden;
+                    state.UseGameCameraAsWarpCenter = previousObserver;
+                    state.ComparisonMode = previousComparison;
+                    state.SceneViewMode = previousMode;
+                    view.orthographic = previousOrtho;
+                    view.LookAtDirect(previousPivot, previousRotation, previousSize);
+                    if (hasPreviousEye)
+                    {
+                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                            view, previousEye, previousRotation);
+                    }
+                    view.maximized = previousMaximized;
+                    OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
+                        view, previousNavigatorVisible);
+                }
+
+                if (!string.IsNullOrEmpty(previousScenePath) &&
+                    !string.Equals(previousScenePath, ScenePath, StringComparison.Ordinal) &&
+                    File.Exists(previousScenePath))
+                {
+                    EditorSceneManager.OpenScene(previousScenePath);
+                }
+            }
+        }
+
         private static void SendWheel(SceneView view, Vector2 point, float deltaY)
         {
             view.SendEvent(new Event

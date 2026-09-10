@@ -99,6 +99,53 @@ namespace Omni.Editor.Manager.Tests
                 objectXFloat + (displayDiameter * 0.5f),
                 Is.EqualTo(objectXFloat - (displayDiameter * 0.5f)));
         }
+
+        /// <summary>
+        /// Q95.32の1～8量子しかない球でも、輪郭頂点がGPU本体と同じ
+        /// mantissa/exponent経路を通ることを固定します。
+        /// </summary>
+        [TestCase("0.00000000023283064365386962890625", "0.0000000004656612873077392578125")]
+        [TestCase("0.0000000004656612873077392578125", "0.000000000931322574615478515625")]
+        [TestCase("0.000000000931322574615478515625", "0.00000000162981450557708740234375")]
+        [TestCase("0.00000000186264514923095703125", "0.00000000302679836750030517578125")]
+        public void MinimumQuantumSphereRadialVertices_MatchGpuMantissaExponentPath(
+            string diameterText,
+            string distanceText)
+        {
+            Omni.Logical.Scalar diameter = Parse(diameterText);
+            Omni.Logical.Scalar distance = Parse(distanceText);
+            Omni.Logical.Position3 objectPosition = new(
+                new Omni.Logical.Vector3(
+                    Omni.Logical.Scalar.Zero,
+                    Omni.Logical.Scalar.Zero,
+                    distance));
+            GameObject target = CreateSphere(objectPosition, diameter);
+            Vector3[] vertices = target.GetComponent<MeshFilter>().sharedMesh.vertices;
+            Omni.Logical.Position3 cameraPosition = Omni.Logical.Position3.Zero;
+            var curve = new RadialSettings(
+                RadialMode.ThresholdLinearLog,
+                RadialSettings.SeamlessRadialScale(10.0f),
+                10.0f,
+                25.0f);
+
+            Assert.That(
+                OmniSelectionOutline.TryFillCameraRelativeVertices(
+                    target, cameraPosition, curve, true,
+                    vertices, m_Mapped, m_Valid),
+                Is.True);
+            Assert.That(
+                Omni.Logical.RenderPose.TryResolve(
+                    target.transform, out Omni.Logical.RenderPose pose),
+                Is.True);
+            Assert.That(
+                Omni.Rendering.Radial.DrawTransform.TryCreate(
+                    cameraPosition, in pose,
+                    out Omni.Rendering.Radial.DrawTransform gpu),
+                Is.True);
+
+            AssertVerticesMatchGpuPacket(vertices, in gpu);
+        }
+
         /// <summary>
         /// far clip plane を大きく超える距離の点でも投影が成功することを固定します。
         /// </summary>
@@ -655,6 +702,40 @@ namespace Omni.Editor.Manager.Tests
             return camera;
         }
 
+        private void AssertVerticesMatchGpuPacket(
+            Vector3[] vertices,
+            in Omni.Rendering.Radial.DrawTransform gpu)
+        {
+            float exponent = Mathf.Max(
+                gpu.RelativePositionExponent, gpu.BasisExponent);
+            float centerShift = Mathf.Pow(2.0f, gpu.RelativePositionExponent - exponent);
+            float localShift = Mathf.Pow(2.0f, gpu.BasisExponent - exponent);
+            float mappedScale = Mathf.Pow(2.0f, exponent + 25.0f);
+            float3 center = new(
+                gpu.RelativePositionMantissa.x,
+                gpu.RelativePositionMantissa.y,
+                gpu.RelativePositionMantissa.z);
+            float3 row0 = new(gpu.BasisRow0.x, gpu.BasisRow0.y, gpu.BasisRow0.z);
+            float3 row1 = new(gpu.BasisRow1.x, gpu.BasisRow1.y, gpu.BasisRow1.z);
+            float3 row2 = new(gpu.BasisRow2.x, gpu.BasisRow2.y, gpu.BasisRow2.z);
+
+            Assert.That(m_Mapped, Has.Count.EqualTo(vertices.Length));
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                float3 local = vertices[i];
+                float3 offset = new(
+                    math.dot(row0, local),
+                    math.dot(row1, local),
+                    math.dot(row2, local));
+                float3 expected =
+                    (center * centerShift + offset * localShift) * mappedScale;
+                Assert.That(m_Valid[i], Is.True, $"頂点{i}が無効です。");
+                Assert.That(m_Mapped[i].x, Is.EqualTo(expected.x).Within(1.0e-6f));
+                Assert.That(m_Mapped[i].y, Is.EqualTo(expected.y).Within(1.0e-6f));
+                Assert.That(m_Mapped[i].z, Is.EqualTo(expected.z).Within(1.0e-6f));
+            }
+        }
+
         private GameObject CreateCube(
             in Omni.Logical.Position3 worldPosition,
             in Omni.Logical.Scalar uniformScale)
@@ -668,6 +749,25 @@ namespace Omni.Editor.Manager.Tests
                     worldPosition,
                     Omni.Logical.Quaternion.Identity,
                     new Omni.Logical.Vector3(uniformScale, uniformScale, uniformScale)),
+                Is.True);
+            return gameObject;
+        }
+
+        private GameObject CreateSphere(
+            in Omni.Logical.Position3 worldPosition,
+            in Omni.Logical.Scalar uniformScale)
+        {
+            GameObject gameObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            gameObject.name = "OmniSelectionOutlineTests Sphere";
+            m_CreatedObjects.Add(gameObject);
+
+            Omni.Logical.Transform logical = gameObject.AddComponent<Omni.Logical.Transform>();
+            Assert.That(
+                logical.SetWorld(
+                    worldPosition,
+                    Omni.Logical.Quaternion.Identity,
+                    new Omni.Logical.Vector3(
+                        uniformScale, uniformScale, uniformScale)),
                 Is.True);
             return gameObject;
         }
