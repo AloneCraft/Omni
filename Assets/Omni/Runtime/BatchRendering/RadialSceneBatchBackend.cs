@@ -35,6 +35,19 @@ namespace Omni.BatchRendering
         Failed = 3,
     }
 
+    /// <summary>camera slotに入っている位置データの座標系です。</summary>
+    internal enum RadialCameraRelativeTransformMode : byte
+    {
+        /// <summary>描画へ公開されていないslotです。</summary>
+        None = 0,
+
+        /// <summary>従来互換の原点基準Logical位置です。</summary>
+        Absolute = 1,
+
+        /// <summary>cameraのLogical描画中心を引いた位置です。</summary>
+        CameraRelative = 2,
+    }
+
     /// <summary>通常Scene内のMeshRendererを所有するScene専用BRG backendです。</summary>
     internal sealed unsafe partial class RadialSceneBatchBackend : IDisposable
     {
@@ -53,6 +66,7 @@ namespace Omni.BatchRendering
         private readonly List<int> m_RadialUploadResidentScratch = new();
         private readonly List<int> m_UploadResidentScratch = new();
         private readonly List<int> m_BasisUploadResidentScratch = new();
+        private readonly List<int> m_CameraRelativeUploadResidentScratch = new();
 
         private BatchRendererGroup m_Group;
         private BatchID m_BatchId;
@@ -62,9 +76,22 @@ namespace Omni.BatchRendering
         private readonly Dictionary<ulong, int> m_CameraPacketSlots = new();
         private readonly long[] m_CameraPacketSlotViewIds =
             new long[RadialSceneBatchGpuLayout.CameraPacketCapacity];
+        private readonly Camera[] m_CameraPacketSlotCameras =
+            new Camera[RadialSceneBatchGpuLayout.CameraPacketCapacity];
+        private readonly Omni.Logical.Position3[] m_CameraPacketLogicalCenters =
+            new Omni.Logical.Position3[RadialSceneBatchGpuLayout.CameraPacketCapacity];
+        private readonly int[] m_CameraRelativeTransformVersions =
+            new int[RadialSceneBatchGpuLayout.CameraPacketCapacity];
+        private readonly RadialCameraRelativeTransformMode[] m_CameraRelativeTransformModes =
+            new RadialCameraRelativeTransformMode[RadialSceneBatchGpuLayout.CameraPacketCapacity];
         private BatchID[] m_CameraBatchIds = Array.Empty<BatchID>();
         private NativeArray<Vector4> m_CameraPacketUpload;
         private int m_CameraPacketOverflowCount;
+        private bool m_CameraRelativeTransferFailureLogged;
+        private int m_CameraRelativeTransformUploadCount;
+        private long m_CameraRelativeTransformUploadBytes;
+        // Logical poseが変わるたびに増やし、camera slotが古い相対位置を公開しないようにします。
+        private int m_LogicalPoseVersion;
         private GraphicsBuffer m_Buffer;
         private TransformAccessArray m_Transforms;
         private RadialSceneBatchGpuLayout m_Layout;
@@ -77,6 +104,10 @@ namespace Omni.BatchRendering
         private NativeArray<float> m_UseRadialTransform;
         private NativeArray<Vector4> m_RadialTransformRelative;
         private NativeArray<Vector4> m_RadialTransformExponents;
+        // metadataはcameraごとにこの配列の別slotを参照します。巨大な絶対座標を
+        // GPUで差し引かず、Logical空間で確定した相対位置だけをここへ入れます。
+        private NativeArray<Vector4> m_CameraRelativeTransformRelative;
+        private NativeArray<Vector4> m_CameraRelativeTransformExponents;
         private NativeArray<Vector4> m_RadialBasisRow0;
         private NativeArray<Vector4> m_RadialBasisRow1;
         private NativeArray<Vector4> m_RadialBasisRow2;
@@ -98,6 +129,8 @@ namespace Omni.BatchRendering
         private MeshRenderer[] m_RendererByResident = Array.Empty<MeshRenderer>();
         private Mesh[] m_MeshByResident = Array.Empty<Mesh>();
         private MeshRenderer[] m_PreciseRendererByResident = Array.Empty<MeshRenderer>();
+        private Omni.Logical.RenderPose[] m_LogicalPoseByResident =
+            Array.Empty<Omni.Logical.RenderPose>();
         private RadialSceneBatchVisibilityRelay[] m_VisibilityRelayByResident =
             Array.Empty<RadialSceneBatchVisibilityRelay>();
         private int[] m_TransformIndexByResident = Array.Empty<int>();
@@ -279,6 +312,83 @@ namespace Omni.BatchRendering
         }
         internal int CameraPacketOverflowCount =>
             Volatile.Read(ref m_CameraPacketOverflowCount);
+        /// <summary>camera別相対位置をGPUへ送った回数です。</summary>
+        internal int CameraRelativeTransformUploadCount =>
+            Volatile.Read(ref m_CameraRelativeTransformUploadCount);
+        /// <summary>camera別相対位置・指数をGPUへ送った累積byte数です。</summary>
+        internal long CameraRelativeTransformUploadBytes =>
+            Interlocked.Read(ref m_CameraRelativeTransformUploadBytes);
+
+        /// <summary>
+        /// camera slotごとにCPUへ保持している相対位置と、実際にGraphicsBufferへ送られた値を返します。
+        /// 通常描画では呼び出さない、巨大座標の位置不連続を切り分けるための診断専用APIです。
+        /// </summary>
+        internal string CameraRelativeTransformDiagnostics
+        {
+            get
+            {
+                if (m_Buffer == null || !m_CameraRelativeTransformRelative.IsCreated ||
+                    !m_CameraRelativeTransformExponents.IsCreated)
+                {
+                    return "Unavailable";
+                }
+
+                var result = new StringBuilder();
+                for (int slot = 1; slot < m_CameraPacketSlotViewIds.Length; slot++)
+                {
+                    long viewId = Volatile.Read(ref m_CameraPacketSlotViewIds[slot]);
+                    if (viewId == 0L)
+                    {
+                        continue;
+                    }
+
+                    int resident = FindNearestCameraRelativeDiagnosticResident(slot);
+                    if (resident <= 0)
+                    {
+                        continue;
+                    }
+
+                    int sourceIndex = checked(slot * m_Layout.InstanceCapacity + resident);
+                    Vector4 cpuRelative = m_CameraRelativeTransformRelative[sourceIndex];
+                    Vector4 cpuExponents = m_CameraRelativeTransformExponents[sourceIndex];
+                    string rendererName = resident < m_RendererByResident.Length &&
+                        m_RendererByResident[resident] != null
+                        ? m_RendererByResident[resident].name
+                        : "<destroyed>";
+                    if (result.Length > 0)
+                    {
+                        result.Append('|');
+                    }
+
+                    result.Append("slot=").Append(slot)
+                        .Append("/view=").Append(unchecked((ulong)viewId))
+                        .Append("/mode=").Append(m_CameraRelativeTransformModes[slot])
+                        .Append("/version=").Append(m_CameraRelativeTransformVersions[slot])
+                        .Append("/resident=").Append(resident)
+                        .Append("/renderer=").Append(rendererName)
+                        .Append("/cpuRelative=").Append(cpuRelative)
+                        .Append("/cpuExponents=").Append(cpuExponents);
+                    try
+                    {
+                        Vector4 gpuRelative = ReadBufferVector4(
+                            m_Layout.GetCameraRelativeTransformRelativeOffset(slot) +
+                            resident * sizeof(float) * 4);
+                        Vector4 gpuExponents = ReadBufferVector4(
+                            m_Layout.GetCameraRelativeTransformExponentsOffset(slot) +
+                            resident * sizeof(float) * 4);
+                        result.Append("/gpuRelative=").Append(gpuRelative)
+                            .Append("/gpuExponents=").Append(gpuExponents);
+                    }
+                    catch (Exception exception)
+                    {
+                        result.Append("/readbackFailed=")
+                            .Append(exception.GetType().Name);
+                    }
+                }
+
+                return result.Length == 0 ? "None" : result.ToString();
+            }
+        }
 
         /// <summary>
         /// camera packet slotとBRG BatchIDの対応を、culling診断と同じ更新境界で
@@ -293,7 +403,11 @@ namespace Omni.BatchRendering
 
                 var result = new StringBuilder();
                 result.Append("slot=0/view=0/batch=")
-                    .Append(m_CameraBatchIds[0].value);
+                    .Append(m_CameraBatchIds[0].value)
+                    .Append("/relativeUploads=")
+                    .Append(CameraRelativeTransformUploadCount)
+                    .Append("/relativeBytes=")
+                    .Append(CameraRelativeTransformUploadBytes);
                 for (int slot = 1; slot < m_CameraPacketSlotViewIds.Length; slot++)
                 {
                     long viewId = Volatile.Read(ref m_CameraPacketSlotViewIds[slot]);
@@ -591,6 +705,8 @@ namespace Omni.BatchRendering
                 return false;
             }
 
+            ReleaseDestroyedCameraPacketSlots();
+
             EntityId cameraId = camera.GetEntityId();
             ulong cameraKey = EntityId.ToULong(cameraId);
             if (cameraKey == 0UL)
@@ -598,7 +714,6 @@ namespace Omni.BatchRendering
                 return false;
             }
 
-            bool added = false;
             BatchID createdBatchId = BatchID.Null;
             int slot;
             if (!m_CameraPacketSlots.TryGetValue(cameraKey, out slot))
@@ -611,11 +726,19 @@ namespace Omni.BatchRendering
                 }
 
                 m_CameraPacketSlots.Add(cameraKey, slot);
-                added = true;
             }
 
             try
             {
+                // view IDを公開する前に、同じcamera slotが読むper-instance位置を
+                // Logical精度で更新します。失敗時はcatchでslotを非公開へ戻すため、
+                // 前回の座標を正しいデータとして描画し続けません。
+                if (!PrepareCameraRelativeTransformData(slot, in packet))
+                {
+                    throw new InvalidOperationException(
+                        "Failed to prepare camera-relative BRG transform data.");
+                }
+
                 m_CameraPacketUpload[0] = packet.State;
                 m_CameraPacketUpload[1] = packet.Curve;
                 m_CameraPacketUpload[2] = packet.EyeRelative;
@@ -645,12 +768,14 @@ namespace Omni.BatchRendering
 
                 // culling callbackがこのcameraのBatchIDを選ぶのは、GPU値のuploadと
                 // metadata登録が完了した後だけです。既存slotの更新時も同じ順序を保ちます。
+                m_CameraPacketSlotCameras[slot] = camera;
                 Volatile.Write(
                     ref m_CameraPacketSlotViewIds[slot],
                     unchecked((long)cameraKey));
+                m_CameraRelativeTransferFailureLogged = false;
                 return true;
             }
-            catch
+            catch (Exception exception)
             {
                 if (createdBatchId != BatchID.Null)
                 {
@@ -658,12 +783,67 @@ namespace Omni.BatchRendering
                     m_CameraBatchIds[slot] = BatchID.Null;
                 }
 
-                if (added)
+                // 既存slotの失敗も含めてview IDを取り下げます。これにより古い
+                // camera-relative領域を継続描画することはありません。
+                m_CameraPacketSlots.Remove(cameraKey);
+                ClearCameraRelativeTransformSlot(slot);
+                m_CameraPacketSlotCameras[slot] = null;
+                Volatile.Write(ref m_CameraPacketSlotViewIds[slot], 0L);
+                if (!m_CameraRelativeTransferFailureLogged)
                 {
-                    m_CameraPacketSlots.Remove(cameraKey);
+                    m_CameraRelativeTransferFailureLogged = true;
+                    Debug.LogError(
+                        "[Omni][Scene BRG] Camera-relative transform transfer failed; " +
+                        "the camera batch was unpublished. " + exception.Message);
                 }
 
                 return false;
+            }
+        }
+
+        private int FindNearestCameraRelativeDiagnosticResident(int cameraPacketSlot)
+        {
+            int nearest = -1;
+            float nearestExponent = float.PositiveInfinity;
+            foreach (Resident resident in m_Residents)
+            {
+                int residentIndex = resident.ResidentIndex;
+                if (residentIndex <= 0 || residentIndex >= m_Layout.InstanceCapacity)
+                {
+                    continue;
+                }
+
+                int sourceIndex = checked(
+                    cameraPacketSlot * m_Layout.InstanceCapacity + residentIndex);
+                float exponent = m_CameraRelativeTransformExponents[sourceIndex].x;
+                if (float.IsFinite(exponent) && exponent < nearestExponent)
+                {
+                    nearestExponent = exponent;
+                    nearest = residentIndex;
+                }
+            }
+
+            return nearest;
+        }
+
+        /// <summary>
+        /// 破棄済みcameraが保持していたslotを回収します。BatchIDはslotごとのmetadataを
+        /// 再利用できるので保持し、次のcameraがGPU領域を完全に更新してから公開します。
+        /// </summary>
+        private void ReleaseDestroyedCameraPacketSlots()
+        {
+            for (int slot = 1; slot < m_CameraPacketSlotCameras.Length; slot++)
+            {
+                if (Volatile.Read(ref m_CameraPacketSlotViewIds[slot]) == 0L ||
+                    m_CameraPacketSlotCameras[slot] != null)
+                {
+                    continue;
+                }
+
+                long cameraKey = Volatile.Read(ref m_CameraPacketSlotViewIds[slot]);
+                m_CameraPacketSlots.Remove(unchecked((ulong)cameraKey));
+                ClearCameraRelativeTransformSlot(slot);
+                Volatile.Write(ref m_CameraPacketSlotViewIds[slot], 0L);
             }
         }
 
@@ -1263,16 +1443,19 @@ namespace Omni.BatchRendering
             public readonly bool Precise;
             public readonly bool CameraFacingLabel;
             public bool UsesRadialPose => Precise || CameraFacingLabel;
+            public readonly Omni.Logical.RenderPose LogicalPose;
             public readonly Omni.Rendering.Radial.DrawTransform RadialTransform;
             public InstanceBuildRecord(
                 MeshRenderer renderer,
                 Mesh mesh,
                 RadialSceneResidentHandle residentHandle,
                 bool precise, bool cameraFacingLabel,
+                in Omni.Logical.RenderPose logicalPose,
                 in Omni.Rendering.Radial.DrawTransform radialTransform)
             {
                 Renderer = renderer; Mesh = mesh; ResidentHandle = residentHandle;
                 Precise = precise; CameraFacingLabel = cameraFacingLabel;
+                LogicalPose = logicalPose;
                 RadialTransform = radialTransform;
             }
         }

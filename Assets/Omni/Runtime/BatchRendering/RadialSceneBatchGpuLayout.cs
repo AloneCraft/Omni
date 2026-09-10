@@ -79,6 +79,8 @@ namespace Omni.BatchRendering
             int radialNormalRow2Offset,
             int radialUseRigidAnchorOffset,
             int radialLabelVisibleOffset,
+            int cameraRelativeTransformRelativeOffset,
+            int cameraRelativeTransformExponentsOffset,
             int cameraPacketOffset,
             int totalByteCount)
         {
@@ -100,6 +102,8 @@ namespace Omni.BatchRendering
             RadialNormalRow2Offset = radialNormalRow2Offset;
             RadialUseRigidAnchorOffset = radialUseRigidAnchorOffset;
             RadialLabelVisibleOffset = radialLabelVisibleOffset;
+            CameraRelativeTransformRelativeOffset = cameraRelativeTransformRelativeOffset;
+            CameraRelativeTransformExponentsOffset = cameraRelativeTransformExponentsOffset;
             CameraPacketOffset = cameraPacketOffset;
             TotalByteCount = totalByteCount;
         }
@@ -158,6 +162,17 @@ namespace Omni.BatchRendering
         /// <summary>LabelVisible配列のbyte offsetです。</summary>
         public int RadialLabelVisibleOffset { get; }
 
+        /// <summary>
+        /// cameraごとに分離したRadialTransformRelative配列のslot 0先頭byte offsetです。
+        /// この領域は巨大な絶対値をGPUで減算せず、Logical中心との差分をCPUで符号化した値を持ちます。
+        /// </summary>
+        public int CameraRelativeTransformRelativeOffset { get; }
+
+        /// <summary>
+        /// cameraごとに分離したRadialTransformExponents配列のslot 0先頭byte offsetです。
+        /// </summary>
+        public int CameraRelativeTransformExponentsOffset { get; }
+
         /// <summary>Raw GraphicsBuffer全体のbyte数です。</summary>
         public int TotalByteCount { get; }
 
@@ -183,7 +198,9 @@ namespace Omni.BatchRendering
             RadialNormalRow1Offset,
             RadialNormalRow2Offset,
             RadialUseRigidAnchorOffset,
-            RadialLabelVisibleOffset
+            RadialLabelVisibleOffset,
+            CameraRelativeTransformRelativeOffset,
+            CameraRelativeTransformExponentsOffset
         };
 
         /// <summary>instance容量から重複しないSoA配置を構築します。</summary>
@@ -213,6 +230,14 @@ namespace Omni.BatchRendering
             int normalRow2 = Allocate(ref cursor, instanceCapacity, Marshal.SizeOf<Vector4>());
             int useRigidAnchor = Allocate(ref cursor, instanceCapacity, sizeof(float));
             int labelVisible = Allocate(ref cursor, instanceCapacity, sizeof(float));
+            int cameraRelativeTransform = Allocate(
+                ref cursor,
+                checked(instanceCapacity * CameraPacketCapacity),
+                Marshal.SizeOf<Vector4>());
+            int cameraRelativeExponents = Allocate(
+                ref cursor,
+                checked(instanceCapacity * CameraPacketCapacity),
+                Marshal.SizeOf<Vector4>());
             int cameraPacketOffset = Align16(cursor);
             int total = checked(cameraPacketOffset +
                 checked(CameraPacketCapacity * CameraPacketByteCount));
@@ -236,6 +261,8 @@ namespace Omni.BatchRendering
                 normalRow2,
                 useRigidAnchor,
                 labelVisible,
+                cameraRelativeTransform,
+                cameraRelativeExponents,
                 cameraPacketOffset,
                 total);
         }
@@ -272,8 +299,10 @@ namespace Omni.BatchRendering
             Write(metadata, ref index, "unity_LightmapST", LightmapScaleOffsetOffset);
             Write(metadata, ref index, "unity_SHCoefficients", SphericalHarmonicsOffset);
             Write(metadata, ref index, "_RadialGlobal_UseRadialTransform", RadialUseTransformOffset);
-            Write(metadata, ref index, "_RadialGlobal_RadialTransformRelative", RadialTransformRelativeOffset);
-            Write(metadata, ref index, "_RadialGlobal_RadialTransformExponents", RadialTransformExponentsOffset);
+            Write(metadata, ref index, "_RadialGlobal_RadialTransformRelative",
+                GetCameraRelativeTransformRelativeOffset(cameraPacketSlot));
+            Write(metadata, ref index, "_RadialGlobal_RadialTransformExponents",
+                GetCameraRelativeTransformExponentsOffset(cameraPacketSlot));
             Write(metadata, ref index, "_RadialGlobal_RadialTransformBasisRow0", RadialBasisRow0Offset);
             Write(metadata, ref index, "_RadialGlobal_RadialTransformBasisRow1", RadialBasisRow1Offset);
             Write(metadata, ref index, "_RadialGlobal_RadialTransformBasisRow2", RadialBasisRow2Offset);
@@ -311,6 +340,22 @@ namespace Omni.BatchRendering
                 cameraPacketSlot * CameraPacketByteCount);
         }
 
+        /// <summary>指定camera slotの相対位置配列先頭byte offsetを返します。</summary>
+        public int GetCameraRelativeTransformRelativeOffset(int cameraPacketSlot)
+        {
+            return GetCameraRelativeTransformOffset(
+                CameraRelativeTransformRelativeOffset,
+                cameraPacketSlot);
+        }
+
+        /// <summary>指定camera slotの相対位置指数配列先頭byte offsetを返します。</summary>
+        public int GetCameraRelativeTransformExponentsOffset(int cameraPacketSlot)
+        {
+            return GetCameraRelativeTransformOffset(
+                CameraRelativeTransformExponentsOffset,
+                cameraPacketSlot);
+        }
+
         /// <summary>配置が有限範囲かつ昇順・16 byte整列かを検証します。</summary>
         public bool Validate(out string reason)
         {
@@ -342,6 +387,19 @@ namespace Omni.BatchRendering
             }
 
             return true;
+        }
+
+        private int GetCameraRelativeTransformOffset(
+            int baseOffset,
+            int cameraPacketSlot)
+        {
+            if (cameraPacketSlot < 0 || cameraPacketSlot >= CameraPacketCapacity)
+            {
+                throw new ArgumentOutOfRangeException(nameof(cameraPacketSlot));
+            }
+
+            return checked(baseOffset +
+                cameraPacketSlot * InstanceCapacity * Marshal.SizeOf<Vector4>());
         }
 
         private static int Allocate(ref int cursor, int count, int elementByteCount)

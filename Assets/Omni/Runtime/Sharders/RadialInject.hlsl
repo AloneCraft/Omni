@@ -287,6 +287,20 @@ void ScaleSpaceRadialCenterRelative(out float3 mantissa, out float exponent)
     float4 center = ScaleSpaceRadialTransformRelativeValue();
     float4 exponents = ScaleSpaceRadialTransformExponentsValue();
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
+    // Scene BRGのcamera別BatchIDは、CPUがLogical精度で
+    // (対象位置 - 描画中心) を確定したinstance領域を参照します。巨大な絶対値を
+    // GPU上で足して引くとfloat仮数が32m単位へ丸められるため、この経路では
+    // CameraOriginRelativeを再加算しません。
+    #if defined(OMNI_BRG_SIDECAR)
+    if (ScaleSpaceRadialUseTransformValue() > 0.5f &&
+        ScaleSpaceRadialCameraStateValue().x > 0.5f &&
+        ScaleSpaceRadialCameraStateValue().w > 0.5f)
+    {
+        mantissa = center.xyz;
+        exponent = exponents.x;
+        return;
+    }
+    #endif
     RadialAddExponentVectors(
         ScaleSpaceRadialCameraOriginRelativeValue().xyz,
         ScaleSpaceRadialCameraOriginRelativeValue().w,

@@ -1,0 +1,88 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 80eba5e4938831747a6b812bb770deec, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Omni.EarthToMoon.EarthToMoonDefinition
+  m_Shots:
+  - Time: 0
+    X: -2000000
+    Y: 1600000
+    Z: -3600000
+    LookX: 0
+    LookY: -1737400
+    LookZ: 0
+    Title: "\u6708\u3068\u3044\u3046\u4E16\u754C"
+    Caption: "\u6708\u306E\u5168\u666F\u304B\u3089\u3001\u4EBA\u9593\u306E\u5927\u304D\u3055\u3078\u3002\u3072\u3068\u3064\u306E\u8AD6\u7406\u7A7A\u9593\u3092\u964D\u308A\u3066\u3044\u304D\u307E\u3059\u3002"
+  - Time: 14
+    X: -220000
+    Y: 260000
+    Z: -400000
+    LookX: 180
+    LookY: 0
+    LookZ: 200
+    Title: "\u5730\u57DF\u3078"
+    Caption: "\u7403\u9762\u306E\u5411\u3053\u3046\u306B\u3001\u3053\u308C\u304B\u3089\u8A2A\u308C\u308B\u5834\u6240\u304C\u3042\u308A\u307E\u3059\u3002"
+  - Time: 28
+    X: -18000
+    Y: 25000
+    Z: -26000
+    LookX: 180
+    LookY: 0
+    LookZ: 200
+    Title: "\u5730\u5F62\u3078\u63A5\u8FD1"
+    Caption: "\u8DDD\u96E2\u306E\u8868\u793A\u3092\u5727\u7E2E\u3057\u3066\u3082\u3001\u8AD6\u7406\u4E0A\u306E\u4F4D\u7F6E\u3068\u5927\u304D\u3055\u306F\u4FDD\u305F\u308C\u3066\u3044\u307E\u3059\u3002"
+  - Time: 41
+    X: -450
+    Y: 650
+    Z: -500
+    LookX: 180
+    LookY: 0
+    LookZ: 200
+    Title: "\u30AF\u30EC\u30FC\u30BF\u30FC"
+    Caption: "\u30AF\u30EC\u30FC\u30BF\u30FC\u3001\u6607\u964D\u65BD\u8A2D\u3001\u305D\u3057\u3066\u6708\u9762\u57FA\u5730\u3002\u3059\u3079\u3066\u540C\u3058\u6708\u306E\u4E0A\u306B\u3042\u308A\u307E\u3059\u3002"
+  - Time: 54
+    X: -55
+    Y: 65
+    Z: -100
+    LookX: 0
+    LookY: 2
+    LookZ: 0
+    Title: "\u65BD\u8A2D\u30B9\u30B1\u30FC\u30EB"
+    Caption: "\u60D1\u661F\u306E\u5927\u304D\u3055\u304B\u3089\u3001\u6570\u5341\u30E1\u30FC\u30C8\u30EB\u306E\u65BD\u8A2D\u3078\u3002"
+  - Time: 67
+    X: -7
+    Y: 3
+    Z: -21
+    LookX: -4.3
+    LookY: 0.2
+    LookZ: -17
+    Title: "\u5CA9\u3068\u30EC\u30B4\u30EA\u30B9"
+    Caption: "2\u30E1\u30FC\u30C8\u30EB\u306E\u5CA9\u300120\u30BB\u30F3\u30C1\u306E\u77F3\u30011\u30E1\u30FC\u30C8\u30EB\u306E\u76EE\u76DB\u308A\u3002"
+  - Time: 75
+    X: -4.2
+    Y: 0.65
+    Z: -18.5
+    LookX: -3.8
+    LookY: 0.1
+    LookZ: -17
+    Title: "\u4EBA\u9593\u30B9\u30B1\u30FC\u30EB\u3078"
+    Caption: "\u8FD1\u3065\u3044\u3066\u3082\u3001\u8AD6\u7406\u5EA7\u6A19\u306E\u7CBE\u5EA6\u306F\u5931\u308F\u308C\u307E\u305B\u3093\u3002"
+  - Time: 85
+    X: -8
+    Y: 3.5
+    Z: -14
+    LookX: 2
+    LookY: 2
+    LookZ: 5
+    Title: "\u6708\u9762\u306B\u5230\u7740"
+    Caption: "\u3053\u3053\u304B\u3089\u306F\u81EA\u7531\u306B\u89B3\u5BDF\u3067\u304D\u307E\u3059\u3002"
+  m_Duration: 85

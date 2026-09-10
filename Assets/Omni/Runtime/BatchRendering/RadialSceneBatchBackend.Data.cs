@@ -149,6 +149,8 @@ namespace Omni.BatchRendering
         /// <summary>Logical対象だけを既存論理姿勢キャッシュから再評価します。</summary>
         private bool UpdateResidents(bool nativeTransformChanged)
         {
+            // camera破棄後に次の描画が来なくても、serviceの更新tickでslot所有権を解放します。
+            ReleaseDestroyedCameraPacketSlots();
             if (nativeTransformChanged)
             {
                 foreach (Resident resident in m_Residents)
@@ -165,6 +167,7 @@ namespace Omni.BatchRendering
                 return true;
             }
 
+            bool logicalPoseChanged = false;
             foreach (int residentIndex in m_DirtyResidents)
             {
                 m_PoseResolutionCount++;
@@ -206,6 +209,11 @@ namespace Omni.BatchRendering
                     return false;
                 }
 
+                // 絶対座標をfloatへ丸める前の正本です。従来の原点基準DrawTransformが
+                // 同じfloat値に丸められた場合でも、この姿勢を基にcamera相対値を更新します。
+                m_LogicalPoseByResident[residentIndex] = pose;
+                logicalPoseChanged = true;
+
                 if (!Omni.Rendering.Radial.DrawTransform.TryCreate(
                         Omni.Logical.Position3.Zero, in pose, out Omni.Rendering.Radial.DrawTransform radial))
                 {
@@ -243,6 +251,15 @@ namespace Omni.BatchRendering
             }
 
             m_DirtyResidents.Clear();
+            if (logicalPoseChanged)
+            {
+                InvalidateCameraRelativeTransformData();
+                if (!RefreshActiveCameraRelativeTransformData())
+                {
+                    return false;
+                }
+            }
+
             return true;
         }
 
@@ -423,6 +440,220 @@ namespace Omni.BatchRendering
             m_RadialNormalRow2[index] = radial.NormalRow2;
         }
 
+        /// <summary>
+        /// 指定camera slotへ、Logical中心との差分を先に計算した位置・指数を保存します。
+        /// Basisと法線は共有配列を使うため、ここでは同じpropertyの位置成分だけをcamera別化します。
+        /// </summary>
+        private void WriteCameraRelativeTransform(
+            int cameraPacketSlot,
+            int resident,
+            in Omni.Rendering.Radial.DrawTransform radial)
+        {
+            int index = checked(cameraPacketSlot * m_Layout.InstanceCapacity + resident);
+            Vector3 relative = radial.RelativePositionMantissa;
+            m_CameraRelativeTransformRelative[index] = new Vector4(
+                relative.x, relative.y, relative.z, 0f);
+            m_CameraRelativeTransformExponents[index] = new Vector4(
+                radial.RelativePositionExponent,
+                radial.BasisExponent,
+                0f,
+                radial.PrecisionGuaranteed ? 1f : 0f);
+        }
+
+        /// <summary>
+        /// camera packetを公開する直前に、そのslot専用の位置データを準備します。
+        /// packetが無効な間はBRGの論理経路を使わないため、古いslot値を描画へ公開しません。
+        /// </summary>
+        private bool PrepareCameraRelativeTransformData(
+            int cameraPacketSlot,
+            in RadialGlobalRenderSystem.SharedCameraPacket packet)
+        {
+            if (!packet.Enabled)
+            {
+                m_CameraRelativeTransformModes[cameraPacketSlot] =
+                    RadialCameraRelativeTransformMode.None;
+                return true;
+            }
+
+            if (packet.UsesCameraRelativeInstanceData)
+            {
+                if (!packet.HasLogicalCenter)
+                {
+                    return false;
+                }
+
+                if (m_CameraRelativeTransformModes[cameraPacketSlot] ==
+                        RadialCameraRelativeTransformMode.CameraRelative &&
+                    m_CameraRelativeTransformVersions[cameraPacketSlot] ==
+                        m_LogicalPoseVersion &&
+                    m_CameraPacketLogicalCenters[cameraPacketSlot].Equals(
+                        packet.LogicalCenter))
+                {
+                    return true;
+                }
+
+                return TryUploadCameraRelativeTransforms(
+                    cameraPacketSlot,
+                    in packet.LogicalCenter);
+            }
+
+            if (m_CameraRelativeTransformModes[cameraPacketSlot] ==
+                    RadialCameraRelativeTransformMode.Absolute &&
+                m_CameraRelativeTransformVersions[cameraPacketSlot] ==
+                    m_LogicalPoseVersion)
+            {
+                return true;
+            }
+
+            return TryUploadAbsoluteTransforms(cameraPacketSlot);
+        }
+
+        /// <summary>
+        /// すでに公開中のcamera slotを、Logical resident変更後に同期します。
+        /// 次のbeginCameraRenderingを待たず、対象移動直後にも前フレームの位置を残しません。
+        /// </summary>
+        private bool RefreshActiveCameraRelativeTransformData()
+        {
+            for (int slot = 1; slot < m_CameraRelativeTransformModes.Length; slot++)
+            {
+                if (System.Threading.Volatile.Read(
+                        ref m_CameraPacketSlotViewIds[slot]) == 0L)
+                {
+                    continue;
+                }
+
+                switch (m_CameraRelativeTransformModes[slot])
+                {
+                    case RadialCameraRelativeTransformMode.CameraRelative:
+                        if (!TryUploadCameraRelativeTransforms(
+                                slot,
+                                in m_CameraPacketLogicalCenters[slot]))
+                        {
+                            return false;
+                        }
+
+                        break;
+                    case RadialCameraRelativeTransformMode.Absolute:
+                        if (!TryUploadAbsoluteTransforms(slot))
+                        {
+                            return false;
+                        }
+
+                        break;
+                }
+            }
+
+            return true;
+        }
+
+        private bool TryUploadCameraRelativeTransforms(
+            int cameraPacketSlot,
+            in Omni.Logical.Position3 logicalCenter)
+        {
+            m_CameraRelativeUploadResidentScratch.Clear();
+            foreach (Resident resident in m_Residents)
+            {
+                int residentIndex = resident.ResidentIndex;
+                if (residentIndex <= 0 || residentIndex >= m_LogicalPoseByResident.Length ||
+                    !Omni.Rendering.Radial.DrawTransform.TryCreate(
+                        logicalCenter,
+                        in m_LogicalPoseByResident[residentIndex],
+                        out Omni.Rendering.Radial.DrawTransform radial))
+                {
+                    return false;
+                }
+
+                WriteCameraRelativeTransform(cameraPacketSlot, residentIndex, in radial);
+                m_CameraRelativeUploadResidentScratch.Add(residentIndex);
+            }
+
+            UploadCameraRelativeTransformRanges(cameraPacketSlot);
+            m_CameraPacketLogicalCenters[cameraPacketSlot] = logicalCenter;
+            m_CameraRelativeTransformVersions[cameraPacketSlot] = m_LogicalPoseVersion;
+            m_CameraRelativeTransformModes[cameraPacketSlot] =
+                RadialCameraRelativeTransformMode.CameraRelative;
+            return true;
+        }
+
+        private bool TryUploadAbsoluteTransforms(int cameraPacketSlot)
+        {
+            m_CameraRelativeUploadResidentScratch.Clear();
+            foreach (Resident resident in m_Residents)
+            {
+                int residentIndex = resident.ResidentIndex;
+                if (residentIndex <= 0 || residentIndex >= m_Layout.InstanceCapacity)
+                {
+                    return false;
+                }
+
+                int destination = checked(
+                    cameraPacketSlot * m_Layout.InstanceCapacity + residentIndex);
+                m_CameraRelativeTransformRelative[destination] =
+                    m_RadialTransformRelative[residentIndex];
+                m_CameraRelativeTransformExponents[destination] =
+                    m_RadialTransformExponents[residentIndex];
+                m_CameraRelativeUploadResidentScratch.Add(residentIndex);
+            }
+
+            UploadCameraRelativeTransformRanges(cameraPacketSlot);
+            m_CameraRelativeTransformVersions[cameraPacketSlot] = m_LogicalPoseVersion;
+            m_CameraRelativeTransformModes[cameraPacketSlot] =
+                RadialCameraRelativeTransformMode.Absolute;
+            return true;
+        }
+
+        private void UploadCameraRelativeTransformRanges(int cameraPacketSlot)
+        {
+            if (m_CameraRelativeUploadResidentScratch.Count == 0)
+            {
+                return;
+            }
+
+            m_CameraRelativeUploadResidentScratch.Sort();
+            UploadCameraRelativeArrayRanges(
+                m_CameraRelativeTransformRelative,
+                m_Layout.GetCameraRelativeTransformRelativeOffset(cameraPacketSlot),
+                cameraPacketSlot,
+                m_CameraRelativeUploadResidentScratch);
+            UploadCameraRelativeArrayRanges(
+                m_CameraRelativeTransformExponents,
+                m_Layout.GetCameraRelativeTransformExponentsOffset(cameraPacketSlot),
+                cameraPacketSlot,
+                m_CameraRelativeUploadResidentScratch);
+            System.Threading.Interlocked.Increment(
+                ref m_CameraRelativeTransformUploadCount);
+            System.Threading.Interlocked.Add(
+                ref m_CameraRelativeTransformUploadBytes,
+                checked((long)m_CameraRelativeUploadResidentScratch.Count *
+                    sizeof(float) * 4 * 2));
+        }
+
+        private void InvalidateCameraRelativeTransformData()
+        {
+            m_LogicalPoseVersion = m_LogicalPoseVersion == int.MaxValue
+                ? 1
+                : m_LogicalPoseVersion + 1;
+        }
+
+        /// <summary>camera破棄または転送失敗後にslotのCPU側所有権を破棄します。</summary>
+        private void ClearCameraRelativeTransformSlot(int cameraPacketSlot)
+        {
+            if (m_CameraRelativeTransformRelative.IsCreated)
+            {
+                int offset = checked(cameraPacketSlot * m_Layout.InstanceCapacity);
+                for (int resident = 0; resident < m_Layout.InstanceCapacity; resident++)
+                {
+                    m_CameraRelativeTransformRelative[offset + resident] = default;
+                    m_CameraRelativeTransformExponents[offset + resident] = default;
+                }
+            }
+
+            m_CameraPacketLogicalCenters[cameraPacketSlot] = default;
+            m_CameraRelativeTransformVersions[cameraPacketSlot] = 0;
+            m_CameraRelativeTransformModes[cameraPacketSlot] =
+                RadialCameraRelativeTransformMode.None;
+        }
+
         private void UploadAllResidentData()
         {
             var zero = new NativeArray<uint>(
@@ -480,6 +711,12 @@ namespace Omni.BatchRendering
             UploadArray(m_UseRadialTransform, m_Layout.RadialUseTransformOffset);
             UploadArray(m_RadialTransformRelative, m_Layout.RadialTransformRelativeOffset);
             UploadArray(m_RadialTransformExponents, m_Layout.RadialTransformExponentsOffset);
+            UploadArray(
+                m_CameraRelativeTransformRelative,
+                m_Layout.CameraRelativeTransformRelativeOffset);
+            UploadArray(
+                m_CameraRelativeTransformExponents,
+                m_Layout.CameraRelativeTransformExponentsOffset);
             UploadArray(m_RadialBasisRow0, m_Layout.RadialBasisRow0Offset);
             UploadArray(m_RadialBasisRow1, m_Layout.RadialBasisRow1Offset);
             UploadArray(m_RadialBasisRow2, m_Layout.RadialBasisRow2Offset);
@@ -576,6 +813,59 @@ namespace Omni.BatchRendering
                 residentCount * wordsPerElement);
         }
 
+        /// <summary>
+        /// camera slot内の連続resident範囲だけを転送します。sourceは全camera分を平坦化した
+        /// 配列なので、source offsetとGPU destination offsetを独立して計算します。
+        /// </summary>
+        private void UploadCameraRelativeArrayRanges(
+            NativeArray<Vector4> source,
+            int byteOffset,
+            int cameraPacketSlot,
+            List<int> sortedResidents)
+        {
+            int rangeStart = sortedResidents[0];
+            int rangeLength = 1;
+            for (int index = 1; index < sortedResidents.Count; index++)
+            {
+                int resident = sortedResidents[index];
+                if (resident == rangeStart + rangeLength)
+                {
+                    rangeLength++;
+                    continue;
+                }
+
+                UploadCameraRelativeArrayRange(
+                    source, byteOffset, cameraPacketSlot, rangeStart, rangeLength);
+                rangeStart = resident;
+                rangeLength = 1;
+            }
+
+            UploadCameraRelativeArrayRange(
+                source, byteOffset, cameraPacketSlot, rangeStart, rangeLength);
+        }
+
+        private void UploadCameraRelativeArrayRange(
+            NativeArray<Vector4> source,
+            int byteOffset,
+            int cameraPacketSlot,
+            int residentStart,
+            int residentCount)
+        {
+            const int elementByteCount = sizeof(float) * 4;
+            const int wordsPerElement = elementByteCount / sizeof(uint);
+            NativeArray<uint> words = source.Reinterpret<uint>(elementByteCount);
+            int sourceWordStart = checked(
+                (cameraPacketSlot * m_Layout.InstanceCapacity + residentStart) *
+                wordsPerElement);
+            int destinationWordStart = checked(
+                byteOffset / sizeof(uint) + residentStart * wordsPerElement);
+            m_Buffer.SetData(
+                words,
+                sourceWordStart,
+                destinationWordStart,
+                residentCount * wordsPerElement);
+        }
+
         private void UploadArray<T>(NativeArray<T> source, int byteOffset) where T : struct
         {
             NativeArray<uint> words = source.Reinterpret<uint>(UnsafeUtility.SizeOf<T>());
@@ -624,13 +914,32 @@ namespace Omni.BatchRendering
             m_CameraBatchIds = Array.Empty<BatchID>();
             m_CameraPacketSlots.Clear();
             Array.Clear(m_CameraPacketSlotViewIds, 0, m_CameraPacketSlotViewIds.Length);
+            Array.Clear(m_CameraPacketSlotCameras, 0, m_CameraPacketSlotCameras.Length);
+            Array.Clear(
+                m_CameraPacketLogicalCenters,
+                0,
+                m_CameraPacketLogicalCenters.Length);
+            Array.Clear(
+                m_CameraRelativeTransformVersions,
+                0,
+                m_CameraRelativeTransformVersions.Length);
+            Array.Clear(
+                m_CameraRelativeTransformModes,
+                0,
+                m_CameraRelativeTransformModes.Length);
             m_CameraPacketOverflowCount = 0;
+            m_CameraRelativeTransferFailureLogged = false;
+            m_CameraRelativeTransformUploadCount = 0;
+            m_CameraRelativeTransformUploadBytes = 0;
+            m_LogicalPoseVersion = 0;
             if (m_Transforms.isCreated) m_Transforms.Dispose();
             DisposeArray(ref m_ObjectToWorld); DisposeArray(ref m_WorldToObject);
             DisposeArray(ref m_PreviousObjectToWorld); DisposeArray(ref m_PreviousWorldToObject);
             DisposeArray(ref m_LightmapScaleOffset); DisposeArray(ref m_SphericalHarmonics);
             DisposeArray(ref m_UseRadialTransform); DisposeArray(ref m_RadialTransformRelative);
             DisposeArray(ref m_RadialTransformExponents); DisposeArray(ref m_RadialBasisRow0);
+            DisposeArray(ref m_CameraRelativeTransformRelative);
+            DisposeArray(ref m_CameraRelativeTransformExponents);
             DisposeArray(ref m_RadialBasisRow1); DisposeArray(ref m_RadialBasisRow2);
             DisposeArray(ref m_RadialNormalRow0); DisposeArray(ref m_RadialNormalRow1);
             DisposeArray(ref m_RadialNormalRow2); DisposeArray(ref m_UseRigidAnchor);
@@ -647,6 +956,7 @@ namespace Omni.BatchRendering
             m_RendererByResident = Array.Empty<MeshRenderer>();
             m_MeshByResident = Array.Empty<Mesh>();
             m_PreciseRendererByResident = Array.Empty<MeshRenderer>();
+            m_LogicalPoseByResident = Array.Empty<Omni.Logical.RenderPose>();
             m_VisibilityRelayByResident =
                 Array.Empty<RadialSceneBatchVisibilityRelay>();
             m_TransformIndexByResident = Array.Empty<int>();

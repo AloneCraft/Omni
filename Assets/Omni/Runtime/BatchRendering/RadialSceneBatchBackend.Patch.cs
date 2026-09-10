@@ -155,6 +155,15 @@ namespace Omni.BatchRendering
                         fullUpload);
                 }
 
+                // 既存camera slotは独立した位置領域を参照します。対象の追加・削除後は
+                // その領域も同じフレーム内に更新して、slot間で旧resident値を混在させません。
+                InvalidateCameraRelativeTransformData();
+                if (!RefreshActiveCameraRelativeTransformData())
+                {
+                    throw new InvalidOperationException(
+                        "Failed to refresh camera-relative BRG transform data after membership patch.");
+                }
+
                 m_ResidentStateIndex.RecordPatch(changedResidentCount);
                 PruneUnusedBatchResources(references);
                 return RadialSceneBatchPatchResult.Applied;
@@ -220,6 +229,8 @@ namespace Omni.BatchRendering
             if (source.UsesRadialPose)
             {
                 WriteRadialTransform(resident, in source.RadialTransform);
+                WriteCameraRelativeTransform(0, resident, in source.RadialTransform);
+                m_LogicalPoseByResident[resident] = source.LogicalPose;
                 m_Residents.Add(new Resident(
                     source.ResidentHandle,
                     renderer));
@@ -375,6 +386,18 @@ namespace Omni.BatchRendering
             m_UseRadialTransform[resident] = default;
             m_RadialTransformRelative[resident] = default;
             m_RadialTransformExponents[resident] = default;
+            if (m_CameraRelativeTransformRelative.IsCreated)
+            {
+                for (int slot = 0;
+                     slot < RadialSceneBatchGpuLayout.CameraPacketCapacity;
+                     slot++)
+                {
+                    int cameraRelativeIndex = checked(
+                        slot * m_Layout.InstanceCapacity + resident);
+                    m_CameraRelativeTransformRelative[cameraRelativeIndex] = default;
+                    m_CameraRelativeTransformExponents[cameraRelativeIndex] = default;
+                }
+            }
             m_RadialBasisRow0[resident] = default;
             m_RadialBasisRow1[resident] = default;
             m_RadialBasisRow2[resident] = default;
@@ -390,6 +413,7 @@ namespace Omni.BatchRendering
             m_TransformChangedResidents[resident] = default;
             m_RendererByResident[resident] = null;
             m_MeshByResident[resident] = null;
+            m_LogicalPoseByResident[resident] = default;
         }
 
         private void SwapBatchSnapshots(
@@ -461,6 +485,16 @@ namespace Omni.BatchRendering
             UploadArrayRanges(
                 m_RadialTransformExponents,
                 m_Layout.RadialTransformExponentsOffset,
+                sortedResidents);
+            UploadCameraRelativeArrayRanges(
+                m_CameraRelativeTransformRelative,
+                m_Layout.GetCameraRelativeTransformRelativeOffset(0),
+                0,
+                sortedResidents);
+            UploadCameraRelativeArrayRanges(
+                m_CameraRelativeTransformExponents,
+                m_Layout.GetCameraRelativeTransformExponentsOffset(0),
+                0,
                 sortedResidents);
             UploadArrayRanges(
                 m_RadialBasisRow0,

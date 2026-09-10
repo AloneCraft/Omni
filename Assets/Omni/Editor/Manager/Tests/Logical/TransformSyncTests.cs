@@ -112,6 +112,45 @@ namespace Omni.Logical
         }
 
         [Test]
+        public void RadialCameraOutsidePhysicalSafety_SmallRotationUpdatesEverySync()
+        {
+            // 月距離でnative位置が原点proxyになっていても、0.01度の回転差を省略してはいけません。
+            // UnityのQuaternion == / != は近似比較なので、ここで使うと数フレーム止まってから視線が跳びます。
+            m_Target = new GameObject("Radial camera exact rotation proxy");
+            m_Target.AddComponent<Camera>();
+            m_Target.AddComponent<RadialCamera>();
+            Omni.Logical.Transform logical = m_Target.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition = Vector("384400000", "0", "0");
+            logical.LocalRotation = Omni.Logical.Quaternion.Identity;
+            logical.SyncUnityTransform();
+
+            global::UnityEngine.Quaternion expected =
+                global::UnityEngine.Quaternion.Euler(0.0f, 0.01f, 0.0f);
+            Assert.That(Omni.Logical.Quaternion.TryFromFloat4(
+                expected.x,
+                expected.y,
+                expected.z,
+                expected.w,
+                out Omni.Logical.Quaternion smallRotation), Is.True);
+
+            logical.LocalRotation = smallRotation;
+            logical.SyncUnityTransform();
+
+            Assert.That(m_Target.transform.localPosition,
+                Is.EqualTo(global::UnityEngine.Vector3.zero),
+                "Radial Cameraは巨大論理位置をnative Cameraへ渡してはいけません。");
+            Assert.That(m_Target.transform.localRotation.x,
+                Is.EqualTo(expected.x).Within(1.0e-7f));
+            Assert.That(m_Target.transform.localRotation.y,
+                Is.EqualTo(expected.y).Within(1.0e-7f),
+                "近似Quaternion比較で0.01度の回転同期を省略してはいけません。");
+            Assert.That(m_Target.transform.localRotation.z,
+                Is.EqualTo(expected.z).Within(1.0e-7f));
+            Assert.That(m_Target.transform.localRotation.w,
+                Is.EqualTo(expected.w).Within(1.0e-7f));
+        }
+
+        [Test]
         public void RepeatedProxyPoseSync_InvalidatesTargetCacheOnlyOnClassificationTransition()
         {
             m_Target = new GameObject("Stable logical proxy classification");

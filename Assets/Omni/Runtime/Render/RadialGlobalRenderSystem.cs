@@ -195,16 +195,39 @@ namespace Omni
             internal readonly Vector4 ViewRow0;
             internal readonly Vector4 ViewRow1;
             internal readonly Vector4 ViewRow2;
+            // GPU用に符号化したOriginRelativeから復元せず、BRGがLogical空間で
+            // instance相対位置を作るための正本を保持します。
+            internal readonly Omni.Logical.Position3 LogicalCenter;
+            internal readonly bool HasLogicalCenter;
 
             internal SharedCameraPacket(
                 bool enabled, bool labelVisible,
                 in WarpParameters parameters, in Vector4 originRelative)
+                : this(
+                    enabled,
+                    labelVisible,
+                    usesCameraRelativeInstanceData: false,
+                    hasLogicalCenter: false,
+                    in Omni.Logical.Position3.Zero,
+                    in parameters,
+                    in originRelative)
+            {
+            }
+
+            internal SharedCameraPacket(
+                bool enabled,
+                bool labelVisible,
+                bool usesCameraRelativeInstanceData,
+                bool hasLogicalCenter,
+                in Omni.Logical.Position3 logicalCenter,
+                in WarpParameters parameters,
+                in Vector4 originRelative)
             {
                 this.State = new Vector4(
                     enabled ? 1.0f : 0.0f,
                     labelVisible ? 1.0f : 0.0f,
                     parameters.EyeRelative.w,
-                    0.0f);
+                    usesCameraRelativeInstanceData ? 1.0f : 0.0f);
                 this.Curve = new Vector4(
                     parameters.RadialScale, parameters.Mode,
                     parameters.LinearRadius, parameters.Log2ViewScale);
@@ -215,9 +238,12 @@ namespace Omni
                 this.ViewRow0 = parameters.ViewRow0;
                 this.ViewRow1 = parameters.ViewRow1;
                 this.ViewRow2 = parameters.ViewRow2;
+                this.LogicalCenter = logicalCenter;
+                this.HasLogicalCenter = hasLogicalCenter;
             }
 
             internal bool Enabled => this.State.x > 0.5f;
+            internal bool UsesCameraRelativeInstanceData => this.State.w > 0.5f;
 
             public bool Equals(SharedCameraPacket other) =>
                 this.State.Equals(other.State) && this.Curve.Equals(other.Curve) &&
@@ -225,14 +251,25 @@ namespace Omni
                 this.OriginRelative.Equals(other.OriginRelative) &&
                 this.ViewRow0.Equals(other.ViewRow0) &&
                 this.ViewRow1.Equals(other.ViewRow1) &&
-                this.ViewRow2.Equals(other.ViewRow2);
+                this.ViewRow2.Equals(other.ViewRow2) &&
+                this.LogicalCenter.Equals(other.LogicalCenter) &&
+                this.HasLogicalCenter == other.HasLogicalCenter;
 
             public override bool Equals(object obj) =>
                 obj is SharedCameraPacket other && this.Equals(other);
 
             public override int GetHashCode() => HashCode.Combine(
-                this.State, this.Curve, this.EyeRelative, this.OriginRelative,
-                this.ViewRow0, this.ViewRow1, this.ViewRow2);
+                HashCode.Combine(
+                    this.State,
+                    this.Curve,
+                    this.EyeRelative,
+                    this.OriginRelative),
+                HashCode.Combine(
+                    this.ViewRow0,
+                    this.ViewRow1,
+                    this.ViewRow2,
+                    this.LogicalCenter),
+                this.HasLogicalCenter);
         }
         private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
 
@@ -4095,6 +4132,14 @@ namespace Omni
             UnityEngine.Object context, CompatibilityWarningKind warningKind)
         {
             // 個体は診断用に記録しますが、Console出力は種類ごとの最初の1件だけにします。
+            // Asset ImportやRadial生成の途中ではMaterial/Shader参照が一時的にnullまたは
+            // 未対応へ見えることがあります。この時点でonce-only状態を消費すると、生成完了後の
+            // 再評価を妨げるため、記録する前に延期します。描画のfail-safe非表示は維持します。
+            if (RadialMaterialPreparationState.IsPending)
+            {
+                return;
+            }
+
             // 大規模Sceneで対象ごとにstack traceを作ると初回Repaintが分単位で停止するためです。
             if (context == null)
             {
@@ -4114,6 +4159,15 @@ namespace Omni
                 OmniPerformanceMarkers.NoteRadialCompatibilityWarningCallback();
                 Debug.LogFormat(LogType.Warning,LogOption.NoStacktrace,context,"{0}",message);
             }
+        }
+
+        /// <summary>非Radial Rendererの一度限り診断をテストから発行します。</summary>
+        internal static void WarnNonRadialRendererCompatibilityForTests(
+            Renderer renderer)
+        {
+            WarnCompatibilityOnce(
+                renderer,
+                CompatibilityWarningKind.NonRadialRendererHidden);
         }
 
         private static string BuildCompatibilityWarningMessage(
@@ -5292,17 +5346,21 @@ namespace Omni
             out SharedCameraPacket packet)
         {
             Vector4 originRelative = Vector4.zero;
+            Omni.Logical.Position3 logicalCenter = Omni.Logical.Position3.Zero;
+            bool hasLogicalCenter = false;
+            bool hasAdditionalTargets =
+                AdditionalSharedCameraPacketTargetProvider?.Invoke() ?? false;
             bool enabled = !identity && hasCameraRelativeFrame &&
                 (s_FastUnityTransformTargets.Count > 0 ||
-                 s_SharedUnityTransformBoundsTargets.Count > 0 ||
-                 (AdditionalSharedCameraPacketTargetProvider?.Invoke() ?? false));
+                  s_SharedUnityTransformBoundsTargets.Count > 0 ||
+                  hasAdditionalTargets);
             if (enabled)
             {
                 Vector3 originMantissa = Vector3.zero;
                 float originExponent = 0.0f;
-                enabled = TryResolveWarpCenter(
-                        camera, in source, in logicalContext,
-                        out Omni.Logical.Position3 logicalCenter) &&
+                hasLogicalCenter = TryResolveWarpCenter(
+                    camera, in source, in logicalContext, out logicalCenter);
+                enabled = hasLogicalCenter &&
                     Omni.Logical.Position3.TryDifference(
                         Omni.Logical.Position3.Zero, logicalCenter,
                         out Omni.Logical.Vector3 originToCenter) &&
@@ -5318,7 +5376,13 @@ namespace Omni
             }
 
             packet = new SharedCameraPacket(
-                enabled, labelVisible, in parameters, in originRelative);
+                enabled,
+                labelVisible,
+                enabled && hasAdditionalTargets,
+                hasLogicalCenter,
+                in logicalCenter,
+                in parameters,
+                in originRelative);
             return enabled;
         }
 

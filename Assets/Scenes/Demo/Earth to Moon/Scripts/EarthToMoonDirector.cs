@@ -1,0 +1,133 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Playables;
+using L=Omni.Logical;
+using V=UnityEngine.Vector3;
+using Q=UnityEngine.Quaternion;
+
+namespace Omni.EarthToMoon{
+    /// <summary>EarthToMoon の Demo Director。Timelineと自由入力の書き込みを排他にし、月側Quality Gateを再生します。</summary>
+    [ExecuteAlways]
+    public sealed class EarthToMoonDirector:MonoBehaviour{
+        [SerializeField]private EarthToMoonDefinition m_Definition;
+        [SerializeField]private PlayableDirector m_Timeline;
+        [SerializeField]private L.BakePlaybackController m_BakeControl;
+        [SerializeField]private L.Transform m_CameraPose;
+        [SerializeField]private Camera m_Camera;
+        [SerializeField]private AudioSource m_Ambience;
+        private bool m_Free,m_Transit;
+        private float m_Speed=3,m_TransitTime;
+        private L.Vector3 m_TransitStart;
+        private int m_SavedVSync,m_SavedFrameRate;
+        public bool Free=>this.m_Free;
+        public bool Transit=>this.m_Transit;
+        public float Speed=>this.m_Speed;
+        public double TimeSeconds=>this.m_Timeline.time;
+        public double Duration=>this.m_Definition.Duration;
+        public EarthToMoonDefinition Definition=>this.m_Definition;
+        public L.Transform CameraPose=>this.m_CameraPose;
+        public Camera RenderCamera=>this.m_Camera;
+        public PlayableDirector Timeline=>this.m_Timeline;
+        public bool Playing=>this.m_Timeline.state==PlayState.Playing;
+
+        /// <summary>Builderが同じSceneの参照を設定します。</summary>
+        public void Configure(EarthToMoonDefinition definition,PlayableDirector timeline,L.BakePlaybackController control,L.Transform pose,Camera camera,AudioSource ambience){
+            this.m_Definition=definition;this.m_Timeline=timeline;this.m_BakeControl=control;this.m_CameraPose=pose;this.m_Camera=camera;this.m_Ambience=ambience;
+        }
+        private void Start(){
+            if(!Application.isPlaying){return;}
+            this.m_SavedVSync=QualitySettings.vSyncCount;this.m_SavedFrameRate=Application.targetFrameRate;
+            QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;
+            this.Replay();
+        }
+        private void OnDisable(){
+            if(Application.isPlaying){QualitySettings.vSyncCount=this.m_SavedVSync;Application.targetFrameRate=this.m_SavedFrameRate;}
+        }
+        private void Update(){
+            if(!Application.isPlaying||this.m_Timeline==null){return;}
+            Keyboard k=Keyboard.current;
+            if(k!=null){
+                if(k.escapeKey.wasPressedThisFrame){Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
+                if(k.fKey.wasPressedThisFrame){this.EnterFree();}
+                if(k.rKey.wasPressedThisFrame){this.Replay();}
+                if(k.hKey.wasPressedThisFrame){this.ReturnToFacility();}
+                if(k.spaceKey.wasPressedThisFrame&&!this.m_Free){this.TogglePause();}
+            }
+            if(this.m_Transit){this.UpdateTransit();}
+            else if(this.m_Free){this.UpdateFree();}
+            else if(this.TimeSeconds>=this.Duration-0.02){this.EnterFree();}
+        }
+        /// <summary>月全景から85秒区間を再生します。明示的な再開操作のみ開始地点へ再配置します。</summary>
+        public void Replay(){this.Seek(0);this.m_Timeline.Play();if(this.m_Ambience!=null&&!this.m_Ambience.isPlaying){this.m_Ambience.Play();}}
+        public void TogglePause(){if(this.Playing){this.m_Timeline.Pause();}else{this.m_Timeline.Play();}}
+        public void Seek(double seconds){
+            this.m_Free=false;this.m_Transit=false;this.m_BakeControl.ExternalOverride=L.PoseBakeRejection.None;
+            this.m_Timeline.Pause();this.m_Timeline.time=System.Math.Clamp(seconds,0,this.Duration-0.001);this.m_Timeline.Evaluate();
+            this.ApplyTimelineFallbackWhenBakeUnavailable();
+        }
+        private void LateUpdate(){
+            if(!Application.isPlaying||this.m_Timeline==null||this.m_Free||this.m_Transit){return;}
+            this.ApplyTimelineFallbackWhenBakeUnavailable();
+        }
+        /// <summary>PoseBakeが対象を解決できない間だけ、同一のLogical経路を連続評価して姿勢を維持します。</summary>
+        private void ApplyTimelineFallbackWhenBakeUnavailable(){
+            if(this.m_Definition==null||this.m_CameraPose==null||this.m_Timeline==null||
+               (this.m_BakeControl!=null&&this.m_BakeControl.AllChannelsApplied)){return;}
+            this.m_Definition.Sample(this.m_Timeline.time,out L.Position3 position,out L.Quaternion rotation);
+            this.WritePose(position.Value,rotation);
+        }        public void EnterFree(){
+            this.m_Timeline.Pause();this.m_BakeControl.ExternalOverride=L.PoseBakeRejection.UserCameraOverride;
+            this.m_Transit=false;this.m_Free=true;
+        }
+        public void ReturnToFacility(){this.Seek(this.Duration-0.001);this.EnterFree();this.m_Speed=3;}
+        public double Altitude=>EarthToMoonMath.Length(EarthToMoonMath.Subtract(this.m_CameraPose.LocalPosition,EarthToMoonMath.MoonCenter))-EarthToMoonMath.Read(EarthToMoonMath.MoonRadius);
+        public double DistanceFromEarth=>EarthToMoonMath.Length(this.m_CameraPose.LocalPosition);
+
+        /// <summary>同じLogical World内の地球近傍から月全景まで30秒で移動する、段階Aの独立確認です。</summary>
+        public void StartDistanceProof(){
+            this.EnterFree();this.m_Free=false;this.m_Transit=true;this.m_TransitTime=0;
+            this.m_TransitStart=EarthToMoonMath.Local(-12000000,10000000,-10000000);
+        }
+        private void UpdateTransit(){
+            this.m_TransitTime+=UnityEngine.Time.unscaledDeltaTime;
+            float t=Mathf.Clamp01(this.m_TransitTime/30f);double e=t*t*t*(t*(t*6-15)+10);
+            this.m_Definition.Sample(0,out L.Position3 end,out L.Quaternion rotation);
+            L.Vector3 p=EarthToMoonMath.Lerp(this.m_TransitStart,end.Value,EarthToMoonMath.Number(e));
+            this.WritePose(p,EarthToMoonMath.Look(EarthToMoonMath.Subtract(EarthToMoonMath.MoonCenter,p)));
+            if(t>=1){this.Replay();}
+        }
+        private void UpdateFree(){
+            Mouse m=Mouse.current;Keyboard k=Keyboard.current;if(m==null||k==null){return;}
+            if(Mathf.Abs(m.scroll.ReadValue().y)>0){this.m_Speed=Mathf.Clamp(this.m_Speed*Mathf.Pow(1.65f,Mathf.Sign(m.scroll.ReadValue().y)),0.02f,10000000f);}
+            Q rotation=EarthToMoonMath.UnityRotation(this.m_CameraPose.LocalRotation);
+            if(m.rightButton.isPressed){
+                Vector2 delta=m.delta.ReadValue();
+                rotation=Q.AngleAxis(delta.x*0.12f,V.up)*rotation*Q.AngleAxis(-delta.y*0.12f,V.right);
+            }
+            V input=V.zero;
+            if(k.wKey.isPressed){input.z+=1;}if(k.sKey.isPressed){input.z-=1;}
+            if(k.aKey.isPressed){input.x-=1;}if(k.dKey.isPressed){input.x+=1;}
+            if(k.qKey.isPressed){input.y-=1;}if(k.eKey.isPressed){input.y+=1;}
+            float boost=1;if(k.leftShiftKey.isPressed){boost=8;}
+            V direction=rotation*input.normalized;
+            L.Vector3 step=EarthToMoonMath.Scale(EarthToMoonMath.Local(direction.x,direction.y,direction.z),EarthToMoonMath.Number(this.m_Speed*boost*UnityEngine.Time.unscaledDeltaTime));
+            L.Vector3 p=EarthToMoonMath.Add(this.m_CameraPose.LocalPosition,step);
+            p=KeepOutside(p,EarthToMoonMath.MoonCenter,EarthToMoonMath.MoonRadius,true);
+            p=KeepOutside(p,L.Vector3.Zero,EarthToMoonMath.EarthRadius,false);
+            this.WritePose(p,EarthToMoonMath.Rotation(rotation));
+        }
+        private static L.Vector3 KeepOutside(L.Vector3 p,L.Vector3 center,L.Scalar radius,bool moon){
+            L.Vector3 delta=EarthToMoonMath.Subtract(p,center);double length=EarthToMoonMath.Length(delta);
+            double minimum=EarthToMoonMath.Read(radius)+0.25;
+            if(moon){
+                double x=EarthToMoonMath.Read(delta.X),z=EarthToMoonMath.Read(delta.Z);
+                if(EarthToMoonMath.Read(delta.Y)>0&&Math.Abs(x)<2500&&Math.Abs(z)<2500){minimum+=Math.Max(0,EarthToMoonMath.TerrainHeight(x,z))+0.2;}
+            }
+            if(length>=minimum){return p;}
+            if(!L.Vector3.TryNormalize(delta,out L.Vector3 normal)){normal=EarthToMoonMath.Local(0,1,0);}
+            return EarthToMoonMath.Add(center,EarthToMoonMath.Scale(normal,EarthToMoonMath.Number(minimum)));
+        }
+        private void WritePose(L.Vector3 p,L.Quaternion q){this.m_CameraPose.LocalPosition=p;this.m_CameraPose.LocalRotation=q;this.m_CameraPose.SyncUnityTransform();}
+    }
+}

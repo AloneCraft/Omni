@@ -733,9 +733,11 @@ namespace Omni.Logical
             // 値が既に一致していれば書きません。Transformはネイティブオブジェクトなので、
             // 同じ値を書いてもシーンがdirtyになります。OnValidateとOnEnableはUndo/Redoの直後にも
             // 呼ばれるため、無条件に書くとUndoがせっかく戻した未保存フラグを立て直してしまいます。
-            if (transform.localPosition != localPosition ||
-                transform.localRotation != localRotation ||
-                transform.localScale != localScale)
+            if (!HasExactUnityLocalPose(
+                    transform,
+                    localPosition,
+                    localRotation,
+                    localScale))
             {
                 transform.SetLocalPositionAndRotation(localPosition, localRotation);
                 transform.localScale = localScale;
@@ -863,9 +865,11 @@ namespace Omni.Logical
                 return;
             }
 
-            if (transform.localPosition != m_LastWrittenPosition ||
-                transform.localRotation != m_LastWrittenRotation ||
-                transform.localScale != m_LastWrittenScale)
+            if (!HasExactUnityLocalPose(
+                    transform,
+                    m_LastWrittenPosition,
+                    m_LastWrittenRotation,
+                    m_LastWrittenScale))
             {
                 m_OtherWriterWarningShown = true;
                 Debug.LogError(
@@ -1787,6 +1791,28 @@ namespace Omni.Logical
             return true;
         }
 
+        /// <summary>
+        /// Unityの近似Quaternion比較を使わず、Transformに保持されるfloat成分が完全に一致するかを判定します。
+        /// 原点proxyのRadial Cameraでは位置とScaleが常に同じため、微小な回転差でも書き込みを省略すると
+        /// 視線が数フレーム停止してから跳躍します。この境界では描画姿勢を毎フレーム正確に反映します。
+        /// </summary>
+        private static bool HasExactUnityLocalPose(
+            global::UnityEngine.Transform target,
+            global::UnityEngine.Vector3 position,
+            global::UnityEngine.Quaternion rotation,
+            global::UnityEngine.Vector3 scale)
+        {
+            return target.localPosition.x == position.x &&
+                target.localPosition.y == position.y &&
+                target.localPosition.z == position.z &&
+                target.localRotation.x == rotation.x &&
+                target.localRotation.y == rotation.y &&
+                target.localRotation.z == rotation.z &&
+                target.localRotation.w == rotation.w &&
+                target.localScale.x == scale.x &&
+                target.localScale.y == scale.y &&
+                target.localScale.z == scale.z;
+        }
         private static bool IsFinite(global::UnityEngine.Vector3 value)
         {
             return
@@ -1811,9 +1837,11 @@ namespace Omni.Logical
                 return;
             }
 
-            if (transform.localPosition == m_LastWrittenPosition &&
-                transform.localRotation == m_LastWrittenRotation &&
-                transform.localScale == m_LastWrittenScale)
+            if (HasExactUnityLocalPose(
+                    transform,
+                    m_LastWrittenPosition,
+                    m_LastWrittenRotation,
+                    m_LastWrittenScale))
             {
                 return;
             }

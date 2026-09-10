@@ -157,6 +157,7 @@ namespace Omni.BatchRendering
 
                 instances.Add(new InstanceBuildRecord(
                     renderer, mesh, residentHandle, precise, cameraFacingLabel,
+                    in pose,
                     in radialTransform));
                 for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
                 {
@@ -206,6 +207,12 @@ namespace Omni.BatchRendering
             m_UseRadialTransform = NewArray<float>(capacity);
             m_RadialTransformRelative = NewArray<Vector4>(capacity);
             m_RadialTransformExponents = NewArray<Vector4>(capacity);
+            int cameraRelativeCapacity = checked(
+                capacity * RadialSceneBatchGpuLayout.CameraPacketCapacity);
+            m_CameraRelativeTransformRelative =
+                NewArray<Vector4>(cameraRelativeCapacity);
+            m_CameraRelativeTransformExponents =
+                NewArray<Vector4>(cameraRelativeCapacity);
             m_RadialBasisRow0 = NewArray<Vector4>(capacity);
             m_RadialBasisRow1 = NewArray<Vector4>(capacity);
             m_RadialBasisRow2 = NewArray<Vector4>(capacity);
@@ -239,9 +246,13 @@ namespace Omni.BatchRendering
             m_BasisUploadResidentScratch.Capacity = Math.Max(
                 m_BasisUploadResidentScratch.Capacity,
                 instances.Count);
+            m_CameraRelativeUploadResidentScratch.Capacity = Math.Max(
+                m_CameraRelativeUploadResidentScratch.Capacity,
+                instances.Count);
             m_RendererByResident = new MeshRenderer[capacity];
             m_MeshByResident = new Mesh[capacity];
             m_PreciseRendererByResident = new MeshRenderer[capacity];
+            m_LogicalPoseByResident = new Omni.Logical.RenderPose[capacity];
             m_VisibilityRelayByResident =
                 new RadialSceneBatchVisibilityRelay[capacity];
             m_TransformIndexByResident = new int[capacity];
@@ -281,6 +292,11 @@ namespace Omni.BatchRendering
                 if (source.UsesRadialPose)
                 {
                     WriteRadialTransform(resident, in source.RadialTransform);
+                    WriteCameraRelativeTransform(
+                        0,
+                        resident,
+                        in source.RadialTransform);
+                    m_LogicalPoseByResident[resident] = source.LogicalPose;
                     m_Residents.Add(new Resident(
                         source.ResidentHandle,
                         source.Renderer));
@@ -295,6 +311,7 @@ namespace Omni.BatchRendering
             }
 
             m_Transforms = new TransformAccessArray(transforms);
+            m_LogicalPoseVersion = 1;
         }
 
         /// <summary>

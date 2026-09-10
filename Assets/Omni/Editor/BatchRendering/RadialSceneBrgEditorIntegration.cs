@@ -30,6 +30,7 @@ namespace Omni.Editor.BatchRendering
         private static bool s_FullRebuildQueued;
         private static bool s_IsGeneratingSidecars;
 
+        private static IDisposable s_MaterialPreparationScope;
         /// <summary>
         /// 自分の <c>AssetDatabase.SaveAssets/Refresh</c> が起こす
         /// <see cref="EditorApplication.projectChanged"/> を握り潰すための残り回数です。
@@ -103,7 +104,10 @@ namespace Omni.Editor.BatchRendering
         [MenuItem("Omni/Batch Rendering/Generate Scene BRG Sidecars")]
         public static void GenerateSidecars()
         {
-            RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
+            using (IDisposable materialPreparation =
+                   RadialMaterialPreparationState.Begin())
+            {
+                RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
             EnsureFolder("Assets/Omni/Generated", "BRG");
             EnsureFolder(GeneratedRoot, "Materials");
             EnsureFolder(GeneratedRoot, "Shaders");
@@ -127,6 +131,14 @@ namespace Omni.Editor.BatchRendering
             }
 
             var entries = new List<RadialBrgMaterialManifestEntry>(sources.Count);
+            if (!TryEnsureRadialMaterialBases(
+                    sources,
+                    out _,
+                    out string radialPreparationReason))
+            {
+                throw new BuildFailedException(radialPreparationReason);
+            }
+
             var requiredGeneratedShaders =
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (Material source in sources)
@@ -176,7 +188,8 @@ namespace Omni.Editor.BatchRendering
             EditorUtility.SetDirty(manifest);
             AssetDatabase.SaveAssets();
             RadialSceneBatchRendererService.SetEditorManifest(manifest);
-            Debug.Log($"[Omni][Scene BRG] Generated {entries.Count} material sidecars.");
+                Debug.Log($"[Omni][Scene BRG] Generated {entries.Count} material sidecars.");
+            }
         }
 
         /// <summary>
@@ -185,7 +198,10 @@ namespace Omni.Editor.BatchRendering
         /// </summary>
         public static string PrepareLoadedSceneSidecarsForAutomation()
         {
-            RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
+            using (IDisposable materialPreparation =
+                   RadialMaterialPreparationState.Begin())
+            {
+                RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
             if (!TryEnsureLoadedSceneSidecars(
                     forceReconcile: true,
                     out RadialBrgMaterialManifest manifest,
@@ -201,7 +217,8 @@ namespace Omni.Editor.BatchRendering
             RadialSceneBatchRendererService.ProcessPendingChanges();
             return $"Loaded Scene BRG sidecars ready: changed={changed}, " +
                    $"state={RadialSceneBatchRendererService.BackendState}, " +
-                   $"residents={RadialSceneBatchRendererService.ResidentInstanceCount}.";
+                       $"residents={RadialSceneBatchRendererService.ResidentInstanceCount}.";
+            }
         }
 
         private static RadialBrgMaterialManifest LoadEditorManifest()
@@ -449,14 +466,37 @@ namespace Omni.Editor.BatchRendering
             if (s_RefreshQueued) return;
             s_RefreshQueued = true;
             EditorApplication.update -= FlushRefresh;
+            if (s_MaterialPreparationScope == null)
+            {
+                s_MaterialPreparationScope =
+                    RadialMaterialPreparationState.Begin();
+            }
+
             EditorApplication.update += FlushRefresh;
         }
 
         private static void FlushRefresh()
         {
             EditorApplication.update -= FlushRefresh;
+            try
+            {
+                FlushRefreshCore();
+            }
+            finally
+            {
+                if (!s_RefreshQueued)
+                {
+                    CompleteMaterialPreparation();
+                }
+            }
+        }
+
+        private static void FlushRefreshCore()
+        {
+            EditorApplication.update -= FlushRefresh;
             s_RefreshQueued = false;
             bool fullRebuild = s_FullRebuildQueued;
+
             s_FullRebuildQueued = false;
             if (EditorApplication.isCompiling || EditorApplication.isUpdating)
             {
@@ -857,6 +897,14 @@ namespace Omni.Editor.BatchRendering
                     AssetDatabase.GetAssetPath(left),
                     AssetDatabase.GetAssetPath(right),
                     StringComparison.OrdinalIgnoreCase));
+                if (!TryEnsureRadialMaterialBases(
+                        orderedSources,
+                        out bool radialBasesChanged,
+                        out reason))
+                {
+                    return false;
+                }
+                changed |= radialBasesChanged;
 
                 var existingBySource =
                     new Dictionary<Material, RadialBrgMaterialManifestEntry>();
@@ -1344,6 +1392,83 @@ namespace Omni.Editor.BatchRendering
             out Shader brgShader,
             out string reason) =>
             TryResolveBrgShader(material, out brgShader, out reason);
+        /// <summary>
+        /// BRG sidecarより先に、全元MaterialのRadial基礎Materialを検証・確保します。
+        /// 検証passではAssetを書き換えず、全件が有効な場合だけ生成passへ進みます。
+        /// </summary>
+        private static bool TryEnsureRadialMaterialBases(
+            IEnumerable<Material> sources,
+            out bool changed,
+            out string reason)
+        {
+            changed = false;
+            reason = string.Empty;
+            var ordered = new List<Material>();
+            if (sources != null)
+            {
+                foreach (Material source in sources)
+                {
+                    if (source != null)
+                    {
+                        ordered.Add(source);
+                    }
+                }
+            }
+
+            ordered.Sort((left, right) => string.Compare(
+                AssetDatabase.GetAssetPath(left),
+                AssetDatabase.GetAssetPath(right),
+                StringComparison.OrdinalIgnoreCase));
+
+            foreach (Material source in ordered)
+            {
+                string sourcePath = AssetDatabase.GetAssetPath(source);
+                string shaderPath = source.shader != null
+                    ? AssetDatabase.GetAssetPath(source.shader)
+                    : string.Empty;
+                if (!EditorUtility.IsPersistent(source) ||
+                    string.IsNullOrEmpty(sourcePath) ||
+                    source.shader == null ||
+                    !source.shader.isSupported ||
+                    string.IsNullOrEmpty(shaderPath))
+                {
+                    reason =
+                        $"BRG Radial source validation failed: {sourcePath}.";
+                    return false;
+                }
+
+                if (RadialSourceResolver.IsGeneratedPath(sourcePath) &&
+                    !source.HasProperty("_RadialGlobal_UseRadialTransform"))
+                {
+                    reason =
+                        "Generated Material does not expose the Omni Radial contract: " +
+                        sourcePath;
+                    return false;
+                }
+            }
+
+            foreach (Material source in ordered)
+            {
+                if (!RadialMaterialPreparationService.TryEnsure(
+                        source,
+                        regenerateShader: false,
+                        out _,
+                        out bool sourceChanged,
+                        out string sourceReason))
+                {
+                    reason =
+                        $"Radial base preparation failed for " +
+                        $"{AssetDatabase.GetAssetPath(source)}: {sourceReason}";
+                    return false;
+                }
+
+                changed |= sourceChanged;
+            }
+
+            RadialMaterialConverter.SaveGuidManifest();
+            return true;
+        }
+
 
         private static bool TryResolveBrgShader(
             Material material,
@@ -1351,6 +1476,7 @@ namespace Omni.Editor.BatchRendering
             out string reason)
         {
             brgShader = null;
+
             reason = string.Empty;
             if (material == null || material.shader == null || !material.shader.isSupported)
             {
@@ -1428,6 +1554,20 @@ namespace Omni.Editor.BatchRendering
                 return false;
             }
             return true;
+
+        }
+
+        private static void CompleteMaterialPreparation()
+        {
+            IDisposable scope = s_MaterialPreparationScope;
+            s_MaterialPreparationScope = null;
+            if (scope == null)
+            {
+                return;
+            }
+
+            scope.Dispose();
+            RadialGlobalRenderSystem.MarkDirty();
         }
 
         /// <summary>厳格検証失敗時だけ、Materialを現在保持するScene objectを列挙します。</summary>
@@ -1435,6 +1575,7 @@ namespace Omni.Editor.BatchRendering
         {
             var owners = new List<string>();
             for (int sceneIndex = 0;
+
                  sceneIndex < SceneManager.sceneCount && owners.Count < 8;
                  sceneIndex++)
             {

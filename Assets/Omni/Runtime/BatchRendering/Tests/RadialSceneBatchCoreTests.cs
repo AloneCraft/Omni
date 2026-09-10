@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using System.Collections.Generic;
 using System.IO;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -32,6 +33,10 @@ namespace Omni.BatchRendering.Tests
             StringAssert.DoesNotContain(
                 "OmniRadialScenePropertyMetadata",
                 source);
+            StringAssert.Contains(
+                "ScaleSpaceRadialCameraStateValue().w > 0.5f",
+                source,
+                "BRGのcamera相対位置は、camera packetが明示した場合だけ直接使う必要があります。");
             const string cullingPath =
                 "Assets/Omni/Runtime/BatchRendering/RadialSceneBatchBackend.Culling.cs";
             string cullingSource = File.ReadAllText(cullingPath);
@@ -260,6 +265,12 @@ namespace Omni.BatchRendering.Tests
             Assert.That(layout.PreviousObjectToWorldOffset, Is.GreaterThan(layout.WorldToObjectOffset));
             Assert.That(layout.LightmapScaleOffsetOffset, Is.GreaterThan(layout.PreviousWorldToObjectOffset));
             Assert.That(layout.RadialUseTransformOffset, Is.GreaterThan(layout.SphericalHarmonicsOffset));
+            Assert.That(
+                layout.CameraRelativeTransformRelativeOffset,
+                Is.GreaterThan(layout.RadialLabelVisibleOffset));
+            Assert.That(
+                layout.CameraRelativeTransformExponentsOffset,
+                Is.GreaterThan(layout.CameraRelativeTransformRelativeOffset));
             Assert.That(layout.TotalByteCount % 16, Is.Zero);
 
             foreach (int offset in layout.PropertyOffsets)
@@ -268,6 +279,130 @@ namespace Omni.BatchRendering.Tests
             }
 
             Assert.That(layout.Validate(out string reason), Is.True, reason);
+        }
+
+        /// <summary>
+        /// cameraごとのBatchIDは同じshader property名を使いながら、それぞれ固有の
+        /// relative position領域を読む必要があります。ここが共有のままだとGame、Scene、
+        /// Previewのいずれかが他のcameraの位置を上書きします。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void GpuLayout_CameraSlotごとに相対位置Metadataを分離する()
+        {
+            RadialSceneBatchGpuLayout layout = RadialSceneBatchGpuLayout.Create(32);
+            var first = new NativeArray<MetadataValue>(
+                RadialSceneBatchGpuLayout.MetadataCount,
+                Allocator.Temp);
+            var second = new NativeArray<MetadataValue>(
+                RadialSceneBatchGpuLayout.MetadataCount,
+                Allocator.Temp);
+            try
+            {
+                layout.WriteMetadata(first, cameraPacketSlot: 1);
+                layout.WriteMetadata(second, cameraPacketSlot: 2);
+
+                const int relativeMetadataIndex = 7;
+                const int exponentMetadataIndex = 8;
+                Assert.That(
+                    first[relativeMetadataIndex].Value,
+                    Is.EqualTo(RadialSceneBatchGpuLayout.PerInstanceDataBit |
+                        (uint)layout.GetCameraRelativeTransformRelativeOffset(1)));
+                Assert.That(
+                    second[relativeMetadataIndex].Value,
+                    Is.EqualTo(RadialSceneBatchGpuLayout.PerInstanceDataBit |
+                        (uint)layout.GetCameraRelativeTransformRelativeOffset(2)));
+                Assert.That(
+                    first[exponentMetadataIndex].Value,
+                    Is.EqualTo(RadialSceneBatchGpuLayout.PerInstanceDataBit |
+                        (uint)layout.GetCameraRelativeTransformExponentsOffset(1)));
+                Assert.That(
+                    second[exponentMetadataIndex].Value,
+                    Is.EqualTo(RadialSceneBatchGpuLayout.PerInstanceDataBit |
+                        (uint)layout.GetCameraRelativeTransformExponentsOffset(2)));
+            }
+            finally
+            {
+                first.Dispose();
+                second.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// 月距離の絶対float値へ変換する前にcameraとの差分を取れば、1cmのcamera移動が
+        /// 32m単位へ丸められません。ここではGPUと同じfloat仮数・指数への符号化後に
+        /// 1mm未満の変化を確認します。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void CameraRelativeDrawTransform_月距離でも1cm移動を保持する()
+        {
+            Assert.That(
+                Omni.Logical.Scalar.TryFromFloat(384_400_000f,
+                    out Omni.Logical.Scalar moonZ),
+                Is.True);
+            Assert.That(
+                Omni.Logical.Scalar.TryFromFloat(176.3619f,
+                    out Omni.Logical.Scalar targetOffsetZ),
+                Is.True);
+            Assert.That(
+                Omni.Logical.Scalar.TryFromFloat(0.01f,
+                    out Omni.Logical.Scalar oneCentimetre),
+                Is.True);
+
+            var zero = Omni.Logical.Scalar.Zero;
+            var moonCenter = new Omni.Logical.Position3(
+                new Omni.Logical.Vector3(zero, zero, moonZ));
+            var targetOffset = new Omni.Logical.Vector3(
+                zero, zero, targetOffsetZ);
+            var cameraOffset = new Omni.Logical.Vector3(
+                zero, zero, oneCentimetre);
+            Assert.That(
+                Omni.Logical.Position3.TryAdd(
+                    moonCenter, targetOffset,
+                    out Omni.Logical.Position3 targetPosition),
+                Is.True);
+            Assert.That(
+                Omni.Logical.Position3.TryAdd(
+                    moonCenter, cameraOffset,
+                    out Omni.Logical.Position3 movedCameraCenter),
+                Is.True);
+            Assert.That(
+                Omni.Logical.RenderPose.TryCreate(
+                    targetPosition,
+                    Omni.Logical.Matrix3x3.Identity,
+                    precisionGuaranteed: true,
+                    out Omni.Logical.RenderPose pose),
+                Is.True);
+            Assert.That(
+                Omni.Rendering.Radial.DrawTransform.TryCreate(
+                    moonCenter, pose,
+                    out Omni.Rendering.Radial.DrawTransform beforeMove),
+                Is.True);
+            Assert.That(
+                Omni.Rendering.Radial.DrawTransform.TryCreate(
+                    movedCameraCenter, pose,
+                    out Omni.Rendering.Radial.DrawTransform afterMove),
+                Is.True);
+
+            float beforeZ = DecodeRelativeZ(beforeMove);
+            float afterZ = DecodeRelativeZ(afterMove);
+            Assert.That(
+                Mathf.Abs((beforeZ - afterZ) - 0.01f),
+                Is.LessThan(0.001f),
+                "月距離でもcameraの1cm移動がrelative transformへ1mm未満の誤差で反映される必要があります。");
+
+            // 参考値: 絶対floatを別々に丸めてから減算すると、同じ1cm移動が消えます。
+            float legacyBefore = (384_400_000f + 176.3619f) - 384_400_000f;
+            float legacyAfter = (384_400_000f + 176.3619f) -
+                (384_400_000f + 0.01f);
+            Assert.That(legacyBefore, Is.EqualTo(legacyAfter));
+        }
+
+        private static float DecodeRelativeZ(
+            in Omni.Rendering.Radial.DrawTransform transform)
+        {
+            return transform.RelativePositionMantissa.z * Mathf.Pow(
+                2f,
+                transform.RelativePositionExponent);
         }
 
         /// <summary>既存Runtime material cloneを一意な正本Materialのsidecarへ戻します。</summary>
