@@ -94,6 +94,180 @@ namespace Omni.Converter
         }
 
         /// <summary>
+        /// 元AssetのGUIDとlocal idから既存生成物を検索し、現在の正規出力先へ移行します。
+        /// 元Assetの移動・rename後も生成物GUIDを維持するため、生成ファイルを書き込む前に呼びます。
+        /// </summary>
+        /// <param name="destinationPath">現在の出力規則で求めた生成先pathです。</param>
+        /// <param name="source">移動に追従する元Assetです。</param>
+        /// <param name="migrated">Assetまたはmanifestのpathを変更した場合はtrueです。</param>
+        /// <param name="error">GUID衝突などで安全に移行できない場合の理由です。</param>
+        /// <returns>生成処理を続行してよい場合はtrueです。</returns>
+        public static bool TryPrepareGeneratedPathForSource(
+            string destinationPath,
+            UnityEngine.Object source,
+            out bool migrated,
+            out string error)
+        {
+            EnsureLoaded();
+            migrated = false;
+            error = string.Empty;
+            if (source == null || string.IsNullOrEmpty(destinationPath))
+            {
+                error = "Source or generated destination path is missing.";
+                return false;
+            }
+
+            if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                    source,
+                    out string sourceGuid,
+                    out long sourceLocalId) ||
+                string.IsNullOrEmpty(sourceGuid))
+            {
+                error = $"Source identity is unavailable: {source.name}";
+                return false;
+            }
+
+            string recordedPath = null;
+            Entry recordedEntry = null;
+            foreach (KeyValuePair<string, Entry> pair in s_Lookup)
+            {
+                Entry candidate = pair.Value;
+                if (candidate.sourceGuid == sourceGuid &&
+                    candidate.sourceLocalId == sourceLocalId)
+                {
+                    if (string.Equals(
+                            pair.Key,
+                            destinationPath,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        recordedPath = pair.Key;
+                        recordedEntry = candidate;
+                        break;
+                    }
+
+                    if (recordedEntry == null ||
+                        string.Compare(
+                            pair.Key,
+                            recordedPath,
+                            StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        recordedPath = pair.Key;
+                        recordedEntry = candidate;
+                    }
+                }
+            }
+
+            if (recordedEntry == null ||
+                string.Equals(
+                    recordedPath,
+                    destinationPath,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            string destinationGuid =
+                AssetDatabase.AssetPathToGUID(destinationPath);
+            if (!string.IsNullOrEmpty(destinationGuid) &&
+                !string.Equals(
+                    destinationGuid,
+                    recordedEntry.guid,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                error =
+                    $"Generated destination is owned by another GUID: " +
+                    $"path={destinationPath}, expected={recordedEntry.guid}, " +
+                    $"actual={destinationGuid}";
+                return false;
+            }
+
+            string livePath = AssetDatabase.GUIDToAssetPath(recordedEntry.guid);
+            if (!string.IsNullOrEmpty(livePath) &&
+                !string.Equals(
+                    livePath,
+                    destinationPath,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                EnsureAssetFolder(destinationPath);
+                string moveError = AssetDatabase.MoveAsset(livePath, destinationPath);
+                if (!string.IsNullOrEmpty(moveError))
+                {
+                    error =
+                        $"Generated asset migration failed: {livePath} -> " +
+                        $"{destinationPath}. {moveError}";
+                    return false;
+                }
+            }
+
+            s_Lookup.Remove(recordedPath);
+            recordedEntry.path = destinationPath;
+            s_Lookup[destinationPath] = recordedEntry;
+            s_Dirty = true;
+            migrated = true;
+            return true;
+        }
+
+        /// <summary>元Assetのidentityに対応する記録済み生成pathを返します。</summary>
+        public static bool TryGetGeneratedPathForSource(
+            UnityEngine.Object source,
+            out string generatedPath)
+        {
+            EnsureLoaded();
+            generatedPath = null;
+            if (source == null ||
+                !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                    source,
+                    out string sourceGuid,
+                    out long sourceLocalId))
+            {
+                return false;
+            }
+
+            foreach (KeyValuePair<string, Entry> pair in s_Lookup)
+            {
+                if (pair.Value.sourceGuid == sourceGuid &&
+                    pair.Value.sourceLocalId == sourceLocalId)
+                {
+                    generatedPath = pair.Key;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static void EnsureAssetFolder(string assetPath)
+        {
+            string folder = Path.GetDirectoryName(assetPath)?.Replace('\\', '/');
+            if (string.IsNullOrEmpty(folder) || AssetDatabase.IsValidFolder(folder))
+            {
+                return;
+            }
+
+            string[] parts = folder.Split('/');
+            if (parts.Length == 0 || !string.Equals(parts[0], "Assets", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Generated asset folder must be under Assets: {assetPath}");
+            }
+
+            string current = parts[0];
+            for (int index = 1; index < parts.Length; index++)
+            {
+                if (string.IsNullOrEmpty(parts[index]))
+                {
+                    continue;
+                }
+
+                string next = current + "/" + parts[index];
+                if (!AssetDatabase.IsValidFolder(next))
+                {
+                    AssetDatabase.CreateFolder(current, parts[index]);
+                }
+
+                current = next;
+            }
+        }
+        /// <summary>
         /// 出力先パスに記録済みの GUID があれば、生成前に <c>.meta</c> を書き込んで固定します。
         /// 既に <c>.meta</c> が存在する場合（既存アセットの上書き更新時）は何もしません。
         /// 生成本体（.mat / .shader ファイル自体）を書き込む<b>前</b>に呼ぶこと。

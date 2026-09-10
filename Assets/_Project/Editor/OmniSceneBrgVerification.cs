@@ -48,7 +48,7 @@ internal static class OmniSceneBrgVerification
             {
                 if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Edit only");
                 int changed = 0;
-                foreach (var mover in UnityEngine.Object.FindObjectsByType<Omni.Logical.Move>(FindObjectsSortMode.None))
+                foreach (var mover in UnityEngine.Object.FindObjectsByType<Omni.Logical.Move>(FindObjectsInactive.Exclude))
                 {
                     float distance;
                     if (mover.name == "0_Origin+Logical+Radial:Orange") distance = 45f;
@@ -65,7 +65,7 @@ internal static class OmniSceneBrgVerification
             if (command == "freeze-cameras")
             {
                 if (!EditorApplication.isPlaying) throw new InvalidOperationException("Play only");
-                foreach (var behaviour in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                foreach (var behaviour in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude))
                 {
                     Type type = behaviour.GetType();
                     if (type != typeof(FloatMove) && type != typeof(Omni.Logical.Move)) continue;
@@ -104,7 +104,7 @@ internal static class OmniSceneBrgVerification
                 manifest = ReadFlag("EditorManifestPresentForDiagnostics"),
                 pending = ReadFlag("EditorManifestPreparationPendingForDiagnostics")
             };
-            foreach (var generator in UnityEngine.Object.FindObjectsByType<CreateSphereBehaviour>(FindObjectsSortMode.None))
+            foreach (var generator in UnityEngine.Object.FindObjectsByType<CreateSphereBehaviour>(FindObjectsInactive.Exclude))
             {
                 if (!generator.TryGetComponent(out Omni.Logical.Transform logical)) continue;
                 if (!logical.TryGetWorldTrs(out var position, out var rotation, out var scale)) throw new InvalidOperationException("Invalid logical pose");

@@ -1,0 +1,160 @@
+using System;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Converter
+{
+    /// <summary>
+    /// 元MaterialからRadial ShaderとRadial Materialを確保する共通Editorサービスです。
+    /// Manager UIとScene BRGの双方が同じ生成順序を利用し、検証だけの呼び出しとは分離します。
+    /// </summary>
+    public static class RadialMaterialPreparationService
+    {
+        private const string RadialContractProperty =
+            "_RadialGlobal_UseRadialTransform";
+
+        private static Func<string, string> s_ShaderGenerator;
+
+        /// <summary>
+        /// 上位のShaderパッチャを登録します。ConverterからManager assemblyを参照しないための
+        /// 依存性逆転境界で、Unity domain reloadごとにManagerが登録します。
+        /// </summary>
+        /// <param name="generator">元ShaderのAsset pathを受け、生成先pathを返す関数です。</param>
+        public static void RegisterShaderGenerator(Func<string, string> generator)
+        {
+            s_ShaderGenerator = generator;
+        }
+
+        /// <summary>
+        /// 元Materialに対応するRadial Materialを、Shader生成後に確保します。
+        /// </summary>
+        /// <param name="source">SceneまたはManagerが保持する永続元Materialです。</param>
+        /// <param name="regenerateShader">既存Shaderも現在のパッチャで更新する場合はtrueです。</param>
+        /// <param name="generated">確保済みRadial Materialです。元からRadialの場合はsource自身です。</param>
+        /// <param name="changed">生成物の作成、移行、または再生成を行った場合はtrueです。</param>
+        /// <param name="reason">失敗時の一次原因です。</param>
+        /// <returns>Radial契約を満たすMaterialを確保できた場合はtrueです。</returns>
+        public static bool TryEnsure(
+            Material source,
+            bool regenerateShader,
+            out Material generated,
+            out bool changed,
+            out string reason)
+        {
+            generated = null;
+            changed = false;
+            reason = string.Empty;
+            if (source == null || source.shader == null)
+            {
+                reason = "Source Material or Shader is missing.";
+                return false;
+            }
+
+            if (source.HasProperty(RadialContractProperty))
+            {
+                generated = source;
+                return true;
+            }
+
+            string sourcePath = AssetDatabase.GetAssetPath(source);
+            string shaderPath = AssetDatabase.GetAssetPath(source.shader);
+            if (!EditorUtility.IsPersistent(source) ||
+                string.IsNullOrEmpty(sourcePath) ||
+                string.IsNullOrEmpty(shaderPath))
+            {
+                reason = $"Radial generation requires persistent source assets: {source.name}";
+                return false;
+            }
+
+            string destination =
+                RadialMaterialConverter.GetOmniMaterialOutputPath(source);
+            if (string.IsNullOrEmpty(destination))
+            {
+                reason = $"Radial Material output path is unavailable: {sourcePath}";
+                return false;
+            }
+
+            bool destinationExisted =
+                AssetDatabase.LoadAssetAtPath<Material>(destination) != null;
+            if (!OmniGuidManifest.TryPrepareGeneratedPathForSource(
+                    destination,
+                    source,
+                    out bool migrated,
+                    out reason))
+            {
+                return false;
+            }
+            changed |= migrated;
+
+            string radialShaderPath =
+                RadialMaterialConverter.GetOmniOutputPath(shaderPath);
+            Shader radialShader = LoadShader(radialShaderPath);
+            if (regenerateShader || radialShader == null)
+            {
+                if (s_ShaderGenerator == null)
+                {
+                    reason =
+                        $"Radial Shader generator is not registered: {shaderPath}";
+                    return false;
+                }
+
+                string generatedShaderPath = s_ShaderGenerator(shaderPath);
+                if (string.IsNullOrEmpty(generatedShaderPath))
+                {
+                    reason = $"Radial Shader generation failed: {shaderPath}";
+                    return false;
+                }
+
+                AssetDatabase.ImportAsset(
+                    generatedShaderPath,
+                    ImportAssetOptions.ForceSynchronousImport |
+                    ImportAssetOptions.ForceUpdate);
+                radialShader = LoadShader(generatedShaderPath);
+                changed = true;
+            }
+
+            if (radialShader == null)
+            {
+                reason = $"Generated Radial Shader is unavailable: {radialShaderPath}";
+                return false;
+            }
+
+            generated = RadialMaterialConverter.ConvertMaterial(source);
+            if (generated == null || generated.shader == null ||
+                !generated.shader.isSupported ||
+                !generated.HasProperty(RadialContractProperty))
+            {
+                reason = $"Generated Radial Material is invalid: {destination}";
+                generated = null;
+                return false;
+            }
+
+            changed |= !destinationExisted;
+            return true;
+        }
+
+        private static Shader LoadShader(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return null;
+            }
+
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+            if (shader != null)
+            {
+                return shader;
+            }
+
+            foreach (UnityEngine.Object asset in AssetDatabase.LoadAllAssetsAtPath(path))
+            {
+                if (asset is Shader subAsset)
+                {
+                    return subAsset;
+                }
+            }
+
+            return null;
+        }
+    }
+}

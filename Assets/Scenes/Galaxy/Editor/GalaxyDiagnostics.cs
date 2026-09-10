@@ -162,7 +162,7 @@ namespace Omni.Galaxy.Editor{
 
         /// <summary>各天体のRenderer・マテリアル・論理姿勢を列挙します。</summary>
         private static void DescribeBodies(GalaxyBodyRegistry registry,StringBuilder builder){
-            MeshRenderer[] renderers=UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
+            MeshRenderer[] renderers=UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude);
             builder.AppendLine($"meshRendererCount={renderers.Length}");
 
             int described=0;

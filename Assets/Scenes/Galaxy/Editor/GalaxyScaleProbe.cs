@@ -219,7 +219,7 @@ namespace Omni.Galaxy.Editor{
 
         private static void Apply(ProbeCase probe){
             Omni.Logical.Transform target=null;
-            Omni.Logical.Transform[] all=UnityEngine.Object.FindObjectsByType<Omni.Logical.Transform>(FindObjectsInactive.Include,FindObjectsSortMode.None);
+            Omni.Logical.Transform[] all=UnityEngine.Object.FindObjectsByType<Omni.Logical.Transform>(FindObjectsInactive.Include);
             for(int i=0;i<all.Length;i++){
                 if(!all[i].name.StartsWith("Probe_",StringComparison.Ordinal)){
                     continue;

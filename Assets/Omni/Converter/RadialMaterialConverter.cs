@@ -93,6 +93,17 @@ namespace Omni.Converter
 
             string dstPath = GetOmniMaterialOutputPath(material);
             EnsureDirectoryExists(dstPath);
+            if (!OmniGuidManifest.TryPrepareGeneratedPathForSource(
+                    dstPath,
+                    material,
+                    out _,
+                    out string migrationError))
+            {
+                Debug.LogError(OmniL10n.Tr(
+                    "[RadialConverter] Generated Material migration failed: {0}",
+                    migrationError));
+                return null;
+            }
 
             bool dstExists = File.Exists(Path.GetFullPath(dstPath));
             bool isPackages = srcPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase);

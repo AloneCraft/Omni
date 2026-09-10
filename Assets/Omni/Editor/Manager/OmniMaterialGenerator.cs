@@ -10,32 +10,22 @@ namespace Omni.Editor.Manager
     /// <summary>
     /// Omni マテリアルの生成を管理します。<see cref="RadialMaterialConverter"/> のラッパーです。
     /// </summary>
+    [InitializeOnLoad]
     public static class OmniMaterialGenerator
     {
+        static OmniMaterialGenerator()
+        {
+            RadialMaterialPreparationService.RegisterShaderGenerator(
+                OmniShaderGenerator.Generate);
+        }
+
         /// <summary>
         /// 指定された元マテリアルから Omni 版を生成します。
         /// </summary>
         /// <returns>生成されたマテリアル。失敗またはスキップ時は null。</returns>
         public static Material Generate(Material source)
         {
-            if (source == null) return null;
-            if (!TryValidateSource(source, out string validationError))
-            {
-                Debug.LogError(validationError);
-                return null;
-            }
-
-            string shaderPath = AssetDatabase.GetAssetPath(source.shader);
-            if (OmniShaderGenerator.Generate(shaderPath) == null) return null;
-
-            Material generated = RadialMaterialConverter.ConvertMaterial(source);
-            if (generated != null)
-            {
-                // GUIDを維持した生成・上書きでも互換分類は変わり得るため、次の描画で再評価します。
-                RadialGlobalRenderSystem.MarkDirty();
-            }
-
-            return generated;
+            return GenerateInternal(source);
         }
 
         /// <summary>
@@ -132,25 +122,38 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static Material Regenerate(Material source)
         {
-            if (source == null) return null;
+            return GenerateInternal(source);
+        }
+
+        private static Material GenerateInternal(Material source)
+        {
+            if (source == null)
+            {
+                return null;
+            }
+
             if (!TryValidateSource(source, out string validationError))
             {
                 Debug.LogError(validationError);
                 return null;
             }
 
-            // ConvertMaterial が既存ファイルの上書き更新（GUID維持）を行うため、
-            // 事前削除は不要（削除するとシーン参照が切れる）
-            string shaderPath = AssetDatabase.GetAssetPath(source.shader);
-            if (OmniShaderGenerator.Generate(shaderPath) == null) return null;
-
-            Material generated = RadialMaterialConverter.ConvertMaterial(source);
-            if (generated != null)
+            using System.IDisposable preparation =
+                RadialMaterialPreparationState.Begin();
+            if (!RadialMaterialPreparationService.TryEnsure(
+                    source,
+                    regenerateShader: true,
+                    out Material generated,
+                    out _,
+                    out string reason))
             {
-                // GUIDを維持した生成・上書きでも互換分類は変わり得るため、次の描画で再評価します。
-                RadialGlobalRenderSystem.MarkDirty();
+                Debug.LogError("[OmniMaterialGen] " + reason);
+                return null;
             }
 
+            RadialMaterialConverter.SaveGuidManifest();
+            // GUIDを維持した生成・上書きでも互換分類は変わり得るため、次の描画で再評価します。
+            RadialGlobalRenderSystem.MarkDirty();
             return generated;
         }
     }
