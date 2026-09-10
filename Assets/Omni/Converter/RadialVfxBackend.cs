@@ -89,7 +89,8 @@ namespace Omni.Converter
             return ScanAssets(assets, managedMaterials);
         }
 
-        internal static RadialVfxSceneState ScanAssetPaths(IEnumerable<string> assetPaths)
+        /// <summary>Build対象が参照するVFX asset path群の外部化準備状態を返します。</summary>
+        public static RadialVfxSceneState ScanAssetPaths(IEnumerable<string> assetPaths)
         {
             var assets = new List<VisualEffectAsset>();
             var seen = new HashSet<VisualEffectAsset>();
@@ -188,6 +189,19 @@ namespace Omni.Converter
 
         public static bool GenerateForLoadedScenes(out string error)
         {
+            return GenerateAssets(CollectLoadedSceneAssets(out _), out error);
+        }
+
+        /// <summary>指定されたVFX asset path群の外部化shaderをまとめて再生成します。</summary>
+        public static bool GenerateForAssetPaths(
+            IEnumerable<string> assetPaths,
+            out string error)
+        {
+            return GenerateAssets(CollectAssetPathAssets(assetPaths), out error);
+        }
+
+        private static bool GenerateAssets(List<VisualEffectAsset> assets, out string error)
+        {
             error = null;
             if (s_IsGenerating)
             {
@@ -195,7 +209,6 @@ namespace Omni.Converter
                 return false;
             }
 
-            List<VisualEffectAsset> assets = CollectLoadedSceneAssets(out _);
             if (assets.Count == 0)
             {
                 s_LastError = null;
@@ -337,6 +350,28 @@ namespace Omni.Converter
             s_LastError = null;
         }
 
+        private static List<VisualEffectAsset> CollectAssetPathAssets(
+            IEnumerable<string> assetPaths)
+        {
+            var result = new List<VisualEffectAsset>();
+            var seen = new HashSet<VisualEffectAsset>();
+            if (assetPaths != null)
+            {
+                foreach (string assetPath in assetPaths)
+                {
+                    VisualEffectAsset asset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(
+                        assetPath);
+                    if (asset != null && seen.Add(asset))
+                    {
+                        result.Add(asset);
+                    }
+                }
+            }
+
+            result.Sort((left, right) => string.CompareOrdinal(
+                AssetDatabase.GetAssetPath(left), AssetDatabase.GetAssetPath(right)));
+            return result;
+        }
         private static List<VisualEffectAsset> CollectLoadedSceneAssets(out int managedMaterials)
         {
             managedMaterials = 0;

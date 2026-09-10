@@ -63,6 +63,7 @@ param(
             'switch-rendering-standard',
             'switch-rendering-radial',
             'generate-radial-vfx',
+            'generate-build-radial-vfx',
             'check-generated-shader-errors',
             'build-galaxy-scene',
             'rebuild-galaxy-spheres',

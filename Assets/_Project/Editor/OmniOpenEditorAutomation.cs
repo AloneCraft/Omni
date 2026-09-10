@@ -948,6 +948,7 @@ public static class OmniOpenEditorAutomation
                 "switch-rendering-radial" => SwitchRenderingMode(
                     RadialRenderingSwitch.RenderingMode.Logarithmic),
                 "generate-radial-vfx" => GenerateRadialVfx(),
+                "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
                 "check-generated-shader-errors" => CheckGeneratedShaderErrors(),
                 "build-galaxy-scene" => BuildGalaxyScene(),
                 "rebuild-galaxy-spheres" => RebuildGalaxySpheres(),
@@ -3180,6 +3181,38 @@ public static class OmniOpenEditorAutomation
 
         RadialVfxSceneState state = RadialVfxBackend.ScanLoadedScenes();
         return $"Radial VFX: state={state.Backend}, ready={state.ReadyAssets}/{state.RequiredAssets}";
+    }
+    /// <summary>
+    /// 有効なBuild Settings Sceneが参照するVFXだけを一時の非保存Effectへ集め、
+    /// VFX外部化shaderをまとめて再生成します。Scene assetは保存変更しません。
+    /// </summary>
+    private static string GenerateBuildRadialVfx()
+    {
+        var assetPaths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (EditorBuildSettingsScene buildScene in EditorBuildSettings.scenes)
+        {
+            if (!buildScene.enabled || string.IsNullOrEmpty(buildScene.path))
+            {
+                continue;
+            }
+
+            foreach (string dependency in AssetDatabase.GetDependencies(buildScene.path, true))
+            {
+                if (dependency.EndsWith(".vfx", StringComparison.OrdinalIgnoreCase))
+                {
+                    assetPaths.Add(dependency);
+                }
+            }
+        }
+
+        if (!RadialVfxBackend.GenerateForAssetPaths(assetPaths, out string error))
+        {
+            throw new InvalidOperationException(
+                "Build VFX generation failed: " + error);
+        }
+
+        return $"Build VFX generation completed: assets={assetPaths.Count}";
+
     }
     private static string CheckGeneratedShaderErrors()
     {
