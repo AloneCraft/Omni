@@ -212,7 +212,7 @@ namespace Omni.Editor.Manager.Tests
                 GameObject target =
                     GlobalObjectId.GlobalObjectIdentifierToObjectSlow(targetId) as GameObject;
                 Assert.That(target, Is.Not.Null);
-                Assert.That(target.name, Is.EqualTo("直径512m,距離769.5m"));
+                Assert.That(target.name, Is.EqualTo("5.1200e+02,7.6950e+02"));
                 Assert.That(target.transform.parent.name, Is.EqualTo("Root"));
                 Assert.That(
                     target.transform.parent.parent.name,
@@ -901,7 +901,7 @@ namespace Omni.Editor.Manager.Tests
                         panTarget,
                         Is.Not.Null,
                         "The Black camera hierarchy diameter 8m object was not resolved.");
-                    Assert.That(panTarget.name, Does.StartWith("直径8m,距離12"));
+                    Assert.That(panTarget.name, Does.StartWith("8.0000e+00,1.2"));
                     Assert.That(panTarget.transform.parent.name, Is.EqualTo("Root"));
                     Assert.That(
                         panTarget.transform.parent.parent.name,

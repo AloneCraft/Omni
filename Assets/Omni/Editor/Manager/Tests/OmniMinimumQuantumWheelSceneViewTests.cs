@@ -23,7 +23,7 @@ namespace Omni.Editor.Manager.Tests
         private const string ScenePath =
             "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
         private const string TargetName =
-            "直径0.00000000023283064365386962890625m,距離0.0000000004656612873077392578125m";
+            "2.3283e-10,4.6566e-10";
         private const int WheelEventsPerLeg = 56;
         private const float WheelNotchesPerEvent = 8f;
         private static readonly string OutputDirectory =

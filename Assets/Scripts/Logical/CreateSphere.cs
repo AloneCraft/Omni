@@ -109,7 +109,10 @@ namespace Omni.Logical
                 logicalTransform.LocalRotation = Omni.Logical.Quaternion.Identity;
                 logicalTransform.LocalScale = new Omni.Logical.Vector3(state.Diameter, state.Diameter, state.Diameter);
                 logicalTransform.SyncUnityTransform();
-                displayName = OmniL10n.Tr("Diameter {0}m, Distance {1}m", state.Diameter.ToString(), state.Distance.ToString());
+                if (!TryFormatSphereName(state.Diameter, state.Distance, out displayName))
+                {
+                    return false;
+                }
                 labelText = $"{state.Diameter.ToString()}m\n{state.Distance.ToString()}m";
                 return true;
             }

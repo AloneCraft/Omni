@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Globalization;
 using System.Reflection;
 using NUnit.Framework;
 using Omni;
@@ -105,6 +106,7 @@ namespace Omni.Editor.Manager.Tests
             AssertFloatSphere(m_Root.transform.GetChild(0), 0.001f, 3f);
             AssertFloatSphere(m_Root.transform.GetChild(1), 0.002f, 3.0015f);
             AssertFloatSphere(m_Root.transform.GetChild(2), 0.004f, 3.0045f);
+            Assert.That(m_Root.transform.GetChild(0).name, Is.EqualTo("1.0000e-03,3.0000e+00"));
             Assert.That(generator, Is.Not.Null);
         }
 
@@ -131,7 +133,11 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(logicalTransform.LocalRotation, Is.EqualTo(Omni.Logical.Quaternion.Identity));
                 Assert.That(logicalTransform.LocalScale, Is.EqualTo(
                     new Omni.Logical.Vector3(diameter, diameter, diameter)));
-                Assert.That(child.name, Is.EqualTo($"直径{diameter.ToString()}m,距離{distance.ToString()}m"));
+                Assert.That(child.name, Is.EqualTo(FormatSphereName(diameter, distance)));
+                if (index == 0)
+                {
+                    Assert.That(child.name, Is.EqualTo("9.7656e-04,3.0000e+00"));
+                }
 
                 if (index == m_Root.transform.childCount - 1)
                 {
@@ -148,6 +154,27 @@ namespace Omni.Editor.Manager.Tests
             for (int index = 0; index < m_Root.transform.childCount; index++)
             {
                 Assert.That(m_Root.transform.GetChild(index).GetComponents<Omni.Logical.Transform>(), Has.Length.EqualTo(1));
+            }
+        }
+
+        [Test]
+        public void CreateSphere_NamesUseInvariantScientificNotation()
+        {
+            Component generator = CreateGenerator("FloatCreateSphere", 1, false);
+            CultureInfo previousCulture = CultureInfo.CurrentCulture;
+            CultureInfo previousUiCulture = CultureInfo.CurrentUICulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                CultureInfo.CurrentUICulture = new CultureInfo("de-DE");
+                Regenerate(generator);
+
+                Assert.That(m_Root.transform.GetChild(0).name, Is.EqualTo("1.0000e-03,3.0000e+00"));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previousCulture;
+                CultureInfo.CurrentUICulture = previousUiCulture;
             }
         }
 
@@ -361,6 +388,20 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(child.localPosition, Is.EqualTo(new Vector3(0f, 0f, distance)));
             Assert.That(child.localRotation, Is.EqualTo(Quaternion.identity));
             Assert.That(child.localScale, Is.EqualTo(Vector3.one * diameter));
+            Assert.That(child.name, Is.EqualTo(FormatSphereName(diameter, distance)));
+        }
+
+        private static string FormatSphereName(float diameter, float distance)
+        {
+            return diameter.ToString("0.0000e+00", CultureInfo.InvariantCulture) + "," +
+                distance.ToString("0.0000e+00", CultureInfo.InvariantCulture);
+        }
+
+        private static string FormatSphereName(Omni.Logical.Scalar diameter, Omni.Logical.Scalar distance)
+        {
+            Assert.That(diameter.TryToFloat(out float diameterFloat), Is.True);
+            Assert.That(distance.TryToFloat(out float distanceFloat), Is.True);
+            return FormatSphereName(diameterFloat, distanceFloat);
         }
 
         /// <summary>隣接する各球が、Gap=0のときの接触条件(中心間距離=半径の和)を満たすことを検証します。</summary>

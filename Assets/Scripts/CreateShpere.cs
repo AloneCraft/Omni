@@ -1,3 +1,4 @@
+using System.Globalization;
 using Omni.Core;
 using Omni;
 using Omni.Localization;
@@ -28,6 +29,63 @@ public abstract class CreateSphere<TState>
     internal void SetPrefab(GameObject prefab)
     {
         m_Prefab = prefab;
+    }
+
+    /// <summary>
+    /// CameraCombinationVerificationなどのSphere列で使うHierarchy名を、
+    /// 直径と中心距離の指数表記へ整形します。実行環境のカルチャには依存しません。
+    /// </summary>
+    /// <param name="diameter">Sphereの直径（メートル）。有限値である必要があります。</param>
+    /// <param name="distance">Sphere中心までの距離（メートル）。有限値である必要があります。</param>
+    /// <param name="displayName">成功時は「直径,距離」の数値だけを返します。失敗時はnullです。</param>
+    /// <returns>両方の値を有限な指数表記へ変換できた場合はtrueです。</returns>
+    protected static bool TryFormatSphereName(
+        float diameter,
+        float distance,
+        out string displayName)
+    {
+        displayName = null;
+        if (!TryFormatScientific(diameter, out string diameterText) ||
+            !TryFormatScientific(distance, out string distanceText))
+        {
+            return false;
+        }
+
+        displayName = string.Concat(diameterText, ",", distanceText);
+        return true;
+    }
+
+    /// <summary>
+    /// Logical座標のSphere列で使うHierarchy名を、floatへ縮小可能な範囲で指数表記へ整形します。
+    /// </summary>
+    /// <param name="diameter">LogicalなSphereの直径（メートル）。</param>
+    /// <param name="distance">LogicalなSphere中心までの距離（メートル）。</param>
+    /// <param name="displayName">成功時は「直径,距離」の数値だけを返します。失敗時はnullです。</param>
+    /// <returns>両方の値を有限な指数表記へ変換できた場合はtrueです。</returns>
+    protected static bool TryFormatSphereName(
+        Omni.Logical.Scalar diameter,
+        Omni.Logical.Scalar distance,
+        out string displayName)
+    {
+        displayName = null;
+        return diameter.TryToFloat(out float diameterFloat) &&
+            distance.TryToFloat(out float distanceFloat) &&
+            TryFormatSphereName(diameterFloat, distanceFloat, out displayName);
+    }
+
+    /// <summary>
+    /// Sphereの数値を仮数1桁・小数4桁・符号付き2桁指数へ変換します。
+    /// </summary>
+    private static bool TryFormatScientific(float value, out string text)
+    {
+        text = null;
+        if (float.IsNaN(value) || float.IsInfinity(value))
+        {
+            return false;
+        }
+
+        text = value.ToString("0.0000e+00", CultureInfo.InvariantCulture);
+        return true;
     }
 
     /// <summary>
@@ -122,8 +180,8 @@ public abstract class CreateSphere<TState>
 
     /// <summary>
     /// 現在の生成状態をSphereへ設定し、Hierarchy表示名(<paramref name="displayName"/>)と
-    /// 3Dラベル文字列(<paramref name="labelText"/>)を返します。前者は識別用、後者は表示用で、
-    /// 互いに文字列パースで導出しないよう別々に組み立てます。
+    /// 3Dラベル文字列(<paramref name="labelText"/>)を返します。前者は直径と距離の指数表記を
+    /// カンマで結んだ識別用、後者は単位付きの表示用で、互いに文字列パースで導出しません。
     /// </summary>
     protected abstract bool TryApplyState(
         Transform child, in TState state, out string displayName, out string labelText);
