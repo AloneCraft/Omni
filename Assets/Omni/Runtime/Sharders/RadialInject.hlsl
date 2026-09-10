@@ -842,7 +842,50 @@ void ScaleSpaceRadialLogicalEyePosition(float3 positionOS, out float3 mantissa, 
 }
 
 // 自己中心の透視投影では、warp後wを補間重みに使うと元三角形上の別の点になります。
-// mappedW / logicalWをvaryingへ掛け、fragmentで同次除算して元の面上の点を復元します。
+// 放射写像はeye-relativeベクトルへ等方に掛かるため、視線zの符号ではなく接線倍率を
+// varyingへ掛け、fragmentで同次除算して元の面上の点を復元します。
+float ScaleSpaceRadialDepthInterpolationLog2Scale(
+    float3 logicalEyeRelativeMantissa,
+    float logicalEyeRelativeExponent)
+{
+    float logicalLengthSquared = dot(
+        logicalEyeRelativeMantissa,
+        logicalEyeRelativeMantissa);
+    float4 curve = ScaleSpaceRadialCurveValue();
+    float log2Scale;
+    if (logicalLengthSquared > 1.0e-40f)
+    {
+        RadialMapSample sample = RadialSampleRelativeExponent(
+            logicalEyeRelativeMantissa,
+            logicalEyeRelativeExponent,
+            curve.x,
+            curve.y,
+            curve.z,
+            curve.w);
+        log2Scale = sample.log2TangentialScale;
+    }
+    else if (curve.y < -0.5f)
+    {
+        // Radial無効時は論理空間とラスタ空間が同一です。
+        log2Scale = 0.0f;
+    }
+    else if (curve.x <= 0.001f || curve.y > 1.5f)
+    {
+        // Identity相当とThresholdLinearLogの原点は、入力View Scaleがそのまま倍率です。
+        log2Scale = curve.w;
+    }
+    else
+    {
+        // SmoothLinearLogの原点微分: M / ln(2)。視点と完全に重なる頂点でも有限に保ちます。
+        log2Scale = curve.w - log2(0.69314718055994530942f);
+    }
+
+    // 個別頂点で丸めず、同じオブジェクト原点との差を取ってから最終weightをclampする。
+    return log2Scale;
+}
+
+// mappedW / logicalWを正の放射倍率でvaryingへ掛け、fragmentで同次除算して
+// 元の面上の点を復元します。前方だけでなく、視点面上・後方の頂点にも同じ規約を適用します。
 float4 ScaleSpaceRadialDepthPosition(float3 positionOS)
 {
     if (!ScaleSpaceRadialUsesLogicalTransform() || unity_OrthoParams.w > 0.5f ||
@@ -855,12 +898,18 @@ float4 ScaleSpaceRadialDepthPosition(float3 positionOS)
     float exponent, originExponent;
     ScaleSpaceRadialLogicalEyePosition(positionOS, raw, exponent);
     ScaleSpaceRadialLogicalEyePosition(float3(0,0,0), origin, originExponent);
-    float eyeZ = -ScaleSpaceRadialCameraRelativeToView(raw).z;
-    float mappedZ = -ScaleSpaceRadialCameraRelativeToView(
-        ScaleSpaceRadialObjectToCameraRelative(positionOS)).z;
-    if (!(eyeZ > 1.0e-20f) || !(mappedZ > 1.0e-20f)) return float4(positionOS, 1.0f);
-    // objectごとに共通の指数を打ち消すため、巨大距離でもweightがunderflowしません。
-    float weight = exp2(clamp(log2(mappedZ) - log2(eyeZ) + originExponent - exponent, -100.0f, 100.0f));
+    // 原点の放射倍率で正規化する。共通倍率は同次除算で必ず消える一方、巨大な
+    // Log2ViewScaleをvaryingへそのまま渡すと、パス間の丸め差でEqualが不成立になる。
+    // 仮数・指数はRadialSampleRelativeExponent内で実距離へ反映されるため、ここで
+    // 指数を別途加減算しない。
+    float log2OriginScale = ScaleSpaceRadialDepthInterpolationLog2Scale(
+        origin,
+        originExponent);
+    float log2Weight = clamp(
+        ScaleSpaceRadialDepthInterpolationLog2Scale(raw, exponent) - log2OriginScale,
+        -100.0f,
+        100.0f);
+    float weight = exp2(log2Weight);
     return float4(positionOS * weight, weight);
 }
 

@@ -11,6 +11,12 @@ namespace Omni.Editor.Manager.Tests
     /// <summary>実GPUで最前面と背後の層、粗い交差面のピクセル深度を検証します。</summary>
     public sealed class LogDepthGpuTests
     {
+        private enum DiagnosticRenderState
+        {
+            Normal,
+            ZTestAlways,
+            CullOff,
+        }
         [TestCase(false,false,false)] [TestCase(false,false,true)]
         [TestCase(true,false,false)] [TestCase(true,false,true)]
         [TestCase(true,true,false)] [TestCase(true,true,true)]
@@ -32,6 +38,33 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(pixels[64*128+48].b,Is.GreaterThan(240),"left crossing face");
             Assert.That(pixels[64*128+80].r,Is.GreaterThan(240),"right crossing face");
         }
+        [TestCase(false)] [TestCase(true)]
+        public void GpuDepth_StraddlingEyeWithEncodedExponentMatchesUnencodedPacket(bool reverse)
+        {
+            const string path = "Assets/Omni/Generated/User/com.unity.render-pipelines.universal/Shaders/Lit.shader";
+            // 中心を0.5m前に置き、yaw ±35°の頂点は視点面をまたぐが、near clipの前に
+            // 十分な安定領域を残す。指数4のpacketは指数0と同じ物理姿勢を表す。
+            var unencoded = Render(true, false, reverse, 0, true, true, 0, path,
+                null, false, true, null, false, false, 0, 0.5f);
+            var encoded = Render(true, false, reverse, 0, true, true, 0, path,
+                null, false, true, null, false, false, 4, 0.5f);
+            AssertStableFrontColorsMatch(unencoded, encoded, 128, 128);
+        }
+
+        [TestCase(false)] [TestCase(true)]
+        public void GpuDepth_StraddlingEyeAtMoonViewScaleMatchesUnencodedPacket(bool reverse)
+        {
+            const string path = "Assets/Omni/Generated/User/com.unity.render-pipelines.universal/Shaders/Lit.shader";
+            // 月面の大きなView Scaleでも、原点正規化前に各頂点を丸めず倍率比を維持する。
+            var unencoded = Render(true, false, reverse, 0, true, true, 0, path,
+                null, false, true, null, false, false, 0, 0.5f,
+                DiagnosticRenderState.Normal, false, 166.0f);
+            var encoded = Render(true, false, reverse, 0, true, true, 0, path,
+                null, false, true, null, false, false, 4, 0.5f,
+                DiagnosticRenderState.Normal, false, 166.0f);
+            AssertStableFrontColorsMatch(unencoded, encoded, 128, 128);
+        }
+
         [TestCase(false,0f)] [TestCase(true,0f)] [TestCase(false,6f)] [TestCase(true,6f)]
         public void VisibleLitAndPicker_AgreeAtEveryCoveredCrossingPixel(bool reverse,float centerX)
         {
@@ -91,9 +124,13 @@ namespace Omni.Editor.Manager.Tests
             var packet = JsonUtility.FromJson<CameraPacket>(File.ReadAllText(
                 "Assets/Omni/Editor/Manager/Tests/DepthPrimingSceneCube.json"));
             const string path = "Assets/Omni/Generated/User/com.unity.render-pipelines.universal/Shaders/Lit.shader";
-            var expected = Render(true,false,false,0,false,true,0,path,null,false,depth32,packet);
-            var actual = Render(true,false,false,0,false,true,0,path,depthPass,false,depth32,packet,false,renderingLayers);
-            var inconsistent = Render(true,false,false,0,false,true,0,path,depthPass,false,depth32,packet,true,renderingLayers);
+            // 光源・露出に依存せず、ラスタライズ済み画素を観測するためだけにemissionを使う。
+            var expected = Render(true,false,false,0,false,true,0,path,null,false,depth32,packet,
+                forceUnlitColor: true);
+            var actual = Render(true,false,false,0,false,true,0,path,depthPass,false,depth32,packet,
+                false,renderingLayers,forceUnlitColor: true);
+            var inconsistent = Render(true,false,false,0,false,true,0,path,depthPass,false,depth32,packet,
+                true,renderingLayers,forceUnlitColor: true);
             int covered = 0, missing = 0;
             for (int i = 0; i < expected.Length; i++) if (expected[i].r > 100)
             { covered++; if (actual[i].r < 100) missing++; }
@@ -102,6 +139,42 @@ namespace Omni.Editor.Manager.Tests
             int unexpected = 0;
             for (int i = 0; i < expected.Length; i++) if (expected[i].r > 100 && inconsistent[i].r > 100) unexpected++;
             Assert.That(unexpected, Is.Zero, "Negative control: mismatched prepass must fail Equal");
+        }
+
+        [Test]
+        public void SceneCubeSnapshot_DiagnosticVariantsRecordRasterizationStage()
+        {
+            // 同一packetで通常、深度無視、面方向無視を描画し、失われる段階をTempへ残す。
+            // 製品アセットには一切書き込まず、Render内のインメモリ派生shaderだけを使う。
+            var packet = JsonUtility.FromJson<CameraPacket>(File.ReadAllText(
+                "Assets/Omni/Editor/Manager/Tests/DepthPrimingSceneCube.json"));
+            const string path = "Assets/Omni/Generated/User/com.unity.render-pipelines.universal/Shaders/Lit.shader";
+            var normal = Render(true, false, false, 0, false, true, 0, path,
+                null, false, true, packet, diagnostic: DiagnosticRenderState.Normal,
+                forceUnlitColor: true);
+            var always = Render(true, false, false, 0, false, true, 0, path,
+                null, false, true, packet, diagnostic: DiagnosticRenderState.ZTestAlways,
+                forceUnlitColor: true);
+            var cullOff = Render(true, false, false, 0, false, true, 0, path,
+                null, false, true, packet, diagnostic: DiagnosticRenderState.CullOff,
+                forceUnlitColor: true);
+            int normalPixels = CountVisible(normal);
+            int alwaysPixels = CountVisible(always);
+            int cullOffPixels = CountVisible(cullOff);
+            string stage = normalPixels > 0
+                ? "forward-visible"
+                : alwaysPixels > 0
+                    ? "depth-test"
+                    : cullOffPixels > 0
+                        ? "back-face-culling"
+                        : "coverage-or-fragment-clipping";
+            const string evidencePath =
+                "Temp/OmniLogDepthVerification/scene-cube-diagnostic.txt";
+            Directory.CreateDirectory("Temp/OmniLogDepthVerification");
+            File.WriteAllText(
+                evidencePath,
+                $"normal={normalPixels}\nztstAlways={alwaysPixels}\ncullOff={cullOffPixels}\nclassification={stage}\n");
+            Assert.That(File.Exists(evidencePath), Is.True);
         }
 
         [System.Serializable] private sealed class CameraPacket
@@ -113,26 +186,70 @@ namespace Omni.Editor.Manager.Tests
             public List<Vector> Vectors = new();
         }
 
-        private static Color32[] Render(bool radial,bool ortho,bool reverse,int excluded,bool crossing,bool visible=false,float centerX=0,string shaderPath=null,string depthPass=null,bool closeSmooth=false,bool depth32=false,CameraPacket packet=null,bool inconsistentDepth=false,bool renderingLayers=false)
+        private static void AssertStableFrontColorsMatch(
+            Color32[] expected,
+            Color32[] actual,
+            int width,
+            int height)
+        {
+            int stableCoverage = 0;
+            for (int y = 1; y < height - 1; y++)
+            for (int x = 1; x < width - 1; x++)
+            {
+                int pixel = y * width + x;
+                int front = FrontColor(expected[pixel]);
+                if (front == 0 ||
+                    FrontColor(expected[pixel - 1]) != front ||
+                    FrontColor(expected[pixel + 1]) != front ||
+                    FrontColor(expected[pixel - width]) != front ||
+                    FrontColor(expected[pixel + width]) != front)
+                    continue;
+                stableCoverage++;
+                Assert.That(FrontColor(actual[pixel]), Is.EqualTo(front),
+                    $"Stable pixel {x},{y} differs between unencoded and exponent-encoded packets.");
+            }
+            Assert.That(stableCoverage, Is.GreaterThan(100));
+        }
+
+        private static int FrontColor(Color32 color)
+        {
+            return color.r > color.b + 16 ? 1 : color.b > color.r + 16 ? 2 : 0;
+        }
+
+        private static int CountVisible(Color32[] pixels)
+        {
+            int count = 0;
+            foreach (Color32 pixel in pixels)
+                if (pixel.r + pixel.g + pixel.b > 100) count++;
+            return count;
+        }
+
+        private static Color32[] Render(bool radial,bool ortho,bool reverse,int excluded,bool crossing,bool visible=false,float centerX=0,string shaderPath=null,string depthPass=null,bool closeSmooth=false,bool depth32=false,CameraPacket packet=null,bool inconsistentDepth=false,bool renderingLayers=false,int encodedExponent=0,float depthOverride=float.NaN,DiagnosticRenderState diagnostic=DiagnosticRenderState.Normal,bool forceUnlitColor=false,float log2ViewScale=0f)
         {
             Assert.That(SystemInfo.graphicsDeviceType,Is.Not.EqualTo(GraphicsDeviceType.Null));
             var shader=shaderPath==null?Shader.Find(visible?"Omni/RadialGlobalLit":"Hidden/Omni/RadialGpuPicker"):AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
             Assert.That(shader,Is.Not.Null);
             // DrawMesh does not apply URP's RenderStateBlock. Reproduce Forced priming's
             // actual Equal/ZWrite Off state in an in-memory copy of the generated shader.
-            Shader primedShader = null;
-            if (depthPass != null)
+            Shader temporaryShader = null;
+            if (depthPass != null || diagnostic != DiagnosticRenderState.Normal)
             {
                 string source = File.ReadAllText(shaderPath)
-                    .Replace("Shader \"Omni/Radial/", "Shader \"Hidden/Omni/DepthPrimingTest/")
-                    .Replace("ZWrite[_ZWrite]", "ZWrite Off\n            ZTest Equal");
-                primedShader = ShaderUtil.CreateShaderAsset(source);
-                shader = primedShader;
+                    .Replace("Shader \"Omni/Radial/", "Shader \"Hidden/Omni/LogDepthTest/");
+                if (depthPass != null)
+                    source = source.Replace("ZWrite[_ZWrite]", "ZWrite Off\n            ZTest Equal");
+                if (diagnostic == DiagnosticRenderState.ZTestAlways)
+                    source = source.Replace("ZWrite[_ZWrite]", "ZWrite Off\n            ZTest Always");
+                else if (diagnostic == DiagnosticRenderState.CullOff)
+                    source = source.Replace("Cull[_Cull]", "Cull Off");
+                temporaryShader = ShaderUtil.CreateShaderAsset(source);
+                shader = temporaryShader;
             }
             Assert.That(ShaderUtil.ShaderHasError(shader),Is.False,"Picker shader compilation");
             var material=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
             if(visible)material.EnableKeyword("_EMISSION");
             if (packet != null) material.DisableKeyword("_EMISSION");
+            if (forceUnlitColor) material.EnableKeyword("_EMISSION");
             int width = packet != null ? 651 : 128, height = packet != null ? 915 : 128;
             var target=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
             if (depth32) target.depthStencilFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.D32_SFloat_S8_UInt;
@@ -204,8 +321,14 @@ namespace Omni.Editor.Manager.Tests
                     int i=reverse?count-1-step:step;
                     if(!crossing&&i<excluded)continue;
                     Color color=crossing?(i==0?Color.red:Color.blue):(i==0?Color.red:i==1?Color.green:Color.blue);
-                    float depth=closeSmooth?0.5f:crossing?20:20+10*i;
+                    float depth = float.IsNaN(depthOverride)
+                        ? closeSmooth ? 0.5f : crossing ? 20f : 20f + 10f * i
+                        : depthOverride;
                     Matrix4x4 rotation=Matrix4x4.Rotate(crossing?Quaternion.Euler(0,i==0?35:-35,0):Quaternion.identity);
+                    float packetScale = encodedExponent == 0 ? 1f : Mathf.Pow(2f, encodedExponent);
+                    Vector4 basis0 = rotation.GetRow(0) / packetScale;
+                    Vector4 basis1 = rotation.GetRow(1) / packetScale;
+                    Vector4 basis2 = rotation.GetRow(2) / packetScale;
                     var block=new MaterialPropertyBlock();
                     block.SetVector("_SelectionID",color);
                     block.SetColor("_BaseColor",Color.black);
@@ -217,12 +340,12 @@ namespace Omni.Editor.Manager.Tests
                     block.SetFloat("_RadialGlobal_Mode",closeSmooth?0:2);
                     block.SetFloat("_RadialGlobal_LinearRadius",10);
                     block.SetFloat("_RadialGlobal_RadialScale",1);
-                    block.SetFloat("_RadialGlobal_Log2ViewScale",0);
-                    block.SetVector("_RadialGlobal_RadialTransformRelative",new Vector4(centerX,0,depth,0));
-                    block.SetVector("_RadialGlobal_RadialTransformExponents",Vector4.zero);
-                    block.SetVector("_RadialGlobal_RadialTransformBasisRow0",rotation.GetRow(0));
-                    block.SetVector("_RadialGlobal_RadialTransformBasisRow1",rotation.GetRow(1));
-                    block.SetVector("_RadialGlobal_RadialTransformBasisRow2",rotation.GetRow(2));
+                    block.SetFloat("_RadialGlobal_Log2ViewScale",log2ViewScale);
+                    block.SetVector("_RadialGlobal_RadialTransformRelative",new Vector4(centerX / packetScale,0,depth / packetScale,0));
+                    block.SetVector("_RadialGlobal_RadialTransformExponents",new Vector4(encodedExponent,encodedExponent,0,0));
+                    block.SetVector("_RadialGlobal_RadialTransformBasisRow0",basis0);
+                    block.SetVector("_RadialGlobal_RadialTransformBasisRow1",basis1);
+                    block.SetVector("_RadialGlobal_RadialTransformBasisRow2",basis2);
                     block.SetVector("_RadialGlobal_EyeRelative",Vector4.zero);
                     block.SetFloat("_RadialGlobal_EyeRelativeExponent",0);
                     block.SetVector("_RadialGlobal_ViewRow0",new Vector4(1,0,0,0));
@@ -242,7 +365,7 @@ namespace Omni.Editor.Manager.Tests
                 RenderTexture.active=target;
                 readback.ReadPixels(new Rect(0,0,width,height),0,0);readback.Apply();
                 Directory.CreateDirectory("Temp/OmniLogDepthVerification");
-                File.WriteAllBytes($"Temp/OmniLogDepthVerification/gpu-{radial}-{ortho}-{reverse}-{excluded}-{crossing}-{visible}-{centerX}-{depthPass ?? "no-prepass"}-layers{renderingLayers}-d32{depth32}-negative{inconsistentDepth}-{(shaderPath == null ? "dedicated" : shaderPath.Contains("/BRG/") ? "brg-sidecar" : "generated-lit")}.png",readback.EncodeToPNG());
+                File.WriteAllBytes($"Temp/OmniLogDepthVerification/gpu-{radial}-{ortho}-{reverse}-{excluded}-{crossing}-{visible}-{centerX}-{depthPass ?? "no-prepass"}-layers{renderingLayers}-d32{depth32}-negative{inconsistentDepth}-e{encodedExponent}-{diagnostic}-{(shaderPath == null ? "dedicated" : shaderPath.Contains("/BRG/") ? "brg-sidecar" : "generated-lit")}.png",readback.EncodeToPNG());
                 return readback.GetPixels32();
             }
             finally
@@ -255,7 +378,7 @@ namespace Omni.Editor.Manager.Tests
                 foreach(var item in previousMatrices) Shader.SetGlobalMatrix(item.Key,item.Value);
                 RenderTexture.active=previous;command.Dispose();target.Release();
                 Object.DestroyImmediate(target);Object.DestroyImmediate(readback);Object.DestroyImmediate(material);Object.DestroyImmediate(mesh);
-                if (primedShader != null) Object.DestroyImmediate(primedShader);
+                if (temporaryShader != null) Object.DestroyImmediate(temporaryShader);
             }
         }
     }
