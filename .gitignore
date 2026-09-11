@@ -124,3 +124,8 @@ InitTestScene*.unity*
 /TestResults/
 /Assets/_Recovery
 /Assets/_Recovery.meta
+
+# Earth to Moon用NASAデータの取得元と中間生成物は再取得・再生成可能。
+# 出典・ハッシュ・加工条件を記録するmanifest.jsonだけをバージョン管理する。
+/ExternalData/EarthToMoon/NASA/Originals/
+/ExternalData/EarthToMoon/NASA/Prepared/

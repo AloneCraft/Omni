@@ -1,0 +1,132 @@
+using System;
+using UnityEngine;
+using L=Omni.Logical;
+using V=UnityEngine.Vector3;
+using Q=UnityEngine.Quaternion;
+
+namespace Omni.EarthToMoon{
+    /// <summary>EarthToMoonのテザー、乗り物、接続通路、乗客が共有するLogical経路。秒は演出時間です。</summary>
+    public static class EarthToMoonRideModel{
+        public const double Duration=360,PreviewStart=265,Floor=0.5,EyeHeight=1.7,CabinOffset=6,ShipOffset=30;
+        public const double EarthLatitude=0,EarthLongitude=-78.5,MoonLatitude=0,MoonLongitude=0;
+        /// <summary>SLDEM2015で測定した0N/0Eの、平均半径からの標高メートルです。</summary>
+        public const double MoonAnchorElevation=-718.4874420166016;
+        /// <summary>L1施設の月心距離を保った、実測アンカー面からの高さです。</summary>
+        public static double MoonStationHeight=>
+            EarthToMoonTetherModel.MoonL1Altitude-MoonAnchorElevation;
+        /// <summary>地球の地理座標を、承認済み赤道アンカーが+Zを向く静的配置へ変換します。</summary>
+        public static L.Vector3 EarthGeographic(double latitude,double longitude,double altitude){
+            double lat=latitude*Math.PI/180,lon=(longitude-EarthLongitude+90)*Math.PI/180;
+            double radius=EarthToMoonMath.Read(EarthToMoonMath.EarthRadius)+altitude;
+            return EarthToMoonMath.Local(radius*Math.Cos(lat)*Math.Cos(lon),radius*Math.Sin(lat),radius*Math.Cos(lat)*Math.Sin(lon));
+        }
+        public static readonly Q EarthRotation=Q.Euler(90,0,0),MoonRotation=Q.Euler(-90,0,0);
+        public struct Pose{
+            public L.Vector3 Position;
+            public Q Rotation;
+            public Pose(L.Vector3 position,Q rotation){this.Position=position;this.Rotation=rotation;}
+        }
+        public struct Frame{
+            public Pose Camera,EarthCabin,MoonCabin,Ship;
+            public double EarthAltitude,MoonAltitude;
+            public float EarthDoor,MoonDoor,ShipDoor;
+            public int Chapter;
+        }
+        public static readonly double[] ChapterTimes={0,25,45,125,155,240,265,343,360};
+        public static readonly string[] Titles={"上空から地上、そして乗客の目線へ","キャビンに乗って","地球の曲率から全景へ","軌道施設で乗り換え","地球から月へ","月側の降下キャビン","月の全景から人間スケールへ","月面に到着","自由に観察"};
+        public static readonly string[] Captions={"地上から月まで、同じ論理空間を移動します。","窓の向こうの把持機構が、主テザーをつかんで上昇します。","上昇に合わせて、地球の曲率が見えてきます。","つながった通路を通り、地球―月輸送船へ乗り換えます。","地球と月の距離は縮めていません。移動時間を演出上短縮しています。","地球に面する月側の施設から、降下キャビンへ。","惑星間距離から、再び人間スケールへ。","ここは月面アンカーと一体になった到着施設です。","ここからは自由カメラで観察できます。"};
+
+        /// <summary>赤道の出発地点を+Zへ向けた静的地理フレーム。入力は局所メートルです。</summary>
+        public static L.Vector3 EarthPoint(double x,double height,double z){
+            return EarthToMoonMath.Add(new L.Vector3(L.Scalar.Zero,L.Scalar.Zero,EarthToMoonMath.EarthRadius),EarthToMoonMath.Local(x,-z,height));
+        }
+        /// <summary>月直下点の局所フレーム。+Yが地球方向、+Zが月の北方向です。</summary>
+        public static L.Vector3 MoonPoint(double x,double height,double z){
+            L.Scalar surfaceRadius=EarthToMoonMath.Number(
+                EarthToMoonMath.Read(EarthToMoonMath.MoonRadius)+MoonAnchorElevation);
+            L.Vector3 origin=EarthToMoonMath.Subtract(
+                EarthToMoonMath.MoonCenter,
+                new L.Vector3(L.Scalar.Zero,L.Scalar.Zero,surfaceRadius));
+            return EarthToMoonMath.Add(origin,EarthToMoonMath.Local(x,z,-height));
+        }
+        public static double Ease(double t){t=Math.Clamp(t,0,1);return t*t*t*(t*(t*6-15)+10);}
+        private static double U(double time,double start,double end)=>Ease((time-start)/(end-start));
+        private static double Blend(double a,double b,double t)=>a+(b-a)*t;
+        private static double Height(double a,double b,double t)=>Math.Exp(Blend(Math.Log(a+10),Math.Log(b+10),t))-10;
+        private static Q View(Q frame,double pitch,double yaw=0)=>frame*Q.Euler((float)pitch,(float)yaw,0);
+        // 軌道施設で横へ移る間も地球を窓内へ残す。水平の通路へ振り向くと地球が画面外へ消えるため、見下ろす角度を維持します。
+        private static Q EarthTransferView=>View(EarthRotation,82,90);
+
+        /// <summary>EarthToMoon冒頭の上空全景から、入口の床上1.70mへ連続して降ります。</summary>
+        private static Pose Approach(double time){
+            Q overview=EarthRotation*Q.LookRotation(new V(-850,-950,1600),V.up);
+            if(time<=13){
+                double u=U(time,2,13);
+                return new Pose(EarthPoint(Blend(850,CabinOffset,u),Height(1350,18,u),Blend(-1600,-80,u)),Q.Slerp(overview,View(EarthRotation,10),(float)u));
+            }
+            double landing=U(time,13,19);
+            return new Pose(EarthPoint(CabinOffset,Blend(18,Floor+EyeHeight,landing),Blend(-80,-8,landing)),Q.Slerp(View(EarthRotation,10),EarthRotation,(float)landing));
+        }
+
+        /// <summary>副作用なしで全移動体・扉・視点を同時評価します。接続状態はシークでも復元できます。</summary>
+        public static Frame Evaluate(double seconds){
+            double t=Math.Clamp(seconds,0,Duration),eh=Floor,mh=MoonStationHeight;
+            if(t>=28&&t<45){eh=Height(Floor,1000,U(t,28,45));}
+            else if(t>=45){eh=Height(1000,EarthToMoonTetherModel.EarthStationAltitude,U(t,45,125));}
+            if(t>=265){mh=Height(MoonStationHeight,Floor,U(t,265,343));}
+            var f=new Frame{EarthAltitude=eh,MoonAltitude=mh};
+            f.EarthCabin=new Pose(EarthPoint(CabinOffset,eh,0),EarthRotation);
+            f.MoonCabin=new Pose(MoonPoint(CabinOffset,mh,0),MoonRotation);
+            L.Vector3 shipStart=EarthPoint(ShipOffset,EarthToMoonTetherModel.EarthStationAltitude,0);
+            L.Vector3 shipEnd=MoonPoint(ShipOffset,MoonStationHeight,0);
+            double travel=U(t,155,240);
+            L.Vector3 shipPosition=EarthToMoonMath.Lerp(shipStart,shipEnd,EarthToMoonMath.Number(travel));
+            // 両テザーと終端を避ける横方向の連続航路。端点の速度・加速度はゼロです。
+            shipPosition=EarthToMoonMath.Add(shipPosition,EarthToMoonMath.Local(100000*Math.Pow(Math.Sin(Math.PI*travel),2),0,0));
+            Q shipRotation=Q.Slerp(EarthRotation,MoonRotation,(float)travel);
+            f.Ship=new Pose(shipPosition,shipRotation);
+            f.EarthDoor=1-(float)U(t,25,28);
+            if(t>=125){f.EarthDoor=(float)U(t,125,128);}
+            f.MoonDoor=1-(float)U(t,260,265);
+            if(t>=343){f.MoonDoor=(float)U(t,343,346);}
+            f.ShipDoor=(float)(1-U(t,151,155));
+            if(t>=240){f.ShipDoor=(float)U(t,240,243);}
+            if(t<125){
+                double z=Blend(-8,0,U(t,19,25));
+                double pitch=Blend(0,25,U(t,28,45));
+                if(t>=45){pitch=Blend(25,80,U(t,45,85));}
+                Q view=View(EarthRotation,pitch);if(t>=115){view=Q.Slerp(view,EarthTransferView,(float)U(t,115,125));}
+                f.Camera=new Pose(EarthPoint(CabinOffset,eh+EyeHeight,z),view);
+                if(t<19){f.Camera=Approach(t);}
+            }else if(t<155){
+                double u=U(t,130,150),x=Blend(CabinOffset,ShipOffset,u);
+                Q q=EarthTransferView;
+                f.Camera=new Pose(EarthPoint(x,eh+EyeHeight,0),q);
+            }else if(t<240){
+                V eyeOffset=shipRotation*new V(0,(float)EyeHeight,0);
+                // 乗り換えから出港まで画面の上方向も連続させ、地球を中央へ寄せる際の不要なロールを抑えます。
+                L.Vector3 earthDelta=EarthToMoonMath.Subtract(L.Vector3.Zero,shipPosition);
+                V earthDirection=new V((float)EarthToMoonMath.Read(earthDelta.X),(float)EarthToMoonMath.Read(earthDelta.Y),(float)EarthToMoonMath.Read(earthDelta.Z));
+                Q earthLook=Q.LookRotation(earthDirection.normalized,V.right);
+                Q moonLook=EarthToMoonMath.UnityRotation(EarthToMoonMath.Look(EarthToMoonMath.Subtract(EarthToMoonMath.MoonCenter,shipPosition)));
+                Q looking=Q.Slerp(earthLook,moonLook,(float)U(t,180,205));
+                Q q=Q.Slerp(EarthTransferView,looking,(float)U(t,155,170));
+                if(t>=230){q=Q.Slerp(q,View(MoonRotation,0,-90),(float)U(t,230,240));}
+                f.Camera=new Pose(EarthToMoonMath.Add(shipPosition,EarthToMoonMath.Local(eyeOffset.x,eyeOffset.y,eyeOffset.z)),q);
+            }else if(t<265){
+                double x=Blend(ShipOffset,CabinOffset,U(t,245,259));
+                Q q=View(MoonRotation,0,-90);
+                if(t>=259){q=Q.Slerp(View(MoonRotation,0,-90),View(MoonRotation,80),(float)U(t,259,265));}
+                f.Camera=new Pose(MoonPoint(x,mh+EyeHeight,0),q);
+            }else{
+                double pitch=Blend(80,0,U(t,333,343)),z=Blend(0,-6,U(t,347,356));
+                Q q=View(MoonRotation,pitch);
+                if(t>=343){q=Q.Slerp(q,View(MoonRotation,0,-180),(float)U(t,343,347));}
+                if(t>=356){q=Q.Slerp(q,View(MoonRotation,25,-145),(float)U(t,356,360));}
+                f.Camera=new Pose(MoonPoint(CabinOffset,mh+EyeHeight,z),q);
+            }
+            for(int i=0;i<ChapterTimes.Length;i++){if(t>=ChapterTimes[i]){f.Chapter=i;}}
+            return f;
+        }
+    }
+}

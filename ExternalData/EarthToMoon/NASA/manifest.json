@@ -1,0 +1,144 @@
+{
+  "createdUtc": "2026-09-11T11:28:06.690380+00:00",
+  "anchorLatitude": 0,
+  "anchorLongitude": 0,
+  "referenceRadiusMeters": 1737400,
+  "anchorElevationMeters": -718.4874420166016,
+  "regionalDimensions": [
+    344,
+    344
+  ],
+  "regionalPixelsPerDegree": 512,
+  "regionalSampleSpacingMeters": 59.225293797166955,
+  "regionalExtentMeters": 20373.50106622543,
+  "regionalRows": "north to south",
+  "regionalColumns": "west to east; longitude wrap at zero",
+  "pixelRegistration": "centers: longitude=(column-172+0.5)/512; latitude=(172-0.5-row)/512",
+  "elevationUnits": "meters above 1737400 m reference sphere; source kilometer floats multiplied by 1000",
+  "colorProcessing": "NASA 2025 CGI adjusted sRGB composite; 16K source is resampled to a 16x8, 2px-gutter, 8-bit sRGB tile set and packed into one block-compressed Unity Texture2DArray",
+  "highResolution": {
+    "enabled": true,
+    "color": "lroc_color_16bit_srgb_16k.tif",
+    "globalElevation": "ldem_64_uint.tif",
+    "elevationEncoding": "unsigned 16-bit; meters = sample * 0.5 - 10000",
+    "runtimePolicy": "16K color uses the prepared Texture2DArray; 64 ppd elevation must use tiled loading and an LRU cache before runtime activation"
+  },
+  "limits": "SLDEM approximately 60m samples, typical vertical accuracy 3-4m; no measured microgeometry; no NAC/Quixel included",
+  "credit": "NASA Scientific Visualization Studio / LROC / LOLA; SLDEM2015 Barker et al. (2016), Icarus 273, 346-355",
+  "sources": [
+    {
+      "url": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb_8k.tif",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\lroc_color_16bit_srgb_8k.tif",
+      "bytes": 243289792,
+      "sha256": "db7808e878b6a55eb409bb231eab8deb477f84b5c9d7396d76ff73e5d54992d9",
+      "acquiredUtc": "2026-09-11T04:43:50.408253+00:00",
+      "rangeBytes": null
+    },
+    {
+      "url": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_16.tif",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\ldem_16.tif",
+      "bytes": 66378634,
+      "sha256": "1ea42bf44f7e9d694f79c3afa7145f97fbf06cc67372067d9fe73dce43bad796",
+      "acquiredUtc": "2026-09-11T04:44:10.873755+00:00",
+      "rangeBytes": null
+    },
+    {
+      "url": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb_16k.tif",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\lroc_color_16bit_srgb_16k.tif",
+      "bytes": 953573340,
+      "sha256": "b98fdc430a210018dbeb0da708af186b8e55bfe70d0275f1e901d92837999746",
+      "acquiredUtc": "2026-09-11T11:26:45.003813+00:00",
+      "rangeBytes": null
+    },
+    {
+      "url": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_64_uint.tif",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\ldem_64_uint.tif",
+      "bytes": 530934146,
+      "sha256": "0f40bce8b42864deddb6943a38474879e691d5b20647aa5e54c2612b23106499",
+      "acquiredUtc": "2026-09-11T11:27:53.190719+00:00",
+      "rangeBytes": null
+    },
+    {
+      "url": "https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_512_00N_30N_000_045_FLOAT.LBL",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\SLDEM2015_512_00N_30N_000_045_FLOAT.LBL",
+      "bytes": 4692,
+      "sha256": "575e055a07344769d74546d3fdbc8c10c2704dd684eed17babc890429ee6412b",
+      "acquiredUtc": "2026-09-11T04:44:11.557931+00:00",
+      "rangeBytes": null
+    },
+    {
+      "url": "https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_512_00N_30N_000_045_FLOAT.IMG",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\SLDEM2015_512_00N_30N_000_045_FLOAT.equator-band.bin",
+      "bytes": 15851520,
+      "sha256": "23c88229399727384cda58ce7af90668df17abd56c7c2dff4a5f2b092c1d3c8b",
+      "acquiredUtc": "2026-09-11T04:44:14.166620+00:00",
+      "rangeBytes": [
+        1399726080,
+        1415577599
+      ]
+    },
+    {
+      "url": "https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_512_00N_30N_315_360_FLOAT.LBL",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\SLDEM2015_512_00N_30N_315_360_FLOAT.LBL",
+      "bytes": 4696,
+      "sha256": "ed4e3628338042434b016c12ff8de0463157daa47d5733463446d3e8f860a13f",
+      "acquiredUtc": "2026-09-11T04:44:14.787531+00:00",
+      "rangeBytes": null
+    },
+    {
+      "url": "https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_512_00N_30N_315_360_FLOAT.IMG",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\SLDEM2015_512_00N_30N_315_360_FLOAT.equator-band.bin",
+      "bytes": 15851520,
+      "sha256": "97e16d3312c6bc37b580cd4b2fbc8e03796cc63c19d94151fd82999594bc88fa",
+      "acquiredUtc": "2026-09-11T04:44:17.393836+00:00",
+      "rangeBytes": [
+        1399726080,
+        1415577599
+      ]
+    },
+    {
+      "url": "https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_512_30S_00S_000_045_FLOAT.LBL",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\SLDEM2015_512_30S_00S_000_045_FLOAT.LBL",
+      "bytes": 4690,
+      "sha256": "e45ee8710b15cdcb2f9dad1c48b2bea2b377ea0a1cc2e6e24823d3e64b6998b6",
+      "acquiredUtc": "2026-09-11T04:44:17.986622+00:00",
+      "rangeBytes": null
+    },
+    {
+      "url": "https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_512_30S_00S_000_045_FLOAT.IMG",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\SLDEM2015_512_30S_00S_000_045_FLOAT.equator-band.bin",
+      "bytes": 15851520,
+      "sha256": "c4fdc87e59c67661f9d9db00539a9a47b308ab5f49d170c94b9bc6ba1dfef329",
+      "acquiredUtc": "2026-09-11T04:44:20.804451+00:00",
+      "rangeBytes": [
+        0,
+        15851519
+      ]
+    },
+    {
+      "url": "https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_512_30S_00S_315_360_FLOAT.LBL",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\SLDEM2015_512_30S_00S_315_360_FLOAT.LBL",
+      "bytes": 4694,
+      "sha256": "fe7acd63d8965cfad3f78f9b04f8980b8be322d81efec149657a6cb7cff5261a",
+      "acquiredUtc": "2026-09-11T04:44:21.416782+00:00",
+      "rangeBytes": null
+    },
+    {
+      "url": "https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_512_30S_00S_315_360_FLOAT.IMG",
+      "path": "ExternalData\\EarthToMoon\\NASA\\Originals\\SLDEM2015_512_30S_00S_315_360_FLOAT.equator-band.bin",
+      "bytes": 15851520,
+      "sha256": "6257781b572d4e1a64568575360e85c3357bcbe7c8db1c5abdacf6afca748bae",
+      "acquiredUtc": "2026-09-11T04:44:24.417619+00:00",
+      "rangeBytes": [
+        0,
+        15851519
+      ]
+    }
+  ],
+  "documentation": [
+    "https://svs.gsfc.nasa.gov/4720/",
+    "https://svs.gsfc.nasa.gov/help/",
+    "https://pgda.gsfc.nasa.gov/products/54"
+  ],
+  "rights": "NASA SVS public domain unless individually noted; scientific attribution preserved; no third-party assets included"
+}

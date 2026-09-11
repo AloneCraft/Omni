@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)]
-    [ValidatePattern('^(build|validate|player|standard-build|standard-player|play|stop|seek:[0-9.]+)$')]
+    [ValidatePattern('^(build|regenerate|route|status|screenshot|validate|player|surface-trial|standard-build|standard-player|play|show|preview|stop|seek:[0-9.]+)$')]
     [string]$Command,
     [int]$TimeoutSeconds=600
 )

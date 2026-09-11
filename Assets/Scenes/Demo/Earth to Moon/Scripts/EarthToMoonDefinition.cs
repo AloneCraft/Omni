@@ -18,6 +18,27 @@ namespace Omni.EarthToMoon{
 
         [SerializeField]private Shot[] m_Shots=Array.Empty<Shot>();
         [SerializeField]private double m_Duration=85;
+        [SerializeField]private bool m_Journey,m_LunarPreview;
+        public bool Journey=>this.m_Journey;
+        public bool LunarPreview=>this.m_LunarPreview;
+        public double EarthAnchorLatitude=>EarthToMoonRideModel.EarthLatitude;
+        public double EarthAnchorLongitude=>EarthToMoonRideModel.EarthLongitude;
+        public double MoonAnchorLatitude=>EarthToMoonRideModel.MoonLatitude;
+        public double MoonAnchorLongitude=>EarthToMoonRideModel.MoonLongitude;
+        public double PassengerEyeHeight=>EarthToMoonRideModel.EyeHeight;
+        public double EarthDockAltitude=>EarthToMoonTetherModel.EarthStationAltitude;
+        public double MoonDockAltitude=>EarthToMoonRideModel.MoonStationHeight;
+        public double MainTime(double seconds){if(this.m_LunarPreview){return 265+Math.Clamp(seconds/85,0,1)*95;}return seconds;}
+        /// <summary>承認済み本編または同じ月側経路を使う確認区間を設定します。</summary>
+        public void ConfigureJourney(bool lunarPreview){
+            this.m_Journey=true;this.m_LunarPreview=lunarPreview;this.m_Duration=360;
+            int first=0;if(lunarPreview){this.m_Duration=85;first=6;}
+            this.m_Shots=new Shot[EarthToMoonRideModel.ChapterTimes.Length-first];
+            for(int i=first;i<EarthToMoonRideModel.ChapterTimes.Length;i++){
+                double t=EarthToMoonRideModel.ChapterTimes[i];if(lunarPreview){t=(t-265)*85/95;}
+                this.m_Shots[i-first]=new Shot{Time=t,Title=EarthToMoonRideModel.Titles[i],Caption=EarthToMoonRideModel.Captions[i]};
+            }
+        }
         public Shot[] Shots=>this.m_Shots;
         public double Duration=>this.m_Duration;
 
@@ -26,6 +47,10 @@ namespace Omni.EarthToMoon{
 
         /// <summary>任意時刻の姿勢を純粋計算します。絶対位置はfloatへ変換しません。</summary>
         public void Sample(double time,out L.Position3 position,out L.Quaternion rotation){
+            if(this.m_Journey){
+                EarthToMoonRideModel.Frame frame=EarthToMoonRideModel.Evaluate(this.MainTime(time));
+                position=new L.Position3(frame.Camera.Position);rotation=EarthToMoonMath.Rotation(frame.Camera.Rotation);return;
+            }
             int index=this.IndexAt(time);
             Shot a=this.m_Shots[index];
             Shot b=this.m_Shots[Math.Min(index+1,this.m_Shots.Length-1)];

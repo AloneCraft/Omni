@@ -17,8 +17,9 @@ namespace Omni.EarthToMoon.Editor{
     public static class EarthToMoonBuilder{
         public const string Folder="Assets/Scenes/Demo/Earth to Moon";
         public const string ScenePath=Folder+"/EarthToMoon.unity";
-        [MenuItem("Tools/Omni/Earth to Moon/Build Lunar Gate")]
-        public static void Build(){
+        [MenuItem("Tools/Omni/Earth to Moon/Build Primitive Journey")]
+        public static void Build(){EarthToMoonJourneyBuilder.Build();}
+        private static void BuildLegacy(){
             if(EditorApplication.isPlaying){throw new InvalidOperationException("Play中は生成できません。");}
             for(int i=UnityEngine.SceneManagement.SceneManager.sceneCount-1;i>=0;i--){
                 var empty=UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
@@ -80,7 +81,7 @@ namespace Omni.EarthToMoon.Editor{
             EditorSceneManager.SaveScene(scene,ScenePath);
             BuildTimeline(definition,timeline,control,cameraPose,director);
             GameObject ui=new GameObject("Demo HUD");UIDocument doc=ui.AddComponent<UIDocument>();
-            PanelSettings panel=ScriptableObject.CreateInstance<PanelSettings>();panel.name="EarthToMoonPanel";panel.scaleMode=PanelScaleMode.ScaleWithScreenSize;panel.referenceResolution=new Vector2Int(1920,1080);
+            PanelSettings panel=ScriptableObject.CreateInstance<PanelSettings>();panel.name="EarthToMoonPanel";panel.scaleMode=PanelScaleMode.ConstantPixelSize;panel.scale=1f;panel.referenceResolution=new Vector2Int(1920,1080);
             doc.panelSettings=Save(panel,Folder+"/UI/EarthToMoonPanel.asset");ui.AddComponent<EarthToMoonHud>().Configure(director);
             directorObject.AddComponent<EarthToMoonCapture>();
             directorObject.AddComponent<EarthToMoonStarStepCapture>();

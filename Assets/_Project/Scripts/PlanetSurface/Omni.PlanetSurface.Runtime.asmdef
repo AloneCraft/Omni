@@ -1,0 +1,17 @@
+{
+  "name": "Omni.PlanetSurface.Runtime",
+  "rootNamespace": "Omni.PlanetSurface",
+  "references": [
+    "Radial.Runtime",
+    "Omni.BatchRendering.Runtime"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

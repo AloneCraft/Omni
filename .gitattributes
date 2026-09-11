@@ -174,3 +174,10 @@ LightingData.asset     binary
 # 改行を書き換えられるとバイト比較が壊れるため、変換を無効化する。
 *.golden.txt            -text
 Assets/Omni/Editor/Manager/Tests/Goldens/*.tsv -text
+
+# Earth to Moonで実行時に必要な大容量生成アセット。
+# 汎用の*.asset / *.bytesはYAMLや小さいデータも多いため、対象を限定する。
+Assets/Scenes/Demo/Earth?to?Moon/SurfaceTrial/Textures/Moon16kTiles.asset lfs
+Assets/Scenes/Demo/Earth?to?Moon/SurfaceTrial/Data/*.bytes lfs
+Assets/Scenes/Demo/Earth?to?Moon/Timeline/*Rides.asset lfs
+Assets/Scenes/Demo/Earth?to?Moon/Timeline/JourneyPoseBake.asset lfs

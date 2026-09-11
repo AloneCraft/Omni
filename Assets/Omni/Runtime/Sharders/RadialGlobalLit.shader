@@ -4,6 +4,8 @@ Shader "Omni/RadialGlobalLit"
     {
         // ── URP Lit 互換プロパティ（シェーダー切替時に値が失われないよう全コピー） ──
         [MainTexture] _BaseMap("Albedo", 2D) = "white" {}
+        [NoScaleOffset] _PlanetAlbedoTiles("Planet Albedo Tiles", 2DArray) = "" {}
+        [HideInInspector] _PlanetTileLayout("Planet Tile Layout", Vector) = (16, 8, 0.001953125, 0.99609375)
         [MainColor] _BaseColor("Color", Color) = (1,1,1,1)
         _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
         _Metallic("Metallic", Range(0.0, 1.0)) = 0
@@ -80,8 +82,10 @@ Shader "Omni/RadialGlobalLit"
             HLSLPROGRAM
             #pragma vertex LitPassVertex
             #pragma fragment LitPassFragment
+            #pragma target 4.5
 
             #pragma shader_feature_local _NORMALMAP
+            #pragma shader_feature_local _PLANET_ALBEDO_ARRAY
             #pragma shader_feature_local _ALPHATEST_ON
             #pragma shader_feature_local _ALPHAPREMULTIPLY_ON
             #pragma shader_feature_local _EMISSION
@@ -108,12 +112,14 @@ Shader "Omni/RadialGlobalLit"
             #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
 
             TEXTURE2D(_BaseMap);            SAMPLER(sampler_BaseMap);
+            TEXTURE2D_ARRAY(_PlanetAlbedoTiles); SAMPLER(sampler_PlanetAlbedoTiles);
             TEXTURE2D(_BumpMap);            SAMPLER(sampler_BumpMap);
             TEXTURE2D(_MetallicGlossMap);   SAMPLER(sampler_MetallicGlossMap);
             TEXTURE2D(_OcclusionMap);       SAMPLER(sampler_OcclusionMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
+                float4 _PlanetTileLayout;
                 float4 _BaseColor;
                 float  _Cutoff;
                 float  _Metallic;
@@ -122,6 +128,28 @@ Shader "Omni/RadialGlobalLit"
                 float  _OcclusionStrength;
                 float4 _EmissionColor;
             CBUFFER_END
+
+            half4 SamplePlanetAlbedo(float2 globalUv)
+            {
+                #if defined(_PLANET_ALBEDO_ARRAY)
+                float2 layout = max(_PlanetTileLayout.xy, 1.0);
+                float2 wrappedUv = float2(
+                    frac(globalUv.x),
+                    min(saturate(globalUv.y), 0.99999994));
+                float2 tilePosition = wrappedUv * layout;
+                uint2 tile = min((uint2)floor(tilePosition), (uint2)layout - 1);
+                float2 localUv = frac(tilePosition);
+                localUv = _PlanetTileLayout.zz + localUv * _PlanetTileLayout.ww;
+                uint slice = tile.y * (uint)layout.x + tile.x;
+                return SAMPLE_TEXTURE2D_ARRAY(
+                    _PlanetAlbedoTiles,
+                    sampler_PlanetAlbedoTiles,
+                    localUv,
+                    slice);
+                #else
+                return SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, globalUv);
+                #endif
+            }
 
             struct Attributes
             {
@@ -192,7 +220,7 @@ Shader "Omni/RadialGlobalLit"
                 out float outputDepth : SV_Depth)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                half4 baseMap = SamplePlanetAlbedo(input.uv);
                 half4 color = baseMap * _BaseColor;
 
                 #ifdef _ALPHATEST_ON
