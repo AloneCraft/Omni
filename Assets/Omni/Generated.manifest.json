@@ -632,6 +632,48 @@
             "sourceName": "Black"
         },
         {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Earth to Moon/StandardComparison/Materials/StandardAmber.mat",
+            "guid": "0cfc3de3c8ce24a49ac18a25d5e06a6a",
+            "sourceGuid": "a9624c2464bb3a94cbb642b026788d93",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardAmber"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Earth to Moon/StandardComparison/Materials/StandardBlue.mat",
+            "guid": "bff0cc91a95e92c40b029c76cb3747c8",
+            "sourceGuid": "3259206c23bb36046abc3ee12fcba925",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardBlue"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Earth to Moon/StandardComparison/Materials/StandardDark.mat",
+            "guid": "452fe520c0dbd5c42bb220fc6338e86e",
+            "sourceGuid": "359ca16f21c4c7b42a02bff817eab930",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardDark"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Earth to Moon/StandardComparison/Materials/StandardGround.mat",
+            "guid": "90b447c033aa67f4388f646779008d56",
+            "sourceGuid": "c8f099db1192b6943840c73674b61f9c",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardGround"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Earth to Moon/StandardComparison/Materials/StandardRock.mat",
+            "guid": "f8a67e452bdf2a044aea4dba0763710a",
+            "sourceGuid": "0927aeeea1ae5ad4eb89bb23c34524b4",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardRock"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Earth to Moon/StandardComparison/Materials/StandardWhite.mat",
+            "guid": "cec1188156dd8be46a257ebc04d640f3",
+            "sourceGuid": "0d151d61fde3e784ea558b2f1b882ea3",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardWhite"
+        },
+        {
             "path": "Assets/Omni/Generated/Project/Scenes/Demo/Emissive.mat",
             "guid": "01e1b6bb80fc67549b0d58307db77101",
             "sourceGuid": "e9ff0f41008e4d240be1cceeb7676e45",
@@ -1395,7 +1437,7 @@
             "sourceName": "GardenVegetation_Mat.013"
         },
         {
-            "path": "Assets/Omni/Generated/Project/Scenes/LogicalOriginalTransform/Y軸回転Cube.mat",
+            "path": "Assets/Omni/Generated/Project/Scenes/Logical/OriginalTransform/Y軸回転Cube.mat",
             "guid": "e00c792c587b76e448aa30fadcaa9149",
             "sourceGuid": "0ce7c251abb038749bea2299085b21f4",
             "sourceLocalId": 2100000,
@@ -1841,6 +1883,13 @@
             "sourceGuid": "f0162a0d777570a40b3ad5122f90d97f",
             "sourceLocalId": 2100000,
             "sourceName": "Hidden/VFX/VFXG_TerrainSand/GroupedSpawn/Output Particle Shader Graph Quad - Unlit"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Saturn/Materials/SaturnMacroRing.mat",
+            "guid": "29cadf13d05b1614f8c89172bf274c59",
+            "sourceGuid": "517468eb5e6657d44b5b45b68368f0f8",
+            "sourceLocalId": 2100000,
+            "sourceName": "SaturnMacroRing"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/BrushedMetal_01_Mat.mat",
