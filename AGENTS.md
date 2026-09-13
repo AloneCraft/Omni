@@ -31,3 +31,46 @@ You are a professional assistant. You must conduct all interactions, explanation
 
 - PowerShell で日本語を含むファイルを読むときは、文字化けを避けるため `Get-Content -Raw -Encoding UTF8 -Path <file>` を使ってください。
 - BOM を付けることで解決しようとせず、読み取り側で UTF-8 を明示してください。
+
+<!-- BEGIN managed:omni-debugging-contract -->
+## Omni 固有デバッグ契約
+
+この節は共通の探索的デバッグ規約を、Omni の基盤（Galaxy、Saturn、Logical、Radial、BRG、Shader／生成物、Scene View、Player）へ具体化する。技術的に確定できる事項はコード、テスト、ログ、関連文書から調査して解決し、複数の製品意図が残る場合だけユーザーに確認する。
+
+### 実行環境と根拠
+
+- 現在の前提環境は Unity `6000.5.10f1`、URP `17.5.0`、Input System `1.20.0`、Unity Test Framework／NUnit である。バージョンや検証導線を変更する前には `ProjectSettings/ProjectVersion.txt`、`Packages/manifest.json`、対象スクリプトを確認する。
+- デバッグに必要な場合は、まず `Docs/RegressionTestGaps.md`、`Docs/ChatGPTProject/01_ARCHITECTURE_AND_WORKFLOWS.md`、`Docs/GalaxyFullVerificationCheckpoint.md` を読む。これらは現在の不変条件、既知の検証穴、受入証跡の根拠である。
+
+### 座標・描画・照明の不変条件
+
+- Logical の `Scalar`、`Position3`、`Quaternion` を座標・姿勢の正本とする。巨大な絶対座標や精度を要する値を早期に Unity の `float` へ変換しない。表示、Proxy、GPU などの境界でのみ有限値へ変換し、raw 値と変換規約を維持する。
+- Radial の有効／無効、Game View／Scene View／Player、Renderer／BRG、Depth／Shadow／Culling／Picking は、同じ空間契約を満たさなければならない。ある経路だけが正しく見えることを全体の正しさの証拠にしない。
+- Lighting では Radial のラスタ位置と物理 Lighting Data を暗黙に混在させない。Physical Lighting Data を注入できない Lit 経路は Fail Closed とし、もっともらしいが根拠のない照明結果を出さない。
+- Shader、Material、VFX、Shader Graph の変更では、生成済み資産だけを直接直す前に、生成器、manifest、変換規約を確認する。再生成後も GUID、Scene 参照、Material の RenderQueue、Keywords、Pass、プロパティを保持する。
+
+### 入力・Picking・BRG の契約
+
+- Picking の結果は `Hit`、`Miss`、`Unavailable` を区別する。GPU／Unity Picking の結果だけから空クリックを断定しない。実入力の前に UI Toolkit Overlay、Toolbar、その他の Panel が入力点を覆っていないことを確認する。
+- ユーザー操作の回帰は、直接 API 呼出し、`Selection.activeGameObject` の設定、内部状態の書換えで代替しない。同じ OS 入力、Editor 入力、Player 入力経路で再現・検証する。
+- BRG の状態は Camera GameObject ではなく Camera Component Entity ID 単位で扱う。backend generation と culling sequence を組で評価し、Renderer 抑止、BRG 所有、visible packet、GPU 画像を別々の観測点として確認する。
+- GPU 画像差分の前には対象オブジェクトが実際に描画されていることを確認する。背景だけが一致する画像を合格証拠にしない。
+
+### ライフサイクル・状態復元
+
+- Scene Reload、Domain Reload、複数 Scene View、F フォーカス、明示的な Camera 置換では、View Entity ID と Scene 世代ごとに比較状態を分離する。有限の Repaint 収束を超える失敗を `Skip`、無期限待機、再試行だけで隠さない。
+- Galaxy StillCapture などの状態復元では、先に `SetActive` を完了し、最後に親から順に Logical の raw 値を復元する。見た目の一致だけで raw 精度が維持されたとは判断しない。
+
+### コンパイル・テスト・切り分け
+
+- Unity コンパイルの成功を `isCompiling == false` や `scriptCompilationFailed=False` だけで判定しない。変更後の最新 `Tundra build success` が、最新の `error CS` より後にあることを確認する。
+- 明示的フィルターを使う回帰スイートへテストを追加する場合は、テスト本体とフィルターを同じ変更で更新する。実行件数または結果 XML の完全修飾テスト名で、追加テストが実行されたことを確認する。
+- 複合問題は実 Galaxy の結果だけから推測しない。`Tools/Invoke-OmniInteractionStageAcceptance.ps1` の S00〜S05（Logical、Radial、境界合成、Cache、BRG の段階 Scene）を順に実行し、最初に失敗した層を切り分け根拠にする。
+- 通常反復では変更経路に最も近い短時間 Gate を優先する。対象 Gate は `Tools/Invoke-OmniOpenEditorCommand.ps1` の既存コマンドから選ぶ。例: `run-editmode-tests`、`run-logical-projection-regression-test`、`run-interaction-stage-tests`、`run-brg-resident-regression-tests`、`run-galaxy-interaction-regression-tests`、`run-galaxy-tests`、`run-saturn-editmode-tests`。
+- Manager 全回帰、Galaxy 総合、Player Build、可視 Player の 1,000 フレーム性能計測は、マイルストーンまたは最終受入時に限定する。既知の件数・性能値は恒久的な合格閾値ではなく、現時点の検証例として扱う。
+
+### 総合受入・証跡・既知警告
+
+- Galaxy 総合受入には `Tools/Invoke-OmniGalaxyFull.ps1` を使用する。Run ID ごとの `TestResults/GalaxyFull/<RunId>/galaxy-full.json` を正本とし、結果 JSON、結果 XML、GPU Capture、Player ログ、性能 JSON を同じ Run ID に対応付けて残す。
+- Galaxy の既知の DX12 upload buffer 警告を無条件に握り潰さない。発生条件、定常挙動、GPU 画像、GC への影響を記録し、製品回帰と検証基盤／Unity 環境に由来する警告を区別する。
+<!-- END managed:omni-debugging-contract -->
