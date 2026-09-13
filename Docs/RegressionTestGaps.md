@@ -62,6 +62,8 @@
 | G-34 | Player性能計測がFrameTiming欠落で失敗し、製品性能回帰と誤診する | 非表示PlayerではUnityのFrameTimingが取得不能になる環境差を分離していなかった | Process生存、ログ出力、Editor側の性能値 | 性能Playerを可視Windowで実行し、Direct3D12／PC High／BRG／Omni culling／Residentと有効な1,000 sampleを確認する。FrameTiming欠落は検証基盤失敗として停止する |
 | G-35 | Domain Reload／F／複数Scene View後に、正当なカメラ移動を`Stable without input`または`Move within bound`違反と誤警告する | 前フレーム、入力、F免除を全Scene Viewで共有し、Unityの遅延`cameraDistance`反映と明示的fixture再基準化を同じLifecycle待機へ混在させた | 実操作自体のGPU合格、固定2 Repaint免除、Event.currentだけの入力推測 | View Entity ID＋Scene世代ごとに比較状態を所有し、入力revisionを正本にする。Scene生成/Fは連続2安定・最大10 Repaintの有限収束、明示的カメラ置換は比較基準だけを破棄する。上限超過はSkipせず失敗させる |
 | G-36 | RMB+Wで進んだ後に、RMBを保持したままマウスを左右へ動かすと、前進・横移動した分がRMB開始位置へ戻る | `OmniFreeFlightDriver`は論理正本を並進したが、`OmniSpaceLookDriver`の遅延回転はMouseDown時の`StartEye`を毎回書き戻していた | RMB回転単独のEye不変、WASD並進単独の正確性、操作終了後の静止 | 確定したLogical translationを同じRMB gestureの回転基準Eye／Focusへ合成する。MouseDown時StartEyeは診断証拠として不変に保つ。S00、CameraCombinationVerification、GalaxyでRMB保持中のW前進→W解放→水平dragを実OS入力し、最終Eyeと回転基準Eyeの完全一致、対象GPU画素、終了後の無driftを確認する |
+| G-38 | EarthToMoonの約60秒で移動物が前後へ跳ね、約286秒では一時停止中に見える枠が再生すると消える | Timeline/LateUpdateがLogical姿勢を更新する前のresident dataをBRGが確定し、描画直前のCamera packetと前フレームの物体姿勢を組み合わせていた | 同じ時刻の現在Cameraと現在Logical resident、BRG generation、visible packet | `beginCameraRendering`直前にpendingなLogical residentだけをflushし、Native Transform全走査は通常Tickへ残す。59.5〜62.7秒と286〜289.2秒の連続実描画で跳ね・消失がなく、resident handleを再構築せず現在姿勢へ追従すること |
+| G-39 | Game Viewの幅・高さを縮めると下部ボタンが縮小または画面外へ出て操作できない | 1920×1080固定Game Viewを縮小表示し、footerとボタンがflex縮小されていた | 実Game Viewの表示寸法、footerの下端、各ボタンの実寸、seek barの左右端 | Game ViewをFree Aspect・1xで実寸追従させ、footerを左右下端へanchorして高さ不足時は上へ伸ばす。全ボタンを156×34・`flexShrink=0`で折返し、seek barは利用可能幅100%にする。狭幅・低高さと通常幅の双方で全操作を表示する |
 
 ## 現在の自動検証への対応
 
@@ -92,6 +94,8 @@
 | G-33 | `RadialSceneResidentStateIndexTests.DirtyFlags_RepeatedDrainIsSortedAndAllocatesNoManagedMemory`と、`PlayerGcDiagnostic`のallocation callstack。修正後`PlayerBenchmarkAfterGcFix`は300 warm-up＋1,000 frame、GC event 0、CPU p95 4.749ms、GPU p95 1.597ms |
 | G-34 | `Invoke-OmniGalaxyPerformance.ps1`の可視Player契約。同一run性能はCPU p95 4.946700ms、GPU p95 1.723392ms、GC 0、1,000/1,000 sample |
 | G-35 | `OmniInvariantMonitorTests`のView分離、入力revision、有限収束、所有権、明示再基準化テスト。`20260902-monitor-lifecycle-05`は25/25かつ新規不変条件警告0件 |
+| G-38 | `RadialSceneBatchRendererServiceTests.DynamicPatch_ConcurrentLogicalChange_IsCommittedWithoutRebuild`を含むBRG resident回帰56件と、EarthToMoonの59.5〜62.7秒／286〜289.2秒のGame View連続画像。描画直前flush後もNative Transform全走査を増やさず、現在Cameraと現在Logical姿勢が一致することを確認する |
+| G-39 | `EarthToMoonHudLayoutTests`で固定ボタン寸法、折返し、下端anchor、seek bar伸長、Free Aspect・1xを検証し、1141×707の実Game Viewで6ボタンが同寸のまま全表示されることを確認する |
 
 ## 変更完了時の記録テンプレート
 

@@ -357,3 +357,17 @@ Windows Standalone、1920×1080、PC High、D3D12、Recorder／画面取得OFF�
 0N/0EがCube面UV境界であることを踏まえて3×3を事前構築し、Earth to MoonではLOD状態を固定した。通常枠の21時刻プローブでは280／310／335／350／359秒が117.4／119.1／119.4／119.8／119.9FPSとなり、変更前の同じプローブで見えた42.7／30.8／28.1／25.8FPSへの連続低下は解消した。Bake 21/21、ポインタ2回、キーによるシークなし、WASD、Timeline排他、Space、ボタン再開、復帰誤差0mもPASS。
 
 最終連続走行には125ms、月降下中175ms、本編後666msの単発停止が残り、月降下区間p99も16.667msを0.007ms上回った。LODの段階生成、毎フレームConsole出力、managed GC割当は原因から除外したが、通常枠が前面以外になった際のPresent、camera-relative upload／BRG、OS負荷のどれかは未確定である。短いプローブでは再現しないため恒常的負荷超過とは判断しない一方、全フレーム60FPSの無条件合格にもせず、再現区間とCSVをCore確認事項として残す。Gate Cは引き続き人間確認待ち。
+
+## 現行の低周波実測＋制約付き生成基盤（2026-09-13）
+
+上記16Kカラータイル／到着地点固定LODは開発履歴であり、現行EarthToMoonの通常依存ではない。現行方式は4K反射色と5760×2880の全球標高を低周波の正本とし、元標高サンプル位置で追加変位がゼロになる制約付き生成を適用する。Cube-sphere LODは視点へ追従し、メッシュ、GPU法線・粗さ、固定seed岩へ周波数帯を分離する。天体ID、半径、seed、生成版、基礎データを`PlanetSurfaceDefinition`へ集約し、WindowsとWebGPUで同じ特徴位置を共有する。
+
+- Moon基礎データはmanifest込み78,280,566 bytesで、Moon上限100,000,000 bytesおよび全天体上限1,000,000,000 bytes以内。Git LFSはpointerでなく実体容量を検査する。
+- `Omni.PlanetSurface.Tests`は142件成功、失敗・skip・inconclusive 0。Interaction Stage 44件、Galaxy interaction 128件も成功。
+- Windows専用検証PlayerはDirect3D12、1920×1080、1000 frames、平均59.401fps、最大地形更新1.4394ms、2ms超過0。CPU/GPUとも予算内。
+- WebGPU専用検証PlayerはChrome／Edgeとも1920×1080、1000 frames、平均30.00fps、最大地形更新1.825ms／1.540ms、2ms超過0。CPU/GPUとも128MiB予算内。
+- EarthToMoon Windows本編は`Build/EarthToMoon/EarthToMoon.exe`の再ビルドに成功。`Logs/EarthToMoon/SurfaceProbe-20260913-173111-current-head`で地表clearance 1.69981m、LOD 20/20、336 leaves、446 renderers、741 rocks、35 detail patches、メモリ予算内、1920×1080画像取得を確認した。
+- EarthToMoon WebGPU本編は294,284,592 bytes。Chrome `Logs/EarthToMoon/WebGpu/chrome-2026-09-13T08-00-34-170Z`、Edge `Logs/EarthToMoon/WebGpu/edge-2026-09-13T08-01-24-020Z`でWebGPU、1920×1080、4種類の実描画画像、時刻付き初期化ログ、エラー0を確認した。
+- Timeline/LateUpdate後のLogical姿勢を描画直前にBRG residentへ反映し、59.5〜62.7秒の往復状の跳ねと286〜289.2秒の一時消失を解消した。Game View下部UIは固定156×34ボタン、折返し、下端anchor、全幅seek barとし、1141×707でも全操作を維持する。
+
+自動受入は現行実装の技術Gateを満たすが、Apollo写真との主観的な見栄え比較とGate Cの人間承認を代替しない。
