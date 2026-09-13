@@ -196,9 +196,10 @@ namespace Omni.Logical
 
         /// <summary>
         /// 論理親子関係の変更を、常駐描画backendへ通知します。
-        /// 依存表自体が古くなり得るため、受信側は全Logical residentを安全側でdirtyにします。
+        /// 変更された枝の起点を渡し、無関係な枝の描画姿勢は失効させません。
+        /// 受信側は対象の子孫と、変更前の依存関係を必要に応じて更新します。
         /// </summary>
-        internal static event Action RenderHierarchyChanged;
+        internal static event Action<Omni.Logical.Transform> RenderHierarchyChanged;
 
         /// <summary>
         /// 論理値の変更を数える通し番号です。
@@ -258,11 +259,11 @@ namespace Omni.Logical
         /// LogicalGenerationも既存の診断値として進めます。world cacheの正当性は
         /// 親参照と親world revisionの比較で判定します。
         /// </summary>
-        private static void InvalidateHierarchyCaches()
+        private void InvalidateHierarchyCaches()
         {
             s_HierarchyGeneration++;
             s_Generation++;
-            RenderHierarchyChanged?.Invoke();
+            RenderHierarchyChanged?.Invoke(this);
         }
 
         /// <summary>
@@ -1297,7 +1298,7 @@ namespace Omni.Logical
         /// <summary>
         /// この <see cref="Omni.Logical.Transform"/> を収集しているシステムへ、一覧の作り直しを促します。
         /// </summary>
-        private static void NotifyCollectionsChanged()
+        private void NotifyCollectionsChanged()
         {
             // 有効・無効・親替えはいずれも論理親の解決結果を変えうるので、
             // 階層キャッシュもここで失効させます。
