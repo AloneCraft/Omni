@@ -3,14 +3,18 @@
   "rootNamespace": "Omni.PlanetSurface.Tests",
   "references": [
     "Omni.PlanetSurface.Runtime",
+    "Unity.Collections",
     "Radial.Runtime",
-    "Omni.BatchRendering.Runtime"
+    "Omni.BatchRendering.Runtime",
+    "Omni.Converter",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Core.Runtime"
   ],
   "includePlatforms": [
     "Editor"
   ],
   "excludePlatforms": [],
-  "allowUnsafeCode": false,
+  "allowUnsafeCode": true,
   "overrideReferences": true,
   "precompiledReferences": [
     "nunit.framework.dll"

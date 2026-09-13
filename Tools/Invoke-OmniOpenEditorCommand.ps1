@@ -9,6 +9,7 @@ param(
             'run-log-depth-tests',
             'sync-csharp-project',
             'run-editmode-tests',
+            'run-planet-surface-tests',
             'run-overlay-brg-regression-tests',
             'run-comparison-brg-target-tests',
             'verify-comparison-brg',

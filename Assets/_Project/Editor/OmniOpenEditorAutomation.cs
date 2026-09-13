@@ -383,6 +383,17 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-planet-surface-tests")
+            {
+                StartTests(
+                    id,
+                    "planet-surface-editmode",
+                    new[] { "Omni.PlanetSurface.Tests" },
+                    TestMode.EditMode,
+                    new[] { "Omni.PlanetSurface.Tests" });
+                return;
+            }
+
             const string filteredEditModePrefix = "run-editmode-tests:";
             if (command.StartsWith(filteredEditModePrefix, StringComparison.Ordinal))
             {

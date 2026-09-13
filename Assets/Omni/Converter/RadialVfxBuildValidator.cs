@@ -3,38 +3,49 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEngine.SceneManagement;
 
 namespace Omni.Converter
 {
-    /// <summary>Playerへ入る全Radial SceneのVFX生成契約をbuild前にfail-closed検証します。</summary>
-    internal sealed class RadialVfxBuildValidator : IPreprocessBuildWithReport
+    /// <summary>Playerへ実際に入る各Radial SceneのVFX生成契約をfail-closed検証します。</summary>
+    internal sealed class RadialVfxBuildValidator : IProcessSceneWithReport
     {
         public int callbackOrder => -200;
 
-        public void OnPreprocessBuild(BuildReport report)
+        public void OnProcessScene(Scene scene, BuildReport report)
         {
+            // Play開始時にも呼ばれますが、従来のBuild検証をPlayへ拡張しません。
+            if (report == null) return;
+            ValidateScene(scene);
+        }
+
+        private static void ValidateScene(Scene scene)
+        {
+            // BuildPlayerOptions.scenesはEditorBuildSettings.scenesを上書きできます。
+            // 実際に処理されるSceneを正本にし、別デモの未使用VFXで専用Buildを止めません。
+            if (string.IsNullOrEmpty(scene.path)) return;
             var vfxAssetPaths = new HashSet<string>(StringComparer.Ordinal);
-            foreach (EditorBuildSettingsScene buildScene in EditorBuildSettings.scenes)
+            string[] dependencies = AssetDatabase.GetDependencies(scene.path, true);
+            bool radialScene = Array.IndexOf(
+                dependencies,
+                "Assets/Omni/Runtime/RadialCamera.cs") >= 0;
+            if (!radialScene) return;
+
+            for (int dependencyIndex = 0;
+                 dependencyIndex < dependencies.Length;
+                 dependencyIndex++)
             {
-                if (!buildScene.enabled || string.IsNullOrEmpty(buildScene.path)) continue;
-
-                string[] dependencies = AssetDatabase.GetDependencies(buildScene.path, true);
-                bool radialScene = Array.IndexOf(
-                    dependencies,
-                    "Assets/Omni/Runtime/RadialCamera.cs") >= 0;
-                if (!radialScene) continue;
-
-                for (int dependencyIndex = 0;
-                     dependencyIndex < dependencies.Length;
-                     dependencyIndex++)
-                {
-                    string dependency = dependencies[dependencyIndex];
-                    if (dependency.EndsWith(".vfx", StringComparison.OrdinalIgnoreCase))
-                        vfxAssetPaths.Add(dependency);
-                }
+                string dependency = dependencies[dependencyIndex];
+                if (dependency.EndsWith(".vfx", StringComparison.OrdinalIgnoreCase))
+                    vfxAssetPaths.Add(dependency);
             }
 
             RadialVfxSceneState state = RadialVfxBackend.ScanAssetPaths(vfxAssetPaths);
+            ValidateState(state);
+        }
+
+        private static void ValidateState(RadialVfxSceneState state)
+        {
             if (state.IsReady) return;
 
             throw new BuildFailedException(
