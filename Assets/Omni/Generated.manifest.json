@@ -2319,13 +2319,6 @@
             "sourceName": "TransitionEffect_Mat"
         },
         {
-            "path": "Assets/Omni/Generated/Project/Scenes/golden_bay_4k.mat",
-            "guid": "3de2db3ca33cae6449a0119370b4a838",
-            "sourceGuid": "b84a9b1158bb8fb4b92289e53b11f285",
-            "sourceLocalId": 2100000,
-            "sourceName": "golden_bay_4k"
-        },
-        {
             "path": "Assets/Omni/Generated/Project/SharedAssets/FirstPersonController/Mobile/UI/BackgroundCirkle.mat",
             "guid": "390ffe78efd8287499dbd5e7442ff169",
             "sourceGuid": "7202317cf25b04ed9b01c9fdaa793114",
