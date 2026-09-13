@@ -155,6 +155,7 @@ namespace Omni.Editor.Overlay
                 EditorSceneManager.sceneClosed += OnSceneClosed;
                 EditorSceneManager.activeSceneChangedInEditMode += OnActiveSceneChanged;
                 OmniManagerOverlayBridge.VisibilityChanged += OnManagerVisibilityChanged;
+                RadialGlobalRenderSystem.ViewportVetoInvalidated += OnExternalStateChanged;
 
                 // 再Attach時だけ、Panel外にいた間の外部変更を次の自然なSceneGUIで
                 // 一度反映します。Camera/Projectionはsnapshot比較だけで検出できます。
@@ -190,6 +191,7 @@ namespace Omni.Editor.Overlay
                 EditorSceneManager.sceneClosed -= OnSceneClosed;
                 EditorSceneManager.activeSceneChangedInEditMode -= OnActiveSceneChanged;
                 OmniManagerOverlayBridge.VisibilityChanged -= OnManagerVisibilityChanged;
+                RadialGlobalRenderSystem.ViewportVetoInvalidated -= OnExternalStateChanged;
             }
 
             internal void ProcessNaturalSceneGui(SceneView sceneView)
@@ -431,6 +433,10 @@ namespace Omni.Editor.Overlay
             internal int ExternalState { get; }
         }
 
+        /// <summary>CreatePanelContentが返した内容です。表示状態の変更をRefreshCoordinatorへ伝えるために保持します。</summary>
+        [NonSerialized]
+        private VisualElement m_PanelContent;
+
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
         /// </summary>
@@ -449,6 +455,8 @@ namespace Omni.Editor.Overlay
                     OmniViewStateRegistry.GetOrCreate(sceneView).OverlayHidden = !displayed;
                     sceneView.Repaint();
                 }
+
+                MarkPanelExternalStateDirty(sceneView);
             }
         }
 
@@ -494,6 +502,8 @@ namespace Omni.Editor.Overlay
                     OmniViewStateRegistry.GetOrCreate(sceneView).OverlayHidden = !isDisplayed;
                     sceneView.Repaint();
                 }
+
+                MarkPanelExternalStateDirty(sceneView);
             }
 
             if (isDisplayed)
@@ -513,7 +523,26 @@ namespace Omni.Editor.Overlay
             // OnCreatedより先にPanel生成が走るUnityバージョンでも、可視状態を必ず同期する。
             OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
                 sceneView, displayed);
-            return CreateContent(sceneView, () => sceneView.Repaint());
+            m_PanelContent = CreateContent(sceneView, () => sceneView.Repaint());
+            return m_PanelContent;
+        }
+
+        /// <summary>
+        /// OverlayHiddenの変更を状態欄などへ反映するため、パネル内容の外部状態をdirtyにします。
+        /// </summary>
+        /// <remarks>
+        /// 状態欄は<see cref="RefreshCoordinator"/>がdirtyのときだけ再計算します。OverlayHiddenは
+        /// 変更通知を持たない自動プロパティなので、書き換えた直後にここで通知しないと、非表示中に
+        /// 計算された「標準描画（オーバーレイ非表示中）」の文言が再表示後も残ります。
+        /// </remarks>
+        private void MarkPanelExternalStateDirty(SceneView sceneView)
+        {
+            if (m_PanelContent?.userData is RefreshCoordinator coordinator)
+            {
+                coordinator.MarkExternalStateDirty();
+            }
+
+            sceneView.Repaint();
         }
 
         internal static VisualElement CreateContent(UnityEngine.Object owner, Action repaint)
@@ -664,6 +693,24 @@ namespace Omni.Editor.Overlay
             if (root?.userData is RefreshCoordinator coordinator)
             {
                 coordinator.MarkExternalStateDirty();
+            }
+        }
+
+        /// <summary>Panelへ接続せずに、接続時と同じ外部イベント購読を開始します（テスト用）。</summary>
+        internal static void AttachForTests(VisualElement root)
+        {
+            if (root?.userData is RefreshCoordinator coordinator)
+            {
+                coordinator.Attach();
+            }
+        }
+
+        /// <summary><see cref="AttachForTests"/>で開始した外部イベント購読を解除します（テスト用）。</summary>
+        internal static void DetachForTests(VisualElement root)
+        {
+            if (root?.userData is RefreshCoordinator coordinator)
+            {
+                coordinator.Detach();
             }
         }
 

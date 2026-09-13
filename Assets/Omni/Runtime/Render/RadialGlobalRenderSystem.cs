@@ -393,6 +393,13 @@ namespace Omni
         private static long s_ViewportVetoRendererScanCount;
         private static long s_ViewportVetoMaterialReadCount;
 
+        /// <summary>
+        /// 仮想ビューポートのveto cacheを無効化したときに通知します。
+        /// Scene BRGの所有権確定などでvetoの答えが変わっても、Scene Viewの再描画要求だけでは
+        /// Overlayの状態欄は再計算されません。購読側はdirtyを立て、次の描画で最新値を読み直します。
+        /// </summary>
+        internal static event Action ViewportVetoInvalidated;
+
         // 収集から明示的に外す Renderer（SetWarpExcluded 参照）。
         private static readonly HashSet<Renderer> s_WarpExcluded = new HashSet<Renderer>();
 
@@ -1142,6 +1149,7 @@ namespace Omni
             s_ViewportVetoCacheValid = false;
             s_HasViewportVeto = true;
             s_ViewportVetoReason = ViewportVetoPendingReason;
+            ViewportVetoInvalidated?.Invoke();
         }
 
         /// <summary>収集済み対象を破棄します（テスト用）。</summary>

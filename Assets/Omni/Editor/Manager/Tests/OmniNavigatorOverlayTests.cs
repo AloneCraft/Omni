@@ -177,6 +177,58 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// Radial描画側がveto cacheを無効化したら、視点が動かなくても次のSceneGUIで状態欄を再計算することを固定します。
+        /// </summary>
+        /// <remarks>
+        /// UB-013: シーンを開き直すとScene BRGの所有権確定前に「Radial対象が1つもありません」が確定し、
+        /// BRGが所有した後もカメラを動かすまで警告が残っていた。
+        /// </remarks>
+        [Test]
+        public void NaturalSceneGui_ViewportVetoInvalidationRefreshesExternalState()
+        {
+            SceneView sceneView = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                VisualElement root = OmniSceneOverlay.CreateContent(sceneView, () => { });
+                OmniSceneOverlay.AttachForTests(root);
+                try
+                {
+                    OmniSceneOverlay.ProcessNaturalSceneGuiForTests(root, sceneView);
+                    OmniSceneOverlay.RefreshCounts before =
+                        OmniSceneOverlay.GetRefreshCountsForTests(root);
+                    {
+                        // veto cacheの無効化が次のSceneGUIで状態欄を1回だけ再計算する
+                        RadialGlobalRenderSystem.MarkDirty();
+                        OmniSceneOverlay.ProcessNaturalSceneGuiForTests(root, sceneView);
+                        OmniSceneOverlay.ProcessNaturalSceneGuiForTests(root, sceneView);
+                        OmniSceneOverlay.RefreshCounts after =
+                            OmniSceneOverlay.GetRefreshCountsForTests(root);
+                        Assert.That(after.ExternalState, Is.EqualTo(before.ExternalState + 1));
+                    }
+                    {
+                        // Detach後は通知を受け取らない
+                        OmniSceneOverlay.DetachForTests(root);
+                        OmniSceneOverlay.RefreshCounts detached =
+                            OmniSceneOverlay.GetRefreshCountsForTests(root);
+                        RadialGlobalRenderSystem.MarkDirty();
+                        OmniSceneOverlay.ProcessNaturalSceneGuiForTests(root, sceneView);
+                        OmniSceneOverlay.RefreshCounts afterDetached =
+                            OmniSceneOverlay.GetRefreshCountsForTests(root);
+                        Assert.That(afterDetached.ExternalState, Is.EqualTo(detached.ExternalState));
+                    }
+                }
+                finally
+                {
+                    OmniSceneOverlay.DetachForTests(root);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(sceneView);
+            }
+        }
+
         [Test]
         public void CreateContent_GenericOwnerStillBuildsCollapsedSections()
         {
