@@ -366,8 +366,8 @@ Windows Standalone、1920×1080、PC High、D3D12、Recorder／画面取得OFF�
 - `Omni.PlanetSurface.Tests`は143件成功、失敗・skip・inconclusive 0。Interaction Stage 44件、Galaxy interaction 128件も成功。
 - Windows専用検証PlayerはDirect3D12、1920×1080、1000 frames、平均59.401fps、最大地形更新1.4394ms、2ms超過0。CPU/GPUとも予算内。
 - WebGPU専用検証PlayerはChrome／Edgeとも1920×1080、1000 frames、平均30.00fps、最大地形更新1.825ms／1.540ms、2ms超過0。CPU/GPUとも128MiB予算内。
-- EarthToMoon Windows本編は`Build/EarthToMoon/EarthToMoon.exe`の再ビルドに成功。`Logs/EarthToMoon/SurfaceProbe-20260913-low-sun-settled`で地表clearance 1.69981m、LOD 20/20の遷移完了状態を一度以上観測し、336 leaves、446 renderers、741 rocks、35 detail patches、メモリ予算内、1920×1080画像取得を確認した。接平面高度12度の斜光により、前景クレーター内壁・縁、遠景起伏、岩の陰影が読めることを確認した。
-- EarthToMoon WebGPU本編は294,291,583 bytes。Chrome `Logs/EarthToMoon/WebGpu/chrome-2026-09-13T10-26-29-880Z`、Edge `Logs/EarthToMoon/WebGpu/edge-2026-09-13T10-27-43-764Z`でWebGPU、1920×1080、4種類の実描画画像、時刻付き初期化ログ、エラー0を確認した。
+- EarthToMoon Windows本編は現行HEADから`Build/EarthToMoon/EarthToMoon.exe`を再ビルドし、BuildReport総量1,583,249,884 bytes。`Logs/EarthToMoon/SurfaceProbe-current-head`で地表clearance 1.69981m、LOD 20/20の遷移完了状態を一度以上観測し、336 leaves、446 renderers、741 rocks、35 detail patches、メモリ予算内、1920×1080画像取得、終了コード0、実行例外0を確認した。接平面高度12度の斜光により、前景クレーター内壁・縁、遠景起伏、岩の陰影が読めることを確認した。
+- EarthToMoon WebGPU本編は現行HEADから再ビルドし294,291,581 bytes。Chrome `Logs/EarthToMoon/WebGpu/chrome-2026-09-13T13-39-30-268Z`、Edge `Logs/EarthToMoon/WebGpu/edge-2026-09-13T13-40-05-458Z`でWebGPU、1920×1080、4種類の相異なる実描画画像、時刻付き初期化ログ、エラー0を確認した。
 - Timeline/LateUpdate後のLogical姿勢を描画直前にBRG residentへ反映し、59.5〜62.7秒の往復状の跳ねと286〜289.2秒の一時消失を解消した。Game View下部UIは固定156×34ボタン、折返し、下端anchor、全幅seek barとし、1141×707でも全操作を維持する。
 
 自動受入と斜光画像の目視確認は現行実装の技術Gateを満たす。Apollo写真との厳密な測光一致や科学的な微地形再現は本基盤の要件外であり、最終的な芸術面の好みは任意の人間レビュー対象とする。
