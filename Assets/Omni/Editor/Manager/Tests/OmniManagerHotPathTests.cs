@@ -37,6 +37,48 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("RadialSceneMaterialState.Scan()", displayMode);
         }
 
+        /// <summary>
+        /// シーンを切り替えたら、シーン依存タブをGUI描画の外で再走査することを固定します。
+        /// </summary>
+        /// <remarks>
+        /// UB-011: EarthToMoon→Saturnへ切り替えても、マテリアルタブの概要・一覧が前のシーンのまま
+        /// 残り、上部スイッチだけが新シーンへ更新されていた。
+        /// </remarks>
+        [Test]
+        public void SceneChange_RefreshesSceneDependentTabsOutsideGui()
+        {
+            string manager = ReadProjectFile(
+                "Assets", "Omni", "Editor", "Manager", "OmniManagerWindow.cs");
+            {
+                // シーンを開く・閉じる・アクティブ変更のすべてで再走査を予約する
+                foreach (string handler in new[]
+                {
+                    "private void OnSceneOpened(",
+                    "private void OnSceneClosed(",
+                    "private void OnActiveSceneChanged(",
+                })
+                {
+                    string body = Slice(manager, handler, "}");
+                    StringAssert.Contains("ScheduleSceneDependentTabRefresh();", body);
+                }
+            }
+            {
+                // 再走査はdelayCall経由で1回にまとめ、Play中は行わない
+                string schedule = Slice(
+                    manager,
+                    "private void ScheduleSceneDependentTabRefresh()",
+                    "private void RefreshSceneDependentTabs()");
+                StringAssert.Contains("ScheduleDelayCall(RefreshSceneDependentTabs);", schedule);
+                string refresh = Slice(
+                    manager,
+                    "private void RefreshSceneDependentTabs()",
+                    "private void OnUndoRedoPerformed()");
+                StringAssert.Contains("EditorApplication.isPlayingOrWillChangePlaymode", refresh);
+                StringAssert.Contains("is MaterialsTab", refresh);
+                StringAssert.Contains("is ShadersTab", refresh);
+            }
+        }
+
         [Test]
         public void ViewportDiagnostics_AreOptInAndDoNotCaptureStackTraces()
         {

@@ -24,6 +24,9 @@ namespace Omni.Editor.Manager
         /// <summary>遅延実行へ回した切替が未完了かどうかです（<see cref="RequestSwitch"/> 参照）。</summary>
         private bool m_SwitchPending;
 
+        /// <summary>シーン変更後のタブ再走査を予約済みかどうかです（<see cref="ScheduleSceneDependentTabRefresh"/> 参照）。</summary>
+        private bool m_SceneTabRefreshScheduled;
+
         [MenuItem("Window/Omni/Omni Manager")]
         public static void Open()
         {
@@ -436,16 +439,61 @@ namespace Omni.Editor.Manager
         private void OnSceneOpened(Scene scene, OpenSceneMode mode)
         {
             InvalidateRadialSwitchState();
+            ScheduleSceneDependentTabRefresh();
         }
 
         private void OnSceneClosed(Scene scene)
         {
             InvalidateRadialSwitchState();
+            ScheduleSceneDependentTabRefresh();
         }
 
         private void OnActiveSceneChanged(Scene previous, Scene next)
         {
             InvalidateRadialSwitchState();
+            ScheduleSceneDependentTabRefresh();
+        }
+
+        /// <summary>
+        /// シーン構成が変わったとき、アクティブシーンを走査するタブ（マテリアル・シェーダー）を
+        /// GUI描画の外で1回だけ再走査します。
+        /// </summary>
+        /// <remarks>
+        /// タブはGUI描画中に再走査しない契約です（<c>OmniManagerHotPathTests</c>）。そのため
+        /// シーンを切り替えても前のシーンの概要・一覧が残り、上部スイッチだけが新シーンへ
+        /// 更新されて同じウィンドウに2シーンの情報が混在していました。Scene切替では
+        /// closed→opened→activeSceneChangedが続けて届くため、delayCallで1回へまとめます。
+        /// Play中はランタイムインスタンスを掴んで走査が信用できないため再走査しません。
+        /// </remarks>
+        private void ScheduleSceneDependentTabRefresh()
+        {
+            if (m_SceneTabRefreshScheduled)
+            {
+                return;
+            }
+
+            m_SceneTabRefreshScheduled = true;
+            ScheduleDelayCall(RefreshSceneDependentTabs);
+        }
+
+        private void RefreshSceneDependentTabs()
+        {
+            m_SceneTabRefreshScheduled = false;
+            if (this == null || m_Tabs == null || EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                return;
+            }
+
+            for (int i = 0; i < m_Tabs.Length; i++)
+            {
+                if (m_Tabs[i] is MaterialsTab || m_Tabs[i] is ShadersTab)
+                {
+                    m_Tabs[i].Refresh();
+                }
+            }
+
+            RefreshRadialSwitchState(reuseMaterialsSnapshot: true);
+            Repaint();
         }
 
         private void OnUndoRedoPerformed()
