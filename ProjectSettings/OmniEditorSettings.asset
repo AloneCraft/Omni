@@ -37,7 +37,7 @@ MonoBehaviour:
   m_RadialFarClip:
     m_Limbs: ffffffffffffffffffffffffffffff7f
   m_PhysicalCameraPivotFloatLimit: 1000000
-  m_LogViewportReconstruction: 1
+  m_LogViewportReconstruction: 0
   m_LogInvariantViolations: 1
   m_FlightSpeedBase:
     m_Limbs: 000000000a0000000000000000000000
