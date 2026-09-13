@@ -276,13 +276,15 @@ namespace Omni.Logical
         private static readonly PropertyInfo SelectionOutlineProperty = typeof(SceneView).Assembly
             .GetType("UnityEditor.AnnotationUtility")
             ?.GetProperty("showSelectionOutline", BindingFlags.Static | BindingFlags.NonPublic);
-        private static bool s_HierarchyFocusPending;
         private static bool s_SelectionOutlineVisible;
         private static bool s_SelectionOutlineCaptured;
         private static bool s_DefaultTransformToolsHidden;
         private static bool s_DefaultTransformToolsHiddenCaptured;
         private static double s_NextViewportReconstructionDiagnosticTime;
         private static string s_LastFocusKeyDiagnostic = "not-observed";
+
+        /// <summary>Unity標準のFrame Selectedが送るコマンド名です（UnityEditor.EventCommandNamesはinternal）。</summary>
+        private const string FrameSelectedCommandName = "FrameSelected";
         private static bool s_FocusKeyInvocationActive;
         private static bool s_FocusKeyInvocationResetScheduled;
 
@@ -292,7 +294,6 @@ namespace Omni.Logical
         {
             SceneView.beforeSceneGui += OnBeforeSceneGui;
             SceneView.duringSceneGui += OnSceneGui;
-            EditorApplication.hierarchyWindowItemByEntityIdOnGUI += OnHierarchyItemGui;
             Selection.selectionChanged += RefreshRadialSelectionGuards;
             AssemblyReloadEvents.beforeAssemblyReload += Dispose;
             EditorApplication.quitting += Dispose;
@@ -305,6 +306,26 @@ namespace Omni.Logical
             SynchronizeNativeEditingProjection(sceneView);
             Event current = Event.current;
             RecordFocusKeyDiagnostic("beforeSceneGui", sceneView, current);
+
+            // Hierarchy上のF、Edit > Frame Selected、Hierarchyのダブルクリックは、Unity標準の
+            // FrameSelectedMenuItem／FrameLastActiveSceneViewからScene Viewへ"FrameSelected"コマンドとして
+            // 届きます（Scene Viewにキーボードフォーカスがなくても届く）。標準のCommandsGUIは
+            // duringSceneGuiの後でfloat Boundsへフレーミングし、仮想論理視点へ反映されないため、
+            // ここで論理Fへ置き換えます。
+            if (sceneView != null &&
+                current != null &&
+                ShouldHandleFrameSelectedCommandForTesting(current.type, current.commandName) &&
+                !IsNativeFlying(sceneView) &&
+                UsesVirtualViewport(sceneView) &&
+                TryBeginFocusKeyInvocationForTesting())
+            {
+                if (FocusSelection(sceneView))
+                {
+                    current.Use();
+                }
+
+                return;
+            }
             if (OmniSpaceLookDriver.s_EnableFocusDiagnosticsForTesting &&
                 current != null &&
                 current.type != EventType.Layout &&
@@ -3788,23 +3809,6 @@ namespace Omni.Logical
             s_DefaultTransformToolsHiddenCaptured = false;
         }
 
-        private static void OnHierarchyItemGui(EntityId _, Rect __)
-        {
-            Event current = Event.current;
-            if (current == null || current.type != EventType.MouseDown || current.clickCount != 2 ||
-                s_HierarchyFocusPending)
-            {
-                return;
-            }
-
-            s_HierarchyFocusPending = true;
-            EditorApplication.delayCall += () =>
-            {
-                s_HierarchyFocusPending = false;
-                FocusSelection(SceneView.lastActiveSceneView);
-            };
-        }
-
         private static bool TryGetState(SceneView sceneView, out ViewportState state)
         {
             state = null;
@@ -4316,6 +4320,19 @@ namespace Omni.Logical
         /// Scene Viewへ届いた実F入力をOmniが処理してよいかを判定します。
         /// Navigator Overlayの表示状態は入力所有権ではないため参照しません。
         /// </summary>
+        /// <summary>
+        /// Unity標準の<c>FrameSelected</c>コマンドを論理Fへ置き換えるべきイベントかを返します。
+        /// </summary>
+        /// <remarks>
+        /// ValidateCommandはUnity標準の検証に任せ、実行（ExecuteCommand）だけを引き取ります。
+        /// ロック付きの<c>FrameSelectedWithLock</c>は論理側に対応する追従機能がないため対象外です。
+        /// </remarks>
+        internal static bool ShouldHandleFrameSelectedCommandForTesting(
+            EventType type, string commandName)
+        {
+            return type == EventType.ExecuteCommand && commandName == FrameSelectedCommandName;
+        }
+
         internal static bool ShouldHandleFocusKeyForTesting(
             Event current, bool editingTextField, int hotControl)
         {

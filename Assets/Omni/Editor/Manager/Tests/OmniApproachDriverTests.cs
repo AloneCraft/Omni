@@ -885,6 +885,45 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(0.75d));
         }
 
+        /// <summary>
+        /// Hierarchy上のF・Edit &gt; Frame Selected・Hierarchyダブルクリックが送る
+        /// <c>FrameSelected</c>コマンドを論理Fへ置き換える判定を固定します。
+        /// </summary>
+        /// <remarks>
+        /// UB-002: Scene Viewにキーボードフォーカスがないと、FはScene Viewへ
+        /// <c>ExecuteCommand "FrameSelected"</c>として届く。Omniがこれを論理Fへ置き換えないと、
+        /// Unity標準のfloatフレーミングが仮想論理視点へ反映されず、視点が動かなかった。
+        /// </remarks>
+        [Test]
+        public void FrameSelectedCommandContract_ReplacesOnlyExecuteCommand()
+        {
+            {
+                // 実行コマンドは論理Fへ置き換える
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.ShouldHandleFrameSelectedCommandForTesting(
+                        EventType.ExecuteCommand, "FrameSelected"),
+                    Is.True);
+            }
+            {
+                // メニュー検証はUnity標準へ任せる
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.ShouldHandleFrameSelectedCommandForTesting(
+                        EventType.ValidateCommand, "FrameSelected"),
+                    Is.False);
+            }
+            {
+                // ロック付きフレーミングと他のコマンドは対象外
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.ShouldHandleFrameSelectedCommandForTesting(
+                        EventType.ExecuteCommand, "FrameSelectedWithLock"),
+                    Is.False);
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.ShouldHandleFrameSelectedCommandForTesting(
+                        EventType.ExecuteCommand, "Duplicate"),
+                    Is.False);
+            }
+        }
+
         [Test]
         public void FocusKeyContract_IsIndependentFromNavigatorOverlayAndRespectsGuiOwnership()
         {
