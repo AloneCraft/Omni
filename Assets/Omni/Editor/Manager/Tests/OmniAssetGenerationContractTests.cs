@@ -18,6 +18,8 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Scenes/Demo/Earth to Moon/Scripts/EarthToMoonPresentationPlayableClip.cs";
         private const string TimelinePath =
             "Assets/Scenes/Demo/Earth to Moon/Timeline/LunarGate.playable";
+        private const string TimelineDefinitionPath =
+            "Assets/Scenes/Demo/Earth to Moon/Configuration/LunarGate.asset";
         private const string MovedMaterialPath =
             "Assets/Scenes/Logical/OriginalTransform/Y軸回転Cube.mat";
         private const string LegacyGeneratedMaterialPath =
@@ -27,10 +29,10 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// Timeline に保存される PlayableAsset は同名の MonoScript を持ち、
-        /// LunarGate の7章すべてから参照できることを保証します。
+        /// LunarGateの現行Shot定義と同数の章から参照できることを保証します。
         /// </summary>
         [Test]
-        public void EarthToMoonPresentationPlayableClip_HasOwnScriptAssetAndSevenValidTimelineClips()
+        public void EarthToMoonPresentationPlayableClip_HasOwnScriptAssetAndMatchesDefinition()
         {
             MonoScript script =
                 AssetDatabase.LoadAssetAtPath<MonoScript>(PresentationClipScriptPath);
@@ -61,7 +63,13 @@ namespace Omni.Editor.Manager.Tests
                     asset.name);
             }
 
-            Assert.That(clipCount, Is.EqualTo(7));
+            UnityEngine.Object definition =
+                AssetDatabase.LoadMainAssetAtPath(TimelineDefinitionPath);
+            Assert.That(definition, Is.Not.Null, TimelineDefinitionPath);
+            using var serializedDefinition = new SerializedObject(definition);
+            SerializedProperty shots = serializedDefinition.FindProperty("m_Shots");
+            Assert.That(shots, Is.Not.Null, "LunarGate definition must serialize m_Shots.");
+            Assert.That(clipCount, Is.EqualTo(shots.arraySize - 1));
 
             string serializedTimeline = File.ReadAllText(TimelinePath);
             Assert.That(
@@ -108,6 +116,61 @@ namespace Omni.Editor.Manager.Tests
                 AssetDatabase.LoadAssetAtPath<Material>(LegacyGeneratedMaterialPath),
                 Is.Null,
                 "同じsource identityの旧生成物を残してはいけません。");
+        }
+
+        /// <summary>
+        /// main assetから参照されるサブアセットだけを保持し、過去の生成残骸を除去できることを保証します。
+        /// </summary>
+        [Test]
+        public void ReferencedSubAssetCleaner_RemovesOnlyUnreferencedObjects()
+        {
+            const string assetPath =
+                "Assets/Omni/Editor/Manager/Tests/ReferencedSubAssetCleaner.Temp.mat";
+
+            try
+            {
+                Shader shader = Shader.Find("Unlit/Texture") ??
+                    Shader.Find("Hidden/InternalErrorShader");
+                Assert.That(shader, Is.Not.Null);
+
+                var material = new Material(shader);
+                AssetDatabase.CreateAsset(material, assetPath);
+                var referenced = new Texture2D(1, 1) { name = "Referenced" };
+                var orphan = new Texture2D(1, 1) { name = "Orphan" };
+                AssetDatabase.AddObjectToAsset(referenced, material);
+                AssetDatabase.AddObjectToAsset(orphan, material);
+                material.mainTexture = referenced;
+                EditorUtility.SetDirty(material);
+                AssetDatabase.SaveAssets();
+
+                Assert.That(
+                    ReferencedSubAssetCleaner.RemoveUnreferencedSubAssets(material),
+                    Is.EqualTo(1));
+                AssetDatabase.SaveAssets();
+
+                UnityEngine.Object[] remaining =
+                    AssetDatabase.LoadAllAssetsAtPath(assetPath);
+                int referencedCount = 0;
+                int orphanCount = 0;
+                foreach (UnityEngine.Object asset in remaining)
+                {
+                    if (asset is not Texture2D texture)
+                    {
+                        continue;
+                    }
+
+                    referencedCount += texture.name == "Referenced" ? 1 : 0;
+                    orphanCount += texture.name == "Orphan" ? 1 : 0;
+                }
+
+                Assert.That(remaining, Does.Contain(material));
+                Assert.That(referencedCount, Is.EqualTo(1));
+                Assert.That(orphanCount, Is.Zero);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(assetPath);
+            }
         }
     }
 }

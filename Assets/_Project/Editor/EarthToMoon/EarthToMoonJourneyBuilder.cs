@@ -15,6 +15,35 @@ namespace Omni.EarthToMoon.Editor{
     internal static class EarthToMoonJourneyBuilder{
         private const string Folder=EarthToMoonBuilder.Folder;
         private static Material s_White,s_Dark,s_Amber,s_Blue,s_Glass;
+        /// <summary>JourneyとLunarGateの章を定義へ同期し、未参照サブアセットをバックアップ後に除去します。</summary>
+        public static string CleanTimelineSubAssets(){
+            if(EditorApplication.isPlaying){throw new InvalidOperationException("再生中はTimelineを整理できません。");}
+            string backup="Logs/EarthToMoon/Backups/TimelineSubAssets-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");Directory.CreateDirectory(backup);
+            var report=new List<string>();
+            foreach(string name in new[]{"Journey","LunarGate"}){
+                string path=Folder+"/Timeline/"+name+".playable";var timeline=AssetDatabase.LoadAssetAtPath<TimelineAsset>(path);
+                var definition=AssetDatabase.LoadAssetAtPath<EarthToMoonDefinition>(Folder+"/Configuration/"+name+".asset");
+                if(timeline==null){throw new FileNotFoundException("Timelineが見つかりません。",path);}
+                if(definition==null){throw new FileNotFoundException("章定義が見つかりません。",name);}
+                File.Copy(path,backup+"/"+Path.GetFileName(path));
+                EarthToMoonPresentationTrack captions=null;
+                foreach(var track in timeline.GetRootTracks()){if(track is EarthToMoonPresentationTrack candidate&&captions==null){captions=candidate;}}
+                if(captions==null){captions=timeline.CreateTrack<EarthToMoonPresentationTrack>(null,"日本語字幕 / chapters");}
+                SynchronizePresentationClips(captions,definition);
+                int removed=Omni.Editor.ReferencedSubAssetCleaner.RemoveUnreferencedSubAssets(timeline);
+                report.Add(name+" clips="+(definition.Shots.Length-1)+" removed="+removed);
+            }
+            AssetDatabase.SaveAssets();return string.Join("\n",report);
+        }
+        /// <summary>字幕Trackのクリップ数・開始時刻・長さ・章名を定義のShot列へ同期します。</summary>
+        private static void SynchronizePresentationClips(EarthToMoonPresentationTrack captions,EarthToMoonDefinition definition){
+            var clips=new List<TimelineClip>(captions.GetClips());int desired=definition.Shots.Length-1;
+            for(int i=0;i<desired;i++){
+                TimelineClip clip=i<clips.Count?clips[i]:captions.CreateClip<EarthToMoonPresentationPlayableClip>();
+                clip.start=definition.Shots[i].Time;clip.duration=definition.Shots[i+1].Time-clip.start;clip.displayName=definition.Shots[i].Title;
+            }
+            for(int i=desired;i<clips.Count;i++){captions.DeleteClip(clips[i]);}
+        }
         /// <summary>月面試作と施設をそのまま保ち、同じGUIDの経路・字幕・Bakeだけを再生成します。</summary>
         public static void RebuildRoute(){
             if(EditorApplication.isPlaying){throw new InvalidOperationException("再生中は経路を生成できません。");}
@@ -234,9 +263,7 @@ namespace Omni.EarthToMoon.Editor{
             cameraTrack.ChannelTargetPath="Camera";TimelineClip clip=null;foreach(var c in cameraTrack.GetClips()){clip=c;break;}if(clip==null){clip=cameraTrack.CreateClip<L.PoseBakeClip>();}
             clip.start=0;clip.duration=definition.Duration;((L.PoseBakeClip)clip.asset).Bake=bake;((L.PoseBakeClip)clip.asset).ChannelTargetPath="Camera";
             if(captions==null){captions=timeline.CreateTrack<EarthToMoonPresentationTrack>(null,"日本語字幕 / chapters");}
-            var clips=new List<TimelineClip>(captions.GetClips());int desired=definition.Shots.Length-1;
-            for(int i=0;i<desired;i++){TimelineClip c;if(i<clips.Count){c=clips[i];}else{c=captions.CreateClip<EarthToMoonPresentationPlayableClip>();}c.start=definition.Shots[i].Time;c.duration=definition.Shots[i+1].Time-c.start;c.displayName=definition.Shots[i].Title;}
-            for(int i=desired;i<clips.Count;i++){captions.DeleteClip(clips[i]);}
+            SynchronizePresentationClips(captions,definition);
             owner.Timeline.SetGenericBinding(cameraTrack,owner.CameraPose);owner.Timeline.SetGenericBinding(captions,owner);
             // 元の音源を再利用し、ループ可能な環境音を全区間へ延長します。
             AudioTrack audio=null;foreach(var track in timeline.GetRootTracks()){if(track is AudioTrack at){audio=at;break;}}
@@ -244,7 +271,8 @@ namespace Omni.EarthToMoon.Editor{
             TimelineClip score=null;foreach(var c in audio.GetClips()){score=c;break;}if(score==null){score=audio.CreateClip<AudioPlayableAsset>();}
             score.start=0;score.duration=definition.Duration;var sound=(AudioPlayableAsset)score.asset;sound.clip=AssetDatabase.LoadAssetAtPath<AudioClip>(Folder+"/Audio/LunarScore.wav");sound.loop=true;
             var sources=owner.GetComponents<AudioSource>();AudioSource music;if(sources.Length>1){music=sources[1];}else{music=owner.gameObject.AddComponent<AudioSource>();music.playOnAwake=false;music.volume=0.35f;}
-            owner.Timeline.SetGenericBinding(audio,music);EditorUtility.SetDirty(timeline);return timeline;
+            owner.Timeline.SetGenericBinding(audio,music);EditorUtility.SetDirty(timeline);
+            Omni.Editor.ReferencedSubAssetCleaner.RemoveUnreferencedSubAssets(timeline);return timeline;
         }
     }
 }

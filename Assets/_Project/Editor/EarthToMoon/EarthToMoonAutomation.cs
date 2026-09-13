@@ -102,6 +102,7 @@ namespace Omni.EarthToMoon.Editor{
                 if(text=="build"){EarthToMoonBuilder.Build();}
                 else if(text=="regenerate"){result=EarthToMoonGenerationValidation.Run();}
                 else if(text=="route"){EarthToMoonJourneyBuilder.RebuildRoute();}
+                else if(text=="timeline-clean"){result=EarthToMoonJourneyBuilder.CleanTimelineSubAssets();}
                 else if(text=="status"){var d=GetDirector();result="Project="+Application.dataPath+"\nScene="+d.gameObject.scene.path+"\nPlayMode="+EditorApplication.isPlaying+"\nPreview="+d.Definition.LunarPreview+"\nTime="+d.TimeSeconds+"\nCamera="+d.CameraPose.LocalPosition+"\nBake="+d.GetComponent<L.BakePlaybackController>().FirstRejection;}
                 else if(text=="screenshot"){
                     if(!EditorApplication.isPlaying){throw new InvalidOperationException("Game画面取得にはPlayモードが必要です。");}
