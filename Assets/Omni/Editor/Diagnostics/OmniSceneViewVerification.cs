@@ -204,6 +204,74 @@ namespace Omni.Editor.Diagnostics
                 $"hasDriver={(source.HasDriver ? 1 : 0)}";
         }
 
+        /// <summary>
+        /// 直近のScene View Repaintで、グリッドがどの経路で描かれたかを報告します。
+        /// </summary>
+        /// <remarks>
+        /// グリッドにはGPU深度経路とCPUフォールバック経路があり、GPU経路にはさらに
+        /// 固定グリッドキャッシュの再生と完全提出があります。画面を見ただけではどれを
+        /// 通ったか区別できないため、欠落や二重描画の切り分けにはこの値が必要です。
+        /// </remarks>
+        public static string DescribeGridSubmissionState()
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null || sceneView.camera == null)
+            {
+                throw new InvalidOperationException("An active Scene View is required.");
+            }
+
+            Omni.Editor.Viewport.OmniEditorSpatialBoundary.GetLastGridSubmissionDiagnosticsForTesting(
+                out int lineCount,
+                out int quadCount,
+                out bool fixedGridCacheHit);
+            var result = new StringBuilder(256);
+            result.Append("gridLines=").Append(lineCount)
+                .Append(", gridQuads=").Append(quadCount)
+                .Append(", fixedCacheHit=").Append(fixedGridCacheHit ? 1 : 0)
+                .Append(", replayResubmits=")
+                .Append(Omni.Editor.Viewport.OmniEditorSpatialBoundary
+                    .GridReplayResubmitCountForTesting)
+                // labelRects>0 かつ gridQuads=0 は「ラベルは生成されたがGPU経路に乗らず、
+                // IMGUIへ縮退した」状態です。キャッシュ再生ではIMGUIを再実行できません。
+                .Append(", labelRects=")
+                .Append(Omni.Editor.Viewport.OmniEditorSpatialBoundary
+                    .LastFrameLabelRectCountForTesting);
+            Omni.Editor.Viewport.OmniEditorSpatialBoundary.GetGridFontDiagnosticsForTesting(
+                out string gridFontName, out bool hasGridFontTexture, out int gridFontSize,
+                out string gridGlyphMetrics);
+            result.Append(", gridFont=").Append(gridFontName)
+                .Append(", gridFontTexture=").Append(hasGridFontTexture ? 1 : 0)
+                .Append(", gridFontSize=").Append(gridFontSize)
+                .Append(", gridGlyph=").Append(gridGlyphMetrics);
+            if (Omni.Editor.Viewport.OmniGridDepthRenderer.TryGetLastMeshDiagnosticsForTesting(
+                    sceneView,
+                    out int lineMeshVertices,
+                    out int glyphMeshVertices,
+                    out bool hasPendingFrame,
+                    out bool useDepthOcclusion,
+                    out bool lastVisibleDrawn,
+                    out bool lastOccludedDrawn,
+                    out bool lastImmediateResult))
+            {
+                result.Append(", gpuState=1")
+                    .Append(", lineMeshVertices=").Append(lineMeshVertices)
+                    .Append(", glyphMeshVertices=").Append(glyphMeshVertices)
+                    .Append(", pending=").Append(hasPendingFrame ? 1 : 0)
+                    .Append(", depthOcclusion=").Append(useDepthOcclusion ? 1 : 0)
+                    .Append(", visibleDrawn=").Append(lastVisibleDrawn ? 1 : 0)
+                    .Append(", occludedDrawn=").Append(lastOccludedDrawn ? 1 : 0)
+                    .Append(", immediateResult=").Append(lastImmediateResult ? 1 : 0);
+            }
+            else
+            {
+                // GPU側にこのScene Viewの状態が無い＝CPUフォールバック描画か、まだ一度も
+                // 提出していない状態です。
+                result.Append(", gpuState=0");
+            }
+
+            return result.ToString();
+        }
+
         public static string SetNavigatorOverlayVisibleForAutomation(bool visible)
         {
             SceneView sceneView = SceneView.lastActiveSceneView;

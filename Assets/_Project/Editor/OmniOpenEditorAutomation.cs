@@ -323,10 +323,10 @@ public static class OmniOpenEditorAutomation
                 StartTests(id, "overlay-brg-regression", new[] { "Omni.Manager.Tests" },
                     TestMode.EditMode, new[]
                     {
-                        "Omni.Editor.Manager.Tests.SceneViewLogicalRenderContextCacheTests",
+                        "Omni.Logical.SceneViewRenderContextCacheTests",
                         "Omni.Editor.Manager.Tests.OmniEditorSpatialBoundaryTests",
                         "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests",
-                        "Omni.Editor.Manager.Tests.LogicalLinearReferenceMeshRendererBrgTargetsTests",
+                        "Omni.Logical.LinearReferenceMeshRendererBrgTargetsTests",
                         "Omni.Editor.Manager.Tests.OmniComparisonTargetCatalogTests",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests",
                     });
@@ -338,7 +338,7 @@ public static class OmniOpenEditorAutomation
                 StartTests(id, "comparison-brg-targets", new[] { "Omni.Manager.Tests" },
                     TestMode.EditMode, new[]
                     {
-                        "Omni.Editor.Manager.Tests.LogicalLinearReferenceMeshRendererBrgTargetsTests",
+                        "Omni.Logical.LinearReferenceMeshRendererBrgTargetsTests",
                         "Omni.Editor.Manager.Tests.OmniComparisonTargetCatalogTests",
                     });
                 return;
@@ -368,10 +368,10 @@ public static class OmniOpenEditorAutomation
                 StartTests(id, "log-depth-regression", new[] { "Omni.Manager.Tests" }, TestMode.EditMode,
                     new[] { "Omni.Editor.Manager.Tests.LogDepthRegressionTests", "Omni.Editor.Manager.Tests.LogDepthGpuTests", "Omni.Editor.Manager.Tests.LogDepthSceneViewTests",
                         "Omni.Editor.Manager.Tests.OmniSelfCenteredRadialGpuPickerTests",
-                        "Omni.Editor.Manager.Tests.LogicalLinearReferenceMeshRendererSelfCenteredPickingTests",
+                        "Omni.Logical.LinearReferenceMeshRendererSelfCenteredPickingTests",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests",
                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests",
-                        "Omni.Editor.Manager.Tests.LogicalRenderPoseTests",
+                        "Omni.Logical.RenderPoseTests",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests" });
                 return;
@@ -486,7 +486,7 @@ public static class OmniOpenEditorAutomation
                     TestMode.EditMode,
                     new[]
                     {
-                        "Omni.Editor.Manager.Tests.LogicalNearClipCameraStateTests." +
+                        "Omni.Logical.NearClipCameraStateTests." +
                         "SceneViewRestore_KeepsAutomaticProjectionResponsiveToAspectChanges",
                     });
                 return;
@@ -505,15 +505,15 @@ public static class OmniOpenEditorAutomation
                         "CameraLayerMask_RejectsUnrelatedRendererBeforePreciseWork",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
                         "HlslFastPath_UsesNativeObjectMatrixAndExplicitCameraGate",
-                        "Omni.Editor.Manager.Tests.LogicalTransformOwnershipTests." +
+                        "Omni.Logical.TransformOwnershipTests." +
                         "RadialTransform_NonUniformBasis_NormalRowsMatchRenderedFiniteBasis",
-                        "Omni.Editor.Manager.Tests.LogicalTransformOwnershipTests." +
+                        "Omni.Logical.TransformOwnershipTests." +
                         "RadialTransform_HugePositionAndSmallerHugeScale_KeepIndependentExponents",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
                         "PreciseBasisResident_ReusesAcrossCamerasAndRefreshesAfterBasisChange",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
                         "PreciseBasisResident_DebugDisabled_DoesNotRetainRendererEntry",
-                        "Omni.Editor.Manager.Tests.LogicalRenderProxyRegistryTests." +
+                        "Omni.Logical.RenderProxyRegistryTests." +
                         "PrepareKnownSafe_RestoresPriorProxyAndPublishesSafeResult",
                         "Omni.Editor.Manager.Tests.ProductSceneInteractionSmokeTests." +
                         "HorizontalLookDominance_PureYaw_Passes",
@@ -570,8 +570,60 @@ public static class OmniOpenEditorAutomation
                     new[]
                     {
                         "Omni.BatchRendering.Tests.RadialSceneResidentStateIndexTests",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_CompareEqualKeys_DoesNotAllocate",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_EnumOrdering_PreservesNumericOrder",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "BackendReplacement_SameRenderer_PreservesStableResidentHandle",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "MeshVertexData_RefreshesBoundsWithoutBackendRebuild",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "MeshBinding_RebindsAlternateMeshWithoutBackendRebuild",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "HierarchyChange_UnrelatedBranch_ResolvesZeroExistingResidents",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "HierarchyChange_Reparent_RefreshesOnlyAffectedDependencies",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "CameraRelativeUpload_PreservesPrecisionAndUpdatedBasis",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "CameraResidentDelta_UpdatesOnlyChangedTargetsForAllActiveCameras",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "CameraPacketPublish_LateLogicalPoseChange_CommitsBeforeCameraRelativeEncoding",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "CameraResidentDelta_MembershipAdditionRemovalAndReusePreserveExistingData",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "CameraResidentDelta_StaleCameraAndChangedOriginRequireFullRefresh",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "CameraResidentDelta_GpuRangesMatchEveryCameraAndUnchangedGap",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "MaterialBuildScope_SharedSubmeshesResolveOncePerBuild",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "MaterialBuildScope_RuntimeCloneRenameReevaluatesNextPatch",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "RuntimeDetail_PreservesAtlasInDrawReference",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "MaterialBuildScope_AuthoringFallbackRemainsRendererSpecific",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "MaterialBuildScope_MaterialListsDoNotLeakBetweenRenderers",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "MaterialBuildScope_FailedPatchDoesNotRetainResolvedMaterial",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "RegisteredMembershipDelta_AdditionEvaluatesOnlyAddedRenderer",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "RegisteredMembershipDelta_RemovalEvaluatesNoSurvivingRenderer",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "RegisteredMembershipDelta_AddThenRemoveBeforeTickCoalescesToNoChange",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "RegisteredMembershipDelta_FullPageReplacementReusesRemovedSlot",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "FullDiscoveryPatch_UnknownChangeReevaluatesAllResidents",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "ExclusionCheck_MissingMarker_DoesNotAllocate",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "ProcessPendingChanges_ExclusionToggle_MovesRendererOwnership",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "ProcessPendingChanges_ExplicitRegistration_OverridesExclusionMarker",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "DynamicPatch_ConcurrentLogicalChange_IsCommittedWithoutRebuild",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "Rotation_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
@@ -580,6 +632,8 @@ public static class OmniOpenEditorAutomation
                         "DynamicPatch_AddWithinResidentPage_PreservesExistingHandleWithoutRebuild",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "DynamicPatch_PageOverflow_AtomicallyRebuildsAndPreservesExistingHandle",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "DynamicPatch_RepeatedPageOverflow_ReservesGeometricGrowthCapacity",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "DynamicPatch_DestroyedRenderer_ReleasesOnlyRemovedSlot",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
@@ -667,39 +721,39 @@ public static class OmniOpenEditorAutomation
                         "ResolveBrgShader_GalaxySourceUsesGeneratedRadialShader",
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
                         "GalaxyMaskedTargetEvidence_LargeTargetUsesIdMaskInsteadOfInnerAnnulus",
-                        "Omni.Editor.Manager.Tests." +
-                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                        "Omni.Logical." +
+                         "LinearReferenceMeshRendererSelfCenteredPickingTests." +
                          "LayoutPromotion_OverridesStableRendererControlButPreservesGizmo",
-                         "Omni.Editor.Manager.Tests." +
-                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                         "Omni.Logical." +
+                         "LinearReferenceMeshRendererSelfCenteredPickingTests." +
                          "LayoutPromotionDistance_StrictlyBeatsRendererZeroDistance",
-                         "Omni.Editor.Manager.Tests." +
-                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                         "Omni.Logical." +
+                         "LinearReferenceMeshRendererSelfCenteredPickingTests." +
                          "PanelPointerCapture_OwnsOnlySceneCanvasWhenSelfControlIsNearest",
-                         "Omni.Editor.Manager.Tests." +
-                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                         "Omni.Logical." +
+                         "LinearReferenceMeshRendererSelfCenteredPickingTests." +
                          "ResolvePanelPointerNearest_UsesLastEligibleLayoutAfterUnityClearsCurrent",
-                         "Omni.Editor.Manager.Tests." +
-                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                         "Omni.Logical." +
+                         "LinearReferenceMeshRendererSelfCenteredPickingTests." +
                          "CapturedClick_PersistsWhenUnityClearsHotControlBeforeMouseUp",
-                        "Omni.Editor.Manager.Tests." +
-                        "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                        "Omni.Logical." +
+                        "LinearReferenceMeshRendererSelfCenteredPickingTests." +
                         "CapturedClick_IntermediateSpuriousDragDoesNotOverrideSamePositionMouseUp",
-                        "Omni.Editor.Manager.Tests." +
-                        "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                        "Omni.Logical." +
+                        "LinearReferenceMeshRendererSelfCenteredPickingTests." +
                         "IsJointPickingEmpty_RequiresGpuAndUnityPickingToBothMiss",
-                        "Omni.Editor.Manager.Tests." +
-                        "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                        "Omni.Logical." +
+                        "LinearReferenceMeshRendererSelfCenteredPickingTests." +
                         "IsSelfCenteredRadialCpuTarget_BrgOwnedRenderer_ReturnsTrue",
-                        "Omni.Editor.Manager.Tests." +
-                        "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                        "Omni.Logical." +
+                        "LinearReferenceMeshRendererSelfCenteredPickingTests." +
                         "TryResolveDelta_NonlinearForwardReverse_RestoresPosition",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                          "ExternalInputHandshakePath_IsAnchoredToUnityProjectRoot",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                          "ValidateRequest_InputPayload_EnforcesKindSpecificContract",
                           "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
-                          "ValidateRequest_RightDragEndOutsideSceneView_RejectsRequest",
+                          "ValidateRequest_RightDragEndOutsideSceneView_AllowsCapturedRelativeDrag",
                           "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                           "ValidateRequest_LeftDragEndOutsideSceneView_RejectsRequest",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
@@ -738,7 +792,7 @@ public static class OmniOpenEditorAutomation
                            "CompletionCallbackThrows_CaptureOwnershipWasAlreadyReleased",
                           "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
                            "Source_MarksSuccessfulSynchronousRenderRequestAsComplete",
-                          "Omni.Editor.Manager.Tests.SceneViewLogicalViewportVetoTests." +
+                          "Omni.Logical.SceneViewViewportVetoTests." +
                         "TryGetViewportVeto_ActiveBrgOnlyTarget_DoesNotReportEmptyScene",
                         "Omni.Editor.Manager.Tests.OmniGridDepthRendererTests." +
                         "DepthUnavailableWarning_IsNotLoggedSynchronously",
@@ -757,7 +811,7 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
                         "EvaluateCameraMoveBoundedValues",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
-                        "FocusSelection_UsesChildLogicalBoundsAndRootChildSelectionToggleFarAndNear",
+                        "FocusSelection_UsesChildBoundsAndRootChildSelectionKeepsFrame",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "CameraDistanceSafeCeilingOverrideForTesting_OnlyTightensProductLimit",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
@@ -775,7 +829,15 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "ResolveSpaceLookRotation_RejectsNonFiniteInput",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                        "SpaceLookScenarioMatrix_ContainsTwelveResolvableCells",
+                        "ResolveSpaceLookRotation_WorldHorizontalUsesWorldUpFromRolledView",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "ResolveSpaceLookRotation_ZeroDeltaPreservesStartForBothBases",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "ResolveSpaceLookRotation_BothBasesRemainFiniteAtTopAndBottomViews",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "SpaceLookScenarioMatrix_ContainsThirteenResolvableCells",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "SpaceLookScenarioRotationBasis_IsExplicit",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "SpaceLookScenarioOrientations_AreDeterministic",
                           "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
@@ -797,7 +859,7 @@ public static class OmniOpenEditorAutomation
                           "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                           "SpaceLookLatchedGesture_KeepsOwnershipOutsideViewportUntilRelease",
                           "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                          "SpaceLookIgnoreTermination_CompletesOnlyReleasedAppliedGesture",
+                          "SpaceLookIgnoreTermination_ContinuesWhileApplicationActive",
                          "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                          "RmbModeScenarioMatrix_ContainsNineResolvableCells",
                          "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
@@ -810,9 +872,9 @@ public static class OmniOpenEditorAutomation
                         "NearFrameDistance_StaysOutsideTargetSurface",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "ApplyApproachStep_NormalDistanceKeepsPivotOnFocus",
-                        "Omni.Editor.Manager.Tests.SceneViewLogicalRenderContextCacheTests." +
+                        "Omni.Logical.SceneViewRenderContextCacheTests." +
                         "TryMoveCamera_UpdatesPivotInBothViewportModes",
-                         "Omni.Editor.Manager.Tests.LogicalTransformSyncTests." +
+                         "Omni.Logical.TransformSyncTests." +
                          "DisabledTransform_OnValidate_DoesNotRewriteNativeProxy",
                           "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests." +
                           "GizmoGpuVerifier_RequiresPhysicalBidirectionalMoveRotateScaleAndGpuEvidence",
@@ -944,6 +1006,7 @@ public static class OmniOpenEditorAutomation
                     RequestDomainReloadForDiagnostics(),
                 "diagnostic-domain-reload-state" =>
                     ReportDomainReloadState(),
+                "save-active-scene-copy" => SaveActiveSceneCopyForDiagnostics(),
                 "save-camera-combination-scene" => SaveCameraCombinationScene(),
                 "scene-culling-state" => ReportSceneCullingState(),
                 "scene-culling-on" => SetSceneCullingForDiagnostics(true),
@@ -1157,6 +1220,8 @@ public static class OmniOpenEditorAutomation
                     OmniSceneViewVerification.DescribeNavigationState(),
                 "describe-radial-warp-state" =>
                     OmniSceneViewVerification.DescribeRadialWarpState(),
+                "grid-submission-state" =>
+                    OmniSceneViewVerification.DescribeGridSubmissionState(),
                 "navigator-overlay-on" =>
                     OmniSceneViewVerification.SetNavigatorOverlayVisibleForAutomation(true),
                 "navigator-overlay-off" =>
@@ -2080,6 +2145,28 @@ public static class OmniOpenEditorAutomation
         }
     }
 
+    /// <summary>
+    /// 利用者の未保存状態を変えずに、アクティブSceneのメモリ上の内容をTempへ複製保存します。
+    /// </summary>
+    /// <remarks>
+    /// 通常操作だけでSceneがdirtyになった原因を、ディスク上のSceneとの差分で特定するためのQA入口です。
+    /// 元Sceneは保存せず、dirtyフラグも変更しません。
+    /// </remarks>
+    private static string SaveActiveSceneCopyForDiagnostics()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (!scene.IsValid() || string.IsNullOrEmpty(scene.path))
+        {
+            return "save-active-scene-copy skipped: active Scene has no asset path.";
+        }
+
+        string copyPath = "Temp/OmniSceneCopy/" + Path.GetFileName(scene.path);
+        Directory.CreateDirectory(Path.GetDirectoryName(copyPath));
+        bool saved = EditorSceneManager.SaveScene(scene, copyPath, true);
+        return "save-active-scene-copy: saved=" + saved + ", dirty=" + scene.isDirty +
+            ", source=" + scene.path + ", copy=" + copyPath;
+    }
+
     private static string OpenGalaxySceneForVerification()
     {
         if (Application.isPlaying)
@@ -2947,6 +3034,16 @@ public static class OmniOpenEditorAutomation
             : backend.GetType()
                 .GetProperty("CameraPacketOverflowCount", instanceFlags)
                 .GetValue(backend);
+        object cameraPacketDiagnostics = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("CameraPacketDiagnostics", instanceFlags)
+                .GetValue(backend);
+        object cameraRelativeTransformDiagnostics = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("CameraRelativeTransformDiagnostics", instanceFlags)
+                .GetValue(backend);
         object residentDiagnostics = backend == null
             ? "None"
             : backend.GetType()
@@ -3078,10 +3175,12 @@ public static class OmniOpenEditorAutomation
                $"radialMode={radialMode}, " +
                $"radialRelative={radialRelative}, radialExponents={radialExponents}, " +
                $"registration={registration}, " +
-               $"residentsDetail={residentDiagnostics}, " +
-               $"cameraPacketSlots={cameraPacketSlots}, cameraBatchCount={cameraBatchCount}, " +
-               $"cameraPacketOverflow={cameraPacketOverflowCount}, " +
-               $"srpBatcher={UnityEngine.Rendering.GraphicsSettings.useScriptableRenderPipelineBatching}, " +
+                $"residentsDetail={residentDiagnostics}, " +
+                $"cameraPacketSlots={cameraPacketSlots}, cameraBatchCount={cameraBatchCount}, " +
+                $"cameraPacketOverflow={cameraPacketOverflowCount}, " +
+                $"cameraPacketDiagnostics={cameraPacketDiagnostics}, " +
+                $"cameraRelativeTransformDiagnostics={cameraRelativeTransformDiagnostics}, " +
+                $"srpBatcher={UnityEngine.Rendering.GraphicsSettings.useScriptableRenderPipelineBatching}, " +
                $"bufferTarget={UnityEngine.Rendering.BatchRendererGroup.BufferTarget}, " +
                $"brgStripping={GetEditorBrgStrippingMode()}, " +
                $"registered={RadialBatchRendererRegistry.RegisteredRendererCount}, " +
