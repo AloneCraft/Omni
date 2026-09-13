@@ -3,6 +3,39 @@ using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Omni.EarthToMoon{
+    /// <summary>EarthToMoonの操作HUDを、固定解像度と狭い実ウィンドウの両方で操作可能に保ちます。</summary>
+    internal static class EarthToMoonHudLayout{
+        internal const float ButtonWidth=156;
+        internal const float ButtonHeight=34;
+
+        internal static void ConfigureFooter(VisualElement footer,VisualElement row,Label help){
+            if(footer==null){throw new ArgumentNullException(nameof(footer));}
+            if(row==null){throw new ArgumentNullException(nameof(row));}
+            if(help==null){throw new ArgumentNullException(nameof(help));}
+            // ボタンが複数行になった分だけ上へ伸び、短いGame Viewでも全操作を画面内へ残します。
+            footer.style.position=Position.Absolute;footer.style.left=0;footer.style.right=0;footer.style.bottom=0;
+            footer.style.height=StyleKeyword.Auto;footer.style.minHeight=128;footer.style.maxHeight=Length.Percent(100);
+            footer.style.paddingLeft=Length.Percent(2.2f);footer.style.paddingRight=Length.Percent(2.2f);
+            footer.style.paddingBottom=8;
+            row.style.flexDirection=FlexDirection.Row;row.style.flexWrap=Wrap.Wrap;row.style.alignItems=Align.FlexStart;row.style.flexShrink=0;
+            help.style.whiteSpace=WhiteSpace.Normal;help.style.flexShrink=0;help.style.marginBottom=4;
+        }
+
+        internal static void ConfigureProgress(VisualElement progress){
+            if(progress==null){throw new ArgumentNullException(nameof(progress));}
+            progress.style.width=Length.Percent(100);progress.style.alignSelf=Align.Stretch;
+            progress.style.flexGrow=1;progress.style.flexShrink=0;
+        }
+
+        internal static void ConfigureButton(Button button){
+            if(button==null){throw new ArgumentNullException(nameof(button));}
+            // 全ボタンを同じ固定クリック領域にし、幅不足は親rowの折り返しで処理します。
+            button.style.width=ButtonWidth;button.style.minWidth=ButtonWidth;button.style.maxWidth=ButtonWidth;
+            button.style.height=ButtonHeight;button.style.minHeight=ButtonHeight;button.style.maxHeight=ButtonHeight;
+            button.style.flexGrow=0;button.style.flexShrink=0;button.style.whiteSpace=WhiteSpace.NoWrap;button.style.marginBottom=7;
+        }
+    }
+
     /// <summary>EarthToMoon の画面UI。日本語字幕、章送り、月面帰還、Logical計測値を表示します。</summary>
     [ExecuteAlways]
     public sealed class EarthToMoonHud:MonoBehaviour{
@@ -44,31 +77,37 @@ namespace Omni.EarthToMoon{
             this.m_Caption.style.bottom=155;this.m_Caption.style.unityTextAlign=TextAnchor.MiddleCenter;
             this.m_Caption.style.whiteSpace=WhiteSpace.Normal;this.m_Caption.style.backgroundColor=new Color(0.015f,0.025f,0.04f,0.84f);
             this.m_Caption.style.paddingTop=12;this.m_Caption.style.paddingBottom=12;this.m_Root.Add(this.m_Caption);
-            VisualElement bottom=new VisualElement();bottom.style.position=Position.Absolute;bottom.style.left=0;bottom.style.right=0;bottom.style.bottom=0;
-            bottom.style.height=128;bottom.style.backgroundColor=new Color(0.015f,0.025f,0.04f,0.93f);bottom.style.paddingLeft=42;bottom.style.paddingRight=42;
+            VisualElement bottom=new VisualElement();
+            bottom.style.backgroundColor=new Color(0.015f,0.025f,0.04f,0.93f);
             this.m_Root.Add(bottom);
             this.m_Progress=new EarthToMoonPointerSeek((float)this.m_Director.Duration);this.m_Progress.style.marginTop=10;this.m_Progress.style.height=18;
+            EarthToMoonHudLayout.ConfigureProgress(this.m_Progress);
             this.m_Progress.Requested=seconds=>this.m_Director.PointerSeek(seconds);
             this.m_Progress.DragChanged=drag=>this.m_Director.PointerSeeking=drag;bottom.Add(this.m_Progress);
             bottom.RegisterCallback<PointerEnterEvent>(e=>this.m_Director.PointerOverUi=true);
             bottom.RegisterCallback<PointerLeaveEvent>(e=>this.m_Director.PointerOverUi=false);
-            VisualElement row=new VisualElement();row.style.flexDirection=FlexDirection.Row;row.style.marginTop=8;bottom.Add(row);
+            VisualElement row=new VisualElement();row.style.marginTop=8;bottom.Add(row);
             this.AddButton(row,"再生 / 一時停止",()=>this.m_Director.TogglePause());
             this.AddButton(row,"最初から再生",()=>this.m_Director.Replay());
             this.AddButton(row,"自由カメラ / 浮遊",()=>this.m_Director.EnterFree());
             this.AddButton(row,"演出へ復帰",()=>this.m_Director.ResumeCinematic());
             this.m_Sequence=this.AddButton(row,"月面試作を確認",()=>{this.m_Director.SelectSequence(!this.m_Director.Definition.LunarPreview);this.m_Progress.highValue=(float)this.m_Director.Duration;});
             this.AddButton(row,"計測値",()=>{this.m_Telemetry.style.display=DisplayStyle.Flex;});
-            this.m_Time=Text("",13);this.m_Time.style.marginLeft=18;row.Add(this.m_Time);
-            bottom.Add(Text("WASD 移動  ·  Q/E 上下  ·  右ドラッグ 視点  ·  ホイール 速度  ·  Shift 加速  ·  Space 再生/停止  ·  R 最初から",13));
+            this.m_Time=Text("",13);this.m_Time.style.marginLeft=18;this.m_Time.style.flexShrink=0;this.m_Time.style.marginBottom=7;row.Add(this.m_Time);
+            Label help=Text("WASD 移動  ·  Q/E 上下  ·  右ドラッグ 視点  ·  ホイール 速度  ·  Shift 加速  ·  Space 再生/停止  ·  R 最初から",13);
+            bottom.Add(help);EarthToMoonHudLayout.ConfigureFooter(bottom,row,help);
+            bottom.RegisterCallback<GeometryChangedEvent>(e=>{
+                if(float.IsFinite(e.newRect.height)&&e.newRect.height>0){this.m_Caption.style.bottom=Mathf.Max(155,e.newRect.height+27);}
+            });
             this.m_Telemetry=new VisualElement();this.m_Telemetry.style.position=Position.Absolute;this.m_Telemetry.style.right=42;this.m_Telemetry.style.top=165;
             this.m_Telemetry.style.backgroundColor=new Color(0.01f,0.02f,0.03f,0.8f);this.m_Telemetry.style.paddingLeft=14;this.m_Telemetry.style.paddingRight=14;
             this.m_Metrics=Text("",14);this.m_Telemetry.Add(this.m_Metrics);this.m_Telemetry.style.display=DisplayStyle.None;this.m_Root.Add(this.m_Telemetry);
         }
         private static Label Text(string value,int size){Label l=new Label(value);l.style.fontSize=size;l.pickingMode=PickingMode.Ignore;return l;}
         private Button AddButton(VisualElement row,string title,Action action){
-            Button b=new Button(action){text=title};b.focusable=false;b.tabIndex=-1;b.style.height=32;b.style.marginRight=7;b.style.paddingLeft=13;b.style.paddingRight=13;
-            b.style.backgroundColor=new Color(0.08f,0.16f,0.2f);b.style.color=Color.white;b.style.fontSize=13;row.Add(b);return b;
+            Button b=new Button(action){text=title};b.focusable=false;b.tabIndex=-1;b.style.marginRight=7;b.style.paddingLeft=13;b.style.paddingRight=13;
+            b.style.backgroundColor=new Color(0.08f,0.16f,0.2f);b.style.color=Color.white;b.style.fontSize=13;
+            EarthToMoonHudLayout.ConfigureButton(b);row.Add(b);return b;
         }
         private void Update(){
             if(this.m_Director==null){return;}if(this.m_Root==null||this.m_Root.childCount==0){this.Build();}
