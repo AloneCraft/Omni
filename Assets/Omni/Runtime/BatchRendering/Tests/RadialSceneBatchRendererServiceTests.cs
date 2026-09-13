@@ -3,8 +3,10 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Core;
 using Omni.Localization;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
@@ -51,6 +53,879 @@ namespace Omni.BatchRendering.Tests
             Assert.That(RadialSceneBatchRendererService.RebuildRequestedForDiagnostics, Is.False);
             Assert.That(RadialSceneBatchRendererService.IsActive, Is.False);
             LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>月面LODの同一Mesh更新は、Boundsだけを反映してBRG世代・所有権を維持します。</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void MeshVertexData_RefreshesBoundsWithoutBackendRebuild(bool logical)
+        {
+            CreateRenderer(out MeshRenderer renderer, out MeshFilter filter, out Material source, out Material sidecar);
+            Mesh mesh = filter.sharedMesh;
+            if (logical) renderer.gameObject.AddComponent<Omni.Logical.Transform>();
+            renderer.enabled = false;
+            RadialBatchInstanceHandle runtime = RadialBatchRendererRegistry.Register(renderer);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(renderer, out RadialSceneResidentHandle before), Is.True);
+            int generation = RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+            mesh.bounds = new Bounds(new Vector3(4, 5, 6), new Vector3(20, 30, 40));
+            // 予約された新フラグを数値で送り、旧実装でもコンパイルして未反映を検出します。
+            Assert.That(RadialBatchRendererRegistry.MarkDirty(runtime, (RadialBatchDirtyFlags)16), Is.True);
+            Assert.That(RadialBatchRendererRegistry.MarkDirty(runtime, (RadialBatchDirtyFlags)16), Is.True);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            object backend = typeof(RadialSceneBatchRendererService).GetField("s_Backend", flags).GetValue(null);
+            flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var centers = (Unity.Collections.NativeArray<Vector3>)backend.GetType().GetField("m_LocalBoundsCenter", flags).GetValue(backend);
+            var extents = (Unity.Collections.NativeArray<Vector3>)backend.GetType().GetField("m_LocalBoundsExtents", flags).GetValue(backend);
+            object instances = backend.GetType().GetField("m_Instances", flags).GetValue(backend);
+            object instance = instances.GetType().GetProperty("Item").GetValue(instances, new object[] { before.Slot });
+            Assert.That(centers[before.Slot], Is.EqualTo(mesh.bounds.center));
+            Assert.That(extents[before.Slot], Is.EqualTo(mesh.bounds.extents));
+            Assert.That(instance.GetType().GetField("Center").GetValue(instance), Is.EqualTo(renderer.localToWorldMatrix.MultiplyPoint3x4(mesh.bounds.center)));
+            Assert.That(instance.GetType().GetField("Extents").GetValue(instance), Is.EqualTo(mesh.bounds.extents));
+            Assert.That(instance.GetType().GetField("Enabled").GetValue(instance), Is.EqualTo((byte)0));
+            Assert.That(RadialSceneBatchRendererService.BackendGenerationForDiagnostics, Is.EqualTo(generation));
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(renderer, out RadialSceneResidentHandle after), Is.True);
+            Assert.That(after, Is.EqualTo(before));
+            var diagnostics = RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+            Assert.That(diagnostics.RebuildCount, Is.Zero);
+            Assert.That(diagnostics.BoundsUpdateCount, Is.EqualTo(1));
+            Assert.That(diagnostics.GpuUploadResidentCount, Is.Zero);
+            Assert.That(RadialBatchRendererRegistry.Unregister(runtime), Is.True);
+        }
+
+        /// <summary>
+        /// 月面の岩が二重バッファMeshを切り替えても、residentの所有権とHandleを維持し、
+        /// 対象slotのMesh bindingだけを差し替えます。
+        /// </summary>
+        [Test]
+        public void MeshBinding_RebindsAlternateMeshWithoutBackendRebuild()
+        {
+            CreateRenderer(
+                out MeshRenderer renderer,
+                out MeshFilter filter,
+                out Material source,
+                out Material sidecar);
+            RadialBatchInstanceHandle runtime =
+                RadialBatchRendererRegistry.Register(renderer);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            RadialSceneBatchBackend backend = CameraTestBackend();
+            int generation =
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    renderer,
+                    out RadialSceneResidentHandle before),
+                Is.True);
+
+            Mesh alternate = Object.Instantiate(filter.sharedMesh);
+            alternate.name = "Scene BRG Alternate Dynamic Mesh";
+            alternate.vertices = new[]
+            {
+                new Vector3(-2.0f, -1.0f, 0.0f),
+                new Vector3(2.0f, -1.0f, 0.0f),
+                new Vector3(0.0f, 3.0f, 0.0f),
+            };
+            alternate.RecalculateBounds();
+            m_Objects.Add(alternate);
+            filter.sharedMesh = alternate;
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            // 予約するMeshBindingフラグを数値で送り、旧実装でもコンパイルして未接続を検出します。
+            Assert.That(
+                RadialBatchRendererRegistry.MarkDirty(
+                    runtime,
+                    (RadialBatchDirtyFlags)32),
+                Is.True);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(CameraTestBackend(), Is.SameAs(backend));
+            Assert.That(
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
+                Is.EqualTo(generation));
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    renderer,
+                    out RadialSceneResidentHandle after),
+                Is.True);
+            Assert.That(after, Is.EqualTo(before));
+            var flags = System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic;
+            var meshes = (Mesh[])backend.GetType()
+                .GetField("m_MeshByResident", flags)
+                .GetValue(backend);
+            Assert.That(meshes[before.Slot], Is.SameAs(alternate));
+            Assert.That(
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics
+                    .RebuildCount,
+                Is.Zero);
+            Assert.That(
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics
+                    .ResidentRebindCount,
+                Is.EqualTo(1));
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(runtime),
+                Is.True);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>membership追加と同フレームのLogical変更も、既存residentへ反映されます。</summary>
+        [Test]
+        public void DynamicPatch_ConcurrentLogicalChange_IsCommittedWithoutRebuild()
+        {
+            CreateRenderer(out MeshRenderer renderer, out _, out Material source, out Material sidecar);
+            var logical = renderer.gameObject.AddComponent<Omni.Logical.Transform>();
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            int generation = RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            int resolutions = RadialSceneBatchRendererService.BuildPoseResolutionCountForDiagnostics;
+            logical.LocalScale = Vector("3", "2", "1");
+            MeshRenderer added = CreateRendererSharing(renderer, "Concurrent New Resident");
+            RadialBatchInstanceHandle runtime = RadialBatchRendererRegistry.Register(added);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose), Is.True);
+            Assert.That(Omni.Rendering.Radial.DrawTransform.TryCreate(Omni.Logical.Position3.Zero, in pose,
+                out Omni.Rendering.Radial.DrawTransform expected), Is.True);
+            Assert.That(RadialSceneBatchRendererService.FirstResidentRadialBasisRow0ForDiagnostics, Is.EqualTo(expected.BasisRow0));
+            Assert.That(RadialSceneBatchRendererService.BackendGenerationForDiagnostics, Is.EqualTo(generation));
+            Assert.That(RadialSceneBatchRendererService.BuildPoseResolutionCountForDiagnostics, Is.EqualTo(resolutions + 1));
+            Assert.That(RadialBatchRendererRegistry.Unregister(runtime), Is.True);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>月面LODの新しい枝の生成・有効化・破棄は、既存の別枝の姿勢を失効させません。</summary>
+        [Test]
+        public void HierarchyChange_UnrelatedBranch_ResolvesZeroExistingResidents()
+        {
+            CreateRenderer(out MeshRenderer renderer, out _, out Material source, out Material sidecar);
+            renderer.gameObject.AddComponent<Omni.Logical.Transform>();
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            int baseline = RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics;
+            int generation = RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            var branch = new GameObject("Unrelated LOD Branch");
+            SceneManager.MoveGameObjectToScene(branch, m_TestScene);
+            m_Objects.Add(branch);
+            branch.AddComponent<Omni.Logical.Transform>();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics, Is.EqualTo(baseline), "新しい枝");
+            branch.SetActive(false);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            branch.SetActive(true);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Object.DestroyImmediate(branch);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics, Is.EqualTo(baseline), "別枝の lifecycle");
+            Assert.That(RadialSceneBatchRendererService.BackendGenerationForDiagnostics, Is.EqualTo(generation));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>親替えしたresidentだけを更新し、その後は新しい親の変更を追跡します。</summary>
+        [Test]
+        public void HierarchyChange_Reparent_RefreshesOnlyAffectedDependencies()
+        {
+            CreateRenderer(out MeshRenderer renderer, out _, out Material source, out Material sidecar);
+            var firstParentObject = new GameObject("Old Logical Parent");
+            var secondParentObject = new GameObject("New Logical Parent");
+            SceneManager.MoveGameObjectToScene(firstParentObject, m_TestScene);
+            SceneManager.MoveGameObjectToScene(secondParentObject, m_TestScene);
+            m_Objects.Add(firstParentObject);
+            m_Objects.Add(secondParentObject);
+            var firstParent = firstParentObject.AddComponent<Omni.Logical.Transform>();
+            var secondParent = secondParentObject.AddComponent<Omni.Logical.Transform>();
+            renderer.transform.SetParent(firstParentObject.transform, false);
+            renderer.gameObject.AddComponent<Omni.Logical.Transform>();
+            MeshRenderer unrelated = CreateRendererSharing(renderer, "Unrelated Logical Resident");
+            unrelated.gameObject.AddComponent<Omni.Logical.Transform>();
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            int baseline = RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics;
+            int generation = RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            renderer.transform.SetParent(secondParentObject.transform, false);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics, Is.EqualTo(baseline + 1), "親替えした対象のみ");
+            firstParent.LocalScale = Vector("2", "2", "2");
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics, Is.EqualTo(baseline + 1), "旧親への依存を解放");
+            secondParent.LocalScale = Vector("3", "2", "1");
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics, Is.EqualTo(baseline + 2), "新親への依存を登録");
+            Assert.That(Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose), Is.True);
+            Assert.That(Omni.Rendering.Radial.DrawTransform.TryCreate(Omni.Logical.Position3.Zero, in pose,
+                out Omni.Rendering.Radial.DrawTransform expected), Is.True);
+            Assert.That(RadialSceneBatchRendererService.FirstResidentRadialBasisRow0ForDiagnostics, Is.EqualTo(expected.BasisRow0));
+            Assert.That(RadialSceneBatchRendererService.BackendGenerationForDiagnostics, Is.EqualTo(generation));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>カメラ相対位置だけを更新しても、巨大座標の微小差と更新済み基底を保持します。</summary>
+        [Test]
+        public void CameraRelativeUpload_PreservesPrecisionAndUpdatedBasis()
+        {
+            CreateRenderer(out MeshRenderer renderer, out _, out Material source, out Material sidecar);
+            var logical = renderer.gameObject.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition = Vector("1000000000000000000000000.125", "2", "3");
+            logical.LocalScale = Vector("3", "-2", "1");
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(renderer,
+                out RadialSceneResidentHandle handle), Is.True);
+            var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            object backend = typeof(RadialSceneBatchRendererService).GetField("s_Backend", flags).GetValue(null);
+            flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var relative = (Unity.Collections.NativeArray<Vector4>)backend.GetType().GetField("m_CameraRelativeTransformRelative", flags).GetValue(backend);
+            var exponents = (Unity.Collections.NativeArray<Vector4>)backend.GetType().GetField("m_CameraRelativeTransformExponents", flags).GetValue(backend);
+            var layout = (RadialSceneBatchGpuLayout)backend.GetType().GetField("m_Layout", flags).GetValue(backend);
+            var upload = backend.GetType().GetMethod("TryUploadCameraRelativeTransforms", flags);
+            for (int step = 0; step < 3; step++)
+            {
+                var center = new Omni.Logical.Position3(Vector("1000000000000000000000000.115", "2", "3"));
+                if (step == 1)
+                {
+                    center = new Omni.Logical.Position3(Vector("1000000000000000000000000.105", "2", "3"));
+                }
+                if (step == 2)
+                {
+                    logical.LocalScale = Vector("-4", "5", "6");
+                    RadialSceneBatchRendererService.ProcessPendingChanges();
+                }
+                Assert.That(upload.Invoke(backend, new object[] { 1, center }), Is.EqualTo(true));
+                Assert.That(Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose), Is.True);
+                Assert.That(Omni.Rendering.Radial.DrawTransform.TryCreate(center, pose,
+                    out Omni.Rendering.Radial.DrawTransform expected), Is.True);
+                int index = layout.InstanceCapacity + handle.Slot;
+                Vector4 position = relative[index];
+                Assert.That(position, Is.EqualTo(new Vector4(expected.RelativePositionMantissa.x,
+                    expected.RelativePositionMantissa.y, expected.RelativePositionMantissa.z, 0)));
+                Assert.That(exponents[index], Is.EqualTo(new Vector4(expected.RelativePositionExponent,
+                    expected.BasisExponent, 0, 1)));
+                double expectedDistance = 0.01;
+                if (step == 1) expectedDistance = 0.02;
+                Assert.That(position.x * System.Math.Pow(2, exponents[index].x),
+                    Is.EqualTo(expectedDistance).Within(0.000001), "絶対float化する前に差分を保持");
+            }
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>固定カメラでは変更した1件だけを送り、絶対floatで同じ値になる1mm移動も失いません。</summary>
+        [Test]
+        public void CameraResidentDelta_UpdatesOnlyChangedTargetsForAllActiveCameras()
+        {
+            CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+            var logical = first.gameObject.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition = Vector("1000000000000000000000000.125", "2", "3");
+            MeshRenderer second = CreateRendererSharing(first, "Unchanged Logical");
+            second.gameObject.AddComponent<Omni.Logical.Transform>().LocalPosition =
+                Vector("1000000000000000000000000.225", "2", "3");
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            var backend = CameraTestBackend();
+            var centerA = new Omni.Logical.Position3(Vector("1000000000000000000000000.115", "2", "3"));
+            var centerB = new Omni.Logical.Position3(Vector("1000000000000000000000000.105", "2", "3"));
+            Camera cameraA = CreateCameraForResidentTest();
+            Camera cameraB = CreateCameraForResidentTest();
+            Camera cameraC = CreateCameraForResidentTest();
+            int slotA = PublishCameraForResidentTest(backend, cameraA, centerA, true);
+            int slotB = PublishCameraForResidentTest(backend, cameraB, centerB, true);
+            int slotC = PublishCameraForResidentTest(backend, cameraC, Omni.Logical.Position3.Zero, false);
+            long baseline = backend.CameraRelativeTransformUploadBytes;
+            logical.LocalPosition = Vector("1000000000000000000000000.126", "2", "3");
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * 32),
+                "3カメラへ変更1件ずつ送る。無関係なresidentを再送しない");
+            AssertCameraResidentPosition(backend, first, slotA, centerA);
+            AssertCameraResidentPosition(backend, first, slotB, centerB);
+            AssertCameraResidentPosition(backend, first, slotC, Omni.Logical.Position3.Zero);
+            AssertCameraResidentPosition(backend, second, slotA, centerA);
+            baseline = backend.CameraRelativeTransformUploadBytes;
+            logical.LocalScale = Vector("-4", "5", "6");
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * 32));
+            AssertCameraResidentPosition(backend, first, slotA, centerA);
+            baseline = backend.CameraRelativeTransformUploadBytes;
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(backend.CameraRelativeTransformUploadBytes, Is.EqualTo(baseline));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// Update後に変わったLogical姿勢を、同じフレームのcamera packet公開前にcommitします。
+        /// EarthToMoonの高速移動体を前フレーム姿勢のまま描画しないための回帰です。
+        /// </summary>
+        [Test]
+        public void CameraPacketPublish_LateLogicalPoseChange_CommitsBeforeCameraRelativeEncoding()
+        {
+            CreateRenderer(out MeshRenderer renderer, out _, out Material source, out Material sidecar);
+            Omni.Logical.Transform logical =
+                renderer.gameObject.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition = Vector("100", "2", "3");
+            MeshRenderer native = CreateRendererSharing(renderer, "Late Native Transform");
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            RadialSceneBatchBackend backend = CameraTestBackend();
+            Camera camera = CreateCameraForResidentTest();
+            var center = new Omni.Logical.Position3(Vector("90", "2", "3"));
+            int slot = PublishCameraForResidentTest(backend, camera, center, true);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    native,
+                    out RadialSceneResidentHandle nativeHandle),
+                Is.True);
+            var objectToWorld =
+                CameraBackendField<Unity.Collections.NativeArray<RadialPackedMatrix>>(
+                    backend,
+                    "m_ObjectToWorld");
+            RadialPackedMatrix nativeBeforeLateUpdate = objectToWorld[nativeHandle.Slot];
+            int baseline =
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics;
+
+            logical.LocalPosition = Vector("101", "2", "3");
+            native.transform.localPosition = new Vector3(4, 5, 6);
+            PublishCameraThroughServiceForResidentTest(camera, center, true);
+
+            Assert.That(
+                RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics,
+                Is.EqualTo(baseline + 1),
+                "描画直前に保留中のLogical姿勢を対象residentだけ再解決する");
+            AssertCameraResidentPosition(backend, renderer, slot, center);
+            Assert.That(
+                objectToWorld[nativeHandle.Slot],
+                Is.EqualTo(nativeBeforeLateUpdate),
+                "描画直前flushではNative Transform全件比較を重ねない");
+
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            RadialPackedMatrix expectedNative =
+                RadialPackedMatrix.FromMatrix(native.transform.localToWorldMatrix);
+            Assert.That(
+                objectToWorld[nativeHandle.Slot],
+                Is.EqualTo(expectedNative),
+                "Native Transformは通常のservice tickで更新する");
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>月面の追加だけをcameraへ公開し、削除・slot再利用でも旧世代の位置を復活させません。</summary>
+        [Test]
+        public void CameraResidentDelta_MembershipAdditionRemovalAndReusePreserveExistingData()
+        {
+            CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+            first.gameObject.AddComponent<Omni.Logical.Transform>().LocalPosition = Vector("100", "2", "3");
+            MeshRenderer second = CreateRendererSharing(first, "Existing Logical");
+            second.gameObject.AddComponent<Omni.Logical.Transform>().LocalPosition = Vector("200", "2", "3");
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            var backend = CameraTestBackend();
+            var center = new Omni.Logical.Position3(Vector("90", "2", "3"));
+            Camera camera = CreateCameraForResidentTest();
+            int slot = PublishCameraForResidentTest(backend, camera, center, true);
+            long baseline = backend.CameraRelativeTransformUploadBytes;
+            MeshRenderer added = CreateRendererSharing(first, "Added Logical");
+            added.gameObject.AddComponent<Omni.Logical.Transform>().LocalPosition = Vector("300", "2", "3");
+            var handle = RadialBatchRendererRegistry.Register(added);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(CameraTestBackend(), Is.SameAs(backend));
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(32));
+            AssertCameraResidentPosition(backend, added, slot, center);
+            AssertCameraResidentPosition(backend, first, slot, center);
+            RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(added, out var oldResident);
+            baseline = backend.CameraRelativeTransformUploadBytes;
+            Assert.That(RadialBatchRendererRegistry.Unregister(handle), Is.True);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(backend.CameraRelativeTransformUploadBytes, Is.EqualTo(baseline), "削除は既存の位置を変えない");
+            var relative = CameraBackendField<Unity.Collections.NativeArray<Vector4>>(backend, "m_CameraRelativeTransformRelative");
+            int capacity = CameraBackendField<RadialSceneBatchGpuLayout>(backend, "m_Layout").InstanceCapacity;
+            Assert.That(relative[slot * capacity + oldResident.Slot], Is.EqualTo(Vector4.zero));
+            MeshRenderer native = CreateRendererSharing(first, "Native Replacement");
+            var nativeHandle = RadialBatchRendererRegistry.Register(native);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(backend.CameraRelativeTransformUploadBytes, Is.EqualTo(baseline), "Native対象へLogical位置を送らない");
+            Assert.That(RadialBatchRendererRegistry.Unregister(nativeHandle), Is.True);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            added.GetComponent<Omni.Logical.Transform>().LocalPosition = Vector("400", "2", "3");
+            handle = RadialBatchRendererRegistry.Register(added);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            AssertCameraResidentPosition(backend, added, slot, center);
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(32));
+            Assert.That(RadialBatchRendererRegistry.Unregister(handle), Is.True);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>世代遅れ・カメラ移動・相対/絶対の切替では必要な全データを再生成します。</summary>
+        [Test]
+        public void CameraResidentDelta_StaleCameraAndChangedOriginRequireFullRefresh()
+        {
+            CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+            var logical = first.gameObject.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition = Vector("100", "2", "3");
+            CreateRendererSharing(first, "Second Logical").gameObject.AddComponent<Omni.Logical.Transform>();
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            var backend = CameraTestBackend();
+            Camera cameraA = CreateCameraForResidentTest(), cameraB = CreateCameraForResidentTest();
+            var center = new Omni.Logical.Position3(Vector("90", "2", "3"));
+            int slotA = PublishCameraForResidentTest(backend, cameraA, center, true);
+            int slotB = PublishCameraForResidentTest(backend, cameraB, center, true);
+            // 意図的な古いcache世代を注入し、差分だけでは復旧できない条件を固定します。
+            CameraBackendField<int[]>(backend, "m_CameraRelativeTransformVersions")[slotA] = -1;
+            long baseline = backend.CameraRelativeTransformUploadBytes;
+            logical.LocalPosition = Vector("101", "2", "3");
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * 32));
+            AssertCameraResidentPosition(backend, first, slotA, center);
+            AssertCameraResidentPosition(backend, first, slotB, center);
+            baseline = backend.CameraRelativeTransformUploadBytes;
+            center = new Omni.Logical.Position3(Vector("91", "2", "3"));
+            PublishCameraForResidentTest(backend, cameraA, center, true);
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(2 * 32));
+            AssertCameraResidentPosition(backend, first, slotA, center);
+            baseline = backend.CameraRelativeTransformUploadBytes;
+            PublishCameraForResidentTest(backend, cameraA, Omni.Logical.Position3.Zero, false);
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(2 * 32));
+            AssertCameraResidentPosition(backend, first, slotA, Omni.Logical.Position3.Zero);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>Editor限定で非連続slotの変更と追加後のGPU実バッファを正本と比較します。</summary>
+        [Test]
+        public void CameraResidentDelta_GpuRangesMatchEveryCameraAndUnchangedGap()
+        {
+            CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+            var renderers = new List<MeshRenderer> { first };
+            for (int index = 1; index < 5; index++)
+            {
+                renderers.Add(CreateRendererSharing(first, "Sparse Resident " + index));
+            }
+            for (int index = 0; index < renderers.Count; index++)
+            {
+                renderers[index].gameObject.AddComponent<Omni.Logical.Transform>().LocalPosition =
+                    Vector((100 + index).ToString(), "2", "3");
+            }
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            var backend = CameraTestBackend();
+            var centers = new[] { new Omni.Logical.Position3(Vector("90", "2", "3")),
+                new Omni.Logical.Position3(Vector("99", "2", "3")) };
+            int[] slots = {
+                PublishCameraForResidentTest(backend, CreateCameraForResidentTest(), centers[0], true),
+                PublishCameraForResidentTest(backend, CreateCameraForResidentTest(), centers[1], true)
+            };
+            long baseline = backend.CameraRelativeTransformUploadBytes;
+            for (int index = 0; index < 5; index += 2)
+            {
+                var logical = renderers[index].GetComponent<Omni.Logical.Transform>();
+                logical.LocalPosition = Vector((100 + index).ToString() + ".001", "2", "3");
+                logical.LocalScale = Vector("-4", "5", "6");
+            }
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * 2 * 32));
+            MeshRenderer added = CreateRendererSharing(first, "New GPU Resident");
+            added.gameObject.AddComponent<Omni.Logical.Transform>().LocalPosition = Vector("105.25", "2", "3");
+            var registered = RadialBatchRendererRegistry.Register(added);
+            try
+            {
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                renderers.Add(added);
+                Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(4 * 2 * 32));
+                var buffer = CameraBackendField<GraphicsBuffer>(backend, "m_Buffer");
+                var layout = CameraBackendField<RadialSceneBatchGpuLayout>(backend, "m_Layout");
+                // 一時manifestを所有する同期テスト区間内で実GPUデータを確認します。
+                // Editorの自動sidecar生成へ一時材質を渡さず、ログの無視・自動生成の無効化はしません。
+                // このassemblyはEditor限定です。本番地形生成/WebGPUへ同期読み戻しを要求しません。
+                var words = new float[checked(buffer.count * buffer.stride / sizeof(float))];
+                buffer.GetData(words);
+                for (int camera = 0; camera < slots.Length; camera++)
+                {
+                    foreach (MeshRenderer renderer in renderers)
+                    {
+                        Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(renderer, out var handle), Is.True);
+                        Assert.That(Omni.Logical.RenderPose.TryResolve(renderer.transform, out var pose), Is.True);
+                        Assert.That(Omni.Rendering.Radial.DrawTransform.TryCreate(centers[camera], pose, out var expected), Is.True);
+                        int p = layout.GetCameraRelativeTransformRelativeOffset(slots[camera]) / 4 + handle.Slot * 4;
+                        int e = layout.GetCameraRelativeTransformExponentsOffset(slots[camera]) / 4 + handle.Slot * 4;
+                        Assert.That(new Vector4(words[p], words[p + 1], words[p + 2], words[p + 3]),
+                            Is.EqualTo(new Vector4(expected.RelativePositionMantissa.x, expected.RelativePositionMantissa.y,
+                                expected.RelativePositionMantissa.z, 0)));
+                        Assert.That(new Vector4(words[e], words[e + 1], words[e + 2], words[e + 3]),
+                            Is.EqualTo(new Vector4(expected.RelativePositionExponent, expected.BasisExponent, 0, 1)));
+                    }
+                }
+            }
+            finally
+            {
+                RadialBatchRendererRegistry.Unregister(registered);
+            }
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>地形パッチ数とsubmesh数に比例して同じ材質を再照合しません。</summary>
+        [Test]
+        public void MaterialBuildScope_SharedSubmeshesResolveOncePerBuild()
+        {
+            CreateRenderer(out MeshRenderer first, out MeshFilter filter, out Material source, out Material sidecar);
+            filter.sharedMesh.subMeshCount = 3;
+            for (int index = 0; index < 3; index++)
+            {
+                filter.sharedMesh.SetTriangles(new[] { 0, 1, 2 }, index);
+            }
+            for (int index = 1; index < 8; index++)
+            {
+                CreateRendererSharing(first, "Shared Material Resident " + index);
+            }
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            var backend = CameraTestBackend();
+            Assert.That(backend.BuildManifestResolutionCount, Is.EqualTo(1),
+                "8 Renderer x 3 submeshでもmanifest照合は同じ材質について1回");
+            AssertDrawMaterials(first, sidecar, 3);
+            int before = backend.BuildManifestResolutionCount;
+            CreateRendererSharing(first, "Added Shared Material");
+            RadialSceneBatchRendererService.RequestPatch();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(CameraTestBackend(), Is.SameAs(backend));
+            Assert.That(backend.BuildManifestResolutionCount - before, Is.EqualTo(1));
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(9));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>同じruntime Materialでも次の構築で名前/対応が変われば正本を再照合します。</summary>
+        [Test]
+        public void MaterialBuildScope_RuntimeCloneRenameReevaluatesNextPatch()
+        {
+            CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+            source.name = "Scoped Authoring A";
+            var other = new Material(source) { name = "Scoped Authoring B" };
+            var otherSidecar = new Material(sidecar) { name = "Scoped Sidecar B", enableInstancing = true };
+            var runtime = new Material(source) { name = source.name + " (Omni Runtime)" };
+            m_Objects.Add(other);m_Objects.Add(otherSidecar);m_Objects.Add(runtime);
+            first.sharedMaterial = runtime;
+            CreateRendererSharing(first, "Runtime Shared A");
+            var manifest = CreateManifest(source, sidecar);
+            var entry = new RadialBrgMaterialManifestEntry();
+            entry.Initialize(other, otherSidecar, "other");
+            manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry> { manifest.Entries[0], entry });
+            SetManifest(manifest);
+            ProcessBrgRebuild();
+            var backend = CameraTestBackend();
+            AssertDrawMaterials(first, sidecar, 1);
+            int before = backend.BuildManifestResolutionCount;
+            runtime.name = other.name + " (Omni Runtime)";
+            MeshRenderer added = CreateRendererSharing(first, "Runtime Shared B");
+            RadialSceneBatchRendererService.RequestPatch();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(CameraTestBackend(), Is.SameAs(backend));
+            AssertDrawMaterials(first, otherSidecar, 1);
+            AssertDrawMaterials(added, otherSidecar, 1);
+            Assert.That(backend.BuildManifestResolutionCount - before, Is.EqualTo(1),
+                "次の構築で古い成功値を流用せず、変更後の名前を1回照合する");
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// 月面LODが生成する非永続の法線atlasを、明示登録RendererのBRG用材質へ保持します。
+        /// 静的sidecarの未設定textureへ置き換えると、接近時の生成済みパッチだけ法線がゼロになります。
+        /// </summary>
+        [Test]
+        public void RuntimeDetail_PreservesAtlasInDrawReference()
+        {
+            CreateRenderer(
+                out MeshRenderer renderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            Shader surfaceShader = AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/_Project/Shaders/PlanetSurface/ProceduralSurface.shader");
+            Shader generatedShader = AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Omni/Generated/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader");
+            Assert.That(surfaceShader, Is.Not.Null);
+            Assert.That(generatedShader, Is.Not.Null);
+            source.name = "MoonProcedural";
+            source.shader = surfaceShader;
+            source.enableInstancing = true;
+            sidecar.shader = generatedShader;
+            sidecar.enableInstancing = true;
+            var atlas = new RenderTexture(
+                4,
+                4,
+                0,
+                RenderTextureFormat.ARGBHalf,
+                RenderTextureReadWrite.Linear)
+            {
+                name = "Runtime surface normal atlas",
+                dimension = TextureDimension.Tex2DArray,
+                volumeDepth = 2,
+                hideFlags = HideFlags.DontSave,
+            };
+            Assert.That(atlas.Create(), Is.True);
+            var runtime = new Material(source)
+            {
+                name = source.name + " Runtime Detail",
+                hideFlags = HideFlags.DontSave,
+                enableInstancing = true,
+            };
+            runtime.SetTexture("_SurfaceNormalAtlas", atlas);
+            renderer.sharedMaterial = runtime;
+            m_Objects.Add(runtime);
+            m_Objects.Add(atlas);
+            RadialBatchInstanceHandle registration =
+                RadialBatchRendererRegistry.Register(renderer);
+            try
+            {
+                SetManifest(CreateManifest(source, sidecar));
+                ProcessBrgRebuild();
+
+                Assert.That(
+                    RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                        renderer,
+                        out RadialSceneResidentHandle handle),
+                    Is.True);
+                var references = CameraBackendField<System.Collections.IEnumerable>(
+                    CameraTestBackend(),
+                    "m_DrawReferences");
+                Material drawMaterial = null;
+                foreach (object reference in references)
+                {
+                    System.Type type = reference.GetType();
+                    if ((int)type.GetField("ResidentIndex").GetValue(reference) ==
+                        handle.Slot)
+                    {
+                        drawMaterial =
+                            (Material)type.GetField("Material").GetValue(reference);
+                        break;
+                    }
+                }
+
+                Assert.That(drawMaterial, Is.Not.Null);
+                Assert.That(drawMaterial, Is.Not.SameAs(sidecar));
+                Assert.That(drawMaterial.shader, Is.SameAs(generatedShader));
+                Assert.That(
+                    drawMaterial.GetTexture("_SurfaceNormalAtlas"),
+                    Is.SameAs(atlas));
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                RadialBatchRendererRegistry.Unregister(registration);
+                atlas.Release();
+            }
+        }
+
+        /// <summary>共有runtime材質の照合失敗を共有しても、Renderer固有の正本選択は混ぜません。</summary>
+        [Test]
+        public void MaterialBuildScope_AuthoringFallbackRemainsRendererSpecific()
+        {
+            CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+            var other = new Material(source) { name = "Different Authoring" };
+            var otherSidecar = new Material(sidecar) { name = "Different Sidecar", enableInstancing = true };
+            var runtime = new Material(source) { name = "Shared Unmapped Runtime" };
+            m_Objects.Add(other);m_Objects.Add(otherSidecar);m_Objects.Add(runtime);
+            first.sharedMaterial = runtime;
+            MeshRenderer second = CreateRendererSharing(first, "Renderer Specific B");
+            MeshRenderer third = CreateRendererSharing(first, "Renderer Specific A Again");
+            MeshRenderer fourth = CreateRendererSharing(first, "Renderer Specific B Again");
+            var manifest = CreateManifest(source, sidecar);
+            var entry = new RadialBrgMaterialManifestEntry();
+            entry.Initialize(other, otherSidecar, "other");
+            manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry> { manifest.Entries[0], entry });
+            SetManifest(manifest);
+            var originals = (Dictionary<Renderer, Material[]>)typeof(RadialGlobalRenderSystem)
+                .GetField("s_RuntimeOriginalMaterials", System.Reflection.BindingFlags.Static |
+                    System.Reflection.BindingFlags.NonPublic).GetValue(null);
+            var renderers = new[] { first, second, third, fourth };
+            try
+            {
+                for (int index = 0; index < renderers.Length; index++)
+                {
+                    Assert.That(originals.ContainsKey(renderers[index]), Is.False);
+                    originals.Add(renderers[index], new[] { index % 2 == 0 ? source : other });
+                }
+                ProcessBrgRebuild();
+                AssertDrawMaterials(first, sidecar, 1);AssertDrawMaterials(third, sidecar, 1);
+                AssertDrawMaterials(second, otherSidecar, 1);AssertDrawMaterials(fourth, otherSidecar, 1);
+                Assert.That(CameraTestBackend().BuildManifestResolutionCount, Is.EqualTo(3),
+                    "共通runtimeの失敗1回と、異なる正本2件の成功だけを照合する");
+            }
+            finally
+            {
+                foreach (Renderer renderer in renderers)
+                {
+                    originals.Remove(renderer);
+                }
+            }
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>材質リストの長さが変わっても前のRendererの材質を残さず、最後の材質の補完を保ちます。</summary>
+        [Test]
+        public void MaterialBuildScope_MaterialListsDoNotLeakBetweenRenderers()
+        {
+            CreateRenderer(out MeshRenderer first, out MeshFilter filter, out Material source, out Material sidecar);
+            var other = new Material(source) { name = "Second Submesh Source" };
+            var otherSidecar = new Material(sidecar) { name = "Second Submesh Sidecar", enableInstancing = true };
+            m_Objects.Add(other);m_Objects.Add(otherSidecar);
+            filter.sharedMesh.subMeshCount = 3;
+            for (int index = 0; index < 3; index++)
+            {
+                filter.sharedMesh.SetTriangles(new[] { 0, 1, 2 }, index);
+            }
+            first.sharedMaterials = new[] { source, other };
+            MeshRenderer second = CreateRendererSharing(first, "One Material After Two");
+            second.sharedMaterials = new[] { source };
+            var manifest = CreateManifest(source, sidecar);
+            var entry = new RadialBrgMaterialManifestEntry();
+            entry.Initialize(other, otherSidecar, "second");
+            manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry> { manifest.Entries[0], entry });
+            SetManifest(manifest);
+            ProcessBrgRebuild();
+            AssertDrawMaterials(second, sidecar, 3);
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(first, out var handle), Is.True);
+            var references = CameraBackendField<System.Collections.IEnumerable>(CameraTestBackend(), "m_DrawReferences");
+            var seen = new HashSet<int>();
+            foreach (object reference in references)
+            {
+                var type = reference.GetType();
+                if ((int)type.GetField("ResidentIndex").GetValue(reference) != handle.Slot)
+                {
+                    continue;
+                }
+                var key = (RadialSceneBatchKey)type.GetField("Key").GetValue(reference);
+                Assert.That(type.GetField("Material").GetValue(reference),
+                    Is.SameAs(key.SubmeshIndex == 0 ? sidecar : otherSidecar));
+                Assert.That(seen.Add(key.SubmeshIndex), Is.True);
+            }
+            Assert.That(seen, Is.EquivalentTo(new[] { 0, 1, 2 }));
+            Assert.That(CameraTestBackend().BuildManifestResolutionCount, Is.EqualTo(2));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>失敗時の照合結果を残さず、同じmanifestが更新された後の再構築で復帰します。</summary>
+        [Test]
+        public void MaterialBuildScope_FailedPatchDoesNotRetainResolvedMaterial()
+        {
+            CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+            var manifest = CreateManifest(source, sidecar);
+            SetManifest(manifest);
+            ProcessBrgRebuild();
+            var backend = CameraTestBackend();
+            MeshRenderer added = CreateRendererSharing(first, "Added After Invalid Material");
+            sidecar.enableInstancing = false;
+            Assert.That(backend.TryPatchMembership(manifest, out string reason), Is.EqualTo(RadialSceneBatchPatchResult.Failed));
+            StringAssert.Contains("sidecar instancing is disabled", reason);
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(added, out _), Is.False);
+            var replacement = new Material(sidecar) { name = "Repaired Sidecar", enableInstancing = true };
+            m_Objects.Add(replacement);
+            var entry = new RadialBrgMaterialManifestEntry();
+            entry.Initialize(source, replacement, "repaired");
+            manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry> { entry });
+            Assert.That(backend.TryPatchMembership(manifest, out reason), Is.EqualTo(RadialSceneBatchPatchResult.Applied), reason);
+            AssertDrawMaterials(first, replacement, 1);
+            AssertDrawMaterials(added, replacement, 1);
+            Assert.That(backend.BuildManifestResolutionCount, Is.EqualTo(3),
+                "初期構築・失敗した構築・修復後の構築をそれぞれ再照合する");
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>本番のdraw referenceから対象residentに選ばれた全submeshの材質を確認します。</summary>
+        private static void AssertDrawMaterials(MeshRenderer renderer, Material expected, int expectedCount)
+        {
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(renderer, out var handle), Is.True);
+            var references = CameraBackendField<System.Collections.IEnumerable>(CameraTestBackend(), "m_DrawReferences");
+            int count = 0;
+            foreach (object reference in references)
+            {
+                var type = reference.GetType();
+                if ((int)type.GetField("ResidentIndex").GetValue(reference) != handle.Slot)
+                {
+                    continue;
+                }
+                Assert.That(type.GetField("Material").GetValue(reference), Is.SameAs(expected));
+                count++;
+            }
+            Assert.That(count, Is.EqualTo(expectedCount));
+        }
+
+        private static RadialSceneBatchBackend CameraTestBackend() =>
+            (RadialSceneBatchBackend)typeof(RadialSceneBatchRendererService)
+                .GetField("s_Backend", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+        private static T CameraBackendField<T>(RadialSceneBatchBackend backend, string name) =>
+            (T)backend.GetType().GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(backend);
+        private Camera CreateCameraForResidentTest()
+        {
+            var owner = new GameObject("Resident Camera");
+            SceneManager.MoveGameObjectToScene(owner, m_TestScene);m_Objects.Add(owner);
+            Camera camera = owner.AddComponent<Camera>();camera.enabled = false;
+            return camera;
+        }
+        /// <summary>内部状態の擬似公開ではなく、本番のSetSharedCameraPacketを通します。画面入力の代替ではありません。</summary>
+        private static int PublishCameraForResidentTest(RadialSceneBatchBackend backend, Camera camera,
+            Omni.Logical.Position3 center, bool relative)
+        {
+            var flags = System.Reflection.BindingFlags.NonPublic;
+            object packet = CreateCameraPacketForResidentTest(camera, center, relative);
+            Assert.That(backend.GetType().GetMethod("SetSharedCameraPacket", flags | System.Reflection.BindingFlags.Instance)
+                .Invoke(backend, new[] { (object)camera, packet }), Is.EqualTo(true));
+            var slots = CameraBackendField<Dictionary<ulong, int>>(backend, "m_CameraPacketSlots");
+            return slots[EntityId.ToULong(camera.GetEntityId())];
+        }
+        private static void PublishCameraThroughServiceForResidentTest(Camera camera,
+            Omni.Logical.Position3 center, bool relative)
+        {
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            object packet = CreateCameraPacketForResidentTest(camera, center, relative);
+            typeof(RadialSceneBatchRendererService).GetMethod("ForwardSharedCameraPacket", flags)
+                .Invoke(null, new[] { (object)camera, packet });
+        }
+        private static object CreateCameraPacketForResidentTest(Camera camera,
+            Omni.Logical.Position3 center, bool relative)
+        {
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic;
+            var global = typeof(RadialGlobalRenderSystem);
+            object parameters = global.GetMethod("CreateIdentityParameters", flags)
+                .Invoke(null, new object[] { camera });
+            var packetType = global.GetNestedType("SharedCameraPacket", flags);
+            var constructor = System.Array.Find(packetType.GetConstructors(flags),
+                candidate => candidate.GetParameters().Length == 7);
+            return constructor.Invoke(
+                new object[] { true, true, relative, relative, center, parameters, Vector4.zero });
+        }
+        private static void AssertCameraResidentPosition(RadialSceneBatchBackend backend, MeshRenderer renderer,
+            int slot, Omni.Logical.Position3 center)
+        {
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(renderer, out var handle), Is.True);
+            Assert.That(Omni.Logical.RenderPose.TryResolve(renderer.transform, out var pose), Is.True);
+            Assert.That(Omni.Rendering.Radial.DrawTransform.TryCreate(center, pose, out var expected), Is.True);
+            int index = slot * CameraBackendField<RadialSceneBatchGpuLayout>(backend, "m_Layout").InstanceCapacity + handle.Slot;
+            var positions = CameraBackendField<Unity.Collections.NativeArray<Vector4>>(backend, "m_CameraRelativeTransformRelative");
+            var exponents = CameraBackendField<Unity.Collections.NativeArray<Vector4>>(backend, "m_CameraRelativeTransformExponents");
+            Assert.That(positions[index], Is.EqualTo(new Vector4(expected.RelativePositionMantissa.x,
+                expected.RelativePositionMantissa.y, expected.RelativePositionMantissa.z, 0)));
+            Assert.That(exponents[index], Is.EqualTo(new Vector4(expected.RelativePositionExponent, expected.BasisExponent, 0, 1)));
+        }
+
+        /// <summary>除外マーカーがない通常の地形を調べるだけでEditorのmissing-component文字列を生成しません。</summary>
+        [Test]
+        public void ExclusionCheck_MissingMarker_DoesNotAllocate()
+        {
+            CreateRenderer(out MeshRenderer renderer, out _, out _, out _);
+            bool excluded = false;
+            for (int index = 0; index < 16; index++)
+            {
+                excluded |= RadialSceneBatchRendererExclusion.IsExcluded(renderer);
+            }
+            using var recorder = RadialSceneBatchCoreTests.StartCalibratedAllocationRecorder();
+            for (int index = 0; index < 128; index++)
+            {
+                excluded |= RadialSceneBatchRendererExclusion.IsExcluded(renderer);
+            }
+            recorder.Stop();
+            Assert.That(excluded, Is.False);
+            Assert.That(RadialSceneBatchCoreTests.GetAllocationCount(recorder), Is.Zero,
+                "除外されていないRendererが大部分なので、missing-marker検索は無割り当てにする");
         }
 
         [SetUp]
@@ -210,7 +1085,11 @@ namespace Omni.BatchRendering.Tests
         public void ProcessPendingChanges_MissingManifest_RemainsFailure()
         {
             const string reason = "No active Scene BRG manifest entry is available.";
-            LogAssert.Expect(LogType.Error, "[Omni][Scene BRG] " + reason);
+            LogAssert.Expect(
+                LogType.Error,
+                new Regex(
+                    @"\[Omni\]\[Scene BRG\] " + Regex.Escape(reason),
+                    RegexOptions.CultureInvariant));
 
             ProcessBrgRebuild();
 
@@ -505,6 +1384,235 @@ namespace Omni.BatchRendering.Tests
         }
 
         /// <summary>
+        /// 明示登録による追加では、既存residentのMesh・材質・BatchKeyを再評価しません。
+        /// 月面LODが1パッチ追加するたびに全球Sceneを再走査しないための熱経路契約です。
+        /// </summary>
+        [Test]
+        public void RegisteredMembershipDelta_AdditionEvaluatesOnlyAddedRenderer()
+        {
+            CreateRenderer(
+                out MeshRenderer first,
+                out _,
+                out Material source,
+                out Material sidecar);
+            for (int index = 1; index < 32; index++)
+            {
+                CreateRendererSharing(first, "Unchanged Resident " + index);
+            }
+
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            RadialSceneBatchBackend backend = CameraTestBackend();
+            int evaluationsBefore = backend.BuildRendererEvaluationCount;
+
+            MeshRenderer added = CreateRendererSharing(first, "Registered Delta Addition");
+            RadialBatchInstanceHandle registration =
+                RadialBatchRendererRegistry.Register(added);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(CameraTestBackend(), Is.SameAs(backend));
+            Assert.That(
+                backend.BuildRendererEvaluationCount - evaluationsBefore,
+                Is.EqualTo(1),
+                "明示追加は追加RendererだけのBuildRecordsを作る");
+            Assert.That(
+                RadialSceneBatchRendererService.ResidentInstanceCount,
+                Is.EqualTo(33));
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(registration),
+                Is.True);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// 明示解除では対象slotと描画参照だけを外し、残存RendererのUnityプロパティを読み直しません。
+        /// </summary>
+        [Test]
+        public void RegisteredMembershipDelta_RemovalEvaluatesNoSurvivingRenderer()
+        {
+            CreateRenderer(
+                out MeshRenderer survivor,
+                out _,
+                out Material source,
+                out Material sidecar);
+            MeshRenderer removed =
+                CreateRendererSharing(survivor, "Registered Delta Removal");
+            RadialBatchInstanceHandle registration =
+                RadialBatchRendererRegistry.Register(removed);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            RadialSceneBatchBackend backend = CameraTestBackend();
+            int evaluationsBefore = backend.BuildRendererEvaluationCount;
+
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(registration),
+                Is.True);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(CameraTestBackend(), Is.SameAs(backend));
+            Assert.That(
+                backend.BuildRendererEvaluationCount - evaluationsBefore,
+                Is.Zero,
+                "削除だけなら残存RendererのBuildRecords評価は不要");
+            Assert.That(
+                RadialSceneBatchRendererService.ResidentInstanceCount,
+                Is.EqualTo(1));
+            Assert.That(removed.forceRenderingOff, Is.False);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// 同じ安全境界までに登録と解除が相殺されたRendererは、residentにも評価対象にも残しません。
+        /// </summary>
+        [Test]
+        public void RegisteredMembershipDelta_AddThenRemoveBeforeTickCoalescesToNoChange()
+        {
+            CreateRenderer(
+                out MeshRenderer survivor,
+                out _,
+                out Material source,
+                out Material sidecar);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            RadialSceneBatchBackend backend = CameraTestBackend();
+            int evaluationsBefore = backend.BuildRendererEvaluationCount;
+            RadialSceneResidentDiagnostics diagnosticsBefore =
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+
+            MeshRenderer transient =
+                CreateRendererSharing(survivor, "Coalesced Registered Resident");
+            RadialBatchInstanceHandle registration =
+                RadialBatchRendererRegistry.Register(transient);
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(registration),
+                Is.True);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(CameraTestBackend(), Is.SameAs(backend));
+            Assert.That(
+                backend.BuildRendererEvaluationCount - evaluationsBefore,
+                Is.Zero);
+            Assert.That(
+                RadialSceneBatchRendererService.ResidentInstanceCount,
+                Is.EqualTo(1));
+            Assert.That(
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics
+                    .PatchCount,
+                Is.EqualTo(diagnosticsBefore.PatchCount));
+            Assert.That(transient.forceRenderingOff, Is.False);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// 満杯のGPU pageでも同じ更新境界の削除slotを追加へ再利用し、
+        /// resident総数が増えないLOD入替えを容量拡張Rebuildへ昇格させません。
+        /// </summary>
+        [Test]
+        public void RegisteredMembershipDelta_FullPageReplacementReusesRemovedSlot()
+        {
+            CreateRenderer(
+                out MeshRenderer first,
+                out _,
+                out Material source,
+                out Material sidecar);
+            MeshRenderer removed = null;
+            for (int index = 1; index < 255; index++)
+            {
+                MeshRenderer renderer =
+                    CreateRendererSharing(first, "Full Page Resident " + index);
+                if (index == 254)
+                {
+                    removed = renderer;
+                }
+            }
+
+            Assert.That(removed, Is.Not.Null);
+            RadialBatchInstanceHandle removedRegistration =
+                RadialBatchRendererRegistry.Register(removed);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    removed,
+                    out RadialSceneResidentHandle removedHandle),
+                Is.True);
+            int backendGeneration =
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            MeshRenderer replacement =
+                CreateRendererSharing(first, "Full Page Replacement");
+            RadialBatchInstanceHandle replacementRegistration =
+                RadialBatchRendererRegistry.Register(replacement);
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(removedRegistration),
+                Is.True);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
+                Is.EqualTo(backendGeneration),
+                "純粋な入替えでGPU pageを拡張しない");
+            Assert.That(
+                RadialSceneBatchRendererService.ResidentInstanceCount,
+                Is.EqualTo(255));
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    replacement,
+                    out RadialSceneResidentHandle replacementHandle),
+                Is.True);
+            Assert.That(replacementHandle.Slot, Is.EqualTo(removedHandle.Slot));
+            Assert.That(
+                replacementHandle.Generation,
+                Is.Not.EqualTo(removedHandle.Generation));
+            Assert.That(removed.forceRenderingOff, Is.False);
+            Assert.That(replacement.forceRenderingOff, Is.True);
+            RadialSceneResidentDiagnostics diagnostics =
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+            Assert.That(diagnostics.RebuildCount, Is.Zero);
+            Assert.That(diagnostics.ResidentAddedCount, Is.EqualTo(1));
+            Assert.That(diagnostics.ResidentRemovedCount, Is.EqualTo(1));
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(replacementRegistration),
+                Is.True);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// 対象Rendererを断定できない通知はcold discoveryを維持し、全residentを再検証します。
+        /// </summary>
+        [Test]
+        public void FullDiscoveryPatch_UnknownChangeReevaluatesAllResidents()
+        {
+            CreateRenderer(
+                out MeshRenderer first,
+                out _,
+                out Material source,
+                out Material sidecar);
+            for (int index = 1; index < 8; index++)
+            {
+                CreateRendererSharing(first, "Discovery Resident " + index);
+            }
+
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            RadialSceneBatchBackend backend = CameraTestBackend();
+            int evaluationsBefore = backend.BuildRendererEvaluationCount;
+
+            RadialSceneBatchRendererService.RequestPatch();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(CameraTestBackend(), Is.SameAs(backend));
+            Assert.That(
+                backend.BuildRendererEvaluationCount - evaluationsBefore,
+                Is.EqualTo(8));
+            Assert.That(
+                RadialSceneBatchRendererService.ResidentInstanceCount,
+                Is.EqualTo(8));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
         /// 同じGPU page内の動的追加は既存backendと既存Handleを維持し、追加slotだけを
         /// residentへPatchします。Galaxy再生中の生成物で全Scene再構築を起こさない契約です。
         /// </summary>
@@ -526,6 +1634,8 @@ namespace Omni.BatchRendering.Tests
             int backendGeneration =
                 RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
             RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            int poseBuildsBefore = RadialSceneBatchRendererService.BuildPoseResolutionCountForDiagnostics;
 
             MeshRenderer addedRenderer = CreateRendererSharing(
                 existingRenderer,
@@ -560,6 +1670,8 @@ namespace Omni.BatchRendering.Tests
             Assert.That(diagnostics.ResidentRemovedCount, Is.Zero);
             Assert.That(diagnostics.GpuUploadResidentCount, Is.EqualTo(1));
             Assert.That(diagnostics.FullGpuUploadCount, Is.Zero);
+            Assert.That(RadialSceneBatchRendererService.BuildPoseResolutionCountForDiagnostics,
+                Is.EqualTo(poseBuildsBefore + 1), "追加residentだけを解決し、既存姿勢は変更通知経路へ任せます。");
             LogAssert.NoUnexpectedReceived();
             Assert.That(
                 RadialBatchRendererRegistry.Unregister(runtimeHandle),
@@ -627,6 +1739,84 @@ namespace Omni.BatchRendering.Tests
             Assert.That(
                 RadialBatchRendererRegistry.Unregister(runtimeHandle),
                 Is.True);
+        }
+
+        /// <summary>
+        /// 動的LODが複数pageを越えて増える場合、実際のoverflow後は現capacityの2倍を
+        /// 予約し、次の256件だけで再び全backendを構築し直さないようにします。
+        /// </summary>
+        [Test]
+        public void DynamicPatch_RepeatedPageOverflow_ReservesGeometricGrowthCapacity()
+        {
+            CreateRenderer(
+                out MeshRenderer firstRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            for (int index = 1; index < 255; index++)
+            {
+                CreateRendererSharing(firstRenderer, $"Growth Resident {index}");
+            }
+
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(
+                CameraBackendField<RadialSceneBatchGpuLayout>(
+                    CameraTestBackend(),
+                    "m_Layout").InstanceCapacity,
+                Is.EqualTo(256));
+
+            var runtimeHandles = new List<RadialBatchInstanceHandle>();
+            MeshRenderer firstOverflow = CreateRendererSharing(
+                firstRenderer,
+                "First Growth Overflow");
+            runtimeHandles.Add(RadialBatchRendererRegistry.Register(firstOverflow));
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(
+                CameraBackendField<RadialSceneBatchGpuLayout>(
+                    CameraTestBackend(),
+                    "m_Layout").InstanceCapacity,
+                Is.EqualTo(512));
+
+            for (int index = 0; index < 255; index++)
+            {
+                MeshRenderer filler = CreateRendererSharing(
+                    firstRenderer,
+                    $"Second Growth Page {index}");
+                runtimeHandles.Add(RadialBatchRendererRegistry.Register(filler));
+            }
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(511));
+
+            int generationBeforeSecondOverflow =
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+            MeshRenderer secondOverflow = CreateRendererSharing(
+                firstRenderer,
+                "Second Growth Overflow");
+            runtimeHandles.Add(RadialBatchRendererRegistry.Register(secondOverflow));
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(RadialSceneBatchRendererService.IsActive, Is.True);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(512));
+            Assert.That(
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
+                Is.GreaterThan(generationBeforeSecondOverflow));
+            Assert.That(
+                CameraBackendField<RadialSceneBatchGpuLayout>(
+                    CameraTestBackend(),
+                    "m_Layout").InstanceCapacity,
+                Is.EqualTo(1024),
+                "3 pageへぴったり拡張せず、次の動的LOD追加へ幾何級数の余裕を残します。");
+            Assert.That(
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics.RebuildCount,
+                Is.EqualTo(1));
+            LogAssert.NoUnexpectedReceived();
+
+            foreach (RadialBatchInstanceHandle handle in runtimeHandles)
+            {
+                Assert.That(RadialBatchRendererRegistry.Unregister(handle), Is.True);
+            }
         }
 
         /// <summary>
@@ -1400,6 +2590,110 @@ namespace Omni.BatchRendering.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>
+        /// 除外マーカー付きRendererは外部MPBを保持したまま通常描画へ残り、他Rendererの
+        /// Scene BRG有効化を妨げません。
+        /// </summary>
+        [Test]
+        public void ProcessPendingChanges_ExcludedExternalPropertyBlock_KeepsNativeRenderer()
+        {
+            CreateRenderer(
+                out MeshRenderer residentRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            MeshRenderer screens = DuplicateRenderer(residentRenderer, "Screens");
+            var block = new MaterialPropertyBlock();
+            block.SetFloat("_SwitchAnimation", 0.625f);
+            screens.SetPropertyBlock(block);
+            screens.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
+            SetManifest(CreateManifest(source, sidecar));
+            LogAssert.Expect(
+                LogType.Log,
+                new Regex(
+                    @"\[Omni\]\[Scene BRG\] Screens is excluded by " +
+                    nameof(RadialSceneBatchRendererExclusion),
+                    RegexOptions.CultureInvariant));
+
+            ProcessBrgRebuild();
+
+            Assert.That(RadialSceneBatchRendererService.IsActive, Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.ResidentInstanceCount,
+                Is.EqualTo(1));
+            Assert.That(residentRenderer.forceRenderingOff, Is.True);
+            Assert.That(screens.forceRenderingOff, Is.False);
+            var restored = new MaterialPropertyBlock();
+            screens.GetPropertyBlock(restored);
+            Assert.That(restored.GetFloat("_SwitchAnimation"), Is.EqualTo(0.625f));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>マーカーの有効状態に合わせてScene BRGと通常描画の所有権を移します。</summary>
+        [Test]
+        public void ProcessPendingChanges_ExclusionToggle_MovesRendererOwnership()
+        {
+            CreateRenderer(
+                out MeshRenderer residentRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            MeshRenderer screens = DuplicateRenderer(residentRenderer, "Screens");
+            RadialSceneBatchRendererExclusion exclusion =
+                screens.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
+            SetManifest(CreateManifest(source, sidecar));
+            LogAssert.Expect(
+                LogType.Log,
+                new Regex(
+                    @"\[Omni\]\[Scene BRG\] Screens is excluded by " +
+                    nameof(RadialSceneBatchRendererExclusion),
+                    RegexOptions.CultureInvariant));
+
+            ProcessBrgRebuild();
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(screens.forceRenderingOff, Is.False);
+
+            exclusion.enabled = false;
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(2));
+            Assert.That(screens.forceRenderingOff, Is.True);
+
+            exclusion.enabled = true;
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(screens.forceRenderingOff, Is.False);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>明示登録はScene保存マーカーより優先し、ランタイム生成Rendererを登録できます。</summary>
+        [Test]
+        public void ProcessPendingChanges_ExplicitRegistration_OverridesExclusionMarker()
+        {
+            CreateRenderer(
+                out MeshRenderer renderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            renderer.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
+            RadialBatchInstanceHandle registration =
+                RadialBatchRendererRegistry.Register(renderer);
+            try
+            {
+                SetManifest(CreateManifest(source, sidecar));
+                ProcessBrgRebuild();
+
+                Assert.That(RadialSceneBatchRendererService.IsActive, Is.True);
+                Assert.That(
+                    RadialSceneBatchRendererService.ResidentInstanceCount,
+                    Is.EqualTo(1));
+                Assert.That(renderer.forceRenderingOff, Is.True);
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                RadialBatchRendererRegistry.Unregister(registration);
+            }
+        }
         /// <summary>Radial Shaderでも既知Omni値を持たないMPBは外部overrideとして拒否します。</summary>
         [Test]
         public void ProcessPendingChanges_RadialExternalPropertyBlock_RemainsRejected()

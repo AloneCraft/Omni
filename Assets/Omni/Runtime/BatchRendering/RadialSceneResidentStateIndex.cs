@@ -184,11 +184,36 @@ namespace Omni.BatchRendering
             internal bool IsDirtyQueued;
         }
 
+        /// <summary>
+        /// 1回の登録transaction内で、削除予定slotを追加entityへ置き換える仮状態です。
+        /// 旧世代はcommitまで公開したままにし、失敗時は辞書を捨てるだけで復元します。
+        /// </summary>
+        private readonly struct ProvisionalReplacement
+        {
+            internal ProvisionalReplacement(
+                ulong previousEntityId,
+                ulong nextEntityId,
+                uint nextGeneration)
+            {
+                PreviousEntityId = previousEntityId;
+                NextEntityId = nextEntityId;
+                NextGeneration = nextGeneration;
+            }
+
+            internal ulong PreviousEntityId { get; }
+
+            internal ulong NextEntityId { get; }
+
+            internal uint NextGeneration { get; }
+        }
+
         private readonly int m_PageSize;
         private readonly List<SlotState> m_Slots;
         private readonly Stack<int> m_FreeSlots;
         private readonly Dictionary<ulong, int> m_CommittedSlots;
         private readonly Dictionary<ulong, int> m_ProvisionalSlots;
+        private readonly Dictionary<int, ProvisionalReplacement>
+            m_ProvisionalReplacements;
         private readonly HashSet<ulong> m_SeenEntities;
         private readonly List<int> m_ProvisionalSlotList;
         private readonly List<ulong> m_RemovedEntities;
@@ -197,6 +222,7 @@ namespace Omni.BatchRendering
         private bool m_RegistrationActive;
         private int m_LiveCount;
         private int m_PendingDirtyResidentCount;
+        private int m_ReservedGpuCapacity;
 
         private ulong m_StructuralVersion = 1UL;
         private ulong m_TransformVersion = 1UL;
@@ -233,18 +259,41 @@ namespace Omni.BatchRendering
             m_FreeSlots = new Stack<int>(pageSize);
             m_CommittedSlots = new Dictionary<ulong, int>(pageSize);
             m_ProvisionalSlots = new Dictionary<ulong, int>(pageSize);
+            m_ProvisionalReplacements =
+                new Dictionary<int, ProvisionalReplacement>(pageSize);
             m_SeenEntities = new HashSet<ulong>();
             m_ProvisionalSlotList = new List<int>(pageSize);
             m_RemovedEntities = new List<ulong>(pageSize);
             m_DirtySlots = new List<int>(pageSize);
+            m_ReservedGpuCapacity = pageSize;
         }
 
         internal int LiveCount => m_LiveCount;
 
         internal int PendingDirtyResidentCount => m_PendingDirtyResidentCount;
 
-        internal int RequiredGpuCapacity =>
-            RoundUpToPage(Math.Max(1, m_Slots.Count), m_PageSize);
+        internal int RequiredGpuCapacity => Math.Max(
+            m_ReservedGpuCapacity,
+            RoundUpToPage(Math.Max(1, m_Slots.Count), m_PageSize));
+
+        /// <summary>
+        /// 動的追加で現在のGPU pageを越えた場合だけ、次回backend用capacityを幾何級数的に
+        /// 予約します。静的な初期構築は実際の必要量のままにし、大規模Sceneを無条件に倍化しません。
+        /// </summary>
+        internal int ReserveGpuCapacityForGrowth(int currentCapacity)
+        {
+            if (currentCapacity <= 0 || currentCapacity % m_PageSize != 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(currentCapacity));
+            }
+
+            int required = RoundUpToPage(Math.Max(1, m_Slots.Count), m_PageSize);
+            int geometricGrowth = checked(currentCapacity * 2);
+            m_ReservedGpuCapacity = Math.Max(
+                m_ReservedGpuCapacity,
+                Math.Max(required, geometricGrowth));
+            return m_ReservedGpuCapacity;
+        }
 
         internal RadialSceneResidentVersionSnapshot Versions => new(
             m_StructuralVersion,
@@ -282,6 +331,7 @@ namespace Omni.BatchRendering
             m_SeenEntities.Clear();
             m_ProvisionalSlots.Clear();
             m_ProvisionalSlotList.Clear();
+            m_ProvisionalReplacements.Clear();
         }
 
         internal RadialSceneResidentHandle Acquire(ulong entityId)
@@ -297,6 +347,15 @@ namespace Omni.BatchRendering
 
             if (m_ProvisionalSlots.TryGetValue(entityId, out int provisionalSlot))
             {
+                if (m_ProvisionalReplacements.TryGetValue(
+                        provisionalSlot,
+                        out ProvisionalReplacement replacement))
+                {
+                    return new RadialSceneResidentHandle(
+                        provisionalSlot,
+                        replacement.NextGeneration);
+                }
+
                 return GetHandle(provisionalSlot);
             }
 
@@ -305,6 +364,51 @@ namespace Omni.BatchRendering
             m_ProvisionalSlotList.Add(slot);
             m_SeenEntities.Add(entityId);
             return GetHandle(slot);
+        }
+
+        /// <summary>
+        /// 削除予定の旧resident slotを新entityへ仮割当てします。
+        /// commitまでは旧Handleが正本で、rollbackなら世代・辞書・空きslotを変更しません。
+        /// </summary>
+        internal RadialSceneResidentHandle AcquireReplacement(
+            RadialSceneResidentHandle previousHandle,
+            ulong nextEntityId)
+        {
+            RequireRegistration();
+            ValidateEntityId(nextEntityId);
+            if (!TryValidateCommittedHandle(
+                    previousHandle,
+                    out SlotState previousState))
+            {
+                throw new InvalidOperationException(
+                    "The resident selected for replacement is no longer current.");
+            }
+
+            if (m_CommittedSlots.ContainsKey(nextEntityId) ||
+                m_ProvisionalSlots.ContainsKey(nextEntityId))
+            {
+                throw new InvalidOperationException(
+                    "The replacement entity is already registered.");
+            }
+
+            if (m_SeenEntities.Contains(previousState.EntityId) ||
+                m_ProvisionalReplacements.ContainsKey(previousHandle.Slot))
+            {
+                throw new InvalidOperationException(
+                    "The resident replacement slot is already retained or replaced.");
+            }
+
+            uint nextGeneration = NextGeneration(previousState.Generation);
+            var replacement = new ProvisionalReplacement(
+                previousState.EntityId,
+                nextEntityId,
+                nextGeneration);
+            m_ProvisionalReplacements.Add(previousHandle.Slot, replacement);
+            m_ProvisionalSlots.Add(nextEntityId, previousHandle.Slot);
+            m_SeenEntities.Add(nextEntityId);
+            return new RadialSceneResidentHandle(
+                previousHandle.Slot,
+                nextGeneration);
         }
 
         internal void CommitRegistration()
@@ -320,6 +424,36 @@ namespace Omni.BatchRendering
                 m_Slots[slot] = state;
                 m_CommittedSlots.Add(state.EntityId, slot);
                 m_LiveCount++;
+                m_ResidentAddedCount++;
+                changed = true;
+            }
+
+            foreach (KeyValuePair<int, ProvisionalReplacement> pair
+                     in m_ProvisionalReplacements)
+            {
+                int slot = pair.Key;
+                ProvisionalReplacement replacement = pair.Value;
+                SlotState state = m_Slots[slot];
+                if (!state.IsCommitted ||
+                    state.EntityId != replacement.PreviousEntityId ||
+                    state.Generation == replacement.NextGeneration)
+                {
+                    throw new InvalidOperationException(
+                        "The resident replacement changed before commit.");
+                }
+
+                if (state.DirtyFlags != RadialSceneResidentDirtyFlags.None)
+                {
+                    m_PendingDirtyResidentCount--;
+                }
+
+                m_CommittedSlots.Remove(replacement.PreviousEntityId);
+                state.EntityId = replacement.NextEntityId;
+                state.Generation = replacement.NextGeneration;
+                state.DirtyFlags = RadialSceneResidentDirtyFlags.None;
+                m_Slots[slot] = state;
+                m_CommittedSlots.Add(replacement.NextEntityId, slot);
+                m_ResidentRemovedCount++;
                 m_ResidentAddedCount++;
                 changed = true;
             }
@@ -674,6 +808,7 @@ namespace Omni.BatchRendering
             m_FreeSlots.Clear();
             m_CommittedSlots.Clear();
             m_ProvisionalSlots.Clear();
+            m_ProvisionalReplacements.Clear();
             m_SeenEntities.Clear();
             m_ProvisionalSlotList.Clear();
             m_RemovedEntities.Clear();
@@ -687,6 +822,7 @@ namespace Omni.BatchRendering
             m_BatchLayoutVersion = 1UL;
             m_VisibilityVersion = 1UL;
             m_GpuUploadVersion = 1UL;
+            m_ReservedGpuCapacity = m_PageSize;
             ResetDiagnostics();
         }
 
@@ -755,6 +891,7 @@ namespace Omni.BatchRendering
             m_RegistrationActive = false;
             m_SeenEntities.Clear();
             m_ProvisionalSlots.Clear();
+            m_ProvisionalReplacements.Clear();
             m_ProvisionalSlotList.Clear();
             m_RemovedEntities.Clear();
         }

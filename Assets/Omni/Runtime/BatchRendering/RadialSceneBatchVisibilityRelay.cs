@@ -13,6 +13,7 @@ namespace Omni.BatchRendering
         private RadialSceneBatchBackend m_Owner;
         private MeshRenderer m_Renderer;
         private int m_ResidentIndex;
+        private ulong m_RendererEntityId;
 
         internal void Configure(
             RadialSceneBatchBackend owner,
@@ -22,6 +23,10 @@ namespace Omni.BatchRendering
             m_Owner = owner;
             m_ResidentIndex = residentIndex;
             m_Renderer = renderer;
+            m_RendererEntityId =
+                renderer != null
+                    ? EntityId.ToULong(renderer.GetEntityId())
+                    : 0UL;
             NotifyCurrentState();
         }
 
@@ -30,6 +35,7 @@ namespace Omni.BatchRendering
             m_Owner = null;
             m_Renderer = null;
             m_ResidentIndex = 0;
+            m_RendererEntityId = 0UL;
         }
 
         private void OnEnable()
@@ -51,7 +57,8 @@ namespace Omni.BatchRendering
             // membership Patchへ送り、次TickのTransform jobより先にslotを外します。
             if (m_Owner != null)
             {
-                RadialSceneBatchRendererService.RequestPatch();
+                RadialSceneBatchRendererService.RequestKnownMembershipRemoval(
+                    m_RendererEntityId);
             }
         }
 

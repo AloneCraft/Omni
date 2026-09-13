@@ -82,6 +82,70 @@ namespace Omni.BatchRendering.Tests
             Assert.That(committed.Generation, Is.Not.EqualTo(provisional.Generation));
         }
 
+        /// <summary>削除予定slotを同じtransactionの追加へ再利用し、世代だけを進めます。</summary>
+        [Test]
+        public void Registration_ReplacementCommitReusesSlotWithNewGeneration()
+        {
+            var index = new RadialSceneResidentStateIndex(pageSize: 2);
+            index.BeginRegistration();
+            RadialSceneResidentHandle previous = index.Acquire(101UL);
+            index.CommitRegistration();
+            index.ResetDiagnostics();
+            int capacityBefore = index.RequiredGpuCapacity;
+
+            index.BeginRegistration();
+            RadialSceneResidentHandle replacement =
+                index.AcquireReplacement(previous, 202UL);
+            index.CommitRegistration();
+
+            Assert.That(replacement.Slot, Is.EqualTo(previous.Slot));
+            Assert.That(
+                replacement.Generation,
+                Is.Not.EqualTo(previous.Generation));
+            Assert.That(index.RequiredGpuCapacity, Is.EqualTo(capacityBefore));
+            Assert.That(index.TryGetHandle(101UL, out _), Is.False);
+            Assert.That(
+                index.TryGetHandle(
+                    202UL,
+                    out RadialSceneResidentHandle current),
+                Is.True);
+            Assert.That(current, Is.EqualTo(replacement));
+            Assert.That(index.LiveCount, Is.EqualTo(1));
+            Assert.That(index.Diagnostics.ResidentAddedCount, Is.EqualTo(1));
+            Assert.That(index.Diagnostics.ResidentRemovedCount, Is.EqualTo(1));
+        }
+
+        /// <summary>置換transactionを破棄しても旧entity・Handle・診断値を変更しません。</summary>
+        [Test]
+        public void Registration_ReplacementRollbackPreservesPreviousHandle()
+        {
+            var index = new RadialSceneResidentStateIndex(pageSize: 2);
+            index.BeginRegistration();
+            RadialSceneResidentHandle previous = index.Acquire(101UL);
+            index.CommitRegistration();
+            index.ResetDiagnostics();
+
+            index.BeginRegistration();
+            RadialSceneResidentHandle provisional =
+                index.AcquireReplacement(previous, 202UL);
+            index.RollbackRegistration();
+
+            Assert.That(provisional.Slot, Is.EqualTo(previous.Slot));
+            Assert.That(
+                provisional.Generation,
+                Is.Not.EqualTo(previous.Generation));
+            Assert.That(
+                index.TryGetHandle(
+                    101UL,
+                    out RadialSceneResidentHandle current),
+                Is.True);
+            Assert.That(current, Is.EqualTo(previous));
+            Assert.That(index.TryGetHandle(202UL, out _), Is.False);
+            Assert.That(index.LiveCount, Is.EqualTo(1));
+            Assert.That(index.Diagnostics.ResidentAddedCount, Is.Zero);
+            Assert.That(index.Diagnostics.ResidentRemovedCount, Is.Zero);
+        }
+
         [Test]
         public void DirtyFlags_MultipleNotificationsCoalesceToOneResidentCommit()
         {
@@ -166,14 +230,14 @@ namespace Omni.BatchRendering.Tests
 
             // JITとList容量確保を計測区間から除外します。
             MarkDirtyOutOfOrderAndDrain(index, handles, records);
-            long before = GC.GetAllocatedBytesForCurrentThread();
+            using var recorder = RadialSceneBatchCoreTests.StartCalibratedAllocationRecorder();
             for (int iteration = 0; iteration < 1000; iteration++)
             {
                 MarkDirtyOutOfOrderAndDrain(index, handles, records);
             }
-            long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            recorder.Stop();
 
-            Assert.That(allocatedBytes, Is.Zero);
+            Assert.That(RadialSceneBatchCoreTests.GetAllocationCount(recorder), Is.Zero);
             Assert.That(records, Has.Count.EqualTo(handles.Length));
             for (int i = 0; i < records.Count; i++)
             {

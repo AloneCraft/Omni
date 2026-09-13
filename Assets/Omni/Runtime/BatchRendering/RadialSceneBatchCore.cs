@@ -67,8 +67,21 @@ namespace Omni.BatchRendering
         /// <summary>Renderer.enabledまたはGameObjectのactive状態が変わりました。</summary>
         Visibility = 1 << 3,
 
+        /// <summary>
+        /// 同じMeshの頂点内容とBoundsだけが変わりました。Mesh/SubMesh構成・材質は不変です。
+        /// 共有Meshの場合は影響する各Rendererへ通知します。UVだけの変更には通知不要です。
+        /// </summary>
+        MeshVertexData = 1 << 4,
+
+        /// <summary>
+        /// 同じRendererのMesh参照だけを差し替えます。Material、SubMeshの材質対応、
+        /// filtering、Transform、Logical分類は不変でなければなりません。
+        /// </summary>
+        MeshBinding = 1 << 5,
+
         /// <summary>すべての入力を再評価します。</summary>
-        All = Transform | GeometryOrMaterial | Filtering | Visibility
+        All = Transform | GeometryOrMaterial | Filtering | Visibility |
+            MeshVertexData | MeshBinding
     }
 
     /// <summary>
@@ -244,13 +257,15 @@ namespace Omni.BatchRendering
             if (comparison != 0) return comparison;
             comparison = LightmapIndex.CompareTo(other.LightmapIndex);
             if (comparison != 0) return comparison;
-            comparison = ShadowCastingMode.CompareTo(other.ShadowCastingMode);
+            // Enum.CompareTo(object)は両辺をboxingするため、同一キーの大量ソートでも
+            // 一時オブジェクトを作らないよう基になるintで順序を比較します。
+            comparison = ((int)ShadowCastingMode).CompareTo((int)other.ShadowCastingMode);
             if (comparison != 0) return comparison;
             comparison = ReceiveShadows.CompareTo(other.ReceiveShadows);
             if (comparison != 0) return comparison;
             comparison = StaticShadowCaster.CompareTo(other.StaticShadowCaster);
             if (comparison != 0) return comparison;
-            comparison = MotionMode.CompareTo(other.MotionMode);
+            comparison = ((int)MotionMode).CompareTo((int)other.MotionMode);
             if (comparison != 0) return comparison;
             comparison = RendererPriority.CompareTo(other.RendererPriority);
             if (comparison != 0) return comparison;

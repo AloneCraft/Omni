@@ -105,6 +105,78 @@ namespace Omni.BatchRendering.Tests
             Assert.That(first.CompareTo(otherSubmesh), Is.LessThan(0));
         }
 
+        /// <summary>同じMesh/Materialの多数のinstanceをソートしてもenumを毎回boxingしません。</summary>
+        [Test, Category("Unit")]
+        public void BatchKey_CompareEqualKeys_DoesNotAllocate()
+        {
+            var first = new RadialSceneBatchKey(10, 20, 0, 2000, 8, 5U, 2,
+                ShadowCastingMode.On, true, false, MotionVectorGenerationMode.Object, 0, false);
+            var second = first;
+            int result = 0;
+            for (int index = 0; index < 16; index++) result += first.CompareTo(second);
+            using var recorder = StartCalibratedAllocationRecorder();
+            for (int index = 0; index < 256; index++) result += first.CompareTo(second);
+            recorder.Stop();
+            Assert.That(result, Is.Zero);
+            Assert.That(GetAllocationCount(recorder), Is.Zero, "同一キーの比較は全フィールドを通るため、enum比較にも割り当てを許さない");
+        }
+
+        /// <summary>無効な計測器の0を合格とせず、Unity自身のGC.Allocが実際の確保を検出してから計測します。</summary>
+        internal static Unity.Profiling.ProfilerRecorder StartCalibratedAllocationRecorder()
+        {
+            var recorder = new Unity.Profiling.ProfilerRecorder(Unity.Profiling.ProfilerCategory.Memory,
+                "GC.Alloc", 1, Unity.Profiling.ProfilerRecorderOptions.WrapAroundWhenCapacityReached |
+                Unity.Profiling.ProfilerRecorderOptions.SumAllSamplesInFrame |
+                Unity.Profiling.ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
+            if (!recorder.Valid)
+            {
+                recorder.Dispose();
+                throw new System.InvalidOperationException("GC.Alloc recorder is unavailable.");
+            }
+            recorder.Start();
+            System.GC.KeepAlive(new byte[1024]);
+            recorder.Stop();
+            if (GetAllocationCount(recorder) <= 0)
+            {
+                recorder.Dispose();
+                throw new System.InvalidOperationException("GC.Alloc recorder did not detect the positive-control allocation.");
+            }
+            recorder.Reset();
+            recorder.Start();
+            return recorder;
+        }
+
+        /// <summary>GC.AllocのValueはバイト数と仮定せず、サンプルCountを確保イベント数として扱います。</summary>
+        internal static long GetAllocationCount(Unity.Profiling.ProfilerRecorder recorder)
+        {
+            if (recorder.Count == 0) return 0;
+            return recorder.GetSample(0).Count;
+        }
+
+        /// <summary>boxingを除いてもShadow/Motionの従来の昇順と比較の対称性を維持します。</summary>
+        [Test, Category("Unit")]
+        public void BatchKey_EnumOrdering_PreservesNumericOrder()
+        {
+            for (int shadow = 0; shadow <= 3; shadow++)
+            {
+                for (int motion = 0; motion <= 2; motion++)
+                {
+                    var key = new RadialSceneBatchKey(10, 20, 0, 2000, 8, 5U, 2,
+                        (ShadowCastingMode)shadow, true, false, (MotionVectorGenerationMode)motion, 0, false);
+                    for (int otherShadow = 0; otherShadow <= 3; otherShadow++)
+                    {
+                        for (int otherMotion = 0; otherMotion <= 2; otherMotion++)
+                        {
+                            var other = new RadialSceneBatchKey(10, 20, 0, 2000, 8, 5U, 2,
+                                (ShadowCastingMode)otherShadow, true, false, (MotionVectorGenerationMode)otherMotion, 0, false);
+                            int expected = (shadow * 3 + motion).CompareTo(otherShadow * 3 + otherMotion);
+                            Assert.That(System.Math.Sign(key.CompareTo(other)), Is.EqualTo(System.Math.Sign(expected)));
+                        }
+                    }
+                }
+            }
+        }
+
         /// <summary>
         /// Editor view maskは維持し、Playerの0 maskは全Scene許可へ正規化します。
         /// </summary>
@@ -249,6 +321,28 @@ namespace Omni.BatchRendering.Tests
         {
             Assert.That(
                 RadialSceneBatchBackend.RequiredVisibleSlotCount(actual, perInstance),
+                Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// URPのDirectional shadowはCamera描画中にLight viewとしてBRGへ来ます。
+        /// Light自身のview IDにはcamera-relative packetがないため、描画中Cameraのslotを使います。
+        /// </summary>
+        [TestCase(BatchCullingViewType.Camera, 2, 5, 8, 2)]
+        [TestCase(BatchCullingViewType.Picking, 3, 5, 8, 3)]
+        [TestCase(BatchCullingViewType.Light, 2, 5, 8, 5)]
+        [TestCase(BatchCullingViewType.Light, 2, 0, 8, 0)]
+        [TestCase(BatchCullingViewType.Light, 2, 8, 8, 0)]
+        public void ResolveCullingCameraPacketSlot_Lightは描画中Cameraを使う(
+            BatchCullingViewType viewType,
+            int directViewSlot,
+            int renderingCameraSlot,
+            int capacity,
+            int expected)
+        {
+            Assert.That(
+                RadialSceneBatchBackend.ResolveCullingCameraPacketSlot(
+                    viewType, directViewSlot, renderingCameraSlot, capacity),
                 Is.EqualTo(expected));
         }
 

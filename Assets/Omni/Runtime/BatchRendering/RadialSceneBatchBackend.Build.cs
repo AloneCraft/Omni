@@ -18,6 +18,13 @@ namespace Omni.BatchRendering
     internal sealed unsafe partial class RadialSceneBatchBackend
     {
         private const float GlobalBoundsExtent = 1.0e18f;
+        private RadialBrgRuntimeMaterialCache m_RuntimeMaterialCache;
+        /// <summary>membership構築で実際に姿勢を解決した回数。通常の姿勢更新とは別の診断です。</summary>
+        internal int BuildPoseResolutionCount { get; private set; }
+        /// <summary>構築中に実際にmanifestを照合した回数。共有材質の重複処理を診断します。</summary>
+        internal int BuildManifestResolutionCount { get; private set; }
+        /// <summary>構築対象としてRendererのMesh・材質・BatchKeyを評価した累計件数です。</summary>
+        internal int BuildRendererEvaluationCount { get; private set; }
 
         /// <summary>ロード済み通常Sceneだけを登録時に走査します。</summary>
         private static void CollectSceneRenderers(List<MeshRenderer> destination)
@@ -42,21 +49,45 @@ namespace Omni.BatchRendering
             RadialBrgMaterialManifest manifest,
             List<InstanceBuildRecord> instances,
             List<DrawReferenceBuildRecord> references,
-            out string reason)
+            out string reason,
+            bool preserveResidentPoses = false,
+            IReadOnlyList<RadialSceneResidentHandle> replacementHandles = null)
         {
+            using var profile = s_BuildRecordsMarker.Auto();
             reason = string.Empty;
-            var seen = new HashSet<MeshRenderer>();
+            HashSet<MeshRenderer> seen = m_BuildRendererSeen;
+            seen.Clear();
+            // 月面LODなど同じ材質を共有する多数のRendererで、構築1回の中だけ照合を共有します。
+            // Renderer固有の正本選択・動的材質生成はこの辞書へ入れず、次の構築へ持ち越しません。
+            Dictionary<Material, Material> manifestMaterials =
+                m_BuildManifestMaterials;
+            manifestMaterials.Clear();
+            List<Material> materials = m_BuildMaterials;
+            materials.Clear();
+            List<Material> sidecars = m_BuildSidecars;
+            sidecars.Clear();
             foreach (MeshRenderer renderer in renderers)
             {
                 if (!IsEligible(renderer) || !seen.Add(renderer)) continue;
+                BuildRendererEvaluationCount++;
                 MeshFilter filter = renderer.GetComponent<MeshFilter>();
                 Mesh mesh = filter != null ? filter.sharedMesh : null;
-                Material[] materials = renderer.sharedMaterials;
                 // TMP等は有効化前にMeshRendererだけを持ち、Meshを遅延生成します。
                 // 描画物が存在しない段階では所有権を取得せず、次回再構築で再評価します。
-                if (mesh == null || mesh.subMeshCount <= 0)
+                if (mesh == null)
+                {
                     continue;
-                if (materials == null || materials.Length == 0)
+                }
+                int submeshCount = mesh.subMeshCount;
+                if (submeshCount <= 0)
+                {
+                    continue;
+                }
+                // Rendererごとの配列確保を避けます。内容は毎回取り直し、前のRendererを混ぜません。
+                materials.Clear();
+                renderer.GetSharedMaterials(materials);
+                sidecars.Clear();
+                if (materials.Count == 0)
                 {
                     reason = OmniL10n.Tr(
                         "{0}: Material is missing for a drawable Mesh.", renderer.name);
@@ -64,8 +95,9 @@ namespace Omni.BatchRendering
                 }
 
                 // Omni自身が配ったRadial MPBは所有移管時に外すため許可します。
+                bool explicitlyRegistered = RadialBatchRendererRegistry.TryGetValues(renderer, out _);
                 if (renderer.HasPropertyBlock() &&
-                    !RadialBatchRendererRegistry.TryGetValues(renderer, out _) &&
+                    !explicitlyRegistered &&
                     !RadialGlobalRenderSystem.IsOmniOwnedPropertyBlock(renderer) &&
                     !RadialGlobalRenderSystem.IsWarpExcluded(renderer))
                 {
@@ -75,34 +107,37 @@ namespace Omni.BatchRendering
                     return RadialSceneBatchInitializationResult.Failed;
                 }
 
+                ulong rendererEntityId =
+                    EntityId.ToULong(renderer.GetEntityId());
                 RadialSceneResidentHandle residentHandle =
-                    m_ResidentStateIndex.Acquire(
-                        EntityId.ToULong(renderer.GetEntityId()));
+                    replacementHandles != null &&
+                    instances.Count < replacementHandles.Count
+                        ? m_ResidentStateIndex.AcquireReplacement(
+                            replacementHandles[instances.Count],
+                            rendererEntityId)
+                        : m_ResidentStateIndex.Acquire(rendererEntityId);
                 int residentIndex = residentHandle.Slot;
-                var sidecars = new Material[mesh.subMeshCount];
-                for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
+                for (int submesh = 0; submesh < submeshCount; submesh++)
                 {
-                    int materialIndex = Math.Min(submesh, materials.Length - 1);
+                    int materialIndex = Math.Min(submesh, materials.Count - 1);
                     Material source = materials[materialIndex];
                     Material sidecar = null;
                     bool resolved = source != null &&
-                        manifest.TryResolve(source, out sidecar, out _);
-                    bool hasAuthoring =
+                        TryResolveBuildManifestMaterial(manifest, manifestMaterials, source, out sidecar);
+                    Material authoring = null;
+                    bool hasAuthoring = !resolved &&
                         RadialGlobalRenderSystem.TryGetRuntimeOriginalMaterial(
-                            renderer, materialIndex, out Material authoring);
+                            renderer, materialIndex, out authoring);
                     if (!resolved && hasAuthoring)
                     {
-                        resolved = manifest.TryResolve(authoring, out sidecar, out _);
+                        resolved = TryResolveBuildManifestMaterial(manifest, manifestMaterials, authoring, out sidecar);
                     }
-                    bool explicitlyRegistered =
-                        RadialBatchRendererRegistry.TryGetValues(renderer, out _);
-                    if (!resolved && explicitlyRegistered &&
-                        IsExplicitRuntimeMaterialCompatible(source, manifest))
+                    if (!resolved && explicitlyRegistered)
                     {
-                        // Registryへ明示登録されたMaterial単位のruntime variantは、
-                        // Textureをinstance dataへせず独立Batch Materialとして登録します。
-                        sidecar = source;
-                        resolved = true;
+                        // 動的textureを保ちつつ、実際のBRG shaderへ複製します。
+                        // Source Shaderが既知というだけではSRP/DOTS互換性の証拠になりません。
+                        this.m_RuntimeMaterialCache ??= new RadialBrgRuntimeMaterialCache();
+                        resolved = this.m_RuntimeMaterialCache.TryResolve(source, manifest, out sidecar);
                     }
 
                     if (!resolved)
@@ -122,16 +157,33 @@ namespace Omni.BatchRendering
 
                     if (!sidecar.enableInstancing)
                     {
-                    reason = OmniL10n.Tr(
-                        "{0}: sidecar instancing is disabled ({1}).", renderer.name, sidecar.name);
-                    return RadialSceneBatchInitializationResult.Failed;
+                        reason = OmniL10n.Tr(
+                            "{0}: sidecar instancing is disabled ({1}).", renderer.name, sidecar.name);
+                        return RadialSceneBatchInitializationResult.Failed;
                     }
 
-                    sidecars[submesh] = sidecar;
+                    sidecars.Add(sidecar);
                 }
 
-                bool poseResolved = TryResolveResidentPose(
-                    renderer, out Omni.Logical.RenderPose pose, out bool cameraFacingLabel);
+                bool knownResident = preserveResidentPoses &&
+                    residentIndex < m_RendererByResident.Length &&
+                    ReferenceEquals(m_RendererByResident[residentIndex], renderer);
+                bool poseResolved;
+                Omni.Logical.RenderPose pose;
+                bool cameraFacingLabel;
+                if (knownResident)
+                {
+                    // membership差分は既存residentの姿勢へ書き戻しません。
+                    // 同フレームの姿勢変更は、この後のUpdateResidentDataが依存通知から反映します。
+                    pose = m_LogicalPoseByResident[residentIndex];
+                    cameraFacingLabel = m_UseRigidAnchor[residentIndex] == 2f;
+                    poseResolved = true;
+                }
+                else
+                {
+                    BuildPoseResolutionCount++;
+                    poseResolved = TryResolveResidentPose(renderer, out pose, out cameraFacingLabel);
+                }
                 bool precise = poseResolved && pose.PrecisionGuaranteed;
                 bool usesRadialPose = precise || cameraFacingLabel;
                 if (cameraFacingLabel && !poseResolved)
@@ -147,7 +199,7 @@ namespace Omni.BatchRendering
                     return RadialSceneBatchInitializationResult.Failed;
                 }
                 Omni.Rendering.Radial.DrawTransform radialTransform = default;
-                if (usesRadialPose && !Omni.Rendering.Radial.DrawTransform.TryCreate(
+                if (!knownResident && usesRadialPose && !Omni.Rendering.Radial.DrawTransform.TryCreate(
                         Omni.Logical.Position3.Zero, in pose, out radialTransform))
                 {
                     reason = OmniL10n.Tr(
@@ -159,7 +211,7 @@ namespace Omni.BatchRendering
                     renderer, mesh, residentHandle, precise, cameraFacingLabel,
                     in pose,
                     in radialTransform));
-                for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
+                for (int submesh = 0; submesh < submeshCount; submesh++)
                 {
                     Material sidecar = sidecars[submesh];
                     bool transparent = sidecar.renderQueue >= (int)RenderQueue.Transparent;
@@ -188,6 +240,20 @@ namespace Omni.BatchRendering
             return RadialSceneBatchInitializationResult.Empty;
         }
 
+        /// <summary>1回の同期構築中だけ、同じ正本材質の成功/失敗結果を再利用します。</summary>
+        private bool TryResolveBuildManifestMaterial(RadialBrgMaterialManifest manifest,
+            Dictionary<Material, Material> resolvedMaterials, Material source, out Material sidecar)
+        {
+            if (resolvedMaterials.TryGetValue(source, out sidecar))
+            {
+                return sidecar != null;
+            }
+            BuildManifestResolutionCount++;
+            bool resolved = manifest.TryResolve(source, out sidecar, out _);
+            resolvedMaterials.Add(source, sidecar);
+            return resolved;
+        }
+
         /// <summary>Renderer単位のSoA配列とTransformAccessArrayを一度だけ確保します。</summary>
         private void AllocateResidentData(
             List<InstanceBuildRecord> instances,
@@ -197,6 +263,60 @@ namespace Omni.BatchRendering
             m_ResidentCount = instances.Count;
             m_Layout = RadialSceneBatchGpuLayout.Create(capacity);
             if (!m_Layout.Validate(out string reason)) throw new InvalidOperationException(reason);
+
+            // 最初のLOD差分中に大容量backing arrayを拡張しないよう、初期構築時に
+            // page上限と現在のdraw reference数から一度だけ予約します。
+            int referenceCapacity = Math.Max(
+                references.Count + 64,
+                checked(capacity * 2));
+            m_KnownPatchRemovalEntityIds.EnsureCapacity(capacity);
+            m_KnownPatchRemovalSlots.EnsureCapacity(capacity);
+            m_KnownPatchRemovals.Capacity = Math.Max(
+                m_KnownPatchRemovals.Capacity,
+                capacity);
+            m_KnownPatchAdditionEntityIds.EnsureCapacity(capacity);
+            m_KnownPatchAdditionCandidates.Capacity = Math.Max(
+                m_KnownPatchAdditionCandidates.Capacity,
+                capacity);
+            m_KnownPatchRebindEntityIds.EnsureCapacity(capacity);
+            m_KnownPatchRebindSlots.EnsureCapacity(capacity);
+            m_KnownPatchRebindCandidates.Capacity = Math.Max(
+                m_KnownPatchRebindCandidates.Capacity,
+                capacity);
+            m_KnownPatchInstances.Capacity = Math.Max(
+                m_KnownPatchInstances.Capacity,
+                capacity);
+            m_KnownPatchRebindInstances.Capacity = Math.Max(
+                m_KnownPatchRebindInstances.Capacity,
+                capacity);
+            m_KnownPatchReferences.Capacity = Math.Max(
+                m_KnownPatchReferences.Capacity,
+                referenceCapacity);
+            m_KnownPatchAddedSlots.Capacity = Math.Max(
+                m_KnownPatchAddedSlots.Capacity,
+                capacity);
+            m_BuildRendererSeen.EnsureCapacity(capacity);
+            m_BuildManifestMaterials.EnsureCapacity(capacity);
+            m_BatchBuildScratch.Capacity = Math.Max(
+                m_BatchBuildScratch.Capacity,
+                referenceCapacity);
+            m_BatchInstanceIdBuildScratch.Capacity = Math.Max(
+                m_BatchInstanceIdBuildScratch.Capacity,
+                referenceCapacity);
+            m_PruneUsedMeshes.EnsureCapacity(referenceCapacity);
+            m_PruneUsedMaterials.EnsureCapacity(referenceCapacity);
+            m_PruneUnusedMeshes.Capacity = Math.Max(
+                m_PruneUnusedMeshes.Capacity,
+                referenceCapacity);
+            m_PruneUnusedMaterials.Capacity = Math.Max(
+                m_PruneUnusedMaterials.Capacity,
+                referenceCapacity);
+            m_EmptyDependencyScratch.Capacity = Math.Max(
+                m_EmptyDependencyScratch.Capacity,
+                capacity);
+            m_DrawReferences.Capacity = Math.Max(
+                m_DrawReferences.Capacity,
+                referenceCapacity);
 
             m_ObjectToWorld = NewArray<RadialPackedMatrix>(capacity);
             m_WorldToObject = NewArray<RadialPackedMatrix>(capacity);
@@ -480,8 +600,10 @@ namespace Omni.BatchRendering
             out NativeArray<SceneBatchData> nativeBatches,
             out NativeArray<int> nativeInstanceIds)
         {
-            var batches = new List<SceneBatchData>();
-            var instanceIds = new List<int>(references.Count);
+            List<SceneBatchData> batches = m_BatchBuildScratch;
+            batches.Clear();
+            List<int> instanceIds = m_BatchInstanceIdBuildScratch;
+            instanceIds.Clear();
             int cursor = 0;
             while (cursor < references.Count)
             {
@@ -537,6 +659,12 @@ namespace Omni.BatchRendering
                 return false;
             bool explicitlyRegistered =
                 RadialBatchRendererRegistry.TryGetValues(renderer, out _);
+            if (!explicitlyRegistered &&
+                RadialSceneBatchRendererExclusion.IsExcluded(renderer))
+            {
+                return false;
+            }
+
             for (Transform current = renderer.transform; current != null; current = current.parent)
             {
                 HideFlags flags = current.gameObject.hideFlags | current.hideFlags;
@@ -624,12 +752,6 @@ namespace Omni.BatchRendering
             return false;
 #endif
         }
-
-        private static bool IsExplicitRuntimeMaterialCompatible(
-            Material material,
-            RadialBrgMaterialManifest manifest) =>
-            material != null && material.shader != null && material.shader.isSupported &&
-            material.enableInstancing && manifest.ContainsSourceShader(material.shader);
 
         private static int EntityIdHash(UnityEngine.Object value)
         {

@@ -6,6 +6,26 @@ using UnityEngine.SceneManagement;
 
 namespace Omni.BatchRendering
 {
+    /// <summary>Scene BRG backend全再構築を要求した原因です。複数通知は同じUpdateまで合成します。</summary>
+    [System.Flags]
+    public enum RadialSceneBatchRebuildReason : ushort
+    {
+        None = 0,
+        Startup = 1 << 0,
+        ExplicitRequest = 1 << 1,
+        EditorManifestChanged = 1 << 2,
+        SceneManifestChanged = 1 << 3,
+        RegisteredRendererContractChanged = 1 << 4,
+        RendererBindingChanged = 1 << 5,
+        StableCacheDisabled = 1 << 6,
+        BackendModeChanged = 1 << 7,
+        SceneLifecycleChanged = 1 << 8,
+        HierarchyClassificationChanged = 1 << 9,
+        PatchEscalation = 1 << 10,
+        BackendUnavailable = 1 << 11,
+        MeshBoundsInvariantRecovery = 1 << 12,
+    }
+
 #if UNITY_EDITOR
     /// <summary>
     /// Scene BRGのEditModeテスト前に存在したManifest登録状態を保持します。
@@ -42,6 +62,11 @@ namespace Omni.BatchRendering
         private static RadialSceneBatchDriver s_Driver;
         private static bool s_Subscribed;
         private static bool s_RebuildRequested = true;
+        private static RadialSceneBatchRebuildReason s_PendingRebuildReasons =
+            RadialSceneBatchRebuildReason.Startup;
+        private static RadialSceneBatchRebuildReason s_LastRebuildReasons;
+        private static string s_LastRebuildDetail = string.Empty;
+        private static int s_RebuildAttemptCount;
         private static bool s_PatchRequested;
         private static bool s_ShuttingDown;
         private static bool s_MissingManifestLogged;
@@ -63,6 +88,19 @@ namespace Omni.BatchRendering
         private static readonly HashSet<RadialBrgSceneManifest> s_SceneManifests = new();
         private static readonly HashSet<MeshRenderer> s_VisibilityUpdateRequests =
             new();
+        private static readonly HashSet<MeshRenderer> s_MeshBoundsUpdateRequests = new();
+        private static readonly Dictionary<ulong, MeshRenderer>
+            s_KnownMembershipAdditions = new();
+        private static readonly HashSet<ulong> s_KnownMembershipRemovals = new();
+        private static readonly Dictionary<ulong, MeshRenderer>
+            s_KnownMembershipRebinds = new();
+        private static readonly List<MeshRenderer>
+            s_KnownMembershipAdditionScratch = new();
+        private static readonly List<ulong>
+            s_KnownMembershipRemovalScratch = new();
+        private static readonly List<MeshRenderer>
+            s_KnownMembershipRebindScratch = new();
+        private static bool s_FullDiscoveryPatchRequested;
 #if UNITY_EDITOR
         private static RadialBrgMaterialManifest s_EditorManifest;
         // Scene open/domain reload中は、Editor側のsidecar準備が完了するまでBRGの
@@ -81,6 +119,21 @@ namespace Omni.BatchRendering
 
         /// <summary>BRGが所有するRenderer instance数です。</summary>
         public static int ResidentInstanceCount => s_Backend?.ResidentInstanceCount ?? 0;
+
+        /// <summary>backendの有効化・交換・解放を含む現在世代です。</summary>
+        public static int BackendGeneration =>
+            System.Threading.Volatile.Read(ref s_BackendGeneration);
+
+        /// <summary>直近に全再構築を試みた原因です。差分Patchだけでは変化しません。</summary>
+        public static RadialSceneBatchRebuildReason LastRebuildReasons =>
+            s_LastRebuildReasons;
+
+        /// <summary>Patch昇格など、列挙値を補足する直近の詳細です。</summary>
+        public static string LastRebuildDetail => s_LastRebuildDetail;
+
+        /// <summary>このDomainで全再構築を試みた累計回数です。</summary>
+        public static int RebuildAttemptCount =>
+            System.Threading.Volatile.Read(ref s_RebuildAttemptCount);
 
         internal static int OwnedRendererCountForDiagnostics =>
             s_Backend?.OwnedRendererCount ?? 0;
@@ -103,6 +156,8 @@ namespace Omni.BatchRendering
             s_Backend?.CameraCullingInvocationCount ?? 0;
         internal static int PoseResolutionCountForDiagnostics =>
             s_Backend?.PoseResolutionCount ?? 0;
+        internal static int BuildPoseResolutionCountForDiagnostics =>
+            s_Backend?.BuildPoseResolutionCount ?? 0;
         internal static int PoseNotificationCountForDiagnostics =>
             s_Backend?.PoseNotificationCount ?? 0;
         internal static int UnmatchedPoseNotificationCountForDiagnostics =>
@@ -207,7 +262,9 @@ namespace Omni.BatchRendering
 
             s_ResidentStateIndex.ResetForTests();
             s_RebuildRequested = true;
+            s_PendingRebuildReasons = RadialSceneBatchRebuildReason.Startup;
             s_PatchRequested = false;
+            ClearPendingMembershipRequests();
             s_LastFailureReason = string.Empty;
         }
         internal static bool TryGetCameraCullingDiagnosticsForView(
@@ -277,6 +334,18 @@ namespace Omni.BatchRendering
         /// <summary>直近の有効化失敗理由です。成功時は空文字列です。</summary>
         public static string LastFailureReason => s_LastFailureReason;
 
+        /// <summary>起動後にURP Light viewがScene BRGをカリングした回数です。</summary>
+        public static int LightCullingInvocationCount =>
+            s_Backend?.LightCullingInvocationCount ?? 0;
+
+        /// <summary>直近のLight viewが参照した描画中Camera packet slotです。</summary>
+        public static int LastLightCameraPacketSlot =>
+            s_Backend?.LastLightCameraPacketSlot ?? 0;
+
+        /// <summary>直近のLight viewへ渡したcamera-specific BatchIDです。</summary>
+        public static uint LastLightBatchId =>
+            s_Backend?.LastLightBatchId ?? 0U;
+
 #if UNITY_EDITOR
         /// <summary>Editorだけで使用する全体Manifestを設定します。</summary>
         internal static void SetEditorManifest(RadialBrgMaterialManifest manifest)
@@ -293,7 +362,7 @@ namespace Omni.BatchRendering
                 return;
             }
 
-            RequestRebuild();
+            RequestRebuild(RadialSceneBatchRebuildReason.EditorManifestChanged);
         }
 
         /// <summary>
@@ -317,7 +386,7 @@ namespace Omni.BatchRendering
         {
             if (manifest != null && s_SceneManifests.Add(manifest))
             {
-                s_RebuildRequested = true;
+                RequestRebuild(RadialSceneBatchRebuildReason.SceneManifestChanged);
             }
         }
 
@@ -325,7 +394,7 @@ namespace Omni.BatchRendering
         {
             if (manifest != null && s_SceneManifests.Remove(manifest))
             {
-                s_RebuildRequested = true;
+                RequestRebuild(RadialSceneBatchRebuildReason.SceneManifestChanged);
             }
         }
 
@@ -353,6 +422,7 @@ namespace Omni.BatchRendering
             s_EditorManifestPreparationPending = false;
             s_MissingManifestLogged = false;
             s_RebuildRequested = true;
+            s_PendingRebuildReasons = RadialSceneBatchRebuildReason.Startup;
         }
 
         internal static void ResetEditorResidentDataUpdateDiagnosticsForTests()
@@ -388,6 +458,8 @@ namespace Omni.BatchRendering
             s_MissingManifestLogged = state.MissingManifestLogged;
             s_EditorManifestPreparationPending = state.EditorManifestPreparationPending;
             s_RebuildRequested = true;
+            s_PendingRebuildReasons |=
+                RadialSceneBatchRebuildReason.EditorManifestChanged;
         }
 #endif
 
@@ -424,7 +496,17 @@ namespace Omni.BatchRendering
         /// <summary>次のUpdateでScene登録を原子的に再構築します。</summary>
         public static void RequestRebuild()
         {
+            RequestRebuild(RadialSceneBatchRebuildReason.ExplicitRequest);
+        }
+
+        /// <summary>原因を保持して、次のUpdateでScene登録を原子的に再構築します。</summary>
+        internal static void RequestRebuild(
+            RadialSceneBatchRebuildReason reason)
+        {
             s_RebuildRequested = true;
+            s_PendingRebuildReasons |= reason == RadialSceneBatchRebuildReason.None
+                ? RadialSceneBatchRebuildReason.ExplicitRequest
+                : reason;
             EnsureInitialized();
         }
 
@@ -436,7 +518,7 @@ namespace Omni.BatchRendering
         {
             if (!s_StableResidentCacheEnabledForDebug)
             {
-                RequestRebuild();
+                RequestRebuild(RadialSceneBatchRebuildReason.StableCacheDisabled);
                 return;
             }
 
@@ -445,6 +527,114 @@ namespace Omni.BatchRendering
                 return;
             }
 
+            s_FullDiscoveryPatchRequested = true;
+            RequestPatchCore();
+        }
+
+        /// <summary>
+        /// 公開Registryが特定した新規Rendererだけを次の安全境界で追加します。
+        /// 既にresidentならProvider・材質契約が変わり得るため、厳格な全Rebuildへ昇格します。
+        /// </summary>
+        internal static void RequestKnownMembershipAddition(
+            MeshRenderer renderer)
+        {
+            if (renderer == null || s_ShuttingDown)
+            {
+                return;
+            }
+
+            if (!s_StableResidentCacheEnabledForDebug)
+            {
+                RequestRebuild(RadialSceneBatchRebuildReason.StableCacheDisabled);
+                return;
+            }
+
+            ulong entityId = EntityId.ToULong(renderer.GetEntityId());
+            if (s_ResidentStateIndex.TryGetHandle(entityId, out _))
+            {
+                s_KnownMembershipAdditions.Remove(entityId);
+                s_KnownMembershipRemovals.Remove(entityId);
+                s_KnownMembershipRebinds.Remove(entityId);
+                RequestRebuild(
+                    RadialSceneBatchRebuildReason.RegisteredRendererContractChanged);
+                return;
+            }
+
+            s_KnownMembershipRemovals.Remove(entityId);
+            s_KnownMembershipRebinds.Remove(entityId);
+            s_KnownMembershipAdditions[entityId] = renderer;
+            RequestPatchCore();
+        }
+
+        /// <summary>
+        /// Registryまたはresident relayが特定したRenderer IDだけを次の安全境界で削除します。
+        /// Object破棄後もUnityのfake-null参照へ依存しないよう、Entity IDを正本にします。
+        /// </summary>
+        internal static void RequestKnownMembershipRemoval(
+            ulong rendererEntityId)
+        {
+            if (rendererEntityId == 0UL || s_ShuttingDown)
+            {
+                return;
+            }
+
+            if (!s_StableResidentCacheEnabledForDebug)
+            {
+                RequestRebuild(RadialSceneBatchRebuildReason.StableCacheDisabled);
+                return;
+            }
+
+            s_KnownMembershipAdditions.Remove(rendererEntityId);
+            s_KnownMembershipRebinds.Remove(rendererEntityId);
+            s_KnownMembershipRemovals.Add(rendererEntityId);
+            RequestPatchCore();
+        }
+
+        /// <summary>
+        /// 同じresidentのMesh参照だけを次の安全境界で差し替えます。
+        /// 二重バッファMeshを公開する月面岩が、全Scene再構築へ昇格しないための入口です。
+        /// </summary>
+        internal static void RequestKnownMembershipRebind(
+            MeshRenderer renderer)
+        {
+            if (renderer == null || s_ShuttingDown)
+            {
+                return;
+            }
+
+            if (!s_StableResidentCacheEnabledForDebug)
+            {
+                RequestRebuild(RadialSceneBatchRebuildReason.StableCacheDisabled);
+                return;
+            }
+
+            ulong entityId = EntityId.ToULong(renderer.GetEntityId());
+            if (entityId == 0UL ||
+                s_KnownMembershipRemovals.Contains(entityId))
+            {
+                return;
+            }
+
+            if (s_KnownMembershipAdditions.ContainsKey(entityId))
+            {
+                // 未commitの追加は、その時点の最新MeshからBuildRecordsを作ります。
+                return;
+            }
+
+            if (!s_ResidentStateIndex.TryGetHandle(entityId, out _))
+            {
+                // resident正本と公開Registryが食い違う場合だけ厳格な再検証へ倒します。
+                RequestRebuild(
+                    RadialSceneBatchRebuildReason.RegisteredRendererContractChanged);
+                return;
+            }
+
+            s_KnownMembershipRebinds[entityId] = renderer;
+            RequestPatchCore();
+        }
+
+        private static void RequestPatchCore()
+        {
             s_PatchRequested = true;
             s_ResidentDataUpdateRequested = true;
             EnsureInitialized();
@@ -470,7 +660,7 @@ namespace Omni.BatchRendering
 
             if (!s_StableResidentCacheEnabledForDebug)
             {
-                RequestRebuild();
+                RequestRebuild(RadialSceneBatchRebuildReason.StableCacheDisabled);
                 return;
             }
 
@@ -488,8 +678,9 @@ namespace Omni.BatchRendering
 
             s_StableResidentCacheEnabledForDebug = enabled;
             s_PatchRequested = false;
+            ClearPendingMembershipRequests();
             s_VisibilityUpdateRequests.Clear();
-            RequestRebuild();
+            RequestRebuild(RadialSceneBatchRebuildReason.StableCacheDisabled);
         }
 
 #if UNITY_EDITOR
@@ -509,6 +700,8 @@ namespace Omni.BatchRendering
             s_Backend?.QuiesceForEditorSceneTransition();
             s_EditorManifestPreparationPending = true;
             s_RebuildRequested = true;
+            s_PendingRebuildReasons |=
+                RadialSceneBatchRebuildReason.SceneLifecycleChanged;
             ScheduleEditorSceneTransitionRelease();
         }
 #endif
@@ -543,6 +736,19 @@ namespace Omni.BatchRendering
 #endif
         }
 
+        /// <summary>月面LOD等の同一Mesh変更を次の安全境界でBoundsだけへ反映します。</summary>
+        internal static void RequestResidentMeshBoundsUpdate(MeshRenderer renderer)
+        {
+            if (renderer == null || s_ShuttingDown) return;
+            if (!s_StableResidentCacheEnabledForDebug)
+            {
+                RequestRebuild(RadialSceneBatchRebuildReason.StableCacheDisabled);
+                return;
+            }
+            s_MeshBoundsUpdateRequests.Add(renderer);
+            RequestResidentDataUpdate();
+        }
+
         /// <summary>Legacy/BRGを明示的に切り替えます。</summary>
         public static void SetMode(RadialSceneBatchBackendMode mode)
         {
@@ -552,7 +758,7 @@ namespace Omni.BatchRendering
             }
 
             RadialBatchRendererRegistry.Mode = mode;
-            RequestRebuild();
+            RequestRebuild(RadialSceneBatchRebuildReason.BackendModeChanged);
         }
 
         internal static void Tick()
@@ -577,7 +783,9 @@ namespace Omni.BatchRendering
                 ReleaseBackend();
                 s_LastFailureReason = string.Empty;
                 s_RebuildRequested = false;
+                s_PendingRebuildReasons = RadialSceneBatchRebuildReason.None;
                 s_PatchRequested = false;
+                ClearPendingMembershipRequests();
                 s_VisibilityUpdateRequests.Clear();
                 return;
             }
@@ -591,9 +799,13 @@ namespace Omni.BatchRendering
             if (s_RebuildRequested)
             {
                 s_RebuildRequested = false;
+                RadialSceneBatchRebuildReason rebuildReasons =
+                    s_PendingRebuildReasons;
+                s_PendingRebuildReasons = RadialSceneBatchRebuildReason.None;
                 s_PatchRequested = false;
+                ClearPendingMembershipRequests();
                 s_VisibilityUpdateRequests.Clear();
-                TryRebuild();
+                TryRebuild(rebuildReasons);
                 structuralPresentationChanged = true;
             }
             else if (s_PatchRequested)
@@ -602,6 +814,7 @@ namespace Omni.BatchRendering
                 structuralPresentationChanged = ProcessPatch();
             }
 
+            ProcessMeshBoundsUpdates();
             ProcessVisibilityUpdates();
             bool residentDataChanged = s_Backend?.UpdateResidentData() == true;
             CompleteResidentDataUpdateRequest(
@@ -611,7 +824,7 @@ namespace Omni.BatchRendering
                 s_Backend != null && s_Backend.CullingInvocationCount > 0)
             {
                 s_RuntimeDiagnosticsLogged = true;
-                Debug.Log(
+                Debug.Log(FormatTimestampedLog(
                     $"[Omni][Scene BRG] Runtime active: state={s_Backend.State}, " +
                     $"residents={s_Backend.ResidentInstanceCount}, " +
                     $"culls={s_Backend.CullingInvocationCount}, " +
@@ -621,7 +834,7 @@ namespace Omni.BatchRendering
                     $"drawSceneMask={s_Backend.LastDrawRangeSceneCullingMask}, " +
                     $"radialMode={s_Backend.FirstResidentRadialMode}, " +
                     $"radialRelative={s_Backend.FirstResidentRadialRelative}, " +
-                    $"radialExponents={s_Backend.FirstResidentRadialExponents}.");
+                    $"radialExponents={s_Backend.FirstResidentRadialExponents}."));
             }
 #endif
         }
@@ -639,7 +852,10 @@ namespace Omni.BatchRendering
             CancelScheduledEditorResidentDataUpdate();
 #endif
             s_ResidentDataUpdateRequested = false;
+            s_RebuildRequested = false;
+            s_PendingRebuildReasons = RadialSceneBatchRebuildReason.None;
             s_PatchRequested = false;
+            ClearPendingMembershipRequests();
             s_VisibilityUpdateRequests.Clear();
             ReleaseBackend();
             s_SceneManifests.Clear();
@@ -665,7 +881,35 @@ namespace Omni.BatchRendering
             Camera camera,
             RadialGlobalRenderSystem.SharedCameraPacket packet)
         {
+            FlushPendingResidentDataBeforeCameraPacket();
             s_Backend?.SetSharedCameraPacket(camera, in packet);
+        }
+
+        /// <summary>
+        /// Update後にTimelineやLateUpdateが変更したLogical姿勢を、同じフレームの
+        /// camera-relative packet生成より先にcommitします。
+        /// </summary>
+        /// <remarks>
+        /// 再構築、membership patch、可視性、Mesh Boundsは従来どおりTickの安全境界へ
+        /// 残します。ここでは既存residentの姿勢だけを先行反映し、高速移動時にcameraと
+        /// 描画物が1フレームずれることを防ぎます。
+        /// </remarks>
+        private static void FlushPendingResidentDataBeforeCameraPacket()
+        {
+            if (!s_ResidentDataUpdateRequested || s_ShuttingDown ||
+                s_Backend == null || !s_Backend.IsActive)
+            {
+                return;
+            }
+
+            bool residentDataChanged = s_Backend.UpdatePendingLogicalResidentData();
+            bool hasDeferredTickWork = s_RebuildRequested || s_PatchRequested ||
+                s_VisibilityUpdateRequests.Count > 0 ||
+                s_MeshBoundsUpdateRequests.Count > 0;
+            if (!hasDeferredTickWork)
+            {
+                CompleteResidentDataUpdateRequest(residentDataChanged);
+            }
         }
 
         /// <summary>
@@ -693,8 +937,15 @@ namespace Omni.BatchRendering
             EnsureInitialized();
         }
 
-        private static void TryRebuild()
+        private static void TryRebuild(
+            RadialSceneBatchRebuildReason reasons,
+            string detail = null)
         {
+            s_LastRebuildReasons = reasons == RadialSceneBatchRebuildReason.None
+                ? RadialSceneBatchRebuildReason.ExplicitRequest
+                : reasons;
+            s_LastRebuildDetail = detail ?? string.Empty;
+            System.Threading.Interlocked.Increment(ref s_RebuildAttemptCount);
             if (!TryGetActiveManifest(
                     out RadialBrgMaterialManifest manifest,
                     out bool ownsManifest,
@@ -703,8 +954,8 @@ namespace Omni.BatchRendering
                 s_LastFailureReason = manifestReason;
                 if (!s_MissingManifestLogged)
                 {
-                    Debug.LogError(
-                        OmniL10n.Tr("[Omni][Scene BRG] {0}", manifestReason));
+                    Debug.LogError(FormatTimestampedLog(
+                        OmniL10n.Tr("[Omni][Scene BRG] {0}", manifestReason)));
                     s_MissingManifestLogged = true;
                 }
 
@@ -754,7 +1005,10 @@ namespace Omni.BatchRendering
             {
                 candidate.Dispose();
                 s_LastFailureReason = reason;
-                Debug.LogError(OmniL10n.Tr("[Omni][Scene BRG] Activation blocked: {0}", reason));
+                Debug.LogError(FormatTimestampedLog(
+                    OmniL10n.Tr(
+                        "[Omni][Scene BRG] Activation blocked: {0}",
+                        reason)));
                 ReleaseBackend();
                 return;
             }
@@ -764,7 +1018,10 @@ namespace Omni.BatchRendering
             {
                 candidate.Dispose();
                 s_LastFailureReason = reason;
-                Debug.LogError(OmniL10n.Tr("[Omni][Scene BRG] Ownership activation failed: {0}", reason));
+                Debug.LogError(FormatTimestampedLog(
+                    OmniL10n.Tr(
+                        "[Omni][Scene BRG] Ownership activation failed: {0}",
+                        reason)));
                 return;
             }
 
@@ -789,9 +1046,11 @@ namespace Omni.BatchRendering
         /// <summary>保留されたmembership差分を稼働backendへ1回だけ反映します。</summary>
         private static bool ProcessPatch()
         {
+            bool fullDiscovery = PrepareMembershipPatchScratch();
             if (s_Backend == null || !s_Backend.IsActive)
             {
-                TryRebuild();
+                TryRebuild(RadialSceneBatchRebuildReason.BackendUnavailable);
+                ClearMembershipPatchScratch();
                 return true;
             }
 
@@ -801,7 +1060,11 @@ namespace Omni.BatchRendering
                     out string manifestReason))
             {
                 s_LastFailureReason = manifestReason;
-                Debug.LogError(OmniL10n.Tr("[Omni][Scene BRG] Patch blocked: {0}", manifestReason));
+                Debug.LogError(FormatTimestampedLog(
+                    OmniL10n.Tr(
+                        "[Omni][Scene BRG] Patch blocked: {0}",
+                        manifestReason)));
+                ClearMembershipPatchScratch();
                 return false;
             }
 
@@ -809,7 +1072,14 @@ namespace Omni.BatchRendering
             string reason;
             try
             {
-                result = s_Backend.TryPatchMembership(manifest, out reason);
+                result = fullDiscovery
+                    ? s_Backend.TryPatchMembership(manifest, out reason)
+                    : s_Backend.TryPatchKnownMembership(
+                        manifest,
+                        s_KnownMembershipAdditionScratch,
+                        s_KnownMembershipRemovalScratch,
+                        s_KnownMembershipRebindScratch,
+                        out reason);
             }
             finally
             {
@@ -824,6 +1094,8 @@ namespace Omni.BatchRendering
                         Object.DestroyImmediate(manifest);
                     }
                 }
+
+                ClearMembershipPatchScratch();
             }
 
             switch (result)
@@ -840,19 +1112,76 @@ namespace Omni.BatchRendering
                 case RadialSceneBatchPatchResult.RequiresLayoutRebuild:
                     // transaction rollback後も旧backendは描画中です。新容量の候補が
                     // 完全成功したときだけ所有権を原子的に移します。
-                    TryRebuild();
+                    TryRebuild(
+                        RadialSceneBatchRebuildReason.PatchEscalation,
+                        reason);
                     return true;
 
                 case RadialSceneBatchPatchResult.Failed:
                     s_LastFailureReason = reason;
                     if (s_Backend.State != RadialBatchBackendState.Faulted)
                     {
-                        Debug.LogError(OmniL10n.Tr("[Omni][Scene BRG] Patch blocked: {0}", reason));
+                        Debug.LogError(FormatTimestampedLog(
+                            OmniL10n.Tr(
+                                "[Omni][Scene BRG] Patch blocked: {0}",
+                                reason)));
                     }
                     return false;
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// 保留要求を処理専用Listへ移し、この処理中に届く次世代要求と分離します。
+        /// </summary>
+        private static bool PrepareMembershipPatchScratch()
+        {
+            bool fullDiscovery = s_FullDiscoveryPatchRequested;
+            s_KnownMembershipAdditionScratch.Clear();
+            s_KnownMembershipRemovalScratch.Clear();
+            s_KnownMembershipRebindScratch.Clear();
+            if (!fullDiscovery)
+            {
+                foreach (MeshRenderer renderer
+                         in s_KnownMembershipAdditions.Values)
+                {
+                    s_KnownMembershipAdditionScratch.Add(renderer);
+                }
+
+                foreach (ulong entityId in s_KnownMembershipRemovals)
+                {
+                    s_KnownMembershipRemovalScratch.Add(entityId);
+                }
+
+                foreach (MeshRenderer renderer
+                         in s_KnownMembershipRebinds.Values)
+                {
+                    s_KnownMembershipRebindScratch.Add(renderer);
+                }
+            }
+
+            s_FullDiscoveryPatchRequested = false;
+            s_KnownMembershipAdditions.Clear();
+            s_KnownMembershipRemovals.Clear();
+            s_KnownMembershipRebinds.Clear();
+            return fullDiscovery;
+        }
+
+        private static void ClearMembershipPatchScratch()
+        {
+            s_KnownMembershipAdditionScratch.Clear();
+            s_KnownMembershipRemovalScratch.Clear();
+            s_KnownMembershipRebindScratch.Clear();
+        }
+
+        private static void ClearPendingMembershipRequests()
+        {
+            s_FullDiscoveryPatchRequested = false;
+            s_KnownMembershipAdditions.Clear();
+            s_KnownMembershipRemovals.Clear();
+            s_KnownMembershipRebinds.Clear();
+            ClearMembershipPatchScratch();
         }
 
         /// <summary>Renderer.enabled通知を重複除去し、対象residentだけへ反映します。</summary>
@@ -883,6 +1212,7 @@ namespace Omni.BatchRendering
         /// <summary>元Rendererの所有権を返し、Edit Modeの表示を次描画へ反映します。</summary>
         private static void ReleaseBackend()
         {
+            s_MeshBoundsUpdateRequests.Clear();
             if (s_Backend == null)
             {
                 return;
@@ -895,6 +1225,25 @@ namespace Omni.BatchRendering
             // BRG residentの消滅もveto判定の入力変更です。Scene遷移・明示モード切替時だけ
             // dirtyにし、通常フレームでは再走査しません。
             RadialGlobalRenderSystem.MarkDirty();
+        }
+
+        /// <summary>Mesh差し替えを誤って局所更新として通知した場合も、旧bindingを残しません。</summary>
+        private static void ProcessMeshBoundsUpdates()
+        {
+            bool rebuild = false;
+            if (s_Backend != null && s_Backend.IsActive)
+            {
+                foreach (MeshRenderer renderer in s_MeshBoundsUpdateRequests)
+                {
+                    if (renderer != null && !s_Backend.RefreshResidentMeshBounds(renderer)) rebuild = true;
+                }
+            }
+            s_MeshBoundsUpdateRequests.Clear();
+            if (rebuild)
+            {
+                TryRebuild(
+                    RadialSceneBatchRebuildReason.MeshBoundsInvariantRecovery);
+            }
         }
 
         /// <summary>診断世代と全描画キャッシュのbackend所有世代を同じ境界で進めます。</summary>
@@ -956,11 +1305,14 @@ namespace Omni.BatchRendering
             s_Subscribed = false;
         }
 
-        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => RequestRebuild();
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) =>
+            RequestRebuild(RadialSceneBatchRebuildReason.SceneLifecycleChanged);
 
-        private static void OnSceneUnloaded(Scene scene) => RequestRebuild();
+        private static void OnSceneUnloaded(Scene scene) =>
+            RequestRebuild(RadialSceneBatchRebuildReason.SceneLifecycleChanged);
 
-        private static void OnActiveSceneChanged(Scene previous, Scene next) => RequestRebuild();
+        private static void OnActiveSceneChanged(Scene previous, Scene next) =>
+            RequestRebuild(RadialSceneBatchRebuildReason.SceneLifecycleChanged);
 
         private static void CompleteResidentDataUpdateRequest(bool residentDataChanged)
         {
@@ -1099,6 +1451,15 @@ namespace Omni.BatchRendering
             active = IsActive;
             residentInstanceCount = ResidentInstanceCount;
             failureReason = s_LastFailureReason;
+        }
+
+        /// <summary>Scene BRGから出すUnityログへ、端末設定に依存しないJST時刻を付けます。</summary>
+        private static string FormatTimestampedLog(string message)
+        {
+            System.DateTimeOffset jst = System.DateTimeOffset.UtcNow.ToOffset(
+                System.TimeSpan.FromHours(9));
+            return System.FormattableString.Invariant(
+                $"[{jst:yyyy-MM-dd HH:mm:ss.fff} JST] {message}");
         }
     }
 

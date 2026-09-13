@@ -100,8 +100,21 @@ namespace Omni.BatchRendering
                     return default;
                 }
 
-                BatchID cameraBatchId = ResolveCameraBatchId(
-                    context.viewID.GetEntityId());
+                BatchID cameraBatchId = ResolveCullingBatchId(
+                    context.viewType,
+                    context.viewID.GetEntityId(),
+                    out int cameraPacketSlot);
+                if (context.viewType == BatchCullingViewType.Light)
+                {
+                    System.Threading.Interlocked.Increment(
+                        ref m_LightCullingInvocationCount);
+                    System.Threading.Volatile.Write(
+                        ref m_LastLightCameraPacketSlot,
+                        cameraPacketSlot);
+                    System.Threading.Volatile.Write(
+                        ref m_LastLightBatchId,
+                        unchecked((int)cameraBatchId.value));
+                }
                 CountOutput(context.cullingPlanes, failOpen, perInstanceCommands,
                     out int visibleCount, out int commandCount);
                 if (context.viewType == BatchCullingViewType.Camera)
@@ -277,6 +290,18 @@ namespace Omni.BatchRendering
             return oneCommandPerInstance
                 ? checked(actualVisibleCount * 2)
                 : Math.Max(actualVisibleCount, 2);
+        }
+
+        internal static int ResolveCullingCameraPacketSlot(
+            BatchCullingViewType viewType,
+            int directViewSlot,
+            int renderingCameraSlot,
+            int capacity)
+        {
+            int candidate = viewType == BatchCullingViewType.Light
+                ? renderingCameraSlot
+                : directViewSlot;
+            return candidate > 0 && candidate < capacity ? candidate : 0;
         }
 
         private void WriteCommand(

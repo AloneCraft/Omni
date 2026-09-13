@@ -116,7 +116,8 @@ namespace Omni.BatchRendering
                 existing.DirtyFlags |= RadialBatchDirtyFlags.All;
                 RefreshProvider(existing);
                 AttachLifecycleRelay(renderer, existingIndex, existing.Generation);
-                RadialSceneBatchRendererService.RequestRebuild();
+                RadialSceneBatchRendererService.RequestRebuild(
+                    RadialSceneBatchRebuildReason.RegisteredRendererContractChanged);
                 return new RadialBatchInstanceHandle(existingIndex, existing.Generation);
             }
 
@@ -142,7 +143,8 @@ namespace Omni.BatchRendering
             RemoveExplicitExclusion(renderer);
             s_IndexByRenderer.Add(renderer, index);
             AttachLifecycleRelay(renderer, index, entry.Generation);
-            RadialSceneBatchRendererService.RequestPatch();
+            RadialSceneBatchRendererService.RequestKnownMembershipAddition(
+                renderer);
             return new RadialBatchInstanceHandle(index, entry.Generation);
         }
 
@@ -163,8 +165,10 @@ namespace Omni.BatchRendering
                 s_ExplicitlyUnregistered[entry.RendererEntityId] = renderer;
             }
 
+            ulong rendererEntityId = entry.RendererEntityId;
             ReleaseEntry(handle.Index, entry);
-            RadialSceneBatchRendererService.RequestPatch();
+            RadialSceneBatchRendererService.RequestKnownMembershipRemoval(
+                rendererEntityId);
             return true;
         }
 
@@ -182,6 +186,17 @@ namespace Omni.BatchRendering
             }
 
             entry.DirtyFlags |= flags;
+            if ((flags & RadialBatchDirtyFlags.MeshVertexData) != 0)
+            {
+                RadialSceneBatchRendererService.RequestResidentMeshBoundsUpdate(entry.Renderer);
+            }
+
+            if ((flags & RadialBatchDirtyFlags.MeshBinding) != 0)
+            {
+                RadialSceneBatchRendererService.RequestKnownMembershipRebind(
+                    entry.Renderer);
+            }
+
             if ((flags & RadialBatchDirtyFlags.GeometryOrMaterial) != 0)
             {
                 RefreshProvider(entry);
@@ -202,7 +217,8 @@ namespace Omni.BatchRendering
                 RadialBatchDirtyFlags.Filtering)) != 0)
             {
                 // Material/Batch bindingの局所Rebind接続までは厳格な全再検証を維持します。
-                RadialSceneBatchRendererService.RequestRebuild();
+                RadialSceneBatchRendererService.RequestRebuild(
+                    RadialSceneBatchRebuildReason.RendererBindingChanged);
             }
             return true;
         }
@@ -275,8 +291,9 @@ namespace Omni.BatchRendering
                 }
             }
 
-            // Backend側のVisibilityRelay通知と同一Editor更新ならRequestPatch内で集約されます。
-            RadialSceneBatchRendererService.RequestPatch();
+            // Backend側のVisibilityRelay通知と同一Editor更新ならEntity ID単位で集約されます。
+            RadialSceneBatchRendererService.RequestKnownMembershipRemoval(
+                rendererEntityId);
         }
 
         internal static bool TryGetValues(

@@ -15,11 +15,41 @@ namespace Omni.BatchRendering
 {
     internal sealed unsafe partial class RadialSceneBatchBackend
     {
+        /// <summary>同一Meshのモーフ端点を含むBoundsを、所有権・描画bindingを変えず再評価します。</summary>
+        internal bool RefreshResidentMeshBounds(MeshRenderer renderer)
+        {
+            if (!IsActive || m_Disposed) return false;
+            if (!m_ResidentStateIndex.TryGetHandle(EntityId.ToULong(renderer.GetEntityId()),
+                    out RadialSceneResidentHandle handle)) return true;
+            int resident = handle.Slot;
+            if (resident <= 0 || resident >= m_RendererByResident.Length ||
+                !ReferenceEquals(m_RendererByResident[resident], renderer)) return false;
+            MeshFilter filter = renderer.GetComponent<MeshFilter>();
+            Mesh mesh = filter != null ? filter.sharedMesh : null;
+            if (mesh == null || !ReferenceEquals(mesh, m_MeshByResident[resident])) return false;
+            Bounds bounds = mesh.bounds;
+            if (m_UseRigidAnchor[resident] == 2f)
+            {
+                bounds.Encapsulate(new Vector3(0.5f, 0.5f, 0.5f));
+                bounds.Encapsulate(new Vector3(-0.5f, -0.5f, -0.5f));
+            }
+            m_LocalBoundsCenter[resident] = bounds.center;
+            m_LocalBoundsExtents[resident] = bounds.extents;
+            TransformBounds(bounds.center, bounds.extents, renderer.localToWorldMatrix,
+                out Vector3 center, out Vector3 extents);
+            SceneInstanceData instance = m_Instances[resident];
+            instance.Center = center;
+            instance.Extents = extents;
+            m_Instances[resident] = instance;
+            return m_ResidentStateIndex.MarkDirty(handle, RadialSceneResidentDirtyFlags.Bounds);
+        }
+
         /// <summary>
         /// TransformをBurst比較し、変更residentの変更属性だけをCPU/GPUへcommitします。
         /// </summary>
         public bool UpdateResidentData()
         {
+            using var profile = s_UpdateResidentDataMarker.Auto();
             if (!IsActive || m_Disposed || !m_Transforms.isCreated) return false;
             m_TransformChanged[0] = 0;
             JobHandle handle = new UpdateTransformsJob
@@ -49,6 +79,23 @@ namespace Omni.BatchRendering
                 return false;
             }
 
+            return UploadDirtyResidentData();
+        }
+
+        /// <summary>
+        /// Logical変更通知で特定済みのresidentだけを再評価し、描画直前にcommitします。
+        /// Native Transform全件比較は通常のTickへ残します。
+        /// </summary>
+        internal bool UpdatePendingLogicalResidentData()
+        {
+            using var profile = s_UpdateResidentDataMarker.Auto();
+            if (!IsActive || m_Disposed || !m_Transforms.isCreated) return false;
+            if (!UpdateResidents(false)) return false;
+            return UploadDirtyResidentData();
+        }
+
+        private bool UploadDirtyResidentData()
+        {
             if (m_ResidentStateIndex.DrainDirty(m_DirtyResidentScratch) == 0)
             {
                 return false;
@@ -167,7 +214,7 @@ namespace Omni.BatchRendering
                 return true;
             }
 
-            bool logicalPoseChanged = false;
+            m_LogicalPoseChangedResidentScratch.Clear();
             foreach (int residentIndex in m_DirtyResidents)
             {
                 m_PoseResolutionCount++;
@@ -212,7 +259,21 @@ namespace Omni.BatchRendering
                 // 絶対座標をfloatへ丸める前の正本です。従来の原点基準DrawTransformが
                 // 同じfloat値に丸められた場合でも、この姿勢を基にcamera相対値を更新します。
                 m_LogicalPoseByResident[residentIndex] = pose;
-                logicalPoseChanged = true;
+                m_LogicalPoseChangedResidentScratch.Add(residentIndex);
+
+                if (m_DirtyDependencyResidents.Remove(residentIndex) && pose.PrecisionGuaranteed)
+                {
+                    if (!m_ResidentStateIndex.TryGetHandleBySlot(residentIndex,
+                            out RadialSceneResidentHandle dependencyHandle))
+                    {
+                        EnterFatalFault("Hierarchy dependency lost its current resident Handle.", residentIndex);
+                        m_DirtyResidents.Clear();
+                        return false;
+                    }
+
+                    RemoveDependencies(dependencyHandle);
+                    RegisterDependencies(renderer.transform, dependencyHandle);
+                }
 
                 if (!Omni.Rendering.Radial.DrawTransform.TryCreate(
                         Omni.Logical.Position3.Zero, in pose, out Omni.Rendering.Radial.DrawTransform radial))
@@ -251,10 +312,9 @@ namespace Omni.BatchRendering
             }
 
             m_DirtyResidents.Clear();
-            if (logicalPoseChanged)
+            if (m_LogicalPoseChangedResidentScratch.Count > 0)
             {
-                InvalidateCameraRelativeTransformData();
-                if (!RefreshActiveCameraRelativeTransformData())
+                if (!RefreshActiveCameraRelativeTransformData(m_LogicalPoseChangedResidentScratch))
                 {
                     return false;
                 }
@@ -385,21 +445,38 @@ namespace Omni.BatchRendering
             }
         }
 
-        private void OnHierarchyChanged()
+        private void OnHierarchyChanged(Omni.Logical.Transform changed)
         {
-            if (m_Disposed)
+            if (m_Disposed || changed == null)
             {
                 return;
             }
 
-            foreach (Resident resident in m_Residents)
+            Transform branch = changed.transform;
+            bool affected = false;
+            for (int resident = 1; resident < m_RendererByResident.Length; resident++)
             {
-                if (m_ResidentStateIndex.TryGetHandleBySlot(
-                        resident.Handle.Slot,
-                        out RadialSceneResidentHandle current) &&
-                    current == resident.Handle)
+                MeshRenderer renderer = m_RendererByResident[resident];
+                if (renderer == null || !renderer.transform.IsChildOf(branch))
                 {
-                    m_DirtyResidents.Add(resident.ResidentIndex);
+                    continue;
+                }
+
+                // NativeからLogicalへ分類が変わる場合は、bindingの正規の再検証が必要です。
+                // 新しいLODの別枝には既存residentがないため、この経路は通りません。
+                if (m_PreciseRendererByResident[resident] == null)
+                {
+                    RadialSceneBatchRendererService.RequestRebuild(
+                        RadialSceneBatchRebuildReason.HierarchyClassificationChanged);
+                    continue;
+                }
+
+                if (m_ResidentStateIndex.TryGetHandleBySlot(
+                        resident, out RadialSceneResidentHandle current))
+                {
+                    m_DirtyResidents.Add(current.Slot);
+                    m_DirtyDependencyResidents.Add(current.Slot);
+                    affected = true;
                 }
                 else
                 {
@@ -407,7 +484,7 @@ namespace Omni.BatchRendering
                 }
             }
 
-            if (m_Residents.Count > 0)
+            if (affected)
             {
                 RadialSceneBatchRendererService.RequestResidentDataUpdate();
             }
@@ -509,11 +586,13 @@ namespace Omni.BatchRendering
         }
 
         /// <summary>
-        /// すでに公開中のcamera slotを、Logical resident変更後に同期します。
-        /// 次のbeginCameraRenderingを待たず、対象移動直後にも前フレームの位置を残しません。
+        /// 公開中cameraのうち直前の世代と一致するものは、変更対象だけを同期します。
+        /// 世代が古いcameraは全更新し、次のbeginCameraRenderingを待たず位置を反映します。
         /// </summary>
-        private bool RefreshActiveCameraRelativeTransformData()
+        private bool RefreshActiveCameraRelativeTransformData(List<int> changedResidents)
         {
+            int previousVersion = m_LogicalPoseVersion;
+            InvalidateCameraRelativeTransformData();
             for (int slot = 1; slot < m_CameraRelativeTransformModes.Length; slot++)
             {
                 if (System.Threading.Volatile.Read(
@@ -522,7 +601,18 @@ namespace Omni.BatchRendering
                     continue;
                 }
 
-                switch (m_CameraRelativeTransformModes[slot])
+                RadialCameraRelativeTransformMode mode = m_CameraRelativeTransformModes[slot];
+                if (mode != RadialCameraRelativeTransformMode.None &&
+                    m_CameraRelativeTransformVersions[slot] == previousVersion)
+                {
+                    if (!TryUploadChangedCameraTransforms(slot, changedResidents, mode))
+                    {
+                        return false;
+                    }
+                    continue;
+                }
+
+                switch (mode)
                 {
                     case RadialCameraRelativeTransformMode.CameraRelative:
                         if (!TryUploadCameraRelativeTransforms(
@@ -546,24 +636,59 @@ namespace Omni.BatchRendering
             return true;
         }
 
+        /// <summary>位置原点が同じ公開済みcameraへ、追加/変更したLogical対象だけを送ります。</summary>
+        private bool TryUploadChangedCameraTransforms(int cameraPacketSlot, List<int> changedResidents,
+            RadialCameraRelativeTransformMode mode)
+        {
+            using var profile = s_CameraRelativeUploadMarker.Auto();
+            m_CameraRelativeUploadResidentScratch.Clear();
+            for (int index = 0; index < changedResidents.Count; index++)
+            {
+                int resident = changedResidents[index];
+                if (resident <= 0 || resident >= m_Layout.InstanceCapacity)
+                {
+                    return false;
+                }
+                // Native対象・削除済みslotはLogical用領域を参照しません。
+                if (m_UseRadialTransform[resident] <= 0f)
+                {
+                    continue;
+                }
+                if (mode == RadialCameraRelativeTransformMode.CameraRelative)
+                {
+                    if (!TryWriteCameraRelativePosition(cameraPacketSlot, resident,
+                            in m_CameraPacketLogicalCenters[cameraPacketSlot]))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    int destination = checked(cameraPacketSlot * m_Layout.InstanceCapacity + resident);
+                    m_CameraRelativeTransformRelative[destination] = m_RadialTransformRelative[resident];
+                    m_CameraRelativeTransformExponents[destination] = m_RadialTransformExponents[resident];
+                }
+                m_CameraRelativeUploadResidentScratch.Add(resident);
+            }
+            UploadCameraRelativeTransformRanges(cameraPacketSlot);
+            m_CameraRelativeTransformVersions[cameraPacketSlot] = m_LogicalPoseVersion;
+            return true;
+        }
+
         private bool TryUploadCameraRelativeTransforms(
             int cameraPacketSlot,
             in Omni.Logical.Position3 logicalCenter)
         {
+            using var profile = s_CameraRelativeUploadMarker.Auto();
             m_CameraRelativeUploadResidentScratch.Clear();
             foreach (Resident resident in m_Residents)
             {
                 int residentIndex = resident.ResidentIndex;
-                if (residentIndex <= 0 || residentIndex >= m_LogicalPoseByResident.Length ||
-                    !Omni.Rendering.Radial.DrawTransform.TryCreate(
-                        logicalCenter,
-                        in m_LogicalPoseByResident[residentIndex],
-                        out Omni.Rendering.Radial.DrawTransform radial))
+                if (!TryWriteCameraRelativePosition(cameraPacketSlot, residentIndex, in logicalCenter))
                 {
                     return false;
                 }
 
-                WriteCameraRelativeTransform(cameraPacketSlot, residentIndex, in radial);
                 m_CameraRelativeUploadResidentScratch.Add(residentIndex);
             }
 
@@ -572,6 +697,28 @@ namespace Omni.BatchRendering
             m_CameraRelativeTransformVersions[cameraPacketSlot] = m_LogicalPoseVersion;
             m_CameraRelativeTransformModes[cameraPacketSlot] =
                 RadialCameraRelativeTransformMode.CameraRelative;
+            return true;
+        }
+
+        /// <summary>全更新と差分更新で、同じLogical減算後の位置符号化を使用します。</summary>
+        private bool TryWriteCameraRelativePosition(int cameraPacketSlot, int residentIndex,
+            in Omni.Logical.Position3 logicalCenter)
+        {
+            if (residentIndex <= 0 || residentIndex >= m_LogicalPoseByResident.Length ||
+                !m_LogicalPoseByResident[residentIndex].TryGetRelative(logicalCenter,
+                    out Omni.Logical.Vector3 relative) ||
+                !Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(relative,
+                    out Vector3 mantissa, out float exponent))
+            {
+                return false;
+            }
+            // 基底・法線の検証済み指数を保持し、位置成分だけをcamera原点へ変換します。
+            int destination = checked(cameraPacketSlot * m_Layout.InstanceCapacity + residentIndex);
+            Vector4 exponents = m_RadialTransformExponents[residentIndex];
+            exponents.x = exponent;
+            m_CameraRelativeTransformRelative[destination] =
+                new Vector4(mantissa.x, mantissa.y, mantissa.z, 0f);
+            m_CameraRelativeTransformExponents[destination] = exponents;
             return true;
         }
 
@@ -909,9 +1056,11 @@ namespace Omni.BatchRendering
             foreach (var id in m_MeshIds.Values) m_Group?.UnregisterMesh(id);
             m_MaterialIds.Clear(); m_MeshIds.Clear();
             m_Group?.Dispose(); m_Group = null;
+            this.m_RuntimeMaterialCache?.Dispose(); this.m_RuntimeMaterialCache = null;
             m_Buffer?.Dispose(); m_Buffer = null;
             if (m_CameraPacketUpload.IsCreated) m_CameraPacketUpload.Dispose();
             m_CameraBatchIds = Array.Empty<BatchID>();
+            System.Threading.Volatile.Write(ref m_CurrentRenderingCameraPacketSlot, 0);
             m_CameraPacketSlots.Clear();
             Array.Clear(m_CameraPacketSlotViewIds, 0, m_CameraPacketSlotViewIds.Length);
             Array.Clear(m_CameraPacketSlotCameras, 0, m_CameraPacketSlotCameras.Length);
@@ -952,6 +1101,8 @@ namespace Omni.BatchRendering
             m_Residents.Clear();
             m_Dependents.Clear();
             m_DirtyResidents.Clear();
+            m_DirtyDependencyResidents.Clear();
+            m_LogicalPoseChangedResidentScratch.Clear();
             m_DrawReferences.Clear();
             m_RendererByResident = Array.Empty<MeshRenderer>();
             m_MeshByResident = Array.Empty<Mesh>();

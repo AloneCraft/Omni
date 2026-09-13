@@ -51,6 +51,13 @@ namespace Omni.BatchRendering
     /// <summary>通常Scene内のMeshRendererを所有するScene専用BRG backendです。</summary>
     internal sealed unsafe partial class RadialSceneBatchBackend : IDisposable
     {
+        // 動的LODが誘発した描画コストも、地形の更新時間と分けて実測します。
+        private static readonly Unity.Profiling.ProfilerMarker s_MembershipPatchMarker = new("Omni.BRG.MembershipPatch");
+        private static readonly Unity.Profiling.ProfilerMarker s_BuildRecordsMarker = new("Omni.BRG.BuildRecords");
+        private static readonly Unity.Profiling.ProfilerMarker s_UpdateResidentDataMarker = new("Omni.BRG.UpdateResidentData");
+        private static readonly Unity.Profiling.ProfilerMarker s_CameraRelativeUploadMarker = new("Omni.BRG.CameraRelativeUpload");
+        private static readonly Comparison<DrawReferenceBuildRecord>
+            s_DrawReferenceComparison = CompareDrawReferences;
         private readonly List<RendererOwnership> m_Ownership = new();
         private readonly List<Resident> m_Residents = new();
         private readonly Dictionary<ulong, List<RadialSceneResidentHandle>>
@@ -58,6 +65,31 @@ namespace Omni.BatchRendering
         private readonly List<PendingRendererOwnership> m_PendingOwnership = new();
         private readonly List<RadialSceneBatchVisibilityRelay> m_VisibilityRelays = new();
         private readonly List<DrawReferenceBuildRecord> m_DrawReferences = new();
+        // LODの既知差分は毎フレームではないものの、数千resident分の一時配列を都度GCへ
+        // 渡さないようbackend寿命で再利用します。内容は各処理境界で必ずClearします。
+        private readonly HashSet<ulong> m_KnownPatchRemovalEntityIds = new();
+        private readonly HashSet<int> m_KnownPatchRemovalSlots = new();
+        private readonly List<RadialSceneResidentHandle> m_KnownPatchRemovals = new();
+        private readonly HashSet<ulong> m_KnownPatchAdditionEntityIds = new();
+        private readonly List<MeshRenderer> m_KnownPatchAdditionCandidates = new();
+        private readonly HashSet<ulong> m_KnownPatchRebindEntityIds = new();
+        private readonly HashSet<int> m_KnownPatchRebindSlots = new();
+        private readonly List<MeshRenderer> m_KnownPatchRebindCandidates = new();
+        private readonly List<InstanceBuildRecord> m_KnownPatchInstances = new();
+        private readonly List<InstanceBuildRecord> m_KnownPatchRebindInstances = new();
+        private readonly List<DrawReferenceBuildRecord> m_KnownPatchReferences = new();
+        private readonly List<int> m_KnownPatchAddedSlots = new();
+        private readonly HashSet<MeshRenderer> m_BuildRendererSeen = new();
+        private readonly Dictionary<Material, Material> m_BuildManifestMaterials = new();
+        private readonly List<Material> m_BuildMaterials = new(4);
+        private readonly List<Material> m_BuildSidecars = new(4);
+        private readonly List<SceneBatchData> m_BatchBuildScratch = new();
+        private readonly List<int> m_BatchInstanceIdBuildScratch = new();
+        private readonly HashSet<Mesh> m_PruneUsedMeshes = new();
+        private readonly HashSet<Material> m_PruneUsedMaterials = new();
+        private readonly List<Mesh> m_PruneUnusedMeshes = new();
+        private readonly List<Material> m_PruneUnusedMaterials = new();
+        private readonly List<ulong> m_EmptyDependencyScratch = new();
         private readonly Dictionary<Mesh, BatchMeshID> m_MeshIds = new();
         private readonly Dictionary<Material, BatchMaterialID> m_MaterialIds = new();
         private readonly RadialSceneResidentStateIndex m_ResidentStateIndex;
@@ -67,6 +99,8 @@ namespace Omni.BatchRendering
         private readonly List<int> m_UploadResidentScratch = new();
         private readonly List<int> m_BasisUploadResidentScratch = new();
         private readonly List<int> m_CameraRelativeUploadResidentScratch = new();
+        // float符号化が同じでも、Logical正本が変わった対象をcamera相対位置へ反映します。
+        private readonly List<int> m_LogicalPoseChangedResidentScratch = new();
 
         private BatchRendererGroup m_Group;
         private BatchID m_BatchId;
@@ -85,6 +119,9 @@ namespace Omni.BatchRendering
         private readonly RadialCameraRelativeTransformMode[] m_CameraRelativeTransformModes =
             new RadialCameraRelativeTransformMode[RadialSceneBatchGpuLayout.CameraPacketCapacity];
         private BatchID[] m_CameraBatchIds = Array.Empty<BatchID>();
+        // URPのLight culling viewには親Cameraのview IDが渡らないため、
+        // beginCameraRenderingで最後に公開したcamera packet slotを別途保持します。
+        private int m_CurrentRenderingCameraPacketSlot;
         private NativeArray<Vector4> m_CameraPacketUpload;
         private int m_CameraPacketOverflowCount;
         private bool m_CameraRelativeTransferFailureLogged;
@@ -126,6 +163,8 @@ namespace Omni.BatchRendering
         private NativeArray<byte> m_StaticFlags;
         private NativeArray<int> m_TransformResidentIndices;
         private HashSet<int> m_DirtyResidents = new();
+        // 親替え後の再解決時に、旧Logical親への依存を新しい親へ付け替えます。
+        private readonly HashSet<int> m_DirtyDependencyResidents = new();
         private MeshRenderer[] m_RendererByResident = Array.Empty<MeshRenderer>();
         private Mesh[] m_MeshByResident = Array.Empty<Mesh>();
         private MeshRenderer[] m_PreciseRendererByResident = Array.Empty<MeshRenderer>();
@@ -149,6 +188,9 @@ namespace Omni.BatchRendering
         private int m_RecoverableCullingRejectionCount;
         private int m_State = (int)RadialBatchBackendState.Disabled;
         private int m_CullingInvocationCount;
+        private int m_LightCullingInvocationCount;
+        private int m_LastLightCameraPacketSlot;
+        private int m_LastLightBatchId;
         private int m_LastVisibleCount;
         private int m_LastCommandCount;
         private int m_LastCullingViewType;
@@ -266,6 +308,12 @@ namespace Omni.BatchRendering
 
         internal int CullingInvocationCount =>
             Volatile.Read(ref m_CullingInvocationCount);
+        internal int LightCullingInvocationCount =>
+            Volatile.Read(ref m_LightCullingInvocationCount);
+        internal int LastLightCameraPacketSlot =>
+            Volatile.Read(ref m_LastLightCameraPacketSlot);
+        internal uint LastLightBatchId =>
+            unchecked((uint)Volatile.Read(ref m_LastLightBatchId));
         /// <summary>
         /// バックエンドを止めずに1回のview requestだけを空出力へ倒した回数です
         /// （failOpen中の不正なculling planesなど）。Fatal Faultとは独立したカウンタです。
@@ -772,6 +820,7 @@ namespace Omni.BatchRendering
                 Volatile.Write(
                     ref m_CameraPacketSlotViewIds[slot],
                     unchecked((long)cameraKey));
+                Volatile.Write(ref m_CurrentRenderingCameraPacketSlot, slot);
                 m_CameraRelativeTransferFailureLogged = false;
                 return true;
             }
@@ -789,6 +838,10 @@ namespace Omni.BatchRendering
                 ClearCameraRelativeTransformSlot(slot);
                 m_CameraPacketSlotCameras[slot] = null;
                 Volatile.Write(ref m_CameraPacketSlotViewIds[slot], 0L);
+                if (Volatile.Read(ref m_CurrentRenderingCameraPacketSlot) == slot)
+                {
+                    Volatile.Write(ref m_CurrentRenderingCameraPacketSlot, 0);
+                }
                 if (!m_CameraRelativeTransferFailureLogged)
                 {
                     m_CameraRelativeTransferFailureLogged = true;
@@ -844,6 +897,10 @@ namespace Omni.BatchRendering
                 m_CameraPacketSlots.Remove(unchecked((ulong)cameraKey));
                 ClearCameraRelativeTransformSlot(slot);
                 Volatile.Write(ref m_CameraPacketSlotViewIds[slot], 0L);
+                if (Volatile.Read(ref m_CurrentRenderingCameraPacketSlot) == slot)
+                {
+                    Volatile.Write(ref m_CurrentRenderingCameraPacketSlot, 0);
+                }
             }
         }
 
@@ -883,6 +940,42 @@ namespace Omni.BatchRendering
 
             // beginCameraRendering前、または未知のviewではslot 0のidentity packetへ
             // 安全に縮退します。通常のScene View描画は上のcamera-specific BatchIDを使います。
+            return m_BatchId;
+        }
+
+        private int ResolveCameraPacketSlot(EntityId viewId)
+        {
+            ulong cameraKey = EntityId.ToULong(viewId);
+            if (cameraKey == 0UL) return 0;
+            long expected = unchecked((long)cameraKey);
+            for (int slot = 1; slot < m_CameraPacketSlotViewIds.Length; slot++)
+            {
+                if (Volatile.Read(ref m_CameraPacketSlotViewIds[slot]) == expected)
+                {
+                    return slot;
+                }
+            }
+
+            return 0;
+        }
+
+        private BatchID ResolveCullingBatchId(
+            BatchCullingViewType viewType,
+            EntityId viewId,
+            out int packetSlot)
+        {
+            int directViewSlot = ResolveCameraPacketSlot(viewId);
+            packetSlot = ResolveCullingCameraPacketSlot(
+                viewType,
+                directViewSlot,
+                Volatile.Read(ref m_CurrentRenderingCameraPacketSlot),
+                m_CameraBatchIds.Length);
+            if (packetSlot > 0)
+            {
+                BatchID cameraBatchId = m_CameraBatchIds[packetSlot];
+                if (cameraBatchId != BatchID.Null) return cameraBatchId;
+            }
+
             return m_BatchId;
         }
 
