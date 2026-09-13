@@ -14,7 +14,7 @@ namespace Omni.EarthToMoon.Editor{
     /// <summary>既存Scene・Logical Root・参照を保ち、役割ごとのPrimitiveだけを差分更新します。</summary>
     internal static class EarthToMoonJourneyBuilder{
         private const string Folder=EarthToMoonBuilder.Folder;
-        private static Material s_White,s_Dark,s_Amber,s_Blue,s_Glass;
+        private static Material s_White,s_Dark,s_FoundationCyan,s_Amber,s_Blue,s_Glass;
         /// <summary>JourneyとLunarGateの章を定義へ同期し、未参照サブアセットをバックアップ後に除去します。</summary>
         public static string CleanTimelineSubAssets(){
             if(EditorApplication.isPlaying){throw new InvalidOperationException("再生中はTimelineを整理できません。");}
@@ -74,8 +74,20 @@ namespace Omni.EarthToMoon.Editor{
             foreach(string folder in new[]{"Timeline","Configuration"}){Directory.CreateDirectory(backup+"/"+folder);foreach(string file in Directory.GetFiles(Folder+"/"+folder)){File.Copy(file,backup+"/"+folder+"/"+Path.GetFileName(file));}}
             UnityEngine.SceneManagement.SceneManager.SetActiveScene(scene);
             s_White=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Materials/Ceramic.mat");s_Dark=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Materials/Graphite.mat");
+            s_FoundationCyan=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Materials/FoundationCyan.mat");
             s_Amber=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Materials/LunarAmber.mat");s_Blue=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Materials/SolarBlue.mat");
             if(s_White==null||s_White.shader==null){throw new InvalidOperationException("既存Radialマテリアルがありません。");}
+            if(s_FoundationCyan==null){
+                s_FoundationCyan=new Material(s_Dark){name="FoundationCyan"};
+                AssetDatabase.CreateAsset(s_FoundationCyan,Folder+"/Materials/FoundationCyan.mat");
+            }
+            s_FoundationCyan.shader=s_Dark.shader;
+            s_FoundationCyan.SetColor("_BaseColor",new Color(0f,0.8980392f,1f,1f));
+            s_FoundationCyan.SetFloat("_Smoothness",0.18f);
+            s_FoundationCyan.SetFloat("_Metallic",0f);
+            s_FoundationCyan.DisableKeyword("_NORMALMAP");
+            s_FoundationCyan.DisableKeyword("_EMISSION");
+            EditorUtility.SetDirty(s_FoundationCyan);
             s_Glass=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Materials/ObservationGlass.mat");if(s_Glass==null){s_Glass=new Material(s_White){name="ObservationGlass"};AssetDatabase.CreateAsset(s_Glass,Folder+"/Materials/ObservationGlass.mat");}
             s_Glass.SetFloat("_Surface",1);s_Glass.SetFloat("_SrcBlend",5);s_Glass.SetFloat("_DstBlend",10);s_Glass.SetFloat("_ZWrite",0);s_Glass.SetFloat("_Cull",0);
             s_Glass.SetColor("_BaseColor",new Color(0.2f,0.45f,0.55f,0.06f));s_Glass.SetFloat("_Smoothness",0);s_Glass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");s_Glass.SetOverrideTag("RenderType","Transparent");s_Glass.renderQueue=3000;s_Glass.SetShaderPassEnabled("ShadowCaster",false);s_Glass.SetShaderPassEnabled("DepthOnly",false);EditorUtility.SetDirty(s_Glass);
@@ -149,7 +161,7 @@ namespace Omni.EarthToMoon.Editor{
         private static void Beam(Transform p,string id,V a,V b,float width,Material m){var t=Part(p,id,(a+b)/2,new V(width,(b-a).magnitude,width),m);t.localRotation=Q.FromToRotation(V.up,b-a);}
         private static void Ground(Transform p){
             Land(p);
-            Part(p,"Foundation",new V(0,-10,0),new V(1200,20,1200),s_Dark);
+            Part(p,"Foundation",new V(0,-10,0),new V(1200,20,1200),s_FoundationCyan);
             Part(p,"PassengerFloor",new V(6,0.25f,-7),new V(5,0.5f,10),s_White);
             for(int i=0;i<8;i++){
                 double a=i*Math.PI/4;V foot=new V((float)Math.Cos(a)*550,0,(float)Math.Sin(a)*550);
