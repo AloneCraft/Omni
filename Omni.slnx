@@ -1,17 +1,19 @@
 ﻿<Solution>
   <Project Path="Omni.Manager.Tests.csproj" />
+  <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Omni.Galaxy.Tests.csproj" />
   <Project Path="Omni.Editor.csproj" />
   <Project Path="Omni.BatchRendering.Runtime.csproj" />
   <Project Path="Omni.Sequencer.Runtime.csproj" />
   <Project Path="Omni.Saturn.Core.csproj" />
+  <Project Path="Omni.PlanetSurface.Tests.csproj" />
   <Project Path="Radial.Runtime.csproj" />
   <Project Path="Omni.Converter.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
   <Project Path="Omni.Galaxy.Runtime.csproj" />
-  <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Omni.Manager.csproj" />
   <Project Path="Omni.Galaxy.Editor.csproj" />
+  <Project Path="Omni.PlanetSurface.Runtime.csproj" />
   <Project Path="Omni.Celestial.Core.Tests.csproj" />
   <Project Path="Omni.Celestial.Core.csproj" />
   <Project Path="Omni.Saturn.Tests.csproj" />
