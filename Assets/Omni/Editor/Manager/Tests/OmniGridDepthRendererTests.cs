@@ -172,5 +172,83 @@ namespace Omni.Editor.Manager.Tests
                 Application.logMessageReceived -= Observe;
             }
         }
+
+        /// <summary>
+        /// UB-015。キャッシュ再生が1 passも描けなかったフレームは、描くものがある限り
+        /// 同じRepaintで完全提出へ戻します。部分的にでも描けた場合は二重描画になるため戻しません。
+        /// </summary>
+        [Test]
+        public void ShouldResubmitAfterReplay()
+        {
+            {
+                // 再生できず、描くPrimitiveがあるとき（Scene開閉でGPU Meshだけが失われた場合）
+                Assert.That(OmniGridDepthRenderer.ShouldResubmitAfterReplay(
+                    OmniGridDepthReplayStatus.NotDrawn, 128, 0), Is.True);
+                Assert.That(OmniGridDepthRenderer.ShouldResubmitAfterReplay(
+                    OmniGridDepthReplayStatus.NotDrawn, 0, 12), Is.True);
+            }
+            {
+                // 再生できたとき（遮蔽passだけが落ちた場合も含む）は二重描画を避ける
+                Assert.That(OmniGridDepthRenderer.ShouldResubmitAfterReplay(
+                    OmniGridDepthReplayStatus.Drawn, 128, 12), Is.False);
+            }
+            {
+                // 描くものが無いフレームは、空Meshの再構築を毎フレーム繰り返さない
+                Assert.That(OmniGridDepthRenderer.ShouldResubmitAfterReplay(
+                    OmniGridDepthReplayStatus.NotDrawn, 0, 0), Is.False);
+            }
+        }
+
+        /// <summary>
+        /// UB-015。GPU側のScene View状態を解決できないときは、前フレームの描画結果を
+        /// 引き継がず必ず<see cref="OmniGridDepthReplayStatus.NotDrawn"/>を返します。
+        /// </summary>
+        [Test]
+        public void RenderCached()
+        {
+            {
+                //Scene Viewを解決できないときのテスト
+                Assert.That(
+                    OmniGridDepthRenderer.RenderCached(null, true),
+                    Is.EqualTo(OmniGridDepthReplayStatus.NotDrawn));
+            }
+        }
+
+        /// <summary>
+        /// UB-015。<see cref="OmniGridDepthRenderer.RenderCached"/>の結果を捨てると、
+        /// Scene開閉でGPU Meshだけが破棄されたときにグリッドが無言で消えます。
+        /// <para>
+        /// 挙動テストにしなかった理由: 再現には実Scene View Camera・GPU Mesh・Repaintが必要で、
+        /// EditModeから再構成すると検証対象より足場の方が壊れやすくなるためです。呼び出し側が
+        /// 戻り値を必ず判定へ渡すことだけをソース契約として固定します。
+        /// </para>
+        /// </summary>
+        [Test]
+        public void CachedGridReplayResultIsNotDiscarded()
+        {
+            string source = OmniTestContractResolver.ReadProductSource(
+                OmniTestContractResolver.SpatialBoundarySource, "OmniEditorSpatialBoundary");
+            Assert.That(
+                source.Contains("OmniGridDepthRenderer.ShouldResubmitAfterReplay(", StringComparison.Ordinal),
+                Is.True,
+                "キャッシュ再生の結果を再提出判定へ渡していません。");
+            // 呼び出しの直前が代入・比較・引数のいずれかであることを見ます。行の折り返し位置に
+            // 依存しないよう、行頭一致ではなく「戻り値が消費されているか」で判定します。
+            const string call = "OmniGridDepthRenderer.RenderCached(";
+            int index = source.IndexOf(call, StringComparison.Ordinal);
+            Assert.That(index, Is.GreaterThanOrEqualTo(0), "キャッシュ再生の呼び出しがありません。");
+            while (index >= 0)
+            {
+                string before = source.Substring(0, index).TrimEnd();
+                Assert.That(
+                    before.EndsWith("=", StringComparison.Ordinal) ||
+                        before.EndsWith("(", StringComparison.Ordinal) ||
+                        before.EndsWith(",", StringComparison.Ordinal) ||
+                        before.EndsWith("return", StringComparison.Ordinal),
+                    Is.True,
+                    "RenderCachedの戻り値を捨てています。描けなかったフレームで欠落します。");
+                index = source.IndexOf(call, index + call.Length, StringComparison.Ordinal);
+            }
+        }
     }
 }

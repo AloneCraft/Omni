@@ -1541,6 +1541,60 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// UB-016。軸ラベルがIMGUIへ縮退したフレームは、Primitiveとして残らない描画を含むため
+        /// 固定グリッドキャッシュへ「完全」として記録できません。記録するとキャッシュ再生時に
+        /// ラベルだけが消えます。
+        /// </summary>
+        [Test]
+        public void ShouldMarkGridCacheComplete()
+        {
+            {
+                //全てGPU経路で描けたフレームは完全として記録できるテスト
+                Assert.That(OmniEditorSpatialBoundary.ShouldMarkGridCacheComplete(
+                    useGpuGrid: true, hasCache: true, labelFellBackToImgui: false), Is.True);
+            }
+            {
+                //ラベルが1つでもIMGUIへ縮退したら完全として記録しないテスト
+                Assert.That(OmniEditorSpatialBoundary.ShouldMarkGridCacheComplete(
+                    useGpuGrid: true, hasCache: true, labelFellBackToImgui: true), Is.False);
+            }
+            {
+                //GPUグリッド自体を使っていない、またはキャッシュが無いときは記録しないテスト
+                Assert.That(OmniEditorSpatialBoundary.ShouldMarkGridCacheComplete(
+                    useGpuGrid: false, hasCache: true, labelFellBackToImgui: false), Is.False);
+                Assert.That(OmniEditorSpatialBoundary.ShouldMarkGridCacheComplete(
+                    useGpuGrid: true, hasCache: false, labelFellBackToImgui: false), Is.False);
+            }
+        }
+
+        /// <summary>
+        /// UB-016。<c>MarkComplete</c>の呼び出しが判定を経由せず直接条件式を書くと、
+        /// IMGUI縮退の考慮が抜けても気づけません。呼び出し側の契約を固定します。
+        /// </summary>
+        [Test]
+        public void MarkCompleteIsGuardedByReplayability()
+        {
+            string source = OmniTestContractResolver.ReadProductSource(
+                OmniTestContractResolver.SpatialBoundarySource, "OmniEditorSpatialBoundary");
+            int index = source.IndexOf("fixedGridCache.MarkComplete(", StringComparison.Ordinal);
+            Assert.That(index, Is.GreaterThanOrEqualTo(0), "MarkCompleteの呼び出しがありません。");
+            while (index >= 0)
+            {
+                // 直前の200文字以内に判定呼び出しがあることを求めます。
+                int windowStart = Math.Max(0, index - 200);
+                string window = source.Substring(windowStart, index - windowStart);
+                Assert.That(
+                    window.Contains("ShouldMarkGridCacheComplete(", StringComparison.Ordinal),
+                    Is.True,
+                    "MarkCompleteがShouldMarkGridCacheCompleteの判定を経由していません。");
+                index = source.IndexOf(
+                    "fixedGridCache.MarkComplete(",
+                    index + "fixedGridCache.MarkComplete(".Length,
+                    StringComparison.Ordinal);
+            }
+        }
+
         private static Omni.Logical.Scalar Scalar(string text)
         {
             Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True, text);

@@ -170,6 +170,23 @@ namespace Omni.Editor.Viewport
     }
 
     /// <summary>
+    /// <see cref="OmniGridDepthRenderer.RenderCached"/>が、前回提出したMeshを実際に描けたかです。
+    /// <para>
+    /// GPU側のMeshは<see cref="OmniGridDepthRenderer"/>が所有し、Scene開閉やShader資源の再解決で
+    /// 破棄されます。呼び出し側のCPUキャッシュはそれとは別の寿命を持つため、「CPUキャッシュは
+    /// 有効だがGPU Meshは空」という状態が起こり得ます。その場合に無言で欠落させないよう、
+    /// 再生できなかったことを呼び出し側へ返します。
+    /// </para>
+    /// </summary>
+    internal enum OmniGridDepthReplayStatus
+    {
+        /// <summary>1 passも描けませんでした。呼び出し側は手持ちのPrimitiveで再提出します。</summary>
+        NotDrawn,
+        /// <summary>キャッシュ済みMeshを描きました（遮蔽passだけが落ちた場合も含みます）。</summary>
+        Drawn,
+    }
+
+    /// <summary>
     /// <see cref="OmniGridDepthRenderer.Submit"/>の診断結果です。障害時にCPUの全Renderer遮蔽へ
     /// 戻さず、呼び出し側が非遮蔽表示と検証不合格を記録するために使います。
     /// </summary>
@@ -346,9 +363,15 @@ namespace Omni.Editor.Viewport
 
             ConfigureDepthTests(state);
             bool visibleDrawn = DrawImmediateMesh(state.Mesh, state.Material, 0);
+            // LastVisibleDrawnは「可視passを全て描けたか」なので、線Meshが空でglyphだけ描けた
+            // フレームではfalseになります。キャッシュ再生の二重描画判定には使えないため、
+            // 「1 passでも描けたか」を別に記録します。
+            bool anyPassDrawn = visibleDrawn;
             if (state.GlyphMesh.vertexCount > 0)
             {
-                visibleDrawn &= DrawImmediateMesh(state.GlyphMesh, state.GlyphMaterial, 0);
+                bool glyphDrawn = DrawImmediateMesh(state.GlyphMesh, state.GlyphMaterial, 0);
+                visibleDrawn &= glyphDrawn;
+                anyPassDrawn |= glyphDrawn;
             }
 
             bool occludedDrawn = !state.UseDepthOcclusion;
@@ -366,6 +389,7 @@ namespace Omni.Editor.Viewport
             state.CommandBuffer.Clear();
             state.LastVisibleDrawn = visibleDrawn;
             state.LastOccludedDrawn = occludedDrawn;
+            state.LastAnyPassDrawn = anyPassDrawn;
             state.LastImmediateResult = visibleDrawn && occludedDrawn;
             return state.LastImmediateResult;
         }
@@ -374,27 +398,59 @@ namespace Omni.Editor.Viewport
         /// 前回SubmitしたMeshを再利用して、現在のScene View Repaintだけを実行します。
         /// Primitive内容が変わらないアイドルフレームではMesh再構築とList走査を省略します。
         /// </summary>
-        internal static bool RenderCached(SceneView sceneView, bool requestDepthOcclusion)
+        /// <remarks>
+        /// GPU Meshの寿命は呼び出し側のCPUキャッシュと一致しません（Scene開閉の
+        /// <see cref="DisposeAll"/>やShader資源の再解決でMeshだけが失われます）。1 passも描けな
+        /// かったときは<see cref="OmniGridDepthReplayStatus.NotDrawn"/>を返すので、呼び出し側は
+        /// <see cref="ShouldResubmitAfterReplay"/>で判定して<see cref="Submit"/>へ戻してください。
+        /// </remarks>
+        internal static OmniGridDepthReplayStatus RenderCached(
+            SceneView sceneView, bool requestDepthOcclusion)
         {
             if (sceneView == null || sceneView.camera == null ||
                 !States.TryGetValue(sceneView.camera.GetEntityId(), out PerSceneViewState state) ||
                 state.SceneView != sceneView)
             {
-                return false;
+                return OmniGridDepthReplayStatus.NotDrawn;
             }
 
             if (!state.TryEnsureResources(out _))
             {
                 ResolveSubmission(state, ResolveDepthAvailability(
                     requestDepthOcclusion, sceneView.camera, resourcesAvailable: false));
-                return false;
+                return OmniGridDepthReplayStatus.NotDrawn;
             }
 
             OmniGridDepthAvailability availability = ResolveDepthAvailability(
                 requestDepthOcclusion, sceneView.camera, resourcesAvailable: true);
             OmniGridDepthSubmissionResult submission = ResolveSubmission(state, availability);
             state.HasPendingFrame = state.Mesh.vertexCount > 0 || state.GlyphMesh.vertexCount > 0;
-            return RenderImmediate(sceneView, in submission);
+            if (!state.HasPendingFrame)
+            {
+                // Mesh再生成直後は頂点が無く、RenderImmediateはLastVisibleDrawnを更新しません。
+                // 前フレームの値を成功と読み違えないよう、ここで再生不能を確定させます。
+                return OmniGridDepthReplayStatus.NotDrawn;
+            }
+
+            RenderImmediate(sceneView, in submission);
+            return state.LastAnyPassDrawn
+                ? OmniGridDepthReplayStatus.Drawn
+                : OmniGridDepthReplayStatus.NotDrawn;
+        }
+
+        /// <summary>
+        /// キャッシュ再生の結果と、呼び出し側が持っているPrimitive数から、同じRepaintで
+        /// <see cref="Submit"/>へ戻すべきかを判定します。
+        /// </summary>
+        /// <remarks>
+        /// 描くものが無いフレームまで再提出すると、空Meshの再構築を毎フレーム繰り返すため、
+        /// 「描けなかった」かつ「描くものがある」ときだけ再提出します。部分的にでも描けた
+        /// （<see cref="OmniGridDepthReplayStatus.Drawn"/>）場合は、二重描画になるので戻しません。
+        /// </remarks>
+        internal static bool ShouldResubmitAfterReplay(
+            OmniGridDepthReplayStatus status, int lineCount, int quadCount)
+        {
+            return status != OmniGridDepthReplayStatus.Drawn && (lineCount > 0 || quadCount > 0);
         }
 
         internal static bool TryGetLastMeshDiagnosticsForTesting(
@@ -860,6 +916,7 @@ namespace Omni.Editor.Viewport
             internal bool DepthUnavailableLogged;
             internal bool LastVisibleDrawn;
             internal bool LastOccludedDrawn;
+            internal bool LastAnyPassDrawn;
             internal bool LastImmediateResult;
 
             internal PerSceneViewState(SceneView sceneView)

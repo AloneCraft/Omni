@@ -151,6 +151,24 @@ namespace Omni.Editor.Viewport
         private static int s_LastFrameGpuGridLineCount;
         private static int s_LastFrameGpuGridQuadCount;
         private static bool s_LastFrameFixedGridCacheHit;
+        /// <summary>
+        /// 直近のRepaintで確定した軸ラベルの矩形数です。GPU glyph化に失敗してIMGUIへ縮退した
+        /// 場合でも増えるため、<c>s_LastFrameGpuGridQuadCount</c>と比べるとラベルが
+        /// 「生成されているがGPU経路に乗っていない」状態を外から区別できます。
+        /// </summary>
+        private static int s_LastFrameLabelRectCount;
+        /// <summary>
+        /// このRepaintで、軸ラベルの少なくとも1つがIMGUI（<c>GUI.Label</c>）へ縮退したかです。
+        /// IMGUIの描画は即時実行でPrimitiveとして残らないため、固定グリッドキャッシュでは
+        /// 再生できません。再生できないフレームを「完全」と記録すると、次以降のキャッシュ再生で
+        /// ラベルだけが消えます（UB-016）。
+        /// </summary>
+        private static bool s_GridLabelFellBackToImgui;
+        /// <summary>
+        /// キャッシュ再生が1 passも描けず、同じRepaintで完全提出へ戻した回数です。
+        /// 復旧が1フレームで終わるため、外から観測できるようにここへ積算します。
+        /// </summary>
+        private static int s_GridReplayResubmitCount;
         private static Camera s_GpuGridCamera;
         private static Rect s_GpuGridRect;
         private static Matrix4x4 s_GpuGridProjection;
@@ -676,6 +694,7 @@ namespace Omni.Editor.Viewport
             {
                 GpuGridLines.Clear();
                 GpuGridQuads.Clear();
+                s_GridLabelFellBackToImgui = false;
                 s_GpuGridCamera = sceneView.camera;
                 s_GpuGridRect = guiRect;
                 // TryCreateGpuClipVertexはこの行列をz/wにしか使わないため(x/yはGUI座標の
@@ -756,7 +775,8 @@ namespace Omni.Editor.Viewport
                             DrawBoundaryCubeEdges(
                                 sceneView, state, radial, curve, in radialCameraPosition);
                         }
-                        if (s_UseGpuGrid && fixedGridCache != null)
+                        if (ShouldMarkGridCacheComplete(
+                                s_UseGpuGrid, fixedGridCache != null, s_GridLabelFellBackToImgui))
                         {
                             fixedGridCache.MarkComplete(
                                 sceneView, state, mode, radial, in radialCameraPosition,
@@ -773,13 +793,31 @@ namespace Omni.Editor.Viewport
                 {
                     s_LastFrameGpuGridLineCount = GpuGridLines.Count;
                     s_LastFrameGpuGridQuadCount = GpuGridQuads.Count;
+                    s_LastFrameLabelRectCount = LabelRects.Count;
                     s_LastFrameFixedGridCacheHit = completeGridCached;
                     using var gridGpuScope = OmniPerformanceMarkers.SceneViewGridGpu.Auto();
+                    bool resubmit = !completeGridCached;
                     if (completeGridCached)
                     {
-                        OmniGridDepthRenderer.RenderCached(sceneView, true);
+                        // GPU Meshの寿命はこのCPUキャッシュと一致しません。Scene開閉の
+                        // OmniGridDepthRenderer.DisposeAllでMeshだけが破棄されると、キャッシュが
+                        // 有効なまま1 passも描けないRepaintが生まれます（別Sceneを開いた直後に
+                        // 実測、UB-015）。再生用のPrimitiveは既にGpuGridLines/GpuGridQuadsへ
+                        // 展開済みなので、描けなかったときは同じRepaintで完全提出へ戻します。
+                        OmniGridDepthReplayStatus replay =
+                            OmniGridDepthRenderer.RenderCached(sceneView, true);
+                        resubmit = OmniGridDepthRenderer.ShouldResubmitAfterReplay(
+                            replay, GpuGridLines.Count, GpuGridQuads.Count);
+                        s_LastFrameFixedGridCacheHit = !resubmit;
+                        if (resubmit)
+                        {
+                            // 復旧が1フレームで終わるため、次のRepaintまでに外からの観測が
+                            // 間に合いません。発生したこと自体を数えて診断から読めるようにします。
+                            s_GridReplayResubmitCount++;
+                        }
                     }
-                    else
+
+                    if (resubmit)
                     {
                         OmniGridDepthSubmissionResult submission = OmniGridDepthRenderer.Submit(
                             sceneView, new OmniGridDepthFrame(
@@ -2255,6 +2293,40 @@ namespace Omni.Editor.Viewport
             fixedGridCacheHit = s_LastFrameFixedGridCacheHit;
         }
 
+        /// <summary>直近のRepaintで確定した軸ラベルの矩形数です。</summary>
+        internal static int LastFrameLabelRectCountForTesting => s_LastFrameLabelRectCount;
+
+        /// <summary>
+        /// GPU glyph化に使うフォントの解決状態です。ラベルがIMGUIへ縮退する原因を、
+        /// 投影失敗と区別して外から読めるようにします。
+        /// </summary>
+        internal static void GetGridFontDiagnosticsForTesting(
+            out string fontName, out bool hasTexture, out int fontSize, out string digitMetrics)
+        {
+            fontName = s_GpuGridFont != null ? s_GpuGridFont.name : "<null>";
+            hasTexture = s_GpuGridFontTexture != null;
+            fontSize = s_GpuGridFontSize;
+            digitMetrics = "<none>";
+            if (s_GpuGridFont != null &&
+                s_GpuGridFont.GetCharacterInfo('0', out CharacterInfo zero, s_GpuGridFontSize, FontStyle.Normal) &&
+                s_GpuGridFont.GetCharacterInfo('-', out CharacterInfo minus, s_GpuGridFontSize, FontStyle.Normal))
+            {
+                digitMetrics =
+                    $"0[adv={zero.advance},gw={zero.glyphWidth},gh={zero.glyphHeight}," +
+                    $"x={zero.minX}..{zero.maxX},y={zero.minY}..{zero.maxY}] " +
+                    $"-[adv={minus.advance},gw={minus.glyphWidth},gh={minus.glyphHeight}," +
+                    $"x={minus.minX}..{minus.maxX},y={minus.minY}..{minus.maxY}]";
+            }
+        }
+
+        /// <summary>キャッシュ再生失敗からの復旧回数です。0なら一度も失敗していません。</summary>
+        internal static int GridReplayResubmitCountForTesting => s_GridReplayResubmitCount;
+
+        internal static void ResetGridReplayResubmitCountForTesting()
+        {
+            s_GridReplayResubmitCount = 0;
+        }
+
         private static Material GetBoundaryFaceMaterial()
         {
             if (s_BoundaryFaceMaterial != null)
@@ -3569,6 +3641,11 @@ namespace Omni.Editor.Viewport
             GUIStyle style = EditorStyles.miniLabel;
             Font font = style != null ? style.font : null;
             int fontSize = style != null && style.fontSize > 0 ? style.fontSize : 12;
+            // 組み込みGUIStyleのfontはnullで、実描画ではskinのフォントが使われます。ここで
+            // GUI.skin.fontまで辿ればGPU glyph経路は動き出しますが、その経路は今まで一度も
+            // 実行されておらず、字送りとアウトラインが破綻します（UB-016の調査記録参照）。
+            // 完成するまでは解決しないままにし、ラベルはIMGUIで描きます。キャッシュ側は
+            // IMGUIへ縮退したフレームを「完全」と記録しないので、欠落は生じません。
             if (font == null)
             {
                 s_GpuGridFont = null;
@@ -3596,6 +3673,20 @@ namespace Omni.Editor.Viewport
             {
                 s_GpuGridFontTexture = fontMaterial.mainTexture;
             }
+        }
+
+        /// <summary>
+        /// このRepaintの内容を固定グリッドキャッシュへ「完全」として記録してよいかを返します。
+        /// </summary>
+        /// <remarks>
+        /// 軸ラベルがIMGUI（<c>GUI.Label</c>）へ縮退したフレームは、Primitiveとして残らない
+        /// 描画を含みます。これを完全と記録すると、以後のキャッシュ再生でラベルだけが消えます
+        /// （UB-016）。キャッシュが再生できる内容だけを完全と認めます。
+        /// </remarks>
+        internal static bool ShouldMarkGridCacheComplete(
+            bool useGpuGrid, bool hasCache, bool labelFellBackToImgui)
+        {
+            return useGpuGrid && hasCache && !labelFellBackToImgui;
         }
 
         private static bool TryBuildGpuLabelGlyphs(
@@ -3709,6 +3800,9 @@ namespace Omni.Editor.Viewport
                 return;
             }
 
+            // GPU glyph化に失敗したので、この行はIMGUIで描きます。キャッシュ再生では
+            // 再実行されないため、このフレームを完全キャッシュとして記録させません。
+            s_GridLabelFellBackToImgui = true;
             Color previous = s_MeterLabelStyle.normal.textColor;
             // glyph生成に失敗した場合は欠落を作らず、GUIを可視側へ倒します。
             Color visibleColor = s_UseGpuGrid ? color : GetOverlayColor(color, IsOccluded(labelRect.center, depth));
