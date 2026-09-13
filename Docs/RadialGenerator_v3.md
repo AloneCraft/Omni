@@ -255,7 +255,7 @@ Assets/Omni/Runtime/Sharders/
 | 差分テスト | 両方 | 旧正規表現方式のゴールデンと突き合わせ。意図した差分だけを許可リストに理由つきで列挙 |
 | 上流契約テスト | Unity EditMode | インストール済みパッケージに対する主張。関数の **arity**、ガードマクロ、ShaderGraph の呼び出し経路 |
 | 結果表テスト | Unity EditMode | 「シェーダー → 注入パス数」の期待値。上流が経路を変えると必ず落ちる |
-| コンパイル検証 | Unity | `Tools/Omni/Check Generated Shader Errors` |
+| コンパイル検証 | Unity | `.\Tools\Invoke-OmniOpenEditorCommand.ps1 -Command check-generated-shader-errors` |
 
 ゴールデンは `Assets/Omni/Editor/Manager/Tests/Goldens/` にあります。
 **旧方式のコードは削除済みなので、これが移行前の挙動を示す唯一の記録です。**

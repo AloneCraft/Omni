@@ -707,30 +707,36 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void StableResidentCacheDebugMenu_DefaultsOnAndUsesCommitRepaint()
+        public void StableResidentCache_ProductDefaultStaysEnabledAndDiagnosticsRemainAutomatable()
         {
-            string source = File.ReadAllText(
+            string batchServiceSource = File.ReadAllText(
+                "Assets/Omni/Runtime/BatchRendering/" +
+                "RadialSceneBatchRendererService.cs");
+            string renderSystemSource = File.ReadAllText(
+                "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs");
+            string diagnosticsSource = File.ReadAllText(
                 "Assets/Omni/Editor/BatchRendering/" +
-                "RadialSceneResidentCacheDebugMenu.cs");
+                "RadialSceneResidentCacheDiagnostics.cs");
 
             StringAssert.Contains(
-                "Omni/Debug/Stable Resident Cache (Incremental)",
-                source);
+                "s_StableResidentCacheEnabledForDebug = true",
+                batchServiceSource,
+                "Stable Resident Cacheの製品既定値は有効です。");
             StringAssert.Contains(
-                "EditorPrefs.GetBool(PreferenceKey, true)",
-                source,
-                "未設定時はStable Resident Cacheを有効にします。");
+                "s_PreciseBasisResidentCacheEnabledForDebug = true",
+                renderSystemSource,
+                "Precise Basis Resident Cacheの製品既定値は有効です。");
             StringAssert.Contains(
-                "SetStableResidentCacheEnabledForDebug(enabled)",
-                source);
+                "ReportPreciseBasisResidentState()",
+                diagnosticsSource);
             StringAssert.Contains(
-                "RequestResidentDataUpdate()",
-                source,
-                "Backend置換後の単発commitからRepaintします。");
+                "SetPreciseBasisResidentState(bool enabled)",
+                diagnosticsSource);
             StringAssert.DoesNotContain(
-                "SceneView.RepaintAll()",
-                source,
-                "メニュークリック直後とcommit後の二重Repaintを禁止します。");
+                "EditorPrefs",
+                diagnosticsSource,
+                "販売版の挙動をローカルEditorPrefsで変更しません。");
+            StringAssert.DoesNotContain("[MenuItem", diagnosticsSource);
         }
 
         [Test]

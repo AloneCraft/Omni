@@ -710,12 +710,6 @@ namespace Omni.Editor
             }
         }
 
-        [MenuItem("Omni/Tests/Build Galaxy Bisection Scenes")]
-        private static void BuildAllFromMenu()
-        {
-            Debug.Log("[Omni] " + BuildAll());
-        }
-
         private static void ProcessPendingRequest()
         {
             if (s_Building)

@@ -668,7 +668,7 @@ namespace Omni.BatchRendering
             RequestResidentDataUpdate();
         }
 
-        /// <summary>Editor DebugメニューとテストからA/B比較設定を切り替えます。</summary>
+        /// <summary>Editor自動化とテストからA/B比較設定を切り替えます。</summary>
         internal static void SetStableResidentCacheEnabledForDebug(bool enabled)
         {
             if (s_StableResidentCacheEnabledForDebug == enabled)

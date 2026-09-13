@@ -1,10 +1,13 @@
+using System;
 using System.IO;
+using System.Reflection;
 using NUnit.Framework;
 using Omni.Editor.Overlay;
 using UnityEditor;
 using UnityEditor.Overlays;
 using UnityEngine;
 using UnityEngine.UIElements;
+using Object = UnityEngine.Object;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -60,6 +63,101 @@ namespace Omni.Editor.Manager.Tests
             {
                 OmniManagerOverlayBridge.Unregister(window);
                 Object.DestroyImmediate(window);
+            }
+        }
+
+        [Test]
+        public void ManagerBridge_RegistersManagerWindowWithoutMenuPath()
+        {
+            PropertyInfo openHandlerProperty = typeof(OmniManagerOverlayBridge).GetProperty(
+                "ManagerOpenHandlerForTests",
+                BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(openHandlerProperty, Is.Not.Null);
+
+            Action openHandler = (Action)openHandlerProperty.GetValue(null);
+            Assert.That(openHandler, Is.Not.Null);
+            Assert.That(openHandler.Method.DeclaringType, Is.EqualTo(typeof(OmniManagerWindow)));
+            Assert.That(openHandler.Method.Name, Is.EqualTo(nameof(OmniManagerWindow.Open)));
+
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "Omni/Editor/Overlay/OmniSceneOverlay.cs");
+            string source = File.ReadAllText(sourcePath);
+            StringAssert.DoesNotContain("ExecuteMenuItem", source);
+            StringAssert.DoesNotContain("Window/Omni/Omni Manager", source);
+        }
+
+        [Test]
+        public void ManagerBridge_SetVisibleInvokesRegisteredHandler()
+        {
+            Action originalHandler = OmniManagerOverlayBridge.ManagerOpenHandlerForTests;
+            bool wasVisible = OmniManagerOverlayBridge.IsVisible;
+            int openCount = 0;
+
+            try
+            {
+                if (wasVisible)
+                {
+                    OmniManagerOverlayBridge.SetVisible(false);
+                }
+
+                OmniManagerOverlayBridge.RegisterOpenHandler(() => openCount++);
+                OmniManagerOverlayBridge.SetVisible(true);
+
+                Assert.That(openCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                OmniManagerOverlayBridge.RegisterOpenHandler(originalHandler);
+                if (wasVisible)
+                {
+                    originalHandler();
+                }
+            }
+        }
+
+        [Test]
+        public void ManagerBridge_VisibilityChangesSynchronizeOverlayToggle()
+        {
+            Action originalHandler = OmniManagerOverlayBridge.ManagerOpenHandlerForTests;
+            bool wasVisible = OmniManagerOverlayBridge.IsVisible;
+            SceneView sceneView = ScriptableObject.CreateInstance<SceneView>();
+            EditorWindow trackedWindow = ScriptableObject.CreateInstance<EditorWindow>();
+            VisualElement root = null;
+
+            try
+            {
+                if (wasVisible)
+                {
+                    OmniManagerOverlayBridge.SetVisible(false);
+                }
+
+                root = OmniSceneOverlay.CreateContent(sceneView, () => { });
+                OmniSceneOverlay.AttachForTests(root);
+                Toggle managerToggle = root.Q<Toggle>(OmniSceneOverlay.ManagerToggleName);
+                Assert.That(managerToggle.value, Is.False);
+
+                OmniManagerOverlayBridge.Register(trackedWindow);
+                Assert.That(managerToggle.value, Is.True);
+
+                OmniManagerOverlayBridge.Unregister(trackedWindow);
+                Assert.That(managerToggle.value, Is.False);
+            }
+            finally
+            {
+                if (root != null)
+                {
+                    OmniSceneOverlay.DetachForTests(root);
+                }
+
+                OmniManagerOverlayBridge.Unregister(trackedWindow);
+                Object.DestroyImmediate(trackedWindow);
+                Object.DestroyImmediate(sceneView);
+
+                if (wasVisible)
+                {
+                    originalHandler();
+                }
             }
         }
 

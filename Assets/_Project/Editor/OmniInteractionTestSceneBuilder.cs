@@ -73,12 +73,6 @@ namespace Omni.Editor
             }
         }
 
-        [MenuItem("Omni/Tests/Build Interaction Stage Scenes")]
-        private static void BuildAllFromMenu()
-        {
-            Debug.Log("[Omni] " + BuildAll());
-        }
-
         private static void BuildScene(
             int index,
             Material[] materials,

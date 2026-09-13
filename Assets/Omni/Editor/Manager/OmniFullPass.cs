@@ -138,7 +138,7 @@ namespace Omni.Editor.Manager
             if (danglingMaterials > 0)
             {
                 Debug.LogWarning($"[OmniFullPass] 壊れたマテリアル参照が{danglingMaterials}件見つかりました。" +
-                    "Open Window > Omni > Omni Manager to repair dangling materials.");
+                    "Open Omni Manager from the Scene View Omni Overlay to repair dangling materials.");
             }
 
             string report =

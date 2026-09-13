@@ -15,6 +15,7 @@ namespace Omni.Editor.Manager
     /// 従来の <c>Converter</c> メニュー群を統合した UI です。
     /// </para>
     /// </summary>
+    [InitializeOnLoad]
     public sealed class OmniManagerWindow : EditorWindow
     {
         private IOmniManagerTab[] m_Tabs;
@@ -27,7 +28,12 @@ namespace Omni.Editor.Manager
         /// <summary>シーン変更後のタブ再走査を予約済みかどうかです（<see cref="ScheduleSceneDependentTabRefresh"/> 参照）。</summary>
         private bool m_SceneTabRefreshScheduled;
 
-        [MenuItem("Window/Omni/Omni Manager")]
+        static OmniManagerWindow()
+        {
+            OmniManagerOverlayBridge.RegisterOpenHandler(Open);
+        }
+
+        /// <summary>Omni Overlayから統合管理ウィンドウを開きます。</summary>
         public static void Open()
         {
             OmniManagerWindow window = GetWindow<OmniManagerWindow>(OmniL10n.Tr("Omni Manager"));

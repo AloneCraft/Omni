@@ -20,4 +20,4 @@ GroomヘアはUnrealのHair Strandsデータであり、この環境のバッチ
 
 ## 再実行
 
-Unityのメニューから `Tools > MetaHuman > Import or Refresh Nomad Wave Undercut` を実行すると、FBXのImport Settings、URPマテリアル、Prefabを再作成します。
+販売版のUnityメニューには再生成・検証コマンドを登録しません。リポジトリ内部で再生成する場合は、Editor自動化から `MetaHumanUnityImporter.ImportOrRefresh()` を直接呼び出します。検証は同じ自動化から `MetaHumanUnityImporter.ValidateImportedAssets()` を呼び出します。

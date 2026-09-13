@@ -141,8 +141,6 @@ namespace Omni.EarthToMoon.Editor{
                 File.WriteAllText(Response,"OK\n"+result);
             }catch(Exception e){File.WriteAllText(Response,"ERROR\n"+e);Debug.LogException(e);}
         }
-        [MenuItem("Tools/Omni/Earth to Moon/Validate Lunar Gate")]
-        public static void ValidateMenu(){Debug.Log(Validate());}
         /// <summary>実Playの外観確認中だけHUDを隠してGame Viewを広げます。Scene/Panel資産は保存しません。</summary>
         public static string SetSurfaceInspection(bool enabled){
             if(!enabled){RestoreSurfaceInspection();return InspectionMessage("Surface inspection restored.");}
@@ -176,7 +174,6 @@ namespace Omni.EarthToMoon.Editor{
         private static string InspectionMessage(string message)=>
             Omni.PlanetSurface.SurfaceVerificationLog.Format(message,DateTimeOffset.UtcNow);
         /// <summary>このプロジェクトのGameビューを実ペイン解像度で表示し、上空からの本編を再生します。</summary>
-        [MenuItem("Tools/Omni/Earth to Moon/Show Game and Replay Main Journey")]
         public static void ShowAndReplay(){
             SessionState.EraseBool(PreviewSessionKey);
             GetDirector();
@@ -185,7 +182,6 @@ namespace Omni.EarthToMoon.Editor{
             if(EditorApplication.isPlaying){GetDirector().SelectSequence(false);}
             else{EditorApplication.isPlaying=true;}
         }
-        [MenuItem("Tools/Omni/Earth to Moon/Play Lunar Surface Gate C Preview")]
         public static void PlayLunarSurfacePreview(){
             ShowGameViewAndFit();
             if(EditorApplication.isPlaying){GetDirector().SelectSequence(true);return;}
@@ -244,8 +240,6 @@ namespace Omni.EarthToMoon.Editor{
             foreach(var root in scene.GetRootGameObjects()){var director=root.GetComponentInChildren<EarthToMoonDirector>();if(director!=null){return director;}}
             throw new InvalidOperationException("EarthToMoonのDirectorを解決できません。");
         }
-        [MenuItem("Tools/Omni/Earth to Moon/Build Windows Player")]
-        public static void BuildPlayerMenu(){Debug.Log(BuildPlayer());}
         public static string BuildStandardPlayer(){
             Directory.CreateDirectory("Build/EarthToMoonStandard");
             var options=new BuildPlayerOptions{scenes=new[]{EarthToMoonStandardComparisonBuilder.ScenePath},locationPathName="Build/EarthToMoonStandard/EarthToMoonStandard.exe",target=BuildTarget.StandaloneWindows64,options=BuildOptions.None};

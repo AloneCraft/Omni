@@ -13,11 +13,10 @@ using V=UnityEngine.Vector3;
 using Q=UnityEngine.Quaternion;
 
 namespace Omni.EarthToMoon.Editor{
-    /// <summary>Tools/Omni/Earth to Moon/Build Lunar Gate から、専用資産と単一Sceneを再現可能に生成します。</summary>
+    /// <summary>Editor自動化から、専用資産と単一Sceneを再現可能に生成します。</summary>
     public static class EarthToMoonBuilder{
         public const string Folder="Assets/Scenes/Demo/Earth to Moon";
         public const string ScenePath=Folder+"/EarthToMoon.unity";
-        [MenuItem("Tools/Omni/Earth to Moon/Build Primitive Journey")]
         public static void Build(){EarthToMoonJourneyBuilder.Build();}
         private static void BuildLegacy(){
             if(EditorApplication.isPlaying){throw new InvalidOperationException("Play中は生成できません。");}

@@ -1535,11 +1535,14 @@ namespace Omni.Editor.Overlay
     /// </summary>
     public static class OmniManagerOverlayBridge
     {
-        private const string ManagerMenuPath = "Window/Omni/Omni Manager";
         private static readonly HashSet<EditorWindow> s_Windows = new HashSet<EditorWindow>();
+        private static Action s_ManagerOpenHandler;
 
         /// <summary>Manager の表示状態が変化したときに通知します。</summary>
         public static event Action<bool> VisibilityChanged;
+
+        /// <summary>登録済みのManager起動処理をテストから確認します。</summary>
+        internal static Action ManagerOpenHandlerForTests => s_ManagerOpenHandler;
 
         /// <summary>
         /// Omni Manager が少なくとも1つ表示されているかを返します。
@@ -1551,6 +1554,20 @@ namespace Omni.Editor.Overlay
                 RemoveDestroyedWindows();
                 return s_Windows.Count > 0;
             }
+        }
+
+        /// <summary>
+        /// 別アセンブリにあるOmni Managerの起動処理を登録します。
+        /// </summary>
+        /// <param name="openHandler">Omni Managerウィンドウを表示する処理。nullは許可しません。</param>
+        internal static void RegisterOpenHandler(Action openHandler)
+        {
+            if (openHandler == null)
+            {
+                throw new ArgumentNullException(nameof(openHandler));
+            }
+
+            s_ManagerOpenHandler = openHandler;
         }
 
         /// <summary>
@@ -1589,7 +1606,7 @@ namespace Omni.Editor.Overlay
 
         /// <summary>
         /// Navigator の Manager トグルから表示・非表示を切り替えます。
-        /// 表示時は既存の Window メニューを実行し、非表示時は追跡中の窓を閉じます。
+        /// 表示時はManagerアセンブリが登録した処理を実行し、非表示時は追跡中の窓を閉じます。
         /// </summary>
         /// <param name="visible">表示する場合は true、閉じる場合は false。</param>
         public static void SetVisible(bool visible)
@@ -1601,12 +1618,15 @@ namespace Omni.Editor.Overlay
                     return;
                 }
 
-                if (!EditorApplication.ExecuteMenuItem(ManagerMenuPath))
+                Action openHandler = s_ManagerOpenHandler;
+                if (openHandler == null)
                 {
                     UnityEngine.Debug.LogError(
-                        $"Omni Manager menu was not found: {ManagerMenuPath}");
+                        "Omni Managerの起動処理が登録されていません。");
+                    return;
                 }
 
+                openHandler();
                 return;
             }
 

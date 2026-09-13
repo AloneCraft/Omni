@@ -32,7 +32,6 @@ namespace Omni.Editor.Manager
         /// Undo可能に表示Materialを同期し、Sceneを保存せずDirtyにします。
         /// </summary>
         /// <returns>移行件数と生成先を含む診断文字列。</returns>
-        [MenuItem("Omni/Migrate Active Scene World TextMeshPro Materials to URP")]
         public static string MigrateActiveScene()
         {
             Scene scene = SceneManager.GetActiveScene();

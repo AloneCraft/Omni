@@ -18,28 +18,7 @@ using UnityEngine.SceneManagement;
 public static class CameraCombinationVerificationCreateSphereMigration
 {
     internal const string TargetScenePath = "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
-    private const string MenuPath = "Omni/Migration/CameraCombinationVerification/Replace CreateShpere with Concrete Generator";
     private const string LegacyCreateShpereGuid = "b738487b18aa0ec4a83792f12de38ffe";
-
-    [MenuItem(MenuPath + " %#m")]
-    private static void MigrateActiveScene()
-    {
-        Scene scene = SceneManager.GetActiveScene();
-        if (!string.Equals(scene.path, TargetScenePath, StringComparison.Ordinal))
-        {
-            Debug.LogError(OmniL10n.Tr("{0}: Open {1} before running this.", MenuPath, TargetScenePath));
-            return;
-        }
-
-        int migrated = MigrateScene(scene, true);
-        Debug.Log(OmniL10n.Tr("{0}: Replaced {1} CreateShpere(s) with concrete generators.", MenuPath, migrated));
-    }
-
-    [MenuItem(MenuPath, true)]
-    private static bool ValidateMigrateActiveScene()
-    {
-        return string.Equals(SceneManager.GetActiveScene().path, TargetScenePath, StringComparison.Ordinal);
-    }
 
     /// <summary>
     /// 指定シーンの旧CreateShpereを全て置換します。EditModeテストではsaveScene=falseを指定します。

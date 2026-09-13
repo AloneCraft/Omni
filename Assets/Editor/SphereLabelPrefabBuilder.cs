@@ -28,7 +28,6 @@ using UnityEngine.Rendering;
 /// </remarks>
 public static class SphereLabelPrefabBuilder
 {
-    private const string MenuPath = "Omni/Migration/CameraCombinationVerification/Rebuild Sphere.prefab";
     private const string PrefabPath = "Assets/Scenes/CameraCombinationVerification/Sphere.prefab";
     private const string FontPath =
         "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
@@ -38,18 +37,6 @@ public static class SphereLabelPrefabBuilder
         "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/7,White.mat";
 
     private const string LabelName = "Label";
-
-    [MenuItem(MenuPath)]
-    private static void BuildMenu()
-    {
-        if (Build(out string reason))
-        {
-            Debug.Log(OmniL10n.Tr("{0}: Rebuilt {1}.", MenuPath, PrefabPath));
-            return;
-        }
-
-        Debug.LogError($"{MenuPath}: {reason}");
-    }
 
     /// <summary>Sphere.prefabを作り直します。EditModeテストからも使えるようpublicにしています。</summary>
     public static bool Build(out string reason)

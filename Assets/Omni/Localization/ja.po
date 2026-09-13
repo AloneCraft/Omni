@@ -849,8 +849,8 @@ msgstr "マニフェストに無い生成マテリアル: {0}"
 msgid "Restore Orphaned Sources can restore {0}."
 msgstr "Restore Orphaned Sources で {0} を復元できます。"
 
-msgid "(Re-)bake it in the \"Bake\" tab of Window > Omni > Omni Manager."
-msgstr "Window > Omni > Omni Manager の「ベイク」タブで（再）ベイクしてください。"
+msgid "(Re-)bake it in the \"Bake\" tab of Omni Manager, opened from the Scene View Omni Overlay."
+msgstr "Scene View の Omni Overlay から Omni Manager を開き、「ベイク」タブで（再）ベイクしてください。"
 
 msgid "Scene \"{0}\" uses RadialCamera but has no bake data."
 msgstr "シーン「{0}」は RadialCamera を使用していますが、ベイクデータがありません。"
@@ -1526,14 +1526,14 @@ msgstr "❌ 変換版が不足: {0}"
 msgid "ℹ️ No material: {0}"
 msgstr "ℹ️ マテリアルなし: {0}"
 
-msgid "→ Convert via Window > Omni > Omni Manager (Materials tab)."
-msgstr "→ Window > Omni > Omni Manager (Materials tab) で変換してください。"
+msgid "→ Open Omni Manager from the Scene View Omni Overlay and use the Materials tab."
+msgstr "→ Scene View の Omni Overlay から Omni Manager を開き、Materials タブを使用してください。"
 
 msgid "[RadialApplier] MainCamera was not found."
 msgstr "[RadialApplier] MainCamera が見つかりません。"
 
-msgid "ShaderGraph: {0}/{1} converted\nMaterial:   {2}/{3} converted\n\n→ Next, apply to the scene via Window > Omni > Omni Manager (Materials tab)."
-msgstr "ShaderGraph: {0}/{1} 変換\nMaterial:   {2}/{3} 変換\n\n→ 次に Window > Omni > Omni Manager (Materials tab) でシーンに適用してください。"
+msgid "ShaderGraph: {0}/{1} converted\nMaterial:   {2}/{3} converted\n\n→ Next, open Omni Manager from the Scene View Omni Overlay and apply them in the Materials tab."
+msgstr "ShaderGraph: {0}/{1} 変換\nMaterial:   {2}/{3} 変換\n\n→ 次に Scene View の Omni Overlay から Omni Manager を開き、Materials タブでシーンに適用してください。"
 
 msgid "Renderer: {0}\nTerrain: {1}\n\nConfirmed RadialCamera is present on MainCamera."
 msgstr "Renderer: {0}件\nTerrain: {1}件\n\nRadialCamera を MainCamera に確認しました。"

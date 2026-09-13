@@ -18,7 +18,6 @@ namespace Omni.EarthToMoon.Editor{
         private const string RegionalHash="b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06";
         private const string ShaderPath="Assets/_Project/Scripts/PlanetSurface/SurfaceDetail.compute";
 
-        [MenuItem("Tools/Omni/Earth to Moon/Migrate Procedural Lunar Surface")]
         public static void Apply(){
             if(EditorApplication.isPlaying||EditorApplication.isCompiling){throw new InvalidOperationException("Playとコンパイルの終了が必要です。");}
             Scene previous=SceneManager.GetActiveScene();

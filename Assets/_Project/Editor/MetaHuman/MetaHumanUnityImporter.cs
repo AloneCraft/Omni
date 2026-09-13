@@ -23,9 +23,8 @@ internal static class MetaHumanUnityImporter
 
     /// <summary>
     /// Unreal由来のモデル・テクスチャのImport Settings、URPマテリアル、Prefabを再生成します。
-    /// Unityメニュー: Tools/MetaHuman/Import or Refresh Nomad Wave Undercut。
+    /// 自動テストまたはEditor自動化から直接呼び出します。
     /// </summary>
-    [MenuItem("Tools/MetaHuman/Import or Refresh Nomad Wave Undercut")]
     internal static void ImportOrRefresh()
     {
         Stopwatch stopwatch = Stopwatch.StartNew();
@@ -243,7 +242,6 @@ internal static class MetaHumanUnityImporter
     /// <summary>
     /// Unityへ取り込まれた骨格・Blend Shape・Prefabを検査してConsoleへ記録します。
     /// </summary>
-    [MenuItem("Tools/MetaHuman/Validate Nomad Wave Undercut")]
     internal static void ValidateImportedAssets()
     {
         ImportedAssetValidation validation = ReadImportedAssetValidation();

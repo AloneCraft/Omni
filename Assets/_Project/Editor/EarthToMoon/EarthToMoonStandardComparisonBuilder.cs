@@ -18,7 +18,6 @@ namespace Omni.EarthToMoon.Editor
         private const string AssetFolder =
             "Assets/Scenes/Demo/Earth to Moon/StandardComparison";
 
-        [MenuItem("Tools/Omni/Earth to Moon/Build Standard Renderer Comparison")]
         internal static void Build()
         {
             Directory.CreateDirectory(AssetFolder + "/Materials");

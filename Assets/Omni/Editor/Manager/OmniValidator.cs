@@ -33,9 +33,8 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// <see cref="ValidateAll"/> をメニューから実行し、結果をログへ出力します。
-        /// これまで <see cref="ValidateAll"/> を呼び出す経路が無かった（デッドコード化していた）
-        /// ため、UI窓の有無に関わらず動作確認できるようこのメニュー項目を用意する。
+        /// <see cref="ValidateAll"/> を直接実行し、結果をログへ出力するEditor自動化用の入口です。
+        /// Omni Managerの表示状態に関わらず検証できます。
         /// </summary>
         public static void RunAndLog()
         {
@@ -225,7 +224,7 @@ namespace Omni.Editor.Manager
 
             Scene scene = SceneManager.GetActiveScene();
             string bakeTabHint = OmniL10n.Tr(
-                "(Re-)bake it in the \"Bake\" tab of Window > Omni > Omni Manager.");
+                "(Re-)bake it in the \"Bake\" tab of Omni Manager, opened from the Scene View Omni Overlay.");
 
             RadialBakeBinding binding = null;
             GameObject[] roots = scene.GetRootGameObjects();

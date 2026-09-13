@@ -214,9 +214,10 @@ Editor が起動中の場合は、プロジェクト付属のブリッジを使�
 Tools\Invoke-OmniOpenEditorCommand.ps1 -Command run-editmode-tests
 ```
 
-目視・手動確認は `Tools > Omni > Logical Near Clip Verification` から行います
-（手前・境界・奥 × 中央・端・四隅のプローブ生成、Near を横切る三角形と立方体、
-1m〜1nm プリセット、Perspective/Orthographic 切替、実値表示）。
+目視・手動確認用の `NearClipVerificationWindow` は内部検証専用で、販売版のUnityメニューには
+登録しません。通常の合否判定は上記EditModeテストを使用します。内部検証ウィンドウでは、
+手前・境界・奥 × 中央・端・四隅のプローブ生成、Nearを横切る三角形と立方体、
+1m〜1nmプリセット、Perspective／Orthographic切替、実値表示を確認できます。
 
 ### 機械判定でカバーしている範囲
 

@@ -649,7 +649,7 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
                         "BrgPropertyChange_RendererCompatibilityAndGameObjectState_RequestRebuild",
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
-                        "StableResidentCacheDebugMenu_DefaultsOnAndUsesCommitRepaint",
+                        "StableResidentCache_ProductDefaultStaysEnabledAndDiagnosticsRemainAutomatable",
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
                         "EditorRefreshBoundary_DrainsBrgRequestWithoutExecuteAlwaysUpdate",
                     });

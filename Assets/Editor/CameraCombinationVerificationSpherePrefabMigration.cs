@@ -30,41 +30,8 @@ public static class CameraCombinationVerificationSpherePrefabMigration
         "Assets/Scenes/CameraCombinationVerification/Sphere.prefab";
     internal const int UnifiedCount = 50;
 
-    private const string MenuPath =
-        "Omni/Migration/CameraCombinationVerification/Migrate to Prefab and Unify to 50";
-
     /// <summary>親を持たない旧世代の生成Rootに付いていた名前です。これだけを削除対象にします。</summary>
     private const string LegacyRootName = "CreateShpere Root";
-
-    [MenuItem(MenuPath)]
-    private static void MigrateActiveScene()
-    {
-        Scene scene = SceneManager.GetActiveScene();
-        if (!string.Equals(scene.path, TargetScenePath, StringComparison.Ordinal))
-        {
-            Debug.LogError(OmniL10n.Tr("{0}: Open {1} before running this.", MenuPath, TargetScenePath));
-            return;
-        }
-
-        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(SpherePrefabPath);
-        if (prefab == null)
-        {
-            Debug.LogError(OmniL10n.Tr(
-                "{0}: {1} was not found. Run \"Rebuild Sphere.prefab\" first.", MenuPath, SpherePrefabPath));
-            return;
-        }
-
-        (int migrated, int removed) = Migrate(scene, prefab, true);
-        Debug.Log(OmniL10n.Tr(
-            "{0}: Assigned the Prefab to {1} generator(s) and unified Count={2}, " +
-            "and removed {3} legacy Root(s).", MenuPath, migrated, UnifiedCount, removed));
-    }
-
-    [MenuItem(MenuPath, true)]
-    private static bool ValidateMigrateActiveScene()
-    {
-        return string.Equals(SceneManager.GetActiveScene().path, TargetScenePath, StringComparison.Ordinal);
-    }
 
     /// <summary>
     /// 指定シーンを移行します。EditModeテストではsaveScene=falseを指定します。

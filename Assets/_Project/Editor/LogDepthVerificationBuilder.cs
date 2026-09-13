@@ -12,9 +12,6 @@ namespace Omni.Editor
     {
         public const string ScenePath = "Assets/Scenes/LogDepthVerification/LogDepthVerification.unity";
 
-        [MenuItem("Omni/Tests/Build Log Depth Verification")]
-        public static void BuildFromMenu() => Debug.Log(Build());
-
         public static string Build()
         {
             const string folder = "Assets/Scenes/LogDepthVerification";

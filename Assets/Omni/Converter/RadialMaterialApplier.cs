@@ -216,7 +216,8 @@ namespace Omni.Converter
             if (missingRadial > 0)
             {
                 lines.Add("");
-                lines.Add(OmniL10n.Tr("→ Open Window > Omni > Omni Manager and use the Materials tab."));
+                lines.Add(OmniL10n.Tr(
+                    "→ Open Omni Manager from the Scene View Omni Overlay and use the Materials tab."));
             }
 
             return string.Join("\n", lines);

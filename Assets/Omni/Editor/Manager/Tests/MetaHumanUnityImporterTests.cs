@@ -10,7 +10,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class MetaHumanUnityImporterTests
     {
         /// <summary>
-        /// 月側Quality Gate後にメニューから明示実行する契約を固定し、
+        /// 月側Quality Gate後にEditor自動化から明示実行する契約を固定し、
         /// domain reload直後のFBX同期インポート再発を防ぎます。
         /// </summary>
         [Test]

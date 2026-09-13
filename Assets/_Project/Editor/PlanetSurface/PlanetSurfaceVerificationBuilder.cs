@@ -24,7 +24,6 @@ namespace Omni.PlanetSurface.Editor{
 
         static PlanetSurfaceVerificationBuilder(){EditorApplication.update+=Poll;}
 
-        [MenuItem("Tools/Omni/Planet Surface/Build Moon Verification Scene")]
         public static void Build(){
             if(EditorApplication.isPlaying){throw new InvalidOperationException("Play中は検証シーンを生成できません。");}
             Scene existing=SceneManager.GetSceneByPath(ScenePath);

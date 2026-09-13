@@ -16,7 +16,6 @@ namespace Omni.EarthToMoon.Editor{
         private const double Radius=1737400;
         private static float[] s_Heights;
         private static double s_Anchor;
-        [MenuItem("Tools/Omni/Earth to Moon/Build Lunar Surface Trial")]
         public static void Build(){EarthToMoonProceduralMigration.Apply();}
 
         /// <summary>旧試作の履歴参照用です。通常の生成・共有経路からは呼びません。</summary>

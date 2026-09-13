@@ -101,7 +101,6 @@ namespace Omni.Editor.BatchRendering
         }
 
         /// <summary>Build Settingsとロード済みScene向けsidecarを再生成します。</summary>
-        [MenuItem("Omni/Batch Rendering/Generate Scene BRG Sidecars")]
         public static void GenerateSidecars()
         {
             using (IDisposable materialPreparation =
@@ -271,15 +270,6 @@ namespace Omni.Editor.BatchRendering
                     }
                 }
             }
-        }
-
-        /// <summary>Manifestの不足と古い依存Hashを検証します。</summary>
-        [MenuItem("Omni/Batch Rendering/Validate Scene BRG Sidecars")]
-        public static void ValidateSidecarsMenu()
-        {
-            if (!TryValidateManifest(out string reason))
-                throw new InvalidOperationException(reason);
-            Debug.Log("[Omni][Scene BRG] Sidecar manifest is valid.");
         }
 
         public static bool TryValidateManifest(out string reason)
