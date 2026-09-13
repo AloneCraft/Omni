@@ -26,6 +26,21 @@ namespace Omni.PlanetSurface.Tests
         }
 
         [Test]
+        public void MoonSurfaceSunRotation_UsesTwelveDegreeLocalElevation()
+        {
+            Type type = SurfaceDetailType();
+            MethodInfo method = type.GetMethod("MoonSurfaceSunRotation", StaticMethod);
+            Assert.That(method, Is.Not.Null);
+            Quaternion rotation = (Quaternion)method.Invoke(null, null);
+            Vector3 toSun = -(rotation * Vector3.forward);
+            float elevation = Mathf.Asin(Vector3.Dot(toSun.normalized, Vector3.back)) *
+                Mathf.Rad2Deg;
+            Assert.That(elevation, Is.EqualTo(12).Within(0.001f));
+            Assert.That(Vector3.Dot(toSun.normalized, Vector3.right), Is.GreaterThan(0.5f));
+            Assert.That(Vector3.Dot(toSun.normalized, Vector3.up), Is.GreaterThan(0.3f));
+        }
+
+        [Test]
         public void MoonLighting_DarkensAmbientAndRestoresEveryOwnedValue()
         {
             AmbientMode previousMode = RenderSettings.ambientMode;
@@ -49,6 +64,11 @@ namespace Omni.PlanetSurface.Tests
                 sun.type = LightType.Directional;
                 sun.color = originalSunColor;
                 sun.intensity = 1.6f;
+                sun.shadows = LightShadows.None;
+                sun.shadowStrength = 0.65f;
+                sun.shadowBias = 0.05f;
+                sun.shadowNormalBias = 0.4f;
+                sun.shadowNearPlane = 0.2f;
                 sun.transform.rotation = originalSunRotation;
                 Type type = SurfaceDetailType();
                 Component detail = root.AddComponent(type);
@@ -63,7 +83,7 @@ namespace Omni.PlanetSurface.Tests
                 Assert.That(RenderSettings.ambientLight.r, Is.EqualTo(0.025f).Within(1e-6));
                 Assert.That(RenderSettings.ambientLight.g, Is.EqualTo(0.025f).Within(1e-6));
                 Assert.That(RenderSettings.ambientLight.b, Is.EqualTo(0.025f).Within(1e-6));
-                Assert.That(sun.intensity, Is.EqualTo(2.4f).Within(1e-6));
+                Assert.That(sun.intensity, Is.EqualTo(1.6f).Within(1e-6));
                 Assert.That(sun.color.r, Is.EqualTo(1).Within(1e-6));
                 Assert.That(sun.color.g, Is.EqualTo(0.985f).Within(1e-6));
                 Assert.That(sun.color.b, Is.EqualTo(0.96f).Within(1e-6));
@@ -71,19 +91,32 @@ namespace Omni.PlanetSurface.Tests
                     Shader.GetGlobalFloat(lunarLightingWeight),
                     Is.EqualTo(1).Within(1e-6));
                 Assert.That(
-                    Quaternion.Angle(sun.transform.rotation, Quaternion.Euler(8, 35, 0)),
+                    Quaternion.Angle(
+                        sun.transform.rotation,
+                        (Quaternion)type.GetMethod("MoonSurfaceSunRotation", StaticMethod)
+                            .Invoke(null, null)),
                     Is.LessThan(0.001f));
+                Assert.That(sun.shadows, Is.EqualTo(LightShadows.Hard));
+                Assert.That(sun.shadowStrength, Is.EqualTo(1).Within(1e-6));
+                Assert.That(sun.shadowBias, Is.EqualTo(0.02f).Within(1e-6));
+                Assert.That(sun.shadowNormalBias, Is.EqualTo(0.2f).Within(1e-6));
+                Assert.That(sun.shadowNearPlane, Is.EqualTo(0.1f).Within(1e-6));
 
                 // EditModeのDestroyImmediateは通常のPlay lifecycleを開始しないため、終了通知を明示します。
                 type.GetMethod("OnDestroy", InstanceMethod).Invoke(detail, null);
-                UnityEngine.Object.DestroyImmediate(root);
-                root = null;
                 Assert.That(RenderSettings.ambientMode, Is.EqualTo(AmbientMode.Flat));
                 Assert.That(RenderSettings.ambientLight, Is.EqualTo(originalAmbient));
                 Assert.That(RenderSettings.ambientIntensity, Is.EqualTo(1));
                 Assert.That(
                     Shader.GetGlobalFloat(lunarLightingWeight),
                     Is.EqualTo(0.37f).Within(1e-6));
+                Assert.That(sun.shadows, Is.EqualTo(LightShadows.None));
+                Assert.That(sun.shadowStrength, Is.EqualTo(0.65f).Within(1e-6));
+                Assert.That(sun.shadowBias, Is.EqualTo(0.05f).Within(1e-6));
+                Assert.That(sun.shadowNormalBias, Is.EqualTo(0.4f).Within(1e-6));
+                Assert.That(sun.shadowNearPlane, Is.EqualTo(0.2f).Within(1e-6));
+                UnityEngine.Object.DestroyImmediate(root);
+                root = null;
             }
             finally
             {

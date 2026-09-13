@@ -43,11 +43,13 @@ namespace Omni.EarthToMoon{
             }
 
             double deadline=Time.realtimeSinceStartupAsDouble+TimeoutSeconds;
+            bool settledObserved=false;
             while(Time.realtimeSinceStartupAsDouble<deadline){
                 PlanetSurfaceDiagnostics diagnostics=lod.Diagnostics;
                 if(diagnostics.LeafCount>0&&diagnostics.RendererCount>0&&
                     diagnostics.DeepestLevel>=diagnostics.DesiredLevel&&!lod.IsTransitioning&&
                     lod.VisibleRockCount>0&&lod.DetailReadyRegionCount>0&&lod.SurfaceMemoryWithinBudget){
+                    settledObserved=true;
                     break;
                 }
                 yield return null;
@@ -63,11 +65,11 @@ namespace Omni.EarthToMoon{
             PlanetSurfaceDiagnostics final=lod.Diagnostics;
             double clearance=lunar.GetSurfaceClearanceMeters(director.CameraPose.LocalPosition);
             long imageBytes=File.Exists(image)?new FileInfo(image).Length:0;
-            bool ready=lunar.enabled&&final.LeafCount>0&&final.RendererCount>0&&
+            bool ready=settledObserved&&lunar.enabled&&final.LeafCount>0&&final.RendererCount>0&&
                 final.DeepestLevel>=final.DesiredLevel&&
                 lod.VisibleRockCount>0&&lod.DetailReadyRegionCount>0&&lod.SurfaceMemoryWithinBudget&&
                 Math.Abs(clearance-EarthToMoonRideModel.EyeHeight)<=0.05&&imageCaptured&&imageBytes>0;
-            string detail=FormattableString.Invariant($"meanRadiusAltitude={director.Altitude:R}; surfaceClearance={clearance:R}; leaves={final.LeafCount}; renderers={final.RendererCount}; level={final.DeepestLevel}/{final.DesiredLevel}; transitioning={lod.IsTransitioning}; rocks={lod.VisibleRockCount}; detailRegions={lod.DetailReadyRegionCount}; detailPatches={lod.DetailBoundPatchCount}; cpuBytes={lod.SurfaceCpuReservedBytes}; gpuBytes={lod.SurfaceGpuReservedBytes}; memory={lod.SurfaceMemoryWithinBudget}; imageBytes={imageBytes}; captureFailure={captureFailure??"none"}");
+            string detail=FormattableString.Invariant($"meanRadiusAltitude={director.Altitude:R}; surfaceClearance={clearance:R}; settledObserved={settledObserved}; leaves={final.LeafCount}; renderers={final.RendererCount}; level={final.DeepestLevel}/{final.DesiredLevel}; transitioningAtCapture={lod.IsTransitioning}; rocks={lod.VisibleRockCount}; detailRegions={lod.DetailReadyRegionCount}; detailPatches={lod.DetailBoundPatchCount}; cpuBytes={lod.SurfaceCpuReservedBytes}; gpuBytes={lod.SurfaceGpuReservedBytes}; memory={lod.SurfaceMemoryWithinBudget}; imageBytes={imageBytes}; captureFailure={captureFailure??"none"}");
             Finish(output,ready,detail);
         }
 

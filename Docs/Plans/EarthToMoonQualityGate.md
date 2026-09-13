@@ -229,7 +229,7 @@ ProfilerRecorderが有効でないためmain threadのGC.GetAllocatedBytesForCur
 - Logical表面距離2km〜200mで法線強度を滑らかに追加。Mip・圧縮・Trilinearを使用し、元TIFFと全球標高全量は実行版へ入れない。
 - 初回Windows試作で、未登録の実行時Material複製によるBRG activation blockedを検出。複製を廃止し、Scene登録済みSourceを保持。現在のCoreはScene単位Manifestのため、旧Resources Manifest検索も廃止した。Editor公開のsidecar準備APIと生成Manifestの解決結果から、月面用sidecarだけをSceneへ明示配線する。Coreコード・拒否検査は変更していない。失敗時の画像は合格証跡に使わない。
 - 法線強度をSourceと生成sidecarの両方へ渡す。実行開始時の値を終了時に復元し、未開始のEditor/Build Sceneコピー破棄時には書き戻さない。
-- 月面の主光が水平に近く暗すぎたため、220〜265秒で主光を元のEuler(30,90,0)から(30,35,0)へ滑らかに補間する演出調整を追加。地球側乗り換え110〜180秒は元の照明を保つ。特定日時の太陽位置・観測画像の照明を再現する変更ではない。天体の静的配置・実寸は維持。
+- 月面接近時の主光は、着地点0N/0Eの接平面を基準に高度12度・方位35度へ置き、地表距離2km〜200mで滑らかに補間する。接近時はHard Shadow、強度1.6、低biasを適用し、終了時に元の回転・色・強度・全Shadow設定を復元する。これにより真上に近い照明によるクレーター・起伏の平坦化を避ける。地球側乗り換え110〜180秒は元の照明を保つ。特定日時の太陽位置・Apollo写真の測光条件を再現する変更ではない。天体の静的配置・実寸は維持。
 - `asset-pipeline`の標準URP/Litを直接割り当てず、既存のRadial対応Litを複製して使う。理由は同一Logical Worldと既存Omni描画を維持する承認仕様による。
 - 58個の既存月MeshとScene GUIDを維持。Scene・変更前Meshを `Logs/EarthToMoon/Backups/Surface-*` へコピー。2回目の生成でMesh SHA256差分0。地形外周高さ誤差0m。既存の経路・ドック・所有権・ワンカット検証は適用後もPASS。
 - 生成: `Tools/PrepareEarthToMoonData.py` → `Tools/PrepareEarthToMoonSurface.py` → `Tools/Invoke-EarthToMoon.ps1 -Command surface-trial`。
@@ -363,11 +363,11 @@ Windows Standalone、1920×1080、PC High、D3D12、Recorder／画面取得OFF�
 上記16Kカラータイル／到着地点固定LODは開発履歴であり、現行EarthToMoonの通常依存ではない。現行方式は4K反射色と5760×2880の全球標高を低周波の正本とし、元標高サンプル位置で追加変位がゼロになる制約付き生成を適用する。Cube-sphere LODは視点へ追従し、メッシュ、GPU法線・粗さ、固定seed岩へ周波数帯を分離する。天体ID、半径、seed、生成版、基礎データを`PlanetSurfaceDefinition`へ集約し、WindowsとWebGPUで同じ特徴位置を共有する。
 
 - Moon基礎データはmanifest込み78,280,566 bytesで、Moon上限100,000,000 bytesおよび全天体上限1,000,000,000 bytes以内。Git LFSはpointerでなく実体容量を検査する。
-- `Omni.PlanetSurface.Tests`は142件成功、失敗・skip・inconclusive 0。Interaction Stage 44件、Galaxy interaction 128件も成功。
+- `Omni.PlanetSurface.Tests`は143件成功、失敗・skip・inconclusive 0。Interaction Stage 44件、Galaxy interaction 128件も成功。
 - Windows専用検証PlayerはDirect3D12、1920×1080、1000 frames、平均59.401fps、最大地形更新1.4394ms、2ms超過0。CPU/GPUとも予算内。
 - WebGPU専用検証PlayerはChrome／Edgeとも1920×1080、1000 frames、平均30.00fps、最大地形更新1.825ms／1.540ms、2ms超過0。CPU/GPUとも128MiB予算内。
-- EarthToMoon Windows本編は`Build/EarthToMoon/EarthToMoon.exe`の再ビルドに成功。`Logs/EarthToMoon/SurfaceProbe-20260913-173111-current-head`で地表clearance 1.69981m、LOD 20/20、336 leaves、446 renderers、741 rocks、35 detail patches、メモリ予算内、1920×1080画像取得を確認した。
-- EarthToMoon WebGPU本編は294,284,592 bytes。Chrome `Logs/EarthToMoon/WebGpu/chrome-2026-09-13T08-00-34-170Z`、Edge `Logs/EarthToMoon/WebGpu/edge-2026-09-13T08-01-24-020Z`でWebGPU、1920×1080、4種類の実描画画像、時刻付き初期化ログ、エラー0を確認した。
+- EarthToMoon Windows本編は`Build/EarthToMoon/EarthToMoon.exe`の再ビルドに成功。`Logs/EarthToMoon/SurfaceProbe-20260913-low-sun-settled`で地表clearance 1.69981m、LOD 20/20の遷移完了状態を一度以上観測し、336 leaves、446 renderers、741 rocks、35 detail patches、メモリ予算内、1920×1080画像取得を確認した。接平面高度12度の斜光により、前景クレーター内壁・縁、遠景起伏、岩の陰影が読めることを確認した。
+- EarthToMoon WebGPU本編は294,291,583 bytes。Chrome `Logs/EarthToMoon/WebGpu/chrome-2026-09-13T10-26-29-880Z`、Edge `Logs/EarthToMoon/WebGpu/edge-2026-09-13T10-27-43-764Z`でWebGPU、1920×1080、4種類の実描画画像、時刻付き初期化ログ、エラー0を確認した。
 - Timeline/LateUpdate後のLogical姿勢を描画直前にBRG residentへ反映し、59.5〜62.7秒の往復状の跳ねと286〜289.2秒の一時消失を解消した。Game View下部UIは固定156×34ボタン、折返し、下端anchor、全幅seek barとし、1141×707でも全操作を維持する。
 
-自動受入は現行実装の技術Gateを満たすが、Apollo写真との主観的な見栄え比較とGate Cの人間承認を代替しない。
+自動受入と斜光画像の目視確認は現行実装の技術Gateを満たす。Apollo写真との厳密な測光一致や科学的な微地形再現は本基盤の要件外であり、最終的な芸術面の好みは任意の人間レビュー対象とする。

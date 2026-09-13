@@ -66,8 +66,8 @@ WebGPUビルドでは高さを2880×1440、反射色を2048×1024へビルド時
 
 ## 現在の検証
 
-- Unity EditMode `Omni.PlanetSurface.Tests`: 142成功、0失敗、0 skipped。証跡は
-  `Logs/PlanetSurface/Tests/20260913-current-head/EditMode.xml`。サンプル1mm、低周波残差、
+- Unity EditMode `Omni.PlanetSurface.Tests`: 143成功、0失敗、0 skipped、0 inconclusive。証跡は
+  `Logs/PlanetSurface/Tests/20260913-low-sun-final/EditMode.xml`。サンプル1mm、低周波残差、
   経度・極・Cube面境界、CPU/GPU一致、キャッシュ再生成、LOD balance、geomorph、法線atlas、
   岩、接地、メモリ、EarthToMoon Scene移行、ビルドprofileに加え、Windows 2,048 patch /
   WebGPU 512 patchの遷移workspace容量を含む。
@@ -86,15 +86,17 @@ WebGPUビルドでは高さを2880×1440、反射色を2048×1024へビルド時
     最大1.825ms、CPU 62,759,908 bytes、GPU 62,998,735 bytes。
   - Edge headless: `Logs/PlanetSurface/WebGpu/edge-2026-09-13T07-08-00-986Z`、
     最大1.540ms、CPU 62,989,804 bytes、GPU 63,309,943 bytes。
-- EarthToMoon Windows本編: `Logs/EarthToMoon/SurfaceProbe-20260913-173111-current-head`。
-  施設造成外100mの自然地形で地表clearance 1.69981m、LOD 20/20、336 leaves、
-  446 renderers、741 rocks、35 detail patches、メモリ予算内、画像取得、対象製品例外0でPASS。
-- EarthToMoon WebGPU本編: 294,284,592 bytesの`Build/EarthToMoonWebGpu`を
+- EarthToMoon Windows本編: `Logs/EarthToMoon/SurfaceProbe-20260913-low-sun-settled`。
+  施設造成外100mの自然地形で地表clearance 1.69981m、LOD 20/20の遷移完了状態を一度以上観測し、
+  336 leaves、446 renderers、741 rocks、35 detail patches、メモリ予算内、画像取得、対象製品例外0でPASS。
+  着地点0N/0Eの接平面から高度12度・方位35度へ主光を置き、Hard Shadowを有効化した。旧画像の
+  中央標本dynamic range 19.0に対して27.1となり、前景クレーターの内壁・縁、遠景起伏、岩の陰影を確認した。
+- EarthToMoon WebGPU本編: 294,291,583 bytesの`Build/EarthToMoonWebGpu`を
   ChromeとEdgeの専用ゲストprofileで起動した。両方でWebGPU、1920×1080 Canvas、
   ロード完了、時刻付き`[EarthToMoonSurface]`初期化ログ、4種類の実描画画像、
   browser/runtime error 0を確認した。証跡は
-  `Logs/EarthToMoon/WebGpu/chrome-2026-09-13T08-00-34-170Z` と
-  `Logs/EarthToMoon/WebGpu/edge-2026-09-13T08-01-24-020Z`。
+  `Logs/EarthToMoon/WebGpu/chrome-2026-09-13T10-26-29-880Z` と
+  `Logs/EarthToMoon/WebGpu/edge-2026-09-13T10-27-43-764Z`。
 - 共有BRG回帰: Interaction Stage 44件、Galaxy interaction 128件がともに成功。
 - EarthToMoon Editor受入: 360秒本編と85秒月面確認、章境界、逆順seek、Bake、
   単一カメラwriter、自由カメラ排他、ドック、視界、クリアランスがPASS。
@@ -107,6 +109,7 @@ WebGPUビルドでは高さを2880×1440、反射色を2048×1024へビルド時
 - 再現性: cache退避、再訪、逆順、profile順、岩の容量・選択順を変えても特徴が不変。
 - LODと境界: Cube全6面、面角、極、経度seam、粗密隣接、split/merge、geomorph、法線haloがPASS。
 - 外観: 全球・低空・地上1.7mを自動撮影し、NASA反射色、大域標高、生成クレーター、岩、法線を目視確認。
+  地上画像は局所高度12度の斜光とHard Shadowで、真上に近い照明による平坦化を避ける。
 - 容量と性能: Moon 78,280,566 bytes、全天体1GB以内。Windows 59.401fps、WebGPU 30fps以上。
 - 汎用性: 共通定義にMoon固有既定値を持たず、天体ID・半径・基礎データ・生成設定を定義へ集約。
 
