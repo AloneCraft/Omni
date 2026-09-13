@@ -9,6 +9,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -82,6 +83,131 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Contains(dontSaveMaterial), Is.False);
         }
 
+        /// <summary>RoomScreensのAnimator対象Rendererへ除外マーカーを保存します。</summary>
+        [Test]
+        public void RoomScreensPrefab_AnimatorRendererHasSceneBrgExclusion()
+        {
+            const string prefabPath =
+                "Assets/Scenes/Terminal/Art/Props/Prefabs/RoomScreens_Prefab.prefab";
+            GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
+            try
+            {
+                RadialSceneBatchRendererExclusion[] exclusions =
+                    root.GetComponentsInChildren<RadialSceneBatchRendererExclusion>(true);
+                Assert.That(exclusions, Has.Length.EqualTo(1));
+                GameObject screens = exclusions[0].gameObject;
+                Assert.That(screens.GetComponent<MeshRenderer>(), Is.Not.Null);
+                Assert.That(screens.GetComponent<Animator>(), Is.Not.Null);
+                Assert.That(
+                    screens.GetComponent("ScreenController"),
+                    Is.Not.Null,
+                    "Animatorと画面制御を持つScreensへマーカーを付ける必要があります。");
+
+                var missing = new List<string>();
+                foreach (MeshRenderer renderer in
+                         root.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (!string.Equals(renderer.name, "Screens", System.StringComparison.Ordinal) ||
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null)
+                    {
+                        continue;
+                    }
+
+                    UnityEngine.Object sourceObject =
+                        PrefabUtility.GetCorrespondingObjectFromSource(renderer.gameObject);
+                    AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                        sourceObject, out string sourceGuid, out long sourceFileId);
+                    missing.Add(
+                        $"{GetHierarchyPath(renderer.transform)} " +
+                        $"source={sourceGuid}:{sourceFileId}");
+                }
+
+                Assert.That(
+                    missing,
+                    Is.Empty,
+                    "RoomScreens_Prefab内の全Screens Rendererに除外マーカーが必要です: " +
+                    string.Join(" | ", missing));
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+        /// <summary>OasisとTerminalのRoom2ScreensインスタンスへPrefabのマーカーを継承します。</summary>
+        [TestCase("Assets/Scenes/Oasis/OasisScene.unity")]
+        [TestCase("Assets/Scenes/Terminal/TerminalScene.unity")]
+        public void RoomScreensSceneInstance_InheritsExclusion(string scenePath)
+        {
+            Scene scene = SceneManager.GetSceneByPath(scenePath);
+            bool openedForTest = !scene.IsValid() || !scene.isLoaded;
+            if (openedForTest)
+            {
+                scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+            }
+
+            try
+            {
+                var targets = new List<MeshRenderer>();
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    foreach (MeshRenderer renderer in
+                             root.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (string.Equals(
+                                renderer.name,
+                                "Screens",
+                                System.StringComparison.Ordinal) &&
+                            HasAncestorNamed(renderer.transform, "Room2Screens") &&
+                            renderer.GetComponent<Animator>() != null &&
+                            renderer.GetComponent("ScreenController") != null)
+                        {
+                            targets.Add(renderer);
+                        }
+                    }
+                }
+
+                Assert.That(targets, Is.Not.Empty, scenePath);
+                foreach (MeshRenderer renderer in targets)
+                {
+                    Assert.That(
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>(),
+                        Is.Not.Null,
+                        GetHierarchyPath(renderer.transform));
+                }
+            }
+            finally
+            {
+                if (openedForTest && scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+        }
+        /// <summary>除外マーカー付きRendererのMaterialはsidecar生成対象へ含めません。</summary>
+        [Test]
+        public void CollectSceneMaterials_ExclusionMarkerOmitsRendererMaterial()
+        {
+            Scene target = CreateScene();
+            Material residentMaterial = CreateMaterial("Resident");
+            Material excludedMaterial = CreateMaterial("Excluded");
+            CreateRenderer(target, residentMaterial, HideFlags.None);
+            MeshRenderer excluded =
+                CreateRenderer(target, excludedMaterial, HideFlags.None);
+            excluded.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
+            LogAssert.Expect(
+                LogType.Log,
+                "[Omni][Scene BRG] BRG Scene Material Test is excluded by " +
+                nameof(RadialSceneBatchRendererExclusion) +
+                " and remains on the native Radial renderer path.");
+
+            HashSet<Material> result =
+                RadialSceneBrgEditorIntegration.CollectSceneMaterialsForTests(target);
+
+            Assert.That(result.Contains(residentMaterial), Is.True);
+            Assert.That(result.Contains(excludedMaterial), Is.False);
+            Assert.That(excluded.forceRenderingOff, Is.False);
+            LogAssert.NoUnexpectedReceived();
+        }
         /// <summary>Preview SceneのRendererはPlayer用Manifestへ含めません。</summary>
         [Test]
         public void CollectSceneMaterials_PreviewSceneIsExcluded()
@@ -124,36 +250,84 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Contains(oldA), Is.False);
         }
 
-        /// <summary>依存HashまたはGPU Instancingが不正なら再生成対象です。</summary>
+        /// <summary>期待Shader、依存Hash、GPU Instancing、DOTS keywordをすべて要求します。</summary>
         [Test]
-        public void IsEntryCurrent_RequiresMatchingHashAndInstancing()
+        public void IsEntryCurrent_RequiresExpectedShaderHashInstancingAndDotsKeyword()
         {
             Material source = CreateMaterial("Source");
             Material sidecar = CreateMaterial("Sidecar");
+            Shader radialShader = AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader");
+            Shader expectedShader = RadialSceneBrgEditorIntegration
+                .GetExpectedBrgShaderForTests(radialShader);
+            Assert.That(expectedShader, Is.Not.Null);
+            sidecar.shader = expectedShader;
             sidecar.enableInstancing = true;
+            sidecar.EnableKeyword("DOTS_INSTANCING_ON");
             RadialBrgMaterialManifestEntry entry =
                 CreateEntry(source, sidecar, "expected");
 
             Assert.That(
                 RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
-                    entry, source, "expected"),
+                    entry, source, expectedShader, "expected"),
                 Is.True);
             Assert.That(
                 RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
-                    entry, source, "changed"),
+                    entry, source, expectedShader, "changed"),
                 Is.False);
             sidecar.enableInstancing = false;
             Assert.That(
                 RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
-                    entry, source, "expected"),
+                    entry, source, expectedShader, "expected"),
                 Is.False);
             sidecar.enableInstancing = true;
             sidecar.DisableKeyword("DOTS_INSTANCING_ON");
             Assert.That(
                 RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
-                    entry, source, "expected"),
-                Is.True,
-                "DOTS単一variantはMaterial keyword状態に依存しません。");
+                    entry, source, expectedShader, "expected"),
+                Is.False);
+            sidecar.EnableKeyword("DOTS_INSTANCING_ON");
+            Shader unexpectedShader = Shader.Find("Universal Render Pipeline/Lit");
+            Assert.That(unexpectedShader, Is.Not.Null);
+            Assert.That(unexpectedShader, Is.Not.EqualTo(expectedShader));
+            Assert.That(
+                RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
+                    entry, source, unexpectedShader, "expected"),
+                Is.False);
+        }
+
+        /// <summary>StencilOnlyの旧Shader参照はHash一致でも鮮度判定を通過しません。</summary>
+        [Test]
+        public void IsEntryCurrent_StencilOnlyOriginalShaderReference_IsStale()
+        {
+            const string radialShaderPath =
+                "Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader";
+            Shader radialShader = AssetDatabase.LoadAssetAtPath<Shader>(radialShaderPath);
+            Assert.That(radialShader, Is.Not.Null, radialShaderPath);
+            Shader expectedShader = RadialSceneBrgEditorIntegration
+                .GetExpectedBrgShaderForTests(radialShader);
+            Assert.That(expectedShader, Is.Not.Null);
+            Assert.That(
+                AssetDatabase.GetAssetPath(expectedShader),
+                Is.EqualTo(
+                    "Assets/Omni/Generated/BRG/Shaders/" +
+                    AssetDatabase.AssetPathToGUID(radialShaderPath) +
+                    "_BRG.shader"));
+
+            Material source = CreateMaterial("Stencil Source");
+            Material staleSidecar = CreateMaterial("Stale Stencil Sidecar");
+            Shader originalShader = Shader.Find("Custom/StencilOnly");
+            Assert.That(originalShader, Is.Not.Null);
+            staleSidecar.shader = originalShader;
+            staleSidecar.enableInstancing = true;
+            staleSidecar.EnableKeyword("DOTS_INSTANCING_ON");
+            RadialBrgMaterialManifestEntry entry =
+                CreateEntry(source, staleSidecar, "matching-hash");
+
+            Assert.That(
+                RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
+                    entry, source, expectedShader, "matching-hash"),
+                Is.False);
         }
 
         /// <summary>
@@ -257,6 +431,29 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("#define DOTS_INSTANCING_ON 1", result);
         }
 
+        /// <summary>StencilOnlyのForward・Picking・SceneSelectionをすべてDOTS専用化します。</summary>
+        [Test]
+        public void PrepareBrgShader_StencilOnlyRequiresDotsPathInEveryProgram()
+        {
+            const string sourcePath =
+                "Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader";
+            string source = File.ReadAllText(sourcePath);
+            string result = RadialSceneBrgEditorIntegration
+                .PrepareBrgShaderProgramsForTests(source);
+            int programCount = CountOccurrences(result, "HLSLPROGRAM");
+
+            Assert.That(programCount, Is.EqualTo(3));
+            Assert.That(
+                CountOccurrences(
+                    result,
+                    "#pragma multi_compile DOTS_INSTANCING_ON"),
+                Is.EqualTo(programCount));
+            Assert.That(
+                CountOccurrences(result, "#pragma editor_sync_compilation"),
+                Is.EqualTo(programCount));
+            StringAssert.Contains("UNITY_VERTEX_INPUT_INSTANCE_ID", result);
+            StringAssert.Contains("UNITY_SETUP_INSTANCE_ID(input);", result);
+        }
         [Test]
         public void PrepareBrgShader_LocalVertexEntryInitializesDotsInstanceId()
         {
@@ -595,6 +792,33 @@ namespace Omni.Editor.Manager.Tests
             return scene;
         }
 
+        private static bool HasAncestorNamed(Transform transform, string name)
+        {
+            for (Transform current = transform; current != null; current = current.parent)
+            {
+                if (string.Equals(
+                        current.name,
+                        name,
+                        System.StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        private static string GetHierarchyPath(Transform transform)
+        {
+            string path = transform.name;
+            for (Transform current = transform.parent;
+                 current != null;
+                 current = current.parent)
+            {
+                path = current.name + "/" + path;
+            }
+
+            return path;
+        }
         private Material CreateMaterial(string name)
         {
             var material = new Material(Shader.Find("Hidden/InternalErrorShader"))
@@ -615,7 +839,7 @@ namespace Omni.Editor.Manager.Tests
             return entry;
         }
 
-        private static void CreateRenderer(
+        private static MeshRenderer CreateRenderer(
             Scene scene,
             Material material,
             HideFlags hideFlags)
@@ -626,7 +850,9 @@ namespace Omni.Editor.Manager.Tests
             };
             SceneManager.MoveGameObjectToScene(owner, scene);
             owner.AddComponent<MeshFilter>();
-            owner.AddComponent<MeshRenderer>().sharedMaterial = material;
+            MeshRenderer renderer = owner.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            return renderer;
         }
     }
 }

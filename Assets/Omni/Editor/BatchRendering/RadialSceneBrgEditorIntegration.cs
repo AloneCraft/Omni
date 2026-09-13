@@ -18,7 +18,7 @@ namespace Omni.Editor.BatchRendering
     public static partial class RadialSceneBrgEditorIntegration
     {
         private const string DotsInstancingKeyword = "DOTS_INSTANCING_ON";
-        private const string SidecarGeneratorSchema = "radial-base-v4-camera-metadata";
+        private const string SidecarGeneratorSchema = "radial-base-v5-expected-shader";
         private const string GeneratedRoot = "Assets/Omni/Generated/BRG";
         private const string MaterialsRoot = GeneratedRoot + "/Materials";
         private const string ShadersRoot = GeneratedRoot + "/Shaders";
@@ -318,18 +318,22 @@ namespace Omni.Editor.BatchRendering
                 }
 
                 if (!entries.TryGetValue(source, out RadialBrgMaterialManifestEntry entry) ||
-                    entry.SidecarMaterial == null || !entry.SidecarMaterial.enableInstancing)
+                    entry.SidecarMaterial == null)
                 {
                     reason = $"BRG sidecar is missing: {AssetDatabase.GetAssetPath(source)}";
                     return false;
                 }
 
                 string sourcePath = AssetDatabase.GetAssetPath(source);
-                string currentHash = ComputeDependencyHash(
-                    source,
-                    entry.SidecarMaterial.shader,
-                    baseShader);
-                if (!string.Equals(currentHash, entry.DependencyHash, StringComparison.Ordinal))
+                Shader expectedBrgShader = GetExpectedBrgShader(baseShader);
+                string currentHash = expectedBrgShader != null
+                    ? ComputeDependencyHash(source, expectedBrgShader, baseShader)
+                    : string.Empty;
+                if (!IsEntryCurrent(
+                        entry,
+                        source,
+                        expectedBrgShader,
+                        currentHash))
                 {
                     reason = $"BRG sidecar is stale: {sourcePath}";
                     return false;
@@ -406,24 +410,22 @@ namespace Omni.Editor.BatchRendering
                 if (!entriesBySource.TryGetValue(
                         source,
                         out RadialBrgMaterialManifestEntry entry) ||
-                    entry.SidecarMaterial == null ||
-                    entry.SidecarMaterial.shader == null ||
-                    !entry.SidecarMaterial.enableInstancing)
+                    entry.SidecarMaterial == null)
                 {
                     reason =
                         $"BRG sidecar is missing: {AssetDatabase.GetAssetPath(source)}";
                     return false;
                 }
 
-                string currentHash =
-                    ComputeDependencyHash(
+                Shader expectedBrgShader = GetExpectedBrgShader(baseShader);
+                string currentHash = expectedBrgShader != null
+                    ? ComputeDependencyHash(source, expectedBrgShader, baseShader)
+                    : string.Empty;
+                if (!IsEntryCurrent(
+                        entry,
                         source,
-                        entry.SidecarMaterial.shader,
-                        baseShader);
-                if (!string.Equals(
-                        currentHash,
-                        entry.DependencyHash,
-                        StringComparison.Ordinal))
+                        expectedBrgShader,
+                        currentHash))
                 {
                     reason =
                         $"BRG sidecar is stale: {AssetDatabase.GetAssetPath(source)}";
@@ -939,14 +941,15 @@ namespace Omni.Editor.BatchRendering
                     existingBySource.TryGetValue(
                         source,
                         out RadialBrgMaterialManifestEntry existing);
-                    string currentHash =
-                        existing?.SidecarMaterial?.shader != null
-                            ? ComputeDependencyHash(
-                                source,
-                                existing.SidecarMaterial.shader,
-                                baseShader)
-                            : string.Empty;
-                    if (IsEntryCurrent(existing, source, currentHash))
+                    Shader expectedBrgShader = GetExpectedBrgShader(baseShader);
+                    string currentHash = expectedBrgShader != null
+                        ? ComputeDependencyHash(source, expectedBrgShader, baseShader)
+                        : string.Empty;
+                    if (IsEntryCurrent(
+                            existing,
+                            source,
+                            expectedBrgShader,
+                            currentHash))
                     {
                         continue;
                     }
@@ -995,9 +998,6 @@ namespace Omni.Editor.BatchRendering
                     changed = true;
                 }
 
-                s_LastReconciledSourceSignature = signature;
-                s_HasReconciledSourceSet = true;
-
                 if (changed)
                 {
                     // ここの SaveAssets/Refresh は projectChanged を後続ティックへ遅延発火します。
@@ -1011,6 +1011,9 @@ namespace Omni.Editor.BatchRendering
                     AssetDatabase.SaveAssets();
                 }
 
+                // Shader・Material・Hashの最終検証後だけ、この集合を公開可能として記録します。
+                s_LastReconciledSourceSignature = signature;
+                s_HasReconciledSourceSet = true;
                 return true;
             }
             catch (Exception exception)
@@ -1280,13 +1283,16 @@ namespace Omni.Editor.BatchRendering
         private static bool IsEntryCurrent(
             RadialBrgMaterialManifestEntry entry,
             Material source,
+            Shader expectedBrgShader,
             string currentDependencyHash)
         {
             return entry != null &&
                    entry.SourceMaterial == source &&
                    entry.SidecarMaterial != null &&
-                   entry.SidecarMaterial.shader != null &&
+                   expectedBrgShader != null &&
+                   entry.SidecarMaterial.shader == expectedBrgShader &&
                    entry.SidecarMaterial.enableInstancing &&
+                   entry.SidecarMaterial.IsKeywordEnabled(DotsInstancingKeyword) &&
                    string.Equals(
                        entry.DependencyHash,
                        currentDependencyHash,
@@ -1323,8 +1329,9 @@ namespace Omni.Editor.BatchRendering
         internal static bool IsEntryCurrentForTests(
             RadialBrgMaterialManifestEntry entry,
             Material source,
+            Shader expectedBrgShader,
             string currentDependencyHash) =>
-            IsEntryCurrent(entry, source, currentDependencyHash);
+            IsEntryCurrent(entry, source, expectedBrgShader, currentDependencyHash);
 
         private static List<RadialBrgMaterialManifestEntry>
             MergeIncrementalEntries(
@@ -1622,6 +1629,42 @@ namespace Omni.Editor.BatchRendering
             return path;
         }
 
+        /// <summary>元Shader種別に応じてMaterial sidecarが参照すべきShaderを返します。</summary>
+        private static Shader GetExpectedBrgShader(Shader source)
+        {
+            if (source == null)
+            {
+                return null;
+            }
+
+            string sourcePath = AssetDatabase.GetAssetPath(source);
+            string sourceGuid = AssetDatabase.AssetPathToGUID(sourcePath);
+            if (string.IsNullOrEmpty(sourcePath) || string.IsNullOrEmpty(sourceGuid) ||
+                !File.Exists(sourcePath))
+            {
+                return null;
+            }
+
+            string sourceText = File.ReadAllText(sourcePath);
+            if (IsShaderGraphSource(sourcePath, sourceText))
+            {
+                return source;
+            }
+
+            return AssetDatabase.LoadAssetAtPath<Shader>(
+                $"{ShadersRoot}/{sourceGuid}_BRG.shader");
+        }
+
+        private static bool IsShaderGraphSource(string sourcePath, string sourceText)
+        {
+            return sourcePath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase) ||
+                   sourcePath.EndsWith(".shadersubgraph", StringComparison.OrdinalIgnoreCase) ||
+                   (sourceText.TrimStart().StartsWith("{", StringComparison.Ordinal) &&
+                    sourceText.Contains("m_SGVersion"));
+        }
+
+        internal static Shader GetExpectedBrgShaderForTests(Shader source) =>
+            GetExpectedBrgShader(source);
         /// <summary>元Shaderを変更せず、全HLSL passへDOTS variantを持つsidecarを生成します。</summary>
         private static Shader CreateOrUpdateBrgShader(Shader source)
         {
@@ -1632,10 +1675,7 @@ namespace Omni.Editor.BatchRendering
             // Shader GraphはJSON資産であり、ShaderLabとして複製できません。
             // UnityのShader Graph importerがBRG/DOTS variantを生成するため、
             // Material sidecarから元Graph Shaderを参照します。
-            if (sourcePath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase) ||
-                sourcePath.EndsWith(".shadersubgraph", StringComparison.OrdinalIgnoreCase) ||
-                (sourceText.TrimStart().StartsWith("{", StringComparison.Ordinal) &&
-                 sourceText.Contains("m_SGVersion")))
+            if (IsShaderGraphSource(sourcePath, sourceText))
             {
                 if (!source.isSupported)
                     throw new BuildFailedException(
@@ -2132,12 +2172,24 @@ namespace Omni.Editor.BatchRendering
                 {
                     throw new BuildFailedException(reason);
                 }
+
+                Shader expectedBrgShader = GetExpectedBrgShader(radialBaseShader);
+                if (expectedBrgShader == null ||
+                    entry.SidecarMaterial.shader != expectedBrgShader ||
+                    !entry.SidecarMaterial.enableInstancing ||
+                    !entry.SidecarMaterial.IsKeywordEnabled(DotsInstancingKeyword))
+                {
+                    throw new BuildFailedException(
+                        $"BRG sidecar is incomplete: " +
+                        $"{AssetDatabase.GetAssetPath(entry.SourceMaterial)}");
+                }
+
                 replacement.Initialize(
                     entry.SourceMaterial,
                     entry.SidecarMaterial,
                     ComputeDependencyHash(
                         entry.SourceMaterial,
-                        entry.SidecarMaterial.shader,
+                        expectedBrgShader,
                         radialBaseShader));
                 finalized.Add(replacement);
             }
@@ -2149,6 +2201,14 @@ namespace Omni.Editor.BatchRendering
             if (renderer == null || EditorUtility.IsPersistent(renderer) ||
                 (!allowPreviewScene &&
                  EditorSceneManager.IsPreviewScene(renderer.gameObject.scene))) return false;
+            bool explicitlyRegistered =
+                RadialBatchRendererRegistry.TryGetValues(renderer, out _);
+            if (!explicitlyRegistered &&
+                RadialSceneBatchRendererExclusion.IsExcluded(renderer))
+            {
+                return false;
+            }
+
             return !HasDontSaveInHierarchy(renderer.transform);
         }
 
