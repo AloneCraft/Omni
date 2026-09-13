@@ -651,18 +651,13 @@ float3 ScaleSpaceRadialObjectToCameraRelative(float3 positionOS)
     return ScaleSpaceRadialObjectMappedRelative(positionOS) - eye.mappedRelative;
 }
 
-// 物理ライティング用の object -> eye 方向です。ラスタ用の mapped 相対値を
-// 再利用せず、LogicalTransform の仮数・指数と camera packet を同じ指数へ揃えて
-// 差分を取ります。これにより、対数写像で圧縮された画面位置が PBR の視線方向へ
-// 混入しません。TMP/ShaderGraph を含む全 Lit 経路でこの関数を正本とします。
-float3 ScaleSpaceRadialObjectToLogicalViewDirection(float3 positionOS)
+// Logical object位置とeyeを同じ指数へ揃え、object-eyeの線形差分を返します。
+// Radial写像済み位置をShadow/PBRへ混入させないための共有正本です。
+void ScaleSpaceRadialObjectToLogicalCameraRelativeExponent(
+    float3 positionOS,
+    out float3 differenceMantissa,
+    out float differenceExponent)
 {
-    if (!ScaleSpaceRadialUsesAnyTransform())
-    {
-        // Radial無効時は、Radial用packetを参照せずURP本来のworld視線へ戻します。
-        return GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(positionOS));
-    }
-
     float3 objectMantissa;
     float objectExponent;
     if (ScaleSpaceRadialUsesSharedUnityTransform())
@@ -714,8 +709,6 @@ float3 ScaleSpaceRadialObjectToLogicalViewDirection(float3 positionOS)
     }
 #endif
 
-    float3 differenceMantissa;
-    float differenceExponent;
     RadialAddExponentVectors(
         objectMantissa,
         objectExponent,
@@ -723,6 +716,42 @@ float3 ScaleSpaceRadialObjectToLogicalViewDirection(float3 positionOS)
         eyeExponent,
         differenceMantissa,
         differenceExponent);
+}
+
+// URPのshadow matrixはnative Camera周辺の線形world空間を前提にします。
+// Logical Cameraが安全域外でnative Cameraを原点proxyへ置く場合だけ、object-eyeを
+// floatへ復元して同じ原点へ移します。遠方residentはshadow錐台外なので、指数を有限域へ
+// clampしてfail-open cullingでもInfをShadowCasterへ渡しません。
+float3 ScaleSpaceRadialObjectToLogicalCameraRelative(float3 positionOS)
+{
+    if (!ScaleSpaceRadialUsesAnyTransform())
+    {
+        return TransformObjectToWorld(positionOS);
+    }
+
+    float3 differenceMantissa;
+    float differenceExponent;
+    ScaleSpaceRadialObjectToLogicalCameraRelativeExponent(
+        positionOS, differenceMantissa, differenceExponent);
+    return differenceMantissa * exp2(clamp(differenceExponent, -80.0f, 80.0f));
+}
+
+// 物理ライティング用の object -> eye 方向です。ラスタ用の mapped 相対値を
+// 再利用せず、LogicalTransform の仮数・指数と camera packet を同じ指数へ揃えて
+// 差分を取ります。これにより、対数写像で圧縮された画面位置が PBR の視線方向へ
+// 混入しません。TMP/ShaderGraph を含む全 Lit 経路でこの関数を正本とします。
+float3 ScaleSpaceRadialObjectToLogicalViewDirection(float3 positionOS)
+{
+    if (!ScaleSpaceRadialUsesAnyTransform())
+    {
+        // Radial無効時は、Radial用packetを参照せずURP本来のworld視線へ戻します。
+        return GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(positionOS));
+    }
+
+    float3 differenceMantissa;
+    float differenceExponent;
+    ScaleSpaceRadialObjectToLogicalCameraRelativeExponent(
+        positionOS, differenceMantissa, differenceExponent);
 
     float3 viewRow2;
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)

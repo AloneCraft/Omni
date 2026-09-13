@@ -73,7 +73,8 @@ Shader "Omni/RadialGlobalLit"
         Pass
         {
             Name "ForwardLit"
-            Tags { "LightMode" = "UniversalForward" }
+            // 物理照明をForwardで評価するため、Deferredでもこのパスを選択します。
+            Tags { "LightMode" = "UniversalForwardOnly" }
 
             Cull Back
             ZTest LEqual
@@ -427,7 +428,7 @@ Shader "Omni/RadialGlobalLit"
         Pass
         {
             Name "DepthNormals"
-            Tags { "LightMode" = "DepthNormals" }
+            Tags { "LightMode" = "DepthNormalsOnly" }
 
             ZWrite On
 

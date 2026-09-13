@@ -10,14 +10,49 @@ namespace Omni.PlanetSurface
     [CreateAssetMenu(menuName = "Omni/Planet Surface Definition")]
     public sealed class PlanetSurfaceDefinition : ScriptableObject
     {
-        [SerializeField] private string m_BodyId = "Moon";
-        [SerializeField] private double m_RadiusMeters = 1737400.0;
+        // 共通型の既定値に特定天体を埋め込まない。天体アセット生成時に必ず明示設定する。
+        [SerializeField] private string m_BodyId = "Body";
+        [SerializeField] private double m_RadiusMeters = 1.0;
         [SerializeField] private int m_GridResolution = 16;
         [SerializeField] private int m_MaximumLevel = 17;
         [SerializeField] private int m_UpdatesPerFrame = 1;
         [SerializeField] private float m_TargetCellPixels = 6.0f;
         [SerializeField] private float m_MergeHysteresis = 0.55f;
         [SerializeField] private float m_SkirtDepthScale = 2.0f;
+        [SerializeField] private TextAsset m_BaseHeight;
+        [SerializeField] private Texture2D m_BaseAlbedo;
+        [SerializeField] private int m_HeightWidth;
+        [SerializeField] private int m_HeightHeight;
+        [SerializeField] private string m_BaseDataHash;
+        [SerializeField] private SurfaceGenerationSettings m_Generation = new();
+        [SerializeField] private SurfaceRockSettings m_Rocks = new();
+
+        /// <summary>共有する低周波標高のfloat32メートルデータです。</summary>
+        public TextAsset BaseHeight => m_BaseHeight;
+        /// <summary>陰影を焼き込まない反射色の基礎データです。</summary>
+        public Texture2D BaseAlbedo => m_BaseAlbedo;
+        public int HeightWidth => m_HeightWidth;
+        public int HeightHeight => m_HeightHeight;
+        public string BaseDataHash => m_BaseDataHash;
+        public SurfaceGenerationSettings Generation => m_Generation;
+        /// <summary>品質プロファイルから独立した岩屑の生成設定です。</summary>
+        public SurfaceRockSettings Rocks => m_Rocks;
+
+        /// <summary>Editor生成器で、正本とその同一性を定義へ登録します。</summary>
+        public void ConfigureBaseData(TextAsset height, Texture2D albedo, int width, int rows,
+            string dataHash, SurfaceGenerationSettings generation)
+        {
+            if (height == null || albedo == null || width < 4 || width % 2 != 0 || rows < 2 ||
+                string.IsNullOrWhiteSpace(dataHash) || generation == null)
+                throw new ArgumentException("惑星基礎データの指定が不正です。");
+            generation.Validate();
+            m_BaseHeight = height;
+            m_BaseAlbedo = albedo;
+            m_HeightWidth = width;
+            m_HeightHeight = rows;
+            m_BaseDataHash = dataHash;
+            m_Generation = generation;
+        }
 
         /// <summary>共有天体カタログと照合する識別子です。</summary>
         public string BodyId => m_BodyId;

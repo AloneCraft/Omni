@@ -22,6 +22,7 @@ namespace Omni.EarthToMoon{
         [SerializeField]private PlayableAsset m_MainTimeline,m_PreviewTimeline;
         [SerializeField]private string m_SceneGuid,m_MainGuid,m_MainHash,m_PreviewGuid,m_PreviewHash;
         [SerializeField]private EarthToMoonRideRig m_Rig;
+        [SerializeField]private EarthToMoonLunarSurface m_LunarSurface;
         private readonly List<EarthToMoonRideModel.Pose> m_FreePath=new List<EarthToMoonRideModel.Pose>();
         private bool m_Returning,m_RightLook;
         private double m_ReturnCursor;
@@ -181,7 +182,8 @@ namespace Omni.EarthToMoon{
             this.WritePose(p,EarthToMoonMath.Rotation(rotation));
             this.RecordFreePose();
         }
-        private static L.Vector3 KeepOutside(L.Vector3 p,L.Vector3 center,L.Scalar radius,bool moon){
+        private L.Vector3 KeepOutside(L.Vector3 p,L.Vector3 center,L.Scalar radius,bool moon){
+            if(moon&&this.m_LunarSurface!=null){return this.m_LunarSurface.ClampParentSpacePosition(p,EarthToMoonRideModel.EyeHeight);}
             L.Vector3 delta=EarthToMoonMath.Subtract(p,center);double length=EarthToMoonMath.Length(delta);
             double minimum=EarthToMoonMath.Read(radius)+0.25;
             if(moon){

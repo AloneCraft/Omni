@@ -13,7 +13,7 @@ namespace Omni.PlanetSurface
     /// EarthToMoonではMoonRootへ付き、宇宙から自由カメラまで同じLogical表面を描きます。
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class PlanetSurfaceLod : MonoBehaviour
+    public sealed partial class PlanetSurfaceLod : MonoBehaviour
     {
         private sealed class Node
         {
@@ -23,6 +23,11 @@ namespace Omni.PlanetSurface
             internal Mesh Mesh;
             internal MeshRenderer Renderer;
             internal RadialBatchInstanceHandle Handle;
+            internal SurfaceVector Origin;
+            internal SurfacePatchBuilder Geometry;
+            internal SurfaceDetailBinding Detail;
+            internal long CpuReservedBytes;
+            internal long GpuReservedBytes;
         }
 
         [SerializeField] private PlanetSurfaceDefinition m_Definition;
@@ -39,6 +44,11 @@ namespace Omni.PlanetSurface
         private SurfaceTileKey[] m_PrewarmedMaximumKeys = Array.Empty<SurfaceTileKey>();
         private const int PrewarmLockLevel = 8;
         private PlanetSurfaceDiagnostics m_Diagnostics;
+        private SurfaceQualityProfile m_Profile;
+        private int m_LeafCount;
+
+        /// <summary>実測した直近のLOD更新時間です。1パッチ生成の予算超過も隠しません。</summary>
+        public double LastUpdateMilliseconds { get; private set; }
 
         /// <summary>現在のLOD状態をHUDや自動検証から読み取ります。</summary>
         public PlanetSurfaceDiagnostics Diagnostics => m_Diagnostics;
@@ -51,7 +61,10 @@ namespace Omni.PlanetSurface
             IPlanetSurfaceHeightSource heightSource,
             MeshRenderer[] legacyRenderers,
             V? prewarmDirection = null,
-            bool lockPrewarmedSurface = false)
+            bool lockPrewarmedSurface = false,
+            SurfaceQualityProfile profile = null,
+            ComputeShader detailShader = null,
+            long additionalBaseDataCpuBytes = 0)
         {
             if (m_Initialized)
             {
@@ -61,7 +74,12 @@ namespace Omni.PlanetSurface
             m_Material = material != null ? material : throw new ArgumentNullException(nameof(material));
             m_Viewer = viewer != null ? viewer : throw new ArgumentNullException(nameof(viewer));
             m_HeightSource = heightSource ?? throw new ArgumentNullException(nameof(heightSource));
-            m_LockPrewarmedSurface = lockPrewarmedSurface;
+            m_Profile = profile ?? SurfaceQualityProfile.Current();
+            m_Profile.Validate();
+            if(additionalBaseDataCpuBytes<0){throw new ArgumentOutOfRangeException(nameof(additionalBaseDataCpuBytes));}
+            m_LeafCount = 6;
+            // 旧引数は呼出し互換だけを保持します。地形は常に現在の視点へ追従します。
+            m_LockPrewarmedSurface = false;
             m_LegacyRenderers = legacyRenderers ?? Array.Empty<MeshRenderer>();
             m_PlanetPose = GetComponent<L.Transform>();
             if (m_PlanetPose == null)
@@ -73,14 +91,18 @@ namespace Omni.PlanetSurface
             {
                 m_Camera = Camera.main;
             }
+            this.InitializeMemoryBudget(additionalBaseDataCpuBytes);
+            int transitionVertices=(m_Definition.GridResolution+1)*(m_Definition.GridResolution+1)+
+                4*(m_Definition.GridResolution+1);
+            this.transitionWorkspace=new SurfacePatchTransitionWorkspace(transitionVertices,
+                SurfacePatchTransitionWorkspace.RequiredPatchCapacity(m_Profile.MaximumVisiblePatches));
+            this.InitializeDetail(detailShader);
+            this.InitializeRocks();
             for (int face = 0; face < 6; face++)
             {
                 m_Roots[face] = CreateNode(new SurfaceTileKey(face, 0, 0, 0));
             }
-            if (prewarmDirection.HasValue && prewarmDirection.Value.sqrMagnitude > 0.0f)
-            {
-                Prewarm(prewarmDirection.Value.normalized);
-            }
+            this.topology = new SurfaceLodTopology(m_Profile.MaximumVisiblePatches);
             SetLegacyVisible(false);
             m_Initialized = true;
             UpdateDiagnostics(0.0, 0);
@@ -88,45 +110,7 @@ namespace Omni.PlanetSurface
 
         private void Update()
         {
-            if (!m_Initialized || !TryGetViewerLocal(out V viewerLocal))
-            {
-                return;
-            }
-            double altitude = Math.Max(0.0, viewerLocal.magnitude - m_Definition.RadiusMeters);
-            int requestedLevel = DesiredLevel(altitude);
-            if (m_LockPrewarmedSurface && m_HasPrewarmedDirection)
-            {
-                UpdateDiagnostics(altitude, requestedLevel);
-                return;
-            }
-            int desiredLevel = requestedLevel;
-            DirectionToFaceUv(viewerLocal.normalized, out int face, out double u, out double v);
-            int scale = 1 << desiredLevel;
-            int targetX = Math.Clamp((int)(u * scale), 0, scale - 1);
-            int targetY = Math.Clamp((int)(v * scale), 0, scale - 1);
-            if (TryUsePrewarmedBranch(
-                    viewerLocal.normalized,
-                    requestedLevel,
-                    out SurfaceTileKey prewarmed))
-            {
-                face = prewarmed.Face;
-                desiredLevel = prewarmed.Level;
-                targetX = prewarmed.X;
-                targetY = prewarmed.Y;
-            }
-            int updates = m_Definition.UpdatesPerFrame;
-            while (updates-- > 0)
-            {
-                if (CollapseOneStaleBranch(face, desiredLevel, targetX, targetY))
-                {
-                    continue;
-                }
-                if (!SplitOneTargetBranch(face, desiredLevel, targetX, targetY))
-                {
-                    break;
-                }
-            }
-            UpdateDiagnostics(altitude, requestedLevel);
+            this.UpdateIncremental();
         }
 
         private void Prewarm(V direction)
@@ -213,6 +197,7 @@ namespace Omni.PlanetSurface
             {
                 if (node.Children == null)
                 {
+                    if (m_LeafCount + 3 > m_Profile.MaximumVisiblePatches) return false;
                     Split(node);
                     return true;
                 }
@@ -279,6 +264,7 @@ namespace Omni.PlanetSurface
                 }
             }
             SetNodeVisible(parent, false);
+            m_LeafCount += 3;
         }
 
         private void Merge(Node parent)
@@ -287,38 +273,55 @@ namespace Omni.PlanetSurface
             {
                 return;
             }
+            int leaves = 0, renderers = 0, deepest = 0;
+            Count(parent, ref leaves, ref renderers, ref deepest);
             foreach (Node child in parent.Children)
             {
                 DestroyNode(child);
             }
             parent.Children = null;
             SetNodeVisible(parent, true);
+            m_LeafCount -= leaves - 1;
         }
 
         private Node CreateNode(SurfaceTileKey key)
         {
-            Mesh mesh = BuildMesh(key, out V center);
+            // 初期の6面だけは粗いメッシュを直ちに用意します。子は分割スケジューラで生成します。
+            var geometry = new SurfacePatchBuilder(key, m_Definition.RadiusMeters,
+                m_Definition.GridResolution, m_HeightSource, m_Definition.SkirtDepthScale);
+            while (geometry.Step()) { }
+            return this.CreateNode(key, geometry.CreateMesh(), geometry.Origin, true, geometry);
+        }
+
+        private Node CreateNode(SurfaceTileKey key, Mesh mesh, SurfaceVector center, bool visible,
+            SurfacePatchBuilder geometry)
+        {
             var owner = new GameObject($"PlanetSurface {key}") { hideFlags = HideFlags.DontSave };
             owner.transform.SetParent(transform, false);
             var logical = owner.AddComponent<L.Transform>();
-            logical.LocalPosition = Logical(center.x, center.y, center.z);
+            logical.LocalPosition = Logical(center.X, center.Y, center.Z);
             logical.SyncUnityTransform();
             owner.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = owner.AddComponent<MeshRenderer>();
+            renderer.enabled = visible;
             renderer.sharedMaterial = m_Material;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            return new Node
+            renderer.shadowCastingMode = ShadowCastingMode.On;
+            renderer.receiveShadows = true;
+            var node = new Node
             {
                 Key = key,
+                Origin = center,
                 Owner = owner,
                 Mesh = mesh,
                 Renderer = renderer,
-                Handle = RadialBatchRendererRegistry.Register(renderer)
+                Handle = RadialBatchRendererRegistry.Register(renderer),
+                Geometry = geometry
             };
+            this.RegisterNodeMemory(node,geometry);
+            return node;
         }
 
-        private Mesh BuildMesh(SurfaceTileKey key, out V center)
+        private Mesh BuildMesh(SurfaceTileKey key, out SurfaceVector center)
         {
             int resolution = m_Definition.GridResolution;
             int surfaceVertexCount = (resolution + 1) * (resolution + 1);
@@ -330,13 +333,14 @@ namespace Omni.PlanetSurface
             var directions = new V[vertices.Length];
             int scale = 1 << key.Level;
             double minU = -1.0 + 2.0 * key.X / scale;
+            double meshSpacing = 2.0 * m_Definition.RadiusMeters / scale / resolution;
             double maxU = -1.0 + 2.0 * (key.X + 1) / scale;
             double minV = -1.0 + 2.0 * key.Y / scale;
             double maxV = -1.0 + 2.0 * (key.Y + 1) / scale;
-            V centerDirection = CubeDirection(key.Face, (minU + maxU) * 0.5, (minV + maxV) * 0.5);
-            double centerHeight = m_HeightSource.SampleHeightMeters(
-                centerDirection.x, centerDirection.y, centerDirection.z);
-            center = centerDirection * (float)(m_Definition.RadiusMeters + centerHeight);
+            SurfaceVector preciseCenterDirection = SurfaceGeometry.CubeDirection(key.Face, (minU + maxU) * 0.5, (minV + maxV) * 0.5);
+            V centerDirection = Float(preciseCenterDirection);
+            double centerHeight = SampleMeshHeight(preciseCenterDirection, meshSpacing);
+            center = preciseCenterDirection * (m_Definition.RadiusMeters + centerHeight);
             double centerTextureU = LongitudeU(centerDirection);
 
             for (int row = 0; row <= resolution; row++)
@@ -345,15 +349,16 @@ namespace Omni.PlanetSurface
                 for (int column = 0; column <= resolution; column++)
                 {
                     double cubeU = Lerp(minU, maxU, column / (double)resolution);
-                    V direction = CubeDirection(key.Face, cubeU, cubeV);
-                    double height = m_HeightSource.SampleHeightMeters(
-                        direction.x, direction.y, direction.z);
+                    SurfaceVector preciseDirection = SurfaceGeometry.CubeDirection(key.Face, cubeU, cubeV);
+                    V direction = Float(preciseDirection);
+                    double height = SampleMeshHeight(preciseDirection, meshSpacing);
                     int index = row * (resolution + 1) + column;
-                    vertices[index] = direction *
-                        (float)(m_Definition.RadiusMeters + height) - center;
+                    // 惑星半径を含む絶対値をfloatへ変換せず、パッチ差分だけを渡します。
+                    vertices[index] = Float(preciseDirection *
+                        (m_Definition.RadiusMeters + height) - center);
                     directions[index] = direction;
                     tangents[index] = LongitudeTangent(direction);
-                    double textureU = LongitudeU(direction);
+                    double textureU = Math.Atan2(preciseDirection.X, preciseDirection.Y) / (2.0 * Math.PI) + 0.5;
                     if (textureU - centerTextureU > 0.5)
                     {
                         textureU -= 1.0;
@@ -364,39 +369,20 @@ namespace Omni.PlanetSurface
                     }
                     uv[index] = new Vector2(
                         (float)textureU,
-                        (float)(Math.Asin(direction.z) / Math.PI + 0.5));
+                        (float)(Math.Asin(Math.Clamp(preciseDirection.Z, -1.0, 1.0)) / Math.PI + 0.5));
                 }
             }
 
-            // 変位後の隣接頂点から法線を求め、標高の傾斜を照明へ反映します。
-            // Cube面ごとのUV向きは異なるため、常に半径外向きかを確認して反転します。
+            // タイル外側も同じ天体ローカル評価器で中央差分を取り、片側差分の照明筋を避けます。
             for (int row = 0; row <= resolution; row++)
             {
-                int previousRow = Math.Max(0, row - 1);
-                int nextRow = Math.Min(resolution, row + 1);
                 for (int column = 0; column <= resolution; column++)
                 {
-                    int previousColumn = Math.Max(0, column - 1);
-                    int nextColumn = Math.Min(resolution, column + 1);
                     int index = row * (resolution + 1) + column;
-                    V across = vertices[row * (resolution + 1) + nextColumn] -
-                        vertices[row * (resolution + 1) + previousColumn];
-                    V vertical = vertices[nextRow * (resolution + 1) + column] -
-                        vertices[previousRow * (resolution + 1) + column];
-                    V normal = V.Cross(vertical, across);
-                    if (normal.sqrMagnitude < 1.0e-12f)
-                    {
-                        normal = directions[index];
-                    }
-                    else
-                    {
-                        normal.Normalize();
-                        if (V.Dot(normal, directions[index]) < 0.0f)
-                        {
-                            normal = -normal;
-                        }
-                    }
-                    normals[index] = normal;
+                    SurfaceVector direction = SurfaceGeometry.CubeDirection(key.Face,
+                        Lerp(minU, maxU, column / (double)resolution),
+                        Lerp(minV, maxV, row / (double)resolution));
+                    normals[index] = SampleMeshNormal(direction, meshSpacing);
                 }
             }
 
@@ -477,6 +463,30 @@ namespace Omni.PlanetSurface
             return mesh;
         }
 
+        private double SampleMeshHeight(SurfaceVector direction, double spacing)
+        {
+            if (m_HeightSource is IBandLimitedSurfaceHeightSource filtered)
+                return filtered.SampleHeightMeters(direction, spacing);
+            return m_HeightSource.SampleHeightMeters(direction.X, direction.Y, direction.Z);
+        }
+
+        private V SampleMeshNormal(SurfaceVector direction, double spacing)
+        {
+            SurfaceVector reference = new(0, 0, 1);
+            if (Math.Abs(direction.Z) > 0.9) reference = new SurfaceVector(0, 1, 0);
+            SurfaceVector tangent = SurfaceVector.Cross(reference, direction).Normalized;
+            SurfaceVector bitangent = SurfaceVector.Cross(direction, tangent);
+            double delta = Math.Max(0.01, spacing * 0.5);
+            double angle = delta / m_Definition.RadiusMeters;
+            double dx = (SampleMeshHeight((direction + tangent * angle).Normalized, spacing) -
+                SampleMeshHeight((direction - tangent * angle).Normalized, spacing)) / (2 * delta);
+            double dy = (SampleMeshHeight((direction + bitangent * angle).Normalized, spacing) -
+                SampleMeshHeight((direction - bitangent * angle).Normalized, spacing)) / (2 * delta);
+            double radialCorrection = m_Definition.RadiusMeters /
+                (m_Definition.RadiusMeters + SampleMeshHeight(direction, spacing));
+            return Float((direction - (tangent * dx + bitangent * dy) * radialCorrection).Normalized);
+        }
+
         private static int EdgeVertexIndex(int edge, int step, int resolution)
         {
             return edge switch
@@ -500,6 +510,8 @@ namespace Omni.PlanetSurface
 
         private void DestroyNode(Node node)
         {
+            this.ReleaseNodeMemory(node);
+            this.ReleaseDetail(node);
             if (node.Children != null)
             {
                 foreach (Node child in node.Children)
@@ -521,18 +533,21 @@ namespace Omni.PlanetSurface
             }
         }
 
-        private static void SetNodeVisible(Node node, bool visible)
+        private void SetNodeVisible(Node node, bool visible)
         {
             if (node.Renderer == null || node.Renderer.enabled == visible)
             {
                 return;
             }
+            this.SetDetailVisible(node, visible);
             node.Renderer.enabled = visible;
             RadialBatchRendererRegistry.MarkDirty(node.Handle, RadialBatchDirtyFlags.Visibility);
         }
 
         private void Shutdown()
         {
+            this.CancelIncrementalWork();
+            this.transitionWorkspace=null;
             for (int index = 0; index < m_Roots.Length; index++)
             {
                 if (m_Roots[index] != null)
@@ -541,6 +556,9 @@ namespace Omni.PlanetSurface
                     m_Roots[index] = null;
                 }
             }
+            this.ShutdownRocks();
+            this.ShutdownDetail();
+            this.ResetMemoryBudget();
             SetLegacyVisible(true);
             m_Initialized = false;
             m_HasPrewarmedDirection = false;
@@ -560,7 +578,7 @@ namespace Omni.PlanetSurface
             }
         }
 
-        private bool TryGetViewerLocal(out V viewerLocal)
+        private bool TryGetViewerLocal(out SurfaceVector viewerLocal)
         {
             viewerLocal = default;
             if (m_Viewer == null || m_PlanetPose == null ||
@@ -576,9 +594,12 @@ namespace Omni.PlanetSurface
             {
                 return false;
             }
-            Quaternion inverse = Quaternion.Inverse(ToUnity(planetRotation));
-            viewerLocal = inverse * new V((float)x, (float)y, (float)z);
-            return viewerLocal.sqrMagnitude > 0.0f;
+            if (!L.Quaternion.TryConjugate(planetRotation, out L.Quaternion inverse) ||
+                !L.Quaternion.TryRotate(inverse, delta, out L.Vector3 local) ||
+                !TryRead(local.X, out x) || !TryRead(local.Y, out y) || !TryRead(local.Z, out z))
+                return false;
+            viewerLocal = new SurfaceVector(x, y, z);
+            return viewerLocal.Length > 0.0;
         }
 
         private int DesiredLevel(double altitude)
@@ -587,7 +608,7 @@ namespace Omni.PlanetSurface
             double fov = (m_Camera != null ? m_Camera.fieldOfView : 55.0) * Math.PI / 180.0;
             double metersPerPixel = 2.0 * Math.Max(altitude, 1.0) *
                 Math.Tan(fov * 0.5) / pixels;
-            double targetCell = Math.Max(1.0, metersPerPixel * m_Definition.TargetCellPixels);
+            double targetCell = Math.Max(m_Profile.MinimumMeshSpacingMeters, metersPerPixel * m_Profile.TargetCellPixels);
             double rootCell = 2.0 * m_Definition.RadiusMeters / m_Definition.GridResolution;
             int level = (int)Math.Ceiling(Math.Log(rootCell / targetCell, 2.0));
             return Math.Clamp(level, 0, m_Definition.MaximumLevel);
@@ -723,5 +744,6 @@ namespace Omni.PlanetSurface
             value.TryToDouble(out result);
 
         private static double Lerp(double a, double b, double t) => a + (b - a) * t;
+        private static V Float(SurfaceVector value) => new((float)value.X, (float)value.Y, (float)value.Z);
     }
 }

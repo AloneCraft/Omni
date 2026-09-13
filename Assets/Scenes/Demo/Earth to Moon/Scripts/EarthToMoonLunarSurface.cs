@@ -1,6 +1,5 @@
 using System;
 using Omni.PlanetSurface;
-using Unity.Collections;
 using UnityEngine;
 using L = Omni.Logical;
 
@@ -11,15 +10,23 @@ namespace Omni.EarthToMoon
     /// EarthToMoon.unityのMoonRootに付き、全球LOLAと0N/0EのSLDEMを合成します。
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class EarthToMoonLunarSurface : MonoBehaviour
+    public sealed partial class EarthToMoonLunarSurface : MonoBehaviour, Omni.BatchRendering.IRadialBatchMaterialDependencyProvider
     {
         [SerializeField] private PlanetSurfaceDefinition m_Definition;
         [SerializeField] private Material m_Material;
         [SerializeField] private L.Transform m_Viewer;
         [SerializeField] private TextAsset m_GlobalHeight;
         [SerializeField] private TextAsset m_RegionalHeight;
+        [SerializeField] private ComputeShader m_DetailShader;
+        [SerializeField] private string m_RegionalDataHash;
         [SerializeField] private MeshRenderer[] m_LegacyRenderers = Array.Empty<MeshRenderer>();
         private PlanetSurfaceLod m_Lod;
+
+        /// <summary>実行時に生成するLOD/岩の材質をビルド時BRG依存収集へ公開します。</summary>
+        public void CollectBatchMaterialDependencies(System.Collections.Generic.List<Material> destination)
+        {
+            if(this.m_Material!=null){destination.Add(this.m_Material);}
+        }
 
         /// <summary>現在の共通LOD診断値を返します。</summary>
         public PlanetSurfaceDiagnostics Diagnostics =>
@@ -41,32 +48,20 @@ namespace Omni.EarthToMoon
             m_Viewer = viewer;
             m_GlobalHeight = globalHeight;
             m_RegionalHeight = regionalHeight;
+            this.m_HeightSource = null;
             m_LegacyRenderers = legacyRenderers ?? Array.Empty<MeshRenderer>();
         }
 
         private void Start()
         {
             if (m_Definition == null || m_Material == null || m_Viewer == null ||
-                m_GlobalHeight == null || m_RegionalHeight == null)
+                m_Definition.BaseHeight == null || m_RegionalHeight == null || m_DetailShader == null)
             {
-                Debug.LogError("[EarthToMoon] 月面LODの参照が不足しています。", this);
+                SurfaceVerificationLog.Error("[EarthToMoon] 月面LODの参照が不足しています。新方式の移行Builderを実行してください。");
                 enabled = false;
                 return;
             }
-            float[] global = DecodeFloat32(
-                m_GlobalHeight, 5760 * 2880, "LOLA全球標高");
-            float[] regional = DecodeFloat32(
-                m_RegionalHeight, 344 * 344, "SLDEM局所標高");
-            var source = new EquirectangularHeightSource(
-                global,
-                5760,
-                2880,
-                regional,
-                344,
-                344,
-                512.0,
-                m_Definition.RadiusMeters,
-                EarthToMoonRideModel.MoonAnchorElevation);
+            var source = this.HeightSource;
             m_Lod = GetComponent<PlanetSurfaceLod>();
             if (m_Lod == null)
             {
@@ -78,19 +73,13 @@ namespace Omni.EarthToMoon
                 m_Viewer,
                 source,
                 m_LegacyRenderers,
-                Vector3.up,
-                true);
+                null,
+                false,
+                SurfaceQualityProfile.Current(),
+                this.m_DetailShader,
+                (long)344*344*4);
+            SurfaceVerificationLog.Info("[EarthToMoonSurface] measured base + procedural detail + regional/facility overrides; viewer-following LOD.");
         }
 
-        private static float[] DecodeFloat32(TextAsset asset, int count, string label)
-        {
-            NativeArray<float> values = asset.GetData<float>();
-            if (values.Length != count)
-            {
-                throw new InvalidOperationException(
-                    $"{label}のサイズが不正です。expected={count}, actual={values.Length}");
-            }
-            return values.ToArray();
-        }
     }
 }

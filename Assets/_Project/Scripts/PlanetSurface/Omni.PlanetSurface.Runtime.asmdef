@@ -3,6 +3,8 @@
   "rootNamespace": "Omni.PlanetSurface",
   "references": [
     "Radial.Runtime",
+    "Unity.Collections",
+    "Unity.RenderPipelines.Universal.Runtime",
     "Omni.BatchRendering.Runtime"
   ],
   "includePlatforms": [],

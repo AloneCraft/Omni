@@ -9403,7 +9403,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -12134,7 +12134,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -14324,7 +14324,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -21152,7 +21152,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -32239,7 +32239,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -40037,7 +40037,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -41325,7 +41325,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -41438,7 +41438,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -49819,7 +49819,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -50436,11 +50436,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 417507a75deb50340a65c8d9a84ab2c8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Omni.EarthToMoon.EarthToMoonLunarSurface
-  m_Definition: {fileID: 11400000, guid: 175e37401fcbd04479e76fef7938f812, type: 2}
-  m_Material: {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  m_Definition: {fileID: 11400000, guid: 79f09722c846f56428634b9c39219e24, type: 2}
+  m_Material: {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_Viewer: {fileID: 1097724532}
   m_GlobalHeight: {fileID: 4900000, guid: 401f7c69b6a1fc44aa66328768bcfd9f, type: 3}
   m_RegionalHeight: {fileID: 4900000, guid: e2b77644b1f17644aac3e2299d5e72b9, type: 3}
+  m_DetailShader: {fileID: 7200000, guid: 973a2eab3a1995a4f905ae8d8131d73a, type: 3}
+  m_RegionalDataHash: b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06
   m_LegacyRenderers:
   - {fileID: 605522774}
   - {fileID: 945708630}
@@ -50686,7 +50688,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -51710,7 +51712,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -59392,7 +59394,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -62948,7 +62950,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -66960,7 +66962,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -67431,7 +67433,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -67867,7 +67869,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -69283,7 +69285,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -78545,7 +78547,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -84045,7 +84047,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -92972,7 +92974,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -98137,7 +98139,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -103476,7 +103478,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -104039,7 +104041,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -104751,7 +104753,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9ebe81f3c99b8e74eb5e0ebe031f1e02, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -105683,7 +105685,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -105796,7 +105798,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -107761,6 +107763,10 @@ PrefabInstance:
     - target: {fileID: 3772610118539603213, guid: 7fbedb617b7127b44944fb8d2ae044d4, type: 3}
       propertyPath: m_Name
       value: MoonRocks
+      objectReference: {fileID: 0}
+    - target: {fileID: 3772610118539603213, guid: 7fbedb617b7127b44944fb8d2ae044d4, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3830361573892275713, guid: 7fbedb617b7127b44944fb8d2ae044d4, type: 3}
       propertyPath: m_LocalPosition.y
@@ -112053,7 +112059,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -112893,7 +112899,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -117976,7 +117982,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -123647,7 +123653,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -125128,7 +125134,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -130286,7 +130292,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -136775,7 +136781,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -137084,7 +137090,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -138027,7 +138033,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -138474,7 +138480,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -153280,7 +153286,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -156542,7 +156548,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -159606,7 +159612,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -160446,7 +160452,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -165183,7 +165189,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -165365,7 +165371,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -167820,7 +167826,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -168140,7 +168146,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -181770,7 +181776,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -183821,7 +183827,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -187151,7 +187157,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -189581,7 +189587,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -189763,7 +189769,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -202017,7 +202023,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -205650,6 +205656,7 @@ MonoBehaviour:
   m_PreviewGuid: 95d45a81b13c50b43a308f9262c6f040
   m_PreviewHash: 26edaaa1d08a45837ae082ba48a1c3fc
   m_Rig: {fileID: 1920154849}
+  m_LunarSurface: {fileID: 447539245}
 --- !u!114 &1920154843
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -205914,8 +205921,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Omni.EarthToMoon.EarthToMoonSurfaceDetail
   m_Director: {fileID: 1920154842}
-  m_Surface: {fileID: 939388471}
-  m_Sidecar: {fileID: 2100000, guid: 73525747b96880d42ac6074665074625, type: 2}
+  m_Surface: {fileID: 0}
+  m_Sidecar: {fileID: 0}
   m_Sun: {fileID: 1562518103}
 --- !u!1 &1920568976
 GameObject:
@@ -206276,7 +206283,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -208811,7 +208818,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -210871,7 +210878,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -213674,7 +213681,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -214987,7 +214994,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -217995,7 +218002,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -219977,7 +219984,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -229298,7 +229305,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 400378e8d5604e94a9cadd7b2d863ee2, type: 2}
+  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

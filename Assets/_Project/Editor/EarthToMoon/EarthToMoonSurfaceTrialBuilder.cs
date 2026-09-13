@@ -17,7 +17,10 @@ namespace Omni.EarthToMoon.Editor{
         private static float[] s_Heights;
         private static double s_Anchor;
         [MenuItem("Tools/Omni/Earth to Moon/Build Lunar Surface Trial")]
-        public static void Build(){
+        public static void Build(){EarthToMoonProceduralMigration.Apply();}
+
+        /// <summary>旧試作の履歴参照用です。通常の生成・共有経路からは呼びません。</summary>
+        private static void BuildLegacy(){
             if(EditorApplication.isPlaying){throw new InvalidOperationException("再生を停止してから試作を生成してください。");}
             var director=EarthToMoonAutomation.GetDirector();var scene=director.gameObject.scene;
             if(scene.isDirty){throw new InvalidOperationException("未保存Sceneは変更しません。先に保存してください。");}

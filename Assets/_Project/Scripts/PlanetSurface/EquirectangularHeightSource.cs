@@ -19,6 +19,7 @@ namespace Omni.PlanetSurface
         private readonly double m_RegionalBlendMeters;
         private readonly double m_RadiusMeters;
         private readonly double m_AnchorElevationMeters;
+        private readonly IPlanetSurfaceHeightSource m_NaturalSource;
 
         /// <summary>
         /// 全球標高と、0N/0Eを中心とする局所標高を構築します。
@@ -41,7 +42,8 @@ namespace Omni.PlanetSurface
             int regionalHeight,
             double regionalPixelsPerDegree,
             double radiusMeters,
-            double anchorElevationMeters)
+            double anchorElevationMeters,
+            IPlanetSurfaceHeightSource naturalSource = null)
         {
             if (global == null || global.Length != globalWidth * globalHeight)
             {
@@ -56,6 +58,7 @@ namespace Omni.PlanetSurface
             m_Global = global;
             m_GlobalWidth = globalWidth;
             m_GlobalHeight = globalHeight;
+            m_NaturalSource = naturalSource ?? new SphericalHeightGrid(global, globalWidth, globalHeight);
             m_Regional = regional;
             m_RegionalWidth = regionalWidth;
             m_RegionalHeight = regionalHeight;
@@ -71,7 +74,7 @@ namespace Omni.PlanetSurface
                 maximum = Math.Max(maximum, Math.Abs(global[index]));
             }
 
-            MaximumAbsoluteHeightMeters = maximum;
+            MaximumAbsoluteHeightMeters = Math.Max(maximum, m_NaturalSource.MaximumAbsoluteHeightMeters);
         }
 
         /// <inheritdoc />
@@ -82,7 +85,8 @@ namespace Omni.PlanetSurface
         {
             double longitude = Math.Atan2(unitX, unitY);
             double latitude = Math.Atan2(unitZ, Math.Sqrt(unitX * unitX + unitY * unitY));
-            double global = SampleGlobal(longitude, latitude);
+            // 施設造成・局所実測は自然地形の外側の明示的な上書きです。
+            double global = m_NaturalSource.SampleHeightMeters(unitX, unitY, unitZ);
             if (m_Regional == null)
             {
                 return global;
@@ -137,6 +141,8 @@ namespace Omni.PlanetSurface
             double row,
             bool wrapX)
         {
+            row = Math.Clamp(row, 0.0, height - 1.0);
+            if (!wrapX) column = Math.Clamp(column, 0.0, width - 1.0);
             int y0 = Math.Clamp((int)Math.Floor(row), 0, height - 1);
             int y1 = Math.Min(y0 + 1, height - 1);
             double fy = Math.Clamp(row - Math.Floor(row), 0.0, 1.0);

@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "totalBudgetBytes": 1000000000,
+  "policy": "Base data only; count real Git LFS object bytes. Runtime derivatives and optional development originals are separate. Legacy duplicate tiles may remain as migration inputs but are excluded from current scene/profile dependencies.",
+  "bodies": [
+    {
+      "id": "Moon",
+      "budgetBytes": 100000000,
+      "radiusMeters": 1737400,
+      "generation": { "seed": 20260911, "algorithmVersion": 1, "largestDetailMeters": 64, "reliefRatio": 0.035, "bandCount": 6 },
+      "rocks": { "seedSource": "generation.seed", "algorithmVersion": 1, "cellSpanMeters": 4, "densityPerSquareMeter": 0.04, "minimumDiameterMeters": 0.04, "maximumDiameterMeters": 0.8 },
+      "coordinates": {
+        "axis": "+Z north pole; +Y longitude 0; +X longitude +90 degrees",
+        "heightRows": "north to south",
+        "registration": "pixel centers; lon=((x+0.5)/width-0.5)*2*pi; lat=(0.5-(y+0.5)/height)*pi",
+        "heightUnit": "meters above reference radius",
+        "colorSpace": "sRGB reflectance approximation; existing NASA CGI-adjusted composite is not a calibrated shadow-free reflectance product"
+      },
+      "files": [
+        {
+          "role": "global-height",
+          "path": "Assets/Scenes/Demo/Earth to Moon/SurfaceTrial/Data/lola-5760x2880-meters.bytes",
+          "bytes": 66355200,
+          "sha256": "9d1cb932718f4f6f88d3367d45a0c1a0ac0b14f480ed49285c81d16fab1d5ec3",
+          "width": 5760,
+          "height": 2880,
+          "encoding": "little-endian float32 meters, lossless",
+          "sourceId": "lola16",
+          "processing": "Tools/PrepareEarthToMoonData.py; source float32 kilometers multiplied by 1000 and stored as float32. These adopted float32 samples are the preservation contract."
+        },
+        {
+          "role": "global-albedo",
+          "path": "Assets/Scenes/Demo/Earth to Moon/SurfaceTrial/Textures/LrocGlobal4k.png",
+          "bytes": 11446644,
+          "sha256": "662eefb4e0852d331768a20cf0bb065f1401092630f27b25ddfb1e99cabfc5ec",
+          "width": 4096,
+          "height": 2048,
+          "encoding": "PNG RGB8 sRGB",
+          "sourceId": "lroc8k",
+          "processing": "Tools/PrepareEarthToMoonSurface.py; NASA 8K to RGB8, Lanczos downsample to 4096x2048"
+        },
+        {
+          "role": "legacy-regional-override",
+          "path": "Assets/Scenes/Demo/Earth to Moon/SurfaceTrial/Data/sldem-0n-0e-344x344-meters.bytes",
+          "bytes": 473344,
+          "sha256": "b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06",
+          "width": 344,
+          "height": 344,
+          "encoding": "little-endian float32 meters, lossless",
+          "provenanceManifest": "ExternalData/EarthToMoon/NASA/manifest.json",
+          "processing": "Tools/PrepareEarthToMoonData.py; 512 pixels/degree regional extract. Separate explicit override, not part of natural sample-preservation test."
+        }
+      ]
+    }
+  ],
+  "buildDataProfiles": [
+    {
+      "id": "windows-standard",
+      "target": "StandaloneWindows64",
+      "height": { "sourceRole": "global-height", "width": 5760, "height": 2880, "processing": "adopted-float32-samples" },
+      "albedo": { "sourceRole": "global-albedo", "width": 4096, "height": 2048, "processing": "adopted-png" }
+    },
+    {
+      "id": "webgpu-standard",
+      "target": "WebGPU",
+      "generatedAtBuild": true,
+      "sourceProfile": "windows-standard",
+      "height": { "path": "Assets/Omni/Generated/PlanetSurfaceBuild/WebGpuStandard/MoonHeight2880x1440-meters.bytes", "width": 2880, "height": 1440, "processing": "box-2x2-float32-v1" },
+      "albedo": { "path": "Assets/Omni/Generated/PlanetSurfaceBuild/WebGpuStandard/MoonAlbedo2k.png", "width": 2048, "height": 1024, "processing": "box-2x2-rgb8-v1" },
+      "sharedIdentity": ["bodyId", "radiusMeters", "generation.seed", "generation.algorithmVersion", "rocks"]
+    }
+  ],
+  "developmentOriginals": [
+    {
+      "id": "lroc8k",
+      "url": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb_8k.tif",
+      "bytes": 243289792,
+      "sha256": "db7808e878b6a55eb409bb231eab8deb477f84b5c9d7396d76ff73e5d54992d9",
+      "path": "ExternalData/EarthToMoon/NASA/Originals/lroc_color_16bit_srgb_8k.tif"
+    },
+    {
+      "id": "lola16",
+      "url": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_16.tif",
+      "bytes": 66378634,
+      "sha256": "1ea42bf44f7e9d694f79c3afa7145f97fbf06cc67372067d9fe73dce43bad796",
+      "path": "ExternalData/EarthToMoon/NASA/Originals/ldem_16.tif"
+    },
+    {
+      "id": "lroc16k",
+      "url": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb_16k.tif",
+      "bytes": 953573340,
+      "sha256": "b98fdc430a210018dbeb0da708af186b8e55bfe70d0275f1e901d92837999746",
+      "path": "ExternalData/EarthToMoon/NASA/Originals/lroc_color_16bit_srgb_16k.tif"
+    },
+    {
+      "id": "lola64",
+      "url": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_64_uint.tif",
+      "bytes": 530934146,
+      "sha256": "0f40bce8b42864deddb6943a38474879e691d5b20647aa5e54c2612b23106499",
+      "path": "ExternalData/EarthToMoon/NASA/Originals/ldem_64_uint.tif"
+    }
+  ],
+  "credit": "NASA SVS / LROC / LOLA; SLDEM2015 Barker et al. (2016)",
+  "documentation": ["https://svs.gsfc.nasa.gov/4720/", "https://pgda.gsfc.nasa.gov/products/54"]
+}
