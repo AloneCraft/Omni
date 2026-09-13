@@ -1,0 +1,5 @@
+# 原本と加工キャッシュはローカル保持。URL・SHA256・加工手順は隣接JSONとToolsで管理する。
+/Originals/
+/Prepared/
+# 旧局所試作ツールの再生成レポート。現行の正本はPlanetSurface/base-data.manifest.json。
+/surface-trial.json
