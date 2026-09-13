@@ -151,6 +151,8 @@ namespace Omni.Editor.Viewport
 
             int budget = MaxVerticesPerFrame;
             int segmentCount = 0;
+            bool projectable = false;
+            s_LastMissingOutlineReason = string.Empty;
             Handles.BeginGUI();
             try
             {
@@ -164,7 +166,7 @@ namespace Omni.Editor.Viewport
 
                     segmentCount += DrawTarget(
                         sceneView, guiRect, filter, cameraPosition, curve, radial, color,
-                        ref budget);
+                        ref budget, ref projectable);
                 }
             }
             finally
@@ -172,9 +174,35 @@ namespace Omni.Editor.Viewport
                 Handles.EndGUI();
             }
 
-            segmentCount += HighDensitySelectionOutline.Draw(sceneView, state);
+            segmentCount += HighDensitySelectionOutline.Draw(sceneView, state, ref projectable);
             OmniInvariantMonitor.NotifySelectionOutlinePresented(
-                Selection.activeGameObject, segmentCount, highDensity: false);
+                Selection.activeGameObject, segmentCount, highDensity: false, projectable,
+                s_LastMissingOutlineReason);
+        }
+
+        /// <summary>
+        /// 直前の輪郭描画で、投影可能なのに線分が0本になった理由です（不変条件ログの診断用）。
+        /// </summary>
+        private static string s_LastMissingOutlineReason = string.Empty;
+
+        /// <summary>
+        /// 直前の頂点投影で、カメラ前方へ投影できた頂点が1つでもあるかを返します。
+        /// </summary>
+        /// <remarks>
+        /// 全頂点がカメラ背後・投影範囲外なら輪郭が0本なのは正しい結果です。
+        /// 選択輪郭の不変条件監視へ「描けるはずだったか」を伝えるために使います。
+        /// </remarks>
+        internal static bool AnyProjectedVertex(List<bool> valid)
+        {
+            for (int i = 0; i < valid.Count; i++)
+            {
+                if (valid[i])
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>選択した親自身と有効な子にある通常MeshFilterを列挙します。</summary>
@@ -248,7 +276,8 @@ namespace Omni.Editor.Viewport
             in RadialSettings curve,
             bool radial,
             Color color,
-            ref int budget)
+            ref int budget,
+            ref bool projectable)
         {
             if (filter == null || budget <= 0 || !IsVisible(filter) ||
                 !TryGetMeshData(filter, out Mesh mesh, out Vector3[] vertices, out int[] triangles))
@@ -267,10 +296,18 @@ namespace Omni.Editor.Viewport
                 !TryFillCameraRelativeVertices(
                     in pose,cameraPosition,curve,radial,vertices,Mapped,Valid,context))
             {
+                // 姿勢や頂点変換の失敗は、見えるはずの輪郭を失った本物の破れとして監視へ残します。
+                projectable=true;
+                s_LastMissingOutlineReason="pose-or-vertex-transform-failed";
                 return 0;
             }
 
             ProjectVertices(sceneView.camera, guiRect);
+            bool anyProjected=AnyProjectedVertex(Valid);
+            if(anyProjected)
+            {
+                projectable=true;
+            }
 
             SilhouetteEdge[] edges =
                 MeshSilhouetteEdgeCache.GetOrCache(mesh, vertices, triangles);
@@ -311,6 +348,12 @@ namespace Omni.Editor.Viewport
                 OmniEditorSpatialBoundary.DrawGuiLineSegment(
                     guiRect, Projected[edge.VertexA], Projected[edge.VertexB], color, OutlineWidth);
                 segmentCount++;
+            }
+
+            if(segmentCount==0&&anyProjected)
+            {
+                s_LastMissingOutlineReason=
+                    $"projected-but-no-silhouette-edge(vertices={vertices.Length}, edges={edges.Length})";
             }
 
             return segmentCount;

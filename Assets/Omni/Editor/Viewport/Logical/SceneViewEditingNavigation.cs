@@ -126,6 +126,13 @@ namespace Omni.Logical
             state.NearFrameApplied = false;
             UpdateAutomaticNear(view);
             if (view.orthographic) OmniViewStateRegistry.GetOrCreate(view).EditingOrthographicPreview = true;
+            // 自己中心Radialの論理Fも、通常のFと同じく意図した大移動として監視へ伝えます。
+            // 通知が無いと遠方天体へのFが「Move within bound」「Stable without input」の破れとして警告されます。
+            Omni.Editor.Diagnostics.OmniInvariantMonitor.NotifyFocusFrameApplied(
+                view,
+                Selection.activeGameObject,
+                true,
+                $"frame=editing, size={view.size:G9}, distance={distance}");
             return true;
         }
 
@@ -249,13 +256,16 @@ namespace Omni.Logical
                 view.size = size;
                 bool moved = TryMoveCamera(view, eye, view.rotation);
                 OrthoSceneViewDriver.NotifyNavigationZoom(view, OmniViewStateRegistry.GetOrCreate(view));
+                if (moved) NotifyEditingViewReplaced(view, closer ? "Closer" : "Further");
                 return moved;
             }
             if (!TryGetCameraPosition(view, out var start) ||
                 !Omni.Logical.Position3.TryDifference(start, state.FocusPivot, out var delta) ||
                 !Omni.Logical.Vector3.TryLength(delta, out var distance) ||
                 !ScaleEditing(distance, factor, out var next)) return false;
-            return TryPlaceEditingView(view, state.FocusPivot, next, view.rotation);
+            bool placed = TryPlaceEditingView(view, state.FocusPivot, next, view.rotation);
+            if (placed) NotifyEditingViewReplaced(view, closer ? "Closer" : "Further");
+            return placed;
         }
 
         /// <summary>軸方向／15度回転。距離を維持して論理回転中心の周囲を移動します。</summary>
@@ -275,6 +285,7 @@ namespace Omni.Logical
                 result = TryMoveCamera(view, rotatedEye, rotation);
                 OrthoSceneViewDriver.NotifyNavigationZoom(view, OmniViewStateRegistry.GetOrCreate(view));
             }
+            if (result) NotifyEditingViewReplaced(view, "Rotate");
             return result;
         }
 
@@ -282,7 +293,9 @@ namespace Omni.Logical
         internal static bool ToggleEditingProjection(SceneView view)
         {
             if (!TryGetCameraPosition(view, out var eye)) return false;
-            return SetEditingProjection(view, eye, !view.orthographic, view.size);
+            bool toggled = SetEditingProjection(view, eye, !view.orthographic, view.size);
+            if (toggled) NotifyEditingViewReplaced(view, "Projection");
+            return toggled;
         }
 
         private static bool SetEditingProjection(SceneView view, Omni.Logical.Position3 eye, bool orthographic, float priorSize)
@@ -328,7 +341,24 @@ namespace Omni.Logical
             settings.EditingOrthographicPreview = prior.EditingPreview;
             settings.OrthoWarpDepthOffset = prior.OrthoDepthOffset;
             OrthoSceneViewDriver.NotifyNavigationZoom(view, settings);
+            NotifyEditingViewReplaced(view, "Restore");
             return true;
+        }
+
+        /// <summary>
+        /// 15°回転・1段接近・投影切替・視点復元が姿勢を即時に置き換えたことを不変条件モニタへ伝えます。
+        /// </summary>
+        /// <remarks>
+        /// Overlayのボタン操作はScene ViewのIMGUI入力として届かないため、通知しないと
+        /// 利用者が指示した視点変更が「Stable without input」の破れとして警告されます（UB-014）。
+        /// 比較基準だけを破棄し、違反の記録は残します。収束追跡を伴うFの通知
+        /// （NotifyFocusFrameApplied）と混ざらないよう、共通の配置処理（TryPlaceEditingView）の中ではなく、
+        /// 各操作の成功時に呼びます。
+        /// </remarks>
+        private static void NotifyEditingViewReplaced(SceneView view, string operation)
+        {
+            Omni.Editor.Diagnostics.OmniInvariantMonitor.NotifyCameraDiscontinuity(
+                view, "editing navigation: " + operation);
         }
 
         /// <summary>描画直前にも呼び、接近時のNear低下を同一フレームへ反映します。</summary>

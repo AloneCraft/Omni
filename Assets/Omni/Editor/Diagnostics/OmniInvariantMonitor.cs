@@ -245,6 +245,8 @@ namespace Omni.Editor.Diagnostics
         internal bool HasPreviousPivotWritePath;
         internal bool FocusFrameAppliedSincePreviousFrame;
         internal bool ApproachFrameAppliedSincePreviousFrame;
+        internal Omni.Logical.Scalar GestureAnchorRadiusSincePreviousFrame;
+        internal bool HasGestureAnchorRadiusSincePreviousFrame;
         internal ulong PreviousNativeViewportInputRevision;
         internal bool HasPreviousNativeViewportInputRevision;
         internal float PreviousSceneViewSize;
@@ -273,6 +275,7 @@ namespace Omni.Editor.Diagnostics
             this.Dragging = false;
             this.FocusFrameAppliedSincePreviousFrame = false;
             this.ApproachFrameAppliedSincePreviousFrame = false;
+            this.HasGestureAnchorRadiusSincePreviousFrame = false;
             this.HasPreviousNativeViewportInputRevision = false;
             if (beginLifecycleConvergence)
             {
@@ -290,6 +293,7 @@ namespace Omni.Editor.Diagnostics
             this.InputSincePreviousFrame = false;
             this.FocusFrameAppliedSincePreviousFrame = false;
             this.ApproachFrameAppliedSincePreviousFrame = false;
+            this.HasGestureAnchorRadiusSincePreviousFrame = false;
             this.CameraConvergence.Reset();
         }
     }
@@ -403,8 +407,16 @@ namespace Omni.Editor.Diagnostics
         // 輪郭は選択中のRepaintごとに提示されます。同じ対象・同じ提示成否を毎回文字列化して
         // Recordすると監視自体がManaged GCを発生させるため、状態遷移時だけ記録します。
         private static GameObject s_LastOutlineTarget;
-        private static bool s_LastOutlinePresented;
+        private static OutlinePresentationOutcome s_LastOutlineOutcome;
         private static bool s_HasLastOutlinePresentation;
+
+        /// <summary>選択輪郭の描画結果を、破れ判定に必要な3状態へ分けたものです。</summary>
+        private enum OutlinePresentationOutcome
+        {
+            Presented,
+            NotProjectable,
+            Missing,
+        }
         private static int s_SelectionClickAppliedRevision;
         private static int s_FocusFrameAppliedRevision;
         // 既存の値判定テストが、Scene Viewを生成せずF免除の消費契約を確認するための鏡です。
@@ -630,7 +642,7 @@ namespace Omni.Editor.Diagnostics
             Logged.Clear();
             ViewFrameHistory.Clear();
             s_LastOutlineTarget = null;
-            s_LastOutlinePresented = false;
+            s_LastOutlineOutcome = OutlinePresentationOutcome.Presented;
             s_HasLastOutlinePresentation = false;
             s_SelectionClickAppliedRevision = 0;
             s_FocusFrameAppliedRevision = 0;
@@ -723,28 +735,58 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>輪郭の実描画結果をイベント駆動で記録します。</summary>
+        /// <param name="targetProjectable">
+        /// 選択対象の頂点が1つでもカメラ前方へ投影できた、または投影前の姿勢解決に失敗した場合はtrueです。
+        /// 対象全体がカメラの背後・投影範囲外にあるときはfalseで、輪郭が出ないのが正しいため破れにしません。
+        /// </param>
         internal static void NotifySelectionOutlinePresented(
-            GameObject selected, int segmentCount, bool highDensity)
+            GameObject selected, int segmentCount, bool highDensity, bool targetProjectable = true,
+            string missingReason = null)
         {
-            bool presented = segmentCount > 0;
+            OutlinePresentationOutcome outcome;
+            if (segmentCount > 0)
+            {
+                outcome = OutlinePresentationOutcome.Presented;
+            }
+            else if (!targetProjectable)
+            {
+                outcome = OutlinePresentationOutcome.NotProjectable;
+            }
+            else
+            {
+                outcome = OutlinePresentationOutcome.Missing;
+            }
+
             if (s_HasLastOutlinePresentation &&
                 ReferenceEquals(s_LastOutlineTarget, selected) &&
-                s_LastOutlinePresented == presented)
+                s_LastOutlineOutcome == outcome)
             {
                 return;
             }
 
             s_LastOutlineTarget = selected;
-            s_LastOutlinePresented = presented;
+            s_LastOutlineOutcome = outcome;
             s_HasLastOutlinePresentation = true;
-            OmniInvariantResult result = presented
-                ? OmniInvariantResult.Pass()
-                : OmniInvariantResult.Fail("No outline segment reached the Scene View.");
+            OmniInvariantResult result;
+            if (outcome == OutlinePresentationOutcome.Presented)
+            {
+                result = OmniInvariantResult.Pass();
+            }
+            else if (outcome == OutlinePresentationOutcome.NotProjectable)
+            {
+                result = OmniInvariantResult.Skip(
+                    "The selection is behind the camera or outside the Scene View projection.");
+            }
+            else
+            {
+                result = OmniInvariantResult.Fail("No outline segment reached the Scene View.");
+            }
             Record(
                 OmniInvariantId.SelectionOutlinePresented,
                 result,
                 $"target={(selected != null ? selected.name : "<null>")}, " +
-                $"segments={segmentCount}, highDensity={highDensity}");
+                $"segments={segmentCount}, highDensity={highDensity}" +
+                (string.IsNullOrEmpty(missingReason) ? string.Empty : ", reason=" + missingReason));
         }
 
         /// <summary>Fフォーカスの適用結果をイベント駆動で記録します。</summary>
@@ -808,7 +850,57 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
-        /// 検証fixtureやScene復元がScene View姿勢を直接置換した境界で、比較基準だけを破棄します。
+        /// OmniのPan／Orbitジェスチャーが論理Eyeを書き換えたフレームに、アンカーまでの論理距離を記録します。
+        /// </summary>
+        /// <remarks>
+        /// 自己中心Radialでは物理Pivotが視点の直前（cameraDistance）に置かれるため、Pivotまでの距離は
+        /// 旋回半径を表しません。ジェスチャーが実際に基準とするアンカーまでの距離を移動上界の半径に使い、
+        /// 遠方天体の周りの正当なOrbit／Panを「Move within bound」の破れにしません。
+        /// 上界は半径比のままなので、半径の何倍もの跳躍（テレポート）は引き続き検出します。
+        /// </remarks>
+        internal static void NotifyGestureFrameApplied(
+            SceneView sceneView, in Omni.Logical.Scalar anchorRadius)
+        {
+            if (sceneView == null || anchorRadius.IsNegative)
+            {
+                return;
+            }
+
+            Scene activeScene = SceneManager.GetActiveScene();
+            ulong activeSceneHandle = activeScene.IsValid()
+                ? activeScene.handle.GetRawData()
+                : 0UL;
+            OmniInvariantViewFrameState frameState = ViewFrameHistory.GetOrCreate(
+                sceneView.GetEntityId(), activeSceneHandle);
+            if (!frameState.HasGestureAnchorRadiusSincePreviousFrame ||
+                anchorRadius > frameState.GestureAnchorRadiusSincePreviousFrame)
+            {
+                frameState.GestureAnchorRadiusSincePreviousFrame = anchorRadius;
+                frameState.HasGestureAnchorRadiusSincePreviousFrame = true;
+            }
+        }
+
+        /// <summary>
+        /// 移動上界に使う旋回半径を、Pivotまでの距離とOmniジェスチャーのアンカー距離の大きい方で決めます。
+        /// </summary>
+        internal static Omni.Logical.Scalar ResolveCameraMoveOrbitRadius(
+            in Omni.Logical.Scalar measuredPivotRadius, OmniInvariantViewFrameState frameState)
+        {
+            if (frameState != null &&
+                frameState.HasGestureAnchorRadiusSincePreviousFrame &&
+                frameState.GestureAnchorRadiusSincePreviousFrame > measuredPivotRadius)
+            {
+                return frameState.GestureAnchorRadiusSincePreviousFrame;
+            }
+
+            return measuredPivotRadius;
+        }
+
+        /// <summary>
+        /// 検証fixture、Scene復元、Overlayの編集ナビゲーション（15°回転・1段接近・視点復元）が
+        /// Scene View姿勢を直接置換した境界で、比較基準だけを破棄します。
+        /// Overlayのボタン操作はScene ViewのIMGUI入力として届かないため、通知しないと
+        /// 利用者が指示した即時の視点変更を「入力なしの移動」と誤判定します。
         /// </summary>
         /// <remarks>
         /// 違反ラッチは消しません。対象Viewの「前フレームとの差」だけを無効化するため、
@@ -1381,7 +1473,7 @@ namespace Omni.Editor.Diagnostics
             return EvaluateCameraMoveBoundedValues(
                 frameState.FocusFrameAppliedSincePreviousFrame,
                 frameState.ApproachFrameAppliedSincePreviousFrame,
-                moved, radius, cameraDistance);
+                moved, ResolveCameraMoveOrbitRadius(radius, frameState), cameraDistance);
         }
 
         /// <summary>
@@ -1693,6 +1785,7 @@ namespace Omni.Editor.Diagnostics
             frameState.InputSincePreviousFrame = false;
             frameState.FocusFrameAppliedSincePreviousFrame = false;
             frameState.ApproachFrameAppliedSincePreviousFrame = false;
+            frameState.HasGestureAnchorRadiusSincePreviousFrame = false;
             s_FocusFrameAppliedSincePreviousFrame = false;
             s_ApproachFrameAppliedSincePreviousFrame = false;
         }

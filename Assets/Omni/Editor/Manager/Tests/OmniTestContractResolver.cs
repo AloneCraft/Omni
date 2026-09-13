@@ -14,6 +14,8 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Omni/Editor/Viewport/OmniEditorSpatialBoundary.cs";
         internal const string ViewportControllerSource =
             "Assets/Omni/Editor/Viewport/Logical/SceneViewViewportController.cs";
+        internal const string EditingNavigationSource =
+            "Assets/Omni/Editor/Viewport/Logical/SceneViewEditingNavigation.cs";
 
         internal static Type ResolveAssemblyCSharpType(string fullName)
         {

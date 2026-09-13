@@ -781,6 +781,17 @@ namespace Omni.Editor.SceneViewNavigation
                 gesture.ExpectedOrthographicSize = sceneView.camera.orthographicSize;
             }
 
+            // OmniのPan／Orbitは物理Pivotではなくアンカーを基準に論理Eyeを直接書き換えます。
+            // 不変条件監視の移動上界がアンカーまでの距離を旋回半径として使えるよう伝えます。
+            if (Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 gestureEye) &&
+                Omni.Logical.Position3.TryDifference(
+                    gestureEye, gesture.Anchor.Position, out Omni.Logical.Vector3 toAnchor) &&
+                Omni.Logical.Vector3.TryLength(toAnchor, out Omni.Logical.Scalar anchorRadius))
+            {
+                OmniInvariantMonitor.NotifyGestureFrameApplied(sceneView, anchorRadius);
+            }
+
             string phase = OmniL10n.Tr("dragging");
             if (gesture.Kind == OmniNavigationGestureKind.Orbit &&
                 viewState.UseGameCameraAsWarpCenter)

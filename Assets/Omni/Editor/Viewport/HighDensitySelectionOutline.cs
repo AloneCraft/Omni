@@ -55,6 +55,15 @@ namespace Omni.Editor.Viewport
         /// </summary>
         internal static int Draw(SceneView sceneView, OmniViewState state)
         {
+            bool projectable = false;
+            return Draw(sceneView, state, ref projectable);
+        }
+
+        /// <summary>
+        /// 高密度選択輪郭を描き、対象の頂点がカメラ前方へ投影できたかを<paramref name="projectable"/>へ加えます。
+        /// </summary>
+        internal static int Draw(SceneView sceneView, OmniViewState state, ref bool projectable)
+        {
             if (Event.current == null || Event.current.type != EventType.Repaint ||
                 sceneView == null || sceneView.camera == null)
             {
@@ -113,7 +122,7 @@ namespace Omni.Editor.Viewport
                     segmentCount += DrawTarget(
                         sceneView, guiRect, filters[i], cameraPosition, curve, radial,
                         in context,
-                        color, ref budget);
+                        color, ref budget, ref projectable);
                 }
             }
             finally
@@ -133,7 +142,8 @@ namespace Omni.Editor.Viewport
             bool radial,
             in Omni.Logical.SceneViewRenderContext context,
             Color color,
-            ref int budget)
+            ref int budget,
+            ref bool projectable)
         {
             if (filter == null || !OmniSelectionOutline.IsVisibleForTesting(filter) ||
                 !filter.TryGetComponent(out Renderer renderer) ||
@@ -152,6 +162,8 @@ namespace Omni.Editor.Viewport
                 !RadialGlobalRenderSystem.TryResolveRenderPose(
                     renderer, sceneView.camera, in context, out pose))
             {
+                // 姿勢解決の失敗は、見えるはずの輪郭を失った本物の破れとして監視へ残します。
+                projectable = true;
                 return 0;
             }
 
@@ -159,23 +171,30 @@ namespace Omni.Editor.Viewport
             if (!OutlineMeshSimplifier.TryGet(mesh, targetVertexLimit, out OutlineMeshData data))
             {
                 return TryDrawBoundsFallback(
-                    sceneView, guiRect, mesh, in pose, cameraPosition, curve, radial, color) ? 4 : 0;
+                    sceneView, guiRect, mesh, in pose, cameraPosition, curve, radial, color,
+                    ref projectable) ? 4 : 0;
             }
 
             if (data.Vertices.Length > budget)
             {
                 return TryDrawBoundsFallback(
-                    sceneView, guiRect, mesh, in pose, cameraPosition, curve, radial, color) ? 4 : 0;
+                    sceneView, guiRect, mesh, in pose, cameraPosition, curve, radial, color,
+                    ref projectable) ? 4 : 0;
             }
 
             budget -= data.Vertices.Length;
             if (!OmniSelectionOutline.TryFillCameraRelativeVertices(
                     in pose, cameraPosition, curve, radial, data.Vertices, Mapped, Valid, context))
             {
+                projectable = true;
                 return 0;
             }
 
             ProjectVertices(sceneView.camera, guiRect);
+            if (OmniSelectionOutline.AnyProjectedVertex(Valid))
+            {
+                projectable = true;
+            }
             SilhouetteEdge[] edges = GetOrCreateEdges(data);
             FillTriangleFacing(data.Triangles);
 
@@ -220,7 +239,8 @@ namespace Omni.Editor.Viewport
             in Omni.Logical.Position3 cameraPosition,
             in RadialSettings curve,
             bool radial,
-            Color color)
+            Color color,
+            ref bool projectable)
         {
             if (mesh == null)
             {
@@ -243,10 +263,16 @@ namespace Omni.Editor.Viewport
                     BoundsVertices, Mapped, Valid,
                     Omni.Logical.SceneViewViewportController.GetLastRenderedContext(sceneView.camera)))
             {
+                projectable = true;
                 return false;
             }
 
             ProjectVertices(sceneView.camera, guiRect);
+            if (OmniSelectionOutline.AnyProjectedVertex(Valid))
+            {
+                projectable = true;
+            }
+
             if (TryGetProjectedBounds(out Rect projectedBounds))
             {
                 DrawProjectedBounds(guiRect, projectedBounds, color);

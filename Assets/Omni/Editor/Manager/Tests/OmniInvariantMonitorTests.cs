@@ -44,6 +44,91 @@ namespace Omni.Editor.Manager.Tests
             OmniL10n.SetLocale(m_PreviousLocale);
         }
 
+        /// <summary>
+        /// OmniのOrbit／Panではアンカーまでの距離を旋回半径に使い、遠方天体の周りの正当な移動を破れにしないことを固定します。
+        /// </summary>
+        /// <remarks>
+        /// UB-006: 自己中心Radialでは物理Pivotが視点の約1m手前にあり、上界が8mになっていた。
+        /// Mars（約1e7m先）の周りをAlt+左ドラッグでOrbitするだけで「Move within bound」が20回記録された。
+        /// </remarks>
+        [Test]
+        public void ResolveCameraMoveOrbitRadius()
+        {
+            var frameState = new OmniInvariantViewFrameState();
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(1f, out Omni.Logical.Scalar pivotRadius), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(1.0e7f, out Omni.Logical.Scalar anchorRadius), Is.True);
+            {
+                // ジェスチャー通知が無いフレームはPivotまでの距離をそのまま使う
+                Omni.Logical.Scalar radius =
+                    OmniInvariantMonitor.ResolveCameraMoveOrbitRadius(pivotRadius, frameState);
+                Assert.That(radius == pivotRadius, Is.True);
+            }
+            {
+                // Omni Orbit／Panのフレームはアンカー距離を使い、1.5e6mの旋回移動を破れにしない
+                frameState.GestureAnchorRadiusSincePreviousFrame = anchorRadius;
+                frameState.HasGestureAnchorRadiusSincePreviousFrame = true;
+                Omni.Logical.Scalar radius =
+                    OmniInvariantMonitor.ResolveCameraMoveOrbitRadius(pivotRadius, frameState);
+                Assert.That(radius == anchorRadius, Is.True);
+                Assert.That(Omni.Logical.Scalar.TryFromFloat(1.5e6f, out Omni.Logical.Scalar moved), Is.True);
+                Assert.That(OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
+                    moved, radius, Omni.Logical.Scalar.One).Ok, Is.True);
+            }
+            {
+                // アンカー距離の8倍を超える跳躍（テレポート）は引き続き破れとして検出する
+                Assert.That(Omni.Logical.Scalar.TryFromFloat(1.0e9f, out Omni.Logical.Scalar teleport), Is.True);
+                Assert.That(OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
+                    teleport, anchorRadius, Omni.Logical.Scalar.One).Ok, Is.False);
+            }
+        }
+
+        /// <summary>
+        /// 画面外（カメラ背後）の対象を選んだだけで「Selection outline presented」の破れを出さないことを固定します。
+        /// </summary>
+        /// <remarks>
+        /// UB-003: Galaxyを開いた直後にHierarchyでEarthを選ぶと、Earthはカメラ背後にあり輪郭が0本になる。
+        /// これを破れとして警告すると、通常操作でConsole／ステータスバーに黄色警告が出ていた。
+        /// </remarks>
+        [Test]
+        public void NotifySelectionOutlinePresented_UnprojectableTargetIsSkipped()
+        {
+            var target = new GameObject("OutlineTarget");
+            try
+            {
+                {
+                    // 対象全体が投影できない（カメラ背後）場合は、0本が正しい結果なのでSkipにする
+                    OmniInvariantMonitor.NotifySelectionOutlinePresented(
+                        target, 0, highDensity: false, targetProjectable: false);
+                    Assert.That(OmniInvariantMonitor.TryGetLastResult(
+                        OmniInvariantId.SelectionOutlinePresented, out OmniInvariantResult skipped), Is.True);
+                    Assert.That(skipped.Ok, Is.True);
+                    Assert.That(skipped.Skipped, Is.True);
+                    Assert.That(OmniInvariantMonitor.TryGetViolation(
+                        OmniInvariantId.SelectionOutlinePresented, out _), Is.False);
+                }
+                {
+                    // 同じ対象が投影可能になっても0本なら、Skip状態の重複抑止に隠さず破れとして記録する
+                    OmniInvariantMonitor.NotifySelectionOutlinePresented(
+                        target, 0, highDensity: false, targetProjectable: true);
+                    Assert.That(OmniInvariantMonitor.TryGetViolation(
+                        OmniInvariantId.SelectionOutlinePresented, out _), Is.True);
+                }
+                {
+                    // 線分が描けた場合は、投影可否に関わらず成功として記録する
+                    OmniInvariantMonitor.NotifySelectionOutlinePresented(
+                        target, 12, highDensity: false, targetProjectable: true);
+                    Assert.That(OmniInvariantMonitor.TryGetLastResult(
+                        OmniInvariantId.SelectionOutlinePresented, out OmniInvariantResult passed), Is.True);
+                    Assert.That(passed.Ok, Is.True);
+                    Assert.That(passed.Skipped, Is.False);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(target);
+            }
+        }
+
         [Test]
         public void ViewFrameHistory_IsolatedBySceneViewAndResetBySceneGeneration()
         {
