@@ -31,6 +31,80 @@ namespace Omni.Editor.Manager.Tests
             VerifyDemo(true, true);
 
         [UnityTest]
+        public IEnumerator FlyModeReleaseOrders_DoNotLoseSceneViewContext()
+        {
+            SceneView view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
+
+            var errorLogs = new List<string>();
+            Application.LogCallback captureError = (condition, stackTrace, type) =>
+            {
+                if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
+                {
+                    errorLogs.Add(condition + "\n" + stackTrace);
+                }
+            };
+            bool previousIgnoreFailingMessages = LogAssert.ignoreFailingMessages;
+            Tool previousTool = Tools.current;
+            Object[] previousSelection = Selection.objects;
+            Quaternion previousRotation = view.rotation;
+            Vector3 previousPivot = view.pivot;
+            float previousSize = view.size;
+            bool previousOrtho = view.orthographic;
+            bool previousMaximized = view.maximized;
+            bool previousNavigatorVisible =
+                OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(view);
+            bool hasPreviousEye =
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    view, out Omni.Logical.Position3 previousEye);
+
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += captureError;
+            try
+            {
+                view.maximized = true;
+                view.Focus();
+                Tools.current = Tool.None;
+                Selection.objects = new Object[0];
+                view.orthographic = false;
+                view.LookAtDirect(Vector3.forward * 20.0f, Quaternion.identity, 20.0f);
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, true);
+                for (int frame = 0; frame < 5; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                Vector2 point = new Vector2(view.camera.pixelWidth, view.camera.pixelHeight) /
+                    (2.0f * EditorGUIUtility.pixelsPerPoint);
+                yield return VerifyHeldFlyModeReleaseOrders(view, point);
+            }
+            finally
+            {
+                Tools.current = previousTool;
+                Selection.objects = previousSelection;
+                view.orthographic = previousOrtho;
+                view.rotation = previousRotation;
+                view.size = previousSize;
+                view.pivot = previousPivot;
+                if (hasPreviousEye)
+                {
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        view, previousEye, previousRotation);
+                }
+
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
+                    view, previousNavigatorVisible);
+                view.maximized = previousMaximized;
+                view.Repaint();
+                Application.logMessageReceived -= captureError;
+                LogAssert.ignoreFailingMessages = previousIgnoreFailingMessages;
+            }
+
+            Assert.That(errorLogs, Is.Empty, string.Join("\n---\n", errorLogs));
+        }
+
+        [UnityTest]
         public IEnumerator AltRightDolly_ContinuesAcrossSceneViewBoundaryUntilMouseUp()
         {
             SceneView view = SceneView.lastActiveSceneView;
@@ -1283,7 +1357,14 @@ namespace Omni.Editor.Manager.Tests
                     double deadline = EditorApplication.timeSinceStartup + 20.0;
                     while (!completed && EditorApplication.timeSinceStartup < deadline)
                     {
+                        view.Repaint();
                         yield return null;
+                    }
+
+                    if (!completed)
+                    {
+                        report = "held-key external input did not complete before deadline";
+                        OmniExternalInputBridge.CancelWithoutCallback();
                     }
                 }
 

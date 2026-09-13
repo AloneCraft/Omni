@@ -40,6 +40,54 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniFreeFlightDriver.ShouldApplyTranslation(
                 OmniSceneNavigationInputBridge.SceneNavigationInputState.Active), Is.True);
         }
+
+        [Test]
+        public void CameraFlyContextGuard_KeepsWindowOnlyBetweenRmbUpAndFinalFlyKeyUp()
+        {
+            Assert.That(
+                OmniCameraFlyModeContextGuard.IsSupportedForTesting,
+                Is.True,
+                "現在のUnity EditorでSceneViewMotionの飛行コンテキストを解決できること。");
+            Assert.That(
+                OmniCameraFlyModeContextGuard.ShouldKeepWindowAliveForTesting(
+                    EventType.MouseUp,
+                    1,
+                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Active),
+                Is.True);
+            Assert.That(
+                OmniCameraFlyModeContextGuard.ShouldKeepWindowAliveForTesting(
+                    EventType.MouseUp,
+                    1,
+                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle),
+                Is.False);
+            Assert.That(
+                OmniCameraFlyModeContextGuard.ShouldKeepWindowAliveForTesting(
+                    EventType.MouseUp,
+                    0,
+                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Active),
+                Is.False);
+
+            Assert.That(
+                OmniCameraFlyModeContextGuard.ShouldReleaseWindowForTesting(
+                    EventType.KeyUp,
+                    KeyCode.A,
+                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Active),
+                Is.False,
+                "別の飛行キーが残る間はScene View参照を維持すること。");
+            Assert.That(
+                OmniCameraFlyModeContextGuard.ShouldReleaseWindowForTesting(
+                    EventType.KeyUp,
+                    KeyCode.A,
+                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle),
+                Is.True);
+            Assert.That(
+                OmniCameraFlyModeContextGuard.ShouldReleaseWindowForTesting(
+                    EventType.KeyUp,
+                    KeyCode.LeftArrow,
+                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle),
+                Is.False,
+                "矢印キーはnullガード済みの別Unity経路なので変更しないこと。");
+        }
         [Test]
         public void ShouldReconcileVirtualViewport_SkipsIdleAndAllowsNativeObservation()
         {
