@@ -1463,12 +1463,16 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(radialResult.y, Is.EqualTo(-205335.0f).Within(1.0f));
                 Assert.That(radialResult.z, Is.EqualTo(720514.0f).Within(1.0f));
 
-                Omni.Logical.Scalar hugeX = Scalar("1e40");
-                var huge = new Omni.Logical.Position3(
-                    new Omni.Logical.Vector3(hugeX, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero));
-                Vector3 fallbackResult = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
-                    camera, true, in huge);
-                Assert.That(fallbackResult, Is.EqualTo(camera.transform.position));
+                Assert.That(Omni.Logical.Scalar.MaxValue.TryToFloat(out float maximumX), Is.True);
+                var maximum = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                    Omni.Logical.Scalar.MaxValue,
+                    Omni.Logical.Scalar.Zero,
+                    Omni.Logical.Scalar.Zero));
+                Vector3 maximumResult = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
+                    camera, true, in maximum);
+                Assert.That(maximumResult.x, Is.EqualTo(maximumX));
+                Assert.That(maximumResult.y, Is.Zero);
+                Assert.That(maximumResult.z, Is.Zero);
             }
             finally
             {

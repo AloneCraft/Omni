@@ -26,12 +26,7 @@ namespace Omni.Editor.Viewport
         internal static float FloatLimit=>Omni.Logical.PhysicalSafety.Limit;
         /// <summary>論理座標として表現可能な配置範囲の正側上限です。</summary>
         internal static readonly Omni.Logical.Scalar Limit = Omni.Logical.Scalar.MaxValue;
-        /// <summary>
-        /// 10進LOD指数の上限。索引計算のオーバーフロー防止だけが目的です。
-        /// <c>10^48</c> と <see cref="MaximumGridLinesPerAxis"/> 本の積は
-        /// <c>float</c> の表示域と <see cref="Omni.Logical.Scalar"/> の表現範囲の双方を考慮します。
-        /// </summary>
-        internal const int MaximumGridLodExponent = 48;
+
         private const int MaximumGridLinesPerAxis = 201;
         /// <summary>
         /// 距離LODが使う、カメラから格子平面までの距離の下限（基準格子の刻み単位）です。
@@ -41,6 +36,11 @@ namespace Omni.Editor.Viewport
         private static readonly Omni.Logical.Scalar GridTenth = Omni.Logical.ScalarField.FromString("0.1");
         private static readonly Omni.Logical.Scalar GridHalf = Omni.Logical.ScalarField.FromString("0.5");
         private static readonly Omni.Logical.Scalar MinimumGridPlaneDistanceInSteps = GridHalf;
+        /// <summary>
+        /// 10進LOD指数の上限。最大strideと1軸の線数を掛けても
+        /// <see cref="Omni.Logical.Scalar"/>を溢れない最大値を起動時に求めます。
+        /// </summary>
+        internal static readonly int MaximumGridLodExponent = CalculateMaximumGridLodExponent();
         // LogicalScalarの表現上限は同一domain中に変化しません。カメラ移動で固定グリッドの
         // キャッシュが無効になるたび、10^nを先頭から再探索しないよう一度だけ求めます。
         private static readonly int MaximumGridScaleExponent = CalculateMaximumGridScaleExponent();
@@ -998,6 +998,24 @@ namespace Omni.Editor.Viewport
                    TryMultiplyByTen(candidate, out Omni.Logical.Scalar level2) &&
                    TryMultiplyByTen(level2, out Omni.Logical.Scalar level3) &&
                    TryMultiplyByTen(level3, out _))
+            {
+                exponent++;
+            }
+
+            return exponent;
+        }
+
+        private static int CalculateMaximumGridLodExponent()
+        {
+            if (!Omni.Logical.Scalar.TryFromFloat(
+                    MaximumGridLinesPerAxis, out Omni.Logical.Scalar lineCount))
+            {
+                return 0;
+            }
+
+            int exponent = 0;
+            while (TryGetPowerOfTen(exponent + 1, out Omni.Logical.Scalar candidate) &&
+                   Omni.Logical.Scalar.TryMultiply(candidate, lineCount, out _))
             {
                 exponent++;
             }
@@ -2014,9 +2032,9 @@ namespace Omni.Editor.Viewport
         /// 表示される不具合。実機で確認済み）。グリッド・ラベル描画
         /// (<see cref="TryTransformCameraRelativePoint"/>)が既にそうしているのと同じく、
         /// 固定小数点の正本(<paramref name="radialCameraPosition"/>、呼び出し元で解決済み)から
-        /// 導出した値を優先する。標準モード、または値がfloatで表現できない場合は
-        /// <c>camera.transform.position</c>へフォールバックする（後者は安全側の妥協であり、
-        /// 表現できないほど遠い位置では境界キューブの正確さより例外を出さないことを優先する）。
+        /// 導出した値を優先する。標準モード、または変換に失敗した場合は
+        /// <c>camera.transform.position</c>へフォールバックする。現行Q95.32の全域は有限な
+        /// <c>float</c>へ変換可能だが、表現形式の変更や不正値に対する防御境界として維持する。
         /// </remarks>
         internal static Vector3 ResolveTrueBoundaryCameraPosition(
             Camera camera, bool radial, in Omni.Logical.Position3 radialCameraPosition)
