@@ -213,25 +213,27 @@ result.rgb = face.rgb × face.a + scene.rgb × (1 - face.a)
 各物理F入力で`FocusFrameApplied`がちょうど1回だけ進み、3回目で1回目の遠距離へ戻ること、
 各状態の後の10 Repaintでは位置・サイズが変化しないことを実画像と論理Pivotの両方で確認する。
 
-### U-08 宇宙空間基準RMB視点操作
+### U-08 選択式RMB視点操作
 
-**条件:** Scene ViewでRMBドラッグするとき、開始時のカメラ姿勢を基準に、横入力はカメラの上軸、
-縦入力はカメラの右軸を使って視線を回転しなければならない。Unity標準のworld-Y基準yawとは
-意図的に異なり、直立、Top、Bottom、任意rollのどの姿勢でも同じ画面相対の操作感を保証する。
+**条件:** Omniオーバーレイ表示中にScene ViewでRMBドラッグするとき、横入力は設定済みの
+World（既定、world Y）またはView（RMB押下時のカメラ上軸）を使う。縦入力は両モードとも
+yaw適用後のカメラ右軸を使う。回転基準とX/Y反転設定はRMB押下時に固定し、同じgesture中に
+設定変更を混在させない。オーバーレイ非表示時はUnity標準操作へ委譲する。
 
 - ドラッグ開始時の正規化Quaternionと累積pointer deltaを正本とし、Euler角の成分加算を行わない。
-- 横入力だけではcamera-local up周り、縦入力だけではcamera-local right周りに回転する。
+- 横入力だけでは選択済みのworld Yまたはcamera-local up周り、縦入力だけでは
+  yaw後のcamera-local right周りに回転する。
 - 横・縦の複合入力は固定した合成順で開始姿勢から毎回再計算し、同じ開始姿勢と累積deltaなら
   `MouseDrag`イベントの分割数やRepaint回数に依存せず同じQuaternionへ収束する。
 - 意図しないrollを追加せず、入力がないRepaintやドラッグ終了後に姿勢を変化させない。
 - Perspectiveでは論理eyeを維持してpivotを再計算する。Orthographicでは論理pivotを中心に
-  camera-local軸でorbitする。2D／Rotation Lock中はUnity互換のpanを維持する。
+  選択した軸でorbitする。2D／Rotation Lock中はUnity互換のpanを維持する。
 - 同じRMB保持中にWASD並進とマウス回転を交互または同時に入力した場合、確定済みの論理並進を
   回転の基準Eye／Focusへ合成する。後続のMouseDrag、Layout、Repaintは、
   RMB MouseDown時の古いEyeへ位置を戻してはならない。
 - 各RMB gestureの最初のMouseDragを含め、全てのMouseDragイベントで同じduringSceneGuiイベント
-  内で即座にcamera-local基準の姿勢を確定・適用してEventを消費しなければならない。Unity標準の
-  world-Y基準回転が1フレームでも描画されたり、それに起因する不連続な視点ジャンプ（座標軸表示の
+  内で即座に選択済み基準の姿勢を確定・適用してEventを消費しなければならない。別基準の
+  回転が1フレームでも描画されたり、それに起因する不連続な視点ジャンプ（座標軸表示の
   ジッターを含む）を発生させてはならない。
 - X/Y反転設定は各入力軸へ一度だけ適用し、軸交換や二重反転を起こさない。
 - Overlayの角度X/Y/Zは操作用yaw/pitchではなく絶対`World Euler`表示・入力として明記する。
@@ -313,7 +315,7 @@ Quaternion driverが介入せずUnity互換panが成立し、回転不変、論�
 - [RegressionTestGaps.md](RegressionTestGaps.md) に、実操作を代替確認で済ませた回帰が記録されている。
 - 一部GPU画像テストは、比較前の対象画素存在確認が未実装である。
 - 普遍条件と既存テストの対応表は未完成である。
-- U-08のcamera-local Quaternion driver、RMB外部入力protocol、World Euler表示ラベルは実装済みである。
+- U-08のWorld／View選択式Quaternion driver、RMB外部入力protocol、World Euler表示ラベルは実装済みである。
 - PerspectiveのS00では、直立／Top／Bottom／90度roll × RMB横／縦／斜めの12セルが、外部Windows入力からQuaternion、論理eye、GPU対象画素、終了後10 Repaintまで合格した。
 - Orthographicの90度roll × RMB横／縦／斜め3セルは、論理pivot中心のorbit、期待Quaternion誤差0度、GPU提示、終了後10 Repaintまで合格した。
 - 2DとRotation LockはそれぞれRMB横／縦／斜め3セルがUnity互換panとして合格し、全6セルで回転変化0度、論理eye/pivotとGPU像の移動、終了後10 Repaintの安定を確認した。

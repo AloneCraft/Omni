@@ -45,6 +45,7 @@ namespace Omni.Editor.Diagnostics
             "roll-horizontal",
             "roll-vertical",
             "roll-diagonal",
+            "roll-horizontal-world",
         };
 
         private static readonly string[] ModeScenarioIds =
@@ -109,6 +110,7 @@ namespace Omni.Editor.Diagnostics
                 Quaternion startRotation,
                 Vector2 requestedDrag,
                 RmbCameraMode cameraMode,
+                OmniLookRotationBasis rotationBasis,
                 int preDragVirtualKey = 0,
                 bool requiresForeignFocusBeforeDrag = false)
             {
@@ -116,6 +118,7 @@ namespace Omni.Editor.Diagnostics
                 StartRotation = startRotation;
                 RequestedDrag = requestedDrag;
                 CameraMode = cameraMode;
+                RotationBasis = rotationBasis;
                 PreDragVirtualKey = preDragVirtualKey;
                 RequiresForeignFocusBeforeDrag = requiresForeignFocusBeforeDrag;
             }
@@ -127,6 +130,8 @@ namespace Omni.Editor.Diagnostics
             internal Vector2 RequestedDrag { get; }
 
             internal RmbCameraMode CameraMode { get; }
+
+            internal OmniLookRotationBasis RotationBasis { get; }
 
             internal int PreDragVirtualKey { get; }
 
@@ -181,6 +186,7 @@ namespace Omni.Editor.Diagnostics
         private static OmniMeshDisplayMode s_RestoreRadialDisplayMode;
         private static bool s_RestoreConnectionWireEnabled;
         private static RadialSceneBatchBackendMode s_RestoreBackendMode;
+        private static OmniLookRotationBasis s_RestoreLookRotationBasis;
         private static bool s_RestoreInvertHorizontal;
         private static bool s_RestoreInvertVertical;
         private static NativePoint s_RestoreCursor;
@@ -212,6 +218,20 @@ namespace Omni.Editor.Diagnostics
 
             startRotation = Quaternion.identity;
             requestedDrag = Vector2.zero;
+            return false;
+        }
+
+        internal static bool TryResolveLookRotationBasisForTesting(
+            string scenarioId,
+            out OmniLookRotationBasis rotationBasis)
+        {
+            if (TryResolveScenario(scenarioId, out SpaceLookScenario scenario))
+            {
+                rotationBasis = scenario.RotationBasis;
+                return true;
+            }
+
+            rotationBasis = OmniLookRotationBasis.World;
             return false;
         }
 
@@ -376,6 +396,7 @@ namespace Omni.Editor.Diagnostics
             s_RestoreConnectionWireEnabled = viewState.ConnectionWireEnabled;
             s_RestoreBackendMode = RadialBatchRendererRegistry.Mode;
             OmniEditorSettings settings = OmniEditorSettings.instance;
+            s_RestoreLookRotationBasis = settings.LookRotationBasis;
             s_RestoreInvertHorizontal = settings.LookInvertHorizontal;
             s_RestoreInvertVertical = settings.LookInvertVertical;
             s_HasRestoreCursor = GetCursorPos(out s_RestoreCursor);
@@ -400,6 +421,7 @@ namespace Omni.Editor.Diagnostics
                     PrepareStandardTargetEvidence(target);
                 }
                 Selection.activeGameObject = null;
+                settings.LookRotationBasis = s_Scenario.RotationBasis;
                 settings.LookInvertHorizontal = false;
                 settings.LookInvertVertical = false;
                 RadialBatchRendererRegistry.Mode =
@@ -948,11 +970,12 @@ namespace Omni.Editor.Diagnostics
             Quaternion expected = Quaternion.identity;
             bool expectedResolved = hasDriverDiagnostics &&
                 OmniNavigationMath.TryResolveSpaceLookRotation(
-                gestureStart,
-                driver.CumulativeDelta,
-                false,
-                false,
-                out expected);
+                    gestureStart,
+                    driver.CumulativeDelta,
+                    driver.RotationBasis,
+                    false,
+                    false,
+                    out expected);
             Vector3 startUp = gestureStart * Vector3.up;
             Vector3 startRight = gestureStart * Vector3.right;
             Vector3 actualForward = actual * Vector3.forward;
@@ -1006,14 +1029,20 @@ namespace Omni.Editor.Diagnostics
                     driver.CumulativeDelta,
                     s_Scenario.RequestedDrag,
                     out driverDeltaDiagnostic);
+            string axisDiagnostic;
             bool axisMotionValid =
-                TryValidateAxisMotion(
-                    s_Scenario.RequestedDrag,
-                    horizontalLook,
-                    verticalLook,
-                    upDrift,
-                    rightDrift,
-                    out string axisDiagnostic);
+                driver.RotationBasis == OmniLookRotationBasis.World
+                    ? TryValidateWorldBasisAxisMotion(
+                        expectedResolved,
+                        driver.RotationBasis == s_Scenario.RotationBasis,
+                        out axisDiagnostic)
+                    : TryValidateAxisMotion(
+                        s_Scenario.RequestedDrag,
+                        horizontalLook,
+                        verticalLook,
+                        upDrift,
+                        rightDrift,
+                        out axisDiagnostic);
             string gpuDiagnostic;
             bool gpuShiftValid;
             if (orthographic)
@@ -1028,10 +1057,16 @@ namespace Omni.Editor.Diagnostics
             }
             else
             {
-                gpuShiftValid = TryValidateGpuShift(
-                    gpuShift,
-                    s_Scenario.RequestedDrag,
-                    out gpuDiagnostic);
+                gpuShiftValid = driver.RotationBasis == OmniLookRotationBasis.World
+                    ? TryValidateWorldBasisGpuPresentation(
+                        gpuShift,
+                        s_BeforeTargetPixels,
+                        s_AfterTargetPixels,
+                        out gpuDiagnostic)
+                    : TryValidateGpuShift(
+                        gpuShift,
+                        s_Scenario.RequestedDrag,
+                        out gpuDiagnostic);
             }
             bool modeMaintained = s_SceneView.orthographic == orthographic &&
                 !s_SceneView.in2DMode &&
@@ -1045,6 +1080,7 @@ namespace Omni.Editor.Diagnostics
                 !rotationOriginMatchesEye ||
                 !hasDriverDiagnostics ||
                 !driver.Completed ||
+                driver.RotationBasis != s_Scenario.RotationBasis ||
                 driver.AppliedDragEventCount <= 0 ||
                 !driverDeltaValid ||
                 rotationDegrees < MinimumRotationDegrees ||
@@ -1072,7 +1108,7 @@ namespace Omni.Editor.Diagnostics
                     $"recordedDrift={recordedRotationDrift:G6}deg, driver=" +
                     $"{hasDriverDiagnostics}/{driver.Completed}/" +
                     $"{driver.AppliedDragEventCount}/{driver.CumulativeDelta}/" +
-                    $"{driver.Diagnostic}, driverDelta={driverDeltaDiagnostic}, " +
+                    $"{driver.RotationBasis}/{driver.Diagnostic}, driverDelta={driverDeltaDiagnostic}, " +
                     $"horizontal={horizontalLook:G6}, vertical={verticalLook:G6}, " +
                     $"upDrift={upDrift:G6}, rightDrift={rightDrift:G6}, " +
                     $"axis={axisDiagnostic}, " +
@@ -1104,7 +1140,7 @@ namespace Omni.Editor.Diagnostics
                 $"driverStartError={driverStartError:G6}deg, " +
                 $"expectedError={expectedError:G6}deg, " +
                 $"postApplyDrift={postApplyDrift:G6}deg, driver=" +
-                $"{driver.AppliedDragEventCount}/{driver.CumulativeDelta}, " +
+                $"{driver.AppliedDragEventCount}/{driver.CumulativeDelta}/{driver.RotationBasis}, " +
                 $"logicalEye={s_StartEye}->{actualEye}, " +
                 $"rotationOrigin={driver.RotationOriginEye}, gpuShift={gpuShift}, " +
                 $"stableRepaints={PostGestureStabilityUpdates + PostGestureConfirmationUpdates}, " +
@@ -1252,6 +1288,16 @@ namespace Omni.Editor.Diagnostics
             return valid;
         }
 
+        private static bool TryValidateWorldBasisAxisMotion(
+            bool expectedResolved,
+            bool basisMatches,
+            out string diagnostic)
+        {
+            diagnostic =
+                $"worldBasisExpectedResolved={expectedResolved}, basisMatches={basisMatches}";
+            return expectedResolved && basisMatches;
+        }
+
         private static bool TryValidateGpuShift(
             Vector2 shift,
             Vector2 requested,
@@ -1276,6 +1322,22 @@ namespace Omni.Editor.Diagnostics
                 $"verticalEvidence={verticalEvidence:G6}, " +
                 $"horizontalValid={horizontalValid}, verticalValid={verticalValid}";
             return horizontalValid && verticalValid;
+        }
+
+        private static bool TryValidateWorldBasisGpuPresentation(
+            Vector2 shift,
+            int beforeTargetPixels,
+            int afterTargetPixels,
+            out string diagnostic)
+        {
+            bool targetVisible =
+                beforeTargetPixels >= MinimumTargetPixels &&
+                afterTargetPixels >= MinimumTargetPixels;
+            bool presentationChanged = shift.magnitude >= MinimumGpuShiftPixels;
+            diagnostic =
+                $"worldBasisShift={shift.magnitude:G6}px, targetVisible={targetVisible}, " +
+                $"presentationChanged={presentationChanged}";
+            return targetVisible && presentationChanged;
         }
 
         private static bool TryValidateNativePanGpuShift(
@@ -1407,10 +1469,19 @@ namespace Omni.Editor.Diagnostics
             string[] parts = parseTarget.Split('-');
 
             RmbCameraMode cameraMode;
+            OmniLookRotationBasis rotationBasis = OmniLookRotationBasis.View;
             string postureId;
             string directionId;
             int preDragVirtualKey = 0;
             if (parts.Length == 3 &&
+                string.Equals(parts[2], "world", StringComparison.Ordinal))
+            {
+                cameraMode = RmbCameraMode.Perspective;
+                rotationBasis = OmniLookRotationBasis.World;
+                postureId = parts[0];
+                directionId = parts[1];
+            }
+            else if (parts.Length == 3 &&
                 string.Equals(parts[2], "w", StringComparison.Ordinal))
             {
                 cameraMode = RmbCameraMode.Perspective;
@@ -1461,6 +1532,7 @@ namespace Omni.Editor.Diagnostics
                 startRotation,
                 requestedDrag,
                 cameraMode,
+                rotationBasis,
                 preDragVirtualKey,
                 requiresForeignFocusBeforeDrag);
             return true;
@@ -1807,6 +1879,7 @@ namespace Omni.Editor.Diagnostics
                 }
                 RadialBatchRendererRegistry.Mode = s_RestoreBackendMode;
                 OmniEditorSettings settings = OmniEditorSettings.instance;
+                settings.LookRotationBasis = s_RestoreLookRotationBasis;
                 settings.LookInvertHorizontal = s_RestoreInvertHorizontal;
                 settings.LookInvertVertical = s_RestoreInvertVertical;
                 RestoreStandardTargetEvidence();

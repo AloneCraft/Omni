@@ -758,7 +758,7 @@ namespace Omni.Editor.Overlay
             string rotationTooltip = OmniL10n.Tr(
                 "The absolute world-space orientation of the Scene View camera " +
                 "(World Euler angles, in degrees).\n" +
-                "RMB navigation is screen-relative and rotates around the camera local axes; " +
+                "RMB navigation uses the World or View rotation basis selected in Omni Settings; " +
                 "these fields are not yaw/pitch/roll controls.\n" +
                 "Enter a value and press Enter to change the orientation while keeping the position.");
             foreach (FloatField field in rotationFields)

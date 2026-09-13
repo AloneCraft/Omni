@@ -25,6 +25,7 @@ namespace Omni.Editor.Manager.Tests
         private Omni.Logical.Scalar m_OriginalFarClip;
         private float m_OriginalApproachStepRatio;
         private bool m_OriginalTrackballOrbitEnabled;
+        private OmniLookRotationBasis m_OriginalLookRotationBasis;
         private bool m_OriginalLookInvertHorizontal;
         private bool m_OriginalLookInvertVertical;
         private string m_PreviousLocale;
@@ -42,6 +43,7 @@ namespace Omni.Editor.Manager.Tests
             m_OriginalFarClip = OmniEditorSettings.instance.RadialFarClip;
             m_OriginalApproachStepRatio = OmniEditorSettings.instance.ApproachStepRatio;
             m_OriginalTrackballOrbitEnabled = OmniEditorSettings.instance.TrackballOrbitEnabled;
+            m_OriginalLookRotationBasis = OmniEditorSettings.instance.LookRotationBasis;
             m_OriginalLookInvertHorizontal = OmniEditorSettings.instance.LookInvertHorizontal;
             m_OriginalLookInvertVertical = OmniEditorSettings.instance.LookInvertVertical;
         }
@@ -53,6 +55,7 @@ namespace Omni.Editor.Manager.Tests
             OmniEditorSettings.instance.RadialFarClip = m_OriginalFarClip;
             OmniEditorSettings.instance.ApproachStepRatio = m_OriginalApproachStepRatio;
             OmniEditorSettings.instance.TrackballOrbitEnabled = m_OriginalTrackballOrbitEnabled;
+            OmniEditorSettings.instance.LookRotationBasis = m_OriginalLookRotationBasis;
             OmniEditorSettings.instance.LookInvertHorizontal = m_OriginalLookInvertHorizontal;
             OmniEditorSettings.instance.LookInvertVertical = m_OriginalLookInvertVertical;
             if (m_SceneView != null)
@@ -98,6 +101,8 @@ namespace Omni.Editor.Manager.Tests
                 root.Q<FloatField>(OmniSettingsOverlay.NavigationScrollStepThresholdFieldName), Is.Not.Null);
             Assert.That(
                 root.Q<IntegerField>(OmniSettingsOverlay.NavigationScrollStepMaxPerEventFieldName), Is.Not.Null);
+            Assert.That(
+                root.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName), Is.Not.Null);
             Assert.That(
                 root.Q<Toggle>(OmniSettingsOverlay.LookInvertHorizontalToggleName), Is.Not.Null);
             Assert.That(
@@ -173,6 +178,71 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(ok, Is.True);
             Assert.That(ratio, Is.EqualTo(2f).Within(1e-6f));
+        }
+
+        [Test]
+        public void NavigationSection_LookRotationBasisUsesProjectSettingAcrossSceneViews()
+        {
+            OmniEditorSettings.instance.LookRotationBasis = OmniLookRotationBasis.World;
+            SceneView secondSceneView = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                VisualElement first = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
+                Assert.That(
+                    first.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName).value,
+                    Is.EqualTo("World"));
+
+                OmniEditorSettings.instance.LookRotationBasis = OmniLookRotationBasis.View;
+                VisualElement second = OmniSettingsOverlay.CreateContent(secondSceneView, () => { });
+                VisualElement reopened = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
+
+                Assert.That(
+                    second.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName).value,
+                    Is.EqualTo("View"));
+                Assert.That(
+                    reopened.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName).value,
+                    Is.EqualTo("View"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(secondSceneView);
+            }
+        }
+
+        [Test]
+        public void LookRotationBasisLabels_RoundTripInCurrentLocale()
+        {
+            Assert.That(
+                OmniSettingsOverlay.ResolveLookRotationBasisLabel(OmniLookRotationBasis.World),
+                Is.EqualTo("World"));
+            Assert.That(
+                OmniSettingsOverlay.TryResolveLookRotationBasisFromLabel(
+                    "View", out OmniLookRotationBasis view),
+                Is.True);
+            Assert.That(view, Is.EqualTo(OmniLookRotationBasis.View));
+
+            OmniL10n.SetLocale("ja");
+            string worldLabel = OmniSettingsOverlay.ResolveLookRotationBasisLabel(
+                OmniLookRotationBasis.World);
+            Assert.That(worldLabel, Is.EqualTo(OmniL10n.Tr("World")));
+            Assert.That(
+                OmniSettingsOverlay.TryResolveLookRotationBasisFromLabel(
+                    worldLabel, out OmniLookRotationBasis world),
+                Is.True);
+            Assert.That(world, Is.EqualTo(OmniLookRotationBasis.World));
+        }
+
+        /// <summary>共有設定アセットに保存するRMB回転基準の既定値を固定します。</summary>
+        [Test]
+        public void LookRotationBasis_DefaultsToWorldInProjectSettings()
+        {
+            string settingsPath = Path.Combine(
+                Path.GetDirectoryName(Application.dataPath),
+                "ProjectSettings",
+                "OmniEditorSettings.asset");
+            string text = File.ReadAllText(settingsPath);
+
+            StringAssert.Contains("m_LookRotationBasis: 0", text);
         }
 
         [Test]

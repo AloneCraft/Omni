@@ -249,8 +249,8 @@ msgstr "Scene ViewカメラのLogical座標です。\n値を入力してEnterを
 msgid "The orientation of the Scene View camera (Euler angles, in degrees).\nEnter a value and press Enter to change the orientation while keeping the position."
 msgstr "Scene Viewカメラの向き（オイラー角、度）です。\n値を入力してEnterを押すと、位置を保ったまま向きを変えます。"
 
-msgid "The absolute world-space orientation of the Scene View camera (World Euler angles, in degrees).\nRMB navigation is screen-relative and rotates around the camera local axes; these fields are not yaw/pitch/roll controls.\nEnter a value and press Enter to change the orientation while keeping the position."
-msgstr "Scene Viewカメラのワールド空間での絶対的な向き（World Euler角、度）です。\nRMB操作は画面基準でカメラのローカル軸を中心に回転するため、この欄はヨー・ピッチ・ロールの操作ではありません。\n値を入力してEnterを押すと、位置を保ったまま向きを変えます。"
+msgid "The absolute world-space orientation of the Scene View camera (World Euler angles, in degrees).\nRMB navigation uses the World or View rotation basis selected in Omni Settings; these fields are not yaw/pitch/roll controls.\nEnter a value and press Enter to change the orientation while keeping the position."
+msgstr "Scene Viewカメラのワールド空間での絶対的な向き（World Euler角、度）です。\nRMB操作にはOmni Settingsで選択した「ワールド」または「視点」の回転基準を使用します。この欄はヨー・ピッチ・ロールの操作ではありません。\n値を入力してEnterを押すと、位置を保ったまま向きを変えます。"
 
 msgid "Position"
 msgstr "位置"
@@ -2180,6 +2180,18 @@ msgstr "自由飛行(RMB+WASD)のstep0の速度は、選択対象の表面まで
 
 msgid "Flight speed (RMB+WASD) follows the distance to the selected target.\nRMB+wheel scales it; the wheel alone approaches the target."
 msgstr "飛行速度(RMB+WASD)は選択対象までの距離に追従。\nRMB+ホイールで倍率、ホイール単独で接近。"
+
+msgid "RMB Rotation Basis"
+msgstr "RMB回転基準"
+
+msgid "World"
+msgstr "ワールド"
+
+msgid "View"
+msgstr "視点"
+
+msgid "While Omni Navigator is visible, World rotates horizontally around the world Y axis. View rotates around the camera up axis captured when RMB is pressed. Vertical look uses the yawed camera right axis in both modes."
+msgstr "Omni Navigatorの表示中、ワールドはワールドY軸を中心に水平回転します。視点はRMB押下時に記録したカメラ上軸を中心に回転します。上下の見回しは、どちらのモードでもヨー適用後のカメラ右軸を使用します。"
 
 msgid "Invert Look X"
 msgstr "見回しを左右反転"

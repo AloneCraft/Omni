@@ -888,7 +888,7 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 OmniNavigationMath.TryResolveSpaceLookRotation(
-                    start, delta, false, false, out Quaternion actual),
+                    start, delta, OmniLookRotationBasis.View, false, false, out Quaternion actual),
                 Is.True);
 
             float angle = delta.x * OmniNavigationMath.LookRadiansPerPixel * Mathf.Rad2Deg;
@@ -909,7 +909,7 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 OmniNavigationMath.TryResolveSpaceLookRotation(
-                    start, delta, false, false, out Quaternion actual),
+                    start, delta, OmniLookRotationBasis.View, false, false, out Quaternion actual),
                 Is.True);
 
             float yawDegrees = delta.x * OmniNavigationMath.LookRadiansPerPixel * Mathf.Rad2Deg;
@@ -930,22 +930,33 @@ namespace Omni.Editor.Manager.Tests
                 new(11f, -7f),
                 new(17f, -8f),
             };
-            Vector2 cumulative = Vector2.zero;
-            Quaternion segmented = start;
-            foreach (Vector2 segment in segments)
+            foreach (OmniLookRotationBasis basis in new[]
+                     {
+                         OmniLookRotationBasis.World,
+                         OmniLookRotationBasis.View,
+                     })
             {
-                cumulative += segment;
+                Vector2 cumulative = Vector2.zero;
+                Quaternion segmented = start;
+                foreach (Vector2 segment in segments)
+                {
+                    cumulative += segment;
+                    Assert.That(
+                        OmniNavigationMath.TryResolveSpaceLookRotation(
+                            start, cumulative, basis, false, false, out segmented),
+                        Is.True);
+                }
+
                 Assert.That(
                     OmniNavigationMath.TryResolveSpaceLookRotation(
-                        start, cumulative, false, false, out segmented),
+                        start, new Vector2(37f, -19f), basis,
+                        false, false, out Quaternion single),
                     Is.True);
+                Assert.That(
+                    Quaternion.Angle(segmented, single),
+                    Is.LessThan(1e-4f),
+                    basis.ToString());
             }
-
-            Assert.That(
-                OmniNavigationMath.TryResolveSpaceLookRotation(
-                    start, new Vector2(37f, -19f), false, false, out Quaternion single),
-                Is.True);
-            Assert.That(Quaternion.Angle(segmented, single), Is.LessThan(1e-4f));
         }
 
         [Test]
@@ -954,15 +965,25 @@ namespace Omni.Editor.Manager.Tests
             Quaternion start = Quaternion.Euler(25f, 70f, 130f);
             var delta = new Vector2(31f, -23f);
 
-            Assert.That(
-                OmniNavigationMath.TryResolveSpaceLookRotation(
-                    start, delta, true, true, out Quaternion inverted),
-                Is.True);
-            Assert.That(
-                OmniNavigationMath.TryResolveSpaceLookRotation(
-                    start, -delta, false, false, out Quaternion expected),
-                Is.True);
-            Assert.That(Quaternion.Angle(inverted, expected), Is.LessThan(1e-4f));
+            foreach (OmniLookRotationBasis basis in new[]
+                     {
+                         OmniLookRotationBasis.World,
+                         OmniLookRotationBasis.View,
+                     })
+            {
+                Assert.That(
+                    OmniNavigationMath.TryResolveSpaceLookRotation(
+                        start, delta, basis, true, true, out Quaternion inverted),
+                    Is.True);
+                Assert.That(
+                    OmniNavigationMath.TryResolveSpaceLookRotation(
+                        start, -delta, basis, false, false, out Quaternion expected),
+                    Is.True);
+                Assert.That(
+                    Quaternion.Angle(inverted, expected),
+                    Is.LessThan(1e-4f),
+                    basis.ToString());
+            }
         }
 
         [Test]
@@ -972,6 +993,7 @@ namespace Omni.Editor.Manager.Tests
                 OmniNavigationMath.TryResolveSpaceLookRotation(
                     Quaternion.identity,
                     new Vector2(float.NaN, 0f),
+                    OmniLookRotationBasis.World,
                     false,
                     false,
                     out Quaternion actual),
@@ -980,10 +1002,76 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void SpaceLookScenarioMatrix_ContainsTwelveResolvableCells()
+        public void ResolveSpaceLookRotation_WorldHorizontalUsesWorldUpFromRolledView()
+        {
+            Quaternion start = Quaternion.Euler(20f, 35f, 90f);
+            var delta = new Vector2(100f, 0f);
+
+            Assert.That(
+                OmniNavigationMath.TryResolveSpaceLookRotation(
+                    start, delta, OmniLookRotationBasis.World,
+                    false, false, out Quaternion actual),
+                Is.True);
+
+            float angle = delta.x * OmniNavigationMath.LookRadiansPerPixel * Mathf.Rad2Deg;
+            Quaternion expected = Quaternion.AngleAxis(angle, Vector3.up) * start;
+            Quaternion viewBasis =
+                Quaternion.AngleAxis(angle, start * Vector3.up) * start;
+            Assert.That(Quaternion.Angle(actual, expected), Is.LessThan(1e-4f));
+            Assert.That(Quaternion.Angle(actual, viewBasis), Is.GreaterThan(1f));
+        }
+
+        [Test]
+        public void ResolveSpaceLookRotation_ZeroDeltaPreservesStartForBothBases()
+        {
+            Quaternion start = Quaternion.Euler(37f, 121f, 89f);
+            foreach (OmniLookRotationBasis basis in new[]
+                     {
+                         OmniLookRotationBasis.World,
+                         OmniLookRotationBasis.View,
+                     })
+            {
+                Assert.That(
+                    OmniNavigationMath.TryResolveSpaceLookRotation(
+                        start, Vector2.zero, basis, false, false, out Quaternion actual),
+                    Is.True);
+                Assert.That(Quaternion.Angle(actual, start), Is.LessThan(1e-4f), basis.ToString());
+            }
+        }
+
+        [Test]
+        public void ResolveSpaceLookRotation_BothBasesRemainFiniteAtTopAndBottomViews()
+        {
+            Quaternion[] starts =
+            {
+                Quaternion.LookRotation(Vector3.up, Vector3.forward),
+                Quaternion.LookRotation(Vector3.down, Vector3.forward),
+            };
+            foreach (Quaternion start in starts)
+            foreach (OmniLookRotationBasis basis in new[]
+                     {
+                         OmniLookRotationBasis.World,
+                         OmniLookRotationBasis.View,
+                     })
+            {
+                Assert.That(
+                    OmniNavigationMath.TryResolveSpaceLookRotation(
+                        start, new Vector2(23f, -17f), basis,
+                        false, false, out Quaternion actual),
+                    Is.True);
+                Assert.That(
+                    float.IsFinite(actual.x) && float.IsFinite(actual.y) &&
+                    float.IsFinite(actual.z) && float.IsFinite(actual.w),
+                    Is.True,
+                    basis.ToString());
+            }
+        }
+
+        [Test]
+        public void SpaceLookScenarioMatrix_ContainsThirteenResolvableCells()
         {
             string[] scenarioIds = InteractionStageSpaceLookGpu.GetScenarioIdsForTesting();
-            Assert.That(scenarioIds, Has.Length.EqualTo(12));
+            Assert.That(scenarioIds, Has.Length.EqualTo(13));
 
             var uniqueIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (string scenarioId in scenarioIds)
@@ -1002,7 +1090,8 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(rotation.w, Is.Not.NaN, scenarioId);
                 Assert.That(drag.sqrMagnitude, Is.GreaterThan(0.0f), scenarioId);
 
-                if (scenarioId.EndsWith("-horizontal", StringComparison.Ordinal))
+                if (scenarioId.EndsWith("-horizontal", StringComparison.Ordinal) ||
+                    scenarioId.EndsWith("-horizontal-world", StringComparison.Ordinal))
                 {
                     Assert.That(drag, Is.EqualTo(new Vector2(40.0f, 0.0f)), scenarioId);
                 }
@@ -1026,6 +1115,21 @@ namespace Omni.Editor.Manager.Tests
                     out _,
                     out _),
                 Is.False);
+        }
+
+        [Test]
+        public void SpaceLookScenarioRotationBasis_IsExplicit()
+        {
+            Assert.That(
+                InteractionStageSpaceLookGpu.TryResolveLookRotationBasisForTesting(
+                    "roll-horizontal-world", out OmniLookRotationBasis worldBasis),
+                Is.True);
+            Assert.That(worldBasis, Is.EqualTo(OmniLookRotationBasis.World));
+            Assert.That(
+                InteractionStageSpaceLookGpu.TryResolveLookRotationBasisForTesting(
+                    "roll-horizontal", out OmniLookRotationBasis viewBasis),
+                Is.True);
+            Assert.That(viewBasis, Is.EqualTo(OmniLookRotationBasis.View));
         }
 
         [Test]
@@ -1448,6 +1552,7 @@ namespace Omni.Editor.Manager.Tests
                 Vector2 result = OmniNavigationMath.ApplyLookInversion(delta, true, true);
                 Assert.That(result, Is.EqualTo(new Vector2(-3f, 5f)));
             }
+
         }
 
         private static Omni.Logical.Scalar Parse(string text)

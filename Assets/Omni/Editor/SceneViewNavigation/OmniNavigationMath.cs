@@ -1,4 +1,5 @@
 using Omni.Editor.Viewport;
+using Omni.Editor.State;
 using System;
 using Omni;
 using Omni.Core;
@@ -1010,16 +1011,17 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
-        /// RMBドラッグ開始姿勢と累積deltaから、宇宙空間基準の見回し姿勢を一意に求めます。
+        /// RMBドラッグ開始姿勢と累積deltaから、選択した基準の見回し姿勢を一意に求めます。
         /// </summary>
         /// <remarks>
-        /// 水平は開始時カメラのlocal up、垂直は水平回転後のlocal rightを軸にします。
-        /// ワールドYへ依存せず、毎イベントの姿勢へ差分を積まないため、Top／Bottom／roll済みでも
-        /// 画面相対の操作感が同じで、MouseDragの分割数やRepaint回数にも依存しません。
+        /// Worldでは水平にワールドY、Viewでは開始時カメラのlocal upを使います。
+        /// 垂直はどちらも水平回転後のlocal rightを軸にします。毎イベントの姿勢へ差分を
+        /// 積まないため、MouseDragの分割数やRepaint回数には依存しません。
         /// </remarks>
         internal static bool TryResolveSpaceLookRotation(
             Quaternion startRotation,
             Vector2 cumulativeDelta,
+            OmniLookRotationBasis rotationBasis,
             bool invertHorizontal,
             bool invertVertical,
             out Quaternion rotation)
@@ -1055,14 +1057,22 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            Vector3 localUp = normalizedStart * Vector3.up;
-            if (!IsFinite(localUp) || localUp.sqrMagnitude <= Mathf.Epsilon)
+            if (rotationBasis != OmniLookRotationBasis.World &&
+                rotationBasis != OmniLookRotationBasis.View)
+            {
+                return false;
+            }
+
+            Vector3 yawAxis = rotationBasis == OmniLookRotationBasis.World
+                ? Vector3.up
+                : normalizedStart * Vector3.up;
+            if (!IsFinite(yawAxis) || yawAxis.sqrMagnitude <= Mathf.Epsilon)
             {
                 return false;
             }
 
             Quaternion yawed =
-                Quaternion.AngleAxis(yawDegrees, localUp.normalized) * normalizedStart;
+                Quaternion.AngleAxis(yawDegrees, yawAxis.normalized) * normalizedStart;
             Vector3 yawedRight = yawed * Vector3.right;
             if (!IsFinite(yawedRight) || yawedRight.sqrMagnitude <= Mathf.Epsilon)
             {

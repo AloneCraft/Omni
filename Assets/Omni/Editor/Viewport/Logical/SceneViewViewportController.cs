@@ -2527,8 +2527,9 @@ namespace Omni.Logical
             // 無反応になり、次の操作で初めて効くためです。
             // Pan / Orbit / Dolly / Wheelは一つのルーターが入力所有権を持つ。ここで
             // 引き取ったフレームはUnity標準pivot差分をLogical正本へ二重吸収しない。
-            // RMB LookはUnity標準クラッチを残し、MouseDragの姿勢計算だけをカメラlocal軸へ
-            // 置き換えます。適用済み入力をnative pivot差分へ再吸収しない点は他Routerと同じです。
+            // RMB LookはUnity標準クラッチを残し、MouseDragの姿勢計算だけを設定済みの
+            // World／View回転基準へ置き換えます。適用済み入力をnative pivot差分へ
+            // 再吸収しない点は他Routerと同じです。
             bool omniLooking = OmniSpaceLookDriver.TryHandleSceneGui(sceneView, viewState);
             if (omniLooking)
             {

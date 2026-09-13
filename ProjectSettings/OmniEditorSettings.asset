@@ -50,6 +50,7 @@ MonoBehaviour:
   m_NavigationScrollInputThreshold: 1
   m_NavigationScrollStepMaxPerEvent: 8
   m_TrackballOrbitEnabled: 1
+  m_LookRotationBasis: 0
   m_LookInvertHorizontal: 0
   m_LookInvertVertical: 0
   m_GridMinPixelSpacing: 8

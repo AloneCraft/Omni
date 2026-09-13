@@ -62,7 +62,7 @@ namespace Omni.Editor.SceneViewNavigation
     /// </summary>
     /// <remarks>
     /// RMBクラッチとWASDはUnity標準を維持し、RMB回転だけは
-    /// <see cref="OmniSpaceLookDriver"/>がカメラlocal軸基準で処理します。
+    /// <see cref="OmniSpaceLookDriver"/>が設定されたWorld／View回転基準で処理します。
     /// すべてのOmni操作は開始時にアンカーと姿勢を固定します。
     /// そのためドラッグ中のSelection変更、AltのKeyUp、カーソルのScene View外への移動では基準が飛びません。
     /// </remarks>

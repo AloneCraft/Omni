@@ -8,7 +8,7 @@ using UnityEngine.UIElements;
 namespace Omni.Editor.SceneViewNavigation
 {
     /// <summary>
-    /// Unity標準RMBクラッチを維持したまま、姿勢計算だけをカメラlocal軸基準へ置き換えます。
+    /// Unity標準RMBクラッチを維持したまま、姿勢計算を選択済みの回転基準へ置き換えます。
     /// </summary>
     /// <remarks>
     /// 押下と解放はUnity標準RMBクラッチへ渡し、姿勢は開始時の軸と累積deltaから求めます。
@@ -219,6 +219,7 @@ namespace Omni.Editor.SceneViewNavigation
                 !OmniNavigationMath.TryResolveSpaceLookRotation(
                     state.StartRotation,
                     nextCumulativeDelta,
+                    state.RotationBasis,
                     state.InvertHorizontal,
                     state.InvertVertical,
                     out Quaternion rotation))
@@ -338,6 +339,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal readonly Omni.Logical.Position3 StartEye;
             internal readonly Omni.Logical.Position3 RotationOriginEye;
             internal readonly Vector2 CumulativeDelta;
+            internal readonly OmniLookRotationBasis RotationBasis;
             internal readonly int AppliedDragEventCount;
             internal readonly Quaternion LastAppliedRotation;
             internal readonly bool HasLastAppliedRotation;
@@ -353,6 +355,7 @@ namespace Omni.Editor.SceneViewNavigation
                 Omni.Logical.Position3 startEye,
                 Omni.Logical.Position3 rotationOriginEye,
                 Vector2 cumulativeDelta,
+                OmniLookRotationBasis rotationBasis,
                 int appliedDragEventCount,
                 Quaternion lastAppliedRotation,
                 bool hasLastAppliedRotation,
@@ -367,6 +370,7 @@ namespace Omni.Editor.SceneViewNavigation
                 StartEye = startEye;
                 RotationOriginEye = rotationOriginEye;
                 CumulativeDelta = cumulativeDelta;
+                RotationBasis = rotationBasis;
                 AppliedDragEventCount = appliedDragEventCount;
                 LastAppliedRotation = lastAppliedRotation;
                 HasLastAppliedRotation = hasLastAppliedRotation;
@@ -394,6 +398,7 @@ namespace Omni.Editor.SceneViewNavigation
                 state.StartEye,
                 state.RotationOriginEye,
                 state.CumulativeDelta,
+                state.RotationBasis,
                 state.AppliedDragEventCount,
                 state.LastAppliedRotation,
                 state.HasLastAppliedRotation,
@@ -522,6 +527,7 @@ namespace Omni.Editor.SceneViewNavigation
             state.RotationOriginFocusPivot = snapshot.FocusPivot;
             state.StartPivotDistance = sceneView.cameraDistance;
             state.Orthographic = sceneView.camera.orthographic;
+            state.RotationBasis = settings.LookRotationBasis;
             state.InvertHorizontal = settings.LookInvertHorizontal;
             state.InvertVertical = settings.LookInvertVertical;
             state.CumulativeDelta = Vector2.zero;
@@ -630,6 +636,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal Omni.Logical.Position3 RotationOriginFocusPivot;
             internal float StartPivotDistance;
             internal bool Orthographic;
+            internal OmniLookRotationBasis RotationBasis;
             internal bool InvertHorizontal;
             internal bool InvertVertical;
             internal Vector2 CumulativeDelta;

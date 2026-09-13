@@ -28,7 +28,8 @@ $perspectiveScenarios = @(
     'upright-horizontal-w',
     'top-horizontal', 'top-vertical', 'top-diagonal',
     'bottom-horizontal', 'bottom-vertical', 'bottom-diagonal',
-    'roll-horizontal', 'roll-vertical', 'roll-diagonal'
+    'roll-horizontal', 'roll-vertical', 'roll-diagonal',
+    'roll-horizontal-world'
 )
 $modeScenarios = @(
     'orthographic-roll-horizontal',

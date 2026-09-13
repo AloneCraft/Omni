@@ -50,6 +50,7 @@ namespace Omni.Editor.Overlay
         internal const string NavigationScrollStepThresholdFieldName = "omni-settings-nav-scroll-step-threshold";
         internal const string NavigationScrollStepMaxPerEventFieldName = "omni-settings-nav-scroll-step-max-per-event";
         internal const string TrackballOrbitToggleName = "omni-settings-nav-trackball-orbit";
+        internal const string LookRotationBasisFieldName = "omni-settings-nav-look-rotation-basis";
         internal const string LookInvertHorizontalToggleName = "omni-settings-nav-look-invert-horizontal";
         internal const string LookInvertVerticalToggleName = "omni-settings-nav-look-invert-vertical";
 
@@ -741,6 +742,20 @@ namespace Omni.Editor.Overlay
                     "frame during a fast wheel spin."),
                 isDelayed = true,
             };
+            var lookRotationBasisLabels = new List<string>
+            {
+                OmniL10n.Tr("World"),
+                OmniL10n.Tr("View"),
+            };
+            var lookRotationBasisField = new DropdownField(
+                OmniL10n.Tr("RMB Rotation Basis"), lookRotationBasisLabels, 0)
+            {
+                name = LookRotationBasisFieldName,
+                tooltip = OmniL10n.Tr(
+                    "While Omni Navigator is visible, World rotates horizontally around the world " +
+                    "Y axis. View rotates around the camera up axis captured when RMB is pressed. " +
+                    "Vertical look uses the yawed camera right axis in both modes."),
+            };
             var lookInvertHorizontalToggle = new Toggle(OmniL10n.Tr("Invert Look X"))
             {
                 name = LookInvertHorizontalToggleName,
@@ -761,6 +776,7 @@ namespace Omni.Editor.Overlay
             root.Add(approachMinimumSurfaceDistanceField);
             root.Add(scrollThresholdField);
             root.Add(scrollMaxPerEventField);
+            root.Add(lookRotationBasisField);
             root.Add(lookInvertHorizontalToggle);
             root.Add(lookInvertVerticalToggle);
 
@@ -803,6 +819,15 @@ namespace Omni.Editor.Overlay
                 OmniEditorSettings.instance.NavigationScrollStepMaxPerEvent = change.newValue;
                 Refresh();
             });
+            lookRotationBasisField.RegisterValueChangedCallback(change =>
+            {
+                if (TryResolveLookRotationBasisFromLabel(change.newValue, out OmniLookRotationBasis basis))
+                {
+                    OmniEditorSettings.instance.LookRotationBasis = basis;
+                }
+
+                Refresh();
+            });
             lookInvertHorizontalToggle.RegisterValueChangedCallback(change =>
             {
                 OmniEditorSettings.instance.LookInvertHorizontal = change.newValue;
@@ -827,11 +852,38 @@ namespace Omni.Editor.Overlay
                     settings.ApproachMinimumSurfaceDistance);
                 scrollThresholdField.SetValueWithoutNotify(settings.NavigationScrollStepThreshold);
                 scrollMaxPerEventField.SetValueWithoutNotify(settings.NavigationScrollStepMaxPerEvent);
+                lookRotationBasisField.SetValueWithoutNotify(
+                    ResolveLookRotationBasisLabel(settings.LookRotationBasis));
                 lookInvertHorizontalToggle.SetValueWithoutNotify(settings.LookInvertHorizontal);
                 lookInvertVerticalToggle.SetValueWithoutNotify(settings.LookInvertVertical);
             }
 
             return Refresh;
+        }
+
+        /// <summary>保存値に対応する、現在のロケールのRMB回転基準ラベルを返します。</summary>
+        internal static string ResolveLookRotationBasisLabel(OmniLookRotationBasis basis) =>
+            OmniL10n.Tr(basis == OmniLookRotationBasis.View ? "View" : "World");
+
+        /// <summary>現在のロケールの表示ラベルを、保存用のRMB回転基準へ変換します。</summary>
+        internal static bool TryResolveLookRotationBasisFromLabel(
+            string label,
+            out OmniLookRotationBasis basis)
+        {
+            if (string.Equals(label, OmniL10n.Tr("World"), StringComparison.Ordinal))
+            {
+                basis = OmniLookRotationBasis.World;
+                return true;
+            }
+
+            if (string.Equals(label, OmniL10n.Tr("View"), StringComparison.Ordinal))
+            {
+                basis = OmniLookRotationBasis.View;
+                return true;
+            }
+
+            basis = OmniLookRotationBasis.World;
+            return false;
         }
 
         /// <summary>

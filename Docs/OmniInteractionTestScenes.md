@@ -53,7 +53,7 @@ S00→S02→S05→実Galaxyの順に積み上げる。前段が失敗したま�
 
 | Stage | 追加される検証条件 |
 | --- | --- |
-| S00 | 通常Transformで直立／Top／Bottom／任意rollからRMB横・縦・斜めdrag。camera-local軸、累積delta、イベント分割不変性を確認 |
+| S00 | 通常Transformで直立／Top／Bottom／任意rollからRMB横・縦・斜めdrag。View基準の既存行列とroll姿勢のWorld基準、累積delta、イベント分割不変性を確認 |
 | S02 | Logical eye/pivotとRadial表示を加え、Quaternion、論理camera、対象ID画素が同じ向きへ更新されることを確認 |
 | S05 | BRG所有対象、GPU Picking、選択輪郭、安全域描画を加えても入力軸と対象画素が変わらないことを確認 |
 | Galaxy | 実階層、実Material、Scene単位BRG manifest、Editor lifecycle上で外部Windows RMB入力を確認 |

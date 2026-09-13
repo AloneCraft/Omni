@@ -10,6 +10,18 @@ using UnityEngine;
 namespace Omni.Editor.State
 {
     /// <summary>
+    /// Omniオーバーレイ表示中のRMB見回しで、水平回転に使う上方向の基準です。
+    /// </summary>
+    internal enum OmniLookRotationBasis
+    {
+        /// <summary>ワールドY軸を上方向として水平回転します。</summary>
+        World = 0,
+
+        /// <summary>RMB押下時のカメラlocal upを上方向として水平回転します。</summary>
+        View = 1,
+    }
+
+    /// <summary>
     /// プロジェクト共通のOmni Editor既定値を永続化します。
     /// Scene Viewごとの一時状態は保持しません。
     /// </summary>
@@ -131,6 +143,8 @@ namespace Omni.Editor.State
         private int m_NavigationScrollStepMaxPerEvent=8;
         [SerializeField]
         private bool m_TrackballOrbitEnabled=true;
+        [SerializeField]
+        private OmniLookRotationBasis m_LookRotationBasis = OmniLookRotationBasis.World;
         [SerializeField]
         private bool m_LookInvertHorizontal;
         [SerializeField]
@@ -625,6 +639,30 @@ namespace Omni.Editor.State
         }
 
         /// <summary>
+        /// Omniオーバーレイ表示中のRMB見回しで使う回転基準です。
+        /// 既定はUnity標準に近いワールド上方向です。
+        /// </summary>
+        internal OmniLookRotationBasis LookRotationBasis
+        {
+            get => IsValidLookRotationBasis(this.m_LookRotationBasis)
+                ? this.m_LookRotationBasis
+                : OmniLookRotationBasis.World;
+            set
+            {
+                OmniLookRotationBasis normalized = IsValidLookRotationBasis(value)
+                    ? value
+                    : OmniLookRotationBasis.World;
+                if (this.m_LookRotationBasis == normalized)
+                {
+                    return;
+                }
+
+                this.m_LookRotationBasis = normalized;
+                this.Save(true);
+            }
+        }
+
+        /// <summary>
         /// RMB自由飛行の見回し(delta.x)を左右反転するかどうかです。既定はfalse
         /// （Unity標準どおり、マウス右で視点が右を向く）です。
         /// </summary>
@@ -661,6 +699,9 @@ namespace Omni.Editor.State
                 this.Save(true);
             }
         }
+
+        private static bool IsValidLookRotationBasis(OmniLookRotationBasis value) =>
+            value == OmniLookRotationBasis.World || value == OmniLookRotationBasis.View;
 
         /// <summary>
         /// Near Clip設定が厳密な2の冪でなければConsoleへ警告します（強制はしません）。

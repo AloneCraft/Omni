@@ -6,7 +6,7 @@
 
 ## Goal
 
-Galaxyを最終受入シーンとして、Omniの宇宙空間基準RMBナビゲーションを含む普遍不変条件と
+Galaxyを最終受入シーンとして、OmniのWorld／View選択式RMBナビゲーションを含む普遍不変条件と
 回帰条件を共通の論理座標・入力・描画経路で根本修正し、段階シーンから実Galaxy、Play Mode、
 DX12 Player、性能まで同一runの証拠ですべて合格させる。途中成果は完了済み／未完了を明記し、
 無関係な作業を混ぜず監査可能なコミット列へ整理する。
@@ -24,7 +24,7 @@ DX12 Player、性能まで同一runの証拠ですべて合格させる。途中
 | 段階Sceneと二分探索基盤 | S00〜S10およびS08局所分割のbuilder、契約テスト、`Invoke-OmniGalaxyBisection.ps1`を追加。`OmniInteractionTestSceneContractTests` 9件、`GalaxyIntermediateSceneContractTests` 4件が合格 |
 | 外部Windows入力の同期基盤 | nonce付き要求／応答、watchdog、Scene canvas hit判定、残留クラッチ解放、RMB down／8分割move／upを追加。`OmniExternalInputBridgeTests` 20件が合格 |
 | S05と実Galaxyのクリック／空クリック／F遠近 | `TestResults/GalaxyFull/20260831T051649326Z-00a03161/bisection-results.json`でS05と実Galaxyが外部click、F、missを通過。実Galaxyは対象画素222,032、遠236px／近554px |
-| U-08製品実装 | `OmniSpaceLookDriver`がドラッグ開始Quaternionと累積deltaからcamera-local up/right回転を再構成。Perspectiveは論理eyeを維持し、Overlayは`World Euler`を明示。U-08数値・シナリオ契約7件と外部RMB protocol契約が合格 |
+| U-08製品実装 | `OmniSpaceLookDriver`がドラッグ開始Quaternionと累積deltaから回転を再構成。水平軸はOmni Settingsの`World`（既定、world Y）／`View`（開始時camera-local up）をRMB押下時に固定し、垂直軸は両方ともyaw後のcamera-local rightを使う。Perspectiveは論理eyeを維持し、Overlayは`World Euler`を明示。既存U-08外部実入力証跡は`View`を明示して従来のcamera-local契約を検証する |
 | U-08 Perspective実入力行列 | 最新コンパイル済みAssemblyへ実Windows `SendInput`を送り、S00の直立／Top／Bottom／90度roll × 横／縦／斜めの12/12セルが合格。最新証拠は`TestResults/GalaxyFull/20260831T115254734Z-U08-S00_StandardPrimitive-upright-horizontal`から`20260831T115402600Z-U08-S00_StandardPrimitive-roll-diagonal`までの各ディレクトリ。全セルで期待Quaternion誤差0度、適用後10 Repaintのdrift 0度、論理eye不変、要求方向のGPU像移動を確認 |
 | U-08 Radial／BRG／Galaxy代表経路 | S02 Legacy、S05 BRG、実Galaxyの90度roll＋水平RMBが再合格。証拠は`20260831T115435523Z-U08-S02_LogicalFarRadial-roll-horizontal`、`20260831T115439576Z-U08-S05_GalaxyRepresentativeBrg-roll-horizontal`、`20260831T115517316Z-U08-Galaxy-roll-horizontal` |
 | U-08 Orthographic／2D／Rotation Lock | S00へ実Windows `SendInput`を送り、Orthographic rollの横／縦／斜め3/3、2D native pan 3/3、Rotation Lock native pan 3/3が合格。証拠は`20260831T131917304Z-U08-S00_StandardPrimitive-orthographic-roll-horizontal`から`20260831T132157721Z-U08-S00_StandardPrimitive-locked-diagonal`まで。Orthographicは期待Quaternion誤差0度、2D／Lockは回転変化0度で、全件GPU提示・hotControl解放・10 Repaint安定を確認 |

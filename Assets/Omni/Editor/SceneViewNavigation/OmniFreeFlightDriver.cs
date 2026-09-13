@@ -20,7 +20,7 @@ namespace Omni.Editor.SceneViewNavigation
     /// <para>
     /// <b>回転は<see cref="OmniSpaceLookDriver"/>が担当します。</b>Unity標準のRMBクラッチ、
     /// hotControl、MouseJumping、WASDショートカットは維持し、MouseDragの姿勢計算だけを
-    /// カメラlocal軸基準へ置き換えます。Overlay非表示時はUnity標準Lookへ戻ります。
+    /// 設定済みのWorld／View回転基準へ置き換えます。Overlay非表示時はUnity標準Lookへ戻ります。
     /// </para>
     /// <para>
     /// <b>Fly中かどうかは<c>UnityEditor.Tools.viewTool</c>で判定します。</b>RMBのDown/Upを
