@@ -5,6 +5,17 @@ using UnityEngine;
 namespace Omni.Logical
 {
     /// <summary>
+    /// Radial写像後も局所形状を剛体として維持するRendererの明示契約です。
+    /// </summary>
+    /// <remarks>
+    /// 惑星地形のように面内でもRadial写像を連続評価すべき対象には実装しないでください。
+    /// 建築物、機械、UIラベルなど、単一アンカーを基準に形を保つ対象だけが使用します。
+    /// </remarks>
+    public interface IRadialRigidAnchorProvider
+    {
+    }
+
+    /// <summary>
     /// CameraCombinationVerificationのTMPラベルなど、カメラごとに論理姿勢が変わるRendererへ
     /// Transformを書き戻さず描画姿勢を供給するインターフェースです。
     /// </summary>
@@ -28,7 +39,7 @@ namespace Omni.Logical
     /// そのため、ProviderはRendererのTransformを書き換えず、親球などの安定した正本だけを
     /// 返してください。
     /// </remarks>
-    public interface IRadialBatchCameraFacingLabelProvider
+    public interface IRadialBatchCameraFacingLabelProvider : IRadialRigidAnchorProvider
     {
         /// <summary>カメラ非依存の論理アンカー姿勢を返します。</summary>
         bool TryGetBatchAnchorPose(out Omni.Logical.RenderPose pose);

@@ -42,7 +42,7 @@ namespace Omni
         // "ScaleSpaceRadialRigidAnchor"="True" を付けて自己申告する
         // （Omni Manager生成のTMP Radial sidecar等）。
         // per-vertex ワープはSDFのAA/アウトライン尺度を壊すため、剛体アンカーが必須の
-        // シェーダーだけがこのタグを持つ。
+        // シェーダーだけがこのタグを持つ。Renderer単位ではIRadialRigidAnchorProviderを使う。
         private const string RigidAnchorTag = "ScaleSpaceRadialRigidAnchor";
 
         // カメラの位置はGPUへ絶対floatとして渡さない。各RendererのLogical相対姿勢と、
@@ -1038,9 +1038,11 @@ namespace Omni
         /// <b>一時的な指定です。</b>マテリアルの SubShader タグ
         /// （<c>"ScaleSpaceRadialRigidAnchor" = "True"</c>、Manager生成TMP sidecar等）が
         /// 唯一の真実であり、次回の <see cref="RefreshTargets"/>（Hierarchy 変更・シーン読込等で
-        /// dirty になったとき）でタグの有無どおりに上書きされます。恒常的に剛体アンカーへ
-        /// したい場合は、Renderer 単位でこのメソッドを呼ぶのではなく、マテリアルへタグを
-        /// 持つ手書きシェーダーを割り当ててください。このメソッドは診断・テスト用です。
+        /// dirty になったとき）で正式契約どおりに上書きされます。恒常的に剛体アンカーへ
+        /// したい場合は、Rendererと同じGameObjectへ
+        /// <see cref="Omni.Logical.IRadialRigidAnchorProvider"/>を実装するComponentを付けるか、
+        /// マテリアルへタグを持つ手書きシェーダーを割り当ててください。
+        /// このメソッドは診断・テスト用です。
         /// </para>
         /// </remarks>
         public static void SetRigidAnchorWarp(Renderer renderer, bool rigid)
@@ -1523,8 +1525,7 @@ namespace Omni
                     // ShaderLabタグに加え、生成元Componentの明示契約も正本にする。
                     // ShaderGraphは任意SubShaderタグを安定して保持できないため、タグだけへ
                     // 同期すると公式TMP Graphへ移行したラベルが次回収集で解除される。
-                    if (UsesRigidAnchorShader(r) ||
-                        r.GetComponent<Omni.Logical.IRadialBatchCameraFacingLabelProvider>() != null)
+                    if (UsesRigidAnchorShader(r) || UsesRigidAnchorProvider(r))
                     {
                         s_RigidAnchor.Add(r);
                     }
@@ -3016,6 +3017,14 @@ namespace Omni
             }
 
             return false;
+        }
+
+        private static bool UsesRigidAnchorProvider(Renderer renderer)
+        {
+            Omni.Logical.IRadialRigidAnchorProvider provider =
+                renderer.GetComponent<Omni.Logical.IRadialRigidAnchorProvider>();
+            return provider != null &&
+                (!(provider is Behaviour behaviour) || behaviour.isActiveAndEnabled);
         }
 
         // タグ認識方式のコア。シェーダー名の完全一致に依存しないため、新しい Radial

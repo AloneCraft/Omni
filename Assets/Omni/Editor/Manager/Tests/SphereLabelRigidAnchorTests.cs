@@ -114,6 +114,27 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void RadialRigidAnchorComponent_PersistsAcrossTargetRefreshAndHonorsEnabledState()
+        {
+            MeshRenderer renderer = CreateWarpTarget(new Vector3(0f, 0f, 1000f), 100f);
+            var marker = renderer.gameObject.AddComponent<Omni.Logical.RadialRigidAnchor>();
+
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.EnsureTargetsCollected();
+            Assert.That(RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer), Is.True);
+
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.EnsureTargetsCollected();
+            Assert.That(RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer), Is.True,
+                "Hierarchy再収集でRendererの正式な剛体契約を失ってはいけません。");
+
+            marker.enabled = false;
+            RadialGlobalRenderSystem.EnsureTargetsCollected();
+            Assert.That(RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer), Is.False,
+                "無効な剛体Componentを有効な契約として扱ってはいけません。");
+        }
+
+        [Test]
         public void WritesRigidAnchorPacket()
         {
             MeshRenderer renderer = CreateWarpTarget(new Vector3(0f, 0f, 1000f), 100f);

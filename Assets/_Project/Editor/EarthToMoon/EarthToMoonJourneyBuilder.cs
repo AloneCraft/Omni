@@ -15,6 +15,7 @@ namespace Omni.EarthToMoon.Editor{
     internal static class EarthToMoonJourneyBuilder{
         private const string Folder=EarthToMoonBuilder.Folder;
         private static Material s_White,s_Dark,s_FoundationCyan,s_Amber,s_Blue,s_Glass;
+        private static Mesh s_BuiltinCubeMesh;
         /// <summary>JourneyとLunarGateの章を定義へ同期し、未参照サブアセットをバックアップ後に除去します。</summary>
         public static string CleanTimelineSubAssets(){
             if(EditorApplication.isPlaying){throw new InvalidOperationException("再生中はTimelineを整理できません。");}
@@ -154,37 +155,66 @@ namespace Omni.EarthToMoon.Editor{
             }
             return t;
         }
+        /// <summary>局所人工物を、頂点追加やTransform補正なしのRadial剛体として生成します。</summary>
+        private static Transform RigidPart(Transform parent,string id,V position,V scale,Material material){
+            Transform part=Part(parent,id,position,scale,material);
+            part.GetComponent<MeshFilter>().sharedMesh=GetBuiltinCubeMesh();
+            if(part.GetComponent<Omni.Logical.RadialRigidAnchor>()==null){part.gameObject.AddComponent<Omni.Logical.RadialRigidAnchor>();}
+            return part;
+        }
+        private static Mesh GetBuiltinCubeMesh(){
+            if(s_BuiltinCubeMesh!=null){return s_BuiltinCubeMesh;}
+            GameObject probe=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            s_BuiltinCubeMesh=probe.GetComponent<MeshFilter>().sharedMesh;
+            UnityEngine.Object.DestroyImmediate(probe);
+            return s_BuiltinCubeMesh;
+        }
         private static Transform FindOwned(Transform parent,string id){
             foreach(Transform child in parent){var role=child.GetComponent<EarthToMoonGeneratedRole>();if(role!=null&&role.Id==id){return child;}}
             if(parent.Find(id)!=null){throw new InvalidOperationException("生成役割名と未所有オブジェクトが競合しています: "+id);}return null;
         }
         private static void Beam(Transform p,string id,V a,V b,float width,Material m){var t=Part(p,id,(a+b)/2,new V(width,(b-a).magnitude,width),m);t.localRotation=Q.FromToRotation(V.up,b-a);}
+        private static void RigidBeam(Transform p,string id,V a,V b,float width,Material m){V scale=new V(width,(b-a).magnitude,width);var t=RigidPart(p,id,(a+b)/2,scale,m);t.localRotation=Q.FromToRotation(V.up,b-a);}
         private static void Ground(Transform p){
             Land(p);
-            Part(p,"Foundation",new V(0,-10,0),new V(1200,20,1200),s_FoundationCyan);
+            RigidPart(p,"Foundation",new V(0,-10,0),new V(1200,20,1200),s_FoundationCyan);
             Part(p,"PassengerFloor",new V(6,0.25f,-7),new V(5,0.5f,10),s_White);
             for(int i=0;i<8;i++){
                 double a=i*Math.PI/4;V foot=new V((float)Math.Cos(a)*550,0,(float)Math.Sin(a)*550);
-                Beam(p,"Support"+i,foot,new V(foot.x*0.04f,500,foot.z*0.04f),18,s_White);
-                Part(p,"Footing"+i,foot+V.down*6,new V(80,24,80),s_White);
+                RigidBeam(p,"Support"+i,foot,new V(foot.x*0.04f,500,foot.z*0.04f),18,s_White);
+                RigidPart(p,"Footing"+i,foot+V.down*6,new V(80,24,80),s_White);
             }
             // キャビン通過域はx=4〜8m。塔の脚と案内面はその外側です。
-            for(int i=0;i<4;i++){float x=-18;if(i%2==1){x=18;}float z=-18;if(i>=2){z=18;}Part(p,"GuideTower"+i,new V(x,500,z),new V(8,1000,8),s_White);}
+            for(int i=0;i<4;i++){float x=-18;if(i%2==1){x=18;}float z=-18;if(i>=2){z=18;}RigidPart(p,"GuideTower"+i,new V(x,500,z),new V(8,1000,8),s_White);}
             for(int i=0;i<16;i++){Part(p,"ApproachLight"+i,new V(3.5f,0.65f,-14+i*0.65f),new V(0.08f,0.2f,0.35f),s_Amber);}
-            Part(p,"MaintenanceBlock",new V(-65,12,40),new V(60,24,40),s_White);
+            RigidPart(p,"MaintenanceBlock",new V(-65,12,40),new V(60,24,40),s_White);
             Part(p,"EntranceHeader",new V(6,4,-10),new V(5,1,1),s_Amber);
         }
         private static void Land(Transform parent){
-            const int resolution=64;double radius=EarthToMoonMath.Read(EarthToMoonMath.EarthRadius);var vertices=new V[(resolution+1)*(resolution+1)];var indices=new int[resolution*resolution*6];int cursor=0;
-            for(int z=0;z<=resolution;z++){for(int x=0;x<=resolution;x++){
-                double px=(x/(double)resolution-0.5)*200000,pz=(z/(double)resolution-0.5)*200000;
-                vertices[z*(resolution+1)+x]=new V((float)px,(float)(Math.Sqrt(radius*radius-px*px-pz*pz)-radius+0.01),(float)pz);
-                if(x<resolution&&z<resolution){int a=z*(resolution+1)+x,b=a+1,c=a+resolution+1,d=c+1;indices[cursor++]=a;indices[cursor++]=c;indices[cursor++]=b;indices[cursor++]=b;indices[cursor++]=c;indices[cursor++]=d;}
-            }}
-            var mesh=new Mesh{name="PrimitiveEquatorialLand"};mesh.vertices=vertices;mesh.triangles=indices;mesh.RecalculateNormals();mesh.RecalculateBounds();mesh=EarthToMoonBuilder.Save(mesh,Folder+"/Meshes/PrimitiveEquatorialLand.asset");
+            var mesh=CreatePrimitiveLandMesh();mesh=EarthToMoonBuilder.Save(mesh,Folder+"/Meshes/PrimitiveEquatorialLand.asset");
             var material=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Materials/PrimitiveLand.mat");if(material==null){material=new Material(s_White){name="PrimitiveLand"};AssetDatabase.CreateAsset(material,Folder+"/Materials/PrimitiveLand.mat");}material.SetColor("_BaseColor",new Color(0.24f,0.26f,0.18f));EditorUtility.SetDirty(material);
             var role=Root(parent,"PrimitiveLandPatch",L.Vector3.Zero,Q.identity);var filter=role.GetComponent<MeshFilter>();if(filter==null){filter=role.gameObject.AddComponent<MeshFilter>();}filter.sharedMesh=mesh;
             var renderer=role.GetComponent<MeshRenderer>();if(renderer==null){renderer=role.gameObject.AddComponent<MeshRenderer>();}renderer.sharedMaterial=material;renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;renderer.receiveShadows=false;
+        }
+        /// <summary>64x64の頂点予算を増やさず、Foundation直下だけを重複描画しない地形を作ります。</summary>
+        private static Mesh CreatePrimitiveLandMesh(){
+            const int resolution=64;const int holeCell=31;
+            float[] axis=CreateFacilityLandAxis();double radius=EarthToMoonMath.Read(EarthToMoonMath.EarthRadius);
+            var vertices=new V[(resolution+1)*(resolution+1)];var indices=new int[(resolution*resolution-1)*6];int cursor=0;
+            for(int z=0;z<=resolution;z++){for(int x=0;x<=resolution;x++){
+                double px=axis[x],pz=axis[z];double height=Math.Sqrt(radius*radius-px*px-pz*pz)-radius+0.01;
+                if((x==holeCell||x==holeCell+1)&&(z==holeCell||z==holeCell+1)){height=0;}
+                vertices[z*(resolution+1)+x]=new V((float)px,(float)height,(float)pz);
+                if(x<resolution&&z<resolution&&!(x==holeCell&&z==holeCell)){int a=z*(resolution+1)+x,b=a+1,c=a+resolution+1,d=c+1;indices[cursor++]=a;indices[cursor++]=c;indices[cursor++]=b;indices[cursor++]=b;indices[cursor++]=c;indices[cursor++]=d;}
+            }}
+            var mesh=new Mesh{name="PrimitiveEquatorialLand"};mesh.vertices=vertices;mesh.triangles=indices;mesh.RecalculateNormals();mesh.RecalculateBounds();return mesh;
+        }
+        private static float[] CreateFacilityLandAxis(){
+            const int resolution=64;const float halfFoundation=600;
+            var axis=new float[resolution+1];
+            for(int i=0;i<32;i++){axis[i]=Mathf.Lerp(-100000,-halfFoundation,i/31f);}
+            for(int i=32;i<=resolution;i++){axis[i]=Mathf.Lerp(halfFoundation,100000,(i-32)/32f);}
+            return axis;
         }
         private static void Cabin(Transform p,float width,float depth,float height,Material accent,out Transform door){
             Part(p,"PassengerFloor",new V(0,-0.1f,-depth/2+0.4f),new V(width,0.2f,0.8f),s_Dark);

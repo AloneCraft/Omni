@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
@@ -16,6 +17,7 @@ namespace Omni.Editor.Manager.Tests
             Normal,
             ZTestAlways,
             CullOff,
+            DepthPrimingLessEqual,
         }
         [TestCase(false,false,false)] [TestCase(false,false,true)]
         [TestCase(true,false,false)] [TestCase(true,false,true)]
@@ -177,6 +179,369 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(File.Exists(evidencePath), Is.True);
         }
 
+        [Test, Explicit("巨大床の原因切り分け用フル画像マトリクス。通常回帰では短縮テストを使用します。")]
+        public void RadialHugeFloor_DepthTortureMatrixSeparatesCoverageFromDepthPasses()
+        {
+            // EarthToMoonのFoundationと地表の条件を、元Scene/Assetへ触れずに縮約する。
+            // 2層の差は1cm、床は2三角形から128x128まで同じ平面を細分化する。
+            string runId = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff");
+            string root = Path.Combine("TestResults", "OmniDepthTorture", runId);
+            Directory.CreateDirectory(root);
+            var report = new DepthTortureReport
+            {
+                runId = runId,
+                generatedUtc = DateTime.UtcNow.ToString("O"),
+                graphicsDevice = SystemInfo.graphicsDeviceType.ToString(),
+                cases = new List<DepthTortureCaseResult>(),
+            };
+            var conditions = new[]
+            {
+                new DepthTortureCondition("linear-identity", false, 100f, 100f * Mathf.Log(2f)),
+                new DepthTortureCondition("radial-r047-auto-s", true, 0.47f, 0.47f * Mathf.Log(2f)),
+                new DepthTortureCondition("radial-r002-auto-s", true, 0.02f, 0.02f * Mathf.Log(2f)),
+                // Rだけを変えた影響と、Auto Radial ScaleでSも変わった影響を分離する。
+                new DepthTortureCondition("radial-r002-fixed-s047", true, 0.02f, 0.47f * Mathf.Log(2f)),
+            };
+            int[] subdivisions = { 1, 8, 32, 128 };
+            var restoration = new DepthTortureRestoration
+            {
+                renderTextureActiveBefore = RenderTexture.active == null
+                    ? "null"
+                    : RenderTexture.active.GetEntityId().ToString(),
+                renderingLayersBefore = Shader.IsKeywordEnabled("_WRITE_RENDERING_LAYERS"),
+            };
+
+            foreach (DepthTortureCondition condition in conditions)
+            {
+                string conditionRoot = Path.Combine(root, condition.name);
+                Directory.CreateDirectory(conditionRoot);
+                File.WriteAllText(
+                    Path.Combine(conditionRoot, "condition.json"),
+                    JsonUtility.ToJson(condition, true));
+                Color32[] reference = Render(
+                    condition.radial,
+                    false,
+                    false,
+                    0,
+                    false,
+                    true,
+                    shaderPath: GeneratedLitPath,
+                    depth32: true,
+                    depthOverride: 20f,
+                    forceUnlitColor: true,
+                    subdivisions: 128,
+                    extent: 1200f,
+                    layerCount: 2,
+                    layerSeparation: 0.01f,
+                    linearRadius: condition.linearRadius,
+                    radialScale: condition.radialScale,
+                    tortureColors: true,
+                    evidencePath: Path.Combine(conditionRoot, "reference-128-forward.png"));
+
+                foreach (int subdivision in subdivisions)
+                {
+                    string caseRoot = Path.Combine(conditionRoot, $"grid-{subdivision}");
+                    Directory.CreateDirectory(caseRoot);
+                    Color32[] forward = RenderTortureCase(
+                        condition, subdivision, false, null, DiagnosticRenderState.Normal,
+                        Path.Combine(caseRoot, "forward.png"));
+                    Color32[] reversedOrder = RenderTortureCase(
+                        condition, subdivision, true, null, DiagnosticRenderState.Normal,
+                        Path.Combine(caseRoot, "forward-reversed-order.png"));
+                    Color32[] depthOnlyEqual = RenderTortureCase(
+                        condition, subdivision, false, "DepthOnly", DiagnosticRenderState.Normal,
+                        Path.Combine(caseRoot, "depthonly-equal.png"));
+                    Color32[] depthOnlyLessEqual = RenderTortureCase(
+                        condition, subdivision, false, "DepthOnly", DiagnosticRenderState.DepthPrimingLessEqual,
+                        Path.Combine(caseRoot, "depthonly-lessequal.png"));
+                    Color32[] depthNormalsEqual = RenderTortureCase(
+                        condition, subdivision, false, "DepthNormals", DiagnosticRenderState.Normal,
+                        Path.Combine(caseRoot, "depthnormals-equal.png"));
+
+                    int targetPixels = CountTortureTarget(forward);
+                    var result = new DepthTortureCaseResult
+                    {
+                        condition = condition.name,
+                        subdivisions = subdivision,
+                        triangleCount = subdivision * subdivision * 2,
+                        targetPixels = targetPixels,
+                        backLayerIntrusionPixels = CountBackLayerIntrusion(forward),
+                        drawOrderDifferencePixels = CountColorDifference(forward, reversedOrder),
+                        referenceDifferencePixels = CountColorDifference(forward, reference),
+                        depthOnlyEqualDifferencePixels = CountColorDifference(forward, depthOnlyEqual),
+                        depthOnlyLessEqualDifferencePixels = CountColorDifference(forward, depthOnlyLessEqual),
+                        depthNormalsEqualDifferencePixels = CountColorDifference(forward, depthNormalsEqual),
+                    };
+                    report.cases.Add(result);
+                    File.WriteAllText(
+                        Path.Combine(caseRoot, "metrics.json"),
+                        JsonUtility.ToJson(result, true));
+                    WriteDifferenceMask(
+                        Path.Combine(caseRoot, "depth-pass-difference-mask.png"),
+                        forward, depthOnlyEqual, 128, 128);
+                    WriteDifferenceMask(
+                        Path.Combine(caseRoot, "draw-order-difference-mask.png"),
+                        forward, reversedOrder, 128, 128);
+                }
+            }
+
+            restoration.renderTextureActiveAfter = RenderTexture.active == null
+                ? "null"
+                : RenderTexture.active.GetEntityId().ToString();
+            restoration.renderingLayersAfter = Shader.IsKeywordEnabled("_WRITE_RENDERING_LAYERS");
+            restoration.restored =
+                restoration.renderTextureActiveBefore == restoration.renderTextureActiveAfter &&
+                restoration.renderingLayersBefore == restoration.renderingLayersAfter;
+            File.WriteAllText(Path.Combine(root, "recovery.json"), JsonUtility.ToJson(restoration, true));
+            File.WriteAllText(Path.Combine(root, "report.json"), JsonUtility.ToJson(report, true));
+            File.WriteAllText(Path.Combine(root, "summary.log"), BuildDepthTortureSummary(report, restoration));
+
+            Assert.That(restoration.restored, Is.True, "GPU diagnostic state must be restored.");
+            foreach (DepthTortureCaseResult result in report.cases)
+            {
+                Assert.That(result.drawOrderDifferencePixels, Is.Zero,
+                    $"Close surfaces changed with draw order: {result.condition}, grid={result.subdivisions}");
+                Assert.That(result.depthOnlyEqualDifferencePixels, Is.Zero,
+                    $"DepthOnly/Forward mismatch: {result.condition}, grid={result.subdivisions}");
+                Assert.That(result.depthOnlyLessEqualDifferencePixels, Is.Zero,
+                    $"DepthOnly LEqual/Forward mismatch: {result.condition}, grid={result.subdivisions}");
+                Assert.That(result.depthNormalsEqualDifferencePixels, Is.Zero,
+                    $"DepthNormals/Forward mismatch: {result.condition}, grid={result.subdivisions}");
+                Assert.That(result.backLayerIntrusionPixels, Is.Zero,
+                    $"Back layer intruded: {result.condition}, grid={result.subdivisions}");
+            }
+
+            Assert.That(FindTortureCase(report, "linear-identity", 1).targetPixels,
+                Is.GreaterThan(100), "同じ巨大面は標準投影では画面を覆います。");
+            Assert.That(FindTortureCase(report, "radial-r047-auto-s", 1).targetPixels,
+                Is.Zero, "Radialで巨大な2三角形の被覆が失われる負の対照です。");
+            Assert.That(FindTortureCase(report, "radial-r047-auto-s", 8).referenceDifferencePixels,
+                Is.Zero, "R=0.47は8分割で128分割の参照画像へ一致します。");
+            Assert.That(FindTortureCase(report, "radial-r002-auto-s", 128).referenceDifferencePixels,
+                Is.Zero, "R=0.02は128分割で被覆を復旧します。");
+            Assert.That(FindTortureCase(report, "radial-r002-fixed-s047", 8).referenceDifferencePixels,
+                Is.Zero, "Rと同時に変化するAuto Radial Scaleの影響も分離します。");
+        }
+
+        [Test]
+        public void RadialLargeFloor_SubdivisionPreservesCoverageAcrossDepthPasses()
+        {
+            var condition = new DepthTortureCondition(
+                "radial-r002-auto-s", true, 0.02f, 0.02f * Mathf.Log(2f));
+            Color32[] forward = RenderTortureCase(
+                condition, 128, false, null, DiagnosticRenderState.Normal, null);
+            Color32[] depthOnly = RenderTortureCase(
+                condition, 128, false, "DepthOnly", DiagnosticRenderState.Normal, null);
+            Color32[] depthNormals = RenderTortureCase(
+                condition, 128, false, "DepthNormals", DiagnosticRenderState.Normal, null);
+
+            Assert.That(CountTortureTarget(forward), Is.GreaterThan(16000));
+            Assert.That(CountBackLayerIntrusion(forward), Is.Zero);
+            Assert.That(CountColorDifference(forward, depthOnly), Is.Zero);
+            Assert.That(CountColorDifference(forward, depthNormals), Is.Zero);
+        }
+
+        [Test]
+        public void RadialLargeFloor_RigidAnchorPreservesLowVertexCoverageAcrossDepthPasses()
+        {
+            var condition = new DepthTortureCondition(
+                "radial-r002-auto-s", true, 0.02f, 0.02f * Mathf.Log(2f));
+            Color32[] warped = RenderTortureCase(
+                condition, 1, false, null, DiagnosticRenderState.Normal, null);
+            Color32[] rigidForward = RenderTortureCase(
+                condition, 1, false, null, DiagnosticRenderState.Normal, null, rigidAnchor: true);
+            Color32[] rigidDepthOnly = RenderTortureCase(
+                condition, 1, false, "DepthOnly", DiagnosticRenderState.Normal, null, rigidAnchor: true);
+            Color32[] rigidDepthNormals = RenderTortureCase(
+                condition, 1, false, "DepthNormals", DiagnosticRenderState.Normal, null, rigidAnchor: true);
+
+            Assert.That(CountTortureTarget(warped), Is.Zero,
+                "通常Radialで巨大な2三角形の被覆が失われる負の対照です。");
+            Assert.That(CountTortureTarget(rigidForward), Is.GreaterThan(100),
+                "Rigid Anchorは頂点追加なしで局所平面の被覆を維持する必要があります。");
+            Assert.That(CountBackLayerIntrusion(rigidForward), Is.Zero);
+            Assert.That(CountColorDifference(rigidForward, rigidDepthOnly), Is.Zero);
+            Assert.That(CountColorDifference(rigidForward, rigidDepthNormals), Is.Zero);
+        }
+
+        private const string GeneratedLitPath =
+            "Assets/Omni/Generated/User/com.unity.render-pipelines.universal/Shaders/Lit.shader";
+
+        [Serializable]
+        private sealed class DepthTortureCondition
+        {
+            public string name;
+            public bool radial;
+            public float linearRadius;
+            public float radialScale;
+
+            public DepthTortureCondition(string name, bool radial, float linearRadius, float radialScale)
+            {
+                this.name = name;
+                this.radial = radial;
+                this.linearRadius = linearRadius;
+                this.radialScale = radialScale;
+            }
+        }
+
+        [Serializable]
+        private sealed class DepthTortureCaseResult
+        {
+            public string condition;
+            public int subdivisions;
+            public int triangleCount;
+            public int targetPixels;
+            public int backLayerIntrusionPixels;
+            public int drawOrderDifferencePixels;
+            public int referenceDifferencePixels;
+            public int depthOnlyEqualDifferencePixels;
+            public int depthOnlyLessEqualDifferencePixels;
+            public int depthNormalsEqualDifferencePixels;
+        }
+
+        [Serializable]
+        private sealed class DepthTortureReport
+        {
+            public string runId;
+            public string generatedUtc;
+            public string graphicsDevice;
+            public List<DepthTortureCaseResult> cases;
+        }
+
+        [Serializable]
+        private sealed class DepthTortureRestoration
+        {
+            public string renderTextureActiveBefore;
+            public string renderTextureActiveAfter;
+            public bool renderingLayersBefore;
+            public bool renderingLayersAfter;
+            public bool restored;
+        }
+
+        private static DepthTortureCaseResult FindTortureCase(
+            DepthTortureReport report,
+            string condition,
+            int subdivisions)
+        {
+            return report.cases.Find(result =>
+                result.condition == condition && result.subdivisions == subdivisions);
+        }
+
+        private static Color32[] RenderTortureCase(
+            DepthTortureCondition condition,
+            int subdivisions,
+            bool reverse,
+            string depthPass,
+            DiagnosticRenderState diagnostic,
+            string evidencePath,
+            bool rigidAnchor = false)
+        {
+            return Render(
+                condition.radial,
+                false,
+                reverse,
+                0,
+                false,
+                true,
+                shaderPath: GeneratedLitPath,
+                depthPass: depthPass,
+                depth32: true,
+                depthOverride: 20f,
+                diagnostic: diagnostic,
+                forceUnlitColor: true,
+                subdivisions: subdivisions,
+                extent: 1200f,
+                layerCount: 2,
+                layerSeparation: 0.01f,
+                linearRadius: condition.linearRadius,
+                radialScale: condition.radialScale,
+                tortureColors: true,
+                evidencePath: evidencePath,
+                rigidAnchor: rigidAnchor);
+        }
+
+        private static string BuildDepthTortureSummary(
+            DepthTortureReport report,
+            DepthTortureRestoration restoration)
+        {
+            var writer = new System.Text.StringBuilder();
+            writer.AppendLine($"runId={report.runId}");
+            writer.AppendLine($"graphicsDevice={report.graphicsDevice}");
+            foreach (DepthTortureCaseResult result in report.cases)
+            {
+                writer.AppendLine(
+                    $"condition={result.condition}; grid={result.subdivisions}; triangles={result.triangleCount}; " +
+                    $"target={result.targetPixels}; intrusion={result.backLayerIntrusionPixels}; " +
+                    $"drawOrderDiff={result.drawOrderDifferencePixels}; referenceDiff={result.referenceDifferencePixels}; " +
+                    $"depthOnlyEqualDiff={result.depthOnlyEqualDifferencePixels}; " +
+                    $"depthOnlyLessEqualDiff={result.depthOnlyLessEqualDifferencePixels}; " +
+                    $"depthNormalsEqualDiff={result.depthNormalsEqualDifferencePixels}");
+            }
+            writer.AppendLine($"stateRestored={restoration.restored}");
+            return writer.ToString();
+        }
+
+        private static int CountTortureTarget(Color32[] pixels)
+        {
+            int count = 0;
+            foreach (Color32 pixel in pixels)
+                if (pixel.r > 100 || pixel.g > 100 || pixel.b > 100) count++;
+            return count;
+        }
+
+        private static int CountBackLayerIntrusion(Color32[] pixels)
+        {
+            int count = 0;
+            foreach (Color32 pixel in pixels)
+                if (pixel.r > pixel.g + 32 && pixel.r > pixel.b + 32) count++;
+            return count;
+        }
+
+        private static int CountColorDifference(Color32[] left, Color32[] right)
+        {
+            Assert.That(left.Length, Is.EqualTo(right.Length));
+            int count = 0;
+            for (int i = 0; i < left.Length; i++)
+            {
+                if (Mathf.Abs(left[i].r - right[i].r) > 8 ||
+                    Mathf.Abs(left[i].g - right[i].g) > 8 ||
+                    Mathf.Abs(left[i].b - right[i].b) > 8)
+                    count++;
+            }
+            return count;
+        }
+
+        private static void WriteDifferenceMask(
+            string path,
+            Color32[] left,
+            Color32[] right,
+            int width,
+            int height)
+        {
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false, true);
+            try
+            {
+                var pixels = new Color32[left.Length];
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    bool different =
+                        Mathf.Abs(left[i].r - right[i].r) > 8 ||
+                        Mathf.Abs(left[i].g - right[i].g) > 8 ||
+                        Mathf.Abs(left[i].b - right[i].b) > 8;
+                    pixels[i] = different
+                        ? new Color32(255, 0, 255, 255)
+                        : new Color32(0, 0, 0, 255);
+                }
+                texture.SetPixels32(pixels);
+                texture.Apply();
+                File.WriteAllBytes(path, texture.EncodeToPNG());
+            }
+            finally
+            {
+                Object.DestroyImmediate(texture);
+            }
+        }
+
         [System.Serializable] private sealed class CameraPacket
         {
             [System.Serializable] public struct Scalar { public string Name; public float Value; }
@@ -224,11 +589,12 @@ namespace Omni.Editor.Manager.Tests
             return count;
         }
 
-        private static Color32[] Render(bool radial,bool ortho,bool reverse,int excluded,bool crossing,bool visible=false,float centerX=0,string shaderPath=null,string depthPass=null,bool closeSmooth=false,bool depth32=false,CameraPacket packet=null,bool inconsistentDepth=false,bool renderingLayers=false,int encodedExponent=0,float depthOverride=float.NaN,DiagnosticRenderState diagnostic=DiagnosticRenderState.Normal,bool forceUnlitColor=false,float log2ViewScale=0f)
+        private static Color32[] Render(bool radial,bool ortho,bool reverse,int excluded,bool crossing,bool visible=false,float centerX=0,string shaderPath=null,string depthPass=null,bool closeSmooth=false,bool depth32=false,CameraPacket packet=null,bool inconsistentDepth=false,bool renderingLayers=false,int encodedExponent=0,float depthOverride=float.NaN,DiagnosticRenderState diagnostic=DiagnosticRenderState.Normal,bool forceUnlitColor=false,float log2ViewScale=0f,int subdivisions=1,float extent=8f,int layerCount=0,float layerSeparation=10f,float linearRadius=10f,float radialScale=1f,bool tortureColors=false,string evidencePath=null,bool rigidAnchor=false)
         {
             Assert.That(SystemInfo.graphicsDeviceType,Is.Not.EqualTo(GraphicsDeviceType.Null));
             var shader=shaderPath==null?Shader.Find(visible?"Omni/RadialGlobalLit":"Hidden/Omni/RadialGpuPicker"):AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
             Assert.That(shader,Is.Not.Null);
+            Shader sourceShader = shader;
             // DrawMesh does not apply URP's RenderStateBlock. Reproduce Forced priming's
             // actual Equal/ZWrite Off state in an in-memory copy of the generated shader.
             Shader temporaryShader = null;
@@ -237,7 +603,14 @@ namespace Omni.Editor.Manager.Tests
                 string source = File.ReadAllText(shaderPath)
                     .Replace("Shader \"Omni/Radial/", "Shader \"Hidden/Omni/LogDepthTest/");
                 if (depthPass != null)
-                    source = source.Replace("ZWrite[_ZWrite]", "ZWrite Off\n            ZTest Equal");
+                {
+                    string comparison = diagnostic == DiagnosticRenderState.DepthPrimingLessEqual
+                        ? "LEqual"
+                        : "Equal";
+                    source = source.Replace(
+                        "ZWrite[_ZWrite]",
+                        $"ZWrite Off\n            ZTest {comparison}");
+                }
                 if (diagnostic == DiagnosticRenderState.ZTestAlways)
                     source = source.Replace("ZWrite[_ZWrite]", "ZWrite Off\n            ZTest Always");
                 else if (diagnostic == DiagnosticRenderState.CullOff)
@@ -247,6 +620,9 @@ namespace Omni.Editor.Manager.Tests
             }
             Assert.That(ShaderUtil.ShaderHasError(shader),Is.False,"Picker shader compilation");
             var material=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
+            Material prepassMaterial = depthPass == null
+                ? null
+                : new Material(sourceShader){hideFlags=HideFlags.HideAndDontSave};
             if(visible)material.EnableKeyword("_EMISSION");
             if (packet != null) material.DisableKeyword("_EMISSION");
             if (forceUnlitColor) material.EnableKeyword("_EMISSION");
@@ -254,10 +630,12 @@ namespace Omni.Editor.Manager.Tests
             var target=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
             if (depth32) target.depthStencilFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.D32_SFloat_S8_UInt;
             var readback=new Texture2D(width,height,TextureFormat.RGBA32,false,true);
-            var mesh=new Mesh {vertices=new[]{new Vector3(-8,-8,0),new Vector3(8,-8,0),new Vector3(8,8,0),new Vector3(-8,8,0)},triangles=new[]{0,2,1,0,3,2}};
-            mesh.normals=new[]{Vector3.back,Vector3.back,Vector3.back,Vector3.back};
+            var mesh = CreateSubdividedQuad(subdivisions, extent);
             if (closeSmooth)
-                mesh.vertices = new[] { new Vector3(-0.4f,-0.4f,0), new Vector3(0.4f,-0.4f,0), new Vector3(0.4f,0.4f,0), new Vector3(-0.4f,0.4f,0) };
+            {
+                Object.DestroyImmediate(mesh);
+                mesh = CreateSubdividedQuad(1, 0.4f);
+            }
             if (packet != null)
             {
                 Object.DestroyImmediate(mesh);
@@ -304,8 +682,11 @@ namespace Omni.Editor.Manager.Tests
                 }
                 material.SetInt("_OmniPickerCull",0);
                 material.SetInt("_OmniPickerZTest",(int)CompareFunction.LessEqual);
-                int count=packet != null?1:crossing?2:3;
-                int prepass = depthPass == null ? -1 : material.FindPass(depthPass);
+                int count=packet != null?1:layerCount>0?layerCount:crossing?2:3;
+                // ShaderUtil.CreateShaderAsset can compile a temporary forward variant while
+                // Material.FindPass still exposes only its first pass. The real URP prepass
+                // uses the original generated shader, so resolve and draw the prepass there.
+                int prepass = depthPass == null ? -1 : prepassMaterial.FindPass(depthPass);
                 if (depthPass != null) Assert.That(prepass, Is.GreaterThanOrEqualTo(0), depthPass);
                 for (int phase = 0; phase < (depthPass == null ? 1 : 2); phase++)
                 {
@@ -320,10 +701,12 @@ namespace Omni.Editor.Manager.Tests
                 {
                     int i=reverse?count-1-step:step;
                     if(!crossing&&i<excluded)continue;
-                    Color color=crossing?(i==0?Color.red:Color.blue):(i==0?Color.red:i==1?Color.green:Color.blue);
+                    Color color=tortureColors
+                        ? i==0?Color.cyan:Color.red
+                        : crossing?(i==0?Color.red:Color.blue):(i==0?Color.red:i==1?Color.green:Color.blue);
                     float depth = float.IsNaN(depthOverride)
                         ? closeSmooth ? 0.5f : crossing ? 20f : 20f + 10f * i
-                        : depthOverride;
+                        : depthOverride + layerSeparation * i;
                     Matrix4x4 rotation=Matrix4x4.Rotate(crossing?Quaternion.Euler(0,i==0?35:-35,0):Quaternion.identity);
                     float packetScale = encodedExponent == 0 ? 1f : Mathf.Pow(2f, encodedExponent);
                     Vector4 basis0 = rotation.GetRow(0) / packetScale;
@@ -338,14 +721,15 @@ namespace Omni.Editor.Manager.Tests
                     block.SetMatrix("_OmniPickerViewProjection",gpu*view);
                     block.SetFloat("_RadialGlobal_UseRadialTransform",radial?1:0);
                     block.SetFloat("_RadialGlobal_Mode",closeSmooth?0:2);
-                    block.SetFloat("_RadialGlobal_LinearRadius",10);
-                    block.SetFloat("_RadialGlobal_RadialScale",1);
+                    block.SetFloat("_RadialGlobal_LinearRadius",linearRadius);
+                    block.SetFloat("_RadialGlobal_RadialScale",radialScale);
                     block.SetFloat("_RadialGlobal_Log2ViewScale",log2ViewScale);
                     block.SetVector("_RadialGlobal_RadialTransformRelative",new Vector4(centerX / packetScale,0,depth / packetScale,0));
                     block.SetVector("_RadialGlobal_RadialTransformExponents",new Vector4(encodedExponent,encodedExponent,0,0));
                     block.SetVector("_RadialGlobal_RadialTransformBasisRow0",basis0);
                     block.SetVector("_RadialGlobal_RadialTransformBasisRow1",basis1);
                     block.SetVector("_RadialGlobal_RadialTransformBasisRow2",basis2);
+                    block.SetFloat("_RadialGlobal_UseRigidAnchor",rigidAnchor?1f:0f);
                     block.SetVector("_RadialGlobal_EyeRelative",Vector4.zero);
                     block.SetFloat("_RadialGlobal_EyeRelativeExponent",0);
                     block.SetVector("_RadialGlobal_ViewRow0",new Vector4(1,0,0,0));
@@ -358,14 +742,20 @@ namespace Omni.Editor.Manager.Tests
                         foreach (var item in packet.Vectors) block.SetVector(item.Name, item.Value);
                         if (inconsistentDepth && phase == 0) block.SetFloat("_RadialGlobal_Log2ViewScale", 198);
                     }
-                    command.DrawMesh(mesh,packet != null ? packet.ObjectMatrix : Matrix4x4.TRS(new Vector3(centerX,0,depth),Quaternion.identity,Vector3.one),material,0,pass,block);
+                    Material drawMaterial = depthPass != null && phase == 0
+                        ? prepassMaterial
+                        : material;
+                    command.DrawMesh(mesh,packet != null ? packet.ObjectMatrix : Matrix4x4.TRS(new Vector3(centerX,0,depth),Quaternion.identity,Vector3.one),drawMaterial,0,pass,block);
                 }
                 }
                 Graphics.ExecuteCommandBuffer(command);
                 RenderTexture.active=target;
                 readback.ReadPixels(new Rect(0,0,width,height),0,0);readback.Apply();
-                Directory.CreateDirectory("Temp/OmniLogDepthVerification");
-                File.WriteAllBytes($"Temp/OmniLogDepthVerification/gpu-{radial}-{ortho}-{reverse}-{excluded}-{crossing}-{visible}-{centerX}-{depthPass ?? "no-prepass"}-layers{renderingLayers}-d32{depth32}-negative{inconsistentDepth}-e{encodedExponent}-{diagnostic}-{(shaderPath == null ? "dedicated" : shaderPath.Contains("/BRG/") ? "brg-sidecar" : "generated-lit")}.png",readback.EncodeToPNG());
+                string outputPath = evidencePath ??
+                    $"Temp/OmniLogDepthVerification/gpu-{radial}-{ortho}-{reverse}-{excluded}-{crossing}-{visible}-{centerX}-{depthPass ?? "no-prepass"}-layers{renderingLayers}-d32{depth32}-negative{inconsistentDepth}-e{encodedExponent}-{diagnostic}-{(shaderPath == null ? "dedicated" : shaderPath.Contains("/BRG/") ? "brg-sidecar" : "generated-lit")}.png";
+                string outputDirectory = Path.GetDirectoryName(outputPath);
+                if (!string.IsNullOrEmpty(outputDirectory)) Directory.CreateDirectory(outputDirectory);
+                File.WriteAllBytes(outputPath,readback.EncodeToPNG());
                 return readback.GetPixels32();
             }
             finally
@@ -378,8 +768,51 @@ namespace Omni.Editor.Manager.Tests
                 foreach(var item in previousMatrices) Shader.SetGlobalMatrix(item.Key,item.Value);
                 RenderTexture.active=previous;command.Dispose();target.Release();
                 Object.DestroyImmediate(target);Object.DestroyImmediate(readback);Object.DestroyImmediate(material);Object.DestroyImmediate(mesh);
+                if (prepassMaterial != null) Object.DestroyImmediate(prepassMaterial);
                 if (temporaryShader != null) Object.DestroyImmediate(temporaryShader);
             }
+        }
+
+        private static Mesh CreateSubdividedQuad(int subdivisions, float extent)
+        {
+            Assert.That(subdivisions, Is.GreaterThanOrEqualTo(1));
+            int width = subdivisions + 1;
+            var vertices = new Vector3[width * width];
+            var normals = new Vector3[vertices.Length];
+            var triangles = new int[subdivisions * subdivisions * 6];
+            for (int y = 0; y < width; y++)
+            for (int x = 0; x < width; x++)
+            {
+                float px = Mathf.Lerp(-extent, extent, x / (float)subdivisions);
+                float py = Mathf.Lerp(-extent, extent, y / (float)subdivisions);
+                int vertex = y * width + x;
+                vertices[vertex] = new Vector3(px, py, 0f);
+                normals[vertex] = Vector3.back;
+            }
+            int triangle = 0;
+            for (int y = 0; y < subdivisions; y++)
+            for (int x = 0; x < subdivisions; x++)
+            {
+                int bottomLeft = y * width + x;
+                int bottomRight = bottomLeft + 1;
+                int topLeft = bottomLeft + width;
+                int topRight = topLeft + 1;
+                triangles[triangle++] = bottomLeft;
+                triangles[triangle++] = topRight;
+                triangles[triangle++] = bottomRight;
+                triangles[triangle++] = bottomLeft;
+                triangles[triangle++] = topLeft;
+                triangles[triangle++] = topRight;
+            }
+            var mesh = new Mesh
+            {
+                name = $"OmniDepthTorture_{subdivisions}x{subdivisions}",
+                vertices = vertices,
+                normals = normals,
+                triangles = triangles,
+            };
+            mesh.RecalculateBounds();
+            return mesh;
         }
     }
 }

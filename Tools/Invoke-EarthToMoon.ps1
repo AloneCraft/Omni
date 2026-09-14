@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)]
-    [ValidatePattern('^(build|regenerate|route|status|screenshot|validate|player|surface-trial|surface-migrate|surface-validate|surface-ground|surface-state|surface-profile|surface-view-on|surface-view-off|standard-build|standard-player|play|show|preview|stop|toggle-pause|seek:[0-9.]+)$')]
+    [ValidatePattern('^(build|regenerate|route|status|screenshot|validate|player|surface-trial|surface-migrate|surface-validate|surface-ground|surface-state|surface-profile|surface-view-on|surface-view-off|diagnostic-shadows-off|diagnostic-shadows-restore|diagnostic-foundation-off|diagnostic-foundation-restore|standard-build|standard-player|play|show|preview|stop|toggle-pause|seek:[0-9.]+|acceptance-capture:[A-Za-z0-9][A-Za-z0-9._-]{0,63}:[0-9]+(?:\.[0-9]+)?:(?:first|settled):foundation-(?:on|off):shadows-(?:on|off)|standard-acceptance-capture:[A-Za-z0-9][A-Za-z0-9._-]{0,63}:[0-9]+(?:\.[0-9]+)?)$')]
     [string]$Command,
     [int]$TimeoutSeconds=600
 )
