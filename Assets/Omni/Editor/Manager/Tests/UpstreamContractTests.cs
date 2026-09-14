@@ -554,7 +554,20 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains(": TEXCOORD11;", result.Text);
             StringAssert.Contains("half3 omniLogicalViewDirectionWS", result.Text);
             StringAssert.Contains(": TEXCOORD12;", result.Text);
-            StringAssert.Contains("inputData.positionWS = input.omniPositionWSTrue;", result.Text);
+            StringAssert.Contains(
+                "ScaleSpaceRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)",
+                result.Text,
+                "巨大三角形の物理world位置を頂点値の線形補間へ戻してはいけません。");
+            StringAssert.Contains(
+                "inputData.positionWS = omniFragmentPositionWSTrue;",
+                result.Text);
+            StringAssert.Contains(
+                "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS)",
+                result.Text,
+                "影座標は画素ごとに復元した物理world位置から計算する必要があります。");
+            StringAssert.DoesNotContain(
+                "inputData.positionWS = input.omniPositionWSTrue;",
+                result.Text);
             StringAssert.Contains("half3 viewDirWS = input.omniLogicalViewDirectionWS;", result.Text);
             StringAssert.Contains(
                 "VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs",
@@ -577,6 +590,18 @@ namespace Omni.Editor.Manager.Tests
                 "論理視線方向はsurface-to-cameraの符号でなければなりません。");
             StringAssert.Contains("ScaleSpaceRadialSafeNormalize(viewRow2, float3(0.0f, 0.0f, -1.0f))", text,
                 "正投影の論理視線fallbackがcamera forward規約と一致していません。");
+        }
+
+        [Test]
+        public void RadialInject_ReconstructsPhysicalWorldPositionFromHomogeneousSurfacePoint()
+        {
+            string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialInject.hlsl");
+            StringAssert.Contains(
+                "float3 ScaleSpaceRadialReconstructPhysicalWorldPosition(", text);
+            StringAssert.Contains("homogeneousPositionOS.xyz /", text);
+            StringAssert.Contains(
+                "max(homogeneousPositionOS.w, 1.0e-30f)", text,
+                "SV_Depthと同じ同次補間子から面上のobject座標を復元してください。");
         }
 
         [Test]

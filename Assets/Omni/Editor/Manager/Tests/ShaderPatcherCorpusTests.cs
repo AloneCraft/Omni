@@ -299,6 +299,23 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsEmpty(failures, string.Join("\n", failures));
         }
 
+        [Test]
+        public void HandWrittenPlanetSurfaceRadialShader_DoesNotReceiveSecondVertexInjection()
+        {
+            const string path =
+                "Assets/_Project/Shaders/PlanetSurface/ProceduralSurface.shader";
+            string source = ReadSource(path);
+            Assert.That(source, Is.Not.Null, path);
+
+            OmniShaderPatcher.PatchResult result = OmniShaderGenerator.PatchText(source, path);
+            Assert.That(result.Parsed, Is.True);
+            Assert.That(result.InjectedCount, Is.Zero,
+                "手書きの完全Radial Shaderへ自動頂点warpを二重注入してはいけません。");
+            Assert.That(result.Diagnostics.Exists(diagnostic => diagnostic.IsError), Is.False,
+                string.Join("\n", result.Diagnostics));
+            Assert.That(result.Text, Does.Not.Contain(RadialPipelineProfile.Universal.InjectIncludePath));
+        }
+
         /// <summary>
         /// 注入したパスには必ず位置アサーション用の define が対で入っていること。
         /// これが欠けると「位置を外しても黙って無効化される」故障モードが復活します。

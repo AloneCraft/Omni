@@ -46,4 +46,18 @@ float4 OmniGetShadowCoordTrue(VertexPositionInputs vertexInput)
 #endif
 }
 
+/// 非線形Radial変換後の大きな三角形では、頂点shadowCoordや頂点world位置の
+/// 補間が元の面上の同じ地点を表しません。fragmentで復元した物理world位置から
+/// 影座標を再計算します。スクリーンスペース影だけは実際のラスタ画素UVを使います。
+float4 OmniGetFragmentShadowCoordTrue(
+    float3 physicalWorldPosition,
+    float4 fragmentPositionCS)
+{
+#if defined(_MAIN_LIGHT_SHADOWS_SCREEN) && !defined(_SURFACE_TYPE_TRANSPARENT)
+    return float4(GetNormalizedScreenSpaceUV(fragmentPositionCS), 0.0f, 1.0f);
+#else
+    return TransformWorldToShadowCoord(physicalWorldPosition);
+#endif
+}
+
 #endif // OMNI_RADIAL_SHADOW_SPACE_INCLUDED

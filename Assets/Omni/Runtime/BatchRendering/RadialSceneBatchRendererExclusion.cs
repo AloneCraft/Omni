@@ -35,6 +35,29 @@ namespace Omni.BatchRendering
             return true;
         }
 
+        /// <summary>
+        /// 明示登録されていないRendererが、少なくとも1つ描画可能なMaterialを持つかを返します。
+        /// MeshCollider用に残された無効Rendererのnull slotをBRG候補へ入れません。
+        /// </summary>
+        internal static bool HasAutomaticDrawMaterial(MeshRenderer renderer)
+        {
+            if (renderer == null)
+            {
+                return false;
+            }
+
+            Material[] materials = renderer.sharedMaterials;
+            for (int index = 0; materials != null && index < materials.Length; index++)
+            {
+                if (materials[index] != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void OnEnable()
         {
             RequestRendererReevaluation();

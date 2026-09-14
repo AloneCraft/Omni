@@ -319,14 +319,15 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail(OmniL10n.Tr("The LitForwardPass source is empty."));
 
             // 既に完全な契約へ変換済みなら、そのまま返して冪等性を保証します。
-            // 部分的なsidecarを完了済みと誤認しないため、物理位置・Logical視線・法線・
-            // SH・shadow・fogの全マーカーを揃って確認します。途中生成物は再適用して
+            // 部分的なsidecarを完了済みと誤認しないため、画素物理位置・Logical視線・法線・
+            // SH・fragment shadow・fogの全マーカーを揃って確認します。途中生成物は再適用して
             // 欠落を検出し、どのアンカーがURP更新で変わったかをFail Closedで返します。
             if (src.IndexOf("omniPositionWSTrue", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("omniLogicalViewDirectionWS", StringComparison.Ordinal) >= 0 &&
-                src.IndexOf("inputData.positionWS = input.omniPositionWSTrue;", StringComparison.Ordinal) >= 0 &&
-                src.IndexOf("inputData.shadowCoord = TransformWorldToShadowCoord(input.omniPositionWSTrue);", StringComparison.Ordinal) >= 0 &&
-                src.IndexOf("inputData.fogCoord = InitializeInputDataFog(float4(input.omniPositionWSTrue, 1.0),", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("ScaleSpaceRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("inputData.positionWS = omniFragmentPositionWSTrue;", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS);", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0),", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("OmniGetLogicalVertexNormalInputs", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("OUTPUT_SH4(output.omniPositionWSTrue", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("output.omniLogicalViewDirectionWS =", StringComparison.Ordinal) >= 0 &&
@@ -365,8 +366,10 @@ namespace Omni.Editor.Manager.Hlsl
                     "#if defined(REQUIRES_WORLD_SPACE_POS_INTERPOLATOR)\n" +
                     "    inputData.positionWS = input.positionWS;\n" +
                     "#endif",
-                    "    inputData.positionWS = input.omniPositionWSTrue;",
-                    "InitializeInputData physical position",
+                    "    float3 omniFragmentPositionWSTrue =\n" +
+                    "        ScaleSpaceRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);\n" +
+                    "    inputData.positionWS = omniFragmentPositionWSTrue;",
+                    "InitializeInputData per-fragment physical position",
                     out count))
                 return Fail(OmniL10n.Tr(
                     "Could not replace InitializeInputData.positionWS in LitForwardPass ({0}).", count));
@@ -385,9 +388,21 @@ namespace Omni.Editor.Manager.Hlsl
 
             if (!ReplaceExactly(
                     ref text,
+                    "inputData.shadowCoord = input.shadowCoord;",
+                    "inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(" +
+                    "omniFragmentPositionWSTrue, input.positionCS);",
+                    "vertex-interpolated shadow coordinate",
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not replace the vertex-interpolated shadow coordinate in LitForwardPass ({0}).", count));
+            matches += count;
+
+            if (!ReplaceExactly(
+                    ref text,
                     "inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);",
-                    "inputData.shadowCoord = TransformWorldToShadowCoord(input.omniPositionWSTrue);",
-                    "fragment physical shadow position",
+                    "inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(" +
+                    "omniFragmentPositionWSTrue, input.positionCS);",
+                    "fragment reconstructed physical shadow position",
                     out count))
                 return Fail(OmniL10n.Tr(
                     "Could not replace the fragment shadow position in LitForwardPass ({0}).", count));
@@ -396,7 +411,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceExactly(
                     ref text,
                     "inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactorAndVertexLight.x);",
-                    "inputData.fogCoord = InitializeInputDataFog(float4(input.omniPositionWSTrue, 1.0), input.fogFactorAndVertexLight.x);",
+                    "inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0), input.fogFactorAndVertexLight.x);",
                     "fragment physical fog position",
                     out count))
                 return Fail(OmniL10n.Tr(
@@ -406,7 +421,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceExactly(
                     ref text,
                     "inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);",
-                    "inputData.fogCoord = InitializeInputDataFog(float4(input.omniPositionWSTrue, 1.0), input.fogFactor);",
+                    "inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0), input.fogFactor);",
                     "fragment physical fog position",
                     out count))
                 return Fail(OmniL10n.Tr(

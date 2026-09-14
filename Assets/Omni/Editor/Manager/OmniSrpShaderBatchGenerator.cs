@@ -109,6 +109,64 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
+        /// 既存生成物だけを対象に、現在のパッチャ出力と食い違うShaderを再生成します。
+        /// 全対象の事前検証に成功してから書き込みを開始し、GenerateAllのFail Closed契約は
+        /// 変更しません。
+        /// </summary>
+        public static (int generated, int skipped, List<string> failed) GenerateStaleExisting()
+        {
+            var stalePaths = new List<string>();
+            int skipped = 0;
+            foreach (ShaderEntry entry in OmniShaderScanner.Scan(string.Empty))
+            {
+                if (!entry.OmniExists)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                if (OmniShaderGenerator.IsGeneratedShaderStale(entry.SourcePath, out _))
+                {
+                    stalePaths.Add(entry.SourcePath);
+                }
+                else
+                {
+                    skipped++;
+                }
+            }
+
+            stalePaths.Sort(StringComparer.Ordinal);
+            if (!OmniShaderPipelineValidator.TryValidateAllPaths(
+                    stalePaths, out string validationReport))
+            {
+                Debug.LogError(validationReport);
+                return (0, skipped, new List<string> { validationReport });
+            }
+
+            var failed = new List<string>();
+            int generated = 0;
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                for (int i = 0; i < stalePaths.Count; i++)
+                {
+                    string path = stalePaths[i];
+                    string result = OmniShaderGenerator.Generate(path);
+                    if (result != null) generated++;
+                    else failed.Add(path);
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
+
+            Omni.Converter.RadialMaterialConverter.SaveGuidManifest();
+            AssetDatabase.Refresh();
+            return (generated, skipped, failed);
+        }
+
+        /// <summary>
         /// 変換対象のシェーダーパスを集めます。対象は次の 3 種類です。
         /// <list type="number">
         /// <item>SRP パッケージ配下の非 Hidden シェーダー（事前生成）</item>

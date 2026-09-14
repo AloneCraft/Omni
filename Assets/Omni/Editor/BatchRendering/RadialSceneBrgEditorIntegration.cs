@@ -2194,7 +2194,8 @@ namespace Omni.Editor.BatchRendering
             bool explicitlyRegistered =
                 RadialBatchRendererRegistry.TryGetValues(renderer, out _);
             if (!explicitlyRegistered &&
-                RadialSceneBatchRendererExclusion.IsExcluded(renderer))
+                (!RadialSceneBatchRendererExclusion.HasAutomaticDrawMaterial(renderer) ||
+                 RadialSceneBatchRendererExclusion.IsExcluded(renderer)))
             {
                 return false;
             }

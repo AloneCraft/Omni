@@ -28,6 +28,9 @@ namespace Omni.Converter
     {
         private const string GeneratedRoot = "Assets/Omni/Generated/";
         private const string EmbeddedSuffix = "_Materials";
+        private const string RadialTagName = "ScaleSpaceRadial";
+        private const string RadialContractProperty =
+            "_RadialGlobal_UseRadialTransform";
 
         /// <summary>生成物が置かれるサブフォルダと、それに対応する元アセットの接頭辞。</summary>
         private static readonly (string generatedPrefix, string[] sourcePrefixes)[] s_PrefixMap =
@@ -56,9 +59,9 @@ namespace Omni.Converter
         /// <see cref="RadialMaterialConverter.ConvertMaterial"/> はシェーダー解決に失敗しても
         /// 元シェーダーを指したまま成功扱いでマテリアルを返すため（当時ログのみ）、生成物として
         /// 存在するのに未ワープのままのマテリアルが実在します（2026-09、CameraCombinationVerification
-        /// の`*Metallic`系7本で確認）。判定は「マテリアルが指すシェーダー自身が生成物パス
-        /// （<c>Assets/Omni/Generated/</c>配下）かどうか」だけを見ます。Radial注入済みシェーダーは
-        /// 必ずこの配下に生成されるため、シェーダー本文を読まなくても十分な判定になります。
+        /// の`*Metallic`系7本で確認）。自動生成Shaderは生成物パスで判定します。Omni自身が
+        /// 所有する手書きShaderは、<c>ScaleSpaceRadial=True</c>タグ、Radial Transform property、
+        /// 対応Shaderの3点が揃う場合だけ同じ契約を満たすものとして認めます。
         /// </remarks>
         public static bool IsRadialInjected(Material material)
         {
@@ -67,7 +70,20 @@ namespace Omni.Converter
                 return false;
             }
 
-            return IsGeneratedPath(AssetDatabase.GetAssetPath(material.shader));
+            if (IsGeneratedPath(AssetDatabase.GetAssetPath(material.shader)))
+            {
+                return true;
+            }
+
+            return material.shader.isSupported &&
+                   material.HasProperty(RadialContractProperty) &&
+                   string.Equals(
+                       material.GetTag(
+                           RadialTagName,
+                           searchFallbacks: false,
+                           defaultValue: string.Empty),
+                       "True",
+                       StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

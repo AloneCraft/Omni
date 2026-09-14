@@ -942,6 +942,18 @@ float4 ScaleSpaceRadialDepthPosition(float3 positionOS)
     return float4(positionOS * weight, weight);
 }
 
+// Radial変換後の三角形へ通常のvaryingとしてworld位置を渡すと、ラスタライザは
+// warp後clip座標に対して線形補間するため、巨大な面ほど元の面上の別地点を指します。
+// SV_Depth用と同じ同次object座標は元の透視補間を保存しているため、fragmentで除算し、
+// PBR・Probe・Shadowが参照する物理world位置を画素ごとに復元します。
+float3 ScaleSpaceRadialReconstructPhysicalWorldPosition(
+    float4 homogeneousPositionOS)
+{
+    float3 positionOS = homogeneousPositionOS.xyz /
+        max(homogeneousPositionOS.w, 1.0e-30f);
+    return TransformObjectToWorld(positionOS);
+}
+
 #ifndef OMNI_RADIAL_DEPTH_PROJECTION
 #define OMNI_RADIAL_DEPTH_PROJECTION UNITY_MATRIX_P
 #endif

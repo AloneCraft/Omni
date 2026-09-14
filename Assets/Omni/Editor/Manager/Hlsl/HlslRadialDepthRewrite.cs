@@ -17,7 +17,32 @@ namespace Omni.Editor.Manager.Hlsl
             else if (path.EndsWith("/LitDepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase))
             { fragment = "DepthNormalsFragment"; position = "input.positionOS.xyz"; }
             else return new() { Text = source };
-            if (source.Contains("omniDepthPositionOS")) return new() { Text = source };
+            const string varyingDeclaration =
+                "float4 omniDepthPositionOS : TEXCOORD13;";
+            const string vertexAssignment =
+                "output.omniDepthPositionOS = ScaleSpaceRadialDepthPosition(";
+            const string fragmentResolve =
+                "ScaleSpaceRadialResolveFragmentDepth(input.omniDepthPositionOS";
+
+            bool hasVaryingDeclaration = source.Contains(varyingDeclaration);
+            bool hasVertexAssignment = source.Contains(vertexAssignment);
+            bool hasFragmentResolve = source.Contains(fragmentResolve);
+            if (hasVaryingDeclaration && hasVertexAssignment && hasFragmentResolve)
+                return new() { Text = source };
+
+            // A lighting rewrite may legitimately reference omniDepthPositionOS before this
+            // pass adds the transport contract.  A bare identifier is therefore not an
+            // idempotence marker.  Conversely, a partially injected transport contract must
+            // fail closed instead of duplicating fields or silently emitting invalid HLSL.
+            if (hasVaryingDeclaration || hasVertexAssignment || hasFragmentResolve)
+            {
+                return new()
+                {
+                    Failed = true,
+                    FailureReason =
+                        "Radial depth rewrite found a partial omniDepthPositionOS transport contract.",
+                };
+            }
             try
             {
                 source = Replace(source, @"float4\s+positionCS\s*:\s*SV_POSITION;",

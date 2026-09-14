@@ -1,5 +1,7 @@
 using NUnit.Framework;
 using Omni.Converter;
+using UnityEditor;
+using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -32,6 +34,32 @@ namespace Omni.Editor.Manager.Tests
                 string source = RadialSourceResolver.ResolveGeneratedAssetSourcePath(
                     "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader");
                 Assert.That(source, Is.Null);
+            }
+        }
+
+        [Test]
+        public void IsRadialInjected_RecognizesCompleteHandWrittenContractOnly()
+        {
+            Shader radialShader = AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader");
+            Shader sourceShader = AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/SharedAssets/Shaders/HLSL/StencilOnly.shader");
+            Assert.That(radialShader, Is.Not.Null);
+            Assert.That(sourceShader, Is.Not.Null);
+
+            var radial = new Material(radialShader);
+            var source = new Material(sourceShader);
+            try
+            {
+                Assert.That(RadialSourceResolver.IsRadialInjected(radial), Is.True,
+                    "Omni所有の手書き完全Radial Shaderを未ワープ扱いしてはいけません。");
+                Assert.That(RadialSourceResolver.IsRadialInjected(source), Is.False,
+                    "通常URP Shaderを生成済みRadialと誤判定してはいけません。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(radial);
+                Object.DestroyImmediate(source);
             }
         }
     }

@@ -147,6 +147,10 @@ namespace Omni.Editor.Manager.Radial
 
         internal const string RadialTagName = "ScaleSpaceRadial";
         private const string RadialTag = "\"" + RadialTagName + "\" = \"True\"";
+        private const string FullRadialRuntimeInclude =
+            "Assets/Omni/Runtime/Sharders/RadialInject.hlsl";
+        private const string RadialTransformContractProperty =
+            "_RadialGlobal_UseRadialTransform";
         private const string UrpObjectMotionVectorsInclude =
             "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl";
         private const string RadialObjectMotionVectorsInclude =
@@ -694,6 +698,18 @@ namespace Omni.Editor.Manager.Radial
             // R3: 冪等性。
             string body = source.Substring(program.Body.Start, program.Body.Length);
             if (body.IndexOf(profile.InjectIncludePath, StringComparison.Ordinal) >= 0)
+            {
+                result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.SkippedAlreadyInjected));
+                return;
+            }
+
+            // 手書きShaderは自動生成用のRadialVertexInjectではなく、完全なRadialInjectを
+            // 直接使うことがある。SubShaderタグ・Material property・pass内includeの3点が
+            // 揃う場合だけ、所有者が明示された完全Radial実装として二重注入を避ける。
+            // タグだけ、includeだけの部分実装は成功扱いにせず、後続の競合診断へ倒す。
+            if (sub.Tags?.Find(RadialTagName) != null &&
+                source.IndexOf(RadialTransformContractProperty, StringComparison.Ordinal) >= 0 &&
+                body.IndexOf(FullRadialRuntimeInclude, StringComparison.Ordinal) >= 0)
             {
                 result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.SkippedAlreadyInjected));
                 return;

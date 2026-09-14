@@ -41,7 +41,6 @@ namespace Omni.Editor.Manager.Tests
                 "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl\"",
                 result.Text);
         }
-
         [Test]
         public void Materialize_IsDeterministic()
         {
@@ -97,7 +96,20 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("omniPositionWSTrue", result.Text);
             StringAssert.Contains("omniLogicalViewDirectionWS", result.Text);
             StringAssert.Contains(
-                "inputData.positionWS = input.omniPositionWSTrue;", result.Text);
+                "ScaleSpaceRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)",
+                result.Text);
+            StringAssert.Contains(
+                "float4 omniDepthPositionOS : TEXCOORD13;", result.Text,
+                "物理位置の参照だけで深度Varying注入済みと誤判定してはいけません。");
+            StringAssert.Contains(
+                "output.omniDepthPositionOS = ScaleSpaceRadialDepthPosition(", result.Text);
+            StringAssert.Contains(
+                "ScaleSpaceRadialResolveFragmentDepth(input.omniDepthPositionOS", result.Text);
+            StringAssert.Contains(
+                "inputData.positionWS = omniFragmentPositionWSTrue;", result.Text);
+            StringAssert.Contains(
+                "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS)",
+                result.Text);
             StringAssert.Contains(
                 "OmniGetLogicalViewDirection(input.positionOS.xyz);", result.Text);
             StringAssert.DoesNotContain(
@@ -107,6 +119,7 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain(
                 "output.positionWS = vertexInput.positionWS;", result.Text);
         }
+
         [Test]
         public void LitShader_RadialPatch_UsesForwardOnlyAndDisablesDeferredGBuffer()
         {

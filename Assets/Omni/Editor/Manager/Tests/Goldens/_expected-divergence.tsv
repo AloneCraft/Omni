@@ -19,3 +19,4 @@ Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion.sh
 Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe.shader	新規対応。同上。
 Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Surface.shader	SubShader 直下 CGPROGRAM を有効な Surface Shader として保持し、生成先で壊れる相対 cginc include を元シェーダーフォルダーの論理パスへ絶対化。
 Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Surface-Mobile.shader	同上。
+Assets/SharedAssets/Shaders/HLSL/StencilOnly.shader	URP 17.5で有効なStencil専用Passへ移行し、Core.hlslの頂点経路へRadial変換を注入する。旧goldenの空Passと整形は現在の生成契約ではない。

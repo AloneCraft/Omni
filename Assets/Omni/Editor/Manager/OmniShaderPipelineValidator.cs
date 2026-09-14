@@ -230,7 +230,13 @@ namespace Omni.Editor.Manager
             }
 
             if (result.Text.IndexOf(
-                    "inputData.positionWS = input.omniPositionWSTrue;",
+                    "ScaleSpaceRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)",
+                    StringComparison.Ordinal) < 0 ||
+                result.Text.IndexOf(
+                    "inputData.positionWS = omniFragmentPositionWSTrue;",
+                    StringComparison.Ordinal) < 0 ||
+                result.Text.IndexOf(
+                    "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS)",
                     StringComparison.Ordinal) < 0 ||
                 result.Text.IndexOf(
                     "VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs",

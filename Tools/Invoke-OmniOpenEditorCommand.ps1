@@ -33,6 +33,7 @@ param(
             'run-saturn-playmode-tests',
             'run-saturn-gpu-tests',
             'generate-radial-shaders',
+            'generate-stale-radial-shaders',
             'generate-radial-lit-sidecar',
             'migrate-active-scene-tmp-urp',
             'apply-tmp-diagnostic-unlit',

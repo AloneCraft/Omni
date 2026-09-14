@@ -966,6 +966,7 @@ public static class OmniOpenEditorAutomation
                 "refresh" => Refresh(),
                 "sync-csharp-project" => SyncCSharpProject(),
                 "generate-radial-shaders" => GenerateRadialShaders(),
+                "generate-stale-radial-shaders" => GenerateStaleRadialShaders(),
                 "generate-radial-lit-sidecar" => GenerateRadialLitSidecar(),
                 "migrate-active-scene-tmp-urp" =>
                     Omni.Editor.Manager.OmniTmpUrpMaterialMigration.MigrateActiveScene(),
@@ -2939,6 +2940,25 @@ public static class OmniOpenEditorAutomation
         }
 
         return $"Radial shaders: generated={generated}, skipped={skipped}, failed=0";
+    }
+
+    /// <summary>
+    /// 既に生成物を持つShaderのうち、現在のパッチャと食い違うものだけを更新します。
+    /// GenerateAllの入力に非URP Shaderが混在してFail Closedした場合でも、既存の有効な
+    /// Radial生成物を古いまま残さないための限定経路です。
+    /// </summary>
+    private static string GenerateStaleRadialShaders()
+    {
+        (int generated, int skipped, System.Collections.Generic.List<string> failed) =
+            OmniSrpShaderBatchGenerator.GenerateStaleExisting();
+        if (failed.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Stale Radial shader generation failed={failed.Count}:" +
+                Environment.NewLine + string.Join(Environment.NewLine, failed));
+        }
+
+        return $"Stale Radial shaders: generated={generated}, skipped={skipped}, failed=0";
     }
 
     /// <summary>Scene Mesh BRG用Material sidecarとManifestを生成します。</summary>

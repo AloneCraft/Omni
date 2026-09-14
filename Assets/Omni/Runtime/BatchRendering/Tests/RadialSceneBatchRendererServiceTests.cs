@@ -1424,6 +1424,27 @@ namespace Omni.BatchRendering.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>MeshCollider用のnull Material Rendererを自動BRG対象へ誤収集しません。</summary>
+        [Test]
+        public void ProcessPendingChanges_AutomaticRendererWithoutMaterial_IsIgnored()
+        {
+            CreateRenderer(
+                out MeshRenderer renderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            renderer.sharedMaterials = new Material[] { null };
+            SetManifest(CreateManifest(source, sidecar));
+
+            ProcessBrgRebuild();
+
+            Assert.That(RadialSceneBatchRendererService.IsActive, Is.False);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.Zero);
+            Assert.That(RadialSceneBatchRendererService.LastFailureReason, Is.Empty);
+            Assert.That(renderer.forceRenderingOff, Is.False);
+            LogAssert.NoUnexpectedReceived();
+        }
+
         /// <summary>
         /// 明示解除では対象slotと描画参照だけを外し、残存RendererのUnityプロパティを読み直しません。
         /// </summary>
