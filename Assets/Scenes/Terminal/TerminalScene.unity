@@ -26493,8 +26493,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
   mode: 0
-  octaveStep: 1
-  linearRadius: 20
+  octaveStep: 0.01
+  linearRadius: 0.02
   nearClip:
     m_Limbs: 00cdcc4c000000000000000000000000
   farClip:

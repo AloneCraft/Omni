@@ -373,7 +373,7 @@ namespace Omni.Editor.SceneViewNavigation
                 return OmniNavigationPanPolicy.UnityNative;
             }
 
-            if (viewState.UseGameCameraAsWarpCenter || viewState.ComparisonMode)
+            if (viewState.IsRadialSceneViewActive && !viewState.ExploreFromSceneView)
             {
                 return OmniNavigationPanPolicy.CameraRelativeNative;
             }
@@ -536,15 +536,20 @@ namespace Omni.Editor.SceneViewNavigation
                 StartPanFieldOfView = camera.fieldOfView,
                 StartProjectionMatrix = camera.projectionMatrix,
                 Curve = Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(viewState),
-                Radial = viewState.SceneViewMode == SceneViewWarpMode.Radial,
-                Observer = viewState.UseGameCameraAsWarpCenter,
+                Radial = camera.orthographic
+                    ? OmniNavigationProjection.IsLogOrthographic(sceneView, viewState)
+                    : viewState.IsRadialSceneViewActive,
+                Observer = viewState.IsRadialSceneViewActive &&
+                    !viewState.ExploreFromSceneView,
                 StartWarpCamera = effectiveWarpCamera,
                 StartSceneViewMode = viewState.SceneViewMode,
+                StartExploreFromSceneView = viewState.ExploreFromSceneView,
                 StartViewSize = sceneView.size,
                 Pointer = new OmniPointerDeltaState(current.mousePosition),
             };
             gesture.SelfCenteredRadialPerspective =
-                gesture.Radial && !gesture.Orthographic && effectiveWarpCamera == null;
+                gesture.Radial && !gesture.Orthographic &&
+                viewState.ExploreFromSceneView;
 
             if (camera.orthographic &&
                 OmniOrthoNavigationFrame.TryCreate(sceneView, viewState, out OmniOrthoNavigationFrame frame))
@@ -793,8 +798,7 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             string phase = OmniL10n.Tr("dragging");
-            if (gesture.Kind == OmniNavigationGestureKind.Orbit &&
-                viewState.UseGameCameraAsWarpCenter)
+            if (gesture.Kind == OmniNavigationGestureKind.Orbit && gesture.Observer)
             {
                 phase += OmniL10n.Tr("; logical radius preserved; external observer screen drift allowed");
             }
@@ -2181,6 +2185,7 @@ namespace Omni.Editor.SceneViewNavigation
                 currentState != null &&
                 camera.orthographic == gesture.Orthographic &&
                 currentState.SceneViewMode == gesture.StartSceneViewMode &&
+                currentState.ExploreFromSceneView == gesture.StartExploreFromSceneView &&
                 camera.pixelWidth == gesture.PixelWidth &&
                 camera.pixelHeight == gesture.PixelHeight &&
                 Mathf.Approximately(
@@ -2402,7 +2407,8 @@ namespace Omni.Editor.SceneViewNavigation
             OmniViewState viewState = sceneView != null
                 ? OmniViewStateRegistry.GetOrCreate(sceneView)
                 : null;
-            return viewState != null && viewState.UseGameCameraAsWarpCenter;
+            return viewState != null && viewState.IsRadialSceneViewActive &&
+                !viewState.ExploreFromSceneView;
         }
 
         private static Vector2 ClampToViewport(Camera camera, Vector2 value)
@@ -2573,6 +2579,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal bool SelfCenteredRadialPerspective;
             internal Camera StartWarpCamera;
             internal SceneViewWarpMode StartSceneViewMode;
+            internal bool StartExploreFromSceneView;
             internal float StartOrthographicSize;
             internal float ExpectedOrthographicSize;
             internal bool Orthographic;

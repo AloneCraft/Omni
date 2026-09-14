@@ -15,6 +15,7 @@ using Omni.Editor.Manager;
 using Omni.Editor.Performance;
 using Omni.Editor.BatchRendering;
 using Omni.Editor.SceneViewNavigation;
+using Omni.Editor.State;
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -367,6 +368,7 @@ public static class OmniOpenEditorAutomation
                     throw new InvalidOperationException("Fix script compilation errors before running log depth tests.");
                 StartTests(id, "log-depth-regression", new[] { "Omni.Manager.Tests" }, TestMode.EditMode,
                     new[] { "Omni.Editor.Manager.Tests.LogDepthRegressionTests", "Omni.Editor.Manager.Tests.LogDepthGpuTests", "Omni.Editor.Manager.Tests.LogDepthSceneViewTests",
+                        "Omni.Editor.Manager.Tests.WarpCameraSelectionTests",
                         "Omni.Editor.Manager.Tests.OmniSelfCenteredRadialGpuPickerTests",
                         "Omni.Logical.LinearReferenceMeshRendererSelfCenteredPickingTests",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests",
@@ -833,9 +835,13 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "ResolveSpaceLookRotation_ZeroDeltaPreservesStartForBothBases",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                        "ResolveSpaceLookRotation_BothBasesRemainFiniteAtTopAndBottomViews",
+                         "ResolveSpaceLookRotation_BothBasesRemainFiniteAtTopAndBottomViews",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                        "SpaceLookScenarioMatrix_ContainsThirteenResolvableCells",
+                         "ResolveSpaceLookRotation_WorldHorizontalAtTopAndBottomIsScreenYawNotRoll",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                         "ResolveSpaceLookRotation_WorldYawAxisTransitionsContinuouslyNearPole",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                         "SpaceLookScenarioMatrix_ContainsFifteenResolvableCells",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "SpaceLookScenarioRotationBasis_IsExplicit",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
@@ -1008,6 +1014,7 @@ public static class OmniOpenEditorAutomation
                 "diagnostic-domain-reload-state" =>
                     ReportDomainReloadState(),
                 "save-active-scene-copy" => SaveActiveSceneCopyForDiagnostics(),
+                "save-active-scene" => SaveActiveScene(),
                 "save-camera-combination-scene" => SaveCameraCombinationScene(),
                 "scene-culling-state" => ReportSceneCullingState(),
                 "scene-culling-on" => SetSceneCullingForDiagnostics(true),
@@ -1221,6 +1228,12 @@ public static class OmniOpenEditorAutomation
                     OmniSceneViewVerification.DescribeNavigationState(),
                 "describe-radial-warp-state" =>
                     OmniSceneViewVerification.DescribeRadialWarpState(),
+                "sceneview-radial-explore" =>
+                    OmniSceneViewVerification.ConfigureRadialModeForVerification(true),
+                "sceneview-radial-observe" =>
+                    OmniSceneViewVerification.ConfigureRadialModeForVerification(false),
+                "sceneview-radial-clear" =>
+                    OmniSceneViewVerification.ClearRadialSourceForVerification(),
                 "grid-submission-state" =>
                     OmniSceneViewVerification.DescribeGridSubmissionState(),
                 "navigator-overlay-on" =>
@@ -2166,6 +2179,27 @@ public static class OmniOpenEditorAutomation
         bool saved = EditorSceneManager.SaveScene(scene, copyPath, true);
         return "save-active-scene-copy: saved=" + saved + ", dirty=" + scene.isDirty +
             ", source=" + scene.path + ", copy=" + copyPath;
+    }
+
+    /// <summary>ユーザーが保存を承認したアクティブSceneだけを、Play停止中に保存します。</summary>
+    private static string SaveActiveScene()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (EditorApplication.isPlayingOrWillChangePlaymode ||
+            !scene.IsValid() || !scene.isLoaded ||
+            string.IsNullOrEmpty(scene.path) ||
+            !scene.path.StartsWith("Assets/", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "The active persistent Scene is not available for saving in Edit Mode.");
+        }
+
+        if (!EditorSceneManager.SaveScene(scene))
+        {
+            throw new InvalidOperationException("Saving the active Scene failed: " + scene.path);
+        }
+
+        return $"Saved {scene.path}; sceneDirty={scene.isDirty}";
     }
 
     private static string OpenGalaxySceneForVerification()
@@ -3921,6 +3955,12 @@ public static class OmniOpenEditorAutomation
     {
         Scene activeScene = EditorSceneManager.GetActiveScene();
         SceneView sceneView = SceneView.lastActiveSceneView;
+        OmniViewState sceneViewState = sceneView != null
+            ? OmniViewStateRegistry.GetOrCreate(sceneView)
+            : null;
+        Camera sceneViewRadialCamera = sceneViewState != null
+            ? Omni.Logical.WarpCameraSelection.Resolve(sceneViewState)
+            : null;
         Omni.Editor.Diagnostics.GalaxyAcceptanceEditorSnapshot snapshot =
             new Omni.Editor.Diagnostics.GalaxyAcceptanceEditorSnapshot
             {
@@ -3934,6 +3974,12 @@ public static class OmniOpenEditorAutomation
                 sceneViewIn2D = sceneView != null && sceneView.in2DMode,
                 sceneViewRotationLocked = sceneView != null && sceneView.isRotationLocked,
                 navigatorOverlayVisible = ResolveAcceptanceNavigatorOverlayVisible(sceneView),
+                hasSceneViewRadialState = sceneViewState != null,
+                sceneViewRadialCameraGlobalObjectId = sceneViewRadialCamera != null
+                    ? GlobalObjectId.GetGlobalObjectIdSlow(sceneViewRadialCamera).ToString()
+                    : string.Empty,
+                sceneViewExploreFromSceneView = sceneViewState == null ||
+                    sceneViewState.ExploreFromSceneView,
                 renderingMode = ResolveAcceptanceRenderingMode(),
                 brgEnabled = RadialBatchRendererRegistry.Mode ==
                     RadialSceneBatchBackendMode.BatchRendererGroup,
@@ -4077,6 +4123,31 @@ public static class OmniOpenEditorAutomation
 
         sceneView.rotation = snapshot.sceneViewRotation;
         sceneView.isRotationLocked = snapshot.sceneViewRotationLocked;
+        if (snapshot.hasSceneViewRadialState)
+        {
+            OmniViewState sceneViewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            Camera radialCamera = null;
+            if (!string.IsNullOrWhiteSpace(snapshot.sceneViewRadialCameraGlobalObjectId))
+            {
+                if (!GlobalObjectId.TryParse(
+                        snapshot.sceneViewRadialCameraGlobalObjectId,
+                        out GlobalObjectId radialCameraId))
+                {
+                    throw new InvalidOperationException(
+                        "Acceptance state contains an invalid Scene View RadialCamera GlobalObjectId.");
+                }
+
+                radialCamera = GlobalObjectId.GlobalObjectIdentifierToObjectSlow(radialCameraId)
+                    as Camera;
+                if (!Omni.Logical.WarpCameraSelection.IsSelectableWarpCamera(radialCamera))
+                {
+                    radialCamera = null;
+                }
+            }
+
+            sceneViewState.WarpCameraOverride = radialCamera;
+            sceneViewState.ExploreFromSceneView = snapshot.sceneViewExploreFromSceneView;
+        }
         RestoreAcceptanceSelection(snapshot);
         OmniSceneViewVerification.SetNavigatorOverlayVisibleForAutomation(
             snapshot.navigatorOverlayVisible);
@@ -4167,6 +4238,20 @@ public static class OmniOpenEditorAutomation
 
     private static void RestoreAcceptanceRenderingMode(string renderingMode)
     {
+        if (string.Equals(
+                renderingMode,
+                "mixed-or-unreliable",
+                StringComparison.Ordinal) &&
+            string.Equals(
+                ResolveAcceptanceRenderingMode(),
+                renderingMode,
+                StringComparison.Ordinal))
+        {
+            // mixed状態を一括スイッチで再構成すると個別Rendererの状態を失うため、
+            // Scene再読込後も同じ判定なら既存状態をそのまま保持します。
+            return;
+        }
+
         if (string.Equals(renderingMode, "radial", StringComparison.Ordinal))
         {
             SwitchRenderingMode(RadialRenderingSwitch.RenderingMode.Logarithmic);

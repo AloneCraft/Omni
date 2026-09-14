@@ -108,6 +108,46 @@ namespace Omni.Editor.Manager.Tests
             AssertRow(after.ViewRow2, before.ViewRow2);
         }
 
+        [Test]
+        public void Observer_ViewRowsUseObserverRotationAndIgnoreSourceRotation()
+        {
+            RadialCamera driver = CreateDriver(new Vector3(4f, 5f, 6f), linearRadius: 10f);
+            driver.transform.rotation = Quaternion.Euler(73f, -121f, 38f);
+            Camera observer = CreateEye(new Vector3(17f, -23f, 31f));
+            observer.transform.rotation = Quaternion.Euler(-19f, 47f, -11f);
+            RadialWarpSource source = RadialWarpSource.Observer(driver);
+            Omni.Logical.SceneViewRenderContext noContext =
+                Omni.Logical.SceneViewRenderContext.None;
+
+            Assert.IsTrue(RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
+                observer, in source, in noContext, identity: false,
+                out RadialGlobalRenderSystem.WarpParameters before));
+            Matrix4x4 expected = Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
+                Matrix4x4.Rotate(Quaternion.Inverse(observer.transform.rotation));
+            AssertRow(before.ViewRow0, expected.GetRow(0));
+            AssertRow(before.ViewRow1, expected.GetRow(1));
+            AssertRow(before.ViewRow2, expected.GetRow(2));
+
+            driver.transform.rotation = Quaternion.Euler(-33f, 14f, 166f);
+            Assert.IsTrue(RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
+                observer, in source, in noContext, identity: false,
+                out RadialGlobalRenderSystem.WarpParameters afterSourceRotation));
+            AssertRow(afterSourceRotation.ViewRow0, before.ViewRow0);
+            AssertRow(afterSourceRotation.ViewRow1, before.ViewRow1);
+            AssertRow(afterSourceRotation.ViewRow2, before.ViewRow2);
+
+            observer.transform.rotation = Quaternion.Euler(31f, -62f, 24f);
+            Assert.IsTrue(RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
+                observer, in source, in noContext, identity: false,
+                out RadialGlobalRenderSystem.WarpParameters afterObserverRotation));
+            Matrix4x4 movedExpected = Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
+                Matrix4x4.Rotate(Quaternion.Inverse(observer.transform.rotation));
+            AssertRow(afterObserverRotation.ViewRow0, movedExpected.GetRow(0));
+            AssertRow(afterObserverRotation.ViewRow1, movedExpected.GetRow(1));
+            AssertRow(afterObserverRotation.ViewRow2, movedExpected.GetRow(2));
+            Assert.That(afterObserverRotation.ViewRow0, Is.Not.EqualTo(before.ViewRow0));
+        }
+
         private RadialCamera CreateDriver(Vector3 position, float linearRadius)
         {
             var gameObject = new GameObject("Observer Eye Test Driver");

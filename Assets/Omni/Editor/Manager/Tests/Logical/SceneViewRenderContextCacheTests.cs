@@ -103,8 +103,8 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// Omniオーバーレイの非表示は対数描画を停止してカメラを水平化しても、論理カメラ座標と
-        /// ズームを変更せず、再表示後も水平姿勢を維持することを確認します。
+        /// Omniオーバーレイの非表示は対数描画だけを停止し、論理カメラ座標、姿勢、ズームを
+        /// 変更しないことを確認します。
         /// </summary>
         [Test]
         public void OverlayHidden_ReprojectsPhysicalViewportWithoutMovingCamera()
@@ -126,7 +126,6 @@ namespace Omni.Logical
                 Is.True);
 
             global::UnityEngine.Quaternion rotationBefore = m_SceneView.rotation;
-            global::UnityEngine.Quaternion expectedHorizontal = global::UnityEngine.Quaternion.Euler(0f, 34f, 0f);
             float sizeBefore = m_SceneView.size;
             Assert.That(Omni.Logical.SceneViewViewportController.UsesVirtualViewport(m_SceneView), Is.True);
 
@@ -144,9 +143,8 @@ namespace Omni.Logical
                     m_SceneView, out Omni.Logical.Position3 hidden),
                 Is.True);
             AssertPositionEqual(before, hidden);
-            Assert.That(global::UnityEngine.Quaternion.Angle(m_SceneView.rotation, rotationBefore), Is.GreaterThan(1f));
             Assert.That(
-                global::UnityEngine.Quaternion.Angle(m_SceneView.rotation, expectedHorizontal),
+                global::UnityEngine.Quaternion.Angle(m_SceneView.rotation, rotationBefore),
                 Is.LessThan(0.001f));
             Assert.That(m_SceneView.size, Is.EqualTo(sizeBefore));
             Assert.That(
@@ -165,30 +163,9 @@ namespace Omni.Logical
                 Is.True);
             AssertPositionEqual(before, restored);
             Assert.That(
-                global::UnityEngine.Quaternion.Angle(m_SceneView.rotation, expectedHorizontal),
+                global::UnityEngine.Quaternion.Angle(m_SceneView.rotation, rotationBefore),
                 Is.LessThan(0.001f));
             Assert.That(m_SceneView.size, Is.EqualTo(sizeBefore));
-        }
-
-        /// <summary>
-        /// 真上に近い姿勢でも、右方向から復元したヨーで有限な水平姿勢を返すことを確認します。
-        /// </summary>
-        [Test]
-        public void ResolveOverlayHiddenRotation_VerticalLookUsesHorizontalRightFallback()
-        {
-            global::UnityEngine.Quaternion vertical = global::UnityEngine.Quaternion.Euler(90f, 73f, 21f);
-
-            global::UnityEngine.Quaternion horizontal =
-                Omni.Logical.SceneViewViewportController.ResolveOverlayHiddenRotationForTesting(vertical);
-            global::UnityEngine.Vector3 forward = horizontal * global::UnityEngine.Vector3.forward;
-            global::UnityEngine.Vector3 up = horizontal * global::UnityEngine.Vector3.up;
-
-            Assert.That(float.IsFinite(horizontal.x), Is.True);
-            Assert.That(float.IsFinite(horizontal.y), Is.True);
-            Assert.That(float.IsFinite(horizontal.z), Is.True);
-            Assert.That(float.IsFinite(horizontal.w), Is.True);
-            Assert.That(Mathf.Abs(forward.y), Is.LessThan(0.00001f));
-            Assert.That(global::UnityEngine.Vector3.Angle(up, global::UnityEngine.Vector3.up), Is.LessThan(0.001f));
         }
 
         /// <summary>
@@ -597,10 +574,10 @@ namespace Omni.Logical
                 (bool)pinnedField.GetValue(state),Is.True,
                 "前提: 表現できない位置ではピン留めされているはずです。");
 
-            // 非仮想ビューポート（Unity標準Scene Viewモード）へ切り替える。この分岐は
+            // 設定元を未選択にして非仮想ビューポート（Unity標準Scene View）へ切り替える。この分岐は
             // sceneView.pivotを一切書き換えないため、ピン留めという概念自体が存在しない。
             OmniViewState viewState=OmniViewStateRegistry.GetOrCreate(m_SceneView);
-            viewState.SceneViewMode=SceneViewWarpMode.Unity;
+            viewState.WarpCameraOverride=null;
 
             // ネイティブ飛行（Unity標準RMB+WASD）が実際にpivotを動かした状況を模す。
             m_SceneView.pivot=new global::UnityEngine.Vector3(10f,20f,30f);
@@ -2186,7 +2163,8 @@ namespace Omni.Logical
         /// </remarks>
         private void EnsureRadialViewportSupport()
         {
-            OmniViewStateRegistry.GetOrCreate(m_SceneView).OverlayHidden = false;
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            viewState.OverlayHidden = false;
 
             Shader shader = Shader.Find("Omni/RadialGlobalLit");
             Assert.That(shader, Is.Not.Null,
@@ -2197,6 +2175,11 @@ namespace Omni.Logical
             m_RadialRenderer = GameObject.CreatePrimitive(PrimitiveType.Cube);
             m_RadialRenderer.name = "SceneViewLogicalRenderContextCacheTests Radial Renderer";
             m_RadialRenderer.GetComponent<MeshRenderer>().sharedMaterial = m_RadialMaterial;
+            Camera settingsCamera = m_RadialRenderer.AddComponent<Camera>();
+            settingsCamera.enabled = false;
+            m_RadialRenderer.AddComponent<RadialCamera>();
+            viewState.WarpCameraOverride = settingsCamera;
+            viewState.ExploreFromSceneView = true;
             RadialGlobalRenderSystem.MarkDirty();
 
             Assert.That(RadialGlobalRenderSystem.SupportsSceneViewViewport(), Is.True,

@@ -1,4 +1,5 @@
 using Omni.Editor.Viewport;
+using Omni.Editor.State;
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
@@ -24,6 +25,10 @@ namespace Omni.Editor.Diagnostics
         private static UniversalRenderer primingRenderer;
         private static DepthPrimingMode previousPriming;
         private static readonly List<(ScriptableRendererFeature Feature, bool Active)> Features = new();
+        private static readonly List<(RadialCamera Driver, float LinearRadius)> RadialDrivers = new();
+        private static OmniViewState viewState;
+        private static Camera previousWarpCamera;
+        private static bool previousExploreFromSceneView;
         private static Type frameUtility;
         private static Action frameTick;
         private static Camera packetCamera;
@@ -74,13 +79,86 @@ namespace Omni.Editor.Diagnostics
                 var roots = scene.GetRootGameObjects();
                 var report = new StringBuilder();
                 report.AppendLine("Scene=" + scene.path + ", dirty=" + scene.isDirty);
-                var camera = SceneView.lastActiveSceneView.camera;
-                report.AppendLine($"Camera={camera.transform.position:R}, near={camera.nearClipPlane:R}, far={camera.farClipPlane:R}");
-                report.AppendLine($"Ortho={camera.orthographic}, rotation={camera.transform.rotation}, projection={camera.projectionMatrix}");
                 var parts = filter.Split('~');
                 var choices = parts[0].Split(',');
                 string subset = parts.Length > 1 ? parts[1] : "all";
                 diagnosticMode = parts.Length > 2 ? parts[2] : null;
+                bool describeRenderers = parts.Any(
+                    value => string.Equals(value, "details", StringComparison.Ordinal));
+                string hideOption = parts.Skip(2).FirstOrDefault(
+                    value => value.StartsWith("hide=", StringComparison.Ordinal));
+                HashSet<string> rendererNamesToHide = hideOption == null
+                    ? null
+                    : hideOption.Substring("hide=".Length)
+                        .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                        .ToHashSet(StringComparer.Ordinal);
+                if (rendererNamesToHide != null && rendererNamesToHide.Count == 0)
+                    throw new InvalidOperationException("hide= requires at least one renderer name.");
+                int explicitlyHiddenRendererCount = 0;
+                string cameraOption = parts.Skip(2).FirstOrDefault(
+                    value => value.StartsWith("camera=", StringComparison.Ordinal));
+                Camera camera = SceneView.lastActiveSceneView.camera;
+                if (cameraOption != null)
+                {
+                    string cameraName = cameraOption.Substring("camera=".Length);
+                    camera = Resources.FindObjectsOfTypeAll<Camera>().SingleOrDefault(
+                        candidate => candidate != null && !EditorUtility.IsPersistent(candidate) &&
+                            candidate.gameObject.scene.IsValid() && candidate.name == cameraName);
+                    if (camera == null)
+                        throw new InvalidOperationException("Scene Camera was not found: " + cameraName);
+                }
+                report.AppendLine($"Camera={camera.transform.position:R}, near={camera.nearClipPlane:R}, far={camera.farClipPlane:R}");
+                report.AppendLine($"Ortho={camera.orthographic}, rotation={camera.transform.rotation}, projection={camera.projectionMatrix}");
+                string driverOption = parts.Skip(2).FirstOrDefault(
+                    value => value.StartsWith("driver=", StringComparison.Ordinal));
+                if (driverOption != null)
+                {
+                    string driverName = driverOption.Substring("driver=".Length);
+                    Camera driverCamera = Resources.FindObjectsOfTypeAll<Camera>().SingleOrDefault(
+                        candidate => candidate != null && !EditorUtility.IsPersistent(candidate) &&
+                            candidate.gameObject.scene.IsValid() && candidate.name == driverName &&
+                            candidate.GetComponent<RadialCamera>() != null);
+                    if (driverCamera == null)
+                        throw new InvalidOperationException(
+                            "Scene RadialCamera was not found: " + driverName);
+
+                    viewState = OmniViewStateRegistry.GetOrCreate(SceneView.lastActiveSceneView);
+                    previousWarpCamera = viewState.WarpCameraOverride;
+                    previousExploreFromSceneView = viewState.ExploreFromSceneView;
+                    viewState.WarpCameraOverride = driverCamera;
+                    viewState.ExploreFromSceneView = true;
+                    report.AppendLine("Temporary Scene View radial driver: " + driverCamera.name);
+                }
+                string radiusOption = parts.Skip(2).FirstOrDefault(
+                    value => value.StartsWith("radius=", StringComparison.Ordinal));
+                if (radiusOption != null)
+                {
+                    string value = radiusOption.Substring("radius=".Length);
+                    if (!float.TryParse(value, System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out float radius) ||
+                        !float.IsFinite(radius) || radius <= 0f)
+                    {
+                        throw new InvalidOperationException("Invalid radial radius: " + value);
+                    }
+
+                    foreach (var driver in Resources.FindObjectsOfTypeAll<RadialCamera>())
+                    {
+                        if (driver == null || EditorUtility.IsPersistent(driver) ||
+                            !driver.gameObject.scene.IsValid())
+                        {
+                            continue;
+                        }
+
+                        RadialDrivers.Add((driver, driver.linearRadius));
+                        report.AppendLine(
+                            $"Temporary radial radius: {driver.name}, " +
+                            $"from={driver.linearRadius:R}, to={radius:R}");
+                        driver.linearRadius = radius;
+                    }
+
+                    if (RadialDrivers.Count == 0)
+                        throw new InvalidOperationException("No scene RadialCamera was found.");
+                }
                 if (diagnosticMode == "nogame")
                     foreach (var other in UnityEngine.Resources.FindObjectsOfTypeAll<Camera>())
                         if (!EditorUtility.IsPersistent(other) && other.cameraType == CameraType.Game && other.enabled && other.gameObject.activeInHierarchy)
@@ -90,19 +168,30 @@ namespace Omni.Editor.Diagnostics
                     gizmoView = SceneView.lastActiveSceneView; previousGizmos = gizmoView.drawGizmos;
                     gizmoView.drawGizmos = false;
                 }
-                if (parts.Length > 2 && parts[2] == "noao")
+                if (diagnosticMode == "noao" || diagnosticMode == "nodecals")
                 {
                     var asset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                    if (asset == null)
+                        throw new InvalidOperationException("Universal render pipeline asset unavailable.");
                     var serialized = new SerializedObject(asset);
                     int index = serialized.FindProperty("m_DefaultRendererIndex").intValue;
                     var data = (ScriptableRendererData)serialized.FindProperty("m_RendererDataList")
                         .GetArrayElementAtIndex(index).objectReferenceValue;
+                    string featureType = diagnosticMode == "noao"
+                        ? "ScreenSpaceAmbientOcclusion"
+                        : "DecalRendererFeature";
                     foreach (var feature in data.rendererFeatures)
-                        if (feature != null && feature.GetType().Name == "ScreenSpaceAmbientOcclusion")
+                        if (feature != null && feature.GetType().Name == featureType)
                         {
                             Features.Add((feature, feature.isActive));
+                            report.AppendLine(
+                                $"Disabled renderer feature={feature.name}, type={featureType}, " +
+                                $"wasActive={feature.isActive}");
                             feature.SetActive(false);
                         }
+                    if (Features.Count == 0)
+                        throw new InvalidOperationException(
+                            $"Renderer feature was not found: {featureType}");
                 }
                 if (parts.Length > 2 && parts[2] == "nopriming")
                 {
@@ -127,8 +216,16 @@ namespace Omni.Editor.Diagnostics
                     bool keep = parts[0] == "all" || choices.Any(c => root.name.StartsWith(c + "_", StringComparison.Ordinal));
                     foreach (var renderer in renderers)
                     {
-                        if (root.name.StartsWith("2_", StringComparison.Ordinal))
-                            report.AppendLine($"  {renderer.name}, parent={renderer.transform.parent?.name}, position={renderer.transform.position:R}, scale={renderer.transform.lossyScale:R}, material={renderer.sharedMaterial?.name}, shader={renderer.sharedMaterial?.shader.name}, mesh={renderer.GetComponent<MeshFilter>()?.sharedMesh?.name}");
+                        if (describeRenderers || root.name.StartsWith("2_", StringComparison.Ordinal))
+                        {
+                            MeshFilter meshFilter = renderer.GetComponent<MeshFilter>();
+                            SkinnedMeshRenderer skinned = renderer as SkinnedMeshRenderer;
+                            string meshName = meshFilter != null
+                                ? meshFilter.sharedMesh?.name
+                                : skinned != null ? skinned.sharedMesh?.name : null;
+                            Material material = renderer.sharedMaterial;
+                            report.AppendLine($"  {renderer.name}, parent={renderer.transform.parent?.name}, position={renderer.transform.position:R}, scale={renderer.transform.lossyScale:R}, material={material?.name}, materialPath={AssetDatabase.GetAssetPath(material)}, shader={material?.shader.name}, shaderPath={AssetDatabase.GetAssetPath(material?.shader)}, mesh={meshName}");
+                        }
                         var logical = renderer.GetComponentInParent<Omni.Logical.Transform>();
                         if (renderer.name == "Cube")
                         {
@@ -142,13 +239,23 @@ namespace Omni.Editor.Diagnostics
                             (subset == "text" && renderer.GetComponent("TextMeshPro") != null) ||
                             (subset == "cube" && renderer.name == "Cube") ||
                             (int.TryParse(subset, out int index) && logical != null && logical.transform.GetSiblingIndex() == index));
-                        if (!keepRenderer)
+                        bool explicitlyHidden = rendererNamesToHide != null &&
+                            rendererNamesToHide.Contains(renderer.name);
+                        if (explicitlyHidden)
+                        {
+                            explicitlyHiddenRendererCount++;
+                            report.AppendLine($"  Temporarily hidden renderer={renderer.name}");
+                        }
+                        if (!keepRenderer || explicitlyHidden)
                         {
                             Hidden.Add(RadialRendererSuppressionRegistry.AcquireTransient(
                                 renderer, RadialTransientSuppressionOwner.Diagnostics));
                         }
                     }
                 }
+                if (rendererNamesToHide != null && explicitlyHiddenRendererCount == 0)
+                    throw new InvalidOperationException(
+                        "No renderer matched hide=: " + string.Join(",", rendererNamesToHide));
                 Directory.CreateDirectory("Logs/SceneNoise");
                 File.WriteAllText("Logs/SceneNoise/inventory.txt", report.ToString());
                 if (parts.Length > 2 && parts[2] == "frame")
@@ -182,6 +289,13 @@ namespace Omni.Editor.Diagnostics
                     return;
                 }
                 string path = Path.GetFullPath("Logs/SceneNoise/columns-" + filter.Replace(',', '-') + ".png");
+                if (cameraOption != null)
+                {
+                    CaptureCamera(camera, path);
+                    Restore();
+                    completed(true, "Camera GPU capture saved: " + path);
+                    return;
+                }
                 packetCamera = camera;
                 packetRenderer = roots.FirstOrDefault(r => r.name.StartsWith("2_", StringComparison.Ordinal))?.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == "Cube");
                 RenderPipelineManager.beginCameraRendering += CapturePacket;
@@ -195,6 +309,33 @@ namespace Omni.Editor.Diagnostics
             {
                 Restore();
                 throw;
+            }
+        }
+        private static void CaptureCamera(Camera camera, string path)
+        {
+            const int width = 1280;
+            const int height = 720;
+            RenderTexture previousTarget = camera.targetTexture;
+            RenderTexture previousActive = RenderTexture.active;
+            var target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+            var image = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            try
+            {
+                target.Create();
+                camera.targetTexture = target;
+                RenderTexture.active = target;
+                camera.Render();
+                image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                image.Apply();
+                File.WriteAllBytes(path, image.EncodeToPNG());
+            }
+            finally
+            {
+                camera.targetTexture = previousTarget;
+                RenderTexture.active = previousActive;
+                UnityEngine.Object.DestroyImmediate(image);
+                target.Release();
+                UnityEngine.Object.DestroyImmediate(target);
             }
         }
         private static void OnFrameTick() => frameTick?.Invoke();
@@ -248,6 +389,16 @@ namespace Omni.Editor.Diagnostics
             foreach (var pair in Features)
                 if (pair.Feature != null) pair.Feature.SetActive(pair.Active);
             Features.Clear();
+            foreach (var pair in RadialDrivers)
+                if (pair.Driver != null) pair.Driver.linearRadius = pair.LinearRadius;
+            RadialDrivers.Clear();
+            if (viewState != null)
+            {
+                viewState.WarpCameraOverride = previousWarpCamera;
+                viewState.ExploreFromSceneView = previousExploreFromSceneView;
+            }
+            viewState = null;
+            previousWarpCamera = null;
             SceneView.RepaintAll();
         }
     }

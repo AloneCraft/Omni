@@ -266,31 +266,33 @@ namespace Omni.Editor.Manager.Tests
         public void ResolvePanPolicy_SeparatesCameraRelativeFromSelfCenteredRadial()
         {
             SceneView view = ScriptableObject.CreateInstance<SceneView>();
+            var sourceObject = new GameObject("Pan Policy Radial Source");
+            Camera sourceCamera = sourceObject.AddComponent<Camera>();
+            sourceObject.AddComponent<RadialCamera>();
             try
             {
                 OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
-                state.SceneViewMode = SceneViewWarpMode.Radial;
-                state.ComparisonMode = false;
-                state.UseGameCameraAsWarpCenter = false;
+                state.WarpCameraOverride = sourceCamera;
+                state.ExploreFromSceneView = true;
                 state.OverlayHidden = false;
 
                 Assert.That(
                     OmniSceneNavigationGestureRouter.ResolvePanPolicy(view, state),
                     Is.EqualTo(OmniNavigationPanPolicy.SelfCenteredLogical));
 
-                state.UseGameCameraAsWarpCenter = true;
+                state.ExploreFromSceneView = false;
                 Assert.That(
                     OmniSceneNavigationGestureRouter.ResolvePanPolicy(view, state),
                     Is.EqualTo(OmniNavigationPanPolicy.CameraRelativeNative));
 
-                state.UseGameCameraAsWarpCenter = false;
-                state.ComparisonMode = true;
+                state.WarpCameraOverride = null;
                 Assert.That(
                     OmniSceneNavigationGestureRouter.ResolvePanPolicy(view, state),
-                    Is.EqualTo(OmniNavigationPanPolicy.CameraRelativeNative));
+                    Is.EqualTo(OmniNavigationPanPolicy.UnityNative));
             }
             finally
             {
+                UnityEngine.Object.DestroyImmediate(sourceObject);
                 UnityEngine.Object.DestroyImmediate(view);
             }
         }
@@ -1068,10 +1070,75 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void SpaceLookScenarioMatrix_ContainsThirteenResolvableCells()
+        public void ResolveSpaceLookRotation_WorldHorizontalAtTopAndBottomIsScreenYawNotRoll()
+        {
+            Quaternion[] starts =
+            {
+                Quaternion.LookRotation(Vector3.up, Vector3.forward),
+                Quaternion.LookRotation(Vector3.down, Vector3.forward),
+            };
+
+            foreach (Quaternion start in starts)
+            {
+                Assert.That(
+                    OmniNavigationMath.TryResolveSpaceLookRotation(
+                        start, new Vector2(40f, 0f), OmniLookRotationBasis.World,
+                        false, false, out Quaternion actual),
+                    Is.True);
+
+                Vector3 startForward = start * Vector3.forward;
+                Vector3 startRight = start * Vector3.right;
+                Vector3 startUp = start * Vector3.up;
+                Vector3 actualForward = actual * Vector3.forward;
+                Vector3 actualUp = actual * Vector3.up;
+
+                Assert.That(
+                    Vector3.Angle(startForward, actualForward),
+                    Is.GreaterThan(5f),
+                    "水平ドラッグで前方が変わらなければ、YawではなくRollになっている。");
+                Assert.That(
+                    Vector3.Dot(actualForward, startRight),
+                    Is.GreaterThan(0f),
+                    "右ドラッグは画面右方向へ旋回する。");
+                Assert.That(
+                    Vector3.Angle(startUp, actualUp),
+                    Is.LessThan(0.01f),
+                    "真上・真下では開始時View Upを軸にするため、水平ドラッグでロールしない。");
+            }
+        }
+
+        [Test]
+        public void ResolveSpaceLookRotation_WorldYawAxisTransitionsContinuouslyNearPole()
+        {
+            Quaternion before = Quaternion.LookRotation(
+                Quaternion.AngleAxis(17.9f, Vector3.right) * Vector3.up,
+                Vector3.forward);
+            Quaternion after = Quaternion.LookRotation(
+                Quaternion.AngleAxis(18.1f, Vector3.right) * Vector3.up,
+                Vector3.forward);
+
+            Assert.That(
+                OmniNavigationMath.TryResolveSpaceLookRotation(
+                    before, new Vector2(40f, 0f), OmniLookRotationBasis.World,
+                    false, false, out Quaternion resolvedBefore),
+                Is.True);
+            Assert.That(
+                OmniNavigationMath.TryResolveSpaceLookRotation(
+                    after, new Vector2(40f, 0f), OmniLookRotationBasis.World,
+                    false, false, out Quaternion resolvedAfter),
+                Is.True);
+
+            Assert.That(
+                Quaternion.Angle(resolvedBefore, resolvedAfter),
+                Is.LessThan(1f),
+                "極付近の補間境界をまたいでも回転が跳ばない。");
+        }
+
+        [Test]
+        public void SpaceLookScenarioMatrix_ContainsFifteenResolvableCells()
         {
             string[] scenarioIds = InteractionStageSpaceLookGpu.GetScenarioIdsForTesting();
-            Assert.That(scenarioIds, Has.Length.EqualTo(13));
+            Assert.That(scenarioIds, Has.Length.EqualTo(15));
 
             var uniqueIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (string scenarioId in scenarioIds)
@@ -1125,6 +1192,11 @@ namespace Omni.Editor.Manager.Tests
                     "roll-horizontal-world", out OmniLookRotationBasis worldBasis),
                 Is.True);
             Assert.That(worldBasis, Is.EqualTo(OmniLookRotationBasis.World));
+            Assert.That(
+                InteractionStageSpaceLookGpu.TryResolveLookRotationBasisForTesting(
+                    "top-horizontal-world", out OmniLookRotationBasis topWorldBasis),
+                Is.True);
+            Assert.That(topWorldBasis, Is.EqualTo(OmniLookRotationBasis.World));
             Assert.That(
                 InteractionStageSpaceLookGpu.TryResolveLookRotationBasisForTesting(
                     "roll-horizontal", out OmniLookRotationBasis viewBasis),

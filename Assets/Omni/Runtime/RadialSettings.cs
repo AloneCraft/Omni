@@ -45,7 +45,10 @@ namespace Omni
             return linearRadius * NaturalLogOfTwo;
         }
 
-        /// <summary>View Scale（M。カーブへ渡す前の論理距離に掛かる倍率）の既定値です。1で等倍（無変換）。</summary>
+        /// <summary>
+        /// View Scale（M。カーブへ渡す前の論理距離に掛かる倍率）の既定値です。
+        /// M=1は追加の入力倍率が等倍という意味で、SmoothLinearLog自体を恒等変換にはしません。
+        /// </summary>
         public const float DefaultLog2ViewScale = 0f;
 
         /// <summary>論理 Far Clip の既定値です。<see cref="RadialCamera.DefaultFarClip"/>と揃えます。</summary>

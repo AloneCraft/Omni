@@ -44,6 +44,8 @@ namespace Omni.Editor.Overlay
     {
         internal const string OverlayId = "Omni.SceneOverlay";
         internal const string WarpCameraFieldName = "omni-warp-camera";
+        internal const string ExploreFromSceneViewToggleName = "omni-explore-from-scene-view";
+        internal const string RadialAdvancedFoldoutName = "omni-radial-advanced";
         internal const string RadialStatusLabelName = "omni-radial-status";
         internal const string ShowRadialDriverToggleName = "omni-show-radial-driver";
         internal const string SyncToggleName = "omni-sync";
@@ -62,8 +64,12 @@ namespace Omni.Editor.Overlay
         internal const string PrecisionWarningLabelName = "omni-precision-warning";
         internal const string NavigationStatusLabelName = "omni-navigation-status";
         internal const string ManagerToggleName = "omni-manager-visible";
+        internal const string ManagerToggleContainerName = "omni-manager-entry";
+        private const string OverlayStyleSheetPath = "Assets/Omni/Editor/Overlay/OmniSceneOverlay.uss";
         internal const string DebugFoldoutName = "omni-debug-foldout";
         internal const string SettingsFoldoutName = "omni-settings-foldout";
+        internal const string CompactToggleClassName = "omni-compact-toggle";
+        internal const string CompactToggleInputClassName = "omni-compact-toggle-input";
 
         /// <summary>
         /// 一つのScene Viewにだけ属する、自然なSceneGUI駆動のOverlay更新状態です。
@@ -155,6 +161,7 @@ namespace Omni.Editor.Overlay
                 EditorSceneManager.sceneClosed += OnSceneClosed;
                 EditorSceneManager.activeSceneChangedInEditMode += OnActiveSceneChanged;
                 OmniManagerOverlayBridge.VisibilityChanged += OnManagerVisibilityChanged;
+                OmniManagerOverlayBridge.OpenHandlerAvailabilityChanged += OnManagerOpenHandlerAvailabilityChanged;
                 RadialGlobalRenderSystem.ViewportVetoInvalidated += OnExternalStateChanged;
 
                 // 再Attach時だけ、Panel外にいた間の外部変更を次の自然なSceneGUIで
@@ -191,6 +198,7 @@ namespace Omni.Editor.Overlay
                 EditorSceneManager.sceneClosed -= OnSceneClosed;
                 EditorSceneManager.activeSceneChangedInEditMode -= OnActiveSceneChanged;
                 OmniManagerOverlayBridge.VisibilityChanged -= OnManagerVisibilityChanged;
+                OmniManagerOverlayBridge.OpenHandlerAvailabilityChanged -= OnManagerOpenHandlerAvailabilityChanged;
                 RadialGlobalRenderSystem.ViewportVetoInvalidated -= OnExternalStateChanged;
             }
 
@@ -291,6 +299,11 @@ namespace Omni.Editor.Overlay
             }
 
             private void OnManagerVisibilityChanged(bool _)
+            {
+                m_ManagerRefresh?.Invoke();
+            }
+
+            private void OnManagerOpenHandlerAvailabilityChanged()
             {
                 m_ManagerRefresh?.Invoke();
             }
@@ -484,10 +497,10 @@ namespace Omni.Editor.Overlay
         /// <remarks>
         /// 非表示中は<see cref="RadialGlobalEditorDriver.ResolveDriver"/>が
         /// <c>OverlayHidden</c>を最優先で見て恒等（ワープ無し）を返すため、Scene Viewは
-        /// 標準Unity描画になります。<see cref="OmniViewState.SceneViewMode"/>や
-        /// <see cref="OmniViewState.ComparisonMode"/>の設定値自体は書き換えないので、
+        /// 標準Unity描画になります。設定元と<see cref="OmniViewState.ExploreFromSceneView"/>
+        /// の状態自体は書き換えないので、
         /// 再表示すると直前の論理座標と対数レンダリング設定へそのまま復帰します。
-        /// 安全域外でも論理原点へ戻さず、Unity標準描画のfloat精度低下をそのまま見せます。
+        /// floatへ有限変換できない論理座標はUnityへ渡さず、直前の有限な物理proxyを保ちます。
         /// </remarks>
         private void OnDisplayedChanged(bool isDisplayed)
         {
@@ -550,18 +563,29 @@ namespace Omni.Editor.Overlay
             var controller = new OmniSceneOverlayController(owner, repaint);
             OmniViewState state = controller.State;
             var ownerSceneView = owner as SceneView;
+            Omni.Logical.WarpCameraSelection.TryApplyInitialSelection(state);
             var refreshCoordinator = new RefreshCoordinator(ownerSceneView, controller);
 
             var root = new VisualElement
             {
                 name = "omni-overlay-root"
             };
+            StyleSheet styleSheet = AssetDatabase.LoadAssetAtPath<StyleSheet>(OverlayStyleSheetPath);
+            if (styleSheet != null)
+            {
+                root.styleSheets.Add(styleSheet);
+            }
+
+            root.AddToClassList("omni-overlay-panel");
             root.style.minWidth = 240.0f;
             root.style.maxWidth = 360.0f;
             root.style.paddingTop = 4.0f;
             root.style.paddingRight = 4.0f;
             root.style.paddingBottom = 4.0f;
             root.style.paddingLeft = 4.0f;
+
+            DropdownField lookRotationBasisField = BuildLookRotationBasisField(repaint);
+            root.Add(lookRotationBasisField);
 
             // Debug・Settingsを両方展開すると中身が約30要素を超え、上限が無いとOverlay全体が
             // Scene Viewの3Dビューを覆うまで伸びてしまう（Overlayの矩形はマウスイベントを消費する
@@ -574,17 +598,21 @@ namespace Omni.Editor.Overlay
             };
             root.Add(scrollView);
 
-            var managerToggle = new Toggle(OmniL10n.Tr("Show Omni Manager"))
-            {
-                name = ManagerToggleName,
-                value = OmniManagerOverlayBridge.IsVisible,
-            };
-            managerToggle.RegisterValueChangedCallback(evt =>
-            {
-                OmniManagerOverlayBridge.SetVisible(evt.newValue);
-                managerToggle.SetValueWithoutNotify(OmniManagerOverlayBridge.IsVisible);
-            });
-            scrollView.Add(managerToggle);
+            // Toggle以外を操作可能に見せないため、枠は視認性だけを担う非操作要素にします。
+            var managerEntry = new VisualElement { name = ManagerToggleContainerName };
+            managerEntry.AddToClassList("omni-manager-frame");
+            managerEntry.style.width = Length.Percent(100.0f);
+            managerEntry.style.marginBottom = 4.0f;
+            managerEntry.style.paddingTop = 4.0f;
+            managerEntry.style.paddingRight = 6.0f;
+            managerEntry.style.paddingBottom = 4.0f;
+            managerEntry.style.paddingLeft = 6.0f;
+            var managerToggle = new Toggle(OmniL10n.Tr("Omni Manager")) { name = ManagerToggleName, value = OmniManagerOverlayBridge.IsVisible, tooltip = OmniL10n.Tr("Open or close Omni Manager") };
+            managerToggle.style.width = Length.Percent(100.0f);
+            managerToggle.labelElement.style.unityFontStyleAndWeight = FontStyle.Bold;
+            managerEntry.Add(managerToggle);
+            managerToggle.RegisterValueChangedCallback(evt => OmniManagerOverlayBridge.SetVisible(evt.newValue));
+            scrollView.Add(managerEntry);
 
             var debugFoldout = new Foldout
             {
@@ -602,12 +630,11 @@ namespace Omni.Editor.Overlay
                     OmniDebugOverlay.NotifyContentVisibilityChanged(debugContent);
                 }
             });
-            scrollView.Add(debugFoldout);
 
             var settingsFoldout = new Foldout
             {
                 name = SettingsFoldoutName,
-                text = OmniL10n.Tr("Settings"),
+                text = OmniL10n.Tr("Controls and Display"),
                 value = false,
             };
             VisualElement settingsContent = OmniSettingsOverlay.CreateContent(
@@ -620,7 +647,6 @@ namespace Omni.Editor.Overlay
                     OmniSettingsOverlay.NotifyContentVisibilityChanged(settingsContent);
                 }
             });
-            scrollView.Add(settingsFoldout);
 
             if (ownerSceneView != null)
             {
@@ -630,12 +656,15 @@ namespace Omni.Editor.Overlay
                 scrollView.Add(coordinateRoot);
             }
 
+            scrollView.Add(settingsFoldout);
+            scrollView.Add(debugFoldout);
+
             VisualElement perspectiveRoot = BuildPerspectiveContent(
                 controller, state, ownerSceneView, out Action refreshPerspective);
             VisualElement orthographicRoot = BuildOrthographicContent(controller, state);
 
-            scrollView.Add(perspectiveRoot);
-            scrollView.Add(orthographicRoot);
+            root.Insert(1, perspectiveRoot);
+            root.Insert(2, orthographicRoot);
 
             bool IsOrthographic()
             {
@@ -649,23 +678,87 @@ namespace Omni.Editor.Overlay
                 bool isOrtho = IsOrthographic();
                 perspectiveRoot.style.display = isOrtho ? DisplayStyle.None : DisplayStyle.Flex;
                 orthographicRoot.style.display = isOrtho ? DisplayStyle.Flex : DisplayStyle.None;
+                lookRotationBasisField.SetEnabled(
+                    ownerSceneView == null ||
+                    (!ownerSceneView.in2DMode && !ownerSceneView.isRotationLocked));
             }
 
             void SyncManagerVisibility()
             {
-                managerToggle.SetValueWithoutNotify(OmniManagerOverlayBridge.IsVisible);
+                bool isVisible = OmniManagerOverlayBridge.IsVisible;
+                bool isOpenHandlerRegistered = OmniManagerOverlayBridge.IsOpenHandlerRegistered;
+                managerToggle.SetEnabled(isOpenHandlerRegistered);
+                managerToggle.SetValueWithoutNotify(isVisible);
+                managerEntry.EnableInClassList("omni-manager-frame--visible", isVisible);
+                managerEntry.EnableInClassList("omni-manager-frame--unavailable", !isOpenHandlerRegistered);
+                managerEntry.SetEnabled(isOpenHandlerRegistered);
             }
 
             refreshCoordinator.RegisterProjectionRefresh(RefreshProjectionVisibility);
             refreshCoordinator.RegisterExternalStateRefresh(refreshPerspective);
             refreshCoordinator.RegisterManagerRefresh(SyncManagerVisibility);
+            SyncManagerVisibility();
             refreshCoordinator.Initialize();
 
             root.userData = refreshCoordinator;
             root.RegisterCallback<AttachToPanelEvent>(_ => refreshCoordinator.Attach());
             root.RegisterCallback<DetachFromPanelEvent>(_ => refreshCoordinator.Detach());
 
+            ApplyCompactToggleStyle(root);
+
             return root;
+        }
+
+        /// <summary>
+        /// 通常のチェックボックスだけを四角く強調し、Foldout見出しの内部Toggleは除外します。
+        /// </summary>
+        /// <remarks>
+        /// Foldoutの三角と見出しも内部ではToggleです。unity-toggle__inputを一律18pxにすると
+        /// 見出し文字まで切り落とされるため、通常Toggleに専用クラスを付けてUSSを限定します。
+        /// </remarks>
+        private static void ApplyCompactToggleStyle(VisualElement root)
+        {
+            root.Query<Toggle>().ForEach(toggle =>
+            {
+                if (!toggle.ClassListContains("unity-foldout__toggle"))
+                {
+                    toggle.AddToClassList(CompactToggleClassName);
+                    toggle.Q<VisualElement>(className: "unity-toggle__input")?
+                        .AddToClassList(CompactToggleInputClassName);
+                }
+            });
+        }
+
+        /// <summary>常用するRMB回転基準をOverlay最上段へ構築します。</summary>
+        private static DropdownField BuildLookRotationBasisField(Action repaint)
+        {
+            var labels = new List<string>
+            {
+                OmniL10n.Tr("World"),
+                OmniL10n.Tr("View"),
+            };
+            var field = new DropdownField(
+                OmniL10n.Tr("RMB Rotation Basis"), labels, 0)
+            {
+                name = OmniSettingsOverlay.LookRotationBasisFieldName,
+                tooltip = OmniL10n.Tr(
+                    "World uses the world Y axis for horizontal look and switches smoothly to the " +
+                    "captured camera up axis near a straight up or down view to prevent roll. " +
+                    "View always uses the camera up axis captured when RMB is pressed."),
+            };
+            field.AddToClassList("omni-primary-control");
+            field.SetValueWithoutNotify(OmniSettingsOverlay.ResolveLookRotationBasisLabel(
+                OmniEditorSettings.instance.LookRotationBasis));
+            field.RegisterValueChangedCallback(change =>
+            {
+                if (OmniSettingsOverlay.TryResolveLookRotationBasisFromLabel(
+                        change.newValue, out OmniLookRotationBasis basis))
+                {
+                    OmniEditorSettings.instance.LookRotationBasis = basis;
+                    repaint?.Invoke();
+                }
+            });
+            return field;
         }
 
         internal static RefreshCounts GetRefreshCountsForTests(VisualElement root)
@@ -999,7 +1092,7 @@ namespace Omni.Editor.Overlay
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
             bool wantsViewport =
                 state != null && !sceneView.camera.orthographic &&
-                (state.ComparisonMode || state.SceneViewMode == SceneViewWarpMode.Radial);
+                state.IsRadialSceneViewActive;
 
             if (wantsViewport &&
                 RadialGlobalRenderSystem.TryGetViewportVeto(out string veto))
@@ -1096,6 +1189,7 @@ namespace Omni.Editor.Overlay
             {
                 name = "omni-perspective-root"
             };
+            root.AddToClassList("omni-primary-radial-panel");
 
             var warpCameraChoices = new List<string>();
             var warpCameraTargets = new List<Camera>();
@@ -1104,13 +1198,9 @@ namespace Omni.Editor.Overlay
             {
                 name = WarpCameraFieldName,
                 tooltip = OmniL10n.Tr(
-                    "Choose what the logarithmic warp is centered on.\n\n" +
-                    "Scene View (Radial) = centered on this Scene View camera itself and warps " +
-                    "logarithmically.\n\n" +
-                    "Camera name = warp centered on that camera. The number is the priority order " +
-                    "(descending depth) the Game View actually uses for rendering.\n\n" +
-                    "To view without any warp (standard Unity rendering), hide this overlay " +
-                    "instead of changing this setting."),
+                    "Choose the scene RadialCamera that supplies the compression mode, radius, " +
+                    "threshold, logical near/far, and view scale. The selected camera does not need " +
+                    "to render a Game View. No camera means standard Scene View rendering."),
                 style =
                 {
                     unityTextAlign = TextAnchor.MiddleLeft,
@@ -1127,7 +1217,7 @@ namespace Omni.Editor.Overlay
                     alignItems = Align.Center,
                 },
             };
-            var warpCameraLabel = new SelectableLabel(OmniL10n.Tr("Reference Camera"))
+            var warpCameraLabel = new SelectableLabel(OmniL10n.Tr("RadialCamera"))
             {
                 style =
                 {
@@ -1138,6 +1228,17 @@ namespace Omni.Editor.Overlay
             warpCameraButton.style.flexGrow = 1.0f;
             warpCameraRow.Add(warpCameraLabel);
             warpCameraRow.Add(warpCameraButton);
+            var exploreFromSceneViewToggle = new Toggle(OmniL10n.Tr("Explore from Scene View"))
+            {
+                name = ExploreFromSceneViewToggleName,
+                value = state.ExploreFromSceneView,
+                tooltip = OmniL10n.Tr(
+                    "ON: use the selected RadialCamera's settings while this Scene View supplies " +
+                    "both the compression center and the viewing position.\n\n" +
+                    "OFF: keep the selected RadialCamera itself as the compression center and " +
+                    "observe the compressed shape from this independent Scene View."),
+            };
+            exploreFromSceneViewToggle.AddToClassList("omni-toggle-emphasis");
             var radialStatusLabel = new SelectableLabel
             {
                 name = RadialStatusLabelName,
@@ -1150,7 +1251,7 @@ namespace Omni.Editor.Overlay
                     fontSize = 10.0f,
                 },
             };
-            var showRadialDriverToggle = new Toggle(OmniL10n.Tr("Show RadialCamera"))
+            var showRadialDriverToggle = new Toggle(OmniL10n.Tr("Open Source Inspector"))
             {
                 name = ShowRadialDriverToggleName,
                 tooltip = OmniL10n.Tr(
@@ -1161,7 +1262,7 @@ namespace Omni.Editor.Overlay
             var syncButton = new Button
             {
                 name = SyncToggleName,
-                text = OmniL10n.Tr("Align to Reference Camera"),
+                text = OmniL10n.Tr("Align to Source Camera"),
                 tooltip = OmniL10n.Tr(
                     "Aligns the Scene View's position, orientation, and vertical field of view to " +
                     "the reference camera only at the moment you press this. After aligning, you can " +
@@ -1175,21 +1276,21 @@ namespace Omni.Editor.Overlay
             };
 
             // ── Standard / Radial 比較表示 ──
-            var standardDisplayModeField = new EnumField(OmniL10n.Tr("Standard"), state.StandardDisplayMode)
+            var standardDisplayModeField = new EnumField(OmniL10n.Tr("Before Warp"), state.StandardDisplayMode)
             {
                 name = StandardDisplayModeFieldName,
                 tooltip = OmniL10n.Tr(
                     "The display mode for the pre-transform position (before any warp is applied).\n" +
                     "None=hidden, Wireframe=wireframe, Shading=shaded proxy mesh.")
             };
-            var radialDisplayModeField = new EnumField(OmniL10n.Tr("Radial"), state.RadialDisplayMode)
+            var radialDisplayModeField = new EnumField(OmniL10n.Tr("After Warp"), state.RadialDisplayMode)
             {
                 name = RadialDisplayModeFieldName,
                 tooltip = OmniL10n.Tr(
                     "The display mode for the post-transform appearance (with the warp actually applied).\n" +
                     "None=hidden, Wireframe=wireframe, Shading=shaded proxy mesh.")
             };
-            var connectionWireToggle = new Toggle(OmniL10n.Tr("Warp Connection Lines"))
+            var connectionWireToggle = new Toggle(OmniL10n.Tr("Connect Corresponding Points"))
             {
                 name = ConnectionWireToggleName,
                 value = state.ConnectionWireEnabled,
@@ -1210,18 +1311,25 @@ namespace Omni.Editor.Overlay
                     display = DisplayStyle.None,
                 },
             };
+            var radialAdvancedFoldout = new Foldout
+            {
+                name = RadialAdvancedFoldoutName,
+                text = OmniL10n.Tr("Camera and Display Details"),
+                value = false,
+            };
 
             void RebuildWarpCameraChoicesFor(Camera resolved)
             {
                 Omni.Logical.WarpCameraSelection.BuildChoices(warpCameraChoices, warpCameraTargets);
 
-                // カメラだけでは「Scene View自身が中心」を指すnullスロットを判定できないため、
-                // stateを見るオーバーロードを使う。
-                int index = Omni.Logical.WarpCameraSelection.FindSelectedIndex(state, warpCameraTargets);
-
-                warpCameraButton.text = index >= 0
-                    ? warpCameraChoices[index]
-                    : OmniL10n.Tr("{0} (not in list)", resolved.name);
+                warpCameraButton.text = resolved != null
+                    ? resolved.name
+                    : Omni.Logical.WarpCameraSelection.NoRadialCameraChoiceLabel;
+                warpCameraButton.tooltip = resolved != null
+                    ? Omni.Logical.WarpCameraSelection.BuildCameraTooltip(resolved)
+                    : OmniL10n.Tr(
+                        "Choose the scene RadialCamera that supplies compression settings. " +
+                        "No camera means standard Scene View rendering.");
             }
 
             void ShowWarpCameraMenu()
@@ -1233,16 +1341,12 @@ namespace Omni.Editor.Overlay
                 var menu = new GenericMenu();
                 for (int i = 0; i < warpCameraChoices.Count; i++)
                 {
-                    // index 0 = Scene View自身が中心（対数ワープあり）、1以降 = 実カメラ基準。
-                    // 「ワープなし(標準)」の選択肢は無い — Omniオーバーレイを非表示にすると
-                    // 標準描画になる仕様に一本化した（RadialGlobalEditorDriver.ResolveDriver参照）。
-                    bool useGameCamera = i > 0;
                     Camera target = warpCameraTargets[i];
 
                     menu.AddItem(
                         new GUIContent(warpCameraChoices[i]),
                         i == selected,
-                        () => controller.SetWarpCamera(useGameCamera, target));
+                        () => controller.SetRadialCamera(target));
                 }
 
                 menu.DropDown(warpCameraButton.worldBound);
@@ -1250,6 +1354,10 @@ namespace Omni.Editor.Overlay
 
             void UpdateSceneViewRadialVisibility()
             {
+                // Overlay生成時に候補が無かった場合は、Scene追加やRadialCamera作成後の
+                // 外部状態更新でも初期選択を試します。ユーザーが未選択を含む選択を
+                // 一度確定した後はOmniViewState側の完了フラグにより再選択しません。
+                Omni.Logical.WarpCameraSelection.TryApplyInitialSelection(state);
                 Camera resolvedWarpCamera = Omni.Logical.WarpCameraSelection.Resolve(state);
                 RebuildWarpCameraChoicesFor(resolvedWarpCamera);
 
@@ -1260,23 +1368,24 @@ namespace Omni.Editor.Overlay
                 showRadialDriverToggle.SetValueWithoutNotify(
                     OmniInspectorTargets.IsPropertyEditorOpen(driver));
 
-                bool showCameraBasisControls = state.UseGameCameraAsWarpCenter;
-                SetControlVisible(showRadialDriverToggle, showCameraBasisControls);
-                SetControlVisible(syncButton, showCameraBasisControls);
-                SetControlVisible(standardDisplayModeField, showCameraBasisControls);
-                SetControlVisible(radialDisplayModeField, showCameraBasisControls);
-                SetControlVisible(connectionWireToggle, showCameraBasisControls);
+                bool cameraAvailable = resolvedWarpCamera != null;
+                radialAdvancedFoldout.SetEnabled(cameraAvailable);
+                SetControlVisible(standardDisplayModeField,
+                    cameraAvailable && !state.ExploreFromSceneView);
+                SetControlVisible(radialDisplayModeField,
+                    cameraAvailable && !state.ExploreFromSceneView);
+                SetControlVisible(connectionWireToggle,
+                    cameraAvailable && !state.ExploreFromSceneView);
 
                 // 基準カメラを使う設定なのに、有効な RadialCamera を持つカメラが
                 // 1台も見つからないときは、比較表示が実際には描かれない（警告文の通り）。
                 // 警告だけ出して操作可能なままだと「効いているのか分からない」ため、
                 // 描画に反映されない操作自体をできなくする。
-                bool cameraAvailable = !showCameraBasisControls || resolvedWarpCamera != null;
                 standardDisplayModeField.SetEnabled(cameraAvailable);
                 radialDisplayModeField.SetEnabled(cameraAvailable);
                 connectionWireToggle.SetEnabled(cameraAvailable);
 
-                string unavailableText = showCameraBasisControls
+                string unavailableText = cameraAvailable && !state.ExploreFromSceneView
                     ? BuildComparisonUnavailableText(state)
                     : string.Empty;
                 comparisonUnavailableLabel.text = unavailableText;
@@ -1285,13 +1394,15 @@ namespace Omni.Editor.Overlay
             }
 
             root.Add(warpCameraRow);
+            root.Add(exploreFromSceneViewToggle);
             root.Add(radialStatusLabel);
-            root.Add(showRadialDriverToggle);
-            root.Add(syncButton);
-            root.Add(standardDisplayModeField);
-            root.Add(radialDisplayModeField);
-            root.Add(connectionWireToggle);
-            root.Add(comparisonUnavailableLabel);
+            radialAdvancedFoldout.Add(showRadialDriverToggle);
+            radialAdvancedFoldout.Add(syncButton);
+            radialAdvancedFoldout.Add(standardDisplayModeField);
+            radialAdvancedFoldout.Add(radialDisplayModeField);
+            radialAdvancedFoldout.Add(connectionWireToggle);
+            radialAdvancedFoldout.Add(comparisonUnavailableLabel);
+            root.Add(radialAdvancedFoldout);
 
             bool isRefreshing = false;
 
@@ -1302,6 +1413,7 @@ namespace Omni.Editor.Overlay
                 try
                 {
                     UpdateSceneViewRadialVisibility();
+                    exploreFromSceneViewToggle.SetValueWithoutNotify(state.ExploreFromSceneView);
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
@@ -1313,6 +1425,8 @@ namespace Omni.Editor.Overlay
             }
 
             warpCameraButton.clicked += ShowWarpCameraMenu;
+            exploreFromSceneViewToggle.RegisterValueChangedCallback(change =>
+                controller.SetExploreFromSceneView(change.newValue));
             showRadialDriverToggle.RegisterValueChangedCallback(change =>
                 OmniInspectorTargets.SetPropertyEditorOpen(
                     OmniInspectorTargets.ResolveActiveRadialDriver(state),
@@ -1400,47 +1514,19 @@ namespace Omni.Editor.Overlay
         {
             if (state != null && state.OverlayHidden)
             {
-                return OmniL10n.Tr("Center = this Scene View camera") + "\n"
-                    + OmniL10n.Tr("Standard rendering (no warp; overlay is hidden)");
+                return OmniL10n.Tr("Standard rendering (no warp; overlay is hidden)");
             }
 
-            bool useGameCamera = state != null && state.UseGameCameraAsWarpCenter;
-
-            Camera priority = resolved;
-            if (priority == null)
+            if (resolved == null ||
+                !resolved.TryGetComponent(out RadialCamera _))
             {
-                priority = Omni.Logical.ActiveCameraResolver.Resolve();
+                return OmniL10n.Tr("Standard view: select a RadialCamera");
             }
 
-            if (useGameCamera)
-            {
-                if (priority == null)
-                {
-                    return OmniL10n.Tr("Center = Game Camera") + "\n"
-                        + OmniL10n.Tr("⚠ No valid Game camera was found (rendering is unchanged)");
-                }
-
-                bool hasEnabledDriver =
-                    priority.TryGetComponent(out RadialCamera activeDriver) &&
-                    activeDriver.enabled;
-                if (!hasEnabledDriver)
-                {
-                    return OmniL10n.Tr("Center = {0} (depth {1:G4})", priority.name, priority.depth) + "\n"
-                        + OmniL10n.Tr("⚠ No RadialCamera (rendering is unchanged)");
-                }
-
-                return OmniL10n.Tr("Center = {0} (depth {1:G4})", priority.name, priority.depth) + "\n"
-                    + FormatCurveLine(RadialSettings.FromDriver(activeDriver));
-            }
-
-            if (state != null && state.SceneViewMode == SceneViewWarpMode.Unity)
-            {
-                return OmniL10n.Tr("Center = this Scene View camera") + "\n"
-                    + OmniL10n.Tr("Standard rendering (no warp)");
-            }
-
-            return OmniL10n.Tr("Center = this Scene View camera") + "\n"
-                + FormatCurveLine(Omni.Logical.WarpCameraSelection.ResolveSceneViewCurve(state));
+            string center = state != null && state.ExploreFromSceneView
+                ? OmniL10n.Tr("Exploring: this Scene View is the compression center")
+                : OmniL10n.Tr("Observing: {0} is the compression center", resolved.name);
+            return center;
         }
 
         /// <summary>
@@ -1517,16 +1603,6 @@ namespace Omni.Editor.Overlay
             element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
-        private static string FormatCurveLine(in RadialSettings settings)
-        {
-            string text = $"Curve: {settings.Mode}  S={OmniLengthFormat.FormatOverlay(settings.RadialScale)}";
-            if (settings.Mode == RadialMode.ThresholdLinearLog)
-            {
-                text += $"  R={OmniLengthFormat.FormatOverlay(settings.LinearRadius)}";
-            }
-
-            return text;
-        }
     }
 
     /// <summary>
@@ -1543,6 +1619,9 @@ namespace Omni.Editor.Overlay
 
         /// <summary>登録済みのManager起動処理をテストから確認します。</summary>
         internal static Action ManagerOpenHandlerForTests => s_ManagerOpenHandler;
+
+        internal static event Action OpenHandlerAvailabilityChanged;
+        internal static bool IsOpenHandlerRegistered => s_ManagerOpenHandler != null;
 
         /// <summary>
         /// Omni Manager が少なくとも1つ表示されているかを返します。
@@ -1567,7 +1646,15 @@ namespace Omni.Editor.Overlay
                 throw new ArgumentNullException(nameof(openHandler));
             }
 
-            s_ManagerOpenHandler = openHandler;
+            SetOpenHandler(openHandler);
+        }
+
+        /// <summary>
+        /// 起動処理が未登録の初期化中表示を、Editorテストから再現するための内部入口です。
+        /// </summary>
+        internal static void SetOpenHandlerForTests(Action openHandler)
+        {
+            SetOpenHandler(openHandler);
         }
 
         /// <summary>
@@ -1644,6 +1731,16 @@ namespace Omni.Editor.Overlay
         private static void RemoveDestroyedWindows()
         {
             s_Windows.RemoveWhere(window => window == null);
+        }
+
+        private static void SetOpenHandler(Action openHandler)
+        {
+            bool wasRegistered = s_ManagerOpenHandler != null;
+            s_ManagerOpenHandler = openHandler;
+            if (wasRegistered != (s_ManagerOpenHandler != null))
+            {
+                OpenHandlerAvailabilityChanged?.Invoke();
+            }
         }
 
         private static void NotifyIfChanged(bool wasVisible)

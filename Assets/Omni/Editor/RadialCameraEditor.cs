@@ -37,6 +37,7 @@ namespace Omni.Editor
         private SerializedProperty m_NearClip;
         private SerializedProperty m_FarClip;
         private SerializedProperty m_AutoRadialScale;
+        private SerializedProperty m_SceneViewSelectionPriority;
 
         // GUIContentはTr()結果を含むためstatic readonlyにせず、参照のたびに組み立てる
         // プロパティにする（固定キャッシュすると言語切替に追随しない）。
@@ -58,9 +59,14 @@ namespace Omni.Editor
             "Automatically computes Octave Step from Linear Radius, smoothly joining the linear and " +
             "logarithmic regions.");
 
+        private static GUIContent k_SceneViewSelectionPriority => OmniL10n.TrContent(
+            "Scene View Selection Priority",
+            "Used only for the first automatic RadialCamera selection in a new Scene View. " +
+            "Higher values win. This does not enable the Camera or change Game View rendering order.");
+
         /// <summary>
-        /// Omni Settingsオーバーレイの「Clipping Planes（論理）」UIと文言を共有します。
-        /// 同じ概念（論理Near/Far）に別の説明文を書かないため、可視性をinternalへ上げています。
+        /// 圧縮設定元であるRadialCamera自身が保持する論理Near/Farです。
+        /// Scene View Overlayには重複した編集・表示欄を設けません。
         /// </summary>
         internal static GUIContent k_ClippingPlanes => OmniL10n.TrContent(
             "Clipping Planes",
@@ -92,6 +98,7 @@ namespace Omni.Editor
             m_NearClip = serializedObject.FindProperty("nearClip");
             m_FarClip = serializedObject.FindProperty("farClip");
             m_AutoRadialScale = serializedObject.FindProperty("autoRadialScale");
+            m_SceneViewSelectionPriority = serializedObject.FindProperty("sceneViewSelectionPriority");
         }
 
         public override void OnInspectorGUI()
@@ -99,6 +106,7 @@ namespace Omni.Editor
             serializedObject.Update();
 
             EditorGUILayout.PropertyField(m_Mode, k_Mode);
+            EditorGUILayout.PropertyField(m_SceneViewSelectionPriority, k_SceneViewSelectionPriority);
             var mode = (RadialMode)m_Mode.intValue;
             bool mixedMode = m_Mode.hasMultipleDifferentValues;
 
@@ -120,6 +128,8 @@ namespace Omni.Editor
                 DrawFieldsFor(mode);
             }
 
+            EditorGUILayout.Space();
+            DrawViewScaleContract();
             EditorGUILayout.Space();
             DrawClippingPlanesSection();
 
@@ -152,6 +162,21 @@ namespace Omni.Editor
                 _ => OmniL10n.Tr("Unknown mode value. Please choose Mode again."),
             };
             EditorGUILayout.HelpBox(text, MessageType.None);
+        }
+
+        /// <summary>MとSの意味をモードやFoldoutに依存せず常時表示します。</summary>
+        private static void DrawViewScaleContract()
+        {
+            string text = string.Join("\n", new[]
+            {
+                OmniL10n.Tr("M is derived automatically: M = Camera Near Clip ÷ Logical Near Clip."),
+                OmniL10n.Tr("M multiplies logical distance before the curve is applied (M-inside); it is not a serialized input."),
+                OmniL10n.Tr("For ThresholdLinearLog, the linear region in logical distance is R / M."),
+                OmniL10n.Tr("For SmoothLinearLog, the slope near the origin is M / ln(2); even M = 1 does not make the Smooth curve an identity transform."),
+                OmniL10n.Tr("SetIdentityViewScale() only sets the additional input multiplier to one; it does not disable Smooth curve distortion."),
+                OmniL10n.Tr("In external observation, increasing S has no monotonic relationship with on-screen object size because the mapped eye distance changes too."),
+            });
+            EditorGUILayout.HelpBox(text, MessageType.Info);
         }
 
         private void DrawFieldsFor(RadialMode mode)
@@ -323,9 +348,14 @@ namespace Omni.Editor
                     OmniL10n.Tr("View Scale (M)"), FormatScaleFromLog2(driver.EffectiveLog2ViewScale));
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr("log2(View Scale)"), driver.EffectiveLog2ViewScale.ToString("0.######"));
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("View Scale Source"),
+                    OmniL10n.Tr("M = Camera Near ÷ Logical Near"));
 
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr("Camera Near Clip"), camera != null ? FormatMeters(camera.nearClipPlane) : "-");
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Logical Near"), FormatMeters(driver.EffectiveNearClip));
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr("Camera Far Clip"), camera != null ? FormatMeters(camera.farClipPlane) : "-");
 

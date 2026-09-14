@@ -202,8 +202,15 @@ namespace Omni.Editor.Diagnostics
             s_RestoreConnectionWireEnabled = state.ConnectionWireEnabled;
             s_RestoreNavigatorOverlayVisible =
                 OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView);
+            Camera settingsSource = Omni.Logical.ActiveCameraResolver.Resolve();
+            if (settingsSource == null)
+            {
+                ClearState();
+                throw new InvalidOperationException(
+                    "The Galaxy fixture has no scene RadialCamera to supply Scene View settings.");
+            }
             state.ComparisonMode = false;
-            state.WarpCameraOverride = null;
+            state.WarpCameraOverride = settingsSource;
             state.SceneViewMode = SceneViewWarpMode.Radial;
             state.StandardDisplayMode = OmniMeshDisplayMode.None;
             state.RadialDisplayMode = OmniMeshDisplayMode.Shading;

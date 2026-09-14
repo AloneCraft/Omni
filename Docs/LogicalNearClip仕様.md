@@ -38,6 +38,28 @@ logicalViewDepth = dot(P - C, F)
 
 `Camera.nearClipPlane` は **N ではありません**。Inspector の Diagnostics で両方を並べて表示し、`Safe Render Near (internal)` として実際に投影行列へ入る値も出しています。
 
+### 2.1 MとSmoothLinearLogの解釈
+
+Mはシリアライズされた独立パラメータではなく、常に次のNear比から自動導出する無次元倍率です。
+
+```
+M       = Camera.nearClipPlane / RadialCamera.nearClip
+log2(M) = log2(Camera.nearClipPlane) - log2(RadialCamera.nearClip)
+```
+
+S、カメラ間距離、観測するScene Viewの位置、Far ClipはMの算出に含めません。Mは論理距離へカーブを適用する**前**に掛けるM-insideです。
+
+- `ThresholdLinearLog` の恒等な線形域は論理距離で `R/M` です。
+- `SmoothLinearLog` は `d' = S·log2(1 + d·M/S)` で、原点近傍の傾きは `M/ln(2)` です。M=1は追加の入力倍率が1というだけで、Smooth曲線自体は恒等変換になりません。
+- `RadialCamera.SetIdentityViewScale()` は論理NearをCamera Nearへ合わせてMを1にしますが、Smooth曲線の歪みを無効化するAPIではありません。
+- 基準カメラをScene Viewの自由視点から見る外部観察では、Sを増やすと対象の写像半径だけでなく写像後の視点距離も変わります。そのため、画面上の物体サイズはSに対して単調増加せず、小さく見える配置も正常です。
+
+### 2.2 Scene View自己中心と基準カメラの分離
+
+自己中心の「シーンビュー（対数）」はシーン内のRadialCameraを参照せず、`RadialSettings.Default`（`ThresholdLinearLog / S=10 / R=10`）を固定のMode/S/Rとして使います。Mだけは各Scene Viewの描画Nearと論理Nearの比から算出し、論理FarはProject共通のScene View設定を使います。
+
+基準カメラ表示では、ユーザーが明示的に選択したCameraに付くRadialCameraだけを使います。選択カメラが削除・無効化された場合やRadialCameraが無効になった場合、depth順の別カメラへ切り替えず、直ちに自己中心の固定曲線へ戻ります。この分離はGame View／Playerのアクティブカメラ解決には影響しません。
+
 ---
 
 ## 3. 実現方式と、その根拠（恒等領域定理）

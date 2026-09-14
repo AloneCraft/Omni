@@ -644,13 +644,13 @@ namespace Omni.Logical
                 return;
             }
 
-            // 基準カメラが「シーンビュー」のとき、およびOmniオーバーレイを非表示にした間は
-            // 比較表示そのものを止めます。前者はワープ中心が Scene View カメラ自身だと、
+            // 探索モード、設定元未選択、Overlay非表示では比較表示そのものを止めます。
+            // 探索時はワープ中心がScene Viewカメラ自身なので、
             // 全頂点は視線上を滑るだけで透視投影後の位置が変わらず、Standard と Radial は
             // 同一ピクセルに落ちるため比較の意味がありません。後者はオーバーレイ非表示＝
             // Unity標準描画という仕様（RadialGlobalEditorDriver.ResolveDriver参照）に、
             // 比較表示（実物の隠蔽・プロキシ描画）も揃えるためです。
-            if (!state.UseGameCameraAsWarpCenter || state.OverlayHidden)
+            if (!state.IsRadialSceneViewActive || state.ExploreFromSceneView)
             {
                 // 自己中心のRadial表示では比較用ハイライトを一切描きません。比較表示から
                 // 切り替えた直後に選択集合だけが残ると、選択解除後にも輪郭が残ったように
@@ -947,14 +947,13 @@ namespace Omni.Logical
         {
             if (EditorApplication.isPlaying ||
                 sceneView == null || sceneView.camera == null || state == null ||
-                state.UseGameCameraAsWarpCenter ||
-                state.SceneViewMode != SceneViewWarpMode.Radial ||
+                !state.IsSelfCenteredRadialSceneViewActive ||
                 !SelectionHasOwner())
             {
                 return;
             }
 
-            RadialCamera anchor = RadialGlobalEditorAnchor.Current;
+            RadialCamera anchor = RadialGlobalEditorAnchor.Get(sceneView.camera);
             if (anchor == null)
             {
                 return;
@@ -1479,7 +1478,8 @@ namespace Omni.Logical
                 return PanelPickingRoute.None;
             }
 
-            if (IsComparisonPanelPickingModeForTesting(
+            if (state.IsRadialSceneViewActive && !state.ExploreFromSceneView &&
+                IsComparisonPanelPickingModeForTesting(
                     hasSceneCamera: true,
                     isPlaying: EditorApplication.isPlaying,
                     overlayHidden: state.OverlayHidden,
@@ -1491,8 +1491,7 @@ namespace Omni.Logical
             }
 
             if (!sceneView.camera.orthographic &&
-                !state.UseGameCameraAsWarpCenter &&
-                state.SceneViewMode == SceneViewWarpMode.Radial)
+                state.IsSelfCenteredRadialSceneViewActive)
             {
                 return PanelPickingRoute.SelfCentered;
             }
@@ -3250,9 +3249,7 @@ namespace Omni.Logical
                 : Omni.Logical.SceneViewRenderContext.None;
             // OverlayHiddenを最優先で見ます。RadialGlobalEditorDriver.ResolveDriverと同じ
             // ゲートで、非表示中は画面がUnity標準描画のためGPU Radialピッキングを試みません。
-            bool radialVisible = state != null && !state.OverlayHidden &&
-                (state.UseGameCameraAsWarpCenter ||
-                 state.SceneViewMode == SceneViewWarpMode.Radial) &&
+            bool radialVisible = state != null && state.IsRadialSceneViewActive &&
                 state.RadialDisplayMode != OmniMeshDisplayMode.None;
             GameObject gpuHit = null;
             OmniSelfCenteredRadialGpuPicker.PickStatus status =
@@ -3588,9 +3585,7 @@ namespace Omni.Logical
 
             // OverlayHiddenを最優先で見ます。RadialGlobalEditorDriver.ResolveDriverと同じ
             // ゲートで、非表示中は画面がUnity標準描画のためGPU Radialピッキングを試みません。
-            bool radialVisible = state != null && !state.OverlayHidden &&
-                (state.UseGameCameraAsWarpCenter ||
-                 state.SceneViewMode == SceneViewWarpMode.Radial) &&
+            bool radialVisible = state != null && state.IsRadialSceneViewActive &&
                 state.RadialDisplayMode != OmniMeshDisplayMode.None;
             if (radialVisible && sceneView != null && sceneView.camera != null)
             {

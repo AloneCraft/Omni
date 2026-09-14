@@ -84,10 +84,8 @@ namespace Omni.Editor.Viewport
             }
             // OverlayHiddenを最優先で見ます。RadialGlobalEditorDriver.ResolveDriverと同じ
             // ゲートで、非表示中は画面がUnity標準描画のため輪郭も未ワープ座標で描きます。
-            bool radial = !state.OverlayHidden &&
-                (state.UseGameCameraAsWarpCenter ||
-                 state.SceneViewMode == SceneViewWarpMode.Radial);
-            if (state.UseGameCameraAsWarpCenter)
+            bool radial = state.IsRadialSceneViewActive;
+            if (radial && !state.ExploreFromSceneView)
             {
                 // 比較表示の通常輪郭は比較レンダラーが描きます。ただし20,000頂点超は
                 // そのCPU頂点予算から除外されるため、Radial Shading側だけここで簡略化して補います。
@@ -624,7 +622,7 @@ namespace Omni.Editor.Viewport
 
             Omni.Logical.SceneViewRenderContext context =
                 Omni.Logical.SceneViewViewportController.GetLastRenderedContext(sceneView.camera);
-            if (state != null && state.UseGameCameraAsWarpCenter)
+            if (state != null && !state.ExploreFromSceneView)
             {
                 // 基準カメラ圧縮では、物理Scene View座標ではなく、表示時と同じ基準カメラの
                 // 論理ワープ中心を使います。物理座標へフォールバックすると輪郭だけがずれます。

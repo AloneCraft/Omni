@@ -308,7 +308,13 @@ namespace Omni.Editor.Diagnostics
             SceneView.beforeSceneGui += CaptureRawSceneGuiInput;
 
             state.ComparisonMode = false;
-            state.WarpCameraOverride = null;
+            state.WarpCameraOverride = Omni.Logical.ActiveCameraResolver.Resolve();
+            if (state.WarpCameraOverride == null)
+            {
+                Finish(false,
+                    "The fixture has no scene RadialCamera to supply Scene View settings.");
+                return;
+            }
             state.SceneViewMode = SceneViewWarpMode.Radial;
             state.StandardDisplayMode = OmniMeshDisplayMode.None;
             state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
@@ -316,7 +322,10 @@ namespace Omni.Editor.Diagnostics
             state.GridShowPlaneXZ = false;
             state.GridShowPlaneXY = false;
             state.GridShowPlaneYZ = false;
-            OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, false);
+            // Overlay非表示は製品仕様上Unity標準描画へ戻る。診断中は表示したまま
+            // 操作ゲートだけを閉じ、Radial描画とOS入力の所有権を両立する。
+            OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, true);
+            OmniSceneNavigationGestureRouter.CloseNavigatorGateWithoutPersisting(sceneView);
             Omni.Logical.SceneViewViewportController.CameraDistanceSafeCeilingOverrideForTesting =
                 ForcedCameraDistanceCeiling;
             sceneView.in2DMode = false;

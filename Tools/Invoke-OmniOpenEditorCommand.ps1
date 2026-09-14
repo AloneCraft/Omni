@@ -155,10 +155,14 @@ param(
             'exit-playmode',
             'editor-state',
             'save-active-scene-copy',
+            'save-active-scene',
             'acceptance-state',
             'describe-active-scene-bisection',
             'scene-navigation-state',
             'describe-radial-warp-state',
+            'sceneview-radial-explore',
+            'sceneview-radial-observe',
+            'sceneview-radial-clear',
             'grid-submission-state',
             'navigator-overlay-on',
             'navigator-overlay-off',
@@ -611,7 +615,7 @@ Set-Content -LiteralPath $requestPath -Value "$requestId|$Command" -Encoding UTF
 $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
 while ([DateTime]::UtcNow -lt $deadline) {
     if (Test-Path -LiteralPath $responsePath) {
-        $response = Get-Content -Raw -Encoding UTF8 -LiteralPath $responsePath
+        $response = [string](Get-Content -Raw -Encoding UTF8 -LiteralPath $responsePath)
         if ($response.StartsWith("$requestId|")) {
             $lineBreakIndex = $response.IndexOf("`n")
             $statusLine = if ($lineBreakIndex -ge 0) {

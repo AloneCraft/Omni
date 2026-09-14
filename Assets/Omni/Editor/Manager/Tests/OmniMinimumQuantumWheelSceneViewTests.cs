@@ -50,6 +50,7 @@ namespace Omni.Editor.Manager.Tests
             bool previousOrtho = view.orthographic;
             bool previousMaximized = view.maximized;
             bool previousHidden = state.OverlayHidden;
+            Camera previousWarpCamera = state.WarpCameraOverride;
             bool previousObserver = state.UseGameCameraAsWarpCenter;
             bool previousComparison = state.ComparisonMode;
             SceneViewWarpMode previousMode = state.SceneViewMode;
@@ -60,6 +61,7 @@ namespace Omni.Editor.Manager.Tests
             bool hasPreviousEye =
                 Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                     view, out Omni.Logical.Position3 previousEye);
+            Camera temporarySettingsSource = null;
 
             Directory.CreateDirectory(OutputDirectory);
             string csvPath = Path.Combine(OutputDirectory, "wheel-path.csv");
@@ -87,8 +89,9 @@ namespace Omni.Editor.Manager.Tests
                 Tools.current = Tool.None;
                 state.OverlayHidden = false;
                 state.SceneViewMode = SceneViewWarpMode.Radial;
-                state.ComparisonMode = false;
-                state.UseGameCameraAsWarpCenter = false;
+                temporarySettingsSource = CreateMinimumQuantumSettingsSource();
+                state.WarpCameraOverride = temporarySettingsSource;
+                state.ExploreFromSceneView = true;
                 OmniEditorSettings.instance.ApproachStepRatio = 1f / 0.95f;
                 view.orthographic = false;
                 view.LookAtDirect(Vector3.zero, Quaternion.Euler(90f, 0f, 0f), 5f);
@@ -168,6 +171,7 @@ namespace Omni.Editor.Manager.Tests
                 {
                     state = OmniViewStateRegistry.GetOrCreate(view);
                     state.OverlayHidden = previousHidden;
+                    state.WarpCameraOverride = previousWarpCamera;
                     state.UseGameCameraAsWarpCenter = previousObserver;
                     state.ComparisonMode = previousComparison;
                     state.SceneViewMode = previousMode;
@@ -188,6 +192,8 @@ namespace Omni.Editor.Manager.Tests
                 {
                     EditorSceneManager.OpenScene(previousScenePath);
                 }
+                if (temporarySettingsSource != null)
+                    UnityEngine.Object.DestroyImmediate(temporarySettingsSource.gameObject);
             }
         }
 
@@ -223,9 +229,11 @@ namespace Omni.Editor.Manager.Tests
             bool previousNavigatorVisible =
                 OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(view);
             bool previousHidden = state.OverlayHidden;
+            Camera previousWarpCamera = state.WarpCameraOverride;
             bool previousObserver = state.UseGameCameraAsWarpCenter;
             bool previousComparison = state.ComparisonMode;
             SceneViewWarpMode previousMode = state.SceneViewMode;
+            Camera temporarySettingsSource = null;
 
             try
             {
@@ -243,8 +251,9 @@ namespace Omni.Editor.Manager.Tests
                 Tools.current = Tool.None;
                 state.OverlayHidden = false;
                 state.SceneViewMode = SceneViewWarpMode.Radial;
-                state.ComparisonMode = false;
-                state.UseGameCameraAsWarpCenter = false;
+                temporarySettingsSource = CreateMinimumQuantumSettingsSource();
+                state.WarpCameraOverride = temporarySettingsSource;
+                state.ExploreFromSceneView = true;
                 OmniEditorSettings.instance.ApproachStepRatio = 1f / 0.95f;
                 view.orthographic = false;
                 view.LookAtDirect(Vector3.zero, Quaternion.Euler(90f, 0f, 0f), 5f);
@@ -369,6 +378,7 @@ namespace Omni.Editor.Manager.Tests
                 {
                     state = OmniViewStateRegistry.GetOrCreate(view);
                     state.OverlayHidden = previousHidden;
+                    state.WarpCameraOverride = previousWarpCamera;
                     state.UseGameCameraAsWarpCenter = previousObserver;
                     state.ComparisonMode = previousComparison;
                     state.SceneViewMode = previousMode;
@@ -390,6 +400,8 @@ namespace Omni.Editor.Manager.Tests
                 {
                     EditorSceneManager.OpenScene(previousScenePath);
                 }
+                if (temporarySettingsSource != null)
+                    UnityEngine.Object.DestroyImmediate(temporarySettingsSource.gameObject);
             }
         }
 
@@ -563,8 +575,8 @@ namespace Omni.Editor.Manager.Tests
             bool completed = false;
             bool succeeded = false;
             string message = string.Empty;
-            OmniExternalInputBridge.RequestSceneViewCapture(
-                view,
+            view.Focus();
+            OmniSceneViewCapture.Begin(
                 path,
                 (ok, result) =>
                 {
@@ -581,6 +593,17 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(completed, Is.True, "SceneView capture timed out: " + path);
             Assert.That(succeeded, Is.True, message);
             Assert.That(File.Exists(path), Is.True, path);
+        }
+
+        private static Camera CreateMinimumQuantumSettingsSource()
+        {
+            var sourceObject = new GameObject("Minimum Quantum Radial Settings Source");
+            Camera source = sourceObject.AddComponent<Camera>();
+            source.enabled = false;
+            RadialCamera driver = sourceObject.AddComponent<RadialCamera>();
+            driver.nearClip = Omni.Logical.ScalarField.FromString(
+                "2.3283064365386962890625e-10");
+            return source;
         }
 
         private readonly struct Sample

@@ -85,6 +85,58 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void SmoothLinearLog_OriginSlopeIsMOverNaturalLogOfTwo()
+        {
+            const float log2M = 3f;
+            const float viewScale = 8f;
+            var settings = new RadialSettings(
+                RadialMode.SmoothLinearLog, 10f, LinearRadius, log2M);
+            Omni.Logical.Scalar distance = Logical("0.0001");
+
+            Assert.That(settings.TryMapDistance(distance, out float mapped), Is.True);
+            Assert.That(distance.TryToFloat(out float distanceFloat), Is.True);
+
+            float measuredSlope = mapped / distanceFloat;
+            float expectedSlope = viewScale / Mathf.Log(2f);
+            Assert.That(measuredSlope, Is.EqualTo(expectedSlope).Within(expectedSlope * 1.0e-4f));
+        }
+
+        [Test]
+        public void SmoothLinearLog_FixedDistanceMappedRadiusIncreasesWithOctaveStep()
+        {
+            Omni.Logical.Scalar distance = Logical("1000");
+            float previous = float.NegativeInfinity;
+
+            foreach (float octaveStep in new[] { 2f, 20f, 200f, 444f })
+            {
+                var settings = new RadialSettings(
+                    RadialMode.SmoothLinearLog, octaveStep, LinearRadius);
+                Assert.That(settings.TryMapDistance(distance, out float mapped), Is.True);
+                Assert.That(mapped, Is.GreaterThan(previous));
+                previous = mapped;
+            }
+        }
+
+        [Test]
+        public void SmoothLinearLog_ExternalObserverCanLookSmallerWhenOctaveStepIncreases()
+        {
+            // ワープ中心は原点。Scene Viewの目は中心の後方1000、対象は前方10に置く。
+            // 対象半幅1の両端と目を製品APIで写像し、透視投影前の幅/深度比を比較する。
+            Omni.Logical.Vector3 eye = LogicalVector(0, 0, -1000);
+            Omni.Logical.Vector3 left = LogicalVector(-1, 0, 10);
+            Omni.Logical.Vector3 right = LogicalVector(1, 0, 10);
+            var smallS = new RadialSettings(
+                RadialMode.SmoothLinearLog, 2f, LinearRadius);
+            var largeS = new RadialSettings(
+                RadialMode.SmoothLinearLog, 200f, LinearRadius);
+
+            float apparentSmallS = ApparentProjectedWidth(smallS, in eye, in left, in right);
+            float apparentLargeS = ApparentProjectedWidth(largeS, in eye, in left, in right);
+
+            Assert.That(apparentLargeS, Is.LessThan(apparentSmallS));
+        }
+
+        [Test]
         public void TryMap_MaxMagnitude_ProducesFiniteDrawValue()
         {
             RadialSettings settings = Make(
@@ -258,6 +310,28 @@ namespace Omni.Editor.Manager.Tests
                 : RadialSettings.DefaultRadialScale;
             return new RadialSettings(
                 mode, radialScale, LinearRadius, log2ViewScale);
+        }
+
+        private static float ApparentProjectedWidth(
+            in RadialSettings settings,
+            in Omni.Logical.Vector3 eye,
+            in Omni.Logical.Vector3 left,
+            in Omni.Logical.Vector3 right)
+        {
+            Assert.That(settings.TryMap(eye, out float3 mappedEye), Is.True);
+            Assert.That(settings.TryMap(left, out float3 mappedLeft), Is.True);
+            Assert.That(settings.TryMap(right, out float3 mappedRight), Is.True);
+            float depth = ((mappedLeft.z + mappedRight.z) * 0.5f) - mappedEye.z;
+            Assert.That(depth, Is.GreaterThan(0f));
+            return Mathf.Abs(mappedRight.x - mappedLeft.x) / depth;
+        }
+
+        private static Omni.Logical.Vector3 LogicalVector(int x, int y, int z)
+        {
+            return new Omni.Logical.Vector3(
+                Logical(x.ToString()),
+                Logical(y.ToString()),
+                Logical(z.ToString()));
         }
 
         private static Omni.Logical.Scalar Logical(string text)

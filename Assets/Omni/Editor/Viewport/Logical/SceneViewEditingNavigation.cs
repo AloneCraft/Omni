@@ -236,7 +236,10 @@ namespace Omni.Logical
             CaptureEditingProjectionBasis(view, state);
             view.LookAt(global::UnityEngine.Vector3.zero, rotation, size, view.orthographic, true);
             view.camera.orthographic = view.orthographic;
-            if (!TryMoveCamera(view, eye, rotation, OmniViewStateRegistry.GetOrCreate(view).ComparisonMode)) return false;
+            OmniViewState omniState = OmniViewStateRegistry.GetOrCreate(view);
+            bool preferObserverWarped =
+                omniState.IsRadialSceneViewActive && !omniState.ExploreFromSceneView;
+            if (!TryMoveCamera(view, eye, rotation, preferObserverWarped)) return false;
             OrthoSceneViewDriver.NotifyNavigationZoom(view, OmniViewStateRegistry.GetOrCreate(view));
             state.FocusPivot = focus;
             UpdateAutomaticNear(view);

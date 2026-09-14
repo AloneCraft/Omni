@@ -303,6 +303,12 @@ namespace Omni.Logical
         /// <summary>Unity標準のFrame SelectedがFを消費する前に論理Fを確定します。</summary>
         private static void OnBeforeSceneGui(SceneView sceneView)
         {
+            OmniViewState viewState =
+                sceneView != null ? OmniViewStateRegistry.GetOrCreate(sceneView) : null;
+            // 基準カメラ喪失時は別カメラを自動採用せず、このGUIイベントの
+            // すべての処理に先立って未選択へ状態を収束させる。
+            // 描画側はこの前のフレームから既にUnity標準表示へ即時退避している。
+            WarpCameraSelection.NormalizeInvalidReference(viewState);
             SynchronizeNativeEditingProjection(sceneView);
             Event current = Event.current;
             RecordFocusKeyDiagnostic("beforeSceneGui", sceneView, current);
@@ -345,7 +351,6 @@ namespace Omni.Logical
             // 姿勢の確定・適用はduringSceneGui側で行い、ここではイベントを消費しません。
             if (sceneView != null)
             {
-                var viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
                 OmniSpaceLookDriver.ObserveBeforeSceneGui(sceneView, viewState);
                 bool handled = OmniSceneNavigationGestureRouter.TryHandleSceneGui(
                     sceneView, viewState, capturePanOnly: true);
@@ -454,7 +459,9 @@ namespace Omni.Logical
                 presentationResidual = state.OrbitPresentationResidual;
             }
             var context = new Omni.Logical.SceneViewRenderContext(
-                renderPivot,sceneView.pivot,viewState.ComparisonMode,renderEye,presentationResidual);
+                renderPivot,sceneView.pivot,
+                viewState.IsRadialSceneViewActive && !viewState.ExploreFromSceneView,
+                renderEye,presentationResidual);
             state.LastRenderedContext = context;
             return context;
         }
@@ -729,8 +736,8 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// Omniオーバーレイの表示状態を切り替えます。非表示へ切り替えるときはヨーだけを残して
-        /// Scene Viewを水平化し、論理視点と<c>cameraDistance</c>を変えずに物理状態を再構築します。
+        /// Omniオーバーレイの表示状態を切り替えます。論理視点、姿勢、
+        /// <c>cameraDistance</c>を変えずに物理状態を再構築します。
         /// </summary>
         /// <param name='sceneView'>表示状態を切り替えるScene View。</param>
         /// <param name='hidden'>
@@ -770,8 +777,8 @@ namespace Omni.Logical
             }
 
             // 非表示へ切り替える前に、Radial proxyではなく固定小数点の正本から論理eyeを確保します。
-            // 回転だけを先に変更するとcameraDistance分だけeyeが公転するため、新しい水平回転に
-            // 対応するLogicalPivotも同時に組み直します。
+            // 回転とpivotを別々に反映するとcameraDistance分だけeyeが公転するため、現在の
+            // 観察姿勢に対応するLogicalPivotも同時に組み直します。
             global::UnityEngine.Quaternion hiddenRotation = sceneView.rotation;
             Omni.Logical.Position3 hiddenPivot = state.Pivot;
             if (hidden)
@@ -781,7 +788,6 @@ namespace Omni.Logical
                     return false;
                 }
 
-                hiddenRotation = ResolveOverlayHiddenRotation(sceneView.rotation);
                 global::UnityEngine.Vector3 hiddenPivotOffset = SceneViewCameraSyncMath.ComputePivotOffset(
                     hiddenRotation, sceneView.cameraDistance);
                 if (!IsFinite(hiddenPivotOffset) ||
@@ -831,32 +837,6 @@ namespace Omni.Logical
             sceneView.Repaint();
             return true;
         }
-
-        /// <summary>
-        /// Unity標準表示へ戻すときの水平姿勢を作ります。通常は前方向のヨーを維持し、真上・真下を
-        /// 向いていて前方向を水平面へ射影できない場合は右方向からヨーを復元します。
-        /// </summary>
-        private static global::UnityEngine.Quaternion ResolveOverlayHiddenRotation(global::UnityEngine.Quaternion rotation)
-        {
-            const float minimumHorizontalMagnitudeSquared = 1.0e-8f;
-            global::UnityEngine.Vector3 horizontalForward = global::UnityEngine.Vector3.ProjectOnPlane(
-                rotation * global::UnityEngine.Vector3.forward, global::UnityEngine.Vector3.up);
-            if (horizontalForward.sqrMagnitude < minimumHorizontalMagnitudeSquared)
-            {
-                global::UnityEngine.Vector3 horizontalRight = global::UnityEngine.Vector3.ProjectOnPlane(
-                    rotation * global::UnityEngine.Vector3.right, global::UnityEngine.Vector3.up);
-                horizontalForward = horizontalRight.sqrMagnitude >=
-                    minimumHorizontalMagnitudeSquared
-                    ? global::UnityEngine.Vector3.Cross(horizontalRight.normalized, global::UnityEngine.Vector3.up)
-                    : global::UnityEngine.Vector3.forward;
-            }
-
-            return global::UnityEngine.Quaternion.LookRotation(horizontalForward.normalized, global::UnityEngine.Vector3.up);
-        }
-
-        /// <summary>オーバーレイ非表示時の水平姿勢計算をEditModeテストへ公開します。</summary>
-        internal static global::UnityEngine.Quaternion ResolveOverlayHiddenRotationForTesting(global::UnityEngine.Quaternion rotation) =>
-            ResolveOverlayHiddenRotation(rotation);
 
         /// <summary>
         /// <see cref="OmniEditorSettings.LogViewportReconstruction"/>用の診断ログです。
@@ -1106,8 +1086,7 @@ namespace Omni.Logical
         private static bool UsesOrbitPresentation(SceneView view) =>
             view?.camera != null && !view.orthographic && !view.camera.orthographic &&
             UsesVirtualViewport(view) &&
-            OmniViewStateRegistry.GetOrCreate(view).IsSelfCenteredRadialSceneViewActive &&
-            Omni.Logical.WarpCameraSelection.Resolve(OmniViewStateRegistry.GetOrCreate(view)) == null;
+            OmniViewStateRegistry.GetOrCreate(view).IsSelfCenteredRadialSceneViewActive;
 
         private static bool HasValidOrbitPresentation(SceneView view, ViewportState state)
         {
@@ -1440,10 +1419,12 @@ namespace Omni.Logical
             }
 
             Camera reference = Omni.Logical.WarpCameraSelection.Resolve(viewState);
-            global::UnityEngine.Vector3 warpCenter = reference != null
+            RadialCamera sceneViewAnchor = RadialGlobalEditorAnchor.Get(sceneView.camera);
+            global::UnityEngine.Vector3 warpCenter =
+                reference != null && !viewState.ExploreFromSceneView
                 ? reference.transform.position
-                : RadialGlobalEditorAnchor.Current != null
-                    ? RadialGlobalEditorAnchor.Current.transform.position
+                : sceneViewAnchor != null
+                    ? sceneViewAnchor.transform.position
                     : sceneView.camera.transform.position;
             physicalPosition = warpCenter + new global::UnityEngine.Vector3(mapped.x, mapped.y, mapped.z);
             return IsFinite(physicalPosition);
@@ -2253,7 +2234,7 @@ namespace Omni.Logical
             // Observer/比較モードは基準カメラのNear/Farを使うため下の同期は行いませんが、
             // Scene View自身のcameraDistanceを青天井にしてよい理由にはなりません。
             bool useVirtualViewport = UsesVirtualViewport(viewState);
-            if (useVirtualViewport && viewState.UseGameCameraAsWarpCenter)
+            if (useVirtualViewport && !viewState.ExploreFromSceneView)
             {
                 ClampCameraDistance(sceneView);
                 return;
@@ -3014,8 +2995,8 @@ namespace Omni.Logical
         /// 対になる式です。
         /// </para>
         /// <para>
-        /// 自己中心モード（基準カメラが選ばれていない）では<see cref="Omni.Logical.WarpCameraSelection.Resolve"/>が
-        /// <c>null</c>を返すため、この関数は即座に<c>false</c>を返し、呼び出し側は既存の
+        /// 探索モードでは設定元カメラが選ばれていても圧縮基準はScene View自身です。
+        /// この関数は観察モードでだけ実カメラを圧縮基準として使い、探索時は既存の
         /// <see cref="TryResolveNativeGizmoPivot"/>経路へフォールスルーします。
         /// </para>
         /// </remarks>
@@ -3024,6 +3005,12 @@ namespace Omni.Logical
             in Omni.Logical.Position3 logicalPivot, global::UnityEngine.Vector3 physicalCameraOffset, out global::UnityEngine.Vector3 unityPivot)
         {
             unityPivot = global::UnityEngine.Vector3.zero;
+            if (viewState == null || !viewState.IsRadialSceneViewActive ||
+                viewState.ExploreFromSceneView)
+            {
+                return false;
+            }
+
             Camera referenceCamera = Omni.Logical.WarpCameraSelection.Resolve(viewState);
             if (referenceCamera == null)
             {
@@ -3101,6 +3088,12 @@ namespace Omni.Logical
             global::UnityEngine.Vector3 physicalPivot, global::UnityEngine.Vector3 physicalCameraOffset, out Omni.Logical.Position3 logicalPivot)
         {
             logicalPivot = Omni.Logical.Position3.Zero;
+            if (viewState == null || !viewState.IsRadialSceneViewActive ||
+                viewState.ExploreFromSceneView)
+            {
+                return false;
+            }
+
             Camera referenceCamera = Omni.Logical.WarpCameraSelection.Resolve(viewState);
             if (referenceCamera == null)
             {
@@ -3165,7 +3158,9 @@ namespace Omni.Logical
         {
             logicalDelta = Omni.Logical.Vector3.Zero;
             rejectionReason = ObserverWarpedDeltaRejectionReason.InvalidInput;
-            if (!IsFinite(lastPhysicalCameraOffset) || !IsFinite(lastPhysicalCameraPosition) ||
+            if (viewState == null || !viewState.IsRadialSceneViewActive ||
+                viewState.ExploreFromSceneView ||
+                !IsFinite(lastPhysicalCameraOffset) || !IsFinite(lastPhysicalCameraPosition) ||
                 !IsFinite(currentPhysicalCameraPosition) || !IsFinite(mappedDelta) ||
                 mappedDelta == global::UnityEngine.Vector3.zero ||
                 !Omni.Logical.WarpCameraSelection.TryResolveEffectiveRadialCenter(
@@ -3854,9 +3849,7 @@ namespace Omni.Logical
 
         private static bool UsesVirtualViewport(OmniViewState viewState)
         {
-            return viewState != null && !viewState.OverlayHidden &&
-                (viewState.ComparisonMode ||
-                 viewState.SceneViewMode == SceneViewWarpMode.Radial) &&
+            return viewState != null && viewState.IsRadialSceneViewActive &&
                 RadialGlobalRenderSystem.SupportsSceneViewViewport();
         }
 

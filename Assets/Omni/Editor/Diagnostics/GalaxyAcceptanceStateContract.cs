@@ -35,6 +35,9 @@ namespace Omni.Editor.Diagnostics
         public bool sceneViewIn2D;
         public bool sceneViewRotationLocked;
         public bool navigatorOverlayVisible;
+        public bool hasSceneViewRadialState;
+        public string sceneViewRadialCameraGlobalObjectId = string.Empty;
+        public bool sceneViewExploreFromSceneView = true;
         public string renderingMode = string.Empty;
         public bool brgEnabled;
         public bool cullingEnabled;

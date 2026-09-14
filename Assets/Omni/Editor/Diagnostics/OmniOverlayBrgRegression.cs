@@ -36,12 +36,9 @@ namespace Omni.Editor.Diagnostics
             }
 
             var state = OmniViewStateRegistry.GetOrCreate(view);
-            if (state.ComparisonMode || state.UseGameCameraAsWarpCenter)
-            {
-                throw new InvalidOperationException("自己中心のScene Viewで実行してください。");
-            }
-
             bool originalVisible = OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(view);
+            Camera originalSource = state.WarpCameraOverride;
+            bool originalExplore = state.ExploreFromSceneView;
             Quaternion originalRotation = view.rotation;
             float originalSize = view.size;
             bool originalOrthographic = view.orthographic;
@@ -80,7 +77,6 @@ namespace Omni.Editor.Diagnostics
             Quaternion expectedDisplayRotation = view.rotation;
             int stage = 0;
             s_Running = true;
-            Next();
 
             void Require(bool condition, string message)
             {
@@ -154,13 +150,9 @@ namespace Omni.Editor.Diagnostics
                                 CheckPosition(expectedEye, eye, names[stage]);
                                 if (!visible)
                                 {
-                                    Vector3 forward = view.rotation * Vector3.forward;
-                                    Vector3 up = view.rotation * Vector3.up;
-                                    Require(Mathf.Abs(forward.y) < 1.0e-5f,
-                                        "標準表示でScene Viewのピッチが残っています。");
-                                    Require(Vector3.Angle(up, Vector3.up) < 0.001f,
-                                        "標準表示でScene Viewのロールが残っています。");
-                                    expectedDisplayRotation = view.rotation;
+                                    Require(Quaternion.Angle(
+                                            view.rotation, expectedDisplayRotation) < 0.001f,
+                                        "標準表示への退避でScene Viewの観察姿勢が変化しました。");
                                 }
                                 else if (stage == 3 || stage == 6)
                                 {
@@ -204,6 +196,16 @@ namespace Omni.Editor.Diagnostics
                 }
             }
 
+            if (gameCamera == null)
+            {
+                s_Running = false;
+                throw new InvalidOperationException(
+                    "Scene Viewの設定元に使えるRadialCameraがシーン内にありません。");
+            }
+            state.WarpCameraOverride = gameCamera;
+            state.ExploreFromSceneView = true;
+            Next();
+
             string DescribeViewport()
             {
                 return $"eye={expectedEye.Value}; pivot={view.pivot}; " +
@@ -215,6 +217,8 @@ namespace Omni.Editor.Diagnostics
                 try
                 {
                     SetBackend(originalMode);
+                    state.WarpCameraOverride = originalSource;
+                    state.ExploreFromSceneView = originalExplore;
                     state.SceneViewMode = originalSceneMode;
                     OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, originalVisible);
                     view.orthographic = originalOrthographic;
@@ -239,7 +243,7 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
-        /// LogicalOriginalTransformの比較モードを一時的に有効化し、BRG所有対象の比較描画を
+        /// LogicalOriginalTransformの観察モードを一時的に有効化し、BRG所有対象の比較描画を
         /// 実Scene ViewのRepaintとGPUキャプチャで検証します。完了時は表示設定とbackendを戻します。
         /// </summary>
         public static void BeginComparisonDisplay(Action<bool, string> completion)
@@ -253,7 +257,8 @@ namespace Omni.Editor.Diagnostics
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
             bool originalOverlayHidden = state.OverlayHidden;
-            bool originalComparisonMode = state.ComparisonMode;
+            Camera originalSource = state.WarpCameraOverride;
+            bool originalExplore = state.ExploreFromSceneView;
             OmniMeshDisplayMode originalStandard = state.StandardDisplayMode;
             OmniMeshDisplayMode originalRadial = state.RadialDisplayMode;
             bool originalConnections = state.ConnectionWireEnabled;
@@ -266,7 +271,8 @@ namespace Omni.Editor.Diagnostics
             void Restore()
             {
                 state.OverlayHidden = originalOverlayHidden;
-                state.ComparisonMode = originalComparisonMode;
+                state.WarpCameraOverride = originalSource;
+                state.ExploreFromSceneView = originalExplore;
                 state.StandardDisplayMode = originalStandard;
                 state.RadialDisplayMode = originalRadial;
                 state.ConnectionWireEnabled = originalConnections;
@@ -286,8 +292,15 @@ namespace Omni.Editor.Diagnostics
                 RadialSceneBatchRendererService.SetMode(
                     RadialSceneBatchBackendMode.BatchRendererGroup);
                 RadialSceneBatchRendererService.ProcessPendingChanges();
+                Camera source = Omni.Logical.ActiveCameraResolver.Resolve();
+                if (!Omni.Logical.WarpCameraSelection.IsSelectableWarpCamera(source))
+                {
+                    throw new InvalidOperationException(
+                        "観察モードの設定元に使えるRadialCameraがシーン内にありません。");
+                }
+                state.WarpCameraOverride = source;
+                state.ExploreFromSceneView = false;
                 state.OverlayHidden = false;
-                state.ComparisonMode = true;
                 state.StandardDisplayMode = OmniMeshDisplayMode.Shading;
                 state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
                 state.ConnectionWireEnabled = true;

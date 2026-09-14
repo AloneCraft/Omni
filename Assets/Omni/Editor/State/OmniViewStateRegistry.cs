@@ -46,7 +46,7 @@ namespace Omni.Editor.State
                 return existing.State;
             }
 
-            var state = new OmniViewState();
+            var state = new OmniViewState(owner);
             States[ownerId] = new Entry(owner, state);
             return state;
         }

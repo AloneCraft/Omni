@@ -16,6 +16,7 @@ namespace Omni.Editor.Manager.Tests
     {
         private SceneView view;
         private GameObject sphere;
+        private GameObject settingsSource;
         private Material material;
         private Object[] selection;
         private RenderTexture canvas;
@@ -30,11 +31,16 @@ namespace Omni.Editor.Manager.Tests
             canvas.Create();
             view.camera.targetTexture = canvas;
             view.LookAtDirect(Vector3.zero, Quaternion.identity, 5f);
+            settingsSource = new GameObject("Orbit Radial Settings Source");
+            Camera settingsCamera = settingsSource.AddComponent<Camera>();
+            settingsCamera.enabled = false;
+            RadialCamera settingsDriver = settingsSource.AddComponent<RadialCamera>();
+            settingsDriver.nearClip = Number(Quantum);
             var state = OmniViewStateRegistry.GetOrCreate(view);
             state.OverlayHidden = false;
             state.SceneViewMode = SceneViewWarpMode.Radial;
-            state.UseGameCameraAsWarpCenter = false;
-            state.ComparisonMode = false;
+            state.WarpCameraOverride = settingsCamera;
+            state.ExploreFromSceneView = true;
             state.NearClip = Number(Quantum);
             sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             material = new Material(Shader.Find("Omni/RadialGlobalLit"));
@@ -57,6 +63,7 @@ namespace Omni.Editor.Manager.Tests
                 Object.DestroyImmediate(view);
             }
             if (sphere != null) Object.DestroyImmediate(sphere);
+            if (settingsSource != null) Object.DestroyImmediate(settingsSource);
             if (material != null) Object.DestroyImmediate(material);
             if (canvas != null) Object.DestroyImmediate(canvas);
             RadialGlobalRenderSystem.MarkDirty();
@@ -221,9 +228,9 @@ namespace Omni.Editor.Manager.Tests
         {
             Prepare(16, 25, out var center, out var eye);
             var state = OmniViewStateRegistry.GetOrCreate(view);
-            state.SceneViewMode = SceneViewWarpMode.Unity;
+            state.OverlayHidden = true;
             Assert.That(Controller.CaptureOrbitPresentation(view, center, eye).Enabled, Is.False);
-            state.SceneViewMode = SceneViewWarpMode.Radial;
+            state.OverlayHidden = false;
             view.orthographic = true;
             view.camera.orthographic = true;
             Assert.That(Controller.CaptureOrbitPresentation(view, center, eye).Enabled, Is.False);
