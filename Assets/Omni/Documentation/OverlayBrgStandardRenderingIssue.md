@@ -60,7 +60,9 @@ RadialInject.hlsl のBRG経路で、論理変換を使う条件を次の組み�
 
 ### 境界面の深度
 
-RadialBoundaryFace.shader は、vertex shader が SV_POSITION に使用した写像済み camera-relative 座標を fragment shader へ渡す。fragment shader はそれを再写像せず、シーンと同じ深度符号化を持つ _DepthVP へ投影して SV_Depth を生成する。
+RadialBoundaryFace.shader は、CPU写像済みの頂点でラスタ位置を作り、未写像のraw位置を透視補正付きでfragmentへ復元する。fragmentでは `RadialMapRelativeExponent` を画素ごとに再評価する。シーン描画で実際に使われた投影はCamera復元前に同じScene ViewのRepaintへ渡し、境界固有の観察Viewと組み合わせた単一の `_BoundaryVP` をvertexとfragmentの両方で使用する。
+
+`SV_Depth` はシーン深度と同じGPU規約の比較値を出力する。`ZWrite Off` のため境界面自身は深度バッファを更新しない。
 
 これにより見た目と深度が同じ近似三角形を参照し、境界面より手前のピクセルは元色、奥のピクセルは SrcAlpha / OneMinusSrcAlpha の半透明合成になる。境界面と交差するオブジェクトもピクセルごとの深度で部分的に合成される。
 

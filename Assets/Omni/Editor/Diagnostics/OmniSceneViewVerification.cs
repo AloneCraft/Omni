@@ -197,11 +197,58 @@ namespace Omni.Editor.Diagnostics
             RadialWarpSource source = provider != null
                 ? provider(sceneView.camera)
                 : default;
+            Camera selected = Omni.Logical.WarpCameraSelection.Resolve(state);
 
             return $"overlayHidden={(state.OverlayHidden ? 1 : 0)}, " +
-                $"comparisonMode={(state.ComparisonMode ? 1 : 0)}, " +
+                $"exploreFromSceneView={(state.ExploreFromSceneView ? 1 : 0)}, " +
                 $"sceneViewMode={state.SceneViewMode}, " +
-                $"hasDriver={(source.HasDriver ? 1 : 0)}";
+                $"selected={(selected != null ? selected.name : "none")}, " +
+                $"hasDriver={(source.HasDriver ? 1 : 0)}, " +
+                $"selfCentered={(source.IsSelfCentered ? 1 : 0)}";
+        }
+
+        /// <summary>
+        /// 現在のScene Viewへ優先順位先頭のRadialCameraを一時選択し、探索/観察を設定します。
+        /// 受入自動化専用で、呼び出し側はacceptance-stateを使って元状態へ復元します。
+        /// </summary>
+        public static string ConfigureRadialModeForVerification(bool exploreFromSceneView)
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null || sceneView.camera == null)
+            {
+                throw new InvalidOperationException("An active Scene View is required.");
+            }
+
+            var choices = new List<string>();
+            var cameras = new List<Camera>();
+            Omni.Logical.WarpCameraSelection.BuildChoices(choices, cameras);
+            if (cameras.Count < 2 || cameras[1] == null)
+            {
+                throw new InvalidOperationException(
+                    "A selectable RadialCamera is required for Scene View verification.");
+            }
+
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+            state.WarpCameraOverride = cameras[1];
+            state.ExploreFromSceneView = exploreFromSceneView;
+            state.OverlayHidden = false;
+            sceneView.Repaint();
+            return DescribeRadialWarpState();
+        }
+
+        /// <summary>受入検証で一時選択した設定元を解除します。探索/観察状態は保持します。</summary>
+        public static string ClearRadialSourceForVerification()
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null || sceneView.camera == null)
+            {
+                throw new InvalidOperationException("An active Scene View is required.");
+            }
+
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+            state.WarpCameraOverride = null;
+            sceneView.Repaint();
+            return DescribeRadialWarpState();
         }
 
         /// <summary>
@@ -372,10 +419,10 @@ namespace Omni.Editor.Diagnostics
         private static bool s_HasRestoreSize;
 
         /// <summary>
-        /// 境界GPUの1件filterだけはS03を加算ロードし、現在のdirty Sceneを保存・クローズせずに
+        /// 境界GPU検証はS03を加算ロードし、現在のdirty Sceneを保存・クローズせずに
         /// 実行します。完了後は元のactive Sceneへ戻し、このメソッドが開いたS03だけを閉じます。
         /// </summary>
-        private static void RunBoundaryScenarioPreservingActiveScene(
+        private static void RunBoundaryVerificationPreservingActiveScene(
             string scenarioId, Action<bool, string> onComplete)
         {
             const string stagePath =
@@ -424,7 +471,11 @@ namespace Omni.Editor.Diagnostics
                         "Could not activate additively loaded S03_BoundaryComposition.");
                 }
 
-                InteractionStageBoundaryGpu.RunScenario(scenarioId, (success, result) =>
+                Action<Action<bool, string>> run = scenarioId == null
+                    ? InteractionStageBoundaryGpu.Run
+                    : completion =>
+                        InteractionStageBoundaryGpu.RunScenario(scenarioId, completion);
+                run((success, result) =>
                 {
                     var message = new StringBuilder(result ?? string.Empty);
                     RestoreStage(ref success, message);
@@ -485,7 +536,7 @@ namespace Omni.Editor.Diagnostics
             if (string.Equals(
                     scenario, nameof(InteractionStageBoundaryGpu), StringComparison.Ordinal))
             {
-                InteractionStageBoundaryGpu.Run(onComplete);
+                RunBoundaryVerificationPreservingActiveScene(null, onComplete);
                 return;
             }
 
@@ -504,7 +555,7 @@ namespace Omni.Editor.Diagnostics
             if (scenario != null &&
                 scenario.StartsWith(boundaryScenarioPrefix, StringComparison.Ordinal))
             {
-                RunBoundaryScenarioPreservingActiveScene(
+                RunBoundaryVerificationPreservingActiveScene(
                     scenario.Substring(boundaryScenarioPrefix.Length), onComplete);
                 return;
             }

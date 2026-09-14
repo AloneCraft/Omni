@@ -52,6 +52,7 @@ namespace Omni.Editor.Manager.Tests
         [SetUp]
         public void SetUp()
         {
+            OmniEditorSpatialBoundary.ClearEffectiveProjectionFrames();
             var probe = new OmniViewState();
             m_OriginalGridXAxisColor = probe.GridXAxisColor;
             m_OriginalGridYAxisColor = probe.GridYAxisColor;
@@ -65,6 +66,7 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
+            OmniEditorSpatialBoundary.ClearEffectiveProjectionFrames();
             var probe = new OmniViewState();
             probe.GridXAxisColor = m_OriginalGridXAxisColor;
             probe.GridYAxisColor = m_OriginalGridYAxisColor;
@@ -140,7 +142,7 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains(
                 "float3 mappedRelative = input.positionOS.xyz - _WarpCamPos.xyz;", source);
             StringAssert.Contains(
-                "output.positionCS = ProjectBoundaryCameraRelative(mappedRelative, _ClipVP);",
+                "output.positionCS = ProjectBoundaryCameraRelative(mappedRelative, _BoundaryVP);",
                 source);
             StringAssert.Contains(
                 "output.rawRelative = float4(rawRelative * weight, weight);", source);
@@ -149,7 +151,9 @@ namespace Omni.Editor.Manager.Tests
                 source);
             StringAssert.Contains("RadialMapRelativeExponent(raw, 0.0f,", source);
             StringAssert.Contains(
-                "ProjectBoundaryCameraRelative(mapped, _DepthVP)", source);
+                "ProjectBoundaryCameraRelative(mapped, _BoundaryVP)", source);
+            StringAssert.DoesNotContain("_DepthVP", source);
+            StringAssert.DoesNotContain("_ClipVP", source);
             StringAssert.DoesNotContain("MapBoundaryCameraRelative(", source);
             StringAssert.DoesNotContain("logicalPositionOS", source);
             StringAssert.DoesNotContain("RadialWarp(", source);
@@ -164,6 +168,71 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("ZTest LEqual", source);
             StringAssert.Contains("Blend SrcAlpha OneMinusSrcAlpha", source);
             StringAssert.Contains("SV_Depth", source);
+        }
+
+        [Test]
+        public void EffectiveProjectionFrame_IsSeparatedBySceneViewAndConsumedOnce()
+        {
+            var first = ScriptableObject.CreateInstance<SceneView>();
+            var second = ScriptableObject.CreateInstance<SceneView>();
+            var third = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                Matrix4x4 firstProjection = Matrix4x4.Perspective(
+                    41.0f, 1.2f, 0.2f, 21000.0f);
+                Matrix4x4 secondProjection = Matrix4x4.Perspective(
+                    67.0f, 1.6f, 0.4f, 48000.0f);
+                Matrix4x4 thirdProjection = Matrix4x4.Perspective(
+                    53.0f, 1.4f, 0.3f, 33000.0f);
+
+                OmniEditorSpatialBoundary.BeginEffectiveProjectionFrameForTesting(first);
+                OmniEditorSpatialBoundary.BeginEffectiveProjectionFrameForTesting(second);
+                OmniEditorSpatialBoundary.BeginEffectiveProjectionFrameForTesting(third);
+                OmniEditorSpatialBoundary.RecordEffectiveProjection(
+                    second.camera, secondProjection, 0.4f, 48000.0f);
+                OmniEditorSpatialBoundary.RecordEffectiveProjection(
+                    first.camera, firstProjection, 0.2f, 21000.0f);
+                OmniEditorSpatialBoundary.RecordEffectiveProjection(
+                    third.camera, thirdProjection, 0.3f, 33000.0f);
+
+                Assert.That(OmniEditorSpatialBoundary.TryGetEffectiveProjectionForTesting(
+                    first, out OmniEditorSpatialBoundary.EffectiveProjectionSnapshot firstState),
+                    Is.True);
+                Assert.That(firstState.Projection, Is.EqualTo(firstProjection));
+                Assert.That(firstState.NearClipPlane, Is.EqualTo(0.2f));
+                Assert.That(firstState.FarClipPlane, Is.EqualTo(21000.0f));
+                Assert.That(OmniEditorSpatialBoundary.TryGetEffectiveProjectionForTesting(
+                    second, out OmniEditorSpatialBoundary.EffectiveProjectionSnapshot secondState),
+                    Is.True);
+                Assert.That(secondState.Projection, Is.EqualTo(secondProjection));
+                Assert.That(secondState.NearClipPlane, Is.EqualTo(0.4f));
+                Assert.That(secondState.FarClipPlane, Is.EqualTo(48000.0f));
+                Assert.That(OmniEditorSpatialBoundary.TryGetEffectiveProjectionForTesting(
+                    third, out OmniEditorSpatialBoundary.EffectiveProjectionSnapshot thirdState),
+                    Is.True);
+                Assert.That(thirdState.Projection, Is.EqualTo(thirdProjection));
+                Assert.That(thirdState.FarClipPlane, Is.EqualTo(33000.0f));
+
+                OmniEditorSpatialBoundary.ConsumeEffectiveProjectionFrameForTesting(first);
+                Assert.That(OmniEditorSpatialBoundary.TryGetEffectiveProjectionForTesting(
+                    first, out _), Is.False);
+                Assert.That(OmniEditorSpatialBoundary.TryGetEffectiveProjectionForTesting(
+                    second, out _), Is.True,
+                    "一つのScene Viewの消費で別Viewの投影を破棄してはいけません");
+                Assert.That(OmniEditorSpatialBoundary.TryGetEffectiveProjectionForTesting(
+                    third, out _), Is.True);
+
+                OmniEditorSpatialBoundary.BeginEffectiveProjectionFrameForTesting(second);
+                Assert.That(OmniEditorSpatialBoundary.TryGetEffectiveProjectionForTesting(
+                    second, out _), Is.False,
+                    "次のRepaint開始後に前回の確定投影を再利用してはいけません");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(first);
+                UnityEngine.Object.DestroyImmediate(second);
+                UnityEngine.Object.DestroyImmediate(third);
+            }
         }
 
         [Test]
@@ -419,27 +488,46 @@ namespace Omni.Editor.Manager.Tests
         /// 確認します。
         /// </summary>
         [Test]
-        public void ResolveEffectiveMode_OverlayHiddenUsesUnityMode()
+        public void ResolveEffectiveMode_OnlyHiddenOrMissingSourceUsesUnityMode()
         {
-            var state = new OmniViewState
+            var sourceObject = new GameObject("Boundary Mode Radial Source");
+            try
             {
-                SceneViewMode = SceneViewWarpMode.Radial,
-                OverlayHidden = true,
-            };
+                Camera source = sourceObject.AddComponent<Camera>();
+                source.enabled = false;
+                sourceObject.AddComponent<RadialCamera>();
+                var state = new OmniViewState
+                {
+                    SceneViewMode = SceneViewWarpMode.Radial,
+                    WarpCameraOverride = source,
+                    ExploreFromSceneView = true,
+                    OverlayHidden = true,
+                };
 
-            Assert.That(
-                OmniEditorSpatialBoundary.ResolveEffectiveModeForTesting(state),
-                Is.EqualTo(SceneViewWarpMode.Unity));
+                Assert.That(
+                    OmniEditorSpatialBoundary.ResolveEffectiveModeForTesting(state),
+                    Is.EqualTo(SceneViewWarpMode.Unity));
 
-            state.OverlayHidden = false;
-            Assert.That(
-                OmniEditorSpatialBoundary.ResolveEffectiveModeForTesting(state),
-                Is.EqualTo(SceneViewWarpMode.Radial));
+                state.OverlayHidden = false;
+                Assert.That(
+                    OmniEditorSpatialBoundary.ResolveEffectiveModeForTesting(state),
+                    Is.EqualTo(SceneViewWarpMode.Radial));
 
-            state.ComparisonMode = true;
-            Assert.That(
-                OmniEditorSpatialBoundary.ResolveEffectiveModeForTesting(state),
-                Is.EqualTo(SceneViewWarpMode.Unity));
+                state.ExploreFromSceneView = false;
+                Assert.That(
+                    OmniEditorSpatialBoundary.ResolveEffectiveModeForTesting(state),
+                    Is.EqualTo(SceneViewWarpMode.Radial),
+                    "探索OFFも圧縮を維持するため、境界表示はRadialのままである必要があります。");
+
+                state.WarpCameraOverride = null;
+                Assert.That(
+                    OmniEditorSpatialBoundary.ResolveEffectiveModeForTesting(state),
+                    Is.EqualTo(SceneViewWarpMode.Unity));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sourceObject);
+            }
         }
 
         [Test]
@@ -1481,39 +1569,102 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ResolveTrueGridCameraPosition()
+        public void BoundaryCameraFrame_SeparatesCompressionCenterFromObserverEye()
         {
-            var sceneView = ScriptableObject.CreateInstance<SceneView>();
+            var cameraObject = new GameObject("Boundary Observer Frame Test Camera");
             try
             {
-                Omni.Logical.Scalar x = Scalar("179119");
-                Omni.Logical.Scalar y = Scalar("-205335");
-                Omni.Logical.Scalar z = Scalar("720514");
-                var far = new Omni.Logical.Position3(new Omni.Logical.Vector3(x, y, z));
+                Camera camera = cameraObject.AddComponent<Camera>();
+                var center = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                    Scalar("100"), Scalar("200"), Scalar("300")));
+                var observer = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                    Scalar("100"), Scalar("200"), Scalar("10300")));
+                var curve = new RadialSettings(
+                    RadialMode.ThresholdLinearLog, 10.0f, 10.0f);
 
                 Assert.That(
-                    OmniEditorSpatialBoundary.ResolveTrueGridCameraPosition(
-                        null, true, in far, out Omni.Logical.Position3 radialResult),
+                    OmniEditorSpatialBoundary.TryResolveBoundaryCameraFrame(
+                        camera, true, in center, in observer, in curve,
+                        out Vector3 warpCenter, out Vector3 observerPosition),
                     Is.True);
-                Assert.That(radialResult.Value.X, Is.EqualTo(x));
-                Assert.That(radialResult.Value.Y, Is.EqualTo(y));
-                Assert.That(radialResult.Value.Z, Is.EqualTo(z));
+                Assert.That(warpCenter, Is.EqualTo(new Vector3(100f, 200f, 300f)));
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(
+                        observer, center, out Omni.Logical.Vector3 eyeRelative),
+                    Is.True);
+                Assert.That(curve.TryMap(eyeRelative, out float3 mappedEye), Is.True);
+                Assert.That(
+                    observerPosition,
+                    Is.EqualTo(warpCenter + new Vector3(
+                        mappedEye.x, mappedEye.y, mappedEye.z)));
+                Assert.That(observerPosition, Is.Not.EqualTo(warpCenter),
+                    "観察モードのview行列を圧縮中心Rへ固定してはいけません。");
 
                 Assert.That(
-                    OmniEditorSpatialBoundary.ResolveTrueGridCameraPosition(
-                        sceneView, false, in Omni.Logical.Position3.Zero, out Omni.Logical.Position3 unityResult),
+                    OmniEditorSpatialBoundary.TryResolveBoundaryCameraFrame(
+                        camera, true, in center, in center, in curve,
+                        out Vector3 exploreCenter, out Vector3 exploreObserver),
                     Is.True);
-                Assert.That(
-                    OmniEditorSpatialBoundary.TryResolveGridCameraPosition(
-                        sceneView, out Omni.Logical.Position3 expected),
-                    Is.True);
-                Assert.That(unityResult, Is.EqualTo(expected));
+                Assert.That(exploreObserver, Is.EqualTo(exploreCenter),
+                    "探索モードでは圧縮中心と観察eyeが一致します。");
             }
             finally
             {
+                UnityEngine.Object.DestroyImmediate(cameraObject);
+            }
+        }
+
+        [Test]
+        public void RadialGridObservationPosition_UsesSceneViewEyeInsteadOfCompressionCenter()
+        {
+            var sceneView = ScriptableObject.CreateInstance<SceneView>();
+            var sourceObject = new GameObject("Grid Observation Source Camera");
+            try
+            {
+                Camera source = sourceObject.AddComponent<Camera>();
+                sourceObject.AddComponent<RadialCamera>();
+
+                OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+                state.SceneViewMode = SceneViewWarpMode.Radial;
+                state.WarpCameraOverride = source;
+                state.ExploreFromSceneView = false;
+                Omni.Logical.SceneViewViewportController.ResolveRenderContext(sceneView.camera);
+
+                var compressionCenter = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                    Scalar("6336000"), Scalar("98000"), Scalar("89000")));
+                var observerEye = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                    Scalar("11.31"), Scalar("-8.72"), Scalar("1.87")));
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        sceneView, in observerEye, Quaternion.Euler(357.2f, 196.2f, 1.7f)),
+                    Is.True);
+
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryResolveGridObservationPosition(
+                        sceneView, true, out Omni.Logical.Position3 beforeRotation),
+                    Is.True);
+                Assert.That(beforeRotation, Is.EqualTo(observerEye),
+                    "観察モードのグリッド投影位置へ圧縮中心Rを流用してはいけません。");
+
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        sceneView, in observerEye, Quaternion.Euler(12f, 245f, 23f)),
+                    Is.True);
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryResolveGridObservationPosition(
+                        sceneView, true, out Omni.Logical.Position3 afterRotation),
+                    Is.True);
+                Assert.That(afterRotation, Is.EqualTo(observerEye),
+                    "RMB回転だけでXYZ軸の投影基準位置が変化してはいけません。");
+                Assert.That(afterRotation, Is.Not.EqualTo(compressionCenter));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sourceObject);
                 UnityEngine.Object.DestroyImmediate(sceneView);
             }
         }
+
         [Test]
         public void WarpBoundaryCorner()
         {

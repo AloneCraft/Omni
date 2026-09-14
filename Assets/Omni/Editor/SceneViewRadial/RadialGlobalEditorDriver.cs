@@ -11,8 +11,9 @@ namespace Omni.Editor.SceneViewRadial
     /// <summary>
     /// Scene View 描画時のワープ元を <see cref="RadialGlobalRenderSystem"/> へ供給します。
     /// <para>
-    /// 基準カメラが選ばれていればその RadialCamera を返し、
-    /// 選ばれていなければ SceneView カメラ自身に追従する隠しアンカーを返します。
+    /// 選択したRadialCameraから設定を毎描画で読みます。探索時はScene Viewごとの
+    /// 隠しアンカーをワープ中心にし、観察時は選択した実カメラをワープ中心にします。
+    /// 設定元が未選択または失効している場合はUnity標準描画へ戻します。
     /// </para>
     /// </summary>
     [InitializeOnLoad]
@@ -25,6 +26,8 @@ namespace Omni.Editor.SceneViewRadial
                 Omni.Logical.SceneViewViewportController.ResolveRenderContext;
             RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
                 OmniEditorSpatialBoundary.ResolveProjectionFarRequirement;
+            RadialGlobalRenderSystem.EffectiveProjectionSink =
+                OmniEditorSpatialBoundary.RecordEffectiveProjection;
         }
 
         private static RadialWarpSource ResolveDriver(Camera camera)
@@ -46,49 +49,43 @@ namespace Omni.Editor.SceneViewRadial
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
             if (state == null) return RadialWarpSource.None;
 
-            // Omniオーバーレイを非表示にした間はUnity標準描画へ戻す。ComparisonMode/
-            // SceneViewModeの設定値そのものは書き換えないため、再表示すると直前の
+            // Omniオーバーレイを非表示にした間はUnity標準描画へ戻す。設定元と探索状態は
+            // 書き換えないため、再表示すると直前の
             // 対数レンダリング設定へそのまま復帰する（OmniSceneOverlay.OnDisplayedChanged参照）。
             if (state.OverlayHidden) return RadialWarpSource.None;
 
-            if (state.ComparisonMode)
+            RadialCamera selectedDriver =
+                Omni.Logical.WarpCameraSelection.ResolveRadialCamera(state);
+            if (selectedDriver == null)
+            {
+                return RadialWarpSource.None;
+            }
+
+            if (!state.ExploreFromSceneView)
             {
                 // 基準カメラの RadialCamera を返します。Scene View比較ではRadial Shadingの
                 // 実物URP Rendererを表示するため、RenderSystem側でObserverカリングをfail-open
                 // にします。シェルカリングは外部Observerと同じ理由でスキップします。
-                Camera warpCam = state.WarpCameraOverride;
-                if (warpCam != null && warpCam.TryGetComponent(out RadialCamera overrideDriver) && overrideDriver.enabled)
-                    return RadialWarpSource.Observer(
-                        overrideDriver,
-                        includeUnwarpedCullingVolume: true);
-
-                // WarpCameraOverride が無効ならランク付けから解決
                 return RadialWarpSource.Observer(
-                    Omni.Logical.WarpCameraSelection.ResolveRadialCamera(state),
+                    selectedDriver,
                     includeUnwarpedCullingVolume: true);
-            }
-
-            // 「シーンビュー(標準)」選択時はワープしない。HasDriver=falseのRadialWarpSource.None
-            // を返すだけで済む（RadialGlobalRenderSystem側の既存の恒等経路が
-            // カリング行列・Far Clip上書きの復元も含めて処理する）。隠しアンカーも
-            // 触らない（不要なため）。
-            if (state.SceneViewMode == SceneViewWarpMode.Unity)
-            {
-                return RadialWarpSource.None;
             }
 
             // SceneView カメラ自身が中心 → 隠しアンカーを追従させる
             // （ワープ中心＝描画中カメラ自身の位置なので、カリング行列の上書きは妥当。
             // ただしシェルカリングは Edit モード限定で、Play 中は Game カメラへ譲る）。
-            // カーブは LogicalWarpCameraSelection.ResolveSceneViewCurve に一元化されている
-            // （グリッド・ステータス表示と同じ判定。以前はここだけ常に既定値を使っていて食い違っていた）。
-            var settings = Omni.Logical.WarpCameraSelection.ResolveSceneViewCurve(state);
-            Omni.Logical.SceneViewViewportController.UpdateAutomaticNear(sceneView);
+            // 設定は選択したRadialCameraから描画のたびに読み、中心だけをScene View自身へ置く。
+            var settings = RadialSettings.FromDriver(selectedDriver);
             RadialCamera anchorDriver = RadialGlobalEditorAnchor.Update(
-                camera.transform.position, Omni.Logical.SceneViewViewportController.RadialFixedCameraNearClip,
-                settings, state.NearClip);
+                camera, camera.transform.position, camera.nearClipPlane, settings);
             return RadialWarpSource.SelfCentered(anchorDriver, allowShellCulling);
         }
+
+        internal static RadialWarpSource ResolveDriverForTesting(Camera camera)
+        {
+            return ResolveDriver(camera);
+        }
+
         /// <summary>
         /// レンダリング中のScene Viewカメラに対応するウィンドウを取得します。
         /// <para>

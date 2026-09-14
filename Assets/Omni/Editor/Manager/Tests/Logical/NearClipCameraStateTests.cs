@@ -35,12 +35,17 @@ namespace Omni.Logical
         private bool m_HasWarpEnabled;
         private System.Func<Camera, RadialWarpSource> m_DriverProvider;
         private System.Func<Camera, Omni.Logical.SceneViewRenderContext> m_ContextProvider;
+        private System.Func<Camera, float> m_AdditionalFarProvider;
+        private System.Action<Camera, Matrix4x4, float, float> m_EffectiveProjectionSink;
 
         [SetUp]
         public void SetUp()
         {
             m_DriverProvider = RadialGlobalRenderSystem.SceneViewDriverProvider;
             m_ContextProvider = RadialGlobalRenderSystem.SceneViewContextProvider;
+            m_AdditionalFarProvider =
+                RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider;
+            m_EffectiveProjectionSink = RadialGlobalRenderSystem.EffectiveProjectionSink;
             m_WarpEnabledSaved = RadialGlobalRenderSystem.WarpEnabled;
             m_HasWarpEnabled = true;
             RadialGlobalRenderSystem.WarpEnabled = true;
@@ -51,6 +56,9 @@ namespace Omni.Logical
         {
             RadialGlobalRenderSystem.SceneViewDriverProvider = m_DriverProvider;
             RadialGlobalRenderSystem.SceneViewContextProvider = m_ContextProvider;
+            RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
+                m_AdditionalFarProvider;
+            RadialGlobalRenderSystem.EffectiveProjectionSink = m_EffectiveProjectionSink;
             RadialGlobalRenderSystem.RestoreAllCameraOverrides();
 
             for (int i = m_CreatedObjects.Count - 1; i >= 0; i--)
@@ -320,6 +328,45 @@ namespace Omni.Logical
             Assert.That(camera.nearClipPlane, Is.EqualTo(standardNear));
             Assert.That(camera.farClipPlane, Is.EqualTo(standardFar));
             Assert.That(camera.projectionMatrix, Is.EqualTo(standardProjection));
+        }
+
+        [Test]
+        public void EndCameraRendering_PublishesAppliedProjectionBeforeRestoringCamera()
+        {
+            RadialCamera driver = CreateDriver(
+                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+            Camera camera = driver.GetComponent<Camera>();
+            Matrix4x4 standardProjection = camera.projectionMatrix;
+            float standardNear = camera.nearClipPlane;
+            float standardFar = camera.farClipPlane;
+
+            RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
+                _ => 5000.0f;
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Matrix4x4 appliedProjection = camera.projectionMatrix;
+            float appliedNear = camera.nearClipPlane;
+            float appliedFar = camera.farClipPlane;
+            Assert.That(appliedFar, Is.GreaterThanOrEqualTo(5000.0f));
+
+            int calls = 0;
+            RadialGlobalRenderSystem.EffectiveProjectionSink =
+                (publishedCamera, projection, nearClip, farClip) =>
+                {
+                    calls++;
+                    Assert.That(publishedCamera, Is.SameAs(camera));
+                    Assert.That(projection, Is.EqualTo(appliedProjection));
+                    Assert.That(nearClip, Is.EqualTo(appliedNear));
+                    Assert.That(farClip, Is.EqualTo(appliedFar));
+                    Assert.That(camera.projectionMatrix, Is.EqualTo(appliedProjection),
+                        "sinkはCamera復元前の確定投影を観測する必要があります");
+                };
+
+            InvokeEndCameraRendering(camera);
+
+            Assert.That(calls, Is.EqualTo(1));
+            Assert.That(camera.projectionMatrix, Is.EqualTo(standardProjection));
+            Assert.That(camera.nearClipPlane, Is.EqualTo(standardNear));
+            Assert.That(camera.farClipPlane, Is.EqualTo(standardFar));
         }
 
         /// <summary>

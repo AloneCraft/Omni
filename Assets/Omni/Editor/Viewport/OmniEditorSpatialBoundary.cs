@@ -138,9 +138,15 @@ namespace Omni.Editor.Viewport
         internal static float BoundaryFaceOpacityForTesting { get; set; } = float.NaN;
         private static readonly int BoundaryColorId = Shader.PropertyToID("_Color");
         private static readonly int BoundaryWarpCamPosId = Shader.PropertyToID("_WarpCamPos");
-        private static readonly int BoundaryDepthVPId = Shader.PropertyToID("_DepthVP");
-        private static readonly int BoundaryClipVPId = Shader.PropertyToID("_ClipVP");
+        private static readonly int BoundaryVPId = Shader.PropertyToID("_BoundaryVP");
         private static readonly Vector3[] BoundaryCornerBuffer = new Vector3[8];
+        // beginCameraRenderingで適用された投影はendCameraRendering内でCameraから復元されるため、
+        // duringSceneGuiからCameraを読み直してもシーン深度と同じ条件を得られません。
+        // Scene Viewごとの一回のRepaintだけに属する値をここで受け渡し、描画後に必ず破棄します。
+        private static readonly Dictionary<EntityId, EffectiveProjectionFrame>
+            EffectiveProjectionFrames = new();
+        private static readonly List<EntityId> DeadEffectiveProjectionFrameIds = new();
+        private static ulong s_EffectiveProjectionRepaintSequence;
         // GPU深度グリッドへ提出する派生Primitiveです。Scene Viewごとにフレームで再構築し、
         // Rendererや前フレームのスクリーン矩形を保持しません。
         private static readonly List<OmniGridDepthLine> GpuGridLines = new();
@@ -171,12 +177,51 @@ namespace Omni.Editor.Viewport
         private static int s_GridReplayResubmitCount;
         private static Camera s_GpuGridCamera;
         private static Rect s_GpuGridRect;
+        private static Matrix4x4 s_GpuGridCpuProjection;
         private static Matrix4x4 s_GpuGridProjection;
-        // 面(_ClipVP/_DepthVP)と同じY反転規約をTryCreateGpuClipVertexへ渡すためのフレーム内
+        private static float s_GpuGridNearClip;
+        private static float s_GpuGridFarClip;
+        private static EntityId s_GpuGridRenderTargetId;
+        // 面(_BoundaryVP)と同じY反転規約をTryCreateGpuClipVertexへ渡すためのフレーム内
         // キャッシュです。Shader.GetGlobalVectorを頂点ごとに呼ばないよう、DrawBoundaryGridの
         // 先頭で1回だけ評価します（ShouldFlipImmediateModeProjectionのdoc参照）。
         private static bool s_GpuGridFlipY;
         private static readonly List<Rect> LabelRects = new();
+
+        internal sealed class EffectiveProjectionFrame
+        {
+            internal SceneView SceneView;
+            internal Camera Camera;
+            internal EntityId SceneViewId;
+            internal EntityId CameraId;
+            internal ulong RepaintSequence;
+            internal bool HasProjection;
+            internal Matrix4x4 Projection;
+            internal float NearClipPlane;
+            internal float FarClipPlane;
+            internal int PixelWidth;
+            internal int PixelHeight;
+        }
+
+        internal readonly struct EffectiveProjectionSnapshot
+        {
+            internal readonly Matrix4x4 Projection;
+            internal readonly float NearClipPlane;
+            internal readonly float FarClipPlane;
+            internal readonly int PixelWidth;
+            internal readonly int PixelHeight;
+            internal readonly ulong RepaintSequence;
+
+            internal EffectiveProjectionSnapshot(EffectiveProjectionFrame frame)
+            {
+                Projection = frame.Projection;
+                NearClipPlane = frame.NearClipPlane;
+                FarClipPlane = frame.FarClipPlane;
+                PixelWidth = frame.PixelWidth;
+                PixelHeight = frame.PixelHeight;
+                RepaintSequence = frame.RepaintSequence;
+            }
+        }
         private static GUIContent LockContent =>
             EditorGUIUtility.IconContent(
                 "LockIcon-On", OmniL10n.Tr("Outside the ±10000m edit boundary. Editable in the Inspector."));
@@ -229,7 +274,10 @@ namespace Omni.Editor.Viewport
             EditorApplication.quitting += RestoreHiddenRenderers;
             EditorApplication.quitting += ClearFixedGridCaches;
             AssemblyReloadEvents.beforeAssemblyReload += ClearFixedGridCaches;
+            EditorApplication.quitting += ClearEffectiveProjectionFrames;
+            AssemblyReloadEvents.beforeAssemblyReload += ClearEffectiveProjectionFrames;
             EditorApplication.update += PruneFixedGridCaches;
+            EditorApplication.update += PruneEffectiveProjectionFrames;
         }
 
         private static void OnBeforeSceneGui(SceneView sceneView)
@@ -239,12 +287,184 @@ namespace Omni.Editor.Viewport
                 return;
             }
 
+            if (Event.current != null && Event.current.type == EventType.Repaint)
+            {
+                BeginEffectiveProjectionFrame(sceneView);
+            }
+
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
             Omni.Logical.LinearReferenceMeshRenderer.EnsurePanelPointerInput(
                 sceneView, state);
             Omni.Logical.LinearReferenceMeshRenderer.HandleSelfCenteredRadialPicking(
                 sceneView, state);
         }
+
+        private static void BeginEffectiveProjectionFrame(SceneView sceneView)
+        {
+            Camera camera = sceneView != null ? sceneView.camera : null;
+            if (camera == null)
+            {
+                return;
+            }
+
+            unchecked
+            {
+                s_EffectiveProjectionRepaintSequence++;
+                if (s_EffectiveProjectionRepaintSequence == 0UL)
+                {
+                    s_EffectiveProjectionRepaintSequence = 1UL;
+                }
+            }
+
+            EntityId cameraId = camera.GetEntityId();
+            EffectiveProjectionFrames[cameraId] = new EffectiveProjectionFrame
+            {
+                SceneView = sceneView,
+                Camera = camera,
+                SceneViewId = sceneView.GetEntityId(),
+                CameraId = cameraId,
+                RepaintSequence = s_EffectiveProjectionRepaintSequence,
+            };
+        }
+
+        /// <summary>
+        /// <see cref="RadialGlobalRenderSystem"/>がScene Viewを描き終え、Cameraを復元する直前に
+        /// 呼び出します。begin側で待機中の同じCameraだけを更新し、別Viewや前回値は採用しません。
+        /// </summary>
+        internal static void RecordEffectiveProjection(
+            Camera camera, Matrix4x4 projection, float nearClipPlane, float farClipPlane)
+        {
+            if (camera == null || camera.cameraType != CameraType.SceneView ||
+                !float.IsFinite(nearClipPlane) || nearClipPlane <= 0.0f ||
+                !float.IsFinite(farClipPlane) || farClipPlane <= nearClipPlane ||
+                !IsFiniteProjection(projection))
+            {
+                return;
+            }
+
+            EntityId cameraId = camera.GetEntityId();
+            if (!EffectiveProjectionFrames.TryGetValue(
+                    cameraId, out EffectiveProjectionFrame frame) ||
+                frame.Camera != camera ||
+                frame.SceneView == null ||
+                frame.SceneView.camera != camera ||
+                frame.SceneViewId != frame.SceneView.GetEntityId() ||
+                frame.CameraId != cameraId)
+            {
+                return;
+            }
+
+            frame.Projection = projection;
+            frame.NearClipPlane = nearClipPlane;
+            frame.FarClipPlane = farClipPlane;
+            frame.PixelWidth = camera.pixelWidth;
+            frame.PixelHeight = camera.pixelHeight;
+            frame.HasProjection = true;
+        }
+
+        private static bool TryGetEffectiveProjection(
+            SceneView sceneView, out EffectiveProjectionSnapshot snapshot)
+        {
+            snapshot = default;
+            Camera camera = sceneView != null ? sceneView.camera : null;
+            if (camera == null)
+            {
+                return false;
+            }
+
+            EntityId cameraId = camera.GetEntityId();
+            if (!EffectiveProjectionFrames.TryGetValue(
+                    cameraId, out EffectiveProjectionFrame frame) ||
+                !frame.HasProjection ||
+                frame.Camera != camera ||
+                frame.SceneView != sceneView ||
+                frame.SceneViewId != sceneView.GetEntityId() ||
+                frame.CameraId != cameraId ||
+                frame.PixelWidth != camera.pixelWidth ||
+                frame.PixelHeight != camera.pixelHeight)
+            {
+                return false;
+            }
+
+            snapshot = new EffectiveProjectionSnapshot(frame);
+            return true;
+        }
+
+        private static bool IsFiniteProjection(in Matrix4x4 projection)
+        {
+            for (int index = 0; index < 16; index++)
+            {
+                if (!float.IsFinite(projection[index]))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static void ConsumeEffectiveProjectionFrame(SceneView sceneView)
+        {
+            Camera camera = sceneView != null ? sceneView.camera : null;
+            if (camera == null)
+            {
+                return;
+            }
+
+            EntityId cameraId = camera.GetEntityId();
+            if (EffectiveProjectionFrames.TryGetValue(
+                    cameraId, out EffectiveProjectionFrame frame) &&
+                frame.SceneView == sceneView &&
+                frame.Camera == camera)
+            {
+                EffectiveProjectionFrames.Remove(cameraId);
+            }
+        }
+
+        private static void PruneEffectiveProjectionFrames()
+        {
+            if (EffectiveProjectionFrames.Count == 0)
+            {
+                return;
+            }
+
+            DeadEffectiveProjectionFrameIds.Clear();
+            foreach (KeyValuePair<EntityId, EffectiveProjectionFrame> pair
+                     in EffectiveProjectionFrames)
+            {
+                EffectiveProjectionFrame frame = pair.Value;
+                if (frame == null ||
+                    frame.SceneView == null ||
+                    frame.Camera == null ||
+                    frame.SceneView.camera != frame.Camera ||
+                    frame.SceneView.GetEntityId() != frame.SceneViewId ||
+                    frame.Camera.GetEntityId() != frame.CameraId)
+                {
+                    DeadEffectiveProjectionFrameIds.Add(pair.Key);
+                }
+            }
+
+            for (int i = 0; i < DeadEffectiveProjectionFrameIds.Count; i++)
+            {
+                EffectiveProjectionFrames.Remove(DeadEffectiveProjectionFrameIds[i]);
+            }
+            DeadEffectiveProjectionFrameIds.Clear();
+        }
+
+        internal static void ClearEffectiveProjectionFrames()
+        {
+            EffectiveProjectionFrames.Clear();
+            DeadEffectiveProjectionFrameIds.Clear();
+        }
+
+        internal static void BeginEffectiveProjectionFrameForTesting(SceneView sceneView) =>
+            BeginEffectiveProjectionFrame(sceneView);
+
+        internal static bool TryGetEffectiveProjectionForTesting(
+            SceneView sceneView, out EffectiveProjectionSnapshot snapshot) =>
+            TryGetEffectiveProjection(sceneView, out snapshot);
+
+        internal static void ConsumeEffectiveProjectionFrameForTesting(SceneView sceneView) =>
+            ConsumeEffectiveProjectionFrame(sceneView);
 
         internal static bool ShouldLockGizmo(
             GameObject target, SceneViewWarpMode mode)
@@ -624,6 +844,13 @@ namespace Omni.Editor.Viewport
             {
                 Debug.LogException(exception);
             }
+            finally
+            {
+                if (Event.current != null && Event.current.type == EventType.Repaint)
+                {
+                    ConsumeEffectiveProjectionFrame(sceneView);
+                }
+            }
 
             // グリッドの後に呼びます。どちらもGUI座標へ落として描くのでZテストが効かず、
             // 描いた順がそのまま前後関係になります。選択輪郭は常に上でなければ意味がありません。
@@ -669,6 +896,14 @@ namespace Omni.Editor.Viewport
                 return;
             }
 
+            if (!TryGetEffectiveProjection(
+                    sceneView, out EffectiveProjectionSnapshot effectiveProjection))
+            {
+                // 前回の値や復元済みCameraから深度条件を推測すると、別Repaintのシーン深度と
+                // 補助描画が混ざります。対応する描画結果がない回は安全域補助描画を見送ります。
+                return;
+            }
+
             bool radial = mode == SceneViewWarpMode.Radial && state != null;
             RadialSettings curve = radial
                 ? Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(state)
@@ -687,6 +922,12 @@ namespace Omni.Editor.Viewport
             {
                 return;
             }
+            Omni.Logical.Position3 gridCameraPosition = Omni.Logical.Position3.Zero;
+            if (!TryResolveGridObservationPosition(
+                    sceneView, radial, out gridCameraPosition))
+            {
+                return;
+            }
 
             // 通常経路は全Renderer走査を行わず、投影済みPrimitiveをGPU深度へ提出します。
             // Shader資源が壊れた場合だけ、CPU遮蔽を使わない可視側描画へ縮退します。
@@ -700,11 +941,19 @@ namespace Omni.Editor.Viewport
                 // TryCreateGpuClipVertexはこの行列をz/wにしか使わないため(x/yはGUI座標の
                 // 往復で決まる)、第2引数のY反転設定はここでは無関係でfalse固定で構いません。
                 s_GpuGridProjection = GL.GetGPUProjectionMatrix(
-                    sceneView.camera.projectionMatrix, false);
+                    effectiveProjection.Projection, false);
                 // TryCreateGpuClipVertexのx/yはGUI座標の往復で常に無反転になる式のため、
-                // 面(_ClipVP/_DepthVP)と同じ反転規約に揃えるにはここで明示的に掛け合わせる
+                // 面(_BoundaryVP)と同じ反転規約に揃えるにはここで明示的に掛け合わせる
                 // 必要があります（ShouldFlipImmediateModeProjectionのdoc参照）。
+                // Y反転はシーン描画時の中間RTではなく、これからimmediate描画する現在の
+                // 出力先に属する規約です。Radialでは両者が異なることがあります。
                 s_GpuGridFlipY = ShouldFlipImmediateModeProjection();
+                s_GpuGridNearClip = effectiveProjection.NearClipPlane;
+                s_GpuGridFarClip = effectiveProjection.FarClipPlane;
+                RenderTexture renderTarget = RenderTexture.active;
+                s_GpuGridRenderTargetId =
+                    renderTarget != null ? renderTarget.GetEntityId() : default;
+                s_GpuGridCpuProjection = effectiveProjection.Projection;
                 s_UseGpuGrid = OmniGridDepthRenderer.IsAvailable(sceneView);
                 if (s_UseGpuGrid)
                 {
@@ -719,7 +968,9 @@ namespace Omni.Editor.Viewport
                 if (!SuppressBoundaryFacesForTesting)
                 {
                     DrawBoundaryCubeFaces(
-                        sceneView, state, radial, curve, in radialCameraPosition);
+                        sceneView, state, radial, curve,
+                        in radialCameraPosition, in gridCameraPosition,
+                        in effectiveProjection, s_GpuGridFlipY);
                 }
 
                 bool completeGridCached = false;
@@ -738,7 +989,8 @@ namespace Omni.Editor.Viewport
                         }
 
                         fixedGridCached = fixedGridCache.Matches(
-                            sceneView, state, mode, radial, in radialCameraPosition,
+                            sceneView, state, mode, radial,
+                            in radialCameraPosition, in gridCameraPosition,
                             s_GpuGridFontTexture);
                         completeGridCached = fixedGridCached && fixedGridCache.IsComplete;
                         if (fixedGridCached)
@@ -754,17 +1006,18 @@ namespace Omni.Editor.Viewport
                         int fixedLineStart = GpuGridLines.Count;
                         int fixedQuadStart = GpuGridQuads.Count;
                         int fixedLabelStart = LabelRects.Count;
-                        DrawFixedGrid(sceneView, state, radial, in radialCameraPosition);
+                        DrawFixedGrid(sceneView, state, in gridCameraPosition);
                         if (s_UseGpuGrid && fixedGridCache != null)
                         {
                             fixedGridCache.Update(
-                                sceneView, state, mode, radial, in radialCameraPosition,
+                                sceneView, state, mode, radial,
+                                in radialCameraPosition, in gridCameraPosition,
                                 s_GpuGridFontTexture,
                                 fixedLineStart, fixedQuadStart, fixedLabelStart);
                         }
                     }
 
-                    // 格子の後・境界キューブの辺（末尾でDrawCoordinateAxesを呼ぶ）の前に置きます。
+                    // 格子の後に消失補助線・境界キューブの辺・原点3軸の順で置きます。
                     // GUI座標へ落として描くのでZテストが効かず、描いた順がそのまま前後関係に
                     // なるため、原点3軸が最上位に残る並びにします。
                     if (!completeGridCached)
@@ -773,13 +1026,17 @@ namespace Omni.Editor.Viewport
                         if (!SuppressBoundaryEdgesForTesting)
                         {
                             DrawBoundaryCubeEdges(
-                                sceneView, state, radial, curve, in radialCameraPosition);
+                                sceneView, state, radial, curve,
+                                in radialCameraPosition, in gridCameraPosition);
+                            DrawCoordinateAxes(
+                                sceneView, state, in gridCameraPosition);
                         }
                         if (ShouldMarkGridCacheComplete(
                                 s_UseGpuGrid, fixedGridCache != null, s_GridLabelFellBackToImgui))
                         {
                             fixedGridCache.MarkComplete(
-                                sceneView, state, mode, radial, in radialCameraPosition,
+                                sceneView, state, mode, radial,
+                                in radialCameraPosition, in gridCameraPosition,
                                 s_GpuGridFontTexture);
                         }
                     }
@@ -832,6 +1089,10 @@ namespace Omni.Editor.Viewport
                 s_GpuGridCamera = null;
                 s_GpuGridRect = default;
                 s_GpuGridProjection = default;
+                s_GpuGridCpuProjection = default;
+                s_GpuGridNearClip = 0.0f;
+                s_GpuGridFarClip = 0.0f;
+                s_GpuGridRenderTargetId = default;
                 s_UseGpuGrid = false;
             }
         }
@@ -861,14 +1122,13 @@ namespace Omni.Editor.Viewport
         /// <remarks>
         /// 3平面それぞれに対し、その平面上を走る2方向の線族を描きます。色は
         /// <b>線の向きではなく平面（固定軸）</b>で決めるため、XZ=Y軸色 / XY=Z軸色 /
-        /// YZ=X軸色 になります。カメラ基準は<see cref="ResolveTrueGridCameraPosition"/>参照
-        /// （境界キューブの面と同じ「正本優先」ルール）。
+        /// YZ=X軸色 になります。<paramref name="cameraPosition"/>には呼び出し元が解決した
+        /// Scene Viewの論理観察位置Sを渡します。
         /// </remarks>
         private static void DrawFixedGrid(
-            SceneView sceneView, OmniViewState state, bool radial, in Omni.Logical.Position3 radialCameraPosition)
+            SceneView sceneView, OmniViewState state, in Omni.Logical.Position3 cameraPosition)
         {
-            if (!ResolveTrueGridCameraPosition(sceneView, radial, in radialCameraPosition, out Omni.Logical.Position3 cameraPosition) ||
-                !TryGetGridBaseScale(state?.GridScaleExponent ?? 0, out Omni.Logical.Scalar baseScale) ||
+            if (!TryGetGridBaseScale(state?.GridScaleExponent ?? 0, out Omni.Logical.Scalar baseScale) ||
                 !TryGetGridLimit(out Omni.Logical.Scalar limit, out Omni.Logical.Scalar negativeLimit))
             {
                 return;
@@ -956,7 +1216,7 @@ namespace Omni.Editor.Viewport
                         new float3(axisDirection.x, axisDirection.y, axisDirection.z),
                         out Vector3 cameraNormal) ||
                     !TryGetPlaneVanishingClipLine(
-                        camera.projectionMatrix, cameraNormal, out Vector3 clipLine) ||
+                        GetBoundaryProjection(camera), cameraNormal, out Vector3 clipLine) ||
                     !TryClipClipSpaceLineToRect(
                         guiRect, clipLine, out Vector2 guiA, out Vector2 guiB))
                 {
@@ -1521,7 +1781,7 @@ namespace Omni.Editor.Viewport
             }
 
             float pixelHeight = camera.pixelHeight;
-            float verticalScale = camera.projectionMatrix.m11;
+            float verticalScale = GetBoundaryProjection(camera).m11;
             if (!float.IsFinite(pixelHeight) || pixelHeight <= 0.0f ||
                 !float.IsFinite(verticalScale))
             {
@@ -1904,7 +2164,10 @@ namespace Omni.Editor.Viewport
         /// </remarks>
         private static void DrawBoundaryCubeFaces(
             SceneView sceneView, OmniViewState state, bool radial, in RadialSettings curve,
-            in Omni.Logical.Position3 radialCameraPosition)
+            in Omni.Logical.Position3 radialCameraPosition,
+            in Omni.Logical.Position3 observerCameraPosition,
+            in EffectiveProjectionSnapshot effectiveProjection,
+            bool flipY)
         {
             Material material = GetBoundaryFaceMaterial();
             Mesh mesh = GetBoundaryFaceMesh();
@@ -1913,53 +2176,40 @@ namespace Omni.Editor.Viewport
                 return;
             }
 
-            // ワープ中心は描画中のScene Viewカメラ自身です（「シーンビュー(対数)」は
-            // RadialGlobalEditorAnchorをカメラ位置へ置くSelfCentered経路のため）。
-            // 標準モードは恒等センチネルを渡してワープ無し＝素の実距離の深度にします。
+            // Radial時は選択RadialCameraの論理位置Rをワープ中心、Scene Viewの論理eye Sを
+            // 写像後の観察位置として別々に扱います。ExploreではR=S、ObserveではRとSが異なります。
+            // 標準モードはワープせず、Scene Viewの物理Transformを観察位置として使います。
             Camera camera = sceneView.camera;
 
-            // ピン留め中も正しい位置に描けるようにする理由はResolveTrueBoundaryCameraPositionの
-            // doc参照。Matrix4x4.TRS(...).inverseで真の位置基準のworldToCameraを組み直す形は
+            // ピン留め中も正しい位置に描けるようにする理由はTryResolveBoundaryCameraFrameの
+            // doc参照。Matrix4x4.TRS(...).inverseで観察位置基準のworldToCameraを組み直す形は
             // RadialObserverCulling.BuildBoxCullingMatrixと同じ（前方=-Zへの反転が必要な理由も
             // 同メソッドのコメント参照）。
-            Vector3 truePosition = ResolveTrueBoundaryCameraPosition(camera, radial, in radialCameraPosition);
-            Matrix4x4 worldToCamera = BuildTrueWorldToCameraMatrix(truePosition, camera.transform.rotation);
-            UpdateBoundaryFaceMappedVertices(mesh, truePosition, radial, in curve);
+            if (!TryResolveBoundaryCameraFrame(
+                    camera, radial, in radialCameraPosition, in observerCameraPosition,
+                    in curve, out Vector3 warpCenter, out Vector3 observerPosition))
+            {
+                return;
+            }
+            Matrix4x4 worldToCamera = BuildTrueWorldToCameraMatrix(
+                observerPosition, camera.transform.rotation);
+            UpdateBoundaryFaceMappedVertices(mesh, warpCenter, radial, in curve);
 
-            material.SetVector(BoundaryWarpCamPosId, truePosition);
+            material.SetVector(BoundaryWarpCamPosId, warpCenter);
             material.SetFloat("_BoundaryRadial", radial ? 1f : 0f);
             material.SetVector("_BoundaryCurve", new Vector4(
                 curve.RadialScale, (float)curve.Mode, curve.LinearRadius, curve.Log2ViewScale));
 
-            // 面(_DepthVP/_ClipVP)はGPU immediate描画のため、Y反転の要否をURP自身の
-            // _ProjectionParams.xから直接判定します（ShouldFlipImmediateModeProjectionのdoc参照）。
-            bool flipY = ShouldFlipImmediateModeProjection();
-
-            // 深度はシーンが既に書き込んだものと同じ符号化でなければ比較が成立しないので、
-            // far平面を広げる「前」の行列をシェーダーへ渡します。GL.GetGPUProjectionMatrixを
-            // 通すのは、reversed-Z等のプラットフォーム規約をTransformWorldToHClipと揃えるためです。
-            // ここは深度のz/wにしか使わずY反転の影響を受けないため実害はありませんが、
-            // _ClipVP側と条件を揃えておきます。
+            // シーン描画時にRenderSystemが実際に適用した投影を正本にします。Cameraは
+            // duringSceneGuiより前に復元済みなので、ここで投影を読み直したり安全域要求だけから
+            // farを再決定すると、比較対象のシーン深度と食い違います。
+            Matrix4x4 boundaryViewProjection = BuildBoundaryViewProjection(
+                effectiveProjection.Projection,
+                worldToCamera,
+                flipY);
             material.SetMatrix(
-                BoundaryDepthVPId,
-                BuildBoundaryViewProjection(camera.projectionMatrix, worldToCamera, flipY));
-
-            // 立方体の隅はカメラから最大 √3×10000m ≈ 17.3km 離れるため、標準Scene Viewの
-            // far clip（10000m）のままでは角から順に頂点段のクリップで欠け、立方体の外へ出ると
-            // 面が丸ごと消えます（辺はGUI座標＋クリップ面無視の投影なので残り、「線だけ見える」
-            // 状態になっていました）。頂点段のクリップだけを外すため、far平面を伸ばした投影から
-            // 作ったview-projectionを_ClipVPとして渡します。x/w・y/wはfar平面に依存しないので、
-            // 画面上の形は変わりません。
-            //
-            // GL.PushMatrix/GL.LoadProjectionMatrixでは効きません。URPのTransformWorldToHClipは
-            // unity_MatrixVPというSRPがカメラごとに設定するグローバル変数を参照しますが、
-            // GL.LoadProjectionMatrixが書き換えるのはglstate_matrix_projection（別変数）だけで、
-            // unity_MatrixVPには一切反映されないためです。
-            material.SetMatrix(
-                BoundaryClipVPId,
-                BuildBoundaryViewProjection(
-                    CreateBoundaryFaceProjection(camera, truePosition, radial, in curve),
-                    worldToCamera, flipY));
+                BoundaryVPId,
+                boundaryViewProjection);
 
             for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
             {
@@ -2015,14 +2265,21 @@ namespace Omni.Editor.Viewport
                 }
             }
 
-            Vector3 truePosition=ResolveTrueBoundaryCameraPosition(
-                camera,radial,in radialCameraPosition);
+            Omni.Logical.Position3 observerCameraPosition = Omni.Logical.Position3.Zero;
+            if (!TryResolveGridObservationPosition(
+                    sceneView, radial, out observerCameraPosition) ||
+                !TryResolveBoundaryCameraFrame(
+                    camera, radial, in radialCameraPosition, in observerCameraPosition,
+                    in curve, out Vector3 warpCenter, out Vector3 observerPosition))
+            {
+                return 0.0f;
+            }
             return GetRequiredBoundaryFarClip(
-                camera,truePosition,radial,in curve);
+                camera,warpCenter,observerPosition,radial,in curve);
         }
 
         /// <summary>
-        /// 境界キューブ描画で使う「真の」カメラ位置を求めます。
+        /// 境界キューブ描画で使うRadialの圧縮中心Rを物理座標で求めます。
         /// </summary>
         /// <remarks>
         /// 物理ピボットが原点付近へピン留めされている間、<c>camera.transform.position</c>は
@@ -2031,18 +2288,18 @@ namespace Omni.Editor.Viewport
         /// カメラのすぐ近くにある」ように描かれます（安全域の外にいるのに安全域の内側が
         /// 表示される不具合。実機で確認済み）。グリッド・ラベル描画
         /// (<see cref="TryTransformCameraRelativePoint"/>)が既にそうしているのと同じく、
-        /// 固定小数点の正本(<paramref name="radialCameraPosition"/>、呼び出し元で解決済み)から
-        /// 導出した値を優先する。標準モード、または変換に失敗した場合は
+        /// 固定小数点の圧縮中心(<paramref name="radialCameraPosition"/>、呼び出し元で解決済み)から
+        /// 導出した値を優先する。この値を観察位置Sとして流用してはいけない。標準モード、または変換に失敗した場合は
         /// <c>camera.transform.position</c>へフォールバックする。現行Q95.32の全域は有限な
         /// <c>float</c>へ変換可能だが、表現形式の変更や不正値に対する防御境界として維持する。
         /// </remarks>
         internal static Vector3 ResolveTrueBoundaryCameraPosition(
             Camera camera, bool radial, in Omni.Logical.Position3 radialCameraPosition)
         {
-            Vector3 truePosition = camera.transform.position;
+            Vector3 resolvedCenter = camera.transform.position;
             if (!radial)
             {
-                return truePosition;
+                return resolvedCenter;
             }
 
             if (radialCameraPosition.TryToFloat3(out float3 renderRelative))
@@ -2052,26 +2309,66 @@ namespace Omni.Editor.Viewport
 
                 if (IsFinite(candidate))
                 {
-                    truePosition = candidate;
+                    resolvedCenter = candidate;
                 }
             }
 
-            return truePosition;
+            return resolvedCenter;
         }
 
         /// <summary>
-        /// 真のカメラ位置(<paramref name="truePosition"/>)を原点とするworldToCamera行列を
+        /// 境界メッシュの圧縮中心Rと観察位置Sを、GPUの
+        /// <c>mappedObject - mappedEye</c>契約と同じ物理フレームへ分離して解決します。
+        /// </summary>
+        internal static bool TryResolveBoundaryCameraFrame(
+            Camera camera,
+            bool radial,
+            in Omni.Logical.Position3 radialCenter,
+            in Omni.Logical.Position3 observerEye,
+            in RadialSettings curve,
+            out Vector3 warpCenter,
+            out Vector3 observerPosition)
+        {
+            warpCenter = camera != null ? camera.transform.position : Vector3.zero;
+            observerPosition = warpCenter;
+            if (camera == null)
+            {
+                return false;
+            }
+
+            if (!radial)
+            {
+                observerPosition = camera.transform.position;
+                return IsFinite(observerPosition);
+            }
+
+            warpCenter = ResolveTrueBoundaryCameraPosition(camera, true, in radialCenter);
+            if (!Omni.Logical.Position3.TryDifference(
+                    observerEye, radialCenter, out Omni.Logical.Vector3 eyeRelative) ||
+                !curve.TryMap(eyeRelative, out float3 mappedEye) ||
+                !math.all(math.isfinite(mappedEye)))
+            {
+                return false;
+            }
+
+            observerPosition = warpCenter + new Vector3(
+                mappedEye.x, mappedEye.y, mappedEye.z);
+            return IsFinite(warpCenter) && IsFinite(observerPosition);
+        }
+
+        /// <summary>
+        /// 観察位置(<paramref name="observerPosition"/>)を原点とするworldToCamera行列を
         /// 組みます（境界キューブの面・辺で共通、<see cref="RadialObserverCulling.BuildBoxCullingMatrix"/>
         /// と同じ式。前方=-Zへの反転が必要な理由も同メソッドのコメント参照）。
         /// </summary>
-        private static Matrix4x4 BuildTrueWorldToCameraMatrix(Vector3 truePosition, Quaternion rotation)
+        private static Matrix4x4 BuildTrueWorldToCameraMatrix(Vector3 observerPosition, Quaternion rotation)
         {
             return Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
-                Matrix4x4.TRS(truePosition, rotation, Vector3.one).inverse;
+                Matrix4x4.TRS(observerPosition, rotation, Vector3.one).inverse;
         }
 
         /// <summary>
-        /// 境界キューブの面をGPUへ渡すview-projectionを組みます（<c>_DepthVP</c>・<c>_ClipVP</c>共通）。
+        /// 境界キューブの面をGPUへ渡す単一のview-projectionを組みます。
         /// <paramref name="flipY"/>は呼び出し側が<see cref="ShouldFlipImmediateModeProjection"/>で
         /// 判定した値を渡します（純関数として保つため、ここではshader globalを読みません）。
         /// </summary>
@@ -2089,14 +2386,14 @@ namespace Omni.Editor.Viewport
         /// ワープに失敗した場合は元の位置のまま返します（隠しすぎない側に倒す方針。
         /// かつての<c>TryGetOcclusionDepth</c>と同じフォールバック方針）。
         /// </remarks>
-        internal static Vector3 WarpBoundaryCorner(Vector3 corner, Vector3 truePosition, in RadialSettings curve)
+        internal static Vector3 WarpBoundaryCorner(Vector3 corner, Vector3 warpCenter, in RadialSettings curve)
         {
-            Vector3 relative = corner - truePosition;
+            Vector3 relative = corner - warpCenter;
             if (Omni.Logical.Vector3.TryFromFloat3(
                     new float3(relative.x, relative.y, relative.z), out Omni.Logical.Vector3 logicalRelative) &&
                 curve.TryMap(logicalRelative, out float3 mapped))
             {
-                return truePosition + new Vector3(mapped.x, mapped.y, mapped.z);
+                return warpCenter + new Vector3(mapped.x, mapped.y, mapped.z);
             }
 
             return corner;
@@ -2114,52 +2411,32 @@ namespace Omni.Editor.Viewport
         /// <c>m22=-(f+n)/(f-n)</c>・<c>m23=-2fn/(f-n)</c>、平行投影なら
         /// <c>m22=-2/(f-n)</c>・<c>m23=-(f+n)/(f-n)</c>がfar/nearを決めます。
         /// </remarks>
-        private static Matrix4x4 CreateBoundaryFaceProjection(
-            Camera camera, Vector3 truePosition, bool radial, in RadialSettings curve)
-        {
-            Matrix4x4 projection = camera.projectionMatrix;
-            float near = camera.nearClipPlane;
-            float far = GetRequiredBoundaryFarClip(camera, truePosition, radial, in curve);
-            if (!float.IsFinite(far) || far <= camera.farClipPlane || far <= near)
-            {
-                return projection;
-            }
-
-            if (camera.orthographic)
-            {
-                projection.m22 = -2.0f / (far - near);
-                projection.m23 = -(far + near) / (far - near);
-            }
-            else
-            {
-                projection.m22 = -(far + near) / (far - near);
-                projection.m23 = -(2.0f * far * near) / (far - near);
-            }
-
-            return projection;
-        }
-
         /// <summary>
-        /// 真のカメラ位置(<paramref name="truePosition"/>、ピン留めの影響を受けない)から
-        /// 境界キューブの最も遠い隅までの距離に余裕を足して返します。
+        /// 観察位置S(<paramref name="observerPosition"/>、ピン留めの影響を受けない)から、
+        /// 圧縮中心R(<paramref name="warpCenter"/>)で写像した境界キューブの最も遠い隅までの距離に余裕を足して返します。
         /// </summary>
         /// <remarks>
-        /// 対数モードでは頂点シェーダーが8隅をワープしてから<c>_ClipVP</c>を適用するため、
+        /// 対数モードでは頂点シェーダーが8隅をワープしてから<c>_BoundaryVP</c>を適用するため、
         /// ここでも<see cref="WarpBoundaryCorner"/>でワープした後の隅で距離を測ります
         /// （ワープ後は通常大幅に近くなりますが、退化ケースでも安全側を保つため実測します）。
-        /// 標準モードは無変換のまま（<see cref="ResolveTrueBoundaryCameraPosition"/>と同じ分岐）。
+        /// 標準モードは無変換のまま、Scene Viewの物理位置から距離を測ります。
         /// </remarks>
         private static float GetRequiredBoundaryFarClip(
-            Camera camera, Vector3 truePosition, bool radial, in RadialSettings curve)
+            Camera camera,
+            Vector3 warpCenter,
+            Vector3 observerPosition,
+            bool radial,
+            in RadialSettings curve)
         {
             FillBoundaryCorners(BoundaryCornerBuffer);
             float maximumDistance = 0.0f;
             for (int i = 0; i < BoundaryCornerBuffer.Length; i++)
             {
                 Vector3 corner = radial
-                    ? WarpBoundaryCorner(BoundaryCornerBuffer[i], truePosition, in curve)
+                    ? WarpBoundaryCorner(BoundaryCornerBuffer[i], warpCenter, in curve)
                     : BoundaryCornerBuffer[i];
-                maximumDistance = Mathf.Max(maximumDistance, Vector3.Distance(truePosition, corner));
+                maximumDistance = Mathf.Max(
+                    maximumDistance, Vector3.Distance(observerPosition, corner));
             }
 
             return (maximumDistance * 1.01f) + camera.nearClipPlane;
@@ -2222,7 +2499,7 @@ namespace Omni.Editor.Viewport
         /// </remarks>
         private static void UpdateBoundaryFaceMappedVertices(
             Mesh mesh,
-            Vector3 truePosition,
+            Vector3 warpCenter,
             bool radial,
             in RadialSettings curve)
         {
@@ -2233,7 +2510,7 @@ namespace Omni.Editor.Viewport
                 {
                     Vector3 raw = BoundaryCornerBuffer[BoundaryFaces[face, corner]];
                     BoundaryMappedFaceVertexBuffer[(face * 4) + corner] = radial
-                        ? WarpBoundaryCorner(raw, truePosition, in curve)
+                        ? WarpBoundaryCorner(raw, warpCenter, in curve)
                         : raw;
                 }
             }
@@ -2248,7 +2525,7 @@ namespace Omni.Editor.Viewport
         }
 
         internal static Vector3[] GetMappedBoundaryFaceVerticesForTesting(
-            Vector3 truePosition, bool radial, in RadialSettings curve)
+            Vector3 warpCenter, bool radial, in RadialSettings curve)
         {
             FillBoundaryCorners(BoundaryCornerBuffer);
             var result = new Vector3[BoundaryMappedFaceVertexBuffer.Length];
@@ -2258,7 +2535,7 @@ namespace Omni.Editor.Viewport
                 {
                     Vector3 raw = BoundaryCornerBuffer[BoundaryFaces[face, corner]];
                     result[(face * 4) + corner] = radial
-                        ? WarpBoundaryCorner(raw, truePosition, in curve)
+                        ? WarpBoundaryCorner(raw, warpCenter, in curve)
                         : raw;
                 }
             }
@@ -2382,11 +2659,18 @@ namespace Omni.Editor.Viewport
         /// </summary>
         private static void DrawBoundaryCubeEdges(
             SceneView sceneView, OmniViewState state, bool radial, in RadialSettings curve,
-            in Omni.Logical.Position3 radialCameraPosition)
+            in Omni.Logical.Position3 radialCameraPosition,
+            in Omni.Logical.Position3 observerCameraPosition)
         {
             Camera camera = sceneView.camera;
-            Vector3 truePosition = ResolveTrueBoundaryCameraPosition(camera, radial, in radialCameraPosition);
-            Matrix4x4 worldToCamera = BuildTrueWorldToCameraMatrix(truePosition, camera.transform.rotation);
+            if (!TryResolveBoundaryCameraFrame(
+                    camera, radial, in radialCameraPosition, in observerCameraPosition,
+                    in curve, out Vector3 warpCenter, out Vector3 observerPosition))
+            {
+                return;
+            }
+            Matrix4x4 worldToCamera = BuildTrueWorldToCameraMatrix(
+                observerPosition, camera.transform.rotation);
 
             FillBoundaryCorners(BoundaryCornerBuffer);
             Vector3[] corners = BoundaryCornerBuffer;
@@ -2402,11 +2686,10 @@ namespace Omni.Editor.Viewport
                     BoundaryLineWidth,
                     radial,
                     in curve,
-                    truePosition,
+                    warpCenter,
                     worldToCamera);
             }
 
-            DrawCoordinateAxes(sceneView, state, radial, in radialCameraPosition);
         }
 
         /// <summary>
@@ -2424,7 +2707,7 @@ namespace Omni.Editor.Viewport
             float width,
             bool radial,
             in RadialSettings curve,
-            Vector3 truePosition,
+            Vector3 warpCenter,
             Matrix4x4 worldToCamera)
         {
             Camera camera = sceneView.camera;
@@ -2432,8 +2715,8 @@ namespace Omni.Editor.Viewport
 
             if (radial)
             {
-                worldA = WarpBoundaryCorner(worldA, truePosition, in curve);
-                worldB = WarpBoundaryCorner(worldB, truePosition, in curve);
+                worldA = WarpBoundaryCorner(worldA, warpCenter, in curve);
+                worldB = WarpBoundaryCorner(worldB, warpCenter, in curve);
             }
 
             if (!TryClipSegmentToFrontHemisphere(worldToCamera, worldA, worldB, out worldA, out worldB))
@@ -2450,9 +2733,9 @@ namespace Omni.Editor.Viewport
             }
 
             if (!TryProjectPointIgnoringClipPlanes(
-                    worldToCamera, camera.projectionMatrix, guiRect, worldA, out Vector2 guiA) ||
+                    worldToCamera, GetBoundaryProjection(camera), guiRect, worldA, out Vector2 guiA) ||
                 !TryProjectPointIgnoringClipPlanes(
-                    worldToCamera, camera.projectionMatrix, guiRect, worldB, out Vector2 guiB))
+                    worldToCamera, GetBoundaryProjection(camera), guiRect, worldB, out Vector2 guiB))
             {
                 return;
             }
@@ -2649,13 +2932,12 @@ namespace Omni.Editor.Viewport
 
         /// <summary>
         /// 標準・対数の両方で同じ論理直線としてXYZ軸と主格子ラベルを描きます。
-        /// カメラ基準は<see cref="ResolveTrueGridCameraPosition"/>参照。
+        /// <paramref name="cameraPosition"/>は圧縮中心Rではなく、Scene Viewの論理観察位置Sです。
         /// </summary>
         private static void DrawCoordinateAxes(
-            SceneView sceneView, OmniViewState state, bool radial, in Omni.Logical.Position3 radialCameraPosition)
+            SceneView sceneView, OmniViewState state, in Omni.Logical.Position3 cameraPosition)
         {
-            if (!ResolveTrueGridCameraPosition(sceneView, radial, in radialCameraPosition, out Omni.Logical.Position3 cameraPosition) ||
-                !TryGetGridLimit(out Omni.Logical.Scalar limit, out Omni.Logical.Scalar negativeLimit) ||
+            if (!TryGetGridLimit(out Omni.Logical.Scalar limit, out Omni.Logical.Scalar negativeLimit) ||
                 !TryGetGridBaseScale(state?.GridScaleExponent ?? 0, out Omni.Logical.Scalar baseScale))
             {
                 return;
@@ -2761,8 +3043,8 @@ namespace Omni.Editor.Viewport
         }
 
         /// <summary>
-        /// グリッド・軸・数値専用の論理カメラ位置をScene Viewの物理Transformから作ります。
-        /// Radial RenderContextを参照しないため、標準・対数で同じ投影基準になります。
+        /// 標準表示用の論理カメラ位置をScene Viewの物理Transformから作ります。
+        /// Radial表示の観察位置にはこの物理値ではなく、SceneViewViewportControllerが保持する論理eyeを使います。
         /// </summary>
         internal static bool TryResolveGridCameraPosition(
             SceneView sceneView, out Omni.Logical.Position3 cameraPosition)
@@ -2772,30 +3054,22 @@ namespace Omni.Editor.Viewport
                 TryCreateGridCameraPosition(sceneView.camera.transform.position, out cameraPosition);
         }
 
+
         /// <summary>
-        /// グリッド・座標軸専用の「真の」カメラ位置を求めます。
+        /// グリッドとXYZ軸を投影する観察位置を返します。Radialの圧縮中心Rと、最終的に
+        /// 画像を見るScene View Sの位置は別の役割です。観察モードでもRをここへ流用せず、
+        /// Sの論理eyeを使います。
         /// </summary>
-        /// <remarks>
-        /// <see cref="ResolveTrueBoundaryCameraPosition"/>のLogicalPosition3版・同じ規則です。
-        /// 物理ピボットが原点付近へピン留めされている間、<see cref="TryResolveGridCameraPosition"/>
-        /// （物理Transform基準）は実際の論理位置と無関係な値になります。境界キューブの面は
-        /// 既に<paramref name="radialCameraPosition"/>（固定小数点の正本から導出済み）を基準に
-        /// 描かれているため、グリッド・座標軸だけ物理基準のままだと、同じ画面に「面はここ、
-        /// グリッド・軸は別の場所」という分裂した表示になります（実機で確認済みの不具合）。
-        /// 対数(Radial)モードでは正本を優先し、標準モードまたは対数が使えない場合だけ
-        /// 物理Transform基準へフォールバックします。
-        /// </remarks>
-        internal static bool ResolveTrueGridCameraPosition(
-            SceneView sceneView, bool radial, in Omni.Logical.Position3 radialCameraPosition,
+        internal static bool TryResolveGridObservationPosition(
+            SceneView sceneView,
+            bool radial,
             out Omni.Logical.Position3 cameraPosition)
         {
-            if (radial)
-            {
-                cameraPosition = radialCameraPosition;
-                return true;
-            }
-
-            return TryResolveGridCameraPosition(sceneView, out cameraPosition);
+            cameraPosition = Omni.Logical.Position3.Zero;
+            return radial
+                ? Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out cameraPosition)
+                : TryResolveGridCameraPosition(sceneView, out cameraPosition);
         }
 
         /// <summary>
@@ -2835,7 +3109,7 @@ namespace Omni.Editor.Viewport
                 !TryTransformCameraRelativePoint(
                     sceneView.camera.worldToCameraMatrix, delta, out Vector3 cameraPoint) ||
                 !TryProjectCameraSpacePoint(
-                    sceneView.camera.projectionMatrix,
+                    GetBoundaryProjection(sceneView.camera),
                     new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight),
                     cameraPoint,
                     out gui))
@@ -2903,7 +3177,7 @@ namespace Omni.Editor.Viewport
             }
 
             Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
-            Matrix4x4 projection = sceneView.camera.projectionMatrix;
+            Matrix4x4 projection = GetBoundaryProjection(sceneView.camera);
             if (!TryGetCameraSpaceGuiPoint(projection, guiRect, cameraStart, out guiA) ||
                 !TryGetCameraSpaceGuiPoint(projection, guiRect, cameraEnd, out guiB))
             {
@@ -3006,7 +3280,7 @@ namespace Omni.Editor.Viewport
             }
 
             return TryProjectInfiniteCameraLine(
-                sceneView.camera.projectionMatrix,
+                GetBoundaryProjection(sceneView.camera),
                 new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight),
                 cameraStart,
                 cameraEnd,
@@ -3497,7 +3771,8 @@ namespace Omni.Editor.Viewport
 
             float viewDepth = -cameraPoint.z;
             if (!float.IsFinite(viewDepth) || viewDepth <= 0.0001f ||
-                !TryProjectCameraSpacePoint(camera.projectionMatrix, guiRect, cameraPoint, out gui))
+                !TryProjectCameraSpacePoint(
+                    GetBoundaryProjection(camera), guiRect, cameraPoint, out gui))
             {
                 return false;
             }
@@ -3550,6 +3825,17 @@ namespace Omni.Editor.Viewport
         /// GUI投影済み座標と線形ビュー深度をGPU深度比較用のNDCへ変換します。
         /// Radial投影の論理深度もカメラ投影のzだけへ変換し、near/far外は端点へ飽和させます。
         /// </summary>
+        private static Matrix4x4 GetBoundaryProjection(Camera camera)
+        {
+            // DrawBoundaryGrid中だけ、そのRepaintのシーン描画で確定した投影を使います。
+            // テスト用の独立した投影ヘルパー呼び出しでは、従来どおり引数Cameraを使います。
+            return camera != null && s_GpuGridCamera == camera
+                ? s_GpuGridCpuProjection
+                : camera != null
+                    ? camera.projectionMatrix
+                    : Matrix4x4.identity;
+        }
+
         private static bool TryCreateGpuClipVertex(
             Vector2 gui, float depth, Color color, out OmniGridClipVertex vertex)
         {
@@ -3564,7 +3850,7 @@ namespace Omni.Editor.Viewport
             float x = (gui.x / s_GpuGridRect.width) * 2.0f - 1.0f;
             float y = 1.0f - (gui.y / s_GpuGridRect.height) * 2.0f;
             // GUI座標との往復は常に無反転のNDC-Yを作るため(TryProjectCameraSpacePoint
-            // IgnoringClipPlanesとの相殺)、面(_ClipVP/_DepthVP)と同じ規約へ揃えるには
+            // IgnoringClipPlanesとの相殺)、面(_BoundaryVP)と同じ規約へ揃えるには
             // ここで明示的に反転する必要があります。s_GpuGridFlipYはDrawBoundaryGridの
             // 先頭でShouldFlipImmediateModeProjectionから1回だけ評価済みです。
             if (s_GpuGridFlipY)
@@ -3575,7 +3861,7 @@ namespace Omni.Editor.Viewport
             float viewDepth = depth;
             if (viewDepth >= float.MaxValue || viewDepth <= 0.0001f)
             {
-                viewDepth = camera.farClipPlane;
+                viewDepth = s_GpuGridFarClip;
             }
 
             if (!float.IsFinite(viewDepth) || viewDepth <= 0.0001f)
@@ -3585,8 +3871,8 @@ namespace Omni.Editor.Viewport
 
             viewDepth = Mathf.Clamp(
                 viewDepth,
-                camera.nearClipPlane,
-                camera.farClipPlane);
+                s_GpuGridNearClip,
+                s_GpuGridFarClip);
             Matrix4x4 gpuProjection = s_GpuGridProjection;
             Vector4 projectedDepth = gpuProjection * new Vector4(0.0f, 0.0f, -viewDepth, 1.0f);
             if (!float.IsFinite(projectedDepth.w) || Mathf.Abs(projectedDepth.w) <= Mathf.Epsilon ||
@@ -3985,6 +4271,11 @@ namespace Omni.Editor.Viewport
             private bool m_Complete;
             private Matrix4x4 m_WorldToCamera;
             private Matrix4x4 m_Projection;
+            private float m_NearClip;
+            private float m_FarClip;
+            private bool m_FlipY;
+            private EntityId m_RenderTargetId;
+            private Omni.Logical.Position3 m_RadialCenter;
             private Omni.Logical.Position3 m_CameraPosition;
             private SceneViewWarpMode m_Mode;
             private bool m_Radial;
@@ -4009,6 +4300,7 @@ namespace Omni.Editor.Viewport
                 OmniViewState state,
                 SceneViewWarpMode mode,
                 bool radial,
+                in Omni.Logical.Position3 radialCenter,
                 in Omni.Logical.Position3 cameraPosition,
                 Texture fontTexture)
             {
@@ -4021,9 +4313,14 @@ namespace Omni.Editor.Viewport
                 OmniEditorSettings settings = OmniEditorSettings.instance;
                 return m_Mode == mode &&
                     m_Radial == radial &&
+                    m_RadialCenter == radialCenter &&
                     m_CameraPosition == cameraPosition &&
                     m_WorldToCamera.Equals(camera.worldToCameraMatrix) &&
-                    m_Projection.Equals(camera.projectionMatrix) &&
+                    m_Projection.Equals(GetBoundaryProjection(camera)) &&
+                    m_NearClip.Equals(s_GpuGridNearClip) &&
+                    m_FarClip.Equals(s_GpuGridFarClip) &&
+                    m_FlipY == s_GpuGridFlipY &&
+                    m_RenderTargetId == s_GpuGridRenderTargetId &&
                     m_PixelWidth == camera.pixelWidth &&
                     m_PixelHeight == camera.pixelHeight &&
                     m_GridScaleExponent == (state?.GridScaleExponent ?? 0) &&
@@ -4046,6 +4343,7 @@ namespace Omni.Editor.Viewport
                 OmniViewState state,
                 SceneViewWarpMode mode,
                 bool radial,
+                in Omni.Logical.Position3 radialCenter,
                 in Omni.Logical.Position3 cameraPosition,
                 Texture fontTexture,
                 int lineStart,
@@ -4078,7 +4376,12 @@ namespace Omni.Editor.Viewport
                 OmniEditorSettings settings = OmniEditorSettings.instance;
                 m_HasKey = true;
                 m_WorldToCamera = camera.worldToCameraMatrix;
-                m_Projection = camera.projectionMatrix;
+                m_Projection = GetBoundaryProjection(camera);
+                m_NearClip = s_GpuGridNearClip;
+                m_FarClip = s_GpuGridFarClip;
+                m_FlipY = s_GpuGridFlipY;
+                m_RenderTargetId = s_GpuGridRenderTargetId;
+                m_RadialCenter = radialCenter;
                 m_CameraPosition = cameraPosition;
                 m_Mode = mode;
                 m_Radial = radial;
@@ -4104,11 +4407,13 @@ namespace Omni.Editor.Viewport
                 OmniViewState state,
                 SceneViewWarpMode mode,
                 bool radial,
+                in Omni.Logical.Position3 radialCenter,
                 in Omni.Logical.Position3 cameraPosition,
                 Texture fontTexture)
             {
                 Update(
-                    sceneView, state, mode, radial, in cameraPosition, fontTexture,
+                    sceneView, state, mode, radial,
+                    in radialCenter, in cameraPosition, fontTexture,
                     0, 0, 0);
                 m_Complete = true;
             }
@@ -4131,13 +4436,13 @@ namespace Omni.Editor.Viewport
         }
 
         /// <summary>
-        /// 境界面・線・グリッド・Renderer抑制が共有する実効描画モードを返します。保存設定がRadialでも
-        /// オーバーレイ非表示中または比較表示中はシーン本体がUnity標準描画なので、境界もUnityへ
-        /// 揃えます。
+        /// 境界面・線・グリッド・Renderer抑制が共有する実効描画モードを返します。
+        /// 探索ON/OFFのどちらもシーン本体はRadial変形を維持します。Overlay非表示または
+        /// 設定元未選択のときだけ、境界もUnity標準表示へ揃えます。
         /// </summary>
         private static SceneViewWarpMode ResolveEffectiveMode(OmniViewState state)
         {
-            return state != null && state.IsSelfCenteredRadialSceneViewActive
+            return state != null && state.IsRadialSceneViewActive
                 ? SceneViewWarpMode.Radial
                 : SceneViewWarpMode.Unity;
         }

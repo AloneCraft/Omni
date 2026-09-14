@@ -497,6 +497,13 @@ namespace Omni
         internal static Func<Camera, float> AdditionalProjectionFarRequirementProvider;
 
         /// <summary>
+        /// Camera描画で実際に使用した投影状態を、Cameraを復元する直前に通知します。
+        /// EditorのScene View補助描画が同じ描画の深度規約を引き継ぐための一時フックであり、
+        /// 受信側はCameraとRepaintを照合して一回だけ消費する必要があります。
+        /// </summary>
+        internal static Action<Camera, Matrix4x4, float, float> EffectiveProjectionSink;
+
+        /// <summary>
         /// 別asmdefの描画backendが、共有camera packetを必要とする常駐対象の有無を通知します。
         /// Renderer一覧をRadial.Runtimeへ逆流させず、カメラごとのRenderer走査も行いません。
         /// </summary>
@@ -4387,6 +4394,17 @@ namespace Omni
             // Omniが描画中だけ所有したprojection/culling状態を追跡集合から復元します。
             // 外部systemが設定した未追跡cullingMatrixはそのsystemの正本なので、Camera終了を
             // 観測しただけのOmniがResetしてはいけません。RestoreCullingMatrixは追跡なしならno-opです。
+            try
+            {
+                EffectiveProjectionSink?.Invoke(
+                    camera, camera.projectionMatrix,
+                    camera.nearClipPlane, camera.farClipPlane);
+            }
+            catch (Exception exception)
+            {
+                // Editor補助描画の受信失敗でCamera復元を妨げてはいけません。
+                Debug.LogException(exception);
+            }
             RestoreClipPlaneOverride(camera);
             RestoreCullingMatrix(camera);
 

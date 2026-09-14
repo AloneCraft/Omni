@@ -77,6 +77,7 @@ namespace Omni.Editor.Diagnostics
             internal int CullingMask;
             internal string TargetName;
             internal bool ExpectBlend;
+            internal bool UseTenKilometerOriginalFar;
             internal string OutputPath;
             internal string RuntimeDiagnostic;
             internal bool CameraMatricesRecorded;
@@ -88,6 +89,7 @@ namespace Omni.Editor.Diagnostics
             internal bool BeginPacketRecorded;
             internal RadialGlobalRenderSystem.SharedCameraPacket BeginPacket;
             internal EntityId BeginPacketCameraId;
+            internal float OriginalFarBeforeRender;
         }
 
         private sealed class ImageData
@@ -504,7 +506,11 @@ namespace Omni.Editor.Diagnostics
                 sceneView.in2DMode = false;
                 sceneView.orthographic = false;
                 sceneView.size = 10.0f;
-                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, false);
+                // Overlay非表示はUnity標準描画へ戻るため、GPU診断中はOverlayを表示し、
+                // 操作ゲートだけを閉じる。CaptureはScene Viewカメラ出力を直接読むので
+                // OverlayのVisualElement自体は画像へ入らない。
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, true);
+                OmniSceneNavigationGestureRouter.CloseNavigatorGateWithoutPersisting(sceneView);
                 OmniEditorSpatialBoundary.ResetBoundaryGpuVerificationOverridesForTesting();
 
                 s_CaptureIndex = 0;
@@ -512,6 +518,7 @@ namespace Omni.Editor.Diagnostics
                 s_SpecConfigured = false;
                 s_CaptureRunning = false;
                 EditorApplication.update += Tick;
+                SceneView.beforeSceneGui += OnBeforeSceneGuiDiagnostic;
                 RenderPipelineManager.beginCameraRendering += OnBeginCameraRenderingDiagnostic;
                 AssemblyReloadEvents.beforeAssemblyReload += AbortForReload;
                 EditorApplication.quitting += AbortForQuit;
@@ -606,6 +613,32 @@ namespace Omni.Editor.Diagnostics
                   "/bounds=" + renderer.bounds.ToString("R");
         }
 
+        private static void OnBeforeSceneGuiDiagnostic(SceneView sceneView)
+        {
+            if (!s_Running ||
+                Event.current == null ||
+                Event.current.type != EventType.Repaint ||
+                sceneView == null ||
+                sceneView != s_SceneView ||
+                sceneView.camera == null ||
+                s_CaptureIndex < 0 ||
+                s_CaptureIndex >= Captures.Count)
+            {
+                return;
+            }
+
+            CaptureSpec capture = Captures[s_CaptureIndex];
+            if (capture.UseTenKilometerOriginalFar)
+            {
+                // Scene Viewはサイズに応じてfarを描画直前に再計算します。ConfigureCaptureだけで
+                // 10kmを設定しても約22.6kmへ戻ったため、URP beginCameraRenderingの直前に
+                // 固定し、この値からRenderSystemが一時拡張する実経路を作ります。
+                sceneView.camera.farClipPlane = 10000.0f;
+                sceneView.camera.ResetProjectionMatrix();
+            }
+            capture.OriginalFarBeforeRender = sceneView.camera.farClipPlane;
+        }
+
         private static void BuildCaptures()
         {
             Captures.Clear();
@@ -645,7 +678,8 @@ namespace Omni.Editor.Diagnostics
                 {
                     AddCompositionPair(
                         path, "InsideBehind", Vector3.zero, Quaternion.identity,
-                        unity ? "UnityMoon" : "Moon", true);
+                        unity ? "UnityMoon" : "Moon", true,
+                        useTenKilometerOriginalFar: unity);
                 }
                 Vector3 foreground = new(-2500.0f, 0.0f, 5000.0f);
                 if (ShouldCaptureScenario(path, "InsideFront"))
@@ -730,6 +764,9 @@ namespace Omni.Editor.Diagnostics
                 Eye = AlignmentEye,
                 Rotation = AlignmentRotation,
                 CullingMask = 0,
+                // Unity経路は安全域外の斜め視点から三面接合部を描きます。元far=10kmの
+                // まま開始し、Providerが集約した実効投影を境界面・線へ渡す実経路を通します。
+                UseTenKilometerOriginalFar = path == DisplayPath.Unity,
             });
         }
 
@@ -739,7 +776,8 @@ namespace Omni.Editor.Diagnostics
             Vector3 eye,
             Quaternion rotation,
             string targetName,
-            bool expectBlend)
+            bool expectBlend,
+            bool useTenKilometerOriginalFar = false)
         {
             string scenarioId = path + "." + placement;
             AddCapture(new CaptureSpec
@@ -752,6 +790,7 @@ namespace Omni.Editor.Diagnostics
                 CullingMask = CompositionCullingMask(path, targetName),
                 TargetName = targetName,
                 ExpectBlend = expectBlend,
+                UseTenKilometerOriginalFar = useTenKilometerOriginalFar,
             });
             if (path == DisplayPath.Unity &&
                 string.Equals(placement, "InsideBehind", StringComparison.Ordinal))
@@ -766,6 +805,7 @@ namespace Omni.Editor.Diagnostics
                     CullingMask = CompositionCullingMask(path, targetName),
                     TargetName = targetName,
                     ExpectBlend = expectBlend,
+                    UseTenKilometerOriginalFar = useTenKilometerOriginalFar,
                 });
             }
             AddCapture(new CaptureSpec
@@ -779,6 +819,7 @@ namespace Omni.Editor.Diagnostics
                 CullingMask = CompositionCullingMask(path, targetName),
                 TargetName = targetName,
                 ExpectBlend = expectBlend,
+                UseTenKilometerOriginalFar = useTenKilometerOriginalFar,
             });
         }
 
@@ -907,7 +948,14 @@ namespace Omni.Editor.Diagnostics
             Omni.Logical.OmniCullingDebug.DisableCulling = spec.Path == DisplayPath.Unity;
             s_ViewState.ComparisonMode = false;
             s_ViewState.UseGameCameraAsWarpCenter = false;
-            s_ViewState.WarpCameraOverride = null;
+            s_ViewState.WarpCameraOverride = radial
+                ? Omni.Logical.ActiveCameraResolver.Resolve()
+                : null;
+            if (radial && s_ViewState.WarpCameraOverride == null)
+            {
+                throw new InvalidOperationException(
+                    "The radial fixture has no scene RadialCamera to supply Scene View settings.");
+            }
             s_ViewState.SceneViewMode = radial
                 ? SceneViewWarpMode.Radial
                 : SceneViewWarpMode.Unity;
@@ -925,7 +973,12 @@ namespace Omni.Editor.Diagnostics
             s_SceneView.camera.nearClipPlane = radial
                 ? s_RestoreNearClip
                 : UnityReferenceNearClip;
-            s_SceneView.camera.farClipPlane = Mathf.Max(s_RestoreFarClip, 100000.0f);
+            // 指定ケースは元far=10kmのまま開始し、安全域Providerによる一時拡張、
+            // 実シーン描画、Camera復元、境界面・線描画という不具合の実経路を通します。
+            // 他の既存ケースは従来どおり100km以上を維持します。
+            s_SceneView.camera.farClipPlane = spec.UseTenKilometerOriginalFar
+                ? 10000.0f
+                : Mathf.Max(s_RestoreFarClip, 100000.0f);
             if (!TryCreatePosition(spec.Eye, out Omni.Logical.Position3 eye) ||
                 !Omni.Logical.SceneViewViewportController.TryMoveCamera(
                     s_SceneView, eye, spec.Rotation))
@@ -1013,6 +1066,9 @@ namespace Omni.Editor.Diagnostics
                     ? camera.nearClipPlane.ToString("R", CultureInfo.InvariantCulture) +
                         ".." + camera.farClipPlane.ToString("R", CultureInfo.InvariantCulture)
                     : "<none>")
+                .Append(",originalFarBeforeRender=")
+                .Append(spec.OriginalFarBeforeRender.ToString(
+                    "R", CultureInfo.InvariantCulture))
                 .Append(",mask=").Append(camera != null ? camera.cullingMask : 0)
                 .Append(",visibleLayers=").Append(Tools.visibleLayers)
                 .Append(",disableCulling=").Append(Omni.Logical.OmniCullingDebug.DisableCulling)
@@ -1929,6 +1985,7 @@ namespace Omni.Editor.Diagnostics
             Action<bool, string> completion = s_Completion;
             s_Completion = null;
             EditorApplication.update -= Tick;
+            SceneView.beforeSceneGui -= OnBeforeSceneGuiDiagnostic;
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRenderingDiagnostic;
             AssemblyReloadEvents.beforeAssemblyReload -= AbortForReload;
             EditorApplication.quitting -= AbortForQuit;

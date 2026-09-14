@@ -1,5 +1,5 @@
 // 安全域面の元位置を補間復元し、シーンと同じ対数距離をSV_Depthへ出力します。
-// POSITIONはCPUで写像済み、TEXCOORD0は元位置です。描画用far拡張と深度比較を分離します。
+// POSITIONはCPUで写像済み、TEXCOORD0は元位置です。
 Shader "Hidden/Omni/RadialBoundaryFace"
 {
     Properties
@@ -38,19 +38,9 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                 float4 _WarpCamPos;
                 float4 _BoundaryCurve;
                 float _BoundaryRadial;
-                // 深度専用のview-projection。頂点段が使う UNITY_MATRIX_VP とは別物です。
-                // 立方体の隅はカメラから最大 √3×10000m ≈ 17.3km 離れるため、標準Scene Viewの
-                // far clip（10000m）のままだと角から順に奥行きクリップで欠けます。CPU側は
-                // far平面だけを広げた投影行列をGL.LoadProjectionMatrixで積んで頂点段のクリップを
-                // 外しますが、深度は既に描かれたシーンと同じ符号化でなければ比較が成立しません。
-                // そこで深度計算だけは「広げる前」の行列をここへ渡して使います。
-                // 画面上の位置(x/w, y/w)はfar平面を動かしても変わらないので、形は変わりません。
-                float4x4 _DepthVP;
-                // 頂点段のクリップ空間変換専用のview-projection。far平面を立方体の最遠隅より
-                // 外へ伸ばしてあります。UNITY_MATRIX_VP(unity_MatrixVP)はSRPがカメラごとに
-                // 設定するグローバル変数で、GL.LoadProjectionMatrixでは上書きできないため、
-                // C#から明示的にこの行列を渡しています（_DepthVPと対になる仕組み）。
-                float4x4 _ClipVP;
+                // シーン描画で実際に使われた投影条件へ、境界固有の観察Viewを組み合わせた
+                // view-projectionです。ラスタ位置とSV_Depthを同じ規約で生成します。
+                float4x4 _BoundaryVP;
             CBUFFER_END
 
             struct Attributes
@@ -67,7 +57,7 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                 float4 rawRelative : TEXCOORD0;
             };
 
-            // _ClipVP/_DepthVP はcamera位置を含む既存Immediate-mode行列です。絶対の
+            // _BoundaryVP はcamera位置を含む既存Immediate-mode行列です。絶対の
             // camPos + mappedを作らず、camera原点の同次項と相対ベクトルの線形項を別々に
             // 加算して、現在のcamera-relative Radial契約を保ったまま既存の遠方clip設定を使います。
             float4 ProjectBoundaryCameraRelative(
@@ -92,11 +82,10 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                 float3 mappedRelative = input.positionOS.xyz - _WarpCamPos.xyz;
 
 
-                // TransformWorldToHClip(=unity_MatrixVP)ではなく_ClipVPを使います。理由は
-                // CBUFFER宣言部のコメント参照（far平面を広げた行列でないと角がクリップで欠けます）。
-                output.positionCS = ProjectBoundaryCameraRelative(mappedRelative, _ClipVP);
+                // TransformWorldToHClip(=unity_MatrixVP)ではなく、同じ描画の確定投影を使います。
+                output.positionCS = ProjectBoundaryCameraRelative(mappedRelative, _BoundaryVP);
                 float3 rawRelative = input.rawPosition - _WarpCamPos.xyz;
-                float originalW = ProjectBoundaryCameraRelative(rawRelative, _ClipVP).w;
+                float originalW = ProjectBoundaryCameraRelative(rawRelative, _BoundaryVP).w;
                 float weight = originalW > 1.0e-20f ? output.positionCS.w / originalW : 1.0f;
                 output.rawRelative = float4(rawRelative * weight, weight);
                 return output;
@@ -112,7 +101,7 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                     ? RadialMapRelativeExponent(raw, 0.0f,
                         _BoundaryCurve.x, _BoundaryCurve.y, _BoundaryCurve.z, _BoundaryCurve.w)
                     : raw;
-                float4 projected = ProjectBoundaryCameraRelative(mapped, _DepthVP);
+                float4 projected = ProjectBoundaryCameraRelative(mapped, _BoundaryVP);
                 depth = projected.z / projected.w;
 #if !defined(UNITY_REVERSED_Z)
                 depth = (depth - UNITY_NEAR_CLIP_VALUE) / (1.0f - UNITY_NEAR_CLIP_VALUE);
