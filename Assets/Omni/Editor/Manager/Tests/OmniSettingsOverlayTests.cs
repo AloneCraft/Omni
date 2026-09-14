@@ -15,7 +15,7 @@ using UnityEngine.UIElements;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// <see cref="OmniSettingsOverlay"/>（描画経路・実座標圏（物体）・Clipping Planes（論理）・
+    /// <see cref="OmniSettingsOverlay"/>（描画経路・実座標圏（物体）・操作・表示設定・
     /// グリッド設定をまとめたOverlay）の回帰テストです。
     /// </summary>
     public sealed class OmniSettingsOverlayTests
@@ -75,8 +75,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(root.Q<TextField>(OmniSettingsOverlay.PhysicalSafetyLimitFieldName), Is.Not.Null);
             // カリング診断スイッチはSettingsではなくOmni Debugにだけ配置する。
             Assert.That(root.Q<Toggle>("omni-settings-disable-culling"), Is.Null);
-            Assert.That(root.Q<TextField>(OmniSettingsOverlay.RadialNearClipFieldName), Is.Not.Null);
-            Assert.That(root.Q<TextField>(OmniSettingsOverlay.RadialFarClipFieldName), Is.Not.Null);
+            Assert.That(root.Q<VisualElement>("omni-settings-radial-near-clip"), Is.Null);
+            Assert.That(root.Q<VisualElement>("omni-settings-radial-far-clip"), Is.Null);
+            Assert.That(root.Q<VisualElement>("omni-settings-logical-clipping-source"), Is.Null);
             Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridFollowsCameraToggleName), Is.Not.Null);
             Assert.That(root.Q<SliderInt>(OmniSettingsOverlay.GridScaleFieldName), Is.Not.Null);
             Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridShowPlaneYZToggleName), Is.Not.Null);
@@ -101,8 +102,9 @@ namespace Omni.Editor.Manager.Tests
                 root.Q<FloatField>(OmniSettingsOverlay.NavigationScrollStepThresholdFieldName), Is.Not.Null);
             Assert.That(
                 root.Q<IntegerField>(OmniSettingsOverlay.NavigationScrollStepMaxPerEventFieldName), Is.Not.Null);
+            // RMB回転基準は常に見えるScene Overlay最上部へ移動した。
             Assert.That(
-                root.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName), Is.Not.Null);
+                root.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName), Is.Null);
             Assert.That(
                 root.Q<Toggle>(OmniSettingsOverlay.LookInvertHorizontalToggleName), Is.Not.Null);
             Assert.That(
@@ -187,14 +189,14 @@ namespace Omni.Editor.Manager.Tests
             SceneView secondSceneView = ScriptableObject.CreateInstance<SceneView>();
             try
             {
-                VisualElement first = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
+                VisualElement first = OmniSceneOverlay.CreateContent(m_SceneView, () => { });
                 Assert.That(
                     first.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName).value,
                     Is.EqualTo("World"));
 
                 OmniEditorSettings.instance.LookRotationBasis = OmniLookRotationBasis.View;
-                VisualElement second = OmniSettingsOverlay.CreateContent(secondSceneView, () => { });
-                VisualElement reopened = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
+                VisualElement second = OmniSceneOverlay.CreateContent(secondSceneView, () => { });
+                VisualElement reopened = OmniSceneOverlay.CreateContent(m_SceneView, () => { });
 
                 Assert.That(
                     second.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName).value,
@@ -232,73 +234,33 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(world, Is.EqualTo(OmniLookRotationBasis.World));
         }
 
-        /// <summary>共有設定アセットに保存するRMB回転基準の既定値を固定します。</summary>
+        /// <summary>コード上の新規既定値だけを固定し、ユーザーの保存値には依存しません。</summary>
         [Test]
-        public void LookRotationBasis_DefaultsToWorldInProjectSettings()
+        public void LookRotationBasis_SourceDefaultsToWorld()
         {
-            string settingsPath = Path.Combine(
-                Path.GetDirectoryName(Application.dataPath),
-                "ProjectSettings",
-                "OmniEditorSettings.asset");
-            string text = File.ReadAllText(settingsPath);
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "Omni",
+                "Editor",
+                "State",
+                "OmniEditorSettings.cs");
+            string source = File.ReadAllText(sourcePath);
 
-            StringAssert.Contains("m_LookRotationBasis: 0", text);
+            StringAssert.IsMatch(
+                @"private\s+OmniLookRotationBasis\s+m_LookRotationBasis\s*=\s*OmniLookRotationBasis\.World\s*;",
+                source);
         }
 
         [Test]
-        public void CreateContent_ClippingPlanes()
+        public void CreateContent_HasNoClippingPlanesButKeepsViewEditingActions()
         {
-            {
-                //自己中心モードでは編集可能で、2の冪でないNearに警告が出ることのテスト
-                OmniViewStateRegistry.GetOrCreate(m_SceneView).NearClip = Logical("0.01");
-                VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
+            VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
 
-                var nearField = root.Q<TextField>(OmniSettingsOverlay.RadialNearClipFieldName);
-                var warning = root.Q<SelectableLabel>(OmniSettingsOverlay.NearClipWarningLabelName);
-
-                Assert.That(nearField.enabledSelf, Is.True);
-                Assert.That(warning.style.display.value, Is.EqualTo(DisplayStyle.Flex));
-            }
-            {
-                //2の冪ちょうどのNearでは警告が出ないことのテスト
-                OmniViewStateRegistry.GetOrCreate(m_SceneView).NearClip =
-                    Logical("0.0078125"); // 2^-7
-                VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
-
-                var warning = root.Q<SelectableLabel>(OmniSettingsOverlay.NearClipWarningLabelName);
-
-                Assert.That(warning.style.display.value, Is.EqualTo(DisplayStyle.None));
-            }
-            {
-                //基準カメラ(Observer)モードでは読み取り専用になり、供給元カメラの値が出ることのテスト
-                var cameraObject = new GameObject("Observer Reference Camera");
-                try
-                {
-                    Camera camera = cameraObject.AddComponent<Camera>();
-                    RadialCamera driver = cameraObject.AddComponent<RadialCamera>();
-                    driver.nearClip = Logical("0.5");
-                    driver.farClip = Logical("999");
-
-                    OmniViewState state = OmniViewStateRegistry.GetOrCreate(m_SceneView);
-                    state.UseGameCameraAsWarpCenter = true;
-                    state.WarpCameraOverride = camera;
-
-                    VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
-                    var nearField = root.Q<TextField>(OmniSettingsOverlay.RadialNearClipFieldName);
-                    var farField = root.Q<TextField>(OmniSettingsOverlay.RadialFarClipFieldName);
-
-                    Assert.That(nearField.enabledSelf, Is.False);
-                    Assert.That(nearField.value, Is.EqualTo("5.00e-1"));
-                    Assert.That(farField.value, Is.EqualTo("9.99e2"));
-                }
-                finally
-                {
-                    UnityEngine.Object.DestroyImmediate(cameraObject);
-                    OmniViewState resetState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
-                    resetState.UseGameCameraAsWarpCenter = false;
-                    resetState.WarpCameraOverride = null;
-                }
-            }
+            Assert.That(root.Q<VisualElement>("omni-settings-radial-near-clip"), Is.Null);
+            Assert.That(root.Q<VisualElement>("omni-settings-radial-far-clip"), Is.Null);
+            Assert.That(root.Q<VisualElement>("omni-settings-logical-clipping-source"), Is.Null);
+            Assert.That(root.Q<Button>("OmniOrbitLeft"), Is.Not.Null);
+            Assert.That(root.Q<Button>("OmniRestoreEditingView"), Is.Not.Null);
         }
 
         [Test]

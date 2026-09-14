@@ -6,75 +6,57 @@ using Omni.Editor.State;
 using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Omni.Logical
 {
 [global::UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "Omni.Editor.SceneViewRadial", sourceAssembly: null, sourceClassName: "LogicalWarpCameraSelection")]
     /// <summary>
-    /// 「この Scene View はどのカメラを基準に対数ワープするのか」を解決する唯一の場所です。
-    /// 基準の情報は<see cref="OmniViewState.UseGameCameraAsWarpCenter"/>と
-    /// <see cref="OmniViewState.WarpCameraOverride"/>の2つに分かれているため、
-    /// 実効カメラを求める経路はこの型の<see cref="Resolve"/>だけに限定します。
+    /// Scene Viewが設定元として参照するRadialCameraと、実効ワープ中心を解決します。
+    /// 設定元は常に<see cref="OmniViewState.WarpCameraOverride"/>です。ワープ中心は
+    /// <see cref="OmniViewState.ExploreFromSceneView"/>に応じてScene View自身または
+    /// 選択した実カメラへ切り替え、両者を同じCamera変数として扱いません。
     /// </summary>
     public static class WarpCameraSelection
     {
         /// <summary>
-        /// ドロップダウンで「Scene View カメラ自身が中心」を表す表示名です。
+        /// ドロップダウンで設定元が未選択であることを表す表示名です。
         /// ワープの有無自体はOmniオーバーレイの表示/非表示で決まります
         /// （非表示＝Unity標準描画。<see cref="RadialGlobalEditorDriver"/>参照）。
         /// </summary>
-        public static string SceneViewRadialChoiceLabel => OmniL10n.Tr("Scene View (Radial)");
+        public static string NoRadialCameraChoiceLabel => OmniL10n.Tr("Select a RadialCamera");
 
         private static readonly List<Camera> s_Candidates = new();
 
-        /// <summary>指定した Scene View の実効ワープ中心カメラを返します。</summary>
-        /// <returns>基準カメラ。Scene View カメラ自身が中心のとき、および候補が1台も無いときは<c>null</c>。</returns>
+        /// <summary>指定したScene Viewが設定元として選択した実カメラを返します。</summary>
+        /// <returns>有効な設定元カメラ。未選択または失効時は<c>null</c>。</returns>
         public static Camera Resolve(OmniViewState state)
         {
-            if (state == null || !state.UseGameCameraAsWarpCenter)
+            if (state == null)
             {
                 return null;
             }
 
-            Omni.Logical.ActiveCameraResolver.GetRankedCandidates(s_Candidates);
-            try
-            {
-                Camera overrideCamera = state.WarpCameraOverride;
-
-                // BuildChoices の一覧（＝この s_Candidates）に実在するものだけを採用する。
-                // IsSelectableWarpCamera 単体の判定だけでは Camera.allCameras の実際の
-                // 含有条件（非アクティブなシーン・Prefab Stage 分離シーン等）を反映できず、
-                // 「単体では有効に見えるが一覧には出てこない」カメラを誤って採用し、
-                // オーバーレイの基準カメラ表示が「（一覧外）」になっていた。
-                if (IsSelectableWarpCamera(overrideCamera) && s_Candidates.Contains(overrideCamera))
-                {
-                    return overrideCamera;
-                }
-
-                for (int i = 0; i < s_Candidates.Count; i++)
-                {
-                    if (IsSelectableWarpCamera(s_Candidates[i]))
-                    {
-                        return s_Candidates[i];
-                    }
-                }
-
-                return null;
-            }
-            finally
-            {
-                s_Candidates.Clear();
-            }
+            // 基準カメラはユーザーが明示した1台だけです。失効時にdepth順の別カメラへ
+            // 自動で切り替えると、選んでいないカーブへ表示が変化するため代替解決しません。
+            Camera overrideCamera = state.WarpCameraOverride;
+            return IsSelectableWarpCamera(overrideCamera) ? overrideCamera : null;
         }
 
         /// <summary>このカメラを「基準カメラ」として選べるかを返します。</summary>
         public static bool IsSelectableWarpCamera(Camera camera)
         {
-            return camera != null &&
-                   Omni.Logical.ActiveCameraResolver.IsCandidate(camera) &&
-                   camera.TryGetComponent(out RadialCamera driver) &&
-                   driver.enabled;
+            if (camera == null || EditorUtility.IsPersistent(camera) ||
+                !camera.gameObject.scene.IsValid() || !camera.gameObject.scene.isLoaded ||
+                EditorSceneManager.IsPreviewScene(camera.gameObject.scene) ||
+                (camera.hideFlags & (HideFlags.HideAndDontSave | HideFlags.DontSave)) != 0)
+            {
+                return false;
+            }
+
+            return camera.TryGetComponent(out RadialCamera driver) &&
+                driver != null && driver.enabled;
         }
 
         /// <summary>
@@ -94,7 +76,7 @@ namespace Omni.Logical
         /// <summary>「基準カメラ」ドロップダウンの選択肢を組み立てます。</summary>
         /// <param name="choices">表示名の格納先。呼び出し時にクリアされます。</param>
         /// <param name="cameras">
-        /// 表示名と同じ並びのカメラ。先頭1つは Scene View カメラ自身を表す<c>null</c>です。
+        /// 表示名と同じ並びのカメラ。先頭1つは未選択を表す<c>null</c>です。
         /// </param>
         public static void BuildChoices(List<string> choices, List<Camera> cameras)
         {
@@ -106,11 +88,22 @@ namespace Omni.Logical
             choices.Clear();
             cameras.Clear();
 
-            choices.Add(SceneViewRadialChoiceLabel);
+            choices.Add(NoRadialCameraChoiceLabel);
             cameras.Add(null);
 
-            Omni.Logical.ActiveCameraResolver.GetRankedCandidates(s_Candidates);
-            SortByHierarchyOrder(s_Candidates);
+            s_Candidates.Clear();
+            RadialCamera[] drivers = Object.FindObjectsByType<RadialCamera>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int index = 0; index < drivers.Length; index++)
+            {
+                RadialCamera driver = drivers[index];
+                if (driver != null && driver.TryGetComponent(out Camera camera) &&
+                    IsSelectableWarpCamera(camera))
+                {
+                    s_Candidates.Add(camera);
+                }
+            }
+            SortByInitialSelectionOrder(s_Candidates);
             for (int i = 0; i < s_Candidates.Count; i++)
             {
                 Camera camera = s_Candidates[i];
@@ -119,22 +112,105 @@ namespace Omni.Logical
                     continue;
                 }
 
-                choices.Add($"({(int)camera.depth}),{camera.name}");
+                choices.Add(BuildCameraLabel(camera));
                 cameras.Add(camera);
             }
 
             s_Candidates.Clear();
         }
 
-        /// <summary>
-        /// ドロップダウン表示専用の並び替えです。<see cref="GetRankedCandidates"/>のdepth降順は
-        /// 実際の描画優先順位（<see cref="Resolve"/>・<see cref="ResolveSceneViewCurve"/>が使う）を
-        /// 表すためのものでHierarchy上の見た目とは無関係なため、表示だけをHierarchy展開順
-        /// （兄弟インデックスを根まで辿った辞書式比較）へ並べ替えます。
-        /// </summary>
-        private static void SortByHierarchyOrder(List<Camera> cameras)
+        internal static string BuildCameraLabel(Camera camera)
         {
-            cameras.Sort((a, b) => CompareHierarchyOrder(a.transform, b.transform));
+            string cameraName = EscapeMenuSegment(camera.name);
+            var parents = new List<string>();
+            for (global::UnityEngine.Transform current = camera.transform.parent;
+                 current != null; current = current.parent)
+            {
+                parents.Insert(0, EscapeMenuSegment(current.name));
+            }
+
+            string location = EscapeMenuSegment(camera.gameObject.scene.name);
+            if (parents.Count > 0)
+                location += " › " + string.Join(" › ", parents);
+            return $"{cameraName} — {location}";
+        }
+
+        internal static string BuildCameraTooltip(Camera camera)
+        {
+            if (camera == null) return string.Empty;
+            var names = new List<string>();
+            for (global::UnityEngine.Transform current = camera.transform;
+                 current != null; current = current.parent)
+                names.Insert(0, current.name);
+            return $"{camera.gameObject.scene.name} › {string.Join(" › ", names)}";
+        }
+
+        private static string EscapeMenuSegment(string value) =>
+            string.IsNullOrEmpty(value) ? "(unnamed)" : value.Replace('/', '∕');
+
+        /// <summary>
+        /// Scene Viewの初期選択とドロップダウン表示に使う順序です。優先度の高いもの、
+        /// Hierarchyのルートに近いもの、先にロードされたScene、Hierarchy上で上のものの
+        /// 順に並べます。Game View描画用の候補順位とは独立です。
+        /// </summary>
+        private static void SortByInitialSelectionOrder(List<Camera> cameras)
+        {
+            cameras.Sort(CompareInitialSelectionOrder);
+        }
+
+        private static int CompareInitialSelectionOrder(Camera a, Camera b)
+        {
+            int priorityA = a.TryGetComponent(out RadialCamera driverA)
+                ? driverA.sceneViewSelectionPriority : 0;
+            int priorityB = b.TryGetComponent(out RadialCamera driverB)
+                ? driverB.sceneViewSelectionPriority : 0;
+            int priority = priorityB.CompareTo(priorityA);
+            if (priority != 0) return priority;
+
+            int depth = GetHierarchyDepth(a.transform).CompareTo(GetHierarchyDepth(b.transform));
+            if (depth != 0) return depth;
+
+            int scene = GetLoadedSceneIndex(a.gameObject.scene)
+                .CompareTo(GetLoadedSceneIndex(b.gameObject.scene));
+            return scene != 0 ? scene : CompareHierarchyOrder(a.transform, b.transform);
+        }
+
+        private static int GetHierarchyDepth(global::UnityEngine.Transform transform)
+        {
+            int depth = 0;
+            for (global::UnityEngine.Transform current = transform.parent;
+                 current != null; current = current.parent)
+                depth++;
+            return depth;
+        }
+
+        private static int GetLoadedSceneIndex(UnityEngine.SceneManagement.Scene scene)
+        {
+            for (int index = 0; index < UnityEngine.SceneManagement.SceneManager.sceneCount; index++)
+            {
+                if (UnityEngine.SceneManagement.SceneManager.GetSceneAt(index) == scene)
+                    return index;
+            }
+            return int.MaxValue;
+        }
+
+        /// <summary>
+        /// 新しいScene Viewへ、優先度とHierarchy位置から決めた最初の設定元を一度だけ適用します。
+        /// 候補が無い間は未完了のままにし、後からデバッグ用カメラを用意できるようにします。
+        /// </summary>
+        internal static bool TryApplyInitialSelection(OmniViewState state)
+        {
+            if (state == null || state.InitialRadialCameraSelectionCompleted)
+                return false;
+
+            var choices = new List<string>();
+            var cameras = new List<Camera>();
+            BuildChoices(choices, cameras);
+            if (cameras.Count <= 1 || cameras[1] == null)
+                return false;
+
+            state.WarpCameraOverride = cameras[1];
+            return true;
         }
 
         private static int CompareHierarchyOrder(global::UnityEngine.Transform a, global::UnityEngine.Transform b)
@@ -165,10 +241,7 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// Scene View カメラ自身が中心のとき（<see cref="OmniViewState.UseGameCameraAsWarpCenter"/> が
-        /// false）に実際に使うカーブを解決します。優先度1位カメラ（<see cref="Omni.Logical.ActiveCameraResolver"/>）に
-        /// 有効な<see cref="RadialCamera"/>があればそのカーブ、無ければ
-        /// <see cref="OmniEditorSettings.DefaultRadialSettings"/>にフォールバックします。
+        /// Scene View探索に使う設定を、選択したRadialCameraから毎回解決します。
         /// <para>
         /// 実描画（RadialGlobalEditorDriver）・グリッド（旧OmniGridRenderer、削除済み）・
         /// ステータス表示（OmniSceneOverlay）の3箇所がそれぞれ別にこの判定を持っていたため、
@@ -178,13 +251,8 @@ namespace Omni.Logical
         /// </summary>
         public static RadialSettings ResolveSceneViewCurve(OmniViewState state)
         {
-            Camera priority = Omni.Logical.ActiveCameraResolver.Resolve();
-            if (priority != null && priority.TryGetComponent(out RadialCamera driver) && driver.enabled)
-            {
-                return RadialSettings.FromDriver(driver);
-            }
-
-            return OmniEditorSettings.instance.DefaultRadialSettings;
+            RadialCamera driver = ResolveRadialCamera(state);
+            return driver != null ? RadialSettings.FromDriver(driver) : RadialSettings.Default;
         }
 
         /// <summary>
@@ -200,7 +268,7 @@ namespace Omni.Logical
         {
             center=Omni.Logical.Position3.Zero;
             Camera selected=Resolve(state);
-            if(selected!=null)
+            if(selected!=null && state != null && !state.ExploreFromSceneView)
             {
                 if(selected.TryGetComponent(out Omni.Logical.Transform logical)&&
                     logical.TryGetWorld(
@@ -233,38 +301,29 @@ namespace Omni.Logical
         /// <summary>Scene Viewの実効Radialカーブを基準カメラと同じ設定で返します。</summary>
         public static RadialSettings ResolveEffectiveRadialCurve(OmniViewState state)
         {
-            Camera selected=Resolve(state);
-            if(selected!=null&&selected.TryGetComponent(out RadialCamera driver)&&driver.enabled)
-            {
-                return RadialSettings.FromDriver(driver);
-            }
-
-            if(state!=null&&state.UseGameCameraAsWarpCenter)
-            {
-                return OmniEditorSettings.instance.DefaultRadialSettings;
-            }
-
-            if(state!=null && RadialSettings.TryGetLog2(state.NearClip, out float nearLog2))
-            {
-                RadialSettings basis = ResolveSceneViewCurve(state);
-                return new RadialSettings(basis.Mode, basis.RadialScale, basis.LinearRadius,
-                    Mathf.Log(Omni.Logical.SceneViewViewportController.RadialFixedCameraNearClip, 2f) - nearLog2,
-                    OmniEditorSettings.instance.RadialFarClip);
-            }
-
             return ResolveSceneViewCurve(state);
+        }
+
+        /// <summary>
+        /// 失効した設定元を未選択へ正規化します。
+        /// 描画コールバック中ではなく、次のbeforeSceneGuiから呼び出してください。
+        /// </summary>
+        /// <returns>状態を変更した場合はtrue。</returns>
+        internal static bool NormalizeInvalidReference(OmniViewState state)
+        {
+            if (state == null || object.ReferenceEquals(state.WarpCameraOverride, null) ||
+                Resolve(state) != null)
+            {
+                return false;
+            }
+
+            state.WarpCameraOverride = null;
+            return true;
         }
 
         /// <summary>現在の選択に対応する、<see cref="BuildChoices"/>が返した並びの中の添字を返します。</summary>
         public static int FindSelectedIndex(OmniViewState state, List<Camera> cameras)
         {
-            // Scene View自身が中心のときはカメラがnullのままなので、先頭の
-            // null スロット（Scene View自身）を指す 0 を直接返す。
-            if (state != null && !state.UseGameCameraAsWarpCenter)
-            {
-                return 0;
-            }
-
             return FindSelectedIndex(Resolve(state), cameras);
         }
 

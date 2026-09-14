@@ -123,7 +123,8 @@ namespace Omni.Editor.Viewport
 
             // 比較表示では LogicalLinearReferenceMeshRenderer が Standard/Radial 両方の
             // シルエット輪郭を既に描いています。ここで描くと二重になります。
-            if (state != null && state.UseGameCameraAsWarpCenter)
+            if (state != null && state.IsRadialSceneViewActive &&
+                !state.ExploreFromSceneView)
             {
                 HighDensitySelectionOutline.Draw(sceneView, state);
                 return;

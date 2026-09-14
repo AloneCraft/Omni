@@ -1,5 +1,6 @@
 using Omni.Editor.Viewport;
 using System;
+using System.Globalization;
 using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewNavigation;
@@ -10,17 +11,45 @@ namespace Omni.Editor.State
 {
 
     /// <summary>
-    /// 1つのScene Viewに属する一時的な表示状態です。
+    /// 1つのScene Viewに属する表示状態です。RadialCamera選択と探索モードは
+    /// Scene ViewのEntity IDごとにEditor Sessionへ保存します。
     /// </summary>
     public sealed class OmniViewState
     {
-        private bool m_UseGameCameraAsWarpCenter;
+        private bool m_ExploreFromSceneView = true;
         private UnityEngine.Camera m_WarpCameraOverride;
+        private readonly string m_ViewSessionPrefix;
+        private string m_WarpCameraGlobalId;
+        private ulong m_WarpCameraEntityId;
+        private bool m_InitialRadialCameraSelectionCompleted;
         private bool m_PendingViewSync;
 
-        internal OmniViewState()
+        internal OmniViewState() : this(null)
+        {
+        }
+
+        internal OmniViewState(UnityEngine.Object owner)
         {
             m_NearClip = OmniEditorSettings.instance.RadialNearClip;
+            if (owner == null)
+                return;
+
+            m_ViewSessionPrefix = $"Omni.SceneView.{EntityId.ToULong(owner.GetEntityId()).ToString(CultureInfo.InvariantCulture)}.";
+            m_ExploreFromSceneView = SessionState.GetBool(
+                m_ViewSessionPrefix + "ExploreFromSceneView", true);
+            m_WarpCameraGlobalId = SessionState.GetString(
+                m_ViewSessionPrefix + "RadialCameraGlobalId", string.Empty);
+            ulong.TryParse(
+                SessionState.GetString(m_ViewSessionPrefix + "RadialCameraEntityId", string.Empty),
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out m_WarpCameraEntityId);
+            bool legacySelectionExists = !string.IsNullOrEmpty(m_WarpCameraGlobalId) ||
+                m_WarpCameraEntityId != 0UL;
+            m_InitialRadialCameraSelectionCompleted = SessionState.GetBool(
+                m_ViewSessionPrefix + "InitialRadialCameraSelectionCompleted",
+                legacySelectionExists);
+            TryRestoreWarpCamera();
         }
 
         private Omni.Logical.Scalar m_NearClip;
@@ -66,41 +95,115 @@ namespace Omni.Editor.State
         }
 
         /// <summary>
-        /// 対数レンダリングのワープ中心を「ゲームビューが実際に使うカメラ」にするかどうかです。
-        /// falseのときはScene Viewカメラ自身が中心になります。
+        /// 互換用の旧プロパティです。trueは選択したRadialCamera本体を圧縮基準にする
+        /// （＝<see cref="ExploreFromSceneView"/>がfalse）ことを表します。
         /// </summary>
         public bool UseGameCameraAsWarpCenter
         {
-            get => m_UseGameCameraAsWarpCenter;
-            set => SetValue(ref m_UseGameCameraAsWarpCenter, value);
+            get => !m_ExploreFromSceneView;
+            set => ExploreFromSceneView = !value;
         }
 
         /// <summary>
-        /// 比較モードを有効にするかどうかです。有効な間だけ、選択したゲームカメラを
-        /// 固定ワープ中心に使います。通常のScene View操作は常に視点基準です。
+        /// 互換用の旧プロパティです。trueは実カメラ基準の観察モードを表します。
         /// </summary>
         public bool ComparisonMode
         {
-            get => m_UseGameCameraAsWarpCenter;
-            set => SetValue(ref m_UseGameCameraAsWarpCenter, value);
+            get => !m_ExploreFromSceneView;
+            set => ExploreFromSceneView = !value;
         }
 
         /// <summary>
-        /// ワープ中心に使うゲームカメラを明示的に指定します。
-        /// <c>null</c>（既定）なら優先順位1番のカメラが自動で選ばれます。
+        /// 選択したRadialCameraの設定を使い、このScene View自身を圧縮基準として探索するかどうかです。
+        /// falseでは選択したRadialCamera本体を圧縮基準にした形状を、このScene Viewから観察します。
+        /// </summary>
+        public bool ExploreFromSceneView
+        {
+            get => m_ExploreFromSceneView;
+            set
+            {
+                SetValue(ref m_ExploreFromSceneView, value);
+                if (m_ViewSessionPrefix != null)
+                    SessionState.SetBool(m_ViewSessionPrefix + "ExploreFromSceneView", value);
+            }
+        }
+
+        /// <summary>
+        /// 設定元として使うシーン内のRadialCameraを持つCameraを明示的に指定します。
+        /// <c>null</c>の場合はOmni描画を適用しません。明示的な設定は未選択を含めて
+        /// 初期自動選択を完了させるため、後から別カメラへ勝手に切り替わりません。
         /// </summary>
         public UnityEngine.Camera WarpCameraOverride
         {
-            get => m_WarpCameraOverride;
-            set => SetValue(ref m_WarpCameraOverride, value);
+            get
+            {
+                TryRestoreWarpCamera();
+                return m_WarpCameraOverride;
+            }
+            set
+            {
+                SetValue(ref m_WarpCameraOverride, value);
+                m_WarpCameraGlobalId = value != null
+                    ? GlobalObjectId.GetGlobalObjectIdSlow(value).ToString()
+                    : string.Empty;
+                m_WarpCameraEntityId = value != null
+                    ? EntityId.ToULong(value.GetEntityId())
+                    : 0UL;
+                if (m_ViewSessionPrefix != null)
+                {
+                    SessionState.SetString(
+                        m_ViewSessionPrefix + "RadialCameraGlobalId", m_WarpCameraGlobalId);
+                    SessionState.SetString(
+                        m_ViewSessionPrefix + "RadialCameraEntityId",
+                        m_WarpCameraEntityId.ToString(CultureInfo.InvariantCulture));
+                }
+
+                MarkInitialRadialCameraSelectionCompleted();
+            }
+        }
+
+        /// <summary>このScene Viewで初期RadialCamera選択を既に確定したかを返します。</summary>
+        internal bool InitialRadialCameraSelectionCompleted =>
+            m_InitialRadialCameraSelectionCompleted;
+
+        /// <summary>初期選択を完了済みとして、このScene ViewのEditor Sessionへ保存します。</summary>
+        internal void MarkInitialRadialCameraSelectionCompleted()
+        {
+            m_InitialRadialCameraSelectionCompleted = true;
+            if (m_ViewSessionPrefix != null)
+            {
+                SessionState.SetBool(
+                    m_ViewSessionPrefix + "InitialRadialCameraSelectionCompleted", true);
+            }
+        }
+
+        private void TryRestoreWarpCamera()
+        {
+            if (m_WarpCameraOverride != null)
+            {
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(m_WarpCameraGlobalId) &&
+                GlobalObjectId.TryParse(m_WarpCameraGlobalId, out GlobalObjectId globalId))
+            {
+                m_WarpCameraOverride =
+                    GlobalObjectId.GlobalObjectIdentifierToObjectSlow(globalId) as UnityEngine.Camera;
+            }
+
+            if (m_WarpCameraOverride == null && m_WarpCameraEntityId != 0UL)
+            {
+                m_WarpCameraOverride =
+                    EditorUtility.EntityIdToObject(EntityId.FromULong(m_WarpCameraEntityId))
+                        as UnityEngine.Camera;
+            }
         }
 
         private SceneViewWarpMode m_SceneViewWarpMode = SceneViewWarpMode.Radial;
 
         /// <summary>
-        /// <see cref="UseGameCameraAsWarpCenter"/>がfalseのとき（Scene Viewカメラ自身が
-        /// 中心のとき）、実際にワープを掛けるかどうかです。Gameカメラを使う設定のときは
-        /// 参照されません。
+        /// 旧Perspective UIとOrthographic経路の互換状態です。PerspectiveでOmni描画を
+        /// 実際に有効にする条件は、Overlay表示中かつ有効な設定元RadialCameraがあることです。
         /// </summary>
         public SceneViewWarpMode SceneViewMode
         {
@@ -114,7 +217,7 @@ namespace Omni.Editor.State
         /// 表示/非表示のたびに書き換えます。
         /// </summary>
         /// <remarks>
-        /// <see cref="SceneViewMode"/>や<see cref="ComparisonMode"/>とは独立した値です。
+        /// 設定元と<see cref="ExploreFromSceneView"/>とは独立した値です。
         /// <see cref="Omni.Editor.SceneViewRadial.RadialGlobalEditorDriver.ResolveDriver"/>が
         /// これを最優先で見て、非表示中は恒等（ワープ無し）を返します。設定値そのものは
         /// 破壊しないため、再表示すると直前の対数レンダリング設定へそのまま復帰します。
@@ -125,21 +228,25 @@ namespace Omni.Editor.State
         internal bool OverlayHidden { get; set; }
 
         /// <summary>
-        /// このScene Viewが「自己中心Radial」（比較表示ではなく、Scene Viewカメラ自身が
-        /// ワープ中心の対数レンダリング）を実際に描画しているかどうかです。
+        /// このScene Viewが「探索Radial」（Scene Viewカメラ自身がワープ中心の
+        /// 対数レンダリング）を実際に描画しているかどうかです。
         /// </summary>
         /// <remarks>
         /// <see cref="Omni.Editor.SceneViewRadial.RadialGlobalEditorDriver.ResolveDriver"/>の
-        /// 自己中心分岐（<see cref="OverlayHidden"/>を最優先で見た後、<see cref="ComparisonMode"/>
-        /// がfalseかつ<see cref="SceneViewMode"/>が<see cref="SceneViewWarpMode.Radial"/>）と
-        /// 同じ判定を一つにまとめたものです。以前はここを描画側（<c>ResolveDriver</c>）だけが
+        /// 自己中心分岐（<see cref="OverlayHidden"/>を最優先で見た後、有効な設定元があり、
+        /// <see cref="ExploreFromSceneView"/>がtrue）と同じ判定を一つにまとめたものです。
+        /// 以前はここを描画側（<c>ResolveDriver</c>）だけが
         /// <c>OverlayHidden</c>を見て、選択（<c>IsSelfCenteredRadialPickingMode</c>等）・輪郭
         /// （<c>OmniSelectionOutline</c>等）は<c>SceneViewMode</c>だけを見ていました。その結果、
         /// オーバーレイ非表示中は画面がUnity標準描画なのにクリックはRadial GPUピッカー経路の
         /// ままという食い違いが起きていました。この1つのプロパティへ全箇所を揃えます。
         /// </remarks>
+        internal bool IsRadialSceneViewActive =>
+            !OverlayHidden &&
+            Omni.Logical.WarpCameraSelection.ResolveRadialCamera(this) != null;
+
         internal bool IsSelfCenteredRadialSceneViewActive =>
-            !OverlayHidden && !ComparisonMode && SceneViewMode == SceneViewWarpMode.Radial;
+            IsRadialSceneViewActive && ExploreFromSceneView;
 
         private OmniMeshDisplayMode m_StandardDisplayMode;
         private OmniMeshDisplayMode m_RadialDisplayMode = OmniMeshDisplayMode.Shading;

@@ -364,9 +364,9 @@ namespace Omni.Editor.Manager.Tests
             // 使った有限float方向計算へ限定します。
             string text = ReadProjectFile("Assets/Scripts/SphereLabelBillboard.cs");
 
-            StringAssert.Contains("RadialTransform.TryEncodeRelativeVector", text,
+            StringAssert.Contains("DrawTransform.TryEncodeRelativeVector", text,
                 "Logical方向を共通指数で有限floatへ符号化する経路がありません。");
-            StringAssert.Contains("RadialTransform.TryEncodeBasis", text,
+            StringAssert.Contains("DrawTransform.TryEncodeBasis", text,
                 "親Basisを共通指数で有限floatへ符号化する経路がありません。");
             StringAssert.DoesNotContain("LogicalVector3.TryNormalize", text,
                 "カメラ×ラベルのホットパスへ任意精度の反復正規化を戻してはいけません。");

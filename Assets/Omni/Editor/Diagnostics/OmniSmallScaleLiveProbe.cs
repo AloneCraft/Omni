@@ -53,12 +53,18 @@ namespace Omni.Editor.Diagnostics
                     target.GetComponent<Renderer>().sharedMaterial = material;
                     var scale = (Omni.Logical.Scalar)Omni.Logical.ScalarField.FromString("1e-9");
                     target.AddComponent<Omni.Logical.Transform>().LocalScale = new Omni.Logical.Vector3(scale, scale, scale);
+                    var sourceObject = new GameObject(RootName + ".RadialCamera");
+                    Camera sourceCamera = sourceObject.AddComponent<Camera>();
+                    sourceCamera.enabled = false;
+                    sourceObject.AddComponent<RadialCamera>();
                     var view = EditorWindow.CreateWindow<SceneView>(ViewTitle, typeof(SceneView));
                     SessionState.SetString(RootName + ".view", view.GetEntityId().ToString());
                     view.Show(); view.maximized = true; view.LookAt(Vector3.zero, Quaternion.identity, 5, false, true);
                     view.camera.cullingMask = 1 << 31;
                     var state = OmniViewStateRegistry.GetOrCreate(view);
-                    state.SceneViewMode = SceneViewWarpMode.Radial; state.UseGameCameraAsWarpCenter = false;
+                    state.SceneViewMode = SceneViewWarpMode.Radial;
+                    state.WarpCameraOverride = sourceCamera;
+                    state.ExploreFromSceneView = true;
                     state.NearClip = Omni.Logical.ScalarField.FromString("0.3");
                     state.AutomaticNear = false; Selection.activeGameObject = target;
                     AttachPanel(view); view.Focus(); Settle(); return;
@@ -243,7 +249,7 @@ namespace Omni.Editor.Diagnostics
                 text.AppendLine("block " + key + "=" + block.GetVector("_RadialGlobal_" + key).ToString("G9"));
             view.rootVisualElement.Query<VisualElement>().ForEach(e =>
             {
-                if (e is Button || e is Toggle || e.name == OmniSettingsOverlay.RadialNearClipFieldName)
+                if (e is Button || e is Toggle)
                     text.AppendLine($"UI {e.GetType().Name} {e.name} {e.worldBound} enabled={e.enabledInHierarchy} display={e.resolvedStyle.display}");
             });
             File.WriteAllText(Path.Combine(Output, "state.txt"), text.ToString());

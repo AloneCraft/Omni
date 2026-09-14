@@ -29,7 +29,8 @@ $perspectiveScenarios = @(
     'top-horizontal', 'top-vertical', 'top-diagonal',
     'bottom-horizontal', 'bottom-vertical', 'bottom-diagonal',
     'roll-horizontal', 'roll-vertical', 'roll-diagonal',
-    'roll-horizontal-world'
+    'roll-horizontal-world',
+    'top-horizontal-world', 'bottom-horizontal-world'
 )
 $modeScenarios = @(
     'orthographic-roll-horizontal',
@@ -49,7 +50,7 @@ $stageDefinitions = @(
         scene = 'S02_LogicalFarRadial'
         openCommand = 'open-interaction-stage-s02'
         setupCommands = @('scene-brg-legacy')
-        scenarios = @('roll-horizontal')
+        scenarios = @('roll-horizontal', 'top-horizontal-world')
     },
     [ordered]@{
         scene = 'S05_GalaxyRepresentativeBrg'

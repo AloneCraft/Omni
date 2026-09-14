@@ -23,13 +23,6 @@ MonoBehaviour:
     m_Limbs: 00000000010000000000000000000000
   m_DefaultBounds: 0
   m_DefaultDistortionGuides: 0
-  m_DefaultRadialSettings:
-    m_Mode: 2
-    m_RadialScale: 10
-    m_LinearRadius: 10
-    m_Log2ViewScale: 0
-    m_FarClip:
-      m_Limbs: 00000000000000000000000000000000
   m_StandardSceneViewNearClip: 0.01
   m_StandardSceneViewFarClip: 10000
   m_RadialNearClip:

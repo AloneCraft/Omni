@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using NUnit.Framework;
 using Omni.Editor.Overlay;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.Overlays;
 using UnityEngine;
@@ -25,13 +26,32 @@ namespace Omni.Editor.Manager.Tests
                 Toggle managerToggle = root.Q<Toggle>(OmniSceneOverlay.ManagerToggleName);
                 Foldout debugFoldout = root.Q<Foldout>(OmniSceneOverlay.DebugFoldoutName);
                 Foldout settingsFoldout = root.Q<Foldout>(OmniSceneOverlay.SettingsFoldoutName);
+                DropdownField rotationBasis = root.Q<DropdownField>(
+                    OmniSettingsOverlay.LookRotationBasisFieldName);
 
                 Assert.That(managerToggle, Is.Not.Null);
+                Assert.That(root.Q<VisualElement>("omni-manager-status"), Is.Null);
                 Assert.That(debugFoldout, Is.Not.Null);
                 Assert.That(settingsFoldout, Is.Not.Null);
+                Assert.That(debugFoldout.text, Is.EqualTo(OmniL10n.Tr("Debug")));
+                Assert.That(settingsFoldout.text, Is.EqualTo(
+                    OmniL10n.Tr("Controls and Display")));
+                Assert.That(rotationBasis, Is.Not.Null);
+                Assert.That(root.ElementAt(0), Is.SameAs(rotationBasis));
                 Assert.That(debugFoldout.value, Is.False);
                 Assert.That(settingsFoldout.value, Is.False);
                 Assert.That(managerToggle.value, Is.EqualTo(OmniManagerOverlayBridge.IsVisible));
+                Assert.That(managerToggle.ClassListContains(
+                    OmniSceneOverlay.CompactToggleClassName), Is.True);
+                Assert.That(managerToggle.Q<VisualElement>(
+                    className: "unity-toggle__input").ClassListContains(
+                    OmniSceneOverlay.CompactToggleInputClassName), Is.True);
+                Assert.That(debugFoldout.Q<VisualElement>(
+                    className: "unity-toggle__input").ClassListContains(
+                    OmniSceneOverlay.CompactToggleInputClassName), Is.False);
+                Assert.That(settingsFoldout.Q<VisualElement>(
+                    className: "unity-toggle__input").ClassListContains(
+                    OmniSceneOverlay.CompactToggleInputClassName), Is.False);
             }
             finally
             {
@@ -39,6 +59,81 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void ManagerFrame_ClickDoesNotOpenManager()
+        {
+            Action originalHandler = OmniManagerOverlayBridge.ManagerOpenHandlerForTests;
+            bool wasVisible = OmniManagerOverlayBridge.IsVisible;
+            SceneView sceneView = ScriptableObject.CreateInstance<SceneView>();
+            int openCount = 0;
+            try
+            {
+                OmniManagerOverlayBridge.SetVisible(false);
+                OmniManagerOverlayBridge.SetOpenHandlerForTests(() => openCount++);
+                VisualElement root = OmniSceneOverlay.CreateContent(sceneView, () => { });
+                VisualElement managerEntry = root.Q<VisualElement>(
+                    OmniSceneOverlay.ManagerToggleContainerName);
+                Toggle managerToggle = root.Q<Toggle>(OmniSceneOverlay.ManagerToggleName);
+
+                using (ClickEvent clickEvent = ClickEvent.GetPooled())
+                {
+                    managerEntry.SendEvent(clickEvent);
+                }
+
+                Assert.That(openCount, Is.Zero);
+                Assert.That(managerToggle.value, Is.False);
+            }
+            finally
+            {
+                OmniManagerOverlayBridge.SetOpenHandlerForTests(originalHandler);
+                if (wasVisible)
+                {
+                    originalHandler();
+                }
+
+                Object.DestroyImmediate(sceneView);
+            }
+        }
+
+        [Test]
+        public void ManagerFrame_UsesThemeStyleWithoutGridColorDependencies()
+        {
+            SceneView sceneView = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                VisualElement root = OmniSceneOverlay.CreateContent(sceneView, () => { });
+                VisualElement managerEntry = root.Q<VisualElement>(
+                    OmniSceneOverlay.ManagerToggleContainerName);
+                Assert.That(managerEntry.ClassListContains("omni-manager-frame"), Is.True);
+                Assert.That(root.ClassListContains("omni-overlay-panel"), Is.True);
+
+                string sourcePath = Path.Combine(
+                    Application.dataPath,
+                    "Omni/Editor/Overlay/OmniSceneOverlay.cs");
+                string source = File.ReadAllText(sourcePath);
+                StringAssert.DoesNotContain("managerEntry.RegisterCallback<ClickEvent>", source);
+                int managerEntryIndex = source.IndexOf("ManagerToggleContainerName", StringComparison.Ordinal);
+                int managerSectionEnd = source.IndexOf("var debugFoldout", managerEntryIndex, StringComparison.Ordinal);
+                StringAssert.DoesNotContain("GridXAxisColor", source.Substring(
+                    managerEntryIndex, managerSectionEnd - managerEntryIndex));
+
+                string stylePath = Path.Combine(
+                    Application.dataPath,
+                    "Omni/Editor/Overlay/OmniSceneOverlay.uss");
+                string style = File.ReadAllText(stylePath);
+                StringAssert.Contains(".omni-compact-toggle-input {", style);
+                StringAssert.Contains(".omni-compact-toggle-input:checked", style);
+                StringAssert.DoesNotContain(
+                    ".omni-overlay-panel .unity-toggle__input {", style);
+                StringAssert.Contains("#1765ad", style);
+                StringAssert.Contains("max-width: 18px", style);
+                StringAssert.Contains("flex-grow: 0", style);
+            }
+            finally
+            {
+                Object.DestroyImmediate(sceneView);
+            }
+        }
         [Test]
         public void FormerOverlays_AreNoLongerRegistered()
         {
@@ -63,6 +158,37 @@ namespace Omni.Editor.Manager.Tests
             {
                 OmniManagerOverlayBridge.Unregister(window);
                 Object.DestroyImmediate(window);
+            }
+        }
+
+        [Test]
+        public void PerspectiveContent_HasTwoPrimaryRadialControlsAndCollapsedAdvancedSection()
+        {
+            SceneView sceneView = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                VisualElement root = OmniSceneOverlay.CreateContent(sceneView, () => { });
+                Button camera = root.Q<Button>(OmniSceneOverlay.WarpCameraFieldName);
+                Toggle explore = root.Q<Toggle>(OmniSceneOverlay.ExploreFromSceneViewToggleName);
+                Foldout advanced = root.Q<Foldout>(OmniSceneOverlay.RadialAdvancedFoldoutName);
+
+                Assert.That(camera, Is.Not.Null);
+                Assert.That(explore, Is.Not.Null);
+                Assert.That(explore.value, Is.True);
+                Assert.That(advanced, Is.Not.Null);
+                Assert.That(advanced.value, Is.False);
+                Assert.That(advanced.text, Is.EqualTo(
+                    OmniL10n.Tr("Camera and Display Details")));
+                Assert.That(explore.ClassListContains(
+                    OmniSceneOverlay.CompactToggleClassName), Is.True);
+                Assert.That(explore.Q<VisualElement>(className: "unity-toggle__input")
+                    .ClassListContains(OmniSceneOverlay.CompactToggleInputClassName), Is.True);
+                Assert.That(advanced.Q<VisualElement>(className: "unity-toggle__input")
+                    .ClassListContains(OmniSceneOverlay.CompactToggleInputClassName), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(sceneView);
             }
         }
 

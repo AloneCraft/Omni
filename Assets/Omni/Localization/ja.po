@@ -2850,6 +2850,18 @@ msgstr "Saturn AudioにSaturnSequenceAudioControllerがありません。"
 msgid "Show Omni Manager"
 msgstr "Omni Manager を表示"
 
+msgid "Open or close Omni Manager"
+msgstr "Omni Manager を開く／閉じる"
+
+msgid "Closed — click to open"
+msgstr "閉じています — クリックして開く"
+
+msgid "Visible — click to close"
+msgstr "表示中 — クリックして閉じる"
+
+msgid "Omni Manager's startup is initializing."
+msgstr "Omni Manager の起動処理を初期化中です"
+
 msgid "Debug"
 msgstr "デバッグ"
 
@@ -3200,3 +3212,102 @@ msgstr "(未ワープ{0}件)"
 
 msgid "Generate Spheres"
 msgstr "生成"
+
+msgid "M is derived automatically: M = Camera Near Clip ÷ Logical Near Clip."
+msgstr "Mは自動導出されます: M = Camera Near Clip ÷ Logical Near Clip。"
+
+msgid "M multiplies logical distance before the curve is applied (M-inside); it is not a serialized input."
+msgstr "Mはカーブ適用前の論理距離に掛かる倍率（M-inside）であり、シリアライズされる独立入力値ではありません。"
+
+msgid "For ThresholdLinearLog, the linear region in logical distance is R / M."
+msgstr "ThresholdLinearLogの線形域は、論理距離ではR / Mです。"
+
+msgid "For SmoothLinearLog, the slope near the origin is M / ln(2); even M = 1 does not make the Smooth curve an identity transform."
+msgstr "SmoothLinearLogの原点近傍の傾きはM / ln(2)です。M = 1でもSmooth曲線自体は恒等変換になりません。"
+
+msgid "SetIdentityViewScale() only sets the additional input multiplier to one; it does not disable Smooth curve distortion."
+msgstr "SetIdentityViewScale()は追加の入力倍率を1にするだけで、Smooth曲線の歪みを無効化しません。"
+
+msgid "In external observation, increasing S has no monotonic relationship with on-screen object size because the mapped eye distance changes too."
+msgstr "外部観察では写像後の視点距離も変化するため、Sの増加と画面上の物体サイズには単調関係がありません。"
+
+msgid "View Scale Source"
+msgstr "View Scaleの算出元"
+
+msgid "M = Camera Near ÷ Logical Near"
+msgstr "M = Camera Near ÷ Logical Near"
+
+msgid "Logical Near"
+msgstr "Logical Near"
+
+msgid "Select a RadialCamera"
+msgstr "RadialCameraを選択してください"
+
+msgid "RadialCamera"
+msgstr "RadialCamera"
+
+msgid "Explore from Scene View"
+msgstr "Scene Viewで探索"
+
+msgid "Choose the scene RadialCamera that supplies the compression mode, radius, threshold, logical near/far, and view scale. The selected camera does not need to render a Game View. No camera means standard Scene View rendering."
+msgstr "圧縮方式、半径、しきい値、論理near/far、View Scaleを提供するシーン内のRadialCameraを選択します。選択したカメラはGame Viewへ描画している必要はありません。未選択時は標準Scene View表示になります。"
+
+msgid "ON: use the selected RadialCamera's settings while this Scene View supplies both the compression center and the viewing position.\n\nOFF: keep the selected RadialCamera itself as the compression center and observe the compressed shape from this independent Scene View."
+msgstr "ON: 選択したRadialCameraの設定を使い、このScene View自身を圧縮基準と観察視点にして自由探索します。\n\nOFF: 選択したRadialCamera本体を圧縮基準に保ち、圧縮された形状を独立したScene View視点から観察します。"
+
+msgid "Compression center = this Scene View"
+msgstr "圧縮基準 = このScene View"
+
+msgid "Compression center = {0}"
+msgstr "圧縮基準 = {0}"
+
+msgid "Select a RadialCamera. Standard Scene View rendering is active."
+msgstr "RadialCameraを選択してください。標準Scene View表示になっています。"
+
+msgid "Near {0} / Far {1} are supplied by RadialCamera '{2}'. Edit them in that camera's Inspector."
+msgstr "Near {0} / Far {1} はRadialCamera「{2}」から参照しています。変更はそのカメラのInspectorで行ってください。"
+
+msgid "Select a RadialCamera to supply logical near/far settings."
+msgstr "論理near/farの設定元となるRadialCameraを選択してください。"
+
+msgid "Scene View Selection Priority"
+msgstr "Scene View選択優先度"
+
+msgid "Used only for the first automatic RadialCamera selection in a new Scene View. Higher values win. This does not enable the Camera or change Game View rendering order."
+msgstr "新しいScene Viewで最初にRadialCameraを自動選択するときだけ使います。大きい値を優先します。Cameraを有効化したり、Game Viewの描画順を変更したりしません。"
+
+msgid "Controls and Display"
+msgstr "操作・表示設定"
+
+msgid "View Editing"
+msgstr "視点編集"
+
+msgid "Open Source Inspector"
+msgstr "設定元のInspectorを開く"
+
+msgid "Align to Source Camera"
+msgstr "設定元カメラへ視点を合わせる"
+
+msgid "Before Warp"
+msgstr "変形前"
+
+msgid "After Warp"
+msgstr "変形後"
+
+msgid "Connect Corresponding Points"
+msgstr "対応点を結ぶ"
+
+msgid "Camera and Display Details"
+msgstr "カメラ・表示詳細"
+
+msgid "Standard view: select a RadialCamera"
+msgstr "標準表示: RadialCameraを選択してください"
+
+msgid "Exploring: this Scene View is the compression center"
+msgstr "探索中: このScene Viewが圧縮基準"
+
+msgid "Observing: {0} is the compression center"
+msgstr "外部観察中: {0}が圧縮基準"
+
+msgid "World uses the world Y axis for horizontal look and switches smoothly to the captured camera up axis near a straight up or down view to prevent roll. View always uses the camera up axis captured when RMB is pressed."
+msgstr "ワールドは通常、水平回転にワールドY軸を使います。真上・真下付近ではロールを防ぐため、RMBを押した時点のカメラ上方向へ滑らかに切り替えます。視点は常にRMBを押した時点のカメラ上方向を使います。"

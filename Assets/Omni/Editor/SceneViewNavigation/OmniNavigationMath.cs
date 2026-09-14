@@ -24,6 +24,15 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>Unity標準RMB Lookと同じ、GUIピクセル当たりの回転感度（radian）です。</summary>
         internal const float LookRadiansPerPixel = 0.003f;
 
+        /// <summary>
+        /// World基準の前方がワールドYへ近づいたとき、画面上の左右旋回を保つために
+        /// 開始時View Upへ補間し始める平行度です。
+        /// </summary>
+        private const float WorldYawAxisFallbackStartAlignment = 0.95f;
+
+        /// <summary>World基準のYaw軸を開始時View Upへ完全に切り替える平行度です。</summary>
+        private const float WorldYawAxisFallbackFullAlignment = 0.999f;
+
         /// <summary>ドラッグDollyで接近・後退の1段階に対応するGUIピクセル数です。</summary>
         /// <remarks>
         /// 80px の右/下ドラッグは、ホイール1段とまったく同じ距離比になります。
@@ -1063,9 +1072,19 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            Vector3 yawAxis = rotationBasis == OmniLookRotationBasis.World
-                ? Vector3.up
-                : normalizedStart * Vector3.up;
+            Vector3 yawAxis;
+            if (rotationBasis == OmniLookRotationBasis.World)
+            {
+                if (!TryResolveWorldYawAxis(normalizedStart, out yawAxis))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                yawAxis = normalizedStart * Vector3.up;
+            }
+
             if (!IsFinite(yawAxis) || yawAxis.sqrMagnitude <= Mathf.Epsilon)
             {
                 return false;
@@ -1100,6 +1119,44 @@ namespace Omni.Editor.SceneViewNavigation
                 candidate.z * candidateInverseMagnitude,
                 candidate.w * candidateInverseMagnitude);
             return IsFinite(rotation);
+        }
+
+        /// <summary>
+        /// World基準の水平ドラッグに使うYaw軸を解決します。通常姿勢ではワールドYを保ち、
+        /// 前方とワールドYがほぼ平行になる極付近だけ開始時View Upへ滑らかに補間します。
+        /// これにより真上・真下でも左右ドラッグが画面上のYawとして見え、ロール化しません。
+        /// </summary>
+        private static bool TryResolveWorldYawAxis(
+            Quaternion normalizedStart,
+            out Vector3 yawAxis)
+        {
+            yawAxis = Vector3.zero;
+            Vector3 startForward = normalizedStart * Vector3.forward;
+            Vector3 startUp = normalizedStart * Vector3.up;
+            if (!IsFinite(startForward) || !IsFinite(startUp) ||
+                startForward.sqrMagnitude <= Mathf.Epsilon ||
+                startUp.sqrMagnitude <= Mathf.Epsilon)
+            {
+                return false;
+            }
+
+            startForward.Normalize();
+            startUp.Normalize();
+            float alignment = Mathf.Abs(Vector3.Dot(startForward, Vector3.up));
+            float blend = Mathf.InverseLerp(
+                WorldYawAxisFallbackStartAlignment,
+                WorldYawAxisFallbackFullAlignment,
+                alignment);
+            // 補間境界で角速度が急変しないようsmoothstepを適用します。
+            blend = blend * blend * (3.0f - (2.0f * blend));
+            yawAxis = Vector3.Slerp(Vector3.up, startUp, blend);
+            if (!IsFinite(yawAxis) || yawAxis.sqrMagnitude <= Mathf.Epsilon)
+            {
+                return false;
+            }
+
+            yawAxis.Normalize();
+            return true;
         }
 
         /// <summary>RMB自由飛行の見回しdeltaへ、設定に応じた軸反転を適用します。</summary>

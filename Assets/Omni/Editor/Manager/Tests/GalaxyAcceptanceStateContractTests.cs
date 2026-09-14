@@ -113,6 +113,10 @@ namespace Omni.Editor.Manager.Tests
             original.selectionGlobalObjectIds = new[] { "GlobalObjectId_V1-abc" };
             original.sceneViewPivot = new Vector3(1.0f, 2.0f, 3.0f);
             original.navigatorOverlayVisible = true;
+            original.hasSceneViewRadialState = true;
+            original.sceneViewRadialCameraGlobalObjectId =
+                "GlobalObjectId_V1-2-0123456789abcdef0123456789abcdef-123456789-0";
+            original.sceneViewExploreFromSceneView = false;
             original.hasCursorPosition = true;
             original.cursorX = 120;
             original.cursorY = 240;
@@ -126,6 +130,11 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(restored.selectionGlobalObjectIds, Is.EqualTo(original.selectionGlobalObjectIds));
             Assert.That(restored.sceneViewPivot, Is.EqualTo(original.sceneViewPivot));
             Assert.That(restored.navigatorOverlayVisible, Is.True);
+            Assert.That(restored.hasSceneViewRadialState, Is.True);
+            Assert.That(
+                restored.sceneViewRadialCameraGlobalObjectId,
+                Is.EqualTo(original.sceneViewRadialCameraGlobalObjectId));
+            Assert.That(restored.sceneViewExploreFromSceneView, Is.False);
             Assert.That(restored.cursorX, Is.EqualTo(120));
             Assert.That(restored.cursorY, Is.EqualTo(240));
         }

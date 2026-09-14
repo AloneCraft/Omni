@@ -869,8 +869,8 @@ PlayerSettings:
   webWasm2023: 0
   webEnableSubmoduleStrippingCompatibility: 0
   scriptingDefineSymbols:
-    Standalone: APP_UI_EDITOR_ONLY;SENTIS_ANALYTICS_ENABLED;TMP_PRESENT;USE_NEW_INPUT
-    WebGL: TMP_PRESENT;USE_NEW_INPUT
+    Standalone: APP_UI_EDITOR_ONLY;TMP_PRESENT;USE_NEW_INPUT;SENTIS_ANALYTICS_ENABLED
+    WebGL: TMP_PRESENT;USE_NEW_INPUT;SENTIS_ANALYTICS_ENABLED;APP_UI_EDITOR_ONLY
   additionalCompilerArguments: {}
   platformArchitecture:
     Standalone: 2

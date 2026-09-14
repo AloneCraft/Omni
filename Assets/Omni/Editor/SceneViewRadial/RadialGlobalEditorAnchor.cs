@@ -1,29 +1,20 @@
+using System.Collections.Generic;
 using Omni;
 using Omni.Core;
-using Omni.Editor.State;
 using UnityEditor;
 using UnityEngine;
 
 namespace Omni.Editor.SceneViewRadial
 {
     /// <summary>
-    /// GPU頂点ワープの中心をSceneViewカメラへ移すための隠しプロキシです。
-    /// <see cref="Omni.RadialGlobalRenderSystem"/> は
-    /// <see cref="RadialCamera"/> の transform.position をワープ中心として読むため、
-    /// SceneViewカメラに追従するダミーのGameObjectを1つだけ用意し、そこへドライバを載せます。
-    /// <para>
-    /// Play モード中もこのアンカーは生き続けます（Scene View が Play 中もワープを継続する
-    /// ようになったため）。境界（Domain Reload・Play モード終了）を跨いで孤児化しないよう、
-    /// 明示的に後始末します。
-    /// </para>
+    /// Scene View自身を圧縮基準にするための計算用RadialCameraを、Scene Viewカメラごとに保持します。
+    /// 設定は選択したシーン内RadialCameraから毎描画時にコピーし、シーン側へは書き戻しません。
     /// </summary>
     [InitializeOnLoad]
     internal static class RadialGlobalEditorAnchor
     {
         private const string AnchorName = "[Omni] SceneView Radial Anchor";
-
-        private static GameObject s_AnchorObject;
-        private static RadialCamera s_Driver;
+        private static readonly Dictionary<EntityId, Entry> s_Entries = new();
 
         static RadialGlobalEditorAnchor()
         {
@@ -31,93 +22,141 @@ namespace Omni.Editor.SceneViewRadial
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
         }
 
-        internal static RadialCamera Current => s_Driver;
-
-        internal static RadialCamera Update(
-            Vector3 worldPosition, float nearClipPlane, in RadialSettings settings)
+        /// <summary>現在描画中のScene Viewに属するアンカーです。</summary>
+        internal static RadialCamera Current
         {
-            return Update(worldPosition, nearClipPlane, settings,
-                OmniEditorSettings.instance.RadialNearClip);
+            get
+            {
+                SceneView current = SceneView.currentDrawingSceneView;
+                if (current?.camera != null)
+                {
+                    return Get(current.camera);
+                }
+
+                if (s_Entries.Count == 1)
+                {
+                    foreach (Entry entry in s_Entries.Values)
+                        return entry.Driver;
+                }
+
+                return null;
+            }
         }
 
-        /// <summary>描画中のビューが所有するNearを明示して適用します。</summary>
-        internal static RadialCamera Update(
-            Vector3 worldPosition, float nearClipPlane, in RadialSettings settings,
-            in Omni.Logical.Scalar logicalNear)
+        internal static RadialCamera Get(Camera sceneViewCamera)
         {
-            EnsureCreated();
-            if (s_Driver == null) return null;
+            if (sceneViewCamera == null)
+                return null;
 
-            s_AnchorObject.transform.position = worldPosition;
+            EntityId id = sceneViewCamera.GetEntityId();
+            return s_Entries.TryGetValue(id, out Entry entry) &&
+                entry.Owner == sceneViewCamera && entry.Driver != null
+                ? entry.Driver
+                : null;
+        }
 
-            // 実際に描画中のSceneViewカメラのNear Clipへ同期する。未同期のままだとUnity既定値
-            // （0.1）のまま固定される。
-            //
-            // これは ApplyTo より前に行う必要がある。View Scale (M) は
-            // Camera.nearClipPlane / RadialCamera.nearClip で決まり、ApplyTo は設定の M から
-            // 逆算して nearClip を書くため、分子である Near Clip が古いままだと
-            // SceneView の実際の描画と食い違う M が焼き付く。
-            if (s_Driver.TryGetComponent(out Camera camera) && camera.nearClipPlane != nearClipPlane)
-            {
-                camera.nearClipPlane = nearClipPlane;
-            }
+        internal static RadialCamera Update(
+            Camera sceneViewCamera, Vector3 worldPosition, float nearClipPlane,
+            in RadialSettings settings)
+        {
+            Entry entry = EnsureCreated(sceneViewCamera);
+            if (entry == null || entry.Driver == null)
+                return null;
 
-            settings.ApplyTo(s_Driver);
+            entry.Anchor.transform.position = worldPosition;
+            if (entry.Camera.nearClipPlane != nearClipPlane)
+                entry.Camera.nearClipPlane = nearClipPlane;
 
-            // Scene View自身が中心のときのNear/Farは、借りてきたカーブ（Mode/Scale/Radius）とは
-            // 独立に、Omniオーバーレイでユーザーが調整する専用の値を正本にする。ApplyToが
-            // ViewScaleから逆算したnearClipや、カーブ由来のfarClipをここで明示的に上書きする。
-            // RadialCamera.EffectiveNearClip/EffectiveFarClipが非正・非有限値を
-            // DefaultNearClip/DefaultFarClipへ丸めるため、ここでの追加検証は不要。
-            s_Driver.nearClip = logicalNear;
-            s_Driver.farClip = OmniEditorSettings.instance.RadialFarClip;
-
-            return s_Driver;
+            settings.ApplyTo(entry.Driver);
+            return entry.Driver;
         }
 
         internal static void Dispose()
         {
-            if (s_AnchorObject != null)
-            {
-                // Play モード中は DestroyImmediate が使えないため Destroy を使う。
-                if (Application.isPlaying)
-                    Object.Destroy(s_AnchorObject);
-                else
-                    Object.DestroyImmediate(s_AnchorObject);
-            }
-
-            s_AnchorObject = null;
-            s_Driver = null;
+            foreach (Entry entry in s_Entries.Values)
+                DestroyEntry(entry);
+            s_Entries.Clear();
         }
 
         private static void OnPlayModeStateChanged(PlayModeStateChange change)
         {
-            // Play モードを抜けた直後の隠しアンカーは、次の Update() 呼び出しで
-            // 作り直されるので破棄してよい。跨いだまま残すと Hierarchy の Debug 表示上で
-            // 孤児化した GameObject が積み上がる。
             if (change == PlayModeStateChange.EnteredEditMode)
                 Dispose();
         }
 
-        private static void EnsureCreated()
+        private static Entry EnsureCreated(Camera owner)
         {
-            if (s_AnchorObject != null && s_Driver != null) return;
+            if (owner == null)
+                return null;
 
-            Dispose();
+            PruneDestroyedOwners();
+            EntityId id = owner.GetEntityId();
+            if (s_Entries.TryGetValue(id, out Entry existing) &&
+                existing.Owner == owner && existing.Driver != null)
+            {
+                return existing;
+            }
 
-            s_AnchorObject = new GameObject(AnchorName)
+            if (existing != null)
+                DestroyEntry(existing);
+
+            var anchor = new GameObject(AnchorName)
             {
                 hideFlags = HideFlags.HideAndDontSave,
             };
-
-            // RadialCameraはCameraを自動追加しなくなった（[RequireComponent]廃止。
-            // Camera削除時にRadialCameraを道連れに削除する仕様にしたため）。ここでは
-            // RadialCamera追加前に明示的にCameraを用意する。
-            Camera camera = s_AnchorObject.AddComponent<Camera>();
+            Camera camera = anchor.AddComponent<Camera>();
             camera.enabled = false;
             camera.cullingMask = 0;
+            RadialCamera driver = anchor.AddComponent<RadialCamera>();
+            var created = new Entry(owner, anchor, camera, driver);
+            s_Entries[id] = created;
+            return created;
+        }
 
-            s_Driver = s_AnchorObject.AddComponent<RadialCamera>();
+        private static void PruneDestroyedOwners()
+        {
+            List<EntityId> stale = null;
+            foreach (KeyValuePair<EntityId, Entry> pair in s_Entries)
+            {
+                if (pair.Value.Owner == null || pair.Value.Driver == null)
+                    (stale ??= new List<EntityId>()).Add(pair.Key);
+            }
+
+            if (stale == null)
+                return;
+
+            foreach (EntityId id in stale)
+            {
+                DestroyEntry(s_Entries[id]);
+                s_Entries.Remove(id);
+            }
+        }
+
+        private static void DestroyEntry(Entry entry)
+        {
+            if (entry?.Anchor == null)
+                return;
+
+            if (Application.isPlaying)
+                Object.Destroy(entry.Anchor);
+            else
+                Object.DestroyImmediate(entry.Anchor);
+        }
+
+        private sealed class Entry
+        {
+            internal Entry(Camera owner, GameObject anchor, Camera camera, RadialCamera driver)
+            {
+                Owner = owner;
+                Anchor = anchor;
+                Camera = camera;
+                Driver = driver;
+            }
+
+            internal Camera Owner { get; }
+            internal GameObject Anchor { get; }
+            internal Camera Camera { get; }
+            internal RadialCamera Driver { get; }
         }
     }
 }

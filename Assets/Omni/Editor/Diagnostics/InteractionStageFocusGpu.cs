@@ -272,7 +272,13 @@ namespace Omni.Editor.Diagnostics
             SceneView.beforeSceneGui += CaptureRawSceneGuiInput;
 
             state.ComparisonMode = false;
-            state.WarpCameraOverride = null;
+            state.WarpCameraOverride = Omni.Logical.ActiveCameraResolver.Resolve();
+            if (state.WarpCameraOverride == null)
+            {
+                Finish(false,
+                    "The fixture has no scene RadialCamera to supply Scene View settings.");
+                return;
+            }
             state.SceneViewMode = SceneViewWarpMode.Radial;
             state.StandardDisplayMode = OmniMeshDisplayMode.None;
             state.RadialDisplayMode = OmniMeshDisplayMode.Shading;

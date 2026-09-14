@@ -26,6 +26,13 @@ namespace Omni
     public sealed class RadialCamera : MonoBehaviour
     {
         /// <summary>
+        /// 新しいScene Viewが最初に参照するRadialCameraを決めるEditor用優先度です。
+        /// 値が大きいカメラを優先し、ゲームカメラの描画順や有効状態には影響しません。
+        /// </summary>
+        [Tooltip("Priority used only when a Scene View chooses its initial RadialCamera. Higher values win.")]
+        public int sceneViewSelectionPriority;
+
+        /// <summary>
         /// 正の値しか意味を持たないパラメータの下限です。
         /// <para>
         /// 0 や負値は写像そのものを壊します（V=0 は 0 除算、S&lt;=0 は対数が成立せず、
@@ -179,12 +186,14 @@ namespace Omni
         }
 
         /// <summary>
-        /// View Scale を等倍（M=1）にします。論理 Near Clip を Camera の Near Clip 面へ一致させます。
+        /// カーブ入力前の追加倍率を等倍（M=1）にします。
+        /// 論理 Near Clip を Camera の Near Clip 面へ一致させます。
         /// </summary>
         /// <remarks>
-        /// 診断ツールのように「ワープカーブだけを見たいので拡大縮小は掛けたくない」場面用です。
+        /// 診断ツールのように「Mによる追加の入力倍率を掛けず、ワープカーブ自体を見たい」場面用です。
         /// M は <c>Camera.nearClipPlane / nearClip</c> なので、等倍にする式を呼び出し側へ
-        /// 散らさずに済むよう入口を1つにしています。
+        /// 散らさずに済むよう入口を1つにしています。SmoothLinearLogのカーブはM=1でも
+        /// 恒等変換にはならず、原点近傍の傾きは<c>1/ln(2)</c>のままです。
         /// </remarks>
         public void SetIdentityViewScale()
         {

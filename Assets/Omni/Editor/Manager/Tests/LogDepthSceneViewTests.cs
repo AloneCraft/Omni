@@ -136,8 +136,8 @@ namespace Omni.Editor.Manager.Tests
                 Tools.current = Tool.None;
                 state.OverlayHidden = false;
                 state.SceneViewMode = SceneViewWarpMode.Radial;
-                state.ComparisonMode = false;
-                state.UseGameCameraAsWarpCenter = false;
+                state.WarpCameraOverride = RequireRadialSettingsSource();
+                state.ExploreFromSceneView = true;
                 view.orthographic = false;
                 view.LookAtDirect(Vector3.zero, Quaternion.identity, 8f);
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, true);
@@ -270,8 +270,8 @@ namespace Omni.Editor.Manager.Tests
                 state.OverlayHidden = false;
                 state.SceneViewMode = SceneViewWarpMode.Radial;
                 state.OrthoLogGridEnabled = false;
-                state.ComparisonMode = false;
-                state.UseGameCameraAsWarpCenter = false;
+                state.WarpCameraOverride = RequireRadialSettingsSource();
+                state.ExploreFromSceneView = true;
                 view.orthographic = false;
                 Quaternion topRotation = Quaternion.Euler(90f, 0f, 0f);
                 view.LookAtDirect(Vector3.zero, topRotation, 20f);
@@ -469,6 +469,7 @@ namespace Omni.Editor.Manager.Tests
             Tool oldTool = Tools.current;
             bool oldObserver = state.UseGameCameraAsWarpCenter;
             bool oldComparison = state.ComparisonMode;
+            Camera oldWarpCamera = state.WarpCameraOverride;
             SceneViewWarpMode oldMode = state.SceneViewMode;
             Object[] oldSelection = Selection.objects;
             bool hasOldEye =
@@ -490,8 +491,8 @@ namespace Omni.Editor.Manager.Tests
                 Selection.activeGameObject = target;
 
                 state.SceneViewMode = SceneViewWarpMode.Radial;
-                state.ComparisonMode = false;
-                state.UseGameCameraAsWarpCenter = false;
+                state.WarpCameraOverride = referenceCamera;
+                state.ExploreFromSceneView = true;
                 view.maximized = true;
                 Tools.current = Tool.None;
                 view.orthographic = false;
@@ -500,8 +501,8 @@ namespace Omni.Editor.Manager.Tests
                     Omni.Logical.SceneViewViewportController.TryRecenterPivot(
                         view, Omni.Logical.Position3.Zero, 8f),
                     Is.True);
-                state.ComparisonMode = true;
-                state.UseGameCameraAsWarpCenter = true;
+                state.WarpCameraOverride = referenceCamera;
+                state.ExploreFromSceneView = false;
                 view.Focus();
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, true);
                 for (int frame = 0; frame < 4; frame++)
@@ -605,6 +606,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 OmniSceneNavigationGestureRouter.ResetAll();
                 Selection.objects = oldSelection;
+                state.WarpCameraOverride = oldWarpCamera;
                 state.UseGameCameraAsWarpCenter = oldObserver;
                 state.ComparisonMode = oldComparison;
                 state.SceneViewMode = oldMode;
@@ -619,6 +621,213 @@ namespace Omni.Editor.Manager.Tests
                 Tools.current = oldTool;
                 Object.DestroyImmediate(target);
                 Object.DestroyImmediate(referenceObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Demo_RadialCameraSelectionIsSeparatedInGpuSceneView()
+        {
+            EditorSceneManager.OpenScene(
+                "Assets/Scenes/LogDepthVerification/LogDepthVerification.unity");
+            SceneView view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+            Camera cameraA = GameObject.Find("Main Camera")?.GetComponent<Camera>();
+            Assert.That(cameraA, Is.Not.Null);
+            RadialCamera driverA = cameraA.GetComponent<RadialCamera>();
+            Assert.That(driverA, Is.Not.Null);
+
+            Camera oldOverride = state.WarpCameraOverride;
+            bool oldExplore = state.ExploreFromSceneView;
+            SceneViewWarpMode oldMode = state.SceneViewMode;
+            bool oldHidden = state.OverlayHidden;
+            Quaternion oldRotation = view.rotation;
+            Vector3 oldPivot = view.pivot;
+            float oldSize = view.size;
+            bool oldOrtho = view.orthographic;
+            bool oldDrawGizmos = view.drawGizmos;
+            OmniMeshDisplayMode oldStandardDisplay = state.StandardDisplayMode;
+            OmniMeshDisplayMode oldRadialDisplay = state.RadialDisplayMode;
+            bool oldConnections = state.ConnectionWireEnabled;
+            RadialMode oldDriverMode = driverA.mode;
+            bool oldAutoScale = driverA.autoRadialScale;
+            float oldOctaveStep = driverA.octaveStep;
+            float oldLinearRadius = driverA.linearRadius;
+            bool oldDriverEnabled = driverA.enabled;
+            Vector3 sourcePosition = cameraA.transform.position;
+            Quaternion sourceRotation = cameraA.transform.rotation;
+            Omni.Logical.Transform logicalCameraA = cameraA.GetComponent<Omni.Logical.Transform>();
+            Omni.Logical.Position3 oldLogicalPosition = Omni.Logical.Position3.Zero;
+            Omni.Logical.Quaternion oldLogicalRotation = Omni.Logical.Quaternion.Identity;
+            Omni.Logical.Vector3 oldLogicalScale = Omni.Logical.Vector3.One;
+            bool hasLogicalCameraA = logicalCameraA != null && logicalCameraA.TryGetWorldTrs(
+                out oldLogicalPosition, out oldLogicalRotation, out oldLogicalScale);
+
+            var cameraBObject = new GameObject("__WarpSelectionGpuCameraB");
+            Camera cameraB = cameraBObject.AddComponent<Camera>();
+            cameraB.enabled = false;
+            RadialCamera driverB = cameraBObject.AddComponent<RadialCamera>();
+            string outputDirectory = Path.GetFullPath("Temp/OmniLogDepthVerification");
+            Directory.CreateDirectory(outputDirectory);
+            string exploreSmallPath = Path.Combine(outputDirectory, "selection-explore-s2.png");
+            string exploreLargePath = Path.Combine(outputDirectory, "selection-explore-s20.png");
+            string observerBeforePath = Path.Combine(outputDirectory, "selection-observer-before.png");
+            string observerMovedSourcePath = Path.Combine(outputDirectory, "selection-observer-moved-source.png");
+            string cameraBPath = Path.Combine(outputDirectory, "selection-camera-b.png");
+            string standardPath = Path.Combine(outputDirectory, "selection-camera-a-lost-standard.png");
+
+            try
+            {
+                state.OverlayHidden = false;
+                state.WarpCameraOverride = cameraA;
+                state.ExploreFromSceneView = true;
+                view.orthographic = false;
+                view.drawGizmos = false;
+                state.StandardDisplayMode = OmniMeshDisplayMode.None;
+                state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
+                state.ConnectionWireEnabled = false;
+                view.LookAtDirect(Vector3.forward * 20f, Quaternion.identity, 20f);
+                view.Focus();
+
+                driverA.mode = RadialMode.SmoothLinearLog;
+                driverA.autoRadialScale = false;
+                driverA.octaveStep = 2f;
+                driverA.linearRadius = 10f;
+                driverA.enabled = true;
+                cameraB.depth = cameraA.depth + 1000f;
+                driverB.mode = RadialMode.SmoothLinearLog;
+                driverB.autoRadialScale = false;
+                driverB.octaveStep = 2f;
+                driverB.linearRadius = 1f;
+                RadialGlobalRenderSystem.MarkDirty();
+
+                yield return CaptureSceneView(exploreSmallPath);
+                AssertColoredTargetPixels(exploreSmallPath);
+
+                driverA.octaveStep = 20f;
+                RadialGlobalRenderSystem.MarkDirty();
+                yield return CaptureSceneView(exploreLargePath);
+                AssertColoredTargetPixels(exploreLargePath);
+                RadialWarpSource exploreSource =
+                    RadialGlobalEditorDriver.ResolveDriverForTesting(view.camera);
+                Assert.That(exploreSource.IsSelfCentered, Is.True);
+                Assert.That(exploreSource.Driver.octaveStep, Is.EqualTo(driverA.octaveStep));
+                Assert.That(exploreSource.Driver.linearRadius, Is.EqualTo(driverA.linearRadius));
+                StringAssert.Contains(
+                    "pass=true",
+                    OmniSceneViewCapture.Compare(exploreSmallPath, exploreLargePath),
+                    "探索ONは圧縮中心と観察視点が一致するため、放射圧縮の設定変更は視線上の深度だけを" +
+                    "変え、透視投影後のXYを変えません。設定反映は上の描画Driver値で検証します。");
+                Assert.That(cameraA.transform.position, Is.EqualTo(sourcePosition));
+                Assert.That(cameraA.transform.rotation, Is.EqualTo(sourceRotation));
+
+                driverA.octaveStep = 2f;
+                state.ExploreFromSceneView = false;
+                Assert.That(Omni.Logical.WarpCameraSelection.TryResolveEffectiveRadialCenter(
+                    state, view, in Omni.Logical.SceneViewRenderContext.None,
+                    out Omni.Logical.Position3 centerBeforeSourceMove), Is.True);
+
+                if (hasLogicalCameraA)
+                {
+                    Assert.That(Omni.Logical.Vector3.TryFromFloat3(
+                        new float3(15f, 3f, -7f), out Omni.Logical.Vector3 sourceDelta), Is.True);
+                    Assert.That(Omni.Logical.Position3.TryAdd(
+                        oldLogicalPosition, sourceDelta, out Omni.Logical.Position3 movedSource), Is.True);
+                    Assert.That(logicalCameraA.SetWorld(
+                        movedSource, oldLogicalRotation, oldLogicalScale), Is.True);
+                }
+                else
+                {
+                    cameraA.transform.position = sourcePosition + new Vector3(15f, 3f, -7f);
+                }
+                Assert.That(Omni.Logical.WarpCameraSelection.TryResolveEffectiveRadialCenter(
+                    state, view, in Omni.Logical.SceneViewRenderContext.None,
+                    out Omni.Logical.Position3 centerAfterSourceMove), Is.True);
+                Assert.That(Omni.Logical.Position3.TryDifference(
+                    centerAfterSourceMove, centerBeforeSourceMove,
+                    out Omni.Logical.Vector3 sourceCenterDelta), Is.True);
+                Assert.That(Omni.Logical.Vector3.TryLength(
+                    sourceCenterDelta, out Omni.Logical.Scalar sourceCenterDistance), Is.True);
+                Assert.That(sourceCenterDistance, Is.GreaterThan(Omni.Logical.Scalar.Zero),
+                    "探索OFFの圧縮基準はRadialCamera A本体のLogical移動へ追従する必要があります。");
+
+                state.WarpCameraOverride = cameraB;
+                state.ExploreFromSceneView = false;
+                RadialGlobalRenderSystem.MarkDirty();
+                for (int frame = 0; frame < 6; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+                RadialWarpSource observerSource =
+                    RadialGlobalEditorDriver.ResolveDriverForTesting(view.camera);
+                Assert.That(observerSource.Driver, Is.SameAs(driverB));
+                Assert.That(observerSource.IsSelfCentered, Is.False);
+                yield return CaptureSceneView(observerBeforePath);
+                AssertColoredTargetPixels(observerBeforePath);
+
+                cameraB.transform.position = new Vector3(100f, 30f, -20f);
+                RadialGlobalRenderSystem.MarkDirty();
+                for (int frame = 0; frame < 6; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+                yield return CaptureSceneView(observerMovedSourcePath);
+                StringAssert.Contains(
+                    "pass=false",
+                    OmniSceneViewCapture.Compare(observerBeforePath, observerMovedSourcePath),
+                    "探索OFFでは非描画RadialCamera B本体の移動に圧縮形状が追従する必要があります。");
+
+                state.ExploreFromSceneView = true;
+                RadialGlobalRenderSystem.MarkDirty();
+                yield return CaptureSceneView(cameraBPath);
+                AssertColoredTargetPixels(cameraBPath);
+                Assert.That(Omni.Logical.WarpCameraSelection.Resolve(state), Is.SameAs(cameraB));
+
+                state.WarpCameraOverride = cameraA;
+                state.ExploreFromSceneView = false;
+                driverA.enabled = false;
+                RadialGlobalRenderSystem.MarkDirty();
+                for (int frame = 0; frame < 4; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                Assert.That(state.ExploreFromSceneView, Is.False);
+                Assert.That(state.WarpCameraOverride, Is.Null);
+                Assert.That(
+                    RadialGlobalEditorDriver.ResolveDriverForTesting(view.camera).HasDriver,
+                    Is.False,
+                    "A喪失後はBを自動選択せず、Unity標準Scene Viewへ退避する必要があります。");
+                yield return CaptureSceneView(standardPath);
+                AssertColoredTargetPixels(standardPath);
+            }
+            finally
+            {
+                driverA.enabled = oldDriverEnabled;
+                driverA.mode = oldDriverMode;
+                driverA.autoRadialScale = oldAutoScale;
+                driverA.octaveStep = oldOctaveStep;
+                driverA.linearRadius = oldLinearRadius;
+                if (hasLogicalCameraA && logicalCameraA != null)
+                    logicalCameraA.SetWorld(oldLogicalPosition, oldLogicalRotation, oldLogicalScale);
+                else
+                    cameraA.transform.SetPositionAndRotation(sourcePosition, sourceRotation);
+                state.WarpCameraOverride = oldOverride;
+                state.ExploreFromSceneView = oldExplore;
+                state.SceneViewMode = oldMode;
+                state.OverlayHidden = oldHidden;
+                view.orthographic = oldOrtho;
+                view.drawGizmos = oldDrawGizmos;
+                state.StandardDisplayMode = oldStandardDisplay;
+                state.RadialDisplayMode = oldRadialDisplay;
+                state.ConnectionWireEnabled = oldConnections;
+                view.LookAtDirect(oldPivot, oldRotation, oldSize);
+                Object.DestroyImmediate(cameraBObject);
+                RadialGlobalRenderSystem.MarkDirty();
+                view.Repaint();
             }
         }
 
@@ -652,6 +861,7 @@ namespace Omni.Editor.Manager.Tests
             bool previousHidden = state.OverlayHidden;
             bool previousObserver = state.UseGameCameraAsWarpCenter;
             bool previousComparison = state.ComparisonMode;
+            Camera previousWarpCamera = state.WarpCameraOverride;
             SceneViewWarpMode previousMode = state.SceneViewMode;
             OmniMeshDisplayMode previousStandard = state.StandardDisplayMode;
             OmniMeshDisplayMode previousRadial = state.RadialDisplayMode;
@@ -669,6 +879,9 @@ namespace Omni.Editor.Manager.Tests
                 Tools.current = Tool.None;
                 state.OverlayHidden = false;
                 state.SceneViewMode = SceneViewWarpMode.Radial;
+                Camera explicitReference = Omni.Logical.ActiveCameraResolver.Resolve();
+                Assert.That(explicitReference, Is.Not.Null);
+                state.WarpCameraOverride = explicitReference;
                 state.ComparisonMode = true;
                 state.UseGameCameraAsWarpCenter = true;
                 state.ConnectionWireEnabled = true;
@@ -755,6 +968,7 @@ namespace Omni.Editor.Manager.Tests
                 RadialSceneBatchRendererService.ProcessPendingChanges();
                 Selection.objects = previousSelection;
                 Tools.current = previousTool;
+                state.WarpCameraOverride = previousWarpCamera;
                 state.UseGameCameraAsWarpCenter = previousObserver;
                 state.ComparisonMode = previousComparison;
                 state.SceneViewMode = previousMode;
@@ -840,6 +1054,40 @@ namespace Omni.Editor.Manager.Tests
             }
             Assert.That(completed && succeeded, Is.True, report);
         }
+
+        private static Camera RequireRadialSettingsSource()
+        {
+            Camera source = Omni.Logical.ActiveCameraResolver.Resolve();
+            Assert.That(source, Is.Not.Null,
+                "Scene Viewの探索テストには、シーン内の設定元RadialCameraが必要です。");
+            return source;
+        }
+
+        private static void AssertColoredTargetPixels(string path)
+        {
+            var image = new Texture2D(2, 2, TextureFormat.RGBA32, false, false);
+            try
+            {
+                Assert.That(ImageConversion.LoadImage(image, File.ReadAllBytes(path), false), Is.True);
+                int colored = 0;
+                foreach (Color32 pixel in image.GetPixels32())
+                {
+                    if ((pixel.r > pixel.g + 24 && pixel.r > pixel.b + 24) ||
+                        (pixel.b > pixel.r + 24 && pixel.b > pixel.g + 24))
+                    {
+                        colored++;
+                    }
+                }
+
+                Assert.That(colored, Is.GreaterThan(0),
+                    "背景だけの画像をScene View描画成功として扱ってはいけません。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(image);
+            }
+        }
+
         private IEnumerator VerifyDemo(bool orthographic, bool panOnly)
         {
             var errorLogs = new List<string>();
@@ -878,7 +1126,8 @@ namespace Omni.Editor.Manager.Tests
                 var state=OmniViewStateRegistry.GetOrCreate(view);
                 state.OverlayHidden=false;state.SceneViewMode=SceneViewWarpMode.Radial;
                 state.OrthoLogGridEnabled = orthographic;
-                state.ComparisonMode=false;state.UseGameCameraAsWarpCenter=false;
+                state.WarpCameraOverride = RequireRadialSettingsSource();
+                state.ExploreFromSceneView = true;
                 Quaternion navigationRotation = panOnly
                     ? Quaternion.Euler(90f, 0f, 0f)
                     : Quaternion.identity;

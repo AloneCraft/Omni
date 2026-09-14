@@ -71,10 +71,6 @@ namespace Omni.Editor.State
         private bool m_DefaultDistortionGuides;
 
         [SerializeField]
-        private RadialSettings m_DefaultRadialSettings =
-            RadialSettings.Default;
-
-        [SerializeField]
         private float m_StandardSceneViewNearClip=0.01f;
 
         [SerializeField]
@@ -234,24 +230,6 @@ namespace Omni.Editor.State
                 }
 
                 m_GridMinorLineOpacity = clamped;
-                Save(true);
-            }
-        }
-
-        /// <summary>
-        /// シーン固有のSceneView Radial設定が無いときに使う既定のカーブ設定です。
-        /// </summary>
-        internal RadialSettings DefaultRadialSettings
-        {
-            get => m_DefaultRadialSettings;
-            set
-            {
-                if (m_DefaultRadialSettings.Equals(value))
-                {
-                    return;
-                }
-
-                m_DefaultRadialSettings = value;
                 Save(true);
             }
         }

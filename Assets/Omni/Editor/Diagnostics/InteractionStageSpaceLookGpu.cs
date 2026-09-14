@@ -46,6 +46,8 @@ namespace Omni.Editor.Diagnostics
             "roll-vertical",
             "roll-diagonal",
             "roll-horizontal-world",
+            "top-horizontal-world",
+            "bottom-horizontal-world",
         };
 
         private static readonly string[] ModeScenarioIds =
@@ -318,7 +320,7 @@ namespace Omni.Editor.Diagnostics
                     "CameraCombinationVerification",
                     StringComparison.Ordinal);
             bool radialFixture =
-                scene.IsValid() && scene.isLoaded &&
+                !standardFixture && scene.IsValid() && scene.isLoaded &&
                 (InteractionStageFocusGpu.IsSupportedScene(scene) ||
                  cameraCombinationFixture);
             if (!standardFixture && !radialFixture)
@@ -432,7 +434,14 @@ namespace Omni.Editor.Diagnostics
                         ? RadialSceneBatchBackendMode.BatchRendererGroup
                         : RadialSceneBatchBackendMode.Legacy;
                 viewState.ComparisonMode = false;
-                viewState.WarpCameraOverride = null;
+                viewState.WarpCameraOverride = radialFixture
+                    ? Omni.Logical.ActiveCameraResolver.Resolve()
+                    : null;
+                if (radialFixture && viewState.WarpCameraOverride == null)
+                {
+                    throw new InvalidOperationException(
+                        "The radial fixture has no scene RadialCamera to supply Scene View settings.");
+                }
                 viewState.SceneViewMode = radialFixture
                     ? SceneViewWarpMode.Radial
                     : SceneViewWarpMode.Unity;
@@ -1035,6 +1044,9 @@ namespace Omni.Editor.Diagnostics
                     ? TryValidateWorldBasisAxisMotion(
                         expectedResolved,
                         driver.RotationBasis == s_Scenario.RotationBasis,
+                        driver.StartRotation,
+                        actual,
+                        s_Scenario.RequestedDrag,
                         out axisDiagnostic)
                     : TryValidateAxisMotion(
                         s_Scenario.RequestedDrag,
@@ -1062,6 +1074,8 @@ namespace Omni.Editor.Diagnostics
                         gpuShift,
                         s_BeforeTargetPixels,
                         s_AfterTargetPixels,
+                        driver.StartRotation,
+                        s_Scenario.RequestedDrag,
                         out gpuDiagnostic)
                     : TryValidateGpuShift(
                         gpuShift,
@@ -1291,11 +1305,33 @@ namespace Omni.Editor.Diagnostics
         private static bool TryValidateWorldBasisAxisMotion(
             bool expectedResolved,
             bool basisMatches,
+            Quaternion startRotation,
+            Quaternion actualRotation,
+            Vector2 requested,
             out string diagnostic)
         {
+            Vector3 startForward = startRotation * Vector3.forward;
+            Vector3 startRight = startRotation * Vector3.right;
+            Vector3 startUp = startRotation * Vector3.up;
+            Vector3 actualForward = actualRotation * Vector3.forward;
+            Vector3 actualUp = actualRotation * Vector3.up;
+            float poleAlignment = Mathf.Abs(Vector3.Dot(startForward.normalized, Vector3.up));
+            bool horizontalOnly = Mathf.Abs(requested.x) > Mathf.Epsilon &&
+                Mathf.Abs(requested.y) <= Mathf.Epsilon;
+            bool poleHorizontal = horizontalOnly && poleAlignment >= 0.999f;
+            float forwardMotion = Vector3.Angle(startForward, actualForward);
+            float yawDirection = Vector3.Dot(actualForward, startRight) * Mathf.Sign(requested.x);
+            float rollDrift = Vector3.Angle(startUp, actualUp);
+            bool poleYawValid = !poleHorizontal ||
+                (forwardMotion >= MinimumRotationDegrees &&
+                 yawDirection > 0.0f &&
+                 rollDrift <= MaximumAxisDriftDegrees);
             diagnostic =
-                $"worldBasisExpectedResolved={expectedResolved}, basisMatches={basisMatches}";
-            return expectedResolved && basisMatches;
+                $"worldBasisExpectedResolved={expectedResolved}, basisMatches={basisMatches}, " +
+                $"poleHorizontal={poleHorizontal}, forwardMotion={forwardMotion:G6}, " +
+                $"yawDirection={yawDirection:G6}, rollDrift={rollDrift:G6}, " +
+                $"poleYawValid={poleYawValid}";
+            return expectedResolved && basisMatches && poleYawValid;
         }
 
         private static bool TryValidateGpuShift(
@@ -1328,11 +1364,28 @@ namespace Omni.Editor.Diagnostics
             Vector2 shift,
             int beforeTargetPixels,
             int afterTargetPixels,
+            Quaternion startRotation,
+            Vector2 requested,
             out string diagnostic)
         {
             bool targetVisible =
                 beforeTargetPixels >= MinimumTargetPixels &&
                 afterTargetPixels >= MinimumTargetPixels;
+            Vector3 startForward = startRotation * Vector3.forward;
+            bool poleHorizontal =
+                Mathf.Abs(requested.x) > Mathf.Epsilon &&
+                Mathf.Abs(requested.y) <= Mathf.Epsilon &&
+                Mathf.Abs(Vector3.Dot(startForward.normalized, Vector3.up)) >= 0.999f;
+            if (poleHorizontal)
+            {
+                bool directionValid = TryValidateGpuShift(
+                    shift, requested, out string directionDiagnostic);
+                diagnostic =
+                    $"worldPoleHorizontal=true, targetVisible={targetVisible}, " +
+                    directionDiagnostic;
+                return targetVisible && directionValid;
+            }
+
             bool presentationChanged = shift.magnitude >= MinimumGpuShiftPixels;
             diagnostic =
                 $"worldBasisShift={shift.magnitude:G6}px, targetVisible={targetVisible}, " +
