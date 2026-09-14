@@ -58,6 +58,106 @@ float RadialMapLog2ScaledDistance(
     return safeS * softplusLog2;
 }
 
+// RadialMapLog2ScaledDistance の逆関数です。戻り値は Logical 距離 d の log2 で、
+// q=d*M の View Scale を入力側から取り除きます。巨大距離を一度 float 値へ
+// 展開せず、後段が mantissa/exponent のまま扱えることを優先します。
+float RadialUnmapLog2Distance(
+    float mappedDistance,
+    float S,
+    float mode,
+    float linearR,
+    float log2ViewScale)
+{
+    if (mappedDistance <= 0.0f)
+    {
+        return -126.0f;
+    }
+
+    float log2MappedDistance = log2(mappedDistance);
+    if (mode < -0.5f)
+    {
+        return log2MappedDistance;
+    }
+
+    if (S <= 0.001f)
+    {
+        return log2MappedDistance - log2ViewScale;
+    }
+
+    if (mode > 1.5f)
+    {
+        float R = max(linearR, 0.001f);
+        if (mappedDistance <= R)
+        {
+            return log2MappedDistance - log2ViewScale;
+        }
+
+        // mapped = R + S*log2(q/R)
+        return log2(R) + (mappedDistance - R) / S - log2ViewScale;
+    }
+
+    // mapped = S*log2(1+q/S)。x が大きい場合も exp2(x) を直接作らず、
+    // log2(2^x-1) = x + log2(1-2^-x) として有限に保ちます。
+    float safeS = max(S, 0.001f);
+    float x = mappedDistance / safeS;
+    float log2Exp2MinusOne = x > 24.0f
+        ? x
+        : log2(max(exp2(x) - 1.0f, exp2(-126.0f)));
+    return log2(safeS) + log2Exp2MinusOne - log2ViewScale;
+}
+
+float RadialUnmapDistance(
+    float mappedDistance,
+    float S,
+    float mode,
+    float linearR,
+    float log2ViewScale)
+{
+    return RadialExp2Finite(RadialUnmapLog2Distance(
+        mappedDistance, S, mode, linearR, log2ViewScale));
+}
+
+// mapped 中心相対ベクトルを Logical mantissa/exponent へ戻します。
+// Decal の scene-depth 復元では、この指数表現を保ったまま world-origin 相対値を
+// 差し引くことで、不要な巨大絶対 float の生成を避けます。
+void RadialUnmapRelativeExponent(
+    float3 mappedRelative,
+    float S,
+    float mode,
+    float linearR,
+    float log2ViewScale,
+    out float3 relativeMantissa,
+    out float relativeExponent)
+{
+    relativeMantissa = float3(0.0f, 0.0f, 0.0f);
+    relativeExponent = 0.0f;
+    float mappedDistance = length(mappedRelative);
+    if (mappedDistance <= 0.0f)
+    {
+        return;
+    }
+
+    float log2Distance = RadialUnmapLog2Distance(
+        mappedDistance, S, mode, linearR, log2ViewScale);
+    relativeExponent = floor(log2Distance);
+    relativeMantissa =
+        (mappedRelative / mappedDistance) * exp2(log2Distance - relativeExponent);
+}
+
+float3 RadialUnmapRelative(
+    float3 mappedRelative,
+    float S,
+    float mode,
+    float linearR,
+    float log2ViewScale)
+{
+    float3 mantissa;
+    float exponent;
+    RadialUnmapRelativeExponent(
+        mappedRelative, S, mode, linearR, log2ViewScale, mantissa, exponent);
+    return mantissa * RadialExp2Finite(exponent);
+}
+
 // 2つの「mantissa * 2^exponent」ベクトルを、大きい指数へ揃えて加算します。
 void RadialAddExponentVectors(
     float3 leftMantissa,

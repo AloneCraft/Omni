@@ -4,6 +4,7 @@ using System.IO;
 using Omni.Converter;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
 
 namespace Omni.Editor.Manager
@@ -223,6 +224,16 @@ namespace Omni.Editor.Manager
                     map.TryGetValue(material, out int count);
                     map[material] = count + 1;
                 }
+            }
+
+
+            foreach (DecalProjector projector in RadialSceneMaterialState.EnumerateDecalProjectors())
+            {
+                Material material = projector == null ? null : projector.material;
+                if (material == null) continue;
+
+                map.TryGetValue(material, out int count);
+                map[material] = count + 1;
             }
 
             return map;

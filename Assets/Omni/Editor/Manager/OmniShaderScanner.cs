@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.Editor.Manager
 {
@@ -114,6 +115,18 @@ namespace Omni.Editor.Manager
                     rawUsage.TryGetValue(p, out int rawCount);
                     rawUsage[p] = rawCount + 1;
                 }
+            }
+
+
+            foreach (DecalProjector projector in
+                     Omni.Converter.RadialSceneMaterialState.EnumerateDecalProjectors())
+            {
+                Material material = projector.material;
+                if (material == null || material.shader == null) continue;
+                string path = AssetDatabase.GetAssetPath(material.shader);
+                if (string.IsNullOrEmpty(path)) continue;
+                rawUsage.TryGetValue(path, out int rawCount);
+                rawUsage[path] = rawCount + 1;
             }
 
             // 対数変換後はシーン中の全シェーダーが Assets/Omni/Generated/ 配下になります。

@@ -5,12 +5,13 @@ using Omni;
 using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
 
 namespace Omni.Converter
 {
     /// <summary>
-    /// シーン内の全 Renderer/Terrain のマテリアルを Omni 変換版に一括差し替え、
+    /// シーン内の全 Renderer/Terrain/DecalProjector のマテリアルを Omni 変換版に一括差し替え、
     /// または元に戻す Editor ツールです。
     /// 変換先マテリアルは <see cref="RadialMaterialConverter.GetOmniOutputPath"/> の
     /// ルールで解決されます。
@@ -27,6 +28,7 @@ namespace Omni.Converter
         {
             int rendererCount = 0;
             int terrainCount = 0;
+            int decalProjectorCount = 0;
 
             if (RadialSceneMaterialState.IsPrefabStageOpen())
             {
@@ -101,7 +103,26 @@ namespace Omni.Converter
                 }
             }
 
-            if (rendererCount > 0 || terrainCount > 0)
+            // DecalProjectorはRendererではない。ここを独立して処理しないと、生成済みの
+            // Radial対応Decal ShaderGraphが存在しても元Materialのまま描画される。
+            var decalProjectors = new List<DecalProjector>(
+                RadialSceneMaterialState.EnumerateDecalProjectors());
+            for (int i = 0; i < decalProjectors.Count; i++)
+            {
+                DecalProjector projector = decalProjectors[i];
+                if (projector == null || projector.material == null) continue;
+
+                Material original = projector.material;
+                Material radial = ResolveRadialMaterial(original);
+                if (radial == null || radial == original) continue;
+
+                Undo.RecordObject(projector, "Apply Radial Decal Material");
+                projector.material = radial;
+                EditorUtility.SetDirty(projector);
+                decalProjectorCount++;
+            }
+
+            if (rendererCount > 0 || terrainCount > 0 || decalProjectorCount > 0)
             {
                 Undo.IncrementCurrentGroup();
 
@@ -117,7 +138,8 @@ namespace Omni.Converter
                 Omni.RadialGlobalRenderSystem.MarkDirty();
 
                 Debug.Log(OmniL10n.Tr(
-                    "[RadialApplier] Applied: Renderer {0}, Terrain {1}", rendererCount, terrainCount));
+                    "[RadialApplier] Applied: Renderer {0}, Terrain {1}, Decal Projector {2}",
+                    rendererCount, terrainCount, decalProjectorCount));
             }
             else
             {

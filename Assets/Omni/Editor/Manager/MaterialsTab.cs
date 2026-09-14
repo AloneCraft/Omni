@@ -275,6 +275,11 @@ namespace Omni.Editor.Manager
                 DrawSummaryItem(OmniL10n.Tr("Omni-Ready"),
                     $"{m_Summary.OmniRenderers}",
                     m_Summary.OmniRenderers == m_Summary.TotalRenderers ? Color.green : Color.yellow);
+                DrawSummaryItem(OmniL10n.Tr("Decal Projectors"),
+                    $"{m_Summary.OmniDecalProjectors}/{m_Summary.TotalDecalProjectors}",
+                    m_Summary.OmniDecalProjectors == m_Summary.TotalDecalProjectors
+                        ? Color.green
+                        : Color.yellow);
             }
 
             using (new EditorGUILayout.HorizontalScope())

@@ -195,10 +195,12 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// Decal GraphはProjectorの投影ボリュームを描くため、Mesh用のRadial頂点関数を
-        /// 注入してはいけません。PackageCacheからのコピー自体は成功し、原文を維持します。
+        /// 注入してはいけません。一方、Radial深度からProjector空間を復元する専用の恒等
+        /// Alphaノードは必要です。Graphの見た目を変えずに専用HLSLを全Projector passへ
+        /// 読ませる契約を検証します。
         /// </summary>
         [Test]
-        public void PackageDecalShaderGraphCopies_ResolvePackageCacheWithoutVertexInjection()
+        public void PackageDecalShaderGraphCopies_InjectProjectorReconstructionWithoutMeshVertexInjection()
         {
             const string sourcePath =
                 "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
@@ -208,17 +210,57 @@ namespace Omni.Editor.Manager.Tests
             string generatedPath = Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath);
 
             Assert.AreEqual(generatedPath, OmniShaderGenerator.Generate(sourcePath));
-            Assert.AreEqual(source, File.ReadAllText(Path.GetFullPath(generatedPath)),
+            string generated = File.ReadAllText(Path.GetFullPath(generatedPath));
+            Assert.AreNotEqual(source, generated,
+                "GeneratorがDecal Projector用のRadial復元ノードを注入していません");
+            StringAssert.Contains("RadialPreserveDecalAlpha", generated,
+                "GeneratorがDecal Projector用の恒等Alphaノードを注入していません");
+            StringAssert.DoesNotContain("RadialKeepObjectPosition", generated,
                 "GeneratorがDecal GraphへMesh用Radial頂点注入を行いました");
 
             Assert.AreEqual(
                 generatedPath,
                 Converter.RadialMaterialConverter.ConvertShaderGraph(sourcePath));
-            Assert.AreEqual(source, File.ReadAllText(Path.GetFullPath(generatedPath)),
-                "ConverterがDecal GraphへMesh用Radial頂点注入を行いました");
+            generated = File.ReadAllText(Path.GetFullPath(generatedPath));
+            StringAssert.Contains("RadialPreserveDecalAlpha", generated,
+                "ConverterがDecal Projector用の恒等Alphaノードを注入していません");
             StringAssert.DoesNotContain(
                 "RadialKeepObjectPosition",
-                File.ReadAllText(Path.GetFullPath(generatedPath)));
+                generated,
+                "ConverterがDecal GraphへMesh用Radial頂点注入を行いました");
+        }
+
+        /// <summary>
+        /// Terminalで実際に使うDecal Graphも、Packageの検体だけでなく同じProjector復元契約で
+        /// 再生成できることを確認します。出力先のmetaは維持されるため、既存Material参照の
+        /// GUIDを変えずに生成内容だけを更新します。
+        /// </summary>
+        [Test]
+        public void TerminalDecalGraph_UsesRadialProjectorReconstruction()
+        {
+            const string sourcePath = "Assets/Scenes/Terminal/Shaders/Decal_Graph.shadergraph";
+            string generatedPath = Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+
+            Assert.AreEqual(generatedPath, OmniShaderGenerator.Generate(sourcePath));
+            string generated = File.ReadAllText(Path.GetFullPath(generatedPath));
+            StringAssert.Contains("RadialPreserveDecalAlpha", generated,
+                "Terminalの実使用Decal GraphへProjector復元ノードが注入されていません");
+            StringAssert.DoesNotContain("RadialKeepObjectPosition", generated,
+                "TerminalのDecal GraphへMesh用Radial頂点注入を行ってはいけません");
+        }
+
+        [Test]
+        public void RadialWarp_ProvidesFiniteInverseForDecalProjectorDepthReconstruction()
+        {
+            string warp = ReadSource("Assets/Omni/Runtime/Sharders/RadialWarp.hlsl");
+            string inject = ReadSource("Assets/Omni/Runtime/Sharders/RadialInject.hlsl");
+            string graphNode = ReadSource("Assets/Omni/Runtime/Sharders/RadialWarpNode.hlsl");
+
+            StringAssert.Contains("RadialUnmapDistance", warp);
+            StringAssert.Contains("RadialUnmapRelative", warp);
+            StringAssert.Contains("ScaleSpaceRadialReconstructProjectorWorldPosition", inject);
+            StringAssert.Contains("RadialPreserveDecalAlpha_float", graphNode);
+            StringAssert.Contains("OMNI_RADIAL_DECAL_PROJECTOR", graphNode);
         }
         [Test]
         public void EveryShader_ProducesExpectedInjectionCount()

@@ -4,6 +4,7 @@ using Omni;
 using Omni.Core;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.Editor.Manager
 {
@@ -25,6 +26,8 @@ namespace Omni.Editor.Manager
             public int UnsupportedMaterials;   // 非対応シェーダーの数
             public int MissingMaterials;       // Missing Material の数
             public int OmniRenderers;          // Omni マテリアルを使っている Renderer 数
+            public int TotalDecalProjectors;   // 永続Scene内のDecalProjector数（非アクティブ含む）
+            public int OmniDecalProjectors;    // Radial版を適用済みのDecalProjector数
             public DateTime LastScanTime;
         }
 
@@ -47,12 +50,16 @@ namespace Omni.Editor.Manager
             // ここでは 138 しか数えない）。
             var renderers = new List<Renderer>(Omni.Converter.RadialSceneMaterialState.EnumerateRenderers());
             summary.TotalRenderers = renderers.Count;
+            var decalProjectors = new List<DecalProjector>(
+                Omni.Converter.RadialSceneMaterialState.EnumerateDecalProjectors());
+            summary.TotalDecalProjectors = decalProjectors.Count;
 
             var uniqueMaterials = new HashSet<Material>();
-            int omniMatCount = 0;
+            var omniMaterials = new HashSet<Material>();
             int unsupportedCount = 0;
             int missingCount = 0;
             int omniRendererCount = 0;
+            int omniDecalProjectorCount = 0;
 
             for (int i = 0; i < renderers.Count; i++)
             {
@@ -71,46 +78,13 @@ namespace Omni.Editor.Manager
 
                     uniqueMaterials.Add(mat);
 
-                    // Omni 変換版が存在するか。ファイルの存在だけでなく、実際に Radial ワープ
-                    // 注入済みのシェーダーを指しているかまで見ます。ConvertMaterial はシェーダー
-                    // 解決に失敗しても元シェーダーのまま成功扱いで返るため、生成物として存在する
-                    // のに未ワープのままのマテリアルが実在します（RadialSourceResolver.
-                    // IsRadialInjected のコメント参照）。
-                    string srcPath = AssetDatabase.GetAssetPath(mat);
-                    if (!string.IsNullOrEmpty(srcPath))
+                    if (HasRadialVersion(mat))
                     {
-                        // 既に生成済みパス（Assets/Omni/Generated/**）を参照している場合、
-                        // この mat 自身が Omni 版そのものです。ここでさらに
-                        // GetOmniOutputPath を掛けると "Generated/Project/Omni/..." の
-                        // ようにパスが二重化して存在しないアセットを探すことになるため、
-                        // その手前で判定を打ち切ります。
-                        if (Omni.Converter.RadialSourceResolver.IsGeneratedPath(srcPath))
-                        {
-                            if (Omni.Converter.RadialSourceResolver.IsRadialInjected(mat))
-                            {
-                                omniMatCount++;
-                                hasOmniMat = true;
-                            }
-                        }
-                        else
-                        {
-                            // サブアセット（埋め込みマテリアル等）にも対応した
-                            // Material 版オーバーロードを使う（パス版はコンテナの
-                            // 出力先を返すため、埋め込みマテリアルでは常に見つからない）。
-                            string omniPath =
-                                Omni.Converter.RadialMaterialConverter.GetOmniMaterialOutputPath(mat);
-                            Material omniMat = string.IsNullOrEmpty(omniPath)
-                                ? null
-                                : AssetDatabase.LoadAssetAtPath<Material>(omniPath);
-                            if (omniMat != null &&
-                                Omni.Converter.RadialSourceResolver.IsRadialInjected(omniMat))
-                            {
-                                omniMatCount++;
-                                hasOmniMat = true;
-                            }
-                        }
+                        omniMaterials.Add(mat);
+                        hasOmniMat = true;
                     }
-                    else if (OmniMaterialScanner.CanConvert(mat))
+                    else if (string.IsNullOrEmpty(AssetDatabase.GetAssetPath(mat)) &&
+                             OmniMaterialScanner.CanConvert(mat))
                     {
                         unsupportedCount++;
                     }
@@ -119,15 +93,66 @@ namespace Omni.Editor.Manager
                 if (hasOmniMat) omniRendererCount++;
             }
 
+            // DecalProjectorはRendererではない。適用・復元・Material一覧と同じ永続Scene列挙を
+            // 使い、非アクティブなProjectorもManagerの状態へ反映する。
+            for (int i = 0; i < decalProjectors.Count; i++)
+            {
+                DecalProjector projector = decalProjectors[i];
+                Material mat = projector == null ? null : projector.material;
+                if (mat == null)
+                {
+                    missingCount++;
+                    continue;
+                }
+
+                uniqueMaterials.Add(mat);
+                if (HasRadialVersion(mat))
+                {
+                    omniMaterials.Add(mat);
+                }
+
+                if (Omni.Converter.RadialSourceResolver.IsRadialInjected(mat))
+                {
+                    omniDecalProjectorCount++;
+                }
+            }
+
             summary.TotalMaterials = uniqueMaterials.Count;
-            summary.OmniMaterials = omniMatCount;
+            summary.OmniMaterials = omniMaterials.Count;
             summary.UnsupportedMaterials = unsupportedCount;
             summary.MissingMaterials = missingCount;
             summary.OmniRenderers = omniRendererCount;
+            summary.OmniDecalProjectors = omniDecalProjectorCount;
             summary.TotalCameras = OmniCameraScanner.CountAllCameras();
             summary.OmniCameras = OmniCameraScanner.CountOmniCameras();
 
             return summary;
+        }
+
+        /// <summary>
+        /// 現在のMaterial自身、またはその生成先が、実際にRadial注入済みかを判定します。
+        /// ファイルがあるだけの未ワープ生成物はReadyに数えません。
+        /// </summary>
+        private static bool HasRadialVersion(Material material)
+        {
+            string sourcePath = AssetDatabase.GetAssetPath(material);
+            if (string.IsNullOrEmpty(sourcePath))
+            {
+                return false;
+            }
+
+            if (Omni.Converter.RadialSourceResolver.IsGeneratedPath(sourcePath))
+            {
+                return Omni.Converter.RadialSourceResolver.IsRadialInjected(material);
+            }
+
+            string omniPath =
+                Omni.Converter.RadialMaterialConverter.GetOmniMaterialOutputPath(material);
+            Material omniMaterial = string.IsNullOrEmpty(omniPath)
+                ? null
+                : AssetDatabase.LoadAssetAtPath<Material>(omniPath);
+            return omniMaterial != null &&
+                   Omni.Converter.RadialSourceResolver.IsRadialInjected(omniMaterial);
         }
     }
 }

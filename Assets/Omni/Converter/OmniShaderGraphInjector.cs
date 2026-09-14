@@ -20,6 +20,7 @@ namespace Omni.Converter
         private const string FUNCTION_NAME = "RadialKeepObjectPosition";
         private const string LOGICAL_VIEW_FUNCTION_NAME = "RadialGetLogicalViewDirection";
         private const string PRESERVE_EMISSION_FUNCTION_NAME = "RadialPreserveEmission";
+        private const string PRESERVE_DECAL_ALPHA_FUNCTION_NAME = "RadialPreserveDecalAlpha";
         private const string LOGICAL_VIEW_BLOCK_NAME = "OmniLogicalViewDirection";
 
         private sealed class PropertyDefinition
@@ -126,12 +127,13 @@ namespace Omni.Converter
             }
 
             // Decal Graph はDecal Projectorの投影ボリューム用passです。Meshの
-            // VertexDescriptionへRadial頂点変換を注入するとProjector互換性を失います。
+            // VertexDescriptionへRadial頂点変換は注入せず、scene depthの逆変換を
+            // 有効にする意味保存Alphaノードだけを追加します。
             if (text.IndexOf(
                     "UnityEditor.Rendering.Universal.ShaderGraph.UniversalDecalSubTarget",
                     StringComparison.Ordinal) >= 0)
             {
-                Debug.Log($"[ShaderGraphInjector] Decal Graphは頂点注入対象外: {shaderGraphPath}");
+                InjectRadialDecalProjector(shaderGraphPath, fullPath, text);
                 return;
             }
 
@@ -380,6 +382,107 @@ namespace Omni.Converter
         }
 
         /// <summary>
+        /// Decal GraphのAlphaを恒等Custom Functionへ通し、Postgraphの
+        /// ShaderPassDecal.hlslより前にRadialWarpNode.hlslをincludeさせます。
+        /// Projector cubeへ通常Mesh用の頂点warpは入れず、scene depth復元だけを
+        /// 差し替えるためのDecal専用経路です。
+        /// </summary>
+        private static void InjectRadialDecalProjector(
+            string shaderGraphPath,
+            string fullPath,
+            string text)
+        {
+            List<JsonObject> objects = ParseObjects(text);
+            if (objects.Count == 0)
+            {
+                throw new InvalidDataException(
+                    $"ShaderGraph contains no serializable objects: {shaderGraphPath}");
+            }
+
+            int ownedFunctionCount = 0;
+            for (int i = 1; i < objects.Count; i++)
+            {
+                if (IsFunction(objects[i].json, PRESERVE_DECAL_ALPHA_FUNCTION_NAME))
+                    ownedFunctionCount++;
+            }
+
+            if (ownedFunctionCount == 1)
+            {
+                Debug.Log($"[ShaderGraphInjector] Decal Graph現行schema: {shaderGraphPath}");
+                return;
+            }
+
+            if (ownedFunctionCount > 1)
+            {
+                throw new InvalidDataException(
+                    $"ShaderGraph contains duplicate Radial decal functions: {shaderGraphPath}");
+            }
+
+            string alphaBlockId = FindBlockNodeId(objects, "SurfaceDescription.Alpha");
+            if (string.IsNullOrEmpty(alphaBlockId))
+            {
+                throw new InvalidDataException(
+                    $"Decal ShaderGraph has no SurfaceDescription.Alpha block: {shaderGraphPath}");
+            }
+
+            int alphaBlockSlot = FindFirstSlotNumber(objects, alphaBlockId);
+            int alphaSourceCount = CountInputEdges(
+                objects[0].json, alphaBlockId, alphaBlockSlot);
+            if (alphaSourceCount > 1)
+            {
+                throw new InvalidDataException(
+                    $"Decal ShaderGraph Alpha has multiple input edges: {shaderGraphPath}");
+            }
+
+            string alphaSourceNode = null;
+            int alphaSourceSlot = 0;
+            bool hasAlphaSource = alphaSourceCount == 1 && TryGetInputSource(
+                objects[0].json,
+                alphaBlockId,
+                alphaBlockSlot,
+                out alphaSourceNode,
+                out alphaSourceSlot);
+            float alphaDefault = FindBlockFloatDefault(
+                objects, alphaBlockId, fallback: 1.0f);
+
+            string rootJson = alphaSourceCount == 1
+                ? RemoveInputEdges(objects[0].json, alphaBlockId, alphaBlockSlot)
+                : objects[0].json;
+            var stableIds = new StableIds(shaderGraphPath);
+            string functionNode = stableIds.For("decal-function-node");
+            string inputSlot = stableIds.For("decal-function-input-slot");
+            string outputSlot = stableIds.For("decal-function-output-slot");
+            var newObjects = new List<string>
+            {
+                BuildFloatInputSlot(
+                    inputSlot, 0, "OriginalAlpha", alphaDefault, stageCapability: 2),
+                BuildVector1OutputSlot(
+                    outputSlot, 1, "Out", stageCapability: 2),
+                BuildCFNNode(
+                    functionNode,
+                    PRESERVE_DECAL_ALPHA_FUNCTION_NAME,
+                    new[] { inputSlot, outputSlot }),
+            };
+
+            rootJson = InjectIdRefs(rootJson, "\"m_Nodes\"", new[] { functionNode });
+            var edges = new StringBuilder();
+            if (hasAlphaSource)
+            {
+                AddEdge(
+                    edges,
+                    alphaSourceNode,
+                    alphaSourceSlot,
+                    functionNode,
+                    0);
+            }
+            AddEdge(edges, functionNode, 1, alphaBlockId, alphaBlockSlot);
+            rootJson = InjectEdges(rootJson, edges.ToString());
+
+            WriteGraph(fullPath, rootJson, objects, newObjects);
+            Debug.Log($"[ShaderGraphInjector] Decal Projector復元注入完了: {shaderGraphPath}");
+        }
+
+        /// <summary>
         /// 旧注入を更新するとき、CFNのPositionOSへ接続されていたユーザー所有の出力を保存します。
         /// 注入器自身が作ったObject Positionノードは再生成できるため保存対象外です。
         /// </summary>
@@ -564,7 +667,14 @@ namespace Omni.Converter
         // ── スロット ──────────────────────────────────────────
 
         private static string BuildVector1OutputSlot(string id)
-            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector1MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":0,\"m_DisplayName\":\"Out\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"Out\",\"m_StageCapability\":3,\"m_CustomBinding\":\"\",\"m_Value\":0.0,\"m_DefaultValue\":0.0,\"m_Labels\":[],\"m_LiteralMode\":false}}";
+            => BuildVector1OutputSlot(id, 0, "Out", stageCapability: 3);
+
+        private static string BuildVector1OutputSlot(
+            string id,
+            int slotId,
+            string name,
+            int stageCapability)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector1MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":{stageCapability},\"m_CustomBinding\":\"\",\"m_Value\":0.0,\"m_DefaultValue\":0.0,\"m_Labels\":[],\"m_LiteralMode\":false}}";
 
         private static string BuildVector3OutputSlot(
             string id,
@@ -580,7 +690,18 @@ namespace Omni.Converter
             => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector3MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":0,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":3,\"m_CustomBinding\":\"\",\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
 
         private static string BuildFloatInputSlot(string id, int slotId, string name)
-            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector1MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":0,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":3,\"m_CustomBinding\":\"\",\"m_Value\":0.0,\"m_DefaultValue\":0.0,\"m_Labels\":[],\"m_LiteralMode\":false}}";
+            => BuildFloatInputSlot(id, slotId, name, 0.0f, stageCapability: 3);
+
+        private static string BuildFloatInputSlot(
+            string id,
+            int slotId,
+            string name,
+            float defaultValue,
+            int stageCapability)
+        {
+            string value = defaultValue.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            return $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector1MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":0,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":{stageCapability},\"m_CustomBinding\":\"\",\"m_Value\":{value},\"m_DefaultValue\":{value},\"m_Labels\":[],\"m_LiteralMode\":false}}";
+        }
 
         private static string BuildPositionOutputSlot(string id)
             => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.PositionMaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":0,\"m_DisplayName\":\"Position\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"Position\",\"m_StageCapability\":2,\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
@@ -1210,6 +1331,47 @@ namespace Omni.Converter
             }
 
             return 0;
+        }
+
+        private static float FindBlockFloatDefault(
+            List<JsonObject> objects,
+            string nodeId,
+            float fallback)
+        {
+            string slotObjectId = null;
+            for (int i = 0; i < objects.Count; i++)
+            {
+                string json = objects[i].json;
+                if (!HasFieldValue(json, "m_ObjectId", nodeId)) continue;
+                Match slotRef = Regex.Match(
+                    json,
+                    "\"m_Slots\"\\s*:\\s*\\[\\s*\\{\\s*\"m_Id\"\\s*:\\s*\"([^\"]+)\"",
+                    RegexOptions.CultureInvariant);
+                if (slotRef.Success) slotObjectId = slotRef.Groups[1].Value;
+                break;
+            }
+
+            if (string.IsNullOrEmpty(slotObjectId)) return fallback;
+            for (int i = 0; i < objects.Count; i++)
+            {
+                string json = objects[i].json;
+                if (!HasFieldValue(json, "m_ObjectId", slotObjectId)) continue;
+                Match value = Regex.Match(
+                    json,
+                    "\"m_DefaultValue\"\\s*:\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)",
+                    RegexOptions.CultureInvariant);
+                if (value.Success && float.TryParse(
+                        value.Groups[1].Value,
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out float parsed) && float.IsFinite(parsed))
+                {
+                    return parsed;
+                }
+                break;
+            }
+
+            return fallback;
         }
 
         private static void WriteGraph(

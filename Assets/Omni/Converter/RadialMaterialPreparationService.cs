@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 
@@ -12,6 +13,8 @@ namespace Omni.Converter
     {
         private const string RadialContractProperty =
             "_RadialGlobal_UseRadialTransform";
+        private const string RadialDecalContractMarker =
+            "RadialPreserveDecalAlpha (Custom Function)";
 
         private static Func<string, string> s_ShaderGenerator;
 
@@ -50,7 +53,8 @@ namespace Omni.Converter
                 return false;
             }
 
-            if (source.HasProperty(RadialContractProperty))
+            if (source.HasProperty(RadialContractProperty) ||
+                IsGeneratedRadialDecal(source))
             {
                 generated = source;
                 return true;
@@ -122,7 +126,8 @@ namespace Omni.Converter
             generated = RadialMaterialConverter.ConvertMaterial(source);
             if (generated == null || generated.shader == null ||
                 !generated.shader.isSupported ||
-                !generated.HasProperty(RadialContractProperty))
+                (!generated.HasProperty(RadialContractProperty) &&
+                 !IsGeneratedRadialDecal(generated)))
             {
                 reason = $"Generated Radial Material is invalid: {destination}";
                 generated = null;
@@ -131,6 +136,43 @@ namespace Omni.Converter
 
             changed |= !destinationExisted;
             return true;
+        }
+
+        /// <summary>
+        /// Decal Projectorは通常Meshのper-object頂点warpを使わず、scene depthを
+        /// camera packetで逆変換する。そのため通常のMaterial property契約ではなく、
+        /// 生成先ShaderGraphに専用Custom Functionが注入済みであることを契約とする。
+        /// 元ShaderGraphを誤って合格させないようGenerated配下だけを対象にする。
+        /// </summary>
+        private static bool IsGeneratedRadialDecal(Material material)
+        {
+            if (material == null || material.shader == null)
+            {
+                return false;
+            }
+
+            string shaderPath = AssetDatabase.GetAssetPath(material.shader);
+            if (!RadialSourceResolver.IsGeneratedPath(shaderPath) ||
+                !shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            try
+            {
+                string fullPath = Path.GetFullPath(shaderPath);
+                return File.Exists(fullPath) &&
+                    File.ReadAllText(fullPath).IndexOf(
+                        RadialDecalContractMarker,
+                        StringComparison.Ordinal) >= 0;
+            }
+            catch (Exception exception) when (
+                exception is ArgumentException ||
+                exception is IOException ||
+                exception is UnauthorizedAccessException)
+            {
+                return false;
+            }
         }
 
         private static Shader LoadShader(string path)

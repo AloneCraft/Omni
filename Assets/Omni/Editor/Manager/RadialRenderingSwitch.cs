@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using Omni.Bake;
@@ -7,6 +8,7 @@ using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Manager
@@ -230,7 +232,12 @@ namespace Omni.Editor.Manager
             {
                 Undo.RevertAllDownToGroup(undoGroup);
                 Debug.LogError(OmniL10n.Tr(
-                    "[RadialSwitch] Post-validation failed. Camera, Material, and Terrain changes were rolled back."));
+                    "[RadialSwitch] Post-validation failed. Camera, Material, and Terrain changes were rolled back.") +
+                    Environment.NewLine +
+                    $"Cameras total={completedState.CamerasTotal}, enabled={completedState.CamerasWithRadialEnabled}, " +
+                    $"disabled={completedState.CamerasWithRadialDisabled}, missing={completedState.CamerasWithoutRadial}" +
+                    Environment.NewLine +
+                    RadialSceneMaterialState.Describe(in completedState.Materials));
                 return Failed(FailureStage.PostValidation, string.Empty, rollbackSucceeded: true);
             }
 
@@ -280,6 +287,12 @@ namespace Omni.Editor.Manager
             {
                 CollectSourceForValidation(t.materialTemplate, validationSources);
                 CollectIfMissing(t.materialTemplate, pending);
+            }
+
+            foreach (DecalProjector projector in RadialSceneMaterialState.EnumerateDecalProjectors())
+            {
+                CollectSourceForValidation(projector.material, validationSources);
+                CollectIfMissing(projector.material, pending);
             }
 
             var sources = new List<Material>(validationSources);

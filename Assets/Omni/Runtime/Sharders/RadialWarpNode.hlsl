@@ -9,10 +9,40 @@
     #define OMNI_RADIAL_HOOKS_DISABLED
 #endif
 
+// Decal Projector のcubeはURPが描画範囲を決める保守ボリュームです。通常Mesh用の
+// per-object頂点warpは適用せず、scene depthから復元した位置だけをRadial逆変換します。
+#if defined(SHADERPASS) && defined(SHADERPASS_DBUFFER_PROJECTOR) && \
+    (SHADERPASS == SHADERPASS_DBUFFER_PROJECTOR || \
+     SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_PROJECTOR || \
+     SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR || \
+     SHADERPASS == SHADERPASS_DECAL_GBUFFER_PROJECTOR)
+    #define OMNI_RADIAL_DECAL_PROJECTOR 1
+    #define OMNI_RADIAL_HOOKS_DISABLED
+#endif
+
 // ShaderGraph は同名Blackboard propertyをUnityPerMaterialへ宣言済みです。
 // RadialInjectの専用CBUFFERを作らず、その宣言を直接使います。
-#define SCALESPACE_RADIAL_SHADERGRAPH_PROPERTIES 1
+#if !defined(OMNI_RADIAL_DECAL_PROJECTOR)
+    #define SCALESPACE_RADIAL_SHADERGRAPH_PROPERTIES 1
+#endif
 #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+
+#if defined(OMNI_RADIAL_DECAL_PROJECTOR)
+float3 OmniRadialDecalComputeWorldSpacePosition(
+    float2 positionSS,
+    float depth,
+    float4x4 inverseViewProjection)
+{
+    float3 mappedWorld = ComputeWorldSpacePosition(
+        positionSS, depth, inverseViewProjection);
+    return ScaleSpaceRadialReconstructProjectorWorldPosition(mappedWorld);
+}
+
+// ShaderPassDecal.hlsl はこのCustom Function includeより後（Postgraph）に展開されます。
+// URPパッケージを直接編集せず、Projectorの1箇所の復元呼出しだけを差し替えます。
+#define ComputeWorldSpacePosition(positionSS, depth, inverseViewProjection) \
+    OmniRadialDecalComputeWorldSpacePosition(positionSS, depth, inverseViewProjection)
+#endif
 
 // VertexDescription.Position用の互換Custom Functionです。実際のRadial変換は
 // RadialVertexHooksがpositionWS/VS/CSを一括で作るため、Object空間の頂点をそのまま保持します。
@@ -51,6 +81,18 @@ void RadialKeepObjectPosition_half(
     out half3 Out)
 {
     Out = PositionOS;
+}
+
+// Decal Graphへこのincludeを保持させるための意味保存ノードです。Alpha値自体は
+// 一切変更せず、Projector passで上のdepth逆変換macroを有効にすることだけが目的です。
+void RadialPreserveDecalAlpha_float(float OriginalAlpha, out float Out)
+{
+    Out = OriginalAlpha;
+}
+
+void RadialPreserveDecalAlpha_half(half OriginalAlpha, out half Out)
+{
+    Out = OriginalAlpha;
 }
 
 // camera-relative Radial投影はUnity標準のworld->clip経路と比べ、rigid anchorの

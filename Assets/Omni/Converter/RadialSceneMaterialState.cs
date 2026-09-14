@@ -4,6 +4,7 @@ using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.Converter
 {
@@ -49,7 +50,7 @@ namespace Omni.Converter
     }
 
     /// <summary>
-    /// シーン内の Renderer / Terrain を走査して、適用・復元の可否を判断します。
+    /// シーン内の Renderer / Terrain / DecalProjector を走査して、適用・復元の可否を判断します。
     /// </summary>
     public static class RadialSceneMaterialState
     {
@@ -86,6 +87,23 @@ namespace Omni.Converter
             {
                 if (!IsPersistentSceneComponent(t)) continue;
                 yield return t;
+            }
+        }
+
+        /// <summary>
+        /// シーンのDecal Projectorを、Rendererと同じ永続性規則で列挙します。
+        /// DecalProjectorはRenderer派生ではないため、明示的に含めないとRadial生成Materialが
+        /// 存在しても元の非対応ShaderGraphを描画し続けます。
+        /// </summary>
+        public static IEnumerable<DecalProjector> EnumerateDecalProjectors()
+        {
+            DecalProjector[] all = UnityEngine.Object.FindObjectsByType<DecalProjector>(
+                FindObjectsInactive.Include);
+
+            foreach (DecalProjector projector in all)
+            {
+                if (!IsPersistentSceneComponent(projector)) continue;
+                yield return projector;
             }
         }
 
@@ -152,9 +170,37 @@ namespace Omni.Converter
             foreach (Terrain t in EnumerateTerrains())
                 Count(ref state, null, t.materialTemplate, $"{t.name}(Terrain)");
 
+            foreach (DecalProjector projector in EnumerateDecalProjectors())
+                Count(ref state, null, projector.material, $"{projector.name}(DecalProjector)");
+
             state.Vfx = RadialVfxBackend.ScanLoadedScenes();
 
             return state;
+        }
+
+        /// <summary>適用状態を、PostValidation失敗時に原因を失わない形式で説明します。</summary>
+        public static string Describe(in RadialSceneState state)
+        {
+            var builder = new StringBuilder();
+            builder.Append("Applied=").Append(state.AppliedSlots)
+                .Append(", Applicable=").Append(state.ApplicableSlots)
+                .Append(", Unwarped=").Append(state.UnwarpedSlots)
+                .Append(", Revertible=").Append(state.RevertibleSlots)
+                .Append(", ManagedVfxRuntime=").Append(state.ManagedVfxRuntimeSlots)
+                .Append(", UnknownRuntime=").Append(state.UnknownRuntimeSlots)
+                .Append(", Unreliable=").Append(state.Unreliable)
+                .Append(", VfxReady=").Append(state.Vfx.IsReady);
+            if (state.Unresolved != null && state.Unresolved.Count > 0)
+            {
+                builder.AppendLine();
+                builder.Append("Unresolved=").Append(state.Unresolved.Count);
+                for (int i = 0; i < state.Unresolved.Count && i < 20; i++)
+                {
+                    builder.AppendLine().Append("  ").Append(state.Unresolved[i]);
+                }
+            }
+
+            return builder.ToString();
         }
 
         private static void Count(
@@ -184,8 +230,19 @@ namespace Omni.Converter
 
             if (RadialSourceResolver.IsGeneratedPath(path))
             {
-                if (RadialSourceResolver.IsRadialInjected(mat)) state.AppliedSlots++;
-                else state.UnwarpedSlots++;
+                if (RadialSourceResolver.IsRadialInjected(mat))
+                {
+                    state.AppliedSlots++;
+                }
+                else
+                {
+                    state.UnwarpedSlots++;
+                    string shaderPath = mat.shader == null
+                        ? "<null>"
+                        : AssetDatabase.GetAssetPath(mat.shader);
+                    state.Unresolved.Add(
+                        $"{label}: generated Material uses a non-Radial Shader ({shaderPath})");
+                }
                 Material source = RadialSourceResolver.ResolveSourceMaterial(mat, out string reason);
                 if (source != null) state.RevertibleSlots++;
                 else if (reason != null) state.Unresolved.Add($"{label}: {reason}");
@@ -207,6 +264,7 @@ namespace Omni.Converter
         {
             public int Renderers;
             public int Terrains;
+            public int DecalProjectors;
             public int Slots;
             public List<string> Unresolved;
             public bool Aborted;
@@ -232,6 +290,7 @@ namespace Omni.Converter
 
             var renderers = new List<Renderer>(EnumerateRenderers());
             var terrains = new List<Terrain>(EnumerateTerrains());
+            var decalProjectors = new List<DecalProjector>(EnumerateDecalProjectors());
 
             // 先に全件を解決してから書き込みます。途中で中断すると半分だけ戻った
             // 状態になり、何が起きたのか分からなくなるためです。
@@ -304,8 +363,32 @@ namespace Omni.Converter
                 terrainPlan.Add((t, source));
             }
 
+            var decalPlan = new List<(DecalProjector projector, Material restored)>();
+            foreach (DecalProjector projector in decalProjectors)
+            {
+                Material mat = projector.material;
+                if (mat == null) continue;
+
+                string path = AssetDatabase.GetAssetPath(mat);
+                if (string.IsNullOrEmpty(path) || !RadialSourceResolver.IsGeneratedPath(path))
+                    continue;
+
+                Material source =
+                    RadialSourceResolver.ResolveSourceMaterial(mat, out string reason);
+                if (source == null)
+                {
+                    if (reason != null)
+                        result.Unresolved.Add($"{projector.name}(DecalProjector): {reason}");
+                    continue;
+                }
+
+                decalPlan.Add((projector, source));
+                result.Slots++;
+            }
+
             result.Renderers = plan.Count;
             result.Terrains = terrainPlan.Count;
+            result.DecalProjectors = decalPlan.Count;
 
             if (dryRun) return result;
 
@@ -326,6 +409,13 @@ namespace Omni.Converter
                 Undo.RecordObject(t, OmniL10n.Tr("Omni: Restore Original Materials"));
                 t.materialTemplate = restored;
                 EditorUtility.SetDirty(t);
+            }
+
+            foreach ((DecalProjector projector, Material restored) in decalPlan)
+            {
+                Undo.RecordObject(projector, OmniL10n.Tr("Omni: Restore Original Materials"));
+                projector.material = restored;
+                EditorUtility.SetDirty(projector);
             }
 
             Undo.CollapseUndoOperations(group);
@@ -465,7 +555,9 @@ namespace Omni.Converter
                 return sb.ToString();
             }
 
-            sb.AppendLine(OmniL10n.Tr("Renderer: {0} / Terrain: {1} / Slots: {2}", r.Renderers, r.Terrains, r.Slots));
+            sb.AppendLine(OmniL10n.Tr(
+                "Renderer: {0} / Terrain: {1} / Decal Projector: {2} / Slots: {3}",
+                r.Renderers, r.Terrains, r.DecalProjectors, r.Slots));
             if (r.Unresolved != null && r.Unresolved.Count > 0)
             {
                 sb.AppendLine(OmniL10n.Tr("Unresolved slots: {0}", r.Unresolved.Count));

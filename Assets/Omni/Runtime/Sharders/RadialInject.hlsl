@@ -528,6 +528,70 @@ RadialMapSample ScaleSpaceRadialEyeSample()
 #endif
 }
 
+// URP Decal Projector が scene depth から得る位置は、Radial 描画時には
+// 「native camera world + camera-relative mapped」の擬似 world 座標です。
+// Projector の unity_WorldToObject は native world を前提にするため、clip 判定の前に
+// camera packet と Radial の逆関数から元の float-safe world へ戻します。
+//
+// DecalProjector 自体は Unity Transform を使うため、巨大 Logical world の任意位置を
+// floatへ復元する入口にはしません。指数差分で world-origin を除去し、native worldへ
+// 戻せない桁では有限値へ縮退します。
+float3 ScaleSpaceRadialReconstructProjectorWorldPosition(
+    float3 mappedWorldPosition)
+{
+    if (ScaleSpaceRadialCameraStateValue().x <= 0.5f)
+    {
+        return mappedWorldPosition;
+    }
+
+    float3 mappedCameraRelative =
+        mappedWorldPosition - GetCurrentViewPosition();
+    float4 curve = ScaleSpaceRadialCameraCurveValue();
+    float4 eyeValue = ScaleSpaceRadialCameraEyeRelativeValue();
+    bool presentationEye = ScaleSpaceRadialCameraStateValue().z > 0.5f;
+    RadialMapSample eyeSample;
+    if (presentationEye)
+    {
+        eyeSample = RadialSampleRelativeExponent(
+            float3(0.0f, 0.0f, 0.0f), 0.0f,
+            curve.x, curve.y, curve.z, curve.w);
+    }
+    else
+    {
+        eyeSample = RadialSampleRelativeExponent(
+            eyeValue.xyz, eyeValue.w,
+            curve.x, curve.y, curve.z, curve.w);
+    }
+
+    float3 logicalMantissa;
+    float logicalExponent;
+    RadialUnmapRelativeExponent(
+        mappedCameraRelative + eyeSample.mappedRelative,
+        curve.x, curve.y, curve.z, curve.w,
+        logicalMantissa, logicalExponent);
+
+    if (presentationEye)
+    {
+        float3 restoredMantissa;
+        float restoredExponent;
+        RadialAddExponentVectors(
+            logicalMantissa, logicalExponent,
+            eyeValue.xyz, eyeValue.w,
+            restoredMantissa, restoredExponent);
+        logicalMantissa = restoredMantissa;
+        logicalExponent = restoredExponent;
+    }
+
+    float4 origin = ScaleSpaceRadialCameraOriginRelativeValue();
+    float3 worldMantissa;
+    float worldExponent;
+    RadialAddExponentVectors(
+        logicalMantissa, logicalExponent,
+        -origin.xyz, origin.w,
+        worldMantissa, worldExponent);
+    return worldMantissa * exp2(clamp(worldExponent, -80.0f, 80.0f));
+}
+
 // Q95.32のEyeを中心に組み立てた連続頂点を、表示Eye中心へ写像前に移します。
 void ScaleSpaceRadialApplyPresentationEye(inout float3 mantissa, inout float exponent)
 {

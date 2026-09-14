@@ -6,6 +6,7 @@ using Omni;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Manager.Tests
@@ -194,6 +195,81 @@ namespace Omni.Editor.Manager.Tests
                     $"参照が元へ戻っていません: {kv.Key}\n" +
                     RadialSceneMaterialState.Describe(in result));
             }
+        }
+
+        [Test]
+        public void DecalProjector_ApplyThenRevert_RestoresOriginalReference()
+        {
+            const string SourcePath =
+                "Assets/Scenes/Terminal/Art/Architechture/Materials/DetailDecal_Mat.mat";
+            Material source = AssetDatabase.LoadAssetAtPath<Material>(SourcePath);
+            Assert.That(source, Is.Not.Null, "TerminalのDecal検証Materialが見つかりません。");
+            Material generated = GenerateAndReloadSource(ref source);
+            Assert.That(generated, Is.Not.Null, "DecalのRadial Material生成に失敗しました。");
+            Assert.That(
+                RadialMaterialPreparationService.TryEnsure(
+                    source, regenerateShader: false,
+                    out Material ensuredFromSource, out _, out string sourceReason),
+                Is.True,
+                sourceReason);
+            Assert.That(Identity(ensuredFromSource), Is.EqualTo(Identity(generated)),
+                "元の未変換Decal ShaderGraphをRadial対応としてそのまま返してはいけません。");
+            Assert.That(Identity(ensuredFromSource), Is.Not.EqualTo(Identity(source)),
+                "元の未変換Decal Material自身を生成済みとして返してはいけません。");
+            Assert.That(
+                RadialMaterialPreparationService.TryEnsure(
+                    generated, regenerateShader: false,
+                    out Material ensuredGenerated, out _, out string generatedReason),
+                Is.True,
+                generatedReason);
+            Assert.That(Identity(ensuredGenerated), Is.EqualTo(Identity(generated)),
+                "生成Decal ShaderGraphは専用注入マーカーでRadial対応と判定される必要があります。");
+            RadialMaterialConverter.SaveGuidManifest();
+
+            var gameObject = new GameObject("OmniTest_DecalProjector");
+            SceneManager.MoveGameObjectToScene(gameObject, m_Scene);
+            m_Created.Add(gameObject);
+            DecalProjector projector = gameObject.AddComponent<DecalProjector>();
+            projector.material = source;
+            gameObject.SetActive(false);
+            string originalIdentity = Identity(source);
+            string generatedIdentity = Identity(generated);
+
+            List<MaterialEntry> usedMaterials = OmniMaterialScanner.ScanUsedInActiveScene();
+            Assert.That(
+                usedMaterials.Exists(entry => entry.SourceMaterial == source && entry.SceneUsageCount > 0),
+                Is.True,
+                "非アクティブなDecalProjectorのMaterialがManagerの使用中一覧から漏れています。");
+
+            OmniSceneScanner.SceneSummary beforeSummary = OmniSceneScanner.CollectSummary();
+            Assert.That(beforeSummary.TotalDecalProjectors, Is.GreaterThanOrEqualTo(1),
+                "ManagerのScene Summaryが非アクティブなDecalProjectorを数えていません。");
+
+            RadialMaterialApplier.ApplyToScene();
+            Assert.That(Identity(projector.material), Is.EqualTo(generatedIdentity),
+                "DecalProjectorもRenderer/Terrainと同じRadial生成Materialへ切り替える必要があります。");
+
+            OmniSceneScanner.SceneSummary appliedSummary = OmniSceneScanner.CollectSummary();
+            Assert.That(appliedSummary.OmniDecalProjectors, Is.GreaterThanOrEqualTo(1),
+                "ManagerのScene SummaryがRadial適用済みDecalProjectorを報告していません。");
+
+            RadialSceneMaterialState.RevertResult dryRun =
+                RadialSceneMaterialState.Revert(dryRun: true);
+            Assert.That(dryRun.DecalProjectors, Is.EqualTo(1));
+            Assert.That(Identity(projector.material), Is.EqualTo(generatedIdentity),
+                "DecalProjectorのdry-runがScene参照を書き換えました。");
+
+            RadialSceneMaterialState.RevertResult result =
+                RadialSceneMaterialState.Revert(dryRun: false);
+            Assert.That(result.Aborted, Is.False, result.AbortReason);
+            Assert.That(result.DecalProjectors, Is.EqualTo(1));
+            Assert.That(Identity(projector.material), Is.EqualTo(originalIdentity),
+                "Radial→Unity復元でDecalProjectorの元Material参照が戻っていません。");
+
+            RadialSceneMaterialState.RevertResult second =
+                RadialSceneMaterialState.Revert(dryRun: false);
+            Assert.That(second.DecalProjectors, Is.EqualTo(0),
+                "DecalProjectorの2回目の復元は冪等である必要があります。");
         }
 
         [Test]
