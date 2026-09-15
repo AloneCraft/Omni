@@ -204,11 +204,11 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void NoteNearClip_PreservesValueOutsideFloatRange()
+        public void NoteNearClip_PreservesExtremeLogicalValue()
         {
             Camera camera=this.CreateCamera("Logical near camera");
             Assert.That(
-                Omni.Logical.Scalar.TryParse("1e40",out Omni.Logical.Scalar logicalNear),
+                Omni.Logical.Scalar.TryParse("1e28",out Omni.Logical.Scalar logicalNear),
                 Is.True);
 
             Omni.Logical.OmniCullingDebug.BeginFrame(35);

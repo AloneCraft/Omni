@@ -369,13 +369,84 @@ namespace Omni.Editor.Viewport
                 segmentCount++;
             }
 
-            if(segmentCount==0&&anyProjected)
+            if (segmentCount == 0 && anyProjected &&
+                TryGetProjectedBounds(Projected, Valid, out Rect projectedBounds))
+            {
+                // カメラが閉メッシュ内にある場合や、投影後の隣接面がすべて同じ向きに
+                // なる場合は厳密なシルエット辺が0本になります。投影可能な選択対象の
+                // 輪郭を完全に失わないよう、高密度経路と同じく画面外接矩形へ落とします。
+                DrawProjectedBounds(guiRect, projectedBounds, color);
+                segmentCount = 4;
+            }
+            else if(segmentCount==0&&anyProjected)
             {
                 s_LastMissingOutlineReason=
                     $"projected-but-no-silhouette-edge(vertices={vertices.Length}, edges={edges.Length})";
             }
 
             return segmentCount;
+        }
+
+        internal static bool TryGetProjectedBounds(
+            IReadOnlyList<Vector2> projected,
+            IReadOnlyList<bool> valid,
+            out Rect bounds)
+        {
+            bounds = default;
+            if (projected == null || valid == null)
+            {
+                return false;
+            }
+
+            float minX = float.PositiveInfinity;
+            float minY = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity;
+            float maxY = float.NegativeInfinity;
+            bool any = false;
+            int count = Mathf.Min(projected.Count, valid.Count);
+            for (int i = 0; i < count; i++)
+            {
+                if (!valid[i])
+                {
+                    continue;
+                }
+
+                Vector2 point = projected[i];
+                if (!float.IsFinite(point.x) || !float.IsFinite(point.y))
+                {
+                    continue;
+                }
+
+                any = true;
+                minX = Mathf.Min(minX, point.x);
+                minY = Mathf.Min(minY, point.y);
+                maxX = Mathf.Max(maxX, point.x);
+                maxY = Mathf.Max(maxY, point.y);
+            }
+
+            if (!any || maxX <= minX || maxY <= minY)
+            {
+                return false;
+            }
+
+            bounds = Rect.MinMaxRect(minX, minY, maxX, maxY);
+            return true;
+        }
+
+        private static void DrawProjectedBounds(Rect guiRect, Rect bounds, Color color)
+        {
+            Vector2 topLeft = new(bounds.xMin, bounds.yMin);
+            Vector2 topRight = new(bounds.xMax, bounds.yMin);
+            Vector2 bottomRight = new(bounds.xMax, bounds.yMax);
+            Vector2 bottomLeft = new(bounds.xMin, bounds.yMax);
+            OmniEditorSpatialBoundary.DrawGuiLineSegment(
+                guiRect, topLeft, topRight, color, OutlineWidth);
+            OmniEditorSpatialBoundary.DrawGuiLineSegment(
+                guiRect, topRight, bottomRight, color, OutlineWidth);
+            OmniEditorSpatialBoundary.DrawGuiLineSegment(
+                guiRect, bottomRight, bottomLeft, color, OutlineWidth);
+            OmniEditorSpatialBoundary.DrawGuiLineSegment(
+                guiRect, bottomLeft, topLeft, color, OutlineWidth);
         }
 
         /// <summary>

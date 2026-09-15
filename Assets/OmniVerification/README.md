@@ -17,9 +17,17 @@
 
 S06〜S10 は Galaxy の中間段階 Scene であり、システムを積み上げた状態から問題を絞り込む。S08 の診断 subdivision は、必要な層だけを切り出して使用する。
 
+## 描画統合回帰の入口
+
+- `Omni_RenderingRegression.unity`: 旧D01のGUIDを維持したRuntime統合入口。共通Fixture、VFX Graph、ECS→Omni BRGを含む。
+- `Omni_EditorSceneView.unity`: Editor Scene View、Selection、Picking、Gizmo用。
+- `Omni_Performance.unity`: 同じデータ契約を使う性能計測用。
+
+Case/Preset/Mask/結果形式と現在の保証境界は [Docs/RenderingRegression.md](../../Docs/RenderingRegression.md)、旧資産の保持・削除判断は [RenderingRegressionMigration.md](../../Docs/Plans/RenderingRegressionMigration.md) を参照する。
+
 ## Geometry と深度
 
-- D01 は巨大三角形・交差の境界を確認する。
+- D01 は `Omni_RenderingRegression` へGUID維持で移行し、巨大三角形・交差の境界を確認する。
 - D02 は視線方向と eye sign を確認する。
 - D03 は深度の契約を確認する。
 - D04 は床・mesh subdivision を含む地表形状の境界を確認する。

@@ -142,7 +142,7 @@ namespace Omni.Editor.Manager.Tests
             var result=HlslSidecarMaterializer.MaterializeRadialLighting(path,new UnityShaderFileSystem());
             Assert.That(result.Failed,Is.False,result.FailureReason);
             StringAssert.Contains("out float outputDepth : SV_Depth",result.Text);
-            StringAssert.Contains("ScaleSpaceRadialResolveFragmentDepth(input.omniDepthPositionOS",result.Text);
+            StringAssert.Contains("OmniRadialResolveFragmentDepth(input.omniDepthPositionOS",result.Text);
             Assert.That(HlslRadialDepthRewrite.Apply(result.Text,path).Text,Is.EqualTo(result.Text));
         }
     }

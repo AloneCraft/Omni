@@ -66,7 +66,7 @@ Shader "Omni/RadialGlobalLit"
             "RenderPipeline" = "UniversalPipeline"
             "RenderType" = "Opaque"
             "UniversalMaterialType" = "Lit"
-            "ScaleSpaceRadial" = "True"
+            "OmniRadial" = "True"
         }
 
         // ── Forward Lit Pass ──
@@ -185,16 +185,16 @@ Shader "Omni/RadialGlobalLit"
                 float3 positionOS = input.positionOS.xyz;
                 output.trueWS = TransformObjectToWorld(positionOS);
 
-                if (ScaleSpaceRadialUsesLogicalTransform())
+                if (OmniRadialUsesLogicalTransform())
                 {
                     float3 mappedPosition =
-                        ScaleSpaceRadialObjectToCameraRelative(positionOS);
+                        OmniRadialObjectToCameraRelative(positionOS);
                     output.positionCS =
-                        ScaleSpaceRadialCameraRelativeToHClip(mappedPosition);
+                        OmniRadialCameraRelativeToHClip(mappedPosition);
                     // PBRへはJacobian変形後ではなく、元のLogical/World基底を渡します。
-                    output.normalWS = ScaleSpaceRadialObjectToLogicalNormal(input.normalOS);
+                    output.normalWS = OmniRadialObjectToLogicalNormal(input.normalOS);
                     output.tangentWS = float4(
-                        ScaleSpaceRadialObjectToLogicalDirection(input.tangentOS.xyz),
+                        OmniRadialObjectToLogicalDirection(input.tangentOS.xyz),
                         input.tangentOS.w);
                 }
                 else
@@ -206,10 +206,10 @@ Shader "Omni/RadialGlobalLit"
                         input.tangentOS.w);
                 }
 
-                output.logicalViewDirectionWS = ScaleSpaceRadialUsesLogicalTransform()
+                output.logicalViewDirectionWS = OmniRadialUsesLogicalTransform()
                     ? OmniGetLogicalViewDirection(positionOS)
                     : GetWorldSpaceNormalizeViewDir(output.trueWS);
-                output.positionOS = ScaleSpaceRadialDepthPosition(positionOS);
+                output.positionOS = OmniRadialDepthPosition(positionOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.lightmapUV = input.lightmapUV;
                 return output;
@@ -284,7 +284,7 @@ Shader "Omni/RadialGlobalLit"
                 half4 finalColor = UniversalFragmentPBR(inputData, surfaceData);
                 finalColor.rgb = MixFog(finalColor.rgb, inputData.fogCoord);
                 outputColor = finalColor;
-                outputDepth = ScaleSpaceRadialResolveFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL
@@ -398,12 +398,12 @@ Shader "Omni/RadialGlobalLit"
                 UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
-                output.positionCS = ScaleSpaceRadialUsesLogicalTransform()
-                    ? ScaleSpaceRadialCameraRelativeToHClip(
-                        ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz))
+                output.positionCS = OmniRadialUsesLogicalTransform()
+                    ? OmniRadialCameraRelativeToHClip(
+                        OmniRadialObjectToCameraRelative(input.positionOS.xyz))
                     : TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.uv;
-                output.positionOS = ScaleSpaceRadialDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialDepthPosition(input.positionOS.xyz);
                 return output;
             }
 
@@ -418,7 +418,7 @@ Shader "Omni/RadialGlobalLit"
                 clip(baseMap.a - _Cutoff);
                 #endif
                 outputColor = input.positionCS.z;
-                outputDepth = ScaleSpaceRadialResolveFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL
@@ -475,18 +475,18 @@ Shader "Omni/RadialGlobalLit"
                 UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
-                if (ScaleSpaceRadialUsesLogicalTransform())
+                if (OmniRadialUsesLogicalTransform())
                 {
                     RadialMapSample sample =
-                        ScaleSpaceRadialObjectSample(input.positionOS.xyz);
+                        OmniRadialObjectSample(input.positionOS.xyz);
                     output.positionCS =
-                        ScaleSpaceRadialCameraRelativeToHClip(
-                            ScaleSpaceRadialObjectToCameraRelative(
+                        OmniRadialCameraRelativeToHClip(
+                            OmniRadialObjectToCameraRelative(
                                 input.positionOS.xyz));
-                    output.normalWS = ScaleSpaceRadialObjectToMappedNormal(
+                    output.normalWS = OmniRadialObjectToMappedNormal(
                         input.positionOS.xyz, input.normalOS, sample);
                     output.tangentWS = float4(
-                        ScaleSpaceRadialObjectToMappedDirection(
+                        OmniRadialObjectToMappedDirection(
                             input.tangentOS.xyz, sample),
                         input.tangentOS.w);
                 }
@@ -499,7 +499,7 @@ Shader "Omni/RadialGlobalLit"
                         input.tangentOS.w);
                 }
                 output.uv = input.uv;
-                output.positionOS = ScaleSpaceRadialDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialDepthPosition(input.positionOS.xyz);
                 return output;
             }
 
@@ -526,7 +526,7 @@ Shader "Omni/RadialGlobalLit"
                 #endif
 
                 outputColor = half4(normalWS * 0.5 + 0.5, 0);
-                outputDepth = ScaleSpaceRadialResolveFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL

@@ -88,7 +88,9 @@ namespace Omni.EarthToMoon{
         private void BlurSeek(){this.m_Progress?.Blur();}
         private void Build(){
             UIDocument doc=this.GetComponent<UIDocument>();if(doc==null||this.m_Director==null){return;}
-            this.m_LunarSurface=UnityEngine.Object.FindFirstObjectByType<EarthToMoonLunarSurface>(FindObjectsInactive.Include);
+            this.m_LunarSurface=Array.Find(
+                UnityEngine.Object.FindObjectsByType<EarthToMoonLunarSurface>(FindObjectsInactive.Include),
+                item=>item.gameObject.scene==this.gameObject.scene);
             this.m_Director.FreeCameraEntered-=this.BlurSeek;this.m_Director.FreeCameraEntered+=this.BlurSeek;
             this.m_Root=doc.rootVisualElement;if(this.m_Root==null){return;}this.m_Root.Clear();
             this.m_Root.pickingMode=PickingMode.Ignore;

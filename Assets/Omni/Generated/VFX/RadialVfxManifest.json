@@ -1,5 +1,5 @@
 {
-    "schemaVersion": 4,
+    "schemaVersion": 5,
     "unityVersion": "6000.5.10f1",
     "vfxPackageVersion": "17.5.0",
     "assets": [
@@ -8,7 +8,7 @@
             "assetName": "VFXG_Dune_Sand",
             "assetGuid": "8f97f5ae56384a1458c3960edee93c90",
             "dependencyHash": "23ca88be60bfe53e400eb608f9133371",
-            "generatedShaderHash": "3de08c305e9b3261b68b2aa2a20078ef",
+            "generatedShaderHash": "c3aac14acfe92888f66eda3089c63e96",
             "generatedShaderCount": 4
         },
         {
@@ -16,7 +16,7 @@
             "assetName": "VFXG_Falling_Sand_Rocks",
             "assetGuid": "0683de9015cc9fc438568a1ec7b28cfa",
             "dependencyHash": "2647f89316439f2dbf9bb3b1dfce701c",
-            "generatedShaderHash": "9fe1055a6d822c65d1b387041e6151d4",
+            "generatedShaderHash": "ed55d0d4081314198ad6c7a10e669f4c",
             "generatedShaderCount": 7
         },
         {
@@ -24,7 +24,7 @@
             "assetName": "VFXG_Insects",
             "assetGuid": "91ce98b62b1095a4e84bfc2371b502cd",
             "dependencyHash": "937710dcf598b131259a316ca0d41e13",
-            "generatedShaderHash": "d36dfc0e8cd3ca0a585f9b5d2eaf3ff6",
+            "generatedShaderHash": "e0519b309774bc25994577a92d71ebd9",
             "generatedShaderCount": 7
         },
         {
@@ -32,7 +32,7 @@
             "assetName": "VFXG_LocalizedSand",
             "assetGuid": "fc65758d085751744a4076529b07688d",
             "dependencyHash": "39073715e5497f2a96b0463c6e0c1a88",
-            "generatedShaderHash": "00f6721e2b6364677e615896df771010",
+            "generatedShaderHash": "ca7a1e7c5df3521bf80b6acf3257c8e2",
             "generatedShaderCount": 7
         },
         {
@@ -40,7 +40,7 @@
             "assetName": "VFXG_TerrainSand",
             "assetGuid": "f0162a0d777570a40b3ad5122f90d97f",
             "dependencyHash": "962513c5b014e47792d92108541225de",
-            "generatedShaderHash": "bcb75c256dc94d828c718ffcb47181c7",
+            "generatedShaderHash": "5074560ecb3e8e6639c715304118530d",
             "generatedShaderCount": 12
         }
     ]

@@ -6,7 +6,7 @@ Shader "Omni/Radial/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Shade
     {
         _MainTex ("Texture", 2D) = "white" {}
         _Color("Color", Color) = (.25, .5, .5, 1)
-    
+
         [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0
         [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
@@ -16,6 +16,17 @@ Shader "Omni/Radial/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Shade
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
         [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
         [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
+        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
+        [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1
     }
 
     // The SubShader block containing the Shader code.
@@ -23,7 +34,7 @@ Shader "Omni/Radial/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Shade
     {
         // SubShader Tags define when and under which conditions a SubShader block or
         // a pass is executed.
-        Tags { "RenderType" = "Transparent" "RenderPipeline" = "UniversalPipeline"  "ScaleSpaceRadial" = "True" }
+        Tags { "RenderType" = "Transparent" "RenderPipeline" = "UniversalPipeline"  "OmniRadial" = "True" }
 
         ZWrite Off
         Blend SrcAlpha OneMinusSrcAlpha
@@ -41,6 +52,8 @@ Shader "Omni/Radial/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Shade
             // macros and functions, and also contains #include references to other
             // HLSL files (for example, Common.hlsl, SpaceTransforms.hlsl, etc.).
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
+#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
 
             // The structure definition defines which variables it contains.
             // This example uses the Attributes structure as an input structure in
@@ -94,5 +107,41 @@ Shader "Omni/Radial/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Shade
             }
             ENDHLSL
         }
-    }
+
+        Pass
+        {
+            Name "ScenePickingPass"
+            Tags { "LightMode" = "Picking" }
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingPickFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "SceneSelectionPass"
+            Tags { "LightMode" = "SceneSelectionPass" }
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingSelectionFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            ENDHLSL
+        }
+}
 }

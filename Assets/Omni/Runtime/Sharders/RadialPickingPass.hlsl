@@ -26,17 +26,17 @@ OmniPickingVaryings OmniPickingVert(OmniPickingAttributes input)
     OmniPickingVaryings output = (OmniPickingVaryings)0;
     UNITY_TRANSFER_INSTANCE_ID(input, output);
 #if defined(OMNI_RADIAL_PICKER_PROJECTION)
-    output.positionCS = ScaleSpaceRadialUsesLogicalTransform()
-        ? mul(_OmniPickerProjection, float4(ScaleSpaceRadialCameraRelativeToView(
-            ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz)), 1.0f))
+    output.positionCS = OmniRadialUsesLogicalTransform()
+        ? mul(_OmniPickerProjection, float4(OmniRadialCameraRelativeToView(
+            OmniRadialObjectToCameraRelative(input.positionOS.xyz)), 1.0f))
         : mul(_OmniPickerViewProjection, mul(unity_ObjectToWorld, input.positionOS));
 #else
-    output.positionCS = ScaleSpaceRadialUsesLogicalTransform()
-        ? ScaleSpaceRadialCameraRelativeToHClip(
-            ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz))
+    output.positionCS = OmniRadialUsesLogicalTransform()
+        ? OmniRadialCameraRelativeToHClip(
+            OmniRadialObjectToCameraRelative(input.positionOS.xyz))
         : TransformObjectToHClip(input.positionOS.xyz);
 #endif
-    output.positionOS = ScaleSpaceRadialDepthPosition(input.positionOS.xyz);
+    output.positionOS = OmniRadialDepthPosition(input.positionOS.xyz);
     return output;
 }
 
@@ -46,11 +46,11 @@ void OmniPickingSelectionFrag(
     out float depth : SV_Depth)
 {
     UNITY_SETUP_INSTANCE_ID(input);
-#ifdef SCALESPACE_RADIAL_TMP_LABEL_VISIBILITY
-    clip(ScaleSpaceRadialLabelVisibleValue() - 0.5);
+#ifdef OMNI_RADIAL_TMP_LABEL_VISIBILITY
+    clip(OmniRadialLabelVisibleValue() - 0.5);
 #endif
     color = float4(_ObjectId, _PassValue, 1, 1);
-    depth = ScaleSpaceRadialResolveFragmentDepth(
+    depth = OmniRadialResolveFragmentDepth(
         input.positionOS, input.positionCS.z);
 }
 
@@ -60,11 +60,11 @@ void OmniPickingPickFrag(
     out float depth : SV_Depth)
 {
     UNITY_SETUP_INSTANCE_ID(input);
-#ifdef SCALESPACE_RADIAL_TMP_LABEL_VISIBILITY
-    clip(ScaleSpaceRadialLabelVisibleValue() - 0.5);
+#ifdef OMNI_RADIAL_TMP_LABEL_VISIBILITY
+    clip(OmniRadialLabelVisibleValue() - 0.5);
 #endif
     color = _SelectionID;
-    depth = ScaleSpaceRadialResolveFragmentDepth(
+    depth = OmniRadialResolveFragmentDepth(
         input.positionOS, input.positionCS.z);
 }
 

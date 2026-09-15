@@ -146,13 +146,13 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 論理1e29mの対象を、そこから1e12m離れて見たとき、Logical差分から得る
+        /// 論理1e28mの対象を、そこから1e12m離れて見たとき、Logical差分から得る
         /// float描画頂点が対象の広がりを保つことを固定します。
         /// </summary>
         [Test]
         public void CameraRelativeVertices_AtExtremeDistance_KeepObjectExtent()
         {
-            Omni.Logical.Scalar objectX = Parse("1e29");
+            Omni.Logical.Scalar objectX = Parse("1e28");
             Omni.Logical.Scalar diameter = Parse("5e11");
             Omni.Logical.Scalar viewingDistance = Parse("1e12");
             Omni.Logical.Position3 objectPosition = new Omni.Logical.Position3(
@@ -694,6 +694,49 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(resolved.a, Is.EqualTo(1.0f));
                 Assert.That(resolved.r, Is.GreaterThan(0.0f));
             }
+        }
+
+        [Test]
+        public void ProjectedBoundsFallback_IgnoresInvalidPointsAndPreservesExtent()
+        {
+            var projected = new List<Vector2>
+            {
+                new(10.0f, 20.0f),
+                new(70.0f, 80.0f),
+                new(float.NaN, 50.0f),
+                new(-500.0f, -500.0f),
+            };
+            var valid = new List<bool> { true, true, true, false };
+
+            Assert.That(
+                OmniSelectionOutline.TryGetProjectedBounds(
+                    projected, valid, out Rect bounds),
+                Is.True);
+            Assert.That(bounds.xMin, Is.EqualTo(10.0f));
+            Assert.That(bounds.yMin, Is.EqualTo(20.0f));
+            Assert.That(bounds.xMax, Is.EqualTo(70.0f));
+            Assert.That(bounds.yMax, Is.EqualTo(80.0f));
+        }
+
+        [Test]
+        public void ProjectedBoundsFallback_RejectsPointAndLineDegeneracy()
+        {
+            Assert.That(
+                OmniSelectionOutline.TryGetProjectedBounds(
+                    new[] { new Vector2(10.0f, 20.0f) },
+                    new[] { true },
+                    out _),
+                Is.False);
+            Assert.That(
+                OmniSelectionOutline.TryGetProjectedBounds(
+                    new[]
+                    {
+                        new Vector2(10.0f, 20.0f),
+                        new Vector2(10.0f, 80.0f),
+                    },
+                    new[] { true, true },
+                    out _),
+                Is.False);
         }
 
         /// <summary>

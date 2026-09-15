@@ -18,12 +18,22 @@
 | 領域 | コマンド |
 | --- | --- |
 | EditMode全般 | `run-editmode-tests` |
+| Radial Shader 変換・Forward制約 | `run-shader-pipeline-validator-tests` |
+| 描画統合回帰の生成 | `build-rendering-regression` |
+| 描画統合回帰の契約 | `run-rendering-regression-contract-tests` |
+| 描画統合回帰 VFX 5資産 | `generate-rendering-regression-vfx`（5/5 Ready 必須） |
+| 描画統合回帰 Play 状態 | `open-rendering-regression` → `enter-playmode` → `rendering-regression-state` |
+| 描画統合回帰の証拠採取 | `capture-rendering-regression`（PNG/JSON。期待値未採点は `NotRun`） |
+| 既存 Radial Shader の差分再生成 | `generate-stale-radial-shaders` |
+| 生成 Shader のコンパイル診断 | `check-generated-shader-errors` |
 | Logical投影 | `run-logical-projection-regression-test` |
 | 段階Scene | `run-interaction-stage-tests` |
 | BRG resident | `run-brg-resident-regression-tests` |
 | Galaxy相互作用 | `run-galaxy-interaction-regression-tests` |
 | Galaxy | `run-galaxy-tests` |
 | Saturn | `run-saturn-editmode-tests`、`run-saturn-playmode-tests`、`run-saturn-gpu-tests` |
+
+描画統合回帰の Case、Scene、結果状態と保証境界は [RenderingRegression.md](RenderingRegression.md) を参照します。`Unsupported` と `NotRun` は Passed に集約しません。
 
 コマンド追加・削除時はこの表を更新する前に、実際のValidateScriptと自動化テストを照合します。
 

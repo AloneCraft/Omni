@@ -21,6 +21,9 @@ namespace Omni.Logical
             internal double LastNearUpdate;
             internal bool EditingProjectionTracked, EditingOrthographic;
             internal float EditingProjectionSize;
+            internal bool HasEditingPerspectiveDistance;
+            internal Omni.Logical.Scalar EditingPerspectiveDistance;
+            internal float EditingPerspectiveOrthoSize;
             internal global::UnityEngine.Quaternion EditingRotation;
             internal readonly List<EditingViewBookmark> EditingHistory = new();
         }
@@ -210,9 +213,12 @@ namespace Omni.Logical
             }
             if (!found || !Omni.Logical.Vector3.TrySubtract(max, min, out var span) ||
                 !ScaleEditingVectorByPowerOfTwo(span, -1, out var worldSpan) ||
-                !Omni.Logical.Vector3.TryAdd(min, max, out var doubledSum) ||
-                !ScaleEditingVectorByPowerOfTwo(doubledSum, -2, out var middle) ||
+                !Omni.Logical.Vector3.TryAdd(min, worldSpan, out var doubledMiddle) ||
+                !ScaleEditingVectorByPowerOfTwo(doubledMiddle, -1, out var middle) ||
                 !Omni.Logical.Vector3.TryLength(worldSpan, out diameter)) return false;
+            // min/maxは実座標を2倍した値です。(min+max)/4は中間和が表現範囲を
+            // 越え得るため、min+(max-min)/2という[min,max]内の補間を先に作り、
+            // 最後に2で割って同じ中心を得ます。
             center = new Omni.Logical.Position3(middle); return true;
         }
 
@@ -265,7 +271,7 @@ namespace Omni.Logical
             if (!TryGetCameraPosition(view, out var start) ||
                 !Omni.Logical.Position3.TryDifference(start, state.FocusPivot, out var delta) ||
                 !Omni.Logical.Vector3.TryLength(delta, out var distance) ||
-                !ScaleEditing(distance, factor, out var next)) return false;
+                !ScaleEditingRatio(distance, closer ? 5 : 6, closer ? 6 : 5, out var next)) return false;
             bool placed = TryPlaceEditingView(view, state.FocusPivot, next, view.rotation);
             if (placed) NotifyEditingViewReplaced(view, closer ? "Closer" : "Further");
             return placed;
@@ -277,11 +283,26 @@ namespace Omni.Logical
             if (!IsFinite(rotation) || rotation.Equals(default(global::UnityEngine.Quaternion))) return false;
             // 連続回転の長さのずれを補正します。Fは保存済みの姿勢をそのまま使います。
             rotation = rotation.normalized;
-            if (!TryGetState(view, out var state) || !TryGetCameraPosition(view, out var eye) ||
-                !Omni.Logical.Position3.TryDifference(eye, state.FocusPivot, out var offset) ||
-                !Omni.Logical.Vector3.TryLength(offset, out var distance)) return false;
+            if (!TryGetState(view, out var state) || !TryGetCameraPosition(view, out var eye)) return false;
             float size = view.size;
-            bool result = TryPlaceEditingView(view, state.FocusPivot, distance, rotation);
+            bool result;
+            if (!view.orthographic)
+            {
+                float pivotDistance = view.cameraDistance;
+                if (!float.IsFinite(pivotDistance) || pivotDistance < 0) return false;
+                OrbitPresentationState presentation = CaptureOrbitPresentation(
+                    view, state.FocusPivot, eye);
+                result = TryApplyTrackballOrbitAroundTarget(
+                    view, TrackballOrbitTargetMode.PivotFallback,
+                    state.FocusPivot, eye, view.rotation, pivotDistance,
+                    rotation, presentation, out _);
+            }
+            else
+            {
+                if (!Omni.Logical.Position3.TryDifference(eye, state.FocusPivot, out var offset) ||
+                    !Omni.Logical.Vector3.TryLength(offset, out var distance)) return false;
+                result = TryPlaceEditingView(view, state.FocusPivot, distance, rotation);
+            }
             if (result && view.orthographic && TryGetCameraPosition(view, out var rotatedEye))
             {
                 view.size = size;
@@ -320,12 +341,32 @@ namespace Omni.Logical
                 OmniViewStateRegistry.GetOrCreate(view).EditingOrthographicPreview = true;
                 bool moved = TryMoveCamera(view, eye, view.rotation);
                 OrthoSceneViewDriver.NotifyNavigationZoom(view, OmniViewStateRegistry.GetOrCreate(view));
+                if (moved)
+                {
+                    // 平行投影のsizeはUnity境界のfloatです。ズームしていない投影往復で
+                    // そこからLogical距離を再構成すると最小尺度では1量子ずれるため、
+                    // 対応する透視距離を正本のまま保持します。
+                    state.HasEditingPerspectiveDistance = true;
+                    state.EditingPerspectiveDistance = distance;
+                    state.EditingPerspectiveOrthoSize = view.size;
+                }
                 return moved;
             }
-            if (!Omni.Logical.Scalar.TryFromFloat(priorSize / Mathf.Tan(halfFov), out distance)) return false;
+            if (state.HasEditingPerspectiveDistance &&
+                priorSize.Equals(state.EditingPerspectiveOrthoSize))
+            {
+                distance = state.EditingPerspectiveDistance;
+            }
+            else if (!Omni.Logical.Scalar.TryFromFloat(
+                         priorSize / Mathf.Tan(halfFov), out distance))
+            {
+                return false;
+            }
             view.orthographic = false;
             view.camera.orthographic = false;
-            return TryPlaceEditingView(view, state.FocusPivot, distance, view.rotation);
+            bool placed = TryPlaceEditingView(view, state.FocusPivot, distance, view.rotation);
+            if (placed) state.HasEditingPerspectiveDistance = false;
+            return placed;
         }
 
         /// <summary>Overlayから、直前のフォーカス前の視点へ戻します。</summary>
@@ -395,6 +436,33 @@ namespace Omni.Logical
         {
             result = default;
             return Omni.Logical.Scalar.TryFromFloat(factor, out var scale) && Omni.Logical.Scalar.TryMultiply(value, scale, out result);
+        }
+
+        /// <summary>整数比を係数へ先に丸めず、積と商の最後で一度だけLogical量子へ丸めます。</summary>
+        private static bool ScaleEditingRatio(
+            Omni.Logical.Scalar value, int numerator, int denominator,
+            out Omni.Logical.Scalar result)
+        {
+            result = default;
+            if (numerator <= 0 || denominator <= 0 ||
+                !Omni.Logical.Scalar.TryFromDouble(numerator, out var logicalNumerator) ||
+                !Omni.Logical.Scalar.TryFromDouble(denominator, out var logicalDenominator))
+            {
+                return false;
+            }
+
+            if (Omni.Logical.Scalar.TryMultiply(
+                    value, logicalNumerator, out var scaled))
+            {
+                return Omni.Logical.Scalar.TryDivide(
+                    scaled, logicalDenominator, out result);
+            }
+
+            // 最終値が縮小側で表現できる場合は、中間積だけのoverflowで操作を拒否しない。
+            return Omni.Logical.Scalar.TryDivide(
+                       value, logicalDenominator, out var divided) &&
+                   Omni.Logical.Scalar.TryMultiply(
+                       divided, logicalNumerator, out result);
         }
         // camera.fieldOfViewは平行投影で0になり得るため、保存された透視画角を使います。
         private static float EditingHalfFov(SceneView view) => view.cameraSettings.fieldOfView * Mathf.Deg2Rad * 0.5f;

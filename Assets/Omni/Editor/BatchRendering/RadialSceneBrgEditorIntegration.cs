@@ -1683,6 +1683,7 @@ namespace Omni.Editor.BatchRendering
             text = PrepareBrgShaderPrograms(text);
             foreach (string target in new[] { "2.0", "2.5", "3.0", "3.5", "4.0" })
                 text = text.Replace("#pragma target " + target, "#pragma target 4.5");
+            text = NormalizeGeneratedLineEndings(text, sourceText);
 
             if (!File.Exists(destinationPath) ||
                 !string.Equals(File.ReadAllText(destinationPath), text, StringComparison.Ordinal))
@@ -1767,7 +1768,7 @@ namespace Omni.Editor.BatchRendering
 
                 writer.WriteLine(line.Replace(
                     "_RadialGlobal_LabelVisible",
-                    "ScaleSpaceRadialLabelVisibleValue()"));
+                    "OmniRadialLabelVisibleValue()"));
             }
             return writer.ToString();
         }
@@ -1775,6 +1776,26 @@ namespace Omni.Editor.BatchRendering
         internal static string RewriteBrgRadialPropertyAccessForTests(
             string shaderText) =>
             RewriteBrgRadialPropertyAccess(shaderText);
+
+        private static string NormalizeGeneratedLineEndings(
+            string shaderText,
+            string sourceText)
+        {
+            string lineEnding =
+                sourceText != null &&
+                sourceText.IndexOf("\r\n", StringComparison.Ordinal) >= 0
+                    ? "\r\n"
+                    : "\n";
+            return shaderText
+                .Replace("\r\n", "\n")
+                .Replace("\r", "\n")
+                .Replace("\n", lineEnding);
+        }
+
+        internal static string NormalizeGeneratedLineEndingsForTests(
+            string shaderText,
+            string sourceText) =>
+            NormalizeGeneratedLineEndings(shaderText, sourceText);
 
         private static string RenameShaderDeclaration(
             string shaderText,

@@ -501,8 +501,10 @@ namespace Omni.EarthToMoon.Editor{
 
         private static string CaptureStandardAcceptanceFrame(string command){
             ParseStandardAcceptanceCaptureCommand(command,out string runId,out double requestedTime);
-            EarthToMoonStandardComparisonPath path=UnityEngine.Object.FindFirstObjectByType<EarthToMoonStandardComparisonPath>();
-            if(path==null||path.gameObject.scene.path!=EarthToMoonStandardComparisonBuilder.ScenePath){
+            EarthToMoonStandardComparisonPath path=Array.Find(
+                UnityEngine.Object.FindObjectsByType<EarthToMoonStandardComparisonPath>(),
+                item=>item.gameObject.scene.path==EarthToMoonStandardComparisonBuilder.ScenePath);
+            if(path==null){
                 throw new InvalidOperationException("EarthToMoon StandardComparison Sceneを開いてから撮影してください。");
             }
             Camera camera=path.GetComponent<Camera>();
@@ -599,7 +601,7 @@ namespace Omni.EarthToMoon.Editor{
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("外観確認用の表示切替はPlay中だけ使用できます。");}
             if(s_SurfaceView!=null){return InspectionMessage("Surface inspection is already active.");}
             var director=GetDirector();
-            var hud=Array.Find(UnityEngine.Object.FindObjectsByType<EarthToMoonHud>(FindObjectsSortMode.None),
+            var hud=Array.Find(UnityEngine.Object.FindObjectsByType<EarthToMoonHud>(),
                 item=>item.gameObject.scene==director.gameObject.scene);
             var document=hud!=null?hud.GetComponent<UIDocument>():null;
             var type=typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
@@ -701,7 +703,7 @@ namespace Omni.EarthToMoon.Editor{
                 if(!s_OtherCameraState.ContainsKey(camera)){s_OtherCameraState[camera]=camera.enabled;}
                 camera.enabled=false;
             }
-            foreach(AudioListener listener in UnityEngine.Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Include,FindObjectsSortMode.None)){
+            foreach(AudioListener listener in UnityEngine.Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Include)){
                 if(listener==null||!listener.gameObject.scene.IsValid()||listener.gameObject.scene==target){continue;}
                 if(!s_OtherAudioListenerState.ContainsKey(listener)){s_OtherAudioListenerState[listener]=listener.enabled;}
                 listener.enabled=false;
@@ -738,7 +740,7 @@ namespace Omni.EarthToMoon.Editor{
             EarthToMoonGameViewLayout.UseWindowResolution(game);return game;
         }
         private static void FitLoadedGameView(){
-            if(!EditorApplication.isPlaying||UnityEngine.Object.FindFirstObjectByType<EarthToMoonHud>(FindObjectsInactive.Include)==null){return;}
+            if(!EditorApplication.isPlaying||UnityEngine.Object.FindAnyObjectByType<EarthToMoonHud>(FindObjectsInactive.Include)==null){return;}
             ShowGameViewAndFit();
         }
         private static void RestoreGameViewSize(){

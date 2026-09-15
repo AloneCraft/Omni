@@ -501,12 +501,27 @@ namespace Omni.Editor.Manager.Tests
             // 重いBRG Sceneでも全moveが1つへ潰れない間隔を設けます。同時に1 segmentだけ
             // 配送されてもU-08の5度以上を満たせるよう、120pxを3回へ分けます。
             StringAssert.Contains("RightDragMoveSteps = 3", source);
-            StringAssert.Contains("RightDragMoveDelayMilliseconds = 80", source);
+            StringAssert.Contains("RightDragMoveDelayMilliseconds = 1000", source);
             StringAssert.Contains(
                 ": RightDragMoveDelayMilliseconds);",
                 source);
             StringAssert.Contains(
-                "RightDragHeldKeyMoveDelayMilliseconds = 10",
+                "RightDragHeldKeyMoveDelayMilliseconds = 500",
+                source);
+            StringAssert.Contains(
+                "RightDragPreFirstMoveDelayMilliseconds = 250",
+                source);
+            StringAssert.Contains(
+                "RightDragPreMouseUpDelayMilliseconds = 1000",
+                source);
+            StringAssert.Contains(
+                "bool synchronizeDragObservation = traverseOutsideAndReturn;",
+                source);
+            StringAssert.Contains(
+                "if (observeThisMove)",
+                source);
+            StringAssert.Contains(
+                "synchronizeDragObservation || observationStep == 1",
                 source);
             StringAssert.DoesNotContain("Thread.Sleep(25);", source);
         }
@@ -609,6 +624,11 @@ namespace Omni.Editor.Manager.Tests
                 source);
             StringAssert.Contains("if (keyDownSent && !keyUpSent)", source);
             StringAssert.Contains("if (rightDownSent && !rightUpSent)", source);
+            StringAssert.Contains("ActivateUnityWindow(main);", source);
+            StringAssert.Contains("System.Threading.Thread.Sleep(500);", source);
+            StringAssert.Contains(
+                "foreground != main && foreground != IntPtr.Zero",
+                source);
         }
         [Test]
         public void U08Acceptance_ExercisesForwardThenLookInThreeAcceptanceScenes()

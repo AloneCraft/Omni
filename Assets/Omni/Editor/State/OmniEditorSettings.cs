@@ -44,27 +44,22 @@ namespace Omni.Editor.State
         private string m_UiLanguage = string.Empty;
 
         [SerializeField]
-[global::UnityEngine.Serialization.FormerlySerializedAs("m_DefaultLogicalEditorAnchorX")]
         private Omni.Logical.ScalarField m_DefaultEditorAnchorX =
             Omni.Logical.ScalarField.FromString("0");
 
         [SerializeField]
-[global::UnityEngine.Serialization.FormerlySerializedAs("m_DefaultLogicalEditorAnchorY")]
         private Omni.Logical.ScalarField m_DefaultEditorAnchorY =
             Omni.Logical.ScalarField.FromString("0");
 
         [SerializeField]
-[global::UnityEngine.Serialization.FormerlySerializedAs("m_DefaultLogicalEditorAnchorZ")]
         private Omni.Logical.ScalarField m_DefaultEditorAnchorZ =
             Omni.Logical.ScalarField.FromString("0");
 
         [SerializeField]
-[global::UnityEngine.Serialization.FormerlySerializedAs("m_DefaultLogicalEditorUnitSize")]
         private Omni.Logical.ScalarField m_DefaultEditorUnitSize =
             Omni.Logical.ScalarField.FromString("1");
 
         [SerializeField]
-[global::UnityEngine.Serialization.FormerlySerializedAs("m_DefaultLogicalBounds")]
         private bool m_DefaultBounds;
 
         [SerializeField]
@@ -77,12 +72,10 @@ namespace Omni.Editor.State
         private float m_StandardSceneViewFarClip=10000f;
 
         [SerializeField]
-[global::UnityEngine.Serialization.FormerlySerializedAs("m_RadialLogicalNearClip")]
         private Omni.Logical.ScalarField m_RadialNearClip =
             Omni.Logical.Precision.CurrentResolution;
 
         [SerializeField]
-[global::UnityEngine.Serialization.FormerlySerializedAs("m_RadialLogicalFarClip")]
         private Omni.Logical.ScalarField m_RadialFarClip =
             RadialSettings.DefaultFarClip;
 
@@ -106,7 +99,6 @@ namespace Omni.Editor.State
 
 
         [SerializeField]
-[global::UnityEngine.Serialization.FormerlySerializedAs("m_LogicalFlightSpeedBase")]
         private Omni.Logical.ScalarField m_FlightSpeedBase =
             Omni.Logical.ScalarField.FromString("10");
 
@@ -127,7 +119,6 @@ namespace Omni.Editor.State
 
 
         [SerializeField]
-[global::UnityEngine.Serialization.FormerlySerializedAs("m_LogicalApproachMinimumSurfaceDistance")]
         private Omni.Logical.ScalarField m_ApproachMinimumSurfaceDistance =
             Omni.Logical.ScalarField.FromString("0.000001");
 

@@ -1,5 +1,4 @@
 using Omni;
-using Omni;
 using UnityEngine;
 
 namespace Omni.Logical

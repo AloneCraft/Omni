@@ -34,12 +34,12 @@ Shader "Hidden/Omni/Tests/SurfaceUnboundBrg" {
             CBUFFER_END
             // このfixtureは恒等変換下の頂点入力だけを分離し、製品のタイル判定をそのまま呼びます。
             struct RadialMapSample { float unused; };
-            bool ScaleSpaceRadialUsesLogicalTransform(){ return false; }
-            RadialMapSample ScaleSpaceRadialObjectSample(float3 p){ return (RadialMapSample)0; }
-            float3 ScaleSpaceRadialObjectToMappedNormal(float3 p,float3 n,RadialMapSample s){ return n; }
-            float3 ScaleSpaceRadialObjectToMappedDirection(float3 n,RadialMapSample s){ return n; }
-            float3 ScaleSpaceRadialObjectToLogicalNormal(float3 n){ return n; }
-            float3 ScaleSpaceRadialObjectToLogicalDirection(float3 n){ return n; }
+            bool OmniRadialUsesLogicalTransform(){ return false; }
+            RadialMapSample OmniRadialObjectSample(float3 p){ return (RadialMapSample)0; }
+            float3 OmniRadialObjectToMappedNormal(float3 p,float3 n,RadialMapSample s){ return n; }
+            float3 OmniRadialObjectToMappedDirection(float3 n,RadialMapSample s){ return n; }
+            float3 OmniRadialObjectToLogicalNormal(float3 n){ return n; }
+            float3 OmniRadialObjectToLogicalDirection(float3 n){ return n; }
             #include "Assets/_Project/Shaders/PlanetSurface/SurfaceDetail.hlsl"
             struct Attributes { float4 vertex:POSITION; float3 normal:NORMAL; float4 detail:TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 position:SV_POSITION; float3 normal:TEXCOORD0; float4 detail:TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };

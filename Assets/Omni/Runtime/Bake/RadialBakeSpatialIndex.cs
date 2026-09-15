@@ -109,7 +109,6 @@ namespace Omni.Bake
     [Serializable]
     public struct RadialBakeSpatialNode
     {
-[global::UnityEngine.Serialization.FormerlySerializedAs("LogicalBounds")]
         /// <summary>このノード配下すべてを含む保守的なLogical AABBです。</summary>
         public Omni.Rendering.Radial.Aabb Bounds;
 

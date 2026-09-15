@@ -2,7 +2,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingO
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry-1"  "ScaleSpaceRadial" = "True" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry-1"  "OmniRadial" = "True" }
         LOD 100
 
         ZWrite On
@@ -17,12 +17,14 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingO
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma target 3.5
 
             // -------------------------------------
             // Unity defined keywords
             #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
 
             struct Attributes
@@ -33,7 +35,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingO
 
             struct Varyings
             {
-                float4 vertex  : SV_POSITION;
+                float4 vertex : SV_POSITION;
+                float4 omniDepthPositionOS : TEXCOORD13;
 
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
@@ -49,20 +52,61 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingO
 
                 VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);
                 output.vertex = vertexInput.positionCS;
+                output.omniDepthPositionOS =
+                    OmniRadialDepthPosition(input.positionOS.xyz);
 
                 return output;
             }
 
-            half4 frag(Varyings input) : SV_Target
+            half4 frag(
+                Varyings input, out float outputDepth : SV_Depth) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                outputDepth = OmniRadialResolveFragmentDepth(
+                    input.omniDepthPositionOS, input.vertex.z);
 
                 return half4(0,0,0,0);
             }
             ENDHLSL
         }
-    }
+
+        Pass
+        {
+            Name "ScenePickingPass"
+            Tags { "LightMode" = "Picking" }
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingPickFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "SceneSelectionPass"
+            Tags { "LightMode" = "SceneSelectionPass" }
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingSelectionFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            ENDHLSL
+        }
+}
 
     FallBack "Hidden/Universal Render Pipeline/FallbackError"
 }

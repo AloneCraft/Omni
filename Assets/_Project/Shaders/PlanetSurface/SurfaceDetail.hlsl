@@ -76,12 +76,12 @@ float3 SurfaceMicroDetail(float3 microPosition, float3 fallbackNormal, float3 po
     if (visibleWeight <= 0) return fallbackNormal;
     grain /= visibleWeight;
     float3 gradientWS;
-    if (ScaleSpaceRadialUsesLogicalTransform()) {
+    if (OmniRadialUsesLogicalTransform()) {
         if (mappedNormal) {
-            RadialMapSample sample = ScaleSpaceRadialObjectSample(positionOS);
-            gradientWS = ScaleSpaceRadialObjectToMappedDirection(localGradient, sample);
+            RadialMapSample sample = OmniRadialObjectSample(positionOS);
+            gradientWS = OmniRadialObjectToMappedDirection(localGradient, sample);
         } else {
-            gradientWS = ScaleSpaceRadialObjectToLogicalDirection(localGradient);
+            gradientWS = OmniRadialObjectToLogicalDirection(localGradient);
         }
     } else {
         gradientWS = TransformObjectToWorldDir(localGradient);
@@ -101,12 +101,12 @@ float3 SurfaceDetailNormal(float4 detail, float3 fallbackNormal, float3 position
     float4 encoded = SAMPLE_TEXTURE2D_ARRAY(_SurfaceNormalAtlas, sampler_SurfaceNormalAtlas, detail.xy, detail.z - 1);
     float3 normalOS = normalize(encoded.xyz * 2 - 1);
     float3 normalWS;
-    if (ScaleSpaceRadialUsesLogicalTransform()) {
+    if (OmniRadialUsesLogicalTransform()) {
         if (mappedNormal) {
-            RadialMapSample sample = ScaleSpaceRadialObjectSample(positionOS);
-            normalWS = ScaleSpaceRadialObjectToMappedNormal(positionOS, normalOS, sample);
+            RadialMapSample sample = OmniRadialObjectSample(positionOS);
+            normalWS = OmniRadialObjectToMappedNormal(positionOS, normalOS, sample);
         } else {
-            normalWS = ScaleSpaceRadialObjectToLogicalNormal(normalOS);
+            normalWS = OmniRadialObjectToLogicalNormal(normalOS);
         }
     } else {
         normalWS = TransformObjectToWorldNormal(normalOS);

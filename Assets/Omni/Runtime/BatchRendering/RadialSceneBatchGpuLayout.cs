@@ -43,7 +43,7 @@ namespace Omni.BatchRendering
         public const int SceneMetadataCount = 17;
 
         /// <summary>cameraごとにBRGへ登録する固定packetのVector4数です。</summary>
-        public const int CameraPacketVectorCount = 7;
+        public const int CameraPacketVectorCount = 14;
 
         /// <summary>同時に保持できるBRG camera packet slot数です。</summary>
         public const int CameraPacketCapacity = 64;
@@ -326,6 +326,20 @@ namespace Omni.BatchRendering
             WriteConstant(metadata, ref index, "_OmniRadialCamera_ViewRow1", cameraOffset);
             cameraOffset += sizeof(float) * 4;
             WriteConstant(metadata, ref index, "_OmniRadialCamera_ViewRow2", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_PreviousState", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_PreviousCurve", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_PreviousEyeRelative", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_PreviousOriginRelative", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_PreviousViewRow0", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_PreviousViewRow1", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_PreviousViewRow2", cameraOffset);
         }
 
         /// <summary>camera packet slotの先頭byte offsetを返します。</summary>

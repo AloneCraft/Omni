@@ -60,5 +60,17 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsFalse(result.Changed);
             StringAssert.Contains("VFXCommon.hlsl", result.Error);
         }
+
+        [Test]
+        public void GeneratedShaderFileName_DuplicateSourceNamesRemainUniqueByIndex()
+        {
+            string first = RadialVfxBackend.GetGeneratedShaderFileName("Output/Strip", 0);
+            string second = RadialVfxBackend.GetGeneratedShaderFileName("Output/Strip", 1);
+
+            Assert.AreNotEqual(first, second);
+            StringAssert.EndsWith("_0000.vfxshader", first);
+            StringAssert.EndsWith("_0001.vfxshader", second);
+            StringAssert.DoesNotContain("/", first);
+        }
     }
 }

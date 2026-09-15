@@ -208,48 +208,126 @@ namespace Omni.Editor.Manager
             string sourcePath, string source, out string error)
         {
             error = null;
-            if (string.IsNullOrEmpty(source) ||
-                source.IndexOf("LitForwardPass.hlsl",
-                    StringComparison.OrdinalIgnoreCase) < 0)
+            if (string.IsNullOrEmpty(source))
             {
                 return true;
             }
 
-            const string logicalLitForwardPass =
-                "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl";
-            HlslSidecarMaterializer.MaterializeResult result =
-                HlslSidecarMaterializer.MaterializeRadialLighting(
-                    logicalLitForwardPass, new UnityShaderFileSystem());
-            if (result.Failed)
+            string[] supportedForwardPasses =
             {
-                error = OmniL10n.Tr(
-                    "URP Lit cannot be converted because its physical lighting sidecar is unsupported. " +
-                    "Path={0}, Sidecar={1}, Error={2}",
-                    sourcePath, logicalLitForwardPass, result.FailureReason);
-                return false;
+                "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/UnlitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Passes.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7BillboardPasses.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl",
+            };
+
+            bool matchedSupportedForwardPass = false;
+            for (int passIndex = 0; passIndex < supportedForwardPasses.Length; passIndex++)
+            {
+                string logicalPass = supportedForwardPasses[passIndex];
+                string fileName = logicalPass.Substring(logicalPass.LastIndexOf('/') + 1);
+                if (source.IndexOf(fileName, StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+
+                matchedSupportedForwardPass = true;
+                bool requiresPhysicalLighting =
+                    !fileName.Equals("UnlitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase) &&
+                    !fileName.Equals("ParticlesUnlitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase);
+                if (!TryValidateRadialSidecarClosure(
+                        logicalPass,
+                        requiresPhysicalLighting,
+                        new UnityShaderFileSystem(),
+                        new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                        out string failureReason))
+                {
+                    error = OmniL10n.Tr(
+                        "URP Forward pass cannot be converted because its Radial sidecar is unsupported. " +
+                        "Path={0}, Sidecar={1}, Error={2}",
+                        sourcePath, logicalPass, failureReason);
+                    return false;
+                }
             }
 
-            if (result.Text.IndexOf(
-                    "ScaleSpaceRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)",
-                    StringComparison.Ordinal) < 0 ||
-                result.Text.IndexOf(
-                    "inputData.positionWS = omniFragmentPositionWSTrue;",
-                    StringComparison.Ordinal) < 0 ||
-                result.Text.IndexOf(
-                    "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS)",
-                    StringComparison.Ordinal) < 0 ||
-                result.Text.IndexOf(
-                    "VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs",
-                    StringComparison.Ordinal) < 0)
+            // Inline Lit は既知 pass sidecar の physical lighting 契約を経由しません。
+            // 頂点だけ Radial 化して成功扱いにすると圧縮位置で照明されるため、
+            // 専用 rewrite が実装されるまでは生成前に fail-closed とします。
+            if (!matchedSupportedForwardPass && LooksLikeInlineUrpLit(source))
             {
                 error = OmniL10n.Tr(
-                    "URP Lit physical lighting contract was not installed. Conversion is aborted. " +
-                    "Path={0}, Sidecar={1}",
-                    sourcePath, logicalLitForwardPass);
+                    "Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts. " +
+                    "Add a dedicated Radial sidecar/rewrite before conversion. Path={0}",
+                    sourcePath);
                 return false;
             }
 
             return true;
+        }
+
+        private static bool LooksLikeInlineUrpLit(string source) =>
+            source.IndexOf("UniversalFragmentPBR(", StringComparison.Ordinal) >= 0 ||
+            source.IndexOf("UniversalFragmentBlinnPhong(", StringComparison.Ordinal) >= 0 ||
+            source.IndexOf("LightingPhysicallyBased(", StringComparison.Ordinal) >= 0;
+
+        /// <summary>
+        /// passが別sidecarへ断片処理を委譲するSpeedTree 7を含め、依存閉包全体で
+        /// depthとphysical lightingの両契約が成立するかを検証します。
+        /// </summary>
+        private static bool TryValidateRadialSidecarClosure(
+            string logicalPath,
+            bool requiresPhysicalLighting,
+            IShaderFileSystem fs,
+            HashSet<string> visited,
+            out string failureReason)
+        {
+            failureReason = null;
+            if (!visited.Add(logicalPath))
+            {
+                failureReason = "cyclic sidecar dependency";
+                return false;
+            }
+
+            HlslSidecarMaterializer.MaterializeResult result =
+                HlslSidecarMaterializer.MaterializeRadialLighting(logicalPath, fs);
+            if (result.Failed)
+            {
+                failureReason = result.FailureReason;
+                return false;
+            }
+
+            bool hasDepth = result.Text.IndexOf(
+                "OmniRadialResolveFragmentDepth(", StringComparison.Ordinal) >= 0;
+            bool hasPhysical = !requiresPhysicalLighting || result.Text.IndexOf(
+                "inputData.positionWS = omniFragmentPositionWSTrue;",
+                StringComparison.Ordinal) >= 0;
+            if (hasDepth && hasPhysical)
+            {
+                return true;
+            }
+
+            foreach (KeyValuePair<string, string> dependency in
+                     RadialPipelineProfile.Universal.PassFileForks)
+            {
+                if (result.Text.IndexOf(dependency.Value, StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                if (TryValidateRadialSidecarClosure(
+                        dependency.Key, requiresPhysicalLighting, fs, visited,
+                        out failureReason))
+                {
+                    return true;
+                }
+            }
+
+            failureReason = !hasDepth
+                ? "required depth contract is missing"
+                : "required physical lighting contract is missing";
+            return false;
         }
         private static bool ContainsCgProgram(SubShaderNode subShader)
         {

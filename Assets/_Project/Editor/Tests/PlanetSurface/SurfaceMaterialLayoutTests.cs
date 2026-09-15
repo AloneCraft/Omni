@@ -70,7 +70,7 @@ namespace Omni.PlanetSurface.Tests{
         [Test]
         public void RadialShadows_UseTheSameLinearCameraRelativeLogicalPositionForCasterAndReceiver(){
             string inject=File.ReadAllText("Assets/Omni/Runtime/Sharders/RadialInject.hlsl");
-            StringAssert.Contains("ScaleSpaceRadialObjectToLogicalCameraRelative",inject,
+            StringAssert.Contains("OmniRadialObjectToLogicalCameraRelative",inject,
                 "巨大な絶対座標やRadial warp後座標を影行列へ渡してはいけません。");
             string[] paths={
                 "Assets/_Project/Shaders/PlanetSurface/ProceduralSurface.shader",
@@ -78,7 +78,7 @@ namespace Omni.PlanetSurface.Tests{
             };
             foreach(string path in paths){
                 string shader=File.ReadAllText(path);
-                Assert.That(Regex.Matches(shader,"ScaleSpaceRadialObjectToLogicalCameraRelative\\(").Count,
+                Assert.That(Regex.Matches(shader,"OmniRadialObjectToLogicalCameraRelative\\(").Count,
                     Is.GreaterThanOrEqualTo(2),
                     $"{path} のForward receiverとShadowCasterを同じ線形Logical座標へ揃えます。");
                 StringAssert.Contains("ApplyShadowBias",shader,

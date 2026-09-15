@@ -2315,7 +2315,6 @@ namespace Omni.Diagnostics{
             public long galaxyBodyRegistryNanoseconds;
             public long galaxyDirectorApplyCameraNanoseconds;
             public long galaxyDirectorApplyCameraResolveTargetNanoseconds;
-[global::UnityEngine.Serialization.FormerlySerializedAs("galaxyDirectorApplyCameraBuildLogicalPoseNanoseconds")]
             public long galaxyDirectorApplyCameraBuildPoseNanoseconds;
             public long galaxyDirectorApplyCameraSyncTransformNanoseconds;
             public long galaxyDirectorApplyCameraApplyKeyLightNanoseconds;

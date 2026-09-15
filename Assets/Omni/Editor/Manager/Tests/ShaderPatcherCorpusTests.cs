@@ -258,7 +258,7 @@ namespace Omni.Editor.Manager.Tests
 
             StringAssert.Contains("RadialUnmapDistance", warp);
             StringAssert.Contains("RadialUnmapRelative", warp);
-            StringAssert.Contains("ScaleSpaceRadialReconstructProjectorWorldPosition", inject);
+            StringAssert.Contains("OmniRadialReconstructProjectorWorldPosition", inject);
             StringAssert.Contains("RadialPreserveDecalAlpha_float", graphNode);
             StringAssert.Contains("OMNI_RADIAL_DECAL_PROJECTOR", graphNode);
         }
@@ -389,46 +389,33 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsEmpty(failures, string.Join("\n", failures));
         }
 
-        /// <summary>
-        /// 旧正規表現方式のゴールデンと突き合わせます。差分は
-        /// <c>Goldens/_expected-divergence.tsv</c> に理由つきで列挙されたものだけが許されます。
-        /// </summary>
+        /// <summary>現行Patcherの出力が明示的に採取したGoldenと一致することを検証します。</summary>
         [Test]
-        public void OutputMatchesLegacyGoldens_ExceptDocumentedDivergences()
+        public void OutputMatchesCurrentGoldens()
         {
             string goldenRoot = Path.GetFullPath(GoldenDir);
-            if (!Directory.Exists(goldenRoot))
-                Assert.Ignore("ゴールデンが未採取です。scratchpad の harness で capture-goldens を実行してください。");
-
-            Dictionary<string, string> allowed = LoadExpectedDivergence(goldenRoot);
+            Assert.That(Directory.Exists(goldenRoot), Is.True,
+                "Goldenがありません。制御されたEditor自動化からOmniRadialGoldenUpdater.CaptureCurrentGoldensを実行してください。");
             var failures = new List<string>();
+            string[] goldenPaths = Directory.GetFiles(goldenRoot, "*.golden.txt");
+            Assert.That(goldenPaths, Is.Not.Empty, "比較対象のGoldenがありません。");
 
-            foreach (string path in CollectTargetsQuietly(out _))
+            foreach (string goldenPath in goldenPaths)
             {
-                // ビルトイン方言のTMPは旧本文を保存したgoldenではなく、下の専用契約で
-                // NotUrpPassとCGPROGRAM本文の素通しを検証します。
-                if (string.Equals(path, TmpSdfMobilePath, StringComparison.Ordinal)) continue;
-
+                string path = OmniRadialGoldenUpdater.SourcePathFromGoldenPath(goldenPath);
                 string source = ReadSource(path);
-                if (source == null) continue;
+                if (source == null)
+                {
+                    failures.Add(path + ": Goldenに対応する入力Shaderがありません");
+                    continue;
+                }
 
-                string goldenPath = Path.Combine(goldenRoot, path.Replace('/', '~') + ".golden.txt");
-                if (!File.Exists(goldenPath)) continue;
-
-                string golden = StripRadialSchemaPropertyLines(
-                    Normalize(File.ReadAllText(goldenPath)));
-                OmniShaderPatcher.PatchResult r = OmniShaderGenerator.PatchText(source, path);
-
-                // 位置アサーションと RadialTransform 用 Properties は全件共通の意図した差分。
-                string actual = StripRadialSchemaPropertyLines(
-                    Normalize(r.Text).Replace(
-                        "\n#define " + RadialPipelineProfile.Universal.ExpectActiveMacro + " 1\n#include",
-                        "\n#include"));
-
-                bool same = string.Equals(golden, actual, StringComparison.Ordinal);
-                bool documented = allowed.ContainsKey(path);
-
-                if (!same && !documented)
+                string golden = OmniRadialGoldenUpdater.NormalizeGoldenText(
+                    File.ReadAllText(goldenPath));
+                OmniShaderPatcher.PatchResult result =
+                    OmniShaderGenerator.PatchText(source, path);
+                string actual = OmniRadialGoldenUpdater.NormalizeGoldenText(result.Text);
+                if (!string.Equals(golden, actual, StringComparison.Ordinal))
                 {
                     int difference = FirstDifference(golden, actual);
                     failures.Add(
@@ -436,8 +423,6 @@ namespace Omni.Editor.Manager.Tests
                         $"expected: {Excerpt(golden, difference)}\n" +
                         $"actual:   {Excerpt(actual, difference)}");
                 }
-                if (same && documented)
-                    failures.Add($"{path}: 差分を期待していたのに一致しました。許可リストが古くなっています。");
             }
 
             Assert.IsEmpty(failures, string.Join("\n", failures));
@@ -687,22 +672,6 @@ namespace Omni.Editor.Manager.Tests
                 graph,
                 entryPoint + " がObject座標を維持する現行Custom Functionを注入していません");
         }
-        private static Dictionary<string, string> LoadExpectedDivergence(string goldenRoot)
-        {
-            var map = new Dictionary<string, string>(StringComparer.Ordinal);
-            string file = Path.Combine(goldenRoot, "_expected-divergence.tsv");
-            if (!File.Exists(file)) return map;
-
-            foreach (string line in File.ReadAllLines(file))
-            {
-                if (line.Length == 0 || line[0] == '#') continue;
-                int tab = line.IndexOf('\t');
-                if (tab <= 0) continue;
-                map[line.Substring(0, tab)] = line.Substring(tab + 1);
-            }
-            return map;
-        }
-
         private static string Normalize(string text) =>
             text.Replace("\r\n", "\n").Replace("\r", "\n").TrimEnd('\n');
 

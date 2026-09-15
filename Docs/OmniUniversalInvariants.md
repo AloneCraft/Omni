@@ -12,7 +12,11 @@
 ## 描画と照明
 
 - Legacy Renderer、BRG、Terrain、VFX、Scene View、Game View、Player は、それぞれの責務を保ったまま同じ Logical／Radial 空間規約へ接続する。
+- 対応する URP Renderer は `Forward` と `Forward+` に限定する。`Deferred`、`Deferred+`、2D Renderer、独自 Renderer は対応済みとして扱わず、Radial Camera を含む Player build では生成前に Fail Closed とする。
 - Physical Lighting Data を正しく注入できない Lit 経路は Fail Closed とする。根拠のない照明結果を表示してはならない。
+- URP の共有 Camera MotionVectors Shader には Omni 対応 Shader を設定し、Camera packet の有無で Standard と Radial を分岐する。Camera ごとに共有 Shader 参照を書き換えない。XR 用 Camera MotionVectors は別リソースであり、現時点の対応範囲へ含めない。
+- 標準 Mesh（Lit／SimpleLit／BakedLit／Unlit）、標準 Particle、SpeedTree 7／8、Terrain surface、Spatial Mapping は、それぞれ専用 rewrite または sidecar の深度・物理照明契約を通す。手書き inline URP Lit を頂点ワープだけで成功扱いにしない。
+- Terrain の tree/detail foliage は Terrain surface と別の配置・所有経路であるため、Shader 変換だけで対応済みとみなさない。
 - Near の論理条件、Unity projection の clip plane、CPU culling 条件は別の責務である。[LogicalNearClip仕様](LogicalNearClip仕様.md) を正本とする。
 
 ## Picking と入力
@@ -34,6 +38,7 @@
 
 - Shader、Material、VFX、Shader Graph の生成物は生成元、manifest、変換規約から再生成できる状態を維持する。生成済み資産だけを先に直さない。
 - 再生成後も GUID、Scene／Material 参照、RenderQueue、Keywords、Pass、Properties を保持する。変換経路と命名は [RadialGenerator](RadialGenerator.md) を正本とする。
+- URP 更新で include、関数、Pass、resource フィールドの anchor が変わった場合は、部分変換を継続せず生成または build を失敗させる。対象 Unity／URP 版で sidecar、Camera MotionVectors resource、Shader compile、Forward／Forward+ の回帰を再確認してから対応版とする。
 
 ## Reload と状態復元
 

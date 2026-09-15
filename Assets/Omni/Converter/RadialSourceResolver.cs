@@ -28,7 +28,7 @@ namespace Omni.Converter
     {
         private const string GeneratedRoot = "Assets/Omni/Generated/";
         private const string EmbeddedSuffix = "_Materials";
-        private const string RadialTagName = "ScaleSpaceRadial";
+        private const string RadialTagName = "OmniRadial";
         private const string RadialContractProperty =
             "_RadialGlobal_UseRadialTransform";
 
@@ -60,7 +60,7 @@ namespace Omni.Converter
         /// 元シェーダーを指したまま成功扱いでマテリアルを返すため（当時ログのみ）、生成物として
         /// 存在するのに未ワープのままのマテリアルが実在します（2026-09、CameraCombinationVerification
         /// の`*Metallic`系7本で確認）。自動生成Shaderは生成物パスで判定します。Omni自身が
-        /// 所有する手書きShaderは、<c>ScaleSpaceRadial=True</c>タグ、Radial Transform property、
+        /// 所有する手書きShaderは、<c>OmniRadial=True</c>タグ、Radial Transform property、
         /// 対応Shaderの3点が揃う場合だけ同じ契約を満たすものとして認めます。
         /// </remarks>
         public static bool IsRadialInjected(Material material)

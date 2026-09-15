@@ -582,9 +582,9 @@ namespace Omni.Editor.Manager
             OmniTerrainPickingVaryings OmniTerrainPickingVert(OmniTerrainPickingAttributes input)
             {
                 OmniTerrainPickingVaryings output = (OmniTerrainPickingVaryings)0;
-                output.positionCS = ScaleSpaceRadialUsesLogicalTransform()
-                    ? ScaleSpaceRadialCameraRelativeToHClip(
-                        ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz))
+                output.positionCS = OmniRadialUsesLogicalTransform()
+                    ? OmniRadialCameraRelativeToHClip(
+                        OmniRadialObjectToCameraRelative(input.positionOS.xyz))
                     : TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.texcoord;
                 return output;
@@ -640,9 +640,9 @@ namespace Omni.Editor.Manager
             OmniTerrainPickingVaryings OmniTerrainPickingVert(OmniTerrainPickingAttributes input)
             {
                 OmniTerrainPickingVaryings output = (OmniTerrainPickingVaryings)0;
-                output.positionCS = ScaleSpaceRadialUsesLogicalTransform()
-                    ? ScaleSpaceRadialCameraRelativeToHClip(
-                        ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz))
+                output.positionCS = OmniRadialUsesLogicalTransform()
+                    ? OmniRadialCameraRelativeToHClip(
+                        OmniRadialObjectToCameraRelative(input.positionOS.xyz))
                     : TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.texcoord;
                 return output;

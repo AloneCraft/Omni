@@ -605,8 +605,25 @@ namespace Omni.Editor.Manager.Tests
                 "float _RadialGlobal_LabelVisible;",
                 result);
             StringAssert.Contains(
-                "clip(ScaleSpaceRadialLabelVisibleValue() - 0.5);",
+                "clip(OmniRadialLabelVisibleValue() - 0.5);",
                 result);
+        }
+
+        [Test]
+        public void NormalizeGeneratedLineEndings_UsesSourceConvention()
+        {
+            const string mixed = "first\r\nsecond\nthird\rfourth";
+
+            Assert.That(
+                RadialSceneBrgEditorIntegration.NormalizeGeneratedLineEndingsForTests(
+                    mixed,
+                    "source\n"),
+                Is.EqualTo("first\nsecond\nthird\nfourth"));
+            Assert.That(
+                RadialSceneBrgEditorIntegration.NormalizeGeneratedLineEndingsForTests(
+                    mixed,
+                    "source\r\n"),
+                Is.EqualTo("first\r\nsecond\r\nthird\r\nfourth"));
         }
 
         [Test]
@@ -677,6 +694,7 @@ namespace Omni.Editor.Manager.Tests
             SceneManager.MoveGameObjectToScene(target, scene);
             MeshFilter filter = target.AddComponent<MeshFilter>();
             MeshRenderer renderer = target.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = CreateMaterial("BRG compatibility");
 
             Assert.That(
                 RadialSceneBrgEditorIntegration

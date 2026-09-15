@@ -110,6 +110,21 @@
         },
         {
             "m_Id": "59a09f50a7ca4cd3a0d248a0f3730b6a"
+        },
+        {
+            "m_Id": "7e6d6f39f3b64c86a2b91a0bcf000001"
+        },
+        {
+            "m_Id": "7e6d6f39f3b64c86a2b91a0bcf000002"
+        },
+        {
+            "m_Id": "7e6d6f39f3b64c86a2b91a0bcf000003"
+        },
+        {
+            "m_Id": "7e6d6f39f3b64c86a2b91a0bcf000004"
+        },
+        {
+            "m_Id": "7e6d6f39f3b64c86a2b91a0bcf000005"
         }
     ],
     "m_Keywords": [],
@@ -11930,3 +11945,142 @@
     "m_Labels": []
 }
 
+{
+    "m_SGVersion": 1,
+    "m_Type": "UnityEditor.ShaderGraph.Internal.Vector1ShaderProperty",
+    "m_ObjectId": "7e6d6f39f3b64c86a2b91a0bcf000001",
+    "m_Guid": {
+        "m_GuidSerialized": "7e6d6f39-f3b6-4c86-a2b9-1a0bcf000001"
+    },
+    "m_Name": "_TextureWidth",
+    "m_DefaultRefNameVersion": 0,
+    "m_RefNameGeneratedByDisplayName": "",
+    "m_DefaultReferenceName": "Vector1_CF000001",
+    "m_OverrideReferenceName": "_TextureWidth",
+    "m_GeneratePropertyBlock": true,
+    "m_UseCustomSlotLabel": false,
+    "m_CustomSlotLabel": "",
+    "m_DismissedVersion": 0,
+    "m_Precision": 1,
+    "overrideHLSLDeclaration": false,
+    "hlslDeclarationOverride": 0,
+    "m_Hidden": true,
+    "m_Value": 1024.0,
+    "m_FloatType": 0,
+    "m_RangeValues": {
+        "x": 0.0,
+        "y": 1.0
+    }
+}
+
+{
+    "m_SGVersion": 1,
+    "m_Type": "UnityEditor.ShaderGraph.Internal.Vector1ShaderProperty",
+    "m_ObjectId": "7e6d6f39f3b64c86a2b91a0bcf000002",
+    "m_Guid": {
+        "m_GuidSerialized": "7e6d6f39-f3b6-4c86-a2b9-1a0bcf000002"
+    },
+    "m_Name": "_TextureHeight",
+    "m_DefaultRefNameVersion": 0,
+    "m_RefNameGeneratedByDisplayName": "",
+    "m_DefaultReferenceName": "Vector1_CF000002",
+    "m_OverrideReferenceName": "_TextureHeight",
+    "m_GeneratePropertyBlock": true,
+    "m_UseCustomSlotLabel": false,
+    "m_CustomSlotLabel": "",
+    "m_DismissedVersion": 0,
+    "m_Precision": 1,
+    "overrideHLSLDeclaration": false,
+    "hlslDeclarationOverride": 0,
+    "m_Hidden": true,
+    "m_Value": 1024.0,
+    "m_FloatType": 0,
+    "m_RangeValues": {
+        "x": 0.0,
+        "y": 1.0
+    }
+}
+
+{
+    "m_SGVersion": 1,
+    "m_Type": "UnityEditor.ShaderGraph.Internal.Vector1ShaderProperty",
+    "m_ObjectId": "7e6d6f39f3b64c86a2b91a0bcf000003",
+    "m_Guid": {
+        "m_GuidSerialized": "7e6d6f39-f3b6-4c86-a2b9-1a0bcf000003"
+    },
+    "m_Name": "_WeightNormal",
+    "m_DefaultRefNameVersion": 0,
+    "m_RefNameGeneratedByDisplayName": "",
+    "m_DefaultReferenceName": "Vector1_CF000003",
+    "m_OverrideReferenceName": "_WeightNormal",
+    "m_GeneratePropertyBlock": true,
+    "m_UseCustomSlotLabel": false,
+    "m_CustomSlotLabel": "",
+    "m_DismissedVersion": 0,
+    "m_Precision": 1,
+    "overrideHLSLDeclaration": false,
+    "hlslDeclarationOverride": 0,
+    "m_Hidden": true,
+    "m_Value": 0.0,
+    "m_FloatType": 0,
+    "m_RangeValues": {
+        "x": 0.0,
+        "y": 1.0
+    }
+}
+
+{
+    "m_SGVersion": 1,
+    "m_Type": "UnityEditor.ShaderGraph.Internal.Vector1ShaderProperty",
+    "m_ObjectId": "7e6d6f39f3b64c86a2b91a0bcf000004",
+    "m_Guid": {
+        "m_GuidSerialized": "7e6d6f39-f3b6-4c86-a2b9-1a0bcf000004"
+    },
+    "m_Name": "_WeightBold",
+    "m_DefaultRefNameVersion": 0,
+    "m_RefNameGeneratedByDisplayName": "",
+    "m_DefaultReferenceName": "Vector1_CF000004",
+    "m_OverrideReferenceName": "_WeightBold",
+    "m_GeneratePropertyBlock": true,
+    "m_UseCustomSlotLabel": false,
+    "m_CustomSlotLabel": "",
+    "m_DismissedVersion": 0,
+    "m_Precision": 1,
+    "overrideHLSLDeclaration": false,
+    "hlslDeclarationOverride": 0,
+    "m_Hidden": true,
+    "m_Value": 0.75,
+    "m_FloatType": 0,
+    "m_RangeValues": {
+        "x": 0.0,
+        "y": 1.0
+    }
+}
+
+{
+    "m_SGVersion": 1,
+    "m_Type": "UnityEditor.ShaderGraph.Internal.Vector1ShaderProperty",
+    "m_ObjectId": "7e6d6f39f3b64c86a2b91a0bcf000005",
+    "m_Guid": {
+        "m_GuidSerialized": "7e6d6f39-f3b6-4c86-a2b9-1a0bcf000005"
+    },
+    "m_Name": "_FaceDilate",
+    "m_DefaultRefNameVersion": 0,
+    "m_RefNameGeneratedByDisplayName": "",
+    "m_DefaultReferenceName": "Vector1_CF000005",
+    "m_OverrideReferenceName": "_FaceDilate",
+    "m_GeneratePropertyBlock": true,
+    "m_UseCustomSlotLabel": false,
+    "m_CustomSlotLabel": "",
+    "m_DismissedVersion": 0,
+    "m_Precision": 1,
+    "overrideHLSLDeclaration": false,
+    "hlslDeclarationOverride": 0,
+    "m_Hidden": true,
+    "m_Value": 0.0,
+    "m_FloatType": 0,
+    "m_RangeValues": {
+        "x": 0.0,
+        "y": 1.0
+    }
+}

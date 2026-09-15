@@ -794,6 +794,13 @@ namespace Omni.BatchRendering
                 m_CameraPacketUpload[4] = packet.ViewRow0;
                 m_CameraPacketUpload[5] = packet.ViewRow1;
                 m_CameraPacketUpload[6] = packet.ViewRow2;
+                m_CameraPacketUpload[7] = packet.PreviousState;
+                m_CameraPacketUpload[8] = packet.PreviousCurve;
+                m_CameraPacketUpload[9] = packet.PreviousEyeRelative;
+                m_CameraPacketUpload[10] = packet.PreviousOriginRelative;
+                m_CameraPacketUpload[11] = packet.PreviousViewRow0;
+                m_CameraPacketUpload[12] = packet.PreviousViewRow1;
+                m_CameraPacketUpload[13] = packet.PreviousViewRow2;
                 NativeArray<uint> words = m_CameraPacketUpload.Reinterpret<uint>(
                     UnsafeUtility.SizeOf<Vector4>());
                 m_Buffer.SetData(

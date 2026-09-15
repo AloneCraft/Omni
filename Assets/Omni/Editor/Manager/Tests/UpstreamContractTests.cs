@@ -55,13 +55,13 @@ namespace Omni.Editor.Manager.Tests
             const string shaderPath = "Assets/Omni/Runtime/Sharders/RadialGlobalLit.shader";
             string shader = ReadProjectFile(shaderPath);
 
-            StringAssert.Contains("if (ScaleSpaceRadialUsesLogicalTransform())", shader,
+            StringAssert.Contains("if (OmniRadialUsesLogicalTransform())", shader,
                 "LogicalなRadial描画へ切り替える分岐がありません。");
-            StringAssert.Contains("ScaleSpaceRadialObjectToCameraRelative(positionOS);", shader,
+            StringAssert.Contains("OmniRadialObjectToCameraRelative(positionOS);", shader,
                 "頂点がobjectMapped-eyeMappedのcamera-relative座標へ変換されていません。");
             StringAssert.Contains("float3 mappedPosition =", shader,
                 "camera-relativeなラスタ専用座標が物理world座標から分離されていません。");
-            StringAssert.Contains("ScaleSpaceRadialCameraRelativeToHClip(mappedPosition);", shader,
+            StringAssert.Contains("OmniRadialCameraRelativeToHClip(mappedPosition);", shader,
                 "camera-relative座標が回転のみView変換とProjectionを通っていません。");
             StringAssert.Contains("inputData.positionWS = input.trueWS;", shader,
                 "PBR ライティングの位置へ元の物理world座標を渡していません。");
@@ -77,7 +77,7 @@ namespace Omni.Editor.Manager.Tests
                 "非ワープのShadowCaster契約に必要な物理world影座標が失われています。");
             StringAssert.Contains("out float outputDepth : SV_Depth", shader,
                 "非線形Radial深度をフラグメント単位で出力する契約がありません。");
-            StringAssert.Contains("ScaleSpaceRadialResolveFragmentDepth(", shader,
+            StringAssert.Contains("OmniRadialResolveFragmentDepth(", shader,
                 "表示パスが共通のフラグメント深度補正を使用していません。");
         }
 
@@ -92,7 +92,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 Regex.Matches(
                     picking,
-                    @"depth\s*=\s*ScaleSpaceRadialResolveFragmentDepth\s*\(").Count,
+                    @"depth\s*=\s*OmniRadialResolveFragmentDepth\s*\(").Count,
                 Is.EqualTo(2),
                 "PickingとSceneSelectionの両方が表示と同じ深度補正を使う必要があります。");
         }
@@ -102,11 +102,11 @@ namespace Omni.Editor.Manager.Tests
         {
             string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl");
 
-            StringAssert.Contains("if (!ScaleSpaceRadialUsesAnyTransform())", text,
+            StringAssert.Contains("if (!OmniRadialUsesAnyTransform())", text,
                 "precise Logical/shared Unity変換を作れない場合のnative縮退分岐がありません。");
-            StringAssert.Contains("ScaleSpaceRadialObjectMappedRelativeFromSample(positionOS, sample) -", text,
+            StringAssert.Contains("OmniRadialObjectMappedRelativeFromSample(positionOS, sample) -", text,
                 "保存済み頂点sampleからmapped相対値が作られていません。");
-            StringAssert.Contains("ScaleSpaceRadialEyeSample().mappedRelative", text,
+            StringAssert.Contains("OmniRadialEyeSample().mappedRelative", text,
                 "mapped相対値からeyeのmapped値を引いていません。");
             StringAssert.Contains("o.positionWS = cameraRelative;", text,
                 "ラスタ入力のpositionWSがcamera-relative mapped座標になっていません。");
@@ -114,11 +114,11 @@ namespace Omni.Editor.Manager.Tests
                 "物理ライティング用の論理法線/TBN入口がありません。");
             StringAssert.Contains("OmniGetLogicalViewDirection", text,
                 "物理ライティング用の論理視線方向入口がありません。");
-            StringAssert.Contains("ScaleSpaceRadialObjectToLogicalViewDirection", text,
+            StringAssert.Contains("OmniRadialObjectToLogicalViewDirection", text,
                 "論理視線がMapped位置から導出されない共通helperへ接続されていません。");
-            StringAssert.Contains("o.positionVS = ScaleSpaceRadialCameraRelativeToView(cameraRelative);", text,
+            StringAssert.Contains("o.positionVS = OmniRadialCameraRelativeToView(cameraRelative);", text,
                 "camera-relative座標が回転のみView変換を通っていません。");
-            StringAssert.Contains("o.positionCS = ScaleSpaceRadialCameraRelativeToHClip(cameraRelative);", text,
+            StringAssert.Contains("o.positionCS = OmniRadialCameraRelativeToHClip(cameraRelative);", text,
                 "camera-relative座標がProjectionへ渡されていません。");
             StringAssert.Contains("OMNI_RADIAL_SHADERGRAPH_PATH", text,
                 "ShaderGraph の二重ワープ防止分岐がありません。");
@@ -555,7 +555,7 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("half3 omniLogicalViewDirectionWS", result.Text);
             StringAssert.Contains(": TEXCOORD12;", result.Text);
             StringAssert.Contains(
-                "ScaleSpaceRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)",
+                "OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)",
                 result.Text,
                 "巨大三角形の物理world位置を頂点値の線形補間へ戻してはいけません。");
             StringAssert.Contains(
@@ -586,9 +586,9 @@ namespace Omni.Editor.Manager.Tests
         public void RadialInject_ViewDirectionUsesSurfaceToCameraSign()
         {
             string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialInject.hlsl");
-            StringAssert.Contains("return ScaleSpaceRadialSafeNormalize(-differenceMantissa, fallback);", text,
+            StringAssert.Contains("return OmniRadialSafeNormalize(-differenceMantissa, fallback);", text,
                 "論理視線方向はsurface-to-cameraの符号でなければなりません。");
-            StringAssert.Contains("ScaleSpaceRadialSafeNormalize(viewRow2, float3(0.0f, 0.0f, -1.0f))", text,
+            StringAssert.Contains("OmniRadialSafeNormalize(viewRow2, float3(0.0f, 0.0f, -1.0f))", text,
                 "正投影の論理視線fallbackがcamera forward規約と一致していません。");
         }
 
@@ -597,7 +597,7 @@ namespace Omni.Editor.Manager.Tests
         {
             string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialInject.hlsl");
             StringAssert.Contains(
-                "float3 ScaleSpaceRadialReconstructPhysicalWorldPosition(", text);
+                "float3 OmniRadialReconstructPhysicalWorldPosition(", text);
             StringAssert.Contains("homogeneousPositionOS.xyz /", text);
             StringAssert.Contains(
                 "max(homogeneousPositionOS.w, 1.0e-30f)", text,
@@ -640,6 +640,75 @@ namespace Omni.Editor.Manager.Tests
                 HlslRewriteRules.ApplyAllRadialLightingSpaceRules(partial);
             Assert.IsTrue(retry.Failed,
                 "物理ライティング契約の一部が欠落したsidecarを完了済みとして扱っています。");
+        }
+
+        [Test]
+        public void RadialObjectMotionVectors_ReconstructsCurrentAndPreviousRadialPositions()
+        {
+            string text = ReadProjectFile(
+                "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl");
+
+            StringAssert.Contains("OmniRadialObjectToCameraRelative(input.position.xyz)", text,
+                "現在フレームのRadial位置を個別に再構成してください。");
+            StringAssert.Contains("OmniRadialPreviousCameraRelative(previousPosition.xyz)", text,
+                "前フレームのRadial位置を個別に再構成してください。");
+            StringAssert.Contains("UNITY_PREV_MATRIX_M", text,
+                "通常Unity Transformの前回Object行列を保持してください。");
+            StringAssert.Contains("OmniRadialCameraPreviousCurveValue", text);
+            StringAssert.Contains("OmniRadialCameraPreviousEyeRelativeValue", text);
+            StringAssert.Contains("OmniRadialCameraPreviousOriginRelativeValue", text);
+            StringAssert.Contains("OmniRadialCameraPreviousViewRow2Value", text);
+            StringAssert.Contains("_PrevViewProjMatrix, float4(cameraRelative, 0.0f)", text,
+                "透視投影の前回VPへ巨大な絶対world位置を渡してはいけません。");
+            StringAssert.DoesNotContain(
+                "output.previousPositionCSNoJitter = vertexInput.positionCS;", text,
+                "現在と前回を無条件に同値へ固定すると全Object motionがゼロになります。");
+        }
+
+        [Test]
+        public void RadialCameraMotionVectors_UnmapsDepthAndRemapsPreviousCameraPacket()
+        {
+            string text = ReadProjectFile(
+                "Assets/Omni/Runtime/Sharders/RadialCameraMotionVectors.shader");
+
+            StringAssert.Contains("RadialUnmapRelativeExponent(", text,
+                "Radial depthから得たmapped位置を論理相対位置へ戻してください。");
+            StringAssert.Contains("OmniRadialCameraOriginRelativeValue", text);
+            StringAssert.Contains("OmniRadialCameraPreviousOriginRelativeValue", text);
+            StringAssert.Contains("OmniRadialCameraPreviousCurveValue", text);
+            StringAssert.Contains("OmniRadialCameraPreviousEyeRelativeValue", text);
+            StringAssert.Contains("OmniRadialCameraPreviousViewRow2Value", text,
+                "正投影でも前フレームのcamera rotationを復元してください。");
+            StringAssert.Contains("RadialMapRelativeExponent(", text,
+                "同じ論理点を前フレームのcurveで再写像してください。");
+            StringAssert.Contains("_PrevViewProjMatrix", text);
+            StringAssert.Contains("if (OmniRadialCameraStateValue().x > 0.5f)", text,
+                "共有resourceを使う通常CameraはURP標準経路へ戻せなければなりません。");
+            StringAssert.Contains(
+                "posCS = mul(_NonJitteredViewProjMatrix, float4(posWS, 1.0f));",
+                text);
+        }
+
+        [Test]
+        public void UrpParticleShaders_DoNotInventUnsupportedMotionVectorPasses()
+        {
+            string[] paths =
+            {
+                Urp + "Shaders/Particles/ParticlesLit.shader",
+                Urp + "Shaders/Particles/ParticlesSimpleLit.shader",
+                Urp + "Shaders/Particles/ParticlesUnlit.shader",
+            };
+
+            foreach (string path in paths)
+            {
+                string text = Read(path);
+                StringAssert.DoesNotContain("\"LightMode\" = \"MotionVectors\"", text,
+                    path + " の上流契約が変わりました。Particle MotionVectorsを明示評価してください。\n" +
+                    VersionNote());
+                StringAssert.DoesNotContain("ObjectMotionVectors.hlsl", text,
+                    path + " がObject MotionVectors helperを参照するようになりました。\n" +
+                    VersionNote());
+            }
         }
     }
 }

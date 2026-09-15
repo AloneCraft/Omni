@@ -4,7 +4,13 @@
   "references": [
     "OmniVerification.Runtime",
     "OmniVerification.Editor",
+    "OmniVerification.Ecs",
+    "OmniVerification.Vfx",
     "Radial.Runtime",
+    "Omni.BatchRendering.Runtime",
+    "Unity.Entities",
+    "Unity.Collections",
+    "Unity.VisualEffectGraph.Runtime",
     "Unity.Mathematics",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"

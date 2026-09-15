@@ -1,6 +1,5 @@
 using Omni;
 using System.Collections.Generic;
-using Omni;
 using Omni.Core;
 using Omni.Localization;
 using TMPro;

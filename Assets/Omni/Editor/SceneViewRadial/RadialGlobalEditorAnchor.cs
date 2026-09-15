@@ -57,7 +57,7 @@ namespace Omni.Editor.SceneViewRadial
 
         internal static RadialCamera Update(
             Camera sceneViewCamera, Vector3 worldPosition, float nearClipPlane,
-            in RadialSettings settings)
+            Omni.Logical.Scalar logicalNearClip, in RadialSettings settings)
         {
             Entry entry = EnsureCreated(sceneViewCamera);
             if (entry == null || entry.Driver == null)
@@ -68,6 +68,10 @@ namespace Omni.Editor.SceneViewRadial
                 entry.Camera.nearClipPlane = nearClipPlane;
 
             settings.ApplyTo(entry.Driver);
+            // Scene Viewのhardware nearは固定floatですが、ユーザーが設定した論理Nearは
+            // Q95.32のまま保持します。hardware値から逆算するとsub-floatのNearと
+            // Scene Viewごとの値が失われます。
+            entry.Driver.nearClip = logicalNearClip;
             return entry.Driver;
         }
 

@@ -35,15 +35,15 @@ namespace Omni
     /// </summary>
     public static class RadialGlobalRenderSystem
     {
-        // SubShader タグ名。手書き Radial フォークが "ScaleSpaceRadial"="True" を付けて自己申告する。
-        private const string RadialTag = "ScaleSpaceRadial";
+        // SubShader タグ名。手書き Radial フォークが "OmniRadial"="True" を付けて自己申告する。
+        private const string RadialTag = "OmniRadial";
 
         // SubShader タグ名。TMP の SDF テキストのように「形を保つべき」手書きフォークが
-        // "ScaleSpaceRadialRigidAnchor"="True" を付けて自己申告する
+        // "OmniRadialRigidAnchor"="True" を付けて自己申告する
         // （Omni Manager生成のTMP Radial sidecar等）。
         // per-vertex ワープはSDFのAA/アウトライン尺度を壊すため、剛体アンカーが必須の
         // シェーダーだけがこのタグを持つ。Renderer単位ではIRadialRigidAnchorProviderを使う。
-        private const string RigidAnchorTag = "ScaleSpaceRadialRigidAnchor";
+        private const string RigidAnchorTag = "OmniRadialRigidAnchor";
 
         // カメラの位置はGPUへ絶対floatとして渡さない。各RendererのLogical相対姿勢と、
         // このcamera-relative frameだけで、objectMapped - eyeMapped を投影する。
@@ -101,6 +101,20 @@ namespace Omni
             Shader.PropertyToID("_OmniRadialCamera_ViewRow1");
         private static readonly int s_SharedViewRow2Id =
             Shader.PropertyToID("_OmniRadialCamera_ViewRow2");
+        private static readonly int s_SharedPreviousStateId =
+            Shader.PropertyToID("_OmniRadialCamera_PreviousState");
+        private static readonly int s_SharedPreviousCurveId =
+            Shader.PropertyToID("_OmniRadialCamera_PreviousCurve");
+        private static readonly int s_SharedPreviousEyeRelativeId =
+            Shader.PropertyToID("_OmniRadialCamera_PreviousEyeRelative");
+        private static readonly int s_SharedPreviousOriginRelativeId =
+            Shader.PropertyToID("_OmniRadialCamera_PreviousOriginRelative");
+        private static readonly int s_SharedPreviousViewRow0Id =
+            Shader.PropertyToID("_OmniRadialCamera_PreviousViewRow0");
+        private static readonly int s_SharedPreviousViewRow1Id =
+            Shader.PropertyToID("_OmniRadialCamera_PreviousViewRow1");
+        private static readonly int s_SharedPreviousViewRow2Id =
+            Shader.PropertyToID("_OmniRadialCamera_PreviousViewRow2");
         private readonly struct CameraSortState
         {
             internal readonly OpaqueSortMode OpaqueSortMode;
@@ -195,6 +209,13 @@ namespace Omni
             internal readonly Vector4 ViewRow0;
             internal readonly Vector4 ViewRow1;
             internal readonly Vector4 ViewRow2;
+            internal readonly Vector4 PreviousState;
+            internal readonly Vector4 PreviousCurve;
+            internal readonly Vector4 PreviousEyeRelative;
+            internal readonly Vector4 PreviousOriginRelative;
+            internal readonly Vector4 PreviousViewRow0;
+            internal readonly Vector4 PreviousViewRow1;
+            internal readonly Vector4 PreviousViewRow2;
             // GPU用に符号化したOriginRelativeから復元せず、BRGがLogical空間で
             // instance相対位置を作るための正本を保持します。
             internal readonly Omni.Logical.Position3 LogicalCenter;
@@ -238,9 +259,42 @@ namespace Omni
                 this.ViewRow0 = parameters.ViewRow0;
                 this.ViewRow1 = parameters.ViewRow1;
                 this.ViewRow2 = parameters.ViewRow2;
+                // 初回描画は current=previous とし、未初期化履歴による巨大 velocity を防ぎます。
+                this.PreviousState = this.State;
+                this.PreviousCurve = this.Curve;
+                this.PreviousEyeRelative = this.EyeRelative;
+                this.PreviousOriginRelative = this.OriginRelative;
+                this.PreviousViewRow0 = this.ViewRow0;
+                this.PreviousViewRow1 = this.ViewRow1;
+                this.PreviousViewRow2 = this.ViewRow2;
                 this.LogicalCenter = logicalCenter;
                 this.HasLogicalCenter = hasLogicalCenter;
             }
+
+            private SharedCameraPacket(
+                in SharedCameraPacket current,
+                in SharedCameraPacket previous)
+            {
+                this.State = current.State;
+                this.Curve = current.Curve;
+                this.EyeRelative = current.EyeRelative;
+                this.OriginRelative = current.OriginRelative;
+                this.ViewRow0 = current.ViewRow0;
+                this.ViewRow1 = current.ViewRow1;
+                this.ViewRow2 = current.ViewRow2;
+                this.PreviousState = previous.State;
+                this.PreviousCurve = previous.Curve;
+                this.PreviousEyeRelative = previous.EyeRelative;
+                this.PreviousOriginRelative = previous.OriginRelative;
+                this.PreviousViewRow0 = previous.ViewRow0;
+                this.PreviousViewRow1 = previous.ViewRow1;
+                this.PreviousViewRow2 = previous.ViewRow2;
+                this.LogicalCenter = current.LogicalCenter;
+                this.HasLogicalCenter = current.HasLogicalCenter;
+            }
+
+            internal SharedCameraPacket WithPrevious(in SharedCameraPacket previous) =>
+                new SharedCameraPacket(in this, in previous);
 
             internal bool Enabled => this.State.x > 0.5f;
             internal bool UsesCameraRelativeInstanceData => this.State.w > 0.5f;
@@ -252,6 +306,13 @@ namespace Omni
                 this.ViewRow0.Equals(other.ViewRow0) &&
                 this.ViewRow1.Equals(other.ViewRow1) &&
                 this.ViewRow2.Equals(other.ViewRow2) &&
+                this.PreviousState.Equals(other.PreviousState) &&
+                this.PreviousCurve.Equals(other.PreviousCurve) &&
+                this.PreviousEyeRelative.Equals(other.PreviousEyeRelative) &&
+                this.PreviousOriginRelative.Equals(other.PreviousOriginRelative) &&
+                this.PreviousViewRow0.Equals(other.PreviousViewRow0) &&
+                this.PreviousViewRow1.Equals(other.PreviousViewRow1) &&
+                this.PreviousViewRow2.Equals(other.PreviousViewRow2) &&
                 this.LogicalCenter.Equals(other.LogicalCenter) &&
                 this.HasLogicalCenter == other.HasLogicalCenter;
 
@@ -259,16 +320,14 @@ namespace Omni
                 obj is SharedCameraPacket other && this.Equals(other);
 
             public override int GetHashCode() => HashCode.Combine(
+                HashCode.Combine(this.State, this.Curve, this.EyeRelative, this.OriginRelative),
+                HashCode.Combine(this.ViewRow0, this.ViewRow1, this.ViewRow2),
                 HashCode.Combine(
-                    this.State,
-                    this.Curve,
-                    this.EyeRelative,
-                    this.OriginRelative),
-                HashCode.Combine(
-                    this.ViewRow0,
-                    this.ViewRow1,
-                    this.ViewRow2,
-                    this.LogicalCenter),
+                    this.PreviousState, this.PreviousCurve,
+                    this.PreviousEyeRelative, this.PreviousOriginRelative,
+                    this.PreviousViewRow0, this.PreviousViewRow1,
+                    this.PreviousViewRow2),
+                this.LogicalCenter,
                 this.HasLogicalCenter);
         }
         private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
@@ -902,7 +961,7 @@ namespace Omni
 #endif
 
         /// <summary>
-        /// <c>RadialWarp.hlsl</c> の恒等センチネル（<c>SCALESPACE_RADIAL_MODE_IDENTITY</c>）です。
+        /// <c>RadialWarp.hlsl</c> の恒等センチネル（<c>OMNI_RADIAL_MODE_IDENTITY</c>）です。
         /// <see cref="Omni.RadialMode"/> には入れません —— 列挙値は
         /// <c>RadialCamera.mode</c> としてシーンにシリアライズされるため、Identity が
         /// 保存されると「原因不明でワープしないシーン」が生まれます。
@@ -1037,13 +1096,13 @@ namespace Omni
         /// </para>
         /// <para>
         /// ShaderGraph 経路は非対応です（<c>_RadialGlobal_UseRadialTransform</c> と同じ制約。
-        /// ShaderGraph は <c>ScaleSpaceRadialObjectToWarpedWorld</c> を経由しません）。
+        /// ShaderGraph は <c>OmniRadialObjectToWarpedWorld</c> を経由しません）。
         /// 手書き／パッチ済みシェーダーでは、CBUFFER 宣言が共有 include の
         /// <c>RadialInject.hlsl</c> 側にあるため再パッチ不要で有効になります。
         /// </para>
         /// <para>
         /// <b>一時的な指定です。</b>マテリアルの SubShader タグ
-        /// （<c>"ScaleSpaceRadialRigidAnchor" = "True"</c>、Manager生成TMP sidecar等）が
+        /// （<c>"OmniRadialRigidAnchor" = "True"</c>、Manager生成TMP sidecar等）が
         /// 唯一の真実であり、次回の <see cref="RefreshTargets"/>（Hierarchy 変更・シーン読込等で
         /// dirty になったとき）で正式契約どおりに上書きされます。恒常的に剛体アンカーへ
         /// したい場合は、Rendererと同じGameObjectへ
@@ -2881,7 +2940,7 @@ namespace Omni
             s_OcclusionWarningShown = true;
             Debug.LogWarning(
                 OmniL10n.Tr(
-                    "[ScaleSpace] GPU occlusion culling is enabled, but it cannot be used together with " +
+                    "[Omni] GPU occlusion culling is enabled, but it cannot be used together with " +
                     "Radial warping. Culling is judged against real-coordinate bounding boxes, while the " +
                     "depth buffer holds post-warp values, so objects outside linearRadius are misjudged as " +
                     "\"hidden\" and disappear (they suddenly appear when you get closer). " +
@@ -3037,7 +3096,7 @@ namespace Omni
         // タグ認識方式のコア。シェーダー名の完全一致に依存しないため、新しい Radial
         // シェーダー（手書きフォークでも ShaderGraph でも）を足してもこの C# は無改修で済む
         // （＝直交）。判定は 2 系統:
-        //   (1) 手書き .shader: SubShader タグ "ScaleSpaceRadial"="True"
+        //   (1) 手書き .shader: SubShader タグ "OmniRadial"="True"
         //       （GetTag 第2引数 false = 継承を辿らない。未設定時は既定値 "" を返す）
         //   (2) ShaderGraph: タグを付けにくいので、公開したRadialTransform契約プロパティの有無で判定
         //
@@ -3064,7 +3123,7 @@ namespace Omni
         }
 
         // RigidAnchorTag はタグでのみ自己申告する（ShaderGraph の代替経路は無い。
-        // ShaderGraph は ScaleSpaceRadialObjectToWarpedWorld を経由しないため、
+        // ShaderGraph は OmniRadialObjectToWarpedWorld を経由しないため、
         // どのみち剛体アンカー分岐へ到達できない）。
         private static bool IsRigidAnchorMaterial(Material m)
         {
@@ -5388,6 +5447,7 @@ namespace Omni
             bool enabled = !identity && hasCameraRelativeFrame &&
                 (s_FastUnityTransformTargets.Count > 0 ||
                   s_SharedUnityTransformBoundsTargets.Count > 0 ||
+                  s_PreciseTargets.Count > 0 ||
                   hasAdditionalTargets);
             if (enabled)
             {
@@ -5410,7 +5470,7 @@ namespace Omni
                 }
             }
 
-            packet = new SharedCameraPacket(
+            SharedCameraPacket current = new SharedCameraPacket(
                 enabled,
                 labelVisible,
                 enabled && hasAdditionalTargets,
@@ -5418,6 +5478,11 @@ namespace Omni
                 in logicalCenter,
                 in parameters,
                 in originRelative);
+            EntityId cameraId = camera != null ? camera.GetEntityId() : EntityId.None;
+            packet = cameraId != EntityId.None &&
+                s_SharedCameraPackets.TryGetValue(cameraId, out SharedCameraPacket previous)
+                    ? current.WithPrevious(in previous)
+                    : current;
             return enabled;
         }
 
@@ -5456,6 +5521,20 @@ namespace Omni
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedViewRow0Id, packet.ViewRow0);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedViewRow1Id, packet.ViewRow1);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedViewRow2Id, packet.ViewRow2);
+                s_SharedPacketCommandBuffer.SetGlobalVector(
+                    s_SharedPreviousStateId, packet.PreviousState);
+                s_SharedPacketCommandBuffer.SetGlobalVector(
+                    s_SharedPreviousCurveId, packet.PreviousCurve);
+                s_SharedPacketCommandBuffer.SetGlobalVector(
+                    s_SharedPreviousEyeRelativeId, packet.PreviousEyeRelative);
+                s_SharedPacketCommandBuffer.SetGlobalVector(
+                    s_SharedPreviousOriginRelativeId, packet.PreviousOriginRelative);
+                s_SharedPacketCommandBuffer.SetGlobalVector(
+                    s_SharedPreviousViewRow0Id, packet.PreviousViewRow0);
+                s_SharedPacketCommandBuffer.SetGlobalVector(
+                    s_SharedPreviousViewRow1Id, packet.PreviousViewRow1);
+                s_SharedPacketCommandBuffer.SetGlobalVector(
+                    s_SharedPreviousViewRow2Id, packet.PreviousViewRow2);
                 context.ExecuteCommandBuffer(s_SharedPacketCommandBuffer);
                 s_SharedPacketCommandBuffer.Clear();
             }
@@ -5469,6 +5548,18 @@ namespace Omni
                 Shader.SetGlobalVector(s_SharedViewRow0Id, packet.ViewRow0);
                 Shader.SetGlobalVector(s_SharedViewRow1Id, packet.ViewRow1);
                 Shader.SetGlobalVector(s_SharedViewRow2Id, packet.ViewRow2);
+                Shader.SetGlobalVector(s_SharedPreviousStateId, packet.PreviousState);
+                Shader.SetGlobalVector(s_SharedPreviousCurveId, packet.PreviousCurve);
+                Shader.SetGlobalVector(
+                    s_SharedPreviousEyeRelativeId, packet.PreviousEyeRelative);
+                Shader.SetGlobalVector(
+                    s_SharedPreviousOriginRelativeId, packet.PreviousOriginRelative);
+                Shader.SetGlobalVector(
+                    s_SharedPreviousViewRow0Id, packet.PreviousViewRow0);
+                Shader.SetGlobalVector(
+                    s_SharedPreviousViewRow1Id, packet.PreviousViewRow1);
+                Shader.SetGlobalVector(
+                    s_SharedPreviousViewRow2Id, packet.PreviousViewRow2);
             }
 
             s_LastSharedCameraPacket = packet;
@@ -5480,6 +5571,7 @@ namespace Omni
         private static void ReleaseSharedPacketCommandBuffer()
         {
             Shader.SetGlobalVector(s_SharedStateId, Vector4.zero);
+            Shader.SetGlobalVector(s_SharedPreviousStateId, Vector4.zero);
             if (s_SharedPacketCommandBuffer != null)
             {
                 s_SharedPacketCommandBuffer.Release();

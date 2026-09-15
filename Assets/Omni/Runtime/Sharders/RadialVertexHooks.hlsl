@@ -5,19 +5,11 @@
 #ifndef OMNI_RADIAL_VERTEX_HOOKS_INCLUDED
 #define OMNI_RADIAL_VERTEX_HOOKS_INCLUDED
 
-#if !defined(SCALESPACE_RADIAL_INJECT_INCLUDED)
+#if !defined(OMNI_RADIAL_INJECT_INCLUDED)
     #error "RadialVertexHooks.hlsl requires RadialInject.hlsl before inclusion."
 #endif
 
 #if defined(UNIVERSAL_PIPELINE_CORE_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED)
-
-// ShadowCasterは非warpのままなので、受け手側専用sidecarが参照する物理world値だけを保持します。
-// 表示・Depth・Pickingの位置としては使いません。
-static float3 _OmniRadialTrueWS;
-static float3 _OmniRadialSampleDirection;
-static float _OmniRadialSampleTangentialLog2;
-static float _OmniRadialSampleRadialLog2;
-static float _OmniRadialHasSample;
 
 void OmniStoreRadialSample(RadialMapSample sample)
 {
@@ -42,13 +34,13 @@ RadialMapSample OmniLoadRadialSample()
 // UseRadialTransform=0 は絶対floatを誤解釈せず、native Unity非warpへ確実に縮退します。
 float4 OmniWarpObjectToHClip(float3 positionOS)
 {
-    if (!ScaleSpaceRadialUsesAnyTransform())
+    if (!OmniRadialUsesAnyTransform())
     {
         return TransformObjectToHClip(positionOS);
     }
 
-    return ScaleSpaceRadialCameraRelativeToHClip(
-        ScaleSpaceRadialObjectToCameraRelative(positionOS));
+    return OmniRadialCameraRelativeToHClip(
+        OmniRadialObjectToCameraRelative(positionOS));
 }
 
 VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
@@ -56,22 +48,22 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
     _OmniRadialTrueWS = TransformObjectToWorld(positionOS);
     _OmniRadialHasSample = 0.0f;
 
-    if (!ScaleSpaceRadialUsesAnyTransform())
+    if (!OmniRadialUsesAnyTransform())
     {
         return GetVertexPositionInputs(positionOS);
     }
 
-    RadialMapSample sample = ScaleSpaceRadialObjectSample(positionOS);
+    RadialMapSample sample = OmniRadialObjectSample(positionOS);
     OmniStoreRadialSample(sample);
 
     float3 cameraRelative =
-        ScaleSpaceRadialObjectMappedRelativeFromSample(positionOS, sample) -
-        ScaleSpaceRadialEyeSample().mappedRelative;
+        OmniRadialObjectMappedRelativeFromSample(positionOS, sample) -
+        OmniRadialEyeSample().mappedRelative;
 
     VertexPositionInputs o;
     o.positionWS = cameraRelative;
-    o.positionVS = ScaleSpaceRadialCameraRelativeToView(cameraRelative);
-    o.positionCS = ScaleSpaceRadialCameraRelativeToHClip(cameraRelative);
+    o.positionVS = OmniRadialCameraRelativeToView(cameraRelative);
+    o.positionCS = OmniRadialCameraRelativeToHClip(cameraRelative);
 
 #if defined(OMNI_RADIAL_SHADERGRAPH_PATH)
     // GraphのpositionWSはPBR/SH/Probeへ渡す物理値にする一方、positionCSは同じ頂点で
@@ -79,7 +71,7 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
     // このclipを採用するため、物理worldを再びmapped位置として扱いません。
     _OmniRadialGraphMappedPositionCS = o.positionCS;
     _OmniRadialGraphLogicalViewDirection =
-        ScaleSpaceRadialObjectToLogicalViewDirection(positionOS);
+        OmniRadialObjectToLogicalViewDirection(positionOS);
     o.positionWS = _OmniRadialTrueWS;
 #endif
 
@@ -92,19 +84,19 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
 
 VertexNormalInputs OmniGetMappedVertexNormalInputs(float3 normalOS)
 {
-    if (!ScaleSpaceRadialUsesAnyTransform())
+    if (!OmniRadialUsesAnyTransform())
     {
         return GetVertexNormalInputs(normalOS);
     }
 
     VertexNormalInputs tbn;
     RadialMapSample sample = OmniLoadRadialSample();
-    float3 logicalNormal = ScaleSpaceRadialObjectToLogicalNormal(normalOS);
+    float3 logicalNormal = OmniRadialObjectToLogicalNormal(normalOS);
     tbn.tangentWS = real3(1.0, 0.0, 0.0);
     tbn.bitangentWS = real3(0.0, 1.0, 0.0);
     tbn.normalWS = real3(
         _OmniRadialHasSample > 0.5f &&
-        ScaleSpaceRadialUseRigidAnchorValue() <= 0.5f
+        OmniRadialUseRigidAnchorValue() <= 0.5f
             ? RadialApplyJacobianInverseTranspose(logicalNormal, sample)
             : logicalNormal);
     return tbn;
@@ -112,18 +104,18 @@ VertexNormalInputs OmniGetMappedVertexNormalInputs(float3 normalOS)
 
 VertexNormalInputs OmniGetMappedVertexNormalInputs(float3 normalOS, float4 tangentOS)
 {
-    if (!ScaleSpaceRadialUsesAnyTransform())
+    if (!OmniRadialUsesAnyTransform())
     {
         return GetVertexNormalInputs(normalOS, tangentOS);
     }
 
     VertexNormalInputs tbn;
     RadialMapSample sample = OmniLoadRadialSample();
-    float3 logicalNormal = ScaleSpaceRadialObjectToLogicalNormal(normalOS);
-    float3 logicalTangent = ScaleSpaceRadialObjectToLogicalDirection(tangentOS.xyz);
+    float3 logicalNormal = OmniRadialObjectToLogicalNormal(normalOS);
+    float3 logicalTangent = OmniRadialObjectToLogicalDirection(tangentOS.xyz);
     bool applyJacobian =
         _OmniRadialHasSample > 0.5f &&
-        ScaleSpaceRadialUseRigidAnchorValue() <= 0.5f;
+        OmniRadialUseRigidAnchorValue() <= 0.5f;
     float3 normalMapped = applyJacobian
         ? RadialApplyJacobianInverseTranspose(logicalNormal, sample)
         : logicalNormal;
@@ -147,13 +139,13 @@ VertexNormalInputs OmniGetMappedVertexNormalInputs(float3 normalOS, float4 tange
 // 幾何診断にだけ適用し、Unityの物理ライティング法線へは適用しません。
 VertexNormalInputs OmniGetLogicalVertexNormalInputs(float3 normalOS)
 {
-    if (!ScaleSpaceRadialUsesAnyTransform())
+    if (!OmniRadialUsesAnyTransform())
     {
         return GetVertexNormalInputs(normalOS);
     }
 
     VertexNormalInputs tbn;
-    tbn.normalWS = real3(ScaleSpaceRadialObjectToLogicalNormal(normalOS));
+    tbn.normalWS = real3(OmniRadialObjectToLogicalNormal(normalOS));
     tbn.tangentWS = real3(1.0, 0.0, 0.0);
     tbn.bitangentWS = real3(0.0, 1.0, 0.0);
     return tbn;
@@ -161,14 +153,14 @@ VertexNormalInputs OmniGetLogicalVertexNormalInputs(float3 normalOS)
 
 VertexNormalInputs OmniGetLogicalVertexNormalInputs(float3 normalOS, float4 tangentOS)
 {
-    if (!ScaleSpaceRadialUsesAnyTransform())
+    if (!OmniRadialUsesAnyTransform())
     {
         return GetVertexNormalInputs(normalOS, tangentOS);
     }
 
     VertexNormalInputs tbn;
-    float3 logicalNormal = ScaleSpaceRadialObjectToLogicalNormal(normalOS);
-    float3 logicalTangent = ScaleSpaceRadialObjectToLogicalDirection(tangentOS.xyz);
+    float3 logicalNormal = OmniRadialObjectToLogicalNormal(normalOS);
+    float3 logicalTangent = OmniRadialObjectToLogicalDirection(tangentOS.xyz);
     real sign = real(tangentOS.w) * GetOddNegativeScale();
     tbn.normalWS = real3(logicalNormal);
     tbn.tangentWS = real3(logicalTangent);
@@ -195,15 +187,15 @@ VertexNormalInputs OmniGetVertexNormalInputs(float3 normalOS, float4 tangentOS)
 float4 OmniWarpWorldToHClip(float3 positionWS)
 {
 #if defined(OMNI_RADIAL_SHADERGRAPH_PATH)
-    if (ScaleSpaceRadialUsesAnyTransform())
+    if (OmniRadialUsesAnyTransform())
     {
         // BuildVaryingsはGetVertexPositionInputs直後にここを呼ぶため、同じ頂点で
         // 保存したmapped clipを返します。physical positionWSを再写像しません。
         return _OmniRadialGraphMappedPositionCS;
     }
 #endif
-    return ScaleSpaceRadialUsesAnyTransform()
-        ? ScaleSpaceRadialCameraRelativeToHClip(positionWS)
+    return OmniRadialUsesAnyTransform()
+        ? OmniRadialCameraRelativeToHClip(positionWS)
         : TransformWorldToHClip(positionWS);
 }
 
@@ -220,8 +212,8 @@ float3 OmniGetCameraRelativeViewDir(float3 cameraRelative)
 // Radial経路では既存のcamera-relative論理ベクトル、native経路ではURP標準を使います。
 float3 OmniGetLogicalViewDirection(float3 positionOS)
 {
-    return ScaleSpaceRadialUsesAnyTransform()
-        ? ScaleSpaceRadialObjectToLogicalViewDirection(positionOS)
+    return OmniRadialUsesAnyTransform()
+        ? OmniRadialObjectToLogicalViewDirection(positionOS)
         : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(positionOS));
 }
 
@@ -240,9 +232,9 @@ float3 OmniGetPhysicalViewDir(float3 positionWS)
 
 float3 OmniGetPhysicalNormalizeViewDir(float3 positionWS)
 {
-    return ScaleSpaceRadialSafeNormalize(
+    return OmniRadialSafeNormalize(
         OmniGetPhysicalViewDir(positionWS),
-        ScaleSpaceRadialSafeNormalize(-GetViewForwardDir(), float3(0.0f, 0.0f, 1.0f)));
+        OmniRadialSafeNormalize(-GetViewForwardDir(), float3(0.0f, 0.0f, 1.0f)));
 }
 
 float3 OmniGetRadialAwareNormalizeViewDir(float3 positionWS)
@@ -250,29 +242,29 @@ float3 OmniGetRadialAwareNormalizeViewDir(float3 positionWS)
 #if defined(OMNI_RADIAL_GRAPH_FRAGMENT_VIEW) && defined(SHADER_STAGE_FRAGMENT)
     // GraphのEmission恒等ノードが同一fragment invocationで保存したLogical視線を
     // PBRへ渡します。未実行・非Radial時はphysical viewへ安全に縮退します。
-    if (ScaleSpaceRadialUsesAnyTransform() &&
+    if (OmniRadialUsesAnyTransform() &&
         _OmniRadialGraphFragmentLogicalViewDirectionValid > 0.5f)
     {
-        return ScaleSpaceRadialSafeNormalize(
+        return OmniRadialSafeNormalize(
             _OmniRadialGraphFragmentLogicalViewDirection,
             OmniGetPhysicalNormalizeViewDir(positionWS));
     }
 #endif
 #if defined(OMNI_RADIAL_SHADERGRAPH_PATH) && defined(SHADER_STAGE_VERTEX)
     // BuildVaryings内の頂点SH/tangent計算だけは、同じ頂点で求めた論理視線を使います。
-    if (ScaleSpaceRadialUsesAnyTransform())
+    if (OmniRadialUsesAnyTransform())
     {
         return _OmniRadialGraphLogicalViewDirection;
     }
 #endif
-    return ScaleSpaceRadialUsesAnyTransform()
+    return OmniRadialUsesAnyTransform()
         ? OmniGetPhysicalNormalizeViewDir(positionWS)
         : GetWorldSpaceNormalizeViewDir(positionWS);
 }
 
 float3 OmniGetRadialAwareViewDir(float3 positionWS)
 {
-    return ScaleSpaceRadialUsesAnyTransform()
+    return OmniRadialUsesAnyTransform()
         ? OmniGetPhysicalViewDir(positionWS)
         : GetWorldSpaceViewDir(positionWS);
 }
@@ -281,27 +273,27 @@ float3 OmniGetRadialAwareViewDir(float3 positionWS)
 // Logical基底へ差し替えます。関数名マクロは1引数/2引数のURP overloadを壊しません。
 float3 OmniGetLogicalObjectToWorldNormal(float3 normalOS, bool doNormalize = true)
 {
-    if (!ScaleSpaceRadialUsesAnyTransform())
+    if (!OmniRadialUsesAnyTransform())
     {
         return TransformObjectToWorldNormal(normalOS, doNormalize);
     }
 
-    float3 logicalNormal = ScaleSpaceRadialObjectToLogicalNormal(normalOS);
+    float3 logicalNormal = OmniRadialObjectToLogicalNormal(normalOS);
     return doNormalize
-        ? ScaleSpaceRadialSafeNormalize(logicalNormal, normalOS)
+        ? OmniRadialSafeNormalize(logicalNormal, normalOS)
         : logicalNormal;
 }
 
 float3 OmniGetLogicalObjectToWorldDir(float3 directionOS, bool doNormalize = true)
 {
-    if (!ScaleSpaceRadialUsesAnyTransform())
+    if (!OmniRadialUsesAnyTransform())
     {
         return TransformObjectToWorldDir(directionOS, doNormalize);
     }
 
-    float3 logicalDirection = ScaleSpaceRadialObjectToLogicalDirection(directionOS);
+    float3 logicalDirection = OmniRadialObjectToLogicalDirection(directionOS);
     return doNormalize
-        ? ScaleSpaceRadialSafeNormalize(logicalDirection, directionOS)
+        ? OmniRadialSafeNormalize(logicalDirection, directionOS)
         : logicalDirection;
 }
 

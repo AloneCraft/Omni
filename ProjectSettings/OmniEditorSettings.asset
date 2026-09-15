@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5d008ea87de90a24a917985904b35abd, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Omni.Editor::ScaleSpace.Editor.State.ScaleSpaceEditorSettings
+  m_EditorClassIdentifier: Omni.Editor::Omni.Editor.State.OmniEditorSettings
   m_UiLanguage: 
   m_DefaultEditorAnchorX:
     m_Limbs: 00000000000000000000000000000000
@@ -43,7 +43,7 @@ MonoBehaviour:
   m_NavigationScrollInputThreshold: 1
   m_NavigationScrollStepMaxPerEvent: 8
   m_TrackballOrbitEnabled: 1
-  m_LookRotationBasis: 0
+  m_LookRotationBasis: 1
   m_LookInvertHorizontal: 0
   m_LookInvertVertical: 0
   m_GridMinPixelSpacing: 8

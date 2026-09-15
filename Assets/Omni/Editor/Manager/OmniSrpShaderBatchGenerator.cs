@@ -51,6 +51,12 @@ namespace Omni.Editor.Manager
         /// <returns>生成数・スキップ数・失敗したソースパス一覧。</returns>
         public static (int generated, int skipped, List<string> failed) GenerateAll()
         {
+            if (!Omni.Editor.Build.OmniUniversalRendererResourceInstaller.TryInstall(
+                    out string resourceError))
+            {
+                return (0, 0, new List<string> { resourceError });
+            }
+
             List<string> targets = CollectTargets(out int skipped);
             targets.AddRange(CollectShaderGraphRegenerationTargets());
             targets.Sort(StringComparer.Ordinal);
@@ -115,10 +121,18 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static (int generated, int skipped, List<string> failed) GenerateStaleExisting()
         {
+            if (!Omni.Editor.Build.OmniUniversalRendererResourceInstaller.TryInstall(
+                    out string resourceError))
+            {
+                return (0, 0, new List<string> { resourceError });
+            }
+
             var stalePaths = new List<string>();
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int skipped = 0;
             foreach (ShaderEntry entry in OmniShaderScanner.Scan(string.Empty))
             {
+                visited.Add(entry.SourcePath);
                 if (!entry.OmniExists)
                 {
                     skipped++;
@@ -132,6 +146,39 @@ namespace Omni.Editor.Manager
                 else
                 {
                     skipped++;
+                }
+            }
+
+            // AssetDatabase.FindAssets は package cache 内の既存 Shader を常に全件返すとは
+            // 限らない。既に生成したコピーを正本の補助索引として逆引きし、パッチャ更新後に
+            // package 由来生成物だけが古いまま残る穴を塞ぐ。
+            string generatedRoot = Path.GetFullPath(GeneratedUserRoot);
+            if (Directory.Exists(generatedRoot))
+            {
+                foreach (string generatedFullPath in Directory.GetFiles(
+                             generatedRoot, "*.shader", SearchOption.AllDirectories))
+                {
+                    string relative = generatedFullPath.Substring(generatedRoot.Length)
+                        .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                        .Replace('\\', '/');
+                    if (!TryResolveGeneratedUserSource(relative, out string sourcePath) ||
+                        !visited.Add(sourcePath))
+                    {
+                        continue;
+                    }
+
+                    // 旧生成物に BRP/HDRP が含まれていても削除・再生成はしない。現在の
+                    // Forward/Forward+ 契約で安全に変換できる既存 Shader だけを対象にする。
+                    if (!OmniShaderPipelineValidator.TryValidatePath(sourcePath, out _))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    if (OmniShaderGenerator.IsGeneratedShaderStale(sourcePath, out _))
+                        stalePaths.Add(sourcePath);
+                    else
+                        skipped++;
                 }
             }
 
@@ -164,6 +211,43 @@ namespace Omni.Editor.Manager
             Omni.Converter.RadialMaterialConverter.SaveGuidManifest();
             AssetDatabase.Refresh();
             return (generated, skipped, failed);
+        }
+
+        internal static bool TryResolveGeneratedUserSource(
+            string generatedRelativePath,
+            out string sourcePath)
+        {
+            sourcePath = null;
+            if (string.IsNullOrWhiteSpace(generatedRelativePath) ||
+                !generatedRelativePath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            string relative = generatedRelativePath.Replace('\\', '/').TrimStart('/');
+            string packageCandidate = "Packages/" + relative;
+            if (File.Exists(Path.GetFullPath(packageCandidate)) &&
+                string.Equals(
+                    Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(packageCandidate),
+                    GeneratedUserRoot + relative,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                sourcePath = packageCandidate;
+                return true;
+            }
+
+            string assetCandidate = "Assets/" + relative;
+            if (File.Exists(Path.GetFullPath(assetCandidate)) &&
+                string.Equals(
+                    Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(assetCandidate),
+                    GeneratedUserRoot + relative,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                sourcePath = assetCandidate;
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>

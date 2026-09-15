@@ -121,7 +121,7 @@ namespace Omni.Editor.Manager
                 OmniShaderPatcher.PatchResult result = PatchText(source, shaderPath);
 
                 if (RequiresPassFileSidecars(source) &&
-                    IsPassFileSidecarStale(out string sidecarReason))
+                    IsPassFileSidecarStale(source, out string sidecarReason))
                 {
                     reason = sidecarReason;
                     return true;
@@ -382,30 +382,60 @@ namespace Omni.Editor.Manager
             return true;
         }
 
-        private static bool IsPassFileSidecarStale(out string reason)
+        private static bool IsPassFileSidecarStale(string source, out string reason)
         {
             reason = null;
+            var inspected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (KeyValuePair<string, string> pair in
                      RadialPipelineProfile.Universal.PassFileForks)
             {
-                HlslSidecarMaterializer.MaterializeResult materialized =
-                    HlslSidecarMaterializer.MaterializeRadialLighting(
-                        pair.Key, new UnityShaderFileSystem());
-                if (materialized.Failed)
-                {
-                    reason = OmniL10n.Tr(
-                        "Radial Lit sidecar cannot be validated for {0}: {1}",
-                        pair.Key, materialized.FailureReason);
+                if (source.IndexOf(Path.GetFileName(pair.Key),
+                        StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                if (IsPassFileSidecarOrDependencyStale(
+                        pair, inspected, out reason))
                     return true;
-                }
+            }
 
-                string fullPath = Path.GetFullPath(pair.Value);
-                if (!IsGeneratedTextUpToDate(fullPath, materialized.Text))
-                {
-                    reason = OmniL10n.Tr(
-                        "Radial Lit sidecar is missing or stale: {0}", pair.Value);
+            return false;
+        }
+
+        private static bool IsPassFileSidecarOrDependencyStale(
+            KeyValuePair<string, string> pair,
+            HashSet<string> inspected,
+            out string reason)
+        {
+            reason = null;
+            if (!inspected.Add(pair.Key)) return false;
+
+            HlslSidecarMaterializer.MaterializeResult materialized =
+                HlslSidecarMaterializer.MaterializeRadialLighting(
+                    pair.Key, new UnityShaderFileSystem());
+            if (materialized.Failed)
+            {
+                reason = OmniL10n.Tr(
+                    "Radial Lit sidecar cannot be validated for {0}: {1}",
+                    pair.Key, materialized.FailureReason);
+                return true;
+            }
+
+            string fullPath = Path.GetFullPath(pair.Value);
+            if (!IsGeneratedTextUpToDate(fullPath, materialized.Text))
+            {
+                reason = OmniL10n.Tr(
+                    "Radial Lit sidecar is missing or stale: {0}", pair.Value);
+                return true;
+            }
+
+            foreach (KeyValuePair<string, string> dependency in
+                     RadialPipelineProfile.Universal.PassFileForks)
+            {
+                if (materialized.Text.IndexOf(
+                        dependency.Value, StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                if (IsPassFileSidecarOrDependencyStale(
+                        dependency, inspected, out reason))
                     return true;
-                }
             }
 
             return false;

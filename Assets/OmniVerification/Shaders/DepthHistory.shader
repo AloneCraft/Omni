@@ -31,7 +31,7 @@ Shader "Hidden/OmniVerification/DepthHistory"
         {
             "RenderPipeline"="UniversalPipeline"
             "RenderType"="Opaque"
-            "ScaleSpaceRadial"="True"
+            "OmniRadial"="True"
         }
 
         HLSLINCLUDE
@@ -57,8 +57,8 @@ Shader "Hidden/OmniVerification/DepthHistory"
 
         float VerificationOldDepthBasis(float3 positionOS)
         {
-            float3 mappedView = ScaleSpaceRadialCameraRelativeToView(
-                ScaleSpaceRadialObjectToCameraRelative(positionOS));
+            float3 mappedView = OmniRadialCameraRelativeToView(
+                OmniRadialObjectToCameraRelative(positionOS));
             float eyeDepth = -mappedView.z;
             if (!(eyeDepth > 1.0e-20f))
             {
@@ -69,12 +69,12 @@ Shader "Hidden/OmniVerification/DepthHistory"
 
         float4 Verification53DepthPosition(float3 positionOS)
         {
-            if (!ScaleSpaceRadialUsesLogicalTransform() || unity_OrthoParams.w > 0.5f ||
-                ScaleSpaceRadialUseRigidAnchorValue() > 0.5f)
+            if (!OmniRadialUsesLogicalTransform() || unity_OrthoParams.w > 0.5f ||
+                OmniRadialUseRigidAnchorValue() > 0.5f)
             {
                 return float4(positionOS, 1.0f);
             }
-            RadialMapSample eye = ScaleSpaceRadialEyeSample();
+            RadialMapSample eye = OmniRadialEyeSample();
             if (dot(eye.mappedRelative, eye.mappedRelative) > 1.0e-12f)
             {
                 return float4(positionOS, 1.0f);
@@ -83,11 +83,11 @@ Shader "Hidden/OmniVerification/DepthHistory"
             float3 origin;
             float exponent;
             float originExponent;
-            ScaleSpaceRadialLogicalEyePosition(positionOS, raw, exponent);
-            ScaleSpaceRadialLogicalEyePosition(float3(0,0,0), origin, originExponent);
-            float eyeZ = -ScaleSpaceRadialCameraRelativeToView(raw).z;
-            float mappedZ = -ScaleSpaceRadialCameraRelativeToView(
-                ScaleSpaceRadialObjectToCameraRelative(positionOS)).z;
+            OmniRadialLogicalEyePosition(positionOS, raw, exponent);
+            OmniRadialLogicalEyePosition(float3(0,0,0), origin, originExponent);
+            float eyeZ = -OmniRadialCameraRelativeToView(raw).z;
+            float mappedZ = -OmniRadialCameraRelativeToView(
+                OmniRadialObjectToCameraRelative(positionOS)).z;
             if (!(eyeZ > 1.0e-20f) || !(mappedZ > 1.0e-20f))
             {
                 return float4(positionOS, 1.0f);
@@ -103,8 +103,8 @@ Shader "Hidden/OmniVerification/DepthHistory"
         {
             VerificationVaryings output = (VerificationVaryings)0;
             float3 positionOS = input.positionOS.xyz;
-            float3 mapped = ScaleSpaceRadialObjectToCameraRelative(positionOS);
-            output.positionCS = ScaleSpaceRadialCameraRelativeToHClip(mapped);
+            float3 mapped = OmniRadialObjectToCameraRelative(positionOS);
+            output.positionCS = OmniRadialCameraRelativeToHClip(mapped);
             output.depthBasis = VerificationOldDepthBasis(positionOS);
             output.logicalPosition = _VerificationDepthMode >= 1.5f
                 ? Verification53DepthPosition(positionOS)
@@ -117,12 +117,12 @@ Shader "Hidden/OmniVerification/DepthHistory"
             float rasterDepth,
             float interpolatedDepthBasis)
         {
-            if (!ScaleSpaceRadialUsesLogicalTransform())
+            if (!OmniRadialUsesLogicalTransform())
             {
                 return rasterDepth;
             }
-            float3 mappedView = ScaleSpaceRadialCameraRelativeToView(
-                ScaleSpaceRadialObjectToCameraRelative(interpolatedPositionOS));
+            float3 mappedView = OmniRadialCameraRelativeToView(
+                OmniRadialObjectToCameraRelative(interpolatedPositionOS));
             float actualEyeDepth = -mappedView.z;
             if (!(actualEyeDepth > 1.0e-20f))
             {
@@ -166,7 +166,7 @@ Shader "Hidden/OmniVerification/DepthHistory"
                         input.positionCS.z,
                         input.depthBasis);
             }
-            return ScaleSpaceRadialResolveFragmentDepth(
+            return OmniRadialResolveFragmentDepth(
                 input.logicalPosition,
                 input.positionCS.z);
         }

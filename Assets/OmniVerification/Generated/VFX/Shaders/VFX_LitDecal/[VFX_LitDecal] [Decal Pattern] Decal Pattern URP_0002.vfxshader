@@ -1,0 +1,5531 @@
+//[VFX_LitDecal] [Decal Pattern] Decal Pattern URP,2
+//Don't delete the previous line or this one
+Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
+{
+	SubShader
+	{
+		HLSLINCLUDE
+		#define mainTexture baseColorMap
+		ENDHLSL
+
+		Tags { "Queue"="Geometry+0" "IgnoreProjector"="False" "RenderType"="Opaque" "RenderPipeline" = "UniversalPipeline" }
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		ZTest LEqual
+		ZWrite On
+		Cull Back
+		
+		
+		HLSLINCLUDE
+		#pragma only_renderers d3d11 glcore gles3 metal vulkan xboxone xboxone xboxseries playstation ps5 switch switch2 webgpu
+		
+		#define NB_THREADS_PER_GROUP 64
+		#define HAS_VFX_ATTRIBUTES 1
+		#define VFX_PASSDEPTH_ACTUAL (0)
+		#define VFX_PASSDEPTH_MOTION_VECTOR (1)
+		#define VFX_PASSDEPTH_SELECTION (2)
+		#define VFX_PASSDEPTH_PICKING (3)
+		#define VFX_PASSDEPTH_SHADOW (4)
+		#define VFX_USE_SCALEX_CURRENT 1
+		#define VFX_USE_SCALEY_CURRENT 1
+		#define VFX_USE_SCALEZ_CURRENT 1
+		#define VFX_USE_SIZE_CURRENT 1
+		#define VFX_USE_ANGLEZ_CURRENT 1
+		#define VFX_USE_POSITION_CURRENT 1
+		#define VFX_USE_DIRECTION_CURRENT 1
+		#define VFX_USE_TEXINDEX_CURRENT 1
+		#define VFX_USE_PARTICLEID_CURRENT 1
+		#define VFX_USE_ALIVE_CURRENT 1
+		#define VFX_USE_PIVOTX_CURRENT 1
+		#define VFX_USE_PIVOTY_CURRENT 1
+		#define VFX_USE_PIVOTZ_CURRENT 1
+		#define VFX_USE_AXISX_CURRENT 1
+		#define VFX_USE_AXISY_CURRENT 1
+		#define VFX_USE_AXISZ_CURRENT 1
+		#define VFX_USE_ANGLEX_CURRENT 1
+		#define VFX_USE_ANGLEY_CURRENT 1
+		#define VFX_USE_COLOR_CURRENT 1
+		#define VFX_USE_ALPHA_CURRENT 1
+		#define RAW_CAPACITY 200u
+		#define USE_BASE_COLOR_MAP 1
+		#define USE_BASE_COLOR_MAP_COLOR 1
+		#define USE_BASE_COLOR_MAP_ALPHA 1
+		#define VFX_COLORMAPPING_DEFAULT 1
+		#define IS_OPAQUE_PARTICLE 1
+		#define VFX_HAS_INDIRECT_DRAW 1
+		#define USE_FLIPBOOK 1
+		#define URP_LIT 1
+		#define URP_WORKFLOW_MODE_METALLIC 1
+		#define URP_USE_BASE_COLOR_MAP 1
+		#define URP_USE_BASE_COLOR_MAP_COLOR 1
+		#define URP_USE_BASE_COLOR_MAP_ALPHA 1
+		#define URP_USE_EMISSIVE_MAP 1
+		#define URP_USE_BASE_COLOR 1
+		#define URP_USE_ADDITIONAL_EMISSIVE_COLOR 1
+		#define URP_USE_SMOOTHNESS_IN_NONE 1
+		#define DECAL_ANGLE_FADE 1
+		#define AFFECT_BASE_COLOR 1
+		#define AFFECT_EMISSIVE 1
+		#define VFX_LOCAL_SPACE 1
+		#include_with_pragmas "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXDefines.hlsl"
+		#define VFX_USE_GRAPH_VALUES 1
+		#define VFX_USE_INSTANCING 1
+		#define VFX_INSTANCING_FIXED_SIZE 256
+		#pragma multi_compile_instancing
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		struct GraphValues
+		{
+		    float uniform_n;
+		    uint uniform_o;
+		};
+		ByteAddressBuffer graphValuesBuffer;
+		
+		
+		
+		Texture2D baseColorMap;
+		SamplerState samplerbaseColorMap;
+		float4 baseColorMap_TexelSize;
+		
+		Texture2D emissiveMap;
+		SamplerState sampleremissiveMap;
+		float4 emissiveMap_TexelSize;
+		
+		struct VFXAttributes
+		{
+		    float scaleX;
+		    float scaleY;
+		    float scaleZ;
+		    float size;
+		    float angleZ;
+		    float3 position;
+		    float3 direction;
+		    float texIndex;
+		    uint particleId;
+		    bool alive;
+		    float pivotX;
+		    float pivotY;
+		    float pivotZ;
+		    float3 axisX;
+		    float3 axisY;
+		    float3 axisZ;
+		    float angleX;
+		    float angleY;
+		    float3 color;
+		    float alpha;
+		};
+		
+		struct VFXSourceAttributes
+		{
+		};
+		
+		
+		
+		#define VFX_NEEDS_COLOR_INTERPOLATOR (VFX_USE_COLOR_CURRENT || VFX_USE_ALPHA_CURRENT)
+		#if HAS_STRIPS
+		#define VFX_OPTIONAL_INTERPOLATION
+		#else
+		#define VFX_OPTIONAL_INTERPOLATION nointerpolation
+		#endif
+		
+		#if VFX_USE_INSTANCING
+		#define VFX_VERTEX_OUTPUT_INSTANCE_INDEX nointerpolation uint2 instanceIndices : INDEX0; //instanceCurrentIndex, instanceActiveIndex
+		#define VFX_VARYINGS_INSTANCE_CURRENT_INDEX instanceIndices.x
+		#define VFX_VARYINGS_INSTANCE_ACTIVE_INDEX instanceIndices.y
+		#ifdef UNITY_INSTANCING_ENABLED
+		    #define VFX_FRAG_SETUP_INSTANCE_ID(i) unity_InstanceID = i.VFX_VARYINGS_INSTANCE_CURRENT_INDEX
+		#else
+		    #define VFX_FRAG_SETUP_INSTANCE_ID(i)
+		#endif
+		#else
+		#define VFX_VERTEX_OUTPUT_INSTANCE_INDEX
+		#endif
+		
+		ByteAddressBuffer attributeBuffer;
+		
+		#if VFX_HAS_INDIRECT_DRAW
+		StructuredBuffer<uint> indirectBuffer;
+		#endif
+		
+		#if USE_DEAD_LIST_COUNT
+		StructuredBuffer<uint> deadList;
+		#endif
+		
+		#if HAS_STRIPS_DATA
+		StructuredBuffer<uint> stripDataBuffer;
+		#endif
+		
+		#if VFX_FEATURE_MOTION_VECTORS
+		ByteAddressBuffer elementToVFXBufferPrevious;
+		
+		#if defined(VFX_FEATURE_MOTION_VECTORS_VERTS)
+		
+		#define VFX_DECLARE_MOTION_VECTORS_STORAGE(coordA, coordB)\
+		noperspective float4 cPosPreviousAndNonJiterred : TEXCOORD##coordA;
+		
+		#define VFX_DECLARE_MOTION_VECTORS_VARYING_PREVIOUS cPosPreviousAndNonJiterred.xy
+		#define VFX_DECLARE_MOTION_VECTORS_VARYING_NONJITTER cPosPreviousAndNonJiterred.zw
+		
+		#else
+		
+		#define VFX_DECLARE_MOTION_VECTORS_STORAGE(coordA, coordB)\
+		float4 cPosPrevious : TEXCOORD##coordA;\
+		float4 cPosNonJiterred : TEXCOORD##coordB;
+		
+		#define VFX_DECLARE_MOTION_VECTORS_VARYING_PREVIOUS cPosPrevious
+		#define VFX_DECLARE_MOTION_VECTORS_VARYING_NONJITTER cPosNonJiterred
+		
+		#endif
+		#endif
+		
+		CBUFFER_START(outputParamsConst)
+		    float4 instancingConstants;
+		    uint2 instancingBufferOffsets;
+		    
+		    float3 cameraXRSettings;
+		CBUFFER_END
+		
+		UNITY_INSTANCING_BUFFER_START(PerInstance)
+		    UNITY_DEFINE_INSTANCED_PROP(float, _InstanceIndex)
+		    UNITY_DEFINE_INSTANCED_PROP(float, _InstanceActiveIndex)
+		UNITY_INSTANCING_BUFFER_END(PerInstance)
+		
+		// Helper macros to always use a valid instanceID
+		#if defined(UNITY_STEREO_INSTANCING_ENABLED)
+			#define VFX_DECLARE_INSTANCE_ID     UNITY_VERTEX_INPUT_INSTANCE_ID
+			#define VFX_GET_INSTANCE_ID(i)      unity_InstanceID
+		#else
+			#define VFX_DECLARE_INSTANCE_ID     uint instanceID : SV_InstanceID;
+			#define VFX_GET_INSTANCE_ID(i)      i.instanceID
+		#endif
+		
+		ENDHLSL
+		
+		Pass
+		{
+		    Name "SceneSelectionPass"
+			Tags { "LightMode"="SceneSelectionPass" }
+		
+			ZWrite On
+			Blend Off
+		
+			HLSLPROGRAM
+			#define VFX_PASSDEPTH VFX_PASSDEPTH_SELECTION
+			#pragma target 4.5
+			
+			struct ps_input
+			{
+				float4 pos : SV_POSITION;
+				float3 offsets : TEXCOORD0;
+				#if USE_ALPHA_TEST || VFX_USE_ALPHA_CURRENT
+				// x: alpha
+				// y: alpha threshold
+				nointerpolation float2 builtInInterpolants : TEXCOORD1;
+				#endif
+				#if VFX_PASSDEPTH == VFX_PASSDEPTH_MOTION_VECTOR
+				VFX_DECLARE_MOTION_VECTORS_STORAGE(2,3)
+				#endif
+			
+				nointerpolation uint faceID : TEXCOORD4;
+			
+				UNITY_VERTEX_OUTPUT_STEREO
+			
+			    VFX_VERTEX_OUTPUT_INSTANCE_INDEX
+			
+			};
+			
+			#define VFX_VARYING_PS_INPUTS ps_input
+			#define VFX_VARYING_POSCS pos
+			#if USE_ALPHA_TEST || VFX_USE_ALPHA_CURRENT
+			#define VFX_VARYING_ALPHA builtInInterpolants.x
+			#define VFX_VARYING_ALPHATHRESHOLD builtInInterpolants.y
+			#endif
+			#define VFX_VARYING_OFFSETS offsets
+			#define VFX_VARYING_FACEID faceID
+			#if VFX_PASSDEPTH == VFX_PASSDEPTH_MOTION_VECTOR
+			#define VFX_VARYING_VELOCITY_CPOS VFX_DECLARE_MOTION_VECTORS_VARYING_NONJITTER
+			#define VFX_VARYING_VELOCITY_CPOS_PREVIOUS VFX_DECLARE_MOTION_VECTORS_VARYING_PREVIOUS
+			#endif
+			
+			#if VFX_PASSDEPTH == VFX_PASSDEPTH_MOTION_VECTOR
+			#define SHADERPASS SHADERPASS_MOTION_VECTORS
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_SHADOW
+			#define SHADERPASS SHADERPASS_SHADOWS
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_ACTUAL || VFX_PASSDEPTH == VFX_PASSDEPTH_SELECTION || VFX_PASSDEPTH == VFX_PASSDEPTH_PICKING
+			#if defined(WRITE_NORMAL_BUFFER)
+			#define SHADERPASS SHADERPASS_DEPTHNORMALSONLY
+			#else
+			#define SHADERPASS SHADERPASS_DEPTHONLY
+			#endif
+			
+			#endif
+			
+			
+			#if !(defined(VFX_VARYING_PS_INPUTS) && defined(VFX_VARYING_POSCS))
+			#error VFX_VARYING_PS_INPUTS, VFX_VARYING_POSCS must be defined.
+			#endif
+			
+			#include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
+// OMNI_RADIAL_VFX_PATCH_SCHEMA 3
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
+			
+			void SetAttribute_545F0ED(inout float3 color, float3 _Color) /*channels:XYZ */
+			{
+			    color *= _Color;
+			}
+			void Orient_99871(inout float3 axisX, inout float3 axisY, inout float3 axisZ, float3 AxisZ, float3 AxisY) /*mode:Advanced axes:ZY faceRay:True */
+			{
+			    
+			    axisZ = normalize(AxisZ);
+			    axisX = normalize(cross(AxisY, AxisZ));
+			    axisY = cross(axisZ, axisX);
+			    
+			}
+			
+			
+			struct vs_input
+			{
+				VFX_DECLARE_INSTANCE_ID
+			};
+			
+			#pragma vertex vert
+			VFX_VARYING_PS_INPUTS vert(uint id : SV_VertexID, vs_input i)
+			{
+				VFX_VARYING_PS_INPUTS o = (VFX_VARYING_PS_INPUTS)0;
+			
+				UNITY_SETUP_INSTANCE_ID(i);
+				UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+			
+				uint index = (id >> 3) + VFX_GET_INSTANCE_ID(i) * 1024;
+			
+				uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
+				index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
+				
+				GraphValues graphValues;
+				
+				graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
+				graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+				
+			
+				struct ContextData
+				{
+				    uint maxParticleCount;
+				    uint systemSeed;
+				    uint initSpawnIndex;
+				};
+				ContextData contextData;
+				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+				contextData.maxParticleCount = rawContextData.x;
+				contextData.systemSeed = rawContextData.y;
+				contextData.initSpawnIndex = rawContextData.z;
+				
+				uint systemSeed = contextData.systemSeed;
+				uint nbMax = contextData.maxParticleCount;
+			
+				#if HAS_STRIPS && !VFX_HAS_INDIRECT_DRAW
+					// We render one particle less for each strip in this case
+					nbMax -= STRIP_COUNT;
+				#endif
+				
+				uint deadCount = 0;
+				#if USE_DEAD_LIST_COUNT
+				deadCount = deadList[instanceIndex];
+				#endif
+				#if VFX_USE_INSTANCING
+				if (index >= nbMax - deadCount)
+				#else
+				if (index >= asuint(nbMax) - deadCount)
+				#endif
+				{
+					CULL_VERTEX(o);
+				}
+				
+				VFXAttributes attributes = (VFXAttributes)0;
+				VFXSourceAttributes sourceAttributes = (VFXSourceAttributes)0;
+				
+				#if VFX_HAS_INDIRECT_DRAW
+				if (index >= indirectBuffer[instanceActiveIndex])
+				{
+					CULL_VERTEX(o);
+				}
+				index = indirectBuffer[VFXGetIndirectBufferIndex(index, instanceActiveIndex)];
+				#endif
+				
+				#if HAS_STRIPS_DATA
+				StripData stripData;
+				uint relativeIndexInStrip = 0;
+				uint primitiveID = 0;
+				#if HAS_STRIPS
+					primitiveID = id;
+				#endif
+				
+				if (!FindIndexInStrip(index, primitiveID, instanceIndex, relativeIndexInStrip, stripData))
+				{
+					CULL_VERTEX(o);
+				}
+				#endif
+				
+				attributes.scaleX = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x0)) << 2));
+				attributes.scaleY = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x1)) << 2));
+				attributes.scaleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x2)) << 2));
+				attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x3)) << 2));
+				attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0x400)) << 2));
+				attributes.position = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x600)) << 2));
+				attributes.direction = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x900)) << 2));
+				attributes.texIndex = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xC00)) << 2));
+				attributes.particleId = (attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xD00)) << 2));
+				attributes.alive = (bool)true;
+				attributes.pivotX = (float)0;
+				attributes.pivotY = (float)0;
+				attributes.pivotZ = (float)0;
+				attributes.axisX = float3(1, 0, 0);
+				attributes.axisY = float3(0, 1, 0);
+				attributes.axisZ = float3(0, 0, 1);
+				attributes.angleX = (float)0;
+				attributes.angleY = (float)0;
+				attributes.color = float3(1, 1, 1);
+				attributes.alpha = (float)1;
+				
+				#if !VFX_HAS_INDIRECT_DRAW && !HAS_STRIPS
+				if (!attributes.alive)
+				{
+					CULL_VERTEX(o);
+				}
+				#endif
+				
+				// Initialize built-in needed attributes
+				#if HAS_STRIPS_DATA
+				InitStripAttributes(index, attributes, stripData);
+				#endif
+				
+				{
+				    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
+				    float tmp_bb = FixedRand(tmp_ba);
+				    float tmp_bd = tmp_bb * (float)2.3499999;
+				    float tmp_be = (float)1.08000004 + tmp_bd;
+				    float tmp_bf = graphValues.uniform_n + tmp_be;
+				    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+				    float tmp_bj = tmp_bi[0];
+				    float tmp_bl = tmp_bj * (float)2.5;
+				    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
+				    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+				}
+				{
+				    float3 tmp_ba = attributes.direction * attributes.direction;
+				    float tmp_bb = tmp_ba[2];
+				    float tmp_bc = tmp_ba[1];
+				    float tmp_bd = tmp_bb + tmp_bc;
+				    float tmp_be = tmp_ba[0];
+				    float tmp_bf = tmp_bd + tmp_be;
+				    float tmp_bh = pow(tmp_bf, (float)0.5);
+				    float tmp_bi = (float)1 / tmp_bh;
+				    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
+				    float3 tmp_bk = attributes.direction * tmp_bj;
+				    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+				}
+				
+			
+				if (!attributes.alive)
+					return o;
+			
+				float3 offsets = (float3)0;
+				offsets.x = float(id & 1);
+				offsets.y = (id & 2) * 0.5f;
+				offsets.z = (id & 4) * 0.25f;
+				offsets -= 0.5f;
+			
+				float3 size3 = float3(attributes.size,attributes.size,attributes.size);
+				#if VFX_USE_SCALEX_CURRENT
+				size3.x *= attributes.scaleX;
+				#endif
+				#if VFX_USE_SCALEY_CURRENT
+				size3.y *= attributes.scaleY;
+				#endif
+				#if VFX_USE_SCALEZ_CURRENT
+				size3.z *= attributes.scaleZ;
+				#endif
+				
+			
+				float3x3 rot = GetEulerMatrix(radians(float3(attributes.angleX,attributes.angleY,attributes.angleZ)));
+				float4x4 elementToVFX = GetElementToVFXMatrix(
+					attributes.axisX,
+					attributes.axisY,
+					attributes.axisZ,
+					rot,
+					float3(attributes.pivotX,attributes.pivotY,attributes.pivotZ),
+					size3,
+					attributes.position);
+			
+				float3 inputVertexPosition = offsets;
+				float3 vPos = mul(elementToVFX,float4(inputVertexPosition,1.0f)).xyz;
+				float3 vPosWS = TransformPositionVFXToWorld(vPos);
+			
+			#ifdef VFX_VARYING_POSWS
+				o.VFX_VARYING_POSWS = vPosWS;
+			#endif
+			#ifdef VFX_VARYING_OFFSETS
+				o.VFX_VARYING_OFFSETS = offsets * 2.0f;
+			#endif
+			#ifdef VFX_VARYING_FACEID
+				o.VFX_VARYING_FACEID = (id & 7) % 5;
+			#endif
+			#if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+				rot = mul(transpose(float3x3(attributes.axisX,attributes.axisY,attributes.axisZ)),rot);
+			#ifdef VFX_LOCAL_SPACE
+				rot = mul((float3x3)VFXGetObjectToWorldMatrix(),rot);
+			#endif
+				o.VFX_VARYING_ROTX = rot[0];
+				o.VFX_VARYING_ROTY = rot[1];
+			#endif
+				o.VFX_VARYING_POSCS = VFXTransformPositionWorldToClip(vPosWS);
+			
+				#if VFX_FEATURE_MOTION_VECTORS && defined(VFX_VARYING_VELOCITY_CPOS_PREVIOUS) && defined(VFX_VARYING_VELOCITY_CPOS)
+				
+				#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = (float2)0.0f;
+				#else
+					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
+				#endif
+				
+				
+				
+				uint elementToVFXBaseIndex;
+				if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
+				{
+				float4 cPos = TransformPositionVFXToNonJitteredClip(vPos);
+				
+				#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = VFXGetPreviousClipPosition(elementToVFXBaseIndex, id).xy;
+					o.VFX_VARYING_VELOCITY_CPOS = cPos.xy / cPos.w;
+				#else
+					float4x4 previousElementToVFX = VFXGetPreviousElementToVFX(elementToVFXBaseIndex);
+					float3 oldvPos = mul(previousElementToVFX, float4(inputVertexPosition, 1.0f)).xyz;
+					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = TransformPositionVFXToPreviousClip(oldvPos);
+					o.VFX_VARYING_VELOCITY_CPOS = cPos;
+				#endif
+				
+				}
+				#endif
+				
+			
+				#if VFX_USE_COLOR_CURRENT && defined(VFX_VARYING_COLOR)
+				o.VFX_VARYING_COLOR = attributes.color;
+				#endif
+				#if VFX_USE_ALPHA_CURRENT && defined(VFX_VARYING_ALPHA)
+				o.VFX_VARYING_ALPHA = attributes.alpha;
+				#endif
+				
+				#ifdef VFX_VARYING_EXPOSUREWEIGHT
+				
+				
+				o.VFX_VARYING_EXPOSUREWEIGHT = exposureWeight;
+				#endif
+				
+				#if USE_SOFT_PARTICLE && defined(VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE)
+				
+				
+				o.VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE = invSoftParticlesFadeDistance;
+				#endif
+				
+				#if (USE_ALPHA_TEST || VFX_FEATURE_MOTION_VECTORS_FORWARD) && (!VFX_SHADERGRAPH || !HAS_SHADERGRAPH_PARAM_ALPHACLIPTHRESHOLD) && defined(VFX_VARYING_ALPHATHRESHOLD)
+				
+				
+				o.VFX_VARYING_ALPHATHRESHOLD = alphaThreshold;
+				#endif
+				
+				#if USE_UV_SCALE_BIAS
+				
+				
+				
+				
+				#if defined (VFX_VARYING_UV)
+				o.VFX_VARYING_UV.xy = o.VFX_VARYING_UV.xy * uvScale + uvBias;
+				#endif
+				#endif
+				
+				#ifdef VFX_VARYING_ANGLEFADE
+				float2 angleFade = (float2)0;
+				{
+				    
+				    angleFade = float2(7501, -2500);
+				}
+				
+				o.VFX_VARYING_ANGLEFADE = angleFade;
+				#endif
+				
+				#ifdef VFX_VARYING_FADEFACTOR
+				float fadeFactor = (float)0;
+				{
+				    
+				    fadeFactor = (float)1;
+				}
+				
+				o.VFX_VARYING_FADEFACTOR = fadeFactor;
+				#endif
+				
+				#ifdef VFX_VARYING_DECALLAYER
+				uint decalLayerMask = (uint)0;
+				{
+				    
+				    decalLayerMask = (uint)4294967295;
+				}
+				
+				o.VFX_VARYING_DECALLAYER = decalLayerMask;
+				#endif
+				
+				#if defined(VFX_VARYING_POSWS)
+				o.VFX_VARYING_POSWS = TransformPositionVFXToWorld(vPos);
+				#endif
+				
+				#if VFX_USE_INSTANCING
+				    #ifdef UNITY_INSTANCING_ENABLED
+				    o.VFX_VARYINGS_INSTANCE_CURRENT_INDEX = unity_InstanceID;
+				    #endif
+				o.VFX_VARYINGS_INSTANCE_ACTIVE_INDEX = instanceActiveIndex;
+				#endif
+				
+			
+			
+				#if USE_UV_SCALE_BIAS && defined(VFX_VARYING_UV_SCALE) && defined(VFX_VARYING_UV_BIAS)
+				o.VFX_VARYING_UV_SCALE = uvScale;
+				o.VFX_VARYING_UV_BIAS = uvBias;
+				#endif
+			
+				#if USE_FLIPBOOK
+					float2 flipBookSize = (float2)0;
+					{
+					    
+					    flipBookSize = float2(3, 2);
+					}
+					
+					float2 invFlipBookSize = (float2)0;
+					{
+					    
+					    invFlipBookSize = float2(0.333333343, 0.5);
+					}
+					
+					#ifdef VFX_VARYING_TEXINDEX
+						o.VFX_VARYING_TEXINDEX = attributes.texIndex;
+					#endif
+					#ifdef VFX_VARYING_TEXINDEXBLEND
+						o.VFX_VARYING_TEXINDEXBLEND = attributes.texIndexBlend;
+					#endif
+			
+					#if defined(VFX_VARYING_FLIPBOOKSIZE)
+						o.VFX_VARYING_FLIPBOOKSIZE = flipBookSize;
+					#endif
+					#if defined(VFX_VARYING_INVFLIPBOOKSIZE)
+						o.VFX_VARYING_INVFLIPBOOKSIZE = invFlipBookSize;
+					#endif
+					#ifdef VFX_VARYING_TEXINDEX
+						#if USE_FLIPBOOK_MOTIONVECTORS && defined(VFX_VARYING_MOTIONVECTORSCALE)
+							
+							
+							#if USE_FLIPBOOK_ARRAY_LAYOUT
+								o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale;
+							#else
+								o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale * invFlipBookSize;
+							#endif
+						#endif
+					#endif
+				#endif
+			
+				#if VFX_PASSDEPTH == VFX_PASSDEPTH_SHADOW
+				VFXApplyShadowBias(o.VFX_VARYING_POSCS, vPosWS);
+				#endif
+				
+			
+				return o;
+			}
+			
+			float3 VFXCubeGetLocalNormal(VFX_VARYING_PS_INPUTS i)
+			{
+			#ifdef VFX_VARYING_OFFSETS
+				//float3 s = i.VFX_VARYING_OFFSETS > 0 ? 1.0f : -1.0f;
+				//return s * (step(1.0f,s * i.VFX_VARYING_OFFSETS + 1e-5));
+				return int3(i.VFX_VARYING_OFFSETS * 1.00001f); // cast uses round_z
+			#else
+				return 0.0f;
+			#endif
+			}
+			
+			float3 VFXCubeTransformNormalTS(float3 faceNormal,float3 normal)
+			{
+				float3x3 tbn = float3x3(faceNormal.zyx,faceNormal.xzy,faceNormal.xyz);
+				return mul(tbn,normal);
+			}
+			
+			float3 VFXCubeTransformNormalTS(VFX_VARYING_PS_INPUTS i,float3 normal,bool frontFace = true)
+			{
+			#if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+				float3x3 tbn;
+				float3 faceNormal = VFXCubeGetLocalNormal(i);
+				if (i.VFX_VARYING_FACEID == 0)
+					tbn = float3x3(-faceNormal.zxy,faceNormal.yzx * faceNormal.yzx,faceNormal.xyz);
+				else if (i.VFX_VARYING_FACEID == 1)
+					tbn = float3x3(faceNormal.yxz, faceNormal.xzy, float3(0, 1, 0));
+				else
+					tbn = float3x3(faceNormal.yzx, float3(0,1,0),faceNormal.xyz);
+			#ifdef USE_DOUBLE_SIDED
+				float multiplier = frontFace ? 1.0f : -1.0f;
+				tbn[0] *= multiplier;
+				tbn[2] *= multiplier;
+			#endif
+				return mul(tbn, normal);
+			#else
+				return normal;
+			#endif
+			}
+			
+			float3 VFXCubeTransformNormalWS(VFX_VARYING_PS_INPUTS i,float3 normal)
+			{
+			#if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+				float3x3 rot = float3x3(i.rotX,i.rotY,cross(i.rotX,i.rotY));
+				return mul(rot,normal);
+			#else
+				return normal;
+			#endif
+			}
+			
+			float2 VFXCubeGetUV(VFX_VARYING_PS_INPUTS i)
+			{
+			#if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+				float2 uv;
+				if (i.VFX_VARYING_FACEID == 0)
+					uv = i.VFX_VARYING_OFFSETS.xy * float2(-i.VFX_VARYING_OFFSETS.z,1);
+				else if (i.VFX_VARYING_FACEID == 1)
+					uv = i.VFX_VARYING_OFFSETS.xz * float2(i.VFX_VARYING_OFFSETS.y,1);
+				else
+					uv = i.VFX_VARYING_OFFSETS.zy * float2(i.VFX_VARYING_OFFSETS.x,1);
+				return uv * 0.5f + 0.5f;
+			#else
+				return 0.0f;
+			#endif
+			}
+			
+			#define VFX_PROCEDURAL_UV VFXCubeGetUV
+			#define VFX_SUPPORT_MAIN_TEXTURE_SAMPLING_IN_FRAGMENT_DEPTH 1
+			#ifndef VFX_SUPPORT_MAIN_TEXTURE_SAMPLING_IN_FRAGMENT_DEPTH
+			#define VFX_SUPPORT_MAIN_TEXTURE_SAMPLING_IN_FRAGMENT_DEPTH 0
+			#endif
+			
+			#ifdef VFX_SHADERGRAPH
+				#if (SHADERPASS == SHADERPASS_DEPTHNORMALSONLY)
+					#else
+					#endif
+			#endif
+			
+			#if VFX_PASSDEPTH == VFX_PASSDEPTH_SELECTION
+			int _ObjectId;
+			int _PassValue;
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_PICKING
+			float4 _SelectionID;
+			#endif
+			
+			#pragma fragment frag
+			void frag(ps_input i
+			#if VFX_PASSDEPTH == VFX_PASSDEPTH_MOTION_VECTOR
+			    #ifdef WRITE_MSAA_DEPTH
+			    // We need the depth color as SV_Target0 for alpha to coverage
+			    , out float4 outDepthColor : SV_Target0
+			    , out float4 outMotionVector : SV_Target1
+			    #else
+			    // When no MSAA, the motion vector is always the first buffer
+			    , out float4 outMotionVector : SV_Target0
+			    #endif
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_ACTUAL
+			    #if defined(WRITE_MSAA_DEPTH)
+				#if defined(WRITE_NORMAL_BUFFER)
+				#error Unexpected depth setup mssa + depth normal
+				#endif
+			    , out float4 outDepthColor : SV_Target0
+			    #elif defined(WRITE_NORMAL_BUFFER)
+				, out float4 outNormalBuffer : SV_Target0
+				#else
+			    , out float4 dummy : SV_Target0
+			    #endif
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_SELECTION || VFX_PASSDEPTH == VFX_PASSDEPTH_PICKING
+			    , out float4 outSelection : SV_Target0
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_SHADOW
+			    , out float4 dummy : SV_Target0
+			#endif
+			
+			#if VFX_WRITE_RENDERING_LAYERS
+			    , out uint outRenderingLayers : SV_Target1
+			#endif
+			)
+			{
+				UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+				VFXTransformPSInputs(i);
+				
+			    #ifdef VFX_SHADERGRAPH
+			        		#if (SHADERPASS == SHADERPASS_DEPTHNORMALSONLY)
+							#else
+							#endif
+			        float alpha = OUTSG.
+			    #else
+			        float alpha = VFXGetFragmentColor(i).a;
+					#if VFX_SUPPORT_MAIN_TEXTURE_SAMPLING_IN_FRAGMENT_DEPTH && USE_BASE_COLOR_MAP_ALPHA
+						#ifdef VFX_PROCEDURAL_UV
+							alpha *= VFXGetTextureColorWithProceduralUV(VFX_SAMPLER(mainTexture),i,VFX_PROCEDURAL_UV(i)).a;
+						#else
+							alpha *= VFXGetTextureColor(VFX_SAMPLER(mainTexture),i).a;
+						#endif
+					#endif
+			    #endif
+				VFXClipFragmentColor(alpha,i);
+			
+				#ifdef WRITE_MSAA_DEPTH
+					outDepthColor = i.VFX_VARYING_POSCS.z;
+					#if VFX_USE_ALPHA_TO_MASK
+						outDepthColor.a = alpha;
+					#endif
+				#endif
+			
+				#ifdef WRITE_NORMAL_BUFFER
+					#ifdef VFX_VARYING_NORMAL
+						VFXComputePixelOutputToNormalBuffer(i, normalWS, GetUVData(i), outNormalBuffer);
+					#else
+						//Fallback for point and lines, render normal as if those are face camera plane
+						VFXComputePixelOutputToNormalBuffer(i, VFXGetWorldToViewRotMatrix()[2], GetUVData(i), outNormalBuffer);
+					#endif
+				#endif
+			
+				#if VFX_PASSDEPTH == VFX_PASSDEPTH_MOTION_VECTOR
+					
+					//No w division with fast path of motion vectors
+					#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+					float2 velocity = i.VFX_VARYING_VELOCITY_CPOS - i.VFX_VARYING_VELOCITY_CPOS_PREVIOUS;
+					#else
+					float2 velocity = (i.VFX_VARYING_VELOCITY_CPOS.xy/i.VFX_VARYING_VELOCITY_CPOS.w) - (i.VFX_VARYING_VELOCITY_CPOS_PREVIOUS.xy/i.VFX_VARYING_VELOCITY_CPOS_PREVIOUS.w);
+					#endif
+					
+					#if UNITY_UV_STARTS_AT_TOP
+						velocity.y = -velocity.y;
+					#endif
+					float4 encodedMotionVector = 0.0f;
+					VFXEncodeMotionVector(velocity * 0.5f, encodedMotionVector);
+					
+					outMotionVector = encodedMotionVector;
+				#elif VFX_PASSDEPTH == VFX_PASSDEPTH_SELECTION
+					outSelection = float4(_ObjectId, _PassValue, 1.0, 1.0);
+				#elif VFX_PASSDEPTH == VFX_PASSDEPTH_PICKING
+					outSelection = _SelectionID;
+				#elif VFX_PASSDEPTH == VFX_PASSDEPTH_ACTUAL
+					#if !defined(WRITE_MSAA_DEPTH) && !defined(WRITE_NORMAL_BUFFER)
+					    dummy = float4(i.VFX_VARYING_POSCS.z, 0,0,0);
+					#endif
+				#elif VFX_PASSDEPTH == VFX_PASSDEPTH_SHADOW
+					dummy = (float4)0;
+				#else
+					#error VFX_PASSDEPTH undefined
+				#endif
+			
+			#if VFX_WRITE_RENDERING_LAYERS
+				outRenderingLayers = EncodeMeshRenderingLayer();
+			#endif
+			}
+			
+			
+			ENDHLSL
+		}
+		
+		Pass
+		{
+		    Name "Picking"
+			Tags { "LightMode"="Picking" }
+		
+			ZWrite On
+			Blend Off
+		
+			HLSLPROGRAM
+			#define VFX_PASSDEPTH VFX_PASSDEPTH_PICKING
+			#pragma target 4.5
+			
+			struct ps_input
+			{
+				float4 pos : SV_POSITION;
+				float3 offsets : TEXCOORD0;
+				#if USE_ALPHA_TEST || VFX_USE_ALPHA_CURRENT
+				// x: alpha
+				// y: alpha threshold
+				nointerpolation float2 builtInInterpolants : TEXCOORD1;
+				#endif
+				#if VFX_PASSDEPTH == VFX_PASSDEPTH_MOTION_VECTOR
+				VFX_DECLARE_MOTION_VECTORS_STORAGE(2,3)
+				#endif
+			
+				nointerpolation uint faceID : TEXCOORD4;
+			
+				UNITY_VERTEX_OUTPUT_STEREO
+			
+			    VFX_VERTEX_OUTPUT_INSTANCE_INDEX
+			
+			};
+			
+			#define VFX_VARYING_PS_INPUTS ps_input
+			#define VFX_VARYING_POSCS pos
+			#if USE_ALPHA_TEST || VFX_USE_ALPHA_CURRENT
+			#define VFX_VARYING_ALPHA builtInInterpolants.x
+			#define VFX_VARYING_ALPHATHRESHOLD builtInInterpolants.y
+			#endif
+			#define VFX_VARYING_OFFSETS offsets
+			#define VFX_VARYING_FACEID faceID
+			#if VFX_PASSDEPTH == VFX_PASSDEPTH_MOTION_VECTOR
+			#define VFX_VARYING_VELOCITY_CPOS VFX_DECLARE_MOTION_VECTORS_VARYING_NONJITTER
+			#define VFX_VARYING_VELOCITY_CPOS_PREVIOUS VFX_DECLARE_MOTION_VECTORS_VARYING_PREVIOUS
+			#endif
+			
+			#if VFX_PASSDEPTH == VFX_PASSDEPTH_MOTION_VECTOR
+			#define SHADERPASS SHADERPASS_MOTION_VECTORS
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_SHADOW
+			#define SHADERPASS SHADERPASS_SHADOWS
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_ACTUAL || VFX_PASSDEPTH == VFX_PASSDEPTH_SELECTION || VFX_PASSDEPTH == VFX_PASSDEPTH_PICKING
+			#if defined(WRITE_NORMAL_BUFFER)
+			#define SHADERPASS SHADERPASS_DEPTHNORMALSONLY
+			#else
+			#define SHADERPASS SHADERPASS_DEPTHONLY
+			#endif
+			
+			#endif
+			
+			
+			#if !(defined(VFX_VARYING_PS_INPUTS) && defined(VFX_VARYING_POSCS))
+			#error VFX_VARYING_PS_INPUTS, VFX_VARYING_POSCS must be defined.
+			#endif
+			
+			#include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
+			
+			void SetAttribute_545F0ED(inout float3 color, float3 _Color) /*channels:XYZ */
+			{
+			    color *= _Color;
+			}
+			void Orient_99871(inout float3 axisX, inout float3 axisY, inout float3 axisZ, float3 AxisZ, float3 AxisY) /*mode:Advanced axes:ZY faceRay:True */
+			{
+			    
+			    axisZ = normalize(AxisZ);
+			    axisX = normalize(cross(AxisY, AxisZ));
+			    axisY = cross(axisZ, axisX);
+			    
+			}
+			
+			
+			struct vs_input
+			{
+				VFX_DECLARE_INSTANCE_ID
+			};
+			
+			#pragma vertex vert
+			VFX_VARYING_PS_INPUTS vert(uint id : SV_VertexID, vs_input i)
+			{
+				VFX_VARYING_PS_INPUTS o = (VFX_VARYING_PS_INPUTS)0;
+			
+				UNITY_SETUP_INSTANCE_ID(i);
+				UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+			
+				uint index = (id >> 3) + VFX_GET_INSTANCE_ID(i) * 1024;
+			
+				uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
+				index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
+				
+				GraphValues graphValues;
+				
+				graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
+				graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+				
+			
+				struct ContextData
+				{
+				    uint maxParticleCount;
+				    uint systemSeed;
+				    uint initSpawnIndex;
+				};
+				ContextData contextData;
+				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+				contextData.maxParticleCount = rawContextData.x;
+				contextData.systemSeed = rawContextData.y;
+				contextData.initSpawnIndex = rawContextData.z;
+				
+				uint systemSeed = contextData.systemSeed;
+				uint nbMax = contextData.maxParticleCount;
+			
+				#if HAS_STRIPS && !VFX_HAS_INDIRECT_DRAW
+					// We render one particle less for each strip in this case
+					nbMax -= STRIP_COUNT;
+				#endif
+				
+				uint deadCount = 0;
+				#if USE_DEAD_LIST_COUNT
+				deadCount = deadList[instanceIndex];
+				#endif
+				#if VFX_USE_INSTANCING
+				if (index >= nbMax - deadCount)
+				#else
+				if (index >= asuint(nbMax) - deadCount)
+				#endif
+				{
+					CULL_VERTEX(o);
+				}
+				
+				VFXAttributes attributes = (VFXAttributes)0;
+				VFXSourceAttributes sourceAttributes = (VFXSourceAttributes)0;
+				
+				#if VFX_HAS_INDIRECT_DRAW
+				if (index >= indirectBuffer[instanceActiveIndex])
+				{
+					CULL_VERTEX(o);
+				}
+				index = indirectBuffer[VFXGetIndirectBufferIndex(index, instanceActiveIndex)];
+				#endif
+				
+				#if HAS_STRIPS_DATA
+				StripData stripData;
+				uint relativeIndexInStrip = 0;
+				uint primitiveID = 0;
+				#if HAS_STRIPS
+					primitiveID = id;
+				#endif
+				
+				if (!FindIndexInStrip(index, primitiveID, instanceIndex, relativeIndexInStrip, stripData))
+				{
+					CULL_VERTEX(o);
+				}
+				#endif
+				
+				attributes.scaleX = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x0)) << 2));
+				attributes.scaleY = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x1)) << 2));
+				attributes.scaleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x2)) << 2));
+				attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x3)) << 2));
+				attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0x400)) << 2));
+				attributes.position = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x600)) << 2));
+				attributes.direction = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x900)) << 2));
+				attributes.texIndex = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xC00)) << 2));
+				attributes.particleId = (attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xD00)) << 2));
+				attributes.alive = (bool)true;
+				attributes.pivotX = (float)0;
+				attributes.pivotY = (float)0;
+				attributes.pivotZ = (float)0;
+				attributes.axisX = float3(1, 0, 0);
+				attributes.axisY = float3(0, 1, 0);
+				attributes.axisZ = float3(0, 0, 1);
+				attributes.angleX = (float)0;
+				attributes.angleY = (float)0;
+				attributes.color = float3(1, 1, 1);
+				attributes.alpha = (float)1;
+				
+				#if !VFX_HAS_INDIRECT_DRAW && !HAS_STRIPS
+				if (!attributes.alive)
+				{
+					CULL_VERTEX(o);
+				}
+				#endif
+				
+				// Initialize built-in needed attributes
+				#if HAS_STRIPS_DATA
+				InitStripAttributes(index, attributes, stripData);
+				#endif
+				
+				{
+				    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
+				    float tmp_bb = FixedRand(tmp_ba);
+				    float tmp_bd = tmp_bb * (float)2.3499999;
+				    float tmp_be = (float)1.08000004 + tmp_bd;
+				    float tmp_bf = graphValues.uniform_n + tmp_be;
+				    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+				    float tmp_bj = tmp_bi[0];
+				    float tmp_bl = tmp_bj * (float)2.5;
+				    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
+				    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+				}
+				{
+				    float3 tmp_ba = attributes.direction * attributes.direction;
+				    float tmp_bb = tmp_ba[2];
+				    float tmp_bc = tmp_ba[1];
+				    float tmp_bd = tmp_bb + tmp_bc;
+				    float tmp_be = tmp_ba[0];
+				    float tmp_bf = tmp_bd + tmp_be;
+				    float tmp_bh = pow(tmp_bf, (float)0.5);
+				    float tmp_bi = (float)1 / tmp_bh;
+				    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
+				    float3 tmp_bk = attributes.direction * tmp_bj;
+				    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+				}
+				
+			
+				if (!attributes.alive)
+					return o;
+			
+				float3 offsets = (float3)0;
+				offsets.x = float(id & 1);
+				offsets.y = (id & 2) * 0.5f;
+				offsets.z = (id & 4) * 0.25f;
+				offsets -= 0.5f;
+			
+				float3 size3 = float3(attributes.size,attributes.size,attributes.size);
+				#if VFX_USE_SCALEX_CURRENT
+				size3.x *= attributes.scaleX;
+				#endif
+				#if VFX_USE_SCALEY_CURRENT
+				size3.y *= attributes.scaleY;
+				#endif
+				#if VFX_USE_SCALEZ_CURRENT
+				size3.z *= attributes.scaleZ;
+				#endif
+				
+			
+				float3x3 rot = GetEulerMatrix(radians(float3(attributes.angleX,attributes.angleY,attributes.angleZ)));
+				float4x4 elementToVFX = GetElementToVFXMatrix(
+					attributes.axisX,
+					attributes.axisY,
+					attributes.axisZ,
+					rot,
+					float3(attributes.pivotX,attributes.pivotY,attributes.pivotZ),
+					size3,
+					attributes.position);
+			
+				float3 inputVertexPosition = offsets;
+				float3 vPos = mul(elementToVFX,float4(inputVertexPosition,1.0f)).xyz;
+				float3 vPosWS = TransformPositionVFXToWorld(vPos);
+			
+			#ifdef VFX_VARYING_POSWS
+				o.VFX_VARYING_POSWS = vPosWS;
+			#endif
+			#ifdef VFX_VARYING_OFFSETS
+				o.VFX_VARYING_OFFSETS = offsets * 2.0f;
+			#endif
+			#ifdef VFX_VARYING_FACEID
+				o.VFX_VARYING_FACEID = (id & 7) % 5;
+			#endif
+			#if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+				rot = mul(transpose(float3x3(attributes.axisX,attributes.axisY,attributes.axisZ)),rot);
+			#ifdef VFX_LOCAL_SPACE
+				rot = mul((float3x3)VFXGetObjectToWorldMatrix(),rot);
+			#endif
+				o.VFX_VARYING_ROTX = rot[0];
+				o.VFX_VARYING_ROTY = rot[1];
+			#endif
+				o.VFX_VARYING_POSCS = VFXTransformPositionWorldToClip(vPosWS);
+			
+				#if VFX_FEATURE_MOTION_VECTORS && defined(VFX_VARYING_VELOCITY_CPOS_PREVIOUS) && defined(VFX_VARYING_VELOCITY_CPOS)
+				
+				#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = (float2)0.0f;
+				#else
+					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
+				#endif
+				
+				
+				
+				uint elementToVFXBaseIndex;
+				if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
+				{
+				float4 cPos = TransformPositionVFXToNonJitteredClip(vPos);
+				
+				#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = VFXGetPreviousClipPosition(elementToVFXBaseIndex, id).xy;
+					o.VFX_VARYING_VELOCITY_CPOS = cPos.xy / cPos.w;
+				#else
+					float4x4 previousElementToVFX = VFXGetPreviousElementToVFX(elementToVFXBaseIndex);
+					float3 oldvPos = mul(previousElementToVFX, float4(inputVertexPosition, 1.0f)).xyz;
+					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = TransformPositionVFXToPreviousClip(oldvPos);
+					o.VFX_VARYING_VELOCITY_CPOS = cPos;
+				#endif
+				
+				}
+				#endif
+				
+			
+				#if VFX_USE_COLOR_CURRENT && defined(VFX_VARYING_COLOR)
+				o.VFX_VARYING_COLOR = attributes.color;
+				#endif
+				#if VFX_USE_ALPHA_CURRENT && defined(VFX_VARYING_ALPHA)
+				o.VFX_VARYING_ALPHA = attributes.alpha;
+				#endif
+				
+				#ifdef VFX_VARYING_EXPOSUREWEIGHT
+				
+				
+				o.VFX_VARYING_EXPOSUREWEIGHT = exposureWeight;
+				#endif
+				
+				#if USE_SOFT_PARTICLE && defined(VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE)
+				
+				
+				o.VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE = invSoftParticlesFadeDistance;
+				#endif
+				
+				#if (USE_ALPHA_TEST || VFX_FEATURE_MOTION_VECTORS_FORWARD) && (!VFX_SHADERGRAPH || !HAS_SHADERGRAPH_PARAM_ALPHACLIPTHRESHOLD) && defined(VFX_VARYING_ALPHATHRESHOLD)
+				
+				
+				o.VFX_VARYING_ALPHATHRESHOLD = alphaThreshold;
+				#endif
+				
+				#if USE_UV_SCALE_BIAS
+				
+				
+				
+				
+				#if defined (VFX_VARYING_UV)
+				o.VFX_VARYING_UV.xy = o.VFX_VARYING_UV.xy * uvScale + uvBias;
+				#endif
+				#endif
+				
+				#ifdef VFX_VARYING_ANGLEFADE
+				float2 angleFade = (float2)0;
+				{
+				    
+				    angleFade = float2(7501, -2500);
+				}
+				
+				o.VFX_VARYING_ANGLEFADE = angleFade;
+				#endif
+				
+				#ifdef VFX_VARYING_FADEFACTOR
+				float fadeFactor = (float)0;
+				{
+				    
+				    fadeFactor = (float)1;
+				}
+				
+				o.VFX_VARYING_FADEFACTOR = fadeFactor;
+				#endif
+				
+				#ifdef VFX_VARYING_DECALLAYER
+				uint decalLayerMask = (uint)0;
+				{
+				    
+				    decalLayerMask = (uint)4294967295;
+				}
+				
+				o.VFX_VARYING_DECALLAYER = decalLayerMask;
+				#endif
+				
+				#if defined(VFX_VARYING_POSWS)
+				o.VFX_VARYING_POSWS = TransformPositionVFXToWorld(vPos);
+				#endif
+				
+				#if VFX_USE_INSTANCING
+				    #ifdef UNITY_INSTANCING_ENABLED
+				    o.VFX_VARYINGS_INSTANCE_CURRENT_INDEX = unity_InstanceID;
+				    #endif
+				o.VFX_VARYINGS_INSTANCE_ACTIVE_INDEX = instanceActiveIndex;
+				#endif
+				
+			
+			
+				#if USE_UV_SCALE_BIAS && defined(VFX_VARYING_UV_SCALE) && defined(VFX_VARYING_UV_BIAS)
+				o.VFX_VARYING_UV_SCALE = uvScale;
+				o.VFX_VARYING_UV_BIAS = uvBias;
+				#endif
+			
+				#if USE_FLIPBOOK
+					float2 flipBookSize = (float2)0;
+					{
+					    
+					    flipBookSize = float2(3, 2);
+					}
+					
+					float2 invFlipBookSize = (float2)0;
+					{
+					    
+					    invFlipBookSize = float2(0.333333343, 0.5);
+					}
+					
+					#ifdef VFX_VARYING_TEXINDEX
+						o.VFX_VARYING_TEXINDEX = attributes.texIndex;
+					#endif
+					#ifdef VFX_VARYING_TEXINDEXBLEND
+						o.VFX_VARYING_TEXINDEXBLEND = attributes.texIndexBlend;
+					#endif
+			
+					#if defined(VFX_VARYING_FLIPBOOKSIZE)
+						o.VFX_VARYING_FLIPBOOKSIZE = flipBookSize;
+					#endif
+					#if defined(VFX_VARYING_INVFLIPBOOKSIZE)
+						o.VFX_VARYING_INVFLIPBOOKSIZE = invFlipBookSize;
+					#endif
+					#ifdef VFX_VARYING_TEXINDEX
+						#if USE_FLIPBOOK_MOTIONVECTORS && defined(VFX_VARYING_MOTIONVECTORSCALE)
+							
+							
+							#if USE_FLIPBOOK_ARRAY_LAYOUT
+								o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale;
+							#else
+								o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale * invFlipBookSize;
+							#endif
+						#endif
+					#endif
+				#endif
+			
+				#if VFX_PASSDEPTH == VFX_PASSDEPTH_SHADOW
+				VFXApplyShadowBias(o.VFX_VARYING_POSCS, vPosWS);
+				#endif
+				
+			
+				return o;
+			}
+			
+			float3 VFXCubeGetLocalNormal(VFX_VARYING_PS_INPUTS i)
+			{
+			#ifdef VFX_VARYING_OFFSETS
+				//float3 s = i.VFX_VARYING_OFFSETS > 0 ? 1.0f : -1.0f;
+				//return s * (step(1.0f,s * i.VFX_VARYING_OFFSETS + 1e-5));
+				return int3(i.VFX_VARYING_OFFSETS * 1.00001f); // cast uses round_z
+			#else
+				return 0.0f;
+			#endif
+			}
+			
+			float3 VFXCubeTransformNormalTS(float3 faceNormal,float3 normal)
+			{
+				float3x3 tbn = float3x3(faceNormal.zyx,faceNormal.xzy,faceNormal.xyz);
+				return mul(tbn,normal);
+			}
+			
+			float3 VFXCubeTransformNormalTS(VFX_VARYING_PS_INPUTS i,float3 normal,bool frontFace = true)
+			{
+			#if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+				float3x3 tbn;
+				float3 faceNormal = VFXCubeGetLocalNormal(i);
+				if (i.VFX_VARYING_FACEID == 0)
+					tbn = float3x3(-faceNormal.zxy,faceNormal.yzx * faceNormal.yzx,faceNormal.xyz);
+				else if (i.VFX_VARYING_FACEID == 1)
+					tbn = float3x3(faceNormal.yxz, faceNormal.xzy, float3(0, 1, 0));
+				else
+					tbn = float3x3(faceNormal.yzx, float3(0,1,0),faceNormal.xyz);
+			#ifdef USE_DOUBLE_SIDED
+				float multiplier = frontFace ? 1.0f : -1.0f;
+				tbn[0] *= multiplier;
+				tbn[2] *= multiplier;
+			#endif
+				return mul(tbn, normal);
+			#else
+				return normal;
+			#endif
+			}
+			
+			float3 VFXCubeTransformNormalWS(VFX_VARYING_PS_INPUTS i,float3 normal)
+			{
+			#if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+				float3x3 rot = float3x3(i.rotX,i.rotY,cross(i.rotX,i.rotY));
+				return mul(rot,normal);
+			#else
+				return normal;
+			#endif
+			}
+			
+			float2 VFXCubeGetUV(VFX_VARYING_PS_INPUTS i)
+			{
+			#if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+				float2 uv;
+				if (i.VFX_VARYING_FACEID == 0)
+					uv = i.VFX_VARYING_OFFSETS.xy * float2(-i.VFX_VARYING_OFFSETS.z,1);
+				else if (i.VFX_VARYING_FACEID == 1)
+					uv = i.VFX_VARYING_OFFSETS.xz * float2(i.VFX_VARYING_OFFSETS.y,1);
+				else
+					uv = i.VFX_VARYING_OFFSETS.zy * float2(i.VFX_VARYING_OFFSETS.x,1);
+				return uv * 0.5f + 0.5f;
+			#else
+				return 0.0f;
+			#endif
+			}
+			
+			#define VFX_PROCEDURAL_UV VFXCubeGetUV
+			#define VFX_SUPPORT_MAIN_TEXTURE_SAMPLING_IN_FRAGMENT_DEPTH 1
+			#ifndef VFX_SUPPORT_MAIN_TEXTURE_SAMPLING_IN_FRAGMENT_DEPTH
+			#define VFX_SUPPORT_MAIN_TEXTURE_SAMPLING_IN_FRAGMENT_DEPTH 0
+			#endif
+			
+			#ifdef VFX_SHADERGRAPH
+				#if (SHADERPASS == SHADERPASS_DEPTHNORMALSONLY)
+					#else
+					#endif
+			#endif
+			
+			#if VFX_PASSDEPTH == VFX_PASSDEPTH_SELECTION
+			int _ObjectId;
+			int _PassValue;
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_PICKING
+			float4 _SelectionID;
+			#endif
+			
+			#pragma fragment frag
+			void frag(ps_input i
+			#if VFX_PASSDEPTH == VFX_PASSDEPTH_MOTION_VECTOR
+			    #ifdef WRITE_MSAA_DEPTH
+			    // We need the depth color as SV_Target0 for alpha to coverage
+			    , out float4 outDepthColor : SV_Target0
+			    , out float4 outMotionVector : SV_Target1
+			    #else
+			    // When no MSAA, the motion vector is always the first buffer
+			    , out float4 outMotionVector : SV_Target0
+			    #endif
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_ACTUAL
+			    #if defined(WRITE_MSAA_DEPTH)
+				#if defined(WRITE_NORMAL_BUFFER)
+				#error Unexpected depth setup mssa + depth normal
+				#endif
+			    , out float4 outDepthColor : SV_Target0
+			    #elif defined(WRITE_NORMAL_BUFFER)
+				, out float4 outNormalBuffer : SV_Target0
+				#else
+			    , out float4 dummy : SV_Target0
+			    #endif
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_SELECTION || VFX_PASSDEPTH == VFX_PASSDEPTH_PICKING
+			    , out float4 outSelection : SV_Target0
+			#elif VFX_PASSDEPTH == VFX_PASSDEPTH_SHADOW
+			    , out float4 dummy : SV_Target0
+			#endif
+			
+			#if VFX_WRITE_RENDERING_LAYERS
+			    , out uint outRenderingLayers : SV_Target1
+			#endif
+			)
+			{
+				UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+				VFXTransformPSInputs(i);
+				
+			    #ifdef VFX_SHADERGRAPH
+			        		#if (SHADERPASS == SHADERPASS_DEPTHNORMALSONLY)
+							#else
+							#endif
+			        float alpha = OUTSG.
+			    #else
+			        float alpha = VFXGetFragmentColor(i).a;
+					#if VFX_SUPPORT_MAIN_TEXTURE_SAMPLING_IN_FRAGMENT_DEPTH && USE_BASE_COLOR_MAP_ALPHA
+						#ifdef VFX_PROCEDURAL_UV
+							alpha *= VFXGetTextureColorWithProceduralUV(VFX_SAMPLER(mainTexture),i,VFX_PROCEDURAL_UV(i)).a;
+						#else
+							alpha *= VFXGetTextureColor(VFX_SAMPLER(mainTexture),i).a;
+						#endif
+					#endif
+			    #endif
+				VFXClipFragmentColor(alpha,i);
+			
+				#ifdef WRITE_MSAA_DEPTH
+					outDepthColor = i.VFX_VARYING_POSCS.z;
+					#if VFX_USE_ALPHA_TO_MASK
+						outDepthColor.a = alpha;
+					#endif
+				#endif
+			
+				#ifdef WRITE_NORMAL_BUFFER
+					#ifdef VFX_VARYING_NORMAL
+						VFXComputePixelOutputToNormalBuffer(i, normalWS, GetUVData(i), outNormalBuffer);
+					#else
+						//Fallback for point and lines, render normal as if those are face camera plane
+						VFXComputePixelOutputToNormalBuffer(i, VFXGetWorldToViewRotMatrix()[2], GetUVData(i), outNormalBuffer);
+					#endif
+				#endif
+			
+				#if VFX_PASSDEPTH == VFX_PASSDEPTH_MOTION_VECTOR
+					
+					//No w division with fast path of motion vectors
+					#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+					float2 velocity = i.VFX_VARYING_VELOCITY_CPOS - i.VFX_VARYING_VELOCITY_CPOS_PREVIOUS;
+					#else
+					float2 velocity = (i.VFX_VARYING_VELOCITY_CPOS.xy/i.VFX_VARYING_VELOCITY_CPOS.w) - (i.VFX_VARYING_VELOCITY_CPOS_PREVIOUS.xy/i.VFX_VARYING_VELOCITY_CPOS_PREVIOUS.w);
+					#endif
+					
+					#if UNITY_UV_STARTS_AT_TOP
+						velocity.y = -velocity.y;
+					#endif
+					float4 encodedMotionVector = 0.0f;
+					VFXEncodeMotionVector(velocity * 0.5f, encodedMotionVector);
+					
+					outMotionVector = encodedMotionVector;
+				#elif VFX_PASSDEPTH == VFX_PASSDEPTH_SELECTION
+					outSelection = float4(_ObjectId, _PassValue, 1.0, 1.0);
+				#elif VFX_PASSDEPTH == VFX_PASSDEPTH_PICKING
+					outSelection = _SelectionID;
+				#elif VFX_PASSDEPTH == VFX_PASSDEPTH_ACTUAL
+					#if !defined(WRITE_MSAA_DEPTH) && !defined(WRITE_NORMAL_BUFFER)
+					    dummy = float4(i.VFX_VARYING_POSCS.z, 0,0,0);
+					#endif
+				#elif VFX_PASSDEPTH == VFX_PASSDEPTH_SHADOW
+					dummy = (float4)0;
+				#else
+					#error VFX_PASSDEPTH undefined
+				#endif
+			
+			#if VFX_WRITE_RENDERING_LAYERS
+				outRenderingLayers = EncodeMeshRenderingLayer();
+			#endif
+			}
+			
+			
+			ENDHLSL
+		}
+		
+		Pass
+		{
+		    Name "DBufferProjectorVFX"
+		    Tags
+		    {
+		        "LightMode" = "DBufferProjectorVFX"
+		    }
+		
+		    // Render State
+		    Cull Front
+		    Blend 0 SrcAlpha OneMinusSrcAlpha, Zero OneMinusSrcAlpha
+		    Blend 1 SrcAlpha OneMinusSrcAlpha, Zero OneMinusSrcAlpha
+		    Blend 2 SrcAlpha OneMinusSrcAlpha, Zero OneMinusSrcAlpha
+		    ZTest Greater
+		    ZWrite Off
+		
+		    ColorMask RBGA
+		    ColorMask 0 1
+		    ColorMask 0 2
+		
+		    HLSLPROGRAM
+		
+		    // Pragmas
+		    #pragma target 4.5
+		    #pragma exclude_renderers gles3 glcore
+		    #pragma editor_sync_compilation
+		
+		    // Keywords
+		    #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
+		    #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
+		    #pragma multi_compile _ _DECAL_LAYERS
+		
+		    
+		    #define URP_NEEDS_UVS (URP_USE_BASE_COLOR_MAP || URP_USE_MASK_MAP || USE_NORMAL_MAP || URP_USE_EMISSIVE_MAP)
+		    #define URP_USE_EMISSIVE (URP_USE_EMISSIVE_MAP || URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR)
+		    
+		    
+		    
+		    
+		    #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/NormalSurfaceGradient.hlsl"
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DecalInput.hlsl"
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DBuffer.hlsl"
+		    #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRendering.hlsl"
+		
+		    struct ps_input
+		    {
+		        float4 pos : SV_POSITION;
+		        
+		        #if (VFX_NEEDS_COLOR_INTERPOLATOR && URP_USE_BASE_COLOR) || URP_USE_ADDITIONAL_BASE_COLOR
+		        VFX_OPTIONAL_INTERPOLATION float4 color : COLOR0;
+		        #endif
+		        #if URP_USE_EMISSIVE
+		        VFX_OPTIONAL_INTERPOLATION float4 emissiveColor : COLOR2;
+		        #endif
+		        
+		        // x: metallic
+		        // y: AO
+		        // z: smoothness
+		        // w: emissive scale
+		        VFX_OPTIONAL_INTERPOLATION float4 materialProperties : TEXCOORD0;
+		        #if USE_FLIPBOOK
+		        #if USE_FLIPBOOK_ARRAY_LAYOUT
+		        	nointerpolation float flipBookSize : TEXCOORD1;
+		        #else
+		        	nointerpolation float4 flipBookSize : TEXCOORD1;
+		        #endif
+		        #if USE_FLIPBOOK_MOTIONVECTORS
+		        // x: motion vectors scale X
+		        // y: motion vectors scale Y
+		        // z: texIndex
+		        // w: texIndexBlend
+		        nointerpolation float4 builtInInterpolants : TEXCOORD2;
+		        #else
+		        // x: texIndex
+		        // y: texIndexBlend
+		        nointerpolation float2 texIndices : TEXCOORD2;
+		        #endif
+		        #endif
+		        
+		        #if USE_UV_SCALE_BIAS
+		        nointerpolation float4 scaleBias : TEXCOORD1;
+		        #endif
+		        
+		        float3 posWS : TEXCOORD3;
+		        #if USE_ALPHA_TEST
+		        // x: fade factor
+		        // y: angle fade start
+		        // z: angle fade end
+		        // w: alpha threshold
+		        nointerpolation float4 fadeParameters : TEXCOORD4;
+		        #else
+		        // x: fade factor
+		        // y: angle fade start
+		        // z: angle fade end
+		        nointerpolation float3 fadeParameters : TEXCOORD4;
+		        #endif
+		        
+		        nointerpolation float4 worldToDecal[3] : TEXCOORD5;
+		        
+		        #if USE_NORMAL_MAP
+		        VFX_OPTIONAL_INTERPOLATION float normalAlpha : TEXCOORD8;
+		        #endif
+		        
+		        VFX_VERTEX_OUTPUT_INSTANCE_INDEX
+		        
+		        UNITY_VERTEX_OUTPUT_STEREO
+		    };
+		
+		    #if (VFX_NEEDS_COLOR_INTERPOLATOR && URP_USE_BASE_COLOR) || URP_USE_ADDITIONAL_BASE_COLOR
+		    #define VFX_VARYING_COLOR color.rgb
+		    #define VFX_VARYING_ALPHA color.a
+		    #endif
+		    
+		    
+		    #if AFFECT_METALLIC
+		    #define VFX_VARYING_METALLIC materialProperties.x
+		    #endif
+		    
+		    #if AFFECT_AMBIENT_OCCLUSION
+		    #define VFX_VARYING_AMBIENT_OCCLUSION materialProperties.y
+		    #endif
+		    
+		    #if AFFECT_SMOOTHNESS
+		    #define VFX_VARYING_SMOOTHNESS materialProperties.z
+		    #endif
+		    
+		    #if URP_USE_EMISSIVE_MAP
+		    #define VFX_VARYING_EMISSIVESCALE materialProperties.w
+		    #endif
+		    
+		    #if URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR
+		    #define VFX_VARYING_EMISSIVE emissiveColor.rgb
+		    #endif
+		    
+		    #if USE_EXPOSURE_WEIGHT
+		    #define VFX_VARYING_EXPOSUREWEIGHT emissiveColor.a
+		    #endif
+		    
+		    
+		    #if USE_FLIPBOOK
+		    #if USE_FLIPBOOK_ARRAY_LAYOUT
+		    	#define VFX_VARYING_FLIPBOOKSIZE flipBookSize
+		    #else
+		    	#define VFX_VARYING_FLIPBOOKSIZE flipBookSize.xy
+		    	#define VFX_VARYING_INVFLIPBOOKSIZE flipBookSize.zw
+		    #endif
+		    #if USE_FLIPBOOK_MOTIONVECTORS
+		    #define VFX_VARYING_MOTIONVECTORSCALE builtInInterpolants.xy
+		    #define VFX_VARYING_TEXINDEX builtInInterpolants.z
+		    #define VFX_VARYING_TEXINDEXBLEND builtInInterpolants.w
+		    #else
+		    #define VFX_VARYING_TEXINDEX texIndices.x
+		    #if USE_FLIPBOOK_INTERPOLATION
+		    #define VFX_VARYING_TEXINDEXBLEND texIndices.y
+		    #endif
+		    #endif
+		    #endif
+		    
+		    #if USE_UV_SCALE_BIAS
+		    #define VFX_VARYING_UV_SCALE scaleBias.xy
+		    #define VFX_VARYING_UV_BIAS scaleBias.zw
+		    #endif
+		    
+		    #if USE_NORMAL_MAP
+		    #define VFX_VARYING_NORMALALPHA normalAlpha
+		    #endif
+		    
+		    #define VFX_VARYING_PS_INPUTS ps_input
+		    #define VFX_VARYING_POSCS pos
+		    #define VFX_VARYING_POSWS posWS
+		    #define VFX_VARYING_FADEFACTOR fadeParameters.x
+		    #if DECAL_ANGLE_FADE
+		    #define VFX_VARYING_ANGLEFADE fadeParameters.yz
+		    #endif
+		    #if USE_ALPHA_TEST
+		    #define VFX_VARYING_ALPHATHRESHOLD fadeParameters.w
+		    #endif
+		    
+		    
+		
+		    
+		    #if !(defined(VFX_VARYING_PS_INPUTS) && defined(VFX_VARYING_POSCS))
+		    #error VFX_VARYING_PS_INPUTS, VFX_VARYING_POSCS must be defined.
+		    #endif
+		    
+		    #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
+		    
+		    void SetAttribute_545F0ED(inout float3 color, float3 _Color) /*channels:XYZ */
+		    {
+        [HideInInspector] _OmniRadialVfxPatched("_OmniRadialVfxPatched", Float) = 1
+        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = -1
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
+
+		        color *= _Color;
+		    }
+		    void Orient_99871(inout float3 axisX, inout float3 axisY, inout float3 axisZ, float3 AxisZ, float3 AxisY) /*mode:Advanced axes:ZY faceRay:True */
+		    {
+		        
+		        axisZ = normalize(AxisZ);
+		        axisX = normalize(cross(AxisY, AxisZ));
+		        axisY = cross(axisZ, axisX);
+		        
+		    }
+		    
+		    
+		    struct vs_input
+		    {
+		    	VFX_DECLARE_INSTANCE_ID
+		    };
+		    
+		    #pragma vertex vert
+		    VFX_VARYING_PS_INPUTS vert(uint id : SV_VertexID, vs_input i)
+		    {
+		    	VFX_VARYING_PS_INPUTS o = (VFX_VARYING_PS_INPUTS)0;
+		    
+		    	UNITY_SETUP_INSTANCE_ID(i);
+		    	UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+		    
+		    	uint index = (id >> 3) + VFX_GET_INSTANCE_ID(i) * 1024;
+		    
+		    	uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
+		    	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
+		    	
+		    	GraphValues graphValues;
+		    	
+		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
+		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+		    	
+		    
+		    	struct ContextData
+		    	{
+		    	    uint maxParticleCount;
+		    	    uint systemSeed;
+		    	    uint initSpawnIndex;
+		    	};
+		    	ContextData contextData;
+		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+		    	contextData.maxParticleCount = rawContextData.x;
+		    	contextData.systemSeed = rawContextData.y;
+		    	contextData.initSpawnIndex = rawContextData.z;
+		    	
+		    	uint systemSeed = contextData.systemSeed;
+		    	uint nbMax = contextData.maxParticleCount;
+		    
+		    	#if HAS_STRIPS && !VFX_HAS_INDIRECT_DRAW
+		    		// We render one particle less for each strip in this case
+		    		nbMax -= STRIP_COUNT;
+		    	#endif
+		    	
+		    	uint deadCount = 0;
+		    	#if USE_DEAD_LIST_COUNT
+		    	deadCount = deadList[instanceIndex];
+		    	#endif
+		    	#if VFX_USE_INSTANCING
+		    	if (index >= nbMax - deadCount)
+		    	#else
+		    	if (index >= asuint(nbMax) - deadCount)
+		    	#endif
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	
+		    	VFXAttributes attributes = (VFXAttributes)0;
+		    	VFXSourceAttributes sourceAttributes = (VFXSourceAttributes)0;
+		    	
+		    	#if VFX_HAS_INDIRECT_DRAW
+		    	if (index >= indirectBuffer[instanceActiveIndex])
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	index = indirectBuffer[VFXGetIndirectBufferIndex(index, instanceActiveIndex)];
+		    	#endif
+		    	
+		    	#if HAS_STRIPS_DATA
+		    	StripData stripData;
+		    	uint relativeIndexInStrip = 0;
+		    	uint primitiveID = 0;
+		    	#if HAS_STRIPS
+		    		primitiveID = id;
+		    	#endif
+		    	
+		    	if (!FindIndexInStrip(index, primitiveID, instanceIndex, relativeIndexInStrip, stripData))
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	#endif
+		    	
+		    	attributes.scaleX = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x0)) << 2));
+		    	attributes.scaleY = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x1)) << 2));
+		    	attributes.scaleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x2)) << 2));
+		    	attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x3)) << 2));
+		    	attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0x400)) << 2));
+		    	attributes.position = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x600)) << 2));
+		    	attributes.direction = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x900)) << 2));
+		    	attributes.texIndex = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xC00)) << 2));
+		    	attributes.particleId = (attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xD00)) << 2));
+		    	attributes.alive = (bool)true;
+		    	attributes.pivotX = (float)0;
+		    	attributes.pivotY = (float)0;
+		    	attributes.pivotZ = (float)0;
+		    	attributes.axisX = float3(1, 0, 0);
+		    	attributes.axisY = float3(0, 1, 0);
+		    	attributes.axisZ = float3(0, 0, 1);
+		    	attributes.angleX = (float)0;
+		    	attributes.angleY = (float)0;
+		    	attributes.color = float3(1, 1, 1);
+		    	attributes.alpha = (float)1;
+		    	
+		    	#if !VFX_HAS_INDIRECT_DRAW && !HAS_STRIPS
+		    	if (!attributes.alive)
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	#endif
+		    	
+		    	// Initialize built-in needed attributes
+		    	#if HAS_STRIPS_DATA
+		    	InitStripAttributes(index, attributes, stripData);
+		    	#endif
+		    	
+		    	{
+		    	    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
+		    	    float tmp_bb = FixedRand(tmp_ba);
+		    	    float tmp_bd = tmp_bb * (float)2.3499999;
+		    	    float tmp_be = (float)1.08000004 + tmp_bd;
+		    	    float tmp_bf = graphValues.uniform_n + tmp_be;
+		    	    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+		    	    float tmp_bj = tmp_bi[0];
+		    	    float tmp_bl = tmp_bj * (float)2.5;
+		    	    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
+		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+		    	}
+		    	{
+		    	    float3 tmp_ba = attributes.direction * attributes.direction;
+		    	    float tmp_bb = tmp_ba[2];
+		    	    float tmp_bc = tmp_ba[1];
+		    	    float tmp_bd = tmp_bb + tmp_bc;
+		    	    float tmp_be = tmp_ba[0];
+		    	    float tmp_bf = tmp_bd + tmp_be;
+		    	    float tmp_bh = pow(tmp_bf, (float)0.5);
+		    	    float tmp_bi = (float)1 / tmp_bh;
+		    	    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
+		    	    float3 tmp_bk = attributes.direction * tmp_bj;
+		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+		    	}
+		    	
+		    
+		    	if (!attributes.alive)
+		    		return o;
+		    
+		    	float3 offsets = (float3)0;
+		    	offsets.x = float(id & 1);
+		    	offsets.y = (id & 2) * 0.5f;
+		    	offsets.z = (id & 4) * 0.25f;
+		    	offsets -= 0.5f;
+		    
+		    	float3 size3 = float3(attributes.size,attributes.size,attributes.size);
+		    	#if VFX_USE_SCALEX_CURRENT
+		    	size3.x *= attributes.scaleX;
+		    	#endif
+		    	#if VFX_USE_SCALEY_CURRENT
+		    	size3.y *= attributes.scaleY;
+		    	#endif
+		    	#if VFX_USE_SCALEZ_CURRENT
+		    	size3.z *= attributes.scaleZ;
+		    	#endif
+		    	
+		    
+		    	float3x3 rot = GetEulerMatrix(radians(float3(attributes.angleX,attributes.angleY,attributes.angleZ)));
+		    	float4x4 elementToVFX = GetElementToVFXMatrix(
+		    		attributes.axisX,
+		    		attributes.axisY,
+		    		attributes.axisZ,
+		    		rot,
+		    		float3(attributes.pivotX,attributes.pivotY,attributes.pivotZ),
+		    		size3,
+		    		attributes.position);
+		    
+		    	float3 inputVertexPosition = offsets;
+		    	float3 vPos = mul(elementToVFX,float4(inputVertexPosition,1.0f)).xyz;
+		    	float3 vPosWS = TransformPositionVFXToWorld(vPos);
+		    
+		    #ifdef VFX_VARYING_POSWS
+		    	o.VFX_VARYING_POSWS = vPosWS;
+		    #endif
+		    #ifdef VFX_VARYING_OFFSETS
+		    	o.VFX_VARYING_OFFSETS = offsets * 2.0f;
+		    #endif
+		    #ifdef VFX_VARYING_FACEID
+		    	o.VFX_VARYING_FACEID = (id & 7) % 5;
+		    #endif
+		    #if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+		    	rot = mul(transpose(float3x3(attributes.axisX,attributes.axisY,attributes.axisZ)),rot);
+		    #ifdef VFX_LOCAL_SPACE
+		    	rot = mul((float3x3)VFXGetObjectToWorldMatrix(),rot);
+		    #endif
+		    	o.VFX_VARYING_ROTX = rot[0];
+		    	o.VFX_VARYING_ROTY = rot[1];
+		    #endif
+		    	o.VFX_VARYING_POSCS = VFXTransformPositionWorldToClip(vPosWS);
+		    
+		    	#if VFX_FEATURE_MOTION_VECTORS && defined(VFX_VARYING_VELOCITY_CPOS_PREVIOUS) && defined(VFX_VARYING_VELOCITY_CPOS)
+		    	
+		    	#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = (float2)0.0f;
+		    	#else
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
+		    	#endif
+		    	
+		    	
+		    	
+		    	uint elementToVFXBaseIndex;
+		    	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
+		    	{
+		    	float4 cPos = TransformPositionVFXToNonJitteredClip(vPos);
+		    	
+		    	#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = VFXGetPreviousClipPosition(elementToVFXBaseIndex, id).xy;
+		    		o.VFX_VARYING_VELOCITY_CPOS = cPos.xy / cPos.w;
+		    	#else
+		    		float4x4 previousElementToVFX = VFXGetPreviousElementToVFX(elementToVFXBaseIndex);
+		    		float3 oldvPos = mul(previousElementToVFX, float4(inputVertexPosition, 1.0f)).xyz;
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = TransformPositionVFXToPreviousClip(oldvPos);
+		    		o.VFX_VARYING_VELOCITY_CPOS = cPos;
+		    	#endif
+		    	
+		    	}
+		    	#endif
+		    	
+		    
+		    	#if VFX_USE_COLOR_CURRENT && defined(VFX_VARYING_COLOR)
+		    	o.VFX_VARYING_COLOR = attributes.color;
+		    	#endif
+		    	#if VFX_USE_ALPHA_CURRENT && defined(VFX_VARYING_ALPHA)
+		    	o.VFX_VARYING_ALPHA = attributes.alpha;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_EXPOSUREWEIGHT
+		    	
+		    	
+		    	o.VFX_VARYING_EXPOSUREWEIGHT = exposureWeight;
+		    	#endif
+		    	
+		    	#if USE_SOFT_PARTICLE && defined(VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE)
+		    	
+		    	
+		    	o.VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE = invSoftParticlesFadeDistance;
+		    	#endif
+		    	
+		    	#if (USE_ALPHA_TEST || VFX_FEATURE_MOTION_VECTORS_FORWARD) && (!VFX_SHADERGRAPH || !HAS_SHADERGRAPH_PARAM_ALPHACLIPTHRESHOLD) && defined(VFX_VARYING_ALPHATHRESHOLD)
+		    	
+		    	
+		    	o.VFX_VARYING_ALPHATHRESHOLD = alphaThreshold;
+		    	#endif
+		    	
+		    	#if USE_UV_SCALE_BIAS
+		    	
+		    	
+		    	
+		    	
+		    	#if defined (VFX_VARYING_UV)
+		    	o.VFX_VARYING_UV.xy = o.VFX_VARYING_UV.xy * uvScale + uvBias;
+		    	#endif
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_ANGLEFADE
+		    	float2 angleFade = (float2)0;
+		    	{
+		    	    
+		    	    angleFade = float2(7501, -2500);
+		    	}
+		    	
+		    	o.VFX_VARYING_ANGLEFADE = angleFade;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_FADEFACTOR
+		    	float fadeFactor = (float)0;
+		    	{
+		    	    
+		    	    fadeFactor = (float)1;
+		    	}
+		    	
+		    	o.VFX_VARYING_FADEFACTOR = fadeFactor;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_DECALLAYER
+		    	uint decalLayerMask = (uint)0;
+		    	{
+		    	    
+		    	    decalLayerMask = (uint)4294967295;
+		    	}
+		    	
+		    	o.VFX_VARYING_DECALLAYER = decalLayerMask;
+		    	#endif
+		    	
+		    	#if defined(VFX_VARYING_POSWS)
+		    	o.VFX_VARYING_POSWS = TransformPositionVFXToWorld(vPos);
+		    	#endif
+		    	
+		    	#if VFX_USE_INSTANCING
+		    	    #ifdef UNITY_INSTANCING_ENABLED
+		    	    o.VFX_VARYINGS_INSTANCE_CURRENT_INDEX = unity_InstanceID;
+		    	    #endif
+		    	o.VFX_VARYINGS_INSTANCE_ACTIVE_INDEX = instanceActiveIndex;
+		    	#endif
+		    	
+		    
+		    
+		    	#if USE_UV_SCALE_BIAS && defined(VFX_VARYING_UV_SCALE) && defined(VFX_VARYING_UV_BIAS)
+		    	o.VFX_VARYING_UV_SCALE = uvScale;
+		    	o.VFX_VARYING_UV_BIAS = uvBias;
+		    	#endif
+		    
+		    	#if USE_FLIPBOOK
+		    		float2 flipBookSize = (float2)0;
+		    		{
+		    		    
+		    		    flipBookSize = float2(3, 2);
+		    		}
+		    		
+		    		float2 invFlipBookSize = (float2)0;
+		    		{
+		    		    
+		    		    invFlipBookSize = float2(0.333333343, 0.5);
+		    		}
+		    		
+		    		#ifdef VFX_VARYING_TEXINDEX
+		    			o.VFX_VARYING_TEXINDEX = attributes.texIndex;
+		    		#endif
+		    		#ifdef VFX_VARYING_TEXINDEXBLEND
+		    			o.VFX_VARYING_TEXINDEXBLEND = attributes.texIndexBlend;
+		    		#endif
+		    
+		    		#if defined(VFX_VARYING_FLIPBOOKSIZE)
+		    			o.VFX_VARYING_FLIPBOOKSIZE = flipBookSize;
+		    		#endif
+		    		#if defined(VFX_VARYING_INVFLIPBOOKSIZE)
+		    			o.VFX_VARYING_INVFLIPBOOKSIZE = invFlipBookSize;
+		    		#endif
+		    		#ifdef VFX_VARYING_TEXINDEX
+		    			#if USE_FLIPBOOK_MOTIONVECTORS && defined(VFX_VARYING_MOTIONVECTORSCALE)
+		    				
+		    				
+		    				#if USE_FLIPBOOK_ARRAY_LAYOUT
+		    					o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale;
+		    				#else
+		    					o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale * invFlipBookSize;
+		    				#endif
+		    			#endif
+		    		#endif
+		    	#endif
+		    
+		    	    #ifndef VFX_SHADERGRAPH
+		    	    
+		    	    #ifdef VFX_VARYING_SMOOTHNESS
+		    	    
+		    	    
+		    	    o.VFX_VARYING_SMOOTHNESS = smoothness;
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_METALLIC
+		    	    
+		    	    
+		    	    o.VFX_VARYING_METALLIC = metallic;
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_AMBIENT_OCCLUSION
+		    	    
+		    	    
+		    	    o.VFX_VARYING_AMBIENT_OCCLUSION = ambientOcclusion;
+		    	    #endif
+		    	    
+		    	    #if URP_USE_EMISSIVE_MAP
+		    	    #ifdef VFX_VARYING_EMISSIVESCALE
+		    	    float emissiveScale = (float)0;
+		    	    {
+		    	        
+		    	        emissiveScale = (float)1;
+		    	    }
+		    	    
+		    	    o.VFX_VARYING_EMISSIVESCALE = emissiveScale;
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_EMISSIVE
+		    	    #if URP_USE_EMISSIVE_COLOR
+		    	    o.VFX_VARYING_EMISSIVE = attributes.color;
+		    	    #elif URP_USE_ADDITIONAL_EMISSIVE_COLOR
+		    	    float4 emissiveColor = (float4)0;
+		    	    {
+		    	        float tmp_z = attributes.color[0];
+		    	        float tmp_ba = attributes.color[1];
+		    	        float tmp_bb = attributes.color[2];
+		    	        float4 tmp_bd = float4(tmp_z, tmp_ba, tmp_bb, (float)1);
+		    	        
+		    	        emissiveColor = tmp_bd;
+		    	    }
+		    	    
+		    	    o.VFX_VARYING_EMISSIVE = emissiveColor.rgb;
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    #if URP_USE_ADDITIONAL_BASE_COLOR
+		    	    #ifdef VFX_VARYING_COLOR
+		    	    
+		    	    
+		    	    o.VFX_VARYING_COLOR = baseColor;
+		    	    #endif
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    float4x4 worldToDecal = GetVFXToElementMatrix(
+		    	    		attributes.axisX,
+		    	    		attributes.axisY,
+		    	    		attributes.axisZ,
+		    	    		float3(attributes.angleX,attributes.angleY,attributes.angleZ),
+		    	    		float3(attributes.pivotX,attributes.pivotY,attributes.pivotZ),
+		    	    		size3,
+		    	    		attributes.position);
+		    	    
+		    	    #if VFX_LOCAL_SPACE
+		    	    worldToDecal = mul(worldToDecal, VFXGetWorldToObjectMatrix());
+		    	    #endif
+		    	    
+		    	    for (int k = 0; k < 3; k++)
+		    	    {
+		    	        o.worldToDecal[k] = worldToDecal[k];
+		    	    }
+		    	    
+		    	    #ifdef VFX_VARYING_NORMALALPHA
+		    	    
+		    	    
+		    	    o.VFX_VARYING_NORMALALPHA = normalAlpha;
+		    	    #endif
+		    	    
+		    	    
+		    
+		    	return o;
+		    }
+		    
+		    float3 VFXCubeGetLocalNormal(VFX_VARYING_PS_INPUTS i)
+		    {
+		    #ifdef VFX_VARYING_OFFSETS
+		    	//float3 s = i.VFX_VARYING_OFFSETS > 0 ? 1.0f : -1.0f;
+		    	//return s * (step(1.0f,s * i.VFX_VARYING_OFFSETS + 1e-5));
+		    	return int3(i.VFX_VARYING_OFFSETS * 1.00001f); // cast uses round_z
+		    #else
+		    	return 0.0f;
+		    #endif
+		    }
+		    
+		    float3 VFXCubeTransformNormalTS(float3 faceNormal,float3 normal)
+		    {
+		    	float3x3 tbn = float3x3(faceNormal.zyx,faceNormal.xzy,faceNormal.xyz);
+		    	return mul(tbn,normal);
+		    }
+		    
+		    float3 VFXCubeTransformNormalTS(VFX_VARYING_PS_INPUTS i,float3 normal,bool frontFace = true)
+		    {
+		    #if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+		    	float3x3 tbn;
+		    	float3 faceNormal = VFXCubeGetLocalNormal(i);
+		    	if (i.VFX_VARYING_FACEID == 0)
+		    		tbn = float3x3(-faceNormal.zxy,faceNormal.yzx * faceNormal.yzx,faceNormal.xyz);
+		    	else if (i.VFX_VARYING_FACEID == 1)
+		    		tbn = float3x3(faceNormal.yxz, faceNormal.xzy, float3(0, 1, 0));
+		    	else
+		    		tbn = float3x3(faceNormal.yzx, float3(0,1,0),faceNormal.xyz);
+		    #ifdef USE_DOUBLE_SIDED
+		    	float multiplier = frontFace ? 1.0f : -1.0f;
+		    	tbn[0] *= multiplier;
+		    	tbn[2] *= multiplier;
+		    #endif
+		    	return mul(tbn, normal);
+		    #else
+		    	return normal;
+		    #endif
+		    }
+		    
+		    float3 VFXCubeTransformNormalWS(VFX_VARYING_PS_INPUTS i,float3 normal)
+		    {
+		    #if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+		    	float3x3 rot = float3x3(i.rotX,i.rotY,cross(i.rotX,i.rotY));
+		    	return mul(rot,normal);
+		    #else
+		    	return normal;
+		    #endif
+		    }
+		    
+		    float2 VFXCubeGetUV(VFX_VARYING_PS_INPUTS i)
+		    {
+		    #if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+		    	float2 uv;
+		    	if (i.VFX_VARYING_FACEID == 0)
+		    		uv = i.VFX_VARYING_OFFSETS.xy * float2(-i.VFX_VARYING_OFFSETS.z,1);
+		    	else if (i.VFX_VARYING_FACEID == 1)
+		    		uv = i.VFX_VARYING_OFFSETS.xz * float2(i.VFX_VARYING_OFFSETS.y,1);
+		    	else
+		    		uv = i.VFX_VARYING_OFFSETS.zy * float2(i.VFX_VARYING_OFFSETS.x,1);
+		    	return uv * 0.5f + 0.5f;
+		    #else
+		    	return 0.0f;
+		    #endif
+		    }
+		    
+		    #define SHADERPASS SHADERPASS_DBUFFER_PROJECTOR
+		    #if defined(DECAL_ANGLE_FADE)
+		    #define DECAL_LOAD_NORMAL
+		    #endif
+		
+		    #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXLit.hlsl"
+		    #if !defined(SHADERPASS)
+		    #error SHADERPASS_is_not_define
+		    #endif
+		    
+		    #ifdef _DECAL_LAYERS
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareRenderingLayerTexture.hlsl"
+		    #endif
+		    
+		    #if defined(DECAL_LOAD_NORMAL)
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
+		    #endif
+		    
+		    #if defined(DECAL_PROJECTOR) || defined(DECAL_RECONSTRUCT_NORMAL)
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+		    #endif
+		    
+		    void GetSurfaceDataFromSurfaceDecalData(DecalSurfaceData decalSurfaceData, inout SurfaceData surfaceData)
+		    {
+		        surfaceData.albedo = decalSurfaceData.baseColor.rgb;
+		        surfaceData.metallic = saturate(decalSurfaceData.metallic);
+		        surfaceData.specular = 0;
+		        surfaceData.smoothness = saturate(decalSurfaceData.smoothness);
+		        surfaceData.occlusion = decalSurfaceData.occlusion;
+		        surfaceData.emission = decalSurfaceData.emissive;
+		        surfaceData.alpha = saturate(decalSurfaceData.baseColor.w);
+		        surfaceData.clearCoatMask = 0;
+		        surfaceData.clearCoatSmoothness = 1;
+		    }
+		    
+		    void VFXGetSurfaceDecalData(out DecalSurfaceData surfaceData, out PositionInputs posInputs, out half3 receiverNormalWS, VFX_VARYING_PS_INPUTS i)
+		    {
+		    	ZERO_INITIALIZE(DecalSurfaceData, surfaceData);
+		    	VFXTransformPSInputs(i);
+		    
+		        float2 positionCS = i.pos.xy;
+		        // Only screen space needs flip logic, other passes do not setup needed properties so we skip here
+		    #if SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR
+		        TransformScreenUV(positionCS, _ScreenSize.y);
+		    #endif
+		    
+		    //Check Rendering layer
+		    #ifdef _DECAL_LAYERS
+		        #ifdef _RENDER_PASS_ENABLED
+		            uint surfaceRenderingLayer = LOAD_FRAMEBUFFER_X_INPUT(GBUFFER4, positionCS.xy).r;
+		        #else
+		            uint surfaceRenderingLayer = LoadSceneRenderingLayer(positionCS.xy);
+		        #endif
+		        uint decalLayerMask = (uint)0;
+		        {
+		            
+		            decalLayerMask = (uint)4294967295;
+		        }
+		        
+		        clip((surfaceRenderingLayer & decalLayerMask) - 0.1);
+		    #endif
+		    
+		    
+		    #if _RENDER_PASS_ENABLED
+		        float depth = LOAD_FRAMEBUFFER_X_INPUT(GBUFFER3, positionCS.xy).x;
+		    #else
+		        float depth = LoadSceneDepth(positionCS.xy);
+		    #endif
+		    #if !UNITY_REVERSED_Z
+		        depth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0f, depth);
+		    #endif
+		    
+		        float2 positionSS = i.pos.xy * _ScreenSize.zw;
+		    	float3 positionWS = ComputeWorldSpacePosition(positionSS, depth, UNITY_MATRIX_I_VP);
+		    
+		        posInputs = GetPositionInput(positionSS, _ScreenSize.zw, positionWS);
+		    
+		    	float4x4 worldToElement;
+		        worldToElement[0] = i.worldToDecal[0];
+		        worldToElement[1] = i.worldToDecal[1];
+		        worldToElement[2] = -i.worldToDecal[2];
+		    	worldToElement[3] = float4(0,0,0,1);
+		    
+		        float3 positionDS = mul(worldToElement, float4(positionWS,1.0f)).xyz;
+		    	clip(0.5f - abs(positionDS));
+		    
+		        float3x3 normalToWorld = transpose(float3x3(
+		                                        VFXSafeNormalize(worldToElement[0].xyz),
+		                                        VFXSafeNormalize(worldToElement[1].xyz),
+		                                        VFXSafeNormalize(worldToElement[2].xyz)));
+		    
+		    	float2 uv = positionDS.xy + float2(0.5, 0.5);
+		    	VFXUVData uvData = GetUVData(i,uv);
+		        float angleFadeFactor = 1.0f;
+		    
+		        receiverNormalWS = half3(0,1,0);
+		    #if defined(DECAL_RECONSTRUCT_NORMAL)
+		        #if defined(_DECAL_NORMAL_BLEND_HIGH)
+		            receiverNormalWS = half3(ReconstructNormalTap9(i.pos.xy));
+		        #elif defined(_DECAL_NORMAL_BLEND_MEDIUM)
+		            receiverNormalWS = half3(ReconstructNormalTap5(i.pos.xy));
+		        #else
+		            receiverNormalWS = half3(ReconstructNormalDerivative(i.pos.xy));
+		        #endif
+		    #elif defined(DECAL_LOAD_NORMAL)
+		            receiverNormalWS = half3(LoadSceneNormals(i.pos.xy));
+		    #endif
+		    
+		    	#ifdef DECAL_ANGLE_FADE
+		    	if (i.VFX_VARYING_ANGLEFADE.y < 0.0f) // if angle fade is enabled
+		    	{
+		            float3 decalNormal = float3(normalToWorld[0].z, normalToWorld[1].z, normalToWorld[2].z);
+		    		float dotAngle = dot(receiverNormalWS, decalNormal);
+		            float2 angleFade = i.VFX_VARYING_ANGLEFADE;
+		    		angleFadeFactor = saturate(angleFade.x + angleFade.y * (dotAngle * (dotAngle - 2.0)));
+		    	}
+		    	#endif
+		    
+		    	float fadeFactor = i.VFX_VARYING_FADEFACTOR;
+		    	fadeFactor *= angleFadeFactor;
+		    
+		    //Compute color even for emissive, to have the correct opacity
+		        float4 color = float4(1,1,1,1);
+		        #if URP_USE_BASE_COLOR
+		            color *= VFXGetParticleColor(i);
+		        #elif URP_USE_ADDITIONAL_BASE_COLOR
+		            #if defined(VFX_VARYING_COLOR)
+		            color.xyz *= i.VFX_VARYING_COLOR;
+		            #endif
+		            #if defined(VFX_VARYING_ALPHA)
+		            color.a *= i.VFX_VARYING_ALPHA;
+		            #endif
+		        #endif
+		        #if URP_USE_BASE_COLOR_MAP
+		            float4 colorMap = SampleTexture(VFX_SAMPLER(baseColorMap),uvData);
+		            #if URP_USE_BASE_COLOR_MAP_COLOR
+		            color.xyz *= colorMap.xyz;
+		            #endif
+		            #if URP_USE_BASE_COLOR_MAP_ALPHA
+		            color.a *= colorMap.a;
+		            #endif
+		        #endif
+		    	color.a *= fadeFactor;
+		        VFXClipFragmentColor(color.a,i);
+		    
+		        #if (SHADERPASS == SHADERPASS_DBUFFER_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_GBUFFER_PROJECTOR)
+		    
+		            surfaceData.baseColor.rgb = saturate(color.rgb);
+		    	    surfaceData.baseColor.a = color.a;
+		    
+		    	    float albedoMapBlend = surfaceData.baseColor.a;
+		    	    float maskMapBlend = fadeFactor;
+		    
+		            surfaceData.metallic = 0.0f;
+		            surfaceData.occlusion = 1.0f;
+		    
+		            #ifdef VFX_VARYING_METALLIC
+		                surfaceData.metallic = i.VFX_VARYING_METALLIC;
+		            #endif
+		            #ifdef VFX_VARYING_AMBIENT_OCCLUSION
+		                surfaceData.occlusion *= i.VFX_VARYING_AMBIENT_OCCLUSION;
+		            #endif
+		    
+		            surfaceData.smoothness = 0.5f;
+		            #ifdef VFX_VARYING_SMOOTHNESS
+		                surfaceData.smoothness = i.VFX_VARYING_SMOOTHNESS;
+		            #endif
+		    
+		            float4 metallicMapSample = (float4)1.0f;
+		            float4 specularMapSample = (float4)1.0f;
+		            #if URP_USE_METALLIC_MAP
+		                metallicMapSample = SampleTexture(VFX_SAMPLER(metallicMap), uvData);
+		                surfaceData.metallic *= metallicMapSample.r;
+		                maskMapBlend *= metallicMapSample.b;
+		            #endif
+		    
+		            #if URP_USE_OCCLUSION_MAP
+		                float4 mask = SampleTexture(VFX_SAMPLER(occlusionMap),uvData);
+		                surfaceData.occlusion *= mask.g;
+		            #endif
+		    
+		            #if URP_USE_SMOOTHNESS_IN_ALBEDO
+		                surfaceData.smoothness *= albedoMapBlend;
+		            #elif URP_USE_SMOOTHNESS_IN_METALLIC
+		                surfaceData.smoothness *= metallicMapSample.a;
+		            #elif URP_USE_SMOOTHNESS_IN_SPECULAR
+		                surfaceData.smoothness *= albedoMapBlend;//TODO: Not implemented yet;
+		            #endif
+		    
+		            #if  VFX_MAOS_BLEND_BASE_COLOR_ALPHA
+		    	        surfaceData.MAOSAlpha = albedoMapBlend;
+		            #elif VFX_MAOS_BLEND_METALLIC_BLUE
+		    	        surfaceData.MAOSAlpha = maskMapBlend;
+		            #endif
+		    
+		            float normalAlpha = 1.0f;
+		    
+		            //No Decal Surface Gradient in URP implementation of Decals
+		            #if USE_NORMAL_MAP
+		                float3 normalTS = SampleNormalMap(VFX_SAMPLER(normalMap),uvData);
+		            #else //USE_NORMAL_MAP
+		    	        float3 normalTS = float3(0.0f,0.0f,1.0f);
+		    	    #endif //USE_NORMAL_MAP
+		            float3 normalWS = mul(normalToWorld, normalTS);
+		    	    normalWS = normalize(normalWS);
+		    
+		    	    surfaceData.normalWS.xyz = normalWS;
+		            #ifdef VFX_VARYING_NORMALALPHA
+		                surfaceData.normalWS.w = i.VFX_VARYING_NORMALALPHA;
+		            #else
+		                surfaceData.normalWS.w = 0.0f;
+		            #endif
+		    
+		    	    #if VFX_NORMAL_BLEND_BASE_COLOR_ALPHA
+		    	        surfaceData.normalWS.w *= albedoMapBlend;
+		    	    #elif VFX_NORMAL_BLEND_METALLIC_BLUE
+		    	        surfaceData.normalWS.w *= maskMapBlend;
+		    	    #endif
+		        #endif
+		    
+		    	#if (SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_PROJECTOR)  || (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_GBUFFER_PROJECTOR)
+		            surfaceData.baseColor.a = color.a;
+		            surfaceData.emissive = float3(1,1,1) * fadeFactor;
+		            #if defined(VFX_VARYING_EMISSIVE) && (URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR)
+		    		    surfaceData.emissive *= i.VFX_VARYING_EMISSIVE;
+		    		#else
+		                surfaceData.emissive = float3(0,0,0);
+		            #endif
+		    		#ifdef URP_USE_EMISSIVE_MAP
+		    		    float emissiveScale = 1.0f;
+		    		    #ifdef VFX_VARYING_EMISSIVESCALE
+		    		        emissiveScale = i.VFX_VARYING_EMISSIVESCALE;
+		    		    #endif
+		    		    surfaceData.emissive *= SampleTexture(VFX_SAMPLER(emissiveMap), uvData).rgb * emissiveScale;
+		    		#endif
+		    	#endif
+		    }
+		    
+		    void PrepareSurfaceAndInputData(VFX_VARYING_PS_INPUTS i, inout SurfaceData surfaceData, inout DecalSurfaceData decalSurfaceData, inout InputData inputData)
+		    {
+		        PositionInputs posInput;
+		        ZERO_INITIALIZE(PositionInputs, posInput);
+		        half3 receiverNormalWS;
+		        VFXGetSurfaceDecalData(decalSurfaceData, posInput, receiverNormalWS, i);
+		    
+		        GetSurfaceDataFromSurfaceDecalData(decalSurfaceData, surfaceData);
+		    
+		    #if (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR)
+		        decalSurfaceData.normalWS.xyz = normalize(lerp(receiverNormalWS.xyz, decalSurfaceData.normalWS.xyz, decalSurfaceData.normalWS.w));
+		    #endif
+		    
+		        inputData = VFXGetInputData(i, posInput, decalSurfaceData.normalWS.xyz, true);
+		    }
+		    
+		    
+		    
+		    
+		    
+		
+		    #define VFXComputePixelOutputToDBuffer(i,outDBuffer) \
+		    { \
+			    DecalSurfaceData surfaceData; \
+		        ZERO_INITIALIZE(DecalSurfaceData, surfaceData); \
+		        PositionInputs posInput; \
+		        ZERO_INITIALIZE(PositionInputs, posInput); \
+		        half3 receiverNormalWS; \
+		        VFXGetSurfaceDecalData(surfaceData, posInput, receiverNormalWS, i); \
+		     \
+		        ENCODE_INTO_DBUFFER(surfaceData, outDBuffer); \
+		    }
+		
+		    #pragma fragment frag
+		    void frag(ps_input i, OUTPUT_DBUFFER(outDBuffer))
+		    {
+		        UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i)
+		        VFXComputePixelOutputToDBuffer(i,outDBuffer);
+		    }
+		    ENDHLSL
+		}
+		
+		
+		
+		
+		
+		Pass
+		{
+		    Name "DecalGBufferProjector"
+		    Tags
+		    {
+		        "LightMode" = "DecalGBufferProjector"
+		    }
+		
+		    // Render State
+		    Cull Front
+		    Blend 0 SrcAlpha OneMinusSrcAlpha
+		    Blend 1 SrcAlpha OneMinusSrcAlpha
+		    Blend 2 SrcAlpha OneMinusSrcAlpha
+		    Blend 3 SrcAlpha OneMinusSrcAlpha
+		    ZTest Greater
+		    ZWrite Off
+		
+		    //TODO: Generate mask in VFXDecalURPOutput.cs
+		    ColorMask RBG
+		    ColorMask 0 1
+		    ColorMask 0 2
+		    ColorMask RGB 3
+		
+		        HLSLPROGRAM
+		
+		        // Pragmas
+		    #pragma target 4.5
+		    #pragma exclude_renderers gles3 glcore
+		    #pragma editor_sync_compilation
+		
+		        // Keywords
+		    #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+		    #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+		    #pragma multi_compile _DECAL_NORMAL_BLEND_LOW _DECAL_NORMAL_BLEND_MEDIUM _DECAL_NORMAL_BLEND_HIGH
+		    #pragma multi_compile _ _DECAL_LAYERS
+		    #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+		    #pragma multi_compile_fragment _ _RENDER_PASS_ENABLED
+		
+		    
+		    #define URP_NEEDS_UVS (URP_USE_BASE_COLOR_MAP || URP_USE_MASK_MAP || USE_NORMAL_MAP || URP_USE_EMISSIVE_MAP)
+		    #define URP_USE_EMISSIVE (URP_USE_EMISSIVE_MAP || URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR)
+		    
+		    
+		    
+		    
+		    #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+		    #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ProbeVolumeVariants.hlsl"
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutput.hlsl"
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DecalInput.hlsl"
+		
+		    #if _RENDER_PASS_ENABLED
+		    #define GBUFFER3 0
+		    FRAMEBUFFER_INPUT_X_FLOAT(GBUFFER3);
+		    #define GBUFFER4 1
+		    FRAMEBUFFER_INPUT_X_UINT(GBUFFER4);
+		    #endif
+		
+		    struct ps_input
+		    {
+		        float4 pos : SV_POSITION;
+		        
+		        #if (VFX_NEEDS_COLOR_INTERPOLATOR && URP_USE_BASE_COLOR) || URP_USE_ADDITIONAL_BASE_COLOR
+		        VFX_OPTIONAL_INTERPOLATION float4 color : COLOR0;
+		        #endif
+		        #if URP_USE_EMISSIVE
+		        VFX_OPTIONAL_INTERPOLATION float4 emissiveColor : COLOR2;
+		        #endif
+		        
+		        // x: metallic
+		        // y: AO
+		        // z: smoothness
+		        // w: emissive scale
+		        VFX_OPTIONAL_INTERPOLATION float4 materialProperties : TEXCOORD0;
+		        #if USE_FLIPBOOK
+		        #if USE_FLIPBOOK_ARRAY_LAYOUT
+		        	nointerpolation float flipBookSize : TEXCOORD1;
+		        #else
+		        	nointerpolation float4 flipBookSize : TEXCOORD1;
+		        #endif
+		        #if USE_FLIPBOOK_MOTIONVECTORS
+		        // x: motion vectors scale X
+		        // y: motion vectors scale Y
+		        // z: texIndex
+		        // w: texIndexBlend
+		        nointerpolation float4 builtInInterpolants : TEXCOORD2;
+		        #else
+		        // x: texIndex
+		        // y: texIndexBlend
+		        nointerpolation float2 texIndices : TEXCOORD2;
+		        #endif
+		        #endif
+		        
+		        #if USE_UV_SCALE_BIAS
+		        nointerpolation float4 scaleBias : TEXCOORD1;
+		        #endif
+		        
+		        float3 posWS : TEXCOORD3;
+		        #if USE_ALPHA_TEST
+		        // x: fade factor
+		        // y: angle fade start
+		        // z: angle fade end
+		        // w: alpha threshold
+		        nointerpolation float4 fadeParameters : TEXCOORD4;
+		        #else
+		        // x: fade factor
+		        // y: angle fade start
+		        // z: angle fade end
+		        nointerpolation float3 fadeParameters : TEXCOORD4;
+		        #endif
+		        
+		        nointerpolation float4 worldToDecal[3] : TEXCOORD5;
+		        
+		        #if USE_NORMAL_MAP
+		        VFX_OPTIONAL_INTERPOLATION float normalAlpha : TEXCOORD8;
+		        #endif
+		        
+		        VFX_VERTEX_OUTPUT_INSTANCE_INDEX
+		        
+		        UNITY_VERTEX_OUTPUT_STEREO
+		    };
+		
+		    #if (VFX_NEEDS_COLOR_INTERPOLATOR && URP_USE_BASE_COLOR) || URP_USE_ADDITIONAL_BASE_COLOR
+		    #define VFX_VARYING_COLOR color.rgb
+		    #define VFX_VARYING_ALPHA color.a
+		    #endif
+		    
+		    
+		    #if AFFECT_METALLIC
+		    #define VFX_VARYING_METALLIC materialProperties.x
+		    #endif
+		    
+		    #if AFFECT_AMBIENT_OCCLUSION
+		    #define VFX_VARYING_AMBIENT_OCCLUSION materialProperties.y
+		    #endif
+		    
+		    #if AFFECT_SMOOTHNESS
+		    #define VFX_VARYING_SMOOTHNESS materialProperties.z
+		    #endif
+		    
+		    #if URP_USE_EMISSIVE_MAP
+		    #define VFX_VARYING_EMISSIVESCALE materialProperties.w
+		    #endif
+		    
+		    #if URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR
+		    #define VFX_VARYING_EMISSIVE emissiveColor.rgb
+		    #endif
+		    
+		    #if USE_EXPOSURE_WEIGHT
+		    #define VFX_VARYING_EXPOSUREWEIGHT emissiveColor.a
+		    #endif
+		    
+		    
+		    #if USE_FLIPBOOK
+		    #if USE_FLIPBOOK_ARRAY_LAYOUT
+		    	#define VFX_VARYING_FLIPBOOKSIZE flipBookSize
+		    #else
+		    	#define VFX_VARYING_FLIPBOOKSIZE flipBookSize.xy
+		    	#define VFX_VARYING_INVFLIPBOOKSIZE flipBookSize.zw
+		    #endif
+		    #if USE_FLIPBOOK_MOTIONVECTORS
+		    #define VFX_VARYING_MOTIONVECTORSCALE builtInInterpolants.xy
+		    #define VFX_VARYING_TEXINDEX builtInInterpolants.z
+		    #define VFX_VARYING_TEXINDEXBLEND builtInInterpolants.w
+		    #else
+		    #define VFX_VARYING_TEXINDEX texIndices.x
+		    #if USE_FLIPBOOK_INTERPOLATION
+		    #define VFX_VARYING_TEXINDEXBLEND texIndices.y
+		    #endif
+		    #endif
+		    #endif
+		    
+		    #if USE_UV_SCALE_BIAS
+		    #define VFX_VARYING_UV_SCALE scaleBias.xy
+		    #define VFX_VARYING_UV_BIAS scaleBias.zw
+		    #endif
+		    
+		    #if USE_NORMAL_MAP
+		    #define VFX_VARYING_NORMALALPHA normalAlpha
+		    #endif
+		    
+		    #define VFX_VARYING_PS_INPUTS ps_input
+		    #define VFX_VARYING_POSCS pos
+		    #define VFX_VARYING_POSWS posWS
+		    #define VFX_VARYING_FADEFACTOR fadeParameters.x
+		    #if DECAL_ANGLE_FADE
+		    #define VFX_VARYING_ANGLEFADE fadeParameters.yz
+		    #endif
+		    #if USE_ALPHA_TEST
+		    #define VFX_VARYING_ALPHATHRESHOLD fadeParameters.w
+		    #endif
+		    
+		    
+		
+		    
+		    #if !(defined(VFX_VARYING_PS_INPUTS) && defined(VFX_VARYING_POSCS))
+		    #error VFX_VARYING_PS_INPUTS, VFX_VARYING_POSCS must be defined.
+		    #endif
+		    
+		    #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
+		    
+		    void SetAttribute_545F0ED(inout float3 color, float3 _Color) /*channels:XYZ */
+		    {
+		        color *= _Color;
+		    }
+		    void Orient_99871(inout float3 axisX, inout float3 axisY, inout float3 axisZ, float3 AxisZ, float3 AxisY) /*mode:Advanced axes:ZY faceRay:True */
+		    {
+		        
+		        axisZ = normalize(AxisZ);
+		        axisX = normalize(cross(AxisY, AxisZ));
+		        axisY = cross(axisZ, axisX);
+		        
+		    }
+		    
+		    
+		    struct vs_input
+		    {
+		    	VFX_DECLARE_INSTANCE_ID
+		    };
+		    
+		    #pragma vertex vert
+		    VFX_VARYING_PS_INPUTS vert(uint id : SV_VertexID, vs_input i)
+		    {
+		    	VFX_VARYING_PS_INPUTS o = (VFX_VARYING_PS_INPUTS)0;
+		    
+		    	UNITY_SETUP_INSTANCE_ID(i);
+		    	UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+		    
+		    	uint index = (id >> 3) + VFX_GET_INSTANCE_ID(i) * 1024;
+		    
+		    	uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
+		    	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
+		    	
+		    	GraphValues graphValues;
+		    	
+		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
+		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+		    	
+		    
+		    	struct ContextData
+		    	{
+		    	    uint maxParticleCount;
+		    	    uint systemSeed;
+		    	    uint initSpawnIndex;
+		    	};
+		    	ContextData contextData;
+		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+		    	contextData.maxParticleCount = rawContextData.x;
+		    	contextData.systemSeed = rawContextData.y;
+		    	contextData.initSpawnIndex = rawContextData.z;
+		    	
+		    	uint systemSeed = contextData.systemSeed;
+		    	uint nbMax = contextData.maxParticleCount;
+		    
+		    	#if HAS_STRIPS && !VFX_HAS_INDIRECT_DRAW
+		    		// We render one particle less for each strip in this case
+		    		nbMax -= STRIP_COUNT;
+		    	#endif
+		    	
+		    	uint deadCount = 0;
+		    	#if USE_DEAD_LIST_COUNT
+		    	deadCount = deadList[instanceIndex];
+		    	#endif
+		    	#if VFX_USE_INSTANCING
+		    	if (index >= nbMax - deadCount)
+		    	#else
+		    	if (index >= asuint(nbMax) - deadCount)
+		    	#endif
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	
+		    	VFXAttributes attributes = (VFXAttributes)0;
+		    	VFXSourceAttributes sourceAttributes = (VFXSourceAttributes)0;
+		    	
+		    	#if VFX_HAS_INDIRECT_DRAW
+		    	if (index >= indirectBuffer[instanceActiveIndex])
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	index = indirectBuffer[VFXGetIndirectBufferIndex(index, instanceActiveIndex)];
+		    	#endif
+		    	
+		    	#if HAS_STRIPS_DATA
+		    	StripData stripData;
+		    	uint relativeIndexInStrip = 0;
+		    	uint primitiveID = 0;
+		    	#if HAS_STRIPS
+		    		primitiveID = id;
+		    	#endif
+		    	
+		    	if (!FindIndexInStrip(index, primitiveID, instanceIndex, relativeIndexInStrip, stripData))
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	#endif
+		    	
+		    	attributes.scaleX = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x0)) << 2));
+		    	attributes.scaleY = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x1)) << 2));
+		    	attributes.scaleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x2)) << 2));
+		    	attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x3)) << 2));
+		    	attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0x400)) << 2));
+		    	attributes.position = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x600)) << 2));
+		    	attributes.direction = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x900)) << 2));
+		    	attributes.texIndex = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xC00)) << 2));
+		    	attributes.particleId = (attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xD00)) << 2));
+		    	attributes.alive = (bool)true;
+		    	attributes.pivotX = (float)0;
+		    	attributes.pivotY = (float)0;
+		    	attributes.pivotZ = (float)0;
+		    	attributes.axisX = float3(1, 0, 0);
+		    	attributes.axisY = float3(0, 1, 0);
+		    	attributes.axisZ = float3(0, 0, 1);
+		    	attributes.angleX = (float)0;
+		    	attributes.angleY = (float)0;
+		    	attributes.color = float3(1, 1, 1);
+		    	attributes.alpha = (float)1;
+		    	
+		    	#if !VFX_HAS_INDIRECT_DRAW && !HAS_STRIPS
+		    	if (!attributes.alive)
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	#endif
+		    	
+		    	// Initialize built-in needed attributes
+		    	#if HAS_STRIPS_DATA
+		    	InitStripAttributes(index, attributes, stripData);
+		    	#endif
+		    	
+		    	{
+		    	    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
+		    	    float tmp_bb = FixedRand(tmp_ba);
+		    	    float tmp_bd = tmp_bb * (float)2.3499999;
+		    	    float tmp_be = (float)1.08000004 + tmp_bd;
+		    	    float tmp_bf = graphValues.uniform_n + tmp_be;
+		    	    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+		    	    float tmp_bj = tmp_bi[0];
+		    	    float tmp_bl = tmp_bj * (float)2.5;
+		    	    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
+		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+		    	}
+		    	{
+		    	    float3 tmp_ba = attributes.direction * attributes.direction;
+		    	    float tmp_bb = tmp_ba[2];
+		    	    float tmp_bc = tmp_ba[1];
+		    	    float tmp_bd = tmp_bb + tmp_bc;
+		    	    float tmp_be = tmp_ba[0];
+		    	    float tmp_bf = tmp_bd + tmp_be;
+		    	    float tmp_bh = pow(tmp_bf, (float)0.5);
+		    	    float tmp_bi = (float)1 / tmp_bh;
+		    	    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
+		    	    float3 tmp_bk = attributes.direction * tmp_bj;
+		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+		    	}
+		    	
+		    
+		    	if (!attributes.alive)
+		    		return o;
+		    
+		    	float3 offsets = (float3)0;
+		    	offsets.x = float(id & 1);
+		    	offsets.y = (id & 2) * 0.5f;
+		    	offsets.z = (id & 4) * 0.25f;
+		    	offsets -= 0.5f;
+		    
+		    	float3 size3 = float3(attributes.size,attributes.size,attributes.size);
+		    	#if VFX_USE_SCALEX_CURRENT
+		    	size3.x *= attributes.scaleX;
+		    	#endif
+		    	#if VFX_USE_SCALEY_CURRENT
+		    	size3.y *= attributes.scaleY;
+		    	#endif
+		    	#if VFX_USE_SCALEZ_CURRENT
+		    	size3.z *= attributes.scaleZ;
+		    	#endif
+		    	
+		    
+		    	float3x3 rot = GetEulerMatrix(radians(float3(attributes.angleX,attributes.angleY,attributes.angleZ)));
+		    	float4x4 elementToVFX = GetElementToVFXMatrix(
+		    		attributes.axisX,
+		    		attributes.axisY,
+		    		attributes.axisZ,
+		    		rot,
+		    		float3(attributes.pivotX,attributes.pivotY,attributes.pivotZ),
+		    		size3,
+		    		attributes.position);
+		    
+		    	float3 inputVertexPosition = offsets;
+		    	float3 vPos = mul(elementToVFX,float4(inputVertexPosition,1.0f)).xyz;
+		    	float3 vPosWS = TransformPositionVFXToWorld(vPos);
+		    
+		    #ifdef VFX_VARYING_POSWS
+		    	o.VFX_VARYING_POSWS = vPosWS;
+		    #endif
+		    #ifdef VFX_VARYING_OFFSETS
+		    	o.VFX_VARYING_OFFSETS = offsets * 2.0f;
+		    #endif
+		    #ifdef VFX_VARYING_FACEID
+		    	o.VFX_VARYING_FACEID = (id & 7) % 5;
+		    #endif
+		    #if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+		    	rot = mul(transpose(float3x3(attributes.axisX,attributes.axisY,attributes.axisZ)),rot);
+		    #ifdef VFX_LOCAL_SPACE
+		    	rot = mul((float3x3)VFXGetObjectToWorldMatrix(),rot);
+		    #endif
+		    	o.VFX_VARYING_ROTX = rot[0];
+		    	o.VFX_VARYING_ROTY = rot[1];
+		    #endif
+		    	o.VFX_VARYING_POSCS = VFXTransformPositionWorldToClip(vPosWS);
+		    
+		    	#if VFX_FEATURE_MOTION_VECTORS && defined(VFX_VARYING_VELOCITY_CPOS_PREVIOUS) && defined(VFX_VARYING_VELOCITY_CPOS)
+		    	
+		    	#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = (float2)0.0f;
+		    	#else
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
+		    	#endif
+		    	
+		    	
+		    	
+		    	uint elementToVFXBaseIndex;
+		    	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
+		    	{
+		    	float4 cPos = TransformPositionVFXToNonJitteredClip(vPos);
+		    	
+		    	#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = VFXGetPreviousClipPosition(elementToVFXBaseIndex, id).xy;
+		    		o.VFX_VARYING_VELOCITY_CPOS = cPos.xy / cPos.w;
+		    	#else
+		    		float4x4 previousElementToVFX = VFXGetPreviousElementToVFX(elementToVFXBaseIndex);
+		    		float3 oldvPos = mul(previousElementToVFX, float4(inputVertexPosition, 1.0f)).xyz;
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = TransformPositionVFXToPreviousClip(oldvPos);
+		    		o.VFX_VARYING_VELOCITY_CPOS = cPos;
+		    	#endif
+		    	
+		    	}
+		    	#endif
+		    	
+		    
+		    	#if VFX_USE_COLOR_CURRENT && defined(VFX_VARYING_COLOR)
+		    	o.VFX_VARYING_COLOR = attributes.color;
+		    	#endif
+		    	#if VFX_USE_ALPHA_CURRENT && defined(VFX_VARYING_ALPHA)
+		    	o.VFX_VARYING_ALPHA = attributes.alpha;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_EXPOSUREWEIGHT
+		    	
+		    	
+		    	o.VFX_VARYING_EXPOSUREWEIGHT = exposureWeight;
+		    	#endif
+		    	
+		    	#if USE_SOFT_PARTICLE && defined(VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE)
+		    	
+		    	
+		    	o.VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE = invSoftParticlesFadeDistance;
+		    	#endif
+		    	
+		    	#if (USE_ALPHA_TEST || VFX_FEATURE_MOTION_VECTORS_FORWARD) && (!VFX_SHADERGRAPH || !HAS_SHADERGRAPH_PARAM_ALPHACLIPTHRESHOLD) && defined(VFX_VARYING_ALPHATHRESHOLD)
+		    	
+		    	
+		    	o.VFX_VARYING_ALPHATHRESHOLD = alphaThreshold;
+		    	#endif
+		    	
+		    	#if USE_UV_SCALE_BIAS
+		    	
+		    	
+		    	
+		    	
+		    	#if defined (VFX_VARYING_UV)
+		    	o.VFX_VARYING_UV.xy = o.VFX_VARYING_UV.xy * uvScale + uvBias;
+		    	#endif
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_ANGLEFADE
+		    	float2 angleFade = (float2)0;
+		    	{
+		    	    
+		    	    angleFade = float2(7501, -2500);
+		    	}
+		    	
+		    	o.VFX_VARYING_ANGLEFADE = angleFade;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_FADEFACTOR
+		    	float fadeFactor = (float)0;
+		    	{
+		    	    
+		    	    fadeFactor = (float)1;
+		    	}
+		    	
+		    	o.VFX_VARYING_FADEFACTOR = fadeFactor;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_DECALLAYER
+		    	uint decalLayerMask = (uint)0;
+		    	{
+		    	    
+		    	    decalLayerMask = (uint)4294967295;
+		    	}
+		    	
+		    	o.VFX_VARYING_DECALLAYER = decalLayerMask;
+		    	#endif
+		    	
+		    	#if defined(VFX_VARYING_POSWS)
+		    	o.VFX_VARYING_POSWS = TransformPositionVFXToWorld(vPos);
+		    	#endif
+		    	
+		    	#if VFX_USE_INSTANCING
+		    	    #ifdef UNITY_INSTANCING_ENABLED
+		    	    o.VFX_VARYINGS_INSTANCE_CURRENT_INDEX = unity_InstanceID;
+		    	    #endif
+		    	o.VFX_VARYINGS_INSTANCE_ACTIVE_INDEX = instanceActiveIndex;
+		    	#endif
+		    	
+		    
+		    
+		    	#if USE_UV_SCALE_BIAS && defined(VFX_VARYING_UV_SCALE) && defined(VFX_VARYING_UV_BIAS)
+		    	o.VFX_VARYING_UV_SCALE = uvScale;
+		    	o.VFX_VARYING_UV_BIAS = uvBias;
+		    	#endif
+		    
+		    	#if USE_FLIPBOOK
+		    		float2 flipBookSize = (float2)0;
+		    		{
+		    		    
+		    		    flipBookSize = float2(3, 2);
+		    		}
+		    		
+		    		float2 invFlipBookSize = (float2)0;
+		    		{
+		    		    
+		    		    invFlipBookSize = float2(0.333333343, 0.5);
+		    		}
+		    		
+		    		#ifdef VFX_VARYING_TEXINDEX
+		    			o.VFX_VARYING_TEXINDEX = attributes.texIndex;
+		    		#endif
+		    		#ifdef VFX_VARYING_TEXINDEXBLEND
+		    			o.VFX_VARYING_TEXINDEXBLEND = attributes.texIndexBlend;
+		    		#endif
+		    
+		    		#if defined(VFX_VARYING_FLIPBOOKSIZE)
+		    			o.VFX_VARYING_FLIPBOOKSIZE = flipBookSize;
+		    		#endif
+		    		#if defined(VFX_VARYING_INVFLIPBOOKSIZE)
+		    			o.VFX_VARYING_INVFLIPBOOKSIZE = invFlipBookSize;
+		    		#endif
+		    		#ifdef VFX_VARYING_TEXINDEX
+		    			#if USE_FLIPBOOK_MOTIONVECTORS && defined(VFX_VARYING_MOTIONVECTORSCALE)
+		    				
+		    				
+		    				#if USE_FLIPBOOK_ARRAY_LAYOUT
+		    					o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale;
+		    				#else
+		    					o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale * invFlipBookSize;
+		    				#endif
+		    			#endif
+		    		#endif
+		    	#endif
+		    
+		    	    #ifndef VFX_SHADERGRAPH
+		    	    
+		    	    #ifdef VFX_VARYING_SMOOTHNESS
+		    	    
+		    	    
+		    	    o.VFX_VARYING_SMOOTHNESS = smoothness;
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_METALLIC
+		    	    
+		    	    
+		    	    o.VFX_VARYING_METALLIC = metallic;
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_AMBIENT_OCCLUSION
+		    	    
+		    	    
+		    	    o.VFX_VARYING_AMBIENT_OCCLUSION = ambientOcclusion;
+		    	    #endif
+		    	    
+		    	    #if URP_USE_EMISSIVE_MAP
+		    	    #ifdef VFX_VARYING_EMISSIVESCALE
+		    	    float emissiveScale = (float)0;
+		    	    {
+		    	        
+		    	        emissiveScale = (float)1;
+		    	    }
+		    	    
+		    	    o.VFX_VARYING_EMISSIVESCALE = emissiveScale;
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_EMISSIVE
+		    	    #if URP_USE_EMISSIVE_COLOR
+		    	    o.VFX_VARYING_EMISSIVE = attributes.color;
+		    	    #elif URP_USE_ADDITIONAL_EMISSIVE_COLOR
+		    	    float4 emissiveColor = (float4)0;
+		    	    {
+		    	        float tmp_z = attributes.color[0];
+		    	        float tmp_ba = attributes.color[1];
+		    	        float tmp_bb = attributes.color[2];
+		    	        float4 tmp_bd = float4(tmp_z, tmp_ba, tmp_bb, (float)1);
+		    	        
+		    	        emissiveColor = tmp_bd;
+		    	    }
+		    	    
+		    	    o.VFX_VARYING_EMISSIVE = emissiveColor.rgb;
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    #if URP_USE_ADDITIONAL_BASE_COLOR
+		    	    #ifdef VFX_VARYING_COLOR
+		    	    
+		    	    
+		    	    o.VFX_VARYING_COLOR = baseColor;
+		    	    #endif
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    float4x4 worldToDecal = GetVFXToElementMatrix(
+		    	    		attributes.axisX,
+		    	    		attributes.axisY,
+		    	    		attributes.axisZ,
+		    	    		float3(attributes.angleX,attributes.angleY,attributes.angleZ),
+		    	    		float3(attributes.pivotX,attributes.pivotY,attributes.pivotZ),
+		    	    		size3,
+		    	    		attributes.position);
+		    	    
+		    	    #if VFX_LOCAL_SPACE
+		    	    worldToDecal = mul(worldToDecal, VFXGetWorldToObjectMatrix());
+		    	    #endif
+		    	    
+		    	    for (int k = 0; k < 3; k++)
+		    	    {
+		    	        o.worldToDecal[k] = worldToDecal[k];
+		    	    }
+		    	    
+		    	    #ifdef VFX_VARYING_NORMALALPHA
+		    	    
+		    	    
+		    	    o.VFX_VARYING_NORMALALPHA = normalAlpha;
+		    	    #endif
+		    	    
+		    	    
+		    
+		    	return o;
+		    }
+		    
+		    float3 VFXCubeGetLocalNormal(VFX_VARYING_PS_INPUTS i)
+		    {
+		    #ifdef VFX_VARYING_OFFSETS
+		    	//float3 s = i.VFX_VARYING_OFFSETS > 0 ? 1.0f : -1.0f;
+		    	//return s * (step(1.0f,s * i.VFX_VARYING_OFFSETS + 1e-5));
+		    	return int3(i.VFX_VARYING_OFFSETS * 1.00001f); // cast uses round_z
+		    #else
+		    	return 0.0f;
+		    #endif
+		    }
+		    
+		    float3 VFXCubeTransformNormalTS(float3 faceNormal,float3 normal)
+		    {
+		    	float3x3 tbn = float3x3(faceNormal.zyx,faceNormal.xzy,faceNormal.xyz);
+		    	return mul(tbn,normal);
+		    }
+		    
+		    float3 VFXCubeTransformNormalTS(VFX_VARYING_PS_INPUTS i,float3 normal,bool frontFace = true)
+		    {
+		    #if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+		    	float3x3 tbn;
+		    	float3 faceNormal = VFXCubeGetLocalNormal(i);
+		    	if (i.VFX_VARYING_FACEID == 0)
+		    		tbn = float3x3(-faceNormal.zxy,faceNormal.yzx * faceNormal.yzx,faceNormal.xyz);
+		    	else if (i.VFX_VARYING_FACEID == 1)
+		    		tbn = float3x3(faceNormal.yxz, faceNormal.xzy, float3(0, 1, 0));
+		    	else
+		    		tbn = float3x3(faceNormal.yzx, float3(0,1,0),faceNormal.xyz);
+		    #ifdef USE_DOUBLE_SIDED
+		    	float multiplier = frontFace ? 1.0f : -1.0f;
+		    	tbn[0] *= multiplier;
+		    	tbn[2] *= multiplier;
+		    #endif
+		    	return mul(tbn, normal);
+		    #else
+		    	return normal;
+		    #endif
+		    }
+		    
+		    float3 VFXCubeTransformNormalWS(VFX_VARYING_PS_INPUTS i,float3 normal)
+		    {
+		    #if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+		    	float3x3 rot = float3x3(i.rotX,i.rotY,cross(i.rotX,i.rotY));
+		    	return mul(rot,normal);
+		    #else
+		    	return normal;
+		    #endif
+		    }
+		    
+		    float2 VFXCubeGetUV(VFX_VARYING_PS_INPUTS i)
+		    {
+		    #if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+		    	float2 uv;
+		    	if (i.VFX_VARYING_FACEID == 0)
+		    		uv = i.VFX_VARYING_OFFSETS.xy * float2(-i.VFX_VARYING_OFFSETS.z,1);
+		    	else if (i.VFX_VARYING_FACEID == 1)
+		    		uv = i.VFX_VARYING_OFFSETS.xz * float2(i.VFX_VARYING_OFFSETS.y,1);
+		    	else
+		    		uv = i.VFX_VARYING_OFFSETS.zy * float2(i.VFX_VARYING_OFFSETS.x,1);
+		    	return uv * 0.5f + 0.5f;
+		    #else
+		    	return 0.0f;
+		    #endif
+		    }
+		    
+		
+		    #define SHADERPASS SHADERPASS_DECAL_GBUFFER_PROJECTOR
+		
+		    #if ((!defined(AFFECT_NORMAL) && defined(AFFECT_BASE_COLOR)) || (defined(AFFECT_NORMAL)))
+		        #define DECAL_RECONSTRUCT_NORMAL
+		    #elif defined(DECAL_ANGLE_FADE)
+		        #define DECAL_LOAD_NORMAL
+		    #endif
+		
+		    #ifdef DECAL_RECONSTRUCT_NORMAL
+		        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/NormalReconstruction.hlsl"
+		    #endif
+		
+		    #if defined(DECAL_LOAD_NORMAL)
+		        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
+		    #endif
+		
+		    #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXLit.hlsl"
+		    #if !defined(SHADERPASS)
+		    #error SHADERPASS_is_not_define
+		    #endif
+		    
+		    #ifdef _DECAL_LAYERS
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareRenderingLayerTexture.hlsl"
+		    #endif
+		    
+		    #if defined(DECAL_LOAD_NORMAL)
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
+		    #endif
+		    
+		    #if defined(DECAL_PROJECTOR) || defined(DECAL_RECONSTRUCT_NORMAL)
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+		    #endif
+		    
+		    void GetSurfaceDataFromSurfaceDecalData(DecalSurfaceData decalSurfaceData, inout SurfaceData surfaceData)
+		    {
+		        surfaceData.albedo = decalSurfaceData.baseColor.rgb;
+		        surfaceData.metallic = saturate(decalSurfaceData.metallic);
+		        surfaceData.specular = 0;
+		        surfaceData.smoothness = saturate(decalSurfaceData.smoothness);
+		        surfaceData.occlusion = decalSurfaceData.occlusion;
+		        surfaceData.emission = decalSurfaceData.emissive;
+		        surfaceData.alpha = saturate(decalSurfaceData.baseColor.w);
+		        surfaceData.clearCoatMask = 0;
+		        surfaceData.clearCoatSmoothness = 1;
+		    }
+		    
+		    void VFXGetSurfaceDecalData(out DecalSurfaceData surfaceData, out PositionInputs posInputs, out half3 receiverNormalWS, VFX_VARYING_PS_INPUTS i)
+		    {
+		    	ZERO_INITIALIZE(DecalSurfaceData, surfaceData);
+		    	VFXTransformPSInputs(i);
+		    
+		        float2 positionCS = i.pos.xy;
+		        // Only screen space needs flip logic, other passes do not setup needed properties so we skip here
+		    #if SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR
+		        TransformScreenUV(positionCS, _ScreenSize.y);
+		    #endif
+		    
+		    //Check Rendering layer
+		    #ifdef _DECAL_LAYERS
+		        #ifdef _RENDER_PASS_ENABLED
+		            uint surfaceRenderingLayer = LOAD_FRAMEBUFFER_X_INPUT(GBUFFER4, positionCS.xy).r;
+		        #else
+		            uint surfaceRenderingLayer = LoadSceneRenderingLayer(positionCS.xy);
+		        #endif
+		        uint decalLayerMask = (uint)0;
+		        {
+		            
+		            decalLayerMask = (uint)4294967295;
+		        }
+		        
+		        clip((surfaceRenderingLayer & decalLayerMask) - 0.1);
+		    #endif
+		    
+		    
+		    #if _RENDER_PASS_ENABLED
+		        float depth = LOAD_FRAMEBUFFER_X_INPUT(GBUFFER3, positionCS.xy).x;
+		    #else
+		        float depth = LoadSceneDepth(positionCS.xy);
+		    #endif
+		    #if !UNITY_REVERSED_Z
+		        depth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0f, depth);
+		    #endif
+		    
+		        float2 positionSS = i.pos.xy * _ScreenSize.zw;
+		    	float3 positionWS = ComputeWorldSpacePosition(positionSS, depth, UNITY_MATRIX_I_VP);
+		    
+		        posInputs = GetPositionInput(positionSS, _ScreenSize.zw, positionWS);
+		    
+		    	float4x4 worldToElement;
+		        worldToElement[0] = i.worldToDecal[0];
+		        worldToElement[1] = i.worldToDecal[1];
+		        worldToElement[2] = -i.worldToDecal[2];
+		    	worldToElement[3] = float4(0,0,0,1);
+		    
+		        float3 positionDS = mul(worldToElement, float4(positionWS,1.0f)).xyz;
+		    	clip(0.5f - abs(positionDS));
+		    
+		        float3x3 normalToWorld = transpose(float3x3(
+		                                        VFXSafeNormalize(worldToElement[0].xyz),
+		                                        VFXSafeNormalize(worldToElement[1].xyz),
+		                                        VFXSafeNormalize(worldToElement[2].xyz)));
+		    
+		    	float2 uv = positionDS.xy + float2(0.5, 0.5);
+		    	VFXUVData uvData = GetUVData(i,uv);
+		        float angleFadeFactor = 1.0f;
+		    
+		        receiverNormalWS = half3(0,1,0);
+		    #if defined(DECAL_RECONSTRUCT_NORMAL)
+		        #if defined(_DECAL_NORMAL_BLEND_HIGH)
+		            receiverNormalWS = half3(ReconstructNormalTap9(i.pos.xy));
+		        #elif defined(_DECAL_NORMAL_BLEND_MEDIUM)
+		            receiverNormalWS = half3(ReconstructNormalTap5(i.pos.xy));
+		        #else
+		            receiverNormalWS = half3(ReconstructNormalDerivative(i.pos.xy));
+		        #endif
+		    #elif defined(DECAL_LOAD_NORMAL)
+		            receiverNormalWS = half3(LoadSceneNormals(i.pos.xy));
+		    #endif
+		    
+		    	#ifdef DECAL_ANGLE_FADE
+		    	if (i.VFX_VARYING_ANGLEFADE.y < 0.0f) // if angle fade is enabled
+		    	{
+		            float3 decalNormal = float3(normalToWorld[0].z, normalToWorld[1].z, normalToWorld[2].z);
+		    		float dotAngle = dot(receiverNormalWS, decalNormal);
+		            float2 angleFade = i.VFX_VARYING_ANGLEFADE;
+		    		angleFadeFactor = saturate(angleFade.x + angleFade.y * (dotAngle * (dotAngle - 2.0)));
+		    	}
+		    	#endif
+		    
+		    	float fadeFactor = i.VFX_VARYING_FADEFACTOR;
+		    	fadeFactor *= angleFadeFactor;
+		    
+		    //Compute color even for emissive, to have the correct opacity
+		        float4 color = float4(1,1,1,1);
+		        #if URP_USE_BASE_COLOR
+		            color *= VFXGetParticleColor(i);
+		        #elif URP_USE_ADDITIONAL_BASE_COLOR
+		            #if defined(VFX_VARYING_COLOR)
+		            color.xyz *= i.VFX_VARYING_COLOR;
+		            #endif
+		            #if defined(VFX_VARYING_ALPHA)
+		            color.a *= i.VFX_VARYING_ALPHA;
+		            #endif
+		        #endif
+		        #if URP_USE_BASE_COLOR_MAP
+		            float4 colorMap = SampleTexture(VFX_SAMPLER(baseColorMap),uvData);
+		            #if URP_USE_BASE_COLOR_MAP_COLOR
+		            color.xyz *= colorMap.xyz;
+		            #endif
+		            #if URP_USE_BASE_COLOR_MAP_ALPHA
+		            color.a *= colorMap.a;
+		            #endif
+		        #endif
+		    	color.a *= fadeFactor;
+		        VFXClipFragmentColor(color.a,i);
+		    
+		        #if (SHADERPASS == SHADERPASS_DBUFFER_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_GBUFFER_PROJECTOR)
+		    
+		            surfaceData.baseColor.rgb = saturate(color.rgb);
+		    	    surfaceData.baseColor.a = color.a;
+		    
+		    	    float albedoMapBlend = surfaceData.baseColor.a;
+		    	    float maskMapBlend = fadeFactor;
+		    
+		            surfaceData.metallic = 0.0f;
+		            surfaceData.occlusion = 1.0f;
+		    
+		            #ifdef VFX_VARYING_METALLIC
+		                surfaceData.metallic = i.VFX_VARYING_METALLIC;
+		            #endif
+		            #ifdef VFX_VARYING_AMBIENT_OCCLUSION
+		                surfaceData.occlusion *= i.VFX_VARYING_AMBIENT_OCCLUSION;
+		            #endif
+		    
+		            surfaceData.smoothness = 0.5f;
+		            #ifdef VFX_VARYING_SMOOTHNESS
+		                surfaceData.smoothness = i.VFX_VARYING_SMOOTHNESS;
+		            #endif
+		    
+		            float4 metallicMapSample = (float4)1.0f;
+		            float4 specularMapSample = (float4)1.0f;
+		            #if URP_USE_METALLIC_MAP
+		                metallicMapSample = SampleTexture(VFX_SAMPLER(metallicMap), uvData);
+		                surfaceData.metallic *= metallicMapSample.r;
+		                maskMapBlend *= metallicMapSample.b;
+		            #endif
+		    
+		            #if URP_USE_OCCLUSION_MAP
+		                float4 mask = SampleTexture(VFX_SAMPLER(occlusionMap),uvData);
+		                surfaceData.occlusion *= mask.g;
+		            #endif
+		    
+		            #if URP_USE_SMOOTHNESS_IN_ALBEDO
+		                surfaceData.smoothness *= albedoMapBlend;
+		            #elif URP_USE_SMOOTHNESS_IN_METALLIC
+		                surfaceData.smoothness *= metallicMapSample.a;
+		            #elif URP_USE_SMOOTHNESS_IN_SPECULAR
+		                surfaceData.smoothness *= albedoMapBlend;//TODO: Not implemented yet;
+		            #endif
+		    
+		            #if  VFX_MAOS_BLEND_BASE_COLOR_ALPHA
+		    	        surfaceData.MAOSAlpha = albedoMapBlend;
+		            #elif VFX_MAOS_BLEND_METALLIC_BLUE
+		    	        surfaceData.MAOSAlpha = maskMapBlend;
+		            #endif
+		    
+		            float normalAlpha = 1.0f;
+		    
+		            //No Decal Surface Gradient in URP implementation of Decals
+		            #if USE_NORMAL_MAP
+		                float3 normalTS = SampleNormalMap(VFX_SAMPLER(normalMap),uvData);
+		            #else //USE_NORMAL_MAP
+		    	        float3 normalTS = float3(0.0f,0.0f,1.0f);
+		    	    #endif //USE_NORMAL_MAP
+		            float3 normalWS = mul(normalToWorld, normalTS);
+		    	    normalWS = normalize(normalWS);
+		    
+		    	    surfaceData.normalWS.xyz = normalWS;
+		            #ifdef VFX_VARYING_NORMALALPHA
+		                surfaceData.normalWS.w = i.VFX_VARYING_NORMALALPHA;
+		            #else
+		                surfaceData.normalWS.w = 0.0f;
+		            #endif
+		    
+		    	    #if VFX_NORMAL_BLEND_BASE_COLOR_ALPHA
+		    	        surfaceData.normalWS.w *= albedoMapBlend;
+		    	    #elif VFX_NORMAL_BLEND_METALLIC_BLUE
+		    	        surfaceData.normalWS.w *= maskMapBlend;
+		    	    #endif
+		        #endif
+		    
+		    	#if (SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_PROJECTOR)  || (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_GBUFFER_PROJECTOR)
+		            surfaceData.baseColor.a = color.a;
+		            surfaceData.emissive = float3(1,1,1) * fadeFactor;
+		            #if defined(VFX_VARYING_EMISSIVE) && (URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR)
+		    		    surfaceData.emissive *= i.VFX_VARYING_EMISSIVE;
+		    		#else
+		                surfaceData.emissive = float3(0,0,0);
+		            #endif
+		    		#ifdef URP_USE_EMISSIVE_MAP
+		    		    float emissiveScale = 1.0f;
+		    		    #ifdef VFX_VARYING_EMISSIVESCALE
+		    		        emissiveScale = i.VFX_VARYING_EMISSIVESCALE;
+		    		    #endif
+		    		    surfaceData.emissive *= SampleTexture(VFX_SAMPLER(emissiveMap), uvData).rgb * emissiveScale;
+		    		#endif
+		    	#endif
+		    }
+		    
+		    void PrepareSurfaceAndInputData(VFX_VARYING_PS_INPUTS i, inout SurfaceData surfaceData, inout DecalSurfaceData decalSurfaceData, inout InputData inputData)
+		    {
+		        PositionInputs posInput;
+		        ZERO_INITIALIZE(PositionInputs, posInput);
+		        half3 receiverNormalWS;
+		        VFXGetSurfaceDecalData(decalSurfaceData, posInput, receiverNormalWS, i);
+		    
+		        GetSurfaceDataFromSurfaceDecalData(decalSurfaceData, surfaceData);
+		    
+		    #if (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR)
+		        decalSurfaceData.normalWS.xyz = normalize(lerp(receiverNormalWS.xyz, decalSurfaceData.normalWS.xyz, decalSurfaceData.normalWS.w));
+		    #endif
+		    
+		        inputData = VFXGetInputData(i, posInput, decalSurfaceData.normalWS.xyz, true);
+		    }
+		    
+		    
+		    
+		    
+		    
+		
+		    void VFXComputePixelOutputToGBuffer(const VFX_VARYING_PS_INPUTS i, out GBufferFragOutput fragmentOutput)
+		    {
+		        SurfaceData surfaceData;
+		        ZERO_INITIALIZE(SurfaceData, surfaceData);
+		        InputData inputData;
+		        ZERO_INITIALIZE(InputData, inputData);
+		        DecalSurfaceData decalSurfaceData;
+		        ZERO_INITIALIZE(DecalSurfaceData, decalSurfaceData);
+		
+		        PrepareSurfaceAndInputData(i, surfaceData, decalSurfaceData, inputData);
+		        BRDFData brdfData;
+		        InitializeBRDFData(surfaceData.albedo, surfaceData.metallic, surfaceData.specular, surfaceData.smoothness, surfaceData.alpha, brdfData);
+		#if defined(AFFECT_BASE_COLOR)
+		    #ifdef DECAL_RECONSTRUCT_NORMAL
+		        #if defined(_DECAL_NORMAL_BLEND_HIGH)
+		            half3 geomNormalWS = half3(ReconstructNormalTap9(i.pos.xy));
+		        #elif defined(_DECAL_NORMAL_BLEND_MEDIUM)
+		            half3 geomNormalWS = half3(ReconstructNormalTap5(i.pos.xy));
+		        #else
+		            half3 geomNormalWS = half3(ReconstructNormalDerivative(i.pos.xy));
+		        #endif
+		    #elif defined(DECAL_LOAD_NORMAL)
+		            half3 geomNormalWS = half3(LoadSceneNormals(i.pos.xy));
+		    #endif
+		    half3 normalGI = normalize(lerp(geomNormalWS.xyz, decalSurfaceData.normalWS.xyz, decalSurfaceData.normalWS.w));
+		    Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask);
+		    MixRealtimeAndBakedGI(mainLight, normalGI, inputData.bakedGI, inputData.shadowMask);
+		    half3 color = GlobalIllumination(brdfData, inputData.bakedGI, surfaceData.occlusion, inputData.positionWS, normalGI, inputData.viewDirectionWS);
+		    // GI needs blended normal
+		#else
+		        half3 color = 0;
+		#endif
+		
+		        // We can not use usual GBuffer functions (etc. BRDFDataToGbuffer) as we use alpha for blending
+		        half3 packedNormalWS = PackGBufferNormal(decalSurfaceData.normalWS.xyz);
+		        fragmentOutput = (GBufferFragOutput)0;
+		        fragmentOutput.gBuffer0 = half4(decalSurfaceData.baseColor.rgb, decalSurfaceData.baseColor.a);
+		        fragmentOutput.gBuffer1 = 0;
+		        fragmentOutput.gBuffer2 = half4(packedNormalWS, decalSurfaceData.normalWS.a);
+		#if defined(AFFECT_BASE_COLOR) || defined(AFFECT_EMISSIVE)
+		        fragmentOutput.color = half4(decalSurfaceData.emissive + color, decalSurfaceData.baseColor.a);
+		#else
+		        fragmentOutput.color = 0;
+		#endif
+		        #if defined(GBUFFER_FEATURE_SHADOWMASK)
+		        fragmentOutput.shadowMask = inputData.shadowMask; // will have unity_ProbesOcclusion value if subtractive lighting is used (baked)
+		        #endif
+		
+		    }
+		
+		    #pragma fragment frag
+		    void frag(VFX_VARYING_PS_INPUTS i, out GBufferFragOutput fragmentOutput)
+		    {
+		        #pragma warning (disable : 3578) // The output value isn't completely initialized.
+		        GBufferFragOutput tempFragmentOutput = (GBufferFragOutput)0;
+		        UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i)
+		        VFXComputePixelOutputToGBuffer(i, tempFragmentOutput);
+		        fragmentOutput.gBuffer0 = tempFragmentOutput.gBuffer0;
+		        fragmentOutput.gBuffer1 = tempFragmentOutput.gBuffer1;
+		        fragmentOutput.gBuffer2 = tempFragmentOutput.gBuffer2;
+		        fragmentOutput.color = tempFragmentOutput.color;
+		        #if defined(GBUFFER_FEATURE_SHADOWMASK)
+		        fragmentOutput.shadowMask = tempFragmentOutput.shadowMask; // will have unity_ProbesOcclusion value if subtractive lighting is used (baked)
+		        #endif
+		        #pragma warning (default : 3578) // Restore output value isn't completely initialized.
+		    }
+		    ENDHLSL
+		}
+		
+		
+		
+		
+		
+		Pass
+		{
+		    Name "DecalScreenSpaceProjector"
+		    Tags
+		    {
+		        "LightMode" = "DecalScreenSpaceProjector"
+		    }
+		
+		    // Render State
+		    Cull Front
+		    Blend SrcAlpha OneMinusSrcAlpha
+		    ZTest Greater
+		    ZWrite Off
+		
+		    HLSLPROGRAM
+		
+		    // Pragmas
+		    #pragma target 2.5
+		    #pragma editor_sync_compilation
+		
+		    // Keywords
+		    #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+		    #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+		    #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+		    #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+		    #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+		    #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+		    #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
+		    #pragma multi_compile_fragment _ DEBUG_DISPLAY
+		    #pragma multi_compile _DECAL_NORMAL_BLEND_LOW _DECAL_NORMAL_BLEND_MEDIUM _DECAL_NORMAL_BLEND_HIGH
+		    #pragma multi_compile _ _DECAL_LAYERS
+		
+		    
+		    #define URP_NEEDS_UVS (URP_USE_BASE_COLOR_MAP || URP_USE_MASK_MAP || USE_NORMAL_MAP || URP_USE_EMISSIVE_MAP)
+		    #define URP_USE_EMISSIVE (URP_USE_EMISSIVE_MAP || URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR)
+		    
+		    
+		    
+		    
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DecalInput.hlsl"
+		    #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRendering.hlsl"
+		
+		    struct ps_input
+		    {
+		        float4 pos : SV_POSITION;
+		        
+		        #if (VFX_NEEDS_COLOR_INTERPOLATOR && URP_USE_BASE_COLOR) || URP_USE_ADDITIONAL_BASE_COLOR
+		        VFX_OPTIONAL_INTERPOLATION float4 color : COLOR0;
+		        #endif
+		        #if URP_USE_EMISSIVE
+		        VFX_OPTIONAL_INTERPOLATION float4 emissiveColor : COLOR2;
+		        #endif
+		        
+		        // x: metallic
+		        // y: AO
+		        // z: smoothness
+		        // w: emissive scale
+		        VFX_OPTIONAL_INTERPOLATION float4 materialProperties : TEXCOORD0;
+		        #if USE_FLIPBOOK
+		        #if USE_FLIPBOOK_ARRAY_LAYOUT
+		        	nointerpolation float flipBookSize : TEXCOORD1;
+		        #else
+		        	nointerpolation float4 flipBookSize : TEXCOORD1;
+		        #endif
+		        #if USE_FLIPBOOK_MOTIONVECTORS
+		        // x: motion vectors scale X
+		        // y: motion vectors scale Y
+		        // z: texIndex
+		        // w: texIndexBlend
+		        nointerpolation float4 builtInInterpolants : TEXCOORD2;
+		        #else
+		        // x: texIndex
+		        // y: texIndexBlend
+		        nointerpolation float2 texIndices : TEXCOORD2;
+		        #endif
+		        #endif
+		        
+		        #if USE_UV_SCALE_BIAS
+		        nointerpolation float4 scaleBias : TEXCOORD1;
+		        #endif
+		        
+		        float3 posWS : TEXCOORD3;
+		        #if USE_ALPHA_TEST
+		        // x: fade factor
+		        // y: angle fade start
+		        // z: angle fade end
+		        // w: alpha threshold
+		        nointerpolation float4 fadeParameters : TEXCOORD4;
+		        #else
+		        // x: fade factor
+		        // y: angle fade start
+		        // z: angle fade end
+		        nointerpolation float3 fadeParameters : TEXCOORD4;
+		        #endif
+		        
+		        nointerpolation float4 worldToDecal[3] : TEXCOORD5;
+		        
+		        #if USE_NORMAL_MAP
+		        VFX_OPTIONAL_INTERPOLATION float normalAlpha : TEXCOORD8;
+		        #endif
+		        
+		        VFX_VERTEX_OUTPUT_INSTANCE_INDEX
+		        
+		        UNITY_VERTEX_OUTPUT_STEREO
+		    };
+		
+		    #if (VFX_NEEDS_COLOR_INTERPOLATOR && URP_USE_BASE_COLOR) || URP_USE_ADDITIONAL_BASE_COLOR
+		    #define VFX_VARYING_COLOR color.rgb
+		    #define VFX_VARYING_ALPHA color.a
+		    #endif
+		    
+		    
+		    #if AFFECT_METALLIC
+		    #define VFX_VARYING_METALLIC materialProperties.x
+		    #endif
+		    
+		    #if AFFECT_AMBIENT_OCCLUSION
+		    #define VFX_VARYING_AMBIENT_OCCLUSION materialProperties.y
+		    #endif
+		    
+		    #if AFFECT_SMOOTHNESS
+		    #define VFX_VARYING_SMOOTHNESS materialProperties.z
+		    #endif
+		    
+		    #if URP_USE_EMISSIVE_MAP
+		    #define VFX_VARYING_EMISSIVESCALE materialProperties.w
+		    #endif
+		    
+		    #if URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR
+		    #define VFX_VARYING_EMISSIVE emissiveColor.rgb
+		    #endif
+		    
+		    #if USE_EXPOSURE_WEIGHT
+		    #define VFX_VARYING_EXPOSUREWEIGHT emissiveColor.a
+		    #endif
+		    
+		    
+		    #if USE_FLIPBOOK
+		    #if USE_FLIPBOOK_ARRAY_LAYOUT
+		    	#define VFX_VARYING_FLIPBOOKSIZE flipBookSize
+		    #else
+		    	#define VFX_VARYING_FLIPBOOKSIZE flipBookSize.xy
+		    	#define VFX_VARYING_INVFLIPBOOKSIZE flipBookSize.zw
+		    #endif
+		    #if USE_FLIPBOOK_MOTIONVECTORS
+		    #define VFX_VARYING_MOTIONVECTORSCALE builtInInterpolants.xy
+		    #define VFX_VARYING_TEXINDEX builtInInterpolants.z
+		    #define VFX_VARYING_TEXINDEXBLEND builtInInterpolants.w
+		    #else
+		    #define VFX_VARYING_TEXINDEX texIndices.x
+		    #if USE_FLIPBOOK_INTERPOLATION
+		    #define VFX_VARYING_TEXINDEXBLEND texIndices.y
+		    #endif
+		    #endif
+		    #endif
+		    
+		    #if USE_UV_SCALE_BIAS
+		    #define VFX_VARYING_UV_SCALE scaleBias.xy
+		    #define VFX_VARYING_UV_BIAS scaleBias.zw
+		    #endif
+		    
+		    #if USE_NORMAL_MAP
+		    #define VFX_VARYING_NORMALALPHA normalAlpha
+		    #endif
+		    
+		    #define VFX_VARYING_PS_INPUTS ps_input
+		    #define VFX_VARYING_POSCS pos
+		    #define VFX_VARYING_POSWS posWS
+		    #define VFX_VARYING_FADEFACTOR fadeParameters.x
+		    #if DECAL_ANGLE_FADE
+		    #define VFX_VARYING_ANGLEFADE fadeParameters.yz
+		    #endif
+		    #if USE_ALPHA_TEST
+		    #define VFX_VARYING_ALPHATHRESHOLD fadeParameters.w
+		    #endif
+		    
+		    
+		
+		    
+		    #if !(defined(VFX_VARYING_PS_INPUTS) && defined(VFX_VARYING_POSCS))
+		    #error VFX_VARYING_PS_INPUTS, VFX_VARYING_POSCS must be defined.
+		    #endif
+		    
+		    #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
+		    
+		    void SetAttribute_545F0ED(inout float3 color, float3 _Color) /*channels:XYZ */
+		    {
+		        color *= _Color;
+		    }
+		    void Orient_99871(inout float3 axisX, inout float3 axisY, inout float3 axisZ, float3 AxisZ, float3 AxisY) /*mode:Advanced axes:ZY faceRay:True */
+		    {
+		        
+		        axisZ = normalize(AxisZ);
+		        axisX = normalize(cross(AxisY, AxisZ));
+		        axisY = cross(axisZ, axisX);
+		        
+		    }
+		    
+		    
+		    struct vs_input
+		    {
+		    	VFX_DECLARE_INSTANCE_ID
+		    };
+		    
+		    #pragma vertex vert
+		    VFX_VARYING_PS_INPUTS vert(uint id : SV_VertexID, vs_input i)
+		    {
+		    	VFX_VARYING_PS_INPUTS o = (VFX_VARYING_PS_INPUTS)0;
+		    
+		    	UNITY_SETUP_INSTANCE_ID(i);
+		    	UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+		    
+		    	uint index = (id >> 3) + VFX_GET_INSTANCE_ID(i) * 1024;
+		    
+		    	uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
+		    	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
+		    	
+		    	GraphValues graphValues;
+		    	
+		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
+		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+		    	
+		    
+		    	struct ContextData
+		    	{
+		    	    uint maxParticleCount;
+		    	    uint systemSeed;
+		    	    uint initSpawnIndex;
+		    	};
+		    	ContextData contextData;
+		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+		    	contextData.maxParticleCount = rawContextData.x;
+		    	contextData.systemSeed = rawContextData.y;
+		    	contextData.initSpawnIndex = rawContextData.z;
+		    	
+		    	uint systemSeed = contextData.systemSeed;
+		    	uint nbMax = contextData.maxParticleCount;
+		    
+		    	#if HAS_STRIPS && !VFX_HAS_INDIRECT_DRAW
+		    		// We render one particle less for each strip in this case
+		    		nbMax -= STRIP_COUNT;
+		    	#endif
+		    	
+		    	uint deadCount = 0;
+		    	#if USE_DEAD_LIST_COUNT
+		    	deadCount = deadList[instanceIndex];
+		    	#endif
+		    	#if VFX_USE_INSTANCING
+		    	if (index >= nbMax - deadCount)
+		    	#else
+		    	if (index >= asuint(nbMax) - deadCount)
+		    	#endif
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	
+		    	VFXAttributes attributes = (VFXAttributes)0;
+		    	VFXSourceAttributes sourceAttributes = (VFXSourceAttributes)0;
+		    	
+		    	#if VFX_HAS_INDIRECT_DRAW
+		    	if (index >= indirectBuffer[instanceActiveIndex])
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	index = indirectBuffer[VFXGetIndirectBufferIndex(index, instanceActiveIndex)];
+		    	#endif
+		    	
+		    	#if HAS_STRIPS_DATA
+		    	StripData stripData;
+		    	uint relativeIndexInStrip = 0;
+		    	uint primitiveID = 0;
+		    	#if HAS_STRIPS
+		    		primitiveID = id;
+		    	#endif
+		    	
+		    	if (!FindIndexInStrip(index, primitiveID, instanceIndex, relativeIndexInStrip, stripData))
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	#endif
+		    	
+		    	attributes.scaleX = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x0)) << 2));
+		    	attributes.scaleY = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x1)) << 2));
+		    	attributes.scaleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x2)) << 2));
+		    	attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x3)) << 2));
+		    	attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0x400)) << 2));
+		    	attributes.position = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x600)) << 2));
+		    	attributes.direction = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x900)) << 2));
+		    	attributes.texIndex = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xC00)) << 2));
+		    	attributes.particleId = (attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xD00)) << 2));
+		    	attributes.alive = (bool)true;
+		    	attributes.pivotX = (float)0;
+		    	attributes.pivotY = (float)0;
+		    	attributes.pivotZ = (float)0;
+		    	attributes.axisX = float3(1, 0, 0);
+		    	attributes.axisY = float3(0, 1, 0);
+		    	attributes.axisZ = float3(0, 0, 1);
+		    	attributes.angleX = (float)0;
+		    	attributes.angleY = (float)0;
+		    	attributes.color = float3(1, 1, 1);
+		    	attributes.alpha = (float)1;
+		    	
+		    	#if !VFX_HAS_INDIRECT_DRAW && !HAS_STRIPS
+		    	if (!attributes.alive)
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	#endif
+		    	
+		    	// Initialize built-in needed attributes
+		    	#if HAS_STRIPS_DATA
+		    	InitStripAttributes(index, attributes, stripData);
+		    	#endif
+		    	
+		    	{
+		    	    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
+		    	    float tmp_bb = FixedRand(tmp_ba);
+		    	    float tmp_bd = tmp_bb * (float)2.3499999;
+		    	    float tmp_be = (float)1.08000004 + tmp_bd;
+		    	    float tmp_bf = graphValues.uniform_n + tmp_be;
+		    	    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+		    	    float tmp_bj = tmp_bi[0];
+		    	    float tmp_bl = tmp_bj * (float)2.5;
+		    	    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
+		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+		    	}
+		    	{
+		    	    float3 tmp_ba = attributes.direction * attributes.direction;
+		    	    float tmp_bb = tmp_ba[2];
+		    	    float tmp_bc = tmp_ba[1];
+		    	    float tmp_bd = tmp_bb + tmp_bc;
+		    	    float tmp_be = tmp_ba[0];
+		    	    float tmp_bf = tmp_bd + tmp_be;
+		    	    float tmp_bh = pow(tmp_bf, (float)0.5);
+		    	    float tmp_bi = (float)1 / tmp_bh;
+		    	    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
+		    	    float3 tmp_bk = attributes.direction * tmp_bj;
+		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+		    	}
+		    	
+		    
+		    	if (!attributes.alive)
+		    		return o;
+		    
+		    	float3 offsets = (float3)0;
+		    	offsets.x = float(id & 1);
+		    	offsets.y = (id & 2) * 0.5f;
+		    	offsets.z = (id & 4) * 0.25f;
+		    	offsets -= 0.5f;
+		    
+		    	float3 size3 = float3(attributes.size,attributes.size,attributes.size);
+		    	#if VFX_USE_SCALEX_CURRENT
+		    	size3.x *= attributes.scaleX;
+		    	#endif
+		    	#if VFX_USE_SCALEY_CURRENT
+		    	size3.y *= attributes.scaleY;
+		    	#endif
+		    	#if VFX_USE_SCALEZ_CURRENT
+		    	size3.z *= attributes.scaleZ;
+		    	#endif
+		    	
+		    
+		    	float3x3 rot = GetEulerMatrix(radians(float3(attributes.angleX,attributes.angleY,attributes.angleZ)));
+		    	float4x4 elementToVFX = GetElementToVFXMatrix(
+		    		attributes.axisX,
+		    		attributes.axisY,
+		    		attributes.axisZ,
+		    		rot,
+		    		float3(attributes.pivotX,attributes.pivotY,attributes.pivotZ),
+		    		size3,
+		    		attributes.position);
+		    
+		    	float3 inputVertexPosition = offsets;
+		    	float3 vPos = mul(elementToVFX,float4(inputVertexPosition,1.0f)).xyz;
+		    	float3 vPosWS = TransformPositionVFXToWorld(vPos);
+		    
+		    #ifdef VFX_VARYING_POSWS
+		    	o.VFX_VARYING_POSWS = vPosWS;
+		    #endif
+		    #ifdef VFX_VARYING_OFFSETS
+		    	o.VFX_VARYING_OFFSETS = offsets * 2.0f;
+		    #endif
+		    #ifdef VFX_VARYING_FACEID
+		    	o.VFX_VARYING_FACEID = (id & 7) % 5;
+		    #endif
+		    #if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+		    	rot = mul(transpose(float3x3(attributes.axisX,attributes.axisY,attributes.axisZ)),rot);
+		    #ifdef VFX_LOCAL_SPACE
+		    	rot = mul((float3x3)VFXGetObjectToWorldMatrix(),rot);
+		    #endif
+		    	o.VFX_VARYING_ROTX = rot[0];
+		    	o.VFX_VARYING_ROTY = rot[1];
+		    #endif
+		    	o.VFX_VARYING_POSCS = VFXTransformPositionWorldToClip(vPosWS);
+		    
+		    	#if VFX_FEATURE_MOTION_VECTORS && defined(VFX_VARYING_VELOCITY_CPOS_PREVIOUS) && defined(VFX_VARYING_VELOCITY_CPOS)
+		    	
+		    	#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = (float2)0.0f;
+		    	#else
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
+		    	#endif
+		    	
+		    	
+		    	
+		    	uint elementToVFXBaseIndex;
+		    	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
+		    	{
+		    	float4 cPos = TransformPositionVFXToNonJitteredClip(vPos);
+		    	
+		    	#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = VFXGetPreviousClipPosition(elementToVFXBaseIndex, id).xy;
+		    		o.VFX_VARYING_VELOCITY_CPOS = cPos.xy / cPos.w;
+		    	#else
+		    		float4x4 previousElementToVFX = VFXGetPreviousElementToVFX(elementToVFXBaseIndex);
+		    		float3 oldvPos = mul(previousElementToVFX, float4(inputVertexPosition, 1.0f)).xyz;
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = TransformPositionVFXToPreviousClip(oldvPos);
+		    		o.VFX_VARYING_VELOCITY_CPOS = cPos;
+		    	#endif
+		    	
+		    	}
+		    	#endif
+		    	
+		    
+		    	#if VFX_USE_COLOR_CURRENT && defined(VFX_VARYING_COLOR)
+		    	o.VFX_VARYING_COLOR = attributes.color;
+		    	#endif
+		    	#if VFX_USE_ALPHA_CURRENT && defined(VFX_VARYING_ALPHA)
+		    	o.VFX_VARYING_ALPHA = attributes.alpha;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_EXPOSUREWEIGHT
+		    	
+		    	
+		    	o.VFX_VARYING_EXPOSUREWEIGHT = exposureWeight;
+		    	#endif
+		    	
+		    	#if USE_SOFT_PARTICLE && defined(VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE)
+		    	
+		    	
+		    	o.VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE = invSoftParticlesFadeDistance;
+		    	#endif
+		    	
+		    	#if (USE_ALPHA_TEST || VFX_FEATURE_MOTION_VECTORS_FORWARD) && (!VFX_SHADERGRAPH || !HAS_SHADERGRAPH_PARAM_ALPHACLIPTHRESHOLD) && defined(VFX_VARYING_ALPHATHRESHOLD)
+		    	
+		    	
+		    	o.VFX_VARYING_ALPHATHRESHOLD = alphaThreshold;
+		    	#endif
+		    	
+		    	#if USE_UV_SCALE_BIAS
+		    	
+		    	
+		    	
+		    	
+		    	#if defined (VFX_VARYING_UV)
+		    	o.VFX_VARYING_UV.xy = o.VFX_VARYING_UV.xy * uvScale + uvBias;
+		    	#endif
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_ANGLEFADE
+		    	float2 angleFade = (float2)0;
+		    	{
+		    	    
+		    	    angleFade = float2(7501, -2500);
+		    	}
+		    	
+		    	o.VFX_VARYING_ANGLEFADE = angleFade;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_FADEFACTOR
+		    	float fadeFactor = (float)0;
+		    	{
+		    	    
+		    	    fadeFactor = (float)1;
+		    	}
+		    	
+		    	o.VFX_VARYING_FADEFACTOR = fadeFactor;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_DECALLAYER
+		    	uint decalLayerMask = (uint)0;
+		    	{
+		    	    
+		    	    decalLayerMask = (uint)4294967295;
+		    	}
+		    	
+		    	o.VFX_VARYING_DECALLAYER = decalLayerMask;
+		    	#endif
+		    	
+		    	#if defined(VFX_VARYING_POSWS)
+		    	o.VFX_VARYING_POSWS = TransformPositionVFXToWorld(vPos);
+		    	#endif
+		    	
+		    	#if VFX_USE_INSTANCING
+		    	    #ifdef UNITY_INSTANCING_ENABLED
+		    	    o.VFX_VARYINGS_INSTANCE_CURRENT_INDEX = unity_InstanceID;
+		    	    #endif
+		    	o.VFX_VARYINGS_INSTANCE_ACTIVE_INDEX = instanceActiveIndex;
+		    	#endif
+		    	
+		    
+		    
+		    	#if USE_UV_SCALE_BIAS && defined(VFX_VARYING_UV_SCALE) && defined(VFX_VARYING_UV_BIAS)
+		    	o.VFX_VARYING_UV_SCALE = uvScale;
+		    	o.VFX_VARYING_UV_BIAS = uvBias;
+		    	#endif
+		    
+		    	#if USE_FLIPBOOK
+		    		float2 flipBookSize = (float2)0;
+		    		{
+		    		    
+		    		    flipBookSize = float2(3, 2);
+		    		}
+		    		
+		    		float2 invFlipBookSize = (float2)0;
+		    		{
+		    		    
+		    		    invFlipBookSize = float2(0.333333343, 0.5);
+		    		}
+		    		
+		    		#ifdef VFX_VARYING_TEXINDEX
+		    			o.VFX_VARYING_TEXINDEX = attributes.texIndex;
+		    		#endif
+		    		#ifdef VFX_VARYING_TEXINDEXBLEND
+		    			o.VFX_VARYING_TEXINDEXBLEND = attributes.texIndexBlend;
+		    		#endif
+		    
+		    		#if defined(VFX_VARYING_FLIPBOOKSIZE)
+		    			o.VFX_VARYING_FLIPBOOKSIZE = flipBookSize;
+		    		#endif
+		    		#if defined(VFX_VARYING_INVFLIPBOOKSIZE)
+		    			o.VFX_VARYING_INVFLIPBOOKSIZE = invFlipBookSize;
+		    		#endif
+		    		#ifdef VFX_VARYING_TEXINDEX
+		    			#if USE_FLIPBOOK_MOTIONVECTORS && defined(VFX_VARYING_MOTIONVECTORSCALE)
+		    				
+		    				
+		    				#if USE_FLIPBOOK_ARRAY_LAYOUT
+		    					o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale;
+		    				#else
+		    					o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale * invFlipBookSize;
+		    				#endif
+		    			#endif
+		    		#endif
+		    	#endif
+		    
+		    	    #ifndef VFX_SHADERGRAPH
+		    	    
+		    	    #ifdef VFX_VARYING_SMOOTHNESS
+		    	    
+		    	    
+		    	    o.VFX_VARYING_SMOOTHNESS = smoothness;
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_METALLIC
+		    	    
+		    	    
+		    	    o.VFX_VARYING_METALLIC = metallic;
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_AMBIENT_OCCLUSION
+		    	    
+		    	    
+		    	    o.VFX_VARYING_AMBIENT_OCCLUSION = ambientOcclusion;
+		    	    #endif
+		    	    
+		    	    #if URP_USE_EMISSIVE_MAP
+		    	    #ifdef VFX_VARYING_EMISSIVESCALE
+		    	    float emissiveScale = (float)0;
+		    	    {
+		    	        
+		    	        emissiveScale = (float)1;
+		    	    }
+		    	    
+		    	    o.VFX_VARYING_EMISSIVESCALE = emissiveScale;
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_EMISSIVE
+		    	    #if URP_USE_EMISSIVE_COLOR
+		    	    o.VFX_VARYING_EMISSIVE = attributes.color;
+		    	    #elif URP_USE_ADDITIONAL_EMISSIVE_COLOR
+		    	    float4 emissiveColor = (float4)0;
+		    	    {
+		    	        float tmp_z = attributes.color[0];
+		    	        float tmp_ba = attributes.color[1];
+		    	        float tmp_bb = attributes.color[2];
+		    	        float4 tmp_bd = float4(tmp_z, tmp_ba, tmp_bb, (float)1);
+		    	        
+		    	        emissiveColor = tmp_bd;
+		    	    }
+		    	    
+		    	    o.VFX_VARYING_EMISSIVE = emissiveColor.rgb;
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    #if URP_USE_ADDITIONAL_BASE_COLOR
+		    	    #ifdef VFX_VARYING_COLOR
+		    	    
+		    	    
+		    	    o.VFX_VARYING_COLOR = baseColor;
+		    	    #endif
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    float4x4 worldToDecal = GetVFXToElementMatrix(
+		    	    		attributes.axisX,
+		    	    		attributes.axisY,
+		    	    		attributes.axisZ,
+		    	    		float3(attributes.angleX,attributes.angleY,attributes.angleZ),
+		    	    		float3(attributes.pivotX,attributes.pivotY,attributes.pivotZ),
+		    	    		size3,
+		    	    		attributes.position);
+		    	    
+		    	    #if VFX_LOCAL_SPACE
+		    	    worldToDecal = mul(worldToDecal, VFXGetWorldToObjectMatrix());
+		    	    #endif
+		    	    
+		    	    for (int k = 0; k < 3; k++)
+		    	    {
+		    	        o.worldToDecal[k] = worldToDecal[k];
+		    	    }
+		    	    
+		    	    #ifdef VFX_VARYING_NORMALALPHA
+		    	    
+		    	    
+		    	    o.VFX_VARYING_NORMALALPHA = normalAlpha;
+		    	    #endif
+		    	    
+		    	    
+		    
+		    	return o;
+		    }
+		    
+		    float3 VFXCubeGetLocalNormal(VFX_VARYING_PS_INPUTS i)
+		    {
+		    #ifdef VFX_VARYING_OFFSETS
+		    	//float3 s = i.VFX_VARYING_OFFSETS > 0 ? 1.0f : -1.0f;
+		    	//return s * (step(1.0f,s * i.VFX_VARYING_OFFSETS + 1e-5));
+		    	return int3(i.VFX_VARYING_OFFSETS * 1.00001f); // cast uses round_z
+		    #else
+		    	return 0.0f;
+		    #endif
+		    }
+		    
+		    float3 VFXCubeTransformNormalTS(float3 faceNormal,float3 normal)
+		    {
+		    	float3x3 tbn = float3x3(faceNormal.zyx,faceNormal.xzy,faceNormal.xyz);
+		    	return mul(tbn,normal);
+		    }
+		    
+		    float3 VFXCubeTransformNormalTS(VFX_VARYING_PS_INPUTS i,float3 normal,bool frontFace = true)
+		    {
+		    #if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+		    	float3x3 tbn;
+		    	float3 faceNormal = VFXCubeGetLocalNormal(i);
+		    	if (i.VFX_VARYING_FACEID == 0)
+		    		tbn = float3x3(-faceNormal.zxy,faceNormal.yzx * faceNormal.yzx,faceNormal.xyz);
+		    	else if (i.VFX_VARYING_FACEID == 1)
+		    		tbn = float3x3(faceNormal.yxz, faceNormal.xzy, float3(0, 1, 0));
+		    	else
+		    		tbn = float3x3(faceNormal.yzx, float3(0,1,0),faceNormal.xyz);
+		    #ifdef USE_DOUBLE_SIDED
+		    	float multiplier = frontFace ? 1.0f : -1.0f;
+		    	tbn[0] *= multiplier;
+		    	tbn[2] *= multiplier;
+		    #endif
+		    	return mul(tbn, normal);
+		    #else
+		    	return normal;
+		    #endif
+		    }
+		    
+		    float3 VFXCubeTransformNormalWS(VFX_VARYING_PS_INPUTS i,float3 normal)
+		    {
+		    #if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+		    	float3x3 rot = float3x3(i.rotX,i.rotY,cross(i.rotX,i.rotY));
+		    	return mul(rot,normal);
+		    #else
+		    	return normal;
+		    #endif
+		    }
+		    
+		    float2 VFXCubeGetUV(VFX_VARYING_PS_INPUTS i)
+		    {
+		    #if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+		    	float2 uv;
+		    	if (i.VFX_VARYING_FACEID == 0)
+		    		uv = i.VFX_VARYING_OFFSETS.xy * float2(-i.VFX_VARYING_OFFSETS.z,1);
+		    	else if (i.VFX_VARYING_FACEID == 1)
+		    		uv = i.VFX_VARYING_OFFSETS.xz * float2(i.VFX_VARYING_OFFSETS.y,1);
+		    	else
+		    		uv = i.VFX_VARYING_OFFSETS.zy * float2(i.VFX_VARYING_OFFSETS.x,1);
+		    	return uv * 0.5f + 0.5f;
+		    #else
+		    	return 0.0f;
+		    #endif
+		    }
+		    
+		
+		    #define SHADERPASS SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR
+		
+		    #if ((!defined(AFFECT_NORMAL) && defined(AFFECT_BASE_COLOR)) || (defined(AFFECT_NORMAL)))
+		        #define DECAL_RECONSTRUCT_NORMAL
+		    #elif defined(DECAL_ANGLE_FADE)
+		        #define DECAL_LOAD_NORMAL
+		    #endif
+		
+		    #ifdef DECAL_RECONSTRUCT_NORMAL
+		        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/NormalReconstruction.hlsl"
+		    #endif
+		
+		    #if defined(DECAL_LOAD_NORMAL)
+		        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
+		    #endif
+		
+		    #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXLit.hlsl"
+		    #if !defined(SHADERPASS)
+		    #error SHADERPASS_is_not_define
+		    #endif
+		    
+		    #ifdef _DECAL_LAYERS
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareRenderingLayerTexture.hlsl"
+		    #endif
+		    
+		    #if defined(DECAL_LOAD_NORMAL)
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
+		    #endif
+		    
+		    #if defined(DECAL_PROJECTOR) || defined(DECAL_RECONSTRUCT_NORMAL)
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+		    #endif
+		    
+		    void GetSurfaceDataFromSurfaceDecalData(DecalSurfaceData decalSurfaceData, inout SurfaceData surfaceData)
+		    {
+		        surfaceData.albedo = decalSurfaceData.baseColor.rgb;
+		        surfaceData.metallic = saturate(decalSurfaceData.metallic);
+		        surfaceData.specular = 0;
+		        surfaceData.smoothness = saturate(decalSurfaceData.smoothness);
+		        surfaceData.occlusion = decalSurfaceData.occlusion;
+		        surfaceData.emission = decalSurfaceData.emissive;
+		        surfaceData.alpha = saturate(decalSurfaceData.baseColor.w);
+		        surfaceData.clearCoatMask = 0;
+		        surfaceData.clearCoatSmoothness = 1;
+		    }
+		    
+		    void VFXGetSurfaceDecalData(out DecalSurfaceData surfaceData, out PositionInputs posInputs, out half3 receiverNormalWS, VFX_VARYING_PS_INPUTS i)
+		    {
+		    	ZERO_INITIALIZE(DecalSurfaceData, surfaceData);
+		    	VFXTransformPSInputs(i);
+		    
+		        float2 positionCS = i.pos.xy;
+		        // Only screen space needs flip logic, other passes do not setup needed properties so we skip here
+		    #if SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR
+		        TransformScreenUV(positionCS, _ScreenSize.y);
+		    #endif
+		    
+		    //Check Rendering layer
+		    #ifdef _DECAL_LAYERS
+		        #ifdef _RENDER_PASS_ENABLED
+		            uint surfaceRenderingLayer = LOAD_FRAMEBUFFER_X_INPUT(GBUFFER4, positionCS.xy).r;
+		        #else
+		            uint surfaceRenderingLayer = LoadSceneRenderingLayer(positionCS.xy);
+		        #endif
+		        uint decalLayerMask = (uint)0;
+		        {
+		            
+		            decalLayerMask = (uint)4294967295;
+		        }
+		        
+		        clip((surfaceRenderingLayer & decalLayerMask) - 0.1);
+		    #endif
+		    
+		    
+		    #if _RENDER_PASS_ENABLED
+		        float depth = LOAD_FRAMEBUFFER_X_INPUT(GBUFFER3, positionCS.xy).x;
+		    #else
+		        float depth = LoadSceneDepth(positionCS.xy);
+		    #endif
+		    #if !UNITY_REVERSED_Z
+		        depth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0f, depth);
+		    #endif
+		    
+		        float2 positionSS = i.pos.xy * _ScreenSize.zw;
+		    	float3 positionWS = ComputeWorldSpacePosition(positionSS, depth, UNITY_MATRIX_I_VP);
+		    
+		        posInputs = GetPositionInput(positionSS, _ScreenSize.zw, positionWS);
+		    
+		    	float4x4 worldToElement;
+		        worldToElement[0] = i.worldToDecal[0];
+		        worldToElement[1] = i.worldToDecal[1];
+		        worldToElement[2] = -i.worldToDecal[2];
+		    	worldToElement[3] = float4(0,0,0,1);
+		    
+		        float3 positionDS = mul(worldToElement, float4(positionWS,1.0f)).xyz;
+		    	clip(0.5f - abs(positionDS));
+		    
+		        float3x3 normalToWorld = transpose(float3x3(
+		                                        VFXSafeNormalize(worldToElement[0].xyz),
+		                                        VFXSafeNormalize(worldToElement[1].xyz),
+		                                        VFXSafeNormalize(worldToElement[2].xyz)));
+		    
+		    	float2 uv = positionDS.xy + float2(0.5, 0.5);
+		    	VFXUVData uvData = GetUVData(i,uv);
+		        float angleFadeFactor = 1.0f;
+		    
+		        receiverNormalWS = half3(0,1,0);
+		    #if defined(DECAL_RECONSTRUCT_NORMAL)
+		        #if defined(_DECAL_NORMAL_BLEND_HIGH)
+		            receiverNormalWS = half3(ReconstructNormalTap9(i.pos.xy));
+		        #elif defined(_DECAL_NORMAL_BLEND_MEDIUM)
+		            receiverNormalWS = half3(ReconstructNormalTap5(i.pos.xy));
+		        #else
+		            receiverNormalWS = half3(ReconstructNormalDerivative(i.pos.xy));
+		        #endif
+		    #elif defined(DECAL_LOAD_NORMAL)
+		            receiverNormalWS = half3(LoadSceneNormals(i.pos.xy));
+		    #endif
+		    
+		    	#ifdef DECAL_ANGLE_FADE
+		    	if (i.VFX_VARYING_ANGLEFADE.y < 0.0f) // if angle fade is enabled
+		    	{
+		            float3 decalNormal = float3(normalToWorld[0].z, normalToWorld[1].z, normalToWorld[2].z);
+		    		float dotAngle = dot(receiverNormalWS, decalNormal);
+		            float2 angleFade = i.VFX_VARYING_ANGLEFADE;
+		    		angleFadeFactor = saturate(angleFade.x + angleFade.y * (dotAngle * (dotAngle - 2.0)));
+		    	}
+		    	#endif
+		    
+		    	float fadeFactor = i.VFX_VARYING_FADEFACTOR;
+		    	fadeFactor *= angleFadeFactor;
+		    
+		    //Compute color even for emissive, to have the correct opacity
+		        float4 color = float4(1,1,1,1);
+		        #if URP_USE_BASE_COLOR
+		            color *= VFXGetParticleColor(i);
+		        #elif URP_USE_ADDITIONAL_BASE_COLOR
+		            #if defined(VFX_VARYING_COLOR)
+		            color.xyz *= i.VFX_VARYING_COLOR;
+		            #endif
+		            #if defined(VFX_VARYING_ALPHA)
+		            color.a *= i.VFX_VARYING_ALPHA;
+		            #endif
+		        #endif
+		        #if URP_USE_BASE_COLOR_MAP
+		            float4 colorMap = SampleTexture(VFX_SAMPLER(baseColorMap),uvData);
+		            #if URP_USE_BASE_COLOR_MAP_COLOR
+		            color.xyz *= colorMap.xyz;
+		            #endif
+		            #if URP_USE_BASE_COLOR_MAP_ALPHA
+		            color.a *= colorMap.a;
+		            #endif
+		        #endif
+		    	color.a *= fadeFactor;
+		        VFXClipFragmentColor(color.a,i);
+		    
+		        #if (SHADERPASS == SHADERPASS_DBUFFER_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_GBUFFER_PROJECTOR)
+		    
+		            surfaceData.baseColor.rgb = saturate(color.rgb);
+		    	    surfaceData.baseColor.a = color.a;
+		    
+		    	    float albedoMapBlend = surfaceData.baseColor.a;
+		    	    float maskMapBlend = fadeFactor;
+		    
+		            surfaceData.metallic = 0.0f;
+		            surfaceData.occlusion = 1.0f;
+		    
+		            #ifdef VFX_VARYING_METALLIC
+		                surfaceData.metallic = i.VFX_VARYING_METALLIC;
+		            #endif
+		            #ifdef VFX_VARYING_AMBIENT_OCCLUSION
+		                surfaceData.occlusion *= i.VFX_VARYING_AMBIENT_OCCLUSION;
+		            #endif
+		    
+		            surfaceData.smoothness = 0.5f;
+		            #ifdef VFX_VARYING_SMOOTHNESS
+		                surfaceData.smoothness = i.VFX_VARYING_SMOOTHNESS;
+		            #endif
+		    
+		            float4 metallicMapSample = (float4)1.0f;
+		            float4 specularMapSample = (float4)1.0f;
+		            #if URP_USE_METALLIC_MAP
+		                metallicMapSample = SampleTexture(VFX_SAMPLER(metallicMap), uvData);
+		                surfaceData.metallic *= metallicMapSample.r;
+		                maskMapBlend *= metallicMapSample.b;
+		            #endif
+		    
+		            #if URP_USE_OCCLUSION_MAP
+		                float4 mask = SampleTexture(VFX_SAMPLER(occlusionMap),uvData);
+		                surfaceData.occlusion *= mask.g;
+		            #endif
+		    
+		            #if URP_USE_SMOOTHNESS_IN_ALBEDO
+		                surfaceData.smoothness *= albedoMapBlend;
+		            #elif URP_USE_SMOOTHNESS_IN_METALLIC
+		                surfaceData.smoothness *= metallicMapSample.a;
+		            #elif URP_USE_SMOOTHNESS_IN_SPECULAR
+		                surfaceData.smoothness *= albedoMapBlend;//TODO: Not implemented yet;
+		            #endif
+		    
+		            #if  VFX_MAOS_BLEND_BASE_COLOR_ALPHA
+		    	        surfaceData.MAOSAlpha = albedoMapBlend;
+		            #elif VFX_MAOS_BLEND_METALLIC_BLUE
+		    	        surfaceData.MAOSAlpha = maskMapBlend;
+		            #endif
+		    
+		            float normalAlpha = 1.0f;
+		    
+		            //No Decal Surface Gradient in URP implementation of Decals
+		            #if USE_NORMAL_MAP
+		                float3 normalTS = SampleNormalMap(VFX_SAMPLER(normalMap),uvData);
+		            #else //USE_NORMAL_MAP
+		    	        float3 normalTS = float3(0.0f,0.0f,1.0f);
+		    	    #endif //USE_NORMAL_MAP
+		            float3 normalWS = mul(normalToWorld, normalTS);
+		    	    normalWS = normalize(normalWS);
+		    
+		    	    surfaceData.normalWS.xyz = normalWS;
+		            #ifdef VFX_VARYING_NORMALALPHA
+		                surfaceData.normalWS.w = i.VFX_VARYING_NORMALALPHA;
+		            #else
+		                surfaceData.normalWS.w = 0.0f;
+		            #endif
+		    
+		    	    #if VFX_NORMAL_BLEND_BASE_COLOR_ALPHA
+		    	        surfaceData.normalWS.w *= albedoMapBlend;
+		    	    #elif VFX_NORMAL_BLEND_METALLIC_BLUE
+		    	        surfaceData.normalWS.w *= maskMapBlend;
+		    	    #endif
+		        #endif
+		    
+		    	#if (SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_PROJECTOR)  || (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_GBUFFER_PROJECTOR)
+		            surfaceData.baseColor.a = color.a;
+		            surfaceData.emissive = float3(1,1,1) * fadeFactor;
+		            #if defined(VFX_VARYING_EMISSIVE) && (URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR)
+		    		    surfaceData.emissive *= i.VFX_VARYING_EMISSIVE;
+		    		#else
+		                surfaceData.emissive = float3(0,0,0);
+		            #endif
+		    		#ifdef URP_USE_EMISSIVE_MAP
+		    		    float emissiveScale = 1.0f;
+		    		    #ifdef VFX_VARYING_EMISSIVESCALE
+		    		        emissiveScale = i.VFX_VARYING_EMISSIVESCALE;
+		    		    #endif
+		    		    surfaceData.emissive *= SampleTexture(VFX_SAMPLER(emissiveMap), uvData).rgb * emissiveScale;
+		    		#endif
+		    	#endif
+		    }
+		    
+		    void PrepareSurfaceAndInputData(VFX_VARYING_PS_INPUTS i, inout SurfaceData surfaceData, inout DecalSurfaceData decalSurfaceData, inout InputData inputData)
+		    {
+		        PositionInputs posInput;
+		        ZERO_INITIALIZE(PositionInputs, posInput);
+		        half3 receiverNormalWS;
+		        VFXGetSurfaceDecalData(decalSurfaceData, posInput, receiverNormalWS, i);
+		    
+		        GetSurfaceDataFromSurfaceDecalData(decalSurfaceData, surfaceData);
+		    
+		    #if (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR)
+		        decalSurfaceData.normalWS.xyz = normalize(lerp(receiverNormalWS.xyz, decalSurfaceData.normalWS.xyz, decalSurfaceData.normalWS.w));
+		    #endif
+		    
+		        inputData = VFXGetInputData(i, posInput, decalSurfaceData.normalWS.xyz, true);
+		    }
+		    
+		    
+		    
+		    
+		    
+		
+		    half4 VFXComputePixelOutputScreenSpaceDecal(VFX_VARYING_PS_INPUTS i)
+		    {
+		        SurfaceData surfaceData;
+		        ZERO_INITIALIZE(SurfaceData, surfaceData);
+		        InputData inputData;
+		        ZERO_INITIALIZE(InputData, inputData);
+		        DecalSurfaceData decalSurfaceData;
+		        ZERO_INITIALIZE(DecalSurfaceData, decalSurfaceData);
+		
+		        PrepareSurfaceAndInputData(i, surfaceData, decalSurfaceData, inputData);
+		
+		        half4 color = UniversalFragmentPBR(inputData, surfaceData);
+		
+		        color.rgb = MixFog(color.rgb, inputData.fogCoord);
+		        return color;
+		    }
+		
+		    #pragma fragment frag
+		    void frag(VFX_VARYING_PS_INPUTS i, out half4 outColor : SV_Target0)
+		    {
+		        UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+		        outColor = VFXComputePixelOutputScreenSpaceDecal(i);
+		    }
+		    ENDHLSL
+		}
+		
+		
+		Pass
+		{
+		    Name "DecalProjectorForwardEmissive"
+		    Tags
+		    {
+		        "LightMode" = "DecalProjectorForwardEmissive"
+		    }
+		
+		    // Render State
+		    Cull Front
+		    Blend 0 SrcAlpha One
+		    ZTest Greater
+		    ZWrite Off
+		
+		    // --------------------------------------------------
+		    // Pass
+		
+		    HLSLPROGRAM
+		
+		    // Pragmas
+		    #pragma target 4.5
+		    #pragma exclude_renderers gles3 glcore
+		    #pragma editor_sync_compilation
+		
+		    // Keywords
+		    #pragma multi_compile _ _DECAL_LAYERS
+		
+		    
+		    #define URP_NEEDS_UVS (URP_USE_BASE_COLOR_MAP || URP_USE_MASK_MAP || USE_NORMAL_MAP || URP_USE_EMISSIVE_MAP)
+		    #define URP_USE_EMISSIVE (URP_USE_EMISSIVE_MAP || URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR)
+		    
+		    
+		    
+		    
+		
+		    struct ps_input
+		    {
+		        float4 pos : SV_POSITION;
+		        
+		        #if (VFX_NEEDS_COLOR_INTERPOLATOR && URP_USE_BASE_COLOR) || URP_USE_ADDITIONAL_BASE_COLOR
+		        VFX_OPTIONAL_INTERPOLATION float4 color : COLOR0;
+		        #endif
+		        #if URP_USE_EMISSIVE
+		        VFX_OPTIONAL_INTERPOLATION float4 emissiveColor : COLOR2;
+		        #endif
+		        
+		        // x: metallic
+		        // y: AO
+		        // z: smoothness
+		        // w: emissive scale
+		        VFX_OPTIONAL_INTERPOLATION float4 materialProperties : TEXCOORD0;
+		        #if USE_FLIPBOOK
+		        #if USE_FLIPBOOK_ARRAY_LAYOUT
+		        	nointerpolation float flipBookSize : TEXCOORD1;
+		        #else
+		        	nointerpolation float4 flipBookSize : TEXCOORD1;
+		        #endif
+		        #if USE_FLIPBOOK_MOTIONVECTORS
+		        // x: motion vectors scale X
+		        // y: motion vectors scale Y
+		        // z: texIndex
+		        // w: texIndexBlend
+		        nointerpolation float4 builtInInterpolants : TEXCOORD2;
+		        #else
+		        // x: texIndex
+		        // y: texIndexBlend
+		        nointerpolation float2 texIndices : TEXCOORD2;
+		        #endif
+		        #endif
+		        
+		        #if USE_UV_SCALE_BIAS
+		        nointerpolation float4 scaleBias : TEXCOORD1;
+		        #endif
+		        
+		        float3 posWS : TEXCOORD3;
+		        #if USE_ALPHA_TEST
+		        // x: fade factor
+		        // y: angle fade start
+		        // z: angle fade end
+		        // w: alpha threshold
+		        nointerpolation float4 fadeParameters : TEXCOORD4;
+		        #else
+		        // x: fade factor
+		        // y: angle fade start
+		        // z: angle fade end
+		        nointerpolation float3 fadeParameters : TEXCOORD4;
+		        #endif
+		        
+		        nointerpolation float4 worldToDecal[3] : TEXCOORD5;
+		        
+		        #if USE_NORMAL_MAP
+		        VFX_OPTIONAL_INTERPOLATION float normalAlpha : TEXCOORD8;
+		        #endif
+		        
+		        VFX_VERTEX_OUTPUT_INSTANCE_INDEX
+		        
+		        UNITY_VERTEX_OUTPUT_STEREO
+		    };
+		
+		    #if (VFX_NEEDS_COLOR_INTERPOLATOR && URP_USE_BASE_COLOR) || URP_USE_ADDITIONAL_BASE_COLOR
+		    #define VFX_VARYING_COLOR color.rgb
+		    #define VFX_VARYING_ALPHA color.a
+		    #endif
+		    
+		    
+		    #if AFFECT_METALLIC
+		    #define VFX_VARYING_METALLIC materialProperties.x
+		    #endif
+		    
+		    #if AFFECT_AMBIENT_OCCLUSION
+		    #define VFX_VARYING_AMBIENT_OCCLUSION materialProperties.y
+		    #endif
+		    
+		    #if AFFECT_SMOOTHNESS
+		    #define VFX_VARYING_SMOOTHNESS materialProperties.z
+		    #endif
+		    
+		    #if URP_USE_EMISSIVE_MAP
+		    #define VFX_VARYING_EMISSIVESCALE materialProperties.w
+		    #endif
+		    
+		    #if URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR
+		    #define VFX_VARYING_EMISSIVE emissiveColor.rgb
+		    #endif
+		    
+		    #if USE_EXPOSURE_WEIGHT
+		    #define VFX_VARYING_EXPOSUREWEIGHT emissiveColor.a
+		    #endif
+		    
+		    
+		    #if USE_FLIPBOOK
+		    #if USE_FLIPBOOK_ARRAY_LAYOUT
+		    	#define VFX_VARYING_FLIPBOOKSIZE flipBookSize
+		    #else
+		    	#define VFX_VARYING_FLIPBOOKSIZE flipBookSize.xy
+		    	#define VFX_VARYING_INVFLIPBOOKSIZE flipBookSize.zw
+		    #endif
+		    #if USE_FLIPBOOK_MOTIONVECTORS
+		    #define VFX_VARYING_MOTIONVECTORSCALE builtInInterpolants.xy
+		    #define VFX_VARYING_TEXINDEX builtInInterpolants.z
+		    #define VFX_VARYING_TEXINDEXBLEND builtInInterpolants.w
+		    #else
+		    #define VFX_VARYING_TEXINDEX texIndices.x
+		    #if USE_FLIPBOOK_INTERPOLATION
+		    #define VFX_VARYING_TEXINDEXBLEND texIndices.y
+		    #endif
+		    #endif
+		    #endif
+		    
+		    #if USE_UV_SCALE_BIAS
+		    #define VFX_VARYING_UV_SCALE scaleBias.xy
+		    #define VFX_VARYING_UV_BIAS scaleBias.zw
+		    #endif
+		    
+		    #if USE_NORMAL_MAP
+		    #define VFX_VARYING_NORMALALPHA normalAlpha
+		    #endif
+		    
+		    #define VFX_VARYING_PS_INPUTS ps_input
+		    #define VFX_VARYING_POSCS pos
+		    #define VFX_VARYING_POSWS posWS
+		    #define VFX_VARYING_FADEFACTOR fadeParameters.x
+		    #if DECAL_ANGLE_FADE
+		    #define VFX_VARYING_ANGLEFADE fadeParameters.yz
+		    #endif
+		    #if USE_ALPHA_TEST
+		    #define VFX_VARYING_ALPHATHRESHOLD fadeParameters.w
+		    #endif
+		    
+		    
+		
+		    
+		    #if !(defined(VFX_VARYING_PS_INPUTS) && defined(VFX_VARYING_POSCS))
+		    #error VFX_VARYING_PS_INPUTS, VFX_VARYING_POSCS must be defined.
+		    #endif
+		    
+		    #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
+		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
+		    
+		    void SetAttribute_545F0ED(inout float3 color, float3 _Color) /*channels:XYZ */
+		    {
+		        color *= _Color;
+		    }
+		    void Orient_99871(inout float3 axisX, inout float3 axisY, inout float3 axisZ, float3 AxisZ, float3 AxisY) /*mode:Advanced axes:ZY faceRay:True */
+		    {
+		        
+		        axisZ = normalize(AxisZ);
+		        axisX = normalize(cross(AxisY, AxisZ));
+		        axisY = cross(axisZ, axisX);
+		        
+		    }
+		    
+		    
+		    struct vs_input
+		    {
+		    	VFX_DECLARE_INSTANCE_ID
+		    };
+		    
+		    #pragma vertex vert
+		    VFX_VARYING_PS_INPUTS vert(uint id : SV_VertexID, vs_input i)
+		    {
+		    	VFX_VARYING_PS_INPUTS o = (VFX_VARYING_PS_INPUTS)0;
+		    
+		    	UNITY_SETUP_INSTANCE_ID(i);
+		    	UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+		    
+		    	uint index = (id >> 3) + VFX_GET_INSTANCE_ID(i) * 1024;
+		    
+		    	uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
+		    	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
+		    	
+		    	GraphValues graphValues;
+		    	
+		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
+		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+		    	
+		    
+		    	struct ContextData
+		    	{
+		    	    uint maxParticleCount;
+		    	    uint systemSeed;
+		    	    uint initSpawnIndex;
+		    	};
+		    	ContextData contextData;
+		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+		    	contextData.maxParticleCount = rawContextData.x;
+		    	contextData.systemSeed = rawContextData.y;
+		    	contextData.initSpawnIndex = rawContextData.z;
+		    	
+		    	uint systemSeed = contextData.systemSeed;
+		    	uint nbMax = contextData.maxParticleCount;
+		    
+		    	#if HAS_STRIPS && !VFX_HAS_INDIRECT_DRAW
+		    		// We render one particle less for each strip in this case
+		    		nbMax -= STRIP_COUNT;
+		    	#endif
+		    	
+		    	uint deadCount = 0;
+		    	#if USE_DEAD_LIST_COUNT
+		    	deadCount = deadList[instanceIndex];
+		    	#endif
+		    	#if VFX_USE_INSTANCING
+		    	if (index >= nbMax - deadCount)
+		    	#else
+		    	if (index >= asuint(nbMax) - deadCount)
+		    	#endif
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	
+		    	VFXAttributes attributes = (VFXAttributes)0;
+		    	VFXSourceAttributes sourceAttributes = (VFXSourceAttributes)0;
+		    	
+		    	#if VFX_HAS_INDIRECT_DRAW
+		    	if (index >= indirectBuffer[instanceActiveIndex])
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	index = indirectBuffer[VFXGetIndirectBufferIndex(index, instanceActiveIndex)];
+		    	#endif
+		    	
+		    	#if HAS_STRIPS_DATA
+		    	StripData stripData;
+		    	uint relativeIndexInStrip = 0;
+		    	uint primitiveID = 0;
+		    	#if HAS_STRIPS
+		    		primitiveID = id;
+		    	#endif
+		    	
+		    	if (!FindIndexInStrip(index, primitiveID, instanceIndex, relativeIndexInStrip, stripData))
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	#endif
+		    	
+		    	attributes.scaleX = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x0)) << 2));
+		    	attributes.scaleY = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x1)) << 2));
+		    	attributes.scaleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x2)) << 2));
+		    	attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x4 + 0x3)) << 2));
+		    	attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0x400)) << 2));
+		    	attributes.position = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x600)) << 2));
+		    	attributes.direction = asfloat(attributeBuffer.Load3(((instanceIndex * 0xE00) + (index * 0x3 + 0x900)) << 2));
+		    	attributes.texIndex = asfloat(attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xC00)) << 2));
+		    	attributes.particleId = (attributeBuffer.Load(((instanceIndex * 0xE00) + (index * 0x1 + 0xD00)) << 2));
+		    	attributes.alive = (bool)true;
+		    	attributes.pivotX = (float)0;
+		    	attributes.pivotY = (float)0;
+		    	attributes.pivotZ = (float)0;
+		    	attributes.axisX = float3(1, 0, 0);
+		    	attributes.axisY = float3(0, 1, 0);
+		    	attributes.axisZ = float3(0, 0, 1);
+		    	attributes.angleX = (float)0;
+		    	attributes.angleY = (float)0;
+		    	attributes.color = float3(1, 1, 1);
+		    	attributes.alpha = (float)1;
+		    	
+		    	#if !VFX_HAS_INDIRECT_DRAW && !HAS_STRIPS
+		    	if (!attributes.alive)
+		    	{
+		    		CULL_VERTEX(o);
+		    	}
+		    	#endif
+		    	
+		    	// Initialize built-in needed attributes
+		    	#if HAS_STRIPS_DATA
+		    	InitStripAttributes(index, attributes, stripData);
+		    	#endif
+		    	
+		    	{
+		    	    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
+		    	    float tmp_bb = FixedRand(tmp_ba);
+		    	    float tmp_bd = tmp_bb * (float)2.3499999;
+		    	    float tmp_be = (float)1.08000004 + tmp_bd;
+		    	    float tmp_bf = graphValues.uniform_n + tmp_be;
+		    	    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+		    	    float tmp_bj = tmp_bi[0];
+		    	    float tmp_bl = tmp_bj * (float)2.5;
+		    	    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
+		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+		    	}
+		    	{
+		    	    float3 tmp_ba = attributes.direction * attributes.direction;
+		    	    float tmp_bb = tmp_ba[2];
+		    	    float tmp_bc = tmp_ba[1];
+		    	    float tmp_bd = tmp_bb + tmp_bc;
+		    	    float tmp_be = tmp_ba[0];
+		    	    float tmp_bf = tmp_bd + tmp_be;
+		    	    float tmp_bh = pow(tmp_bf, (float)0.5);
+		    	    float tmp_bi = (float)1 / tmp_bh;
+		    	    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
+		    	    float3 tmp_bk = attributes.direction * tmp_bj;
+		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+		    	}
+		    	
+		    
+		    	if (!attributes.alive)
+		    		return o;
+		    
+		    	float3 offsets = (float3)0;
+		    	offsets.x = float(id & 1);
+		    	offsets.y = (id & 2) * 0.5f;
+		    	offsets.z = (id & 4) * 0.25f;
+		    	offsets -= 0.5f;
+		    
+		    	float3 size3 = float3(attributes.size,attributes.size,attributes.size);
+		    	#if VFX_USE_SCALEX_CURRENT
+		    	size3.x *= attributes.scaleX;
+		    	#endif
+		    	#if VFX_USE_SCALEY_CURRENT
+		    	size3.y *= attributes.scaleY;
+		    	#endif
+		    	#if VFX_USE_SCALEZ_CURRENT
+		    	size3.z *= attributes.scaleZ;
+		    	#endif
+		    	
+		    
+		    	float3x3 rot = GetEulerMatrix(radians(float3(attributes.angleX,attributes.angleY,attributes.angleZ)));
+		    	float4x4 elementToVFX = GetElementToVFXMatrix(
+		    		attributes.axisX,
+		    		attributes.axisY,
+		    		attributes.axisZ,
+		    		rot,
+		    		float3(attributes.pivotX,attributes.pivotY,attributes.pivotZ),
+		    		size3,
+		    		attributes.position);
+		    
+		    	float3 inputVertexPosition = offsets;
+		    	float3 vPos = mul(elementToVFX,float4(inputVertexPosition,1.0f)).xyz;
+		    	float3 vPosWS = TransformPositionVFXToWorld(vPos);
+		    
+		    #ifdef VFX_VARYING_POSWS
+		    	o.VFX_VARYING_POSWS = vPosWS;
+		    #endif
+		    #ifdef VFX_VARYING_OFFSETS
+		    	o.VFX_VARYING_OFFSETS = offsets * 2.0f;
+		    #endif
+		    #ifdef VFX_VARYING_FACEID
+		    	o.VFX_VARYING_FACEID = (id & 7) % 5;
+		    #endif
+		    #if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+		    	rot = mul(transpose(float3x3(attributes.axisX,attributes.axisY,attributes.axisZ)),rot);
+		    #ifdef VFX_LOCAL_SPACE
+		    	rot = mul((float3x3)VFXGetObjectToWorldMatrix(),rot);
+		    #endif
+		    	o.VFX_VARYING_ROTX = rot[0];
+		    	o.VFX_VARYING_ROTY = rot[1];
+		    #endif
+		    	o.VFX_VARYING_POSCS = VFXTransformPositionWorldToClip(vPosWS);
+		    
+		    	#if VFX_FEATURE_MOTION_VECTORS && defined(VFX_VARYING_VELOCITY_CPOS_PREVIOUS) && defined(VFX_VARYING_VELOCITY_CPOS)
+		    	
+		    	#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = (float2)0.0f;
+		    	#else
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
+		    	#endif
+		    	
+		    	
+		    	
+		    	uint elementToVFXBaseIndex;
+		    	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
+		    	{
+		    	float4 cPos = TransformPositionVFXToNonJitteredClip(vPos);
+		    	
+		    	#ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = VFXGetPreviousClipPosition(elementToVFXBaseIndex, id).xy;
+		    		o.VFX_VARYING_VELOCITY_CPOS = cPos.xy / cPos.w;
+		    	#else
+		    		float4x4 previousElementToVFX = VFXGetPreviousElementToVFX(elementToVFXBaseIndex);
+		    		float3 oldvPos = mul(previousElementToVFX, float4(inputVertexPosition, 1.0f)).xyz;
+		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = TransformPositionVFXToPreviousClip(oldvPos);
+		    		o.VFX_VARYING_VELOCITY_CPOS = cPos;
+		    	#endif
+		    	
+		    	}
+		    	#endif
+		    	
+		    
+		    	#if VFX_USE_COLOR_CURRENT && defined(VFX_VARYING_COLOR)
+		    	o.VFX_VARYING_COLOR = attributes.color;
+		    	#endif
+		    	#if VFX_USE_ALPHA_CURRENT && defined(VFX_VARYING_ALPHA)
+		    	o.VFX_VARYING_ALPHA = attributes.alpha;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_EXPOSUREWEIGHT
+		    	
+		    	
+		    	o.VFX_VARYING_EXPOSUREWEIGHT = exposureWeight;
+		    	#endif
+		    	
+		    	#if USE_SOFT_PARTICLE && defined(VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE)
+		    	
+		    	
+		    	o.VFX_VARYING_INVSOFTPARTICLEFADEDISTANCE = invSoftParticlesFadeDistance;
+		    	#endif
+		    	
+		    	#if (USE_ALPHA_TEST || VFX_FEATURE_MOTION_VECTORS_FORWARD) && (!VFX_SHADERGRAPH || !HAS_SHADERGRAPH_PARAM_ALPHACLIPTHRESHOLD) && defined(VFX_VARYING_ALPHATHRESHOLD)
+		    	
+		    	
+		    	o.VFX_VARYING_ALPHATHRESHOLD = alphaThreshold;
+		    	#endif
+		    	
+		    	#if USE_UV_SCALE_BIAS
+		    	
+		    	
+		    	
+		    	
+		    	#if defined (VFX_VARYING_UV)
+		    	o.VFX_VARYING_UV.xy = o.VFX_VARYING_UV.xy * uvScale + uvBias;
+		    	#endif
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_ANGLEFADE
+		    	float2 angleFade = (float2)0;
+		    	{
+		    	    
+		    	    angleFade = float2(7501, -2500);
+		    	}
+		    	
+		    	o.VFX_VARYING_ANGLEFADE = angleFade;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_FADEFACTOR
+		    	float fadeFactor = (float)0;
+		    	{
+		    	    
+		    	    fadeFactor = (float)1;
+		    	}
+		    	
+		    	o.VFX_VARYING_FADEFACTOR = fadeFactor;
+		    	#endif
+		    	
+		    	#ifdef VFX_VARYING_DECALLAYER
+		    	uint decalLayerMask = (uint)0;
+		    	{
+		    	    
+		    	    decalLayerMask = (uint)4294967295;
+		    	}
+		    	
+		    	o.VFX_VARYING_DECALLAYER = decalLayerMask;
+		    	#endif
+		    	
+		    	#if defined(VFX_VARYING_POSWS)
+		    	o.VFX_VARYING_POSWS = TransformPositionVFXToWorld(vPos);
+		    	#endif
+		    	
+		    	#if VFX_USE_INSTANCING
+		    	    #ifdef UNITY_INSTANCING_ENABLED
+		    	    o.VFX_VARYINGS_INSTANCE_CURRENT_INDEX = unity_InstanceID;
+		    	    #endif
+		    	o.VFX_VARYINGS_INSTANCE_ACTIVE_INDEX = instanceActiveIndex;
+		    	#endif
+		    	
+		    
+		    
+		    	#if USE_UV_SCALE_BIAS && defined(VFX_VARYING_UV_SCALE) && defined(VFX_VARYING_UV_BIAS)
+		    	o.VFX_VARYING_UV_SCALE = uvScale;
+		    	o.VFX_VARYING_UV_BIAS = uvBias;
+		    	#endif
+		    
+		    	#if USE_FLIPBOOK
+		    		float2 flipBookSize = (float2)0;
+		    		{
+		    		    
+		    		    flipBookSize = float2(3, 2);
+		    		}
+		    		
+		    		float2 invFlipBookSize = (float2)0;
+		    		{
+		    		    
+		    		    invFlipBookSize = float2(0.333333343, 0.5);
+		    		}
+		    		
+		    		#ifdef VFX_VARYING_TEXINDEX
+		    			o.VFX_VARYING_TEXINDEX = attributes.texIndex;
+		    		#endif
+		    		#ifdef VFX_VARYING_TEXINDEXBLEND
+		    			o.VFX_VARYING_TEXINDEXBLEND = attributes.texIndexBlend;
+		    		#endif
+		    
+		    		#if defined(VFX_VARYING_FLIPBOOKSIZE)
+		    			o.VFX_VARYING_FLIPBOOKSIZE = flipBookSize;
+		    		#endif
+		    		#if defined(VFX_VARYING_INVFLIPBOOKSIZE)
+		    			o.VFX_VARYING_INVFLIPBOOKSIZE = invFlipBookSize;
+		    		#endif
+		    		#ifdef VFX_VARYING_TEXINDEX
+		    			#if USE_FLIPBOOK_MOTIONVECTORS && defined(VFX_VARYING_MOTIONVECTORSCALE)
+		    				
+		    				
+		    				#if USE_FLIPBOOK_ARRAY_LAYOUT
+		    					o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale;
+		    				#else
+		    					o.VFX_VARYING_MOTIONVECTORSCALE = motionVectorScale * invFlipBookSize;
+		    				#endif
+		    			#endif
+		    		#endif
+		    	#endif
+		    
+		    	    #ifndef VFX_SHADERGRAPH
+		    	    
+		    	    #ifdef VFX_VARYING_SMOOTHNESS
+		    	    
+		    	    
+		    	    o.VFX_VARYING_SMOOTHNESS = smoothness;
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_METALLIC
+		    	    
+		    	    
+		    	    o.VFX_VARYING_METALLIC = metallic;
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_AMBIENT_OCCLUSION
+		    	    
+		    	    
+		    	    o.VFX_VARYING_AMBIENT_OCCLUSION = ambientOcclusion;
+		    	    #endif
+		    	    
+		    	    #if URP_USE_EMISSIVE_MAP
+		    	    #ifdef VFX_VARYING_EMISSIVESCALE
+		    	    float emissiveScale = (float)0;
+		    	    {
+		    	        
+		    	        emissiveScale = (float)1;
+		    	    }
+		    	    
+		    	    o.VFX_VARYING_EMISSIVESCALE = emissiveScale;
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    #ifdef VFX_VARYING_EMISSIVE
+		    	    #if URP_USE_EMISSIVE_COLOR
+		    	    o.VFX_VARYING_EMISSIVE = attributes.color;
+		    	    #elif URP_USE_ADDITIONAL_EMISSIVE_COLOR
+		    	    float4 emissiveColor = (float4)0;
+		    	    {
+		    	        float tmp_z = attributes.color[0];
+		    	        float tmp_ba = attributes.color[1];
+		    	        float tmp_bb = attributes.color[2];
+		    	        float4 tmp_bd = float4(tmp_z, tmp_ba, tmp_bb, (float)1);
+		    	        
+		    	        emissiveColor = tmp_bd;
+		    	    }
+		    	    
+		    	    o.VFX_VARYING_EMISSIVE = emissiveColor.rgb;
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    #if URP_USE_ADDITIONAL_BASE_COLOR
+		    	    #ifdef VFX_VARYING_COLOR
+		    	    
+		    	    
+		    	    o.VFX_VARYING_COLOR = baseColor;
+		    	    #endif
+		    	    #endif
+		    	    #endif
+		    	    
+		    	    float4x4 worldToDecal = GetVFXToElementMatrix(
+		    	    		attributes.axisX,
+		    	    		attributes.axisY,
+		    	    		attributes.axisZ,
+		    	    		float3(attributes.angleX,attributes.angleY,attributes.angleZ),
+		    	    		float3(attributes.pivotX,attributes.pivotY,attributes.pivotZ),
+		    	    		size3,
+		    	    		attributes.position);
+		    	    
+		    	    #if VFX_LOCAL_SPACE
+		    	    worldToDecal = mul(worldToDecal, VFXGetWorldToObjectMatrix());
+		    	    #endif
+		    	    
+		    	    for (int k = 0; k < 3; k++)
+		    	    {
+		    	        o.worldToDecal[k] = worldToDecal[k];
+		    	    }
+		    	    
+		    	    #ifdef VFX_VARYING_NORMALALPHA
+		    	    
+		    	    
+		    	    o.VFX_VARYING_NORMALALPHA = normalAlpha;
+		    	    #endif
+		    	    
+		    	    
+		    
+		    	return o;
+		    }
+		    
+		    float3 VFXCubeGetLocalNormal(VFX_VARYING_PS_INPUTS i)
+		    {
+		    #ifdef VFX_VARYING_OFFSETS
+		    	//float3 s = i.VFX_VARYING_OFFSETS > 0 ? 1.0f : -1.0f;
+		    	//return s * (step(1.0f,s * i.VFX_VARYING_OFFSETS + 1e-5));
+		    	return int3(i.VFX_VARYING_OFFSETS * 1.00001f); // cast uses round_z
+		    #else
+		    	return 0.0f;
+		    #endif
+		    }
+		    
+		    float3 VFXCubeTransformNormalTS(float3 faceNormal,float3 normal)
+		    {
+		    	float3x3 tbn = float3x3(faceNormal.zyx,faceNormal.xzy,faceNormal.xyz);
+		    	return mul(tbn,normal);
+		    }
+		    
+		    float3 VFXCubeTransformNormalTS(VFX_VARYING_PS_INPUTS i,float3 normal,bool frontFace = true)
+		    {
+		    #if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+		    	float3x3 tbn;
+		    	float3 faceNormal = VFXCubeGetLocalNormal(i);
+		    	if (i.VFX_VARYING_FACEID == 0)
+		    		tbn = float3x3(-faceNormal.zxy,faceNormal.yzx * faceNormal.yzx,faceNormal.xyz);
+		    	else if (i.VFX_VARYING_FACEID == 1)
+		    		tbn = float3x3(faceNormal.yxz, faceNormal.xzy, float3(0, 1, 0));
+		    	else
+		    		tbn = float3x3(faceNormal.yzx, float3(0,1,0),faceNormal.xyz);
+		    #ifdef USE_DOUBLE_SIDED
+		    	float multiplier = frontFace ? 1.0f : -1.0f;
+		    	tbn[0] *= multiplier;
+		    	tbn[2] *= multiplier;
+		    #endif
+		    	return mul(tbn, normal);
+		    #else
+		    	return normal;
+		    #endif
+		    }
+		    
+		    float3 VFXCubeTransformNormalWS(VFX_VARYING_PS_INPUTS i,float3 normal)
+		    {
+		    #if defined(VFX_VARYING_ROTX) && defined(VFX_VARYING_ROTY)
+		    	float3x3 rot = float3x3(i.rotX,i.rotY,cross(i.rotX,i.rotY));
+		    	return mul(rot,normal);
+		    #else
+		    	return normal;
+		    #endif
+		    }
+		    
+		    float2 VFXCubeGetUV(VFX_VARYING_PS_INPUTS i)
+		    {
+		    #if defined(VFX_VARYING_OFFSETS) && defined(VFX_VARYING_FACEID)
+		    	float2 uv;
+		    	if (i.VFX_VARYING_FACEID == 0)
+		    		uv = i.VFX_VARYING_OFFSETS.xy * float2(-i.VFX_VARYING_OFFSETS.z,1);
+		    	else if (i.VFX_VARYING_FACEID == 1)
+		    		uv = i.VFX_VARYING_OFFSETS.xz * float2(i.VFX_VARYING_OFFSETS.y,1);
+		    	else
+		    		uv = i.VFX_VARYING_OFFSETS.zy * float2(i.VFX_VARYING_OFFSETS.x,1);
+		    	return uv * 0.5f + 0.5f;
+		    #else
+		    	return 0.0f;
+		    #endif
+		    }
+		    
+		    #define SHADERPASS SHADERPASS_FORWARD_EMISSIVE_PROJECTOR
+		    #if defined(DECAL_ANGLE_FADE)
+		        #define DECAL_LOAD_NORMAL
+		    #endif
+		    #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXLit.hlsl"
+		    #if !defined(SHADERPASS)
+		    #error SHADERPASS_is_not_define
+		    #endif
+		    
+		    #ifdef _DECAL_LAYERS
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareRenderingLayerTexture.hlsl"
+		    #endif
+		    
+		    #if defined(DECAL_LOAD_NORMAL)
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
+		    #endif
+		    
+		    #if defined(DECAL_PROJECTOR) || defined(DECAL_RECONSTRUCT_NORMAL)
+		    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+		    #endif
+		    
+		    void GetSurfaceDataFromSurfaceDecalData(DecalSurfaceData decalSurfaceData, inout SurfaceData surfaceData)
+		    {
+		        surfaceData.albedo = decalSurfaceData.baseColor.rgb;
+		        surfaceData.metallic = saturate(decalSurfaceData.metallic);
+		        surfaceData.specular = 0;
+		        surfaceData.smoothness = saturate(decalSurfaceData.smoothness);
+		        surfaceData.occlusion = decalSurfaceData.occlusion;
+		        surfaceData.emission = decalSurfaceData.emissive;
+		        surfaceData.alpha = saturate(decalSurfaceData.baseColor.w);
+		        surfaceData.clearCoatMask = 0;
+		        surfaceData.clearCoatSmoothness = 1;
+		    }
+		    
+		    void VFXGetSurfaceDecalData(out DecalSurfaceData surfaceData, out PositionInputs posInputs, out half3 receiverNormalWS, VFX_VARYING_PS_INPUTS i)
+		    {
+		    	ZERO_INITIALIZE(DecalSurfaceData, surfaceData);
+		    	VFXTransformPSInputs(i);
+		    
+		        float2 positionCS = i.pos.xy;
+		        // Only screen space needs flip logic, other passes do not setup needed properties so we skip here
+		    #if SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR
+		        TransformScreenUV(positionCS, _ScreenSize.y);
+		    #endif
+		    
+		    //Check Rendering layer
+		    #ifdef _DECAL_LAYERS
+		        #ifdef _RENDER_PASS_ENABLED
+		            uint surfaceRenderingLayer = LOAD_FRAMEBUFFER_X_INPUT(GBUFFER4, positionCS.xy).r;
+		        #else
+		            uint surfaceRenderingLayer = LoadSceneRenderingLayer(positionCS.xy);
+		        #endif
+		        uint decalLayerMask = (uint)0;
+		        {
+		            
+		            decalLayerMask = (uint)4294967295;
+		        }
+		        
+		        clip((surfaceRenderingLayer & decalLayerMask) - 0.1);
+		    #endif
+		    
+		    
+		    #if _RENDER_PASS_ENABLED
+		        float depth = LOAD_FRAMEBUFFER_X_INPUT(GBUFFER3, positionCS.xy).x;
+		    #else
+		        float depth = LoadSceneDepth(positionCS.xy);
+		    #endif
+		    #if !UNITY_REVERSED_Z
+		        depth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0f, depth);
+		    #endif
+		    
+		        float2 positionSS = i.pos.xy * _ScreenSize.zw;
+		    	float3 positionWS = ComputeWorldSpacePosition(positionSS, depth, UNITY_MATRIX_I_VP);
+		    
+		        posInputs = GetPositionInput(positionSS, _ScreenSize.zw, positionWS);
+		    
+		    	float4x4 worldToElement;
+		        worldToElement[0] = i.worldToDecal[0];
+		        worldToElement[1] = i.worldToDecal[1];
+		        worldToElement[2] = -i.worldToDecal[2];
+		    	worldToElement[3] = float4(0,0,0,1);
+		    
+		        float3 positionDS = mul(worldToElement, float4(positionWS,1.0f)).xyz;
+		    	clip(0.5f - abs(positionDS));
+		    
+		        float3x3 normalToWorld = transpose(float3x3(
+		                                        VFXSafeNormalize(worldToElement[0].xyz),
+		                                        VFXSafeNormalize(worldToElement[1].xyz),
+		                                        VFXSafeNormalize(worldToElement[2].xyz)));
+		    
+		    	float2 uv = positionDS.xy + float2(0.5, 0.5);
+		    	VFXUVData uvData = GetUVData(i,uv);
+		        float angleFadeFactor = 1.0f;
+		    
+		        receiverNormalWS = half3(0,1,0);
+		    #if defined(DECAL_RECONSTRUCT_NORMAL)
+		        #if defined(_DECAL_NORMAL_BLEND_HIGH)
+		            receiverNormalWS = half3(ReconstructNormalTap9(i.pos.xy));
+		        #elif defined(_DECAL_NORMAL_BLEND_MEDIUM)
+		            receiverNormalWS = half3(ReconstructNormalTap5(i.pos.xy));
+		        #else
+		            receiverNormalWS = half3(ReconstructNormalDerivative(i.pos.xy));
+		        #endif
+		    #elif defined(DECAL_LOAD_NORMAL)
+		            receiverNormalWS = half3(LoadSceneNormals(i.pos.xy));
+		    #endif
+		    
+		    	#ifdef DECAL_ANGLE_FADE
+		    	if (i.VFX_VARYING_ANGLEFADE.y < 0.0f) // if angle fade is enabled
+		    	{
+		            float3 decalNormal = float3(normalToWorld[0].z, normalToWorld[1].z, normalToWorld[2].z);
+		    		float dotAngle = dot(receiverNormalWS, decalNormal);
+		            float2 angleFade = i.VFX_VARYING_ANGLEFADE;
+		    		angleFadeFactor = saturate(angleFade.x + angleFade.y * (dotAngle * (dotAngle - 2.0)));
+		    	}
+		    	#endif
+		    
+		    	float fadeFactor = i.VFX_VARYING_FADEFACTOR;
+		    	fadeFactor *= angleFadeFactor;
+		    
+		    //Compute color even for emissive, to have the correct opacity
+		        float4 color = float4(1,1,1,1);
+		        #if URP_USE_BASE_COLOR
+		            color *= VFXGetParticleColor(i);
+		        #elif URP_USE_ADDITIONAL_BASE_COLOR
+		            #if defined(VFX_VARYING_COLOR)
+		            color.xyz *= i.VFX_VARYING_COLOR;
+		            #endif
+		            #if defined(VFX_VARYING_ALPHA)
+		            color.a *= i.VFX_VARYING_ALPHA;
+		            #endif
+		        #endif
+		        #if URP_USE_BASE_COLOR_MAP
+		            float4 colorMap = SampleTexture(VFX_SAMPLER(baseColorMap),uvData);
+		            #if URP_USE_BASE_COLOR_MAP_COLOR
+		            color.xyz *= colorMap.xyz;
+		            #endif
+		            #if URP_USE_BASE_COLOR_MAP_ALPHA
+		            color.a *= colorMap.a;
+		            #endif
+		        #endif
+		    	color.a *= fadeFactor;
+		        VFXClipFragmentColor(color.a,i);
+		    
+		        #if (SHADERPASS == SHADERPASS_DBUFFER_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_GBUFFER_PROJECTOR)
+		    
+		            surfaceData.baseColor.rgb = saturate(color.rgb);
+		    	    surfaceData.baseColor.a = color.a;
+		    
+		    	    float albedoMapBlend = surfaceData.baseColor.a;
+		    	    float maskMapBlend = fadeFactor;
+		    
+		            surfaceData.metallic = 0.0f;
+		            surfaceData.occlusion = 1.0f;
+		    
+		            #ifdef VFX_VARYING_METALLIC
+		                surfaceData.metallic = i.VFX_VARYING_METALLIC;
+		            #endif
+		            #ifdef VFX_VARYING_AMBIENT_OCCLUSION
+		                surfaceData.occlusion *= i.VFX_VARYING_AMBIENT_OCCLUSION;
+		            #endif
+		    
+		            surfaceData.smoothness = 0.5f;
+		            #ifdef VFX_VARYING_SMOOTHNESS
+		                surfaceData.smoothness = i.VFX_VARYING_SMOOTHNESS;
+		            #endif
+		    
+		            float4 metallicMapSample = (float4)1.0f;
+		            float4 specularMapSample = (float4)1.0f;
+		            #if URP_USE_METALLIC_MAP
+		                metallicMapSample = SampleTexture(VFX_SAMPLER(metallicMap), uvData);
+		                surfaceData.metallic *= metallicMapSample.r;
+		                maskMapBlend *= metallicMapSample.b;
+		            #endif
+		    
+		            #if URP_USE_OCCLUSION_MAP
+		                float4 mask = SampleTexture(VFX_SAMPLER(occlusionMap),uvData);
+		                surfaceData.occlusion *= mask.g;
+		            #endif
+		    
+		            #if URP_USE_SMOOTHNESS_IN_ALBEDO
+		                surfaceData.smoothness *= albedoMapBlend;
+		            #elif URP_USE_SMOOTHNESS_IN_METALLIC
+		                surfaceData.smoothness *= metallicMapSample.a;
+		            #elif URP_USE_SMOOTHNESS_IN_SPECULAR
+		                surfaceData.smoothness *= albedoMapBlend;//TODO: Not implemented yet;
+		            #endif
+		    
+		            #if  VFX_MAOS_BLEND_BASE_COLOR_ALPHA
+		    	        surfaceData.MAOSAlpha = albedoMapBlend;
+		            #elif VFX_MAOS_BLEND_METALLIC_BLUE
+		    	        surfaceData.MAOSAlpha = maskMapBlend;
+		            #endif
+		    
+		            float normalAlpha = 1.0f;
+		    
+		            //No Decal Surface Gradient in URP implementation of Decals
+		            #if USE_NORMAL_MAP
+		                float3 normalTS = SampleNormalMap(VFX_SAMPLER(normalMap),uvData);
+		            #else //USE_NORMAL_MAP
+		    	        float3 normalTS = float3(0.0f,0.0f,1.0f);
+		    	    #endif //USE_NORMAL_MAP
+		            float3 normalWS = mul(normalToWorld, normalTS);
+		    	    normalWS = normalize(normalWS);
+		    
+		    	    surfaceData.normalWS.xyz = normalWS;
+		            #ifdef VFX_VARYING_NORMALALPHA
+		                surfaceData.normalWS.w = i.VFX_VARYING_NORMALALPHA;
+		            #else
+		                surfaceData.normalWS.w = 0.0f;
+		            #endif
+		    
+		    	    #if VFX_NORMAL_BLEND_BASE_COLOR_ALPHA
+		    	        surfaceData.normalWS.w *= albedoMapBlend;
+		    	    #elif VFX_NORMAL_BLEND_METALLIC_BLUE
+		    	        surfaceData.normalWS.w *= maskMapBlend;
+		    	    #endif
+		        #endif
+		    
+		    	#if (SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_PROJECTOR)  || (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_GBUFFER_PROJECTOR)
+		            surfaceData.baseColor.a = color.a;
+		            surfaceData.emissive = float3(1,1,1) * fadeFactor;
+		            #if defined(VFX_VARYING_EMISSIVE) && (URP_USE_EMISSIVE_COLOR || URP_USE_ADDITIONAL_EMISSIVE_COLOR)
+		    		    surfaceData.emissive *= i.VFX_VARYING_EMISSIVE;
+		    		#else
+		                surfaceData.emissive = float3(0,0,0);
+		            #endif
+		    		#ifdef URP_USE_EMISSIVE_MAP
+		    		    float emissiveScale = 1.0f;
+		    		    #ifdef VFX_VARYING_EMISSIVESCALE
+		    		        emissiveScale = i.VFX_VARYING_EMISSIVESCALE;
+		    		    #endif
+		    		    surfaceData.emissive *= SampleTexture(VFX_SAMPLER(emissiveMap), uvData).rgb * emissiveScale;
+		    		#endif
+		    	#endif
+		    }
+		    
+		    void PrepareSurfaceAndInputData(VFX_VARYING_PS_INPUTS i, inout SurfaceData surfaceData, inout DecalSurfaceData decalSurfaceData, inout InputData inputData)
+		    {
+		        PositionInputs posInput;
+		        ZERO_INITIALIZE(PositionInputs, posInput);
+		        half3 receiverNormalWS;
+		        VFXGetSurfaceDecalData(decalSurfaceData, posInput, receiverNormalWS, i);
+		    
+		        GetSurfaceDataFromSurfaceDecalData(decalSurfaceData, surfaceData);
+		    
+		    #if (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR)
+		        decalSurfaceData.normalWS.xyz = normalize(lerp(receiverNormalWS.xyz, decalSurfaceData.normalWS.xyz, decalSurfaceData.normalWS.w));
+		    #endif
+		    
+		        inputData = VFXGetInputData(i, posInput, decalSurfaceData.normalWS.xyz, true);
+		    }
+		    
+		    
+		    
+		    
+		    
+		
+		    #pragma fragment frag
+		    void frag(ps_input i, out half4 outEmissive : SV_Target0)
+		    {
+		        SurfaceData surfaceData;
+		        ZERO_INITIALIZE(SurfaceData, surfaceData);
+		        InputData inputData;
+		        ZERO_INITIALIZE(InputData, inputData);
+		        DecalSurfaceData decalSurfaceData;
+		        ZERO_INITIALIZE(DecalSurfaceData, decalSurfaceData);
+		
+		        PrepareSurfaceAndInputData(i, surfaceData, decalSurfaceData, inputData);
+		
+		        outEmissive.rgb = decalSurfaceData.emissive;
+		        outEmissive.a = decalSurfaceData.baseColor.a;
+		    }
+		    ENDHLSL
+		}
+		
+		
+		
+	}
+}
