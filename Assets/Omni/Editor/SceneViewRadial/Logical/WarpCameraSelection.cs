@@ -92,8 +92,10 @@ namespace Omni.Logical
             cameras.Add(null);
 
             s_Candidates.Clear();
+            // 順序は直後のSortByInitialSelectionOrderで決めるため、取得順に依存しない
+            // （FindObjectsSortMode付きのオーバーロードはUnity 6.5で非推奨）。
             RadialCamera[] drivers = Object.FindObjectsByType<RadialCamera>(
-                FindObjectsInactive.Include, FindObjectsSortMode.None);
+                FindObjectsInactive.Include);
             for (int index = 0; index < drivers.Length; index++)
             {
                 RadialCamera driver = drivers[index];

@@ -155,6 +155,14 @@ namespace Omni.Editor.Diagnostics
         internal const int MaximumObservedRepaints = 10;
         private const int RequiredConsecutiveStableRepaints = 2;
 
+        // Unity標準のフレーミングの補間は実機で約0.5秒（約37 Repaint）続くため、Focusは経過時間で打ち切ります（UB-041）。
+        internal const double FocusMaximumSettlingSeconds = 2.0;
+
+        // 時刻が進まない場合でもFocusの収束待ちを必ず終わらせる回数の上限です。
+        internal const int FocusMaximumObservedRepaints = 600;
+
+        private double m_BeginSeconds;
+
         internal OmniInvariantCameraConvergenceKind Kind { get; private set; }
         internal OmniInvariantCameraConvergenceKind TimedOutKind { get; private set; }
         internal OmniInvariantCameraConvergenceStatus CurrentStatus { get; private set; }
@@ -177,6 +185,12 @@ namespace Omni.Editor.Diagnostics
             this.ConsecutiveStableRepaints = 0;
         }
 
+        internal void Begin(OmniInvariantCameraConvergenceKind kind, double nowSeconds)
+        {
+            this.Begin(kind);
+            this.m_BeginSeconds = nowSeconds;
+        }
+
         internal void Reset()
         {
             this.Kind = OmniInvariantCameraConvergenceKind.None;
@@ -184,6 +198,50 @@ namespace Omni.Editor.Diagnostics
             this.CurrentStatus = OmniInvariantCameraConvergenceStatus.Inactive;
             this.ObservedRepaints = 0;
             this.ConsecutiveStableRepaints = 0;
+        }
+
+        internal OmniInvariantCameraConvergenceStatus Observe(
+            bool hasComparison, bool stable, double nowSeconds)
+        {
+            if (this.Kind != OmniInvariantCameraConvergenceKind.Focus)
+            {
+                return this.Observe(hasComparison, stable);
+            }
+
+            if (!hasComparison)
+            {
+                this.CurrentStatus = OmniInvariantCameraConvergenceStatus.Settling;
+                return this.CurrentStatus;
+            }
+
+            this.ObservedRepaints++;
+            if (stable)
+            {
+                this.ConsecutiveStableRepaints++;
+            }
+            else
+            {
+                this.ConsecutiveStableRepaints = 0;
+            }
+
+            if (this.ConsecutiveStableRepaints >= RequiredConsecutiveStableRepaints)
+            {
+                this.Kind = OmniInvariantCameraConvergenceKind.None;
+                this.CurrentStatus = OmniInvariantCameraConvergenceStatus.Settled;
+                return this.CurrentStatus;
+            }
+
+            if (nowSeconds - this.m_BeginSeconds > FocusMaximumSettlingSeconds ||
+                this.ObservedRepaints >= FocusMaximumObservedRepaints)
+            {
+                this.TimedOutKind = this.Kind;
+                this.Kind = OmniInvariantCameraConvergenceKind.None;
+                this.CurrentStatus = OmniInvariantCameraConvergenceStatus.TimedOut;
+                return this.CurrentStatus;
+            }
+
+            this.CurrentStatus = OmniInvariantCameraConvergenceStatus.Settling;
+            return this.CurrentStatus;
         }
 
         internal OmniInvariantCameraConvergenceStatus Observe(
@@ -809,7 +867,7 @@ namespace Omni.Editor.Diagnostics
                     // LookAt(..., instant:false)のsize→cameraDistance反映は複数Repaintへ
                     // またがります。固定回数を推測せず、同じView内の実収束を有限回だけ追います。
                     frameState.CameraConvergence.Begin(
-                        OmniInvariantCameraConvergenceKind.Focus);
+                        OmniInvariantCameraConvergenceKind.Focus, EditorApplication.timeSinceStartup);
                 }
             }
             Record(
@@ -897,9 +955,9 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
-        /// 検証fixture、Scene復元、Overlayの編集ナビゲーション（15°回転・1段接近・視点復元）が
-        /// Scene View姿勢を直接置換した境界で、比較基準だけを破棄します。
-        /// Overlayのボタン操作はScene ViewのIMGUI入力として届かないため、通知しないと
+        /// 検証fixture、Scene復元、Overlayの編集ナビゲーション（15°回転・1段接近・視点復元）、
+        /// Overlayの論理「位置」「角度」欄の入力がScene View姿勢を直接置換した境界で、比較基準だけを破棄します。
+        /// Overlayのボタン操作や欄への入力はScene ViewのIMGUI入力として届かないため、通知しないと
         /// 利用者が指示した即時の視点変更を「入力なしの移動」と誤判定します。
         /// </summary>
         /// <remarks>
@@ -1030,6 +1088,12 @@ namespace Omni.Editor.Diagnostics
                 case Omni.Logical.SceneViewViewportController.PivotWritePath.PinnedToOrigin:
                     expected = Omni.Logical.Position3.Zero;
                     break;
+
+                case Omni.Logical.SceneViewViewportController.PivotWritePath.Unrepresentable:
+                    // 正本をfloatで表せず直前のproxyを残した状態なので、順写像との一致は期待できません。
+                    // 「まだ書いていない」とは別の理由として報告します（UB-017でNoneから分離）。
+                    return OmniInvariantResult.Skip(
+                        OmniL10n.Tr("The canonical pivot cannot be represented as a float proxy"));
 
                 default:
                     return OmniInvariantResult.Skip(
@@ -1524,7 +1588,7 @@ namespace Omni.Editor.Diagnostics
                 SettledFloatEquals(sceneView.size, frameState.PreviousSceneViewSize) &&
                 SettledFloatEquals(
                     sceneView.cameraDistance, frameState.PreviousCameraDistance);
-            return convergence.Observe(true, stable);
+            return convergence.Observe(true, stable, EditorApplication.timeSinceStartup);
         }
 
         /// <summary>
@@ -1563,6 +1627,14 @@ namespace Omni.Editor.Diagnostics
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr(
                     "Scene View camera is settling after {0}", kind));
+            }
+
+            if (status == OmniInvariantCameraConvergenceStatus.TimedOut &&
+                kind == OmniInvariantCameraConvergenceKind.Focus)
+            {
+                return OmniInvariantResult.Fail(OmniL10n.Tr(
+                    "Scene View camera did not converge after {0} within {1} seconds",
+                    kind, OmniInvariantCameraConvergenceState.FocusMaximumSettlingSeconds));
             }
 
             if (status == OmniInvariantCameraConvergenceStatus.TimedOut)
@@ -1713,6 +1785,15 @@ namespace Omni.Editor.Diagnostics
                 return OmniInvariantResult.Pass();
             }
 
+            if (previous == Omni.Logical.SceneViewViewportController.PivotWritePath.None)
+            {
+                // Noneは「リロード後にまだ一度も物理ピボットを書いていない」状態です。そこからの最初の書き込みは
+                // 経路の確立であり、2つの経路の間の切替ではありません。ドラッグ中に起きても破れにしません（UB-017）。
+                // 表現不能で未確定にした状態はUnrepresentableとして区別されるので、そこからの変化は下で検出を続けます。
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("No pivot write path had been established yet: {0} → {1}", previous, current));
+            }
+
             if (!dragging)
             {
                 return OmniInvariantResult.Skip(
@@ -1744,13 +1825,45 @@ namespace Omni.Editor.Diagnostics
                     (snapshot.PivotPinned ? OmniL10n.Tr("(pinned)") : string.Empty);
             }
 
-            string centre = viewState.UseGameCameraAsWarpCenter
-                ? OmniL10n.Tr("reference camera")
-                : OmniL10n.Tr("self-centered");
+            string centre = ResolveWarpCentreLabel(
+                viewState.OverlayHidden,
+                viewState.IsRadialSceneViewActive,
+                viewState.UseGameCameraAsWarpCenter);
             return OmniL10n.Tr(
                 "{0}\nUnity={1}\n{2} / {3}\ncameraDistance={4:G4} / flying={5} / frame={6}",
                 logical, sceneView.camera.transform.position, path, centre,
                 sceneView.cameraDistance, flying, Time.renderedFrameCount);
+        }
+
+        /// <summary>
+        /// 破れの文脈に付ける、圧縮中心（Scene Viewの描画状態）の表示名を返します。
+        /// </summary>
+        /// <remarks>
+        /// Scene View RadialはRadialCameraを選んだときだけ有効で、未選択・失効・Overlay非表示では
+        /// 標準描画へ退避します。探索ON/OFF（<c>UseGameCameraAsWarpCenter</c>）だけで決めると、
+        /// 標準描画の間も「自己中心」と表示され、警告を読んだ人が状態を取り違えます（UB-018）。
+        /// </remarks>
+        internal static string ResolveWarpCentreLabel(
+            bool overlayHidden, bool radialActive, bool useGameCameraAsWarpCenter)
+        {
+            if (overlayHidden)
+            {
+                return OmniL10n.Tr("Standard rendering (no warp; overlay is hidden)");
+            }
+
+            if (!radialActive)
+            {
+                return OmniL10n.Tr("Standard rendering (no warp)");
+            }
+
+            if (useGameCameraAsWarpCenter)
+            {
+                return OmniL10n.Tr("reference camera");
+            }
+            else
+            {
+                return OmniL10n.Tr("self-centered");
+            }
         }
 
         /// <summary>次フレームの比較に使う基準を取り直します。</summary>

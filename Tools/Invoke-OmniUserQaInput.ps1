@@ -14,7 +14,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 if(-not ('QaInput.Native' -as [type])){
-Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -49,7 +49,7 @@ public static class Native{
         uint ig;IntPtr fg=GetForegroundWindow();uint ft=GetWindowThreadProcessId(fg,out ig);uint ct=GetCurrentThreadId();
         bool at=ft!=0&&ft!=ct&&AttachThreadInput(ct,ft,true);
         try{BringWindowToTop(h);SetForegroundWindow(h);}finally{if(at){AttachThreadInput(ct,ft,false);}}
-        Thread.Sleep(150);
+        System.Threading.Thread.Sleep(150);
     }
 }}
 '@
@@ -66,6 +66,8 @@ function VK([string]$name){
         'alt'{0x12}'ctrl'{0x11}'shift'{0x10}'esc'{0x1B}'escape'{0x1B}'enter'{0x0D}'tab'{0x09}'space'{0x20}
         'delete'{0x2E}'del'{0x2E}'backspace'{0x08}'up'{0x26}'down'{0x28}'left'{0x25}'right'{0x27}
         'home'{0x24}'end'{0x23}'pageup'{0x21}'pagedown'{0x22}
+        # Single chars '-' and '.' map to VK_INSERT/VK_DELETE via [char]; use these names instead.
+        'minus'{0xBD}'period'{0xBE}
         'f1'{0x70}'f2'{0x71}'f3'{0x72}'f4'{0x73}'f5'{0x74}'f6'{0x75}'f7'{0x76}'f8'{0x77}'f9'{0x78}'f10'{0x79}'f11'{0x7A}'f12'{0x7B}
         default{
             if($name.Length -eq 1){[int][char]$name.ToUpperInvariant()}else{throw "unknown key $name"}

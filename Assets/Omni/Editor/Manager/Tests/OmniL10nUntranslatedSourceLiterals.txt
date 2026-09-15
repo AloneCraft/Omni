@@ -1,0 +1,110 @@
+ ・ VFX {0} {1}/{2}
+, 
+Add to all and continue
+An exception occurred while invoking UpdateOrientationGizmos: {0}
+An exception occurred while writing viewIsLockedToObject: {0}
+Boundary face/edge aligned
+Built-in Render Pipeline Shader is not supported by Omni conversion: the Shader asset path is empty.
+Built-in Render Pipeline or non-source Shader is not supported by Omni conversion. Path={0}
+Cannot compare the logical pivot at the Unity boundary
+Cannot measure the logical camera movement
+Cannot represent the physical pivot tolerance logically
+Cannot reproduce the observer-mode forward map
+Cannot resolve the logical camera movement bound
+Cannot resolve the original material: {0}\n        The manifest may need to be rebuilt by editor automation.
+Choose the scene RadialCamera that supplies compression settings. No camera means standard Scene View rendering.
+Could not apply the physical lighting space contract to {0}: {1}
+Could not find the LitPassVertex position-input anchor ({0}).
+Could not find the Varyings.positionCS insertion anchor in LitForwardPass ({0}).
+Could not parse the mass in kilograms.
+Could not replace InitializeInputData.positionWS in LitForwardPass ({0}).
+Could not replace LitPassVertex normal inputs ({0}).
+Could not replace LitPassVertex view direction ({0}).
+Could not replace OUTPUT_SH4 physical inputs ({0}).
+Could not replace VertexLighting position ({0}).
+Could not replace all fragment logical view directions in LitForwardPass ({0}).
+Could not replace the fragment fog position in LitForwardPass ({0}).
+Could not replace the fragment shadow position in LitForwardPass ({0}).
+Could not replace the mapped position interpolator ({0}).
+Could not replace the vertex-interpolated shadow coordinate in LitForwardPass ({0}).
+Could not replace the vertex-light fog position in LitForwardPass ({0}).
+Could not resolve SceneView.UpdateOrientationGizmos (orientation gizmo will lag during RMB look).
+Could not resolve SceneView.viewIsLockedToObject (locked-object follow will not be cleared by RMB look).
+Could not validate the Shader before Omni conversion. Path={0}, Error={1}: {2}
+Decal Projectors
+Direct logical Navigator gesture; proxy handoff is checked by pivot mirror
+Ended the operation after an input exception.
+Failed to get Logical
+Flying (WASD does not arrive as events)
+Flying (speed is unbounded by design)
+Focus frame applied
+Input arrived this frame
+Intentional F focus frame movement
+Intentional wheel/dolly approach movement
+Known removal {0} lost its resident slot {1}.
+Lit.shader LightMode tag could not be located for pass {0}.
+Lit.shader contains no UniversalForward/UniversalForwardOnly pass.
+LitForwardPass must contain exactly one vertex shadow coordinate call (found {0}).
+Logical camera moved {0}m in one frame (bound {1}m)
+Logical camera moved {0}m with no input
+Logical={0}
+Move within bound
+Navigator: Alt+MMB disabled
+No pivot write path had been established yet: {0} → {1}
+Path changed while idle: {0} → {1}
+Path stable while dragging
+Path switched mid-drag: {0} → {1}
+Pending unabsorbed pivot delta
+Radial Lit sidecar cannot be validated for {0}: {1}
+Radial Lit sidecar generation failed for {0}: {1}
+Radial Lit sidecar is missing or stale: {0}
+Renderer {0} collides with resident slot {1}.
+Renderer {0} has no drawable Mesh while rebinding.
+Renderer {0} lost its resident while rebinding Mesh.
+Renderer {0} was requested for both addition and removal.
+Renderer: {0} / Terrain: {1} / Decal Projector: {2} / Slots: {3}
+Resident slot {0} changed to {1} while retaining membership.
+Resident slot {0} was destroyed without a known removal.
+Rotation changed by {0:G4}° with no input
+Scene View camera did not converge after {0} within {1} Repaints
+Scene View camera did not converge after {0} within {1} seconds
+Scene View camera is settling after an intentional operation
+Scene View camera is settling after {0}
+Scene View presentation of the wheel movement failed.
+Selected: waiting for selection update
+Selection click applied
+Selection outline presented
+ShaderGraph is not a URP Shader and cannot be converted by Omni. Shader={0}, Path={1}, RenderPipeline={2}
+ShaderLab could not be validated before Omni conversion. Path={0}, Position={1}, Error={2}
+Source of truth and physical pivot are off by {0}m (tolerance {3:G4}m)\nLogical={1}\npivot={2}
+Specify a supported interaction stage, Galaxy, Scale, Saturn, or Garden for {0}.
+Stable without input
+The LitForwardPass source is empty.
+The VFX backend will be generated when Logarithmic Rendering is selected.
+The bake schema or deterministic spatial index is invalid.
+The canonical pivot cannot be represented as a float proxy
+The logical pose or Mesh Bounds cannot be represented
+The physical safety range cannot be represented
+The pivot has not been written yet
+URP Lit cannot be converted because its physical lighting sidecar is unsupported. Path={0}, Sidecar={1}, Error={2}
+URP Lit physical lighting contract is unavailable; conversion is aborted. Path={0}, Error={1}
+URP Lit physical lighting contract was not installed. Conversion is aborted. Path={0}, Sidecar={1}
+Unknown
+Unknown benchmark scene: {0}. Specify a supported interaction stage, Galaxy, Scale, Saturn, or Garden.
+[OmniMaterialGen] Material conversion rejected. Material={0}, MaterialPath={1}, Shader={2}, ShaderPath={3}\n{4}
+[OmniShaderGen] Built-in Render Pipeline or non-source Shader cannot be converted. Path={0}
+[Omni] '{0}' has both LogicalTransform and {1}. Both try to become the writer of the Transform, so they conflict. Do not attach LogicalTransform to a camera whose Transform is written by {1}.
+[Omni] '{0}''s '{1}' has {2} limbs but the current configuration expects {3}. It was read as zero because incompatible raw limb data is not converted. Verify that the saved asset and current bit width use the same configuration.
+[Omni] Conversion aborted before writing assets because unsupported Shader inputs were found:
+[Omni] Material conversion aborted before writing assets because unsupported Shader inputs were found:
+[Omni] {0} world-space Renderer(s) require dedicated Radial vertex conversion and use the normal float fallback. Current fallback targets: {1}. Use Omni diagnostics to inspect individual targets.
+[Omni][Scene BRG] {0}
+[RadialConverter] Generated Material migration failed: {0}
+[RadialSwitch] Material generation failed ({0}). Scene state was not changed.
+[RadialSwitch] Post-validation failed. Camera, Material, and Terrain changes were rolled back.
+[RadialSwitch] Unity switch failed. Camera, Material, and Terrain changes were rolled back.
+[RadialSwitch] Unity switch pre-validation failed. Nothing was changed: {0}
+[RadialSwitch] VFX preparation failed. Scene state was not changed: {0}
+{0} Shader cannot be converted by Omni. Material conversion was not started. Shader={1}, Path={2}
+{0} camera(s) have no RadialCamera. Add it to every camera and continue?\n\n{1}
+⚠ VFX {0}: ready {1}/{2}

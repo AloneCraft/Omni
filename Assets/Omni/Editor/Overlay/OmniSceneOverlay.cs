@@ -363,6 +363,7 @@ namespace Omni.Editor.Overlay
             private readonly Omni.Logical.Position3 m_Position;
             private readonly bool m_IsOrthographic;
             private readonly Matrix4x4 m_ProjectionMatrix;
+            private readonly string m_NavigationDiagnostic;
 
             private SceneViewSnapshot(
                 bool hasCamera,
@@ -373,7 +374,8 @@ namespace Omni.Editor.Overlay
                 bool hasPosition,
                 Omni.Logical.Position3 logicalPosition,
                 bool isOrthographic,
-                Matrix4x4 projectionMatrix)
+                Matrix4x4 projectionMatrix,
+                string navigationDiagnostic)
             {
                 m_HasCamera = hasCamera;
                 m_CameraEntityId = cameraEntityId;
@@ -384,6 +386,7 @@ namespace Omni.Editor.Overlay
                 m_Position = logicalPosition;
                 m_IsOrthographic = isOrthographic;
                 m_ProjectionMatrix = projectionMatrix;
+                m_NavigationDiagnostic = navigationDiagnostic;
             }
 
             internal static SceneViewSnapshot Capture(SceneView sceneView)
@@ -398,6 +401,9 @@ namespace Omni.Editor.Overlay
                 bool hasPosition =
                     Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                         sceneView, out Omni.Logical.Position3 logicalPosition);
+                // Navigator行は座標の再描画で書くため、視点が動かない操作の終了（MouseUpの"completed"）も
+                // ここで変化として拾います（UB-048: 離した後も"dragging"が残っていた）。
+                OmniSceneNavigationGestureRouter.TryGetDiagnostics(sceneView, out string navigationDiagnostic);
                 return new SceneViewSnapshot(
                     true,
                     camera.GetEntityId(),
@@ -407,7 +413,8 @@ namespace Omni.Editor.Overlay
                     hasPosition,
                     logicalPosition,
                     camera.orthographic,
-                    camera.projectionMatrix);
+                    camera.projectionMatrix,
+                    navigationDiagnostic);
             }
 
             internal bool CoordinateEquals(in SceneViewSnapshot other)
@@ -418,7 +425,8 @@ namespace Omni.Editor.Overlay
                     m_PhysicalRotation.Equals(other.m_PhysicalRotation) &&
                     m_SceneViewRotation.Equals(other.m_SceneViewRotation) &&
                     m_HasPosition == other.m_HasPosition &&
-                    (!m_HasPosition || m_Position.Equals(other.m_Position));
+                    (!m_HasPosition || m_Position.Equals(other.m_Position)) &&
+                    string.Equals(m_NavigationDiagnostic, other.m_NavigationDiagnostic, StringComparison.Ordinal);
             }
 
             internal bool ProjectionEquals(in SceneViewSnapshot other)
@@ -844,17 +852,20 @@ namespace Omni.Editor.Overlay
                 SetCompactRightAligned(field);
             }
 
-            var rotationX = new FloatField("X") { name = RotationXFieldName };
-            var rotationY = new FloatField("Y") { name = RotationYFieldName };
-            var rotationZ = new FloatField("Z") { name = RotationZFieldName };
-            FloatField[] rotationFields = { rotationX, rotationY, rotationZ };
+            // FloatFieldは入力文字列1e39をfloat.MaxValueへ暗黙に飽和させるため、
+            // 利用者が入力した値が表現範囲外だったことを確定時には判別できません。
+            // DoubleFieldで元の数値範囲を保持し、Quaternionを作る直前にfloat境界を検証します（UB-024）。
+            var rotationX = new DoubleField("X") { name = RotationXFieldName };
+            var rotationY = new DoubleField("Y") { name = RotationYFieldName };
+            var rotationZ = new DoubleField("Z") { name = RotationZFieldName };
+            DoubleField[] rotationFields = { rotationX, rotationY, rotationZ };
             string rotationTooltip = OmniL10n.Tr(
                 "The absolute world-space orientation of the Scene View camera " +
                 "(World Euler angles, in degrees).\n" +
                 "RMB navigation uses the World or View rotation basis selected in Omni Settings; " +
                 "these fields are not yaw/pitch/roll controls.\n" +
                 "Enter a value and press Enter to change the orientation while keeping the position.");
-            foreach (FloatField field in rotationFields)
+            foreach (DoubleField field in rotationFields)
             {
                 field.isDelayed = true;
                 field.tooltip = rotationTooltip;
@@ -906,6 +917,23 @@ namespace Omni.Editor.Overlay
                 field.RegisterCallback<FocusOutEvent>(_ => focusedFields.Remove(field));
             }
 
+            // 位置・角度欄の入力を受け付けなかった理由です。Refreshが警告行を作り直しても消えないよう、
+            // 次に位置・角度を確定できたとき、または欄の文字を編集し始めたときまで保持します（UB-023）。
+            string coordinateInputError = null;
+
+            // Refreshはカメラ座標が変わった描画でしか呼ばれないため、視点が止まったまま文字を編集しても
+            // 警告行が残らないよう、消したときはここで書き直します（UB-023、実機で確認）。
+            void ClearCoordinateInputError()
+            {
+                if (coordinateInputError == null)
+                {
+                    return;
+                }
+
+                coordinateInputError = null;
+                precisionLabel.text = ResolvePrecisionLabel(coordinateInputError, BuildPrecisionWarning(sceneView));
+            }
+
             void Refresh()
             {
                 if (sceneView == null || sceneView.camera == null)
@@ -932,12 +960,13 @@ namespace Omni.Editor.Overlay
                 // すぐ下のLogical座標（正本）とかけ離れて見える。これは表示バグではなく
                 // 設計どおりの状態（実位置は正本のLogicalが保持し、標準の描画は正しく行えない）
                 // だが、注記なしでは矛盾に見えるため、Unity座標の行へ直接明示する。
-                bool pinned = !Omni.Logical.SceneViewViewportController.IsPositionRepresentable(sceneView);
-                string pinnedNote = pinned
-                    ? OmniL10n.Tr("  ⚠ Pinned (actual position is tracked via Logical)")
-                    : string.Empty;
+                bool pivotPinned =
+                    Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
+                        sceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot viewportSnapshot) &&
+                    viewportSnapshot.PivotPinned;
+                string pinnedNote = ResolvePinnedNote(pivotPinned);
                 unityLabel.text = $"Unity: ({OmniLengthFormat.FormatOverlay(unity.x)}, {OmniLengthFormat.FormatOverlay(unity.y)}, {OmniLengthFormat.FormatOverlay(unity.z)}){pinnedNote}";
-                precisionLabel.text = BuildPrecisionWarning(sceneView);
+                precisionLabel.text = ResolvePrecisionLabel(coordinateInputError, BuildPrecisionWarning(sceneView));
                 navigationLabel.text = BuildNavigationStatus(sceneView);
 
                 if (focusedFields.Count == 0)
@@ -959,19 +988,30 @@ namespace Omni.Editor.Overlay
             // 古い座標でフィールドを上書きしてしまい、入力した値が古い値へ戻って見えます
             // （実機で確認済みの不具合）。EditorApplication.delayCallで次のエディタ更新まで
             // 待ってから読み直します。
-            EventCallback<ChangeEvent<string>> onPositionChanged = _ =>
+            EventCallback<ChangeEvent<string>> onPositionChanged = change =>
             {
-                Omni.Logical.Position3 target = Omni.Logical.Position3.Zero;
-                bool moved = TryCreatePosition(
-                        positionX.value, positionY.value, positionZ.value, out target) &&
+                bool resolved = TryResolveEditedPosition(
+                    change.target, change.newValue, positionX, positionY, positionZ,
+                    out Omni.Logical.Position3 target);
+                bool moved = resolved &&
                     Omni.Logical.SceneViewViewportController.TryMoveCamera(
                         sceneView, target, sceneView.rotation);
-                if (!moved)
+                if (moved)
                 {
-                    precisionLabel.text = OmniL10n.Tr(
+                    coordinateInputError = null;
+                    NotifyLogicalPoseFieldApplied(sceneView, "Position");
+                }
+                else
+                {
+                    coordinateInputError = OmniL10n.Tr(
                         "⚠ Could not move the position (enter a finite Logical decimal or scientific value).");
-                    Debug.LogWarning(OmniL10n.Tr(
-                        "[Omni] TryMoveCamera failed. target={0}", target));
+                    precisionLabel.text = ResolvePrecisionLabel(coordinateInputError, BuildPrecisionWarning(sceneView));
+                    // 解析できなかった入力では移動を試みていないため、移動失敗としては記録しない。
+                    if (resolved)
+                    {
+                        Debug.LogWarning(OmniL10n.Tr(
+                            "[Omni] TryMoveCamera failed. target={0}", target));
+                    }
                 }
 
                 EditorApplication.delayCall += Refresh;
@@ -979,25 +1019,48 @@ namespace Omni.Editor.Overlay
             positionX.RegisterValueChangedCallback(onPositionChanged);
             positionY.RegisterValueChangedCallback(onPositionChanged);
             positionZ.RegisterValueChangedCallback(onPositionChanged);
-
-            EventCallback<ChangeEvent<float>> onRotationChanged = _ =>
+            // Enterで確定するとUIElementsは欄へフォーカスを入れ直すため、FocusInを契機にすると
+            // 保持した直後の入力エラーが消えます（実機の計測で確認）。文字の編集を契機にします。
+            foreach (VisualElement field in positionFields)
             {
-                var euler = new Vector3(rotationX.value, rotationY.value, rotationZ.value);
+                field.RegisterCallback<InputEvent>(_ => ClearCoordinateInputError());
+            }
+
+            EventCallback<ChangeEvent<double>> onRotationChanged = _ =>
+            {
+                bool resolved = TryResolveEditedRotation(
+                    rotationX.value,
+                    rotationY.value,
+                    rotationZ.value,
+                    out Vector3 euler,
+                    out Quaternion rotation);
                 bool moved = false;
-                if (Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                if (resolved &&
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                         sceneView, out Omni.Logical.Position3 currentPosition))
                 {
                     moved = Omni.Logical.SceneViewViewportController.TryMoveCamera(
-                        sceneView, currentPosition, Quaternion.Euler(euler));
+                        sceneView, currentPosition, rotation);
                 }
 
-                if (!moved)
+                if (moved)
                 {
-                    precisionLabel.text = OmniL10n.Tr(
-                        "⚠ Could not change the orientation (the value is non-finite, or outside the " +
-                        "representable range of logical coordinates).");
-                    Debug.LogWarning(OmniL10n.Tr(
-                        "[Omni] TryMoveCamera failed while changing rotation. euler={0}", euler));
+                    coordinateInputError = null;
+                    NotifyLogicalPoseFieldApplied(sceneView, "Rotation");
+                }
+                else
+                {
+                    coordinateInputError = OmniL10n.Tr(
+                        "⚠ Could not change the orientation (enter a finite angle within the " +
+                        "floating-point representable range).");
+                    precisionLabel.text = ResolvePrecisionLabel(coordinateInputError, BuildPrecisionWarning(sceneView));
+                    // 無効な利用者入力はOverlayで説明し、Consoleを汚さない。
+                    // 妥当な回転を作れたのに適用できなかった場合だけ製品異常として記録します。
+                    if (resolved)
+                    {
+                        Debug.LogWarning(OmniL10n.Tr(
+                            "[Omni] TryMoveCamera failed while changing rotation. euler={0}", euler));
+                    }
                 }
 
                 EditorApplication.delayCall += Refresh;
@@ -1005,31 +1068,150 @@ namespace Omni.Editor.Overlay
             rotationX.RegisterValueChangedCallback(onRotationChanged);
             rotationY.RegisterValueChangedCallback(onRotationChanged);
             rotationZ.RegisterValueChangedCallback(onRotationChanged);
+            foreach (VisualElement field in rotationFields)
+            {
+                field.RegisterCallback<InputEvent>(_ => ClearCoordinateInputError());
+            }
 
             refresh = Refresh;
             return root;
         }
 
         /// <summary>
-        /// 3つの任意精度10進入力をLogical位置へまとめます。
-        /// Scene View Navigatorの文字列入力はここでのみ解析し、空間演算へdoubleを持ち込みません。
+        /// 論理「位置」「角度」欄の入力でカメラ姿勢を置き換えたことを不変条件モニタへ伝えます。
         /// </summary>
-        private static bool TryCreatePosition(
-            string xText,
-            string yText,
-            string zText,
+        /// <remarks>
+        /// Overlay（UIElements）の入力はScene ViewのIMGUI入力として監視に記録されないため、通知しないと
+        /// 利用者が指示した視点変更が「Stable without input」の破れとして警告されます（UB-019。UB-014と同種）。
+        /// 比較基準だけを破棄し、違反の記録は残します。失敗時は姿勢が変わらないので通知しません。
+        /// </remarks>
+        private static void NotifyLogicalPoseFieldApplied(SceneView sceneView, string field)
+        {
+            Omni.Editor.Diagnostics.OmniInvariantMonitor.NotifyCameraDiscontinuity(
+                sceneView, "overlay logical field: " + field);
+        }
+
+        /// <summary>
+        /// Overlayの角度入力を、UnityのQuaternionへ安全に変換します。
+        /// </summary>
+        /// <remarks>
+        /// DoubleFieldが保持する元の数値範囲で先に検証します。floatへ変換してから検証すると、
+        /// 1e39などがfloat.MaxValueへ飽和し、入力範囲外だった事実を失います（UB-024）。
+        /// </remarks>
+        internal static bool TryResolveEditedRotation(
+            double x,
+            double y,
+            double z,
+            out Vector3 euler,
+            out Quaternion rotation)
+        {
+            euler = default;
+            rotation = Quaternion.identity;
+            if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z) ||
+                x < float.MinValue || x > float.MaxValue ||
+                y < float.MinValue || y > float.MaxValue ||
+                z < float.MinValue || z > float.MaxValue)
+            {
+                return false;
+            }
+
+            euler = new Vector3((float)x, (float)y, (float)z);
+            rotation = Quaternion.Euler(euler);
+            return float.IsFinite(rotation.x) &&
+                float.IsFinite(rotation.y) &&
+                float.IsFinite(rotation.z) &&
+                float.IsFinite(rotation.w);
+        }
+
+        /// <summary>
+        /// 位置欄の確定から移動先を組み立てます。編集した欄だけ入力文字列を解析し、
+        /// 残り2軸は欄が保持する全精度の論理値を使います。
+        /// </summary>
+        /// <remarks>
+        /// 欄の文字列はフォーカスが無いと3桁の短縮表示へ置き換わるため、3欄の文字列を解析し直すと
+        /// 編集していない軸が表示の丸め値へ変わり、カメラが動きます（UB-021）。
+        /// </remarks>
+        internal static bool TryResolveEditedPosition(
+            object editedField,
+            string editedText,
+            OmniScientificLengthField positionX,
+            OmniScientificLengthField positionY,
+            OmniScientificLengthField positionZ,
             out Omni.Logical.Position3 position)
         {
             position = Omni.Logical.Position3.Zero;
-            if (!OmniLengthFormat.TryParseOverlay(xText, true, true, out Omni.Logical.Scalar x) ||
-                !OmniLengthFormat.TryParseOverlay(yText, true, true, out Omni.Logical.Scalar y) ||
-                !OmniLengthFormat.TryParseOverlay(zText, true, true, out Omni.Logical.Scalar z))
+            if (positionX == null || positionY == null || positionZ == null ||
+                !OmniLengthFormat.TryParseOverlay(editedText, true, true, out Omni.Logical.Scalar edited))
+            {
+                return false;
+            }
+
+            Omni.Logical.Scalar x = positionX.Value;
+            Omni.Logical.Scalar y = positionY.Value;
+            Omni.Logical.Scalar z = positionZ.Value;
+            if (ReferenceEquals(editedField, positionX))
+            {
+                x = edited;
+            }
+            else if (ReferenceEquals(editedField, positionY))
+            {
+                y = edited;
+            }
+            else if (ReferenceEquals(editedField, positionZ))
+            {
+                z = edited;
+            }
+            else
             {
                 return false;
             }
 
             position = new Omni.Logical.Position3(new Omni.Logical.Vector3(x, y, z));
             return true;
+        }
+
+        /// <summary>
+        /// 精度警告の行に出す文言を返します。入力を受け付けなかった理由を先に、精度警告を後に並べます。
+        /// </summary>
+        /// <remarks>
+        /// 位置欄の確定後に<c>Refresh</c>が警告行を作り直すため、入力エラーを別に保持して
+        /// ここで合成しないと、利用者が読む前に消えます（UB-023）。
+        /// </remarks>
+        internal static string ResolvePrecisionLabel(string inputError, string precisionWarning)
+        {
+            if (string.IsNullOrEmpty(inputError))
+            {
+                return precisionWarning ?? string.Empty;
+            }
+            else if (string.IsNullOrEmpty(precisionWarning))
+            {
+                return inputError;
+            }
+            else
+            {
+                return inputError + "\n" + precisionWarning;
+            }
+        }
+
+        /// <summary>
+        /// 「Unity:」行に付ける、物理ピボットのピン留め注記を返します。
+        /// </summary>
+        /// <remarks>
+        /// floatで表せる位置か（<c>IsPositionRepresentable</c>）ではなく、実際にピン留めしているか
+        /// （<c>ViewportState.PivotPinned</c>）で決めます。標準描画ではピン留め自体をしないため、
+        /// 表せない位置でもUnity座標は実値のままで、「ピン留め中」と出すと状態を取り違えます（UB-022）。
+        /// 表せないこと自体は<see cref="BuildPrecisionWarning"/>が別に警告します。
+        /// </remarks>
+        internal static string ResolvePinnedNote(bool pivotPinned)
+        {
+            if (pivotPinned)
+            {
+                return OmniL10n.Tr("  ⚠ Pinned (actual position is tracked via Logical)");
+            }
+            else
+            {
+                return string.Empty;
+            }
         }
 
         /// <summary>

@@ -371,6 +371,44 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void NaturalSceneGui_NavigationDiagnosticChangeRefreshesStatusOnce()
+        {
+            SceneView sceneView = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                VisualElement root = OmniSceneOverlay.CreateContent(sceneView, () => { });
+                OmniSceneOverlay.ProcessNaturalSceneGuiForTests(root, sceneView);
+                TextField status = root.Q<TextField>(OmniSceneOverlay.NavigationStatusLabelName);
+                Assert.That(status, Is.Not.Null);
+                {
+                    //UB-048。視点が動かなくても、ルーターの診断が変わればNavigator行を更新するテスト
+                    Omni.Editor.SceneViewNavigation.OmniSceneNavigationGestureRouter.SetDiagnosticForTesting(
+                        sceneView, "Navigator: Orbit: logical pivot (dragging)");
+                    OmniSceneOverlay.ProcessNaturalSceneGuiForTests(root, sceneView);
+                    Assert.That(status.text, Is.EqualTo("Navigator: Orbit: logical pivot (dragging)"));
+                }
+                {
+                    //マウスを離した後の"completed"へ変わったら、座標の再描画を1回だけ行い表示を追随させるテスト
+                    OmniSceneOverlay.RefreshCounts beforeCompleted =
+                        OmniSceneOverlay.GetRefreshCountsForTests(root);
+                    Omni.Editor.SceneViewNavigation.OmniSceneNavigationGestureRouter.SetDiagnosticForTesting(
+                        sceneView, "Navigator: Orbit: logical pivot (completed)");
+                    OmniSceneOverlay.ProcessNaturalSceneGuiForTests(root, sceneView);
+                    OmniSceneOverlay.ProcessNaturalSceneGuiForTests(root, sceneView);
+                    Assert.That(status.text, Is.EqualTo("Navigator: Orbit: logical pivot (completed)"));
+                    Assert.That(
+                        OmniSceneOverlay.GetRefreshCountsForTests(root).Coordinate,
+                        Is.EqualTo(beforeCompleted.Coordinate + 1));
+                }
+            }
+            finally
+            {
+                Omni.Editor.SceneViewNavigation.OmniSceneNavigationGestureRouter.RemoveStateForTesting(sceneView);
+                Object.DestroyImmediate(sceneView);
+            }
+        }
+
+        [Test]
         public void NaturalSceneGui_DifferentSceneViewDoesNotMixRefreshState()
         {
             SceneView owner = ScriptableObject.CreateInstance<SceneView>();

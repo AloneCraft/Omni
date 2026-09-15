@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using Omni.Core;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.State;
+using Omni.Editor.Viewport;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -696,6 +698,98 @@ namespace Omni.Editor.SceneViewNavigation
 
 
             return false;
+        }
+
+        private static readonly List<float3> s_PointerSurfaceVertices = new List<float3>();
+        private static readonly List<bool> s_PointerSurfaceValidity = new List<bool>();
+
+        /// <summary>
+        /// Logical Eyeからカーソルの向きへ伸ばしたレイが、対象のMesh三角形に最初に当たる点を返します。
+        /// </summary>
+        /// <remarks>
+        /// 頂点はLogical Eyeからのカメラ相対floatで作るため、遠方の対象でも当たった面の精度を落としません。
+        /// MeshFilterを持たないRenderer（SkinnedMeshRenderer等）は、GPUで変形した形と一致しないため当てません（UB-049）。
+        /// </remarks>
+        internal static bool TryResolvePointerSurfacePoint(
+            GameObject target,
+            in Omni.Logical.Position3 eye,
+            Vector3 direction,
+            out Omni.Logical.Position3 surfacePoint)
+        {
+            surfacePoint = eye;
+            if (target == null ||
+                !float.IsFinite(direction.x) ||
+                !float.IsFinite(direction.y) ||
+                !float.IsFinite(direction.z) ||
+                direction.sqrMagnitude <= 1e-12f)
+            {
+                return false;
+            }
+
+            var ray = new Ray(Vector3.zero, direction.normalized);
+            float nearest = float.PositiveInfinity;
+            Renderer[] renderers = target.GetComponentsInChildren<Renderer>(false);
+            for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
+            {
+                Renderer renderer = renderers[rendererIndex];
+                if (renderer == null ||
+                    !renderer.enabled ||
+                    !renderer.TryGetComponent(out MeshFilter meshFilter) ||
+                    meshFilter.sharedMesh == null ||
+                    !Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose))
+                {
+                    continue;
+                }
+
+                (Vector3[] vertices, int[] triangles) =
+                    Omni.Logical.LinearReferenceMeshRenderer.GetOrCacheMeshData(meshFilter.sharedMesh);
+                if (vertices == null ||
+                    triangles == null ||
+                    !OmniSelectionOutline.TryFillCameraRelativeVertices(
+                        in pose, eye, default(RadialSettings), false, vertices,
+                        s_PointerSurfaceVertices, s_PointerSurfaceValidity))
+                {
+                    continue;
+                }
+
+                int vertexCount = Mathf.Min(s_PointerSurfaceVertices.Count, s_PointerSurfaceValidity.Count);
+                for (int t = 0; t + 2 < triangles.Length; t += 3)
+                {
+                    int ia = triangles[t];
+                    int ib = triangles[t + 1];
+                    int ic = triangles[t + 2];
+                    if (ia < 0 || ib < 0 || ic < 0 ||
+                        ia >= vertexCount || ib >= vertexCount || ic >= vertexCount ||
+                        !s_PointerSurfaceValidity[ia] ||
+                        !s_PointerSurfaceValidity[ib] ||
+                        !s_PointerSurfaceValidity[ic])
+                    {
+                        continue;
+                    }
+
+                    if (Omni.Logical.LinearReferenceMeshRenderer.TryIntersectTriangle(
+                            ray,
+                            (Vector3)s_PointerSurfaceVertices[ia],
+                            (Vector3)s_PointerSurfaceVertices[ib],
+                            (Vector3)s_PointerSurfaceVertices[ic],
+                            out float hitDistance) &&
+                        hitDistance < nearest)
+                    {
+                        nearest = hitDistance;
+                    }
+                }
+            }
+
+            if (!float.IsFinite(nearest) ||
+                !Omni.Logical.Vector3.TryFromFloat3(
+                    (float3)(ray.direction * nearest), out Omni.Logical.Vector3 offset) ||
+                !Omni.Logical.Position3.TryAdd(eye, offset, out surfacePoint))
+            {
+                surfacePoint = eye;
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>

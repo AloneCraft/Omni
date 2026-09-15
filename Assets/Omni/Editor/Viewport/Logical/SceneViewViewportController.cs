@@ -36,7 +36,8 @@ namespace Omni.Logical
         /// <remarks>
         /// <see cref="AbsorbViewportDelta"/>が次フレームの生差分をどう解釈すべきかを決めるために
         /// 使います。<see cref="Omni.Logical.OmniCullingDebug.NoteWarpMode"/>と同じ「決めた時点に記録する」
-        /// パターンです。<see cref="ApplyViewportPhysicalState"/>の3分岐だけが設定します。
+        /// パターンです。<see cref="ApplyViewportPhysicalState"/>の3分岐と、Overlay非表示へ切り替えたときの
+        /// 物理ピボットの書き戻し（表現できれば<see cref="Native"/>、表現できなければ<see cref="Unrepresentable"/>）が設定します。
         /// </remarks>
         internal enum PivotWritePath
         {
@@ -51,6 +52,17 @@ namespace Omni.Logical
 
             /// <summary>表現不能で原点へピン留めされました。</summary>
             PinnedToOrigin,
+
+            /// <summary>
+            /// Overlay非表示（標準描画）へ切り替えたとき、正本がfloat有限範囲を超えてUnity座標へ表現できず、
+            /// 直前の有限proxyを残して経路を未確定にしました。
+            /// </summary>
+            /// <remarks>
+            /// 以前は<see cref="None"/>を流用していましたが、<see cref="None"/>（まだ一度も書いていない）と
+            /// 区別できず、不変条件監視がリロード直後の最初の書き込みを「ドラッグ中の経路切替」と誤判定しました
+            /// （UB-017）。既存値の整数を変えないよう末尾に置きます。
+            /// </remarks>
+            Unrepresentable,
         }
 
         /// <summary>Unity標準FPS飛行で保持中の移動キーを表すビットです。</summary>
@@ -317,12 +329,12 @@ namespace Omni.Logical
             // FrameSelectedMenuItem／FrameLastActiveSceneViewからScene Viewへ"FrameSelected"コマンドとして
             // 届きます（Scene Viewにキーボードフォーカスがなくても届く）。標準のCommandsGUIは
             // duringSceneGuiの後でfloat Boundsへフレーミングし、仮想論理視点へ反映されないため、
-            // ここで論理Fへ置き換えます。
+            // ここで論理Fへ置き換えます。標準描画でもUnity標準のフレーミングは物理pivotを一度に大きく動かし、
+            // AbsorbViewportDeltaがその差分を拒否して正本が取り残されるため、同じく論理Fへ置き換えます（UB-044）。
             if (sceneView != null &&
                 current != null &&
                 ShouldHandleFrameSelectedCommandForTesting(current.type, current.commandName) &&
                 !IsNativeFlying(sceneView) &&
-                UsesVirtualViewport(sceneView) &&
                 TryBeginFocusKeyInvocationForTesting())
             {
                 if (FocusSelection(sceneView))
@@ -398,15 +410,21 @@ namespace Omni.Logical
             if (sceneView == null ||
                 !ReferenceEquals(EditorWindow.focusedWindow, sceneView) ||
                 EditorGUIUtility.editingTextField || GUIUtility.hotControl != 0 ||
-                IsNativeFlying(sceneView) || OmniEditingShortcuts.IsTextInputFocused(sceneView) ||
-                !UsesVirtualViewport(sceneView) ||
-                !TryBeginFocusKeyInvocationForTesting())
+                IsNativeFlying(sceneView) || OmniEditingShortcuts.IsTextInputFocused(sceneView))
+            {
+                return;
+            }
+
+            // Scene View文脈のこのショートカットは、同じFのUnity標準（全体の
+            // Frame Selected in Window under Cursor）より優先されます。標準描画でも論理Fで正本を先に書きます
+            // （UB-042: 標準描画でFが効かなかった、UB-044: Unity標準の大きな移動が正本へ入らなかった）。
+            if (!TryBeginFocusKeyInvocationForTesting())
             {
                 return;
             }
 
             s_LastFocusKeyDiagnostic =
-                $"stage=shortcut, focused=true, virtual=true, " +
+                $"stage=shortcut, focused=true, " +
                 $"keyboard={GUIUtility.keyboardControl}, hot={GUIUtility.hotControl}";
             FocusSelection(sceneView);
         }
@@ -510,8 +528,7 @@ namespace Omni.Logical
             }
 
             GameObject selected = Selection.activeGameObject;
-            if (UsesVirtualViewport(sceneView) &&
-                OmniApproachDriver.TryResolveNavigationTarget(
+            if (OmniApproachDriver.TryResolveNavigationTarget(
                     selected, out OmniNavigationTarget navigationTarget))
             {
                 Omni.Logical.Position3 logicalFocus = navigationTarget.Position;
@@ -818,7 +835,8 @@ namespace Omni.Logical
                 {
                     // float有限範囲を超える正本はUnity座標へ表現できません。直前の有限proxyを
                     // そのまま残し、経路を未確定にして不変条件監視へ1:1写像だと誤認させません。
-                    state.PivotWritePath = PivotWritePath.None;
+                    // 「まだ一度も書いていない」Noneとは別の値にし、監視が両者を区別できるようにします。
+                    state.PivotWritePath = PivotWritePath.Unrepresentable;
                 }
 
                 state.PivotPinned = false;
@@ -861,10 +879,10 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 現在の論理ピボットが、Unity標準のfloatピボットとして表現できるかを返します。
+        /// 現在の論理位置が、Unity標準のfloat座標として実座標圏（視点）の内側で表現できるかを返します。
         /// </summary>
         /// <remarks>
-        /// falseのとき<see cref="ApplyViewportPhysicalState"/>は物理ピボットを原点へ
+        /// 仮想ビューポートでは、falseのとき<see cref="ApplyViewportPhysicalState"/>は物理ピボットを原点へ
         /// ピン留めします。仮想ビューポートが有効ならそれで正しく描けますが、無効なら
         /// 「ワールド原点が画面中央へ吸い寄せられ、飛行しても進まない」状態になります。
         /// その事実をUIから読めるようにするための診断用APIです。
@@ -886,6 +904,18 @@ namespace Omni.Logical
                     state.Pivot, physicalCameraOffset, out global::UnityEngine.Vector3 _))
             {
                 return true;
+            }
+
+            if (!UsesVirtualViewport(sceneView))
+            {
+                // 標準描画は物理ピボットをピン留めしません（TryResolveUnityPivotFrom）。ピン留めの条件
+                // 「pivotまでの距離＋カメラ距離」で見ると、カメラが内側でも外と判定するため、Overlayの
+                // 「Unity:」行と同じカメラ位置で実座標圏（視点）と比べます（UB-047）。
+                return TryGetCameraPosition(sceneView, out Omni.Logical.Position3 cameraPosition) &&
+                    Omni.Logical.Vector3.TryLength(cameraPosition.Value, out Omni.Logical.Scalar cameraDistanceFromOrigin) &&
+                    Omni.Logical.Scalar.TryFromFloat(
+                        ResolveCameraPivotFloatLimit(sceneView), out Omni.Logical.Scalar logicalLimit) &&
+                    !(cameraDistanceFromOrigin > logicalLimit);
             }
 
             return TryResolveNativeGizmoPivot(
@@ -1091,7 +1121,8 @@ namespace Omni.Logical
         private static bool HasValidOrbitPresentation(SceneView view, ViewportState state)
         {
             if (state.HasOrbitPresentation && (!UsesOrbitPresentation(view) ||
-                view.rotation != state.OrbitPresentationRotation))
+                global::UnityEngine.Quaternion.Angle(
+                    view.rotation, state.OrbitPresentationRotation) > 0.001f))
             {
                 state.HasOrbitPresentation = false;
                 state.OrbitPresentationResidual = double3.zero;
@@ -4197,7 +4228,19 @@ namespace Omni.Logical
             }
             else
             {
-                RecordViewBasis(state, currentPivot, physicalCameraOffset);
+                // 棄却した差分は正本へ入らないため、標準描画でも物理ピボットを正本の写しへ戻します。
+                // 動いた物理ピボットを基準に記録するだけでは、正本とUnity位置の食い違いが残ります（UB-044）。
+                if (deltaRejected &&
+                    TryResolveUnityPivotFrom(state.Pivot, out global::UnityEngine.Vector3 canonicalPivot))
+                {
+                    state.PivotWritePath = PivotWritePath.Native;
+                    WritePhysicalPivot(sceneView, state, canonicalPivot, physicalCameraOffset);
+                }
+                else
+                {
+                    RecordViewBasis(state, currentPivot, physicalCameraOffset);
+                }
+
                 state.PivotPinned=false;
                 RestoreNativeGizmos(sceneView,state);
             }
@@ -4308,7 +4351,7 @@ namespace Omni.Logical
         private const float FarFrameMargin = 1.2f;
         private const float NearFrameMargin = 0.3f;
         private const float NearFrameMinimumCentreDistanceRatio = 1.1f;
-        private const float NearFrameMinimumNearClipClearanceRatio = 4.0f;
+        internal const float NearFrameMinimumNearClipClearanceRatio = 4.0f;
 
         /// <summary>
         /// Scene Viewへ届いた実F入力をOmniが処理してよいかを判定します。
@@ -4487,8 +4530,15 @@ namespace Omni.Logical
                 if (desiredTotalDistance > safeCeiling)
                 {
                     cappedTotalDistance = safeCeiling;
-                    if (!Omni.Logical.Scalar.TrySubtract(
-                            desiredTotalDistance, safeCeiling, out pivotExcess))
+                    if (UsesVirtualViewport(sceneView))
+                    {
+                        if (!Omni.Logical.Scalar.TrySubtract(
+                                desiredTotalDistance, safeCeiling, out pivotExcess))
+                        {
+                            return false;
+                        }
+                    }
+                    else if (!TryResolveStandardFrameOutsideExcess(diameter, safeCeiling, out pivotExcess))
                     {
                         return false;
                     }
@@ -4524,10 +4574,49 @@ namespace Omni.Logical
                 return false;
             }
 
-            sceneView.LookAt(global::UnityEngine.Vector3.zero, sceneView.rotation, newSize, sceneView.orthographic, false);
+            if (UsesVirtualViewport(sceneView))
+            {
+                sceneView.LookAt(global::UnityEngine.Vector3.zero, sceneView.rotation, newSize, sceneView.orthographic, false);
+            }
+            else
+            {
+                // 標準描画はpivotを正本から一度に置き（setterが位置の補間を止める）、同じpivotでsizeだけ補間します。
+                // pivotを補間させるとAbsorbViewportDeltaが大きな差分を拒否し、正本が取り残されます（UB-044）。
+                CommitCameraState(sceneView, state, GetPhysicalCameraOffset(sceneView));
+                sceneView.LookAt(sceneView.pivot, sceneView.rotation, newSize, sceneView.orthographic, false);
+            }
 
             state.LastFramedTarget = focusIdentity;
             state.NearFrameApplied = useNear;
+            return true;
+        }
+
+        // 標準描画は上限を超えても対象の中心を保ち、カメラが対象の内側に入る分だけピボットを後ろへ逃がします（UB-043）。
+        internal static bool TryResolveStandardFrameOutsideExcess(
+            in Omni.Logical.Scalar diameter,
+            in Omni.Logical.Scalar safeCeiling,
+            out Omni.Logical.Scalar excess)
+        {
+            excess = Omni.Logical.Scalar.Zero;
+            if (diameter.IsNegative || diameter.IsZero ||
+                !(safeCeiling > Omni.Logical.Scalar.Zero) ||
+                !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    diameter, -1, out Omni.Logical.Scalar radius) ||
+                !Omni.Logical.Scalar.TryFromFloat(
+                    RadialFixedCameraNearClip * NearFrameMinimumNearClipClearanceRatio,
+                    out Omni.Logical.Scalar nearClearance) ||
+                !Omni.Logical.Scalar.TryAdd(
+                    radius, nearClearance, out Omni.Logical.Scalar minimumCentreDistance))
+            {
+                return false;
+            }
+
+            if (minimumCentreDistance > safeCeiling)
+            {
+                return Omni.Logical.Scalar.TrySubtract(
+                    minimumCentreDistance, safeCeiling, out excess);
+            }
+
             return true;
         }
 

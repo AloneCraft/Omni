@@ -1,7 +1,6 @@
 using Omni;
 using System;
 using System.Collections.Generic;
-using Omni;
 using Omni.Diagnostics;
 using Omni.Localization;
 using UnityEngine;
@@ -875,8 +874,8 @@ namespace Omni.Logical
                 m_OtherWriterWarningShown = true;
                 Debug.LogError(
                     OmniL10n.Tr(
-                        "[Omni] '{0}''s global::UnityEngine.Transform was modified through a path other than {1}. " +
-                        "Omni.Logical.Transform must be the sole writer of the global::UnityEngine.Transform. Check for " +
+                        "[Omni] '{0}''s Transform was modified through a path other than {1}. " +
+                        "LogicalTransform must be the sole writer of the Transform. Check for " +
                         "co-existing Cinemachine, physics, or other scripts.",
                         name, nameof(SyncUnityTransform)),
                     this);
@@ -1477,8 +1476,8 @@ namespace Omni.Logical
                 bool attach = UnityEditor.EditorUtility.DisplayDialog(
                     "Omni.Logical.Transform",
                     OmniL10n.Tr(
-                        "The parent object has no Omni.Logical.Transform.\n" +
-                        "Attach Omni.Logical.Transform up to the root?"),
+                        "The parent object has no LogicalTransform.\n" +
+                        "Attach LogicalTransform up to the root?"),
                     OmniL10n.Tr("OK (Add)"),
                     OmniL10n.Tr("Cancel"));
                 if (attach)
@@ -1859,9 +1858,9 @@ namespace Omni.Logical
                     Debug.LogWarning(
                         OmniL10n.Tr(
                             "[Omni] '{0}' is outside the real-coordinate sphere (object), so the Unity " +
-                            "global::UnityEngine.Transform is not the source of truth for the logical pose. Moving this " +
-                            "global::UnityEngine.Transform directly will not be reflected in the logical pose. Edit position, " +
-                            "rotation, and scale via the Inspector's Logical global::UnityEngine.Transform.", name),
+                            "Transform is not the source of truth for the logical pose. Moving this " +
+                            "Transform directly will not be reflected in the logical pose. Edit position, " +
+                            "rotation, and scale via the Inspector's Logical Transform.", name),
                         this);
                 }
 
