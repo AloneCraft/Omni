@@ -5,6 +5,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Omni.Verification
 {
+    /// <summary>公開 URP API から識別した RendererData の設定モードです。</summary>
     public enum RenderingRegressionDetectedRendererMode
     {
         Forward = 0,
@@ -14,6 +15,7 @@ namespace Omni.Verification
         Other = 4,
     }
 
+    /// <summary>要求モードと Camera が実際に使用する Renderer の照合結果です。</summary>
     public readonly struct RenderingRegressionRendererModeObservation
     {
         public RenderingRegressionRendererModeObservation(
@@ -49,6 +51,7 @@ namespace Omni.Verification
     /// </summary>
     public static class RenderingRegressionRendererModeValidator
     {
+        /// <summary>統合回帰の描画 Camera と要求モードを、現在有効な URP Asset と照合します。</summary>
         public static RenderingRegressionRendererModeObservation Inspect(
             Camera camera,
             RenderingRegressionRenderingMode requestedMode)
@@ -141,7 +144,13 @@ namespace Omni.Verification
                     : RenderingRegressionRenderingMode.Forward;
             if (configuredRequest != requestedMode)
             {
-                return Unsupported(requestedName, configuredName, rendererDataName,
+                return new RenderingRegressionRendererModeObservation(
+                    RenderingRegressionStatus.Unsupported,
+                    requestedName,
+                    configuredName,
+                    configuredName,
+                    rendererDataName,
+                    true,
                     "Requested " + requestedName + " but the camera uses " + configuredName + ".");
             }
 
