@@ -238,6 +238,61 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void CameraConvergence_FocusKeepsSettlingForAnimationDurationAndFailsAfterTimeLimit()
+        {
+            OmniInvariantCameraConvergenceState convergence = new();
+            {
+                //UB-041。Unity標準の補間（実機で約0.5秒・約37 Repaint）の間は、10 Repaintを超えても時間内ならSettlingのままのテスト
+                convergence.Begin(OmniInvariantCameraConvergenceKind.Focus, 100.0);
+                for (int i = 1; i <= 40; i++)
+                {
+                    Assert.That(
+                        convergence.Observe(true, false, 100.0 + i * 0.015),
+                        Is.EqualTo(OmniInvariantCameraConvergenceStatus.Settling),
+                        "repaint " + i);
+                }
+
+                Assert.That(
+                    convergence.Observe(true, true, 100.70),
+                    Is.EqualTo(OmniInvariantCameraConvergenceStatus.Settling));
+                Assert.That(
+                    convergence.Observe(true, true, 100.72),
+                    Is.EqualTo(OmniInvariantCameraConvergenceStatus.Settled));
+            }
+            {
+                //時間の上限を超えても動き続けるならTimedOutにし、無期限に免除しないテスト
+                convergence.Begin(OmniInvariantCameraConvergenceKind.Focus, 200.0);
+                Assert.That(
+                    convergence.Observe(true, false, 200.5),
+                    Is.EqualTo(OmniInvariantCameraConvergenceStatus.Settling));
+                Assert.That(
+                    convergence.Observe(
+                        true, false,
+                        200.0 + OmniInvariantCameraConvergenceState.FocusMaximumSettlingSeconds + 0.01),
+                    Is.EqualTo(OmniInvariantCameraConvergenceStatus.TimedOut));
+                Assert.That(
+                    convergence.TimedOutKind,
+                    Is.EqualTo(OmniInvariantCameraConvergenceKind.Focus));
+            }
+            {
+                //時刻が進まない場合も回数の上限で必ず終わるテスト
+                convergence.Begin(OmniInvariantCameraConvergenceKind.Focus, 300.0);
+                OmniInvariantCameraConvergenceStatus status = OmniInvariantCameraConvergenceStatus.Settling;
+                int observed = 0;
+                while (status == OmniInvariantCameraConvergenceStatus.Settling && observed < 100000)
+                {
+                    status = convergence.Observe(true, false, 300.0);
+                    observed++;
+                }
+
+                Assert.That(status, Is.EqualTo(OmniInvariantCameraConvergenceStatus.TimedOut));
+                Assert.That(
+                    observed,
+                    Is.EqualTo(OmniInvariantCameraConvergenceState.FocusMaximumObservedRepaints));
+            }
+        }
+
+        [Test]
         public void CameraConvergenceGate_SettlesWithoutHidingTimeout()
         {
             OmniInvariantResult settling =
@@ -253,7 +308,15 @@ namespace Omni.Editor.Manager.Tests
                     OmniInvariantCameraConvergenceKind.Focus);
             Assert.That(timedOut.Ok, Is.False,
                 "上限後もSkipすると本物のカメラ振動を永久に隠してしまいます。");
-            Assert.That(timedOut.Detail, Does.Contain("10 Repaints"));
+            //UB-041。Focusは経過時間で打ち切るので、説明は時間の上限を示すテスト
+            Assert.That(timedOut.Detail, Does.Contain("seconds"));
+
+            OmniInvariantResult lifecycleTimedOut =
+                OmniInvariantMonitor.EvaluateCameraConvergenceGateForTesting(
+                    OmniInvariantCameraConvergenceStatus.TimedOut,
+                    OmniInvariantCameraConvergenceKind.Lifecycle);
+            Assert.That(lifecycleTimedOut.Ok, Is.False);
+            Assert.That(lifecycleTimedOut.Detail, Does.Contain("10 Repaints"));
 
             OmniInvariantResult inactive =
                 OmniInvariantMonitor.EvaluateCameraConvergenceGateForTesting(
@@ -739,6 +802,63 @@ namespace Omni.Editor.Manager.Tests
                         Omni.Logical.SceneViewViewportController.PivotWritePath.ObserverWarped);
 
                 Assert.That(result.Ok, Is.False);
+            }
+            {
+                //UB-017。リロード後に一度も書いていない(None)状態からの最初の書き込みは経路の確立であり、
+                //ドラッグ中でも経路切替として破れにしないことのテスト
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluatePivotPathStableValues(
+                        true,
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.None,
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.Native);
+
+                Assert.That(result.Ok, Is.True);
+                Assert.That(result.Skipped, Is.True);
+                Assert.That(result.Detail, Does.Contain("established"));
+            }
+            {
+                //UB-017。表現不能で未確定にした(Unrepresentable)状態からのドラッグ中の変化は、
+                //未適用のNoneとは区別し、従来どおり破れとして残すことのテスト
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluatePivotPathStableValues(
+                        true,
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.Unrepresentable,
+                        Omni.Logical.SceneViewViewportController.PivotWritePath.Native);
+
+                Assert.That(result.Ok, Is.False);
+                Assert.That(result.Detail, Does.Contain("mid-drag"));
+            }
+        }
+
+        [Test]
+        public void ResolveWarpCentreLabel()
+        {
+            {
+                //UB-018。Overlay非表示中は、探索設定に関係なく標準描画（非表示中）と表示するテスト
+                Assert.That(
+                    OmniInvariantMonitor.ResolveWarpCentreLabel(true, true, false),
+                    Is.EqualTo(OmniL10n.Tr("Standard rendering (no warp; overlay is hidden)")));
+            }
+            {
+                //UB-018。RadialCamera未選択などでRadialが無効なら、探索ONでも「自己中心」と表示しないテスト
+                Assert.That(
+                    OmniInvariantMonitor.ResolveWarpCentreLabel(false, false, false),
+                    Is.EqualTo(OmniL10n.Tr("Standard rendering (no warp)")));
+                Assert.That(
+                    OmniInvariantMonitor.ResolveWarpCentreLabel(false, false, true),
+                    Is.EqualTo(OmniL10n.Tr("Standard rendering (no warp)")));
+            }
+            {
+                //Radialが有効で探索ON（Scene View自身が圧縮基準）なら自己中心と表示するテスト
+                Assert.That(
+                    OmniInvariantMonitor.ResolveWarpCentreLabel(false, true, false),
+                    Is.EqualTo(OmniL10n.Tr("self-centered")));
+            }
+            {
+                //Radialが有効で探索OFF（選択した実カメラが圧縮基準）なら基準カメラと表示するテスト
+                Assert.That(
+                    OmniInvariantMonitor.ResolveWarpCentreLabel(false, true, true),
+                    Is.EqualTo(OmniL10n.Tr("reference camera")));
             }
         }
 

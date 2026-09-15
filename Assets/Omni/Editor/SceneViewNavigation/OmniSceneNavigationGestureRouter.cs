@@ -243,6 +243,21 @@ namespace Omni.Editor.SceneViewNavigation
             return false;
         }
 
+        /// <summary>テスト用に、指定Scene Viewの直近ナビゲーション診断を置き換えます。</summary>
+        internal static void SetDiagnosticForTesting(SceneView sceneView, string diagnostic)
+        {
+            GetState(sceneView).Diagnostic = diagnostic;
+        }
+
+        /// <summary>テスト用に、指定Scene Viewのルーター状態を破棄します。</summary>
+        internal static void RemoveStateForTesting(SceneView sceneView)
+        {
+            if (sceneView != null)
+            {
+                States.Remove(sceneView);
+            }
+        }
+
         /// <summary>Scene切替などで未完了ジェスチャーを安全に解放します。</summary>
         internal static void ResetAll()
         {
@@ -1096,6 +1111,12 @@ namespace Omni.Editor.SceneViewNavigation
                 state.WheelLastOrthographicSize = state.WheelStartOrthographicSize;
                 state.WheelOrthographic = sceneView.camera.orthographic;
                 state.HasWheelSession = true;
+                state.WheelApproachAnchor = ResolveWheelApproachAnchor(
+                    anchor,
+                    state.WheelStartEye,
+                    ResolveWheelPointerDirection(current.mousePosition),
+                    PointerDirectionMatchesLogical(sceneView, viewState),
+                    ResolveWheelNearClipClearance(sceneView));
             }
 
             OmniEditorSettings settings = OmniEditorSettings.instance;
@@ -1168,7 +1189,7 @@ namespace Omni.Editor.SceneViewNavigation
                     state.HasWheelSession &&
                     TryApplyPerspectiveWheelSteps(
                         sceneView,
-                        anchor,
+                        state.WheelApproachAnchor,
                         state.WheelStartEye,
                         state.WheelStartRotation,
                         state.WheelTotalSteps,
@@ -1719,6 +1740,86 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>
         /// 固定アンカー・開始eye・開始回転からPerspective WheelのLogical eyeだけを解きます。
         /// </summary>
+        /// <summary>
+        /// ホイールの接近に使うアンカーを返します。
+        /// </summary>
+        /// <remarks>
+        /// 元のアンカー（対象の中心と外接球の直径）はOrbit・表示・セッション継続の比較に使うため変えません。
+        /// </remarks>
+        internal static OmniNavigationAnchor ResolveWheelApproachAnchor(
+            in OmniNavigationAnchor anchor,
+            in Omni.Logical.Position3 startEye,
+            Vector3 pointerDirection,
+            bool pointerDirectionMatchesLogical,
+            in Omni.Logical.Scalar nearClipClearance)
+        {
+            // カーソル下の対象へは、外接球ではなく実際に当たった面の点へ近づきます（UB-049）。
+            // 当たらない・向きが論理空間と一致しない・選択やPivotのアンカーは、今の外接球のままです。
+            if (anchor.Source != OmniNavigationAnchorSource.PointerHit ||
+                !anchor.HasTarget ||
+                !pointerDirectionMatchesLogical ||
+                !OmniApproachDriver.TryResolvePointerSurfacePoint(
+                    anchor.Target, startEye, pointerDirection,
+                    out Omni.Logical.Position3 surfacePoint))
+            {
+                return anchor;
+            }
+
+            // 当たった面そのものへ近づくと、固定のNear面より面が近くなり表面が切り取られます。
+            // 当たった点をNear面の余白を半径とする小さな球として扱い、その球の表面へ近づけます。
+            // 余白より近いときは接近が止まり、離れる操作は対象の内側からの後退と同じ経路で外へ出ます。
+            if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    nearClipClearance, 1, out Omni.Logical.Scalar clearanceDiameter))
+            {
+                return anchor;
+            }
+
+            return new OmniNavigationAnchor(
+                anchor.Source,
+                surfacePoint,
+                clearanceDiameter,
+                anchor.DisplayPosition,
+                anchor.GuiPosition,
+                anchor.MappedDepth,
+                anchor.Target);
+        }
+
+        // 当たった面への接近点をNear面の手前に保つ余白です。Fの近距離表示と同じ比を使います（UB-049）。
+        private static Omni.Logical.Scalar ResolveWheelNearClipClearance(SceneView sceneView)
+        {
+            float near = OmniEditorSettings.instance.StandardSceneViewNearClip;
+            if (Omni.Logical.SceneViewViewportController.UsesVirtualViewport(sceneView))
+            {
+                near = Omni.Logical.SceneViewViewportController.RadialFixedCameraNearClip;
+            }
+
+            if (!float.IsFinite(near) ||
+                !(near > 0f) ||
+                !Omni.Logical.Scalar.TryFromFloat(
+                    near * Omni.Logical.SceneViewViewportController.NearFrameMinimumNearClipClearanceRatio,
+                    out Omni.Logical.Scalar clearance))
+            {
+                return Omni.Logical.Scalar.Zero;
+            }
+
+            return clearance;
+        }
+
+        private static Vector3 ResolveWheelPointerDirection(Vector2 mousePosition)
+        {
+            return HandleUtility.GUIPointToWorldRay(mousePosition).direction;
+        }
+
+        // 標準描画と自己中心Radialでは、Scene Viewのレイの向きが論理空間の向きと一致します。
+        // 基準カメラのRadialと正投影では一致しないため、当たった面への接近を使いません。
+        private static bool PointerDirectionMatchesLogical(SceneView sceneView, OmniViewState viewState)
+        {
+            return sceneView?.camera != null &&
+                !sceneView.camera.orthographic &&
+                viewState != null &&
+                (!viewState.IsRadialSceneViewActive || viewState.ExploreFromSceneView);
+        }
+
         private static OmniApproachResolution ResolvePerspectiveApproachEye(
             in OmniNavigationAnchor anchor,
             in Omni.Logical.Position3 startEye,
@@ -2486,6 +2587,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal bool WheelAtApproachLimit;
             internal bool HasDeferredWheelAnchor;
             internal OmniNavigationAnchor DeferredWheelAnchor;
+            internal OmniNavigationAnchor WheelApproachAnchor;
             internal bool HasLastCompletedOrbitRotation;
             internal Omni.Logical.Quaternion LastCompletedOrbitRotation;
             internal bool SuppressAltMiddleUntilMouseUp;

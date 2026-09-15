@@ -96,8 +96,8 @@ msgstr "（飛行中）"
 msgid "(orbit/look-around)"
 msgstr "（オービット/見回し）"
 
-msgid "The logical camera position moved {0:G4}m even though the camera position did not {1}"
-msgstr "カメラ位置が動いていないのに論理カメラ位置が{0:G4}m動きました{1}"
+msgid "The logical camera position moved {0}m even though the camera position did not {1}"
+msgstr "カメラ位置が動いていないのに論理カメラ位置が{0}m動きました{1}"
 
 msgid "Virtual viewport disabled"
 msgstr "仮想ビューポート無効"
@@ -264,8 +264,8 @@ msgstr "  ⚠ ピン留め中（実位置はLogicalを参照）"
 msgid "⚠ Could not move the position (the value is non-finite, or outside the representable range of logical coordinates)."
 msgstr "⚠ 位置を移動できませんでした（非有限な値、または論理座標の表現範囲を超えています）。"
 
-msgid "⚠ Could not change the orientation (the value is non-finite, or outside the representable range of logical coordinates)."
-msgstr "⚠ 向きを変更できませんでした（非有限な値、または論理座標の表現範囲を超えています）。"
+msgid "⚠ Could not change the orientation (enter a finite angle within the floating-point representable range)."
+msgstr "⚠ 向きを変更できませんでした（floatで表現できる有限の角度を入力してください）。"
 
 msgid "⚠ The high-precision viewport is disabled ({0}). Outside the real-space extent (viewpoint), rendering will be incorrect."
 msgstr "⚠ 高精度ビューポートが無効です（{0}）。実座標圏（視点）の外は正しく描けません。"
@@ -1292,8 +1292,8 @@ msgstr "[Omni] Scene View の隠蔽を解除しました（対象 {0} 件）。�
 msgid "{0} position {1}: {2}"
 msgstr "{0} 位置 {1}: {2}"
 
-msgid "A #define / #undef of the hijack target already exists (e.g. SCALESPACE_RADIAL_REDIRECT_CLIP in RadialInject.hlsl). Not injecting to avoid double-warping."
-msgstr "乗っ取り対象の #define / #undef が既にあります（例: RadialInject.hlsl の SCALESPACE_RADIAL_REDIRECT_CLIP）。二重ワープを避けるため注入しません。"
+msgid "A #define / #undef of the hijack target already exists (e.g. OMNI_RADIAL_REDIRECT_CLIP in RadialInject.hlsl). Not injecting to avoid double-warping."
+msgstr "乗っ取り対象の #define / #undef が既にあります（例: RadialInject.hlsl の OMNI_RADIAL_REDIRECT_CLIP）。二重ワープを避けるため注入しません。"
 
 msgid "Unresolvable #include: {0}"
 msgstr "解決できない #include: {0}"
@@ -1439,8 +1439,8 @@ msgstr "Omni Manager「シェーダー」タブで再生成してください。
 msgid "unresolved"
 msgstr "未解決"
 
-msgid "Disabled because getting currentInputVector threw an exception"
-msgstr "currentInputVectorの取得で例外が発生したため無効化しました"
+msgid "Disabled because getting currentInputVector threw an exception: {0}"
+msgstr "currentInputVectorの取得で例外が発生したため無効化しました: {0}"
 
 msgid "Type {0} was not found (deferring to Unity's standard flight)."
 msgstr "{0}型が見つかりません（Unity標準の飛行に委ねます）"
@@ -1502,8 +1502,8 @@ msgstr "  … 他 {0} 件"
 msgid "[RadialApplier] Not applying while a Prefab is open. Applying while it is open would rewrite the prefab asset itself."
 msgstr "[RadialApplier] Prefab を開いている間は適用しません。開いたまま実行するとプレハブアセット本体が書き換わります。"
 
-msgid "[RadialApplier] Applied: Renderer {0}, Terrain {1}"
-msgstr "[RadialApplier] 適用: Renderer {0}件, Terrain {1}件"
+msgid "[RadialApplier] Applied: Renderer {0}, Terrain {1}, Decal Projector {2}"
+msgstr "[RadialApplier] 適用: Renderer {0}件, Terrain {1}件, Decal Projector {2}件"
 
 msgid "[RadialApplier] No replacement targets were found."
 msgstr "[RadialApplier] 差し替え対象が見つかりませんでした。"
@@ -1799,13 +1799,13 @@ msgstr "破棄済みのTerrainが収集されています"
 msgid "'{0}''s Terrain material does not support high-precision object-relative coordinates"
 msgstr "'{0}' のTerrainマテリアルが高精度オブジェクト相対座標に未対応です"
 
-msgid "[ScaleSpace] GPU occlusion culling is enabled, but it cannot be used together with Radial warping. Culling is judged against real-coordinate bounding boxes, while the depth buffer holds post-warp values, so objects outside linearRadius are misjudged as \"hidden\" and disappear (they suddenly appear when you get closer). Disable GPU occlusion culling on the URP asset \"{0}\"."
-msgstr "[ScaleSpace] GPU オクルージョンカリングが有効ですが、Radial ワープとは併用できません。カリングは実座標の境界ボックスで判定する一方、深度バッファはワープ後の値のため、linearRadius の外側にある物が『隠れている』と誤判定されて消えます（近づくと突然現れる症状）。URP アセット \"{0}\" の GPU オクルージョンカリングを無効にしてください。"
+msgid "[Omni] GPU occlusion culling is enabled, but it cannot be used together with Radial warping. Culling is judged against real-coordinate bounding boxes, while the depth buffer holds post-warp values, so objects outside linearRadius are misjudged as \"hidden\" and disappear (they suddenly appear when you get closer). Disable GPU occlusion culling on the URP asset \"{0}\"."
+msgstr "[Omni] GPU オクルージョンカリングが有効ですが、Radial ワープとは併用できません。カリングは実座標の境界ボックスで判定する一方、深度バッファはワープ後の値のため、linearRadius の外側にある物が『隠れている』と誤判定されて消えます（近づくと突然現れる症状）。URP アセット \"{0}\" の GPU オクルージョンカリングを無効にしてください。"
 
 msgid "[Omni] '{0}' is a world-space {1}. RadialTransform requires dedicated vertex transformation, so this falls back to the normal float path."
 msgstr "[Omni] '{0}' はworld-spaceの{1}です。RadialTransformには専用頂点変換が必要なため、通常float経路へフォールバックします。"
 
-msgid "[Omni] '{0}''s Terrain surface renders in Radial mode, but tree/detail lacks dedicated transform support, so they are hidden on this camera."
+msgid "[Omni] '{0}'s Terrain surface renders in Radial mode, but tree/detail lacks dedicated transform support, so they are hidden on this camera."
 msgstr "[Omni] '{0}' のTerrain surfaceはRadial表示しますが、tree/detailは専用変換未対応のためこのカメラでは非表示です。"
 
 msgid "[Omni] '{0}' is under a LogicalTransform but uses a non-Radial material. The standard Camera shows the Transform snapshot from when Play started, and does not follow Logical movement at runtime."
@@ -1910,8 +1910,8 @@ msgstr "{0}は有限描画プロキシ未対応です"
 msgid "The material does not support RadialTransform. Generate one explicitly via Omni Manager's Materials/Shaders."
 msgstr "MaterialがRadialTransform未対応です。Omni Managerのマテリアル／シェーダーで明示生成してください"
 
-msgid "[Omni] '{0}''s Unity Transform is neutralized (meaning it was judged to be outside the real-coordinate sphere (object)), yet the real-coordinate sphere (object) check returned \"inside the real-coordinate sphere (object)\". Pose resolution is broken. In this state the culling Bounds are not overridden, and the target is drawn as a tiny object near the origin, effectively invisible.\n  Resolved logical world position: {1} (PrecisionGuaranteed={2})\n  Evaluated AABB: min={3} max={4}\n  Real-coordinate sphere (object): ±{5:G9}m / LogicalGeneration={6}\n  To recover, either rewrite the target's LogicalTransform values in the Inspector (this advances the generation number and invalidates memoization), or reopen the scene."
-msgstr "[Omni] '{0}' はUnity Transformが中立化されている（＝実座標圏（物体）外と判断された）のに、実座標圏（物体）判定は「実座標圏（物体）内」を返しました。姿勢の解決が壊れています。この状態ではカリングBoundsが上書きされず、対象は原点付近の極小オブジェクトとして描かれ、事実上見えなくなります。\n  解決した論理ワールド位置: {1}（PrecisionGuaranteed={2}）\n  判定AABB: min={3} max={4}\n  実座標圏（物体）: ±{5:G9}m / LogicalGeneration={6}\n  復旧するには、対象のLogicalTransformの値をInspectorで書き換える（世代番号が進みメモ化が失効します）か、シーンを開き直してください。"
+msgid "[Omni] '{0}''s Unity Transform is neutralized (meaning it was judged to be outside the real-coordinate sphere (object)), yet the real-coordinate sphere (object) check returned \"inside the real-coordinate sphere (object)\". Pose resolution is broken. In this state the culling Bounds are not overridden, and the target is drawn as a tiny object near the origin, effectively invisible.\n  Resolved logical world position: {1} (PrecisionGuaranteed={2})\n  Evaluated AABB: min={3} max={4}\n  Real-coordinate sphere (object): ±{5:G9}m / Generation={6}\n  To recover, either rewrite the target's LogicalTransform values in the Inspector (this advances the generation number and invalidates memoization), or reopen the scene."
+msgstr "[Omni] '{0}' はUnity Transformが中立化されている（＝実座標圏（物体）外と判断された）のに、実座標圏（物体）判定は「実座標圏（物体）内」を返しました。姿勢の解決が壊れています。この状態ではカリングBoundsが上書きされず、対象は原点付近の極小オブジェクトとして描かれ、事実上見えなくなります。\n  解決した論理ワールド位置: {1}（PrecisionGuaranteed={2}）\n  判定AABB: min={3} max={4}\n  実座標圏（物体）: ±{5:G9}m / Generation={6}\n  復旧するには、対象のLogicalTransformの値をInspectorで書き換える（世代番号が進みメモ化が失効します）か、シーンを開き直してください。"
 
 
 msgid "(unknown)"
@@ -2943,8 +2943,8 @@ msgstr "削除"
 msgid "Run Render Verification Tests"
 msgstr "描画検証テストを実行"
 
-msgid "[Omni] Run the LogicalNearClip* fixtures in Omni.Manager.Tests. They assert the boundary with pixel coverage, so they need a GPU (do not pass -nographics)."
-msgstr "[Omni] Omni.Manager.TestsのLogicalNearClip*系フィクスチャを実行してください。ピクセル被覆で境界を判定するためGPUが必要です（-nographicsは付けないでください）。"
+msgid "[Omni] Run the NearClip* fixtures in Omni.Manager.Tests. They assert the boundary with pixel coverage, so they need a GPU (do not pass -nographics)."
+msgstr "[Omni] Omni.Manager.TestsのNearClip*系フィクスチャを実行してください。ピクセル被覆で境界を判定するためGPUが必要です（-nographicsは付けないでください）。"
 
 msgid "Orthographic uses identity warp, so probe positions equal logical positions and the near plane matches the logical boundary by construction."
 msgstr "Orthographicは恒等ワープのため、プローブ位置は論理位置と一致し、near平面は構造上論理境界と一致します。"
@@ -3102,14 +3102,14 @@ msgstr "自動基準速度が決定できない場合（対象の内部にいる
 msgid "The positive Logical lower bound for the remaining surface distance during wheel approach."
 msgstr "ホイール接近中の残り表面距離に対する、正のLogical下限です。"
 
-msgid "[Omni] TryMoveLogicalCamera failed. target={0}"
-msgstr "[Omni] TryMoveLogicalCameraが失敗しました。target={0}"
+msgid "[Omni] TryMoveCamera failed. target={0}"
+msgstr "[Omni] TryMoveCameraが失敗しました。target={0}"
 
-msgid "[Omni] TryMoveLogicalCamera failed while changing rotation. euler={0}"
-msgstr "[Omni] 回転変更中にTryMoveLogicalCameraが失敗しました。euler={0}"
+msgid "[Omni] TryMoveCamera failed while changing rotation. euler={0}"
+msgstr "[Omni] 回転変更中にTryMoveCameraが失敗しました。euler={0}"
 
-msgid "[Omni] TryMoveLogicalCamera: requested={0}  reread={1}  useVirtualViewport={2}  cameraDistance={3:G6}  sceneView.pivot after={4}"
-msgstr "[Omni] TryMoveLogicalCamera: requested={0}  reread={1}  useVirtualViewport={2}  cameraDistance={3:G6}  sceneView.pivot after={4}"
+msgid "[Omni] TryMoveCamera: requested={0}  reread={1}  useVirtualViewport={2}  cameraDistance={3:G6}  sceneView.pivot after={4}"
+msgstr "[Omni] TryMoveCamera: requested={0}  reread={1}  useVirtualViewport={2}  cameraDistance={3:G6}  sceneView.pivot after={4}"
 
 msgid "REJECTED (exceeds bound, not applied)"
 msgstr "拒否（上限超過のため未適用）"
@@ -3117,8 +3117,8 @@ msgstr "拒否（上限超過のため未適用）"
 msgid "applied"
 msgstr "適用済み"
 
-msgid "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}  bound={12}  {13}\n  currentPivot={2}  lastUnityPivot={3}\n  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n  LogicalPivot distance from origin: before={7}m → after={8}m\n  physicalCameraOffset={9}  |offset|={10:G6}\n  TryResolveNativeGizmoPivot={11}"
-msgstr "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}  bound={12}  {13}\n  currentPivot={2}  lastUnityPivot={3}\n  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n  原点からのLogicalPivot距離: before={7}m → after={8}m\n  physicalCameraOffset={9}  |offset|={10:G6}\n  TryResolveNativeGizmoPivot={11}"
+msgid "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}  bound={12}  {13}\n  currentPivot={2}  lastUnityPivot={3}\n  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n  Pivot distance from origin: before={7}m → after={8}m\n  physicalCameraOffset={9}  |offset|={10:G6}\n  TryResolveNativeGizmoPivot={11}"
+msgstr "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}  bound={12}  {13}\n  currentPivot={2}  lastUnityPivot={3}\n  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n  原点からのPivot距離: before={7}m → after={8}m\n  physicalCameraOffset={9}  |offset|={10:G6}\n  TryResolveNativeGizmoPivot={11}"
 
 msgid "[Omni][Scene BRG] Activation blocked: {0}"
 msgstr "[Omni][Scene BRG] アクティベーションを中止しました: {0}"

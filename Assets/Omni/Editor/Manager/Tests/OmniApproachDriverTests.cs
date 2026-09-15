@@ -149,6 +149,38 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void TryResolveStandardFrameOutsideExcess()
+        {
+            {
+                //UB-043。上限が半径＋余白より大きければ、ピボットを対象の中心から動かさないテスト
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryResolveStandardFrameOutsideExcess(
+                        Parse("2000"), Parse("2500"), out Omni.Logical.Scalar excess),
+                    Is.True);
+                Assert.That(excess, Is.EqualTo(Omni.Logical.Scalar.Zero));
+            }
+            {
+                //上限が半径より小さければ、カメラが対象の外に出る最小の分だけピボットを後ろへ逃がすテスト
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryResolveStandardFrameOutsideExcess(
+                        Parse("6000"), Parse("2500"), out Omni.Logical.Scalar excess),
+                    Is.True);
+                Assert.That(excess, Is.GreaterThan(Parse("500")));
+                Assert.That(
+                    Omni.Logical.Scalar.TryAdd(Parse("2500"), excess, out Omni.Logical.Scalar centreDistance),
+                    Is.True);
+                Assert.That(centreDistance, Is.GreaterThan(Parse("3000")));
+            }
+            {
+                //直径が0なら解決しないテスト
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryResolveStandardFrameOutsideExcess(
+                        Omni.Logical.Scalar.Zero, Parse("2500"), out _),
+                    Is.False);
+            }
+        }
+
+        [Test]
         public void NearFrameDistance_StaysOutsideTargetSurface()
         {
             Omni.Logical.Scalar radius = Parse("4");
@@ -547,6 +579,133 @@ namespace Omni.Editor.Manager.Tests
                 Is.True);
             Assert.That(retreated.Eye, Is.Not.EqualTo(centreEye));
             Assert.That(retreated.TotalSteps, Is.LessThan(0d));
+        }
+
+        [Test]
+        public void ResolveWheelApproachAnchor()
+        {
+            m_Target = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            m_Target.transform.position = new Vector3(0.0f, 0.0f, 5000.0f);
+            m_Target.transform.localScale = new Vector3(2000.0f, 2000.0f, 2000.0f);
+            Assert.That(
+                OmniApproachDriver.TryResolveNavigationTarget(m_Target, out OmniNavigationTarget target),
+                Is.True);
+            var pointerHit = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.PointerHit,
+                target.Position,
+                target.Diameter,
+                Vector3.zero,
+                Vector2.zero,
+                1f,
+                m_Target);
+            Omni.Logical.Position3 eye = Position("0", "0", "0");
+            Vector3 pointer = new Vector3(0.01f, 0.013f, 1.0f).normalized;
+            Omni.Logical.Scalar clearance = Parse("0.04");
+            {
+                //UB-049。カーソルが対象に当たるホイールは、外接球ではなく当たった面の手前（Near面の余白を残す位置）まで近づけるテスト
+                OmniNavigationAnchor approach = OmniSceneNavigationGestureRouter.ResolveWheelApproachAnchor(
+                    pointerHit, eye, pointer, true, clearance);
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                        approach,
+                        eye,
+                        Quaternion.identity,
+                        0d,
+                        eye,
+                        400,
+                        out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution resolved),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(resolved.Eye, target.Position, out Omni.Logical.Vector3 toEye),
+                    Is.True);
+                Assert.That(Omni.Logical.Vector3.TryLength(toEye, out Omni.Logical.Scalar length), Is.True);
+                Assert.That(length.TryToFloat(out float centreDistance), Is.True);
+                Assert.That(centreDistance, Is.InRange(990.0f, 1000.5f), $"中心からの距離={length}m");
+
+                //近づき切った後も、当たった面はNear面の余白より遠くに残る（表面がNear Clipで欠けない）テスト
+                Assert.That(
+                    OmniApproachDriver.TryResolvePointerSurfacePoint(
+                        m_Target, resolved.Eye, pointer, out Omni.Logical.Position3 remainingHit),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(remainingHit, resolved.Eye, out Omni.Logical.Vector3 toHit),
+                    Is.True);
+                Assert.That(Omni.Logical.Vector3.TryLength(toHit, out Omni.Logical.Scalar remaining), Is.True);
+                Assert.That(remaining.TryToFloat(out float remainingMetres), Is.True);
+                Assert.That(remainingMetres, Is.InRange(0.039f, 0.06f), $"面までの残り={remaining}m");
+            }
+            {
+                //すでに余白より面に近いときは、その場から近づかないテスト
+                Assert.That(
+                    OmniApproachDriver.TryResolvePointerSurfacePoint(
+                        m_Target, eye, pointer, out Omni.Logical.Position3 hit),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Vector3.TryFromFloat3(
+                        (Unity.Mathematics.float3)(pointer * -0.01f), out Omni.Logical.Vector3 back),
+                    Is.True);
+                Assert.That(Omni.Logical.Position3.TryAdd(hit, back, out Omni.Logical.Position3 closeEye), Is.True);
+                OmniNavigationAnchor approach = OmniSceneNavigationGestureRouter.ResolveWheelApproachAnchor(
+                    pointerHit, closeEye, pointer, true, clearance);
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                        approach,
+                        closeEye,
+                        Quaternion.identity,
+                        0d,
+                        closeEye,
+                        10,
+                        out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution blocked),
+                    Is.True);
+                Assert.That(blocked.Eye, Is.EqualTo(closeEye));
+
+                //余白より近い位置からも、離れる操作は失敗せずに面から遠ざかるテスト
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
+                        approach,
+                        closeEye,
+                        Quaternion.identity,
+                        blocked.TotalSteps,
+                        blocked.Eye,
+                        -1,
+                        out OmniSceneNavigationGestureRouter.PerspectiveWheelResolution retreated),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(hit, retreated.Eye, out Omni.Logical.Vector3 retreatedToHit),
+                    Is.True);
+                Assert.That(Omni.Logical.Vector3.TryLength(retreatedToHit, out Omni.Logical.Scalar retreatedDistance), Is.True);
+                Assert.That(retreatedDistance.TryToFloat(out float retreatedMetres), Is.True);
+                Assert.That(retreatedMetres, Is.GreaterThan(0.0105f), $"離れた後の面までの距離={retreatedDistance}m");
+            }
+            {
+                //画面のレイの向きが論理空間と一致しない投影（基準カメラのRadial等）では、外接球のアンカーのままにするテスト
+                OmniNavigationAnchor approach = OmniSceneNavigationGestureRouter.ResolveWheelApproachAnchor(
+                    pointerHit, eye, pointer, false, clearance);
+                Assert.That(approach.Position, Is.EqualTo(pointerHit.Position));
+                Assert.That(approach.Diameter, Is.EqualTo(pointerHit.Diameter));
+            }
+            {
+                //カーソル下の対象ではないアンカー（アクティブ選択）は変えないテスト
+                var selected = new OmniNavigationAnchor(
+                    OmniNavigationAnchorSource.ActiveSelection,
+                    target.Position,
+                    target.Diameter,
+                    Vector3.zero,
+                    Vector2.zero,
+                    1f,
+                    m_Target);
+                OmniNavigationAnchor approach = OmniSceneNavigationGestureRouter.ResolveWheelApproachAnchor(
+                    selected, eye, pointer, true, clearance);
+                Assert.That(approach.Position, Is.EqualTo(selected.Position));
+                Assert.That(approach.Diameter, Is.EqualTo(selected.Diameter));
+            }
+            {
+                //レイが対象に当たらないときは、外接球のアンカーのままにするテスト
+                OmniNavigationAnchor approach = OmniSceneNavigationGestureRouter.ResolveWheelApproachAnchor(
+                    pointerHit, eye, Vector3.back, true, clearance);
+                Assert.That(approach.Position, Is.EqualTo(pointerHit.Position));
+                Assert.That(approach.Diameter, Is.EqualTo(pointerHit.Diameter));
+            }
         }
 
         [Test]
@@ -967,6 +1126,83 @@ namespace Omni.Editor.Manager.Tests
             Omni.Logical.SceneViewViewportController.ResetFocusKeyInvocationForTesting();
         }
 
+        /// <summary>
+        /// UB-044: 標準描画でも論理Fで対象をフレーミングし、物理ピボットを正本の写しに保つことを固定します。
+        /// </summary>
+        [Test]
+        public void FocusSelection_StandardViewportFramesTargetAndKeepsPhysicalPivotOnCanonical()
+        {
+            CreateHiddenSceneView();
+            Omni.Logical.SceneViewViewportController.ResolveRenderContext(m_SceneView.camera);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.UsesVirtualViewport(m_SceneView),
+                Is.False,
+                "前提: 標準描画（RadialCamera未選択）");
+            m_SceneView.rotation = Quaternion.Euler(0.8f, 125.7f, 1.36f);
+            m_SceneView.pivot = new Vector3(0.0f, 0.0f, 5.0f);
+            m_SceneView.size = 0.866f;
+
+            m_Target = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            m_Target.transform.position = new Vector3(0.0f, 0.0f, 5000.0f);
+            m_Target.transform.localScale = new Vector3(2000.0f, 2000.0f, 2000.0f);
+            Selection.activeGameObject = m_Target;
+
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(m_SceneView), Is.True);
+            {
+                //Omniの距離計算（FrameSelection）を通り、フレーミングした対象が記録されるテスト
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetFocusFrameStateForTesting(
+                        m_SceneView, out GameObject framedTarget, out bool _),
+                    Is.True);
+                Assert.That(framedTarget, Is.SameAs(m_Target));
+            }
+            {
+                //物理ピボットは正本の写しのまま（標準描画でも差分の拒否で取り残されない）テスト
+                Omni.Logical.Position3 canonical = GetPivotViaReflection(m_SceneView);
+                Assert.That(canonical.TryToFloat3(out Unity.Mathematics.float3 expected), Is.True);
+                Assert.That(
+                    Vector3.Distance(m_SceneView.pivot, new Vector3(expected.x, expected.y, expected.z)),
+                    Is.LessThan(0.001f));
+            }
+        }
+
+        /// <summary>
+        /// UB-043: 標準描画で距離の上限を超えるフレーミングでも、対象の中心をピボットに保つことを固定します。
+        /// </summary>
+        [Test]
+        public void FocusSelection_StandardViewportOverCeilingKeepsTargetCentre()
+        {
+            CreateHiddenSceneView();
+            Omni.Logical.SceneViewViewportController.ResolveRenderContext(m_SceneView.camera);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.UsesVirtualViewport(m_SceneView),
+                Is.False,
+                "前提: 標準描画（RadialCamera未選択）");
+            m_SceneView.rotation = Quaternion.Euler(0.8f, 125.7f, 1.36f);
+            m_SceneView.pivot = new Vector3(0.0f, 0.0f, 5.0f);
+            m_SceneView.size = 0.866f;
+
+            m_Target = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            m_Target.transform.position = new Vector3(0.0f, 0.0f, 5000.0f);
+            m_Target.transform.localScale = new Vector3(2000.0f, 2000.0f, 2000.0f);
+            Selection.activeGameObject = m_Target;
+            Assert.That(
+                OmniApproachDriver.TryResolveNavigationTarget(m_Target, out OmniNavigationTarget target),
+                Is.True);
+
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(m_SceneView), Is.True);
+            {
+                //上限（標準描画2500m）が対象の半径より大きいときは、上限を超えても中心をピボットに保つテスト
+                Omni.Logical.Position3 pivot = GetPivotViaReflection(m_SceneView);
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(pivot, target.Position, out Omni.Logical.Vector3 offset),
+                    Is.True);
+                Assert.That(Omni.Logical.Vector3.TryLength(offset, out Omni.Logical.Scalar length), Is.True);
+                Assert.That(length.TryToFloat(out float metres), Is.True);
+                Assert.That(metres, Is.LessThan(0.001f), $"中心からのずれ={length}m");
+            }
+        }
+
         [Test]
         public void FocusSelection_UsesChildBoundsAndRootChildSelectionKeepsFrame()
         {
@@ -1066,6 +1302,13 @@ namespace Omni.Editor.Manager.Tests
         /// </summary>
         private void EnsureRadialViewportSupport()
         {
+            // Scene View RadialはOverlayで設定元のRadialCameraを選んだときだけ有効になり、未選択なら
+            // 標準描画へ退避します（Assets/Omni/Documentation/SceneViewRadialOverlay.md）。
+            // RadialマテリアルのRendererだけでは仮想ビューポートが有効にならず、Fフォーカスが
+            // 非仮想の分岐を通ってしまうため、SceneViewRenderContextCacheTestsと同じく設定元を選びます。
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            viewState.OverlayHidden = false;
+
             Shader shader = Shader.Find("Omni/RadialGlobalLit");
             Assert.That(shader, Is.Not.Null,
                 "Omni/RadialGlobalLit が見つかりません。Generate All SRP Shaders " +
@@ -1075,6 +1318,11 @@ namespace Omni.Editor.Manager.Tests
             m_RadialRenderer = GameObject.CreatePrimitive(PrimitiveType.Cube);
             m_RadialRenderer.name = "OmniApproachDriverTests Radial Renderer";
             m_RadialRenderer.GetComponent<MeshRenderer>().sharedMaterial = m_RadialMaterial;
+            Camera settingsCamera = m_RadialRenderer.AddComponent<Camera>();
+            settingsCamera.enabled = false;
+            m_RadialRenderer.AddComponent<RadialCamera>();
+            viewState.WarpCameraOverride = settingsCamera;
+            viewState.ExploreFromSceneView = true;
             RadialGlobalRenderSystem.MarkDirty();
 
             Assert.That(RadialGlobalRenderSystem.SupportsSceneViewViewport(), Is.True,

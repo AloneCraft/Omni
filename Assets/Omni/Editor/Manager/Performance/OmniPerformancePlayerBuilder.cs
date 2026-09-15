@@ -334,7 +334,7 @@ namespace Omni.Editor.Performance{
                         "windows-il2cpp from Unity Hub or the Unity CLI, then re-run the same command."));
             }
 
-            ScriptingImplementation backend=PlayerSettings.GetScriptingBackend(BuildTargetGroup.Standalone);
+            ScriptingImplementation backend=PlayerSettings.GetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone);
             if(backend!=ScriptingImplementation.IL2CPP){
                 throw new InvalidOperationException(
                     OmniL10n.Tr(

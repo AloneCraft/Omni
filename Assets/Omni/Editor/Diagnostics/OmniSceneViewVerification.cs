@@ -319,6 +319,106 @@ namespace Omni.Editor.Diagnostics
             return result.ToString();
         }
 
+        /// <summary>
+        /// Scene Viewの位置・回転・サイズについて、Unity内部のアニメーション値（現在値と目標値）と、
+        /// Omniが最後に記録した物理ピボットの基底を並べて報告します。
+        /// </summary>
+        /// <remarks>
+        /// Unityは視点の変化をアニメーション値として保持し、目標値が残っていると入力なしで
+        /// pivot／rotation／sizeを動かします。目標値≠現在値のままレイアウトが保存されると、次回起動時に
+        /// Omniの基底と食い違い、最初の再構築で差分が拒否されます（UB-008の調査記録）。どの操作が
+        /// 目標値を残すかは画面から判別できないため、この値で切り分けます。内部フィールドは公開APIでは
+        /// ないのでリフレクションで読み、取得できない値は理由として<c>&lt;unavailable&gt;</c>を返します。
+        /// </remarks>
+        public static string DescribeSceneViewAnimationState()
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null || sceneView.camera == null)
+            {
+                throw new InvalidOperationException("An active Scene View is required.");
+            }
+
+            var result = new StringBuilder(512);
+            result.Append("pivot=").Append(FormatSceneViewAnimationVector(sceneView.pivot))
+                .Append(", rotationEuler=").Append(FormatSceneViewAnimationVector(sceneView.rotation.eulerAngles))
+                .Append(", size=").Append(sceneView.size.ToString("G9"))
+                .Append(", cameraDistance=").Append(sceneView.cameraDistance.ToString("G9"));
+            AppendSceneViewAnimatedValue(result, sceneView, "m_Position", "position");
+            AppendSceneViewAnimatedValue(result, sceneView, "m_Rotation", "rotation");
+            AppendSceneViewAnimatedValue(result, sceneView, "m_Size", "size");
+            if (Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
+                    sceneView, out var snapshot))
+            {
+                result.Append(", omniLastUnityPivot=")
+                    .Append(FormatSceneViewAnimationVector(snapshot.LastUnityPivot))
+                    .Append(", omniPivotWritePath=").Append(snapshot.PivotWritePath)
+                    .Append(", omniPivotPinned=").Append(snapshot.PivotPinned ? 1 : 0)
+                    .Append(", omniPivotJustReset=").Append(snapshot.PivotJustReset ? 1 : 0)
+                    .Append(", pivotMinusOmniBasis=")
+                    .Append((sceneView.pivot - snapshot.LastUnityPivot).magnitude.ToString("G9"));
+            }
+            else
+            {
+                result.Append(", omniState=<none>");
+            }
+
+            return result.ToString();
+        }
+
+        private static void AppendSceneViewAnimatedValue(
+            StringBuilder result, SceneView sceneView, string fieldName, string label)
+        {
+            const System.Reflection.BindingFlags instanceFlags =
+                System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic;
+            System.Reflection.FieldInfo field = typeof(SceneView).GetField(fieldName, instanceFlags);
+            object animated = field != null ? field.GetValue(sceneView) : null;
+            if (animated == null)
+            {
+                result.Append(", ").Append(label).Append("Anim=<unavailable>");
+                return;
+            }
+
+            Type animatedType = animated.GetType();
+            object value = animatedType.GetProperty("value", instanceFlags)?.GetValue(animated);
+            object target = animatedType.GetProperty("target", instanceFlags)?.GetValue(animated);
+            object isAnimating = animatedType.GetProperty("isAnimating", instanceFlags)?.GetValue(animated);
+            result.Append(", ").Append(label).Append("Value=").Append(FormatSceneViewAnimatedObject(value))
+                .Append(", ").Append(label).Append("Target=").Append(FormatSceneViewAnimatedObject(target))
+                .Append(", ").Append(label).Append("Animating=");
+            if (isAnimating is bool animating)
+            {
+                result.Append(animating ? "1" : "0");
+            }
+            else
+            {
+                result.Append("<unavailable>");
+            }
+        }
+
+        private static string FormatSceneViewAnimatedObject(object value)
+        {
+            switch (value)
+            {
+                case null:
+                    return "<unavailable>";
+                case Vector3 vector:
+                    return FormatSceneViewAnimationVector(vector);
+                case Quaternion quaternion:
+                    return FormatSceneViewAnimationVector(quaternion.eulerAngles);
+                case float scalar:
+                    return scalar.ToString("G9");
+                default:
+                    return value.ToString();
+            }
+        }
+
+        private static string FormatSceneViewAnimationVector(Vector3 value)
+        {
+            return $"({value.x:G9},{value.y:G9},{value.z:G9})";
+        }
+
         public static string SetNavigatorOverlayVisibleForAutomation(bool visible)
         {
             SceneView sceneView = SceneView.lastActiveSceneView;

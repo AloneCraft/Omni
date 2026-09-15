@@ -810,6 +810,59 @@ namespace Omni.Logical
         }
 
         /// <summary>
+        /// UB-044: 標準描画で暴走deltaを棄却したときも、物理ピボットを正本の写しへ戻します。
+        /// </summary>
+        [Test]
+        public void RunawayDelta_StandardViewport_RejectedAndPhysicalPivotReturnsToCanonical()
+        {
+            CreateHiddenSceneView();
+            Omni.Logical.SceneViewViewportController.ResolveRenderContext(m_SceneView.camera);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.UsesVirtualViewport(m_SceneView),
+                Is.False,
+                "前提: 標準描画（RadialCamera未選択）");
+            object state = GetViewportStateViaReflection(m_SceneView);
+
+            MethodInfo absorb = typeof(Omni.Logical.SceneViewViewportController).GetMethod(
+                "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(absorb, Is.Not.Null);
+
+            System.Type stateType = state.GetType();
+            FieldInfo pivotField = stateType.GetField(
+                "Pivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            FieldInfo lastUnityPivotField = stateType.GetField(
+                "LastUnityPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            Assert.That(pivotField, Is.Not.Null);
+            Assert.That(lastUnityPivotField, Is.Not.Null);
+
+            SetPivotViaReflection(m_SceneView, CreatePositionFromUnity(0f, 0f, 0f));
+            m_SceneView.size = 1f;
+            m_SceneView.rotation = global::UnityEngine.Quaternion.identity;
+            m_SceneView.pivot = global::UnityEngine.Vector3.zero;
+            lastUnityPivotField.SetValue(state, global::UnityEngine.Vector3.zero);
+            var before = (Omni.Logical.Position3)pivotField.GetValue(state);
+
+            m_SceneView.pivot = new global::UnityEngine.Vector3(2_809_532f, -1_008_643f, 495_396f);
+            absorb.Invoke(null, new object[] { m_SceneView, state, false, global::UnityEngine.Vector3.zero, false });
+            var after = (Omni.Logical.Position3)pivotField.GetValue(state);
+            {
+                //暴走deltaは棄却され、正本は動かないテスト（仮想ビューポートの安全弁と同じ）
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(after, before, out Omni.Logical.Vector3 diff), Is.True);
+                Assert.That(LengthAsFloat(diff), Is.LessThan(0.01f));
+            }
+            {
+                //標準描画でも物理ピボットは正本の写しへ戻り、動いた物理ピボットが取り残されないテスト
+                Assert.That(after.TryToFloat3(out float3 canonical), Is.True);
+                Assert.That(
+                    global::UnityEngine.Vector3.Distance(
+                        m_SceneView.pivot, new global::UnityEngine.Vector3(canonical.x, canonical.y, canonical.z)),
+                    Is.LessThan(0.001f),
+                    $"物理ピボット={m_SceneView.pivot}、正本={canonical}");
+            }
+        }
+
+        /// <summary>
         /// <see cref="SceneView.mouseOverWindow"/>はOSのマウス位置に基づく値でEditModeテストから
         /// 直接偽装できないため、<c>OnSceneGui</c>を通さず<c>AbsorbViewportDelta</c>を明示的な
         /// <c>isNativeFlying=true</c>で直接呼びます（<c>AbsorbViewportDelta</c>のdoc参照）。

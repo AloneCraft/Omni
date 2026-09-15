@@ -89,6 +89,88 @@ namespace Omni.Logical
             }
         }
 
+        [Test]
+        public void FrameSelectionShortcut()
+        {
+            string body = Slice(
+                ReadControllerSource(),
+                "private static void FrameSelectionShortcut(",
+                "/// 描画中のCameraに対応する仮想論理視点を取得します。");
+            {
+                //UB-042。標準描画で何もせずreturnする条件を持たないテスト（文脈付きのこのショートカットが全体のFより優先されるため）
+                StringAssert.DoesNotContain("!UsesVirtualViewport(sceneView) ||", body);
+            }
+            {
+                //UB-044。標準描画でもUnity標準のフレーミングではなく、正本を先に書く論理Fを使うテスト
+                StringAssert.DoesNotContain("sceneView.FrameSelected()", body);
+                StringAssert.DoesNotContain("UsesVirtualViewport(sceneView)", body);
+                StringAssert.Contains("FocusSelection(sceneView);", body);
+            }
+        }
+
+        [Test]
+        public void OnBeforeSceneGui()
+        {
+            string body = Slice(
+                ReadControllerSource(),
+                "ShouldHandleFrameSelectedCommandForTesting(current.type, current.commandName)",
+                "OmniSpaceLookDriver.s_EnableFocusDiagnosticsForTesting");
+            {
+                //UB-044。HierarchyのF・ダブルクリックのFrameSelectedコマンドは、標準描画でも論理Fへ置き換えるテスト
+                StringAssert.Contains("FocusSelection(sceneView)", body);
+                StringAssert.DoesNotContain("UsesVirtualViewport(sceneView)", body);
+                StringAssert.DoesNotContain("sceneView.FrameSelected()", body);
+            }
+        }
+
+        [Test]
+        public void IsPositionRepresentable()
+        {
+            global::UnityEditor.SceneView sceneView =
+                global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            try
+            {
+                SceneViewViewportController.ResolveRenderContext(sceneView.camera);
+                Assert.That(
+                    SceneViewViewportController.UsesVirtualViewport(sceneView),
+                    Is.False,
+                    "前提: 標準描画（RadialCamera未選択）");
+                global::UnityEngine.Quaternion rotation = global::UnityEngine.Quaternion.Euler(0.8f, 125.7f, 1.36f);
+                sceneView.size = 1154.37f;
+                {
+                    //UB-047。標準描画でカメラが実座標圏（視点）の内側なら、pivotまでの距離＋カメラ距離が上限を超えても表現できるとするテスト
+                    Assert.That(
+                        Position3.TryFromFloat3(new Unity.Mathematics.float3(-4790f, 82.6f, 8450f), out Position3 inside),
+                        Is.True);
+                    Assert.That(SceneViewViewportController.TryMoveCamera(sceneView, inside, rotation), Is.True);
+                    Assert.That(
+                        sceneView.cameraDistance,
+                        Is.GreaterThan(2000f),
+                        "前提: pivotまでの距離にカメラ距離を足すと上限10000mを超える帯");
+                    Assert.That(SceneViewViewportController.IsPositionRepresentable(sceneView), Is.True);
+                }
+                {
+                    //標準描画でカメラが実座標圏（視点）の外なら表現できないとするテスト
+                    Assert.That(
+                        Position3.TryFromFloat3(new Unity.Mathematics.float3(0f, 0f, 20000f), out Position3 outside),
+                        Is.True);
+                    Assert.That(SceneViewViewportController.TryMoveCamera(sceneView, outside, rotation), Is.True);
+                    Assert.That(SceneViewViewportController.IsPositionRepresentable(sceneView), Is.False);
+                }
+            }
+            finally
+            {
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+            }
+        }
+
+        private static string ReadControllerSource()
+        {
+            return OmniTestContractResolver.ReadProductSource(
+                OmniTestContractResolver.ViewportControllerSource,
+                "partial class SceneViewViewportController");
+        }
+
         private static string ReadSource()
         {
             return OmniTestContractResolver.ReadProductSource(

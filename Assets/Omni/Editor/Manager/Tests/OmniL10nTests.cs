@@ -1,3 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Localization;
 using UnityEngine;
@@ -133,6 +139,107 @@ namespace Omni.Editor.Manager.Tests
                     OmniL10n.Tr("Skipped because path={0}", "Native"),
                     Is.EqualTo("経路=Nativeのためスキップ"));
             }
+        }
+
+        [Test]
+        public void Tr_SourceLiteralsHaveJapaneseCatalogEntries()
+        {
+            //UB-045／UB-046。コードのTr原文リテラルがja.poのmsgidにあることのテスト。
+            //一度も訳していない原文は許可リストで明示し、原文を変えてja.poが追随しない漏れと、新しい未翻訳を検出します
+            string omniRoot = Path.Combine(Application.dataPath, "Omni");
+            HashSet<string> msgids = ReadRawMsgids(Path.Combine(omniRoot, "Localization", "ja.po"));
+            HashSet<string> allowed = new HashSet<string>(
+                File.ReadAllLines(
+                        Path.Combine(omniRoot, "Editor", "Manager", "Tests", "OmniL10nUntranslatedSourceLiterals.txt"),
+                        Encoding.UTF8)
+                    .Where(line => line.Length > 0),
+                StringComparer.Ordinal);
+            List<string> missing = new List<string>();
+            foreach (string path in Directory.GetFiles(omniRoot, "*.cs", SearchOption.AllDirectories))
+            {
+                if (Path.GetDirectoryName(path).Replace('\\', '/').Contains("/Tests"))
+                {
+                    continue;
+                }
+
+                string source = File.ReadAllText(path, Encoding.UTF8);
+                foreach (Match call in s_TrCall.Matches(source))
+                {
+                    string literal = JoinLiterals(call.Groups["text"].Value);
+                    if (!msgids.Contains(literal) && !allowed.Contains(literal))
+                    {
+                        missing.Add($"{Path.GetFileName(path)}: {literal}");
+                    }
+                }
+            }
+
+            Assert.That(
+                missing,
+                Is.Empty,
+                "ja.poに無いTr原文（原文を変えたらja.poのmsgidも直す。訳さない原文は許可リストへ）:\n" +
+                string.Join("\n", missing));
+        }
+
+        private const string LiteralPattern = @"""(?:[^""\\\n]|\\.)*""";
+
+        private static readonly Regex s_TrCall = new Regex(
+            @"OmniL10n\.(?:Tr|TrContent)\s*\(\s*(?<text>(?:" + LiteralPattern + @"\s*\+\s*)*" + LiteralPattern + @")" +
+            @"|OmniL10n\.TrCtx\s*\(\s*" + LiteralPattern + @"\s*,\s*(?<text>(?:" + LiteralPattern + @"\s*\+\s*)*" +
+            LiteralPattern + @")");
+
+        private static readonly Regex s_Literal = new Regex(LiteralPattern);
+
+        private static readonly Regex s_PoKeyword = new Regex(@"^(?<key>msgctxt|msgid|msgstr)\s+""(?<value>.*)""\s*$");
+
+        private static readonly Regex s_PoContinuation = new Regex(@"^""(?<value>.*)""\s*$");
+
+        private static string JoinLiterals(string text)
+        {
+            StringBuilder joined = new StringBuilder();
+            foreach (Match literal in s_Literal.Matches(text))
+            {
+                joined.Append(literal.Value, 1, literal.Value.Length - 2);
+            }
+
+            return joined.ToString();
+        }
+
+        // .poの行をエスケープしたまま連結し、コードのリテラルと同じ表記で比べます。
+        private static HashSet<string> ReadRawMsgids(string path)
+        {
+            HashSet<string> msgids = new HashSet<string>(StringComparer.Ordinal);
+            string current = null;
+            foreach (string line in File.ReadAllLines(path, Encoding.UTF8))
+            {
+                Match keyword = s_PoKeyword.Match(line);
+                if (keyword.Success)
+                {
+                    string key = keyword.Groups["key"].Value;
+                    if (key == "msgid")
+                    {
+                        current = keyword.Groups["value"].Value;
+                    }
+                    else
+                    {
+                        if (key == "msgstr" && current != null)
+                        {
+                            msgids.Add(current);
+                        }
+
+                        current = null;
+                    }
+
+                    continue;
+                }
+
+                Match continuation = s_PoContinuation.Match(line);
+                if (continuation.Success && current != null)
+                {
+                    current += continuation.Groups["value"].Value;
+                }
+            }
+
+            return msgids;
         }
 
         [Test]
