@@ -1,0 +1,50 @@
+# Omni アーキテクチャ
+
+## 目的と境界
+
+Omni は、Logical 空間の精度を維持したまま、Unity の Transform、Camera、Renderer、GPU が扱える有限値へ投影します。Logical 値が空間の正本であり、Unity の `float` 値、Render Proxy、MaterialPropertyBlock、BRG buffer、生成 Shader は表示・実行のための派生物です。
+
+具体的な不変条件は [OmniUniversalInvariants.md](OmniUniversalInvariants.md) を正本とします。この文書はモジュール間の責務とデータフローだけを扱います。
+
+## モジュール
+
+| 領域 | 主な配置 | 責務 |
+| --- | --- | --- |
+| Logical | `Assets/Omni/Runtime/Logical/` | 高精度の位置、回転、Scale、階層合成、有限Proxyへの同期。 |
+| Radial Runtime | `Assets/Omni/Runtime/`、`Runtime/Render/`、`Runtime/Sharders/` | Radial Camera、投影、Camera packet、Renderer分類、Shaderパラメータ配布。 |
+| Batch Rendering | `Assets/Omni/Runtime/BatchRendering/`、`Editor/BatchRendering/` | BRG resident、culling、GPU buffer、Camera Component Entity ID単位のpacket。 |
+| Editor | `Assets/Omni/Editor/` | Scene View viewport、Overlay、入力、Picking、診断、生成・検証ツール。 |
+| Generator | `Assets/Omni/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
+| Verification | `Assets/OmniVerification/`、`Assets/_Project/Editor/`、`Tools/` | 深度fixture、段階Scene、外部入力、Player、総合Runの観測導線。 |
+| Demos | `Assets/Scenes/Galaxy/`、`Assets/Scenes/Demo/Earth to Moon/`、`Assets/Scenes/Saturn/` | 実運用Sceneと、各デモ固有のpresentation・計測・受入。 |
+
+## データフロー
+
+```text
+Logical Position3 / Quaternion / Vector3
+    -> hierarchy composition and camera-relative conversion
+    -> finite proxy or per-camera Radial packet
+    -> Legacy Renderer / BRG / Terrain / VFX shader path
+    -> Scene View, Game View, Player, GPU picking and diagnostics
+```
+
+Logical 値は必要な境界まで保持します。CameraやViewに依存する結果を共有Transformやauthoring assetへ保存しません。Viewごとの派生状態、描画抑止、GPU resourceは、対応する所有者と寿命に結び付けます。
+
+## 描画経路
+
+- Standard と Radial は同じ論理空間・対象集合・選択契約を満たします。表示方式が異なっても、片方だけの正常表示は全体の正しさを示しません。
+- Legacy Renderer はMaterialPropertyBlockと既存Rendererを使います。BRG はresident handle、generation、visible packetを介して同じ対象をGPUへ提出します。
+- Terrain は非保存patch backendを使い、構築に失敗した間はNative Terrain表示を維持します。VFX と ShaderGraph は個別の対応範囲を持つため、Generatorの対応可否を確認します。
+- Radial Lit 経路はPhysical Lighting Dataを正しく受け取れない場合に、もっともらしい照明結果を作りません。
+
+## Editor と入力
+
+Scene View操作は、実OS入力またはUnity Editor入力から、viewport、gesture state、Logical camera操作、再描画へ流れます。PickingはGPU・Unity・UI Panelの各観測を使い、`Hit`、`Miss`、`Unavailable`を区別します。操作仕様は [SceneViewNavigation.md](SceneViewNavigation.md)、比較表示は [RadialComparisonDisplay.md](RadialComparisonDisplay.md) を参照してください。
+
+## 名前と生成物
+
+現行のプロジェクト名、namespace、生成契約は `Omni` です。Radial Shaderの公開識別子は `_RadialGlobal_*`、`OmniRadial*`、`OMNI_RADIAL_*` を使用します。生成物を直接の設計正本にせず、generator、manifest、変換規約を先に確認します。詳細は [RadialGenerator.md](RadialGenerator.md) を参照してください。
+
+## デモと外部データ
+
+Galaxyは総合受入の対象、Earth to Moonは惑星表面と時系列presentationの対象、Saturnは決定論的リング・BRG・presentation・benchmarkの対象です。Planet Surfaceの基礎データとLODの責務は `ExternalData/PlanetSurface/` にあります。各デモ固有の要件を一般アーキテクチャへ重複させません。

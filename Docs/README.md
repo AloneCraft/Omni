@@ -1,0 +1,29 @@
+# Omni 開発ドキュメント
+
+Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限な表示・編集・GPU 境界へ安全に投影するための Unity プロジェクトです。現在の前提環境は Unity `6000.5.10f1`、URP `17.5.0`、Input System `1.20.0` です。
+
+このディレクトリには現在有効な仕様だけを置きます。実装状況やテストの合否は、必ず現在のコード、設定、結果 XML、Run ID を確認してください。
+
+## 読む順序
+
+| 作業 | 正本 |
+| --- | --- |
+| 全体構造と責務 | [Architecture.md](Architecture.md) |
+| 全機能に共通する制約 | [OmniUniversalInvariants.md](OmniUniversalInvariants.md) |
+| テスト、受入、証拠の扱い | [Verification.md](Verification.md) |
+| 現在の未解決事項 | [CurrentWork.md](CurrentWork.md) |
+| Logical Near と精度 | [LogicalNearClip仕様.md](LogicalNearClip仕様.md) |
+| Scene View の操作 | [SceneViewNavigation.md](SceneViewNavigation.md) |
+| Radial Shader 生成 | [RadialGenerator.md](RadialGenerator.md) |
+| Standard/Radial 比較表示 | [RadialComparisonDisplay.md](RadialComparisonDisplay.md) |
+| 描画キャッシュと BRG の所有権 | [Plans/OmniRenderCacheCoherencyArchitecture.md](Plans/OmniRenderCacheCoherencyArchitecture.md) |
+| Earth to Moon デモ | [Plans/EarthToMoonQualityGate.md](Plans/EarthToMoonQualityGate.md) |
+| Saturn デモ | [Plans/SaturnDemoDesign.md](Plans/SaturnDemoDesign.md) |
+| 論理数値の式入力 | [論理数値の式入力と共通Math.md](%E8%AB%96%E7%90%86%E6%95%B0%E5%80%A4%E3%81%AE%E5%BC%8F%E5%85%A5%E5%8A%9B%E3%81%A8%E5%85%B1%E9%80%9AMath.md) |
+| Planet Surface | [ExternalData/PlanetSurface/IMPLEMENTATION.md](../ExternalData/PlanetSurface/IMPLEMENTATION.md) |
+
+Scene View の利用者向け Overlay 操作は [Assets/Omni/Documentation/SceneViewRadialOverlay.md](../Assets/Omni/Documentation/SceneViewRadialOverlay.md)、深度・巨大三角形・段階 Scene の fixture は [Assets/OmniVerification/README.md](../Assets/OmniVerification/README.md) を参照してください。
+
+## 情報の優先順位
+
+要求、不変条件、現在のコードと設定、現在のテスト実行結果の順に照合します。古い文書、コミット、コメント、ログは現在の仕様や検証結果の根拠にしません。仕様が不明なときは推測で補わず、影響する契約と確認先を `CurrentWork.md` に限定して記録します。
