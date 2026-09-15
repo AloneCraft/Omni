@@ -40,7 +40,7 @@ You are a professional assistant. You must conduct all interactions, explanation
 ### 実行環境と根拠
 
 - 現在の前提環境は Unity `6000.5.10f1`、URP `17.5.0`、Input System `1.20.0`、Unity Test Framework／NUnit である。バージョンや検証導線を変更する前には `ProjectSettings/ProjectVersion.txt`、`Packages/manifest.json`、対象スクリプトを確認する。
-- デバッグに必要な場合は、まず `Docs/RegressionTestGaps.md`、`Docs/ChatGPTProject/01_ARCHITECTURE_AND_WORKFLOWS.md`、`Docs/GalaxyFullVerificationCheckpoint.md` を読む。これらは現在の不変条件、既知の検証穴、受入証跡の根拠である。
+- デバッグに必要な場合は、まず `Docs/README.md`、`Docs/OmniUniversalInvariants.md` を読み、検証を行うときだけ `Docs/Verification.md` を読む。これらは現行の入口、共通制約、検証導線の正本である。
 
 ### 座標・描画・照明の不変条件
 

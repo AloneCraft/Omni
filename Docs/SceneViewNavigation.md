@@ -1,0 +1,40 @@
+# Scene View ナビゲーション仕様
+
+## 適用範囲
+
+この文書はOmniが管理するScene Viewの視点、選択、フォーカス、入力状態を定義します。Logical座標とNearの責務は [LogicalNearClip仕様.md](LogicalNearClip仕様.md)、Overlayの見た目と操作位置は [Assets/Omni/Documentation/SceneViewRadialOverlay.md](../Assets/Omni/Documentation/SceneViewRadialOverlay.md) を正本とします。
+
+## 状態の所有
+
+- Logical cameraの位置・姿勢・Scaleが空間の正本です。Unity CameraとScene Viewは有限な表示・編集Proxyです。
+- 入力、pointer capture、gesture、Navigation Anchor、比較基準はScene Viewごとに所有します。
+- Domain Reload、Scene Reload、Scene View破棄、明示的Camera置換では、古いViewまたはScene世代の比較状態を再利用しません。
+- UI Panel、Toolbar、Overlayが入力点を覆う場合、その入力はScene操作として処理しません。
+
+## 操作
+
+| 操作 | 現在の契約 |
+| --- | --- |
+| FまたはHierarchyダブルクリック | 選択対象をフレーミングします。同じ対象への繰返しは近距離・全体表示の切替を含む場合があるため、入力ごとの適用回数を一度だけ確定します。 |
+| Wheel | 現在の投影・Near・Logicalカメラ条件を保ったまま接近または離脱します。入力前後の数値だけでなく見かけの変化を検証します。 |
+| RMB | View基準またはWorld基準の明示されたlook basisで回転します。基準を暗黙にWorld Yへ固定しません。 |
+| RMB + WASD/QE | 回転gesture中のLogical並進を、gesture開始時の回転基準へ合成します。並進済みのeyeを開始値へ書き戻しません。 |
+| Navigation Anchor | 選択対象、pointer hit、pivotから解決したアンカーをgestureごとに保持します。解決不能を空クリックと同一視しません。 |
+
+
+
+## Pickingと選択
+
+Pickingは`Hit`、`Miss`、`Unavailable`を返します。修飾キーなしの実`Miss`だけが選択解除を要求できます。`Unavailable`、UI上の入力、修飾キー付きの`Miss`は選択解除の根拠にしません。GPU Picking、Unity Picking、候補の根解決、表示輪郭は同じ対象を指す必要があります。
+
+## RadialとStandard
+
+Radialの有効／無効、Overlay表示／非表示、Scene View／Game Viewのそれぞれで、操作対象のLogical状態と意図した投影を分離します。Standard退避中にRadial固有の状態名を表示したり、Radial経路だけの成功を操作全体の合格と扱ったりしません。
+
+## 有限収束と監視
+
+Scene生成、F、Camera置換の後は、有限のRepaint回数で安定を確認します。入力なしの無期限再試行や`Skip`で状態遷移の失敗を隠しません。不変条件モニタはユーザー入力、Unity所有の補間、Scene世代切替を区別して評価します。Unity軸ギズモの補間分類は [CurrentWork.md](CurrentWork.md) の判断待ち事項です。
+
+## 検証
+
+実入力でのF、Wheel、RMB、RMB＋WASD、空クリック、重なり候補、Reload、複数Scene Viewを検証します。内部API呼出しや`Selection.activeGameObject`の直接設定は、実操作の代替にしません。段階Scene、外部入力、画像・対象IDの証拠は [Verification.md](Verification.md) と [Assets/OmniVerification/README.md](../Assets/OmniVerification/README.md) を参照してください。

@@ -1,0 +1,45 @@
+# Omni 検証
+
+## 証拠の原則
+
+- 内部状態、GPU画像、実入力、選択結果、性能値は別の観測です。一つの成功から他を推定しません。
+- Scene View、Game View、Playerは別経路です。変更した経路と同じ入口を通る検証を選びます。
+- 画像差分の前に、比較対象が両画像に実際に描画されていることをID maskまたは対象画素で確認します。
+- Pickingは`Hit`、`Miss`、`Unavailable`を区別します。UI Toolkit OverlayやToolbarが入力点を覆う場合、その点は空クリック検証に使いません。
+- 明示的なテストフィルターを使う場合は、テスト本体とフィルターを同時に更新し、結果XMLの完全修飾名または実行件数で実行を確認します。
+- コンパイル成功は`isCompiling == false`だけでは判定しません。変更後の最新`Tundra build success`が、最新の`error CS`より後にあることを確認します。
+
+過去の結果XML、ログ、スクリーンショット、性能値は現在の合格証拠ではありません。現在のRun IDと結果を対応付けて評価します。
+
+## 通常のGate
+
+変更経路に最も近い短時間Gateを先に実行します。利用可能なコマンドは `Tools/Invoke-OmniOpenEditorCommand.ps1` のValidateScriptを正本とします。代表例は次のとおりです。
+
+| 領域 | コマンド |
+| --- | --- |
+| EditMode全般 | `run-editmode-tests` |
+| Logical投影 | `run-logical-projection-regression-test` |
+| 段階Scene | `run-interaction-stage-tests` |
+| BRG resident | `run-brg-resident-regression-tests` |
+| Galaxy相互作用 | `run-galaxy-interaction-regression-tests` |
+| Galaxy | `run-galaxy-tests` |
+| Saturn | `run-saturn-editmode-tests`、`run-saturn-playmode-tests`、`run-saturn-gpu-tests` |
+
+コマンド追加・削除時はこの表を更新する前に、実際のValidateScriptと自動化テストを照合します。
+
+## 段階Sceneと総合受入
+
+`Tools/Invoke-OmniInteractionStageAcceptance.ps1` はS00〜S05を順に実行し、Logical、Radial、境界合成、Cache、BRGの最初の失敗層を切り分けます。S06以降のGalaxy累積fixtureと深度fixtureの役割は [Assets/OmniVerification/README.md](../Assets/OmniVerification/README.md) を参照してください。
+
+Galaxyの最終受入は `Tools/Invoke-OmniGalaxyFull.ps1` を使用します。1回の実行は1つのRun IDに対応し、正本manifestは `TestResults/GalaxyFull/<RunId>/galaxy-full.json` です。結果XML、GPU Capture、Playerログ、性能JSONは同じRun IDに対応付けます。失敗を同じRun ID内で自動再試行して成功扱いにしません。
+
+## 表示・ライフサイクルの確認
+
+- Standard/Radial、Legacy/BRG、Depth/Shadow/Culling/Pickingを、対象の仕様に必要な組合せで確認します。
+- 複数Camera、A→B→A、Scene Reload、Domain Reload、Scene View複数化、明示的Camera置換では、View Entity IDとScene世代ごとに状態を分離して確認します。
+- Still Capture等の状態復元は、先に`SetActive`を終え、最後に親から順にLogical raw値を復元します。見た目だけでは精度保持を証明できません。
+- 既知のDX12 upload buffer警告は、発生条件、GPU画像、GCへの影響を記録して製品回帰と検証基盤・Unity環境の問題を分離します。
+
+## 実行記録
+
+記録には、実行対象、入力条件、現在のrevision、テスト名またはRun ID、結果、未検証項目を残します。固定の過去件数や性能値を閾値にせず、必要な性能目標は対象デモの受入仕様で定めます。
