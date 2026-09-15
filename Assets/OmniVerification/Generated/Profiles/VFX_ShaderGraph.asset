@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d05ba1bc00c30140b35e7ef15c6c1e3, type: 3}
+  m_Name: VFX_ShaderGraph
+  m_EditorClassIdentifier: OmniVerification.Runtime::Omni.Verification.RenderingRegressionVfxProfile
+  profileId: VFX_ShaderGraph
+  description: 'Actual .vfx fixture copied from installed VFX Graph 17.5 package:
+    Assets/OmniVerification/Generated/VFX/VFX_ShaderGraph.vfx'
+  features: 1
+  visualEffectAsset: {fileID: 8926484042661614526, guid: 9d03fcb2279ab054c8a3cf53de4e21b9, type: 3}
+  outputKind: ShaderGraph
+  shaderGraphOutput: 1
+  localSimulation: 0
+  requiresPreviousHistory: 1

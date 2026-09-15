@@ -784,7 +784,7 @@ namespace Omni.Editor.Manager
 
                 if (string.Equals(
                         material.GetTag(
-                            "ScaleSpaceRadial",
+                            "OmniRadial",
                             false,
                             string.Empty),
                         "True",

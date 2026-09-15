@@ -40,7 +40,6 @@ namespace Omni.PlanetSurface
         private Camera m_Camera;
         private bool m_Initialized;
         private bool m_HasPrewarmedDirection;
-        private bool m_LockPrewarmedSurface;
         private SurfaceTileKey[] m_PrewarmedMaximumKeys = Array.Empty<SurfaceTileKey>();
         private const int PrewarmLockLevel = 8;
         private PlanetSurfaceDiagnostics m_Diagnostics;
@@ -79,7 +78,6 @@ namespace Omni.PlanetSurface
             if(additionalBaseDataCpuBytes<0){throw new ArgumentOutOfRangeException(nameof(additionalBaseDataCpuBytes));}
             m_LeafCount = 6;
             // 旧引数は呼出し互換だけを保持します。地形は常に現在の視点へ追従します。
-            m_LockPrewarmedSurface = false;
             m_LegacyRenderers = legacyRenderers ?? Array.Empty<MeshRenderer>();
             m_PlanetPose = GetComponent<L.Transform>();
             if (m_PlanetPose == null)
@@ -562,7 +560,6 @@ namespace Omni.PlanetSurface
             SetLegacyVisible(true);
             m_Initialized = false;
             m_HasPrewarmedDirection = false;
-            m_LockPrewarmedSurface = false;
             m_PrewarmedMaximumKeys = Array.Empty<SurfaceTileKey>();
             m_HeightSource = null;
         }

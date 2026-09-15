@@ -58,11 +58,8 @@ namespace Omni.Logical
             public Omni.Logical.Vector3 StartLocalPosition;
             public Omni.Logical.Quaternion StartLocalRotation;
             public Omni.Logical.Vector3 StartLocalScale;
-[global::UnityEngine.Serialization.FormerlySerializedAs("LogicalWorldPosition")]
             public Omni.Logical.Position3 WorldPosition;
-[global::UnityEngine.Serialization.FormerlySerializedAs("LogicalWorldRotation")]
             public Omni.Logical.Quaternion WorldRotation;
-[global::UnityEngine.Serialization.FormerlySerializedAs("LogicalWorldScale")]
             public Omni.Logical.Vector3 WorldScale;
         }
 
@@ -595,6 +592,8 @@ namespace Omni.Logical
             EditorApplication.quitting += RemoveAllProxiesAndRestoreRenderers;
             EditorApplication.quitting += DisposePanelPointerRouters;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneClosing +=
+                OnSceneClosingForCleanup;
             UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += OnSceneOpenedForCleanup;
             UnityEditor.SceneManagement.EditorSceneManager.sceneUnloaded += OnSceneUnloadedForCleanup;
 
@@ -618,6 +617,15 @@ namespace Omni.Logical
             UnityEngine.SceneManagement.Scene _,
             UnityEditor.SceneManagement.OpenSceneMode __)
         {
+            DisposePanelPointerRouters();
+            RemoveAllProxiesAndRestoreRenderers();
+        }
+
+        private static void OnSceneClosingForCleanup(
+            UnityEngine.SceneManagement.Scene _, bool __)
+        {
+            // sceneUnloadedではGameObjectが既に破棄され、SceneVisibilityの永続状態を
+            // Showへ戻せません。所有対象が生存しているclosing時点で必ず復元します。
             DisposePanelPointerRouters();
             RemoveAllProxiesAndRestoreRenderers();
         }
@@ -4368,7 +4376,7 @@ namespace Omni.Logical
         /// Möller–Trumbore 法によるレイと三角形の交差判定です。
         /// 裏面も当てます（比較表示では片面だけ見えている状況が普通にあるため）。
         /// </summary>
-        private static bool TryIntersectTriangle(
+        internal static bool TryIntersectTriangle(
             Ray ray, global::UnityEngine.Vector3 a, global::UnityEngine.Vector3 b, global::UnityEngine.Vector3 c, out float distance)
         {
             distance = 0f;
@@ -5679,6 +5687,11 @@ namespace Omni.Logical
             DestroyProxiesAndCaches();
         }
 
+        internal static void RestoreOwnedSceneViewHidingForTesting()
+        {
+            RemoveAllProxiesAndRestoreRenderers();
+        }
+
         private static void DestroyProxiesAndCaches()
         {
             foreach (KeyValuePair<(GameObject Object, MeshSide Side), GameObject> pair in s_Proxies)
@@ -5780,12 +5793,30 @@ namespace Omni.Logical
         {
             // 既に自分で隠しているなら API を叩き直しません。毎フレーム全対象へ呼ぶと、
             // 対象が数百あるシーンでそれ自体が負荷になります。
+            if (target == null || s_SceneViewHidden.Contains(target))
+            {
+                return;
+            }
+
+            // 利用者が目アイコンで隠していた対象をこちらの所有として登録すると、終了時の
+            // Showで利用者の可視性設定を壊します。こちらが実際にHideする対象だけを追跡します。
+            if (SceneVisibilityManager.instance.IsHidden(target))
+            {
+                return;
+            }
+
             if (!s_SceneViewHidden.Add(target))
             {
                 return;
             }
 
             SceneVisibilityManager.instance.Hide(target, includeDescendants: false);
+        }
+
+        /// <summary>現在の隠蔽がOmni比較表示によって所有されているかを返します。</summary>
+        internal static bool IsSceneViewHiddenByOmni(GameObject target)
+        {
+            return target != null && s_SceneViewHidden.Contains(target);
         }
 
         /// <summary>
@@ -5872,6 +5903,11 @@ namespace Omni.Logical
                 shown));
         }
 
+        internal static void RecoverStaleSceneViewHidingForTesting()
+        {
+            ForceShowAllHiddenTargets();
+        }
+
         // ── プロキシを Game View から隠す ─────────────────────────────────
 
         private static void OnBeginCameraRenderingProxy(ScriptableRenderContext _, Camera camera)
@@ -5913,7 +5949,7 @@ namespace Omni.Logical
 
         // ── メッシュキャッシュ ────────────────────────────────────────────
 
-        private static (global::UnityEngine.Vector3[] Vertices, int[] Triangles) GetOrCacheMeshData(Mesh mesh)
+        internal static (global::UnityEngine.Vector3[] Vertices, int[] Triangles) GetOrCacheMeshData(Mesh mesh)
         {
             if (!s_MeshCache.TryGetValue(mesh, out var cached))
             {

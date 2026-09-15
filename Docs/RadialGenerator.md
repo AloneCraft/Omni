@@ -33,7 +33,15 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 
 ## 描画・深度・照明
 
-Color、Depth、Picking、境界の投影は同じ空間契約を満たします。`HlslRadialDepthRewrite`と`RadialInject.hlsl`の出力は、対応するLit passで整合していなければなりません。Physical Lighting Dataを注入できないLit経路はFail Closedです。ShadowCaster、Meta、GBuffer、MotionVectors、特殊Graphなどは、対応範囲をvalidatorと現行テストで確認してから扱います。
+Color、Depth、Picking、境界の投影は同じ空間契約を満たします。`HlslRadialDepthRewrite`と`RadialInject.hlsl`の出力は、対応するForward passで整合していなければなりません。Physical Lighting Dataを注入できないLit経路はFail Closedです。
+
+現行の不変条件はURP Forward／Forward+です。Deferred／Deferred+は生成したGBuffer passの`LightMode`を非対応tagへ変更し、RadialCameraを含むSceneのPlayer buildではvalidatorが拒否します。標準meshのLit／ComplexLit／SimpleLit／BakedLit／Unlit、URP Particle、SpeedTree 7／7 Billboard／8、Terrain表面を専用sidecarで扱います。Spatial Mapping Occlusion／Wireframeはinline pass専用rewriteでRadial fragment depthを出力します。Terrainのtree/detail foliageは別描画経路であり、現時点ではRadial対応に含めません。Shader Graph、VFX Graph、Decalは既存の専用変換経路を使用します。2D RendererはForward／Forward+不変条件の対象外です。
+
+ShadowCasterとMetaは描画カメラ基準のRadial投影を行わず、physical空間を維持します。標準meshのMotionVectorsは現在／前フレームのcamera packetとUnityの前フレームobject matrixから別々にRadial位置を復元します。画面全体のCamera MotionVectorsは、公開`UniversalRendererResources.cameraMotionVector`を通常Camera互換のOmni-aware Shaderへ差し替え、Radial depthを現在の論理相対位置へ逆写像してから前フレームのcurve／eye／centerで再投影します。初回または履歴欠落時はゼロ速度へfail closedします。URP 17.5標準Particle ShaderにはMotionVectors passが存在しないため、変換器が架空のpassを追加しません。VFX Graph／Shader Graphのmotion経路は各専用変換契約で扱います。XR Camera MotionVectorsは別resource経路のため、現時点の対応範囲に含めません。
+
+Camera MotionVectorsの差し替えはShader一括生成時に保存され、Player buildへ含まれます。Shader内でcamera packetの有無を分岐するため、通常CameraとOmni Cameraが同じ共有resourceを使用できます。Omniを削除する前は`Tools > Omni > Restore URP Camera MotionVectors Resource`でURP標準参照へ戻します。
+
+URP更新時はアンカー不一致を部分変換せず失敗させます。Unity／URPを更新した後はsidecar再生成、validator、golden、生成Shaderコンパイルを必ず実行し、新版のpass構成を確認してから対応済みとします。
 
 ## 検証
 

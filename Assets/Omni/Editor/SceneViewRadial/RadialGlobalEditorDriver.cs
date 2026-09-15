@@ -77,7 +77,8 @@ namespace Omni.Editor.SceneViewRadial
             // 設定は選択したRadialCameraから描画のたびに読み、中心だけをScene View自身へ置く。
             var settings = RadialSettings.FromDriver(selectedDriver);
             RadialCamera anchorDriver = RadialGlobalEditorAnchor.Update(
-                camera, camera.transform.position, camera.nearClipPlane, settings);
+                camera, camera.transform.position, camera.nearClipPlane,
+                state.NearClip, settings);
             return RadialWarpSource.SelfCentered(anchorDriver, allowShellCulling);
         }
 

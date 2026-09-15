@@ -103,7 +103,7 @@ namespace Omni.Editor.Manager.Radial
     /// <item>
     /// <see cref="InjectionOutcome.ConflictingHookRedefinition"/> …… 誰かが既に同じ
     /// シンボルを乗っ取っています（<c>RadialInject.hlsl</c> の
-    /// <c>SCALESPACE_RADIAL_REDIRECT_CLIP</c> が代表例）。二重ワープになるため、
+    /// <c>OMNI_RADIAL_REDIRECT_CLIP</c> が代表例）。二重ワープになるため、
     /// どちらの経路を使うか決めて片方を外します。
     /// </item>
     /// <item>
@@ -145,7 +145,7 @@ namespace Omni.Editor.Manager.Radial
         [HideInInspector] _RadialGlobal_UseRigidAnchor(""_RadialGlobal_UseRigidAnchor"", Float) = 0
         [HideInInspector] _RadialGlobal_LabelVisible(""_RadialGlobal_LabelVisible"", Float) = 1";
 
-        internal const string RadialTagName = "ScaleSpaceRadial";
+        internal const string RadialTagName = "OmniRadial";
         private const string RadialTag = "\"" + RadialTagName + "\" = \"True\"";
         private const string FullRadialRuntimeInclude =
             "Assets/Omni/Runtime/Sharders/RadialInject.hlsl";
@@ -256,13 +256,13 @@ namespace Omni.Editor.Manager.Radial
 
             AddShaderNameEdit(doc, uniqueShaderName, edits);
             AddSubShaderTagEdits(source, doc, edits);
-            if (!AddDeferredRadialPassEdits(
-                sourcePath, source, doc, edits, out string lightingContractError))
+            if (!AddForwardRenderingPathEdits(
+                source, doc, edits, out string lightingContractError))
             {
                 result.LightingContractFailed = true;
                 result.LightingContractFailureReason = lightingContractError;
             }
-            AddRelativeIncludeEdits(source, doc, sourceDir, fs, edits);
+            AddRelativeIncludeEdits(source, doc, sourceDir, fs, profile, edits);
             AddPassFileForkEdits(source, doc, sourceDir, fs, profile, edits);
             AddVertexHookEdits(source, doc, sourceDir, graph, profile, edits, result);
             AddInjectedMotionVectorIncludeEdits(source, doc, sourceDir, fs, edits, result);
@@ -272,6 +272,17 @@ namespace Omni.Editor.Manager.Radial
             CollectUnreachableReferences(doc, result);
 
             result.Text = ApplyEdits(source, edits);
+            HlslRewriteRules.RuleResult spatialMapping =
+                HlslSpatialMappingFamilyRewrite.Apply(sourcePath, result.Text);
+            if (spatialMapping.Failed)
+            {
+                result.LightingContractFailed = true;
+                result.LightingContractFailureReason = spatialMapping.FailureReason;
+            }
+            else
+            {
+                result.Text = spatialMapping.Text;
+            }
             result.Parsed = true;
             return result;
         }
@@ -330,7 +341,7 @@ namespace Omni.Editor.Manager.Radial
         // ── パッチ 3: SubShader タグ ────────────────────────────────
 
         /// <summary>
-        /// <b>すべての</b> SubShader へ <c>"ScaleSpaceRadial" = "True"</c> を足します。
+        /// <b>すべての</b> SubShader へ <c>"OmniRadial" = "True"</c> を足します。
         /// <para>
         /// RadialGlobalRenderSystem はこのタグでワープ対象の Renderer を集めます。
         /// 旧実装は最初の SubShader だけを見ていたため、LOD フォールバックの SubShader が
@@ -358,22 +369,16 @@ namespace Omni.Editor.Manager.Radial
             }
         }
 
-        // ── ライティング契約: DeferredではRadial LitをForwardOnlyへ送る ──
+        // ── 描画経路契約: Forward / Forward+ のみを許可する ────────
 
-        private static bool AddDeferredRadialPassEdits(
-            string sourcePath, string source, ShaderLabDocument doc, List<Edit> edits,
+        private static bool AddForwardRenderingPathEdits(
+            string source, ShaderLabDocument doc, List<Edit> edits,
             out string failureReason)
         {
             failureReason = null;
-            if (sourcePath == null ||
-                !sourcePath.EndsWith(
-                    "Shaders/Lit.shader", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
             List<ShaderLabToken> tokens = ShaderLabLexer.Tokenize(source);
             int forwardPassCount = 0;
+            int gBufferPassCount = 0;
             foreach (SubShaderNode sub in doc.Shader.SubShaders)
             {
                 foreach (PassNode pass in sub.Passes)
@@ -392,15 +397,20 @@ namespace Omni.Editor.Manager.Radial
                             lightMode, "UniversalForward", StringComparison.OrdinalIgnoreCase))
                     {
                         forwardPassCount++;
-                        replacement = "UniversalForwardOnly";
+                        // Forward+ も UniversalForward を選択して _FORWARD_PLUS variant を
+                        // 有効にする。ここを UniversalForwardOnly へ変えると Forward+ の
+                        // 標準選択規則を壊すため、LightMode は元のまま保持する。
+                        continue;
                     }
                     else if (string.Equals(
                                  lightMode, "UniversalGBuffer",
                                  StringComparison.OrdinalIgnoreCase))
                     {
-                        // Radial Litの物理ライティング契約はForwardOnlyだけで成立します。
-                        // Deferred GBufferへMapped入力を流す経路は選択不能にします。
-                        replacement = "OmniRadialDisabled";
+                        // Deferred / Deferred+ は Omni の対応範囲外。Material 側の
+                        // GBuffer pass が標準 Deferred に選ばれて「表示できた」ように
+                        // 見える fail-open を防ぎ、Forward / Forward+ だけへ閉じる。
+                        gBufferPassCount++;
+                        replacement = "OmniRadialUnsupportedGBuffer";
                     }
 
                     if (replacement == null) continue;
@@ -425,10 +435,20 @@ namespace Omni.Editor.Manager.Radial
                 }
             }
 
-            if (forwardPassCount == 0)
+            // ShaderLab では LightMode 省略 pass は SRPDefaultUnlit として描画される。
+            // URP 17.5 の標準 Unlit.shader はこの形式なので、専用 Forward include への
+            // 到達を根拠に Forward pass として数える。
+            if (forwardPassCount == 0 &&
+                source.IndexOf("UnlitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                forwardPassCount = 1;
+            }
+
+            if (gBufferPassCount > 0 && forwardPassCount == 0)
             {
                 failureReason = OmniL10n.Tr(
-                    "Lit.shader contains no UniversalForward/UniversalForwardOnly pass.");
+                    "Shader contains UniversalGBuffer but no UniversalForward/UniversalForwardOnly pass. " +
+                    "Omni supports only URP Forward and Forward+.");
                 return false;
             }
 
@@ -479,6 +499,7 @@ namespace Omni.Editor.Manager.Radial
         /// </summary>
         private static void AddRelativeIncludeEdits(string source, ShaderLabDocument doc,
                                                     string sourceDir, IShaderFileSystem fs,
+                                                    RadialPipelineProfile profile,
                                                     List<Edit> edits)
         {
             foreach (ProgramNode program in EnumerateAllPrograms(doc))
@@ -502,7 +523,11 @@ namespace Omni.Editor.Manager.Radial
                     int q2 = source.IndexOf('"', q + 1);
                     if (q2 < 0 || q2 >= inc.LineEnd) continue;
 
-                    edits.Add(Edit.Replace(q + 1, q2, combined));
+                    string replacement = profile.PassFileForks != null &&
+                        profile.PassFileForks.TryGetValue(combined, out string sidecar)
+                            ? sidecar
+                            : combined;
+                    edits.Add(Edit.Replace(q + 1, q2, replacement));
                 }
             }
         }
@@ -552,8 +577,10 @@ namespace Omni.Editor.Manager.Radial
                     }
                     else
                     {
-                        IncludeKind kind = HlslIncludeResolver.Resolve(inc.RawPath, sourceDir, fs, out logical);
-                        if (kind != IncludeKind.Relative) continue;
+                        // 相対includeはAddRelativeIncludeEditsが絶対化とsidecar選択を
+                        // 同一Editで完了済みです。同じ引用符範囲へ2つのReplaceを積むと
+                        // 適用順に文字列が連結されるため、ここでは再編集しません。
+                        continue;
                     }
 
                     if (!profile.PassFileForks.TryGetValue(logical, out string sidecar)) continue;
@@ -798,7 +825,7 @@ namespace Omni.Editor.Manager.Radial
                 result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.ConflictingHookRedefinition,
                     OmniL10n.Tr(
                         "A #define / #undef of the hijack target already exists (e.g. " +
-                        "SCALESPACE_RADIAL_REDIRECT_CLIP in RadialInject.hlsl). Not injecting to avoid " +
+                        "OMNI_RADIAL_REDIRECT_CLIP in RadialInject.hlsl). Not injecting to avoid " +
                         "double-warping.")));
                 return;
             }

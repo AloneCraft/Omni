@@ -34,7 +34,7 @@ namespace Omni.BatchRendering.Tests
                 "OmniRadialScenePropertyMetadata",
                 source);
             StringAssert.Contains(
-                "ScaleSpaceRadialCameraStateValue().w > 0.5f",
+                "OmniRadialCameraStateValue().w > 0.5f",
                 source,
                 "BRGのcamera相対位置は、camera packetが明示した場合だけ直接使う必要があります。");
             const string cullingPath =

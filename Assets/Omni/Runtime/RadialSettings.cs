@@ -10,7 +10,7 @@ namespace Omni
     /// <summary>
     /// Radial（対数）ワープのパラメータ一式です。
     /// <see cref="RadialCamera"/> の該当フィールドから取り込み、GPU頂点ワープ
-    /// （<c>ScaleSpace/RadialGlobal</c> シェーダーの <c>RadialWarp()</c>）と
+    /// （<c>Omni/RadialGlobalLit</c> シェーダーのOmni Radial写像）と
     /// CPU側のTransform書き換えが同一のカーブを共有するための単一の正本です。
     /// RuntimeのCPU写像は、この型のLogical演算を正本とします。
     /// </summary>

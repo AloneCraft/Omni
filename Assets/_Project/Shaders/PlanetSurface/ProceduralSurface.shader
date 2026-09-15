@@ -70,7 +70,7 @@ Shader "Omni/PlanetSurface/ProceduralLit"
             "RenderPipeline" = "UniversalPipeline"
             "RenderType" = "Opaque"
             "UniversalMaterialType" = "Lit"
-            "ScaleSpaceRadial" = "True"
+            "OmniRadial" = "True"
         }
 
         // ── Forward Lit Pass ──
@@ -202,16 +202,16 @@ Shader "Omni/PlanetSurface/ProceduralLit"
                 float3 positionOS = input.positionOS.xyz;
                 output.trueWS = TransformObjectToWorld(positionOS);
 
-                if (ScaleSpaceRadialUsesLogicalTransform())
+                if (OmniRadialUsesLogicalTransform())
                 {
                     float3 mappedPosition =
-                        ScaleSpaceRadialObjectToCameraRelative(positionOS);
+                        OmniRadialObjectToCameraRelative(positionOS);
                     output.positionCS =
-                        ScaleSpaceRadialCameraRelativeToHClip(mappedPosition);
+                        OmniRadialCameraRelativeToHClip(mappedPosition);
                     // PBRへはJacobian変形後ではなく、元のLogical/World基底を渡します。
-                    output.normalWS = ScaleSpaceRadialObjectToLogicalNormal(input.normalOS);
+                    output.normalWS = OmniRadialObjectToLogicalNormal(input.normalOS);
                     output.tangentWS = float4(
-                        ScaleSpaceRadialObjectToLogicalDirection(input.tangentOS.xyz),
+                        OmniRadialObjectToLogicalDirection(input.tangentOS.xyz),
                         input.tangentOS.w);
                 }
                 else
@@ -223,11 +223,11 @@ Shader "Omni/PlanetSurface/ProceduralLit"
                         input.tangentOS.w);
                 }
 
-                output.logicalViewDirectionWS = ScaleSpaceRadialUsesLogicalTransform()
+                output.logicalViewDirectionWS = OmniRadialUsesLogicalTransform()
                     ? OmniGetLogicalViewDirection(positionOS)
                     : GetWorldSpaceNormalizeViewDir(output.trueWS);
-                output.shadowWS = ScaleSpaceRadialObjectToLogicalCameraRelative(positionOS);
-                output.positionOS = ScaleSpaceRadialDepthPosition(positionOS);
+                output.shadowWS = OmniRadialObjectToLogicalCameraRelative(positionOS);
+                output.positionOS = OmniRadialDepthPosition(positionOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.microPosition = input.microPosition;
                 output.detailUv = input.detailUv;
@@ -324,7 +324,7 @@ Shader "Omni/PlanetSurface/ProceduralLit"
                     outputColor = float4(color.rgb, 1);
                 if (_SurfaceDiagnosticMode > 4.5)
                     outputColor = float4(detailBlend, 0.1, 1 - detailBlend, 1);
-                outputDepth = ScaleSpaceRadialResolveFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL
@@ -394,9 +394,9 @@ Shader "Omni/PlanetSurface/ProceduralLit"
                     input.morphPosition, input.morphNormal.w, _Time.y);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
-                float3 positionWS = ScaleSpaceRadialObjectToLogicalCameraRelative(input.positionOS.xyz);
-                float3 normalWS = ScaleSpaceRadialUsesLogicalTransform()
-                    ? ScaleSpaceRadialObjectToLogicalNormal(input.normalOS)
+                float3 positionWS = OmniRadialObjectToLogicalCameraRelative(input.positionOS.xyz);
+                float3 normalWS = OmniRadialUsesLogicalTransform()
+                    ? OmniRadialObjectToLogicalNormal(input.normalOS)
                     : TransformObjectToWorldNormal(input.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                     float3 lightDirectionWS = normalize(_LightPosition - positionWS);
@@ -482,12 +482,12 @@ Shader "Omni/PlanetSurface/ProceduralLit"
                     input.morphPosition, input.morphNormal.w, _Time.y);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
-                output.positionCS = ScaleSpaceRadialUsesLogicalTransform()
-                    ? ScaleSpaceRadialCameraRelativeToHClip(
-                        ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz))
+                output.positionCS = OmniRadialUsesLogicalTransform()
+                    ? OmniRadialCameraRelativeToHClip(
+                        OmniRadialObjectToCameraRelative(input.positionOS.xyz))
                     : TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.uv;
-                output.positionOS = ScaleSpaceRadialDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialDepthPosition(input.positionOS.xyz);
                 return output;
             }
 
@@ -502,7 +502,7 @@ Shader "Omni/PlanetSurface/ProceduralLit"
                 clip(baseMap.a - _Cutoff);
                 #endif
                 outputColor = input.positionCS.z;
-                outputDepth = ScaleSpaceRadialResolveFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL
@@ -579,18 +579,18 @@ Shader "Omni/PlanetSurface/ProceduralLit"
                     input.morphPosition, input.morphNormal, _Time.y);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
-                if (ScaleSpaceRadialUsesLogicalTransform())
+                if (OmniRadialUsesLogicalTransform())
                 {
                     RadialMapSample sample =
-                        ScaleSpaceRadialObjectSample(input.positionOS.xyz);
+                        OmniRadialObjectSample(input.positionOS.xyz);
                     output.positionCS =
-                        ScaleSpaceRadialCameraRelativeToHClip(
-                            ScaleSpaceRadialObjectToCameraRelative(
+                        OmniRadialCameraRelativeToHClip(
+                            OmniRadialObjectToCameraRelative(
                                 input.positionOS.xyz));
-                    output.normalWS = ScaleSpaceRadialObjectToMappedNormal(
+                    output.normalWS = OmniRadialObjectToMappedNormal(
                         input.positionOS.xyz, input.normalOS, sample);
                     output.tangentWS = float4(
-                        ScaleSpaceRadialObjectToMappedDirection(
+                        OmniRadialObjectToMappedDirection(
                             input.tangentOS.xyz, sample),
                         input.tangentOS.w);
                 }
@@ -603,7 +603,7 @@ Shader "Omni/PlanetSurface/ProceduralLit"
                         input.tangentOS.w);
                 }
                 output.uv = input.uv;
-                output.positionOS = ScaleSpaceRadialDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialDepthPosition(input.positionOS.xyz);
                 output.detailUv = input.detailUv;
                 output.microPosition = input.microPosition;
                 return output;
@@ -639,7 +639,7 @@ Shader "Omni/PlanetSurface/ProceduralLit"
                     input.positionOS.xyz / input.positionOS.w, true, detailBlend,
                     (uint)max(_SurfaceMicroSeed, 0), _SurfaceMicroStrength, microGrain);
                 outputColor = half4(normalWS * 0.5 + 0.5, 0);
-                outputDepth = ScaleSpaceRadialResolveFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL

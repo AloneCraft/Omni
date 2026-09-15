@@ -1,0 +1,23 @@
+{
+  "name": "OmniVerification.Ecs",
+  "rootNamespace": "Omni.Verification.Ecs",
+  "references": [
+    "OmniVerification.Runtime",
+    "Radial.Runtime",
+    "Omni.BatchRendering.Runtime",
+    "Unity.Entities",
+    "Unity.Collections",
+    "Unity.Jobs",
+    "Unity.Mathematics",
+    "Unity.RenderPipelines.Core.Runtime"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

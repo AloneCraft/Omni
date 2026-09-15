@@ -38,7 +38,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
         [HideInInspector] _TerrainHolesTexture("Holes Map (RGB)", 2D) = "white" {}
 
         [ToggleUI] _EnableInstancedPerPixelNormal("Enable Instanced per-pixel normal", Float) = 1.0
-    
+
         [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0
         [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
@@ -48,6 +48,17 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
         [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
         [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
+        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
+        [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1
     }
 
     HLSLINCLUDE
@@ -58,14 +69,14 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
 
     SubShader
     {
-        Tags { "Queue" = "Geometry-100" "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "UniversalMaterialType" = "Lit" "IgnoreProjector" = "False" "TerrainCompatible" = "True" "ScaleSpaceRadial" = "True" }
+        Tags { "Queue" = "Geometry-100" "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "UniversalMaterialType" = "Lit" "IgnoreProjector" = "False" "TerrainCompatible" = "True" "OmniRadial" = "True" }
 
         Pass
         {
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
             HLSLPROGRAM
-            #pragma target 3.0
+            #pragma target 4.5
 
             #pragma vertex SplatmapVert
             #pragma fragment SplatmapFragment
@@ -121,8 +132,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #endif
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
+            #include "Assets/Omni/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
+#pragma target 4.5
+
             ENDHLSL
         }
 
@@ -135,7 +149,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             ColorMask 0
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 4.5
 
             #pragma vertex ShadowPassVertex
             #pragma fragment ShadowPassFragment
@@ -150,14 +164,16 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
+            #include "Assets/Omni/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
+#pragma target 4.5
+
             ENDHLSL
         }
 
         Pass
         {
             Name "GBuffer"
-            Tags{"LightMode" = "UniversalGBuffer"}
+            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"}
 
             HLSLPROGRAM
             #pragma target 4.5
@@ -213,8 +229,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #endif
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
+            #include "Assets/Omni/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
+#pragma target 4.5
+
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl"
             ENDHLSL
         }
@@ -228,7 +247,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             ColorMask R
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 4.5
 
             #pragma vertex DepthOnlyVertex
             #pragma fragment DepthOnlyFragment
@@ -237,8 +256,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #pragma instancing_options assumeuniformscaling nomatrices nolightprobe nolightmap
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
+            #include "Assets/Omni/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
+#pragma target 4.5
+
             ENDHLSL
         }
 
@@ -262,6 +284,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #pragma instancing_options assumeuniformscaling nomatrices nolightprobe nolightmap
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl"
             ENDHLSL
@@ -273,7 +296,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             Tags { "LightMode" = "SceneSelectionPass" }
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 4.5
 
             #pragma vertex DepthOnlyVertex
             #pragma fragment DepthOnlyFragment
@@ -283,8 +306,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
 
             #define SCENESELECTIONPASS
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
+            #include "Assets/Omni/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
+#pragma target 4.5
+
             ENDHLSL
         }
 

@@ -12,6 +12,12 @@ namespace Omni.Editor.Manager.Hlsl
             string position;
             if (path.EndsWith("/LitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase))
             { fragment = "LitPassFragment"; position = "input.positionOS.xyz"; }
+            else if (path.EndsWith("/SimpleLitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase))
+            { fragment = "LitPassFragmentSimple"; position = "input.positionOS.xyz"; }
+            else if (path.EndsWith("/BakedLitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase))
+            { fragment = "BakedLitForwardPassFragment"; position = "input.positionOS.xyz"; }
+            else if (path.EndsWith("/UnlitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase))
+            { fragment = "UnlitPassFragment"; position = "input.positionOS.xyz"; }
             else if (path.EndsWith("/DepthOnlyPass.hlsl", StringComparison.OrdinalIgnoreCase))
             { fragment = "DepthOnlyFragment"; position = "input.position.xyz"; }
             else if (path.EndsWith("/LitDepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase))
@@ -20,9 +26,9 @@ namespace Omni.Editor.Manager.Hlsl
             const string varyingDeclaration =
                 "float4 omniDepthPositionOS : TEXCOORD13;";
             const string vertexAssignment =
-                "output.omniDepthPositionOS = ScaleSpaceRadialDepthPosition(";
+                "output.omniDepthPositionOS = OmniRadialDepthPosition(";
             const string fragmentResolve =
-                "ScaleSpaceRadialResolveFragmentDepth(input.omniDepthPositionOS";
+                "OmniRadialResolveFragmentDepth(input.omniDepthPositionOS";
 
             bool hasVaryingDeclaration = source.Contains(varyingDeclaration);
             bool hasVertexAssignment = source.Contains(vertexAssignment);
@@ -48,7 +54,7 @@ namespace Omni.Editor.Manager.Hlsl
                 source = Replace(source, @"float4\s+positionCS\s*:\s*SV_POSITION;",
                     "float4 positionCS : SV_POSITION;\n    float4 omniDepthPositionOS : TEXCOORD13;");
                 source = Replace(source, @"return output;",
-                    "output.omniDepthPositionOS = ScaleSpaceRadialDepthPosition(" + position + ");\n    return output;");
+                    "output.omniDepthPositionOS = OmniRadialDepthPosition(" + position + ");\n    return output;");
                 if (fragment == "DepthOnlyFragment")
                     source = Replace(source, @"half DepthOnlyFragment\(Varyings input\) : SV_TARGET",
                         "half DepthOnlyFragment(Varyings input, out float outputDepth : SV_Depth) : SV_TARGET");
@@ -60,7 +66,7 @@ namespace Omni.Editor.Manager.Hlsl
                 if (setup < 0) throw new InvalidOperationException("Missing fragment instance setup: " + fragment);
                 setup += "UNITY_SETUP_INSTANCE_ID(input);".Length;
                 source = source.Insert(setup,
-                    "\n    outputDepth = ScaleSpaceRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);");
+                    "\n    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);");
                 if (fragment == "DepthOnlyFragment")
                     source = Replace(source, @"return input.positionCS.z;", "return outputDepth;");
                 return new() { Text = "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n" + source };

@@ -385,6 +385,24 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-rendering-regression-contract-tests")
+            {
+                StartEditModeTests(
+                    id,
+                    "rendering-regression-editmode",
+                    new[] { "OmniVerification.Tests" });
+                return;
+            }
+
+            if (command == "build-rendering-regression")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.RenderingRegressionSceneBuilder.BuildAll());
+                return;
+            }
+
             if (command == "run-planet-surface-tests")
             {
                 StartTests(
@@ -690,10 +708,37 @@ public static class OmniOpenEditorAutomation
                     new[]
                     {
                         "Omni.Editor.Manager.Tests.OmniShaderPipelineValidatorTests",
+                        "Omni.Editor.Manager.Tests.OmniRadialNamingContractTests",
+                        "Omni.Editor.Manager.Tests.ShaderPatcherCorpusTests",
+                        "Omni.Editor.Manager.Tests.RadialVfxShaderPatcherTests",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "MaterializeRadialLighting_RewritesLitForwardPassWithPhysicalInputs",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
-                        "LitShader_RadialPatch_UsesForwardOnlyAndDisablesDeferredGBuffer",
+                        "LitShader_RadialPatch_PreservesUniversalForwardAndDisablesDeferredGBuffer",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "StandardForwardFamily_MaterializesRadialDepthAndLighting",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "UnlitShader_UntaggedForwardPass_AllowsGBufferToBeDisabled",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "GeneratedUserPackagePath_ResolvesBackToPackageSource",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "ParticleInput_MaterializesAllDepthVaryings",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "ParticleForwardFamily_MaterializesPhysicalFragmentContract",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "ParticleDepthFamily_MaterializesPhysicalDepthContract",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "ParticleInput_RedirectsSharedVaryingsToSidecar",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "SpeedTreeFamily_MaterializesPhysicalLightingAndDepthContract",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "SpeedTree7Common_MaterializesFragmentLightingAndDepthContract",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "TerrainLitPasses_MaterializesPhysicalLightingAndDepthContract",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "SpatialMapping_ZWritePassReceivesRadialFragmentDepth",
+                        "Omni.Editor.Manager.Tests.OmniTerrainShaderClosureGeneratorTests",
+                        "Omni.Editor.Manager.Tests.OmniForwardRenderingPathValidatorTests",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
                         "RadialGlobalLit_SeparatesRasterAndPhysicalLightingSpaces",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
@@ -706,6 +751,12 @@ public static class OmniOpenEditorAutomation
                         "RadialVertexHooks_UsesPhysicalViewInFragmentAndTransformMacros",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
                         "RadialLightingRewrite_RejectsPartiallyTransformedSidecar",
+                        "Omni.Editor.Manager.Tests.UpstreamContractTests." +
+                        "RadialObjectMotionVectors_ReconstructsCurrentAndPreviousRadialPositions",
+                        "Omni.Editor.Manager.Tests.UpstreamContractTests." +
+                        "RadialCameraMotionVectors_UnmapsDepthAndRemapsPreviousCameraPacket",
+                        "Omni.Editor.Manager.Tests.UpstreamContractTests." +
+                        "UrpParticleShaders_DoNotInventUnsupportedMotionVectorPasses",
                     });
                 return;
             }
@@ -974,6 +1025,7 @@ public static class OmniOpenEditorAutomation
                 "generate-radial-shaders" => GenerateRadialShaders(),
                 "generate-stale-radial-shaders" => GenerateStaleRadialShaders(),
                 "generate-radial-lit-sidecar" => GenerateRadialLitSidecar(),
+                "capture-radial-shader-goldens" => CaptureRadialShaderGoldens(),
                 "migrate-active-scene-tmp-urp" =>
                     Omni.Editor.Manager.OmniTmpUrpMaterialMigration.MigrateActiveScene(),
                 "apply-tmp-diagnostic-unlit" => ApplyTmpDiagnosticGraph(
@@ -1030,6 +1082,7 @@ public static class OmniOpenEditorAutomation
                 "switch-rendering-radial" => SwitchRenderingMode(
                     RadialRenderingSwitch.RenderingMode.Logarithmic),
                 "generate-radial-vfx" => GenerateRadialVfx(),
+                "generate-rendering-regression-vfx" => GenerateRenderingRegressionVfx(),
                 "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
                 "check-generated-shader-errors" => CheckGeneratedShaderErrors(),
                 "build-galaxy-scene" => BuildGalaxyScene(),
@@ -1040,10 +1093,32 @@ public static class OmniOpenEditorAutomation
                 "rebake-logical-radial" => RadialBaker.RebakeRadialData(),
                 "rebake-garden-radial" => RadialBaker.RebakeGardenRadialData(),
                 "open-galaxy-scene" => OpenGalaxySceneForVerification(),
+                "open-earth-to-moon-scene" => OpenProductSceneForVerification(
+                    "open-earth-to-moon-scene",
+                    "Assets/Scenes/Demo/Earth to Moon/EarthToMoon.unity"),
                 "open-garden-scene" => OpenGardenSceneForVerification(),
                 "open-camera-combination-scene" => OpenProductSceneForVerification(
                     "open-camera-combination-scene",
                     "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity"),
+                "open-rendering-regression" => OpenProductSceneForVerification(
+                    "open-rendering-regression",
+                    "Assets/OmniVerification/Scenes/Omni_RenderingRegression.unity"),
+                "rendering-regression-state" => ReportRenderingRegressionState(),
+                "capture-rendering-regression" => CaptureRenderingRegression(),
+                "rendering-regression-path-gameobject" => SetRenderingRegressionPath(
+                    Omni.Verification.RenderingRegressionExecutionPath.GameObjectMonoBehaviour),
+                "rendering-regression-path-ecs" => SetRenderingRegressionPath(
+                    Omni.Verification.RenderingRegressionExecutionPath.EcsOmniBrg),
+                "rendering-regression-path-vfx" => SetRenderingRegressionPath(
+                    Omni.Verification.RenderingRegressionExecutionPath.VfxMonoBehaviour),
+                "rendering-regression-path-vfx-hybrid" => SetRenderingRegressionPath(
+                    Omni.Verification.RenderingRegressionExecutionPath.EcsVfxHybrid),
+                "rendering-regression-path-entities-graphics" => SetRenderingRegressionPath(
+                    Omni.Verification.RenderingRegressionExecutionPath.EntitiesGraphics),
+                "rendering-regression-play" => ControlRenderingRegressionTimeline("play"),
+                "rendering-regression-pause" => ControlRenderingRegressionTimeline("pause"),
+                "rendering-regression-rewind" => ControlRenderingRegressionTimeline("rewind"),
+                "rendering-regression-step" => ControlRenderingRegressionTimeline("step"),
                 "build-camera-combination-bisection" =>
                     BuildCameraCombinationBisectionScenes(),
                 "build-camera-combination-bisection-round2" =>
@@ -1236,6 +1311,8 @@ public static class OmniOpenEditorAutomation
                     OmniSceneViewVerification.ClearRadialSourceForVerification(),
                 "grid-submission-state" =>
                     OmniSceneViewVerification.DescribeGridSubmissionState(),
+                "sceneview-animation-state" =>
+                    OmniSceneViewVerification.DescribeSceneViewAnimationState(),
                 "navigator-overlay-on" =>
                     OmniSceneViewVerification.SetNavigatorOverlayVisibleForAutomation(true),
                 "navigator-overlay-off" =>
@@ -2092,6 +2169,95 @@ public static class OmniOpenEditorAutomation
         Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
         SceneView.RepaintAll();
         return command + ": " + scene.path;
+    }
+
+    private static string ReportRenderingRegressionState()
+    {
+        Omni.Verification.RenderingRegressionRuntimeController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.RenderingRegressionRuntimeController>(FindObjectsInactive.Include);
+        Omni.Verification.Ecs.RenderingRegressionEcsBrgDriver driver =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.Ecs.RenderingRegressionEcsBrgDriver>(FindObjectsInactive.Include);
+        Omni.Verification.Vfx.RenderingRegressionEcsVfxBridge hybrid =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.Vfx.RenderingRegressionEcsVfxBridge>(FindObjectsInactive.Include);
+        UnityEngine.VFX.VisualEffect[] effects =
+            UnityEngine.Object.FindObjectsByType<UnityEngine.VFX.VisualEffect>(FindObjectsInactive.Include);
+        int assignedVfx = 0;
+        for (int index = 0; index < effects.Length; index++)
+        {
+            if (effects[index] != null && effects[index].visualEffectAsset != null)
+            {
+                assignedVfx++;
+            }
+        }
+
+        return $"scene={SceneManager.GetActiveScene().path}, " +
+               $"isPlaying={Application.isPlaying}, controller={controller != null}, " +
+               $"case={controller?.SelectedCaseId ?? "<none>"}, " +
+               $"preset={controller?.SelectedPresetId ?? "<none>"}, " +
+               $"executionPath={controller?.ExecutionPath.ToString() ?? "<none>"}, " +
+               $"ecsEntities={driver?.EntityCount ?? 0}, " +
+               $"ecsBackend={driver?.BackendState.ToString() ?? "<none>"}, " +
+               $"ecsStep={driver?.LastStepIndex ?? 0}, " +
+               $"hybridReady={hybrid?.IsReady ?? false}, " +
+               $"hybridEntities={hybrid?.EntityCount ?? 0}, " +
+               $"hybridStep={hybrid?.LastStepIndex ?? 0}, " +
+               $"vfxAssigned={assignedVfx}/{effects.Length}";
+    }
+
+    private static string CaptureRenderingRegression()
+    {
+        Omni.Verification.RenderingRegressionRuntimeController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.RenderingRegressionRuntimeController>(FindObjectsInactive.Include);
+        if (controller == null)
+        {
+            throw new InvalidOperationException(
+                "Rendering regression controller was not found in the loaded Scene.");
+        }
+
+        return controller.CaptureCurrent();
+    }
+
+    private static string SetRenderingRegressionPath(
+        Omni.Verification.RenderingRegressionExecutionPath path)
+    {
+        Omni.Verification.RenderingRegressionRuntimeController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.RenderingRegressionRuntimeController>(FindObjectsInactive.Include);
+        if (controller == null)
+        {
+            throw new InvalidOperationException(
+                "Rendering regression controller was not found in the loaded Scene.");
+        }
+        controller.SelectExecutionPath(path);
+        return "executionPath=" + controller.ExecutionPath + ", renderingPath=" +
+               controller.RenderingPath;
+    }
+
+    private static string ControlRenderingRegressionTimeline(string operation)
+    {
+        Omni.Verification.RenderingRegressionRuntimeController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.RenderingRegressionRuntimeController>(FindObjectsInactive.Include);
+        if (controller == null)
+        {
+            throw new InvalidOperationException(
+                "Rendering regression controller was not found in the loaded Scene.");
+        }
+
+        switch (operation)
+        {
+            case "play": controller.PlayTimeline(); break;
+            case "pause": controller.PauseTimeline(); break;
+            case "rewind": controller.ResetTimeline(); break;
+            case "step": controller.StepTimeline(); break;
+            default: throw new ArgumentOutOfRangeException(nameof(operation));
+        }
+        return $"timeline={operation}, t={controller.Clock.TimeSeconds:F6}, " +
+               $"step={controller.Clock.StepIndex}";
     }
 
     private static string OpenTmpRadialDiagnosticScene(string command, string scenePath)
@@ -2962,6 +3128,12 @@ public static class OmniOpenEditorAutomation
 
         return "URP Lit radial shader generated: " + generated;
     }
+
+    private static string CaptureRadialShaderGoldens()
+    {
+        OmniRadialGoldenUpdater.CaptureCurrentGoldens();
+        return "Radial shader goldens captured from the current patcher.";
+    }
     private static string GenerateRadialShaders()
     {
         (int generated, int skipped, System.Collections.Generic.List<string> failed) =
@@ -3345,6 +3517,41 @@ public static class OmniOpenEditorAutomation
 
         RadialVfxSceneState state = RadialVfxBackend.ScanLoadedScenes();
         return $"Radial VFX: state={state.Backend}, ready={state.ReadyAssets}/{state.RequiredAssets}";
+    }
+
+    /// <summary>
+    /// 統合回帰 Fixture の VFX を Scene の開閉状態に依存せず再生成します。
+    /// loaded-scene コマンドの 0/0 を成功証拠として扱わないための専用入口です。
+    /// </summary>
+    private static string GenerateRenderingRegressionVfx()
+    {
+        const string manifestPath =
+            "Assets/OmniVerification/Generated/VFX/RadialVfxManifest.json";
+        string[] assetPaths =
+        {
+            "Assets/OmniVerification/Generated/VFX/VFX_Quad.vfx",
+            "Assets/OmniVerification/Generated/VFX/VFX_Mesh.vfx",
+            "Assets/OmniVerification/Generated/VFX/VFX_Strip.vfx",
+            "Assets/OmniVerification/Generated/VFX/VFX_ShaderGraph.vfx",
+            "Assets/OmniVerification/Generated/VFX/VFX_LitDecal.vfx",
+        };
+        if (!RadialVfxBackend.GenerateForAssetPaths(assetPaths, manifestPath, out string error))
+        {
+            throw new InvalidOperationException(
+                "Rendering regression VFX generation failed: " + error);
+        }
+
+        RadialVfxSceneState state = RadialVfxBackend.ScanAssetPaths(assetPaths, manifestPath);
+        if (!state.IsReady || state.RequiredAssets != assetPaths.Length)
+        {
+            throw new InvalidOperationException(
+                $"Rendering regression VFX generation incomplete: " +
+                $"state={state.Backend}, ready={state.ReadyAssets}/{state.RequiredAssets}, " +
+                $"stale={state.StaleAssets}, faulted={state.FaultedAssets}.");
+        }
+
+        return $"Rendering regression VFX: state={state.Backend}, " +
+               $"ready={state.ReadyAssets}/{state.RequiredAssets}";
     }
     /// <summary>
     /// 有効なBuild Settings Sceneが参照するVFXだけを一時の非保存Effectへ集め、

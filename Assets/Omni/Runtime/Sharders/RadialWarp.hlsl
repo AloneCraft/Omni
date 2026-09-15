@@ -1,20 +1,20 @@
-// ScaleSpace Radial 写像の数式だけを置く唯一の真実源です。
+// Omni Radial 写像の数式だけを置く唯一の真実源です。
 //
 // このファイルは絶対 world 座標・CameraPos・Unity の view 行列を一切扱いません。
 // 入力と出力は常に「Logical warp 中心からの相対ベクトル」です。呼び出し側は
 //   Logical mantissa/exponent -> RadialMapRelativeExponent
 //   objectMapped - eyeMapped -> rotation-only view -> projection
 // の順序を守ってください。mapped 値へ巨大なカメラ平行移動を足してはいけません。
-#ifndef SCALESPACE_RADIAL_WARP_INCLUDED
-#define SCALESPACE_RADIAL_WARP_INCLUDED
+#ifndef OMNI_RADIAL_WARP_INCLUDED
+#define OMNI_RADIAL_WARP_INCLUDED
 
-// C#: ScaleSpace.RadialMode と一致させること。
-#define SCALESPACE_RADIAL_MODE_SMOOTHLINEARLOG    0.0
-#define SCALESPACE_RADIAL_MODE_THRESHOLDLINEARLOG 2.0
+// C#: Omni.RadialMode と一致させること。
+#define OMNI_RADIAL_MODE_SMOOTHLINEARLOG    0.0
+#define OMNI_RADIAL_MODE_THRESHOLDLINEARLOG 2.0
 
 // RadialGlobalRenderSystem が WarpEnabled=false のときだけ配る内部センチネルです。
 // 列挙値には入れません。
-#define SCALESPACE_RADIAL_MODE_IDENTITY          -1.0
+#define OMNI_RADIAL_MODE_IDENTITY          -1.0
 
 // View Scale M は曲線の入力側に入り、q = logicalDistance * M を写像します。
 // M 自体は巨大になり得るため、GPU へは log2(M) だけを渡します。
@@ -326,4 +326,4 @@ float3 RadialApplyJacobianInverseTranspose(
         : normalize(logicalNormal);
 }
 
-#endif // SCALESPACE_RADIAL_WARP_INCLUDED
+#endif // OMNI_RADIAL_WARP_INCLUDED

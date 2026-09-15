@@ -432,15 +432,18 @@ namespace Omni.Galaxy
             float deadline=Time.realtimeSinceStartup+this.m_TimeoutSeconds;
             while(Time.realtimeSinceStartup<deadline)
             {
-                this.m_Director=Object.FindFirstObjectByType<GalaxyDirector>(
-                    FindObjectsInactive.Include);
-                this.m_Bodies=Object.FindFirstObjectByType<GalaxyBodyRegistry>(
-                    FindObjectsInactive.Include);
+                this.m_Director=Array.Find(
+                    Object.FindObjectsByType<GalaxyDirector>(FindObjectsInactive.Include),
+                    item=>item.gameObject.scene==this.gameObject.scene);
+                this.m_Bodies=Array.Find(
+                    Object.FindObjectsByType<GalaxyBodyRegistry>(FindObjectsInactive.Include),
+                    item=>item.gameObject.scene==this.gameObject.scene);
                 Camera camera=Camera.main;
                 if(camera==null)
                 {
-                    camera=Object.FindFirstObjectByType<Camera>(
-                        FindObjectsInactive.Include);
+                    camera=Array.Find(
+                        Object.FindObjectsByType<Camera>(FindObjectsInactive.Include),
+                        item=>item.gameObject.scene==this.gameObject.scene);
                 }
 
                 this.m_CameraTransform=camera!=null

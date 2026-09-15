@@ -1,7 +1,7 @@
 // ShaderGraph 経路の入口です。Blackboardが宣言した新Radial packetを使い、
 // RadialVertexHooksと同じcamera-relative投影へ接続します。
-#ifndef SCALESPACE_RADIAL_WARP_NODE_INCLUDED
-#define SCALESPACE_RADIAL_WARP_NODE_INCLUDED
+#ifndef OMNI_RADIAL_WARP_NODE_INCLUDED
+#define OMNI_RADIAL_WARP_NODE_INCLUDED
 
 // ShadowCaster / Meta は非warpです。Graph include は全passへ出るため先に止めます。
 #if defined(SHADERPASS) && \
@@ -23,7 +23,7 @@
 // ShaderGraph は同名Blackboard propertyをUnityPerMaterialへ宣言済みです。
 // RadialInjectの専用CBUFFERを作らず、その宣言を直接使います。
 #if !defined(OMNI_RADIAL_DECAL_PROJECTOR)
-    #define SCALESPACE_RADIAL_SHADERGRAPH_PROPERTIES 1
+    #define OMNI_RADIAL_SHADERGRAPH_PROPERTIES 1
 #endif
 #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
 
@@ -35,7 +35,7 @@ float3 OmniRadialDecalComputeWorldSpacePosition(
 {
     float3 mappedWorld = ComputeWorldSpacePosition(
         positionSS, depth, inverseViewProjection);
-    return ScaleSpaceRadialReconstructProjectorWorldPosition(mappedWorld);
+    return OmniRadialReconstructProjectorWorldPosition(mappedWorld);
 }
 
 // ShaderPassDecal.hlsl はこのCustom Function includeより後（Postgraph）に展開されます。
@@ -102,7 +102,7 @@ void RadialPreserveDecalAlpha_half(half OriginalAlpha, out half Out)
 #if defined(IS_FRONT_VFACE) && !defined(OMNI_RADIAL_HOOKS_DISABLED)
     #undef IS_FRONT_VFACE
     #define IS_FRONT_VFACE(value, frontValue, backValue) \
-        (ScaleSpaceRadialUseRigidAnchorValue() > 0.5f \
+        (OmniRadialUseRigidAnchorValue() > 0.5f \
             ? ((value) ? (backValue) : (frontValue)) \
             : ((value) ? (frontValue) : (backValue)))
 #endif
@@ -120,7 +120,7 @@ static float3 _OmniRadialGraphFragmentLogicalViewDirection;
 static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
 #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
 #undef OMNI_RADIAL_SHADERGRAPH_PATH
-#undef SCALESPACE_RADIAL_SHADERGRAPH_PROPERTIES
+#undef OMNI_RADIAL_SHADERGRAPH_PROPERTIES
 
 // ShaderGraphのCustomInterpolatorノードから呼び出されます。Emissionを恒等通過
 // させながら、PBR初期化より前にfragment invocation固有のLogical視線を保存します。
@@ -174,4 +174,4 @@ void RadialGetLogicalViewDirection_half(half3 PositionOS, out half3 Out)
 }
 #endif
 
-#endif // SCALESPACE_RADIAL_WARP_NODE_INCLUDED
+#endif // OMNI_RADIAL_WARP_NODE_INCLUDED

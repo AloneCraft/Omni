@@ -213,6 +213,13 @@ namespace Omni.Editor.Overlay
             }
 
             OmniLengthUnit unit=ResolveAutoUnit(metres);
+            if(unit==OmniLengthUnit.Nanometre&&
+                TryGetMagnitude(metres,out Omni.Logical.Scalar magnitude)&&
+                magnitude<MetresPerNanometre)
+            {
+                return FormatSubNanometre(metres);
+            }
+
             if(!TryScaleToUnit(metres,unit,out Omni.Logical.Scalar scaled)||
                 !TryRoundToSignificant(
                     scaled,DefaultSignificantDigits,out SignificantDecimal _,out Omni.Logical.Scalar rounded))
@@ -232,6 +239,54 @@ namespace Omni.Editor.Overlay
             }
 
             return Format(metres,unit,false);
+        }
+
+        /// <summary>
+        /// ナノメートル未満を、Logicalの正本値からSI接頭辞付きで整形します。
+        /// </summary>
+        /// <remarks>
+        /// 単位定数をLogicalScalarへ量子化してから除算すると、最小量子のような値は
+        /// 0.250 nmへ歪みます。ここでは正本の十進桁を直接スケールし、物理値を保持します。
+        /// </remarks>
+        private static string FormatSubNanometre(in Omni.Logical.Scalar metres)
+        {
+            if(!TryRoundToSignificant(
+                    metres,DefaultSignificantDigits,out SignificantDecimal rounded,
+                    out Omni.Logical.Scalar _))
+            {
+                return UnavailableText;
+            }
+
+            int engineeringExponent=FloorDivideByThree(rounded.Exponent)*3;
+            if(!TryGetSubNanometreSuffix(engineeringExponent,out string suffix))
+            {
+                return FormatMantissaExponent(rounded)+" m";
+            }
+
+            var scaled=new SignificantDecimal(
+                rounded.IsNegative,rounded.Digits,rounded.Exponent-engineeringExponent);
+            return FormatFixed(scaled)+" "+suffix;
+        }
+
+        private static int FloorDivideByThree(int value)
+        {
+            int quotient=value/3;
+            return value<0&&value%3!=0 ? quotient-1 : quotient;
+        }
+
+        private static bool TryGetSubNanometreSuffix(int exponent,out string suffix)
+        {
+            switch(exponent)
+            {
+                case -12: suffix="pm"; return true;
+                case -15: suffix="fm"; return true;
+                case -18: suffix="am"; return true;
+                case -21: suffix="zm"; return true;
+                case -24: suffix="ym"; return true;
+                case -27: suffix="rm"; return true;
+                case -30: suffix="qm"; return true;
+                default: suffix=string.Empty; return false;
+            }
         }
 
         /// <summary>1つ大きい単位を返します。最大の単位なら失敗します。</summary>

@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Omni
 {
-    // 値は RadialWarp.hlsl の SCALESPACE_RADIAL_MODE_* と一致させること。
+    // 値は RadialWarp.hlsl の OMNI_RADIAL_MODE_* と一致させること。
     // 既存シーンのシリアライズ値を保つため、新しいモードは必ず末尾へ追加する。
     // PureLog（旧值1）は d<S で符号反転する未解決の不具合のため削除済み。既存シーンの
     // ThresholdLinearLog（値2）のシリアライズ値を保つため、値1は空けたまま詰め直さない。

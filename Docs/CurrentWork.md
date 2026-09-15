@@ -2,14 +2,38 @@
 
 この文書には、現在の開発判断や検証に影響する未解決事項だけを置きます。
 
-## 修正後の実UI確認待ち
+## 後続レンダリング対応
 
-### UB-023: Overlay数値入力のエラー表示
+### RENDER-REG-001: 描画統合の期待値評価と自動実行
 
-- 状態: 修正済み・実UI確認待ち。
-- 影響: 論理位置または角度欄に不正な値を確定したとき、利用者がエラー内容を読める状態で保持される必要があります。
-- 次の確認: 位置欄と角度欄の両方で、不正値の確定、表示、正常値への復帰を実入力で確認します。
-- 関連: `Assets/Omni/Editor/Overlay/OmniSceneOverlay.cs` と同領域のOverlayテスト。
+- 状態: Logical ray-plane/ray-triangle/ray-AABB期待値、Smoke/Regression/Extended/Performance 実行行列、Camera実使用Rendererと要求Forward/Forward+の照合は実装済みです。画素・buffer evaluator と行列実行 orchestrator は未実装で、Capture は誤って Passed にせず `NotRun` を保存します。
+- 残作業: 位置復元、法線、MotionVectors、線形色、A/B差分の evaluator を capture buffer へ接続し、実行行列を Editor/Player runner で消化します。
+- 受入: Forward/Forward+ を実 Renderer 設定で切替え、Editor/Windows Standalone/WebGPU の Case×Preset×Path 結果を Run ID 単位で保存します。
+- Guardrail: 描画サンプルが存在すること、Forward fallback、未実行環境を合格へ読み替えません。
+
+### RENDER-ECS-001: ECS Omni BRG の Logical Bounds と全 Pass
+
+- 状態: 実 Entity/System と128-byte現在/前 pose record の BRG 描画は動作済みです。現在の provider は conservative all-visible、検証 shader は基礎 Forward/Depth のみです。
+- 残作業: camera-relative Logical Bounds/Culling、Lit、ShadowCaster、DepthNormals、MotionVectors を同じ resident generation と Camera packet へ接続します。
+- 受入: ECS-001 と関連 DEP/SHD/MOT/CAM Case を GameObject 経路と同じ期待値で合格させます。
+- Guardrail: 巨大 Bounds や all-visible を正常 Culling 対応の代用にしません。
+
+### RENDER-VFX-001: precise Logical Anchor の前フレーム packet
+
+- 状態: 未実装。通常の World/Local VFX は previous element/object と previous Camera Radial packet へ接続済みです。
+- 影響: precise Logical anchor を使う VFX の anchor 移動時は、誤った巨大 MotionVector を出さずゼロへ Fail Closed します。
+- 完了条件: 現在/前 anchor の Logical pose、世代、原点変更を同じ規約で material/output update へ供給し、VFX-007〜010 を複数 Camera と Standalone で合格させます。
+- Guardrail: 現在 anchor を前フレームとして再利用して見かけ上のゼロ motion に固定しません。
+
+### RENDER-EG-001: Entities Graphics ネイティブ描画対応
+
+- 状態: 後続実装待ち。現在の `Entity/System -> Omni BRG` 対応とは別の受入項目です。
+- 目的: Unity 標準 Entities Graphics を利用するプロジェクトで、Logical/Radial 描画を成立させます。
+- 必要な接続: 高精度 Logical データ、有限の表示用 Transform、Bounds/Culling、Material property、Camera 別描画状態、現在/前フレーム履歴です。
+- 再利用対象: Rendering Regression の Case ID、Fixture、独立期待値、画像比較、結果形式です。
+- 完了条件: 同じ Case ID を Entities Graphics 経路で実行し、Forward/Forward+、複数 Camera、MotionVectors、Windows Standalone を確認します。
+- Guardrail: DOTS 駆動 VFX Hybrid または Omni BRG の成功を、Entities Graphics ネイティブ描画の成功として扱いません。
+- 詳細: [OmniEntitiesGraphicsIntegration](Plans/OmniEntitiesGraphicsIntegration.md)。
 
 ## 製品判断待ち
 

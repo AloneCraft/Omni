@@ -240,6 +240,22 @@ namespace Omni.Editor.Manager.Tests
                 var gameObject = new GameObject("Omni TMP ShaderGraph Test");
                 try
                 {
+                    string[] requiredTmpProperties =
+                    {
+                        "_GradientScale", "_TextureWidth", "_TextureHeight",
+                        "_WeightNormal", "_WeightBold", "_FaceDilate",
+                    };
+                    for (int propertyIndex = 0;
+                         propertyIndex < requiredTmpProperties.Length;
+                         propertyIndex++)
+                    {
+                        string propertyName = requiredTmpProperties[propertyIndex];
+                        Assert.IsTrue(
+                            material.HasProperty(propertyName),
+                            graph.Path + " の生成ShaderにTMP必須プロパティ " +
+                            propertyName + " がありません");
+                    }
+
                     var text = gameObject.AddComponent<TextMeshPro>();
                     text.font = font;
                     text.text = "Omni 10²⁴";

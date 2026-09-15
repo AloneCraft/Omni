@@ -162,7 +162,7 @@ namespace Omni.Editor.Manager.Tests
         public void RigidAnchor_UsesGpuRelativeCenterAndTangentialScale()
         {
             string inject = ReadProjectFile(InjectPath);
-            StringAssert.Contains("ScaleSpaceRadialRigidObjectMappedRelative", inject,
+            StringAssert.Contains("OmniRadialRigidObjectMappedRelative", inject,
                 "剛体アンカーのcamera-relative GPU経路がありません。");
             StringAssert.Contains("RadialSampleRelativeExponent(", inject,
                 "中心のRadial写像をGPUで評価する入口がありません。");
@@ -269,7 +269,7 @@ namespace Omni.Editor.Manager.Tests
                 backend,
                 "BRG build recordがカメラ正対ラベルを通常Rendererと区別していません。");
             StringAssert.Contains(
-                "ScaleSpaceRadialCameraFacingLabelFrame",
+                "OmniRadialCameraFacingLabelFrame",
                 inject,
                 "球面アンカーとbillboard基底をGPUで算出する経路がありません。");
             StringAssert.Contains(
@@ -378,11 +378,11 @@ namespace Omni.Editor.Manager.Tests
         public void RadialInject_RigidAnchorStaysInCameraRelativePath()
         {
             string text = ReadProjectFile(InjectPath);
-            StringAssert.Contains("ScaleSpaceRadialObjectToCameraRelative", text,
+            StringAssert.Contains("OmniRadialObjectToCameraRelative", text,
                 "objectMapped-eyeMappedを使うcamera-relative出口がありません。");
-            StringAssert.Contains("ScaleSpaceRadialObjectMappedRelative(positionOS) -", text,
+            StringAssert.Contains("OmniRadialObjectMappedRelative(positionOS) -", text,
                 "objectとeyeの写像差分を絶対worldへ戻さずに引いていません。");
-            StringAssert.Contains("ScaleSpaceRadialRigidObjectMappedRelative(positionOS)", text,
+            StringAssert.Contains("OmniRadialRigidObjectMappedRelative(positionOS)", text,
                 "剛体アンカーが同じcamera-relative出口へ接続されていません。");
         }
         [Test]
@@ -392,7 +392,7 @@ namespace Omni.Editor.Manager.Tests
             // GPUが中心の接線倍率から導いた剛体アンカー尺度を渡す唯一の入口。
             string text = ReadProjectFile(InjectPath);
 
-            StringAssert.Contains("float ScaleSpaceRadialLocalScale()", text,
+            StringAssert.Contains("float OmniRadialLocalScale()", text,
                 "局所倍率を返すヘルパがありません。");
             StringAssert.Contains("RadialDifferentialScale(center.log2TangentialScale)", text,
                 "局所倍率がGPU中心の接線log2倍率から復元されていません。");
@@ -445,13 +445,13 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("_RadialGlobal_LabelVisible", text,
                 "論理Scene Viewの安全域外でTMPラベルだけを抑制するプロパティがありません。");
             StringAssert.Contains(
-                "clip(ScaleSpaceRadialLabelVisibleValue() - 0.5)",
+                "clip(OmniRadialLabelVisibleValue() - 0.5)",
                 text,
                 "TMPラベルの表示フラグがForwardパスでDOTS対応アクセサから参照されていません。");
 
             string picking = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl");
             StringAssert.Contains(
-                "clip(ScaleSpaceRadialLabelVisibleValue() - 0.5)",
+                "clip(OmniRadialLabelVisibleValue() - 0.5)",
                 picking,
                 "非表示ラベルがScene ViewのPickingへ残らないようDOTS対応アクセサで同じ判定を使う必要があります。");
 
@@ -477,7 +477,7 @@ namespace Omni.Editor.Manager.Tests
 
             string picking = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl");
             StringAssert.Contains(
-                "clip(ScaleSpaceRadialLabelVisibleValue() - 0.5)",
+                "clip(OmniRadialLabelVisibleValue() - 0.5)",
                 picking,
                 "非表示ラベルがScene ViewのPickingへ残らないよう共通アクセサを使う必要があります。");
         }
@@ -515,7 +515,7 @@ namespace Omni.Editor.Manager.Tests
                 "VFACE補正をShadow/Metaへ適用しないガードが必要です。");
             StringAssert.Contains("#undef IS_FRONT_VFACE", source,
                 "ShaderGraphがFaceSignを構築する前にVFACEの意味を補正する必要があります。");
-            StringAssert.Contains("ScaleSpaceRadialUseRigidAnchorValue() > 0.5f", source,
+            StringAssert.Contains("OmniRadialUseRigidAnchorValue() > 0.5f", source,
                 "VFACE反転はrigid anchorだけへ限定する必要があります。");
             StringAssert.Contains("? ((value) ? (backValue) : (frontValue))", source,
                 "rigid anchor時のfront/back入れ替えが失われています。");
@@ -667,7 +667,7 @@ namespace Omni.Editor.Manager.Tests
             camera.orthographic = false;
             RadialCamera driver = m_CameraObject.AddComponent<RadialCamera>();
 
-            // RefreshTargets はタグ(ScaleSpaceRadialRigidAnchor)を唯一の真実として
+            // RefreshTargets はタグ(OmniRadialRigidAnchor)を唯一の真実として
             // s_RigidAnchor を同期する。ここで使う Omni/RadialGlobalLit はそのタグを
             // 持たないため、SetRigidAnchorWarp を先に呼んでも MarkDirty 後の
             // RefreshTargets(=ApplyForCameraの1回目)で即座に外れてしまう。

@@ -19,8 +19,7 @@ namespace Omni.Rendering.Radial
 
         [SerializeField] private string m_SceneGuid;
         [SerializeField] private Omni.RadialSettings m_BakedSettings;
-        [SerializeField] [global::UnityEngine.Serialization.FormerlySerializedAs("m_HasLogicalCameraRegion")]
-private bool m_HasCameraRegion;
+        [SerializeField] private bool m_HasCameraRegion;
         [SerializeField] private Omni.Rendering.Radial.Aabb m_CameraRegion;
         [SerializeField] private string m_SceneContentHash;
         [SerializeField] private Omni.Rendering.Radial.BakeEntry[] m_Entries = Array.Empty<Omni.Rendering.Radial.BakeEntry>();
@@ -248,7 +247,6 @@ private bool m_HasCameraRegion;
     [Serializable]
     public struct BakeEntry
     {
-[global::UnityEngine.Serialization.FormerlySerializedAs("LogicalBounds")]
         /// <summary>実空間の権威値であるLogicalワールドAABBです。</summary>
         public Omni.Rendering.Radial.Aabb Bounds;
 
@@ -263,8 +261,6 @@ private bool m_HasCameraRegion;
 
         /// <summary>CameraRegion内のどの点から見ても保証される最大放射距離です。</summary>
         public Omni.Logical.ScalarField MaximumDistanceFromCameraRegion;
-[global::UnityEngine.Serialization.FormerlySerializedAs("HasLogicalDistanceRange")]
-
         /// <summary>距離レンジのLogical演算が成功した場合にtrueです。falseはfail-openです。</summary>
         public bool HasDistanceRange;
 
@@ -315,8 +311,6 @@ private bool m_HasCameraRegion;
 
         /// <summary>カメラがこのLogical距離だけ動くまでキャッシュを再利用してよい閾値です。</summary>
         public Omni.Logical.ScalarField InvalidationDistance;
-[global::UnityEngine.Serialization.FormerlySerializedAs("HasLogicalInvalidationDistance")]
-
         /// <summary>無効化距離のLogical演算が成功した場合にtrueです。falseは更新を省略しません。</summary>
         public bool HasInvalidationDistance;
 

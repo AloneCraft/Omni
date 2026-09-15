@@ -71,7 +71,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
         [HideInInspector][NoScaleOffset]unity_Lightmaps("unity_Lightmaps", 2DArray) = "" {}
         [HideInInspector][NoScaleOffset]unity_LightmapsInd("unity_LightmapsInd", 2DArray) = "" {}
         [HideInInspector][NoScaleOffset]unity_ShadowMasks("unity_ShadowMasks", 2DArray) = "" {}
-    
+
         [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0
         [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
@@ -81,6 +81,17 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
         [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
         [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
+        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
+        [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1
     }
 
     SubShader
@@ -94,7 +105,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             "RenderPipeline" = "UniversalPipeline"
             "UniversalMaterialType" = "ComplexLit"
             "IgnoreProjector" = "True"
-         "ScaleSpaceRadial" = "True" }
+         "OmniRadial" = "True" }
         LOD 300
 
         // ------------------------------------------------------------------
@@ -118,7 +129,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             AlphaToMask[_AlphaToMask]
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 4.5
 
             // -------------------------------------
             // Shader Stages
@@ -195,8 +206,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+            #include "Assets/Omni/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+#pragma target 4.5
+
             ENDHLSL
         }
 
@@ -257,7 +271,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Name "GBuffer"
             Tags
             {
-                "LightMode" = "UniversalGBuffer"
+                "LightMode" = "OmniRadialUnsupportedGBuffer"
             }
 
             // -------------------------------------
@@ -333,6 +347,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitGBufferPass.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl"
@@ -354,7 +369,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Cull[_Cull]
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 4.5
 
             // -------------------------------------
             // Shader Stages
@@ -378,8 +393,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
+            #include "Assets/Omni/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
+#pragma target 4.5
+
             ENDHLSL
         }
 
@@ -398,7 +416,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Cull[_Cull]
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 4.5
 
             // -------------------------------------
             // Shader Stages
@@ -430,8 +448,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
+            #include "Assets/Omni/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
+#pragma target 4.5
+
             ENDHLSL
         }
 
@@ -505,6 +526,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/Universal2D.hlsl"
             ENDHLSL
@@ -522,8 +544,9 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
+            #include_with_pragmas "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -550,11 +573,48 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             #define APPLICATION_SPACE_WARP_MOTION 1
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
+            #include_with_pragmas "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
-    }
+
+        Pass
+        {
+            Name "ScenePickingPass"
+            Tags { "LightMode" = "Picking" }
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingPickFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "SceneSelectionPass"
+            Tags { "LightMode" = "SceneSelectionPass" }
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingSelectionFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            ENDHLSL
+        }
+}
 
     //////////////////////////////////////////////////////
 

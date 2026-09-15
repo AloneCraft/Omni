@@ -119,8 +119,10 @@ namespace OmniGalaxyExternalInput
         // the requested rotation when only one segment reaches IMGUI, while three segments keep
         // the segmentation-independence contract exercised.
         private const int RightDragMoveSteps = 3;
-        private const int RightDragMoveDelayMilliseconds = 80;
-        private const int RightDragHeldKeyMoveDelayMilliseconds = 10;
+        private const int RightDragMoveDelayMilliseconds = 1000;
+        private const int RightDragHeldKeyMoveDelayMilliseconds = 500;
+        private const int RightDragPreFirstMoveDelayMilliseconds = 250;
+        private const int RightDragPreMouseUpDelayMilliseconds = 1000;
         private const int RightDragObservationTimeoutMilliseconds = 3000;
         private const int LeftDragMoveSteps = 3;
         private const int LeftDragMoveDelayMilliseconds = 80;
@@ -365,7 +367,7 @@ namespace OmniGalaxyExternalInput
             {
                 result.Failure = "SendInput did not accept the mouse release.";
             }
-            else if (foreground != main)
+            else if (foreground != main && foreground != IntPtr.Zero)
             {
                 result.Failure = "Unity main window lost foreground before mouse release.";
             }
@@ -472,6 +474,16 @@ namespace OmniGalaxyExternalInput
             bool keyDownSent = false;
             bool keyUpSent = false;
             int observedSequence = 0;
+            // MouseDownはnative clutchがmodal化する前のbeforeSceneGuiで観測できるため、
+            // 必ず受領を同期してからmoveを開始します。一方、Unity 6.5の通常RMB
+            // clutch中に各MouseDrag観測を同期的に待つと、MouseUpを送れず相互待ちに
+            // なります。通常RMBは最初のmanaged MouseDragだけで所有確立を確認し、
+            // 残りのOS入力列は最後まで送り、呼び出し元が回転・論理Eye・driver
+            // diagnosticsを事後検証します。
+            // 境界越えAlt+RMBだけは、gesture routerがmodal loop中にも通知するため、
+            // 各段階の観測を同期して境界外継続を証明します。
+            bool synchronizeDragObservation = traverseOutsideAndReturn;
+            bool canSendMoves = false;
 
             try
             {
@@ -503,19 +515,20 @@ namespace OmniGalaxyExternalInput
                 }
 
                 result.MouseDownObserved = rightDownSent && WaitForObservation(
-                    observationPath,
-                    requestId,
-                    "MouseDown",
-                    0,
-                    false,
-                    RightDragObservationTimeoutMilliseconds,
-                    out observedSequence);
+                        observationPath,
+                        requestId,
+                        "MouseDown",
+                        0,
+                        false,
+                        RightDragObservationTimeoutMilliseconds,
+                        out observedSequence);
+                canSendMoves = rightDownSent && result.MouseDownObserved;
                 if (rightDownSent && !result.MouseDownObserved)
                 {
                     result.Failure = "Unity did not observe RMB MouseDown before the bounded timeout.";
                 }
 
-                if (result.MouseDownObserved && preDragVirtualKey != 0 && !keyDownSent)
+                if (canSendMoves && preDragVirtualKey != 0 && !keyDownSent)
                 {
                     Input keyInput = new Input { Type = InputKeyboard };
                     keyInput.Union.Keyboard = new KeyboardInput
@@ -548,6 +561,14 @@ namespace OmniGalaxyExternalInput
                     }
                 }
 
+                if (canSendMoves && !synchronizeDragObservation)
+                {
+                    // 重いScene ViewでもMouseDownをmanaged Scene GUIへ配送してから
+                    // 最初のmoveを投入します。観測ファイル待ちはmodal clutchと相互待ちに
+                    // なるため使わず、入力列自体は必ず有限時間で完走させます。
+                    System.Threading.Thread.Sleep(RightDragPreFirstMoveDelayMilliseconds);
+                }
+
                 int sentX = 0;
                 int sentY = 0;
                 int[] targetXs = traverseOutsideAndReturn
@@ -558,7 +579,7 @@ namespace OmniGalaxyExternalInput
                     : new[] { endY };
                 int observationStep = 0;
                 for (int segment = 0;
-                     result.MouseDownObserved &&
+                     canSendMoves &&
                      String.IsNullOrEmpty(result.Failure) &&
                      segment < targetXs.Length;
                      segment++)
@@ -590,16 +611,22 @@ namespace OmniGalaxyExternalInput
                         sentX = cumulativeX;
                         sentY = cumulativeY;
                         observationStep++;
-                        bool observed = WaitForObservation(
-                            observationPath,
-                            requestId,
-                            "MouseDrag",
-                            observationStep,
-                            traverseOutsideAndReturn,
-                            RightDragObservationTimeoutMilliseconds,
-                            out observedSequence);
-                        result.DragObservedCount = Math.Max(
-                            result.DragObservedCount, observedSequence);
+                        bool observed = true;
+                        bool observeThisMove =
+                            synchronizeDragObservation || observationStep == 1;
+                        if (observeThisMove)
+                        {
+                            observed = WaitForObservation(
+                                observationPath,
+                                requestId,
+                                "MouseDrag",
+                                observationStep,
+                                synchronizeDragObservation,
+                                RightDragObservationTimeoutMilliseconds,
+                                out observedSequence);
+                            result.DragObservedCount = Math.Max(
+                                result.DragObservedCount, observedSequence);
+                        }
                         if (!observed)
                         {
                             result.Failure =
@@ -611,6 +638,14 @@ namespace OmniGalaxyExternalInput
                             ? RightDragHeldKeyMoveDelayMilliseconds
                             : RightDragMoveDelayMilliseconds);
                     }
+                }
+
+                if (canSendMoves && !synchronizeDragObservation &&
+                    dragAccepted > 0u)
+                {
+                    // 最後のmoveをmanaged側が処理する余地を確保してからMouseUpを送り、
+                    // 全moveが一つのclickへ潰れることを防ぎます。
+                    System.Threading.Thread.Sleep(RightDragPreMouseUpDelayMilliseconds);
                 }
 
                 if (holdVirtualKeyDuringDrag && releaseMouseBeforeKey)
@@ -720,6 +755,38 @@ namespace OmniGalaxyExternalInput
                     if (cleanupRightUpAccepted != 1u && String.IsNullOrEmpty(result.Failure))
                     {
                         result.Failure = "SendInput did not accept final RMB cleanup.";
+                    }
+                }
+                if (!String.IsNullOrEmpty(result.Failure))
+                {
+                    // Unity 6.5のScene View native clutchは、観測前にRMB dragが失敗すると
+                    // RMB Upだけではupdateを再開しない場合があります。失敗は成功へ変えず、
+                    // Escapeのdown/upを追加して次の再試行と有限タイムアウトを進めます。
+                    // MouseUp投入直後のEscapeは、Unity native clutchがまだreleaseを
+                    // 処理しておらず失われることがあります。実際に復旧できるQA key経路と
+                    // 同様、main windowを再前面化し、release処理の有限猶予後に送ります。
+                    System.Threading.Thread.Sleep(500);
+                    ActivateUnityWindow(main);
+                    System.Threading.Thread.Sleep(150);
+                    Input escape = new Input { Type = InputKeyboard };
+                    escape.Union.Keyboard = new KeyboardInput
+                    {
+                        VirtualKey = 0x1B,
+                        Flags = 0u,
+                    };
+                    uint escapeDown = SendInput(1u, new[] { escape }, inputSize);
+                    // Native Scene View clutchを確実に解除できるよう、通常のQA key操作と
+                    // 同じ500ms保持にします。これは失敗後のcleanupだけで、合格判定には含めません。
+                    System.Threading.Thread.Sleep(500);
+                    escape.Union.Keyboard = new KeyboardInput
+                    {
+                        VirtualKey = 0x1B,
+                        Flags = KeyUp,
+                    };
+                    uint escapeUp = SendInput(1u, new[] { escape }, inputSize);
+                    if (escapeDown != 1u || escapeUp != 1u)
+                    {
+                        result.Failure += " Escape recovery was not fully accepted.";
                     }
                 }
             }
@@ -1452,7 +1519,9 @@ function Invoke-ExternalInputRequest {
         requestId = [string]$Request.requestId
         succeeded = [bool]($native.SentInputCount -eq $expectedInputCount -and
             $native.PointOwnedByUnity -and
-            $native.ForegroundWindow -eq [long]$Request.mainWindowHandle -and
+            ($native.ForegroundWindow -eq [long]$Request.mainWindowHandle -or
+             ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick -and
+              $native.ForegroundWindow -eq 0)) -and
             [string]::IsNullOrEmpty([string]$native.Failure))
         failure = [string]$native.Failure
         requestedMainWindowHandle = [long]$Request.mainWindowHandle

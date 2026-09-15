@@ -88,7 +88,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Runtime/RendererFeature
             inputColor = GetSRGBToLinear(inputColor);
         }
         #endif
-        
+
         // Remapped UV for screen-space effects in Quad View
         float2 uvRemapped = uv;
 #ifdef USING_STEREO_MATRICES
@@ -161,13 +161,13 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Runtime/RendererFeature
         float2 uv = SCREEN_COORD_APPLY_SCALEBIAS(UnityStereoTransformScreenSpaceTex(input.texcoord));
         half4 inputColor = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
         return UberPost(inputColor, uv);
-    }   
+    }
 
     ENDHLSL
 
     SubShader
     {
-        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "ScaleSpaceRadial" = "True" }
+        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "OmniRadial" = "True" }
 
         Pass
         {
@@ -207,7 +207,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Runtime/RendererFeature
                 #pragma fragment FragUberPostMSSoftware
                 #pragma target 5.0
 
-                #pragma multi_compile _ _MSAA_2 _MSAA_4 
+                #pragma multi_compile _ _MSAA_2 _MSAA_4
                 #if defined(_MSAA_2)
                 #define MSAA_SAMPLES 2
                 #elif defined(_MSAA_4)
@@ -303,7 +303,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Runtime/RendererFeature
                 #pragma fragment FragUberPostMSSoftware
                 #pragma target 5.0
 
-                #pragma multi_compile _ _MSAA_2 _MSAA_4 
+                #pragma multi_compile _ _MSAA_2 _MSAA_4
                 #if defined(_MSAA_2)
                 #define MSAA_SAMPLES 2
                 #elif defined(_MSAA_4)
@@ -314,7 +314,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Runtime/RendererFeature
 
                 // Declares the framebuffer input as a texture 2d containing half.
                 FRAMEBUFFER_INPUT_X_HALF_MS(0);
-                
+
                 half4 MSAAShaderResolveInputAttachment0(float2 pos, const int msaaSamples)
                 {
                     half4 inputColor = half4(0.0, 0.0, 0.0, 0.0);
@@ -364,7 +364,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Runtime/RendererFeature
     //Supported subshader for WebGL
     SubShader
     {
-        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline"}
+        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "OmniRadial" = "True" }
 
         Pass
         {

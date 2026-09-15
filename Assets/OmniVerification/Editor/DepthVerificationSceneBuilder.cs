@@ -17,7 +17,7 @@ namespace Omni.Verification.Editor
         public const string Root = "Assets/OmniVerification";
         public const string ScenesFolder = Root + "/Scenes";
         public const string GeneratedFolder = Root + "/Generated";
-        public const string D01Path = ScenesFolder + "/D01_HugeTriangleAndCrossing.unity";
+        public const string D01Path = ScenesFolder + "/Omni_RenderingRegression.unity";
         public const string D02Path = ScenesFolder + "/D02_EyePlaneStraddling.unity";
         public const string D03Path = ScenesFolder + "/D03_DepthPrimingPasses.unity";
         public const string D04Path = ScenesFolder + "/D04_HugeFloorLimit.unity";

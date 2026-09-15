@@ -1,0 +1,663 @@
+{
+  "schemaVersion": 1,
+  "mode": "FOCUSED",
+  "activeRun": {
+    "id": "QA-20260915-1001",
+    "status": "TIMEBOX_ENDED",
+    "startedAt": "2026-09-15T10:01:30.4963970+09:00",
+    "deadlineAt": "2026-09-15T14:01:30.4963970+09:00",
+    "newWorkCutoffAt": "2026-09-15T13:46:30.4963970+09:00",
+    "budgetMinutes": 240,
+    "explorationBudgetMinutes": 30,
+    "wrapUpReserveMinutes": 15,
+    "elapsedMinutes": 236,
+    "explorationElapsedMinutes": 0,
+    "endedAt": "2026-09-15T13:57:04.9476986+09:00",
+    "endReason": "新規作業停止時刻に達したため、既存変更の証拠固定と引き継ぎ更新を完了して実行枠を終了"
+  },
+  "baseline": {
+    "branch": "0.1.0",
+    "head": "d435ef04c76e1ce47bceaea2a449efbb22daa5de",
+    "workingTreeFingerprint": "A240C584F017DBA7EAF49E59BE0153F4688C12E3E8CF7D8902B44807BB5626C9",
+    "statusEntryCount": 87,
+    "untrackedCount": 8,
+    "unityVersion": "6000.5.10f1",
+    "urpVersion": "17.5.0",
+    "inputSystemVersion": "1.20.0",
+    "os": "Microsoft Windows 11 Home 10.0.26200 build 26200",
+    "graphicsApi": "Direct3D 12 feature level 12.2",
+    "gpu": "NVIDIA GeForce RTX 4060 Ti, driver 32.0.16.1074",
+    "unityMainPidAtStart": 49604,
+    "scene": "Assets/Scenes/Demo/Earth to Moon/EarthToMoonStandardComparison.unity",
+    "sceneDirty": false,
+    "isPlaying": false,
+    "isCompiling": false,
+    "warpEnabled": true
+  },
+  "constraints": {
+    "maxAttemptsPerBug": 1,
+    "secondAttemptRequiresNewEvidence": true,
+    "maxMinutesPerBug": 30,
+    "maxUnverifiedFixes": 1,
+    "parallelUnityWorkAllowed": false
+  },
+  "queue": [
+    {
+      "bugId": "UB-023",
+      "summary": "Overlayの位置・角度入力エラー表示を実UIで最終確認する",
+      "status": "VERIFIED",
+      "severity": "Low",
+      "priority": 1,
+      "facts": [
+        "ClearCoordinateInputErrorを含む実装修正が存在する",
+        "対象EditModeテスト5件とGalaxy相互作用ゲート130件は過去実行で成功している",
+        "位置欄で不正文字aを確定すると警告が保持され、再編集で即時消去された",
+        "角度欄でNaNを確定するとUI警告が保持され、正常値0の入力で警告が消去された",
+        "実UI確認後もSceneはclean、角度は0/0/0、選択は0へ復元した"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["Overlay", "SceneView", "UIElements"],
+      "attemptCount": 1,
+      "testIds": [
+        "Omni.Editor.Manager.Tests.OmniSceneOverlayTests",
+        "run-galaxy-interaction-regression-tests"
+      ],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/measurements-20260915.txt",
+        "TestResults/UserBugHunt/20260915/ub023-position-invalid-warning.png",
+        "TestResults/UserBugHunt/20260915/ub023-position-edit-clears-warning.png",
+        "TestResults/UserBugHunt/20260915/ub023-angle-nan-warning.png",
+        "TestResults/UserBugHunt/20260915/ub023-angle-typed-0-before-enter.png",
+        "Docs/CurrentWork.md"
+      ],
+      "nextCondition": "完了。NaN入力時のConsole汚染と1e39飽和はUB-024へ分離する"
+    },
+    {
+      "bugId": "UB-024",
+      "summary": "Overlay角度入力のオーバーフローと非有限値が視点変更・Console汚染を起こす",
+      "status": "VERIFIED",
+      "severity": "Medium",
+      "priority": 1,
+      "facts": [
+        "角度Xへ1e39を確定するとFloatFieldが3.402823e38へ飽和し、拒否せずScene Viewを大きく回転した",
+        "角度XへNaNを確定するとUIでは拒否されたが、Quaternion.Euler(NaN)のassertionとTryMoveCamera failed警告がConsoleへ出た",
+        "角度0へ復元後、Sceneはcleanで元の表示へ戻った",
+        "DoubleFieldで入力範囲を保持し、Quaternion生成前にdouble有限性とfloat表現範囲を検証する修正を実装した",
+        "修正前Focusedテストは5/6、修正後は8/8、Galaxy相互作用回帰は130/130成功した",
+        "修正後の1e39とNaNの実入力では視点不変、Editor.log差分のassertion・Omni警告・例外・C#エラーは0件だった"
+      ],
+      "hypotheses": [
+        "onRotationChangedが有限性と入力表現範囲を検証する前にQuaternion.Eulerを呼んでいる",
+        "Vector3Field/FloatFieldが入力文字列1e39をfloat.MaxValueへ飽和させるため、ChangeEvent<Vector3>だけではオーバーフローを区別できない"
+      ],
+      "dependencies": [],
+      "affectedAreas": ["Overlay", "SceneView", "Console", "BoundaryInput"],
+      "attemptCount": 1,
+      "testIds": ["Omni.Editor.Manager.Tests.OmniSceneOverlayTests"],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/ub023-angle-typed-1e39.png",
+        "TestResults/UserBugHunt/20260915/ub023-angle-invalid-warning.png",
+        "TestResults/UserBugHunt/20260915/ub023-angle-nan-warning.png",
+        "TestResults/UserBugHunt/20260915/ub024-after-fix-1e39-rejected.png",
+        "TestResults/UserBugHunt/20260915/ub024-after-fix-nan-rejected.png",
+        "Assets/Omni/Editor/Manager/Tests/OmniSceneOverlayTests.cs",
+        "Logs/Editor.log"
+      ],
+      "nextCondition": "完了。関連回帰で再発を監視する"
+    },
+    {
+      "bugId": "UB-025",
+      "summary": "Unity 6.5でEarthToMoonのObject検索APIがCS0618警告を7件出す",
+      "status": "VERIFIED",
+      "severity": "Low",
+      "priority": 2,
+      "facts": [
+        "修正前コンパイルでEarthToMoonHud.csとEarthToMoonAutomation.csからCS0618が7件出た",
+        "FindAnyObjectByTypeまたは順序非依存のFindObjectsByTypeへ移行し、複数Scene時は対象Sceneで明示的に絞った",
+        "修正後コンパイルはTundra成功、error CS 0件、warning CS 0件",
+        "Planet Surface正規スイート151/151成功"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["EarthToMoon", "Console", "Unity65Api"],
+      "attemptCount": 1,
+      "testIds": ["run-planet-surface-tests"],
+      "evidence": [
+        "Logs/Editor.log",
+        "TestResults/UserBugHunt/20260915/planet-surface-after-console-warning-fix.xml"
+      ],
+      "nextCondition": "完了。Unity API更新時のコンパイル警告を継続監視する"
+    },
+    {
+      "bugId": "UB-026",
+      "summary": "販売用Editor Policyに反するデバッグメニュー2件と旧互換属性18件が製品コードへ再導入された",
+      "status": "VERIFIED",
+      "severity": "Medium",
+      "priority": 2,
+      "facts": [
+        "修正前OmniEditorPolicyTestsは2/4で、Tools/Omni/Testingメニュー2件とFormerlySerializedAsを検出した",
+        "Policyは旧互換属性導入より前から存在し、現行Asset・Scene・Prefabの旧シリアライズキーは0件だった",
+        "メニュー属性だけを削除して内部保守APIを維持し、移行済み旧互換属性18件を削除した",
+        "修正後Policy 4/4、命名契約6/6、設定1/1、Shader Patcher 21/21、Shader Validator 42/42、BRG回帰56/56成功"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["EditorPolicy", "Serialization", "ShaderGeneration", "BRG"],
+      "attemptCount": 1,
+      "testIds": [
+        "OmniEditorPolicyTests",
+        "OmniRadialNamingContractTests",
+        "OmniEditorSettingsTests",
+        "ShaderPatcherCorpusTests",
+        "run-shader-pipeline-validator-tests",
+        "run-brg-resident-regression-tests"
+      ],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/editor-policy-before-fix.xml",
+        "TestResults/UserBugHunt/20260915/editor-policy-after-fix.xml",
+        "Logs/Editor.log"
+      ],
+      "nextCondition": "完了。販売用Policyテストで再発を監視する"
+    },
+    {
+      "bugId": "UB-027",
+      "summary": "広範囲再コンパイルで重複using・Galaxy廃止API・未使用フィールドの警告8種が出る",
+      "status": "VERIFIED",
+      "severity": "Low",
+      "priority": 2,
+      "facts": [
+        "広範囲コンパイルでCS0105が4件、GalaxyのCS0618が3件、PlanetSurfaceLodのCS0414が1件出た",
+        "重複usingを削除し、Galaxy依存解決を同一Scene内の順序非依存検索へ移行した",
+        "常にfalseへ代入され一度も読まれない旧lockフィールドを削除した",
+        "修正後Tundra成功、warning CS 0件、error CS 0件、Exception 0件"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["Console", "Galaxy", "PlanetSurface", "LogicalRuntime"],
+      "attemptCount": 1,
+      "testIds": ["run-galaxy-interaction-regression-tests", "run-planet-surface-tests"],
+      "evidence": ["Logs/Editor.log"],
+      "nextCondition": "完了。次回全再コンパイルで警告0を再確認する"
+    },
+    {
+      "bugId": "UB-028",
+      "summary": "128-bit Logical移行後の表現不能な境界値とサブナノ表示歪みがEditMode契約に残る",
+      "status": "VERIFIED",
+      "severity": "Medium",
+      "priority": 2,
+      "facts": [
+        "Q95.32の表現範囲は最大約3.96e28 m、最小量子は2^-32 mで、1e29・1e40・2.5e-12 mは表現不能だった",
+        "選択輪郭・Culling・設定テストは128-bit移行時の旧境界値を保持して失敗していた",
+        "最小量子をナノメートル定数で除算すると二重量子化され、実値約233 pmが0.250 nmと表示された",
+        "サブナノ自動表示をLogical正本の十進桁からSI接頭辞へ整形し、正負とも233 pmを保持した",
+        "設定10/10、選択輪郭22/22、Culling 9/9、長さ書式10/10が成功した",
+        "最新Tundra成功は過去のwarning CSより後で、最新コンパイル区間にC#エラー・警告はない"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["LogicalPrecision", "Overlay", "SceneView", "Culling", "TestContracts"],
+      "attemptCount": 1,
+      "testIds": [
+        "OmniLengthFormatTests",
+        "OmniEditorSettingsClippingTests",
+        "OmniSelectionOutlineTests",
+        "OmniCullingDebugTests"
+      ],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/full-editmode-0752.xml",
+        "TestResults/UserBugHunt/20260915/culling-debug-before-fix.xml",
+        "TestResults/UserBugHunt/20260915/length-format-after-fix.xml",
+        "TestResults/UserBugHunt/20260915/settings-clipping-after-fix.xml",
+        "TestResults/UserBugHunt/20260915/selection-outline-after-fix.xml",
+        "TestResults/UserBugHunt/20260915/culling-debug-after-fix.xml",
+        "Logs/Editor.log"
+      ],
+      "nextCondition": "完了。残る全EditMode失敗を同じ現行精度契約で分類する"
+    },
+    {
+      "bugId": "UB-029",
+      "summary": "TMP URP ShaderGraphがフォールバックGlyph生成の必須Materialプロパティを欠く",
+      "status": "VERIFIED",
+      "severity": "Medium",
+      "priority": 2,
+      "facts": [
+        "ShaderGraphDedicatedHarnessTestsは7/8で、TMPフォールバック生成時に_TextureWidth欠落のConsole Errorを再現した",
+        "Unity TMP_MaterialManagerは_GradientScaleがあるDistance Field Shaderで_TextureWidth・_TextureHeight・_WeightNormal・_WeightBoldを無条件取得する",
+        "Lit/Unlit TMP URP ShaderGraphは_GradientScaleを持つ一方、上記4件と_FaceDilateを持たなかった",
+        "Lit/Unlit両GraphへTMP互換の非表示プロパティ5件を追加し、専用Harnessで6件の必須プロパティを明示検証した",
+        "TMP Focused Harness 1/1、Shader Pipeline Validator 42/42成功",
+        "修正後Editor.log差分はError・Warning・Exception・_TextureWidth欠落・Shader errorがすべて0件"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["TextMeshPro", "ShaderGraph", "Material", "Console", "Generator"],
+      "attemptCount": 1,
+      "testIds": [
+        "ShaderGraphDedicatedHarnessTests.TmpGraphs_DedicatedTextMeshProHarness_BuildGlyphMeshes",
+        "run-shader-pipeline-validator-tests"
+      ],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/shadergraph-harness-current.xml",
+        "TestResults/UserBugHunt/20260915/shadergraph-tmp-after-fix.xml",
+        "TestResults/UserBugHunt/20260915/shader-pipeline-validator-after-tmp-fix.xml",
+        "Logs/Editor.log"
+      ],
+      "nextCondition": "完了。最終受入時に専用Harness全8件を長時間枠で再実行する"
+    },
+    {
+      "bugId": "UB-030",
+      "summary": "SmallScale Navigationテストfixtureが現行の自己中心Radial有効条件を満たさず別経路を検証する",
+      "status": "VERIFIED",
+      "severity": "Medium",
+      "priority": 2,
+      "facts": [
+        "現行の自己中心Radial Scene ViewはOverlay表示、設定元RadialCamera、ExploreFromSceneViewを必要とする",
+        "旧fixtureはSceneViewModeだけを設定し、現在の実製品経路を通らず30件中22件失敗した",
+        "専用RadialCameraと現行状態をfixtureへ設定し、Q95.32で表現不能な1e30を1e28へ更新した",
+        "Bounds 0.01m固定値とNearをRadialカーブへ結び付ける旧assertを現行のhardware near・per-view logical clip契約へ更新した"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["TestContracts", "SceneView", "Radial"],
+      "attemptCount": 1,
+      "testIds": ["OmniSmallScaleNavigationTests"],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/small-scale-current.xml",
+        "TestResults/UserBugHunt/20260915/small-scale-final.xml"
+      ],
+      "nextCondition": "完了。Scene View有効条件変更時はfixtureと製品経路を同じ変更で更新する"
+    },
+    {
+      "bugId": "UB-031",
+      "summary": "巨大原点の編集Envelope中心計算が数学的結果は範囲内でも中間和でoverflowする",
+      "status": "VERIFIED",
+      "severity": "High",
+      "priority": 1,
+      "facts": [
+        "1e28付近のnano対象で(min+max)/4のmin+max中間値がQ95.32範囲を超えFocusSelectionが失敗した",
+        "同値なmin+(max-min)/2を倍座標内で先に求めてから2除算し、中間値を区間内へ限定した",
+        "修正後は巨大原点nano Focus、投影、GPU、Pickingを含むSmallScale全30件が成功した"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["LogicalPrecision", "SceneView", "Focus"],
+      "attemptCount": 1,
+      "testIds": ["OmniSmallScaleNavigationTests.HugeOrigin_NanoFocusAndOrbitRetainLocalPrecision"],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/small-scale-after-setup-fix.xml",
+        "TestResults/UserBugHunt/20260915/small-scale-final.xml"
+      ],
+      "nextCondition": "完了。範囲境界の補間では端点和を作らない"
+    },
+    {
+      "bugId": "UB-032",
+      "summary": "最小尺度のDollyとボタンOrbitが係数先行丸め・残差未使用で距離を累積変化させる",
+      "status": "VERIFIED",
+      "severity": "Medium",
+      "priority": 1,
+      "facts": [
+        "透視Dollyは1/1.2fを先にQ95.32化し、9量子の距離を最近接8量子ではなく7量子へ下方丸めした",
+        "ボタンOrbitはドラッグOrbit用の連続相対位置と丸め残差を使わず、24回転で1量子ドリフトした",
+        "Dollyを整数比5/6・6/5の積商へ変更し、ボタンOrbitを既存OrbitPresentation経路へ統合した",
+        "IncrementalOrbitとDollyを含むSmallScale全30件が成功した"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["SceneView", "Navigation", "LogicalPrecision"],
+      "attemptCount": 1,
+      "testIds": [
+        "OmniSmallScaleNavigationTests.FocusAndDolly_PreserveScaleAndFov",
+        "OmniSmallScaleNavigationTests.IncrementalOrbit_MovesFifteenDegreesAndReturnsToOriginalView"
+      ],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/small-scale-after-overflow-fix.xml",
+        "TestResults/UserBugHunt/20260915/small-scale-after-navigation-fix.xml",
+        "TestResults/UserBugHunt/20260915/small-scale-final.xml"
+      ],
+      "nextCondition": "完了。極小尺度の比率操作は係数を先にfloat/Q値へ丸めない"
+    },
+    {
+      "bugId": "UB-033",
+      "summary": "透視から平行投影への往復がfloat view.sizeから論理距離を再構成して1量子ずれる",
+      "status": "VERIFIED",
+      "severity": "Medium",
+      "priority": 1,
+      "facts": [
+        "nano Focus後の投影往復で距離が9量子から10量子へ変化した",
+        "平行投影のfloat sizeからLogical距離を再構成することが根本原因だった",
+        "平行投影中にズームされていない場合だけ切替前のLogical透視距離を復元し、ズーム時は従来どおりsizeから新距離を導出する",
+        "補助ProjectionとUnity標準投影toggleの双方を含むSmallScale全30件が成功した"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["SceneView", "Projection", "LogicalPrecision"],
+      "attemptCount": 1,
+      "testIds": [
+        "OmniSmallScaleNavigationTests.NativeProjectionToggle_PreservesNanoEyeWithoutAnotherFocus",
+        "OmniSmallScaleNavigationTests.ProjectionRoundTripAndOrthoOrbit_KeepEyeAndExtent"
+      ],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/small-scale-after-overflow-fix.xml",
+        "TestResults/UserBugHunt/20260915/small-scale-final.xml"
+      ],
+      "nextCondition": "完了。投影境界のfloat表示値をLogical正本の無変更往復へ使わない"
+    },
+    {
+      "bugId": "UB-034",
+      "summary": "自己中心Scene Viewの論理Nearがhardware float nearから再構成されper-view精度を失う",
+      "status": "VERIFIED",
+      "severity": "High",
+      "priority": 1,
+      "facts": [
+        "RadialGlobalEditorAnchorはScene View camera.nearClipPlaneのfloatからEffectiveNearClipを作り、OmniViewState.NearClipを伝播していなかった",
+        "L(0.3)は0.300000000046566...だがアンカーはfloat 0.3由来の0.300000011920928...になった",
+        "hardware nearとlogical nearを別引数に分離し、Scene ViewごとのQ95.32 Nearをアンカーへ直接設定した",
+        "SmallScale 30/30、WarpCameraSelection 16/16、RadialCullingBoundsBuilder 12/12が成功した"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["SceneView", "NearClip", "ViewIsolation", "Radial"],
+      "attemptCount": 1,
+      "testIds": [
+        "OmniSmallScaleNavigationTests.InterleavedSceneRendering_UsesOwnNearAndPreservesGameCamera",
+        "WarpCameraSelectionTests",
+        "RadialCullingBoundsBuilderTests"
+      ],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/small-scale-after-navigation-fix.xml",
+        "TestResults/UserBugHunt/20260915/small-scale-final.xml",
+        "TestResults/UserBugHunt/20260915/warp-camera-selection-after-near-fix.xml",
+        "TestResults/UserBugHunt/20260915/radial-culling-bounds-after-small-scale-fix.xml",
+        "Logs/Editor.log"
+      ],
+      "nextCondition": "完了。hardware clipとlogical clipを暗黙に相互変換しない"
+    },
+    {
+      "bugId": "UB-035",
+      "summary": "LogDepth実入力テストがactive SceneのRadial設定と失効したWarpCamera期待へ依存する",
+      "status": "VERIFIED",
+      "severity": "Medium",
+      "priority": 1,
+      "facts": [
+        "Alt+RMB境界テストはactive Scene内のRadialCameraへ暗黙依存し、単独実行時に設定元を解決できなかった",
+        "自己中心状態の期待が現行の明示WarpCamera override契約と矛盾していた",
+        "専用disabled RadialCameraをfixture内に作り、設定と破棄をテスト所有へ変更した",
+        "実OS入力でAlt+RMB境界1/1、自己中心MMB Pan 1/1が成功した"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["LogDepth", "TestContracts", "SceneView", "ExternalInput"],
+      "attemptCount": 1,
+      "testIds": [
+        "LogDepthSceneViewTests.AltRightDollyContinuesAcrossSceneViewBoundary",
+        "LogDepthSceneViewTests.SelfCenteredMiddlePan"
+      ],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/logdepth-alt-right-boundary.xml",
+        "TestResults/UserBugHunt/20260915/logdepth-self-centered-pan.xml"
+      ],
+      "nextCondition": "完了。単独実行テストはactive Scene資産へ暗黙依存させない"
+    },
+    {
+      "bugId": "UB-036",
+      "summary": "比較表示のSceneVisibility隠蔽をPickerが候補除外し、利用者隠蔽もOmni所有として復元し得る",
+      "status": "VERIFIED",
+      "severity": "High",
+      "priority": 1,
+      "facts": [
+        "実SceneでPicker候補12件すべてがSceneVisibility hiddenとして除外されNoCandidatesになった",
+        "12件は比較表示のLinearReferenceMeshRenderer自身が隠した対象だった",
+        "Omni所有隠蔽はPicker候補として許可し、利用者が既に隠した対象はOmni所有へ追加しないよう修正した",
+        "sceneUnloadedでは対象破棄後で遅いためsceneClosingで所有隠蔽を復元する",
+        "Legacy/BRGのStandard/Radial/Both選択比較を実入力で1/1成功した"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["SceneVisibility", "Picking", "ComparisonMode", "SceneLifecycle"],
+      "attemptCount": 1,
+      "testIds": ["LogDepthSceneViewTests.Demo_ReferenceCameraComparison_SelectsStandardAndRadial"],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/logdepth-reference-comparison.xml",
+        "Assets/Omni/Editor/Overlay/Logical/LinearReferenceMeshRenderer.cs",
+        "Assets/Omni/Editor/Overlay/OmniSelfCenteredRadialGpuPicker.cs"
+      ],
+      "nextCondition": "完了。利用者隠蔽とOmni一時隠蔽の所有権を混同しない"
+    },
+    {
+      "bugId": "UB-037",
+      "summary": "LegacyとBRGの前面色比較が1px境界差を変換不一致として誤検出する",
+      "status": "VERIFIED",
+      "severity": "Medium",
+      "priority": 2,
+      "facts": [
+        "LegacyとBRGは照明ノイズが異なるがCPU/GPU objectToWorld行列は一致した",
+        "色クラス差は1px安定域で122点、2pxで15点、3pxで0点となりラスタ境界だけに局在した",
+        "両画像で前面色が存在する3px安定内部だけを比較する契約へ変更した",
+        "BRG resident回帰56/56と実Scene比較テストが成功した"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["BRG", "Rendering", "ImageComparison", "TestContracts"],
+      "attemptCount": 1,
+      "testIds": [
+        "LogDepthSceneViewTests.Demo_RealSceneViewCyclesAndPansOutsideViewport",
+        "run-brg-resident-regression-tests"
+      ],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/logdepth-brg-comparison-diagnostics.txt",
+        "Logs/Editor.log"
+      ],
+      "nextCondition": "完了。画像比較前に対象描画とstable interiorを別々に確認する"
+    },
+    {
+      "bugId": "UB-038",
+      "summary": "通常RMB実入力の段階同期がUnity native clutchと相互待ちし、失敗後の再試行も停止する",
+      "status": "VERIFIED",
+      "severity": "High",
+      "priority": 1,
+      "facts": [
+        "修正前はMouseDragごとの観測待ちでUnity updateが停止しNUnit 180秒上限を超えた",
+        "失敗後の要求が残り、次の再試行がpending例外になる経路もあった",
+        "MouseDownと最初のmanaged MouseDragだけを確認し、残り入力は有限ペーシングでMouseUpまで完走する",
+        "失敗時は要求を解放し、MouseUp処理後にUnityを再前面化してEscape回復する",
+        "MouseClickのUp瞬間だけforeground=0でもUnity座標所有とSendInput受理を満たせば許容し、別アプリの非0ハンドルは拒否する",
+        "入力ブリッジ47/47、実OS入力総合1/1が人手なしで成功した"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["ExternalInput", "SceneView", "Automation", "RMB"],
+      "attemptCount": 1,
+      "testIds": [
+        "OmniExternalInputBridgeTests",
+        "LogDepthSceneViewTests.Demo_RealSceneViewCyclesAndPansOutsideViewport"
+      ],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/logdepth-real-rmb-timeout-before-fix.xml",
+        "TestResults/UserBugHunt/20260915/logdepth-real-sceneview-final.xml",
+        "TestResults/UserBugHunt/20260915/logdepth-real-rmb-events-final.txt",
+        "TestResults/UserBugHunt/20260915/logdepth-real-final-input-response-final.json",
+        "TestResults/UserBugHunt/20260915/external-input-bridge-final.xml"
+      ],
+      "nextCondition": "完了。外部ホストはUnity modal clutch中に全Drag段階の同期を要求しない"
+    },
+    {
+      "bugId": "UB-039",
+      "summary": "LogDepth fixtureの意図的な視点置換を不変条件モニタが無入力44m移動として警告する",
+      "status": "VERIFIED",
+      "severity": "Low",
+      "priority": 2,
+      "facts": [
+        "TryMoveCameraによるfixture配置後にStable without inputとMove within boundを毎回再現した",
+        "モニタにはfixture視点置換用NotifyCameraDiscontinuity契約が既に存在したが呼ばれていなかった",
+        "配置直後に対象Viewだけの前フレーム比較基準を破棄する通知を追加した",
+        "修正後の同一実OS入力テストで両警告は0件になった"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["Console", "InvariantMonitor", "LogDepth", "TestFixture"],
+      "attemptCount": 1,
+      "testIds": ["LogDepthSceneViewTests.Demo_RealSceneViewCyclesAndPansOutsideViewport"],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/logdepth-real-sceneview-final.xml",
+        "Logs/Editor.log"
+      ],
+      "nextCondition": "完了。fixture・復元・UI直接置換では不連続通知を同時に行う"
+    },
+    {
+      "bugId": "UB-040",
+      "summary": "投影可能だがシルエット辺0本の通常Mesh選択で輪郭が完全に消える",
+      "status": "VERIFIED",
+      "severity": "Medium",
+      "priority": 1,
+      "facts": [
+        "A_Front_Click_1でvertices=24、edges=18、projected-but-no-silhouette-edgeを再現した",
+        "高密度輪郭には外接矩形fallbackがあるが通常輪郭にはなかった",
+        "有効な有限投影点の外接矩形を4辺描画するfallbackを通常輪郭へ追加した",
+        "選択輪郭24/24と実OS入力総合1/1が成功しSelection outline presented警告は0件になった"
+      ],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["SelectionOutline", "SceneView", "Console", "Projection"],
+      "attemptCount": 1,
+      "testIds": [
+        "OmniSelectionOutlineTests",
+        "LogDepthSceneViewTests.Demo_RealSceneViewCyclesAndPansOutsideViewport"
+      ],
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/logdepth-real-sceneview-final.xml",
+        "TestResults/UserBugHunt/20260915/selection-outline-final.xml",
+        "Assets/Omni/Editor/Viewport/OmniSelectionOutline.cs"
+      ],
+      "nextCondition": "完了。厳密シルエット0でも投影可能な選択対象の提示を失わない"
+    },
+    {
+      "bugId": "UB-009",
+      "summary": "既にRadial対応済みの独自MaterialのManager表示",
+      "status": "NEEDS_HUMAN",
+      "severity": "Medium",
+      "priority": 5,
+      "facts": ["製品仕様の選択が必要"],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["Manager", "Material", "Generator"],
+      "attemptCount": 0,
+      "testIds": [],
+      "evidence": ["Docs/CurrentWork.md"],
+      "nextCondition": "Manager表示と切替対象範囲の製品判断"
+    },
+    {
+      "bugId": "UB-010",
+      "summary": "Unity軸ギズモ補間を不変条件モニタが誤警告する",
+      "status": "NEEDS_HUMAN",
+      "severity": "Low",
+      "priority": 6,
+      "facts": ["Unity所有の補間を入力由来として扱うかの設計判断が必要"],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["SceneView", "InvariantMonitor"],
+      "attemptCount": 0,
+      "testIds": [],
+      "evidence": ["Docs/CurrentWork.md"],
+      "nextCondition": "補間の分類方針を決定する"
+    },
+    {
+      "bugId": "UB-012",
+      "summary": "Saturnクレジットの日本語グリフ欠落",
+      "status": "NEEDS_HUMAN",
+      "severity": "Low",
+      "priority": 6,
+      "facts": ["使用可能なフォントとライセンスの選択が必要"],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["Saturn", "TextMeshPro", "Localization"],
+      "attemptCount": 0,
+      "testIds": [],
+      "evidence": ["Docs/CurrentWork.md"],
+      "nextCondition": "フォントとライセンスを選択する"
+    },
+    {
+      "bugId": "UB-007",
+      "summary": "選択輪郭が描画済みでも誤警告する可能性",
+      "status": "BLOCKED",
+      "severity": "Low",
+      "priority": 7,
+      "facts": ["一度観測されたが現在の再現手順がない"],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["Picking", "SelectionOutline", "InvariantMonitor"],
+      "attemptCount": 0,
+      "testIds": [],
+      "evidence": ["Docs/CurrentWork.md"],
+      "nextCondition": "同一SceneViewの実入力と対象画素を対応付けて再現する"
+    },
+    {
+      "bugId": "UB-008",
+      "summary": "Domain Reload直後の初回フレーミング拒否",
+      "status": "BLOCKED",
+      "severity": "Medium",
+      "priority": 7,
+      "facts": ["一度観測されたが現在の再現手順がない"],
+      "hypotheses": [],
+      "dependencies": [],
+      "affectedAreas": ["SceneView", "DomainReload", "Viewport"],
+      "attemptCount": 0,
+      "testIds": [],
+      "evidence": ["Docs/CurrentWork.md"],
+      "nextCondition": "Domain Reload直後の実入力経路で再現する"
+    }
+  ],
+  "observations": [
+    {
+      "observationId": "OBS-001",
+      "summary": "2026-09-15 07:52の全EditMode結果は1433件中24件失敗、2件skip",
+      "status": "IN_PROGRESS",
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/full-editmode-0752.xml",
+        "TestResults/UserBugHunt/20260915/full-editmode-0752-failures.txt"
+      ],
+      "nextCondition": "FocusedなLogDepth実入力3件、選択輪郭24件、入力ブリッジ47件は現在版で成功。次回はLogDepthSceneViewTestsクラス全体を現在版で再実行し、残件を分類する"
+    },
+    {
+      "observationId": "OBS-002",
+      "summary": "Editor.logに削除済み文書の孤立meta警告がある",
+      "status": "READY",
+      "evidence": ["Logs/Editor.log"],
+      "nextCondition": "現在のGit追跡状態と文書移動意図を確認する"
+    },
+    {
+      "observationId": "OBS-003",
+      "summary": "ShaderGraph専用Harnessは196.7秒で成功/失敗結果を生成するがOpenEditor自動化が先にタイムアウトする",
+      "status": "READY",
+      "evidence": [
+        "TestResults/UserBugHunt/20260915/shadergraph-harness-current.xml",
+        "Logs/Editor.log"
+      ],
+      "nextCondition": "テスト結果とは分離し、長時間コマンドの待機上限を設定可能にするか検討する"
+    },
+    {
+      "observationId": "OBS-004",
+      "summary": "製品テスト成功後もUnity Licensing Clientがentitlement照会404をEditor.logへ記録する",
+      "status": "READY",
+      "evidence": ["Logs/Editor.log"],
+      "nextCondition": "製品由来ではないことをUnity Licensing状態・発生タイミングで確認し、最終Console報告では環境警告として分離する"
+    }
+  ],
+  "coverage": [
+    {"scenarioId":"CV-EDITOR-LIFECYCLE","area":"Editor lifecycle and recovery","status":"NOT_RUN","lastRunId":null,"evidence":[]},
+    {"scenarioId":"CV-SCENEVIEW-NAV","area":"Scene View navigation","status":"IN_PROGRESS","lastRunId":"QA-20260915-1001","evidence":["TestResults/UserBugHunt/20260915/small-scale-final.xml","TestResults/UserBugHunt/20260915/logdepth-real-sceneview-final.xml","TestResults/UserBugHunt/20260915/selection-outline-final.xml"]},
+    {"scenarioId":"CV-PICKING","area":"Picking and selection","status":"NOT_RUN","lastRunId":null,"evidence":[]},
+    {"scenarioId":"CV-OVERLAY","area":"Overlay inputs and state","status":"IN_PROGRESS","lastRunId":"QA-20260915-1001","evidence":["TestResults/UserBugHunt/20260915/ub023-position-invalid-warning.png","TestResults/UserBugHunt/20260915/ub023-angle-nan-warning.png"]},
+    {"scenarioId":"CV-MANAGER","area":"Omni Manager operations","status":"NOT_RUN","lastRunId":null,"evidence":[]},
+    {"scenarioId":"CV-RENDER-PATHS","area":"Standard/Radial and Legacy/BRG render paths","status":"NOT_RUN","lastRunId":null,"evidence":[]},
+    {"scenarioId":"CV-VIEW-ISOLATION","area":"Multiple views and cameras","status":"IN_PROGRESS","lastRunId":"QA-20260915-1001","evidence":["TestResults/UserBugHunt/20260915/small-scale-final.xml","TestResults/UserBugHunt/20260915/warp-camera-selection-after-near-fix.xml"]},
+    {"scenarioId":"CV-STATE-RESTORE","area":"Play reload capture and state restore","status":"NOT_RUN","lastRunId":null,"evidence":[]},
+    {"scenarioId":"CV-COORDINATE-BOUNDS","area":"Coordinate and boundary values","status":"IN_PROGRESS","lastRunId":"QA-20260915-1001","evidence":["TestResults/UserBugHunt/20260915/ub023-angle-typed-1e39.png"]},
+    {"scenarioId":"CV-ASSET-PIPELINE","area":"Shader material terrain and VFX generation","status":"NOT_RUN","lastRunId":null,"evidence":[]},
+    {"scenarioId":"CV-DEMOS","area":"Galaxy EarthToMoon Saturn and other product scenes","status":"NOT_RUN","lastRunId":null,"evidence":[]},
+    {"scenarioId":"CV-QUALITY-PERF","area":"Warnings performance and repeated-operation quality","status":"IN_PROGRESS","lastRunId":"QA-20260915-1001","evidence":["Logs/Editor.log","TestResults/UserBugHunt/20260915/planet-surface-after-console-warning-fix.xml","TestResults/UserBugHunt/20260915/logdepth-real-sceneview-final.xml"]},
+    {"scenarioId":"CV-VERIFICATION-INFRA","area":"Automation result and evidence integrity","status":"IN_PROGRESS","lastRunId":"QA-20260915-1001","evidence":["qa/history.jsonl","TestResults/UserBugHunt/20260915/logdepth-real-sceneview-final.xml","TestResults/UserBugHunt/20260915/external-input-bridge-final.xml"]}
+  ],
+  "nextBugNumber": 41,
+  "lastUpdatedAt": "2026-09-15T13:57:04.9476986+09:00"
+}

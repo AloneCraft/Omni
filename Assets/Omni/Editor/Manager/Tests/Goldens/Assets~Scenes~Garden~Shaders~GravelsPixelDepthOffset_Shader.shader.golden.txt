@@ -19,7 +19,7 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
         [HideInInspector][NoScaleOffset]unity_Lightmaps("unity_Lightmaps", 2DArray) = "" {}
         [HideInInspector][NoScaleOffset]unity_LightmapsInd("unity_LightmapsInd", 2DArray) = "" {}
         [HideInInspector][NoScaleOffset]unity_ShadowMasks("unity_ShadowMasks", 2DArray) = "" {}
-    
+
         [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0
         [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
@@ -29,6 +29,17 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
         [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
         [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
+        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
+        [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1
     }
         SubShader
     {
@@ -40,7 +51,7 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
             "Queue" = "Geometry"
             "ShaderGraphShader" = "true"
             "ShaderGraphTargetId" = "UniversalLitSubTarget"
-         "ScaleSpaceRadial" = "True" }
+         "OmniRadial" = "True" }
         Pass
         {
             Name "Universal Forward"
@@ -161,9 +172,10 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Texture.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
+#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Input.hlsl"
-#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/TextureStack.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderGraphFunctions.hlsl"
@@ -977,7 +989,7 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
                 Name "GBuffer"
                 Tags
                 {
-                    "LightMode" = "UniversalGBuffer"
+                    "LightMode" = "OmniRadialUnsupportedGBuffer"
                 }
 
                 // Render State
@@ -1089,9 +1101,10 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
                 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
                 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Texture.hlsl"
                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
+#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Input.hlsl"
-#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/TextureStack.hlsl"
                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderGraphFunctions.hlsl"
@@ -1949,7 +1962,6 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Input.hlsl"
-#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/TextureStack.hlsl"
                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderGraphFunctions.hlsl"
                         #include "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/ShaderPass.hlsl"
@@ -2326,9 +2338,10 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
                                 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
                                 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Texture.hlsl"
                                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
+#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
                                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Input.hlsl"
-#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                                 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/TextureStack.hlsl"
                                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderGraphFunctions.hlsl"
                                 #include "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/ShaderPass.hlsl"
@@ -2712,9 +2725,10 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
                                         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
                                         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Texture.hlsl"
                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
+#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Input.hlsl"
-#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                                         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/TextureStack.hlsl"
                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderGraphFunctions.hlsl"
                                         #include "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/ShaderPass.hlsl"
@@ -3441,7 +3455,6 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
                                                 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/TextureStack.hlsl"
                                                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderGraphFunctions.hlsl"
                                                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MetaInput.hlsl"
-#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                                                 #include "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/ShaderPass.hlsl"
 
                                                 // --------------------------------------------------
@@ -4055,9 +4068,10 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
                                                         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
                                                         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Texture.hlsl"
                                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
+#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
                                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Input.hlsl"
-#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                                                         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/TextureStack.hlsl"
                                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderGraphFunctions.hlsl"
                                                         #include "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/ShaderPass.hlsl"
@@ -4424,9 +4438,10 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
                                                                 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
                                                                 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Texture.hlsl"
                                                                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
+#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                                                                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
                                                                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Input.hlsl"
-#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                                                                 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/TextureStack.hlsl"
                                                                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderGraphFunctions.hlsl"
                                                                 #include "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/ShaderPass.hlsl"
@@ -4806,9 +4821,10 @@ Shader "Omni/Radial/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader"
                                                                         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
                                                                         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Texture.hlsl"
                                                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#define OMNI_RADIAL_EXPECT_ACTIVE 1
+#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                                                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
                                                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Input.hlsl"
-#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
                                                                         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/TextureStack.hlsl"
                                                                         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderGraphFunctions.hlsl"
                                                                         #include "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/ShaderPass.hlsl"

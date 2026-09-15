@@ -39,7 +39,12 @@
 /// </para>
 float4 OmniGetShadowCoordTrue(VertexPositionInputs vertexInput)
 {
-#if defined(_MAIN_LIGHT_SHADOWS_SCREEN) && !defined(_SURFACE_TYPE_TRANSPARENT)
+#if defined(SHADOW_CASTER)
+    // SpeedTreeは同じPass includeをForwardとShadowCasterで共有します。
+    // ShadowCaster自身は非Radialの物理影を描くため、受け手専用のtrueWS staticへ
+    // 到達させず、未使用関数の解析でもvariantを壊さない値へ縮退します。
+    return ComputeScreenPos(vertexInput.positionCS);
+#elif defined(_MAIN_LIGHT_SHADOWS_SCREEN) && !defined(_SURFACE_TYPE_TRANSPARENT)
     return ComputeScreenPos(vertexInput.positionCS);
 #else
     return TransformWorldToShadowCoord(_OmniRadialTrueWS);

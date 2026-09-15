@@ -182,18 +182,28 @@ namespace Omni.Editor.Manager.Tests
                     Logical("123.125")));
                 Omni.Logical.Scalar expectedUnitSize = Logical("0.125");
                 Omni.Logical.Scalar expectedFlightSpeed = Logical("1.25e20");
-                Omni.Logical.Scalar expectedApproachMinimum = Logical("2.5e-12");
+                Omni.Logical.Scalar expectedApproachMinimum =
+                    Omni.Logical.Precision.CurrentResolution;
 
                 settings.DefaultEditorAnchor = expectedAnchor;
                 settings.DefaultEditorUnitSize = expectedUnitSize;
                 Assert.That(settings.TrySetFlightSpeedBaseFromString("1.25e20"), Is.True);
                 Assert.That(
-                    settings.TrySetApproachMinimumSurfaceDistanceFromString("2.5e-12"),
+                    settings.TrySetApproachMinimumSurfaceDistanceFromString(
+                        expectedApproachMinimum.ToString()),
                     Is.True);
 
                 Assert.That(settings.DefaultEditorAnchor, Is.EqualTo(expectedAnchor));
                 Assert.That(settings.DefaultEditorUnitSize, Is.EqualTo(expectedUnitSize));
                 Assert.That(settings.FlightSpeedBase, Is.EqualTo(expectedFlightSpeed));
+                Assert.That(
+                    settings.ApproachMinimumSurfaceDistance,
+                    Is.EqualTo(expectedApproachMinimum));
+
+                Assert.That(
+                    settings.TrySetApproachMinimumSurfaceDistanceFromString("2.5e-12"),
+                    Is.False,
+                    "Logicalの最小量子未満は正の距離として受理してはいけません。");
                 Assert.That(
                     settings.ApproachMinimumSurfaceDistance,
                     Is.EqualTo(expectedApproachMinimum));

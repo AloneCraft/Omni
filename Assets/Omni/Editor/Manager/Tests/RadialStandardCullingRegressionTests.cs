@@ -1487,14 +1487,14 @@ namespace Omni.Editor.Manager.Tests
                 root, "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"));
             StringAssert.Contains("_OmniRadialCamera_State", inject);
             StringAssert.Contains("TransformObjectToWorld(positionOS)", inject);
-            StringAssert.Contains("ScaleSpaceRadialUsesSharedUnityTransform", inject);
-            StringAssert.Contains("ScaleSpaceRadialUsesAnyTransform()", hooks);
+            StringAssert.Contains("OmniRadialUsesSharedUnityTransform", inject);
+            StringAssert.Contains("OmniRadialUsesAnyTransform()", hooks);
             StringAssert.Contains("return TransformObjectToHClip(positionOS);", hooks,
                 "disabled shared packetはUnity native object matrix経路へ戻る必要があります。");
             StringAssert.Contains(
-                "ScaleSpaceRadialObjectMappedRelativeFromSample(positionOS, sample)", hooks);
+                "OmniRadialObjectMappedRelativeFromSample(positionOS, sample)", hooks);
             Assert.That(
-                Regex.Matches(hooks, "ScaleSpaceRadialObjectSample\\(positionOS\\)").Count,
+                Regex.Matches(hooks, "OmniRadialObjectSample\\(positionOS\\)").Count,
                 Is.EqualTo(1), "保存済みsampleを同一vertex内で再計算してはいけません。");
 
             string global = System.IO.File.ReadAllText(System.IO.Path.Combine(

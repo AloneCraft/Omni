@@ -1,5 +1,4 @@
 using Omni;
-using Omni;
 using Omni.Core;
 using Unity.Mathematics;
 using UnityEngine;

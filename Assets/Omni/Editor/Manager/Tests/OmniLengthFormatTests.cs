@@ -99,6 +99,14 @@ namespace Omni.Editor.Manager.Tests
                 OmniLengthFormat.Format(Omni.Logical.Precision.CurrentResolution,false),
                 Is.EqualTo("233 pm"));
             Assert.That(
+                Omni.Logical.Scalar.TryNegate(
+                    Omni.Logical.Precision.CurrentResolution,
+                    out Omni.Logical.Scalar negativeResolution),
+                Is.True);
+            Assert.That(
+                OmniLengthFormat.Format(negativeResolution,false),
+                Is.EqualTo("-233 pm"));
+            Assert.That(
                 OmniLengthFormat.Format(Parse("1e10"),false),
                 Is.EqualTo("1.00e7 km"));
             Assert.That(
@@ -108,7 +116,10 @@ namespace Omni.Editor.Manager.Tests
                 OmniLengthFormat.Format(Parse("0.5"),OmniLengthUnit.Metre,false),
                 Is.EqualTo("0.500 m"));
             Assert.That(OmniLengthFormat.Format(Parse("1.23e9"),true),Is.EqualTo("1.23e9 m"));
-            Assert.That(OmniLengthFormat.Format(Parse("1e-9"),true),Is.EqualTo("1.00e-9 m"));
+            Assert.That(
+                OmniLengthFormat.Format(Parse("1e-9"),true),
+                Is.EqualTo("9.31e-10 m"),
+                "科学表記は入力文字列ではなく、Logicalへ量子化された正本値を表示します。");
             Assert.That(OmniLengthFormat.Format(Omni.Logical.Scalar.Zero,true),Is.EqualTo("0 m"));
             Assert.That(OmniLengthFormat.Format(Parse("9.999e5"),true),Is.EqualTo("1.00e6 m"));
             Assert.That(

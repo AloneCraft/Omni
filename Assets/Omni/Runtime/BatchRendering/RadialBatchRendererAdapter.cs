@@ -41,6 +41,18 @@ namespace Omni.BatchRendering
         /// <summary>URP rendering layer maskです。0は無効値です。</summary>
         public uint RenderingLayerMask;
 
+        /// <summary>RawBuffer 内の instance record byte 数です。既定は既存粒子互換の32です。</summary>
+        public int InstanceRecordByteSize;
+
+        /// <summary>draw range が要求する MotionVectors モードです。</summary>
+        public MotionVectorGenerationMode MotionMode;
+
+        /// <summary>draw range の shadow casting 設定です。</summary>
+        public ShadowCastingMode ShadowCastingMode;
+
+        /// <summary>draw range が shadow を受けるかです。</summary>
+        public bool ReceiveShadows;
+
         /// <summary>
         /// 設定を作成します。
         /// <param name="mesh">共有Mesh。nullではBRGを初期化せずMacroOnlyへ縮退します。</param>
@@ -58,7 +70,11 @@ namespace Omni.BatchRendering
             int residentInstanceCount,
             int submeshIndex = 0,
             byte layer = 0,
-            uint renderingLayerMask = 1U)
+            uint renderingLayerMask = 1U,
+            int instanceRecordByteSize = RadialBrgGpuLayout.ParticleRecordByteSize,
+            MotionVectorGenerationMode motionMode = MotionVectorGenerationMode.ForceNoMotion,
+            ShadowCastingMode shadowCastingMode = ShadowCastingMode.Off,
+            bool receiveShadows = false)
         {
             Mesh = mesh;
             Material = material;
@@ -67,6 +83,10 @@ namespace Omni.BatchRendering
             SubmeshIndex = submeshIndex;
             Layer = layer;
             RenderingLayerMask = renderingLayerMask;
+            InstanceRecordByteSize = instanceRecordByteSize;
+            MotionMode = motionMode;
+            ShadowCastingMode = shadowCastingMode;
+            ReceiveShadows = receiveShadows;
         }
     }
 
@@ -250,7 +270,7 @@ namespace Omni.BatchRendering
             if (!IsReady || !viewKey.IsValid || !header.IsFinite() ||
                 !particleRecords.IsCreated ||
                 particleRecords.Length != m_Configuration.ResidentInstanceCount + 1 ||
-                UnsafeUtility.SizeOf<T>() != RadialBrgGpuLayout.ParticleRecordByteSize)
+                UnsafeUtility.SizeOf<T>() != m_Configuration.InstanceRecordByteSize)
             {
                 EnterMacroOnly("Invalid BRG view data or particle record layout.");
                 return false;
@@ -282,7 +302,7 @@ namespace Omni.BatchRendering
             {
                 int totalByteCount = checked(
                     RadialBrgGpuLayout.HeaderByteSize +
-                    (particleRecords.Length * RadialBrgGpuLayout.ParticleRecordByteSize));
+                    (particleRecords.Length * m_Configuration.InstanceRecordByteSize));
                 buffer = new GraphicsBuffer(
                     GraphicsBuffer.Target.Raw,
                     totalByteCount / sizeof(uint),
@@ -583,9 +603,9 @@ namespace Omni.BatchRendering
                         renderingLayerMask = m_Configuration.RenderingLayerMask,
                         layer = m_Configuration.Layer,
                         rendererPriority = 0,
-                        motionMode = MotionVectorGenerationMode.ForceNoMotion,
-                        shadowCastingMode = ShadowCastingMode.Off,
-                        receiveShadows = false,
+                        motionMode = m_Configuration.MotionMode,
+                        shadowCastingMode = m_Configuration.ShadowCastingMode,
+                        receiveShadows = m_Configuration.ReceiveShadows,
                         staticShadowCaster = false,
                         allDepthSorted = false,
                         sceneCullingMask = cullingContext.sceneCullingMask
@@ -691,6 +711,13 @@ namespace Omni.BatchRendering
                 return false;
             }
 
+            if (m_Configuration.InstanceRecordByteSize <= 0 ||
+                (m_Configuration.InstanceRecordByteSize & (sizeof(uint) - 1)) != 0)
+            {
+                reason = OmniL10n.Tr("BRG instance record byte size must be a positive multiple of four.");
+                return false;
+            }
+
             if (!RadialBrgGpuLayout.IsHeaderLayoutValid())
             {
                 reason = OmniL10n.Tr("Radial BRG C# header layout does not match the shader contract.");
@@ -706,7 +733,7 @@ namespace Omni.BatchRendering
             return true;
         }
 
-        private static void UploadViewData<T>(
+        private void UploadViewData<T>(
             GraphicsBuffer buffer,
             in RadialBrgViewHeader header,
             NativeArray<T> particleRecords)
@@ -714,7 +741,7 @@ namespace Omni.BatchRendering
         {
             UploadHeader(buffer, in header);
             NativeArray<uint> particleWords = particleRecords.Reinterpret<uint>(
-                RadialBrgGpuLayout.ParticleRecordByteSize);
+                m_Configuration.InstanceRecordByteSize);
             buffer.SetData(
                 particleWords,
                 0,

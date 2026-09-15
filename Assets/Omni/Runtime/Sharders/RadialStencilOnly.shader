@@ -31,7 +31,7 @@ Shader "Omni/RadialStencilOnly"
             "RenderPipeline" = "UniversalPipeline"
             "RenderType" = "Opaque"
             "Queue" = "Geometry"
-            "ScaleSpaceRadial" = "True"
+            "OmniRadial" = "True"
         }
 
         LOD 200
@@ -68,9 +68,9 @@ Shader "Omni/RadialStencilOnly"
             Varyings RadialStencilVertex(Attributes input)
             {
                 Varyings output;
-                output.positionCS = ScaleSpaceRadialUsesLogicalTransform()
-                    ? ScaleSpaceRadialCameraRelativeToHClip(
-                        ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz))
+                output.positionCS = OmniRadialUsesLogicalTransform()
+                    ? OmniRadialCameraRelativeToHClip(
+                        OmniRadialObjectToCameraRelative(input.positionOS.xyz))
                     : TransformObjectToHClip(input.positionOS.xyz);
                 return output;
             }

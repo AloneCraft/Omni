@@ -42,7 +42,7 @@ namespace Omni.Converter
     public static class RadialVfxBackend
     {
         public const string ManifestPath = "Assets/Omni/Generated/VFX/RadialVfxManifest.json";
-        private const int ManifestSchemaVersion = 4;
+        private const int ManifestSchemaVersion = 5;
         private const string ExternalizationPreference = "VFX.allowShaderExternalization";
         private const string ShaderDirectory = "Shaders";
         private const string ShaderExtension = ".vfxshader";
@@ -86,11 +86,19 @@ namespace Omni.Converter
         public static RadialVfxSceneState ScanLoadedScenes()
         {
             List<VisualEffectAsset> assets = CollectLoadedSceneAssets(out int managedMaterials);
-            return ScanAssets(assets, managedMaterials);
+            return ScanAssets(assets, managedMaterials, ManifestPath);
         }
 
         /// <summary>Build対象が参照するVFX asset path群の外部化準備状態を返します。</summary>
         public static RadialVfxSceneState ScanAssetPaths(IEnumerable<string> assetPaths)
+        {
+            return ScanAssetPaths(assetPaths, ManifestPath);
+        }
+
+        /// <summary>指定 asset 群を、呼出し側が所有する manifest に対して検査します。</summary>
+        public static RadialVfxSceneState ScanAssetPaths(
+            IEnumerable<string> assetPaths,
+            string manifestPath)
         {
             var assets = new List<VisualEffectAsset>();
             var seen = new HashSet<VisualEffectAsset>();
@@ -105,12 +113,13 @@ namespace Omni.Converter
 
             assets.Sort((left, right) => string.CompareOrdinal(
                 AssetDatabase.GetAssetPath(left), AssetDatabase.GetAssetPath(right)));
-            return ScanAssets(assets, managedMaterials: 0);
+            return ScanAssets(assets, managedMaterials: 0, manifestPath);
         }
 
         private static RadialVfxSceneState ScanAssets(
             List<VisualEffectAsset> assets,
-            int managedMaterials)
+            int managedMaterials,
+            string manifestPath)
         {
             var state = new RadialVfxSceneState
             {
@@ -131,7 +140,7 @@ namespace Omni.Converter
                 return state;
             }
 
-            Manifest manifest = LoadManifest();
+            Manifest manifest = LoadManifest(manifestPath);
             string packageVersion = ResolveVfxPackageVersion();
             bool manifestCompatible = manifest != null &&
                 manifest.schemaVersion == ManifestSchemaVersion &&
@@ -189,7 +198,7 @@ namespace Omni.Converter
 
         public static bool GenerateForLoadedScenes(out string error)
         {
-            return GenerateAssets(CollectLoadedSceneAssets(out _), out error);
+            return GenerateAssets(CollectLoadedSceneAssets(out _), ManifestPath, out error);
         }
 
         /// <summary>指定されたVFX asset path群の外部化shaderをまとめて再生成します。</summary>
@@ -197,12 +206,32 @@ namespace Omni.Converter
             IEnumerable<string> assetPaths,
             out string error)
         {
-            return GenerateAssets(CollectAssetPathAssets(assetPaths), out error);
+            return GenerateForAssetPaths(assetPaths, ManifestPath, out error);
         }
 
-        private static bool GenerateAssets(List<VisualEffectAsset> assets, out string error)
+        /// <summary>
+        /// 指定 asset 群の生成結果を、呼出し側が所有する manifest へ保存します。
+        /// 製品 manifest から検証・sample asset への逆参照を作りません。
+        /// </summary>
+        public static bool GenerateForAssetPaths(
+            IEnumerable<string> assetPaths,
+            string manifestPath,
+            out string error)
+        {
+            return GenerateAssets(CollectAssetPathAssets(assetPaths), manifestPath, out error);
+        }
+
+        private static bool GenerateAssets(
+            List<VisualEffectAsset> assets,
+            string manifestPath,
+            out string error)
         {
             error = null;
+            if (string.IsNullOrWhiteSpace(manifestPath))
+            {
+                error = "VFX manifest path is empty.";
+                return false;
+            }
             if (s_IsGenerating)
             {
                 error = "VFX shader generation is already running.";
@@ -249,6 +278,8 @@ namespace Omni.Converter
 
                     string directory = GetGeneratedDirectory(assetPath, asset.name);
                     Directory.CreateDirectory(directory);
+                    PrepareGeneratedDirectoryForRewrite(
+                        directory, writtenFiles, previousContents);
                     int shaderCount = InvokeResource<int>(resource, "GetShaderSourceCount");
                     int patchedCount = 0;
                     for (int shaderIndex = 0; shaderIndex < shaderCount; shaderIndex++)
@@ -267,7 +298,7 @@ namespace Omni.Converter
                         if (patch.Supported) patchedCount++;
                         string generatedSource = patch.Supported ? patch.Text : source;
                         string outputPath = Path.Combine(
-                            directory, sourceName.Replace('/', '_') + ShaderExtension);
+                            directory, GetGeneratedShaderFileName(sourceName, shaderIndex));
                         Backup(outputPath, previousContents);
                         string externalized = "//" + sourceName + "," + shaderIndex + "\n" +
                             "//Don't delete the previous line or this one\n" + generatedSource;
@@ -299,12 +330,12 @@ namespace Omni.Converter
                     });
                 }
 
-                string manifestDirectory = Path.GetDirectoryName(ManifestPath);
+                string manifestDirectory = Path.GetDirectoryName(manifestPath);
                 Directory.CreateDirectory(manifestDirectory);
-                Backup(ManifestPath, previousContents);
+                Backup(manifestPath, previousContents);
                 File.WriteAllText(
-                    ManifestPath, JsonUtility.ToJson(manifest, true), new UTF8Encoding(false));
-                writtenFiles.Add(ManifestPath);
+                    manifestPath, JsonUtility.ToJson(manifest, true), new UTF8Encoding(false));
+                writtenFiles.Add(manifestPath);
 
                 EditorPrefs.SetBool(ExternalizationPreference, true);
                 for (int i = 0; i < assets.Count; i++)
@@ -323,8 +354,8 @@ namespace Omni.Converter
                         manifest.assets[i].assetName);
                 }
                 File.WriteAllText(
-                    ManifestPath, JsonUtility.ToJson(manifest, true), new UTF8Encoding(false));
-                AssetDatabase.ImportAsset(ManifestPath, ImportAssetOptions.ForceUpdate);
+                    manifestPath, JsonUtility.ToJson(manifest, true), new UTF8Encoding(false));
+                AssetDatabase.ImportAsset(manifestPath, ImportAssetOptions.ForceUpdate);
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
                 s_LastError = null;
                 return true;
@@ -402,12 +433,12 @@ namespace Omni.Converter
             return result;
         }
 
-        private static Manifest LoadManifest()
+        private static Manifest LoadManifest(string manifestPath)
         {
-            if (!File.Exists(ManifestPath)) return null;
+            if (string.IsNullOrWhiteSpace(manifestPath) || !File.Exists(manifestPath)) return null;
             try
             {
-                return JsonUtility.FromJson<Manifest>(File.ReadAllText(ManifestPath, Encoding.UTF8));
+                return JsonUtility.FromJson<Manifest>(File.ReadAllText(manifestPath, Encoding.UTF8));
             }
             catch (Exception exception)
             {
@@ -470,6 +501,38 @@ namespace Omni.Converter
         private static string GetGeneratedDirectory(string assetPath, string assetName)
         {
             return Path.Combine(Path.GetDirectoryName(assetPath), ShaderDirectory, assetName);
+        }
+
+        /// <summary>
+        /// VFX Graph は Strip 等で同じ sourceName を複数 shader index に返すことがあります。
+        /// index を含め、全 presentation shader を一対一で外部化します。
+        /// </summary>
+        internal static string GetGeneratedShaderFileName(string sourceName, int shaderIndex)
+        {
+            string safeName = string.IsNullOrWhiteSpace(sourceName)
+                ? "Shader"
+                : sourceName;
+            foreach (char invalid in Path.GetInvalidFileNameChars())
+            {
+                safeName = safeName.Replace(invalid, '_');
+            }
+            safeName = safeName.Replace('/', '_').Replace('\\', '_');
+            return safeName + "_" + shaderIndex.ToString("D4") + ShaderExtension;
+        }
+
+        private static void PrepareGeneratedDirectoryForRewrite(
+            string directory,
+            List<string> writtenFiles,
+            Dictionary<string, byte[]> previousContents)
+        {
+            string[] existing = Directory.GetFiles(directory, "*" + ShaderExtension);
+            for (int i = 0; i < existing.Length; i++)
+            {
+                string path = existing[i];
+                Backup(path, previousContents);
+                File.Delete(path);
+                writtenFiles.Add(path);
+            }
         }
 
         private static bool TryComputeGeneratedFilesHash(

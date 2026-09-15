@@ -121,8 +121,25 @@ namespace Omni.Editor.Manager.Radial
             },
             PassFileForks = BuildPassFileForks(
                 "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/UnlitForwardPass.hlsl",
                 "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl",
-                "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"),
+                "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesInput.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlitInput.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthOnlyPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthNormalsPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7CommonPasses.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Passes.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7BillboardPasses.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"),
         };
 
         private static Dictionary<string, string> BuildPassFileForks(params string[] logicalPaths)

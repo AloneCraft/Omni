@@ -11,6 +11,8 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | 全体構造と責務 | [Architecture.md](Architecture.md) |
 | 全機能に共通する制約 | [OmniUniversalInvariants.md](OmniUniversalInvariants.md) |
 | テスト、受入、証拠の扱い | [Verification.md](Verification.md) |
+| 描画統合回帰のScene・Case・ECS/VFX境界 | [RenderingRegression.md](RenderingRegression.md) |
+| Forward Shaderテストと統合描画テストの責務 | [Plans/ForwardShaderTestOwnership.md](Plans/ForwardShaderTestOwnership.md) |
 | 現在の未解決事項 | [CurrentWork.md](CurrentWork.md) |
 | Logical Near と精度 | [LogicalNearClip仕様.md](LogicalNearClip仕様.md) |
 | Scene View の操作 | [SceneViewNavigation.md](SceneViewNavigation.md) |
@@ -19,6 +21,7 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | 描画キャッシュと BRG の所有権 | [Plans/OmniRenderCacheCoherencyArchitecture.md](Plans/OmniRenderCacheCoherencyArchitecture.md) |
 | Earth to Moon デモ | [Plans/EarthToMoonQualityGate.md](Plans/EarthToMoonQualityGate.md) |
 | Saturn デモ | [Plans/SaturnDemoDesign.md](Plans/SaturnDemoDesign.md) |
+| 描画旧資産の移行・削除Gate | [Plans/RenderingRegressionMigration.md](Plans/RenderingRegressionMigration.md) |
 | 論理数値の式入力 | [論理数値の式入力と共通Math.md](%E8%AB%96%E7%90%86%E6%95%B0%E5%80%A4%E3%81%AE%E5%BC%8F%E5%85%A5%E5%8A%9B%E3%81%A8%E5%85%B1%E9%80%9AMath.md) |
 | Planet Surface | [ExternalData/PlanetSurface/IMPLEMENTATION.md](../ExternalData/PlanetSurface/IMPLEMENTATION.md) |
 

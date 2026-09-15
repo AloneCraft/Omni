@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Omni.Localization;
+using Omni.Editor.Manager.Radial;
 
 namespace Omni.Editor.Manager.Hlsl
 {
@@ -17,7 +18,7 @@ namespace Omni.Editor.Manager.Hlsl
     /// </para>
     /// <para>
     /// 通常の <see cref="Materialize"/> は相対includeの絶対化だけを行います。
-    /// LitForwardPass は <see cref="MaterializeRadialLighting"/> を通すことで、
+    /// 対応するForward系passは <see cref="MaterializeRadialLighting"/> を通すことで、
     /// MappedラスタとPhysicalライティングを分離する厳格なrewriteを適用します。
     /// アンカーが一致しない場合は部分的な生成物を返さず失敗します。
     /// </para>
@@ -63,22 +64,34 @@ namespace Omni.Editor.Manager.Hlsl
             foreach (HlslInclude inc in scan.Includes)
             {
                 IncludeKind kind = HlslIncludeResolver.Resolve(inc.RawPath, sourceDir, fs, out string resolved);
-                if (kind != IncludeKind.Relative) continue; // 既に論理パス／組み込み／未解決はそのまま残す
+                string replacement = kind == IncludeKind.Relative ? resolved : null;
+                string logical = kind == IncludeKind.Relative
+                    ? resolved
+                    : (inc.RawPath ?? string.Empty).Replace('\\', '/');
+                if (RadialPipelineProfile.Universal.PassFileForks.TryGetValue(
+                        logical, out string sidecar))
+                {
+                    replacement = sidecar;
+                }
+
+                if (replacement == null ||
+                    string.Equals(replacement, inc.RawPath, StringComparison.Ordinal))
+                    continue;
 
                 int q = source.IndexOf('"', inc.LineStart);
                 if (q < 0 || q >= inc.LineEnd) continue;
                 int q2 = source.IndexOf('"', q + 1);
                 if (q2 < 0 || q2 >= inc.LineEnd) continue;
 
-                edits.Add((q + 1, q2, resolved));
+                edits.Add((q + 1, q2, replacement));
             }
 
             return new MaterializeResult { Text = ApplyEdits(source, edits) };
         }
 
         /// <summary>
-        /// 相対includeの絶対化に加え、LitForwardPassだけはMappedラスタとPhysical
-        /// ライティング空間を分離する構造rewriteを適用します。対象外のファイルは
+        /// 相対includeの絶対化に加え、対応する標準mesh、Particle、SpeedTree、Terrainへ
+        /// MappedラスタとPhysicalライティング空間を分離する構造rewriteを適用します。対象外は
         /// 通常のMaterializeと同じ内容を返します。
         /// </summary>
         internal static MaterializeResult MaterializeRadialLighting(
@@ -89,16 +102,19 @@ namespace Omni.Editor.Manager.Hlsl
                 return materialized;
 
             string normalized = (logicalPath ?? string.Empty).Replace('\\', '/');
-            if (!string.Equals(
+            HlslRewriteRules.RuleResult lighting;
+            if (string.Equals(
                     normalized,
                     "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
                     System.StringComparison.OrdinalIgnoreCase))
             {
-                return HlslRadialDepthRewrite.Apply(materialized.Text, normalized);
+                lighting = HlslRewriteRules.ApplyAllRadialLightingSpaceRules(
+                    materialized.Text);
             }
-
-            HlslRewriteRules.RuleResult lighting =
-                HlslRewriteRules.ApplyAllRadialLightingSpaceRules(materialized.Text);
+            else
+            {
+                lighting = HlslForwardFamilyRewrite.Apply(normalized, materialized.Text);
+            }
             if (lighting.Failed)
             {
                 return new MaterializeResult
@@ -110,7 +126,46 @@ namespace Omni.Editor.Manager.Hlsl
                 };
             }
 
-            return HlslRadialDepthRewrite.Apply(lighting.Text, normalized);
+            HlslRewriteRules.RuleResult particle =
+                HlslParticleFamilyRewrite.Apply(normalized, lighting.Text);
+            if (particle.Failed)
+            {
+                return new MaterializeResult
+                {
+                    Failed = true,
+                    FailureReason = OmniL10n.Tr(
+                        "Could not apply the Particle Radial contract to {0}: {1}",
+                        logicalPath, particle.FailureReason),
+                };
+            }
+
+            HlslRewriteRules.RuleResult speedTree =
+                HlslSpeedTreeFamilyRewrite.Apply(normalized, particle.Text);
+            if (speedTree.Failed)
+            {
+                return new MaterializeResult
+                {
+                    Failed = true,
+                    FailureReason = OmniL10n.Tr(
+                        "Could not apply the SpeedTree Radial contract to {0}: {1}",
+                        logicalPath, speedTree.FailureReason),
+                };
+            }
+
+            HlslRewriteRules.RuleResult terrain =
+                HlslTerrainFamilyRewrite.Apply(normalized, speedTree.Text);
+            if (terrain.Failed)
+            {
+                return new MaterializeResult
+                {
+                    Failed = true,
+                    FailureReason = OmniL10n.Tr(
+                        "Could not apply the Terrain Radial contract to {0}: {1}",
+                        logicalPath, terrain.FailureReason),
+                };
+            }
+
+            return HlslRadialDepthRewrite.Apply(terrain.Text, normalized);
         }
         /// <summary>
         /// 生成先の論理パスを、元の論理パスから決定的に導出します。同じ入力からは常に

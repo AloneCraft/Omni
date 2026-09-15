@@ -6,13 +6,14 @@ namespace Omni.Converter
     /// <summary>外部化VFX presentation shaderへRadial描画フックを冪等注入します。</summary>
     public static class RadialVfxShaderPatcher
     {
-        public const int SchemaVersion = 2;
-        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 2";
+        public const int SchemaVersion = 3;
+        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 3";
         public const string SentinelProperty = "_OmniRadialVfxPatched";
         public const string InjectInclude =
             "#include \"Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl\"";
 
         private const string LegacySchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 1";
+        private const string PreviousSchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 2";
         private const string PropertyBlock =
             "        [HideInInspector] _OmniRadialVfxPatched(\"_OmniRadialVfxPatched\", Float) = 1\n" +
             "        [HideInInspector] _RadialGlobal_UseRadialTransform(\"_RadialGlobal_UseRadialTransform\", Float) = -1\n" +
@@ -95,6 +96,8 @@ namespace Omni.Converter
         {
             return source.Replace(LegacySchemaMarker + "\r\n", string.Empty)
                 .Replace(LegacySchemaMarker + "\n", string.Empty)
+                .Replace(PreviousSchemaMarker + "\r\n", string.Empty)
+                .Replace(PreviousSchemaMarker + "\n", string.Empty)
                 .Replace(InjectInclude + "\r\n", string.Empty)
                 .Replace(InjectInclude + "\n", string.Empty);
         }

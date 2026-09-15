@@ -93,6 +93,39 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void InlineUrpLitWithoutRadialLightingRewrite_IsRejected()
+        {
+            const string path = "Assets/Tests/InlineUrpLit.shader";
+            const string source = @"Shader ""Tests/InlineUrpLit""
+{
+    SubShader
+    {
+        Tags { ""RenderPipeline"" = ""UniversalPipeline"" }
+        Pass
+        {
+            Tags { ""LightMode"" = ""UniversalForward"" }
+            HLSLPROGRAM
+            #include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
+            #include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl""
+            half4 frag(InputData inputData, SurfaceData surfaceData) : SV_Target
+            {
+                return UniversalFragmentPBR(inputData, surfaceData);
+            }
+            ENDHLSL
+        }
+    }
+}";
+
+            OmniShaderPatcher.PatchResult patched =
+                OmniShaderGenerator.PatchText(source, path);
+
+            Assert.IsFalse(OmniShaderPipelineValidator.TryValidateText(
+                source, path, patched, out string error));
+            StringAssert.Contains("Custom inline URP Lit Shader", error);
+            StringAssert.Contains(path, error);
+        }
+
+        [Test]
         public void BatchContainingBrp_IsRejectedBeforeGeneration()
         {
             var sources = new List<OmniShaderPipelineValidator.SourceText>

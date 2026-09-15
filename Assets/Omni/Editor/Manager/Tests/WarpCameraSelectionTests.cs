@@ -307,17 +307,21 @@ namespace Omni.Editor.Manager.Tests
             {
                 RadialCamera first = RadialGlobalEditorAnchor.Update(
                     firstOwner, new Vector3(1f, 2f, 3f), 0.1f,
+                    firstSource.EffectiveNearClip,
                     RadialSettings.FromDriver(firstSource));
                 RadialCamera second = RadialGlobalEditorAnchor.Update(
                     secondOwner, new Vector3(4f, 5f, 6f), 0.2f,
+                    secondSource.EffectiveNearClip,
                     RadialSettings.FromDriver(secondSource));
 
                 Assert.That(first, Is.Not.SameAs(second));
                 Assert.That(RadialGlobalEditorAnchor.Get(firstOwner), Is.SameAs(first));
                 Assert.That(RadialGlobalEditorAnchor.Get(secondOwner), Is.SameAs(second));
                 Assert.That(first.mode, Is.EqualTo(firstSource.mode));
+                Assert.That(first.EffectiveNearClip, Is.EqualTo(firstSource.EffectiveNearClip));
                 Assert.That(first.transform.position, Is.EqualTo(new Vector3(1f, 2f, 3f)));
                 Assert.That(second.mode, Is.EqualTo(secondSource.mode));
+                Assert.That(second.EffectiveNearClip, Is.EqualTo(secondSource.EffectiveNearClip));
                 Assert.That(second.transform.position, Is.EqualTo(new Vector3(4f, 5f, 6f)));
             }
             finally

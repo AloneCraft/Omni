@@ -324,7 +324,7 @@ namespace Omni.Editor.Manager.Hlsl
             // 欠落を検出し、どのアンカーがURP更新で変わったかをFail Closedで返します。
             if (src.IndexOf("omniPositionWSTrue", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("omniLogicalViewDirectionWS", StringComparison.Ordinal) >= 0 &&
-                src.IndexOf("ScaleSpaceRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("inputData.positionWS = omniFragmentPositionWSTrue;", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS);", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0),", StringComparison.Ordinal) >= 0 &&
@@ -367,7 +367,7 @@ namespace Omni.Editor.Manager.Hlsl
                     "    inputData.positionWS = input.positionWS;\n" +
                     "#endif",
                     "    float3 omniFragmentPositionWSTrue =\n" +
-                    "        ScaleSpaceRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);\n" +
+                    "        OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);\n" +
                     "    inputData.positionWS = omniFragmentPositionWSTrue;",
                     "InitializeInputData per-fragment physical position",
                     out count))
