@@ -398,9 +398,10 @@ namespace Omni.Editor.SceneViewNavigation
                 return OmniNavigationPanPolicy.LogOrthographic;
             }
 
-            return viewState.IsSelfCenteredRadialSceneViewActive
-                ? OmniNavigationPanPolicy.SelfCenteredLogical
-                : OmniNavigationPanPolicy.UnityNative;
+            // Navigator表示中のMMBは標準表示でもLogical正本を直接動かします。
+            // 表面までの奥行きから画面1:1の移動量を解き、Unityのpivot距離へ
+            // 暗黙に置き換わることを防ぎます。
+            return OmniNavigationPanPolicy.SelfCenteredLogical;
         }
 
         /// <summary>
@@ -500,8 +501,14 @@ namespace Omni.Editor.SceneViewNavigation
             OmniNavigationGestureKind kind)
         {
             OmniNavigationAnchor anchor;
+            OmniPointerSurfaceStatus panSurfaceStatus = OmniPointerSurfaceStatus.Miss;
             bool anchorResolved = kind == OmniNavigationGestureKind.Pan
-                ? OmniNavigationAnchorResolver.TryResolvePan(sceneView, viewState, out anchor)
+                ? OmniNavigationAnchorResolver.TryResolvePan(
+                    sceneView,
+                    viewState,
+                    current.mousePosition,
+                    out anchor,
+                    out panSurfaceStatus)
                 : OmniNavigationAnchorResolver.TryResolve(
                     sceneView, viewState, current.mousePosition, out anchor);
             if (!anchorResolved ||
@@ -509,8 +516,16 @@ namespace Omni.Editor.SceneViewNavigation
                     sceneView, out Omni.Logical.Position3 startEye))
             {
                 ReportFailure(
-                    sceneView, state, "anchor-resolution",
-                    OmniL10n.Tr("Could not resolve the anchor or logical camera position."),
+                    sceneView,
+                    state,
+                    kind == OmniNavigationGestureKind.Pan &&
+                    panSurfaceStatus == OmniPointerSurfaceStatus.Unavailable
+                        ? "pointer-surface-unavailable"
+                        : "anchor-resolution",
+                    kind == OmniNavigationGestureKind.Pan &&
+                    panSurfaceStatus == OmniPointerSurfaceStatus.Unavailable
+                        ? OmniL10n.Tr("Pointer surface picking is unavailable for this frame.")
+                        : OmniL10n.Tr("Could not resolve the anchor or logical camera position."),
                     OmniL10n.Tr("Return the projection to a valid position and try again."));
                 return false;
             }
@@ -596,6 +611,10 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             state.Gesture = gesture;
+            if (kind == OmniNavigationGestureKind.Pan)
+            {
+                OmniSceneHover.Pin(sceneView, anchor.Target);
+            }
             GUIUtility.hotControl = gesture.ControlId;
             if (UsesRelativePointerCapture(kind))
             {
@@ -649,8 +668,12 @@ namespace Omni.Editor.SceneViewNavigation
             Vector2 guiPosition,
             out Ray ray)
         {
+            // Event.mousePosition は GUI ポイント、Camera.pixelWidth/Height は描画ピクセルです。
+            // ジェスチャー開始時の倍率で統一し、表示倍率が 1 以外でも表面点と
+            // カーソルの描画ピクセル移動量を一致させます。
+            Vector2 pixelPosition = guiPosition * gesture.StartPixelsPerPoint;
             return OmniNavigationMath.TryCreatePanRay(
-                guiPosition,
+                pixelPosition,
                 gesture.PixelWidth,
                 gesture.PixelHeight,
                 gesture.StartPanCameraPosition,
@@ -2337,6 +2360,10 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             state.Gesture = null;
+            if (gesture != null && gesture.Kind == OmniNavigationGestureKind.Pan)
+            {
+                OmniSceneHover.Unpin(sceneView);
+            }
             RepaintSceneView(sceneView);
         }
 
@@ -2350,6 +2377,10 @@ namespace Omni.Editor.SceneViewNavigation
             Gesture gesture = state.Gesture;
             ReleaseHotControl(gesture);
             state.Gesture = null;
+            if (gesture.Kind == OmniNavigationGestureKind.Pan)
+            {
+                OmniSceneHover.Unpin(sceneView);
+            }
             state.Diagnostic = OmniL10n.Tr("Navigator: {0}", reason);
             RepaintSceneView(sceneView);
         }

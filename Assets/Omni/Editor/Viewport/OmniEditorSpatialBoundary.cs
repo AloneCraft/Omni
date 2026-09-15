@@ -5,6 +5,7 @@ using Omni.Core;
 using Omni.Diagnostics;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.Overlay;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using Omni.Editor.SceneViewRadial;
 using Omni;
@@ -854,6 +855,7 @@ namespace Omni.Editor.Viewport
 
             // グリッドの後に呼びます。どちらもGUI座標へ落として描くのでZテストが効かず、
             // 描いた順がそのまま前後関係になります。選択輪郭は常に上でなければ意味がありません。
+            OmniSceneHover.RefreshIfNeeded(sceneView, state);
             try
             {
                 OmniSelectionOutline.Draw(sceneView, state);
@@ -862,6 +864,19 @@ namespace Omni.Editor.Viewport
             {
                 // 選択輪郭は補助描画です。壊れたMeshデータが1件あっても、後段の
                 // 高密度簡略化経路とInspector更新を止めないよう切り離します。
+                Debug.LogException(exception);
+            }
+
+            // ホバー輪郭を選択輪郭の後へ描き、同じ対象が選択中でもシアンを優先します。
+            try
+            {
+                if (OmniSceneHover.TryGetTarget(sceneView, out GameObject hoverTarget))
+                {
+                    OmniSelectionOutline.DrawHover(sceneView, state, hoverTarget);
+                }
+            }
+            catch (Exception exception)
+            {
                 Debug.LogException(exception);
             }
 

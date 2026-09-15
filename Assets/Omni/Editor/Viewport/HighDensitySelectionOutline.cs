@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Omni.Core;
 using Omni.Editor.Overlay;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Unity.Mathematics;
@@ -111,12 +112,19 @@ namespace Omni.Editor.Viewport
             Color color = OmniSelectionOutline.ResolveOutlineColor(SceneView.selectedOutlineColor);
             int budget = MaxVerticesPerFrame;
             int segmentCount = 0;
+            OmniSceneHover.TryGetTarget(sceneView, out GameObject hoverTarget);
 
             Handles.BeginGUI();
             try
             {
                 for (int i = 0; i < filters.Count && budget > 0; i++)
                 {
+                    if (hoverTarget != null && filters[i] != null &&
+                        filters[i].gameObject == hoverTarget)
+                    {
+                        continue;
+                    }
+
                     segmentCount += DrawTarget(
                         sceneView, guiRect, filters[i], cameraPosition, curve, radial,
                         in context,

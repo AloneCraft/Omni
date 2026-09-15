@@ -230,6 +230,59 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void PerspectivePan_SameGuiDeltaScalesLogicalMotionWithSurfaceDepth()
+        {
+            const float viewportWidth = 1600f;
+            const float viewportHeight = 900f;
+            Matrix4x4 projection = Matrix4x4.Perspective(
+                60f, viewportWidth / viewportHeight, 0.3f, 100000f);
+            Vector2 desiredGui = new(900f, 450f);
+            double[] depths = { 10d, 100d, 1000d };
+            double[] horizontalMotion = new double[depths.Length];
+
+            for (int index = 0; index < depths.Length; index++)
+            {
+                Assert.That(
+                    Omni.Logical.Scalar.TryFromDouble(
+                        depths[index], out Omni.Logical.Scalar depth),
+                    Is.True);
+                Omni.Logical.Position3 anchor = new(
+                    new Omni.Logical.Vector3(
+                        Omni.Logical.Scalar.Zero,
+                        Omni.Logical.Scalar.Zero,
+                        depth));
+                Assert.That(
+                    OmniNavigationMath.TryResolveSelfCenteredRadialPerspectivePanDestination(
+                        Omni.Logical.Position3.Zero,
+                        anchor,
+                        Vector3.right,
+                        Vector3.up,
+                        Vector3.forward,
+                        projection,
+                        desiredGui,
+                        viewportWidth,
+                        viewportHeight,
+                        out Omni.Logical.Position3 destinationEye),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(
+                        destinationEye,
+                        Omni.Logical.Position3.Zero,
+                        out Omni.Logical.Vector3 eyeDelta),
+                    Is.True);
+                Assert.That(eyeDelta.X.TryToDouble(out horizontalMotion[index]), Is.True);
+                horizontalMotion[index] = System.Math.Abs(horizontalMotion[index]);
+            }
+
+            Assert.That(
+                horizontalMotion[1] / horizontalMotion[0],
+                Is.EqualTo(10d).Within(1e-6d));
+            Assert.That(
+                horizontalMotion[2] / horizontalMotion[1],
+                Is.EqualTo(10d).Within(1e-6d));
+        }
+
+        [Test]
         public void ResolvePanPointerDelta_OutsideViewportRemainsAbsoluteUntilWrap()
         {
             var state = new OmniPointerDeltaState(new Vector2(100f, 100f));
@@ -288,7 +341,7 @@ namespace Omni.Editor.Manager.Tests
                 state.WarpCameraOverride = null;
                 Assert.That(
                     OmniSceneNavigationGestureRouter.ResolvePanPolicy(view, state),
-                    Is.EqualTo(OmniNavigationPanPolicy.UnityNative));
+                    Is.EqualTo(OmniNavigationPanPolicy.SelfCenteredLogical));
             }
             finally
             {
@@ -1625,6 +1678,92 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(result, Is.EqualTo(new Vector2(-3f, 5f)));
             }
 
+        }
+
+        [Test]
+        public void PointerSurfaceIntersection_ReturnsExactTrianglePoint()
+        {
+            Vector3[] local =
+            {
+                new(-2f, -1f, 10f),
+                new(2f, -1f, 10f),
+                new(0f, 3f, 10f),
+            };
+            var mapped = new List<Unity.Mathematics.float3>
+            {
+                local[0],
+                local[1],
+                local[2],
+            };
+            var valid = new List<bool> { true, true, true };
+
+            Assert.That(
+                OmniPointerSurfaceResolver.TryIntersectMappedMesh(
+                    new Ray(Vector3.zero, Vector3.forward),
+                    local,
+                    new[] { 0, 1, 2 },
+                    mapped,
+                    valid,
+                    out Vector3 localSurface,
+                    out Vector3 mappedSurface),
+                Is.True);
+            Assert.That(localSurface, Is.EqualTo(new Vector3(0f, 0f, 10f)));
+            Assert.That(mappedSurface, Is.EqualTo(new Vector3(0f, 0f, 10f)));
+        }
+
+        [Test]
+        public void PointerSurfaceIntersection_LogOrthographicUsesProjectedTriangle()
+        {
+            Assert.That(
+                OmniPointerSurfaceResolver.TryGetScreenBarycentric(
+                    new Vector2(25f, 25f),
+                    new Vector2(0f, 0f),
+                    new Vector2(100f, 0f),
+                    new Vector2(0f, 100f),
+                    out float wa,
+                    out float wb,
+                    out float wc),
+                Is.True);
+            Assert.That(wa, Is.EqualTo(0.5f).Within(1e-6f));
+            Assert.That(wb, Is.EqualTo(0.25f).Within(1e-6f));
+            Assert.That(wc, Is.EqualTo(0.25f).Within(1e-6f));
+            Assert.That(
+                OmniPointerSurfaceResolver.TryGetScreenBarycentric(
+                    new Vector2(101f, 101f),
+                    new Vector2(0f, 0f),
+                    new Vector2(100f, 0f),
+                    new Vector2(0f, 100f),
+                    out _,
+                    out _,
+                    out _),
+                Is.False);
+        }
+
+        [Test]
+        public void PointerSurfaceIntersection_UsesNearestOverlappingTriangle()
+        {
+            Vector3[] local =
+            {
+                new(-1f, -1f, 20f), new(1f, -1f, 20f), new(0f, 1f, 20f),
+                new(-1f, -1f, 5f), new(1f, -1f, 5f), new(0f, 1f, 5f),
+            };
+            var mapped = new List<Unity.Mathematics.float3>();
+            for (int i = 0; i < local.Length; i++)
+            {
+                mapped.Add(local[i]);
+            }
+
+            Assert.That(
+                OmniPointerSurfaceResolver.TryIntersectMappedMesh(
+                    new Ray(Vector3.zero, Vector3.forward),
+                    local,
+                    new[] { 0, 1, 2, 3, 4, 5 },
+                    mapped,
+                    new[] { true, true, true, true, true, true },
+                    out Vector3 localSurface,
+                    out _),
+                Is.True);
+            Assert.That(localSurface.z, Is.EqualTo(5f).Within(1e-5f));
         }
 
         private static Omni.Logical.Scalar Parse(string text)

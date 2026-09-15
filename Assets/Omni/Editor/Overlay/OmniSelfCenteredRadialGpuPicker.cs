@@ -45,6 +45,20 @@ namespace Omni.Editor.Overlay
             Unity,
         }
 
+        private enum CandidateRejection
+        {
+            None,
+            Disabled,
+            SceneHidden,
+            PickingDisabled,
+            Inactive,
+            LayerMask,
+            AuthoringContract,
+            MeshOrMaterial,
+            RenderPose,
+            PickingPass,
+        }
+
         /// <summary>GPU Pickerの結果と、同一MouseUp内での失敗段階を保持します。</summary>
         internal readonly struct PickResult
         {
@@ -118,6 +132,9 @@ namespace Omni.Editor.Overlay
         private static readonly List<Renderer> s_AuthoringCandidates = new();
         private static readonly HashSet<int> s_HitIds = new();
 
+        internal static string LastCandidateDiagnostic { get; private set; } =
+            "not evaluated";
+
         // Scene Viewごとに小さなIDバッファを保持し、ビューを切り替えても再生成しません。
         private sealed class PickerResources
         {
@@ -129,7 +146,21 @@ namespace Omni.Editor.Overlay
             public int Height;
         }
 
+        /// <summary>
+        /// ホバー輪郭用の全画面IDマスクです。クリック用7x7資源と分離し、
+        /// ポインター判定と輪郭更新が交互に走ってもRenderTextureを作り直しません。
+        /// </summary>
+        private sealed class HoverMaskResources
+        {
+            public MaterialPropertyBlock Block;
+            public CommandBuffer Command;
+            public RenderTexture Target;
+            public int Width;
+            public int Height;
+        }
+
         private static readonly Dictionary<EntityId, PickerResources> s_Resources = new();
+        private static readonly Dictionary<EntityId, HoverMaskResources> s_HoverMaskResources = new();
         private static MaterialPropertyBlock s_Block;
         private static CommandBuffer s_Command;
         private static RenderTexture s_Target;
@@ -300,7 +331,8 @@ namespace Omni.Editor.Overlay
         /// </remarks>
         internal static PickResult TryPickUnityDetailed(
             SceneView sceneView,
-            Vector2 guiPosition)
+            Vector2 guiPosition,
+            int samplePixelIndex = -1)
         {
             if (!float.IsFinite(guiPosition.x) || !float.IsFinite(guiPosition.y))
             {
@@ -326,7 +358,176 @@ namespace Omni.Editor.Overlay
             return RenderAndRead(
                 sceneView.GetEntityId(), camera, in context, in snapshot, region,
                 guiPosition, ClickPickSize, ClickPickSize, true,
-                ProjectionContract.Unity);
+                ProjectionContract.Unity,
+                excluded: null,
+                samplePixelIndex);
+        }
+
+        /// <summary>
+        /// Pointer Pickingと同じ候補、投影、深度契約で全画面IDマスクをGPUへ描きます。
+        /// CPU読戻しは行わず、対象ID色とRenderTextureを輪郭合成へ返します。
+        /// </summary>
+        internal static bool TryRenderHoverMask(
+            SceneView sceneView,
+            in Omni.Logical.SceneViewRenderContext context,
+            bool radial,
+            GameObject target,
+            out RenderTexture mask,
+            out Color targetId)
+        {
+            mask = null;
+            targetId = Color.clear;
+            Camera camera = sceneView == null ? null : sceneView.camera;
+            if (camera == null || target == null ||
+                camera.pixelWidth <= 0 || camera.pixelHeight <= 0)
+            {
+                return false;
+            }
+
+            Omni.Rendering.Radial.ViewSnapshot snapshot = default;
+            ProjectionContract projectionContract = radial
+                ? ProjectionContract.Radial
+                : ProjectionContract.Unity;
+            if (radial)
+            {
+                if (!TryPrepare(sceneView, out snapshot, out _))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                RadialGlobalRenderSystem.EnsureTargetsCollected();
+            }
+
+            CollectAuthoringPickCandidates(s_AuthoringCandidates);
+            if (s_AuthoringCandidates.Count == 0 ||
+                !EnsureHoverMaskResources(
+                    sceneView.GetEntityId(), camera.pixelWidth, camera.pixelHeight,
+                    out HoverMaskResources resources))
+            {
+                return false;
+            }
+
+            RenderTexture previous = RenderTexture.active;
+            try
+            {
+                CommandBuffer command = resources.Command;
+                MaterialPropertyBlock block = resources.Block;
+                command.Clear();
+                command.SetRenderTarget(resources.Target);
+                ResolveDepthConventionForTesting(
+                    SystemInfo.usesReversedZBuffer,
+                    out CompareFunction depthTest,
+                    out float clearDepth);
+                for (int materialIndex = 0;
+                     materialIndex < s_BrgPickingMaterials.Length;
+                     materialIndex++)
+                {
+                    s_BrgPickingMaterials[materialIndex]
+                        .SetInt(PickerZTestId, (int)depthTest);
+                }
+
+                command.ClearRenderTarget(true, true, Color.clear, clearDepth);
+                Matrix4x4 pickerView = radial
+                    ? Matrix4x4.identity
+                    : camera.worldToCameraMatrix;
+                command.SetViewProjectionMatrices(pickerView, camera.projectionMatrix);
+
+                int objectIndex = 0;
+                int targetIndex = 0;
+                IReadOnlyList<Renderer> renderers = s_AuthoringCandidates;
+                for (int rendererIndex = 0; rendererIndex < renderers.Count; rendererIndex++)
+                {
+                    Renderer renderer = renderers[rendererIndex];
+                    if (!CanDraw(
+                            renderer,
+                            camera,
+                            in context,
+                            in snapshot,
+                            projectionContract,
+                            out Omni.Rendering.Radial.DrawTransform radialTransform,
+                            out _))
+                    {
+                        continue;
+                    }
+
+                    objectIndex++;
+                    if (renderer.gameObject == target)
+                    {
+                        targetIndex = objectIndex;
+                    }
+
+                    block.Clear();
+                    Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(
+                        camera.projectionMatrix, true);
+                    block.SetMatrix("_OmniPickerProjection", gpuProjection);
+                    block.SetMatrix(
+                        "_OmniPickerViewProjection",
+                        gpuProjection * camera.worldToCameraMatrix);
+                    Matrix4x4 objectMatrix;
+                    if (radial)
+                    {
+                        WriteGpuFrame(block, in snapshot.GpuFrame);
+                        WriteRadialTransform(
+                            block,
+                            in radialTransform,
+                            RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer));
+                        objectMatrix = Matrix4x4.identity;
+                    }
+                    else
+                    {
+                        block.SetFloat(UseRadialTransformId, 0.0f);
+                        block.SetFloat(UseRigidAnchorId, 0.0f);
+                        block.SetFloat(LabelVisibleId, 1.0f);
+                        objectMatrix = renderer.localToWorldMatrix;
+                    }
+
+                    Color encoded = EncodeSelectionId(objectIndex);
+                    Vector4 encodedVector = new(
+                        encoded.r, encoded.g, encoded.b, encoded.a);
+                    block.SetVector(SelectionId, encodedVector);
+                    command.SetGlobalVector(SelectionId, encodedVector);
+
+                    Mesh mesh = ResolveMesh(renderer);
+                    Material[] materials = renderer.sharedMaterials;
+                    int subMeshCount = Mathf.Min(
+                        mesh.subMeshCount, materials == null ? 0 : materials.Length);
+                    for (int subMesh = 0; subMesh < subMeshCount; subMesh++)
+                    {
+                        Material material = materials[subMesh];
+                        if (material != null && TryResolvePickingPass(
+                                renderer, material,
+                                out Material pickingMaterial, out int pass))
+                        {
+                            command.DrawMesh(
+                                mesh, objectMatrix, pickingMaterial,
+                                subMesh, pass, block);
+                        }
+                    }
+                }
+
+                command.SetGlobalVector(SelectionId, Vector4.zero);
+                command.SetViewProjectionMatrices(
+                    camera.worldToCameraMatrix, camera.projectionMatrix);
+                Graphics.ExecuteCommandBuffer(command);
+                if (targetIndex <= 0)
+                {
+                    return false;
+                }
+
+                mask = resources.Target;
+                targetId = EncodeSelectionId(targetIndex);
+                return mask != null && mask.IsCreated();
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+            }
         }
 
         /// <summary>
@@ -430,6 +631,21 @@ namespace Omni.Editor.Overlay
             using NativeArray<Color32> nativePixels =
                 new(pixels, Allocator.Temp);
             return ResolveNearestSelectionId(nativePixels, width, height, objectCount);
+        }
+
+        /// <summary>選択補助範囲を探索せず、指定した1画素だけからIDを解決します。</summary>
+        internal static int ResolveSelectionIdAtPixelForTesting(
+            Color32[] pixels,
+            int pixelIndex,
+            int objectCount)
+        {
+            if (pixels == null || pixelIndex < 0 || pixelIndex >= pixels.Length)
+            {
+                return 0;
+            }
+
+            int id = DecodeSelectionId(pixels[pixelIndex]);
+            return id > 0 && id <= objectCount ? id : 0;
         }
 
         /// <summary>ID の RGB エンコードをテスト用に返します。</summary>
@@ -659,21 +875,60 @@ namespace Omni.Editor.Overlay
             s_ObjectsById.Add(null);
             CollectAuthoringPickCandidates(s_AuthoringCandidates);
             IReadOnlyList<Renderer> targets = s_AuthoringCandidates;
+            int excludedCount = 0;
+            int disabledRejected = 0;
+            int hiddenRejected = 0;
+            int pickingDisabledRejected = 0;
+            int inactiveRejected = 0;
+            int layerRejected = 0;
+            int authoringRejected = 0;
+            int meshRejected = 0;
+            int poseRejected = 0;
+            int passRejected = 0;
             for (int i = 0; i < targets.Count; i++)
             {
                 Renderer renderer = targets[i];
-                if (renderer != null && excluded != null && excluded.Contains(renderer.gameObject)) continue;
+                if (renderer != null && excluded != null && excluded.Contains(renderer.gameObject))
+                {
+                    excludedCount++;
+                    continue;
+                }
                 if (CanDraw(
                         renderer,
                         camera,
                         in context,
                         in snapshot,
                         projectionContract,
-                        out _))
+                        out _,
+                        out CandidateRejection rejection))
                 {
                     s_ObjectsById.Add(renderer.gameObject);
                 }
+                else
+                {
+                    switch (rejection)
+                    {
+                        case CandidateRejection.Disabled: disabledRejected++; break;
+                        case CandidateRejection.SceneHidden: hiddenRejected++; break;
+                        case CandidateRejection.PickingDisabled: pickingDisabledRejected++; break;
+                        case CandidateRejection.Inactive: inactiveRejected++; break;
+                        case CandidateRejection.LayerMask: layerRejected++; break;
+                        case CandidateRejection.AuthoringContract: authoringRejected++; break;
+                        case CandidateRejection.MeshOrMaterial: meshRejected++; break;
+                        case CandidateRejection.RenderPose: poseRejected++; break;
+                        case CandidateRejection.PickingPass: passRejected++; break;
+                    }
+                }
             }
+
+            LastCandidateDiagnostic =
+                $"total={targets.Count}, accepted={s_ObjectsById.Count - 1}, " +
+                $"excluded={excludedCount}, disabled={disabledRejected}, " +
+                $"hidden={hiddenRejected}, pickingDisabled={pickingDisabledRejected}, " +
+                $"inactive={inactiveRejected}, layer={layerRejected}, " +
+                $"authoring={authoringRejected}, mesh={meshRejected}, " +
+                $"pose={poseRejected}, pass={passRejected}, " +
+                $"contract={projectionContract}";
 
             if (s_ObjectsById.Count <= 1)
             {
@@ -722,7 +977,8 @@ namespace Omni.Editor.Overlay
                     if (!CanDraw(
                             renderer, camera, in context, in snapshot,
                             projectionContract,
-                            out Omni.Rendering.Radial.DrawTransform radialTransform))
+                            out Omni.Rendering.Radial.DrawTransform radialTransform,
+                            out _))
                     {
                         continue;
                     }
@@ -848,15 +1104,36 @@ namespace Omni.Editor.Overlay
             in Omni.Logical.SceneViewRenderContext context,
             in Omni.Rendering.Radial.ViewSnapshot snapshot,
             ProjectionContract projectionContract,
-            out Omni.Rendering.Radial.DrawTransform radialTransform)
+            out Omni.Rendering.Radial.DrawTransform radialTransform,
+            out CandidateRejection rejection)
         {
             radialTransform = default;
-            if (renderer == null || !renderer.enabled ||
-                SceneVisibilityManager.instance.IsHidden(renderer.gameObject) ||
-                SceneVisibilityManager.instance.IsPickingDisabled(renderer.gameObject) ||
-                !renderer.gameObject.activeInHierarchy ||
-                (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0)
+            rejection = CandidateRejection.None;
+            if (renderer == null || !renderer.enabled)
             {
+                rejection = CandidateRejection.Disabled;
+                return false;
+            }
+            if (SceneVisibilityManager.instance.IsHidden(renderer.gameObject) &&
+                !Omni.Logical.LinearReferenceMeshRenderer.IsSceneViewHiddenByOmni(
+                    renderer.gameObject))
+            {
+                rejection = CandidateRejection.SceneHidden;
+                return false;
+            }
+            if (SceneVisibilityManager.instance.IsPickingDisabled(renderer.gameObject))
+            {
+                rejection = CandidateRejection.PickingDisabled;
+                return false;
+            }
+            if (!renderer.gameObject.activeInHierarchy)
+            {
+                rejection = CandidateRejection.Inactive;
+                return false;
+            }
+            if ((camera.cullingMask & (1 << renderer.gameObject.layer)) == 0)
+            {
+                rejection = CandidateRejection.LayerMask;
                 return false;
             }
 
@@ -868,6 +1145,7 @@ namespace Omni.Editor.Overlay
             if (projectionContract == ProjectionContract.Radial &&
                 !IsAuthoringPickCandidate(renderer))
             {
+                rejection = CandidateRejection.AuthoringContract;
                 return false;
             }
 
@@ -875,6 +1153,7 @@ namespace Omni.Editor.Overlay
             Material[] materials = renderer.sharedMaterials;
             if (mesh == null || materials == null || materials.Length == 0)
             {
+                rejection = CandidateRejection.MeshOrMaterial;
                 return false;
             }
 
@@ -884,6 +1163,7 @@ namespace Omni.Editor.Overlay
                  !Omni.Rendering.Radial.DrawTransform.TryCreate(
                      snapshot.WarpCenter, in pose, out radialTransform)))
             {
+                rejection = CandidateRejection.RenderPose;
                 return false;
             }
 
@@ -897,6 +1177,7 @@ namespace Omni.Editor.Overlay
                 }
             }
 
+            rejection = CandidateRejection.PickingPass;
             return false;
         }
 
@@ -1200,6 +1481,67 @@ namespace Omni.Editor.Overlay
             return true;
         }
 
+        private static bool EnsureHoverMaskResources(
+            EntityId viewId,
+            int width,
+            int height,
+            out HoverMaskResources resources)
+        {
+            resources = null;
+            if (!EnsureBrgPickingMaterial())
+            {
+                return false;
+            }
+
+            if (s_HoverMaskResources.TryGetValue(viewId, out HoverMaskResources existing) &&
+                existing.Target != null && existing.Command != null && existing.Block != null &&
+                existing.Width == width && existing.Height == height &&
+                existing.Target.IsCreated())
+            {
+                resources = existing;
+                return true;
+            }
+
+            if (existing != null)
+            {
+                ReleaseHoverMaskResources(existing);
+                s_HoverMaskResources.Remove(viewId);
+            }
+
+            resources = new HoverMaskResources
+            {
+                Width = width,
+                Height = height,
+                Block = new MaterialPropertyBlock(),
+                Command = new CommandBuffer { name = "Omni Hover ID Mask" },
+            };
+            try
+            {
+                resources.Target = new RenderTexture(
+                    width,
+                    height,
+                    24,
+                    RenderTextureFormat.ARGB32,
+                    RenderTextureReadWrite.Linear)
+                {
+                    name = "Omni Hover ID Mask",
+                    hideFlags = HideFlags.HideAndDontSave,
+                    filterMode = FilterMode.Point,
+                    antiAliasing = 1,
+                };
+                resources.Target.Create();
+            }
+            catch
+            {
+                ReleaseHoverMaskResources(resources);
+                resources = null;
+                return false;
+            }
+
+            s_HoverMaskResources[viewId] = resources;
+            return true;
+        }
+
         private static bool EnsureBrgPickingMaterial()
         {
             if (s_BrgPickingMaterials[0] != null &&
@@ -1274,6 +1616,11 @@ namespace Omni.Editor.Overlay
             }
 
             s_Resources.Clear();
+            foreach (HoverMaskResources resources in s_HoverMaskResources.Values)
+            {
+                ReleaseHoverMaskResources(resources);
+            }
+            s_HoverMaskResources.Clear();
             s_Block = null;
             s_Command = null;
             s_Target = null;
@@ -1287,6 +1634,33 @@ namespace Omni.Editor.Overlay
             s_ObjectsById.Clear();
             s_AuthoringCandidates.Clear();
             s_HitIds.Clear();
+        }
+
+        private static void ReleaseHoverMaskResources(HoverMaskResources resources)
+        {
+            if (resources == null)
+            {
+                return;
+            }
+
+            resources.Command?.Release();
+            if (resources.Target != null)
+            {
+                resources.Target.Release();
+                UnityEngine.Object.DestroyImmediate(resources.Target);
+            }
+        }
+
+        internal static void ReleaseHoverMask(EntityId viewId)
+        {
+            if (!s_HoverMaskResources.TryGetValue(
+                    viewId, out HoverMaskResources resources))
+            {
+                return;
+            }
+
+            ReleaseHoverMaskResources(resources);
+            s_HoverMaskResources.Remove(viewId);
         }
 
         private static void ReleasePickerResources(PickerResources resources)
