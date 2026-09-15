@@ -14,6 +14,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -27,7 +28,7 @@ namespace Omni.Editor.Manager.Tests
         public IEnumerator Demo_OrthographicPansAndLooksOutsideViewport() => VerifyDemo(true, false);
 
         [UnityTest]
-        public IEnumerator Demo_OrthographicPanSynchronizesSelectionAndSuppressesAltMiddle() =>
+        public IEnumerator Demo_OrthographicPanSynchronizesSurfaceAndSuppressesAltMiddle() =>
             VerifyDemo(true, true);
 
         [UnityTest]
@@ -235,7 +236,15 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [UnityTest]
-        public IEnumerator Demo_SelfCenteredRadialPerspectivePanSynchronizes512mSelection()
+        public IEnumerator Demo_SelfCenteredRadialPerspectivePanSynchronizes512mSurface() =>
+            VerifySelfCenteredRadialPerspectivePan(false);
+
+        [UnityTest]
+        public IEnumerator Demo_ExternalPointerHoverAndSurfacePanSynchronize512mSurface() =>
+            VerifySelfCenteredRadialPerspectivePan(true);
+
+        private IEnumerator VerifySelfCenteredRadialPerspectivePan(
+            bool verifyExternalInput)
         {
             SceneView view = SceneView.lastActiveSceneView;
             Assert.That(view, Is.Not.Null);
@@ -339,15 +348,38 @@ namespace Omni.Editor.Manager.Tests
                     yield return null;
                 }
 
-                Assert.That(
-                    OmniNavigationAnchorResolver.TryResolvePan(view, state, out targetAnchor),
-                    Is.True);
                 float pixelsPerPoint = Mathf.Max(0.0001f, EditorGUIUtility.pixelsPerPoint);
                 Vector2 viewportCenter =
                     new Vector2(view.camera.pixelWidth, view.camera.pixelHeight) * 0.5f;
+                Vector2 pointerGui = viewportCenter / pixelsPerPoint;
+                Assert.That(
+                    OmniPointerSurfaceResolver.TryResolveSurfaceAnchor(
+                        view, state, pointerGui, out OmniNavigationAnchor surfaceAnchor),
+                    Is.EqualTo(OmniPointerSurfaceStatus.Hit));
+                Assert.That(surfaceAnchor.Target, Is.SameAs(target));
+                targetAnchor = surfaceAnchor;
                 Assert.That(
                     Vector2.Distance(targetAnchor.GuiPosition, viewportCenter),
                     Is.LessThanOrEqualTo(1f));
+
+                Object[] selectionConditions =
+                {
+                    null,
+                    target.transform.parent.gameObject,
+                    target,
+                };
+                for (int selectionIndex = 0;
+                     selectionIndex < selectionConditions.Length;
+                     selectionIndex++)
+                {
+                    Selection.activeObject = selectionConditions[selectionIndex];
+                    Assert.That(
+                        OmniPointerSurfaceResolver.TryResolveSurfaceAnchor(
+                            view, state, pointerGui, out OmniNavigationAnchor conditionAnchor),
+                        Is.EqualTo(OmniPointerSurfaceStatus.Hit));
+                    Assert.That(conditionAnchor.Target, Is.SameAs(target));
+                    Assert.That(conditionAnchor.Position, Is.EqualTo(targetAnchor.Position));
+                }
 
                 Transform unityTransform = target.transform;
                 Transform originalParent = unityTransform.parent;
@@ -371,11 +403,14 @@ namespace Omni.Editor.Manager.Tests
                 yield return VerifySelfCenteredRadialPerspectivePanPath(
                     view, state, targetAnchor.Position, -edgeDelta, topRotation);
 
-                Vector2 externalDelta = new Vector2(120f, -72f);
-                yield return VerifyExternalMiddlePanPath(
-                    view, state, targetAnchor.Position, externalDelta);
-                yield return VerifyExternalMiddlePanPath(
-                    view, state, targetAnchor.Position, -externalDelta);
+                if (verifyExternalInput)
+                {
+                    Vector2 externalDelta = new Vector2(120f, -72f);
+                    yield return VerifyExternalMiddlePanPath(
+                        view, state, target, targetAnchor.Position, externalDelta);
+                    yield return VerifyExternalMiddlePanPath(
+                        view, state, target, targetAnchor.Position, -externalDelta);
+                }
                 yield return VerifySelfCenteredRadialPerspectivePanPath(
                     view, state, targetAnchor.Position, -edgeDelta, topRotation);
 
@@ -393,16 +428,17 @@ namespace Omni.Editor.Manager.Tests
                         out _),
                     Is.True);
                 Vector2 disabledMouse = disabledAnchorGui / pixelsPerPoint;
-                Send(view, EventType.MouseDown, 2, disabledMouse, Vector2.zero, alt: true);
+                SendCameraCanvasEvent(
+                    view, EventType.MouseDown, 2, disabledMouse, Vector2.zero, alt: true);
                 Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view), Is.False);
-                Send(
+                SendCameraCanvasEvent(
                     view,
                     EventType.MouseDrag,
                     2,
                     disabledMouse + new Vector2(80f, 45f),
                     new Vector2(160f, 90f),
                     alt: false);
-                Send(
+                SendCameraCanvasEvent(
                     view,
                     EventType.MouseUp,
                     2,
@@ -1108,6 +1144,11 @@ namespace Omni.Editor.Manager.Tests
                     : "Assets/Scenes/LogDepthVerification/LogDepthVerification.unity");
             var view=SceneView.lastActiveSceneView;
             Assert.That(view,Is.Not.Null);
+            for (int sceneOpenFrame = 0; sceneOpenFrame < 3; sceneOpenFrame++)
+            {
+                view.Repaint();
+                yield return null;
+            }
             var previousBackend = RadialBatchRendererRegistry.Mode;
             Tool previousTool=Tools.current;
             Quaternion previousRotation=view.rotation;Vector3 previousPivot=view.pivot;
@@ -1152,6 +1193,8 @@ namespace Omni.Editor.Manager.Tests
                         navigationEye,
                         navigationRotation),
                     Is.True);
+                OmniInvariantMonitor.NotifyCameraDiscontinuity(
+                    view, "LogDepth verification fixture camera placement");
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view,true);
                 for(int i=0;i<5;i++){view.Repaint();yield return null;}
                 Assert.That(view.camera.orthographic, Is.EqualTo(orthographic));
@@ -1162,7 +1205,11 @@ namespace Omni.Editor.Manager.Tests
                 if (!orthographic)
                 {
                 var pick=OmniSelfCenteredRadialGpuPicker.TryPickDetailed(view,in context,point);
-                Assert.That(pick.Status,Is.EqualTo(OmniSelfCenteredRadialGpuPicker.PickStatus.Hit),pick.FailureStage.ToString());
+                Assert.That(
+                    pick.Status,
+                    Is.EqualTo(OmniSelfCenteredRadialGpuPicker.PickStatus.Hit),
+                    pick.FailureStage + "; " +
+                    OmniSelfCenteredRadialGpuPicker.LastCandidateDiagnostic);
                 Assert.That(pick.Hit.name,Is.EqualTo("A_Front_Click_1"));
                 Directory.CreateDirectory("Temp/OmniLogDepthVerification");
                 OmniSelfCenteredRadialGpuPicker.SaveLastReadbackVisualization("Temp/OmniLogDepthVerification/demo-picker.png");
@@ -1238,14 +1285,19 @@ namespace Omni.Editor.Manager.Tests
 
                 Selection.activeGameObject = panTarget;
                 Assert.That(
-                    OmniNavigationAnchorResolver.TryResolvePan(view, state, out var panAnchor),
+                    OmniNavigationAnchorResolver.TryResolveObjectAnchor(
+                        view,
+                        state,
+                        panTarget,
+                        OmniNavigationAnchorSource.ActiveSelection,
+                        out var panAnchor),
                     Is.True);
                 if (panOnly)
                 {
                     Assert.That(
                         panAnchor.Source,
                         Is.EqualTo(OmniNavigationAnchorSource.ActiveSelection),
-                        "MMB must anchor the active selection instead of the logical pivot.");
+                        "The selected object center is used only to place the surface test target.");
                     Assert.That(
                         OmniOrthoNavigationFrame.TryCreate(
                             view,
@@ -1273,24 +1325,47 @@ namespace Omni.Editor.Manager.Tests
                             approvedStartEye,
                             navigationRotation),
                         Is.True);
-                    for (int frame = 0; frame < 3; frame++)
+                    OmniInvariantMonitor.NotifyCameraDiscontinuity(
+                        view, "Orthographic surface-pan fixture placement");
+                    RadialGlobalRenderSystem.MarkDirty();
+                    Omni.Logical.SceneViewViewportController.ResolveRenderContext(
+                        view.camera);
+                    bool placementConverged = false;
+                    for (int frame = 0; frame < 30; frame++)
                     {
                         view.Repaint();
                         yield return null;
+                        if (OmniNavigationAnchorResolver.TryResolveObjectAnchor(
+                                view,
+                                state,
+                                panTarget,
+                                OmniNavigationAnchorSource.ActiveSelection,
+                                out panAnchor) &&
+                            Vector2.Distance(
+                                panAnchor.GuiPosition, approvedStartGui) <= 1f)
+                        {
+                            placementConverged = true;
+                            break;
+                        }
                     }
 
                     Assert.That(
-                        OmniNavigationAnchorResolver.TryResolvePan(
-                            view,
-                            state,
-                            out panAnchor),
-                        Is.True);
-                    Assert.That(
-                        Vector2.Distance(panAnchor.GuiPosition, approvedStartGui),
-                        Is.LessThanOrEqualTo(1f),
-                        "The approved target must start in the upper-right before crossing center.");
+                        placementConverged,
+                        Is.True,
+                        "The approved target must start in the upper-right before crossing center. " +
+                        $"actual={panAnchor.GuiPosition}, expected={approvedStartGui}, " +
+                        $"point={point}, ppp={EditorGUIUtility.pixelsPerPoint}, " +
+                        $"camera={view.camera.pixelWidth}x{view.camera.pixelHeight}");
                 }
 
+                Vector2 panPointer = panAnchor.GuiPosition /
+                    Mathf.Max(0.0001f, EditorGUIUtility.pixelsPerPoint);
+                Assert.That(
+                    OmniPointerSurfaceResolver.TryResolveSurfaceAnchor(
+                        view, state, panPointer, out OmniNavigationAnchor surfacePanAnchor),
+                    Is.EqualTo(OmniPointerSurfaceStatus.Hit));
+                Assert.That(surfacePanAnchor.Target, Is.SameAs(panTarget));
+                panAnchor = surfacePanAnchor;
                 Vector2 panTargetStartGui = panAnchor.GuiPosition;
                 Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view,out var start),Is.True);
                 Quaternion rotation=view.rotation;float size=view.size;float fov=view.camera.fieldOfView;
@@ -1320,7 +1395,8 @@ namespace Omni.Editor.Manager.Tests
                             Mathf.Min(240f, point.x * 0.6f),
                             -Mathf.Min(180f, point.y * 0.6f));
                     Vector2 eventStep = synchronizationDelta * 0.5f;
-                    Send(view, EventType.MouseDown, 2, panMouseDown, Vector2.zero);
+                    SendCameraCanvasEvent(
+                        view, EventType.MouseDown, 2, panMouseDown, Vector2.zero);
                     Assert.That(
                         OmniSceneNavigationGestureRouter.IsGestureActive(view),
                         Is.True,
@@ -1328,8 +1404,10 @@ namespace Omni.Editor.Manager.Tests
                     for (int sample = 1; sample <= 4; sample++)
                     {
                         float fraction = sample * 0.25f;
-                        Vector2 cursor = panMouseDown + (synchronizationDelta * fraction);
-                        Send(view, EventType.MouseDrag, 2, cursor, eventStep);
+                        Vector2 cursor = panMouseDown +
+                            (synchronizationDelta * fraction);
+                        SendCameraCanvasEvent(
+                            view, EventType.MouseDrag, 2, cursor, eventStep);
                         AssertProjectedGui(
                             view,
                             state,
@@ -1347,7 +1425,7 @@ namespace Omni.Editor.Manager.Tests
                         }
                     }
 
-                    Send(
+                    SendCameraCanvasEvent(
                         view,
                         EventType.MouseUp,
                         2,
@@ -1377,16 +1455,36 @@ namespace Omni.Editor.Manager.Tests
                     yield return null;
                 }
 
-                Send(view,EventType.MouseDown,2,panMouseDown,Vector2.zero);
-                Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view),Is.True,"MMB captures gesture");
-                Send(view,EventType.MouseDrag,2,new Vector2(-100,-100),new Vector2(30,12));
+                SendCameraCanvasEvent(
+                    view, EventType.MouseDown, 2, panMouseDown, Vector2.zero);
+                OmniSceneNavigationGestureRouter.TryGetDiagnostics(
+                    view, out string panBeginDiagnostic);
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.IsGestureActive(view),
+                    Is.True,
+                    "MMB captures gesture; " +
+                    $"hotControl={GUIUtility.hotControl}, viewTool={Tools.viewTool}, " +
+                    $"nativeFlying={Omni.Logical.SceneViewViewportController.IsNativeFlying(view)}, " +
+                    $"router={panBeginDiagnostic}, freeFlight=" +
+                    OmniFreeFlightDriver.GetInputDiagnosticForTesting());
+                SendCameraCanvasEvent(
+                    view,
+                    EventType.MouseDrag,
+                    2,
+                    new Vector2(-100, -100),
+                    new Vector2(30, 12));
                 if (orthographic)
                 {
                     AssertProjectedGui(
                         view, state, panAnchor.Position,
                         panTargetStartGui + new Vector2(30f, 12f), "first Pan sample");
                 }
-                Send(view,EventType.MouseDrag,2,new Vector2(-150,-150),new Vector2(20,-5));
+                SendCameraCanvasEvent(
+                    view,
+                    EventType.MouseDrag,
+                    2,
+                    new Vector2(-150, -150),
+                    new Vector2(20, -5));
                 if (orthographic)
                 {
                     AssertProjectedGui(
@@ -1394,7 +1492,12 @@ namespace Omni.Editor.Manager.Tests
                         panTargetStartGui + new Vector2(50f, 7f), "second Pan sample");
                 }
                 Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view),Is.True,"outside drag stays active");
-                Send(view,EventType.MouseUp,2,new Vector2(-150,-150),Vector2.zero);
+                SendCameraCanvasEvent(
+                    view,
+                    EventType.MouseUp,
+                    2,
+                    new Vector2(-150, -150),
+                    Vector2.zero);
                 Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view),Is.False);
                 Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view,out var end),Is.True);
                 Assert.That(Omni.Logical.Position3.TryDifference(end,start,out var delta),Is.True);
@@ -1408,9 +1511,20 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(Omni.Logical.SceneViewViewportController.TryMoveCamera(view,start,rotation),Is.True);
                 double panSettle=EditorApplication.timeSinceStartup+0.3;
                 while(EditorApplication.timeSinceStartup<panSettle){view.Repaint();yield return null;}
-                Send(view,EventType.MouseDown,2,point,Vector2.zero);
-                Send(view,EventType.MouseDrag,2,new Vector2(-150,-150),new Vector2(50,7));
-                Send(view,EventType.MouseUp,2,new Vector2(-150,-150),Vector2.zero);
+                SendCameraCanvasEvent(
+                    view, EventType.MouseDown, 2, panMouseDown, Vector2.zero);
+                SendCameraCanvasEvent(
+                    view,
+                    EventType.MouseDrag,
+                    2,
+                    new Vector2(-150, -150),
+                    new Vector2(50, 7));
+                SendCameraCanvasEvent(
+                    view,
+                    EventType.MouseUp,
+                    2,
+                    new Vector2(-150, -150),
+                    Vector2.zero);
                 Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view,out var singleEnd),Is.True);
                 Assert.That(Omni.Logical.Position3.TryDifference(singleEnd,end,out var splitError),Is.True);
                 Assert.That(splitError.TryToFloat3(out var splitDifference),Is.True);
@@ -1424,8 +1538,12 @@ namespace Omni.Editor.Manager.Tests
                     view.Repaint();
                     yield return null;
                     Assert.That(
-                        OmniNavigationAnchorResolver.TryResolvePan(
-                            view, state, out var disabledStartAnchor),
+                        OmniNavigationAnchorResolver.TryResolveObjectAnchor(
+                            view,
+                            state,
+                            panTarget,
+                            OmniNavigationAnchorSource.ActiveSelection,
+                            out var disabledStartAnchor),
                         Is.True);
                     Assert.That(
                         Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
@@ -1434,7 +1552,7 @@ namespace Omni.Editor.Manager.Tests
 
                     Vector2 disabledDrag = new Vector2(50f, 30f);
 
-                    Send(
+                    SendCameraCanvasEvent(
                         view,
                         EventType.MouseDown,
                         2,
@@ -1445,7 +1563,7 @@ namespace Omni.Editor.Manager.Tests
                         OmniSceneNavigationGestureRouter.IsGestureActive(view),
                         Is.False,
                         "Alt+MMB must not start a navigation gesture.");
-                    Send(
+                    SendCameraCanvasEvent(
                         view,
                         EventType.MouseDrag,
                         2,
@@ -1484,7 +1602,7 @@ namespace Omni.Editor.Manager.Tests
                         Assert.That(panLogical.LocalScale, Is.EqualTo(panLogicalScale));
                     }
 
-                    Send(
+                    SendCameraCanvasEvent(
                         view,
                         EventType.MouseUp,
                         2,
@@ -1797,7 +1915,8 @@ namespace Omni.Editor.Manager.Tests
             float pixelsPerPoint = Mathf.Max(0.0001f, EditorGUIUtility.pixelsPerPoint);
             Vector2 startMouse = startAnchorGui / pixelsPerPoint;
             Vector2 previousMouse = startMouse;
-            Send(view, EventType.MouseDown, 2, startMouse, Vector2.zero);
+            SendCameraCanvasEvent(
+                view, EventType.MouseDown, 2, startMouse, Vector2.zero);
             Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view), Is.True);
 
             const int SampleCount = 16;
@@ -1808,7 +1927,8 @@ namespace Omni.Editor.Manager.Tests
                 float fraction = sample / (float)SampleCount;
                 Vector2 mouse = startMouse + (totalPhysicalDelta * fraction / pixelsPerPoint);
                 Vector2 eventDelta = (mouse - previousMouse) * 2f;
-                Send(view, EventType.MouseDrag, 2, mouse, eventDelta);
+                SendCameraCanvasEvent(
+                    view, EventType.MouseDrag, 2, mouse, eventDelta);
                 previousMouse = mouse;
                 view.Repaint();
                 yield return null;
@@ -1849,7 +1969,8 @@ namespace Omni.Editor.Manager.Tests
                     "Pan must not move the logical Eye along camera forward.");
             }
 
-            Send(view, EventType.MouseUp, 2, previousMouse, Vector2.zero);
+            SendCameraCanvasEvent(
+                view, EventType.MouseUp, 2, previousMouse, Vector2.zero);
             Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view), Is.False);
             TestContext.WriteLine(
                 "Self-centered Radial Perspective MMB: maxGuiError=" + maximumGuiError +
@@ -1859,6 +1980,7 @@ namespace Omni.Editor.Manager.Tests
         private static IEnumerator VerifyExternalMiddlePanPath(
             SceneView view,
             OmniViewState state,
+            GameObject expectedTarget,
             Omni.Logical.Position3 anchorPosition,
             Vector2 totalPhysicalDelta)
         {
@@ -1870,6 +1992,36 @@ namespace Omni.Editor.Manager.Tests
             Vector2 startMouse = startAnchorGui / pixelsPerPoint;
             Vector2 endMouse =
                 (startAnchorGui + totalPhysicalDelta) / pixelsPerPoint;
+            bool hoverCompleted = false;
+            bool hoverSucceeded = false;
+            string hoverReport = null;
+            OmniExternalInputBridge.Request(
+                view,
+                startMouse,
+                OmniExternalInputKind.MouseMove,
+                0,
+                0,
+                (ok, evidence) =>
+                {
+                    hoverCompleted = true;
+                    hoverSucceeded = ok;
+                    hoverReport = evidence;
+                });
+            double hoverDeadline = EditorApplication.timeSinceStartup + 20d;
+            while (!hoverCompleted && EditorApplication.timeSinceStartup < hoverDeadline)
+            {
+                view.Repaint();
+                yield return null;
+            }
+            Assert.That(hoverCompleted && hoverSucceeded, Is.True, hoverReport);
+            for (int frame = 0; frame < 2; frame++)
+            {
+                view.Repaint();
+                yield return null;
+            }
+            Assert.That(OmniSceneHover.TryGetTarget(view, out GameObject hovered), Is.True);
+            Assert.That(hovered, Is.SameAs(expectedTarget));
+
             bool completed = false;
             bool succeeded = false;
             string report = null;
@@ -1908,8 +2060,11 @@ namespace Omni.Editor.Manager.Tests
                 Is.LessThanOrEqualTo(1f),
                 "External MMB expected=" + expected + ", actual=" + actual +
                 ", evidence=" + report);
+            Assert.That(OmniSceneHover.TryGetTarget(view, out hovered), Is.True);
+            Assert.That(hovered, Is.SameAs(expectedTarget));
             TestContext.WriteLine(
-                "External MMB: error=" + error + ", evidence=" + report);
+                "External hover=" + hoverReport + "; MMB error=" + error +
+                ", evidence=" + report);
         }
 
         /// <summary>Logical位置の現在GUI座標が期待値から1px以内であることを検証します。</summary>
@@ -1927,6 +2082,31 @@ namespace Omni.Editor.Manager.Tests
                 stage);
             Assert.That(Vector2.Distance(actual, expected), Is.LessThanOrEqualTo(1f),
                 stage + ": expected=" + expected + ", actual=" + actual);
+        }
+
+        /// <summary>
+        /// <see cref="SceneView.SendEvent"/>はEditorWindow座標を受け取り、SceneGUIではcamera
+        /// IMGUIContainerローカル座標として配信します。GPU Pickerとナビゲーションが使う
+        /// camera GUI座標を、実OS入力と同じ位置へ届けるためpanel offsetを加えます。
+        /// </summary>
+        private static void SendCameraCanvasEvent(
+            SceneView view,
+            EventType type,
+            int button,
+            Vector2 cameraGuiPoint,
+            Vector2 delta,
+            bool alt = false)
+        {
+            IMGUIContainer cameraRect = view?.rootVisualElement.Q<IMGUIContainer>(
+                "unity-scene-view-camera-rect");
+            Assert.That(cameraRect, Is.Not.Null);
+            Send(
+                view,
+                type,
+                button,
+                cameraGuiPoint + cameraRect.worldBound.position,
+                delta,
+                alt);
         }
     }
 }

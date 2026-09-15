@@ -5,6 +5,7 @@ using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using Omni.Editor.Overlay;
+using Omni.Editor.SceneViewNavigation;
 using UnityEditor;
 using Unity.Mathematics;
 using UnityEngine;
@@ -26,6 +27,107 @@ namespace Omni.Editor.Manager.Tests
         private readonly List<GameObject> m_CreatedObjects = new();
         private readonly List<float3> m_Mapped = new();
         private readonly List<bool> m_Valid = new();
+
+        [Test]
+        public void HoverState_PinsDuringPanAndClearsAfterRelease()
+        {
+            SceneView view = ScriptableObject.CreateInstance<SceneView>();
+            GameObject first = new("Hover first");
+            GameObject second = new("Hover second");
+            m_CreatedObjects.Add(first);
+            m_CreatedObjects.Add(second);
+            try
+            {
+                OmniSceneHover.Pin(view, first);
+                OmniSceneHover.Clear(view);
+                Assert.That(OmniSceneHover.TryGetTarget(view, out GameObject pinned), Is.True);
+                Assert.That(pinned, Is.SameAs(first));
+
+                OmniSceneHover.Pin(view, second);
+                Assert.That(OmniSceneHover.TryGetTarget(view, out pinned), Is.True);
+                Assert.That(pinned, Is.SameAs(second));
+
+                OmniSceneHover.Unpin(view);
+                OmniSceneHover.Clear(view);
+                Assert.That(OmniSceneHover.TryGetTarget(view, out _), Is.False);
+                Assert.That(
+                    OmniSelectionOutline.HoverOutlineColor,
+                    Is.EqualTo(new Color(0f, 1f, 1f, 1f)));
+            }
+            finally
+            {
+                OmniSceneHover.Remove(view);
+                Object.DestroyImmediate(view);
+            }
+        }
+
+        [Test]
+        public void HoverComposite_FollowsVisibleMaskInsteadOfBoundingBox()
+        {
+            const int Size = 16;
+            Color id = new(0.25f, 0f, 0f, 1f);
+            Texture2D source = new(Size, Size, TextureFormat.RGBA32, false, true)
+            {
+                filterMode = FilterMode.Point,
+            };
+            Color[] pixels = new Color[Size * Size];
+            for (int y = 4; y <= 11; y++)
+            {
+                for (int x = 4; x <= 6; x++)
+                {
+                    pixels[(y * Size) + x] = id;
+                }
+            }
+            for (int y = 4; y <= 6; y++)
+            {
+                for (int x = 4; x <= 11; x++)
+                {
+                    pixels[(y * Size) + x] = id;
+                }
+            }
+            source.SetPixels(pixels);
+            source.Apply(false, false);
+
+            Shader shader = Shader.Find("Hidden/Omni/HoverOutlineComposite");
+            Assert.That(shader, Is.Not.Null);
+            Material material = new(shader);
+            RenderTexture output = RenderTexture.GetTemporary(
+                Size, Size, 0, RenderTextureFormat.ARGB32,
+                RenderTextureReadWrite.Linear);
+            Texture2D readback = new(Size, Size, TextureFormat.RGBA32, false, true);
+            RenderTexture previous = RenderTexture.active;
+            try
+            {
+                material.SetVector("_OmniHoverTargetId", id);
+                material.SetColor("_OmniHoverColor", Color.cyan);
+                material.SetFloat("_OmniHoverRadiusPixels", 2f);
+                RenderTexture.active = output;
+                GL.Clear(false, true, Color.clear);
+                Graphics.Blit(source, output, material);
+                RenderTexture.active = output;
+                readback.ReadPixels(new Rect(0, 0, Size, Size), 0, 0, false);
+                readback.Apply(false, false);
+
+                Color edge = readback.GetPixel(3, 9);
+                Assert.That(edge.g, Is.GreaterThan(0.9f));
+                Assert.That(edge.b, Is.GreaterThan(0.9f));
+                Assert.That(edge.a, Is.GreaterThan(0.9f));
+                Assert.That(readback.GetPixel(5, 9).a, Is.LessThan(0.1f));
+                Assert.That(
+                    readback.GetPixel(10, 10).a,
+                    Is.LessThan(0.1f),
+                    "L字マスクの凹部を境界ボックスとして囲んではいけません。");
+                Assert.That(readback.GetPixel(15, 15).a, Is.LessThan(0.1f));
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(output);
+                Object.DestroyImmediate(readback);
+                Object.DestroyImmediate(material);
+                Object.DestroyImmediate(source);
+            }
+        }
 
         [TearDown]
         public void TearDown()

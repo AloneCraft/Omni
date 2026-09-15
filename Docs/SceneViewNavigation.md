@@ -17,6 +17,8 @@
 | --- | --- |
 | FまたはHierarchyダブルクリック | 選択対象をフレーミングします。同じ対象への繰返しは近距離・全体表示の切替を含む場合があるため、入力ごとの適用回数を一度だけ確定します。 |
 | Wheel | 現在の投影・Near・Logicalカメラ条件を保ったまま接近または離脱します。入力前後の数値だけでなく見かけの変化を検証します。 |
+| Pointer hover | Scene canvas上のポインター先端にある最前面Rendererだけを、選択を変更せずシアン2 GUIポイントで縁取ります。輪郭はGPU Pickingと同じ投影・深度で生成した可視IDマスクから合成し、UI上、背景、View外では消します。 |
+| MMB drag | 押下画素の最前面Rendererと表面点をGPU ID Pickingとワープ後三角形交差で確定し、その表面点をカーソル総移動量へ1:1で追従させます。物体は動かさずLogical視点を開始状態から絶対計算します。背景Hitだけは現在のPivotで通常パンし、`Unavailable`では開始しません。 |
 | RMB | View基準またはWorld基準の明示されたlook basisで回転します。基準を暗黙にWorld Yへ固定しません。 |
 | RMB + WASD/QE | 回転gesture中のLogical並進を、gesture開始時の回転基準へ合成します。並進済みのeyeを開始値へ書き戻しません。 |
 | Navigation Anchor | 選択対象、pointer hit、pivotから解決したアンカーをgestureごとに保持します。解決不能を空クリックと同一視しません。 |
@@ -26,6 +28,10 @@
 ## Pickingと選択
 
 Pickingは`Hit`、`Miss`、`Unavailable`を返します。修飾キーなしの実`Miss`だけが選択解除を要求できます。`Unavailable`、UI上の入力、修飾キー付きの`Miss`は選択解除の根拠にしません。GPU Picking、Unity Picking、候補の根解決、表示輪郭は同じ対象を指す必要があります。
+
+ホバー判定とMMB押下時の表面取得は、ポインター先端の同じ画素と同じGPU候補・投影・深度契約を使います。MMB押下時は現在フレームで再取得し、古いホバー結果をアンカーにしません。ColliderやPhysics Raycastは必要としません。ドラッグ中は対象と表面点を開始時の値へ固定し、解放後に現在位置のホバー判定へ戻します。
+
+透視パンは開始時の表面前方奥行きを使うため、同じ画面移動量でも遠い対象ほどLogical視点の空間移動量が大きくなります。正投影は開始時の投影サイズに従います。GUIポイントと描画ピクセルは開始時の`pixelsPerPoint`で相互変換し、各入力後の再描画で表面点とカーソルを1描画ピクセル以内に保つことを受入条件とします。
 
 ## RadialとStandard
 
@@ -37,4 +43,4 @@ Scene生成、F、Camera置換の後は、有限のRepaint回数で安定を確�
 
 ## 検証
 
-実入力でのF、Wheel、RMB、RMB＋WASD、空クリック、重なり候補、Reload、複数Scene Viewを検証します。内部API呼出しや`Selection.activeGameObject`の直接設定は、実操作の代替にしません。段階Scene、外部入力、画像・対象IDの証拠は [Verification.md](Verification.md) と [Assets/OmniVerification/README.md](../Assets/OmniVerification/README.md) を参照してください。
+実入力でのF、Wheel、MMB表面パン、RMB、RMB＋WASD、空クリック、重なり候補、Reload、複数Scene Viewを検証します。MMB表面パンは近・中・遠距離、水平100px、上下、斜め、往復、透視・正投影、Radial・Standard、Renderer・BRG、表示倍率を含めます。内部API呼出しや`Selection.activeGameObject`の直接設定は、実操作の代替にしません。段階Scene、外部入力、画像・対象IDの証拠は [Verification.md](Verification.md) と [Assets/OmniVerification/README.md](../Assets/OmniVerification/README.md) を参照してください。

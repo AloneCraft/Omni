@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Omni.Core;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.Overlay;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Omni;
@@ -46,6 +47,9 @@ namespace Omni.Editor.Viewport
     {
         /// <summary>輪郭線の太さ（GUIピクセル）。</summary>
         private const float OutlineWidth = 2.0f;
+
+        /// <summary>選択オレンジと識別できるホバー輪郭色です。</summary>
+        internal static readonly Color HoverOutlineColor = new(0.0f, 1.0f, 1.0f, 1.0f);
 
         /// <summary>環境設定の色が使えないときの既定色（Unity標準の選択オレンジと同じ色相）。</summary>
         private static readonly Color DefaultOutlineColor = new(1.0f, 0.4f, 0.0f, 1.0f);
@@ -153,6 +157,7 @@ namespace Omni.Editor.Viewport
             int budget = MaxVerticesPerFrame;
             int segmentCount = 0;
             bool projectable = false;
+            OmniSceneHover.TryGetTarget(sceneView, out GameObject hoverTarget);
             s_LastMissingOutlineReason = string.Empty;
             Handles.BeginGUI();
             try
@@ -160,7 +165,9 @@ namespace Omni.Editor.Viewport
                 for (int i = 0; i < SelectedMeshFilters.Count; i++)
                 {
                     MeshFilter filter = SelectedMeshFilters[i];
-                    if (ShouldSkipTarget(filter))
+                    if (ShouldSkipTarget(filter) ||
+                        (hoverTarget != null && filter != null &&
+                         filter.gameObject == hoverTarget))
                     {
                         continue;
                     }
@@ -179,6 +186,17 @@ namespace Omni.Editor.Viewport
             OmniInvariantMonitor.NotifySelectionOutlinePresented(
                 Selection.activeGameObject, segmentCount, highDensity: false, projectable,
                 s_LastMissingOutlineReason);
+        }
+
+        /// <summary>
+        /// ポインター直下の単一Rendererへ、選択状態を変更せずシアン輪郭を描きます。
+        /// </summary>
+        internal static void DrawHover(
+            SceneView sceneView,
+            OmniViewState state,
+            GameObject target)
+        {
+            OmniHoverOutlineRenderer.Draw(sceneView, state, target, HoverOutlineColor);
         }
 
         /// <summary>

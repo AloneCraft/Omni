@@ -116,34 +116,35 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
-        /// 中ドラッグ用に、現在のアクティブ選択だけを優先してアンカーを解決します。
-        /// カーソル下の対象は選択せず、選択が無い場合はLogical Pivotへ戻します。
+        /// 中ドラッグ開始位置の最前面表面を優先し、背景だけをLogical Pivotへ戻します。
+        /// 選択中オブジェクトはPanの基準に使いません。
         /// </summary>
         internal static bool TryResolvePan(
             SceneView sceneView,
             OmniViewState viewState,
-            out OmniNavigationAnchor anchor)
+            Vector2 mousePosition,
+            out OmniNavigationAnchor anchor,
+            out OmniPointerSurfaceStatus surfaceStatus)
         {
             anchor = default;
-            if (sceneView?.camera == null || viewState == null ||
+            surfaceStatus = OmniPointerSurfaceResolver.TryResolveSurfaceAnchor(
+                sceneView, viewState, mousePosition, out OmniNavigationAnchor surfaceAnchor);
+            if (surfaceStatus == OmniPointerSurfaceStatus.Hit)
+            {
+                anchor = surfaceAnchor;
+                return true;
+            }
+
+            if (surfaceStatus == OmniPointerSurfaceStatus.Unavailable ||
+                sceneView?.camera == null || viewState == null ||
                 !Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
-                    sceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot))
+                    sceneView,
+                    out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot))
             {
                 return false;
             }
 
-            GameObject active = Selection.activeGameObject;
-            if (active != null &&
-                TryResolveObjectAnchor(
-                    sceneView, viewState, active, OmniNavigationAnchorSource.ActiveSelection,
-                    out OmniNavigationAnchor selected))
-            {
-                anchor = selected;
-                return true;
-            }
-
-            return TryResolvePivot(
-                sceneView, viewState, snapshot.Pivot, out anchor);
+            return TryResolvePivot(sceneView, viewState, snapshot.Pivot, out anchor);
         }
 
         internal static bool TryResolvePivot(

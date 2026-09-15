@@ -15,10 +15,30 @@ namespace Omni.Editor.SceneViewNavigation
     /// <remarks>
     /// Scene View標準のPicking Bufferは元の（非ワープ）座標を対象にするため使えません。
     /// このクラスはプレビュー用Shaderを小さなRenderTextureへ再描画し、最前面のIDだけを読み戻します。
-    /// 生成・Readbackに失敗したときはnullを返し、呼び出し側がLogical Pivotへ安全にフォールバックします。
+    /// 通常の背景はMiss、生成・Readback失敗はUnavailableとして区別し、後者ではPanを開始しません。
     /// </remarks>
     internal static class OmniOrthoLogGpuPicker
     {
+        private sealed class HoverMaskResources
+        {
+            internal CommandBuffer Command;
+            internal RenderTexture Target;
+            internal int Width;
+            internal int Height;
+        }
+
+        internal readonly struct PickResult
+        {
+            internal PickResult(OmniPointerSurfaceStatus status, GameObject hit)
+            {
+                Status = status;
+                Hit = hit;
+            }
+
+            internal OmniPointerSurfaceStatus Status { get; }
+            internal GameObject Hit { get; }
+        }
+
         private const int PickSizePixels = 7;
 
         private static readonly int CamPosId = Shader.PropertyToID("_OrthoWarp_CamPos");
@@ -42,10 +62,26 @@ namespace Omni.Editor.SceneViewNavigation
         private static readonly int ObjectBasisRow2Id = Shader.PropertyToID("_OrthoWarp_ObjectBasisRow2");
 
         private static readonly List<MeshRenderer> Candidates = new();
+        private static readonly Dictionary<EntityId, HoverMaskResources> HoverMasks = new();
         private static Texture2D s_Readback;
         internal static string LastDiagnostic { get; private set; } = string.Empty;
 
+        static OmniOrthoLogGpuPicker()
+        {
+            AssemblyReloadEvents.beforeAssemblyReload += ReleaseHoverMasks;
+            EditorApplication.quitting += ReleaseHoverMasks;
+        }
+
         internal static GameObject TryPick(
+            SceneView sceneView,
+            OmniViewState state,
+            Vector2 guiPosition)
+        {
+            return TryPickDetailed(sceneView, state, guiPosition).Hit;
+        }
+
+        /// <summary>通常の背景Missと描画経路のUnavailableを区別して返します。</summary>
+        internal static PickResult TryPickDetailed(
             SceneView sceneView,
             OmniViewState state,
             Vector2 guiPosition)
@@ -54,16 +90,16 @@ namespace Omni.Editor.SceneViewNavigation
             if (sceneView?.camera == null || state == null || !state.OrthoLogGridEnabled ||
                 !sceneView.camera.orthographic || !IsFinite(guiPosition))
             {
-                return null;
+                return new PickResult(OmniPointerSurfaceStatus.Unavailable, null);
             }
 
             try
             {
-                CollectCandidates(Candidates);
+                CollectCandidates(Candidates, sceneView.camera);
                 LastDiagnostic = "candidates=" + Candidates.Count;
                 if (Candidates.Count == 0)
                 {
-                    return null;
+                    return new PickResult(OmniPointerSurfaceStatus.Miss, null);
                 }
 
                 Material material = OrthoPreviewShaderProvider.GetOrCreateMaterial();
@@ -71,7 +107,8 @@ namespace Omni.Editor.SceneViewNavigation
                     !OrthoWarpCameraSelection.TryResolveWarpOrigin(
                         sceneView, state, out Omni.Logical.Position3 logicalWarpOrigin))
                 {
-                    return null;
+                    LastDiagnostic += ", material or warp origin unavailable";
+                    return new PickResult(OmniPointerSurfaceStatus.Unavailable, null);
                 }
 
                 Camera camera = sceneView.camera;
@@ -79,7 +116,8 @@ namespace Omni.Editor.SceneViewNavigation
                     OrthoWarpCameraSelection.ResolveSceneViewSettings(camera, state);
                 if (!settings.TryGetRenderExtents(out Vector3 extents))
                 {
-                    return null;
+                    LastDiagnostic += ", render extents unavailable";
+                    return new PickResult(OmniPointerSurfaceStatus.Unavailable, null);
                 }
 
                 RenderTexture target = RenderTexture.GetTemporary(
@@ -151,6 +189,12 @@ namespace Omni.Editor.SceneViewNavigation
                         drawn++;
                     }
 
+                    if (drawn == 0)
+                    {
+                        LastDiagnostic = $"candidates={count}, drawn=0";
+                        return new PickResult(OmniPointerSurfaceStatus.Unavailable, null);
+                    }
+
                     command.SetGlobalMatrix("glstate_matrix_projection", previousProjection);
                     Graphics.ExecuteCommandBuffer(command);
 
@@ -168,9 +212,14 @@ namespace Omni.Editor.SceneViewNavigation
                     int index = Mathf.RoundToInt(encodedResult * (count + 1f)) - 1;
                     LastDiagnostic = $"candidates={count}, drawn={drawn}, encoded={encodedResult:R}, index={index}, " +
                         $"extent=({extents.x:R},{extents.y:R},{extents.z:R}), pixels={camera.pixelWidth}x{camera.pixelHeight}";
-                    return index >= 0 && index < count && Candidates[index] != null
+                    GameObject hit = index >= 0 && index < count && Candidates[index] != null
                         ? Candidates[index].gameObject
                         : null;
+                    return new PickResult(
+                        hit != null
+                            ? OmniPointerSurfaceStatus.Hit
+                            : OmniPointerSurfaceStatus.Miss,
+                        hit);
                 }
                 finally
                 {
@@ -182,12 +231,219 @@ namespace Omni.Editor.SceneViewNavigation
             catch (System.Exception exception)
             {
                 LastDiagnostic = exception.ToString();
-                // Pickの失敗はナビゲーションを壊してはいけない。呼び出し側のLogical Pivotへ戻す。
-                return null;
+                return new PickResult(OmniPointerSurfaceStatus.Unavailable, null);
             }
         }
 
-        private static void CollectCandidates(List<MeshRenderer> output)
+        /// <summary>
+        /// 対数正投影プレビューと同じ頂点ワープ・深度で全画面IDマスクを描きます。
+        /// ポインター判定とは異なりCPU readbackを行いません。
+        /// </summary>
+        internal static bool TryRenderHoverMask(
+            SceneView sceneView,
+            OmniViewState state,
+            GameObject targetObject,
+            out RenderTexture mask,
+            out Color targetId)
+        {
+            mask = null;
+            targetId = Color.clear;
+            Camera camera = sceneView?.camera;
+            if (camera == null || state == null || targetObject == null ||
+                !state.OrthoLogGridEnabled || !camera.orthographic ||
+                camera.pixelWidth <= 0 || camera.pixelHeight <= 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                CollectCandidates(Candidates, camera);
+                int count = Candidates.Count;
+                Material material = OrthoPreviewShaderProvider.GetOrCreateMaterial();
+                OrthographicViewSettings settings =
+                    OrthoWarpCameraSelection.ResolveSceneViewSettings(camera, state);
+                if (count == 0 || material == null ||
+                    !OrthoWarpCameraSelection.TryResolveWarpOrigin(
+                        sceneView, state, out Omni.Logical.Position3 logicalWarpOrigin) ||
+                    !settings.TryGetRenderExtents(out Vector3 extents) ||
+                    !EnsureHoverMask(
+                        sceneView.GetEntityId(), camera.pixelWidth, camera.pixelHeight,
+                        out HoverMaskResources resources))
+                {
+                    return false;
+                }
+
+                Vector3 physicalWarpOrigin =
+                    OrthoWarpCameraSelection.ResolveWarpOrigin(camera, state);
+                var common = new MaterialPropertyBlock();
+                common.SetVector(CamPosId, physicalWarpOrigin);
+                common.SetFloat(DepthOffsetId, state.OrthoWarpDepthOffset);
+                common.SetVector(CamRightId, camera.transform.right);
+                common.SetVector(CamUpId, camera.transform.up);
+                common.SetVector(CamForwardId, camera.transform.forward);
+                common.SetFloat(HwId, extents.x);
+                common.SetFloat(HhId, extents.y);
+                common.SetFloat(DzId, extents.z);
+                common.SetFloat(SmaxXId, settings.SmaxCurveX);
+                common.SetFloat(SmaxYId, settings.SmaxCurveY);
+                common.SetFloat(SmaxZId, settings.SmaxCurveZ);
+                Omni.Logical.Scalar near = state.NearClip;
+                common.SetFloat(
+                    NearId,
+                    near.TryToFloat(out float nearFloat) ? nearFloat : 0f);
+                common.SetTexture(MainTextureId, Texture2D.whiteTexture);
+
+                CommandBuffer command = resources.Command;
+                command.Clear();
+                command.SetRenderTarget(resources.Target);
+                command.ClearRenderTarget(true, true, Color.black);
+                Matrix4x4 previousProjection =
+                    Shader.GetGlobalMatrix("glstate_matrix_projection");
+                command.SetGlobalMatrix(
+                    "glstate_matrix_projection",
+                    GL.GetGPUProjectionMatrix(camera.projectionMatrix, true));
+
+                int drawn = 0;
+                int targetIndex = -1;
+                for (int i = 0; i < count; i++)
+                {
+                    MeshRenderer renderer = Candidates[i];
+                    if (renderer == null ||
+                        !renderer.TryGetComponent(out MeshFilter filter) ||
+                        filter.sharedMesh == null ||
+                        !Omni.Logical.RenderPose.TryResolve(
+                            renderer.transform, out Omni.Logical.RenderPose pose) ||
+                        !Omni.Rendering.Radial.DrawTransform.TryCreate(
+                            logicalWarpOrigin,
+                            pose,
+                            out Omni.Rendering.Radial.DrawTransform radialTransform))
+                    {
+                        continue;
+                    }
+
+                    var block = new MaterialPropertyBlock();
+                    CopyCommonProperties(common, block);
+                    float encoded = (i + 1f) / (count + 1f);
+                    block.SetVector(ColorId, new Vector4(encoded, 0f, 0f, 1f));
+                    WritePose(block, radialTransform);
+                    command.DrawMesh(
+                        filter.sharedMesh,
+                        Matrix4x4.identity,
+                        material,
+                        0,
+                        0,
+                        block);
+                    drawn++;
+                    if (renderer.gameObject == targetObject)
+                    {
+                        targetIndex = i;
+                    }
+                }
+
+                command.SetGlobalMatrix("glstate_matrix_projection", previousProjection);
+                if (drawn == 0 || targetIndex < 0)
+                {
+                    return false;
+                }
+
+                Graphics.ExecuteCommandBuffer(command);
+                float targetEncoded = (targetIndex + 1f) / (count + 1f);
+                mask = resources.Target;
+                targetId = new Color(targetEncoded, 0f, 0f, 1f);
+                return mask.IsCreated();
+            }
+            catch (System.Exception exception)
+            {
+                LastDiagnostic = exception.ToString();
+                return false;
+            }
+        }
+
+        private static bool EnsureHoverMask(
+            EntityId viewId,
+            int width,
+            int height,
+            out HoverMaskResources resources)
+        {
+            if (HoverMasks.TryGetValue(viewId, out resources) &&
+                resources.Target != null && resources.Target.IsCreated() &&
+                resources.Command != null && resources.Width == width &&
+                resources.Height == height)
+            {
+                return true;
+            }
+
+            if (resources != null)
+            {
+                ReleaseHoverMask(resources);
+                HoverMasks.Remove(viewId);
+            }
+
+            resources = new HoverMaskResources
+            {
+                Width = width,
+                Height = height,
+                Command = new CommandBuffer { name = "Omni Ortho Hover ID Mask" },
+                Target = new RenderTexture(
+                    width,
+                    height,
+                    24,
+                    RenderTextureFormat.RFloat,
+                    RenderTextureReadWrite.Linear)
+                {
+                    name = "Omni Ortho Hover ID Mask",
+                    hideFlags = HideFlags.HideAndDontSave,
+                    filterMode = FilterMode.Point,
+                    antiAliasing = 1,
+                },
+            };
+            resources.Target.Create();
+            if (!resources.Target.IsCreated())
+            {
+                ReleaseHoverMask(resources);
+                resources = null;
+                return false;
+            }
+
+            HoverMasks.Add(viewId, resources);
+            return true;
+        }
+
+        private static void ReleaseHoverMasks()
+        {
+            foreach (HoverMaskResources resources in HoverMasks.Values)
+            {
+                ReleaseHoverMask(resources);
+            }
+
+            HoverMasks.Clear();
+        }
+
+        private static void ReleaseHoverMask(HoverMaskResources resources)
+        {
+            resources?.Command?.Release();
+            if (resources?.Target != null)
+            {
+                resources.Target.Release();
+                Object.DestroyImmediate(resources.Target);
+            }
+        }
+
+        internal static void ReleaseHoverMask(EntityId viewId)
+        {
+            if (!HoverMasks.TryGetValue(viewId, out HoverMaskResources resources))
+            {
+                return;
+            }
+
+            ReleaseHoverMask(resources);
+            HoverMasks.Remove(viewId);
+        }
+
+        private static void CollectCandidates(
+            List<MeshRenderer> output,
+            Camera camera)
         {
             output.Clear();
             MeshRenderer[] all =
@@ -197,6 +453,12 @@ namespace Omni.Editor.SceneViewNavigation
                 MeshRenderer renderer = all[i];
                 if (renderer == null || !renderer.enabled ||
                     !renderer.gameObject.activeInHierarchy ||
+                    (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0 ||
+                    (SceneVisibilityManager.instance.IsHidden(renderer.gameObject) &&
+                     !Omni.Logical.LinearReferenceMeshRenderer.IsSceneViewHiddenByOmni(
+                         renderer.gameObject)) ||
+                    SceneVisibilityManager.instance.IsPickingDisabled(
+                        renderer.gameObject) ||
                     RadialGlobalRenderSystem.IsWarpExcluded(renderer) ||
                     !renderer.TryGetComponent(out MeshFilter filter) ||
                     filter.sharedMesh == null)

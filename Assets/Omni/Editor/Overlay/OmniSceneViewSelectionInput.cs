@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using UnityEditor;
 using UnityEngine;
@@ -389,6 +390,7 @@ namespace Omni.Editor.Overlay
                     OnPointerDown, TrickleDown.TrickleDown);
                 m_PanelRoot.RegisterCallback<PointerMoveEvent>(
                     OnPointerMove, TrickleDown.TrickleDown);
+                m_PanelRoot.RegisterCallback<PointerLeaveEvent>(OnPointerLeave);
                 m_PanelRoot.RegisterCallback<PointerUpEvent>(
                     OnPointerUp, TrickleDown.TrickleDown);
                 m_PanelRoot.RegisterCallback<PointerCancelEvent>(
@@ -400,6 +402,7 @@ namespace Omni.Editor.Overlay
 
             private void OnPointerDown(PointerDownEvent pointerEvent)
             {
+                UpdateHover(pointerEvent?.target as VisualElement, pointerEvent?.position ?? Vector2.zero);
                 IMGUIContainer canvas = pointerEvent?.target as IMGUIContainer;
                 bool targetIsSceneCanvas = canvas != null &&
                     IsDescendantOf(canvas, m_SceneView?.rootVisualElement);
@@ -474,6 +477,7 @@ namespace Omni.Editor.Overlay
 
             private void OnPointerMove(PointerMoveEvent pointerEvent)
             {
+                UpdateHover(pointerEvent?.target as VisualElement, pointerEvent?.position ?? Vector2.zero);
                 if (!m_Gesture.Owns(pointerEvent?.pointerId ?? -1))
                 {
                     return;
@@ -493,6 +497,7 @@ namespace Omni.Editor.Overlay
 
             private void OnPointerUp(PointerUpEvent pointerEvent)
             {
+                UpdateHover(pointerEvent?.target as VisualElement, pointerEvent?.position ?? Vector2.zero);
                 if (!m_Gesture.Owns(pointerEvent?.pointerId ?? -1) ||
                     pointerEvent.button != 0)
                 {
@@ -522,6 +527,14 @@ namespace Omni.Editor.Overlay
                 Consume(pointerEvent);
             }
 
+            private void OnPointerLeave(PointerLeaveEvent pointerEvent)
+            {
+                if (ReferenceEquals(pointerEvent?.target, m_PanelRoot))
+                {
+                    OmniSceneHover.Clear(m_SceneView);
+                }
+            }
+
             private void OnPointerCaptureOut(PointerCaptureOutEvent pointerEvent)
             {
                 if (m_Gesture.OwnsPointer &&
@@ -542,6 +555,7 @@ namespace Omni.Editor.Overlay
                 }
 
                 CancelActivePointer(clearPending: true);
+                OmniSceneHover.Remove(m_SceneView);
                 m_PanelRoot = null;
                 RemoveDetachedRouter(m_SceneView, this);
             }
@@ -577,6 +591,7 @@ namespace Omni.Editor.Overlay
                     OnPointerDown, TrickleDown.TrickleDown);
                 m_PanelRoot.UnregisterCallback<PointerMoveEvent>(
                     OnPointerMove, TrickleDown.TrickleDown);
+                m_PanelRoot.UnregisterCallback<PointerLeaveEvent>(OnPointerLeave);
                 m_PanelRoot.UnregisterCallback<PointerUpEvent>(
                     OnPointerUp, TrickleDown.TrickleDown);
                 m_PanelRoot.UnregisterCallback<PointerCancelEvent>(
@@ -585,6 +600,27 @@ namespace Omni.Editor.Overlay
                     OnPointerCaptureOut, TrickleDown.TrickleDown);
                 m_PanelRoot.UnregisterCallback<DetachFromPanelEvent>(OnDetachFromPanel);
                 m_PanelRoot = null;
+            }
+
+            private void UpdateHover(VisualElement target, Vector2 panelPosition)
+            {
+                IMGUIContainer canvas = target as IMGUIContainer;
+                bool targetIsSceneCanvas = canvas != null &&
+                    IsDescendantOf(canvas, m_SceneView?.rootVisualElement);
+                if (!targetIsSceneCanvas)
+                {
+                    OmniSceneHover.Clear(m_SceneView);
+                    return;
+                }
+
+                OmniViewState state = m_SceneView != null
+                    ? OmniViewStateRegistry.GetOrCreate(m_SceneView)
+                    : null;
+                OmniSceneHover.TrackPointer(
+                    m_SceneView,
+                    state,
+                    ToCanvasPosition(canvas, panelPosition),
+                    overSceneCanvas: true);
             }
 
             private static bool IsDescendantOf(

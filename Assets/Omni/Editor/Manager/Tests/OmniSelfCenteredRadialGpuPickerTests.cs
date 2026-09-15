@@ -254,6 +254,23 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(2));
         }
 
+        /// <summary>表面取得は周辺の選択補助画素へ吸着せず、ポインター先端だけを使います。</summary>
+        [Test]
+        public void ResolveSelectionIdAtPixel_EmptyCenterDoesNotUseNeighbour()
+        {
+            Color32[] pixels = new Color32[49];
+            pixels[3 * 7 + 4] = EncodeId(2);
+
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.ResolveSelectionIdAtPixelForTesting(
+                    pixels, 3 * 7 + 3, 2),
+                Is.Zero);
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.ResolveSelectionIdAtPixelForTesting(
+                    pixels, 3 * 7 + 4, 2),
+                Is.EqualTo(2));
+        }
+
         /// <summary>有効IDが無い場合は空振りID 0を返すことを確認します。</summary>
         [Test]
         public void ResolveNearestSelectionId_ReturnsZeroForEmptyPixels()
