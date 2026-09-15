@@ -60,7 +60,8 @@ namespace Omni.Verification
                 {
                     FileName = "git",
                     Arguments = arguments,
-                    WorkingDirectory = Directory.GetCurrentDirectory(),
+                    WorkingDirectory =
+                        Path.GetDirectoryName(Application.dataPath) ?? Directory.GetCurrentDirectory(),
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
@@ -160,9 +161,15 @@ namespace Omni.Verification
         public static string GetRunDirectory(string runId)
         {
             string root = Application.isEditor
-                ? Path.Combine(Directory.GetCurrentDirectory(), "Logs", "OmniRenderingRegression")
+                ? Path.Combine(GetProjectRoot(), "Logs", "OmniRenderingRegression")
                 : Path.Combine(Application.persistentDataPath, "OmniRenderingRegression");
             return Path.Combine(root, SanitizeSegment(runId));
+        }
+
+        private static string GetProjectRoot()
+        {
+            string root = Path.GetDirectoryName(Application.dataPath);
+            return string.IsNullOrEmpty(root) ? Directory.GetCurrentDirectory() : root;
         }
 
         public static string Save(RenderingRegressionRun run)

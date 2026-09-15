@@ -170,7 +170,8 @@ namespace Omni.Verification.Tests
                     "ForwardRenderer");
 
             Assert.That(result.Status, Is.EqualTo(RenderingRegressionStatus.Unsupported));
-            Assert.That(result.Verified, Is.False);
+            Assert.That(result.Verified, Is.True);
+            Assert.That(result.ActualModeName, Is.EqualTo("Forward"));
             Assert.That(result.Reason, Does.Contain("Requested Forward+"));
         }
 

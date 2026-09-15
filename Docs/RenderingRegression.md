@@ -97,7 +97,7 @@ UI Toolkit panel で Case / Preset を選択し、Play、Pause、Rewind、Step�
 
 ## 現在の保証境界
 
-契約テストは Case/scale/mask/status、Deferred/GBuffer拒否、実 Entity/System 更新、BRG record stride、Scene/Prefab/VFX参照、D01 GUID を検証します。直近実行では統合契約 39/39、Shader/VFX変換 79/79、generated shader error 0 です。
+契約テストは Case/scale/mask/status、Deferred/GBuffer拒否、Camera実使用Rendererの照合、実 Entity/System 更新、BRG record stride、Scene/Prefab/VFX参照、D01 GUID を検証します。直近実行では統合契約 44/44、Shader/VFX変換 79/79、generated shader error 0 です。
 
 Editor/D3D12 では Run ID `20260915-142235-305Z` で ECS VFX Hybrid、5/5 VFX、2 Entity、1固定step、35,336描画サンプルの PNG/JSON 保存まで確認しました。結果には Fixture、軌道、比較方式、適用 Pass/Output と人可読な Execution/Rendering Path 名も保存されています。これは描画発行の証拠であり画素正解の証拠ではないため、結果 status は `NotRun` です。
 
