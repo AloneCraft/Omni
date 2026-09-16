@@ -33,8 +33,8 @@ Entities `6.5.0`→`6.6.0`、Burst `1.8.30`→`2.0.0` への未コミット更�
   別の正規ソース`Gravels_ShaderGraph.shadergraph`を参照しており、既にOmniの標準
   ShaderGraph変換パイプラインでRadial変換済み。`GravelsPixelDepthOffset_Shader.shader`は
   同じShaderGraphから一度テキストエクスポートしたデバッグ残骸と判断し、対応する
-  `.meta`・孤立した生成物コピー（`Assets/Omni/Generated/User/Scenes/Garden/Shaders/...`）・
-  孤立したgolden参照（`Assets/Omni/Editor/Manager/Tests/Goldens/Assets~Scenes~Garden~Shaders~
+  `.meta`・孤立した生成物コピー（`Assets/OmniUserData/Generated/User/Scenes/Garden/Shaders/...`）・
+  孤立したgolden参照（`Assets/Development/Tests/EditMode/OmniManager/Goldens/Assets~Scenes~Garden~Shaders~
   GravelsPixelDepthOffset_Shader.shader.golden.txt`と`_index.tsv`の該当行）を削除した。
 - 検証: `generate-stale-radial-shaders`が`generated=13, skipped=377, failed=0`で完走
   （削除前は`GravelsPixelDepthOffset_Shader.shader`の検証失敗で`(0, skipped, [error])`のまま
@@ -71,9 +71,9 @@ Entities `6.5.0`→`6.6.0`、Burst `1.8.30`→`2.0.0` への未コミット更�
   （テスト分離の改善は別課題）。
 - `LogDepthSceneViewTests.Demo_ExternalPointerHoverAndSurfacePanSynchronize512mSurface`、
   `LogDepthSceneViewTests.OriginalYRotationCube_ReflectsEachAxisWithOverlayShownAndHidden`:
-  **解決済み**。`Assets/Omni/Generated/Project/OmniVerification/Generated/Materials/
+  **解決済み**。`Assets/OmniUserData/Generated/Project/Omni/Verification/Generated/Materials/
   RenderingRegression_VFX_DecalReceiver.mat`（BRG sidecar Materialのコピー）が
-  ソース（`Assets/OmniVerification/Generated/Materials/...`）より古いタイムスタンプで
+  ソース（`Assets/Omni/Verification/Generated/Materials/...`）より古いタイムスタンプで
   stale化していたことを確認し、`generate-scene-brg-sidecars`
   （`RadialSceneBrgEditorIntegration.GenerateSidecars()`）を実行して再生成した。
   クラス全体を再実行した結果、この2件は失敗リストから消えた（`BRG sidecar is incomplete`
@@ -106,7 +106,7 @@ Entities `6.5.0`→`6.6.0`、Burst `1.8.30`→`2.0.0` への未コミット更�
   再現（7 passed/1 failed）。`git diff 84b8c9f9 55cc7187 -- .../VFX_ShaderGraph.vfx`で確認、
   直近コミット`55cc7187`（レンダリング回帰ハーネス実装）が`VFX_ShaderGraph.vfx`を再構成し、
   `SG_Dart.shadergraph`（GUID `331b7aa3...`）を使う「Flying Darts」VFXコンテキストを削除して
-  「Strip Index」へ置き換えた。対応する生成物`Assets/OmniVerification/Generated/VFX/ShaderGraphs/
+  「Strip Index」へ置き換えた。対応する生成物`Assets/Omni/Verification/Generated/VFX/ShaderGraphs/
   SG_Dart.shadergraph`自体は削除されず孤立した（コミット由来のクリーンアップ漏れ）。
   次の判断: `SG_Dart.shadergraph`を削除するか、`VFX_ShaderGraph.vfx`に参照を復元するかは
   製品判断（このShaderGraphがまだ検証対象として必要か）。
@@ -136,6 +136,26 @@ UPGRADE-001の1件のみで、修正・検証済み。残り23件は既存の技
 `Demo_RadialCameraSelectionIsSeparatedInGpuSceneView`が失敗するようになった
 （UPGRADE-006、GPU画像比較の非決定性の疑い、次セッションで深掘り）。
 
+### 修正後の全件再実行（2026-09-16 23:12〜23:18、1487件）
+
+Gravels削除・golden再採取・BRG sidecar再生成の全対応後に、フィルタなし`run-editmode-tests`を
+再実行した（開始23:12:04・終了23:18:25、`Temp/OmniOpenEditorAutomation/
+TestResults.Manager.EditMode.xml`の`start-time`で非キャッシュ確認済み）。
+
+**passed=1470, failed=15, skipped=2**（修正前は`passed=1453, failed=32`。17件解消）。
+
+残り15件は全て説明済み:
+
+| 分類 | 件数 | 内訳 |
+|---|---|---|
+| 外部入力ブリッジ依存（既存の不安定性） | 9 | `AltRightDolly`・`CameraRelativeMiddlePan`・`Demo_ExternalPointerHoverAndSurfacePanSynchronize512mSurface`（BRG sidecarエラーは解消済み、今回は外部入力タイムアウトで落ちている）・`Demo_OrthographicPansAndLooksOutsideViewport`・`Demo_RealSceneViewCyclesAndPansOutsideViewport`・`Demo_ReferenceCameraComparison_SelectsStandardAndRadial`・`FlyModeReleaseOrders_DoNotLoseSceneViewContext`・`OmniEditorPolicyTests.ProductCode_DoesNotRegisterDebugMenus`・`NearClipRenderTests.AlphaClippingAndTransparentUseTheSameBoundary` |
+| テスト順序依存 | 3 | `OmniApproachDriverTests`×2・`LogDepthGpuTests.RadialHugeFloor_...`（`CreateSphereTests`は今回Pass。順序依存の性質どおり実行順が変われば再現しない） |
+| 直近コミット由来 | 2 | `ShaderGraphDedicatedHarnessTests`（SG_Dart孤立）・`OmniL10nTests`（ja.po翻訳漏れ） |
+| UPGRADE-006（新規、未解決） | 1 | `Demo_RadialCameraSelectionIsSeparatedInGpuSceneView` |
+
+`OriginalYRotationCube_ReflectsEachAxisWithOverlayShownAndHidden`（BRG sidecar修正対象）は
+完全にPassした。BRG sidecar起因の失敗はこの全件実行で再発していない。
+
 ### 段階2b広域ゲート実行結果（Unity 6.6での製品側不変条件の健全性確認）
 
 以下はいずれも更新後に実行し、更新前実績（`qa/handoff.md`）と一致またはPassのみ。
@@ -152,9 +172,26 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 | `run-galaxy-tests` | 42/42 | — |
 | `run-saturn-editmode-tests` | 142/142 | — |
 
-### UPGRADE-005: OmniEditorSettings.assetのm_Limbsシリアライズ異常（q付加、原因未解明）
+### UPGRADE-005: OmniEditorSettings.assetのm_Limbsシリアライズ異常（q付加、原因未解明・再現性確認済み）
 
-- 状態: **未解明、要観察**。今回のコミットには含めず、`git checkout`でHEADの値へ復元した。
+- 状態: **原因未解明だが再現性を確認**。2026-09-16の初回発見時に一度HEADへ復元したが、
+  別セッションによる大規模アセット再編（コミット`9d8d2c98`）後の保存で**全く同じパターン**
+  （同じ8箇所の`m_Limbs`のみ、他フィールドは不変）で再発した。少なくとも2回、独立した
+  Unity 6.6セッションでこのファイルを保存すると必ず発生する、と考えてよい再現性が取れた。
+  今回も同じ理由（次回読み込み時の復元可否が未確認）でコミットには含めず、`git checkout`で
+  HEADの値へ復元した。
+- 追加実験: `q`付きのディスク状態のまま`refresh`を送り、Editor.logで実際にDomain Reload
+  （45065ms、`Begin MonoManager ReloadAssembly`）が発生したことを確認した。リロード後、
+  `OmniEditorSettingsClippingTests.SpatialSettings_KeepValuesAndTextInput`が10/10 Pass
+  （非キャッシュ確認済み）。このテストは`OmniEditorSettings.instance.DefaultEditorAnchor`
+  （`m_DefaultEditorAnchorX/Y/Z`の`m_Limbs`から`OnAfterDeserialize()`経由で復元される値）へ
+  例外なくアクセスできており、`q`付き文字列からの復元が**クラッシュ・例外を起こさない**ことを
+  確認した。ただし「復元された値が意図した0等のデフォルト値と数値的に一致するか」までは
+  この実験では確認していない（テストは値を保存→変更→復元の往復のみを検証）。
+- 次の判断: 実害は薄いと判断してよい確度は上がったが、`q`が何のマーカーなのか（Unity内部の
+  シリアライザの仕様変更か、単なる無視されるノイズか）は未解明のまま。数値的な一致まで
+  確認するには、`m_Limbs`のHEX文字列を手動デコードして期待値と比較する追加実験が必要
+  （今回は見送り）。
 - 事実: `ProjectSettings/OmniEditorSettings.asset`（`OmniEditorSettings : ScriptableSingleton<OmniEditorSettings>`、
   `[FilePath("ProjectSettings/OmniEditorSettings.asset", ...ProjectFolder)]`）が、Unity 6.6 Editorに
   よってセッション中（21:37）に保存された際、`m_Limbs`（`Omni.Logical.ScalarField`の内部表現、
@@ -163,7 +200,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   書式）8箇所**全て**の末尾に、一律で不正な1文字`q`が付加された。差分は`m_Limbs`の8箇所のみで、
   他フィールド（`m_ObjectHideFlags: 53`含む）はHEADと完全一致。
 - 汚染範囲: プロジェクト全体を`grep -rlE "m_Limbs: [0-9a-f]+q$"`で検索した結果、3ファイルのみ
-  （このファイル＋`.gitignore`対象の生成Scene2件`Assets/Omni/Generated/PlanetSurfaceBuild/
+  （このファイル＋`.gitignore`対象の生成Scene2件`Assets/OmniUserData/Generated/PlanetSurfaceBuild/
   WebGpuStandard/*.WebGpu.unity`）。**コミット対象になるScene/Prefab/Materialへの拡大は確認されて
   いない**（`Transform.cs`が同種の`ulong[] m_PositionX`等多数を持つが、既存Sceneの該当箇所は無傷）。
 - 未確認点: `ScalarField.OnAfterDeserialize()`は`IntRaw.FromLimbArray(m_Limbs)`を呼び、`FromLimbArray`は
@@ -233,7 +270,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 状態: フォントとライセンスの選択待ち。
 - 影響: 日本語を含むクレジットが欠落グリフで表示されます。
 - 次の判断: 使用可能なフォント、ライセンス表記、Saturn asset manifestへの登録方法を決めます。
-- 関連: [Plans/SaturnDemoDesign.md](Plans/SaturnDemoDesign.md)、`Assets/Scenes/Saturn/Configuration/`。
+- 関連: [Plans/SaturnDemoDesign.md](Plans/SaturnDemoDesign.md)、`Assets/Development/Acceptance/Saturn/Configuration/`。
 
 ## 未再現の観測
 
