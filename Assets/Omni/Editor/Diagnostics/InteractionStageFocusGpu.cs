@@ -1052,7 +1052,7 @@ namespace Omni.Editor.Diagnostics
         private static bool IsGeneratedGalaxyBisectionScene(Scene scene)
         {
             const string directory =
-                "Assets/_Project/Scenes/OmniInteractionStages/GalaxyIntermediate/";
+                "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/GalaxyIntermediate/";
             return !string.IsNullOrEmpty(scene.path) &&
                    scene.path.StartsWith(directory, StringComparison.Ordinal) &&
                    scene.path.EndsWith(".unity", StringComparison.Ordinal);

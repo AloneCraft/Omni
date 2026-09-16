@@ -73,7 +73,7 @@ namespace Omni.Editor.Manager
         /// </summary>
         /// <remarks>
         /// <para>
-        /// 生成物は <c>Assets/Omni/Generated/</c>（gitignore 対象のローカル生成物）にあり、
+        /// 生成物は <c>Assets/OmniUserData/Generated/</c>（gitignore 対象のローカル生成物）にあり、
         /// パッチャや注入先 HLSL を改良しても<b>自動では作り直されません</b>。
         /// 2026-08 の「対数表示オブジェクトがクリックで選択できない」不具合は、
         /// <c>ScenePickingPass</c> の合成を実装したのに生成物が古いまま残っていたことが原因で、

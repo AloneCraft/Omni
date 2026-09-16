@@ -113,6 +113,15 @@ InitTestScene*.unity*
 !/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json
 !/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json.meta
 
+# Project-local output produced when a buyer converts, bakes, or validates assets.
+# The GUID manifest beside this folder stays versioned in this repository, while
+# the generated payload itself is reproducible and excluded from the Asset Store package.
+/[Aa]ssets/OmniUserData/Generated/*
+/[Aa]ssets/OmniUserData/Generated.meta
+/[Aa]ssets/OmniUserData/Resources/
+/[Aa]ssets/OmniUserData/Resources.meta
+/[Aa]ssets/OmniUserData.meta
+
 # Omni diagnostic probe output (Temp/ gets cleared by Unity itself, so probes write here instead)
 /ProbeOutput/
 

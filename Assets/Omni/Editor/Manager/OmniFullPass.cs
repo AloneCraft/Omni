@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class OmniFullPass
     {
-        private const string ScenePath = "Assets/Scenes/Terminal/TerminalScene.unity";
+        private const string ScenePath = "Assets/Development/ReferenceScenes/Terminal/TerminalScene.unity";
         private const string ReportPath = "Temp/OmniFullPass.result";
         private const string ScreenshotPath = "Temp/OmniGameView.png";
 

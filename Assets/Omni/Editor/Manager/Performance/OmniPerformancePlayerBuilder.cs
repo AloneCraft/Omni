@@ -15,13 +15,13 @@ namespace Omni.Editor.Performance{
         private const string BenchmarkSceneArgument="-omni-benchmark-scene";
         private const string BuildOutputArgument="-omni-performance-build-output";
         private const string InteractionStageSceneRoot=
-            "Assets/_Project/Scenes/OmniInteractionStages/";
+            "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/";
         private const string GalaxyIntermediateSceneRoot=
             InteractionStageSceneRoot+"GalaxyIntermediate/";
-        private const string GalaxyScenePath="Assets/Scenes/Galaxy/Galaxy.unity";
-        private const string ScaleScenePath="Assets/Scenes/Scale/Scale.unity";
-        private const string SaturnScenePath="Assets/Scenes/Saturn/Saturn.unity";
-        private const string GardenScenePath="Assets/Scenes/Garden/GardenScene.unity";
+        private const string GalaxyScenePath="Assets/Development/Acceptance/Galaxy/Galaxy.unity";
+        private const string ScaleScenePath="Assets/Development/Tests/Functions/Scale/Scale.unity";
+        private const string SaturnScenePath="Assets/Development/Acceptance/Saturn/Saturn.unity";
+        private const string GardenScenePath="Assets/Development/ReferenceScenes/Garden/GardenScene.unity";
 
         /// <summary>
         /// Galaxy専用の性能計測PlayerをTemp配下へ生成します。

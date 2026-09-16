@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Omni.Editor.Manager
 {
     /// <summary>
-    /// <c>Assets/Omni/Generated/</c> 配下の生成シェーダーを走査し、コンパイルエラーを検出します。
+    /// <c>Assets/OmniUserData/Generated/</c> 配下の生成シェーダーを走査し、コンパイルエラーを検出します。
     /// <para>
     /// 生成物が壊れたときの最も分かりやすい症状は「マテリアルがマゼンタになる」ことですが、
     /// 変換対象が SRP パッケージ全体（URP だけで 20 シェーダー）に広がると、
@@ -22,7 +22,8 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class OmniShaderErrorChecker
     {
-        private const string GeneratedRoot = "Assets/Omni/Generated";
+        private const string GeneratedRoot =
+            Omni.Converter.OmniGeneratedAssetPaths.GeneratedRoot;
 
         /// <summary>1 シェーダー分の検出結果です。</summary>
         public readonly struct ShaderError

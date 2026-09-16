@@ -43,4 +43,4 @@ Scene生成、F、Camera置換の後は、有限のRepaint回数で安定を確�
 
 ## 検証
 
-実入力でのF、Wheel、MMB表面パン、RMB、RMB＋WASD、空クリック、重なり候補、Reload、複数Scene Viewを検証します。MMB表面パンは近・中・遠距離、水平100px、上下、斜め、往復、透視・正投影、Radial・Standard、Renderer・BRG、表示倍率を含めます。内部API呼出しや`Selection.activeGameObject`の直接設定は、実操作の代替にしません。段階Scene、外部入力、画像・対象IDの証拠は [Verification.md](Verification.md) と [Assets/OmniVerification/README.md](../Assets/OmniVerification/README.md) を参照してください。
+実入力でのF、Wheel、MMB表面パン、RMB、RMB＋WASD、空クリック、重なり候補、Reload、複数Scene Viewを検証します。MMB表面パンは近・中・遠距離、水平100px、上下、斜め、往復、透視・正投影、Radial・Standard、Renderer・BRG、表示倍率を含めます。内部API呼出しや`Selection.activeGameObject`の直接設定は、実操作の代替にしません。段階Scene、外部入力、画像・対象IDの証拠は [Verification.md](Verification.md) と [Assets/Omni/Verification/README.md](../Assets/Omni/Verification/README.md) を参照してください。

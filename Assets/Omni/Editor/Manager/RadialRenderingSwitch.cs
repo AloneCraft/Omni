@@ -373,7 +373,7 @@ namespace Omni.Editor.Manager
         /// </summary>
         /// <remarks>
         /// <para>
-        /// 生成物は <c>Assets/Omni/Generated/</c> のローカル生成物で、パッチャや注入先 HLSL を
+        /// 生成物は <c>Assets/OmniUserData/Generated/</c> のローカル生成物で、パッチャや注入先 HLSL を
         /// 改良しても自動では作り直されません。<see cref="GenerateMissingRadialMaterials"/> は
         /// 「無いものだけ」を作るので、<b>古いものは永久に古いまま</b>使われ続けます。
         /// </para>

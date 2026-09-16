@@ -15,8 +15,10 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | Batch Rendering | `Assets/Omni/Runtime/BatchRendering/`、`Editor/BatchRendering/` | BRG resident、culling、GPU buffer、Camera Component Entity ID単位のpacket。 |
 | Editor | `Assets/Omni/Editor/` | Scene View viewport、Overlay、入力、Picking、診断、生成・検証ツール。 |
 | Generator | `Assets/Omni/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
-| Verification | `Assets/OmniVerification/`、`Assets/_Project/Editor/`、`Tools/` | 深度fixture、段階Scene、外部入力、Player、総合Runの観測導線。 |
-| Demos | `Assets/Scenes/Galaxy/`、`Assets/Scenes/Demo/Earth to Moon/`、`Assets/Scenes/Saturn/` | 実運用Sceneと、各デモ固有のpresentation・計測・受入。 |
+| Verification | `Assets/Omni/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。 |
+| Demos | `Assets/Omni/Demo/` | Earth to MoonとPlanet Tourの配布デモ。 |
+| Development | `Assets/Development/`、`Tools/` | 内部テスト、総合受入、外部サンプル、参照Scene、自動化。Asset Store配布対象外。 |
+| User Generated | `Assets/OmniUserData/` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物とGUIDマニフェスト。 |
 
 ## データフロー
 
@@ -43,7 +45,7 @@ Scene View操作は、実OS入力またはUnity Editor入力から、viewport、
 
 ## 名前と生成物
 
-現行のプロジェクト名、namespace、生成契約は `Omni` です。Radial Shaderの公開識別子は `_RadialGlobal_*`、`OmniRadial*`、`OMNI_RADIAL_*` を使用します。生成物を直接の設計正本にせず、generator、manifest、変換規約を先に確認します。詳細は [RadialGenerator.md](RadialGenerator.md) を参照してください。
+現行のプロジェクト名、namespace、生成契約は `Omni` です。Radial Shaderの公開識別子は `_RadialGlobal_*`、`OmniRadial*`、`OMNI_RADIAL_*` を使用します。配布に必要な固定資産は`Assets/Omni`、利用プロジェクトごとの再生成可能な成果物は`Assets/OmniUserData/Generated`へ置きます。生成物を直接の設計正本にせず、generator、manifest、変換規約を先に確認します。詳細は [RadialGenerator.md](RadialGenerator.md) を参照してください。
 
 ## デモと外部データ
 

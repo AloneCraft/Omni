@@ -129,7 +129,7 @@ namespace Omni.Editor.Manager
                 rawUsage[path] = rawCount + 1;
             }
 
-            // 対数変換後はシーン中の全シェーダーが Assets/Omni/Generated/ 配下になります。
+            // 対数変換後はシーン中の全シェーダーが Assets/OmniUserData/Generated/ 配下になります。
             // ここで生成物を弾くと一覧が0件になり、陳腐化検出（RadialRenderingSwitch.
             // OfferRegenerateIfStale）まで道連れで機能しなくなります。生成物は元シェーダーへ
             // 逆引きし、元の行へ使用数を合算します（OmniMaterialScanner.ScanUsedInActiveSceneと同じ形）。

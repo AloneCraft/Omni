@@ -18,7 +18,8 @@ namespace Omni.Editor.Manager
     /// </remarks>
     internal static class OmniRadialGeneratedContractMigrator
     {
-        internal const string GeneratedRoot = "Assets/Omni/Generated";
+        internal const string GeneratedRoot =
+            Omni.Converter.OmniGeneratedAssetPaths.GeneratedRoot;
 
         private static readonly string LegacyIdentifier = "Scale" + "SpaceRadial";
         private static readonly string LegacyMacroIdentifier = "SCALE" + "SPACE_RADIAL";

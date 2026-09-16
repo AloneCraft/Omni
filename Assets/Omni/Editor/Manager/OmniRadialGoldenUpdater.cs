@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager
     internal static class OmniRadialGoldenUpdater
     {
         internal const string GoldenDirectory =
-            "Assets/Omni/Editor/Manager/Tests/Goldens";
+            "Assets/Development/Tests/EditMode/OmniManager/Goldens";
         private const string GoldenSuffix = ".golden.txt";
 
         /// <summary>通常のテスト実行から分離し、制御されたEditor自動化からだけ呼ぶGolden更新入口です。</summary>

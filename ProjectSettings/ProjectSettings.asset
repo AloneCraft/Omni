@@ -265,7 +265,7 @@ PlayerSettings:
   shaderPrecisionModel: 0
   clonedFromGUID: 25d942d79439af74f90fe7f671958252
   templatePackageId: com.unity.template.urp-sample@17.2.1
-  templateDefaultScene: Assets/Scenes/Terminal/TerminalScene.unity
+  templateDefaultScene: Assets/Development/ReferenceScenes/Terminal/TerminalScene.unity
   useCustomMainManifest: 0
   useCustomLauncherManifest: 0
   useCustomMainGradleTemplate: 0

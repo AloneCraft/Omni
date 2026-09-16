@@ -235,7 +235,7 @@ try {
         throw 'Could not read the initial Unity Editor state.'
     }
     $initialEditorState = [string]$initialEditorResult.Body
-    if ($initialEditorState -notmatch 'scene=Assets/Scenes/Galaxy/Galaxy\.unity' -or
+    if ($initialEditorState -notmatch 'scene=Assets/Development/Acceptance/Galaxy/Galaxy\.unity' -or
         $initialEditorState -notmatch 'sceneDirty=False' -or
         $initialEditorState -notmatch 'isPlaying=False') {
         throw "U-08 acceptance must start from a clean, non-playing Galaxy scene: $initialEditorState"

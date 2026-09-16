@@ -5,6 +5,7 @@ param(
     [ValidateScript({
         $fixed = @(
             'refresh',
+            'migrate-asset-store-layout',
             'build-log-depth-verification',
             'run-log-depth-tests',
             'sync-csharp-project',

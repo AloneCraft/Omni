@@ -41,7 +41,7 @@ namespace Omni.Converter
     /// </summary>
     public static class RadialVfxBackend
     {
-        public const string ManifestPath = "Assets/Omni/Generated/VFX/RadialVfxManifest.json";
+        public const string ManifestPath = OmniGeneratedAssetPaths.ProductVfxManifestPath;
         private const int ManifestSchemaVersion = 6;
         private const string ExternalizationPreference = "VFX.allowShaderExternalization";
         private const string ShaderDirectory = "Shaders";

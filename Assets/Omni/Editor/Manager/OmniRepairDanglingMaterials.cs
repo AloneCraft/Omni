@@ -11,7 +11,7 @@ namespace Omni.Editor.Manager
     /// シーン内の壊れたマテリアル参照（PrefabInstanceのオーバーライドが実体の無いGUIDを
     /// 指しているケース）を、プレハブ本来のデフォルトマテリアルへ安全に戻します。
     /// <para>
-    /// 2026-08-01、<c>Assets/Omni/Generated/</c> を削除して再生成した際にGUIDが変わり、
+    /// 2026-08-01、<c>Assets/OmniUserData/Generated/</c> を削除して再生成した際にGUIDが変わり、
     /// TerminalScene.unity の "Center Floor Trim" 等、約20オブジェクト・約120箇所の
     /// マテリアル参照が永久にダングリングした事故の復旧手段として用意した。
     /// </para>

@@ -2,11 +2,11 @@
 
 ## 対象と不変条件
 
-統合回帰の入口は `Assets/OmniVerification/Scenes/Omni_RenderingRegression.unity` です。D01 の scene asset を `AssetDatabase.MoveAsset` で改名したため、GUID `9c6e71f900efcce4caab014b5f5cee0a` は維持されています。
+統合回帰の入口は `Assets/Omni/Verification/Hub.unity` です。D01 の scene asset を `AssetDatabase.MoveAsset` で改名したため、GUID `9c6e71f900efcce4caab014b5f5cee0a` は維持されています。
 
 - 対象 Renderer は Forward / Forward+ です。Deferred、Deferred+、GBuffer は `Unsupported` として拒否し、Forward fallback を合格にしません。
 - 基準解像度は 1280x720、固定刻みは 1/60 秒、既定 MSAA は 1、Jitter は無効です。
-- Case、Preset、Mask、時計、結果状態は `Assets/OmniVerification/Runtime/RenderingRegressionContracts.cs` を正本とします。
+- Case、Preset、Mask、時計、結果状態は `Assets/Omni/Verification/Runtime/RenderingRegressionContracts.cs` を正本とします。
 - 結果状態は `Passed / Failed / Unsupported / NotApplicable / NotRun / ExpectedDiagnosticMismatch` を区別します。`Unsupported` と `NotRun` を成功件数へ含めません。
 - Renderer A/B は Case ごとに Forward→Forward+ を隣接実行し、2枚目では時計、VFX generation、particle slotを再初期化しません。診断 A/B は同じ採点時刻で A を全機能有効、B を選択機能だけ無効にします。診断は動的 global bitmask であり、Shader variant を組合せ数だけ生成しません。
 - 診断 global は controller 無効化時に元の値へ復元します。
@@ -17,7 +17,7 @@
 
 | Scene | 用途 |
 | --- | --- |
-| `Omni_RenderingRegression` | D01 の巨大三角形・交差条件、共通 Fixture、Light/Decal、実 VFX、ECS→Omni BRG を統合する Runtime 入口 |
+| `Hub` | D01 の巨大三角形・交差条件、共通 Fixture、Light/Decal、実 VFX、ECS→Omni BRG を統合する Runtime 入口 |
 | `Omni_EditorSceneView` | 共通 Fixture を使う Scene View、Selection、Picking、Gizmo、複数 View の入口 |
 | `Omni_Performance` | 同じ Fixture / VFX / ECS 経路を使う負荷計測入口 |
 | `Isolation/Omni_Test_VfxDecal` | VFX-012 URP Lit Decalだけを開く短時間調査Scene |
@@ -25,7 +25,7 @@
 | `Isolation/Omni_Test_RenderBuffers` | BUF-001のPass／補助buffer調査Scene |
 | `Isolation/Omni_Test_EcsVfxHistory` | ECS-002の固定時計・generation・履歴調査Scene |
 
-`Assets/OmniVerification/Generated/Prefabs/RenderingRegressionFixture.prefab` は基準球の直径および基準 Box の最大辺長を D とする共通 Fixture です。Particle System、1 bone の実 Skinned Mesh、有限な 8×2×8 の TerrainData を専用子 Fixture として分離しています。これらの存在・参照契約は自動検証しますが、変形軌道・Terrain layer・画像採点はまだ `NotRun` です。
+`Assets/Omni/Verification/Generated/Prefabs/RenderingRegressionFixture.prefab` は基準球の直径および基準 Box の最大辺長を D とする共通 Fixture です。Particle System、1 bone の実 Skinned Mesh、有限な 8×2×8 の TerrainData を専用子 Fixture として分離しています。これらの存在・参照契約は自動検証しますが、変形軌道・Terrain layer・画像採点はまだ `NotRun` です。
 
 ## スケールと Case
 
@@ -35,7 +35,7 @@
 
 ## VFX Graph
 
-`Assets/OmniVerification/Generated/VFX/` に、導入済み VFX Graph 17.5 package の実 `.vfx` を検証用 GUID で複製しています。
+`Assets/Omni/Verification/Generated/VFX/` に、導入済み VFX Graph 17.6 package の実 `.vfx` を検証用 GUID で複製しています。
 
 | Profile | 元 template / sample | 対象 |
 | --- | --- | --- |
@@ -49,7 +49,7 @@
 
 外部化ファイル名は VFX resource の `sourceName` だけでなく shader index を含めます。Strip のように同名 source が複数返る場合も上書きせず、manifest の shader count と一対一に対応します。再生成前の旧 `.vfxshader` は失敗時に復元できる形で退避し、成功時だけ新集合へ置換します。
 
-統合 Fixture の manifest は `Assets/OmniVerification/Generated/VFX/RadialVfxManifest.json` が所有します。製品側の `Assets/Omni/Generated/VFX/RadialVfxManifest.json` へ検証 asset path を書かず、販売用 `Assets/Omni` から `Assets/OmniVerification` への逆依存を禁止します。
+統合 Fixture の manifest は `Assets/Omni/Verification/Generated/VFX/RadialVfxManifest.json` が所有します。製品側の `Assets/Omni/Generated/VFX/RadialVfxManifest.json` へ検証asset pathを書かず、製品ランタイムからVerificationへの逆依存を禁止します。
 
 ## ECS → Omni BRG
 
@@ -69,7 +69,7 @@ Logical Bounds provider は Camera の Logical near/far と各 Entity の半径�
 
 ## Package 解決の事実
 
-計画時の導入候補は Entities 1.4.8 でしたが、Unity 6000.5.10f1 の Package Manager は要求を組み込み package `com.unity.entities 6.5.0`（`unity: 6000.5`）へ解決しました。現在の `manifest.json` と lock は実際に使用される 6.5.0 へ揃えています。Unity、URP、VFX Graph の更新は行っていません。
+計画時の導入候補は Entities 1.4.8 でしたが、現在のUnity 6000.6.0f1ではPackage Managerが組み込みpackage `com.unity.entities 6.6.0`へ解決します。`manifest.json`とlockは実際に使用される6.6.0へ揃え、URPとVFX Graphは17.6.0を使用しています。
 
 ## 実行
 

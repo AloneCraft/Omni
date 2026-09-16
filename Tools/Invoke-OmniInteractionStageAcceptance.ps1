@@ -350,7 +350,7 @@ New-Item -ItemType Directory -Force -Path $resultDirectory | Out-Null
 try {
     $initialEditorState = Assert-EditorReady -Context 'Interaction Stage acceptance'
     if ($initialEditorState -notmatch
-        'scene=Assets/Scenes/Galaxy/Galaxy\.unity') {
+        'scene=Assets/Development/Acceptance/Galaxy/Galaxy\.unity') {
         throw "Interaction Stage acceptance must start from Galaxy so it can restore " +
             "the user workspace exactly: $initialEditorState"
     }
@@ -365,7 +365,7 @@ try {
     Invoke-RequiredEditorCommand -Command 'run-interaction-stage-tests' | Out-Null
     foreach ($stage in $stageDefinitions) {
         $expectedScenePath =
-            'Assets/_Project/Scenes/OmniInteractionStages/' +
+            'Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/' +
             [string]$stage.scene + '.unity'
         $stableScene = $null
         $sceneAttemptUsed = 0
@@ -416,7 +416,7 @@ try {
         $restoredState = Invoke-EditorCommandResult -Command 'editor-state'
         if ($null -eq $restoredState -or -not $restoredState.Succeeded -or
             ([string]$restoredState.Body) -notmatch
-                'scene=Assets/Scenes/Galaxy/Galaxy\.unity' -or
+                'scene=Assets/Development/Acceptance/Galaxy/Galaxy\.unity' -or
             ([string]$restoredState.Body) -notmatch 'sceneDirty=False') {
             throw 'Galaxy workspace restoration could not be verified.'
         }

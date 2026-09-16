@@ -61,15 +61,21 @@ namespace Omni.Editor.Diagnostics
                 throw new InvalidOperationException("The active product Scene is unavailable.");
             }
             bool productScene =
-                scene.path.StartsWith("Assets/Scenes/", StringComparison.Ordinal);
+                scene.path.StartsWith("Assets/Omni/Demo/", StringComparison.Ordinal) ||
+                scene.path.StartsWith(
+                    "Assets/Development/Acceptance/", StringComparison.Ordinal) ||
+                scene.path.StartsWith(
+                    "Assets/Development/ReferenceScenes/", StringComparison.Ordinal) ||
+                scene.path.StartsWith(
+                    "Assets/Development/Tests/Functions/", StringComparison.Ordinal);
             bool interactionStage = scene.path.StartsWith(
-                "Assets/_Project/Scenes/OmniInteractionStages/",
+                "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/",
                 StringComparison.Ordinal);
             bool cameraCombinationBisection = scene.path.StartsWith(
-                "Assets/_Project/Scenes/CameraCombinationBisection/",
+                "Assets/Development/Tests/Fixtures/CameraCombinationBisection/",
                 StringComparison.Ordinal);
             bool tmpRadialDiagnostic = scene.path.StartsWith(
-                "Assets/_Project/Scenes/TmpRadialDiagnostics/",
+                "Assets/Development/Tests/Fixtures/TmpRadialDiagnostics/",
                 StringComparison.Ordinal);
             if (!productScene && !interactionStage &&
                 !cameraCombinationBisection && !tmpRadialDiagnostic)

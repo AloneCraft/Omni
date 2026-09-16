@@ -5,7 +5,7 @@ import unreal
 
 
 GROOM_PATH = "/Game/Fab/MetaHuman/NomadWaveUndercut/NomadWaveUndercut/Gr_NomadWaveUndercut"
-OUTPUT = r"G:/Unity/6.5/Omni/Assets/SharedAssets/Meshes/MetaHuman/NomadWaveUndercut/Hair/Gr_NomadWaveUndercut.abc"
+OUTPUT = r"G:/Unity/6.6/Omni/Assets/Development/ReferenceAssets/SharedAssets/Meshes/MetaHuman/NomadWaveUndercut/Hair/Gr_NomadWaveUndercut.abc"
 
 
 def main():

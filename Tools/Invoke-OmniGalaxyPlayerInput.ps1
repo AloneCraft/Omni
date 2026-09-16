@@ -1,5 +1,5 @@
 param(
-    [string]$PlayerPath = 'G:\Unity\6.5\Omni\Temp\OmniPerformance\Players\Galaxy\OmniPerformanceGalaxy.exe',
+    [string]$PlayerPath = 'G:\Unity\6.6\Omni\Temp\OmniPerformance\Players\Galaxy\OmniPerformanceGalaxy.exe',
     [string]$OutputDirectory,
     [ValidateRange(10, 300)]
     [int]$TimeoutSeconds = 90

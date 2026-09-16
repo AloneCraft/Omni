@@ -53,7 +53,7 @@ namespace Omni.Editor.Manager
     public static class RadialBaker
     {
         private const string GardenScenePath =
-            "Assets/Scenes/Garden/GardenScene.unity";
+            "Assets/Development/ReferenceScenes/Garden/GardenScene.unity";
 
         /// <summary>遠景分類の閾値係数k。MinDistance &gt; k * characteristicScale を FarField とみなします。</summary>
         public const float DefaultFarFieldFactor = 10f;
@@ -73,13 +73,13 @@ namespace Omni.Editor.Manager
         // GardenはScene/Binding/Registryを変更しない専用asset-only経路だけから処理します。
         private static readonly string[] MigrationScenePaths =
         {
-            "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity",
-            "Assets/Scenes/Galaxy/Galaxy.unity",
-            "Assets/Scenes/Galaxy/ScaleProbe.unity",
-            "Assets/Scenes/Logical/OriginalTransform/LogicalOriginalTransform.unity",
-            "Assets/Scenes/Rendering/Radial/Transform/RadialTransformVerification.unity",
-            "Assets/Scenes/Logical/Transform/LogicalTransform.unity",
-            "Assets/Scenes/Scale/Scale.unity",
+            "Assets/Development/Tests/Functions/CameraCombinationVerification/CameraCombinationVerification.unity",
+            "Assets/Development/Acceptance/Galaxy/Galaxy.unity",
+            "Assets/Development/Acceptance/Galaxy/ScaleProbe.unity",
+            "Assets/Development/Tests/Functions/Logical/OriginalTransform/LogicalOriginalTransform.unity",
+            "Assets/Development/Tests/Functions/Rendering/Radial/Transform/RadialTransformVerification.unity",
+            "Assets/Development/Tests/Functions/Logical/Transform/LogicalTransform.unity",
+            "Assets/Development/Tests/Functions/Scale/Scale.unity",
         };
 
         public static void BakeActiveSceneMenuItem()
@@ -1097,7 +1097,7 @@ namespace Omni.Editor.Manager
         private static string GetBakeAssetPath(Scene scene)
         {
             string sceneName = string.IsNullOrEmpty(scene.name) ? "Untitled" : scene.name;
-            return $"Assets/Omni/Generated/Bake/{sceneName}.RadialBake.asset";
+            return $"Assets/OmniUserData/Generated/Bake/{sceneName}.RadialBake.asset";
         }
 
         private static Omni.Rendering.Radial.BakeData LoadOrCreateBakeAsset(Scene scene)
@@ -1114,7 +1114,7 @@ namespace Omni.Editor.Manager
                 AssetDatabase.Refresh();
             }
 
-            // Assets/Omni/Generated/ は削除→再生成しうるキャッシュ。GUIDマニフェストへ登録し、
+            // Assets/OmniUserData/Generated/ は削除→再生成しうるキャッシュ。GUIDマニフェストへ登録し、
             // 次回生成時も同じGUIDになるようにする（マテリアル/シェーダー生成物と同じ方式）。
             Omni.Converter.OmniGuidManifest.PinGuidIfKnown(path);
 

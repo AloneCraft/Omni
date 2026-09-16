@@ -526,7 +526,7 @@ namespace Omni.Editor.Diagnostics
             string scenarioId, Action<bool, string> onComplete)
         {
             const string stagePath =
-                "Assets/_Project/Scenes/OmniInteractionStages/S03_BoundaryComposition.unity";
+                "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/S03_BoundaryComposition.unity";
             Scene originalScene = SceneManager.GetActiveScene();
             Scene stageScene = SceneManager.GetSceneByPath(stagePath);
             bool openedStage = false;

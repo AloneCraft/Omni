@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using Omni.Localization;
@@ -27,7 +27,7 @@ namespace Omni.Editor.Manager
         /// HDRP など他の SRP を入れたときに自然に対象へ入るようにするためです。
         /// </summary>
         private const string SrpPackagePrefix = "Packages/com.unity.render-pipelines.";
-        private const string GeneratedUserRoot = "Assets/Omni/Generated/User/";
+        private const string GeneratedUserRoot = "Assets/OmniUserData/Generated/User/";
 
 
         public static void RunAndLog()
@@ -226,7 +226,7 @@ namespace Omni.Editor.Manager
 
             string relative = generatedRelativePath.Replace('\\', '/').TrimStart('/');
             string packageCandidate = "Packages/" + relative;
-            if (File.Exists(Path.GetFullPath(packageCandidate)) &&
+            if (File.Exists(Omni.Converter.UnityAssetPathResolver.GetFullPath(packageCandidate)) &&
                 string.Equals(
                     Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(packageCandidate),
                     GeneratedUserRoot + relative,
@@ -490,7 +490,7 @@ namespace Omni.Editor.Manager
         /// プロジェクト内のマテリアルが実際に参照しているシェーダーのパスを集めます。
         /// <para>
         /// 「まだ生成物が無いが、使われているので生成すべき」シェーダーを拾うためのものです。
-        /// 生成済みマテリアル（<c>Assets/Omni/Generated/</c> 配下）は既に変換後のシェーダーを
+        /// 生成済みマテリアル（<c>Assets/OmniUserData/Generated/</c> 配下）は既に変換後のシェーダーを
         /// 指しているので数えません。
         /// </para>
         /// </summary>

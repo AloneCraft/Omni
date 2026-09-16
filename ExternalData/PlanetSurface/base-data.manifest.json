@@ -19,7 +19,7 @@
       "files": [
         {
           "role": "global-height",
-          "path": "Assets/Scenes/Demo/Earth to Moon/SurfaceTrial/Data/lola-5760x2880-meters.bytes",
+          "path": "Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Data/lola-5760x2880-meters.bytes",
           "bytes": 66355200,
           "sha256": "9d1cb932718f4f6f88d3367d45a0c1a0ac0b14f480ed49285c81d16fab1d5ec3",
           "width": 5760,
@@ -30,7 +30,7 @@
         },
         {
           "role": "global-albedo",
-          "path": "Assets/Scenes/Demo/Earth to Moon/SurfaceTrial/Textures/LrocGlobal4k.png",
+          "path": "Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Textures/LrocGlobal4k.png",
           "bytes": 11446644,
           "sha256": "662eefb4e0852d331768a20cf0bb065f1401092630f27b25ddfb1e99cabfc5ec",
           "width": 4096,
@@ -41,7 +41,7 @@
         },
         {
           "role": "legacy-regional-override",
-          "path": "Assets/Scenes/Demo/Earth to Moon/SurfaceTrial/Data/sldem-0n-0e-344x344-meters.bytes",
+          "path": "Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Data/sldem-0n-0e-344x344-meters.bytes",
           "bytes": 473344,
           "sha256": "b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06",
           "width": 344,
@@ -65,8 +65,8 @@
       "target": "WebGPU",
       "generatedAtBuild": true,
       "sourceProfile": "windows-standard",
-      "height": { "path": "Assets/Omni/Generated/PlanetSurfaceBuild/WebGpuStandard/MoonHeight2880x1440-meters.bytes", "width": 2880, "height": 1440, "processing": "box-2x2-float32-v1" },
-      "albedo": { "path": "Assets/Omni/Generated/PlanetSurfaceBuild/WebGpuStandard/MoonAlbedo2k.png", "width": 2048, "height": 1024, "processing": "box-2x2-rgb8-v1" },
+      "height": { "path": "Assets/OmniUserData/Generated/PlanetSurfaceBuild/WebGpuStandard/MoonHeight2880x1440-meters.bytes", "width": 2880, "height": 1440, "processing": "box-2x2-float32-v1" },
+      "albedo": { "path": "Assets/OmniUserData/Generated/PlanetSurfaceBuild/WebGpuStandard/MoonAlbedo2k.png", "width": 2048, "height": 1024, "processing": "box-2x2-rgb8-v1" },
       "sharedIdentity": ["bodyId", "radiusMeters", "generation.seed", "generation.algorithmVersion", "rocks"]
     }
   ],

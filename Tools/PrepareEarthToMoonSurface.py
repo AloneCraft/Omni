@@ -6,7 +6,7 @@ from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
 source = root / "ExternalData/EarthToMoon/NASA/Prepared"
-output = root / "Assets/Scenes/Demo/Earth to Moon/SurfaceTrial/Textures"
+output = root / "Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Textures"
 output.mkdir(parents=True, exist_ok=True)
 Image.open(source / "lroc-color-8k.png").resize((4096, 2048), Image.Resampling.LANCZOS).save(output / "LrocGlobal4k.png")
 size = 4096

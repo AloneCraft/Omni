@@ -13,9 +13,7 @@ namespace Omni.Converter
     /// <summary>
     /// シーン内のマテリアル・シェーダーを走査し、Radial対応版へ一括変換する Editor ツールです。
     /// <para>
-    /// 変換後アセットは <c>Assets/Omni/</c> 配下に集約されます：
-    /// <c>Packages/X</c> → <c>Assets/Omni/Packages/X</c>、
-    /// <c>Assets/X</c> → <c>Assets/Omni/Project/X</c>。
+    /// 変換後アセットは <c>Assets/OmniUserData/Generated/</c> 配下に集約されます。
     /// シェーダーが URP 標準 Lit 等の手書きシェーダーの場合は
     /// <c>Omni/RadialGlobalLit</c> へ差し替えます。
     /// ShaderGraph の場合は <c>.shadergraph</c> を複製し、
@@ -24,7 +22,8 @@ namespace Omni.Converter
     /// </summary>
     public static class RadialMaterialConverter
     {
-        private const string OmniOutputRoot = "Assets/Omni";
+        private const string OmniProductRoot = "Assets/Omni";
+        private const string OmniOutputRoot = OmniGeneratedAssetPaths.UserDataRoot;
         private static Func<string, bool> s_ExternalAssetOwnership;
 
         /// <summary>
@@ -136,7 +135,7 @@ namespace Omni.Converter
             }
             else
             {
-                // Assets/Omni/Generated/ が削除された後の再生成でも同じGUIDが
+                // Assets/OmniUserData/Generated/ が削除された後の再生成でも同じGUIDが
                 // 割り当たるよう、記録があれば生成前に .meta を固定する。
                 OmniGuidManifest.PinGuidIfKnown(dstPath);
 
@@ -227,7 +226,7 @@ namespace Omni.Converter
 
             string generatedPath = AssetDatabase.GetAssetPath(material);
             if (!string.IsNullOrEmpty(generatedPath) &&
-                generatedPath.StartsWith("Assets/Omni/Generated/", StringComparison.OrdinalIgnoreCase))
+                generatedPath.StartsWith("Assets/OmniUserData/Generated/", StringComparison.OrdinalIgnoreCase))
             {
                 string fullPath = Path.GetFullPath(generatedPath);
                 string yaml = File.ReadAllText(fullPath);
@@ -336,7 +335,7 @@ namespace Omni.Converter
             return null;
         }
         /// <summary>
-        /// <c>Assets/Omni/Generated/</c> 配下のパスは変換対象外です（自分自身の出力先のため）。
+        /// <c>Assets/OmniUserData/Generated/</c> 配下のパスは変換対象外です（自分自身の出力先のため）。
         /// </summary>
         public static bool ShouldSkip(string assetPath)
         {
@@ -349,17 +348,17 @@ namespace Omni.Converter
                 assetPath.StartsWith(
                     OmniOutputRoot + "/Generated/", StringComparison.OrdinalIgnoreCase) ||
                 assetPath.StartsWith(
-                    OmniOutputRoot + "/Runtime/Sharders/", StringComparison.OrdinalIgnoreCase) ||
+                    OmniProductRoot + "/Runtime/Sharders/", StringComparison.OrdinalIgnoreCase) ||
                 assetPath.StartsWith(
-                    OmniOutputRoot + "/Editor/Sharders/", StringComparison.OrdinalIgnoreCase);
+                    OmniProductRoot + "/Editor/Sharders/", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
         /// ソースパスから Omni 出力先パスを生成します。
         /// <para>
-        /// <c>Packages/X</c> → <c>Assets/Omni/Generated/Packages/X</c><br/>
-        /// <c>Assets/X.mat</c> → <c>Assets/Omni/Generated/Project/X.mat</c><br/>
-        /// <c>Assets/X.shader</c> / <c>.shadergraph</c> → <c>Assets/Omni/Generated/User/X.*</c>
+        /// <c>Packages/X</c> → <c>Assets/OmniUserData/Generated/Packages/X</c><br/>
+        /// <c>Assets/X.mat</c> → <c>Assets/OmniUserData/Generated/Project/X.mat</c><br/>
+        /// <c>Assets/X.shader</c> / <c>.shadergraph</c> → <c>Assets/OmniUserData/Generated/User/X.*</c>
         /// </para>
         /// </summary>
         public static string GetOmniOutputPath(string srcPath)

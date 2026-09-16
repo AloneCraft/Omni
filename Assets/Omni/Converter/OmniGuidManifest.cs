@@ -8,10 +8,10 @@ using UnityEngine;
 namespace Omni.Converter
 {
     /// <summary>
-    /// <c>Assets/Omni/Generated/</c> 配下の生成物パス→GUID の対応を記録する、
-    /// gitignore 対象<b>外</b>のマニフェストです。
+    /// <c>Assets/OmniUserData/Generated/</c> 配下の生成物パス→GUID の対応を記録する、
+    /// プロジェクト固有のマニフェストです。
     /// <para>
-    /// <c>Assets/Omni/Generated/</c> はディスク上のキャッシュとして丸ごと削除・
+    /// <c>Assets/OmniUserData/Generated/</c> はディスク上のキャッシュとして丸ごと削除・
     /// 再生成できますが、削除後に再生成すると <see cref="AssetDatabase.CreateAsset"/>
     /// は新しい GUID を発行します。シーンファイルは committed であり、生成物への
     /// 参照が GUID で焼き込まれているため、削除→再生成のたびにシーン参照が
@@ -26,7 +26,7 @@ namespace Omni.Converter
     /// </summary>
     public static class OmniGuidManifest
     {
-        private const string ManifestPath = "Assets/Omni/Generated.manifest.json";
+        private const string ManifestPath = OmniGeneratedAssetPaths.GuidManifestPath;
 
         /// <summary>
         /// 現在のスキーマ版。旧ファイルには <c>version</c> が無く 0 として読まれます。

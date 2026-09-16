@@ -1,0 +1,50 @@
+# Omni
+
+Omniは、非常に小さい尺度から天体規模までの位置・姿勢をLogical座標で保持し、UnityのScene View、Game View、Player、GPUへ有限精度の表示座標として投影するためのUnityアセットです。
+
+## 対応環境
+
+- Unity `6000.6.0f1`
+- Universal Render Pipeline `17.6.0`
+- Input System `1.20.0`
+- Windows EditorおよびWindows Playerを主な検証環境としています。
+
+上記はこのパッケージを作成・検証した環境です。別バージョンへ導入する場合は、まず`Verification/Hub.unity`で描画経路を確認してください。
+
+## フォルダ
+
+| フォルダ | 内容 |
+| --- | --- |
+| `Runtime` | Logical座標、Radial投影、描画、Pickingなどの実行時コード |
+| `Editor` | Scene View統合、設定UI、変換・Bakeツール |
+| `Converter` | Shader、Material、VFXの変換と生成物GUID管理 |
+| `Resources` | Omniが実行時に読み込む設定と描画資産 |
+| `Localization` | Editor UIの翻訳カタログ |
+| `Demo` | `EarthToMoon`および`PlanetTour`のデモ |
+| `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
+| `Generated/VFX` | パッケージと一緒に配布するVFX変換マニフェスト |
+
+## 最初の確認
+
+1. プロジェクトのRender Pipeline AssetをURPへ設定します。
+2. `Assets/Omni/Verification/Hub.unity`を開きます。
+3. Play Modeへ入り、画面左上のCase、Preset、Execution Path、Renderer Requestを切り替えます。
+4. `A`と`B`で診断対象機能の有効・無効を同じ時刻で比較します。
+5. `Capture`で現在のフレームと結果JSONを保存します。
+
+Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/README.md)を参照してください。
+
+## デモ
+
+- `Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity`は、巨大座標、天体間移動、月面詳細をまとめて確認するデモです。
+- `Assets/Omni/Demo/Scenes/Demo.unity`は、惑星表示とカメラ移動を確認する軽量な入口です。関連資産は`Assets/Omni/Demo/PlanetTour`にあります。
+
+## 生成物
+
+Omniが変換・Bake・BRG構築・Shader生成を行うと、プロジェクト固有の成果物を`Assets/OmniUserData/Generated`へ保存します。ここは購入したパッケージ本体と分離されているため、パッケージを更新しても利用者の生成物を上書きしません。
+
+`Assets/OmniUserData/Generated.manifest.json`は生成物のGUIDを記録します。Sceneが生成Materialなどを参照しているプロジェクトでは、このマニフェストをバージョン管理へ含めてください。生成フォルダを消した場合も、マニフェストが残っていれば再生成時に同じGUIDを復元できます。
+
+## ライセンスと出典
+
+同梱するUnityサンプル由来資産とNASAデータの出典は[Third-Party Notices](Third-Party%20Notices.md)に記載しています。

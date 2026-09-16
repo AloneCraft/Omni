@@ -29,11 +29,6 @@ namespace Omni.Editor.Localization
         private static readonly string[] SourceRoots =
         {
             "Assets/Omni",
-            "Assets/Editor",
-            "Assets/Scripts",
-            "Assets/SharedAssets/Scripts",
-            "Assets/_Project",
-            "Assets/Scenes",
         };
 
         private readonly struct CatalogEntry

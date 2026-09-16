@@ -13,7 +13,7 @@ namespace Omni.Logical
     /// <b>実際のスケール値（<see cref="RadialCamera.nearClip"/>）の対数補間は、このクラスでは
     /// 行いません。</b><see cref="Omni.Logical.Scalar.TryLerpLog2"/> が固定小数点のまま
     /// 丸め誤差なく対数空間の幾何補間を行う正本として既に存在するため、そちらを直接使って
-    /// ください（<c>Assets/Scripts/ScaleSweepFlyThrough.cs</c> が実例です）。このクラスが担うのは
+    /// ください（<c>Assets/Development/Tests/Harness/LegacyRuntime/ScaleSweepFlyThrough.cs</c> が実例です）。このクラスが担うのは
     /// 「経過秒数を `[0,1]` の位相へ畳む」という、`LogicalScalar` と無関係な時間軸の話だけです。
     /// </para>
     /// </summary>

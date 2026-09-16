@@ -124,7 +124,7 @@ namespace Omni.Editor.Manager
                 if (string.IsNullOrEmpty(path))
                     continue;
 
-                // 放射マテリアル適用後は、シーン内の全マテリアルが Assets/Omni/Generated/
+                // 放射マテリアル適用後は、シーン内の全マテリアルが Assets/OmniUserData/Generated/
                 // 配下になります。ここで ShouldSkip して弾くと一覧が 0 件になり、
                 // それが「両方のボタンが無効になって往復できない」詰みの一因でした。
                 // 生成物なら元マテリアルを逆引きして、元の行として出します。

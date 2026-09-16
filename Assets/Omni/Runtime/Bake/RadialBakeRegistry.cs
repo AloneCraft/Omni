@@ -7,7 +7,7 @@ namespace Omni.Bake
     /// <summary>
     /// シーンGUID → <see cref="Omni.Rendering.Radial.BakeData"/> の対応表です。プロジェクトに1つ。
     /// <para>
-    /// <c>Assets/Omni/Resources/</c> 配下に置き、ランタイムから <see cref="Resources.Load"/> で
+    /// <c>Assets/OmniUserData/Resources/</c> 配下に置き、ランタイムから <see cref="Resources.Load"/> で
     /// 引けるようにします（<c>[CreateAssetMenu]</c> は使わず、固定パスでロード/生成する
     /// 既存の慣習に合わせます）。
     /// </para>
@@ -22,7 +22,7 @@ namespace Omni.Bake
         public const string ResourcesPath = "RadialBakeRegistry";
 
 #if UNITY_EDITOR
-        internal const string AssetPath = "Assets/Omni/Resources/RadialBakeRegistry.asset";
+        internal const string AssetPath = "Assets/OmniUserData/Resources/RadialBakeRegistry.asset";
 #endif
 
         [Serializable]

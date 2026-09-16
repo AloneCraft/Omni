@@ -127,7 +127,7 @@ namespace Omni.Editor.Manager
         private const string NativeTerrainBasemapGenShaderName =
             "Hidden/Universal Render Pipeline/Terrain/Lit (Basemap Gen)";
         private const string GeneratedManifestPath =
-            "Assets/Omni/Generated/Terrain/TerrainRadialShaderClosure.manifest.json";
+            "Assets/OmniUserData/Generated/Terrain/TerrainRadialShaderClosure.manifest.json";
         private const string PackageRoot = "Packages/com.unity.render-pipelines.universal/";
 
         private static readonly SourceSpec[] s_SourceSpecs =

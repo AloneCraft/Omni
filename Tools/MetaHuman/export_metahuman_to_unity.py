@@ -9,7 +9,7 @@ import os
 import unreal
 
 
-UNITY_ROOT = r"G:/Unity/6.5/Omni/Assets/SharedAssets"
+UNITY_ROOT = r"G:/Unity/6.6/Omni/Assets/Development/ReferenceAssets/SharedAssets"
 MESH_DIR = os.path.join(UNITY_ROOT, "Meshes", "MetaHuman", "NomadWaveUndercut")
 TEXTURE_DIR = os.path.join(UNITY_ROOT, "Textures", "MetaHuman", "NomadWaveUndercut")
 HAIR_DIR = os.path.join(UNITY_ROOT, "Meshes", "MetaHuman", "NomadWaveUndercut", "Hair")

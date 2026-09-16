@@ -1,6 +1,6 @@
 # Omni 開発ドキュメント
 
-Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限な表示・編集・GPU 境界へ安全に投影するための Unity プロジェクトです。現在の前提環境は Unity `6000.5.10f1`、URP `17.5.0`、Input System `1.20.0` です。
+Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限な表示・編集・GPU 境界へ安全に投影するための Unity プロジェクトです。現在の前提環境は Unity `6000.6.0f1`、URP `17.6.0`、Input System `1.20.0` です。
 
 このディレクトリには現在有効な仕様だけを置きます。実装状況やテストの合否は、必ず現在のコード、設定、結果 XML、Run ID を確認してください。
 
@@ -25,7 +25,7 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | 論理数値の式入力 | [論理数値の式入力と共通Math.md](%E8%AB%96%E7%90%86%E6%95%B0%E5%80%A4%E3%81%AE%E5%BC%8F%E5%85%A5%E5%8A%9B%E3%81%A8%E5%85%B1%E9%80%9AMath.md) |
 | Planet Surface | [ExternalData/PlanetSurface/IMPLEMENTATION.md](../ExternalData/PlanetSurface/IMPLEMENTATION.md) |
 
-Scene View の利用者向け Overlay 操作は [Assets/Omni/Documentation/SceneViewRadialOverlay.md](../Assets/Omni/Documentation/SceneViewRadialOverlay.md)、深度・巨大三角形・段階 Scene の fixture は [Assets/OmniVerification/README.md](../Assets/OmniVerification/README.md) を参照してください。
+Scene View の利用者向け Overlay 操作は [Assets/Omni/Documentation/SceneViewRadialOverlay.md](../Assets/Omni/Documentation/SceneViewRadialOverlay.md)、深度・巨大三角形・段階 Scene の fixture は [Assets/Omni/Verification/README.md](../Assets/Omni/Verification/README.md) を参照してください。
 
 ## 情報の優先順位
 

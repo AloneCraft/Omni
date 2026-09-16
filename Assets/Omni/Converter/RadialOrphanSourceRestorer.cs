@@ -38,7 +38,7 @@ namespace Omni.Converter
     /// </remarks>
     public static class RadialOrphanSourceRestorer
     {
-        private const string GeneratedRoot = "Assets/Omni/Generated";
+        private const string GeneratedRoot = OmniGeneratedAssetPaths.GeneratedRoot;
 
         /// <summary>1件分の復元計画です。</summary>
         public readonly struct Plan
