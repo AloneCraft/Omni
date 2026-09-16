@@ -126,6 +126,33 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 | `run-galaxy-tests` | 42/42 | — |
 | `run-saturn-editmode-tests` | 142/142 | — |
 
+### UPGRADE-005: OmniEditorSettings.assetのm_Limbsシリアライズ異常（q付加、原因未解明）
+
+- 状態: **未解明、要観察**。今回のコミットには含めず、`git checkout`でHEADの値へ復元した。
+- 事実: `ProjectSettings/OmniEditorSettings.asset`（`OmniEditorSettings : ScriptableSingleton<OmniEditorSettings>`、
+  `[FilePath("ProjectSettings/OmniEditorSettings.asset", ...ProjectFolder)]`）が、Unity 6.6 Editorに
+  よってセッション中（21:37）に保存された際、`m_Limbs`（`Omni.Logical.ScalarField`の内部表現、
+  `ulong[2]`を33文字のHEX文字列としてシリアライズする書式。この33文字形式自体はHEADや
+  `Galaxy.unity`・`CameraCombinationVerification.unity`等の既存コミット済みシーンにも見られる正常な
+  書式）8箇所**全て**の末尾に、一律で不正な1文字`q`が付加された。差分は`m_Limbs`の8箇所のみで、
+  他フィールド（`m_ObjectHideFlags: 53`含む）はHEADと完全一致。
+- 汚染範囲: プロジェクト全体を`grep -rlE "m_Limbs: [0-9a-f]+q$"`で検索した結果、3ファイルのみ
+  （このファイル＋`.gitignore`対象の生成Scene2件`Assets/Omni/Generated/PlanetSurfaceBuild/
+  WebGpuStandard/*.WebGpu.unity`）。**コミット対象になるScene/Prefab/Materialへの拡大は確認されて
+  いない**（`Transform.cs`が同種の`ulong[] m_PositionX`等多数を持つが、既存Sceneの該当箇所は無傷）。
+- 未確認点: `ScalarField.OnAfterDeserialize()`は`IntRaw.FromLimbArray(m_Limbs)`を呼び、`FromLimbArray`は
+  配列の**要素数**が`Precision.LimbCount`(2)と不一致の場合のみゼロにフォールバックするガードを持つ
+  （値の内容ではなく`Length`のチェック）。`q`付きの文字列をUnity 6.6が次回読み込み時にどう
+  `ulong[2]`へ復元するか（正しく2要素に戻るか、パースエラーになるか、末尾が無視されるか）は
+  Unity内部のYAMLパーサ実装依存で、read-onlyのコード調査では断定できなかった。関連テスト
+  （`OmniEditorSettingsTests`/`OmniEditorSettingsClippingTests`）は今回Passしているが、いずれも
+  メモリ上のインスタンス検証でディスクからの再読み込みを経ていない可能性が高く、この汚染の
+  実害を直接証明も否定もしない。
+- 次の判断: 次に`OmniEditorSettings.asset`が保存されるタイミングで同じ`q`付加が再現するかを観察する。
+  再現するなら、実際にUnity 6.6を再起動してこの値が正しく読み戻されるか（`OmniEditorSettings`の
+  各既定値がFromString時と一致するか）を確認する実験が必要。Guardrail: 原因が確定するまで、この
+  ファイルを手で編集して`q`を除去する対応はしない（症状隠しになるため）。
+
 ## 後続レンダリング対応
 
 ### RENDER-REG-001: 描画統合の期待値評価と自動実行
