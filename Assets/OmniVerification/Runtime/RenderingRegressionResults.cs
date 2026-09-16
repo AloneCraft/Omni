@@ -47,7 +47,7 @@ namespace Omni.Verification
                 webGpuVerified = SystemInfo.graphicsDeviceType == GraphicsDeviceType.WebGPU,
                 operatingSystem = SystemInfo.operatingSystem,
                 platform = Application.platform.ToString(),
-                packageVersions = "URP 17.5.0; VFX Graph 17.5.0; Entities 6.5.0 (Unity 6000.5 built-in resolution)",
+                packageVersions = ResolvePackageVersions(),
                 gitRevision = string.Empty,
                 gitStateAvailable = false,
                 workingTreeDirty = false,
@@ -72,6 +72,29 @@ namespace Omni.Verification
 #endif
             return environment;
         }
+
+        // packageVersions は証跡として結果 JSON に残るため、ハードコードせずパッケージ解決結果から動的に組み立てます。
+        // Editor 外（Player）では PackageManager.PackageInfo が使えないため、Application.unityVersion のみを使う既定文字列へ落とします。
+        private static string ResolvePackageVersions()
+        {
+#if UNITY_EDITOR
+            string urp = ResolvePackageVersion("com.unity.render-pipelines.universal");
+            string vfx = ResolvePackageVersion("com.unity.visualeffectgraph");
+            string entities = ResolvePackageVersion("com.unity.entities");
+            return $"URP {urp}; VFX Graph {vfx}; Entities {entities} (Unity {Application.unityVersion} built-in resolution)";
+#else
+            return $"Unity {Application.unityVersion} (package versions unavailable outside Editor)";
+#endif
+        }
+
+#if UNITY_EDITOR
+        private static string ResolvePackageVersion(string packageName)
+        {
+            UnityEditor.PackageManager.PackageInfo package =
+                UnityEditor.PackageManager.PackageInfo.FindForAssetPath($"Packages/{packageName}");
+            return package != null ? package.version : "unknown";
+        }
+#endif
 
 #if UNITY_EDITOR
         private static bool TryRunGit(string arguments, out string output)

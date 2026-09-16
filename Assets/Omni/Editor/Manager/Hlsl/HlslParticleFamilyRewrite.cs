@@ -142,12 +142,25 @@ namespace Omni.Editor.Manager.Hlsl
                     : "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);\n" +
                       "    VertexNormalInputs normalInput = GetVertexNormalInputs(input.normalOS, input.tangentOS);\n" +
                       "    half3 viewDirWS = GetWorldSpaceNormalizeViewDir(vertexInput.positionWS);");
+            // URP 17.6でGetVertexPositionInputs/GetVertexNormalInputsの呼び出しが、GPU Particle
+            // Instancing対応のGetParticleVertexPositionInputs/GetParticleVertexNormalInputsへ
+            // 置き換わった（Instancing未使用時は同じGetVertexPositionInputs/GetVertexNormalInputsへ
+            // 委譲するだけの後方互換ラッパー、ParticlesInstancing.hlsl）。新旧どちらのURPでも
+            // 変換できるよう両方のanchorを試す。
+            string particleVertexAnchor = vertexAnchor
+                .Replace(
+                    "GetVertexPositionInputs(input.positionOS.xyz)",
+                    "GetParticleVertexPositionInputs(input.positionOS.xyz)")
+                .Replace(
+                    "GetVertexNormalInputs(input.normalOS, input.tangentOS)",
+                    "GetParticleVertexNormalInputs(input.normalOS, input.tangentOS)");
             string vertexReplacement =
                 "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);\n" +
                 "    VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs(\n" +
                 "        input.normalOS, input.tangentOS);" +
                 (unlit ? string.Empty : "\n\n    half3 viewDirWS = OmniGetLogicalViewDirection(input.positionOS.xyz);");
-            if (!ReplaceOne(ref text, vertexAnchor, vertexReplacement, out count))
+            if (!ReplaceOne(ref text, particleVertexAnchor, vertexReplacement, out count) &&
+                !ReplaceOne(ref text, vertexAnchor, vertexReplacement, out count))
                 return Fail("Particle vertex logical normal/view anchor changed.");
             matches += count;
 
@@ -260,13 +273,19 @@ namespace Omni.Editor.Manager.Hlsl
                 return new HlslRewriteRules.RuleResult { Text = source };
             string text = IncludeRadial(source);
             int matches = 1;
-            if (!ReplaceOne(ref text,
-                    "    VertexNormalInputs normalInput = GetVertexNormalInputs(input.normal, input.tangent);\n\n" +
-                    "    half3 viewDirWS = GetWorldSpaceNormalizeViewDir(vertexInput.positionWS);",
-                    "    VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs(\n" +
-                    "        input.normal, input.tangent);\n\n" +
-                    "    half3 viewDirWS = OmniGetLogicalViewDirection(input.vertex.xyz);",
-                    out int count))
+            string depthNormalsVertexAnchor =
+                "    VertexNormalInputs normalInput = GetVertexNormalInputs(input.normal, input.tangent);\n\n" +
+                "    half3 viewDirWS = GetWorldSpaceNormalizeViewDir(vertexInput.positionWS);";
+            // ApplyForwardと同じURP 17.6のGetParticleVertexNormalInputsへの置き換えに追従します。
+            string depthNormalsParticleVertexAnchor = depthNormalsVertexAnchor.Replace(
+                "GetVertexNormalInputs(input.normal, input.tangent)",
+                "GetParticleVertexNormalInputs(input.normal, input.tangent)");
+            string depthNormalsVertexReplacement =
+                "    VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs(\n" +
+                "        input.normal, input.tangent);\n\n" +
+                "    half3 viewDirWS = OmniGetLogicalViewDirection(input.vertex.xyz);";
+            if (!ReplaceOne(ref text, depthNormalsParticleVertexAnchor, depthNormalsVertexReplacement, out int count) &&
+                !ReplaceOne(ref text, depthNormalsVertexAnchor, depthNormalsVertexReplacement, out count))
                 return Fail("Particle DepthNormals logical normal/view anchor changed.");
             matches += count;
             if (!ReplaceOne(ref text, "    return output;",

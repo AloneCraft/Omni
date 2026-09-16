@@ -1,5 +1,23 @@
 param(
-    [string]$UnityEditorPath = 'C:/Program Files/Unity/Hub/Editor/6000.5.10f1/Editor'
+    # 既定値は ProjectSettings/ProjectVersion.txt の m_EditorVersion から Unity Hub のインストール先を
+    # 動的に解決します。旧バージョンの Editor でこのプロジェクトを開くと Library が壊れるため、
+    # 解決できない・インストールが見つからない場合は既定値を古いバージョンへ静かに戻さず、
+    # 明示エラーで停止します（-UnityEditorPath で明示指定すれば回避できます）。
+    [string]$UnityEditorPath = $(& {
+        $__taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+        $__versionFile = Join-Path $__taskRoot 'ProjectSettings/ProjectVersion.txt'
+        $__versionText = Get-Content -Raw -Encoding UTF8 -LiteralPath $__versionFile
+        if ($__versionText -notmatch 'm_EditorVersion:\s*(\S+)') {
+            throw "infrastructure: m_EditorVersion not found in $__versionFile. Pass -UnityEditorPath explicitly."
+        }
+        $__version = $Matches[1]
+        $__candidate = "C:/Program Files/Unity/Hub/Editor/$__version/Editor"
+        if (-not (Test-Path -LiteralPath $__candidate -PathType Container)) {
+            throw ("infrastructure: Unity Editor $__version (from ProjectVersion.txt) was not found at " +
+                "$__candidate. Install it via Unity Hub or pass -UnityEditorPath explicitly.")
+        }
+        $__candidate
+    })
 )
 $ErrorActionPreference = 'Stop'
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))

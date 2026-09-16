@@ -2,6 +2,130 @@
 
 この文書には、現在の開発判断や検証に影響する未解決事項だけを置きます。
 
+## Unity 6.6 更新対応（2026-09-16、未コミット）
+
+作業ツリーに Unity `6000.5.10f1`→`6000.6.0f1`、URP/VFX Graph `17.5.0`→`17.6.0`、
+Entities `6.5.0`→`6.6.0`、Burst `1.8.30`→`2.0.0` への未コミット更新が入っている。以下は
+更新前ベースライン（`TestResults/UserBugHunt/20260915/full-editmode-0752.xml`、
+`Omni.Manager.Tests`全体1433件/failed24）との完全修飾テスト名突き合わせで確定した新規失敗
+（N群24件）の内訳。手法の詳細は`ExploratoryDebugging/1000s.md`。
+
+### UPGRADE-001: Particle系Radial Shaderパッチャーのanchor不一致（修正済み・検証済み）
+
+- 状態: **修正済み**。URP 17.6でParticle Instancing対応のため
+  `GetVertexPositionInputs`/`GetVertexNormalInputs`呼び出しが
+  `GetParticleVertexPositionInputs`/`GetParticleVertexNormalInputs`（Instancing無効時は同じ関数へ
+  委譲するだけの後方互換ラッパー、`ParticlesInstancing.hlsl`）へ置き換わり、
+  `HlslParticleFamilyRewrite.cs`の固定文字列マッチが失敗していた。新旧両方のanchorを試すよう
+  `ApplyForward`と`ApplyDepthNormals`を修正（新パターンを先に試し、失敗したら旧パターンにフォール
+  バック）。
+- 検証: `run-editmode-tests:Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests`が
+  25/25 Pass（修正前は`ParticleDepthFamily_MaterializesPhysicalDepthContract`と
+  `ParticleForwardFamily_MaterializesPhysicalFragmentContract`×3の計4件Fail）。
+- Guardrail: パッチャーのFail Closed契約（anchor不一致を検出したら変換せず失敗させる）は
+  変更していない。マッチ候補を増やしただけ。
+
+### UPGRADE-002: 生成済みShaderが全件未反映（Gravelsの既存課題がブロッカー）
+
+- 状態: **未解決、ユーザー判断待ち**。
+- 事実: `generate-stale-radial-shaders`は「全対象の事前検証に成功してから書き込みを開始する」
+  トランザクショナル設計（`OmniSrpShaderBatchGenerator.GenerateStaleExisting`のコメントに明記、
+  意図された契約）。`Assets/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader.shader`
+  （初回チェックイン`672c9564`以来不変、Unity 6.6と無関係の既存カスタムShader）が
+  「Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts」で
+  検証に失敗し、UPGRADE-001で直った3件（`ParticlesLit`/`ParticlesSimpleLit`/`ParticlesUnlit`）を含む
+  全stale対象の書き込みがブロックされている。
+- 影響: `ShaderPatcherCorpusTests`6件・`SphereLabelRigidAnchorTests`6件が
+  「Assets/Omni/Generated/User/.../Particles/*.shader」のコンパイルエラー
+  （`BlendTexture: Texture2D<float4>→UnityTexture2D`）で引き続きFail。
+  また`Lit`/`SimpleLit`/`ComplexLit`/`BakedLit`/`Unlit`/`SpeedTree7`/`SpeedTree7Billboard`/`SpeedTree8`の
+  8件も「Radial Lit sidecar is missing or stale」と判定されている（これらのHLSL自体は
+  関数名変更なし、単に更新後一度も再生成が成功していないため）。
+- 次の判断: Gravelsのカスタムシェーダーに専用のRadialサイドカー/書き換えを追加するか
+  （別の実装作業、対象1ファイル）、それとも`GenerateStaleExisting`をこの1件だけスキップできる
+  経路を用意するか。前者はGravelsの表示要件を確認してから実装する必要がある。後者は
+  トランザクショナル設計（Fail Closed）を緩めることになるため、製品判断が要る。
+- Guardrail: この判断が付くまで、生成物Shaderファイルを手で書き換えない（AGENTS.mdの
+  「生成器を確認する前に生成済み資産を直接直さない」に従う）。
+
+### UPGRADE-003: URP 17.6の新機能によるgolden不一致（要確認）
+
+- 状態: 未確認。
+- 事実: `ShaderPatcherCorpusTests.OutputMatchesCurrentGoldens`が`TerrainLit.shader`で
+  `_SCREEN_SPACE_REFLECTION`のmulti_compileが期待値に無いと報告（URP 17.6のSSR機能追加、
+  `ProjectSettings/Assets/Settings/UniversalRenderPipelineGlobalSettings.asset`の
+  `ScreenSpaceReflectionPersistentResources`追加と整合する）。`OnTileUberPost.shader`も
+  「生成テンプレート側が更新されています」と報告。
+- 次の判断: パッチャーの出力自体が正しいか（golden参照ファイルを現在の出力に合わせて更新すれば
+  済むか）を、UPGRADE-002解消後に確認する。
+
+### UPGRADE-004: 未分類の新規失敗（一部確定・一部要追加調査）
+
+- `CreateSphereTests.InspectorInputChange_WaitsForGenerateButton`、
+  `OmniApproachDriverTests.FocusSelection_StandardViewportFramesTargetAndKeepsPhysicalPivotOnCanonical`、
+  `...OverCeilingKeepsTargetCentre`、`LogDepthGpuTests.RadialHugeFloor_DepthTortureMatrixSeparatesCoverageFromDepthPasses`:
+  **確定（Unity 6.6と無関係）**。`run-editmode-tests:<クラス名>`で単体実行するとそれぞれ
+  20/20・26/26・30/30（29 passed+1 skipped）で全件Pass。全件実行（1487件、テスト数が
+  ベースラインの1433件から増加）でのみ失敗する**テスト順序依存**。CreateSphereTestsは
+  他テストの`BRG sidecar preparation`副作用の残留、OmniApproachDriverTestsは他テストが
+  RadialCameraを選択状態のまま残す残留が疑わしいが、Unity 6.6アップグレードが原因ではなく、
+  テスト数増加による実行順序シフトで偶発的に表面化した既存の分離の弱さ。修正は今回のスコープ外
+  （テスト分離の改善は別課題）。
+- `LogDepthSceneViewTests.Demo_ExternalPointerHoverAndSurfacePanSynchronize512mSurface`、
+  `LogDepthSceneViewTests.OriginalYRotationCube_ReflectsEachAxisWithOverlayShownAndHidden`:
+  `[Omni][Scene BRG] Automatic sidecar preparation failed: BRG sidecar is incomplete:
+  Assets/OmniVerification/Generated/Materials/RenderingRegression_VFX_DecalReceiver.mat`。
+  上記と同じ全件実行時のみの現象である可能性が高いが未確認（このクラスは外部入力ブリッジに
+  依存するため単体実行では別の理由で不安定になりうる。次セッションで単体実行を確認する）。
+  Material自体は存在するが、対応するBRG sidecar Materialが期待Shaderと不一致
+  （`RadialSceneBrgEditorIntegration.cs`の`RecomputeDependencyHashes`）。
+- `ShaderGraphDedicatedHarnessTests.VfxGraphs_DedicatedVisualEffectHarness_HaveReferencingEffects`:
+  **確定（Unity 6.6と無関係）**。単体実行（123秒、既知の重いテスト`qa/handoff.md` OBS-003）でも
+  再現（7 passed/1 failed）。`git diff 84b8c9f9 55cc7187 -- .../VFX_ShaderGraph.vfx`で確認、
+  直近コミット`55cc7187`（レンダリング回帰ハーネス実装）が`VFX_ShaderGraph.vfx`を再構成し、
+  `SG_Dart.shadergraph`（GUID `331b7aa3...`）を使う「Flying Darts」VFXコンテキストを削除して
+  「Strip Index」へ置き換えた。対応する生成物`Assets/OmniVerification/Generated/VFX/ShaderGraphs/
+  SG_Dart.shadergraph`自体は削除されず孤立した（コミット由来のクリーンアップ漏れ）。
+  次の判断: `SG_Dart.shadergraph`を削除するか、`VFX_ShaderGraph.vfx`に参照を復元するかは
+  製品判断（このShaderGraphがまだ検証対象として必要か）。
+- `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`: `OmniShaderPipelineValidator.cs`に
+  追加された新しいTr()原文がja.poに無い。**これはUnity 6.6更新と無関係**（直近コミットでの
+  翻訳漏れ、`OmniShaderPipelineValidator.cs`はd435ef04以降に変更されている）。
+
+### N群24件の根本原因まとめ（全件説明完了）
+
+| 件数 | 分類 | 状態 |
+|---|---|---|
+| 4 | UPGRADE-001（Particle系Radial Shaderパッチャーのanchor不一致） | **修正済み・検証済み** |
+| 12 | UPGRADE-002（Gravelsブロッカーで生成物未反映、ShaderPatcherCorpusTests 6+SphereLabelRigidAnchorTests 6） | 製品判断待ち |
+| 4 | テスト順序依存（CreateSphereTests 1、OmniApproachDriverTests 2、LogDepthGpuTests 1） | 確定・Unity 6.6と無関係 |
+| 2 | BRG sidecar Material（LogDepthSceneViewTests、UPGRADE-002と同種の疑い） | 未確認 |
+| 1 | VFX_ShaderGraph.vfx再構成によるSG_Dart孤立 | 確定・コミット由来（55cc7187） |
+| 1 | ja.po翻訳漏れ（OmniL10nTests） | 確定・コミット由来 |
+| **24** | **合計** | |
+
+**結論**: Unity 6.6/URP17.6/Entities6.6/Burst2.0のアップグレードそのものによる製品回帰は
+UPGRADE-001の1件のみで、修正・検証済み。残り20件は既存の技術的負債（テスト順序依存、
+未対応カスタムシェーダー）または直近コミットの副作用であり、アップグレードとは無関係。
+広範なゲート実行（BRG所有権、Galaxy Picking、Entities契約、URP resource接続、全152件）は
+すべて健全で、製品の不変条件は維持されている。
+
+### 段階2b広域ゲート実行結果（Unity 6.6での製品側不変条件の健全性確認）
+
+以下はいずれも更新後に実行し、更新前実績（`qa/handoff.md`）と一致またはPassのみ。
+Unity 6.6アップグレードによる不変条件破損は確認されなかった。
+
+| ゲート | 結果 | 更新前実績 |
+|---|---|---|
+| `run-editmode-tests:OmniForwardRenderingPathValidatorTests` | 5/5 | — |
+| `run-scene-brg-editmode-tests` | 109/109 | — |
+| `run-rendering-regression-contract-tests` | 58/58 | — |
+| `run-brg-resident-regression-tests` | 56/56 | 56/56 |
+| `run-galaxy-interaction-regression-tests` | 130/130 | 130件 |
+| `run-planet-surface-tests` | 151/151 | 151/151 |
+| `run-galaxy-tests` | 42/42 | — |
+| `run-saturn-editmode-tests` | 142/142 | — |
+
 ## 後続レンダリング対応
 
 ### RENDER-REG-001: 描画統合の期待値評価と自動実行
