@@ -1,6 +1,5 @@
 # 現行OmniShaderPatcherから明示的に採取したGolden
 # logical-source-path	injected-passes
-Assets/Scenes/Garden/Shaders/GravelsPixelDepthOffset_Shader.shader	7
 Assets/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Shader.shader	1
 Assets/SharedAssets/Shaders/HLSL/StencilOnly.shader	1
 Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Mobile.shader	0
