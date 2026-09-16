@@ -17,7 +17,8 @@ Shader "Omni/Verification/ECS BRG"
             #pragma target 4.5
             #pragma vertex OmniEcsVertex
             #pragma fragment OmniEcsFragment
-            #pragma multi_compile _ DOTS_INSTANCING_ON
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
             #include "Assets/OmniVerification/Shaders/RenderingRegressionEcsBrg.hlsl"
             ENDHLSL
         }
@@ -32,7 +33,41 @@ Shader "Omni/Verification/ECS BRG"
             #pragma target 4.5
             #pragma vertex OmniEcsVertex
             #pragma fragment OmniEcsDepthFragment
-            #pragma multi_compile _ DOTS_INSTANCING_ON
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
+            #include "Assets/OmniVerification/Shaders/RenderingRegressionEcsBrg.hlsl"
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode"="DepthNormalsOnly" }
+            Cull Back
+            ZWrite On
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex OmniEcsVertex
+            #pragma fragment OmniEcsDepthNormalsFragment
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #include "Assets/OmniVerification/Shaders/RenderingRegressionEcsBrg.hlsl"
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode"="MotionVectors" }
+            Cull Back
+            ZWrite On
+            ColorMask RG
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex OmniEcsMotionVertex
+            #pragma fragment OmniEcsMotionFragment
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
+            #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
             #include "Assets/OmniVerification/Shaders/RenderingRegressionEcsBrg.hlsl"
             ENDHLSL
         }

@@ -1,4 +1,6 @@
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Unity.Mathematics;
 
@@ -16,11 +18,46 @@ namespace Omni.Verification.Tests
             Assert.That((supported & RenderingRegressionFeature.Geometry) != 0, Is.True);
             Assert.That((supported & RenderingRegressionFeature.DepthWrite) != 0, Is.True);
             Assert.That((supported & RenderingRegressionFeature.DecalProjector) != 0, Is.True);
+            Assert.That((supported & RenderingRegressionFeature.DecalReceiver) != 0, Is.True);
             Assert.That((supported & RenderingRegressionFeature.MotionVectors) != 0, Is.True);
             Assert.That((supported & RenderingRegressionFeature.VfxMotionVectors) != 0, Is.True);
             Assert.That((supported & RenderingRegressionFeature.Normals) == 0, Is.True);
             Assert.That((supported & RenderingRegressionFeature.ShadowCaster) == 0, Is.True);
             Assert.That((supported & RenderingRegressionFeature.VfxQuad) == 0, Is.True);
+        }
+
+        [Test]
+        public void RadialGlobalLit_ReceivesUrpDbufferUnderDiagnosticMask()
+        {
+            const string path = "Assets/Omni/Runtime/Sharders/RadialGlobalLit.shader";
+            string shader = File.ReadAllText(path);
+
+            Assert.That(shader, Does.Contain("_DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3"));
+            Assert.That(shader, Does.Contain("#pragma multi_compile _ _CLUSTER_LIGHT_LOOP"),
+                "URP 17.5 Forward+ selects clustered-light variants with _CLUSTER_LIGHT_LOOP.");
+            Assert.That(shader, Does.Contain("ApplyDecalToSurfaceData(input.positionCS"));
+            Assert.That(shader, Does.Contain("OMNI_RADIAL_DIAGNOSTIC_DECAL_RECEIVER"));
+        }
+
+        [Test]
+        public void RadialGlobalLit_AllMaterialCbuffersUseOneSrpBatcherLayout()
+        {
+            const string path = "Assets/Omni/Runtime/Sharders/RadialGlobalLit.shader";
+            string shader = File.ReadAllText(path);
+            MatchCollection blocks = Regex.Matches(
+                shader,
+                @"CBUFFER_START\(UnityPerMaterial\)(?<body>.*?)CBUFFER_END",
+                RegexOptions.Singleline);
+
+            Assert.That(blocks.Count, Is.EqualTo(4),
+                "Forward, ShadowCaster, DepthOnly, and DepthNormals must declare the material layout.");
+            string expected = Regex.Replace(blocks[0].Groups["body"].Value, @"\s+", " ").Trim();
+            foreach (Match block in blocks.Cast<Match>().Skip(1))
+            {
+                string actual = Regex.Replace(block.Groups["body"].Value, @"\s+", " ").Trim();
+                Assert.That(actual, Is.EqualTo(expected),
+                    "BRG rejects a Shader when UnityPerMaterial differs between passes.");
+            }
         }
         [Test]
         public void DefaultScales_ContainSixUniquePositiveLogicalDiameters()
@@ -98,6 +135,35 @@ namespace Omni.Verification.Tests
                 item.executionPath != RenderingRegressionExecutionPath.EntitiesGraphics), Is.True);
             Assert.That(RenderingRegressionRunMatrix.PerformanceInstanceCounts,
                 Is.EqualTo(new[] { 1, 100, 1_000, 10_000, 100_000 }));
+        }
+
+        [Test]
+        public void RunMatrix_PlacesForwardAndForwardPlusAdjacentForSameStateABCapture()
+        {
+            foreach (RenderingRegressionSuite suite in new[]
+                     {
+                         RenderingRegressionSuite.Smoke,
+                         RenderingRegressionSuite.Regression,
+                         RenderingRegressionSuite.Extended,
+                         RenderingRegressionSuite.Performance,
+                     })
+            {
+                var requests = RenderingRegressionRunMatrix.Create(suite);
+                Assert.That(requests.Count % 2, Is.Zero, suite.ToString());
+                for (int index = 0; index < requests.Count; index += 2)
+                {
+                    RenderingRegressionRunRequest forward = requests[index];
+                    RenderingRegressionRunRequest forwardPlus = requests[index + 1];
+                    Assert.That(forward.rendererMode,
+                        Is.EqualTo(RenderingRegressionRenderingMode.Forward));
+                    Assert.That(forwardPlus.rendererMode,
+                        Is.EqualTo(RenderingRegressionRenderingMode.ForwardPlus));
+                    Assert.That(forwardPlus.caseId, Is.EqualTo(forward.caseId));
+                    Assert.That(forwardPlus.presetId, Is.EqualTo(forward.presetId));
+                    Assert.That(forwardPlus.executionPath, Is.EqualTo(forward.executionPath));
+                    Assert.That(forwardPlus.instanceCount, Is.EqualTo(forward.instanceCount));
+                }
+            }
         }
 
         [Test]
@@ -271,6 +337,36 @@ namespace Omni.Verification.Tests
             Assert.That(clock.AdvanceFrame(43UL, 1d / 60d), Is.True);
             Assert.That(clock.StepIndex, Is.EqualTo(2));
             Assert.That(clock.TimeSeconds, Is.EqualTo(2d / 60d).Within(1.0e-12d));
+        }
+
+        [Test]
+        public void ExecutionContext_UsesCasePresetAndScaleWithoutNarrowingLogicalDiameter()
+        {
+            RenderingRegressionCase regressionCase = RenderingRegressionDefaults.CreateCases()
+                .Single(item => item.id == "SCL-001");
+            RenderingRegressionPreset preset = RenderingRegressionDefaults.CreatePresets()
+                .Single(item => item.id == "P-MAX");
+            RenderingRegressionScale scale = RenderingRegressionDefaults.CreateScales()
+                .Single(item => item.id == "S5");
+
+            Assert.That(RenderingRegressionExecutionContext.TryCreate(
+                regressionCase, preset, scale, out var context, out string reason),
+                Is.True, reason);
+            Assert.That(context.Diameter,
+                Is.EqualTo(Scalar("879847933949034400000000000")));
+            Assert.That(context.LogicalNear, Is.EqualTo(Scalar("1")));
+            Assert.That(context.LogicalFar, Is.GreaterThan(context.Diameter));
+            Assert.That(context.FixtureId, Is.EqualTo("ReferenceDiameter"));
+            Assert.That(context.TrajectoryId, Is.EqualTo("ScaleSequence"));
+        }
+
+        [Test]
+        public void RunMatrix_RuntimeSuitesExcludeEditorOnlyCases()
+        {
+            var requests = RenderingRegressionRunMatrix.Create(RenderingRegressionSuite.Regression);
+
+            Assert.That(requests, Is.Not.Empty);
+            Assert.That(requests.Any(item => item.caseId.StartsWith("ED-")), Is.False);
         }
 
         private static Omni.Logical.Scalar Scalar(string value)

@@ -8,6 +8,63 @@ namespace Omni.Verification.Tests
     public sealed class RenderingRegressionResultsTests
     {
         [Test]
+        public void ForegroundColorError_DoesNotDiluteMissingTargetAcrossBackground()
+        {
+            Color32[] first =
+            {
+                new(0, 0, 0, 255),
+                new(255, 0, 0, 255),
+            };
+            Color32[] second =
+            {
+                new(0, 0, 0, 255),
+                new(0, 255, 0, 255),
+            };
+
+            Assert.That(RenderingRegressionCaptureService
+                    .MeanAbsoluteForegroundColorError(first, second),
+                Is.EqualTo(2f / 3f).Within(1e-6f));
+        }
+
+        [Test]
+        public void ForegroundComponentCentroid_SelectsComponentNearestExpectedWitness()
+        {
+            var pixels = new Color32[25];
+            pixels[1 + 1 * 5] = new Color32(255, 255, 255, 255);
+            pixels[2 + 1 * 5] = new Color32(255, 255, 255, 255);
+            pixels[1 + 2 * 5] = new Color32(255, 255, 255, 255);
+            pixels[2 + 2 * 5] = new Color32(255, 255, 255, 255);
+            pixels[4 + 4 * 5] = new Color32(255, 0, 0, 255);
+
+            bool found = RenderingRegressionCaptureService
+                .TryFindForegroundComponentCentroid(
+                    pixels, 5, 5, new Vector2(1.75f, 1.75f),
+                    out Vector2 centroid, out int count);
+
+            Assert.That(found, Is.True);
+            Assert.That(count, Is.EqualTo(4));
+            Assert.That(centroid.x, Is.EqualTo(2f).Within(1e-6f));
+            Assert.That(centroid.y, Is.EqualTo(2f).Within(1e-6f));
+        }
+
+        [Test]
+        public void TargetIdError_UsesRedBlueFixtureIdentityAtWitness()
+        {
+            var pixels = new Color32[25];
+            for (int y = 1; y <= 3; y++)
+            for (int x = 1; x <= 3; x++)
+            {
+                pixels[x + y * 5] = new Color32(200, 5, 10, 255);
+            }
+
+            Assert.That(RenderingRegressionCaptureService
+                .TryMeasureRedBlueTargetIdError(
+                    pixels, 5, 5, new Vector2(2.5f, 2.5f), true, out float error),
+                Is.True);
+            Assert.That(error, Is.Zero);
+        }
+
+        [Test]
         public void EnvironmentCapture_RecordsGitAvailabilityAndDirtyStateHonestly()
         {
             RenderingRegressionEnvironment environment =
@@ -56,6 +113,57 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void Save_WritesJsonAndJUnitXmlWithHonestStatuses()
+        {
+            string runId = "xml-unit-" + Guid.NewGuid().ToString("N");
+            string directory = RenderingRegressionResultRecorder.GetRunDirectory(runId);
+            try
+            {
+                var run = new RenderingRegressionRun
+                {
+                    suiteName = "Smoke",
+                    environment = RenderingRegressionEnvironment.Capture(runId),
+                };
+                run.results.Add(new RenderingRegressionResult
+                {
+                    caseId = "DEP-001",
+                    presetId = "P-STD",
+                    executionPathName = "GameObjectMonoBehaviour",
+                    requestedRendererModeName = "Forward",
+                    status = RenderingRegressionStatus.Passed,
+                    reason = "within tolerance",
+                });
+                run.results.Add(new RenderingRegressionResult
+                {
+                    caseId = "VFX-005",
+                    presetId = "P-STD",
+                    executionPathName = "VfxMonoBehaviour",
+                    requestedRendererModeName = "ForwardPlus",
+                    status = RenderingRegressionStatus.Unsupported,
+                    reason = "missing physical lighting packet",
+                });
+
+                string jsonPath = RenderingRegressionResultRecorder.Save(run);
+                string xmlPath = Path.Combine(directory, "rendering-regression.xml");
+
+                Assert.That(File.Exists(jsonPath), Is.True);
+                Assert.That(File.Exists(xmlPath), Is.True);
+                string xml = File.ReadAllText(xmlPath);
+                Assert.That(xml, Does.Contain("tests=\"2\""));
+                Assert.That(xml, Does.Contain("failures=\"0\""));
+                Assert.That(xml, Does.Contain("skipped=\"1\""));
+                Assert.That(xml, Does.Contain("Unsupported: missing physical lighting packet"));
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, true);
+                }
+            }
+        }
+
+        [Test]
         public void DiagnosticMask_HlslUsesDynamicGlobalsWithoutKeywords()
         {
             string source = File.ReadAllText(
@@ -74,7 +182,46 @@ namespace Omni.Verification.Tests
                     "Omni/Runtime/Sharders/RadialVfxInject.hlsl"));
             Assert.That(source, Does.Contain("TransformPreviousVFXPositionToWorld(positionVFX)"));
             Assert.That(source, Does.Contain("OmniRadialCameraPreviousCurveValue()"));
+            Assert.That(source, Does.Contain("OmniVfxPreviousPreciseToCameraRelative"));
+            Assert.That(source, Does.Contain("_RadialGlobal_PreviousRadialTransformRelative"));
             Assert.That(source, Does.Contain("_PrevViewProjMatrix"));
+        }
+
+        [Test]
+        public void Evaluator_RequiresRenderedEvidenceAndFiniteMeasurements()
+        {
+            var missing = new RenderingRegressionEvaluationInput
+            {
+                RenderedSampleCount = 0,
+                ScreenErrorPixels = 0f,
+                ScreenTolerancePixels = 1f,
+            };
+            RenderingRegressionEvaluationResult missingResult =
+                RenderingRegressionEvaluator.Evaluate(missing);
+            Assert.That(missingResult.Status, Is.EqualTo(RenderingRegressionStatus.Failed));
+
+            var valid = new RenderingRegressionEvaluationInput
+            {
+                RenderedSampleCount = 10,
+                ScreenErrorPixels = 0.5f,
+                ScreenTolerancePixels = 1f,
+                ColorAbsoluteError = 0.005f,
+                ColorTolerance = 0.01f,
+            };
+            RenderingRegressionEvaluationResult validResult =
+                RenderingRegressionEvaluator.Evaluate(valid);
+            Assert.That(validResult.Status, Is.EqualTo(RenderingRegressionStatus.Passed));
+        }
+
+        [Test]
+        public void CaptureImplementation_UsesAsyncGpuReadbackInsteadOfSynchronousReadPixels()
+        {
+            string source = File.ReadAllText(Path.Combine(
+                Application.dataPath,
+                "OmniVerification/Runtime/RenderingRegressionCaptureService.cs"));
+
+            Assert.That(source, Does.Contain("AsyncGPUReadback.Request"));
+            Assert.That(source, Does.Not.Contain("ReadPixels("));
         }
     }
 }

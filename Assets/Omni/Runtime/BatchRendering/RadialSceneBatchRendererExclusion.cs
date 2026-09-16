@@ -70,7 +70,15 @@ namespace Omni.BatchRendering
 
         private void OnValidate()
         {
+#if UNITY_EDITOR
+            // Unity forbids adding the hidden BRG driver while an OnValidate callback is
+            // restoring serialized objects. Defer the rebuild to the next editor update;
+            // deduplication also prevents a scene load from queuing one callback per marker.
+            UnityEditor.EditorApplication.delayCall -= RequestRendererReevaluation;
+            UnityEditor.EditorApplication.delayCall += RequestRendererReevaluation;
+#else
             RequestRendererReevaluation();
+#endif
         }
 
         private void LogExclusionOnce(MeshRenderer renderer)

@@ -185,29 +185,34 @@ namespace Omni.BatchRendering
         /// <summary>1粒子recordの固定byte数です。</summary>
         public const int ParticleRecordByteSize = 32;
 
-        /// <summary>Camera固有ヘッダーの固定byte数です。</summary>
+        /// <summary>Camera固有ヘッダー本体の固定byte数です。</summary>
         public const int HeaderByteSize = 208;
 
+        /// <summary>
+        /// Unity推奨の先頭予約領域と共有identity transformの後に置く実ヘッダーoffsetです。
+        /// </summary>
+        public const int HeaderDataOffsetBytes = 128;
+
+        /// <summary>unity_ObjectToWorld／unity_WorldToObjectが共有するidentity float3x4のoffsetです。</summary>
+        public const uint TransformDataOffsetBytes = 64U;
+
+        /// <summary>Cameraヘッダーと先頭予約領域を含む粒子record開始byte offsetです。</summary>
+        public const int ParticleDataOffsetBytes = HeaderDataOffsetBytes + HeaderByteSize;
+
         /// <summary>粒子recordを <c>GraphicsBuffer.SetData&lt;uint&gt;</c> で書き込む先頭word indexです。</summary>
-        public const int ParticleDataOffsetWords = HeaderByteSize / sizeof(uint);
+        public const int ParticleDataOffsetWords = ParticleDataOffsetBytes / sizeof(uint);
 
         /// <summary>orbit local→world行列のRawBuffer byte offsetです。</summary>
-        public const uint OrbitLocalToWorldOffset = 144U;
+        public const uint OrbitLocalToWorldOffset = HeaderDataOffsetBytes + 144U;
 
         /// <summary>DOTS metadataでper-instance offsetを有効化するbitです。</summary>
         public const uint PerInstanceDataBit = 0x80000000U;
 
         /// <summary>BRG batchへ渡すmetadata数です。</summary>
-        public const int MetadataCount = 8;
+        public const int MetadataCount = 2;
 
-        private static readonly int s_ProjectionId = Shader.PropertyToID("_RadialBrgProjection");
-        private static readonly int s_ViewRow0Id = Shader.PropertyToID("_RadialBrgViewRow0");
-        private static readonly int s_ViewRow1Id = Shader.PropertyToID("_RadialBrgViewRow1");
-        private static readonly int s_ViewRow2Id = Shader.PropertyToID("_RadialBrgViewRow2");
-        private static readonly int s_RadialSettingsId = Shader.PropertyToID("_RadialBrgRadialSettings");
-        private static readonly int s_EyeRelativeId = Shader.PropertyToID("_RadialBrgEyeRelative");
-        private static readonly int s_OrbitLocalToWorldId = Shader.PropertyToID("_RadialBrgOrbitLocalToWorld");
-        private static readonly int s_ParticleAddressId = Shader.PropertyToID("_RadialBrgParticleAddress");
+        private static readonly int s_ObjectToWorldId = Shader.PropertyToID("unity_ObjectToWorld");
+        private static readonly int s_WorldToObjectId = Shader.PropertyToID("unity_WorldToObject");
 
         /// <summary>
         /// このlayoutがC#側で想定したbyte数と一致するかを返します。
@@ -219,55 +224,26 @@ namespace Omni.BatchRendering
         }
 
         /// <summary>
-        /// RawBuffer向けのDOTS metadataをadapter所有の一時NativeArrayへ書き込みます。
-        /// <param name="metadata">長さ8以上のadapter確保済み配列。null相当または短い配列には書き込みません。</param>
+        /// BRGが要求する共有identity transform metadataを書き込みます。
+        /// Camera headerとrecordは固定RawBuffer offsetから直接読みます。
+        /// <param name="metadata">長さ2以上のadapter確保済み配列です。</param>
         /// </summary>
         public static void WriteMetadata(NativeArray<MetadataValue> metadata)
         {
             if (!metadata.IsCreated || metadata.Length < MetadataCount)
             {
-                throw new ArgumentException("Radial BRG metadata requires eight entries.", nameof(metadata));
+                throw new ArgumentException("Radial BRG metadata requires two entries.", nameof(metadata));
             }
 
             metadata[0] = new MetadataValue
             {
-                NameID = s_ProjectionId,
-                Value = 0U
+                NameID = s_ObjectToWorldId,
+                Value = TransformDataOffsetBytes
             };
             metadata[1] = new MetadataValue
             {
-                NameID = s_ViewRow0Id,
-                Value = 64U
-            };
-            metadata[2] = new MetadataValue
-            {
-                NameID = s_ViewRow1Id,
-                Value = 80U
-            };
-            metadata[3] = new MetadataValue
-            {
-                NameID = s_ViewRow2Id,
-                Value = 96U
-            };
-            metadata[4] = new MetadataValue
-            {
-                NameID = s_RadialSettingsId,
-                Value = 112U
-            };
-            metadata[5] = new MetadataValue
-            {
-                NameID = s_EyeRelativeId,
-                Value = 128U
-            };
-            metadata[6] = new MetadataValue
-            {
-                NameID = s_OrbitLocalToWorldId,
-                Value = OrbitLocalToWorldOffset
-            };
-            metadata[7] = new MetadataValue
-            {
-                NameID = s_ParticleAddressId,
-                Value = HeaderByteSize
+                NameID = s_WorldToObjectId,
+                Value = TransformDataOffsetBytes
             };
         }
     }

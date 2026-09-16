@@ -45,6 +45,11 @@ CBUFFER_START(RadialGlobalPerMaterial)
     float4 _RadialGlobal_RadialTransformNormalRow0;
     float4 _RadialGlobal_RadialTransformNormalRow1;
     float4 _RadialGlobal_RadialTransformNormalRow2;
+    float4 _RadialGlobal_PreviousRadialTransformRelative;
+    float4 _RadialGlobal_PreviousRadialTransformExponents;
+    float4 _RadialGlobal_PreviousRadialTransformBasisRow0;
+    float4 _RadialGlobal_PreviousRadialTransformBasisRow1;
+    float4 _RadialGlobal_PreviousRadialTransformBasisRow2;
     float  _RadialGlobal_UseRigidAnchor;
 CBUFFER_END
 #elif !defined(OMNI_RADIAL_SHADERGRAPH_PROPERTIES) && \
@@ -71,6 +76,11 @@ static const float4 _RadialGlobal_RadialTransformBasisRow2 = float4(0.0, 0.0, 1.
 static const float4 _RadialGlobal_RadialTransformNormalRow0 = float4(1.0, 0.0, 0.0, 0.0);
 static const float4 _RadialGlobal_RadialTransformNormalRow1 = float4(0.0, 1.0, 0.0, 0.0);
 static const float4 _RadialGlobal_RadialTransformNormalRow2 = float4(0.0, 0.0, 1.0, 0.0);
+static const float4 _RadialGlobal_PreviousRadialTransformRelative = float4(0.0, 0.0, 0.0, 0.0);
+static const float4 _RadialGlobal_PreviousRadialTransformExponents = float4(0.0, 0.0, 0.0, 0.0);
+static const float4 _RadialGlobal_PreviousRadialTransformBasisRow0 = float4(1.0, 0.0, 0.0, 0.0);
+static const float4 _RadialGlobal_PreviousRadialTransformBasisRow1 = float4(0.0, 1.0, 0.0, 0.0);
+static const float4 _RadialGlobal_PreviousRadialTransformBasisRow2 = float4(0.0, 0.0, 1.0, 0.0);
 static const float  _RadialGlobal_UseRigidAnchor = 0.0;
 static const float  _RadialGlobal_LabelVisible = 1.0;
 #endif

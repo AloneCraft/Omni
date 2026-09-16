@@ -1,5 +1,4 @@
 using Unity.Entities;
-using Unity.Mathematics;
 
 namespace Omni.Verification.Vfx
 {
@@ -30,11 +29,7 @@ namespace Omni.Verification.Vfx
             RenderingRegressionVfxEcsState state =
                 EntityManager.GetComponentData<RenderingRegressionVfxEcsState>(entity);
             state.PreviousAnchor = state.CurrentAnchor;
-            float3 local = new(
-                math.sin((float)clock.TimeSeconds) * 2f,
-                0f,
-                math.cos((float)clock.TimeSeconds) * 2f);
-            if (Omni.Logical.Position3.TryFromFloat3(local, out Omni.Logical.Position3 anchor))
+            if (TryEvaluateAnchor(in clock, out Omni.Logical.Position3 anchor))
             {
                 state.CurrentAnchor = anchor;
                 state.HistoryValid = clock.StepIndex == 0 ? (byte)0 : (byte)1;
@@ -47,6 +42,34 @@ namespace Omni.Verification.Vfx
             state.StepIndex = clock.StepIndex;
             state.Seed = clock.Seed;
             EntityManager.SetComponentData(entity, state);
+        }
+
+        internal static bool TryEvaluateAnchor(
+            in RenderingRegressionVfxEcsClock clock,
+            out Omni.Logical.Position3 anchor)
+        {
+            anchor = clock.AnchorCenter;
+            return Omni.Logical.Scalar.TryFromFloat(
+                       (float)System.Math.Sin(clock.TimeSeconds), out Omni.Logical.Scalar sin) &&
+                Omni.Logical.Scalar.TryFromFloat(
+                    (float)System.Math.Cos(clock.TimeSeconds), out Omni.Logical.Scalar cos) &&
+                Omni.Logical.Scalar.TryMultiply(
+                    clock.TranslationAmplitude, sin, out Omni.Logical.Scalar x) &&
+                Omni.Logical.Scalar.TryMultiply(
+                    clock.TranslationAmplitude, cos, out Omni.Logical.Scalar z) &&
+                Omni.Logical.Vector3.TryAdd(
+                    clock.AnchorCenter.Value,
+                    new Omni.Logical.Vector3(x, Omni.Logical.Scalar.Zero, z),
+                    out Omni.Logical.Vector3 position) &&
+                Assign(position, out anchor);
+        }
+
+        private static bool Assign(
+            in Omni.Logical.Vector3 position,
+            out Omni.Logical.Position3 anchor)
+        {
+            anchor = new Omni.Logical.Position3(position);
+            return true;
         }
     }
 }

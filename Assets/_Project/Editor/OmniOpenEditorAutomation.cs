@@ -44,6 +44,18 @@ public static class OmniOpenEditorAutomation
         "OmniOpenEditorAutomation.DomainReloadGeneration";
     private const string RequestedDomainReloadGenerationSessionStateKey =
         "OmniOpenEditorAutomation.RequestedDomainReloadGeneration";
+    private const string RenderingRegressionRequestIdSessionStateKey =
+        "OmniOpenEditorAutomation.RenderingRegression.RequestId";
+    private const string RenderingRegressionCommandSessionStateKey =
+        "OmniOpenEditorAutomation.RenderingRegression.Command";
+    private const string RenderingRegressionPhaseSessionStateKey =
+        "OmniOpenEditorAutomation.RenderingRegression.Phase";
+    private const string RenderingRegressionResultSessionStateKey =
+        "OmniOpenEditorAutomation.RenderingRegression.Result";
+    private const string RenderingRegressionErrorSessionStateKey =
+        "OmniOpenEditorAutomation.RenderingRegression.Error";
+    private const string RenderingRegressionPreviousStartSceneSessionStateKey =
+        "OmniOpenEditorAutomation.RenderingRegression.PreviousStartScene";
     private const string ManagerEditModeSuiteKey = "manager-editmode";
     private const string GalaxyEditModeSuiteKey = "galaxy-editmode";
     private const string SaturnEditModeSuiteKey = "saturn-editmode";
@@ -119,6 +131,9 @@ public static class OmniOpenEditorAutomation
         Directory.CreateDirectory(DirectoryPath);
         ReleaseExternallyClearedPendingTestRequest();
         RestorePendingTestRunAfterDomainReload();
+        RestorePendingRenderingRegressionSuite();
+        EditorApplication.playModeStateChanged -= OnRenderingRegressionPlayModeStateChanged;
+        EditorApplication.playModeStateChanged += OnRenderingRegressionPlayModeStateChanged;
         EditorApplication.update += Poll;
     }
 
@@ -149,6 +164,11 @@ public static class OmniOpenEditorAutomation
 
         s_NextPoll = EditorApplication.timeSinceStartup + 0.25;
         TryCompleteEditModeTestsFromResultFile();
+        if (!string.IsNullOrEmpty(SessionState.GetString(
+                RenderingRegressionRequestIdSessionStateKey, string.Empty)))
+        {
+            ContinuePendingRenderingRegressionSuite();
+        }
         if (!File.Exists(RequestPath))
         {
             return;
@@ -400,6 +420,24 @@ public static class OmniOpenEditorAutomation
                     id,
                     true,
                     Omni.Verification.Editor.RenderingRegressionSceneBuilder.BuildAll());
+                return;
+            }
+
+            if (command == "build-rendering-regression-windows")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.RenderingRegressionPlayerBuilder.BuildWindowsD3D12());
+                return;
+            }
+
+            if (command == "build-rendering-regression-webgpu")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.RenderingRegressionPlayerBuilder.BuildWebGpu());
                 return;
             }
 
@@ -1018,9 +1056,28 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "capture-rendering-regression")
+            {
+                StartRenderingRegressionCapture(id);
+                return;
+            }
+
+            if (command == "reset-rendering-regression-automation")
+            {
+                WriteResponse(id, true, ResetRenderingRegressionAutomationState());
+                return;
+            }
+
+            if (command.StartsWith("run-rendering-regression-", StringComparison.Ordinal))
+            {
+                StartRenderingRegressionSuite(id, command);
+                return;
+            }
+
             string result = command switch
             {
                 "refresh" => Refresh(),
+                "resume-playmode" => ResumePlayMode(),
                 "sync-csharp-project" => SyncCSharpProject(),
                 "generate-radial-shaders" => GenerateRadialShaders(),
                 "generate-stale-radial-shaders" => GenerateStaleRadialShaders(),
@@ -1103,8 +1160,34 @@ public static class OmniOpenEditorAutomation
                 "open-rendering-regression" => OpenProductSceneForVerification(
                     "open-rendering-regression",
                     "Assets/OmniVerification/Scenes/Omni_RenderingRegression.unity"),
+                "open-rendering-regression-vfx-decal-test" => OpenProductSceneForVerification(
+                    "open-rendering-regression-vfx-decal-test",
+                    Omni.Verification.Editor.RenderingRegressionSceneBuilder.VfxDecalIsolationScene),
+                "open-rendering-regression-scale-test" => OpenProductSceneForVerification(
+                    "open-rendering-regression-scale-test",
+                    Omni.Verification.Editor.RenderingRegressionSceneBuilder.ScaleProjectionIsolationScene),
+                "open-rendering-regression-buffer-test" => OpenProductSceneForVerification(
+                    "open-rendering-regression-buffer-test",
+                    Omni.Verification.Editor.RenderingRegressionSceneBuilder.RenderBuffersIsolationScene),
+                "open-rendering-regression-ecs-vfx-test" => OpenProductSceneForVerification(
+                    "open-rendering-regression-ecs-vfx-test",
+                    Omni.Verification.Editor.RenderingRegressionSceneBuilder.EcsVfxHistoryIsolationScene),
                 "rendering-regression-state" => ReportRenderingRegressionState(),
-                "capture-rendering-regression" => CaptureRenderingRegression(),
+                "rendering-regression-overview" => ConfigureRenderingRegressionOverview(),
+                "rendering-regression-case-vfx-012" => SetRenderingRegressionCase("VFX-012"),
+                "rendering-regression-renderer-forward" => SetRenderingRegressionRendererMode(
+                    Omni.Verification.RenderingRegressionRenderingMode.Forward),
+                "rendering-regression-renderer-forward-plus" => SetRenderingRegressionRendererMode(
+                    Omni.Verification.RenderingRegressionRenderingMode.ForwardPlus),
+                "rendering-regression-mask-all" => ConfigureRenderingRegressionMask(
+                    Omni.Verification.RenderingRegressionMaskPreset.AllEnabled,
+                    Omni.Verification.RenderingRegressionFeature.Geometry),
+                "rendering-regression-mask-disable-geometry" => ConfigureRenderingRegressionMask(
+                    Omni.Verification.RenderingRegressionMaskPreset.DisableOnlySelected,
+                    Omni.Verification.RenderingRegressionFeature.Geometry),
+                "rendering-regression-vfx-output-on" => SetActiveRenderingRegressionVfxOutput(true),
+                "rendering-regression-vfx-output-off" => SetActiveRenderingRegressionVfxOutput(false),
+                "report-missing-scripts" => ReportMissingScripts(),
                 "rendering-regression-path-gameobject" => SetRenderingRegressionPath(
                     Omni.Verification.RenderingRegressionExecutionPath.GameObjectMonoBehaviour),
                 "rendering-regression-path-ecs" => SetRenderingRegressionPath(
@@ -2171,6 +2254,47 @@ public static class OmniOpenEditorAutomation
         return command + ": " + scene.path;
     }
 
+    private static string ReportMissingScripts()
+    {
+        var entries = new List<string>();
+        int total = 0;
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene scene = SceneManager.GetSceneAt(sceneIndex);
+            if (!scene.isLoaded)
+            {
+                continue;
+            }
+
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (Transform transform in root.GetComponentsInChildren<Transform>(true))
+                {
+                    int count = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(
+                        transform.gameObject);
+                    if (count <= 0)
+                    {
+                        continue;
+                    }
+
+                    total += count;
+                    string path = transform.name;
+                    for (Transform parent = transform.parent;
+                         parent != null;
+                         parent = parent.parent)
+                    {
+                        path = parent.name + "/" + path;
+                    }
+
+                    entries.Add(scene.path + ":" + path + "=" + count);
+                }
+            }
+        }
+
+        return "missingScriptCount=" + total +
+            (entries.Count == 0 ? string.Empty : ", objects=[" + string.Join("; ", entries) + "]");
+    }
+
     private static string ReportRenderingRegressionState()
     {
         Omni.Verification.RenderingRegressionRuntimeController controller =
@@ -2182,16 +2306,41 @@ public static class OmniOpenEditorAutomation
         Omni.Verification.Vfx.RenderingRegressionEcsVfxBridge hybrid =
             UnityEngine.Object.FindAnyObjectByType<
                 Omni.Verification.Vfx.RenderingRegressionEcsVfxBridge>(FindObjectsInactive.Include);
+        Omni.Verification.RenderingRegressionSuiteRunner runner =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.RenderingRegressionSuiteRunner>(FindObjectsInactive.Include);
         UnityEngine.VFX.VisualEffect[] effects =
             UnityEngine.Object.FindObjectsByType<UnityEngine.VFX.VisualEffect>(FindObjectsInactive.Include);
         int assignedVfx = 0;
+        int aliveVfx = 0;
+        var activeVfx = new List<string>();
         for (int index = 0; index < effects.Length; index++)
         {
             if (effects[index] != null && effects[index].visualEffectAsset != null)
             {
                 assignedVfx++;
+                if (effects[index].gameObject.activeInHierarchy)
+                {
+                    aliveVfx += effects[index].aliveParticleCount;
+                    Renderer effectRenderer = effects[index].GetComponent<Renderer>();
+                    activeVfx.Add(effects[index].name +
+                        "(alive=" + effects[index].aliveParticleCount +
+                        ",paused=" + effects[index].pause +
+                        ",position=" + effects[index].transform.position +
+                        ",scale=" + effects[index].transform.lossyScale +
+                        ",rendererEnabled=" + (effectRenderer != null && effectRenderer.enabled) +
+                        ",rendererVisible=" + (effectRenderer != null && effectRenderer.isVisible) +
+                        ",bounds=" + (effectRenderer != null
+                            ? effectRenderer.bounds.ToString()
+                            : "<none>") + ")");
+                }
             }
         }
+
+        SkinnedMeshRenderer decalReceiver = GameObject
+            .Find("VFX Lit Decal Skinned Receiver")
+            ?.GetComponent<SkinnedMeshRenderer>();
+        Camera regressionCamera = controller?.CaptureCamera;
 
         return $"scene={SceneManager.GetActiveScene().path}, " +
                $"isPlaying={Application.isPlaying}, controller={controller != null}, " +
@@ -2199,15 +2348,32 @@ public static class OmniOpenEditorAutomation
                $"preset={controller?.SelectedPresetId ?? "<none>"}, " +
                $"executionPath={controller?.ExecutionPath.ToString() ?? "<none>"}, " +
                $"ecsEntities={driver?.EntityCount ?? 0}, " +
-               $"ecsBackend={driver?.BackendState.ToString() ?? "<none>"}, " +
-               $"ecsStep={driver?.LastStepIndex ?? 0}, " +
+                $"ecsBackend={driver?.BackendState.ToString() ?? "<none>"}, " +
+                $"ecsStep={driver?.LastStepIndex ?? 0}, " +
+                $"ecsViews={driver?.RegisteredViewCount ?? 0}, " +
+                $"ecsCulls={driver?.RuntimeCounters.CullingCallbackCount ?? 0}, " +
+                $"ecsDraws={driver?.RuntimeCounters.DrawCommandCount ?? 0}, " +
+                $"ecsLastDirect={driver?.GetLastDirectDrawCommandCount() ?? -1}, " +
+                $"ecsFailOpen={driver?.RuntimeCounters.FailOpenCount ?? 0}, " +
+                $"ecsStale={driver?.RuntimeCounters.StaleViewCount ?? 0}, " +
+                $"ecsUnregistered={driver?.RuntimeCounters.UnregisteredViewCount ?? 0}, " +
                $"hybridReady={hybrid?.IsReady ?? false}, " +
                $"hybridEntities={hybrid?.EntityCount ?? 0}, " +
                $"hybridStep={hybrid?.LastStepIndex ?? 0}, " +
-               $"vfxAssigned={assignedVfx}/{effects.Length}";
+               $"runnerRunning={runner?.IsRunning ?? false}, " +
+               $"runnerPath={runner?.LastRunPath ?? "<none>"}, " +
+                $"vfxAssigned={assignedVfx}/{effects.Length}, " +
+                $"vfxAlive={aliveVfx}, " +
+                $"decalReceiverActive={decalReceiver != null && decalReceiver.gameObject.activeInHierarchy}, " +
+                $"decalReceiverEnabled={decalReceiver != null && decalReceiver.enabled}, " +
+                $"decalReceiverVisible={decalReceiver != null && decalReceiver.isVisible}, " +
+                $"decalReceiverBounds={(decalReceiver != null ? decalReceiver.bounds.ToString() : "<none>")}, " +
+                $"cameraPosition={(regressionCamera != null ? regressionCamera.transform.position.ToString() : "<none>")}, " +
+                $"cameraForward={(regressionCamera != null ? regressionCamera.transform.forward.ToString() : "<none>")}, " +
+                $"activeVfx=[{string.Join("; ", activeVfx)}]";
     }
 
-    private static string CaptureRenderingRegression()
+    private static void StartRenderingRegressionCapture(string requestId)
     {
         Omni.Verification.RenderingRegressionRuntimeController controller =
             UnityEngine.Object.FindAnyObjectByType<
@@ -2218,7 +2384,311 @@ public static class OmniOpenEditorAutomation
                 "Rendering regression controller was not found in the loaded Scene.");
         }
 
-        return controller.CaptureCurrent();
+        string path = string.Empty;
+        StartEditorCoroutine(
+            requestId,
+            controller.CaptureCurrentAsync(value => path = value),
+            () => string.IsNullOrEmpty(path)
+                ? "Rendering regression capture completed without a result path."
+                : path);
+    }
+
+    private static void StartRenderingRegressionSuite(string requestId, string command)
+    {
+        const string scenePath =
+            "Assets/OmniVerification/Scenes/Omni_RenderingRegression.unity";
+        if (EditorApplication.isPlaying)
+        {
+            Omni.Verification.RenderingRegressionSuiteRunner activeRunner =
+                UnityEngine.Object.FindAnyObjectByType<
+                    Omni.Verification.RenderingRegressionSuiteRunner>(FindObjectsInactive.Include);
+            if (activeRunner == null)
+            {
+                throw new InvalidOperationException(
+                    "Rendering regression suite runner was not found in Play Mode.");
+            }
+            Omni.Verification.RenderingRegressionSuite activeSuite =
+                ResolveRenderingRegressionSuite(command);
+            if (!activeRunner.RunSuite(activeSuite))
+            {
+                throw new InvalidOperationException(
+                    "Rendering regression suite runner rejected the request because it is already running or has no controller.");
+            }
+            WaitForRuntimeRenderingRegressionSuite(requestId, activeRunner);
+            return;
+        }
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            throw new InvalidOperationException(
+                "Rendering regression suite requires Edit Mode before it enters Play Mode.");
+        }
+        if (!string.IsNullOrEmpty(SessionState.GetString(
+                RenderingRegressionRequestIdSessionStateKey, string.Empty)))
+        {
+            throw new InvalidOperationException("A rendering regression suite is already pending.");
+        }
+        SceneAsset scene = AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath);
+        if (scene == null)
+        {
+            throw new FileNotFoundException("Rendering regression Scene is missing.", scenePath);
+        }
+        string previousStartScene = AssetDatabase.GetAssetPath(
+            EditorSceneManager.playModeStartScene);
+        SessionState.SetString(RenderingRegressionRequestIdSessionStateKey, requestId);
+        SessionState.SetString(RenderingRegressionCommandSessionStateKey, command);
+        SessionState.SetString(RenderingRegressionPhaseSessionStateKey, "entering");
+        SessionState.SetString(RenderingRegressionResultSessionStateKey, string.Empty);
+        SessionState.SetString(RenderingRegressionErrorSessionStateKey, string.Empty);
+        SessionState.SetString(
+            RenderingRegressionPreviousStartSceneSessionStateKey,
+            previousStartScene ?? string.Empty);
+        EditorSceneManager.playModeStartScene = scene;
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static void RestorePendingRenderingRegressionSuite()
+    {
+        if (string.IsNullOrEmpty(SessionState.GetString(
+                RenderingRegressionRequestIdSessionStateKey, string.Empty)))
+        {
+            return;
+        }
+        EditorApplication.delayCall += ContinuePendingRenderingRegressionSuite;
+    }
+
+    private static void WaitForRuntimeRenderingRegressionSuite(
+        string requestId,
+        Omni.Verification.RenderingRegressionSuiteRunner runner)
+    {
+        EditorApplication.CallbackFunction poll = null;
+        poll = () =>
+        {
+            if (runner != null && runner.IsRunning)
+            {
+                return;
+            }
+            EditorApplication.update -= poll;
+            if (runner == null)
+            {
+                WriteResponse(requestId, false,
+                    "Rendering regression suite runner was destroyed before completion.");
+                return;
+            }
+            WriteResponse(requestId, !string.IsNullOrEmpty(runner.LastRunPath),
+                string.IsNullOrEmpty(runner.LastRunPath)
+                    ? "Rendering regression suite completed without a result path."
+                    : runner.LastRunPath);
+        };
+        EditorApplication.update += poll;
+    }
+
+    private static void OnRenderingRegressionPlayModeStateChanged(
+        PlayModeStateChange state)
+    {
+        if (state != PlayModeStateChange.EnteredPlayMode &&
+            state != PlayModeStateChange.EnteredEditMode)
+        {
+            return;
+        }
+        if (!string.IsNullOrEmpty(SessionState.GetString(
+                RenderingRegressionRequestIdSessionStateKey, string.Empty)))
+        {
+            EditorApplication.delayCall += ContinuePendingRenderingRegressionSuite;
+        }
+    }
+
+    private static void ContinuePendingRenderingRegressionSuite()
+    {
+        string requestId = SessionState.GetString(
+            RenderingRegressionRequestIdSessionStateKey, string.Empty);
+        if (string.IsNullOrEmpty(requestId))
+        {
+            return;
+        }
+        string phase = SessionState.GetString(
+            RenderingRegressionPhaseSessionStateKey, "entering");
+        if (phase == "exiting" && !EditorApplication.isPlaying &&
+            !EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            CompletePendingRenderingRegressionSuite(requestId);
+            return;
+        }
+        if (!EditorApplication.isPlaying)
+        {
+            EditorApplication.delayCall += ContinuePendingRenderingRegressionSuite;
+            return;
+        }
+        if (phase == "running")
+        {
+            return;
+        }
+
+        string command = SessionState.GetString(
+            RenderingRegressionCommandSessionStateKey, string.Empty);
+        Omni.Verification.RenderingRegressionSuite suite = ResolveRenderingRegressionSuite(command);
+        Omni.Verification.RenderingRegressionSuiteRunner runner =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.RenderingRegressionSuiteRunner>(FindObjectsInactive.Include);
+        if (runner == null)
+        {
+            SessionState.SetString(
+                RenderingRegressionErrorSessionStateKey,
+                "Rendering regression suite runner was not found after entering Play Mode.");
+            SessionState.SetString(RenderingRegressionPhaseSessionStateKey, "exiting");
+            EditorApplication.ExitPlaymode();
+            return;
+        }
+        SessionState.SetString(RenderingRegressionPhaseSessionStateKey, "running");
+        StartEditorCoroutine(
+            requestId,
+            RunRenderingRegressionSuiteInPlayMode(runner, suite),
+            () => string.Empty,
+            writeResponse: false);
+    }
+
+    private static Omni.Verification.RenderingRegressionSuite ResolveRenderingRegressionSuite(
+        string command) => command switch
+    {
+        "run-rendering-regression-smoke" =>
+            Omni.Verification.RenderingRegressionSuite.Smoke,
+        "run-rendering-regression-regression" =>
+            Omni.Verification.RenderingRegressionSuite.Regression,
+        "run-rendering-regression-extended" =>
+            Omni.Verification.RenderingRegressionSuite.Extended,
+        "run-rendering-regression-performance" =>
+            Omni.Verification.RenderingRegressionSuite.Performance,
+        _ => throw new ArgumentOutOfRangeException(nameof(command), command, null),
+    };
+
+    private static System.Collections.IEnumerator RunRenderingRegressionSuiteInPlayMode(
+        Omni.Verification.RenderingRegressionSuiteRunner runner,
+        Omni.Verification.RenderingRegressionSuite suite)
+    {
+        string error = string.Empty;
+        System.Collections.IEnumerator routine = runner.Run(suite);
+        while (true)
+        {
+            bool moved;
+            object current = null;
+            try
+            {
+                moved = routine.MoveNext();
+                if (moved)
+                {
+                    current = routine.Current;
+                }
+            }
+            catch (Exception exception)
+            {
+                error = exception.ToString();
+                break;
+            }
+            if (!moved)
+            {
+                break;
+            }
+            yield return current;
+        }
+        SessionState.SetString(
+            RenderingRegressionResultSessionStateKey,
+            runner != null ? runner.LastRunPath : string.Empty);
+        SessionState.SetString(RenderingRegressionErrorSessionStateKey, error);
+        SessionState.SetString(RenderingRegressionPhaseSessionStateKey, "exiting");
+        EditorApplication.ExitPlaymode();
+    }
+
+    private static void CompletePendingRenderingRegressionSuite(string requestId)
+    {
+        string previousStartScene = SessionState.GetString(
+            RenderingRegressionPreviousStartSceneSessionStateKey, string.Empty);
+        EditorSceneManager.playModeStartScene = string.IsNullOrEmpty(previousStartScene)
+            ? null
+            : AssetDatabase.LoadAssetAtPath<SceneAsset>(previousStartScene);
+        string result = SessionState.GetString(
+            RenderingRegressionResultSessionStateKey, string.Empty);
+        string error = SessionState.GetString(
+            RenderingRegressionErrorSessionStateKey, string.Empty);
+        SessionState.SetString(RenderingRegressionRequestIdSessionStateKey, string.Empty);
+        SessionState.SetString(RenderingRegressionCommandSessionStateKey, string.Empty);
+        SessionState.SetString(RenderingRegressionPhaseSessionStateKey, string.Empty);
+        SessionState.SetString(RenderingRegressionResultSessionStateKey, string.Empty);
+        SessionState.SetString(RenderingRegressionErrorSessionStateKey, string.Empty);
+        SessionState.SetString(
+            RenderingRegressionPreviousStartSceneSessionStateKey, string.Empty);
+        WriteResponse(requestId, string.IsNullOrEmpty(error),
+            string.IsNullOrEmpty(error) ? result : error);
+    }
+
+    private static string ResetRenderingRegressionAutomationState()
+    {
+        string previousStartScene = SessionState.GetString(
+            RenderingRegressionPreviousStartSceneSessionStateKey, string.Empty);
+        if (!string.IsNullOrEmpty(previousStartScene))
+        {
+            EditorSceneManager.playModeStartScene =
+                AssetDatabase.LoadAssetAtPath<SceneAsset>(previousStartScene);
+        }
+        SessionState.SetString(RenderingRegressionRequestIdSessionStateKey, string.Empty);
+        SessionState.SetString(RenderingRegressionCommandSessionStateKey, string.Empty);
+        SessionState.SetString(RenderingRegressionPhaseSessionStateKey, string.Empty);
+        SessionState.SetString(RenderingRegressionResultSessionStateKey, string.Empty);
+        SessionState.SetString(RenderingRegressionErrorSessionStateKey, string.Empty);
+        SessionState.SetString(
+            RenderingRegressionPreviousStartSceneSessionStateKey, string.Empty);
+        return "Rendering regression automation state cleared.";
+    }
+
+    private static void StartEditorCoroutine(
+        string requestId,
+        System.Collections.IEnumerator routine,
+        Func<string> completedMessage,
+        bool writeResponse = true)
+    {
+        if (routine == null)
+        {
+            throw new ArgumentNullException(nameof(routine));
+        }
+
+        var stack = new Stack<System.Collections.IEnumerator>();
+        stack.Push(routine);
+        EditorApplication.CallbackFunction poll = null;
+        poll = () =>
+        {
+            try
+            {
+                while (stack.Count > 0)
+                {
+                    System.Collections.IEnumerator current = stack.Peek();
+                    if (!current.MoveNext())
+                    {
+                        stack.Pop();
+                        continue;
+                    }
+                    if (current.Current is System.Collections.IEnumerator nested)
+                    {
+                        stack.Push(nested);
+                        continue;
+                    }
+                    return;
+                }
+
+                EditorApplication.update -= poll;
+                if (writeResponse)
+                {
+                    WriteResponse(requestId, true, completedMessage?.Invoke() ?? string.Empty);
+                }
+            }
+            catch (Exception exception)
+            {
+                EditorApplication.update -= poll;
+                Debug.LogException(exception);
+                if (writeResponse)
+                {
+                    WriteResponse(requestId, false, exception.ToString());
+                }
+            }
+        };
+        EditorApplication.update += poll;
     }
 
     private static string SetRenderingRegressionPath(
@@ -2235,6 +2705,130 @@ public static class OmniOpenEditorAutomation
         controller.SelectExecutionPath(path);
         return "executionPath=" + controller.ExecutionPath + ", renderingPath=" +
                controller.RenderingPath;
+    }
+
+    private static string SetRenderingRegressionRendererMode(
+        Omni.Verification.RenderingRegressionRenderingMode mode)
+    {
+        Omni.Verification.RenderingRegressionRuntimeController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.RenderingRegressionRuntimeController>(FindObjectsInactive.Include);
+        if (controller == null)
+        {
+            throw new InvalidOperationException(
+                "Rendering regression controller was not found in the loaded Scene.");
+        }
+        controller.SelectRenderingMode(mode);
+        Omni.Verification.RenderingRegressionRendererModeObservation observation =
+            Omni.Verification.RenderingRegressionRendererModeValidator.Inspect(
+                controller.CaptureCamera, mode);
+        return "requested=" + observation.RequestedModeName +
+               ", actual=" + observation.ActualModeName +
+               ", verified=" + observation.Verified +
+               ", reason=" + observation.Reason;
+    }
+
+    /// <summary>
+    /// Omni_RenderingRegression の診断対象Caseを、Runtime Controllerと同じ入口から選択する。
+    /// </summary>
+    /// <param name="caseId">Case登録済みのID。未登録IDは診断失敗として例外にする。</param>
+    private static string SetRenderingRegressionCase(string caseId)
+    {
+        Omni.Verification.RenderingRegressionRuntimeController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.RenderingRegressionRuntimeController>(FindObjectsInactive.Include);
+        if (controller == null)
+        {
+            throw new InvalidOperationException(
+                "Rendering regression controller was not found in the loaded Scene.");
+        }
+        if (!controller.SelectCase(caseId))
+        {
+            throw new InvalidOperationException("Rendering regression Case was not found: " + caseId);
+        }
+        return "case=" + controller.SelectedCaseId + ", preset=" +
+               controller.SelectedPresetId + ", executionPath=" + controller.ExecutionPath;
+    }
+
+    /// <summary>
+    /// Runtime Controllerと同じ診断Mask経路を使ってA/B条件を適用する。
+    /// Caseの描画状態を直接改変せず、要求Maskと実効Maskの診断証跡を維持する。
+    /// </summary>
+    private static string ConfigureRenderingRegressionMask(
+        Omni.Verification.RenderingRegressionMaskPreset preset,
+        Omni.Verification.RenderingRegressionFeature selectedFeature)
+    {
+        Omni.Verification.RenderingRegressionRuntimeController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.RenderingRegressionRuntimeController>(FindObjectsInactive.Include);
+        if (controller == null)
+        {
+            throw new InvalidOperationException(
+                "Rendering regression controller was not found in the loaded Scene.");
+        }
+
+        controller.ConfigureMask(
+            true,
+            preset,
+            selectedFeature,
+            Omni.Verification.RenderingRegressionFeature.All);
+        return "maskPreset=" + preset + ", selectedFeature=" + selectedFeature;
+    }
+
+    /// <summary>
+    /// 選択済みVFX FixtureのOutput寄与を、同じ受け面・Camera・時刻の画像と比較するための
+    /// 診断切替です。Omni Maskの合否判定には使用せず、対象描画の存在証拠だけに使います。
+    /// </summary>
+    private static string SetActiveRenderingRegressionVfxOutput(bool enabled)
+    {
+        UnityEngine.VFX.VisualEffect[] effects =
+            UnityEngine.Object.FindObjectsByType<UnityEngine.VFX.VisualEffect>(FindObjectsInactive.Include);
+        int changed = 0;
+        foreach (UnityEngine.VFX.VisualEffect effect in effects)
+        {
+            if (effect == null || !effect.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+            effect.enabled = enabled;
+            changed++;
+        }
+        if (changed == 0)
+        {
+            throw new InvalidOperationException(
+                "No active rendering regression VFX output was found.");
+        }
+        return "vfxOutputEnabled=" + enabled + ", changed=" + changed;
+    }
+
+    /// <summary>Omni_RenderingRegressionの全体像をScene Viewへ決定的に表示する。</summary>
+    private static string ConfigureRenderingRegressionOverview()
+    {
+        if (Application.isPlaying)
+        {
+            throw new InvalidOperationException(
+                "Rendering regression overview requires Edit Mode.");
+        }
+        GameObject harness = GameObject.Find("Integrated Regression Harness");
+        if (harness == null)
+        {
+            throw new InvalidOperationException(
+                "Integrated Regression Harness was not found in the loaded Scene.");
+        }
+        SceneView sceneView = SceneView.lastActiveSceneView;
+        if (sceneView == null)
+        {
+            throw new InvalidOperationException(
+                "Rendering regression overview requires an active Scene View.");
+        }
+
+        Selection.activeGameObject = harness;
+        sceneView.in2DMode = false;
+        sceneView.orthographic = false;
+        Quaternion rotation = Quaternion.Euler(12f, 0f, 0f);
+        sceneView.LookAt(new Vector3(0f, 2f, 10f), rotation, 14f, false, true);
+        sceneView.Repaint();
+        return "Rendering regression overview framed in Scene View.";
     }
 
     private static string ControlRenderingRegressionTimeline(string operation)
@@ -4133,6 +4727,16 @@ public static class OmniOpenEditorAutomation
         return "Requested exit from play mode.";
     }
 
+    private static string ResumePlayMode()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            return "Editor is not in play mode.";
+        }
+        EditorApplication.isPaused = false;
+        return "Play Mode resumed; isPaused=" + EditorApplication.isPaused;
+    }
+
     /// <summary>
     /// エディタの現在状態を返します。自動化が固まったときの切り分け用です。
     /// </summary>
@@ -4141,6 +4745,7 @@ public static class OmniOpenEditorAutomation
         Scene activeScene =
             UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
         return $"isPlaying={EditorApplication.isPlaying}, " +
+            $"isPaused={EditorApplication.isPaused}, " +
             $"isCompiling={EditorApplication.isCompiling}, " +
             $"scriptCompilationFailed={EditorUtility.scriptCompilationFailed}, " +
             $"isUpdating={EditorApplication.isUpdating}, " +

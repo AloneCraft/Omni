@@ -24,6 +24,15 @@ namespace Omni.Verification
         EntitiesGraphics = 4,
     }
 
+    /// <summary>VFX implementation assemblyがRuntime resultへ公開する最小診断契約です。</summary>
+    public interface IRenderingRegressionVfxStateProvider
+    {
+        int ActiveEffectCount { get; }
+        int AliveParticleCount { get; }
+        uint SimulationGeneration { get; }
+        uint LastSimulatedStep { get; }
+    }
+
     /// <summary>実際に描画を発行する経路です。</summary>
     public enum RenderingRegressionRenderingPath
     {
@@ -124,6 +133,9 @@ namespace Omni.Verification
         public float fixedDeltaSeconds;
         public bool jitter;
         public int msaaSamples;
+        public int warmupSteps;
+        public int captureStep;
+        public float colorAbsoluteTolerance;
     }
 
     /// <summary>実行可能な一つの統合描画回帰 Case です。</summary>
@@ -260,6 +272,7 @@ namespace Omni.Verification
             RenderingRegressionFeature.Geometry |
             RenderingRegressionFeature.DepthWrite |
             RenderingRegressionFeature.DecalProjector |
+            RenderingRegressionFeature.DecalReceiver |
             RenderingRegressionFeature.MotionVectors |
             RenderingRegressionFeature.VfxMotionVectors;
 
@@ -305,6 +318,13 @@ namespace Omni.Verification
     {
         Forward = 0,
         ForwardPlus = 1,
+    }
+
+    /// <summary>Performance行列のinstance/emitter数を実Adapterへ渡す契約です。</summary>
+    public interface IRenderingRegressionInstanceCountReceiver
+    {
+        int ConfiguredInstanceCount { get; }
+        bool ConfigureInstanceCount(int instanceCount, out string reason);
     }
 
     /// <summary>複数 Camera が同一 frame を描画しても一度だけ進む固定時計です。</summary>
@@ -438,6 +458,9 @@ namespace Omni.Verification
                 fixedDeltaSeconds = 1f / 60f,
                 jitter = false,
                 msaaSamples = 1,
+                warmupSteps = 8,
+                captureStep = 16,
+                colorAbsoluteTolerance = 0.01f,
             };
 
         private static void Add(

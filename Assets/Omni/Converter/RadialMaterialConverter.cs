@@ -25,6 +25,16 @@ namespace Omni.Converter
     public static class RadialMaterialConverter
     {
         private const string OmniOutputRoot = "Assets/Omni";
+        private static Func<string, bool> s_ExternalAssetOwnership;
+
+        /// <summary>
+        /// 検証やサンプルが自ら生成物を所有するasset pathを登録します。
+        /// 登録されたassetは製品用Material／GUID manifestへ取り込みません。
+        /// </summary>
+        public static void RegisterExternalAssetOwnership(Func<string, bool> ownership)
+        {
+            s_ExternalAssetOwnership = ownership;
+        }
         /// <summary>
         /// 指定フォルダ配下の全マテリアルを列挙します（<c>Assets/Omni/</c> 配下は除外）。
         /// </summary>
@@ -335,7 +345,8 @@ namespace Omni.Converter
                 return false;
             }
 
-            return assetPath.StartsWith(
+            return (s_ExternalAssetOwnership?.Invoke(assetPath) ?? false) ||
+                assetPath.StartsWith(
                     OmniOutputRoot + "/Generated/", StringComparison.OrdinalIgnoreCase) ||
                 assetPath.StartsWith(
                     OmniOutputRoot + "/Runtime/Sharders/", StringComparison.OrdinalIgnoreCase) ||

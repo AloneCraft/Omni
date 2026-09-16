@@ -6,14 +6,17 @@ namespace Omni.Converter
     /// <summary>外部化VFX presentation shaderへRadial描画フックを冪等注入します。</summary>
     public static class RadialVfxShaderPatcher
     {
-        public const int SchemaVersion = 3;
-        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 3";
+        public const int SchemaVersion = 5;
+        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 5";
         public const string SentinelProperty = "_OmniRadialVfxPatched";
         public const string InjectInclude =
             "#include \"Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl\"";
+        public const string DecalOutputMarker = "#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1";
 
         private const string LegacySchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 1";
-        private const string PreviousSchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 2";
+        private const string Schema4Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 4";
+        private const string PreviousSchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 3";
+        private const string OlderSchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 2";
         private const string PropertyBlock =
             "        [HideInInspector] _OmniRadialVfxPatched(\"_OmniRadialVfxPatched\", Float) = 1\n" +
             "        [HideInInspector] _RadialGlobal_UseRadialTransform(\"_RadialGlobal_UseRadialTransform\", Float) = -1\n" +
@@ -25,6 +28,11 @@ namespace Omni.Converter
             "        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0(\"_RadialGlobal_RadialTransformNormalRow0\", Vector) = (1, 0, 0, 0)\n" +
             "        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1(\"_RadialGlobal_RadialTransformNormalRow1\", Vector) = (0, 1, 0, 0)\n" +
             "        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2(\"_RadialGlobal_RadialTransformNormalRow2\", Vector) = (0, 0, 1, 0)\n" +
+            "        [HideInInspector] _RadialGlobal_PreviousRadialTransformRelative(\"_RadialGlobal_PreviousRadialTransformRelative\", Vector) = (0, 0, 0, 0)\n" +
+            "        [HideInInspector] _RadialGlobal_PreviousRadialTransformExponents(\"_RadialGlobal_PreviousRadialTransformExponents\", Vector) = (0, 0, 0, 0)\n" +
+            "        [HideInInspector] _RadialGlobal_PreviousRadialTransformBasisRow0(\"_RadialGlobal_PreviousRadialTransformBasisRow0\", Vector) = (1, 0, 0, 0)\n" +
+            "        [HideInInspector] _RadialGlobal_PreviousRadialTransformBasisRow1(\"_RadialGlobal_PreviousRadialTransformBasisRow1\", Vector) = (0, 1, 0, 0)\n" +
+            "        [HideInInspector] _RadialGlobal_PreviousRadialTransformBasisRow2(\"_RadialGlobal_PreviousRadialTransformBasisRow2\", Vector) = (0, 0, 1, 0)\n" +
             "        [HideInInspector] _RadialGlobal_UseRigidAnchor(\"_RadialGlobal_UseRigidAnchor\", Float) = 0\n";
 
         public readonly struct PatchResult
@@ -59,7 +67,8 @@ namespace Omni.Converter
                 return new PatchResult(source, false, false, false, null);
 
             string cleanSource = RemovePreviousInjection(source);
-            if (!TryInjectAllVfxCommonPasses(cleanSource, out string patched))
+            bool decalOutput = IsDecalOutput(cleanSource);
+            if (!TryInjectAllVfxCommonPasses(cleanSource, decalOutput, out string patched))
             {
                 return new PatchResult(source, false, false, renderShader,
                     "VFXCommon.hlsl include was not found.");
@@ -92,17 +101,34 @@ namespace Omni.Converter
                 source.IndexOf("VFX_DEPTH_SORT_KEY", StringComparison.Ordinal) >= 0;
         }
 
+        private static bool IsDecalOutput(string source)
+        {
+            return source.IndexOf("SHADERPASS_DBUFFER_PROJECTOR", StringComparison.Ordinal) >= 0 ||
+                source.IndexOf("SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR", StringComparison.Ordinal) >= 0 ||
+                source.IndexOf("SHADERPASS_DECAL_GBUFFER_PROJECTOR", StringComparison.Ordinal) >= 0 ||
+                source.IndexOf("DBufferProjectorVFX", StringComparison.Ordinal) >= 0;
+        }
+
         private static string RemovePreviousInjection(string source)
         {
             return source.Replace(LegacySchemaMarker + "\r\n", string.Empty)
                 .Replace(LegacySchemaMarker + "\n", string.Empty)
+                .Replace(Schema4Marker + "\r\n", string.Empty)
+                .Replace(Schema4Marker + "\n", string.Empty)
                 .Replace(PreviousSchemaMarker + "\r\n", string.Empty)
                 .Replace(PreviousSchemaMarker + "\n", string.Empty)
+                .Replace(OlderSchemaMarker + "\r\n", string.Empty)
+                .Replace(OlderSchemaMarker + "\n", string.Empty)
+                .Replace(DecalOutputMarker + "\r\n", string.Empty)
+                .Replace(DecalOutputMarker + "\n", string.Empty)
                 .Replace(InjectInclude + "\r\n", string.Empty)
                 .Replace(InjectInclude + "\n", string.Empty);
         }
 
-        private static bool TryInjectAllVfxCommonPasses(string source, out string patched)
+        private static bool TryInjectAllVfxCommonPasses(
+            string source,
+            bool decalOutput,
+            out string patched)
         {
             patched = source;
             var includeEnds = new List<int>();
@@ -121,7 +147,9 @@ namespace Omni.Converter
             for (int i = includeEnds.Count - 1; i >= 0; i--)
             {
                 string injection = newline +
-                    (i == 0 ? SchemaMarker + newline : string.Empty) + InjectInclude;
+                    (i == 0 ? SchemaMarker + newline : string.Empty) +
+                    (decalOutput ? DecalOutputMarker + newline : string.Empty) +
+                    InjectInclude;
                 patched = patched.Insert(includeEnds[i], injection);
             }
             return true;
@@ -132,7 +160,7 @@ namespace Omni.Converter
             patched = source;
             if (source.IndexOf(SentinelProperty, StringComparison.Ordinal) >= 0) return true;
 
-            int properties = source.IndexOf("Properties", StringComparison.Ordinal);
+            int properties = FindPropertiesBlock(source);
             if (properties >= 0)
             {
                 int open = source.IndexOf('{', properties);
@@ -148,6 +176,26 @@ namespace Omni.Converter
                 PropertyBlock.Replace("\n", newline) + "    }" + newline;
             patched = source.Insert(shaderOpen + 1, block);
             return true;
+        }
+
+        private static int FindPropertiesBlock(string source)
+        {
+            int lineStart = 0;
+            while (lineStart < source.Length)
+            {
+                int lineEnd = source.IndexOf('\n', lineStart);
+                if (lineEnd < 0) lineEnd = source.Length;
+                string line = source.Substring(lineStart, lineEnd - lineStart).Trim();
+                if (line.StartsWith("Properties", StringComparison.Ordinal))
+                {
+                    string suffix = line.Substring("Properties".Length).TrimStart();
+                    if (suffix.Length == 0 || suffix[0] == '{') return lineStart;
+                }
+
+                lineStart = lineEnd + 1;
+            }
+
+            return -1;
         }
     }
 }

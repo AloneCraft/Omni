@@ -18,10 +18,15 @@ namespace Omni.BatchRendering.Tests
         {
             Assert.That(RadialBrgGpuLayout.ParticleRecordByteSize, Is.EqualTo(32));
             Assert.That(RadialBrgGpuLayout.HeaderByteSize, Is.EqualTo(208));
-            Assert.That(RadialBrgGpuLayout.ParticleDataOffsetWords, Is.EqualTo(52));
-            Assert.That(RadialBrgGpuLayout.ParticleDataOffsetWords * sizeof(uint), Is.EqualTo(RadialBrgGpuLayout.HeaderByteSize));
-            Assert.That(RadialBrgGpuLayout.MetadataCount, Is.EqualTo(8));
-            Assert.That(RadialBrgGpuLayout.OrbitLocalToWorldOffset, Is.EqualTo(144U));
+            Assert.That(RadialBrgGpuLayout.HeaderDataOffsetBytes, Is.EqualTo(128));
+            Assert.That(RadialBrgGpuLayout.TransformDataOffsetBytes, Is.EqualTo(64U));
+            Assert.That(RadialBrgGpuLayout.ParticleDataOffsetBytes, Is.EqualTo(336));
+            Assert.That(RadialBrgGpuLayout.ParticleDataOffsetWords, Is.EqualTo(84));
+            Assert.That(
+                RadialBrgGpuLayout.ParticleDataOffsetWords * sizeof(uint),
+                Is.EqualTo(RadialBrgGpuLayout.ParticleDataOffsetBytes));
+            Assert.That(RadialBrgGpuLayout.MetadataCount, Is.EqualTo(2));
+            Assert.That(RadialBrgGpuLayout.OrbitLocalToWorldOffset, Is.EqualTo(272U));
             Assert.That(RadialBrgGpuLayout.IsHeaderLayoutValid(), Is.True);
         }
 
@@ -47,10 +52,10 @@ namespace Omni.BatchRendering.Tests
         }
 
         /// <summary>
-        /// DOTS metadataがOrbit行列と粒子record先頭のbyte offsetを正しく公開することを検証します。
+        /// DOTS metadataがBRG標準transformを共有identityへ接続することを検証します。
         /// </summary>
         [Test, Category("Unit")]
-        public void WriteMetadata_Orbit行列と粒子先頭offsetを同期する()
+        public void WriteMetadata_標準transformを共有identityへ接続する()
         {
             NativeArray<MetadataValue> metadata = new NativeArray<MetadataValue>(
                 RadialBrgGpuLayout.MetadataCount,
@@ -60,11 +65,10 @@ namespace Omni.BatchRendering.Tests
             {
                 RadialBrgGpuLayout.WriteMetadata(metadata);
 
-                Assert.That(metadata[6].NameID, Is.EqualTo(Shader.PropertyToID("_RadialBrgOrbitLocalToWorld")));
-                Assert.That(metadata[6].Value, Is.EqualTo(RadialBrgGpuLayout.OrbitLocalToWorldOffset));
-                Assert.That(metadata[7].NameID, Is.EqualTo(Shader.PropertyToID("_RadialBrgParticleAddress")));
-                Assert.That(metadata[7].Value, Is.EqualTo((uint)(RadialBrgGpuLayout.ParticleDataOffsetWords * sizeof(uint))));
-                Assert.That(metadata[7].Value, Is.EqualTo((uint)RadialBrgGpuLayout.HeaderByteSize));
+                Assert.That(metadata[0].NameID, Is.EqualTo(Shader.PropertyToID("unity_ObjectToWorld")));
+                Assert.That(metadata[0].Value, Is.EqualTo(RadialBrgGpuLayout.TransformDataOffsetBytes));
+                Assert.That(metadata[1].NameID, Is.EqualTo(Shader.PropertyToID("unity_WorldToObject")));
+                Assert.That(metadata[1].Value, Is.EqualTo(RadialBrgGpuLayout.TransformDataOffsetBytes));
             }
             finally
             {

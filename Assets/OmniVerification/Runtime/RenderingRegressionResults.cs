@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using System.Xml;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -14,6 +16,13 @@ namespace Omni.Verification
         public string unityVersion;
         public string renderPipeline;
         public string graphicsApi;
+        public string graphicsDeviceName;
+        public string graphicsDeviceVendor;
+        public string graphicsDeviceVersion;
+        public int graphicsMemorySizeMb;
+        public bool webGpuVerified;
+        public string generationManifestHash;
+        public bool generationManifestAvailable;
         public string operatingSystem;
         public string platform;
         public string packageVersions;
@@ -31,6 +40,11 @@ namespace Omni.Verification
                     ? "Built-in"
                     : GraphicsSettings.currentRenderPipeline.GetType().FullName,
                 graphicsApi = SystemInfo.graphicsDeviceType.ToString(),
+                graphicsDeviceName = SystemInfo.graphicsDeviceName,
+                graphicsDeviceVendor = SystemInfo.graphicsDeviceVendor,
+                graphicsDeviceVersion = SystemInfo.graphicsDeviceVersion,
+                graphicsMemorySizeMb = SystemInfo.graphicsMemorySize,
+                webGpuVerified = SystemInfo.graphicsDeviceType == GraphicsDeviceType.WebGPU,
                 operatingSystem = SystemInfo.operatingSystem,
                 platform = Application.platform.ToString(),
                 packageVersions = "URP 17.5.0; VFX Graph 17.5.0; Entities 6.5.0 (Unity 6000.5 built-in resolution)",
@@ -38,6 +52,15 @@ namespace Omni.Verification
                 gitStateAvailable = false,
                 workingTreeDirty = false,
             };
+            string manifestPath = Path.Combine(
+                Application.dataPath,
+                "OmniVerification/Generated/VFX/RadialVfxManifest.json");
+            if (File.Exists(manifestPath))
+            {
+                environment.generationManifestHash =
+                    Hash128.Compute(File.ReadAllText(manifestPath)).ToString();
+                environment.generationManifestAvailable = true;
+            }
 #if UNITY_EDITOR
             if (TryRunGit("rev-parse HEAD", out string revision) &&
                 TryRunGit("status --porcelain --untracked-files=normal", out string status))
@@ -127,9 +150,39 @@ namespace Omni.Verification
         public float motionErrorPixels;
         public float normalErrorDegrees;
         public float relativePositionError;
+        public float colorAbsoluteError;
+        public bool screenMeasurementAvailable;
+        public bool motionMeasurementAvailable;
+        public bool normalMeasurementAvailable;
+        public bool relativePositionMeasurementAvailable;
+        public bool colorMeasurementAvailable;
+        public float screenTolerancePixels;
+        public float motionTolerancePixels;
+        public float normalToleranceDegrees;
+        public float relativePositionTolerance;
+        public float colorAbsoluteTolerance;
+        public string comparisonSource;
+        public int configuredInstanceCount;
+        public bool instanceConfigurationSucceeded;
+        public string instanceConfigurationReason;
         public int renderedSampleCount;
+        public int activeVfxEffectCount;
+        public int aliveVfxParticleCount;
+        public uint vfxSimulationGeneration;
+        public uint vfxLastSimulatedStep;
         public string imagePath;
         public string differenceImagePath;
+        public int performanceWarmupFrames;
+        public int performanceSampleFrames;
+        public float cpuMainThreadMedianMs;
+        public float cpuMainThreadP95Ms;
+        public bool cpuMainThreadMeasurementAvailable;
+        public float gpuMedianMs;
+        public float gpuP95Ms;
+        public bool gpuMeasurementAvailable;
+        public float allocatedMemoryMedianMb;
+        public float allocatedMemoryP95Mb;
+        public bool allocatedMemoryMeasurementAvailable;
 
         /// <summary>Passed だけを成功として数え、未実行・非対応を合格へ集約しません。</summary>
         public bool IsPass => status == RenderingRegressionStatus.Passed;
@@ -139,6 +192,10 @@ namespace Omni.Verification
     [Serializable]
     public sealed class RenderingRegressionRun
     {
+        public const int CurrentSchemaVersion = 4;
+
+        public int schemaVersion = CurrentSchemaVersion;
+        public string suiteName;
         public RenderingRegressionEnvironment environment;
         public List<RenderingRegressionResult> results = new();
 
@@ -152,7 +209,7 @@ namespace Omni.Verification
             results.FindAll(result => result.status == status).Count;
     }
 
-    /// <summary>Run ID、JSON、画像を同じディレクトリへ束ねる recorder です。</summary>
+    /// <summary>Run ID、JSON、JUnit互換XML、画像を同じディレクトリへ束ねる recorder です。</summary>
     public static class RenderingRegressionResultRecorder
     {
         public static string CreateRunId(DateTime utcNow) =>
@@ -183,8 +240,70 @@ namespace Omni.Verification
             string directory = GetRunDirectory(run.environment.runId);
             Directory.CreateDirectory(directory);
             string path = Path.Combine(directory, "rendering-regression.json");
-            File.WriteAllText(path, JsonUtility.ToJson(run, true));
+            byte[] json = Encoding.UTF8.GetBytes(JsonUtility.ToJson(run, true));
+            File.WriteAllBytes(path, json);
+            RenderingRegressionBrowserEvidence.Publish(Path.GetFileName(path), json);
+
+            string xmlPath = Path.Combine(directory, "rendering-regression.xml");
+            byte[] xml = BuildJUnitXml(run);
+            File.WriteAllBytes(xmlPath, xml);
+            RenderingRegressionBrowserEvidence.Publish(Path.GetFileName(xmlPath), xml);
             return path;
+        }
+
+        private static byte[] BuildJUnitXml(RenderingRegressionRun run)
+        {
+            using var stream = new MemoryStream();
+            var settings = new XmlWriterSettings
+            {
+                Encoding = new UTF8Encoding(false),
+                Indent = true,
+                NewLineHandling = NewLineHandling.Entitize,
+            };
+            using (XmlWriter writer = XmlWriter.Create(stream, settings))
+            {
+                int skipped = run.Count(RenderingRegressionStatus.Unsupported) +
+                              run.Count(RenderingRegressionStatus.NotApplicable) +
+                              run.Count(RenderingRegressionStatus.NotRun) +
+                              run.Count(RenderingRegressionStatus.ExpectedDiagnosticMismatch);
+                writer.WriteStartDocument();
+                writer.WriteStartElement("testsuite");
+                writer.WriteAttributeString("name", "Omni.RenderingRegression." + run.suiteName);
+                writer.WriteAttributeString("tests", run.results.Count.ToString());
+                writer.WriteAttributeString("failures", run.FailedCount.ToString());
+                writer.WriteAttributeString("skipped", skipped.ToString());
+                writer.WriteAttributeString("run-id", run.environment.runId);
+                writer.WriteAttributeString("schema-version", run.schemaVersion.ToString());
+                foreach (RenderingRegressionResult result in run.results)
+                {
+                    writer.WriteStartElement("testcase");
+                    writer.WriteAttributeString("classname", "Omni.RenderingRegression." +
+                        result.executionPathName + "." + result.requestedRendererModeName);
+                    writer.WriteAttributeString("name", result.caseId + "/" + result.presetId);
+                    writer.WriteAttributeString("time", "0");
+                    if (result.status == RenderingRegressionStatus.Failed)
+                    {
+                        writer.WriteStartElement("failure");
+                        writer.WriteAttributeString("message", result.reason ?? string.Empty);
+                        writer.WriteString(result.reason ?? string.Empty);
+                        writer.WriteEndElement();
+                    }
+                    else if (result.status != RenderingRegressionStatus.Passed)
+                    {
+                        writer.WriteStartElement("skipped");
+                        writer.WriteAttributeString("message", result.status + ": " +
+                            (result.reason ?? string.Empty));
+                        writer.WriteEndElement();
+                    }
+                    writer.WriteStartElement("system-out");
+                    writer.WriteString(JsonUtility.ToJson(result, false));
+                    writer.WriteEndElement();
+                    writer.WriteEndElement();
+                }
+                writer.WriteEndElement();
+                writer.WriteEndDocument();
+            }
+            return stream.ToArray();
         }
 
         private static string SanitizeSegment(string value)

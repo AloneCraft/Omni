@@ -1,0 +1,431 @@
+//[VFX_ShaderGraph] [Robot Arms] Initialize Particles,1
+//Don't delete the previous line or this one
+#pragma kernel CSMain
+#pragma only_renderers d3d11 glcore gles3 metal vulkan xboxone xboxone xboxseries playstation ps5 switch switch2 webgpu
+
+
+#define NB_THREADS_PER_GROUP 64
+#define HAS_VFX_ATTRIBUTES 1
+#define VFX_PASSDEPTH_ACTUAL (0)
+#define VFX_PASSDEPTH_MOTION_VECTOR (1)
+#define VFX_PASSDEPTH_SELECTION (2)
+#define VFX_PASSDEPTH_PICKING (3)
+#define VFX_PASSDEPTH_SHADOW (4)
+#define VFX_USE_STRIPRATIO_CURRENT 1
+#define VFX_USE_POSITION_CURRENT 1
+#define VFX_USE_SEED_CURRENT 1
+#define VFX_USE_DIRECTION_CURRENT 1
+#define VFX_USE_COLOR_CURRENT 1
+#define VFX_USE_INITPOS_CURRENT 1
+#define VFX_USE_PARTICLEINDEXINSTRIP_CURRENT 1
+#define VFX_USE_STRIPINDEX_CURRENT 1
+#define VFX_USE_SPAWNINDEX_CURRENT 1
+#define VFX_USE_SIZE_CURRENT 1
+#define VFX_USE_VELOCITY_CURRENT 1
+#define VFX_USE_AGE_CURRENT 1
+#define VFX_USE_SPAWNINDEXINSTRIP_CURRENT 1
+#define VFX_USE_PARTICLEID_CURRENT 1
+#define STRIP_COUNT 10u
+#define PARTICLE_PER_STRIP_COUNT 50u
+#define RAW_CAPACITY 500u
+#define HAS_STRIPS 1
+#define VFX_STATIC_SOURCE_COUNT (1)
+#define VFX_LOCAL_SPACE 1
+#include_with_pragmas "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXDefines.hlsl"
+#define VFX_USE_GRAPH_VALUES 1
+#define VFX_USE_INSTANCING 1
+#define VFX_INSTANCING_VARIABLE_SIZE 1
+#define VFX_INSTANCING_ACTIVE_INDIRECTION 1
+#define VFX_INSTANCING_BATCH_INDIRECTION 1
+
+
+struct GraphValues
+{
+    uint uniform_a;
+    uint uniform_b;
+    uint uniform_c;
+    float3 Color_a;
+    uint uniform_d;
+};
+ByteAddressBuffer graphValuesBuffer;
+
+
+
+struct VFXAttributes
+{
+    float StripRatio;
+    float3 position;
+    uint seed;
+    float3 direction;
+    float3 color;
+    float3 initPos;
+    uint particleIndexInStrip;
+    uint stripIndex;
+    uint spawnIndex;
+    float size;
+    float3 velocity;
+    float age;
+    uint spawnIndexInStrip;
+    uint particleId;
+};
+
+struct VFXSourceAttributes
+{
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#define USE_DEAD_LIST (VFX_USE_ALIVE_CURRENT && !HAS_STRIPS)
+
+
+RWByteAddressBuffer attributeBuffer;
+ByteAddressBuffer sourceAttributeBuffer;
+
+
+#if VFX_USE_SPAWNER_FROM_GPU
+    StructuredBuffer<uint> eventList;
+    #define instancingPrefixSumOffset (2 * asuint(instancingConstants.z))
+#else
+    StructuredBuffer<uint> spawnBuffer;
+    #define EVENT_PREFIX_SUM(index)         spawnBuffer[index]
+    #define SPAWNCOUNT_PREFIX_SUM_OFFSET    instancingActiveCount
+    #define instancingPrefixSumOffset 0
+#endif
+
+
+CBUFFER_START(initParamsConst)
+    uint dispatchWidth;
+    float4 instancingConstants;
+    uint2 instancingBufferOffsets;
+    
+CBUFFER_END
+
+#if USE_DEAD_LIST
+RWStructuredBuffer<uint> deadList;
+#endif
+
+#if HAS_STRIPS_DATA
+RWStructuredBuffer<uint> stripDataBuffer;
+#endif
+
+#include "Packages/com.unity.visualeffectgraph/Shaders/Common/VFXCommonCompute.hlsl"
+#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#include "Packages/com.unity.visualeffectgraph/Shaders/VFXGPUEvent.hlsl"
+
+
+void SetAttribute_E295BA7(inout float StripRatio, float _StripRatio) /*channels:XYZ */
+{
+    StripRatio = _StripRatio;
+}
+void PositionShape_E82651F7(inout float3 position, inout uint seed, inout float3 direction, float arcSphere_arc, float heightSequencer, float arcSequencer, float4x4 transform, float4x4 inverseTranspose, float volumeFactor) /*shape:Sphere heightMode:Volume positionMode:Surface spawnMode:Custom */
+{
+    float cosPhi = 2.0f * heightSequencer - 1.0f;float theta = arcSphere_arc * arcSequencer;
+    float rNorm = pow(abs(volumeFactor + (1 - volumeFactor) * RAND), 1.0f / 3.0f);
+    float2 sincosTheta;
+    sincos(theta, sincosTheta.x, sincosTheta.y);
+    float sinPhi = sqrt(1.0f - cosPhi * cosPhi);
+    sincosTheta *= sinPhi;
+    float3 currentAxisY = float3(sincosTheta, cosPhi);
+    float3 finalPos = float3(sincosTheta, cosPhi) * rNorm;
+    finalPos = mul(transform, float4(finalPos, 1.0f)).xyz;
+    
+    float3 currentAxisZ = float3(-sincosTheta.y, sincosTheta.x, 0);
+    if (abs(cosPhi) > 0.99999f) currentAxisZ = float3(sign(cosPhi), 0, 0);
+    
+    currentAxisY = mul(inverseTranspose, float4(currentAxisY, 0.0f)).xyz;
+    currentAxisZ = mul(inverseTranspose, float4(currentAxisZ, 0.0f)).xyz;
+    currentAxisY = normalize(currentAxisY);
+    currentAxisZ = normalize(currentAxisZ);
+    
+    float3 currentAxisX = cross(currentAxisY, currentAxisZ);
+    position = finalPos;
+    direction = currentAxisY;
+    
+    
+}
+void PositionShape_2934B3CF(inout float3 position, inout uint seed, inout float3 direction, float3 line_start, float3 line_end, float LineSequencer, float3 line_direction) /*shape:Line heightMode:Volume positionMode:Surface spawnMode:Custom */
+{
+    position += lerp(line_start, line_end, LineSequencer);
+    
+    direction = line_direction;
+    
+}
+void AttributeFromCurve_39BD59FF(inout float3 color, float3 Color, float SampleTime) /*SampleMode:Custom ColorMode:Color channels:XYZ */
+{
+    float t = SampleTime;
+    float4 value = 0.0f;
+    value = SampleGradient(Color, t);
+    color = value.rgb;
+}
+void SetAttribute_A2849330(inout float3 initPos, float3 _InitPos) /*channels:XYZ */
+{
+    initPos = _InitPos;
+}
+
+
+#if HAS_STRIPS
+bool GetParticleIndex(inout uint particleIndex, uint stripIndex, uint instanceIndex)
+{
+    uint relativeIndex;
+    uint bufferIndex = STRIP_DATA_INDEX(instanceIndex, stripIndex);
+
+    InterlockedAdd(STRIP_DATA(STRIP_NEXT_INDEX, bufferIndex), 1, relativeIndex);
+    bool isFull = relativeIndex >= PARTICLE_PER_STRIP_COUNT;
+    if (isFull)
+    {
+        InterlockedAdd(STRIP_DATA(STRIP_NEXT_INDEX, bufferIndex), -1); // Remove previous increment
+    }
+    else
+    {
+        particleIndex = stripIndex * PARTICLE_PER_STRIP_COUNT + ((STRIP_DATA(STRIP_FIRST_INDEX, bufferIndex) + relativeIndex) % PARTICLE_PER_STRIP_COUNT);
+    }
+
+    return !isFull;
+}
+#endif
+
+[numthreads(NB_THREADS_PER_GROUP,1,1)]
+void CSMain(uint3 groupId          : SV_GroupID,
+            uint3 groupThreadId    : SV_GroupThreadID)
+{
+    uint index = groupThreadId.x + groupId.x * NB_THREADS_PER_GROUP;
+#if VFX_USE_SPAWNER_FROM_GPU
+    uint indexOffset = 0;
+    [branch]
+    if(instancingCurrentOffset > 0)
+        indexOffset = instancingPrefixSum[instancingCurrentOffset - 1];
+
+    index += indexOffset;
+#else
+    index += groupId.y * dispatchWidth * NB_THREADS_PER_GROUP;
+#endif
+    uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
+    index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
+    
+
+	struct ContextData
+	{
+	    uint maxParticleCount;
+	    uint systemSeed;
+	    uint initSpawnIndex;
+	};
+	ContextData contextData;
+	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 240);
+	contextData.maxParticleCount = rawContextData.x;
+	contextData.systemSeed = rawContextData.y;
+	contextData.initSpawnIndex = rawContextData.z;
+	
+	uint systemSeed = contextData.systemSeed;
+
+    GraphValues graphValues;
+    
+    graphValues.Color_a = asfloat(graphValuesBuffer.Load3(instanceActiveIndex * 240  + 176));
+    graphValues.uniform_a = graphValuesBuffer.Load(instanceActiveIndex * 240  + 188);
+    graphValues.uniform_b = graphValuesBuffer.Load(instanceActiveIndex * 240  + 204);
+    graphValues.uniform_c = graphValuesBuffer.Load(instanceActiveIndex * 240  + 208);
+    graphValues.uniform_d = graphValuesBuffer.Load(instanceActiveIndex * 240  + 212);
+    
+
+#if VFX_USE_SPAWNER_FROM_GPU
+    if (instanceCurrentIndex == instancingCurrentOffset)
+    {
+        index -= indexOffset;
+    }
+    uint elementCount = eventList[VFXGetEventListBufferPrefixSumIndex(instanceActiveIndex)];
+    if (instanceActiveIndex > 0u)
+    {
+        elementCount -= eventList[VFXGetEventListBufferPrefixSumIndex(instanceActiveIndex - 1)];;
+    }
+    uint totalElementCount = eventList[VFXGetEventListBufferTotalCountIndex(instanceIndex)];
+    uint maxThreadId = min(contextData.maxParticleCount, elementCount);
+    uint currentSpawnIndex = totalElementCount - elementCount;
+#else
+    uint nbEvents = EVENT_PREFIX_SUM(instanceActiveIndex);
+    [branch]
+    if (instanceActiveIndex > 0u)
+    {
+        nbEvents -= EVENT_PREFIX_SUM(instanceActiveIndex - 1);
+    }
+
+    uint maxThreadId = instancingPrefixSum[instancingPrefixSumOffset + instanceCurrentIndex];
+    [branch]
+    if (instanceCurrentIndex > instancingCurrentOffset)
+    {
+        maxThreadId -= instancingPrefixSum[instancingPrefixSumOffset + instanceCurrentIndex - 1];
+    }
+    uint currentSpawnIndex = contextData.initSpawnIndex;
+#endif
+
+#if USE_DEAD_LIST
+    maxThreadId = min(maxThreadId, deadList[DEAD_LIST_COUNT_COPY_OFFSET + instanceIndex]);
+#endif
+
+    if (index < maxThreadId)
+    {
+        uint startEventIndex = 0u;
+        int sourceIndex = 0;
+
+#if VFX_USE_SPAWNER_FROM_GPU
+        sourceIndex = eventList[VFXGetEventListBufferSourceIndex(instanceIndex, RAW_CAPACITY, index)];
+#else
+        [branch]
+        if (instanceActiveIndex > 0u)
+        {
+            startEventIndex = EVENT_PREFIX_SUM(instanceActiveIndex - 1);
+        }
+        uint sourceSearchBegin = startEventIndex + SPAWNCOUNT_PREFIX_SUM_OFFSET;
+        uint sourceSearchEnd = sourceSearchBegin + nbEvents;
+        sourceIndex = BinarySearchPrefixSum(index, spawnBuffer, sourceSearchBegin, sourceSearchEnd) - sourceSearchBegin;
+
+#endif
+
+        VFXAttributes attributes = (VFXAttributes)0;
+        VFXSourceAttributes sourceAttributes = (VFXSourceAttributes)0;
+
+        attributes.StripRatio = (float)0;
+        attributes.position = float3(0, 0, 0);
+        attributes.seed = (uint)0;
+        attributes.direction = float3(0, 0, 1);
+        attributes.color = float3(1, 1, 1);
+        attributes.initPos = float3(0, 0, 0);
+        attributes.particleIndexInStrip = (uint)0;
+        attributes.stripIndex = (uint)0;
+        attributes.spawnIndex = (uint)0;
+        attributes.size = (float)0.100000001;
+        attributes.velocity = float3(0, 0, 0);
+        attributes.age = (float)0;
+        attributes.spawnIndexInStrip = (uint)0;
+        attributes.particleId = (uint)0;
+        
+
+        uint particleIndex = index + currentSpawnIndex;
+#if VFX_USE_PARTICLEID_CURRENT
+         attributes.particleId = particleIndex;
+#endif
+#if VFX_USE_SEED_CURRENT
+        attributes.seed = WangHash(particleIndex ^ systemSeed);
+#endif
+#if VFX_USE_SPAWNINDEX_CURRENT
+        attributes.spawnIndex = index;
+#endif
+
+#if VFX_USE_SPAWNER_FROM_GPU && VFX_USE_SPAWNCOUNT_SOURCE
+    //Fix previously incorrectly read or initialized source spawnCount
+    sourceAttributes.spawnCount = (float)elementCount;
+#endif
+
+#if HAS_STRIPS
+#if !VFX_USE_SPAWNER_FROM_GPU
+		uint stripIndex = (uint)0;
+		{
+		    float tmp_bk = (float)attributes.spawnIndex;
+		    float tmp_bm = tmp_bk / (float)50;
+		    float tmp_bn = floor(tmp_bm);
+		    uint tmp_bo = (uint)tmp_bn;
+		    
+		    stripIndex = tmp_bo;
+		}
+		
+#else
+        uint stripIndex = sourceIndex;
+#endif
+
+        if (stripIndex >= STRIP_COUNT)
+            return;
+
+        if (!GetParticleIndex(particleIndex, stripIndex, instanceIndex))
+            return;
+
+        const StripData stripData = GetStripDataFromStripIndex(stripIndex, instanceIndex);
+		InitStripAttributesWithSpawn(maxThreadId, particleIndex, attributes, stripData);
+		// TODO Change seed to be sure we're deterministic on random with strip
+#endif
+
+        {
+            float tmp_bk = (float)attributes.particleIndexInStrip;
+            float tmp_bm = tmp_bk / (float)49;
+            SetAttribute_E295BA7( /*inout */attributes.StripRatio, tmp_bm);
+        }
+        {
+            uint tmp_bl = attributes.stripIndex ^ graphValues.uniform_a;
+            float tmp_bm = FixedRand(tmp_bl);
+            float tmp_bn = saturate(tmp_bm);
+            uint tmp_bo = attributes.stripIndex ^ graphValues.uniform_b;
+            float tmp_bp = FixedRand(tmp_bo);
+            float tmp_bq = saturate(tmp_bp);
+            PositionShape_E82651F7( /*inout */attributes.position,  /*inout */attributes.seed,  /*inout */attributes.direction, (float)3.1400001, tmp_bn, tmp_bq, float4x4(4.58955747E-12,-0.769999921,0,0,7.69999897E-05,4.58955753E-08,0,0,0,0,0.769999981,0,0,0,0,1), float4x4(0.000596046564,-1.00000012,0,0,10000.001,5.96046519E-08,0,0,0,0,1,0,0,0,0,1), (float)1);
+        }
+        {
+            uint tmp_bn = attributes.stripIndex ^ graphValues.uniform_c;
+            float tmp_bo = FixedRand(tmp_bn);
+            float tmp_bq = tmp_bo * (float)1.5;
+            float tmp_br = (float)0.5 + tmp_bq;
+            float3 tmp_bs = float3((float)0, tmp_br, (float)0);
+            float tmp_bt = saturate(attributes.StripRatio);
+            float3 tmp_bu = tmp_bs * tmp_bs;
+            float tmp_bv = tmp_bu[2];
+            float tmp_bw = tmp_bu[1];
+            float tmp_bx = tmp_bv + tmp_bw;
+            float tmp_by = tmp_bu[0];
+            float tmp_bz = tmp_bx + tmp_by;
+            bool tmp_cb = tmp_bz < (float)1.00000001E-10;
+            float tmp_cd = pow(tmp_bz, (float)0.5);
+            float tmp_ce = (float)1 / tmp_cd;
+            float3 tmp_cf = float3(tmp_ce, tmp_ce, tmp_ce);
+            float3 tmp_cg = tmp_bs * tmp_cf;
+            float3 tmp_ch = tmp_cb ? float3(0, 0, 0) : tmp_cg;
+            PositionShape_2934B3CF( /*inout */attributes.position,  /*inout */attributes.seed,  /*inout */attributes.direction, float3(0, 0, 0), tmp_bs, tmp_bt, tmp_ch);
+        }
+        {
+            uint tmp_bk = attributes.stripIndex ^ graphValues.uniform_d;
+            float tmp_bl = FixedRand(tmp_bk);
+            AttributeFromCurve_39BD59FF( /*inout */attributes.color, graphValues.Color_a, tmp_bl);
+        }
+        SetAttribute_A2849330( /*inout */attributes.initPos, attributes.position);
+        
+
+#if VFX_USE_ALIVE_CURRENT
+        if (attributes.alive)
+#endif
+        {
+#if USE_DEAD_LIST
+            uint deadIndex;
+            InterlockedAdd(deadList[instanceIndex], -1, deadIndex);
+            deadIndex -= 1;
+            deadIndex += DEAD_LIST_OFFSET + instanceIndex * RAW_CAPACITY;
+            uint index = deadList[deadIndex];
+#else
+            uint index = particleIndex;
+#endif
+            attributeBuffer.Store(((instanceIndex * 0x2200) + (index * 0x4 + 0x3)) << 2,asuint(attributes.StripRatio));
+            attributeBuffer.Store3(((instanceIndex * 0x2200) + (index * 0x4 + 0x800)) << 2,asuint(attributes.position));
+            attributeBuffer.Store3(((instanceIndex * 0x2200) + (index * 0x3 + 0x1000)) << 2,asuint(attributes.color));
+            attributeBuffer.Store3(((instanceIndex * 0x2200) + (index * 0x4 + 0x0)) << 2,asuint(attributes.initPos));
+            attributeBuffer.Store(((instanceIndex * 0x2200) + (index * 0x4 + 0x803)) << 2,asuint(attributes.size));
+            attributeBuffer.Store3(((instanceIndex * 0x2200) + (index * 0x4 + 0x1600)) << 2,asuint(attributes.velocity));
+            attributeBuffer.Store(((instanceIndex * 0x2200) + (index * 0x4 + 0x1603)) << 2,asuint(attributes.age));
+            attributeBuffer.Store(((instanceIndex * 0x2200) + (index * 0x1 + 0x1E00)) << 2,asuint(attributes.spawnIndexInStrip));
+            attributeBuffer.Store(((instanceIndex * 0x2200) + (index * 0x1 + 0x2000)) << 2,asuint(attributes.particleId));
+            
+        }
+    }
+}

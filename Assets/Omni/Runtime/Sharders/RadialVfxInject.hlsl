@@ -7,6 +7,13 @@
 
 bool OmniVfxUsesPresentationWarp()
 {
+#if defined(OMNI_RADIAL_VFX_DECAL_OUTPUT)
+    // URP decal output renders a physical projector volume and reconstructs the
+    // receiver position with worldToDecal. Warping only the volume vertices
+    // invalidates that matrix contract. The LogicalTransform owner already
+    // supplies the finite presentation transform for the complete projector.
+    return false;
+#endif
     if (!OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_GEOMETRY))
         return false;
 #if defined(VFX_PASSDEPTH) && defined(VFX_PASSDEPTH_SHADOW)
@@ -122,6 +129,33 @@ float3 OmniVfxPreviousWorldToCameraRelative(float3 previousPositionWS)
     return mapped - mappedEye;
 }
 
+float3 OmniVfxPreviousPreciseToCameraRelative(float3 previousPositionOS)
+{
+    float4 previousCenter = _RadialGlobal_PreviousRadialTransformRelative;
+    float4 previousExponents = _RadialGlobal_PreviousRadialTransformExponents;
+    float3 localMantissa = float3(
+        dot(_RadialGlobal_PreviousRadialTransformBasisRow0.xyz, previousPositionOS),
+        dot(_RadialGlobal_PreviousRadialTransformBasisRow1.xyz, previousPositionOS),
+        dot(_RadialGlobal_PreviousRadialTransformBasisRow2.xyz, previousPositionOS));
+    float3 relative;
+    float exponent;
+    RadialAddExponentVectors(
+        previousCenter.xyz, previousExponents.x,
+        localMantissa, previousExponents.y,
+        relative, exponent);
+    float4 previousCurve = OmniRadialCameraPreviousCurveValue();
+    float4 previousEye = OmniRadialCameraPreviousEyeRelativeValue();
+    float3 mapped = RadialMapRelativeExponent(
+        relative, exponent,
+        previousCurve.x, previousCurve.y, previousCurve.z, previousCurve.w);
+    if (OmniRadialCameraPreviousStateValue().z > 0.5f)
+        return mapped;
+    float3 mappedEye = RadialMapRelativeExponent(
+        previousEye.xyz, previousEye.w,
+        previousCurve.x, previousCurve.y, previousCurve.z, previousCurve.w);
+    return mapped - mappedEye;
+}
+
 float3 OmniVfxPreviousCameraRelativeToView(float3 cameraRelative)
 {
     return float3(
@@ -198,16 +232,22 @@ float4 OmniVfxTransformPositionVFXToPreviousClip(float3 positionVFX)
 
     float4 current = OmniVfxTransformPositionVFXToNonJitteredClip(positionVFX);
     if (!OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_VFX_MOTION_VECTORS) ||
-        OmniRadialCameraPreviousStateValue().x <= 0.5f ||
-        OmniRadialUsesPreciseLogicalTransform())
+        OmniRadialCameraPreviousStateValue().x <= 0.5f)
     {
-        // precise Logical anchor は previous anchor packet が供給されるまでは Fail Closed。
         return current;
     }
 
-    float3 previousWorld = TransformPreviousVFXPositionToWorld(positionVFX);
-    float3 previousCameraRelative =
-        OmniVfxPreviousWorldToCameraRelative(previousWorld);
+    float3 previousCameraRelative;
+    if (OmniRadialUsesPreciseLogicalTransform())
+    {
+        previousCameraRelative = OmniVfxPreviousPreciseToCameraRelative(
+            OmniVfxPositionToObject(positionVFX));
+    }
+    else
+    {
+        float3 previousWorld = TransformPreviousVFXPositionToWorld(positionVFX);
+        previousCameraRelative = OmniVfxPreviousWorldToCameraRelative(previousWorld);
+    }
     return mul(_PrevViewProjMatrix, float4(previousCameraRelative, 0.0f));
 }
 

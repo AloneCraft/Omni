@@ -19,5 +19,7 @@ namespace Omni.Verification.Vfx
         public double TimeSeconds;
         public uint StepIndex;
         public uint Seed;
+        public Omni.Logical.Position3 AnchorCenter;
+        public Omni.Logical.Scalar TranslationAmplitude;
     }
 }

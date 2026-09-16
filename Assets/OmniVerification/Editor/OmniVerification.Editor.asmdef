@@ -7,6 +7,7 @@
     "OmniVerification.Vfx",
     "Radial.Runtime",
     "Omni.BatchRendering.Runtime",
+    "Omni.Converter",
     "Omni.Editor",
     "Unity.Mathematics",
     "Unity.RenderPipelines.Core.Runtime",

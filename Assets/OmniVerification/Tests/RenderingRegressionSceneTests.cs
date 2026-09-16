@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Omni.Verification.Ecs;
 using Omni.Verification.Vfx;
@@ -7,6 +8,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 using UnityEngine.VFX;
 using Unity.Mathematics;
@@ -15,6 +17,68 @@ namespace Omni.Verification.Tests
 {
     public sealed class RenderingRegressionSceneTests
     {
+        private static readonly (string Path, string CaseId,
+            RenderingRegressionExecutionPath ExecutionPath)[] IsolationScenes =
+        {
+            ("Assets/OmniVerification/Scenes/Isolation/Omni_Test_VfxDecal.unity",
+                "VFX-012", RenderingRegressionExecutionPath.VfxMonoBehaviour),
+            ("Assets/OmniVerification/Scenes/Isolation/Omni_Test_ScaleProjection.unity",
+                "SCL-001", RenderingRegressionExecutionPath.GameObjectMonoBehaviour),
+            ("Assets/OmniVerification/Scenes/Isolation/Omni_Test_RenderBuffers.unity",
+                "BUF-001", RenderingRegressionExecutionPath.GameObjectMonoBehaviour),
+            ("Assets/OmniVerification/Scenes/Isolation/Omni_Test_EcsVfxHistory.unity",
+                "ECS-002", RenderingRegressionExecutionPath.EcsVfxHybrid),
+        };
+
+        [Test]
+        public void IsolationScenes_HaveDedicatedDefaultCasesAndSharedController()
+        {
+            foreach ((string path, string caseId,
+                         RenderingRegressionExecutionPath executionPath) in IsolationScenes)
+            {
+                Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(path),
+                    Is.Not.Null, path);
+                using var scope = new SceneScope(path);
+                RenderingRegressionRuntimeController controller =
+                    FindInScene<RenderingRegressionRuntimeController>(scope.Scene);
+                Assert.That(controller, Is.Not.Null, path);
+                Assert.That(controller.SelectedCaseId, Is.EqualTo(caseId), path);
+                Assert.That(controller.ExecutionPath, Is.EqualTo(executionPath), path);
+                Assert.That(controller.CaptureCamera, Is.Not.Null, path);
+            }
+        }
+
+        [Test]
+        public void ScaleIsolationScene_DerivesCameraAndFixturePoseFromLogicalDiameter()
+        {
+            using var scope = new SceneScope(
+                Editor.RenderingRegressionSceneBuilder.ScaleProjectionIsolationScene);
+            RenderingRegressionRuntimeController controller =
+                FindInScene<RenderingRegressionRuntimeController>(scope.Scene);
+            RenderingRegressionFixtureDriver driver =
+                FindInScene<RenderingRegressionFixtureDriver>(scope.Scene);
+
+            Assert.That(controller, Is.Not.Null);
+            Assert.That(driver, Is.Not.Null);
+            Assert.That(controller.SelectCase("SCL-001"), Is.True);
+            Assert.That(controller.TryGetExecutionContext(
+                out RenderingRegressionExecutionContext context), Is.True);
+            Assert.That(context.Diameter.TryToFloat(out float diameter), Is.True);
+            Assert.That(driver.ApplyCurrent(), Is.True);
+            Omni.Logical.Transform cameraLogical =
+                controller.CaptureCamera.GetComponent<Omni.Logical.Transform>();
+            Assert.That(cameraLogical, Is.Not.Null,
+                "The capture camera must retain its D-derived position in Logical space.");
+            Assert.That(cameraLogical.LocalPosition.TryToFloat3(out float3 cameraPosition),
+                Is.True);
+            Assert.That(cameraPosition.x, Is.Zero.Within(1e-12f));
+            Assert.That(cameraPosition.y, Is.EqualTo(diameter).Within(1e-12f));
+            Assert.That(cameraPosition.z, Is.EqualTo(-8f * diameter).Within(1e-12f));
+            Assert.That(driver.CurrentLogicalPosition.TryToFloat3(out float3 fixturePosition),
+                Is.True);
+            Assert.That(fixturePosition.z, Is.EqualTo(8f * diameter).Within(1e-12f));
+        }
+
         [Test]
         public void IntegratedScenesAndSharedFixtureExist()
         {
@@ -26,6 +90,14 @@ namespace Omni.Verification.Tests
                 Editor.RenderingRegressionSceneBuilder.PerformanceScene), Is.Not.Null);
             Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>(
                 Editor.RenderingRegressionSceneBuilder.FixturePrefab), Is.Not.Null);
+            UniversalRendererData forward = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(
+                Editor.RenderingRegressionSceneBuilder.ForwardRendererPath);
+            UniversalRendererData forwardPlus = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(
+                Editor.RenderingRegressionSceneBuilder.ForwardPlusRendererPath);
+            Assert.That(forward, Is.Not.Null);
+            Assert.That(forwardPlus, Is.Not.Null);
+            Assert.That(forward.renderingMode, Is.EqualTo(RenderingMode.Forward));
+            Assert.That(forwardPlus.renderingMode, Is.EqualTo(RenderingMode.ForwardPlus));
         }
 
         [Test]
@@ -36,6 +108,8 @@ namespace Omni.Verification.Tests
             Terrain terrain = fixture.GetComponentInChildren<Terrain>(true);
             SkinnedMeshRenderer skinned = fixture.GetComponentInChildren<SkinnedMeshRenderer>(true);
             ParticleSystem particle = fixture.GetComponentInChildren<ParticleSystem>(true);
+            LineRenderer line = fixture.GetComponentInChildren<LineRenderer>(true);
+            TrailRenderer trail = fixture.GetComponentInChildren<TrailRenderer>(true);
 
             Assert.That(terrain, Is.Not.Null);
             Assert.That(terrain.terrainData, Is.Not.Null);
@@ -46,6 +120,76 @@ namespace Omni.Verification.Tests
             Assert.That(skinned.sharedMesh.bindposes, Has.Length.EqualTo(1));
             Assert.That(skinned.bones, Has.Length.EqualTo(1));
             Assert.That(particle, Is.Not.Null);
+            Assert.That(line, Is.Not.Null);
+            Assert.That(line.positionCount, Is.EqualTo(4));
+            Assert.That(trail, Is.Not.Null);
+            Assert.That(trail.emitting, Is.True);
+
+            Transform alpha = fixture.transform.Find("Fixture__AlphaClipSurface");
+            Renderer alphaRenderer = alpha.GetComponentInChildren<Renderer>(true);
+            Assert.That(alphaRenderer.sharedMaterial.IsKeywordEnabled("_ALPHATEST_ON"), Is.True);
+            Assert.That(alphaRenderer.sharedMaterial.GetTexture("_BaseMap"), Is.Not.Null);
+            Transform transparent = fixture.transform.Find("Fixture__TransparentLayers");
+            foreach (Renderer renderer in transparent.GetComponentsInChildren<Renderer>(true))
+            {
+                Assert.That(renderer.sharedMaterial.renderQueue,
+                    Is.EqualTo((int)UnityEngine.Rendering.RenderQueue.Transparent));
+            }
+            Transform decal = fixture.transform.Find("Fixture__DecalProjector");
+            Assert.That(decal.GetComponentInChildren<UnityEngine.Rendering.Universal.DecalProjector>(true).material,
+                Is.Not.Null);
+
+            foreach (RenderingRegressionCase regressionCase in RenderingRegressionDefaults.CreateCases())
+            {
+                if (regressionCase.fixtureId.StartsWith("VFX_", System.StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                Assert.That(fixture.transform.Find("Fixture__" + regressionCase.fixtureId),
+                    Is.Not.Null, regressionCase.id + " -> " + regressionCase.fixtureId);
+            }
+        }
+
+        [Test]
+        public void RuntimeScene_ConnectsCasePresetScaleToFixtureDriver()
+        {
+            using var scope = new SceneScope(
+                Editor.RenderingRegressionSceneBuilder.RuntimeScene);
+            RenderingRegressionRuntimeController controller =
+                FindInScene<RenderingRegressionRuntimeController>(scope.Scene);
+            RenderingRegressionFixtureDriver fixtureDriver =
+                FindInScene<RenderingRegressionFixtureDriver>(scope.Scene);
+
+            Assert.That(controller, Is.Not.Null);
+            Assert.That(fixtureDriver, Is.Not.Null);
+            Assert.That(controller.CaptureCamera, Is.Not.Null);
+            Assert.That(controller.CaptureCamera.gameObject.scene.path,
+                Is.EqualTo(Editor.RenderingRegressionSceneBuilder.RuntimeScene));
+            Assert.That(scope.Scene.GetRootGameObjects(),
+                Has.None.Matches<GameObject>(root => root.name == "D01 Depth Verification"));
+            Assert.That(scope.Scene.GetRootGameObjects(),
+                Has.Exactly(1).Matches<GameObject>(root =>
+                    root.name == "Integrated Regression Harness"));
+            GameObject legacy = scope.Scene.GetRootGameObjects().Single(root =>
+                root.name == "Legacy D01 Verification (inactive)");
+            Assert.That(legacy.activeSelf, Is.False);
+            Assert.That(legacy.CompareTag("EditorOnly"), Is.True,
+                "Legacy D01 must be excluded from Player builds.");
+            Assert.That(legacy.GetComponentInChildren<DepthVerificationController>(true),
+                Is.Not.Null);
+            foreach (GameObject root in scope.Scene.GetRootGameObjects())
+            {
+                if (root.name == "Integrated Regression Harness")
+                {
+                    Assert.That(root.GetComponent<Omni.Logical.Transform>(), Is.Not.Null);
+                }
+            }
+            Assert.That(controller.SelectCase("SCL-001"), Is.True);
+            Assert.That(controller.SelectedPresetId, Is.EqualTo("P-NANO"));
+            Assert.That(controller.TryGetExecutionContext(out RenderingRegressionExecutionContext context),
+                Is.True, controller.ExecutionContextReason);
+            Assert.That(context.ScaleId, Is.EqualTo("S0"));
+            Assert.That(fixtureDriver.ApplyCurrent(), Is.True);
         }
 
         [Test]
@@ -68,6 +212,12 @@ namespace Omni.Verification.Tests
             Assert.That(driver, Is.Not.Null);
             Assert.That(driver.UsesEntitiesGraphics, Is.False);
             Assert.That(driver.GetComponent<Renderer>(), Is.Null);
+            Material ecsMaterial = AssetDatabase.LoadAssetAtPath<Material>(
+                Editor.RenderingRegressionSceneBuilder.EcsMaterialPath);
+            Assert.That(ecsMaterial, Is.Not.Null);
+            Assert.That(ecsMaterial.enableInstancing, Is.True);
+            Assert.That(ecsMaterial.IsKeywordEnabled("DOTS_INSTANCING_ON"), Is.True,
+                "BRG must select the DOTS variant that reads the camera header and entity records.");
             Assert.That(effects, Has.Length.EqualTo(5));
             Assert.That(hybrid, Is.Not.Null);
             Assert.That(hybrid.UsesEntitiesGraphics, Is.False);
@@ -106,7 +256,7 @@ namespace Omni.Verification.Tests
             const string verificationManifest =
                 "Assets/OmniVerification/Generated/VFX/RadialVfxManifest.json";
             string verification = System.IO.File.ReadAllText(verificationManifest);
-            Assert.That(verification, Does.Contain("\"schemaVersion\": 5"));
+            Assert.That(verification, Does.Contain("\"schemaVersion\": 6"));
             Assert.That(verification, Does.Contain("Assets/OmniVerification/Generated/VFX/VFX_Quad.vfx"));
 
             const string productManifest = "Assets/Omni/Generated/VFX/RadialVfxManifest.json";
@@ -181,12 +331,21 @@ namespace Omni.Verification.Tests
                 TimeSeconds = 0.0,
                 StepIndex = 0,
                 Seed = 1234,
+                AnchorCenter = new Omni.Logical.Position3(
+                    new Omni.Logical.Vector3(
+                        Omni.Logical.Scalar.Zero,
+                        Omni.Logical.Scalar.Zero,
+                        Omni.Logical.Scalar.TryFromFloat(2f, out Omni.Logical.Scalar centerZ)
+                            ? centerZ : Omni.Logical.Scalar.Zero)),
+                TranslationAmplitude = Omni.Logical.Scalar.TryFromFloat(
+                    2f, out Omni.Logical.Scalar amplitude)
+                    ? amplitude : Omni.Logical.Scalar.Zero,
             });
             system.Update();
             RenderingRegressionVfxEcsState first =
                 manager.GetComponentData<RenderingRegressionVfxEcsState>(stateEntity);
             Assert.That(first.CurrentAnchor.TryToFloat3(out float3 firstAnchor), Is.True);
-            Assert.That(firstAnchor, Is.EqualTo(new float3(0f, 0f, 2f)));
+            Assert.That(firstAnchor, Is.EqualTo(new float3(0f, 0f, 4f)));
             Assert.That(first.HistoryValid, Is.Zero);
 
             manager.SetComponentData(clockEntity, new RenderingRegressionVfxEcsClock
@@ -194,6 +353,12 @@ namespace Omni.Verification.Tests
                 TimeSeconds = 1.0,
                 StepIndex = 1,
                 Seed = 1234,
+                AnchorCenter = new Omni.Logical.Position3(
+                    new Omni.Logical.Vector3(
+                        Omni.Logical.Scalar.Zero,
+                        Omni.Logical.Scalar.Zero,
+                        centerZ)),
+                TranslationAmplitude = amplitude,
             });
             system.Update();
             RenderingRegressionVfxEcsState second =
@@ -202,7 +367,7 @@ namespace Omni.Verification.Tests
             Assert.That(second.CurrentAnchor.TryToFloat3(out float3 secondAnchor), Is.True);
             Assert.That(secondAnchor.x, Is.EqualTo(math.sin(1f) * 2f).Within(1e-6f));
             Assert.That(secondAnchor.y, Is.Zero);
-            Assert.That(secondAnchor.z, Is.EqualTo(math.cos(1f) * 2f).Within(1e-6f));
+            Assert.That(secondAnchor.z, Is.EqualTo(2f + math.cos(1f) * 2f).Within(1e-6f));
             Assert.That(second.HistoryValid, Is.EqualTo(1));
             Assert.That(second.StepIndex, Is.EqualTo(1));
             Assert.That(second.Seed, Is.EqualTo(1234));

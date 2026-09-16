@@ -211,15 +211,40 @@ namespace Omni.Verification
         }
         private void OnEnable()
         {
+#if UNITY_EDITOR
+            // SceneのDeserialize中はOnEnableから補助GameObjectを生成できないため、
+            // OnValidateと同じくEditorの次のturnへ送る。
+            UnityEditor.EditorApplication.delayCall -= ApplyConfigurationDeferred;
+            UnityEditor.EditorApplication.delayCall += ApplyConfigurationDeferred;
+#else
             ApplyConfiguration();
+#endif
         }
 
         private void OnValidate()
         {
             subdivisions = Mathf.Max(1, subdivisions);
             samplesPerEdge = Mathf.Clamp(samplesPerEdge, 2, 32);
+#if UNITY_EDITOR
+            // SceneのDeserialize/OnValidate中にGameObjectを生成するとUnityがSendMessageを拒否します。
+            // 次のEditor turnへ送って、BuilderによるAdditive openでも有限回で収束させます。
+            UnityEditor.EditorApplication.delayCall -= ApplyConfigurationDeferred;
+            UnityEditor.EditorApplication.delayCall += ApplyConfigurationDeferred;
+#else
             ApplyConfiguration();
+#endif
         }
+
+#if UNITY_EDITOR
+        private void ApplyConfigurationDeferred()
+        {
+            UnityEditor.EditorApplication.delayCall -= ApplyConfigurationDeferred;
+            if (this != null && isActiveAndEnabled)
+            {
+                ApplyConfiguration();
+            }
+        }
+#endif
 
         private void ApplyCurveCondition()
         {

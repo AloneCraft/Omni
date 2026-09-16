@@ -220,9 +220,15 @@ namespace Omni.Verification.Editor
         {
             Scene original = SceneManager.GetActiveScene();
             bool replaceUntitledTestScene = string.IsNullOrEmpty(original.path);
+            bool replaceLoadedTarget = string.Equals(
+                original.path,
+                path,
+                StringComparison.OrdinalIgnoreCase);
             Scene scene = EditorSceneManager.NewScene(
                 NewSceneSetup.EmptyScene,
-                replaceUntitledTestScene ? NewSceneMode.Single : NewSceneMode.Additive);
+                replaceUntitledTestScene || replaceLoadedTarget
+                    ? NewSceneMode.Single
+                    : NewSceneMode.Additive);
             try
             {
                 SceneManager.SetActiveScene(scene);
@@ -265,10 +271,21 @@ namespace Omni.Verification.Editor
             }
             finally
             {
-                EditorSceneManager.CloseScene(scene, true);
-                if (!replaceUntitledTestScene && original.IsValid() && original.isLoaded)
+                if (!replaceUntitledTestScene &&
+                    !replaceLoadedTarget &&
+                    original.IsValid() &&
+                    original.isLoaded)
                 {
+                    EditorSceneManager.CloseScene(scene, true);
                     SceneManager.SetActiveScene(original);
+                }
+                else
+                {
+                    Scene holdingScene = EditorSceneManager.NewScene(
+                        NewSceneSetup.EmptyScene,
+                        NewSceneMode.Additive);
+                    SceneManager.SetActiveScene(holdingScene);
+                    EditorSceneManager.CloseScene(scene, true);
                 }
             }
         }

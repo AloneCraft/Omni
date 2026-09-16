@@ -42,7 +42,7 @@ namespace Omni.Converter
     public static class RadialVfxBackend
     {
         public const string ManifestPath = "Assets/Omni/Generated/VFX/RadialVfxManifest.json";
-        private const int ManifestSchemaVersion = 5;
+        private const int ManifestSchemaVersion = 6;
         private const string ExternalizationPreference = "VFX.allowShaderExternalization";
         private const string ShaderDirectory = "Shaders";
         private const string ShaderExtension = ".vfxshader";
@@ -69,6 +69,16 @@ namespace Omni.Converter
 
         private static bool s_IsGenerating;
         private static string s_LastError;
+        private static Func<string, string> s_ManifestPathResolver;
+
+        /// <summary>
+        /// 製品外の検証・サンプル所有者が、VFX asset pathに対応する専用manifestを登録します。
+        /// nullまたは空文字を返したassetは製品manifestへ記録します。
+        /// </summary>
+        public static void RegisterManifestPathResolver(Func<string, string> resolver)
+        {
+            s_ManifestPathResolver = resolver;
+        }
 
         public static bool IsManagedRuntimeMaterial(Renderer renderer, Material material)
         {
@@ -86,13 +96,13 @@ namespace Omni.Converter
         public static RadialVfxSceneState ScanLoadedScenes()
         {
             List<VisualEffectAsset> assets = CollectLoadedSceneAssets(out int managedMaterials);
-            return ScanAssets(assets, managedMaterials, ManifestPath);
+            return ScanAssetGroups(assets, managedMaterials);
         }
 
         /// <summary>Build対象が参照するVFX asset path群の外部化準備状態を返します。</summary>
         public static RadialVfxSceneState ScanAssetPaths(IEnumerable<string> assetPaths)
         {
-            return ScanAssetPaths(assetPaths, ManifestPath);
+            return ScanAssetGroups(CollectAssetPathAssets(assetPaths), managedMaterials: 0);
         }
 
         /// <summary>指定 asset 群を、呼出し側が所有する manifest に対して検査します。</summary>
@@ -198,7 +208,7 @@ namespace Omni.Converter
 
         public static bool GenerateForLoadedScenes(out string error)
         {
-            return GenerateAssets(CollectLoadedSceneAssets(out _), ManifestPath, out error);
+            return GenerateAssetGroups(CollectLoadedSceneAssets(out _), out error);
         }
 
         /// <summary>指定されたVFX asset path群の外部化shaderをまとめて再生成します。</summary>
@@ -206,8 +216,129 @@ namespace Omni.Converter
             IEnumerable<string> assetPaths,
             out string error)
         {
-            return GenerateForAssetPaths(assetPaths, ManifestPath, out error);
+            return GenerateAssetGroups(CollectAssetPathAssets(assetPaths), out error);
         }
+
+        /// <summary>指定manifestから、別所有ルートのVFX entryだけを除去します。</summary>
+        public static int RemoveManifestEntriesForAssetPathPrefix(
+            string manifestPath,
+            string assetPathPrefix)
+        {
+            Manifest manifest = LoadManifest(manifestPath);
+            if (manifest?.assets == null || string.IsNullOrWhiteSpace(assetPathPrefix))
+            {
+                return 0;
+            }
+
+            int removed = manifest.assets.RemoveAll(entry =>
+                entry != null && !string.IsNullOrEmpty(entry.assetPath) &&
+                entry.assetPath.StartsWith(assetPathPrefix, StringComparison.OrdinalIgnoreCase));
+            if (removed <= 0)
+            {
+                return 0;
+            }
+
+            File.WriteAllText(
+                manifestPath,
+                JsonUtility.ToJson(manifest, true),
+                new UTF8Encoding(false));
+            AssetDatabase.ImportAsset(manifestPath, ImportAssetOptions.ForceUpdate);
+            return removed;
+        }
+
+        private static RadialVfxSceneState ScanAssetGroups(
+            List<VisualEffectAsset> assets,
+            int managedMaterials)
+        {
+            if (assets.Count == 0)
+            {
+                return new RadialVfxSceneState
+                {
+                    Backend = RadialVfxBackendState.Native,
+                    ManagedRuntimeMaterials = managedMaterials,
+                    LastError = s_LastError,
+                };
+            }
+
+            var aggregate = new RadialVfxSceneState
+            {
+                Backend = RadialVfxBackendState.Native,
+                ManagedRuntimeMaterials = managedMaterials,
+                LastError = s_LastError,
+            };
+            foreach (KeyValuePair<string, List<VisualEffectAsset>> pair in
+                     GroupAssetsByManifest(assets))
+            {
+                RadialVfxSceneState state = ScanAssets(pair.Value, 0, pair.Key);
+                aggregate.RequiredAssets += state.RequiredAssets;
+                aggregate.ReadyAssets += state.ReadyAssets;
+                aggregate.StaleAssets += state.StaleAssets;
+                aggregate.FaultedAssets += state.FaultedAssets;
+                if (BackendSeverity(state.Backend) > BackendSeverity(aggregate.Backend))
+                {
+                    aggregate.Backend = state.Backend;
+                }
+                if (string.IsNullOrEmpty(aggregate.LastError) &&
+                    !string.IsNullOrEmpty(state.LastError))
+                {
+                    aggregate.LastError = state.LastError;
+                }
+            }
+
+            return aggregate;
+        }
+
+        private static bool GenerateAssetGroups(
+            List<VisualEffectAsset> assets,
+            out string error)
+        {
+            error = null;
+            foreach (KeyValuePair<string, List<VisualEffectAsset>> pair in
+                     GroupAssetsByManifest(assets))
+            {
+                if (!GenerateAssets(pair.Value, pair.Key, out error))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static Dictionary<string, List<VisualEffectAsset>> GroupAssetsByManifest(
+            List<VisualEffectAsset> assets)
+        {
+            var groups = new Dictionary<string, List<VisualEffectAsset>>(
+                StringComparer.OrdinalIgnoreCase);
+            for (int index = 0; index < assets.Count; index++)
+            {
+                VisualEffectAsset asset = assets[index];
+                string assetPath = AssetDatabase.GetAssetPath(asset);
+                string manifestPath = s_ManifestPathResolver?.Invoke(assetPath);
+                if (string.IsNullOrWhiteSpace(manifestPath))
+                {
+                    manifestPath = ManifestPath;
+                }
+                if (!groups.TryGetValue(manifestPath, out List<VisualEffectAsset> group))
+                {
+                    group = new List<VisualEffectAsset>();
+                    groups.Add(manifestPath, group);
+                }
+                group.Add(asset);
+            }
+            return groups;
+        }
+
+        private static int BackendSeverity(RadialVfxBackendState state) => state switch
+        {
+            RadialVfxBackendState.Faulted => 6,
+            RadialVfxBackendState.Generating => 5,
+            RadialVfxBackendState.Stale => 4,
+            RadialVfxBackendState.NeedsGeneration => 3,
+            RadialVfxBackendState.Ready => 2,
+            RadialVfxBackendState.Native => 1,
+            _ => 0,
+        };
 
         /// <summary>
         /// 指定 asset 群の生成結果を、呼出し側が所有する manifest へ保存します。

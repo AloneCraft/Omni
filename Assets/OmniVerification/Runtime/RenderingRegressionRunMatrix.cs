@@ -36,24 +36,21 @@ namespace Omni.Verification
         private static IReadOnlyList<RenderingRegressionRunRequest> CreateSmoke()
         {
             var requests = new List<RenderingRegressionRunRequest>();
-            foreach (RenderingRegressionRenderingMode mode in RendererModes())
+            AddRendererPair(requests, "DEP-001", "P-STD",
+                RenderingRegressionExecutionPath.GameObjectMonoBehaviour);
+            AddRendererPair(requests, "SCL-001", "P-NANO",
+                RenderingRegressionExecutionPath.GameObjectMonoBehaviour);
+            AddRendererPair(requests, "SCL-001", "P-MAX",
+                RenderingRegressionExecutionPath.GameObjectMonoBehaviour);
+            foreach (string id in new[] { "VFX-001", "VFX-002", "VFX-003", "VFX-004", "VFX-012" })
             {
-                Add(requests, "DEP-001", "P-STD", mode,
-                    RenderingRegressionExecutionPath.GameObjectMonoBehaviour);
-                Add(requests, "SCL-001", "P-NANO", mode,
-                    RenderingRegressionExecutionPath.GameObjectMonoBehaviour);
-                Add(requests, "SCL-001", "P-MAX", mode,
-                    RenderingRegressionExecutionPath.GameObjectMonoBehaviour);
-                foreach (string id in new[] { "VFX-001", "VFX-002", "VFX-003", "VFX-004", "VFX-012" })
-                {
-                    Add(requests, id, "P-STD", mode,
-                        RenderingRegressionExecutionPath.VfxMonoBehaviour);
-                }
-                Add(requests, "ECS-001", "P-STD", mode,
-                    RenderingRegressionExecutionPath.EcsOmniBrg);
-                Add(requests, "ECS-002", "P-STD", mode,
-                    RenderingRegressionExecutionPath.EcsVfxHybrid);
+                AddRendererPair(requests, id, "P-STD",
+                    RenderingRegressionExecutionPath.VfxMonoBehaviour);
             }
+            AddRendererPair(requests, "ECS-001", "P-STD",
+                RenderingRegressionExecutionPath.EcsOmniBrg);
+            AddRendererPair(requests, "ECS-002", "P-STD",
+                RenderingRegressionExecutionPath.EcsVfxHybrid);
             return requests;
         }
 
@@ -63,7 +60,8 @@ namespace Omni.Verification
             var requests = new List<RenderingRegressionRunRequest>();
             foreach (RenderingRegressionCase regressionCase in
                      RenderingRegressionDefaults.CreateCases().Where(item =>
-                         (item.suites & suite) != 0))
+                         (item.suites & suite) != 0 &&
+                         item.family != "ED"))
             foreach (RenderingRegressionRenderingMode mode in RendererModes())
             {
                 Add(requests, regressionCase.id, regressionCase.defaultPresetId, mode,
@@ -76,14 +74,26 @@ namespace Omni.Verification
         {
             var requests = new List<RenderingRegressionRunRequest>();
             foreach (int count in PerformanceInstanceCounts)
-            foreach (RenderingRegressionRenderingMode mode in RendererModes())
             {
-                Add(requests, "ECS-001", "P-STD", mode,
+                AddRendererPair(requests, "ECS-001", "P-STD",
                     RenderingRegressionExecutionPath.EcsOmniBrg, count);
-                Add(requests, "VFX-011", "P-STD", mode,
+                AddRendererPair(requests, "VFX-011", "P-STD",
                     RenderingRegressionExecutionPath.EcsVfxHybrid, count);
             }
             return requests;
+        }
+
+        private static void AddRendererPair(
+            List<RenderingRegressionRunRequest> requests,
+            string caseId,
+            string presetId,
+            RenderingRegressionExecutionPath executionPath,
+            int instanceCount = 1)
+        {
+            foreach (RenderingRegressionRenderingMode mode in RendererModes())
+            {
+                Add(requests, caseId, presetId, mode, executionPath, instanceCount);
+            }
         }
 
         private static RenderingRegressionExecutionPath ExecutionPathFor(

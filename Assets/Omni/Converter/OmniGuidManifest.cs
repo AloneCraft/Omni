@@ -457,6 +457,43 @@ namespace Omni.Converter
             return new List<string>(s_Lookup.Keys);
         }
 
+        /// <summary>
+        /// 別の生成系が所有する元asset prefixに対応した製品manifest entryを除去します。
+        /// 返した生成物pathの削除可否は、所有者側が参照を確認して判断します。
+        /// </summary>
+        public static IReadOnlyList<string> RemoveEntriesForSourcePathPrefix(
+            string sourcePathPrefix)
+        {
+            EnsureLoaded();
+            var removed = new List<string>();
+            if (string.IsNullOrWhiteSpace(sourcePathPrefix))
+            {
+                return removed;
+            }
+
+            foreach (KeyValuePair<string, Entry> pair in
+                     new List<KeyValuePair<string, Entry>>(s_Lookup))
+            {
+                Entry entry = pair.Value;
+                if (entry == null || string.IsNullOrEmpty(entry.sourceGuid))
+                {
+                    continue;
+                }
+
+                string sourcePath = AssetDatabase.GUIDToAssetPath(entry.sourceGuid);
+                if (!string.IsNullOrEmpty(sourcePath) &&
+                    sourcePath.StartsWith(sourcePathPrefix,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    s_Lookup.Remove(pair.Key);
+                    removed.Add(pair.Key);
+                    s_Dirty = true;
+                }
+            }
+
+            return removed;
+        }
+
         /// <summary>逆引き情報だけを後から書き込みます（バックフィル用）。</summary>
         public static bool SetSourceInfo(string generatedPath, UnityEngine.Object source)
         {

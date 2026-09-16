@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -39,10 +40,20 @@ namespace Omni.Verification
         [SerializeField] private GameObject gameObjectFixtureRoot;
         [SerializeField] private GameObject ecsFixtureRoot;
         [SerializeField] private GameObject vfxFixtureRoot;
+        [SerializeField] private RenderingRegressionFixtureDriver fixtureDriver;
+        [SerializeField] private Camera captureCamera;
 
         private readonly RenderingRegressionClock m_Clock = new();
         private IReadOnlyList<RenderingRegressionCase> m_Cases;
         private IReadOnlyList<RenderingRegressionPreset> m_Presets;
+        private IReadOnlyList<RenderingRegressionScale> m_Scales;
+        private RenderingRegressionExecutionContext m_ExecutionContext;
+        private bool m_HasExecutionContext;
+        private string m_ContextReason = string.Empty;
+        private bool m_CaptureInProgress;
+        private int m_ConfiguredInstanceCount = 1;
+        private bool m_InstanceConfigurationSucceeded = true;
+        private string m_InstanceConfigurationReason = string.Empty;
         private RenderingRegressionMaskResolution m_Resolution;
         private Label m_StateLabel;
         private int m_PreviousEnabled;
@@ -50,6 +61,7 @@ namespace Omni.Verification
         private bool m_OwnsGlobals;
 
         public string LastCapturePath { get; private set; }
+        public Color32[] LastCapturePixels { get; private set; } = Array.Empty<Color32>();
 
         public RenderingRegressionClock Clock => m_Clock;
         public string SelectedCaseId => selectedCaseId;
@@ -59,11 +71,14 @@ namespace Omni.Verification
         public RenderingRegressionRenderingPath RenderingPath => renderingPath;
         public RenderingRegressionRenderingMode RenderingMode => renderingMode;
         public double FixedDeltaSeconds => GetSelectedPreset()?.fixedDeltaSeconds ?? (1d / 60d);
+        public bool HasExecutionContext => m_HasExecutionContext;
+        public string ExecutionContextReason => m_ContextReason;
+        public bool IsCaptureInProgress => m_CaptureInProgress;
+        public Camera CaptureCamera => captureCamera;
 
         private void Awake()
         {
-            m_Cases = RenderingRegressionDefaults.CreateCases();
-            m_Presets = RenderingRegressionDefaults.CreatePresets();
+            EnsureDefinitions();
             ValidateSelections();
         }
 
@@ -77,6 +92,9 @@ namespace Omni.Verification
             AcquireGlobals();
             ApplyMask();
             ApplyExecutionPath();
+            RenderingRegressionRendererModeSelector.TrySelect(
+                ResolveCaptureCamera(), renderingMode, out _);
+            ResolveExecutionContext();
             BuildUi();
         }
 
@@ -86,6 +104,7 @@ namespace Omni.Verification
             if (preset != null && m_Clock.AdvanceFrame(
                     unchecked((ulong)Time.frameCount), preset.fixedDeltaSeconds))
             {
+                fixtureDriver?.ApplyCurrent();
                 RefreshStateLabel();
             }
         }
@@ -97,6 +116,7 @@ namespace Omni.Verification
 
         public bool SelectCase(string caseId)
         {
+            EnsureDefinitions();
             RenderingRegressionCase candidate = m_Cases.FirstOrDefault(item => item.id == caseId);
             if (candidate == null)
             {
@@ -104,17 +124,16 @@ namespace Omni.Verification
             }
 
             selectedCaseId = candidate.id;
-            if (m_Presets.All(item => item.id != selectedPresetId))
-            {
-                selectedPresetId = candidate.defaultPresetId;
-            }
+            selectedPresetId = candidate.defaultPresetId;
 
             ResetTimeline();
+            ResolveExecutionContext();
             return true;
         }
 
         public bool SelectPreset(string presetId)
         {
+            EnsureDefinitions();
             if (m_Presets.All(item => item.id != presetId))
             {
                 return false;
@@ -122,6 +141,7 @@ namespace Omni.Verification
 
             selectedPresetId = presetId;
             ResetTimeline();
+            ResolveExecutionContext();
             return true;
         }
 
@@ -146,18 +166,81 @@ namespace Omni.Verification
         public void SelectRenderingMode(RenderingRegressionRenderingMode mode)
         {
             renderingMode = mode;
+            RenderingRegressionRendererModeSelector.TrySelect(
+                ResolveCaptureCamera(), mode, out _);
             RefreshStateLabel();
         }
 
         public void ConfigureExecutionRoots(
             GameObject gameObjectRoot,
             GameObject ecsRoot,
-            GameObject vfxRoot)
+            GameObject vfxRoot,
+            RenderingRegressionFixtureDriver driver = null)
         {
             gameObjectFixtureRoot = gameObjectRoot;
             ecsFixtureRoot = ecsRoot;
             vfxFixtureRoot = vfxRoot;
+            fixtureDriver = driver;
             ApplyExecutionPath();
+            ResolveExecutionContext();
+        }
+
+        public void ConfigureCaptureCamera(Camera camera)
+        {
+            captureCamera = camera;
+            RenderingRegressionRendererModeSelector.TrySelect(
+                ResolveCaptureCamera(), renderingMode, out _);
+            RefreshStateLabel();
+        }
+
+        public bool TryGetExecutionContext(out RenderingRegressionExecutionContext context)
+        {
+            context = m_ExecutionContext;
+            return m_HasExecutionContext;
+        }
+
+        public bool ConfigureInstanceCount(int instanceCount, out string reason)
+        {
+            m_ConfiguredInstanceCount = instanceCount;
+            reason = string.Empty;
+            bool found = false;
+            bool succeeded = true;
+            GameObject[] roots = executionPath switch
+            {
+                RenderingRegressionExecutionPath.EcsOmniBrg => new[] { ecsFixtureRoot },
+                RenderingRegressionExecutionPath.VfxMonoBehaviour or
+                RenderingRegressionExecutionPath.EcsVfxHybrid => new[] { vfxFixtureRoot },
+                _ => Array.Empty<GameObject>(),
+            };
+            foreach (GameObject root in roots)
+            {
+                if (root == null) continue;
+                foreach (MonoBehaviour behaviour in root.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (behaviour is not IRenderingRegressionInstanceCountReceiver receiver)
+                    {
+                        continue;
+                    }
+                    found = true;
+                    if (!receiver.ConfigureInstanceCount(instanceCount, out string receiverReason))
+                    {
+                        succeeded = false;
+                        reason = string.IsNullOrEmpty(reason)
+                            ? receiverReason
+                            : reason + "; " + receiverReason;
+                    }
+                }
+            }
+            if (!found)
+            {
+                reason = "The selected execution path has no instance-count receiver.";
+                m_InstanceConfigurationSucceeded = instanceCount == 1;
+                m_InstanceConfigurationReason = reason;
+                return m_InstanceConfigurationSucceeded;
+            }
+            m_InstanceConfigurationSucceeded = succeeded;
+            m_InstanceConfigurationReason = reason;
+            return succeeded;
         }
 
         public void PlayTimeline()
@@ -175,6 +258,7 @@ namespace Omni.Verification
         public void ResetTimeline()
         {
             m_Clock.Reset();
+            fixtureDriver?.ApplyCurrent();
             RefreshStateLabel();
         }
 
@@ -184,6 +268,7 @@ namespace Omni.Verification
             if (preset != null)
             {
                 m_Clock.Step(preset.fixedDeltaSeconds);
+                fixtureDriver?.ApplyCurrent();
             }
 
             RefreshStateLabel();
@@ -206,55 +291,171 @@ namespace Omni.Verification
         public void SelectAbBaseline()
         {
             ResetTimeline();
-            ConfigureMask(true, RenderingRegressionMaskPreset.AllDisabled,
+            ConfigureMask(true, RenderingRegressionMaskPreset.AllEnabled,
                 selectedFeature, customMask);
         }
 
         public void SelectAbCandidate()
         {
             ResetTimeline();
-            ConfigureMask(true, RenderingRegressionMaskPreset.AllEnabled,
+            ConfigureMask(true, RenderingRegressionMaskPreset.DisableOnlySelected,
                 selectedFeature, customMask);
         }
 
         public string CaptureCurrent()
         {
+            if (!Application.isPlaying)
+            {
+                return "Capture requires the asynchronous Editor command or Play Mode runner.";
+            }
+            if (!m_CaptureInProgress)
+            {
+                StartCoroutine(CaptureCurrentAsync());
+            }
+            return "Asynchronous capture scheduled.";
+        }
+
+        public IEnumerator CaptureCurrentAsync(Action<string> completion = null)
+        {
+            if (m_CaptureInProgress)
+            {
+                completion?.Invoke(string.Empty);
+                yield break;
+            }
+            m_CaptureInProgress = true;
             string runId = RenderingRegressionResultRecorder.CreateRunId(DateTime.UtcNow);
+            var run = new RenderingRegressionRun
+            {
+                schemaVersion = RenderingRegressionRun.CurrentSchemaVersion,
+                suiteName = "Single",
+                environment = RenderingRegressionEnvironment.Capture(runId),
+            };
+            try
+            {
+                RenderingRegressionResult result = null;
+                yield return CaptureResultAsync(runId, value => result = value);
+                if (result != null)
+                {
+                    run.results.Add(result);
+                }
+                LastCapturePath = RenderingRegressionResultRecorder.Save(run);
+                completion?.Invoke(LastCapturePath);
+            }
+            finally
+            {
+                m_CaptureInProgress = false;
+                RefreshStateLabel();
+            }
+        }
+
+        public IEnumerator CaptureResultAsync(
+            string runId,
+            Action<RenderingRegressionResult> completion)
+        {
+            EnsureDefinitions();
+            ResolveExecutionContext();
             RenderingRegressionCase selectedCase =
                 m_Cases.FirstOrDefault(item => item.id == selectedCaseId);
-            RenderingRegressionStatus status =
-                RenderingRegressionSupportPolicy.GetExecutionPathStatus(executionPath, out string reason);
+            RenderingRegressionPreset preset = GetSelectedPreset();
             Camera captureCamera = ResolveCaptureCamera();
             RenderingRegressionRendererModeObservation rendererObservation =
                 RenderingRegressionRendererModeValidator.Inspect(captureCamera, renderingMode);
-            if (status != RenderingRegressionStatus.Unsupported &&
-                rendererObservation.Status == RenderingRegressionStatus.Unsupported)
+            RenderingRegressionStatus support =
+                RenderingRegressionSupportPolicy.GetExecutionPathStatus(executionPath, out string reason);
+            RenderingRegressionCaptureService.Capture capture = default;
+            IRenderingRegressionVfxStateProvider vfxState = vfxFixtureRoot == null
+                ? null
+                : vfxFixtureRoot.GetComponentsInChildren<MonoBehaviour>(true)
+                    .OfType<IRenderingRegressionVfxStateProvider>()
+                    .FirstOrDefault();
+
+            if (!m_HasExecutionContext)
             {
-                status = RenderingRegressionStatus.Unsupported;
+                support = RenderingRegressionStatus.Failed;
+                reason = m_ContextReason;
+            }
+            else if (!m_InstanceConfigurationSucceeded)
+            {
+                support = RenderingRegressionStatus.Failed;
+                reason = m_InstanceConfigurationReason;
+            }
+            else if (support != RenderingRegressionStatus.Unsupported &&
+                     rendererObservation.Status == RenderingRegressionStatus.Unsupported)
+            {
+                support = RenderingRegressionStatus.Unsupported;
                 reason = rendererObservation.Reason;
             }
-            var run = new RenderingRegressionRun
+            else if (support != RenderingRegressionStatus.Unsupported)
             {
-                environment = RenderingRegressionEnvironment.Capture(runId),
-            };
-            string imagePath = string.Empty;
-            int renderedSamples = 0;
-            if (status != RenderingRegressionStatus.Unsupported &&
-                TryCaptureLinearFrame(runId, captureCamera,
-                    out string capturedPath, out int capturedSamples,
-                    out string captureReason))
-            {
-                imagePath = capturedPath;
-                renderedSamples = capturedSamples;
-                reason = captureReason;
-            }
-            else if (status != RenderingRegressionStatus.Unsupported &&
-                     string.IsNullOrEmpty(reason))
-            {
-                reason = "Frame capture was unavailable; automated evaluator has not run.";
+                string directory = RenderingRegressionResultRecorder.GetRunDirectory(runId);
+                string fileName = string.Join("-", selectedCaseId, selectedPresetId,
+                    renderingMode, executionPath) + "-linear.png";
+                yield return RenderingRegressionCaptureService.CaptureLinearFrame(
+                    captureCamera, 1280, 720, Path.Combine(directory, fileName),
+                    value => capture = value);
+                if (!capture.Succeeded)
+                {
+                    support = RenderingRegressionStatus.Failed;
+                    reason = capture.Reason;
+                }
             }
 
-            run.results.Add(new RenderingRegressionResult
+            LastCapturePixels = capture.Pixels ?? Array.Empty<Color32>();
+
+            float screenError = float.NaN;
+            float colorError = float.NaN;
+            bool screenMeasurementAvailable = false;
+            bool colorMeasurementAvailable = false;
+            string comparisonSource = "Independent expected-value measurement unavailable";
+            if (capture.Succeeded && selectedCase != null &&
+                string.Equals(selectedCase.family, "SCL", StringComparison.Ordinal) &&
+                fixtureDriver != null &&
+                fixtureDriver.TryGetExpectedScreenWitness(1280, 720, out Vector2 expected) &&
+                RenderingRegressionCaptureService.TryFindForegroundComponentCentroid(
+                    capture.Pixels, 1280, 720, expected, out Vector2 observed, out _))
+            {
+                screenError = Vector2.Distance(expected, observed);
+                screenMeasurementAvailable = true;
+                comparisonSource =
+                    "Logical D-normalized fixture witness projected independently from camera FOV";
+            }
+            else if (capture.Succeeded && selectedCase != null &&
+                string.Equals(selectedCase.family, "DEP", StringComparison.Ordinal) &&
+                fixtureDriver != null &&
+                fixtureDriver.TryGetExpectedDepthOrderingWitness(
+                    1280, 720, out Vector2 depthWitness, out bool expectedRed) &&
+                RenderingRegressionCaptureService.TryMeasureRedBlueTargetIdError(
+                    capture.Pixels, 1280, 720, depthWitness, expectedRed, out colorError))
+            {
+                colorMeasurementAvailable = true;
+                comparisonSource =
+                    "Logical ray-plane nearest intersection versus red/blue target ID at witness";
+            }
+
+            float screenTolerance = selectedCase != null &&
+                string.Equals(selectedCase.family, "SCL", StringComparison.Ordinal)
+                ? selectedCase.screenPositionTolerancePixels
+                : float.NaN;
+            float colorTolerance = selectedCase != null &&
+                string.Equals(selectedCase.family, "DEP", StringComparison.Ordinal)
+                ? preset?.colorAbsoluteTolerance ?? float.NaN
+                : float.NaN;
+
+            var evaluationInput = new RenderingRegressionEvaluationInput
+            {
+                RenderedSampleCount = capture.RenderedSampleCount,
+                ScreenErrorPixels = screenError,
+                ScreenTolerancePixels = screenTolerance,
+                ColorAbsoluteError = colorError,
+                ColorTolerance = colorTolerance,
+            };
+            RenderingRegressionEvaluationResult evaluation =
+                support == RenderingRegressionStatus.Unsupported ||
+                support == RenderingRegressionStatus.Failed
+                    ? new RenderingRegressionEvaluationResult(support, reason, 0)
+                    : RenderingRegressionEvaluator.Evaluate(evaluationInput);
+
+            completion?.Invoke(new RenderingRegressionResult
             {
                 caseId = selectedCaseId,
                 presetId = selectedPresetId,
@@ -274,95 +475,44 @@ namespace Omni.Verification
                 rendererDataName = rendererObservation.RendererDataName,
                 rendererModeVerified = rendererObservation.Verified,
                 rendererModeReason = rendererObservation.Reason,
-                status = status,
-                reason = reason,
+                status = evaluation.Status,
+                reason = evaluation.Reason,
                 requestedMask = m_Resolution.Requested.ToString(),
                 effectiveMask = m_Resolution.Effective.ToString(),
                 timeSeconds = m_Clock.TimeSeconds,
                 stepIndex = m_Clock.StepIndex,
-                seed = GetSelectedPreset()?.seed ?? 0,
-                renderedSampleCount = renderedSamples,
-                imagePath = imagePath,
+                seed = preset?.seed ?? 0,
+                screenErrorPixels = screenError,
+                motionErrorPixels = float.NaN,
+                normalErrorDegrees = float.NaN,
+                relativePositionError = float.NaN,
+                colorAbsoluteError = colorError,
+                screenMeasurementAvailable = screenMeasurementAvailable,
+                colorMeasurementAvailable = colorMeasurementAvailable,
+                screenTolerancePixels = selectedCase?.screenPositionTolerancePixels ?? float.NaN,
+                motionTolerancePixels = selectedCase?.motionVectorTolerancePixels ?? float.NaN,
+                normalToleranceDegrees = selectedCase?.normalToleranceDegrees ?? float.NaN,
+                relativePositionTolerance = selectedCase?.relativePositionTolerance ?? float.NaN,
+                colorAbsoluteTolerance = preset?.colorAbsoluteTolerance ?? float.NaN,
+                comparisonSource = comparisonSource,
+                configuredInstanceCount = m_ConfiguredInstanceCount,
+                instanceConfigurationSucceeded = m_InstanceConfigurationSucceeded,
+                instanceConfigurationReason = m_InstanceConfigurationReason,
+                renderedSampleCount = capture.RenderedSampleCount,
+                activeVfxEffectCount = vfxState?.ActiveEffectCount ?? 0,
+                aliveVfxParticleCount = vfxState?.AliveParticleCount ?? 0,
+                vfxSimulationGeneration = vfxState?.SimulationGeneration ?? 0U,
+                vfxLastSimulatedStep = vfxState?.LastSimulatedStep ?? 0U,
+                imagePath = capture.ImagePath,
             });
-            LastCapturePath = RenderingRegressionResultRecorder.Save(run);
-            RefreshStateLabel();
-            return LastCapturePath;
         }
 
-        private bool TryCaptureLinearFrame(
-            string runId,
-            Camera camera,
-            out string imagePath,
-            out int renderedSamples,
-            out string reason)
+        private Camera ResolveCaptureCamera()
         {
-            imagePath = string.Empty;
-            renderedSamples = 0;
-            reason = string.Empty;
-            if (camera == null)
+            if (captureCamera != null)
             {
-                reason = "Capture camera is missing; automated evaluator has not run.";
-                return false;
+                return captureCamera;
             }
-
-            const int width = 1280;
-            const int height = 720;
-            RenderTexture target = RenderTexture.GetTemporary(
-                width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-            RenderTexture previousActive = RenderTexture.active;
-            RenderTexture previousTarget = camera.targetTexture;
-            var readback = new Texture2D(width, height, TextureFormat.RGBA32, false, true);
-            try
-            {
-                camera.targetTexture = target;
-                camera.Render();
-                RenderTexture.active = target;
-                readback.ReadPixels(new Rect(0f, 0f, width, height), 0, 0, false);
-                readback.Apply(false, false);
-                Color32[] pixels = readback.GetPixels32();
-                Color32 background = camera.clearFlags == CameraClearFlags.SolidColor
-                    ? (Color32)camera.backgroundColor.linear
-                    : pixels[0];
-                for (int index = 0; index < pixels.Length; index++)
-                {
-                    Color32 pixel = pixels[index];
-                    int difference = Mathf.Abs(pixel.r - background.r) +
-                                     Mathf.Abs(pixel.g - background.g) +
-                                     Mathf.Abs(pixel.b - background.b);
-                    if (difference > 24)
-                    {
-                        renderedSamples++;
-                    }
-                }
-
-                string directory = RenderingRegressionResultRecorder.GetRunDirectory(runId);
-                Directory.CreateDirectory(directory);
-                imagePath = Path.Combine(
-                    directory, selectedCaseId + "-" + selectedPresetId + "-linear.png");
-                File.WriteAllBytes(imagePath, readback.EncodeToPNG());
-                reason = renderedSamples > 0
-                    ? "Linear frame and rendered-sample evidence captured; expected-value evaluator has not run."
-                    : "Linear frame captured but rendered-sample evidence is zero; expected-value evaluator has not run.";
-                return true;
-            }
-            finally
-            {
-                camera.targetTexture = previousTarget;
-                RenderTexture.active = previousActive;
-                RenderTexture.ReleaseTemporary(target);
-                if (Application.isPlaying)
-                {
-                    Destroy(readback);
-                }
-                else
-                {
-                    DestroyImmediate(readback);
-                }
-            }
-        }
-
-        private static Camera ResolveCaptureCamera()
-        {
             Camera camera = Camera.main;
             return camera != null ? camera : FindAnyObjectByType<Camera>();
         }
@@ -516,6 +666,8 @@ namespace Omni.Verification
                 $"actual={rendererObservation.ActualModeName} " +
                 $"verified={rendererObservation.Verified}\n" +
                 $"t={m_Clock.TimeSeconds:F3}s step={m_Clock.StepIndex}\n" +
+                $"Context={(m_HasExecutionContext ? "Ready" : "Invalid")} " +
+                $"Fixture={(m_HasExecutionContext ? m_ExecutionContext.FixtureId : "-")}\n" +
                 $"Mask requested={m_Resolution.Requested}\n" +
                 $"Mask effective={m_Resolution.Effective}\n" +
                 (string.IsNullOrEmpty(m_Resolution.Reason) ? string.Empty : m_Resolution.Reason) +
@@ -524,15 +676,38 @@ namespace Omni.Verification
 
         private void ValidateSelections()
         {
+            EnsureDefinitions();
             RenderingRegressionCase selected = m_Cases.FirstOrDefault(item => item.id == selectedCaseId) ?? m_Cases[0];
             selectedCaseId = selected.id;
             if (m_Presets.All(item => item.id != selectedPresetId))
             {
                 selectedPresetId = selected.defaultPresetId;
             }
+            ResolveExecutionContext();
+        }
+
+        private void ResolveExecutionContext()
+        {
+            EnsureDefinitions();
+            RenderingRegressionCase selectedCase =
+                m_Cases?.FirstOrDefault(item => item.id == selectedCaseId);
+            RenderingRegressionPreset preset = GetSelectedPreset();
+            RenderingRegressionScale scale = preset == null
+                ? null
+                : m_Scales?.FirstOrDefault(item => item.id == preset.scaleId);
+            m_HasExecutionContext = RenderingRegressionExecutionContext.TryCreate(
+                selectedCase, preset, scale, out m_ExecutionContext, out m_ContextReason);
+            fixtureDriver?.ApplyCurrent();
         }
 
         private RenderingRegressionPreset GetSelectedPreset() =>
-            m_Presets.FirstOrDefault(item => item.id == selectedPresetId);
+            m_Presets?.FirstOrDefault(item => item.id == selectedPresetId);
+
+        private void EnsureDefinitions()
+        {
+            m_Cases ??= RenderingRegressionDefaults.CreateCases();
+            m_Presets ??= RenderingRegressionDefaults.CreatePresets();
+            m_Scales ??= RenderingRegressionDefaults.CreateScales();
+        }
     }
 }

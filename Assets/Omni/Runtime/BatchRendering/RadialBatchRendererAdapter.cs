@@ -301,7 +301,7 @@ namespace Omni.BatchRendering
             try
             {
                 int totalByteCount = checked(
-                    RadialBrgGpuLayout.HeaderByteSize +
+                    RadialBrgGpuLayout.ParticleDataOffsetBytes +
                     (particleRecords.Length * m_Configuration.InstanceRecordByteSize));
                 buffer = new GraphicsBuffer(
                     GraphicsBuffer.Target.Raw,
@@ -751,17 +751,35 @@ namespace Omni.BatchRendering
 
         private static void UploadHeader(GraphicsBuffer buffer, in RadialBrgViewHeader header)
         {
+            NativeArray<float> defaults = new NativeArray<float>(
+                RadialBrgGpuLayout.HeaderDataOffsetBytes / sizeof(float),
+                Allocator.Temp,
+                NativeArrayOptions.ClearMemory);
             NativeArray<RadialBrgViewHeader> headerData = new NativeArray<RadialBrgViewHeader>(
                 1,
                 Allocator.Temp,
                 NativeArrayOptions.UninitializedMemory);
             try
             {
+                int transformFloatOffset =
+                    (int)RadialBrgGpuLayout.TransformDataOffsetBytes / sizeof(float);
+                defaults[transformFloatOffset] = 1f;
+                defaults[transformFloatOffset + 4] = 1f;
+                defaults[transformFloatOffset + 8] = 1f;
+                buffer.SetData(defaults);
+
                 headerData[0] = header;
-                buffer.SetData(headerData);
+                NativeArray<uint> headerWords = headerData.Reinterpret<uint>(
+                    RadialBrgGpuLayout.HeaderByteSize);
+                buffer.SetData(
+                    headerWords,
+                    0,
+                    RadialBrgGpuLayout.HeaderDataOffsetBytes / sizeof(uint),
+                    headerWords.Length);
             }
             finally
             {
+                defaults.Dispose();
                 headerData.Dispose();
             }
         }

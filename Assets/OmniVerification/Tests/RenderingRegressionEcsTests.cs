@@ -43,10 +43,12 @@ namespace Omni.Verification.Tests
                 Generation = 3U,
                 Parent = Entity.Null,
             });
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(
+                2f, out Omni.Logical.Scalar translationAmplitude), Is.True);
             manager.SetComponentData(entity, new RenderingRegressionTrajectory
             {
                 BasePosition = basePosition,
-                TranslationAmplitudeMeters = 2f,
+                TranslationAmplitudeMeters = translationAmplitude,
                 AngularSpeedRadians = 1f,
                 Scale = new float3(1f),
             });

@@ -45,11 +45,11 @@ namespace Omni.Verification.Ecs
                 pose.PreviousBasis = pose.CurrentBasis;
                 double angle = trajectory.PhaseRadians +
                     clock.TimeSeconds * trajectory.AngularSpeedRadians;
-                float offsetX = (float)(System.Math.Sin(angle) *
-                    trajectory.TranslationAmplitudeMeters);
-                float offsetZ = (float)(System.Math.Cos(angle) *
-                    trajectory.TranslationAmplitudeMeters);
-                if (!TryCreateOffset(offsetX, 0f, offsetZ, out Omni.Logical.Vector3 offset) ||
+                if (!TryScaledOffset(
+                        trajectory.TranslationAmplitudeMeters,
+                        (float)System.Math.Sin(angle),
+                        (float)System.Math.Cos(angle),
+                        out Omni.Logical.Vector3 offset) ||
                     !Omni.Logical.Position3.TryAdd(
                         trajectory.BasePosition, offset, out Omni.Logical.Position3 position) ||
                     !TryCreateBasis((float)angle, trajectory.Scale, out Omni.Logical.Matrix3x3 basis))
@@ -66,10 +66,24 @@ namespace Omni.Verification.Ecs
                     RenderingRegressionLogicalPose parent =
                         EntityManager.GetComponentData<RenderingRegressionLogicalPose>(identity.Parent);
                     if (Omni.Logical.Position3.TryDifference(
-                            parent.CurrentPosition, Omni.Logical.Position3.Zero,
-                            out Omni.Logical.Vector3 parentOffset))
+                            position, Omni.Logical.Position3.Zero,
+                            out Omni.Logical.Vector3 localOffset) &&
+                        Omni.Logical.Matrix3x3.TryMultiplyVector(
+                            parent.CurrentBasis, localOffset,
+                            out Omni.Logical.Vector3 transformedOffset) &&
+                        Omni.Logical.Position3.TryAdd(
+                            parent.CurrentPosition, transformedOffset, out position) &&
+                        Omni.Logical.Matrix3x3.TryMultiply(
+                            parent.CurrentBasis, basis,
+                            out Omni.Logical.Matrix3x3 composedBasis))
                     {
-                        Omni.Logical.Position3.TryAdd(position, parentOffset, out position);
+                        basis = composedBasis;
+                    }
+                    else
+                    {
+                        pose.HistoryValid = 0;
+                        EntityManager.SetComponentData(entity, pose);
+                        continue;
                     }
                 }
 
@@ -88,6 +102,22 @@ namespace Omni.Verification.Ecs
                    TryScalar(y, out Omni.Logical.Scalar sy) &&
                    TryScalar(z, out Omni.Logical.Scalar sz) &&
                    AssignVector(sx, sy, sz, out result);
+        }
+
+        private static bool TryScaledOffset(
+            in Omni.Logical.Scalar amplitude,
+            float sine,
+            float cosine,
+            out Omni.Logical.Vector3 result)
+        {
+            result = Omni.Logical.Vector3.Zero;
+            return TryScalar(sine, out Omni.Logical.Scalar sineScalar) &&
+                TryScalar(cosine, out Omni.Logical.Scalar cosineScalar) &&
+                Omni.Logical.Scalar.TryMultiply(
+                    amplitude, sineScalar, out Omni.Logical.Scalar x) &&
+                Omni.Logical.Scalar.TryMultiply(
+                    amplitude, cosineScalar, out Omni.Logical.Scalar z) &&
+                AssignVector(x, Omni.Logical.Scalar.Zero, z, out result);
         }
 
         private static bool TryCreateBasis(

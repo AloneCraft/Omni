@@ -26,7 +26,7 @@ namespace Omni.Verification.Ecs
     public struct RenderingRegressionTrajectory : IComponentData
     {
         public Omni.Logical.Position3 BasePosition;
-        public float TranslationAmplitudeMeters;
+        public Omni.Logical.Scalar TranslationAmplitudeMeters;
         public float AngularSpeedRadians;
         public float PhaseRadians;
         public Unity.Mathematics.float3 Scale;

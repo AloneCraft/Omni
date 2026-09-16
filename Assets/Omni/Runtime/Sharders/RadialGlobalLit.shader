@@ -106,6 +106,8 @@ Shader "Omni/RadialGlobalLit"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #pragma multi_compile_fragment _ REFLECTION_PROBE_ROTATION
+            #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -281,6 +283,17 @@ Shader "Omni/RadialGlobalLit"
                 surfaceData.emission = emission;
                 surfaceData.alpha = color.a;
 
+                // URP LitForwardPassと同じ順序でDBufferを物理SurfaceDataへ合成します。
+                // positionCSはOmni投影後の画面座標、positionWS/normalWSは物理照明空間の値を
+                // 維持するため、投影境界と照明計算を混同しません。
+                #if defined(_DBUFFER)
+                if (OmniRadialDiagnosticFeatureEnabled(
+                        OMNI_RADIAL_DIAGNOSTIC_DECAL_RECEIVER))
+                {
+                    ApplyDecalToSurfaceData(input.positionCS, surfaceData, inputData);
+                }
+                #endif
+
                 half4 finalColor = UniversalFragmentPBR(inputData, surfaceData);
                 finalColor.rgb = MixFog(finalColor.rgb, inputData.fogCoord);
                 outputColor = finalColor;
@@ -313,7 +326,15 @@ Shader "Omni/RadialGlobalLit"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
             CBUFFER_START(UnityPerMaterial)
-                float _Cutoff;
+                float4 _BaseMap_ST;
+                float4 _PlanetTileLayout;
+                float4 _BaseColor;
+                float  _Cutoff;
+                float  _Metallic;
+                float  _Smoothness;
+                float  _BumpScale;
+                float  _OcclusionStrength;
+                float4 _EmissionColor;
             CBUFFER_END
 
             struct Attributes
@@ -374,7 +395,15 @@ Shader "Omni/RadialGlobalLit"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
             CBUFFER_START(UnityPerMaterial)
-                float _Cutoff;
+                float4 _BaseMap_ST;
+                float4 _PlanetTileLayout;
+                float4 _BaseColor;
+                float  _Cutoff;
+                float  _Metallic;
+                float  _Smoothness;
+                float  _BumpScale;
+                float  _OcclusionStrength;
+                float4 _EmissionColor;
             CBUFFER_END
 
             struct Attributes
@@ -446,8 +475,15 @@ Shader "Omni/RadialGlobalLit"
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
 
             CBUFFER_START(UnityPerMaterial)
-                float _Cutoff;
-                float _BumpScale;
+                float4 _BaseMap_ST;
+                float4 _PlanetTileLayout;
+                float4 _BaseColor;
+                float  _Cutoff;
+                float  _Metallic;
+                float  _Smoothness;
+                float  _BumpScale;
+                float  _OcclusionStrength;
+                float4 _EmissionColor;
             CBUFFER_END
 
             struct Attributes

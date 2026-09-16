@@ -2,6 +2,26 @@
 //Don't delete the previous line or this one
 Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 {
+    Properties
+    {
+        [HideInInspector] _OmniRadialVfxPatched("_OmniRadialVfxPatched", Float) = 1
+        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = -1
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_PreviousRadialTransformRelative("_RadialGlobal_PreviousRadialTransformRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_PreviousRadialTransformExponents("_RadialGlobal_PreviousRadialTransformExponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_PreviousRadialTransformBasisRow0("_RadialGlobal_PreviousRadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_PreviousRadialTransformBasisRow1("_RadialGlobal_PreviousRadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_PreviousRadialTransformBasisRow2("_RadialGlobal_PreviousRadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
+    }
+
 	SubShader
 	{
 		HLSLINCLUDE
@@ -272,9 +292,11 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 			#endif
 			
 			#include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
-// OMNI_RADIAL_VFX_PATCH_SCHEMA 3
+// OMNI_RADIAL_VFX_PATCH_SCHEMA 5
+#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
 			
@@ -882,8 +904,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 			#endif
 			
 			#include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
+#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
 			
@@ -1612,25 +1636,15 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    #endif
 		    
 		    #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
+#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
 		    
 		    void Orient_99871(inout float3 axisX, inout float3 axisY, inout float3 axisZ, float3 AxisZ, float3 AxisY) /*mode:Advanced axes:ZY faceRay:True */
 		    {
-        [HideInInspector] _OmniRadialVfxPatched("_OmniRadialVfxPatched", Float) = 1
-        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = -1
-        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
-        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
-
 		        
 		        axisZ = normalize(AxisZ);
 		        axisX = normalize(cross(AxisY, AxisZ));
@@ -2592,8 +2606,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    #endif
 		    
 		    #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
+#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
 		    
@@ -3605,8 +3621,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    #endif
 		    
 		    #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
+#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 		    #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
 		    

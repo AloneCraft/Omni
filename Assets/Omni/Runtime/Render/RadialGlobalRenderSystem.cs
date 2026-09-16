@@ -75,6 +75,16 @@ namespace Omni
             Shader.PropertyToID("_RadialGlobal_RadialTransformNormalRow1");
         private static readonly int s_RadialTransformNormalRow2Id =
             Shader.PropertyToID("_RadialGlobal_RadialTransformNormalRow2");
+        private static readonly int s_PreviousRadialTransformRelativeId =
+            Shader.PropertyToID("_RadialGlobal_PreviousRadialTransformRelative");
+        private static readonly int s_PreviousRadialTransformExponentsId =
+            Shader.PropertyToID("_RadialGlobal_PreviousRadialTransformExponents");
+        private static readonly int s_PreviousRadialTransformBasisRow0Id =
+            Shader.PropertyToID("_RadialGlobal_PreviousRadialTransformBasisRow0");
+        private static readonly int s_PreviousRadialTransformBasisRow1Id =
+            Shader.PropertyToID("_RadialGlobal_PreviousRadialTransformBasisRow1");
+        private static readonly int s_PreviousRadialTransformBasisRow2Id =
+            Shader.PropertyToID("_RadialGlobal_PreviousRadialTransformBasisRow2");
         private static readonly int s_UseRigidAnchorId =
             Shader.PropertyToID("_RadialGlobal_UseRigidAnchor");
         private static readonly int s_LabelVisibleId =
@@ -418,6 +428,30 @@ namespace Omni
         }
         private static readonly Dictionary<Renderer, RadialBasisResident>
             s_RadialBasisResidents = new();
+        private readonly struct PreciseHistoryKey : IEquatable<PreciseHistoryKey>
+        {
+            internal PreciseHistoryKey(ulong rendererId, ulong cameraId)
+            {
+                RendererId = rendererId;
+                CameraId = cameraId;
+            }
+
+            private ulong RendererId { get; }
+            private ulong CameraId { get; }
+            public bool Equals(PreciseHistoryKey other) =>
+                RendererId == other.RendererId && CameraId == other.CameraId;
+            public override bool Equals(object obj) =>
+                obj is PreciseHistoryKey other && Equals(other);
+            public override int GetHashCode() => HashCode.Combine(RendererId, CameraId);
+        }
+        private struct PreciseHistory
+        {
+            internal int UnityFrame;
+            internal Omni.Rendering.Radial.DrawTransform Current;
+            internal Omni.Rendering.Radial.DrawTransform Previous;
+        }
+        private static readonly Dictionary<PreciseHistoryKey, PreciseHistory>
+            s_PreciseHistories = new();
         private static readonly List<Renderer> s_RadialBasisRemovalScratch = new();
         private static bool s_PreciseBasisResidentCacheEnabledForDebug = true;
         private static long s_RadialBasisResidentHitCount;
@@ -845,6 +879,7 @@ namespace Omni
 
             s_PreciseBasisResidentCacheEnabledForDebug = enabled;
             s_RadialBasisResidents.Clear();
+            s_PreciseHistories.Clear();
             s_RadialBasisRemovalScratch.Clear();
             s_RadialBasisResidentHitCount = 0;
             s_RadialBasisResidentMissCount = 0;
@@ -1265,6 +1300,7 @@ namespace Omni
             s_PoseProviderScratch.Clear();
             s_PoseProviderSearchCount = 0;
             s_CameraIndependentRenderStates.Clear();
+            s_PreciseHistories.Clear();
             s_CameraIndependentRenderStateHitCount = 0;
             s_CameraIndependentRenderStateMissCount = 0;
             s_RadialBasisResidents.Clear();
@@ -1579,7 +1615,14 @@ namespace Omni
                     continue;
                 }
 
-                if (UsesRadialShader(r))
+                // VFX Graph owns transient runtime materials. Even when its externalized
+                // presentation shader contains the Omni properties, Renderer.sharedMaterials
+                // does not expose that contract reliably. Register the dedicated VFX path
+                // before the ordinary material probe so a generated VFX does not get placed
+                // in the non-Radial fail-closed list.
+                bool usesRadialPath = RadialVfxRendererRegistry.TryRegister(r) ||
+                    UsesRadialShader(r);
+                if (usesRadialPath)
                 {
                     TryEncapsulateRadialIdentityBounds(r);
                     s_Targets.Add(r);
@@ -3854,7 +3897,7 @@ namespace Omni
                     else
                     {
                         WriteCameraScopedRadialTransform(
-                            s_Block,r,in logicalCacheCenter,in pose,identity,
+                            s_Block,r,camera,in logicalCacheCenter,in pose,identity,
                             s_RigidAnchor.Contains(r));
                     }
                     WriteLabelVisibility(
@@ -3967,6 +4010,7 @@ namespace Omni
                             WriteCameraScopedRadialTransform(
                                 s_Block,
                                 patchRenderer,
+                                camera,
                                 in logicalCacheCenter,
                                 in patchPose,
                                 identity,
@@ -5090,6 +5134,19 @@ namespace Omni
             bool identity,
             bool rigidAnchor)
         {
+            WriteCameraScopedRadialTransform(
+                block, renderer, null, in logicalCenter, in pose, identity, rigidAnchor);
+        }
+
+        private static void WriteCameraScopedRadialTransform(
+            MaterialPropertyBlock block,
+            Renderer renderer,
+            Camera camera,
+            in Omni.Logical.Position3 logicalCenter,
+            in Omni.Logical.RenderPose pose,
+            bool identity,
+            bool rigidAnchor)
+        {
             if (block == null)
             {
                 return;
@@ -5104,7 +5161,43 @@ namespace Omni
                 return;
             }
 
-            WriteRadialTransformParameters(block, in radialTransform);
+            if (renderer == null)
+            {
+                WriteRadialTransformParameters(block, in radialTransform);
+                if (rigidAnchor && !identity)
+                {
+                    block.SetFloat(s_UseRigidAnchorId, 1.0f);
+                }
+                return;
+            }
+
+            ulong rendererId = EntityId.ToULong(renderer.GetEntityId());
+            ulong cameraId = camera == null
+                ? 0UL : EntityId.ToULong(camera.GetEntityId());
+            var historyKey = new PreciseHistoryKey(rendererId, cameraId);
+            int unityFrame = Time.frameCount;
+            if (!s_PreciseHistories.TryGetValue(historyKey, out PreciseHistory history))
+            {
+                history = new PreciseHistory
+                {
+                    UnityFrame = unityFrame,
+                    Current = radialTransform,
+                    Previous = radialTransform,
+                };
+            }
+            else if (history.UnityFrame != unityFrame)
+            {
+                history.Previous = history.Current;
+                history.Current = radialTransform;
+                history.UnityFrame = unityFrame;
+            }
+            else
+            {
+                history.Current = radialTransform;
+            }
+            s_PreciseHistories[historyKey] = history;
+            WriteRadialTransformParameters(
+                block, in radialTransform, in history.Previous);
 
             if (rigidAnchor && !identity)
             {
@@ -5271,12 +5364,37 @@ namespace Omni
             block.SetVector(s_RadialTransformNormalRow0Id, radialTransform.NormalRow0);
             block.SetVector(s_RadialTransformNormalRow1Id, radialTransform.NormalRow1);
             block.SetVector(s_RadialTransformNormalRow2Id, radialTransform.NormalRow2);
+            WritePreviousRadialTransformParameters(block, in radialTransform);
 
             // 剛体アンカーは既定でOFF。camera-relative packetの書込み側だけが有効化します。
             // ここで毎回0を書かないと、前フレーム/前カメラで立てたフラグがMPBに居座り、
             // 剛体指定を外したはずのRendererが剛体のまま描かれます。
             block.SetFloat(s_UseRigidAnchorId, 0.0f);
             block.SetFloat(s_LabelVisibleId, 1.0f);
+        }
+
+        private static void WriteRadialTransformParameters(
+            MaterialPropertyBlock block,
+            in Omni.Rendering.Radial.DrawTransform current,
+            in Omni.Rendering.Radial.DrawTransform previous)
+        {
+            WriteRadialTransformParameters(block, in current);
+            WritePreviousRadialTransformParameters(block, in previous);
+        }
+
+        private static void WritePreviousRadialTransformParameters(
+            MaterialPropertyBlock block,
+            in Omni.Rendering.Radial.DrawTransform value)
+        {
+            Vector3 relative = value.RelativePositionMantissa;
+            block.SetVector(s_PreviousRadialTransformRelativeId,
+                new Vector4(relative.x, relative.y, relative.z, 0f));
+            block.SetVector(s_PreviousRadialTransformExponentsId,
+                new Vector4(value.RelativePositionExponent, value.BasisExponent, 0f,
+                    value.PrecisionGuaranteed ? 1f : 0f));
+            block.SetVector(s_PreviousRadialTransformBasisRow0Id, value.BasisRow0);
+            block.SetVector(s_PreviousRadialTransformBasisRow1Id, value.BasisRow1);
+            block.SetVector(s_PreviousRadialTransformBasisRow2Id, value.BasisRow2);
         }
 
         /// <summary>
@@ -5390,6 +5508,11 @@ namespace Omni
         public static void ClearRadialTransformParameters(MaterialPropertyBlock block)
         {
             block?.SetFloat(s_UseRadialTransformId, 0.0f);
+            block?.SetVector(s_PreviousRadialTransformRelativeId, Vector4.zero);
+            block?.SetVector(s_PreviousRadialTransformExponentsId, Vector4.zero);
+            block?.SetVector(s_PreviousRadialTransformBasisRow0Id, Vector4.zero);
+            block?.SetVector(s_PreviousRadialTransformBasisRow1Id, Vector4.zero);
+            block?.SetVector(s_PreviousRadialTransformBasisRow2Id, Vector4.zero);
             block?.SetFloat(s_UseRigidAnchorId, 0.0f);
             block?.SetFloat(s_LabelVisibleId, 1.0f);
         }
@@ -5398,6 +5521,11 @@ namespace Omni
             if (renderer == null)
             {
                 return false;
+            }
+
+            if (RadialVfxRendererRegistry.Contains(renderer))
+            {
+                return true;
             }
 
             s_SharedMaterialScratch.Clear();

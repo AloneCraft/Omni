@@ -54,7 +54,11 @@ namespace Omni.Verification.Editor
 
             Directory.CreateDirectory(directory);
             string path = Path.Combine(directory, controller.SceneId + "-reference.png");
-            Color32[] pixels = CaptureCamera(controller.ReferenceCamera, path);
+            Color32[] pixels;
+            using (new ControllerCaptureVisibilityScope(controller))
+            {
+                pixels = CaptureCamera(controller.ReferenceCamera, path);
+            }
             targetPixels = CountNonBackgroundPixels(
                 pixels,
                 (Color32)controller.ReferenceCamera.backgroundColor);
@@ -76,6 +80,7 @@ namespace Omni.Verification.Editor
             var owner = new GameObject("OmniVerification Observer Capture");
             try
             {
+                using var visibility = new ControllerCaptureVisibilityScope(controller);
                 Camera camera = owner.AddComponent<Camera>();
                 camera.CopyFrom(controller.ReferenceCamera);
                 camera.cullingMask = 1 << DebugLayer;
@@ -501,6 +506,45 @@ namespace Omni.Verification.Editor
             public bool WasDirty;
             public GameObject[] Roots;
             public bool[] ActiveStates;
+        }
+
+        /// <summary>
+        /// 統合Scene内で非表示保持する旧D01だけをCapture中に有効化し、同SceneのHarnessを退避します。
+        /// </summary>
+        private sealed class ControllerCaptureVisibilityScope : IDisposable
+        {
+            private readonly GameObject[] _roots;
+            private readonly bool[] _activeStates;
+
+            public ControllerCaptureVisibilityScope(DepthVerificationController controller)
+            {
+                Transform root = controller.transform;
+                while (root.parent != null)
+                {
+                    root = root.parent;
+                }
+                GameObject controllerRoot = root.gameObject;
+                _roots = controller.gameObject.scene.GetRootGameObjects();
+                _activeStates = new bool[_roots.Length];
+                for (int index = 0; index < _roots.Length; index++)
+                {
+                    GameObject candidate = _roots[index];
+                    _activeStates[index] = candidate.activeSelf;
+                    candidate.SetActive(candidate == controllerRoot);
+                }
+                controller.ApplyConfiguration();
+            }
+
+            public void Dispose()
+            {
+                for (int index = 0; index < _roots.Length; index++)
+                {
+                    if (_roots[index] != null)
+                    {
+                        _roots[index].SetActive(_activeStates[index]);
+                    }
+                }
+            }
         }
     }
 }

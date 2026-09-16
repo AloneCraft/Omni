@@ -9,6 +9,14 @@
 #include "Assets/Omni/Runtime/Sharders/RadialWarp.hlsl"
 
 #define RADIAL_BRG_PARTICLE_RECORD_BYTES 32u
+#define RADIAL_BRG_PROJECTION_ADDRESS 128u
+#define RADIAL_BRG_VIEW_ROW0_ADDRESS 192u
+#define RADIAL_BRG_VIEW_ROW1_ADDRESS 208u
+#define RADIAL_BRG_VIEW_ROW2_ADDRESS 224u
+#define RADIAL_BRG_SETTINGS_ADDRESS 240u
+#define RADIAL_BRG_EYE_ADDRESS 256u
+#define RADIAL_BRG_ORBIT_ADDRESS 272u
+#define RADIAL_BRG_PARTICLE_ADDRESS 336u
 #define RADIAL_BRG_Q32_UNIT_SCALE (1.0 / 4294967295.0)
 #define RADIAL_BRG_Q31_UNIT_SCALE (1.0 / 2147483647.0)
 
@@ -21,19 +29,6 @@ CBUFFER_START(UnityPerMaterial)
     float _RadialBrgParticleSizeScale;
     float _RadialBrgMissionTime;
 CBUFFER_END
-
-#if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    UNITY_DOTS_INSTANCING_START(RadialBrgPropertyMetadata)
-        UNITY_DOTS_INSTANCED_PROP(float4x4, _RadialBrgProjection)
-        UNITY_DOTS_INSTANCED_PROP(float4, _RadialBrgViewRow0)
-        UNITY_DOTS_INSTANCED_PROP(float4, _RadialBrgViewRow1)
-        UNITY_DOTS_INSTANCED_PROP(float4, _RadialBrgViewRow2)
-        UNITY_DOTS_INSTANCED_PROP(float4, _RadialBrgRadialSettings)
-        UNITY_DOTS_INSTANCED_PROP(float4, _RadialBrgEyeRelative)
-        UNITY_DOTS_INSTANCED_PROP(float4x4, _RadialBrgOrbitLocalToWorld)
-        UNITY_DOTS_INSTANCED_PROP(uint, _RadialBrgParticleAddress)
-    UNITY_DOTS_INSTANCING_END(RadialBrgPropertyMetadata)
-#endif
 
 struct RadialBrgParticleRecord
 {
@@ -63,7 +58,15 @@ struct RadialBrgVaryings
 float4x4 RadialBrgProjection()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4x4, _RadialBrgProjection);
+    float4 p0 = asfloat(DOTSInstanceData_Load4(RADIAL_BRG_PROJECTION_ADDRESS));
+    float4 p1 = asfloat(DOTSInstanceData_Load4(RADIAL_BRG_PROJECTION_ADDRESS + 16u));
+    float4 p2 = asfloat(DOTSInstanceData_Load4(RADIAL_BRG_PROJECTION_ADDRESS + 32u));
+    float4 p3 = asfloat(DOTSInstanceData_Load4(RADIAL_BRG_PROJECTION_ADDRESS + 48u));
+    return float4x4(
+        p0.x, p1.x, p2.x, p3.x,
+        p0.y, p1.y, p2.y, p3.y,
+        p0.z, p1.z, p2.z, p3.z,
+        p0.w, p1.w, p2.w, p3.w);
 #else
     return UNITY_MATRIX_P;
 #endif
@@ -72,7 +75,7 @@ float4x4 RadialBrgProjection()
 float4 RadialBrgViewRow0()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _RadialBrgViewRow0);
+    return asfloat(DOTSInstanceData_Load4(RADIAL_BRG_VIEW_ROW0_ADDRESS));
 #else
     return float4(1.0, 0.0, 0.0, 0.0);
 #endif
@@ -81,7 +84,7 @@ float4 RadialBrgViewRow0()
 float4 RadialBrgViewRow1()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _RadialBrgViewRow1);
+    return asfloat(DOTSInstanceData_Load4(RADIAL_BRG_VIEW_ROW1_ADDRESS));
 #else
     return float4(0.0, 1.0, 0.0, 0.0);
 #endif
@@ -90,7 +93,7 @@ float4 RadialBrgViewRow1()
 float4 RadialBrgViewRow2()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _RadialBrgViewRow2);
+    return asfloat(DOTSInstanceData_Load4(RADIAL_BRG_VIEW_ROW2_ADDRESS));
 #else
     return float4(0.0, 0.0, 1.0, 0.0);
 #endif
@@ -99,7 +102,7 @@ float4 RadialBrgViewRow2()
 float4 RadialBrgSettings()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _RadialBrgRadialSettings);
+    return asfloat(DOTSInstanceData_Load4(RADIAL_BRG_SETTINGS_ADDRESS));
 #else
     return float4(1.0, -1.0, 1.0, 0.0);
 #endif
@@ -108,7 +111,7 @@ float4 RadialBrgSettings()
 float4 RadialBrgEyeRelative()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _RadialBrgEyeRelative);
+    return asfloat(DOTSInstanceData_Load4(RADIAL_BRG_EYE_ADDRESS));
 #else
     return float4(0.0, 0.0, 0.0, 0.0);
 #endif
@@ -117,7 +120,15 @@ float4 RadialBrgEyeRelative()
 float4x4 RadialBrgOrbitLocalToWorld()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4x4, _RadialBrgOrbitLocalToWorld);
+    float4 p0 = asfloat(DOTSInstanceData_Load4(RADIAL_BRG_ORBIT_ADDRESS));
+    float4 p1 = asfloat(DOTSInstanceData_Load4(RADIAL_BRG_ORBIT_ADDRESS + 16u));
+    float4 p2 = asfloat(DOTSInstanceData_Load4(RADIAL_BRG_ORBIT_ADDRESS + 32u));
+    float4 p3 = asfloat(DOTSInstanceData_Load4(RADIAL_BRG_ORBIT_ADDRESS + 48u));
+    return float4x4(
+        p0.x, p1.x, p2.x, p3.x,
+        p0.y, p1.y, p2.y, p3.y,
+        p0.z, p1.z, p2.z, p3.z,
+        p0.w, p1.w, p2.w, p3.w);
 #else
     return float4x4(
         1.0, 0.0, 0.0, 0.0,
@@ -131,8 +142,7 @@ float4x4 RadialBrgOrbitLocalToWorld()
 uint RadialBrgParticleBaseAddress()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    // ParticleAddressはper-instance metadataではなく、RawBuffer内の固定先頭offsetです。
-    return UNITY_DOTS_INSTANCED_METADATA_NAME(uint, _RadialBrgParticleAddress) & 0x7fffffffu;
+    return RADIAL_BRG_PARTICLE_ADDRESS;
 #else
     return 0u;
 #endif

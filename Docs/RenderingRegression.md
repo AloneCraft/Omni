@@ -8,7 +8,7 @@
 - 基準解像度は 1280x720、固定刻みは 1/60 秒、既定 MSAA は 1、Jitter は無効です。
 - Case、Preset、Mask、時計、結果状態は `Assets/OmniVerification/Runtime/RenderingRegressionContracts.cs` を正本とします。
 - 結果状態は `Passed / Failed / Unsupported / NotApplicable / NotRun / ExpectedDiagnosticMismatch` を区別します。`Unsupported` と `NotRun` を成功件数へ含めません。
-- A/B は時計をゼロへ巻き戻し、A は Omni Mask 全無効、B は全有効にします。診断は動的 global bitmask であり、Shader variant を組合せ数だけ生成しません。
+- Renderer A/B は Case ごとに Forward→Forward+ を隣接実行し、2枚目では時計、VFX generation、particle slotを再初期化しません。診断 A/B は同じ採点時刻で A を全機能有効、B を選択機能だけ無効にします。診断は動的 global bitmask であり、Shader variant を組合せ数だけ生成しません。
 - 診断 global は controller 無効化時に元の値へ復元します。
 - 動的 Mask の実効対応は現時点で Geometry、Depth write、Decal projector、Object MotionVectors、VFX MotionVectors です。定数だけ存在して HLSL 分岐が未接続の Normals、Lighting、Shadow、Decal receiver、VFX Output 個別ビットは要求値に残しても実効値から除外し、対応済みと表示しません。
 - Shader生成・HLSL構造契約と実描画回帰の所有境界は [Forward Shader テスト責務](Plans/ForwardShaderTestOwnership.md) を正本とします。既存GPUテストは対応Caseの実合格まで削除しません。
@@ -20,6 +20,10 @@
 | `Omni_RenderingRegression` | D01 の巨大三角形・交差条件、共通 Fixture、Light/Decal、実 VFX、ECS→Omni BRG を統合する Runtime 入口 |
 | `Omni_EditorSceneView` | 共通 Fixture を使う Scene View、Selection、Picking、Gizmo、複数 View の入口 |
 | `Omni_Performance` | 同じ Fixture / VFX / ECS 経路を使う負荷計測入口 |
+| `Isolation/Omni_Test_VfxDecal` | VFX-012 URP Lit Decalだけを開く短時間調査Scene |
+| `Isolation/Omni_Test_ScaleProjection` | SCL-001とLogical camera配置を開く短時間調査Scene |
+| `Isolation/Omni_Test_RenderBuffers` | BUF-001のPass／補助buffer調査Scene |
+| `Isolation/Omni_Test_EcsVfxHistory` | ECS-002の固定時計・generation・履歴調査Scene |
 
 `Assets/OmniVerification/Generated/Prefabs/RenderingRegressionFixture.prefab` は基準球の直径および基準 Box の最大辺長を D とする共通 Fixture です。Particle System、1 bone の実 Skinned Mesh、有限な 8×2×8 の TerrainData を専用子 Fixture として分離しています。これらの存在・参照契約は自動検証しますが、変形軌道・Terrain layer・画像採点はまだ `NotRun` です。
 
@@ -27,7 +31,7 @@
 
 6つの代表スケールは S0=100 nm、S1=1 m、S2=1 km、S3=地球直径、S4=1光年、S5=930億光年の直径です。値は文字列から `Omni.Logical.Scalar` へ変換し、巨大な絶対座標を先に `float` 化しません。
 
-固定 Case ID は DEP 5件、SHD 3件、DEC 3件、BUF 2件、MOT 4件、ALP 2件、LIT 2件、SCL 3件、VFX 12件、ECS 2件、CAM 3件、ED 4件の計45件です。各 Case は固有 title、Fixture ID、固定軌道 ID、比較方式、適用 Pass、適用 Output、Smoke/Regression/Extended/Performance 所属、許容値を保持します。画像 evaluator が未実行の Capture は `NotRun` のまま保存します。
+固定 Case ID は DEP 5件、SHD 3件、DEC 3件、BUF 2件、MOT 4件、ALP 2件、LIT 2件、SCL 3件、VFX 12件、ECS 2件、CAM 3件、ED 4件の計45件です。各 Case は固有 title、Fixture ID、固定軌道 ID、比較方式、適用 Pass、適用 Output、Smoke/Regression/Extended/Performance 所属、許容値を保持します。画像 evaluator が未実行の Capture は `NotRun` のまま保存します。未測定値はゼロではなく `NaN` と availability flag で記録します。
 
 ## VFX Graph
 
@@ -36,12 +40,12 @@
 | Profile | 元 template / sample | 対象 |
 | --- | --- | --- |
 | VFX_Quad | `Simple_Burst.vfx` | Quad/Billboard |
-| VFX_Mesh | `MultipleOutputs.vfx` | Mesh を含む複数 Output |
+| VFX_Mesh | `Simple_Burst.vfx` | 判定を混乱させない単一 Mesh Output |
 | VFX_Strip | `StripProperties.vfx` | Particle Strip |
-| VFX_ShaderGraph | `TriggerEventCollide.vfx` | Shader Graph particle output |
+| VFX_ShaderGraph | `MultiStripSingleBurst.vfx` | 内部のRobot Pliers Mesh Shader Graph／Strip Output |
 | VFX_LitDecal | `DecalParticles.vfx` | URP decal output |
 
-外部化 backend の patch schema は 3、manifest schema は 5 です。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。precise Logical anchor の previous anchor packet がない場合は巨大な誤 velocity を出さず、そのフレームを zero motion へ Fail Closed します。この precise anchor 履歴は未達項目です。
+外部化 backend の patch schema は 5、manifest schema は 6 です。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。Renderer と Camera の組ごとに現在／前の precise Logical anchor と basis を保持し、初回または履歴無効時だけ現在値を前値として扱います。
 
 外部化ファイル名は VFX resource の `sourceName` だけでなく shader index を含めます。Strip のように同名 source が複数返る場合も上書きせず、manifest の shader count と一対一に対応します。再生成前の旧 `.vfxshader` は失敗時に復元できる形で退避し、成功時だけ新集合へ置換します。
 
@@ -57,7 +61,7 @@
 - Resident slot: stable ID を1始まり slotへ対応させ、0は BRG sentinel として予約。
 - GPU record: 128 byte。現在/前の相対位置と basis を保持する。
 
-これは Entities Graphics ではありません。Entities Graphics 対応は `RENDER-EG-001` のまま継続します。
+Logical Bounds provider は Camera の Logical near/far と各 Entity の半径から visible packet を作ります。検証 Shader は Forward、DepthOnly、DepthNormals、MotionVectors を持ちます。ShadowCaster と物理 Lighting Data を供給する Lit 経路は未接続で、これらを合格扱いしません。これは Entities Graphics ではありません。Entities Graphics 対応は `RENDER-EG-001` のまま継続します。
 
 ## VFX Hybrid
 
@@ -74,9 +78,18 @@
 ```powershell
 Tools/Invoke-OmniOpenEditorCommand.ps1 -Command build-rendering-regression
 Tools/Invoke-OmniOpenEditorCommand.ps1 -Command run-rendering-regression-contract-tests
+Tools/Invoke-OmniOpenEditorCommand.ps1 -Command run-rendering-regression-smoke
+Tools/Invoke-OmniOpenEditorCommand.ps1 -Command build-rendering-regression-windows
+# Active Build TargetをWebGLへ切替後:
+Tools/Invoke-OmniOpenEditorCommand.ps1 -Command build-rendering-regression-webgpu
+node Tools/Invoke-OmniRenderingRegressionBrowser.mjs chrome
 Tools/Invoke-OmniOpenEditorCommand.ps1 -Command generate-rendering-regression-vfx
 Tools/Invoke-OmniOpenEditorCommand.ps1 -Command check-generated-shader-errors
 Tools/Invoke-OmniOpenEditorCommand.ps1 -Command open-rendering-regression
+Tools/Invoke-OmniOpenEditorCommand.ps1 -Command open-rendering-regression-vfx-decal-test
+Tools/Invoke-OmniOpenEditorCommand.ps1 -Command open-rendering-regression-scale-test
+Tools/Invoke-OmniOpenEditorCommand.ps1 -Command open-rendering-regression-buffer-test
+Tools/Invoke-OmniOpenEditorCommand.ps1 -Command open-rendering-regression-ecs-vfx-test
 Tools/Invoke-OmniOpenEditorCommand.ps1 -Command enter-playmode
 Tools/Invoke-OmniOpenEditorCommand.ps1 -Command rendering-regression-state
 Tools/Invoke-OmniOpenEditorCommand.ps1 -Command rendering-regression-path-ecs
@@ -89,18 +102,20 @@ Tools/Invoke-OmniOpenEditorCommand.ps1 -Command exit-playmode
 
 `generate-radial-vfx` は現在ロード中の Scene だけを対象とするため、対象 Scene が開かれていない場合の `ready=0/0` は統合 Fixture の生成成功を意味しません。統合回帰では上記の専用コマンドを使用し、5/5 を要求します。
 
-Capture は同じ Run ID のディレクトリへ 1280×720 の線形色 readback PNG、描画サンプル数、JSON を保存します。描画サンプル数は「背景だけではない」ことの前提証拠であり、期待値との一致ではありません。そのため期待値 evaluator が未実行の結果は画像が存在しても `NotRun` のままです。
+Capture は同じ Run ID のディレクトリへ 1280×720 の線形色readback PNG、Forward／Forward+絶対差分PNG、描画サンプル数、JSON、JUnit互換XMLを保存します。描画サンプル数は「背景だけではない」ことの前提証拠であり、期待値との一致とは別に判定します。SCL SmokeはDで正規化したLogical配置とCamera FOVから期待画面点を独立算出し、最寄りの前景連結成分重心を1 px許容で比較します。DEP-001 SmokeはLogical ray-plane交差で前面を求め、赤／青Materialをtarget IDとして既知画面点の前後関係を判定します。
 
 Editor の結果は `git rev-parse HEAD` と `git status --porcelain` を取得し、revision、取得可否、dirty 状態を分離します。Player で Git 情報を取得できない場合は `gitStateAvailable=false` とし、clean と誤認しません。
 
-UI Toolkit panel で Case / Preset を選択し、Play、Pause、Rewind、Step、A、B、Capture を操作します。Capture の JSON は Editor では `Logs/OmniRenderingRegression/<RunId>/rendering-regression.json`、Player では `Application.persistentDataPath/OmniRenderingRegression/<RunId>/` に保存します。
+UI Toolkit panel で Case / Preset を選択し、Play、Pause、Rewind、Step、A、B、Capture を操作します。Capture のJSON/XMLは Editor では `Logs/OmniRenderingRegression/<RunId>/`、Player では `Application.persistentDataPath/OmniRenderingRegression/<RunId>/` に保存します。Windows PlayerはRun終了時に未完了または失敗があれば終了コード1、全項目が合格なら0を返します。
 
 ## 現在の保証境界
 
-契約テストは Case/scale/mask/status、Deferred/GBuffer拒否、Camera実使用Rendererの照合、実 Entity/System 更新、BRG record stride、Scene/Prefab/VFX参照、D01 GUID を検証します。直近実行では統合契約 44/44、Shader/VFX変換 79/79、generated shader error 0 です。
+契約テストは Case/scale/mask/status、Deferred/GBuffer拒否、Camera実使用Rendererの照合、実 Entity/System 更新、BRG record stride、Scene/Prefab/VFX参照、D01 GUID、検証用manifest所有境界、4つのIsolation Scene、A/B隣接順を検証します。2026-09-16の直近実行では統合契約 `58/58`、generated shader error `0` です。
 
-Editor/D3D12 では Run ID `20260915-142235-305Z` で ECS VFX Hybrid、5/5 VFX、2 Entity、1固定step、35,336描画サンプルの PNG/JSON 保存まで確認しました。結果には Fixture、軌道、比較方式、適用 Pass/Output と人可読な Execution/Rendering Path 名も保存されています。これは描画発行の証拠であり画素正解の証拠ではないため、結果 status は `NotRun` です。
+Editor/D3D12 の Smoke Run ID `20260916-072805-543Z` では20要求すべてが `Passed` です。実Forward／Forward+、S0=100 nm、S5=930億光年、VFX Quad／Mesh／Strip／Shader Graph／URP Lit Decal、ECS Omni BRG、ECS VFX Hybridを含みます。Forward／Forward+の同一状態比較は対象領域の線形RGB絶対誤差`0`、SCL画面位置誤差は`0.060～0.116 px`、DEP target ID誤差は`0`でした。各結果は背景以外の描画サンプルも別に保持します。
 
-Suite 所属と決定的な Smoke/Regression/Extended/Performance 実行要求行列は実装済みです。Smoke は Forward/Forward+、nano/max、必須VFX、ECSを含み、Performance は1/100/1,000/10,000/100,000を保持します。ただし行列を消化する Editor/Player orchestrator は未実装です。Camera が実際に使用する Renderer instance と公開 `rendererDataList` を対応付け、要求 Forward/Forward+ と設定・実モードを照合する validator は実装済みですが、両モードの実描画受入は未実行です。
+Windows Standalone/D3D12 の Smoke Run ID `20260916-081956-756Z` は、Unity `6000.5.10f1`、Windows Player、Direct3D 12 level 12.2、NVIDIA GeForce RTX 4060 Ti、driver `32.0.16.1074` で実行しました。旧 D01 の Editor 専用 Fixture を staged Player Scene から除外したことで、初回成果物で発生した `level0` 読込クラッシュは解消し、JSON/XML/PNGを最後まで保存できました。結果は10 `Passed` / 10 `Failed` です。DEP-001、SCL-001、VFX-012 Lit Decal、ECS-001 Omni BRG は Forward／Forward+とも合格しました。VFX-001 Quad、VFX-002 Mesh、VFX-003 Strip、VFX-004 Shader Graph、ECS-002 Hybrid は VisualEffect がactiveで固定stepまで進んだ一方、描画サンプルが0のため失敗しました。Windows Playerの終了コード1はこの失敗集計を反映したものです。
 
-独立期待値は Logical ray-plane/ray-triangle/ray-AABB を実装し、`10^20 m` 級の絶対平行移動でも float 化せず交差距離・位置を維持することを検証済みです。位置復元buffer、法線、MotionVectors、線形色、A/B差分への接続は未実装です。ECS BRG は現状 conservative all-visible provider と基礎 Forward/Depth shader を使用し、Logical Bounds/Culling、Lit/Shadow/MotionVectors の実画素受入は未完了です。Shadow/Cookie、SSAO/Decal、VFX Bounds/Culling/Sorting、Windows Standalone、WebGPU、実負荷性能も保証しません。未実行は `NotRun`、API/Output が利用不能なら `Unsupported` です。
+Suite 所属と決定的な Smoke/Regression/Extended/Performance 実行要求行列、および行列を順次消化する Editor/Player 共通 Runner は実装済みです。Smoke は Forward/Forward+、nano/max、必須VFX、ECSを含み、Performance は1/100/1,000/10,000/100,000を保持します。性能測定は120 frameをウォームアップし、続く1,000 frameから中央値とp95を保存します。取得できない指標は availability flag で区別します。Camera が実際に使用する Renderer instance と公開 `rendererDataList` を対応付け、要求 Forward/Forward+ と設定・実モードを照合します。
+
+独立期待値は Logical ray-plane/ray-triangle/ray-AABB を実装し、`10^20 m` 級の絶対平行移動でも float 化せず交差距離・位置を維持することを検証済みです。SmokeではLogical画面位置、前後target ID、線形色A/B差分まで接続済みです。位置復元buffer、実深度値、法線、MotionVectorsのReadbackと採点は未実装です。ECS BRG の Logical Bounds、DepthNormals、MotionVectors の Shader 経路は追加済みですが、Lit/Shadowと各補助bufferの実画素受入は未完了です。Windows D3D12単一APIビルド、WebGPU専用ビルド、ブラウザCDP証跡回収器は実装済みです。Windows実機Runは最後まで実行できましたが、必須VFX 4種とECS VFX Hybridが描画サンプル0で失敗しており保証対象にできません。Shadow/Cookie、SSAO、VFX Bounds/Culling/Sorting、WebGPU、実負荷性能もまだ保証しません。未実行は `NotRun`、API/Output が利用不能なら `Unsupported` です。このため全計画はまだ完了扱いにしません。

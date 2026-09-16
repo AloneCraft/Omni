@@ -24,6 +24,7 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains(RadialVfxShaderPatcher.SchemaMarker, result.Text);
             StringAssert.Contains(RadialVfxShaderPatcher.InjectInclude, result.Text);
             StringAssert.Contains(RadialVfxShaderPatcher.SentinelProperty, result.Text);
+            StringAssert.Contains("_RadialGlobal_PreviousRadialTransformRelative", result.Text);
             StringAssert.Contains("OmniVfxWorldToCameraRelative(attributes.position)", result.Text);
         }
 
@@ -59,6 +60,28 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsFalse(result.Supported);
             Assert.IsFalse(result.Changed);
             StringAssert.Contains("VFXCommon.hlsl", result.Error);
+        }
+
+        [Test]
+        public void Patch_DecalOutput_MarksEveryPresentationSectionAndKeepsPropertiesAtShaderScope()
+        {
+            const string decalSource =
+                "Shader \"Hidden/VFX/Decal\"\n{\n" +
+                "SubShader\n{\nPass\n{\nHLSLPROGRAM\n" +
+                "float4 materialProperties;\n" +
+                "#include \"Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl\"\n" +
+                "#define SHADERPASS SHADERPASS_DBUFFER_PROJECTOR\n" +
+                "ENDHLSL\n}\n}\n}\n";
+
+            RadialVfxShaderPatcher.PatchResult result = RadialVfxShaderPatcher.Patch(decalSource);
+
+            Assert.IsTrue(result.Supported, result.Error);
+            StringAssert.Contains(RadialVfxShaderPatcher.DecalOutputMarker, result.Text);
+            int properties = result.Text.IndexOf("Properties", System.StringComparison.Ordinal);
+            int subShader = result.Text.IndexOf("SubShader", System.StringComparison.Ordinal);
+            Assert.That(properties, Is.GreaterThanOrEqualTo(0));
+            Assert.That(properties, Is.LessThan(subShader));
+            StringAssert.Contains("float4 materialProperties;", result.Text);
         }
 
         [Test]
