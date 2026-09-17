@@ -152,11 +152,8 @@ namespace Omni.Verification
             finally
             {
                 LastRunPath = RenderingRegressionResultRecorder.Save(run);
-                if (File.Exists(LastRunPath))
-                {
-                    RenderingRegressionBrowserEvidence.Publish(
-                        Path.GetFileName(LastRunPath), File.ReadAllBytes(LastRunPath));
-                }
+                RenderingRegressionBrowserEvidence.PublishCompletion(
+                    run.environment.runId, run.results.Count);
                 IsRunning = false;
                 if (quitPlayerOnCompletion && !Application.isEditor)
                 {

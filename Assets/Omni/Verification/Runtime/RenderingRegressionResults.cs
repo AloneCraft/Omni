@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -235,6 +236,10 @@ namespace Omni.Verification
     /// <summary>Run ID、JSON、JUnit互換XML、画像を同じディレクトリへ束ねる recorder です。</summary>
     public static class RenderingRegressionResultRecorder
     {
+        private static readonly Regex s_NonFiniteJsonNumber = new(
+            @"(?<=[:\[,])(?<spacing>\s*)(?:NaN|-?Infinity)(?=\s*[,}\]])",
+            RegexOptions.CultureInvariant);
+
         public static string CreateRunId(DateTime utcNow) =>
             utcNow.ToUniversalTime().ToString("yyyyMMdd-HHmmss-fff") + "Z";
 
@@ -263,7 +268,7 @@ namespace Omni.Verification
             string directory = GetRunDirectory(run.environment.runId);
             Directory.CreateDirectory(directory);
             string path = Path.Combine(directory, "rendering-regression.json");
-            byte[] json = Encoding.UTF8.GetBytes(JsonUtility.ToJson(run, true));
+            byte[] json = Encoding.UTF8.GetBytes(ToStandardJson(run, true));
             File.WriteAllBytes(path, json);
             RenderingRegressionBrowserEvidence.Publish(Path.GetFileName(path), json);
 
@@ -319,7 +324,7 @@ namespace Omni.Verification
                         writer.WriteEndElement();
                     }
                     writer.WriteStartElement("system-out");
-                    writer.WriteString(JsonUtility.ToJson(result, false));
+                    writer.WriteString(ToStandardJson(result, false));
                     writer.WriteEndElement();
                     writer.WriteEndElement();
                 }
@@ -327,6 +332,17 @@ namespace Omni.Verification
                 writer.WriteEndDocument();
             }
             return stream.ToArray();
+        }
+
+        // JsonUtility writes IEEE NaN/Infinity tokens, which are not valid JSON and
+        // make browser evidence impossible to parse. A null value, together with the
+        // corresponding *MeasurementAvailable flag, preserves "Unavailable" without
+        // presenting an unmeasured value as a zero error.
+        private static string ToStandardJson(object value, bool prettyPrint)
+        {
+            string json = JsonUtility.ToJson(value, prettyPrint);
+            return s_NonFiniteJsonNumber.Replace(
+                json, match => match.Groups["spacing"].Value + "null");
         }
 
         private static string SanitizeSegment(string value)

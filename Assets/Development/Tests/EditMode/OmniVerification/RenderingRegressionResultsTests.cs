@@ -164,6 +164,47 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void Save_WritesStandardJsonNullForUnavailableMeasurements()
+        {
+            string runId = "json-unit-" + Guid.NewGuid().ToString("N");
+            string directory = RenderingRegressionResultRecorder.GetRunDirectory(runId);
+            try
+            {
+                var run = new RenderingRegressionRun
+                {
+                    suiteName = "Smoke",
+                    environment = RenderingRegressionEnvironment.Capture(runId),
+                };
+                run.results.Add(new RenderingRegressionResult
+                {
+                    caseId = "DEP-001",
+                    status = RenderingRegressionStatus.Passed,
+                    screenErrorPixels = float.NaN,
+                    motionErrorPixels = float.PositiveInfinity,
+                    normalErrorDegrees = float.NegativeInfinity,
+                    screenMeasurementAvailable = false,
+                    motionMeasurementAvailable = false,
+                    normalMeasurementAvailable = false,
+                });
+
+                string jsonPath = RenderingRegressionResultRecorder.Save(run);
+                string json = File.ReadAllText(jsonPath);
+
+                Assert.That(json, Does.Not.Contain("NaN"));
+                Assert.That(json, Does.Not.Contain("Infinity"));
+                Assert.That(json, Does.Contain("\"screenErrorPixels\": null"));
+                Assert.That(json, Does.Contain("\"screenMeasurementAvailable\": false"));
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, true);
+                }
+            }
+        }
+
+        [Test]
         public void DiagnosticMask_HlslUsesDynamicGlobalsWithoutKeywords()
         {
             string source = File.ReadAllText(

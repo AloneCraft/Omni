@@ -6,6 +6,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using Omni.Converter;
+using Omni.Editor.BatchRendering;
 
 namespace Omni.Verification.Editor
 {
@@ -14,6 +16,16 @@ namespace Omni.Verification.Editor
     {
         private const string StagedScene =
             "Assets/Omni/Verification/Generated/BuildScenes/Omni_RenderingRegression_Autorun.unity";
+        private const string VfxManifest =
+            "Assets/Omni/Verification/Generated/VFX/RadialVfxManifest.json";
+        private static readonly string[] s_VfxAssetPaths =
+        {
+            "Assets/Omni/Verification/Generated/VFX/VFX_Quad.vfx",
+            "Assets/Omni/Verification/Generated/VFX/VFX_Mesh.vfx",
+            "Assets/Omni/Verification/Generated/VFX/VFX_Strip.vfx",
+            "Assets/Omni/Verification/Generated/VFX/VFX_ShaderGraph.vfx",
+            "Assets/Omni/Verification/Generated/VFX/VFX_LitDecal.vfx",
+        };
 
         public static void BuildWindowsD3D12CommandLine() =>
             Debug.Log(BuildWindowsD3D12());
@@ -122,12 +134,48 @@ namespace Omni.Verification.Editor
                     suite, autoRun: true, quitWhenComplete: quitPlayerOnCompletion);
                 EditorUtility.SetDirty(runner);
                 EditorSceneManager.SaveScene(scene);
+                PrepareGeneratedBackends();
             }
             finally
             {
                 EditorSceneManager.CloseScene(scene, true);
             }
             return StagedScene;
+        }
+
+        /// <summary>
+        /// VFX shaderとBRG Material sidecarはBuild Targetを契約に含むため、
+        /// staged Sceneを実際に処理する直前に現在のtarget用へ再生成します。
+        /// </summary>
+        private static void PrepareGeneratedBackends()
+        {
+            if (!RadialVfxBackend.GenerateForAssetPaths(
+                    s_VfxAssetPaths, VfxManifest, out string vfxError))
+            {
+                throw new InvalidOperationException(
+                    "Rendering regression VFX preparation failed: " + vfxError);
+            }
+            RadialVfxSceneState vfxState =
+                RadialVfxBackend.ScanAssetPaths(s_VfxAssetPaths, VfxManifest);
+            if (!vfxState.IsReady || vfxState.RequiredAssets != s_VfxAssetPaths.Length)
+            {
+                throw new InvalidOperationException(
+                    $"Rendering regression VFX preparation incomplete: " +
+                    $"state={vfxState.Backend}, ready={vfxState.ReadyAssets}/" +
+                    $"{vfxState.RequiredAssets}, stale={vfxState.StaleAssets}, " +
+                    $"faulted={vfxState.FaultedAssets}.");
+            }
+
+            // Build target changes can invalidate generated BRG shader objects outside the
+            // staged Scene too. Rebuild the manifest as one target-consistent set first;
+            // then assert that the loaded staged Scene resolves from that set.
+            RadialSceneBrgEditorIntegration.GenerateSidecars();
+            string sidecarResult =
+                RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Rendering regression generated backends ready: " +
+                      $"VFX={vfxState.ReadyAssets}/{vfxState.RequiredAssets}; " +
+                      sidecarResult);
         }
 
         private static void ValidateBuildCanStart()

@@ -130,10 +130,12 @@ try {
             returnByValue: true,
         });
         artifactPayload = JSON.parse(evaluated.result.value ?? '{}');
-        if (artifactPayload['rendering-regression.json']) break;
+        if (artifactPayload['rendering-regression.json'] &&
+            artifactPayload['rendering-regression.complete.json']) break;
     }
-    if (!artifactPayload?.['rendering-regression.json']) {
-        throw new Error('Timed out waiting for rendering-regression.json.');
+    if (!artifactPayload?.['rendering-regression.json'] ||
+        !artifactPayload?.['rendering-regression.complete.json']) {
+        throw new Error('Timed out waiting for completed rendering regression evidence.');
     }
     for (const [name, base64Content] of Object.entries(artifactPayload)) {
         const safeName = path.basename(name).replace(/[^A-Za-z0-9_.-]/g, '_');
@@ -157,6 +159,8 @@ try {
     summary.adapter = adapter.result.value;
     const run = JSON.parse(Buffer.from(
         artifactPayload['rendering-regression.json'], 'base64').toString('utf8'));
+    const completion = JSON.parse(Buffer.from(
+        artifactPayload['rendering-regression.complete.json'], 'base64').toString('utf8'));
     const statuses = Object.create(null);
     for (const result of run.results ?? []) {
         const name = String(result.status);
@@ -165,6 +169,9 @@ try {
     summary.resultCounts = statuses;
     summary.unityEnvironment = run.environment;
     summary.completed = summary.adapter?.available === true &&
+        completion?.completed === true &&
+        completion?.runId === run.environment?.runId &&
+        completion?.resultCount === (run.results?.length ?? 0) &&
         run.environment?.webGpuVerified === true &&
         (run.results?.length ?? 0) > 0 &&
         run.results.every(result => result.status === 1 || result.status === 'Passed' ||
