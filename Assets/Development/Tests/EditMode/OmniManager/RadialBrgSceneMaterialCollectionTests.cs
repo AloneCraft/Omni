@@ -223,6 +223,49 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result, Is.Empty);
         }
 
+        /// <summary>
+        /// Verificationが所有する比較用Materialは製品用Scene BRG sidecarへ取り込みません。
+        /// </summary>
+        [Test]
+        public void NormalizeMaterialSources_ExcludesExternallyOwnedVerificationMaterial()
+        {
+            const string sourcePath =
+                "Assets/Omni/Verification/Functions/Shaders/Materials/01_BakedLit_Source.mat";
+            Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
+            Assert.That(source, Is.Not.Null, sourcePath);
+            Assert.That(
+                RadialMaterialConverter.IsExternallyOwnedAsset(sourcePath),
+                Is.True,
+                "Verification ownership must be registered before Scene BRG reconciliation.");
+
+            Assert.That(
+                RadialSceneBrgEditorIntegration.TryNormalizeMaterialSourcesForTests(
+                    new HashSet<Material> { source },
+                    manifest: null,
+                    out HashSet<Material> normalized,
+                    out string reason),
+                Is.True,
+                reason);
+            Assert.That(normalized, Is.Empty);
+        }
+
+        /// <summary>
+        /// 実際のBakedLit比較Sceneを加算ロードしても、自動sidecar準備が失敗しないことを確認します。
+        /// </summary>
+        [Test]
+        public void PrepareLoadedSceneSidecars_BakedLitVerificationScene_Succeeds()
+        {
+            const string scenePath =
+                "Assets/Omni/Verification/Functions/Shaders/Modules/01_BakedLit.unity";
+            Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+            m_Scenes.Add(scene);
+
+            string result =
+                RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
+
+            Assert.That(result, Does.StartWith("Loaded Scene BRG sidecars ready:"));
+        }
+
         /// <summary>ロードScene向け差分更新は他Sceneの既存entryを保持します。</summary>
         [Test]
         public void MergeIncrementalEntries_PreservesUnrelatedAndReplacesRequiredSource()

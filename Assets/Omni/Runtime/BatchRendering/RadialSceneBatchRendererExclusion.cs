@@ -11,16 +11,41 @@ namespace Omni.BatchRendering
     [DisallowMultipleComponent]
     public sealed class RadialSceneBatchRendererExclusion : MonoBehaviour
     {
+        private static System.Func<Material, bool> s_ExternalMaterialOwnership;
+
         [System.NonSerialized]
         private bool m_DiagnosticLogged;
 
-        /// <summary>有効なマーカーが同じGameObjectのRendererを除外するかを返します。</summary>
+        /// <summary>
+        /// 検証などが所有するMaterialを製品用Scene BRGから除外する判定を登録します。
+        /// Editor側の所有権判定をRuntime assemblyへ逆向き参照せず渡す境界です。
+        /// </summary>
+        public static void RegisterExternalMaterialOwnership(
+            System.Func<Material, bool> ownership)
+        {
+            s_ExternalMaterialOwnership = ownership;
+        }
+
+        /// <summary>有効なマーカーまたは外部所有Materialを持つRendererを除外します。</summary>
         /// <param name="renderer">Scene BRGの自動収集候補。nullは除外対象外です。</param>
         internal static bool IsExcluded(MeshRenderer renderer)
         {
             if (renderer == null)
             {
                 return false;
+            }
+
+            if (s_ExternalMaterialOwnership != null)
+            {
+                Material[] materials = renderer.sharedMaterials;
+                for (int index = 0; materials != null && index < materials.Length; index++)
+                {
+                    Material material = materials[index];
+                    if (material != null && s_ExternalMaterialOwnership(material))
+                    {
+                        return true;
+                    }
+                }
             }
 
             // 通常の地形にはマーカーがありません。存在確認専用APIで、

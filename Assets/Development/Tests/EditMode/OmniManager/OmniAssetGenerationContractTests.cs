@@ -26,6 +26,10 @@ namespace Omni.Editor.Manager.Tests
             "Assets/OmniUserData/Generated/Project/Scenes/LogicalOriginalTransform/Y軸回転Cube.mat";
         private const string ExpectedGeneratedMaterialGuid =
             "e00c792c587b76e448aa30fadcaa9149";
+        private const string BakedLitVerificationMaterialPath =
+            "Assets/Omni/Verification/Functions/Shaders/Materials/01_BakedLit_Source.mat";
+        private const string BakedLitPreparationTempPath =
+            "Assets/Development/Tests/EditMode/OmniManager/BakedLitPreparation.Temp.mat";
 
         /// <summary>
         /// Timeline に保存される PlayableAsset は同名の MonoScript を持ち、
@@ -116,6 +120,75 @@ namespace Omni.Editor.Manager.Tests
                 AssetDatabase.LoadAssetAtPath<Material>(LegacyGeneratedMaterialPath),
                 Is.Null,
                 "同じsource identityの旧生成物を残してはいけません。");
+        }
+
+        /// <summary>
+        /// 標準URP Materialのsidecar生成では、事前解析で解決した同梱Shaderをそのまま使います。
+        /// 旧ユーザー生成パスで再解決すると元Shaderのコピーが残り、Scene BRGの自動準備が失敗します。
+        /// </summary>
+        [Test]
+        public void StandardUrpMaterialPreparation_UsesShippedCatalogShader()
+        {
+            Material verificationSource = AssetDatabase.LoadAssetAtPath<Material>(
+                BakedLitVerificationMaterialPath);
+            Assert.That(verificationSource, Is.Not.Null, BakedLitVerificationMaterialPath);
+            Assert.That(verificationSource.shader, Is.Not.Null, BakedLitVerificationMaterialPath);
+
+            string manifestFullPath = Path.GetFullPath(
+                OmniGeneratedAssetPaths.GuidManifestPath);
+            string originalManifest = File.ReadAllText(manifestFullPath);
+            string generatedPath = null;
+            try
+            {
+                var source = new Material(verificationSource)
+                {
+                    name = "BakedLit Preparation Temp",
+                };
+                AssetDatabase.CreateAsset(source, BakedLitPreparationTempPath);
+
+                Assert.That(
+                    OmniShaderCatalogResolver.TryResolve(
+                        source.shader, out Shader expectedShader, out string catalogReason),
+                    Is.True,
+                    catalogReason);
+
+                generatedPath = RadialMaterialConverter.GetOmniMaterialOutputPath(source);
+                Assert.That(
+                    RadialMaterialPreparationService.TryEnsure(
+                        source,
+                        regenerateShader: false,
+                        out Material generated,
+                        out _,
+                        out string preparationReason),
+                    Is.True,
+                    preparationReason);
+
+                Assert.That(generated, Is.Not.Null);
+                Assert.That(generated.shader, Is.SameAs(expectedShader));
+                Assert.That(generated.shader.isSupported, Is.True);
+                Assert.That(
+                    generated.HasProperty("_RadialGlobal_UseRadialTransform"),
+                    Is.True);
+                Assert.That(AssetDatabase.GetAssetPath(generated), Is.EqualTo(generatedPath));
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(generatedPath))
+                {
+                    AssetDatabase.DeleteAsset(generatedPath);
+                }
+
+                AssetDatabase.DeleteAsset(BakedLitPreparationTempPath);
+                OmniGuidManifest.RemoveEntriesForSourcePathPrefix(BakedLitPreparationTempPath);
+                OmniGuidManifest.SaveIfDirty();
+                File.WriteAllText(
+                    manifestFullPath,
+                    originalManifest,
+                    new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                AssetDatabase.ImportAsset(
+                    OmniGeneratedAssetPaths.GuidManifestPath,
+                    ImportAssetOptions.ForceUpdate);
+            }
         }
 
         /// <summary>

@@ -1183,11 +1183,35 @@ namespace Omni.Editor.BatchRendering
                     return false;
                 }
 
+                string authoringPath = AssetDatabase.GetAssetPath(authoring);
+                if (RadialMaterialConverter.IsExternallyOwnedAsset(authoringPath) ||
+                    IsUnityBuiltinMaterialPath(authoringPath))
+                {
+                    continue;
+                }
+
                 normalized.Add(authoring);
             }
 
             return true;
         }
+
+        private static bool IsUnityBuiltinMaterialPath(string assetPath)
+        {
+            return !string.IsNullOrEmpty(assetPath) &&
+                (assetPath.StartsWith("Library/", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(
+                     assetPath,
+                     "Resources/unity_builtin_extra",
+                     StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal static bool TryNormalizeMaterialSourcesForTests(
+            HashSet<Material> collected,
+            RadialBrgMaterialManifest manifest,
+            out HashSet<Material> normalized,
+            out string reason) =>
+            TryNormalizeMaterialSources(collected, manifest, out normalized, out reason);
 
         private static bool TryResolveAuthoringSource(
             Material material,

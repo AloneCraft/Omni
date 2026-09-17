@@ -1,4 +1,5 @@
 using System;
+using Omni.BatchRendering;
 using Omni.Converter;
 using UnityEditor;
 
@@ -25,6 +26,8 @@ namespace Omni.Verification.Editor
         internal static void Register()
         {
             RadialMaterialConverter.RegisterExternalAssetOwnership(IsVerificationAsset);
+            RadialSceneBatchRendererExclusion.RegisterExternalMaterialOwnership(
+                IsVerificationMaterial);
             RadialVfxBackend.RegisterManifestPathResolver(ResolveVfxManifest);
         }
 
@@ -47,6 +50,12 @@ namespace Omni.Verification.Editor
         {
             return !string.IsNullOrEmpty(assetPath) &&
                 assetPath.StartsWith(VerificationPrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsVerificationMaterial(UnityEngine.Material material)
+        {
+            return material != null &&
+                IsVerificationAsset(AssetDatabase.GetAssetPath(material));
         }
 
         private static string ResolveVfxManifest(string assetPath)

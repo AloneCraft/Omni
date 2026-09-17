@@ -14,9 +14,8 @@ namespace Omni.Converter
     /// シーン内のマテリアル・シェーダーを走査し、Radial対応版へ一括変換する Editor ツールです。
     /// <para>
     /// 変換後アセットは <c>Assets/OmniUserData/Generated/</c> 配下に集約されます。
-    /// シェーダーが URP 標準 Lit 等の手書きシェーダーの場合は
-    /// <c>Omni/RadialGlobalLit</c> へ差し替えます。
-    /// ShaderGraph の場合は <c>.shadergraph</c> を複製し、
+    /// 標準URP Shaderは同梱カタログの検証済みShaderへ差し替えます。
+    /// ユーザーShaderGraphは <c>.shadergraph</c> を複製し、
     /// <c>_RadialGlobal_*</c> プロパティを注入します。
     /// </para>
     /// </summary>
@@ -93,6 +92,17 @@ namespace Omni.Converter
         /// <param name="material">元マテリアル。</param>
         /// <returns>複製したマテリアル。失敗時、または <c>Assets/Omni/</c> 配下の場合は null。</returns>
         public static Material ConvertMaterial(Material material)
+        {
+            if (material == null) return null;
+
+            return ConvertMaterial(material, ResolveRadialShader(material.shader));
+        }
+
+        /// <summary>
+        /// 事前解析で確定したRadial Shaderを使ってMaterialを複製します。
+        /// Shader解決とMaterial生成の間で別の経路へ解決し直さないための共通境界です。
+        /// </summary>
+        internal static Material ConvertMaterial(Material material, Shader targetShader)
         {
             if (material == null) return null;
 
@@ -183,7 +193,6 @@ namespace Omni.Converter
                 radialMat = AssetDatabase.LoadAssetAtPath<Material>(dstPath) ?? radialMat;
             }
 
-            Shader targetShader = ResolveRadialShader(material.shader);
             if (targetShader != null && !radialMat.isVariant)
             {
                 radialMat.shader = targetShader;
@@ -294,19 +303,27 @@ namespace Omni.Converter
         /// <summary>
         /// マテリアルのシェーダーに対応する Radial 版シェーダーを解決します。
         /// <para>
-        /// 解決は<b>元アセットパス由来の一意な出力先</b>（<see cref="GetOmniOutputPath"/>）のみで行います。
+        /// 標準URP Shaderは同梱カタログの実参照から解決し、それ以外は
+        /// <b>元アセットパス由来の一意な出力先</b>（<see cref="GetOmniOutputPath"/>）から解決します。
         /// <c>Shader.Find(名前)</c> は生成物どうしの名前衝突（例: <c>Lit</c> と <c>Particles/Lit</c> が
         /// どちらも内部名 <c>Lit</c> になり <c>Omni/Radial/Lit</c> を取り合う）に弱いため使いません。
         /// </para>
         /// <para>
         /// URP 標準 Lit 系を <c>RadialGlobalLit.shader</c> のコピーへ差し替える特別扱いは廃止しました。
         /// あれは SimpleLit / BakedLit / ComplexLit を一律 Lit の見た目へ潰してしまうためです。
-        /// 現在は全シェーダーが「原文を複製して頂点フックだけ注入する」共通経路を通ります。
+        /// 標準URP Shaderは事前生成した同梱版を使い、ユーザーShaderだけが
+        /// 「原文を複製して頂点フックだけ注入する」生成経路を通ります。
         /// </para>
         /// </summary>
         private static Shader ResolveRadialShader(Shader srcShader)
         {
             if (srcShader == null) return null;
+
+            if (OmniShaderCatalogResolver.TryResolve(
+                    srcShader, out Shader catalogShader, out _))
+            {
+                return catalogShader;
+            }
 
             string srcPath = AssetDatabase.GetAssetPath(srcShader);
             if (string.IsNullOrEmpty(srcPath)) return null;
@@ -335,7 +352,16 @@ namespace Omni.Converter
             return null;
         }
         /// <summary>
-        /// <c>Assets/OmniUserData/Generated/</c> 配下のパスは変換対象外です（自分自身の出力先のため）。
+        /// 検証・サンプルなど、製品の自動生成物へ取り込まない外部所有assetかを返します。
+        /// </summary>
+        public static bool IsExternallyOwnedAsset(string assetPath)
+        {
+            return !string.IsNullOrEmpty(assetPath) &&
+                (s_ExternalAssetOwnership?.Invoke(assetPath) ?? false);
+        }
+
+        /// <summary>
+        /// <c>Assets/OmniUserData/Generated/</c> 配下と外部所有assetは変換対象外です。
         /// </summary>
         public static bool ShouldSkip(string assetPath)
         {
@@ -344,7 +370,7 @@ namespace Omni.Converter
                 return false;
             }
 
-            return (s_ExternalAssetOwnership?.Invoke(assetPath) ?? false) ||
+            return IsExternallyOwnedAsset(assetPath) ||
                 assetPath.StartsWith(
                     OmniOutputRoot + "/Generated/", StringComparison.OrdinalIgnoreCase) ||
                 assetPath.StartsWith(

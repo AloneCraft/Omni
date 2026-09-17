@@ -98,7 +98,7 @@ namespace Omni.Converter
             }
             changed|=shaderChanged;
 
-            generated = RadialMaterialConverter.ConvertMaterial(source);
+            generated = RadialMaterialConverter.ConvertMaterial(source, radialShader);
             if (generated == null || generated.shader == null ||
                 !generated.shader.isSupported ||
                 (!generated.HasProperty(RadialContractProperty) &&
