@@ -19,7 +19,7 @@ namespace Omni.Editor.BatchRendering
     {
         private const string DotsInstancingKeyword = "DOTS_INSTANCING_ON";
         private const string SidecarGeneratorSchema = "radial-base-v5-expected-shader";
-        private const string GeneratedRoot = "Assets/OmniUserData/Generated/BRG";
+        private const string GeneratedRoot = OmniGeneratedAssetPaths.GeneratedRoot + "/BRG";
         private const string MaterialsRoot = GeneratedRoot + "/Materials";
         private const string ShadersRoot = GeneratedRoot + "/Shaders";
         private const string EditorRoot = GeneratedRoot + "/Editor";
@@ -107,7 +107,7 @@ namespace Omni.Editor.BatchRendering
                    RadialMaterialPreparationState.Begin())
             {
                 RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
-            EnsureFolder("Assets/OmniUserData/Generated", "BRG");
+            EnsureFolder(OmniGeneratedAssetPaths.GeneratedRoot, "BRG");
             EnsureFolder(GeneratedRoot, "Materials");
             EnsureFolder(GeneratedRoot, "Shaders");
             EnsureFolder(GeneratedRoot, "Editor");
@@ -876,7 +876,7 @@ namespace Omni.Editor.BatchRendering
                     }
                 }
 
-                EnsureFolder("Assets/OmniUserData/Generated", "BRG");
+                EnsureFolder(OmniGeneratedAssetPaths.GeneratedRoot, "BRG");
                 EnsureFolder(GeneratedRoot, "Materials");
                 EnsureFolder(GeneratedRoot, "Shaders");
                 EnsureFolder(GeneratedRoot, "Editor");

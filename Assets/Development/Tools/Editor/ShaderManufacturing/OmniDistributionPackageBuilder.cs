@@ -19,9 +19,9 @@ namespace Omni.Editor.Manager
             "Assets/Omni/Demo",
             "Assets/Omni/Documentation",
             "Assets/Omni/Editor",
-            "Assets/Omni/Generated/Resources",
-            "Assets/Omni/Generated/StandardUrp",
-            "Assets/Omni/Generated/VFX",
+            "Assets/Omni/Radial/Resources",
+            "Assets/Omni/Radial/StandardUrp",
+            "Assets/Omni/Radial/VFX",
             "Assets/Omni/Localization",
             "Assets/Omni/Resources",
             "Assets/Omni/Runtime",
@@ -110,7 +110,7 @@ namespace Omni.Editor.Manager
         {
             string[] denied=
             {
-                "Assets/Development/","Assets/OmniUserData/",
+                "Assets/Development/","Assets/Radial/",
                 "Library/","Logs/","Temp/",
             };
             for(int index=0;index<paths.Length;index++)

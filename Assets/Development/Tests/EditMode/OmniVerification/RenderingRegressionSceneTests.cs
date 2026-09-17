@@ -278,7 +278,7 @@ namespace Omni.Verification.Tests
             Assert.That(verification, Does.Contain("\"schemaVersion\": 6"));
             Assert.That(verification, Does.Contain("Assets/Omni/Verification/Generated/VFX/VFX_Quad.vfx"));
 
-            const string productManifest = "Assets/Omni/Generated/VFX/RadialVfxManifest.json";
+            const string productManifest = "Assets/Omni/Radial/VFX/RadialVfxManifest.json";
             if (System.IO.File.Exists(productManifest))
             {
                 Assert.That(System.IO.File.ReadAllText(productManifest),

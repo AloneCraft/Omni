@@ -1,0 +1,307 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c07b9e16c7363574f8cf1460d701bf02, type: 3}
+  m_Name: OmniShaderCatalog
+  m_EditorClassIdentifier: Radial.Runtime::Omni.OmniShaderCatalog
+  m_ProductVersion: 0.1.0
+  m_UnityVersion: 6000.6.0f1
+  m_UrpVersion: 17.6.0
+  m_Entries:
+  - m_SourceShader: {fileID: 4800000, guid: 0ca6dca7396eb48e5849247ffd444914, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: b4b98d6453cc9544aac68600c98f4b93, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/BakedLit.shader
+    m_SourceGuid: 0ca6dca7396eb48e5849247ffd444914
+    m_SourceLocalId: 4800000
+    m_InputHash: f9a2af20acb05d15c7754915c76dd2404e5afb2c7d62c05c5f0ae1d074cd0a49
+    m_OutputHash: 66ecb0c0126009f4c37242619e9a460ac4bf27bdcbd416e1e835c4db37dbc99e
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthNormalsOnly
+    - MotionVectors
+    - XRMotionVectors
+    - ScenePickingPass
+    - SceneSelectionPass
+    - Meta
+  - m_SourceShader: {fileID: 4800000, guid: ee7e4c9a5f6364b688a332c67fc32cca, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 04b64f87dfe92a340aee6e07d5bd1652, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/ComplexLit.shader
+    m_SourceGuid: ee7e4c9a5f6364b688a332c67fc32cca
+    m_SourceLocalId: 4800000
+    m_InputHash: de76b73e553462ecdecb370fdb12f2eb7ab53e3bbcf8484982ad8d90021c364b
+    m_OutputHash: ffc4e58581d658f0bea5424098d5b53bcb82934642b23e8416a03b278fe37a2f
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormalsOnly
+    - ShadowCaster
+    - MotionVectors
+    - XRMotionVectors
+    - ScenePickingPass
+    - SceneSelectionPass
+    - Meta
+  - m_SourceShader: {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: de63d0f55e2a4524f8b16cfb10945afa, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader
+    m_SourceGuid: 933532a4fcc9baf4fa0491de14d08ed7
+    m_SourceLocalId: 4800000
+    m_InputHash: f152cfafddb8478a9410e4ad635f4d4c015c26565d88ca6785a2a8eee3de26b8
+    m_OutputHash: a896397edfab311ac0fceeeecd9ba6cd11d220beb71abd5d0555b70c493f8285
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormals
+    - ShadowCaster
+    - MotionVectors
+    - XRMotionVectors
+    - ScenePickingPass
+    - SceneSelectionPass
+    - Meta
+  - m_SourceShader: {fileID: 4800000, guid: 0f4122b9a743b744abe2fb6a0a88868b, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 24e28458879fe4e4f8c112f6e9fa4915, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7.shader
+    m_SourceGuid: 0f4122b9a743b744abe2fb6a0a88868b
+    m_SourceLocalId: 4800000
+    m_InputHash: 1604e086f5c0b2b12a9ca4958fd1e97aa7d928999e3a89f2d2002862737cf364
+    m_OutputHash: 6c02904d3925c99e649f42198314c0287bb432bc40507f01a9c14515fae13885
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormals
+    - ShadowCaster
+    - SceneSelectionPass
+  - m_SourceShader: {fileID: 4800000, guid: 5ec81c81908db34429b4f6ddecadd3bd, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 29b5c6641477ec44bb08e60d25949fc7, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard.shader
+    m_SourceGuid: 5ec81c81908db34429b4f6ddecadd3bd
+    m_SourceLocalId: 4800000
+    m_InputHash: a29f37989e949774ec4be8116e2a571ac84297716e468d5e3b54b17435838026
+    m_OutputHash: 055bb8c34ca73fa9bff847c706c9203371e9f872f117afb60abeaf2d9c7f7e09
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormals
+    - ShadowCaster
+    - ScenePickingPass
+    - SceneSelectionPass
+  - m_SourceShader: {fileID: 4800000, guid: 99134b1f0c27d54469a840832a28fadf, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 26eb2ab883682424ea46328bf99e59fa, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader
+    m_SourceGuid: 99134b1f0c27d54469a840832a28fadf
+    m_SourceLocalId: 4800000
+    m_InputHash: 4ddffd9e4675e2c24e46a281784db6d29b3a0cea865b37c093542e640df18897
+    m_OutputHash: 885d0a77f5d82ed9bb56b2d25fc8c17bec8fd15801d4893f17f3345850ff5b68
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormals
+    - ShadowCaster
+    - SceneSelectionPass
+  - m_SourceShader: {fileID: 4800000, guid: b7839dad95683814aa64166edc107ae2, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 18623f5837f63e34a95467c11839c945, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLit.shader
+    m_SourceGuid: b7839dad95683814aa64166edc107ae2
+    m_SourceLocalId: 4800000
+    m_InputHash: 8866ecd419a87a9b8561ddac39732f70311e0669af39ad8312410e804ceca354
+    m_OutputHash: 5172126de33db45aa52aad862ea5ef361ab97e2a0ec2baff39bd2146d5a370f8
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormals
+    - ShadowCaster
+    - ScenePickingPass
+    - SceneSelectionPass
+  - m_SourceShader: {fileID: 4800000, guid: 8516d7a69675844a7a0b7095af7c46af, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: f5c5a7ca76171504bb560d22d72ba402, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLit.shader
+    m_SourceGuid: 8516d7a69675844a7a0b7095af7c46af
+    m_SourceLocalId: 4800000
+    m_InputHash: 57fb1bad8a179fad911f0845d5afc59c98282e24b6091a8228edd7b5d651e9b0
+    m_OutputHash: 5bb03f8690403a082be7541d03feade6924fefcdc44822815cf2d586893c7161
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormals
+    - ShadowCaster
+    - ScenePickingPass
+    - SceneSelectionPass
+  - m_SourceShader: {fileID: 4800000, guid: 0406db5a14f94604a8c57ccfbc9f3b46, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 50970b9335a914f4dad6ac5c2dfc1e98, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlit.shader
+    m_SourceGuid: 0406db5a14f94604a8c57ccfbc9f3b46
+    m_SourceLocalId: 4800000
+    m_InputHash: 17cc5ce219c2f397e16a4624973eb3720b8e98a4bff6ffbfde0e24bed247dd79
+    m_OutputHash: 6ff0bd2adc91ef539bd4e43579252575e03b2e96f3313a741e3ea5e0f3320c85
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormalsOnly
+    - ShadowCaster
+    - ScenePickingPass
+    - SceneSelectionPass
+  - m_SourceShader: {fileID: 4800000, guid: 8d2bb70cbf9db8d4da26e15b26e74248, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 535cbb8e397db0d4e856b2643f8a6cd5, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/SimpleLit.shader
+    m_SourceGuid: 8d2bb70cbf9db8d4da26e15b26e74248
+    m_SourceLocalId: 4800000
+    m_InputHash: fabc499b315984be30775800fc88ce9c92794469083d80693c9947d61f021a1d
+    m_OutputHash: 98f71423099e53db9def189b7975e8cb5559fe40773a7ef9ec1c44dde185224a
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormals
+    - ShadowCaster
+    - MotionVectors
+    - XRMotionVectors
+    - ScenePickingPass
+    - SceneSelectionPass
+    - Meta
+  - m_SourceShader: {fileID: 4800000, guid: 60e10855641b4d84da68ec72e6f6eeb8, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 57ad508e24519ba4aab201afd44383b9, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion.shader
+    m_SourceGuid: 60e10855641b4d84da68ec72e6f6eeb8
+    m_SourceLocalId: 4800000
+    m_InputHash: cd2c618b4f7ba45dee68b433690a486f50e7b13d2f2ffb4f046d0d57631e5516
+    m_OutputHash: 3442a57b979d4b37f8a266932ff3c2a0d794940d40acfb2c52882fef610717c8
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - ScenePickingPass
+    - SceneSelectionPass
+  - m_SourceShader: {fileID: 4800000, guid: e8b802ac01d87144b91f12f40c1f2659, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: ca48c4e57f23198408753c5d838739b8, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe.shader
+    m_SourceGuid: e8b802ac01d87144b91f12f40c1f2659
+    m_SourceLocalId: 4800000
+    m_InputHash: f5b6943088b0fb1e90509768acda322b4dc7fc3d13319ff439db1a7601e38e8d
+    m_OutputHash: c073bf7122df1f4bb9b5983414c7e79aeba5f6e83ff91478a82bc2e748714c79
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - ScenePickingPass
+    - SceneSelectionPass
+  - m_SourceShader: {fileID: 4800000, guid: 69c1f799e772cb6438f56c23efccb782, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: b97e265aadb040c43ad7157eba48b857, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader
+    m_SourceGuid: 69c1f799e772cb6438f56c23efccb782
+    m_SourceLocalId: 4800000
+    m_InputHash: dcf82197592086c45d5b797dec16205864d1fb181a6d49a9fe7abe2894539ed3
+    m_OutputHash: 6517644683167aa5f00468b264dbbd577ac1f785d1db05f18c4103669217e4bd
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormals
+    - ShadowCaster
+    - ScenePickingPass
+    - SceneSelectionPass
+    - Meta
+  - m_SourceShader: {fileID: 4800000, guid: 0a7e590f3cf1d4ee8a8fab5b6eff09ef, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 4d1d9204add39dd4788a9e158cb15593, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd.shader
+    m_SourceGuid: 0a7e590f3cf1d4ee8a8fab5b6eff09ef
+    m_SourceLocalId: 4800000
+    m_InputHash: 2322c4888099ae3ac4ea3ab6e73ea75dffcf4aa9301453fa20cc74a54d8421ec
+    m_OutputHash: 8cc5eb7d95e9c0a9f097b938c81b8f99c17cc769f3034adfaf8a36e138b6eb9a
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - ScenePickingPass
+    - SceneSelectionPass
+  - m_SourceShader: {fileID: 4800000, guid: 21322c8b137c66e49b86085d3c8161f6, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 60b13992b7cf4564aa33cdbd3d082cbf, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase.shader
+    m_SourceGuid: 21322c8b137c66e49b86085d3c8161f6
+    m_SourceLocalId: 4800000
+    m_InputHash: e49ee69e700cc4686e84a9473d0b73bbf2eccf06f37edc1836e15faba6ad68a1
+    m_OutputHash: 4ccae0d45e70f3b8fc531990d71550566666e573345a5188ad8f31f241ca6676
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormals
+    - ShadowCaster
+    - ScenePickingPass
+    - SceneSelectionPass
+    - Meta
+  - m_SourceShader: {fileID: 4800000, guid: 8fbe92a9edfe6074e841d6dd1509bc59, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 695d27465f5062c4aad273e4d4f57b04, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen.shader
+    m_SourceGuid: 8fbe92a9edfe6074e841d6dd1509bc59
+    m_SourceLocalId: 4800000
+    m_InputHash: 7ecc9b0bb21aaf75108944c63934c31421bef42d104ff6cfaf34931cacb9ec2e
+    m_OutputHash: 6042dbf29a91fb1bf24a89bb4470dc13fbe99cced8de81c49b26a8cdaa150bb1
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - ScenePickingPass
+    - SceneSelectionPass
+  - m_SourceShader: {fileID: 4800000, guid: 650dd9526735d5b46b79224bc6e94025, type: 3}
+    m_OmniShader: {fileID: 4800000, guid: 78b989ac6ab9e6e40bcc5e0362695a9f, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Unlit.shader
+    m_SourceGuid: 650dd9526735d5b46b79224bc6e94025
+    m_SourceLocalId: 4800000
+    m_InputHash: a99a03051493088803e18cdb1b9a9026d0a9735a7f4675e79b7fc64c61d79291
+    m_OutputHash: a494ed55fca143486816173aeea5ca3c66be093c798d530912b46fe2c32b3cd3
+    m_GeneratorVersion: standard-urp-catalog-v1
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DepthOnly
+    - DepthNormalsOnly
+    - MotionVectors
+    - XRMotionVectors
+    - ScenePickingPass
+    - SceneSelectionPass
+    - Meta

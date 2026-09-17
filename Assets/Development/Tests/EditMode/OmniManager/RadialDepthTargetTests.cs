@@ -35,7 +35,7 @@ namespace Omni.Editor.Manager.Tests
             foreach(var program in pass.Programs)
             {
                 string body=patched.Text.Substring(program.Body.Start,program.Body.End-program.Body.Start);
-                if(!body.Contains("Assets/Omni/Generated/StandardUrp/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/")) continue;
+                if(!body.Contains("Assets/Omni/Radial/StandardUrp/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/")) continue;
                 var scan=HlslDirectiveScanner.Scan(patched.Text,program.Body.Start,program.Body.End,null,Array.Empty<string>());
                 Assert.That(scan.Targets.Count,Is.GreaterThan(0));
                 Assert.That(scan.Targets.All(t=>t.Version>=4.5f),Is.True,body);

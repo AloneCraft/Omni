@@ -170,7 +170,7 @@ namespace Omni.Editor.Manager.Hlsl
         /// <summary>
         /// 生成先の論理パスを、元の論理パスから決定的に導出します。同じ入力からは常に
         /// 同じ出力パスになります（<c>Packages/</c> と <c>Assets/</c> の両方を、元の
-        /// プレフィックスごと <c>Assets/OmniUserData/Generated/Hlsl/</c> 配下へ鏡映するため、
+        /// プレフィックスごと <c>Assets/Radial/Hlsl/</c> 配下へ鏡映するため、
         /// 異なる由来のファイル同士が衝突することもありません）。
         /// </summary>
         internal static string DestinationPathFor(string logicalPath) =>

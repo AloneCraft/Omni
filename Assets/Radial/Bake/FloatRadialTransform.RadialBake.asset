@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36d48e5df38732f4bbbd6f6b6ec15948, type: 3}
+  m_Name: FloatRadialTransform.RadialBake
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Bake.RadialBakeData
+  m_SceneGuid: d4187b29a2ff0b444a0ededbd9163805
+  m_BakedSettings:
+    m_Mode: 2
+    m_RadialScale: 6.931471824645996
+    m_LinearRadius: 10
+    m_NearClip: 0.009999999776482582
+    m_ViewScale: 1
+  m_CameraRegion:
+    m_Center: {x: 0, y: 0, z: 5}
+    m_Extent: {x: 0.5, y: 0.5, z: 0.5}
+  m_SceneContentHash: 8ad405ec8af6a68afe8e71664afe923e
+  m_Entries:
+  - CenterWS: {x: 0, y: 0, z: 5}
+    Radius: 0.8660254
+    MinDistanceFromRegion: 0
+    MaxDistanceFromRegion: 1.7320508
+    Tier: 0
+    IsStatic: 0
+    BoxProjectionError: 0
+    FarFieldGroup: -1
+  m_Groups: []

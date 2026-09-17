@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Omni.Editor.Manager
 {
     /// <summary>
-    /// <c>Assets/OmniUserData/Generated/</c> 配下の生成シェーダーを走査し、コンパイルエラーを検出します。
+    /// <c>Assets/Radial/</c> 配下の生成シェーダーを走査し、コンパイルエラーを検出します。
     /// <para>
     /// 生成物が壊れたときの最も分かりやすい症状は「マテリアルがマゼンタになる」ことですが、
     /// 変換対象が SRP パッケージ全体（URP だけで 20 シェーダー）に広がると、

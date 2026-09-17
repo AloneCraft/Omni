@@ -100,7 +100,7 @@ namespace Omni.Editor.Manager
             string srcPath = AssetDatabase.GetAssetPath(source);
             if (string.IsNullOrEmpty(srcPath)) return false;
 
-            // source が既に生成済みパス（Assets/OmniUserData/Generated/**）を指している場合、
+            // source が既に生成済みパス（Assets/Radial/**）を指している場合、
             // source 自身が Omni 版です。ここで GetOmniOutputPath をさらに掛けると
             // パスが二重化し、常に存在しないアセットを探すことになります
             // （OmniSceneScanner.CollectSummary で実際に踏んだのと同じバグ）。

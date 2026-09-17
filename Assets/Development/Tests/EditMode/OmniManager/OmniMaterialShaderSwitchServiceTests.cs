@@ -8,7 +8,7 @@ namespace Omni.Editor.Manager.Tests
 {
     public sealed class OmniMaterialShaderSwitchServiceTests
     {
-        private const string TestRoot="Assets/OmniUserData/Tests/MaterialShaderSwitch";
+        private const string TestRoot="Assets/Radial/Tests/MaterialShaderSwitch";
         private OmniShaderCatalog m_Catalog;
         private OmniMaterialShaderMappingStore m_Store;
         private Shader m_Source;

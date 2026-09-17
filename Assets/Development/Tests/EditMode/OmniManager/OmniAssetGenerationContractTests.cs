@@ -23,13 +23,37 @@ namespace Omni.Editor.Manager.Tests
         private const string MovedMaterialPath =
             "Assets/Development/Tests/Functions/Logical/OriginalTransform/Y軸回転Cube.mat";
         private const string LegacyGeneratedMaterialPath =
-            "Assets/OmniUserData/Generated/Project/Scenes/LogicalOriginalTransform/Y軸回転Cube.mat";
+            "Assets/Radial/Project/Scenes/LogicalOriginalTransform/Y軸回転Cube.mat";
         private const string ExpectedGeneratedMaterialGuid =
             "e00c792c587b76e448aa30fadcaa9149";
         private const string BakedLitVerificationMaterialPath =
             "Assets/Omni/Verification/Functions/Shaders/Materials/01_BakedLit_Source.mat";
         private const string BakedLitPreparationTempPath =
             "Assets/Development/Tests/EditMode/OmniManager/BakedLitPreparation.Temp.mat";
+
+        /// <summary>
+        /// 製品同梱成果物と購入者プロジェクトの生成物が、同名のRadialルートへ
+        /// それぞれ分離されることを保証します。
+        /// </summary>
+        [Test]
+        public void RadialOutputRoots_SeparateProductAndUserAssets()
+        {
+            Assert.That(
+                OmniGeneratedAssetPaths.ProductRadialRoot,
+                Is.EqualTo("Assets/Omni/Radial"));
+            Assert.That(
+                OmniGeneratedAssetPaths.ProductStandardShaderRoot,
+                Is.EqualTo("Assets/Omni/Radial/StandardUrp"));
+            Assert.That(
+                OmniGeneratedAssetPaths.ProductShaderCatalogPath,
+                Is.EqualTo("Assets/Omni/Radial/Resources/OmniShaderCatalog.asset"));
+            Assert.That(
+                OmniGeneratedAssetPaths.GeneratedRoot,
+                Is.EqualTo("Assets/Radial"));
+            Assert.That(
+                OmniGeneratedAssetPaths.MaterialMappingPath,
+                Is.EqualTo("Assets/Radial/Mappings/MaterialShaderMappings.asset"));
+        }
 
         /// <summary>
         /// Timeline に保存される PlayableAsset は同名の MonoScript を持ち、

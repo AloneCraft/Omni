@@ -7,7 +7,7 @@ namespace Omni.PlanetSurface.Tests{
     /// <summary>BRGが描画を拒否するパス間の材質定数バッファ不一致を検出します。</summary>
     public sealed class SurfaceMaterialLayoutTests{
         [TestCase("Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader")]
-        [TestCase("Assets/OmniUserData/Generated/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader")]
+        [TestCase("Assets/Radial/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader")]
         public void EveryPass_HasIdenticalMaterialConstantLayout(string path){
             var blocks=Regex.Matches(File.ReadAllText(path),@"CBUFFER_START\(UnityPerMaterial\)(.*?)CBUFFER_END",RegexOptions.Singleline)
                 .Cast<Match>().Select(m=>Regex.Replace(m.Groups[1].Value,@"\s+","")).ToArray();
@@ -42,7 +42,7 @@ namespace Omni.PlanetSurface.Tests{
                 "color.rgb *= SurfaceDetailAlbedoMultiplier(detailRoughness, detailBlend, microGrain);";
             string[] paths={
                 "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader",
-                "Assets/OmniUserData/Generated/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader"
+                "Assets/Radial/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader"
             };
             foreach(string path in paths){
                 string shader=File.ReadAllText(path);
@@ -74,7 +74,7 @@ namespace Omni.PlanetSurface.Tests{
                 "巨大な絶対座標やRadial warp後座標を影行列へ渡してはいけません。");
             string[] paths={
                 "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader",
-                "Assets/OmniUserData/Generated/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader"
+                "Assets/Radial/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader"
             };
             foreach(string path in paths){
                 string shader=File.ReadAllText(path);

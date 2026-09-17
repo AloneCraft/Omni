@@ -16,7 +16,7 @@ namespace Omni.PlanetSurface.Tests{
         private const string SourceMaterial="Assets/Omni/Demo/EarthToMoon/Materials/PlanetSurface/MoonProcedural.mat";
         private const string SourceHeight="Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Data/lola-5760x2880-meters.bytes";
         private const string SourceAlbedo="Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Textures/LrocGlobal4k.png";
-        private const string Root="Assets/OmniUserData/Generated/PlanetSurfaceBuild/WebGpuStandard/";
+        private const string Root="Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/";
         private const string WebDefinition=Root+"MoonProcedural.WebGpu.asset";
         private const string WebMaterial=Root+"MoonProcedural.WebGpu.mat";
         private const string WebHeight=Root+"MoonHeight2880x1440-meters.bytes";

@@ -21,18 +21,18 @@ namespace Omni.Editor.Manager.Tests
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
             "LiberationSansSDF-Fallback.asset";
         private const string FallbackGeneratedMaterialPath =
-            "Assets/OmniUserData/Generated/Project/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/" +
+            "Assets/Radial/Project/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/" +
             "FontsAndMaterials/LiberationSansSDF-Fallback_Materials/" +
             "LiberationSans_SDF_Material.mat";
         private const string MainGeneratedMaterialPath =
-            "Assets/OmniUserData/Generated/Project/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/" +
+            "Assets/Radial/Project/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/" +
             "FontsAndMaterials/LiberationSansSDF_Materials/" +
             "LiberationSans_SDF_Material.mat";
         private const string CameraCubeSourceMaterialPath =
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
             "TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string CameraCubeGeneratedMaterialPath =
-            "Assets/OmniUserData/Generated/Project/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/" +
+            "Assets/Radial/Project/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/" +
             "FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string RadialContractProperty =
             "_RadialGlobal_UseRadialTransform";
@@ -58,7 +58,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.True);
             Assert.That(
                 OmniTmpUrpMaterialMigration.IsLegacyTmpShaderPathForTests(
-                    "Assets/OmniUserData/Generated/User/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/" +
+                    "Assets/Radial/User/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/" +
                     "TMP_SDF-Mobile.shader"),
                 Is.True);
             Assert.That(

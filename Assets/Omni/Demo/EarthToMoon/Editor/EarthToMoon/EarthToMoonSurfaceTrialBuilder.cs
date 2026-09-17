@@ -57,7 +57,7 @@ namespace Omni.EarthToMoon.Editor{
             }
             if(localRenderer==null||maxEdge>0.001){throw new InvalidOperationException("512m境界の接続検証に失敗しました: "+maxEdge);}
             AssetDatabase.SaveAssets();Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
-            var manifest=AssetDatabase.LoadAssetAtPath<Omni.BatchRendering.RadialBrgMaterialManifest>("Assets/OmniUserData/Generated/BRG/Editor/RadialBrgMaterialManifest.asset");
+            var manifest=AssetDatabase.LoadAssetAtPath<Omni.BatchRendering.RadialBrgMaterialManifest>("Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset");
             if(manifest==null||!manifest.TryResolve(localMaterial,out var sidecar,out _)){throw new InvalidOperationException("試作面のScene BRG material参照を解決できません。");}
             var sun=scene.GetRootGameObjects().SelectMany(g=>g.GetComponentsInChildren<Light>(true)).Single(l=>l.name=="Sunlight");
             var detail=director.GetComponent<EarthToMoonSurfaceDetail>();if(detail==null){detail=director.gameObject.AddComponent<EarthToMoonSurfaceDetail>();}detail.Configure(director,localRenderer,sidecar,sun);EditorUtility.SetDirty(detail);

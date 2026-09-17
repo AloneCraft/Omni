@@ -60,7 +60,7 @@ namespace Omni.Editor.Manager.Tests
         {
             string dest = HlslSidecarMaterializer.DestinationPathFor(LitForwardPassPath);
             Assert.AreEqual(
-                "Assets/Omni/Generated/StandardUrp/Hlsl/"+LitForwardPassPath,dest);
+                "Assets/Omni/Radial/StandardUrp/Hlsl/"+LitForwardPassPath,dest);
         }
 
         /// <summary>

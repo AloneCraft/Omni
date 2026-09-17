@@ -386,6 +386,18 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "migrate-radial-output-layout")
+            {
+                string layoutReport = Omni.Development.OmniRadialOutputLayoutMigration.Run();
+                if (!Omni.Editor.Manager.OmniStandardUrpShaderManufacturer.TryManufacture(
+                        out string manufactureReport))
+                {
+                    throw new InvalidOperationException(manufactureReport);
+                }
+                WriteResponse(id, true, layoutReport + Environment.NewLine + manufactureReport);
+                return;
+            }
+
             if (command == "build-log-depth-verification")
             {
                 WriteResponse(id, true, Omni.Editor.LogDepthVerificationBuilder.Build());
@@ -1777,7 +1789,7 @@ public static class OmniOpenEditorAutomation
 
     /// <summary>
     /// TMP05へ公式URP TMP GraphまたはそのRadial生成物を一時適用します。
-    /// 生成MaterialはAssets/OmniUserData/Generated配下だけに置き、Sceneは保存しません。
+    /// 生成MaterialはAssets/Radial配下だけに置き、Sceneは保存しません。
     /// </summary>
     private static string ApplyTmpDiagnosticGraph(
         string sourceGraphPath,
@@ -1787,7 +1799,7 @@ public static class OmniOpenEditorAutomation
         const string sourceMaterialPath =
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
             "TMP_SDF_URP_Lit_LiberationSans.mat";
-        const string generatedFolder = "Assets/OmniUserData/Generated/Diagnostics";
+        const string generatedFolder = "Assets/Radial/Diagnostics";
         string generatedMaterialPath =
             $"{generatedFolder}/TMP_SDF_URP_{variantName}_LiberationSans_Radial.mat";
 
@@ -1799,7 +1811,7 @@ public static class OmniOpenEditorAutomation
             throw new InvalidOperationException($"TMP {variantName} diagnostic inputs are missing.");
 
         if (!AssetDatabase.IsValidFolder(generatedFolder))
-            AssetDatabase.CreateFolder("Assets/OmniUserData/Generated", "Diagnostics");
+            AssetDatabase.CreateFolder("Assets/Radial", "Diagnostics");
 
         Material generatedMaterial =
             AssetDatabase.LoadAssetAtPath<Material>(generatedMaterialPath);

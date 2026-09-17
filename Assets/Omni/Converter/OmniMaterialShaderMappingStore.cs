@@ -82,7 +82,7 @@ namespace Omni.Converter{
                 return store;
             }
 
-            EnsureFolder("Assets/OmniUserData/Mappings");
+            EnsureFolder(OmniGeneratedAssetPaths.UserDataRoot+"/Mappings");
             store=CreateInstance<OmniMaterialShaderMappingStore>();
             AssetDatabase.CreateAsset(store,OmniGeneratedAssetPaths.MaterialMappingPath);
             AssetDatabase.SaveAssets();

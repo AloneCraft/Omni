@@ -22,9 +22,9 @@ namespace Omni.Galaxy.Editor{
         internal const string ResultPath=OutputFolder+"/probe.txt";
 
         private const string ProbeMaterialPath=
-            "Assets/OmniUserData/Generated/Project/Scenes/CameraCombinationVerification/1,Black.mat";
+            "Assets/Radial/Project/Scenes/CameraCombinationVerification/1,Black.mat";
         private const string ConvertedJupiterMaterialPath=
-            "Assets/OmniUserData/Generated/Project/Scenes/Galaxy/Materials/GalaxyJupiter.mat";
+            "Assets/Radial/Project/Scenes/Galaxy/Materials/GalaxyJupiter.mat";
 
         private const string KeyActive="Omni.Galaxy.Probe.Active";
         private const string KeyIndex="Omni.Galaxy.Probe.Index";

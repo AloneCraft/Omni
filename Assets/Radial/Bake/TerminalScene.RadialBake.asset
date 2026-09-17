@@ -1,0 +1,323 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36d48e5df38732f4bbbd6f6b6ec15948, type: 3}
+  m_Name: TerminalScene.RadialBake
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Bake.RadialBakeData
+  m_SceneGuid: 4496a3dbb8d263043a4460bac5382ac5
+  m_BakedSettings:
+    m_Mode: 0
+    m_RadialScale: 1
+    m_LinearRadius: 10
+    m_Log2ViewScale: 0
+    m_FarClip:
+      m_Limbs: ffffffffffffffffffffffffffffff7f
+  m_HasCameraRegion: 1
+  m_CameraRegion:
+    m_Center:
+      m_HasValue: 1
+      m_X:
+        m_Limbs: 00cc0f7f1c0000000000000000000000
+      m_Y:
+        m_Limbs: 7a20391fba0000000000000000000000
+      m_Z:
+        m_Limbs: 0b4032f03afbffffffffffffffffffff
+    m_Extents:
+      m_HasValue: 1
+      m_X:
+        m_Limbs: 00cc0f7f1c0000000000000000000000
+      m_Y:
+        m_Limbs: 7a20391fba0000000000000000000000
+      m_Z:
+        m_Limbs: f4bfcd0fc50400000000000000000000
+  m_SceneContentHash: 5a5592ccca35988f99c0f8c53cfadf2e
+  m_Entries:
+  - Bounds:
+      m_Center:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 0000086c440000000000000000000000
+        m_Y:
+          m_Limbs: 0000a09a710100000000000000000000
+        m_Z:
+          m_Limbs: 000040217cf6ffffffffffffffffffff
+      m_Extents:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 00000000000000000000000000000000
+        m_Y:
+          m_Limbs: 00000000000000000000000000000000
+        m_Z:
+          m_Limbs: 00000000000000000000000000000000
+    BoundingRadius:
+      m_Limbs: 00000000000000000000000000000000
+    MinimumDistanceFromCameraRegion:
+      m_Limbs: 0068e86d0b0000000000000000000000
+    MaximumDistanceFromCameraRegion:
+      m_Limbs: 0dac80b3a00900000000000000000000
+    HasDistanceRange: 1
+    Tier: 1
+    IsStatic: 0
+    BoxProjectionError: 2453.4333
+    FarFieldGroup: -1
+  - Bounds:
+      m_Center:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 008066a64f0000000000000000000000
+        m_Y:
+          m_Limbs: 0000a09a710100000000000000000000
+        m_Z:
+          m_Limbs: 000040217cf6ffffffffffffffffffff
+      m_Extents:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 00000000000000000000000000000000
+        m_Y:
+          m_Limbs: 00000000000000000000000000000000
+        m_Z:
+          m_Limbs: 00000000000000000000000000000000
+    BoundingRadius:
+      m_Limbs: 00000000000000000000000000000000
+    MinimumDistanceFromCameraRegion:
+      m_Limbs: 00e846a8160000000000000000000000
+    MaximumDistanceFromCameraRegion:
+      m_Limbs: 9eaad609a10900000000000000000000
+    HasDistanceRange: 1
+    Tier: 1
+    IsStatic: 0
+    BoxProjectionError: 2453.7703
+    FarFieldGroup: -1
+  - Bounds:
+      m_Center:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 000025064a0000000000000000000000
+        m_Y:
+          m_Limbs: 0000a09a710100000000000000000000
+        m_Z:
+          m_Limbs: 0000e06e76f6ffffffffffffffffffff
+      m_Extents:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 00000000000000000000000000000000
+        m_Y:
+          m_Limbs: 00000000000000000000000000000000
+        m_Z:
+          m_Limbs: 00000000000000000000000000000000
+    BoundingRadius:
+      m_Limbs: 00000000000000000000000000000000
+    MinimumDistanceFromCameraRegion:
+      m_Limbs: 00680508110000000000000000000000
+    MaximumDistanceFromCameraRegion:
+      m_Limbs: eb0d347ea60900000000000000000000
+    HasDistanceRange: 1
+    Tier: 1
+    IsStatic: 0
+    BoxProjectionError: 2459.2217
+    FarFieldGroup: -1
+  - Bounds:
+      m_Center:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 0000a4b05d0000000000000000000000
+        m_Y:
+          m_Limbs: 0000f6e76f0100000000000000000000
+        m_Z:
+          m_Limbs: 000010187cf6ffffffffffffffffffff
+      m_Extents:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 00000000000000000000000000000000
+        m_Y:
+          m_Limbs: 00000000000000000000000000000000
+        m_Z:
+          m_Limbs: 00000000000000000000000000000000
+    BoundingRadius:
+      m_Limbs: 00000000000000000000000000000000
+    MinimumDistanceFromCameraRegion:
+      m_Limbs: 006884b2240000000000000000000000
+    MaximumDistanceFromCameraRegion:
+      m_Limbs: bc404350a10900000000000000000000
+    HasDistanceRange: 1
+    Tier: 1
+    IsStatic: 0
+    BoxProjectionError: 2454.0454
+    FarFieldGroup: -1
+  - Bounds:
+      m_Center:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: f07f6a2b5c0000000000000000000000
+        m_Y:
+          m_Limbs: 41bb1968700100000000000000000000
+        m_Z:
+          m_Limbs: d0b449717cf6ffffffffffffffffffff
+      m_Extents:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 8b7c7a14040000000000000000000000
+        m_Y:
+          m_Limbs: 286b66da010000000000000000000000
+        m_Z:
+          m_Limbs: 7ac78ba8030000000000000000000000
+    BoundingRadius:
+      m_Limbs: e43aeac8050000000000000000000000
+    MinimumDistanceFromCameraRegion:
+      m_Limbs: 656bd0181f0000000000000000000000
+    MaximumDistanceFromCameraRegion:
+      m_Limbs: 863fc608a50900000000000000000000
+    HasDistanceRange: 1
+    Tier: 1
+    IsStatic: 1
+    BoxProjectionError: 2457.764
+    FarFieldGroup: -1
+  - Bounds:
+      m_Center:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 00005a044a0000000000000000000000
+        m_Y:
+          m_Limbs: 0000f6e76f0100000000000000000000
+        m_Z:
+          m_Limbs: 0000e06568f6ffffffffffffffffffff
+      m_Extents:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 00000000000000000000000000000000
+        m_Y:
+          m_Limbs: 00000000000000000000000000000000
+        m_Z:
+          m_Limbs: 00000000000000000000000000000000
+    BoundingRadius:
+      m_Limbs: 00000000000000000000000000000000
+    MinimumDistanceFromCameraRegion:
+      m_Limbs: aa08ccb6150000000000000000000000
+    MaximumDistanceFromCameraRegion:
+      m_Limbs: 23e6cb1cb40900000000000000000000
+    HasDistanceRange: 1
+    Tier: 1
+    IsStatic: 0
+    BoxProjectionError: 2472.8335
+    FarFieldGroup: -1
+  - Bounds:
+      m_Center:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 000000004a0000000000000000000000
+        m_Y:
+          m_Limbs: e07201be710100000000000000000000
+        m_Z:
+          m_Limbs: c38ea00e6af6ffffffffffffffffffff
+      m_Extents:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: bb47a0ee050000000000000000000000
+        m_Y:
+          m_Limbs: 1590aec4020000000000000000000000
+        m_Z:
+          m_Limbs: 198fcce1050000000000000000000000
+    BoundingRadius:
+      m_Limbs: 9203f9cc080000000000000000000000
+    MinimumDistanceFromCameraRegion:
+      m_Limbs: 3631fa900c0000000000000000000000
+    MaximumDistanceFromCameraRegion:
+      m_Limbs: 3725a227b90900000000000000000000
+    HasDistanceRange: 1
+    Tier: 1
+    IsStatic: 1
+    BoxProjectionError: 2477.8728
+    FarFieldGroup: -1
+  - Bounds:
+      m_Center:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 00406250360000000000000000000000
+        m_Y:
+          m_Limbs: 0000f6e76f0100000000000000000000
+        m_Z:
+          m_Limbs: 0000600f7cf6ffffffffffffffffffff
+      m_Extents:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 00000000000000000000000000000000
+        m_Y:
+          m_Limbs: 00000000000000000000000000000000
+        m_Z:
+          m_Limbs: 00000000000000000000000000000000
+    BoundingRadius:
+      m_Limbs: 00000000000000000000000000000000
+    MinimumDistanceFromCameraRegion:
+      m_Limbs: 00000000000000000000000000000000
+    MaximumDistanceFromCameraRegion:
+      m_Limbs: 0a3e322aa00900000000000000000000
+    HasDistanceRange: 1
+    Tier: 0
+    IsStatic: 0
+    BoxProjectionError: 2452.8972
+    FarFieldGroup: -1
+  - Bounds:
+      m_Center:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 0080073f350000000000000000000000
+        m_Y:
+          m_Limbs: 0024497f710100000000000000000000
+        m_Z:
+          m_Limbs: 9af7af137cf6ffffffffffffffffffff
+      m_Extents:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 001818bf030000000000000000000000
+        m_Y:
+          m_Limbs: f41c29bf020000000000000000000000
+        m_Z:
+          m_Limbs: 83774b33060000000000000000000000
+    BoundingRadius:
+      m_Limbs: 5a9861bf070000000000000000000000
+    MinimumDistanceFromCameraRegion:
+      m_Limbs: 00000000000000000000000000000000
+    MaximumDistanceFromCameraRegion:
+      m_Limbs: 28cfe0fca60900000000000000000000
+    HasDistanceRange: 1
+    Tier: 0
+    IsStatic: 1
+    BoxProjectionError: 2459.7163
+    FarFieldGroup: -1
+  m_Groups: []
+  m_SchemaVersion: 2
+  m_SpatialContentFingerprint: c58985d4c7d896ee4330c02c6ebedbad
+  m_SpatialNodes:
+  - Bounds:
+      m_Center:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 3e32eadf480000000000000000000000
+        m_Y:
+          m_Limbs: 87a93188710100000000000000000000
+        m_Z:
+          m_Limbs: 64b7e73973f6ffffffffffffffffffff
+      m_Extents:
+        m_HasValue: 1
+        m_X:
+          m_Limbs: 3ecafa5f170000000000000000000000
+        m_Y:
+          m_Limbs: 6e597efa020000000000000000000000
+        m_Z:
+          m_Limbs: bab7130d0f0000000000000000000000
+    LeftChildIndex: -1
+    RightChildIndex: -1
+    FirstStaticEntryOrderIndex: 0
+    StaticEntryCount: 3
+    SplitAxis: 0
+    IsLeaf: 1
+  m_StaticEntryOrder: 040000000600000008000000
+  m_FallbackEntryIndices: 

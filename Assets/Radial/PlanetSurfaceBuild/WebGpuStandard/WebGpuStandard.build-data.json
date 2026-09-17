@@ -1,0 +1,7 @@
+{
+    "algorithm": "webgpu-standard-v1|box-2x2-float32-v1|box-2x2-rgb8-v1",
+    "sourceHeightHash": "9d1cb932718f4f6f88d3367d45a0c1a0ac0b14f480ed49285c81d16fab1d5ec3",
+    "sourceAlbedoHash": "662eefb4e0852d331768a20cf0bb065f1401092630f27b25ddfb1e99cabfc5ec",
+    "heightHash": "8f3fa28587a173a26ad8d901648721dbace93fd607c1863cc01c0e5021adf558",
+    "albedoHash": "a5eb1e5a0312397c462c73fcb5105fd6d8276b180b6b9074d37b373b42ff872b"
+}

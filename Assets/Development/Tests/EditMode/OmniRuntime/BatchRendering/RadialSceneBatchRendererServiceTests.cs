@@ -638,7 +638,7 @@ namespace Omni.BatchRendering.Tests
             Shader surfaceShader = AssetDatabase.LoadAssetAtPath<Shader>(
                 "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader");
             Shader generatedShader = AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/OmniUserData/Generated/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader");
+                "Assets/Radial/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader");
             Assert.That(surfaceShader, Is.Not.Null);
             Assert.That(generatedShader, Is.Not.Null);
             source.name = "MoonProcedural";

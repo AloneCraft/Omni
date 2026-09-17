@@ -19,14 +19,14 @@ namespace Omni.Editor.Manager.Tests
                 //Generated/User配下の生成シェーダーがPackages側の元シェーダーへ解決されるテスト
                 //（Generated.manifest.jsonは.shaderエントリを持たないため、パス規則が唯一の経路）
                 string source = RadialSourceResolver.ResolveGeneratedAssetSourcePath(
-                    "Assets/OmniUserData/Generated/User/com.unity.render-pipelines.universal/Shaders/Lit.shader");
+                    "Assets/Radial/User/com.unity.render-pipelines.universal/Shaders/Lit.shader");
                 Assert.That(source, Is.EqualTo(
                     "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader"));
             }
             {
                 //実在しない生成物はnullを返すテスト
                 string source = RadialSourceResolver.ResolveGeneratedAssetSourcePath(
-                    "Assets/OmniUserData/Generated/User/NoSuchPackage/NoSuchShader.shader");
+                    "Assets/Radial/User/NoSuchPackage/NoSuchShader.shader");
                 Assert.That(source, Is.Null);
             }
             {

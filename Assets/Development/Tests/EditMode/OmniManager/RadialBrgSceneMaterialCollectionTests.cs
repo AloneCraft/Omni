@@ -353,7 +353,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 AssetDatabase.GetAssetPath(expectedShader),
                 Is.EqualTo(
-                    "Assets/OmniUserData/Generated/BRG/Shaders/" +
+                    "Assets/Radial/BRG/Shaders/" +
                     AssetDatabase.AssetPathToGUID(radialShaderPath) +
                     "_BRG.shader"));
 
@@ -403,7 +403,7 @@ namespace Omni.Editor.Manager.Tests
             string resolvedPath = AssetDatabase.GetAssetPath(resolved);
             Assert.That(
                 resolvedPath.StartsWith(
-                    "Assets/OmniUserData/Generated/", System.StringComparison.Ordinal) ||
+                    "Assets/Radial/", System.StringComparison.Ordinal) ||
                 string.Equals(
                     resolvedPath,
                     "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader",

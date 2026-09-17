@@ -13,7 +13,7 @@ namespace Omni.Converter
     /// <summary>
     /// シーン内のマテリアル・シェーダーを走査し、Radial対応版へ一括変換する Editor ツールです。
     /// <para>
-    /// 変換後アセットは <c>Assets/OmniUserData/Generated/</c> 配下に集約されます。
+    /// 変換後アセットは <c>Assets/Radial/</c> 配下に集約されます。
     /// 標準URP Shaderは同梱カタログの検証済みShaderへ差し替えます。
     /// ユーザーShaderGraphは <c>.shadergraph</c> を複製し、
     /// <c>_RadialGlobal_*</c> プロパティを注入します。
@@ -145,7 +145,7 @@ namespace Omni.Converter
             }
             else
             {
-                // Assets/OmniUserData/Generated/ が削除された後の再生成でも同じGUIDが
+                // Assets/Radial/ が削除された後の再生成でも同じGUIDが
                 // 割り当たるよう、記録があれば生成前に .meta を固定する。
                 OmniGuidManifest.PinGuidIfKnown(dstPath);
 
@@ -235,7 +235,7 @@ namespace Omni.Converter
 
             string generatedPath = AssetDatabase.GetAssetPath(material);
             if (!string.IsNullOrEmpty(generatedPath) &&
-                generatedPath.StartsWith("Assets/OmniUserData/Generated/", StringComparison.OrdinalIgnoreCase))
+                generatedPath.StartsWith("Assets/Radial/", StringComparison.OrdinalIgnoreCase))
             {
                 string fullPath = Path.GetFullPath(generatedPath);
                 string yaml = File.ReadAllText(fullPath);
@@ -361,7 +361,7 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// <c>Assets/OmniUserData/Generated/</c> 配下と外部所有assetは変換対象外です。
+        /// <c>Assets/Radial/</c> 配下と外部所有assetは変換対象外です。
         /// </summary>
         public static bool ShouldSkip(string assetPath)
         {
@@ -372,7 +372,7 @@ namespace Omni.Converter
 
             return IsExternallyOwnedAsset(assetPath) ||
                 assetPath.StartsWith(
-                    OmniOutputRoot + "/Generated/", StringComparison.OrdinalIgnoreCase) ||
+                    OmniGeneratedAssetPaths.GeneratedRoot + "/", StringComparison.OrdinalIgnoreCase) ||
                 assetPath.StartsWith(
                     OmniProductRoot + "/Runtime/Sharders/", StringComparison.OrdinalIgnoreCase) ||
                 assetPath.StartsWith(
@@ -382,9 +382,9 @@ namespace Omni.Converter
         /// <summary>
         /// ソースパスから Omni 出力先パスを生成します。
         /// <para>
-        /// <c>Packages/X</c> → <c>Assets/OmniUserData/Generated/Packages/X</c><br/>
-        /// <c>Assets/X.mat</c> → <c>Assets/OmniUserData/Generated/Project/X.mat</c><br/>
-        /// <c>Assets/X.shader</c> / <c>.shadergraph</c> → <c>Assets/OmniUserData/Generated/User/X.*</c>
+        /// <c>Packages/X</c> → <c>Assets/Radial/Packages/X</c><br/>
+        /// <c>Assets/X.mat</c> → <c>Assets/Radial/Project/X.mat</c><br/>
+        /// <c>Assets/X.shader</c> / <c>.shadergraph</c> → <c>Assets/Radial/User/X.*</c>
         /// </para>
         /// </summary>
         public static string GetOmniOutputPath(string srcPath)
@@ -394,19 +394,19 @@ namespace Omni.Converter
             if (srcPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase))
             {
                 string subFolder = IsShaderFile(ext) ? "User" : "Packages";
-                return OmniOutputRoot + "/Generated/" + subFolder + "/" +
+                return OmniGeneratedAssetPaths.GeneratedRoot + "/" + subFolder + "/" +
                     srcPath.Substring("Packages/".Length);
             }
 
             if (srcPath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
             {
                 string subFolder = IsShaderFile(ext) ? "User" : "Project";
-                return OmniOutputRoot + "/Generated/" + subFolder + "/" +
+                return OmniGeneratedAssetPaths.GeneratedRoot + "/" + subFolder + "/" +
                     srcPath.Substring("Assets/".Length);
             }
 
             string name = Path.GetFileName(srcPath);
-            return OmniOutputRoot + "/Generated/" + name;
+            return OmniGeneratedAssetPaths.GeneratedRoot + "/" + name;
         }
 
         /// <summary>

@@ -34,7 +34,7 @@ public static class SphereLabelPrefabBuilder
     private const string RadialTmpMaterialPath =
         "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
     private const string DefaultSphereMaterialPath =
-        "Assets/OmniUserData/Generated/Project/Scenes/CameraCombinationVerification/7,White.mat";
+        "Assets/Radial/Project/Scenes/CameraCombinationVerification/7,White.mat";
 
     private const string LabelName = "Label";
 

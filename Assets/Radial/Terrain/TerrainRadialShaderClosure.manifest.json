@@ -1,0 +1,39 @@
+{
+    "schemaVersion": "omni-terrain-radial-closure-v1",
+    "sourceFingerprint": "45839d11ccd0d5f3111c1c7dc6912d8f2cfe7d26508cbe22201b78a493d443a5",
+    "urpPackageId": "com.unity.render-pipelines.universal@17.5.0",
+    "entries": [
+        {
+            "id": "TerrainLit",
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader",
+            "sourceHash": "96285924d74275068018e0db3f5eab5884252ebd71d777d77a4c8920b029ea09",
+            "generatedPath": "Assets/OmniUserData/Generated/User/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader",
+            "generatedShaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit",
+            "injectedPassCount": 5
+        },
+        {
+            "id": "TerrainLitAdd",
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd.shader",
+            "sourceHash": "20364d6eadfb30f9cd445af102f499f32ce9cda9784988dc2ff5ad75c76ff6e5",
+            "generatedPath": "Assets/OmniUserData/Generated/User/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd.shader",
+            "generatedShaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd",
+            "injectedPassCount": 2
+        },
+        {
+            "id": "TerrainLitBase",
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase.shader",
+            "sourceHash": "e0ff859c7fabc2ad94601304a8bbc7b4be0c9022a3b1f06dbcb887b48311caec",
+            "generatedPath": "Assets/OmniUserData/Generated/User/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase.shader",
+            "generatedShaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase",
+            "injectedPassCount": 4
+        },
+        {
+            "id": "TerrainLitBasemapGen",
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen.shader",
+            "sourceHash": "49ddcc8f1a65f6132e6372e6e33c61ee226a0991a041e7cf22c6e517d637bda0",
+            "generatedPath": "Assets/OmniUserData/Generated/User/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen.shader",
+            "generatedShaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen",
+            "injectedPassCount": 2
+        }
+    ]
+}

@@ -8,10 +8,10 @@ using UnityEngine;
 namespace Omni.Converter
 {
     /// <summary>
-    /// <c>Assets/OmniUserData/Generated/</c> 配下の生成物パス→GUID の対応を記録する、
+    /// <c>Assets/Radial/</c> 配下の生成物パス→GUID の対応を記録する、
     /// プロジェクト固有のマニフェストです。
     /// <para>
-    /// <c>Assets/OmniUserData/Generated/</c> はディスク上のキャッシュとして丸ごと削除・
+    /// <c>Assets/Radial/</c> はディスク上のキャッシュとして丸ごと削除・
     /// 再生成できますが、削除後に再生成すると <see cref="AssetDatabase.CreateAsset"/>
     /// は新しい GUID を発行します。シーンファイルは committed であり、生成物への
     /// 参照が GUID で焼き込まれているため、削除→再生成のたびにシーン参照が

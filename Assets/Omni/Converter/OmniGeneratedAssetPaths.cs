@@ -5,18 +5,23 @@ namespace Omni.Converter
     /// </summary>
     public static class OmniGeneratedAssetPaths
     {
-        public const string ProductStandardShaderRoot = "Assets/Omni/Generated/StandardUrp";
+        /// <summary>Omni開発者が製品へ同梱するRadial成果物のルートです。</summary>
+        public const string ProductRadialRoot = "Assets/Omni/Radial";
+
+        /// <summary>同梱する標準URP Shaderの生成先です。</summary>
+        public const string ProductStandardShaderRoot = ProductRadialRoot + "/StandardUrp";
 
         /// <summary>標準URP ShaderとユーザーShaderが共有する同梱HLSLのルートです。</summary>
         public const string ProductStandardHlslRoot = ProductStandardShaderRoot + "/Hlsl";
 
         /// <summary>標準URP Shaderの実参照をPlayerへ保持するカタログです。</summary>
-        public const string ProductShaderCatalogPath = "Assets/Omni/Generated/Resources/OmniShaderCatalog.asset";
-        /// <summary>購入者のプロジェクト内で生成されるデータのルートです。</summary>
-        public const string UserDataRoot = "Assets/OmniUserData";
+        public const string ProductShaderCatalogPath =
+            ProductRadialRoot + "/Resources/OmniShaderCatalog.asset";
+        /// <summary>購入者のプロジェクト内でOmniが生成するRadial成果物のルートです。</summary>
+        public const string UserDataRoot = "Assets/Radial";
 
         /// <summary>再生成可能な変換、Bake、BRG、Shader出力のルートです。</summary>
-        public const string GeneratedRoot = UserDataRoot + "/Generated";
+        public const string GeneratedRoot = UserDataRoot;
 
         /// <summary>再生成時もGUIDを維持するためのプロジェクト固有マニフェストです。</summary>
         public const string GuidManifestPath = UserDataRoot + "/Generated.manifest.json";
@@ -26,6 +31,6 @@ namespace Omni.Converter
 
         /// <summary>Omni本体と一緒に配布するVFX変換マニフェストです。</summary>
         public const string ProductVfxManifestPath =
-            "Assets/Omni/Generated/VFX/RadialVfxManifest.json";
+            ProductRadialRoot + "/VFX/RadialVfxManifest.json";
     }
 }

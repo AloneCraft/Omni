@@ -190,7 +190,7 @@ namespace Omni.Converter
 
 
             // Already generated Omni material: it is already the radial target.
-            if (srcPath.StartsWith("Assets/OmniUserData/Generated/", StringComparison.OrdinalIgnoreCase))
+            if (srcPath.StartsWith(OmniGeneratedAssetPaths.GeneratedRoot + "/", StringComparison.OrdinalIgnoreCase))
                 return original;
 
             string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(original);
@@ -205,7 +205,7 @@ namespace Omni.Converter
             if (material == null) return false;
             string path = AssetDatabase.GetAssetPath(material);
             return !string.IsNullOrEmpty(path) &&
-                   path.StartsWith("Assets/OmniUserData/Generated/", StringComparison.OrdinalIgnoreCase);
+                   path.StartsWith(OmniGeneratedAssetPaths.GeneratedRoot + "/", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool NeedsRadial(Material material)

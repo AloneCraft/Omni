@@ -41,7 +41,7 @@ $unexpected = @($actual | Where-Object { $_ -notin $expected })
 $deniedPatterns = @(
     '^Assets/Development(?:/|$)',
     '^Assets/Omni/Verification(?:/|$)',
-    '^Assets/OmniUserData(?:/|$)',
+    '^Assets/Radial(?:/|$)',
     '(^|/)(Library|Logs|Temp)(/|$)',
     '(?i)(^|/)(\.env|[^/]*credential[^/]*|[^/]*secret[^/]*|[^/]*\.(pfx|p12|pem|key))$'
 )
@@ -53,8 +53,8 @@ $denied = @(
 )
 
 $required = @(
-    'Assets/Omni/Generated/Resources/OmniShaderCatalog.asset',
-    'Assets/Omni/Generated/StandardUrp/StandardUrp.manifest.json',
+    'Assets/Omni/Radial/Resources/OmniShaderCatalog.asset',
+    'Assets/Omni/Radial/StandardUrp/StandardUrp.manifest.json',
     'Assets/Omni/Runtime/Sharders/RadialCameraMotionVectors.shader',
     'Assets/Omni/Third-Party Notices.txt',
     'Assets/Omni/Documentation/Licenses/com.unity.render-pipelines.universal-LICENSE.md'

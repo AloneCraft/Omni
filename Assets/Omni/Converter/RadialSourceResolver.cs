@@ -26,7 +26,7 @@ namespace Omni.Converter
     /// </summary>
     public static class RadialSourceResolver
     {
-        private const string GeneratedRoot = "Assets/OmniUserData/Generated/";
+        private const string GeneratedRoot = OmniGeneratedAssetPaths.GeneratedRoot + "/";
         private const string EmbeddedSuffix = "_Materials";
         private const string RadialTagName = "OmniRadial";
         private const string RadialContractProperty =

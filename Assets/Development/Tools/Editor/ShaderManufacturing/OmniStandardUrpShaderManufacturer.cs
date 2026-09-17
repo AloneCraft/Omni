@@ -19,7 +19,7 @@ namespace Omni.Editor.Manager
     {
         public const string GeneratorVersion="standard-urp-catalog-v1";
         public const string ManifestPath=
-            "Assets/Omni/Generated/StandardUrp/StandardUrp.manifest.json";
+            OmniGeneratedAssetPaths.ProductStandardShaderRoot+"/StandardUrp.manifest.json";
 
         [Serializable]
         private sealed class Manifest

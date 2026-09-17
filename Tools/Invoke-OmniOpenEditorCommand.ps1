@@ -6,6 +6,7 @@ param(
         $fixed = @(
             'refresh',
             'migrate-asset-store-layout',
+            'migrate-radial-output-layout',
             'build-log-depth-verification',
             'run-log-depth-tests',
             'sync-csharp-project',

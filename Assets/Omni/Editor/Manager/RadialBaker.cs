@@ -1095,7 +1095,7 @@ namespace Omni.Editor.Manager
         private static string GetBakeAssetPath(Scene scene)
         {
             string sceneName = string.IsNullOrEmpty(scene.name) ? "Untitled" : scene.name;
-            return $"Assets/OmniUserData/Generated/Bake/{sceneName}.RadialBake.asset";
+            return $"Assets/Radial/Bake/{sceneName}.RadialBake.asset";
         }
 
         private static Omni.Rendering.Radial.BakeData LoadOrCreateBakeAsset(Scene scene)
@@ -1112,7 +1112,7 @@ namespace Omni.Editor.Manager
                 AssetDatabase.Refresh();
             }
 
-            // Assets/OmniUserData/Generated/ は削除→再生成しうるキャッシュ。GUIDマニフェストへ登録し、
+            // Assets/Radial/ は削除→再生成しうるキャッシュ。GUIDマニフェストへ登録し、
             // 次回生成時も同じGUIDになるようにする（マテリアル/シェーダー生成物と同じ方式）。
             Omni.Converter.OmniGuidManifest.PinGuidIfKnown(path);
 

@@ -27,7 +27,7 @@ namespace Omni.Editor.Manager
         /// HDRP など他の SRP を入れたときに自然に対象へ入るようにするためです。
         /// </summary>
         private const string SrpPackagePrefix = "Packages/com.unity.render-pipelines.";
-        private const string GeneratedUserRoot = "Assets/OmniUserData/Generated/User/";
+        private const string GeneratedUserRoot = Omni.Converter.OmniGeneratedAssetPaths.GeneratedRoot + "/User/";
 
         private static readonly string[] s_ProductStandardSourcePaths=
         {
@@ -520,7 +520,7 @@ namespace Omni.Editor.Manager
         /// プロジェクト内のマテリアルが実際に参照しているシェーダーのパスを集めます。
         /// <para>
         /// 「まだ生成物が無いが、使われているので生成すべき」シェーダーを拾うためのものです。
-        /// 生成済みマテリアル（<c>Assets/OmniUserData/Generated/</c> 配下）は既に変換後のシェーダーを
+        /// 生成済みマテリアル（<c>Assets/Radial/</c> 配下）は既に変換後のシェーダーを
         /// 指しているので数えません。
         /// </para>
         /// </summary>

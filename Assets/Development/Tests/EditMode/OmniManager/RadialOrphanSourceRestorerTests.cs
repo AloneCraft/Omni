@@ -22,7 +22,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //Generated/Project 配下の独立した .mat は復元先を決められるテスト
                 Assert.IsTrue(RadialSourceResolver.TryGetRestorableSourcePath(
-                    "Assets/OmniUserData/Generated/Project/Scenes/Verify/0,Orange.mat",
+                    "Assets/Radial/Project/Scenes/Verify/0,Orange.mat",
                     out string sourcePath, out string reason));
                 Assert.That(sourcePath, Is.EqualTo("Assets/Scenes/Verify/0,Orange.mat"));
                 Assert.That(reason, Is.Null);
@@ -30,7 +30,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //Packages 配下は書き込めないため復元対象外のテスト
                 Assert.IsFalse(RadialSourceResolver.TryGetRestorableSourcePath(
-                    "Assets/OmniUserData/Generated/Packages/com.unity.render-pipelines.universal/Lit.mat",
+                    "Assets/Radial/Packages/com.unity.render-pipelines.universal/Lit.mat",
                     out string sourcePath, out string reason));
                 Assert.That(sourcePath, Is.Null);
                 Assert.That(reason, Is.Not.Null);
@@ -38,7 +38,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //コンテナ埋め込み（*_Materials）は独立した .mat として作り直せないテスト
                 Assert.IsFalse(RadialSourceResolver.TryGetRestorableSourcePath(
-                    "Assets/OmniUserData/Generated/Project/Art/Robot_Materials/Body.mat",
+                    "Assets/Radial/Project/Art/Robot_Materials/Body.mat",
                     out string sourcePath, out string reason));
                 Assert.That(sourcePath, Is.Null);
                 Assert.That(reason, Is.Not.Null);
@@ -85,7 +85,7 @@ namespace Omni.Editor.Manager.Tests
         {
             //回帰対象: 孤児（エントリ自体が無い）と「エントリはあるが逆引きが空」を
             //取り違えると、効かないBackfillを案内し続けることになる。
-            const string missing = "Assets/OmniUserData/Generated/Project/__NotExisting__/__NoSuchMaterial__.mat";
+            const string missing = "Assets/Radial/Project/__NotExisting__/__NoSuchMaterial__.mat";
 
             Assert.IsFalse(OmniGuidManifest.HasEntry(missing),
                 "存在しないパスにエントリがあると報告されています。");

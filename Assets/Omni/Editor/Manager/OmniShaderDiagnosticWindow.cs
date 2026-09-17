@@ -183,7 +183,7 @@ namespace Omni.Editor.Manager
 
         private void Export()
         {
-            const string folder="Assets/OmniUserData/Diagnostics";
+            const string folder="Assets/Radial/Diagnostics";
             EnsureFolder(folder);
             string safeName=string.IsNullOrEmpty(this.m_Record.shaderName)
                 ?"Shader"

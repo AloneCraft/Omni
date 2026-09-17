@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager.Tests
         private const string TestSourcePath =
             "Assets/Omni/Runtime/Sharders/GeneratedHelperCleanupTestSource.shader";
         private const string TestGeneratedPath =
-            "Assets/OmniUserData/Generated/User/Omni/Runtime/Sharders/GeneratedHelperCleanupTestSource.shader";
+            "Assets/Radial/User/Omni/Runtime/Sharders/GeneratedHelperCleanupTestSource.shader";
         private const string TestMaterialPath =
             "Assets/Development/Tests/EditMode/OmniManager/GeneratedHelperCleanupTest.mat";
 
@@ -26,7 +26,7 @@ namespace Omni.Editor.Manager.Tests
         public void GeneratedExcludedHelperCopy_RequiresAnExistingSkippedSourceAsset()
         {
             const string generatedPath =
-                "Assets/OmniUserData/Generated/User/Omni/Runtime/Sharders/RadialGlobalLit.shader";
+                "Assets/Radial/User/Omni/Runtime/Sharders/RadialGlobalLit.shader";
 
             Assert.IsTrue(
                 OmniSrpShaderBatchGenerator.TryGetExcludedHelperSourcePath(
@@ -36,9 +36,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsNotNull(AssetDatabase.LoadMainAssetAtPath(sourcePath));
 
             Assert.IsFalse(OmniSrpShaderBatchGenerator.TryGetExcludedHelperSourcePath(
-                "Assets/OmniUserData/Generated/User/Omni/Runtime/Sharders/MissingHelper.shader", out _));
+                "Assets/Radial/User/Omni/Runtime/Sharders/MissingHelper.shader", out _));
             Assert.IsFalse(OmniSrpShaderBatchGenerator.TryGetExcludedHelperSourcePath(
-                "Assets/OmniUserData/Generated/User/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Mobile.shader", out _));
+                "Assets/Radial/User/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Mobile.shader", out _));
         }
 
         /// <summary>
