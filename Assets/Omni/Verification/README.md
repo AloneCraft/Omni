@@ -32,7 +32,6 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | `Functions/Shaders/StandardUrpShaders.unity` | 標準URP Shader単体Sceneを加算ロードするHub |
 | `Functions/Shaders/Modules` | 標準URP 17 Shaderを1 Shaderずつ分離した単体Scene |
 | `Functions/Shaders/EarthToMoonStandardComparison.unity` | EarthToMoon用材質の標準Renderer比較 |
-| `Functions/Shaders/LegacyPlanetTour.unity` | 旧Material Ball／惑星表示の回帰確認 |
 | `Functions/PlanetSurface/MoonSurfaceVerification.unity` | 月面ShaderとLODの単独確認 |
 
 機能別Sceneは原因の切り分けに使います。総合的な導入確認はHubから開始してください。

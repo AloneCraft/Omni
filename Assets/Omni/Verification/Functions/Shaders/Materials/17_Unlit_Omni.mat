@@ -25,11 +25,11 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: b86f0dbf212f3694f81dcb89513b4360, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: b86f0dbf212f3694f81dcb89513b4360, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
@@ -60,7 +60,7 @@ Material:
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 0.95, g: 0.39900002, b: 0.5934706, a: 1}
-    - _Color: {r: 0.95, g: 0.39900002, b: 0.5934706, a: 1}
+    - _Color: {r: 0.95, g: 0.399, b: 0.5934706, a: 1}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow1: {r: 0, g: 1, b: 0, a: 0}

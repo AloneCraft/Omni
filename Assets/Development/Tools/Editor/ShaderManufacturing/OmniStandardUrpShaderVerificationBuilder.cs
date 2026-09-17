@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Omni.Converter;
+using Omni.Verification;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -37,6 +38,37 @@ namespace Omni.Editor.Manager
             public int nonBackgroundPixels;
             public int errorMagentaPixels;
             public string imageSha256;
+            public ModuleCaptureReport[] modules;
+        }
+
+        [Serializable]
+        private sealed class ModuleCaptureReport
+        {
+            public string name;
+            public string scenePath;
+            public string sourceShader;
+            public string omniShader;
+            public int rendererCount;
+            public int particleSystemCount;
+            public int nonBackgroundPixels;
+            public int errorMagentaPixels;
+            public bool visualVerified;
+            public string visualStatus;
+            public string imageSha256;
+        }
+
+        private readonly struct ImageMetrics
+        {
+            public ImageMetrics(int nonBackgroundPixels,int errorMagentaPixels,string imageSha256)
+            {
+                NonBackgroundPixels=nonBackgroundPixels;
+                ErrorMagentaPixels=errorMagentaPixels;
+                ImageSha256=imageSha256;
+            }
+
+            public int NonBackgroundPixels { get; }
+            public int ErrorMagentaPixels { get; }
+            public string ImageSha256 { get; }
         }
 
         private static readonly (string Source,string Destination)[] s_VerificationMoves=
@@ -88,15 +120,19 @@ namespace Omni.Editor.Manager
 
             EnsureFolder(ModuleSceneRoot);
             var expectedModulePaths=new HashSet<string>(StringComparer.Ordinal);
+            var moduleRoots=new List<GameObject>(entries.Count);
+            var modulePaths=new List<string>(entries.Count);
             for(int index=0;index<entries.Count;index++)
             {
                 string modulePath=GetModuleScenePath(entries[index],index);
                 expectedModulePaths.Add(modulePath);
+                modulePaths.Add(modulePath);
                 Scene module=EditorSceneManager.NewScene(
                     NewSceneSetup.EmptyScene,NewSceneMode.Additive);
                 module.name=Path.GetFileNameWithoutExtension(modulePath);
                 var fixtureRoot=new GameObject(
                     $"{index+1:00} {Path.GetFileNameWithoutExtension(entries[index].SourcePath)} Module");
+                moduleRoots.Add(fixtureRoot);
                 SceneManager.MoveGameObjectToScene(fixtureRoot,module);
                 CreatePair(fixtureRoot.transform,entries[index],index);
                 if(!EditorSceneManager.SaveScene(module,modulePath,false))
@@ -108,7 +144,7 @@ namespace Omni.Editor.Manager
             SceneManager.SetActiveScene(scene);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-            CaptureReport capture=Capture(entries.Count);
+            CaptureReport capture=Capture(entries,moduleRoots,modulePaths);
             return $"Standard URP verification hub built: modules={entries.Count}, "+
                 $"nonBackgroundPixels={capture.nonBackgroundPixels}, "+
                 $"errorMagentaPixels={capture.errorMagentaPixels}, path={ScenePath}";
@@ -134,17 +170,62 @@ namespace Omni.Editor.Manager
                 $"{MaterialRoot}/{index+1:00}_{safeName}_Source.mat",entry.SourceShader,index,false);
             Material omni=GetOrCreateMaterial(
                 $"{MaterialRoot}/{index+1:00}_{safeName}_Omni.mat",entry.OmniShader,index,true);
-            CreateFixture(root.transform,"Source",new Vector3(-1.6f,1.1f,0f),source,entry.SourcePath);
-            CreateFixture(root.transform,"Omni",new Vector3(1.6f,1.1f,0f),omni,entry.SourcePath);
+            GameObject sourceFixture=CreateFixture(
+                root.transform,"Source",new Vector3(-1.6f,1.1f,0f),source,entry.SourcePath);
+            GameObject omniFixture=CreateFixture(
+                root.transform,"Omni",new Vector3(1.6f,1.1f,0f),omni,entry.SourcePath);
+            if(RequiresTerrainClosureFixture(entry.SourcePath))
+            {
+                sourceFixture.GetComponent<Renderer>().enabled=false;
+                omniFixture.GetComponent<Renderer>().enabled=false;
+                Shader sourceOwner=Shader.Find("Universal Render Pipeline/Terrain/Lit");
+                Shader omniOwner=Shader.Find(
+                    "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit");
+                if(sourceOwner==null||omniOwner==null)
+                {
+                    throw new InvalidOperationException(
+                        "Terrain closure verification requires both source and Omni Terrain/Lit shaders.");
+                }
+                Material sourceClosure=GetOrCreateMaterial(
+                    $"{MaterialRoot}/{index+1:00}_{safeName}_ClosureSource.mat",
+                    sourceOwner,index,false);
+                Material omniClosure=GetOrCreateMaterial(
+                    $"{MaterialRoot}/{index+1:00}_{safeName}_ClosureOmni.mat",
+                    omniOwner,index,true);
+                CreateFixture(
+                    root.transform,"Source Terrain/Lit closure owner",
+                    new Vector3(-1.6f,1.1f,0f),sourceClosure,
+                    "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader");
+                CreateFixture(
+                    root.transform,"Omni Terrain/Lit closure owner",
+                    new Vector3(1.6f,1.1f,0f),omniClosure,
+                    "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader");
+            }
+            else if(RequiresExplicitPassFixture(entry.SourcePath))
+            {
+                sourceFixture.GetComponent<Renderer>().enabled=false;
+                omniFixture.GetComponent<Renderer>().enabled=false;
+                Mesh mesh=sourceFixture.GetComponent<MeshFilter>().sharedMesh;
+                var explicitPass=
+                    root.AddComponent<StandardUrpShaderExplicitPassFixture>();
+                explicitPass.Configure(
+                    mesh,source,omni,
+                    sourceFixture.transform.localPosition,
+                    omniFixture.transform.localPosition,
+                    sourceFixture.transform.localScale,0);
+            }
             CreateLabel(root.transform,sourceName+"\nSource                         Omni");
         }
 
-        private static void CreateFixture(
+        private static GameObject CreateFixture(
             Transform parent,string name,Vector3 position,Material material,string sourcePath)
         {
             bool particle=sourcePath.IndexOf("/Particles/",StringComparison.OrdinalIgnoreCase)>=0;
             PrimitiveType type=sourcePath.IndexOf("Terrain",StringComparison.OrdinalIgnoreCase)>=0
                 ? PrimitiveType.Plane
+                : sourcePath.IndexOf(
+                    "SpatialMappingWireframe",StringComparison.OrdinalIgnoreCase)>=0
+                    ? PrimitiveType.Cube
                 : sourcePath.IndexOf("SpeedTree",StringComparison.OrdinalIgnoreCase)>=0
                     ? PrimitiveType.Capsule
                     : PrimitiveType.Sphere;
@@ -157,9 +238,15 @@ namespace Omni.Editor.Manager
                 : Vector3.one*1.4f;
             fixture.GetComponent<Renderer>().sharedMaterial=material;
 
+            if(sourcePath.IndexOf(
+                    "SpatialMappingOcclusion",StringComparison.OrdinalIgnoreCase)>=0)
+            {
+                CreateOcclusionBackdrop(parent,name,position);
+            }
+
             if(!particle)
             {
-                return;
+                return fixture;
             }
 
             var particleObject=new GameObject(name+" Particle System");
@@ -177,6 +264,54 @@ namespace Omni.Editor.Manager
             shape.shapeType=ParticleSystemShapeType.Sphere;
             shape.radius=0.7f;
             particleObject.GetComponent<ParticleSystemRenderer>().sharedMaterial=material;
+            return fixture;
+        }
+
+        private static bool RequiresExplicitPassFixture(string sourcePath)
+        {
+            return sourcePath.IndexOf(
+                       "SpatialMappingWireframe",StringComparison.OrdinalIgnoreCase)>=0;
+        }
+
+        private static bool RequiresTerrainClosureFixture(string sourcePath)
+        {
+            return sourcePath.EndsWith(
+                       "/Terrain/TerrainLitAdd.shader",StringComparison.OrdinalIgnoreCase)||
+                   sourcePath.EndsWith(
+                       "/Terrain/TerrainLitBasemapGen.shader",StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void CreateOcclusionBackdrop(
+            Transform parent,string name,Vector3 position)
+        {
+            const string path=MaterialRoot+"/SpatialMappingOcclusionBackdrop.mat";
+            Material backdrop=AssetDatabase.LoadAssetAtPath<Material>(path);
+            Shader shader=Shader.Find("Universal Render Pipeline/Unlit");
+            if(shader==null)
+            {
+                throw new InvalidOperationException("URP Unlit shader is required for the occlusion fixture.");
+            }
+            if(backdrop==null)
+            {
+                backdrop=new Material(shader);
+                AssetDatabase.CreateAsset(backdrop,path);
+            }
+            else
+            {
+                backdrop.shader=shader;
+            }
+            if(backdrop.HasProperty("_BaseColor"))
+            {
+                backdrop.SetColor("_BaseColor",new Color(0.15f,0.8f,0.95f,1f));
+            }
+            EditorUtility.SetDirty(backdrop);
+
+            GameObject panel=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            panel.name=name+" Occlusion Backdrop";
+            panel.transform.SetParent(parent,false);
+            panel.transform.localPosition=position+new Vector3(0f,0f,1.8f);
+            panel.transform.localScale=new Vector3(2.8f,2.8f,1f);
+            panel.GetComponent<Renderer>().sharedMaterial=backdrop;
         }
 
         private static Material GetOrCreateMaterial(
@@ -210,8 +345,51 @@ namespace Omni.Editor.Manager
             {
                 material.SetFloat("_Metallic",0.15f);
             }
+            if(material.HasProperty("_WireThickness"))
+            {
+                material.SetFloat("_WireThickness",800f);
+            }
+            if(material.HasProperty("_Control"))
+            {
+                material.SetTexture(
+                    "_Control",GetOrCreateSolidTexture(
+                        MaterialRoot+"/TerrainControl.asset",Color.red));
+            }
+            string[] whiteTextureProperties=
+            {
+                "_BaseMap","_MainTex","_Splat0","_Splat1","_Splat2","_Splat3",
+                "_TerrainHolesTexture",
+            };
+            for(int propertyIndex=0;propertyIndex<whiteTextureProperties.Length;propertyIndex++)
+            {
+                string property=whiteTextureProperties[propertyIndex];
+                if(material.HasProperty(property))
+                {
+                    material.SetTexture(
+                        property,GetOrCreateSolidTexture(
+                            MaterialRoot+"/TerrainSplat.asset",Color.white));
+                }
+            }
             EditorUtility.SetDirty(material);
             return material;
+        }
+
+        private static Texture2D GetOrCreateSolidTexture(string path,Color color)
+        {
+            Texture2D texture=AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if(texture==null)
+            {
+                texture=new Texture2D(2,2,TextureFormat.RGBA32,false,false)
+                {
+                    name=Path.GetFileNameWithoutExtension(path),
+                    wrapMode=TextureWrapMode.Repeat,
+                    filterMode=FilterMode.Bilinear,
+                };
+                texture.SetPixels(new[] { color,color,color,color });
+                texture.Apply(false,false);
+                AssetDatabase.CreateAsset(texture,path);
+            }
+            return texture;
         }
 
         private static void CreateLabel(Transform parent,string text)
@@ -252,21 +430,170 @@ namespace Omni.Editor.Manager
                 center+Vector3.up-cameraObject.transform.position,Vector3.up);
         }
 
-        private static CaptureReport Capture(int catalogEntries)
+        private static CaptureReport Capture(
+            IReadOnlyList<OmniShaderCatalog.Entry> entries,
+            IReadOnlyList<GameObject> moduleRoots,
+            IReadOnlyList<string> modulePaths)
         {
             const int width=1280;
             const int height=720;
+            if(entries.Count!=moduleRoots.Count||entries.Count!=modulePaths.Count)
+            {
+                throw new InvalidOperationException("Shader verification module metadata is inconsistent.");
+            }
             Camera camera=UnityEngine.Object.FindFirstObjectByType<Camera>();
             if(camera==null)
             {
                 throw new InvalidOperationException("Verification camera is missing.");
             }
-            foreach(ParticleSystem system in UnityEngine.Object.FindObjectsByType<ParticleSystem>(
-                        FindObjectsInactive.Include,FindObjectsSortMode.None))
+            Directory.CreateDirectory(Path.GetFullPath(EvidenceRoot));
+            Directory.CreateDirectory(Path.GetFullPath(EvidenceRoot+"/Modules"));
+            SimulateParticles(UnityEngine.Object.FindObjectsByType<ParticleSystem>(
+                FindObjectsInactive.Include,FindObjectsSortMode.None));
+            ImageMetrics aggregate=RenderCapture(
+                camera,width,height,EvidenceRoot+"/StandardUrpShaders.png",5000,50);
+
+            Vector3 previousPosition=camera.transform.position;
+            Quaternion previousRotation=camera.transform.rotation;
+            bool[] activeStates=moduleRoots.Select(root=>root.activeSelf).ToArray();
+            TextMesh[] labels=moduleRoots
+                .SelectMany(root=>root.GetComponentsInChildren<TextMesh>(true))
+                .ToArray();
+            bool[] labelStates=labels.Select(label=>label.gameObject.activeSelf).ToArray();
+            var moduleReports=new ModuleCaptureReport[entries.Count];
+            var visualFailures=new List<string>();
+            try
+            {
+                for(int labelIndex=0;labelIndex<labels.Length;labelIndex++)
+                {
+                    labels[labelIndex].gameObject.SetActive(false);
+                }
+                for(int index=0;index<entries.Count;index++)
+                {
+                    for(int rootIndex=0;rootIndex<moduleRoots.Count;rootIndex++)
+                    {
+                        moduleRoots[rootIndex].SetActive(rootIndex==index);
+                    }
+                    GameObject root=moduleRoots[index];
+                    Renderer[] renderers=root.GetComponentsInChildren<Renderer>(true);
+                    Renderer[] fixtureRenderers=renderers
+                        .Where(renderer=>renderer.GetComponent<TextMesh>()==null)
+                        .ToArray();
+                    if(fixtureRenderers.Length==0)
+                    {
+                        throw new InvalidOperationException(
+                            "Shader verification module contains no fixture renderers: "+
+                            modulePaths[index]);
+                    }
+                    Vector3 focus=Vector3.zero;
+                    for(int rendererIndex=0;rendererIndex<fixtureRenderers.Length;rendererIndex++)
+                    {
+                        focus+=fixtureRenderers[rendererIndex].transform.position;
+                    }
+                    focus/=fixtureRenderers.Length;
+                    camera.transform.position=focus+new Vector3(0f,4.8f,-9.5f);
+                    camera.transform.rotation=Quaternion.LookRotation(
+                        focus-camera.transform.position,Vector3.up);
+                    SimulateParticles(root.GetComponentsInChildren<ParticleSystem>(true));
+                    string safeName=Sanitize(
+                        Path.GetFileNameWithoutExtension(modulePaths[index]));
+                    ImageMetrics metrics=RenderCapture(
+                        camera,640,360,$"{EvidenceRoot}/Modules/{safeName}.png",0,int.MaxValue);
+                    bool sourceAssigned=renderers.Any(renderer=>
+                        renderer.sharedMaterials.Any(material=>
+                            material!=null&&material.shader==entries[index].SourceShader));
+                    bool omniAssigned=renderers.Any(renderer=>
+                        renderer.sharedMaterials.Any(material=>
+                            material!=null&&material.shader==entries[index].OmniShader));
+                    if(!sourceAssigned||!omniAssigned)
+                    {
+                        throw new InvalidOperationException(
+                            "Shader verification module does not reference both shaders: "+
+                            modulePaths[index]);
+                    }
+                    bool visualVerified=
+                        metrics.NonBackgroundPixels>=200&&metrics.ErrorMagentaPixels<=20;
+                    string visualStatus=visualVerified
+                        ? RequiresTerrainClosureFixture(entries[index].SourcePath)
+                            ? "OwnerTerrainClosureRendered"
+                            : "Rendered"
+                        : $"Failed: pixels={metrics.NonBackgroundPixels}, "+
+                          $"magenta={metrics.ErrorMagentaPixels}, "+
+                          $"graphics={SystemInfo.graphicsDeviceType}, "+
+                          $"geometry={SystemInfo.supportsGeometryShaders}, "+
+                          $"sourceSupported={entries[index].SourceShader.isSupported}, "+
+                          $"omniSupported={entries[index].OmniShader.isSupported}";
+                    if(!visualVerified)
+                    {
+                        visualFailures.Add(modulePaths[index]+": "+visualStatus);
+                    }
+                    moduleReports[index]=new ModuleCaptureReport
+                    {
+                        name=Path.GetFileNameWithoutExtension(modulePaths[index]),
+                        scenePath=modulePaths[index],
+                        sourceShader=entries[index].SourceShader.name,
+                        omniShader=entries[index].OmniShader.name,
+                        rendererCount=renderers.Length,
+                        particleSystemCount=
+                            root.GetComponentsInChildren<ParticleSystem>(true).Length,
+                        nonBackgroundPixels=metrics.NonBackgroundPixels,
+                        errorMagentaPixels=metrics.ErrorMagentaPixels,
+                        visualVerified=visualVerified,
+                        visualStatus=visualStatus,
+                        imageSha256=metrics.ImageSha256,
+                    };
+                }
+            }
+            finally
+            {
+                camera.transform.position=previousPosition;
+                camera.transform.rotation=previousRotation;
+                for(int index=0;index<moduleRoots.Count;index++)
+                {
+                    moduleRoots[index].SetActive(activeStates[index]);
+                }
+                for(int index=0;index<labels.Length;index++)
+                {
+                    labels[index].gameObject.SetActive(labelStates[index]);
+                }
+            }
+
+            var report=new CaptureReport
+            {
+                unityVersion=Application.unityVersion,
+                scenePath=ScenePath,
+                catalogEntries=entries.Count,
+                width=width,
+                height=height,
+                nonBackgroundPixels=aggregate.NonBackgroundPixels,
+                errorMagentaPixels=aggregate.ErrorMagentaPixels,
+                imageSha256=aggregate.ImageSha256,
+                modules=moduleReports,
+            };
+            File.WriteAllText(
+                Path.GetFullPath(EvidenceRoot+"/StandardUrpShaders.json"),
+                JsonUtility.ToJson(report,true)+"\n",new UTF8Encoding(false));
+            if(visualFailures.Count>0)
+            {
+                throw new InvalidOperationException(
+                    "Shader verification module captures failed:\n"+
+                    string.Join("\n",visualFailures));
+            }
+            return report;
+        }
+
+        private static void SimulateParticles(IEnumerable<ParticleSystem> systems)
+        {
+            foreach(ParticleSystem system in systems)
             {
                 system.Simulate(1f,true,true,true);
             }
+        }
 
+        private static ImageMetrics RenderCapture(
+            Camera camera,int width,int height,string relativePath,
+            int minimumNonBackgroundPixels,int maximumErrorMagentaPixels)
+        {
             var renderTexture=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32);
             var texture=new Texture2D(width,height,TextureFormat.RGBA32,false,false);
             RenderTexture previousActive=RenderTexture.active;
@@ -275,6 +602,14 @@ namespace Omni.Editor.Manager
             {
                 camera.targetTexture=renderTexture;
                 camera.Render();
+                foreach(StandardUrpShaderExplicitPassFixture fixture in
+                    Resources.FindObjectsOfTypeAll<StandardUrpShaderExplicitPassFixture>())
+                {
+                    if(fixture.isActiveAndEnabled)
+                    {
+                        fixture.DrawNow(camera,renderTexture);
+                    }
+                }
                 RenderTexture.active=renderTexture;
                 texture.ReadPixels(new Rect(0f,0f,width,height),0,0,false);
                 texture.Apply(false,false);
@@ -296,36 +631,20 @@ namespace Omni.Editor.Manager
                         errorMagenta++;
                     }
                 }
-                if(nonBackground<5000)
+                if(nonBackground<minimumNonBackgroundPixels)
                 {
                     throw new InvalidOperationException(
-                        "Shader verification capture contains too few rendered pixels: "+nonBackground);
+                        $"{relativePath} contains too few rendered pixels: {nonBackground}");
                 }
-                if(errorMagenta>50)
+                if(errorMagenta>maximumErrorMagentaPixels)
                 {
                     throw new InvalidOperationException(
-                        "Shader verification capture contains error-magenta pixels: "+errorMagenta);
+                        $"{relativePath} contains error-magenta pixels: {errorMagenta}");
                 }
 
-                Directory.CreateDirectory(Path.GetFullPath(EvidenceRoot));
-                string imagePath=Path.GetFullPath(EvidenceRoot+"/StandardUrpShaders.png");
                 byte[] png=texture.EncodeToPNG();
-                File.WriteAllBytes(imagePath,png);
-                var report=new CaptureReport
-                {
-                    unityVersion=Application.unityVersion,
-                    scenePath=ScenePath,
-                    catalogEntries=catalogEntries,
-                    width=width,
-                    height=height,
-                    nonBackgroundPixels=nonBackground,
-                    errorMagentaPixels=errorMagenta,
-                    imageSha256=ComputeHash(png),
-                };
-                File.WriteAllText(
-                    Path.GetFullPath(EvidenceRoot+"/StandardUrpShaders.json"),
-                    JsonUtility.ToJson(report,true)+"\n",new UTF8Encoding(false));
-                return report;
+                File.WriteAllBytes(Path.GetFullPath(relativePath),png);
+                return new ImageMetrics(nonBackground,errorMagenta,ComputeHash(png));
             }
             finally
             {

@@ -66,7 +66,8 @@ namespace Omni.Editor.Tests
             Material[] materials=AssetDatabase.FindAssets("t:Material",new[] { MaterialRoot })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Select(AssetDatabase.LoadAssetAtPath<Material>)
-                .Where(material=>material!=null)
+                .Where(material=>material!=null&&
+                    (material.name.EndsWith("_Source")||material.name.EndsWith("_Omni")))
                 .ToArray();
             Assert.That(materials.Length,Is.EqualTo(34));
             foreach(OmniShaderCatalog.Entry entry in catalog.Entries)

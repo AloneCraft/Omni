@@ -63,8 +63,6 @@ namespace Omni.Editor.Diagnostics
             bool productScene =
                 scene.path.StartsWith("Assets/Omni/Demo/", StringComparison.Ordinal) ||
                 scene.path.StartsWith(
-                    "Assets/Development/Acceptance/", StringComparison.Ordinal) ||
-                scene.path.StartsWith(
                     "Assets/Scenes/", StringComparison.Ordinal) ||
                 scene.path.StartsWith(
                     "Assets/Development/Tests/Functions/", StringComparison.Ordinal);

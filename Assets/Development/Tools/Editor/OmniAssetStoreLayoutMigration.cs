@@ -20,19 +20,14 @@ namespace Omni.Development
         private static readonly (string Source, string Destination)[] s_Moves =
         {
             ("Assets/Scenes/Demo/Earth to Moon", "Assets/Omni/Demo/EarthToMoon"),
-            ("Assets/_Project/DemoPlanetCameraTourController.cs", "Assets/Omni/Demo/EarthToMoon/Runtime/Presentation/DemoPlanetCameraTourController.cs"),
-            ("Assets/_Project/DemoPlanetCameraTourPlayback.cs", "Assets/Omni/Demo/EarthToMoon/Runtime/Presentation/DemoPlanetCameraTourPlayback.cs"),
-            ("Assets/_Project/Editor/DemoPlanetCameraTourBuilder.cs", "Assets/Omni/Demo/EarthToMoon/Editor/DemoPlanetCameraTourBuilder.cs"),
             ("Assets/_Project/Editor/EarthToMoon", "Assets/Omni/Demo/EarthToMoon/Editor/EarthToMoon"),
             ("Assets/_Project/Editor/PlanetSurface", "Assets/Omni/Demo/EarthToMoon/Editor/PlanetSurface"),
             ("Assets/_Project/Scripts/PlanetSurface", "Assets/Omni/Demo/EarthToMoon/Runtime/PlanetSurface"),
             ("Assets/_Project/ScriptableObjects/PlanetSurface", "Assets/Omni/Demo/EarthToMoon/Configuration/PlanetSurface"),
             ("Assets/_Project/Materials/PlanetSurface", "Assets/Omni/Demo/EarthToMoon/Materials/PlanetSurface"),
             ("Assets/_Project/Shaders/PlanetSurface", "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface"),
-            ("Assets/_Project/Scenes/PlanetSurface", "Assets/Omni/Demo/EarthToMoon/Scenes/PlanetSurface"),
             ("Assets/_Project/Editor/Tests/PlanetSurface", "Assets/Development/Tests/EditMode/PlanetSurface"),
             ("Assets/Omni/Generated/User/com.unity.render-pipelines.universal/Shaders/Lit.shader", "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader"),
-            ("Assets/Scenes/Demo/Demo.unity", "Assets/Omni/Verification/Functions/Shaders/LegacyPlanetTour.unity"),
             ("Assets/Scenes/Demo/Black.mat", "Assets/Omni/Demo/Materials/Black.mat"),
             ("Assets/UI Toolkit/UnityThemes/UnityDefaultRuntimeTheme.tss", "Assets/Omni/Runtime/UI/UnityDefaultRuntimeTheme.tss"),
 
@@ -104,7 +99,6 @@ namespace Omni.Development
             ("Assets/Development/ReferenceAssets/Tree.prefab", "Assets/Tree.prefab"),
             ("Assets/Development/Tests/EditMode/OmniManager/Goldens/Assets~Development~ReferenceAssets~SharedAssets~TextMeshPro~Shaders~TMP_SDF-Mobile.shader.golden.txt", "Assets/Development/Tests/EditMode/OmniManager/Goldens/Assets~SharedAssets~TextMeshPro~Shaders~TMP_SDF-Mobile.shader.golden.txt"),
             ("Assets/_Recovery", "Assets/Development/Recovery"),
-            ("Assets/Scenes/Demo", "Assets/Omni/Demo/PlanetTour"),
             ("Assets/_Project/Editor", "Assets/Development/Tools/Editor/ProjectAutomation"),
         };
 
@@ -160,6 +154,7 @@ namespace Omni.Development
 
         private static readonly string[] s_ObsoleteAcceptanceScenes =
         {
+            "Assets/Scenes/Demo/Demo.unity",
             "Assets/Development/Tests/LegacyScenarios/Galaxy/Galaxy.unity",
             "Assets/Development/Tests/LegacyScenarios/Galaxy/ScaleProbe.unity",
             "Assets/Development/Tests/LegacyScenarios/Saturn/Saturn.unity",

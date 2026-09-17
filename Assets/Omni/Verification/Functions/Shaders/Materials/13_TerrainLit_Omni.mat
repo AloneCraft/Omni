@@ -24,11 +24,11 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _Control:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 4cf14d0b400543b4cbd43631d2550205, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: b86f0dbf212f3694f81dcb89513b4360, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Mask0:
@@ -64,23 +64,23 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Splat0:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: b86f0dbf212f3694f81dcb89513b4360, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Splat1:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: b86f0dbf212f3694f81dcb89513b4360, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Splat2:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: b86f0dbf212f3694f81dcb89513b4360, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Splat3:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: b86f0dbf212f3694f81dcb89513b4360, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _TerrainHolesTexture:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: b86f0dbf212f3694f81dcb89513b4360, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
