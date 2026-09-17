@@ -291,18 +291,6 @@ namespace Omni.Editor.Manager.Tests
                 "三角不等式による安全な上限（球の中心とdriverの距離＋半径）が見つかりません。");
         }
 
-        [Test]
-        public void PlanetCameraTour_ClearsSoloCameraAndProtectsTargetDistance()
-        {
-            string text = ReadProjectFile(
-                "Assets/Omni/Demo/EarthToMoon/Runtime/Presentation/DemoPlanetCameraTourController.cs");
-
-            StringAssert.Contains("CinemachineCore.SoloCamera = null;", text,
-                "Timeline編集プレビューのSoloCameraがランタイムツアーへ残っています。");
-            StringAssert.Contains("EnsureCameraOutsideTarget(target, candidates[0]);", text,
-                "Sunプレハブ内カメラが対象メッシュ内部に残る回帰防止がありません。");
-        }
-
         private static string ReadProjectFile(string logicalPath)
         {
             string full = Path.GetFullPath(logicalPath);

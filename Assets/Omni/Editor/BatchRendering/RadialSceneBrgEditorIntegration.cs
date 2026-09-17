@@ -181,11 +181,11 @@ namespace Omni.Editor.BatchRendering
             manifest.ReplaceEntries(entries);
             EditorUtility.SetDirty(manifest);
             s_SelfInducedProjectChanges += 2;
-            AssetDatabase.SaveAssets();
+            SaveManifestAndSidecars(manifest, entries);
             AssetDatabase.Refresh();
             RecomputeDependencyHashes(manifest);
             EditorUtility.SetDirty(manifest);
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(manifest);
             RadialSceneBatchRendererService.SetEditorManifest(manifest);
                 Debug.Log($"[Omni][Scene BRG] Generated {entries.Count} material sidecars.");
             }
@@ -334,14 +334,29 @@ namespace Omni.Editor.BatchRendering
         }
 
         /// <summary>
-        /// Player Build開始時は全体Manifestの存在だけを検証します。Build対象Sceneの
-        /// sidecar不足・古いHash・未対応ShaderはIProcessSceneWithReportで、そのScene
-        /// コピーに対して厳格に検証します。EditorBuildSettings外の明示Scene buildが
-        /// 無関係なSceneへ依存しないための境界です。
+        /// Player Build開始時は全体Manifestを同期準備してから存在を検証します。
+        /// package import直後やbatchmode起動直後は、InitializeOnLoadの遅延更新より先に
+        /// Build Pipelineが開始されることがあるため、初回だけBuild Settingsとロード済み
+        /// Sceneからsidecarを生成します。Build対象Sceneのsidecar不足・古いHash・
+        /// 未対応ShaderはIProcessSceneWithReportで、そのSceneコピーに対して厳格に
+        /// 検証します。EditorBuildSettings外の明示Scene buildが無関係なSceneへ依存しない
+        /// ための境界です。
         /// </summary>
         internal static bool TryValidateBuildManifestAvailability(out string reason)
         {
             reason = string.Empty;
+            if (LoadEditorManifest() != null) return true;
+
+            try
+            {
+                GenerateSidecars();
+            }
+            catch (Exception exception)
+            {
+                reason = "Scene BRG manifest preparation failed: " + exception.Message;
+                return false;
+            }
+
             if (LoadEditorManifest() != null) return true;
             reason = "Scene BRG manifest is missing.";
             return false;
@@ -994,11 +1009,11 @@ namespace Omni.Editor.BatchRendering
                     // 自分で自分を再起動しないよう、発行する件数を先に登録しておきます
                     // （s_SelfInducedProjectChanges の remarks 参照）。
                     s_SelfInducedProjectChanges += 2;
-                    AssetDatabase.SaveAssets();
+                    SaveManifestAndSidecars(manifest, replacements);
                     AssetDatabase.Refresh();
                     RecomputeDependencyHashes(manifest);
                     EditorUtility.SetDirty(manifest);
-                    AssetDatabase.SaveAssets();
+                    AssetDatabase.SaveAssetIfDirty(manifest);
                 }
 
                 // Shader・Material・Hashの最終検証後だけ、この集合を公開可能として記録します。
@@ -2262,8 +2277,51 @@ namespace Omni.Editor.BatchRendering
 
         private static void EnsureFolder(string parent, string child)
         {
-            string path = parent + "/" + child;
-            if (!AssetDatabase.IsValidFolder(path)) AssetDatabase.CreateFolder(parent, child);
+            string normalizedParent = parent.Replace('\\', '/').TrimEnd('/');
+            string path = normalizedParent + "/" + child;
+            if (AssetDatabase.IsValidFolder(path)) return;
+
+            if (!AssetDatabase.IsValidFolder(normalizedParent))
+            {
+                int separator = normalizedParent.LastIndexOf('/');
+                if (separator <= 0)
+                {
+                    throw new DirectoryNotFoundException(
+                        "Unable to create asset folder below missing parent: " +
+                        normalizedParent);
+                }
+
+                EnsureFolder(
+                    normalizedParent.Substring(0, separator),
+                    normalizedParent.Substring(separator + 1));
+            }
+
+            string guid = AssetDatabase.CreateFolder(normalizedParent, child);
+            if (string.IsNullOrEmpty(guid) && !AssetDatabase.IsValidFolder(path))
+            {
+                throw new IOException("Failed to create asset folder: " + path);
+            }
+        }
+
+        private static void SaveManifestAndSidecars(
+            RadialBrgMaterialManifest manifest,
+            IEnumerable<RadialBrgMaterialManifestEntry> entries)
+        {
+            if (entries != null)
+            {
+                foreach (RadialBrgMaterialManifestEntry entry in entries)
+                {
+                    if (entry?.SidecarMaterial != null)
+                    {
+                        AssetDatabase.SaveAssetIfDirty(entry.SidecarMaterial);
+                    }
+                }
+            }
+
+            if (manifest != null)
+            {
+                AssetDatabase.SaveAssetIfDirty(manifest);
+            }
         }
     }
 

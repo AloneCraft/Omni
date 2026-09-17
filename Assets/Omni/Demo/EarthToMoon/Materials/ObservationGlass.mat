@@ -118,6 +118,8 @@ Material:
     - _RadialGlobal_UseRadialTransform: 0
     - _RadialGlobal_UseRigidAnchor: 0
     - _ReceiveShadows: 1
+    - _ScreenSpaceReflections: 1
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _Smoothness: 0
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1
@@ -129,7 +131,7 @@ Material:
     - _ZWrite: 0
     m_Colors:
     - _BaseColor: {r: 0.2, g: 0.45, b: 0.55, a: 0.06}
-    - _Color: {r: 0.19999996, g: 0.45, b: 0.54999995, a: 0.06}
+    - _Color: {r: 0.2, g: 0.45, b: 0.55, a: 0.06}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}
