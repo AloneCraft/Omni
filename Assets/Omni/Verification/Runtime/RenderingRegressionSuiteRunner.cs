@@ -166,6 +166,11 @@ namespace Omni.Verification
             RenderingRegressionRunRequest previous,
             RenderingRegressionRunRequest current) =>
             previous != null && current != null &&
+            // Deterministic GameObject fixtures can be rewound and replayed. Doing so gives
+            // both renderer modes the same previous/current frame pair for motion scoring.
+            // VFX paths preserve the already-simulated particle slots and generation instead.
+            (current.executionPath is RenderingRegressionExecutionPath.VfxMonoBehaviour or
+                RenderingRegressionExecutionPath.EcsVfxHybrid) &&
             previous.rendererMode == RenderingRegressionRenderingMode.Forward &&
             current.rendererMode == RenderingRegressionRenderingMode.ForwardPlus &&
             string.Equals(previous.caseId, current.caseId, StringComparison.Ordinal) &&

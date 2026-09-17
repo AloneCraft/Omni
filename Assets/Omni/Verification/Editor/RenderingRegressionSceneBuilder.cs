@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Omni.Verification.Ecs;
 using Omni.Verification.Vfx;
 using UnityEditor;
@@ -604,8 +605,33 @@ namespace Omni.Verification.Editor
                 target.name = Path.GetFileNameWithoutExtension(path);
             }
             target.renderingMode = mode;
+            EnsureAuxiliaryBufferFeature(target, path);
             EditorUtility.SetDirty(target);
             return target;
+        }
+
+        private static void EnsureAuxiliaryBufferFeature(
+            UniversalRendererData rendererData,
+            string rendererAssetPath)
+        {
+            RenderingRegressionAuxiliaryBufferFeature feature =
+                AssetDatabase.LoadAllAssetsAtPath(rendererAssetPath)
+                    .OfType<RenderingRegressionAuxiliaryBufferFeature>()
+                    .FirstOrDefault();
+            if (feature == null)
+            {
+                feature = ScriptableObject.CreateInstance<
+                    RenderingRegressionAuxiliaryBufferFeature>();
+                feature.name = "Rendering Regression Auxiliary Buffers";
+                AssetDatabase.AddObjectToAsset(feature, rendererData);
+            }
+
+            rendererData.rendererFeatures.RemoveAll(item =>
+                item is RenderingRegressionAuxiliaryBufferFeature);
+            rendererData.rendererFeatures.Add(feature);
+            feature.SetActive(true);
+            EditorUtility.SetDirty(feature);
+            rendererData.SetDirty();
         }
 
         private static void AppendRendererData(

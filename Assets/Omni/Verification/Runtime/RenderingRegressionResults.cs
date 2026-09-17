@@ -196,6 +196,19 @@ namespace Omni.Verification
         public uint vfxLastSimulatedStep;
         public string imagePath;
         public string differenceImagePath;
+        public string depthBufferImagePath;
+        public string normalBufferImagePath;
+        public string motionVectorBufferImagePath;
+        public bool depthBufferRequested;
+        public bool normalBufferRequested;
+        public bool motionVectorBufferRequested;
+        public bool depthBufferAvailable;
+        public bool normalBufferAvailable;
+        public bool motionVectorBufferAvailable;
+        public int depthBufferSampleCount;
+        public int normalBufferSampleCount;
+        public int motionVectorBufferSampleCount;
+        public string auxiliaryBufferReason;
         public int performanceWarmupFrames;
         public int performanceSampleFrames;
         public float cpuMainThreadMedianMs;
@@ -216,7 +229,7 @@ namespace Omni.Verification
     [Serializable]
     public sealed class RenderingRegressionRun
     {
-        public const int CurrentSchemaVersion = 4;
+        public const int CurrentSchemaVersion = 5;
 
         public int schemaVersion = CurrentSchemaVersion;
         public string suiteName;

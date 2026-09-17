@@ -390,8 +390,11 @@ namespace Omni.Verification
                 string directory = RenderingRegressionResultRecorder.GetRunDirectory(runId);
                 string fileName = string.Join("-", selectedCaseId, selectedPresetId,
                     renderingMode, executionPath) + "-linear.png";
+                RenderingRegressionAuxiliaryBufferKind auxiliaryBuffers =
+                    GetAuxiliaryBuffers(selectedCase);
                 yield return RenderingRegressionCaptureService.CaptureLinearFrame(
                     captureCamera, 1280, 720, Path.Combine(directory, fileName),
+                    auxiliaryBuffers,
                     value => capture = value);
                 if (!capture.Succeeded)
                 {
@@ -408,7 +411,7 @@ namespace Omni.Verification
             bool colorMeasurementAvailable = false;
             string comparisonSource = "Independent expected-value measurement unavailable";
             if (capture.Succeeded && selectedCase != null &&
-                string.Equals(selectedCase.family, "SCL", StringComparison.Ordinal) &&
+                string.Equals(selectedCase.id, "SCL-001", StringComparison.Ordinal) &&
                 fixtureDriver != null &&
                 fixtureDriver.TryGetExpectedScreenWitness(1280, 720, out Vector2 expected) &&
                 RenderingRegressionCaptureService.TryFindForegroundComponentCentroid(
@@ -432,14 +435,22 @@ namespace Omni.Verification
                     "Logical ray-plane nearest intersection versus red/blue target ID at witness";
             }
 
-            float screenTolerance = selectedCase != null &&
-                string.Equals(selectedCase.family, "SCL", StringComparison.Ordinal)
+            float screenTolerance = selectedCase != null && screenMeasurementAvailable
                 ? selectedCase.screenPositionTolerancePixels
                 : float.NaN;
-            float colorTolerance = selectedCase != null &&
-                string.Equals(selectedCase.family, "DEP", StringComparison.Ordinal)
+            float colorTolerance = selectedCase != null && colorMeasurementAvailable
                 ? preset?.colorAbsoluteTolerance ?? float.NaN
                 : float.NaN;
+
+            RenderingRegressionCaptureService.AuxiliaryEvidence auxiliary =
+                capture.Auxiliary ?? new RenderingRegressionCaptureService.AuxiliaryEvidence();
+            if (support != RenderingRegressionStatus.Unsupported &&
+                support != RenderingRegressionStatus.Failed &&
+                !TryValidateAuxiliaryAvailability(auxiliary, out string auxiliaryReason))
+            {
+                support = RenderingRegressionStatus.Failed;
+                reason = auxiliaryReason;
+            }
 
             var evaluationInput = new RenderingRegressionEvaluationInput
             {
@@ -454,7 +465,6 @@ namespace Omni.Verification
                 support == RenderingRegressionStatus.Failed
                     ? new RenderingRegressionEvaluationResult(support, reason, 0)
                     : RenderingRegressionEvaluator.Evaluate(evaluationInput);
-
             completion?.Invoke(new RenderingRegressionResult
             {
                 caseId = selectedCaseId,
@@ -504,7 +514,88 @@ namespace Omni.Verification
                 vfxSimulationGeneration = vfxState?.SimulationGeneration ?? 0U,
                 vfxLastSimulatedStep = vfxState?.LastSimulatedStep ?? 0U,
                 imagePath = capture.ImagePath,
+                depthBufferImagePath = auxiliary.DepthImagePath,
+                normalBufferImagePath = auxiliary.NormalImagePath,
+                motionVectorBufferImagePath = auxiliary.MotionVectorImagePath,
+                depthBufferRequested =
+                    (auxiliary.Requested & RenderingRegressionAuxiliaryBufferKind.Depth) != 0,
+                normalBufferRequested =
+                    (auxiliary.Requested & RenderingRegressionAuxiliaryBufferKind.Normals) != 0,
+                motionVectorBufferRequested =
+                    (auxiliary.Requested & RenderingRegressionAuxiliaryBufferKind.MotionVectors) != 0,
+                depthBufferAvailable = auxiliary.DepthAvailable,
+                normalBufferAvailable = auxiliary.NormalsAvailable,
+                motionVectorBufferAvailable = auxiliary.MotionVectorsAvailable,
+                depthBufferSampleCount = auxiliary.DepthSampleCount,
+                normalBufferSampleCount = auxiliary.NormalSampleCount,
+                motionVectorBufferSampleCount = auxiliary.MotionVectorSampleCount,
+                auxiliaryBufferReason = auxiliary.Reason,
             });
+        }
+
+        private static bool TryValidateAuxiliaryAvailability(
+            RenderingRegressionCaptureService.AuxiliaryEvidence auxiliary,
+            out string reason)
+        {
+            reason = string.Empty;
+            if (auxiliary == null)
+            {
+                reason = "Auxiliary buffer evidence is missing.";
+                return false;
+            }
+
+            var missing = new List<string>();
+            if ((auxiliary.Requested & RenderingRegressionAuxiliaryBufferKind.Depth) != 0 &&
+                !auxiliary.DepthAvailable)
+            {
+                missing.Add("Depth");
+            }
+            if ((auxiliary.Requested & RenderingRegressionAuxiliaryBufferKind.Normals) != 0 &&
+                !auxiliary.NormalsAvailable)
+            {
+                missing.Add("Normals");
+            }
+            if ((auxiliary.Requested & RenderingRegressionAuxiliaryBufferKind.MotionVectors) != 0 &&
+                !auxiliary.MotionVectorsAvailable)
+            {
+                missing.Add("MotionVectors");
+            }
+            if (missing.Count == 0)
+            {
+                return true;
+            }
+
+            reason = "Required auxiliary buffers are unavailable: " +
+                     string.Join(", ", missing) + ". " + auxiliary.Reason;
+            return false;
+        }
+
+        private static RenderingRegressionAuxiliaryBufferKind GetAuxiliaryBuffers(
+            RenderingRegressionCase regressionCase)
+        {
+            if (regressionCase == null)
+            {
+                return RenderingRegressionAuxiliaryBufferKind.None;
+            }
+
+            RenderingRegressionFeature features = regressionCase.requiredFeatures;
+            RenderingRegressionAuxiliaryBufferKind buffers =
+                RenderingRegressionAuxiliaryBufferKind.None;
+            if ((features & (RenderingRegressionFeature.DepthWrite |
+                             RenderingRegressionFeature.DepthReconstruction)) != 0)
+            {
+                buffers |= RenderingRegressionAuxiliaryBufferKind.Depth;
+            }
+            if ((features & RenderingRegressionFeature.Normals) != 0)
+            {
+                buffers |= RenderingRegressionAuxiliaryBufferKind.Normals;
+            }
+            if ((features & (RenderingRegressionFeature.MotionVectors |
+                             RenderingRegressionFeature.VfxMotionVectors)) != 0)
+            {
+                buffers |= RenderingRegressionAuxiliaryBufferKind.MotionVectors;
+            }
+            return buffers;
         }
 
         private Camera ResolveCaptureCamera()

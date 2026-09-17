@@ -98,6 +98,10 @@ namespace Omni.Verification.Tests
             Assert.That(forwardPlus, Is.Not.Null);
             Assert.That(forward.renderingMode, Is.EqualTo(RenderingMode.Forward));
             Assert.That(forwardPlus.renderingMode, Is.EqualTo(RenderingMode.ForwardPlus));
+            Assert.That(forward.rendererFeatures.OfType<
+                RenderingRegressionAuxiliaryBufferFeature>().Count(), Is.EqualTo(1));
+            Assert.That(forwardPlus.rendererFeatures.OfType<
+                RenderingRegressionAuxiliaryBufferFeature>().Count(), Is.EqualTo(1));
         }
 
         [Test]

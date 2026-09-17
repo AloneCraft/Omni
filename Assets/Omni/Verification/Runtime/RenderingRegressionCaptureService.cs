@@ -13,13 +13,20 @@ namespace Omni.Verification
     {
         public readonly struct Capture
         {
-            public Capture(bool succeeded, string reason, string imagePath, Color32[] pixels, int samples)
+            public Capture(
+                bool succeeded,
+                string reason,
+                string imagePath,
+                Color32[] pixels,
+                int samples,
+                AuxiliaryEvidence auxiliary = null)
             {
                 Succeeded = succeeded;
                 Reason = reason ?? string.Empty;
                 ImagePath = imagePath ?? string.Empty;
                 Pixels = pixels ?? Array.Empty<Color32>();
                 RenderedSampleCount = samples;
+                Auxiliary = auxiliary ?? new AuxiliaryEvidence();
             }
 
             public bool Succeeded { get; }
@@ -27,6 +34,25 @@ namespace Omni.Verification
             public string ImagePath { get; }
             public Color32[] Pixels { get; }
             public int RenderedSampleCount { get; }
+            public AuxiliaryEvidence Auxiliary { get; }
+        }
+
+        public sealed class AuxiliaryEvidence
+        {
+            public RenderingRegressionAuxiliaryBufferKind Requested;
+            public bool DepthAvailable;
+            public bool NormalsAvailable;
+            public bool MotionVectorsAvailable;
+            public int DepthSampleCount;
+            public int NormalSampleCount;
+            public int MotionVectorSampleCount;
+            public string DepthImagePath = string.Empty;
+            public string NormalImagePath = string.Empty;
+            public string MotionVectorImagePath = string.Empty;
+            public string Reason = string.Empty;
+            [NonSerialized] public Vector4[] DepthPixels = Array.Empty<Vector4>();
+            [NonSerialized] public Vector4[] NormalPixels = Array.Empty<Vector4>();
+            [NonSerialized] public Vector4[] MotionVectorPixels = Array.Empty<Vector4>();
         }
 
         /// <summary>
@@ -40,6 +66,23 @@ namespace Omni.Verification
             string imagePath,
             Action<Capture> callback)
         {
+            yield return CaptureLinearFrame(
+                camera,
+                width,
+                height,
+                imagePath,
+                RenderingRegressionAuxiliaryBufferKind.None,
+                callback);
+        }
+
+        public static IEnumerator CaptureLinearFrame(
+            Camera camera,
+            int width,
+            int height,
+            string imagePath,
+            RenderingRegressionAuxiliaryBufferKind auxiliaryBuffers,
+            Action<Capture> callback)
+        {
             if (camera == null || width <= 0 || height <= 0)
             {
                 callback?.Invoke(new Capture(false, "Capture camera or dimensions are invalid.",
@@ -50,10 +93,22 @@ namespace Omni.Verification
             RenderTexture target = RenderTexture.GetTemporary(
                 width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
             RenderTexture previousTarget = camera.targetTexture;
+            uint auxiliaryGeneration = 0U;
             try
             {
                 camera.targetTexture = target;
-                camera.Render();
+                if (auxiliaryBuffers != RenderingRegressionAuxiliaryBufferKind.None)
+                {
+                    auxiliaryGeneration =
+                        RenderingRegressionAuxiliaryBufferFeature.RequestCapture(
+                            camera, width, height, auxiliaryBuffers);
+                }
+
+                // Let the pipeline's regular camera submission produce the scoring frame.
+                // Calling Camera.Render here would submit the same camera twice in one frame;
+                // URP then advances its previous matrices on the first submission and the
+                // captured MotionVectors texture incorrectly becomes zero on the second.
+                yield return null;
                 AsyncGPUReadbackRequest request =
                     AsyncGPUReadback.Request(target, 0, TextureFormat.RGBA32);
                 while (!request.done)
@@ -73,6 +128,21 @@ namespace Omni.Verification
                     ? (Color32)camera.backgroundColor.linear
                     : pixels.Length > 0 ? pixels[0] : default;
                 int samples = CountRenderedSamples(pixels, background);
+                AuxiliaryEvidence auxiliary = new()
+                {
+                    Requested = auxiliaryBuffers,
+                };
+
+                if (auxiliaryGeneration != 0U)
+                {
+                    yield return CaptureAuxiliaryEvidence(
+                        auxiliaryGeneration,
+                        auxiliaryBuffers,
+                        width,
+                        height,
+                        imagePath,
+                        auxiliary);
+                }
 
                 var texture = new Texture2D(width, height, TextureFormat.RGBA32, false, true);
                 try
@@ -108,12 +178,203 @@ namespace Omni.Verification
                         : "Linear frame captured but rendered-sample evidence is zero.",
                     imagePath,
                     pixels,
-                    samples));
+                    samples,
+                    auxiliary));
             }
             finally
             {
+                if (auxiliaryGeneration != 0U)
+                {
+                    RenderingRegressionAuxiliaryBufferFeature.CancelCapture(
+                        auxiliaryGeneration);
+                }
                 camera.targetTexture = previousTarget;
                 RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        private static IEnumerator CaptureAuxiliaryEvidence(
+            uint generation,
+            RenderingRegressionAuxiliaryBufferKind requested,
+            int width,
+            int height,
+            string colorImagePath,
+            AuxiliaryEvidence evidence)
+        {
+            foreach (RenderingRegressionAuxiliaryBufferKind buffer in new[]
+                     {
+                         RenderingRegressionAuxiliaryBufferKind.Depth,
+                         RenderingRegressionAuxiliaryBufferKind.Normals,
+                         RenderingRegressionAuxiliaryBufferKind.MotionVectors,
+                     })
+            {
+                if ((requested & buffer) == 0)
+                {
+                    continue;
+                }
+                if (!RenderingRegressionAuxiliaryBufferFeature.TryGetCapturedTexture(
+                        generation, buffer, out RenderTexture texture, out string reason))
+                {
+                    AppendReason(evidence, reason);
+                    continue;
+                }
+
+                AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(texture, 0);
+                while (!request.done)
+                {
+                    yield return null;
+                }
+                if (request.hasError)
+                {
+                    AppendReason(evidence, buffer + " Async GPU readback failed.");
+                    continue;
+                }
+
+                NativeArray<Vector4> nativePixels = request.GetData<Vector4>();
+                Vector4[] pixels = nativePixels.ToArray();
+                if (pixels.Length != width * height)
+                {
+                    AppendReason(evidence, buffer + " readback dimensions are invalid.");
+                    continue;
+                }
+
+                string suffix = buffer switch
+                {
+                    RenderingRegressionAuxiliaryBufferKind.Depth => "depth",
+                    RenderingRegressionAuxiliaryBufferKind.Normals => "normals",
+                    RenderingRegressionAuxiliaryBufferKind.MotionVectors => "motion",
+                    _ => "auxiliary",
+                };
+                string path = Path.Combine(
+                    Path.GetDirectoryName(colorImagePath) ?? string.Empty,
+                    Path.GetFileNameWithoutExtension(colorImagePath) + "-" + suffix + ".png");
+                Color32[] visual = BuildAuxiliaryVisual(
+                    pixels, buffer, out int sampleCount);
+                SavePng(visual, width, height, path);
+
+                switch (buffer)
+                {
+                    case RenderingRegressionAuxiliaryBufferKind.Depth:
+                        evidence.DepthAvailable = true;
+                        evidence.DepthSampleCount = sampleCount;
+                        evidence.DepthImagePath = path;
+                        evidence.DepthPixels = pixels;
+                        break;
+                    case RenderingRegressionAuxiliaryBufferKind.Normals:
+                        evidence.NormalsAvailable = true;
+                        evidence.NormalSampleCount = sampleCount;
+                        evidence.NormalImagePath = path;
+                        evidence.NormalPixels = pixels;
+                        break;
+                    case RenderingRegressionAuxiliaryBufferKind.MotionVectors:
+                        evidence.MotionVectorsAvailable = true;
+                        evidence.MotionVectorSampleCount = sampleCount;
+                        evidence.MotionVectorImagePath = path;
+                        evidence.MotionVectorPixels = pixels;
+                        break;
+                }
+            }
+        }
+
+        private static Color32[] BuildAuxiliaryVisual(
+            Vector4[] pixels,
+            RenderingRegressionAuxiliaryBufferKind buffer,
+            out int sampleCount)
+        {
+            var visual = new Color32[pixels.Length];
+            sampleCount = 0;
+            float depthBackground = SystemInfo.usesReversedZBuffer ? 0f : 1f;
+            for (int index = 0; index < pixels.Length; index++)
+            {
+                Vector4 value = pixels[index];
+                switch (buffer)
+                {
+                    case RenderingRegressionAuxiliaryBufferKind.Depth:
+                    {
+                        float raw = float.IsFinite(value.x) ? value.x : depthBackground;
+                        // At astronomical far planes valid reversed-Z depth can be much
+                        // smaller than 1e-6. Treat only the exact clear value as background.
+                        if (raw != depthBackground)
+                        {
+                            sampleCount++;
+                        }
+                        float display = SystemInfo.usesReversedZBuffer ? raw : 1f - raw;
+                        byte depth = ToByte(Mathf.Sqrt(Mathf.Clamp01(display)));
+                        visual[index] = new Color32(depth, depth, depth, 255);
+                        break;
+                    }
+                    case RenderingRegressionAuxiliaryBufferKind.Normals:
+                    {
+                        Vector3 normal = new(value.x, value.y, value.z);
+                        if (float.IsFinite(normal.x) && float.IsFinite(normal.y) &&
+                            float.IsFinite(normal.z) && normal.sqrMagnitude > 0.25f)
+                        {
+                            sampleCount++;
+                        }
+                        visual[index] = new Color32(
+                            ToByte(value.x * 0.5f + 0.5f),
+                            ToByte(value.y * 0.5f + 0.5f),
+                            ToByte(value.z * 0.5f + 0.5f),
+                            255);
+                        break;
+                    }
+                    case RenderingRegressionAuxiliaryBufferKind.MotionVectors:
+                    {
+                        if (float.IsFinite(value.x) && float.IsFinite(value.y) &&
+                            Mathf.Abs(value.x) + Mathf.Abs(value.y) > 1.0e-6f)
+                        {
+                            sampleCount++;
+                        }
+                        visual[index] = new Color32(
+                            ToByte(value.x * 8f + 0.5f),
+                            ToByte(value.y * 8f + 0.5f),
+                            128,
+                            255);
+                        break;
+                    }
+                }
+            }
+            return visual;
+        }
+
+        private static byte ToByte(float value) =>
+            (byte)Mathf.RoundToInt(Mathf.Clamp01(value) * 255f);
+
+        private static void AppendReason(AuxiliaryEvidence evidence, string reason)
+        {
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                return;
+            }
+            evidence.Reason = string.IsNullOrEmpty(evidence.Reason)
+                ? reason
+                : evidence.Reason + " " + reason;
+        }
+
+        private static void SavePng(
+            Color32[] pixels,
+            int width,
+            int height,
+            string path)
+        {
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false, true);
+            try
+            {
+                texture.SetPixels32(pixels);
+                texture.Apply(false, false);
+                string directory = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+                byte[] png = texture.EncodeToPNG();
+                File.WriteAllBytes(path, png);
+                RenderingRegressionBrowserEvidence.Publish(Path.GetFileName(path), png);
+            }
+            finally
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(texture);
+                else UnityEngine.Object.DestroyImmediate(texture);
             }
         }
 

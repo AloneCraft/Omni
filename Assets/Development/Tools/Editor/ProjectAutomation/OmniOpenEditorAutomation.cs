@@ -2447,6 +2447,11 @@ public static class OmniOpenEditorAutomation
         {
             throw new FileNotFoundException("Rendering regression Scene is missing.", scenePath);
         }
+
+        // playModeStartScene is loaded only after ExitingEditMode. Scene BRG performs its
+        // fail-closed validation during ExitingEditMode, so prepare the target Scene's
+        // materials first even when another (or an untitled) Scene is currently open.
+        PrepareRenderingRegressionSceneBrgSidecars(scenePath);
         string previousStartScene = AssetDatabase.GetAssetPath(
             EditorSceneManager.playModeStartScene);
         SessionState.SetString(RenderingRegressionRequestIdSessionStateKey, requestId);
@@ -2459,6 +2464,28 @@ public static class OmniOpenEditorAutomation
             previousStartScene ?? string.Empty);
         EditorSceneManager.playModeStartScene = scene;
         EditorApplication.EnterPlaymode();
+    }
+
+    private static void PrepareRenderingRegressionSceneBrgSidecars(string scenePath)
+    {
+        Scene target = SceneManager.GetSceneByPath(scenePath);
+        bool openedForPreparation = !target.IsValid() || !target.isLoaded;
+        if (openedForPreparation)
+        {
+            target = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+        }
+
+        try
+        {
+            RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
+        }
+        finally
+        {
+            if (openedForPreparation && target.IsValid() && target.isLoaded)
+            {
+                EditorSceneManager.CloseScene(target, removeScene: true);
+            }
+        }
     }
 
     private static void RestorePendingRenderingRegressionSuite()
