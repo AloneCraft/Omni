@@ -121,6 +121,12 @@ namespace Omni.Verification
                         }
                     }
 
+                    // VisualEffect.Simulate advances the fixed clock state, while its draw
+                    // buffers become visible on the following regular frame. Give both sides
+                    // of the Forward/Forward+ pair the same presentation frame. Effects stay
+                    // paused, so this does not advance simulation time, generation, or slots.
+                    yield return null;
+
                     RenderingRegressionResult result = null;
                     yield return controller.CaptureResultAsync(
                         runId, value => result = value);
