@@ -366,6 +366,12 @@ Shader "Omni/RadialGlobalLit"
             half4 ShadowCasterFragment(Varyings input) : SV_TARGET
             {
                 UNITY_SETUP_INSTANCE_ID(input);
+                #if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
+                // WebGPUはvertex/fragmentで同じbind group layoutを要求する。
+                // vertexが読むDOTS metadataをfragmentでも有効範囲検査に使い、
+                // Alpha Clip textureとbufferがstage別のbinding 0へ衝突するのを防ぐ。
+                clip(OmniRadialUseTransformValue() + 0.5f);
+                #endif
                 #ifdef _ALPHATEST_ON
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 clip(baseMap.a - _Cutoff);

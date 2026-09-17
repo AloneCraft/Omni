@@ -180,6 +180,13 @@ namespace Omni.Verification
         public bool normalMeasurementAvailable;
         public bool relativePositionMeasurementAvailable;
         public bool colorMeasurementAvailable;
+        public float depthCoverageInteriorError;
+        public float depthCoverageBoundaryError;
+        public float normalCoverageInteriorError;
+        public float normalCoverageBoundaryError;
+        public bool depthCoverageMeasurementAvailable;
+        public bool normalCoverageMeasurementAvailable;
+        public float bufferCoverageTolerance;
         public float screenTolerancePixels;
         public float motionTolerancePixels;
         public float normalToleranceDegrees;
@@ -229,7 +236,7 @@ namespace Omni.Verification
     [Serializable]
     public sealed class RenderingRegressionRun
     {
-        public const int CurrentSchemaVersion = 5;
+        public const int CurrentSchemaVersion = 6;
 
         public int schemaVersion = CurrentSchemaVersion;
         public string suiteName;

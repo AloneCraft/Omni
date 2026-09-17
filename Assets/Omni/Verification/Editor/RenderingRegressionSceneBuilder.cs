@@ -261,6 +261,14 @@ namespace Omni.Verification.Editor
                 skinned.localBounds = skinnedMesh.bounds;
 
                 Transform ssao = CreateFixtureGroup(root.transform, "SsaoWitness");
+                GameObject ssaoFloor = CreatePrimitive(ssao, PrimitiveType.Cube,
+                    "SSAO Floor", new Vector3(0f, -1.1f, 0f), material);
+                ssaoFloor.transform.localScale = new Vector3(5f, 0.15f, 4f);
+                GameObject ssaoWall = CreatePrimitive(ssao, PrimitiveType.Cube,
+                    "SSAO Wall", new Vector3(0f, 0.9f, 1.5f), material);
+                ssaoWall.transform.localScale = new Vector3(5f, 2f, 0.15f);
+                CreatePrimitive(ssao, PrimitiveType.Sphere,
+                    "SSAO Occluder", new Vector3(0f, 0f, 0f), material);
                 GameObject terrainOwner = Terrain.CreateTerrainGameObject(terrainData);
                 terrainOwner.name = "Terrain Fixture";
                 terrainOwner.transform.SetParent(ssao, false);

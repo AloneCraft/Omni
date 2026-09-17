@@ -307,7 +307,7 @@ namespace Omni.Verification
                     {
                         Vector3 normal = new(value.x, value.y, value.z);
                         if (float.IsFinite(normal.x) && float.IsFinite(normal.y) &&
-                            float.IsFinite(normal.z) && normal.sqrMagnitude > 0.25f)
+                            float.IsFinite(normal.z) && normal.sqrMagnitude > 1.0e-12f)
                         {
                             sampleCount++;
                         }
@@ -428,6 +428,209 @@ namespace Omni.Verification
                 samples++;
             }
             return samples > 0 ? (float)(sum / (samples * 3d)) : float.NaN;
+        }
+
+        /// <summary>
+        /// 線形色の対象領域と実URP補助bufferの領域を比較します。色領域から求めた
+        /// 輪郭を1 px膨張し、内部のPass不整合とラスタ境界差を別々に返します。
+        /// </summary>
+        public static bool TryMeasureAuxiliaryCoverageError(
+            Color32[] colorPixels,
+            Vector4[] auxiliaryPixels,
+            int width,
+            int height,
+            RenderingRegressionAuxiliaryBufferKind buffer,
+            out float interiorError,
+            out float boundaryError,
+            int boundaryWidthPixels = 1,
+            int backgroundThreshold = 24)
+        {
+            interiorError = float.NaN;
+            boundaryError = float.NaN;
+            if (colorPixels == null || auxiliaryPixels == null ||
+                width <= 0 || height <= 0 ||
+                colorPixels.Length != width * height ||
+                auxiliaryPixels.Length != colorPixels.Length ||
+                boundaryWidthPixels < 0 || backgroundThreshold < 0 ||
+                buffer is not (RenderingRegressionAuxiliaryBufferKind.Depth or
+                    RenderingRegressionAuxiliaryBufferKind.Normals))
+            {
+                return false;
+            }
+
+            Color32 background = colorPixels[0];
+            float depthBackground = SystemInfo.usesReversedZBuffer ? 0f : 1f;
+            var expected = new bool[colorPixels.Length];
+            var observed = new bool[colorPixels.Length];
+            bool anyExpected = false;
+            for (int index = 0; index < colorPixels.Length; index++)
+            {
+                expected[index] = IsForeground(
+                    colorPixels[index], background, backgroundThreshold);
+                anyExpected |= expected[index];
+                Vector4 value = auxiliaryPixels[index];
+                observed[index] = buffer switch
+                {
+                    RenderingRegressionAuxiliaryBufferKind.Depth =>
+                        float.IsFinite(value.x) && value.x != depthBackground,
+                    RenderingRegressionAuxiliaryBufferKind.Normals =>
+                        float.IsFinite(value.x) && float.IsFinite(value.y) &&
+                        float.IsFinite(value.z) &&
+                        new Vector3(value.x, value.y, value.z).sqrMagnitude > 1.0e-12f,
+                    _ => false,
+                };
+            }
+            if (!anyExpected)
+            {
+                return false;
+            }
+
+            return TryMeasureCoverageMasks(
+                expected, observed, width, height, boundaryWidthPixels,
+                out interiorError, out boundaryError);
+        }
+
+        /// <summary>Depth領域を基準にDepthNormalsなど別の実buffer領域を照合します。</summary>
+        public static bool TryMeasureAuxiliaryCoverageError(
+            Vector4[] referencePixels,
+            RenderingRegressionAuxiliaryBufferKind referenceBuffer,
+            Vector4[] auxiliaryPixels,
+            RenderingRegressionAuxiliaryBufferKind auxiliaryBuffer,
+            int width,
+            int height,
+            out float interiorError,
+            out float boundaryError,
+            int boundaryWidthPixels = 1)
+        {
+            interiorError = float.NaN;
+            boundaryError = float.NaN;
+            if (referencePixels == null || auxiliaryPixels == null ||
+                width <= 0 || height <= 0 ||
+                referencePixels.Length != width * height ||
+                auxiliaryPixels.Length != referencePixels.Length ||
+                boundaryWidthPixels < 0)
+            {
+                return false;
+            }
+
+            var expected = new bool[referencePixels.Length];
+            var observed = new bool[referencePixels.Length];
+            bool anyExpected = false;
+            for (int index = 0; index < referencePixels.Length; index++)
+            {
+                expected[index] = IsAuxiliaryForeground(
+                    referencePixels[index], referenceBuffer);
+                observed[index] = IsAuxiliaryForeground(
+                    auxiliaryPixels[index], auxiliaryBuffer);
+                anyExpected |= expected[index];
+            }
+            return anyExpected && TryMeasureCoverageMasks(
+                expected, observed, width, height, boundaryWidthPixels,
+                out interiorError, out boundaryError);
+        }
+
+        private static bool IsAuxiliaryForeground(
+            Vector4 value,
+            RenderingRegressionAuxiliaryBufferKind buffer)
+        {
+            return buffer switch
+            {
+                RenderingRegressionAuxiliaryBufferKind.Depth =>
+                    float.IsFinite(value.x) &&
+                    value.x != (SystemInfo.usesReversedZBuffer ? 0f : 1f),
+                RenderingRegressionAuxiliaryBufferKind.Normals =>
+                    float.IsFinite(value.x) && float.IsFinite(value.y) &&
+                    float.IsFinite(value.z) &&
+                    new Vector3(value.x, value.y, value.z).sqrMagnitude > 1.0e-12f,
+                RenderingRegressionAuxiliaryBufferKind.MotionVectors =>
+                    float.IsFinite(value.x) && float.IsFinite(value.y) &&
+                    Mathf.Abs(value.x) + Mathf.Abs(value.y) > 1.0e-6f,
+                _ => false,
+            };
+        }
+
+        private static bool TryMeasureCoverageMasks(
+            bool[] expected,
+            bool[] observed,
+            int width,
+            int height,
+            int boundaryWidthPixels,
+            out float interiorError,
+            out float boundaryError)
+        {
+            interiorError = float.NaN;
+            boundaryError = float.NaN;
+
+            var edge = new bool[expected.Length];
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                int index = x + y * width;
+                if (!expected[index]) continue;
+                for (int offsetY = -1; offsetY <= 1 && !edge[index]; offsetY++)
+                for (int offsetX = -1; offsetX <= 1; offsetX++)
+                {
+                    int neighbourX = x + offsetX;
+                    int neighbourY = y + offsetY;
+                    if (neighbourX < 0 || neighbourX >= width ||
+                        neighbourY < 0 || neighbourY >= height ||
+                        !expected[neighbourX + neighbourY * width])
+                    {
+                        edge[index] = true;
+                        break;
+                    }
+                }
+            }
+
+            var boundary = new bool[expected.Length];
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                int index = x + y * width;
+                if (!edge[index]) continue;
+                for (int offsetY = -boundaryWidthPixels;
+                     offsetY <= boundaryWidthPixels; offsetY++)
+                for (int offsetX = -boundaryWidthPixels;
+                     offsetX <= boundaryWidthPixels; offsetX++)
+                {
+                    int targetX = x + offsetX;
+                    int targetY = y + offsetY;
+                    if (targetX >= 0 && targetX < width &&
+                        targetY >= 0 && targetY < height)
+                    {
+                        boundary[targetX + targetY * width] = true;
+                    }
+                }
+            }
+
+            int interiorUnion = 0;
+            int interiorMismatch = 0;
+            int boundaryUnion = 0;
+            int boundaryMismatch = 0;
+            for (int index = 0; index < expected.Length; index++)
+            {
+                bool union = expected[index] || observed[index];
+                if (!union) continue;
+                bool mismatch = expected[index] != observed[index];
+                if (boundary[index])
+                {
+                    boundaryUnion++;
+                    if (mismatch) boundaryMismatch++;
+                }
+                else
+                {
+                    interiorUnion++;
+                    if (mismatch) interiorMismatch++;
+                }
+            }
+
+            interiorError = interiorUnion > 0
+                ? interiorMismatch / (float)interiorUnion
+                : 0f;
+            boundaryError = boundaryUnion > 0
+                ? boundaryMismatch / (float)boundaryUnion
+                : 0f;
+            return true;
         }
 
         /// <summary>

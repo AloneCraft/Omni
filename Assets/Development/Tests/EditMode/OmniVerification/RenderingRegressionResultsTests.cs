@@ -66,6 +66,54 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void AuxiliaryCoverage_SeparatesInteriorMismatchFromOnePixelBoundaryBand()
+        {
+            const int size = 9;
+            var color = new Color32[size * size];
+            var normals = new Vector4[size * size];
+            for (int y = 1; y <= 7; y++)
+            for (int x = 1; x <= 7; x++)
+            {
+                int index = x + y * size;
+                color[index] = new Color32(255, 255, 255, 255);
+                // URP/WebGPUのcamera normalsは単位vectorとして読めない符号化値も返す。
+                // clear値との差で領域を判定し、長さ0.5未満を背景扱いしない。
+                normals[index] = new Vector4(0.1f, 0f, 0f, 0f);
+            }
+            normals[1 + 4 * size] = Vector4.zero;
+
+            Assert.That(RenderingRegressionCaptureService.TryMeasureAuxiliaryCoverageError(
+                color, normals, size, size,
+                RenderingRegressionAuxiliaryBufferKind.Normals,
+                out float interior, out float boundary), Is.True);
+            Assert.That(interior, Is.Zero);
+            Assert.That(boundary, Is.GreaterThan(0f));
+
+            normals[4 + 4 * size] = Vector4.zero;
+            Assert.That(RenderingRegressionCaptureService.TryMeasureAuxiliaryCoverageError(
+                color, normals, size, size,
+                RenderingRegressionAuxiliaryBufferKind.Normals,
+                out interior, out boundary), Is.True);
+            Assert.That(interior, Is.GreaterThan(0f));
+        }
+
+        [Test]
+        public void Evaluator_FailsInteriorAuxiliaryCoverageMismatch()
+        {
+            RenderingRegressionEvaluationResult result =
+                RenderingRegressionEvaluator.Evaluate(
+                    new RenderingRegressionEvaluationInput
+                    {
+                        RenderedSampleCount = 10,
+                        DepthCoverageInteriorError = 0.01f,
+                        DepthCoverageTolerance = 0.001f,
+                    });
+
+            Assert.That(result.Status, Is.EqualTo(RenderingRegressionStatus.Failed));
+            Assert.That(result.Reason, Does.Contain("depth coverage interior"));
+        }
+
+        [Test]
         public void EnvironmentCapture_RecordsGitAvailabilityAndDirtyStateHonestly()
         {
             RenderingRegressionEnvironment environment =
@@ -241,6 +289,18 @@ namespace Omni.Verification.Tests
             Assert.That(source, Does.Contain(
                 "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"));
             Assert.That(source, Does.Contain("_AddPrecomputedVelocity"));
+        }
+
+        [Test]
+        public void RadialGlobalLit_ShadowFragmentKeepsWebGpuBrgBufferLayout()
+        {
+            string source = File.ReadAllText(
+                Path.Combine(Application.dataPath,
+                    "Omni/Runtime/Sharders/RadialGlobalLit.shader"));
+
+            Assert.That(source, Does.Contain(
+                "clip(OmniRadialUseTransformValue() + 0.5f)"));
+            Assert.That(source, Does.Contain("defined(OMNI_BRG_SIDECAR)"));
         }
 
         [TestCase("VFX_Quad.vfx")]

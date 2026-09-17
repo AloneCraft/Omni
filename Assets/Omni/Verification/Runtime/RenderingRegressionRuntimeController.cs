@@ -407,8 +407,14 @@ namespace Omni.Verification
 
             float screenError = float.NaN;
             float colorError = float.NaN;
+            float depthCoverageInteriorError = float.NaN;
+            float depthCoverageBoundaryError = float.NaN;
+            float normalCoverageInteriorError = float.NaN;
+            float normalCoverageBoundaryError = float.NaN;
             bool screenMeasurementAvailable = false;
             bool colorMeasurementAvailable = false;
+            bool depthCoverageMeasurementAvailable = false;
+            bool normalCoverageMeasurementAvailable = false;
             string comparisonSource = "Independent expected-value measurement unavailable";
             if (capture.Succeeded && selectedCase != null &&
                 string.Equals(selectedCase.id, "SCL-001", StringComparison.Ordinal) &&
@@ -444,6 +450,35 @@ namespace Omni.Verification
 
             RenderingRegressionCaptureService.AuxiliaryEvidence auxiliary =
                 capture.Auxiliary ?? new RenderingRegressionCaptureService.AuxiliaryEvidence();
+            bool measuresBufferCoverage = selectedCase != null &&
+                (string.Equals(selectedCase.family, "BUF", StringComparison.Ordinal) ||
+                 string.Equals(selectedCase.id, "ALP-001", StringComparison.Ordinal));
+            if (capture.Succeeded && measuresBufferCoverage && auxiliary.DepthAvailable)
+            {
+                depthCoverageMeasurementAvailable = RenderingRegressionCaptureService
+                    .TryMeasureAuxiliaryCoverageError(
+                        capture.Pixels, auxiliary.DepthPixels, 1280, 720,
+                        RenderingRegressionAuxiliaryBufferKind.Depth,
+                        out depthCoverageInteriorError,
+                        out depthCoverageBoundaryError);
+            }
+            if (capture.Succeeded && measuresBufferCoverage && auxiliary.NormalsAvailable)
+            {
+                normalCoverageMeasurementAvailable = RenderingRegressionCaptureService
+                    .TryMeasureAuxiliaryCoverageError(
+                        auxiliary.DepthPixels,
+                        RenderingRegressionAuxiliaryBufferKind.Depth,
+                        auxiliary.NormalPixels,
+                        RenderingRegressionAuxiliaryBufferKind.Normals,
+                        1280, 720,
+                        out normalCoverageInteriorError,
+                        out normalCoverageBoundaryError);
+            }
+            if (depthCoverageMeasurementAvailable || normalCoverageMeasurementAvailable)
+            {
+                comparisonSource =
+                    "Forward target mask versus URP Depth/DepthNormals outside fixed 1 px boundary band";
+            }
             if (support != RenderingRegressionStatus.Unsupported &&
                 support != RenderingRegressionStatus.Failed &&
                 !TryValidateAuxiliaryAvailability(auxiliary, out string auxiliaryReason))
@@ -459,6 +494,14 @@ namespace Omni.Verification
                 ScreenTolerancePixels = screenTolerance,
                 ColorAbsoluteError = colorError,
                 ColorTolerance = colorTolerance,
+                DepthCoverageInteriorError = depthCoverageInteriorError,
+                NormalCoverageInteriorError = normalCoverageInteriorError,
+                DepthCoverageTolerance = depthCoverageMeasurementAvailable
+                    ? 0.001f
+                    : float.NaN,
+                NormalCoverageTolerance = normalCoverageMeasurementAvailable
+                    ? 0.001f
+                    : float.NaN,
             };
             RenderingRegressionEvaluationResult evaluation =
                 support == RenderingRegressionStatus.Unsupported ||
@@ -499,6 +542,13 @@ namespace Omni.Verification
                 colorAbsoluteError = colorError,
                 screenMeasurementAvailable = screenMeasurementAvailable,
                 colorMeasurementAvailable = colorMeasurementAvailable,
+                depthCoverageInteriorError = depthCoverageInteriorError,
+                depthCoverageBoundaryError = depthCoverageBoundaryError,
+                normalCoverageInteriorError = normalCoverageInteriorError,
+                normalCoverageBoundaryError = normalCoverageBoundaryError,
+                depthCoverageMeasurementAvailable = depthCoverageMeasurementAvailable,
+                normalCoverageMeasurementAvailable = normalCoverageMeasurementAvailable,
+                bufferCoverageTolerance = 0.001f,
                 screenTolerancePixels = selectedCase?.screenPositionTolerancePixels ?? float.NaN,
                 motionTolerancePixels = selectedCase?.motionVectorTolerancePixels ?? float.NaN,
                 normalToleranceDegrees = selectedCase?.normalToleranceDegrees ?? float.NaN,

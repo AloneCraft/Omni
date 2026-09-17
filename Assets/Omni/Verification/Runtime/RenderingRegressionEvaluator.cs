@@ -17,6 +17,10 @@ namespace Omni.Verification
         public float RelativePositionTolerance = float.NaN;
         public float ColorAbsoluteError = float.NaN;
         public float ColorTolerance = float.NaN;
+        public float DepthCoverageInteriorError = float.NaN;
+        public float NormalCoverageInteriorError = float.NaN;
+        public float DepthCoverageTolerance = float.NaN;
+        public float NormalCoverageTolerance = float.NaN;
     }
 
     /// <summary>評価状態と、合否の根拠になる測定名を返します。</summary>
@@ -59,6 +63,10 @@ namespace Omni.Verification
             Compare("normal", input.NormalErrorDegrees, input.NormalToleranceDegrees, failures, ref measured);
             Compare("position", input.RelativePositionError, input.RelativePositionTolerance, failures, ref measured);
             Compare("color", input.ColorAbsoluteError, input.ColorTolerance, failures, ref measured);
+            Compare("depth coverage interior", input.DepthCoverageInteriorError,
+                input.DepthCoverageTolerance, failures, ref measured);
+            Compare("normal coverage interior", input.NormalCoverageInteriorError,
+                input.NormalCoverageTolerance, failures, ref measured);
             if (measured == 0)
             {
                 return new RenderingRegressionEvaluationResult(
