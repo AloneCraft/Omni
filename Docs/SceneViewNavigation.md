@@ -10,6 +10,7 @@
 - 入力、pointer capture、gesture、Navigation Anchor、比較基準はScene Viewごとに所有します。
 - Domain Reload、Scene Reload、Scene View破棄、明示的Camera置換では、古いViewまたはScene世代の比較状態を再利用しません。
 - UI Panel、Toolbar、Overlayが入力点を覆う場合、その入力はScene操作として処理しません。
+- Overlayを非表示にすると進行中のOmni操作とpointer captureを終了し、Unity標準Scene Viewとしてscreen-upをworld-up基準へ正規化します。Logical eye、視線方向、ピッチ、ヨー、zoom、RadialCamera選択、RMB回転基準は維持し、再表示時も非表示前のロールは復元しません。
 
 ## 操作
 
@@ -20,7 +21,7 @@
 | Pointer hover | Scene canvas上のポインター先端にある最前面Rendererだけを、選択を変更せずシアン2 GUIポイントで縁取ります。輪郭はGPU Pickingと同じ投影・深度で生成した可視IDマスクから合成し、UI上、背景、View外では消します。 |
 | MMB drag | 押下画素の最前面Rendererと表面点をGPU ID Pickingとワープ後三角形交差で確定し、その表面点をカーソル総移動量へ1:1で追従させます。物体は動かさずLogical視点を開始状態から絶対計算します。背景Hitだけは現在のPivotで通常パンし、`Unavailable`では開始しません。 |
 | RMB | View基準またはWorld基準の明示されたlook basisで回転します。基準を暗黙にWorld Yへ固定しません。 |
-| RMB + WASD/QE | 回転gesture中のLogical並進を、gesture開始時の回転基準へ合成します。並進済みのeyeを開始値へ書き戻しません。 |
+| RMB + WASD/QE | 回転gesture中のLogical並進を、gesture開始時の回転基準へ合成します。並進済みのeyeを開始値へ書き戻しません。RMBを移動キーより先に離した場合は、Unityが最後のShortcut終了を処理するまで対象Scene Viewの飛行コンテキストを保持します。 |
 | Navigation Anchor | 選択対象、pointer hit、pivotから解決したアンカーをgestureごとに保持します。解決不能を空クリックと同一視しません。 |
 
 
@@ -43,4 +44,4 @@ Scene生成、F、Camera置換の後は、有限のRepaint回数で安定を確�
 
 ## 検証
 
-実入力でのF、Wheel、MMB表面パン、RMB、RMB＋WASD、空クリック、重なり候補、Reload、複数Scene Viewを検証します。MMB表面パンは近・中・遠距離、水平100px、上下、斜め、往復、透視・正投影、Radial・Standard、Renderer・BRG、表示倍率を含めます。内部API呼出しや`Selection.activeGameObject`の直接設定は、実操作の代替にしません。段階Scene、外部入力、画像・対象IDの証拠は [Verification.md](Verification.md) と [Assets/Omni/Verification/README.md](../Assets/Omni/Verification/README.md) を参照してください。
+実入力でのF、Wheel、MMB表面パン、RMB、RMB＋WASD、空クリック、重なり候補、Reload、複数Scene Viewを検証します。RMB＋WASDは「移動キーを先に解放」と「RMBを先に解放」の両順序、複数キー、Overlay操作中断を含めます。MMB表面パンは近・中・遠距離、水平100px、上下、斜め、往復、透視・正投影、Radial・Standard、Renderer・BRG、表示倍率を含めます。内部API呼出しや`Selection.activeGameObject`の直接設定は、実操作の代替にしません。段階Scene、外部入力、画像・対象IDの証拠は [Verification.md](Verification.md) と [Assets/Omni/Verification/README.md](../Assets/Omni/Verification/README.md) を参照してください。

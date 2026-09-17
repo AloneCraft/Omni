@@ -74,7 +74,7 @@ namespace Omni.Editor.Diagnostics
             };
             var report = new StringBuilder();
             Omni.Logical.Position3 expectedEye = originalEye;
-            Quaternion expectedDisplayRotation = view.rotation;
+            Quaternion expectedStandardRotation = view.rotation;
             int stage = 0;
             s_Running = true;
 
@@ -136,7 +136,11 @@ namespace Omni.Editor.Diagnostics
                         Quaternion tilted = Quaternion.Euler(18.0f, 267.0f, 11.0f);
                         Require(Omni.Logical.SceneViewViewportController.TryMoveCamera(
                             view, expectedEye, tilted), "視点設定失敗");
-                        expectedDisplayRotation = tilted;
+                        Require(
+                            Omni.Logical.SceneViewViewportController.
+                                TryResolveOverlayHiddenUprightRotationForTesting(
+                                    tilted, out expectedStandardRotation),
+                            "標準Scene View用のロール正規化に失敗しました。");
                     }
                     OmniSceneViewCapture.Begin(Path.Combine(directory, names[stage] + ".png"),
                         (success, message) =>
@@ -151,14 +155,14 @@ namespace Omni.Editor.Diagnostics
                                 if (!visible)
                                 {
                                     Require(Quaternion.Angle(
-                                            view.rotation, expectedDisplayRotation) < 0.001f,
-                                        "標準表示への退避でScene Viewの観察姿勢が変化しました。");
+                                            view.rotation, expectedStandardRotation) < 0.001f,
+                                        "標準表示への退避でScene Viewのロールが正規化されませんでした。");
                                 }
                                 else if (stage == 3 || stage == 6)
                                 {
                                     Require(Quaternion.Angle(
-                                            view.rotation, expectedDisplayRotation) < 0.001f,
-                                        "対数表示の再表示で傾いた姿勢へ戻りました。");
+                                            view.rotation, expectedStandardRotation) < 0.001f,
+                                        "対数表示の再表示で非表示前のロールが復元されました。");
                                 }
                                 foreach (var pair in transforms)
                                 {

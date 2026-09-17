@@ -25,7 +25,7 @@ namespace Omni.Logical
         /// ワープの有無自体はOmniオーバーレイの表示/非表示で決まります
         /// （非表示＝Unity標準描画。<see cref="RadialGlobalEditorDriver"/>参照）。
         /// </summary>
-        public static string NoRadialCameraChoiceLabel => OmniL10n.Tr("Select a RadialCamera");
+        public static string NoRadialCameraChoiceLabel => OmniL10n.Tr("Standard Camera");
 
         private static readonly List<Camera> s_Candidates = new();
 

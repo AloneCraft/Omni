@@ -1,10 +1,14 @@
 # Scene View Radial Overlay
 
-Scene View の Overlay から、その View の Standard／Radial 比較表示を切り替えられる。
+Scene View の Overlay から、その View のStandard／Radial表示とLogical視点を操作できる。
 
-- Overlay を表示している Scene View だけが切替対象になる。
-- Standard を選ぶと、その Scene View は通常表示へ戻る。
-- 複数の Scene View は互いの選択状態を共有しない。
-- Overlay の表示状態と View 固有の状態は、対応する Editor の保存範囲で復元される。
+- 最上段の回転基準で、RMB lookのWorld／View基準を選ぶ。
+- `RadialCamera`で`標準カメラ`を選ぶと、そのScene Viewは通常表示になる。RadialCameraを選ぶと、その設定を使ったRadial表示になる。
+- RadialCamera欄の下には状態コメントを表示しない。現在の選択はボタン表示と各操作の有効／無効で確認する。
+- 座標欄には正本であるLogical位置と角度を表示する。有限な表示ProxyであるUnity Transform座標は表示しない。
+- Overlayを非表示にするとStandard表示へ戻り、進行中の操作を終了する。このときLogical eye・視線方向・ピッチ・ヨー・zoomは保ち、画面のロールだけをUnity標準のworld-up基準へ正規化する。再表示すると正規化後の姿勢で、Logical位置、RadialCamera選択、RMB回転基準を保ったまま操作を再開する。
+- Omni ManagerチェックボックスはOverlay内に残り、Managerウィンドウの表示状態と同期する。
+- 複数のScene Viewは互いの選択状態を共有しない。
+- Overlayの表示状態とView固有の状態は、対応するEditorの保存範囲で復元される。Unityがレイアウト復元中だけ強制非表示にした状態は、ユーザーがOverlayを閉じた状態として保存しない。
 
 操作中の入力、フォーカス、状態復元は [SceneViewNavigation](../../../Docs/SceneViewNavigation.md)、比較対象と Picking は [RadialComparisonDisplay](../../../Docs/RadialComparisonDisplay.md)、調査・検証は [Verification](../../../Docs/Verification.md) を参照する。

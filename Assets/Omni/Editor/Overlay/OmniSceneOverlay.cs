@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Omni.Core;
 using Omni.Diagnostics;
 using Omni.Editor.SceneViewNavigation;
@@ -46,7 +47,6 @@ namespace Omni.Editor.Overlay
         internal const string WarpCameraFieldName = "omni-warp-camera";
         internal const string ExploreFromSceneViewToggleName = "omni-explore-from-scene-view";
         internal const string RadialAdvancedFoldoutName = "omni-radial-advanced";
-        internal const string RadialStatusLabelName = "omni-radial-status";
         internal const string ShowRadialDriverToggleName = "omni-show-radial-driver";
         internal const string SyncToggleName = "omni-sync";
         internal const string StandardDisplayModeFieldName = "omni-standard-display-mode";
@@ -70,6 +70,10 @@ namespace Omni.Editor.Overlay
         internal const string SettingsFoldoutName = "omni-settings-foldout";
         internal const string CompactToggleClassName = "omni-compact-toggle";
         internal const string CompactToggleInputClassName = "omni-compact-toggle-input";
+        private static readonly FieldInfo SerializedDisplayedField =
+            typeof(UnityEditor.Overlays.Overlay).GetField(
+                "m_Displayed",
+                BindingFlags.Instance | BindingFlags.NonPublic);
 
         /// <summary>
         /// 一つのScene Viewにだけ属する、自然なSceneGUI駆動のOverlay更新状態です。
@@ -468,16 +472,7 @@ namespace Omni.Editor.Overlay
             displayedChanged += OnDisplayedChanged;
             if (containerWindow is SceneView sceneView)
             {
-                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
-                    sceneView, displayed);
-                if (!Omni.Logical.SceneViewViewportController.
-                        TrySetOverlayHiddenPreservingCoordinates(sceneView, !displayed))
-                {
-                    OmniViewStateRegistry.GetOrCreate(sceneView).OverlayHidden = !displayed;
-                    sceneView.Repaint();
-                }
-
-                MarkPanelExternalStateDirty(sceneView);
+                SynchronizeDisplayState(sceneView, ResolveIntendedDisplay(displayed));
             }
         }
 
@@ -514,22 +509,7 @@ namespace Omni.Editor.Overlay
         {
             if (containerWindow is SceneView sceneView)
             {
-                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
-                    sceneView, isDisplayed);
-
-                if (!Omni.Logical.SceneViewViewportController.
-                        TrySetOverlayHiddenPreservingCoordinates(sceneView, !isDisplayed))
-                {
-                    OmniViewStateRegistry.GetOrCreate(sceneView).OverlayHidden = !isDisplayed;
-                    sceneView.Repaint();
-                }
-
-                MarkPanelExternalStateDirty(sceneView);
-            }
-
-            if (isDisplayed)
-            {
-                collapsed = false;
+                SynchronizeDisplayState(sceneView, ResolveIntendedDisplay(isDisplayed));
             }
         }
 
@@ -542,19 +522,86 @@ namespace Omni.Editor.Overlay
             }
 
             // OnCreatedより先にPanel生成が走るUnityバージョンでも、可視状態を必ず同期する。
-            OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
-                sceneView, displayed);
+            SynchronizeDisplayState(sceneView, ResolveIntendedDisplay(displayed));
             m_PanelContent = CreateContent(sceneView, () => sceneView.Repaint());
             return m_PanelContent;
         }
 
         /// <summary>
-        /// OverlayHiddenの変更を状態欄などへ反映するため、パネル内容の外部状態をdirtyにします。
+        /// Unityの永続表示選択とOmniの操作ゲート・描画状態を、論理座標を変えず同期します。
+        /// </summary>
+        private void SynchronizeDisplayState(SceneView sceneView, bool isDisplayed)
+        {
+            if (sceneView == null)
+            {
+                return;
+            }
+
+            // displayedChangedは既にUnity側の表示状態が変わった後に届きます。ここでdisplayedへ
+            // 書き戻すと、6.6のm_ForceHiddenをユーザー選択へ逆流させるため、操作ゲートだけを同期します。
+            OmniSceneNavigationGestureRouter.SetNavigatorGateVisibleWithoutPersisting(
+                sceneView, isDisplayed);
+            if (!Omni.Logical.SceneViewViewportController.
+                    TrySetOverlayHiddenPreservingCoordinates(sceneView, !isDisplayed))
+            {
+                OmniViewStateRegistry.GetOrCreate(sceneView).OverlayHidden = !isDisplayed;
+                sceneView.Repaint();
+            }
+
+            if (isDisplayed)
+            {
+                collapsed = false;
+            }
+
+            MarkPanelExternalStateDirty(sceneView);
+        }
+
+        /// <summary>
+        /// Unity 6.6では公開displayedが一時的なm_ForceHiddenも含むため、利用可能なら
+        /// 永続化対象のm_Displayedをユーザーの表示選択として使います。
+        /// </summary>
+        private bool ResolveIntendedDisplay(bool publicDisplayed)
+        {
+            bool hasSerializedDisplayed = false;
+            bool serializedDisplayed = false;
+            if (SerializedDisplayedField != null)
+            {
+                try
+                {
+                    object value = SerializedDisplayedField.GetValue(this);
+                    if (value is bool boolValue)
+                    {
+                        hasSerializedDisplayed = true;
+                        serializedDisplayed = boolValue;
+                    }
+                }
+                catch (Exception)
+                {
+                    // Unity内部契約が変わった場合は公開APIへフォールバックします。
+                }
+            }
+
+            return ResolveIntendedDisplayForTesting(
+                publicDisplayed,
+                hasSerializedDisplayed,
+                serializedDisplayed);
+        }
+
+        /// <summary>Unityの公開表示状態と永続表示選択から、Omniが採用する表示意図を返します。</summary>
+        internal static bool ResolveIntendedDisplayForTesting(
+            bool publicDisplayed,
+            bool hasSerializedDisplayed,
+            bool serializedDisplayed)
+        {
+            return hasSerializedDisplayed ? serializedDisplayed : publicDisplayed;
+        }
+
+        /// <summary>
+        /// OverlayHiddenなどの変更を表示制御へ反映するため、パネル内容の外部状態をdirtyにします。
         /// </summary>
         /// <remarks>
-        /// 状態欄は<see cref="RefreshCoordinator"/>がdirtyのときだけ再計算します。OverlayHiddenは
-        /// 変更通知を持たない自動プロパティなので、書き換えた直後にここで通知しないと、非表示中に
-        /// 計算された「標準描画（オーバーレイ非表示中）」の文言が再表示後も残ります。
+        /// <see cref="RefreshCoordinator"/>はdirtyのときだけ外部状態に依存する操作可否を
+        /// 再計算します。OverlayHiddenは変更通知を持たないため、書き換えた直後に通知します。
         /// </remarks>
         private void MarkPanelExternalStateDirty(SceneView sceneView)
         {
@@ -816,8 +863,8 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// Omni Logicalの代わりに、現在のScene ViewカメラのUnity・Origin・Logical座標と
-        /// 角度を表示します。位置・角度ともX/Y/Z個別のフィールドで直接編集できます。
+        /// 現在のScene ViewカメラのLogical座標と角度を表示します。
+        /// 位置・角度ともX/Y/Z個別のフィールドで直接編集できます。
         /// </summary>
         private static VisualElement BuildCoordinateContent(
             SceneView sceneView,
@@ -829,8 +876,6 @@ namespace Omni.Editor.Overlay
             };
             root.style.marginBottom = 4.0f;
 
-            var unityLabel = new SelectableLabel { name = "omni-coordinate-unity" };
-            unityLabel.style.whiteSpace = WhiteSpace.Normal;
             var precisionLabel = new SelectableLabel { name = PrecisionWarningLabelName };
             precisionLabel.style.whiteSpace = WhiteSpace.Normal;
             precisionLabel.style.color = new Color(1.0f, 0.72f, 0.25f);
@@ -891,7 +936,6 @@ namespace Omni.Editor.Overlay
             logicalGroup.Add(positionRow);
             logicalGroup.Add(rotationRow);
 
-            root.Add(unityLabel);
             root.Add(precisionLabel);
             root.Add(navigationLabel);
             root.Add(logicalHeaderLabel);
@@ -956,16 +1000,6 @@ namespace Omni.Editor.Overlay
                         new float3(unity.x, unity.y, unity.z), out logical);
                 }
 
-                // 安全域外でピン留めされている間、Unity座標は原点近傍の値になり、
-                // すぐ下のLogical座標（正本）とかけ離れて見える。これは表示バグではなく
-                // 設計どおりの状態（実位置は正本のLogicalが保持し、標準の描画は正しく行えない）
-                // だが、注記なしでは矛盾に見えるため、Unity座標の行へ直接明示する。
-                bool pivotPinned =
-                    Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
-                        sceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot viewportSnapshot) &&
-                    viewportSnapshot.PivotPinned;
-                string pinnedNote = ResolvePinnedNote(pivotPinned);
-                unityLabel.text = $"Unity: ({OmniLengthFormat.FormatOverlay(unity.x)}, {OmniLengthFormat.FormatOverlay(unity.y)}, {OmniLengthFormat.FormatOverlay(unity.z)}){pinnedNote}";
                 precisionLabel.text = ResolvePrecisionLabel(coordinateInputError, BuildPrecisionWarning(sceneView));
                 navigationLabel.text = BuildNavigationStatus(sceneView);
 
@@ -1194,27 +1228,6 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// 「Unity:」行に付ける、物理ピボットのピン留め注記を返します。
-        /// </summary>
-        /// <remarks>
-        /// floatで表せる位置か（<c>IsPositionRepresentable</c>）ではなく、実際にピン留めしているか
-        /// （<c>ViewportState.PivotPinned</c>）で決めます。標準描画ではピン留め自体をしないため、
-        /// 表せない位置でもUnity座標は実値のままで、「ピン留め中」と出すと状態を取り違えます（UB-022）。
-        /// 表せないこと自体は<see cref="BuildPrecisionWarning"/>が別に警告します。
-        /// </remarks>
-        internal static string ResolvePinnedNote(bool pivotPinned)
-        {
-            if (pivotPinned)
-            {
-                return OmniL10n.Tr("  ⚠ Pinned (actual position is tracked via Logical)");
-            }
-            else
-            {
-                return string.Empty;
-            }
-        }
-
-        /// <summary>
         /// 位置・角度の数値入力欄を、ウィンドウ幅を広げないコンパクトな固定幅にし、
         /// 数値を右詰めで表示します。既定のflexGrowのままだとオーバーレイの幅いっぱいまで
         /// 広がってしまうため、X/Y/Zを横に3つ並べる用途では明示的に詰める必要があります。
@@ -1421,18 +1434,6 @@ namespace Omni.Editor.Overlay
                     "observe the compressed shape from this independent Scene View."),
             };
             exploreFromSceneViewToggle.AddToClassList("omni-toggle-emphasis");
-            var radialStatusLabel = new SelectableLabel
-            {
-                name = RadialStatusLabelName,
-                style =
-                {
-                    whiteSpace = WhiteSpace.Normal,
-                    marginTop = 2.0f,
-                    marginBottom = 2.0f,
-                    paddingLeft = 4.0f,
-                    fontSize = 10.0f,
-                },
-            };
             var showRadialDriverToggle = new Toggle(OmniL10n.Tr("Open Source Inspector"))
             {
                 name = ShowRadialDriverToggleName,
@@ -1543,8 +1544,6 @@ namespace Omni.Editor.Overlay
                 Camera resolvedWarpCamera = Omni.Logical.WarpCameraSelection.Resolve(state);
                 RebuildWarpCameraChoicesFor(resolvedWarpCamera);
 
-                radialStatusLabel.text = BuildRadialStatusText(state, resolvedWarpCamera);
-
                 RadialCamera driver = OmniInspectorTargets.ResolveActiveRadialDriver(state);
                 showRadialDriverToggle.SetEnabled(driver != null);
                 showRadialDriverToggle.SetValueWithoutNotify(
@@ -1577,7 +1576,6 @@ namespace Omni.Editor.Overlay
 
             root.Add(warpCameraRow);
             root.Add(exploreFromSceneViewToggle);
-            root.Add(radialStatusLabel);
             radialAdvancedFoldout.Add(showRadialDriverToggle);
             radialAdvancedFoldout.Add(syncButton);
             radialAdvancedFoldout.Add(standardDisplayModeField);
@@ -1686,29 +1684,6 @@ namespace Omni.Editor.Overlay
             });
 
             return root;
-        }
-
-        /// <summary>
-        /// 「今このScene Viewが何を中心に、どのカーブで対数レンダリングしているのか」を
-        /// 一目で分かる短い文にまとめます。
-        /// </summary>
-        internal static string BuildRadialStatusText(OmniViewState state, Camera resolved)
-        {
-            if (state != null && state.OverlayHidden)
-            {
-                return OmniL10n.Tr("Standard rendering (no warp; overlay is hidden)");
-            }
-
-            if (resolved == null ||
-                !resolved.TryGetComponent(out RadialCamera _))
-            {
-                return OmniL10n.Tr("Standard view: select a RadialCamera");
-            }
-
-            string center = state != null && state.ExploreFromSceneView
-                ? OmniL10n.Tr("Exploring: this Scene View is the compression center")
-                : OmniL10n.Tr("Observing: {0} is the compression center", resolved.name);
-            return center;
         }
 
         /// <summary>

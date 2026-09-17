@@ -94,7 +94,7 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>Overlay表示状態を操作ゲートへ反映します。</summary>
         internal static void SetNavigatorOverlayVisible(SceneView sceneView, bool visible)
         {
-            if (!CloseOrOpenNavigatorGate(sceneView, visible))
+            if (!SetNavigatorGateVisibleWithoutPersisting(sceneView, visible))
             {
                 return;
             }
@@ -129,7 +129,17 @@ namespace Omni.Editor.SceneViewNavigation
         /// </remarks>
         internal static void CloseNavigatorGateWithoutPersisting(SceneView sceneView)
         {
-            CloseOrOpenNavigatorGate(sceneView, visible: false);
+            SetNavigatorGateVisibleWithoutPersisting(sceneView, visible: false);
+        }
+
+        /// <summary>
+        /// Overlayの永続表示値には触れず、指定Scene ViewのOmni操作ゲートだけを同期します。
+        /// </summary>
+        internal static bool SetNavigatorGateVisibleWithoutPersisting(
+            SceneView sceneView,
+            bool visible)
+        {
+            return CloseOrOpenNavigatorGate(sceneView, visible);
         }
 
         private static bool CloseOrOpenNavigatorGate(SceneView sceneView, bool visible)
@@ -148,6 +158,7 @@ namespace Omni.Editor.SceneViewNavigation
                 CancelSuppressedAltMiddle(state);
                 OmniFreeFlightDriver.Cancel(sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
                 OmniSpaceLookDriver.Cancel(sceneView);
+                OmniCameraFlyModeContextGuard.PrepareForOverlayHidden(sceneView);
                 OrthoIdentityRegionHandle.Cancel(OmniViewStateRegistry.GetOrCreate(sceneView));
                 state.HasWheelAnchor = false;
                 state.HasDeferredWheelAnchor = false;
@@ -261,6 +272,7 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>Scene切替などで未完了ジェスチャーを安全に解放します。</summary>
         internal static void ResetAll()
         {
+            OmniCameraFlyModeContextGuard.ReleaseForStateChange();
             foreach (RouterState state in States.Values)
             {
                 SceneView sceneView = state.SceneView;

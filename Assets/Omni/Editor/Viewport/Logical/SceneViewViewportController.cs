@@ -753,8 +753,8 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// Omniオーバーレイの表示状態を切り替えます。論理視点、姿勢、
-        /// <c>cameraDistance</c>を変えずに物理状態を再構築します。
+        /// Omniオーバーレイの表示状態を切り替えます。論理視点と
+        /// <c>cameraDistance</c>を保ったまま物理状態を再構築します。
         /// </summary>
         /// <param name='sceneView'>表示状態を切り替えるScene View。</param>
         /// <param name='hidden'>
@@ -794,13 +794,15 @@ namespace Omni.Logical
             }
 
             // 非表示へ切り替える前に、Radial proxyではなく固定小数点の正本から論理eyeを確保します。
-            // 回転とpivotを別々に反映するとcameraDistance分だけeyeが公転するため、現在の
-            // 観察姿勢に対応するLogicalPivotも同時に組み直します。
+            // Unity標準表示ではロールだけをworld-up基準へ正規化するため、回転とpivotを別々に
+            // 反映するとcameraDistance分だけeyeが公転します。新しい姿勢に対応するLogicalPivotも
+            // 同時に組み直します。
             global::UnityEngine.Quaternion hiddenRotation = sceneView.rotation;
             Omni.Logical.Position3 hiddenPivot = state.Pivot;
             if (hidden)
             {
-                if (!TryGetCameraPosition(sceneView, out Omni.Logical.Position3 logicalCameraPosition))
+                if (!TryGetCameraPosition(sceneView, out Omni.Logical.Position3 logicalCameraPosition) ||
+                    !TryResolveOverlayHiddenUprightRotation(sceneView.rotation, out hiddenRotation))
                 {
                     return false;
                 }
@@ -855,6 +857,81 @@ namespace Omni.Logical
             sceneView.Repaint();
             return true;
         }
+
+        /// <summary>
+        /// Unity標準Scene Viewへ戻すとき、視線方向を保ったまま画面のロールだけを取り除きます。
+        /// </summary>
+        /// <remarks>
+        /// Overlay非表示はRadial描画を停止してUnity標準操作へ戻る境界です。ここでEuler角のZだけを
+        /// 0へ代入すると、UnityのEuler分解順序により前方まで変わり得ます。forwardを固定し、
+        /// world-upをforward平面へ射影してLookRotationを再構築することで、ピッチ・ヨー・
+        /// Logical eyeを変えずscreen-upだけを正規化します。真上・真下ではworld-upが退化するため、
+        /// world-forward、最後にworld-rightを決定的なフォールバックとして使います。
+        /// </remarks>
+        private static bool TryResolveOverlayHiddenUprightRotation(
+            global::UnityEngine.Quaternion rotation,
+            out global::UnityEngine.Quaternion uprightRotation)
+        {
+            const float MinimumMagnitudeSquared = 1.0e-8f;
+
+            uprightRotation = global::UnityEngine.Quaternion.identity;
+            if (!IsFinite(rotation))
+            {
+                return false;
+            }
+
+            float magnitudeSquared =
+                (rotation.x * rotation.x) +
+                (rotation.y * rotation.y) +
+                (rotation.z * rotation.z) +
+                (rotation.w * rotation.w);
+            if (!IsFinite(magnitudeSquared) || magnitudeSquared <= MinimumMagnitudeSquared)
+            {
+                return false;
+            }
+
+            float inverseMagnitude = 1.0f / Mathf.Sqrt(magnitudeSquared);
+            global::UnityEngine.Quaternion normalized = new global::UnityEngine.Quaternion(
+                rotation.x * inverseMagnitude,
+                rotation.y * inverseMagnitude,
+                rotation.z * inverseMagnitude,
+                rotation.w * inverseMagnitude);
+            global::UnityEngine.Vector3 forward = normalized * global::UnityEngine.Vector3.forward;
+            if (!IsFinite(forward) || forward.sqrMagnitude <= MinimumMagnitudeSquared)
+            {
+                return false;
+            }
+
+            forward.Normalize();
+            global::UnityEngine.Vector3 standardUp = global::UnityEngine.Vector3.ProjectOnPlane(
+                global::UnityEngine.Vector3.up, forward);
+            if (!IsFinite(standardUp) || standardUp.sqrMagnitude <= MinimumMagnitudeSquared)
+            {
+                standardUp = global::UnityEngine.Vector3.ProjectOnPlane(
+                    global::UnityEngine.Vector3.forward, forward);
+            }
+
+            if (!IsFinite(standardUp) || standardUp.sqrMagnitude <= MinimumMagnitudeSquared)
+            {
+                standardUp = global::UnityEngine.Vector3.ProjectOnPlane(
+                    global::UnityEngine.Vector3.right, forward);
+            }
+
+            if (!IsFinite(standardUp) || standardUp.sqrMagnitude <= MinimumMagnitudeSquared)
+            {
+                return false;
+            }
+
+            uprightRotation = global::UnityEngine.Quaternion.LookRotation(
+                forward, standardUp.normalized);
+            return IsFinite(uprightRotation);
+        }
+
+        /// <summary>Overlay非表示用のロール正規化を、Scene Viewを生成せず検証する入口です。</summary>
+        internal static bool TryResolveOverlayHiddenUprightRotationForTesting(
+            global::UnityEngine.Quaternion rotation,
+            out global::UnityEngine.Quaternion uprightRotation) =>
+            TryResolveOverlayHiddenUprightRotation(rotation, out uprightRotation);
 
         /// <summary>
         /// <see cref="OmniEditorSettings.LogViewportReconstruction"/>用の診断ログです。

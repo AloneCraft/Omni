@@ -42,17 +42,8 @@ namespace Omni.Editor.Manager.Tests
                 StringAssert.Contains("NotifyLogicalPoseFieldApplied(sceneView, \"Rotation\")", body);
                 AssertNotifyOnlyOnSuccess(body);
             }
-            {
-                //UB-022。「Unity:」行のピン留め注記は、floatで表せるかではなく実際のピン留め状態で決めるテスト
-                string body = Slice(
-                    source,
-                    "bool pivotPinned =",
-                    "unityLabel.text =");
-                StringAssert.Contains("TryGetViewportStateSnapshot(", body);
-                StringAssert.Contains(".PivotPinned", body);
-                StringAssert.Contains("ResolvePinnedNote(pivotPinned)", body);
-                StringAssert.DoesNotContain("IsPositionRepresentable", body);
-            }
+            StringAssert.DoesNotContain("omni-coordinate-unity", source);
+            StringAssert.DoesNotContain("unityLabel", source);
             {
                 //UB-023。Refreshは入力エラーを保持したまま警告行を作り直すテスト
                 string body = Slice(
@@ -262,21 +253,6 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(
                     OmniSceneOverlay.ResolvePrecisionLabel("input error", "warning"),
                     Is.EqualTo("input error\nwarning"));
-            }
-        }
-
-        [Test]
-        public void ResolvePinnedNote()
-        {
-            {
-                //実際にピン留めしている（Radialの仮想ビューポートで安全域外）ときだけ注記を出すテスト
-                Assert.That(
-                    OmniSceneOverlay.ResolvePinnedNote(true),
-                    Is.EqualTo(Omni.Localization.OmniL10n.Tr("  ⚠ Pinned (actual position is tracked via Logical)")));
-            }
-            {
-                //UB-022。ピン留めしていない（標準描画など）なら、floatで表せない位置でも注記を出さないテスト
-                Assert.That(OmniSceneOverlay.ResolvePinnedNote(false), Is.Empty);
             }
         }
 

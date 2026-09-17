@@ -103,18 +103,18 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// Omniオーバーレイの非表示は対数描画だけを停止し、論理カメラ座標、姿勢、ズームを
-        /// 変更しないことを確認します。
+        /// Omniオーバーレイの非表示は対数描画だけを停止し、論理カメラ座標・視線方向・
+        /// ズームを維持したまま、Unity標準Scene View用にロールだけを正規化することを確認します。
         /// </summary>
         [Test]
-        public void OverlayHidden_ReprojectsPhysicalViewportWithoutMovingCamera()
+        public void OverlayHidden_ReprojectsPhysicalViewportAndCanonicalizesOnlyRoll()
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
 
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
             viewState.SceneViewMode = SceneViewWarpMode.Radial;
-            global::UnityEngine.Quaternion rotation = global::UnityEngine.Quaternion.Euler(12f, 34f, 0f);
+            global::UnityEngine.Quaternion rotation = global::UnityEngine.Quaternion.Euler(12f, 34f, 27f);
             Omni.Logical.Position3 requested = CreatePosition(50_000_000f, -20_000_000f, 30_000_000f);
             Assert.That(
                 Omni.Logical.SceneViewViewportController.TryMoveCamera(
@@ -126,7 +126,11 @@ namespace Omni.Logical
                 Is.True);
 
             global::UnityEngine.Quaternion rotationBefore = m_SceneView.rotation;
+            global::UnityEngine.Vector3 forwardBefore = rotationBefore * global::UnityEngine.Vector3.forward;
+            global::UnityEngine.Vector3 expectedStandardUp = global::UnityEngine.Vector3.ProjectOnPlane(
+                global::UnityEngine.Vector3.up, forwardBefore).normalized;
             float sizeBefore = m_SceneView.size;
+            float cameraDistanceBefore = m_SceneView.cameraDistance;
             Assert.That(Omni.Logical.SceneViewViewportController.UsesVirtualViewport(m_SceneView), Is.True);
 
             Assert.That(
@@ -145,8 +149,22 @@ namespace Omni.Logical
             AssertPositionEqual(before, hidden);
             Assert.That(
                 global::UnityEngine.Quaternion.Angle(m_SceneView.rotation, rotationBefore),
-                Is.LessThan(0.001f));
+                Is.GreaterThan(1f),
+                "標準Scene Viewへ戻るとき、ロールを含む姿勢をそのまま保持してはいけません。");
+            Assert.That(
+                global::UnityEngine.Vector3.Angle(
+                    m_SceneView.rotation * global::UnityEngine.Vector3.forward,
+                    forwardBefore),
+                Is.LessThan(0.001f),
+                "ロール正規化で視線方向を変えてはいけません。");
+            Assert.That(
+                global::UnityEngine.Vector3.Angle(
+                    m_SceneView.rotation * global::UnityEngine.Vector3.up,
+                    expectedStandardUp),
+                Is.LessThan(0.001f),
+                "標準Scene Viewのscreen-upはworld-up基準へ揃えること。");
             Assert.That(m_SceneView.size, Is.EqualTo(sizeBefore));
+            Assert.That(m_SceneView.cameraDistance, Is.EqualTo(cameraDistanceBefore));
             Assert.That(
                 Mathf.Abs(m_SceneView.pivot.x),
                 Is.GreaterThan(OmniEditorSpatialBoundary.FloatLimit));
@@ -163,9 +181,91 @@ namespace Omni.Logical
                 Is.True);
             AssertPositionEqual(before, restored);
             Assert.That(
-                global::UnityEngine.Quaternion.Angle(m_SceneView.rotation, rotationBefore),
+                global::UnityEngine.Vector3.Angle(
+                    m_SceneView.rotation * global::UnityEngine.Vector3.forward,
+                    forwardBefore),
                 Is.LessThan(0.001f));
+            Assert.That(
+                global::UnityEngine.Vector3.Angle(
+                    m_SceneView.rotation * global::UnityEngine.Vector3.up,
+                    expectedStandardUp),
+                Is.LessThan(0.001f),
+                "対数表示を再表示しても、非表示前のロールを復元してはいけません。");
             Assert.That(m_SceneView.size, Is.EqualTo(sizeBefore));
+            Assert.That(m_SceneView.cameraDistance, Is.EqualTo(cameraDistanceBefore));
+        }
+
+        [Test]
+        public void ResolveOverlayHiddenUprightRotation_PreservesForwardAndRemovesRoll()
+        {
+            global::UnityEngine.Quaternion rolled = global::UnityEngine.Quaternion.Euler(23f, 47f, -31f);
+            global::UnityEngine.Vector3 forwardBefore = rolled * global::UnityEngine.Vector3.forward;
+            global::UnityEngine.Vector3 expectedUp = global::UnityEngine.Vector3.ProjectOnPlane(
+                global::UnityEngine.Vector3.up, forwardBefore).normalized;
+
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryResolveOverlayHiddenUprightRotationForTesting(
+                    rolled, out global::UnityEngine.Quaternion upright),
+                Is.True);
+            Assert.That(
+                global::UnityEngine.Vector3.Angle(
+                    upright * global::UnityEngine.Vector3.forward,
+                    forwardBefore),
+                Is.LessThan(0.001f));
+            Assert.That(
+                global::UnityEngine.Vector3.Angle(
+                    upright * global::UnityEngine.Vector3.up,
+                    expectedUp),
+                Is.LessThan(0.001f));
+            Assert.That(global::UnityEngine.Quaternion.Angle(rolled, upright), Is.GreaterThan(1f));
+
+            global::UnityEngine.Quaternion alreadyUpright = global::UnityEngine.Quaternion.LookRotation(
+                forwardBefore, expectedUp);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryResolveOverlayHiddenUprightRotationForTesting(
+                    alreadyUpright, out global::UnityEngine.Quaternion unchanged),
+                Is.True);
+            Assert.That(global::UnityEngine.Quaternion.Angle(alreadyUpright, unchanged), Is.LessThan(0.001f));
+        }
+
+        [Test]
+        public void ResolveOverlayHiddenUprightRotation_HandlesPolesAndRejectsInvalidInput()
+        {
+            foreach (global::UnityEngine.Quaternion rotation in new[]
+                     {
+                         global::UnityEngine.Quaternion.LookRotation(
+                             global::UnityEngine.Vector3.up, global::UnityEngine.Vector3.forward),
+                         global::UnityEngine.Quaternion.LookRotation(
+                             global::UnityEngine.Vector3.down, global::UnityEngine.Vector3.forward),
+                         global::UnityEngine.Quaternion.Euler(89.999f, 73f, 21f),
+                     })
+            {
+                global::UnityEngine.Vector3 forwardBefore = rotation * global::UnityEngine.Vector3.forward;
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryResolveOverlayHiddenUprightRotationForTesting(
+                        rotation, out global::UnityEngine.Quaternion upright),
+                    Is.True);
+                Assert.That(float.IsFinite(upright.x), Is.True);
+                Assert.That(float.IsFinite(upright.y), Is.True);
+                Assert.That(float.IsFinite(upright.z), Is.True);
+                Assert.That(float.IsFinite(upright.w), Is.True);
+                Assert.That(
+                    global::UnityEngine.Vector3.Angle(
+                        upright * global::UnityEngine.Vector3.forward,
+                        forwardBefore),
+                    Is.LessThan(0.001f));
+            }
+
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryResolveOverlayHiddenUprightRotationForTesting(
+                    new global::UnityEngine.Quaternion(0f, 0f, 0f, 0f),
+                    out _),
+                Is.False);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryResolveOverlayHiddenUprightRotationForTesting(
+                    new global::UnityEngine.Quaternion(float.NaN, 0f, 0f, 1f),
+                    out _),
+                Is.False);
         }
 
         /// <summary>

@@ -42,7 +42,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void CameraFlyContextGuard_KeepsWindowOnlyBetweenRmbUpAndFinalFlyKeyUp()
+        public void CameraFlyContextGuard_KeepsWindowUntilUnityProcessesFinalFlyKeyUp()
         {
             Assert.That(
                 OmniCameraFlyModeContextGuard.IsSupportedForTesting,
@@ -52,41 +52,56 @@ namespace Omni.Editor.Manager.Tests
                 OmniCameraFlyModeContextGuard.ShouldKeepWindowAliveForTesting(
                     EventType.MouseUp,
                     1,
-                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Active),
+                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Active,
+                    hasLatchedFlyKey: false),
                 Is.True);
             Assert.That(
                 OmniCameraFlyModeContextGuard.ShouldKeepWindowAliveForTesting(
                     EventType.MouseUp,
                     1,
-                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle),
-                Is.False);
+                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle,
+                    hasLatchedFlyKey: true),
+                Is.True,
+                "Unity 6.6で入力ベクトルが先にIdleへ変わっても、実際のKeyDownラッチを優先すること。");
             Assert.That(
                 OmniCameraFlyModeContextGuard.ShouldKeepWindowAliveForTesting(
                     EventType.MouseUp,
                     0,
-                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Active),
+                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Active,
+                    hasLatchedFlyKey: true),
                 Is.False);
 
             Assert.That(
-                OmniCameraFlyModeContextGuard.ShouldReleaseWindowForTesting(
+                OmniCameraFlyModeContextGuard.ShouldScheduleReleaseAfterShortcutForTesting(
                     EventType.KeyUp,
                     KeyCode.A,
-                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Active),
+                    awaitingFinalKeyUp: true,
+                    hasLatchedFlyKey: true),
                 Is.False,
                 "別の飛行キーが残る間はScene View参照を維持すること。");
             Assert.That(
-                OmniCameraFlyModeContextGuard.ShouldReleaseWindowForTesting(
+                OmniCameraFlyModeContextGuard.ShouldScheduleReleaseAfterShortcutForTesting(
                     EventType.KeyUp,
                     KeyCode.A,
-                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle),
+                    awaitingFinalKeyUp: true,
+                    hasLatchedFlyKey: false),
                 Is.True);
             Assert.That(
-                OmniCameraFlyModeContextGuard.ShouldReleaseWindowForTesting(
+                OmniCameraFlyModeContextGuard.ShouldScheduleReleaseAfterShortcutForTesting(
                     EventType.KeyUp,
                     KeyCode.LeftArrow,
-                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle),
+                    awaitingFinalKeyUp: true,
+                    hasLatchedFlyKey: false),
                 Is.False,
                 "矢印キーはnullガード済みの別Unity経路なので変更しないこと。");
+            Assert.That(
+                OmniCameraFlyModeContextGuard.ShouldScheduleReleaseAfterShortcutForTesting(
+                    EventType.KeyUp,
+                    KeyCode.A,
+                    awaitingFinalKeyUp: false,
+                    hasLatchedFlyKey: false),
+                Is.False,
+                "RMBを先に離した危険区間だけを補償すること。");
         }
         [Test]
         public void ShouldReconcileVirtualViewport_SkipsIdleAndAllowsNativeObservation()

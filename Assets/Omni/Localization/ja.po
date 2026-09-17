@@ -258,9 +258,6 @@ msgstr "位置"
 msgid "Angle"
 msgstr "角度"
 
-msgid "  ⚠ Pinned (actual position is tracked via Logical)"
-msgstr "  ⚠ ピン留め中（実位置はLogicalを参照）"
-
 msgid "⚠ Could not move the position (the value is non-finite, or outside the representable range of logical coordinates)."
 msgstr "⚠ 位置を移動できませんでした（非有限な値、または論理座標の表現範囲を超えています）。"
 
@@ -3240,8 +3237,8 @@ msgstr "M = Camera Near ÷ Logical Near"
 msgid "Logical Near"
 msgstr "Logical Near"
 
-msgid "Select a RadialCamera"
-msgstr "RadialCameraを選択してください"
+msgid "Standard Camera"
+msgstr "標準カメラ"
 
 msgid "RadialCamera"
 msgstr "RadialCamera"
@@ -3299,15 +3296,6 @@ msgstr "対応点を結ぶ"
 
 msgid "Camera and Display Details"
 msgstr "カメラ・表示詳細"
-
-msgid "Standard view: select a RadialCamera"
-msgstr "標準表示: RadialCameraを選択してください"
-
-msgid "Exploring: this Scene View is the compression center"
-msgstr "探索中: このScene Viewが圧縮基準"
-
-msgid "Observing: {0} is the compression center"
-msgstr "外部観察中: {0}が圧縮基準"
 
 msgid "World uses the world Y axis for horizontal look and switches smoothly to the captured camera up axis near a straight up or down view to prevent roll. View always uses the camera up axis captured when RMB is pressed."
 msgstr "ワールドは通常、水平回転にワールドY軸を使います。真上・真下付近ではロールを防ぐため、RMBを押した時点のカメラ上方向へ滑らかに切り替えます。視点は常にRMBを押した時点のカメラ上方向を使います。"

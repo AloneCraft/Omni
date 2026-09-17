@@ -487,19 +487,17 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void Status_DescribesExploreObserveAndStandardModes()
+        public void BuildChoices_FirstEntryRepresentsStandardCamera()
         {
-            (Camera camera, _) = CreateCamera(
-                "Status Source", 10f, RadialMode.SmoothLinearLog, 7f, 11f);
-            var state = new OmniViewState { WarpCameraOverride = camera, ExploreFromSceneView = true };
+            var choices = new List<string>();
+            var cameras = new List<Camera>();
 
-            StringAssert.Contains("Scene View", OmniSceneOverlay.BuildRadialStatusText(state, camera));
-            state.ExploreFromSceneView = false;
-            StringAssert.Contains(camera.name, OmniSceneOverlay.BuildRadialStatusText(state, camera));
-            Assert.That(
-                OmniSceneOverlay.BuildRadialStatusText(state, null),
-                Is.EqualTo(Omni.Localization.OmniL10n.Tr(
-                    "Standard view: select a RadialCamera")));
+            Omni.Logical.WarpCameraSelection.BuildChoices(choices, cameras);
+
+            Assert.That(choices[0], Is.EqualTo(Omni.Localization.OmniL10n.Tr("Standard Camera")));
+            Assert.That(cameras[0], Is.Null);
+            Assert.That(Omni.Logical.WarpCameraSelection.NoRadialCameraChoiceLabel,
+                Is.EqualTo(Omni.Localization.OmniL10n.Tr("Standard Camera")));
         }
 
         private (Camera camera, RadialCamera driver) CreateCamera(

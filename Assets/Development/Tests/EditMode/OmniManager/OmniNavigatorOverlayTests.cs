@@ -173,6 +173,10 @@ namespace Omni.Editor.Manager.Tests
                 Foldout advanced = root.Q<Foldout>(OmniSceneOverlay.RadialAdvancedFoldoutName);
 
                 Assert.That(camera, Is.Not.Null);
+                Assert.That(camera.text, Is.EqualTo(OmniL10n.Tr("Standard Camera")));
+                Assert.That(root.Q<VisualElement>("omni-coordinate-unity"), Is.Null);
+                Assert.That(root.Q<VisualElement>("omni-radial-status"), Is.Null);
+                Assert.That(root.Q<VisualElement>(OmniSceneOverlay.CoordinateXFieldName), Is.Not.Null);
                 Assert.That(explore, Is.Not.Null);
                 Assert.That(explore.value, Is.True);
                 Assert.That(advanced, Is.Not.Null);
@@ -190,6 +194,31 @@ namespace Omni.Editor.Manager.Tests
             {
                 Object.DestroyImmediate(sceneView);
             }
+        }
+
+        [Test]
+        public void ResolveIntendedDisplay_UsesSerializedUserChoiceInsteadOfTemporaryForceHiddenState()
+        {
+            Assert.That(
+                OmniSceneOverlay.ResolveIntendedDisplayForTesting(
+                    publicDisplayed: false,
+                    hasSerializedDisplayed: true,
+                    serializedDisplayed: true),
+                Is.True,
+                "Unity 6.6のforce hiddenを、ユーザーがOverlayを閉じた状態として扱わないこと。");
+            Assert.That(
+                OmniSceneOverlay.ResolveIntendedDisplayForTesting(
+                    publicDisplayed: false,
+                    hasSerializedDisplayed: true,
+                    serializedDisplayed: false),
+                Is.False);
+            Assert.That(
+                OmniSceneOverlay.ResolveIntendedDisplayForTesting(
+                    publicDisplayed: false,
+                    hasSerializedDisplayed: false,
+                    serializedDisplayed: true),
+                Is.False,
+                "m_Displayedを持たないUnityでは公開displayedへフォールバックすること。");
         }
 
         [Test]
