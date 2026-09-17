@@ -90,38 +90,13 @@ namespace Omni.Converter
             }
             changed |= migrated;
 
-            string radialShaderPath =
-                RadialMaterialConverter.GetOmniOutputPath(shaderPath);
-            Shader radialShader = LoadShader(radialShaderPath);
-            if (regenerateShader || radialShader == null)
+            if (!TryResolveRadialShaderInternal(
+                    source.shader,true,regenerateShader,out Shader radialShader,
+                    out bool shaderChanged,out reason))
             {
-                if (s_ShaderGenerator == null)
-                {
-                    reason =
-                        $"Radial Shader generator is not registered: {shaderPath}";
-                    return false;
-                }
-
-                string generatedShaderPath = s_ShaderGenerator(shaderPath);
-                if (string.IsNullOrEmpty(generatedShaderPath))
-                {
-                    reason = $"Radial Shader generation failed: {shaderPath}";
-                    return false;
-                }
-
-                AssetDatabase.ImportAsset(
-                    generatedShaderPath,
-                    ImportAssetOptions.ForceSynchronousImport |
-                    ImportAssetOptions.ForceUpdate);
-                radialShader = LoadShader(generatedShaderPath);
-                changed = true;
-            }
-
-            if (radialShader == null)
-            {
-                reason = $"Generated Radial Shader is unavailable: {radialShaderPath}";
                 return false;
             }
+            changed|=shaderChanged;
 
             generated = RadialMaterialConverter.ConvertMaterial(source);
             if (generated == null || generated.shader == null ||
@@ -135,6 +110,85 @@ namespace Omni.Converter
             }
 
             changed |= !destinationExisted;
+            return true;
+        }
+
+        /// <summary>
+        /// 標準URPは同梱カタログ、ユーザーShaderは明示的な生成器から置換先を解決します。
+        /// 標準URPの欠落を利用者環境の一括生成で補わない境界です。
+        /// </summary>
+        public static bool TryResolveRadialShader(
+            Shader source,bool allowUserGeneration,out Shader radialShader,
+            out bool changed,out string reason)
+        {
+            return TryResolveRadialShaderInternal(
+                source,allowUserGeneration,false,out radialShader,out changed,out reason);
+        }
+
+        private static bool TryResolveRadialShaderInternal(
+            Shader source,bool allowUserGeneration,bool regenerateUserShader,
+            out Shader radialShader,out bool changed,out string reason)
+        {
+            radialShader=null;
+            changed=false;
+            reason=string.Empty;
+            if(source==null)
+            {
+                reason="Source Shader is missing.";
+                return false;
+            }
+
+            if(OmniShaderCatalogResolver.TryResolve(source,out radialShader,out _))
+            {
+                return true;
+            }
+
+            string shaderPath=AssetDatabase.GetAssetPath(source);
+            if(shaderPath.StartsWith(
+                    "Packages/com.unity.render-pipelines.universal/",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                reason="The installed URP Shader is not present in the shipped Omni catalog: "+
+                    shaderPath;
+                return false;
+            }
+
+            string radialShaderPath=RadialMaterialConverter.GetOmniOutputPath(shaderPath);
+            radialShader=LoadShader(radialShaderPath);
+            if(regenerateUserShader||radialShader==null)
+            {
+                if(!allowUserGeneration)
+                {
+                    reason="User Shader requires explicit generation before Material apply: "+
+                        shaderPath;
+                    return false;
+                }
+                if(s_ShaderGenerator==null)
+                {
+                    reason="User Shader generator is not registered: "+shaderPath;
+                    return false;
+                }
+
+                string generatedShaderPath=s_ShaderGenerator(shaderPath);
+                if(string.IsNullOrEmpty(generatedShaderPath))
+                {
+                    reason="Radial Shader generation failed: "+shaderPath;
+                    return false;
+                }
+
+                AssetDatabase.ImportAsset(
+                    generatedShaderPath,
+                    ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
+                radialShader=LoadShader(generatedShaderPath);
+                changed=true;
+            }
+
+            if(radialShader==null)
+            {
+                reason="Generated Radial Shader is unavailable: "+radialShaderPath;
+                return false;
+            }
+
             return true;
         }
 

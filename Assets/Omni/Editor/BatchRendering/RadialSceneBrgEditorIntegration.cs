@@ -417,8 +417,8 @@ namespace Omni.Editor.BatchRendering
                         expectedBrgShader,
                         currentHash))
                 {
-                    reason =
-                        $"BRG sidecar is stale: {AssetDatabase.GetAssetPath(source)}";
+                    reason=DescribeStaleEntry(
+                        source,entry,expectedBrgShader,currentHash);
                     return false;
                 }
 
@@ -1288,6 +1288,31 @@ namespace Omni.Editor.BatchRendering
                        currentDependencyHash,
                        StringComparison.Ordinal) &&
                    HasMatchingSidecarAssetName(entry.SidecarMaterial);
+        }
+
+        private static string DescribeStaleEntry(
+            Material source,
+            RadialBrgMaterialManifestEntry entry,
+            Shader expectedBrgShader,
+            string currentDependencyHash)
+        {
+            Material sidecar=entry?.SidecarMaterial;
+            string storedHash=entry!=null&&!string.IsNullOrEmpty(entry.DependencyHash)
+                ?entry.DependencyHash
+                :"<missing>";
+            string sidecarShader=sidecar!=null&&sidecar.shader!=null
+                ?AssetDatabase.GetAssetPath(sidecar.shader)
+                :"<missing>";
+            string expectedShader=expectedBrgShader!=null
+                ?AssetDatabase.GetAssetPath(expectedBrgShader)
+                :"<missing>";
+            return $"BRG sidecar is stale: {AssetDatabase.GetAssetPath(source)}; "+
+                $"storedHash={storedHash}; "+
+                $"currentHash={currentDependencyHash}; "+
+                $"sidecarShader={sidecarShader}; expectedShader={expectedShader}; "+
+                $"instancing={sidecar!=null&&sidecar.enableInstancing}; "+
+                $"dotsKeyword={sidecar!=null&&sidecar.IsKeywordEnabled(DotsInstancingKeyword)}; "+
+                $"assetNameMatches={sidecar!=null&&HasMatchingSidecarAssetName(sidecar)}";
         }
 
         /// <summary>

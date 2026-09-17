@@ -22,7 +22,7 @@ namespace Omni.Editor.Manager.Tests
     {
         private const string GoldenDir = "Assets/Development/Tests/EditMode/OmniManager/Goldens";
         private const string TmpSdfMobilePath =
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Mobile.shader";
+            "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Mobile.shader";
 
         private static readonly string[] CurrentRadialSchemaProperties =
         {
@@ -145,7 +145,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ExistingGeneratedProjectShaderGraphs_AreScheduledForRegeneration()
         {
-            const string sourcePath = "Assets/Development/ReferenceScenes/Cockpit/Shaders/Planet.shadergraph";
+            const string sourcePath = "Assets/Scenes/Cockpit/Shaders/Planet.shadergraph";
             string generatedPath = Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath);
             Assert.IsTrue(File.Exists(Path.GetFullPath(generatedPath)),
                 "回帰ケースの生成済みPlanet ShaderGraphが見つかりません: " + generatedPath);
@@ -238,7 +238,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TerminalDecalGraph_UsesRadialProjectorReconstruction()
         {
-            const string sourcePath = "Assets/Development/ReferenceScenes/Terminal/Shaders/Decal_Graph.shadergraph";
+            const string sourcePath = "Assets/Scenes/Terminal/Shaders/Decal_Graph.shadergraph";
             string generatedPath = Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath);
 
             Assert.AreEqual(generatedPath, OmniShaderGenerator.Generate(sourcePath));
@@ -513,7 +513,7 @@ namespace Omni.Editor.Manager.Tests
         public void ShaderGraphInjector_CurrentGeneratedGraph_IsIdempotent()
         {
             string generatedPath = Converter.RadialMaterialConverter.GetOmniOutputPath(
-                "Assets/Development/ReferenceScenes/Garden/Shaders/VegetationSSS_Graph.shadergraph");
+                "Assets/Scenes/Garden/Shaders/VegetationSSS_Graph.shadergraph");
             string fullPath = Path.GetFullPath(generatedPath);
             Assert.IsTrue(File.Exists(fullPath), generatedPath + " が見つかりません");
 
@@ -552,11 +552,23 @@ namespace Omni.Editor.Manager.Tests
                 // 専用規則の回帰は OmniTerrainShaderClosureGeneratorTests が担当します。
                 if (OmniTerrainShaderClosureGenerator.IsTerrainClosureSource(path)) continue;
 
-                string omniPath = Converter.RadialMaterialConverter.GetOmniOutputPath(path);
-                if (!File.Exists(Path.GetFullPath(omniPath))) continue; // 未生成はこのテストの対象外
+                string shippedPath=OmniShaderGenerator.GetProductStandardOutputPath(path);
+                bool shippedStandard=!string.IsNullOrEmpty(shippedPath)&&
+                    File.Exists(Path.GetFullPath(shippedPath));
+                string omniPath=shippedStandard
+                    ?shippedPath
+                    :Converter.RadialMaterialConverter.GetOmniOutputPath(path);
+                if (!File.Exists(Path.GetFullPath(omniPath)))
+                {
+                    if(shippedStandard) stale.Add(omniPath+": 同梱標準Shaderがありません");
+                    continue;
+                }
 
                 inspected++;
-                if (OmniShaderGenerator.IsGeneratedShaderStale(path, out string reason))
+                bool isStale=shippedStandard
+                    ?OmniShaderGenerator.IsProductStandardShaderStale(path,out string reason)
+                    :OmniShaderGenerator.IsGeneratedShaderStale(path,out reason);
+                if (isStale)
                     stale.Add($"{omniPath}: {reason}");
             }
 
@@ -623,8 +635,8 @@ namespace Omni.Editor.Manager.Tests
         {
             string[] paths =
             {
-                "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Surface.shader",
-                "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Surface-Mobile.shader"
+                "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Surface.shader",
+                "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Surface-Mobile.shader"
             };
 
             foreach (string path in paths)
@@ -637,12 +649,12 @@ namespace Omni.Editor.Manager.Tests
 
                 StringAssert.Contains(
                     "#include " + (char)34 +
-                    "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMPro_Properties.cginc" + (char)34,
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMPro_Properties.cginc" + (char)34,
                     result.Text,
                     path);
                 StringAssert.Contains(
                     "#include " + (char)34 +
-                    "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMPro.cginc" + (char)34,
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMPro.cginc" + (char)34,
                     result.Text,
                     path);
                 StringAssert.DoesNotContain(
@@ -684,7 +696,7 @@ namespace Omni.Editor.Manager.Tests
             const string begin = "CGPROGRAM";
             const string end = "ENDCG";
             string normalized = Normalize(text).Replace(
-                "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMPro_Properties.cginc",
+                "Assets/SharedAssets/TextMeshPro/Shaders/TMPro_Properties.cginc",
                 "TMPro_Properties.cginc");
 
             int start = normalized.IndexOf(begin, StringComparison.Ordinal);

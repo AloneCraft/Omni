@@ -1049,7 +1049,7 @@ namespace Omni.Editor.Manager.Tests
                 hasExpectedRuntimeConfiguration = true,
                 requestedBenchmarkScene = "Saturn",
                 activeSceneName = "Saturn",
-                activeScenePath = "Assets/Development/Acceptance/Saturn/Saturn.unity",
+                activeScenePath = "Assets/Development/Tests/LegacyScenarios/Saturn/Saturn.unity",
                 warmupFrames = 120,
                 requestedSampleFrames = 600,
                 collectedSampleFrames = 600,

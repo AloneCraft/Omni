@@ -98,7 +98,7 @@ namespace Omni.BatchRendering
     /// TempJob出力領域、BatchDrawCommand、BRG登録解除はすべて本adapterが所有します。
     /// </para>
     /// <para>
-    /// Scene: Assets/Development/Acceptance/Saturn/Saturn.unity の <c>SaturnMesoBatchRenderer</c>。
+    /// Scene: Assets/Development/Tests/LegacyScenarios/Saturn/Saturn.unity の <c>SaturnMesoBatchRenderer</c>。
     /// Builder: SaturnSceneBuilder。Game/Scene/比較CameraのA→B→A描画で資源が混ざらないことを
     /// GPUテストが検証します。
     /// </para>

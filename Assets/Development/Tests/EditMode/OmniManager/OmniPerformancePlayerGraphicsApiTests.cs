@@ -103,9 +103,9 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(new[] { GraphicsDeviceType.Direct3D11 }));
         }
 
-        /// <summary>S00、Galaxy、Gardenの性能PlayerはDX12固定トランザクションを使います。</summary>
+        /// <summary>S00、EarthToMoon、Gardenの性能PlayerはDX12固定トランザクションを使います。</summary>
         [Test]
-        public void RequiresDx12Build_GalaxyAndGardenAreEnabled()
+        public void RequiresDx12Build_EarthToMoonAndGardenAreEnabled()
         {
             Assert.That(
                 OmniPerformancePlayerBuilder.RequiresDx12BuildForTests("S00"),
@@ -120,7 +120,7 @@ namespace Omni.Editor.Manager.Tests
                 OmniPerformancePlayerBuilder.RequiresDx12BuildForTests("S10A"),
                 Is.True);
             Assert.That(
-                OmniPerformancePlayerBuilder.RequiresDx12BuildForTests("Galaxy"),
+                OmniPerformancePlayerBuilder.RequiresDx12BuildForTests("EarthToMoon"),
                 Is.True);
             Assert.That(
                 OmniPerformancePlayerBuilder.RequiresDx12BuildForTests("Garden"),

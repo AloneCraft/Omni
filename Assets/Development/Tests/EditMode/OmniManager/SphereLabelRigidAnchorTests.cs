@@ -29,15 +29,15 @@ namespace Omni.Editor.Manager.Tests
     public class SphereLabelRigidAnchorTests
     {
         private const string FontPath =
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
         private const string LabelMaterialPath =
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
             "TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string InjectPath = "Assets/Omni/Runtime/Sharders/RadialInject.hlsl";
         private const string TmpLitGraphPath =
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph";
+            "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph";
         private const string TmpUnlitGraphPath =
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph";
+            "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph";
         private const string LegacyRigidAnchorPositionProperty =
             "_RadialGlobal_Rigid" + "AnchorWS";
         private const string LegacyRigidAnchorScaleProperty =

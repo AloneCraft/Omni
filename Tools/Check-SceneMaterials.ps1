@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     シーン/プレハブの「マテリアルスロットが明示的に None」なオーバーライドを検出します。
 
@@ -32,7 +32,7 @@
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Check-SceneMaterials.ps1
-    powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Check-SceneMaterials.ps1 -Path Assets/Development/ReferenceScenes/Terminal/TerminalScene.unity
+    powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Check-SceneMaterials.ps1 -Path Assets/Scenes/Terminal/TerminalScene.unity
 
 .NOTES
     このファイルだけは UTF-8 BOM 付きで保存します。

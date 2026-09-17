@@ -1093,19 +1093,23 @@ public static class OmniOpenEditorAutomation
                 "resume-playmode" => ResumePlayMode(),
                 "sync-csharp-project" => SyncCSharpProject(),
                 "generate-radial-shaders" => GenerateRadialShaders(),
+                "manufacture-standard-urp-shaders" => GenerateRadialShaders(),
+                "build-standard-urp-verification" =>
+                    OmniStandardUrpShaderVerificationBuilder.Build(),
+                "export-omni-package" => OmniDistributionPackageBuilder.Export(),
                 "generate-stale-radial-shaders" => GenerateStaleRadialShaders(),
                 "generate-radial-lit-sidecar" => GenerateRadialLitSidecar(),
                 "capture-radial-shader-goldens" => CaptureRadialShaderGoldens(),
                 "migrate-active-scene-tmp-urp" =>
                     Omni.Editor.Manager.OmniTmpUrpMaterialMigration.MigrateActiveScene(),
                 "apply-tmp-diagnostic-unlit" => ApplyTmpDiagnosticGraph(
-                    "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph",
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph",
                     "Unlit", true),
                 "apply-tmp-diagnostic-unlit-source" => ApplyTmpDiagnosticGraph(
-                    "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph",
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph",
                     "Unlit", false),
                 "apply-tmp-diagnostic-lit" => ApplyTmpDiagnosticGraph(
-                    "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph",
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph",
                     "Lit", true),
                 "generate-scene-brg-sidecars" => GenerateSceneBrgSidecars(),
                 "prepare-loaded-scene-brg-sidecars" =>
@@ -1271,16 +1275,16 @@ public static class OmniOpenEditorAutomation
                     "Assets/Development/Tests/Fixtures/TmpRadialDiagnostics/TMP05_RadialLabelOnly_1.unity"),
                 "open-cockpit-scene" => OpenProductSceneForVerification(
                     "open-cockpit-scene",
-                    "Assets/Development/ReferenceScenes/Cockpit/CockpitScene.unity"),
+                    "Assets/Scenes/Cockpit/CockpitScene.unity"),
                 "open-ship-setup-scene" => OpenProductSceneForVerification(
                     "open-ship-setup-scene",
-                    "Assets/Development/ReferenceScenes/Cockpit/Scenes/ShipSetup.unity"),
+                    "Assets/Scenes/Cockpit/Scenes/ShipSetup.unity"),
                 "open-demo-scene" => OpenProductSceneForVerification(
                     "open-demo-scene",
-                    "Assets/Omni/Demo/Scenes/Demo.unity"),
+                    "Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity"),
                 "open-scale-probe-scene" => OpenProductSceneForVerification(
                     "open-scale-probe-scene",
-                    "Assets/Development/Acceptance/Galaxy/ScaleProbe.unity"),
+                    "Assets/Development/Tests/LegacyScenarios/Galaxy/ScaleProbe.unity"),
                 "open-logical-original-transform-scene" => OpenProductSceneForVerification(
                     "open-logical-original-transform-scene",
                     "Assets/Development/Tests/Functions/Logical/OriginalTransform/LogicalOriginalTransform.unity"),
@@ -1292,16 +1296,16 @@ public static class OmniOpenEditorAutomation
                     "Assets/Development/Tests/Functions/Logical/Transform/LogicalTransform.unity"),
                 "open-oasis-scene" => OpenProductSceneForVerification(
                     "open-oasis-scene",
-                    "Assets/Development/ReferenceScenes/Oasis/OasisScene.unity"),
+                    "Assets/Scenes/Oasis/OasisScene.unity"),
                 "open-saturn-scene" => OpenProductSceneForVerification(
                     "open-saturn-scene",
-                    "Assets/Development/Acceptance/Saturn/Saturn.unity"),
+                    "Assets/Development/Tests/LegacyScenarios/Saturn/Saturn.unity"),
                 "open-scale-scene" => OpenProductSceneForVerification(
                     "open-scale-scene",
                     "Assets/Development/Tests/Functions/Scale/Scale.unity"),
                 "open-terminal-scene" => OpenProductSceneForVerification(
                     "open-terminal-scene",
-                    "Assets/Development/ReferenceScenes/Terminal/TerminalScene.unity"),
+                    "Assets/Scenes/Terminal/TerminalScene.unity"),
                 "open-interaction-stage-s00" => OpenInteractionStageForVerification(
                     "S00_StandardPrimitive.unity"),
                 "open-interaction-stage-s01" => OpenInteractionStageForVerification(
@@ -1781,7 +1785,7 @@ public static class OmniOpenEditorAutomation
         bool useRadialGraph)
     {
         const string sourceMaterialPath =
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
             "TMP_SDF_URP_Lit_LiberationSans.mat";
         const string generatedFolder = "Assets/OmniUserData/Generated/Diagnostics";
         string generatedMaterialPath =
@@ -2228,7 +2232,7 @@ public static class OmniOpenEditorAutomation
             }
         }
 
-        const string gardenScenePath = "Assets/Development/ReferenceScenes/Garden/GardenScene.unity";
+        const string gardenScenePath = "Assets/Scenes/Garden/GardenScene.unity";
         if (AssetDatabase.LoadAssetAtPath<SceneAsset>(gardenScenePath) == null)
         {
             return "open-garden-scene skipped: Garden Scene is missing.";
@@ -3020,7 +3024,7 @@ public static class OmniOpenEditorAutomation
             }
         }
 
-        const string galaxyScenePath = "Assets/Development/Acceptance/Galaxy/Galaxy.unity";
+        const string galaxyScenePath = "Assets/Development/Tests/LegacyScenarios/Galaxy/Galaxy.unity";
         if (AssetDatabase.LoadAssetAtPath<SceneAsset>(galaxyScenePath) == null)
         {
             return "open-galaxy-scene skipped: Galaxy Scene is missing.";
@@ -3756,7 +3760,7 @@ public static class OmniOpenEditorAutomation
     private static string GenerateRadialLitSidecar()
     {
         const string path = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
-        string generated = OmniShaderGenerator.Generate(path);
+        string generated = OmniShaderGenerator.GenerateProductStandard(path);
         if (string.IsNullOrEmpty(generated))
         {
             throw new InvalidOperationException("URP Lit shader generation returned no output.");
@@ -3772,16 +3776,11 @@ public static class OmniOpenEditorAutomation
     }
     private static string GenerateRadialShaders()
     {
-        (int generated, int skipped, System.Collections.Generic.List<string> failed) =
-            OmniSrpShaderBatchGenerator.GenerateAll();
-        if (failed.Count > 0)
+        if (!OmniStandardUrpShaderManufacturer.TryManufacture(out string report))
         {
-            throw new InvalidOperationException(
-                $"Radial shader generation failed={failed.Count}:" +
-                Environment.NewLine + string.Join(Environment.NewLine, failed));
+            throw new InvalidOperationException(report);
         }
-
-        return $"Radial shaders: generated={generated}, skipped={skipped}, failed=0";
+        return report;
     }
 
     /// <summary>

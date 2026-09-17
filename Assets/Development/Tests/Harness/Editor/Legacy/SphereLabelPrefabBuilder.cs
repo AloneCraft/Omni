@@ -30,9 +30,9 @@ public static class SphereLabelPrefabBuilder
 {
     private const string PrefabPath = "Assets/Development/Tests/Functions/CameraCombinationVerification/Sphere.prefab";
     private const string FontPath =
-        "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
+        "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
     private const string RadialTmpMaterialPath =
-        "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
+        "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
     private const string DefaultSphereMaterialPath =
         "Assets/OmniUserData/Generated/Project/Scenes/CameraCombinationVerification/7,White.mat";
 

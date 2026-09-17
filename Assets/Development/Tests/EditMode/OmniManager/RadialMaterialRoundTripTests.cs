@@ -28,6 +28,7 @@ namespace Omni.Editor.Manager.Tests
         private bool m_OwnsScene;
         private bool m_WarpEnabledBackup;
         private bool m_WarpEnabledCaptured;
+        private OmniMaterialShaderMappingStore m_MappingStore;
 
         [SetUp]
         public void SetUp()
@@ -41,6 +42,8 @@ namespace Omni.Editor.Manager.Tests
             // 対象が丸ごと消える（互換性非表示）。実際にこの事故を起こしていた。
             m_WarpEnabledBackup = RadialGlobalRenderSystem.WarpEnabled;
             m_WarpEnabledCaptured = true;
+            m_MappingStore = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
+            OmniMaterialShaderSwitchService.SetStoreForTests(m_MappingStore);
 
             // EditorSceneManager.NewScene(..., Additive) は、現在アクティブなシーンが
             // 未保存の Untitled シーン（path == ""）だと例外を投げる（Unity 側の制約）。
@@ -67,6 +70,15 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
+            if (m_MappingStore != null)
+            {
+                // Assert失敗時も実MaterialのShaderを必ず元へ戻し、次のテストへ状態を漏らさない。
+                OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+                OmniMaterialShaderSwitchService.SetStoreForTests(null);
+                Object.DestroyImmediate(m_MappingStore);
+                m_MappingStore = null;
+            }
+
             if (m_WarpEnabledCaptured)
             {
                 RadialGlobalRenderSystem.WarpEnabled = m_WarpEnabledBackup;
@@ -127,6 +139,13 @@ namespace Omni.Editor.Manager.Tests
         /// </summary>
         private static Material FindConvertibleMaterial()
         {
+            OmniShaderCatalog catalog = AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
+                OmniGeneratedAssetPaths.ProductShaderCatalogPath);
+            if (catalog == null) return null;
+            var supported = new HashSet<Shader>();
+            foreach (OmniShaderCatalog.Entry entry in catalog.Entries)
+                if (entry.SourceShader != null) supported.Add(entry.SourceShader);
+
             foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets" }))
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
@@ -134,7 +153,7 @@ namespace Omni.Editor.Manager.Tests
                 if (!path.EndsWith(".mat", System.StringComparison.OrdinalIgnoreCase)) continue;
 
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-                if (mat != null && mat.shader != null) return mat;
+                if (mat != null && !mat.isVariant && supported.Contains(mat.shader)) return mat;
             }
             return null;
         }
@@ -162,11 +181,9 @@ namespace Omni.Editor.Manager.Tests
             if (source == null)
                 Assert.Ignore("変換できるマテリアルがプロジェクトに見つかりませんでした。");
 
-            // 生成物が無いと適用されないので、先に用意する。
-            Material generated = GenerateAndReloadSource(ref source);
-            RadialMaterialConverter.SaveGuidManifest();
-            if (generated == null)
-                Assert.Ignore($"生成に失敗したためスキップします: {AssetDatabase.GetAssetPath(source)}");
+            Shader originalShader = source.shader;
+            Assert.That(OmniShaderCatalogResolver.TryResolve(
+                originalShader, out Shader expectedShader, out string reason), Is.True, reason);
 
             CreateCube(source, "OmniTest_Active");
 
@@ -179,11 +196,15 @@ namespace Omni.Editor.Manager.Tests
 
             RadialMaterialApplier.ApplyToScene();
             Dictionary<string, string> applied = Snapshot();
-            Assert.AreNotEqual(before, applied, "適用でマテリアル参照が変化していません。");
+            CollectionAssert.AreEquivalent(before, applied,
+                "通常適用でRendererのMaterial参照を差し替えてはいけません。");
+            Assert.That(source.shader, Is.SameAs(expectedShader),
+                "同じMaterialアセット上で検証済みOmni Shaderへ切り替わっていません。");
 
-            RadialSceneMaterialState.RevertResult result =
-                RadialSceneMaterialState.Revert(dryRun: false);
-            Assert.IsFalse(result.Aborted, "復元が中止されました: " + result.AbortReason);
+            OmniMaterialShaderSwitchService.Result result =
+                OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+            Assert.IsTrue(result.Succeeded, "復元が中止されました: " + result.Reason);
+            Assert.That(source.shader, Is.SameAs(originalShader));
 
             Dictionary<string, string> after = Snapshot();
 
@@ -192,8 +213,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 Assert.IsTrue(after.ContainsKey(kv.Key), $"スロットが消えました: {kv.Key}");
                 Assert.AreEqual(kv.Value, after[kv.Key],
-                    $"参照が元へ戻っていません: {kv.Key}\n" +
-                    RadialSceneMaterialState.Describe(in result));
+                    $"参照が元へ戻っていません: {kv.Key}");
             }
         }
 
@@ -201,7 +221,7 @@ namespace Omni.Editor.Manager.Tests
         public void DecalProjector_ApplyThenRevert_RestoresOriginalReference()
         {
             const string SourcePath =
-                "Assets/Development/ReferenceScenes/Terminal/Art/Architechture/Materials/DetailDecal_Mat.mat";
+                "Assets/Scenes/Terminal/Art/Architechture/Materials/DetailDecal_Mat.mat";
             Material source = AssetDatabase.LoadAssetAtPath<Material>(SourcePath);
             Assert.That(source, Is.Not.Null, "TerminalのDecal検証Materialが見つかりません。");
             Material generated = GenerateAndReloadSource(ref source);
@@ -233,7 +253,8 @@ namespace Omni.Editor.Manager.Tests
             projector.material = source;
             gameObject.SetActive(false);
             string originalIdentity = Identity(source);
-            string generatedIdentity = Identity(generated);
+            Shader originalShader = source.shader;
+            Shader generatedShader = generated.shader;
 
             List<MaterialEntry> usedMaterials = OmniMaterialScanner.ScanUsedInActiveScene();
             Assert.That(
@@ -246,30 +267,37 @@ namespace Omni.Editor.Manager.Tests
                 "ManagerのScene Summaryが非アクティブなDecalProjectorを数えていません。");
 
             RadialMaterialApplier.ApplyToScene();
-            Assert.That(Identity(projector.material), Is.EqualTo(generatedIdentity),
-                "DecalProjectorもRenderer/Terrainと同じRadial生成Materialへ切り替える必要があります。");
+            Assert.That(Identity(projector.material), Is.EqualTo(originalIdentity),
+                "DecalProjectorのMaterial参照を差し替えてはいけません。");
+            Assert.That(source.shader, Is.SameAs(generatedShader),
+                "Decalの同一Material上で生成済みShader Graphへ切り替わっていません。");
 
             OmniSceneScanner.SceneSummary appliedSummary = OmniSceneScanner.CollectSummary();
             Assert.That(appliedSummary.OmniDecalProjectors, Is.GreaterThanOrEqualTo(1),
                 "ManagerのScene SummaryがRadial適用済みDecalProjectorを報告していません。");
 
-            RadialSceneMaterialState.RevertResult dryRun =
-                RadialSceneMaterialState.Revert(dryRun: true);
-            Assert.That(dryRun.DecalProjectors, Is.EqualTo(1));
-            Assert.That(Identity(projector.material), Is.EqualTo(generatedIdentity),
-                "DecalProjectorのdry-runがScene参照を書き換えました。");
-
-            RadialSceneMaterialState.RevertResult result =
-                RadialSceneMaterialState.Revert(dryRun: false);
-            Assert.That(result.Aborted, Is.False, result.AbortReason);
-            Assert.That(result.DecalProjectors, Is.EqualTo(1));
+            OmniMaterialShaderSwitchService.Result dryRun =
+                OmniMaterialShaderSwitchService.RevertAll(dryRun: true);
+            Assert.That(dryRun.Succeeded, Is.True, dryRun.Reason);
+            Assert.That(dryRun.Changed, Is.EqualTo(1));
             Assert.That(Identity(projector.material), Is.EqualTo(originalIdentity),
-                "Radial→Unity復元でDecalProjectorの元Material参照が戻っていません。");
+                "Decalのdry-runがScene参照を書き換えました。");
+            Assert.That(source.shader, Is.SameAs(generatedShader),
+                "Decalのdry-runがShaderを書き換えました。");
 
-            RadialSceneMaterialState.RevertResult second =
-                RadialSceneMaterialState.Revert(dryRun: false);
-            Assert.That(second.DecalProjectors, Is.EqualTo(0),
-                "DecalProjectorの2回目の復元は冪等である必要があります。");
+            OmniMaterialShaderSwitchService.Result result =
+                OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+            Assert.That(result.Succeeded, Is.True, result.Reason);
+            Assert.That(result.Changed, Is.EqualTo(1));
+            Assert.That(Identity(projector.material), Is.EqualTo(originalIdentity),
+                "Radial→Unity復元でDecalのMaterial参照が変化しました。");
+            Assert.That(source.shader, Is.SameAs(originalShader),
+                "Radial→Unity復元でDecalの元Shaderへ戻っていません。");
+
+            OmniMaterialShaderSwitchService.Result second =
+                OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+            Assert.That(second.Changed, Is.EqualTo(0),
+                "Decalの2回目の復元は冪等である必要があります。");
         }
 
         [Test]
@@ -277,19 +305,16 @@ namespace Omni.Editor.Manager.Tests
         {
             Material source = FindConvertibleMaterial();
             if (source == null) Assert.Ignore("変換できるマテリアルがありません。");
-            if (GenerateAndReloadSource(ref source) == null) Assert.Ignore("生成に失敗しました。");
-            RadialMaterialConverter.SaveGuidManifest();
-
             CreateCube(source, "OmniTest_Idempotent");
             RadialMaterialApplier.ApplyToScene();
 
-            RadialSceneMaterialState.Revert(dryRun: false);
+            OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
             Dictionary<string, string> once = Snapshot();
 
-            RadialSceneMaterialState.RevertResult second =
-                RadialSceneMaterialState.Revert(dryRun: false);
+            OmniMaterialShaderSwitchService.Result second =
+                OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
 
-            Assert.AreEqual(0, second.Renderers, "2 回目の復元で書き込みが発生しました。");
+            Assert.AreEqual(0, second.Changed, "2 回目の復元で書き込みが発生しました。");
             CollectionAssert.AreEquivalent(once, Snapshot(), "2 回目の復元で参照が変わりました。");
         }
 
@@ -298,17 +323,17 @@ namespace Omni.Editor.Manager.Tests
         {
             Material source = FindConvertibleMaterial();
             if (source == null) Assert.Ignore("変換できるマテリアルがありません。");
-            if (GenerateAndReloadSource(ref source) == null) Assert.Ignore("生成に失敗しました。");
-            RadialMaterialConverter.SaveGuidManifest();
-
             CreateCube(source, "OmniTest_DryRun");
             RadialMaterialApplier.ApplyToScene();
 
             Dictionary<string, string> before = Snapshot();
-            RadialSceneMaterialState.Revert(dryRun: true);
+            Shader appliedShader = source.shader;
+            OmniMaterialShaderSwitchService.RevertAll(dryRun: true);
 
             CollectionAssert.AreEquivalent(before, Snapshot(),
                 "ドライランがシーンを書き換えました。");
+            Assert.That(source.shader, Is.SameAs(appliedShader),
+                "ドライランがMaterial Shaderを書き換えました。");
         }
 
         /// <summary>
@@ -321,9 +346,6 @@ namespace Omni.Editor.Manager.Tests
         {
             Material source = FindConvertibleMaterial();
             if (source == null) Assert.Ignore("変換できるマテリアルがありません。");
-            if (GenerateAndReloadSource(ref source) == null) Assert.Ignore("生成に失敗しました。");
-            RadialMaterialConverter.SaveGuidManifest();
-
             CreateCube(source, "OmniTest_State");
 
             RadialSceneState beforeApply = RadialSceneMaterialState.Scan();
@@ -337,7 +359,7 @@ namespace Omni.Editor.Manager.Tests
                 "復元可能スロットが 0 です。マニフェストの逆引きが機能していません。\n" +
                 string.Join("\n", afterApply.Unresolved));
 
-            RadialSceneMaterialState.Revert(dryRun: false);
+            OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
         }
 
         /// <summary>

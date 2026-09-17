@@ -203,7 +203,7 @@ namespace Omni.Editor.Manager.Tests{
             Append(builder,"hasExpectedRuntimeConfiguration","true",false);
             Append(builder,"requestedBenchmarkScene","Saturn",true);
             Append(builder,"activeSceneName","Saturn",true);
-            Append(builder,"activeScenePath","Assets/Development/Acceptance/Saturn/Saturn.unity",true);
+            Append(builder,"activeScenePath","Assets/Development/Tests/LegacyScenarios/Saturn/Saturn.unity",true);
             Append(builder,"warmupFrames","120",false);
             Append(builder,"requestedSampleFrames","600",false);
             Append(builder,"collectedSampleFrames","600",false);

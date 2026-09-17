@@ -10,7 +10,7 @@ using L=Omni.Logical;
 namespace Omni.PlanetSurface.Tests{
     /// <summary>Apollo比較画像が低い太陽と真空中の硬い影を維持することを検証します。</summary>
     public sealed class SurfaceVerificationLightingTests{
-        private const string ScenePath="Assets/Omni/Demo/EarthToMoon/Scenes/PlanetSurface/MoonSurfaceVerification.unity";
+        private const string ScenePath="Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity";
         private sealed class FlatHeight:IPlanetSurfaceHeightSource{
             public double MaximumAbsoluteHeightMeters=>0;
             public double SampleHeightMeters(double x,double y,double z)=>0;

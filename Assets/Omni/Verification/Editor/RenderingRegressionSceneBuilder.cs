@@ -502,6 +502,29 @@ namespace Omni.Verification.Editor
             EditorUtility.SetDirty(result);
             return result;
         }
+
+        /// <summary>
+        /// D01-D04の正本Materialが後続のfixture生成によって書き換えられていないことを確認します。
+        /// </summary>
+        private static void ValidateDepthMaterialKeywords(string stage)
+        {
+            string[] names = { "Red", "Green", "Blue", "Cyan" };
+            for (int index = 0; index < names.Length; index++)
+            {
+                string path = DepthVerificationSceneBuilder.GeneratedFolder +
+                    "/Materials/" + names[index] + "_Current.mat";
+                Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (material == null || material.shader == null ||
+                    material.shader.name != "Omni/RadialGlobalLit" ||
+                    material.shaderKeywords.Length != 1 ||
+                    material.shaderKeywords[0] != "_EMISSION")
+                {
+                    throw new InvalidOperationException(
+                        "Depth verification Material changed during " + stage + ": " + path);
+                }
+            }
+        }
+
         private static GameObject CreatePrimitive(
             Transform parent, PrimitiveType type, string name, Vector3 position, Material material)
         {

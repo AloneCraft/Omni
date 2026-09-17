@@ -32,7 +32,7 @@ namespace Omni.Development
             ("Assets/_Project/Scenes/PlanetSurface", "Assets/Omni/Demo/EarthToMoon/Scenes/PlanetSurface"),
             ("Assets/_Project/Editor/Tests/PlanetSurface", "Assets/Development/Tests/EditMode/PlanetSurface"),
             ("Assets/Omni/Generated/User/com.unity.render-pipelines.universal/Shaders/Lit.shader", "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader"),
-            ("Assets/Scenes/Demo/Demo.unity", "Assets/Omni/Demo/Scenes/Demo.unity"),
+            ("Assets/Scenes/Demo/Demo.unity", "Assets/Omni/Verification/Functions/Shaders/LegacyPlanetTour.unity"),
             ("Assets/Scenes/Demo/Black.mat", "Assets/Omni/Demo/Materials/Black.mat"),
             ("Assets/UI Toolkit/UnityThemes/UnityDefaultRuntimeTheme.tss", "Assets/Omni/Runtime/UI/UnityDefaultRuntimeTheme.tss"),
 
@@ -46,19 +46,19 @@ namespace Omni.Development
             ("Assets/Omni/Verification/Scenes/Isolation", "Assets/Omni/Verification/Functions/Isolation"),
             ("Assets/Omni/Verification/Scenes/Omni_EditorSceneView.unity", "Assets/Omni/Verification/Functions/Diagnostics/Omni_EditorSceneView.unity"),
             ("Assets/Omni/Verification/Scenes/Omni_Performance.unity", "Assets/Omni/Verification/Functions/Diagnostics/Omni_Performance.unity"),
-            ("Assets/Development/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/Decals/PaintSplat/PaintSplat_Graph.shadergraph", "Assets/Omni/Verification/Functions/Decal/Shaders/PaintSplat_Graph.shadergraph"),
-            ("Assets/Development/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/Decals/PaintSplat/PaintSplat_Mat.mat", "Assets/Omni/Verification/Functions/Decal/Materials/PaintSplat_Mat.mat"),
+            ("Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/Decals/PaintSplat/PaintSplat_Graph.shadergraph", "Assets/Omni/Verification/Functions/Decal/Shaders/PaintSplat_Graph.shadergraph"),
+            ("Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/Decals/PaintSplat/PaintSplat_Mat.mat", "Assets/Omni/Verification/Functions/Decal/Materials/PaintSplat_Mat.mat"),
             ("Assets/Settings/PC/PC_High_Renderer.asset", "Assets/Omni/Verification/Settings/PC_High_Renderer.asset"),
             ("Assets/Scenes/Terminal/Art/Props/Materials/StencilOnly_Mat.mat", "Assets/Omni/Verification/Settings/Stencil/StencilOnly_Mat.mat"),
             ("Assets/SharedAssets/Shaders/HLSL/StencilOnly.shader", "Assets/Omni/Verification/Settings/Stencil/StencilOnly.shader"),
 
-            ("Assets/Samples", "Assets/Development/Samples"),
-            ("Assets/Scenes/Garden", "Assets/Development/ReferenceScenes/Garden"),
-            ("Assets/Scenes/Oasis", "Assets/Development/ReferenceScenes/Oasis"),
-            ("Assets/Scenes/Terminal", "Assets/Development/ReferenceScenes/Terminal"),
-            ("Assets/Scenes/Cockpit", "Assets/Development/ReferenceScenes/Cockpit"),
-            ("Assets/Scenes/Galaxy", "Assets/Development/Acceptance/Galaxy"),
-            ("Assets/Scenes/Saturn", "Assets/Development/Acceptance/Saturn"),
+            ("Assets/Development/Samples", "Assets/Samples"),
+            ("Assets/Development/ReferenceScenes/Garden", "Assets/Scenes/Garden"),
+            ("Assets/Development/ReferenceScenes/Oasis", "Assets/Scenes/Oasis"),
+            ("Assets/Development/ReferenceScenes/Terminal", "Assets/Scenes/Terminal"),
+            ("Assets/Development/ReferenceScenes/Cockpit", "Assets/Scenes/Cockpit"),
+            ("Assets/Development/Acceptance/Galaxy", "Assets/Development/Tests/LegacyScenarios/Galaxy"),
+            ("Assets/Development/Acceptance/Saturn", "Assets/Development/Tests/LegacyScenarios/Saturn"),
             ("Assets/Scenes/CameraCombinationVerification", "Assets/Development/Tests/Functions/CameraCombinationVerification"),
             ("Assets/Scenes/LogDepthVerification", "Assets/Development/Tests/Functions/LogDepthVerification"),
             ("Assets/Scenes/Logical", "Assets/Development/Tests/Functions/Logical"),
@@ -73,10 +73,10 @@ namespace Omni.Development
             ("Assets/Development/Tests/Harness/LegacyEditor", "Assets/Development/Tests/Harness/Editor/Legacy"),
             ("Assets/Scripts", "Assets/Development/Tests/Harness/LegacyRuntime"),
             ("Assets/Plugins", "Assets/Development/ThirdParty/Plugins"),
-            ("Assets/SharedAssets", "Assets/Development/ReferenceAssets/SharedAssets"),
-            ("Assets/Settings", "Assets/Development/ReferenceAssets/Settings"),
-            ("Assets/Tree_Textures", "Assets/Development/ReferenceAssets/Tree_Textures"),
-            ("Assets/Tutorials", "Assets/Development/ReferenceAssets/Tutorials"),
+            ("Assets/Development/ReferenceAssets/SharedAssets", "Assets/SharedAssets"),
+            ("Assets/Development/ReferenceAssets/Settings", "Assets/Settings"),
+            ("Assets/Development/ReferenceAssets/Tree_Textures", "Assets/Tree_Textures"),
+            ("Assets/Development/ReferenceAssets/Tutorials", "Assets/Tutorials"),
             ("Assets/Omni/Editor/Manager/Tests", "Assets/Development/Tests/EditMode/OmniManager"),
             ("Assets/Omni/Runtime/BatchRendering/Tests", "Assets/Development/Tests/EditMode/OmniRuntime/BatchRendering"),
             ("Assets/Omni/Runtime/Celestial/Tests", "Assets/Development/Tests/EditMode/OmniRuntime/Celestial"),
@@ -101,8 +101,8 @@ namespace Omni.Development
             ("Assets/OmniUserData/Generated/Project/Scenes/Demo/Sun.mat", "Assets/Omni/Demo/PlanetTour/Generated/Materials/Sun.mat"),
             ("Assets/OmniUserData/Generated/Project/Scenes/Demo/White.mat", "Assets/Omni/Demo/PlanetTour/Generated/Materials/White.mat"),
             ("Assets/Omni/Resources/RadialBakeRegistry.asset", "Assets/OmniUserData/Resources/RadialBakeRegistry.asset"),
-            ("Assets/Omni/Resources/Omni/SaturnRingDefinition.asset", "Assets/Development/Acceptance/Saturn/Definitions/SaturnRingDefinition.asset"),
-            ("Assets/Tree.prefab", "Assets/Development/ReferenceAssets/Tree.prefab"),
+            ("Assets/Development/ReferenceAssets/Tree.prefab", "Assets/Tree.prefab"),
+            ("Assets/Development/Tests/EditMode/OmniManager/Goldens/Assets~Development~ReferenceAssets~SharedAssets~TextMeshPro~Shaders~TMP_SDF-Mobile.shader.golden.txt", "Assets/Development/Tests/EditMode/OmniManager/Goldens/Assets~SharedAssets~TextMeshPro~Shaders~TMP_SDF-Mobile.shader.golden.txt"),
             ("Assets/_Recovery", "Assets/Development/Recovery"),
             ("Assets/Scenes/Demo", "Assets/Omni/Demo/PlanetTour"),
             ("Assets/_Project/Editor", "Assets/Development/Tools/Editor/ProjectAutomation"),
@@ -117,45 +117,52 @@ namespace Omni.Development
 
         private static readonly (string Source, string Destination)[] s_GeneratedPathMoves =
         {
-            ("Assets/OmniUserData/Generated/User/Scenes/Cockpit", "Assets/OmniUserData/Generated/User/Development/ReferenceScenes/Cockpit"),
-            ("Assets/OmniUserData/Generated/User/Scenes/Garden", "Assets/OmniUserData/Generated/User/Development/ReferenceScenes/Garden"),
-            ("Assets/OmniUserData/Generated/User/Scenes/Oasis", "Assets/OmniUserData/Generated/User/Development/ReferenceScenes/Oasis"),
-            ("Assets/OmniUserData/Generated/User/Scenes/Terminal", "Assets/OmniUserData/Generated/User/Development/ReferenceScenes/Terminal"),
-            ("Assets/OmniUserData/Generated/User/SharedAssets", "Assets/OmniUserData/Generated/User/Development/ReferenceAssets/SharedAssets"),
-            ("Assets/OmniUserData/Generated/User/Samples", "Assets/OmniUserData/Generated/User/Development/Samples"),
+            ("Assets/OmniUserData/Generated/User/Development/ReferenceScenes/Cockpit", "Assets/OmniUserData/Generated/User/Scenes/Cockpit"),
+            ("Assets/OmniUserData/Generated/User/Development/ReferenceScenes/Garden", "Assets/OmniUserData/Generated/User/Scenes/Garden"),
+            ("Assets/OmniUserData/Generated/User/Development/ReferenceScenes/Oasis", "Assets/OmniUserData/Generated/User/Scenes/Oasis"),
+            ("Assets/OmniUserData/Generated/User/Development/ReferenceScenes/Terminal", "Assets/OmniUserData/Generated/User/Scenes/Terminal"),
+            ("Assets/OmniUserData/Generated/User/Development/ReferenceAssets/SharedAssets", "Assets/OmniUserData/Generated/User/SharedAssets"),
+            ("Assets/OmniUserData/Generated/User/Development/Samples", "Assets/OmniUserData/Generated/User/Samples"),
 
             ("Assets/OmniUserData/Generated/Project/Scenes/Demo/Earth to Moon", "Assets/OmniUserData/Generated/Project/Omni/Demo/EarthToMoon"),
             ("Assets/OmniUserData/Generated/Project/Scenes/Demo", "Assets/OmniUserData/Generated/Project/Omni/Demo/PlanetTour"),
-            ("Assets/OmniUserData/Generated/Project/Scenes/Cockpit", "Assets/OmniUserData/Generated/Project/Development/ReferenceScenes/Cockpit"),
-            ("Assets/OmniUserData/Generated/Project/Scenes/Garden", "Assets/OmniUserData/Generated/Project/Development/ReferenceScenes/Garden"),
-            ("Assets/OmniUserData/Generated/Project/Scenes/Oasis", "Assets/OmniUserData/Generated/Project/Development/ReferenceScenes/Oasis"),
-            ("Assets/OmniUserData/Generated/Project/Scenes/Terminal", "Assets/OmniUserData/Generated/Project/Development/ReferenceScenes/Terminal"),
-            ("Assets/OmniUserData/Generated/Project/Scenes/Galaxy", "Assets/OmniUserData/Generated/Project/Development/Acceptance/Galaxy"),
-            ("Assets/OmniUserData/Generated/Project/Scenes/Saturn", "Assets/OmniUserData/Generated/Project/Development/Acceptance/Saturn"),
+            ("Assets/OmniUserData/Generated/Project/Development/ReferenceScenes/Cockpit", "Assets/OmniUserData/Generated/Project/Scenes/Cockpit"),
+            ("Assets/OmniUserData/Generated/Project/Development/ReferenceScenes/Garden", "Assets/OmniUserData/Generated/Project/Scenes/Garden"),
+            ("Assets/OmniUserData/Generated/Project/Development/ReferenceScenes/Oasis", "Assets/OmniUserData/Generated/Project/Scenes/Oasis"),
+            ("Assets/OmniUserData/Generated/Project/Development/ReferenceScenes/Terminal", "Assets/OmniUserData/Generated/Project/Scenes/Terminal"),
+            ("Assets/OmniUserData/Generated/Project/Development/Acceptance/Galaxy", "Assets/OmniUserData/Generated/Project/Development/Tests/LegacyScenarios/Galaxy"),
+            ("Assets/OmniUserData/Generated/Project/Development/Acceptance/Saturn", "Assets/OmniUserData/Generated/Project/Development/Tests/LegacyScenarios/Saturn"),
             ("Assets/OmniUserData/Generated/Project/Scenes/CameraCombinationVerification", "Assets/OmniUserData/Generated/Project/Development/Tests/Functions/CameraCombinationVerification"),
             ("Assets/OmniUserData/Generated/Project/Scenes/Logical", "Assets/OmniUserData/Generated/Project/Development/Tests/Functions/Logical/Transform"),
             ("Assets/OmniUserData/Generated/Project/Scenes/LogicalOriginalTransform", "Assets/OmniUserData/Generated/Project/Development/Tests/Functions/Logical/OriginalTransform"),
-            ("Assets/OmniUserData/Generated/Project/SharedAssets", "Assets/OmniUserData/Generated/Project/Development/ReferenceAssets/SharedAssets"),
-            ("Assets/OmniUserData/Generated/Project/Samples", "Assets/OmniUserData/Generated/Project/Development/Samples"),
+            ("Assets/OmniUserData/Generated/Project/Development/ReferenceAssets/SharedAssets", "Assets/OmniUserData/Generated/Project/SharedAssets"),
+            ("Assets/OmniUserData/Generated/Project/Development/Samples", "Assets/OmniUserData/Generated/Project/Samples"),
             ("Assets/OmniUserData/Generated/Project/OmniVerification", "Assets/OmniUserData/Generated/Project/Omni/Verification"),
             ("Assets/OmniUserData/Generated/Project/_Project/Materials/OmniInteractionStages", "Assets/OmniUserData/Generated/Project/Development/Tests/Fixtures/OmniInteractionStages/Materials"),
-            ("Assets/OmniUserData/Generated/Project/Tree_Materials", "Assets/OmniUserData/Generated/Project/Development/ReferenceAssets/Tree_Materials"),
+            ("Assets/OmniUserData/Generated/Project/Development/ReferenceAssets/Tree_Materials", "Assets/OmniUserData/Generated/Project/Tree_Materials"),
         };
 
         private static readonly (string Source, string Destination)[] s_GeneratedTextRewrites =
         {
-            ("\"Assets/SharedAssets/", "\"Assets/Development/ReferenceAssets/SharedAssets/"),
-            ("Omni/Radial/SharedAssets/", "Omni/Radial/Development/ReferenceAssets/SharedAssets/"),
-            ("Assets/Scenes/Cockpit/", "Assets/Development/ReferenceScenes/Cockpit/"),
-            ("Assets/Scenes/Garden/", "Assets/Development/ReferenceScenes/Garden/"),
-            ("Assets/Scenes/Oasis/", "Assets/Development/ReferenceScenes/Oasis/"),
-            ("Assets/Scenes/Terminal/", "Assets/Development/ReferenceScenes/Terminal/"),
-            ("Omni/Radial/Scenes/Cockpit/", "Omni/Radial/Development/ReferenceScenes/Cockpit/"),
-            ("Omni/Radial/Scenes/Garden/", "Omni/Radial/Development/ReferenceScenes/Garden/"),
-            ("Omni/Radial/Scenes/Oasis/", "Omni/Radial/Development/ReferenceScenes/Oasis/"),
-            ("Omni/Radial/Scenes/Terminal/", "Omni/Radial/Development/ReferenceScenes/Terminal/"),
-            ("Assets/Samples/", "Assets/Development/Samples/"),
-            ("Omni/Radial/Samples/", "Omni/Radial/Development/Samples/"),
+            ("\"Assets/Development/ReferenceAssets/SharedAssets/", "\"Assets/SharedAssets/"),
+            ("Omni/Radial/Development/ReferenceAssets/SharedAssets/", "Omni/Radial/SharedAssets/"),
+            ("Assets/Development/ReferenceScenes/Cockpit/", "Assets/Scenes/Cockpit/"),
+            ("Assets/Development/ReferenceScenes/Garden/", "Assets/Scenes/Garden/"),
+            ("Assets/Development/ReferenceScenes/Oasis/", "Assets/Scenes/Oasis/"),
+            ("Assets/Development/ReferenceScenes/Terminal/", "Assets/Scenes/Terminal/"),
+            ("Omni/Radial/Development/ReferenceScenes/Cockpit/", "Omni/Radial/Scenes/Cockpit/"),
+            ("Omni/Radial/Development/ReferenceScenes/Garden/", "Omni/Radial/Scenes/Garden/"),
+            ("Omni/Radial/Development/ReferenceScenes/Oasis/", "Omni/Radial/Scenes/Oasis/"),
+            ("Omni/Radial/Development/ReferenceScenes/Terminal/", "Omni/Radial/Scenes/Terminal/"),
+            ("Assets/Development/Samples/", "Assets/Samples/"),
+            ("Omni/Radial/Development/Samples/", "Omni/Radial/Samples/"),
+        };
+
+        private static readonly string[] s_ObsoleteAcceptanceScenes =
+        {
+            "Assets/Development/Tests/LegacyScenarios/Galaxy/Galaxy.unity",
+            "Assets/Development/Tests/LegacyScenarios/Galaxy/ScaleProbe.unity",
+            "Assets/Development/Tests/LegacyScenarios/Saturn/Saturn.unity",
         };
 
         private static readonly string[] s_EmptyFolderCandidates =
@@ -199,12 +206,20 @@ namespace Omni.Development
             "Assets/Omni/Demo/EarthToMoon/Runtime 1",
             "Assets/Omni/Demo/EarthToMoon/Runtime 2",
             "Assets/Development/Acceptance 1",
+            "Assets/Development/Acceptance",
             "Assets/Development/ReferenceAssets 1",
             "Assets/Development/ReferenceAssets 2",
             "Assets/Development/ReferenceAssets 3",
-            "Assets/Development/ReferenceScenes 1",
-            "Assets/Development/ReferenceScenes 2",
-            "Assets/Development/ReferenceScenes 3",
+            "Assets/Development/ReferenceAssets",
+            "Assets/Scenes 1",
+            "Assets/Scenes 2",
+            "Assets/Scenes 3",
+            "Assets/Development/ReferenceScenes",
+            "Assets/Development/Samples",
+            "Assets/OmniUserData/Generated/User/Development/ReferenceScenes",
+            "Assets/OmniUserData/Generated/Project/Development/ReferenceScenes",
+            "Assets/OmniUserData/Generated/User/Development/Samples",
+            "Assets/OmniUserData/Generated/Project/Development/Samples",
             "Assets/Development/Tests 1",
             "Assets/Development/Tests 2",
             "Assets/Development/Tests 3",
@@ -264,6 +279,24 @@ namespace Omni.Development
             foreach ((string source, string destination) in s_Copies)
             {
                 CopyIfPresent(source, destination, moved, skipped, errors);
+            }
+
+            foreach (string scenePath in s_ObsoleteAcceptanceScenes)
+            {
+                if (!File.Exists(Path.GetFullPath(scenePath)))
+                {
+                    skipped.Add(scenePath);
+                    continue;
+                }
+
+                if (AssetDatabase.DeleteAsset(scenePath))
+                {
+                    moved.Add($"Deleted obsolete acceptance scene: {scenePath}");
+                }
+                else
+                {
+                    errors.Add($"Could not delete obsolete acceptance scene: {scenePath}");
+                }
             }
 
             foreach (string folder in s_EmptyFolderCandidates)
@@ -465,8 +498,20 @@ namespace Omni.Development
 
             if (!string.Equals(text, updated, StringComparison.Ordinal))
             {
-                File.WriteAllText(absolute, updated, new UTF8Encoding(false));
-                AssetDatabase.ImportAsset(manifestPath, ImportAssetOptions.ForceUpdate);
+                try
+                {
+                    File.WriteAllText(absolute, updated, new UTF8Encoding(false));
+                    AssetDatabase.ImportAsset(manifestPath, ImportAssetOptions.ForceUpdate);
+                }
+                catch (IOException exception)
+                {
+                    // Unity can memory-map an imported TextAsset on Windows. The manifest is a
+                    // regenerable cache, so a transient lock must not prevent source asset moves
+                    // or obsolete scene cleanup from completing.
+                    Debug.LogWarning(
+                        "Generated manifest path rewrite was deferred because the file is locked: "+
+                        exception.Message);
+                }
             }
         }
 
@@ -507,8 +552,7 @@ namespace Omni.Development
 
                     const string repeatedAssetPrefix =
                         "Assets/Development/ReferenceAssets/Development/ReferenceAssets/";
-                    const string canonicalAssetPrefix =
-                        "Assets/Development/ReferenceAssets/";
+                    const string canonicalAssetPrefix = "Assets/";
                     while (updated.Contains(repeatedAssetPrefix, StringComparison.Ordinal))
                     {
                         updated = updated.Replace(repeatedAssetPrefix, canonicalAssetPrefix);
@@ -516,8 +560,7 @@ namespace Omni.Development
 
                     const string repeatedShaderPrefix =
                         "Omni/Radial/Development/ReferenceAssets/Development/ReferenceAssets/";
-                    const string canonicalShaderPrefix =
-                        "Omni/Radial/Development/ReferenceAssets/";
+                    const string canonicalShaderPrefix = "Omni/Radial/";
                     while (updated.Contains(repeatedShaderPrefix, StringComparison.Ordinal))
                     {
                         updated = updated.Replace(repeatedShaderPrefix, canonicalShaderPrefix);

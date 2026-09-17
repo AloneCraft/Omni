@@ -64,10 +64,12 @@ namespace Omni.Editor.Manager.Tests
             AssertCategoryExists(counts, HarnessKind.Tmp);
         }
 
-        [Test]
-        public void MeshGraphs_DedicatedMeshHarness_GenerateWithoutCompileErrors()
+        [TestCaseSource(nameof(MeshGraphCases))]
+        public void MeshGraphs_DedicatedMeshHarness_GenerateWithoutCompileErrors(
+            string graphPath)
         {
-            AssertAllGeneratedShadersCompile(HarnessKind.Mesh);
+            string text = File.ReadAllText(Path.GetFullPath(graphPath));
+            GenerateAndAssertCompiles(new GraphCase(graphPath, text, HarnessKind.Mesh));
         }
 
         [Test]
@@ -229,7 +231,7 @@ namespace Omni.Editor.Manager.Tests
         {
             TMP_FontAsset font = TMP_Settings.defaultFontAsset ??
                 AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
-                    "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+                    "Assets/SharedAssets/TextMeshPro/Resources/Fonts & Materials/LiberationSans SDF.asset");
             Assert.IsNotNull(font, "TMP専用テスト用Font Assetが見つかりません");
 
             foreach (GraphCase graph in CollectGraphs(HarnessKind.Tmp))
@@ -277,7 +279,7 @@ namespace Omni.Editor.Manager.Tests
         public void VertexDeformationGraph_InjectionPreservesOriginalPositionSource()
         {
             const string sourcePath =
-                "Assets/Development/ReferenceScenes/Garden/Shaders/VegetationSSS_Graph.shadergraph";
+                "Assets/Scenes/Garden/Shaders/VegetationSSS_Graph.shadergraph";
             string source = File.ReadAllText(Path.GetFullPath(sourcePath));
             string positionBlock = FindObjectIdBeforeMarkerByText(
                 source, "\"m_SerializedDescriptor\": \"VertexDescription.Position\"");
@@ -296,11 +298,14 @@ namespace Omni.Editor.Manager.Tests
                 "元の頂点変形出力がRadialKeepObjectPositionのPositionOSへ接続されていません");
         }
 
-        private static void AssertAllGeneratedShadersCompile(HarnessKind kind)
+        private static IEnumerable<TestCaseData> MeshGraphCases()
         {
-            foreach (GraphCase graph in CollectGraphs(kind))
+            foreach (GraphCase graph in CollectGraphs(HarnessKind.Mesh))
             {
-                GenerateAndAssertCompiles(graph);
+                string name = Path.GetFileNameWithoutExtension(graph.Path)
+                    .Replace(' ', '_');
+                yield return new TestCaseData(graph.Path).SetName(
+                    "MeshGraph_" + name + "_GeneratesWithoutCompileErrors");
             }
         }
 

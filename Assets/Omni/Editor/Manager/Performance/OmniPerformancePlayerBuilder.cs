@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 
 namespace Omni.Editor.Performance{
     /// <summary>
-    /// Build Settingsを変更せず、許可済み段階Scene、Galaxy、Scale、SaturnまたはGardenだけを含むIL2CPP性能計測Playerを生成します。
+    /// Build Settingsを変更せず、許可済み段階Scene、EarthToMoon、ScaleまたはGardenだけを含むIL2CPP性能計測Playerを生成します。
     /// </summary>
     public static class OmniPerformancePlayerBuilder{
         private const string BenchmarkSceneArgument="-omni-benchmark-scene";
@@ -18,16 +18,15 @@ namespace Omni.Editor.Performance{
             "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/";
         private const string GalaxyIntermediateSceneRoot=
             InteractionStageSceneRoot+"GalaxyIntermediate/";
-        private const string GalaxyScenePath="Assets/Development/Acceptance/Galaxy/Galaxy.unity";
+        private const string EarthToMoonScenePath="Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity";
         private const string ScaleScenePath="Assets/Development/Tests/Functions/Scale/Scale.unity";
-        private const string SaturnScenePath="Assets/Development/Acceptance/Saturn/Saturn.unity";
-        private const string GardenScenePath="Assets/Development/ReferenceScenes/Garden/GardenScene.unity";
+        private const string GardenScenePath="Assets/Scenes/Garden/GardenScene.unity";
 
         /// <summary>
-        /// Galaxy専用の性能計測PlayerをTemp配下へ生成します。
+        /// EarthToMoon専用の性能計測PlayerをTemp配下へ生成します。
         /// </summary>
-        private static void BuildGalaxyFromMenu(){
-            BuildForScene("Galaxy",null);
+        private static void BuildEarthToMoonFromMenu(){
+            BuildForScene("EarthToMoon",null);
         }
 
         /// <summary>
@@ -45,7 +44,7 @@ namespace Omni.Editor.Performance{
             if(string.IsNullOrWhiteSpace(sceneName)){
                 throw new ArgumentException(
                     OmniL10n.Tr(
-                        "Specify a supported interaction stage, Galaxy, Scale, Saturn, or Garden for {0}.",
+                        "Specify a supported interaction stage, EarthToMoon, Scale, or Garden for {0}.",
                         BenchmarkSceneArgument));
             }
 
@@ -81,9 +80,9 @@ namespace Omni.Editor.Performance{
         }
 
         /// <summary>
-        /// 許可済み段階Scene、Galaxy、Scale、SaturnまたはGardenを唯一のBuild SceneとしてPlayerを生成します。
+        /// 許可済み段階Scene、EarthToMoon、ScaleまたはGardenを唯一のBuild SceneとしてPlayerを生成します。
         /// </summary>
-        /// <param name="sceneName">許可済み段階Scene、Galaxy、Scale、SaturnまたはGarden。大小文字は区別しません。</param>
+        /// <param name="sceneName">許可済み段階Scene、EarthToMoon、ScaleまたはGarden。大小文字は区別しません。</param>
         /// <param name="outputDirectory">出力ディレクトリ。nullならTemp/OmniPerformance/Players。</param>
         /// <returns>生成した実行ファイルの絶対パス。</returns>
         public static string BuildForScene(string sceneName,string outputDirectory){
@@ -91,7 +90,7 @@ namespace Omni.Editor.Performance{
             if(!TryResolveScenePath(sceneName,out scenePath)){
                 throw new ArgumentException(
                     OmniL10n.Tr(
-                        "Unknown benchmark scene: {0}. Specify a supported interaction stage, Galaxy, Scale, Saturn, or Garden.",
+                        "Unknown benchmark scene: {0}. Specify a supported interaction stage, EarthToMoon, Scale, or Garden.",
                         sceneName),
                     nameof(sceneName));
             }
@@ -194,7 +193,7 @@ namespace Omni.Editor.Performance{
             return TryResolveInteractionStageScenePath(sceneName,out _) ||
                    string.Equals(
                        sceneName,
-                       "Galaxy",
+                       "EarthToMoon",
                        StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(
                        sceneName,
@@ -213,17 +212,13 @@ namespace Omni.Editor.Performance{
                 return true;
             }
 
-            if(string.Equals(sceneName,"Galaxy",StringComparison.OrdinalIgnoreCase)){
-                scenePath=GalaxyScenePath;
+            if(string.Equals(sceneName,"EarthToMoon",StringComparison.OrdinalIgnoreCase)){
+                scenePath=EarthToMoonScenePath;
                 return true;
             }
 
             if(string.Equals(sceneName,"Scale",StringComparison.OrdinalIgnoreCase)){
                 scenePath=ScaleScenePath;
-                return true;
-            }
-            if(string.Equals(sceneName,"Saturn",StringComparison.OrdinalIgnoreCase)){
-                scenePath=SaturnScenePath;
                 return true;
             }
             if(string.Equals(sceneName,"Garden",StringComparison.OrdinalIgnoreCase)){

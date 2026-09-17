@@ -78,9 +78,6 @@ namespace Omni.Editor.Manager
             for (int i = 0; i < guids.Length; i++)
             {
                 string path = AssetDatabase.GUIDToAssetPath(guids[i]);
-                if (OmniSrpShaderBatchGenerator.IsUnreferencedGeneratedCopyOfExcludedHelper(path))
-                    continue;
-
                 // ShaderGraph は生成物のうち実際に材質が参照するものだけを検査する。
                 // 古いテンプレートや過去の生成物が残っていても、現在の描画経路の
                 // エラーとして誤検出しないためです。

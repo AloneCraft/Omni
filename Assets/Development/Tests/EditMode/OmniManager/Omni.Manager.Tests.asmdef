@@ -3,6 +3,7 @@
     "rootNamespace": "Omni.Editor.Manager.Tests",
     "references": [
         "Omni.Manager",
+        "Omni.ShaderManufacturing",
         "Omni.Converter",
         "Radial.Runtime",
         "Unity.Burst",

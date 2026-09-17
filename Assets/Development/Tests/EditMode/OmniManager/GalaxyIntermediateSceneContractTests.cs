@@ -399,7 +399,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(qMercury.GetComponents<Collider>(), Is.Empty);
                 Omni.Logical.Transform qPose = qMercury.GetComponent<Omni.Logical.Transform>();
 
-                const string galaxyPath = "Assets/Development/Acceptance/Galaxy/Galaxy.unity";
+                string galaxyPath = Directory + "/S08S_ExactMercuryPoseWithCollider.unity";
                 Scene galaxy = SceneManager.GetSceneByPath(galaxyPath);
                 bool ownsGalaxy = !galaxy.IsValid() || !galaxy.isLoaded;
                 if (ownsGalaxy)
@@ -584,7 +584,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(ringFound, Is.EqualTo(expectation.RequireRing));
             bool hasGalaxySkybox = string.Equals(
                 AssetDatabase.GetAssetPath(RenderSettings.skybox),
-                "Assets/Development/Acceptance/Galaxy/Materials/GalaxyStars.mat",
+                "Assets/Development/Tests/LegacyScenarios/Galaxy/Materials/GalaxyStars.mat",
                 StringComparison.Ordinal);
             Assert.That(
                 hasGalaxySkybox,

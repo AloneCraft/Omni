@@ -14,9 +14,9 @@ namespace Omni.EarthToMoon.Editor
     internal static class EarthToMoonStandardComparisonBuilder
     {
         internal const string ScenePath =
-            "Assets/Omni/Demo/EarthToMoon/EarthToMoonStandardComparison.unity";
+            "Assets/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison.unity";
         private const string AssetFolder =
-            "Assets/Omni/Demo/EarthToMoon/StandardComparison";
+            "Assets/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison";
 
         internal static void Build()
         {

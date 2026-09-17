@@ -228,6 +228,13 @@ namespace Omni.Converter
                 return;
             }
 
+            if(OmniMaterialShaderSwitchService.IsApplied(mat))
+            {
+                state.AppliedSlots++;
+                state.RevertibleSlots++;
+                return;
+            }
+
             if (RadialSourceResolver.IsGeneratedPath(path))
             {
                 if (RadialSourceResolver.IsRadialInjected(mat))
@@ -250,6 +257,12 @@ namespace Omni.Converter
             }
 
             // 生成物を持っているなら適用できる。
+            if(OmniShaderCatalogResolver.TryResolve(mat.shader,out _,out _))
+            {
+                state.ApplicableSlots++;
+                return;
+            }
+
             string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(mat);
             if (!string.IsNullOrEmpty(omniPath) &&
                 AssetDatabase.LoadAssetAtPath<Material>(omniPath) != null)

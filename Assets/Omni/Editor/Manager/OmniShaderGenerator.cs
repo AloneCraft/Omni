@@ -58,7 +58,9 @@ namespace Omni.Editor.Manager
 
             string generatedPath = isShaderGraph
                 ? CopyShaderGraph(shaderPath)
-                : GenerateWrapper(shaderPath);
+                : GenerateWrapper(
+                    shaderPath,
+                    Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(shaderPath));
             if (!string.IsNullOrEmpty(generatedPath))
             {
                 // 既存Shaderを同じGUIDで上書きした場合も、RendererのRadial互換分類を更新します。
@@ -66,6 +68,70 @@ namespace Omni.Editor.Manager
             }
 
             return generatedPath;
+        }
+
+        /// <summary>
+        /// 開発用製造工程が標準URP Shaderを製品領域へ出力します。
+        /// 利用者向けUI、Import、Play、Player Buildからは呼び出しません。
+        /// </summary>
+        public static string GenerateProductStandard(string shaderPath)
+        {
+            if(string.IsNullOrEmpty(shaderPath)||
+                !shaderPath.StartsWith(
+                    "Packages/com.unity.render-pipelines.universal/",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.LogError("[OmniShaderGen] Product generation accepts URP package Shaders only: "+
+                    shaderPath);
+                return null;
+            }
+
+            if(IsHiddenShader(shaderPath))
+            {
+                return null;
+            }
+
+            string result=GenerateWrapper(shaderPath,GetProductStandardOutputPath(shaderPath));
+            if(!string.IsNullOrEmpty(result))
+            {
+                RadialGlobalRenderSystem.MarkDirty();
+            }
+            return result;
+        }
+
+        /// <summary>標準URPソースの決定的な製品出力先を返します。</summary>
+        public static string GetProductStandardOutputPath(string shaderPath)
+        {
+            const string prefix="Packages/com.unity.render-pipelines.universal/";
+            if(string.IsNullOrEmpty(shaderPath)||
+                !shaderPath.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+            return Omni.Converter.OmniGeneratedAssetPaths.ProductStandardShaderRoot+
+                "/"+shaderPath.Substring(prefix.Length);
+        }
+
+        /// <summary>同梱済み標準Shaderが現在のパッチャ出力と一致するか検査します。</summary>
+        public static bool IsProductStandardShaderStale(string shaderPath,out string reason)
+        {
+            reason=null;
+            string destination=GetProductStandardOutputPath(shaderPath);
+            if(string.IsNullOrEmpty(destination)||!File.Exists(Path.GetFullPath(destination)))
+            {
+                reason="Shipped product output is missing.";
+                return true;
+            }
+            string source=File.ReadAllText(Path.GetFullPath(shaderPath));
+            OmniShaderPatcher.PatchResult result=PatchText(source,shaderPath);
+            string actual=NormalizeLineEndings(File.ReadAllText(Path.GetFullPath(destination)));
+            string expected=NormalizeLineEndings(result.Text);
+            if(!string.Equals(actual,expected,StringComparison.Ordinal))
+            {
+                reason="Shipped product output does not match the current patcher.";
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -225,10 +291,8 @@ namespace Omni.Editor.Manager
 
         // ── 手書き .shader の複製＋パッチ ────────────────────
 
-        private static string GenerateWrapper(string srcPath)
+        private static string GenerateWrapper(string srcPath,string dstPath)
         {
-            string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
-
             try
             {
                 string text = File.ReadAllText(

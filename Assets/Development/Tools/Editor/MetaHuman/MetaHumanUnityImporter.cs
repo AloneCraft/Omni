@@ -11,7 +11,7 @@ using Debug = UnityEngine.Debug;
 /// </summary>
 internal static class MetaHumanUnityImporter
 {
-    private const string Root = "Assets/Development/ReferenceAssets/SharedAssets";
+    private const string Root = "Assets/SharedAssets";
     private const string ModelPath = Root + "/Meshes/MetaHuman/NomadWaveUndercut/SK_FemaleHead_BA.fbx";
     private const string NormalPath = Root + "/Textures/MetaHuman/NomadWaveUndercut/T_FemaleHead_N.tga";
     private const string HairNoisePath = Root + "/Textures/MetaHuman/NomadWaveUndercut/T_TilingNoise_005.tga";

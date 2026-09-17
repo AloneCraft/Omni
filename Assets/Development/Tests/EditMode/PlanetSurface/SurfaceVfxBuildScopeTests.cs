@@ -20,7 +20,7 @@ namespace Omni.PlanetSurface.Tests{
             Assert.That(typeof(IProcessSceneWithReport).IsAssignableFrom(type),Is.True,
                 "BuildPlayerOptions.scenesと異なるEditorBuildSettings.scenesを全件検査してはいけません。");
             Assert.That(typeof(IPreprocessBuildWithReport).IsAssignableFrom(type),Is.False);
-            const string scenePath="Assets/Omni/Demo/EarthToMoon/Scenes/PlanetSurface/MoonSurfaceVerification.unity";
+            const string scenePath="Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity";
             Scene scene=SceneManager.GetSceneByPath(scenePath);
             bool opened=!scene.IsValid();
             if(opened){scene=EditorSceneManager.OpenScene(scenePath,OpenSceneMode.Additive);}

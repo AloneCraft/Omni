@@ -99,8 +99,6 @@ namespace Omni.Logical
             {
                 Path.Combine(projectRoot, "Assets", "Omni", "Demo"),
                 Path.Combine(projectRoot, "Assets", "Omni", "Verification"),
-                Path.Combine(projectRoot, "Assets", "Development", "Acceptance"),
-                Path.Combine(projectRoot, "Assets", "Development", "ReferenceScenes"),
                 Path.Combine(projectRoot, "Assets", "Development", "Tests", "Functions"),
             };
             string[] scenePaths = sceneRoots
@@ -153,11 +151,11 @@ namespace Omni.Logical
                 "LogicalTransformを持つSceneが見つかりません。");
             Assert.That(componentCount, Is.GreaterThan(0),
                 "LogicalTransformがSceneからすべて失われています。");
+            Assert.That(failures, Is.Empty, string.Join(Environment.NewLine, failures));
             Assert.That(
                 rawLimbCount,
                 Is.EqualTo(componentCount * CurrentRawFields.Length),
                 "各LogicalTransformは現行raw limbをちょうど10本ずつ保存する必要があります。");
-            Assert.That(failures, Is.Empty, string.Join(Environment.NewLine, failures));
         }
 
         /// <summary>

@@ -8,7 +8,6 @@ using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Manager
@@ -203,19 +202,31 @@ namespace Omni.Editor.Manager
                 return Failed(FailureStage.Generation, vfxError, rollbackSucceeded: true);
             }
 
-            // Sceneを書き換える前に通常Materialも全て生成し、失敗時はCameraを触らない。
-            (int generated, int failed) = GenerateMissingRadialMaterials();
-            if (generated > 0)
+            // Sceneを書き換える前に全Materialを解析します。標準URPは同梱カタログから解決し、
+            // ユーザーShaderだけを必要に応じて明示生成します。
+            OmniMaterialShaderSwitchService.Plan materialPlan=
+                OmniMaterialShaderSwitchService.AnalyzeLoadedScenes();
+            if(!materialPlan.IsApplicable)
             {
-                RadialMaterialConverter.SaveGuidManifest();
-                AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
-            }
-            if (failed > 0)
-            {
-                Debug.LogError(OmniL10n.Tr(
-                    "[RadialSwitch] Material generation failed ({0}). Scene state was not changed.",
-                    failed));
-                return Failed(FailureStage.Generation, string.Empty, rollbackSucceeded: true);
+                string issueReport=DescribeMaterialPlanIssues(materialPlan);
+                int choice=EditorUtility.DisplayDialogComplex(
+                    OmniL10n.Tr("Material preflight issues"),
+                    issueReport,
+                    OmniL10n.Tr("Fix first"),
+                    OmniL10n.Tr("Exclude problem assets and continue"),
+                    OmniL10n.Tr("Cancel"));
+                if(choice!=1||materialPlan.Items.Count==0)
+                {
+                    Debug.LogError(OmniL10n.Tr(
+                        "[RadialSwitch] Material preflight stopped before any Material was changed.\n{0}",
+                        issueReport));
+                    return Failed(
+                        FailureStage.PreValidation,issueReport,rollbackSucceeded:true);
+                }
+
+                // 問題Materialは解析時点でItemsへ入っていません。利用者が明示的に除外を選んだ
+                // 場合だけ、有効な集合をもう一度Apply内で再解析してから処理します。
+                materialPlan.Issues.Clear();
             }
 
             Undo.IncrementCurrentGroup();
@@ -225,7 +236,15 @@ namespace Omni.Editor.Manager
             OmniCameraScanner.AddRadialCameraComponents(missing);
             OmniCameraScanner.EnableRadialCameraComponents(disabled);
 
-            (int appliedRenderers, int appliedTerrains) = RadialMaterialApplier.ApplyToScene();
+            OmniMaterialShaderSwitchService.Result materialResult=
+                OmniMaterialShaderSwitchService.Apply(materialPlan);
+            if(!materialResult.Succeeded)
+            {
+                Undo.RevertAllDownToGroup(undoGroup);
+                Debug.LogError("[RadialSwitch] Material switch failed: "+materialResult.Reason);
+                return Failed(
+                    FailureStage.SceneMutation,materialResult.Reason,rollbackSucceeded:true);
+            }
 
             State completedState = Scan();
             if (!completedState.IsFullyRadial)
@@ -249,205 +268,13 @@ namespace Omni.Editor.Manager
             // こちら側にも同じ最終チェックを配線する。
             WarnIfBrokenPrefabMaterialSlots();
 
-            // 「無いものを作る」GenerateMissingRadialMaterials では古い生成物が直らないため、
-            // ここで陳腐化を検出して再生成を提案します（詳細は OfferRegenerateIfStale の remarks）。
-            OfferRegenerateIfStale();
-
             BakeStaleScenes();
 
             Debug.Log(OmniL10n.Tr(
                 "[RadialSwitch] Switched to Radial rendering: " +
-                "cameras added {0}, enabled {1}, materials generated {2} (failed {3}), " +
-                "applied Renderer {4} / Terrain {5}",
-                missing.Count, disabled.Count, generated, failed, appliedRenderers, appliedTerrains));
+                "cameras added {0}, enabled {1}, materials switched in place {2}",
+                missing.Count,disabled.Count,materialResult.Changed));
             return Succeeded(completedState);
-        }
-
-        /// <summary>
-        /// シーンで使われている未生成のマテリアルをその場で生成します。
-        /// 既に生成済みのものには触れません。
-        /// </summary>
-        private static (int generated, int failed) GenerateMissingRadialMaterials()
-        {
-            var pending = new HashSet<Material>();
-            var validationSources = new HashSet<Material>();
-
-            foreach (Renderer r in RadialSceneMaterialState.EnumerateRenderers())
-            {
-                Material[] mats = r.sharedMaterials;
-                if (mats == null) continue;
-                foreach (Material m in mats)
-                {
-                    CollectSourceForValidation(m, validationSources);
-                    CollectIfMissing(m, pending);
-                }
-            }
-
-            foreach (Terrain t in RadialSceneMaterialState.EnumerateTerrains())
-            {
-                CollectSourceForValidation(t.materialTemplate, validationSources);
-                CollectIfMissing(t.materialTemplate, pending);
-            }
-
-            foreach (DecalProjector projector in RadialSceneMaterialState.EnumerateDecalProjectors())
-            {
-                CollectSourceForValidation(projector.material, validationSources);
-                CollectIfMissing(projector.material, pending);
-            }
-
-            var sources = new List<Material>(validationSources);
-            if (!OmniMaterialGenerator.TryValidateAll(sources, out string validationReport))
-            {
-                Debug.LogError(validationReport);
-                return (0, validationSources.Count);
-            }
-
-            if (pending.Count == 0) return (0, 0);
-
-            int generated = 0, failed = 0;
-            AssetDatabase.StartAssetEditing();
-            try
-            {
-                foreach (Material m in pending)
-                {
-                    if (OmniMaterialGenerator.Generate(m) != null) generated++;
-                    else failed++;
-                }
-            }
-            finally
-            {
-                AssetDatabase.StopAssetEditing();
-            }
-
-            return (generated, failed);
-        }
-
-        private static void CollectSourceForValidation(
-            Material material,
-            HashSet<Material> sources)
-        {
-            if (material == null) return;
-            string path = AssetDatabase.GetAssetPath(material);
-            if (RadialSourceResolver.IsGeneratedPath(path))
-            {
-                Material source = RadialSourceResolver.ResolveSourceMaterial(material, out _);
-                if (source != null) material = source;
-            }
-
-            if (material.shader != null && !RadialMaterialConverter.ShouldSkip(
-                    AssetDatabase.GetAssetPath(material)))
-            {
-                sources.Add(material);
-            }
-        }
-
-        private static void CollectIfMissing(Material mat, HashSet<Material> pending)
-        {
-            if (mat == null || mat.shader == null) return;
-
-            string path = AssetDatabase.GetAssetPath(mat);
-            if (string.IsNullOrEmpty(path)) return;
-            if (RadialSourceResolver.IsGeneratedPath(path)) return; // 既に Radial 版
-            if (RadialMaterialConverter.ShouldSkip(path)) return;
-
-            string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(mat);
-            if (!string.IsNullOrEmpty(omniPath) &&
-                AssetDatabase.LoadAssetAtPath<Material>(omniPath) != null &&
-                OmniGuidManifest.HasSourceInfo(omniPath))
-            {
-                return; // 生成済み、かつ元への逆引きも記録済み
-            }
-
-            // ファイルは既にあるが manifest に元への逆引きが無い（sourceGuid 追跡より前に
-            // 生成された等）場合もここへ来ます。OmniMaterialGenerator.Generate は既存ファイルを
-            // 安全に上書きでき（CopyPropertiesFromMaterial のみ、シェーダー生成は内容比較で
-            // 実質スキップ）、RadialMaterialConverter.ConvertMaterial の自己修復経路
-            // （dstExists 分岐）が sourceGuid を記録し直します。これが今回のバグ
-            // （sourceGuid 追跡導入前に生成済みのマテリアルが永久に復元不能だった）の恒久修正です。
-            pending.Add(mat);
-        }
-
-        /// <summary>
-        /// シーンが使っている生成シェーダーのうち、現在のパッチャ出力と食い違っているものを
-        /// まとめて確認し、同意があれば一括で再生成します。
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// 生成物は <c>Assets/OmniUserData/Generated/</c> のローカル生成物で、パッチャや注入先 HLSL を
-        /// 改良しても自動では作り直されません。<see cref="GenerateMissingRadialMaterials"/> は
-        /// 「無いものだけ」を作るので、<b>古いものは永久に古いまま</b>使われ続けます。
-        /// </para>
-        /// <para>
-        /// 2026-08 の「対数表示オブジェクトがクリックで選択できない」不具合はこれが原因でした。
-        /// <c>ScenePickingPass</c> の合成を実装したのに生成物が古く、シーンが実際に使う
-        /// <c>Lit.shader</c> にそのパスが1つも入っていませんでした。Unity はパスが無いと
-        /// 実座標（ワープ前）で当たり判定するため、見えている位置をクリックしても当たりません。
-        /// 症状だけを見て3回別の原因を疑うという回り道をしたので、切替時に気付けるようにします。
-        /// </para>
-        /// <para>
-        /// Play Mode 中はスキップし、陳腐化を集めてダイアログで一括実行を提案します
-        /// （<see cref="BakeStaleScenes"/> は確認なしにしましたが、こちらは生成シェーダーの
-        /// アセットを作り直すため確認を残しています）。検査は「シーンが実際に使っている
-        /// シェーダー」に限定します。1本ごとにパッチャを走らせるため、Assets 全体
-        /// （数百本）を対象にすると切替のたびに待たされます。
-        /// </para>
-        /// </remarks>
-        private static void OfferRegenerateIfStale()
-        {
-            if (Application.isPlaying)
-            {
-                // Play Mode 中の生成はアセット変更を伴うため行いません（ベイク側と同じ判断）。
-                Debug.Log(OmniL10n.Tr(
-                    "[RadialSwitch] Skipped the shader regeneration check because Play Mode is active."));
-                return;
-            }
-
-            var stale = new List<(string sourcePath, string reason)>();
-
-            foreach (ShaderEntry entry in OmniShaderScanner.ScanUsedInScene())
-            {
-                if (entry.Status != ShaderStatus.Stale) continue;
-                OmniShaderGenerator.IsGeneratedShaderStale(entry.SourcePath, out string reason);
-                stale.Add((entry.SourcePath, reason));
-            }
-
-            if (stale.Count == 0) return;
-
-            var sb = new StringBuilder();
-            sb.AppendLine(OmniL10n.Tr(
-                "The following generated shaders are stale (the generation template has been updated):"));
-            foreach ((string sourcePath, string reason) in stale)
-                sb.AppendLine($"  ・{sourcePath}: {reason}");
-            sb.AppendLine();
-            sb.Append(OmniL10n.Tr(
-                "Regenerate them? (Leaving them stale can cause click selection in the Scene view or " +
-                "the post-warp appearance to diverge from the implementation.)"));
-
-            if (!EditorUtility.DisplayDialog(
-                    OmniL10n.Tr("Regenerate Shaders"), sb.ToString(),
-                    OmniL10n.Tr("Regenerate"), OmniL10n.Tr("Skip")))
-            {
-                Debug.Log(OmniL10n.Tr("[RadialSwitch] Skipped shader regeneration."));
-                return;
-            }
-
-            int regenerated = 0;
-            AssetDatabase.StartAssetEditing();
-            try
-            {
-                foreach ((string sourcePath, string _) in stale)
-                {
-                    if (OmniShaderGenerator.Generate(sourcePath) != null) regenerated++;
-                }
-            }
-            finally
-            {
-                AssetDatabase.StopAssetEditing();
-            }
-
-            AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
-            Debug.Log(OmniL10n.Tr(
-                "[RadialSwitch] Shader regeneration: {0}/{1}", regenerated, stale.Count));
         }
 
         /// <summary>
@@ -530,6 +357,16 @@ namespace Omni.Editor.Manager
                 if (rc != null) present.Add(rc);
             }
 
+            OmniMaterialShaderSwitchService.Result directPreflight=
+                OmniMaterialShaderSwitchService.RevertAll(dryRun:true);
+            if(!directPreflight.Succeeded)
+            {
+                Debug.LogWarning("[RadialSwitch] Direct Material restore preflight failed: "+
+                    directPreflight.Reason);
+                return Failed(
+                    FailureStage.PreValidation,directPreflight.Reason,rollbackSucceeded:true);
+            }
+
             RadialSceneMaterialState.RevertResult preflight =
                 RadialSceneMaterialState.Revert(dryRun: true);
             if (preflight.Aborted || (preflight.Unresolved != null && preflight.Unresolved.Count > 0))
@@ -543,6 +380,15 @@ namespace Omni.Editor.Manager
             Undo.IncrementCurrentGroup();
             int undoGroup = Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName(OmniL10n.Tr("Omni: Switch to Unity Rendering"));
+
+            OmniMaterialShaderSwitchService.Result directResult=
+                OmniMaterialShaderSwitchService.RevertAll(dryRun:false);
+            if(!directResult.Succeeded)
+            {
+                Undo.RevertAllDownToGroup(undoGroup);
+                return Failed(
+                    FailureStage.SceneMutation,directResult.Reason,rollbackSucceeded:true);
+            }
 
             // Revert() は毎回シーン実データを数え直す設計で繰り返し呼んでも副作用が無いため、
             // 何も戻せなくなるまで（＝収束するまで）繰り返します。ラジオボタンの選択状態も
@@ -668,6 +514,44 @@ namespace Omni.Editor.Manager
                 shown++;
             }
             return sb.ToString();
+        }
+
+        private static string DescribeMaterialPlanIssues(
+            OmniMaterialShaderSwitchService.Plan plan)
+        {
+            var builder=new StringBuilder();
+            builder.AppendLine(OmniL10n.Tr(
+                "No Material has been changed. Resolve the following items, or explicitly exclude them:"));
+            for(int index=0;index<plan.Issues.Count;index++)
+            {
+                builder.AppendLine("  ・"+plan.Issues[index]);
+            }
+            if(plan.SharedUsages.Count>0)
+            {
+                builder.AppendLine();
+                builder.AppendLine(OmniL10n.Tr("Shared Material references:"));
+                for(int index=0;index<plan.SharedUsages.Count;index++)
+                {
+                    builder.AppendLine("  ・"+plan.SharedUsages[index]);
+                }
+            }
+            if(plan.UsageLocations.Count>0)
+            {
+                builder.AppendLine();
+                builder.AppendLine("Project Scene/Prefab dependencies:");
+                for(int index=0;index<plan.UsageLocations.Count;index++)
+                    builder.AppendLine("  ・"+plan.UsageLocations[index]);
+            }
+            if(plan.UninvestigatedScopes.Count>0)
+            {
+                builder.AppendLine();
+                builder.AppendLine("Uninvestigated scopes:");
+                for(int index=0;index<plan.UninvestigatedScopes.Count;index++)
+                    builder.AppendLine("  ・"+plan.UninvestigatedScopes[index]);
+            }
+            builder.Append(OmniL10n.Tr(
+                "Applicable Materials after exclusion: {0}",plan.Items.Count));
+            return builder.ToString();
         }
 
         private static bool ConfirmAddRadialCameraToAll(int cameraCount, string cameraList)

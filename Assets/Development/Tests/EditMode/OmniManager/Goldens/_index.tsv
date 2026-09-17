@@ -1,7 +1,7 @@
 # 現行OmniShaderPatcherから明示的に採取したGolden
 # logical-source-path	injected-passes
-Assets/Development/ReferenceAssets/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Shader.shader	1
-Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Mobile.shader	0
+Assets/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Shader.shader	1
+Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Mobile.shader	0
 Assets/Omni/Verification/Settings/Stencil/StencilOnly.shader	1
 Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/OnTileUberPost.shader	0
 Packages/com.unity.render-pipelines.universal/Shaders/2D/Mesh2D-Lit-Default.shader	3

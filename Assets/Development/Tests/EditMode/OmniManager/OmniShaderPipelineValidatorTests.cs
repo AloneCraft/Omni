@@ -121,7 +121,8 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.IsFalse(OmniShaderPipelineValidator.TryValidateText(
                 source, path, patched, out string error));
-            StringAssert.Contains("Custom inline URP Lit Shader", error);
+            StringAssert.Contains("URP Lit Shader", error,
+                "診断文はEditor言語で翻訳されるため、分類を示す言語共通語で確認します。");
             StringAssert.Contains(path, error);
         }
 
@@ -144,8 +145,8 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("Assets/Tests/Allowed.shader\n", report);
         }
 
-        [TestCase("Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph")]
-        [TestCase("Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph")]
+        [TestCase("Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph")]
+        [TestCase("Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph")]
         public void OfficialTmpUrpShaderGraph_IsAcceptedAndManagerGeneratesRadialCopy(
             string sourcePath)
         {
@@ -205,11 +206,11 @@ namespace Omni.Editor.Manager.Tests
         public void MigratedTmpMaterial_KeepsGuidAndUsesOfficialUrpLitGraph()
         {
             const string materialPath =
-                "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
+                "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
                 "TMP_SDF_URP_Lit_LiberationSans.mat";
             const string expectedGuid = "96c9bcc553a8422bb0fd8c88d05a2684";
             const string shaderPath =
-                "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph";
+                "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph";
 
             Material material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
             Assert.IsNotNull(material, materialPath);

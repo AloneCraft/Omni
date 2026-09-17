@@ -29,8 +29,15 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | `Functions/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
 | `Functions/Diagnostics` | Scene View専用確認と性能計測 |
 | `Functions/Decal` | Decal検証に必要なShader GraphとMaterial |
+| `Functions/Shaders/StandardUrpShaders.unity` | 標準URP Shader単体Sceneを加算ロードするHub |
+| `Functions/Shaders/Modules` | 標準URP 17 Shaderを1 Shaderずつ分離した単体Scene |
+| `Functions/Shaders/EarthToMoonStandardComparison.unity` | EarthToMoon用材質の標準Renderer比較 |
+| `Functions/Shaders/LegacyPlanetTour.unity` | 旧Material Ball／惑星表示の回帰確認 |
+| `Functions/PlanetSurface/MoonSurfaceVerification.unity` | 月面ShaderとLODの単独確認 |
 
 機能別Sceneは原因の切り分けに使います。総合的な導入確認はHubから開始してください。
+
+標準URP Shaderの比較Sceneは開発環境でカタログ製造後に生成します。`Tools/Omni Development/Open Standard URP Shader Verification Hub`を開き、`Load Hub + Modules`で17個の単体Sceneを加算ロードします。UI ToolkitのToggleで各Sceneを個別表示、全表示、全非表示できます。各単体Sceneでは左がURP元Shader、右が同梱Omni Shaderです。Particle系はPlay ModeでParticle Systemも確認し、Scene保存後にMaterialのShader参照が変化していないことも確認してください。
 
 ## 判定上の注意
 

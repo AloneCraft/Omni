@@ -270,7 +270,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 状態: フォントとライセンスの選択待ち。
 - 影響: 日本語を含むクレジットが欠落グリフで表示されます。
 - 次の判断: 使用可能なフォント、ライセンス表記、Saturn asset manifestへの登録方法を決めます。
-- 関連: [Plans/SaturnDemoDesign.md](Plans/SaturnDemoDesign.md)、`Assets/Development/Acceptance/Saturn/Configuration/`。
+- 関連: [Plans/SaturnDemoDesign.md](Plans/SaturnDemoDesign.md)、`Assets/Development/Tests/LegacyScenarios/Saturn/Configuration/`。
 
 ## 未再現の観測
 

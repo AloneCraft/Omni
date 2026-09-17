@@ -71,7 +71,6 @@ namespace Omni.Editor.Build
         /// <summary>
         /// Omniを削除する前に、URP 17.x標準Camera MotionVectors Shaderへ参照を戻します。
         /// </summary>
-        [MenuItem("Tools/Omni/Restore URP Camera MotionVectors Resource")]
         internal static void RestoreDefault()
         {
             if (!GraphicsSettings.TryGetRenderPipelineSettings(

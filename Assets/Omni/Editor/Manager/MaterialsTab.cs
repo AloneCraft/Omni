@@ -195,7 +195,7 @@ namespace Omni.Editor.Manager
                     string revertLabel = OmniL10n.Tr("Revert to Original ({0})", state.RevertibleSlots);
                     if (GUILayout.Button(
                             new GUIContent(revertLabel,
-                                OmniL10n.Tr("Reverts generated materials in the scene back to the original materials.")),
+                                OmniL10n.Tr("Restores the original Shader on Materials switched in place, and restores legacy generated-Material references.")),
                             EditorStyles.toolbarButton, GUILayout.Width(ToolbarButtonWidth(revertLabel))))
                     {
                         RevertToOriginal();
@@ -207,7 +207,7 @@ namespace Omni.Editor.Manager
                     string applyLabel = OmniL10n.Tr("Apply Radial ({0})", state.ApplicableSlots);
                     if (GUILayout.Button(
                             new GUIContent(applyLabel,
-                                OmniL10n.Tr("Replaces materials with the already-generated Radial materials.")),
+                                OmniL10n.Tr("Keeps each Material reference and switches its Shader to the verified Omni Shader.")),
                             EditorStyles.toolbarButton, GUILayout.Width(ToolbarButtonWidth(applyLabel))))
                     {
                         ApplyRadial();
@@ -234,11 +234,10 @@ namespace Omni.Editor.Manager
 
         private void RevertToOriginal()
         {
-            RadialSceneMaterialState.RevertResult result =
-                RadialSceneMaterialState.Revert(dryRun: false);
-
-            AppendLog(OmniL10n.Tr("Restored original materials:") + "\n" +
-                RadialSceneMaterialState.Describe(in result));
+            (int renderers, int terrains) = OmniMaterialReplacer.ForceRevert();
+            AppendLog(OmniL10n.Tr(
+                "Restored original Material Shaders/references: {0} entries, {1} Terrains",
+                renderers, terrains));
             Refresh();
             NotifyRadialMaterialStateChanged();
         }
@@ -248,7 +247,8 @@ namespace Omni.Editor.Manager
             if (!OmniMaterialReplacer.SaveSceneIfUserWantsTo()) return;
 
             (int r, int t) = OmniMaterialReplacer.ApplyToScene();
-            AppendLog(OmniL10n.Tr("Applied radial materials: {0} Renderers, {1} Terrains", r, t));
+            AppendLog(OmniL10n.Tr(
+                "Applied Omni Shaders in place: {0} Renderers, {1} Terrains", r, t));
             Refresh();
             NotifyRadialMaterialStateChanged();
         }

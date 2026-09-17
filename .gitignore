@@ -106,12 +106,22 @@ InitTestScene*.unity*
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
 
-# Omni generated output (regenerated on demand). VFX manifest is a build input and
-# must remain versioned together with externalized .vfxshader files.
+# Omni generated output. StandardUrp is manufactured and verified by the developer,
+# then versioned as product input; buyer-local generated payload remains ignored.
 /[Aa]ssets/Omni/Generated/*
+!/[Aa]ssets/Omni/Generated/StandardUrp/
+!/[Aa]ssets/Omni/Generated/StandardUrp/**
+!/[Aa]ssets/Omni/Generated/Resources/
+!/[Aa]ssets/Omni/Generated/Resources/**
 !/[Aa]ssets/Omni/Generated/VFX/
 !/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json
 !/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json.meta
+
+# Buyer-local Material restoration data and test transactions.
+/[Aa]ssets/OmniUserData/Mappings/
+/[Aa]ssets/OmniUserData/Mappings.meta
+/[Aa]ssets/OmniUserData/Tests/
+/[Aa]ssets/OmniUserData/Tests.meta
 
 # Project-local output produced when a buyer converts, bakes, or validates assets.
 # The GUID manifest beside this folder stays versioned in this repository, while

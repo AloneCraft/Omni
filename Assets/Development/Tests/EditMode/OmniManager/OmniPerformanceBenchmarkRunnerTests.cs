@@ -241,16 +241,16 @@ namespace Omni.Editor.Manager.Tests{
         public void SceneBrgDescriptorCache_UnchangedStateDoesNotAllocate(){
             var cache=new OmniBenchmarkSceneBrgDescriptorCache();
             OmniBenchmarkSceneDescriptor descriptor=cache.Resolve(
-                true,42,string.Empty,17,"Assets/Development/Acceptance/Galaxy/Galaxy.unity","build-guid");
+                true,42,string.Empty,17,"Assets/Development/Tests/LegacyScenarios/Galaxy/Galaxy.unity","build-guid");
             for(int index=0;index<8;index++){
                 descriptor=cache.Resolve(
-                    true,42,string.Empty,17,"Assets/Development/Acceptance/Galaxy/Galaxy.unity","build-guid");
+                    true,42,string.Empty,17,"Assets/Development/Tests/LegacyScenarios/Galaxy/Galaxy.unity","build-guid");
             }
 
             long before=GC.GetAllocatedBytesForCurrentThread();
             for(int index=0;index<1_000;index++){
                 descriptor=cache.Resolve(
-                    true,42,string.Empty,17,"Assets/Development/Acceptance/Galaxy/Galaxy.unity","build-guid");
+                    true,42,string.Empty,17,"Assets/Development/Tests/LegacyScenarios/Galaxy/Galaxy.unity","build-guid");
             }
             long allocated=GC.GetAllocatedBytesForCurrentThread()-before;
 
@@ -258,7 +258,7 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(descriptor.Backend,Is.EqualTo("BatchRendererGroup"));
             Assert.That(
                 descriptor.ContentFingerprint,
-                Is.EqualTo("build-guid:Assets/Development/Acceptance/Galaxy/Galaxy.unity:42"));
+                Is.EqualTo("build-guid:Assets/Development/Tests/LegacyScenarios/Galaxy/Galaxy.unity:42"));
         }
 
         /// <summary>
@@ -268,16 +268,16 @@ namespace Omni.Editor.Manager.Tests{
         public void SceneBrgDescriptorCache_RefreshesChangedSceneOrResidentCount(){
             var cache=new OmniBenchmarkSceneBrgDescriptorCache();
             OmniBenchmarkSceneDescriptor first=cache.Resolve(
-                true,42,string.Empty,17,"Assets/Development/Acceptance/Galaxy/Galaxy.unity","build-guid");
+                true,42,string.Empty,17,"Assets/Development/Tests/LegacyScenarios/Galaxy/Galaxy.unity","build-guid");
             OmniBenchmarkSceneDescriptor residentChanged=cache.Resolve(
-                true,43,string.Empty,17,"Assets/Development/Acceptance/Galaxy/Galaxy.unity","build-guid");
+                true,43,string.Empty,17,"Assets/Development/Tests/LegacyScenarios/Galaxy/Galaxy.unity","build-guid");
             OmniBenchmarkSceneDescriptor sceneChanged=cache.Resolve(
-                true,43,string.Empty,18,"Assets/Development/ReferenceScenes/Garden/GardenScene.unity","build-guid");
+                true,43,string.Empty,18,"Assets/Scenes/Garden/GardenScene.unity","build-guid");
 
             Assert.That(residentChanged.ContentFingerprint,Is.Not.EqualTo(first.ContentFingerprint));
             Assert.That(
                 sceneChanged.ContentFingerprint,
-                Is.EqualTo("build-guid:Assets/Development/ReferenceScenes/Garden/GardenScene.unity:43"));
+                Is.EqualTo("build-guid:Assets/Scenes/Garden/GardenScene.unity:43"));
         }
 
         /// <summary>

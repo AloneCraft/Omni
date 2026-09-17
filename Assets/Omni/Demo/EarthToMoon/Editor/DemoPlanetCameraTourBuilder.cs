@@ -17,7 +17,8 @@ namespace Omni.Editor
     /// </summary>
     public static class DemoPlanetCameraTourBuilder
     {
-        private const string DemoScenePath = "Assets/Omni/Demo/Scenes/Demo.unity";
+        private const string DemoScenePath =
+            "Assets/Omni/Verification/Functions/Shaders/LegacyPlanetTour.unity";
         private const string TourRootName = "Planet Camera Tour";
 
         /// <summary>

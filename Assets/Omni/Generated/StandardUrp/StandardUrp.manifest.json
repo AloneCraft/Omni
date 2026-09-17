@@ -1,0 +1,331 @@
+{
+    "productVersion": "0.1.0",
+    "unityVersion": "6000.6.0f1",
+    "urpVersion": "17.6.0",
+    "generatorVersion": "standard-urp-catalog-v1",
+    "entries": [
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/BakedLit.shader",
+            "sourceGuid": "0ca6dca7396eb48e5849247ffd444914",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "f9a2af20acb05d15c7754915c76dd2404e5afb2c7d62c05c5f0ae1d074cd0a49",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/BakedLit.shader",
+            "outputHash": "750e1d15e409034fa5fa3a5281583d2f391891d59ef31704d9626434f4fe4125",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit",
+            "capabilities": [
+                "DepthNormalsOnly",
+                "MotionVectors",
+                "XRMotionVectors",
+                "ScenePickingPass",
+                "SceneSelectionPass",
+                "Meta"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/ComplexLit.shader",
+            "sourceGuid": "ee7e4c9a5f6364b688a332c67fc32cca",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "de76b73e553462ecdecb370fdb12f2eb7ab53e3bbcf8484982ad8d90021c364b",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/ComplexLit.shader",
+            "outputHash": "926ff349147f7d1b36e860255692ff69065ba78380762e728ce33bb3ffd16f13",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormalsOnly",
+                "ShadowCaster",
+                "MotionVectors",
+                "XRMotionVectors",
+                "ScenePickingPass",
+                "SceneSelectionPass",
+                "Meta"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader",
+            "sourceGuid": "933532a4fcc9baf4fa0491de14d08ed7",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "f152cfafddb8478a9410e4ad635f4d4c015c26565d88ca6785a2a8eee3de26b8",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Lit.shader",
+            "outputHash": "81b13bd5a62827618bb7400fb0b8fdad806b79cb0cbf4d0fdc76d7b235a469cf",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Lit",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormals",
+                "ShadowCaster",
+                "MotionVectors",
+                "XRMotionVectors",
+                "ScenePickingPass",
+                "SceneSelectionPass",
+                "Meta"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7.shader",
+            "sourceGuid": "0f4122b9a743b744abe2fb6a0a88868b",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "1604e086f5c0b2b12a9ca4958fd1e97aa7d928999e3a89f2d2002862737cf364",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Nature/SpeedTree7.shader",
+            "outputHash": "327613990650575440ec5578308e16c3f55e53129624d67b03784f2ee3a43834",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormals",
+                "ShadowCaster",
+                "SceneSelectionPass"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard.shader",
+            "sourceGuid": "5ec81c81908db34429b4f6ddecadd3bd",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "a29f37989e949774ec4be8116e2a571ac84297716e468d5e3b54b17435838026",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Nature/SpeedTree7Billboard.shader",
+            "outputHash": "d71755e0ee307ab9c38c58f037a6906262590f3326fac2134403c6aa44af2dbd",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormals",
+                "ShadowCaster",
+                "ScenePickingPass",
+                "SceneSelectionPass"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader",
+            "sourceGuid": "99134b1f0c27d54469a840832a28fadf",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "4ddffd9e4675e2c24e46a281784db6d29b3a0cea865b37c093542e640df18897",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Nature/SpeedTree8.shader",
+            "outputHash": "2b153e17c1a8c471bd0522f4a3b96c4f36c2226f877cb2bdb0abfbc0dde51d69",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormals",
+                "ShadowCaster",
+                "SceneSelectionPass"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLit.shader",
+            "sourceGuid": "b7839dad95683814aa64166edc107ae2",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "8866ecd419a87a9b8561ddac39732f70311e0669af39ad8312410e804ceca354",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Particles/ParticlesLit.shader",
+            "outputHash": "9dd63f019fbd7926fab381299b56329ea43d379424934ac388962809246bbb47",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLit",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormals",
+                "ShadowCaster",
+                "ScenePickingPass",
+                "SceneSelectionPass"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLit.shader",
+            "sourceGuid": "8516d7a69675844a7a0b7095af7c46af",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "57fb1bad8a179fad911f0845d5afc59c98282e24b6091a8228edd7b5d651e9b0",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Particles/ParticlesSimpleLit.shader",
+            "outputHash": "5a5ce7ddc385bc338024b224fcce99f86191ab2fd69c0934cb49a15d829c9d00",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLit",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormals",
+                "ShadowCaster",
+                "ScenePickingPass",
+                "SceneSelectionPass"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlit.shader",
+            "sourceGuid": "0406db5a14f94604a8c57ccfbc9f3b46",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "17cc5ce219c2f397e16a4624973eb3720b8e98a4bff6ffbfde0e24bed247dd79",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Particles/ParticlesUnlit.shader",
+            "outputHash": "7ff86e8e3499af44ca8303b11b0344584b188b45f04db7b75907a19550f3d27e",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlit",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormalsOnly",
+                "ShadowCaster",
+                "ScenePickingPass",
+                "SceneSelectionPass"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLit.shader",
+            "sourceGuid": "8d2bb70cbf9db8d4da26e15b26e74248",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "fabc499b315984be30775800fc88ce9c92794469083d80693c9947d61f021a1d",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/SimpleLit.shader",
+            "outputHash": "ae6265d2b62843ee94a37b24fdc160f937724598cf302ba1bb3d752a371cb4c4",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SimpleLit",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormals",
+                "ShadowCaster",
+                "MotionVectors",
+                "XRMotionVectors",
+                "ScenePickingPass",
+                "SceneSelectionPass",
+                "Meta"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion.shader",
+            "sourceGuid": "60e10855641b4d84da68ec72e6f6eeb8",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "cd2c618b4f7ba45dee68b433690a486f50e7b13d2f2ffb4f046d0d57631e5516",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/SpatialMappingOcclusion.shader",
+            "outputHash": "3442a57b979d4b37f8a266932ff3c2a0d794940d40acfb2c52882fef610717c8",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion",
+            "capabilities": [
+                "ScenePickingPass",
+                "SceneSelectionPass"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe.shader",
+            "sourceGuid": "e8b802ac01d87144b91f12f40c1f2659",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "f5b6943088b0fb1e90509768acda322b4dc7fc3d13319ff439db1a7601e38e8d",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/SpatialMappingWireframe.shader",
+            "outputHash": "c073bf7122df1f4bb9b5983414c7e79aeba5f6e83ff91478a82bc2e748714c79",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe",
+            "capabilities": [
+                "ScenePickingPass",
+                "SceneSelectionPass"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader",
+            "sourceGuid": "69c1f799e772cb6438f56c23efccb782",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "dcf82197592086c45d5b797dec16205864d1fb181a6d49a9fe7abe2894539ed3",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Terrain/TerrainLit.shader",
+            "outputHash": "3609108507e3e42daa242e7cd3f1b1f2a9d6914a88e6a660888d95876d2c22cd",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormals",
+                "ShadowCaster",
+                "ScenePickingPass",
+                "SceneSelectionPass",
+                "Meta"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd.shader",
+            "sourceGuid": "0a7e590f3cf1d4ee8a8fab5b6eff09ef",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "2322c4888099ae3ac4ea3ab6e73ea75dffcf4aa9301453fa20cc74a54d8421ec",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Terrain/TerrainLitAdd.shader",
+            "outputHash": "d9310e82e01bf3c7d023fdbb7f16d57a5b01284578bb4093b4d891845dad9458",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd",
+            "capabilities": [
+                "ScenePickingPass",
+                "SceneSelectionPass"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase.shader",
+            "sourceGuid": "21322c8b137c66e49b86085d3c8161f6",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "e49ee69e700cc4686e84a9473d0b73bbf2eccf06f37edc1836e15faba6ad68a1",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Terrain/TerrainLitBase.shader",
+            "outputHash": "c2f20194c0cd0e362d258bc2a5c4917468b7fcdc5e8e856802015dac7918a099",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormals",
+                "ShadowCaster",
+                "ScenePickingPass",
+                "SceneSelectionPass",
+                "Meta"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen.shader",
+            "sourceGuid": "8fbe92a9edfe6074e841d6dd1509bc59",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "7ecc9b0bb21aaf75108944c63934c31421bef42d104ff6cfaf34931cacb9ec2e",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Terrain/TerrainLitBasemapGen.shader",
+            "outputHash": "5561a6097567797d1cd6625b2931fb394fc66daf1d2dfcc77bc5caee0453e305",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen",
+            "capabilities": [
+                "ScenePickingPass",
+                "SceneSelectionPass"
+            ],
+            "license": "Unity Companion License"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Unlit.shader",
+            "sourceGuid": "650dd9526735d5b46b79224bc6e94025",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "a99a03051493088803e18cdb1b9a9026d0a9735a7f4675e79b7fc64c61d79291",
+            "outputPath": "Assets/Omni/Generated/StandardUrp/Shaders/Unlit.shader",
+            "outputHash": "6e75949561a40a85e151e6bb90e184f8bd435b8b74fe053353261da5e06e8838",
+            "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit",
+            "capabilities": [
+                "DepthOnly",
+                "DepthNormalsOnly",
+                "MotionVectors",
+                "XRMotionVectors",
+                "ScenePickingPass",
+                "SceneSelectionPass",
+                "Meta"
+            ],
+            "license": "Unity Companion License"
+        }
+    ]
+}

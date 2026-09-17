@@ -17,7 +17,8 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | Generator | `Assets/Omni/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
 | Verification | `Assets/Omni/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。 |
 | Demos | `Assets/Omni/Demo/` | Earth to MoonとPlanet Tourの配布デモ。 |
-| Development | `Assets/Development/`、`Tools/` | 内部テスト、総合受入、外部サンプル、参照Scene、自動化。Asset Store配布対象外。 |
+| Development | `Assets/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化。Asset Store配布対象外。 |
+| External templates | `Assets/Scenes/` など各提供物の既定パス | 提供元の構造を変更せず導入する検証用プロジェクト。Asset Store配布対象外。 |
 | User Generated | `Assets/OmniUserData/` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物とGUIDマニフェスト。 |
 
 ## データフロー

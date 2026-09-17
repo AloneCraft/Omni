@@ -11,7 +11,7 @@ namespace Omni.Editor.Manager.Tests
         {
             return new GalaxyAcceptanceEditorSnapshot
             {
-                activeScenePath = "Assets/Development/Acceptance/Galaxy/Galaxy.unity",
+                activeScenePath = "Assets/Development/Tests/LegacyScenarios/Galaxy/Galaxy.unity",
                 sceneViewSize = 10.0f,
                 sceneViewRotation = Quaternion.identity,
                 graphicsDeviceType = "Direct3D12",

@@ -32,7 +32,7 @@ namespace Omni.Editor.Manager.Tests
         public void PlayerRunner_UsesRuntimeInputAdapter_AndDoesNotSeekOrDrawFakeUi()
         {
             string source = ReadProjectFile(
-                "Assets/Development/Acceptance/Galaxy/Scripts/GalaxyPlayerInputAcceptanceRunner.cs");
+                "Assets/Development/Tests/LegacyScenarios/Galaxy/Scripts/GalaxyPlayerInputAcceptanceRunner.cs");
 
             StringAssert.DoesNotContain("SeekAndEvaluateForCapture", source);
             StringAssert.DoesNotContain("OnGUI", source);

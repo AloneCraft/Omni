@@ -8,7 +8,7 @@ namespace Omni.Diagnostics{
     /// 比較として成立させられるか判定します。
     /// </summary>
     /// <remarks>
-    /// この型は<c>Assets/Development/Acceptance/Saturn/Saturn.unity</c>の性能測定成果物だけを読む純粋な
+    /// この型は<c>Assets/Development/Tests/LegacyScenarios/Saturn/Saturn.unity</c>の性能測定成果物だけを読む純粋な
     /// バリデータです。Scene、GPU、Player設定、入力JSONを変更せず、計測値の補完や
     /// 閾値緩和も行いません。
     /// </remarks>
@@ -37,7 +37,7 @@ namespace Omni.Diagnostics{
         private const string ExpectedKind="SaturnLargeResident";
         private const string ExpectedResidency="Resident";
         private const string ExpectedSceneName="Saturn";
-        private const string ExpectedScenePath="Assets/Development/Acceptance/Saturn/Saturn.unity";
+        private const string ExpectedScenePath="Assets/Development/Tests/LegacyScenarios/Saturn/Saturn.unity";
         private const string ExpectedBackend="BRG";
         private const string ExpectedQuality="PC High";
         private const string CandidateCounter="cullingCandidateCount";

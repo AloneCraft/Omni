@@ -8,7 +8,7 @@ namespace Omni.Editor.Manager.Tests{
     [TestFixture]
     public sealed class OmniPerformancePlayerBuilderTests{
         /// <summary>
-        /// S00、Galaxy、Scale、Saturn、Gardenだけが明示的なBuild Sceneとして解決されます。
+        /// S00、EarthToMoon、Scale、Gardenだけが明示的なBuild Sceneとして解決されます。
         /// </summary>
         [Test]
         public void TryResolveScenePath_MapsOnlySupportedScenes(){
@@ -20,14 +20,13 @@ namespace Omni.Editor.Manager.Tests{
                     "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/"+
                     "S00_StandardPrimitive.unity"));
             Assert.That(OmniPerformancePlayerBuilder.TryResolveScenePath(
-                "Galaxy",out string galaxyPath),Is.True);
-            Assert.That(galaxyPath,Is.EqualTo("Assets/Development/Acceptance/Galaxy/Galaxy.unity"));
+                "EarthToMoon",out string demoPath),Is.True);
+            Assert.That(demoPath,Is.EqualTo("Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity"));
             Assert.That(OmniPerformancePlayerBuilder.TryResolveScenePath(
                 "scale",out string scalePath),Is.True);
             Assert.That(scalePath,Is.EqualTo("Assets/Development/Tests/Functions/Scale/Scale.unity"));
             Assert.That(OmniPerformancePlayerBuilder.TryResolveScenePath(
-                "SATURN",out string saturnPath),Is.True);
-            Assert.That(saturnPath,Is.EqualTo("Assets/Development/Acceptance/Saturn/Saturn.unity"));
+                "SATURN",out _),Is.False);
             Assert.That(OmniPerformancePlayerBuilder.TryResolveScenePath(
                 "Terminal",out _),Is.False);
         }

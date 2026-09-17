@@ -88,7 +88,7 @@ namespace Omni.Editor.Manager.Tests
         public void RoomScreensPrefab_AnimatorRendererHasSceneBrgExclusion()
         {
             const string prefabPath =
-                "Assets/Development/ReferenceScenes/Terminal/Art/Props/Prefabs/RoomScreens_Prefab.prefab";
+                "Assets/Scenes/Terminal/Art/Props/Prefabs/RoomScreens_Prefab.prefab";
             GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
             try
             {
@@ -134,8 +134,8 @@ namespace Omni.Editor.Manager.Tests
             }
         }
         /// <summary>OasisとTerminalのRoom2ScreensインスタンスへPrefabのマーカーを継承します。</summary>
-        [TestCase("Assets/Development/ReferenceScenes/Oasis/OasisScene.unity")]
-        [TestCase("Assets/Development/ReferenceScenes/Terminal/TerminalScene.unity")]
+        [TestCase("Assets/Scenes/Oasis/OasisScene.unity")]
+        [TestCase("Assets/Scenes/Terminal/TerminalScene.unity")]
         public void RoomScreensSceneInstance_InheritsExclusion(string scenePath)
         {
             Scene scene = SceneManager.GetSceneByPath(scenePath);
@@ -338,7 +338,7 @@ namespace Omni.Editor.Manager.Tests
         public void ResolveBrgShader_GalaxySourceUsesGeneratedRadialShader()
         {
             const string sourcePath =
-                "Assets/Development/Acceptance/Galaxy/Materials/GalaxyMoon.mat";
+                "Assets/Development/Tests/LegacyScenarios/Galaxy/Materials/GalaxyMoon.mat";
             Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
             Assert.That(source, Is.Not.Null, sourcePath);
 

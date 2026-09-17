@@ -11,10 +11,9 @@ using Object = UnityEngine.Object;
 namespace Omni.Converter
 {
     /// <summary>
-    /// シーン内の全 Renderer/Terrain/DecalProjector のマテリアルを Omni 変換版に一括差し替え、
-    /// または元に戻す Editor ツールです。
-    /// 変換先マテリアルは <see cref="RadialMaterialConverter.GetOmniOutputPath"/> の
-    /// ルールで解決されます。
+    /// シーン内の永続Materialを事前解析し、参照を維持したままShaderをOmni版へ切り替える、
+    /// または永続台帳から元へ戻すEditorツールです。旧生成Materialを参照するSceneの復元も
+    /// 互換経路として維持します。
     /// </summary>
     public static class RadialMaterialApplier
     {
@@ -26,10 +25,6 @@ namespace Omni.Converter
         /// <returns>差し替えた Renderer 数と Terrain 数。</returns>
         public static (int renderers, int terrains) ApplyToScene()
         {
-            int rendererCount = 0;
-            int terrainCount = 0;
-            int decalProjectorCount = 0;
-
             if (RadialSceneMaterialState.IsPrefabStageOpen())
             {
                 Debug.LogWarning(OmniL10n.Tr(
@@ -37,115 +32,45 @@ namespace Omni.Converter
                     "Applying while it is open would rewrite the prefab asset itself."));
                 return (0, 0);
             }
-
-            // Renderer。列挙は復元側と同じ規則（非アクティブを含む・Prefab Stage を除く）
-            // でなければなりません。非対称だと「適用されたが戻せない」取り残しが出ます。
-            var renderers = new List<Renderer>(RadialSceneMaterialState.EnumerateRenderers());
-
-            // 書き込んだ (Renderer, 意図した値) を記録しておき、ループ終了後すぐに
-            // RadialSceneMaterialState.VerifyAndHealMaterialSlots で自己検証する
-            // （多段ネストしたプレハブの兄弟インスタンス巻き添えを、保存前に検知・是正するため）。
-            var written = new List<(Renderer renderer, Material[] intended)>();
-
-            for (int i = 0; i < renderers.Count; i++)
+            OmniMaterialShaderSwitchService.Plan plan =
+                OmniMaterialShaderSwitchService.AnalyzeLoadedScenes();
+            if (!plan.IsApplicable)
             {
-                Renderer r = renderers[i];
-                if (r == null) continue;
+                Debug.LogError("[RadialApplier] Material preflight failed before any .mat was changed:\n" +
+                    string.Join("\n", plan.Issues));
+                return (0, 0);
+            }
 
-                Material[] originals = r.sharedMaterials;
-                if (originals == null || originals.Length == 0) continue;
+            var targets = new HashSet<Material>();
+            foreach (OmniMaterialShaderSwitchService.PlanItem item in plan.Items)
+                targets.Add(item.Material);
 
-                bool hasChange = false;
-                Material[] replacements = new Material[originals.Length];
-
-                for (int j = 0; j < originals.Length; j++)
-                {
-                    Material orig = originals[j];
-                    replacements[j] = orig;
-
-                    if (orig == null) continue;
-
-                    Material radial = ResolveRadialMaterial(orig);
-                    if (radial != null && radial != orig)
-                    {
-                        replacements[j] = radial;
-                        hasChange = true;
-                    }
-                }
-
-                if (hasChange)
-                {
-                    Undo.RecordObject(r, "Apply Radial Materials");
-                    r.sharedMaterials = replacements;
-                    EditorUtility.SetDirty(r);
+            int rendererCount = 0;
+            foreach (Renderer renderer in RadialSceneMaterialState.EnumerateRenderers())
+            {
+                Material[] materials = renderer.sharedMaterials;
+                if (materials != null && Array.Exists(materials, targets.Contains))
                     rendererCount++;
-                    written.Add((r, replacements));
-                }
             }
 
-            RadialSceneMaterialState.VerifyAndHealMaterialSlots("ApplyToScene (Unity→Radial)", written);
+            int terrainCount = 0;
+            foreach (Terrain terrain in RadialSceneMaterialState.EnumerateTerrains())
+                if (targets.Contains(terrain.materialTemplate)) terrainCount++;
 
-            // Terrain
-            var terrains = new List<Terrain>(RadialSceneMaterialState.EnumerateTerrains());
-            for (int i = 0; i < terrains.Count; i++)
+            OmniMaterialShaderSwitchService.Result result =
+                OmniMaterialShaderSwitchService.Apply(plan);
+            if (!result.Succeeded)
             {
-                Terrain t = terrains[i];
-                if (t == null || t.materialTemplate == null) continue;
-
-                Material orig = t.materialTemplate;
-                Material radial = ResolveRadialMaterial(orig);
-                if (radial != null && radial != orig)
-                {
-                    Undo.RecordObject(t, "Apply Radial Terrain Material");
-                    t.materialTemplate = radial;
-                    EditorUtility.SetDirty(t);
-                    terrainCount++;
-                }
+                Debug.LogError("[RadialApplier] Material apply failed: " + result.Reason);
+                return (0, 0);
             }
 
-            // DecalProjectorはRendererではない。ここを独立して処理しないと、生成済みの
-            // Radial対応Decal ShaderGraphが存在しても元Materialのまま描画される。
-            var decalProjectors = new List<DecalProjector>(
-                RadialSceneMaterialState.EnumerateDecalProjectors());
-            for (int i = 0; i < decalProjectors.Count; i++)
-            {
-                DecalProjector projector = decalProjectors[i];
-                if (projector == null || projector.material == null) continue;
-
-                Material original = projector.material;
-                Material radial = ResolveRadialMaterial(original);
-                if (radial == null || radial == original) continue;
-
-                Undo.RecordObject(projector, "Apply Radial Decal Material");
-                projector.material = radial;
-                EditorUtility.SetDirty(projector);
-                decalProjectorCount++;
-            }
-
-            if (rendererCount > 0 || terrainCount > 0 || decalProjectorCount > 0)
-            {
-                Undo.IncrementCurrentGroup();
-
-                // マテリアルを差し替えたら必ず収集をやり直させます。
-                // RadialGlobalRenderSystem は Renderer を「Radial / 非Radial」へ振り分けて
-                // s_Targets と s_LogicalNonRadialTargets を作りますが、その振り分けは
-                // s_Dirty が立っているときしか走りません。sharedMaterials への代入は
-                // hierarchyChanged を起こさないので、ここで明示的に立てないと
-                // 「Radial マテリアルを適用したのに非Radial として分類されたまま」になり、
-                // LogicalTransform 配下の対象は ApplyLogicalMaterialCompatibility に
-                // forceRenderingOff で消されたままになります（警告も対象ごとに1回きりなので
-                // 以後は無言で消え続けます）。
-                Omni.RadialGlobalRenderSystem.MarkDirty();
-
-                Debug.Log(OmniL10n.Tr(
-                    "[RadialApplier] Applied: Renderer {0}, Terrain {1}, Decal Projector {2}",
-                    rendererCount, terrainCount, decalProjectorCount));
-            }
-            else
-            {
-                Debug.Log(OmniL10n.Tr("[RadialApplier] No replacement targets were found."));
-            }
-
+            Debug.Log(result.Changed > 0
+                ? OmniL10n.Tr(
+                    "[RadialApplier] Switched {0} persistent Material(s) in place; " +
+                    "references are unchanged (Renderer {1}, Terrain {2}).",
+                    result.Changed, rendererCount, terrainCount)
+                : OmniL10n.Tr("[RadialApplier] All target Materials were already applied."));
             return (rendererCount, terrainCount);
         }
 
@@ -169,6 +94,14 @@ namespace Omni.Converter
         /// </summary>
         public static (int renderers, int terrains) ForceRevert()
         {
+            OmniMaterialShaderSwitchService.Result direct =
+                OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+            if (!direct.Succeeded)
+            {
+                Debug.LogWarning("[RadialApplier] Direct Material restore failed: " + direct.Reason);
+                return (0, 0);
+            }
+
             RadialSceneMaterialState.RevertResult result =
                 RadialSceneMaterialState.Revert(dryRun: false);
 
@@ -178,7 +111,7 @@ namespace Omni.Converter
             else
                 Debug.Log(message);
 
-            return (result.Renderers, result.Terrains);
+            return (result.Renderers + direct.Changed, result.Terrains);
         }
 
 

@@ -1,0 +1,21 @@
+# Shader／HLSL API契約
+
+公開includeは`Assets/Omni/Runtime/Sharders`配下にあります。Logicalの位置・姿勢は高精度型を正本とし、Shaderへ渡す段階でのみ有限の表示座標へ変換します。
+
+| 契約 | 空間・単位 | 実行段階 | 制約 |
+| --- | --- | --- | --- |
+| Radial頂点変換 | ObjectからRadial clip空間 | 対応する描画Passのvertex段階 | Forward、Depth、DepthNormals、Picking、MotionVectorsで同じ空間契約を使う |
+| Object MotionVectors | 現在／前フレームのRadial clip位置 | MotionVectors／XRMotionVectors | `RadialObjectMotionVectors.hlsl`を使用し、履歴が無い場合は偽の速度を生成しない |
+| Camera MotionVectors | Camera packetの現在／前状態 | URP Camera MotionVectors | Managerの明示的なRenderer設定操作で導入する |
+| Lighting data | Radial raster位置と物理Lighting data | Lit Forward／Forward+ | 物理Lighting dataを注入できない経路はFail Closed |
+
+## 実在includeと入口
+
+- `Assets/Omni/Runtime/Sharders/RadialWarpNode.hlsl`: Shader GraphのCustom Function入口。`RadialKeepObjectPosition_float`、`RadialGetLogicalViewDirection_float`、`RadialPreserveEmission_float`、`RadialPreserveDecalAlpha_float`を公開する。`half`版も同名で用意されている。
+- `Assets/Omni/Runtime/Sharders/RadialInject.hlsl`: ShaderLab／HLSL変換が使うRadial packet、座標変換、深度復元の共通実装。
+- `Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl`: `RadialInject.hlsl`の後で読み、URPの頂点入口をObject空間からcamera-relative mapped clip空間へ接続する。単独includeしない。
+- `Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl`: 現在／前フレームのObject位置からMotionVectorsを作る専用入口。通常Forward Passへ流用しない。
+
+`RadialKeepObjectPosition_float`の`PositionOS`はObject空間で、出力もObject空間である。実際のRadial投影はvertex hookが行う。`RadialGetLogicalViewDirection_float`もObject空間位置を入力し、fragment lightingへ渡す正規化前の論理視線方向を出力する。Shader Graph includeは全Passへ展開されるため、ShadowCasterとMetaではhookが自動的に無効化される。
+
+相対includeは元Shaderの論理位置を基準に解析し、同梱sidecarへ決定的に写します。UsePass、Fallback、Dependency、CustomEditorは解析対象です。公式パッケージの未変換Passへ描画が逃げる参照は製造検証の失敗として扱います。

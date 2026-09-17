@@ -1,0 +1,22 @@
+{
+    "name": "Omni.ShaderManufacturing",
+    "rootNamespace": "Omni.Development.ShaderManufacturing",
+    "references": [
+        "Omni.Manager",
+        "Omni.Converter",
+        "Omni.Editor",
+        "Radial.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

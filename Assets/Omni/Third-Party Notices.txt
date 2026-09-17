@@ -1,0 +1,23 @@
+Omni Third-Party Notices
+========================
+
+Standard URP shader derivatives
+-------------------------------
+
+Files below Assets/Omni/Generated/StandardUrp are generated derivatives of
+shader and HLSL source files from com.unity.render-pipelines.universal 17.6.0.
+Their exact source paths, package version, input dependency SHA-256 and output
+SHA-256 values are recorded in StandardUrp/StandardUrp.manifest.json.
+
+Copyright (c) Unity Technologies ApS.
+Licensed under the Unity Companion License for Unity-dependent projects.
+License reference: https://unity.com/legal/licenses/unity-companion-license
+The package license notice is included at:
+Assets/Omni/Documentation/Licenses/com.unity.render-pipelines.universal-LICENSE.md
+
+Other Unity and NASA-derived assets
+-----------------------------------
+
+See Assets/Omni/Documentation/Third-Party Notices.md for the file-level Unity
+sample inventory, NASA lunar-data sources, processing records and disclaimers.
+

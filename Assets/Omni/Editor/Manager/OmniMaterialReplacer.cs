@@ -5,12 +5,12 @@ using UnityEngine;
 namespace Omni.Editor.Manager
 {
     /// <summary>
-    /// シーン内のマテリアル置換・復元を管理します。<see cref="RadialMaterialApplier"/> のラッパーです。
+    /// シーン内MaterialのShader切替・復元を管理します。<see cref="RadialMaterialApplier"/> のラッパーです。
     /// </summary>
     public static class OmniMaterialReplacer
     {
         /// <summary>
-        /// 現在のシーンの全 Renderer/Terrain のマテリアルを Omni 版に差し替えます。
+        /// 現在のシーンの永続Material参照を保ったままShaderをOmni版へ切り替えます。
         /// </summary>
         public static (int renderers, int terrains) ApplyToScene()
         {

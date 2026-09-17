@@ -3311,3 +3311,93 @@ msgstr "外部観察中: {0}が圧縮基準"
 
 msgid "World uses the world Y axis for horizontal look and switches smoothly to the captured camera up axis near a straight up or down view to prevent roll. View always uses the camera up axis captured when RMB is pressed."
 msgstr "ワールドは通常、水平回転にワールドY軸を使います。真上・真下付近ではロールを防ぐため、RMBを押した時点のカメラ上方向へ滑らかに切り替えます。視点は常にRMBを押した時点のカメラ上方向を使います。"
+
+msgid "[RadialApplier] Switched {0} persistent Material(s) in place; references are unchanged (Renderer {1}, Terrain {2})."
+msgstr "[RadialApplier] 永続Material {0}件のShaderを同一アセット上で切り替えました。参照は維持されています（Renderer {1}、Terrain {2}）。"
+
+msgid "[RadialApplier] All target Materials were already applied."
+msgstr "[RadialApplier] 対象Materialはすべて適用済みです。"
+
+msgid "Restores the original Shader on Materials switched in place, and restores legacy generated-Material references."
+msgstr "同一アセット上で切り替えたMaterialの元Shaderと、旧生成Materialへの参照を復元します。"
+
+msgid "Keeps each Material reference and switches its Shader to the verified Omni Shader."
+msgstr "各Material参照を維持し、検証済みOmni Shaderへ切り替えます。"
+
+msgid "Restored original Material Shaders/references: {0} entries, {1} Terrains"
+msgstr "元のMaterial Shader／参照を復元しました: {0}件、Terrain {1}件"
+
+msgid "Applied Omni Shaders in place: {0} Renderers, {1} Terrains"
+msgstr "同一Material上へOmni Shaderを適用しました: Renderer {0}件、Terrain {1}件"
+
+msgid "URP Forward pass cannot be converted because its Radial sidecar is unsupported. Path={0}, Sidecar={1}, Error={2}"
+msgstr "Radialサイドカーが未対応のためURP Forward Passを変換できません。Path={0}, Sidecar={1}, Error={2}"
+
+msgid "Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts. Add a dedicated Radial sidecar/rewrite before conversion. Path={0}"
+msgstr "インライン実装された独自URP Lit ShaderではOmniの物理照明・深度契約を証明できません。変換前に専用Radialサイドカー／書換規則を追加してください。Path={0}"
+
+msgid "Material preflight issues"
+msgstr "Material事前解析の問題"
+
+msgid "Fix first"
+msgstr "先に修正"
+
+msgid "Exclude problem assets and continue"
+msgstr "問題対象を除外して続行"
+
+msgid "[RadialSwitch] Material preflight stopped before any Material was changed.\n{0}"
+msgstr "[RadialSwitch] Materialを変更する前に事前解析で停止しました。\n{0}"
+
+msgid "[RadialSwitch] Switched to Radial rendering: cameras added {0}, enabled {1}, materials switched in place {2}"
+msgstr "[RadialSwitch] Radial描画へ切り替えました: Camera追加 {0}、有効化 {1}、同一アセット上のMaterial切替 {2}"
+
+msgid "No Material has been changed. Resolve the following items, or explicitly exclude them:"
+msgstr "Materialはまだ変更されていません。次の項目を修正するか、明示的に除外してください:"
+
+msgid "Shared Material references:"
+msgstr "共有Material参照:"
+
+msgid "Applicable Materials after exclusion: {0}"
+msgstr "除外後に適用可能なMaterial: {0}件"
+
+msgid "Pointer surface picking is unavailable for this frame."
+msgstr "このフレームではポインター位置のサーフェスPickingを利用できません。"
+
+msgid "BRG instance record byte size must be a positive multiple of four."
+msgstr "BRGインスタンスレコードのバイト数は4の正の倍数である必要があります。"
+
+msgid "Could not apply the Particle Radial contract to {0}: {1}"
+msgstr "Particle Radial契約を{0}へ適用できませんでした: {1}"
+
+msgid "Could not apply the SpeedTree Radial contract to {0}: {1}"
+msgstr "SpeedTree Radial契約を{0}へ適用できませんでした: {1}"
+
+msgid "Could not apply the Terrain Radial contract to {0}: {1}"
+msgstr "Terrain Radial契約を{0}へ適用できませんでした: {1}"
+
+msgid "Shader contains UniversalGBuffer but no UniversalForward/UniversalForwardOnly pass. Omni supports only URP Forward and Forward+."
+msgstr "ShaderにUniversalGBufferはありますがUniversalForward／UniversalForwardOnly Passがありません。Omniが対応するURP描画経路はForwardとForward+です。"
+
+msgid "Camera MotionVectors:"
+msgstr "Camera MotionVectors:"
+
+msgid "Install Omni Shader"
+msgstr "Omni Shaderを導入"
+
+msgid "Installed the Omni Camera MotionVectors Shader."
+msgstr "Omni Camera MotionVectors Shaderを導入しました。"
+
+msgid "Camera MotionVectors installation failed: {0}"
+msgstr "Camera MotionVectorsの導入に失敗しました: {0}"
+
+msgid "Restore URP Shader"
+msgstr "URP Shaderへ復元"
+
+msgid "Restored the URP Camera MotionVectors Shader."
+msgstr "URP Camera MotionVectors Shaderへ復元しました。"
+
+msgid "Specify a supported interaction stage, EarthToMoon, Scale, or Garden for {0}."
+msgstr "{0}には対応する段階Scene、EarthToMoon、Scale、Gardenのいずれかを指定してください。"
+
+msgid "Unknown benchmark scene: {0}. Specify a supported interaction stage, EarthToMoon, Scale, or Garden."
+msgstr "不明なベンチマークSceneです: {0}。対応する段階Scene、EarthToMoon、Scale、Gardenのいずれかを指定してください。"

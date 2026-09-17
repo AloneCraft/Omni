@@ -18,7 +18,7 @@ namespace Omni.Editor.Manager.Tests
         private const string CameraCombinationScenePath =
             "Assets/Development/Tests/Functions/CameraCombinationVerification/CameraCombinationVerification.unity";
         private const string FallbackFontAssetPath =
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
             "LiberationSansSDF-Fallback.asset";
         private const string FallbackGeneratedMaterialPath =
             "Assets/OmniUserData/Generated/Project/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/" +
@@ -29,7 +29,7 @@ namespace Omni.Editor.Manager.Tests
             "FontsAndMaterials/LiberationSansSDF_Materials/" +
             "LiberationSans_SDF_Material.mat";
         private const string CameraCubeSourceMaterialPath =
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
             "TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string CameraCubeGeneratedMaterialPath =
             "Assets/OmniUserData/Generated/Project/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/" +
@@ -54,7 +54,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Assert.That(
                 OmniTmpUrpMaterialMigration.IsLegacyTmpShaderPathForTests(
-                    "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Mobile.shader"),
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Mobile.shader"),
                 Is.True);
             Assert.That(
                 OmniTmpUrpMaterialMigration.IsLegacyTmpShaderPathForTests(
@@ -207,7 +207,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         private static string OmniTmpMaterialMigrationUnlitPath() =>
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph";
+            "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph";
 
         private static bool OmniTmpMaterialMigrationIsLegacy(string shaderPath) =>
             OmniTmpUrpMaterialMigration.IsLegacyTmpShaderPathForTests(shaderPath);

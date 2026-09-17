@@ -109,7 +109,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/OmniUserData/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/UnlitForwardPass.hlsl"
+            #include "Assets/Omni/Generated/StandardUrp/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/UnlitForwardPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -209,7 +209,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/OmniUserData/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
+            #include "Assets/Omni/Generated/StandardUrp/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL

@@ -23,6 +23,7 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 | `Demo` | `EarthToMoon`および`PlanetTour`のデモ |
 | `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
 | `Generated/VFX` | パッケージと一緒に配布するVFX変換マニフェスト |
+| `Generated/StandardUrp` | 開発環境で事前生成・検証した標準URP Shader、HLSL、manifest |
 
 ## 最初の確認
 
@@ -37,14 +38,16 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
 ## デモ
 
 - `Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity`は、巨大座標、天体間移動、月面詳細をまとめて確認するデモです。
-- `Assets/Omni/Demo/Scenes/Demo.unity`は、惑星表示とカメラ移動を確認する軽量な入口です。関連資産は`Assets/Omni/Demo/PlanetTour`にあります。
+- 公開デモSceneは`EarthToMoon.unity`だけです。Shader、月面、旧Planet Tourの確認Sceneは`Assets/Omni/Verification`配下にあります。
 
 ## 生成物
 
-Omniが変換・Bake・BRG構築・Shader生成を行うと、プロジェクト固有の成果物を`Assets/OmniUserData/Generated`へ保存します。ここは購入したパッケージ本体と分離されているため、パッケージを更新しても利用者の生成物を上書きしません。
+標準URP Shaderは製品内へ事前生成済みで、利用者環境では再生成しません。Material切替、独自Shader、Graph、VFXの詳しい運用は[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)を参照してください。公開includeの空間・Pass契約は[Shader／HLSL API契約](ShaderApi.md)に記載しています。
+
+Omniが独自Shader変換・Bake・BRG構築を行うと、プロジェクト固有の成果物を`Assets/OmniUserData/Generated`へ保存します。ここは購入したパッケージ本体と分離されているため、パッケージを更新しても利用者の生成物を上書きしません。MaterialのShader切替を戻すための台帳は`Assets/OmniUserData/Mappings`へ保存します。
 
 `Assets/OmniUserData/Generated.manifest.json`は生成物のGUIDを記録します。Sceneが生成Materialなどを参照しているプロジェクトでは、このマニフェストをバージョン管理へ含めてください。生成フォルダを消した場合も、マニフェストが残っていれば再生成時に同じGUIDを復元できます。
 
 ## ライセンスと出典
 
-同梱するUnityサンプル由来資産とNASAデータの出典は[Third-Party Notices](Third-Party%20Notices.md)に記載しています。
+同梱する標準URP派生Shader、Unityサンプル由来資産、NASAデータの出典は[Third-Party Notices](Third-Party%20Notices.md)と配布ルートの`Third-Party Notices.txt`に記載しています。

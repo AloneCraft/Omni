@@ -17,12 +17,12 @@ namespace Omni.Editor.Manager
     public static class OmniTmpUrpMaterialMigration
     {
         internal const string MainFontAssetPath =
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
         internal const string SourceShaderPath =
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph";
-        internal const string SourceUnlitShaderPath = "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph";
+            "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph";
+        internal const string SourceUnlitShaderPath = "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph";
         internal const string SourceMaterialPath =
-            "Assets/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string LegacyTmpShaderFileName = "TMP_SDF-Mobile.shader";
         private const string LegacyRadialMaterialPath =
             "Assets/Omni/Runtime/Sharders/RadialTMPSDF_LiberationSans.mat";

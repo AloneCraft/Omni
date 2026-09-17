@@ -53,7 +53,7 @@ namespace Omni.Editor.Manager
     public static class RadialBaker
     {
         private const string GardenScenePath =
-            "Assets/Development/ReferenceScenes/Garden/GardenScene.unity";
+            "Assets/Scenes/Garden/GardenScene.unity";
 
         /// <summary>遠景分類の閾値係数k。MinDistance &gt; k * characteristicScale を FarField とみなします。</summary>
         public const float DefaultFarFieldFactor = 10f;
@@ -74,8 +74,6 @@ namespace Omni.Editor.Manager
         private static readonly string[] MigrationScenePaths =
         {
             "Assets/Development/Tests/Functions/CameraCombinationVerification/CameraCombinationVerification.unity",
-            "Assets/Development/Acceptance/Galaxy/Galaxy.unity",
-            "Assets/Development/Acceptance/Galaxy/ScaleProbe.unity",
             "Assets/Development/Tests/Functions/Logical/OriginalTransform/LogicalOriginalTransform.unity",
             "Assets/Development/Tests/Functions/Rendering/Radial/Transform/RadialTransformVerification.unity",
             "Assets/Development/Tests/Functions/Logical/Transform/LogicalTransform.unity",

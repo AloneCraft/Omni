@@ -25,7 +25,7 @@ namespace Omni.Editor
             "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/GalaxyIntermediate";
         public const string SourceStagePath =
             "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/S05_GalaxyRepresentativeBrg.unity";
-        public const string GalaxyPath = "Assets/Development/Acceptance/Galaxy/Galaxy.unity";
+        public const string GalaxyPath = "Assets/Development/Tests/LegacyScenarios/Galaxy/Galaxy.unity";
 
         public static readonly string[] ScenePaths =
         {
@@ -124,15 +124,15 @@ namespace Omni.Editor
         private const string ResponseRelativePath =
             "Temp/OmniGalaxyIntermediateStages/build.response";
         private const string StandardSpherePath =
-            "Assets/Development/Acceptance/Galaxy/Meshes/GalaxySphere_512x256.asset";
+            "Assets/Development/Tests/LegacyScenarios/Galaxy/Meshes/GalaxySphere_512x256.asset";
         private const string HighSpherePath =
-            "Assets/Development/Acceptance/Galaxy/Meshes/GalaxySphere_1024x512.asset";
+            "Assets/Development/Tests/LegacyScenarios/Galaxy/Meshes/GalaxySphere_1024x512.asset";
         private const string RingMeshPath =
-            "Assets/Development/Acceptance/Galaxy/Meshes/GalaxyRing.asset";
+            "Assets/Development/Tests/LegacyScenarios/Galaxy/Meshes/GalaxyRing.asset";
         private const string RingMaterialPath =
-            "Assets/Development/Acceptance/Galaxy/Materials/GalaxyRing.mat";
+            "Assets/Development/Tests/LegacyScenarios/Galaxy/Materials/GalaxyRing.mat";
         private const string SkyboxMaterialPath =
-            "Assets/Development/Acceptance/Galaxy/Materials/GalaxyStars.mat";
+            "Assets/Development/Tests/LegacyScenarios/Galaxy/Materials/GalaxyStars.mat";
 
         private static readonly HashSet<string> BodyNames = new(StringComparer.Ordinal)
         {
@@ -1098,7 +1098,7 @@ namespace Omni.Editor
                 if (renderer != null)
                 {
                     renderer.sharedMaterial = RequireAsset<Material>(
-                        "Assets/Development/Acceptance/Galaxy/Materials/Galaxy" +
+                        "Assets/Development/Tests/LegacyScenarios/Galaxy/Materials/Galaxy" +
                         filter.gameObject.name + ".mat");
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
                     renderer.receiveShadows = false;

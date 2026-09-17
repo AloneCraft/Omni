@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Omni.Editor.Build;
 using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
@@ -83,12 +84,34 @@ namespace Omni.Editor.Manager
         {
             DrawToolbar();
             EditorGUILayout.Space();
+            DrawCameraMotionVectorsSettings();
             EditorGUILayout.Space(); // マテリアルタブとグリッド開始位置を揃える
             DrawShaderSummary();
             EditorGUILayout.Space();
             DrawShaderList();
             EditorGUILayout.Space();
             DrawLog();
+        }
+
+        private void DrawCameraMotionVectorsSettings()
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            {
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Camera MotionVectors:"), GUILayout.Width(145f));
+                if (GUILayout.Button(OmniL10n.Tr("Install Omni Shader")))
+                {
+                    if (OmniUniversalRendererResourceInstaller.TryInstall(out string error))
+                        AppendLog(OmniL10n.Tr("Installed the Omni Camera MotionVectors Shader."));
+                    else
+                        AppendLog(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", error));
+                }
+                if (GUILayout.Button(OmniL10n.Tr("Restore URP Shader")))
+                {
+                    OmniUniversalRendererResourceInstaller.RestoreDefault();
+                    AppendLog(OmniL10n.Tr("Restored the URP Camera MotionVectors Shader."));
+                }
+            }
         }
 
         private void DrawToolbar()
@@ -110,17 +133,12 @@ namespace Omni.Editor.Manager
                         GUILayout.Width(ToolbarButtonWidth(generateMissingLabel))))
                     GenerateMissing();
 
-                string generateAllSrpLabel = OmniL10n.Tr("Generate All SRP");
-                if (GUILayout.Button(
-                        new GUIContent(generateAllSrpLabel,
-                            OmniL10n.Tr(
-                                "Converts every shader bundled with SRP packages such as URP (excluding " +
-                                "internal Hidden/ shaders) to Radial-compatible versions in one batch. " +
-                                "Having them all ready in advance avoids missed generation (magenta " +
-                                "shaders) when materials are later added to the scene.")),
-                        EditorStyles.toolbarButton, GUILayout.Width(ToolbarButtonWidth(generateAllSrpLabel))))
+                string diagnosticsLabel=OmniL10n.Tr("Diagnostics");
+                if(GUILayout.Button(
+                        diagnosticsLabel,EditorStyles.toolbarButton,
+                        GUILayout.Width(ToolbarButtonWidth(diagnosticsLabel))))
                 {
-                    GenerateAllSrpShaders();
+                    OmniShaderDiagnosticWindow.ShowWindow();
                 }
 
                 string usedInSceneLabel = OmniL10n.Tr("Used in Scene");
@@ -359,32 +377,6 @@ namespace Omni.Editor.Manager
             }
             AssetDatabase.Refresh();
             AppendLog(OmniL10n.Tr("Done: {0}/{1} items", count, m_Entries.Count));
-            Refresh();
-        }
-
-        private void GenerateAllSrpShaders()
-        {
-            (int generated, int skipped, List<string> failed) =
-                OmniSrpShaderBatchGenerator.GenerateAll();
-
-            AppendLog(OmniL10n.Tr(
-                "Generate All SRP: generated {0}, skipped {1} (Hidden etc.), failed {2}",
-                generated, skipped, failed.Count));
-            for (int i = 0; i < failed.Count; i++)
-                AppendLog(OmniL10n.Tr("  Failed: {0}", failed[i]));
-
-            List<OmniShaderErrorChecker.ShaderError> errors = OmniShaderErrorChecker.CollectErrors();
-            if (errors.Count == 0)
-            {
-                AppendLog(OmniL10n.Tr("Compile errors in generated shaders: 0"));
-            }
-            else
-            {
-                AppendLog(OmniL10n.Tr(
-                    "⚠ {0} compile errors in generated shaders (see Console for details)", errors.Count));
-                OmniShaderErrorChecker.RunAndLog();
-            }
-
             Refresh();
         }
 

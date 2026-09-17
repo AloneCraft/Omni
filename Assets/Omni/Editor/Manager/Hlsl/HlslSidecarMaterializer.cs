@@ -174,7 +174,7 @@ namespace Omni.Editor.Manager.Hlsl
         /// 異なる由来のファイル同士が衝突することもありません）。
         /// </summary>
         internal static string DestinationPathFor(string logicalPath) =>
-            "Assets/OmniUserData/Generated/Hlsl/" + logicalPath;
+            Omni.Converter.OmniGeneratedAssetPaths.ProductStandardHlslRoot + "/" + logicalPath;
 
         private static string ApplyEdits(string source, List<(int Start, int End, string Text)> edits)
         {
