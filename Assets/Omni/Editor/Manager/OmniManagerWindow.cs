@@ -1,3 +1,5 @@
+using System;
+using System.Text;
 using Omni.Localization;
 using Omni.Editor.Overlay;
 using Omni.Converter;
@@ -25,8 +27,13 @@ namespace Omni.Editor.Manager
         /// <summary>遅延実行へ回した切替が未完了かどうかです（<see cref="RequestSwitch"/> 参照）。</summary>
         private bool m_SwitchPending;
 
-        /// <summary>シーン変更後のタブ再走査を予約済みかどうかです（<see cref="ScheduleSceneDependentTabRefresh"/> 参照）。</summary>
-        private bool m_SceneTabRefreshScheduled;
+        /// <summary>Scene 構成が安定するまでの待機状態です。</summary>
+        [NonSerialized]
+        private OmniManagerSceneRefreshState m_SceneRefreshState;
+
+        /// <summary>現在実行中の更新要求の世代です。新しい要求との取り違えを防ぎます。</summary>
+        [NonSerialized]
+        private int m_ExecutingSceneRefreshGeneration;
 
         static OmniManagerWindow()
         {
@@ -43,6 +50,7 @@ namespace Omni.Editor.Manager
 
         private void OnEnable()
         {
+            m_SceneRefreshState ??= new OmniManagerSceneRefreshState();
             OmniManagerOverlayBridge.Register(this);
             m_Tabs = new IOmniManagerTab[]
             {
@@ -68,6 +76,7 @@ namespace Omni.Editor.Manager
 
         private void OnDisable()
         {
+            CancelSceneDependentTabRefresh();
             UnsubscribeRadialStateEvents();
             m_RadialSwitchStateCache?.Dispose();
             m_RadialSwitchStateCache = null;
@@ -343,6 +352,17 @@ namespace Omni.Editor.Manager
             });
         }
 
+        private string DescribeLoadedSceneTarget()
+        {
+            if(m_Tabs!=null&&m_Tabs.Length>0&&m_Tabs[0] is MaterialsTab materials)
+            {
+                return OmniL10n.Tr("Target: {0} loaded Scene(s) [{1}]",
+                    materials.TargetSceneCountSnapshot,materials.TargetScenesSnapshot);
+            }
+
+            return OmniL10n.Tr("Target: {0} loaded Scene(s) [{1}]",0,OmniL10n.Tr("None"));
+        }
+
         private void SwitchToUnityIfReliable()
         {
             if (m_RadialSwitchStateCache == null ||
@@ -421,6 +441,7 @@ namespace Omni.Editor.Manager
             SceneManager.activeSceneChanged += OnActiveSceneChanged;
             Undo.undoRedoPerformed += OnUndoRedoPerformed;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
         }
 
         private void UnsubscribeRadialStateEvents()
@@ -430,6 +451,7 @@ namespace Omni.Editor.Manager
             SceneManager.activeSceneChanged -= OnActiveSceneChanged;
             Undo.undoRedoPerformed -= OnUndoRedoPerformed;
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            AssemblyReloadEvents.beforeAssemblyReload -= OnBeforeAssemblyReload;
         }
 
         private void OnHierarchyChange()
@@ -461,55 +483,152 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// シーン構成が変わったとき、アクティブシーンを走査するタブ（マテリアル・シェーダー）を
+        /// シーン構成が変わったとき、Scene依存タブ（Material・Shader・Bake最適化）を
         /// GUI描画の外で1回だけ再走査します。
         /// </summary>
         /// <remarks>
         /// タブはGUI描画中に再走査しない契約です（<c>OmniManagerHotPathTests</c>）。そのため
         /// シーンを切り替えても前のシーンの概要・一覧が残り、上部スイッチだけが新シーンへ
         /// 更新されて同じウィンドウに2シーンの情報が混在していました。Scene切替では
-        /// closed→opened→activeSceneChangedが続けて届くため、delayCallで1回へまとめます。
-        /// Play中はランタイムインスタンスを掴んで走査が信用できないため再走査しません。
+        /// closed→opened→activeSceneChangedが続けて届きます。イベントごとに世代を更新し、
+        /// 同じロード済み Scene フィンガープリントが2 Editor更新連続した後だけ走査します。
+        /// コンパイル・AssetDatabase更新・Play遷移中はランタイムインスタンスや途中のSceneを
+        /// 掴む可能性があるため、状態が安定するまで更新回数へ数えません。
         /// </remarks>
         private void ScheduleSceneDependentTabRefresh()
         {
-            if (m_SceneTabRefreshScheduled)
+            m_SceneRefreshState ??= new OmniManagerSceneRefreshState();
+            m_SceneRefreshState.Request();
+            SetMaterialsSceneRefreshPending(true);
+            EditorApplication.update -= PollSceneDependentTabRefresh;
+            EditorApplication.update += PollSceneDependentTabRefresh;
+            Repaint();
+        }
+
+        private void PollSceneDependentTabRefresh()
+        {
+            if (this == null || m_Tabs == null)
+            {
+                CancelSceneDependentTabRefresh();
+                return;
+            }
+
+            bool canScan = !EditorApplication.isCompiling &&
+                !EditorApplication.isUpdating &&
+                !EditorApplication.isPlayingOrWillChangePlaymode;
+            string fingerprint = canScan ? BuildLoadedSceneFingerprint() : string.Empty;
+            if (!m_SceneRefreshState.TryTakeReady(
+                    fingerprint, canScan, out m_ExecutingSceneRefreshGeneration))
             {
                 return;
             }
 
-            m_SceneTabRefreshScheduled = true;
-            ScheduleDelayCall(RefreshSceneDependentTabs);
+            // 走査中に新しいSceneイベントが届いた場合、その要求が再登録します。
+            // 先に解除しないと新しい要求のupdateをここで誤って消してしまいます。
+            EditorApplication.update -= PollSceneDependentTabRefresh;
+            RefreshSceneDependentTabs();
         }
 
         private void RefreshSceneDependentTabs()
         {
-            m_SceneTabRefreshScheduled = false;
-            if (this == null || m_Tabs == null || EditorApplication.isPlayingOrWillChangePlaymode)
+            int generation = m_ExecutingSceneRefreshGeneration;
+            m_ExecutingSceneRefreshGeneration = 0;
+            if (this == null || m_Tabs == null)
             {
                 return;
             }
 
-            for (int i = 0; i < m_Tabs.Length; i++)
+            bool succeeded = false;
+            try
             {
-                if (m_Tabs[i] is MaterialsTab || m_Tabs[i] is ShadersTab)
+                for (int i = 0; i < m_Tabs.Length; i++)
                 {
-                    m_Tabs[i].Refresh();
+                    if (m_Tabs[i] is MaterialsTab || m_Tabs[i] is ShadersTab ||
+                        m_Tabs[i] is BakeTab)
+                    {
+                        m_Tabs[i].Refresh();
+                    }
                 }
+
+                RefreshRadialSwitchState(reuseMaterialsSnapshot: true);
+                succeeded = true;
+            }
+            catch (Exception exception)
+            {
+                // MaterialsTab は完成した結果だけを交換するため、例外時も直前の
+                // 整合した一覧を維持できます。無期限の自動再試行は行いません。
+                Debug.LogException(exception);
             }
 
-            RefreshRadialSwitchState(reuseMaterialsSnapshot: true);
+            bool isCurrentGeneration = m_SceneRefreshState.Finish(generation, succeeded);
+            if (isCurrentGeneration)
+            {
+                SetMaterialsSceneRefreshPending(false);
+            }
             Repaint();
         }
+
+        private void CancelSceneDependentTabRefresh()
+        {
+            EditorApplication.update -= PollSceneDependentTabRefresh;
+            m_SceneRefreshState?.Cancel();
+            m_ExecutingSceneRefreshGeneration = 0;
+            SetMaterialsSceneRefreshPending(false);
+        }
+
+        private void SetMaterialsSceneRefreshPending(bool pending)
+        {
+            if (m_Tabs != null && m_Tabs.Length > 0 && m_Tabs[0] is MaterialsTab materials)
+            {
+                materials.SetSceneRefreshPending(pending);
+            }
+        }
+
+        internal static string BuildLoadedSceneFingerprint()
+        {
+            var builder = new StringBuilder();
+            builder.Append(SceneManager.sceneCount).Append('|');
+            for (int index = 0; index < SceneManager.sceneCount; index++)
+            {
+                Scene scene = SceneManager.GetSceneAt(index);
+                string path = scene.path ?? string.Empty;
+                builder.Append(index).Append(':')
+                    .Append(scene.handle.GetRawData()).Append(':')
+                    .Append(scene.isLoaded ? '1' : '0').Append(':')
+                    .Append(path.Length).Append(':').Append(path).Append('|');
+            }
+            return builder.ToString();
+        }
+
+        internal MaterialsTab MaterialsTabForTesting =>
+            m_Tabs != null && m_Tabs.Length > 0 ? m_Tabs[0] as MaterialsTab : null;
+
+        internal int CompletedSceneRefreshCountForTesting =>
+            m_SceneRefreshState?.CompletedRefreshCount ?? 0;
 
         private void OnUndoRedoPerformed()
         {
             InvalidateRadialSwitchState();
+            ScheduleSceneDependentTabRefresh();
         }
 
         private void OnPlayModeStateChanged(PlayModeStateChange change)
         {
             InvalidateRadialSwitchState();
+            if (change == PlayModeStateChange.EnteredEditMode)
+            {
+                ScheduleSceneDependentTabRefresh();
+            }
+            else if (change == PlayModeStateChange.ExitingEditMode ||
+                change == PlayModeStateChange.EnteredPlayMode)
+            {
+                CancelSceneDependentTabRefresh();
+            }
+        }
+
+        private void OnBeforeAssemblyReload()
+        {
+            CancelSceneDependentTabRefresh();
         }
 
         private void InvalidateRadialSwitchState()
@@ -542,6 +661,82 @@ namespace Omni.Editor.Manager
                         reuseMaterialsSnapshot: m_SelectedTabIndex == 0);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Sceneイベントの連続通知を、安定したロード済みScene集合に対する1回の更新へまとめます。
+    /// Unity APIを持たない状態機械にして、待機世代・延期・破棄をEditModeテスト可能にします。
+    /// </summary>
+    internal sealed class OmniManagerSceneRefreshState
+    {
+        internal const int RequiredStableEditorUpdates = 2;
+
+        private int m_Generation;
+        private int m_StableUpdateCount;
+        private int m_EligibleEditorUpdateCount;
+        private string m_LastFingerprint;
+
+        internal bool IsPending { get; private set; }
+        internal int CompletedRefreshCount { get; private set; }
+
+        internal int Request()
+        {
+            m_Generation++;
+            IsPending = true;
+            m_StableUpdateCount = 0;
+            m_EligibleEditorUpdateCount = 0;
+            m_LastFingerprint = null;
+            return m_Generation;
+        }
+
+        internal bool TryTakeReady(string fingerprint, bool canScan, out int generation)
+        {
+            generation = 0;
+            if (!IsPending || !canScan)
+            {
+                return false;
+            }
+
+            m_EligibleEditorUpdateCount++;
+            if (string.Equals(m_LastFingerprint, fingerprint, StringComparison.Ordinal))
+            {
+                m_StableUpdateCount++;
+            }
+            else
+            {
+                m_LastFingerprint = fingerprint;
+                m_StableUpdateCount = 1;
+            }
+
+            if (m_EligibleEditorUpdateCount < RequiredStableEditorUpdates ||
+                m_StableUpdateCount < RequiredStableEditorUpdates)
+            {
+                return false;
+            }
+
+            IsPending = false;
+            generation = m_Generation;
+            return true;
+        }
+
+        internal bool Finish(int generation, bool succeeded)
+        {
+            bool isCurrentGeneration = generation != 0 && generation == m_Generation && !IsPending;
+            if (isCurrentGeneration && succeeded)
+            {
+                CompletedRefreshCount++;
+            }
+            return isCurrentGeneration;
+        }
+
+        internal void Cancel()
+        {
+            m_Generation++;
+            IsPending = false;
+            m_StableUpdateCount = 0;
+            m_EligibleEditorUpdateCount = 0;
+            m_LastFingerprint = null;
         }
     }
 }

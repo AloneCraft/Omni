@@ -63,17 +63,20 @@ namespace Omni.Editor.Manager.Tests
                 }
             }
             {
-                // 再走査はdelayCall経由で1回にまとめ、Play中は行わない
+                // Scene構成が最低2 Editor更新にわたって安定してから1回だけ再走査する。
+                // delayCallは同一更新内で消化される場合があり、Single Scene切替の途中状態を
+                // 読み取って前の一覧を残すため、Scene更新の待機には使用しない。
                 string schedule = Slice(
                     manager,
                     "private void ScheduleSceneDependentTabRefresh()",
                     "private void RefreshSceneDependentTabs()");
-                StringAssert.Contains("ScheduleDelayCall(RefreshSceneDependentTabs);", schedule);
+                StringAssert.Contains("EditorApplication.update += PollSceneDependentTabRefresh;", schedule);
+                StringAssert.DoesNotContain("ScheduleDelayCall(RefreshSceneDependentTabs);", schedule);
+                StringAssert.Contains("EditorApplication.isPlayingOrWillChangePlaymode", schedule);
                 string refresh = Slice(
                     manager,
                     "private void RefreshSceneDependentTabs()",
                     "private void OnUndoRedoPerformed()");
-                StringAssert.Contains("EditorApplication.isPlayingOrWillChangePlaymode", refresh);
                 StringAssert.Contains("is MaterialsTab", refresh);
                 StringAssert.Contains("is ShadersTab", refresh);
             }

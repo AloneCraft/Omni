@@ -524,10 +524,10 @@
 - 再現手順: Omni Managerを開いたまま、別シーンを開く（Projectでダブルクリック／自動化`open-*-scene`）
 - Expected: 概要・一覧が新しいシーンの内容になる
 - Actual（修正前）: 「シーン EarthToMoon / Renderer 1470 / マテリアル 10」のまま。上部は「カメラ 0/2・マテリアル 0/2」（Saturn）
-- 原因: `OmniManagerWindow`のScene開閉・アクティブ変更ハンドラは上部スイッチの状態を無効化するだけで、タブの走査結果を更新しない。タブはGUI描画中に再走査しない契約（`OmniManagerHotPathTests.ManagerGui_DoesNotRescanTheActiveScene`）のため、明示「再スキャン」まで古いまま。
-- 修正内容: `OmniManagerWindow`の`OnSceneOpened`／`OnSceneClosed`／`OnActiveSceneChanged`から`ScheduleSceneDependentTabRefresh`を呼び、`delayCall`で1回にまとめてGUI外で`MaterialsTab`／`ShadersTab`の`Refresh()`→上部スイッチをタブの最新スナップショットから再計算→Repaint。Play中・ウィンドウ破棄後は何もしない。GUI中に走査しない既存契約は維持。
-- 検証方法: 本体Unityでコンパイル後（Manager=Saturn表示）、ProjectウィンドウでEarthToMoon.unityをダブルクリック→Managerが「EarthToMoon / Renderer 1470 / マテリアル 10」、上部「カメラ 1/1・マテリアル 0/0」へ更新（実画面）。
-- Regression test: `OmniManagerHotPathTests.SceneChange_RefreshesSceneDependentTabsOutsideGui`（3ハンドラが予約を呼ぶ／delayCall経由／Play中除外／対象タブ）。`OmniManagerHotPathTests` 3/3 PASS。
+- 原因（2026-09-18再評価）: Scene通知からの再走査自体は追加済みだったが、一回限りの`delayCall`はSingle切替のScene集合が確定する前にも実行され得た。その場合、旧Sceneの一覧を再び確定スナップショットとして保持した。GUI描画中に再走査しない契約は正しいため維持する。
+- 修正内容（2026-09-18）: `sceneOpened`／`sceneClosed`／`activeSceneChanged`を世代付き要求へ集約し、ロード済みSceneのhandle・path・load状態が2 Editor更新連続して一致した後だけ、GUI外で`MaterialsTab`／`ShadersTab`／`BakeTab`と上部状態を更新する。待機中は旧一覧と更新中表示を維持し、コンパイル・Asset Database更新・Play遷移中は延期する。ウィンドウ破棄・Domain Reloadでは保留を解除する。
+- 検証方法: Managerを開いたままSingleとAdditiveで検証Sceneを切り替え、対象Scene名、Material一覧、使用数、上部状態が同じロード済みScene集合へ収束することを確認する。
+- Regression test: `OmniManagerSceneRefreshTests`（安定待機、Single置換、Additive合算／除去、検索・フィルター・選択、破棄）と`OmniManagerHotPathTests.SceneChange_RefreshesSceneDependentTabsOutsideGui`（GUI外更新契約）。
 
 ### UB-012 Saturnのクレジット「VOICEVOX:九州そら」が豆腐表示
 - 発見: 2026-09-11 BH-20260911（本体Omni、Saturn）
