@@ -358,5 +358,24 @@ namespace Omni.Verification.Tests
                     caseIds),
                 Throws.ArgumentException.With.Message.Contains("VFX-999"));
         }
+
+        [Test]
+        public void WebGpuUrl_SelectsRegressionSuiteAndRequestedCases()
+        {
+            const string url =
+                "http://127.0.0.1:12345/?suite=Regression&cases=VFX-007%2CVFX-008%2CVFX-010";
+
+            RenderingRegressionSuite suite =
+                RenderingRegressionSuiteRunner.ResolveSuiteUrlOverride(
+                    url, RenderingRegressionSuite.Smoke);
+            var caseIds = RenderingRegressionSuiteRunner.ResolveCaseUrlFilter(url);
+            var requests = RenderingRegressionSuiteRunner.SelectRequests(
+                RenderingRegressionRunMatrix.Create(suite), caseIds);
+
+            Assert.That(suite, Is.EqualTo(RenderingRegressionSuite.Regression));
+            Assert.That(requests.Count, Is.EqualTo(6));
+            Assert.That(requests.Select(request => request.caseId).Distinct(),
+                Is.EquivalentTo(new[] { "VFX-007", "VFX-008", "VFX-010" }));
+        }
     }
 }

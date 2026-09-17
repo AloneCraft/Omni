@@ -18,6 +18,8 @@ namespace Omni.Verification
     {
         public const string SuiteCommandLineOption = "-omniRenderingRegressionSuite";
         public const string CasesCommandLineOption = "-omniRenderingRegressionCases";
+        public const string SuiteUrlOption = "suite";
+        public const string CasesUrlOption = "cases";
         private const int PerformanceWarmupFrames = 120;
         private const int PerformanceSampleFrames = 1000;
 
@@ -53,6 +55,16 @@ namespace Omni.Verification
                     string[] arguments = Environment.GetCommandLineArgs();
                     suite = ResolveSuiteOverride(arguments, suite);
                     commandLineCaseIds = ResolveCaseFilter(arguments);
+                    if (Application.platform == RuntimePlatform.WebGLPlayer)
+                    {
+                        suite = ResolveSuiteUrlOverride(Application.absoluteURL, suite);
+                        IReadOnlyCollection<string> urlCaseIds =
+                            ResolveCaseUrlFilter(Application.absoluteURL);
+                        if (urlCaseIds != null)
+                        {
+                            commandLineCaseIds = urlCaseIds;
+                        }
+                    }
                 }
                 catch (Exception exception)
                 {
@@ -93,6 +105,32 @@ namespace Omni.Verification
             IReadOnlyList<string> arguments)
         {
             string value = FindOptionValue(arguments, CasesCommandLineOption);
+            return ParseCaseFilter(value, CasesCommandLineOption);
+        }
+
+        public static RenderingRegressionSuite ResolveSuiteUrlOverride(
+            string absoluteUrl,
+            RenderingRegressionSuite configuredSuite)
+        {
+            string value = FindUrlQueryValue(absoluteUrl, SuiteUrlOption);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return configuredSuite;
+            }
+            return ResolveSuiteOverride(
+                new[] { SuiteCommandLineOption, value }, configuredSuite);
+        }
+
+        public static IReadOnlyCollection<string> ResolveCaseUrlFilter(string absoluteUrl)
+        {
+            string value = FindUrlQueryValue(absoluteUrl, CasesUrlOption);
+            return ParseCaseFilter(value, CasesUrlOption);
+        }
+
+        private static IReadOnlyCollection<string> ParseCaseFilter(
+            string value,
+            string option)
+        {
             if (string.IsNullOrWhiteSpace(value))
             {
                 return null;
@@ -112,9 +150,37 @@ namespace Omni.Verification
             if (result.Count == 0)
             {
                 throw new ArgumentException(
-                    $"{CasesCommandLineOption} requires at least one Case ID.");
+                    $"{option} requires at least one Case ID.");
             }
             return result;
+        }
+
+        private static string FindUrlQueryValue(string absoluteUrl, string option)
+        {
+            if (string.IsNullOrWhiteSpace(absoluteUrl) ||
+                !Uri.TryCreate(absoluteUrl, UriKind.Absolute, out Uri uri))
+            {
+                return null;
+            }
+
+            string query = uri.Query.TrimStart('?');
+            foreach (string item in query.Split('&'))
+            {
+                if (string.IsNullOrEmpty(item))
+                {
+                    continue;
+                }
+                int separator = item.IndexOf('=');
+                string encodedKey = separator >= 0 ? item.Substring(0, separator) : item;
+                string key = Uri.UnescapeDataString(encodedKey.Replace('+', ' '));
+                if (!string.Equals(key, option, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                string encodedValue = separator >= 0 ? item.Substring(separator + 1) : string.Empty;
+                return Uri.UnescapeDataString(encodedValue.Replace('+', ' '));
+            }
+            return null;
         }
 
         public static IReadOnlyList<RenderingRegressionRunRequest> SelectRequests(

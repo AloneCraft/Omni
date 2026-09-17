@@ -7,8 +7,17 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const project = path.resolve(import.meta.dirname, '..');
 const browserName = process.argv[2] ?? 'chrome';
-const options = new Set(process.argv.slice(3));
+const argumentValues = process.argv.slice(3);
+const options = new Set(argumentValues);
 const headless = options.has('--headless');
+const optionValue = name => {
+    const equals = argumentValues.find(value => value.startsWith(name + '='));
+    if (equals) return equals.slice(name.length + 1);
+    const index = argumentValues.indexOf(name);
+    return index >= 0 ? argumentValues[index + 1] : undefined;
+};
+const suite = optionValue('--suite');
+const cases = optionValue('--cases');
 const binaries = {
     chrome: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
     edge: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -49,7 +58,10 @@ const server = http.createServer((request, response) => {
     }
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const url = `http://127.0.0.1:${server.address().port}/`;
+const launchUrl = new URL(`http://127.0.0.1:${server.address().port}/`);
+if (suite) launchUrl.searchParams.set('suite', suite);
+if (cases) launchUrl.searchParams.set('cases', cases);
+const url = launchUrl.toString();
 const child = spawn(binaries[browserName], [
     ...(headless ? ['--headless=new'] : []),
     '--guest', '--disable-sync', '--disable-extensions',
