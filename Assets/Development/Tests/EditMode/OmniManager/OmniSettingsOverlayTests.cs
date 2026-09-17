@@ -212,6 +212,29 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void NavigationSection_ChangingLookRotationBasisDropdownUpdatesProjectSetting()
+        {
+            OmniEditorSettings.instance.LookRotationBasis = OmniLookRotationBasis.World;
+            VisualElement root = OmniSceneOverlay.CreateContent(m_SceneView, () => { });
+            var dropdown = root.Q<DropdownField>(
+                OmniSettingsOverlay.LookRotationBasisFieldName);
+            m_SceneView.Show();
+            m_SceneView.rootVisualElement.Add(root);
+            try
+            {
+                dropdown.value = "View";
+
+                Assert.That(
+                    OmniEditorSettings.instance.LookRotationBasis,
+                    Is.EqualTo(OmniLookRotationBasis.View));
+            }
+            finally
+            {
+                root.RemoveFromHierarchy();
+            }
+        }
+
+        [Test]
         public void LookRotationBasisLabels_RoundTripInCurrentLocale()
         {
             Assert.That(

@@ -522,6 +522,8 @@ public static class OmniOpenEditorAutomation
                     new[]
                     {
                         "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests",
+                        "Omni.Editor.Manager.Tests.OmniSettingsOverlayTests." +
+                        "NavigationSection_ChangingLookRotationBasisDropdownUpdatesProjectSetting",
                         "Omni.Editor.Manager.Tests.RadialStandardCullingRegressionTests." +
                         "DriverlessIdentity_AdditionalSceneViewRequirementExtendsFarWithoutRendererBounds",
                         "Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests." +
@@ -930,6 +932,8 @@ public static class OmniOpenEditorAutomation
                         "ResolveSpaceLookRotation_RejectsNonFiniteInput",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "ResolveSpaceLookRotation_WorldHorizontalUsesWorldUpFromRolledView",
+                        "Omni.Editor.Manager.Tests.OmniSettingsOverlayTests." +
+                        "NavigationSection_ChangingLookRotationBasisDropdownUpdatesProjectSetting",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "ResolveSpaceLookRotation_ZeroDeltaPreservesStartForBothBases",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
