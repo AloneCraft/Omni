@@ -102,7 +102,7 @@ Tools/Invoke-OmniOpenEditorCommand.ps1 -Command exit-playmode
 
 `generate-radial-vfx` は現在ロード中の Scene だけを対象とするため、対象 Scene が開かれていない場合の `ready=0/0` は統合 Fixture の生成成功を意味しません。統合回帰では上記の専用コマンドを使用し、5/5 を要求します。
 
-Capture は同じ Run ID のディレクトリへ 1280×720 の線形色readback PNG、Forward／Forward+絶対差分PNG、描画サンプル数、JSON、JUnit互換XMLを保存します。描画サンプル数は「背景だけではない」ことの前提証拠であり、期待値との一致とは別に判定します。SCL SmokeはDで正規化したLogical配置とCamera FOVから期待画面点を独立算出し、最寄りの前景連結成分重心を1 px許容で比較します。DEP-001 SmokeはLogical ray-plane交差で前面を求め、赤／青Materialをtarget IDとして既知画面点の前後関係を判定します。
+Capture は同じ Run ID のディレクトリへ 1280×720 の線形色、実URP Depth、DepthNormals、MotionVectorsのAsyncGPUReadback PNG、Forward／Forward+絶対差分PNG、各bufferの取得可否・対象sample数、JSON、JUnit互換XMLを保存します。描画サンプル数は「背景だけではない」ことの前提証拠であり、期待値との一致とは別に判定します。BUFとALP-001は線形色またはDepthの対象領域を基準に、内部のPass不整合と固定1 px境界帯の差を別々に採点します。SCL SmokeはDで正規化したLogical配置とCamera FOVから期待画面点を独立算出し、最寄りの前景連結成分重心を1 px許容で比較します。DEP-001 SmokeはLogical ray-plane交差で前面を求め、赤／青Materialをtarget IDとして既知画面点の前後関係を判定します。未測定値は標準JSONの`null`と各availability flagで表し、ゼロ誤差へ変換しません。
 
 Editor の結果は `git rev-parse HEAD` と `git status --porcelain` を取得し、revision、取得可否、dirty 状態を分離します。Player で Git 情報を取得できない場合は `gitStateAvailable=false` とし、clean と誤認しません。
 
@@ -110,12 +110,10 @@ UI Toolkit panel で Case / Preset を選択し、Play、Pause、Rewind、Step�
 
 ## 現在の保証境界
 
-契約テストは Case/scale/mask/status、Deferred/GBuffer拒否、Camera実使用Rendererの照合、実 Entity/System 更新、BRG record stride、Scene/Prefab/VFX参照、D01 GUID、検証用manifest所有境界、4つのIsolation Scene、A/B隣接順を検証します。2026-09-16の直近実行では統合契約 `58/58`、generated shader error `0` です。
+契約テストは Case/scale/mask/status、Deferred/GBuffer拒否、Camera実使用Rendererの照合、実 Entity/System 更新、BRG record stride、Scene/Prefab/VFX参照、D01 GUID、検証用manifest所有境界、4つのIsolation Scene、A/B隣接順、Windows command lineとWebGPU URLによるSuite／Case選択、標準JSONの未測定値表現、VFX MotionVectors生成、Depth／Normals coverage採点を検証します。2026-09-17にUnity `6000.6.0f1`で統合契約`71/71`、VFX生成`5/5 Ready`、generated shader error `0`を確認しました。
 
-Editor/D3D12 の Smoke Run ID `20260916-072805-543Z` では20要求すべてが `Passed` です。実Forward／Forward+、S0=100 nm、S5=930億光年、VFX Quad／Mesh／Strip／Shader Graph／URP Lit Decal、ECS Omni BRG、ECS VFX Hybridを含みます。Forward／Forward+の同一状態比較は対象領域の線形RGB絶対誤差`0`、SCL画面位置誤差は`0.060～0.116 px`、DEP target ID誤差は`0`でした。各結果は背景以外の描画サンプルも別に保持します。
+6.6へ移植後のEditor D3D12 Smoke、Windows Standalone D3D12、Chrome WebGPUの実描画受入は`NotRun`です。6.5で取得したRun IDは6.6の合格証拠へ流用しません。6.6のRuntime結果JSON/XML/PNGが同じRun IDで揃うまで、必須環境は合格扱いにしません。
 
-Windows Standalone/D3D12 の Smoke Run ID `20260916-081956-756Z` は、Unity `6000.5.10f1`、Windows Player、Direct3D 12 level 12.2、NVIDIA GeForce RTX 4060 Ti、driver `32.0.16.1074` で実行しました。旧 D01 の Editor 専用 Fixture を staged Player Scene から除外したことで、初回成果物で発生した `level0` 読込クラッシュは解消し、JSON/XML/PNGを最後まで保存できました。結果は10 `Passed` / 10 `Failed` です。DEP-001、SCL-001、VFX-012 Lit Decal、ECS-001 Omni BRG は Forward／Forward+とも合格しました。VFX-001 Quad、VFX-002 Mesh、VFX-003 Strip、VFX-004 Shader Graph、ECS-002 Hybrid は VisualEffect がactiveで固定stepまで進んだ一方、描画サンプルが0のため失敗しました。Windows Playerの終了コード1はこの失敗集計を反映したものです。
+Suite 所属と決定的な Smoke/Regression/Extended/Performance 実行要求行列、および行列を順次消化する Editor/Player 共通 Runner は実装済みです。Smoke は Forward/Forward+、nano/max、必須VFX、ECSを含み、Performance は1/100/1,000/10,000/100,000を保持します。性能測定は120 frameをウォームアップし、続く1,000 frameから中央値とp95を保存します。取得できない指標は availability flag で区別します。Camera が実際に使用する Renderer instance と公開 `rendererDataList` を対応付け、要求 Forward/Forward+ と設定・実モードを照合します。Windowsはcommand line、WebGPUはURL queryでSuiteとCaseを限定できます。
 
-Suite 所属と決定的な Smoke/Regression/Extended/Performance 実行要求行列、および行列を順次消化する Editor/Player 共通 Runner は実装済みです。Smoke は Forward/Forward+、nano/max、必須VFX、ECSを含み、Performance は1/100/1,000/10,000/100,000を保持します。性能測定は120 frameをウォームアップし、続く1,000 frameから中央値とp95を保存します。取得できない指標は availability flag で区別します。Camera が実際に使用する Renderer instance と公開 `rendererDataList` を対応付け、要求 Forward/Forward+ と設定・実モードを照合します。
-
-独立期待値は Logical ray-plane/ray-triangle/ray-AABB を実装し、`10^20 m` 級の絶対平行移動でも float 化せず交差距離・位置を維持することを検証済みです。SmokeではLogical画面位置、前後target ID、線形色A/B差分まで接続済みです。位置復元buffer、実深度値、法線、MotionVectorsのReadbackと採点は未実装です。ECS BRG の Logical Bounds、DepthNormals、MotionVectors の Shader 経路は追加済みですが、Lit/Shadowと各補助bufferの実画素受入は未完了です。Windows D3D12単一APIビルド、WebGPU専用ビルド、ブラウザCDP証跡回収器は実装済みです。Windows実機Runは最後まで実行できましたが、必須VFX 4種とECS VFX Hybridが描画サンプル0で失敗しており保証対象にできません。Shadow/Cookie、SSAO、VFX Bounds/Culling/Sorting、WebGPU、実負荷性能もまだ保証しません。未実行は `NotRun`、API/Output が利用不能なら `Unsupported` です。このため全計画はまだ完了扱いにしません。
+独立期待値は Logical ray-plane/ray-triangle/ray-AABB を実装し、`10^20 m` 級の絶対平行移動でも float 化せず交差距離・位置を維持します。線形色、実Depth、DepthNormals、MotionVectorsの専用RenderTargetとAsyncGPUReadback、buffer画像・取得可否・sample数の保存、BUF／ALPの内部領域と1 px境界帯のcoverage採点は実装済みです。`Omni/RadialGlobalLit`と必須VFX出力はMotionVectors経路へ接続されています。位置復元buffer、専用対象ID buffer、MotionVectorsの独立期待画面変位、法線角度、SHD／DEC／LITの同一Logical表面点採点、Lit／Shadow付きECS BRGは未完了です。Windows／WebGPUの6.6実機再受入、全Regression／Extended、Shadow/Cookie、SSAO、VFX Bounds/Culling/Sorting、実負荷性能も未実行です。未実行は`NotRun`、API／Outputが利用不能なら`Unsupported`として保持するため、全計画はまだ完了扱いにしません。
