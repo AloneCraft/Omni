@@ -13,11 +13,11 @@ MonoBehaviour:
   m_Name: VFX_Strip
   m_EditorClassIdentifier: OmniVerification.Runtime::Omni.Verification.RenderingRegressionVfxProfile
   profileId: VFX_Strip
-  description: 'Actual .vfx fixture copied from installed VFX Graph 17.5 package:
-    Assets/Omni/Verification/Generated/VFX/VFX_Strip.vfx'
+  description: 'Actual .vfx fixture copied from installed VFX Graph 17.5 package: Assets/Omni/Verification/Generated/VFX/VFX_Strip.vfx'
   features: 8192
   visualEffectAsset: {fileID: 8926484042661614526, guid: ed329a02b3134e940a621b81c198b5fe, type: 3}
   outputKind: Strip
   shaderGraphOutput: 0
   localSimulation: 0
   requiresPreviousHistory: 1
+  sourceFingerprint: bbe603caed91f447768bcc2cdf1a7957

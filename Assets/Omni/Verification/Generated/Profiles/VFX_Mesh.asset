@@ -13,11 +13,11 @@ MonoBehaviour:
   m_Name: VFX_Mesh
   m_EditorClassIdentifier: OmniVerification.Runtime::Omni.Verification.RenderingRegressionVfxProfile
   profileId: VFX_Mesh
-  description: 'Actual .vfx fixture copied from installed VFX Graph 17.5 package:
-    Assets/Omni/Verification/Generated/VFX/VFX_Mesh.vfx'
+  description: 'Actual .vfx fixture copied from installed VFX Graph 17.5 package: Assets/Omni/Verification/Generated/VFX/VFX_Mesh.vfx'
   features: 4096
   visualEffectAsset: {fileID: 8926484042661614526, guid: ec2080ac6d8549842bc691ed033a9a57, type: 3}
   outputKind: Mesh
   shaderGraphOutput: 0
   localSimulation: 0
   requiresPreviousHistory: 1
+  sourceFingerprint: ffb31bb785bc810beb30759efb2790d2

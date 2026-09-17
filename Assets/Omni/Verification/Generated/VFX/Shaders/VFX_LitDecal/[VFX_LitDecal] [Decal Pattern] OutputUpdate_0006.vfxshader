@@ -221,7 +221,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
 			nextTangent = tangent * rsqrt(sqrLength);
 	}
 
-	return VFXSafeNormalize(prevTangent + nextTangent);
+	return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 
 #endif
@@ -265,7 +265,7 @@ void CSMain(uint3 groupId		: SV_GroupID,
         uint initSpawnIndex;
     };
     ContextData contextData;
-    uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+    uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 272);
     contextData.maxParticleCount = rawContextData.x;
     contextData.systemSeed = rawContextData.y;
     contextData.initSpawnIndex = rawContextData.z;
@@ -277,16 +277,16 @@ void CSMain(uint3 groupId		: SV_GroupID,
 	{
         GraphValues graphValues;
         
-        graphValues.localToWorld_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 80));
-        graphValues.localToWorld_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 96));
-        graphValues.localToWorld_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 112));
-        graphValues.localToWorld_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 128));
-        graphValues.worldToLocal_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 144));
-        graphValues.worldToLocal_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 160));
-        graphValues.worldToLocal_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 176));
-        graphValues.worldToLocal_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 192));
-        graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
-        graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+        graphValues.localToWorld_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 80));
+        graphValues.localToWorld_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 96));
+        graphValues.localToWorld_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 112));
+        graphValues.localToWorld_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 128));
+        graphValues.worldToLocal_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 144));
+        graphValues.worldToLocal_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 160));
+        graphValues.worldToLocal_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 176));
+        graphValues.worldToLocal_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 192));
+        graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 272  + 248));
+        graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 272  + 252);
         
 
 #if VFX_LOCAL_SPACE
@@ -424,7 +424,7 @@ void CSMain(uint3 groupId		: SV_GroupID,
                 radius *= radiusScale;
 
 #if VFX_FEATURE_FRUSTUM_CULL
-                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, _FrustumPlanes))
+                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, unity_CameraWorldClipPlanes))
                     return;
 #endif
 #endif
@@ -435,7 +435,7 @@ void CSMain(uint3 groupId		: SV_GroupID,
 #if !VFX_FEATURE_FRUSTUM_CULL
                 // If particle is out of frustum and frustum culling is disabled, use the lowest LOD
                 // This is useful for shadow passes for instance to avoid out of frustum particles to be culled from shadows
-                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, _FrustumPlanes))
+                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, unity_CameraWorldClipPlanes))
                     outputIndex = INDIRECT_BUFFER_COUNT - 1;
                 else
 #endif

@@ -176,7 +176,7 @@ void CSMain(uint3 groupId          : SV_GroupID,
 	    uint initSpawnIndex;
 	};
 	ContextData contextData;
-	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 272);
 	contextData.maxParticleCount = rawContextData.x;
 	contextData.systemSeed = rawContextData.y;
 	contextData.initSpawnIndex = rawContextData.z;
@@ -199,20 +199,20 @@ void CSMain(uint3 groupId          : SV_GroupID,
 
 		GraphValues graphValues;
 		
-		graphValues.uniform_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 16));
-		graphValues.uniform_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 32));
-		graphValues.uniform_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 48));
-		graphValues.uniform_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 256  + 64));
-		graphValues.uniform_c = graphValuesBuffer.Load(instanceActiveIndex * 256  + 208);
-		graphValues.uniform_d = graphValuesBuffer.Load(instanceActiveIndex * 256  + 212);
-		graphValues.uniform_e = graphValuesBuffer.Load(instanceActiveIndex * 256  + 216);
-		graphValues.uniform_f = graphValuesBuffer.Load(instanceActiveIndex * 256  + 220);
-		graphValues.uniform_g = graphValuesBuffer.Load(instanceActiveIndex * 256  + 224);
-		graphValues.uniform_h = graphValuesBuffer.Load(instanceActiveIndex * 256  + 228);
-		graphValues.uniform_j = graphValuesBuffer.Load(instanceActiveIndex * 256  + 232);
-		graphValues.uniform_k = graphValuesBuffer.Load(instanceActiveIndex * 256  + 236);
-		graphValues.uniform_l = graphValuesBuffer.Load(instanceActiveIndex * 256  + 240);
-		graphValues.uniform_m = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 244));
+		graphValues.uniform_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 16));
+		graphValues.uniform_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 32));
+		graphValues.uniform_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 48));
+		graphValues.uniform_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 272  + 64));
+		graphValues.uniform_c = graphValuesBuffer.Load(instanceActiveIndex * 272  + 208);
+		graphValues.uniform_d = graphValuesBuffer.Load(instanceActiveIndex * 272  + 212);
+		graphValues.uniform_e = graphValuesBuffer.Load(instanceActiveIndex * 272  + 216);
+		graphValues.uniform_f = graphValuesBuffer.Load(instanceActiveIndex * 272  + 220);
+		graphValues.uniform_g = graphValuesBuffer.Load(instanceActiveIndex * 272  + 224);
+		graphValues.uniform_h = graphValuesBuffer.Load(instanceActiveIndex * 272  + 228);
+		graphValues.uniform_j = graphValuesBuffer.Load(instanceActiveIndex * 272  + 232);
+		graphValues.uniform_k = graphValuesBuffer.Load(instanceActiveIndex * 272  + 236);
+		graphValues.uniform_l = graphValuesBuffer.Load(instanceActiveIndex * 272  + 240);
+		graphValues.uniform_m = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 272  + 244));
 		
 
 		VFXAttributes attributes = (VFXAttributes)0;

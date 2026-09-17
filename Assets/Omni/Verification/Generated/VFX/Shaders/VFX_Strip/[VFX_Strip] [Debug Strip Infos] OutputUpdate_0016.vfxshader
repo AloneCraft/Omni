@@ -31,6 +31,8 @@
 #define RAW_CAPACITY 2u
 #define HAVE_VFX_MODIFICATION 1
 #define INDIRECT_BUFFER_COUNT 1
+#define VFX_FEATURE_MOTION_VECTORS 1
+#define VFX_FEATURE_MOTION_VECTORS_VERTS 4
 #define VFX_FEATURE_FRUSTUM_CULL 1
 #define VFX_LOCAL_SPACE 1
 #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXDefines.hlsl"
@@ -44,6 +46,7 @@
 
 struct GraphValues
 {
+    uint currentFrameIndex_a;
     float4x4 localToWorld_a;
     float4x4 worldToLocal_a;
 };
@@ -221,7 +224,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
 			nextTangent = tangent * rsqrt(sqrLength);
 	}
 
-	return VFXSafeNormalize(prevTangent + nextTangent);
+	return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 
 #endif
@@ -265,7 +268,7 @@ void CSMain(uint3 groupId		: SV_GroupID,
         uint initSpawnIndex;
     };
     ContextData contextData;
-    uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 144);
+    uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 160);
     contextData.maxParticleCount = rawContextData.x;
     contextData.systemSeed = rawContextData.y;
     contextData.initSpawnIndex = rawContextData.z;
@@ -277,14 +280,15 @@ void CSMain(uint3 groupId		: SV_GroupID,
 	{
         GraphValues graphValues;
         
-        graphValues.localToWorld_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 144  + 16));
-        graphValues.localToWorld_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 144  + 32));
-        graphValues.localToWorld_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 144  + 48));
-        graphValues.localToWorld_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 144  + 64));
-        graphValues.worldToLocal_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 144  + 80));
-        graphValues.worldToLocal_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 144  + 96));
-        graphValues.worldToLocal_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 144  + 112));
-        graphValues.worldToLocal_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 144  + 128));
+        graphValues.localToWorld_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 160  + 16));
+        graphValues.localToWorld_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 160  + 32));
+        graphValues.localToWorld_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 160  + 48));
+        graphValues.localToWorld_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 160  + 64));
+        graphValues.worldToLocal_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 160  + 80));
+        graphValues.worldToLocal_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 160  + 96));
+        graphValues.worldToLocal_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 160  + 112));
+        graphValues.worldToLocal_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 160  + 128));
+        graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 160  + 144);
         
 
 #if VFX_LOCAL_SPACE
@@ -337,9 +341,9 @@ void CSMain(uint3 groupId		: SV_GroupID,
 #endif
 		{
 			{
-			    float tmp_x = (float)attributes.spawnIndex;
-			    float tmp_z = tmp_x * (float)9;
-			    SetAttribute_CA10063D( /*inout */attributes.texIndex, tmp_z);
+			    float tmp_y = (float)attributes.spawnIndex;
+			    float tmp_ba = tmp_y * (float)9;
+			    SetAttribute_CA10063D( /*inout */attributes.texIndex, tmp_ba);
 			}
 			Orient_635( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position);
 			
@@ -406,7 +410,7 @@ void CSMain(uint3 groupId		: SV_GroupID,
                 radius *= radiusScale;
 
 #if VFX_FEATURE_FRUSTUM_CULL
-                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, _FrustumPlanes))
+                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, unity_CameraWorldClipPlanes))
                     return;
 #endif
 #endif
@@ -417,7 +421,7 @@ void CSMain(uint3 groupId		: SV_GroupID,
 #if !VFX_FEATURE_FRUSTUM_CULL
                 // If particle is out of frustum and frustum culling is disabled, use the lowest LOD
                 // This is useful for shadow passes for instance to avoid out of frustum particles to be culled from shadows
-                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, _FrustumPlanes))
+                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, unity_CameraWorldClipPlanes))
                     outputIndex = INDIRECT_BUFFER_COUNT - 1;
                 else
 #endif
@@ -517,14 +521,24 @@ void CSMain(uint3 groupId		: SV_GroupID,
 #else
                 uint elementToVFXIndex = offsetedIndex * 13;
 #endif
-                
+                uint currentFrameIndex = (uint)0;
+                {
+                    currentFrameIndex = graphValues.currentFrameIndex_a;
+                }
                 
                 elementToVFXBuffer.Store(elementToVFXIndex++ << 2, attributes.alive ? asuint(currentFrameIndex) : 0u);
 #ifdef VFX_FEATURE_MOTION_VECTORS_VERTS
                 elementToVFXIndex += viewOffset * viewCount * VFX_FEATURE_MOTION_VECTORS_VERTS * 2;
                 
                 
-                #ifdef USING_STEREO_MATRICES
+                float3 verts[] =
+                {
+                    mul(elementToVFX, float4(-0.5f, -0.5f, 0.0f, 1.0f)).xyz,
+                    mul(elementToVFX, float4( 0.5f, -0.5f, 0.0f, 1.0f)).xyz,
+                    mul(elementToVFX, float4(-0.5f,  0.5f, 0.0f, 1.0f)).xyz,
+                    mul(elementToVFX, float4( 0.5f,  0.5f, 0.0f, 1.0f)).xyz
+                };
+#ifdef USING_STEREO_MATRICES
                 if (viewCount == 2)
                 {
                     float4 stereoOffset = float4(GetWorldStereoOffset(), 0.0f);

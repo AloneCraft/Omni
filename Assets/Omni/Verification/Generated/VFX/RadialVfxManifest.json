@@ -7,40 +7,40 @@
             "assetPath": "Assets/Omni/Verification/Generated/VFX/VFX_LitDecal.vfx",
             "assetName": "VFX_LitDecal",
             "assetGuid": "e601357b16238b04fb46e817a4666f16",
-            "dependencyHash": "1c9ab8069188f27bacd50e3e8c855f52",
-            "generatedShaderHash": "99205b7ab9e6652126d910774b66bcf1",
+            "dependencyHash": "7968075040957be96bff4be65cfe95df",
+            "generatedShaderHash": "955f180a67931d0f32957fd8cb4ddf54",
             "generatedShaderCount": 8
         },
         {
             "assetPath": "Assets/Omni/Verification/Generated/VFX/VFX_Mesh.vfx",
             "assetName": "VFX_Mesh",
             "assetGuid": "ec2080ac6d8549842bc691ed033a9a57",
-            "dependencyHash": "01865e136e4f616aa6477c56dd5f1885",
-            "generatedShaderHash": "f6348d1398ef7cf04fce21ecffe62138",
-            "generatedShaderCount": 3
+            "dependencyHash": "7e9dc929c3c84f80125bf18b8aad51a4",
+            "generatedShaderHash": "12c729690b39712a597c36b63dafdcd3",
+            "generatedShaderCount": 4
         },
         {
             "assetPath": "Assets/Omni/Verification/Generated/VFX/VFX_Quad.vfx",
             "assetName": "VFX_Quad",
             "assetGuid": "3848306bd76ee38499498186a7857fb9",
-            "dependencyHash": "53bbea9804466e351d5c54fb881cbd61",
-            "generatedShaderHash": "404caccad20a3327e0a8c954d49b8d47",
-            "generatedShaderCount": 3
+            "dependencyHash": "ec84aa96f02c4361939e710b90b993d7",
+            "generatedShaderHash": "f2aba04896549dc81bcb575b8eb1367f",
+            "generatedShaderCount": 4
         },
         {
             "assetPath": "Assets/Omni/Verification/Generated/VFX/VFX_ShaderGraph.vfx",
             "assetName": "VFX_ShaderGraph",
             "assetGuid": "9d03fcb2279ab054c8a3cf53de4e21b9",
-            "dependencyHash": "4241bbd597b97c376502c97cb824b235",
-            "generatedShaderHash": "6cc69c75d57a45291f3daf0f20102c10",
+            "dependencyHash": "a390ad2aafc10c3e9da87d897dfeb202",
+            "generatedShaderHash": "0885dc392d8e1517a610d677090535aa",
             "generatedShaderCount": 5
         },
         {
             "assetPath": "Assets/Omni/Verification/Generated/VFX/VFX_Strip.vfx",
             "assetName": "VFX_Strip",
             "assetGuid": "ed329a02b3134e940a621b81c198b5fe",
-            "dependencyHash": "2e9e2aaac64f719dbd2f81bd61f3bc7c",
-            "generatedShaderHash": "bcee5bdec6810195657377ea72fade49",
+            "dependencyHash": "c1c8701cce356c7352c2c7abce94fa52",
+            "generatedShaderHash": "3c87bfd163a141a1d8e66ba5aeae5465",
             "generatedShaderCount": 17
         }
     ]

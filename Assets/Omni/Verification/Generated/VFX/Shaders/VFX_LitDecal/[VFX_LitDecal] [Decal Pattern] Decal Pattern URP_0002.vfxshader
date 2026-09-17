@@ -123,6 +123,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		{
 		    float uniform_n;
 		    uint uniform_o;
+		    uint currentFrameIndex_a;
 		};
 		ByteAddressBuffer graphValuesBuffer;
 		
@@ -353,8 +354,9 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 				
 				GraphValues graphValues;
 				
-				graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
-				graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+				graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 272  + 248));
+				graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 272  + 252);
+				graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 272  + 256);
 				
 			
 				struct ContextData
@@ -364,7 +366,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 				    uint initSpawnIndex;
 				};
 				ContextData contextData;
-				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 272);
 				contextData.maxParticleCount = rawContextData.x;
 				contextData.systemSeed = rawContextData.y;
 				contextData.initSpawnIndex = rawContextData.z;
@@ -449,29 +451,29 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 				#endif
 				
 				{
-				    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
-				    float tmp_bb = FixedRand(tmp_ba);
-				    float tmp_bd = tmp_bb * (float)2.3499999;
-				    float tmp_be = (float)1.08000004 + tmp_bd;
-				    float tmp_bf = graphValues.uniform_n + tmp_be;
-				    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
-				    float tmp_bj = tmp_bi[0];
-				    float tmp_bl = tmp_bj * (float)2.5;
-				    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
-				    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+				    uint tmp_bb = attributes.particleId ^ graphValues.uniform_o;
+				    float tmp_bc = FixedRand(tmp_bb);
+				    float tmp_be = tmp_bc * (float)2.3499999;
+				    float tmp_bf = (float)1.08000004 + tmp_be;
+				    float tmp_bg = graphValues.uniform_n + tmp_bf;
+				    float2 tmp_bj = GenerateValueNoise(tmp_bg, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+				    float tmp_bk = tmp_bj[0];
+				    float tmp_bm = tmp_bk * (float)2.5;
+				    float3 tmp_bn = float3(tmp_bm, tmp_bm, tmp_bm);
+				    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bn);
 				}
 				{
-				    float3 tmp_ba = attributes.direction * attributes.direction;
-				    float tmp_bb = tmp_ba[2];
-				    float tmp_bc = tmp_ba[1];
-				    float tmp_bd = tmp_bb + tmp_bc;
-				    float tmp_be = tmp_ba[0];
-				    float tmp_bf = tmp_bd + tmp_be;
-				    float tmp_bh = pow(tmp_bf, (float)0.5);
-				    float tmp_bi = (float)1 / tmp_bh;
-				    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
-				    float3 tmp_bk = attributes.direction * tmp_bj;
-				    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+				    float3 tmp_bb = attributes.direction * attributes.direction;
+				    float tmp_bc = tmp_bb[2];
+				    float tmp_bd = tmp_bb[1];
+				    float tmp_be = tmp_bc + tmp_bd;
+				    float tmp_bf = tmp_bb[0];
+				    float tmp_bg = tmp_be + tmp_bf;
+				    float tmp_bi = pow(tmp_bg, (float)0.5);
+				    float tmp_bj = (float)1 / tmp_bi;
+				    float3 tmp_bk = float3(tmp_bj, tmp_bj, tmp_bj);
+				    float3 tmp_bl = attributes.direction * tmp_bk;
+				    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bl, float3(0, 1, 0));
 				}
 				
 			
@@ -537,7 +539,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 				#endif
 				
-				
+				uint currentFrameIndex = (uint)0;
+				{
+				    currentFrameIndex = graphValues.currentFrameIndex_a;
+				}
 				
 				uint elementToVFXBaseIndex;
 				if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -986,8 +991,9 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 				
 				GraphValues graphValues;
 				
-				graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
-				graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+				graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 272  + 248));
+				graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 272  + 252);
+				graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 272  + 256);
 				
 			
 				struct ContextData
@@ -997,7 +1003,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 				    uint initSpawnIndex;
 				};
 				ContextData contextData;
-				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 272);
 				contextData.maxParticleCount = rawContextData.x;
 				contextData.systemSeed = rawContextData.y;
 				contextData.initSpawnIndex = rawContextData.z;
@@ -1082,29 +1088,29 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 				#endif
 				
 				{
-				    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
-				    float tmp_bb = FixedRand(tmp_ba);
-				    float tmp_bd = tmp_bb * (float)2.3499999;
-				    float tmp_be = (float)1.08000004 + tmp_bd;
-				    float tmp_bf = graphValues.uniform_n + tmp_be;
-				    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
-				    float tmp_bj = tmp_bi[0];
-				    float tmp_bl = tmp_bj * (float)2.5;
-				    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
-				    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+				    uint tmp_bb = attributes.particleId ^ graphValues.uniform_o;
+				    float tmp_bc = FixedRand(tmp_bb);
+				    float tmp_be = tmp_bc * (float)2.3499999;
+				    float tmp_bf = (float)1.08000004 + tmp_be;
+				    float tmp_bg = graphValues.uniform_n + tmp_bf;
+				    float2 tmp_bj = GenerateValueNoise(tmp_bg, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+				    float tmp_bk = tmp_bj[0];
+				    float tmp_bm = tmp_bk * (float)2.5;
+				    float3 tmp_bn = float3(tmp_bm, tmp_bm, tmp_bm);
+				    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bn);
 				}
 				{
-				    float3 tmp_ba = attributes.direction * attributes.direction;
-				    float tmp_bb = tmp_ba[2];
-				    float tmp_bc = tmp_ba[1];
-				    float tmp_bd = tmp_bb + tmp_bc;
-				    float tmp_be = tmp_ba[0];
-				    float tmp_bf = tmp_bd + tmp_be;
-				    float tmp_bh = pow(tmp_bf, (float)0.5);
-				    float tmp_bi = (float)1 / tmp_bh;
-				    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
-				    float3 tmp_bk = attributes.direction * tmp_bj;
-				    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+				    float3 tmp_bb = attributes.direction * attributes.direction;
+				    float tmp_bc = tmp_bb[2];
+				    float tmp_bd = tmp_bb[1];
+				    float tmp_be = tmp_bc + tmp_bd;
+				    float tmp_bf = tmp_bb[0];
+				    float tmp_bg = tmp_be + tmp_bf;
+				    float tmp_bi = pow(tmp_bg, (float)0.5);
+				    float tmp_bj = (float)1 / tmp_bi;
+				    float3 tmp_bk = float3(tmp_bj, tmp_bj, tmp_bj);
+				    float3 tmp_bl = attributes.direction * tmp_bk;
+				    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bl, float3(0, 1, 0));
 				}
 				
 			
@@ -1170,7 +1176,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 				#endif
 				
-				
+				uint currentFrameIndex = (uint)0;
+				{
+				    currentFrameIndex = graphValues.currentFrameIndex_a;
+				}
 				
 				uint elementToVFXBaseIndex;
 				if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -1740,8 +1749,9 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	
 		    	GraphValues graphValues;
 		    	
-		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
-		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 272  + 248));
+		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 272  + 252);
+		    	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 272  + 256);
 		    	
 		    
 		    	struct ContextData
@@ -1751,7 +1761,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	    uint initSpawnIndex;
 		    	};
 		    	ContextData contextData;
-		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 272);
 		    	contextData.maxParticleCount = rawContextData.x;
 		    	contextData.systemSeed = rawContextData.y;
 		    	contextData.initSpawnIndex = rawContextData.z;
@@ -1836,29 +1846,29 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	#endif
 		    	
 		    	{
-		    	    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
-		    	    float tmp_bb = FixedRand(tmp_ba);
-		    	    float tmp_bd = tmp_bb * (float)2.3499999;
-		    	    float tmp_be = (float)1.08000004 + tmp_bd;
-		    	    float tmp_bf = graphValues.uniform_n + tmp_be;
-		    	    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
-		    	    float tmp_bj = tmp_bi[0];
-		    	    float tmp_bl = tmp_bj * (float)2.5;
-		    	    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
-		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+		    	    uint tmp_bb = attributes.particleId ^ graphValues.uniform_o;
+		    	    float tmp_bc = FixedRand(tmp_bb);
+		    	    float tmp_be = tmp_bc * (float)2.3499999;
+		    	    float tmp_bf = (float)1.08000004 + tmp_be;
+		    	    float tmp_bg = graphValues.uniform_n + tmp_bf;
+		    	    float2 tmp_bj = GenerateValueNoise(tmp_bg, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+		    	    float tmp_bk = tmp_bj[0];
+		    	    float tmp_bm = tmp_bk * (float)2.5;
+		    	    float3 tmp_bn = float3(tmp_bm, tmp_bm, tmp_bm);
+		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bn);
 		    	}
 		    	{
-		    	    float3 tmp_ba = attributes.direction * attributes.direction;
-		    	    float tmp_bb = tmp_ba[2];
-		    	    float tmp_bc = tmp_ba[1];
-		    	    float tmp_bd = tmp_bb + tmp_bc;
-		    	    float tmp_be = tmp_ba[0];
-		    	    float tmp_bf = tmp_bd + tmp_be;
-		    	    float tmp_bh = pow(tmp_bf, (float)0.5);
-		    	    float tmp_bi = (float)1 / tmp_bh;
-		    	    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
-		    	    float3 tmp_bk = attributes.direction * tmp_bj;
-		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+		    	    float3 tmp_bb = attributes.direction * attributes.direction;
+		    	    float tmp_bc = tmp_bb[2];
+		    	    float tmp_bd = tmp_bb[1];
+		    	    float tmp_be = tmp_bc + tmp_bd;
+		    	    float tmp_bf = tmp_bb[0];
+		    	    float tmp_bg = tmp_be + tmp_bf;
+		    	    float tmp_bi = pow(tmp_bg, (float)0.5);
+		    	    float tmp_bj = (float)1 / tmp_bi;
+		    	    float3 tmp_bk = float3(tmp_bj, tmp_bj, tmp_bj);
+		    	    float3 tmp_bl = attributes.direction * tmp_bk;
+		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bl, float3(0, 1, 0));
 		    	}
 		    	
 		    
@@ -1924,7 +1934,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 		    	#endif
 		    	
-		    	
+		    	uint currentFrameIndex = (uint)0;
+		    	{
+		    	    currentFrameIndex = graphValues.currentFrameIndex_a;
+		    	}
 		    	
 		    	uint elementToVFXBaseIndex;
 		    	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -2105,12 +2118,12 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	    #elif URP_USE_ADDITIONAL_EMISSIVE_COLOR
 		    	    float4 emissiveColor = (float4)0;
 		    	    {
-		    	        float tmp_z = attributes.color[0];
-		    	        float tmp_ba = attributes.color[1];
-		    	        float tmp_bb = attributes.color[2];
-		    	        float4 tmp_bd = float4(tmp_z, tmp_ba, tmp_bb, (float)1);
+		    	        float tmp_ba = attributes.color[0];
+		    	        float tmp_bb = attributes.color[1];
+		    	        float tmp_bc = attributes.color[2];
+		    	        float4 tmp_be = float4(tmp_ba, tmp_bb, tmp_bc, (float)1);
 		    	        
-		    	        emissiveColor = tmp_bd;
+		    	        emissiveColor = tmp_be;
 		    	    }
 		    	    
 		    	    o.VFX_VARYING_EMISSIVE = emissiveColor.rgb;
@@ -2744,8 +2757,9 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	
 		    	GraphValues graphValues;
 		    	
-		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
-		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 272  + 248));
+		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 272  + 252);
+		    	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 272  + 256);
 		    	
 		    
 		    	struct ContextData
@@ -2755,7 +2769,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	    uint initSpawnIndex;
 		    	};
 		    	ContextData contextData;
-		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 272);
 		    	contextData.maxParticleCount = rawContextData.x;
 		    	contextData.systemSeed = rawContextData.y;
 		    	contextData.initSpawnIndex = rawContextData.z;
@@ -2840,29 +2854,29 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	#endif
 		    	
 		    	{
-		    	    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
-		    	    float tmp_bb = FixedRand(tmp_ba);
-		    	    float tmp_bd = tmp_bb * (float)2.3499999;
-		    	    float tmp_be = (float)1.08000004 + tmp_bd;
-		    	    float tmp_bf = graphValues.uniform_n + tmp_be;
-		    	    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
-		    	    float tmp_bj = tmp_bi[0];
-		    	    float tmp_bl = tmp_bj * (float)2.5;
-		    	    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
-		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+		    	    uint tmp_bb = attributes.particleId ^ graphValues.uniform_o;
+		    	    float tmp_bc = FixedRand(tmp_bb);
+		    	    float tmp_be = tmp_bc * (float)2.3499999;
+		    	    float tmp_bf = (float)1.08000004 + tmp_be;
+		    	    float tmp_bg = graphValues.uniform_n + tmp_bf;
+		    	    float2 tmp_bj = GenerateValueNoise(tmp_bg, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+		    	    float tmp_bk = tmp_bj[0];
+		    	    float tmp_bm = tmp_bk * (float)2.5;
+		    	    float3 tmp_bn = float3(tmp_bm, tmp_bm, tmp_bm);
+		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bn);
 		    	}
 		    	{
-		    	    float3 tmp_ba = attributes.direction * attributes.direction;
-		    	    float tmp_bb = tmp_ba[2];
-		    	    float tmp_bc = tmp_ba[1];
-		    	    float tmp_bd = tmp_bb + tmp_bc;
-		    	    float tmp_be = tmp_ba[0];
-		    	    float tmp_bf = tmp_bd + tmp_be;
-		    	    float tmp_bh = pow(tmp_bf, (float)0.5);
-		    	    float tmp_bi = (float)1 / tmp_bh;
-		    	    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
-		    	    float3 tmp_bk = attributes.direction * tmp_bj;
-		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+		    	    float3 tmp_bb = attributes.direction * attributes.direction;
+		    	    float tmp_bc = tmp_bb[2];
+		    	    float tmp_bd = tmp_bb[1];
+		    	    float tmp_be = tmp_bc + tmp_bd;
+		    	    float tmp_bf = tmp_bb[0];
+		    	    float tmp_bg = tmp_be + tmp_bf;
+		    	    float tmp_bi = pow(tmp_bg, (float)0.5);
+		    	    float tmp_bj = (float)1 / tmp_bi;
+		    	    float3 tmp_bk = float3(tmp_bj, tmp_bj, tmp_bj);
+		    	    float3 tmp_bl = attributes.direction * tmp_bk;
+		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bl, float3(0, 1, 0));
 		    	}
 		    	
 		    
@@ -2928,7 +2942,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 		    	#endif
 		    	
-		    	
+		    	uint currentFrameIndex = (uint)0;
+		    	{
+		    	    currentFrameIndex = graphValues.currentFrameIndex_a;
+		    	}
 		    	
 		    	uint elementToVFXBaseIndex;
 		    	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -3109,12 +3126,12 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	    #elif URP_USE_ADDITIONAL_EMISSIVE_COLOR
 		    	    float4 emissiveColor = (float4)0;
 		    	    {
-		    	        float tmp_z = attributes.color[0];
-		    	        float tmp_ba = attributes.color[1];
-		    	        float tmp_bb = attributes.color[2];
-		    	        float4 tmp_bd = float4(tmp_z, tmp_ba, tmp_bb, (float)1);
+		    	        float tmp_ba = attributes.color[0];
+		    	        float tmp_bb = attributes.color[1];
+		    	        float tmp_bc = attributes.color[2];
+		    	        float4 tmp_be = float4(tmp_ba, tmp_bb, tmp_bc, (float)1);
 		    	        
-		    	        emissiveColor = tmp_bd;
+		    	        emissiveColor = tmp_be;
 		    	    }
 		    	    
 		    	    o.VFX_VARYING_EMISSIVE = emissiveColor.rgb;
@@ -3793,8 +3810,9 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	
 		    	GraphValues graphValues;
 		    	
-		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
-		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 272  + 248));
+		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 272  + 252);
+		    	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 272  + 256);
 		    	
 		    
 		    	struct ContextData
@@ -3804,7 +3822,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	    uint initSpawnIndex;
 		    	};
 		    	ContextData contextData;
-		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 272);
 		    	contextData.maxParticleCount = rawContextData.x;
 		    	contextData.systemSeed = rawContextData.y;
 		    	contextData.initSpawnIndex = rawContextData.z;
@@ -3889,29 +3907,29 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	#endif
 		    	
 		    	{
-		    	    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
-		    	    float tmp_bb = FixedRand(tmp_ba);
-		    	    float tmp_bd = tmp_bb * (float)2.3499999;
-		    	    float tmp_be = (float)1.08000004 + tmp_bd;
-		    	    float tmp_bf = graphValues.uniform_n + tmp_be;
-		    	    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
-		    	    float tmp_bj = tmp_bi[0];
-		    	    float tmp_bl = tmp_bj * (float)2.5;
-		    	    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
-		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+		    	    uint tmp_bb = attributes.particleId ^ graphValues.uniform_o;
+		    	    float tmp_bc = FixedRand(tmp_bb);
+		    	    float tmp_be = tmp_bc * (float)2.3499999;
+		    	    float tmp_bf = (float)1.08000004 + tmp_be;
+		    	    float tmp_bg = graphValues.uniform_n + tmp_bf;
+		    	    float2 tmp_bj = GenerateValueNoise(tmp_bg, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+		    	    float tmp_bk = tmp_bj[0];
+		    	    float tmp_bm = tmp_bk * (float)2.5;
+		    	    float3 tmp_bn = float3(tmp_bm, tmp_bm, tmp_bm);
+		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bn);
 		    	}
 		    	{
-		    	    float3 tmp_ba = attributes.direction * attributes.direction;
-		    	    float tmp_bb = tmp_ba[2];
-		    	    float tmp_bc = tmp_ba[1];
-		    	    float tmp_bd = tmp_bb + tmp_bc;
-		    	    float tmp_be = tmp_ba[0];
-		    	    float tmp_bf = tmp_bd + tmp_be;
-		    	    float tmp_bh = pow(tmp_bf, (float)0.5);
-		    	    float tmp_bi = (float)1 / tmp_bh;
-		    	    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
-		    	    float3 tmp_bk = attributes.direction * tmp_bj;
-		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+		    	    float3 tmp_bb = attributes.direction * attributes.direction;
+		    	    float tmp_bc = tmp_bb[2];
+		    	    float tmp_bd = tmp_bb[1];
+		    	    float tmp_be = tmp_bc + tmp_bd;
+		    	    float tmp_bf = tmp_bb[0];
+		    	    float tmp_bg = tmp_be + tmp_bf;
+		    	    float tmp_bi = pow(tmp_bg, (float)0.5);
+		    	    float tmp_bj = (float)1 / tmp_bi;
+		    	    float3 tmp_bk = float3(tmp_bj, tmp_bj, tmp_bj);
+		    	    float3 tmp_bl = attributes.direction * tmp_bk;
+		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bl, float3(0, 1, 0));
 		    	}
 		    	
 		    
@@ -3977,7 +3995,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 		    	#endif
 		    	
-		    	
+		    	uint currentFrameIndex = (uint)0;
+		    	{
+		    	    currentFrameIndex = graphValues.currentFrameIndex_a;
+		    	}
 		    	
 		    	uint elementToVFXBaseIndex;
 		    	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -4158,12 +4179,12 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	    #elif URP_USE_ADDITIONAL_EMISSIVE_COLOR
 		    	    float4 emissiveColor = (float4)0;
 		    	    {
-		    	        float tmp_z = attributes.color[0];
-		    	        float tmp_ba = attributes.color[1];
-		    	        float tmp_bb = attributes.color[2];
-		    	        float4 tmp_bd = float4(tmp_z, tmp_ba, tmp_bb, (float)1);
+		    	        float tmp_ba = attributes.color[0];
+		    	        float tmp_bb = attributes.color[1];
+		    	        float tmp_bc = attributes.color[2];
+		    	        float4 tmp_be = float4(tmp_ba, tmp_bb, tmp_bc, (float)1);
 		    	        
-		    	        emissiveColor = tmp_bd;
+		    	        emissiveColor = tmp_be;
 		    	    }
 		    	    
 		    	    o.VFX_VARYING_EMISSIVE = emissiveColor.rgb;
@@ -4789,8 +4810,9 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	
 		    	GraphValues graphValues;
 		    	
-		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 256  + 248));
-		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 256  + 252);
+		    	graphValues.uniform_n = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 272  + 248));
+		    	graphValues.uniform_o = graphValuesBuffer.Load(instanceActiveIndex * 272  + 252);
+		    	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 272  + 256);
 		    	
 		    
 		    	struct ContextData
@@ -4800,7 +4822,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	    uint initSpawnIndex;
 		    	};
 		    	ContextData contextData;
-		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
+		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 272);
 		    	contextData.maxParticleCount = rawContextData.x;
 		    	contextData.systemSeed = rawContextData.y;
 		    	contextData.initSpawnIndex = rawContextData.z;
@@ -4885,29 +4907,29 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	#endif
 		    	
 		    	{
-		    	    uint tmp_ba = attributes.particleId ^ graphValues.uniform_o;
-		    	    float tmp_bb = FixedRand(tmp_ba);
-		    	    float tmp_bd = tmp_bb * (float)2.3499999;
-		    	    float tmp_be = (float)1.08000004 + tmp_bd;
-		    	    float tmp_bf = graphValues.uniform_n + tmp_be;
-		    	    float2 tmp_bi = GenerateValueNoise(tmp_bf, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
-		    	    float tmp_bj = tmp_bi[0];
-		    	    float tmp_bl = tmp_bj * (float)2.5;
-		    	    float3 tmp_bm = float3(tmp_bl, tmp_bl, tmp_bl);
-		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bm);
+		    	    uint tmp_bb = attributes.particleId ^ graphValues.uniform_o;
+		    	    float tmp_bc = FixedRand(tmp_bb);
+		    	    float tmp_be = tmp_bc * (float)2.3499999;
+		    	    float tmp_bf = (float)1.08000004 + tmp_be;
+		    	    float tmp_bg = graphValues.uniform_n + tmp_bf;
+		    	    float2 tmp_bj = GenerateValueNoise(tmp_bg, float3(7.07000017, 0.5, 2).x, (int)1, float3(7.07000017, 0.5, 2).y, float3(7.07000017, 0.5, 2).z);
+		    	    float tmp_bk = tmp_bj[0];
+		    	    float tmp_bm = tmp_bk * (float)2.5;
+		    	    float3 tmp_bn = float3(tmp_bm, tmp_bm, tmp_bm);
+		    	    SetAttribute_545F0ED( /*inout */attributes.color, tmp_bn);
 		    	}
 		    	{
-		    	    float3 tmp_ba = attributes.direction * attributes.direction;
-		    	    float tmp_bb = tmp_ba[2];
-		    	    float tmp_bc = tmp_ba[1];
-		    	    float tmp_bd = tmp_bb + tmp_bc;
-		    	    float tmp_be = tmp_ba[0];
-		    	    float tmp_bf = tmp_bd + tmp_be;
-		    	    float tmp_bh = pow(tmp_bf, (float)0.5);
-		    	    float tmp_bi = (float)1 / tmp_bh;
-		    	    float3 tmp_bj = float3(tmp_bi, tmp_bi, tmp_bi);
-		    	    float3 tmp_bk = attributes.direction * tmp_bj;
-		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bk, float3(0, 1, 0));
+		    	    float3 tmp_bb = attributes.direction * attributes.direction;
+		    	    float tmp_bc = tmp_bb[2];
+		    	    float tmp_bd = tmp_bb[1];
+		    	    float tmp_be = tmp_bc + tmp_bd;
+		    	    float tmp_bf = tmp_bb[0];
+		    	    float tmp_bg = tmp_be + tmp_bf;
+		    	    float tmp_bi = pow(tmp_bg, (float)0.5);
+		    	    float tmp_bj = (float)1 / tmp_bi;
+		    	    float3 tmp_bk = float3(tmp_bj, tmp_bj, tmp_bj);
+		    	    float3 tmp_bl = attributes.direction * tmp_bk;
+		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bl, float3(0, 1, 0));
 		    	}
 		    	
 		    
@@ -4973,7 +4995,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 		    	#endif
 		    	
-		    	
+		    	uint currentFrameIndex = (uint)0;
+		    	{
+		    	    currentFrameIndex = graphValues.currentFrameIndex_a;
+		    	}
 		    	
 		    	uint elementToVFXBaseIndex;
 		    	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -5154,12 +5179,12 @@ Shader "Hidden/VFX/VFX_LitDecal/Decal Pattern/Decal Pattern URP"
 		    	    #elif URP_USE_ADDITIONAL_EMISSIVE_COLOR
 		    	    float4 emissiveColor = (float4)0;
 		    	    {
-		    	        float tmp_z = attributes.color[0];
-		    	        float tmp_ba = attributes.color[1];
-		    	        float tmp_bb = attributes.color[2];
-		    	        float4 tmp_bd = float4(tmp_z, tmp_ba, tmp_bb, (float)1);
+		    	        float tmp_ba = attributes.color[0];
+		    	        float tmp_bb = attributes.color[1];
+		    	        float tmp_bc = attributes.color[2];
+		    	        float4 tmp_be = float4(tmp_ba, tmp_bb, tmp_bc, (float)1);
 		    	        
-		    	        emissiveColor = tmp_bd;
+		    	        emissiveColor = tmp_be;
 		    	    }
 		    	    
 		    	    o.VFX_VARYING_EMISSIVE = emissiveColor.rgb;

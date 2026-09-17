@@ -13,11 +13,11 @@ MonoBehaviour:
   m_Name: VFX_Quad
   m_EditorClassIdentifier: OmniVerification.Runtime::Omni.Verification.RenderingRegressionVfxProfile
   profileId: VFX_Quad
-  description: 'Actual .vfx fixture copied from installed VFX Graph 17.5 package:
-    Assets/Omni/Verification/Generated/VFX/VFX_Quad.vfx'
+  description: 'Actual .vfx fixture copied from installed VFX Graph 17.5 package: Assets/Omni/Verification/Generated/VFX/VFX_Quad.vfx'
   features: 2048
   visualEffectAsset: {fileID: 8926484042661614526, guid: 3848306bd76ee38499498186a7857fb9, type: 3}
   outputKind: Quad
   shaderGraphOutput: 0
   localSimulation: 0
   requiresPreviousHistory: 1
+  sourceFingerprint: 3d674cbfd0d6268af5b3182f1fcba2d9

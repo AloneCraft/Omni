@@ -99,6 +99,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		#define AFFECT_BASE_COLOR 1
 		#define VFX_LOCAL_SPACE 1
 		#include_with_pragmas "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXDefines.hlsl"
+		#define VFX_USE_GRAPH_VALUES 1
 		#define VFX_USE_INSTANCING 1
 		#define VFX_INSTANCING_FIXED_SIZE 4
 		#pragma multi_compile_instancing
@@ -111,6 +112,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		
 		
 		
+		struct GraphValues
+		{
+		    uint currentFrameIndex_a;
+		};
 		ByteAddressBuffer graphValuesBuffer;
 		
 		
@@ -328,6 +333,9 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 				uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
 				index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
 				
+				GraphValues graphValues;
+				
+				graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 256  + 240);
 				
 			
 				struct ContextData
@@ -337,7 +345,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 				    uint initSpawnIndex;
 				};
 				ContextData contextData;
-				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 240);
+				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
 				contextData.maxParticleCount = rawContextData.x;
 				contextData.systemSeed = rawContextData.y;
 				contextData.initSpawnIndex = rawContextData.z;
@@ -420,17 +428,17 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 				#endif
 				
 				{
-				    float3 tmp_v = attributes.direction * attributes.direction;
-				    float tmp_w = tmp_v[2];
-				    float tmp_x = tmp_v[1];
-				    float tmp_y = tmp_w + tmp_x;
-				    float tmp_z = tmp_v[0];
-				    float tmp_ba = tmp_y + tmp_z;
-				    float tmp_bc = pow(tmp_ba, (float)0.5);
-				    float tmp_bd = (float)1 / tmp_bc;
-				    float3 tmp_be = float3(tmp_bd, tmp_bd, tmp_bd);
-				    float3 tmp_bf = attributes.direction * tmp_be;
-				    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bf, float3(0, 1, 0));
+				    float3 tmp_w = attributes.direction * attributes.direction;
+				    float tmp_x = tmp_w[2];
+				    float tmp_y = tmp_w[1];
+				    float tmp_z = tmp_x + tmp_y;
+				    float tmp_ba = tmp_w[0];
+				    float tmp_bb = tmp_z + tmp_ba;
+				    float tmp_bd = pow(tmp_bb, (float)0.5);
+				    float tmp_be = (float)1 / tmp_bd;
+				    float3 tmp_bf = float3(tmp_be, tmp_be, tmp_be);
+				    float3 tmp_bg = attributes.direction * tmp_bf;
+				    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bg, float3(0, 1, 0));
 				}
 				
 			
@@ -496,7 +504,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 				#endif
 				
-				
+				uint currentFrameIndex = (uint)0;
+				{
+				    currentFrameIndex = graphValues.currentFrameIndex_a;
+				}
 				
 				uint elementToVFXBaseIndex;
 				if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -939,6 +950,9 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 				uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
 				index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
 				
+				GraphValues graphValues;
+				
+				graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 256  + 240);
 				
 			
 				struct ContextData
@@ -948,7 +962,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 				    uint initSpawnIndex;
 				};
 				ContextData contextData;
-				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 240);
+				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
 				contextData.maxParticleCount = rawContextData.x;
 				contextData.systemSeed = rawContextData.y;
 				contextData.initSpawnIndex = rawContextData.z;
@@ -1031,17 +1045,17 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 				#endif
 				
 				{
-				    float3 tmp_v = attributes.direction * attributes.direction;
-				    float tmp_w = tmp_v[2];
-				    float tmp_x = tmp_v[1];
-				    float tmp_y = tmp_w + tmp_x;
-				    float tmp_z = tmp_v[0];
-				    float tmp_ba = tmp_y + tmp_z;
-				    float tmp_bc = pow(tmp_ba, (float)0.5);
-				    float tmp_bd = (float)1 / tmp_bc;
-				    float3 tmp_be = float3(tmp_bd, tmp_bd, tmp_bd);
-				    float3 tmp_bf = attributes.direction * tmp_be;
-				    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bf, float3(0, 1, 0));
+				    float3 tmp_w = attributes.direction * attributes.direction;
+				    float tmp_x = tmp_w[2];
+				    float tmp_y = tmp_w[1];
+				    float tmp_z = tmp_x + tmp_y;
+				    float tmp_ba = tmp_w[0];
+				    float tmp_bb = tmp_z + tmp_ba;
+				    float tmp_bd = pow(tmp_bb, (float)0.5);
+				    float tmp_be = (float)1 / tmp_bd;
+				    float3 tmp_bf = float3(tmp_be, tmp_be, tmp_be);
+				    float3 tmp_bg = attributes.direction * tmp_bf;
+				    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bg, float3(0, 1, 0));
 				}
 				
 			
@@ -1107,7 +1121,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 				#endif
 				
-				
+				uint currentFrameIndex = (uint)0;
+				{
+				    currentFrameIndex = graphValues.currentFrameIndex_a;
+				}
 				
 				uint elementToVFXBaseIndex;
 				if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -1671,6 +1688,9 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    	uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
 		    	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
 		    	
+		    	GraphValues graphValues;
+		    	
+		    	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 256  + 240);
 		    	
 		    
 		    	struct ContextData
@@ -1680,7 +1700,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    	    uint initSpawnIndex;
 		    	};
 		    	ContextData contextData;
-		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 240);
+		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
 		    	contextData.maxParticleCount = rawContextData.x;
 		    	contextData.systemSeed = rawContextData.y;
 		    	contextData.initSpawnIndex = rawContextData.z;
@@ -1763,17 +1783,17 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    	#endif
 		    	
 		    	{
-		    	    float3 tmp_v = attributes.direction * attributes.direction;
-		    	    float tmp_w = tmp_v[2];
-		    	    float tmp_x = tmp_v[1];
-		    	    float tmp_y = tmp_w + tmp_x;
-		    	    float tmp_z = tmp_v[0];
-		    	    float tmp_ba = tmp_y + tmp_z;
-		    	    float tmp_bc = pow(tmp_ba, (float)0.5);
-		    	    float tmp_bd = (float)1 / tmp_bc;
-		    	    float3 tmp_be = float3(tmp_bd, tmp_bd, tmp_bd);
-		    	    float3 tmp_bf = attributes.direction * tmp_be;
-		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bf, float3(0, 1, 0));
+		    	    float3 tmp_w = attributes.direction * attributes.direction;
+		    	    float tmp_x = tmp_w[2];
+		    	    float tmp_y = tmp_w[1];
+		    	    float tmp_z = tmp_x + tmp_y;
+		    	    float tmp_ba = tmp_w[0];
+		    	    float tmp_bb = tmp_z + tmp_ba;
+		    	    float tmp_bd = pow(tmp_bb, (float)0.5);
+		    	    float tmp_be = (float)1 / tmp_bd;
+		    	    float3 tmp_bf = float3(tmp_be, tmp_be, tmp_be);
+		    	    float3 tmp_bg = attributes.direction * tmp_bf;
+		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bg, float3(0, 1, 0));
 		    	}
 		    	
 		    
@@ -1839,7 +1859,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 		    	#endif
 		    	
-		    	
+		    	uint currentFrameIndex = (uint)0;
+		    	{
+		    	    currentFrameIndex = graphValues.currentFrameIndex_a;
+		    	}
 		    	
 		    	uint elementToVFXBaseIndex;
 		    	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -2641,6 +2664,9 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    	uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
 		    	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
 		    	
+		    	GraphValues graphValues;
+		    	
+		    	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 256  + 240);
 		    	
 		    
 		    	struct ContextData
@@ -2650,7 +2676,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    	    uint initSpawnIndex;
 		    	};
 		    	ContextData contextData;
-		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 240);
+		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
 		    	contextData.maxParticleCount = rawContextData.x;
 		    	contextData.systemSeed = rawContextData.y;
 		    	contextData.initSpawnIndex = rawContextData.z;
@@ -2733,17 +2759,17 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    	#endif
 		    	
 		    	{
-		    	    float3 tmp_v = attributes.direction * attributes.direction;
-		    	    float tmp_w = tmp_v[2];
-		    	    float tmp_x = tmp_v[1];
-		    	    float tmp_y = tmp_w + tmp_x;
-		    	    float tmp_z = tmp_v[0];
-		    	    float tmp_ba = tmp_y + tmp_z;
-		    	    float tmp_bc = pow(tmp_ba, (float)0.5);
-		    	    float tmp_bd = (float)1 / tmp_bc;
-		    	    float3 tmp_be = float3(tmp_bd, tmp_bd, tmp_bd);
-		    	    float3 tmp_bf = attributes.direction * tmp_be;
-		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bf, float3(0, 1, 0));
+		    	    float3 tmp_w = attributes.direction * attributes.direction;
+		    	    float tmp_x = tmp_w[2];
+		    	    float tmp_y = tmp_w[1];
+		    	    float tmp_z = tmp_x + tmp_y;
+		    	    float tmp_ba = tmp_w[0];
+		    	    float tmp_bb = tmp_z + tmp_ba;
+		    	    float tmp_bd = pow(tmp_bb, (float)0.5);
+		    	    float tmp_be = (float)1 / tmp_bd;
+		    	    float3 tmp_bf = float3(tmp_be, tmp_be, tmp_be);
+		    	    float3 tmp_bg = attributes.direction * tmp_bf;
+		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bg, float3(0, 1, 0));
 		    	}
 		    	
 		    
@@ -2809,7 +2835,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 		    	#endif
 		    	
-		    	
+		    	uint currentFrameIndex = (uint)0;
+		    	{
+		    	    currentFrameIndex = graphValues.currentFrameIndex_a;
+		    	}
 		    	
 		    	uint elementToVFXBaseIndex;
 		    	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -3656,6 +3685,9 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    	uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
 		    	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
 		    	
+		    	GraphValues graphValues;
+		    	
+		    	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 256  + 240);
 		    	
 		    
 		    	struct ContextData
@@ -3665,7 +3697,7 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    	    uint initSpawnIndex;
 		    	};
 		    	ContextData contextData;
-		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 240);
+		    	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 256);
 		    	contextData.maxParticleCount = rawContextData.x;
 		    	contextData.systemSeed = rawContextData.y;
 		    	contextData.initSpawnIndex = rawContextData.z;
@@ -3748,17 +3780,17 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    	#endif
 		    	
 		    	{
-		    	    float3 tmp_v = attributes.direction * attributes.direction;
-		    	    float tmp_w = tmp_v[2];
-		    	    float tmp_x = tmp_v[1];
-		    	    float tmp_y = tmp_w + tmp_x;
-		    	    float tmp_z = tmp_v[0];
-		    	    float tmp_ba = tmp_y + tmp_z;
-		    	    float tmp_bc = pow(tmp_ba, (float)0.5);
-		    	    float tmp_bd = (float)1 / tmp_bc;
-		    	    float3 tmp_be = float3(tmp_bd, tmp_bd, tmp_bd);
-		    	    float3 tmp_bf = attributes.direction * tmp_be;
-		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bf, float3(0, 1, 0));
+		    	    float3 tmp_w = attributes.direction * attributes.direction;
+		    	    float tmp_x = tmp_w[2];
+		    	    float tmp_y = tmp_w[1];
+		    	    float tmp_z = tmp_x + tmp_y;
+		    	    float tmp_ba = tmp_w[0];
+		    	    float tmp_bb = tmp_z + tmp_ba;
+		    	    float tmp_bd = pow(tmp_bb, (float)0.5);
+		    	    float tmp_be = (float)1 / tmp_bd;
+		    	    float3 tmp_bf = float3(tmp_be, tmp_be, tmp_be);
+		    	    float3 tmp_bg = attributes.direction * tmp_bf;
+		    	    Orient_99871( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, tmp_bg, float3(0, 1, 0));
 		    	}
 		    	
 		    
@@ -3824,7 +3856,10 @@ Shader "Hidden/VFX/VFX_LitDecal/Unity Decal Logo/Decal Logo URP"
 		    		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 		    	#endif
 		    	
-		    	
+		    	uint currentFrameIndex = (uint)0;
+		    	{
+		    	    currentFrameIndex = graphValues.currentFrameIndex_a;
+		    	}
 		    	
 		    	uint elementToVFXBaseIndex;
 		    	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))

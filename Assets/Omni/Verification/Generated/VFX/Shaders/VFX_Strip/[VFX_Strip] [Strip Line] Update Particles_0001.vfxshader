@@ -142,7 +142,7 @@ void CSMain(uint3 groupId          : SV_GroupID,
 	    uint initSpawnIndex;
 	};
 	ContextData contextData;
-	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 144);
+	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 160);
 	contextData.maxParticleCount = rawContextData.x;
 	contextData.systemSeed = rawContextData.y;
 	contextData.initSpawnIndex = rawContextData.z;

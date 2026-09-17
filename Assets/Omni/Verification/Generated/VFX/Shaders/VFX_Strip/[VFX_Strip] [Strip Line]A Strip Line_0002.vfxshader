@@ -92,6 +92,7 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 		#define VFX_PRIMITIVE_QUAD 1
 		#define VFX_LOCAL_SPACE 1
 		#include_with_pragmas "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXDefines.hlsl"
+		#define VFX_USE_GRAPH_VALUES 1
 		#define VFX_USE_INSTANCING 1
 		#define VFX_INSTANCING_FIXED_SIZE 9
 		#pragma multi_compile_instancing
@@ -105,6 +106,10 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 		
 		
 		
+		struct GraphValues
+		{
+		    uint currentFrameIndex_a;
+		};
 		ByteAddressBuffer graphValuesBuffer;
 		
 		
@@ -405,7 +410,7 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 						nextTangent = tangent * rsqrt(sqrLength);
 				}
 			
-				return VFXSafeNormalize(prevTangent + nextTangent);
+				return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 			}
 			
 			#endif
@@ -430,6 +435,9 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
 				
 			
+				GraphValues graphValues;
+				
+				graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 160  + 144);
 				
 			
 				struct ContextData
@@ -439,7 +447,7 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				    uint initSpawnIndex;
 				};
 				ContextData contextData;
-				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 144);
+				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 160);
 				contextData.maxParticleCount = rawContextData.x;
 				contextData.systemSeed = rawContextData.y;
 				contextData.initSpawnIndex = rawContextData.z;
@@ -518,8 +526,8 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				#endif
 				
 				{
-				    float3 tmp_w = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
-				    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_w);
+				    float3 tmp_x = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
+				    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_x);
 				}
 				{
 				    SetAttribute_CEEAF35C( /*inout */attributes.alpha, (float)0.100000001);
@@ -673,7 +681,10 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 				#endif
 				
-				
+				uint currentFrameIndex = (uint)0;
+				{
+				    currentFrameIndex = graphValues.currentFrameIndex_a;
+				}
 				
 				uint elementToVFXBaseIndex;
 				if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -1164,7 +1175,7 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 						nextTangent = tangent * rsqrt(sqrLength);
 				}
 			
-				return VFXSafeNormalize(prevTangent + nextTangent);
+				return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 			}
 			
 			#endif
@@ -1189,6 +1200,9 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
 				
 			
+				GraphValues graphValues;
+				
+				graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 160  + 144);
 				
 			
 				struct ContextData
@@ -1198,7 +1212,7 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				    uint initSpawnIndex;
 				};
 				ContextData contextData;
-				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 144);
+				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 160);
 				contextData.maxParticleCount = rawContextData.x;
 				contextData.systemSeed = rawContextData.y;
 				contextData.initSpawnIndex = rawContextData.z;
@@ -1277,8 +1291,8 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				#endif
 				
 				{
-				    float3 tmp_w = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
-				    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_w);
+				    float3 tmp_x = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
+				    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_x);
 				}
 				{
 				    SetAttribute_CEEAF35C( /*inout */attributes.alpha, (float)0.100000001);
@@ -1432,7 +1446,10 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 				#endif
 				
-				
+				uint currentFrameIndex = (uint)0;
+				{
+				    currentFrameIndex = graphValues.currentFrameIndex_a;
+				}
 				
 				uint elementToVFXBaseIndex;
 				if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -1928,7 +1945,7 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 						nextTangent = tangent * rsqrt(sqrLength);
 				}
 			
-				return VFXSafeNormalize(prevTangent + nextTangent);
+				return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 			}
 			
 			#endif
@@ -1953,6 +1970,9 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
 				
 			
+				GraphValues graphValues;
+				
+				graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 160  + 144);
 				
 			
 				struct ContextData
@@ -1962,7 +1982,7 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				    uint initSpawnIndex;
 				};
 				ContextData contextData;
-				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 144);
+				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 160);
 				contextData.maxParticleCount = rawContextData.x;
 				contextData.systemSeed = rawContextData.y;
 				contextData.initSpawnIndex = rawContextData.z;
@@ -2041,8 +2061,8 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				#endif
 				
 				{
-				    float3 tmp_w = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
-				    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_w);
+				    float3 tmp_x = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
+				    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_x);
 				}
 				{
 				    SetAttribute_CEEAF35C( /*inout */attributes.alpha, (float)0.100000001);
@@ -2196,7 +2216,10 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 				#endif
 				
-				
+				uint currentFrameIndex = (uint)0;
+				{
+				    currentFrameIndex = graphValues.currentFrameIndex_a;
+				}
 				
 				uint elementToVFXBaseIndex;
 				if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -2382,6 +2405,9 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				
 			#if VFX_USE_GRAPH_VALUES
 			    uint instanceActiveIndex = i.VFX_VARYINGS_INSTANCE_ACTIVE_INDEX;
+			    GraphValues graphValues;
+			    
+			    graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 160  + 144);
 			    
 			#endif
 			#if VFX_SHADERGRAPH
@@ -2672,7 +2698,7 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 						nextTangent = tangent * rsqrt(sqrLength);
 				}
 			
-				return VFXSafeNormalize(prevTangent + nextTangent);
+				return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 			}
 			
 			#endif
@@ -2697,6 +2723,9 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
 				
 			
+				GraphValues graphValues;
+				
+				graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 160  + 144);
 				
 			
 				struct ContextData
@@ -2706,7 +2735,7 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				    uint initSpawnIndex;
 				};
 				ContextData contextData;
-				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 144);
+				uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 160);
 				contextData.maxParticleCount = rawContextData.x;
 				contextData.systemSeed = rawContextData.y;
 				contextData.initSpawnIndex = rawContextData.z;
@@ -2785,8 +2814,8 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				#endif
 				
 				{
-				    float3 tmp_w = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
-				    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_w);
+				    float3 tmp_x = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
+				    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_x);
 				}
 				{
 				    SetAttribute_CEEAF35C( /*inout */attributes.alpha, (float)0.100000001);
@@ -2940,7 +2969,10 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 					o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
 				#endif
 				
-				
+				uint currentFrameIndex = (uint)0;
+				{
+				    currentFrameIndex = graphValues.currentFrameIndex_a;
+				}
 				
 				uint elementToVFXBaseIndex;
 				if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -3126,6 +3158,9 @@ Shader "Hidden/VFX/VFX_Strip/Strip Line/A/Strip Line"
 				
 			#if VFX_USE_GRAPH_VALUES
 			    uint instanceActiveIndex = i.VFX_VARYINGS_INSTANCE_ACTIVE_INDEX;
+			    GraphValues graphValues;
+			    
+			    graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 160  + 144);
 			    
 			#endif
 			#if VFX_SHADERGRAPH

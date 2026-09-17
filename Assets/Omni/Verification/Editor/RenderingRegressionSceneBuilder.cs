@@ -671,6 +671,19 @@ namespace Omni.Verification.Editor
                 VfxTemplate template = VfxTemplates[index];
                 string destination = Generated + "/VFX/" + template.Name + ".vfx";
                 string sourceText = File.ReadAllText(template.Source);
+                // 検証用Graphは現在／前フレーム頂点を比較するMotionVectors Passを
+                // 必ず生成する。package sampleの既定値(0)を継承するとRadial履歴helperを
+                // 注入してもOutput Context自体がMotionVectors描画へ参加しない。
+                sourceText = sourceText.Replace(
+                    "generateMotionVector: 0",
+                    "generateMotionVector: 1");
+                if (template.Output is "Quad" or "Mesh")
+                {
+                    // URP 17.5はVFX object motionをOpaque Outputだけで生成する。
+                    // Alphaのpackage sampleをそのまま使うと設定値がtrueでも
+                    // VFX_FEATURE_MOTION_VECTORSが定義されずCamera motionへ縮退する。
+                    sourceText = sourceText.Replace("blendMode: 1", "blendMode: 3");
+                }
                 if (template.Output == "Mesh")
                 {
                     sourceText = sourceText
@@ -679,15 +692,28 @@ namespace Omni.Verification.Editor
                             "7f7a196c2fc0e28498f906f9af84b44f")
                         .Replace("m_Label: Render Quad", "m_Label: Render Mesh");
                 }
+                string sourceFingerprint = Hash128.Compute(sourceText).ToString();
+                string profilePath = Generated + "/Profiles/" + template.Name + ".asset";
+                RenderingRegressionVfxProfile existingProfile =
+                    AssetDatabase.LoadAssetAtPath<RenderingRegressionVfxProfile>(profilePath);
                 string existingText = File.Exists(destination)
                     ? File.ReadAllText(destination)
                     : null;
-                if (!string.Equals(existingText, sourceText, StringComparison.Ordinal))
+                bool importedSourceIsCurrent = existingProfile != null &&
+                    string.Equals(existingProfile.sourceFingerprint, sourceFingerprint,
+                        StringComparison.Ordinal) &&
+                    existingText != null;
+                // VFX importerはMotionVectors用slotを.vfxへ追記する。そのimport結果を
+                // package templateの生textと毎回比較すると、生成のたびにassetを削除して
+                // local file IDを作り直す。入力fingerprintが同じ間はimport済みassetを保持する。
+                if (!importedSourceIsCurrent &&
+                    !string.Equals(existingText, sourceText, StringComparison.Ordinal))
                 {
                     ReplaceTextAssetPreservingMeta(destination, sourceText);
                 }
                 assets[index] = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(destination);
-                CreateVfxProfile(template, destination, assets[index]);
+                CreateVfxProfile(
+                    template, destination, assets[index], sourceFingerprint);
             }
             return assets;
         }
@@ -749,7 +775,10 @@ namespace Omni.Verification.Editor
         }
 
         private static void CreateVfxProfile(
-            VfxTemplate template, string assetPath, VisualEffectAsset asset)
+            VfxTemplate template,
+            string assetPath,
+            VisualEffectAsset asset,
+            string sourceFingerprint)
         {
             string path = Generated + "/Profiles/" + template.Name + ".asset";
             RenderingRegressionVfxProfile profile =
@@ -771,6 +800,7 @@ namespace Omni.Verification.Editor
             profile.outputKind = template.Output;
             profile.shaderGraphOutput = template.ShaderGraph;
             profile.requiresPreviousHistory = true;
+            profile.sourceFingerprint = sourceFingerprint;
             profile.features = FeatureForOutput(template.Output);
             EditorUtility.SetDirty(profile);
         }

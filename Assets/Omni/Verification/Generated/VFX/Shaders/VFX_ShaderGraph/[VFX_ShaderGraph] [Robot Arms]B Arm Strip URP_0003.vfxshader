@@ -94,6 +94,7 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
         #define VFX_PRIMITIVE_QUAD 1
         #define VFX_LOCAL_SPACE 1
         #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXDefines.hlsl"
+        #define VFX_USE_GRAPH_VALUES 1
         #define VFX_USE_INSTANCING 1
         #define VFX_INSTANCING_FIXED_SIZE 490
         #pragma multi_compile_instancing
@@ -107,6 +108,10 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
         
         
         
+        struct GraphValues
+        {
+            uint currentFrameIndex_a;
+        };
         ByteAddressBuffer graphValuesBuffer;
         
         
@@ -404,7 +409,7 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             			nextTangent = tangent * rsqrt(sqrLength);
             	}
             
-            	return VFXSafeNormalize(prevTangent + nextTangent);
+            	return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
             }
             
             #endif
@@ -429,6 +434,9 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
             	
             
+            	GraphValues graphValues;
+            	
+            	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 240  + 220);
             	
             
             	struct ContextData
@@ -516,8 +524,8 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	#endif
             	
             	{
-            	    float3 tmp_bg = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
-            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bg);
+            	    float3 tmp_bh = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
+            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bh);
             	}
             	
             
@@ -669,7 +677,10 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
             	#endif
             	
-            	
+            	uint currentFrameIndex = (uint)0;
+            	{
+            	    currentFrameIndex = graphValues.currentFrameIndex_a;
+            	}
             	
             	uint elementToVFXBaseIndex;
             	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -1178,7 +1189,7 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             			nextTangent = tangent * rsqrt(sqrLength);
             	}
             
-            	return VFXSafeNormalize(prevTangent + nextTangent);
+            	return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
             }
             
             #endif
@@ -1203,6 +1214,9 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
             	
             
+            	GraphValues graphValues;
+            	
+            	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 240  + 220);
             	
             
             	struct ContextData
@@ -1290,8 +1304,8 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	#endif
             	
             	{
-            	    float3 tmp_bg = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
-            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bg);
+            	    float3 tmp_bh = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
+            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bh);
             	}
             	
             
@@ -1443,7 +1457,10 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
             	#endif
             	
-            	
+            	uint currentFrameIndex = (uint)0;
+            	{
+            	    currentFrameIndex = graphValues.currentFrameIndex_a;
+            	}
             	
             	uint elementToVFXBaseIndex;
             	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -1955,7 +1972,7 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             			nextTangent = tangent * rsqrt(sqrLength);
             	}
             
-            	return VFXSafeNormalize(prevTangent + nextTangent);
+            	return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
             }
             
             #endif
@@ -1980,6 +1997,9 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
             	
             
+            	GraphValues graphValues;
+            	
+            	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 240  + 220);
             	
             
             	struct ContextData
@@ -2067,8 +2087,8 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	#endif
             	
             	{
-            	    float3 tmp_bg = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
-            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bg);
+            	    float3 tmp_bh = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
+            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bh);
             	}
             	
             
@@ -2220,7 +2240,10 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
             	#endif
             	
-            	
+            	uint currentFrameIndex = (uint)0;
+            	{
+            	    currentFrameIndex = graphValues.currentFrameIndex_a;
+            	}
             	
             	uint elementToVFXBaseIndex;
             	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -2734,7 +2757,7 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             			nextTangent = tangent * rsqrt(sqrLength);
             	}
             
-            	return VFXSafeNormalize(prevTangent + nextTangent);
+            	return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
             }
             
             #endif
@@ -2759,6 +2782,9 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
             	
             
+            	GraphValues graphValues;
+            	
+            	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 240  + 220);
             	
             
             	struct ContextData
@@ -2846,8 +2872,8 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	#endif
             	
             	{
-            	    float3 tmp_bg = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
-            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bg);
+            	    float3 tmp_bh = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
+            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bh);
             	}
             	
             
@@ -2999,7 +3025,10 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
             	#endif
             	
-            	
+            	uint currentFrameIndex = (uint)0;
+            	{
+            	    currentFrameIndex = graphValues.currentFrameIndex_a;
+            	}
             	
             	uint elementToVFXBaseIndex;
             	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -3547,7 +3576,7 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             			nextTangent = tangent * rsqrt(sqrLength);
             	}
             
-            	return VFXSafeNormalize(prevTangent + nextTangent);
+            	return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
             }
             
             #endif
@@ -3572,6 +3601,9 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
             	
             
+            	GraphValues graphValues;
+            	
+            	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 240  + 220);
             	
             
             	struct ContextData
@@ -3659,8 +3691,8 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	#endif
             	
             	{
-            	    float3 tmp_bg = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
-            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bg);
+            	    float3 tmp_bh = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
+            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bh);
             	}
             	
             
@@ -3812,7 +3844,10 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
             	#endif
             	
-            	
+            	uint currentFrameIndex = (uint)0;
+            	{
+            	    currentFrameIndex = graphValues.currentFrameIndex_a;
+            	}
             	
             	uint elementToVFXBaseIndex;
             	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -4373,7 +4408,7 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             			nextTangent = tangent * rsqrt(sqrLength);
             	}
             
-            	return VFXSafeNormalize(prevTangent + nextTangent);
+            	return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
             }
             
             #endif
@@ -4398,6 +4433,9 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
             	
             
+            	GraphValues graphValues;
+            	
+            	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 240  + 220);
             	
             
             	struct ContextData
@@ -4485,8 +4523,8 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	#endif
             	
             	{
-            	    float3 tmp_bg = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
-            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bg);
+            	    float3 tmp_bh = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
+            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bh);
             	}
             	
             
@@ -4638,7 +4676,10 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
             	#endif
             	
-            	
+            	uint currentFrameIndex = (uint)0;
+            	{
+            	    currentFrameIndex = graphValues.currentFrameIndex_a;
+            	}
             	
             	uint elementToVFXBaseIndex;
             	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))
@@ -5166,7 +5207,7 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             			nextTangent = tangent * rsqrt(sqrLength);
             	}
             
-            	return VFXSafeNormalize(prevTangent + nextTangent);
+            	return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
             }
             
             #endif
@@ -5191,6 +5232,9 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
             	
             
+            	GraphValues graphValues;
+            	
+            	graphValues.currentFrameIndex_a = graphValuesBuffer.Load(instanceActiveIndex * 240  + 220);
             	
             
             	struct ContextData
@@ -5278,8 +5322,8 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             	#endif
             	
             	{
-            	    float3 tmp_bg = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
-            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bg);
+            	    float3 tmp_bh = GetStripTangent(attributes.position, instanceIndex, relativeIndexInStrip, stripData);
+            	    Orient_26174( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position, tmp_bh);
             	}
             	
             
@@ -5431,7 +5475,10 @@ Shader "Hidden/VFX/VFX_ShaderGraph/Robot Arms/B/Arm Strip URP"
             		o.VFX_VARYING_VELOCITY_CPOS_PREVIOUS = o.VFX_VARYING_VELOCITY_CPOS = float4(0.0f, 0.0f, 0.0f, 1.0f);
             	#endif
             	
-            	
+            	uint currentFrameIndex = (uint)0;
+            	{
+            	    currentFrameIndex = graphValues.currentFrameIndex_a;
+            	}
             	
             	uint elementToVFXBaseIndex;
             	if (TryGetElementToVFXBaseIndex(index, instanceIndex, elementToVFXBaseIndex, currentFrameIndex))

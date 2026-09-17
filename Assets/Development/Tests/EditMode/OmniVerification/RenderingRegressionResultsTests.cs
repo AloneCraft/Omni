@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -242,6 +243,45 @@ namespace Omni.Verification.Tests
             Assert.That(source, Does.Contain("_AddPrecomputedVelocity"));
         }
 
+        [TestCase("VFX_Quad.vfx")]
+        [TestCase("VFX_Mesh.vfx")]
+        [TestCase("VFX_Strip.vfx")]
+        [TestCase("VFX_ShaderGraph.vfx")]
+        [TestCase("VFX_LitDecal.vfx")]
+        public void GeneratedVfxFixture_EnablesMotionVectorsOnEveryOutput(string fileName)
+        {
+            string source = File.ReadAllText(
+                Path.Combine(Application.dataPath,
+                    "Omni/Verification/Generated/VFX", fileName));
+
+            Assert.That(source, Does.Contain("generateMotionVector: 1"));
+            Assert.That(source, Does.Not.Contain("generateMotionVector: 0"));
+            if (string.Equals(fileName, "VFX_Quad.vfx", StringComparison.Ordinal) ||
+                string.Equals(fileName, "VFX_Mesh.vfx", StringComparison.Ordinal))
+            {
+                Assert.That(source, Does.Contain("blendMode: 3"),
+                    "URP 17.5 only generates VFX object motion for opaque outputs.");
+            }
+            if (!string.Equals(fileName, "VFX_LitDecal.vfx", StringComparison.Ordinal))
+            {
+                string fixtureName = Path.GetFileNameWithoutExtension(fileName);
+                string shaderDirectory = Path.Combine(Application.dataPath,
+                    "Omni/Verification/Generated/VFX/Shaders", fixtureName);
+                string[] shaderPaths = Directory.GetFiles(shaderDirectory, "*.vfxshader");
+                Assert.That(shaderPaths, Is.Not.Empty);
+                Assert.That(shaderPaths.Any(path => File.ReadAllText(path)
+                        .Contains("#define VFX_FEATURE_MOTION_VECTORS")),
+                    Is.True,
+                    "The externalized Player shader must contain an active motion-vector variant.");
+            }
+
+            string profileName = Path.GetFileNameWithoutExtension(fileName);
+            string profile = File.ReadAllText(
+                Path.Combine(Application.dataPath,
+                    "Omni/Verification/Generated/Profiles", profileName + ".asset"));
+            Assert.That(profile, Does.Match("sourceFingerprint: [0-9a-f]{32}"));
+        }
+
         [Test]
         public void Evaluator_RequiresRenderedEvidenceAndFiniteMeasurements()
         {
@@ -277,6 +317,46 @@ namespace Omni.Verification.Tests
 
             Assert.That(source, Does.Contain("AsyncGPUReadback.Request"));
             Assert.That(source, Does.Not.Contain("ReadPixels("));
+        }
+
+        [Test]
+        public void PlayerArguments_SelectRegressionSuiteAndRequestedCases()
+        {
+            string[] arguments =
+            {
+                "OmniRenderingRegression.exe",
+                RenderingRegressionSuiteRunner.SuiteCommandLineOption,
+                "Regression",
+                RenderingRegressionSuiteRunner.CasesCommandLineOption,
+                "VFX-007,VFX-008",
+            };
+
+            RenderingRegressionSuite suite =
+                RenderingRegressionSuiteRunner.ResolveSuiteOverride(
+                    arguments, RenderingRegressionSuite.Smoke);
+            var caseIds = RenderingRegressionSuiteRunner.ResolveCaseFilter(arguments);
+            var requests = RenderingRegressionSuiteRunner.SelectRequests(
+                RenderingRegressionRunMatrix.Create(suite), caseIds);
+
+            Assert.That(suite, Is.EqualTo(RenderingRegressionSuite.Regression));
+            Assert.That(requests.Count, Is.EqualTo(4));
+            Assert.That(requests.Select(request => request.caseId).Distinct(),
+                Is.EquivalentTo(new[] { "VFX-007", "VFX-008" }));
+            Assert.That(requests.Select(request => request.rendererMode),
+                Does.Contain(RenderingRegressionRenderingMode.Forward));
+            Assert.That(requests.Select(request => request.rendererMode),
+                Does.Contain(RenderingRegressionRenderingMode.ForwardPlus));
+        }
+
+        [Test]
+        public void PlayerArguments_RejectCaseOutsideSelectedSuite()
+        {
+            var caseIds = new[] { "VFX-999" };
+
+            Assert.That(() => RenderingRegressionSuiteRunner.SelectRequests(
+                    RenderingRegressionRunMatrix.Create(RenderingRegressionSuite.Regression),
+                    caseIds),
+                Throws.ArgumentException.With.Message.Contains("VFX-999"));
         }
     }
 }

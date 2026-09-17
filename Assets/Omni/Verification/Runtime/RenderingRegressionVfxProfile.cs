@@ -10,5 +10,6 @@ namespace Omni.Verification
         public bool shaderGraphOutput;
         public bool localSimulation;
         public bool requiresPreviousHistory;
+        public string sourceFingerprint;
     }
 }

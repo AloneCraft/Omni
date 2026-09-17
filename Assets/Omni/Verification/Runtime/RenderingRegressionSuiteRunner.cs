@@ -16,6 +16,8 @@ namespace Omni.Verification
     [DisallowMultipleComponent]
     public sealed class RenderingRegressionSuiteRunner : MonoBehaviour
     {
+        public const string SuiteCommandLineOption = "-omniRenderingRegressionSuite";
+        public const string CasesCommandLineOption = "-omniRenderingRegressionCases";
         private const int PerformanceWarmupFrames = 120;
         private const int PerformanceSampleFrames = 1000;
 
@@ -23,6 +25,8 @@ namespace Omni.Verification
         [SerializeField] private RenderingRegressionSuite suite = RenderingRegressionSuite.Smoke;
         [SerializeField] private bool runOnStart;
         [SerializeField] private bool quitPlayerOnCompletion;
+
+        private IReadOnlyCollection<string> commandLineCaseIds;
 
         public bool IsRunning { get; private set; }
         public string LastRunPath { get; private set; } = string.Empty;
@@ -44,8 +48,123 @@ namespace Omni.Verification
         {
             if (runOnStart)
             {
+                try
+                {
+                    string[] arguments = Environment.GetCommandLineArgs();
+                    suite = ResolveSuiteOverride(arguments, suite);
+                    commandLineCaseIds = ResolveCaseFilter(arguments);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogError("Invalid rendering regression command line: " +
+                                   exception.Message);
+                    if (!Application.isEditor)
+                    {
+                        Application.Quit(2);
+                    }
+                    return;
+                }
                 RunConfiguredSuite();
             }
+        }
+
+        public static RenderingRegressionSuite ResolveSuiteOverride(
+            IReadOnlyList<string> arguments,
+            RenderingRegressionSuite configuredSuite)
+        {
+            string value = FindOptionValue(arguments, SuiteCommandLineOption);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return configuredSuite;
+            }
+            if (!Enum.TryParse(value, true, out RenderingRegressionSuite selected) ||
+                selected is not (RenderingRegressionSuite.Smoke or
+                    RenderingRegressionSuite.Regression or
+                    RenderingRegressionSuite.Extended or
+                    RenderingRegressionSuite.Performance))
+            {
+                throw new ArgumentException(
+                    $"{SuiteCommandLineOption} must be Smoke, Regression, Extended, or Performance.");
+            }
+            return selected;
+        }
+
+        public static IReadOnlyCollection<string> ResolveCaseFilter(
+            IReadOnlyList<string> arguments)
+        {
+            string value = FindOptionValue(arguments, CasesCommandLineOption);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+
+            string[] values = value.Split(new[] { ',', ';' },
+                StringSplitOptions.RemoveEmptyEntries);
+            var result = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string item in values)
+            {
+                string caseId = item.Trim();
+                if (!string.IsNullOrEmpty(caseId))
+                {
+                    result.Add(caseId);
+                }
+            }
+            if (result.Count == 0)
+            {
+                throw new ArgumentException(
+                    $"{CasesCommandLineOption} requires at least one Case ID.");
+            }
+            return result;
+        }
+
+        public static IReadOnlyList<RenderingRegressionRunRequest> SelectRequests(
+            IReadOnlyList<RenderingRegressionRunRequest> requests,
+            IReadOnlyCollection<string> caseIds)
+        {
+            if (caseIds == null || caseIds.Count == 0)
+            {
+                return requests;
+            }
+
+            RenderingRegressionRunRequest[] selected = requests
+                .Where(request => caseIds.Contains(request.caseId))
+                .ToArray();
+            string[] missing = caseIds
+                .Where(caseId => selected.All(request =>
+                    !string.Equals(request.caseId, caseId, StringComparison.Ordinal)))
+                .OrderBy(caseId => caseId, StringComparer.Ordinal)
+                .ToArray();
+            if (missing.Length > 0)
+            {
+                throw new ArgumentException(
+                    "Requested Case ID is not part of the selected suite: " +
+                    string.Join(", ", missing));
+            }
+            return selected;
+        }
+
+        private static string FindOptionValue(
+            IReadOnlyList<string> arguments,
+            string option)
+        {
+            if (arguments == null)
+            {
+                return null;
+            }
+            for (int index = 0; index < arguments.Count; index++)
+            {
+                if (!string.Equals(arguments[index], option,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                if (index + 1 >= arguments.Count)
+                {
+                    throw new ArgumentException(option + " requires a value.");
+                }
+                return arguments[index + 1];
+            }
+            return null;
         }
 
         public bool RunConfiguredSuite()
@@ -82,27 +201,31 @@ namespace Omni.Verification
             RenderingRegressionRunRequest previousRequest = null;
             try
             {
-                IReadOnlyList<RenderingRegressionRunRequest> requests =
-                    RenderingRegressionRunMatrix.Create(selectedSuite);
+                IReadOnlyList<RenderingRegressionRunRequest> requests = SelectRequests(
+                    RenderingRegressionRunMatrix.Create(selectedSuite),
+                    commandLineCaseIds);
                 foreach (RenderingRegressionRunRequest request in requests)
                 {
                     controller.PauseTimeline();
-                    bool reusePreparedState = IsRendererPair(previousRequest, request);
-                    if (!reusePreparedState)
+                    bool reusePreparedState = IsReusableRendererPair(previousRequest, request);
+                    if (reusePreparedState)
                     {
+                        // Motionを要求しないVFX A/Bは同じGPU particle slotsを共有する。
+                        // VFX Reinitは固定seedでも一部Outputの色を完全には再現しない。
+                        controller.SelectRenderingMode(request.rendererMode);
+                        yield return null;
+                    }
+                    else
+                    {
+                        // Motion Caseは両Rendererを同じseedから固定stepまで再生する。
+                        // current/previous bufferはcamera submissionごとに消費されるため、
+                        // 粒子状態だけを使い回すと2つ目のMotionVectorsがゼロになる。
                         controller.SelectCase(request.caseId);
                         controller.SelectPreset(request.presetId);
                         controller.SelectExecutionPath(request.executionPath);
                         controller.ConfigureInstanceCount(request.instanceCount, out _);
                         controller.SelectRenderingMode(request.rendererMode);
                         controller.ResetTimeline();
-                        yield return null;
-                    }
-                    else
-                    {
-                        // A/Bは同じ固定Step・VFX generation・particle slotを保ち、
-                        // 実Rendererだけを切り替えて順次描画します。
-                        controller.SelectRenderingMode(request.rendererMode);
                         yield return null;
                     }
 
@@ -117,15 +240,20 @@ namespace Omni.Verification
                         while (controller.Clock.StepIndex < context.CaptureStep)
                         {
                             controller.StepTimeline();
-                            yield return null;
+                            if (controller.Clock.StepIndex < context.CaptureStep)
+                            {
+                                yield return null;
+                            }
                         }
                     }
 
-                    // VisualEffect.Simulate advances the fixed clock state, while its draw
-                    // buffers become visible on the following regular frame. Give both sides
-                    // of the Forward/Forward+ pair the same presentation frame. Effects stay
-                    // paused, so this does not advance simulation time, generation, or slots.
-                    yield return null;
+                    // Motion以外のVFX OutputはSimulate後のregular frameでdraw bufferを
+                    // 確定してから色を採る。Motion Caseではこの静止frameがpreviousを
+                    // currentへ追いつかせるため、直後のcamera submissionをCaptureする。
+                    if (!RequiresMotionEvidence(request.caseId))
+                    {
+                        yield return null;
+                    }
 
                     RenderingRegressionResult result = null;
                     yield return controller.CaptureResultAsync(
@@ -162,21 +290,36 @@ namespace Omni.Verification
             }
         }
 
-        private static bool IsRendererPair(
+        private static bool IsReusableRendererPair(
             RenderingRegressionRunRequest previous,
-            RenderingRegressionRunRequest current) =>
-            previous != null && current != null &&
-            // Deterministic GameObject fixtures can be rewound and replayed. Doing so gives
-            // both renderer modes the same previous/current frame pair for motion scoring.
-            // VFX paths preserve the already-simulated particle slots and generation instead.
-            (current.executionPath is RenderingRegressionExecutionPath.VfxMonoBehaviour or
-                RenderingRegressionExecutionPath.EcsVfxHybrid) &&
-            previous.rendererMode == RenderingRegressionRenderingMode.Forward &&
-            current.rendererMode == RenderingRegressionRenderingMode.ForwardPlus &&
-            string.Equals(previous.caseId, current.caseId, StringComparison.Ordinal) &&
-            string.Equals(previous.presetId, current.presetId, StringComparison.Ordinal) &&
-            previous.executionPath == current.executionPath &&
-            previous.instanceCount == current.instanceCount;
+            RenderingRegressionRunRequest current)
+        {
+            if (previous == null || current == null ||
+                current.executionPath is not (RenderingRegressionExecutionPath.VfxMonoBehaviour or
+                    RenderingRegressionExecutionPath.EcsVfxHybrid) ||
+                previous.rendererMode != RenderingRegressionRenderingMode.Forward ||
+                current.rendererMode != RenderingRegressionRenderingMode.ForwardPlus ||
+                !string.Equals(previous.caseId, current.caseId, StringComparison.Ordinal) ||
+                !string.Equals(previous.presetId, current.presetId, StringComparison.Ordinal) ||
+                previous.executionPath != current.executionPath ||
+                previous.instanceCount != current.instanceCount)
+            {
+                return false;
+            }
+
+            return !RequiresMotionEvidence(current.caseId);
+        }
+
+        private static bool RequiresMotionEvidence(string caseId)
+        {
+            RenderingRegressionCase regressionCase =
+                RenderingRegressionDefaults.CreateCases().FirstOrDefault(item =>
+                    string.Equals(item.id, caseId, StringComparison.Ordinal));
+            RenderingRegressionFeature motion = RenderingRegressionFeature.MotionVectors |
+                                                RenderingRegressionFeature.VfxMotionVectors;
+            return regressionCase != null &&
+                   (regressionCase.requiredFeatures & motion) != 0;
+        }
 
         private IEnumerator MeasurePerformance(Action<PerformanceSample> callback)
         {

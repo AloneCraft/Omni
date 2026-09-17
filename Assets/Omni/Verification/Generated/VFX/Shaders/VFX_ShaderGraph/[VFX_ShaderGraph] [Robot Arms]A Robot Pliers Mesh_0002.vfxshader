@@ -67,11 +67,13 @@ HLSLPROGRAM
 
 // Pragmas
 #pragma target 4.5
+#pragma target 4.5 _DEPTH_AS_INPUT_ATTACHMENT_MSAA
 #pragma vertex VertVFX
 #pragma fragment frag
 
 // Keywords
 #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+#pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
 #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
 #pragma multi_compile _ REFLECTION_PROBE_ROTATION
 #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
@@ -777,7 +779,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
             nextTangent = tangent * rsqrt(sqrLength);
     }
 
-    return VFXSafeNormalize(prevTangent + nextTangent);
+    return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 #endif
 
@@ -1196,6 +1198,7 @@ HLSLPROGRAM
 #pragma fragment frag
 
 // Keywords
+#pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
 #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
 #pragma multi_compile _ REFLECTION_PROBE_ROTATION
 #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
@@ -1898,7 +1901,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
             nextTangent = tangent * rsqrt(sqrLength);
     }
 
-    return VFXSafeNormalize(prevTangent + nextTangent);
+    return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 #endif
 
@@ -2902,7 +2905,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
             nextTangent = tangent * rsqrt(sqrLength);
     }
 
-    return VFXSafeNormalize(prevTangent + nextTangent);
+    return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 #endif
 
@@ -3887,7 +3890,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
             nextTangent = tangent * rsqrt(sqrLength);
     }
 
-    return VFXSafeNormalize(prevTangent + nextTangent);
+    return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 #endif
 
@@ -4881,7 +4884,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
             nextTangent = tangent * rsqrt(sqrLength);
     }
 
-    return VFXSafeNormalize(prevTangent + nextTangent);
+    return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 #endif
 
@@ -5297,7 +5300,8 @@ HLSLPROGRAM
 #pragma fragment frag
 
 // Keywords
-// PassKeywords: <None>
+#pragma multi_compile _ _WRITE_SMOOTHNESS
+#pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
 // GraphKeywords: <None>
 
 // Defines
@@ -5598,12 +5602,14 @@ return output;
 // Graph Pixel
 struct SurfaceDescription
 {
+float Smoothness;
 float3 NormalTS;
 };
 
 SurfaceDescription SurfaceDescriptionFunction(SurfaceDescriptionInputs IN, GraphProperties PROP)
 {
 SurfaceDescription surface = (SurfaceDescription)0;
+surface.Smoothness = float(0.9);
 surface.NormalTS = IN.TangentSpaceNormal;
 return surface;
 }
@@ -5892,7 +5898,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
             nextTangent = tangent * rsqrt(sqrLength);
     }
 
-    return VFXSafeNormalize(prevTangent + nextTangent);
+    return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 #endif
 
@@ -6888,7 +6894,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
             nextTangent = tangent * rsqrt(sqrLength);
     }
 
-    return VFXSafeNormalize(prevTangent + nextTangent);
+    return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 #endif
 
@@ -7886,7 +7892,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
             nextTangent = tangent * rsqrt(sqrLength);
     }
 
-    return VFXSafeNormalize(prevTangent + nextTangent);
+    return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 #endif
 
@@ -8884,7 +8890,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
             nextTangent = tangent * rsqrt(sqrLength);
     }
 
-    return VFXSafeNormalize(prevTangent + nextTangent);
+    return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 #endif
 
