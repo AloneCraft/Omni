@@ -69,23 +69,31 @@ namespace Omni.Verification.Editor
                 RenderingRegressionAssetOwnership.CleanupProductManifestEntries();
             MigrateD01PreservingGuid();
             string legacyResult = DepthVerificationSceneBuilder.BuildAll();
+            ValidateDepthMaterialKeywords("depth generation");
             PanelSettings panel = CreatePanelSettings();
             TerrainData terrainData = CreateTerrainData();
             Mesh skinnedMesh = CreateSkinnedMesh();
             CreateVfxDecalSkinnedMesh();
+            ValidateDepthMaterialKeywords("geometry generation");
             GameObject fixture = CreateFixturePrefab(terrainData, skinnedMesh);
+            ValidateDepthMaterialKeywords("fixture generation");
             Material ecsMaterial = CreateEcsMaterial();
             CreateAndRegisterRendererModes();
             VisualEffectAsset[] vfxAssets = CopyVfxFixtures();
+            ValidateDepthMaterialKeywords("backend generation");
 
             AugmentRuntimeScene(panel, fixture, ecsMaterial, vfxAssets);
+            ValidateDepthMaterialKeywords("runtime scene");
             BuildStandaloneScene(EditorScene, "Omni Editor Scene View", panel, fixture,
                 includeEcs: false, ecsMaterial: null, includeVfx: true, vfxAssets: vfxAssets);
             BuildStandaloneScene(PerformanceScene, "Omni Performance", panel, fixture,
                 includeEcs: true, ecsMaterial: ecsMaterial, includeVfx: true, vfxAssets: vfxAssets);
             BuildIsolationScenes(panel, fixture, ecsMaterial, vfxAssets);
+            ValidateDepthMaterialKeywords("scene generation");
             AssetDatabase.SaveAssets();
+            ValidateDepthMaterialKeywords("asset save");
             AssetDatabase.Refresh();
+            ValidateDepthMaterialKeywords("asset refresh");
             return legacyResult + "; built integrated Runtime/Editor/Performance scenes and " +
                 "four isolation scenes; " + ownershipResult + "; D01 GUID preserved; " +
                 "D02-D04 retained pending visual acceptance.";
@@ -122,11 +130,15 @@ namespace Omni.Verification.Editor
                 Material blue = AssetDatabase.LoadAssetAtPath<Material>(
                     Generated + "/Materials/Blue_Current.mat");
                 Material alphaClip = CreateAlphaClipMaterial(material);
+                ValidateDepthMaterialKeywords("alpha material");
                 Material transparentRed = CreateTransparentMaterial(
                     TransparentRedMaterialPath, red);
+                ValidateDepthMaterialKeywords("transparent red material");
                 Material transparentBlue = CreateTransparentMaterial(
                     TransparentBlueMaterialPath, blue);
+                ValidateDepthMaterialKeywords("transparent blue material");
                 Material decalMaterial = CreateDecalMaterial();
+                ValidateDepthMaterialKeywords("decal material");
 
                 Transform reference = CreateFixtureGroup(root.transform, "ReferenceDiameter");
                 CreatePrimitive(reference, PrimitiveType.Sphere, "Reference Sphere D", new Vector3(-1.5f, 0f, 0f), material);
@@ -138,6 +150,7 @@ namespace Omni.Verification.Editor
                     .transform.localRotation = Quaternion.Euler(0f, 18f, 0f);
                 CreatePrimitive(crossing, PrimitiveType.Quad, "Depth Back", new Vector3(0.2f, 0f, 0.1f), blue)
                     .transform.localRotation = Quaternion.Euler(0f, -18f, 0f);
+                CreateDepthTargetIdLight(crossing);
 
                 Transform hugeTriangle = CreateFixtureGroup(root.transform, "HugeTriangle");
                 GameObject huge = CreatePrimitive(hugeTriangle, PrimitiveType.Quad, "Huge planar witness", Vector3.zero, material);
@@ -290,6 +303,17 @@ namespace Omni.Verification.Editor
             {
                 Object.DestroyImmediate(root);
             }
+        }
+
+        private static void CreateDepthTargetIdLight(Transform parent)
+        {
+            var owner = new GameObject("Depth Target ID Light");
+            owner.transform.SetParent(parent, false);
+            owner.transform.localRotation = Quaternion.identity;
+            Light light = owner.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.intensity = 2f;
+            light.shadows = LightShadows.None;
         }
 
         private static Transform CreateFixtureGroup(Transform parent, string fixtureId)
@@ -461,22 +485,23 @@ namespace Omni.Verification.Editor
 
         private static Material CopyMaterial(string path, Material source)
         {
+            string materialName = Path.GetFileNameWithoutExtension(path);
             Material result = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (result == null)
             {
-                result = new Material(source) { name = Path.GetFileNameWithoutExtension(path) };
+                result = new Material(source) { name = materialName };
                 AssetDatabase.CreateAsset(result, path);
             }
             else
             {
-                result.CopyPropertiesFromMaterial(source);
-                result.shader = source.shader;
-                result.name = Path.GetFileNameWithoutExtension(path);
+                var generated = new Material(source) { name = materialName };
+                EditorUtility.CopySerialized(generated, result);
+                Object.DestroyImmediate(generated);
             }
+            result.name = materialName;
             EditorUtility.SetDirty(result);
             return result;
         }
-
         private static GameObject CreatePrimitive(
             Transform parent, PrimitiveType type, string name, Vector3 position, Material material)
         {

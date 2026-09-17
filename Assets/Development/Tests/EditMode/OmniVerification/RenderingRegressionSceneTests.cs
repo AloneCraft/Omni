@@ -105,6 +105,21 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void DepthCrossingFixture_HasDeterministicTargetIdLight()
+        {
+            GameObject fixture = AssetDatabase.LoadAssetAtPath<GameObject>(
+                Editor.RenderingRegressionSceneBuilder.FixturePrefab);
+            Transform crossing = fixture.transform.Find("Fixture__DepthCrossing");
+            Light light = crossing.GetComponentInChildren<Light>(true);
+
+            Assert.That(light, Is.Not.Null);
+            Assert.That(light.type, Is.EqualTo(LightType.Directional));
+            Assert.That(light.intensity, Is.EqualTo(2f));
+            Assert.That(light.shadows, Is.EqualTo(LightShadows.None));
+            Assert.That(light.transform.localRotation, Is.EqualTo(Quaternion.identity));
+        }
+
+        [Test]
         public void SharedFixture_ContainsUsableTerrainSkinnedMeshAndParticleSystem()
         {
             GameObject fixture = AssetDatabase.LoadAssetAtPath<GameObject>(

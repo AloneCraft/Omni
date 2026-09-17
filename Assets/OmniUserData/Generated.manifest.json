@@ -1983,13 +1983,6 @@
             "sourceName": "SpotlightLED_Mat"
         },
         {
-            "path": "Assets/OmniUserData/Generated/Project/Development/ReferenceScenes/Terminal/Art/Props/Materials/StencilOnly_Mat.mat",
-            "guid": "0fc8ac1ee217f0f4f84178674c29a098",
-            "sourceGuid": "725a070d0d3a84543b62d9387002f061",
-            "sourceLocalId": 2100000,
-            "sourceName": "StencilOnly_Mat"
-        },
-        {
             "path": "Assets/OmniUserData/Generated/Project/Development/ReferenceScenes/Terminal/Art/Props/Materials/WhitePlastic_Mat.mat",
             "guid": "0e67821afeb9d1c40a26a6f1ea159e5a",
             "sourceGuid": "e8cc0db42c720fd48b6978db43fb8c5e",
