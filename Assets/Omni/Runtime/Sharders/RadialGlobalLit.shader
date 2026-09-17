@@ -30,6 +30,7 @@ Shader "Omni/RadialGlobalLit"
         [HideInInspector] _Cull("__cull", Float) = 2.0
         [HideInInspector] _ZWrite("__zw", Float) = 1.0
         [HideInInspector] _AlphaToMask("__alphaToMask", Float) = 0.0
+        [HideInInspector] _AddPrecomputedVelocity("_AddPrecomputedVelocity", Float) = 0.0
         [HideInInspector] _ReceiveShadows("Receive Shadows", Float) = 1.0
         [HideInInspector] _QueueOffset("Queue Offset", Float) = 0.0
         [HideInInspector] _QueueControl("Queue Control", Float) = 0.0
@@ -565,6 +566,26 @@ Shader "Omni/RadialGlobalLit"
                 outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
+            ENDHLSL
+        }
+
+        // ── Motion Vectors Pass ──
+        // URPのMotionVectors textureへ、現在/前フレームそれぞれのRadial写像後位置から
+        // 求めた速度を書き込む。Forward色PassだけではURPはobject motionを生成しない。
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode" = "MotionVectors" }
+            ColorMask RG
+
+            HLSLPROGRAM
+            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY
+
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include_with_pragmas "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
 

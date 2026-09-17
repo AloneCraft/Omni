@@ -229,6 +229,20 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void RadialGlobalLit_ConnectsUrpMotionVectorsToRadialHistory()
+        {
+            string source = File.ReadAllText(
+                Path.Combine(Application.dataPath,
+                    "Omni/Runtime/Sharders/RadialGlobalLit.shader"));
+
+            Assert.That(source, Does.Contain("Name \"MotionVectors\""));
+            Assert.That(source, Does.Contain("\"LightMode\" = \"MotionVectors\""));
+            Assert.That(source, Does.Contain(
+                "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"));
+            Assert.That(source, Does.Contain("_AddPrecomputedVelocity"));
+        }
+
+        [Test]
         public void Evaluator_RequiresRenderedEvidenceAndFiniteMeasurements()
         {
             var missing = new RenderingRegressionEvaluationInput
