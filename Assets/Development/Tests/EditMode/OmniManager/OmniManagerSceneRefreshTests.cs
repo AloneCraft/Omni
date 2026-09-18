@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Omni.Converter;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -18,6 +20,8 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Omni/Verification/Functions/Shaders/Modules/01_BakedLit.unity";
         private const string TerrainBasemapScene =
             "Assets/Omni/Verification/Functions/Shaders/Modules/16_TerrainLitBasemapGen.unity";
+        private const string UnsupportedScene =
+            "Assets/Omni/Verification/Functions/Shaders/Modules/90_UnsupportedShaderConversion.unity";
 
         private SceneSetup[] m_PreviousSceneSetup;
         private OmniManagerWindow m_Window;
@@ -27,6 +31,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(BakedLitScene));
             Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(TerrainBasemapScene));
+            Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(UnsupportedScene));
             m_PreviousSceneSetup=EditorSceneManager.GetSceneManagerSetup();
         }
 
@@ -91,6 +96,103 @@ namespace Omni.Editor.Manager.Tests
             state.Cancel();
             Assert.That(state.IsPending,Is.False);
             Assert.That(state.TryTakeReady("scene-a",true,out _),Is.False);
+        }
+
+        [Test]
+        public void TerrainBasemapModule_HasFiveSupportedMaterialsAndCameraLessRoundTrips()
+        {
+            EditorSceneManager.OpenScene(TerrainBasemapScene,OpenSceneMode.Single);
+            RadialRenderingSwitch.RadialRenderingSwitchResult reset=
+                RadialRenderingSwitch.TrySwitch(
+                    RadialRenderingSwitch.RenderingMode.Standard);
+            Assert.That(reset.Succeeded,Is.True,reset.Reason);
+            Assert.That(Object.FindObjectsByType<Camera>(FindObjectsInactive.Include),Is.Empty);
+            var initial=OmniMaterialScanner.ScanUsedInActiveScene();
+            Assert.That(initial,Has.Count.EqualTo(5));
+            Assert.That(initial.Any(entry=>entry.ShaderName=="GUI/Text Shader"),Is.False);
+            Assert.That(initial.Any(entry=>
+                entry.RadialState==RadialVersionState.Unsupported||
+                entry.RadialState==RadialVersionState.MissingReference),Is.False);
+
+            MaterialEntry closureSource=initial.Single(entry=>
+                entry.SourceMaterial.name.EndsWith("_ClosureSource"));
+            MaterialEntry closureOmni=initial.Single(entry=>
+                entry.SourceMaterial.name.EndsWith("_ClosureOmni"));
+            MaterialEntry source=initial.Single(entry=>
+                entry.SourceMaterial.name.EndsWith("_Source"));
+            MaterialEntry omni=initial.Single(entry=>
+                entry.SourceMaterial.name.EndsWith("_Omni"));
+            Assert.That(OmniShaderCatalogResolver.TryResolve(
+                closureSource.SourceMaterial.shader,out Shader closureTarget,out _),Is.True);
+            Assert.That(closureTarget,Is.Not.SameAs(closureSource.SourceMaterial.shader));
+            Assert.That(closureOmni.SourceMaterial,Is.Not.Null);
+            Assert.That(OmniShaderCatalogResolver.TryResolve(
+                source.SourceMaterial.shader,out Shader basemapTarget,out _),Is.True);
+            Assert.That(basemapTarget,Is.Not.SameAs(source.SourceMaterial.shader));
+            Assert.That(omni.SourceMaterial,Is.Not.Null);
+
+            RadialRenderingSwitch.RadialRenderingSwitchResult radial=
+                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
+            Assert.That(radial.Succeeded,Is.True,radial.Reason);
+            Assert.That(radial.FinalState.IsFullyRadial,Is.True);
+            Assert.That(radial.FinalState.Materials.DiagnosticSlots,Is.Zero);
+            Assert.That(OmniMaterialScanner.ScanUsedInActiveScene().All(entry=>
+                entry.ShaderUsage==MaterialShaderUsageKind.UrpRadial||
+                entry.ShaderUsage==MaterialShaderUsageKind.CustomRadial),Is.True);
+
+            RadialRenderingSwitch.RadialRenderingSwitchResult standard=
+                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Standard);
+            Assert.That(standard.Succeeded,Is.True,standard.Reason);
+            Assert.That(standard.FinalState.IsFullyUnity,Is.True);
+            Assert.That(standard.FinalState.Materials.DiagnosticSlots,Is.Zero);
+        }
+
+        [Test]
+        public void UnsupportedModule_ShowsThreeDiagnosticsWithoutRollbackAndStandardRestores()
+        {
+            EditorSceneManager.OpenScene(UnsupportedScene,OpenSceneMode.Single);
+            RadialRenderingSwitch.TrySwitch(
+                RadialRenderingSwitch.RenderingMode.Standard);
+            LogAssert.Expect(LogType.Error,new Regex(
+                @"\[OmniShaderGen\].*UnsupportedUrpForward\.shader.*UniversalForward"));
+            LogAssert.Expect(LogType.Error,new Regex(
+                @"\[OmniShaderGen\].*UnsupportedUrpForward\.shader.*UniversalForward"));
+            LogAssert.Expect(LogType.Error,
+                "[RadialSwitch] 変換エラー・診断表示中: 3件。「標準レンダリング」で元に戻せます。");
+            RadialRenderingSwitch.RadialRenderingSwitchResult first=
+                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
+            Assert.That(first.Succeeded,Is.False);
+            Assert.That(first.Outcome,
+                Is.EqualTo(RadialRenderingSwitch.SwitchOutcome.CompletedWithConversionErrors));
+            Assert.That(first.ConversionErrorCount,Is.EqualTo(3));
+            Assert.That(first.DiagnosticsApplied,Is.EqualTo(3));
+            Assert.That(first.RollbackAttempted,Is.False);
+            Assert.That(first.RequiresStandardRestore,Is.True);
+            Assert.That(first.FinalState.Materials.DiagnosticSlots,Is.EqualTo(3));
+            var diagnosticEntries=OmniMaterialScanner.ScanUsedInActiveScene()
+                .Where(entry=>entry.ShaderUsage==MaterialShaderUsageKind.DiagnosticRadial)
+                .ToArray();
+            Assert.That(diagnosticEntries,Has.Length.EqualTo(3));
+            Assert.That(diagnosticEntries.All(entry=>
+                entry.ProblemDetail.Contains("変換エラー・診断表示中")&&
+                entry.RestoreDetail.Contains("標準レンダリング")),Is.True);
+
+            LogAssert.Expect(LogType.Error,
+                "[RadialSwitch] 変換エラー・診断表示中: 3件。「標準レンダリング」で元に戻せます。");
+            RadialRenderingSwitch.RadialRenderingSwitchResult repeated=
+                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
+            Assert.That(repeated.Outcome,
+                Is.EqualTo(RadialRenderingSwitch.SwitchOutcome.CompletedWithConversionErrors));
+            Assert.That(repeated.FinalState.Materials.DiagnosticSlots,Is.EqualTo(3));
+            Assert.That(OmniMaterialScanner.ScanUsedInActiveScene().Count(entry=>
+                entry.ShaderUsage==MaterialShaderUsageKind.DiagnosticRadial),Is.EqualTo(3));
+
+            RadialRenderingSwitch.RadialRenderingSwitchResult restored=
+                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Standard);
+            Assert.That(restored.Succeeded,Is.True,restored.Reason);
+            Assert.That(restored.FinalState.Materials.DiagnosticSlots,Is.Zero);
+            Assert.That(OmniMaterialScanner.ScanUsedInActiveScene().Any(entry=>
+                entry.ShaderUsage==MaterialShaderUsageKind.DiagnosticRadial),Is.False);
         }
 
         [UnityTest]

@@ -14,6 +14,22 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class OmniAssetGenerationContractTests
     {
+        [Serializable]
+        private sealed class ProductManifest
+        {
+            public ProductHlslEntry[] hlsl;
+        }
+
+        [Serializable]
+        private sealed class ProductHlslEntry
+        {
+            public string sourcePath;
+            public string outputPath;
+            public string inputHash;
+            public string outputHash;
+            public string classification;
+        }
+
         private const string PresentationClipScriptPath =
             "Assets/Omni/Demo/EarthToMoon/Scripts/EarthToMoonPresentationPlayableClip.cs";
         private const string TimelinePath =
@@ -42,8 +58,17 @@ namespace Omni.Editor.Manager.Tests
                 OmniGeneratedAssetPaths.ProductRadialRoot,
                 Is.EqualTo("Assets/Omni/Radial"));
             Assert.That(
-                OmniGeneratedAssetPaths.ProductStandardShaderRoot,
-                Is.EqualTo("Assets/Omni/Radial/StandardUrp"));
+                OmniGeneratedAssetPaths.ProductUniversalRenderPipelineRoot,
+                Is.EqualTo("Assets/Omni/Radial/Universal Render Pipeline"));
+            Assert.That(
+                OmniGeneratedAssetPaths.ProductHlslRoot,
+                Is.EqualTo("Assets/Omni/Radial/Hlsl"));
+            Assert.That(
+                OmniGeneratedAssetPaths.UserShaderRoot,
+                Is.EqualTo("Assets/Radial/User"));
+            Assert.That(
+                OmniGeneratedAssetPaths.UserHlslRoot,
+                Is.EqualTo("Assets/Radial/Hlsl"));
             Assert.That(
                 OmniGeneratedAssetPaths.ProductShaderCatalogPath,
                 Is.EqualTo("Assets/Omni/Radial/Resources/OmniShaderCatalog.asset"));
@@ -53,6 +78,33 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 OmniGeneratedAssetPaths.MaterialMappingPath,
                 Is.EqualTo("Assets/Radial/Mappings/MaterialShaderMappings.asset"));
+        }
+
+        [Test]
+        public void ProductManifest_TracksEveryModifiedHlslByLogicalSourcePath()
+        {
+            const string manifestPath =
+                "Assets/Omni/Radial/Universal Render Pipeline/StandardUrp.manifest.json";
+            ProductManifest manifest=JsonUtility.FromJson<ProductManifest>(
+                File.ReadAllText(Path.GetFullPath(manifestPath)));
+            Assert.That(manifest,Is.Not.Null);
+            Assert.That(manifest.hlsl,Is.Not.Null);
+            string[] outputs=Directory.GetFiles(
+                Path.GetFullPath(OmniGeneratedAssetPaths.ProductHlslRoot),
+                "*.hlsl",SearchOption.AllDirectories);
+            Assert.That(manifest.hlsl,Has.Length.EqualTo(outputs.Length));
+            foreach(ProductHlslEntry entry in manifest.hlsl)
+            {
+                Assert.That(entry.sourcePath,
+                    Does.StartWith("Packages/").Or.StartWith("Assets/"));
+                Assert.That(entry.outputPath,
+                    Does.StartWith(OmniGeneratedAssetPaths.ProductHlslRoot+"/"));
+                Assert.That(entry.outputPath,
+                    Does.Not.Contain("Assets/OmniUserData/Generated/Hlsl"));
+                Assert.That(entry.inputHash,Has.Length.EqualTo(64));
+                Assert.That(entry.outputHash,Has.Length.EqualTo(64));
+                Assert.That(entry.classification,Is.EqualTo("ModifiedDependency"));
+            }
         }
 
         /// <summary>
@@ -158,9 +210,14 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(verificationSource, Is.Not.Null, BakedLitVerificationMaterialPath);
             Assert.That(verificationSource.shader, Is.Not.Null, BakedLitVerificationMaterialPath);
 
-            string manifestFullPath = Path.GetFullPath(
-                OmniGeneratedAssetPaths.GuidManifestPath);
-            string originalManifest = File.ReadAllText(manifestFullPath);
+            string manifestPath =
+                "Temp/OmniTests/GuidManifest/StandardUrpMaterialPreparation.json";
+            string manifestFullPath = Path.GetFullPath(manifestPath);
+            if (File.Exists(manifestFullPath))
+            {
+                File.Delete(manifestFullPath);
+            }
+            OmniGuidManifest.SetManifestPathForTests(manifestPath);
             string generatedPath = null;
             try
             {
@@ -202,16 +259,21 @@ namespace Omni.Editor.Manager.Tests
                     AssetDatabase.DeleteAsset(generatedPath);
                 }
 
-                AssetDatabase.DeleteAsset(BakedLitPreparationTempPath);
-                OmniGuidManifest.RemoveEntriesForSourcePathPrefix(BakedLitPreparationTempPath);
-                OmniGuidManifest.SaveIfDirty();
-                File.WriteAllText(
-                    manifestFullPath,
-                    originalManifest,
-                    new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                AssetDatabase.ImportAsset(
-                    OmniGeneratedAssetPaths.GuidManifestPath,
-                    ImportAssetOptions.ForceUpdate);
+                try
+                {
+                    AssetDatabase.DeleteAsset(BakedLitPreparationTempPath);
+                    OmniGuidManifest.RemoveEntriesForSourcePathPrefix(
+                        BakedLitPreparationTempPath);
+                    OmniGuidManifest.SaveIfDirty();
+                }
+                finally
+                {
+                    OmniGuidManifest.SetManifestPathForTests(null);
+                    if (File.Exists(manifestFullPath))
+                    {
+                        File.Delete(manifestFullPath);
+                    }
+                }
             }
         }
 

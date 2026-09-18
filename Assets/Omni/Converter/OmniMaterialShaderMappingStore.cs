@@ -37,13 +37,41 @@ namespace Omni.Converter{
             public List<PassState> AppliedPasses=new List<PassState>();
         }
 
+        [Serializable]
+        public sealed class BuiltInReplacement{
+            public string TransactionId;
+            public Material OriginalMaterial;
+            public Material ManagedMaterial;
+            public Shader OriginalShader;
+            public Shader OmniShader;
+            public string SourceIdentity;
+        }
+
+        [Serializable]
+        public sealed class DiagnosticReplacement{
+            public string TransactionId;
+            public Material OriginalMaterial;
+            public Material ManagedMaterial;
+            public Shader OriginalShader;
+            public Shader DiagnosticShader;
+            public string SourceIdentity;
+            public string FailureReason;
+        }
+
         [SerializeField]private bool m_TransactionInProgress;
         [SerializeField]private string m_TransactionId;
         [SerializeField]private List<Entry> m_Entries=new List<Entry>();
+        [SerializeField]private List<BuiltInReplacement> m_BuiltInReplacements=
+            new List<BuiltInReplacement>();
+        [SerializeField]private List<DiagnosticReplacement> m_DiagnosticReplacements=
+            new List<DiagnosticReplacement>();
 
         public bool TransactionInProgress=>this.m_TransactionInProgress;
         public string TransactionId=>this.m_TransactionId;
         public IReadOnlyList<Entry> Entries=>this.m_Entries;
+        public IReadOnlyList<BuiltInReplacement> BuiltInReplacements=>this.m_BuiltInReplacements;
+        public IReadOnlyList<DiagnosticReplacement> DiagnosticReplacements=>
+            this.m_DiagnosticReplacements;
 
         public Entry Find(Material material){
             for(int index=0;index<this.m_Entries.Count;index++){
@@ -61,6 +89,59 @@ namespace Omni.Converter{
 
         public void Remove(Entry entry){
             this.m_Entries.Remove(entry);
+        }
+
+        public BuiltInReplacement FindBuiltIn(Material original,Shader omniShader){
+            for(int index=0;index<this.m_BuiltInReplacements.Count;index++){
+                BuiltInReplacement entry=this.m_BuiltInReplacements[index];
+                if(entry.OriginalMaterial==original&&entry.OmniShader==omniShader){
+                    return entry;
+                }
+            }
+            return null;
+        }
+
+        public BuiltInReplacement FindManagedBuiltIn(Material managed){
+            for(int index=0;index<this.m_BuiltInReplacements.Count;index++){
+                if(this.m_BuiltInReplacements[index].ManagedMaterial==managed){
+                    return this.m_BuiltInReplacements[index];
+                }
+            }
+            return null;
+        }
+
+        public void Add(BuiltInReplacement entry){
+            this.m_BuiltInReplacements.Add(entry);
+        }
+
+        public void Remove(BuiltInReplacement entry){
+            this.m_BuiltInReplacements.Remove(entry);
+        }
+
+        public DiagnosticReplacement FindDiagnostic(Material original){
+            for(int index=0;index<this.m_DiagnosticReplacements.Count;index++){
+                if(this.m_DiagnosticReplacements[index].OriginalMaterial==original){
+                    return this.m_DiagnosticReplacements[index];
+                }
+            }
+            return null;
+        }
+
+        public DiagnosticReplacement FindManagedDiagnostic(Material managed){
+            for(int index=0;index<this.m_DiagnosticReplacements.Count;index++){
+                if(this.m_DiagnosticReplacements[index].ManagedMaterial==managed){
+                    return this.m_DiagnosticReplacements[index];
+                }
+            }
+            return null;
+        }
+
+        public void Add(DiagnosticReplacement entry){
+            this.m_DiagnosticReplacements.Add(entry);
+        }
+
+        public void Remove(DiagnosticReplacement entry){
+            this.m_DiagnosticReplacements.Remove(entry);
         }
 
         public void BeginTransaction(string id){

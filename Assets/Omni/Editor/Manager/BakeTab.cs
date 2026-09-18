@@ -11,19 +11,30 @@ namespace Omni.Editor.Manager
     /// </summary>
     public sealed class BakeTab : IOmniManagerTab
     {
-        public string DisplayName => OmniL10n.Tr("Bake");
+        public string DisplayName => OmniL10n.Tr("Bake Optimization");
 
         private EditorWindow m_HostWindow;
         private Vector2 m_LogScrollPos;
         private string m_Log = "";
+        private Scene m_StatusScene;
+        private RadialBakeBinding m_StatusBinding;
 
-        public void OnEnable() { }
+        public void OnEnable() => Refresh();
         public void OnDisable() { }
         public void SetHostWindow(EditorWindow window) => m_HostWindow = window;
-        public void Refresh() => m_HostWindow?.Repaint();
+        public void Refresh()
+        {
+            m_StatusScene=SceneManager.GetActiveScene();
+            m_StatusBinding=m_StatusScene.IsValid()?FindBinding(m_StatusScene):null;
+            m_HostWindow?.Repaint();
+        }
 
         public void OnGUI()
         {
+            EditorGUILayout.HelpBox(
+                OmniL10n.Tr(
+                    "Bake is an optional performance optimization. Standard/Logarithmic rendering works without it; a bake failure does not undo a successful rendering switch."),
+                MessageType.Info);
             DrawToolbar();
             EditorGUILayout.Space();
             DrawActiveSceneStatus();
@@ -77,8 +88,8 @@ namespace Omni.Editor.Manager
         {
             EditorGUILayout.LabelField(OmniL10n.Tr("Active Scene"), EditorStyles.boldLabel);
 
-            Scene scene = SceneManager.GetActiveScene();
-            RadialBakeBinding binding = FindBinding(scene);
+            Scene scene=m_StatusScene;
+            RadialBakeBinding binding=m_StatusBinding;
 
             if (binding == null || binding.Data == null)
             {

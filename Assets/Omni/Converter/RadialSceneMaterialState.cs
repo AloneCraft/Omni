@@ -33,6 +33,12 @@ namespace Omni.Converter
         /// <summary>生成物を持つ元マテリアルを指しているスロット数（＝適用できる）。</summary>
         public int ApplicableSlots;
 
+        /// <summary>変換不能を可視化する管理診断Materialを参照しているスロット数。</summary>
+        public int DiagnosticSlots;
+
+        /// <summary>Radial未適用の永続Materialで、現在は標準描画として残るスロット数。</summary>
+        public int StandardSlots;
+
         /// <summary>解決できなかったスロットの説明。</summary>
         public List<string> Unresolved;
 
@@ -184,6 +190,8 @@ namespace Omni.Converter
             var builder = new StringBuilder();
             builder.Append("Applied=").Append(state.AppliedSlots)
                 .Append(", Applicable=").Append(state.ApplicableSlots)
+                .Append(", Diagnostic=").Append(state.DiagnosticSlots)
+                .Append(", Standard=").Append(state.StandardSlots)
                 .Append(", Unwarped=").Append(state.UnwarpedSlots)
                 .Append(", Revertible=").Append(state.RevertibleSlots)
                 .Append(", ManagedVfxRuntime=").Append(state.ManagedVfxRuntimeSlots)
@@ -228,7 +236,26 @@ namespace Omni.Converter
                 return;
             }
 
+            if(OmniMaterialShaderSwitchService.TryGetDiagnosticReplacement(
+                    mat,out _,out Shader originalShader,out string failureReason))
+            {
+                state.DiagnosticSlots++;
+                state.RevertibleSlots++;
+                state.Unresolved.Add(
+                    $"{label}: 変換エラー・診断表示中; 元Shader="+
+                    $"{(originalShader!=null?originalShader.name:"<missing>")}; "+
+                    failureReason);
+                return;
+            }
+
             if(OmniMaterialShaderSwitchService.IsApplied(mat))
+            {
+                state.AppliedSlots++;
+                state.RevertibleSlots++;
+                return;
+            }
+
+            if(OmniShaderCatalogResolver.IsBundledOmniShader(mat.shader))
             {
                 state.AppliedSlots++;
                 state.RevertibleSlots++;
@@ -256,6 +283,14 @@ namespace Omni.Converter
                 return;
             }
 
+            if(RadialSourceResolver.IsRadialInjected(mat))
+            {
+                // 対数契約を直接実装した独自Shaderです。描画成立と標準へ戻せるかは
+                // 別の契約なので、ここでは適用済みだけを数えます。
+                state.AppliedSlots++;
+                return;
+            }
+
             // 生成物を持っているなら適用できる。
             if(OmniShaderCatalogResolver.TryResolve(mat.shader,out _,out _))
             {
@@ -268,7 +303,9 @@ namespace Omni.Converter
                 AssetDatabase.LoadAssetAtPath<Material>(omniPath) != null)
             {
                 state.ApplicableSlots++;
+                return;
             }
+            state.StandardSlots++;
         }
 
         // ── 復元 ────────────────────────────────────────────────────
@@ -338,6 +375,9 @@ namespace Omni.Converter
                         return result;
                     }
 
+                    if(OmniMaterialShaderSwitchService.TryGetDiagnosticReplacement(
+                            mats[i],out _,out _,out _))
+                        continue;
                     if (!RadialSourceResolver.IsGeneratedPath(path)) continue;
 
                     Material source =
@@ -363,6 +403,9 @@ namespace Omni.Converter
                 if (mat == null) continue;
 
                 string path = AssetDatabase.GetAssetPath(mat);
+                if(OmniMaterialShaderSwitchService.TryGetDiagnosticReplacement(
+                        mat,out _,out _,out _))
+                    continue;
                 if (string.IsNullOrEmpty(path) || !RadialSourceResolver.IsGeneratedPath(path))
                     continue;
 
@@ -383,6 +426,9 @@ namespace Omni.Converter
                 if (mat == null) continue;
 
                 string path = AssetDatabase.GetAssetPath(mat);
+                if(OmniMaterialShaderSwitchService.TryGetDiagnosticReplacement(
+                        mat,out _,out _,out _))
+                    continue;
                 if (string.IsNullOrEmpty(path) || !RadialSourceResolver.IsGeneratedPath(path))
                     continue;
 

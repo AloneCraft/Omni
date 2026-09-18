@@ -12,7 +12,7 @@
 ## 描画と照明
 
 - Legacy Renderer、BRG、Terrain、VFX、Scene View、Game View、Player は、それぞれの責務を保ったまま同じ Logical／Radial 空間規約へ接続する。
-- 対応する URP Renderer は `Forward` と `Forward+` に限定する。`Deferred`、`Deferred+`、2D Renderer、独自 Renderer は対応済みとして扱わず、Radial Camera を含む Player build では生成前に Fail Closed とする。
+- 製品対応済みの URP Renderer は `Forward` と `Forward+` に限定する。`Deferred`、`Deferred+`、独自 Renderer は対応済みとして扱わず、Radial Camera を含む Player build では生成前に Fail Closed とする。2D RendererはURP 17.6限定アダプターと製品資産を持つが、Light／Shadow／Normals／Mask／Culling／Mono・IL2CPPの専用受入が揃うまでは同様にFail Closedとし、内部Shader接続だけで対応済みと認定しない。
 - Physical Lighting Data を正しく注入できない Lit 経路は Fail Closed とする。根拠のない照明結果を表示してはならない。
 - URP の共有 Camera MotionVectors Shader には Omni 対応 Shader を設定し、Camera packet の有無で Standard と Radial を分岐する。Camera ごとに共有 Shader 参照を書き換えない。XR 用 Camera MotionVectors は別リソースであり、現時点の対応範囲へ含めない。
 - 標準 Mesh（Lit／SimpleLit／BakedLit／Unlit）、標準 Particle、SpeedTree 7／8、Terrain surface、Spatial Mapping は、それぞれ専用 rewrite または sidecar の深度・物理照明契約を通す。手書き inline URP Lit を頂点ワープだけで成功扱いにしない。

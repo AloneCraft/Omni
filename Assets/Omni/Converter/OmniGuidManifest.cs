@@ -26,7 +26,12 @@ namespace Omni.Converter
     /// </summary>
     public static class OmniGuidManifest
     {
-        private const string ManifestPath = OmniGeneratedAssetPaths.GuidManifestPath;
+        private const string DefaultManifestPath = OmniGeneratedAssetPaths.GuidManifestPath;
+        private static string s_ManifestPathOverrideForTests;
+        private static string ManifestPath =>
+            string.IsNullOrEmpty(s_ManifestPathOverrideForTests)
+                ? DefaultManifestPath
+                : s_ManifestPathOverrideForTests;
 
         /// <summary>
         /// 現在のスキーマ版。旧ファイルには <c>version</c> が無く 0 として読まれます。
@@ -64,6 +69,13 @@ namespace Omni.Converter
         /// <summary>生成物パス → エントリ。</summary>
         private static Dictionary<string, Entry> s_Lookup;
         private static bool s_Dirty;
+
+        internal static void SetManifestPathForTests(string path)
+        {
+            s_ManifestPathOverrideForTests = path;
+            s_Lookup = null;
+            s_Dirty = false;
+        }
 
         private static void EnsureLoaded()
         {
@@ -535,7 +547,10 @@ namespace Omni.Converter
             File.WriteAllText(fullPath, json);
             s_Dirty = false;
 
-            AssetDatabase.ImportAsset(ManifestPath, ImportAssetOptions.ForceUpdate);
+            if (ManifestPath.StartsWith("Assets/", StringComparison.Ordinal))
+            {
+                AssetDatabase.ImportAsset(ManifestPath, ImportAssetOptions.ForceUpdate);
+            }
         }
     }
 }

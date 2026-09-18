@@ -137,7 +137,7 @@ namespace Omni.Editor.Manager
                         new[] { path },out string validationReport))
             {
                 kind=DiagnosticKind.ManualConversionPossible;
-                report="自動変換の事前条件を満たします。明示生成後に描画検証が必要です。\n"+
+                report="自動変換の事前条件を満たします。対数レンダリングへの切替時に生成し、描画契約を再検証します。\n"+
                     validationReport;
             }
             else

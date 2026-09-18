@@ -46,6 +46,7 @@ param(
             'generate-radial-shaders',
             'manufacture-standard-urp-shaders',
             'build-standard-urp-verification',
+            'capture-unsupported-shader-verification',
             'export-omni-package',
             'generate-stale-radial-shaders',
             'generate-radial-lit-sidecar',

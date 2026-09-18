@@ -362,6 +362,9 @@ namespace Omni.Editor.Manager
             {
                 MaterialShaderUsageKind.UrpStandard=>OmniL10n.Tr("URP / Standard"),
                 MaterialShaderUsageKind.UrpRadial=>OmniL10n.Tr("URP / Logarithmic"),
+                MaterialShaderUsageKind.BuiltInStandard=>OmniL10n.Tr("Unity built-in / Standard"),
+                MaterialShaderUsageKind.DiagnosticRadial=>
+                    OmniL10n.Tr("Conversion error / Diagnostic display"),
                 MaterialShaderUsageKind.CustomStandard=>OmniL10n.Tr("Custom / Standard"),
                 MaterialShaderUsageKind.CustomRadial=>OmniL10n.Tr("Custom / Logarithmic"),
                 _=>OmniL10n.Tr("Missing reference"),
@@ -383,6 +386,8 @@ namespace Omni.Editor.Manager
                 RadialVersionState.Generating=>OmniL10n.Tr("Generating..."),
                 RadialVersionState.GenerationFailed=>OmniL10n.Tr("Generation failed"),
                 RadialVersionState.Unsupported=>OmniL10n.Tr("Conversion unsupported"),
+                RadialVersionState.ConversionError=>
+                    OmniL10n.Tr("Conversion error / Diagnostic display active"),
                 RadialVersionState.ManualConflict=>OmniL10n.Tr("Manual edits / Review required"),
                 RadialVersionState.MissingReference=>OmniL10n.Tr("Missing reference"),
                 _=>"?",

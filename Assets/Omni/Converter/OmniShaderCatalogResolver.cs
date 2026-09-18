@@ -43,6 +43,37 @@ namespace Omni.Converter{
             return true;
         }
 
+
+        /// <summary>同梱対数Shaderの実参照から対応する標準Shaderを返します。</summary>
+        public static bool TryResolveSource(Shader omniShader,out Shader sourceShader,out string reason){
+            sourceShader=null;
+            reason=string.Empty;
+            OmniShaderCatalog catalog=Catalog;
+            if(catalog==null){
+                reason="Omni Shader catalog is missing from the product package.";
+                return false;
+            }
+
+            if(!catalog.TryResolveOmni(omniShader,out OmniShaderCatalog.Entry entry)){
+                reason="The Shader is not registered as a shipped Omni Shader: "+
+                    (omniShader!=null?omniShader.name:"<null>");
+                return false;
+            }
+
+            if(entry.SourceShader==null||!entry.SourceShader.isSupported){
+                reason="The registered source Shader is missing or unsupported: "+entry.SourcePath;
+                return false;
+            }
+
+            sourceShader=entry.SourceShader;
+            return true;
+        }
+
+        /// <summary>指定Shaderが同梱対数Shaderならtrueを返します。</summary>
+        public static bool IsBundledOmniShader(Shader shader){
+            return Catalog!=null&&Catalog.TryResolveOmni(shader,out _);
+        }
+
         internal static void ResetForTests(){
             s_Catalog=null;
         }

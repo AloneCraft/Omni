@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Omni.Converter;
 using Omni.Verification;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -23,9 +24,21 @@ namespace Omni.Editor.Manager
             "Assets/Omni/Verification/Functions/Shaders/StandardUrpShaders.unity";
         public const string ModuleSceneRoot=
             "Assets/Omni/Verification/Functions/Shaders/Modules";
+        public const string UnsupportedModuleScenePath=
+            ModuleSceneRoot+"/90_UnsupportedShaderConversion.unity";
         private const string MaterialRoot=
             "Assets/Omni/Verification/Functions/Shaders/Materials";
+        private const string TmpFontPath=
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
+        private const string TmpUrpLitMaterialPath=
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string EvidenceRoot="TestResults/ShaderVerification";
+        private const string HubGenerationStamp=
+            "__OmniStandardUrpVerificationHub_v2";
+        private const string ModuleGenerationStamp=
+            "__OmniStandardUrpVerificationModule_v2";
+        private const string UnsupportedGenerationStamp=
+            "__OmniUnsupportedShaderVerification_v3";
 
         [Serializable]
         private sealed class CaptureReport
@@ -57,18 +70,42 @@ namespace Omni.Editor.Manager
             public string imageSha256;
         }
 
+        [Serializable]
+        private sealed class UnsupportedCaptureReport
+        {
+            public string unityVersion;
+            public string scenePath;
+            public string outcome;
+            public int conversionErrors;
+            public int diagnosticSlots;
+            public int yellowPixels;
+            public int blackPixels;
+            public int redPixels;
+            public int errorMagentaPixels;
+            public string imageSha256;
+            public string captureCamera;
+            public bool standardRestoreSucceeded;
+        }
+
         private readonly struct ImageMetrics
         {
-            public ImageMetrics(int nonBackgroundPixels,int errorMagentaPixels,string imageSha256)
+            public ImageMetrics(int nonBackgroundPixels,int errorMagentaPixels,string imageSha256,
+                int yellowPixels=0,int blackPixels=0,int redPixels=0)
             {
                 NonBackgroundPixels=nonBackgroundPixels;
                 ErrorMagentaPixels=errorMagentaPixels;
                 ImageSha256=imageSha256;
+                YellowPixels=yellowPixels;
+                BlackPixels=blackPixels;
+                RedPixels=redPixels;
             }
 
             public int NonBackgroundPixels { get; }
             public int ErrorMagentaPixels { get; }
             public string ImageSha256 { get; }
+            public int YellowPixels { get; }
+            public int BlackPixels { get; }
+            public int RedPixels { get; }
         }
 
         private static readonly (string Source,string Destination)[] s_VerificationMoves=
@@ -93,30 +130,24 @@ namespace Omni.Editor.Manager
             Debug.Log(Build());
         }
 
-        /// <summary>既存検証Sceneを再分類し、17組の比較fixtureを決定的に再構築します。</summary>
+        /// <summary>既存17組と2D 5組の比較fixtureを決定的に再構築します。</summary>
         public static string Build()
         {
             MigrateExistingVerificationAssets();
             SetProductBuildScene();
             OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
                 OmniGeneratedAssetPaths.ProductShaderCatalogPath);
-            if(catalog==null||catalog.Entries.Count!=17)
+            if(catalog==null||catalog.Entries.Count!=22)
             {
                 throw new InvalidOperationException(
-                    "Verified OmniShaderCatalog with 17 entries is required before building the verification scene.");
+                    "Verified OmniShaderCatalog with 22 entries is required before building the verification scene.");
             }
 
             EnsureFolder(Path.GetDirectoryName(ScenePath)?.Replace('\\','/'));
             EnsureFolder(MaterialRoot);
-            Scene scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
-            scene.name="StandardUrpShaders";
-            new GameObject("Standard URP Shader Verification Hub");
             IReadOnlyList<OmniShaderCatalog.Entry> entries=catalog.Entries;
-            CreateLightingAndCamera(entries.Count);
-            if(!EditorSceneManager.SaveScene(scene,ScenePath,false))
-            {
-                throw new IOException("Could not save shader verification hub scene: "+ScenePath);
-            }
+            DeleteUnexpectedGeneratedMaterials(entries);
+            Scene scene=OpenOrCreateHub(entries.Count);
 
             EnsureFolder(ModuleSceneRoot);
             var expectedModulePaths=new HashSet<string>(StringComparer.Ordinal);
@@ -127,27 +158,143 @@ namespace Omni.Editor.Manager
                 string modulePath=GetModuleScenePath(entries[index],index);
                 expectedModulePaths.Add(modulePath);
                 modulePaths.Add(modulePath);
+                string rootName=
+                    $"{index+1:00} {Path.GetFileNameWithoutExtension(entries[index].SourcePath)} Module";
+                if(TryOpenCurrentModule(
+                       modulePath,rootName,entries[index],index,out _,out GameObject currentRoot))
+                {
+                    moduleRoots.Add(currentRoot);
+                    continue;
+                }
+
                 Scene module=EditorSceneManager.NewScene(
                     NewSceneSetup.EmptyScene,NewSceneMode.Additive);
                 module.name=Path.GetFileNameWithoutExtension(modulePath);
-                var fixtureRoot=new GameObject(
-                    $"{index+1:00} {Path.GetFileNameWithoutExtension(entries[index].SourcePath)} Module");
+                var fixtureRoot=new GameObject(rootName);
                 moduleRoots.Add(fixtureRoot);
                 SceneManager.MoveGameObjectToScene(fixtureRoot,module);
                 CreatePair(fixtureRoot.transform,entries[index],index);
+                CreateGenerationStamp(fixtureRoot.transform,ModuleGenerationStamp);
                 if(!EditorSceneManager.SaveScene(module,modulePath,false))
                 {
                     throw new IOException("Could not save shader verification module: "+modulePath);
                 }
             }
-            DeleteUnexpectedModuleScenes(expectedModulePaths);
+            expectedModulePaths.Add(UnsupportedModuleScenePath);
             SceneManager.SetActiveScene(scene);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             CaptureReport capture=Capture(entries,moduleRoots,modulePaths);
+            if(!IsUnsupportedModuleCurrent())
+                CreateUnsupportedShaderModule();
+            AssetDatabase.DeleteAsset(
+                MaterialRoot+"/Unsupported/UnsupportedUrp2D.mat");
+            AssetDatabase.DeleteAsset(
+                MaterialRoot+"/Unsupported/UnsupportedSprite.asset");
+            SceneManager.SetActiveScene(scene);
+            DeleteUnexpectedModuleScenes(expectedModulePaths);
             return $"Standard URP verification hub built: modules={entries.Count}, "+
                 $"nonBackgroundPixels={capture.nonBackgroundPixels}, "+
                 $"errorMagentaPixels={capture.errorMagentaPixels}, path={ScenePath}";
+        }
+
+        public static string CaptureUnsupportedModule()
+        {
+            SceneSetup[] previousSetup=EditorSceneManager.GetSceneManagerSetup();
+            bool standardRestored=false;
+            try
+            {
+                EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
+                EditorSceneManager.OpenScene(UnsupportedModuleScenePath,OpenSceneMode.Additive);
+                GameObject root=GameObject.Find("90 Unsupported Shader Conversion Module");
+                Camera camera=UnityEngine.Object.FindFirstObjectByType<Camera>();
+                if(root==null||camera==null)
+                    throw new InvalidOperationException("Unsupported module root or Hub camera is missing.");
+                // RadialCamera追加時に現在のCamera poseをLogical正本へ取り込むため、先に配置します。
+                Vector3 focus=new Vector3(0f,1.1f,0f);
+                camera.transform.position=focus+new Vector3(0f,4.5f,-10f);
+                camera.transform.rotation=Quaternion.LookRotation(
+                    focus-camera.transform.position,Vector3.up);
+                camera.fieldOfView=60f;
+                RadialRenderingSwitch.RadialRenderingSwitchResult radial=
+                    RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
+                if(radial.Outcome!=RadialRenderingSwitch.SwitchOutcome.CompletedWithConversionErrors||
+                    radial.ConversionErrorCount!=3||radial.FinalState.Materials.DiagnosticSlots!=3)
+                    throw new InvalidOperationException(
+                        "Unsupported module did not produce exactly three conversion diagnostics: "+
+                        radial.Reason);
+                Renderer[] fixtures=root.GetComponentsInChildren<Renderer>(true)
+                    .Where(renderer=>renderer.GetComponent<TextMeshPro>()==null).ToArray();
+                int diagnosticRenderers=fixtures.Count(renderer=>renderer.sharedMaterials.Any(
+                    material=>material!=null&&material.shader!=null&&
+                    material.shader.name==OmniMaterialShaderSwitchService.DiagnosticShaderName));
+                if(diagnosticRenderers!=3)
+                    throw new InvalidOperationException(
+                        $"Expected three diagnostic fixture renderers, observed {diagnosticRenderers}.");
+
+                Directory.CreateDirectory(Path.GetFullPath(EvidenceRoot+"/Unsupported"));
+                RadialGlobalRenderSystem.MarkDirty();
+                RadialGlobalRenderSystem.ApplyForCamera(camera);
+                camera.Render();
+                ImageMetrics metrics=RenderCapture(camera,960,540,
+                    EvidenceRoot+"/Unsupported/90_UnsupportedShaderConversion.png",1000,0);
+                if(metrics.YellowPixels==0||metrics.BlackPixels==0||metrics.RedPixels==0)
+                {
+                    string fixtureState=string.Join(" | ",fixtures.Select(renderer=>
+                        $"{renderer.name}: enabled={renderer.enabled}, forceOff={renderer.forceRenderingOff}, "+
+                        $"center={renderer.bounds.center}, viewport="+
+                        $"{camera.WorldToViewportPoint(renderer.bounds.center)}, "+
+                        $"shaderSupported={renderer.sharedMaterial?.shader?.isSupported}, "+
+                        $"passes={renderer.sharedMaterial?.passCount}, "+
+                        $"useRadial="+(renderer.sharedMaterial!=null&&
+                            renderer.sharedMaterial.HasProperty("_RadialGlobal_UseRadialTransform")
+                            ?renderer.sharedMaterial.GetFloat("_RadialGlobal_UseRadialTransform")
+                            :999f)));
+                    throw new InvalidOperationException(
+                        $"Diagnostic colors were not all visible: yellow={metrics.YellowPixels}, "+
+                        $"black={metrics.BlackPixels}, red={metrics.RedPixels}. {fixtureState}");
+                }
+
+                RadialRenderingSwitch.RadialRenderingSwitchResult standard=
+                    RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Standard);
+                standardRestored=standard.Succeeded&&
+                    standard.FinalState.Materials.DiagnosticSlots==0;
+                if(!standardRestored)
+                    throw new InvalidOperationException(
+                        "Unsupported module did not restore to Standard: "+standard.Reason);
+
+                var report=new UnsupportedCaptureReport
+                {
+                    unityVersion=Application.unityVersion,
+                    scenePath=UnsupportedModuleScenePath,
+                    outcome=radial.Outcome.ToString(),
+                    conversionErrors=radial.ConversionErrorCount,
+                    diagnosticSlots=radial.FinalState.Materials.DiagnosticSlots,
+                    yellowPixels=metrics.YellowPixels,
+                    blackPixels=metrics.BlackPixels,
+                    redPixels=metrics.RedPixels,
+                    errorMagentaPixels=metrics.ErrorMagentaPixels,
+                    imageSha256=metrics.ImageSha256,
+                    captureCamera="MainRadialCameraAfterLogarithmicApply",
+                    standardRestoreSucceeded=true,
+                };
+                File.WriteAllText(
+                    Path.GetFullPath(EvidenceRoot+"/Unsupported/90_UnsupportedShaderConversion.json"),
+                    JsonUtility.ToJson(report,true)+"\n",new UTF8Encoding(false));
+                return $"Unsupported Shader verification captured: diagnostics=3, "+
+                    $"yellow={metrics.YellowPixels}, black={metrics.BlackPixels}, "+
+                    $"red={metrics.RedPixels}, magenta={metrics.ErrorMagentaPixels}";
+            }
+            finally
+            {
+                if(!standardRestored&&RadialSceneMaterialState.Scan().DiagnosticSlots>0)
+                    RadialRenderingSwitch.TrySwitch(
+                        RadialRenderingSwitch.RenderingMode.Standard);
+                if(previousSetup!=null&&previousSetup.Any(item=>!string.IsNullOrEmpty(item.path)))
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+                else
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            }
         }
 
         private static void CreatePair(
@@ -214,7 +361,47 @@ namespace Omni.Editor.Manager
                     omniFixture.transform.localPosition,
                     sourceFixture.transform.localScale,0);
             }
-            CreateLabel(root.transform,sourceName+"\nSource                         Omni");
+            CreateLabel(root.transform,sourceName+"\nSource                         Omni",
+                $"{MaterialRoot}/Labels/{index+1:00}_Label.mat");
+        }
+
+        private static void DeleteUnexpectedGeneratedMaterials(
+            IReadOnlyList<OmniShaderCatalog.Entry> entries)
+        {
+            var expected=new HashSet<string>(StringComparer.Ordinal);
+            for(int index=0;index<entries.Count;index++)
+            {
+                string safeName=Sanitize(
+                    Path.GetFileNameWithoutExtension(entries[index].SourcePath));
+                string prefix=$"{MaterialRoot}/{index+1:00}_{safeName}";
+                expected.Add(prefix+"_Source.mat");
+                expected.Add(prefix+"_Omni.mat");
+                expected.Add($"{MaterialRoot}/Labels/{index+1:00}_Label.mat");
+                if(RequiresTerrainClosureFixture(entries[index].SourcePath))
+                {
+                    expected.Add(prefix+"_ClosureSource.mat");
+                    expected.Add(prefix+"_ClosureOmni.mat");
+                }
+            }
+            expected.Add($"{MaterialRoot}/Labels/90_Label.mat");
+            foreach(string guid in AssetDatabase.FindAssets(
+                        "t:Material",new[] { MaterialRoot }))
+            {
+                string path=AssetDatabase.GUIDToAssetPath(guid);
+                string file=Path.GetFileName(path);
+                bool numbered=file.Length>3&&char.IsDigit(file[0])&&
+                    char.IsDigit(file[1])&&file[2]=='_';
+                bool generatedSuffix=
+                    file.EndsWith("_Source.mat",StringComparison.Ordinal)||
+                    file.EndsWith("_Omni.mat",StringComparison.Ordinal)||
+                    file.EndsWith("_ClosureSource.mat",StringComparison.Ordinal)||
+                    file.EndsWith("_ClosureOmni.mat",StringComparison.Ordinal)||
+                    file.EndsWith("_Label.mat",StringComparison.Ordinal);
+                if(numbered&&generatedSuffix&&!expected.Contains(path))
+                {
+                    AssetDatabase.DeleteAsset(path);
+                }
+            }
         }
 
         private static GameObject CreateFixture(
@@ -392,19 +579,255 @@ namespace Omni.Editor.Manager
             return texture;
         }
 
-        private static void CreateLabel(Transform parent,string text)
+        private static void CreateLabel(Transform parent,string text,string materialPath)
         {
             var labelObject=new GameObject("Label");
             labelObject.transform.SetParent(parent,false);
             labelObject.transform.localPosition=new Vector3(0f,3.4f,0f);
             labelObject.transform.localRotation=Quaternion.Euler(90f,0f,0f);
-            TextMesh label=labelObject.AddComponent<TextMesh>();
+            TextMeshPro label=labelObject.AddComponent<TextMeshPro>();
+            TMP_FontAsset font=AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TmpFontPath);
+            Material labelMaterial=GetOrCreateTmpLabelMaterial(materialPath);
+            if(font==null||labelMaterial==null)
+            {
+                throw new InvalidOperationException(
+                    "TMP LiberationSans SDF and TMP_SDF-URP Lit are required for verification labels.");
+            }
+            label.font=font;
+            label.fontSharedMaterial=labelMaterial;
             label.text=text;
-            label.fontSize=48;
-            label.characterSize=0.08f;
-            label.anchor=TextAnchor.MiddleCenter;
-            label.alignment=TextAlignment.Center;
+            label.fontSize=4f;
+            label.alignment=TextAlignmentOptions.Center;
             label.color=Color.white;
+            label.rectTransform.sizeDelta=new Vector2(12f,3f);
+        }
+
+        private static Material GetOrCreateTmpLabelMaterial(string path)
+        {
+            EnsureFolder(Path.GetDirectoryName(path)?.Replace('\\','/'));
+            Material source=AssetDatabase.LoadAssetAtPath<Material>(TmpUrpLitMaterialPath);
+            if(source==null)
+                return null;
+            Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material==null)
+            {
+                material=new Material(source) { name=Path.GetFileNameWithoutExtension(path) };
+                AssetDatabase.CreateAsset(material,path);
+            }
+            else
+            {
+                material.shader=source.shader;
+                material.CopyPropertiesFromMaterial(source);
+            }
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static void CreateUnsupportedShaderModule()
+        {
+            Scene module=EditorSceneManager.NewScene(
+                NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+            module.name=Path.GetFileNameWithoutExtension(UnsupportedModuleScenePath);
+            var root=new GameObject("90 Unsupported Shader Conversion Module");
+            SceneManager.MoveGameObjectToScene(root,module);
+
+            CreateLegacyGuiText(root.transform);
+            CreateUnsupportedMesh(root.transform,"LegacyDiffuse",Vector3.zero,
+                "Legacy Shaders/Diffuse",new Color(0.2f,0.65f,1f,1f));
+            CreateUnsupportedMesh(root.transform,"UnsupportedUrpForward",
+                new Vector3(3.2f,0f,0f),
+                "Omni/Tests/Unsupported/UrpDeferredOnly",
+                new Color(1f,0.2f,0.1f,1f));
+            CreateLabel(root.transform,
+                "Expected conversion errors\nLegacy GUI/Text   Legacy Diffuse   URP Deferred-only",
+                $"{MaterialRoot}/Labels/90_Label.mat");
+            CreateGenerationStamp(root.transform,UnsupportedGenerationStamp);
+
+            if(!EditorSceneManager.SaveScene(module,UnsupportedModuleScenePath,false))
+                throw new IOException("Could not save unsupported shader module: "+
+                    UnsupportedModuleScenePath);
+        }
+
+        private static void CreateLegacyGuiText(Transform parent)
+        {
+            Material material=GetOrCreateUnsupportedMaterial(
+                $"{MaterialRoot}/Unsupported/LegacyGUIText.mat",
+                "GUI/Text Shader",Color.white);
+            var gameObject=new GameObject("LegacyGUIText");
+            gameObject.transform.SetParent(parent,false);
+            gameObject.transform.localPosition=new Vector3(-3.2f,1.1f,0f);
+            gameObject.transform.localRotation=Quaternion.Euler(90f,0f,0f);
+            TextMesh text=gameObject.AddComponent<TextMesh>();
+            text.text="Legacy GUI/Text";
+            text.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize=48;
+            text.characterSize=0.075f;
+            text.anchor=TextAnchor.MiddleCenter;
+            text.alignment=TextAlignment.Center;
+            gameObject.GetComponent<MeshRenderer>().sharedMaterial=material;
+        }
+
+        private static void CreateUnsupportedMesh(Transform parent,string name,
+            Vector3 position,string shaderName,Color color)
+        {
+            Material material=GetOrCreateUnsupportedMaterial(
+                $"{MaterialRoot}/Unsupported/{name}.mat",shaderName,color);
+            GameObject fixture=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            fixture.name=name;
+            fixture.transform.SetParent(parent,false);
+            fixture.transform.localPosition=position+new Vector3(0f,1.1f,0f);
+            fixture.transform.localScale=Vector3.one*1.4f;
+            fixture.GetComponent<Renderer>().sharedMaterial=material;
+        }
+
+        private static void CreateUnsupportedSprite(Transform parent)
+        {
+            const string spritePath=MaterialRoot+"/Unsupported/UnsupportedSprite.asset";
+            EnsureFolder(Path.GetDirectoryName(spritePath)?.Replace('\\','/'));
+            Texture2D texture=AssetDatabase.LoadAssetAtPath<Texture2D>(spritePath);
+            Sprite sprite=null;
+            if(texture==null)
+            {
+                texture=new Texture2D(4,4,TextureFormat.RGBA32,false,false);
+                texture.name="UnsupportedSpriteTexture";
+                var pixels=Enumerable.Repeat(Color.white,16).ToArray();
+                texture.SetPixels(pixels);
+                texture.Apply(false,false);
+                AssetDatabase.CreateAsset(texture,spritePath);
+                sprite=Sprite.Create(texture,new Rect(0f,0f,4f,4f),
+                    new Vector2(0.5f,0.5f),1f);
+                sprite.name="UnsupportedSprite";
+                AssetDatabase.AddObjectToAsset(sprite,texture);
+            }
+            if(sprite==null)
+                sprite=AssetDatabase.LoadAllAssetsAtPath(spritePath).OfType<Sprite>().FirstOrDefault();
+            Material material=GetOrCreateUnsupportedMaterial(
+                $"{MaterialRoot}/Unsupported/UnsupportedUrp2D.mat",
+                "Universal Render Pipeline/2D/Sprite-Unlit-Default",Color.white);
+            var gameObject=new GameObject("UnsupportedUrp2D");
+            gameObject.transform.SetParent(parent,false);
+            gameObject.transform.localPosition=new Vector3(3.2f,1.1f,0f);
+            gameObject.transform.localScale=Vector3.one*0.7f;
+            SpriteRenderer renderer=gameObject.AddComponent<SpriteRenderer>();
+            renderer.sprite=sprite;
+            renderer.sharedMaterial=material;
+        }
+
+        private static Material GetOrCreateUnsupportedMaterial(
+            string path,string shaderName,Color color)
+        {
+            EnsureFolder(Path.GetDirectoryName(path)?.Replace('\\','/'));
+            Shader shader=Shader.Find(shaderName);
+            if(shader==null)
+                throw new InvalidOperationException("Required unsupported fixture Shader is missing: "+shaderName);
+            Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material==null)
+            {
+                material=new Material(shader) { name=Path.GetFileNameWithoutExtension(path) };
+                AssetDatabase.CreateAsset(material,path);
+            }
+            else
+                material.shader=shader;
+            if(material.HasProperty("_BaseColor")) material.SetColor("_BaseColor",color);
+            if(material.HasProperty("_Color")) material.SetColor("_Color",color);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Scene OpenOrCreateHub(int entryCount)
+        {
+            if(SceneHasGenerationStamp(ScenePath,HubGenerationStamp))
+            {
+                Scene current=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
+                bool hasRoot=current.GetRootGameObjects().Any(root=>
+                    root.name=="Standard URP Shader Verification Hub");
+                bool hasCamera=current.GetRootGameObjects().Any(root=>
+                    root.GetComponentsInChildren<Camera>(true).Length>0);
+                if(hasRoot&&hasCamera)
+                    return current;
+            }
+
+            Scene scene=EditorSceneManager.NewScene(
+                NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            scene.name="StandardUrpShaders";
+            new GameObject("Standard URP Shader Verification Hub");
+            CreateGenerationStamp(null,HubGenerationStamp);
+            CreateLightingAndCamera(entryCount);
+            if(!EditorSceneManager.SaveScene(scene,ScenePath,false))
+                throw new IOException("Could not save shader verification hub scene: "+ScenePath);
+            return scene;
+        }
+
+        private static bool TryOpenCurrentModule(
+            string modulePath,string rootName,OmniShaderCatalog.Entry entry,int index,
+            out Scene module,out GameObject root)
+        {
+            module=default;
+            root=null;
+            if(!SceneHasGenerationStamp(modulePath,ModuleGenerationStamp))
+                return false;
+
+            module=EditorSceneManager.OpenScene(modulePath,OpenSceneMode.Additive);
+            root=module.GetRootGameObjects().FirstOrDefault(item=>item.name==rootName);
+            if(root!=null&&IsCurrentModuleStructure(root,entry,index))
+                return true;
+
+            EditorSceneManager.CloseScene(module,true);
+            module=default;
+            root=null;
+            return false;
+        }
+
+        private static bool IsCurrentModuleStructure(
+            GameObject root,OmniShaderCatalog.Entry entry,int index)
+        {
+            if(root.GetComponentsInChildren<TextMesh>(true).Length!=0)
+                return false;
+            TextMeshPro[] labels=root.GetComponentsInChildren<TextMeshPro>(true);
+            string labelPath=$"{MaterialRoot}/Labels/{index+1:00}_Label.mat";
+            if(labels.Length!=1||labels[0].fontSharedMaterial==null||
+               AssetDatabase.GetAssetPath(labels[0].fontSharedMaterial)!=labelPath)
+                return false;
+            Renderer[] renderers=root.GetComponentsInChildren<Renderer>(true);
+            return renderers.Any(renderer=>renderer.sharedMaterials.Any(material=>
+                       material!=null&&material.shader==entry.SourceShader))&&
+                   renderers.Any(renderer=>renderer.sharedMaterials.Any(material=>
+                       material!=null&&material.shader==entry.OmniShader));
+        }
+
+        private static bool IsUnsupportedModuleCurrent()
+        {
+            if(!SceneHasGenerationStamp(
+                   UnsupportedModuleScenePath,UnsupportedGenerationStamp))
+                return false;
+            Material label=AssetDatabase.LoadAssetAtPath<Material>(
+                $"{MaterialRoot}/Labels/90_Label.mat");
+            Material gui=AssetDatabase.LoadAssetAtPath<Material>(
+                $"{MaterialRoot}/Unsupported/LegacyGUIText.mat");
+            Material diffuse=AssetDatabase.LoadAssetAtPath<Material>(
+                $"{MaterialRoot}/Unsupported/LegacyDiffuse.mat");
+            Material unsupportedUrp=AssetDatabase.LoadAssetAtPath<Material>(
+                $"{MaterialRoot}/Unsupported/UnsupportedUrpForward.mat");
+            Material tmpSource=AssetDatabase.LoadAssetAtPath<Material>(TmpUrpLitMaterialPath);
+            return label!=null&&tmpSource!=null&&
+                    gui?.shader?.name=="GUI/Text Shader"&&
+                    diffuse?.shader?.name=="Legacy Shaders/Diffuse"&&
+                    unsupportedUrp?.shader?.name==
+                        "Omni/Tests/Unsupported/UrpDeferredOnly";
+        }
+
+        private static bool SceneHasGenerationStamp(string path,string stamp)
+        {
+            string fullPath=Path.GetFullPath(path);
+            return File.Exists(fullPath)&&File.ReadAllText(fullPath,Encoding.UTF8)
+                .Contains("m_Name: "+stamp,StringComparison.Ordinal);
+        }
+
+        private static void CreateGenerationStamp(Transform parent,string stamp)
+        {
+            var marker=new GameObject(stamp);
+            if(parent!=null)
+                marker.transform.SetParent(parent,false);
         }
 
         private static void CreateLightingAndCamera(int count)
@@ -456,8 +879,8 @@ namespace Omni.Editor.Manager
             Vector3 previousPosition=camera.transform.position;
             Quaternion previousRotation=camera.transform.rotation;
             bool[] activeStates=moduleRoots.Select(root=>root.activeSelf).ToArray();
-            TextMesh[] labels=moduleRoots
-                .SelectMany(root=>root.GetComponentsInChildren<TextMesh>(true))
+            TextMeshPro[] labels=moduleRoots
+                .SelectMany(root=>root.GetComponentsInChildren<TextMeshPro>(true))
                 .ToArray();
             bool[] labelStates=labels.Select(label=>label.gameObject.activeSelf).ToArray();
             var moduleReports=new ModuleCaptureReport[entries.Count];
@@ -477,7 +900,7 @@ namespace Omni.Editor.Manager
                     GameObject root=moduleRoots[index];
                     Renderer[] renderers=root.GetComponentsInChildren<Renderer>(true);
                     Renderer[] fixtureRenderers=renderers
-                        .Where(renderer=>renderer.GetComponent<TextMesh>()==null)
+                        .Where(renderer=>renderer.GetComponent<TextMeshPro>()==null)
                         .ToArray();
                     if(fixtureRenderers.Length==0)
                     {
@@ -513,7 +936,15 @@ namespace Omni.Editor.Manager
                     }
                     bool visualVerified=
                         metrics.NonBackgroundPixels>=200&&metrics.ErrorMagentaPixels<=20;
-                    string visualStatus=visualVerified
+                    bool maskWriterStructuralOnly=entries[index].SourcePath.EndsWith(
+                        "/Shaders/2D/Sprite-Mask.shader",
+                        StringComparison.OrdinalIgnoreCase)&&
+                        metrics.ErrorMagentaPixels==0&&
+                        entries[index].SourceShader.isSupported&&
+                        entries[index].OmniShader.isSupported;
+                    string visualStatus=maskWriterStructuralOnly
+                        ? "StructuralMaskWriterOnly; Renderer2D mask effect requires the dedicated 2D gate"
+                        : visualVerified
                         ? RequiresTerrainClosureFixture(entries[index].SourcePath)
                             ? "OwnerTerrainClosureRendered"
                             : "Rendered"
@@ -523,7 +954,7 @@ namespace Omni.Editor.Manager
                           $"geometry={SystemInfo.supportsGeometryShaders}, "+
                           $"sourceSupported={entries[index].SourceShader.isSupported}, "+
                           $"omniSupported={entries[index].OmniShader.isSupported}";
-                    if(!visualVerified)
+                    if(!visualVerified&&!maskWriterStructuralOnly)
                     {
                         visualFailures.Add(modulePaths[index]+": "+visualStatus);
                     }
@@ -617,6 +1048,9 @@ namespace Omni.Editor.Manager
                 Color32 background=camera.backgroundColor;
                 int nonBackground=0;
                 int errorMagenta=0;
+                int yellow=0;
+                int black=0;
+                int red=0;
                 for(int index=0;index<pixels.Length;index++)
                 {
                     Color32 pixel=pixels[index];
@@ -630,6 +1064,9 @@ namespace Omni.Editor.Manager
                     {
                         errorMagenta++;
                     }
+                    if(pixel.r>=180&&pixel.g>=110&&pixel.b<=80) yellow++;
+                    if(distance>15&&pixel.r<=35&&pixel.g<=35&&pixel.b<=35) black++;
+                    if(pixel.r>=180&&pixel.g<=70&&pixel.b<=70) red++;
                 }
                 if(nonBackground<minimumNonBackgroundPixels)
                 {
@@ -644,7 +1081,8 @@ namespace Omni.Editor.Manager
 
                 byte[] png=texture.EncodeToPNG();
                 File.WriteAllBytes(Path.GetFullPath(relativePath),png);
-                return new ImageMetrics(nonBackground,errorMagenta,ComputeHash(png));
+                return new ImageMetrics(
+                    nonBackground,errorMagenta,ComputeHash(png),yellow,black,red);
             }
             finally
             {

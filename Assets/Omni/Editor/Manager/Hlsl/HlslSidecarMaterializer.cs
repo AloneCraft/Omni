@@ -46,6 +46,14 @@ namespace Omni.Editor.Manager.Hlsl
         /// </summary>
         internal static MaterializeResult Materialize(string logicalPath, IShaderFileSystem fs)
         {
+            return Materialize(logicalPath, fs, RadialPipelineProfile.Universal);
+        }
+
+        internal static MaterializeResult Materialize(
+            string logicalPath,
+            IShaderFileSystem fs,
+            RadialPipelineProfile profile)
+        {
             string source = fs.ReadAllText(logicalPath);
             if (source == null)
             {
@@ -68,7 +76,7 @@ namespace Omni.Editor.Manager.Hlsl
                 string logical = kind == IncludeKind.Relative
                     ? resolved
                     : (inc.RawPath ?? string.Empty).Replace('\\', '/');
-                if (RadialPipelineProfile.Universal.PassFileForks.TryGetValue(
+                if (profile.PassFileForks.TryGetValue(
                         logical, out string sidecar))
                 {
                     replacement = sidecar;
@@ -97,7 +105,16 @@ namespace Omni.Editor.Manager.Hlsl
         internal static MaterializeResult MaterializeRadialLighting(
             string logicalPath, IShaderFileSystem fs)
         {
-            MaterializeResult materialized = Materialize(logicalPath, fs);
+            return MaterializeRadialLighting(
+                logicalPath, fs, RadialPipelineProfile.Universal);
+        }
+
+        internal static MaterializeResult MaterializeRadialLighting(
+            string logicalPath,
+            IShaderFileSystem fs,
+            RadialPipelineProfile profile)
+        {
+            MaterializeResult materialized = Materialize(logicalPath, fs, profile);
             if (materialized.Failed)
                 return materialized;
 
@@ -173,8 +190,24 @@ namespace Omni.Editor.Manager.Hlsl
         /// プレフィックスごと <c>Assets/Radial/Hlsl/</c> 配下へ鏡映するため、
         /// 異なる由来のファイル同士が衝突することもありません）。
         /// </summary>
+        internal static string DestinationPathForProduct(string logicalPath) =>
+            DestinationPathFor(
+                logicalPath,
+                Omni.Converter.OmniGeneratedAssetPaths.ProductHlslRoot);
+
+        internal static string DestinationPathForUser(string logicalPath) =>
+            DestinationPathFor(
+                logicalPath,
+                Omni.Converter.OmniGeneratedAssetPaths.UserHlslRoot);
+
         internal static string DestinationPathFor(string logicalPath) =>
-            Omni.Converter.OmniGeneratedAssetPaths.ProductStandardHlslRoot + "/" + logicalPath;
+            DestinationPathForProduct(logicalPath);
+
+        internal static string DestinationPathFor(string logicalPath, string ownerRoot)
+        {
+            string normalized = (logicalPath ?? string.Empty).Replace((char)92, '/').TrimStart('/');
+            return ownerRoot.TrimEnd('/') + "/" + normalized;
+        }
 
         private static string ApplyEdits(string source, List<(int Start, int End, string Text)> edits)
         {

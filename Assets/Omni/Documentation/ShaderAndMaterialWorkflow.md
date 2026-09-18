@@ -1,30 +1,89 @@
 # ShaderとMaterialの運用
 
+## 標準／対数の統合切替
+
+Omni Manager上部の「標準レンダリング／対数レンダリング」が通常の切替入口です。対数レンダリングを選ぶと、全ロード済みSceneを対象として次の処理を一続きで行います。
+
+1. Camera、Renderer、Terrain、Decal、VFXとMaterialを解析する
+2. 必要な独自Shader／VFXだけを生成する
+3. 生成物のコンパイルと対数描画契約を再検証する
+4. 全対象の準備完了後にRadialCameraを追加・有効化し、Materialへ対数Shaderを適用する
+5. Camera、Material、VFX、復元台帳を事後確認して完了状態を更新する
+6. 必要なSceneだけを最適化ベイクする
+
+切替対象には非アクティブオブジェクトを含みます。Preview Scene、Prefab Stage、Editor専用一時オブジェクトは含みません。対象Scene名と件数はManager上部とMaterialタブに表示されます。Materialアセットを書き換える方式のため、同じMaterialを共有する未ロードSceneやPrefabにもShader変更が及ぶ場合があります。Materialタブの詳細欄で、ロード済みSceneのオブジェクト／スロットとプロジェクト内の依存箇所を確認できます。
+
+対数を選択しただけでは成功扱いになりません。処理中は「処理中」、事後確認後にだけ「標準」「対数」「混在」の実測状態を表示します。Prefab Stage、復元台帳の競合、診断Shader欠落、Asset書込み失敗など、安全な復元を保証できない問題はHardBlockerとして適用前に停止します。一方、厳密な対数Shaderがない、同梱カタログ外、生成失敗、コンパイル失敗など、元Material参照を安全に保持できる変換不能はDiagnosticEligibleとして扱います。正常対象は対数化し、変換不能の使用スロットは専用診断Materialへ置換して、結果を成功ではない`CompletedWithConversionErrors`とします。この場合は自動ロールバックせず、上部には「変換エラー・診断表示中」と件数を表示し、標準／対数のどちらも選択完了にしません。
+
+CameraだけのSceneは、対象Cameraがすべて指定状態なら成功します。Cameraがなくても対象MaterialまたはVFXが一件以上あれば、その対象だけを切り替えます。Camera、Material、VFXがすべてない空Sceneだけは切替対象なしとして停止します。
+
 ## 標準URP Shader
 
-OmniはUnity `6000.6.0f1`、URP `17.6.0`で生成・コンパイル・描画確認した標準Shaderを`Assets/Omni/Radial/StandardUrp`へ同梱します。利用者環境では`OmniShaderCatalog`が元Shaderの実参照を対応するOmni Shaderへ解決します。Import、Editor起動、Play、通常Buildは標準Shader生成器を実行しません。
+OmniはUnity `6000.6.0f1`、URP `17.6.0`で製造した標準Shaderを`Assets/Omni/Radial/Universal Render Pipeline`へ、変更が必要な同梱HLSLを`Assets/Omni/Radial/Hlsl`へ収録します。利用者環境では`OmniShaderCatalog`が元Shaderと対数Shaderを実参照で双方向に解決します。同梱対数Shaderを独自Shader生成対象へ回すことはありません。Import、Editor起動、Play、通常Buildも製品Shader製造器を実行しません。
 
-対応対象はLit、Complex Lit、Simple Lit、Baked Lit、Unlit、Particle 3種、SpeedTree 7／7 Billboard／8、Terrain Lit閉包4種、Spatial Mapping 2種です。`RadialCameraMotionVectors.shader`も製品資産として収録検査されます。対応表にない標準URP Shaderは自動生成せず、事前解析で停止します。
+Materialカタログには、従来17系統にSprite／MeshのLit・UnlitとSprite Maskの5系統を加えた22件を登録します。Renderer2DのLight／Shadow用内部Shader 8件はMaterialカタログへ混ぜず、製造manifestと専用アダプターから参照します。`RadialCameraMotionVectors.shader`も製品資産として収録検査されます。対応表にない標準URP Shaderは似たShaderへ推測置換せず、対象Material、Shader、使用Scene、オブジェクト、スロットと理由を復元台帳へ記録して専用診断表示にします。
+
+Renderer2Dの内部資産が接続済みであることと、2D描画対応の受入完了は別状態です。Light2D、Shadow、Normals、SpriteMask、保守的Culling、Scene／Game View、Windows Mono／IL2CPP Playerの専用受入が揃うまでは、2D Rendererを使用するBuildをFail Closedにします。資産が存在するだけでは2D対応完了と表示しません。
 
 `StandardUrp.manifest.json`には元パッケージ、版、元GUIDとlocal ID、依存ハッシュ、出力ハッシュ、生成器版、検証Pass、ライセンスを記録します。生成本文には日時や開発機の絶対パスを入れません。
 
-## Materialの適用
+## Material一覧と状態
 
-ManagerでRadialレンダリングへ切り替えると、最初にロード済みSceneのRenderer、Terrain、Decal Projectorが参照するMaterialを変更せずに解析します。未対応、読取専用、Material Variant、競合が一件でもある場合は最初の`.mat`変更前に停止します。ダイアログで問題対象の明示除外を選んだ場合だけ、適用可能な集合を再解析して続行します。
+Materialタブは診断表示専用です。通常操作の「再スキャン」「生成」「不足を生成」「検証」「設定」「放射を適用」「元に戻す」は置かず、生成・適用・復元を上部の統合切替へ集約しています。Scene開閉、Hierarchy変更、Material／ShaderのAsset変更、Undo／Redo、Play終了後は、連続通知をまとめてGUI描画外で自動更新します。
 
-通常適用はMaterialを複製せず、同じ`.mat`とRendererスロット参照を維持したままShaderを切り替えます。復元台帳は`Assets/Radial/Mappings/MaterialShaderMappings.asset`へ保存します。Shader、TextureとScale／Offset、色、数値、Surface、Alpha Clip、Blend、Cull、ZWrite、Local Keyword、Pass、Instancing、GI、既定／明示Render Queueを維持します。
+「ロード済みSceneで使用中」は、非アクティブオブジェクトを含む全ロード済みSceneの和集合です。SingleでSceneを開くと新しいScene集合へ置換し、Additiveで開くと追加分を合算します。Scene切替中は直前の整合した一覧と「Scene変更を反映中…」を表示し、同じロード済みScene集合が2 Editor更新連続してからMaterial、Shader、Bake、上部の標準／対数状態を一括更新します。検索文字と表示フィルターは維持し、切替後の集合に存在しない選択行だけ解除します。コンパイル、Asset Database更新、Play Mode遷移中は確定走査を延期します。
 
-再適用は無変更です。復元時、Omniが変更した値は現在値が適用直後と同じ場合だけ元へ戻します。適用後に利用者が変更した共通プロパティと、元Shaderでも意味を保てるKeyword、Pass、Queue設定は保持します。元Shader消失、台帳競合、意味を保持できない状態では変更前に停止します。
+一覧は一つのMaterialアセットにつき一行です。同名でもパスが違うMaterialは別行です。主列は「Material」「使用中のShader」「対数版の状況」「使用数」で、行を選択するとアセットパス、元／対数Shader、生成元、復元可否、使用Scene・オブジェクト・スロットを表示します。
 
-Material Variantとモデル内蔵／Packages配下のMaterialは直接変更しません。外部化や親Material変更は別の明示操作として扱ってください。
+「対数版の状況」には、通常は次のいずれかを表示します。
+
+- 独自・標準: `未生成`、`生成済み・未使用`
+- 独自・対数: `使用中`
+- URP・標準: `同梱済み・未使用`
+- URP・対数: `使用中（同梱）`
+- Unity組み込み・標準: 完全一致対応がある場合だけ切替可能
+- 診断・対数: `変換エラー・診断表示中`
+
+`GUI/Text Shader`や`Legacy Shaders/Diffuse`は独自ShaderではなくUnity組み込みとして分類します。組み込み分類そのものは対応済みを意味せず、完全一致する対数Shaderがなければ変換不能です。更新・異常時には `更新が必要`、`使用中・更新が必要`、`生成中…`、`生成失敗`、`変換非対応`、`変換エラー・診断表示中`、`手編集あり・確認が必要`、`参照切れ` を表示します。「表示: すべて／準備が必要／問題あり」で絞り込めます。ここでの「使用中」はMaterialに対数Shaderが割り当てられている意味です。診断ShaderはRadial座標変換を実装していても対応済みには数えません。Cameraを含む描画全体の成立はManager上部の状態で確認します。
+
+「プロジェクト全体を表示」は一覧の閲覧範囲だけを広げます。統合切替の対象は全ロード済みSceneのままであり、未ロードSceneを開いたり書き換えたりはしません。
+
+## Materialの適用と復元
+
+書き込み可能な通常Materialは複製せず、同じ`.mat`とRendererスロット参照を維持したままShaderを切り替えます。復元台帳は`Assets/Radial/Mappings/MaterialShaderMappings.asset`へ保存します。Shader、TextureとScale／Offset、色、数値、Surface、Alpha Clip、Blend、Cull、ZWrite、Local Keyword、Pass、Instancing、GI、既定／明示Render Queueを維持します。
+
+再適用は無変更です。同じ未対応Materialが複数スロットで使われている場合は一つの管理診断Materialを再利用し、台帳だけに全使用箇所を記録します。標準へ戻すときは診断スロットを元Material参照へ戻してから、ロード済みSceneで対象になっている通常MaterialとCameraを復元します。未ロードSceneだけで使われる無関係な台帳項目は変更しません。同梱対数Shaderを使用中のMaterialは、カタログの逆対応で同じMaterialを標準Shaderへ戻します。
+
+復元時、Omniが変更した値は現在値が適用直後と同じ場合だけ元へ戻します。適用後に利用者が変更した共通プロパティと、元Shaderでも意味を保てるKeyword、Pass、Queue設定は保持します。元Shader消失、台帳競合、意味を保持できない状態では変更前に停止します。対数描画に対応していても標準Shaderへの対応が確定できない独自Shaderは、詳細に「標準へ復元不可」と理由を表示します。
+
+適用後の検証までを一つの変更単位として扱い、予期しない例外では今回変更したCamera、Material、診断参照、台帳を同じUndoグループで復元します。DiagnosticEligibleだけはユーザーへ使用箇所を可視化するため自動ロールバックせず、「標準レンダリング」で明示的に復元します。Domain Reload、Editor再起動、Scene再オープン後も台帳から診断状態を再検出します。安全に生成済みとなった未使用Shaderは再利用可能な資産として残る場合がありますが、Scene切替の成功とは区別します。
 
 ## 独自Shader、Shader Graph、VFX
 
-独自ShaderLab／HLSLは`Assets/Radial/Generated`へ生成します。事前解析だけでは生成せず、明示生成後にMaterial適用を再実行します。Forward、Depth、DepthNormals、ShadowCaster、MotionVectors、Picking、MetaとカスタムPassを個別に診断します。Shadow／Metaへ描画Cameraの変換を一律注入しません。
+独自Shader／Shader Graphは`Assets/Radial/User`へ、変換が必要な独自HLSLは元の論理パスを保って`Assets/Radial/Hlsl`へ生成します。未変更のPackage includeは複製せず元の`Packages/...`を参照します。手動の事前生成は不要で、対数レンダリングへの統合切替が必要な生成と再検証を行います。Forward、Depth、DepthNormals、ShadowCaster、MotionVectors、Picking、MetaとカスタムPassを個別に診断します。Shadow／Metaへ描画Cameraの変換を一律注入しません。
 
 Shader Graphは既存Injector、VFXは専用出力変換とmanifestを使用します。生成物を手編集した場合は出力ハッシュ不一致として上書きを停止します。VFXの互換処理にはUnity 6000.6／VFX Graph 17.6向けの既存Reflection境界が残っています。新しい内部API依存は追加していません。
 
+## Unity組み込みMaterialと自動対応の限界
+
+`Library/unity default resources`のMaterialをユーザーShader生成器へ渡しません。実Sceneの永続オブジェクトが使う組み込みMaterialについては、元Shaderから厳密な対数Shader対応を解決できる場合だけ管理Materialへ外部化できる対象です。厳密な対応がない場合は、Material名、Shader、使用オブジェクト、スロット、理由を示し、使用箇所を`Omni/Radial/Diagnostics/UnsupportedConversion`へ置換します。この診断Shaderは黄色／黒の斜線と赤いXを両面、不透明、Depth書込みありで描き、Unityの欠落Shaderを示すマゼンタとは区別します。Editor専用の一時描画は永続性とScene種別に基づいて対象外です。
+
+次は通常の自動切替範囲外です。
+
+- Material Variant
+- 読取専用Packageまたはモデル内蔵Material
+- 未対応Renderer
+- 変換不能Shaderまたは厳密な対応がない組み込みMaterial
+- 生成物の手編集競合
+- Shader／Material参照切れ
+- Play中の切替
+
+これらを単純除外したり、似たShaderへ置換したりして成功とは扱いません。復元可能な変換不能は診断表示へ進み、復元不能な項目はHardBlockerとして変更前に停止します。Build対象Sceneに診断スロットまたは未復元の診断台帳が残る場合は、元Shader名と理由を示してBuildをFail Closedにします。
+
+## ベイク最適化
+
+対数版URP Shaderは同梱済みであり、ベイクしなくても描画機能は成立します。ベイクは必要なキャッシュや生成物を事前準備する性能最適化です。統合切替の描画確認後に必要なSceneだけをベイクし、ベイクに失敗しても結果は「対数切替完了・最適化未完了」として報告します。描画切替そのものを失敗へ戻しません。
+
 ## 更新と削除
 
-Omni更新前に`Assets/Radial`をバージョン管理またはバックアップしてください。削除前はManagerでUnityレンダリングへ戻し、復元台帳が空であることを確認します。製品の`Radial/StandardUrp`を利用者環境で再生成する必要はありません。
-
+Omni更新前に`Assets/Radial`をバージョン管理またはバックアップしてください。削除前はManager上部で標準レンダリングへ戻し、対象Materialが標準Shaderへ復元されたことを確認します。製品の`Radial/Universal Render Pipeline`と`Radial/Hlsl`を利用者環境で再製造する必要はありません。

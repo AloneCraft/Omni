@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
+using Omni.Converter;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -40,6 +42,57 @@ namespace Omni.Editor.Build
             }
 
             return TryValidateStripSetting(settings.stripUnusedVariants, out reason);
+        }
+
+        internal static bool TryValidateNoDiagnosticState(out string reason)
+        {
+            var diagnostics=new List<string>();
+            OmniMaterialShaderMappingStore store=
+                AssetDatabase.LoadAssetAtPath<OmniMaterialShaderMappingStore>(
+                    OmniGeneratedAssetPaths.MaterialMappingPath);
+            if(store!=null)
+            {
+                for(int index=0;index<store.DiagnosticReplacements.Count;index++)
+                {
+                    OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
+                        store.DiagnosticReplacements[index];
+                    diagnostics.Add(
+                        $"元Shader={entry.OriginalShader?.name??"<missing>"}; "+
+                        $"理由={entry.FailureReason}; Material={entry.SourceIdentity}");
+                }
+            }
+
+            var seen=new HashSet<string>();
+            foreach(EditorBuildSettingsScene scene in EditorBuildSettings.scenes)
+            {
+                if(!scene.enabled||string.IsNullOrEmpty(scene.path))
+                    continue;
+                string[] dependencies=AssetDatabase.GetDependencies(scene.path,true);
+                for(int index=0;index<dependencies.Length;index++)
+                {
+                    Material material=AssetDatabase.LoadAssetAtPath<Material>(dependencies[index]);
+                    if(material==null||material.shader==null||
+                        material.shader.name!=OmniMaterialShaderSwitchService.DiagnosticShaderName||
+                        !seen.Add(dependencies[index]))
+                        continue;
+                    diagnostics.Add(
+                        $"Build Scene診断Material={dependencies[index]}; "+
+                        "元Shader=<台帳なし>; 理由=未復元の診断Shader参照");
+                }
+            }
+
+            if(diagnostics.Count==0)
+            {
+                reason=string.Empty;
+                return true;
+            }
+            var builder=new StringBuilder(
+                "変換エラーの診断表示が未復元のためPlayer Buildを中止しました。"+
+                "「標準レンダリング」で元に戻してください。\n");
+            for(int index=0;index<diagnostics.Count;index++)
+                builder.Append("  ・").AppendLine(diagnostics[index]);
+            reason=builder.ToString();
+            return false;
         }
     }
 
@@ -112,6 +165,10 @@ namespace Omni.Editor.Build
             s_BuildActive = false;
             s_BuildTarget = report.summary.platform;
             if (!OmniShaderBuildPolicy.TryValidateCurrentSettings(out string reason))
+            {
+                throw new BuildFailedException(reason);
+            }
+            if(!OmniShaderBuildPolicy.TryValidateNoDiagnosticState(out reason))
             {
                 throw new BuildFailedException(reason);
             }

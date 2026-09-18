@@ -265,15 +265,34 @@ namespace Omni.Converter
 
         public static string ConvertShaderGraph(string shaderGraphPath)
         {
+            if(string.IsNullOrEmpty(shaderGraphPath)||
+                !shaderGraphPath.EndsWith(
+                    ".shadergraph",StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+            return ConvertShaderGraphToPath(
+                shaderGraphPath,GetOmniOutputPath(shaderGraphPath));
+        }
+
+        internal static string ConvertShaderGraphForTests(
+            string shaderGraphPath,string destinationPath)
+        {
+            return ConvertShaderGraphToPath(shaderGraphPath,destinationPath);
+        }
+
+        private static string ConvertShaderGraphToPath(
+            string shaderGraphPath,string dstPath)
+        {
             if (string.IsNullOrEmpty(shaderGraphPath) ||
-                !shaderGraphPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+                !shaderGraphPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrEmpty(dstPath))
             {
                 return null;
             }
 
             if (ShouldSkip(shaderGraphPath)) return null;
 
-            string dstPath = GetOmniOutputPath(shaderGraphPath);
             EnsureDirectoryExists(dstPath);
 
             string fullSrcPath = UnityAssetPathResolver.GetFullPath(shaderGraphPath);

@@ -121,7 +121,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void MixedUnsupportedSet_StopsBeforeAnyMaterialMutation()
+        public void MixedUnsupportedSet_CreatesApplicableDiagnosticPlanWithoutMutatingMaterials()
         {
             Material valid=CreateMaterial("Valid",this.m_Source);
             Shader unsupported=Shader.Find("Hidden/InternalErrorShader");
@@ -130,15 +130,69 @@ namespace Omni.Editor.Manager.Tests
 
             OmniMaterialShaderSwitchService.Plan plan=
                 OmniMaterialShaderSwitchService.Analyze(new[] { valid,invalid });
-            Assert.That(plan.IsApplicable,Is.False);
+            Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.HardIssues));
             Assert.That(plan.Issues,Is.Not.Empty);
-
-            OmniMaterialShaderSwitchService.Result result=
-                OmniMaterialShaderSwitchService.Apply(plan);
-            Assert.That(result.Succeeded,Is.False);
+            Assert.That(plan.HardIssues,Is.Empty);
+            Assert.That(plan.Items,Has.Count.EqualTo(1));
+            Assert.That(plan.DiagnosticItems,Has.Count.EqualTo(1));
+            Assert.That(plan.DiagnosticItems[0].OriginalMaterial,Is.SameAs(invalid));
+            Assert.That(plan.DiagnosticItems[0].FailureReason,Is.Not.Empty);
             Assert.That(valid.shader,Is.SameAs(this.m_Source));
             Assert.That(invalid.shader,Is.SameAs(unsupported));
             Assert.That(this.m_Store.Entries,Is.Empty);
+            Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+        }
+
+        [Test]
+        public void SharedUnsupportedMaterial_ReusesOneDiagnosticAndRestoresEveryRendererSlot()
+        {
+            Shader unsupported=Shader.Find("Legacy Shaders/Diffuse");
+            Assert.That(unsupported,Is.Not.Null);
+            Material original=CreateMaterial("SharedUnsupported",unsupported);
+            GameObject first=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            GameObject second=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Renderer firstRenderer=first.GetComponent<Renderer>();
+            Renderer secondRenderer=second.GetComponent<Renderer>();
+            firstRenderer.sharedMaterial=original;
+            secondRenderer.sharedMaterial=original;
+            try
+            {
+                OmniMaterialShaderSwitchService.Plan plan=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { original });
+                Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.HardIssues));
+                Assert.That(plan.DiagnosticItems,Has.Count.EqualTo(1));
+
+                OmniMaterialShaderSwitchService.Result applied=
+                    OmniMaterialShaderSwitchService.Apply(plan);
+                Assert.That(applied.Succeeded,Is.True,applied.Reason);
+                Assert.That(applied.ConversionErrorCount,Is.EqualTo(1));
+                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+                Material diagnostic=firstRenderer.sharedMaterial;
+                Assert.That(diagnostic,Is.Not.Null);
+                Assert.That(secondRenderer.sharedMaterial,Is.SameAs(diagnostic));
+                Assert.That(diagnostic.shader.name,
+                    Is.EqualTo(OmniMaterialShaderSwitchService.DiagnosticShaderName));
+
+                OmniMaterialShaderSwitchService.Plan repeated=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { diagnostic });
+                Assert.That(repeated.IsApplicable,Is.True,string.Join("\n",repeated.HardIssues));
+                Assert.That(OmniMaterialShaderSwitchService.Apply(repeated).Changed,Is.Zero);
+                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+
+                OmniMaterialShaderSwitchService.Result restored=
+                    OmniMaterialShaderSwitchService.RevertAll(false);
+                Assert.That(restored.Succeeded,Is.True,restored.Reason);
+                Assert.That(firstRenderer.sharedMaterial,Is.SameAs(original));
+                Assert.That(secondRenderer.sharedMaterial,Is.SameAs(original));
+                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+            }
+            finally
+            {
+                if(this.m_Store.DiagnosticReplacements.Count>0)
+                    OmniMaterialShaderSwitchService.RevertAll(false);
+                Object.DestroyImmediate(first);
+                Object.DestroyImmediate(second);
+            }
         }
 
         [Test]
@@ -203,11 +257,163 @@ namespace Omni.Editor.Manager.Tests
                 Is.False);
             Assert.That(missingReason,Does.Contain("not registered"));
         }
+        [Test]
+        public void CatalogResolver_ResolvesBundledOmniShaderBackToItsSource()
+        {
+            Assert.That(
+                OmniShaderCatalogResolver.TryResolveSource(
+                    this.m_Target,out Shader resolved,out string reason),Is.True,reason);
+            Assert.That(resolved,Is.SameAs(this.m_Source));
+
+            Shader other=Shader.Find("Universal Render Pipeline/Simple Lit");
+            Assert.That(other,Is.Not.Null);
+            Assert.That(
+                OmniShaderCatalogResolver.TryResolveSource(other,out _,out string missingReason),
+                Is.False);
+            Assert.That(missingReason,Does.Contain("not registered"));
+        }
+
+        [Test]
+        public void Analyze_BundledOmniShaderIsAlreadyAppliedAndNeverGeneratedAgain()
+        {
+            Material material=CreateMaterial("AlreadyBundledOmni",this.m_Target);
+
+            OmniMaterialShaderSwitchService.Plan plan=
+                OmniMaterialShaderSwitchService.Analyze(new[] { material });
+
+            Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
+            Assert.That(plan.Items,Is.Empty);
+            Assert.That(plan.AlreadyRadialMaterials,Has.Count.EqualTo(1));
+            Assert.That(plan.AlreadyRadialMaterials[0],Is.SameAs(material));
+            Assert.That(this.m_Store.Entries,Is.Empty,
+                "A shipped radial Shader must not be registered as a generated user Shader.");
+        }
+
+        [Test]
+        public void Analyze_BuiltInMaterialWithExactCatalogMappingUsesManagedReplacementPlan()
+        {
+            Material builtIn=AssetDatabase.GetBuiltinExtraResource<Material>("Default-Material.mat");
+            Assert.That(builtIn,Is.Not.Null);
+            Assert.That(builtIn.shader,Is.Not.Null);
+            var entry=new OmniShaderCatalog.Entry();
+            entry.SetManufacturedData(
+                builtIn.shader,this.m_Target,"test","1",AssetDatabase.GetAssetPath(builtIn.shader),
+                "builtin-guid",1,"input","output","test","test",new[] { "Forward" });
+            this.m_Catalog.ReplaceManufacturedEntries(
+                "test",Application.unityVersion,"test",new List<OmniShaderCatalog.Entry> { entry });
+
+            OmniMaterialShaderSwitchService.Plan plan=
+                OmniMaterialShaderSwitchService.Analyze(new[] { builtIn });
+
+            Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
+            Assert.That(plan.Items,Is.Empty);
+            Assert.That(plan.BuiltInItems,Has.Count.EqualTo(1));
+            Assert.That(plan.BuiltInItems[0].OriginalMaterial,Is.SameAs(builtIn));
+            Assert.That(plan.BuiltInItems[0].TargetShader,Is.SameAs(this.m_Target));
+        }
+
+        [Test]
+        public void Revert_ChangesOnlyExplicitlyTargetedLedgerMaterial()
+        {
+            Material first=CreateMaterial("ScopedFirst",this.m_Source);
+            Material second=CreateMaterial("ScopedSecond",this.m_Source);
+            OmniMaterialShaderSwitchService.Plan plan=
+                OmniMaterialShaderSwitchService.Analyze(new[] { first,second });
+            Assert.That(OmniMaterialShaderSwitchService.Apply(plan).Succeeded,Is.True);
+
+            OmniMaterialShaderSwitchService.Result result=
+                OmniMaterialShaderSwitchService.Revert(new[] { first },dryRun:false);
+
+            Assert.That(result.Succeeded,Is.True,result.Reason);
+            Assert.That(result.Changed,Is.EqualTo(1));
+            Assert.That(first.shader,Is.SameAs(this.m_Source));
+            Assert.That(second.shader,Is.SameAs(this.m_Target));
+            Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1));
+            Assert.That(this.m_Store.Entries[0].Material,Is.SameAs(second));
+        }
+
+        [Test]
+        public void Revert_BundledOmniShaderUsesCatalogReverseMappingInPlace()
+        {
+            Material material=CreateMaterial("BundledReverse",this.m_Target);
+
+            OmniMaterialShaderSwitchService.Result result=
+                OmniMaterialShaderSwitchService.Revert(new[] { material },dryRun:false);
+
+            Assert.That(result.Succeeded,Is.True,result.Reason);
+            Assert.That(result.Changed,Is.EqualTo(1));
+            Assert.That(material.shader,Is.SameAs(this.m_Source));
+            Assert.That(this.m_Store.Entries,Is.Empty);
+        }
+
+        [Test]
+        public void MaterialScanner_DistinguishesBundledStandardAndBundledInUse()
+        {
+            Material standard=CreateMaterial("ScannerStandard",this.m_Source);
+            Material radial=CreateMaterial("ScannerRadial",this.m_Target);
+
+            List<MaterialEntry> entries=OmniMaterialScanner.Scan(TestRoot);
+            MaterialEntry standardEntry=entries.Find(entry=>entry.SourceMaterial==standard);
+            MaterialEntry radialEntry=entries.Find(entry=>entry.SourceMaterial==radial);
+
+            Assert.That(standardEntry,Is.Not.Null);
+            Assert.That(standardEntry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.UrpStandard));
+            Assert.That(standardEntry.RadialState,Is.EqualTo(RadialVersionState.BundledUnused));
+            Assert.That(radialEntry,Is.Not.Null);
+            Assert.That(radialEntry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.UrpRadial));
+            Assert.That(radialEntry.RadialState,Is.EqualTo(RadialVersionState.BundledInUse));
+        }
+
+        [Test]
+        public void MaterialScanner_ClassifiesUnityBuiltInShadersAsBuiltInStandard()
+        {
+            Shader gui=Shader.Find("GUI/Text Shader");
+            Shader diffuse=Shader.Find("Legacy Shaders/Diffuse");
+            Assert.That(gui,Is.Not.Null);
+            Assert.That(diffuse,Is.Not.Null);
+            Material guiMaterial=CreateMaterial("BuiltInGuiText",gui);
+            Material diffuseMaterial=CreateMaterial("BuiltInDiffuse",diffuse);
+
+            List<MaterialEntry> entries=OmniMaterialScanner.Scan(TestRoot);
+            MaterialEntry guiEntry=entries.Find(entry=>entry.SourceMaterial==guiMaterial);
+            MaterialEntry diffuseEntry=entries.Find(entry=>entry.SourceMaterial==diffuseMaterial);
+
+            Assert.That(guiEntry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.BuiltInStandard));
+            Assert.That(diffuseEntry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.BuiltInStandard));
+            Assert.That(guiEntry.RadialState,Is.EqualTo(RadialVersionState.Unsupported));
+            Assert.That(diffuseEntry.RadialState,Is.EqualTo(RadialVersionState.Unsupported));
+        }
+
+        [Test]
+        public void MaterialScanner_KeepsSameNamedAssetsAsSeparateRows()
+        {
+            string firstFolder=TestRoot+"/First";
+            string secondFolder=TestRoot+"/Second";
+            EnsureFolder(firstFolder);
+            EnsureFolder(secondFolder);
+            Material first=CreateMaterialAt(firstFolder+"/SharedName.mat",this.m_Source);
+            Material second=CreateMaterialAt(secondFolder+"/SharedName.mat",this.m_Source);
+
+            List<MaterialEntry> entries=OmniMaterialScanner.Scan(TestRoot);
+            List<MaterialEntry> sameNamed=entries.FindAll(
+                entry=>entry.SourceMaterial!=null&&entry.SourceMaterial.name=="SharedName");
+
+            Assert.That(sameNamed,Has.Count.EqualTo(2));
+            Assert.That(sameNamed.Exists(entry=>entry.SourceMaterial==first),Is.True);
+            Assert.That(sameNamed.Exists(entry=>entry.SourceMaterial==second),Is.True);
+            Assert.That(sameNamed[0].SourcePath,Is.Not.EqualTo(sameNamed[1].SourcePath));
+        }
 
         private Material CreateMaterial(string name,Shader shader)
         {
-            var material=new Material(shader) { name=name };
             string path=TestRoot+"/"+name+".mat";
+            return CreateMaterialAt(path,shader);
+        }
+
+        private static Material CreateMaterialAt(string path,Shader shader)
+        {
+            string name=System.IO.Path.GetFileNameWithoutExtension(path);
+            var material=new Material(shader) { name=name };
             AssetDatabase.CreateAsset(material,path);
             return AssetDatabase.LoadAssetAtPath<Material>(path);
         }

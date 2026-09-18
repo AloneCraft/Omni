@@ -87,6 +87,23 @@ namespace Omni{
 
             return false;
         }
+        /// <summary>同梱対数Shaderの実参照から対応する標準Shader項目を返します。</summary>
+        public bool TryResolveOmni(Shader omni,out Entry entry){
+            entry=null;
+            if(omni==null){
+                return false;
+            }
+
+            for(int index=0;index<this.m_Entries.Count;index++){
+                Entry candidate=this.m_Entries[index];
+                if(candidate!=null&&candidate.OmniShader==omni&&candidate.SourceShader!=null){
+                    entry=candidate;
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
 #if UNITY_EDITOR
         /// <summary>製造工程が検証済み項目を決定的な順序で置換します。</summary>

@@ -20,6 +20,7 @@ namespace Omni.Editor.Manager
         private int m_ScanScope; // 0=シーン使用中, 1=Assets全体
         private float m_LastRefreshTime;
         private EditorWindow m_HostWindow;
+        private bool m_RefreshScheduled;
 
         private OmniGridView<ShaderEntry> m_Grid;
 
@@ -69,7 +70,14 @@ namespace Omni.Editor.Manager
             OmniDockedInspector.OpenSideBySide(srcObj, omniObj, m_HostWindow, srcText, omniText);
         }
 
-        public void OnDisable() { }
+        public void OnDisable()
+        {
+            if(m_RefreshScheduled)
+            {
+                EditorApplication.delayCall-=RunScheduledRefresh;
+                m_RefreshScheduled=false;
+            }
+        }
         public void SetHostWindow(EditorWindow window) => m_HostWindow = window;
 
         public void Refresh()
@@ -83,14 +91,10 @@ namespace Omni.Editor.Manager
         public void OnGUI()
         {
             DrawToolbar();
-            EditorGUILayout.Space();
-            DrawCameraMotionVectorsSettings();
             EditorGUILayout.Space(); // マテリアルタブとグリッド開始位置を揃える
             DrawShaderSummary();
             EditorGUILayout.Space();
             DrawShaderList();
-            EditorGUILayout.Space();
-            DrawLog();
         }
 
         private void DrawCameraMotionVectorsSettings()
@@ -118,21 +122,6 @@ namespace Omni.Editor.Manager
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                string rescanLabel = OmniL10n.Tr("Rescan");
-                if (GUILayout.Button(rescanLabel, EditorStyles.toolbarButton,
-                        GUILayout.Width(ToolbarButtonWidth(rescanLabel))))
-                    Refresh();
-
-                string generateLabel = OmniL10n.Tr("Generate");
-                if (GUILayout.Button(generateLabel, EditorStyles.toolbarButton,
-                        GUILayout.Width(ToolbarButtonWidth(generateLabel))))
-                    ConvertAll();
-
-                string generateMissingLabel = OmniL10n.Tr("Generate Missing");
-                if (GUILayout.Button(generateMissingLabel, EditorStyles.toolbarButton,
-                        GUILayout.Width(ToolbarButtonWidth(generateMissingLabel))))
-                    GenerateMissing();
-
                 string diagnosticsLabel=OmniL10n.Tr("Diagnostics");
                 if(GUILayout.Button(
                         diagnosticsLabel,EditorStyles.toolbarButton,
@@ -146,9 +135,14 @@ namespace Omni.Editor.Manager
                 int newScope = OmniGUI.RadioGroup(m_ScanScope,
                     (usedInSceneLabel, ToolbarButtonWidth(usedInSceneLabel) + 14f),
                     (allAssetsLabel, ToolbarButtonWidth(allAssetsLabel) + 14f));
-                if (newScope != m_ScanScope) { m_ScanScope = newScope; Refresh(); }
+                if (newScope != m_ScanScope)
+                {
+                    m_ScanScope = newScope;
+                    ScheduleRefresh();
+                }
 
-                m_ShowOnlyMissing = GUILayout.Toggle(m_ShowOnlyMissing, OmniL10n.Tr("Not Converted Only"));
+                m_ShowOnlyMissing = GUILayout.Toggle(
+                    m_ShowOnlyMissing, OmniL10n.Tr("Needs preparation"));
 
                 GUILayout.FlexibleSpace();
 
@@ -236,7 +230,7 @@ namespace Omni.Editor.Manager
             m_Grid.DrawLayout();
         }
 
-        // ── 列1: 状態（ステータス + 生成ボタン） ──
+        // ── 列1: 状態 ──
         private void DrawStatusCell(Rect cellRect, ShaderEntry entry, int rowIndex)
         {
             var labelStyle = new GUIStyle(GUI.skin.label)
@@ -244,30 +238,26 @@ namespace Omni.Editor.Manager
                 fontSize = 14, alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(2, 2, 0, 0),
             };
-            var btnStyle = new GUIStyle(GUI.skin.button)
-            {
-                fontSize = 12, padding = new RectOffset(2, 2, 0, 0),
-            };
-
-            Rect statusRect = new(cellRect.x, cellRect.y, 62f, cellRect.height);
             labelStyle.normal.textColor = StatusColor(entry.Status);
-            GUI.Label(statusRect, StatusLabel(entry.Status), labelStyle);
+            GUI.Label(cellRect, StatusLabel(entry.Status), labelStyle);
+        }
 
-            // 未生成・生成済・要再生成のいずれでも「生成」は同じ強制上書き動作です
-            // （Skipped だけは対象外）。要再生成の行にもボタンが必要なので条件で束ねます。
-            if (entry.Status != ShaderStatus.Skipped)
-            {
-                Rect buttonRect = new(cellRect.x + 64f, cellRect.y + 1f, 44f, cellRect.height - 2f);
-                if (GUI.Button(buttonRect, OmniL10n.Tr("Generate"), btnStyle))
-                {
-                    m_Grid.SetSelection(new[] { rowIndex });
-                    string result = OmniShaderGenerator.Generate(entry.SourcePath);
-                    AppendLog(result != null
-                        ? OmniL10n.Tr("Generated: {0} → {1}", entry.SourcePath, result)
-                        : OmniL10n.Tr("Generation failed: {0}", entry.SourcePath));
-                    Refresh();
-                }
-            }
+        private void ScheduleRefresh()
+        {
+            if(m_RefreshScheduled)
+                return;
+            m_RefreshScheduled=true;
+            EditorApplication.delayCall+=RunScheduledRefresh;
+        }
+
+        private void RunScheduledRefresh()
+        {
+            EditorApplication.delayCall-=RunScheduledRefresh;
+            m_RefreshScheduled=false;
+            if(EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+            Refresh();
+            m_HostWindow?.Repaint();
         }
 
         // ── 列2: 元シェーダー名（リンク） ──

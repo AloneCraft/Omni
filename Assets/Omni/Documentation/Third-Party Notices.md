@@ -6,7 +6,7 @@ Omniに同梱される第三者提供データとサンプル資産の通知で�
 
 次の資産にはUnity Technologiesが提供するUnityまたはUniversal Render Pipelineのサンプルを利用しています。
 
-- `Assets/Omni/Radial/StandardUrp`内の17 Shaderと必要HLSL（URP `17.6.0`由来。ファイル単位の元パス・依存SHA-256・出力SHA-256は`StandardUrp.manifest.json`に記録）
+- `Assets/Omni/Radial/Universal Render Pipeline`内のMaterial用22 Shader、Renderer2D内部用8 Shader、および`Assets/Omni/Radial/Hlsl`内の変更済み依存HLSL（URP `17.6.0`由来。ファイル単位の元論理パス・入力SHA-256・出力SHA-256・変換理由・分類は`StandardUrp.manifest.json`に記録）
 - `Assets/Omni/Verification/Functions/Decal/Shaders/PaintSplat_Graph.shadergraph`
 - `Assets/Omni/Verification/Functions/Decal/Materials/PaintSplat_Mat.mat`
 - `Assets/Omni/Runtime/UI/UnityDefaultRuntimeTheme.tss`

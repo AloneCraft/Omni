@@ -48,7 +48,7 @@ namespace Omni.Editor.Manager
             }
 
             // Hidden/ の除外は入口で行います。以前は「SRP全生成」だけがこれを呼んでいたため、
-            // シェーダータブの「生成」「不足を生成」・Stale再生成・マテリアル生成経由から
+            // 統合切替・Stale再生成・マテリアル生成経由から
             // ポストプロセス等の内部シェーダーが素通りして変換されていました。実害として
             // Hidden/Universal Render Pipeline/CameraMotionBlur の生成物へ ScenePickingPass が
             // 注入され、シェーダースコープの HLSLINCLUDE にある #pragma fragment FragCMB が
@@ -60,7 +60,8 @@ namespace Omni.Editor.Manager
                 ? CopyShaderGraph(shaderPath)
                 : GenerateWrapper(
                     shaderPath,
-                    Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(shaderPath));
+                    Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(shaderPath),
+                    RadialPipelineProfile.UniversalUser);
             if (!string.IsNullOrEmpty(generatedPath))
             {
                 // 既存Shaderを同じGUIDで上書きした場合も、RendererのRadial互換分類を更新します。
@@ -91,8 +92,40 @@ namespace Omni.Editor.Manager
                 return null;
             }
 
-            string result=GenerateWrapper(shaderPath,GetProductStandardOutputPath(shaderPath));
+            string result=GenerateWrapper(
+                shaderPath,
+                GetProductStandardOutputPath(shaderPath),
+                RadialPipelineProfile.Universal);
             if(!string.IsNullOrEmpty(result))
+            {
+                RadialGlobalRenderSystem.MarkDirty();
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 開発用製造工程がRenderer内部Shaderを製品領域へ出力します。
+        /// Hidden除外を意図的に迂回するため、呼出し側は検証済みの固定一覧だけを渡します。
+        /// Material切替カタログへは登録しません。
+        /// </summary>
+        public static string GenerateProductRendererInternal(string shaderPath)
+        {
+            if (string.IsNullOrEmpty(shaderPath) ||
+                !shaderPath.StartsWith(
+                    "Packages/com.unity.render-pipelines.universal/Shaders/2D/",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.LogError(
+                    "[OmniShaderGen] 2D renderer resource generation accepts URP 2D package Shaders only: " +
+                    shaderPath);
+                return null;
+            }
+
+            string result = GenerateWrapper(
+                shaderPath,
+                GetProductStandardOutputPath(shaderPath),
+                RadialPipelineProfile.Universal);
+            if (!string.IsNullOrEmpty(result))
             {
                 RadialGlobalRenderSystem.MarkDirty();
             }
@@ -108,7 +141,7 @@ namespace Omni.Editor.Manager
             {
                 return null;
             }
-            return Omni.Converter.OmniGeneratedAssetPaths.ProductStandardShaderRoot+
+            return Omni.Converter.OmniGeneratedAssetPaths.ProductUniversalRenderPipelineRoot+
                 "/"+shaderPath.Substring(prefix.Length);
         }
 
@@ -168,8 +201,8 @@ namespace Omni.Editor.Manager
             if (Omni.Converter.RadialMaterialConverter.ShouldSkip(shaderPath)) return false;
             if (!shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase)) return false;
 
-            // Generate が生成しない対象を「要再生成」に数えると、一覧に永久に居座り
-            // 「不足を生成」を押すたびに何も起きない、という状態になります。
+            // 生成器が生成しない対象を「更新が必要」に数えると、一覧に永久に居座り、
+            // 統合切替を実行しても準備が完了しない状態になります。
             if (IsHiddenShader(shaderPath)) return false;
 
             string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(shaderPath);
@@ -184,10 +217,14 @@ namespace Omni.Editor.Manager
                 }
 
                 string source = File.ReadAllText(Path.GetFullPath(shaderPath));
-                OmniShaderPatcher.PatchResult result = PatchText(source, shaderPath);
+                OmniShaderPatcher.PatchResult result = PatchText(
+                    source, shaderPath, RadialPipelineProfile.UniversalUser);
 
                 if (RequiresPassFileSidecars(source) &&
-                    IsPassFileSidecarStale(source, out string sidecarReason))
+                    IsPassFileSidecarStale(
+                        source,
+                        RadialPipelineProfile.UniversalUser,
+                        out string sidecarReason))
                 {
                     reason = sidecarReason;
                     return true;
@@ -253,7 +290,14 @@ namespace Omni.Editor.Manager
 
         // ── ShaderGraph ─────────────────────────────────────
 
-        private static string CopyShaderGraph(string srcPath)
+        internal static string GenerateShaderGraphForTests(
+            string srcPath,string destinationPath)
+        {
+            return CopyShaderGraph(srcPath,destinationPath);
+        }
+
+        private static string CopyShaderGraph(
+            string srcPath,string destinationPath=null)
         {
             if (!OmniShaderPipelineValidator.TryValidatePath(srcPath, out string validationError))
             {
@@ -261,7 +305,9 @@ namespace Omni.Editor.Manager
                 return null;
             }
 
-            string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
+            string dstPath = string.IsNullOrEmpty(destinationPath)
+                ? Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath)
+                : destinationPath;
             EnsureDir(dstPath);
             try
             {
@@ -291,7 +337,10 @@ namespace Omni.Editor.Manager
 
         // ── 手書き .shader の複製＋パッチ ────────────────────
 
-        private static string GenerateWrapper(string srcPath,string dstPath)
+        private static string GenerateWrapper(
+            string srcPath,
+            string dstPath,
+            RadialPipelineProfile profile)
         {
             try
             {
@@ -299,13 +348,13 @@ namespace Omni.Editor.Manager
                     Omni.Converter.UnityAssetPathResolver.GetFullPath(srcPath));
 
                 if (RequiresPassFileSidecars(text) &&
-                    !EnsurePassFileSidecars(out string sidecarError))
+                    !EnsurePassFileSidecars(profile, out string sidecarError))
                 {
                     Debug.LogError("[OmniShaderGen] " + sidecarError);
                     return null;
                 }
 
-                OmniShaderPatcher.PatchResult result = PatchText(text, srcPath);
+                OmniShaderPatcher.PatchResult result = PatchText(text, srcPath, profile);
                 if (!OmniShaderPipelineValidator.TryValidateText(
                         text, srcPath, result, out string validationError))
                 {
@@ -335,12 +384,20 @@ namespace Omni.Editor.Manager
         /// </summary>
         internal static OmniShaderPatcher.PatchResult PatchText(string sourceText, string srcPath)
         {
+            return PatchText(sourceText, srcPath, RadialPipelineProfile.Universal);
+        }
+
+        internal static OmniShaderPatcher.PatchResult PatchText(
+            string sourceText,
+            string srcPath,
+            RadialPipelineProfile profile)
+        {
             return OmniShaderPatcher.Patch(
                 sourceText,
                 srcPath,
                 GetUniqueShaderName(srcPath),
                 new UnityShaderFileSystem(),
-                RadialPipelineProfile.Universal);
+                profile);
         }
 
         /// <summary>
@@ -419,15 +476,17 @@ namespace Omni.Editor.Manager
             return false;
         }
 
-        private static bool EnsurePassFileSidecars(out string error)
+        private static bool EnsurePassFileSidecars(
+            RadialPipelineProfile profile,
+            out string error)
         {
             error = null;
             foreach (KeyValuePair<string, string> pair in
-                     RadialPipelineProfile.Universal.PassFileForks)
+                     profile.PassFileForks)
             {
                 HlslSidecarMaterializer.MaterializeResult materialized =
                     HlslSidecarMaterializer.MaterializeRadialLighting(
-                        pair.Key, new UnityShaderFileSystem());
+                        pair.Key, new UnityShaderFileSystem(), profile);
                 if (materialized.Failed)
                 {
                     error = OmniL10n.Tr(
@@ -446,18 +505,21 @@ namespace Omni.Editor.Manager
             return true;
         }
 
-        private static bool IsPassFileSidecarStale(string source, out string reason)
+        private static bool IsPassFileSidecarStale(
+            string source,
+            RadialPipelineProfile profile,
+            out string reason)
         {
             reason = null;
             var inspected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (KeyValuePair<string, string> pair in
-                     RadialPipelineProfile.Universal.PassFileForks)
+                     profile.PassFileForks)
             {
                 if (source.IndexOf(Path.GetFileName(pair.Key),
                         StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
                 if (IsPassFileSidecarOrDependencyStale(
-                        pair, inspected, out reason))
+                        pair, profile, inspected, out reason))
                     return true;
             }
 
@@ -466,6 +528,7 @@ namespace Omni.Editor.Manager
 
         private static bool IsPassFileSidecarOrDependencyStale(
             KeyValuePair<string, string> pair,
+            RadialPipelineProfile profile,
             HashSet<string> inspected,
             out string reason)
         {
@@ -473,8 +536,8 @@ namespace Omni.Editor.Manager
             if (!inspected.Add(pair.Key)) return false;
 
             HlslSidecarMaterializer.MaterializeResult materialized =
-                HlslSidecarMaterializer.MaterializeRadialLighting(
-                    pair.Key, new UnityShaderFileSystem());
+                    HlslSidecarMaterializer.MaterializeRadialLighting(
+                        pair.Key, new UnityShaderFileSystem(), profile);
             if (materialized.Failed)
             {
                 reason = OmniL10n.Tr(
@@ -492,13 +555,13 @@ namespace Omni.Editor.Manager
             }
 
             foreach (KeyValuePair<string, string> dependency in
-                     RadialPipelineProfile.Universal.PassFileForks)
+                     profile.PassFileForks)
             {
                 if (materialized.Text.IndexOf(
                         dependency.Value, StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
                 if (IsPassFileSidecarOrDependencyStale(
-                        dependency, inspected, out reason))
+                        dependency, profile, inspected, out reason))
                     return true;
             }
 

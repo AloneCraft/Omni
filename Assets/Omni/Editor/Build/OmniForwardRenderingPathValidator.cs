@@ -74,15 +74,6 @@ namespace Omni.Editor.Build
                 return;
             }
 
-            if (!OmniUniversalRendererResourceInstaller.TryValidateInstalled(
-                    out string resourceError))
-            {
-                throw new BuildFailedException(
-                    $"Omni camera '{camera.name}' in scene '{scenePath}' requires the " +
-                    $"Omni-aware URP Camera MotionVectors resource. {resourceError} " +
-                    "Run the Omni SRP Shader generator before building.");
-            }
-
             int rendererIndex = ResolveRendererIndex(camera);
             if (!TryResolveRendererData(
                     pipeline, rendererIndex, out ScriptableRendererData rendererData,
@@ -93,12 +84,43 @@ namespace Omni.Editor.Build
                     $"in scene '{scenePath}'. {resolutionError}");
             }
 
+            if (OmniRenderer2DResourceAdapter.IsRenderer2DData(rendererData))
+            {
+                if (!OmniRenderer2DResourceAdapter.TryValidateInstalled(
+                        out string renderer2DError))
+                {
+                    throw new BuildFailedException(
+                        $"Omni camera '{camera.name}' in scene '{scenePath}' uses " +
+                        $"Renderer2DData '{rendererData.name}', but its URP 17.6 " +
+                        $"Light/Shadow resources are not ready. {renderer2DError}");
+                }
+                if (!OmniRenderer2DResourceAdapter.TryValidateAcceptance(
+                        out string acceptanceError))
+                {
+                    throw new BuildFailedException(
+                        $"Omni camera '{camera.name}' in scene '{scenePath}' uses " +
+                        $"Renderer2DData '{rendererData.name}', but Renderer2D support " +
+                        $"is not enabled for production builds. {acceptanceError}");
+                }
+                return;
+            }
+
             if (rendererData is not UniversalRendererData universalRenderer)
             {
                 throw new BuildFailedException(
                     $"Omni camera '{camera.name}' in scene '{scenePath}' uses unsupported " +
                     $"RendererData '{rendererData.name}' ({rendererData.GetType().Name}). " +
-                    "Use a UniversalRendererData configured as Forward or Forward+.");
+                    "Use a verified Renderer2DData or UniversalRendererData configured " +
+                    "as Forward or Forward+.");
+            }
+
+            if (!OmniUniversalRendererResourceInstaller.TryValidateInstalled(
+                    out string resourceError))
+            {
+                throw new BuildFailedException(
+                    $"Omni camera '{camera.name}' in scene '{scenePath}' requires the " +
+                    $"Omni-aware URP Camera MotionVectors resource. {resourceError} " +
+                    "Run the Omni SRP Shader generator before building.");
             }
 
             if (!TryValidateRenderingMode(universalRenderer.renderingMode, out string reason))

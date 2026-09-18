@@ -209,7 +209,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Lit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Generated/StandardUrp/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -400,7 +400,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Lit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Generated/StandardUrp/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
+            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -459,7 +459,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Lit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Generated/StandardUrp/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
+            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL

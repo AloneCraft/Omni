@@ -8,6 +8,7 @@ using Omni.Converter;
 using UnityEditor;
 using UnityEditor.PackageManager;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Omni.Editor.Manager
 {
@@ -17,9 +18,10 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class OmniStandardUrpShaderManufacturer
     {
-        public const string GeneratorVersion="standard-urp-catalog-v1";
+        public const string GeneratorVersion="standard-urp-catalog-v2";
         public const string ManifestPath=
-            OmniGeneratedAssetPaths.ProductStandardShaderRoot+"/StandardUrp.manifest.json";
+            OmniGeneratedAssetPaths.ProductUniversalRenderPipelineRoot+
+            "/StandardUrp.manifest.json";
 
         [Serializable]
         private sealed class Manifest
@@ -29,6 +31,8 @@ namespace Omni.Editor.Manager
             public string urpVersion;
             public string generatorVersion;
             public ManifestEntry[] entries;
+            public ManifestEntry[] rendererResources;
+            public ManifestEntry[] hlsl;
         }
 
         [Serializable]
@@ -45,6 +49,8 @@ namespace Omni.Editor.Manager
             public string shaderName;
             public string[] capabilities;
             public string license;
+            public string classification;
+            public string conversionReason;
         }
 
         /// <summary>生成、コンパイル検査、カタログ固定を1回の製造工程として実行します。</summary>
@@ -62,6 +68,13 @@ namespace Omni.Editor.Manager
         /// <summary>成功時だけカタログと決定的manifestを更新します。</summary>
         public static bool TryManufacture(out string report)
         {
+            if(!OmniRadialProductLayoutMigration.TryMigrate(out string migrationError))
+            {
+                report="[OmniStandardUrpManufacturer] 製品資産移行に失敗しました。 "+
+                    migrationError;
+                return false;
+            }
+
             (int generated,int skipped,List<string> failed)=
                 OmniSrpShaderBatchGenerator.GenerateAll();
             if(failed.Count>0||skipped>0)
@@ -69,6 +82,14 @@ namespace Omni.Editor.Manager
                 report="[OmniStandardUrpManufacturer] 生成に失敗しました。"+
                     $" generated={generated},skipped={skipped},failed="+
                     string.Join(" | ",failed);
+                return false;
+            }
+
+            if(!Omni.Editor.Build.OmniRenderer2DResourceAdapter.TryInstall(
+                    out string renderer2DError))
+            {
+                report="[OmniStandardUrpManufacturer] Renderer2D接続に失敗しました。 "+
+                    renderer2DError;
                 return false;
             }
 
@@ -129,8 +150,44 @@ namespace Omni.Editor.Manager
                     shaderName=output.name,
                     capabilities=capabilities,
                     license="Unity Companion License",
+                    classification="MaterialConversion",
+                    conversionReason="Radial position, logarithmic depth, lighting and picking",
                 });
             }
+
+            var rendererResourceEntries=new List<ManifestEntry>();
+            foreach(string sourcePath in
+                    OmniSrpShaderBatchGenerator.ProductRenderer2DSourcePaths)
+            {
+                string outputPath=OmniShaderGenerator.GetProductStandardOutputPath(sourcePath);
+                Shader source=AssetDatabase.LoadAssetAtPath<Shader>(sourcePath);
+                Shader output=AssetDatabase.LoadAssetAtPath<Shader>(outputPath);
+                if(source==null||output==null||ShaderUtil.ShaderHasError(output))
+                {
+                    errors.Add(outputPath+": Renderer2D product Shader is missing or invalid");
+                    continue;
+                }
+                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                    source,out string sourceGuid,out long sourceLocalId);
+                rendererResourceEntries.Add(new ManifestEntry
+                {
+                    sourcePath=sourcePath,
+                    sourceGuid=sourceGuid,
+                    sourceLocalId=sourceLocalId,
+                    sourcePackage="com.unity.render-pipelines.universal",
+                    sourceVersion=
+                        Omni.Editor.Build.OmniRenderer2DResourceAdapter.SupportedUrpVersion,
+                    inputHash=ComputeDependencyHash(sourcePath),
+                    outputPath=outputPath,
+                    outputHash=ComputeFileHash(outputPath),
+                    shaderName=output.name,
+                    capabilities=CollectCapabilities(output),
+                    license="Unity Companion License",
+                    classification="RendererInternal",
+                    conversionReason="Renderer2D light, mask, shadow or flattening projection",
+                });
+            }
+            List<ManifestEntry> hlslEntries=CollectHlslManifestEntries(errors);
 
             Shader cameraMotion=AssetDatabase.LoadAssetAtPath<Shader>(
                 "Assets/Omni/Runtime/Sharders/RadialCameraMotionVectors.shader");
@@ -157,6 +214,10 @@ namespace Omni.Editor.Manager
             catalog.ReplaceManufacturedEntries(
                 "0.1.0",Application.unityVersion,urpVersion,catalogEntries);
             EditorUtility.SetDirty(catalog);
+            // Importing the JSON manifest may refresh assets and reload the catalog.
+            // Persist the ordered catalog first so the original 17 module identities
+            // remain stable and the five 2D entries stay in their appended group.
+            AssetDatabase.SaveAssets();
 
             var manifest=new Manifest
             {
@@ -165,6 +226,8 @@ namespace Omni.Editor.Manager
                 urpVersion=urpVersion,
                 generatorVersion=GeneratorVersion,
                 entries=manifestEntries.ToArray(),
+                rendererResources=rendererResourceEntries.ToArray(),
+                hlsl=hlslEntries.ToArray(),
             };
             EnsureParentFolder(ManifestPath);
             File.WriteAllText(
@@ -189,34 +252,91 @@ namespace Omni.Editor.Manager
             {
                 paths.Add(path);
             }
-            return paths.OrderBy(path=>path,StringComparer.Ordinal).ToList();
+            // Keep the original 17 verification modules stable, then append the
+            // five Renderer2D material shaders as a separately countable group.
+            return paths
+                .OrderBy(path=>
+                    path.IndexOf("/Shaders/2D/",StringComparison.Ordinal)>=0?1:0)
+                .ThenBy(path=>path,StringComparer.Ordinal)
+                .ToList();
         }
 
         private static string[] CollectCapabilities(Shader shader)
         {
-            string[] candidates=
+            var result=new SortedSet<string>(StringComparer.Ordinal);
+            ShaderData data=ShaderUtil.GetShaderData(shader);
+            var lightModeTag=new ShaderTagId("LightMode");
+            for(int subShaderIndex=0;
+                subShaderIndex<data.SubshaderCount;
+                subShaderIndex++)
             {
-                "UniversalForward","UniversalForwardOnly","SRPDefaultUnlit","DepthOnly",
-                "DepthNormals","DepthNormalsOnly","ShadowCaster","MotionVectors",
-                "XRMotionVectors","ScenePickingPass","SceneSelectionPass","Meta",
-            };
-            var result=new List<string>();
-            var material=new Material(shader);
-            try
-            {
-                for(int index=0;index<candidates.Length;index++)
+                ShaderData.Subshader subShader=data.GetSubshader(subShaderIndex);
+                for(int passIndex=0;passIndex<subShader.PassCount;passIndex++)
                 {
-                    if(material.FindPass(candidates[index])>=0)
+                    ShaderData.Pass pass=subShader.GetPass(passIndex);
+                    string lightMode=pass.FindTagValue(lightModeTag).name;
+                    if(!string.IsNullOrEmpty(lightMode))
                     {
-                        result.Add(candidates[index]);
+                        result.Add(lightMode);
+                        result.Add("LightMode:"+lightMode);
+                    }
+                    if(!string.IsNullOrEmpty(pass.Name))
+                    {
+                        result.Add("Pass:"+pass.Name);
                     }
                 }
             }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(material);
-            }
             return result.ToArray();
+        }
+
+        private static List<ManifestEntry> CollectHlslManifestEntries(
+            List<string> errors)
+        {
+            string root=OmniGeneratedAssetPaths.ProductHlslRoot;
+            string fullRoot=Path.GetFullPath(root);
+            var entries=new List<ManifestEntry>();
+            if(!Directory.Exists(fullRoot))
+            {
+                errors.Add("Product HLSL root is missing: "+root);
+                return entries;
+            }
+            foreach(string fullOutput in Directory.EnumerateFiles(
+                        fullRoot,"*.hlsl",SearchOption.AllDirectories)
+                    .OrderBy(path=>path,StringComparer.Ordinal))
+            {
+                string outputPath=fullOutput
+                    .Substring(Path.GetFullPath(".").Length)
+                    .TrimStart(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)
+                    .Replace(Path.DirectorySeparatorChar,'/');
+                string relative=outputPath.Substring(root.Length+1);
+                string sourcePath=relative;
+                if(!File.Exists(Path.GetFullPath(sourcePath)))
+                {
+                    errors.Add(outputPath+": source HLSL is missing: "+sourcePath);
+                    continue;
+                }
+                string sourceGuid=AssetDatabase.AssetPathToGUID(sourcePath);
+                UnityEditor.PackageManager.PackageInfo package=
+                    UnityEditor.PackageManager.PackageInfo.FindForAssetPath(sourcePath);
+                entries.Add(new ManifestEntry
+                {
+                    sourcePath=sourcePath,
+                    sourceGuid=sourceGuid,
+                    sourceLocalId=0,
+                    sourcePackage=package?.name??string.Empty,
+                    sourceVersion=package?.version??string.Empty,
+                    inputHash=ComputeFileHash(sourcePath),
+                    outputPath=outputPath,
+                    outputHash=ComputeFileHash(outputPath),
+                    shaderName=string.Empty,
+                    capabilities=Array.Empty<string>(),
+                    license="Unity Companion License",
+                    classification="ModifiedDependency",
+                    conversionReason=
+                        "Radial position, logarithmic depth or physical lighting dependency",
+                });
+            }
+            return entries;
         }
 
         private static string ComputeDependencyHash(string sourcePath)

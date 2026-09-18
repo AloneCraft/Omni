@@ -3389,3 +3389,162 @@ msgstr "{0}には対応する段階Scene、EarthToMoon、Scale、Gardenのいず
 
 msgid "Unknown benchmark scene: {0}. Specify a supported interaction stage, EarthToMoon, Scale, or Garden."
 msgstr "不明なベンチマークSceneです: {0}。対応する段階Scene、EarthToMoon、Scale、Gardenのいずれかを指定してください。"
+
+msgid "Bake Optimization"
+msgstr "ベイク最適化"
+
+msgid "Bake is an optional performance optimization. Standard/Logarithmic rendering works without it; a bake failure does not undo a successful rendering switch."
+msgstr "ベイクは任意の性能最適化です。未ベイクでも標準／対数描画は機能し、ベイク失敗によって成功済みの描画切替は取り消されません。"
+
+msgid "Used in loaded Scenes"
+msgstr "ロード済みSceneで使用中"
+
+msgid "Applying Scene changes..."
+msgstr "Scene変更を反映中…"
+
+msgid "Project-wide view"
+msgstr "プロジェクト全体を表示"
+
+msgid "Display:"
+msgstr "表示:"
+
+msgid "All"
+msgstr "すべて"
+
+msgid "Needs preparation"
+msgstr "準備が必要"
+
+msgid "Problems"
+msgstr "問題あり"
+
+msgid "Runtime Materialを検出したため状態を確定できません。Play終了後に自動更新されます。"
+msgstr "Runtime Materialを検出したため状態を確定できません。Play終了後に自動更新されます。"
+
+msgid "対数切替を自動完了できないMaterialが{0}件あります。一覧の「問題あり」と詳細を確認してください。"
+msgstr "対数切替を自動完了できないMaterialが{0}件あります。一覧の「問題あり」と詳細を確認してください。"
+
+msgid "Switch target"
+msgstr "切替対象"
+
+msgid "Loaded Scenes: {0} ({1})"
+msgstr "ロード済みScene: {0}件（{1}）"
+
+msgid "Radial Cameras"
+msgstr "Radial Camera"
+
+msgid "Material"
+msgstr "Material"
+
+msgid "Shader in use"
+msgstr "使用中のShader"
+
+msgid "Logarithmic version"
+msgstr "対数版の状況"
+
+msgid "対象シーンにMaterialがありません。"
+msgstr "対象シーンにMaterialがありません。"
+
+msgid "表示条件に一致しません。"
+msgstr "表示条件に一致しません。"
+
+msgid "Details"
+msgstr "詳細"
+
+msgid "Asset path"
+msgstr "アセットパス"
+
+msgid "Logarithmic Shader"
+msgstr "対数Shader"
+
+msgid "Generation source"
+msgstr "生成元"
+
+msgid "Scene / Object / Slot"
+msgstr "Scene／オブジェクト／スロット"
+
+msgid "No usage in loaded Scenes."
+msgstr "ロード済みScene内の使用箇所はありません。"
+
+msgid "URP / Standard"
+msgstr "URP・標準"
+
+msgid "URP / Logarithmic"
+msgstr "URP・対数"
+
+msgid "Unity built-in / Standard"
+msgstr "Unity組み込み・標準"
+
+msgid "Conversion error / Diagnostic display"
+msgstr "変換エラー・診断表示中"
+
+msgid "Custom / Standard"
+msgstr "独自・標準"
+
+msgid "Custom / Logarithmic"
+msgstr "独自・対数"
+
+msgid "Conversion error / Diagnostic display active"
+msgstr "変換エラー・診断表示中"
+
+msgid "Missing reference"
+msgstr "参照切れ"
+
+msgid "Not generated"
+msgstr "未生成"
+
+msgid "Generated / Not in use"
+msgstr "生成済み・未使用"
+
+msgid "In use"
+msgstr "使用中"
+
+msgid "Bundled / Not in use"
+msgstr "同梱済み・未使用"
+
+msgid "In use (bundled)"
+msgstr "使用中（同梱）"
+
+msgid "Update required"
+msgstr "更新が必要"
+
+msgid "In use / Update required"
+msgstr "使用中・更新が必要"
+
+msgid "Generating..."
+msgstr "生成中…"
+
+msgid "Generation failed"
+msgstr "生成失敗"
+
+msgid "Conversion unsupported"
+msgstr "変換非対応"
+
+msgid "Manual edits / Review required"
+msgstr "手編集あり・確認が必要"
+
+msgid "Processing..."
+msgstr "処理中…"
+
+msgid "Logarithmic"
+msgstr "対数"
+
+msgid "Mixed"
+msgstr "混在"
+
+msgid "Current: {0}"
+msgstr "現在: {0}"
+
+msgid "Target: {0} loaded Scene(s) [{1}]"
+msgstr "対象: ロード済みScene {0}件［{1}］"
+
+msgid "[RadialSwitch] Material preparation stopped before Camera or Material apply.\n{0}"
+msgstr "[RadialSwitch] Camera／Material適用前にMaterial準備を停止しました。\n{0}"
+
+msgid "No Camera or Material has been changed. Resolve the following items:"
+msgstr "CameraとMaterialは変更されていません。次の項目を解決してください:"
+
+msgid "Loaded Scene object usages:"
+msgstr "ロード済みScene内の使用箇所:"
+
+msgid "Materials ready after preparation: {0}"
+msgstr "準備完了済みMaterial: {0}件"

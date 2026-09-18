@@ -5,33 +5,59 @@ using Omni.Converter;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
-using Object = UnityEngine.Object;
 
 namespace Omni.Editor.Manager
 {
-    /// <summary>
-    /// マテリアル対応状態です。
-    /// </summary>
+    /// <summary>旧UIとの互換性を保つMaterial生成状態です。</summary>
     public enum MaterialStatus
     {
-        NotGenerated,       // Omni版がまだ生成されていない
-        Generated,          // Omni版が存在し一致している
-        UpToDate,           // Generated と同じ
-        SourceChanged,      // 元マテリアルが変更された
-        UserModified,       // ユーザーが Omni 版を手動編集した
-        MissingSource,      // 元マテリアルが見つからない
-        MissingOmni,        // Omni マテリアルが見つからない
-        UnsupportedShader,  // 非対応シェーダー
-        Conflict,           // 競合
-        Skipped,            // Assets/Omni/ 配下のためスキップ
-        NotWarped,          // Omni版は存在するが、割り当てシェーダーがRadial注入済みではない
+        NotGenerated,
+        Generated,
+        UpToDate,
+        SourceChanged,
+        UserModified,
+        MissingSource,
+        MissingOmni,
+        UnsupportedShader,
+        Conflict,
+        Skipped,
+        NotWarped,
     }
 
-    /// <summary>
-    /// マテリアルスキャン結果のエントリです。
-    /// </summary>
-    public class MaterialEntry
+    /// <summary>現在Materialへ割り当てられているShaderの区分です。</summary>
+    public enum MaterialShaderUsageKind
     {
+        UrpStandard,
+        UrpRadial,
+        BuiltInStandard,
+        DiagnosticRadial,
+        CustomStandard,
+        CustomRadial,
+        Missing,
+    }
+
+    /// <summary>現在Materialに対する対数版Shaderの状態です。</summary>
+    public enum RadialVersionState
+    {
+        NotGenerated,
+        GeneratedUnused,
+        InUse,
+        BundledUnused,
+        BundledInUse,
+        UpdateRequired,
+        InUseUpdateRequired,
+        Generating,
+        GenerationFailed,
+        Unsupported,
+        ConversionError,
+        ManualConflict,
+        MissingReference,
+    }
+
+    /// <summary>1つの実Materialアセットに対応するスキャン結果です。</summary>
+    public sealed class MaterialEntry
+    {
+        // 既存の呼び出し元との互換フィールド。SourceMaterialは常に現在の実Materialです。
         public string SourcePath;
         public string OmniPath;
         public Material SourceMaterial;
@@ -39,204 +65,351 @@ namespace Omni.Editor.Manager
         public string ShaderName;
         public MaterialStatus Status;
         public int SceneUsageCount;
-
-        /// <summary>
-        /// シーンが現在この行の<b>生成マテリアル側</b>を参照しているかどうか。
-        /// 一覧は常に元マテリアルの行として出すので、適用中かどうかはこのフラグで示します。
-        /// </summary>
         public bool AppliedInScene;
+
+        public MaterialShaderUsageKind ShaderUsage;
+        public RadialVersionState RadialState;
+        public string SourceShaderPath;
+        public string RadialShaderPath;
+        public string GenerationOrigin;
+        public string RestoreDetail;
+        public string ProblemDetail;
+        public readonly List<string> UsageLocations=new List<string>();
+
+        public bool NeedsPreparation=>RadialState==RadialVersionState.NotGenerated||
+            RadialState==RadialVersionState.UpdateRequired;
+
+        public bool HasProblem=>RadialState==RadialVersionState.GenerationFailed||
+            RadialState==RadialVersionState.Unsupported||
+            RadialState==RadialVersionState.ConversionError||
+            RadialState==RadialVersionState.ManualConflict||
+            RadialState==RadialVersionState.MissingReference||
+            RadialState==RadialVersionState.InUseUpdateRequired;
     }
 
     /// <summary>
-    /// プロジェクト内のマテリアルをスキャンし、Omni 対応状態を判定します。
+    /// Projectまたは全ロード済みSceneから、実Materialアセット単位の共通解析結果を作ります。
+    /// GUI描画中には呼ばず、Managerの遅延更新からのみ実行します。
     /// </summary>
     public static class OmniMaterialScanner
     {
-        /// <summary>
-        /// 「Assets全体」スコープの走査ルートです。
-        /// <c>Packages</c> を含めるのは、シーンが使うマテリアルの実体が
-        /// <c>Packages/com.unity.render-pipelines.*</c> 配下にあることがあり
-        /// （例: <c>ParticlesUnlit.mat</c>）、<c>Assets</c> だけを見ると
-        /// <b>シーン使用中スコープより検出数が少なくなる</b>（包含関係が逆転する）ためです。
-        /// </summary>
-        internal static readonly string[] DefaultScanRoots = { "Assets", "Packages" };
+        internal static readonly string[] DefaultScanRoots={ "Assets","Packages" };
 
-        /// <summary>
-        /// 指定フォルダ配下の全マテリアルをスキャンし、Omni 対応状態を返します。
-        /// </summary>
+        private sealed class UsageRecord
+        {
+            public int Count;
+            public readonly List<string> Locations=new List<string>();
+        }
+
         public static List<MaterialEntry> Scan(string folder)
         {
-            return Scan(string.IsNullOrEmpty(folder) ? DefaultScanRoots : new[] { folder });
+            return Scan(string.IsNullOrEmpty(folder)?DefaultScanRoots:new[] { folder });
         }
 
         public static List<MaterialEntry> Scan(string[] folders)
         {
-            var usageMap = BuildUsageMap();
-
-            var entries = new List<MaterialEntry>();
-            string[] guids = AssetDatabase.FindAssets("t:Material", folders);
-
-            for (int i = 0; i < guids.Length; i++)
+            Dictionary<Material,UsageRecord> usageMap=BuildUsageMap();
+            var entries=new List<MaterialEntry>();
+            var seen=new HashSet<Material>();
+            string[] guids=AssetDatabase.FindAssets("t:Material",folders);
+            for(int index=0;index<guids.Length;index++)
             {
-                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                string path=AssetDatabase.GUIDToAssetPath(guids[index]);
+                Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
+                if(material==null||!seen.Add(material))
+                    continue;
 
-                // Assets/Omni/ 配下はスキップ
-                if (RadialMaterialConverter.ShouldSkip(path)) continue;
-
-                var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-                if (mat == null) continue;
-
-                string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(mat);
-                var omniMat = AssetDatabase.LoadAssetAtPath<Material>(omniPath);
-
-                var entry = new MaterialEntry
-                {
-                    SourcePath = path,
-                    OmniPath = omniPath,
-                    SourceMaterial = mat,
-                    OmniMaterial = omniMat,
-                    ShaderName = mat.shader != null ? mat.shader.name : "(null)",
-                    Status = DetermineStatus(path, omniPath, mat, omniMat),
-                    SceneUsageCount = usageMap.TryGetValue(mat, out int count) ? count : 0,
-                };
-
-                entries.Add(entry);
+                usageMap.TryGetValue(material,out UsageRecord usage);
+                entries.Add(CreateEntry(material,usage));
             }
 
+            Sort(entries);
             return entries;
         }
 
         /// <summary>
-        /// 現在アクティブなシーンで使用されているマテリアルだけをスキャンします。
+        /// 名前は互換性のため維持しますが、対象はアクティブSceneだけでなく全ロード済みSceneです。
+        /// 非アクティブなRenderer、Terrain、DecalProjectorも含みます。
         /// </summary>
         public static List<MaterialEntry> ScanUsedInActiveScene()
         {
-            var usageMap = BuildUsageMap();
-            var entries = new List<MaterialEntry>();
-
-            foreach (KeyValuePair<Material, int> pair in usageMap)
+            Dictionary<Material,UsageRecord> usageMap=BuildUsageMap();
+            var entries=new List<MaterialEntry>();
+            foreach(KeyValuePair<Material,UsageRecord> pair in usageMap)
             {
-                Material mat = pair.Key;
-                if (mat == null)
-                    continue;
-
-                string path = AssetDatabase.GetAssetPath(mat);
-                if (string.IsNullOrEmpty(path))
-                    continue;
-
-                // 放射マテリアル適用後は、シーン内の全マテリアルが Assets/Radial/
-                // 配下になります。ここで ShouldSkip して弾くと一覧が 0 件になり、
-                // それが「両方のボタンが無効になって往復できない」詰みの一因でした。
-                // 生成物なら元マテリアルを逆引きして、元の行として出します。
-                // こうすれば往復しても一覧の行数と並びが変わりません。
-                bool appliedInScene = false;
-                if (RadialSourceResolver.IsGeneratedPath(path))
-                {
-                    Material source = RadialSourceResolver.ResolveSourceMaterial(mat, out _);
-                    if (source == null)
-                        continue; // 元が分からない生成物は一覧に出しても操作できない
-
-                    appliedInScene = true;
-                    mat = source;
-                    path = AssetDatabase.GetAssetPath(source);
-                    if (string.IsNullOrEmpty(path)) continue;
-                }
-
-                string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(mat);
-                var omniMat = AssetDatabase.LoadAssetAtPath<Material>(omniPath);
-                entries.Add(new MaterialEntry
-                {
-                    SourcePath = path,
-                    OmniPath = omniPath,
-                    SourceMaterial = mat,
-                    OmniMaterial = omniMat,
-                    ShaderName = mat.shader != null ? mat.shader.name : "(null)",
-                    Status = DetermineStatus(path, omniPath, mat, omniMat),
-                    SceneUsageCount = pair.Value,
-                    AppliedInScene = appliedInScene,
-                });
+                if(pair.Key!=null)
+                    entries.Add(CreateEntry(pair.Key,pair.Value));
             }
 
+            Sort(entries);
             return entries;
         }
 
-        /// <summary>
-        /// マテリアルが Radial 変換可能かどうかを返します。
-        /// </summary>
         public static bool CanConvert(Material material)
         {
-            if (material == null || material.shader == null) return false;
-            // すべてのマテリアルが変換可能（カスタムシェーダーも先にシェーダー生成すればOK）
-            return true;
+            if(material==null||material.shader==null)
+                return false;
+            MaterialEntry entry=CreateEntry(material,null);
+            return entry.RadialState!=RadialVersionState.Unsupported&&
+                entry.RadialState!=RadialVersionState.MissingReference&&
+                entry.RadialState!=RadialVersionState.ManualConflict;
         }
 
-        private static MaterialStatus DetermineStatus(
-            string srcPath, string omniPath, Material src, Material omni)
+        private static MaterialEntry CreateEntry(Material material,UsageRecord usage)
         {
-            if (RadialMaterialConverter.ShouldSkip(srcPath))
-                return MaterialStatus.Skipped;
-
-            if (src == null) return MaterialStatus.MissingSource;
-            if (src.shader == null) return MaterialStatus.UnsupportedShader;
-            if (RadialMaterialConverter.ShouldSkip(srcPath)) return MaterialStatus.Skipped;
-
-            if (omni == null)
+            string materialPath=AssetDatabase.GetAssetPath(material);
+            Shader shader=material.shader;
+            string shaderPath=shader!=null?AssetDatabase.GetAssetPath(shader):string.Empty;
+            var entry=new MaterialEntry
             {
-                // Omni 版がまだ生成されていない
-                return File.Exists(Path.GetFullPath(omniPath))
-                    ? MaterialStatus.Conflict     // パスにファイルはあるが読めない
-                    : MaterialStatus.NotGenerated;
+                SourcePath=materialPath,
+                SourceMaterial=material,
+                ShaderName=shader!=null?shader.name:"(missing)",
+                SceneUsageCount=usage?.Count??0,
+                SourceShaderPath=shaderPath,
+                RestoreDetail=string.Empty,
+                ProblemDetail=string.Empty,
+            };
+            if(usage!=null)
+                entry.UsageLocations.AddRange(usage.Locations);
+
+            if(shader==null)
+            {
+                entry.ShaderUsage=MaterialShaderUsageKind.Missing;
+                entry.RadialState=RadialVersionState.MissingReference;
+                entry.Status=MaterialStatus.UnsupportedShader;
+                entry.ProblemDetail="MaterialのShader参照が切れています。";
+                return entry;
             }
 
-            if (!RadialSourceResolver.IsRadialInjected(omni))
+            if(OmniMaterialShaderSwitchService.TryGetDiagnosticReplacement(
+                    material,out Material diagnosticSource,out Shader diagnosticSourceShader,
+                    out string diagnosticReason))
             {
-                // ファイルは存在するが、シェーダー生成の失敗等で元シェーダーのまま
-                // 成功扱いになった生成物（RadialSourceResolver.IsRadialInjected 参照）。
-                return MaterialStatus.NotWarped;
+                entry.SourceMaterial=diagnosticSource;
+                entry.OmniMaterial=material;
+                entry.SourcePath=AssetDatabase.GetAssetPath(diagnosticSource);
+                entry.OmniPath=materialPath;
+                entry.ShaderName=diagnosticSourceShader!=null
+                    ?diagnosticSourceShader.name:"(missing)";
+                entry.SourceShaderPath=AssetDatabase.GetAssetPath(diagnosticSourceShader);
+                entry.RadialShaderPath=shaderPath;
+                entry.ShaderUsage=MaterialShaderUsageKind.DiagnosticRadial;
+                entry.RadialState=RadialVersionState.ConversionError;
+                entry.Status=MaterialStatus.UnsupportedShader;
+                entry.AppliedInScene=true;
+                entry.GenerationOrigin="変換エラー・診断表示中";
+                entry.ProblemDetail="変換エラー・診断表示中: "+diagnosticReason;
+                entry.RestoreDetail="「標準レンダリング」で元に戻せます";
+                return entry;
             }
 
-            // TODO: Phase 2 でハッシュ比較による SourceChanged / UserModified 判定
-            return MaterialStatus.Generated;
-        }
-
-        // ToSourceMaterialPath は削除しました。どこからも呼ばれていないうえ、
-        // Project/ と Packages/ の 2 prefix しか扱えない作りかけの逆引きでした。
-        // 逆引きは RadialSourceResolver（マニフェストの GUID + localId が正規経路）に一本化しています。
-
-        private static Dictionary<Material, int> BuildUsageMap()
-        {
-            var map = new Dictionary<Material, int>();
-            Renderer[] renderers = Object.FindObjectsByType<Renderer>();
-
-            for (int i = 0; i < renderers.Length; i++)
+            if(OmniMaterialShaderSwitchService.TryGetAppliedShaderMapping(
+                    material,out Shader mappedSource,out Shader mappedRadial,out bool conflict))
             {
-                Renderer renderer = renderers[i];
-                if (renderer == null)
-                    continue;
-
-                Material[] materials = renderer.sharedMaterials;
-                for (int j = 0; j < materials.Length; j++)
+                entry.SourceShaderPath=AssetDatabase.GetAssetPath(mappedSource);
+                entry.RadialShaderPath=AssetDatabase.GetAssetPath(mappedRadial);
+                entry.GenerationOrigin="Omni切替台帳";
+                if(conflict)
                 {
-                    Material material = materials[j];
-                    if (material == null)
-                        continue;
-
-                    map.TryGetValue(material, out int count);
-                    map[material] = count + 1;
+                    entry.ShaderUsage=RadialSourceResolver.IsRadialInjected(material)
+                        ?MaterialShaderUsageKind.CustomRadial
+                        :MaterialShaderUsageKind.CustomStandard;
+                    entry.RadialState=RadialVersionState.ManualConflict;
+                    entry.Status=MaterialStatus.Conflict;
+                    entry.ProblemDetail="切替後にShaderが手編集されています。自動上書きせず確認が必要です。";
+                    return entry;
                 }
             }
 
-
-            foreach (DecalProjector projector in RadialSceneMaterialState.EnumerateDecalProjectors())
+            if(OmniShaderCatalogResolver.TryResolve(shader,out Shader bundled,out _))
             {
-                Material material = projector == null ? null : projector.material;
-                if (material == null) continue;
-
-                map.TryGetValue(material, out int count);
-                map[material] = count + 1;
+                entry.ShaderUsage=MaterialShaderUsageKind.UrpStandard;
+                entry.RadialState=RadialVersionState.BundledUnused;
+                entry.RadialShaderPath=AssetDatabase.GetAssetPath(bundled);
+                entry.GenerationOrigin="同梱カタログ";
+                entry.Status=MaterialStatus.Generated;
+                entry.OmniPath=entry.RadialShaderPath;
+                return entry;
             }
 
-            return map;
+            if(OmniShaderCatalogResolver.TryResolveSource(shader,out Shader source,out _))
+            {
+                entry.ShaderUsage=MaterialShaderUsageKind.UrpRadial;
+                entry.RadialState=RadialVersionState.BundledInUse;
+                entry.AppliedInScene=true;
+                entry.SourceShaderPath=AssetDatabase.GetAssetPath(source);
+                entry.RadialShaderPath=shaderPath;
+                entry.GenerationOrigin="同梱カタログ";
+                entry.Status=MaterialStatus.Generated;
+                entry.OmniPath=shaderPath;
+                return entry;
+            }
+
+            bool radialInUse=OmniMaterialShaderSwitchService.IsApplied(material)||
+                RadialSourceResolver.IsRadialInjected(material)||
+                RadialSourceResolver.IsGeneratedPath(shaderPath);
+            if(radialInUse)
+            {
+                entry.ShaderUsage=MaterialShaderUsageKind.CustomRadial;
+                entry.RadialState=IsGeneratedShaderStale(shaderPath)
+                    ?RadialVersionState.InUseUpdateRequired
+                    :RadialVersionState.InUse;
+                entry.AppliedInScene=true;
+                entry.RadialShaderPath=shaderPath;
+                entry.GenerationOrigin=RadialSourceResolver.IsGeneratedPath(shaderPath)
+                    ?"独自Shader生成物"
+                    :"Shader内で対数契約を直接実装";
+                entry.Status=entry.RadialState==RadialVersionState.InUse
+                    ?MaterialStatus.Generated
+                    :MaterialStatus.SourceChanged;
+                if(!OmniMaterialShaderSwitchService.IsApplied(material)&&
+                    !TryResolveGeneratedSourceShader(shaderPath,out _))
+                {
+                    entry.RestoreDetail="標準へ復元不可：標準Shaderとの対応が登録されていません。";
+                }
+                return entry;
+            }
+
+            if(IsUnityBuiltIn(materialPath)||IsUnityBuiltIn(shaderPath))
+            {
+                entry.ShaderUsage=MaterialShaderUsageKind.BuiltInStandard;
+                entry.RadialState=RadialVersionState.Unsupported;
+                entry.Status=MaterialStatus.UnsupportedShader;
+                entry.GenerationOrigin="Unity組み込みShader";
+                entry.ProblemDetail="Built-in未対応: 完全一致する同梱Radial Shaderがありません。";
+                return entry;
+            }
+
+            entry.ShaderUsage=MaterialShaderUsageKind.CustomStandard;
+            entry.GenerationOrigin="独自Shader生成器";
+            if(materialPath.StartsWith("Library/",StringComparison.OrdinalIgnoreCase)||
+                shaderPath.StartsWith("Library/",StringComparison.OrdinalIgnoreCase)||
+                materialPath.StartsWith("Packages/",StringComparison.OrdinalIgnoreCase))
+            {
+                entry.RadialState=RadialVersionState.Unsupported;
+                entry.Status=MaterialStatus.UnsupportedShader;
+                entry.ProblemDetail="読取専用またはUnity組み込みMaterialです。厳密な対応先を自動解決できません。";
+                return entry;
+            }
+
+            string radialShaderPath=RadialMaterialConverter.GetOmniOutputPath(shaderPath);
+            entry.RadialShaderPath=radialShaderPath;
+            entry.OmniPath=radialShaderPath;
+            Shader radialShader=LoadShader(radialShaderPath);
+            entry.OmniMaterial=AssetDatabase.LoadAssetAtPath<Material>(
+                RadialMaterialConverter.GetOmniMaterialOutputPath(material));
+            if(radialShader==null)
+            {
+                entry.RadialState=!string.IsNullOrEmpty(radialShaderPath)&&
+                    File.Exists(Path.GetFullPath(radialShaderPath))
+                    ?RadialVersionState.GenerationFailed
+                    :RadialVersionState.NotGenerated;
+                entry.Status=entry.RadialState==RadialVersionState.NotGenerated
+                    ?MaterialStatus.NotGenerated
+                    :MaterialStatus.Conflict;
+            }
+            else if(OmniShaderGenerator.IsGeneratedShaderStale(shaderPath,out string staleReason))
+            {
+                entry.RadialState=RadialVersionState.UpdateRequired;
+                entry.Status=MaterialStatus.SourceChanged;
+                entry.ProblemDetail=staleReason;
+            }
+            else
+            {
+                entry.RadialState=RadialVersionState.GeneratedUnused;
+                entry.Status=MaterialStatus.Generated;
+            }
+            return entry;
+        }
+
+        private static bool IsUnityBuiltIn(string path)
+        {
+            return !string.IsNullOrEmpty(path)&&
+                (path.StartsWith("Library/",StringComparison.OrdinalIgnoreCase)||
+                 path.StartsWith("Resources/",StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static bool IsGeneratedShaderStale(string shaderPath)
+        {
+            if(!RadialSourceResolver.IsGeneratedPath(shaderPath)||
+                !TryResolveGeneratedSourceShader(shaderPath,out string sourcePath))
+                return false;
+            return OmniShaderGenerator.IsGeneratedShaderStale(sourcePath,out _);
+        }
+
+        private static bool TryResolveGeneratedSourceShader(
+            string generatedPath,out string sourcePath)
+        {
+            sourcePath=RadialSourceResolver.ResolveGeneratedAssetSourcePath(generatedPath);
+            return !string.IsNullOrEmpty(sourcePath)&&LoadShader(sourcePath)!=null;
+        }
+
+        private static Shader LoadShader(string path)
+        {
+            if(string.IsNullOrEmpty(path))
+                return null;
+            Shader shader=AssetDatabase.LoadAssetAtPath<Shader>(path);
+            if(shader!=null)
+                return shader;
+            UnityEngine.Object[] assets=AssetDatabase.LoadAllAssetsAtPath(path);
+            for(int index=0;index<assets.Length;index++)
+            {
+                if(assets[index] is Shader subAsset)
+                    return subAsset;
+            }
+            return null;
+        }
+
+        private static Dictionary<Material,UsageRecord> BuildUsageMap()
+        {
+            var result=new Dictionary<Material,UsageRecord>();
+            foreach(Renderer renderer in RadialSceneMaterialState.EnumerateRenderers())
+            {
+                Material[] materials=renderer.sharedMaterials;
+                for(int slot=0;slot<materials.Length;slot++)
+                    AddUsage(result,materials[slot],renderer.gameObject,"Renderer",slot);
+            }
+
+            foreach(Terrain terrain in RadialSceneMaterialState.EnumerateTerrains())
+                AddUsage(result,terrain.materialTemplate,terrain.gameObject,"Terrain",0);
+
+            foreach(DecalProjector projector in RadialSceneMaterialState.EnumerateDecalProjectors())
+                AddUsage(result,projector.material,projector.gameObject,"Decal",0);
+
+            return result;
+        }
+
+        private static void AddUsage(Dictionary<Material,UsageRecord> map,Material material,
+            GameObject owner,string ownerKind,int slot)
+        {
+            if(material==null||owner==null)
+                return;
+            if(!map.TryGetValue(material,out UsageRecord record))
+            {
+                record=new UsageRecord();
+                map.Add(material,record);
+            }
+            record.Count++;
+            record.Locations.Add(owner.scene.name+"/"+GetHierarchyPath(owner.transform)+
+                " ["+ownerKind+" slot "+slot+"]");
+        }
+
+        private static string GetHierarchyPath(Transform transform)
+        {
+            string path=transform.name;
+            while(transform.parent!=null)
+            {
+                transform=transform.parent;
+                path=transform.name+"/"+path;
+            }
+            return path;
+        }
+
+        private static void Sort(List<MaterialEntry> entries)
+        {
+            entries.Sort((left,right)=>string.Compare(
+                left.SourcePath,right.SourcePath,StringComparison.OrdinalIgnoreCase));
         }
     }
 }

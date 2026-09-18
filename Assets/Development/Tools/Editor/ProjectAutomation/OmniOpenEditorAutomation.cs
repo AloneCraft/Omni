@@ -1108,6 +1108,8 @@ public static class OmniOpenEditorAutomation
                 "manufacture-standard-urp-shaders" => GenerateRadialShaders(),
                 "build-standard-urp-verification" =>
                     OmniStandardUrpShaderVerificationBuilder.Build(),
+                "capture-unsupported-shader-verification" =>
+                    OmniStandardUrpShaderVerificationBuilder.CaptureUnsupportedModule(),
                 "export-omni-package" => OmniDistributionPackageBuilder.Export(),
                 "generate-stale-radial-shaders" => GenerateStaleRadialShaders(),
                 "generate-radial-lit-sidecar" => GenerateRadialLitSidecar(),
@@ -4088,7 +4090,8 @@ public static class OmniOpenEditorAutomation
         {
             throw new InvalidOperationException(
                 $"Rendering switch to {mode} failed at {result.FailedAt}: " +
-                $"target={result.TargetAsset}, rollback={result.RollbackSucceeded}");
+                $"target={result.TargetAsset}, reason={result.Reason}, " +
+                $"rollback={result.RollbackSucceeded}");
         }
 
         SceneView.RepaintAll();

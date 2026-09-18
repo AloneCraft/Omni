@@ -98,6 +98,7 @@ namespace Omni.Development
             ("Assets/Omni/Resources/RadialBakeRegistry.asset", "Assets/Radial/Resources/RadialBakeRegistry.asset"),
             ("Assets/Development/ReferenceAssets/Tree.prefab", "Assets/Tree.prefab"),
             ("Assets/Development/Tests/EditMode/OmniManager/Goldens/Assets~Development~ReferenceAssets~SharedAssets~TextMeshPro~Shaders~TMP_SDF-Mobile.shader.golden.txt", "Assets/Development/Tests/EditMode/OmniManager/Goldens/Assets~SharedAssets~TextMeshPro~Shaders~TMP_SDF-Mobile.shader.golden.txt"),
+            ("Assets/Development/Tests/EditMode/OmniManager/Goldens/Assets~Development~ReferenceAssets~SharedAssets~FirstPersonController~Mobile~UI~UI_Cirkle_Shader.shader.golden.txt", "Assets/Development/Tests/EditMode/OmniManager/Goldens/Assets~SharedAssets~FirstPersonController~Mobile~UI~UI_Cirkle_Shader.shader.golden.txt"),
             ("Assets/_Recovery", "Assets/Development/Recovery"),
             ("Assets/_Project/Editor", "Assets/Development/Tools/Editor/ProjectAutomation"),
         };

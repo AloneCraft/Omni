@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using NUnit.Framework;
 using Omni.Editor.Manager.Radial;
+using UnityEditor;
 using UnityEngine.TestTools;
 
 namespace Omni.Editor.Manager.Tests
@@ -23,6 +24,14 @@ namespace Omni.Editor.Manager.Tests
         private const string GoldenDir = "Assets/Development/Tests/EditMode/OmniManager/Goldens";
         private const string TmpSdfMobilePath =
             "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Mobile.shader";
+        private const string ShaderGraphTestRoot =
+            "Assets/Development/Tests/Temp/ShaderGraphCorpus";
+
+        [OneTimeTearDown]
+        public void RemoveShaderGraphTestOutputs()
+        {
+            AssetDatabase.DeleteAsset(ShaderGraphTestRoot);
+        }
 
         private static readonly string[] CurrentRadialSchemaProperties =
         {
@@ -180,17 +189,23 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsTrue(File.Exists(resolvedPath),
                 "Package ShaderGraphの実体をPackage Manager経由で解決できません: " + resolvedPath);
 
-            string generatedPath = Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+            string generatedPath =
+                ShaderGraphTestRoot+"/PackageMeshGenerator.shadergraph";
 
-            string generatedByGenerator = OmniShaderGenerator.Generate(sourcePath);
+            string generatedByGenerator =
+                OmniShaderGenerator.GenerateShaderGraphForTests(sourcePath,generatedPath);
             Assert.AreEqual(generatedPath, generatedByGenerator,
                 "Generator がPackage ShaderGraphをPackageCacheからコピーできません");
             AssertCurrentShaderGraphSchema(generatedPath, "Generator");
 
-            string generatedByConverter = Converter.RadialMaterialConverter.ConvertShaderGraph(sourcePath);
-            Assert.AreEqual(generatedPath, generatedByConverter,
+            string converterPath=
+                ShaderGraphTestRoot+"/PackageMeshConverter.shadergraph";
+            string generatedByConverter =
+                Converter.RadialMaterialConverter.ConvertShaderGraphForTests(
+                    sourcePath,converterPath);
+            Assert.AreEqual(converterPath, generatedByConverter,
                 "Converter がPackage ShaderGraphをPackageCacheからコピーできません");
-            AssertCurrentShaderGraphSchema(generatedPath, "Converter");
+            AssertCurrentShaderGraphSchema(converterPath, "Converter");
         }
 
         /// <summary>
@@ -207,9 +222,12 @@ namespace Omni.Editor.Manager.Tests
             string resolvedPath = Converter.UnityAssetPathResolver.GetFullPath(sourcePath);
             Assert.IsTrue(File.Exists(resolvedPath));
             string source = File.ReadAllText(resolvedPath);
-            string generatedPath = Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+            string generatedPath=
+                ShaderGraphTestRoot+"/PackageDecalGenerator.shadergraph";
 
-            Assert.AreEqual(generatedPath, OmniShaderGenerator.Generate(sourcePath));
+            Assert.AreEqual(
+                generatedPath,
+                OmniShaderGenerator.GenerateShaderGraphForTests(sourcePath,generatedPath));
             string generated = File.ReadAllText(Path.GetFullPath(generatedPath));
             Assert.AreNotEqual(source, generated,
                 "GeneratorがDecal Projector用のRadial復元ノードを注入していません");
@@ -218,10 +236,13 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("RadialKeepObjectPosition", generated,
                 "GeneratorがDecal GraphへMesh用Radial頂点注入を行いました");
 
+            string converterPath=
+                ShaderGraphTestRoot+"/PackageDecalConverter.shadergraph";
             Assert.AreEqual(
-                generatedPath,
-                Converter.RadialMaterialConverter.ConvertShaderGraph(sourcePath));
-            generated = File.ReadAllText(Path.GetFullPath(generatedPath));
+                converterPath,
+                Converter.RadialMaterialConverter.ConvertShaderGraphForTests(
+                    sourcePath,converterPath));
+            generated = File.ReadAllText(Path.GetFullPath(converterPath));
             StringAssert.Contains("RadialPreserveDecalAlpha", generated,
                 "ConverterがDecal Projector用の恒等Alphaノードを注入していません");
             StringAssert.DoesNotContain(
@@ -239,9 +260,12 @@ namespace Omni.Editor.Manager.Tests
         public void TerminalDecalGraph_UsesRadialProjectorReconstruction()
         {
             const string sourcePath = "Assets/Scenes/Terminal/Shaders/Decal_Graph.shadergraph";
-            string generatedPath = Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+            string generatedPath=
+                ShaderGraphTestRoot+"/TerminalDecalGenerator.shadergraph";
 
-            Assert.AreEqual(generatedPath, OmniShaderGenerator.Generate(sourcePath));
+            Assert.AreEqual(
+                generatedPath,
+                OmniShaderGenerator.GenerateShaderGraphForTests(sourcePath,generatedPath));
             string generated = File.ReadAllText(Path.GetFullPath(generatedPath));
             StringAssert.Contains("RadialPreserveDecalAlpha", generated,
                 "Terminalの実使用Decal GraphへProjector復元ノードが注入されていません");

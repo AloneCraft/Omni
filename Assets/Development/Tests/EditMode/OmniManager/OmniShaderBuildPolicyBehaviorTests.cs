@@ -1,6 +1,8 @@
 using NUnit.Framework;
+using Omni.Converter;
 using Omni.Editor.Build;
 using UnityEditor;
+using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -72,6 +74,37 @@ namespace Omni.Editor.Manager.Tests
 
             budget.Reset();
             Assert.That(budget.TotalVariantCount, Is.Zero);
+        }
+
+        /// <summary>未復元の診断台帳は元Shaderと理由を示してBuildを拒否します。</summary>
+        [Test]
+        public void DiagnosticLedger_FailsClosedWithOriginalShaderAndReason()
+        {
+            OmniMaterialShaderMappingStore store=
+                OmniMaterialShaderMappingStore.LoadOrCreate();
+            Shader original=Shader.Find("Legacy Shaders/Diffuse");
+            Assert.That(original, Is.Not.Null);
+            var entry=new OmniMaterialShaderMappingStore.DiagnosticReplacement
+            {
+                TransactionId="build-policy-test",
+                OriginalShader=original,
+                SourceIdentity="Assets/Test/Unsupported.mat|Unsupported",
+                FailureReason="Built-in未対応",
+            };
+            store.Add(entry);
+            try
+            {
+                Assert.That(
+                    OmniShaderBuildPolicy.TryValidateNoDiagnosticState(out string reason),
+                    Is.False);
+                StringAssert.Contains("Legacy Shaders/Diffuse",reason);
+                StringAssert.Contains("Built-in未対応",reason);
+                StringAssert.Contains("標準レンダリング",reason);
+            }
+            finally
+            {
+                store.Remove(entry);
+            }
         }
     }
 }

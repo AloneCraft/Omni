@@ -45,6 +45,7 @@ namespace Omni.Editor.Manager
         public delegate void CellDrawer(Rect cellRect, TEntry entry, int rowIndex);
 
         public event Action<TEntry> ItemDoubleClicked;
+        public event Action<TEntry> ItemSelected;
 
         private const float HeaderHeight = 20f;
         private const float ResizeHandleWidth = 6f;
@@ -245,6 +246,7 @@ namespace Omni.Editor.Manager
             if (Event.current.type == EventType.MouseDown && rowRect.Contains(Event.current.mousePosition))
             {
                 m_SelectedIndex = rowIndex;
+                ItemSelected?.Invoke(entry);
                 if (Event.current.clickCount >= 2)
                 {
                     ItemDoubleClicked?.Invoke(entry);

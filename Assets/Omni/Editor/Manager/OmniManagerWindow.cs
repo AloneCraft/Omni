@@ -117,7 +117,8 @@ namespace Omni.Editor.Manager
         /// ベイク・カメラへの RadialCamera 付与は、どのタブを見ているかに関わらず常に切り替え可能で
         /// あるべき横断的な操作のため、タブの外（常時表示）に置いています。
         /// <para>
-        /// 状態は明示再スキャン時にシーンから再構築し、GUI描画中はSnapshotを参照します。
+        /// 状態はScene・Hierarchy・Asset・Undo／Redo・Play終了の通知後に自動再構築し、
+        /// GUI描画中はSnapshotを参照します。
         /// 部分適用中は両方のラジオが非選択（混在）になります —— どちらかが
         /// 常に「正しい」という前提を持たせると、以前 Materials タブで実際に踏んだ詰みを
         /// 再現することになるためです。
@@ -155,6 +156,17 @@ namespace Omni.Editor.Manager
                 }
 
                 GUILayout.Space(8f);
+                string actualMode=m_SwitchPending
+                    ?OmniL10n.Tr("Processing...")
+                    :state.IsFullyRadial
+                        ?OmniL10n.Tr("Logarithmic")
+                        :state.IsFullyUnity
+                            ?OmniL10n.Tr("Standard")
+                            :OmniL10n.Tr("Mixed");
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Current: {0}",actualMode),EditorStyles.miniLabel,
+                    GUILayout.Width(130f));
+                EditorGUILayout.LabelField(DescribeLoadedSceneTarget(),EditorStyles.miniLabel);
                 EditorGUILayout.LabelField(DescribeState(in state), EditorStyles.miniLabel);
 
                 DrawPlayModeNotice();
@@ -308,7 +320,7 @@ namespace Omni.Editor.Manager
         /// <see cref="RadialRenderingSwitch.TrySwitch"/> は
         /// <c>AssetDatabase.StartAssetEditing/StopAssetEditing</c>、
         /// <c>AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate)</c>、
-        /// <c>EditorUtility.DisplayDialog</c>、シーン全体のベイクまでを同期実行します。
+        /// 生成後検証、シーン全体のベイクまでを同期実行します。
         /// これを <c>OnGUI</c> のイベントスタック上で走らせると、IMGUI が積まれたまま
         /// アセットパイプラインを回すことになり、Unity が
         /// 「Hold on / Waiting for Unity's code in UnityEditor.CoreModule.dll to finish executing」
@@ -331,21 +343,28 @@ namespace Omni.Editor.Manager
             }
 
             m_SwitchPending = true;
+            Repaint();
             ScheduleDelayCall(() =>
             {
-                m_SwitchPending = false;
                 if (this == null)
                 {
                     return;
                 }
 
-                if (mode == RadialRenderingSwitch.RenderingMode.Standard)
+                try
                 {
-                    SwitchToUnityIfReliable();
+                    if (mode == RadialRenderingSwitch.RenderingMode.Standard)
+                    {
+                        SwitchToUnityIfReliable();
+                    }
+                    else
+                    {
+                        SwitchToRadialIfReliable();
+                    }
                 }
-                else
+                finally
                 {
-                    SwitchToRadialIfReliable();
+                    m_SwitchPending = false;
                 }
 
                 Repaint();
@@ -457,11 +476,13 @@ namespace Omni.Editor.Manager
         private void OnHierarchyChange()
         {
             InvalidateRadialSwitchState();
+            ScheduleSceneDependentTabRefresh();
         }
 
         private void OnProjectChange()
         {
             InvalidateRadialSwitchState();
+            ScheduleSceneDependentTabRefresh();
         }
 
         private void OnSceneOpened(Scene scene, OpenSceneMode mode)

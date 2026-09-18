@@ -2,7 +2,10 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Omni.Converter;
+using Omni.Editor.Manager;
+using TMPro;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Omni.Editor.Tests
@@ -32,7 +35,65 @@ namespace Omni.Editor.Tests
             Assert.That(EditorBuildSettings.scenes[0].enabled,Is.True);
             string[] modules=Directory.GetFiles(
                 Path.GetFullPath(ModuleRoot),"*.unity",SearchOption.TopDirectoryOnly);
-            Assert.That(modules.Length,Is.EqualTo(17));
+            Assert.That(modules.Length,Is.EqualTo(23));
+            Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(
+                OmniStandardUrpShaderVerificationBuilder.UnsupportedModuleScenePath),Is.Not.Null);
+        }
+
+        [Test]
+        public void PositiveModulesUseDedicatedTmpUrpLitLabelsOnly()
+        {
+            SceneSetup[] setup=EditorSceneManager.GetSceneManagerSetup();
+            var labelMaterials=new System.Collections.Generic.HashSet<Material>();
+            try
+            {
+                string[] modules=OmniStandardUrpShaderVerificationBuilder.GetModuleScenePaths();
+                Assert.That(modules,Has.Length.EqualTo(22));
+                foreach(string module in modules)
+                {
+                    EditorSceneManager.OpenScene(module,OpenSceneMode.Single);
+                    Assert.That(Object.FindObjectsByType<TextMesh>(FindObjectsInactive.Include),Is.Empty,
+                        module+" must not contain legacy TextMesh.");
+                    TextMeshPro[] labels=Object.FindObjectsByType<TextMeshPro>(FindObjectsInactive.Include);
+                    Assert.That(labels,Has.Length.EqualTo(1),module);
+                    Material material=labels[0].fontSharedMaterial;
+                    Assert.That(material,Is.Not.Null,module);
+                    Assert.That(AssetDatabase.GetAssetPath(material.shader),
+                        Is.EqualTo("Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph"),
+                        module);
+                    Assert.That(labelMaterials.Add(material),Is.True,
+                        module+" must own a dedicated label Material.");
+                }
+            }
+            finally
+            {
+                RestoreSceneSetup(setup);
+            }
+            Assert.That(labelMaterials,Has.Count.EqualTo(22));
+        }
+
+        [Test]
+        public void UnsupportedModuleContainsOnlyTheThreeIntentionalNegativeFixtures()
+        {
+            SceneSetup[] setup=EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                EditorSceneManager.OpenScene(
+                    OmniStandardUrpShaderVerificationBuilder.UnsupportedModuleScenePath,
+                    OpenSceneMode.Single);
+                Assert.That(Object.FindObjectsByType<TextMesh>(FindObjectsInactive.Include),
+                    Has.Length.EqualTo(1));
+                Assert.That(Object.FindObjectsByType<TextMeshPro>(FindObjectsInactive.Include),
+                    Has.Length.EqualTo(1));
+                AssertShader("LegacyGUIText","GUI/Text Shader");
+                AssertShader("LegacyDiffuse","Legacy Shaders/Diffuse");
+                AssertShader("UnsupportedUrpForward",
+                    "Omni/Tests/Unsupported/UrpDeferredOnly");
+            }
+            finally
+            {
+                RestoreSceneSetup(setup);
+            }
         }
 
         [Test]
@@ -62,14 +123,14 @@ namespace Omni.Editor.Tests
             OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
                 OmniGeneratedAssetPaths.ProductShaderCatalogPath);
             Assert.That(catalog,Is.Not.Null);
-            Assert.That(catalog.Entries.Count,Is.EqualTo(17));
+            Assert.That(catalog.Entries.Count,Is.EqualTo(22));
             Material[] materials=AssetDatabase.FindAssets("t:Material",new[] { MaterialRoot })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Select(AssetDatabase.LoadAssetAtPath<Material>)
                 .Where(material=>material!=null&&
                     (material.name.EndsWith("_Source")||material.name.EndsWith("_Omni")))
                 .ToArray();
-            Assert.That(materials.Length,Is.EqualTo(34));
+            Assert.That(materials.Length,Is.EqualTo(44));
             foreach(OmniShaderCatalog.Entry entry in catalog.Entries)
             {
                 Assert.That(materials.Count(material=>material.shader==entry.SourceShader),Is.EqualTo(1),
@@ -77,6 +138,25 @@ namespace Omni.Editor.Tests
                 Assert.That(materials.Count(material=>material.shader==entry.OmniShader),Is.EqualTo(1),
                     entry.SourcePath+" Omni reference");
             }
+        }
+
+        private static void AssertShader(string objectName,string shaderName)
+        {
+            GameObject gameObject=GameObject.Find(objectName);
+            Assert.That(gameObject,Is.Not.Null,objectName);
+            Renderer renderer=gameObject.GetComponent<Renderer>();
+            Assert.That(renderer,Is.Not.Null,objectName);
+            Assert.That(renderer.sharedMaterial,Is.Not.Null,objectName);
+            Assert.That(renderer.sharedMaterial.shader,Is.Not.Null,objectName);
+            Assert.That(renderer.sharedMaterial.shader.name,Is.EqualTo(shaderName),objectName);
+        }
+
+        private static void RestoreSceneSetup(SceneSetup[] setup)
+        {
+            if(setup!=null&&setup.Any(item=>!string.IsNullOrEmpty(item.path)))
+                EditorSceneManager.RestoreSceneManagerSetup(setup);
+            else
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
         }
 
         private static string ToAssetPath(string absolute)

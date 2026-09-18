@@ -27,7 +27,8 @@ namespace Omni.Editor.Manager
         /// HDRP など他の SRP を入れたときに自然に対象へ入るようにするためです。
         /// </summary>
         private const string SrpPackagePrefix = "Packages/com.unity.render-pipelines.";
-        private const string GeneratedUserRoot = Omni.Converter.OmniGeneratedAssetPaths.GeneratedRoot + "/User/";
+        private const string GeneratedUserRoot =
+            Omni.Converter.OmniGeneratedAssetPaths.UserShaderRoot + "/";
 
         private static readonly string[] s_ProductStandardSourcePaths=
         {
@@ -44,10 +45,33 @@ namespace Omni.Editor.Manager
             "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader",
             "Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion.shader",
             "Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Lit-Default.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Unlit-Default.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/Mesh2D-Lit-Default.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/Mesh2D-Unlit-Default.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Mask.shader",
+        };
+
+        private static readonly string[] s_ProductRenderer2DSourcePaths =
+        {
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/Light2D.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/RenderingLayerMask.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/Shadow2D-Projected.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/Shadow2D-Shadow-Sprite.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/Shadow2D-Unshadow-Sprite.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/Shadow2D-Shadow-Geometry.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/Shadow2D-Unshadow-Geometry.shader",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/RenderAs2D-Flattening.shader",
         };
 
         /// <summary>製品へ同梱する標準URP Shaderソースの確定一覧です。</summary>
         public static IReadOnlyList<string> ProductStandardSourcePaths=>s_ProductStandardSourcePaths;
+
+        /// <summary>
+        /// 2D Renderer内部から参照する製品Shaderです。Materialカタログには登録しません。
+        /// </summary>
+        public static IReadOnlyList<string> ProductRenderer2DSourcePaths =>
+            s_ProductRenderer2DSourcePaths;
 
 
         public static void RunAndLog()
@@ -112,6 +136,14 @@ namespace Omni.Editor.Manager
                         (float)i / Mathf.Max(1, targets.Count));
 
                     string result = OmniShaderGenerator.GenerateProductStandard(path);
+                    if (result != null) generated++;
+                    else failed.Add(path);
+                }
+
+                for (int i = 0; i < s_ProductRenderer2DSourcePaths.Length; i++)
+                {
+                    string path = s_ProductRenderer2DSourcePaths[i];
+                    string result = OmniShaderGenerator.GenerateProductRendererInternal(path);
                     if (result != null) generated++;
                     else failed.Add(path);
                 }
@@ -228,7 +260,7 @@ namespace Omni.Editor.Manager
                 for (int i = 0; i < stalePaths.Count; i++)
                 {
                     string path = stalePaths[i];
-                    string result = OmniShaderGenerator.GenerateProductStandard(path);
+                    string result = OmniShaderGenerator.Generate(path);
                     if (result != null) generated++;
                     else failed.Add(path);
                 }
