@@ -1,7 +1,4 @@
-// Complex Lit is superset of Lit, but provides
-// advanced material properties and is always forward rendered.
-// It also has higher hardware and shader model requirements.
-Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
+Shader "Omni/Generated/BRG/de63d0f55e2a4524f8b16cfb10945afa"
 {
     Properties
     {
@@ -45,17 +42,15 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
         _DetailNormalMapScale("Scale", Range(0.0, 2.0)) = 1.0
         [Normal] _DetailNormalMap("Normal Map", 2D) = "bump" {}
 
-        [ToggleUI] _ClearCoat("Clear Coat", Float) = 0.0
-        _ClearCoatMap("Clear Coat Map", 2D) = "white" {}
-        _ClearCoatMask("Clear Coat Mask", Range(0.0, 1.0)) = 0.0
-        _ClearCoatSmoothness("Clear Coat Smoothness", Range(0.0, 1.0)) = 1.0
+        // SRP batching compatibility for Clear Coat (Not used in Lit)
+        [HideInInspector] _ClearCoatMask("_ClearCoatMask", Float) = 0.0
+        [HideInInspector] _ClearCoatSmoothness("_ClearCoatSmoothness", Float) = 0.0
 
         // Blending state
         _Surface("__surface", Float) = 0.0
-        _Blend("__mode", Float) = 0.0
+        _Blend("__blend", Float) = 0.0
         _Cull("__cull", Float) = 2.0
         [ToggleUI] _AlphaClip("__clip", Float) = 0.0
-        [HideInInspector] _BlendOp("__blendop", Float) = 0.0
         [HideInInspector] _SrcBlend("__src", Float) = 1.0
         [HideInInspector] _DstBlend("__dst", Float) = 0.0
         [HideInInspector] _SrcBlendAlpha("__srcA", Float) = 1.0
@@ -70,31 +65,19 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
         // Editmode props
         _QueueOffset("Queue offset", Float) = 0.0
 
+        // ObsoleteProperties
+        [HideInInspector] _MainTex("BaseMap", 2D) = "white" {}
+        [HideInInspector] _Color("Base Color", Color) = (1, 1, 1, 1)
+        [HideInInspector] _GlossMapScale("Smoothness", Float) = 0.0
+        [HideInInspector] _Glossiness("Smoothness", Float) = 0.0
+        [HideInInspector] _GlossyReflections("EnvironmentReflections", Float) = 0.0
+
         [HideInInspector][NoScaleOffset]unity_Lightmaps("unity_Lightmaps", 2DArray) = "" {}
         [HideInInspector][NoScaleOffset]unity_LightmapsInd("unity_LightmapsInd", 2DArray) = "" {}
         [HideInInspector][NoScaleOffset]unity_ShadowMasks("unity_ShadowMasks", 2DArray) = "" {}
     
-        [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0
-        [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_ViewRow1("_RadialGlobal_ViewRow1", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_ViewRow2("_RadialGlobal_ViewRow2", Vector) = (0, 0, -1, 0)
-        [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
-        [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
-        [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
-        [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
-        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
-        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
-        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
-        [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1
-    }
+    
+}
 
     SubShader
     {
@@ -105,14 +88,13 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
         {
             "RenderType" = "Opaque"
             "RenderPipeline" = "UniversalPipeline"
-            "UniversalMaterialType" = "ComplexLit"
+            "UniversalMaterialType" = "Lit"
             "IgnoreProjector" = "True"
          "OmniRadial" = "True" }
         LOD 300
 
         // ------------------------------------------------------------------
-        // Forward only pass.
-        // Acts also as an opaque forward fallback for deferred rendering.
+        //  Forward pass. Shades all light in a single pass. GI + emission + Fog
         Pass
         {
             // Lightmode matches the ShaderPassName set in UniversalRenderPipeline.cs. SRPDefaultUnlit and passes with
@@ -120,7 +102,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Name "ForwardLit"
             Tags
             {
-                "LightMode" = "UniversalForwardOnly"
+                "LightMode" = "UniversalForward"
             }
 
             // -------------------------------------
@@ -131,6 +113,10 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             AlphaToMask[_AlphaToMask]
 
             HLSLPROGRAM
+            #define OMNI_BRG_SIDECAR 1
+            #pragma target 4.5
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
             #pragma target 4.5
 
             // -------------------------------------
@@ -151,7 +137,6 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             #pragma shader_feature_local_fragment _METALLICSPECGLOSSMAP
             #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
             #pragma shader_feature_local_fragment _OCCLUSIONMAP
-            #pragma shader_feature_local_fragment _ _CLEARCOAT _CLEARCOATMAP
             #pragma shader_feature_local_fragment _SPECULARHIGHLIGHTS_OFF
             #pragma shader_feature_local_fragment _ENVIRONMENTREFLECTIONS_OFF
             #pragma shader_feature_local_fragment _SCREENSPACEREFLECTIONS_OFF
@@ -165,23 +150,22 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
+            #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile _ _LIGHT_LAYERS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 #if defined(UNITY_PLATFORM_META_QUEST)
             #pragma multi_compile _ META_QUEST_ORTHO_PROJ
             #pragma multi_compile _ META_QUEST_NO_SPOTLIGHTS_LIGHT_LOOP
 #endif
-            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
-            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
-            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
-            #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
-            #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
-            #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
 
@@ -203,16 +187,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
 
             //--------------------------------------
             // GPU Instancing
-            #pragma multi_compile_instancing
             #pragma instancing_options renderinglayer
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
-            // -------------------------------------
-            // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/OmniUserData/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -234,7 +214,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Cull[_Cull]
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #define OMNI_BRG_SIDECAR 1
+            #pragma target 4.5
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
+            #pragma target 4.5
 
             // -------------------------------------
             // Shader Stages
@@ -248,8 +232,9 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
 
             //--------------------------------------
             // GPU Instancing
-            #pragma multi_compile_instancing
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            // -------------------------------------
+            // Universal Pipeline keywords
 
             // -------------------------------------
             // Unity defined keywords
@@ -269,9 +254,6 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
         {
             // Lightmode matches the ShaderPassName set in UniversalRenderPipeline.cs. SRPDefaultUnlit and passes with
             // no LightMode tag are also rendered by Universal Render Pipeline
-            //
-            // Fill GBuffer data to prevent "holes", just in case someone wants to reuse GBuffer data.
-            // Deferred lighting is stenciled out for ComplexLit and rendered as forward.
             Name "GBuffer"
             Tags
             {
@@ -285,6 +267,10 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Cull[_Cull]
 
             HLSLPROGRAM
+            #define OMNI_BRG_SIDECAR 1
+            #pragma target 4.5
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
             #pragma target 4.5
 
             // Deferred Rendering Path does not support the OpenGL-based graphics API:
@@ -322,12 +308,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
             #pragma multi_compile_fragment _ _RENDER_PASS_ENABLED
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
+            #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
 
             // -------------------------------------
@@ -342,13 +328,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             #pragma multi_compile _ USE_LEGACY_LIGHTMAPS
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ProbeVolumeVariants.hlsl"
 
             //--------------------------------------
             // GPU Instancing
-            #pragma multi_compile_instancing
             #pragma instancing_options renderinglayer
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             // -------------------------------------
             // Includes
@@ -375,6 +360,10 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Cull[_Cull]
 
             HLSLPROGRAM
+            #define OMNI_BRG_SIDECAR 1
+            #pragma target 4.5
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
             #pragma target 4.5
 
             // -------------------------------------
@@ -394,27 +383,25 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
 
             //--------------------------------------
             // GPU Instancing
-            #pragma multi_compile_instancing
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/OmniUserData/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
+            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
         }
 
-        // This pass is used when drawing to a _CameraNormalsTexture texture with the forward renderer or the depthNormal prepass with the deferred renderer.
+        // This pass is used when drawing to a _CameraNormalsTexture texture
         Pass
         {
-            Name "DepthNormalsOnly"
+            Name "DepthNormals"
             Tags
             {
-                "LightMode" = "DepthNormalsOnly"
+                "LightMode" = "DepthNormals"
             }
 
             // -------------------------------------
@@ -423,6 +410,10 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Cull[_Cull]
 
             HLSLPROGRAM
+            #define OMNI_BRG_SIDECAR 1
+            #pragma target 4.5
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
             #pragma target 4.5
 
             // -------------------------------------
@@ -442,26 +433,24 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             #pragma shader_feature_local_fragment _SCREENSPACEREFLECTIONSCONTRIBUTETRANSPARENT_OFF
 
             // -------------------------------------
-            // Universal Pipeline keywords
-            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT // forward-only variant
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
-            #pragma multi_compile _ _WRITE_SMOOTHNESS
-
-            // -------------------------------------
             // Unity defined keywords
             #pragma multi_compile _ LOD_FADE_CROSSFADE
 
+            // -------------------------------------
+            // Universal Pipeline keywords
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #pragma multi_compile _ _WRITE_SMOOTHNESS
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+
             //--------------------------------------
             // GPU Instancing
-            #pragma multi_compile_instancing
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/OmniUserData/Generated/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
+            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -481,7 +470,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #define OMNI_BRG_SIDECAR 1
+            #pragma target 4.5
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
+            #pragma target 4.5
 
             // -------------------------------------
             // Shader Stages
@@ -522,7 +515,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Cull[_Cull]
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #define OMNI_BRG_SIDECAR 1
+            #pragma target 4.5
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
+            #pragma target 4.5
 
             // -------------------------------------
             // Shader Stages
@@ -533,6 +530,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             // Material Keywords
             #pragma shader_feature_local_fragment _ALPHATEST_ON
             #pragma shader_feature_local_fragment _ALPHAPREMULTIPLY_ON
+
 
             // -------------------------------------
             // Includes
@@ -550,6 +548,10 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             ColorMask RG
 
             HLSLPROGRAM
+            #define OMNI_BRG_SIDECAR 1
+            #pragma target 4.5
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
             #pragma shader_feature_local _ALPHATEST_ON
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY
@@ -557,7 +559,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include_with_pragmas "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -565,7 +567,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
         {
             Name "XRMotionVectors"
             Tags { "LightMode" = "XRMotionVectors" }
-            ColorMask RGB
+            ColorMask RGBA
 
             // Stencil write for obj motion pixels
             Stencil
@@ -577,6 +579,10 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             }
 
             HLSLPROGRAM
+            #define OMNI_BRG_SIDECAR 1
+            #pragma target 4.5
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
             #pragma shader_feature_local _ALPHATEST_ON
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile _ APPLICATION_SPACE_WARP_MOTION_TRANSPARENT
@@ -586,7 +592,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include_with_pragmas "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
     
@@ -599,7 +605,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #define OMNI_BRG_SIDECAR 1
+            #pragma target 4.5
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
+            #pragma target 4.5
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -617,7 +627,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #define OMNI_BRG_SIDECAR 1
+            #pragma target 4.5
+            #pragma editor_sync_compilation
+            #pragma multi_compile DOTS_INSTANCING_ON
+            #pragma target 4.5
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -627,9 +641,6 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit"
         }
 }
 
-    //////////////////////////////////////////////////////
-
-    FallBack "Hidden/Universal Render Pipeline/Lit"
     FallBack "Hidden/Universal Render Pipeline/FallbackError"
     CustomEditor "UnityEditor.Rendering.Universal.ShaderGUI.LitShader"
 }

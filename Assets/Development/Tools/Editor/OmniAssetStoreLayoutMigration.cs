@@ -27,7 +27,6 @@ namespace Omni.Development
             ("Assets/_Project/Materials/PlanetSurface", "Assets/Omni/Demo/EarthToMoon/Materials/PlanetSurface"),
             ("Assets/_Project/Shaders/PlanetSurface", "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface"),
             ("Assets/_Project/Editor/Tests/PlanetSurface", "Assets/Development/Tests/EditMode/PlanetSurface"),
-            ("Assets/Omni/Generated/User/com.unity.render-pipelines.universal/Shaders/Lit.shader", "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader"),
             ("Assets/Scenes/Demo/Black.mat", "Assets/Omni/Demo/Materials/Black.mat"),
             ("Assets/UI Toolkit/UnityThemes/UnityDefaultRuntimeTheme.tss", "Assets/Omni/Runtime/UI/UnityDefaultRuntimeTheme.tss"),
 
@@ -101,12 +100,6 @@ namespace Omni.Development
             ("Assets/_Project/Editor", "Assets/Development/Tools/Editor/ProjectAutomation"),
         };
 
-        private static readonly (string Source, string Destination)[] s_Copies =
-        {
-            ("Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl", "Assets/Omni/Demo/EarthToMoon/Generated/Hlsl/LitForwardPass.hlsl"),
-            ("Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl", "Assets/Omni/Demo/EarthToMoon/Generated/Hlsl/DepthOnlyPass.hlsl"),
-            ("Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl", "Assets/Omni/Demo/EarthToMoon/Generated/Hlsl/LitDepthNormalsPass.hlsl"),
-        };
 
         private static readonly (string Source, string Destination)[] s_GeneratedPathMoves =
         {
@@ -264,16 +257,19 @@ namespace Omni.Development
             }
 
             RewriteGeneratedManifestPaths();
+            int repairedMaterialReferences = RepairShippedShaderOwnership(
+                moved, errors);
+            if (repairedMaterialReferences > 0)
+            {
+                moved.Add($"Canonicalized {repairedMaterialReferences} managed Shader Material references");
+            }
+
             int rewritten = RewriteGeneratedTextPaths(errors);
             if (rewritten > 0)
             {
                 moved.Add($"Rewrote source paths in {rewritten} generated text assets");
             }
 
-            foreach ((string source, string destination) in s_Copies)
-            {
-                CopyIfPresent(source, destination, moved, skipped, errors);
-            }
 
             foreach (string scenePath in s_ObsoleteAcceptanceScenes)
             {
@@ -310,6 +306,127 @@ namespace Omni.Development
 
             return $"Asset Store layout migration completed: " +
                    $"moved={moved.Count}, skipped={skipped.Count}.";
+        }
+
+        private static int RepairShippedShaderOwnership(
+            ICollection<string> moved,
+            ICollection<string> errors)
+        {
+            Omni.OmniShaderCatalog catalog =
+                Omni.Converter.OmniShaderCatalogResolver.Catalog;
+            if (catalog == null)
+            {
+                errors.Add("Could not repair managed Shader ownership: catalog is missing.");
+                return 0;
+            }
+
+            const string managedUrpRoot =
+                "Assets/Radial/User/com.unity.render-pipelines.universal/";
+            string legacyDemoRoot = string.Join(
+                "/", "Assets", "Omni", "Demo", "EarthToMoon", "Generated");
+            string[] shaderGuids = AssetDatabase.FindAssets(
+                "t:Shader", new[] { "Assets" });
+            string[] materialGuids = AssetDatabase.FindAssets(
+                "t:Material", new[] { "Assets" });
+            int repaired = 0;
+
+            foreach (Omni.OmniShaderCatalog.Entry entry in catalog.Entries)
+            {
+                Shader expected = entry?.OmniShader;
+                if (expected == null)
+                {
+                    continue;
+                }
+
+                string expectedPath = AssetDatabase.GetAssetPath(expected);
+                string expectedGuid = AssetDatabase.AssetPathToGUID(expectedPath);
+                foreach (string shaderGuid in shaderGuids)
+                {
+                    string candidatePath = AssetDatabase.GUIDToAssetPath(shaderGuid);
+                    if (string.Equals(
+                            candidatePath, expectedPath, StringComparison.OrdinalIgnoreCase) ||
+                        (!candidatePath.StartsWith(
+                             managedUrpRoot, StringComparison.OrdinalIgnoreCase) &&
+                         !candidatePath.StartsWith(
+                             legacyDemoRoot + "/", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        continue;
+                    }
+
+                    Shader candidate = AssetDatabase.LoadAssetAtPath<Shader>(candidatePath);
+                    if (candidate == null || !string.Equals(
+                            candidate.name, expected.name, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    string legacyReference = "guid: " + shaderGuid;
+                    string canonicalReference = "guid: " + expectedGuid;
+                    foreach (string materialGuid in materialGuids)
+                    {
+                        string materialPath = AssetDatabase.GUIDToAssetPath(materialGuid);
+                        try
+                        {
+                            string absolute = Path.GetFullPath(materialPath);
+                            string text = File.ReadAllText(absolute, Encoding.UTF8);
+                            if (!text.Contains(legacyReference, StringComparison.Ordinal))
+                            {
+                                continue;
+                            }
+
+                            File.WriteAllText(
+                                absolute,
+                                text.Replace(legacyReference, canonicalReference),
+                                new UTF8Encoding(false));
+                            AssetDatabase.ImportAsset(
+                                materialPath, ImportAssetOptions.ForceUpdate);
+                            repaired++;
+                        }
+                        catch (Exception exception)
+                        {
+                            errors.Add(
+                                $"Could not canonicalize Shader in {materialPath}: " +
+                                exception.Message);
+                        }
+                    }
+
+                    string sidecarPath =
+                        "Assets/Radial/BRG/Shaders/" + shaderGuid + "_BRG.shader";
+                    if (!string.IsNullOrEmpty(
+                            AssetDatabase.AssetPathToGUID(sidecarPath)))
+                    {
+                        AssetDatabase.DeleteAsset(sidecarPath);
+                    }
+
+                    if (AssetDatabase.DeleteAsset(candidatePath))
+                    {
+                        moved.Add($"Deleted managed Shader duplicate: {candidatePath}");
+                    }
+                    else
+                    {
+                        errors.Add($"Could not delete managed Shader duplicate: {candidatePath}");
+                    }
+                }
+            }
+
+            foreach (string hlslName in new[]
+                     {
+                         "LitForwardPass.hlsl",
+                         "DepthOnlyPass.hlsl",
+                         "LitDepthNormalsPass.hlsl",
+                     })
+            {
+                string hlslPath = legacyDemoRoot + "/Hlsl/" + hlslName;
+                if (!string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(hlslPath)))
+                {
+                    AssetDatabase.DeleteAsset(hlslPath);
+                }
+            }
+
+            DeleteIfEmpty(legacyDemoRoot + "/Shaders");
+            DeleteIfEmpty(legacyDemoRoot + "/Hlsl");
+            DeleteIfEmpty(legacyDemoRoot);
+            return repaired;
         }
 
         private static void MoveIfPresent(

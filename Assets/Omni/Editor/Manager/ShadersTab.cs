@@ -21,6 +21,7 @@ namespace Omni.Editor.Manager
         private float m_LastRefreshTime;
         private EditorWindow m_HostWindow;
         private bool m_RefreshScheduled;
+        private ShaderEntry m_SelectedEntry;
 
         private OmniGridView<ShaderEntry> m_Grid;
 
@@ -49,20 +50,30 @@ namespace Omni.Editor.Manager
 
             var grid = new OmniGridView<ShaderEntry>(columns, cellDrawers);
             grid.ItemDoubleClicked += OnItemDoubleClicked;
+            grid.ItemSelected += entry =>
+            {
+                m_SelectedEntry = entry;
+                m_HostWindow?.Repaint();
+            };
             return grid;
         }
 
         private void OnItemDoubleClicked(ShaderEntry entry)
         {
             // .shader → Property Editor,  .shadergraph/.hlsl → AssetDatabase.OpenAsset
-            bool srcIsSg = entry.SourcePath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
-            bool omniIsSg = entry.OmniPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
-            bool srcText = entry.SourcePath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) || srcIsSg;
-            bool omniText = entry.OmniPath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) || omniIsSg;
+            string sourcePath = entry.Status == ShaderStatus.InvalidReference &&
+                !string.IsNullOrEmpty(entry.ActualShaderPath)
+                ? entry.ActualShaderPath
+                : entry.SourcePath;
+            bool srcIsSg = sourcePath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
+            string omniPath = entry.OmniPath ?? string.Empty;
+            bool omniIsSg = omniPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
+            bool srcText = sourcePath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) || srcIsSg;
+            bool omniText = omniPath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) || omniIsSg;
 
-            var srcObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(entry.SourcePath);
-            var omniObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(entry.OmniPath);
-            if (omniObj == null && !string.IsNullOrEmpty(entry.OmniPath))
+            var srcObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(sourcePath);
+            var omniObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(omniPath);
+            if (omniObj == null && !string.IsNullOrEmpty(omniPath))
             {
                 // 未生成またはインポートエラー → ソースのみ開く
                 Debug.LogWarning(OmniL10n.Tr("[ShadersTab] Omni shader not generated: {0}", entry.OmniPath));
@@ -82,9 +93,14 @@ namespace Omni.Editor.Manager
 
         public void Refresh()
         {
+            string selectedSource=m_SelectedEntry?.SourcePath;
+            string selectedActual=m_SelectedEntry?.ActualShaderPath;
             m_Entries = m_ScanScope == 0
                 ? OmniShaderScanner.ScanUsedInScene()
                 : OmniShaderScanner.Scan(OmniShaderScanner.DefaultScanRoots);
+            m_SelectedEntry=m_Entries.Find(entry=>
+                string.Equals(entry.SourcePath,selectedSource,StringComparison.OrdinalIgnoreCase)&&
+                string.Equals(entry.ActualShaderPath,selectedActual,StringComparison.OrdinalIgnoreCase));
             m_LastRefreshTime = Time.realtimeSinceStartup;
         }
 
@@ -93,6 +109,7 @@ namespace Omni.Editor.Manager
             DrawToolbar();
             EditorGUILayout.Space(); // マテリアルタブとグリッド開始位置を揃える
             DrawShaderSummary();
+            DrawSelectedProblem();
             EditorGUILayout.Space();
             DrawShaderList();
         }
@@ -169,7 +186,7 @@ namespace Omni.Editor.Manager
 
             int total = m_Entries.Count;
             int handWritten = 0, shaderGraph = 0;
-            int generated = 0, notGenerated = 0, stale = 0;
+            int generated = 0, notGenerated = 0, stale = 0, invalid = 0;
             for (int i = 0; i < m_Entries.Count; i++)
             {
                 var e = m_Entries[i];
@@ -178,6 +195,7 @@ namespace Omni.Editor.Manager
                 if (e.Status == ShaderStatus.Generated) generated++;
                 else if (e.Status == ShaderStatus.NotGenerated) notGenerated++;
                 else if (e.Status == ShaderStatus.Stale) stale++;
+                else if (e.Status == ShaderStatus.InvalidReference) invalid++;
             }
 
             using (new EditorGUILayout.HorizontalScope())
@@ -195,9 +213,28 @@ namespace Omni.Editor.Manager
                 DrawSummaryItem(OmniL10n.Tr("Not Generated"), $"{notGenerated}", Color.white);
                 DrawSummaryItem(OmniL10n.Tr("Needs Regeneration"), $"{stale}",
                     stale > 0 ? new Color(0.95f, 0.45f, 0.2f) : Color.white);
+                DrawSummaryItem(OmniL10n.Tr("Invalid Reference"), $"{invalid}",
+                    invalid > 0 ? new Color(1f, 0.25f, 0.25f) : Color.white);
                 DrawSummaryItem(OmniL10n.Tr("Skipped"),
-                    $"{total - generated - notGenerated - stale}", Color.white);
+                    $"{total - generated - notGenerated - stale - invalid}", Color.white);
             }
+        }
+
+        private void DrawSelectedProblem()
+        {
+            if(m_SelectedEntry==null||
+                m_SelectedEntry.Status!=ShaderStatus.InvalidReference)
+                return;
+
+            EditorGUILayout.HelpBox(
+                string.IsNullOrEmpty(m_SelectedEntry.ProblemDetail)
+                    ? OmniL10n.Tr("The Material references a non-canonical Shader.")
+                    : m_SelectedEntry.ProblemDetail,
+                MessageType.Error);
+            EditorGUILayout.LabelField(
+                OmniL10n.Tr("Current Shader"),m_SelectedEntry.ActualShaderPath);
+            EditorGUILayout.LabelField(
+                OmniL10n.Tr("Expected Shader"),m_SelectedEntry.OmniPath);
         }
 
         private static void DrawSummaryItem(string label, string value, Color color)
@@ -333,7 +370,9 @@ namespace Omni.Editor.Manager
             int count = 0;
             var targets = new List<string>();
             for (int i = 0; i < m_Entries.Count; i++)
-                if (m_Entries[i].Status != ShaderStatus.Skipped) targets.Add(m_Entries[i].SourcePath);
+                if (m_Entries[i].Status != ShaderStatus.Skipped &&
+                    m_Entries[i].Status != ShaderStatus.InvalidReference)
+                    targets.Add(m_Entries[i].SourcePath);
             if (!OmniShaderPipelineValidator.TryValidateAllPaths(targets, out string validationReport))
             {
                 AppendLog(validationReport);
@@ -412,7 +451,9 @@ namespace Omni.Editor.Manager
                 var e = m_Entries[i];
                 if (m_ShowOnlyMissing && !NeedsGeneration(e.Status)) continue;
                 if (!string.IsNullOrEmpty(m_SearchFilter) &&
-                    !e.SourcePath.ToLowerInvariant().Contains(m_SearchFilter.ToLowerInvariant()))
+                    !e.SourcePath.ToLowerInvariant().Contains(m_SearchFilter.ToLowerInvariant()) &&
+                    !(e.ActualShaderPath ?? string.Empty).ToLowerInvariant().Contains(
+                        m_SearchFilter.ToLowerInvariant()))
                     continue;
                 result.Add(e);
             }
@@ -426,6 +467,7 @@ namespace Omni.Editor.Manager
             ShaderStatus.Generated => OmniL10n.Tr("Done"),
             ShaderStatus.NotGenerated => OmniL10n.Tr("None"),
             ShaderStatus.Stale => OmniL10n.Tr("Stale"),
+            ShaderStatus.InvalidReference => OmniL10n.Tr("Invalid"),
             _ => OmniL10n.Tr("Skip"),
         };
 
@@ -436,6 +478,7 @@ namespace Omni.Editor.Manager
             // 生成物が古いまま使われ続けるのは「未生成」より気付きにくく害が大きいので、
             // 未生成の警告色より強い赤寄りにします。
             ShaderStatus.Stale => new Color(0.95f, 0.45f, 0.2f),
+            ShaderStatus.InvalidReference => new Color(1f, 0.25f, 0.25f),
             _ => new Color(0.5f, 0.5f, 0.5f),
         };
 

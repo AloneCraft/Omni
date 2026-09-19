@@ -217,7 +217,17 @@ namespace Omni.Converter
             EditorUtility.SetDirty(radialMat);
             AssetDatabase.SaveAssetIfDirty(radialMat);
 
-            return radialMat;
+            Material persisted = AssetDatabase.LoadAssetAtPath<Material>(dstPath);
+            if (persisted == null ||
+                (targetShader != null && persisted.shader != targetShader))
+            {
+                Debug.LogError(OmniL10n.Tr(
+                    "[RadialConverter] Generated Material did not persist the expected Shader: {0} -> {1}",
+                    dstPath, AssetDatabase.GetAssetPath(targetShader)));
+                return null;
+            }
+
+            return persisted;
         }
         /// <summary>
         /// 指定 ShaderGraph を複製し、<c>_RadialGlobal_*</c> プロパティを注入します。

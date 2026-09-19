@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: ParticleSpeck_Mat
-  m_Shader: {fileID: 4800000, guid: 635856e2669b3bc408eb52c8809fb5a8, type: 3}
+  m_Shader: {fileID: 4800000, guid: 18623f5837f63e34a95467c11839c945, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:

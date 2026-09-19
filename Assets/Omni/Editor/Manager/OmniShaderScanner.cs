@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -29,12 +28,15 @@ namespace Omni.Editor.Manager
         /// </para>
         /// </summary>
         Stale,
+        InvalidReference,
     }
 
     public class ShaderEntry
     {
         public string SourcePath;
         public string OmniPath;
+        public string ActualShaderPath;
+        public string ProblemDetail;
         public ShaderKind Kind;
         public ShaderStatus Status;
         public bool OmniExists;
@@ -76,15 +78,20 @@ namespace Omni.Editor.Manager
                     continue;
                 if (Omni.Converter.RadialMaterialConverter.ShouldSkip(path)) continue;
 
+                Shader scannedShader = LoadShader(path);
+                if (Omni.Converter.OmniShaderCatalogResolver.IsBundledOmniShader(
+                        scannedShader))
+                    continue;
+
                 ShaderKind kind = Classify(path);
 
-                string omniPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(path);
-                bool omniExists = File.Exists(Path.GetFullPath(omniPath));
+                string omniPath = ResolveExpectedOmniPath(path, out bool catalogOwned);
+                bool omniExists = AssetExists(omniPath);
 
-                // 陳腐化は見ません。このスコープは Assets と Packages 配下の全シェーダーを
-                // 拾うため（数百本規模）、1本ごとにパッチャを走らせるとスキャンが重くなります。
-                // 陳腐化の検出は ScanUsedInScene（シーンが実際に使う数本）が担います。
-                ShaderStatus status = ResolveStatus(path, omniExists, checkStale: false);
+                // 同梱カタログShaderは製品側で検証済みのため、ユーザー生成物として
+                // stale判定しません。それ以外のAssets全体走査も負荷を抑えるため存在確認だけです。
+                ShaderStatus status = ResolveStatus(
+                    path, omniExists, checkStale: false, catalogOwned);
 
                 entries.Add(new ShaderEntry
                 {
@@ -103,6 +110,7 @@ namespace Omni.Editor.Manager
         public static List<ShaderEntry> ScanUsedInScene()
         {
             var rawUsage = new Dictionary<string, int>();
+            var rawReferences = new Dictionary<string, List<string>>();
 
             foreach (Renderer renderer in Omni.Converter.RadialSceneMaterialState.EnumerateRenderers())
             {
@@ -112,8 +120,13 @@ namespace Omni.Editor.Manager
                     if (mats[j] == null || mats[j].shader == null) continue;
                     string p = AssetDatabase.GetAssetPath(mats[j].shader);
                     if (string.IsNullOrEmpty(p)) continue;
-                    rawUsage.TryGetValue(p, out int rawCount);
-                    rawUsage[p] = rawCount + 1;
+                    AddUsage(
+                        rawUsage,
+                        rawReferences,
+                        p,
+                        mats[j],
+                        renderer.gameObject,
+                        $"Renderer slot {j}");
                 }
             }
 
@@ -125,8 +138,13 @@ namespace Omni.Editor.Manager
                 if (material == null || material.shader == null) continue;
                 string path = AssetDatabase.GetAssetPath(material.shader);
                 if (string.IsNullOrEmpty(path)) continue;
-                rawUsage.TryGetValue(path, out int rawCount);
-                rawUsage[path] = rawCount + 1;
+                AddUsage(
+                    rawUsage,
+                    rawReferences,
+                    path,
+                    material,
+                    projector.gameObject,
+                    "DecalProjector slot 0");
             }
 
             // 対数変換後はシーン中の全シェーダーが Assets/Radial/ 配下になります。
@@ -136,31 +154,86 @@ namespace Omni.Editor.Manager
             var aggregated = new Dictionary<string, ShaderUsageAggregate>();
             foreach (KeyValuePair<string, int> pair in rawUsage)
             {
-                string path = pair.Key;
+                string actualPath = pair.Key;
+                string sourcePath = actualPath;
                 bool appliedInScene = false;
+                bool invalidReference = false;
+                string expectedOmniPath = string.Empty;
+                string problemDetail = string.Empty;
+                Shader actualShader = LoadShader(actualPath);
 
-                if (Omni.Converter.RadialSourceResolver.IsGeneratedPath(path))
+                // 製品同梱ShaderはAssets/RadialではなくAssets/Omni/Radialにあるため、
+                // パス規則より先にカタログの実参照から元URP Shaderへ戻します。
+                if (actualShader != null &&
+                    Omni.Converter.OmniShaderCatalogResolver.TryResolveSource(
+                        actualShader,out Shader catalogSource,out _))
                 {
-                    string source = Omni.Converter.RadialSourceResolver.ResolveGeneratedAssetSourcePath(path);
-                    if (source == null) continue; // 元が分からない生成物は一覧に出しても操作できない
-
-                    path = source;
+                    sourcePath = AssetDatabase.GetAssetPath(catalogSource);
+                    expectedOmniPath = actualPath;
                     appliedInScene = true;
                 }
-                else if (Omni.Converter.RadialMaterialConverter.ShouldSkip(path))
+                else if (Omni.Converter.RadialSourceResolver.IsGeneratedPath(actualPath))
+                {
+                    string generatedSource =
+                        Omni.Converter.RadialSourceResolver.ResolveGeneratedAssetSourcePath(
+                            actualPath);
+                    if (!string.IsNullOrEmpty(generatedSource))
+                    {
+                        sourcePath = generatedSource;
+                        appliedInScene = true;
+                    }
+                    else if (!TryResolveCatalogNameConflict(
+                                 actualShader,actualPath,out sourcePath,
+                                 out expectedOmniPath,out problemDetail))
+                    {
+                        continue;
+                    }
+                    else
+                    {
+                        invalidReference = true;
+                        appliedInScene = true;
+                    }
+                }
+                else if (TryResolveCatalogNameConflict(
+                             actualShader,actualPath,out sourcePath,
+                             out expectedOmniPath,out problemDetail))
+                {
+                    invalidReference = true;
+                    appliedInScene = true;
+                }
+
+                if (invalidReference &&
+                    rawReferences.TryGetValue(actualPath, out List<string> references) &&
+                    references.Count > 0)
+                {
+                    problemDetail += "\n参照中のMaterial / Scene / Object / Slot:\n- " +
+                        string.Join("\n- ", references);
+                }
+                else if (!appliedInScene &&
+                         Omni.Converter.RadialMaterialConverter.ShouldSkip(actualPath))
                 {
                     continue;
                 }
 
-                if (!path.EndsWith(".shader", StringComparison.OrdinalIgnoreCase) &&
-                    !path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+                if (!sourcePath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase) &&
+                    !sourcePath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                aggregated.TryGetValue(path, out ShaderUsageAggregate existing);
-                aggregated[path] = new ShaderUsageAggregate
+                aggregated.TryGetValue(sourcePath, out ShaderUsageAggregate existing);
+                aggregated[sourcePath] = new ShaderUsageAggregate
                 {
                     Count = existing.Count + pair.Value,
                     AppliedInScene = existing.AppliedInScene || appliedInScene,
+                    InvalidReference = existing.InvalidReference || invalidReference,
+                    ActualShaderPath = invalidReference
+                        ? actualPath
+                        : existing.ActualShaderPath,
+                    ExpectedOmniPath = invalidReference
+                        ? expectedOmniPath
+                        : existing.ExpectedOmniPath,
+                    ProblemDetail = invalidReference
+                        ? problemDetail
+                        : existing.ProblemDetail,
                 };
             }
 
@@ -169,19 +242,23 @@ namespace Omni.Editor.Manager
             {
                 string path = pair.Key;
                 ShaderKind kind = Classify(path);
+                string omniPath = !string.IsNullOrEmpty(pair.Value.ExpectedOmniPath)
+                    ? pair.Value.ExpectedOmniPath
+                    : ResolveExpectedOmniPath(path, out _);
+                bool omniExists = AssetExists(omniPath);
+                bool catalogOwned = IsCatalogPair(path,omniPath);
 
-                string omniPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(path);
-                bool omniExists = File.Exists(Path.GetFullPath(omniPath));
-
-                // シーン使用中スコープだけは陳腐化まで見ます。対象がシーンで実際に使われている
-                // 数本に限られるため、1本ごとにパッチャを走らせても体感できる遅延になりません。
-                // 「Assets全体」スコープ（Scan）は数百本を拾うので、あちらでは行いません。
-                ShaderStatus status = ResolveStatus(path, omniExists, checkStale: true);
+                // 不正参照は生成処理で上書きせず、現在値と期待値を診断として残します。
+                ShaderStatus status = pair.Value.InvalidReference
+                    ? ShaderStatus.InvalidReference
+                    : ResolveStatus(path, omniExists, checkStale: true, catalogOwned);
 
                 entries.Add(new ShaderEntry
                 {
                     SourcePath = path,
                     OmniPath = omniPath,
+                    ActualShaderPath = pair.Value.ActualShaderPath,
+                    ProblemDetail = pair.Value.ProblemDetail,
                     Kind = kind,
                     Status = status,
                     OmniExists = omniExists,
@@ -193,10 +270,62 @@ namespace Omni.Editor.Manager
             return entries;
         }
 
+        private static void AddUsage(
+            IDictionary<string, int> counts,
+            IDictionary<string, List<string>> references,
+            string shaderPath,
+            Material material,
+            GameObject owner,
+            string slot)
+        {
+            counts.TryGetValue(shaderPath, out int count);
+            counts[shaderPath] = count + 1;
+            if (!references.TryGetValue(shaderPath, out List<string> locations))
+            {
+                locations = new List<string>();
+                references[shaderPath] = locations;
+            }
+
+            string materialPath = AssetDatabase.GetAssetPath(material);
+            if (string.IsNullOrEmpty(materialPath))
+            {
+                materialPath = material != null ? material.name : "<missing Material>";
+            }
+
+            string sceneName = owner != null && owner.scene.IsValid()
+                ? owner.scene.name
+                : "<no Scene>";
+            locations.Add(
+                materialPath + " | " + sceneName + "/" +
+                HierarchyPath(owner != null ? owner.transform : null) +
+                " [" + slot + "]");
+        }
+
+        private static string HierarchyPath(Transform transform)
+        {
+            if (transform == null)
+            {
+                return "<missing Object>";
+            }
+
+            var names = new List<string>();
+            while (transform != null)
+            {
+                names.Add(transform.name);
+                transform = transform.parent;
+            }
+
+            names.Reverse();
+            return string.Join("/", names);
+        }
         private struct ShaderUsageAggregate
         {
             public int Count;
             public bool AppliedInScene;
+            public bool InvalidReference;
+            public string ActualShaderPath;
+            public string ExpectedOmniPath;
+            public string ProblemDetail;
         }
 
         /// <summary>
@@ -207,16 +336,84 @@ namespace Omni.Editor.Manager
         /// <see cref="ShaderStatus.Stale"/> を返し得ます。1本ごとに再パッチするため、
         /// 対象数が多いスコープでは false にしてください。
         /// </param>
-        private static ShaderStatus ResolveStatus(string sourcePath, bool omniExists, bool checkStale)
+        private static ShaderStatus ResolveStatus(
+            string sourcePath, bool omniExists, bool checkStale, bool catalogOwned)
         {
             if (!omniExists) return ShaderStatus.NotGenerated;
-            if (!checkStale) return ShaderStatus.Generated;
+            if (catalogOwned || !checkStale) return ShaderStatus.Generated;
 
             return OmniShaderGenerator.IsGeneratedShaderStale(sourcePath, out _)
                 ? ShaderStatus.Stale
                 : ShaderStatus.Generated;
         }
 
+        private static string ResolveExpectedOmniPath(
+            string sourcePath,out bool catalogOwned)
+        {
+            catalogOwned=false;
+            Shader source=LoadShader(sourcePath);
+            if(source!=null&&
+                Omni.Converter.OmniShaderCatalogResolver.TryResolve(
+                    source,out Shader bundled,out _))
+            {
+                catalogOwned=true;
+                return AssetDatabase.GetAssetPath(bundled);
+            }
+
+            return Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+        }
+
+        private static bool IsCatalogPair(string sourcePath,string omniPath)
+        {
+            Shader source=LoadShader(sourcePath);
+            if(source==null||
+                !Omni.Converter.OmniShaderCatalogResolver.TryResolve(
+                    source,out Shader expected,out _))
+                return false;
+            return string.Equals(
+                AssetDatabase.GetAssetPath(expected),omniPath,
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool TryResolveCatalogNameConflict(
+            Shader actual,string actualPath,out string sourcePath,
+            out string expectedOmniPath,out string problemDetail)
+        {
+            sourcePath=actualPath;
+            expectedOmniPath=string.Empty;
+            problemDetail=string.Empty;
+            if(!Omni.Converter.OmniShaderCatalogResolver.TryResolveConflictingOmniName(
+                    actual,out Shader source,out Shader expected))
+                return false;
+
+            sourcePath=AssetDatabase.GetAssetPath(source);
+            expectedOmniPath=AssetDatabase.GetAssetPath(expected);
+            problemDetail=
+                "同梱Radial Shaderと同じ内部名を持つ別GUIDのShaderを参照しています。"+
+                " 現在: "+actualPath+" / 期待: "+expectedOmniPath+
+                "。Materialを正規Shaderへ再適用してください。";
+            return true;
+        }
+
+        private static bool AssetExists(string path)
+        {
+            return !string.IsNullOrEmpty(path)&&
+                AssetDatabase.LoadMainAssetAtPath(path)!=null;
+        }
+
+        private static Shader LoadShader(string path)
+        {
+            if(string.IsNullOrEmpty(path))
+                return null;
+            Shader shader=AssetDatabase.LoadAssetAtPath<Shader>(path);
+            if(shader!=null)
+                return shader;
+            UnityEngine.Object[] assets=AssetDatabase.LoadAllAssetsAtPath(path);
+            for(int index=0;index<assets.Length;index++)
+                if(assets[index] is Shader subAsset)
+                    return subAsset;
+            return null;
+        }
         private static ShaderKind Classify(string path)
         {
             if (path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))

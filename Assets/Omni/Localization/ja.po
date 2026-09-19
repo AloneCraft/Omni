@@ -3551,3 +3551,21 @@ msgstr "準備完了済みMaterial: {0}件"
 
 msgid "Refresh current tab"
 msgstr "現在のタブを更新"
+
+msgid "Invalid Reference"
+msgstr "不正参照"
+
+msgid "The Material references a non-canonical Shader."
+msgstr "Materialが正規カタログ以外のShaderを参照しています。"
+
+msgid "Current Shader"
+msgstr "現在のShader"
+
+msgid "Expected Shader"
+msgstr "期待するShader"
+
+msgid "Invalid"
+msgstr "不正"
+
+msgid "[RadialConverter] Generated Material did not persist the expected Shader: {0} -> {1}"
+msgstr "[RadialConverter] 生成Materialに期待するShader参照が保存されませんでした: {0} -> {1}"

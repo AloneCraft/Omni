@@ -402,13 +402,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(resolved, Is.Not.SameAs(source.shader));
             string resolvedPath = AssetDatabase.GetAssetPath(resolved);
             Assert.That(
-                resolvedPath.StartsWith(
-                    "Assets/Radial/", System.StringComparison.Ordinal) ||
-                string.Equals(
-                    resolvedPath,
-                    "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader",
-                    System.StringComparison.Ordinal),
-                Is.True,
+                resolvedPath,
+                Is.EqualTo(
+                    "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader"),
                 resolvedPath);
         }
 

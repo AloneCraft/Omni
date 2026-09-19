@@ -43,7 +43,7 @@ namespace Omni.Editor.Manager.Tests
         [TestCase(false)] [TestCase(true)]
         public void GpuDepth_StraddlingEyeWithEncodedExponentMatchesUnencodedPacket(bool reverse)
         {
-            const string path = "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader";
+            const string path = "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
             // 中心を0.5m前に置き、yaw ±35°の頂点は視点面をまたぐが、near clipの前に
             // 十分な安定領域を残す。指数4のpacketは指数0と同じ物理姿勢を表す。
             var unencoded = Render(true, false, reverse, 0, true, true, 0, path,
@@ -56,7 +56,7 @@ namespace Omni.Editor.Manager.Tests
         [TestCase(false)] [TestCase(true)]
         public void GpuDepth_StraddlingEyeAtMoonViewScaleMatchesUnencodedPacket(bool reverse)
         {
-            const string path = "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader";
+            const string path = "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
             // 月面の大きなView Scaleでも、原点正規化前に各頂点を丸めず倍率比を維持する。
             var unencoded = Render(true, false, reverse, 0, true, true, 0, path,
                 null, false, true, null, false, false, 0, 0.5f,
@@ -77,8 +77,8 @@ namespace Omni.Editor.Manager.Tests
                     Assert.That(visible[pixel].r>visible[pixel].b,Is.EqualTo(picking[pixel].r>picking[pixel].b),
                         $"pixel={pixel%128},{pixel/128}; visible={visible[pixel]}, picking={picking[pixel]}");
         }
-        [TestCase(false, "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader")]
-        [TestCase(true, "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader")]
+        [TestCase(false, "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader")]
+        [TestCase(true, "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader")]
         public void GeneratedLit_AgreesWithPicker(bool reverse, string shaderPath)
         {
             var picking = Render(true, false, reverse, 0, true, false, 6);
@@ -100,7 +100,7 @@ namespace Omni.Editor.Manager.Tests
         [TestCase("DepthNormals", true)]
         public void GeneratedLit_DepthPrimingEqualPreservesEveryCoveredPixel(string depthPass, bool closeSmooth)
         {
-            const string path = "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader";
+            const string path = "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
             var expected = Render(true, false, false, 0, true, true, closeSmooth ? 0.2f : 6, path, null, closeSmooth, true);
             var actual = Render(true, false, false, 0, true, true, closeSmooth ? 0.2f : 6, path, depthPass, closeSmooth, true);
             int covered = 0, missing = 0;
@@ -125,7 +125,7 @@ namespace Omni.Editor.Manager.Tests
             // 回帰時のCube、M=2^166、見下ろし視点。Scene/Logs/現在のEditor状態へ依存しない。
             var packet = JsonUtility.FromJson<CameraPacket>(File.ReadAllText(
                 "Assets/Development/Tests/EditMode/OmniManager/DepthPrimingSceneCube.json"));
-            const string path = "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader";
+            const string path = "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
             // 光源・露出に依存せず、ラスタライズ済み画素を観測するためだけにemissionを使う。
             var expected = Render(true,false,false,0,false,true,0,path,null,false,depth32,packet,
                 forceUnlitColor: true);
@@ -150,7 +150,7 @@ namespace Omni.Editor.Manager.Tests
             // 製品アセットには一切書き込まず、Render内のインメモリ派生shaderだけを使う。
             var packet = JsonUtility.FromJson<CameraPacket>(File.ReadAllText(
                 "Assets/Development/Tests/EditMode/OmniManager/DepthPrimingSceneCube.json"));
-            const string path = "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader";
+            const string path = "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
             var normal = Render(true, false, false, 0, false, true, 0, path,
                 null, false, true, packet, diagnostic: DiagnosticRenderState.Normal,
                 forceUnlitColor: true);
@@ -365,7 +365,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         private const string GeneratedLitPath =
-            "Assets/Omni/Demo/EarthToMoon/Generated/Shaders/Lit.shader";
+            "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
 
         [Serializable]
         private sealed class DepthTortureCondition

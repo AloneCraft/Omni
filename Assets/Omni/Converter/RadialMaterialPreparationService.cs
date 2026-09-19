@@ -53,6 +53,22 @@ namespace Omni.Converter
                 return false;
             }
 
+            if (OmniShaderCatalogResolver.TryResolveSource(
+                    source.shader,out _,out _))
+            {
+                generated = source;
+                return true;
+            }
+
+            if (OmniShaderCatalogResolver.TryResolveConflictingOmniName(
+                    source.shader,out _,out Shader expectedOmniShader))
+            {
+                reason = "Material references a non-canonical Shader with a shipped Omni name: " +
+                    AssetDatabase.GetAssetPath(source.shader) + " (expected " +
+                    AssetDatabase.GetAssetPath(expectedOmniShader) + ").";
+                return false;
+            }
+
             if (source.HasProperty(RadialContractProperty) ||
                 IsGeneratedRadialDecal(source))
             {
@@ -78,8 +94,9 @@ namespace Omni.Converter
                 return false;
             }
 
-            bool destinationExisted =
-                AssetDatabase.LoadAssetAtPath<Material>(destination) != null;
+            Material existingDestination =
+                AssetDatabase.LoadAssetAtPath<Material>(destination);
+            bool destinationExisted = existingDestination != null;
             if (!OmniGuidManifest.TryPrepareGeneratedPathForSource(
                     destination,
                     source,
@@ -98,8 +115,11 @@ namespace Omni.Converter
             }
             changed|=shaderChanged;
 
+            bool destinationShaderChanged =
+                existingDestination != null && existingDestination.shader != radialShader;
             generated = RadialMaterialConverter.ConvertMaterial(source, radialShader);
             if (generated == null || generated.shader == null ||
+                generated.shader != radialShader ||
                 !generated.shader.isSupported ||
                 (!generated.HasProperty(RadialContractProperty) &&
                  !IsGeneratedRadialDecal(generated)))
@@ -109,7 +129,7 @@ namespace Omni.Converter
                 return false;
             }
 
-            changed |= !destinationExisted;
+            changed |= !destinationExisted || destinationShaderChanged;
             return true;
         }
 

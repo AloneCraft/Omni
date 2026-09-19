@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Sparks_Mat
-  m_Shader: {fileID: 4800000, guid: f100b7ac2d7a4f34cab12d11470c35c1, type: 3}
+  m_Shader: {fileID: 4800000, guid: 50970b9335a914f4dad6ac5c2dfc1e98, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
