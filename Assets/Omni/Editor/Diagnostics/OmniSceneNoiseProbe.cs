@@ -170,7 +170,10 @@ namespace Omni.Editor.Diagnostics
                 }
                 if (diagnosticMode == "noao" || diagnosticMode == "nodecals")
                 {
-                    var asset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                    var asset = (GraphicsSettings.currentRenderPipeline ??
+                        QualitySettings.renderPipeline ??
+                        GraphicsSettings.defaultRenderPipeline) as
+                        UniversalRenderPipelineAsset;
                     if (asset == null)
                         throw new InvalidOperationException("Universal render pipeline asset unavailable.");
                     var serialized = new SerializedObject(asset);
@@ -216,6 +219,7 @@ namespace Omni.Editor.Diagnostics
                     bool keep = parts[0] == "all" || choices.Any(c => root.name.StartsWith(c + "_", StringComparison.Ordinal));
                     foreach (var renderer in renderers)
                     {
+                        var logical = renderer.GetComponentInParent<Omni.Logical.Transform>();
                         if (describeRenderers || root.name.StartsWith("2_", StringComparison.Ordinal))
                         {
                             MeshFilter meshFilter = renderer.GetComponent<MeshFilter>();
@@ -224,9 +228,8 @@ namespace Omni.Editor.Diagnostics
                                 ? meshFilter.sharedMesh?.name
                                 : skinned != null ? skinned.sharedMesh?.name : null;
                             Material material = renderer.sharedMaterial;
-                            report.AppendLine($"  {renderer.name}, parent={renderer.transform.parent?.name}, position={renderer.transform.position:R}, scale={renderer.transform.lossyScale:R}, material={material?.name}, materialPath={AssetDatabase.GetAssetPath(material)}, shader={material?.shader.name}, shaderPath={AssetDatabase.GetAssetPath(material?.shader)}, mesh={meshName}");
+                            report.AppendLine($"  {renderer.name}, parent={renderer.transform.parent?.name}, logical={logical?.name}, logicalSibling={(logical != null ? logical.transform.GetSiblingIndex() : -1)}, position={renderer.transform.position:R}, scale={renderer.transform.lossyScale:R}, material={material?.name}, materialPath={AssetDatabase.GetAssetPath(material)}, shader={material?.shader.name}, shaderPath={AssetDatabase.GetAssetPath(material?.shader)}, shaderSupported={material?.shader != null && material.shader.isSupported}, passCount={material?.passCount ?? -1}, keywords={string.Join("|", material?.shaderKeywords ?? Array.Empty<string>())}, mesh={meshName}");
                         }
-                        var logical = renderer.GetComponentInParent<Omni.Logical.Transform>();
                         if (renderer.name == "Cube")
                         {
                             var block = new MaterialPropertyBlock(); renderer.GetPropertyBlock(block);
