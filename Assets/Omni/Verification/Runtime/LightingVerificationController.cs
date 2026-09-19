@@ -163,6 +163,14 @@ namespace Omni.Verification
                         safeRunId, feature, rendererMode + "-ShaderParity", 0f);
                 LightingVerificationCaptureService.WriteMetrics(
                     shaderParity, output, artifactStem + "-shader-parity");
+                LightingVerificationInputMetrics shaderInputParity =
+                    LightingVerificationCaptureService.ComparePhysicalInputs(
+                        reference, standardCaptureCamera,
+                        omniLinear, standardCaptureCamera,
+                        standardWitness,
+                        safeRunId, feature, rendererMode + "-ShaderParity");
+                LightingVerificationCaptureService.WriteInputMetrics(
+                    shaderInputParity, output, artifactStem + "-shader-parity");
                 LightingVerificationMetrics metrics =
                     LightingVerificationCaptureService.ComparePhysicalSurface(
                         reference, standardCaptureCamera,
@@ -171,6 +179,14 @@ namespace Omni.Verification
                         safeRunId, feature, rendererMode, OctaveStep);
                 LightingVerificationCaptureService.WriteMetrics(
                     metrics, output, artifactStem);
+                LightingVerificationInputMetrics inputMetrics =
+                    LightingVerificationCaptureService.ComparePhysicalInputs(
+                        reference, standardCaptureCamera,
+                        candidate, captureCamera,
+                        standardWitness,
+                        safeRunId, feature, rendererMode);
+                LightingVerificationCaptureService.WriteInputMetrics(
+                    inputMetrics, output, artifactStem);
                 return metrics;
             }
             finally

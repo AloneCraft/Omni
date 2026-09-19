@@ -107,5 +107,25 @@ namespace Omni.Verification.Tests
                 EditorSceneManager.CloseScene(scene, true);
             }
         }
+
+        [Test]
+        public void LightingInputDiagnosticsShader_ExposesDepthAndNormalsPasses()
+        {
+            Shader shader = Shader.Find("Hidden/OmniVerification/LightingInputs");
+            Assert.That(shader, Is.Not.Null,
+                "Reflection Probe Captureは実GPUのDepth/Normal入力を観測できる必要があります。");
+
+            var material = new Material(shader);
+            try
+            {
+                Assert.That(material.FindPass("Depth"), Is.GreaterThanOrEqualTo(0));
+                Assert.That(material.FindPass("Normals"), Is.GreaterThanOrEqualTo(0));
+            }
+            finally
+            {
+                Object.DestroyImmediate(material);
+            }
+        }
+
     }
 }

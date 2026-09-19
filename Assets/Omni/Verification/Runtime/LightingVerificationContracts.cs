@@ -47,6 +47,31 @@ namespace Omni.Verification
         }
     }
 
+    /// <summary>同じ物理表面点で採取したCamera Depth/Normals入力の比較結果です。</summary>
+    [Serializable]
+    public sealed class LightingVerificationInputMetrics
+    {
+        public string runId;
+        public string feature;
+        public string rendererMode;
+        public int measuredDepthSampleCount;
+        public int measuredNormalSampleCount;
+        public float referenceMeanLinearEyeDepth;
+        public float candidateMeanLinearEyeDepth;
+        public float referenceCandidateDepthMeanAbsoluteError;
+        public float referenceCandidateDepthP95AbsoluteError;
+        public float referenceExpectedDepthMeanAbsoluteError;
+        public float referenceExpectedDepthP95AbsoluteError;
+        public float candidateExpectedDepthMeanAbsoluteError;
+        public float candidateExpectedDepthP95AbsoluteError;
+        public float referenceCandidateNormalMeanAngle;
+        public float referenceCandidateNormalP95Angle;
+        public float referenceExpectedNormalMeanAngle;
+        public float referenceExpectedNormalP95Angle;
+        public float candidateExpectedNormalMeanAngle;
+        public float candidateExpectedNormalP95Angle;
+    }
+
     /// <summary>照明検証で共有するシーンと出力の規約です。</summary>
     public static class LightingVerificationPaths
     {

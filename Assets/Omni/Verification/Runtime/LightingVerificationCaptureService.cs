@@ -1,7 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.RenderGraphModule.Util;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.Verification
 {
@@ -21,13 +27,23 @@ namespace Omni.Verification
         public sealed class Capture : IDisposable
         {
             public readonly Color[] Pixels;
+            public readonly Color[] DepthPixels;
+            public readonly Color[] NormalPixels;
             public readonly bool[] Mask;
             public readonly int Width;
             public readonly int Height;
 
-            internal Capture(Color[] pixels, bool[] mask, int width, int height)
+            internal Capture(
+                Color[] pixels,
+                Color[] depthPixels,
+                Color[] normalPixels,
+                bool[] mask,
+                int width,
+                int height)
             {
                 Pixels = pixels;
+                DepthPixels = depthPixels;
+                NormalPixels = normalPixels;
                 Mask = mask;
                 Width = width;
                 Height = height;
@@ -61,10 +77,15 @@ namespace Omni.Verification
             Texture2D hdr = null;
             RenderTexture previousActive = RenderTexture.active;
             RenderTexture previousTarget = camera.targetTexture;
+            using var inputCapture = new CameraInputCaptureSession(camera, width, height);
             try
             {
                 camera.targetTexture = renderTexture;
                 camera.Render();
+                inputCapture.CompleteReadback();
+                if (!inputCapture.WasCaptured)
+                    throw new InvalidOperationException(
+                        "Camera Depth/Normals input capture did not run for the target camera.");
                 hdr = new Texture2D(
                     width, height, TextureFormat.RGBAHalf, false, true);
                 RenderTexture.active = renderTexture;
@@ -81,7 +102,19 @@ namespace Omni.Verification
                     Path.Combine(outputDirectory, stem + ".png"));
                 WriteMaskPng(mask, width, height,
                     Path.Combine(outputDirectory, stem + "-id.png"));
-                return new Capture(pixels, mask, width, height);
+                WriteInputTexture(
+                    inputCapture.DepthPixels, width, height,
+                    Path.Combine(outputDirectory, stem + "-depth-input"), true);
+                WriteInputTexture(
+                    inputCapture.NormalPixels, width, height,
+                    Path.Combine(outputDirectory, stem + "-normal-input"), false);
+                return new Capture(
+                    pixels,
+                    inputCapture.DepthPixels,
+                    inputCapture.NormalPixels,
+                    mask,
+                    width,
+                    height);
             }
             finally
             {
@@ -275,6 +308,157 @@ namespace Omni.Verification
             return metrics;
         }
 
+        /// <summary>
+        /// Mesh上の同じ物理表面点で、URPが公開した線形Eye DepthとWorld Normalを比較します。
+        /// </summary>
+        public static LightingVerificationInputMetrics ComparePhysicalInputs(
+            Capture reference,
+            Camera referenceCamera,
+            Capture candidate,
+            Camera candidateCamera,
+            Renderer physicalTarget,
+            string runId,
+            LightingVerificationFeature feature,
+            string rendererMode)
+        {
+            if (reference == null) throw new ArgumentNullException(nameof(reference));
+            if (candidate == null) throw new ArgumentNullException(nameof(candidate));
+            if (referenceCamera == null) throw new ArgumentNullException(nameof(referenceCamera));
+            if (candidateCamera == null) throw new ArgumentNullException(nameof(candidateCamera));
+            if (physicalTarget == null) throw new ArgumentNullException(nameof(physicalTarget));
+            if (reference.Width != candidate.Width || reference.Height != candidate.Height)
+                throw new ArgumentException("Capture dimensions must match.");
+
+            MeshFilter filter = physicalTarget.GetComponent<MeshFilter>();
+            Mesh mesh = filter != null ? filter.sharedMesh : null;
+            if (mesh == null)
+                throw new InvalidOperationException(
+                    "Physical input comparison requires a readable MeshFilter mesh.");
+
+            Vector3[] vertices = mesh.vertices;
+            Vector3[] normals = mesh.normals;
+            int[] triangles = mesh.triangles;
+            var referenceCandidateDepthErrors = new List<float>();
+            var referenceExpectedDepthErrors = new List<float>();
+            var candidateExpectedDepthErrors = new List<float>();
+            var referenceCandidateNormalAngles = new List<float>();
+            var referenceExpectedNormalAngles = new List<float>();
+            var candidateExpectedNormalAngles = new List<float>();
+            double referenceDepthSum = 0d;
+            double candidateDepthSum = 0d;
+            Matrix4x4 localToWorld = physicalTarget.transform.localToWorldMatrix;
+            Matrix4x4 normalToWorld = localToWorld.inverse.transpose;
+
+            for (int triangle = 0; triangle + 2 < triangles.Length; triangle += 3)
+            {
+                int index0 = triangles[triangle];
+                int index1 = triangles[triangle + 1];
+                int index2 = triangles[triangle + 2];
+                Vector3 local0 = vertices[index0];
+                Vector3 local1 = vertices[index1];
+                Vector3 local2 = vertices[index2];
+                Vector3 faceNormal = Vector3.Cross(local1 - local0, local2 - local0).normalized;
+                Vector3 normal0 = normals.Length == vertices.Length ? normals[index0] : faceNormal;
+                Vector3 normal1 = normals.Length == vertices.Length ? normals[index1] : faceNormal;
+                Vector3 normal2 = normals.Length == vertices.Length ? normals[index2] : faceNormal;
+
+                foreach (Vector3 barycentric in SurfaceBarycentrics)
+                {
+                    Vector3 localPoint = local0 * barycentric.x +
+                        local1 * barycentric.y + local2 * barycentric.z;
+                    Vector3 localNormal = normal0 * barycentric.x +
+                        normal1 * barycentric.y + normal2 * barycentric.z;
+                    Vector3 worldPoint = localToWorld.MultiplyPoint3x4(localPoint);
+                    Vector3 expectedNormal = normalToWorld.MultiplyVector(localNormal).normalized;
+                    Vector3 toCamera = referenceCamera.transform.position - worldPoint;
+                    if (toCamera.sqrMagnitude <= 1.0e-8f ||
+                        Vector3.Dot(expectedNormal, toCamera.normalized) < MinimumFrontFacingCosine ||
+                        !TryProjectPhysicalPoint(
+                            referenceCamera, worldPoint, out Vector3 referenceViewport) ||
+                        !TryProjectPhysicalPoint(
+                            candidateCamera, worldPoint, out Vector3 candidateViewport))
+                    {
+                        continue;
+                    }
+
+                    if (TrySampleInterior(
+                            reference.DepthPixels, reference.Mask,
+                            reference.Width, reference.Height,
+                            referenceViewport, out Color referenceDepthPixel) &&
+                        TrySampleInterior(
+                            candidate.DepthPixels, candidate.Mask,
+                            candidate.Width, candidate.Height,
+                            candidateViewport, out Color candidateDepthPixel) &&
+                        float.IsFinite(referenceDepthPixel.r) &&
+                        float.IsFinite(candidateDepthPixel.r) &&
+                        referenceDepthPixel.r > 0f && candidateDepthPixel.r > 0f)
+                    {
+                        float referenceExpectedDepth = Vector3.Dot(
+                            referenceCamera.transform.forward,
+                            worldPoint - referenceCamera.transform.position);
+                        float candidateExpectedDepth = Vector3.Dot(
+                            candidateCamera.transform.forward,
+                            worldPoint - candidateCamera.transform.position);
+                        referenceDepthSum += referenceDepthPixel.r;
+                        candidateDepthSum += candidateDepthPixel.r;
+                        referenceCandidateDepthErrors.Add(
+                            Mathf.Abs(referenceDepthPixel.r - candidateDepthPixel.r));
+                        referenceExpectedDepthErrors.Add(
+                            Mathf.Abs(referenceDepthPixel.r - referenceExpectedDepth));
+                        candidateExpectedDepthErrors.Add(
+                            Mathf.Abs(candidateDepthPixel.r - candidateExpectedDepth));
+                    }
+
+                    if (TrySampleInterior(
+                            reference.NormalPixels, reference.Mask,
+                            reference.Width, reference.Height,
+                            referenceViewport, out Color referenceNormalPixel) &&
+                        TrySampleInterior(
+                            candidate.NormalPixels, candidate.Mask,
+                            candidate.Width, candidate.Height,
+                            candidateViewport, out Color candidateNormalPixel) &&
+                        TryDecodeNormal(referenceNormalPixel, out Vector3 referenceNormal) &&
+                        TryDecodeNormal(candidateNormalPixel, out Vector3 candidateNormal))
+                    {
+                        referenceCandidateNormalAngles.Add(
+                            Vector3.Angle(referenceNormal, candidateNormal));
+                        referenceExpectedNormalAngles.Add(
+                            Vector3.Angle(referenceNormal, expectedNormal));
+                        candidateExpectedNormalAngles.Add(
+                            Vector3.Angle(candidateNormal, expectedNormal));
+                    }
+                }
+            }
+
+            int depthCount = referenceCandidateDepthErrors.Count;
+            return new LightingVerificationInputMetrics
+            {
+                runId = runId,
+                feature = feature.ToString(),
+                rendererMode = rendererMode,
+                measuredDepthSampleCount = depthCount,
+                measuredNormalSampleCount = referenceCandidateNormalAngles.Count,
+                referenceMeanLinearEyeDepth = depthCount > 0
+                    ? (float)(referenceDepthSum / depthCount)
+                    : 0f,
+                candidateMeanLinearEyeDepth = depthCount > 0
+                    ? (float)(candidateDepthSum / depthCount)
+                    : 0f,
+                referenceCandidateDepthMeanAbsoluteError = Mean(referenceCandidateDepthErrors),
+                referenceCandidateDepthP95AbsoluteError = Percentile95(referenceCandidateDepthErrors),
+                referenceExpectedDepthMeanAbsoluteError = Mean(referenceExpectedDepthErrors),
+                referenceExpectedDepthP95AbsoluteError = Percentile95(referenceExpectedDepthErrors),
+                candidateExpectedDepthMeanAbsoluteError = Mean(candidateExpectedDepthErrors),
+                candidateExpectedDepthP95AbsoluteError = Percentile95(candidateExpectedDepthErrors),
+                referenceCandidateNormalMeanAngle = Mean(referenceCandidateNormalAngles),
+                referenceCandidateNormalP95Angle = Percentile95(referenceCandidateNormalAngles),
+                referenceExpectedNormalMeanAngle = Mean(referenceExpectedNormalAngles),
+                referenceExpectedNormalP95Angle = Percentile95(referenceExpectedNormalAngles),
+                candidateExpectedNormalMeanAngle = Mean(candidateExpectedNormalAngles),
+                candidateExpectedNormalP95Angle = Percentile95(candidateExpectedNormalAngles)
+            };
+        }
+
         public static void WriteMetrics(
             LightingVerificationMetrics metrics,
             string outputDirectory,
@@ -282,6 +466,16 @@ namespace Omni.Verification
         {
             File.WriteAllText(
                 Path.Combine(outputDirectory, stem + "-metrics.json"),
+                JsonUtility.ToJson(metrics, true));
+        }
+
+        public static void WriteInputMetrics(
+            LightingVerificationInputMetrics metrics,
+            string outputDirectory,
+            string stem)
+        {
+            File.WriteAllText(
+                Path.Combine(outputDirectory, stem + "-inputs.json"),
                 JsonUtility.ToJson(metrics, true));
         }
 
@@ -356,15 +550,34 @@ namespace Omni.Verification
         private static bool TrySampleInterior(
             Capture capture, Vector3 viewport, out Color value)
         {
+            return TrySampleInterior(
+                capture.Pixels,
+                capture.Mask,
+                capture.Width,
+                capture.Height,
+                viewport,
+                out value);
+        }
+
+        private static bool TrySampleInterior(
+            Color[] pixels,
+            bool[] mask,
+            int width,
+            int height,
+            Vector3 viewport,
+            out Color value)
+        {
             value = default;
-            float pixelX = viewport.x * capture.Width - 0.5f;
-            float pixelY = viewport.y * capture.Height - 0.5f;
+            if (pixels == null || pixels.Length != width * height) return false;
+
+            float pixelX = viewport.x * width - 0.5f;
+            float pixelY = viewport.y * height - 0.5f;
             int x0 = Mathf.FloorToInt(pixelX);
             int y0 = Mathf.FloorToInt(pixelY);
             int nearestX = Mathf.RoundToInt(pixelX);
             int nearestY = Mathf.RoundToInt(pixelY);
-            if (x0 < 0 || y0 < 0 || x0 + 1 >= capture.Width || y0 + 1 >= capture.Height ||
-                !IsMaskInterior(capture.Mask, capture.Width, capture.Height, nearestX, nearestY, 2))
+            if (x0 < 0 || y0 < 0 || x0 + 1 >= width || y0 + 1 >= height ||
+                !IsMaskInterior(mask, width, height, nearestX, nearestY, 2))
             {
                 return false;
             }
@@ -372,11 +585,11 @@ namespace Omni.Verification
             float tx = pixelX - x0;
             float ty = pixelY - y0;
             Color bottom = Color.Lerp(
-                capture.Pixels[y0 * capture.Width + x0],
-                capture.Pixels[y0 * capture.Width + x0 + 1], tx);
+                pixels[y0 * width + x0],
+                pixels[y0 * width + x0 + 1], tx);
             Color top = Color.Lerp(
-                capture.Pixels[(y0 + 1) * capture.Width + x0],
-                capture.Pixels[(y0 + 1) * capture.Width + x0 + 1], tx);
+                pixels[(y0 + 1) * width + x0],
+                pixels[(y0 + 1) * width + x0 + 1], tx);
             value = Color.Lerp(bottom, top, ty);
             return true;
         }
@@ -431,8 +644,251 @@ namespace Omni.Verification
             UnityEngine.Object.DestroyImmediate(texture);
         }
 
+        private static void WriteInputTexture(
+            Color[] pixels, int width, int height, string stem, bool depthPreview)
+        {
+            if (pixels == null || pixels.Length != width * height) return;
+
+            var texture = new Texture2D(width, height, TextureFormat.RGBAFloat, false, true);
+            texture.SetPixels(pixels);
+            texture.Apply(false, false);
+            File.WriteAllBytes(
+                stem + ".exr",
+                texture.EncodeToEXR(Texture2D.EXRFlags.OutputAsFloat));
+
+            var preview = new Color[pixels.Length];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                if (depthPreview)
+                {
+                    float rawDepth = Mathf.Clamp01(pixels[i].g);
+                    preview[i] = new Color(rawDepth, rawDepth, rawDepth, 1f);
+                }
+                else
+                {
+                    preview[i] = new Color(
+                        Mathf.Clamp01(pixels[i].r),
+                        Mathf.Clamp01(pixels[i].g),
+                        Mathf.Clamp01(pixels[i].b),
+                        1f);
+                }
+            }
+            texture.SetPixels(preview);
+            texture.Apply(false, false);
+            File.WriteAllBytes(stem + ".png", texture.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(texture);
+        }
+
+        private sealed class CameraInputCaptureSession : IDisposable
+        {
+            private readonly Camera targetCamera;
+            private readonly int width;
+            private readonly int height;
+            private readonly Material material;
+            private readonly RTHandle depthTarget;
+            private readonly RTHandle normalsTarget;
+            private readonly CameraInputCapturePass capturePass;
+
+            public Color[] DepthPixels { get; private set; }
+            public Color[] NormalPixels { get; private set; }
+            public bool WasCaptured { get; private set; }
+
+            public CameraInputCaptureSession(Camera camera, int captureWidth, int captureHeight)
+            {
+                targetCamera = camera != null
+                    ? camera
+                    : throw new ArgumentNullException(nameof(camera));
+                width = captureWidth;
+                height = captureHeight;
+                Shader shader = Shader.Find("Hidden/OmniVerification/LightingInputs");
+                if (shader == null)
+                    throw new InvalidOperationException(
+                        "Hidden/OmniVerification/LightingInputs shader is unavailable.");
+
+                material = new Material(shader)
+                {
+                    hideFlags = HideFlags.HideAndDontSave
+                };
+                int depthPass = material.FindPass("Depth");
+                int normalsPass = material.FindPass("Normals");
+                if (depthPass < 0 || normalsPass < 0)
+                    throw new InvalidOperationException(
+                        "Lighting input diagnostics shader is missing a required pass.");
+
+                depthTarget = CreateTarget("Lighting Verification Depth Input");
+                normalsTarget = CreateTarget("Lighting Verification Normals Input");
+                capturePass = new CameraInputCapturePass(
+                    material, depthPass, normalsPass, depthTarget, normalsTarget);
+                RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            }
+
+            public void Dispose()
+            {
+                RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+                if (depthTarget != null)
+                    depthTarget.Release();
+                if (normalsTarget != null)
+                    normalsTarget.Release();
+                if (material != null)
+                    UnityEngine.Object.DestroyImmediate(material);
+            }
+
+            public void CompleteReadback()
+            {
+                if (!capturePass.Executed) return;
+
+                DepthPixels = ReadPixels(depthTarget.rt);
+                NormalPixels = ReadPixels(normalsTarget.rt);
+                WasCaptured = true;
+            }
+
+            private void OnBeginCameraRendering(
+                ScriptableRenderContext context, Camera renderedCamera)
+            {
+                if (renderedCamera != targetCamera) return;
+
+                UniversalAdditionalCameraData cameraData =
+                    renderedCamera.GetUniversalAdditionalCameraData();
+                cameraData.scriptableRenderer.EnqueuePass(capturePass);
+            }
+
+            private RTHandle CreateTarget(string targetName)
+            {
+                return RTHandles.Alloc(
+                    width,
+                    height,
+                    GraphicsFormat.R32G32B32A32_SFloat,
+                    filterMode: FilterMode.Point,
+                    wrapMode: TextureWrapMode.Clamp,
+                    useMipMap: false,
+                    autoGenerateMips: false,
+                    name: targetName);
+            }
+
+            private Color[] ReadPixels(RenderTexture target)
+            {
+                RenderTexture previousActive = RenderTexture.active;
+                Texture2D readback = null;
+                try
+                {
+                    RenderTexture.active = target;
+                    readback = new Texture2D(
+                        width, height, TextureFormat.RGBAFloat, false, true);
+                    readback.ReadPixels(new Rect(0f, 0f, width, height), 0, 0, false);
+                    readback.Apply(false, false);
+                    return readback.GetPixels();
+                }
+                finally
+                {
+                    RenderTexture.active = previousActive;
+                    if (readback != null)
+                        UnityEngine.Object.DestroyImmediate(readback);
+                }
+            }
+        }
+
+        private sealed class CameraInputCapturePass : ScriptableRenderPass
+        {
+            private readonly Material material;
+            private readonly int depthPass;
+            private readonly int normalsPass;
+            private readonly RTHandle depthTarget;
+            private readonly RTHandle normalsTarget;
+
+            private static readonly int CameraDepthTextureId =
+                Shader.PropertyToID("_CameraDepthTexture");
+            private static readonly int CameraNormalsTextureId =
+                Shader.PropertyToID("_CameraNormalsTexture");
+
+            public bool Executed { get; private set; }
+
+            public CameraInputCapturePass(
+                Material captureMaterial,
+                int captureDepthPass,
+                int captureNormalsPass,
+                RTHandle captureDepthTarget,
+                RTHandle captureNormalsTarget)
+            {
+                material = captureMaterial;
+                depthPass = captureDepthPass;
+                normalsPass = captureNormalsPass;
+                depthTarget = captureDepthTarget;
+                normalsTarget = captureNormalsTarget;
+                renderPassEvent = RenderPassEvent.AfterRenderingOpaques;
+                ConfigureInput(
+                    ScriptableRenderPassInput.Depth |
+                    ScriptableRenderPassInput.Normal);
+            }
+
+            public override void RecordRenderGraph(
+                RenderGraph renderGraph,
+                ContextContainer frameData)
+            {
+                UniversalResourceData resources = frameData.Get<UniversalResourceData>();
+                TextureHandle depthSource = resources.cameraDepthTexture;
+                TextureHandle normalsSource = resources.cameraNormalsTexture;
+                TextureHandle depthDestination = renderGraph.ImportTexture(depthTarget);
+                TextureHandle normalsDestination = renderGraph.ImportTexture(normalsTarget);
+                if (!depthSource.IsValid() || !normalsSource.IsValid() ||
+                    !depthDestination.IsValid() || !normalsDestination.IsValid())
+                {
+                    return;
+                }
+
+                var depthParameters = new RenderGraphUtils.BlitMaterialParameters(
+                    depthSource, depthDestination, material, depthPass)
+                {
+                    sourceTexturePropertyID = CameraDepthTextureId
+                };
+                renderGraph.AddBlitPass(
+                    depthParameters,
+                    "Lighting Verification Depth Input");
+
+                var normalsParameters = new RenderGraphUtils.BlitMaterialParameters(
+                    normalsSource, normalsDestination, material, normalsPass)
+                {
+                    sourceTexturePropertyID = CameraNormalsTextureId
+                };
+                renderGraph.AddBlitPass(
+                    normalsParameters,
+                    "Lighting Verification Normals Input");
+                Executed = true;
+            }
+        }
+
         private static float Luminance(Color value) =>
             0.2126f * value.r + 0.7152f * value.g + 0.0722f * value.b;
+
+        private static bool TryDecodeNormal(Color value, out Vector3 normal)
+        {
+            normal = new Vector3(value.r, value.g, value.b) * 2f - Vector3.one;
+            if (!float.IsFinite(normal.x) || !float.IsFinite(normal.y) ||
+                !float.IsFinite(normal.z) || normal.sqrMagnitude < 0.25f)
+            {
+                normal = default;
+                return false;
+            }
+            normal.Normalize();
+            return true;
+        }
+
+        private static float Mean(List<float> values)
+        {
+            if (values == null || values.Count == 0) return float.PositiveInfinity;
+            double sum = 0d;
+            for (int i = 0; i < values.Count; i++) sum += values[i];
+            return (float)(sum / values.Count);
+        }
+
+        private static float Percentile95(List<float> values)
+        {
+            if (values == null || values.Count == 0) return float.PositiveInfinity;
+            values.Sort();
+            return values[Mathf.Clamp(
+                Mathf.CeilToInt(values.Count * 0.95f) - 1,
+                0,
+                values.Count - 1)];
+        }
 
         private static bool IsFinite(Color value) =>
             float.IsFinite(value.r) && float.IsFinite(value.g) &&
