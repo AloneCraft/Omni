@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Omni.Verification.Ecs;
@@ -167,6 +168,40 @@ namespace Omni.Verification.Tests
                 Assert.That(fixture.transform.Find("Fixture__" + regressionCase.fixtureId),
                     Is.Not.Null, regressionCase.id + " -> " + regressionCase.fixtureId);
             }
+        }
+
+        [Test]
+        public void SharedFixture_DecalUsesAssetsRadialMaterialAndShaderGraph()
+        {
+            GameObject fixture = AssetDatabase.LoadAssetAtPath<GameObject>(
+                Editor.RenderingRegressionSceneBuilder.FixturePrefab);
+            Transform decal = fixture.transform.Find("Fixture__DecalProjector");
+            DecalProjector projector = decal.GetComponentInChildren<DecalProjector>(true);
+            Material source = AssetDatabase.LoadAssetAtPath<Material>(
+                Editor.RenderingRegressionSceneBuilder.DecalMaterialPath);
+
+            Assert.That(projector, Is.Not.Null);
+            Assert.That(projector.material, Is.Not.Null);
+            Assert.That(source, Is.Not.Null);
+            string expectedMaterialPath = "Assets/Radial/Project/" +
+                Editor.RenderingRegressionSceneBuilder.DecalMaterialPath.Substring("Assets/".Length);
+            Assert.That(
+                AssetDatabase.GetAssetPath(projector.material),
+                Is.EqualTo(expectedMaterialPath));
+            Assert.That(
+                AssetDatabase.GetAssetPath(projector.material),
+                Does.StartWith("Assets/Radial/Project/"));
+            string sourceShaderPath = AssetDatabase.GetAssetPath(source.shader);
+            string shaderPath = AssetDatabase.GetAssetPath(projector.material.shader);
+            string expectedShaderPath = "Assets/Radial/User/" +
+                sourceShaderPath.Substring("Assets/".Length);
+            Assert.That(
+                shaderPath,
+                Is.EqualTo(expectedShaderPath));
+            Assert.That(shaderPath, Does.StartWith("Assets/Radial/User/"));
+            StringAssert.Contains(
+                "RadialPreserveDecalAlpha (Custom Function)",
+                File.ReadAllText(Path.GetFullPath(shaderPath)));
         }
 
         [Test]

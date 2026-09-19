@@ -2333,6 +2333,13 @@
             "sourceName": "Mars"
         },
         {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/RenderingRegression_Decal.mat",
+            "guid": "473f71f870287cf4d9d959ec01d89083",
+            "sourceGuid": "f4bae0fedc991cc46abfeb312b837a8a",
+            "sourceLocalId": 2100000,
+            "sourceName": "RenderingRegression_Decal"
+        },
+        {
             "path": "Assets/Radial/User/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Graph_Materials/UI_Cirkle_Graph.mat",
             "guid": "d8d131caeffa5024482a8e7a5737a2e9",
             "sourceGuid": "5af491cbf047d445b988258c5a51ac1f",

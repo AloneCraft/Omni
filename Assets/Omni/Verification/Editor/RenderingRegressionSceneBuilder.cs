@@ -480,7 +480,21 @@ namespace Omni.Verification.Editor
             {
                 throw new FileNotFoundException("URP Decal source material is missing.", sourcePath);
             }
-            return CopyMaterial(DecalMaterialPath, source);
+
+            Material standard = CopyMaterial(DecalMaterialPath, source);
+            if (!Omni.Converter.RadialMaterialPreparationService.TryEnsure(
+                    standard,
+                    regenerateShader: true,
+                    out Material radial,
+                    out _,
+                    out string reason))
+            {
+                throw new InvalidOperationException(
+                    "Could not generate RenderingRegression Radial Decal: " + reason);
+            }
+
+            Omni.Converter.RadialMaterialConverter.SaveGuidManifest();
+            return radial;
         }
 
         private static Material CopyMaterial(string path, Material source)

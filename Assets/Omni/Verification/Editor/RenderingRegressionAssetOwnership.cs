@@ -6,8 +6,9 @@ using UnityEditor;
 namespace Omni.Verification.Editor
 {
     /// <summary>
-    /// Rendering regression assets keep their generated outputs and manifests under
-    /// the Verification package area instead of project-local OmniUserData.
+    /// Rendering regression VFX keeps its manifest under the Verification package area.
+    /// Materials and shaders remain normal project inputs and must generate their Radial
+    /// counterparts under Assets/Radial like every other used project asset.
     /// </summary>
     [InitializeOnLoad]
     internal static class RenderingRegressionAssetOwnership
@@ -25,37 +26,25 @@ namespace Omni.Verification.Editor
 
         internal static void Register()
         {
-            RadialMaterialConverter.RegisterExternalAssetOwnership(IsVerificationAsset);
-            RadialSceneBatchRendererExclusion.RegisterExternalMaterialOwnership(
-                IsVerificationMaterial);
             RadialVfxBackend.RegisterManifestPathResolver(ResolveVfxManifest);
         }
 
         /// <summary>
-        /// Removes stale cross-owner manifest entries. This runs only from the explicit
-        /// regression builder command; generated files are deliberately left untouched.
+        /// Removes stale VFX entries from the product manifest. Material and shader entries
+        /// are product-owned Assets/Radial outputs and must remain registered.
         /// </summary>
         internal static string CleanupProductManifestEntries()
         {
-            int materialEntries =
-                OmniGuidManifest.RemoveEntriesForSourcePathPrefix(VerificationPrefix).Count;
-            OmniGuidManifest.SaveIfDirty();
             int vfxEntries = RadialVfxBackend.RemoveManifestEntriesForAssetPathPrefix(
                 RadialVfxBackend.ManifestPath,
                 VerificationPrefix);
-            return $"manifest ownership cleaned: material={materialEntries}, vfx={vfxEntries}";
+            return $"manifest ownership cleaned: vfx={vfxEntries}";
         }
 
         private static bool IsVerificationAsset(string assetPath)
         {
             return !string.IsNullOrEmpty(assetPath) &&
                 assetPath.StartsWith(VerificationPrefix, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool IsVerificationMaterial(UnityEngine.Material material)
-        {
-            return material != null &&
-                IsVerificationAsset(AssetDatabase.GetAssetPath(material));
         }
 
         private static string ResolveVfxManifest(string assetPath)
