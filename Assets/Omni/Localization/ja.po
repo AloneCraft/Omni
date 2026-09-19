@@ -3548,3 +3548,6 @@ msgstr "ロード済みScene内の使用箇所:"
 
 msgid "Materials ready after preparation: {0}"
 msgstr "準備完了済みMaterial: {0}件"
+
+msgid "Refresh current tab"
+msgstr "現在のタブを更新"

@@ -675,7 +675,12 @@ namespace Omni.Editor.Manager
 
                 GUILayout.FlexibleSpace();
 
-                if (GUILayout.Button("⟳", EditorStyles.toolbarButton, GUILayout.Width(28f)))
+                string refreshIconName = EditorGUIUtility.isProSkin ? "d_Refresh" : "Refresh";
+                var refreshContent = new GUIContent(
+                    EditorGUIUtility.IconContent(refreshIconName).image,
+                    OmniL10n.Tr("Refresh current tab"));
+                if (GUILayout.Button(
+                        refreshContent, EditorStyles.toolbarButton, GUILayout.Width(28f)))
                 {
                     m_Tabs[m_SelectedTabIndex].Refresh();
                     RefreshRadialSwitchState(
