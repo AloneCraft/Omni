@@ -186,7 +186,38 @@ namespace Omni.Verification.Editor
                     controller.CaptureComparison(
                         runId, "Legacy-Forward-SSAOOff", "-ssao-off");
                 captureState.AppendLine(DescribeCaptureState("AfterSsaoOff", controller));
+                Renderer standardShadowReceiver = FindRequiredRenderer(
+                    scene, "Standard Shadow Receiver");
+                Renderer standardShadowCaster = FindRequiredRenderer(
+                    scene, "Standard Shadow Caster");
+                Renderer omniShadowReceiver = FindRequiredRenderer(
+                    scene, "Omni Shadow Receiver");
+                Renderer omniShadowCaster = FindRequiredRenderer(
+                    scene, "Omni Shadow Caster");
+                ShadowPresenceMetrics standardShadow = CaptureShadowPresence(
+                    controller.StandardCaptureCamera,
+                    standardShadowReceiver,
+                    standardShadowCaster,
+                    output,
+                    "ReflectionProbes-shadow-standard");
+                ShadowPresenceMetrics omniShadow = CaptureShadowPresence(
+                    controller.CaptureCamera,
+                    omniShadowReceiver,
+                    omniShadowCaster,
+                    output,
+                    "ReflectionProbes-shadow-omni");
                 Directory.CreateDirectory(output);
+                File.WriteAllText(
+                    Path.Combine(output, "ReflectionProbes-shadow-metrics.txt"),
+                    "Standard shadow " + standardShadow + Environment.NewLine +
+                    "Omni shadow " + omniShadow + Environment.NewLine);
+                if (!standardShadow.Passed || !omniShadow.Passed)
+                {
+                    throw new InvalidOperationException(
+                        "ReflectionProbes visible ground shadow verification failed. " +
+                        $"Standard=({standardShadow}); Omni=({omniShadow}); " +
+                        $"output={output}");
+                }
                 File.WriteAllText(
                     Path.Combine(output, "ReflectionProbes-capture-state.txt"),
                     captureState.ToString());
@@ -202,7 +233,9 @@ namespace Omni.Verification.Editor
                     $"ssaoDepthPassed={depthSourceMetrics.passed}; " +
                     $"ssaoOffRatio={noSsaoMetrics.meanLuminanceRatio:F4}; " +
                     $"ssaoOffP95={noSsaoMetrics.normalizedRgbErrorP95:F4}; " +
-                    $"ssaoOffPassed={noSsaoMetrics.passed}";
+                    $"ssaoOffPassed={noSsaoMetrics.passed}; " +
+                    $"standardShadow=({standardShadow}); " +
+                    $"omniShadow=({omniShadow})";
             }
             finally
             {
@@ -213,6 +246,164 @@ namespace Omni.Verification.Editor
                 QualitySettings.renderPipeline = previousPipeline;
             }
         }
+
+        private readonly struct ShadowPresenceMetrics
+        {
+            public readonly int SampleCount;
+            public readonly int AffectedPixelCount;
+            public readonly float AffectedMeanDarkening;
+            public readonly float MaximumDarkening;
+
+            public ShadowPresenceMetrics(
+                int sampleCount,
+                int affectedPixelCount,
+                float affectedMeanDarkening,
+                float maximumDarkening)
+            {
+                SampleCount = sampleCount;
+                AffectedPixelCount = affectedPixelCount;
+                AffectedMeanDarkening = affectedMeanDarkening;
+                MaximumDarkening = maximumDarkening;
+            }
+
+            public bool Passed =>
+                SampleCount > 0 &&
+                AffectedPixelCount >= 128 &&
+                AffectedMeanDarkening >= 0.01f &&
+                MaximumDarkening >= 0.01f;
+
+            public override string ToString()
+            {
+                float affectedRatio = SampleCount > 0
+                    ? (float)AffectedPixelCount / SampleCount
+                    : 0f;
+                return $"samples={SampleCount}, affected={AffectedPixelCount}, " +
+                    $"affectedRatio={affectedRatio:F6}, " +
+                    $"affectedMean={AffectedMeanDarkening:F6}, " +
+                    $"max={MaximumDarkening:F6}, passed={Passed}";
+            }
+        }
+
+        private static ShadowPresenceMetrics CaptureShadowPresence(
+            Camera camera,
+            Renderer receiver,
+            Renderer caster,
+            string outputDirectory,
+            string artifactStem)
+        {
+            ShadowCastingMode originalMode = caster.shadowCastingMode;
+            Bounds physicalReceiverBounds = ResolvePhysicalBounds(receiver);
+            try
+            {
+                caster.shadowCastingMode = ShadowCastingMode.On;
+                using LightingVerificationCaptureService.Capture shadowOn =
+                    LightingVerificationCaptureService.CaptureHdr(
+                        camera,
+                        receiver,
+                        outputDirectory,
+                        artifactStem + "-on",
+                        physicalBounds: physicalReceiverBounds);
+                caster.shadowCastingMode = ShadowCastingMode.Off;
+                using LightingVerificationCaptureService.Capture shadowOff =
+                    LightingVerificationCaptureService.CaptureHdr(
+                        camera,
+                        receiver,
+                        outputDirectory,
+                        artifactStem + "-off",
+                        physicalBounds: physicalReceiverBounds);
+                return MeasureShadowPresence(shadowOn, shadowOff);
+            }
+            finally
+            {
+                caster.shadowCastingMode = originalMode;
+            }
+        }
+
+        private static ShadowPresenceMetrics MeasureShadowPresence(
+            LightingVerificationCaptureService.Capture shadowOn,
+            LightingVerificationCaptureService.Capture shadowOff)
+        {
+            if (shadowOn.Width != shadowOff.Width ||
+                shadowOn.Height != shadowOff.Height)
+            {
+                throw new ArgumentException("Shadow capture dimensions must match.");
+            }
+
+            const float affectedThreshold = 0.0001f;
+            int sampleCount = 0;
+            int affectedCount = 0;
+            double affectedDarkeningSum = 0d;
+            float maximumDarkening = 0f;
+            for (int i = 0; i < shadowOn.Pixels.Length; i++)
+            {
+                if (!shadowOn.Mask[i] || !shadowOff.Mask[i]) continue;
+
+                float onLuminance = Luminance(shadowOn.Pixels[i]);
+                float offLuminance = Luminance(shadowOff.Pixels[i]);
+                float darkening = Mathf.Max(0f, offLuminance - onLuminance);
+                sampleCount++;
+                maximumDarkening = Mathf.Max(maximumDarkening, darkening);
+                if (darkening <= affectedThreshold) continue;
+
+                affectedCount++;
+                affectedDarkeningSum += darkening;
+            }
+
+            return new ShadowPresenceMetrics(
+                sampleCount,
+                affectedCount,
+                affectedCount > 0
+                    ? (float)(affectedDarkeningSum / affectedCount)
+                    : 0f,
+                maximumDarkening);
+        }
+
+        private static Renderer FindRequiredRenderer(Scene scene, string objectName)
+        {
+            foreach (GameObject root in scene.GetRootGameObjects())
+            foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (string.Equals(renderer.name, objectName, StringComparison.Ordinal))
+                    return renderer;
+            }
+
+            throw new InvalidOperationException(
+                "Lighting verification renderer was not found: " + objectName);
+        }
+
+        private static Bounds ResolvePhysicalBounds(Renderer renderer)
+        {
+            MeshFilter filter = renderer != null
+                ? renderer.GetComponent<MeshFilter>()
+                : null;
+            Mesh mesh = filter != null ? filter.sharedMesh : null;
+            if (mesh == null)
+                throw new InvalidOperationException(
+                    "Lighting shadow measurement requires a MeshFilter receiver.");
+
+            Bounds localBounds = mesh.bounds;
+            Matrix4x4 localToWorld = renderer.transform.localToWorldMatrix;
+            Vector3 localExtents = localBounds.extents;
+            Vector3 worldExtents = new(
+                Mathf.Abs(localToWorld.m00) * localExtents.x +
+                    Mathf.Abs(localToWorld.m01) * localExtents.y +
+                    Mathf.Abs(localToWorld.m02) * localExtents.z,
+                Mathf.Abs(localToWorld.m10) * localExtents.x +
+                    Mathf.Abs(localToWorld.m11) * localExtents.y +
+                    Mathf.Abs(localToWorld.m12) * localExtents.z,
+                Mathf.Abs(localToWorld.m20) * localExtents.x +
+                    Mathf.Abs(localToWorld.m21) * localExtents.y +
+                    Mathf.Abs(localToWorld.m22) * localExtents.z);
+            return new Bounds(
+                localToWorld.MultiplyPoint3x4(localBounds.center),
+                worldExtents * 2f);
+        }
+
+        private static float Luminance(Color value)
+        {
+            return 0.2126f * value.r + 0.7152f * value.g + 0.0722f * value.b;
+        }
+
 
         private static string DescribeCaptureState(
             string label,
@@ -450,7 +641,7 @@ namespace Omni.Verification.Editor
                 out Camera camera,
                 out Camera standardCamera);
             Lightmapping.lightingSettings = settings;
-            CreateRoom(finiteRoot.transform, materials);
+            CreateRoom(finiteRoot.transform, materials, ceilingCastsShadows: false);
             Light directionalLight = CreateDirectionalLight(
                 finiteRoot.transform, 1.15f, LightmapBakeType.Realtime);
             directionalLight.transform.localRotation = Quaternion.Euler(50f, 150f, 0f);
@@ -684,7 +875,10 @@ namespace Omni.Verification.Editor
             return camera;
         }
 
-        private static void CreateRoom(Transform parent, MaterialSet materials)
+        private static void CreateRoom(
+            Transform parent,
+            MaterialSet materials,
+            bool ceilingCastsShadows = true)
         {
             CreateStaticBox(parent, "Floor", new Vector3(0f, -0.15f, 2f),
                 new Vector3(14f, 0.3f, 11f), materials.OmniNeutral);
@@ -694,8 +888,13 @@ namespace Omni.Verification.Editor
                 new Vector3(0.3f, 5.5f, 11f), materials.OmniRed);
             CreateStaticBox(parent, "Blue Wall", new Vector3(6.85f, 2.6f, 2f),
                 new Vector3(0.3f, 5.5f, 11f), materials.OmniBlue);
-            CreateStaticBox(parent, "Ceiling", new Vector3(0f, 5.2f, 2f),
+            // Keep the reflective enclosure visible while allowing the realtime
+            // directional light to reach the dedicated ground-shadow fixtures.
+            GameObject ceiling = CreateStaticBox(
+                parent, "Ceiling", new Vector3(0f, 5.2f, 2f),
                 new Vector3(14f, 0.3f, 11f), materials.OmniNeutral);
+            if (!ceilingCastsShadows)
+                ceiling.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             CreatePrimitive(parent, PrimitiveType.Cube, "Green Reflection Marker",
                 new Vector3(0f, 2.5f, 6.7f), new Vector3(1.6f, 1.6f, 0.2f),
                 materials.OmniEmissiveGreen);
