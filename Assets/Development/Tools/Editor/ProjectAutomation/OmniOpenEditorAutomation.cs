@@ -1317,6 +1317,7 @@ public static class OmniOpenEditorAutomation
                 "install-verification-fly-cameras" => InstallVerificationFlyCameras(),
                 "verification-fly-camera-state" => ReportVerificationFlyCameraState(),
                 "focus-verification-game-view" => FocusVerificationGameView(),
+                "terminal-input-state" => ReportTerminalInputState(),
                 "generate-radial-vfx" => GenerateRadialVfx(),
                 "generate-rendering-regression-vfx" => GenerateRenderingRegressionVfx(),
                 "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
@@ -5235,7 +5236,11 @@ public static class OmniOpenEditorAutomation
 
         if (gameView == null)
         {
-            throw new InvalidOperationException("An existing Game View was not found.");
+            gameView = EditorWindow.GetWindow(
+                gameViewType, false, "Game", true);
+            if (gameView == null)
+                throw new InvalidOperationException(
+                    "A Game View could not be opened.");
         }
 
         gameView.Focus();
@@ -5249,6 +5254,50 @@ public static class OmniOpenEditorAutomation
             position.y,
             position.width,
             position.height);
+    }
+
+    /// <summary>
+    /// Reports Terminal PlayerInput state without mutating input or transforms.
+    /// </summary>
+    private static string ReportTerminalInputState()
+    {
+        StarterAssets.StarterAssetsInputs inputs =
+            UnityEngine.Object.FindAnyObjectByType<StarterAssets.StarterAssetsInputs>(
+                FindObjectsInactive.Exclude);
+        if (inputs == null)
+        {
+            return "terminal-input-state: missing";
+        }
+
+        UnityEngine.InputSystem.PlayerInput playerInput =
+            inputs.GetComponent<UnityEngine.InputSystem.PlayerInput>();
+        Transform playerTransform = inputs.transform;
+        Vector2 mouseDelta =
+            UnityEngine.InputSystem.Mouse.current?.delta.ReadValue() ?? Vector2.zero;
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "terminal-input-state: playing={0}, active={1}, " +
+            "move=({2:R},{3:R}), look=({4:R},{5:R}), jump={6}, sprint={7}, " +
+            "keyboard=(w={8}), mouse=(left={9},delta=({10:R},{11:R})), " +
+            "player=({12:R},{13:R},{14:R}), actionMap={15}, controlScheme={16}, devices={17}",
+            EditorApplication.isPlaying,
+            inputs.isActiveAndEnabled,
+            inputs.move.x,
+            inputs.move.y,
+            inputs.look.x,
+            inputs.look.y,
+            inputs.jump,
+            inputs.sprint,
+            UnityEngine.InputSystem.Keyboard.current?.wKey.isPressed ?? false,
+            UnityEngine.InputSystem.Mouse.current?.leftButton.isPressed ?? false,
+            mouseDelta.x,
+            mouseDelta.y,
+            playerTransform.position.x,
+            playerTransform.position.y,
+            playerTransform.position.z,
+            playerInput?.currentActionMap?.name ?? "none",
+            playerInput?.currentControlScheme ?? "none",
+            playerInput?.devices.Count ?? 0);
     }
     /// <summary>
     /// 実OS入力試験がAPI経由のTransform変更で代替されないよう、Play Mode中の

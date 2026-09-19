@@ -59,6 +59,7 @@ param(
             'install-verification-fly-cameras',
             'verification-fly-camera-state',
             'focus-verification-game-view',
+            'terminal-input-state',
             'capture-unsupported-shader-verification',
             'export-omni-package',
             'generate-stale-radial-shaders',
