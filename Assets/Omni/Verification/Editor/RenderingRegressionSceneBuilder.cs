@@ -474,7 +474,8 @@ namespace Omni.Verification.Editor
         private static Material CreateDecalMaterial()
         {
             const string sourcePath =
-                "Assets/Omni/Verification/Functions/Decal/Materials/PaintSplat_Mat.mat";
+                "Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/" +
+                "Decals/PaintSplat/PaintSplat_Mat.mat";
             Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
             if (source == null)
             {

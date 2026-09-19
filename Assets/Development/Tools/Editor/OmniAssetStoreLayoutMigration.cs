@@ -41,8 +41,6 @@ namespace Omni.Development
             ("Assets/Omni/Verification/Scenes/Isolation", "Assets/Omni/Verification/Functions/Isolation"),
             ("Assets/Omni/Verification/Scenes/Omni_EditorSceneView.unity", "Assets/Omni/Verification/Functions/Diagnostics/Omni_EditorSceneView.unity"),
             ("Assets/Omni/Verification/Scenes/Omni_Performance.unity", "Assets/Omni/Verification/Functions/Diagnostics/Omni_Performance.unity"),
-            ("Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/Decals/PaintSplat/PaintSplat_Graph.shadergraph", "Assets/Omni/Verification/Functions/Decal/Shaders/PaintSplat_Graph.shadergraph"),
-            ("Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/Decals/PaintSplat/PaintSplat_Mat.mat", "Assets/Omni/Verification/Functions/Decal/Materials/PaintSplat_Mat.mat"),
             ("Assets/Settings/PC/PC_High_Renderer.asset", "Assets/Omni/Verification/Settings/PC_High_Renderer.asset"),
             ("Assets/Scenes/Terminal/Art/Props/Materials/StencilOnly_Mat.mat", "Assets/Omni/Verification/Settings/Stencil/StencilOnly_Mat.mat"),
             ("Assets/SharedAssets/Shaders/HLSL/StencilOnly.shader", "Assets/Omni/Verification/Settings/Stencil/StencilOnly.shader"),

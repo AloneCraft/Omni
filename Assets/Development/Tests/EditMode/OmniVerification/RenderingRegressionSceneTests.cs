@@ -173,16 +173,47 @@ namespace Omni.Verification.Tests
         [Test]
         public void SharedFixture_DecalUsesAssetsRadialMaterialAndShaderGraph()
         {
+            const string sampleRoot =
+                "Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/" +
+                "Decals/PaintSplat";
+            const string sourceGraphPath = sampleRoot + "/PaintSplat_Graph.shadergraph";
+            const string sourceMaterialPath = sampleRoot + "/PaintSplat_Mat.mat";
+            const string canonicalRadialGraphPath =
+                "Assets/Radial/User/Samples/Universal Render Pipeline/17.5.0/" +
+                "URP Package Samples/Decals/PaintSplat/PaintSplat_Graph.shadergraph";
+            const string radialSampleMaterialPath =
+                "Assets/Radial/Project/Samples/Universal Render Pipeline/17.5.0/" +
+                "URP Package Samples/Decals/PaintSplat/PaintSplat_Mat.mat";
+            const string radialGraphMaterialPath =
+                "Assets/Radial/User/Samples/Universal Render Pipeline/17.5.0/" +
+                "URP Package Samples/Decals/PaintSplat/PaintSplat_Graph_Materials/" +
+                "PaintSplat_Graph.mat";
+
+            Assert.That(AssetDatabase.AssetPathToGUID(sourceGraphPath),
+                Is.EqualTo("397c5053ddad34d6bbec91379ad9547f"));
+            Assert.That(AssetDatabase.AssetPathToGUID(sourceMaterialPath),
+                Is.EqualTo("d77f7a4cdcb2643618b950c16172ddd2"));
+            Assert.That(AssetDatabase.IsValidFolder(
+                "Assets/Omni/Verification/Functions/Decal"), Is.False);
+            Assert.That(AssetDatabase.IsValidFolder(
+                "Assets/Radial/User/Omni/Verification"), Is.False);
+            Assert.That(AssetDatabase.AssetPathToGUID(canonicalRadialGraphPath),
+                Is.EqualTo("03c9572d4fbf5294aabf17fb5a9f1dd9"));
+
             GameObject fixture = AssetDatabase.LoadAssetAtPath<GameObject>(
                 Editor.RenderingRegressionSceneBuilder.FixturePrefab);
             Transform decal = fixture.transform.Find("Fixture__DecalProjector");
             DecalProjector projector = decal.GetComponentInChildren<DecalProjector>(true);
             Material source = AssetDatabase.LoadAssetAtPath<Material>(
                 Editor.RenderingRegressionSceneBuilder.DecalMaterialPath);
+            Material sampleSource = AssetDatabase.LoadAssetAtPath<Material>(sourceMaterialPath);
 
             Assert.That(projector, Is.Not.Null);
             Assert.That(projector.material, Is.Not.Null);
             Assert.That(source, Is.Not.Null);
+            Assert.That(sampleSource, Is.Not.Null);
+            Assert.That(AssetDatabase.GetAssetPath(sampleSource.shader),
+                Is.EqualTo(sourceGraphPath));
             string expectedMaterialPath = "Assets/Radial/Project/" +
                 Editor.RenderingRegressionSceneBuilder.DecalMaterialPath.Substring("Assets/".Length);
             Assert.That(
@@ -195,13 +226,26 @@ namespace Omni.Verification.Tests
             string shaderPath = AssetDatabase.GetAssetPath(projector.material.shader);
             string expectedShaderPath = "Assets/Radial/User/" +
                 sourceShaderPath.Substring("Assets/".Length);
-            Assert.That(
-                shaderPath,
-                Is.EqualTo(expectedShaderPath));
-            Assert.That(shaderPath, Does.StartWith("Assets/Radial/User/"));
+            Assert.That(shaderPath, Is.EqualTo(expectedShaderPath));
+            Assert.That(shaderPath, Is.EqualTo(canonicalRadialGraphPath));
+
+            string[] radialMaterialPaths =
+            {
+                expectedMaterialPath,
+                radialSampleMaterialPath,
+                radialGraphMaterialPath,
+            };
+            foreach (string materialPath in radialMaterialPaths)
+            {
+                Material radialMaterial = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+                Assert.That(radialMaterial, Is.Not.Null, materialPath);
+                Assert.That(AssetDatabase.GetAssetPath(radialMaterial.shader),
+                    Is.EqualTo(canonicalRadialGraphPath), materialPath);
+            }
+
             StringAssert.Contains(
                 "RadialPreserveDecalAlpha (Custom Function)",
-                File.ReadAllText(Path.GetFullPath(shaderPath)));
+                File.ReadAllText(Path.GetFullPath(canonicalRadialGraphPath)));
         }
 
         [Test]

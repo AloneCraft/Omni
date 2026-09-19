@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: RenderingRegression_Decal
-  m_Shader: {fileID: -6465566751694194690, guid: 8d9c5f9575f5f954baeaecbc2ef36e0d, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 03c9572d4fbf5294aabf17fb5a9f1dd9, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
