@@ -178,8 +178,29 @@ namespace Omni.Editor.Diagnostics
                         throw new InvalidOperationException("Universal render pipeline asset unavailable.");
                     var serialized = new SerializedObject(asset);
                     int index = serialized.FindProperty("m_DefaultRendererIndex").intValue;
-                    var data = (ScriptableRendererData)serialized.FindProperty("m_RendererDataList")
+                    UniversalAdditionalCameraData additionalCameraData =
+                        camera.GetComponent<UniversalAdditionalCameraData>();
+                    if (additionalCameraData != null)
+                    {
+                        var serializedCameraData = new SerializedObject(additionalCameraData);
+                        SerializedProperty rendererIndex =
+                            serializedCameraData.FindProperty("m_RendererIndex");
+                        if (rendererIndex != null && rendererIndex.intValue >= 0)
+                            index = rendererIndex.intValue;
+                    }
+
+                    SerializedProperty rendererDataList =
+                        serialized.FindProperty("m_RendererDataList");
+                    if (index < 0 || index >= rendererDataList.arraySize)
+                        throw new InvalidOperationException(
+                            $"Camera renderer index is out of range: {index}.");
+                    var data = (ScriptableRendererData)rendererDataList
                         .GetArrayElementAtIndex(index).objectReferenceValue;
+                    if (data == null)
+                        throw new InvalidOperationException(
+                            $"Camera renderer data is unavailable: index={index}.");
+                    report.AppendLine(
+                        $"Camera renderer data={data.name}, index={index}");
                     string featureType = diagnosticMode == "noao"
                         ? "ScreenSpaceAmbientOcclusion"
                         : "DecalRendererFeature";
