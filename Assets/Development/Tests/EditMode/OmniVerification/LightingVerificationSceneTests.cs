@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
@@ -125,6 +126,41 @@ namespace Omni.Verification.Tests
             {
                 Object.DestroyImmediate(material);
             }
+        }
+
+        [Test]
+        public void GlobalSsaoResource_UsesRadialPhysicalDepthAdapter()
+        {
+            Shader shader = Shader.Find("Hidden/Omni/ScreenSpaceAmbientOcclusion");
+            Assert.That(shader, Is.Not.Null,
+                "URP SSAOはRadial圧縮深度を物理eye depthへ戻すadapterを使う必要があります。");
+
+            var material = new Material(shader);
+            try
+            {
+                Assert.That(material.FindPass("SSAO_Occlusion"), Is.EqualTo(0));
+                Assert.That(material.passCount, Is.EqualTo(11),
+                    "URP 17.6 SSAOのpass index契約を維持する必要があります。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(material);
+            }
+
+            const string globalSettingsPath =
+                "Assets/Settings/UniversalRenderPipelineGlobalSettings.asset";
+            string settings = File.ReadAllText(globalSettingsPath);
+            Assert.That(settings, Does.Contain(
+                "m_RasterizationShader: {fileID: 4800000, " +
+                "guid: a8c4e579b7b146ef87915ef2db751102, type: 3}"));
+
+            const string productRendererPath =
+                "Assets/Settings/PC/PC_High_ScreenRenderer.asset";
+            string productRenderer = File.ReadAllText(productRendererPath);
+            Assert.That(productRenderer, Does.Contain(
+                "m_Shader: {fileID: 4800000, " +
+                "guid: a8c4e579b7b146ef87915ef2db751102, type: 3}"),
+                "既存Renderer Featureのserialized shader参照も更新する必要があります。");
         }
 
     }
