@@ -1,0 +1,73 @@
+using System;
+using UnityEngine;
+
+namespace Omni.Verification
+{
+    /// <summary>照明検証シーンが担当する機能です。</summary>
+    public enum LightingVerificationFeature
+    {
+        ReflectionProbes,
+        AdaptiveProbeVolumes,
+        Lightmaps
+    }
+
+    /// <summary>標準URPとOmniの線形HDR比較結果です。</summary>
+    [Serializable]
+    public sealed class LightingVerificationMetrics
+    {
+        public string runId;
+        public string feature;
+        public string rendererMode;
+        public string comparisonMode;
+        public float octaveStep;
+        public int measuredPixelCount;
+        public int measuredSurfaceSampleCount;
+        public float referenceMeanLuminance;
+        public float candidateMeanLuminance;
+        public float meanLuminanceRatio;
+        public float normalizedRgbErrorP95;
+        public bool targetWasDrawn;
+        public bool passed;
+        public string failureReason;
+
+        /// <summary>既定の受入閾値を適用します。</summary>
+        public void Evaluate(float minimumRatio = 0.95f, float maximumRatio = 1.05f,
+            float maximumP95Error = 0.05f)
+        {
+            targetWasDrawn = measuredPixelCount > 0 && referenceMeanLuminance > 0.0001f;
+            passed = targetWasDrawn &&
+                meanLuminanceRatio >= minimumRatio &&
+                meanLuminanceRatio <= maximumRatio &&
+                normalizedRgbErrorP95 <= maximumP95Error;
+            failureReason = passed
+                ? string.Empty
+                : !targetWasDrawn
+                    ? "Target ID mask did not contain a rendered reference sample."
+                    : $"ratio={meanLuminanceRatio:F4}, p95={normalizedRgbErrorP95:F4}";
+        }
+    }
+
+    /// <summary>照明検証で共有するシーンと出力の規約です。</summary>
+    public static class LightingVerificationPaths
+    {
+        public const string Root = "Assets/Omni/Verification/Functions/Lighting";
+        public const string ReflectionScene = Root + "/ReflectionProbes.unity";
+        public const string AdaptiveProbeVolumeScene = Root + "/AdaptiveProbeVolumes.unity";
+        public const string LightmapScene = Root + "/Lightmaps.unity";
+
+        public static string SceneFor(LightingVerificationFeature feature)
+        {
+            switch (feature)
+            {
+                case LightingVerificationFeature.ReflectionProbes:
+                    return ReflectionScene;
+                case LightingVerificationFeature.AdaptiveProbeVolumes:
+                    return AdaptiveProbeVolumeScene;
+                case LightingVerificationFeature.Lightmaps:
+                    return LightmapScene;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(feature), feature, null);
+            }
+        }
+    }
+}

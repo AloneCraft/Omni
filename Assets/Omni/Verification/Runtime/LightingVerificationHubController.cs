@@ -1,0 +1,68 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Omni.Verification
+{
+    /// <summary>Hubから選択した照明検証シーンを1つだけ加算ロードします。</summary>
+    public sealed class LightingVerificationHubController : MonoBehaviour
+    {
+        [SerializeField] private LightingVerificationFeature selectedFeature;
+        private Scene loadedScene;
+        private bool switching;
+
+        public LightingVerificationFeature SelectedFeature => selectedFeature;
+        public bool IsSwitching => switching;
+        public string LoadedScenePath => loadedScene.IsValid() ? loadedScene.path : string.Empty;
+
+        public void Load(LightingVerificationFeature feature)
+        {
+            if (!switching) StartCoroutine(SwitchScene(feature));
+        }
+
+        private IEnumerator SwitchScene(LightingVerificationFeature feature)
+        {
+            switching = true;
+            if (loadedScene.IsValid() && loadedScene.isLoaded)
+            {
+                AsyncOperation unload = SceneManager.UnloadSceneAsync(loadedScene);
+                if (unload != null) yield return unload;
+            }
+
+            selectedFeature = feature;
+            string path = LightingVerificationPaths.SceneFor(feature);
+            AsyncOperation load = SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive);
+            if (load != null) yield return load;
+            loadedScene = SceneManager.GetSceneByPath(path);
+            switching = false;
+        }
+
+        private void OnGUI()
+        {
+            if (!Application.isPlaying) return;
+            GUILayout.BeginArea(new Rect(12f, 12f, 390f, 205f), GUI.skin.box);
+            GUILayout.Label("Omni Lighting Verification");
+            GUILayout.Label("Loaded: " + (string.IsNullOrEmpty(LoadedScenePath)
+                ? "none" : LoadedScenePath));
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Reflection")) Load(LightingVerificationFeature.ReflectionProbes);
+            if (GUILayout.Button("APV")) Load(LightingVerificationFeature.AdaptiveProbeVolumes);
+            if (GUILayout.Button("Lightmap")) Load(LightingVerificationFeature.Lightmaps);
+            GUILayout.EndHorizontal();
+
+            LightingVerificationController controller =
+                FindFirstObjectByType<LightingVerificationController>();
+            if (controller != null)
+            {
+                GUILayout.Label(controller.DescribeState());
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("octave 1.0")) controller.ApplyOctaveStep(1f);
+                if (GUILayout.Button("stress 0.01")) controller.ApplyOctaveStep(0.01f);
+                GUILayout.EndHorizontal();
+                if (controller.RealtimeProbe != null && GUILayout.Button("Update realtime probe"))
+                    controller.RenderRealtimeProbe();
+            }
+            GUILayout.EndArea();
+        }
+    }
+}

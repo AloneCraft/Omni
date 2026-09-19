@@ -538,6 +538,51 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "build-lighting-verification")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder.BuildAll());
+                return;
+            }
+
+            if (command == "open-lighting-reflection")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder.OpenReflectionProbes());
+                return;
+            }
+
+            if (command == "bake-lighting-reflection")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder.BakeReflectionProbes());
+                return;
+            }
+
+            if (command == "capture-lighting-reflection")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder.CaptureReflectionProbes());
+                return;
+            }
+
+            if (command == "bake-lighting-verification")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder.BakeAll());
+                return;
+            }
+
             if (command == "build-rendering-regression-windows")
             {
                 WriteResponse(

@@ -1,0 +1,111 @@
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+
+namespace Omni.Verification.Tests
+{
+    /// <summary>
+    /// 照明機能をTerminalから独立して再現できる検証シーンの存在を保証します。
+    /// </summary>
+    [TestFixture]
+    public sealed class LightingVerificationSceneTests
+    {
+        [Test]
+        public void LightingScenes_AreGeneratedAsStandaloneScenes()
+        {
+            string[] scenePaths =
+            {
+                "Assets/Omni/Verification/Functions/Lighting/ReflectionProbes.unity",
+                "Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity",
+                "Assets/Omni/Verification/Functions/Lighting/Lightmaps.unity"
+            };
+
+            foreach (string scenePath in scenePaths)
+            {
+                SceneAsset scene = AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath);
+                Assert.That(scene, Is.Not.Null, scenePath + " が生成されていません。");
+            }
+        }
+
+        [Test]
+        public void ReflectionScene_HasBakedAndRealtimeProbeComparisonRig()
+        {
+            const string path =
+                "Assets/Omni/Verification/Functions/Lighting/ReflectionProbes.unity";
+            Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            try
+            {
+                ReflectionProbe[] probes = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<ReflectionProbe>(true))
+                    .ToArray();
+                Assert.That(probes.Count(probe => probe.mode == ReflectionProbeMode.Baked),
+                    Is.EqualTo(2), "Baked probe は重複領域を含む2個必要です。");
+                Assert.That(probes.Count(probe => probe.mode == ReflectionProbeMode.Realtime),
+                    Is.EqualTo(1), "ViaScripting realtime probe が1個必要です。");
+                Assert.That(probes, Has.All.Matches<ReflectionProbe>(
+                    probe => probe.hdr && probe.boxProjection),
+                    "すべての Reflection Probe で HDR と Box Projection が必要です。");
+                ReflectionProbe realtime = probes.Single(
+                    probe => probe.mode == ReflectionProbeMode.Realtime);
+                Assert.That(realtime.refreshMode,
+                    Is.EqualTo(ReflectionProbeRefreshMode.ViaScripting));
+
+                LightingVerificationController controller = scene.GetRootGameObjects()
+                    .SelectMany(root =>
+                        root.GetComponentsInChildren<LightingVerificationController>(true))
+                    .Single();
+                Assert.That(controller.Feature,
+                    Is.EqualTo(LightingVerificationFeature.ReflectionProbes));
+                Assert.That(controller.CaptureCamera, Is.Not.Null);
+                Assert.That(controller.StandardCaptureCamera, Is.Not.Null);
+                Assert.That(controller.StandardCaptureCamera,
+                    Is.Not.SameAs(controller.CaptureCamera));
+                Assert.That(
+                    controller.StandardCaptureCamera.GetComponent<Omni.RadialCamera>(),
+                    Is.Null);
+                Assert.That(controller.StandardWitness, Is.Not.Null);
+                Assert.That(controller.OmniWitness, Is.Not.Null);
+                Assert.That(controller.BakedProbe, Is.Not.Null);
+                Assert.That(controller.RealtimeProbe, Is.Not.Null);
+                Assert.That(controller.OverlapProbe, Is.Not.Null);
+                Assert.That(controller.LightingSpace, Is.Not.Null);
+                Assert.That(controller.StandardWitness.transform.position,
+                    Is.EqualTo(controller.OmniWitness.transform.position));
+                Assert.That(controller.StandardWitness,
+                    Is.SameAs(controller.OmniWitness),
+                    "比較は同じ Renderer のマテリアルだけを差し替えて行います。");
+                Assert.That(controller.StandardWitness.GetComponent<MeshFilter>(), Is.Not.Null,
+                    "同一物理表面点のHDR比較にはMeshFilterが必要です。");
+                Assert.That(controller.OctaveStep,
+                    Is.EqualTo(LightingVerificationController.ProductOctaveStep)
+                        .Within(1.0e-6f));
+                Assert.That(controller.CaptureCamera
+                        .GetComponent<Omni.RadialCamera>().mode,
+                    Is.EqualTo(Omni.RadialMode.SmoothLinearLog));
+                Assert.That(controller.StandardWitnessMaterial.shader.name,
+                    Is.EqualTo("Universal Render Pipeline/Lit"));
+                Assert.That(controller.OmniWitnessMaterial.shader.name,
+                    Does.Contain("Omni"));
+                Assert.That(
+                    AssetDatabase.GetAssetPath(
+                        controller.OmniWitnessMaterial.shader),
+                    Does.StartWith(
+                        "Assets/Omni/Radial/Universal Render Pipeline/"));
+                Renderer ceiling = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Renderer>(true))
+                    .Single(renderer => renderer.name == "Ceiling");
+                Assert.That(ceiling.sharedMaterial.shader.name,
+                    Does.Contain("Omni"),
+                    "Ceiling は対数カメラ用 Shader を使用する必要があります。");
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+    }
+}

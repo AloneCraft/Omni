@@ -1147,6 +1147,17 @@ float3 OmniRadialReconstructPhysicalWorldPosition(
     return TransformObjectToWorld(positionOS);
 }
 
+// warp後のclip座標に対して、頂点で正規化したview方向を補間すると、曲面上では
+// ベクトル長と方向の両方が変化します。金属反射とAPVのview biasは元の物理面上の
+// object位置を画素ごとに復元し、Logical camera-relative差分から再計算します。
+float3 OmniRadialReconstructLogicalViewDirection(
+    float4 homogeneousPositionOS)
+{
+    float3 positionOS = homogeneousPositionOS.xyz /
+        max(homogeneousPositionOS.w, 1.0e-30f);
+    return OmniRadialObjectToLogicalViewDirection(positionOS);
+}
+
 #ifndef OMNI_RADIAL_DEPTH_PROJECTION
 #define OMNI_RADIAL_DEPTH_PROJECTION UNITY_MATRIX_P
 #endif
