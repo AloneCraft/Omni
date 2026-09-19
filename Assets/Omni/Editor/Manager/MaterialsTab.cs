@@ -15,6 +15,12 @@ namespace Omni.Editor.Manager
     /// </summary>
     public sealed class MaterialsTab:IOmniManagerTab
     {
+        internal const float DefaultDetailsHeight=220f;
+        internal const float MinimumDetailsHeight=96f;
+        internal const float MaximumDetailsHeight=520f;
+        private const float DetailsSplitterHeight=6f;
+        private const int DetailsSplitterControlHint=0x4f4d444c;
+
         private enum DisplayFilter
         {
             All,
@@ -35,6 +41,9 @@ namespace Omni.Editor.Manager
         private MaterialEntry m_SelectedEntry;
         private OmniGridView<MaterialEntry> m_Grid;
         private EditorWindow m_HostWindow;
+        private Vector2 m_DetailsScroll;
+        private float m_DetailsHeight=DefaultDetailsHeight;
+        private int m_DetailsSplitterControlId;
 
         public string DisplayName=>OmniL10n.Tr("Materials");
 
@@ -48,6 +57,11 @@ namespace Omni.Editor.Manager
 
         public void OnDisable()
         {
+            if(m_DetailsSplitterControlId!=0&&
+                GUIUtility.hotControl==m_DetailsSplitterControlId)
+            {
+                GUIUtility.hotControl=0;
+            }
             if(m_RefreshScheduled)
             {
                 EditorApplication.delayCall-=RunScheduledRefresh;
@@ -85,6 +99,16 @@ namespace Omni.Editor.Manager
         internal string TargetScenesForTesting=>TargetScenesSnapshot;
         internal int TargetSceneCountForTesting=>TargetSceneCountSnapshot;
         internal bool SceneRefreshPendingForTesting=>m_SceneRefreshPending;
+        internal float DetailsHeightForTesting=>m_DetailsHeight;
+
+        internal static float CalculateDetailsHeightAfterDrag(
+            float currentHeight,float verticalDelta)
+        {
+            return Mathf.Clamp(
+                currentHeight-verticalDelta,
+                MinimumDetailsHeight,
+                MaximumDetailsHeight);
+        }
         internal string SearchFilterForTesting { get=>m_SearchFilter; set=>m_SearchFilter=value; }
         internal int DisplayFilterForTesting
         {
@@ -301,34 +325,102 @@ namespace Omni.Editor.Manager
 
         private void DrawSelectedDetails()
         {
-            if(m_SelectedEntry==null)
-                return;
-            EditorGUILayout.Space();
+            DrawDetailsSplitter();
             EditorGUILayout.LabelField(OmniL10n.Tr("Details"),EditorStyles.boldLabel);
+            m_DetailsScroll=EditorGUILayout.BeginScrollView(
+                m_DetailsScroll,
+                alwaysShowHorizontal:false,
+                alwaysShowVertical:true,
+                GUILayout.Height(m_DetailsHeight));
             using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                DrawDetail(OmniL10n.Tr("Asset path"),m_SelectedEntry.SourcePath);
-                DrawDetail(OmniL10n.Tr("Source Shader"),m_SelectedEntry.SourceShaderPath);
-                DrawDetail(OmniL10n.Tr("Logarithmic Shader"),m_SelectedEntry.RadialShaderPath);
-                DrawDetail(OmniL10n.Tr("Generation source"),m_SelectedEntry.GenerationOrigin);
-                if(!string.IsNullOrEmpty(m_SelectedEntry.RestoreDetail))
-                    EditorGUILayout.HelpBox(m_SelectedEntry.RestoreDetail,MessageType.Warning);
-                if(!string.IsNullOrEmpty(m_SelectedEntry.ProblemDetail))
-                    EditorGUILayout.HelpBox(m_SelectedEntry.ProblemDetail,MessageType.Error);
-                if(m_SelectedEntry.UsageLocations.Count>0)
+                if(m_SelectedEntry==null)
                 {
-                    EditorGUILayout.LabelField(OmniL10n.Tr("Scene / Object / Slot"));
-                    for(int index=0;index<m_SelectedEntry.UsageLocations.Count;index++)
-                        EditorGUILayout.LabelField("• "+m_SelectedEntry.UsageLocations[index],
-                            EditorStyles.wordWrappedLabel);
+                    EditorGUILayout.LabelField("—");
                 }
                 else
                 {
-                    EditorGUILayout.LabelField(OmniL10n.Tr("No usage in loaded Scenes."));
+                    DrawDetail(OmniL10n.Tr("Asset path"),m_SelectedEntry.SourcePath);
+                    DrawDetail(OmniL10n.Tr("Source Shader"),m_SelectedEntry.SourceShaderPath);
+                    DrawDetail(OmniL10n.Tr("Logarithmic Shader"),m_SelectedEntry.RadialShaderPath);
+                    DrawDetail(OmniL10n.Tr("Generation source"),m_SelectedEntry.GenerationOrigin);
+                    if(!string.IsNullOrEmpty(m_SelectedEntry.RestoreDetail))
+                        EditorGUILayout.HelpBox(m_SelectedEntry.RestoreDetail,MessageType.Warning);
+                    if(!string.IsNullOrEmpty(m_SelectedEntry.ProblemDetail))
+                        EditorGUILayout.HelpBox(m_SelectedEntry.ProblemDetail,MessageType.Error);
+                    if(m_SelectedEntry.UsageLocations.Count>0)
+                    {
+                        EditorGUILayout.LabelField(OmniL10n.Tr("Scene / Object / Slot"));
+                        for(int index=0;index<m_SelectedEntry.UsageLocations.Count;index++)
+                            EditorGUILayout.LabelField("• "+m_SelectedEntry.UsageLocations[index],
+                                EditorStyles.wordWrappedLabel);
+                    }
+                    else
+                    {
+                        EditorGUILayout.LabelField(OmniL10n.Tr("No usage in loaded Scenes."));
+                    }
                 }
             }
+            EditorGUILayout.EndScrollView();
         }
 
+        /// <summary>
+        /// Material一覧と詳細ペインの境界を描画し、詳細の表示高だけをドラッグで変更します。
+        /// 選択内容の行数は高さへ反映せず、本文側のScrollViewで吸収します。
+        /// </summary>
+        private void DrawDetailsSplitter()
+        {
+            Rect splitterRect=GUILayoutUtility.GetRect(
+                0f,DetailsSplitterHeight,GUILayout.ExpandWidth(true));
+            int controlId=GUIUtility.GetControlID(
+                DetailsSplitterControlHint,FocusType.Passive,splitterRect);
+            m_DetailsSplitterControlId=controlId;
+            EditorGUIUtility.AddCursorRect(splitterRect,MouseCursor.ResizeVertical);
+
+            Event current=Event.current;
+            if(current.type==EventType.Repaint)
+            {
+                bool active=GUIUtility.hotControl==controlId||
+                    splitterRect.Contains(current.mousePosition);
+                Color color=active
+                    ?new Color(0.45f,0.65f,0.9f,0.9f)
+                    :new Color(0.35f,0.35f,0.35f,0.8f);
+                EditorGUI.DrawRect(
+                    new Rect(
+                        splitterRect.x,
+                        splitterRect.center.y-1f,
+                        splitterRect.width,
+                        2f),
+                    color);
+            }
+
+            switch(current.GetTypeForControl(controlId))
+            {
+                case EventType.MouseDown:
+                    if(current.button==0&&splitterRect.Contains(current.mousePosition))
+                    {
+                        GUIUtility.hotControl=controlId;
+                        current.Use();
+                    }
+                    break;
+                case EventType.MouseDrag:
+                    if(GUIUtility.hotControl==controlId)
+                    {
+                        m_DetailsHeight=CalculateDetailsHeightAfterDrag(
+                            m_DetailsHeight,current.delta.y);
+                        m_HostWindow?.Repaint();
+                        current.Use();
+                    }
+                    break;
+                case EventType.MouseUp:
+                    if(GUIUtility.hotControl==controlId)
+                    {
+                        GUIUtility.hotControl=0;
+                        current.Use();
+                    }
+                    break;
+            }
+        }
         private static void DrawDetail(string label,string value)
         {
             if(string.IsNullOrEmpty(value))
