@@ -593,35 +593,74 @@ namespace Omni.Development
 
         private static void RewriteGeneratedManifestPaths()
         {
-            const string manifestPath = "Assets/Radial/Generated.manifest.json";
-            string absolute = Path.GetFullPath(manifestPath);
-            if (!File.Exists(absolute))
+            string canonicalPath =
+                Omni.Converter.OmniGeneratedAssetPaths.GuidManifestPath;
+            string legacyPath =
+                Omni.Converter.OmniGeneratedAssetPaths.LegacyGuidManifestPath;
+            string canonicalAbsolute = Path.GetFullPath(canonicalPath);
+            string legacyAbsolute = Path.GetFullPath(legacyPath);
+            string sourceAbsolute = File.Exists(canonicalAbsolute)
+                ? canonicalAbsolute
+                : legacyAbsolute;
+            if (!File.Exists(sourceAbsolute))
             {
                 return;
             }
 
-            string text = File.ReadAllText(absolute, Encoding.UTF8);
-            string updated = text;
+            string original = File.ReadAllText(sourceAbsolute, Encoding.UTF8);
+            string updated = original;
             foreach ((string source, string destination) in s_GeneratedPathMoves)
             {
                 updated = updated.Replace(source + "/", destination + "/");
             }
 
-            if (!string.Equals(text, updated, StringComparison.Ordinal))
+            bool requiresCanonicalMigration =
+                !string.Equals(sourceAbsolute, canonicalAbsolute, StringComparison.OrdinalIgnoreCase);
+            if (!requiresCanonicalMigration &&
+                string.Equals(original, updated, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            string temporaryPath =
+                canonicalAbsolute + ".tmp." + Guid.NewGuid().ToString("N");
+            try
+            {
+                Directory.CreateDirectory(
+                    Path.GetDirectoryName(canonicalAbsolute) ?? ".");
+                File.WriteAllText(
+                    temporaryPath,
+                    updated,
+                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                if (File.Exists(canonicalAbsolute))
+                {
+                    File.Replace(temporaryPath, canonicalAbsolute, null);
+                }
+                else
+                {
+                    File.Move(temporaryPath, canonicalAbsolute);
+                }
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning(
+                    "Canonical GUID manifest path rewrite was deferred: " +
+                    exception.Message);
+            }
+            finally
             {
                 try
                 {
-                    File.WriteAllText(absolute, updated, new UTF8Encoding(false));
-                    AssetDatabase.ImportAsset(manifestPath, ImportAssetOptions.ForceUpdate);
+                    if (File.Exists(temporaryPath))
+                    {
+                        File.Delete(temporaryPath);
+                    }
                 }
-                catch (IOException exception)
+                catch (Exception cleanupException)
                 {
-                    // Unity can memory-map an imported TextAsset on Windows. The manifest is a
-                    // regenerable cache, so a transient lock must not prevent source asset moves
-                    // or obsolete scene cleanup from completing.
                     Debug.LogWarning(
-                        "Generated manifest path rewrite was deferred because the file is locked: "+
-                        exception.Message);
+                        "Temporary GUID manifest cleanup was deferred: " +
+                        cleanupException.Message);
                 }
             }
         }

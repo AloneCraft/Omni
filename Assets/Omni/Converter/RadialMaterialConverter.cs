@@ -79,7 +79,16 @@ namespace Omni.Converter
         /// <see cref="ConvertMaterial"/> を連続呼び出しするバッチ処理の最後に1回呼ぶこと
         /// （1件ごとの保存は遅いため、内部では記録のみ・保存はまとめて行う設計）。
         /// </summary>
-        public static void SaveGuidManifest() => OmniGuidManifest.SaveIfDirty();
+        public static void SaveGuidManifest()
+        {
+            OmniGuidManifest.SaveResult result = OmniGuidManifest.SaveIfDirty(
+                OmniGuidManifest.SaveIntent.RequiredForTransaction);
+            if (!result.Succeeded)
+            {
+                throw new IOException(
+                    "Required GUID manifest persistence failed: " + result.Reason);
+            }
+        }
 
         /// <summary>
         /// マテリアルを複製し、シェーダーを Radial 版に差し替えます。

@@ -843,13 +843,21 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 Renderer renderer = renderers[rendererIndex];
                 if (renderer == null ||
-                    !Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds localBounds) ||
+                    !TryGetAuthoringLocalBounds(renderer, out Bounds localBounds) ||
                     !Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose) ||
                     !pose.TryGetPosition(out Omni.Logical.Position3 position))
                 {
                     continue;
                 }
 
+                bool hasRendererCorner = false;
+                bool rendererIsValid = true;
+                Omni.Logical.Scalar rendererMinX = Omni.Logical.Scalar.Zero;
+                Omni.Logical.Scalar rendererMinY = Omni.Logical.Scalar.Zero;
+                Omni.Logical.Scalar rendererMinZ = Omni.Logical.Scalar.Zero;
+                Omni.Logical.Scalar rendererMaxX = Omni.Logical.Scalar.Zero;
+                Omni.Logical.Scalar rendererMaxY = Omni.Logical.Scalar.Zero;
+                Omni.Logical.Scalar rendererMaxZ = Omni.Logical.Scalar.Zero;
                 Vector3 doubledCenter = localBounds.center * 2f;
                 Vector3 size = localBounds.size;
                 for (int corner = 0; corner < 8; corner++)
@@ -873,26 +881,53 @@ namespace Omni.Editor.SceneViewNavigation
                             doubledPosition, doubledWorldOffset,
                             out Omni.Logical.Vector3 doubledWorldCorner))
                     {
-                        return false;
+                        rendererIsValid = false;
+                        break;
                     }
 
                     Omni.Logical.Vector3 value = doubledWorldCorner;
-                    if (!hasCorner)
+                    if (!hasRendererCorner)
                     {
-                        minX = maxX = value.X;
-                        minY = maxY = value.Y;
-                        minZ = maxZ = value.Z;
-                        hasCorner = true;
+                        rendererMinX = rendererMaxX = value.X;
+                        rendererMinY = rendererMaxY = value.Y;
+                        rendererMinZ = rendererMaxZ = value.Z;
+                        hasRendererCorner = true;
                         continue;
                     }
 
-                    if (value.X < minX) minX = value.X;
-                    if (value.Y < minY) minY = value.Y;
-                    if (value.Z < minZ) minZ = value.Z;
-                    if (value.X > maxX) maxX = value.X;
-                    if (value.Y > maxY) maxY = value.Y;
-                    if (value.Z > maxZ) maxZ = value.Z;
+                    if (value.X < rendererMinX) rendererMinX = value.X;
+                    if (value.Y < rendererMinY) rendererMinY = value.Y;
+                    if (value.Z < rendererMinZ) rendererMinZ = value.Z;
+                    if (value.X > rendererMaxX) rendererMaxX = value.X;
+                    if (value.Y > rendererMaxY) rendererMaxY = value.Y;
+                    if (value.Z > rendererMaxZ) rendererMaxZ = value.Z;
                 }
+
+                // 1つのRendererの変換に失敗しても、それまでの不完全な頂点を混ぜず、
+                // 残りの解決可能な子Rendererだけで親envelopeを作ります。
+                if (!rendererIsValid || !hasRendererCorner)
+                {
+                    continue;
+                }
+
+                if (!hasCorner)
+                {
+                    minX = rendererMinX;
+                    minY = rendererMinY;
+                    minZ = rendererMinZ;
+                    maxX = rendererMaxX;
+                    maxY = rendererMaxY;
+                    maxZ = rendererMaxZ;
+                    hasCorner = true;
+                    continue;
+                }
+
+                if (rendererMinX < minX) minX = rendererMinX;
+                if (rendererMinY < minY) minY = rendererMinY;
+                if (rendererMinZ < minZ) minZ = rendererMinZ;
+                if (rendererMaxX > maxX) maxX = rendererMaxX;
+                if (rendererMaxY > maxY) maxY = rendererMaxY;
+                if (rendererMaxZ > maxZ) maxZ = rendererMaxZ;
             }
 
             if (!hasCorner ||
@@ -916,6 +951,37 @@ namespace Omni.Editor.SceneViewNavigation
 
             focus = new Omni.Logical.Position3(new Omni.Logical.Vector3(centerX, centerY, centerZ));
             return true;
+        }
+
+        /// <summary>
+        /// 編集ナビゲーションの正本となるauthoring local Boundsを返します。
+        /// Mesh／TMPは既存のMesh側Boundsを使い、それを持たないLegacy TextMesh等は
+        /// Radial描画がlocalBoundsへ一時適用する前の値をRegistryから取得します。
+        /// </summary>
+        private static bool TryGetAuthoringLocalBounds(Renderer renderer, out Bounds localBounds)
+        {
+            localBounds = default;
+            if (renderer == null)
+            {
+                return false;
+            }
+
+            bool resolved = Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(
+                    renderer, out localBounds) ||
+                RadialRendererBoundsRegistry.TryGetSharedFailOpenSourceLocalBounds(
+                    renderer, out localBounds);
+            Vector3 center = localBounds.center;
+            Vector3 extents = localBounds.extents;
+            return resolved &&
+                float.IsFinite(center.x) &&
+                float.IsFinite(center.y) &&
+                float.IsFinite(center.z) &&
+                float.IsFinite(extents.x) &&
+                float.IsFinite(extents.y) &&
+                float.IsFinite(extents.z) &&
+                extents.x >= 0.0f &&
+                extents.y >= 0.0f &&
+                extents.z >= 0.0f;
         }
 
         private static bool TryScaleVectorByPowerOfTwo(

@@ -28,6 +28,12 @@ namespace Omni.Editor.Manager
             ModuleSceneRoot+"/90_UnsupportedShaderConversion.unity";
         private const string MaterialRoot=
             "Assets/Omni/Verification/Functions/Shaders/Materials";
+        private const string ShadowReceiverMaterialPath=
+            MaterialRoot+"/ShadowReceiver.mat";
+        private const string TerrainFixtureRoot=
+            MaterialRoot+"/TerrainFixture";
+        private const string TerrainDataPath=
+            TerrainFixtureRoot+"/ComparisonTerrain.asset";
         private const string TmpFontPath=
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
         private const string TmpUrpLitMaterialPath=
@@ -132,6 +138,34 @@ namespace Omni.Editor.Manager
 
         /// <summary>既存17組と2D 5組の比較fixtureを決定的に再構築します。</summary>
         public static string Build()
+        {
+            SceneSetup[] previousSetup=EditorSceneManager.GetSceneManagerSetup();
+            string[] dirtyScenes=Enumerable.Range(0,SceneManager.sceneCount)
+                .Select(SceneManager.GetSceneAt)
+                .Where(scene=>scene.IsValid()&&scene.isLoaded&&scene.isDirty)
+                .Select(scene=>string.IsNullOrEmpty(scene.path)?scene.name:scene.path)
+                .ToArray();
+            if(dirtyScenes.Length>0)
+            {
+                throw new InvalidOperationException(
+                    "Standard URP verification build refused because loaded Scenes have " +
+                    "unsaved changes: "+string.Join(", ",dirtyScenes));
+            }
+
+            try
+            {
+                return BuildCore();
+            }
+            finally
+            {
+                if(previousSetup!=null&&previousSetup.Any(item=>!string.IsNullOrEmpty(item.path)))
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+                else
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            }
+        }
+
+        private static string BuildCore()
         {
             MigrateExistingVerificationAssets();
             SetProductBuildScene();
@@ -321,6 +355,7 @@ namespace Omni.Editor.Manager
                 root.transform,"Source",new Vector3(-1.6f,1.1f,0f),source,entry.SourcePath);
             GameObject omniFixture=CreateFixture(
                 root.transform,"Omni",new Vector3(1.6f,1.1f,0f),omni,entry.SourcePath);
+            bool terrainShader=IsTerrainShader(entry.SourcePath);
             if(RequiresTerrainClosureFixture(entry.SourcePath))
             {
                 sourceFixture.GetComponent<Renderer>().enabled=false;
@@ -347,6 +382,23 @@ namespace Omni.Editor.Manager
                     root.transform,"Omni Terrain/Lit closure owner",
                     new Vector3(1.6f,1.1f,0f),omniClosure,
                     "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader");
+                CreateTerrainFixture(
+                    root.transform,"Source Terrain",new Vector3(-1.6f,1.1f,0f),
+                    sourceClosure,entry.SourcePath);
+                CreateTerrainFixture(
+                    root.transform,"Omni Terrain",new Vector3(1.6f,1.1f,0f),
+                    omniClosure,entry.SourcePath);
+            }
+            else if(terrainShader)
+            {
+                sourceFixture.GetComponent<Renderer>().enabled=false;
+                omniFixture.GetComponent<Renderer>().enabled=false;
+                CreateTerrainFixture(
+                    root.transform,"Source Terrain",new Vector3(-1.6f,1.1f,0f),
+                    source,entry.SourcePath);
+                CreateTerrainFixture(
+                    root.transform,"Omni Terrain",new Vector3(1.6f,1.1f,0f),
+                    omni,entry.SourcePath);
             }
             else if(RequiresExplicitPassFixture(entry.SourcePath))
             {
@@ -454,6 +506,106 @@ namespace Omni.Editor.Manager
             return fixture;
         }
 
+        private static void CreateTerrainFixture(
+            Transform parent,string name,Vector3 center,Material material,string sourcePath)
+        {
+            TerrainData terrainData=GetOrCreateTerrainData();
+            GameObject terrainObject=Terrain.CreateTerrainGameObject(terrainData);
+            terrainObject.name=name+" - "+material.shader.name;
+            terrainObject.transform.SetParent(parent,false);
+            terrainObject.transform.localPosition=
+                center+new Vector3(-terrainData.size.x*0.5f,-0.15f,-terrainData.size.z*0.5f);
+            Terrain terrain=terrainObject.GetComponent<Terrain>();
+            terrain.materialTemplate=material;
+            terrain.drawInstanced=true;
+            terrain.allowAutoConnect=false;
+            terrain.basemapDistance=
+                sourcePath.EndsWith(
+                    "/Terrain/TerrainLitBase.shader",StringComparison.OrdinalIgnoreCase)||
+                sourcePath.EndsWith(
+                    "/Terrain/TerrainLitBasemapGen.shader",StringComparison.OrdinalIgnoreCase)
+                    ?0f
+                    :1000f;
+            terrain.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+
+        private static TerrainData GetOrCreateTerrainData()
+        {
+            EnsureFolder(TerrainFixtureRoot);
+            TerrainData data=AssetDatabase.LoadAssetAtPath<TerrainData>(TerrainDataPath);
+            if(data==null)
+            {
+                data=new TerrainData { name="ComparisonTerrain" };
+                AssetDatabase.CreateAsset(data,TerrainDataPath);
+            }
+
+            data.heightmapResolution=33;
+            data.alphamapResolution=16;
+            data.baseMapResolution=32;
+            data.size=new Vector3(2.8f,0.6f,2.8f);
+
+            var layers=new TerrainLayer[5];
+            Color[] colors=
+            {
+                new Color(0.32f,0.46f,0.20f,1f),
+                new Color(0.48f,0.36f,0.18f,1f),
+                new Color(0.26f,0.38f,0.17f,1f),
+                new Color(0.52f,0.44f,0.24f,1f),
+                new Color(0.20f,0.30f,0.14f,1f),
+            };
+            for(int index=0;index<layers.Length;index++)
+            {
+                string layerPath=$"{TerrainFixtureRoot}/Layer{index}.terrainlayer";
+                TerrainLayer layer=AssetDatabase.LoadAssetAtPath<TerrainLayer>(layerPath);
+                if(layer==null)
+                {
+                    layer=new TerrainLayer { name=$"Comparison Layer {index}" };
+                    AssetDatabase.CreateAsset(layer,layerPath);
+                }
+                layer.diffuseTexture=GetOrCreateSolidTexture(
+                    $"{TerrainFixtureRoot}/Layer{index}Diffuse.asset",colors[index]);
+                layer.tileSize=new Vector2(1.4f,1.4f);
+                EditorUtility.SetDirty(layer);
+                layers[index]=layer;
+            }
+            data.terrainLayers=layers;
+
+            int heightResolution=data.heightmapResolution;
+            var heights=new float[heightResolution,heightResolution];
+            for(int y=0;y<heightResolution;y++)
+            {
+                float normalizedY=y/(float)(heightResolution-1);
+                for(int x=0;x<heightResolution;x++)
+                {
+                    float normalizedX=x/(float)(heightResolution-1);
+                    float dx=normalizedX-0.5f;
+                    float dy=normalizedY-0.5f;
+                    heights[y,x]=0.02f+
+                        0.20f*Mathf.Exp(-(dx*dx+dy*dy)*10f);
+                }
+            }
+            data.SetHeights(0,0,heights);
+
+            int alphaWidth=data.alphamapWidth;
+            int alphaHeight=data.alphamapHeight;
+            var alphaMaps=new float[alphaHeight,alphaWidth,layers.Length];
+            for(int y=0;y<alphaHeight;y++)
+            {
+                for(int x=0;x<alphaWidth;x++)
+                {
+                    float t=x/(float)Math.Max(1,alphaWidth-1);
+                    alphaMaps[y,x,0]=0.35f;
+                    alphaMaps[y,x,1]=0.25f;
+                    alphaMaps[y,x,2]=0.15f;
+                    alphaMaps[y,x,3]=0.15f*(1f-t);
+                    alphaMaps[y,x,4]=0.10f+0.15f*t;
+                }
+            }
+            data.SetAlphamaps(0,0,alphaMaps);
+            EditorUtility.SetDirty(data);
+            return data;
+        }
+
         private static bool RequiresExplicitPassFixture(string sourcePath)
         {
             return sourcePath.IndexOf(
@@ -465,7 +617,15 @@ namespace Omni.Editor.Manager
             return sourcePath.EndsWith(
                        "/Terrain/TerrainLitAdd.shader",StringComparison.OrdinalIgnoreCase)||
                    sourcePath.EndsWith(
+                       "/Terrain/TerrainLitBase.shader",StringComparison.OrdinalIgnoreCase)||
+                   sourcePath.EndsWith(
                        "/Terrain/TerrainLitBasemapGen.shader",StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsTerrainShader(string sourcePath)
+        {
+            return sourcePath.IndexOf(
+                "/Terrain/",StringComparison.OrdinalIgnoreCase)>=0;
         }
 
         private static void CreateOcclusionBackdrop(
@@ -744,7 +904,30 @@ namespace Omni.Editor.Manager
                 bool hasCamera=current.GetRootGameObjects().Any(root=>
                     root.GetComponentsInChildren<Camera>(true).Length>0);
                 if(hasRoot&&hasCamera)
+                {
+                    // 空のBakeBindingは編集操作の漏出物なので除去する。Planeは比較fixtureの
+                    // 影を読むために必要なHub所有物であり、後段で書換え可能な専用Materialへ
+                    // 正規化する。
+                    bool removedArtifacts=false;
+                    foreach(GameObject root in current.GetRootGameObjects())
+                    {
+                        if(root.name!="RadialBakeBinding")
+                            continue;
+
+                        UnityEngine.Object.DestroyImmediate(root);
+                        removedArtifacts=true;
+                    }
+
+                    bool repairedShadowReceiver=EnsureShadowReceiver(current);
+                    if((removedArtifacts||repairedShadowReceiver)&&
+                       !EditorSceneManager.SaveScene(current,ScenePath,false))
+                    {
+                        throw new IOException(
+                            "Could not save cleaned shader verification hub scene: "+ScenePath);
+                    }
+
                     return current;
+                }
             }
 
             Scene scene=EditorSceneManager.NewScene(
@@ -753,6 +936,7 @@ namespace Omni.Editor.Manager
             new GameObject("Standard URP Shader Verification Hub");
             CreateGenerationStamp(null,HubGenerationStamp);
             CreateLightingAndCamera(entryCount);
+            EnsureShadowReceiver(scene);
             if(!EditorSceneManager.SaveScene(scene,ScenePath,false))
                 throw new IOException("Could not save shader verification hub scene: "+ScenePath);
             return scene;
@@ -789,10 +973,30 @@ namespace Omni.Editor.Manager
                AssetDatabase.GetAssetPath(labels[0].fontSharedMaterial)!=labelPath)
                 return false;
             Renderer[] renderers=root.GetComponentsInChildren<Renderer>(true);
-            return renderers.Any(renderer=>renderer.sharedMaterials.Any(material=>
+            bool shaderReferencesCurrent=
+                renderers.Any(renderer=>renderer.sharedMaterials.Any(material=>
                        material!=null&&material.shader==entry.SourceShader))&&
-                   renderers.Any(renderer=>renderer.sharedMaterials.Any(material=>
-                       material!=null&&material.shader==entry.OmniShader));
+                renderers.Any(renderer=>renderer.sharedMaterials.Any(material=>
+                    material!=null&&material.shader==entry.OmniShader));
+            if(!shaderReferencesCurrent||!IsTerrainShader(entry.SourcePath))
+                return shaderReferencesCurrent;
+
+            Terrain[] terrains=root.GetComponentsInChildren<Terrain>(true);
+            if(terrains.Length!=2)
+                return false;
+            string safeName=Sanitize(Path.GetFileNameWithoutExtension(entry.SourcePath));
+            string prefix=$"{MaterialRoot}/{index+1:00}_{safeName}";
+            Material expectedSource=AssetDatabase.LoadAssetAtPath<Material>(
+                prefix+(RequiresTerrainClosureFixture(entry.SourcePath)
+                    ?"_ClosureSource.mat"
+                    :"_Source.mat"));
+            Material expectedOmni=AssetDatabase.LoadAssetAtPath<Material>(
+                prefix+(RequiresTerrainClosureFixture(entry.SourcePath)
+                    ?"_ClosureOmni.mat"
+                    :"_Omni.mat"));
+            return expectedSource!=null&&expectedOmni!=null&&
+                terrains.Any(terrain=>terrain.materialTemplate==expectedSource)&&
+                terrains.Any(terrain=>terrain.materialTemplate==expectedOmni);
         }
 
         private static bool IsUnsupportedModuleCurrent()
@@ -851,6 +1055,97 @@ namespace Omni.Editor.Manager
             cameraObject.transform.position=center+new Vector3(0f,25f,-25f);
             cameraObject.transform.rotation=Quaternion.LookRotation(
                 center+Vector3.up-cameraObject.transform.position,Vector3.up);
+            Omni.Verification.OmniVerificationFlyCamera.GetOrAdd(camera);
+        }
+
+        private static bool EnsureShadowReceiver(Scene scene)
+        {
+            GameObject[] planes=scene.GetRootGameObjects()
+                .Where(root=>root.name=="Plane").ToArray();
+            GameObject plane=planes.FirstOrDefault();
+            bool changed=false;
+            for(int index=1;index<planes.Length;index++)
+            {
+                UnityEngine.Object.DestroyImmediate(planes[index]);
+                changed=true;
+            }
+
+            if(plane==null||
+               plane.GetComponent<MeshFilter>()==null||
+               plane.GetComponent<MeshRenderer>()==null)
+            {
+                if(plane!=null)
+                    UnityEngine.Object.DestroyImmediate(plane);
+                plane=GameObject.CreatePrimitive(PrimitiveType.Plane);
+                plane.name="Plane";
+                SceneManager.MoveGameObjectToScene(plane,scene);
+                changed=true;
+            }
+
+            Vector3 expectedScale=Vector3.one*100f;
+            if(plane.transform.position!=Vector3.zero||
+               plane.transform.rotation!=Quaternion.identity||
+               plane.transform.localScale!=expectedScale)
+            {
+                plane.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
+                plane.transform.localScale=expectedScale;
+                changed=true;
+            }
+
+            Shader shader=Shader.Find("Universal Render Pipeline/Lit");
+            if(shader==null)
+                throw new InvalidOperationException("URP Lit Shader is required for the shadow receiver.");
+            Material material=AssetDatabase.LoadAssetAtPath<Material>(
+                ShadowReceiverMaterialPath);
+            if(material==null)
+            {
+                material=new Material(shader)
+                {
+                    name=Path.GetFileNameWithoutExtension(ShadowReceiverMaterialPath),
+                };
+                AssetDatabase.CreateAsset(material,ShadowReceiverMaterialPath);
+                changed=true;
+            }
+            else if(material.shader!=shader)
+            {
+                material.shader=shader;
+                changed=true;
+            }
+
+            Color color=new Color(0.12f,0.14f,0.18f,1f);
+            if(material.HasProperty("_BaseColor")&&material.GetColor("_BaseColor")!=color)
+            {
+                material.SetColor("_BaseColor",color);
+                changed=true;
+            }
+            if(material.HasProperty("_Smoothness")&&
+               !Mathf.Approximately(material.GetFloat("_Smoothness"),0.15f))
+            {
+                material.SetFloat("_Smoothness",0.15f);
+                changed=true;
+            }
+            if(changed)
+                EditorUtility.SetDirty(material);
+
+            MeshRenderer renderer=plane.GetComponent<MeshRenderer>();
+            if(renderer.sharedMaterial!=material)
+            {
+                renderer.sharedMaterial=material;
+                changed=true;
+            }
+            if(!renderer.receiveShadows)
+            {
+                renderer.receiveShadows=true;
+                changed=true;
+            }
+            if(renderer.shadowCastingMode!=UnityEngine.Rendering.ShadowCastingMode.Off)
+            {
+                renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                changed=true;
+            }
+            if(changed)
+                EditorSceneManager.MarkSceneDirty(scene);
+            return changed;
         }
 
         private static CaptureReport Capture(

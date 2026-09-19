@@ -64,6 +64,7 @@ You are a professional assistant. You must conduct all interactions, explanation
 ### コンパイル・テスト・切り分け
 
 - Unity コンパイルの成功を `isCompiling == false` や `scriptCompilationFailed=False` だけで判定しない。変更後の最新 `Tundra build success` が、最新の `error CS` より後にあることを確認する。
+- 開いているEditorへ外部から複数ファイルを変更する場合は、1つのパッチまたは `begin-external-edit-batch` / `end-external-edit-batch:<token>` で論理変更をまとめる。ファイルごとにRefresh・コンパイル・テストを実行しない。
 - 明示的フィルターを使う回帰スイートへテストを追加する場合は、テスト本体とフィルターを同じ変更で更新する。実行件数または結果 XML の完全修飾テスト名で、追加テストが実行されたことを確認する。
 - 複合問題は実 Galaxy の結果だけから推測しない。`Tools/Invoke-OmniInteractionStageAcceptance.ps1` の S00〜S05（Logical、Radial、境界合成、Cache、BRG の段階 Scene）を順に実行し、最初に失敗した層を切り分け根拠にする。
 - 通常反復では変更経路に最も近い短時間 Gate を優先する。対象 Gate は `Tools/Invoke-OmniOpenEditorCommand.ps1` の既存コマンドから選ぶ。例: `run-editmode-tests`、`run-logical-projection-regression-test`、`run-interaction-stage-tests`、`run-brg-resident-regression-tests`、`run-galaxy-interaction-regression-tests`、`run-galaxy-tests`、`run-saturn-editmode-tests`。

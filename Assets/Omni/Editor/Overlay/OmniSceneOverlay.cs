@@ -639,7 +639,7 @@ namespace Omni.Editor.Overlay
             root.style.paddingBottom = 4.0f;
             root.style.paddingLeft = 4.0f;
 
-            DropdownField lookRotationBasisField = BuildLookRotationBasisField(repaint);
+            DropdownField lookRotationBasisField = BuildLookRotationBasisField(ownerSceneView, repaint);
             root.Add(lookRotationBasisField);
 
             // Debug・Settingsを両方展開すると中身が約30要素を超え、上限が無いとOverlay全体が
@@ -785,7 +785,9 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>常用するRMB回転基準をOverlay最上段へ構築します。</summary>
-        private static DropdownField BuildLookRotationBasisField(Action repaint)
+        private static DropdownField BuildLookRotationBasisField(
+            SceneView ownerSceneView,
+            Action repaint)
         {
             var labels = new List<string>
             {
@@ -810,6 +812,15 @@ namespace Omni.Editor.Overlay
                         change.newValue, out OmniLookRotationBasis basis))
                 {
                     OmniEditorSettings.instance.LookRotationBasis = basis;
+                    if (basis == OmniLookRotationBasis.World)
+                    {
+                        // View基準で上下を向いたままWorld基準へ移ると、次のRMB操作が
+                        // 傾いた視線から始まり水平移動の向きが分かりにくい。Overlay非表示時と
+                        // 同じくLogical eyeを保持したままpivotを再構築し、Worldの水平姿勢へ戻す。
+                        Omni.Logical.SceneViewViewportController.
+                            TryResetWorldLookPitch(ownerSceneView);
+                    }
+
                     repaint?.Invoke();
                 }
             });

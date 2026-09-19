@@ -264,7 +264,8 @@ namespace Omni.Editor.Manager.Tests
                     AssetDatabase.DeleteAsset(BakedLitPreparationTempPath);
                     OmniGuidManifest.RemoveEntriesForSourcePathPrefix(
                         BakedLitPreparationTempPath);
-                    OmniGuidManifest.SaveIfDirty();
+                    OmniGuidManifest.SaveIfDirty(
+                        OmniGuidManifest.SaveIntent.BestEffortMetadata);
                 }
                 finally
                 {

@@ -17,7 +17,7 @@
             "m_Id": "cdcd5a0996df494b9530c766812e3cbb"
         }
     ],
-    "m_Nodes": [{"m_Id":"9f738dd301064334285631b199d7cedd"},
+    "m_Nodes": [{"m_Id":"802bc3e230a05b34bf912f488512fc99"},
         {
             "m_Id": "d7be7ed092794174a70fddc3220214b9"
         },
@@ -66,7 +66,7 @@
     ],
     "m_GroupDatas": [],
     "m_StickyNoteDatas": [],
-    "m_Edges": [{"m_OutputSlot":{"m_Node":{"m_Id":"9f738dd301064334285631b199d7cedd"},"m_SlotId":1},"m_InputSlot":{"m_Node":{"m_Id":"3b5d9ecea44e4e0f9f4ec84488d0f77a"},"m_SlotId":0}},
+    "m_Edges": [{"m_OutputSlot":{"m_Node":{"m_Id":"802bc3e230a05b34bf912f488512fc99"},"m_SlotId":1},"m_InputSlot":{"m_Node":{"m_Id":"3b5d9ecea44e4e0f9f4ec84488d0f77a"},"m_SlotId":0}},
         {
             "m_OutputSlot": {
                 "m_Node": {
@@ -1678,9 +1678,9 @@
     }
 }
 
-{"m_SGVersion":0,"m_Type":"UnityEditor.ShaderGraph.Vector1MaterialSlot","m_ObjectId":"856207206558619d1e775e1518c4df67","m_Id":0,"m_DisplayName":"OriginalAlpha","m_SlotType":0,"m_Hidden":false,"m_HideConnector":false,"m_ShaderOutputName":"OriginalAlpha","m_StageCapability":2,"m_CustomBinding":"","m_Value":1,"m_DefaultValue":1,"m_Labels":[],"m_LiteralMode":false}
+{"m_SGVersion":0,"m_Type":"UnityEditor.ShaderGraph.Vector1MaterialSlot","m_ObjectId":"6bbcda02da73b52b542a305c56790454","m_Id":0,"m_DisplayName":"OriginalAlpha","m_SlotType":0,"m_Hidden":false,"m_HideConnector":false,"m_ShaderOutputName":"OriginalAlpha","m_StageCapability":2,"m_CustomBinding":"","m_Value":1,"m_DefaultValue":1,"m_Labels":[],"m_LiteralMode":false}
 
-{"m_SGVersion":0,"m_Type":"UnityEditor.ShaderGraph.Vector1MaterialSlot","m_ObjectId":"ae2f4924dd8222c50eb796cbcc07640b","m_Id":1,"m_DisplayName":"Out","m_SlotType":1,"m_Hidden":false,"m_HideConnector":false,"m_ShaderOutputName":"Out","m_StageCapability":2,"m_CustomBinding":"","m_Value":0.0,"m_DefaultValue":0.0,"m_Labels":[],"m_LiteralMode":false}
+{"m_SGVersion":0,"m_Type":"UnityEditor.ShaderGraph.Vector1MaterialSlot","m_ObjectId":"771ab1b4887e4b238efa46238ed896e1","m_Id":1,"m_DisplayName":"Out","m_SlotType":1,"m_Hidden":false,"m_HideConnector":false,"m_ShaderOutputName":"Out","m_StageCapability":2,"m_CustomBinding":"","m_Value":0.0,"m_DefaultValue":0.0,"m_Labels":[],"m_LiteralMode":false}
 
-{"m_SGVersion":1,"m_Type":"UnityEditor.ShaderGraph.CustomFunctionNode","m_ObjectId":"9f738dd301064334285631b199d7cedd","m_Group":{"m_Id":""},"m_Name":"RadialPreserveDecalAlpha (Custom Function)","m_DrawState":{"m_Expanded":true,"m_Position":{"serializedVersion":"2","x":-400.0,"y":-200.0,"width":269.0,"height":238.0}},"m_Slots":[{"m_Id":"856207206558619d1e775e1518c4df67"}, {"m_Id":"ae2f4924dd8222c50eb796cbcc07640b"}],"synonyms":["code","HLSL"],"m_Precision":1,"m_PreviewExpanded":false,"m_DismissedVersion":0,"m_PreviewMode":0,"m_CustomColors":{"m_SerializableColors":[]},"m_SourceType":0,"m_FunctionName":"RadialPreserveDecalAlpha","m_FunctionSource":"6e2e3a1bc1263e542af0686d40fdbe2e","m_FunctionSourceUsePragmas":true,"m_FunctionBody":"Enter function body here..."}
+{"m_SGVersion":1,"m_Type":"UnityEditor.ShaderGraph.CustomFunctionNode","m_ObjectId":"802bc3e230a05b34bf912f488512fc99","m_Group":{"m_Id":""},"m_Name":"RadialPreserveDecalAlpha (Custom Function)","m_DrawState":{"m_Expanded":true,"m_Position":{"serializedVersion":"2","x":-400.0,"y":-200.0,"width":269.0,"height":238.0}},"m_Slots":[{"m_Id":"6bbcda02da73b52b542a305c56790454"}, {"m_Id":"771ab1b4887e4b238efa46238ed896e1"}],"synonyms":["code","HLSL"],"m_Precision":1,"m_PreviewExpanded":false,"m_DismissedVersion":0,"m_PreviewMode":0,"m_CustomColors":{"m_SerializableColors":[]},"m_SourceType":0,"m_FunctionName":"RadialPreserveDecalAlpha","m_FunctionSource":"6e2e3a1bc1263e542af0686d40fdbe2e","m_FunctionSourceUsePragmas":true,"m_FunctionBody":"Enter function body here..."}
 

@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: 14_TerrainLitAdd_ClosureSource
-  m_Shader: {fileID: 4800000, guid: b97e265aadb040c43ad7157eba48b857, type: 3}
+  m_Shader: {fileID: 4800000, guid: 69c1f799e772cb6438f56c23efccb782, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -93,12 +93,32 @@ Material:
     - _Metallic2: 0
     - _Metallic3: 0
     - _NumLayersCount: 1
+    - _RadialGlobal_EyeRelativeExponent: 0
+    - _RadialGlobal_LabelVisible: 1
+    - _RadialGlobal_LinearRadius: 10
+    - _RadialGlobal_Log2ViewScale: 0
+    - _RadialGlobal_Mode: 2
+    - _RadialGlobal_RadialScale: 1
+    - _RadialGlobal_UseRadialTransform: 0
+    - _RadialGlobal_UseRigidAnchor: 0
     - _Smoothness0: 0.5
     - _Smoothness1: 0.5
     - _Smoothness2: 0.5
     - _Smoothness3: 0.5
     m_Colors:
     - _BaseColor: {r: 0.51760006, g: 0.2856, b: 0.68, a: 1}
+    - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow2: {r: 0, g: 0, b: 1, a: 0}
+    - _RadialGlobal_RadialTransformExponents: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow2: {r: 0, g: 0, b: 1, a: 0}
+    - _RadialGlobal_RadialTransformRelative: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_ViewRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_ViewRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_ViewRow2: {r: 0, g: 0, b: -1, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &2822046559494105058

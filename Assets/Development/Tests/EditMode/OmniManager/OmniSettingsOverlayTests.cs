@@ -227,6 +227,26 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(
                     OmniEditorSettings.instance.LookRotationBasis,
                     Is.EqualTo(OmniLookRotationBasis.View));
+
+                Quaternion pitched = Quaternion.Euler(28f, 123f, -19f);
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        m_SceneView, Omni.Logical.Position3.Zero, pitched),
+                    Is.True);
+
+                dropdown.value = "World";
+
+                Assert.That(
+                    OmniEditorSettings.instance.LookRotationBasis,
+                    Is.EqualTo(OmniLookRotationBasis.World));
+                Assert.That(
+                    Mathf.Abs((m_SceneView.rotation * Vector3.forward).y),
+                    Is.LessThan(1.0e-5f),
+                    "Worldを選んだ時点でPitchを0へ戻すこと。");
+                Assert.That(
+                    Vector3.Angle(m_SceneView.rotation * Vector3.up, Vector3.up),
+                    Is.LessThan(0.001f),
+                    "Worldを選んだ時点でWorld Upへ正規化すること。");
             }
             finally
             {

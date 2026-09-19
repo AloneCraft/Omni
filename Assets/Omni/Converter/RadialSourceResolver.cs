@@ -355,7 +355,21 @@ namespace Omni.Converter
         /// マニフェストの逆引き情報（v2 で追加）が空のエントリを、パス規則から埋めます。
         /// 埋まらないものは<b>空のまま残し、削除も再生成強制もしません</b>。
         /// </summary>
-        public static void BackfillSourceIds()
+        public readonly struct BackfillResult
+        {
+            internal BackfillResult(int filled, int alreadyRecorded, int unresolved)
+            {
+                Filled = filled;
+                AlreadyRecorded = alreadyRecorded;
+                Unresolved = unresolved;
+            }
+
+            public int Filled { get; }
+            public int AlreadyRecorded { get; }
+            public int Unresolved { get; }
+        }
+
+        public static BackfillResult BackfillSourceIds()
         {
             int filled = 0, alreadyHad = 0, failed = 0;
             var unresolved = new List<string>();
@@ -382,8 +396,6 @@ namespace Omni.Converter
                 }
             }
 
-            OmniGuidManifest.SaveIfDirty();
-
             var sb = new System.Text.StringBuilder();
             sb.AppendLine(OmniL10n.Tr(
                 "[OmniManifest] Reverse-lookup backfill: added {0} / already recorded {1} / unresolved {2}",
@@ -398,6 +410,8 @@ namespace Omni.Converter
 
             if (failed > 0) Debug.LogWarning(sb.ToString());
             else Debug.Log(sb.ToString());
+
+            return new BackfillResult(filled, alreadyHad, failed);
         }
     }
 }

@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36d48e5df38732f4bbbd6f6b6ec15948, type: 3}
+  m_Name: StandardUrpShaders.RadialBake
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Rendering.Radial.BakeData
+  m_SceneGuid: 97ee8da90f6fdf44b83d9ed1248c7c96
+  m_BakedSettings:
+    m_Mode: 2
+    m_RadialScale: 1.3862944
+    m_LinearRadius: 2
+    m_Log2ViewScale: -1.5849625
+    m_FarClip:
+      m_Limbs: ffffffffffffffffffffffffffffff7fq
+  m_HasCameraRegion: 1
+  m_CameraRegion:
+    m_Center:
+      m_HasValue: 1
+      m_X:
+        m_Limbs: 00000000000000000000000000000000q
+      m_Y:
+        m_Limbs: 00000000000000000000000000000000q
+      m_Z:
+        m_Limbs: 00000000000000000000000000000000q
+    m_Extents:
+      m_HasValue: 1
+      m_X:
+        m_Limbs: 00000000000000000000000000000000q
+      m_Y:
+        m_Limbs: 00000000000000000000000000000000q
+      m_Z:
+        m_Limbs: 00000000000000000000000000000000q
+  m_SceneContentHash: 69e2e04f07ca825337208035ca5a7b32
+  m_Entries: []
+  m_Groups: []
+  m_SchemaVersion: 2
+  m_SpatialContentFingerprint: 63da97ad996a7c6b0eecb4cad2c5f84d
+  m_SpatialNodes: []
+  m_StaticEntryOrder: 
+  m_FallbackEntryIndices: 

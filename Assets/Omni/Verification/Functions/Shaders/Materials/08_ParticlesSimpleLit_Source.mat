@@ -8,11 +8,12 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: 08_ParticlesSimpleLit_Source
-  m_Shader: {fileID: 4800000, guid: f5c5a7ca76171504bb560d22d72ba402, type: 3}
+  m_Shader: {fileID: 4800000, guid: 8516d7a69675844a7a0b7095af7c46af, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
-  m_InvalidKeywords: []
+  m_InvalidKeywords:
+  - _FLIPBOOKBLENDING_OFF
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
@@ -64,6 +65,14 @@ Material:
     - _Glossiness: 0
     - _Mode: 0
     - _QueueOffset: 0
+    - _RadialGlobal_EyeRelativeExponent: 0
+    - _RadialGlobal_LabelVisible: 1
+    - _RadialGlobal_LinearRadius: 10
+    - _RadialGlobal_Log2ViewScale: 0
+    - _RadialGlobal_Mode: 2
+    - _RadialGlobal_RadialScale: 1
+    - _RadialGlobal_UseRadialTransform: 0
+    - _RadialGlobal_UseRigidAnchor: 0
     - _ReceiveShadows: 1
     - _Smoothness: 0.45
     - _SmoothnessSource: 0
@@ -81,6 +90,18 @@ Material:
     - _CameraFadeParams: {r: 0, g: 0, b: 0, a: 0}
     - _Color: {r: 0.28559998, g: 0.68, b: 0.47119993, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow2: {r: 0, g: 0, b: 1, a: 0}
+    - _RadialGlobal_RadialTransformExponents: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow2: {r: 0, g: 0, b: 1, a: 0}
+    - _RadialGlobal_RadialTransformRelative: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_ViewRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_ViewRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_ViewRow2: {r: 0, g: 0, b: -1, a: 0}
     - _SoftParticleFadeParams: {r: 0, g: 0, b: 0, a: 0}
     - _SpecColor: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []

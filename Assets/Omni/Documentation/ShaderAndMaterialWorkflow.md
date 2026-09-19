@@ -41,22 +41,27 @@ Materialタブは診断表示専用です。通常操作の「再スキャン」
 - 独自・対数: `使用中`
 - URP・標準: `同梱済み・未使用`
 - URP・対数: `使用中（同梱）`
-- Unity組み込み・標準: 完全一致対応がある場合だけ切替可能
+- BuiltinRP・標準: 完全一致対応がある場合だけ切替可能
 - 診断・対数: `変換エラー・診断表示中`
+- 変換不要・対象外: 物体空間を持たないことを確認済みのFullscreen／Blit、またはSkybox
 
-`GUI/Text Shader`や`Legacy Shaders/Diffuse`は独自ShaderではなくUnity組み込みとして分類します。組み込み分類そのものは対応済みを意味せず、完全一致する対数Shaderがなければ変換不能です。更新・異常時には `更新が必要`、`使用中・更新が必要`、`生成中…`、`生成失敗`、`変換非対応`、`変換エラー・診断表示中`、`手編集あり・確認が必要`、`参照切れ` を表示します。「表示: すべて／準備が必要／問題あり」で絞り込めます。ここでの「使用中」はMaterialに対数Shaderが割り当てられている意味です。診断ShaderはRadial座標変換を実装していても対応済みには数えません。Cameraを含む描画全体の成立はManager上部の状態で確認します。
+`GUI/Text Shader`や`Legacy Shaders/Diffuse`は独自ShaderではなくBuiltinRPとして分類します。BuiltinRP分類そのものは対応済みを意味せず、完全一致する対数Shaderがなければ変換不能です。更新・異常時には `更新が必要`、`使用中・更新が必要`、`生成中…`、`生成失敗`、`変換非対応`、`変換エラー・診断表示中`、`手編集あり・確認が必要`、`参照切れ` を表示します。「表示: すべて／準備が必要／問題あり」で絞り込めます。ここでの「使用中」はMaterialに対数Shaderが割り当てられている意味です。診断ShaderはRadial座標変換を実装していても対応済みには数えません。Camera、VFX、Rendererの準備状態は切替時の検証と警告へ残しますが、上部ラジオは選択範囲内のMaterial Shader構成だけを表します。
 
-「プロジェクト全体を表示」は一覧の閲覧範囲だけを広げます。統合切替の対象は全ロード済みSceneのままであり、未ロードSceneを開いたり書き換えたりはしません。
+上部の「対象範囲」は「ロード済みScene」と「プロジェクト全体（書換可能なAssets）」を切り替えます。Project範囲は`Assets/`配下の独立した書換可能な`.mat`だけを集計・切替し、`Packages/`、モデル内蔵Material、読取専用Materialは理由付きの「読取専用・対象外」件数として別表示します。
+
+画面専用のFullscreen／Blit ShaderとSkyboxは、物体頂点の前後関係を持たないため変換対象へ入れません。除外はShader GraphのFullscreen SubTarget、全描画PassのFullscreen依存、Skyboxタグのように用途を証明できる情報だけで判定します。Shader名に`UI`、`2D`、`Sprite`、`Overlay`、`Screen`が含まれること、透明Queueであることだけでは除外しません。World Space Canvas、TextMeshPro、SpriteRenderer、Tilemap、2D用Meshなど3D空間へ配置できる描画は前後関係を維持する必要があるため、通常のRadial変換対象です。
 
 ## Materialの適用と復元
 
 書き込み可能な通常Materialは複製せず、同じ`.mat`とRendererスロット参照を維持したままShaderを切り替えます。復元台帳は`Assets/Radial/Mappings/MaterialShaderMappings.asset`へ保存します。Shader、TextureとScale／Offset、色、数値、Surface、Alpha Clip、Blend、Cull、ZWrite、Local Keyword、Pass、Instancing、GI、既定／明示Render Queueを維持します。
 
-再適用は無変更です。同じ未対応Materialが複数スロットで使われている場合は一つの管理診断Materialを再利用し、台帳だけに全使用箇所を記録します。標準へ戻すときは診断スロットを元Material参照へ戻してから、ロード済みSceneで対象になっている通常MaterialとCameraを復元します。未ロードSceneだけで使われる無関係な台帳項目は変更しません。同梱対数Shaderを使用中のMaterialは、カタログの逆対応で同じMaterialを標準Shaderへ戻します。
+再適用は無変更です。同じ未対応Materialが複数スロットで使われている場合は一つの管理診断Materialを再利用し、台帳へ元Materialとの対応を記録します。ロード済みScene範囲の標準復元では診断スロットを元Material参照へ戻してから、対象になっている通常MaterialとCameraを復元します。Project範囲ではScene、Prefab、ScriptableObject等の書換可能なForceText参照を管理診断Materialへ置換し、標準復元で元Materialへ戻します。安全に書き換えられない依存資産があれば、Material変更前のHardBlockerとして停止します。同梱対数Shaderを使用中のMaterialは、カタログの逆対応で同じMaterialを標準Shaderへ戻します。
 
 復元時、Omniが変更した値は現在値が適用直後と同じ場合だけ元へ戻します。適用後に利用者が変更した共通プロパティと、元Shaderでも意味を保てるKeyword、Pass、Queue設定は保持します。元Shader消失、台帳競合、意味を保持できない状態では変更前に停止します。対数描画に対応していても標準Shaderへの対応が確定できない独自Shaderは、詳細に「標準へ復元不可」と理由を表示します。
 
 適用後の検証までを一つの変更単位として扱い、予期しない例外では今回変更したCamera、Material、診断参照、台帳を同じUndoグループで復元します。DiagnosticEligibleだけはユーザーへ使用箇所を可視化するため自動ロールバックせず、「標準レンダリング」で明示的に復元します。Domain Reload、Editor再起動、Scene再オープン後も台帳から診断状態を再検出します。安全に生成済みとなった未使用Shaderは再利用可能な資産として残る場合がありますが、Scene切替の成功とは区別します。
+
+生成物GUIDの正本は`ProjectSettings/Omni/Generated.manifest.json`です。既存生成物の逆引き補完やBake由来情報は補助メタデータなので、一時的なIO失敗ではSceneの標準復元を止めず、Managerに保存保留と手動再試行を表示します。一方、新しいShader／Material生成で再起動後の復元可能性を作る保存は必須であり、保存できなければ変換を成功扱いにしません。manifestは同一ディレクトリの一時ファイルを完成させてから置換し、Unity Asset Pipelineへimportしません。
 
 ## 独自Shader、Shader Graph、VFX
 
@@ -64,14 +69,14 @@ Materialタブは診断表示専用です。通常操作の「再スキャン」
 
 Shader Graphは既存Injector、VFXは専用出力変換とmanifestを使用します。生成物を手編集した場合は出力ハッシュ不一致として上書きを停止します。VFXの互換処理にはUnity 6000.6／VFX Graph 17.6向けの既存Reflection境界が残っています。新しい内部API依存は追加していません。
 
-## Unity組み込みMaterialと自動対応の限界
+## BuiltinRP Materialと自動対応の限界
 
 `Library/unity default resources`のMaterialをユーザーShader生成器へ渡しません。実Sceneの永続オブジェクトが使う組み込みMaterialについては、元Shaderから厳密な対数Shader対応を解決できる場合だけ管理Materialへ外部化できる対象です。厳密な対応がない場合は、Material名、Shader、使用オブジェクト、スロット、理由を示し、使用箇所を`Omni/Radial/Diagnostics/UnsupportedConversion`へ置換します。この診断Shaderは黄色／黒の斜線と赤いXを両面、不透明、Depth書込みありで描き、Unityの欠落Shaderを示すマゼンタとは区別します。Editor専用の一時描画は永続性とScene種別に基づいて対象外です。
 
 次は通常の自動切替範囲外です。
 
 - Material Variant
-- 読取専用Packageまたはモデル内蔵Material
+- 読取専用Packageまたはモデル内蔵Material（Project範囲では理由付き対象外）
 - 未対応Renderer
 - 変換不能Shaderまたは厳密な対応がない組み込みMaterial
 - 生成物の手編集競合
@@ -86,4 +91,4 @@ Shader Graphは既存Injector、VFXは専用出力変換とmanifestを使用し�
 
 ## 更新と削除
 
-Omni更新前に`Assets/Radial`をバージョン管理またはバックアップしてください。削除前はManager上部で標準レンダリングへ戻し、対象Materialが標準Shaderへ復元されたことを確認します。製品の`Radial/Universal Render Pipeline`と`Radial/Hlsl`を利用者環境で再製造する必要はありません。
+Omni更新前に`Assets/Radial`と`ProjectSettings/Omni/Generated.manifest.json`をバージョン管理またはバックアップしてください。削除前はManager上部で標準レンダリングへ戻し、対象Materialが標準Shaderへ復元されたことを確認します。旧`Assets/Radial/Generated.manifest.json`は移行確認が済むまで読取専用の互換データとして保持してください。製品の`Radial/Universal Render Pipeline`と`Radial/Hlsl`を利用者環境で再製造する必要はありません。

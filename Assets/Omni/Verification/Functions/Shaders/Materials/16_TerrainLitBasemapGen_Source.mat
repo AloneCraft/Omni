@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: 16_TerrainLitBasemapGen_Source
-  m_Shader: {fileID: 4800000, guid: 695d27465f5062c4aad273e4d4f57b04, type: 3}
+  m_Shader: {fileID: 4800000, guid: 8fbe92a9edfe6074e841d6dd1509bc59, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

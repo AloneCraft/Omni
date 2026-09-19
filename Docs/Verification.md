@@ -36,6 +36,13 @@
 描画統合回帰の Case、Scene、結果状態と保証境界は [RenderingRegression.md](RenderingRegression.md) を参照します。`Unsupported` と `NotRun` は Passed に集約しません。
 
 コマンド追加・削除時はこの表を更新する前に、実際のValidateScriptと自動化テストを照合します。
+### 外部編集とStandard URP Module
+
+複数のC#、テスト、asmdefを外部から変更する場合は、`begin-external-edit-batch`が返したtokenを保持し、編集完了時に`end-external-edit-batch:<token>`を1回だけ実行します。通常の`refresh`はAssetDatabaseによる変更検出へ委譲し、強制コンパイルは`diagnostic-force-script-compilation`だけで明示します。応答の`assetRefreshes`、`compilationRequests`、`tundraCompletions`が1編集バッチにつき各1回を超えた場合は合格にしません。
+
+Standard URP Shader Verificationで`Load Hub + Modules`を使うと22 Module Sceneが加算ロードされ、Domain Reloadの復元負荷が増えます。比較後は`Unload Modules`を使います。Hub、Camera、影確認用Planeは残り、dirtyなModuleが1件でもあればUnloadは変更を捨てずに中止します。Builderは開始時のScene setupを成功・失敗の両方で復元し、開始前にdirty Sceneがある場合は実行しません。
+
+自動受入では`load-standard-urp-modules`と`unload-standard-urp-modules`を使用します。Unload後はHubだけが残り、Moduleがdirtyならコマンドは失敗して変更を保持します。
 
 ## 段階Sceneと総合受入
 

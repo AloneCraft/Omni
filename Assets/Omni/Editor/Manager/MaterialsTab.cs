@@ -29,15 +29,18 @@ namespace Omni.Editor.Manager
         }
 
         private List<MaterialEntry> m_MaterialEntries=new();
+        private List<MaterialScanExclusion> m_ProjectExclusions=new();
         private OmniSceneScanner.SceneSummary m_Summary;
         private RadialSceneState m_RadialSceneState;
+        private MaterialRenderingComposition m_RenderingComposition;
         private string m_SearchFilter=string.Empty;
         private string m_TargetScenes=string.Empty;
         private int m_TargetSceneCount;
-        private int m_ScanScope;
+        private MaterialScanScope m_ScanScope;
         private DisplayFilter m_DisplayFilter;
         private bool m_RefreshScheduled;
         private bool m_SceneRefreshPending;
+        private bool m_ScopeRefreshPending;
         private MaterialEntry m_SelectedEntry;
         private OmniGridView<MaterialEntry> m_Grid;
         private EditorWindow m_HostWindow;
@@ -75,17 +78,27 @@ namespace Omni.Editor.Manager
             // 1つの表示スナップショットとして交換します。例外時は旧スナップショットを維持します。
             string selectedPath=m_SelectedEntry?.SourcePath;
             OmniSceneScanner.SceneSummary summary=OmniSceneScanner.CollectSummary();
-            List<MaterialEntry> materialEntries=m_ScanScope==0
-                ?OmniMaterialScanner.ScanUsedInActiveScene()
-                :OmniMaterialScanner.Scan(OmniMaterialScanner.DefaultScanRoots);
+            ProjectMaterialScanResult projectResult=m_ScanScope==MaterialScanScope.ProjectAssets
+                ?OmniMaterialScanner.ScanWritableProjectAssets()
+                :null;
+            List<MaterialEntry> materialEntries=projectResult!=null
+                ?projectResult.Entries
+                :OmniMaterialScanner.ScanUsedInActiveScene();
             RadialSceneState radialSceneState=RadialSceneMaterialState.Scan();
+            MaterialRenderingComposition composition=
+                MaterialRenderingComposition.FromEntries(
+                    materialEntries,
+                    m_ScanScope==MaterialScanScope.ProjectAssets||!radialSceneState.Unreliable);
             CollectTargetScenes(out int targetSceneCount,out string targetScenes);
 
             m_Summary=summary;
             m_MaterialEntries=materialEntries;
+            m_ProjectExclusions=projectResult?.Exclusions??new List<MaterialScanExclusion>();
             m_RadialSceneState=radialSceneState;
+            m_RenderingComposition=composition;
             m_TargetSceneCount=targetSceneCount;
             m_TargetScenes=targetScenes;
+            m_ScopeRefreshPending=false;
             m_SelectedEntry=string.IsNullOrEmpty(selectedPath)
                 ?null
                 :materialEntries.Find(entry=>string.Equals(
@@ -93,6 +106,11 @@ namespace Omni.Editor.Manager
         }
 
         internal RadialSceneState RadialSceneStateSnapshot=>m_RadialSceneState;
+        internal MaterialRenderingComposition RenderingCompositionSnapshot=>
+            m_RenderingComposition;
+        internal MaterialScanScope ScanScope=>m_ScanScope;
+        internal IReadOnlyList<MaterialScanExclusion> ProjectExclusions=>m_ProjectExclusions;
+        internal bool ScopeRefreshPending=>m_ScopeRefreshPending;
         internal string TargetScenesSnapshot=>m_TargetScenes;
         internal int TargetSceneCountSnapshot=>m_TargetSceneCount;
         internal IReadOnlyList<MaterialEntry> MaterialEntriesForTesting=>m_MaterialEntries;
@@ -108,6 +126,15 @@ namespace Omni.Editor.Manager
                 currentHeight-verticalDelta,
                 MinimumDetailsHeight,
                 MaximumDetailsHeight);
+        }
+
+        internal void SetScanScope(MaterialScanScope scope)
+        {
+            if(m_ScanScope==scope)
+                return;
+            m_ScanScope=scope;
+            m_ScopeRefreshPending=true;
+            ScheduleRefresh();
         }
         internal string SearchFilterForTesting { get=>m_SearchFilter; set=>m_SearchFilter=value; }
         internal int DisplayFilterForTesting
@@ -144,18 +171,6 @@ namespace Omni.Editor.Manager
         {
             using(new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                string usedInScene=OmniL10n.Tr("Used in loaded Scenes");
-                string allAssets=OmniL10n.Tr("Project-wide view");
-                int scope=OmniGUI.RadioGroup(m_ScanScope,
-                    (usedInScene,ToolbarButtonWidth(usedInScene)+14f),
-                    (allAssets,ToolbarButtonWidth(allAssets)+14f));
-                if(scope!=m_ScanScope)
-                {
-                    m_ScanScope=scope;
-                    ScheduleRefresh();
-                }
-
-                GUILayout.Space(8f);
                 EditorGUILayout.LabelField(OmniL10n.Tr("Display:"),GUILayout.Width(48f));
                 string[] filters=
                 {
@@ -208,9 +223,20 @@ namespace Omni.Editor.Manager
         private void DrawSceneSummary()
         {
             EditorGUILayout.LabelField(OmniL10n.Tr("Switch target"),EditorStyles.boldLabel);
-            EditorGUILayout.LabelField(
-                OmniL10n.Tr("Loaded Scenes: {0} ({1})",m_TargetSceneCount,m_TargetScenes),
-                EditorStyles.wordWrappedLabel);
+            if(m_ScanScope==MaterialScanScope.LoadedScenes)
+            {
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Loaded Scenes: {0} ({1})",m_TargetSceneCount,m_TargetScenes),
+                    EditorStyles.wordWrappedLabel);
+            }
+            else
+            {
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr(
+                        "Project Materials (writable Assets): {0} / Read-only or embedded exclusions: {1}",
+                        m_MaterialEntries.Count,m_ProjectExclusions.Count),
+                    EditorStyles.wordWrappedLabel);
+            }
 
             using(new EditorGUILayout.HorizontalScope())
             {
@@ -302,7 +328,10 @@ namespace Omni.Editor.Manager
 
         private static void DrawRadialStateCell(Rect rect,MaterialEntry entry,int rowIndex)
         {
-            GUI.Label(rect,GetRadialStateLabel(entry.RadialState),
+            string label=entry.IsExcluded
+                ?OmniL10n.Tr("Conversion not required / Excluded")
+                :GetRadialStateLabel(entry.RadialState);
+            GUI.Label(rect,label,
                 CellStyle(GetRadialStateColor(entry.RadialState)));
         }
 
@@ -346,6 +375,8 @@ namespace Omni.Editor.Manager
                     DrawDetail(OmniL10n.Tr("Generation source"),m_SelectedEntry.GenerationOrigin);
                     if(!string.IsNullOrEmpty(m_SelectedEntry.RestoreDetail))
                         EditorGUILayout.HelpBox(m_SelectedEntry.RestoreDetail,MessageType.Warning);
+                    if(!string.IsNullOrEmpty(m_SelectedEntry.ExclusionDetail))
+                        EditorGUILayout.HelpBox(m_SelectedEntry.ExclusionDetail,MessageType.Info);
                     if(!string.IsNullOrEmpty(m_SelectedEntry.ProblemDetail))
                         EditorGUILayout.HelpBox(m_SelectedEntry.ProblemDetail,MessageType.Error);
                     if(m_SelectedEntry.UsageLocations.Count>0)
@@ -421,6 +452,7 @@ namespace Omni.Editor.Manager
                     break;
             }
         }
+
         private static void DrawDetail(string label,string value)
         {
             if(string.IsNullOrEmpty(value))
@@ -454,9 +486,11 @@ namespace Omni.Editor.Manager
             {
                 MaterialShaderUsageKind.UrpStandard=>OmniL10n.Tr("URP / Standard"),
                 MaterialShaderUsageKind.UrpRadial=>OmniL10n.Tr("URP / Logarithmic"),
-                MaterialShaderUsageKind.BuiltInStandard=>OmniL10n.Tr("Unity built-in / Standard"),
+                MaterialShaderUsageKind.BuiltInStandard=>OmniL10n.Tr("BuiltinRP / Standard"),
                 MaterialShaderUsageKind.DiagnosticRadial=>
                     OmniL10n.Tr("Conversion error / Diagnostic display"),
+                MaterialShaderUsageKind.Excluded=>
+                    OmniL10n.Tr("Conversion not required / Excluded"),
                 MaterialShaderUsageKind.CustomStandard=>OmniL10n.Tr("Custom / Standard"),
                 MaterialShaderUsageKind.CustomRadial=>OmniL10n.Tr("Custom / Logarithmic"),
                 _=>OmniL10n.Tr("Missing reference"),

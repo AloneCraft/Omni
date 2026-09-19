@@ -18,6 +18,7 @@ using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using TMPro;
 using UnityEditor;
+using CompilationPipeline = UnityEditor.Compilation.CompilationPipeline;
 using UnityEditor.SceneManagement;
 using UnityEditor.TestTools.TestRunner.Api;
 using UnityEngine;
@@ -44,6 +45,27 @@ public static class OmniOpenEditorAutomation
         "OmniOpenEditorAutomation.DomainReloadGeneration";
     private const string RequestedDomainReloadGenerationSessionStateKey =
         "OmniOpenEditorAutomation.RequestedDomainReloadGeneration";
+    private const string PendingRefreshRequestIdSessionStateKey =
+        "OmniOpenEditorAutomation.Refresh.RequestId";
+    private const string PendingRefreshLabelSessionStateKey =
+        "OmniOpenEditorAutomation.Refresh.Label";
+    private const string PendingRefreshStartedUtcTicksSessionStateKey =
+        "OmniOpenEditorAutomation.Refresh.StartedUtcTicks";
+    private const string PendingRefreshGenerationSessionStateKey =
+        "OmniOpenEditorAutomation.Refresh.StartGeneration";
+    private const string PendingRefreshCompilationStartedSessionStateKey =
+        "OmniOpenEditorAutomation.Refresh.CompilationStarted";
+    private const string PendingRefreshCompilationFinishedSessionStateKey =
+        "OmniOpenEditorAutomation.Refresh.CompilationFinished";
+    private const string PendingRefreshStableUpdatesSessionStateKey =
+        "OmniOpenEditorAutomation.Refresh.StableUpdates";
+    private const string PendingRefreshAssetRefreshCountSessionStateKey =
+        "OmniOpenEditorAutomation.Refresh.AssetRefreshCount";
+    private const string BeginExternalEditBatchCommandName = "begin-external-edit-batch";
+    private const string EndExternalEditBatchCommandPrefix = "end-external-edit-batch:";
+    private const string AbortExternalEditBatchCommandPrefix = "abort-external-edit-batch:";
+    private const string DiagnosticForceCompilationCommandName =
+        "diagnostic-force-script-compilation";
     private const string RenderingRegressionRequestIdSessionStateKey =
         "OmniOpenEditorAutomation.RenderingRegression.RequestId";
     private const string RenderingRegressionCommandSessionStateKey =
@@ -129,11 +151,20 @@ public static class OmniOpenEditorAutomation
         ProjectTestResultsPath = Path.Combine(projectRoot, "TestResults.xml");
         ProfilerExportDirectoryPath = Path.Combine(projectRoot, "Temp", "OmniPerformance");
         Directory.CreateDirectory(DirectoryPath);
+        string staleBatchReport = OmniExternalEditBatch.RecoverAfterEditorLoad();
+        if (!string.IsNullOrEmpty(staleBatchReport))
+        {
+            Debug.LogWarning(staleBatchReport);
+        }
         ReleaseExternallyClearedPendingTestRequest();
         RestorePendingTestRunAfterDomainReload();
         RestorePendingRenderingRegressionSuite();
         EditorApplication.playModeStateChanged -= OnRenderingRegressionPlayModeStateChanged;
         EditorApplication.playModeStateChanged += OnRenderingRegressionPlayModeStateChanged;
+        CompilationPipeline.compilationStarted += OnRefreshCompilationStarted;
+        CompilationPipeline.compilationFinished += OnRefreshCompilationFinished;
+        EditorApplication.quitting -= OmniExternalEditBatch.ReleaseForEditorQuit;
+        EditorApplication.quitting += OmniExternalEditBatch.ReleaseForEditorQuit;
         EditorApplication.update += Poll;
     }
 
@@ -164,6 +195,11 @@ public static class OmniOpenEditorAutomation
 
         s_NextPoll = EditorApplication.timeSinceStartup + 0.25;
         TryCompleteEditModeTestsFromResultFile();
+        ContinuePendingRefreshRequest();
+        if (HasPendingRefreshRequest())
+        {
+            return;
+        }
         if (!string.IsNullOrEmpty(SessionState.GetString(
                 RenderingRegressionRequestIdSessionStateKey, string.Empty)))
         {
@@ -191,8 +227,12 @@ public static class OmniOpenEditorAutomation
             IsAbortActiveTestRequestCommand(command);
         bool isAbortProfilerCaptureCommand =
             IsAbortProfilerCaptureCommand(command);
+        bool isAbortExternalEditBatchCommand = command.StartsWith(
+            AbortExternalEditBatchCommandPrefix,
+            StringComparison.Ordinal);
         bool isRecoveryCommand =
-            isAbortActiveTestRequestCommand || isAbortProfilerCaptureCommand;
+            isAbortActiveTestRequestCommand || isAbortProfilerCaptureCommand ||
+            isAbortExternalEditBatchCommand;
         if (EditorApplication.isCompiling && !isRecoveryCommand)
         {
             return;
@@ -240,6 +280,60 @@ public static class OmniOpenEditorAutomation
                 OmniProfilerCaptureSession.AbortActiveCapture(out string abortResult);
                 // inactiveも契約どおり成功したno-opとして返します。
                 WriteResponse(id, true, abortResult);
+                return;
+            }
+
+            if (command == BeginExternalEditBatchCommandName)
+            {
+                bool began = OmniExternalEditBatch.TryBegin(out string token, out string reason);
+                WriteResponse(id, began, reason);
+                return;
+            }
+
+            if (command.StartsWith(EndExternalEditBatchCommandPrefix, StringComparison.Ordinal) ||
+                command.StartsWith(AbortExternalEditBatchCommandPrefix, StringComparison.Ordinal))
+            {
+                bool aborted = command.StartsWith(
+                    AbortExternalEditBatchCommandPrefix,
+                    StringComparison.Ordinal);
+                string prefix = aborted
+                    ? AbortExternalEditBatchCommandPrefix
+                    : EndExternalEditBatchCommandPrefix;
+                string token = command.Substring(prefix.Length).Trim();
+                BeginPendingRefresh(
+                    id,
+                    aborted ? "external-edit-abort" : "external-edit-end",
+                    1);
+                try
+                {
+                    if (!OmniExternalEditBatch.TryRelease(
+                            token,
+                            aborted,
+                            RefreshAssetsOnce,
+                            out string releaseReason))
+                    {
+                        ClearPendingRefreshRequest();
+                        WriteResponse(id, false, releaseReason);
+                        return;
+                    }
+                }
+                catch
+                {
+                    ClearPendingRefreshRequest();
+                    throw;
+                }
+                return;
+            }
+
+            if (command == "refresh")
+            {
+                BeginRefreshRequest(id, "refresh");
+                return;
+            }
+
+            if (command == DiagnosticForceCompilationCommandName)
+            {
+                BeginForcedCompilationRequest(id);
                 return;
             }
 
@@ -1101,7 +1195,7 @@ public static class OmniOpenEditorAutomation
 
             string result = command switch
             {
-                "refresh" => Refresh(),
+
                 "resume-playmode" => ResumePlayMode(),
                 "sync-csharp-project" => SyncCSharpProject(),
                 "generate-radial-shaders" => GenerateRadialShaders(),
@@ -1169,6 +1263,15 @@ public static class OmniOpenEditorAutomation
                     RadialRenderingSwitch.RenderingMode.Standard),
                 "switch-rendering-radial" => SwitchRenderingMode(
                     RadialRenderingSwitch.RenderingMode.Logarithmic),
+                "open-standard-urp-verification" => OpenProductSceneForVerification(
+                    "open-standard-urp-verification",
+                    "Assets/Omni/Verification/Functions/Shaders/StandardUrpShaders.unity"),
+                "load-standard-urp-modules" =>
+                    OmniStandardUrpShaderVerificationWindow.LoadHubAndModulesForAutomation(),
+                "unload-standard-urp-modules" => UnloadStandardUrpModules(),
+                "install-verification-fly-cameras" => InstallVerificationFlyCameras(),
+                "verification-fly-camera-state" => ReportVerificationFlyCameraState(),
+                "focus-verification-game-view" => FocusVerificationGameView(),
                 "generate-radial-vfx" => GenerateRadialVfx(),
                 "generate-rendering-regression-vfx" => GenerateRenderingRegressionVfx(),
                 "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
@@ -2255,6 +2358,13 @@ public static class OmniOpenEditorAutomation
         Scene scene = EditorSceneManager.OpenScene(gardenScenePath, OpenSceneMode.Single);
         SceneView.RepaintAll();
         return "open-garden-scene: " + scene.path;
+    }
+
+    private static string UnloadStandardUrpModules()
+    {
+        if(!OmniStandardUrpShaderVerificationWindow.TryUnloadModules(out string message))
+            throw new InvalidOperationException(message);
+        return message;
     }
 
     private static string OpenProductSceneForVerification(string command, string scenePath)
@@ -3735,17 +3845,248 @@ public static class OmniOpenEditorAutomation
         return !double.IsNaN(value) && !double.IsInfinity(value);
     }
 
-    private static string Refresh()
+    /// <summary>通常Refreshを1回だけ発行し、importまたはDomain Reload完了後まで応答を保留します。</summary>
+    private static void BeginRefreshRequest(string requestId, string label)
     {
-        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport |
-            ImportAssetOptions.ForceUpdate);
+        BeginPendingRefresh(requestId, label, 1);
+        try
+        {
+            RefreshAssetsOnce();
+        }
+        catch
+        {
+            ClearPendingRefreshRequest();
+            throw;
+        }
+    }
 
-        // Refresh だけでは、変更したスクリプトが再コンパイルされないことがあります
-        // （Auto Refresh の設定やフォーカス状態によって、コンパイルが後回しにされます）。
-        // 自動化からは「Refresh が返った＝新しいコードで動く」を保証したいので、
-        // 明示的にコンパイルを要求します。
-        UnityEditor.Compilation.CompilationPipeline.RequestScriptCompilation();
-        return "AssetDatabase.Refresh completed (script compilation requested).";
+    /// <summary>通常Refreshと混同しない明示的診断だけが強制再コンパイルを要求します。</summary>
+    private static void BeginForcedCompilationRequest(string requestId)
+    {
+        BeginPendingRefresh(requestId, DiagnosticForceCompilationCommandName, 0);
+        try
+        {
+            CompilationPipeline.RequestScriptCompilation();
+        }
+        catch
+        {
+            ClearPendingRefreshRequest();
+            throw;
+        }
+    }
+
+    private static void BeginPendingRefresh(string requestId, string label, int assetRefreshCount)
+    {
+        if (HasPendingRefreshRequest())
+        {
+            throw new InvalidOperationException("Another refresh request is already pending.");
+        }
+
+        SessionState.SetString(PendingRefreshRequestIdSessionStateKey, requestId);
+        SessionState.SetString(PendingRefreshLabelSessionStateKey, label);
+        SessionState.SetString(
+            PendingRefreshStartedUtcTicksSessionStateKey,
+            DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+        SessionState.SetInt(
+            PendingRefreshGenerationSessionStateKey,
+            s_DomainReloadGeneration);
+        SessionState.SetInt(PendingRefreshCompilationStartedSessionStateKey, 0);
+        SessionState.SetInt(PendingRefreshCompilationFinishedSessionStateKey, 0);
+        SessionState.SetInt(PendingRefreshStableUpdatesSessionStateKey, 0);
+        SessionState.SetInt(
+            PendingRefreshAssetRefreshCountSessionStateKey,
+            assetRefreshCount);
+    }
+
+    private static void RefreshAssetsOnce()
+    {
+        AssetDatabase.Refresh(
+            ImportAssetOptions.ForceSynchronousImport |
+            ImportAssetOptions.ForceUpdate);
+    }
+
+    private static bool HasPendingRefreshRequest()
+    {
+        return !string.IsNullOrEmpty(SessionState.GetString(
+            PendingRefreshRequestIdSessionStateKey,
+            string.Empty));
+    }
+
+    private static void OnRefreshCompilationStarted(object _)
+    {
+        if (!HasPendingRefreshRequest())
+        {
+            return;
+        }
+        int count = SessionState.GetInt(
+            PendingRefreshCompilationStartedSessionStateKey,
+            0);
+        SessionState.SetInt(PendingRefreshCompilationStartedSessionStateKey, count + 1);
+        SessionState.SetInt(PendingRefreshStableUpdatesSessionStateKey, 0);
+    }
+
+    private static void OnRefreshCompilationFinished(object _)
+    {
+        if (!HasPendingRefreshRequest())
+        {
+            return;
+        }
+        int count = SessionState.GetInt(
+            PendingRefreshCompilationFinishedSessionStateKey,
+            0);
+        SessionState.SetInt(PendingRefreshCompilationFinishedSessionStateKey, count + 1);
+        SessionState.SetInt(PendingRefreshStableUpdatesSessionStateKey, 0);
+    }
+
+    /// <summary>
+    /// コンパイルなしRefreshは安定updateを、スクリプト変更時は新しいDomain generationを確認してから
+    /// PowerShellへ最終応答します。
+    /// </summary>
+    private static void ContinuePendingRefreshRequest()
+    {
+        string requestId = SessionState.GetString(
+            PendingRefreshRequestIdSessionStateKey,
+            string.Empty);
+        if (string.IsNullOrEmpty(requestId))
+        {
+            return;
+        }
+        if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+        {
+            SessionState.SetInt(PendingRefreshStableUpdatesSessionStateKey, 0);
+            return;
+        }
+
+        long startedUtcTicks = ParseSessionLong(
+            PendingRefreshStartedUtcTicksSessionStateKey,
+            DateTime.UtcNow.Ticks);
+        double elapsedSeconds = Math.Max(
+            0d,
+            TimeSpan.FromTicks(DateTime.UtcNow.Ticks - startedUtcTicks).TotalSeconds);
+        int compilationStarted = SessionState.GetInt(
+            PendingRefreshCompilationStartedSessionStateKey,
+            0);
+        int compilationFinished = SessionState.GetInt(
+            PendingRefreshCompilationFinishedSessionStateKey,
+            0);
+        int startGeneration = SessionState.GetInt(
+            PendingRefreshGenerationSessionStateKey,
+            s_DomainReloadGeneration);
+        int assetRefreshCount = SessionState.GetInt(
+            PendingRefreshAssetRefreshCountSessionStateKey,
+            0);
+        bool domainReloaded = s_DomainReloadGeneration > startGeneration;
+        int observedCompilationStarted=Math.Max(compilationStarted,domainReloaded?1:0);
+
+        if (observedCompilationStarted > 1)
+        {
+            CompletePendingRefresh(
+                requestId,
+                false,
+                "A single edit batch started multiple script compilations.",
+                elapsedSeconds,
+                observedCompilationStarted,
+                compilationFinished,
+                startGeneration,
+                assetRefreshCount);
+            return;
+        }
+        if (EditorUtility.scriptCompilationFailed && observedCompilationStarted > 0)
+        {
+            CompletePendingRefresh(
+                requestId,
+                false,
+                "Script compilation failed; inspect the latest error CS diagnostics.",
+                elapsedSeconds,
+                observedCompilationStarted,
+                compilationFinished,
+                startGeneration,
+                assetRefreshCount);
+            return;
+        }
+        if (observedCompilationStarted > 0 && !domainReloaded)
+        {
+            // 成功コンパイルはDomain Reload後にのみ完了扱いにします。
+            return;
+        }
+        if (observedCompilationStarted == 0 && elapsedSeconds < 1.5d)
+        {
+            // Refresh直後の遅延コンパイル検出窓を確保します。
+            return;
+        }
+
+        int stableUpdates = SessionState.GetInt(
+            PendingRefreshStableUpdatesSessionStateKey,
+            0) + 1;
+        SessionState.SetInt(PendingRefreshStableUpdatesSessionStateKey, stableUpdates);
+        if (stableUpdates < 2)
+        {
+            return;
+        }
+
+        string label = SessionState.GetString(
+            PendingRefreshLabelSessionStateKey,
+            "refresh");
+        string summary = observedCompilationStarted == 0
+            ? label + " completed without script changes."
+            : label + " completed after Domain Reload.";
+        CompletePendingRefresh(
+            requestId,
+            true,
+            summary,
+            elapsedSeconds,
+            observedCompilationStarted,
+            Math.Max(compilationFinished, domainReloaded ? 1 : 0),
+            startGeneration,
+            assetRefreshCount);
+    }
+
+    private static void CompletePendingRefresh(
+        string requestId,
+        bool succeeded,
+        string summary,
+        double elapsedSeconds,
+        int compilationStarted,
+        int compilationFinished,
+        int startGeneration,
+        int assetRefreshCount)
+    {
+        string telemetry = string.Format(
+            CultureInfo.InvariantCulture,
+            "{0} assetRefreshes={1}, compilationRequests={2}, tundraCompletions={3}, " +
+            "domainReloadGeneration={4}->{5}, elapsedSeconds={6:F3}",
+            summary,
+            assetRefreshCount,
+            compilationStarted,
+            compilationFinished,
+            startGeneration,
+            s_DomainReloadGeneration,
+            elapsedSeconds);
+        ClearPendingRefreshRequest();
+        WriteResponse(requestId, succeeded, telemetry);
+    }
+
+    private static long ParseSessionLong(string key, long fallback)
+    {
+        return long.TryParse(
+            SessionState.GetString(key, string.Empty),
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
+            out long value)
+            ? value
+            : fallback;
+    }
+
+    private static void ClearPendingRefreshRequest()
+    {
+        SessionState.SetString(PendingRefreshRequestIdSessionStateKey, string.Empty);
+        SessionState.SetString(PendingRefreshLabelSessionStateKey, string.Empty);
+        SessionState.SetString(PendingRefreshStartedUtcTicksSessionStateKey, string.Empty);
+        SessionState.SetInt(PendingRefreshGenerationSessionStateKey, 0);
+        SessionState.SetInt(PendingRefreshCompilationStartedSessionStateKey, 0);
+        SessionState.SetInt(PendingRefreshCompilationFinishedSessionStateKey, 0);
+        SessionState.SetInt(PendingRefreshStableUpdatesSessionStateKey, 0);
+        SessionState.SetInt(PendingRefreshAssetRefreshCountSessionStateKey, 0);
     }
 
     /// <summary>
@@ -4099,6 +4440,19 @@ public static class OmniOpenEditorAutomation
                $"{result.FinalState.CamerasTotal}, materials=" +
                $"{result.FinalState.Materials.AppliedSlots}/" +
                $"{result.FinalState.Materials.ApplicableSlots}";
+    }
+
+    /// <summary>固定カタログ上の検証Sceneへ、主操作Cameraだけを冪等に配線します。</summary>
+    private static string InstallVerificationFlyCameras()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            throw new InvalidOperationException(
+                "Verification Fly Camera installation requires Edit Mode.");
+        }
+
+        Omni.Verification.Editor.OmniVerificationFlyCameraSceneInstaller.InstallAll();
+        return "Installed Verification Fly Cameras for the explicit scene catalog.";
     }
 
     /// <summary>共通カリング診断状態を返します。</summary>
@@ -4814,6 +5168,81 @@ public static class OmniOpenEditorAutomation
             $"warpEnabled={Omni.RadialGlobalRenderSystem.WarpEnabled}";
     }
 
+    /// <summary>Game ViewへEditorフォーカスを与え、OS入力用の画面座標を返します。</summary>
+    private static string FocusVerificationGameView()
+    {
+        Type gameViewType = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
+        if (gameViewType == null)
+        {
+            throw new InvalidOperationException("UnityEditor.GameView type was not found.");
+        }
+
+        EditorWindow gameView = null;
+        UnityEngine.Object[] candidates = Resources.FindObjectsOfTypeAll(gameViewType);
+        foreach (UnityEngine.Object candidate in candidates)
+        {
+            if (candidate is EditorWindow editorWindow)
+            {
+                gameView = editorWindow;
+                break;
+            }
+        }
+
+        if (gameView == null)
+        {
+            throw new InvalidOperationException("An existing Game View was not found.");
+        }
+
+        gameView.Focus();
+        gameView.Repaint();
+        Rect position = gameView.position;
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "focus-verification-game-view: focused={0}, rect=({1:R},{2:R},{3:R},{4:R})",
+            ReferenceEquals(EditorWindow.focusedWindow, gameView),
+            position.x,
+            position.y,
+            position.width,
+            position.height);
+    }
+    /// <summary>
+    /// 実OS入力試験がAPI経由のTransform変更で代替されないよう、Play Mode中の
+    /// フライカメラ姿勢を外部ランナーへ返します。
+    /// </summary>
+    private static string ReportVerificationFlyCameraState()
+    {
+        Omni.Verification.OmniVerificationFlyCamera flyCamera =
+            UnityEngine.Object.FindAnyObjectByType<Omni.Verification.OmniVerificationFlyCamera>(
+                FindObjectsInactive.Exclude);
+        if (flyCamera == null)
+        {
+            return "verification-fly-camera-state: missing";
+        }
+
+        Transform cameraTransform = flyCamera.transform;
+        Omni.Logical.Transform logicalTransform =
+            flyCamera.GetComponent<Omni.Logical.Transform>();
+        string logical = logicalTransform == null
+            ? "none"
+            : logicalTransform.LocalPosition + ";" + logicalTransform.LocalRotation;
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "verification-fly-camera-state: playing={0}, active={1}, " +
+            "position=({2:R},{3:R},{4:R}), rotation=({5:R},{6:R},{7:R},{8:R}), " +
+            "logical={9}, input=(rmb={10},w={11})",
+            EditorApplication.isPlaying,
+            flyCamera.isActiveAndEnabled,
+            cameraTransform.position.x,
+            cameraTransform.position.y,
+            cameraTransform.position.z,
+            cameraTransform.rotation.x,
+            cameraTransform.rotation.y,
+            cameraTransform.rotation.z,
+            cameraTransform.rotation.w,
+            logical,
+            UnityEngine.InputSystem.Mouse.current?.rightButton.isPressed ?? false,
+            UnityEngine.InputSystem.Keyboard.current?.wKey.isPressed ?? false);
+    }
     /// <summary>
     /// Galaxy全面受入の開始・復元境界で使用する、機械可読なEditor状態です。
     /// 通常の <c>editor-state</c> は後方互換の一行診断として残し、受入ランナーは

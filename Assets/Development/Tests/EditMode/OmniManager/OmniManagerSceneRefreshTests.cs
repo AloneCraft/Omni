@@ -1,4 +1,5 @@
 using System.Collections;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -38,6 +39,8 @@ namespace Omni.Editor.Manager.Tests
         [UnityTearDown]
         public IEnumerator TearDown()
         {
+            OmniGuidManifest.SetPersistenceFailureForTests(null);
+            OmniGuidManifest.SetManifestPathsForTests(null,null);
             if(m_Window!=null)
             {
                 Object.DestroyImmediate(m_Window);
@@ -145,6 +148,40 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(standard.Succeeded,Is.True,standard.Reason);
             Assert.That(standard.FinalState.IsFullyUnity,Is.True);
             Assert.That(standard.FinalState.Materials.DiagnosticSlots,Is.Zero);
+        }
+
+        [Test]
+        public void TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState()
+        {
+            const string canonicalPath =
+                "Temp/OmniTests/GuidManifestSwitch/ProjectSettings/Omni/Generated.manifest.json";
+            const string legacyPath = "Assets/Radial/Generated.manifest.json";
+            string canonicalFullPath=Path.GetFullPath(canonicalPath);
+            if(File.Exists(canonicalFullPath))
+            {
+                File.Delete(canonicalFullPath);
+            }
+
+            OmniGuidManifest.SetManifestPathsForTests(canonicalPath,legacyPath);
+            OmniGuidManifest.SetPersistenceFailureForTests(_=>
+                new IOException("Win32 IO returned 1224."));
+            EditorSceneManager.OpenScene(TerrainBasemapScene,OpenSceneMode.Single);
+
+            RadialRenderingSwitch.RadialRenderingSwitchResult radial=
+                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
+            Assert.That(radial.Succeeded,Is.True,radial.Reason);
+            Assert.That(radial.FinalState.IsFullyRadial,Is.True);
+            Assert.That(radial.ManifestPersistenceDeferred,Is.True);
+
+            RadialRenderingSwitch.RadialRenderingSwitchResult standard=
+                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Standard);
+
+            Assert.That(standard.Succeeded,Is.True,standard.Reason);
+            Assert.That(standard.FinalState.IsFullyUnity,Is.True);
+            Assert.That(standard.FinalState.Materials.DiagnosticSlots,Is.Zero);
+            Assert.That(standard.ManifestPersistenceDeferred,Is.True);
+            Assert.That(standard.ManifestPersistenceReason,Does.Contain("1224"));
+            Assert.That(File.Exists(canonicalFullPath),Is.False);
         }
 
         [Test]

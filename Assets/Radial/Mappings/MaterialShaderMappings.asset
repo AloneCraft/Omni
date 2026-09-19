@@ -15,3 +15,5 @@ MonoBehaviour:
   m_TransactionInProgress: 0
   m_TransactionId: 
   m_Entries: []
+  m_BuiltInReplacements: []
+  m_DiagnosticReplacements: []

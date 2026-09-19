@@ -34,12 +34,14 @@ namespace Omni.Editor.Manager.Tests
             OmniShaderCatalogResolver.SetCatalogForTests(this.m_Catalog);
             this.m_Store=ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
             OmniMaterialShaderSwitchService.SetStoreForTests(this.m_Store);
+            OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
         }
 
         [TearDown]
         public void TearDown()
         {
             OmniShaderCatalogResolver.ResetForTests();
+            OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
             OmniMaterialShaderSwitchService.SetStoreForTests(null);
             Object.DestroyImmediate(this.m_Catalog);
             Object.DestroyImmediate(this.m_Store);
@@ -192,6 +194,50 @@ namespace Omni.Editor.Manager.Tests
                     OmniMaterialShaderSwitchService.RevertAll(false);
                 Object.DestroyImmediate(first);
                 Object.DestroyImmediate(second);
+            }
+        }
+
+        [Test]
+        public void ProjectScopeDiagnostic_ReplacesSerializedAssetReferenceAndRestoresOriginal()
+        {
+            Shader unsupported=Shader.Find("Legacy Shaders/Diffuse");
+            Assert.That(unsupported,Is.Not.Null);
+            Material original=CreateMaterial("ProjectUnsupported",unsupported);
+            string holderPath=TestRoot+"/ProjectReferenceHolder.asset";
+            var holder=ScriptableObject.CreateInstance<OmniMaterialReferenceHolderForTests>();
+            holder.Material=original;
+            AssetDatabase.CreateAsset(holder,holderPath);
+            AssetDatabase.SaveAssets();
+            OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(true);
+            try
+            {
+                OmniMaterialShaderSwitchService.Plan plan=
+                    OmniMaterialShaderSwitchService.PrepareProjectAssets(new[]{original});
+                Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.HardIssues));
+                Assert.That(plan.DiagnosticItems,Has.Count.EqualTo(1));
+
+                OmniMaterialShaderSwitchService.Result applied=
+                    OmniMaterialShaderSwitchService.Apply(plan);
+                Assert.That(applied.Succeeded,Is.True,applied.Reason);
+                holder=AssetDatabase.LoadAssetAtPath<OmniMaterialReferenceHolderForTests>(holderPath);
+                Assert.That(holder.Material,Is.Not.SameAs(original));
+                Assert.That(holder.Material.shader.name,
+                    Is.EqualTo(OmniMaterialShaderSwitchService.DiagnosticShaderName));
+
+                OmniMaterialShaderSwitchService.Result restored=
+                    OmniMaterialShaderSwitchService.RevertProjectAssets(
+                        new[]{original},dryRun:false);
+                Assert.That(restored.Succeeded,Is.True,restored.Reason);
+                holder=AssetDatabase.LoadAssetAtPath<OmniMaterialReferenceHolderForTests>(holderPath);
+                Assert.That(holder.Material,Is.SameAs(original));
+                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+            }
+            finally
+            {
+                if(this.m_Store.DiagnosticReplacements.Count>0)
+                    OmniMaterialShaderSwitchService.RevertProjectAssets(
+                        new[]{original},dryRun:false);
+                OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
             }
         }
 
@@ -382,6 +428,49 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(diffuseEntry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.BuiltInStandard));
             Assert.That(guiEntry.RadialState,Is.EqualTo(RadialVersionState.Unsupported));
             Assert.That(diffuseEntry.RadialState,Is.EqualTo(RadialVersionState.Unsupported));
+        }
+
+        [Test]
+        public void MaterialScanner_ExcludesProvenFullscreenGraph()
+        {
+            const string graphPath=
+                "Assets/Scenes/Terminal/Shaders/FullscreenTransition_Graph.shadergraph";
+            Shader fullscreen=AssetDatabase.LoadAssetAtPath<Shader>(graphPath);
+            Assert.That(fullscreen,Is.Not.Null,graphPath);
+            Material material=CreateMaterial("FullscreenOnly",fullscreen);
+
+            MaterialEntry entry=OmniMaterialScanner.Scan(TestRoot)
+                .Find(candidate=>candidate.SourceMaterial==material);
+
+            Assert.That(entry,Is.Not.Null);
+            Assert.That(entry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.Excluded));
+            Assert.That(entry.ExclusionDetail,Does.Contain("Fullscreen"));
+            Assert.That(entry.GenerationOrigin,Is.EqualTo("変換不要・対象外"));
+        }
+
+        [Test]
+        public void MaterialScanner_DoesNotExcludeWorldSpace2DOrUiShaders()
+        {
+            Shader sprite=Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+            Shader gui=Shader.Find("GUI/Text Shader");
+            Assert.That(sprite,Is.Not.Null);
+            Assert.That(gui,Is.Not.Null);
+            Material spriteMaterial=CreateMaterial("WorldSpaceSprite",sprite);
+            Material uiMaterial=CreateMaterial("WorldSpaceUiText",gui);
+
+            List<MaterialEntry> entries=OmniMaterialScanner.Scan(TestRoot);
+            MaterialEntry spriteEntry=entries.Find(
+                candidate=>candidate.SourceMaterial==spriteMaterial);
+            MaterialEntry uiEntry=entries.Find(
+                candidate=>candidate.SourceMaterial==uiMaterial);
+
+            Assert.That(spriteEntry,Is.Not.Null);
+            Assert.That(uiEntry,Is.Not.Null);
+            Assert.That(spriteEntry.IsExcluded,Is.False,
+                "2D Material can be rendered in 3D space and must preserve radial depth ordering.");
+            Assert.That(uiEntry.IsExcluded,Is.False,
+                "UI/Text Material can be rendered in world space and must remain a conversion target.");
+            Assert.That(uiEntry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.BuiltInStandard));
         }
 
         [Test]

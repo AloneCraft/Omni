@@ -124,6 +124,259 @@ namespace Omni.Logical
         }
 
         [Test]
+        public void HierarchyDoubleClick_CommandAndFallbackInvokeFocusExactlyOnce()
+        {
+            var target = new global::UnityEngine.GameObject("Hierarchy double-click target");
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            try
+            {
+                int focusCount = 0;
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(target, sceneView);
+
+                Assert.That(
+                    SceneViewViewportController.TryHandleHierarchyFrameSelectedForTesting(
+                        sceneView,
+                        target,
+                        _ =>
+                        {
+                            focusCount++;
+                            return true;
+                        }),
+                    Is.True,
+                    "Hierarchy double-click由来のFrameSelectedは保留トークンが所有します。");
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target,
+                        sceneView,
+                        _ =>
+                        {
+                            focusCount++;
+                            return true;
+                        }),
+                    Is.False,
+                    "コマンド処理済みなら遅延側は再度フレーミングしません。");
+                Assert.That(focusCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                global::UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void HierarchyDoubleClick_MissingCommandInvokesFallbackExactlyOnce()
+        {
+            var target = new global::UnityEngine.GameObject("Hierarchy fallback target");
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            try
+            {
+                int focusCount = 0;
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(target, sceneView);
+
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target,
+                        sceneView,
+                        _ =>
+                        {
+                            focusCount++;
+                            return true;
+                        }),
+                    Is.True);
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target,
+                        sceneView,
+                        _ =>
+                        {
+                            focusCount++;
+                            return true;
+                        }),
+                    Is.False);
+                Assert.That(focusCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                global::UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void HierarchyDoubleClick_CommandBlockedByInputGuardFallsBackExactlyOnce()
+        {
+            var target = new global::UnityEngine.GameObject("Hierarchy guarded target");
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            try
+            {
+                int focusCount = 0;
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(target, sceneView);
+
+                Assert.That(
+                    SceneViewViewportController.TryHandleHierarchyFrameSelectedForTesting(
+                        sceneView,
+                        target,
+                        invocationAccepted: false,
+                        _ =>
+                        {
+                            focusCount++;
+                            return true;
+                        }),
+                    Is.True);
+                Assert.That(focusCount, Is.EqualTo(0));
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target,
+                        sceneView,
+                        _ =>
+                        {
+                            focusCount++;
+                            return true;
+                        }),
+                    Is.True);
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target, sceneView, _ => { focusCount++; return true; }),
+                    Is.False);
+                Assert.That(focusCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                global::UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void HierarchyDoubleClick_CommandOnDifferentSceneViewIsDiscardedWithoutFocus()
+        {
+            var target = new global::UnityEngine.GameObject("Hierarchy switched view target");
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            var otherSceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            try
+            {
+                int focusCount = 0;
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(target, sceneView);
+
+                Assert.That(
+                    SceneViewViewportController.TryHandleHierarchyFrameSelectedForTesting(
+                        otherSceneView,
+                        target,
+                        _ =>
+                        {
+                            focusCount++;
+                            return true;
+                        }),
+                    Is.True,
+                    "別Scene Viewへ漏れた同一コマンドは通常Fとして再解釈せず消費します。");
+                Assert.That(focusCount, Is.EqualTo(0));
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target, sceneView, _ => { focusCount++; return true; }),
+                    Is.False);
+            }
+            finally
+            {
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                global::UnityEngine.Object.DestroyImmediate(otherSceneView);
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                global::UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void HierarchyDoubleClick_InvalidatedContextDiscardsFallback()
+        {
+            var target = new global::UnityEngine.GameObject("Hierarchy invalidation target");
+            var other = new global::UnityEngine.GameObject("Hierarchy other selection");
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            var otherSceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            try
+            {
+                int focusCount = 0;
+
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(target, sceneView);
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        other, sceneView, _ => { focusCount++; return true; }),
+                    Is.False,
+                    "選択が変わったジェスチャーは破棄します。");
+
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(target, sceneView);
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target, otherSceneView, _ => { focusCount++; return true; }),
+                    Is.False,
+                    "別Scene Viewへ切り替わったジェスチャーは破棄します。");
+
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(target, sceneView);
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target, sceneView, _ => { focusCount++; return true; }),
+                    Is.False,
+                    "Reload/Disposeで破棄されたジェスチャーは復活させません。");
+
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(target, sceneView);
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target, sceneView, _ => { focusCount++; return true; }),
+                    Is.False,
+                    "閉じられたScene Viewへ誤適用しません。");
+
+                Assert.That(focusCount, Is.EqualTo(0));
+            }
+            finally
+            {
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                if (sceneView != null)
+                {
+                    global::UnityEngine.Object.DestroyImmediate(sceneView);
+                }
+                global::UnityEngine.Object.DestroyImmediate(otherSceneView);
+                global::UnityEngine.Object.DestroyImmediate(other);
+                global::UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void HierarchyDoubleClick_GateRequiresLeftMouseDownInsideTargetRow()
+        {
+            var row = new global::UnityEngine.Rect(10.0f, 20.0f, 200.0f, 18.0f);
+            var inside = new global::UnityEngine.Vector2(40.0f, 25.0f);
+
+            Assert.That(
+                SceneViewViewportController.ShouldRecordHierarchyDoubleClickForTesting(
+                    global::UnityEngine.EventType.MouseDown, 0, 2, row, inside),
+                Is.True);
+            Assert.That(
+                SceneViewViewportController.ShouldRecordHierarchyDoubleClickForTesting(
+                    global::UnityEngine.EventType.MouseUp, 0, 2, row, inside),
+                Is.False);
+            Assert.That(
+                SceneViewViewportController.ShouldRecordHierarchyDoubleClickForTesting(
+                    global::UnityEngine.EventType.MouseDown, 1, 2, row, inside),
+                Is.False);
+            Assert.That(
+                SceneViewViewportController.ShouldRecordHierarchyDoubleClickForTesting(
+                    global::UnityEngine.EventType.MouseDown, 0, 1, row, inside),
+                Is.False);
+            Assert.That(
+                SceneViewViewportController.ShouldRecordHierarchyDoubleClickForTesting(
+                    global::UnityEngine.EventType.MouseDown,
+                    0,
+                    2,
+                    row,
+                    new global::UnityEngine.Vector2(400.0f, 25.0f)),
+                Is.False);
+        }
+
+        [Test]
         public void IsPositionRepresentable()
         {
             global::UnityEditor.SceneView sceneView =

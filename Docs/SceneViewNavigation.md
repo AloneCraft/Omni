@@ -24,6 +24,14 @@
 | RMB + WASD/QE | 回転gesture中のLogical並進を、gesture開始時の回転基準へ合成します。並進済みのeyeを開始値へ書き戻しません。RMBを移動キーより先に離した場合は、Unityが最後のShortcut終了を処理するまで対象Scene Viewの飛行コンテキストを保持します。 |
 | Navigation Anchor | 選択対象、pointer hit、pivotから解決したアンカーをgestureごとに保持します。解決不能を空クリックと同一視しません。 |
 
+## フォーカス対象とBounds
+
+- Hierarchyの1回の物理ダブルクリックは、Unityの`FrameSelected`コマンド経路または選択確定後の遅延フォールバックのどちらか一方で、フレーミングを正確に1回だけ適用します。遅延時に選択対象または最後に操作したScene Viewが変わった場合、Scene Viewが破棄された場合、Scene／Domain Reloadが発生した場合は、その保留操作を破棄します。
+- 親オブジェクトを選択した場合は、解決可能な子Rendererすべてのauthoring local BoundsをLogical空間で包み、そのBounds中心を`FocusPivot`、対角線を全直径として扱います。親Transform原点や最初の子だけを中心にしません。
+- MeshRendererとTMPはMesh側のローカルBoundsを正本とします。MeshFilterを持たないLegacy `TextMesh`などは、`RadialRendererBoundsRegistry`が保持する適用前のsource `localBounds`を使用します。
+- Cameraごとの保守的な`renderer.bounds`およびRadial描画中に適用された一時`localBounds`は、編集ナビゲーションの距離計算へ使用しません。非有限Bounds、負のextents、解決不能なRenderPoseを持つ子は除外し、残りの有効な子でenvelopeを構築します。
+- 子メッシュ単体を選択した場合はその子だけをフレーミングします。いずれの経路でも選択対象とScene View回転を変更せず、余白と近距離／全体表示の切替は共通の`FrameSelection`契約へ委譲します。
+
 
 
 ## Pickingと選択

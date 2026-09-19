@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Omni.Verification.Editor
+{
+    /// <summary>
+    /// Cameraを持つ既存Verification Sceneへ、主操作Cameraだけを明示的に配線します。
+    /// 比較CameraやCameraを持たないShader Moduleを推測で変更しません。
+    /// </summary>
+    public static class OmniVerificationFlyCameraSceneInstaller
+    {
+        internal readonly struct SceneCameraTarget
+        {
+            internal SceneCameraTarget(string scenePath, string cameraName)
+            {
+                ScenePath = scenePath;
+                CameraName = cameraName;
+            }
+
+            internal string ScenePath { get; }
+            internal string CameraName { get; }
+        }
+
+        private static readonly SceneCameraTarget[] s_Targets =
+        {
+            new("Assets/Omni/Verification/Hub.unity", "Regression Camera"),
+            new("Assets/Omni/Verification/Functions/Depth/D02_EyePlaneStraddling.unity", "Reference Camera"),
+            new("Assets/Omni/Verification/Functions/Depth/D03_DepthPrimingPasses.unity", "Reference Camera"),
+            new("Assets/Omni/Verification/Functions/Depth/D04_HugeFloorLimit.unity", "Reference Camera"),
+            new("Assets/Omni/Verification/Functions/Diagnostics/Omni_EditorSceneView.unity", "Regression Camera"),
+            new("Assets/Omni/Verification/Functions/Diagnostics/Omni_Performance.unity", "Regression Camera"),
+            new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_EcsVfxHistory.unity", "Regression Camera"),
+            new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_RenderBuffers.unity", "Regression Camera"),
+            new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_ScaleProjection.unity", "Regression Camera"),
+            new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_VfxDecal.unity", "Regression Camera"),
+            new("Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity", "Main Camera"),
+            new("Assets/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison.unity", "Standard Main Camera"),
+            new("Assets/Omni/Verification/Functions/Shaders/StandardUrpShaders.unity", "Main Camera"),
+        };
+
+        internal static IReadOnlyList<SceneCameraTarget> Targets => s_Targets;
+
+        [MenuItem("Tools/Omni Development/Install Verification Fly Cameras")]
+        public static void InstallMenu()
+        {
+            InstallAll();
+        }
+
+        /// <summary>
+        /// 全対象Sceneを一括で更新します。dirtyな対象が一つでもあれば、部分変更を残さず中止します。
+        /// </summary>
+        public static void InstallAll()
+        {
+            ValidateTargetScenes();
+            string[] dirtyLoaded = s_Targets
+                .Select(target => SceneManager.GetSceneByPath(target.ScenePath))
+                .Where(scene => scene.IsValid() && scene.isLoaded && scene.isDirty)
+                .Select(scene => scene.path)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            if (dirtyLoaded.Length != 0)
+            {
+                throw new InvalidOperationException(
+                    "Verification Fly Camera installation stopped because target scenes are dirty: " +
+                    string.Join(", ", dirtyLoaded));
+            }
+
+            // Resolve every explicit target before saving any scene. A renamed or
+            // duplicated camera must not leave a prior scene partially updated.
+            ValidateTargetCameras();
+
+            foreach (SceneCameraTarget target in s_Targets)
+            {
+                Scene scene = SceneManager.GetSceneByPath(target.ScenePath);
+                bool openedForInstallation = !scene.IsValid() || !scene.isLoaded;
+                if (openedForInstallation)
+                {
+                    scene = EditorSceneManager.OpenScene(target.ScenePath, OpenSceneMode.Additive);
+                }
+
+                try
+                {
+                    Camera camera = FindNamedCamera(scene, target.CameraName);
+                    OmniVerificationFlyCamera.GetOrAdd(camera);
+                    if (!EditorSceneManager.SaveScene(scene))
+                    {
+                        throw new InvalidOperationException(
+                            "Could not save verification scene: " + target.ScenePath);
+                    }
+                }
+                finally
+                {
+                    if (openedForInstallation)
+                    {
+                        EditorSceneManager.CloseScene(scene, true);
+                    }
+                }
+            }
+        }
+
+        /// <summary>再生成された単一Sceneへ、未配線の場合だけフライカメラを保存します。</summary>
+        internal static bool InstallTarget(string scenePath, string cameraName)
+        {
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath) == null)
+            {
+                throw new InvalidOperationException(
+                    "Verification Fly Camera target scene is missing: " + scenePath);
+            }
+
+            Scene scene = SceneManager.GetSceneByPath(scenePath);
+            if (scene.IsValid() && scene.isLoaded && scene.isDirty)
+            {
+                throw new InvalidOperationException(
+                    "Verification Fly Camera target scene is dirty: " + scenePath);
+            }
+
+            bool openedForInstallation = !scene.IsValid() || !scene.isLoaded;
+            if (openedForInstallation)
+            {
+                scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+            }
+
+            try
+            {
+                Camera camera = FindNamedCamera(scene, cameraName);
+                if (camera.TryGetComponent(out OmniVerificationFlyCamera _))
+                {
+                    return false;
+                }
+
+                camera.gameObject.AddComponent<OmniVerificationFlyCamera>();
+                if (!EditorSceneManager.SaveScene(scene))
+                {
+                    throw new InvalidOperationException(
+                        "Could not save verification scene: " + scenePath);
+                }
+
+                return true;
+            }
+            finally
+            {
+                if (openedForInstallation)
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+        }
+
+        /// <summary>生成器から呼び、既存のInspector設定を上書きせず主操作Cameraを確保します。</summary>
+        public static OmniVerificationFlyCamera EnsureInstalled(Camera camera)
+        {
+            return OmniVerificationFlyCamera.GetOrAdd(camera);
+        }
+
+        internal static Camera FindNamedCamera(Scene scene, string cameraName)
+        {
+            Camera[] matches = scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Camera>(true))
+                .Where(camera => string.Equals(camera.name, cameraName, StringComparison.Ordinal))
+                .ToArray();
+            if (matches.Length != 1)
+            {
+                throw new InvalidOperationException(
+                    $"Verification Fly Camera target '{cameraName}' in '{scene.path}' resolved to {matches.Length} cameras.");
+            }
+
+            return matches[0];
+        }
+
+        private static void ValidateTargetScenes()
+        {
+            foreach (SceneCameraTarget target in s_Targets)
+            {
+                if (AssetDatabase.LoadAssetAtPath<SceneAsset>(target.ScenePath) == null)
+                {
+                    throw new InvalidOperationException(
+                        "Verification Fly Camera target scene is missing: " + target.ScenePath);
+                }
+            }
+        }
+        private static void ValidateTargetCameras()
+        {
+            foreach (SceneCameraTarget target in s_Targets)
+            {
+                Scene scene = SceneManager.GetSceneByPath(target.ScenePath);
+                bool openedForValidation = !scene.IsValid() || !scene.isLoaded;
+                if (openedForValidation)
+                {
+                    scene = EditorSceneManager.OpenScene(target.ScenePath, OpenSceneMode.Additive);
+                }
+
+                try
+                {
+                    FindNamedCamera(scene, target.CameraName);
+                }
+                finally
+                {
+                    if (openedForValidation)
+                    {
+                        EditorSceneManager.CloseScene(scene, true);
+                    }
+                }
+            }
+        }
+    }
+}

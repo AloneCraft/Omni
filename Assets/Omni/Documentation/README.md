@@ -47,7 +47,7 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
 
 Omniが独自Shader／Graphを変換すると、プロジェクト固有の成果物を`Assets/Radial/User`へ、変換が必要な独自includeを`Assets/Radial/Hlsl`へ保存します。Bake、BRG、復元台帳など既存の管理資産は用途別に`Assets/Radial`配下へ保存します。これらは購入したパッケージ本体と分離されているため、パッケージを更新しても利用者の生成物を上書きしません。MaterialのShader切替を戻すための台帳は`Assets/Radial/Mappings`へ保存します。
 
-`Assets/Radial/Generated.manifest.json`は生成物のGUIDを記録します。Sceneが生成Materialなどを参照しているプロジェクトでは、このマニフェストをバージョン管理へ含めてください。生成フォルダを消した場合も、マニフェストが残っていれば再生成時に同じGUIDを復元できます。
+`ProjectSettings/Omni/Generated.manifest.json`は生成物のGUIDと元Assetの逆引きを記録する、Unity Assetではないプロジェクト設定データです。Sceneが生成Materialなどを参照しているプロジェクトでは、このマニフェストをバージョン管理とバックアップへ含めてください。生成フォルダを消した場合も、マニフェストが残っていれば再生成時に同じGUIDを復元できます。旧`Assets/Radial/Generated.manifest.json`は初回移行の読取元として残りますが、Omniは以後この旧ファイルを書き換えたり自動削除したりしません。
 
 ## ライセンスと出典
 

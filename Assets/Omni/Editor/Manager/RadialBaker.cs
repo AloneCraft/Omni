@@ -1119,7 +1119,15 @@ namespace Omni.Editor.Manager
             Omni.Rendering.Radial.BakeData created = ScriptableObject.CreateInstance<Omni.Rendering.Radial.BakeData>();
             AssetDatabase.CreateAsset(created, path);
             Omni.Converter.OmniGuidManifest.RecordGuid(path, created);
-            Omni.Converter.OmniGuidManifest.SaveIfDirty();
+            Omni.Converter.OmniGuidManifest.SaveResult saveResult =
+                Omni.Converter.OmniGuidManifest.SaveIfDirty(
+                    Omni.Converter.OmniGuidManifest.SaveIntent.BestEffortMetadata);
+            if (saveResult.IsDeferred)
+            {
+                Debug.LogWarning(
+                    "[OmniGuidManifest] Bake GUID metadata persistence is deferred: " +
+                    saveResult.Reason);
+            }
             return created;
         }
 

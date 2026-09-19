@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using Omni.Localization;
 using Omni.Editor.Overlay;
@@ -26,6 +27,9 @@ namespace Omni.Editor.Manager
 
         /// <summary>遅延実行へ回した切替が未完了かどうかです（<see cref="RequestSwitch"/> 参照）。</summary>
         private bool m_SwitchPending;
+
+        [NonSerialized]
+        private string m_ManifestPersistenceWarning;
 
         /// <summary>Scene 構成が安定するまでの待機状態です。</summary>
         [NonSerialized]
@@ -72,6 +76,11 @@ namespace Omni.Editor.Manager
                 Repaint);
             SubscribeRadialStateEvents();
             RefreshRadialSwitchState(reuseMaterialsSnapshot: true);
+            if (OmniGuidManifest.HasPendingChanges)
+            {
+                m_ManifestPersistenceWarning = OmniL10n.Tr(
+                    "GUID manifestの保存は保留中です。再試行できます。");
+            }
         }
 
         private void OnDisable()
@@ -128,57 +137,110 @@ namespace Omni.Editor.Manager
         {
             RadialRenderingSwitch.State state =
                 m_RadialSwitchStateCache?.State ?? default;
+            MaterialsTab materials=MaterialsTabForTesting;
+            MaterialRenderingComposition composition=
+                materials?.RenderingCompositionSnapshot??default;
+            MaterialScanScope scope=materials?.ScanScope??MaterialScanScope.LoadedScenes;
 
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                GUILayout.Space(4f);
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Material Rendering Switch"),EditorStyles.boldLabel);
 
-                using (new EditorGUI.DisabledScope(
-                    Application.isPlaying || EditorApplication.isCompiling || EditorApplication.isUpdating))
+                using(new EditorGUILayout.HorizontalScope())
                 {
-                    string standardLabel = OmniL10n.Tr("Standard Rendering");
-                    bool newUnity = GUILayout.Toggle(
-                        state.IsFullyUnity, standardLabel, EditorStyles.radioButton,
-                        GUILayout.Width(RadioButtonWidth(standardLabel)));
-                    if (newUnity && !state.IsFullyUnity)
-                    {
-                        RequestSwitch(RadialRenderingSwitch.RenderingMode.Standard);
-                    }
-
-                    string radialLabel = OmniL10n.Tr("Logarithmic Rendering");
-                    bool newRadial = GUILayout.Toggle(
-                        state.IsFullyRadial, radialLabel, EditorStyles.radioButton,
-                        GUILayout.Width(RadioButtonWidth(radialLabel)));
-                    if (newRadial && !state.IsFullyRadial)
-                    {
-                        RequestSwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
-                    }
+                    EditorGUILayout.LabelField(
+                        OmniL10n.Tr("Target scope:"),GUILayout.Width(92f));
+                    string sceneLabel=OmniL10n.Tr("Loaded Scenes");
+                    bool sceneSelected=GUILayout.Toggle(
+                        scope==MaterialScanScope.LoadedScenes,
+                        sceneLabel,EditorStyles.radioButton,
+                        GUILayout.Width(RadioButtonWidth(sceneLabel)));
+                    string projectLabel=OmniL10n.Tr("Project-wide (writable Assets)");
+                    bool projectSelected=GUILayout.Toggle(
+                        scope==MaterialScanScope.ProjectAssets,
+                        projectLabel,EditorStyles.radioButton,
+                        GUILayout.Width(RadioButtonWidth(projectLabel)));
+                    if(sceneSelected&&scope!=MaterialScanScope.LoadedScenes)
+                        materials?.SetScanScope(MaterialScanScope.LoadedScenes);
+                    else if(projectSelected&&scope!=MaterialScanScope.ProjectAssets)
+                        materials?.SetScanScope(MaterialScanScope.ProjectAssets);
+                    GUILayout.FlexibleSpace();
                 }
 
-                GUILayout.Space(8f);
-                string actualMode=m_SwitchPending
-                    ?OmniL10n.Tr("Processing...")
-                    :state.IsFullyRadial
-                        ?OmniL10n.Tr("Logarithmic")
-                        :state.IsFullyUnity
-                            ?OmniL10n.Tr("Standard")
-                            :OmniL10n.Tr("Mixed");
+                using(new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.LabelField(
+                        OmniL10n.Tr("Rendering mode:"),GUILayout.Width(92f));
+                    bool disabled=Application.isPlaying||EditorApplication.isCompiling||
+                        EditorApplication.isUpdating||m_SwitchPending||
+                        materials==null||materials.ScopeRefreshPending;
+                    using (new EditorGUI.DisabledScope(disabled))
+                    {
+                        string standardLabel = OmniL10n.Tr("Standard Rendering");
+                        bool newUnity = GUILayout.Toggle(
+                            composition.IsFullyStandard, standardLabel, EditorStyles.radioButton,
+                            GUILayout.Width(RadioButtonWidth(standardLabel)));
+                        if (newUnity && !composition.IsFullyStandard)
+                            RequestSwitch(RadialRenderingSwitch.RenderingMode.Standard,scope);
+
+                        string radialLabel = OmniL10n.Tr("Logarithmic Rendering");
+                        bool newRadial = GUILayout.Toggle(
+                            composition.IsFullyRadial, radialLabel, EditorStyles.radioButton,
+                            GUILayout.Width(RadioButtonWidth(radialLabel)));
+                        if (newRadial && !composition.IsFullyRadial)
+                            RequestSwitch(RadialRenderingSwitch.RenderingMode.Logarithmic,scope);
+                    }
+                    GUILayout.Space(8f);
+                    string actualMode=m_SwitchPending
+                        ?OmniL10n.Tr("Processing...")
+                        :materials!=null&&materials.ScopeRefreshPending
+                            ?OmniL10n.Tr("Scanning...")
+                            :composition.IsFullyRadial
+                                ?OmniL10n.Tr("Logarithmic")
+                                :composition.IsFullyStandard
+                                    ?OmniL10n.Tr("Standard")
+                                    :OmniL10n.Tr("Mixed / Error");
+                    EditorGUILayout.LabelField(
+                        OmniL10n.Tr("Current: {0}",actualMode),EditorStyles.miniLabel,
+                        GUILayout.Width(150f));
+                    GUILayout.FlexibleSpace();
+                }
+
                 EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Current: {0}",actualMode),EditorStyles.miniLabel,
-                    GUILayout.Width(130f));
+                    OmniL10n.Tr(
+                        "State: Standard {0} / Logarithmic {1} / Diagnostic {2} / Unresolved {3} / Excluded {4}",
+                        composition.StandardMaterials,composition.RadialMaterials,
+                        composition.DiagnosticMaterials,composition.UnresolvedMaterials,
+                        composition.ExcludedMaterials),
+                    EditorStyles.miniLabel);
                 EditorGUILayout.LabelField(DescribeLoadedSceneTarget(),EditorStyles.miniLabel);
-                EditorGUILayout.LabelField(DescribeState(in state), EditorStyles.miniLabel);
+                EditorGUILayout.LabelField(DescribeState(in state),EditorStyles.miniLabel);
+            }
 
-                DrawPlayModeNotice();
-                RadialRenderingSwitch.State warningState =
-                    m_RadialSwitchStateCache != null &&
-                    m_RadialSwitchStateCache.HasUnreliableWarning
-                        ? m_RadialSwitchStateCache.UnreliableState
-                        : state;
-                DrawUnresolvedWarning(in warningState);
-                DrawVfxBackendWarning(in state);
+            DrawPlayModeNotice();
+            RadialRenderingSwitch.State warningState =
+                m_RadialSwitchStateCache != null &&
+                m_RadialSwitchStateCache.HasUnreliableWarning
+                    ? m_RadialSwitchStateCache.UnreliableState
+                    : state;
+            DrawUnresolvedWarning(in warningState);
+            DrawVfxBackendWarning(in state);
 
-                GUILayout.FlexibleSpace();
+            if (!string.IsNullOrEmpty(m_ManifestPersistenceWarning))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.HelpBox(
+                        m_ManifestPersistenceWarning,
+                        MessageType.Warning);
+                    if (GUILayout.Button(
+                            OmniL10n.Tr("manifest保存を再試行"),
+                            GUILayout.Width(160f)))
+                    {
+                        RetryManifestPersistence();
+                    }
+                }
             }
         }
 
@@ -335,9 +397,17 @@ namespace Omni.Editor.Manager
         /// マテリアル生成が多重に走ると、片方の Undo グループがもう片方を巻き込むためです。
         /// </para>
         /// </remarks>
-        private void RequestSwitch(RadialRenderingSwitch.RenderingMode mode)
+        private void RequestSwitch(
+            RadialRenderingSwitch.RenderingMode mode,MaterialScanScope scope)
         {
             if (m_SwitchPending)
+            {
+                return;
+            }
+
+            if(scope==MaterialScanScope.ProjectAssets&&
+                mode==RadialRenderingSwitch.RenderingMode.Logarithmic&&
+                !ConfirmProjectRadialSwitch())
             {
                 return;
             }
@@ -353,21 +423,34 @@ namespace Omni.Editor.Manager
 
                 try
                 {
-                    if (mode == RadialRenderingSwitch.RenderingMode.Standard)
+                    RadialRenderingSwitch.RadialRenderingSwitchResult? result =
+                        mode == RadialRenderingSwitch.RenderingMode.Standard
+                            ? SwitchToUnityIfReliable(scope)
+                            : SwitchToRadialIfReliable(scope);
+                    if (result.HasValue)
                     {
-                        SwitchToUnityIfReliable();
+                        UpdateManifestPersistenceWarning(result.Value);
                     }
-                    else
-                    {
-                        SwitchToRadialIfReliable();
-                    }
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogError("[OmniManager] Rendering switch UI failure: " + exception);
                 }
                 finally
                 {
                     m_SwitchPending = false;
-                }
+                    try
+                    {
+                        RefreshAllTabs();
+                    }
+                    catch (Exception refreshException)
+                    {
+                        Debug.LogError(
+                            "[OmniManager] Post-switch refresh failed: " + refreshException);
+                    }
 
-                Repaint();
+                    Repaint();
+                }
             });
         }
 
@@ -375,6 +458,13 @@ namespace Omni.Editor.Manager
         {
             if(m_Tabs!=null&&m_Tabs.Length>0&&m_Tabs[0] is MaterialsTab materials)
             {
+                if(materials.ScanScope==MaterialScanScope.ProjectAssets)
+                {
+                    return OmniL10n.Tr(
+                        "Target: {0} writable Material(s) under Assets / Excluded: {1}",
+                        materials.MaterialEntriesForTesting.Count,
+                        materials.ProjectExclusions.Count);
+                }
                 return OmniL10n.Tr("Target: {0} loaded Scene(s) [{1}]",
                     materials.TargetSceneCountSnapshot,materials.TargetScenesSnapshot);
             }
@@ -382,30 +472,115 @@ namespace Omni.Editor.Manager
             return OmniL10n.Tr("Target: {0} loaded Scene(s) [{1}]",0,OmniL10n.Tr("None"));
         }
 
-        private void SwitchToUnityIfReliable()
+        private RadialRenderingSwitch.RadialRenderingSwitchResult? SwitchToUnityIfReliable(
+            MaterialScanScope scope)
         {
-            if (m_RadialSwitchStateCache == null ||
-                !m_RadialSwitchStateCache.TryRefreshImmediately(out RadialRenderingSwitch.State state) ||
-                state.IsFullyUnity)
+            MaterialsTab materials=MaterialsTabForTesting;
+            if(materials==null||materials.ScopeRefreshPending||
+                materials.RenderingCompositionSnapshot.IsFullyStandard)
             {
-                return;
+                return null;
+            }
+            if(scope==MaterialScanScope.ProjectAssets)
+            {
+                return RadialRenderingSwitch.TrySwitchProjectMaterials(
+                    RadialRenderingSwitch.RenderingMode.Standard,
+                    CollectProjectSwitchMaterials(materials));
+            }
+            if (m_RadialSwitchStateCache == null ||
+                !m_RadialSwitchStateCache.TryRefreshImmediately(out _))
+            {
+                return null;
             }
 
-            RadialRenderingSwitch.SwitchToUnity();
-            RefreshAllTabs();
+            return RadialRenderingSwitch.TrySwitch(
+                RadialRenderingSwitch.RenderingMode.Standard);
         }
 
-        private void SwitchToRadialIfReliable()
+        private RadialRenderingSwitch.RadialRenderingSwitchResult? SwitchToRadialIfReliable(
+            MaterialScanScope scope)
         {
-            if (m_RadialSwitchStateCache == null ||
-                !m_RadialSwitchStateCache.TryRefreshImmediately(out RadialRenderingSwitch.State state) ||
-                state.IsFullyRadial)
+            MaterialsTab materials=MaterialsTabForTesting;
+            if(materials==null||materials.ScopeRefreshPending||
+                materials.RenderingCompositionSnapshot.IsFullyRadial)
             {
-                return;
+                return null;
+            }
+            if(scope==MaterialScanScope.ProjectAssets)
+            {
+                return RadialRenderingSwitch.TrySwitchProjectMaterials(
+                    RadialRenderingSwitch.RenderingMode.Logarithmic,
+                    CollectProjectSwitchMaterials(materials));
+            }
+            if (m_RadialSwitchStateCache == null ||
+                !m_RadialSwitchStateCache.TryRefreshImmediately(out _))
+            {
+                return null;
             }
 
-            RadialRenderingSwitch.SwitchToRadial();
-            RefreshAllTabs();
+            return RadialRenderingSwitch.TrySwitch(
+                RadialRenderingSwitch.RenderingMode.Logarithmic);
+        }
+
+        private bool ConfirmProjectRadialSwitch()
+        {
+            MaterialsTab materials=MaterialsTabForTesting;
+            if(materials==null)
+            {
+                return false;
+            }
+            List<Material> targets=CollectProjectSwitchMaterials(materials);
+            OmniMaterialShaderSwitchService.Plan preview=
+                OmniMaterialShaderSwitchService.Analyze(targets);
+            string message=OmniL10n.Tr(
+                "Project-wide Material switch will update writable assets under Assets.\n\n"+
+                "Change targets: {0}\nDiagnostic candidates before generation: {1}\n"+
+                "Read-only or embedded exclusions: {2}\n\nContinue?",
+                targets.Count,preview.DiagnosticItems.Count,
+                materials.ProjectExclusions.Count);
+            return EditorUtility.DisplayDialog(
+                OmniL10n.Tr("Confirm Project Material Switch"),
+                message,OmniL10n.Tr("Continue"),OmniL10n.Tr("Cancel"));
+        }
+
+        private static List<Material> CollectProjectSwitchMaterials(MaterialsTab materials)
+        {
+            var result=new List<Material>();
+            var seen=new HashSet<Material>();
+            IReadOnlyList<MaterialEntry> entries=materials.MaterialEntriesForTesting;
+            for(int index=0;index<entries.Count;index++)
+            {
+                MaterialEntry entry=entries[index];
+                if(entry==null||entry.IsExcluded||entry.SourceMaterial==null||
+                    !seen.Add(entry.SourceMaterial))
+                {
+                    continue;
+                }
+                result.Add(entry.SourceMaterial);
+            }
+            return result;
+        }
+
+        private void UpdateManifestPersistenceWarning(
+            RadialRenderingSwitch.RadialRenderingSwitchResult result)
+        {
+            m_ManifestPersistenceWarning = result.ManifestPersistenceDeferred
+                ? OmniL10n.Tr(
+                    "GUID manifestの保存は保留中です。再試行できます。理由: {0}",
+                    result.ManifestPersistenceReason)
+                : null;
+        }
+
+        private void RetryManifestPersistence()
+        {
+            OmniGuidManifest.SaveResult result =
+                RadialRenderingSwitch.RetryPendingManifestSave();
+            m_ManifestPersistenceWarning = result.Succeeded
+                ? null
+                : OmniL10n.Tr(
+                    "GUID manifestの保存は保留中です。再試行できます。理由: {0}",
+                    result.Reason);
+            Repaint();
         }
 
         private void RefreshAllTabs()
@@ -413,6 +588,11 @@ namespace Omni.Editor.Manager
             for (int i = 0; i < m_Tabs.Length; i++)
                 m_Tabs[i].Refresh();
             RefreshRadialSwitchState(reuseMaterialsSnapshot: true);
+            if (OmniGuidManifest.HasPendingChanges)
+            {
+                m_ManifestPersistenceWarning = OmniL10n.Tr(
+                    "GUID manifestの保存は保留中です。再試行できます。");
+            }
         }
 
         private void RefreshRadialSwitchState(bool reuseMaterialsSnapshot)

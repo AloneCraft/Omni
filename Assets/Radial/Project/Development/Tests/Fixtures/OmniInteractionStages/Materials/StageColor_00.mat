@@ -119,6 +119,7 @@ Material:
     - _QueueControl: 0
     - _QueueOffset: 0
     - _RadialGlobal_EyeRelativeExponent: 0
+    - _RadialGlobal_LabelVisible: 1
     - _RadialGlobal_LinearRadius: 10
     - _RadialGlobal_Log2ViewScale: 0
     - _RadialGlobal_Mode: 2
@@ -126,6 +127,8 @@ Material:
     - _RadialGlobal_UseRadialTransform: 0
     - _RadialGlobal_UseRigidAnchor: 0
     - _ReceiveShadows: 1
+    - _ScreenSpaceReflections: 1
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _Smoothness: 0.5
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1
@@ -137,7 +140,7 @@ Material:
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 1, g: 0.08, b: 0.72, a: 1}
-    - _Color: {r: 0.75, g: 0.78, b: 0.85, a: 1}
+    - _Color: {r: 1, g: 0.079999976, b: 0.72, a: 1}
     - _EmissionColor: {r: 0.65, g: 0.051999997, b: 0.468, a: 0.65}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}

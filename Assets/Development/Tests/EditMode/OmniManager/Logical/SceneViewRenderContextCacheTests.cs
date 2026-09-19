@@ -268,6 +268,102 @@ namespace Omni.Logical
                 Is.False);
         }
 
+        [Test]
+        public void ResetWorldLookPitch_PreservesLogicalEyeAndLevelsPitchAndRoll()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            viewState.SceneViewMode = SceneViewWarpMode.Radial;
+            global::UnityEngine.Quaternion rotation =
+                global::UnityEngine.Quaternion.Euler(26f, 160f, 37f);
+            Omni.Logical.Position3 requested =
+                CreatePosition(50_000_000f, -20_000_000f, 30_000_000f);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                    m_SceneView, requested, rotation),
+                Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    m_SceneView, out Omni.Logical.Position3 before),
+                Is.True);
+
+            global::UnityEngine.Vector3 expectedForward =
+                global::UnityEngine.Vector3.ProjectOnPlane(
+                    rotation * global::UnityEngine.Vector3.forward,
+                    global::UnityEngine.Vector3.up).normalized;
+            float sizeBefore = m_SceneView.size;
+            float cameraDistanceBefore = m_SceneView.cameraDistance;
+
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryResetWorldLookPitch(m_SceneView),
+                Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    m_SceneView, out Omni.Logical.Position3 after),
+                Is.True);
+            AssertPositionEqual(before, after);
+            Assert.That(
+                global::UnityEngine.Vector3.Angle(
+                    m_SceneView.rotation * global::UnityEngine.Vector3.forward,
+                    expectedForward),
+                Is.LessThan(0.001f),
+                "World切替ではYawを維持した水平前方へ戻すこと。");
+            Assert.That(
+                global::UnityEngine.Vector3.Angle(
+                    m_SceneView.rotation * global::UnityEngine.Vector3.up,
+                    global::UnityEngine.Vector3.up),
+                Is.LessThan(0.001f),
+                "World切替ではPitchだけでなく残留Rollも除去すること。");
+            Assert.That(m_SceneView.size, Is.EqualTo(sizeBefore));
+            Assert.That(m_SceneView.cameraDistance, Is.EqualTo(cameraDistanceBefore));
+        }
+
+        [Test]
+        public void ResolveWorldLevelRotation_HandlesPolesAndRejectsInvalidInput()
+        {
+            foreach (global::UnityEngine.Quaternion rotation in new[]
+                     {
+                         global::UnityEngine.Quaternion.LookRotation(
+                             global::UnityEngine.Vector3.up,
+                             global::UnityEngine.Vector3.forward),
+                         global::UnityEngine.Quaternion.LookRotation(
+                             global::UnityEngine.Vector3.down,
+                             global::UnityEngine.Vector3.forward),
+                         global::UnityEngine.Quaternion.Euler(89.999f, 73f, 21f),
+                     })
+            {
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryResolveWorldLevelRotationForTesting(
+                        rotation, out global::UnityEngine.Quaternion level),
+                    Is.True);
+                Assert.That(float.IsFinite(level.x), Is.True);
+                Assert.That(float.IsFinite(level.y), Is.True);
+                Assert.That(float.IsFinite(level.z), Is.True);
+                Assert.That(float.IsFinite(level.w), Is.True);
+                Assert.That(
+                    Mathf.Abs((level * global::UnityEngine.Vector3.forward).y),
+                    Is.LessThan(1.0e-5f));
+                Assert.That(
+                    global::UnityEngine.Vector3.Angle(
+                        level * global::UnityEngine.Vector3.up,
+                        global::UnityEngine.Vector3.up),
+                    Is.LessThan(0.001f));
+            }
+
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryResolveWorldLevelRotationForTesting(
+                    new global::UnityEngine.Quaternion(0f, 0f, 0f, 0f),
+                    out _),
+                Is.False);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryResolveWorldLevelRotationForTesting(
+                    new global::UnityEngine.Quaternion(float.NaN, 0f, 0f, 1f),
+                    out _),
+                Is.False);
+        }
+
         /// <summary>
         /// 今回の不具合そのものを固定します: <c>state.LogicalPivot</c> が
         /// <c>ResolveRenderContext</c>（GPU描画時点）の後に書き換わっても、

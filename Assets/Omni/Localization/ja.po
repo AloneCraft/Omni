@@ -3471,8 +3471,8 @@ msgstr "URP・標準"
 msgid "URP / Logarithmic"
 msgstr "URP・対数"
 
-msgid "Unity built-in / Standard"
-msgstr "Unity組み込み・標準"
+msgid "BuiltinRP / Standard"
+msgstr "BuiltinRP・標準"
 
 msgid "Conversion error / Diagnostic display"
 msgstr "変換エラー・診断表示中"
@@ -3548,6 +3548,48 @@ msgstr "ロード済みScene内の使用箇所:"
 
 msgid "Materials ready after preparation: {0}"
 msgstr "準備完了済みMaterial: {0}件"
+
+msgid "Material Rendering Switch"
+msgstr "マテリアル切替"
+
+msgid "Target scope:"
+msgstr "対象範囲:"
+
+msgid "Loaded Scenes"
+msgstr "ロード済みScene"
+
+msgid "Project-wide (writable Assets)"
+msgstr "プロジェクト全体（書換可能なAssets）"
+
+msgid "Rendering mode:"
+msgstr "描画方式:"
+
+msgid "Scanning..."
+msgstr "走査中…"
+
+msgid "Mixed / Error"
+msgstr "混在／エラー"
+
+msgid "State: Standard {0} / Logarithmic {1} / Diagnostic {2} / Unresolved {3} / Excluded {4}"
+msgstr "状態: 標準 {0} / 対数 {1} / 診断 {2} / 未解決 {3} / 対象外 {4}"
+
+msgid "Target: {0} writable Material(s) under Assets / Excluded: {1}"
+msgstr "対象: Assets配下の書換可能Material {0}件 / 対象外 {1}件"
+
+msgid "Project Materials (writable Assets): {0} / Read-only or embedded exclusions: {1}"
+msgstr "Project Material（書換可能なAssets）: {0}件 / 読取専用・埋込みの対象外: {1}件"
+
+msgid "Conversion not required / Excluded"
+msgstr "変換不要・対象外"
+
+msgid "Confirm Project Material Switch"
+msgstr "Project Material切替の確認"
+
+msgid "Continue"
+msgstr "続行"
+
+msgid "Project-wide Material switch will update writable assets under Assets.\n\nChange targets: {0}\nDiagnostic candidates before generation: {1}\nRead-only or embedded exclusions: {2}\n\nContinue?"
+msgstr "Project全体のMaterial切替はAssets配下の書換可能な資産を更新します。\n\n変更対象: {0}件\n生成前の診断候補: {1}件\n読取専用・埋込みの対象外: {2}件\n\n続行しますか？"
 
 msgid "Refresh current tab"
 msgstr "現在のタブを更新"

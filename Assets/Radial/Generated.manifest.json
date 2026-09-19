@@ -100,6 +100,181 @@
             "sourceName": "ParticlesUnlit"
         },
         {
+            "path": "Assets/Radial/Project/Development/Tests/Fixtures/OmniInteractionStages/Materials/StageColor_00.mat",
+            "guid": "a48e1e4ddb8309e4f9c5219f2669b9d9",
+            "sourceGuid": "3c363f10f61a97c4289244543822e98a",
+            "sourceLocalId": 2100000,
+            "sourceName": "StageColor_00"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/0,Orange.mat",
+            "guid": "9f1f14e9454fefa4eb10d6c53e256494",
+            "sourceGuid": "c7a641bc668b86c4aa989430a67b857c",
+            "sourceLocalId": 2100000,
+            "sourceName": "0,Orange"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/1,Black.mat",
+            "guid": "c7b32240785a7e44ab5fc7277fc181f0",
+            "sourceGuid": "1fa9624b97e2c9e409472c2e7045e4d8",
+            "sourceLocalId": 2100000,
+            "sourceName": "1,Black"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/1,BlackMetallic.mat",
+            "guid": "9a3e8b6d78f1c1b42900253e205b9f4b",
+            "sourceGuid": "58a0472604140e14395db7416c3217a6",
+            "sourceLocalId": 2100000,
+            "sourceName": "1,BlackMetallic"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/2,Blue.mat",
+            "guid": "3bca4ddd2866f0f469edfe01a8f67776",
+            "sourceGuid": "4c47831e5c3f0664ab8ee70c91d010d7",
+            "sourceLocalId": 2100000,
+            "sourceName": "2,Blue"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/2,BlueMetallic.mat",
+            "guid": "dd78fe1191ec8f9448e3a1dc107b5288",
+            "sourceGuid": "01fd422e4e12c6946943b6bce8a45eb0",
+            "sourceLocalId": 2100000,
+            "sourceName": "2,BlueMetallic"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/3,Red.mat",
+            "guid": "c45e8c3e750fdec48b37035803dc4388",
+            "sourceGuid": "3980b3ba1670e034d9d786846ff702b3",
+            "sourceLocalId": 2100000,
+            "sourceName": "3,Red"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/3,RedMetallic.mat",
+            "guid": "a19b9a4eb544dfc4cb205fd3837e4096",
+            "sourceGuid": "f2e204adbd840de4bb9c34b566ab89bb",
+            "sourceLocalId": 2100000,
+            "sourceName": "3,RedMetallic"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/4,Yellow.mat",
+            "guid": "4e01befc4aac64f49a23a045b3eced55",
+            "sourceGuid": "bbae9e80ac060b843a71adc7eaa95d52",
+            "sourceLocalId": 2100000,
+            "sourceName": "4,Yellow"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/4,YellowMetallic.mat",
+            "guid": "281316945c87efe4c900cc80f6fa09fb",
+            "sourceGuid": "c588aa47f11663847aa85f1c0a3fe842",
+            "sourceLocalId": 2100000,
+            "sourceName": "4,YellowMetallic"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/5,Green.mat",
+            "guid": "bb82aace6dce9d74b94becf2051a20bb",
+            "sourceGuid": "6400fa63f62ea294a93c1565ada60fb6",
+            "sourceLocalId": 2100000,
+            "sourceName": "5,Green"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/5,GreenMetallic.mat",
+            "guid": "1f426267179bb004e8f430a082e5e0c9",
+            "sourceGuid": "7656601ffa472cc44b64107b4174519f",
+            "sourceLocalId": 2100000,
+            "sourceName": "5,GreenMetallic"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/6,Pink.mat",
+            "guid": "43f671a2097df0e428c56ab9d5e84bad",
+            "sourceGuid": "198b51c0669f7174cb1e8d6a08c7f7f8",
+            "sourceLocalId": 2100000,
+            "sourceName": "6,Pink"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/6,PinkMetallic.mat",
+            "guid": "1aa26cefb009cf14fa316dcdb1a78cb3",
+            "sourceGuid": "5efea3ad4198946478e338eb473c8bec",
+            "sourceLocalId": 2100000,
+            "sourceName": "6,PinkMetallic"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/7,White.mat",
+            "guid": "bfe842f3c7c81e847aaa98e6ef038516",
+            "sourceGuid": "2a2dc43f439560f4082d63100f8ff7fb",
+            "sourceLocalId": 2100000,
+            "sourceName": "7,White"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/7,WhiteMetallic.mat",
+            "guid": "be72284e5a0f88b4e97d3894c7c66b40",
+            "sourceGuid": "922c40c0758097c4fa2872d7945cd7a1",
+            "sourceLocalId": 2100000,
+            "sourceName": "7,WhiteMetallic"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/8,Cyan.mat",
+            "guid": "e854a495c1e23fe45a2a668ba1d0e89e",
+            "sourceGuid": "097186b579fcbd2409f49c9a8449f9c7",
+            "sourceLocalId": 2100000,
+            "sourceName": "8,Cyan"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Black.mat",
+            "guid": "0b0d500c7d3f1b64abe159edc725cc5d",
+            "sourceGuid": "68463a508f12aeb4f9f516fc0073b5ce",
+            "sourceLocalId": 2100000,
+            "sourceName": "Black"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Blue.mat",
+            "guid": "9b6bb606222a9ca4d93f6fef79979c07",
+            "sourceGuid": "3df7bea8f81978444baffe09bd2dab58",
+            "sourceLocalId": 2100000,
+            "sourceName": "Blue"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Green.mat",
+            "guid": "9704899514bcaec4a9f519923ee9cf33",
+            "sourceGuid": "96d039163b09e6d4fac2b8197ed36362",
+            "sourceLocalId": 2100000,
+            "sourceName": "Green"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Pink.mat",
+            "guid": "327ff3ba7ba41d246a05acb7a0facfb7",
+            "sourceGuid": "e3b3a5dcd7f1e534983f56f74526a561",
+            "sourceLocalId": 2100000,
+            "sourceName": "Pink"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Red.mat",
+            "guid": "4b84f6b887b5dd8469250b1f0ef16104",
+            "sourceGuid": "421d7a45d7153f64f98fca7ffa7f6538",
+            "sourceLocalId": 2100000,
+            "sourceName": "Red"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/White.mat",
+            "guid": "cef81db92d13c524385ac8859a914a9b",
+            "sourceGuid": "377c77ee14fd9174983605cf380562f0",
+            "sourceLocalId": 2100000,
+            "sourceName": "White"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Yellow.mat",
+            "guid": "3daba92a95af46e478b18c0ff17bddaf",
+            "sourceGuid": "8c7780a044d75944f9c1fa7f25a703b7",
+            "sourceLocalId": 2100000,
+            "sourceName": "Yellow"
+        },
+        {
+            "path": "Assets/Radial/Project/Development/Tests/Functions/Logical/OriginalTransform/Y軸回転Cube.mat",
+            "guid": "e00c792c587b76e448aa30fadcaa9149",
+            "sourceGuid": "0ce7c251abb038749bea2299085b21f4",
+            "sourceLocalId": 2100000,
+            "sourceName": "Y軸回転Cube"
+        },
+        {
             "path": "Assets/Radial/Project/Development/Tests/LegacyScenarios/Galaxy/Materials/GalaxyEarth.mat",
             "guid": "cb6662d9736e33c41b9a760d14e92c77",
             "sourceGuid": "f7d0cb0ddae9854449aa753c1461660f",
@@ -191,74 +366,67 @@
             "sourceName": "SaturnMacroRing"
         },
         {
-            "path": "Assets/Radial/Project/SharedAssets/FirstPersonController/Mobile/UI/BackgroundCirkle.mat",
-            "guid": "390ffe78efd8287499dbd5e7442ff169",
-            "sourceGuid": "7202317cf25b04ed9b01c9fdaa793114",
+            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardAmber.mat",
+            "guid": "0cfc3de3c8ce24a49ac18a25d5e06a6a",
+            "sourceGuid": "a9624c2464bb3a94cbb642b026788d93",
             "sourceLocalId": 2100000,
-            "sourceName": "BackgroundCirkle"
+            "sourceName": "StandardAmber"
         },
         {
-            "path": "Assets/Radial/Project/SharedAssets/FirstPersonController/Mobile/UI/HandleCirkle.mat",
-            "guid": "84762feee5b06414985bd69dac23d02c",
-            "sourceGuid": "93b91a99049d346ba886ae30417d18ee",
+            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardBlue.mat",
+            "guid": "bff0cc91a95e92c40b029c76cb3747c8",
+            "sourceGuid": "3259206c23bb36046abc3ee12fcba925",
             "sourceLocalId": 2100000,
-            "sourceName": "HandleCirkle"
+            "sourceName": "StandardBlue"
         },
         {
-            "path": "Assets/Radial/Project/SharedAssets/Meshes/ReferencePerson_01_Mesh_Materials/Material_005.mat",
-            "guid": "ced0cd2c08fac1041b7358a0df61b18c",
-            "sourceGuid": "3bcc50adabc5941a1a221dceb9b7e299",
-            "sourceLocalId": -6629797300637803691,
-            "sourceName": "Material.005"
-        },
-        {
-            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Fonts/LiberationSans_Materials/Font_Material.mat",
-            "guid": "6dfd0b51fb725e645a1a4a0c461bd671",
-            "sourceGuid": "e3265ab4bf004d28a9537516768c1c75",
+            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardDark.mat",
+            "guid": "452fe520c0dbd5c42bb220fc6338e86e",
+            "sourceGuid": "359ca16f21c4c7b42a02bff817eab930",
             "sourceLocalId": 2100000,
-            "sourceName": "Font Material"
+            "sourceName": "StandardDark"
         },
         {
-            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-DropShadow.mat",
-            "guid": "e3581a638aabc8240b5cb91ba20edf75",
-            "sourceGuid": "e73a58f6e2794ae7b1b7e50b7fb811b0",
+            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardGround.mat",
+            "guid": "90b447c033aa67f4388f646779008d56",
+            "sourceGuid": "c8f099db1192b6943840c73674b61f9c",
             "sourceLocalId": 2100000,
-            "sourceName": "LiberationSansSDF-DropShadow"
+            "sourceName": "StandardGround"
         },
         {
-            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-Fallback_Materials/LiberationSans_SDF_Material.mat",
-            "guid": "2db2ddf7437f5694185af8c3b661614c",
-            "sourceGuid": "2e498d1c8094910479dc3e1b768306a4",
-            "sourceLocalId": 2180264,
-            "sourceName": "LiberationSans SDF Material"
-        },
-        {
-            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-Outline.mat",
-            "guid": "abd67640acc9c374b8b2cb348985e2c3",
-            "sourceGuid": "79459efec17a4d00a321bdcc27bbc385",
+            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardRock.mat",
+            "guid": "f8a67e452bdf2a044aea4dba0763710a",
+            "sourceGuid": "0927aeeea1ae5ad4eb89bb23c34524b4",
             "sourceLocalId": 2100000,
-            "sourceName": "LiberationSansSDF-Outline"
+            "sourceName": "StandardRock"
         },
         {
-            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF_Materials/LiberationSans_SDF_Material.mat",
-            "guid": "e4b4d6bcf32e3734b8703b61ebf5b26b",
-            "sourceGuid": "8f586378b4e144a9851e7b34d9b748ee",
-            "sourceLocalId": 2180264,
-            "sourceName": "LiberationSans SDF Material"
-        },
-        {
-            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat",
-            "guid": "4dbd6dd8e33fa1d439cbc483da9cf190",
-            "sourceGuid": "96c9bcc553a8422bb0fd8c88d05a2684",
+            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardWhite.mat",
+            "guid": "cec1188156dd8be46a257ebc04d640f3",
+            "sourceGuid": "0d151d61fde3e784ea558b2f1b882ea3",
             "sourceLocalId": 2100000,
-            "sourceName": "TMP_SDF_URP_Lit_LiberationSans"
+            "sourceName": "StandardWhite"
         },
         {
-            "path": "Assets/Radial/Project/Tree_Materials/Optimized_Bark_Material.mat",
-            "guid": "d7d08c2b08fdde841b660a674c07cc37",
-            "sourceGuid": "c204184ee38d09f449c867f21cac010e",
-            "sourceLocalId": 6467934823984660694,
-            "sourceName": "Optimized Bark Material"
+            "path": "Assets/Radial/Project/Omni/Demo/PlanetTour/Mars.mat",
+            "guid": "7596f18cbeae26f4a86a63e9408c9770",
+            "sourceGuid": "687e8ca16d9e0244a990f4eb9dde91b0",
+            "sourceLocalId": 2100000,
+            "sourceName": "Mars"
+        },
+        {
+            "path": "Assets/Radial/Project/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/CameraStacking/3D Skybox/Materials/Building.mat",
+            "guid": "47743f90c34572b41a892d066a29fffa",
+            "sourceGuid": "e3a93228db90c4c7dbd3b23103a258ca",
+            "sourceLocalId": 2100000,
+            "sourceName": "Building"
+        },
+        {
+            "path": "Assets/Radial/Project/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/SharedAssets/Materials/Floor.mat",
+            "guid": "f5ad638d215aee7428ef083e770e9f41",
+            "sourceGuid": "e79ed9157b4994e41a8ded6cddc85b4d",
+            "sourceLocalId": 2100000,
+            "sourceName": "Floor"
         },
         {
             "path": "Assets/Radial/Project/Scenes/Cockpit/Art/Environment/Materials/AsteroidCluster_Mat.mat",
@@ -2102,298 +2270,74 @@
             "sourceName": "TransitionEffect_Mat"
         },
         {
-            "path": "Assets/Radial/Project/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/CameraStacking/3D Skybox/Materials/Building.mat",
-            "guid": "47743f90c34572b41a892d066a29fffa",
-            "sourceGuid": "e3a93228db90c4c7dbd3b23103a258ca",
+            "path": "Assets/Radial/Project/SharedAssets/FirstPersonController/Mobile/UI/BackgroundCirkle.mat",
+            "guid": "390ffe78efd8287499dbd5e7442ff169",
+            "sourceGuid": "7202317cf25b04ed9b01c9fdaa793114",
             "sourceLocalId": 2100000,
-            "sourceName": "Building"
+            "sourceName": "BackgroundCirkle"
         },
         {
-            "path": "Assets/Radial/Project/Development/Tests/Fixtures/OmniInteractionStages/Materials/StageColor_00.mat",
-            "guid": "a48e1e4ddb8309e4f9c5219f2669b9d9",
-            "sourceGuid": "3c363f10f61a97c4289244543822e98a",
+            "path": "Assets/Radial/Project/SharedAssets/FirstPersonController/Mobile/UI/HandleCirkle.mat",
+            "guid": "84762feee5b06414985bd69dac23d02c",
+            "sourceGuid": "93b91a99049d346ba886ae30417d18ee",
             "sourceLocalId": 2100000,
-            "sourceName": "StageColor_00"
+            "sourceName": "HandleCirkle"
         },
         {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/0,Orange.mat",
-            "guid": "9f1f14e9454fefa4eb10d6c53e256494",
-            "sourceGuid": "c7a641bc668b86c4aa989430a67b857c",
+            "path": "Assets/Radial/Project/SharedAssets/Meshes/ReferencePerson_01_Mesh_Materials/Material_005.mat",
+            "guid": "ced0cd2c08fac1041b7358a0df61b18c",
+            "sourceGuid": "3bcc50adabc5941a1a221dceb9b7e299",
+            "sourceLocalId": -6629797300637803691,
+            "sourceName": "Material.005"
+        },
+        {
+            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Fonts/LiberationSans_Materials/Font_Material.mat",
+            "guid": "6dfd0b51fb725e645a1a4a0c461bd671",
+            "sourceGuid": "e3265ab4bf004d28a9537516768c1c75",
             "sourceLocalId": 2100000,
-            "sourceName": "0,Orange"
+            "sourceName": "Font Material"
         },
         {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/1,Black.mat",
-            "guid": "c7b32240785a7e44ab5fc7277fc181f0",
-            "sourceGuid": "1fa9624b97e2c9e409472c2e7045e4d8",
+            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-DropShadow.mat",
+            "guid": "e3581a638aabc8240b5cb91ba20edf75",
+            "sourceGuid": "e73a58f6e2794ae7b1b7e50b7fb811b0",
             "sourceLocalId": 2100000,
-            "sourceName": "1,Black"
+            "sourceName": "LiberationSansSDF-DropShadow"
         },
         {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/1,BlackMetallic.mat",
-            "guid": "9a3e8b6d78f1c1b42900253e205b9f4b",
-            "sourceGuid": "58a0472604140e14395db7416c3217a6",
+            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-Fallback_Materials/LiberationSans_SDF_Material.mat",
+            "guid": "2db2ddf7437f5694185af8c3b661614c",
+            "sourceGuid": "2e498d1c8094910479dc3e1b768306a4",
+            "sourceLocalId": 2180264,
+            "sourceName": "LiberationSans SDF Material"
+        },
+        {
+            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-Outline.mat",
+            "guid": "abd67640acc9c374b8b2cb348985e2c3",
+            "sourceGuid": "79459efec17a4d00a321bdcc27bbc385",
             "sourceLocalId": 2100000,
-            "sourceName": "1,BlackMetallic"
+            "sourceName": "LiberationSansSDF-Outline"
         },
         {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/2,Blue.mat",
-            "guid": "3bca4ddd2866f0f469edfe01a8f67776",
-            "sourceGuid": "4c47831e5c3f0664ab8ee70c91d010d7",
+            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF_Materials/LiberationSans_SDF_Material.mat",
+            "guid": "e4b4d6bcf32e3734b8703b61ebf5b26b",
+            "sourceGuid": "8f586378b4e144a9851e7b34d9b748ee",
+            "sourceLocalId": 2180264,
+            "sourceName": "LiberationSans SDF Material"
+        },
+        {
+            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat",
+            "guid": "4dbd6dd8e33fa1d439cbc483da9cf190",
+            "sourceGuid": "96c9bcc553a8422bb0fd8c88d05a2684",
             "sourceLocalId": 2100000,
-            "sourceName": "2,Blue"
+            "sourceName": "TMP_SDF_URP_Lit_LiberationSans"
         },
         {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/2,BlueMetallic.mat",
-            "guid": "dd78fe1191ec8f9448e3a1dc107b5288",
-            "sourceGuid": "01fd422e4e12c6946943b6bce8a45eb0",
-            "sourceLocalId": 2100000,
-            "sourceName": "2,BlueMetallic"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/3,Red.mat",
-            "guid": "c45e8c3e750fdec48b37035803dc4388",
-            "sourceGuid": "3980b3ba1670e034d9d786846ff702b3",
-            "sourceLocalId": 2100000,
-            "sourceName": "3,Red"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/3,RedMetallic.mat",
-            "guid": "a19b9a4eb544dfc4cb205fd3837e4096",
-            "sourceGuid": "f2e204adbd840de4bb9c34b566ab89bb",
-            "sourceLocalId": 2100000,
-            "sourceName": "3,RedMetallic"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/4,Yellow.mat",
-            "guid": "4e01befc4aac64f49a23a045b3eced55",
-            "sourceGuid": "bbae9e80ac060b843a71adc7eaa95d52",
-            "sourceLocalId": 2100000,
-            "sourceName": "4,Yellow"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/4,YellowMetallic.mat",
-            "guid": "281316945c87efe4c900cc80f6fa09fb",
-            "sourceGuid": "c588aa47f11663847aa85f1c0a3fe842",
-            "sourceLocalId": 2100000,
-            "sourceName": "4,YellowMetallic"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/5,Green.mat",
-            "guid": "bb82aace6dce9d74b94becf2051a20bb",
-            "sourceGuid": "6400fa63f62ea294a93c1565ada60fb6",
-            "sourceLocalId": 2100000,
-            "sourceName": "5,Green"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/5,GreenMetallic.mat",
-            "guid": "1f426267179bb004e8f430a082e5e0c9",
-            "sourceGuid": "7656601ffa472cc44b64107b4174519f",
-            "sourceLocalId": 2100000,
-            "sourceName": "5,GreenMetallic"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/6,Pink.mat",
-            "guid": "43f671a2097df0e428c56ab9d5e84bad",
-            "sourceGuid": "198b51c0669f7174cb1e8d6a08c7f7f8",
-            "sourceLocalId": 2100000,
-            "sourceName": "6,Pink"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/6,PinkMetallic.mat",
-            "guid": "1aa26cefb009cf14fa316dcdb1a78cb3",
-            "sourceGuid": "5efea3ad4198946478e338eb473c8bec",
-            "sourceLocalId": 2100000,
-            "sourceName": "6,PinkMetallic"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/7,White.mat",
-            "guid": "bfe842f3c7c81e847aaa98e6ef038516",
-            "sourceGuid": "2a2dc43f439560f4082d63100f8ff7fb",
-            "sourceLocalId": 2100000,
-            "sourceName": "7,White"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/7,WhiteMetallic.mat",
-            "guid": "be72284e5a0f88b4e97d3894c7c66b40",
-            "sourceGuid": "922c40c0758097c4fa2872d7945cd7a1",
-            "sourceLocalId": 2100000,
-            "sourceName": "7,WhiteMetallic"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/8,Cyan.mat",
-            "guid": "e854a495c1e23fe45a2a668ba1d0e89e",
-            "sourceGuid": "097186b579fcbd2409f49c9a8449f9c7",
-            "sourceLocalId": 2100000,
-            "sourceName": "8,Cyan"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Black.mat",
-            "guid": "0b0d500c7d3f1b64abe159edc725cc5d",
-            "sourceGuid": "68463a508f12aeb4f9f516fc0073b5ce",
-            "sourceLocalId": 2100000,
-            "sourceName": "Black"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Blue.mat",
-            "guid": "9b6bb606222a9ca4d93f6fef79979c07",
-            "sourceGuid": "3df7bea8f81978444baffe09bd2dab58",
-            "sourceLocalId": 2100000,
-            "sourceName": "Blue"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Green.mat",
-            "guid": "9704899514bcaec4a9f519923ee9cf33",
-            "sourceGuid": "96d039163b09e6d4fac2b8197ed36362",
-            "sourceLocalId": 2100000,
-            "sourceName": "Green"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Pink.mat",
-            "guid": "327ff3ba7ba41d246a05acb7a0facfb7",
-            "sourceGuid": "e3b3a5dcd7f1e534983f56f74526a561",
-            "sourceLocalId": 2100000,
-            "sourceName": "Pink"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Red.mat",
-            "guid": "4b84f6b887b5dd8469250b1f0ef16104",
-            "sourceGuid": "421d7a45d7153f64f98fca7ffa7f6538",
-            "sourceLocalId": 2100000,
-            "sourceName": "Red"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/White.mat",
-            "guid": "cef81db92d13c524385ac8859a914a9b",
-            "sourceGuid": "377c77ee14fd9174983605cf380562f0",
-            "sourceLocalId": 2100000,
-            "sourceName": "White"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/CameraCombinationVerification/Yellow.mat",
-            "guid": "3daba92a95af46e478b18c0ff17bddaf",
-            "sourceGuid": "8c7780a044d75944f9c1fa7f25a703b7",
-            "sourceLocalId": 2100000,
-            "sourceName": "Yellow"
-        },
-        {
-            "path": "Assets/Radial/Project/Development/Tests/Functions/Logical/OriginalTransform/Y軸回転Cube.mat",
-            "guid": "e00c792c587b76e448aa30fadcaa9149",
-            "sourceGuid": "0ce7c251abb038749bea2299085b21f4",
-            "sourceLocalId": 2100000,
-            "sourceName": "Y軸回転Cube"
-        },
-        {
-            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardAmber.mat",
-            "guid": "0cfc3de3c8ce24a49ac18a25d5e06a6a",
-            "sourceGuid": "a9624c2464bb3a94cbb642b026788d93",
-            "sourceLocalId": 2100000,
-            "sourceName": "StandardAmber"
-        },
-        {
-            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardBlue.mat",
-            "guid": "bff0cc91a95e92c40b029c76cb3747c8",
-            "sourceGuid": "3259206c23bb36046abc3ee12fcba925",
-            "sourceLocalId": 2100000,
-            "sourceName": "StandardBlue"
-        },
-        {
-            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardDark.mat",
-            "guid": "452fe520c0dbd5c42bb220fc6338e86e",
-            "sourceGuid": "359ca16f21c4c7b42a02bff817eab930",
-            "sourceLocalId": 2100000,
-            "sourceName": "StandardDark"
-        },
-        {
-            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardGround.mat",
-            "guid": "90b447c033aa67f4388f646779008d56",
-            "sourceGuid": "c8f099db1192b6943840c73674b61f9c",
-            "sourceLocalId": 2100000,
-            "sourceName": "StandardGround"
-        },
-        {
-            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardRock.mat",
-            "guid": "f8a67e452bdf2a044aea4dba0763710a",
-            "sourceGuid": "0927aeeea1ae5ad4eb89bb23c34524b4",
-            "sourceLocalId": 2100000,
-            "sourceName": "StandardRock"
-        },
-        {
-            "path": "Assets/Radial/Project/Omni/Demo/EarthToMoon/StandardComparison/Materials/StandardWhite.mat",
-            "guid": "cec1188156dd8be46a257ebc04d640f3",
-            "sourceGuid": "0d151d61fde3e784ea558b2f1b882ea3",
-            "sourceLocalId": 2100000,
-            "sourceName": "StandardWhite"
-        },
-        {
-            "path": "Assets/Radial/Project/Omni/Demo/PlanetTour/Mars.mat",
-            "guid": "7596f18cbeae26f4a86a63e9408c9770",
-            "sourceGuid": "687e8ca16d9e0244a990f4eb9dde91b0",
-            "sourceLocalId": 2100000,
-            "sourceName": "Mars"
-        },
-        {
-            "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/RenderingRegression_Decal.mat",
-            "guid": "473f71f870287cf4d9d959ec01d89083",
-            "sourceGuid": "f4bae0fedc991cc46abfeb312b837a8a",
-            "sourceLocalId": 2100000,
-            "sourceName": "RenderingRegression_Decal"
-        },
-        {
-            "path": "Assets/Radial/User/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Graph_Materials/UI_Cirkle_Graph.mat",
-            "guid": "d8d131caeffa5024482a8e7a5737a2e9",
-            "sourceGuid": "5af491cbf047d445b988258c5a51ac1f",
-            "sourceLocalId": -876546973899608171,
-            "sourceName": "UI_Cirkle_Graph"
-        },
-        {
-            "path": "Assets/Radial/User/SharedAssets/Shaders/BiplanarMapping/BiplanarShader_Materials/BiplanarShader.mat",
-            "guid": "c2ae0d075ed18e8458118935f44c29d7",
-            "sourceGuid": "b65ba6e52b2e6dd4b8d244fe91f52036",
-            "sourceLocalId": -876546973899608171,
-            "sourceName": "BiplanarShader"
-        },
-        {
-            "path": "Assets/Radial/User/SharedAssets/Shaders/FullscreenTransition_Graph_Materials/FullscreenTransition_Graph.mat",
-            "guid": "b334dbdcde95b3b4d96aa7748644635b",
-            "sourceGuid": "e6a44d1880f54d14896ad4db97a76913",
-            "sourceLocalId": -876546973899608171,
-            "sourceName": "FullscreenTransition_Graph"
-        },
-        {
-            "path": "Assets/Radial/User/SharedAssets/Shaders/QuantizeScreenSpaceTest_Materials/QuantizeScreenSpaceTest.mat",
-            "guid": "970bdda0b36c61241a6192e2f12ce711",
-            "sourceGuid": "9daae30598e25e441a96f5175e6b7977",
-            "sourceLocalId": -876546973899608171,
-            "sourceName": "QuantizeScreenSpaceTest"
-        },
-        {
-            "path": "Assets/Radial/User/SharedAssets/Shaders/TriplanarDissolve_Graph_Materials/TriplanarDissolve_Graph.mat",
-            "guid": "2bd3ffdc5584bc7489c02be70d1e1c0a",
-            "sourceGuid": "8b4ce4302dd839143899f5e47242a2f7",
-            "sourceLocalId": -876546973899608171,
-            "sourceName": "TriplanarDissolve_Graph"
-        },
-        {
-            "path": "Assets/Radial/User/SharedAssets/Shaders/WaterCausticsDecal_Materials/WaterCausticsDecal.mat",
-            "guid": "4d3a0fbe5e2c288418f9957705b1287c",
-            "sourceGuid": "94e8c7d345857324c86224e799f9883e",
-            "sourceLocalId": -876546973899608171,
-            "sourceName": "WaterCausticsDecal"
-        },
-        {
-            "path": "Assets/Radial/User/SharedAssets/Shaders/Water_Materials/Water.mat",
-            "guid": "ba90f50dd2260114e90ce4af8bb96a9d",
-            "sourceGuid": "dd152f2faaf084b4a87adf76c5672e5c",
-            "sourceLocalId": -876546973899608171,
-            "sourceName": "Water"
-        },
-        {
-            "path": "Assets/Radial/User/SharedAssets/Shaders/WetnessDecal_Materials/WetnessDecal.mat",
-            "guid": "29959e1c3be2637468572bd5f23da265",
-            "sourceGuid": "ccb856833d228344ca1a5694af1771b2",
-            "sourceLocalId": -876546973899608171,
-            "sourceName": "WetnessDecal"
+            "path": "Assets/Radial/Project/Tree_Materials/Optimized_Bark_Material.mat",
+            "guid": "d7d08c2b08fdde841b660a674c07cc37",
+            "sourceGuid": "c204184ee38d09f449c867f21cac010e",
+            "sourceLocalId": 6467934823984660694,
+            "sourceName": "Optimized Bark Material"
         },
         {
             "path": "Assets/Radial/User/Scenes/Cockpit/Shaders/Cockpit/CockpitGlass_Materials/CockpitGlass.mat",
@@ -2940,6 +2884,62 @@
             "sourceGuid": "6df5e214b1ea9af47ad136832f65664c",
             "sourceLocalId": -876546973899608171,
             "sourceName": "SpriteSheetHologram_Graph"
+        },
+        {
+            "path": "Assets/Radial/User/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Graph_Materials/UI_Cirkle_Graph.mat",
+            "guid": "d8d131caeffa5024482a8e7a5737a2e9",
+            "sourceGuid": "5af491cbf047d445b988258c5a51ac1f",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "UI_Cirkle_Graph"
+        },
+        {
+            "path": "Assets/Radial/User/SharedAssets/Shaders/BiplanarMapping/BiplanarShader_Materials/BiplanarShader.mat",
+            "guid": "c2ae0d075ed18e8458118935f44c29d7",
+            "sourceGuid": "b65ba6e52b2e6dd4b8d244fe91f52036",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "BiplanarShader"
+        },
+        {
+            "path": "Assets/Radial/User/SharedAssets/Shaders/FullscreenTransition_Graph_Materials/FullscreenTransition_Graph.mat",
+            "guid": "b334dbdcde95b3b4d96aa7748644635b",
+            "sourceGuid": "e6a44d1880f54d14896ad4db97a76913",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "FullscreenTransition_Graph"
+        },
+        {
+            "path": "Assets/Radial/User/SharedAssets/Shaders/QuantizeScreenSpaceTest_Materials/QuantizeScreenSpaceTest.mat",
+            "guid": "970bdda0b36c61241a6192e2f12ce711",
+            "sourceGuid": "9daae30598e25e441a96f5175e6b7977",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "QuantizeScreenSpaceTest"
+        },
+        {
+            "path": "Assets/Radial/User/SharedAssets/Shaders/TriplanarDissolve_Graph_Materials/TriplanarDissolve_Graph.mat",
+            "guid": "2bd3ffdc5584bc7489c02be70d1e1c0a",
+            "sourceGuid": "8b4ce4302dd839143899f5e47242a2f7",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "TriplanarDissolve_Graph"
+        },
+        {
+            "path": "Assets/Radial/User/SharedAssets/Shaders/WaterCausticsDecal_Materials/WaterCausticsDecal.mat",
+            "guid": "4d3a0fbe5e2c288418f9957705b1287c",
+            "sourceGuid": "94e8c7d345857324c86224e799f9883e",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "WaterCausticsDecal"
+        },
+        {
+            "path": "Assets/Radial/User/SharedAssets/Shaders/Water_Materials/Water.mat",
+            "guid": "ba90f50dd2260114e90ce4af8bb96a9d",
+            "sourceGuid": "dd152f2faaf084b4a87adf76c5672e5c",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Water"
+        },
+        {
+            "path": "Assets/Radial/User/SharedAssets/Shaders/WetnessDecal_Materials/WetnessDecal.mat",
+            "guid": "29959e1c3be2637468572bd5f23da265",
+            "sourceGuid": "ccb856833d228344ca1a5694af1771b2",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "WetnessDecal"
         },
         {
             "path": "Assets/Radial/unity_builtin_extra_Materials/Default-ParticleSystem.mat",

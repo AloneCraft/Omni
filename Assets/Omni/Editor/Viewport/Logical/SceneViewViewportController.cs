@@ -300,13 +300,28 @@ namespace Omni.Logical
         private static bool s_FocusKeyInvocationActive;
         private static bool s_FocusKeyInvocationResetScheduled;
 
+        /// <summary>Hierarchyの1回の物理ダブルクリックに対応する保留フレーミングです。</summary>
+        private sealed class HierarchyFocusGesture
+        {
+            internal GameObject Target;
+            internal SceneView SceneView;
+            internal ulong SceneHandle;
+            internal bool Completed;
+        }
+
+        private static HierarchyFocusGesture s_HierarchyFocusGesture;
+        private static bool s_HierarchyFocusFallbackScheduled;
+        private static bool s_HierarchyFocusReleaseScheduled;
+
         internal static string LastFocusKeyDiagnostic => s_LastFocusKeyDiagnostic;
 
         static SceneViewViewportController()
         {
             SceneView.beforeSceneGui += OnBeforeSceneGui;
             SceneView.duringSceneGui += OnSceneGui;
+            EditorApplication.hierarchyWindowItemByEntityIdOnGUI += OnHierarchyItemGui;
             Selection.selectionChanged += RefreshRadialSelectionGuards;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneClosing += OnSceneClosing;
             AssemblyReloadEvents.beforeAssemblyReload += Dispose;
             EditorApplication.quitting += Dispose;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
@@ -333,16 +348,32 @@ namespace Omni.Logical
             // AbsorbViewportDeltaがその差分を拒否して正本が取り残されるため、同じく論理Fへ置き換えます（UB-044）。
             if (sceneView != null &&
                 current != null &&
-                ShouldHandleFrameSelectedCommandForTesting(current.type, current.commandName) &&
-                !IsNativeFlying(sceneView) &&
-                TryBeginFocusKeyInvocationForTesting())
+                ShouldHandleFrameSelectedCommandForTesting(current.type, current.commandName))
             {
-                if (FocusSelection(sceneView))
+                // Hierarchyのダブルクリックは、このコマンドが選択確定前に届く場合や、同じ
+                // Editorイベントの入力ラッチに阻まれる場合があります。そのジェスチャーを
+                // 先に照合し、成功時だけ完了済みにしてdelayCall側との二重適用を防ぎます。
+                if (TryHandleHierarchyFrameSelected(
+                        sceneView,
+                        Selection.activeGameObject,
+                        () => !IsNativeFlying(sceneView) &&
+                            TryBeginFocusKeyInvocationForTesting(),
+                        FocusSelection))
                 {
                     current.Use();
+                    return;
                 }
 
-                return;
+                // F、Hierarchy上のF、メニューなど、Hierarchyダブルクリック以外の既存契約です。
+                if (!IsNativeFlying(sceneView) && TryBeginFocusKeyInvocationForTesting())
+                {
+                    if (FocusSelection(sceneView))
+                    {
+                        current.Use();
+                    }
+
+                    return;
+                }
             }
             if (OmniSpaceLookDriver.s_EnableFocusDiagnosticsForTesting &&
                 current != null &&
@@ -753,6 +784,30 @@ namespace Omni.Logical
         }
 
         /// <summary>
+        /// RMB回転基準をWorldへ切り替えたとき、Logical eyeとYawを保ったままPitchを水平へ戻します。
+        /// </summary>
+        /// <remarks>
+        /// <c>sceneView.rotation</c>だけを変更すると、pivot中心のScene Viewでは
+        /// <c>cameraDistance</c>分だけeyeが公転します。Overlay非表示時の姿勢正規化と同様に、
+        /// 先に固定小数点のeyeを取得し、正規化後の回転に対応するpivotを
+        /// <see cref="TryMoveCamera(SceneView, in Position3, global::UnityEngine.Quaternion)"/>で
+        /// 再構築します。Euler角のXだけを書き換えず、前方をWorld XZ平面へ射影するため、
+        /// Yawを保持しながらPitchとRollを0へ正規化できます。
+        /// </remarks>
+        internal static bool TryResetWorldLookPitch(SceneView sceneView)
+        {
+            if (sceneView == null ||
+                !TryGetCameraPosition(sceneView, out Omni.Logical.Position3 logicalCameraPosition) ||
+                !TryResolveWorldLevelRotation(
+                    sceneView.rotation, out global::UnityEngine.Quaternion levelRotation))
+            {
+                return false;
+            }
+
+            return TryMoveCamera(sceneView, logicalCameraPosition, levelRotation);
+        }
+
+        /// <summary>
         /// Omniオーバーレイの表示状態を切り替えます。論理視点と
         /// <c>cameraDistance</c>を保ったまま物理状態を再構築します。
         /// </summary>
@@ -927,11 +982,83 @@ namespace Omni.Logical
             return IsFinite(uprightRotation);
         }
 
+        /// <summary>現在のYawを保ち、World水平面上のPitch 0・Roll 0姿勢を構築します。</summary>
+        private static bool TryResolveWorldLevelRotation(
+            global::UnityEngine.Quaternion rotation,
+            out global::UnityEngine.Quaternion levelRotation)
+        {
+            const float MinimumMagnitudeSquared = 1.0e-8f;
+
+            levelRotation = global::UnityEngine.Quaternion.identity;
+            if (!IsFinite(rotation))
+            {
+                return false;
+            }
+
+            float magnitudeSquared =
+                (rotation.x * rotation.x) +
+                (rotation.y * rotation.y) +
+                (rotation.z * rotation.z) +
+                (rotation.w * rotation.w);
+            if (!IsFinite(magnitudeSquared) || magnitudeSquared <= MinimumMagnitudeSquared)
+            {
+                return false;
+            }
+
+            float inverseMagnitude = 1.0f / Mathf.Sqrt(magnitudeSquared);
+            global::UnityEngine.Quaternion normalized = new global::UnityEngine.Quaternion(
+                rotation.x * inverseMagnitude,
+                rotation.y * inverseMagnitude,
+                rotation.z * inverseMagnitude,
+                rotation.w * inverseMagnitude);
+
+            global::UnityEngine.Vector3 horizontalForward =
+                global::UnityEngine.Vector3.ProjectOnPlane(
+                    normalized * global::UnityEngine.Vector3.forward,
+                    global::UnityEngine.Vector3.up);
+            if (!IsFinite(horizontalForward) ||
+                horizontalForward.sqrMagnitude <= MinimumMagnitudeSquared)
+            {
+                // 真上・真下ではforwardからYawを得られない。画面rightは水平に残るため、
+                // そこから直前の見出し方向を決定的に復元する。
+                global::UnityEngine.Vector3 horizontalRight =
+                    global::UnityEngine.Vector3.ProjectOnPlane(
+                        normalized * global::UnityEngine.Vector3.right,
+                        global::UnityEngine.Vector3.up);
+                if (!IsFinite(horizontalRight) ||
+                    horizontalRight.sqrMagnitude <= MinimumMagnitudeSquared)
+                {
+                    return false;
+                }
+
+                horizontalForward = global::UnityEngine.Vector3.Cross(
+                    horizontalRight.normalized,
+                    global::UnityEngine.Vector3.up);
+            }
+
+            if (!IsFinite(horizontalForward) ||
+                horizontalForward.sqrMagnitude <= MinimumMagnitudeSquared)
+            {
+                return false;
+            }
+
+            levelRotation = global::UnityEngine.Quaternion.LookRotation(
+                horizontalForward.normalized,
+                global::UnityEngine.Vector3.up);
+            return IsFinite(levelRotation);
+        }
+
         /// <summary>Overlay非表示用のロール正規化を、Scene Viewを生成せず検証する入口です。</summary>
         internal static bool TryResolveOverlayHiddenUprightRotationForTesting(
             global::UnityEngine.Quaternion rotation,
             out global::UnityEngine.Quaternion uprightRotation) =>
             TryResolveOverlayHiddenUprightRotation(rotation, out uprightRotation);
+
+        /// <summary>World基準切替用の水平化を、Scene Viewを生成せず検証する入口です。</summary>
+        internal static bool TryResolveWorldLevelRotationForTesting(
+            global::UnityEngine.Quaternion rotation,
+            out global::UnityEngine.Quaternion levelRotation) =>
+            TryResolveWorldLevelRotation(rotation, out levelRotation);
 
         /// <summary>
         /// <see cref="OmniEditorSettings.LogViewportReconstruction"/>用の診断ログです。
@@ -4430,6 +4557,253 @@ namespace Omni.Logical
         private const float NearFrameMinimumCentreDistanceRatio = 1.1f;
         internal const float NearFrameMinimumNearClipClearanceRatio = 4.0f;
 
+        /// <summary>Hierarchyの対象行で発生した左ボタンの物理ダブルクリックだけを記録します。</summary>
+        private static void OnHierarchyItemGui(EntityId entityId, Rect rowRect)
+        {
+            Event current = Event.current;
+            if (current == null ||
+                !ShouldRecordHierarchyDoubleClickForTesting(
+                    current.type,
+                    current.button,
+                    current.clickCount,
+                    rowRect,
+                    current.mousePosition))
+            {
+                return;
+            }
+
+            GameObject target = EditorUtility.EntityIdToObject(entityId) as GameObject;
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (target == null || sceneView == null)
+            {
+                return;
+            }
+
+            BeginHierarchyDoubleClick(target, sceneView, scheduleFallback: true);
+        }
+
+        internal static bool ShouldRecordHierarchyDoubleClickForTesting(
+            EventType type,
+            int button,
+            int clickCount,
+            Rect rowRect,
+            Vector2 mousePosition)
+        {
+            return type == EventType.MouseDown &&
+                button == 0 &&
+                clickCount == 2 &&
+                rowRect.Contains(mousePosition);
+        }
+
+        private static void BeginHierarchyDoubleClick(
+            GameObject target,
+            SceneView sceneView,
+            bool scheduleFallback)
+        {
+            ResetHierarchyDoubleClick();
+            if (target == null || sceneView == null)
+            {
+                return;
+            }
+
+            s_HierarchyFocusGesture = new HierarchyFocusGesture
+            {
+                Target = target,
+                SceneView = sceneView,
+                SceneHandle = target.scene.IsValid() ? target.scene.handle.GetRawData() : 0UL,
+            };
+
+            if (scheduleFallback)
+            {
+                s_HierarchyFocusFallbackScheduled = true;
+                EditorApplication.delayCall += RunScheduledHierarchyDoubleClickFallback;
+            }
+        }
+
+        /// <summary>
+        /// Hierarchyダブルクリックに対応するFrameSelectedならtrueを返し、このコマンドを所有します。
+        /// 選択確定前、または既存入力ラッチが所有中なら処理せず、delayCallへ一度だけ委譲します。
+        /// </summary>
+        private static bool TryHandleHierarchyFrameSelected(
+            SceneView sceneView,
+            GameObject selection,
+            Func<bool> tryBeginInvocation,
+            Func<SceneView, bool> focus)
+        {
+            HierarchyFocusGesture gesture = s_HierarchyFocusGesture;
+            if (gesture == null)
+            {
+                return false;
+            }
+
+            if (gesture.SceneView == null || sceneView != gesture.SceneView)
+            {
+                // 保留中の物理ジェスチャーが別Scene Viewへ漏れた場合、その同じコマンドを
+                // 通常のF／メニュー操作として別Viewへ再解釈しません。
+                ResetHierarchyDoubleClick();
+                return true;
+            }
+
+            if (gesture.Completed)
+            {
+                return true;
+            }
+
+            if (!IsHierarchyFocusContextCurrent(gesture, selection, sceneView))
+            {
+                // 同じScene Viewへ届いたコマンドを別選択へ誤適用しません。選択がまだ
+                // 確定していない可能性はdelayCall側で一度だけ再評価します。
+                return true;
+            }
+
+            if (tryBeginInvocation == null || focus == null || !tryBeginInvocation())
+            {
+                return true;
+            }
+
+            if (focus(sceneView))
+            {
+                gesture.Completed = true;
+            }
+
+            return true;
+        }
+
+        private static bool RunHierarchyDoubleClickFallback(
+            GameObject selection,
+            SceneView lastActiveSceneView,
+            Func<SceneView, bool> focus)
+        {
+            HierarchyFocusGesture gesture = s_HierarchyFocusGesture;
+            if (gesture == null || gesture.Completed)
+            {
+                return false;
+            }
+
+            if (!IsHierarchyFocusContextCurrent(gesture, selection, lastActiveSceneView) ||
+                focus == null)
+            {
+                ResetHierarchyDoubleClick();
+                return false;
+            }
+
+            if (!focus(gesture.SceneView))
+            {
+                ResetHierarchyDoubleClick();
+                return false;
+            }
+
+            gesture.Completed = true;
+            return true;
+        }
+
+        private static bool IsHierarchyFocusContextCurrent(
+            HierarchyFocusGesture gesture,
+            GameObject selection,
+            SceneView lastActiveSceneView)
+        {
+            return gesture != null &&
+                gesture.Target != null &&
+                gesture.SceneView != null &&
+                selection == gesture.Target &&
+                lastActiveSceneView == gesture.SceneView &&
+                gesture.Target.scene.IsValid() &&
+                gesture.Target.scene.isLoaded &&
+                gesture.Target.scene.handle.GetRawData() == gesture.SceneHandle;
+        }
+
+        private static void RunScheduledHierarchyDoubleClickFallback()
+        {
+            EditorApplication.delayCall -= RunScheduledHierarchyDoubleClickFallback;
+            s_HierarchyFocusFallbackScheduled = false;
+
+            HierarchyFocusGesture gesture = s_HierarchyFocusGesture;
+            if (gesture == null)
+            {
+                return;
+            }
+
+            if (!gesture.Completed)
+            {
+                RunHierarchyDoubleClickFallback(
+                    Selection.activeGameObject,
+                    SceneView.lastActiveSceneView,
+                    sceneView => !IsNativeFlying(sceneView) && FocusSelection(sceneView));
+            }
+
+            // コマンド成功後もこのdelayCallまで完了状態を保持します。フォールバックで
+            // 成功した場合は、さらに次のEditor更新まで保持して同一ジェスチャーの遅着
+            // コマンドによる二重切替を防ぎます。
+            if (s_HierarchyFocusGesture != null && s_HierarchyFocusGesture.Completed)
+            {
+                s_HierarchyFocusReleaseScheduled = true;
+                EditorApplication.delayCall += ReleaseHierarchyDoubleClick;
+            }
+        }
+
+        private static void ReleaseHierarchyDoubleClick()
+        {
+            EditorApplication.delayCall -= ReleaseHierarchyDoubleClick;
+            s_HierarchyFocusReleaseScheduled = false;
+            s_HierarchyFocusGesture = null;
+        }
+
+        private static void ResetHierarchyDoubleClick()
+        {
+            if (s_HierarchyFocusFallbackScheduled)
+            {
+                EditorApplication.delayCall -= RunScheduledHierarchyDoubleClickFallback;
+                s_HierarchyFocusFallbackScheduled = false;
+            }
+
+            if (s_HierarchyFocusReleaseScheduled)
+            {
+                EditorApplication.delayCall -= ReleaseHierarchyDoubleClick;
+                s_HierarchyFocusReleaseScheduled = false;
+            }
+
+            s_HierarchyFocusGesture = null;
+        }
+
+        internal static void BeginHierarchyDoubleClickForTesting(
+            GameObject target,
+            SceneView sceneView)
+        {
+            BeginHierarchyDoubleClick(target, sceneView, scheduleFallback: false);
+        }
+
+        internal static bool TryHandleHierarchyFrameSelectedForTesting(
+            SceneView sceneView,
+            GameObject selection,
+            Func<SceneView, bool> focus)
+        {
+            return TryHandleHierarchyFrameSelectedForTesting(
+                sceneView, selection, invocationAccepted: true, focus);
+        }
+
+        internal static bool TryHandleHierarchyFrameSelectedForTesting(
+            SceneView sceneView,
+            GameObject selection,
+            bool invocationAccepted,
+            Func<SceneView, bool> focus)
+        {
+            return TryHandleHierarchyFrameSelected(
+                sceneView, selection, () => invocationAccepted, focus);
+        }
+
+        internal static bool RunHierarchyDoubleClickFallbackForTesting(
+            GameObject selection,
+            SceneView lastActiveSceneView,
+            Func<SceneView, bool> focus)
+        {
+            return RunHierarchyDoubleClickFallback(selection, lastActiveSceneView, focus);
+        }
+
+        internal static void ResetHierarchyDoubleClickForTesting()
+        {
+            ResetHierarchyDoubleClick();
+        }
+
         /// <summary>
         /// Scene Viewへ届いた実F入力をOmniが処理してよいかを判定します。
         /// Navigator Overlayの表示状態は入力所有権ではないため参照しません。
@@ -4867,14 +5241,23 @@ namespace Omni.Logical
         {
             if (change == PlayModeStateChange.EnteredEditMode || change == PlayModeStateChange.ExitingEditMode)
             {
+                ResetHierarchyDoubleClick();
                 RestoreRadialSelectionGuards();
                 RestoreAllNativeGizmos();
                 RadialGlobalRenderSystem.RestoreAllCameraOverrides();
             }
         }
 
+        private static void OnSceneClosing(
+            global::UnityEngine.SceneManagement.Scene scene,
+            bool removingScene)
+        {
+            ResetHierarchyDoubleClick();
+        }
+
         private static void Dispose()
         {
+            ResetHierarchyDoubleClick();
             ResetFocusKeyInvocation();
             CameraDistanceSafeCeilingOverrideForTesting = float.NaN;
             RestoreRadialSelectionGuards();

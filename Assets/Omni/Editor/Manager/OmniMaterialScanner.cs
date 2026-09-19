@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Omni.Converter;
+using Omni.Editor.Manager.Radial;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -33,7 +34,108 @@ namespace Omni.Editor.Manager
         DiagnosticRadial,
         CustomStandard,
         CustomRadial,
+        Excluded,
         Missing,
+    }
+
+    /// <summary>Omni Manager上部のMaterial切替で使用する走査範囲です。</summary>
+    public enum MaterialScanScope
+    {
+        LoadedScenes,
+        ProjectAssets,
+    }
+
+    /// <summary>Project走査から除外した読取専用または埋込みMaterialです。</summary>
+    public sealed class MaterialScanExclusion
+    {
+        public string AssetPath;
+        public string Reason;
+    }
+
+    /// <summary>書換え可能なProject Materialと、除外理由を分離した走査結果です。</summary>
+    public sealed class ProjectMaterialScanResult
+    {
+        public readonly List<MaterialEntry> Entries=new List<MaterialEntry>();
+        public readonly List<MaterialScanExclusion> Exclusions=
+            new List<MaterialScanExclusion>();
+    }
+
+    /// <summary>
+    /// 選択範囲内の一意なMaterialへ現在設定されているShaderの構成です。
+    /// Camera、VFX、Renderer準備状態は切替検証の責務であり、この表示状態へ混ぜません。
+    /// </summary>
+    public readonly struct MaterialRenderingComposition
+    {
+        public MaterialRenderingComposition(
+            int standardMaterials,int radialMaterials,int diagnosticMaterials,
+            int unresolvedMaterials,int excludedMaterials,bool reliable)
+        {
+            StandardMaterials=standardMaterials;
+            RadialMaterials=radialMaterials;
+            DiagnosticMaterials=diagnosticMaterials;
+            UnresolvedMaterials=unresolvedMaterials;
+            ExcludedMaterials=excludedMaterials;
+            Reliable=reliable;
+        }
+
+        public int StandardMaterials { get; }
+        public int RadialMaterials { get; }
+        public int DiagnosticMaterials { get; }
+        public int UnresolvedMaterials { get; }
+        public int ExcludedMaterials { get; }
+        public bool Reliable { get; }
+        public int SwitchTargetMaterials=>StandardMaterials+RadialMaterials+
+            DiagnosticMaterials+UnresolvedMaterials;
+        public int TotalMaterials=>SwitchTargetMaterials+ExcludedMaterials;
+        public bool IsFullyStandard=>Reliable&&SwitchTargetMaterials>0&&
+            StandardMaterials==SwitchTargetMaterials;
+        public bool IsFullyRadial=>Reliable&&SwitchTargetMaterials>0&&
+            RadialMaterials==SwitchTargetMaterials;
+        public bool IsMixedOrError=>!IsFullyStandard&&!IsFullyRadial;
+
+        /// <summary>Material一覧の現在値から、ラジオ表示専用の構成を集計します。</summary>
+        public static MaterialRenderingComposition FromEntries(
+            IEnumerable<MaterialEntry> entries,bool reliable=true)
+        {
+            int standard=0;
+            int radial=0;
+            int diagnostic=0;
+            int unresolved=0;
+            int excluded=0;
+            if(entries!=null)
+            {
+                foreach(MaterialEntry entry in entries)
+                {
+                    if(entry==null||entry.ShaderUsage==MaterialShaderUsageKind.Missing||
+                        entry.RadialState==RadialVersionState.ManualConflict)
+                    {
+                        unresolved++;
+                    }
+                    else if(entry.ShaderUsage==MaterialShaderUsageKind.Excluded)
+                    {
+                        excluded++;
+                    }
+                    else if(entry.ShaderUsage==MaterialShaderUsageKind.DiagnosticRadial)
+                    {
+                        diagnostic++;
+                    }
+                    else if(entry.ShaderUsage==MaterialShaderUsageKind.UrpRadial||
+                        entry.ShaderUsage==MaterialShaderUsageKind.CustomRadial)
+                    {
+                        radial++;
+                    }
+                    else
+                    {
+                        // BuiltinRP、HDRP、未対応Customも、現在のShaderが非Radialなら
+                        // Standardである。変換可能性は切替計画側で別に判定する。
+                        standard++;
+                    }
+                }
+            }
+
+            return new MaterialRenderingComposition(
+                standard,radial,diagnostic,unresolved,excluded,reliable);
+        }
     }
 
     /// <summary>現在Materialに対する対数版Shaderの状態です。</summary>
@@ -74,6 +176,7 @@ namespace Omni.Editor.Manager
         public string GenerationOrigin;
         public string RestoreDetail;
         public string ProblemDetail;
+        public string ExclusionDetail;
         public readonly List<string> UsageLocations=new List<string>();
 
         public bool NeedsPreparation=>RadialState==RadialVersionState.NotGenerated||
@@ -85,6 +188,8 @@ namespace Omni.Editor.Manager
             RadialState==RadialVersionState.ManualConflict||
             RadialState==RadialVersionState.MissingReference||
             RadialState==RadialVersionState.InUseUpdateRequired;
+
+        public bool IsExcluded=>ShaderUsage==MaterialShaderUsageKind.Excluded;
     }
 
     /// <summary>
@@ -128,6 +233,46 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
+        /// <c>Assets/</c>配下の、独立して書換え可能なMaterialアセットだけを走査します。
+        /// 読取専用または埋込みMaterialは理由付きで除外します。
+        /// </summary>
+        public static ProjectMaterialScanResult ScanWritableProjectAssets()
+        {
+            Dictionary<Material,UsageRecord> usageMap=BuildUsageMap();
+            var result=new ProjectMaterialScanResult();
+            var seenPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenMaterials=new HashSet<Material>();
+            string[] guids=AssetDatabase.FindAssets("t:Material",DefaultScanRoots);
+            for(int index=0;index<guids.Length;index++)
+            {
+                string path=AssetDatabase.GUIDToAssetPath(guids[index]);
+                if(string.IsNullOrEmpty(path)||!seenPaths.Add(path))
+                    continue;
+                Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
+                if(material==null)
+                    continue;
+                if(!TryGetWritableProjectMaterial(material,path,out string reason))
+                {
+                    result.Exclusions.Add(new MaterialScanExclusion
+                    {
+                        AssetPath=path,
+                        Reason=reason,
+                    });
+                    continue;
+                }
+                usageMap.TryGetValue(material,out UsageRecord usage);
+                MaterialEntry entry=CreateEntry(material,usage);
+                Material logical=entry.SourceMaterial!=null?entry.SourceMaterial:material;
+                if(seenMaterials.Add(logical))
+                    result.Entries.Add(entry);
+            }
+            Sort(result.Entries);
+            result.Exclusions.Sort((left,right)=>string.Compare(
+                left.AssetPath,right.AssetPath,StringComparison.OrdinalIgnoreCase));
+            return result;
+        }
+
+        /// <summary>
         /// 名前は互換性のため維持しますが、対象はアクティブSceneだけでなく全ロード済みSceneです。
         /// 非アクティブなRenderer、Terrain、DecalProjectorも含みます。
         /// </summary>
@@ -145,12 +290,41 @@ namespace Omni.Editor.Manager
             return entries;
         }
 
+        public static bool TryGetWritableProjectMaterial(
+            Material material,string path,out string reason)
+        {
+            reason=string.Empty;
+            if(material==null||string.IsNullOrEmpty(path))
+            {
+                reason="Material or asset path is missing.";
+                return false;
+            }
+            if(!path.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase))
+            {
+                reason="Read-only Material outside Assets.";
+                return false;
+            }
+            if(!string.Equals(Path.GetExtension(path),".mat",StringComparison.OrdinalIgnoreCase)||
+                AssetDatabase.LoadMainAssetAtPath(path)!=material)
+            {
+                reason="Embedded Material is not a standalone .mat asset.";
+                return false;
+            }
+            if(!AssetDatabase.IsOpenForEdit(path,StatusQueryOptions.UseCachedIfPossible))
+            {
+                reason="Material is not open for edit.";
+                return false;
+            }
+            return true;
+        }
+
         public static bool CanConvert(Material material)
         {
             if(material==null||material.shader==null)
                 return false;
             MaterialEntry entry=CreateEntry(material,null);
-            return entry.RadialState!=RadialVersionState.Unsupported&&
+            return !entry.IsExcluded&&
+                entry.RadialState!=RadialVersionState.Unsupported&&
                 entry.RadialState!=RadialVersionState.MissingReference&&
                 entry.RadialState!=RadialVersionState.ManualConflict;
         }
@@ -204,6 +378,27 @@ namespace Omni.Editor.Manager
                 return entry;
             }
 
+            if(OmniMaterialShaderSwitchService.TryGetManagedDiagnostic(
+                    material,out Material managedDiagnostic,out Shader originalShader,
+                    out string sourceDiagnosticReason))
+            {
+                entry.OmniMaterial=managedDiagnostic;
+                entry.OmniPath=AssetDatabase.GetAssetPath(managedDiagnostic);
+                entry.ShaderName=originalShader!=null?originalShader.name:"(missing)";
+                entry.SourceShaderPath=AssetDatabase.GetAssetPath(originalShader);
+                entry.RadialShaderPath=managedDiagnostic!=null&&managedDiagnostic.shader!=null
+                    ?AssetDatabase.GetAssetPath(managedDiagnostic.shader)
+                    :string.Empty;
+                entry.ShaderUsage=MaterialShaderUsageKind.DiagnosticRadial;
+                entry.RadialState=RadialVersionState.ConversionError;
+                entry.Status=MaterialStatus.UnsupportedShader;
+                entry.AppliedInScene=usage!=null&&usage.Count>0;
+                entry.GenerationOrigin="変換エラー・診断表示中";
+                entry.ProblemDetail="変換エラー・診断表示中: "+sourceDiagnosticReason;
+                entry.RestoreDetail="「標準レンダリング」で元に戻せます";
+                return entry;
+            }
+
             if(OmniMaterialShaderSwitchService.TryGetAppliedShaderMapping(
                     material,out Shader mappedSource,out Shader mappedRadial,out bool conflict))
             {
@@ -220,6 +415,16 @@ namespace Omni.Editor.Manager
                     entry.ProblemDetail="切替後にShaderが手編集されています。自動上書きせず確認が必要です。";
                     return entry;
                 }
+            }
+
+            if(TryGetConversionExclusion(material,shaderPath,out string exclusionReason))
+            {
+                entry.ShaderUsage=MaterialShaderUsageKind.Excluded;
+                entry.RadialState=RadialVersionState.GeneratedUnused;
+                entry.Status=MaterialStatus.Skipped;
+                entry.GenerationOrigin="変換不要・対象外";
+                entry.ExclusionDetail=exclusionReason;
+                return entry;
             }
 
             if(OmniShaderCatalogResolver.TryResolve(shader,out Shader bundled,out _))
@@ -276,8 +481,8 @@ namespace Omni.Editor.Manager
                 entry.ShaderUsage=MaterialShaderUsageKind.BuiltInStandard;
                 entry.RadialState=RadialVersionState.Unsupported;
                 entry.Status=MaterialStatus.UnsupportedShader;
-                entry.GenerationOrigin="Unity組み込みShader";
-                entry.ProblemDetail="Built-in未対応: 完全一致する同梱Radial Shaderがありません。";
+                entry.GenerationOrigin="BuiltinRP Shader";
+                entry.ProblemDetail="BuiltinRP未対応: 完全一致する同梱Radial Shaderがありません。";
                 return entry;
             }
 
@@ -289,7 +494,7 @@ namespace Omni.Editor.Manager
             {
                 entry.RadialState=RadialVersionState.Unsupported;
                 entry.Status=MaterialStatus.UnsupportedShader;
-                entry.ProblemDetail="読取専用またはUnity組み込みMaterialです。厳密な対応先を自動解決できません。";
+                entry.ProblemDetail="読取専用またはBuiltinRP Materialです。厳密な対応先を自動解決できません。";
                 return entry;
             }
 
@@ -336,6 +541,74 @@ namespace Omni.Editor.Manager
                 !TryResolveGeneratedSourceShader(shaderPath,out string sourcePath))
                 return false;
             return OmniShaderGenerator.IsGeneratedShaderStale(sourcePath,out _);
+        }
+
+        /// <summary>
+        /// 物体空間を持たず画面クリップ空間へ直接描くShaderだけを変換不要と認定します。
+        /// 2D、UI、透明、Overlay Queueという名前やタグだけでは除外しません。
+        /// </summary>
+        private static bool TryGetConversionExclusion(
+            Material material,string shaderPath,out string reason)
+        {
+            reason=string.Empty;
+            string previewType=material.GetTag("PreviewType",false,string.Empty);
+            if(string.Equals(previewType,"Skybox",StringComparison.OrdinalIgnoreCase))
+            {
+                reason="変換不要・対象外: Skyboxは物体頂点のRadial変換対象ではありません。";
+                return true;
+            }
+            if(string.IsNullOrEmpty(shaderPath)||
+                (!shaderPath.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)&&
+                 !shaderPath.StartsWith("Packages/",StringComparison.OrdinalIgnoreCase)))
+                return false;
+
+            try
+            {
+                string extension=Path.GetExtension(shaderPath);
+                string source=new UnityShaderFileSystem().ReadAllText(shaderPath);
+                if(string.IsNullOrEmpty(source))
+                    return false;
+                if(string.Equals(extension,".shadergraph",StringComparison.OrdinalIgnoreCase))
+                {
+                    if(source.IndexOf(
+                            "UnityEditor.Rendering.Universal.ShaderGraph.UniversalFullscreenSubTarget",
+                            StringComparison.Ordinal)>=0)
+                    {
+                        reason="変換不要・対象外: Fullscreen Shader Graphは画面クリップ空間を直接描画します。";
+                        return true;
+                    }
+                    return false;
+                }
+                if(!string.Equals(extension,".shader",StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                OmniShaderPatcher.PatchResult patch=OmniShaderGenerator.PatchText(source,shaderPath);
+                int fullscreenPasses=0;
+                for(int index=0;index<patch.Diagnostics.Count;index++)
+                {
+                    OmniShaderPatcher.InjectionOutcome outcome=patch.Diagnostics[index].Outcome;
+                    if(outcome==OmniShaderPatcher.InjectionOutcome.SkippedFullscreenPass)
+                    {
+                        fullscreenPasses++;
+                        continue;
+                    }
+                    if(outcome==OmniShaderPatcher.InjectionOutcome.SkippedByLightMode||
+                        outcome==OmniShaderPatcher.InjectionOutcome.SkippedNoProgram)
+                        continue;
+                    // BuiltinRP、2D、UI、独自Passを推測で除外しない。
+                    return false;
+                }
+                if(fullscreenPasses>0)
+                {
+                    reason="変換不要・対象外: 全描画PassがFullscreen/Blit用途です。";
+                    return true;
+                }
+            }
+            catch(Exception)
+            {
+                // 読取・解析不能を対象外へ倒すと未対応Shaderを隠すため、通常分類を続ける。
+            }
+            return false;
         }
 
         private static bool TryResolveGeneratedSourceShader(

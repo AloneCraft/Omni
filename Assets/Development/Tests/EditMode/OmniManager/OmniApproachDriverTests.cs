@@ -32,6 +32,7 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
+            RadialRendererBoundsRegistry.RestoreAll();
             Omni.Logical.SceneViewViewportController.CameraDistanceSafeCeilingOverrideForTesting =
                 m_PreviousSafeCeilingOverride;
             Selection.activeGameObject = m_PreviousSelection;
@@ -252,6 +253,115 @@ namespace Omni.Editor.Manager.Tests
 
                 Assert.That(ok, Is.False);
             }
+        }
+
+        [Test]
+        public void TryResolveNavigationTarget_UsesAuthoringBoundsWhileConservativeBoundsAreApplied()
+        {
+            m_Target = new GameObject("Authoring bounds root");
+            GameObject source = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            source.name = "Source";
+            source.transform.SetParent(m_Target.transform, false);
+            source.transform.localPosition = new Vector3(-1.6f, 1.1f, 0.0f);
+            source.transform.localScale = Vector3.one * 1.4f;
+            Renderer sourceRenderer = source.GetComponent<Renderer>();
+
+            Assert.That(
+                OmniApproachDriver.TryResolveNavigationTarget(
+                    m_Target, out OmniNavigationTarget before),
+                Is.True);
+
+            RadialRendererBoundsRegistry.BeginScope();
+            Assert.That(
+                RadialRendererBoundsRegistry.TryApply(
+                    sourceRenderer,
+                    new Bounds(Vector3.zero, Vector3.one * 20000.0f)),
+                Is.True,
+                "前提: Rendererにはカメラ依存の巨大な保守Boundsを適用できる必要があります。");
+            RadialRendererBoundsRegistry.EndScope();
+
+            Assert.That(
+                OmniApproachDriver.TryResolveNavigationTarget(
+                    m_Target, out OmniNavigationTarget during),
+                Is.True);
+            Assert.That(during.Position.Value.X, Is.EqualTo(before.Position.Value.X));
+            Assert.That(during.Position.Value.Y, Is.EqualTo(before.Position.Value.Y));
+            Assert.That(during.Position.Value.Z, Is.EqualTo(before.Position.Value.Z));
+            Assert.That(during.Diameter, Is.EqualTo(before.Diameter));
+        }
+
+        [Test]
+        public void TryResolveNavigationTarget_ParentEnvelopeIncludesLegacyTextMeshLabel()
+        {
+            m_Target = new GameObject("BakedLit pair root");
+            GameObject source = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            source.name = "Source";
+            source.transform.SetParent(m_Target.transform, false);
+            source.transform.localPosition = new Vector3(-1.6f, 1.1f, 0.0f);
+            source.transform.localScale = Vector3.one * 1.4f;
+
+            GameObject omni = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            omni.name = "Omni";
+            omni.transform.SetParent(m_Target.transform, false);
+            omni.transform.localPosition = new Vector3(1.6f, 1.1f, 0.0f);
+            omni.transform.localScale = Vector3.one * 1.4f;
+
+            Assert.That(
+                OmniApproachDriver.TryResolveNavigationTarget(
+                    m_Target, out OmniNavigationTarget spheresOnly),
+                Is.True);
+
+            var label = new GameObject("Label");
+            label.transform.SetParent(m_Target.transform, false);
+            label.transform.localPosition = new Vector3(0.0f, 12.0f, 0.0f);
+            TextMesh textMesh = label.AddComponent<TextMesh>();
+            textMesh.text = "Baked Lit";
+            textMesh.fontSize = 48;
+            textMesh.characterSize = 0.08f;
+
+            Assert.That(
+                OmniApproachDriver.TryResolveNavigationTarget(
+                    m_Target, out OmniNavigationTarget withLabel),
+                Is.True);
+            Assert.That(
+                withLabel.Diameter,
+                Is.GreaterThan(spheresOnly.Diameter),
+                "MeshFilterを持たないLegacy TextMeshも親envelopeへ含めます。");
+            Assert.That(
+                withLabel.Position.Value.Y,
+                Is.GreaterThan(spheresOnly.Position.Value.Y),
+                "FocusPivotは親Transform原点ではなくLabelを含むBounds中心です。");
+
+            Renderer labelRenderer = label.GetComponent<Renderer>();
+            RadialRendererBoundsRegistry.BeginScope();
+            Assert.That(
+                RadialRendererBoundsRegistry.TryApply(
+                    labelRenderer,
+                    new Bounds(label.transform.position, Vector3.one * 20000.0f)),
+                Is.True,
+                "前提: Legacy TextMeshにもRadialの一時保守Boundsを適用できます。");
+            RadialRendererBoundsRegistry.EndScope();
+            Assert.That(
+                OmniApproachDriver.TryResolveNavigationTarget(
+                    m_Target, out OmniNavigationTarget withConservativeLabelBounds),
+                Is.True);
+            Assert.That(
+                withConservativeLabelBounds.Position.Value.X,
+                Is.EqualTo(withLabel.Position.Value.X));
+            Assert.That(
+                withConservativeLabelBounds.Position.Value.Y,
+                Is.EqualTo(withLabel.Position.Value.Y));
+            Assert.That(
+                withConservativeLabelBounds.Position.Value.Z,
+                Is.EqualTo(withLabel.Position.Value.Z));
+            Assert.That(withConservativeLabelBounds.Diameter, Is.EqualTo(withLabel.Diameter));
+
+            Assert.That(
+                OmniApproachDriver.TryResolveNavigationTarget(
+                    label, out OmniNavigationTarget labelOnly),
+                Is.True,
+                "Legacy TextMesh単体を選択してもフレーミングできます。");
+            Assert.That(labelOnly.Diameter, Is.GreaterThan(Omni.Logical.Scalar.Zero));
         }
 
         [Test]

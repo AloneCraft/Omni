@@ -64,7 +64,9 @@ namespace Omni.Editor.Manager
                 int conversionErrorCount=0,
                 int diagnosticsApplied=0,
                 bool rollbackAttempted=false,
-                bool requiresStandardRestore=false)
+                bool requiresStandardRestore=false,
+                bool manifestPersistenceDeferred=false,
+                string manifestPersistenceReason=null)
             {
                 Succeeded = succeeded;
                 Outcome = outcome??(succeeded?SwitchOutcome.Completed:SwitchOutcome.Failed);
@@ -77,6 +79,8 @@ namespace Omni.Editor.Manager
                 DiagnosticsApplied=diagnosticsApplied;
                 RollbackAttempted=rollbackAttempted;
                 RequiresStandardRestore=requiresStandardRestore;
+                ManifestPersistenceDeferred=manifestPersistenceDeferred;
+                ManifestPersistenceReason=manifestPersistenceReason??string.Empty;
             }
 
             public bool Succeeded { get; }
@@ -90,6 +94,8 @@ namespace Omni.Editor.Manager
             public int DiagnosticsApplied { get; }
             public bool RollbackAttempted { get; }
             public bool RequiresStandardRestore { get; }
+            public bool ManifestPersistenceDeferred { get; }
+            public string ManifestPersistenceReason { get; }
         }
 
         /// <summary>ラジオボタンの表示状態です。</summary>
@@ -190,9 +196,143 @@ namespace Omni.Editor.Manager
 
         public static RadialRenderingSwitchResult TrySwitch(RenderingMode mode)
         {
-            return mode == RenderingMode.Logarithmic
-                ? TrySwitchToRadial()
-                : TrySwitchToUnity();
+            try
+            {
+                return mode == RenderingMode.Logarithmic
+                    ? TrySwitchToRadial()
+                    : TrySwitchToUnity();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError("[RadialSwitch] Unexpected pre-mutation failure: " + exception);
+                return UnexpectedFailure(exception);
+            }
+        }
+
+        /// <summary>
+        /// Project範囲のMaterialだけを切り替えます。Camera、VFX、Rendererの状態は
+        /// Project Material構成のラジオ判定へ混ぜず、ロード済みScene切替からも変更しません。
+        /// </summary>
+        public static RadialRenderingSwitchResult TrySwitchProjectMaterials(
+            RenderingMode mode,IEnumerable<Material> materials)
+        {
+            var unique=new HashSet<Material>();
+            if(materials!=null)
+            {
+                foreach(Material material in materials)
+                    if(material!=null)
+                        unique.Add(material);
+            }
+            if(unique.Count==0)
+            {
+                return Failed(
+                    FailureStage.PreValidation,
+                    "Project範囲に切替対象のMaterialがありません。",
+                    rollbackSucceeded:true);
+            }
+
+            try
+            {
+                return mode==RenderingMode.Logarithmic
+                    ?TrySwitchProjectToRadial(unique)
+                    :TrySwitchProjectToStandard(unique);
+            }
+            catch(Exception exception)
+            {
+                Debug.LogError("[RadialSwitch] Unexpected Project Material failure: "+exception);
+                return UnexpectedFailure(exception);
+            }
+        }
+
+        private static RadialRenderingSwitchResult TrySwitchProjectToRadial(
+            HashSet<Material> materials)
+        {
+            OmniMaterialShaderSwitchService.Plan plan=
+                OmniMaterialShaderSwitchService.PrepareProjectAssets(materials);
+            if(!plan.IsApplicable)
+            {
+                string issues=DescribeMaterialPlanIssues(plan);
+                return Failed(FailureStage.Generation,issues,rollbackSucceeded:true);
+            }
+
+            OmniMaterialShaderSwitchService.Result apply=
+                OmniMaterialShaderSwitchService.Apply(plan);
+            if(!apply.Succeeded)
+            {
+                return Failed(
+                    FailureStage.SceneMutation,apply.Reason,rollbackSucceeded:true);
+            }
+
+            MaterialRenderingComposition composition=MaterialRenderingComposition.FromEntries(
+                OmniMaterialScanner.ScanWritableProjectAssets().Entries);
+            if(composition.DiagnosticMaterials>0)
+            {
+                OmniGuidManifest.SaveResult manifest=PersistBestEffortManifest();
+                string reason=OmniL10n.Tr(
+                    "変換エラー・診断表示中: {0}件。「標準レンダリング」で元に戻せます。",
+                    composition.DiagnosticMaterials);
+                return new RadialRenderingSwitchResult(
+                    succeeded:false,
+                    finalState:SafeScan(),
+                    failureStage:FailureStage.Generation,
+                    targetAsset:string.Empty,
+                    reason:reason,
+                    rollbackSucceeded:true,
+                    outcome:SwitchOutcome.CompletedWithConversionErrors,
+                    conversionErrorCount:composition.DiagnosticMaterials,
+                    diagnosticsApplied:apply.DiagnosticsApplied,
+                    rollbackAttempted:false,
+                    requiresStandardRestore:true,
+                    manifestPersistenceDeferred:manifest.IsDeferred,
+                    manifestPersistenceReason:manifest.Reason);
+            }
+            if(!composition.IsFullyRadial)
+            {
+                OmniMaterialShaderSwitchService.Result rollback=
+                    OmniMaterialShaderSwitchService.RevertProjectAssets(materials,dryRun:false);
+                return Failed(
+                    FailureStage.PostValidation,
+                    "Project Materialの再走査で完全な対数状態を確認できませんでした。",
+                    rollback.Succeeded);
+            }
+
+            return Succeeded(SafeScan(),PersistBestEffortManifest());
+        }
+
+        private static RadialRenderingSwitchResult TrySwitchProjectToStandard(
+            HashSet<Material> materials)
+        {
+            OmniMaterialShaderSwitchService.Result preflight=
+                OmniMaterialShaderSwitchService.RevertProjectAssets(materials,dryRun:true);
+            if(!preflight.Succeeded)
+            {
+                return Failed(
+                    FailureStage.PreValidation,preflight.Reason,rollbackSucceeded:true);
+            }
+            OmniMaterialShaderSwitchService.Result result=
+                OmniMaterialShaderSwitchService.RevertProjectAssets(materials,dryRun:false);
+            if(!result.Succeeded)
+            {
+                return Failed(
+                    FailureStage.SceneMutation,result.Reason,rollbackSucceeded:false);
+            }
+
+            MaterialRenderingComposition composition=MaterialRenderingComposition.FromEntries(
+                OmniMaterialScanner.ScanWritableProjectAssets().Entries);
+            if(!composition.IsFullyStandard)
+            {
+                return Failed(
+                    FailureStage.PostValidation,
+                    "Project Materialの再走査で完全な標準状態を確認できませんでした。",
+                    rollbackSucceeded:false);
+            }
+            return Succeeded(SafeScan(),PersistBestEffortManifest());
+        }
+
+        public static OmniGuidManifest.SaveResult RetryPendingManifestSave()
+        {
+            return OmniGuidManifest.SaveIfDirty(
+                OmniGuidManifest.SaveIntent.BestEffortMetadata);
         }
 
         private static RadialRenderingSwitchResult TrySwitchToRadial()
@@ -201,7 +341,7 @@ namespace Omni.Editor.Manager
             // 先回りで埋めます。安価な操作（manifest 規模のパス照合のみ）なので毎回無条件に呼びます。
             // これが無いと、シーンに既に適用されている・または生成済みだが manifest が古い
             // マテリアルが、Unityレンダリングへ戻すときに永久に解決できなくなります。
-            RadialSourceResolver.BackfillSourceIds();
+            _ = RadialSourceResolver.BackfillSourceIds();
 
             List<Camera> allCameras = new List<Camera>(OmniCameraScanner.EnumerateCameras());
             var missing = new List<Camera>();
@@ -249,6 +389,8 @@ namespace Omni.Editor.Manager
             int undoGroup = Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName(OmniL10n.Tr("Omni: Switch to Radial Rendering"));
 
+            try
+            {
             OmniCameraScanner.AddRadialCameraComponents(missing);
             OmniCameraScanner.EnableRadialCameraComponents(disabled);
 
@@ -266,6 +408,7 @@ namespace Omni.Editor.Manager
             int conversionErrorCount=Math.Max(
                 materialResult.ConversionErrorCount,completedState.Materials.DiagnosticSlots);
             if(conversionErrorCount>0){
+                OmniGuidManifest.SaveResult manifestResult = PersistBestEffortManifest();
                 Undo.CollapseUndoOperations(undoGroup);
                 WarnIfBrokenPrefabMaterialSlots();
                 string reason=OmniL10n.Tr(
@@ -283,7 +426,9 @@ namespace Omni.Editor.Manager
                     conversionErrorCount:conversionErrorCount,
                     diagnosticsApplied:materialResult.DiagnosticsApplied,
                     rollbackAttempted:false,
-                    requiresStandardRestore:true);
+                    requiresStandardRestore:true,
+                    manifestPersistenceDeferred:manifestResult.IsDeferred,
+                    manifestPersistenceReason:manifestResult.Reason);
             }
             if (!completedState.IsFullyRadial)
             {
@@ -301,6 +446,7 @@ namespace Omni.Editor.Manager
                     rollbackSucceeded);
             }
 
+            OmniGuidManifest.SaveResult completedManifestResult = PersistBestEffortManifest();
             Undo.CollapseUndoOperations(undoGroup);
 
             // 2026-08-02, 2026-08-04 の実データ破損（RadialSceneMaterialState.Revert 内の
@@ -315,7 +461,14 @@ namespace Omni.Editor.Manager
                 "[RadialSwitch] Switched to Radial rendering: " +
                 "cameras added {0}, enabled {1}, materials switched in place {2}",
                 missing.Count,disabled.Count,materialResult.Changed));
-            return Succeeded(completedState);
+            return Succeeded(completedState, completedManifestResult);
+            }
+            catch (Exception exception)
+            {
+                bool rollbackSucceeded = TryRollbackUndoGroup(undoGroup);
+                Debug.LogError("[RadialSwitch] Unexpected Radial mutation failure: " + exception);
+                return Failed(FailureStage.SceneMutation, exception.Message, rollbackSucceeded);
+            }
         }
 
         /// <summary>
@@ -389,7 +542,7 @@ namespace Omni.Editor.Manager
         {
             // SwitchToRadial と同じ理由。ここでも呼んでおくと、Radial 側を経由せずに
             // （例えば MaterialsTab から直接）適用されたシーンでも復元できます。
-            RadialSourceResolver.BackfillSourceIds();
+            _ = RadialSourceResolver.BackfillSourceIds();
 
             var present = new List<RadialCamera>();
             foreach (Camera cam in OmniCameraScanner.EnumerateCameras())
@@ -422,6 +575,8 @@ namespace Omni.Editor.Manager
             int undoGroup = Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName(OmniL10n.Tr("Omni: Switch to Unity Rendering"));
 
+            try
+            {
             OmniMaterialShaderSwitchService.Result directResult=
                 OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun:false);
             if(!directResult.Succeeded)
@@ -519,8 +674,16 @@ namespace Omni.Editor.Manager
                     rollbackSucceeded);
             }
 
+            OmniGuidManifest.SaveResult manifestResult = PersistBestEffortManifest();
             Undo.CollapseUndoOperations(undoGroup);
-            return Succeeded(completedState);
+            return Succeeded(completedState, manifestResult);
+            }
+            catch (Exception exception)
+            {
+                bool rollbackSucceeded = TryRollbackUndoGroup(undoGroup);
+                Debug.LogError("[RadialSwitch] Unexpected Standard mutation failure: " + exception);
+                return Failed(FailureStage.SceneMutation, exception.Message, rollbackSucceeded);
+            }
         }
 
         // ── 小物 ────────────────────────────────────────────────────
@@ -586,7 +749,23 @@ namespace Omni.Editor.Manager
             return builder.ToString();
         }
 
-        private static RadialRenderingSwitchResult Succeeded(State state)
+        private static OmniGuidManifest.SaveResult PersistBestEffortManifest()
+        {
+            OmniGuidManifest.SaveResult result = OmniGuidManifest.SaveIfDirty(
+                OmniGuidManifest.SaveIntent.BestEffortMetadata);
+            if (result.IsDeferred)
+            {
+                Debug.LogWarning(
+                    "[OmniGuidManifest] GUID manifest persistence is deferred. " +
+                    result.Reason);
+            }
+
+            return result;
+        }
+
+        private static RadialRenderingSwitchResult Succeeded(
+            State state,
+            OmniGuidManifest.SaveResult manifestResult)
         {
             return new RadialRenderingSwitchResult(
                 succeeded: true,
@@ -594,7 +773,9 @@ namespace Omni.Editor.Manager
                 failureStage: FailureStage.None,
                 targetAsset: string.Empty,
                 reason: string.Empty,
-                rollbackSucceeded: true);
+                rollbackSucceeded: true,
+                manifestPersistenceDeferred: manifestResult.IsDeferred,
+                manifestPersistenceReason: manifestResult.Reason);
         }
 
         private static RadialRenderingSwitchResult Failed(
@@ -604,11 +785,35 @@ namespace Omni.Editor.Manager
         {
             return new RadialRenderingSwitchResult(
                 succeeded: false,
-                finalState: Scan(),
+                finalState: SafeScan(),
                 failureStage: stage,
                 targetAsset: string.Empty,
                 reason: reason,
                 rollbackSucceeded: rollbackSucceeded);
+        }
+
+        private static RadialRenderingSwitchResult UnexpectedFailure(Exception exception)
+        {
+            return new RadialRenderingSwitchResult(
+                succeeded: false,
+                finalState: SafeScan(),
+                failureStage: FailureStage.PreValidation,
+                targetAsset: string.Empty,
+                reason: exception.Message,
+                rollbackSucceeded: true);
+        }
+
+        private static State SafeScan()
+        {
+            try
+            {
+                return Scan();
+            }
+            catch (Exception scanException)
+            {
+                Debug.LogError("[RadialSwitch] State rescan failed: " + scanException);
+                return default;
+            }
         }
 
         private static bool TryRollbackUndoGroup(int undoGroup)

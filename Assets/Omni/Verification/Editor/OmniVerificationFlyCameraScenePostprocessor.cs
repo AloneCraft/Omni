@@ -1,0 +1,54 @@
+using System;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Verification.Editor
+{
+    /// <summary>
+    /// Moon Surface検証Sceneの再生成後に、Verification所有のフライカメラ配線を復元します。
+    /// 製品側の生成器からVerification assemblyへ逆参照させません。
+    /// </summary>
+    internal sealed class OmniVerificationFlyCameraScenePostprocessor : AssetPostprocessor
+    {
+        private const string MoonSurfaceScenePath =
+            "Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity";
+        private static bool s_InstallQueued;
+
+        private static void OnPostprocessAllAssets(
+            string[] importedAssets,
+            string[] deletedAssets,
+            string[] movedAssets,
+            string[] movedFromAssetPaths)
+        {
+            if (s_InstallQueued || !importedAssets.Contains(
+                    MoonSurfaceScenePath, StringComparer.Ordinal))
+            {
+                return;
+            }
+
+            s_InstallQueued = true;
+            EditorApplication.delayCall += InstallMoonSurfaceCamera;
+        }
+
+        private static void InstallMoonSurfaceCamera()
+        {
+            s_InstallQueued = false;
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                return;
+            }
+
+            try
+            {
+                OmniVerificationFlyCameraSceneInstaller.InstallTarget(
+                    MoonSurfaceScenePath,
+                    "Main Camera");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+        }
+    }
+}

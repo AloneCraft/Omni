@@ -7,6 +7,7 @@ using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Tests
 {
@@ -38,6 +39,41 @@ namespace Omni.Editor.Tests
             Assert.That(modules.Length,Is.EqualTo(23));
             Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(
                 OmniStandardUrpShaderVerificationBuilder.UnsupportedModuleScenePath),Is.Not.Null);
+        }
+
+        [Test]
+        public void StandardShaderHubHasNoLeakedFixtureOrBakeBinding()
+        {
+            SceneSetup[] setup=EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                UnityEngine.SceneManagement.Scene scene=
+                    EditorSceneManager.OpenScene(VerificationScene,OpenSceneMode.Single);
+                GameObject[] roots=scene.GetRootGameObjects();
+
+                GameObject[] planes=roots.Where(root=>root.name=="Plane").ToArray();
+                Assert.That(planes,Has.Length.EqualTo(1),
+                    "比較fixtureの影を確認する受け面はHubに1枚だけ必要です。");
+                MeshRenderer shadowReceiver=planes[0].GetComponent<MeshRenderer>();
+                Assert.That(shadowReceiver,Is.Not.Null);
+                Assert.That(shadowReceiver.receiveShadows,Is.True);
+                Assert.That(
+                    AssetDatabase.GetAssetPath(shadowReceiver.sharedMaterial),
+                    Is.EqualTo(
+                        "Assets/Omni/Verification/Functions/Shaders/Materials/ShadowReceiver.mat"),
+                    "Package Materialを直接参照するとProject Material切替をHardBlockします。");
+                Assert.That(roots.Select(root=>root.name),
+                    Has.None.EqualTo("RadialBakeBinding"),
+                    "Hubに空のBake結果を残してはいけません。");
+                Assert.That(
+                    Object.FindObjectsByType<Omni.Bake.RadialBakeBinding>(
+                        FindObjectsInactive.Include,FindObjectsSortMode.None),
+                    Is.Empty);
+            }
+            finally
+            {
+                RestoreSceneSetup(setup);
+            }
         }
 
         [Test]
@@ -137,6 +173,59 @@ namespace Omni.Editor.Tests
                     entry.SourcePath+" source reference");
                 Assert.That(materials.Count(material=>material.shader==entry.OmniShader),Is.EqualTo(1),
                     entry.SourcePath+" Omni reference");
+            }
+        }
+
+        [Test]
+        public void VerificationWindow_LoadAndUnloadModules_PreservesHub()
+        {
+            SceneSetup[] setup=EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                string loaded=OmniStandardUrpShaderVerificationWindow.
+                    LoadHubAndModulesForAutomation();
+                Assert.That(loaded,Does.Contain("22 Modules"));
+                string[] paths=OmniStandardUrpShaderVerificationBuilder.GetModuleScenePaths();
+                Assert.That(paths,Has.Length.EqualTo(22));
+                Assert.That(paths.All(path=>
+                    SceneManager.GetSceneByPath(path).isLoaded),Is.True);
+
+                Assert.That(
+                    OmniStandardUrpShaderVerificationWindow.TryUnloadModules(
+                        out string unloaded),
+                    Is.True,unloaded);
+                Assert.That(unloaded,Does.Contain("Unloaded 22 Modules"));
+                Assert.That(paths.All(path=>
+                    !SceneManager.GetSceneByPath(path).isLoaded),Is.True);
+                Assert.That(
+                    SceneManager.GetSceneByPath(VerificationScene).isLoaded,Is.True);
+            }
+            finally
+            {
+                RestoreSceneSetup(setup);
+            }
+        }
+
+        [Test]
+        public void VerificationBuilder_WhenLoadedSceneIsDirty_RefusesBeforeOpeningFixtures()
+        {
+            SceneSetup[] setup=EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                UnityEngine.SceneManagement.Scene dirtyScene=EditorSceneManager.NewScene(
+                    NewSceneSetup.EmptyScene,NewSceneMode.Single);
+                new GameObject("Unsaved Verification Work");
+                EditorSceneManager.MarkSceneDirty(dirtyScene);
+                Assert.That(dirtyScene.isDirty,Is.True);
+
+                System.InvalidOperationException exception=Assert.Throws<System.InvalidOperationException>(
+                    ()=>OmniStandardUrpShaderVerificationBuilder.Build());
+                Assert.That(exception.Message,Does.Contain("unsaved changes"));
+                Assert.That(exception.Message,Does.Contain(dirtyScene.name));
+            }
+            finally
+            {
+                RestoreSceneSetup(setup);
             }
         }
 

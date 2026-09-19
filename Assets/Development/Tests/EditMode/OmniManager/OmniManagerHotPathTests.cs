@@ -83,6 +83,63 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ManagerChanges_AutoRefreshAllSceneDependentTabsOutsideGui()
+        {
+            string manager = ReadProjectFile(
+                "Assets", "Omni", "Editor", "Manager", "OmniManagerWindow.cs");
+
+            foreach (string handler in new[]
+            {
+                "private void OnHierarchyChange()",
+                "private void OnProjectChange()",
+                "private void OnUndoRedoPerformed()",
+            })
+            {
+                string body = Slice(manager, handler, "}");
+                StringAssert.Contains("InvalidateRadialSwitchState();", body);
+                StringAssert.Contains("ScheduleSceneDependentTabRefresh();", body);
+            }
+
+            string playMode = Slice(
+                manager,
+                "private void OnPlayModeStateChanged(",
+                "private void InvalidateRadialSwitchState()");
+            StringAssert.Contains("PlayModeStateChange.EnteredEditMode", playMode);
+            StringAssert.Contains("ScheduleSceneDependentTabRefresh();", playMode);
+
+            string refresh = Slice(
+                manager,
+                "private void RefreshSceneDependentTabs()",
+                "private void OnUndoRedoPerformed()");
+            StringAssert.Contains("is MaterialsTab", refresh);
+            StringAssert.Contains("is ShadersTab", refresh);
+            StringAssert.Contains("is BakeTab", refresh);
+        }
+
+        [Test]
+        public void NormalManagerUi_HasNoManualPreparationOrMaterialOnlySwitchButtons()
+        {
+            string materials = ReadProjectFile(
+                "Assets", "Omni", "Editor", "Manager", "MaterialsTab.cs");
+            string materialToolbar = Slice(
+                materials,
+                "private void DrawToolbar()",
+                "private static float ToolbarButtonWidth(");
+            StringAssert.DoesNotContain("GUILayout.Button", materialToolbar);
+
+            string shaders = ReadProjectFile(
+                "Assets", "Omni", "Editor", "Manager", "ShadersTab.cs");
+            string shaderToolbar = Slice(
+                shaders,
+                "private void DrawToolbar()",
+                "private static float ToolbarButtonWidth(");
+            StringAssert.DoesNotContain("Generate Missing", shaderToolbar);
+            StringAssert.DoesNotContain("Generate", shaderToolbar);
+            StringAssert.DoesNotContain("Validate", shaderToolbar);
+            StringAssert.DoesNotContain("Settings", shaderToolbar);
+        }
+
+        [Test]
         public void ViewportDiagnostics_AreOptInAndDoNotCaptureStackTraces()
         {
             string controller = OmniTestContractResolver.ReadProductSource(

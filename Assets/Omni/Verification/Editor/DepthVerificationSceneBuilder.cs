@@ -248,6 +248,7 @@ namespace Omni.Verification.Editor
                 radial.autoRadialScale = true;
                 radial.SetIdentityViewScale();
 
+                global::Omni.Verification.OmniVerificationFlyCamera.GetOrAdd(camera);
                 Transform[] presets = CreateViewPresets(
                     root.transform, camera, observationExtent);
                 var controller = controllerOwner.AddComponent<DepthVerificationController>();

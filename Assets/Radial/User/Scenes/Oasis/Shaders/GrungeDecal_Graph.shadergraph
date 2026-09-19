@@ -17,7 +17,7 @@
             "m_Id": "01ac77ad13ea45009a14a01ec48e6246"
         }
     ],
-    "m_Nodes": [{"m_Id":"ce5a1683f29446136f7284b3f578ec7e"},
+    "m_Nodes": [{"m_Id":"d1edcd76e44fb7f8f300fdfb026de7c6"},
         {
             "m_Id": "90a72c689d364194bd39fe34cd51bf09"
         },
@@ -51,7 +51,7 @@
     ],
     "m_GroupDatas": [],
     "m_StickyNoteDatas": [],
-    "m_Edges": [{"m_OutputSlot":{"m_Node":{"m_Id":"f1e257b011604220b4d33d63c2d5c3a8"},"m_SlotId":2},"m_InputSlot":{"m_Node":{"m_Id":"ce5a1683f29446136f7284b3f578ec7e"},"m_SlotId":0}},{"m_OutputSlot":{"m_Node":{"m_Id":"ce5a1683f29446136f7284b3f578ec7e"},"m_SlotId":1},"m_InputSlot":{"m_Node":{"m_Id":"091733a06c90414b9a8b73df09e7d1e4"},"m_SlotId":0}},
+    "m_Edges": [{"m_OutputSlot":{"m_Node":{"m_Id":"f1e257b011604220b4d33d63c2d5c3a8"},"m_SlotId":2},"m_InputSlot":{"m_Node":{"m_Id":"d1edcd76e44fb7f8f300fdfb026de7c6"},"m_SlotId":0}},{"m_OutputSlot":{"m_Node":{"m_Id":"d1edcd76e44fb7f8f300fdfb026de7c6"},"m_SlotId":1},"m_InputSlot":{"m_Node":{"m_Id":"091733a06c90414b9a8b73df09e7d1e4"},"m_SlotId":0}},
 {
             "m_OutputSlot": {
                 "m_Node": {
@@ -1200,9 +1200,9 @@
     }
 }
 
-{"m_SGVersion":0,"m_Type":"UnityEditor.ShaderGraph.Vector1MaterialSlot","m_ObjectId":"72baf312ca40e2651fc4b9aa40ba439a","m_Id":0,"m_DisplayName":"OriginalAlpha","m_SlotType":0,"m_Hidden":false,"m_HideConnector":false,"m_ShaderOutputName":"OriginalAlpha","m_StageCapability":2,"m_CustomBinding":"","m_Value":1,"m_DefaultValue":1,"m_Labels":[],"m_LiteralMode":false}
+{"m_SGVersion":0,"m_Type":"UnityEditor.ShaderGraph.Vector1MaterialSlot","m_ObjectId":"2f5328254fe2fb8f0ca79ddcd5611e50","m_Id":0,"m_DisplayName":"OriginalAlpha","m_SlotType":0,"m_Hidden":false,"m_HideConnector":false,"m_ShaderOutputName":"OriginalAlpha","m_StageCapability":2,"m_CustomBinding":"","m_Value":1,"m_DefaultValue":1,"m_Labels":[],"m_LiteralMode":false}
 
-{"m_SGVersion":0,"m_Type":"UnityEditor.ShaderGraph.Vector1MaterialSlot","m_ObjectId":"fc440f934f2f00e71fc293810d758e8e","m_Id":1,"m_DisplayName":"Out","m_SlotType":1,"m_Hidden":false,"m_HideConnector":false,"m_ShaderOutputName":"Out","m_StageCapability":2,"m_CustomBinding":"","m_Value":0.0,"m_DefaultValue":0.0,"m_Labels":[],"m_LiteralMode":false}
+{"m_SGVersion":0,"m_Type":"UnityEditor.ShaderGraph.Vector1MaterialSlot","m_ObjectId":"5df5b8e5e71dbc94bc6edd8bd7625857","m_Id":1,"m_DisplayName":"Out","m_SlotType":1,"m_Hidden":false,"m_HideConnector":false,"m_ShaderOutputName":"Out","m_StageCapability":2,"m_CustomBinding":"","m_Value":0.0,"m_DefaultValue":0.0,"m_Labels":[],"m_LiteralMode":false}
 
-{"m_SGVersion":1,"m_Type":"UnityEditor.ShaderGraph.CustomFunctionNode","m_ObjectId":"ce5a1683f29446136f7284b3f578ec7e","m_Group":{"m_Id":""},"m_Name":"RadialPreserveDecalAlpha (Custom Function)","m_DrawState":{"m_Expanded":true,"m_Position":{"serializedVersion":"2","x":-400.0,"y":-200.0,"width":269.0,"height":238.0}},"m_Slots":[{"m_Id":"72baf312ca40e2651fc4b9aa40ba439a"}, {"m_Id":"fc440f934f2f00e71fc293810d758e8e"}],"synonyms":["code","HLSL"],"m_Precision":1,"m_PreviewExpanded":false,"m_DismissedVersion":0,"m_PreviewMode":0,"m_CustomColors":{"m_SerializableColors":[]},"m_SourceType":0,"m_FunctionName":"RadialPreserveDecalAlpha","m_FunctionSource":"6e2e3a1bc1263e542af0686d40fdbe2e","m_FunctionSourceUsePragmas":true,"m_FunctionBody":"Enter function body here..."}
+{"m_SGVersion":1,"m_Type":"UnityEditor.ShaderGraph.CustomFunctionNode","m_ObjectId":"d1edcd76e44fb7f8f300fdfb026de7c6","m_Group":{"m_Id":""},"m_Name":"RadialPreserveDecalAlpha (Custom Function)","m_DrawState":{"m_Expanded":true,"m_Position":{"serializedVersion":"2","x":-400.0,"y":-200.0,"width":269.0,"height":238.0}},"m_Slots":[{"m_Id":"2f5328254fe2fb8f0ca79ddcd5611e50"}, {"m_Id":"5df5b8e5e71dbc94bc6edd8bd7625857"}],"synonyms":["code","HLSL"],"m_Precision":1,"m_PreviewExpanded":false,"m_DismissedVersion":0,"m_PreviewMode":0,"m_CustomColors":{"m_SerializableColors":[]},"m_SourceType":0,"m_FunctionName":"RadialPreserveDecalAlpha","m_FunctionSource":"6e2e3a1bc1263e542af0686d40fdbe2e","m_FunctionSourceUsePragmas":true,"m_FunctionBody":"Enter function body here..."}
 

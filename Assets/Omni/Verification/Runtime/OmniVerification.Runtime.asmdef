@@ -5,6 +5,7 @@
     "Radial.Runtime",
     "Unity.Mathematics",
     "Unity.RenderPipelines.Core.Runtime",
+    "Unity.InputSystem",
     "Unity.RenderPipelines.Universal.Runtime"
   ],
   "includePlatforms": [],

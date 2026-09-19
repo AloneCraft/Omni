@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
@@ -9,7 +10,8 @@ namespace Omni.Converter
 {
     /// <summary>
     /// <c>Assets/Radial/</c> 配下の生成物パス→GUID の対応を記録する、
-    /// プロジェクト固有のマニフェストです。
+    /// Unity Assetではないプロジェクト設定マニフェストです。正本は
+    /// <c>ProjectSettings/Omni/Generated.manifest.json</c>に置きます。
     /// <para>
     /// <c>Assets/Radial/</c> はディスク上のキャッシュとして丸ごと削除・
     /// 再生成できますが、削除後に再生成すると <see cref="AssetDatabase.CreateAsset"/>
@@ -27,11 +29,60 @@ namespace Omni.Converter
     public static class OmniGuidManifest
     {
         private const string DefaultManifestPath = OmniGeneratedAssetPaths.GuidManifestPath;
+        private const string DefaultLegacyManifestPath = OmniGeneratedAssetPaths.LegacyGuidManifestPath;
         private static string s_ManifestPathOverrideForTests;
+        private static string s_LegacyManifestPathOverrideForTests;
+        private static bool s_HasPathOverrideForTests;
+        private static Func<string, Exception> s_PersistenceFailureForTests;
+
         private static string ManifestPath =>
-            string.IsNullOrEmpty(s_ManifestPathOverrideForTests)
-                ? DefaultManifestPath
-                : s_ManifestPathOverrideForTests;
+            s_HasPathOverrideForTests
+                ? s_ManifestPathOverrideForTests
+                : DefaultManifestPath;
+
+        private static string LegacyManifestPath =>
+            s_HasPathOverrideForTests
+                ? s_LegacyManifestPathOverrideForTests
+                : DefaultLegacyManifestPath;
+
+        public enum SaveIntent
+        {
+            BestEffortMetadata,
+            RequiredForTransaction,
+        }
+
+        public enum SaveStatus
+        {
+            NotDirty,
+            Saved,
+            Deferred,
+            Failed,
+        }
+
+        public enum SaveFailureKind
+        {
+            None,
+            Io,
+            Unauthorized,
+            Serialization,
+            Unknown,
+        }
+
+        public readonly struct SaveResult
+        {
+            internal SaveResult(SaveStatus status, SaveFailureKind failureKind, string reason)
+            {
+                Status = status;
+                FailureKind = failureKind;
+                Reason = reason ?? string.Empty;
+            }
+
+            public SaveStatus Status { get; }
+            public SaveFailureKind FailureKind { get; }
+            public string Reason { get; }
+            public bool Succeeded => Status == SaveStatus.NotDirty || Status == SaveStatus.Saved;
+            public bool IsDeferred => Status == SaveStatus.Deferred;
+        }
 
         /// <summary>
         /// 現在のスキーマ版。旧ファイルには <c>version</c> が無く 0 として読まれます。
@@ -69,39 +120,104 @@ namespace Omni.Converter
         /// <summary>生成物パス → エントリ。</summary>
         private static Dictionary<string, Entry> s_Lookup;
         private static bool s_Dirty;
+        private static SaveResult s_LastSaveResult =
+            new SaveResult(SaveStatus.NotDirty, SaveFailureKind.None, string.Empty);
+
+        public static bool HasPendingChanges
+        {
+            get
+            {
+                EnsureLoaded();
+                return s_Dirty;
+            }
+        }
+
+        public static SaveResult LastSaveResult => s_LastSaveResult;
 
         internal static void SetManifestPathForTests(string path)
         {
-            s_ManifestPathOverrideForTests = path;
+            SetManifestPathsForTests(path, null);
+        }
+
+        internal static void SetManifestPathsForTests(string canonicalPath, string legacyPath)
+        {
+            s_HasPathOverrideForTests =
+                canonicalPath != null || legacyPath != null;
+            s_ManifestPathOverrideForTests = canonicalPath;
+            s_LegacyManifestPathOverrideForTests = legacyPath;
+            ResetLoadedState();
+        }
+
+        internal static void SetPersistenceFailureForTests(
+            Func<string, Exception> failureFactory)
+        {
+            s_PersistenceFailureForTests = failureFactory;
+        }
+
+        private static void ResetLoadedState()
+        {
             s_Lookup = null;
             s_Dirty = false;
+            s_LastSaveResult =
+                new SaveResult(SaveStatus.NotDirty, SaveFailureKind.None, string.Empty);
         }
 
         private static void EnsureLoaded()
         {
-            if (s_Lookup != null) return;
+            if (s_Lookup != null)
+            {
+                return;
+            }
 
             s_Lookup = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+            string canonicalFullPath = Path.GetFullPath(ManifestPath);
+            string loadPath = canonicalFullPath;
+            bool loadedLegacy = false;
 
-            string fullPath = Path.GetFullPath(ManifestPath);
-            if (!File.Exists(fullPath)) return;
+            if (!File.Exists(canonicalFullPath) &&
+                !string.IsNullOrEmpty(LegacyManifestPath))
+            {
+                string legacyFullPath = Path.GetFullPath(LegacyManifestPath);
+                if (File.Exists(legacyFullPath))
+                {
+                    loadPath = legacyFullPath;
+                    loadedLegacy = true;
+                }
+            }
+
+            if (!File.Exists(loadPath))
+            {
+                return;
+            }
 
             try
             {
                 // JsonUtility は未知フィールドを無視し、欠損フィールドを既定値で埋めるため、
                 // v1（path + guid のみ）のファイルもそのまま読めます。
-                var data = JsonUtility.FromJson<ManifestData>(File.ReadAllText(fullPath));
-                if (data?.entries == null) return;
-
-                foreach (Entry e in data.entries)
+                var data = JsonUtility.FromJson<ManifestData>(File.ReadAllText(loadPath));
+                if (data?.entries == null)
                 {
-                    if (!string.IsNullOrEmpty(e.path) && !string.IsNullOrEmpty(e.guid))
-                        s_Lookup[e.path] = e;
+                    return;
                 }
+
+                foreach (Entry entry in data.entries)
+                {
+                    if (!string.IsNullOrEmpty(entry.path) &&
+                        !string.IsNullOrEmpty(entry.guid))
+                    {
+                        s_Lookup[entry.path] = entry;
+                    }
+                }
+
+                // Legacy is a read-only migration source. A later explicit save creates
+                // the canonical ProjectSettings file without touching the legacy JSON.
+                s_Dirty = loadedLegacy;
             }
             catch (Exception ex)
             {
-                Debug.LogWarning(OmniL10n.Tr("[OmniGuidManifest] Failed to load the manifest. Treating it as empty: {0}", ex.Message));
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[OmniGuidManifest] Failed to load the manifest. Treating it as empty: {0}",
+                    ex.Message));
             }
         }
 
@@ -524,33 +640,138 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// 変更があればマニフェストをディスクへ保存します。大量生成のバッチ処理の
-        /// 最後に1回呼ぶ想定です（1件ごとに保存すると遅いため）。
+        /// 変更があれば正規manifestへ保存します。BestEffortの失敗はdirtyを保持して
+        /// Deferredを返し、Requiredの失敗は呼出し元がトランザクションを失敗させるため
+        /// Failedを返します。例外はこの境界から外へ送出しません。
         /// </summary>
-        public static void SaveIfDirty()
+        public static SaveResult SaveIfDirty(SaveIntent intent)
         {
-            if (!s_Dirty || s_Lookup == null) return;
-
-            var data = new ManifestData { version = CurrentVersion };
-            var paths = new List<string>(s_Lookup.Keys);
-            paths.Sort(StringComparer.Ordinal);
-            foreach (string path in paths)
+            try
             {
-                Entry e = s_Lookup[path];
-                e.path = path; // キーを正本にする（読み込み時に食い違っていても直す）
-                data.entries.Add(e);
+                EnsureLoaded();
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return RecordSaveFailure(intent, SaveFailureKind.Unauthorized, ex);
+            }
+            catch (IOException ex)
+            {
+                return RecordSaveFailure(intent, SaveFailureKind.Io, ex);
+            }
+            catch (Exception ex)
+            {
+                return RecordSaveFailure(intent, SaveFailureKind.Unknown, ex);
             }
 
-            string json = JsonUtility.ToJson(data, true);
-            string fullPath = Path.GetFullPath(ManifestPath);
-            Directory.CreateDirectory(Path.GetDirectoryName(fullPath) ?? ".");
-            File.WriteAllText(fullPath, json);
-            s_Dirty = false;
-
-            if (ManifestPath.StartsWith("Assets/", StringComparison.Ordinal))
+            if (!s_Dirty)
             {
-                AssetDatabase.ImportAsset(ManifestPath, ImportAssetOptions.ForceUpdate);
+                s_LastSaveResult =
+                    new SaveResult(SaveStatus.NotDirty, SaveFailureKind.None, string.Empty);
+                return s_LastSaveResult;
             }
+
+            string json;
+            try
+            {
+                var data = new ManifestData { version = CurrentVersion };
+                var paths = new List<string>(s_Lookup.Keys);
+                paths.Sort(StringComparer.Ordinal);
+                foreach (string path in paths)
+                {
+                    Entry entry = s_Lookup[path];
+                    entry.path = path;
+                    data.entries.Add(entry);
+                }
+
+                json = JsonUtility.ToJson(data, true);
+                if (json == null)
+                {
+                    throw new InvalidOperationException(
+                        "GUID manifest serialization returned null.");
+                }
+            }
+            catch (Exception ex)
+            {
+                return RecordSaveFailure(intent, SaveFailureKind.Serialization, ex);
+            }
+
+            string temporaryPath = null;
+            try
+            {
+                string fullPath = Path.GetFullPath(ManifestPath);
+                temporaryPath = fullPath + ".tmp." + Guid.NewGuid().ToString("N");
+                string directory = Path.GetDirectoryName(fullPath) ?? ".";
+                Directory.CreateDirectory(directory);
+
+                File.WriteAllText(
+                    temporaryPath,
+                    json,
+                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                Exception injected = s_PersistenceFailureForTests?.Invoke(fullPath);
+                if (injected != null)
+                {
+                    throw injected;
+                }
+
+                if (File.Exists(fullPath))
+                {
+                    File.Replace(temporaryPath, fullPath, null);
+                }
+                else
+                {
+                    File.Move(temporaryPath, fullPath);
+                }
+
+                s_Dirty = false;
+                s_LastSaveResult =
+                    new SaveResult(SaveStatus.Saved, SaveFailureKind.None, string.Empty);
+                return s_LastSaveResult;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return RecordSaveFailure(intent, SaveFailureKind.Unauthorized, ex);
+            }
+            catch (IOException ex)
+            {
+                return RecordSaveFailure(intent, SaveFailureKind.Io, ex);
+            }
+            catch (Exception ex)
+            {
+                return RecordSaveFailure(intent, SaveFailureKind.Unknown, ex);
+            }
+            finally
+            {
+                try
+                {
+                    if (!string.IsNullOrEmpty(temporaryPath) &&
+                        File.Exists(temporaryPath))
+                    {
+                        File.Delete(temporaryPath);
+                    }
+                }
+                catch (Exception cleanupException)
+                {
+                    Debug.LogWarning(OmniL10n.Tr(
+                        "[OmniGuidManifest] Failed to remove temporary manifest: {0}",
+                        cleanupException.Message));
+                }
+            }
+        }
+
+        private static SaveResult RecordSaveFailure(
+            SaveIntent intent,
+            SaveFailureKind failureKind,
+            Exception exception)
+        {
+            SaveStatus status = intent == SaveIntent.BestEffortMetadata
+                ? SaveStatus.Deferred
+                : SaveStatus.Failed;
+            s_LastSaveResult = new SaveResult(
+                status,
+                failureKind,
+                exception.GetType().Name + ": " + exception.Message);
+            return s_LastSaveResult;
         }
     }
 }

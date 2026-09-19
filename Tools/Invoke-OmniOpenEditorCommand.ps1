@@ -5,6 +5,8 @@ param(
     [ValidateScript({
         $fixed = @(
             'refresh',
+            'begin-external-edit-batch',
+            'diagnostic-force-script-compilation',
             'migrate-asset-store-layout',
             'migrate-radial-output-layout',
             'build-log-depth-verification',
@@ -46,6 +48,12 @@ param(
             'generate-radial-shaders',
             'manufacture-standard-urp-shaders',
             'build-standard-urp-verification',
+            'open-standard-urp-verification',
+            'load-standard-urp-modules',
+            'unload-standard-urp-modules',
+            'install-verification-fly-cameras',
+            'verification-fly-camera-state',
+            'focus-verification-game-view',
             'capture-unsupported-shader-verification',
             'export-omni-package',
             'generate-stale-radial-shaders',
@@ -632,6 +640,20 @@ param(
             throw "abort-active-test-request requires an exact request ID."
         }
 
+        foreach ($batchPrefix in @('end-external-edit-batch:', 'abort-external-edit-batch:')) {
+            if ($commandText.StartsWith($batchPrefix, [System.StringComparison]::Ordinal)) {
+                $token = $commandText.Substring($batchPrefix.Length)
+                if ($token -notmatch '^[0-9a-f]{32}$') {
+                    throw "$($batchPrefix.TrimEnd(':')) requires the exact token returned by begin."
+                }
+                return $true
+            }
+        }
+        if ($commandText -eq 'end-external-edit-batch' -or
+            $commandText -eq 'abort-external-edit-batch') {
+            throw "$commandText requires the exact token returned by begin."
+        }
+
         if ($fixed -contains $_) { return $true }
         foreach ($prefix in $prefixes) {
             if ($_ -eq $prefix -or $_.StartsWith("${prefix}:")) { return $true }
@@ -650,6 +672,7 @@ $automationDirectory = Join-Path $projectRoot 'Temp\OmniOpenEditorAutomation'
 $requestPath = Join-Path $automationDirectory 'request.txt'
 $responsePath = Join-Path $automationDirectory 'response.txt'
 $requestId = [Guid]::NewGuid().ToString('N')
+$stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
 New-Item -ItemType Directory -Force -Path $automationDirectory | Out-Null
 if (Test-Path -LiteralPath $responsePath) {
@@ -680,10 +703,12 @@ while ([DateTime]::UtcNow -lt $deadline) {
                     RequestId = $requestId
                     Succeeded = $succeeded
                     Body = $body
+                    ElapsedSeconds = [Math]::Round($stopwatch.Elapsed.TotalSeconds, 3)
                 }
                 return
             }
 
+            "elapsedSeconds=$([Math]::Round($stopwatch.Elapsed.TotalSeconds, 3))"
             $response
             if ($succeeded) { exit 0 }
             exit 1

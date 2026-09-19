@@ -1133,6 +1133,7 @@ namespace Omni.Verification.Editor
             radial.linearRadius = 10f;
             radial.autoRadialScale = true;
             radial.SetIdentityViewScale();
+            global::Omni.Verification.OmniVerificationFlyCamera.GetOrAdd(camera);
             return camera;
         }
 
