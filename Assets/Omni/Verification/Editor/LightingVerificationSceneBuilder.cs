@@ -35,6 +35,8 @@ namespace Omni.Verification.Editor
         private const string ProductPipelinePath = "Assets/Settings/PC/PC_High.asset";
         private const string OmniLitPath =
             "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
+        private const string TerminalMaterialBallPrefabPath =
+            "Assets/Scenes/Terminal/Art/Props/Prefabs/UnityMaterialBall_Prefab.prefab";
 
         private enum ApvBakeAutomationState
         {
@@ -1308,6 +1310,18 @@ namespace Omni.Verification.Editor
                 target + Vector3.right * 14f,
                 materials.OmniDiffuse,
                 excludeFromSceneBrg: false);
+            CreateTerminalMaterialBallShadowIsolationRoute(
+                finiteRoot.transform,
+                "Terminal Ball Mesh Omni Native",
+                target + Vector3.left * 28f,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: true);
+            CreateTerminalMaterialBallShadowIsolationRoute(
+                finiteRoot.transform,
+                "Terminal Ball Mesh Omni Scene BRG",
+                target + Vector3.right * 28f,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: false);
 
             CreateTerminalShadowStressSet(
                 finiteRoot.transform,
@@ -1334,6 +1348,67 @@ namespace Omni.Verification.Editor
             SaveScene(scene, LightingVerificationPaths.TerminalShadowIsolationScene);
         }
 
+        private static void CreateTerminalMaterialBallShadowIsolationRoute(
+            Transform parent,
+            string routeName,
+            Vector3 routePosition,
+            Material material,
+            bool excludeFromSceneBrg)
+        {
+            var route = new GameObject(routeName);
+            route.transform.SetParent(parent, false);
+            route.transform.localPosition = routePosition;
+
+            CreateTerminalShadowIsolationReceivers(
+                route.transform,
+                routeName,
+                material,
+                excludeFromSceneBrg);
+
+            GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(
+                TerminalMaterialBallPrefabPath);
+            if (source == null)
+            {
+                throw new FileNotFoundException(
+                    "Terminal material ball prefab was not found.",
+                    TerminalMaterialBallPrefabPath);
+            }
+
+            var caster = PrefabUtility.InstantiatePrefab(source, route.scene) as GameObject;
+            if (caster == null)
+            {
+                throw new InvalidOperationException(
+                    "Terminal material ball prefab could not be instantiated.");
+            }
+
+            caster.name = routeName + " Caster";
+            caster.transform.SetParent(route.transform, false);
+            caster.transform.localPosition = Vector3.zero;
+            caster.transform.localRotation = Quaternion.identity;
+            caster.transform.localScale = Vector3.one;
+
+            MeshRenderer[] casterRenderers =
+                caster.GetComponentsInChildren<MeshRenderer>(true);
+            if (casterRenderers.Length == 0)
+            {
+                throw new InvalidOperationException(
+                    "Terminal material ball prefab does not contain MeshRenderers.");
+            }
+
+            foreach (MeshRenderer renderer in casterRenderers)
+            {
+                int materialCount = Math.Max(1, renderer.sharedMaterials.Length);
+                renderer.sharedMaterials = Enumerable.Repeat(material, materialCount).ToArray();
+                renderer.shadowCastingMode = ShadowCastingMode.On;
+                renderer.receiveShadows = true;
+                if (excludeFromSceneBrg &&
+                    renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null)
+                {
+                    renderer.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
+                }
+            }
+        }
+
         private static void CreateTerminalShadowIsolationRoute(
             Transform parent,
             string routeName,
@@ -1345,23 +1420,11 @@ namespace Omni.Verification.Editor
             route.transform.SetParent(parent, false);
             route.transform.localPosition = routePosition;
 
-            GameObject floor = CreatePrimitive(
+            (GameObject floor, GameObject wall) = CreateTerminalShadowIsolationReceivers(
                 route.transform,
-                PrimitiveType.Cube,
-                routeName + " Receiver Floor",
-                new Vector3(0f, -1.05f, 0f),
-                new Vector3(10f, 0.2f, 10f),
-                material);
-            GameObject wall = CreatePrimitive(
-                route.transform,
-                PrimitiveType.Cube,
-                routeName + " Receiver Wall",
-                // Terminal camera is on the route's +Z side and looks toward -Z.
-                // Keep the receiver wall behind the caster instead of between the
-                // camera and the shadow fixture.
-                new Vector3(0f, 1.9f, -4.9f),
-                new Vector3(10f, 6f, 0.2f),
-                material);
+                routeName,
+                material,
+                excludeFromSceneBrg);
             GameObject caster = CreatePrimitive(
                 route.transform,
                 PrimitiveType.Sphere,
@@ -1370,22 +1433,53 @@ namespace Omni.Verification.Editor
                 Vector3.one * 1.45f,
                 material);
 
-            MeshRenderer floorRenderer = floor.GetComponent<MeshRenderer>();
-            MeshRenderer wallRenderer = wall.GetComponent<MeshRenderer>();
             MeshRenderer casterRenderer = caster.GetComponent<MeshRenderer>();
-            floorRenderer.receiveShadows = true;
-            wallRenderer.receiveShadows = true;
             casterRenderer.shadowCastingMode = ShadowCastingMode.On;
             casterRenderer.receiveShadows = true;
 
-            Object.DestroyImmediate(floor.GetComponent<Collider>());
-            Object.DestroyImmediate(wall.GetComponent<Collider>());
             Object.DestroyImmediate(caster.GetComponent<Collider>());
 
             if (!excludeFromSceneBrg) return;
-            floor.AddComponent<RadialSceneBatchRendererExclusion>();
-            wall.AddComponent<RadialSceneBatchRendererExclusion>();
             caster.AddComponent<RadialSceneBatchRendererExclusion>();
+        }
+
+        private static (GameObject Floor, GameObject Wall)
+            CreateTerminalShadowIsolationReceivers(
+                Transform parent,
+                string routeName,
+                Material material,
+                bool excludeFromSceneBrg)
+        {
+            GameObject floor = CreatePrimitive(
+                parent,
+                PrimitiveType.Cube,
+                routeName + " Receiver Floor",
+                new Vector3(0f, -1.05f, 0f),
+                new Vector3(10f, 0.2f, 10f),
+                material);
+            GameObject wall = CreatePrimitive(
+                parent,
+                PrimitiveType.Cube,
+                routeName + " Receiver Wall",
+                // Terminal camera is on the route's +Z side and looks toward -Z.
+                // Keep the receiver wall behind the caster instead of between the
+                // camera and the shadow fixture.
+                new Vector3(0f, 1.9f, -4.9f),
+                new Vector3(10f, 6f, 0.2f),
+                material);
+
+            floor.GetComponent<MeshRenderer>().receiveShadows = true;
+            wall.GetComponent<MeshRenderer>().receiveShadows = true;
+            Object.DestroyImmediate(floor.GetComponent<Collider>());
+            Object.DestroyImmediate(wall.GetComponent<Collider>());
+
+            if (excludeFromSceneBrg)
+            {
+                floor.AddComponent<RadialSceneBatchRendererExclusion>();
+                wall.AddComponent<RadialSceneBatchRendererExclusion>();
+            }
+
+            return (floor, wall);
         }
 
         private static void CreateTerminalShadowStressSet(

@@ -270,6 +270,20 @@ namespace Omni.Verification.Tests
                     .Where(renderer =>
                         renderer.name.StartsWith("Terminal Omni Scene BRG"))
                     .ToArray();
+                Transform materialBallNativeRoot = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                    .Single(candidate =>
+                        candidate.name == "Terminal Ball Mesh Omni Native");
+                Transform materialBallBrgRoot = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                    .Single(candidate =>
+                        candidate.name == "Terminal Ball Mesh Omni Scene BRG");
+                MeshRenderer[] materialBallNative = materialBallNativeRoot
+                    .Find("Terminal Ball Mesh Omni Native Caster")
+                    .GetComponentsInChildren<MeshRenderer>(true);
+                MeshRenderer[] materialBallBrg = materialBallBrgRoot
+                    .Find("Terminal Ball Mesh Omni Scene BRG Caster")
+                    .GetComponentsInChildren<MeshRenderer>(true);
                 MeshRenderer[] stress = renderers
                     .Where(renderer => renderer.name.Contains(" BRG Stress "))
                     .ToArray();
@@ -277,13 +291,30 @@ namespace Omni.Verification.Tests
                 Assert.That(standardNative, Has.Length.EqualTo(3));
                 Assert.That(omniNative, Has.Length.EqualTo(3));
                 Assert.That(omniBrg, Has.Length.EqualTo(3));
+                Assert.That(materialBallNative, Has.Length.EqualTo(11));
+                Assert.That(materialBallBrg, Has.Length.EqualTo(11));
                 Assert.That(stress, Has.Length.EqualTo(128));
                 Assert.That(standardNative.Concat(omniNative),
+                    Has.All.Matches<MeshRenderer>(renderer =>
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
+                Assert.That(materialBallNative,
                     Has.All.Matches<MeshRenderer>(renderer =>
                         renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
                 Assert.That(omniBrg.Concat(stress),
                     Has.All.Matches<MeshRenderer>(renderer =>
                         renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
+                Assert.That(materialBallBrg,
+                    Has.All.Matches<MeshRenderer>(renderer =>
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
+                Assert.That(materialBallNative.Concat(materialBallBrg),
+                    Has.All.Matches<MeshRenderer>(renderer =>
+                    {
+                        MeshFilter filter = renderer.GetComponent<MeshFilter>();
+                        return filter != null &&
+                               AssetDatabase.GetAssetPath(filter.sharedMesh) ==
+                               "Assets/Scenes/Terminal/Art/Props/Meshes/" +
+                               "UnityMaterialBall_Mesh.fbx";
+                    }));
                 Assert.That(stress, Has.All.Matches<MeshRenderer>(renderer =>
                     renderer.shadowCastingMode == ShadowCastingMode.On));
 

@@ -5108,6 +5108,10 @@ public static class OmniOpenEditorAutomation
                 renderer.name == "Terminal Omni Native Receiver Floor").transform.parent,
             renderers.Single(renderer =>
                 renderer.name == "Terminal Omni Scene BRG Receiver Floor").transform.parent,
+            renderers.Single(renderer =>
+                renderer.name == "Terminal Ball Mesh Omni Native Receiver Floor").transform.parent,
+            renderers.Single(renderer =>
+                renderer.name == "Terminal Ball Mesh Omni Scene BRG Receiver Floor").transform.parent,
         };
         MeshRenderer[] radialReceivers =
         {
@@ -5123,6 +5127,29 @@ public static class OmniOpenEditorAutomation
             renderers.Single(renderer =>
                 renderer.name == "Terminal Omni Scene BRG Caster"),
         };
+        MeshRenderer[] materialBallReceivers =
+        {
+            renderers.Single(renderer =>
+                renderer.name == "Terminal Ball Mesh Omni Native Receiver Floor"),
+            renderers.Single(renderer =>
+                renderer.name == "Terminal Ball Mesh Omni Scene BRG Receiver Floor"),
+        };
+        MeshRenderer[][] materialBallCasters =
+        {
+            inactiveRouteRoots[2]
+                .Find("Terminal Ball Mesh Omni Native Caster")
+                ?.GetComponentsInChildren<MeshRenderer>(true) ??
+                Array.Empty<MeshRenderer>(),
+            inactiveRouteRoots[3]
+                .Find("Terminal Ball Mesh Omni Scene BRG Caster")
+                ?.GetComponentsInChildren<MeshRenderer>(true) ??
+                Array.Empty<MeshRenderer>(),
+        };
+        if (materialBallCasters.Any(casters => casters.Length == 0))
+        {
+            throw new InvalidOperationException(
+                "Terminal material ball isolation routes require caster MeshRenderers.");
+        }
         Transform[] stressRootCandidates = scene.GetRootGameObjects()
             .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
             .Where(candidate =>
@@ -5157,6 +5184,8 @@ public static class OmniOpenEditorAutomation
         {
             target + Vector3.right * 1000f,
             target + Vector3.right * 1100f,
+            target + Vector3.right * 1200f,
+            target + Vector3.right * 1300f,
         };
         Vector3 originalRoutePosition = routeRoot.localPosition;
         bool originalRouteState = routeRoot.gameObject.activeSelf;
@@ -5177,6 +5206,12 @@ public static class OmniOpenEditorAutomation
             caster.shadowCastingMode;
         UnityEngine.Rendering.ShadowCastingMode[] originalRadialCasterModes =
             radialCasters.Select(renderer => renderer.shadowCastingMode).ToArray();
+        UnityEngine.Rendering.ShadowCastingMode[][] originalMaterialBallCasterModes =
+            materialBallCasters
+                .Select(casters => casters
+                    .Select(renderer => renderer.shadowCastingMode)
+                    .ToArray())
+                .ToArray();
         LightShadows originalLightShadows = light.shadows;
         RadialSceneBatchBackendMode originalMode = RadialBatchRendererRegistry.Mode;
         string runId = DateTime.UtcNow.ToString(
@@ -5308,7 +5343,7 @@ public static class OmniOpenEditorAutomation
             routeRoot.gameObject.SetActive(true);
             standardCamera.gameObject.SetActive(false);
             radialCamera.gameObject.SetActive(true);
-            for (int routeIndex = 0; routeIndex < inactiveRouteRoots.Length; routeIndex++)
+            for (int routeIndex = 0; routeIndex < radialReceivers.Length; routeIndex++)
             {
                 for (int index = 0; index < inactiveRouteRoots.Length; index++)
                 {
@@ -5379,6 +5414,76 @@ public static class OmniOpenEditorAutomation
                             shadowOn, shadowOff, useReceiverMask: false) + "]");
                 }
             }
+
+            for (int routeIndex = 0; routeIndex < materialBallReceivers.Length; routeIndex++)
+            {
+                for (int index = 0; index < inactiveRouteRoots.Length; index++)
+                {
+                    inactiveRouteRoots[index].gameObject.SetActive(true);
+                    inactiveRouteRoots[index].localPosition = radialParkingPositions[index];
+                }
+                inactiveRouteRoots[routeIndex + 2].localPosition = target;
+                foreach (Transform stressRoot in stressRoots)
+                    stressRoot.gameObject.SetActive(false);
+
+                RadialSceneBatchBackendMode routeMode = routeIndex == 0
+                    ? RadialSceneBatchBackendMode.Legacy
+                    : RadialSceneBatchBackendMode.BatchRendererGroup;
+                SetSceneBrgMode(routeMode);
+                foreach (MeshRenderer materialBallCaster in materialBallCasters[routeIndex])
+                {
+                    materialBallCaster.shadowCastingMode =
+                        UnityEngine.Rendering.ShadowCastingMode.On;
+                }
+                Physics.SyncTransforms();
+                RadialSceneBatchRendererService.RequestRebuild();
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                Omni.RadialGlobalRenderSystem.MarkDirty();
+                if (routeMode == RadialSceneBatchBackendMode.BatchRendererGroup &&
+                    !RadialSceneBatchRendererService.IsActive)
+                {
+                    throw new InvalidOperationException(
+                        "Terminal material ball isolation BRG route did not activate.");
+                }
+
+                string routeStem = routeIndex == 0
+                    ? "terminal-ball-mesh-omni-native-legacy"
+                    : "terminal-ball-mesh-omni-brg";
+                using Omni.Verification.LightingVerificationCaptureService.Capture shadowOn =
+                    Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                        radialCamera,
+                        materialBallReceivers[routeIndex],
+                        outputDirectory,
+                        routeStem + "-on",
+                        physicalBounds: materialBallReceivers[routeIndex].bounds,
+                        requireInputBuffers: false);
+
+                foreach (MeshRenderer materialBallCaster in materialBallCasters[routeIndex])
+                {
+                    materialBallCaster.shadowCastingMode =
+                        UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+                RadialSceneBatchRendererService.RequestRebuild();
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                using Omni.Verification.LightingVerificationCaptureService.Capture shadowOff =
+                    Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                        radialCamera,
+                        materialBallReceivers[routeIndex],
+                        outputDirectory,
+                        routeStem + "-off",
+                        physicalBounds: materialBallReceivers[routeIndex].bounds,
+                        requireInputBuffers: false);
+
+                report.AppendLine(
+                    $"route={routeStem}, mode={routeMode}, casterRenderers=" +
+                    $"{materialBallCasters[routeIndex].Length}, " +
+                    $"brgActive={RadialSceneBatchRendererService.IsActive}, " +
+                    $"lightCulls={RadialSceneBatchRendererService.LightCullingInvocationCount}, " +
+                    "masked=[" + MeasureTerminalShadowDifference(
+                        shadowOn, shadowOff, useReceiverMask: true) +
+                    "], fullFrame=[" + MeasureTerminalShadowDifference(
+                        shadowOn, shadowOff, useReceiverMask: false) + "]");
+            }
         }
         finally
         {
@@ -5394,8 +5499,23 @@ public static class OmniOpenEditorAutomation
                     originalInactiveRoutePositions[index];
                 inactiveRouteRoots[index].gameObject.SetActive(
                     originalInactiveRouteStates[index]);
+            }
+            for (int index = 0; index < radialCasters.Length; index++)
+            {
                 radialCasters[index].shadowCastingMode =
                     originalRadialCasterModes[index];
+            }
+            for (int routeIndex = 0;
+                 routeIndex < materialBallCasters.Length;
+                 routeIndex++)
+            {
+                for (int casterIndex = 0;
+                     casterIndex < materialBallCasters[routeIndex].Length;
+                     casterIndex++)
+                {
+                    materialBallCasters[routeIndex][casterIndex].shadowCastingMode =
+                        originalMaterialBallCasterModes[routeIndex][casterIndex];
+                }
             }
             for (int index = 0; index < stressRoots.Length; index++)
                 stressRoots[index].gameObject.SetActive(originalStressStates[index]);
