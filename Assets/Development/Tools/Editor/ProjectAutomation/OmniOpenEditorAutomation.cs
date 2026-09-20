@@ -1640,6 +1640,23 @@ public static class OmniOpenEditorAutomation
                     OmniSceneViewVerification.ConfigureRadialModeForVerification(true),
                 "sceneview-radial-observe" =>
                     OmniSceneViewVerification.ConfigureRadialModeForVerification(false),
+                "sceneview-comparison-shading" =>
+                    ConfigureSceneViewComparisonShading(
+                        OmniMeshDisplayMode.Shading,
+                        OmniMeshDisplayMode.Shading,
+                        true),
+                "sceneview-comparison-standard-shading" =>
+                    ConfigureSceneViewComparisonShading(
+                        OmniMeshDisplayMode.Shading,
+                        OmniMeshDisplayMode.None,
+                        false),
+                "sceneview-comparison-radial-shading" =>
+                    ConfigureSceneViewComparisonShading(
+                        OmniMeshDisplayMode.None,
+                        OmniMeshDisplayMode.Shading,
+                        false),
+                "sceneview-frame-hub-selection" =>
+                    FrameSceneViewOnHubSelection(),
                 "sceneview-radial-clear" =>
                     OmniSceneViewVerification.ClearRadialSourceForVerification(),
                 "grid-submission-state" =>
@@ -5888,6 +5905,57 @@ public static class OmniOpenEditorAutomation
             logical,
             UnityEngine.InputSystem.Mouse.current?.rightButton.isPressed ?? false,
             UnityEngine.InputSystem.Keyboard.current?.wKey.isPressed ?? false);
+    }
+
+    private static string ConfigureSceneViewComparisonShading(
+        OmniMeshDisplayMode standard,
+        OmniMeshDisplayMode radial,
+        bool connectionWire)
+    {
+        SceneView sceneView = SceneView.lastActiveSceneView;
+        if (sceneView == null || sceneView.camera == null)
+            throw new InvalidOperationException("An active Scene View is required.");
+
+        OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+        state.StandardDisplayMode = standard;
+        state.RadialDisplayMode = radial;
+        state.ConnectionWireEnabled = connectionWire;
+        sceneView.Repaint();
+        return $"sceneview-comparison-shading: standard={state.StandardDisplayMode}, " +
+            $"radial={state.RadialDisplayMode}, connectionWire={state.ConnectionWireEnabled}";
+    }
+
+    private static string FrameSceneViewOnHubSelection()
+    {
+        SceneView sceneView = SceneView.lastActiveSceneView;
+        if (sceneView == null || sceneView.camera == null)
+            throw new InvalidOperationException("An active Scene View is required.");
+
+        Omni.Verification.HubScaleDistanceInspectionController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.HubScaleDistanceInspectionController>(
+                FindObjectsInactive.Include);
+        if (controller == null ||
+            !controller.TryGetSelectedPattern(
+                out Omni.Verification.HubScaleDistanceInspectionController.PatternSpec spec))
+        {
+            throw new InvalidOperationException("A selected Hub inspection pattern is required.");
+        }
+
+        var logicalCameraPosition = new Omni.Logical.Position3(spec.CameraPosition);
+        if (!OmniSceneViewVerification.TryMoveLogicalCameraForAutomation(
+                sceneView,
+                in logicalCameraPosition,
+                Quaternion.identity,
+                out string failure))
+        {
+            throw new InvalidOperationException(
+                "Could not frame the Hub target in Scene View: " + failure);
+        }
+        sceneView.Repaint();
+        return $"sceneview-frame-hub-selection: selected={spec.Id}, " +
+            $"logicalCamera={spec.CameraPosition}, logicalTarget={spec.TargetPosition}, " +
+            $"physicalSize={sceneView.size:R}";
     }
 
     private static string ReportHubInspectionState()

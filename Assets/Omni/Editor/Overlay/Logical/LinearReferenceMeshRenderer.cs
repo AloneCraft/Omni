@@ -19,8 +19,9 @@ namespace Omni.Logical
     /// <summary>
     /// Standard/Radial 比較表示レンダラー（System A: GPU頂点ワープ専用）。
     /// <para>
-    /// Standard = ワープ前のLogical姿勢をScene View自身中心のRadial表示へ正規化した位置。
-    /// Radial   = 選択したRadialCameraを中心にワープした後の位置。
+    /// Standard=Shadingはワープ前のLogical姿勢をScene View自身中心のRadial表示へ正規化した位置。
+    /// Standard=Wireframeは従来どおり安全域内のUnity Transformを示します。
+    /// Radialは選択したRadialCameraを中心にワープした後の位置です。
     /// Radial=Shadingは実物のURP GPU Litパス、Radial=Wireframe/Connection WireはGPU頂点ワープ、
     /// Standard=Shadingは元マテリアルのままScene View中心でワープするプロキシを
     /// URPの通常描画へ載せます。巨大・超遠方でも絶対float座標を参照表示の正本にしません。

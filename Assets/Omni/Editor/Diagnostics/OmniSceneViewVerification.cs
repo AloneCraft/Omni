@@ -79,6 +79,27 @@ namespace Omni.Editor.Diagnostics
             return true;
         }
 
+        /// <summary>巨大座標をfloatへ落とさず、Scene ViewのLogical eyeを直接移動します。</summary>
+        public static bool TryMoveLogicalCameraForAutomation(
+            SceneView sceneView,
+            in Omni.Logical.Position3 logicalCameraPosition,
+            Quaternion rotation,
+            out string failure)
+        {
+            failure = string.Empty;
+            if (sceneView == null || sceneView.camera == null ||
+                !Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                    sceneView,
+                    logicalCameraPosition,
+                    rotation))
+            {
+                failure = "The logical Scene View controller rejected the camera position.";
+                return false;
+            }
+
+            return true;
+        }
+
         public static string DescribeNavigationState()
         {
             SceneView sceneView = SceneView.lastActiveSceneView;

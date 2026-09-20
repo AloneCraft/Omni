@@ -76,6 +76,19 @@ namespace Omni.Verification
                 ? m_Specs[m_SelectedIndex].Id
                 : string.Empty;
 
+        public bool TryGetSelectedPattern(out PatternSpec spec)
+        {
+            if (m_SelectedIndex >= 0 && m_Specs != null &&
+                m_SelectedIndex < m_Specs.Length)
+            {
+                spec = m_Specs[m_SelectedIndex];
+                return true;
+            }
+
+            spec = default;
+            return false;
+        }
+
         public Renderer SelectedTargetRenderer
         {
             get
