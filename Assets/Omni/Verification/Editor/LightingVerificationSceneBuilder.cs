@@ -37,6 +37,8 @@ namespace Omni.Verification.Editor
             "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
         private const string TerminalMaterialBallPrefabPath =
             "Assets/Scenes/Terminal/Art/Props/Prefabs/UnityMaterialBall_Prefab.prefab";
+        private const string TerminalRadialPropsRoot =
+            "Assets/Radial/Project/Scenes/Terminal/Art/Props";
 
         private enum ApvBakeAutomationState
         {
@@ -1321,7 +1323,22 @@ namespace Omni.Verification.Editor
                 "Terminal Ball Mesh Omni Scene BRG",
                 target + Vector3.right * 28f,
                 materials.OmniDiffuse,
-                excludeFromSceneBrg: false);
+                excludeFromSceneBrg: false,
+                useTerminalMaterials: false);
+            CreateTerminalMaterialBallShadowIsolationRoute(
+                finiteRoot.transform,
+                "Terminal Ball Materials Omni Native",
+                target + Vector3.left * 42f,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: true,
+                useTerminalMaterials: true);
+            CreateTerminalMaterialBallShadowIsolationRoute(
+                finiteRoot.transform,
+                "Terminal Ball Materials Omni Scene BRG",
+                target + Vector3.right * 42f,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: false,
+                useTerminalMaterials: true);
 
             CreateTerminalShadowStressSet(
                 finiteRoot.transform,
@@ -1353,7 +1370,8 @@ namespace Omni.Verification.Editor
             string routeName,
             Vector3 routePosition,
             Material material,
-            bool excludeFromSceneBrg)
+            bool excludeFromSceneBrg,
+            bool useTerminalMaterials = false)
         {
             var route = new GameObject(routeName);
             route.transform.SetParent(parent, false);
@@ -1397,8 +1415,18 @@ namespace Omni.Verification.Editor
 
             foreach (MeshRenderer renderer in casterRenderers)
             {
-                int materialCount = Math.Max(1, renderer.sharedMaterials.Length);
-                renderer.sharedMaterials = Enumerable.Repeat(material, materialCount).ToArray();
+                if (useTerminalMaterials)
+                {
+                    renderer.sharedMaterials = renderer.sharedMaterials
+                        .Select(ResolveTerminalMaterialBallRadialMaterial)
+                        .ToArray();
+                }
+                else
+                {
+                    int materialCount = Math.Max(1, renderer.sharedMaterials.Length);
+                    renderer.sharedMaterials =
+                        Enumerable.Repeat(material, materialCount).ToArray();
+                }
                 renderer.shadowCastingMode = ShadowCastingMode.On;
                 renderer.receiveShadows = true;
                 if (excludeFromSceneBrg &&
@@ -1407,6 +1435,34 @@ namespace Omni.Verification.Editor
                     renderer.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
                 }
             }
+        }
+
+        private static Material ResolveTerminalMaterialBallRadialMaterial(
+            Material source)
+        {
+            string path = source?.name switch
+            {
+                "Brass_Mat" => TerminalRadialPropsRoot + "/Materials/Brass_Mat.mat",
+                "PlasticBlackSmooth_Mat" => TerminalRadialPropsRoot +
+                    "/Materials/PlasticBlackSmooth_Mat.mat",
+                "PlasticWhiteRough_Mat" => TerminalRadialPropsRoot +
+                    "/Materials/PlasticWhiteRough_Mat.mat",
+                "Mat1" => TerminalRadialPropsRoot +
+                    "/Meshes/UnityMaterialBall_Mesh_Materials/Mat1.mat",
+                "Mat2" => TerminalRadialPropsRoot +
+                    "/Meshes/UnityMaterialBall_Mesh_Materials/Mat2.mat",
+                _ => null,
+            };
+            Material radial = string.IsNullOrEmpty(path)
+                ? null
+                : AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (radial == null)
+            {
+                throw new InvalidOperationException(
+                    "No Terminal Radial material mapping exists for material '" +
+                    (source != null ? source.name : "<null>") + "'.");
+            }
+            return radial;
         }
 
         private static void CreateTerminalShadowIsolationRoute(

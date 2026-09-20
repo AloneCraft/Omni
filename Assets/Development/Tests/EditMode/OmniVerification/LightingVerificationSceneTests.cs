@@ -278,11 +278,25 @@ namespace Omni.Verification.Tests
                     .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
                     .Single(candidate =>
                         candidate.name == "Terminal Ball Mesh Omni Scene BRG");
+                Transform terminalMaterialsNativeRoot = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                    .Single(candidate =>
+                        candidate.name == "Terminal Ball Materials Omni Native");
+                Transform terminalMaterialsBrgRoot = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                    .Single(candidate =>
+                        candidate.name == "Terminal Ball Materials Omni Scene BRG");
                 MeshRenderer[] materialBallNative = materialBallNativeRoot
                     .Find("Terminal Ball Mesh Omni Native Caster")
                     .GetComponentsInChildren<MeshRenderer>(true);
                 MeshRenderer[] materialBallBrg = materialBallBrgRoot
                     .Find("Terminal Ball Mesh Omni Scene BRG Caster")
+                    .GetComponentsInChildren<MeshRenderer>(true);
+                MeshRenderer[] terminalMaterialsNative = terminalMaterialsNativeRoot
+                    .Find("Terminal Ball Materials Omni Native Caster")
+                    .GetComponentsInChildren<MeshRenderer>(true);
+                MeshRenderer[] terminalMaterialsBrg = terminalMaterialsBrgRoot
+                    .Find("Terminal Ball Materials Omni Scene BRG Caster")
                     .GetComponentsInChildren<MeshRenderer>(true);
                 MeshRenderer[] stress = renderers
                     .Where(renderer => renderer.name.Contains(" BRG Stress "))
@@ -293,6 +307,8 @@ namespace Omni.Verification.Tests
                 Assert.That(omniBrg, Has.Length.EqualTo(3));
                 Assert.That(materialBallNative, Has.Length.EqualTo(11));
                 Assert.That(materialBallBrg, Has.Length.EqualTo(11));
+                Assert.That(terminalMaterialsNative, Has.Length.EqualTo(11));
+                Assert.That(terminalMaterialsBrg, Has.Length.EqualTo(11));
                 Assert.That(stress, Has.Length.EqualTo(128));
                 Assert.That(standardNative.Concat(omniNative),
                     Has.All.Matches<MeshRenderer>(renderer =>
@@ -306,6 +322,12 @@ namespace Omni.Verification.Tests
                 Assert.That(materialBallBrg,
                     Has.All.Matches<MeshRenderer>(renderer =>
                         renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
+                Assert.That(terminalMaterialsNative,
+                    Has.All.Matches<MeshRenderer>(renderer =>
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
+                Assert.That(terminalMaterialsBrg,
+                    Has.All.Matches<MeshRenderer>(renderer =>
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
                 Assert.That(materialBallNative.Concat(materialBallBrg),
                     Has.All.Matches<MeshRenderer>(renderer =>
                     {
@@ -315,6 +337,27 @@ namespace Omni.Verification.Tests
                                "Assets/Scenes/Terminal/Art/Props/Meshes/" +
                                "UnityMaterialBall_Mesh.fbx";
                     }));
+                string[] expectedTerminalMaterialPaths =
+                {
+                    "Assets/Radial/Project/Scenes/Terminal/Art/Props/Materials/" +
+                    "Brass_Mat.mat",
+                    "Assets/Radial/Project/Scenes/Terminal/Art/Props/Materials/" +
+                    "PlasticBlackSmooth_Mat.mat",
+                    "Assets/Radial/Project/Scenes/Terminal/Art/Props/Materials/" +
+                    "PlasticWhiteRough_Mat.mat",
+                    "Assets/Radial/Project/Scenes/Terminal/Art/Props/Meshes/" +
+                    "UnityMaterialBall_Mesh_Materials/Mat2.mat",
+                };
+                string[] actualTerminalMaterialPaths = terminalMaterialsNative
+                    .Concat(terminalMaterialsBrg)
+                    .SelectMany(renderer => renderer.sharedMaterials)
+                    .Select(AssetDatabase.GetAssetPath)
+                    .Distinct()
+                    .OrderBy(path => path, System.StringComparer.Ordinal)
+                    .ToArray();
+                Assert.That(
+                    actualTerminalMaterialPaths,
+                    Is.EquivalentTo(expectedTerminalMaterialPaths));
                 Assert.That(stress, Has.All.Matches<MeshRenderer>(renderer =>
                     renderer.shadowCastingMode == ShadowCastingMode.On));
 
