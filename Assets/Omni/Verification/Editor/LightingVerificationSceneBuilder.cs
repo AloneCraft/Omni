@@ -650,7 +650,6 @@ namespace Omni.Verification.Editor
                 QualitySettings.renderPipeline =
                     AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
                         ProductPipelinePath);
-                ReloadDefaultRendererSsaoResource();
                 Scene scene = EditorSceneManager.OpenScene(
                     LightingVerificationPaths.ReflectionScene, OpenSceneMode.Single);
                 if (!string.Equals(
@@ -942,73 +941,6 @@ namespace Omni.Verification.Editor
                 $"rotation={camera.transform.rotation:R}, near={camera.nearClipPlane:R}, " +
                 $"far={camera.farClipPlane:R}, aspect={camera.aspect:R}, " +
                 $"projection={camera.projectionMatrix}";
-        }
-
-        private static void ReloadDefaultRendererSsaoResource()
-        {
-            UniversalRenderPipelineAsset pipeline =
-                AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
-                    ProductPipelinePath);
-            if (pipeline == null)
-                throw new InvalidOperationException(
-                    "The product URP asset is unavailable.");
-
-            var serialized = new SerializedObject(pipeline);
-            SerializedProperty rendererDataList =
-                serialized.FindProperty("m_RendererDataList");
-            int defaultRendererIndex =
-                serialized.FindProperty("m_DefaultRendererIndex").intValue;
-            if (rendererDataList == null || defaultRendererIndex < 0 ||
-                defaultRendererIndex >= rendererDataList.arraySize)
-            {
-                throw new InvalidOperationException(
-                    "The default URP Renderer Data could not be resolved.");
-            }
-
-            var rendererData = rendererDataList
-                .GetArrayElementAtIndex(defaultRendererIndex)
-                .objectReferenceValue as ScriptableRendererData;
-            if (rendererData == null)
-                throw new InvalidOperationException(
-                    "The default URP Renderer Data is missing.");
-
-            int refreshed = 0;
-            foreach (ScriptableRendererFeature feature in rendererData.rendererFeatures)
-            {
-                if (feature == null ||
-                    !string.Equals(feature.GetType().Name,
-                        "ScreenSpaceAmbientOcclusion", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                FieldInfo rasterizationShader = feature.GetType().GetField(
-                    "m_RasterizationShader",
-                    BindingFlags.Instance | BindingFlags.NonPublic);
-                if (rasterizationShader == null)
-                    throw new InvalidOperationException(
-                        "URP SSAO rasterization shader cache was not found.");
-
-                // URP keeps this non-serialized resource after Renderer creation. Clear
-                // it so a verification run observes the current Global Settings asset,
-                // just like a fresh Editor or Player process.
-                rasterizationShader.SetValue(feature, null);
-                feature.Create();
-                var activeShader = rasterizationShader.GetValue(feature) as Shader;
-                if (activeShader == null || !string.Equals(activeShader.name,
-                        "Hidden/Omni/ScreenSpaceAmbientOcclusion",
-                        StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException(
-                        "URP SSAO did not reload the Omni physical-depth shader. " +
-                        "Active=" + (activeShader != null ? activeShader.name : "<null>"));
-                }
-                refreshed++;
-            }
-
-            if (refreshed == 0)
-                throw new InvalidOperationException(
-                    "ScreenSpaceAmbientOcclusion renderer feature was not found.");
         }
 
         private static List<(ScriptableRendererFeature Feature, bool Active)>

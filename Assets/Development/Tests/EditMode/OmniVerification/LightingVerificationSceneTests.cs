@@ -817,11 +817,11 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
-        public void GlobalSsaoResource_UsesRadialPhysicalDepthAdapter()
+        public void GlobalSsaoResource_UsesStandardUrpShader()
         {
-            Shader shader = Shader.Find("Hidden/Omni/ScreenSpaceAmbientOcclusion");
+            Shader shader = Shader.Find("Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion");
             Assert.That(shader, Is.Not.Null,
-                "URP SSAOはRadial圧縮深度を物理eye depthへ戻すadapterを使う必要があります。");
+                "照明検証は削除済みの独自SSAOではなく標準URP SSAOを使う必要があります。");
 
             var material = new Material(shader);
             try
@@ -840,15 +840,21 @@ namespace Omni.Verification.Tests
             string settings = File.ReadAllText(globalSettingsPath);
             Assert.That(settings, Does.Contain(
                 "m_RasterizationShader: {fileID: 4800000, " +
-                "guid: a8c4e579b7b146ef87915ef2db751102, type: 3}"));
+                "guid: 0849e84e3d62649e8882e9d6f056a017, type: 3}"));
 
             const string productRendererPath =
                 "Assets/Settings/PC/PC_High_ScreenRenderer.asset";
             string productRenderer = File.ReadAllText(productRendererPath);
             Assert.That(productRenderer, Does.Contain(
                 "m_Shader: {fileID: 4800000, " +
-                "guid: a8c4e579b7b146ef87915ef2db751102, type: 3}"),
-                "既存Renderer Featureのserialized shader参照も更新する必要があります。");
+                "guid: 0849e84e3d62649e8882e9d6f056a017, type: 3}"),
+                "製品Renderer Featureも標準URP SSAOを参照する必要があります。");
+
+            Assert.That(
+                AssetDatabase.LoadAssetAtPath<Shader>(
+                    "Assets/Omni/Runtime/Sharders/RadialScreenSpaceAmbientOcclusion.shader"),
+                Is.Null,
+                "撤回済みの独自SSAO Shaderを再導入してはいけません。");
         }
 
     }
