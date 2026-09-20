@@ -62,6 +62,7 @@ public static class OmniOpenEditorAutomation
         "OmniOpenEditorAutomation.Refresh.StableUpdates";
     private const string PendingRefreshAssetRefreshCountSessionStateKey =
         "OmniOpenEditorAutomation.Refresh.AssetRefreshCount";
+    private const double PendingRefreshCompletionTimeoutSeconds = 180d;
     private const string BeginExternalEditBatchCommandName = "begin-external-edit-batch";
     private const string EndExternalEditBatchCommandPrefix = "end-external-edit-batch:";
     private const string AbortExternalEditBatchCommandPrefix = "abort-external-edit-batch:";
@@ -213,6 +214,7 @@ public static class OmniOpenEditorAutomation
         ContinuePendingRefreshRequest();
         if (HasPendingRefreshRequest())
         {
+            TryRespondToEditorStateDuringPendingRefresh();
             return;
         }
         if (!string.IsNullOrEmpty(SessionState.GetString(
@@ -4155,6 +4157,81 @@ public static class OmniOpenEditorAutomation
             string.Empty));
     }
 
+    /// <summary>
+    /// Answers read-only state queries while a refresh request is pending.
+    /// The diagnostic does not cancel the pending refresh and reports its progress.
+    /// </summary>
+    private static bool TryRespondToEditorStateDuringPendingRefresh()
+    {
+        if (!File.Exists(RequestPath))
+        {
+            return false;
+        }
+
+        string request;
+        try
+        {
+            request = File.ReadAllText(RequestPath, Encoding.UTF8).Trim();
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+
+        string[] parts = request.Split(new[] { '|' }, 2);
+        string id = parts.Length > 0 ? parts[0] : "unknown";
+        string command = parts.Length > 1 ? parts[1] : string.Empty;
+        if (!IsPendingRefreshDiagnosticCommand(command))
+        {
+            return false;
+        }
+
+        try
+        {
+            File.Delete(RequestPath);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+
+        WriteResponse(
+            id,
+            true,
+            ReportEditorState() + ", " + ReportPendingRefreshState());
+        return true;
+    }
+
+    private static bool IsPendingRefreshDiagnosticCommand(string command)
+    {
+        return string.Equals(command, "editor-state", StringComparison.Ordinal);
+    }
+
+    private static string ReportPendingRefreshState()
+    {
+        long startedUtcTicks = ParseSessionLong(
+            PendingRefreshStartedUtcTicksSessionStateKey,
+            DateTime.UtcNow.Ticks);
+        double elapsedSeconds = Math.Max(
+            0d,
+            TimeSpan.FromTicks(DateTime.UtcNow.Ticks - startedUtcTicks).TotalSeconds);
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "pendingRefresh=true, pendingRefreshLabel={0}, " +
+            "pendingRefreshElapsedSeconds={1:F3}, pendingRefreshCompilationStarted={2}, " +
+            "pendingRefreshCompilationFinished={3}, pendingRefreshGeneration={4}->{5}, " +
+            "pendingRefreshStableUpdates={6}",
+            SessionState.GetString(PendingRefreshLabelSessionStateKey, "refresh"),
+            elapsedSeconds,
+            SessionState.GetInt(PendingRefreshCompilationStartedSessionStateKey, 0),
+            SessionState.GetInt(PendingRefreshCompilationFinishedSessionStateKey, 0),
+            SessionState.GetInt(
+                PendingRefreshGenerationSessionStateKey,
+                s_DomainReloadGeneration),
+            s_DomainReloadGeneration,
+            SessionState.GetInt(PendingRefreshStableUpdatesSessionStateKey, 0));
+    }
+
     private static void OnRefreshCompilationStarted(object _)
     {
         if (!HasPendingRefreshRequest())
@@ -4221,6 +4298,20 @@ public static class OmniOpenEditorAutomation
         bool domainReloaded = s_DomainReloadGeneration > startGeneration;
         int observedCompilationStarted=Math.Max(compilationStarted,domainReloaded?1:0);
 
+        if (HasPendingRefreshTimedOut(elapsedSeconds))
+        {
+            CompletePendingRefresh(
+                requestId,
+                false,
+                "Refresh completion was not observed before the timeout.",
+                elapsedSeconds,
+                observedCompilationStarted,
+                compilationFinished,
+                startGeneration,
+                assetRefreshCount);
+            return;
+        }
+
         if (observedCompilationStarted > 1)
         {
             CompletePendingRefresh(
@@ -4282,6 +4373,11 @@ public static class OmniOpenEditorAutomation
             Math.Max(compilationFinished, domainReloaded ? 1 : 0),
             startGeneration,
             assetRefreshCount);
+    }
+
+    private static bool HasPendingRefreshTimedOut(double elapsedSeconds)
+    {
+        return elapsedSeconds >= PendingRefreshCompletionTimeoutSeconds;
     }
 
     private static void CompletePendingRefresh(

@@ -8,6 +8,7 @@ using Omni.BatchRendering;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 internal static class TerminalShadowMultiViewAutomation
@@ -28,6 +29,7 @@ internal static class TerminalShadowMultiViewAutomation
             throw new InvalidOperationException(
                 "Refusing to mutate a dirty TerminalShadowIsolation scene.");
         }
+        RequireSingleLoadedScene(scene);
 
         Camera primaryCamera = Resources.FindObjectsOfTypeAll<Camera>()
             .Single(candidate =>
@@ -43,6 +45,8 @@ internal static class TerminalShadowMultiViewAutomation
             throw new InvalidOperationException(
                 "Terminal shadow multiview capture requires a RadialCamera.");
         }
+        UniversalAdditionalCameraData primaryCameraData =
+            primaryCamera.GetUniversalAdditionalCameraData();
 
         Transform finiteRoot = primaryCamera.transform.parent;
         Transform targetRoute = finiteRoot.Find("Terminal Saved Scene Omni Scene BRG");
@@ -67,6 +71,7 @@ internal static class TerminalShadowMultiViewAutomation
             .ToArray();
         bool originalPrimaryState = primaryCamera.gameObject.activeSelf;
         bool originalStandardState = standardCamera.gameObject.activeSelf;
+        int originalRendererIndex = GetRendererIndex(primaryCameraData);
         Vector3 originalPrimaryPosition = primaryCamera.transform.localPosition;
         Quaternion originalPrimaryRotation = primaryCamera.transform.localRotation;
         float originalOctaveStep = primaryDriver.octaveStep;
@@ -121,8 +126,8 @@ internal static class TerminalShadowMultiViewAutomation
             Camera secondaryCamera = secondaryOwner.AddComponent<Camera>();
             secondaryCamera.CopyFrom(primaryCamera);
             secondaryCamera.enabled = false;
-            secondaryOwner.AddComponent<
-                UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            UniversalAdditionalCameraData secondaryCameraData =
+                secondaryOwner.AddComponent<UniversalAdditionalCameraData>();
             Omni.RadialCamera secondaryDriver = secondaryOwner.AddComponent<Omni.RadialCamera>();
             secondaryDriver.mode = primaryDriver.mode;
             secondaryDriver.autoRadialScale = false;
@@ -130,53 +135,77 @@ internal static class TerminalShadowMultiViewAutomation
             secondaryDriver.SetIdentityViewScale();
 
             Physics.SyncTransforms();
-            foreach (RadialSceneBatchBackendMode mode in new[]
+            foreach ((string rendererLabel, int rendererIndex) in new[]
                      {
-                         RadialSceneBatchBackendMode.Legacy,
-                         RadialSceneBatchBackendMode.BatchRendererGroup,
+                         ("default", -1),
+                         ("terminal-forward", 2),
+                         ("regression-forward", 3),
                      })
             {
-                foreach (float octaveStep in new[]
+                primaryCameraData.SetRenderer(rendererIndex);
+                secondaryCameraData.SetRenderer(rendererIndex);
+                if (GetRendererIndex(primaryCameraData) != rendererIndex ||
+                    GetRendererIndex(secondaryCameraData) != rendererIndex)
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to select renderer index {rendererIndex} for " +
+                        $"{rendererLabel} capture.");
+                }
+
+                foreach (RadialSceneBatchBackendMode mode in new[]
                          {
-                             Omni.Verification.LightingVerificationController.ProductOctaveStep,
-                             Omni.Verification.LightingVerificationController.StressOctaveStep,
+                             RadialSceneBatchBackendMode.Legacy,
+                             RadialSceneBatchBackendMode.BatchRendererGroup,
                          })
                 {
-                    primaryDriver.octaveStep = octaveStep;
-                    primaryDriver.SetIdentityViewScale();
-                    secondaryDriver.octaveStep = octaveStep;
-                    secondaryDriver.SetIdentityViewScale();
-                    SetSceneBrgMode(mode);
-                    Omni.RadialGlobalRenderSystem.MarkDirty();
-                    if (mode == RadialSceneBatchBackendMode.BatchRendererGroup &&
-                        !RadialSceneBatchRendererService.IsActive)
+                    foreach (float octaveStep in new[]
+                             {
+                                 Omni.Verification.LightingVerificationController.ProductOctaveStep,
+                                 Omni.Verification.LightingVerificationController.StressOctaveStep,
+                             })
                     {
-                        throw new InvalidOperationException(
-                            "Terminal shadow multiview BRG route did not activate: " +
-                            RadialSceneBatchRendererService.LastFailureReason);
+                        primaryDriver.octaveStep = octaveStep;
+                        primaryDriver.SetIdentityViewScale();
+                        secondaryDriver.octaveStep = octaveStep;
+                        secondaryDriver.SetIdentityViewScale();
+                        SetSceneBrgMode(mode);
+                        Omni.RadialGlobalRenderSystem.MarkDirty();
+                        if (mode == RadialSceneBatchBackendMode.BatchRendererGroup &&
+                            !RadialSceneBatchRendererService.IsActive)
+                        {
+                            throw new InvalidOperationException(
+                                "Terminal shadow multiview BRG route did not activate: " +
+                                RadialSceneBatchRendererService.LastFailureReason);
+                        }
+
+                        string stem = rendererLabel + "-" +
+                            (mode == RadialSceneBatchBackendMode.Legacy
+                                ? "legacy"
+                                : "brg");
+                        stem += octaveStep >= 1f ? "-octave-1" : "-octave-0.01";
+                        using Omni.Verification.LightingVerificationCaptureService.Capture a0 =
+                            Capture(primaryCamera, receiver, outputDirectory, stem + "-a0");
+                        using Omni.Verification.LightingVerificationCaptureService.Capture a1 =
+                            Capture(primaryCamera, receiver, outputDirectory, stem + "-a1-repeat");
+                        using Omni.Verification.LightingVerificationCaptureService.Capture b =
+                            Capture(secondaryCamera, receiver, outputDirectory, stem + "-b-interleave");
+                        using Omni.Verification.LightingVerificationCaptureService.Capture a2 =
+                            Capture(primaryCamera, receiver, outputDirectory, stem + "-a2-after-b");
+
+                        report.AppendLine(
+                            $"renderer={rendererLabel}, rendererIndex={rendererIndex}, " +
+                            $"mode={mode}, octaveStep={octaveStep:R}, " +
+                            $"brgActive={RadialSceneBatchRendererService.IsActive}, " +
+                            $"culls={GetSceneBrgCounter("CullingInvocationCountForDiagnostics")}, " +
+                            $"cameraCulls={GetSceneBrgCounter("CameraCullingInvocationCountForDiagnostics")}, " +
+                            $"cameraVisible={GetSceneBrgCounter("LastCameraVisibleCountForDiagnostics")}, " +
+                            $"cameraCommands={GetSceneBrgCounter("LastCameraCommandCountForDiagnostics")}, " +
+                            $"lightCulls={RadialSceneBatchRendererService.LightCullingInvocationCount}, " +
+                            "repeatMasked=[" + MeasureDifference(a0, a1, true) +
+                            "], repeatFull=[" + MeasureDifference(a0, a1, false) +
+                            "], afterBMasked=[" + MeasureDifference(a1, a2, true) +
+                            "], afterBFull=[" + MeasureDifference(a1, a2, false) + "]");
                     }
-
-                    string stem = mode == RadialSceneBatchBackendMode.Legacy
-                        ? "legacy"
-                        : "brg";
-                    stem += octaveStep >= 1f ? "-octave-1" : "-octave-0.01";
-                    using Omni.Verification.LightingVerificationCaptureService.Capture a0 =
-                        Capture(primaryCamera, receiver, outputDirectory, stem + "-a0");
-                    using Omni.Verification.LightingVerificationCaptureService.Capture a1 =
-                        Capture(primaryCamera, receiver, outputDirectory, stem + "-a1-repeat");
-                    using Omni.Verification.LightingVerificationCaptureService.Capture b =
-                        Capture(secondaryCamera, receiver, outputDirectory, stem + "-b-interleave");
-                    using Omni.Verification.LightingVerificationCaptureService.Capture a2 =
-                        Capture(primaryCamera, receiver, outputDirectory, stem + "-a2-after-b");
-
-                    report.AppendLine(
-                        $"mode={mode}, octaveStep={octaveStep:R}, " +
-                        $"brgActive={RadialSceneBatchRendererService.IsActive}, " +
-                        $"lightCulls={RadialSceneBatchRendererService.LightCullingInvocationCount}, " +
-                        "repeatMasked=[" + MeasureDifference(a0, a1, true) +
-                        "], repeatFull=[" + MeasureDifference(a0, a1, false) +
-                        "], afterBMasked=[" + MeasureDifference(a1, a2, true) +
-                        "], afterBFull=[" + MeasureDifference(a1, a2, false) + "]");
                 }
             }
         }
@@ -193,6 +222,7 @@ internal static class TerminalShadowMultiViewAutomation
             primaryCamera.transform.localRotation = originalPrimaryRotation;
             primaryCamera.gameObject.SetActive(originalPrimaryState);
             standardCamera.gameObject.SetActive(originalStandardState);
+            primaryCameraData.SetRenderer(originalRendererIndex);
             primaryDriver.octaveStep = originalOctaveStep;
             primaryDriver.autoRadialScale = originalAutoRadialScale;
             primaryDriver.SetIdentityViewScale();
@@ -209,6 +239,55 @@ internal static class TerminalShadowMultiViewAutomation
             Encoding.UTF8);
         return $"terminal-shadow-multiview-capture: output={outputDirectory}" +
                Environment.NewLine + reportText;
+    }
+
+    private static void RequireSingleLoadedScene(Scene expectedScene)
+    {
+        Scene[] loadedScenes = Enumerable.Range(0, SceneManager.sceneCount)
+            .Select(SceneManager.GetSceneAt)
+            .Where(candidate => candidate.isLoaded)
+            .ToArray();
+        if (loadedScenes.Length == 1 &&
+            loadedScenes[0].handle == expectedScene.handle)
+        {
+            return;
+        }
+
+        string inventory = string.Join(
+            ", ",
+            loadedScenes.Select(candidate =>
+                $"{candidate.path}[dirty={candidate.isDirty}]"));
+        throw new InvalidOperationException(
+            "Terminal shadow multiview capture requires exactly one loaded scene. " +
+            "Loaded scenes: " + inventory);
+    }
+
+    private static int GetRendererIndex(
+        UniversalAdditionalCameraData cameraData)
+    {
+        SerializedProperty property = new SerializedObject(cameraData)
+            .FindProperty("m_RendererIndex");
+        if (property == null)
+        {
+            throw new InvalidOperationException(
+                "UniversalAdditionalCameraData.m_RendererIndex was not found.");
+        }
+
+        return property.intValue;
+    }
+
+    private static int GetSceneBrgCounter(string propertyName)
+    {
+        PropertyInfo property = typeof(RadialSceneBatchRendererService).GetProperty(
+            propertyName,
+            BindingFlags.Static | BindingFlags.NonPublic);
+        if (property == null || property.PropertyType != typeof(int))
+        {
+            throw new InvalidOperationException(
+                $"Scene BRG diagnostic counter '{propertyName}' was not found.");
+        }
+
+        return (int)property.GetValue(null);
     }
 
     private static Omni.Verification.LightingVerificationCaptureService.Capture Capture(
