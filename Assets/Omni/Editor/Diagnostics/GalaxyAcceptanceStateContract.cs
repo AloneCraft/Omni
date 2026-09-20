@@ -4,6 +4,36 @@ using UnityEngine;
 
 namespace Omni.Editor.Diagnostics
 {
+    /// <summary>一つの Scene View に属する復元可能な表示・Logical 状態です。</summary>
+    [Serializable]
+    public sealed class GalaxyAcceptanceSceneViewSnapshot
+    {
+        public ulong viewEntityId;
+        public Vector3 pivot;
+        public Quaternion rotation = Quaternion.identity;
+        public float size = 10.0f;
+        public bool orthographic;
+        public bool in2D;
+        public bool rotationLocked;
+        public bool navigatorOverlayVisible;
+        public bool hasRadialState;
+        public string radialCameraGlobalObjectId = string.Empty;
+        public bool exploreFromSceneView = true;
+        public ulong[] logicalPivotX = Array.Empty<ulong>();
+        public ulong[] logicalPivotY = Array.Empty<ulong>();
+        public ulong[] logicalPivotZ = Array.Empty<ulong>();
+    }
+
+    /// <summary>Acceptance 前の加算 Scene setup と dirty 境界です。</summary>
+    [Serializable]
+    public sealed class GalaxyAcceptanceSceneSetupSnapshot
+    {
+        public string path = string.Empty;
+        public bool isLoaded;
+        public bool isActive;
+        public bool isDirty;
+    }
+
     /// <summary>
     /// Galaxy受入の開始・復元境界で扱う失敗分類です。
     /// 文字列はPowerShellランナーとの交換契約として小文字へ正規化します。
@@ -24,9 +54,13 @@ namespace Omni.Editor.Diagnostics
     [Serializable]
     public sealed class GalaxyAcceptanceEditorSnapshot
     {
-        public int schemaVersion = 1;
+        public int schemaVersion = GalaxyAcceptanceStateContract.CurrentSchemaVersion;
         public string activeScenePath = string.Empty;
         public bool activeSceneDirty;
+        public GalaxyAcceptanceSceneSetupSnapshot[] sceneSetup =
+            Array.Empty<GalaxyAcceptanceSceneSetupSnapshot>();
+        public GalaxyAcceptanceSceneViewSnapshot[] sceneViews =
+            Array.Empty<GalaxyAcceptanceSceneViewSnapshot>();
         public string[] selectionGlobalObjectIds = Array.Empty<string>();
         public Vector3 sceneViewPivot;
         public Quaternion sceneViewRotation = Quaternion.identity;
@@ -61,7 +95,7 @@ namespace Omni.Editor.Diagnostics
     /// <summary>受入ランナーとEditorコマンドが共有する純粋な契約判定です。</summary>
     public static class GalaxyAcceptanceStateContract
     {
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
 
         /// <summary>
         /// 実入力を開始できるEditor状態か検証します。
@@ -98,6 +132,18 @@ namespace Omni.Editor.Diagnostics
                 failureClass = GalaxyAcceptanceFailureClass.RequiresExclusiveSession;
                 reason = "active_scene_dirty";
                 return false;
+            }
+
+            GalaxyAcceptanceSceneSetupSnapshot[] setup = snapshot.sceneSetup ??
+                Array.Empty<GalaxyAcceptanceSceneSetupSnapshot>();
+            for (int index = 0; index < setup.Length; index++)
+            {
+                if (setup[index] != null && setup[index].isDirty)
+                {
+                    failureClass = GalaxyAcceptanceFailureClass.RequiresExclusiveSession;
+                    reason = "scene_setup_dirty:" + setup[index].path;
+                    return false;
+                }
             }
 
             if (snapshot.isPlaying)

@@ -79,17 +79,20 @@ namespace Omni.Editor.SceneViewNavigation
             UnityEngine.SceneManagement.Scene scene, OpenSceneMode mode)
         {
             ResetAll();
+            OmniSceneViewSceneRecovery.NotifySceneGenerationChanged();
         }
 
         private static void OnSceneClosed(UnityEngine.SceneManagement.Scene scene)
         {
             ResetAll();
+            OmniSceneViewSceneRecovery.NotifySceneGenerationChanged();
         }
 
         private static void OnNewSceneCreated(
             UnityEngine.SceneManagement.Scene scene, NewSceneSetup setup, NewSceneMode mode)
         {
             ResetAll();
+            OmniSceneViewSceneRecovery.NotifySceneGenerationChanged();
         }
 
         private static void OnActiveSceneChanged(
@@ -97,6 +100,7 @@ namespace Omni.Editor.SceneViewNavigation
             UnityEngine.SceneManagement.Scene next)
         {
             ResetAll();
+            OmniSceneViewSceneRecovery.NotifySceneGenerationChanged();
         }
 
         private static void OnPrefabStageChanged(PrefabStage stage)

@@ -209,6 +209,8 @@ Shader "Omni/Generated/BRG/d5c4fa78ec040a444ac2c57c39fa6854"
                 out half4 outputColor : SV_Target,
                 out float outputDepth : SV_Depth)
             {
+    UNITY_SETUP_INSTANCE_ID(input);
+    UNITY_SETUP_DOTS_SH_COEFFS;
                 UNITY_SETUP_INSTANCE_ID(input);
                 half4 baseMap = SamplePlanetAlbedo(input.uv);
                 half4 color = baseMap * _BaseColor;

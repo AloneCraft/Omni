@@ -378,6 +378,21 @@ namespace Omni.BatchRendering
             }
         }
 
+        /// <summary>
+        /// Editor の Render Objects 互換性検査が失敗したとき、旧 backend の所有権も解放して
+        /// Native renderer へ戻し、不正な BatchDrawCommand を送出し続けないようにします。
+        /// </summary>
+        internal static void BlockEditorActivation(string reason)
+        {
+            s_LastFailureReason = reason ?? string.Empty;
+            s_EditorManifestPreparationPending = true;
+            s_RebuildRequested = false;
+            s_PatchRequested = false;
+            ClearPendingMembershipRequests();
+            s_VisibilityUpdateRequests.Clear();
+            ReleaseBackend();
+        }
+
         internal static bool EditorManifestPreparationPendingForDiagnostics =>
             s_EditorManifestPreparationPending;
 #endif

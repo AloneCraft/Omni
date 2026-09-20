@@ -1,4 +1,4 @@
-Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
+Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit"
 {
     Properties
     {
@@ -29,8 +29,27 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
         [HideInInspector][NoScaleOffset]unity_LightmapsInd("unity_LightmapsInd", 2DArray) = "" {}
         [HideInInspector][NoScaleOffset]unity_ShadowMasks("unity_ShadowMasks", 2DArray) = "" {}
     
-    
-}
+        [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0
+        [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow1("_RadialGlobal_ViewRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow2("_RadialGlobal_ViewRow2", Vector) = (0, 0, -1, 0)
+        [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
+        [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
+        [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
+        [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
+        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
+        [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1
+    }
 
     SubShader
     {
@@ -61,10 +80,6 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             AlphaToMask[_AlphaToMask]
 
             HLSLPROGRAM
-            #define OMNI_BRG_SIDECAR 1
-            #pragma target 4.5
-            #pragma editor_sync_compilation
-            #pragma multi_compile DOTS_INSTANCING_ON
             #pragma target 4.5
 
             // -------------------------------------
@@ -100,6 +115,8 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
 
             //--------------------------------------
             // GPU Instancing
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             // -------------------------------------
             // Includes
@@ -107,7 +124,7 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl"
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -124,10 +141,6 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             }
 
             HLSLPROGRAM
-            #define OMNI_BRG_SIDECAR 1
-            #pragma target 4.5
-            #pragma editor_sync_compilation
-            #pragma multi_compile DOTS_INSTANCING_ON
             #pragma target 4.5
 
             // Deferred Rendering Path does not support the OpenGL-based graphics API:
@@ -160,6 +173,8 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             
             //--------------------------------------
             // GPU Instancing
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             // -------------------------------------
             // Includes
@@ -185,10 +200,6 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             ColorMask R
 
             HLSLPROGRAM
-            #define OMNI_BRG_SIDECAR 1
-            #pragma target 4.5
-            #pragma editor_sync_compilation
-            #pragma multi_compile DOTS_INSTANCING_ON
             #pragma target 4.5
 
             // -------------------------------------
@@ -206,13 +217,15 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
 
             //--------------------------------------
             // GPU Instancing
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -233,11 +246,7 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             Cull[_Cull]
 
             HLSLPROGRAM
-            #define OMNI_BRG_SIDECAR 1
-            #pragma target 4.5
-            #pragma editor_sync_compilation
-            #pragma multi_compile DOTS_INSTANCING_ON
-            #pragma target 4.5
+            #pragma target 2.0
 
             // -------------------------------------
             // Shader Stages
@@ -257,6 +266,8 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
 
             //--------------------------------------
             // GPU Instancing
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             // -------------------------------------
             // Includes
@@ -282,11 +293,7 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             Cull[_Cull]
 
             HLSLPROGRAM
-            #define OMNI_BRG_SIDECAR 1
-            #pragma target 4.5
-            #pragma editor_sync_compilation
-            #pragma multi_compile DOTS_INSTANCING_ON
-            #pragma target 4.5
+            #pragma target 2.0
 
             // -------------------------------------
             // Shader Stages
@@ -310,6 +317,8 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
 
             //--------------------------------------
             // GPU Instancing
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             // -------------------------------------
             // Includes
@@ -334,11 +343,7 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             Cull Off
 
             HLSLPROGRAM
-            #define OMNI_BRG_SIDECAR 1
-            #pragma target 4.5
-            #pragma editor_sync_compilation
-            #pragma multi_compile DOTS_INSTANCING_ON
-            #pragma target 4.5
+            #pragma target 2.0
 
             // -------------------------------------
             // Shader Stages
@@ -372,11 +377,7 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             Cull[_Cull]
 
             HLSLPROGRAM
-            #define OMNI_BRG_SIDECAR 1
-            #pragma target 4.5
-            #pragma editor_sync_compilation
-            #pragma multi_compile DOTS_INSTANCING_ON
-            #pragma target 4.5
+            #pragma target 2.0
 
             // -------------------------------------
             // Shader Stages
@@ -405,10 +406,6 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             ColorMask RG
 
             HLSLPROGRAM
-            #define OMNI_BRG_SIDECAR 1
-            #pragma target 4.5
-            #pragma editor_sync_compilation
-            #pragma multi_compile DOTS_INSTANCING_ON
             #pragma shader_feature_local _ALPHATEST_ON
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY
@@ -416,7 +413,7 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
+            #include_with_pragmas "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -436,10 +433,6 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             }
 
             HLSLPROGRAM
-            #define OMNI_BRG_SIDECAR 1
-            #pragma target 4.5
-            #pragma editor_sync_compilation
-            #pragma multi_compile DOTS_INSTANCING_ON
             #pragma shader_feature_local _ALPHATEST_ON
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile _ APPLICATION_SPACE_WARP_MOTION_TRANSPARENT
@@ -449,7 +442,7 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
+            #include_with_pragmas "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
     
@@ -462,11 +455,7 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             Cull Off
 
             HLSLPROGRAM
-            #define OMNI_BRG_SIDECAR 1
-            #pragma target 4.5
-            #pragma editor_sync_compilation
-            #pragma multi_compile DOTS_INSTANCING_ON
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -484,11 +473,7 @@ Shader "Omni/Generated/BRG/b4b98d6453cc9544aac68600c98f4b93"
             Cull Off
 
             HLSLPROGRAM
-            #define OMNI_BRG_SIDECAR 1
-            #pragma target 4.5
-            #pragma editor_sync_compilation
-            #pragma multi_compile DOTS_INSTANCING_ON
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"

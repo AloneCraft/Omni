@@ -129,6 +129,16 @@ namespace Omni.Editor.Build
                     $"Omni camera '{camera.name}' in scene '{scenePath}' uses renderer " +
                     $"'{universalRenderer.name}'. {reason}");
             }
+
+            if (!OmniRenderObjectsBrgCompatibilityValidator.TryValidateRendererData(
+                    universalRenderer,
+                    out string renderObjectsReason))
+            {
+                throw new BuildFailedException(
+                    $"Omni camera '{camera.name}' in scene '{scenePath}' uses renderer " +
+                    $"'{universalRenderer.name}' with a BRG-incompatible Render Objects " +
+                    $"override. {renderObjectsReason}");
+            }
         }
 
         private static int ResolveRendererIndex(Camera camera)

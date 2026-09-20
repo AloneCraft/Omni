@@ -373,6 +373,48 @@
             "sourceName": "Mars"
         },
         {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison/Materials/StandardAmber.mat",
+            "guid": "8ece5af50bc9a2e48937059173baea36",
+            "sourceGuid": "a9624c2464bb3a94cbb642b026788d93",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardAmber"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison/Materials/StandardBlue.mat",
+            "guid": "7f67b5aa6d7151e44bf1d52cced69a3e",
+            "sourceGuid": "3259206c23bb36046abc3ee12fcba925",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardBlue"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison/Materials/StandardDark.mat",
+            "guid": "11119cf2314bca24faf49466e3868b12",
+            "sourceGuid": "359ca16f21c4c7b42a02bff817eab930",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardDark"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison/Materials/StandardGround.mat",
+            "guid": "3cf0ecbe95bd9f640a3dbf65bda3aca6",
+            "sourceGuid": "c8f099db1192b6943840c73674b61f9c",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardGround"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison/Materials/StandardRock.mat",
+            "guid": "0dd68fb790c594d4696f1f43ca119f2b",
+            "sourceGuid": "0927aeeea1ae5ad4eb89bb23c34524b4",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardRock"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison/Materials/StandardWhite.mat",
+            "guid": "d9a438ecfa806c34e9de38c4bd97d845",
+            "sourceGuid": "0d151d61fde3e784ea558b2f1b882ea3",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardWhite"
+        },
+        {
             "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/01_BakedLit_Source.mat",
             "guid": "687137aa54b4a024fb517fd292fc20d1",
             "sourceGuid": "802d69c6343bb75459d8c11da10c8602",
@@ -380,11 +422,88 @@
             "sourceName": "01_BakedLit_Source"
         },
         {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_ClosureOmni.mat",
+            "guid": "0b84941b5844808418a44291dcb175e2",
+            "sourceGuid": "3a2d11a8eb608f147b269b05d9b583bd",
+            "sourceLocalId": 2100000,
+            "sourceName": "16_TerrainLitBasemapGen_ClosureOmni"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_ClosureSource.mat",
+            "guid": "72482b3a27aab524b939e2f18e88b0d8",
+            "sourceGuid": "28201833e388fc048883bb5cc1bfcb48",
+            "sourceLocalId": 2100000,
+            "sourceName": "16_TerrainLitBasemapGen_ClosureSource"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_Omni.mat",
+            "guid": "50607b0be106fe24991bb6d751d361a1",
+            "sourceGuid": "f8d06d0675098f04895df80bc1535a55",
+            "sourceLocalId": 2100000,
+            "sourceName": "16_TerrainLitBasemapGen_Omni"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_Source.mat",
+            "guid": "77b1abfcbb9e25a4b9044d7ab1282d28",
+            "sourceGuid": "6bfe825e69b54334491b52a9de409042",
+            "sourceLocalId": 2100000,
+            "sourceName": "16_TerrainLitBasemapGen_Source"
+        },
+        {
             "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/Labels/01_Label.mat",
             "guid": "fdd859ef10ef09445ac2ad92188f27ec",
             "sourceGuid": "6815ff097c2bbe140ac40fa8722e1cbd",
             "sourceLocalId": 2100000,
             "sourceName": "01_Label"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/Labels/16_Label.mat",
+            "guid": "d57f7b59bb853b241922073c91975e14",
+            "sourceGuid": "c9b2893a4ec79c44a9f74760c1ce33ea",
+            "sourceLocalId": 2100000,
+            "sourceName": "16_Label"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/ShadowReceiver.mat",
+            "guid": "d06b078b1a848474888d02bc10c87b3a",
+            "sourceGuid": "9cd7b0054abed564d8f339e83c17ba6e",
+            "sourceLocalId": 2100000,
+            "sourceName": "ShadowReceiver"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Lighting/Materials/Blue.mat",
+            "guid": "5b348192156b57247a067aaa338b5a59",
+            "sourceGuid": "6e813ec8a2ea4c04f80e1c01ebc1d297",
+            "sourceLocalId": 2100000,
+            "sourceName": "Blue"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Lighting/Materials/EmissiveGreen.mat",
+            "guid": "ce75895f99a8cca45a0171f708971df4",
+            "sourceGuid": "fd2d1d5c5ce03ff448cfe3522ddbd9f1",
+            "sourceLocalId": 2100000,
+            "sourceName": "EmissiveGreen"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Lighting/Materials/EmissiveRed.mat",
+            "guid": "25365008bfca8a943b7c00caa2a32c63",
+            "sourceGuid": "00230ccd69e83c24495e67d54ed17dc7",
+            "sourceLocalId": 2100000,
+            "sourceName": "EmissiveRed"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Lighting/Materials/Neutral.mat",
+            "guid": "83f0948261554b248bea57e9758fdfcb",
+            "sourceGuid": "1fab44ed721e67f4595b6a84ce1ad179",
+            "sourceLocalId": 2100000,
+            "sourceName": "Neutral"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Lighting/Materials/StandardDiffuse.mat",
+            "guid": "bf944ac191c91574aa0d633333807683",
+            "sourceGuid": "cac1dc6698ad3f74685736ea31218187",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardDiffuse"
         },
         {
             "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/RenderingRegression_Decal.mat",

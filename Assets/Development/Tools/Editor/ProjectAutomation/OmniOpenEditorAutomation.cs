@@ -907,6 +907,7 @@ public static class OmniOpenEditorAutomation
                     new[]
                     {
                         "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests",
+                        "Omni.Editor.Manager.Tests.OmniSceneViewSceneRecoveryTests",
                         "Omni.Editor.Manager.Tests.OmniSettingsOverlayTests." +
                         "NavigationSection_ChangingLookRotationBasisDropdownUpdatesProjectSetting",
                         "Omni.Editor.Manager.Tests.RadialStandardCullingRegressionTests." +
@@ -1181,6 +1182,8 @@ public static class OmniOpenEditorAutomation
                         "SpatialMapping_ZWritePassReceivesRadialFragmentDepth",
                         "Omni.Editor.Manager.Tests.OmniTerrainShaderClosureGeneratorTests",
                         "Omni.Editor.Manager.Tests.OmniForwardRenderingPathValidatorTests",
+                        "Omni.Editor.Manager.Tests." +
+                        "OmniRenderObjectsBrgCompatibilityValidatorTests",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
                         "RadialGlobalLit_SeparatesRasterAndPhysicalLightingSpaces",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
@@ -1483,6 +1486,7 @@ public static class OmniOpenEditorAutomation
             string result = command switch
             {
 
+                "pause-playmode" => PausePlayMode(),
                 "resume-playmode" => ResumePlayMode(),
                 "sync-csharp-project" => SyncCSharpProject(),
                 "generate-radial-shaders" => GenerateRadialShaders(),
@@ -1568,6 +1572,11 @@ public static class OmniOpenEditorAutomation
                 "terminal-input-state" => ReportTerminalInputState(),
                 "terminal-input-trace-reset" => ResetTerminalInputTrace(),
                 "terminal-shadow-state" => ReportTerminalShadowState(),
+                "terminal-brg-blocker-state" => ReportTerminalBrgBlockerState(),
+                "terminal-shadow-route-data-state" =>
+                    ReportTerminalShadowRouteDataState(),
+                "terminal-shadow-ball-buffer-state" =>
+                    ReportTerminalShadowBallBufferState(),
                 "terminal-shadow-focus-ball" => FocusTerminalShadowBall(),
                 "terminal-shadow-native-proxy-caster-on" =>
                     EnableTerminalShadowNativeProxyCaster(),
@@ -1599,6 +1608,27 @@ public static class OmniOpenEditorAutomation
                     CaptureRealtimeShadowFrame(true),
                 "capture-terminal-shadow-verification" =>
                     CaptureTerminalShadowVerification(),
+                "capture-terminal-ball-shadow" =>
+                    CaptureTerminalBallShadowVerification(
+                        useStandardReceiver: false,
+                        useStandardCaster: false),
+                "capture-terminal-ball-shadow-standard-receiver" =>
+                    CaptureTerminalBallShadowVerification(
+                        useStandardReceiver: true,
+                        useStandardCaster: false),
+                "capture-terminal-ball-shadow-standard-route" =>
+                    CaptureTerminalBallShadowVerification(
+                        useStandardReceiver: true,
+                        useStandardCaster: true),
+                "capture-terminal-ball-shadow-standard-route-isolated" =>
+                    CaptureTerminalBallShadowVerification(
+                        useStandardReceiver: true,
+                        useStandardCaster: true,
+                        isolateOtherCasters: true),
+                "capture-terminal-shadow-global-bounds-comparison" =>
+                    CaptureTerminalShadowGlobalBoundsComparison(),
+                "capture-terminal-shadow-light-view-comparison" =>
+                    CaptureTerminalShadowLightViewComparison(),
                 "capture-terminal-shadow-native-proxy" =>
                     CaptureTerminalShadowNativeProxyComparison(),
                 "capture-terminal-shadow-octave-comparison" =>
@@ -1845,7 +1875,9 @@ public static class OmniOpenEditorAutomation
                 "open-galaxy-stage-s10a" => OpenGalaxyIntermediateForVerification(
                     "S10A_GalaxyDirectorCaptionNeverActivated.unity"),
                 "enter-playmode" => EnterPlayMode(),
-            "exit-playmode" => ExitPlayMode(),
+                "exit-playmode" => ExitPlayMode(),
+                "repair-terminal-control-panel-brg-exclusions" =>
+                    RepairTerminalControlPanelBrgExclusions(),
                 "editor-state" => ReportEditorState(),
                 "lighting-apv-state" =>
                     Omni.Verification.Editor.LightingVerificationSceneBuilder
@@ -4666,6 +4698,87 @@ public static class OmniOpenEditorAutomation
         return "Play Mode requested.";
     }
 
+    /// <summary>
+    /// Animator が material property を書く ControlPanel の MeshRenderer を明示的に
+    /// Native Radial 経路へ残します。外部 MPB を持つ一個の Renderer が Scene BRG 全体を
+    /// Fail Closed させる構成を、AnimationClip の実 binding から修復します。
+    /// </summary>
+    private static string RepairTerminalControlPanelBrgExclusions()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            throw new InvalidOperationException("Exit Play Mode before repairing the prefab.");
+        }
+
+        const string prefabPath =
+            "Assets/Scenes/Terminal/Art/Props/Prefabs/ControlPanel_Prefab.prefab";
+        GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
+        try
+        {
+            var targets = new HashSet<GameObject>();
+            foreach (Animator animator in root.GetComponentsInChildren<Animator>(true))
+            {
+                RuntimeAnimatorController controller = animator.runtimeAnimatorController;
+                if (controller == null)
+                {
+                    continue;
+                }
+
+                foreach (AnimationClip clip in controller.animationClips)
+                {
+                    foreach (EditorCurveBinding binding in
+                             AnimationUtility.GetCurveBindings(clip))
+                    {
+                        if (binding.type != typeof(MeshRenderer) ||
+                            !binding.propertyName.StartsWith(
+                                "material.", StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        Transform target = string.IsNullOrEmpty(binding.path)
+                            ? animator.transform
+                            : animator.transform.Find(binding.path);
+                        if (target != null && target.TryGetComponent(out MeshRenderer _))
+                        {
+                            targets.Add(target.gameObject);
+                        }
+                    }
+                }
+            }
+
+            int added = 0;
+            foreach (GameObject target in targets)
+            {
+                if (target.GetComponent<RadialSceneBatchRendererExclusion>() != null)
+                {
+                    continue;
+                }
+
+                target.AddComponent<RadialSceneBatchRendererExclusion>();
+                added++;
+            }
+
+            if (targets.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "No material-animated MeshRenderer binding was found in " + prefabPath);
+            }
+
+            if (added > 0 && !PrefabUtility.SaveAsPrefabAsset(root, prefabPath))
+            {
+                throw new IOException("Failed to save " + prefabPath);
+            }
+
+            AssetDatabase.ImportAsset(prefabPath, ImportAssetOptions.ForceUpdate);
+            return $"ControlPanel BRG exclusions: targets={targets.Count}, added={added}.";
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+    }
+
     /// <summary>Scene Mesh BRGバックエンドの現在状態を返します。</summary>
     private static string ReportSceneBrgState()
     {
@@ -4920,6 +5033,28 @@ public static class OmniOpenEditorAutomation
         return "Scene BRG mode=" + mode;
     }
 
+    private static string ReportTerminalShadowBallBufferState()
+    {
+        Type serviceType = typeof(RadialSceneBatchRendererService);
+        const BindingFlags staticFlags = BindingFlags.Static | BindingFlags.NonPublic;
+        object backend = serviceType.GetField("s_Backend", staticFlags)?.GetValue(null);
+        if (backend == null)
+        {
+            return "terminal-shadow-ball-buffer-state: backend=<missing>";
+        }
+
+        MethodInfo method = backend.GetType().GetMethod(
+            "ResidentBufferDiagnosticsForRenderer",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        if (method == null)
+        {
+            return "terminal-shadow-ball-buffer-state: diagnostic=<missing>";
+        }
+
+        object result = method.Invoke(backend, new object[] { "Ball_Part" });
+        return "terminal-shadow-ball-buffer-state: " + result;
+    }
+
     private static string ReportTerminalShadowState()
     {
         Scene scene = SceneManager.GetActiveScene();
@@ -5005,7 +5140,7 @@ public static class OmniOpenEditorAutomation
                 renderers.Add(string.Format(
                     CultureInfo.InvariantCulture,
                     "{0}:enabled={1},active={2},forceOff={3},cast={4},receive={5}," +
-                    "layerMask={6},boundsCenter={7},materials=[{8}]",
+                    "layerMask={6},sceneMask={7},boundsCenter={8},materials=[{9}]",
                     BuildTerminalShadowHierarchyPath(renderer.transform),
                     renderer.enabled,
                     renderer.gameObject.activeInHierarchy,
@@ -5013,6 +5148,7 @@ public static class OmniOpenEditorAutomation
                     renderer.shadowCastingMode,
                     renderer.receiveShadows,
                     renderer.renderingLayerMask,
+                    renderer.gameObject.sceneCullingMask,
                     renderer.bounds.center,
                     materials));
             }
@@ -5026,6 +5162,113 @@ public static class OmniOpenEditorAutomation
                $"lastLightBatchId={RadialSceneBatchRendererService.LastLightBatchId}, " +
                $"lights={lights.Count}[{string.Join("|", lights)}], " +
                $"renderers={renderers.Count}[{string.Join("|", renderers)}]";
+    }
+
+    private static string ReportTerminalBrgBlockerState()
+    {
+        string[] blockerNames =
+        {
+            "Screens",
+            "ProjectionCone",
+            "ControlPanelScrollingEffect",
+        };
+        var entries = new List<string>();
+        foreach (MeshRenderer renderer in Resources.FindObjectsOfTypeAll<MeshRenderer>())
+        {
+            if (renderer == null || EditorUtility.IsPersistent(renderer) ||
+                !blockerNames.Contains(renderer.name, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            bool hasSelfExclusion = renderer.TryGetComponent(
+                out RadialSceneBatchRendererExclusion selfExclusion);
+            RadialSceneBatchRendererExclusion parentExclusion =
+                renderer.GetComponentInParent<RadialSceneBatchRendererExclusion>(true);
+            bool explicitlyRegistered =
+                renderer.GetComponent("RadialBatchRendererLifecycleRelay") != null;
+            UnityEngine.Object source = PrefabUtility.GetCorrespondingObjectFromSource(renderer);
+            string materials = string.Join(",", renderer.sharedMaterials.Select(material =>
+                material == null
+                    ? "<null>"
+                    : $"{material.name}@{AssetDatabase.GetAssetPath(material)}"));
+            entries.Add(
+                $"scene={renderer.gameObject.scene.path}/{renderer.gameObject.scene.name}," +
+                $"path={BuildTerminalShadowHierarchyPath(renderer.transform)}," +
+                $"enabled={renderer.enabled},active={renderer.gameObject.activeInHierarchy}," +
+                $"propertyBlock={renderer.HasPropertyBlock()}," +
+                $"registered={explicitlyRegistered}," +
+                $"selfExclusion={hasSelfExclusion}/{selfExclusion != null && selfExclusion.isActiveAndEnabled}," +
+                $"parentExclusion={(parentExclusion != null ? BuildTerminalShadowHierarchyPath(parentExclusion.transform) : "<null>")}," +
+                $"source={AssetDatabase.GetAssetPath(source)},materials=[{materials}]" );
+        }
+
+        return $"terminal-brg-blocker-state: count={entries.Count}[{string.Join("|", entries)}]";
+    }
+
+    private static string ReportTerminalShadowRouteDataState()
+    {
+        Type serviceType = typeof(RadialSceneBatchRendererService);
+        const BindingFlags staticFlags = BindingFlags.Static | BindingFlags.NonPublic;
+        object backend = serviceType.GetField("s_Backend", staticFlags)?.GetValue(null);
+        MethodInfo residentDiagnostic = backend?.GetType().GetMethod(
+            "ResidentBufferDiagnosticsForRenderer",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        var entries = new List<string>();
+        string[] targetPaths =
+        {
+            "Root/UnityMaterialBall/Ball/Ball_Part",
+            "Root/MainRoom/Terminal_MainRoom/Floor",
+            "Root/MainRoom/Terminal_MainRoom/MeshDecal_Floor Center Ring",
+        };
+        MeshRenderer[] renderers = Resources.FindObjectsOfTypeAll<MeshRenderer>();
+        foreach (string targetPath in targetPaths)
+        {
+            MeshRenderer renderer = renderers.FirstOrDefault(candidate =>
+                candidate != null &&
+                candidate.gameObject.scene == SceneManager.GetActiveScene() &&
+                string.Equals(
+                    BuildTerminalShadowHierarchyPath(candidate.transform),
+                    targetPath,
+                    StringComparison.Ordinal));
+            if (renderer == null)
+            {
+                entries.Add(targetPath + ":<missing>");
+                continue;
+            }
+
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            Matrix4x4 matrix = renderer.localToWorldMatrix;
+            string resident = "backend=<missing>";
+            if (residentDiagnostic != null)
+            {
+                string originalName = renderer.name;
+                string diagnosticName = "__TerminalShadowRouteData_" +
+                    EntityId.ToULong(renderer.GetEntityId())
+                        .ToString(CultureInfo.InvariantCulture);
+                try
+                {
+                    renderer.name = diagnosticName;
+                    resident = residentDiagnostic.Invoke(
+                        backend, new object[] { diagnosticName })?.ToString() ?? "<null>";
+                }
+                finally
+                {
+                    renderer.name = originalName;
+                }
+            }
+
+            entries.Add(
+                $"{targetPath}:bounds={renderer.bounds}," +
+                $"matrix0={matrix.GetRow(0)},matrix1={matrix.GetRow(1)},matrix2={matrix.GetRow(2)}," +
+                $"use={block.GetFloat(Shader.PropertyToID("_RadialGlobal_UseRadialTransform")):R}," +
+                $"relative={block.GetVector(Shader.PropertyToID("_RadialGlobal_RadialTransformRelative")):R}," +
+                $"exponents={block.GetVector(Shader.PropertyToID("_RadialGlobal_RadialTransformExponents")):R}," +
+                $"resident=[{resident}]");
+        }
+
+        return "terminal-shadow-route-data-state: " + string.Join("|", entries);
     }
 
     private static string SetRealtimeShadowCasterRoute(string selectedRoute)
@@ -6055,6 +6298,500 @@ public static class OmniOpenEditorAutomation
             shadowOn?.Dispose();
             shadowOff?.Dispose();
         }
+    }
+
+    private static string CaptureTerminalBallShadowVerification(
+        bool useStandardReceiver,
+        bool useStandardCaster,
+        bool isolateOtherCasters = false)
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            throw new InvalidOperationException(
+                "Terminal ball shadow verification requires Play Mode.");
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (!string.Equals(
+                scene.path,
+                "Assets/Scenes/Terminal/TerminalScene.unity",
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Terminal ball shadow verification requires TerminalScene.unity.");
+        }
+
+        Camera camera = ResolveTerminalShadowCamera();
+        Light mainLight = ResolveTerminalShadowLight(scene);
+        if (mainLight.shadows == LightShadows.None)
+        {
+            throw new InvalidOperationException(
+                "Terminal MainLight must keep shadows enabled for the caster-only comparison.");
+        }
+
+        Vector3 originalCameraPosition = camera.transform.position;
+        Quaternion originalCameraRotation = camera.transform.rotation;
+        Vector3 focus = SetTerminalShadowCameraPose(camera);
+        Vector3 captureCameraPosition = camera.transform.position;
+        Quaternion captureCameraRotation = camera.transform.rotation;
+        MeshRenderer sourceReceiver = ResolveTerminalShadowReceiver(scene, camera);
+        bool originalSourceReceiverEnabled = sourceReceiver.enabled;
+        MeshRenderer[] sceneRenderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None)
+            .Where(renderer => renderer != null && renderer.gameObject.scene == scene)
+            .ToArray();
+        UnityEngine.Rendering.ShadowCastingMode[] originalSceneCasterModes = sceneRenderers
+            .Select(renderer => renderer.shadowCastingMode)
+            .ToArray();
+        GameObject standardReceiverObject = null;
+        Material standardReceiverMaterial = null;
+        MeshRenderer receiver = sourceReceiver;
+        if (useStandardReceiver)
+        {
+            receiver = CreateTerminalStandardShadowReceiverProxy(
+                sourceReceiver,
+                out standardReceiverObject,
+                out standardReceiverMaterial);
+        }
+        string receiverPath = BuildTerminalShadowHierarchyPath(receiver.transform);
+        string receiverShader = receiver.sharedMaterial != null &&
+            receiver.sharedMaterial.shader != null
+                ? receiver.sharedMaterial.shader.name
+                : "<null>";
+        MeshRenderer[] sourceCasters = UnityEngine.Object.FindObjectsByType<MeshRenderer>(
+                FindObjectsInactive.Exclude,
+                FindObjectsSortMode.None)
+            .Where(renderer =>
+                renderer != null &&
+                renderer.gameObject.scene == scene &&
+                BuildTerminalShadowHierarchyPath(renderer.transform)
+                    .Contains("/UnityMaterialBall/", StringComparison.Ordinal))
+            .ToArray();
+        if (sourceCasters.Length == 0)
+        {
+            throw new InvalidOperationException(
+                "Terminal UnityMaterialBall did not provide any shadow casters.");
+        }
+
+        UnityEngine.Rendering.ShadowCastingMode[] originalCasterModes = sourceCasters
+            .Select(caster => caster.shadowCastingMode)
+            .ToArray();
+        var addedSourceCasterExclusions = new List<RadialSceneBatchRendererExclusion>();
+        if (useStandardCaster)
+        {
+            foreach (MeshRenderer sourceCaster in sourceCasters)
+            {
+                if (sourceCaster.GetComponent<RadialSceneBatchRendererExclusion>() == null)
+                {
+                    addedSourceCasterExclusions.Add(
+                        sourceCaster.gameObject.AddComponent<RadialSceneBatchRendererExclusion>());
+                }
+            }
+        }
+        GameObject standardCasterRoot = null;
+        Material standardCasterMaterial = null;
+        MeshRenderer[] activeCasters = sourceCasters;
+        if (useStandardCaster)
+        {
+            activeCasters = CreateTerminalStandardShadowCasterProxies(
+                sourceCasters,
+                out standardCasterRoot,
+                out standardCasterMaterial);
+        }
+        Light[] sceneLights = UnityEngine.Object.FindObjectsByType<Light>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None)
+            .Where(light => light != null && light.gameObject.scene.IsValid())
+            .ToArray();
+        LightShadows[] originalLightShadows = sceneLights
+            .Select(light => light.shadows)
+            .ToArray();
+        bool[] originalLightEnabled = sceneLights
+            .Select(light => light.enabled)
+            .ToArray();
+        int mutedShadowLightCount = sceneLights.Count(light =>
+            light != mainLight && light.shadows != LightShadows.None);
+        int mutedDirectionalLightCount = sceneLights.Count(light =>
+            light != mainLight && light.type == LightType.Directional && light.enabled);
+        string renderSettingsSun = RenderSettings.sun != null
+            ? BuildTerminalShadowHierarchyPath(RenderSettings.sun.transform)
+            : "<null>";
+        string runId = DateTime.UtcNow.ToString(
+            "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        string outputDirectory = Path.Combine(
+            Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath,
+            "TestResults",
+            isolateOtherCasters
+                ? "TerminalBallShadowStandardRouteIsolated"
+                : useStandardCaster
+                ? "TerminalBallShadowStandardRoute"
+                : useStandardReceiver
+                ? "TerminalBallShadowStandardReceiver"
+                : "TerminalBallShadow",
+            runId);
+        Omni.Verification.LightingVerificationCaptureService.Capture shadowOn = null;
+        Omni.Verification.LightingVerificationCaptureService.Capture shadowOff = null;
+        string shadowGlobals = "<not-captured>";
+        try
+        {
+            if (useStandardReceiver)
+            {
+                sourceReceiver.enabled = false;
+            }
+            if (isolateOtherCasters)
+            {
+                foreach (MeshRenderer renderer in sceneRenderers)
+                {
+                    renderer.shadowCastingMode =
+                        UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+            foreach (Light light in sceneLights)
+            {
+                if (light != mainLight)
+                {
+                    light.shadows = LightShadows.None;
+                    if (light.type == LightType.Directional)
+                    {
+                        light.enabled = false;
+                    }
+                }
+            }
+            if (useStandardCaster)
+            {
+                foreach (MeshRenderer sourceCaster in sourceCasters)
+                {
+                    sourceCaster.shadowCastingMode =
+                        UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+            foreach (MeshRenderer caster in activeCasters)
+            {
+                caster.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.On;
+            }
+            RadialSceneBatchRendererService.RequestRebuild();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Omni.RadialGlobalRenderSystem.MarkDirty();
+            SetTerminalShadowCameraPose(camera);
+            shadowOn = Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                camera,
+                receiver,
+                outputDirectory,
+                "ball-shadow-on",
+                physicalBounds: receiver.bounds,
+                requireInputBuffers: false);
+            shadowGlobals = ReportMainLightShadowGlobals();
+
+            foreach (MeshRenderer caster in activeCasters)
+            {
+                caster.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            RadialSceneBatchRendererService.RequestRebuild();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Omni.RadialGlobalRenderSystem.MarkDirty();
+            SetTerminalShadowCameraPose(camera);
+            shadowOff = Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                camera,
+                receiver,
+                outputDirectory,
+                "ball-shadow-off",
+                physicalBounds: receiver.bounds,
+                requireInputBuffers: false);
+        }
+        finally
+        {
+            sourceReceiver.enabled = originalSourceReceiverEnabled;
+            for (int index = 0; index < sceneRenderers.Length; index++)
+            {
+                sceneRenderers[index].shadowCastingMode = originalSceneCasterModes[index];
+            }
+            for (int index = 0; index < sourceCasters.Length; index++)
+            {
+                sourceCasters[index].shadowCastingMode = originalCasterModes[index];
+            }
+            foreach (RadialSceneBatchRendererExclusion exclusion in addedSourceCasterExclusions)
+            {
+                if (exclusion != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(exclusion);
+                }
+            }
+            for (int index = 0; index < sceneLights.Length; index++)
+            {
+                sceneLights[index].shadows = originalLightShadows[index];
+                sceneLights[index].enabled = originalLightEnabled[index];
+            }
+            RadialSceneBatchRendererService.RequestRebuild();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Omni.RadialGlobalRenderSystem.MarkDirty();
+            camera.transform.SetPositionAndRotation(
+                originalCameraPosition,
+                originalCameraRotation);
+            Physics.SyncTransforms();
+            if (standardReceiverObject != null)
+            {
+                UnityEngine.Object.DestroyImmediate(standardReceiverObject);
+            }
+            if (standardReceiverMaterial != null)
+            {
+                UnityEngine.Object.DestroyImmediate(standardReceiverMaterial);
+            }
+            if (standardCasterRoot != null)
+            {
+                UnityEngine.Object.DestroyImmediate(standardCasterRoot);
+            }
+            if (standardCasterMaterial != null)
+            {
+                UnityEngine.Object.DestroyImmediate(standardCasterMaterial);
+            }
+        }
+
+        try
+        {
+            string maskedMetrics = MeasureTerminalShadowDifference(
+                shadowOn, shadowOff, useReceiverMask: true);
+            string fullFrameMetrics = MeasureTerminalShadowDifference(
+                shadowOn, shadowOff, useReceiverMask: false);
+            string result =
+                $"terminal-ball-shadow: output={outputDirectory}, " +
+                $"mode={RadialBatchRendererRegistry.Mode}, " +
+                $"brgActive={RadialSceneBatchRendererService.IsActive}, " +
+                $"camera={BuildTerminalShadowHierarchyPath(camera.transform)}, " +
+                $"cameraPosition={captureCameraPosition:R}, " +
+                $"cameraRotation={captureCameraRotation.eulerAngles:R}, focus={focus:R}, " +
+                $"receiver={receiverPath}, receiverShader={receiverShader}, " +
+                $"sourceReceiverHidden={useStandardReceiver}, " +
+                $"casters={activeCasters.Length}, standardCaster={useStandardCaster}, " +
+                $"sourceCasterExclusionsAdded={addedSourceCasterExclusions.Count}, " +
+                $"isolatedOtherCasters={isolateOtherCasters}, " +
+                $"mainLight={mainLight.name}, mainLightForward={mainLight.transform.forward:R}, " +
+                $"renderSettingsSun={renderSettingsSun}, " +
+                $"mutedShadowLights={mutedShadowLightCount}, " +
+                $"mutedDirectionalLights={mutedDirectionalLightCount}, " +
+                $"shadowGlobals=[{shadowGlobals}], " +
+                $"masked=[{maskedMetrics}], fullFrame=[{fullFrameMetrics}]";
+            File.WriteAllText(
+                Path.Combine(outputDirectory, "metrics.txt"),
+                result + Environment.NewLine,
+                Encoding.UTF8);
+            return result;
+        }
+        finally
+        {
+            shadowOn?.Dispose();
+            shadowOff?.Dispose();
+        }
+    }
+
+    private static string ReportMainLightShadowGlobals()
+    {
+        Matrix4x4[] matrices = Shader.GetGlobalMatrixArray("_MainLightWorldToShadow");
+        var values = new List<string>();
+        int count = matrices != null ? matrices.Length : 0;
+        for (int index = 0; index < Math.Min(count, 5); index++)
+        {
+            Matrix4x4 matrix = matrices[index];
+            values.Add(
+                $"m{index}=({matrix.m00:R},{matrix.m01:R},{matrix.m02:R},{matrix.m03:R};" +
+                $"{matrix.m10:R},{matrix.m11:R},{matrix.m12:R},{matrix.m13:R};" +
+                $"{matrix.m20:R},{matrix.m21:R},{matrix.m22:R},{matrix.m23:R})");
+        }
+
+        Vector4 parameters = Shader.GetGlobalVector("_MainLightShadowParams");
+        Vector4 split0 = Shader.GetGlobalVector("_CascadeShadowSplitSpheres0");
+        Vector4 split1 = Shader.GetGlobalVector("_CascadeShadowSplitSpheres1");
+        Vector4 split2 = Shader.GetGlobalVector("_CascadeShadowSplitSpheres2");
+        Vector4 split3 = Shader.GetGlobalVector("_CascadeShadowSplitSpheres3");
+        Vector4 shadowBias = Shader.GetGlobalVector("_ShadowBias");
+        Vector4 lightDirection = Shader.GetGlobalVector("_LightDirection");
+        Vector4 lightPosition = Shader.GetGlobalVector("_LightPosition");
+        return $"count={count},params={parameters:R},split0={split0:R}," +
+               $"split1={split1:R},split2={split2:R},split3={split3:R}," +
+               $"shadowBias={shadowBias:R},lightDirection={lightDirection:R}," +
+               $"lightPosition={lightPosition:R}," +
+               string.Join(",", values);
+    }
+
+    private static string CaptureTerminalShadowGlobalBoundsComparison()
+    {
+        Type backendType = typeof(RadialSceneBatchRendererService).Assembly.GetType(
+            "Omni.BatchRendering.RadialSceneBatchBackend",
+            throwOnError: true);
+        PropertyInfo overrideProperty = backendType.GetProperty(
+            "GlobalCullingProxyExtentOverrideForDiagnostics",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        if (overrideProperty == null)
+        {
+            throw new InvalidOperationException(
+                "Global culling proxy diagnostic override is unavailable.");
+        }
+
+        object original = overrideProperty.GetValue(null);
+        var results = new List<string>();
+        try
+        {
+            foreach (float extent in new[] { 1.0f, 10.0f, 50.0f, 100.0f })
+            {
+                overrideProperty.SetValue(null, extent);
+                string capture = CaptureTerminalBallShadowVerification(
+                    useStandardReceiver: true,
+                    useStandardCaster: true);
+                results.Add($"extent={extent:G9}[{capture}]");
+            }
+        }
+        finally
+        {
+            overrideProperty.SetValue(null, original);
+        }
+
+        return "terminal-shadow-global-bounds-comparison: " +
+               string.Join("|", results);
+    }
+
+    private static string CaptureTerminalShadowLightViewComparison()
+    {
+        Type backendType = typeof(RadialSceneBatchRendererService).Assembly.GetType(
+            "Omni.BatchRendering.RadialSceneBatchBackend",
+            throwOnError: true);
+        PropertyInfo suppressProperty = backendType.GetProperty(
+            "SuppressLightViewForDiagnostics",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        if (suppressProperty == null)
+        {
+            throw new InvalidOperationException(
+                "Light-view diagnostic override is unavailable.");
+        }
+
+        object original = suppressProperty.GetValue(null);
+        var results = new List<string>();
+        try
+        {
+            foreach (bool suppress in new[] { false, true })
+            {
+                suppressProperty.SetValue(null, suppress);
+                RadialSceneBatchRendererService.RequestRebuild();
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                string capture = CaptureTerminalBallShadowVerification(
+                    useStandardReceiver: true,
+                    useStandardCaster: true);
+                results.Add($"lightView={!suppress}[{capture}]");
+            }
+        }
+        finally
+        {
+            suppressProperty.SetValue(null, original);
+            RadialSceneBatchRendererService.RequestRebuild();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+        }
+
+        return "terminal-shadow-light-view-comparison: " +
+               string.Join("|", results);
+    }
+
+    private static MeshRenderer CreateTerminalStandardShadowReceiverProxy(
+        MeshRenderer source,
+        out GameObject proxy,
+        out Material material)
+    {
+        MeshFilter sourceFilter = source.GetComponent<MeshFilter>();
+        if (sourceFilter == null || sourceFilter.sharedMesh == null)
+        {
+            throw new InvalidOperationException(
+                "Terminal shadow receiver does not have a MeshFilter mesh.");
+        }
+
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null)
+        {
+            throw new InvalidOperationException(
+                "Universal Render Pipeline/Lit was not found for the standard receiver proxy.");
+        }
+
+        proxy = new GameObject("[Omni] Terminal Standard Shadow Receiver Proxy");
+        SceneManager.MoveGameObjectToScene(proxy, source.gameObject.scene);
+        proxy.transform.SetPositionAndRotation(
+            source.transform.position + Vector3.up * 0.003f,
+            source.transform.rotation);
+        proxy.transform.localScale = source.transform.lossyScale;
+        proxy.layer = source.gameObject.layer;
+        proxy.AddComponent<RadialSceneBatchRendererExclusion>();
+        proxy.AddComponent<MeshFilter>().sharedMesh = sourceFilter.sharedMesh;
+        material = new Material(shader)
+        {
+            name = "[Omni] Terminal Standard Shadow Receiver Material"
+        };
+        if (material.HasProperty("_BaseColor"))
+        {
+            material.SetColor("_BaseColor", new Color(0.65f, 0.65f, 0.65f, 1f));
+        }
+        MeshRenderer renderer = proxy.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = true;
+        renderer.renderingLayerMask = source.renderingLayerMask;
+        return renderer;
+    }
+
+    private static MeshRenderer[] CreateTerminalStandardShadowCasterProxies(
+        MeshRenderer[] sources,
+        out GameObject root,
+        out Material material)
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null)
+        {
+            throw new InvalidOperationException(
+                "Universal Render Pipeline/Lit was not found for the standard caster proxies.");
+        }
+
+        root = new GameObject("[Omni] Terminal Standard Shadow Caster Proxies");
+        SceneManager.MoveGameObjectToScene(root, sources[0].gameObject.scene);
+        material = new Material(shader)
+        {
+            name = "[Omni] Terminal Standard Shadow Caster Material"
+        };
+        var proxies = new List<MeshRenderer>(sources.Length);
+        foreach (MeshRenderer source in sources)
+        {
+            MeshFilter sourceFilter = source.GetComponent<MeshFilter>();
+            if (sourceFilter == null || sourceFilter.sharedMesh == null)
+            {
+                continue;
+            }
+
+            var proxy = new GameObject(source.name + " [Standard Shadow Proxy]");
+            proxy.transform.SetParent(root.transform, worldPositionStays: false);
+            proxy.transform.SetPositionAndRotation(
+                source.transform.position,
+                source.transform.rotation);
+            proxy.transform.localScale = source.transform.lossyScale;
+            proxy.layer = source.gameObject.layer;
+            proxy.AddComponent<RadialSceneBatchRendererExclusion>();
+            proxy.AddComponent<MeshFilter>().sharedMesh = sourceFilter.sharedMesh;
+            MeshRenderer renderer = proxy.AddComponent<MeshRenderer>();
+            int materialCount = Math.Max(1, source.sharedMaterials.Length);
+            renderer.sharedMaterials = Enumerable.Repeat(material, materialCount).ToArray();
+            renderer.shadowCastingMode =
+                UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            renderer.receiveShadows = false;
+            renderer.renderingLayerMask = source.renderingLayerMask;
+            proxies.Add(renderer);
+        }
+
+        if (proxies.Count == 0)
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(material);
+            root = null;
+            material = null;
+            throw new InvalidOperationException(
+                "Terminal UnityMaterialBall did not provide any standard caster proxies.");
+        }
+
+        return proxies.ToArray();
     }
 
     private static string EnableTerminalShadowNativeProxyCaster()
@@ -7481,6 +8218,16 @@ public static class OmniOpenEditorAutomation
         return "Play Mode resumed; isPaused=" + EditorApplication.isPaused;
     }
 
+    private static string PausePlayMode()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            return "Editor is not in play mode.";
+        }
+        EditorApplication.isPaused = true;
+        return "Play Mode paused; isPaused=" + EditorApplication.isPaused;
+    }
+
     /// <summary>
     /// エディタの現在状態を返します。自動化が固まったときの切り分け用です。
     /// </summary>
@@ -7902,6 +8649,8 @@ public static class OmniOpenEditorAutomation
             {
                 activeScenePath = activeScene.path,
                 activeSceneDirty = activeScene.isDirty,
+                sceneSetup = BuildAcceptanceSceneSetupSnapshots(),
+                sceneViews = BuildAcceptanceSceneViewSnapshots(),
                 selectionGlobalObjectIds = BuildSelectionGlobalObjectIds(),
                 sceneViewPivot = sceneView != null ? sceneView.pivot : Vector3.zero,
                 sceneViewRotation = sceneView != null ? sceneView.rotation : Quaternion.identity,
@@ -7943,6 +8692,70 @@ public static class OmniOpenEditorAutomation
         }
 
         return Omni.Editor.Diagnostics.GalaxyAcceptanceStateContract.Serialize(snapshot);
+    }
+
+    private static GalaxyAcceptanceSceneSetupSnapshot[] BuildAcceptanceSceneSetupSnapshots()
+    {
+        UnityEditor.SceneManagement.SceneSetup[] setup =
+            EditorSceneManager.GetSceneManagerSetup();
+        var result = new GalaxyAcceptanceSceneSetupSnapshot[setup.Length];
+        for (int index = 0; index < setup.Length; index++)
+        {
+            Scene scene = SceneManager.GetSceneByPath(setup[index].path);
+            result[index] = new GalaxyAcceptanceSceneSetupSnapshot
+            {
+                path = setup[index].path,
+                isLoaded = setup[index].isLoaded,
+                isActive = setup[index].isActive,
+                isDirty = scene.IsValid() && scene.isDirty,
+            };
+        }
+        return result;
+    }
+
+    private static GalaxyAcceptanceSceneViewSnapshot[] BuildAcceptanceSceneViewSnapshots()
+    {
+        var result = new List<GalaxyAcceptanceSceneViewSnapshot>(SceneView.sceneViews.Count);
+        foreach (SceneView sceneView in SceneView.sceneViews)
+        {
+            if (sceneView == null)
+            {
+                continue;
+            }
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            Camera radialCamera = viewState != null
+                ? Omni.Logical.WarpCameraSelection.Resolve(viewState)
+                : null;
+            var snapshot = new GalaxyAcceptanceSceneViewSnapshot
+            {
+                viewEntityId = sceneView.camera != null
+                    ? EntityId.ToULong(sceneView.camera.GetEntityId())
+                    : 0UL,
+                pivot = sceneView.pivot,
+                rotation = sceneView.rotation,
+                size = sceneView.size,
+                orthographic = sceneView.orthographic,
+                in2D = sceneView.in2DMode,
+                rotationLocked = sceneView.isRotationLocked,
+                navigatorOverlayVisible = ResolveAcceptanceNavigatorOverlayVisible(sceneView),
+                hasRadialState = viewState != null,
+                radialCameraGlobalObjectId = radialCamera != null
+                    ? GlobalObjectId.GetGlobalObjectIdSlow(radialCamera).ToString()
+                    : string.Empty,
+                exploreFromSceneView = viewState == null || viewState.ExploreFromSceneView,
+            };
+            if (OmniSceneViewVerification.TryGetAcceptancePivot(
+                    sceneView,
+                    out Omni.Logical.Position3 logicalPivot))
+            {
+                snapshot.logicalPivotX = logicalPivot.Value.X.Raw.ToLimbArray();
+                snapshot.logicalPivotY = logicalPivot.Value.Y.Raw.ToLimbArray();
+                snapshot.logicalPivotZ = logicalPivot.Value.Z.Raw.ToLimbArray();
+            }
+            result.Add(snapshot);
+        }
+        return result.ToArray();
     }
 
     private static string[] ResolveAcceptanceGraphicsApis()
@@ -8019,7 +8832,10 @@ public static class OmniOpenEditorAutomation
                 "requires-exclusive-session: exit Play Mode before restoring acceptance state.");
         }
 
-        EditorSceneManager.OpenScene(snapshot.activeScenePath, OpenSceneMode.Single);
+        OmniSceneViewVerification.BeginAcceptanceSceneStateRestore();
+        try
+        {
+        RestoreAcceptanceSceneSetup(snapshot);
 
         RestoreAcceptanceQuality(snapshot.qualityName);
         RestoreAcceptanceGraphicsApis(snapshot);
@@ -8084,6 +8900,7 @@ public static class OmniOpenEditorAutomation
             sceneViewState.WarpCameraOverride = radialCamera;
             sceneViewState.ExploreFromSceneView = snapshot.sceneViewExploreFromSceneView;
         }
+        RestoreAdditionalAcceptanceSceneViews(snapshot, sceneView);
         RestoreAcceptanceSelection(snapshot);
         OmniSceneViewVerification.SetNavigatorOverlayVisibleForAutomation(
             snapshot.navigatorOverlayVisible);
@@ -8103,6 +8920,11 @@ public static class OmniOpenEditorAutomation
         }
 
         return ReportAcceptanceState();
+        }
+        finally
+        {
+            OmniSceneViewVerification.CompleteAcceptanceSceneStateRestore();
+        }
     }
 
     private static void ClearAcceptanceSceneDirtiness(Scene scene)
@@ -8118,6 +8940,156 @@ public static class OmniOpenEditorAutomation
         }
 
         method.Invoke(null, new object[] { scene });
+    }
+
+    private static void RestoreAcceptanceSceneSetup(
+        GalaxyAcceptanceEditorSnapshot snapshot)
+    {
+        GalaxyAcceptanceSceneSetupSnapshot[] saved = snapshot.sceneSetup ??
+            Array.Empty<GalaxyAcceptanceSceneSetupSnapshot>();
+        if (saved.Length == 0)
+        {
+            EditorSceneManager.OpenScene(snapshot.activeScenePath, OpenSceneMode.Single);
+            return;
+        }
+
+        var setup = new UnityEditor.SceneManagement.SceneSetup[saved.Length];
+        for (int index = 0; index < saved.Length; index++)
+        {
+            if (saved[index] == null || string.IsNullOrWhiteSpace(saved[index].path) ||
+                AssetDatabase.LoadAssetAtPath<SceneAsset>(saved[index].path) == null)
+            {
+                throw new FileNotFoundException(
+                    "Acceptance Scene setup entry was not found.",
+                    saved[index]?.path);
+            }
+            if (saved[index].isDirty)
+            {
+                throw new InvalidOperationException(
+                    "requires-exclusive-session: dirty Scene setup cannot be reopened losslessly: " +
+                    saved[index].path);
+            }
+
+            setup[index] = new UnityEditor.SceneManagement.SceneSetup
+            {
+                path = saved[index].path,
+                isLoaded = saved[index].isLoaded,
+                isActive = saved[index].isActive,
+            };
+        }
+
+        EditorSceneManager.RestoreSceneManagerSetup(setup);
+    }
+
+    private static void RestoreAdditionalAcceptanceSceneViews(
+        GalaxyAcceptanceEditorSnapshot snapshot,
+        SceneView primary)
+    {
+        GalaxyAcceptanceSceneViewSnapshot[] saved = snapshot.sceneViews ??
+            Array.Empty<GalaxyAcceptanceSceneViewSnapshot>();
+        if (saved.Length == 0)
+        {
+            return;
+        }
+
+        var available = new List<SceneView>();
+        foreach (SceneView sceneView in SceneView.sceneViews)
+        {
+            if (sceneView != null)
+            {
+                available.Add(sceneView);
+            }
+        }
+        var used = new HashSet<SceneView>();
+        for (int index = 0; index < saved.Length; index++)
+        {
+            GalaxyAcceptanceSceneViewSnapshot savedView = saved[index];
+            if (savedView == null)
+            {
+                continue;
+            }
+
+            SceneView sceneView = null;
+            for (int candidateIndex = 0; candidateIndex < available.Count; candidateIndex++)
+            {
+                SceneView candidate = available[candidateIndex];
+                if (!used.Contains(candidate) && candidate.camera != null &&
+                    EntityId.ToULong(candidate.camera.GetEntityId()) == savedView.viewEntityId)
+                {
+                    sceneView = candidate;
+                    break;
+                }
+            }
+            if (sceneView == null && index < available.Count && !used.Contains(available[index]))
+            {
+                sceneView = available[index];
+            }
+            if (sceneView == null && index == 0 && primary != null && !used.Contains(primary))
+            {
+                sceneView = primary;
+            }
+            if (sceneView == null)
+            {
+                continue;
+            }
+            used.Add(sceneView);
+
+            sceneView.in2DMode = savedView.in2D;
+            sceneView.orthographic = savedView.orthographic;
+            sceneView.rotation = savedView.rotation;
+            sceneView.LookAt(
+                savedView.pivot,
+                savedView.rotation,
+                savedView.size,
+                savedView.orthographic,
+                false);
+            if (TryBuildAcceptancePivot(
+                    savedView.logicalPivotX,
+                    savedView.logicalPivotY,
+                    savedView.logicalPivotZ,
+                    out Omni.Logical.Position3 logicalPivot) &&
+                !OmniSceneViewVerification.TryRestoreAcceptancePivot(
+                    sceneView,
+                    in logicalPivot,
+                    savedView.size))
+            {
+                throw new InvalidOperationException(
+                    "A logical Scene View Pivot could not be restored.");
+            }
+
+            sceneView.rotation = savedView.rotation;
+            sceneView.isRotationLocked = savedView.rotationLocked;
+            if (savedView.hasRadialState)
+            {
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+                Camera radialCamera = null;
+                if (!string.IsNullOrWhiteSpace(savedView.radialCameraGlobalObjectId))
+                {
+                    if (!GlobalObjectId.TryParse(
+                            savedView.radialCameraGlobalObjectId,
+                            out GlobalObjectId radialCameraId))
+                    {
+                        throw new InvalidOperationException(
+                            "Acceptance Scene View contains an invalid RadialCamera GlobalObjectId.");
+                    }
+                    radialCamera = GlobalObjectId.GlobalObjectIdentifierToObjectSlow(radialCameraId)
+                        as Camera;
+                    if (!Omni.Logical.WarpCameraSelection.IsSelectableWarpCamera(radialCamera))
+                    {
+                        radialCamera = null;
+                    }
+                }
+                viewState.WarpCameraOverride = radialCamera;
+                viewState.ExploreFromSceneView = savedView.exploreFromSceneView;
+            }
+
+            if (sceneView.TryGetOverlay(
+                    "Omni.SceneOverlay",
+                    out UnityEditor.Overlays.Overlay overlay) && overlay != null)
+            {
+                overlay.displayed = savedView.navigatorOverlayVisible;
+            }
+        }
     }
 
     private static void RestoreAcceptanceQuality(string qualityName)
@@ -8238,24 +9210,35 @@ public static class OmniOpenEditorAutomation
         GalaxyAcceptanceEditorSnapshot snapshot,
         out Omni.Logical.Position3 logicalPivot)
     {
+        return TryBuildAcceptancePivot(
+            snapshot.logicalSceneViewPivotX,
+            snapshot.logicalSceneViewPivotY,
+            snapshot.logicalSceneViewPivotZ,
+            out logicalPivot);
+    }
+
+    private static bool TryBuildAcceptancePivot(
+        ulong[] x,
+        ulong[] y,
+        ulong[] z,
+        out Omni.Logical.Position3 logicalPivot)
+    {
         logicalPivot = Omni.Logical.Position3.Zero;
-        if (snapshot.logicalSceneViewPivotX == null ||
-            snapshot.logicalSceneViewPivotY == null ||
-            snapshot.logicalSceneViewPivotZ == null ||
-            snapshot.logicalSceneViewPivotX.Length != Omni.Logical.Precision.LimbCount ||
-            snapshot.logicalSceneViewPivotY.Length != Omni.Logical.Precision.LimbCount ||
-            snapshot.logicalSceneViewPivotZ.Length != Omni.Logical.Precision.LimbCount)
+        if (x == null || y == null || z == null ||
+            x.Length != Omni.Logical.Precision.LimbCount ||
+            y.Length != Omni.Logical.Precision.LimbCount ||
+            z.Length != Omni.Logical.Precision.LimbCount)
         {
             return false;
         }
 
         Omni.Logical.Vector3 value = new Omni.Logical.Vector3(
             new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(
-                snapshot.logicalSceneViewPivotX)),
+                x)),
             new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(
-                snapshot.logicalSceneViewPivotY)),
+                y)),
             new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(
-                snapshot.logicalSceneViewPivotZ)));
+                z)));
         logicalPivot = new Omni.Logical.Position3(value);
         return true;
     }

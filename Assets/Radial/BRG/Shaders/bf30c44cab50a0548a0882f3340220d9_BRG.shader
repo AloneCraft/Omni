@@ -35,39 +35,12 @@ Shader "Omni/Generated/BRG/bf30c44cab50a0548a0882f3340220d9"
             #pragma target 4.5
             #pragma editor_sync_compilation
             #pragma multi_compile DOTS_INSTANCING_ON
-            #pragma vertex RadialStencilVertex
-            #pragma fragment RadialStencilFragment
+            #pragma vertex OmniStencilVertex
+            #pragma fragment OmniStencilFragment
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-
-            struct Attributes
-            {
-                float4 positionOS : POSITION;
-            
-    UNITY_VERTEX_INPUT_INSTANCE_ID
-};
-
-            struct Varyings
-            {
-                float4 positionCS : SV_POSITION;
-            };
-
-            Varyings RadialStencilVertex(Attributes input)
-            {
-    UNITY_SETUP_INSTANCE_ID(input);
-                Varyings output;
-                output.positionCS = OmniRadialUsesLogicalTransform()
-                    ? OmniRadialCameraRelativeToHClip(
-                        OmniRadialObjectToCameraRelative(input.positionOS.xyz))
-                    : TransformObjectToHClip(input.positionOS.xyz);
-                return output;
-            }
-
-            half4 RadialStencilFragment(Varyings input) : SV_TARGET
-            {
-                return 0;
-            }
+            #include "Assets/Omni/Runtime/Sharders/RadialStencilPass.hlsl"
             ENDHLSL
         }
 

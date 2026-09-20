@@ -266,7 +266,7 @@ namespace Omni.Editor.Manager.Radial
             AddPassFileForkEdits(source, doc, sourceDir, fs, profile, edits);
             AddVertexHookEdits(source, doc, sourceDir, graph, profile, edits, result);
             AddInjectedMotionVectorIncludeEdits(source, doc, sourceDir, fs, edits, result);
-            AddPropertiesEdit(doc, edits, result.InjectedCount > 0);
+            AddPropertiesEdit(source, doc, edits, result.InjectedCount > 0);
             AddScenePickingPassEdits(doc, profile, edits, result);
 
             CollectUnreachableReferences(doc, result);
@@ -321,7 +321,10 @@ namespace Omni.Editor.Manager.Radial
         // ── パッチ 2: Properties ────────────────────────────────────
 
         private static void AddPropertiesEdit(
-            ShaderLabDocument doc, List<Edit> edits, bool supportsRadialTransform)
+            string source,
+            ShaderLabDocument doc,
+            List<Edit> edits,
+            bool supportsRadialTransform)
         {
             PropertiesNode props = doc.Shader.Properties;
             if (props == null) return;
@@ -335,7 +338,44 @@ namespace Omni.Editor.Manager.Radial
                 properties += RadialTransformProperties;
             }
 
-            edits.Add(Edit.Insert(props.CloseBrace, properties.TrimEnd() + "\n    "));
+            string existing = source.Substring(
+                props.OpenBrace + 1,
+                props.CloseBrace - props.OpenBrace - 1);
+
+            // Radial property をまだ一つも持たない通常 shader は、従来と同じ文字列を
+            // そのまま挿入する。ここで改行やインデントまで変えると全 Golden と生成物が
+            // 無関係に変化するため、部分的な手書き契約だけを下の不足分補完へ通す。
+            if (existing.IndexOf("_RadialGlobal_", StringComparison.Ordinal) < 0)
+            {
+                edits.Add(Edit.Insert(props.CloseBrace, properties.TrimEnd() + "\n    "));
+                return;
+            }
+
+            var missing = new StringBuilder();
+            string[] lines = properties.Replace("\r\n", "\n").Split('\n');
+            for (int index = 0; index < lines.Length; index++)
+            {
+                string line = lines[index];
+                int propertyStart = line.IndexOf("_RadialGlobal_", StringComparison.Ordinal);
+                int propertyEnd = propertyStart >= 0 ? line.IndexOf('(', propertyStart) : -1;
+                if (propertyStart < 0 || propertyEnd <= propertyStart)
+                {
+                    continue;
+                }
+
+                string propertyName = line.Substring(propertyStart, propertyEnd - propertyStart);
+                if (existing.IndexOf(propertyName, StringComparison.Ordinal) < 0)
+                {
+                    missing.AppendLine(line);
+                }
+            }
+
+            if (missing.Length > 0)
+            {
+                edits.Add(Edit.Insert(
+                    props.CloseBrace,
+                    missing.ToString().TrimEnd() + "\n    "));
+            }
         }
 
         // ── パッチ 3: SubShader タグ ────────────────────────────────

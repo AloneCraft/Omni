@@ -114,9 +114,13 @@ namespace Omni.BatchRendering
             }
 
             m_DiagnosticLogged = true;
+            ulong entityId = EntityId.ToULong(renderer.GetEntityId());
+            ulong ownerEntityId = EntityId.ToULong(renderer.gameObject.GetEntityId());
             Debug.Log(
                 $"[Omni][Scene BRG] {renderer.name} is excluded by " +
-                $"{nameof(RadialSceneBatchRendererExclusion)} and remains on the native Radial renderer path.",
+                $"{nameof(RadialSceneBatchRendererExclusion)} and remains on the native Radial renderer path. " +
+                $"rendererEntityId={entityId}, ownerEntityId={ownerEntityId}, " +
+                $"backendGeneration={RadialSceneBatchRendererService.BackendGeneration}.",
                 renderer);
         }
 

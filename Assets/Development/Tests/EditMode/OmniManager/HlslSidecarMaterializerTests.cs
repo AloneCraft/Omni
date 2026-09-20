@@ -119,6 +119,14 @@ namespace Omni.Editor.Manager.Tests
                 "OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)",
                 result.Text);
             StringAssert.Contains(
+                "OmniRadialReconstructLogicalViewDirection(",
+                result.Text,
+                "曲面の鏡面反射に使う視線はフラグメントの物理位置から再構築します。");
+            StringAssert.DoesNotContain(
+                "half3 viewDirWS = input.omniLogicalViewDirectionWS;",
+                result.Text,
+                "頂点で正規化したhalf3視線を曲面へ補間してはいけません。");
+            StringAssert.Contains(
                 "float4 omniDepthPositionOS : TEXCOORD13;", result.Text,
                 "物理位置の参照だけで深度Varying注入済みと誤判定してはいけません。");
             StringAssert.Contains(

@@ -12,6 +12,13 @@
 - UI Panel、Toolbar、Overlayが入力点を覆う場合、その入力はScene操作として処理しません。
 - Overlayを非表示にすると進行中のOmni操作とpointer captureを終了し、Unity標準Scene Viewとしてscreen-upをworld-up基準へ正規化します。Logical eye、視線方向、ピッチ、ヨー、zoom、RadialCamera選択、RMB回転基準は維持し、再表示時も非表示前のロールは復元しません。
 
+## Scene 切替後の条件付き復帰
+
+- Scene generation が変わって BRG／Native bounds が確定した後、現在のfrustumに新Sceneの対象が一つもなく、Pivotからboundsまでの距離が `max(4 × SceneView.size, 2 × bounds radius)` を超える場合だけ、自動的に一度フレーミングします。
+- 入力ジェスチャー、Unity標準飛行、hotControl、Acceptance snapshotの明示復元中は自動復帰しません。すでに対象が見えている場合も視点を維持します。
+- 復帰先は新しいActive Sceneに属する選択対象を優先し、解決できない場合だけ非表示・EditorOnlyを除くScene boundsを使います。回転、Perspective／Orthographic、2D、選択は維持し、Game CameraやScene内Transformは変更しません。
+- 処理済み状態はScene ViewとScene generationの組で保持します。同じgenerationのRepaintで繰返しフレーミングせず、複数Scene Viewの状態を共有しません。
+
 ## 操作
 
 | 操作 | 現在の契約 |

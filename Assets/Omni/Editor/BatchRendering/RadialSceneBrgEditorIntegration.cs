@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using Omni.BatchRendering;
 using Omni.Converter;
+using Omni.Editor.Build;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -564,6 +565,24 @@ namespace Omni.Editor.BatchRendering
                 }
                 else
                 {
+                    if (!OmniRenderObjectsBrgCompatibilityValidator
+                            .TryValidateActiveRendererData(out string compatibilityReason))
+                    {
+                        string failure =
+                            "Render Objects override is not Scene BRG compatible. " +
+                            compatibilityReason;
+                        RadialSceneBatchRendererService.BlockEditorActivation(failure);
+                        if (!string.Equals(
+                                s_LastAutomaticFailure,
+                                failure,
+                                StringComparison.Ordinal))
+                        {
+                            s_LastAutomaticFailure = failure;
+                            Debug.LogError("[Omni][Scene BRG] Activation blocked: " + failure);
+                        }
+                        return;
+                    }
+
                     s_LastAutomaticFailure = string.Empty;
                     RadialSceneBatchRendererService.SetEditorManifest(manifest);
                     if (changed)
@@ -2101,10 +2120,14 @@ namespace Omni.Editor.BatchRendering
             foreach (string entry in names)
             {
                 string escapedEntry = Regex.Escape(entry);
+                // URP Litの物理depth variantは、戻り値のSV_Target形式だけでなく
+                // void Frag(Varyings input, out color : SV_Target, out depth : SV_Depth)
+                // 形式も生成する。先頭のVaryings引数を基準に両方を受理する。
                 string signaturePattern =
-                    @"(?m)\b[A-Za-z_]\w*\s+" + escapedEntry +
+                    @"(?ms)\b[A-Za-z_]\w*\s+" + escapedEntry +
                     @"\s*\(\s*(?:in\s+)?(?<type>[A-Za-z_]\w*)\s+" +
-                    @"(?<parameter>[A-Za-z_]\w*)\s*\)\s*:\s*SV_Target\s*\{";
+                    @"(?<parameter>[A-Za-z_]\w*)\b[^)]*\)\s*" +
+                    @"(?::\s*SV_Target\d*)?\s*\{";
                 Match signature = Regex.Match(program, signaturePattern);
                 if (!signature.Success) continue;
 
@@ -2355,6 +2378,11 @@ namespace Omni.Editor.BatchRendering
         public int callbackOrder => -1000;
         public void OnPreprocessBuild(BuildReport report)
         {
+            if (!OmniRenderObjectsBrgCompatibilityValidator.TryValidateActiveRendererData(
+                    out string compatibilityReason))
+                throw new BuildFailedException(
+                    "Scene BRG Render Objects compatibility validation failed: " +
+                    compatibilityReason);
             if (!RadialSceneBrgEditorIntegration.TryValidateBuildManifestAvailability(
                     out string reason))
                 throw new BuildFailedException(reason);

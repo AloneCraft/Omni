@@ -4675,6 +4675,35 @@ namespace Omni.Logical
             return true;
         }
 
+        /// <summary>
+        /// Scene 切替後の条件付き復帰で、選択と回転を変えずに有限な Scene bounds を
+        /// Logical pivot の正本へ取り込みます。
+        /// </summary>
+        internal static bool TryFrameSceneBounds(SceneView sceneView, Bounds bounds)
+        {
+            if (sceneView == null || !IsFinite(bounds) || bounds.extents.sqrMagnitude <= 0.0f ||
+                !TryGetState(sceneView, out ViewportState state) ||
+                !Omni.Logical.Position3.TryFromFloat3(
+                    new float3(bounds.center.x, bounds.center.y, bounds.center.z),
+                    out Omni.Logical.Position3 logicalCenter))
+            {
+                return false;
+            }
+
+            global::UnityEngine.Object[] selection = Selection.objects;
+            global::UnityEngine.Quaternion rotation = sceneView.rotation;
+            sceneView.Frame(bounds, false);
+            sceneView.rotation = rotation;
+            state.Pivot = logicalCenter;
+            state.FocusPivot = logicalCenter;
+            state.PrecisionGuaranteed = false;
+            state.FloatFallbackActive = true;
+            CommitCameraState(sceneView, state, GetPhysicalCameraOffset(sceneView));
+            sceneView.rotation = rotation;
+            Selection.objects = selection;
+            return true;
+        }
+
         private static bool RunHierarchyDoubleClickFallback(
             GameObject selection,
             SceneView lastActiveSceneView,

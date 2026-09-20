@@ -18,6 +18,9 @@ namespace Omni.BatchRendering
     internal sealed unsafe partial class RadialSceneBatchBackend
     {
         private const float MinimumGlobalCullingProxyExtent = 1.0f;
+        internal static float GlobalCullingProxyExtentOverrideForDiagnostics { get; set; } =
+            float.NaN;
+        internal static bool SuppressLightViewForDiagnostics { get; set; }
         private RadialBrgRuntimeMaterialCache m_RuntimeMaterialCache;
         private RadialBrgLightmapMaterialCache m_LightmapMaterialCache;
         /// <summary>membership構築で実際に姿勢を解決した回数。通常の姿勢更新とは別の診断です。</summary>
@@ -503,14 +506,22 @@ namespace Omni.BatchRendering
                 cullingCallback = OnPerformCulling,
                 userContext = IntPtr.Zero
             });
-            m_Group.SetEnabledViewTypes(new[]
-            {
-                BatchCullingViewType.Camera,
-                BatchCullingViewType.Light,
-                BatchCullingViewType.Picking,
-                BatchCullingViewType.SelectionOutline,
-                BatchCullingViewType.Filtering
-            });
+            m_Group.SetEnabledViewTypes(SuppressLightViewForDiagnostics
+                ? new[]
+                {
+                    BatchCullingViewType.Camera,
+                    BatchCullingViewType.Picking,
+                    BatchCullingViewType.SelectionOutline,
+                    BatchCullingViewType.Filtering
+                }
+                : new[]
+                {
+                    BatchCullingViewType.Camera,
+                    BatchCullingViewType.Light,
+                    BatchCullingViewType.Picking,
+                    BatchCullingViewType.SelectionOutline,
+                    BatchCullingViewType.Filtering
+                });
             m_Group.SetGlobalBounds(ResolveGlobalCullingProxyBounds(
                 Vector3.zero,
                 MinimumGlobalCullingProxyExtent));
@@ -558,9 +569,12 @@ namespace Omni.BatchRendering
                 float.IsFinite(cameraPosition.z)
                     ? cameraPosition
                     : Vector3.zero;
-            float extent = float.IsFinite(nearClipPlane) && nearClipPlane > 0.0f
-                ? Mathf.Max(MinimumGlobalCullingProxyExtent, nearClipPlane * 2.0f)
-                : MinimumGlobalCullingProxyExtent;
+            float diagnosticExtent = GlobalCullingProxyExtentOverrideForDiagnostics;
+            float extent = float.IsFinite(diagnosticExtent) && diagnosticExtent > 0.0f
+                ? diagnosticExtent
+                : float.IsFinite(nearClipPlane) && nearClipPlane > 0.0f
+                    ? Mathf.Max(MinimumGlobalCullingProxyExtent, nearClipPlane * 2.0f)
+                    : MinimumGlobalCullingProxyExtent;
             return new Bounds(center, Vector3.one * (extent * 2.0f));
         }
 

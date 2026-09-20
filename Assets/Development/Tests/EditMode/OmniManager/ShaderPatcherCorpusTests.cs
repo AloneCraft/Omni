@@ -507,6 +507,33 @@ namespace Omni.Editor.Manager.Tests
                 result.Text, "ViewRow2のC# view座標既定値がZ反転と一致しません");
         }
 
+        /// <summary>完全Radialの手書きShaderへpropertyと頂点hookを二重注入しません。</summary>
+        [Test]
+        public void Patcher_CompleteRadialStencil_DoesNotDuplicateOwnedContract()
+        {
+            const string path =
+                "Assets/Omni/Verification/Settings/Stencil/StencilOnly.shader";
+            string source = ReadSource(path);
+            Assert.IsNotNull(source, path + " が見つかりません");
+
+            OmniShaderPatcher.PatchResult result =
+                OmniShaderGenerator.PatchText(source, path);
+
+            Assert.IsTrue(result.Parsed);
+            Assert.AreEqual(0, result.InjectedCount);
+            foreach (string property in CurrentRadialSchemaProperties)
+            {
+                Assert.AreEqual(
+                    1,
+                    Count(result.Text, property + "("),
+                    property + " を二重宣言してはいけません");
+            }
+            Assert.AreEqual(
+                0,
+                Count(result.Text, RadialPipelineProfile.Universal.InjectIncludePath),
+                "完全Radial passへ自動頂点hookを追加してはいけません");
+        }
+
         /// <summary>
         /// 注入済みのURP MotionVectors/XRMotionVectors passだけは、絶対world行列を読む標準helperではなく
         /// camera-relative helperを参照します。

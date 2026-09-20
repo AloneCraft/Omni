@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.BatchRendering;
 using Omni.Converter;
@@ -133,6 +134,73 @@ namespace Omni.Editor.Manager.Tests
                 PrefabUtility.UnloadPrefabContents(root);
             }
         }
+
+        /// <summary>
+        /// Animator が material property を書く ControlPanel Renderer は外部 MPB を持つため、
+        /// Scene BRG resident にせず明示的に Native Radial 経路へ残します。
+        /// </summary>
+        [Test]
+        public void ControlPanelPrefab_AnimatedMaterialRenderersAreExcluded()
+        {
+            const string prefabPath =
+                "Assets/Scenes/Terminal/Art/Props/Prefabs/ControlPanel_Prefab.prefab";
+            GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
+            try
+            {
+                var animatedPaths = new HashSet<string>();
+                var missing = new List<string>();
+                foreach (Animator animator in root.GetComponentsInChildren<Animator>(true))
+                {
+                    RuntimeAnimatorController controller = animator.runtimeAnimatorController;
+                    Assert.That(controller, Is.Not.Null, GetHierarchyPath(animator.transform));
+                    foreach (AnimationClip clip in controller.animationClips)
+                    {
+                        foreach (EditorCurveBinding binding in
+                                 AnimationUtility.GetCurveBindings(clip))
+                        {
+                            if (binding.type != typeof(MeshRenderer) ||
+                                !binding.propertyName.StartsWith(
+                                    "material.", System.StringComparison.Ordinal))
+                            {
+                                continue;
+                            }
+
+                            Transform target = string.IsNullOrEmpty(binding.path)
+                                ? animator.transform
+                                : animator.transform.Find(binding.path);
+                            string key = clip.name + ":" + binding.path + ":" +
+                                binding.propertyName;
+                            // 配布元 asset には現在の Prefab variant に存在しない旧 binding も
+                            // 残っています。Unity が解決できない binding は MPB を作らないため、
+                            // 実在する Renderer だけを BRG 所有権の対象にします。
+                            if (target == null)
+                            {
+                                continue;
+                            }
+                            MeshRenderer renderer = target.GetComponent<MeshRenderer>();
+                            Assert.That(renderer, Is.Not.Null, key);
+                            animatedPaths.Add(GetHierarchyPath(target));
+                            if (renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null)
+                            {
+                                missing.Add(GetHierarchyPath(target));
+                            }
+                        }
+                    }
+                }
+
+                Assert.That(animatedPaths, Is.Not.Empty, prefabPath);
+                Assert.That(
+                    missing,
+                    Is.Empty,
+                    "material animation対象はScene BRG residentにできません: " +
+                    string.Join(" | ", missing));
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
         /// <summary>OasisとTerminalのRoom2ScreensインスタンスへPrefabのマーカーを継承します。</summary>
         [TestCase("Assets/Scenes/Oasis/OasisScene.unity")]
         [TestCase("Assets/Scenes/Terminal/TerminalScene.unity")]
@@ -196,9 +264,12 @@ namespace Omni.Editor.Manager.Tests
             excluded.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
             LogAssert.Expect(
                 LogType.Log,
-                "[Omni][Scene BRG] BRG Scene Material Test is excluded by " +
-                nameof(RadialSceneBatchRendererExclusion) +
-                " and remains on the native Radial renderer path.");
+                new Regex(
+                    "^\\[Omni\\]\\[Scene BRG\\] BRG Scene Material Test is excluded by " +
+                    nameof(RadialSceneBatchRendererExclusion) +
+                    " and remains on the native Radial renderer path\\. " +
+                    "rendererEntityId=[0-9]+, ownerEntityId=[0-9]+, " +
+                    "backendGeneration=[0-9]+\\.$"));
 
             HashSet<Material> result =
                 RadialSceneBrgEditorIntegration.CollectSceneMaterialsForTests(target);
@@ -497,8 +568,12 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 CountOccurrences(result, "#pragma editor_sync_compilation"),
                 Is.EqualTo(programCount));
-            StringAssert.Contains("UNITY_VERTEX_INPUT_INSTANCE_ID", result);
-            StringAssert.Contains("UNITY_SETUP_INSTANCE_ID(input);", result);
+            const string commonPassPath =
+                "Assets/Omni/Runtime/Sharders/RadialStencilPass.hlsl";
+            StringAssert.Contains(commonPassPath, result);
+            string commonPass = File.ReadAllText(commonPassPath);
+            StringAssert.Contains("UNITY_VERTEX_INPUT_INSTANCE_ID", commonPass);
+            StringAssert.Contains("UNITY_SETUP_INSTANCE_ID(input);", commonPass);
         }
         [Test]
         public void PrepareBrgShader_LocalVertexEntryInitializesDotsInstanceId()

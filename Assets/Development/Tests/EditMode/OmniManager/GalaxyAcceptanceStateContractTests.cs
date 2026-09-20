@@ -120,6 +120,26 @@ namespace Omni.Editor.Manager.Tests
             original.hasCursorPosition = true;
             original.cursorX = 120;
             original.cursorY = 240;
+            original.sceneSetup = new[]
+            {
+                new GalaxyAcceptanceSceneSetupSnapshot
+                {
+                    path = original.activeScenePath,
+                    isLoaded = true,
+                    isActive = true,
+                },
+            };
+            original.sceneViews = new[]
+            {
+                new GalaxyAcceptanceSceneViewSnapshot
+                {
+                    viewEntityId = 42UL,
+                    pivot = original.sceneViewPivot,
+                    rotation = original.sceneViewRotation,
+                    size = original.sceneViewSize,
+                    logicalPivotX = new ulong[] { 1UL, 2UL },
+                },
+            };
 
             string json = GalaxyAcceptanceStateContract.Serialize(original);
             GalaxyAcceptanceEditorSnapshot restored =
@@ -137,6 +157,38 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(restored.sceneViewExploreFromSceneView, Is.False);
             Assert.That(restored.cursorX, Is.EqualTo(120));
             Assert.That(restored.cursorY, Is.EqualTo(240));
+            Assert.That(restored.schemaVersion, Is.EqualTo(2));
+            Assert.That(restored.sceneSetup, Has.Length.EqualTo(1));
+            Assert.That(restored.sceneSetup[0].isActive, Is.True);
+            Assert.That(restored.sceneViews, Has.Length.EqualTo(1));
+            Assert.That(restored.sceneViews[0].viewEntityId, Is.EqualTo(42UL));
+            Assert.That(restored.sceneViews[0].logicalPivotX, Is.EqualTo(new ulong[] { 1UL, 2UL }));
+        }
+
+        [Test]
+        public void TryValidate_DirtyAdditiveScene_RequiresExclusiveSession()
+        {
+            GalaxyAcceptanceEditorSnapshot snapshot = CreateValidSnapshot();
+            snapshot.sceneSetup = new[]
+            {
+                new GalaxyAcceptanceSceneSetupSnapshot
+                {
+                    path = "Assets/Dirty.unity",
+                    isLoaded = true,
+                    isDirty = true,
+                },
+            };
+
+            bool succeeded = GalaxyAcceptanceStateContract.TryValidate(
+                snapshot,
+                out GalaxyAcceptanceFailureClass failureClass,
+                out string reason);
+
+            Assert.That(succeeded, Is.False);
+            Assert.That(
+                failureClass,
+                Is.EqualTo(GalaxyAcceptanceFailureClass.RequiresExclusiveSession));
+            Assert.That(reason, Is.EqualTo("scene_setup_dirty:Assets/Dirty.unity"));
         }
     }
 }

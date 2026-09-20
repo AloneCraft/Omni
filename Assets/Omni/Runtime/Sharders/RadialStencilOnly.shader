@@ -49,36 +49,12 @@ Shader "Omni/RadialStencilOnly"
         Pass
         {
             HLSLPROGRAM
-            #pragma vertex RadialStencilVertex
-            #pragma fragment RadialStencilFragment
+            #pragma vertex OmniStencilVertex
+            #pragma fragment OmniStencilFragment
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-
-            struct Attributes
-            {
-                float4 positionOS : POSITION;
-            };
-
-            struct Varyings
-            {
-                float4 positionCS : SV_POSITION;
-            };
-
-            Varyings RadialStencilVertex(Attributes input)
-            {
-                Varyings output;
-                output.positionCS = OmniRadialUsesLogicalTransform()
-                    ? OmniRadialCameraRelativeToHClip(
-                        OmniRadialObjectToCameraRelative(input.positionOS.xyz))
-                    : TransformObjectToHClip(input.positionOS.xyz);
-                return output;
-            }
-
-            half4 RadialStencilFragment(Varyings input) : SV_TARGET
-            {
-                return 0;
-            }
+            #include "Assets/Omni/Runtime/Sharders/RadialStencilPass.hlsl"
             ENDHLSL
         }
 

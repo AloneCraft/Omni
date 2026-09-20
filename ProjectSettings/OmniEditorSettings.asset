@@ -33,9 +33,9 @@ MonoBehaviour:
   m_LogViewportReconstruction: 0
   m_LogInvariantViolations: 1
   m_FlightSpeedBase:
-    m_Limbs: 000000000a0000000000000000000000q
-  m_FlightSpeedStepMultiplier: 2
-  m_FlightAutoSpeedSeconds: 10
+    m_Limbs: 00000000640000000000000000000000q
+  m_FlightSpeedStepMultiplier: 1000
+  m_FlightAutoSpeedSeconds: 7.8
   m_FlightMaxFrameDeltaSeconds: 0.25
   m_ApproachStepMultiplier: 1.0526316
   m_ApproachMinimumSurfaceDistance:

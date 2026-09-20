@@ -487,6 +487,18 @@ namespace Omni.Editor.Diagnostics
                 physicalSize);
         }
 
+        /// <summary>Acceptance state の Scene 復元中は条件付き自動フレームを停止します。</summary>
+        public static void BeginAcceptanceSceneStateRestore()
+        {
+            Omni.Editor.SceneViewNavigation.OmniSceneViewSceneRecovery.BeginExplicitRestore();
+        }
+
+        /// <summary>Acceptance state の Scene View 復元完了を現在の Scene 世代へ確定します。</summary>
+        public static void CompleteAcceptanceSceneStateRestore()
+        {
+            Omni.Editor.SceneViewNavigation.OmniSceneViewSceneRecovery.CompleteExplicitRestore();
+        }
+
         /// <summary>1手順ごとに描画サイクルを回すフレーム数です。</summary>
         private const int SettleFrames = 3;
 
