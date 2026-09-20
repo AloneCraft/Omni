@@ -595,7 +595,11 @@ public static class OmniOpenEditorAutomation
                     "lighting-verification-editmode",
                     new[] { "OmniVerification.Tests" },
                     TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.LightingVerificationSceneTests" });
+                    new[]
+                    {
+                        "Omni.Verification.Tests.LightingVerificationSceneTests",
+                        "Omni.Verification.Tests.HubScaleDistanceInspectionTests",
+                    });
                 return;
             }
 
@@ -1369,6 +1373,12 @@ public static class OmniOpenEditorAutomation
                 "unload-standard-urp-modules" => UnloadStandardUrpModules(),
                 "install-verification-fly-cameras" => InstallVerificationFlyCameras(),
                 "verification-fly-camera-state" => ReportVerificationFlyCameraState(),
+                "hub-inspection-state" => ReportHubInspectionState(),
+                "hub-inspection-1" => SelectHubInspectionPattern(0),
+                "hub-inspection-2" => SelectHubInspectionPattern(1),
+                "hub-inspection-3" => SelectHubInspectionPattern(2),
+                "hub-inspection-4" => SelectHubInspectionPattern(3),
+                "capture-hub-inspection" => CaptureHubInspection(),
                 "focus-verification-game-view" => FocusVerificationGameView(),
                 "terminal-input-state" => ReportTerminalInputState(),
                 "terminal-input-trace-reset" => ResetTerminalInputTrace(),
@@ -5878,6 +5888,102 @@ public static class OmniOpenEditorAutomation
             logical,
             UnityEngine.InputSystem.Mouse.current?.rightButton.isPressed ?? false,
             UnityEngine.InputSystem.Keyboard.current?.wKey.isPressed ?? false);
+    }
+
+    private static string ReportHubInspectionState()
+    {
+        Omni.Verification.HubScaleDistanceInspectionController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.HubScaleDistanceInspectionController>(
+                FindObjectsInactive.Include);
+        return controller != null
+            ? controller.DescribeState()
+            : "hub-inspection-state: missing";
+    }
+
+    private static string SelectHubInspectionPattern(int index)
+    {
+        Omni.Verification.HubScaleDistanceInspectionController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.HubScaleDistanceInspectionController>(
+                FindObjectsInactive.Include);
+        if (controller == null)
+            throw new InvalidOperationException("Hub inspection controller is missing.");
+        if (!controller.SelectPattern(index))
+            throw new InvalidOperationException(
+                $"Hub inspection pattern {index + 1} could not be selected.");
+        return controller.DescribeState();
+    }
+
+    private static string CaptureHubInspection()
+    {
+        Omni.Verification.HubScaleDistanceInspectionController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.HubScaleDistanceInspectionController>(
+                FindObjectsInactive.Include);
+        if (controller == null)
+            throw new InvalidOperationException("Hub inspection controller is missing.");
+        Camera camera = controller.InspectionCamera;
+        Renderer renderer = controller.SelectedTargetRenderer;
+        if (camera == null || renderer == null)
+            throw new InvalidOperationException(
+                "Hub inspection camera or selected renderer is missing.");
+
+        string runId = DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ", CultureInfo.InvariantCulture);
+        string outputDirectory = Path.Combine(
+            Path.GetDirectoryName(Application.dataPath) ?? string.Empty,
+            "TestResults",
+            "HubInspection",
+            runId);
+        string stem = controller.SelectedPatternId;
+        using Omni.Verification.LightingVerificationCaptureService.Capture capture =
+            Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                camera,
+                renderer,
+                outputDirectory,
+                stem);
+        int maskPixels = 0;
+        int visiblePixels = 0;
+        double maskLuminance = 0d;
+        double visibleLuminance = 0d;
+        for (int index = 0; index < capture.Pixels.Length; index++)
+        {
+            Color color = capture.Pixels[index];
+            if (!float.IsFinite(color.r) || !float.IsFinite(color.g) ||
+                !float.IsFinite(color.b))
+            {
+                continue;
+            }
+
+            double pixelLuminance =
+                color.r * 0.2126d + color.g * 0.7152d + color.b * 0.0722d;
+            if (capture.Mask[index])
+            {
+                maskPixels++;
+                maskLuminance += pixelLuminance;
+            }
+            if (Math.Max(color.r, Math.Max(color.g, color.b)) > 1.0e-5f)
+            {
+                visiblePixels++;
+                visibleLuminance += pixelLuminance;
+            }
+        }
+
+        double maskMeanLuminance = maskPixels > 0 ? maskLuminance / maskPixels : 0d;
+        double visibleMeanLuminance = visiblePixels > 0
+            ? visibleLuminance / visiblePixels
+            : 0d;
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "capture-hub-inspection: selected={0}, maskPixels={1}, " +
+            "maskMeanLuminance={2:R}, visiblePixels={3}, " +
+            "visibleMeanLuminance={4:R}, png={5}",
+            stem,
+            maskPixels,
+            maskMeanLuminance,
+            visiblePixels,
+            visibleMeanLuminance,
+            Path.Combine(outputDirectory, stem + ".png"));
     }
     /// <summary>
     /// Galaxy全面受入の開始・復元境界で使用する、機械可読なEditor状態です。

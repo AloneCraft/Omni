@@ -179,7 +179,7 @@ namespace Omni.Editor.Manager.Tests
                 "比較メッシュがGraphics.DrawMeshNowで描画されていません。");
             StringAssert.Contains("GL.wireframe = true", text,
                 "WireframeがGPUラスタライザ経路を使っていません。");
-            StringAssert.Contains("EnsureStandardProxy(target);", text,
+            StringAssert.Contains("EnsureStandardProxy(target, warpCamera, sceneView);", text,
                 "Standard ShadingがURPの通常描画経路（プロキシ）から外れています。");
             StringAssert.DoesNotContain("GetOrCreateRadialPreviewMaterial", text,
                 "Radial Litの即時プレビューマテリアル経路が残っています。");
@@ -188,12 +188,20 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("DrawShadingImmediate", text,
                 "ShadingがGraphics.DrawMeshNowの即時描画へ戻っています（必ず黒化します）。");
 
-            // Standardプロキシは元マテリアルのまま置き、恒等ワープのMPBと収集除外を必ず対で使う。
-            // 片方でも欠けるとプロキシがワープして実物へ重なり、比較が成立しなくなる。
+            // Standardプロキシは元マテリアルのまま置き、Scene View自己中心の
+            // Radial packetと収集除外を必ず対で使う。絶対floatの恒等表示へ戻すと
+            // 巨大・超遠方の変形前表示が安全域外になり、比較が成立しなくなる。
             StringAssert.Contains("renderer.sharedMaterials = sourceMaterials;", text,
                 "Standardプロキシが元マテリアルをそのまま使っていません。");
-            StringAssert.Contains("RadialGlobalRenderSystem.WriteIdentityWarpParameters", text,
-                "Standardプロキシへ恒等ワープを書いていません。");
+            StringAssert.Contains(
+                "TryCreateCameraRelativeWarpParameters", text,
+                "StandardプロキシがScene View自己中心のRadial frameを作っていません。");
+            StringAssert.Contains(
+                "TryCreateCameraScopedRadialTransform", text,
+                "StandardプロキシがLogical姿勢をcamera-relative packetへ変換していません。");
+            StringAssert.DoesNotContain(
+                "RadialGlobalRenderSystem.WriteIdentityWarpParameters", text,
+                "Standardプロキシを絶対floatの恒等表示へ戻してはいけません。");
             StringAssert.Contains("RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);", text,
                 "Standardプロキシをワープ対象の収集から除外していません。");
 

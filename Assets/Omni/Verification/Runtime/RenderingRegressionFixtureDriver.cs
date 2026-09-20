@@ -27,6 +27,20 @@ namespace Omni.Verification
             Omni.Logical.Vector3.Zero;
         public Omni.Logical.Vector3 PreviousLogicalPosition { get; private set; } =
             Omni.Logical.Vector3.Zero;
+        public GameObject FixtureRoot => fixtureRoot;
+        public Camera CaptureCamera => captureCamera;
+
+        private bool m_ExternalCameraControl;
+
+        /// <summary>Hubの手動近傍観察中だけ、自動Case適用によるCamera上書きを止めます。</summary>
+        public void SetExternalCameraControl(bool enabled)
+        {
+            m_ExternalCameraControl = enabled;
+            if (!enabled)
+            {
+                m_AppliedStep = uint.MaxValue;
+            }
+        }
 
         /// <summary>
         /// 検証Fixtureの既知点を、Dで正規化したLogicalカメラ相対座標から投影します。
@@ -166,6 +180,11 @@ namespace Omni.Verification
 
         public bool ApplyCurrent()
         {
+            if (m_ExternalCameraControl)
+            {
+                return true;
+            }
+
             if (controller == null || fixtureRoot == null ||
                 !controller.TryGetExecutionContext(out RenderingRegressionExecutionContext context))
             {

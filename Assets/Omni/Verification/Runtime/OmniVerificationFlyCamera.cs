@@ -40,6 +40,13 @@ namespace Omni.Verification
                 : camera.gameObject.AddComponent<OmniVerificationFlyCamera>();
         }
 
+        /// <summary>巨大Fixture近傍でも同じ入力経路を使えるよう移動速度だけを調整します。</summary>
+        public void ConfigureMovementSpeed(float metersPerSecond)
+        {
+            if (float.IsFinite(metersPerSecond) && metersPerSecond > 0f)
+                movementSpeed = metersPerSecond;
+        }
+
         private void Awake()
         {
             RefreshLogicalTransform();

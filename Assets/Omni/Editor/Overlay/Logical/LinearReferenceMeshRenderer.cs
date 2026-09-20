@@ -19,10 +19,11 @@ namespace Omni.Logical
     /// <summary>
     /// Standard/Radial 比較表示レンダラー（System A: GPU頂点ワープ専用）。
     /// <para>
-    /// Standard = ワープ前の本来の位置（Unity Transform そのまま）。
-    /// Radial   = ワープ後の位置（GPU頂点シェーダーで適用）。
+    /// Standard = ワープ前のLogical姿勢をScene View自身中心のRadial表示へ正規化した位置。
+    /// Radial   = 選択したRadialCameraを中心にワープした後の位置。
     /// Radial=Shadingは実物のURP GPU Litパス、Radial=Wireframe/Connection WireはGPU頂点ワープ、
-    /// Standard=Shadingは元マテリアルのまま恒等ワープしたプロキシをURPの通常描画へ載せます。
+    /// Standard=Shadingは元マテリアルのままScene View中心でワープするプロキシを
+    /// URPの通常描画へ載せます。巨大・超遠方でも絶対float座標を参照表示の正本にしません。
     /// </para>
     /// <para>
     /// <b>描画対象は「選択中のオブジェクト」ではなく、GPU が実際にワープしている全対象</b>
@@ -330,9 +331,9 @@ namespace Omni.Logical
         private static readonly HashSet<Renderer> s_ProxyRenderers = new();
         private static readonly List<Renderer> s_CameraHiddenProxies = new();
 
-        // Standard側プロキシへ恒等ワープを書くためのMPBです。値はフレーム・対象によらず
-        // 完全に同一なので、1つを使い回します。
-        private static MaterialPropertyBlock s_IdentityBlock;
+        // Standard側プロキシへScene View自己中心の表示packetを書くためのMPBです。
+        // SetPropertyBlockが値をRenderer側へコピーするため、対象間で1つを使い回せます。
+        private static MaterialPropertyBlock s_StandardBlock;
 
         private static Material s_WireMaterial;
 
@@ -4537,7 +4538,7 @@ namespace Omni.Logical
                 }
 
                 if (!TryDrawTarget(
-                        target, warpCenter, curve, state, connectorColor,
+                        target, warpCamera, sceneView, warpCenter, curve, state, connectorColor,
                         ref linesDrawn, ref drawnVertices))
                 {
                     s_SkippedCount += s_Candidates.Count - i;
@@ -4671,6 +4672,8 @@ namespace Omni.Logical
         /// </summary>
         private static bool TryDrawTarget(
             in ComparisonTarget target,
+            Camera warpCamera,
+            SceneView sceneView,
             global::UnityEngine.Vector3 warpCenter,
             in RadialSettings curve,
             OmniViewState state,
@@ -4684,7 +4687,7 @@ namespace Omni.Logical
             // ずれてプロキシのGameObjectが毎フレーム破棄・再生成され、かえって重くなります。
             if (state.StandardDisplayMode == OmniMeshDisplayMode.Shading)
             {
-                EnsureStandardProxy(target);
+                EnsureStandardProxy(target, warpCamera, sceneView);
             }
 
             if (drawnVertices >= MaxVerticesPerFrame)
@@ -5460,7 +5463,8 @@ namespace Omni.Logical
         // ── Shading プロキシ ──────────────────────────────────────────────
 
         /// <summary>
-        /// Standard=Shading 用のプロキシ GameObject を、ワープ前の位置へ用意します。
+        /// Standard=Shading用のプロキシを、ワープ前のLogical姿勢から
+        /// Scene View自己中心のRadial表示へ正規化して用意します。
         /// </summary>
         /// <remarks>
         /// <para>
@@ -5474,13 +5478,14 @@ namespace Omni.Logical
         /// </para>
         /// <para>
         /// そこで実物と同じく URP の通常描画に載せます。マテリアルは<b>元のものをそのまま</b>
-        /// 使います。<c>_RadialGlobal_*</c> は <c>RadialInject.hlsl</c> の専用CBUFFERにあり
-        /// MaterialPropertyBlock で Renderer ごとに上書きできるので、恒等ワープ（Mode=-1）を
-        /// 書けば「ワープしない実物」になります。URP/Lit へ色とテクスチャだけ移し替えた
-        /// 代替材と違い、ShaderGraph でも手書きでも元の見た目がそのまま出ます。
+        /// 使います。<c>_RadialGlobal_*</c> は <c>RadialInject.hlsl</c> の専用CBUFFERにあり、
+        /// MaterialPropertyBlockでRendererごとに上書きできます。選択したRadialCameraの曲線を
+        /// 借りつつ中心だけScene ViewのLogical Eyeへ置くことで、変形前を安全域へ圧縮します。
+        /// URP/Litへ色とテクスチャだけ移し替えた代替材と違い、ShaderGraphでも手書きでも
+        /// 元の見た目がそのまま出ます。
         /// </para>
         /// <para>
-        /// 恒等MPBと <see cref="RadialGlobalRenderSystem.SetWarpExcluded"/> は必ず対で使います。
+        /// 自己中心MPBと <see cref="RadialGlobalRenderSystem.SetWarpExcluded"/> は必ず対で使います。
         /// 除外しないと <c>RefreshTargets</c> の全走査でプロキシが対象に入り、
         /// <c>beginCameraRendering</c> がワープ値を上書きしてプロキシが実物へ重なります。
         /// </para>
@@ -5489,7 +5494,10 @@ namespace Omni.Logical
         /// 作ると同じ絵を2枚重ねることになります。
         /// </para>
         /// </remarks>
-        private static void EnsureStandardProxy(in ComparisonTarget target)
+        private static void EnsureStandardProxy(
+            in ComparisonTarget target,
+            Camera warpCamera,
+            SceneView sceneView)
         {
             Mesh mesh = target.OriginalMesh;
             Material[] sourceMaterials = target.SourceMaterials;
@@ -5536,13 +5544,77 @@ namespace Omni.Logical
                 target.LocalToWorld.GetPosition(), target.LocalToWorld.rotation);
             proxy.transform.localScale = target.LocalToWorld.lossyScale;
 
-            // 恒等ワープは毎フレーム書き直します。Play中は元Materialが元Materialごとの共有
+            // Scene View自己中心packetは毎フレーム書き直します。Play中は元Materialが元Materialごとの共有
             // ランタイムインスタンスへ差し替えられ、そちらへワープ値が直接書かれるため
             // （RadialGlobalRenderSystem.EnsureRuntimeMaterialInstances）、生成時に1回書く
             // だけではマテリアル側の値に負けます。
-            s_IdentityBlock ??= new MaterialPropertyBlock();
-            RadialGlobalRenderSystem.WriteIdentityWarpParameters(s_IdentityBlock);
-            renderer.SetPropertyBlock(s_IdentityBlock);
+            s_StandardBlock ??= new MaterialPropertyBlock();
+            renderer.enabled = TryWriteSceneViewCenteredStandardPacket(
+                target.Owner.transform,
+                warpCamera,
+                sceneView,
+                s_StandardBlock);
+            if (renderer.enabled)
+            {
+                renderer.SetPropertyBlock(s_StandardBlock);
+            }
+        }
+
+        /// <summary>
+        /// 変形前のLogical姿勢を、観測中のScene View自身を中心に同じRadial曲線で表示します。
+        /// 選択Cameraの中心で変形済みの実物とは別の中心を明示し、絶対floatを経由しません。
+        /// </summary>
+        private static bool TryWriteSceneViewCenteredStandardPacket(
+            global::UnityEngine.Transform target,
+            Camera warpCamera,
+            SceneView sceneView,
+            MaterialPropertyBlock block)
+        {
+            if (target == null || warpCamera == null || sceneView == null ||
+                sceneView.camera == null || block == null ||
+                !warpCamera.TryGetComponent(out RadialCamera driver) || !driver.enabled)
+            {
+                return false;
+            }
+
+            Omni.Logical.SceneViewRenderContext renderedContext =
+                SceneViewViewportController.GetLastRenderedContext(sceneView.camera);
+            if (!renderedContext.TryGetCameraPosition(
+                    sceneView.camera.transform,
+                    out Omni.Logical.Position3 logicalEye))
+            {
+                return false;
+            }
+
+            var selfCenteredContext = new Omni.Logical.SceneViewRenderContext(
+                logicalEye,
+                sceneView.camera.transform.position,
+                false,
+                logicalEye);
+            RadialWarpSource source = RadialWarpSource.SelfCentered(
+                driver,
+                applyShellCulling: false);
+            if (!RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
+                    sceneView.camera,
+                    in source,
+                    in selfCenteredContext,
+                    identity: false,
+                    out RadialGlobalRenderSystem.WarpParameters parameters) ||
+                !RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
+                    sceneView.camera,
+                    in source,
+                    in selfCenteredContext,
+                    target,
+                    out Omni.Rendering.Radial.DrawTransform drawTransform))
+            {
+                return false;
+            }
+
+            RadialGlobalRenderSystem.WriteWarpParameters(block, in parameters);
+            RadialGlobalRenderSystem.WriteRadialTransformParameters(
+                block,
+                in drawTransform);
+            return true;
         }
 
         /// <summary>

@@ -15,6 +15,12 @@ namespace Omni.Verification
         public bool IsSwitching => switching;
         public string LoadedScenePath => loadedScene.IsValid() ? loadedScene.path : string.Empty;
 
+        private void Awake()
+        {
+            // Hub Scene assetを再保存せず、Play Mode中だけ4条件の検証Rigを追加します。
+            HubScaleDistanceInspectionController.GetOrAdd(gameObject);
+        }
+
         public void Load(LightingVerificationFeature feature)
         {
             if (!switching) StartCoroutine(SwitchScene(feature));
@@ -51,7 +57,7 @@ namespace Omni.Verification
             GUILayout.EndHorizontal();
 
             LightingVerificationController controller =
-                FindFirstObjectByType<LightingVerificationController>();
+                FindAnyObjectByType<LightingVerificationController>();
             if (controller != null)
             {
                 GUILayout.Label(controller.DescribeState());
