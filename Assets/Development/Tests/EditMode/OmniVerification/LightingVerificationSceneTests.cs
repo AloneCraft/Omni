@@ -302,6 +302,14 @@ namespace Omni.Verification.Tests
                     .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
                     .Single(candidate =>
                         candidate.name == "Terminal MainRoom Residents Omni Scene BRG");
+                Transform savedSceneNativeRoot = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                    .Single(candidate =>
+                        candidate.name == "Terminal Saved Scene Omni Native");
+                Transform savedSceneBrgRoot = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                    .Single(candidate =>
+                        candidate.name == "Terminal Saved Scene Omni Scene BRG");
                 MeshRenderer[] materialBallNative = materialBallNativeRoot
                     .Find("Terminal Ball Mesh Omni Native Caster")
                     .GetComponentsInChildren<MeshRenderer>(true);
@@ -338,6 +346,24 @@ namespace Omni.Verification.Tests
                 MeshRenderer[] mainRoomBrgResidents = mainRoomBrgRoot
                     .Find("Terminal MainRoom Residents Omni Scene BRG MainRoom Residents")
                     .GetComponentsInChildren<MeshRenderer>(true);
+                MeshRenderer[] savedSceneNativeCasters = savedSceneNativeRoot
+                    .Find("Terminal Saved Scene Omni Native Caster")
+                    .GetComponentsInChildren<MeshRenderer>(true);
+                MeshRenderer[] savedSceneBrgCasters = savedSceneBrgRoot
+                    .Find("Terminal Saved Scene Omni Scene BRG Caster")
+                    .GetComponentsInChildren<MeshRenderer>(true);
+                MeshRenderer[] savedSceneNativeRoom = savedSceneNativeRoot
+                    .Find("Terminal Saved Scene Omni Native MainRoom Snapshot")
+                    .GetComponentsInChildren<MeshRenderer>(true);
+                MeshRenderer[] savedSceneBrgRoom = savedSceneBrgRoot
+                    .Find("Terminal Saved Scene Omni Scene BRG MainRoom Snapshot")
+                    .GetComponentsInChildren<MeshRenderer>(true);
+                MeshRenderer savedSceneNativeFloor = savedSceneNativeRoom.Single(
+                    renderer => renderer.name ==
+                        "Terminal Saved Scene Omni Native Receiver Floor");
+                MeshRenderer savedSceneBrgFloor = savedSceneBrgRoom.Single(
+                    renderer => renderer.name ==
+                        "Terminal Saved Scene Omni Scene BRG Receiver Floor");
                 MeshRenderer[] stress = renderers
                     .Where(renderer => renderer.name.Contains(" BRG Stress "))
                     .ToArray();
@@ -356,6 +382,11 @@ namespace Omni.Verification.Tests
                 Assert.That(mainRoomNativeResidents.Length, Is.GreaterThan(10));
                 Assert.That(mainRoomBrgResidents.Length,
                     Is.EqualTo(mainRoomNativeResidents.Length));
+                Assert.That(savedSceneNativeCasters, Has.Length.EqualTo(11));
+                Assert.That(savedSceneBrgCasters, Has.Length.EqualTo(11));
+                Assert.That(savedSceneNativeRoom.Length, Is.GreaterThan(10));
+                Assert.That(savedSceneBrgRoom.Length,
+                    Is.EqualTo(savedSceneNativeRoom.Length));
                 Assert.That(stress, Has.Length.EqualTo(128));
                 Assert.That(standardNative.Concat(omniNative),
                     Has.All.Matches<MeshRenderer>(renderer =>
@@ -387,6 +418,15 @@ namespace Omni.Verification.Tests
                 Assert.That(mainRoomBrgResidents,
                     Has.All.Matches<MeshRenderer>(renderer =>
                         renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
+                Assert.That(savedSceneNativeCasters.Concat(savedSceneNativeRoom),
+                    Has.All.Matches<MeshRenderer>(renderer =>
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
+                Assert.That(savedSceneBrgCasters.Concat(savedSceneBrgRoom),
+                    Has.Some.Matches<MeshRenderer>(renderer =>
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
+                Assert.That(savedSceneNativeRoom,
+                    Has.Some.Matches<MeshRenderer>(renderer =>
+                        GameObjectUtility.GetStaticEditorFlags(renderer.gameObject) != 0));
                 Assert.That(mainRoomNativeResidents.Concat(mainRoomBrgResidents),
                     Has.All.Matches<MeshRenderer>(renderer =>
                         AssetDatabase.GetAssetPath(
@@ -439,6 +479,22 @@ namespace Omni.Verification.Tests
                     Is.EqualTo(
                         "Assets/Radial/Project/Scenes/Terminal/Art/Architechture/" +
                         "Materials/ConcreteFloor_01_Mat.mat"));
+                Assert.That(
+                    AssetDatabase.GetAssetPath(
+                        savedSceneNativeFloor.GetComponent<MeshFilter>().sharedMesh),
+                    Is.EqualTo(
+                        "Assets/Scenes/Terminal/Art/Architechture/Meshes/" +
+                        "MainRoom_Mesh.fbx"));
+                string savedSceneFloorMaterialPath =
+                    AssetDatabase.GetAssetPath(savedSceneNativeFloor.sharedMaterial);
+                Assert.That(
+                    savedSceneFloorMaterialPath,
+                    Does.StartWith(
+                        "Assets/Radial/Project/Scenes/Terminal/Art/Architechture/" +
+                        "Materials/ConcreteFloor_"));
+                Assert.That(
+                    AssetDatabase.GetAssetPath(savedSceneBrgFloor.sharedMaterial),
+                    Is.EqualTo(savedSceneFloorMaterialPath));
                 Assert.That(stress, Has.All.Matches<MeshRenderer>(renderer =>
                     renderer.shadowCastingMode == ShadowCastingMode.On));
 
@@ -479,6 +535,7 @@ namespace Omni.Verification.Tests
                 Assert.That(directional.shadows, Is.EqualTo(LightShadows.Soft));
                 Assert.That(directional.shadowBias, Is.EqualTo(0.05f).Within(1.0e-5f));
                 Assert.That(directional.shadowNormalBias, Is.EqualTo(0.4f).Within(1.0e-5f));
+                Assert.That(directional.lightmapBakeType, Is.EqualTo(LightmapBakeType.Mixed));
             }
             finally
             {

@@ -5124,6 +5124,12 @@ public static class OmniOpenEditorAutomation
                 renderer.name == "Terminal MainRoom Residents Omni Native Receiver Floor").transform.parent,
             renderers.Single(renderer =>
                 renderer.name == "Terminal MainRoom Residents Omni Scene BRG Receiver Floor").transform.parent,
+            scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                .Single(candidate => candidate.name == "Terminal Saved Scene Omni Native"),
+            scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                .Single(candidate => candidate.name == "Terminal Saved Scene Omni Scene BRG"),
         };
         MeshRenderer[] radialReceivers =
         {
@@ -5157,6 +5163,10 @@ public static class OmniOpenEditorAutomation
                 renderer.name == "Terminal MainRoom Residents Omni Native Receiver Floor"),
             renderers.Single(renderer =>
                 renderer.name == "Terminal MainRoom Residents Omni Scene BRG Receiver Floor"),
+            renderers.Single(renderer =>
+                renderer.name == "Terminal Saved Scene Omni Native Receiver Floor"),
+            renderers.Single(renderer =>
+                renderer.name == "Terminal Saved Scene Omni Scene BRG Receiver Floor"),
         };
         MeshRenderer[][] materialBallCasters =
         {
@@ -5190,6 +5200,14 @@ public static class OmniOpenEditorAutomation
                 Array.Empty<MeshRenderer>(),
             inactiveRouteRoots[9]
                 .Find("Terminal MainRoom Residents Omni Scene BRG Caster")
+                ?.GetComponentsInChildren<MeshRenderer>(true) ??
+                Array.Empty<MeshRenderer>(),
+            inactiveRouteRoots[10]
+                .Find("Terminal Saved Scene Omni Native Caster")
+                ?.GetComponentsInChildren<MeshRenderer>(true) ??
+                Array.Empty<MeshRenderer>(),
+            inactiveRouteRoots[11]
+                .Find("Terminal Saved Scene Omni Scene BRG Caster")
                 ?.GetComponentsInChildren<MeshRenderer>(true) ??
                 Array.Empty<MeshRenderer>(),
         };
@@ -5240,6 +5258,8 @@ public static class OmniOpenEditorAutomation
             target + Vector3.right * 1700f,
             target + Vector3.right * 1800f,
             target + Vector3.right * 1900f,
+            target + Vector3.right * 2000f,
+            target + Vector3.right * 2100f,
         };
         Vector3 originalRoutePosition = routeRoot.localPosition;
         bool originalRouteState = routeRoot.gameObject.activeSelf;
@@ -5510,6 +5530,8 @@ public static class OmniOpenEditorAutomation
                     5 => "terminal-ball-floor-omni-brg",
                     6 => "terminal-mainroom-omni-native-legacy",
                     7 => "terminal-mainroom-omni-brg",
+                    8 => "terminal-saved-scene-omni-native-legacy",
+                    9 => "terminal-saved-scene-omni-brg",
                     _ => throw new InvalidOperationException(
                         "Unknown Terminal material ball route index: " + routeIndex),
                 };

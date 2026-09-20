@@ -37,6 +37,8 @@ namespace Omni.Verification.Editor
             "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
         private const string TerminalMaterialBallPrefabPath =
             "Assets/Scenes/Terminal/Art/Props/Prefabs/UnityMaterialBall_Prefab.prefab";
+        private const string TerminalScenePath =
+            "Assets/Scenes/Terminal/TerminalScene.unity";
         private const string TerminalRadialPropsRoot =
             "Assets/Radial/Project/Scenes/Terminal/Art/Props";
         private const string TerminalMainRoomMeshPath =
@@ -1286,8 +1288,9 @@ namespace Omni.Verification.Editor
             Light light = CreateDirectionalLight(
                 finiteRoot.transform,
                 5f,
-                LightmapBakeType.Realtime);
+                LightmapBakeType.Mixed);
             light.name = "Terminal Isolation Directional Light";
+            light.lightmapBakeType = LightmapBakeType.Mixed;
             light.color = Color.white;
             light.shadowStrength = 1f;
             light.shadowBias = 0.05f;
@@ -1378,6 +1381,9 @@ namespace Omni.Verification.Editor
                 useTerminalMaterials: true,
                 useTerminalFloor: true,
                 useTerminalMainRoomResidents: true);
+            CreateTerminalSavedSceneShadowIsolationRoutes(
+                finiteRoot.transform,
+                target);
 
             CreateTerminalShadowStressSet(
                 finiteRoot.transform,
@@ -1402,6 +1408,114 @@ namespace Omni.Verification.Editor
                 materials.OmniDiffuse);
 
             SaveScene(scene, LightingVerificationPaths.TerminalShadowIsolationScene);
+        }
+
+        private static void CreateTerminalSavedSceneShadowIsolationRoutes(
+            Transform parent,
+            Vector3 target)
+        {
+            Scene sourceScene = EditorSceneManager.OpenScene(
+                TerminalScenePath,
+                OpenSceneMode.Additive);
+            try
+            {
+                Transform[] sourceTransforms = sourceScene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                    .ToArray();
+                GameObject sourceBall = sourceTransforms
+                    .Select(candidate => candidate.gameObject)
+                    .Single(candidate =>
+                        PrefabUtility.IsAnyPrefabInstanceRoot(candidate) &&
+                        string.Equals(
+                            PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(candidate),
+                            TerminalMaterialBallPrefabPath,
+                            StringComparison.Ordinal));
+                GameObject sourceMainRoom = sourceTransforms
+                    .Select(candidate => candidate.gameObject)
+                    .Single(candidate =>
+                        PrefabUtility.IsAnyPrefabInstanceRoot(candidate) &&
+                        string.Equals(
+                            PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(candidate),
+                            TerminalMainRoomMeshPath,
+                            StringComparison.Ordinal));
+
+                CreateTerminalSavedSceneShadowIsolationRoute(
+                    parent,
+                    "Terminal Saved Scene Omni Native",
+                    target + Vector3.left * 84f,
+                    sourceBall,
+                    sourceMainRoom,
+                    excludeFromSceneBrg: true);
+                CreateTerminalSavedSceneShadowIsolationRoute(
+                    parent,
+                    "Terminal Saved Scene Omni Scene BRG",
+                    target + Vector3.right * 84f,
+                    sourceBall,
+                    sourceMainRoom,
+                    excludeFromSceneBrg: false);
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(sourceScene, removeScene: true);
+            }
+        }
+
+        private static void CreateTerminalSavedSceneShadowIsolationRoute(
+            Transform parent,
+            string routeName,
+            Vector3 routePosition,
+            GameObject sourceBall,
+            GameObject sourceMainRoom,
+            bool excludeFromSceneBrg)
+        {
+            var route = new GameObject(routeName);
+            route.transform.SetParent(parent, false);
+            route.transform.localPosition = routePosition;
+
+            GameObject ball = Object.Instantiate(sourceBall);
+            GameObject mainRoom = Object.Instantiate(sourceMainRoom);
+            Scene targetScene = parent.gameObject.scene;
+            SceneManager.MoveGameObjectToScene(ball, targetScene);
+            SceneManager.MoveGameObjectToScene(mainRoom, targetScene);
+
+            Vector3 sourceBallPosition = sourceBall.transform.position;
+            Vector3 routeOffset = routePosition - sourceBallPosition;
+            ball.transform.position = sourceBall.transform.position + routeOffset;
+            mainRoom.transform.position = sourceMainRoom.transform.position + routeOffset;
+            ball.transform.SetParent(route.transform, true);
+            mainRoom.transform.SetParent(route.transform, true);
+            ball.name = routeName + " Caster";
+            mainRoom.name = routeName + " MainRoom Snapshot";
+
+            MeshRenderer[] ballRenderers = ball.GetComponentsInChildren<MeshRenderer>(true);
+            MeshRenderer[] roomRenderers = mainRoom.GetComponentsInChildren<MeshRenderer>(true);
+            if (ballRenderers.Length == 0 || roomRenderers.Length == 0)
+            {
+                Object.DestroyImmediate(route);
+                throw new InvalidOperationException(
+                    "Terminal saved-scene fixture did not contain renderers.");
+            }
+
+            MeshRenderer floorRenderer = roomRenderers.SingleOrDefault(
+                renderer => renderer.name == "Floor");
+            if (floorRenderer == null)
+            {
+                Object.DestroyImmediate(route);
+                throw new InvalidOperationException(
+                    "Terminal saved-scene MainRoom did not contain the Floor renderer.");
+            }
+            floorRenderer.name = routeName + " Receiver Floor";
+
+            foreach (MeshRenderer renderer in ballRenderers.Concat(roomRenderers))
+            {
+                if (excludeFromSceneBrg &&
+                    renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null)
+                {
+                    renderer.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
+                }
+            }
+            foreach (Collider collider in route.GetComponentsInChildren<Collider>(true))
+                Object.DestroyImmediate(collider);
         }
 
         private static void CreateTerminalMaterialBallShadowIsolationRoute(
