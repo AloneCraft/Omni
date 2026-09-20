@@ -220,6 +220,31 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void TerminalRuntimeScenes_AreInSharedBuildSceneList()
+        {
+            string[] enabledScenePaths = EditorBuildSettings.scenes
+                .Where(scene => scene.enabled)
+                .Select(scene => scene.path)
+                .ToArray();
+            string[] requiredScenePaths =
+            {
+                "Assets/Scenes/Terminal/TerminalScene.unity",
+                "Assets/Scenes/Cockpit/CockpitScene.unity",
+                "Assets/Scenes/Oasis/OasisScene.unity",
+                "Assets/Scenes/Garden/GardenScene.unity"
+            };
+
+            foreach (string requiredScenePath in requiredScenePaths)
+            {
+                Assert.That(
+                    enabledScenePaths,
+                    Does.Contain(requiredScenePath),
+                    requiredScenePath +
+                    " はTerminalの実行時ロードに必要なため、共有Build Sceneリストへ登録してください。");
+            }
+        }
+
+        [Test]
         public void PhysicalTriangleProjection_RadialCameraPreservesPhysicalPerspectiveWeights()
         {
             var owner = new GameObject("Lighting projection radial camera");
