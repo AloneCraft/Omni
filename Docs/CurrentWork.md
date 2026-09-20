@@ -172,49 +172,29 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 | `run-galaxy-tests` | 42/42 | — |
 | `run-saturn-editmode-tests` | 142/142 | — |
 
-### UPGRADE-005: OmniEditorSettings.assetのm_Limbsシリアライズ異常（q付加、原因未解明・再現性確認済み）
+### UPGRADE-005: Unity 6.6の`m_Limbs`末尾`q`（潜在的シリアライズ問題、原因未解明）
 
-- 状態: **原因未解明だが再現性を確認**。2026-09-16の初回発見時に一度HEADへ復元したが、
-  別セッションによる大規模アセット再編（コミット`9d8d2c98`）後の保存で**全く同じパターン**
-  （同じ8箇所の`m_Limbs`のみ、他フィールドは不変）で再発した。少なくとも2回、独立した
-  Unity 6.6セッションでこのファイルを保存すると必ず発生する、と考えてよい再現性が取れた。
-  今回も同じ理由（次回読み込み時の復元可否が未確認）でコミットには含めず、`git checkout`で
-  HEADの値へ復元した。
-- 追加実験: `q`付きのディスク状態のまま`refresh`を送り、Editor.logで実際にDomain Reload
-  （45065ms、`Begin MonoManager ReloadAssembly`）が発生したことを確認した。リロード後、
-  `OmniEditorSettingsClippingTests.SpatialSettings_KeepValuesAndTextInput`が10/10 Pass
-  （非キャッシュ確認済み）。このテストは`OmniEditorSettings.instance.DefaultEditorAnchor`
-  （`m_DefaultEditorAnchorX/Y/Z`の`m_Limbs`から`OnAfterDeserialize()`経由で復元される値）へ
-  例外なくアクセスできており、`q`付き文字列からの復元が**クラッシュ・例外を起こさない**ことを
-  確認した。ただし「復元された値が意図した0等のデフォルト値と数値的に一致するか」までは
-  この実験では確認していない（テストは値を保存→変更→復元の往復のみを検証）。
-- 次の判断: 実害は薄いと判断してよい確度は上がったが、`q`が何のマーカーなのか（Unity内部の
-  シリアライザの仕様変更か、単なる無視されるノイズか）は未解明のまま。数値的な一致まで
-  確認するには、`m_Limbs`のHEX文字列を手動デコードして期待値と比較する追加実験が必要
-  （今回は見送り）。
-- 事実: `ProjectSettings/OmniEditorSettings.asset`（`OmniEditorSettings : ScriptableSingleton<OmniEditorSettings>`、
-  `[FilePath("ProjectSettings/OmniEditorSettings.asset", ...ProjectFolder)]`）が、Unity 6.6 Editorに
-  よってセッション中（21:37）に保存された際、`m_Limbs`（`Omni.Logical.ScalarField`の内部表現、
-  `ulong[2]`を33文字のHEX文字列としてシリアライズする書式。この33文字形式自体はHEADや
-  `Galaxy.unity`・`CameraCombinationVerification.unity`等の既存コミット済みシーンにも見られる正常な
-  書式）8箇所**全て**の末尾に、一律で不正な1文字`q`が付加された。差分は`m_Limbs`の8箇所のみで、
-  他フィールド（`m_ObjectHideFlags: 53`含む）はHEADと完全一致。
-- 汚染範囲: プロジェクト全体を`grep -rlE "m_Limbs: [0-9a-f]+q$"`で検索した結果、3ファイルのみ
-  （このファイル＋`.gitignore`対象の生成Scene2件`Assets/OmniUserData/Generated/PlanetSurfaceBuild/
-  WebGpuStandard/*.WebGpu.unity`）。**コミット対象になるScene/Prefab/Materialへの拡大は確認されて
-  いない**（`Transform.cs`が同種の`ulong[] m_PositionX`等多数を持つが、既存Sceneの該当箇所は無傷）。
-- 未確認点: `ScalarField.OnAfterDeserialize()`は`IntRaw.FromLimbArray(m_Limbs)`を呼び、`FromLimbArray`は
-  配列の**要素数**が`Precision.LimbCount`(2)と不一致の場合のみゼロにフォールバックするガードを持つ
-  （値の内容ではなく`Length`のチェック）。`q`付きの文字列をUnity 6.6が次回読み込み時にどう
-  `ulong[2]`へ復元するか（正しく2要素に戻るか、パースエラーになるか、末尾が無視されるか）は
-  Unity内部のYAMLパーサ実装依存で、read-onlyのコード調査では断定できなかった。関連テスト
-  （`OmniEditorSettingsTests`/`OmniEditorSettingsClippingTests`）は今回Passしているが、いずれも
-  メモリ上のインスタンス検証でディスクからの再読み込みを経ていない可能性が高く、この汚染の
-  実害を直接証明も否定もしない。
-- 次の判断: 次に`OmniEditorSettings.asset`が保存されるタイミングで同じ`q`付加が再現するかを観察する。
-  再現するなら、実際にUnity 6.6を再起動してこの値が正しく読み戻されるか（`OmniEditorSettings`の
-  各既定値がFromString時と一致するか）を確認する実験が必要。Guardrail: 原因が確定するまで、この
-  ファイルを手で編集して`q`を除去する対応はしない（症状隠しになるため）。
+- 状態: **Unity `6000.6.0f1`で継続観測中、形式と実害は未確定**。`q`を不正文字や
+  Unityバグと断定せず、Unity 6.6で保存したYAMLに現れる未解明のsuffixとして扱う。
+- 現在のGit事実（2026-09-21、HEAD `27123eb3`）:
+  - `ProjectSettings/OmniEditorSettings.asset`: HEADにも8件存在する。
+  - `Assets/Scenes/Terminal/TerminalScene.unity`: HEADは0件、現在の作業ツリーは4件。
+  - `Assets/Radial/Bake/TerminalScene.RadialBake.asset`: HEADは0件、現在の作業ツリーは2812件。
+  - したがって、以前の「コミット対象Sceneへの拡大なし」という記述は失効した。一方、
+    Terminalの2資産への拡大は未コミット状態であり、今回の明るさ回帰より前からHEADに
+    存在したとは扱わない。
+- 再現事実: `OmniEditorSettings.asset`では別セッション保存後にも同じ8フィールドへ`q`が現れ、
+  `q`付きディスク状態でDomain Reload後の
+  `OmniEditorSettingsClippingTests.SpatialSettings_KeepValuesAndTextInput`は10/10 Passした。
+  これは例外なく復元できた証拠だが、raw値の数値一致を証明するものではない。
+- Terminal資産の注意: `TerminalScene.RadialBake.asset`の現在差分には`q`付加だけでなく、
+  camera region、scene content hash、entries等の値変更も含まれる。`q`だけを除去しても
+  保存前状態へ戻したことにはならず、症状隠しになる。
+- 明るさ回帰との関係: `q`とTerminal暗転の因果は未確認。現在の画像実験では通常URP SSAOを
+  Radial post-warp depth/normalへ適用したとき暗転が再現し、SSAOをFail ClosedにするとNativeの
+  明るさが戻るため、`q`を暗転の直接原因として扱わない。
+- 次の確認: Unity再起動を挟み、`q`付きraw値の数値一致、配列長、例外、再保存後の差分を
+  専用実験で比較する。形式と実害が確定するまで、ファイルから`q`だけを機械的に削除しない。
 
 ## 後続レンダリング対応
 
