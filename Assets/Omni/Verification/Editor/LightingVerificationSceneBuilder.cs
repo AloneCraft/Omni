@@ -1360,6 +1360,24 @@ namespace Omni.Verification.Editor
                 excludeFromSceneBrg: false,
                 useTerminalMaterials: true,
                 useTerminalFloor: true);
+            CreateTerminalMaterialBallShadowIsolationRoute(
+                finiteRoot.transform,
+                "Terminal MainRoom Residents Omni Native",
+                target + Vector3.left * 70f,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: true,
+                useTerminalMaterials: true,
+                useTerminalFloor: true,
+                useTerminalMainRoomResidents: true);
+            CreateTerminalMaterialBallShadowIsolationRoute(
+                finiteRoot.transform,
+                "Terminal MainRoom Residents Omni Scene BRG",
+                target + Vector3.right * 70f,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: false,
+                useTerminalMaterials: true,
+                useTerminalFloor: true,
+                useTerminalMainRoomResidents: true);
 
             CreateTerminalShadowStressSet(
                 finiteRoot.transform,
@@ -1393,7 +1411,8 @@ namespace Omni.Verification.Editor
             Material material,
             bool excludeFromSceneBrg,
             bool useTerminalMaterials = false,
-            bool useTerminalFloor = false)
+            bool useTerminalFloor = false,
+            bool useTerminalMainRoomResidents = false)
         {
             var route = new GameObject(routeName);
             route.transform.SetParent(parent, false);
@@ -1405,6 +1424,14 @@ namespace Omni.Verification.Editor
                     route.transform,
                     routeName,
                     excludeFromSceneBrg);
+                if (useTerminalMainRoomResidents)
+                {
+                    CreateTerminalMainRoomResidents(
+                        route.transform,
+                        routeName,
+                        material,
+                        excludeFromSceneBrg);
+                }
             }
             else
             {
@@ -1467,6 +1494,63 @@ namespace Omni.Verification.Editor
                     renderer.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
                 }
             }
+        }
+
+        private static void CreateTerminalMainRoomResidents(
+            Transform parent,
+            string routeName,
+            Material material,
+            bool excludeFromSceneBrg)
+        {
+            GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(
+                TerminalMainRoomMeshPath);
+            if (source == null)
+            {
+                throw new FileNotFoundException(
+                    "Terminal MainRoom mesh was not found.",
+                    TerminalMainRoomMeshPath);
+            }
+
+            GameObject instance = Object.Instantiate(source);
+            SceneManager.MoveGameObjectToScene(instance, parent.gameObject.scene);
+            instance.name = routeName + " MainRoom Residents";
+            instance.transform.SetParent(parent, false);
+            MeshRenderer floorRenderer = instance
+                .GetComponentsInChildren<MeshRenderer>(true)
+                .SingleOrDefault(renderer => renderer.name == "Floor");
+            if (floorRenderer == null)
+            {
+                Object.DestroyImmediate(instance);
+                throw new InvalidOperationException(
+                    "Terminal MainRoom_Mesh.fbx does not contain the Floor renderer.");
+            }
+
+            Vector3 desiredFloorCenter = parent.TransformPoint(
+                new Vector3(0f, -1.076455f, -1.469f));
+            instance.transform.position +=
+                desiredFloorCenter - floorRenderer.bounds.center;
+            Object.DestroyImmediate(floorRenderer.gameObject);
+
+            MeshRenderer[] residents =
+                instance.GetComponentsInChildren<MeshRenderer>(true);
+            if (residents.Length == 0)
+            {
+                Object.DestroyImmediate(instance);
+                throw new InvalidOperationException(
+                    "Terminal MainRoom mesh does not contain non-floor residents.");
+            }
+            foreach (MeshRenderer resident in residents)
+            {
+                int materialCount = Math.Max(1, resident.sharedMaterials.Length);
+                resident.sharedMaterials =
+                    Enumerable.Repeat(material, materialCount).ToArray();
+                resident.shadowCastingMode = ShadowCastingMode.On;
+                resident.receiveShadows = false;
+                if (excludeFromSceneBrg)
+                    resident.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
+            }
+            foreach (Collider collider in instance.GetComponentsInChildren<Collider>(true))
+                Object.DestroyImmediate(collider);
         }
 
         private static void CreateTerminalMainRoomFloorReceiver(
