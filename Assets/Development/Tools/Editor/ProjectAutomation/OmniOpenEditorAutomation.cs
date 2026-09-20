@@ -579,6 +579,36 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "bake-lighting-apv")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder.BeginBakeAdaptiveProbeVolumes());
+                return;
+            }
+
+            if (command == "run-lighting-verification-tests")
+            {
+                StartTests(
+                    id,
+                    "lighting-verification-editmode",
+                    new[] { "OmniVerification.Tests" },
+                    TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.LightingVerificationSceneTests" });
+                return;
+            }
+
+            if (command == "capture-lighting-apv")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .CaptureAdaptiveProbeVolumes());
+                return;
+            }
+
             if (command == "bake-lighting-reflection")
             {
                 WriteResponse(
@@ -1587,6 +1617,9 @@ public static class OmniOpenEditorAutomation
                 "enter-playmode" => EnterPlayMode(),
             "exit-playmode" => ExitPlayMode(),
                 "editor-state" => ReportEditorState(),
+                "lighting-apv-state" =>
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .DescribeAdaptiveProbeVolumeBakeState(),
                 "acceptance-state" => ReportAcceptanceState(),
                 "describe-active-scene-bisection" => DescribeActiveSceneForBisection(),
                 "scene-navigation-state" =>

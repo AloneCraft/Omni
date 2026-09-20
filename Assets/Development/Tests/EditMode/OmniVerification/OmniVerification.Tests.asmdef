@@ -11,6 +11,7 @@
     "Unity.Entities",
     "Unity.Collections",
     "Unity.VisualEffectGraph.Runtime",
+    "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Universal.Runtime",
     "Unity.Mathematics",
     "UnityEngine.TestRunner",

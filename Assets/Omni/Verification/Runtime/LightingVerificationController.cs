@@ -233,7 +233,11 @@ namespace Omni.Verification
                         ? "Baked reflection ready"
                         : "Baked reflection missing",
                 LightingVerificationFeature.AdaptiveProbeVolumes =>
-                    bakedDataAsset != null ? "APV Baking Set assigned" : "APV Baking Set missing",
+                    bakedDataAsset is ProbeVolumeBakingSet bakingSet
+                        ? bakingSet.HasBakedData()
+                            ? "APV baked data ready"
+                            : "APV Baking Set assigned but unbaked"
+                        : "APV Baking Set missing",
                 LightingVerificationFeature.Lightmaps =>
                     LightmapSettings.lightmaps != null && LightmapSettings.lightmaps.Length > 0
                         ? $"Lightmaps={LightmapSettings.lightmaps.Length}"

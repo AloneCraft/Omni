@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using Omni.Lighting;
@@ -33,6 +34,18 @@ namespace Omni.Verification.Editor
         private const string ProductPipelinePath = "Assets/Settings/PC/PC_High.asset";
         private const string OmniLitPath =
             "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
+
+        private enum ApvBakeAutomationState
+        {
+            Idle,
+            Scheduled,
+            Running,
+            Succeeded,
+            Failed
+        }
+
+        private static ApvBakeAutomationState s_ApvBakeState;
+        private static string s_ApvBakeMessage = "Not started.";
 
         [MenuItem("Tools/Omni/Verification/Build Lighting Verification")]
         public static string BuildAll()
@@ -129,6 +142,218 @@ namespace Omni.Verification.Editor
                     "The Omni Adaptive Probe Volume verification scene was not opened.");
             }
             return "Opened " + scene.path;
+        }
+
+        /// <summary>
+        /// APV検証Sceneだけを対象に、UnityのAPV専用非同期ベイクを開始します。
+        /// </summary>
+        [MenuItem("Tools/Omni/Verification/Bake Adaptive Probe Volume Verification")]
+        public static string BeginBakeAdaptiveProbeVolumes()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("Exit Play Mode before baking APV data.");
+            if (s_ApvBakeState is ApvBakeAutomationState.Scheduled or
+                ApvBakeAutomationState.Running || AdaptiveProbeVolumes.isRunning)
+            {
+                throw new InvalidOperationException("An APV bake is already running.");
+            }
+
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (activeScene.IsValid() && activeScene.isDirty)
+            {
+                throw new InvalidOperationException(
+                    "Refusing to replace or bake from a dirty active Scene: " +
+                    activeScene.path);
+            }
+            if (!string.Equals(
+                    activeScene.path,
+                    LightingVerificationPaths.AdaptiveProbeVolumeScene,
+                    StringComparison.Ordinal))
+            {
+                OpenAdaptiveProbeVolumes();
+            }
+
+            UniversalRenderPipelineAsset pipeline =
+                AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(ApvPipelinePath);
+            if (pipeline == null)
+                throw new FileNotFoundException("APV pipeline asset was not found.", ApvPipelinePath);
+            QualitySettings.renderPipeline = pipeline;
+
+            s_ApvBakeState = ApvBakeAutomationState.Scheduled;
+            s_ApvBakeMessage = "Waiting for the next Editor update.";
+            EditorApplication.update -= MonitorAdaptiveProbeVolumeBake;
+            EditorApplication.update += MonitorAdaptiveProbeVolumeBake;
+            return DescribeAdaptiveProbeVolumeBakeState();
+        }
+
+        /// <summary>APV専用ベイクと生成データの現在状態を返します。</summary>
+        public static string DescribeAdaptiveProbeVolumeBakeState()
+        {
+            ProbeVolumeBakingSet bakingSet =
+                AssetDatabase.LoadAssetAtPath<ProbeVolumeBakingSet>(ApvBakingSetPath);
+            int cellCount = GetSerializedDictionaryCount(bakingSet, "cellDescs");
+            int scenarioCount = GetSerializedDictionaryCount(bakingSet, "scenarios");
+            int probeVolumeCount = Object.FindObjectsByType<ProbeVolume>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None).Count(volume =>
+                    volume != null &&
+                    string.Equals(
+                        volume.gameObject.scene.path,
+                        LightingVerificationPaths.AdaptiveProbeVolumeScene,
+                        StringComparison.Ordinal));
+            Scene activeScene = SceneManager.GetActiveScene();
+            return $"state={s_ApvBakeState}, running={AdaptiveProbeVolumes.isRunning}, " +
+                $"bakedData={bakingSet != null && bakingSet.HasBakedData()}, " +
+                $"cells={cellCount}, scenarios={scenarioCount}, " +
+                $"probeVolumes={probeVolumeCount}, sceneDirty={activeScene.isDirty}, " +
+                $"message={s_ApvBakeMessage}";
+        }
+
+        private static void MonitorAdaptiveProbeVolumeBake()
+        {
+            try
+            {
+                if (s_ApvBakeState == ApvBakeAutomationState.Scheduled)
+                {
+                    if (!AdaptiveProbeVolumes.BakeAsync())
+                    {
+                        CompleteAdaptiveProbeVolumeBake(
+                            ApvBakeAutomationState.Failed,
+                            "Unity rejected the APV bake request.");
+                        return;
+                    }
+
+                    s_ApvBakeState = ApvBakeAutomationState.Running;
+                    s_ApvBakeMessage = "Unity APV bake is running.";
+                    return;
+                }
+
+                if (s_ApvBakeState != ApvBakeAutomationState.Running ||
+                    AdaptiveProbeVolumes.isRunning)
+                {
+                    return;
+                }
+
+                Scene scene = SceneManager.GetActiveScene();
+                if (!string.Equals(
+                        scene.path,
+                        LightingVerificationPaths.AdaptiveProbeVolumeScene,
+                        StringComparison.Ordinal))
+                {
+                    CompleteAdaptiveProbeVolumeBake(
+                        ApvBakeAutomationState.Failed,
+                        "The active Scene changed during APV baking.");
+                    return;
+                }
+                if (scene.isDirty && !EditorSceneManager.SaveScene(scene))
+                {
+                    CompleteAdaptiveProbeVolumeBake(
+                        ApvBakeAutomationState.Failed,
+                        "Could not save the APV verification Scene after baking.");
+                    return;
+                }
+
+                AssetDatabase.SaveAssets();
+                ProbeVolumeBakingSet bakingSet =
+                    AssetDatabase.LoadAssetAtPath<ProbeVolumeBakingSet>(ApvBakingSetPath);
+                bool baked = bakingSet != null && bakingSet.HasBakedData();
+                CompleteAdaptiveProbeVolumeBake(
+                    baked ? ApvBakeAutomationState.Succeeded : ApvBakeAutomationState.Failed,
+                    baked
+                        ? "APV baked data was generated and saved."
+                        : "Unity completed without generating APV baked data.");
+            }
+            catch (Exception exception)
+            {
+                CompleteAdaptiveProbeVolumeBake(
+                    ApvBakeAutomationState.Failed,
+                    exception.GetType().Name + ": " + exception.Message);
+                Debug.LogException(exception);
+            }
+        }
+
+        private static void CompleteAdaptiveProbeVolumeBake(
+            ApvBakeAutomationState state,
+            string message)
+        {
+            s_ApvBakeState = state;
+            s_ApvBakeMessage = message;
+            EditorApplication.update -= MonitorAdaptiveProbeVolumeBake;
+        }
+
+        private static int GetSerializedDictionaryCount(
+            UnityEngine.Object owner,
+            string propertyName)
+        {
+            if (owner == null) return 0;
+            SerializedProperty keys = new SerializedObject(owner)
+                .FindProperty(propertyName)?
+                .FindPropertyRelative("m_Keys");
+            return keys?.arraySize ?? 0;
+        }
+
+        /// <summary>ベイク済みAPVを標準URPとOmniの同一物理表面で比較します。</summary>
+        [MenuItem("Tools/Omni/Verification/Capture Adaptive Probe Volume Verification")]
+        public static string CaptureAdaptiveProbeVolumes()
+        {
+            SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            RenderPipelineAsset previousPipeline = QualitySettings.renderPipeline;
+            try
+            {
+                QualitySettings.renderPipeline =
+                    AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(ApvPipelinePath);
+                Scene scene = EditorSceneManager.OpenScene(
+                    LightingVerificationPaths.AdaptiveProbeVolumeScene,
+                    OpenSceneMode.Single);
+                LightingVerificationController controller =
+                    Object.FindAnyObjectByType<LightingVerificationController>();
+                if (controller == null ||
+                    controller.Feature != LightingVerificationFeature.AdaptiveProbeVolumes)
+                {
+                    throw new InvalidOperationException(
+                        "APV verification controller was not found.");
+                }
+                if (controller.BakedDataAsset is not ProbeVolumeBakingSet bakingSet ||
+                    !bakingSet.HasBakedData())
+                {
+                    throw new InvalidOperationException(
+                        "APV verification requires saved baked data.");
+                }
+
+                controller.ApplyOctaveStep(LightingVerificationController.ProductOctaveStep);
+                string runId = "apv-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+                string output = Path.Combine(
+                    Application.persistentDataPath, "OmniLighting", runId);
+
+                // The first Camera.Render after loading an APV Scene schedules the
+                // per-Scene cells. Measure only after that initialization frame; an
+                // otherwise valid standard Lit material would appear unbaked once.
+                controller.SelectOmni(false);
+                using (LightingVerificationCaptureService.Capture _ =
+                    LightingVerificationCaptureService.CaptureHdr(
+                        controller.StandardCaptureCamera,
+                        controller.StandardWitness,
+                        output,
+                        "AdaptiveProbeVolumes-warmup",
+                        64,
+                        64))
+                {
+                }
+                ProbeReferenceVolume.instance.PerformPendingOperations();
+
+                LightingVerificationMetrics metrics =
+                    controller.CaptureComparison(runId, "APV-Forward");
+                return $"Captured {scene.path}; output={output}; " +
+                    $"pixels={metrics.measuredPixelCount}; " +
+                    $"ratio={metrics.meanLuminanceRatio:F4}; " +
+                    $"p95={metrics.normalizedRgbErrorP95:F4}; passed={metrics.passed}";
+            }
+            finally
+            {
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+                QualitySettings.renderPipeline = previousPipeline;
+            }
         }
 
         [MenuItem("Tools/Omni/Verification/Bake Reflection Probe Verification")]

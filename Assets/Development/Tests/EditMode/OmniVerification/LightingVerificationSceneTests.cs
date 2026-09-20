@@ -110,6 +110,50 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void ApvScene_HasSavedBakedDataAndSceneRegistration()
+        {
+            const string scenePath =
+                "Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity";
+            const string bakingSetPath =
+                "Assets/Omni/Verification/Generated/Lighting/" +
+                "AdaptiveProbeVolumes Baking Set.asset";
+            ProbeVolumeBakingSet bakingSet =
+                AssetDatabase.LoadAssetAtPath<ProbeVolumeBakingSet>(bakingSetPath);
+            Assert.That(bakingSet, Is.Not.Null);
+            Assert.That(bakingSet.HasBakedData(), Is.True,
+                "APV Scene は未ベイクの Baking Set を受入済みにしてはいけません。");
+
+            Scene existingScene = SceneManager.GetSceneByPath(scenePath);
+            bool closeWhenDone = !existingScene.IsValid() || !existingScene.isLoaded;
+            Scene scene = closeWhenDone
+                ? EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive)
+                : existingScene;
+            try
+            {
+                LightingVerificationController controller = scene.GetRootGameObjects()
+                    .SelectMany(root =>
+                        root.GetComponentsInChildren<LightingVerificationController>(true))
+                    .Single();
+                Assert.That(controller.Feature,
+                    Is.EqualTo(LightingVerificationFeature.AdaptiveProbeVolumes));
+                Assert.That(controller.BakedDataAsset, Is.SameAs(bakingSet));
+                Assert.That(controller.DescribeState(), Does.Contain("APV baked data ready"));
+
+                ProbeVolumePerSceneData[] perSceneData = scene.GetRootGameObjects()
+                    .SelectMany(root =>
+                        root.GetComponentsInChildren<ProbeVolumePerSceneData>(true))
+                    .ToArray();
+                Assert.That(perSceneData, Has.Length.EqualTo(1));
+                Assert.That(perSceneData[0].bakingSet, Is.SameAs(bakingSet));
+            }
+            finally
+            {
+                if (closeWhenDone)
+                    EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+        [Test]
         public void LightingInputDiagnosticsShader_ExposesDepthAndNormalsPasses()
         {
             Shader shader = Shader.Find("Hidden/OmniVerification/LightingInputs");
