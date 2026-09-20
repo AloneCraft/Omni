@@ -1468,6 +1468,8 @@ public static class OmniOpenEditorAutomation
                     CaptureRealtimeShadowVerification(),
                 "capture-lighting-terminal-shadow-isolation" =>
                     CaptureTerminalShadowIsolationVerification(),
+                "capture-lighting-terminal-shadow-multiview" =>
+                    TerminalShadowMultiViewAutomation.Capture(),
                 "lighting-shadow-standard-only" =>
                     SetRealtimeShadowCasterRoute("Standard Native"),
                 "lighting-shadow-omni-native-only" =>

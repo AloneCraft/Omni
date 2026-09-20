@@ -87,6 +87,7 @@ param(
             'terminal-shadow-native-proxy-state',
             'capture-lighting-shadows',
             'capture-lighting-terminal-shadow-isolation',
+            'capture-lighting-terminal-shadow-multiview',
             'lighting-shadow-standard-only',
             'lighting-shadow-omni-native-only',
             'lighting-shadow-omni-brg-only',
