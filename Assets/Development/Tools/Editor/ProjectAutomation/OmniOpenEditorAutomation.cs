@@ -579,6 +579,24 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "open-lighting-lightmap")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder.OpenLightmaps());
+                return;
+            }
+
+            if (command == "bake-lighting-lightmap")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder.BakeLightmaps());
+                return;
+            }
+
             if (command == "bake-lighting-apv")
             {
                 WriteResponse(
@@ -610,6 +628,15 @@ public static class OmniOpenEditorAutomation
                     true,
                     Omni.Verification.Editor.LightingVerificationSceneBuilder
                         .CaptureAdaptiveProbeVolumes());
+                return;
+            }
+
+            if (command == "capture-lighting-lightmap")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder.CaptureLightmaps());
                 return;
             }
 
@@ -1630,6 +1657,9 @@ public static class OmniOpenEditorAutomation
                 "lighting-apv-state" =>
                     Omni.Verification.Editor.LightingVerificationSceneBuilder
                         .DescribeAdaptiveProbeVolumeBakeState(),
+                "lighting-lightmap-state" =>
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .DescribeLightmapBakeState(),
                 "acceptance-state" => ReportAcceptanceState(),
                 "describe-active-scene-bisection" => DescribeActiveSceneForBisection(),
                 "scene-navigation-state" =>

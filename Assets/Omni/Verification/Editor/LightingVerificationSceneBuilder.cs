@@ -144,6 +144,141 @@ namespace Omni.Verification.Editor
             return "Opened " + scene.path;
         }
 
+        /// <summary>既存のLightmap検証Sceneを再生成せず、単独で開きます。</summary>
+        [MenuItem("Tools/Omni/Verification/Open Lightmap Verification")]
+        public static string OpenLightmaps()
+        {
+            Scene scene = EditorSceneManager.OpenScene(
+                LightingVerificationPaths.LightmapScene,
+                OpenSceneMode.Single);
+            if (!scene.IsValid() ||
+                !string.Equals(
+                    scene.path,
+                    LightingVerificationPaths.LightmapScene,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "The Omni Lightmap verification scene was not opened.");
+            }
+            return "Opened " + scene.path;
+        }
+
+        [MenuItem("Tools/Omni/Verification/Bake Lightmap Verification")]
+        public static string BakeLightmaps()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("Exit Play Mode before baking Lightmaps.");
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (activeScene.IsValid() && activeScene.isDirty)
+            {
+                throw new InvalidOperationException(
+                    "Refusing to replace or bake from a dirty active Scene: " +
+                    activeScene.path);
+            }
+
+            SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                BakeScene(LightingVerificationPaths.LightmapScene, null);
+                AssetDatabase.SaveAssets();
+                return DescribeLoadedLightmapBakeState(SceneManager.GetActiveScene());
+            }
+            finally
+            {
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+            }
+        }
+
+        public static string DescribeLightmapBakeState()
+        {
+            SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                Scene scene = EditorSceneManager.OpenScene(
+                    LightingVerificationPaths.LightmapScene,
+                    OpenSceneMode.Single);
+                return DescribeLoadedLightmapBakeState(scene);
+            }
+            finally
+            {
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+            }
+        }
+
+        [MenuItem("Tools/Omni/Verification/Capture Lightmap Verification")]
+        public static string CaptureLightmaps()
+        {
+            SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            RenderPipelineAsset previousPipeline = QualitySettings.renderPipeline;
+            try
+            {
+                QualitySettings.renderPipeline =
+                    AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
+                        ProductPipelinePath);
+                Scene scene = EditorSceneManager.OpenScene(
+                    LightingVerificationPaths.LightmapScene,
+                    OpenSceneMode.Single);
+                LightingVerificationController controller =
+                    Object.FindAnyObjectByType<LightingVerificationController>();
+                if (controller == null ||
+                    controller.Feature != LightingVerificationFeature.Lightmaps)
+                {
+                    throw new InvalidOperationException(
+                        "Lightmap verification controller was not found.");
+                }
+                if (!HasLoadedLightmapData(scene))
+                    throw new InvalidOperationException(
+                        "Lightmap verification requires saved baked data.");
+
+                controller.ApplyOctaveStep(LightingVerificationController.ProductOctaveStep);
+                string runId = "lightmap-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+                LightingVerificationMetrics metrics =
+                    controller.CaptureComparison(runId, "Lightmap-Forward");
+                string output = Path.Combine(
+                    Application.persistentDataPath,
+                    "OmniLighting",
+                    runId);
+                return $"Captured {scene.path}; output={output}; " +
+                    $"pixels={metrics.measuredPixelCount}; " +
+                    $"ratio={metrics.meanLuminanceRatio:F4}; " +
+                    $"p95={metrics.normalizedRgbErrorP95:F4}; passed={metrics.passed}";
+            }
+            finally
+            {
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+                QualitySettings.renderPipeline = previousPipeline;
+            }
+        }
+
+        private static string DescribeLoadedLightmapBakeState(Scene scene)
+        {
+            LightmapData[] lightmaps = LightmapSettings.lightmaps ?? Array.Empty<LightmapData>();
+            int colorTextures = lightmaps.Count(data => data != null && data.lightmapColor != null);
+            int bakedRenderers = scene.IsValid()
+                ? scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Renderer>(true))
+                    .Count(renderer => renderer.lightmapIndex >= 0 &&
+                        renderer.lightmapIndex < 0xFFFE)
+                : 0;
+            return $"lightmap-state: scene={scene.path}, sceneDirty={scene.isDirty}, " +
+                $"lightmaps={lightmaps.Length}, colorTextures={colorTextures}, " +
+                $"bakedRenderers={bakedRenderers}";
+        }
+
+        private static bool HasLoadedLightmapData(Scene scene)
+        {
+            LightmapData[] lightmaps = LightmapSettings.lightmaps;
+            return scene.IsValid() && lightmaps != null && lightmaps.Length > 0 &&
+                lightmaps.Any(data => data != null && data.lightmapColor != null) &&
+                scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Renderer>(true))
+                    .Any(renderer => renderer.lightmapIndex >= 0 &&
+                        renderer.lightmapIndex < 0xFFFE);
+        }
+
         /// <summary>
         /// APV検証Sceneだけを対象に、UnityのAPV専用非同期ベイクを開始します。
         /// </summary>

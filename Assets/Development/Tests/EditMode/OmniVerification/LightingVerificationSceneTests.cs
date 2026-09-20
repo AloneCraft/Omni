@@ -154,6 +154,41 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void LightmapScene_HasSavedBakedLightmapData()
+        {
+            const string scenePath =
+                "Assets/Omni/Verification/Functions/Lighting/Lightmaps.unity";
+            UnityEditor.SceneManagement.SceneSetup[] previousSetup =
+                EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                Scene scene = EditorSceneManager.OpenScene(
+                    scenePath,
+                    OpenSceneMode.Single);
+                LightmapData[] lightmaps = LightmapSettings.lightmaps;
+                Assert.That(lightmaps, Is.Not.Null.And.Not.Empty,
+                    "Lightmap Scene は未ベイクのまま受入済みにしてはいけません。");
+                Assert.That(lightmaps.Any(data =>
+                        data != null && data.lightmapColor != null),
+                    Is.True,
+                    "保存済みlightmap color textureが必要です。");
+                Renderer[] renderers = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Renderer>(true))
+                    .ToArray();
+                Assert.That(renderers.Any(renderer =>
+                        renderer.lightmapIndex >= 0 &&
+                        renderer.lightmapIndex < 0xFFFE),
+                    Is.True,
+                    "少なくとも1つのRendererへ保存済みlightmap indexが必要です。");
+            }
+            finally
+            {
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+            }
+        }
+
+        [Test]
         public void LightingInputDiagnosticsShader_ExposesDepthAndNormalsPasses()
         {
             Shader shader = Shader.Find("Hidden/OmniVerification/LightingInputs");
