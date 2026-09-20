@@ -103,7 +103,7 @@ namespace Omni.BatchRendering
                 {
                     reason = OmniL10n.Tr(
                         "{0}: external MaterialPropertyBlock requires IRadialBatchInstanceDataProvider.",
-                        renderer.name);
+                        renderer.name) + FormatRendererFailureIdentity(renderer);
                     return RadialSceneBatchInitializationResult.Failed;
                 }
 
@@ -151,7 +151,8 @@ namespace Omni.BatchRendering
                             source?.shader?.name ?? "<null>",
                             explicitlyRegistered,
                             hasAuthoring,
-                            authoring?.name ?? "<null>");
+                            authoring?.name ?? "<null>") +
+                            FormatRendererFailureIdentity(renderer);
                         return RadialSceneBatchInitializationResult.Failed;
                     }
 
@@ -698,6 +699,19 @@ namespace Omni.BatchRendering
                 EditorSceneManager.IsPreviewScene(renderer.gameObject.scene)) return false;
 #endif
             return true;
+        }
+
+        private static string FormatRendererFailureIdentity(MeshRenderer renderer)
+        {
+            if (renderer == null)
+            {
+                return " rendererEntityId=0, scene=<null>.";
+            }
+
+            ulong entityId = EntityId.ToULong(renderer.GetEntityId());
+            Scene scene = renderer.gameObject.scene;
+            string scenePath = string.IsNullOrEmpty(scene.path) ? scene.name : scene.path;
+            return $" rendererEntityId={entityId}, scene={scenePath}.";
         }
 
         /// <summary>

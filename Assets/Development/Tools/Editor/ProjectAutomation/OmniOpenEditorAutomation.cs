@@ -5989,6 +5989,9 @@ public static class OmniOpenEditorAutomation
                 "Terminal Game camera does not have a RadialCamera.");
         }
 
+        Vector3 originalCameraPosition = camera.transform.position;
+        Quaternion originalCameraRotation = camera.transform.rotation;
+        Vector3 focus = SetTerminalShadowCameraPose(camera);
         MeshRenderer receiver = ResolveTerminalShadowReceiver(scene, camera);
         string runId = DateTime.UtcNow.ToString(
             "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
@@ -6031,7 +6034,8 @@ public static class OmniOpenEditorAutomation
             string result =
                 $"terminal-shadow-octave-comparison: output={outputDirectory}, " +
                 $"camera={BuildTerminalShadowHierarchyPath(camera.transform)}, " +
-                $"cameraPosition={camera.transform.position:R}, mode={driver.mode}, " +
+                $"cameraPosition={camera.transform.position:R}, focus={focus:R}, " +
+                $"mode={driver.mode}, " +
                 $"originalOctaveStep={originalOctaveStep:R}, " +
                 $"originalAutoRadialScale={originalAutoRadialScale}, " +
                 $"masked=[{maskedMetrics}], fullFrame=[{fullFrameMetrics}]";
@@ -6047,6 +6051,10 @@ public static class OmniOpenEditorAutomation
             octaveExtreme?.Dispose();
             driver.octaveStep = originalOctaveStep;
             driver.autoRadialScale = originalAutoRadialScale;
+            camera.transform.SetPositionAndRotation(
+                originalCameraPosition,
+                originalCameraRotation);
+            Physics.SyncTransforms();
         }
     }
 
