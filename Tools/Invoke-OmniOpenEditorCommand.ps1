@@ -61,6 +61,7 @@ param(
             'focus-verification-game-view',
             'terminal-input-state',
             'terminal-input-trace-reset',
+            'terminal-shadow-state',
             'capture-unsupported-shader-verification',
             'export-omni-package',
             'generate-stale-radial-shaders',

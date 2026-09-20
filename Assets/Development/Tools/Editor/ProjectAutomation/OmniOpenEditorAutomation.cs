@@ -1333,6 +1333,7 @@ public static class OmniOpenEditorAutomation
                 "focus-verification-game-view" => FocusVerificationGameView(),
                 "terminal-input-state" => ReportTerminalInputState(),
                 "terminal-input-trace-reset" => ResetTerminalInputTrace(),
+                "terminal-shadow-state" => ReportTerminalShadowState(),
                 "generate-radial-vfx" => GenerateRadialVfx(),
                 "generate-rendering-regression-vfx" => GenerateRenderingRegressionVfx(),
                 "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
@@ -4483,6 +4484,116 @@ public static class OmniOpenEditorAutomation
         SceneView.RepaintAll();
         return "Scene BRG mode=" + mode;
     }
+
+    private static string ReportTerminalShadowState()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        var lights = new List<string>();
+        var renderers = new List<string>();
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (Light light in root.GetComponentsInChildren<Light>(true))
+            {
+                lights.Add(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0}:type={1},enabled={2},active={3},shadows={4},strength={5:R}," +
+                    "intensity={6:R},cullingMask={7},renderingLayerMask={8}",
+                    BuildTerminalShadowHierarchyPath(light.transform),
+                    light.type,
+                    light.enabled,
+                    light.gameObject.activeInHierarchy,
+                    light.shadows,
+                    light.shadowStrength,
+                    light.intensity,
+                    light.cullingMask,
+                    light.renderingLayerMask));
+            }
+
+            foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (!IsTerminalShadowDiagnosticRenderer(renderer.name))
+                {
+                    continue;
+                }
+
+                var materials = new StringBuilder();
+                foreach (Material material in renderer.sharedMaterials)
+                {
+                    if (materials.Length > 0)
+                    {
+                        materials.Append(',');
+                    }
+
+                    if (material == null)
+                    {
+                        materials.Append("<null>");
+                        continue;
+                    }
+
+                    Shader shader = material.shader;
+                    materials.Append(material.name)
+                        .Append("/asset:").Append(AssetDatabase.GetAssetPath(material))
+                        .Append("/shader:").Append(shader != null ? shader.name : "<null>")
+                        .Append("/shaderAsset:")
+                        .Append(shader != null ? AssetDatabase.GetAssetPath(shader) : string.Empty)
+                        .Append("/passes:").Append(material.passCount)
+                        .Append("/shadowPass:").Append(material.FindPass("ShadowCaster"))
+                        .Append("/shadowEnabled:")
+                        .Append(material.GetShaderPassEnabled("ShadowCaster"));
+                }
+
+                renderers.Add(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0}:enabled={1},active={2},forceOff={3},cast={4},receive={5}," +
+                    "layerMask={6},boundsCenter={7},materials=[{8}]",
+                    BuildTerminalShadowHierarchyPath(renderer.transform),
+                    renderer.enabled,
+                    renderer.gameObject.activeInHierarchy,
+                    renderer.forceRenderingOff,
+                    renderer.shadowCastingMode,
+                    renderer.receiveShadows,
+                    renderer.renderingLayerMask,
+                    renderer.bounds.center,
+                    materials));
+            }
+        }
+
+        return $"terminal-shadow-state: scene={scene.path}, " +
+               $"brgMode={RadialBatchRendererRegistry.Mode}, " +
+               $"brgActive={RadialSceneBatchRendererService.IsActive}, " +
+               $"lights={lights.Count}[{string.Join("|", lights)}], " +
+               $"renderers={renderers.Count}[{string.Join("|", renderers)}]";
+    }
+
+    private static bool IsTerminalShadowDiagnosticRenderer(string name)
+    {
+        return name == "Ball_Part" ||
+               name == "Bottom_Cap" ||
+               name == "Front_Part" ||
+               name == "Front_Part_Logo" ||
+               name == "Back_Part_1" ||
+               name == "Back_Part_2" ||
+               name == "Back_Part_Logo" ||
+               name == "Rings" ||
+               name == "Stand_Logo" ||
+               name == "Stand_Part_1" ||
+               name == "Stand_Part_2" ||
+               name == "Floor Center" ||
+               name == "Floor Center Recessed" ||
+               name == "Floor Sides";
+    }
+
+    private static string BuildTerminalShadowHierarchyPath(Transform transform)
+    {
+        string path = transform.name;
+        while (transform.parent != null)
+        {
+            transform = transform.parent;
+            path = transform.name + "/" + path;
+        }
+        return path;
+    }
+
 
     private static string SwitchRenderingMode(RadialRenderingSwitch.RenderingMode mode)
     {
