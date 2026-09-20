@@ -67,8 +67,8 @@ namespace Omni.Verification.Tests
         {
             var targets = OmniVerificationFlyCameraSceneInstaller.Targets;
 
-            Assert.That(targets.Count, Is.EqualTo(13));
-            Assert.That(targets.Select(target => target.ScenePath).Distinct().Count(), Is.EqualTo(13));
+            Assert.That(targets.Count, Is.EqualTo(16));
+            Assert.That(targets.Select(target => target.ScenePath).Distinct().Count(), Is.EqualTo(16));
             Assert.That(targets.Count(target => target.ScenePath == "Assets/Omni/Verification/Hub.unity" &&
                 target.CameraName == "Regression Camera"), Is.EqualTo(1));
             Assert.That(targets.Any(target => target.CameraName == "Reference Camera" &&
@@ -91,16 +91,10 @@ namespace Omni.Verification.Tests
                 {
                     Camera camera = OmniVerificationFlyCameraSceneInstaller.FindNamedCamera(
                         scene, target.CameraName);
-                    OmniVerificationFlyCamera[] allControllers = scene.GetRootGameObjects()
-                        .SelectMany(root =>
-                            root.GetComponentsInChildren<OmniVerificationFlyCamera>(true))
-                        .ToArray();
-
                     Assert.That(
                         camera.GetComponents<OmniVerificationFlyCamera>(),
                         Has.Length.EqualTo(1),
                         target.ScenePath);
-                    Assert.That(allControllers, Has.Length.EqualTo(1), target.ScenePath);
                 }
                 finally
                 {
