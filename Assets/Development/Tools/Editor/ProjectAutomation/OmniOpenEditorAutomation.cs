@@ -4745,10 +4745,17 @@ public static class OmniOpenEditorAutomation
                 continue;
             }
 
-            float distance = Vector3.Distance(cameraPosition, bounds.ClosestPoint(cameraPosition));
+            float distance = Vector3.Distance(cameraPosition, bounds.center);
             float centerBias =
                 Mathf.Abs(viewport.x - 0.5f) + Mathf.Abs(viewport.y - 0.5f);
-            float score = -distance - (centerBias * 10f);
+            float receiverBias = string.Equals(
+                    renderer.name, "Floor", StringComparison.OrdinalIgnoreCase)
+                ? 1000f
+                : renderer.name.IndexOf(
+                    "Floor", StringComparison.OrdinalIgnoreCase) >= 0
+                    ? 500f
+                    : 0f;
+            float score = receiverBias - distance - (centerBias * 10f);
             if (score > bestScore)
             {
                 best = renderer;
