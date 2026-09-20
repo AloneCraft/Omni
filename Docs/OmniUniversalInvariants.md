@@ -31,6 +31,7 @@
 ## BRG とキャッシュ
 
 - BRG の状態は Camera GameObject ではなく Camera Component Entity ID ごとに扱う。backend generation と culling sequence を組にして評価する。
+- Scene BRG の group-level bounds は Camera 依存の頂点変形を通すための有限な view 近傍 Proxy とし、宇宙全体を包む固定 Bounds を使わない。実 instance の可視性は culling callback で判定し、Directional Shadow の caster 範囲を巨大な Bounds で汚染しない。
 - Renderer 抑止、BRG 所有、visible packet、GPU 画像は別の観測点である。画像比較の前に対象が実際に描画されていることを確認する。
 - キャッシュの正本、version stamp、lease、resident slot と generation、復元条件は [OmniRenderCacheCoherencyArchitecture](Plans/OmniRenderCacheCoherencyArchitecture.md) を正本とする。
 

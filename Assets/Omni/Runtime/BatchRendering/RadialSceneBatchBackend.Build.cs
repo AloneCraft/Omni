@@ -17,7 +17,7 @@ namespace Omni.BatchRendering
 {
     internal sealed unsafe partial class RadialSceneBatchBackend
     {
-        private const float GlobalBoundsExtent = 1.0e18f;
+        private const float MinimumGlobalCullingProxyExtent = 1.0f;
         private RadialBrgRuntimeMaterialCache m_RuntimeMaterialCache;
         /// <summary>membership構築で実際に姿勢を解決した回数。通常の姿勢更新とは別の診断です。</summary>
         internal int BuildPoseResolutionCount { get; private set; }
@@ -493,9 +493,9 @@ namespace Omni.BatchRendering
                 BatchCullingViewType.SelectionOutline,
                 BatchCullingViewType.Filtering
             });
-            m_Group.SetGlobalBounds(new Bounds(
+            m_Group.SetGlobalBounds(ResolveGlobalCullingProxyBounds(
                 Vector3.zero,
-                Vector3.one * (GlobalBoundsExtent * 2.0f)));
+                MinimumGlobalCullingProxyExtent));
             EnsureBatchResources(references);
 
             BuildBatchArrays(references);
@@ -524,6 +524,26 @@ namespace Omni.BatchRendering
                 throw new InvalidOperationException("BatchRendererGroup returned BatchID.Null.");
 
             m_CameraBatchIds[0] = m_BatchId;
+        }
+
+        /// <summary>
+        /// Camera依存のRadial頂点変形を持つBRGをUnityのgroup-level cullingへ残すための
+        /// 有限proxy Boundsです。宇宙全体を包むBoundsはDirectional Shadowのcaster範囲を
+        /// 破壊するため使いません。実instanceの可視性はculling callback内で判定します。
+        /// </summary>
+        internal static Bounds ResolveGlobalCullingProxyBounds(
+            Vector3 cameraPosition,
+            float nearClipPlane)
+        {
+            Vector3 center = float.IsFinite(cameraPosition.x) &&
+                float.IsFinite(cameraPosition.y) &&
+                float.IsFinite(cameraPosition.z)
+                    ? cameraPosition
+                    : Vector3.zero;
+            float extent = float.IsFinite(nearClipPlane) && nearClipPlane > 0.0f
+                ? Mathf.Max(MinimumGlobalCullingProxyExtent, nearClipPlane * 2.0f)
+                : MinimumGlobalCullingProxyExtent;
+            return new Bounds(center, Vector3.one * (extent * 2.0f));
         }
 
         /// <summary>

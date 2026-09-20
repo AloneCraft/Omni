@@ -876,6 +876,12 @@ public static class OmniOpenEditorAutomation
                         "Omni.BatchRendering.Tests.RadialSceneResidentStateIndexTests",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_CompareEqualKeys_DoesNotAllocate",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_EnumOrdering_PreservesNumericOrder",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
+                        "CullingView_LightはRadial変形をせず候補をFailOpenする",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
+                        "GlobalCullingProxyBoundsはCamera近傍の有限範囲を使う",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
+                        "GlobalCullingProxyBoundsは非有限Camera位置を有限値へ倒す",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "BackendReplacement_SameRenderer_PreservesStableResidentHandle",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +

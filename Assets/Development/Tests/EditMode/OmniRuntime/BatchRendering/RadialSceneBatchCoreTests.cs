@@ -346,6 +346,41 @@ namespace Omni.BatchRendering.Tests
                 Is.EqualTo(expected));
         }
 
+        [TestCase(BatchCullingViewType.Camera, false)]
+        [TestCase(BatchCullingViewType.Light, true)]
+        [TestCase(BatchCullingViewType.Picking, true)]
+        [TestCase(BatchCullingViewType.SelectionOutline, true)]
+        public void CullingView_LightはRadial変形をせず候補をFailOpenする(
+            BatchCullingViewType viewType,
+            bool expectedFailOpen)
+        {
+            Assert.That(
+                RadialSceneBatchBackend.ShouldFailOpenCullingView(viewType),
+                Is.EqualTo(expectedFailOpen));
+        }
+
+        [Test]
+        public void GlobalCullingProxyBoundsはCamera近傍の有限範囲を使う()
+        {
+            Bounds bounds = RadialSceneBatchBackend.ResolveGlobalCullingProxyBounds(
+                new Vector3(12.0f, -3.0f, 8.0f),
+                0.3f);
+
+            Assert.That(bounds.center, Is.EqualTo(new Vector3(12.0f, -3.0f, 8.0f)));
+            Assert.That(bounds.extents, Is.EqualTo(Vector3.one));
+        }
+
+        [Test]
+        public void GlobalCullingProxyBoundsは非有限Camera位置を有限値へ倒す()
+        {
+            Bounds bounds = RadialSceneBatchBackend.ResolveGlobalCullingProxyBounds(
+                new Vector3(float.PositiveInfinity, 0.0f, 0.0f),
+                float.NaN);
+
+            Assert.That(bounds.center, Is.EqualTo(Vector3.zero));
+            Assert.That(bounds.extents, Is.EqualTo(Vector3.one));
+        }
+
         /// <summary>各DOTS property配列が16 byte境界で重ならず、reserved slotを含む容量を確保します。</summary>
         [Test, Category("Unit")]
         public void GpuLayout_Soa領域を整列して重複なく配置する()

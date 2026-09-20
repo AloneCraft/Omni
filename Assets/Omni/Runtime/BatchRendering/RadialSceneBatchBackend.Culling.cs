@@ -61,7 +61,7 @@ namespace Omni.BatchRendering
                 bool perInstanceCommands =
                     context.viewType == BatchCullingViewType.Picking ||
                     context.viewType == BatchCullingViewType.SelectionOutline;
-                bool failOpen = context.viewType != BatchCullingViewType.Camera;
+                bool failOpen = ShouldFailOpenCullingView(context.viewType);
                 if (context.viewType == BatchCullingViewType.Camera)
                 {
                     EntityId viewId = context.viewID.GetEntityId();
@@ -196,6 +196,11 @@ namespace Omni.BatchRendering
             bool isSnapshotFailOpen)
         {
             return !hasCurrentSnapshot || isRadialActive || isSnapshotFailOpen;
+        }
+
+        internal static bool ShouldFailOpenCullingView(BatchCullingViewType viewType)
+        {
+            return viewType != BatchCullingViewType.Camera;
         }
 
         private void CountOutput(
