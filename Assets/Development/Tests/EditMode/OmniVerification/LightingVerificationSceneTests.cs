@@ -189,6 +189,115 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void PhysicalTriangleProjection_StandardCameraMatchesDirectProjection()
+        {
+            var owner = new GameObject("Lighting projection standard camera");
+            try
+            {
+                Camera camera = owner.AddComponent<Camera>();
+                camera.aspect = 1.5f;
+                camera.fieldOfView = 60f;
+                Vector3 world0 = new(-2f, -1f, 5f);
+                Vector3 world1 = new(4f, -1f, 30f);
+                Vector3 world2 = new(0f, 3f, 10f);
+                Vector3 barycentric = new(0.2f, 0.3f, 0.5f);
+                Vector3 worldPoint = world0 * barycentric.x +
+                    world1 * barycentric.y + world2 * barycentric.z;
+
+                Assert.That(
+                    LightingVerificationCaptureService.TryProjectPhysicalTrianglePoint(
+                        camera, world0, world1, world2, barycentric,
+                        out Vector3 actual),
+                    Is.True);
+                Vector3 expected = camera.WorldToViewportPoint(worldPoint);
+                Assert.That(actual.x, Is.EqualTo(expected.x).Within(1.0e-5f));
+                Assert.That(actual.y, Is.EqualTo(expected.y).Within(1.0e-5f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        [Test]
+        public void PhysicalTriangleProjection_RadialCameraPreservesPhysicalPerspectiveWeights()
+        {
+            var owner = new GameObject("Lighting projection radial camera");
+            try
+            {
+                Camera camera = owner.AddComponent<Camera>();
+                camera.aspect = 1.5f;
+                camera.fieldOfView = 60f;
+                Omni.RadialCamera radial = owner.AddComponent<Omni.RadialCamera>();
+                radial.mode = Omni.RadialMode.SmoothLinearLog;
+                radial.autoRadialScale = false;
+                radial.octaveStep = 1f;
+                radial.SetIdentityViewScale();
+                Vector3 world0 = new(-2f, -1f, 5f);
+                Vector3 world1 = new(4f, -1f, 30f);
+                Vector3 world2 = new(0f, 3f, 10f);
+                Vector3 barycentric = new(0.2f, 0.3f, 0.5f);
+                Vector3 worldPoint = world0 * barycentric.x +
+                    world1 * barycentric.y + world2 * barycentric.z;
+
+                Assert.That(
+                    LightingVerificationCaptureService.TryProjectPhysicalPoint(
+                        camera, worldPoint, out Vector3 directlyWarpedInterior),
+                    Is.True);
+                Assert.That(
+                    LightingVerificationCaptureService.TryProjectPhysicalTrianglePoint(
+                        camera, world0, world1, world2, barycentric,
+                        out Vector3 rasterizedTrianglePoint),
+                    Is.True);
+                Assert.That(
+                    Vector2.Distance(directlyWarpedInterior, rasterizedTrianglePoint),
+                    Is.LessThan(1.0e-5f),
+                    "Radial Litの同次object varyingは元の物理透視補間を復元します。");
+
+                Assert.That(
+                    LightingVerificationCaptureService.TryProjectPhysicalPoint(
+                        camera, world0, out Vector3 projected0), Is.True);
+                Assert.That(
+                    LightingVerificationCaptureService.TryProjectPhysicalPoint(
+                        camera, world1, out Vector3 projected1), Is.True);
+                Assert.That(
+                    LightingVerificationCaptureService.TryProjectPhysicalPoint(
+                        camera, world2, out Vector3 projected2), Is.True);
+                float weight0 = barycentric.x * camera.WorldToViewportPoint(world0).z;
+                float weight1 = barycentric.y * camera.WorldToViewportPoint(world1).z;
+                float weight2 = barycentric.z * camera.WorldToViewportPoint(world2).z;
+                float weightSum = weight0 + weight1 + weight2;
+                Vector2 expected = new(
+                    (projected0.x * weight0 + projected1.x * weight1 +
+                        projected2.x * weight2) / weightSum,
+                    (projected0.y * weight0 + projected1.y * weight1 +
+                        projected2.y * weight2) / weightSum);
+                Assert.That(rasterizedTrianglePoint.x,
+                    Is.EqualTo(expected.x).Within(1.0e-6f));
+                Assert.That(rasterizedTrianglePoint.y,
+                    Is.EqualTo(expected.y).Within(1.0e-6f));
+
+                float radialWeight0 = barycentric.x * projected0.z;
+                float radialWeight1 = barycentric.y * projected1.z;
+                float radialWeight2 = barycentric.z * projected2.z;
+                float radialWeightSum = radialWeight0 + radialWeight1 + radialWeight2;
+                Vector2 radialDepthWeighted = new(
+                    (projected0.x * radialWeight0 + projected1.x * radialWeight1 +
+                        projected2.x * radialWeight2) / radialWeightSum,
+                    (projected0.y * radialWeight0 + projected1.y * radialWeight1 +
+                        projected2.y * radialWeight2) / radialWeightSum);
+                Assert.That(
+                    Vector2.Distance(rasterizedTrianglePoint, radialDepthWeighted),
+                    Is.GreaterThan(1.0e-3f),
+                    "Warp後のclip Wを使うと物理面上の別地点を比較してしまいます。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        [Test]
         public void LightingInputDiagnosticsShader_ExposesDepthAndNormalsPasses()
         {
             Shader shader = Shader.Find("Hidden/OmniVerification/LightingInputs");

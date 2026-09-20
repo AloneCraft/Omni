@@ -246,6 +246,9 @@ namespace Omni.Verification
                 Vector3 normal0 = normals.Length == vertices.Length ? normals[index0] : faceNormal;
                 Vector3 normal1 = normals.Length == vertices.Length ? normals[index1] : faceNormal;
                 Vector3 normal2 = normals.Length == vertices.Length ? normals[index2] : faceNormal;
+                Vector3 world0 = localToWorld.MultiplyPoint3x4(local0);
+                Vector3 world1 = localToWorld.MultiplyPoint3x4(local1);
+                Vector3 world2 = localToWorld.MultiplyPoint3x4(local2);
 
                 for (int sampleIndex = 0; sampleIndex < SurfaceBarycentrics.Length; sampleIndex++)
                 {
@@ -263,8 +266,12 @@ namespace Omni.Verification
                         continue;
                     }
 
-                    if (!TryProjectPhysicalPoint(referenceCamera, worldPoint, out Vector3 referenceViewport) ||
-                        !TryProjectPhysicalPoint(candidateCamera, worldPoint, out Vector3 candidateViewport) ||
+                    if (!TryProjectPhysicalTrianglePoint(
+                            referenceCamera, world0, world1, world2, barycentric,
+                            out Vector3 referenceViewport) ||
+                        !TryProjectPhysicalTrianglePoint(
+                            candidateCamera, world0, world1, world2, barycentric,
+                            out Vector3 candidateViewport) ||
                         !TrySampleInterior(reference, referenceViewport, out Color expected) ||
                         !TrySampleInterior(candidate, candidateViewport, out Color actual) ||
                         !IsFinite(expected) || !IsFinite(actual))
@@ -361,6 +368,9 @@ namespace Omni.Verification
                 Vector3 normal0 = normals.Length == vertices.Length ? normals[index0] : faceNormal;
                 Vector3 normal1 = normals.Length == vertices.Length ? normals[index1] : faceNormal;
                 Vector3 normal2 = normals.Length == vertices.Length ? normals[index2] : faceNormal;
+                Vector3 world0 = localToWorld.MultiplyPoint3x4(local0);
+                Vector3 world1 = localToWorld.MultiplyPoint3x4(local1);
+                Vector3 world2 = localToWorld.MultiplyPoint3x4(local2);
 
                 foreach (Vector3 barycentric in SurfaceBarycentrics)
                 {
@@ -373,10 +383,12 @@ namespace Omni.Verification
                     Vector3 toCamera = referenceCamera.transform.position - worldPoint;
                     if (toCamera.sqrMagnitude <= 1.0e-8f ||
                         Vector3.Dot(expectedNormal, toCamera.normalized) < MinimumFrontFacingCosine ||
-                        !TryProjectPhysicalPoint(
-                            referenceCamera, worldPoint, out Vector3 referenceViewport) ||
-                        !TryProjectPhysicalPoint(
-                            candidateCamera, worldPoint, out Vector3 candidateViewport))
+                        !TryProjectPhysicalTrianglePoint(
+                            referenceCamera, world0, world1, world2, barycentric,
+                            out Vector3 referenceViewport) ||
+                        !TryProjectPhysicalTrianglePoint(
+                            candidateCamera, world0, world1, world2, barycentric,
+                            out Vector3 candidateViewport))
                     {
                         continue;
                     }
@@ -541,6 +553,73 @@ namespace Omni.Verification
             }
 
             viewportPoint = camera.WorldToViewportPoint(renderWorldPoint);
+            return viewportPoint.z > 0f &&
+                float.IsFinite(viewportPoint.x) &&
+                float.IsFinite(viewportPoint.y) &&
+                float.IsFinite(viewportPoint.z);
+        }
+
+        /// <summary>
+        /// Radial Litが同次object varyingから復元する、元Mesh上のbarycentric点の
+        /// ラスタ位置を求めます。画面座標はwarp済み頂点、透視補間の重みは物理clip Wです。
+        /// </summary>
+        internal static bool TryProjectPhysicalTrianglePoint(
+            Camera camera,
+            Vector3 physicalWorld0,
+            Vector3 physicalWorld1,
+            Vector3 physicalWorld2,
+            Vector3 barycentric,
+            out Vector3 viewportPoint)
+        {
+            viewportPoint = default;
+            if (!TryProjectPhysicalPoint(camera, physicalWorld0, out Vector3 projected0) ||
+                !TryProjectPhysicalPoint(camera, physicalWorld1, out Vector3 projected1) ||
+                !TryProjectPhysicalPoint(camera, physicalWorld2, out Vector3 projected2))
+            {
+                return false;
+            }
+
+            float weight0 = barycentric.x;
+            float weight1 = barycentric.y;
+            float weight2 = barycentric.z;
+            float physicalDepth0 = projected0.z;
+            float physicalDepth1 = projected1.z;
+            float physicalDepth2 = projected2.z;
+            if (!camera.orthographic)
+            {
+                // Radial Lit restores the original physical surface from a homogeneous
+                // object-space varying. Its radial scale cancels during interpolation,
+                // so the screen weights use the unwarped physical clip W, while the
+                // viewport positions remain the warped vertex positions.
+                physicalDepth0 = camera.WorldToViewportPoint(physicalWorld0).z;
+                physicalDepth1 = camera.WorldToViewportPoint(physicalWorld1).z;
+                physicalDepth2 = camera.WorldToViewportPoint(physicalWorld2).z;
+                if (!(physicalDepth0 > 0f) || !(physicalDepth1 > 0f) ||
+                    !(physicalDepth2 > 0f) || !float.IsFinite(physicalDepth0) ||
+                    !float.IsFinite(physicalDepth1) || !float.IsFinite(physicalDepth2))
+                {
+                    return false;
+                }
+
+                weight0 *= physicalDepth0;
+                weight1 *= physicalDepth1;
+                weight2 *= physicalDepth2;
+            }
+
+            float weightSum = weight0 + weight1 + weight2;
+            if (!(weightSum > 1.0e-8f) || !float.IsFinite(weightSum))
+            {
+                return false;
+            }
+
+            float inverseWeight = 1f / weightSum;
+            viewportPoint = new Vector3(
+                (projected0.x * weight0 + projected1.x * weight1 +
+                    projected2.x * weight2) * inverseWeight,
+                (projected0.y * weight0 + projected1.y * weight1 +
+                    projected2.y * weight2) * inverseWeight,
+                barycentric.x * physicalDepth0 + barycentric.y * physicalDepth1 +
+                    barycentric.z * physicalDepth2);
             return viewportPoint.z > 0f &&
                 float.IsFinite(viewportPoint.x) &&
                 float.IsFinite(viewportPoint.y) &&
