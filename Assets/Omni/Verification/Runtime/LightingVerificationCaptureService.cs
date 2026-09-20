@@ -15,6 +15,7 @@ namespace Omni.Verification
     public static class LightingVerificationCaptureService
     {
         private const float MinimumFrontFacingCosine = 0.12f;
+        private const float RawDepthMatchTolerance = 5.0e-4f;
 
         private static readonly Vector3[] SurfaceBarycentrics =
         {
@@ -32,6 +33,16 @@ namespace Omni.Verification
             public readonly bool[] Mask;
             public readonly int Width;
             public readonly int Height;
+            public readonly Matrix4x4 ProjectionMatrix;
+            public readonly Matrix4x4 ViewMatrix;
+            public readonly Vector3 CameraPosition;
+            public readonly float CameraNearClipPlane;
+            public readonly float CameraFarClipPlane;
+            public readonly bool HasRadialSnapshot;
+            public readonly bool RadialActive;
+            public readonly bool RadialEyeAtWarpCenter;
+            public readonly Omni.RadialSettings RadialSettings;
+            public readonly Omni.Rendering.Radial.GpuFrame RadialGpuFrame;
 
             internal Capture(
                 Color[] pixels,
@@ -39,7 +50,17 @@ namespace Omni.Verification
                 Color[] normalPixels,
                 bool[] mask,
                 int width,
-                int height)
+                int height,
+                Matrix4x4 projectionMatrix,
+                Matrix4x4 viewMatrix,
+                Vector3 cameraPosition,
+                float cameraNearClipPlane,
+                float cameraFarClipPlane,
+                bool hasRadialSnapshot,
+                bool radialActive,
+                bool radialEyeAtWarpCenter,
+                Omni.RadialSettings radialSettings,
+                Omni.Rendering.Radial.GpuFrame radialGpuFrame)
             {
                 Pixels = pixels;
                 DepthPixels = depthPixels;
@@ -47,6 +68,16 @@ namespace Omni.Verification
                 Mask = mask;
                 Width = width;
                 Height = height;
+                ProjectionMatrix = projectionMatrix;
+                ViewMatrix = viewMatrix;
+                CameraPosition = cameraPosition;
+                CameraNearClipPlane = cameraNearClipPlane;
+                CameraFarClipPlane = cameraFarClipPlane;
+                HasRadialSnapshot = hasRadialSnapshot;
+                RadialActive = radialActive;
+                RadialEyeAtWarpCenter = radialEyeAtWarpCenter;
+                RadialSettings = radialSettings;
+                RadialGpuFrame = radialGpuFrame;
             }
 
             public void Dispose()
@@ -62,7 +93,8 @@ namespace Omni.Verification
             string stem,
             int width = 960,
             int height = 540,
-            Bounds? physicalBounds = null)
+            Bounds? physicalBounds = null,
+            bool requireInputBuffers = true)
         {
             if (camera == null) throw new ArgumentNullException(nameof(camera));
             if (target == null) throw new ArgumentNullException(nameof(target));
@@ -83,7 +115,7 @@ namespace Omni.Verification
                 camera.targetTexture = renderTexture;
                 camera.Render();
                 inputCapture.CompleteReadback();
-                if (!inputCapture.WasCaptured)
+                if (requireInputBuffers && !inputCapture.WasCaptured)
                     throw new InvalidOperationException(
                         "Camera Depth/Normals input capture did not run for the target camera.");
                 hdr = new Texture2D(
@@ -102,19 +134,32 @@ namespace Omni.Verification
                     Path.Combine(outputDirectory, stem + ".png"));
                 WriteMaskPng(mask, width, height,
                     Path.Combine(outputDirectory, stem + "-id.png"));
-                WriteInputTexture(
-                    inputCapture.DepthPixels, width, height,
-                    Path.Combine(outputDirectory, stem + "-depth-input"), true);
-                WriteInputTexture(
-                    inputCapture.NormalPixels, width, height,
-                    Path.Combine(outputDirectory, stem + "-normal-input"), false);
+                if (inputCapture.WasCaptured)
+                {
+                    WriteInputTexture(
+                        inputCapture.DepthPixels, width, height,
+                        Path.Combine(outputDirectory, stem + "-depth-input"), true);
+                    WriteInputTexture(
+                        inputCapture.NormalPixels, width, height,
+                        Path.Combine(outputDirectory, stem + "-normal-input"), false);
+                }
                 return new Capture(
                     pixels,
-                    inputCapture.DepthPixels,
-                    inputCapture.NormalPixels,
+                    inputCapture.DepthPixels ?? Array.Empty<Color>(),
+                    inputCapture.NormalPixels ?? Array.Empty<Color>(),
                     mask,
                     width,
-                    height);
+                    height,
+                    inputCapture.ProjectionMatrix,
+                    inputCapture.ViewMatrix,
+                    inputCapture.CameraPosition,
+                    inputCapture.CameraNearClipPlane,
+                    inputCapture.CameraFarClipPlane,
+                    inputCapture.HasRadialSnapshot,
+                    inputCapture.RadialActive,
+                    inputCapture.RadialEyeAtWarpCenter,
+                    inputCapture.RadialSettings,
+                    inputCapture.RadialGpuFrame);
             }
             finally
             {
@@ -272,6 +317,14 @@ namespace Omni.Verification
                         !TryProjectPhysicalTrianglePoint(
                             candidateCamera, world0, world1, world2, barycentric,
                             out Vector3 candidateViewport) ||
+                        !IsVisiblePhysicalSurfaceSample(
+                            reference,
+                            worldPoint,
+                            referenceViewport) ||
+                        !IsVisiblePhysicalSurfaceSample(
+                            candidate,
+                            worldPoint,
+                            candidateViewport) ||
                         !TrySampleInterior(reference, referenceViewport, out Color expected) ||
                         !TrySampleInterior(candidate, candidateViewport, out Color actual) ||
                         !IsFinite(expected) || !IsFinite(actual))
@@ -348,11 +401,18 @@ namespace Omni.Verification
             var referenceCandidateDepthErrors = new List<float>();
             var referenceExpectedDepthErrors = new List<float>();
             var candidateExpectedDepthErrors = new List<float>();
+            var candidateRasterExpectedDepthErrors = new List<float>();
+            var referenceRawDepthErrors = new List<float>();
+            var candidateRawDepthErrors = new List<float>();
             var referenceCandidateNormalAngles = new List<float>();
             var referenceExpectedNormalAngles = new List<float>();
             var candidateExpectedNormalAngles = new List<float>();
             double referenceDepthSum = 0d;
             double candidateDepthSum = 0d;
+            int projectedDepthSampleCount = 0;
+            int referenceVisibleDepthSampleCount = 0;
+            int candidateVisibleDepthSampleCount = 0;
+            int rejectedDepthSampleCount = 0;
             Matrix4x4 localToWorld = physicalTarget.transform.localToWorldMatrix;
             Matrix4x4 normalToWorld = localToWorld.inverse.transpose;
 
@@ -393,6 +453,7 @@ namespace Omni.Verification
                         continue;
                     }
 
+                    bool visiblePhysicalSurface = false;
                     if (TrySampleInterior(
                             reference.DepthPixels, reference.Mask,
                             reference.Width, reference.Height,
@@ -403,25 +464,61 @@ namespace Omni.Verification
                             candidateViewport, out Color candidateDepthPixel) &&
                         float.IsFinite(referenceDepthPixel.r) &&
                         float.IsFinite(candidateDepthPixel.r) &&
-                        referenceDepthPixel.r > 0f && candidateDepthPixel.r > 0f)
+                        float.IsFinite(referenceDepthPixel.g) &&
+                        float.IsFinite(candidateDepthPixel.g) &&
+                        referenceDepthPixel.r > 0f && candidateDepthPixel.r > 0f &&
+                        TryGetExpectedRasterDepth(
+                            reference,
+                            worldPoint,
+                            out float referenceRasterExpectedDepth,
+                            out float referenceExpectedRawDepth) &&
+                        TryGetExpectedRasterDepth(
+                            candidate,
+                            worldPoint,
+                            out float candidateRasterExpectedDepth,
+                            out float candidateExpectedRawDepth))
                     {
+                        projectedDepthSampleCount++;
                         float referenceExpectedDepth = Vector3.Dot(
                             referenceCamera.transform.forward,
                             worldPoint - referenceCamera.transform.position);
                         float candidateExpectedDepth = Vector3.Dot(
                             candidateCamera.transform.forward,
                             worldPoint - candidateCamera.transform.position);
-                        referenceDepthSum += referenceDepthPixel.r;
-                        candidateDepthSum += candidateDepthPixel.r;
-                        referenceCandidateDepthErrors.Add(
-                            Mathf.Abs(referenceDepthPixel.r - candidateDepthPixel.r));
-                        referenceExpectedDepthErrors.Add(
-                            Mathf.Abs(referenceDepthPixel.r - referenceExpectedDepth));
-                        candidateExpectedDepthErrors.Add(
-                            Mathf.Abs(candidateDepthPixel.r - candidateExpectedDepth));
+                        float referenceRawDepthError = Mathf.Abs(
+                            referenceDepthPixel.g - referenceExpectedRawDepth);
+                        float candidateRawDepthError = Mathf.Abs(
+                            candidateDepthPixel.g - candidateExpectedRawDepth);
+                        referenceRawDepthErrors.Add(referenceRawDepthError);
+                        candidateRawDepthErrors.Add(candidateRawDepthError);
+                        bool referenceVisible = referenceRawDepthError <= RawDepthMatchTolerance;
+                        bool candidateVisible = candidateRawDepthError <= RawDepthMatchTolerance;
+                        if (referenceVisible) referenceVisibleDepthSampleCount++;
+                        if (candidateVisible)
+                        {
+                            candidateVisibleDepthSampleCount++;
+                            candidateRasterExpectedDepthErrors.Add(Mathf.Abs(
+                                candidateDepthPixel.r - candidateRasterExpectedDepth));
+                        }
+                        visiblePhysicalSurface = referenceVisible && candidateVisible;
+                        if (visiblePhysicalSurface)
+                        {
+                            referenceDepthSum += referenceDepthPixel.r;
+                            candidateDepthSum += candidateDepthPixel.r;
+                            referenceCandidateDepthErrors.Add(
+                                Mathf.Abs(referenceDepthPixel.r - candidateDepthPixel.r));
+                            referenceExpectedDepthErrors.Add(
+                                Mathf.Abs(referenceDepthPixel.r - referenceExpectedDepth));
+                            candidateExpectedDepthErrors.Add(
+                                Mathf.Abs(candidateDepthPixel.r - candidateExpectedDepth));
+                        }
+                        else
+                        {
+                            rejectedDepthSampleCount++;
+                        }
                     }
 
-                    if (TrySampleInterior(
+                    if (visiblePhysicalSurface && TrySampleInterior(
                             reference.NormalPixels, reference.Mask,
                             reference.Width, reference.Height,
                             referenceViewport, out Color referenceNormalPixel) &&
@@ -448,8 +545,16 @@ namespace Omni.Verification
                 runId = runId,
                 feature = feature.ToString(),
                 rendererMode = rendererMode,
+                projectedDepthSampleCount = projectedDepthSampleCount,
+                referenceVisibleDepthSampleCount = referenceVisibleDepthSampleCount,
+                candidateVisibleDepthSampleCount = candidateVisibleDepthSampleCount,
                 measuredDepthSampleCount = depthCount,
+                rejectedDepthSampleCount = rejectedDepthSampleCount,
                 measuredNormalSampleCount = referenceCandidateNormalAngles.Count,
+                referenceRawDepthMeanAbsoluteError = Mean(referenceRawDepthErrors),
+                referenceRawDepthP95AbsoluteError = Percentile95(referenceRawDepthErrors),
+                candidateRawDepthMeanAbsoluteError = Mean(candidateRawDepthErrors),
+                candidateRawDepthP95AbsoluteError = Percentile95(candidateRawDepthErrors),
                 referenceMeanLinearEyeDepth = depthCount > 0
                     ? (float)(referenceDepthSum / depthCount)
                     : 0f,
@@ -462,6 +567,24 @@ namespace Omni.Verification
                 referenceExpectedDepthP95AbsoluteError = Percentile95(referenceExpectedDepthErrors),
                 candidateExpectedDepthMeanAbsoluteError = Mean(candidateExpectedDepthErrors),
                 candidateExpectedDepthP95AbsoluteError = Percentile95(candidateExpectedDepthErrors),
+                candidateRasterExpectedDepthMeanAbsoluteError =
+                    Mean(candidateRasterExpectedDepthErrors),
+                candidateRasterExpectedDepthP95AbsoluteError =
+                    Percentile95(candidateRasterExpectedDepthErrors),
+                referenceCameraNearClipPlane = reference.CameraNearClipPlane,
+                referenceProjectionNearClipPlane = GetProjectionNearClip(reference),
+                referenceCameraFarClipPlane = reference.CameraFarClipPlane,
+                referenceProjectionFarClipPlane = GetProjectionFarClip(reference),
+                candidateCameraNearClipPlane = candidate.CameraNearClipPlane,
+                candidateProjectionNearClipPlane = GetProjectionNearClip(candidate),
+                candidateCameraFarClipPlane = candidate.CameraFarClipPlane,
+                candidateProjectionFarClipPlane = GetProjectionFarClip(candidate),
+                candidateRadialActive = candidate.RadialActive,
+                candidateRadialEyeAtWarpCenter = candidate.RadialEyeAtWarpCenter,
+                candidateRadialScale = candidate.RadialGpuFrame.RadialScale,
+                candidateRadialMode = candidate.RadialGpuFrame.Mode,
+                candidateLinearRadius = candidate.RadialGpuFrame.LinearRadius,
+                candidateLog2ViewScale = candidate.RadialGpuFrame.Log2ViewScale,
                 referenceCandidateNormalMeanAngle = Mean(referenceCandidateNormalAngles),
                 referenceCandidateNormalP95Angle = Percentile95(referenceCandidateNormalAngles),
                 referenceExpectedNormalMeanAngle = Mean(referenceExpectedNormalAngles),
@@ -469,6 +592,128 @@ namespace Omni.Verification
                 candidateExpectedNormalMeanAngle = Mean(candidateExpectedNormalAngles),
                 candidateExpectedNormalP95Angle = Percentile95(candidateExpectedNormalAngles)
             };
+        }
+
+        private static bool IsVisiblePhysicalSurfaceSample(
+            Capture capture,
+            Vector3 physicalWorldPoint,
+            Vector3 viewport)
+        {
+            return TrySampleInterior(
+                    capture.DepthPixels,
+                    capture.Mask,
+                    capture.Width,
+                    capture.Height,
+                    viewport,
+                    out Color depthPixel) &&
+                float.IsFinite(depthPixel.r) &&
+                depthPixel.r > 0f &&
+                float.IsFinite(depthPixel.g) &&
+                TryGetExpectedRasterDepth(
+                    capture,
+                    physicalWorldPoint,
+                    out _,
+                    out float expectedRawDepth) &&
+                Mathf.Abs(depthPixel.g - expectedRawDepth) <= RawDepthMatchTolerance;
+        }
+
+        private static bool TryGetExpectedRasterDepth(
+            Capture capture,
+            Vector3 physicalWorldPoint,
+            out float rasterEyeDepth,
+            out float rawDepth)
+        {
+            rasterEyeDepth = 0f;
+            rawDepth = 0f;
+            if (capture == null) return false;
+
+            Vector3 viewPosition;
+            if (capture.RadialActive)
+            {
+                if (!capture.HasRadialSnapshot || !capture.RadialEyeAtWarpCenter)
+                    return false;
+
+                Vector3 rasterCameraRelative =
+                    physicalWorldPoint - capture.CameraPosition;
+                if (!Omni.Logical.Vector3.TryFromFloat3(
+                        new float3(
+                            rasterCameraRelative.x,
+                            rasterCameraRelative.y,
+                            rasterCameraRelative.z),
+                        out Omni.Logical.Vector3 logicalRelative) ||
+                    !capture.RadialSettings.TryMap(
+                        logicalRelative,
+                        out float3 mapped))
+                {
+                    return false;
+                }
+
+                Vector4 row0 = capture.RadialGpuFrame.ViewRow0;
+                Vector4 row1 = capture.RadialGpuFrame.ViewRow1;
+                Vector4 row2 = capture.RadialGpuFrame.ViewRow2;
+                var mappedRelative = new Vector3(mapped.x, mapped.y, mapped.z);
+                viewPosition = new Vector3(
+                    Vector3.Dot(new Vector3(row0.x, row0.y, row0.z), mappedRelative),
+                    Vector3.Dot(new Vector3(row1.x, row1.y, row1.z), mappedRelative),
+                    Vector3.Dot(new Vector3(row2.x, row2.y, row2.z), mappedRelative));
+            }
+            else
+            {
+                viewPosition = capture.ViewMatrix.MultiplyPoint3x4(physicalWorldPoint);
+            }
+
+            rasterEyeDepth = -viewPosition.z;
+            Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(
+                capture.ProjectionMatrix,
+                renderIntoTexture: true);
+            Vector4 clip = gpuProjection * new Vector4(
+                viewPosition.x, viewPosition.y, viewPosition.z, 1f);
+            if (!(rasterEyeDepth > 0f) || !float.IsFinite(rasterEyeDepth) ||
+                !float.IsFinite(clip.z) || !float.IsFinite(clip.w) ||
+                Mathf.Abs(clip.w) <= 1.0e-8f)
+            {
+                return false;
+            }
+
+            rawDepth = clip.z / clip.w;
+            return float.IsFinite(rawDepth);
+        }
+
+        private static float GetProjectionNearClip(Capture capture)
+        {
+            return TryGetProjectionNearFar(capture.ProjectionMatrix, out float near, out _)
+                ? near
+                : float.NaN;
+        }
+
+        private static float GetProjectionFarClip(Capture capture)
+        {
+            return TryGetProjectionNearFar(capture.ProjectionMatrix, out _, out float far)
+                ? far
+                : float.NaN;
+        }
+
+        private static bool TryGetProjectionNearFar(
+            Matrix4x4 projection,
+            out float near,
+            out float far)
+        {
+            near = float.NaN;
+            far = float.NaN;
+            float nearDenominator = projection.m22 - 1f;
+            float farDenominator = projection.m22 + 1f;
+            if (Mathf.Abs(projection.m32 + 1f) > 1.0e-4f ||
+                Mathf.Abs(projection.m33) > 1.0e-4f ||
+                Mathf.Abs(nearDenominator) <= 1.0e-8f ||
+                Mathf.Abs(farDenominator) <= 1.0e-8f)
+            {
+                return false;
+            }
+
+            near = projection.m23 / nearDenominator;
+            far = projection.m23 / farDenominator;
+            return near > 0f && far > near &&
+                float.IsFinite(near) && float.IsFinite(far);
         }
 
         public static void WriteMetrics(
@@ -771,6 +1016,17 @@ namespace Omni.Verification
             public Color[] DepthPixels { get; private set; }
             public Color[] NormalPixels { get; private set; }
             public bool WasCaptured { get; private set; }
+            public Matrix4x4 ProjectionMatrix => capturePass.ProjectionMatrix;
+            public Matrix4x4 ViewMatrix => capturePass.ViewMatrix;
+            public Vector3 CameraPosition => capturePass.CameraPosition;
+            public float CameraNearClipPlane => capturePass.CameraNearClipPlane;
+            public float CameraFarClipPlane => capturePass.CameraFarClipPlane;
+            public bool HasRadialSnapshot => capturePass.HasRadialSnapshot;
+            public bool RadialActive => capturePass.RadialActive;
+            public bool RadialEyeAtWarpCenter => capturePass.RadialEyeAtWarpCenter;
+            public Omni.RadialSettings RadialSettings => capturePass.RadialSettings;
+            public Omni.Rendering.Radial.GpuFrame RadialGpuFrame =>
+                capturePass.RadialGpuFrame;
 
             public CameraInputCaptureSession(Camera camera, int captureWidth, int captureHeight)
             {
@@ -880,6 +1136,16 @@ namespace Omni.Verification
                 Shader.PropertyToID("_CameraNormalsTexture");
 
             public bool Executed { get; private set; }
+            public Matrix4x4 ProjectionMatrix { get; private set; }
+            public Matrix4x4 ViewMatrix { get; private set; }
+            public Vector3 CameraPosition { get; private set; }
+            public float CameraNearClipPlane { get; private set; }
+            public float CameraFarClipPlane { get; private set; }
+            public bool HasRadialSnapshot { get; private set; }
+            public bool RadialActive { get; private set; }
+            public bool RadialEyeAtWarpCenter { get; private set; }
+            public Omni.RadialSettings RadialSettings { get; private set; }
+            public Omni.Rendering.Radial.GpuFrame RadialGpuFrame { get; private set; }
 
             public CameraInputCapturePass(
                 Material captureMaterial,
@@ -903,6 +1169,29 @@ namespace Omni.Verification
                 RenderGraph renderGraph,
                 ContextContainer frameData)
             {
+                UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+                Camera camera = cameraData.camera;
+                if (camera == null)
+                {
+                    return;
+                }
+
+                ProjectionMatrix = camera.projectionMatrix;
+                ViewMatrix = camera.worldToCameraMatrix;
+                CameraPosition = camera.transform.position;
+                CameraNearClipPlane = camera.nearClipPlane;
+                CameraFarClipPlane = camera.farClipPlane;
+                HasRadialSnapshot = Omni.RadialViewRegistry.TryGetCurrent(
+                    camera.GetEntityId(),
+                    out Omni.Rendering.Radial.ViewSnapshot snapshot);
+                if (HasRadialSnapshot)
+                {
+                    RadialActive = snapshot.IsRadialActive;
+                    RadialEyeAtWarpCenter = snapshot.IsEyeAtWarpCenter;
+                    RadialSettings = snapshot.Settings;
+                    RadialGpuFrame = snapshot.GpuFrame;
+                }
+
                 UniversalResourceData resources = frameData.Get<UniversalResourceData>();
                 TextureHandle depthSource = resources.cameraDepthTexture;
                 TextureHandle normalsSource = resources.cameraNormalsTexture;
