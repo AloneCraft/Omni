@@ -152,11 +152,86 @@ namespace Omni.Verification.Tests
                     .Single(light => light.name == "Realtime Directional Shadow Light");
                 Assert.That(directional.type, Is.EqualTo(LightType.Directional));
                 Assert.That(directional.shadows, Is.Not.EqualTo(LightShadows.None));
+
+                Camera radialCamera = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Camera>(true))
+                    .Single(candidate =>
+                        candidate.GetComponent<Omni.RadialCamera>() != null);
+                Camera standardCamera = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Camera>(true))
+                    .Single(candidate =>
+                        candidate.name == "Standard Lighting Verification Camera");
+                Assert.That(
+                    Vector3.Distance(
+                        standardCamera.transform.localPosition,
+                        radialCamera.transform.localPosition),
+                    Is.LessThan(1.0e-5f),
+                    "StandardとRadialの影形状を比べるCamera位置が一致していません。");
+                Assert.That(
+                    Quaternion.Angle(
+                        standardCamera.transform.localRotation,
+                        radialCamera.transform.localRotation),
+                    Is.LessThan(1.0e-4f),
+                    "StandardとRadialの影形状を比べるCamera姿勢が一致していません。");
+                Assert.That(
+                    standardCamera.fieldOfView,
+                    Is.EqualTo(radialCamera.fieldOfView).Within(1.0e-5f),
+                    "StandardとRadialの影形状を比べるFOVが一致していません。");
             }
             finally
             {
                 EditorSceneManager.CloseScene(scene, true);
             }
+        }
+
+        [Test]
+        public void RealtimeShadowCapture_UsesRouteCameraAndSynchronizesBrgChanges()
+        {
+            string automationPath = Path.Combine(
+                Application.dataPath,
+                "Development/Tools/Editor/ProjectAutomation/OmniOpenEditorAutomation.cs");
+            string source = File.ReadAllText(automationPath);
+            int methodStart = source.IndexOf(
+                "private static string CaptureRealtimeShadowVerification()",
+                System.StringComparison.Ordinal);
+            int methodEnd = source.IndexOf(
+                "private static string CaptureTerminalShadowVerification()",
+                methodStart,
+                System.StringComparison.Ordinal);
+            Assert.That(methodStart, Is.GreaterThanOrEqualTo(0));
+            Assert.That(methodEnd, Is.GreaterThan(methodStart));
+            string captureMethod = source.Substring(
+                methodStart,
+                methodEnd - methodStart);
+
+            StringAssert.Contains(
+                "\"Standard Lighting Verification Camera\"",
+                captureMethod,
+                "Standard Native経路をRadial Cameraで撮るとFail Closedと影差を混同します。");
+            StringAssert.Contains(
+                "Camera[] routeCameras",
+                captureMethod,
+                "各経路を同じ相対視点から撮るCamera計画が必要です。");
+            StringAssert.Contains(
+                "Transform[] routeRoots",
+                captureMethod,
+                "Logical Cameraを代理移動せず、各経路を同じ物理位置へ揃える必要があります。");
+            StringAssert.Contains(
+                "routeRoot.localPosition = alignedRootPosition",
+                captureMethod,
+                "経路ごとの横配置を影形状差へ混入させてはいけません。");
+            StringAssert.DoesNotContain(
+                "root.gameObject.SetActive(false)",
+                captureMethod,
+                "レーンの非アクティブ化はExclusion登録を外し、Standard MaterialをBRG候補へ混入させます。");
+            StringAssert.Contains(
+                "RadialSceneBatchRendererService.ProcessPendingChanges()",
+                captureMethod,
+                "BRG casterのON/OFFはCapture前にresidentへ同期する必要があります。");
+            StringAssert.Contains(
+                "useReceiverMask: false",
+                captureMethod,
+                "Projected sphere maskだけでは床の影形状を評価できません。");
         }
 
         [Test]
@@ -267,6 +342,39 @@ namespace Omni.Verification.Tests
             {
                 Object.DestroyImmediate(owner);
             }
+        }
+
+        [Test]
+        public void TerminalShadowCapture_OnlyColorIsRequired()
+        {
+            var captureMethod = typeof(LightingVerificationCaptureService)
+                .GetMethod(nameof(LightingVerificationCaptureService.CaptureHdr));
+            Assert.That(captureMethod, Is.Not.Null);
+            var inputRequirement = captureMethod.GetParameters()
+                .Single(parameter => parameter.Name == "requireInputBuffers");
+            Assert.That(inputRequirement.HasDefaultValue, Is.True);
+            Assert.That(inputRequirement.DefaultValue, Is.EqualTo(true),
+                "照明検証のDepth/Normals必須契約はデフォルトで維持します。");
+
+            string automationPath = Path.Combine(
+                Application.dataPath,
+                "Development/Tools/Editor/ProjectAutomation/OmniOpenEditorAutomation.cs");
+            string source = File.ReadAllText(automationPath);
+            int methodStart = source.IndexOf(
+                "private static string CaptureTerminalShadowVerification()");
+            int methodEnd = source.IndexOf(
+                "private static string EnableTerminalShadowNativeProxyCaster()",
+                methodStart);
+            Assert.That(methodStart, Is.GreaterThanOrEqualTo(0));
+            Assert.That(methodEnd, Is.GreaterThan(methodStart));
+            string terminalCapture = source.Substring(
+                methodStart, methodEnd - methodStart);
+            Assert.That(
+                System.Text.RegularExpressions.Regex.Matches(
+                    terminalCapture,
+                    "requireInputBuffers: false").Count,
+                Is.EqualTo(2),
+                "Terminal shadow ON/OFFは色差検証であり、照明入力bufferを必須にしません。");
         }
 
         [Test]

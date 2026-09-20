@@ -1156,6 +1156,9 @@ namespace Omni.Verification.Editor
             camera.transform.localPosition = new Vector3(0f, 4.8f, -12.5f);
             camera.transform.localRotation = Quaternion.Euler(17f, 0f, 0f);
             camera.fieldOfView = 52f;
+            standardCamera.transform.localPosition = camera.transform.localPosition;
+            standardCamera.transform.localRotation = camera.transform.localRotation;
+            standardCamera.fieldOfView = camera.fieldOfView;
 
             Light light = CreateDirectionalLight(
                 finiteRoot.transform, 2.0f, LightmapBakeType.Realtime);

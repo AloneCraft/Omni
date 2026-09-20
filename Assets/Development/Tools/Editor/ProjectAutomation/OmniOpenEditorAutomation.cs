@@ -3,6 +3,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Reflection;
 using System.Xml;
@@ -561,12 +562,32 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "build-lighting-shadows")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .BuildRealtimeShadows());
+                return;
+            }
+
             if (command == "open-lighting-reflection")
             {
                 WriteResponse(
                     id,
                     true,
                     Omni.Verification.Editor.LightingVerificationSceneBuilder.OpenReflectionProbes());
+                return;
+            }
+
+            if (command == "open-lighting-shadows")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .OpenRealtimeShadows());
                 return;
             }
 
@@ -1416,8 +1437,37 @@ public static class OmniOpenEditorAutomation
                 "terminal-input-state" => ReportTerminalInputState(),
                 "terminal-input-trace-reset" => ResetTerminalInputTrace(),
                 "terminal-shadow-state" => ReportTerminalShadowState(),
+                "terminal-shadow-focus-ball" => FocusTerminalShadowBall(),
+                "terminal-shadow-native-proxy-caster-on" =>
+                    EnableTerminalShadowNativeProxyCaster(),
+                "terminal-shadow-native-proxy-receiver-on" =>
+                    EnableTerminalShadowNativeProxyReceiver(),
+                "terminal-shadow-native-proxy-state" =>
+                    ReportTerminalShadowNativeProxyState(),
+                "capture-lighting-shadows" =>
+                    CaptureRealtimeShadowVerification(),
+                "lighting-shadow-standard-only" =>
+                    SetRealtimeShadowCasterRoute("Standard Native"),
+                "lighting-shadow-omni-native-only" =>
+                    SetRealtimeShadowCasterRoute("Omni Native"),
+                "lighting-shadow-omni-brg-only" =>
+                    SetRealtimeShadowCasterRoute("Omni Scene BRG"),
+                "lighting-shadow-all-casters" =>
+                    SetRealtimeShadowCasterRoute(null),
+                "lighting-shadow-brg-residents-off" =>
+                    SetRealtimeShadowBrgResidentCasting(false),
+                "lighting-shadow-brg-residents-on" =>
+                    SetRealtimeShadowBrgResidentCasting(true),
+                "capture-lighting-shadow-frame" =>
+                    CaptureRealtimeShadowFrame(false),
+                "capture-lighting-shadow-standard-frame" =>
+                    CaptureRealtimeShadowFrame(true),
                 "capture-terminal-shadow-verification" =>
                     CaptureTerminalShadowVerification(),
+                "capture-terminal-shadow-native-proxy" =>
+                    CaptureTerminalShadowNativeProxyComparison(),
+                "capture-terminal-shadow-octave-comparison" =>
+                    CaptureTerminalShadowOctaveComparison(),
                 "generate-radial-vfx" => GenerateRadialVfx(),
                 "generate-rendering-regression-vfx" => GenerateRenderingRegressionVfx(),
                 "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
@@ -4700,6 +4750,303 @@ public static class OmniOpenEditorAutomation
                $"renderers={renderers.Count}[{string.Join("|", renderers)}]";
     }
 
+    private static string SetRealtimeShadowCasterRoute(string selectedRoute)
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (!string.Equals(
+                scene.path,
+                Omni.Verification.LightingVerificationPaths.RealtimeShadowScene,
+                StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                "Realtime shadow caster selection requires RealtimeShadows.unity.");
+
+        MeshRenderer[] casters = scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<MeshRenderer>(true))
+            .Where(renderer => renderer.name.EndsWith(" Caster", StringComparison.Ordinal))
+            .ToArray();
+        foreach (MeshRenderer caster in casters)
+        {
+            bool enabled = selectedRoute == null ||
+                caster.name.StartsWith(selectedRoute, StringComparison.Ordinal);
+            caster.shadowCastingMode = enabled
+                ? UnityEngine.Rendering.ShadowCastingMode.On
+                : UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        RadialSceneBatchRendererService.RequestRebuild();
+        Omni.RadialGlobalRenderSystem.MarkDirty();
+        return "lighting-shadow-casters: selected=" +
+               (selectedRoute ?? "<all>") + ", count=" + casters.Length;
+    }
+
+    private static string SetRealtimeShadowBrgResidentCasting(bool enabled)
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (!string.Equals(
+                scene.path,
+                Omni.Verification.LightingVerificationPaths.RealtimeShadowScene,
+                StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                "Realtime shadow BRG resident selection requires RealtimeShadows.unity.");
+
+        MeshRenderer[] renderers = scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<MeshRenderer>(true))
+            .Where(renderer =>
+                renderer.name.StartsWith("Omni Scene BRG", StringComparison.Ordinal))
+            .ToArray();
+        foreach (MeshRenderer renderer in renderers)
+        {
+            renderer.shadowCastingMode = enabled
+                ? UnityEngine.Rendering.ShadowCastingMode.On
+                : UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        RadialSceneBatchRendererService.RequestRebuild();
+        return $"lighting-shadow-brg-residents: enabled={enabled}, count={renderers.Length}";
+    }
+
+    private static string CaptureRealtimeShadowFrame(bool useStandardCamera)
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (!string.Equals(
+                scene.path,
+                Omni.Verification.LightingVerificationPaths.RealtimeShadowScene,
+                StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                "Realtime shadow frame capture requires RealtimeShadows.unity.");
+
+        Camera camera = useStandardCamera
+            ? Resources.FindObjectsOfTypeAll<Camera>().Single(candidate =>
+                candidate.gameObject.scene == scene &&
+                candidate.name == "Standard Lighting Verification Camera")
+            : Camera.main;
+        MeshRenderer[] renderers = scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<MeshRenderer>(true))
+            .ToArray();
+        MeshRenderer receiver = renderers.Single(renderer =>
+            renderer.name == "Standard Native Receiver Floor");
+        string runId = DateTime.UtcNow.ToString(
+            "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        string outputDirectory = Path.Combine(
+            Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath,
+            "TestResults",
+            "RealtimeShadowFrames",
+            runId);
+        using Omni.Verification.LightingVerificationCaptureService.Capture capture =
+            Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                camera,
+                receiver,
+                outputDirectory,
+                "frame",
+                physicalBounds: receiver.bounds,
+                requireInputBuffers: false);
+        string casterState = string.Join(
+            "|",
+            renderers
+                .Where(renderer => renderer.name.EndsWith(" Caster", StringComparison.Ordinal))
+                .Select(renderer =>
+                    $"{renderer.name}:cast={renderer.shadowCastingMode}," +
+                    $"forceOff={renderer.forceRenderingOff}," +
+                    $"warpExcluded={Omni.RadialGlobalRenderSystem.IsWarpExcluded(renderer)}," +
+                    $"boundsCenter={renderer.bounds.center.ToString("F3")}," +
+                    $"boundsExtents={renderer.bounds.extents.ToString("F3")}"));
+        string result = $"realtime-shadow-frame: output={outputDirectory}, " +
+            $"camera={camera.name}, " +
+            $"brgMode={RadialBatchRendererRegistry.Mode}, " +
+            $"brgActive={RadialSceneBatchRendererService.IsActive}, " +
+            $"casters=[{casterState}]";
+        File.WriteAllText(
+            Path.Combine(outputDirectory, "state.txt"),
+            result + Environment.NewLine,
+            Encoding.UTF8);
+        return result;
+    }
+
+    private static string CaptureRealtimeShadowVerification()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (!string.Equals(
+                scene.path,
+                Omni.Verification.LightingVerificationPaths.RealtimeShadowScene,
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Realtime shadow capture requires RealtimeShadows.unity.");
+        }
+
+        Camera camera = Camera.main;
+        if (camera == null || !camera.gameObject.activeInHierarchy)
+            throw new InvalidOperationException(
+                "Realtime shadow verification camera was not found.");
+        Camera standardCamera = Resources.FindObjectsOfTypeAll<Camera>()
+            .Single(candidate =>
+                candidate.gameObject.scene == scene &&
+                candidate.name == "Standard Lighting Verification Camera");
+        Omni.RadialCamera radial = camera.GetComponent<Omni.RadialCamera>();
+        if (radial == null)
+            throw new InvalidOperationException(
+                "Realtime shadow verification camera requires RadialCamera.");
+
+        Light light = UnityEngine.Object.FindObjectsByType<Light>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None)
+            .Single(candidate =>
+                candidate.gameObject.scene == scene &&
+                candidate.name == "Realtime Directional Shadow Light");
+        MeshRenderer[] sceneRenderers = scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<MeshRenderer>(true))
+            .ToArray();
+        MeshRenderer[] receivers =
+        {
+            sceneRenderers.Single(renderer =>
+                renderer.name == "Standard Native Receiver Floor"),
+            sceneRenderers.Single(renderer =>
+                renderer.name == "Omni Native Receiver Floor"),
+            sceneRenderers.Single(renderer =>
+                renderer.name == "Omni Scene BRG Receiver Floor")
+        };
+        MeshRenderer[] casters =
+        {
+            sceneRenderers.Single(renderer => renderer.name == "Standard Native Caster"),
+            sceneRenderers.Single(renderer => renderer.name == "Omni Native Caster"),
+            sceneRenderers.Single(renderer => renderer.name == "Omni Scene BRG Caster")
+        };
+        string[] routeNames = { "standard-native", "omni-native", "omni-scene-brg" };
+        Camera[] routeCameras = { standardCamera, camera, camera };
+        Transform[] routeRoots = receivers
+            .Select(receiver => receiver.transform.parent)
+            .ToArray();
+        float[] octaveSteps =
+        {
+            Omni.Verification.LightingVerificationController.ProductOctaveStep,
+            Omni.Verification.LightingVerificationController.StressOctaveStep
+        };
+
+        string runId = DateTime.UtcNow.ToString(
+            "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        string outputDirectory = Path.Combine(
+            Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath,
+            "TestResults",
+            "RealtimeShadows",
+            runId);
+        float originalOctaveStep = radial.octaveStep;
+        bool originalAutoRadialScale = radial.autoRadialScale;
+        Vector3[] originalRouteRootPositions = routeRoots
+            .Select(root => root.localPosition)
+            .ToArray();
+        LightShadows originalShadows = light.shadows;
+        UnityEngine.Rendering.ShadowCastingMode[] originalCasterModes = casters
+            .Select(caster => caster.shadowCastingMode)
+            .ToArray();
+        var report = new StringBuilder();
+        report.AppendLine(
+            $"scene={scene.path}, brgMode={RadialBatchRendererRegistry.Mode}, " +
+            $"brgActive={RadialSceneBatchRendererService.IsActive}");
+        try
+        {
+            foreach (float octaveStep in octaveSteps)
+            {
+                radial.autoRadialScale = false;
+                radial.octaveStep = octaveStep;
+                radial.SetIdentityViewScale();
+                Omni.RadialGlobalRenderSystem.MarkDirty();
+                string octaveName = octaveStep >= 1f ? "octave-1" : "octave-0.01";
+                light.shadows = originalShadows;
+                foreach (MeshRenderer caster in casters)
+                    caster.shadowCastingMode =
+                        UnityEngine.Rendering.ShadowCastingMode.Off;
+                RadialSceneBatchRendererService.RequestRebuild();
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                Omni.RadialGlobalRenderSystem.MarkDirty();
+
+                for (int routeIndex = 0; routeIndex < receivers.Length; routeIndex++)
+                {
+                    MeshRenderer receiver = receivers[routeIndex];
+                    MeshRenderer caster = casters[routeIndex];
+                    Camera routeCamera = routeCameras[routeIndex];
+                    for (int index = 0; index < routeRoots.Length; index++)
+                    {
+                        Vector3 isolatedRootPosition = originalRouteRootPositions[index];
+                        isolatedRootPosition.z = -1000f - index * 10f;
+                        routeRoots[index].localPosition = isolatedRootPosition;
+                    }
+                    Transform routeRoot = routeRoots[routeIndex];
+                    Vector3 alignedRootPosition = originalRouteRootPositions[routeIndex];
+                    alignedRootPosition.x = 0f;
+                    routeRoot.localPosition = alignedRootPosition;
+                    Physics.SyncTransforms();
+                    RadialSceneBatchRendererService.RequestRebuild();
+                    RadialSceneBatchRendererService.ProcessPendingChanges();
+                    Omni.RadialGlobalRenderSystem.MarkDirty();
+                    caster.shadowCastingMode =
+                        UnityEngine.Rendering.ShadowCastingMode.On;
+                    RadialSceneBatchRendererService.RequestRebuild();
+                    RadialSceneBatchRendererService.ProcessPendingChanges();
+                    Omni.RadialGlobalRenderSystem.MarkDirty();
+                    using Omni.Verification.LightingVerificationCaptureService.Capture shadowOn =
+                        Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                            routeCamera,
+                            receiver,
+                            outputDirectory,
+                            octaveName + "-" + routeNames[routeIndex] + "-on",
+                            physicalBounds: receiver.bounds,
+                            requireInputBuffers: false);
+                    caster.shadowCastingMode =
+                        UnityEngine.Rendering.ShadowCastingMode.Off;
+                    RadialSceneBatchRendererService.RequestRebuild();
+                    RadialSceneBatchRendererService.ProcessPendingChanges();
+                    Omni.RadialGlobalRenderSystem.MarkDirty();
+                    using Omni.Verification.LightingVerificationCaptureService.Capture shadowOff =
+                        Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                            routeCamera,
+                            receiver,
+                            outputDirectory,
+                            octaveName + "-" + routeNames[routeIndex] + "-off",
+                            physicalBounds: receiver.bounds,
+                            requireInputBuffers: false);
+                    report.AppendLine(
+                        $"{octaveName}/{routeNames[routeIndex]}: " +
+                        $"camera={routeCamera.name}, " +
+                        $"cameraPosition={routeCamera.transform.position:R}, " +
+                        $"casterTransform={caster.transform.position:R}, " +
+                        $"casterBounds={caster.bounds.center:R}, " +
+                        $"casterForceOff={caster.forceRenderingOff}, " +
+                        $"receiverForceOff={receiver.forceRenderingOff}, " +
+                        "masked=[" + MeasureTerminalShadowDifference(
+                            shadowOn,
+                            shadowOff,
+                            useReceiverMask: true) + "], fullFrame=[" +
+                        MeasureTerminalShadowDifference(
+                            shadowOn,
+                            shadowOff,
+                            useReceiverMask: false) + "]");
+                }
+            }
+        }
+        finally
+        {
+            radial.octaveStep = originalOctaveStep;
+            radial.autoRadialScale = originalAutoRadialScale;
+            radial.SetIdentityViewScale();
+            for (int index = 0; index < routeRoots.Length; index++)
+                routeRoots[index].localPosition = originalRouteRootPositions[index];
+            Physics.SyncTransforms();
+            light.shadows = originalShadows;
+            for (int index = 0; index < casters.Length; index++)
+                casters[index].shadowCastingMode = originalCasterModes[index];
+            RadialSceneBatchRendererService.RequestRebuild();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Omni.RadialGlobalRenderSystem.MarkDirty();
+        }
+
+        Directory.CreateDirectory(outputDirectory);
+        string reportText = report.ToString();
+        File.WriteAllText(
+            Path.Combine(outputDirectory, "metrics.txt"),
+            reportText,
+            Encoding.UTF8);
+        return $"realtime-shadow-capture: output={outputDirectory}{Environment.NewLine}" +
+               reportText;
+    }
+
     private static string CaptureTerminalShadowVerification()
     {
         if (!EditorApplication.isPlaying)
@@ -4739,14 +5086,16 @@ public static class OmniOpenEditorAutomation
                 receiver,
                 outputDirectory,
                 "shadow-on",
-                physicalBounds: receiver.bounds);
+                physicalBounds: receiver.bounds,
+                requireInputBuffers: false);
             mainLight.shadows = LightShadows.None;
             shadowOff = Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
                 camera,
                 receiver,
                 outputDirectory,
                 "shadow-off",
-                physicalBounds: receiver.bounds);
+                physicalBounds: receiver.bounds,
+                requireInputBuffers: false);
         }
         finally
         {
@@ -4778,6 +5127,395 @@ public static class OmniOpenEditorAutomation
             shadowOn?.Dispose();
             shadowOff?.Dispose();
         }
+    }
+
+    private static string EnableTerminalShadowNativeProxyCaster()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            throw new InvalidOperationException(
+                "Terminal native shadow proxy diagnostics require Play Mode.");
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (!string.Equals(
+                scene.path,
+                "Assets/Scenes/Terminal/TerminalScene.unity",
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Terminal native shadow proxy diagnostics require TerminalScene.unity.");
+        }
+
+        GameObject existing = GameObject.Find("[Omni] Terminal Native Shadow Proxy");
+        if (existing != null)
+        {
+            UnityEngine.Object.DestroyImmediate(existing);
+        }
+
+        GameObject root = CreateTerminalNativeShadowProxy(scene);
+        return $"terminal-shadow-native-proxy-caster: renderers={root.transform.childCount}";
+    }
+
+    private static string EnableTerminalShadowNativeProxyReceiver()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            throw new InvalidOperationException(
+                "Terminal native shadow proxy diagnostics require Play Mode.");
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        GameObject root = GameObject.Find("[Omni] Terminal Native Shadow Proxy");
+        if (root == null)
+        {
+            throw new InvalidOperationException(
+                "Enable the Terminal native shadow caster proxy first.");
+        }
+
+        MeshRenderer receiver = ResolveTerminalShadowReceiver(
+            scene,
+            ResolveTerminalShadowCamera());
+        CreateTerminalNativeShadowReceiverProxy(receiver, root.transform);
+        return "terminal-shadow-native-proxy-receiver: receiver=" +
+               BuildTerminalShadowHierarchyPath(receiver.transform);
+    }
+
+    private static string ReportTerminalShadowNativeProxyState()
+    {
+        GameObject root = GameObject.Find("[Omni] Terminal Native Shadow Proxy");
+        if (root == null)
+        {
+            return "terminal-shadow-native-proxy-state: root=<missing>";
+        }
+
+        MeshRenderer[] renderers = root.GetComponentsInChildren<MeshRenderer>(
+            includeInactive: true);
+        var entries = new List<string>(renderers.Length);
+        foreach (MeshRenderer renderer in renderers)
+        {
+            string materials = string.Join(",", renderer.sharedMaterials
+                .Select(material => material == null
+                    ? "<null>"
+                    : material.name + "/" +
+                      (material.shader == null ? "<null>" : material.shader.name)));
+            entries.Add(
+                $"{renderer.name}:enabled={renderer.enabled}," +
+                $"active={renderer.gameObject.activeInHierarchy}," +
+                $"forceOff={renderer.forceRenderingOff}," +
+                $"cast={renderer.shadowCastingMode}," +
+                $"receive={renderer.receiveShadows}," +
+                $"layer={renderer.gameObject.layer}," +
+                $"renderingLayerMask={renderer.renderingLayerMask}," +
+                $"bounds={renderer.bounds},materials=[{materials}]");
+        }
+
+        return $"terminal-shadow-native-proxy-state: count={renderers.Length}, " +
+               string.Join("|", entries);
+    }
+
+    private static string FocusTerminalShadowBall()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            throw new InvalidOperationException(
+                "Terminal shadow camera focus requires Play Mode.");
+        }
+
+        Camera camera = ResolveTerminalShadowCamera();
+        MeshRenderer target = null;
+        MeshRenderer[] renderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(
+            FindObjectsInactive.Exclude,
+            FindObjectsSortMode.None);
+        foreach (MeshRenderer renderer in renderers)
+        {
+            if (renderer != null &&
+                string.Equals(renderer.name, "Ball_Part", StringComparison.Ordinal) &&
+                BuildTerminalShadowHierarchyPath(renderer.transform)
+                    .Contains("/UnityMaterialBall/", StringComparison.Ordinal))
+            {
+                target = renderer;
+                break;
+            }
+        }
+        if (target == null)
+        {
+            throw new InvalidOperationException(
+                "Terminal UnityMaterialBall/Ball/Ball_Part was not found.");
+        }
+
+        // TerminalScene sample contract: UnityMaterialBall physical center. Native
+        // display proxies can move to the origin after BRG exclusion, so their bounds
+        // are not a stable focus source for this mixed-path experiment.
+        Vector3 focus = new Vector3(74.0f, 366.116455f, -2418.301f);
+        camera.transform.position = focus + new Vector3(3.0f, 1.1f, 6.0f);
+        camera.transform.rotation = Quaternion.LookRotation(
+            focus - camera.transform.position,
+            Vector3.up);
+        Physics.SyncTransforms();
+        return $"terminal-shadow-focus-ball: camera={camera.transform.position:R}, " +
+               $"rotation={camera.transform.rotation.eulerAngles:R}, focus={focus:R}";
+    }
+
+    private static string CaptureTerminalShadowOctaveComparison()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            throw new InvalidOperationException(
+                "Terminal shadow octave comparison requires Play Mode.");
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (!string.Equals(
+                scene.path,
+                "Assets/Scenes/Terminal/TerminalScene.unity",
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Terminal shadow octave comparison requires TerminalScene.unity.");
+        }
+
+        Camera camera = ResolveTerminalShadowCamera();
+        Omni.RadialCamera driver = camera.GetComponent<Omni.RadialCamera>();
+        if (driver == null)
+        {
+            throw new InvalidOperationException(
+                "Terminal Game camera does not have a RadialCamera.");
+        }
+
+        MeshRenderer receiver = ResolveTerminalShadowReceiver(scene, camera);
+        string runId = DateTime.UtcNow.ToString(
+            "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        string outputDirectory = Path.Combine(
+            Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath,
+            "TestResults",
+            "TerminalShadowOctave",
+            runId);
+
+        float originalOctaveStep = driver.octaveStep;
+        bool originalAutoRadialScale = driver.autoRadialScale;
+        Omni.Verification.LightingVerificationCaptureService.Capture octaveOne = null;
+        Omni.Verification.LightingVerificationCaptureService.Capture octaveExtreme = null;
+        try
+        {
+            driver.autoRadialScale = false;
+            driver.octaveStep = 1f;
+            octaveOne = Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                camera,
+                receiver,
+                outputDirectory,
+                "octave-1",
+                physicalBounds: receiver.bounds,
+                requireInputBuffers: false);
+
+            driver.octaveStep = 0.01f;
+            octaveExtreme =
+                Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                    camera,
+                    receiver,
+                    outputDirectory,
+                    "octave-0p01",
+                    physicalBounds: receiver.bounds,
+                    requireInputBuffers: false);
+
+            string maskedMetrics = MeasureTerminalShadowDifference(
+                octaveExtreme, octaveOne, useReceiverMask: true);
+            string fullFrameMetrics = MeasureTerminalShadowDifference(
+                octaveExtreme, octaveOne, useReceiverMask: false);
+            string result =
+                $"terminal-shadow-octave-comparison: output={outputDirectory}, " +
+                $"camera={BuildTerminalShadowHierarchyPath(camera.transform)}, " +
+                $"cameraPosition={camera.transform.position:R}, mode={driver.mode}, " +
+                $"originalOctaveStep={originalOctaveStep:R}, " +
+                $"originalAutoRadialScale={originalAutoRadialScale}, " +
+                $"masked=[{maskedMetrics}], fullFrame=[{fullFrameMetrics}]";
+            File.WriteAllText(
+                Path.Combine(outputDirectory, "metrics.txt"),
+                result + Environment.NewLine,
+                Encoding.UTF8);
+            return result;
+        }
+        finally
+        {
+            octaveOne?.Dispose();
+            octaveExtreme?.Dispose();
+            driver.octaveStep = originalOctaveStep;
+            driver.autoRadialScale = originalAutoRadialScale;
+        }
+    }
+
+    private static string CaptureTerminalShadowNativeProxyComparison()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            throw new InvalidOperationException(
+                "Terminal native shadow proxy comparison requires Play Mode.");
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (!string.Equals(
+                scene.path,
+                "Assets/Scenes/Terminal/TerminalScene.unity",
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Terminal native shadow proxy comparison requires TerminalScene.unity.");
+        }
+
+        Camera camera = ResolveTerminalShadowCamera();
+        MeshRenderer receiver = ResolveTerminalShadowReceiver(scene, camera);
+        string runId = DateTime.UtcNow.ToString(
+            "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        string outputDirectory = Path.Combine(
+            Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath,
+            "TestResults",
+            "TerminalShadowNativeProxy",
+            runId);
+
+        Omni.Verification.LightingVerificationCaptureService.Capture brgOnly = null;
+        Omni.Verification.LightingVerificationCaptureService.Capture nativeCaster = null;
+        Omni.Verification.LightingVerificationCaptureService.Capture nativeCasterReceiver = null;
+        GameObject proxyRoot = null;
+        try
+        {
+            brgOnly = Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                camera,
+                receiver,
+                outputDirectory,
+                "brg-only",
+                physicalBounds: receiver.bounds,
+                requireInputBuffers: false);
+            proxyRoot = CreateTerminalNativeShadowProxy(scene);
+            int casterCount = proxyRoot.transform.childCount;
+            nativeCaster = Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                camera,
+                receiver,
+                outputDirectory,
+                "native-caster",
+                physicalBounds: receiver.bounds,
+                requireInputBuffers: false);
+            CreateTerminalNativeShadowReceiverProxy(receiver, proxyRoot.transform);
+            nativeCasterReceiver =
+                Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                    camera,
+                    receiver,
+                    outputDirectory,
+                    "native-caster-receiver",
+                    physicalBounds: receiver.bounds,
+                    requireInputBuffers: false);
+
+            string casterMasked = MeasureTerminalShadowDifference(
+                nativeCaster, brgOnly, useReceiverMask: true);
+            string casterFull = MeasureTerminalShadowDifference(
+                nativeCaster, brgOnly, useReceiverMask: false);
+            string receiverMasked = MeasureTerminalShadowDifference(
+                nativeCasterReceiver, nativeCaster, useReceiverMask: true);
+            string receiverFull = MeasureTerminalShadowDifference(
+                nativeCasterReceiver, nativeCaster, useReceiverMask: false);
+            string result =
+                $"terminal-shadow-native-proxy: output={outputDirectory}, " +
+                $"casterRenderers={casterCount}, " +
+                $"casterVsBrgMasked=[{casterMasked}], " +
+                $"casterVsBrgFull=[{casterFull}], " +
+                $"receiverVsCasterMasked=[{receiverMasked}], " +
+                $"receiverVsCasterFull=[{receiverFull}]";
+            File.WriteAllText(
+                Path.Combine(outputDirectory, "metrics.txt"),
+                result + Environment.NewLine,
+                Encoding.UTF8);
+            return result;
+        }
+        finally
+        {
+            brgOnly?.Dispose();
+            nativeCaster?.Dispose();
+            nativeCasterReceiver?.Dispose();
+            if (proxyRoot != null)
+            {
+                UnityEngine.Object.DestroyImmediate(proxyRoot);
+            }
+        }
+    }
+
+    private static GameObject CreateTerminalNativeShadowProxy(Scene scene)
+    {
+        var root = new GameObject("[Omni] Terminal Native Shadow Proxy");
+        SceneManager.MoveGameObjectToScene(root, scene);
+        MeshRenderer[] renderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(
+            FindObjectsInactive.Exclude,
+            FindObjectsSortMode.None);
+        int created = 0;
+        foreach (MeshRenderer source in renderers)
+        {
+            if (source == null || !source.enabled || !source.gameObject.activeInHierarchy ||
+                !BuildTerminalShadowHierarchyPath(source.transform)
+                    .Contains("/UnityMaterialBall/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            MeshFilter sourceFilter = source.GetComponent<MeshFilter>();
+            if (sourceFilter == null || sourceFilter.sharedMesh == null)
+            {
+                continue;
+            }
+
+            var proxy = new GameObject(source.name + " [Native Shadow Proxy]");
+            proxy.transform.SetParent(root.transform, worldPositionStays: false);
+            proxy.transform.SetPositionAndRotation(
+                source.transform.position,
+                source.transform.rotation);
+            proxy.transform.localScale = source.transform.lossyScale;
+            proxy.layer = source.gameObject.layer;
+            proxy.AddComponent<RadialSceneBatchRendererExclusion>();
+            proxy.AddComponent<MeshFilter>().sharedMesh = sourceFilter.sharedMesh;
+            MeshRenderer proxyRenderer = proxy.AddComponent<MeshRenderer>();
+            proxyRenderer.sharedMaterials = source.sharedMaterials;
+            proxyRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            proxyRenderer.receiveShadows = false;
+            proxyRenderer.renderingLayerMask = source.renderingLayerMask;
+            created++;
+        }
+
+        if (created == 0)
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+            throw new InvalidOperationException(
+                "Terminal UnityMaterialBall did not provide any native shadow proxy renderers.");
+        }
+
+        return root;
+    }
+
+    private static void CreateTerminalNativeShadowReceiverProxy(
+        MeshRenderer source,
+        Transform parent)
+    {
+        MeshFilter sourceFilter = source.GetComponent<MeshFilter>();
+        if (sourceFilter == null || sourceFilter.sharedMesh == null)
+        {
+            throw new InvalidOperationException(
+                "Terminal shadow receiver does not have a MeshFilter mesh.");
+        }
+
+        var proxy = new GameObject(source.name + " [Native Shadow Receiver Proxy]");
+        proxy.transform.SetParent(parent, worldPositionStays: false);
+        proxy.transform.SetPositionAndRotation(
+            source.transform.position + Vector3.up * 0.003f,
+            source.transform.rotation);
+        proxy.transform.localScale = source.transform.lossyScale;
+        proxy.layer = source.gameObject.layer;
+        proxy.AddComponent<RadialSceneBatchRendererExclusion>();
+        proxy.AddComponent<MeshFilter>().sharedMesh = sourceFilter.sharedMesh;
+        MeshRenderer proxyRenderer = proxy.AddComponent<MeshRenderer>();
+        proxyRenderer.sharedMaterials = source.sharedMaterials;
+        proxyRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        proxyRenderer.receiveShadows = true;
+        proxyRenderer.renderingLayerMask = source.renderingLayerMask;
+        proxyRenderer.lightmapIndex = source.lightmapIndex;
+        proxyRenderer.lightmapScaleOffset = source.lightmapScaleOffset;
+        proxyRenderer.realtimeLightmapIndex = source.realtimeLightmapIndex;
+        proxyRenderer.realtimeLightmapScaleOffset = source.realtimeLightmapScaleOffset;
     }
 
     private static Camera ResolveTerminalShadowCamera()
