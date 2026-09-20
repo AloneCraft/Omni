@@ -570,6 +570,15 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "open-lighting-apv")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder.OpenAdaptiveProbeVolumes());
+                return;
+            }
+
             if (command == "bake-lighting-reflection")
             {
                 WriteResponse(

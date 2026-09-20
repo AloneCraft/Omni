@@ -110,6 +110,27 @@ namespace Omni.Verification.Editor
             return "Opened " + scene.path;
         }
 
+        /// <summary>
+        /// 既存のAPV検証Sceneを再生成・保存せず、単独で開きます。
+        /// </summary>
+        [MenuItem("Tools/Omni/Verification/Open Adaptive Probe Volume Verification")]
+        public static string OpenAdaptiveProbeVolumes()
+        {
+            Scene scene = EditorSceneManager.OpenScene(
+                LightingVerificationPaths.AdaptiveProbeVolumeScene,
+                OpenSceneMode.Single);
+            if (!scene.IsValid() ||
+                !string.Equals(
+                    scene.path,
+                    LightingVerificationPaths.AdaptiveProbeVolumeScene,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "The Omni Adaptive Probe Volume verification scene was not opened.");
+            }
+            return "Opened " + scene.path;
+        }
+
         [MenuItem("Tools/Omni/Verification/Bake Reflection Probe Verification")]
         public static string BakeReflectionProbes()
         {

@@ -22,6 +22,7 @@ param(
             'build-rendering-regression',
             'build-lighting-verification',
             'open-lighting-reflection',
+            'open-lighting-apv',
             'bake-lighting-reflection',
             'capture-lighting-reflection',
             'bake-lighting-verification',
