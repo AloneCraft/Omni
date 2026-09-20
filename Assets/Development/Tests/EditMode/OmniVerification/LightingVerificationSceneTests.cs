@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Omni.BatchRendering;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -21,6 +22,7 @@ namespace Omni.Verification.Tests
             string[] scenePaths =
             {
                 "Assets/Omni/Verification/Functions/Lighting/ReflectionProbes.unity",
+                "Assets/Omni/Verification/Functions/Lighting/RealtimeShadows.unity",
                 "Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity",
                 "Assets/Omni/Verification/Functions/Lighting/Lightmaps.unity"
             };
@@ -102,6 +104,54 @@ namespace Omni.Verification.Tests
                 Assert.That(ceiling.sharedMaterial.shader.name,
                     Does.Contain("Omni"),
                     "Ceiling は対数カメラ用 Shader を使用する必要があります。");
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+        [Test]
+        public void RealtimeShadowScene_SeparatesNativeAndSceneBrgRoutes()
+        {
+            const string path =
+                "Assets/Omni/Verification/Functions/Lighting/RealtimeShadows.unity";
+            Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            try
+            {
+                MeshRenderer[] renderers = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<MeshRenderer>(true))
+                    .ToArray();
+                MeshRenderer[] standardNative = renderers
+                    .Where(renderer => renderer.name.StartsWith("Standard Native"))
+                    .ToArray();
+                MeshRenderer[] omniNative = renderers
+                    .Where(renderer => renderer.name.StartsWith("Omni Native"))
+                    .ToArray();
+                MeshRenderer[] omniBrg = renderers
+                    .Where(renderer => renderer.name.StartsWith("Omni Scene BRG"))
+                    .ToArray();
+
+                Assert.That(standardNative, Has.Length.EqualTo(3));
+                Assert.That(omniNative, Has.Length.EqualTo(3));
+                Assert.That(omniBrg, Has.Length.EqualTo(3));
+                Assert.That(standardNative, Has.All.Matches<MeshRenderer>(renderer =>
+                    renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
+                Assert.That(omniNative, Has.All.Matches<MeshRenderer>(renderer =>
+                    renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
+                Assert.That(omniBrg, Has.All.Matches<MeshRenderer>(renderer =>
+                    renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
+                Assert.That(standardNative, Has.All.Matches<MeshRenderer>(renderer =>
+                    renderer.sharedMaterial.shader.name == "Universal Render Pipeline/Lit"));
+                Assert.That(omniNative.Concat(omniBrg),
+                    Has.All.Matches<MeshRenderer>(renderer =>
+                        renderer.sharedMaterial.shader.name.StartsWith("Omni/Radial/")));
+
+                Light directional = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Light>(true))
+                    .Single(light => light.name == "Realtime Directional Shadow Light");
+                Assert.That(directional.type, Is.EqualTo(LightType.Directional));
+                Assert.That(directional.shadows, Is.Not.EqualTo(LightShadows.None));
             }
             finally
             {

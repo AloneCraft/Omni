@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using Omni.BatchRendering;
 using Omni.Lighting;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -66,6 +67,7 @@ namespace Omni.Verification.Editor
             try
             {
                 BuildReflectionScene(materials, reflectionSettings);
+                BuildRealtimeShadowScene(materials);
                 BuildApvScene(materials, apvPipeline, bakingSet, apvSettings);
                 BuildLightmapScene(materials, lightmapSettings);
                 RegisterApvScene();
@@ -79,8 +81,48 @@ namespace Omni.Verification.Editor
                     EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
             }
 
-            return "Built ReflectionProbes, AdaptiveProbeVolumes and Lightmaps scenes; " +
+            return "Built ReflectionProbes, RealtimeShadows, AdaptiveProbeVolumes and Lightmaps scenes; " +
                 "registered APV Baking Set; connected Hub additive loader.";
+        }
+
+        [MenuItem("Tools/Omni/Verification/Build Realtime Shadow Verification")]
+        public static string BuildRealtimeShadows()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException(
+                    "Exit Play Mode before building RealtimeShadows.");
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (activeScene.IsValid() && activeScene.isDirty)
+                throw new InvalidOperationException(
+                    "Refusing to replace a dirty active Scene: " + activeScene.path);
+
+            EnsureFolder(LightingVerificationPaths.Root);
+            Material standard = AssetDatabase.LoadAssetAtPath<Material>(
+                MaterialRoot + "/StandardDiffuse.mat");
+            Material omni = AssetDatabase.LoadAssetAtPath<Material>(
+                MaterialRoot + "/OmniDiffuse.mat");
+            if (standard == null || omni == null)
+                throw new InvalidOperationException(
+                    "Lighting verification materials are missing. Run Build Lighting Verification first.");
+
+            SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                BuildRealtimeShadowScene(new MaterialSet
+                {
+                    StandardDiffuse = standard,
+                    OmniDiffuse = omni
+                });
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+            }
+            finally
+            {
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+            }
+
+            return "Built " + LightingVerificationPaths.RealtimeShadowScene;
         }
 
         [MenuItem("Tools/Omni/Verification/Bake Lighting Verification")]
@@ -119,6 +161,23 @@ namespace Omni.Verification.Editor
             {
                 throw new InvalidOperationException(
                     "The Omni Reflection Probe verification scene was not opened.");
+            }
+            return "Opened " + scene.path;
+        }
+
+        [MenuItem("Tools/Omni/Verification/Open Realtime Shadow Verification")]
+        public static string OpenRealtimeShadows()
+        {
+            Scene scene = EditorSceneManager.OpenScene(
+                LightingVerificationPaths.RealtimeShadowScene, OpenSceneMode.Single);
+            if (!scene.IsValid() ||
+                !string.Equals(
+                    scene.path,
+                    LightingVerificationPaths.RealtimeShadowScene,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "The Omni realtime shadow verification scene was not opened.");
             }
             return "Opened " + scene.path;
         }
@@ -1082,6 +1141,90 @@ namespace Omni.Verification.Editor
                 referenceMaterial: materials.StandardMetal,
                 candidateMaterial: materials.OmniMetal);
             SaveScene(scene, LightingVerificationPaths.ReflectionScene);
+        }
+
+        private static void BuildRealtimeShadowScene(MaterialSet materials)
+        {
+            Scene scene = CreateScene(
+                LightingVerificationPaths.RealtimeShadowScene,
+                "Realtime Shadow Verification",
+                out GameObject finiteRoot,
+                out _,
+                out Camera camera,
+                out Camera standardCamera);
+            standardCamera.gameObject.SetActive(false);
+            camera.transform.localPosition = new Vector3(0f, 4.8f, -12.5f);
+            camera.transform.localRotation = Quaternion.Euler(17f, 0f, 0f);
+            camera.fieldOfView = 52f;
+
+            Light light = CreateDirectionalLight(
+                finiteRoot.transform, 2.0f, LightmapBakeType.Realtime);
+            light.name = "Realtime Directional Shadow Light";
+            light.transform.localRotation = Quaternion.Euler(40f, -65f, 0f);
+            light.shadowStrength = 1f;
+
+            CreateRealtimeShadowLane(
+                finiteRoot.transform,
+                "Standard Native",
+                -4.2f,
+                materials.StandardDiffuse,
+                excludeFromSceneBrg: true);
+            CreateRealtimeShadowLane(
+                finiteRoot.transform,
+                "Omni Native",
+                0f,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: true);
+            CreateRealtimeShadowLane(
+                finiteRoot.transform,
+                "Omni Scene BRG",
+                4.2f,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: false);
+
+            SaveScene(scene, LightingVerificationPaths.RealtimeShadowScene);
+        }
+
+        private static void CreateRealtimeShadowLane(
+            Transform parent,
+            string laneName,
+            float x,
+            Material material,
+            bool excludeFromSceneBrg)
+        {
+            var lane = new GameObject(laneName);
+            lane.transform.SetParent(parent, false);
+            lane.transform.localPosition = new Vector3(x, 0f, 1.5f);
+
+            GameObject floor = CreatePrimitive(
+                lane.transform,
+                PrimitiveType.Cube,
+                laneName + " Receiver Floor",
+                new Vector3(0f, -0.1f, 1.4f),
+                new Vector3(3.6f, 0.2f, 7f),
+                material);
+            GameObject wall = CreatePrimitive(
+                lane.transform,
+                PrimitiveType.Cube,
+                laneName + " Receiver Wall",
+                new Vector3(0f, 2.2f, 4.8f),
+                new Vector3(3.6f, 4.6f, 0.2f),
+                material);
+            GameObject caster = CreatePrimitive(
+                lane.transform,
+                PrimitiveType.Cube,
+                laneName + " Caster",
+                new Vector3(0.6f, 1.5f, 0.45f),
+                new Vector3(0.9f, 3f, 0.9f),
+                material);
+            caster.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.On;
+            floor.GetComponent<Renderer>().receiveShadows = true;
+            wall.GetComponent<Renderer>().receiveShadows = true;
+
+            if (!excludeFromSceneBrg) return;
+            floor.AddComponent<RadialSceneBatchRendererExclusion>();
+            wall.AddComponent<RadialSceneBatchRendererExclusion>();
+            caster.AddComponent<RadialSceneBatchRendererExclusion>();
         }
 
         private static void BuildApvScene(
