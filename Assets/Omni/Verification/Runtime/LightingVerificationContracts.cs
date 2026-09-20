@@ -96,6 +96,79 @@ namespace Omni.Verification
         public float candidateExpectedNormalP95Angle;
     }
 
+    /// <summary>影ON/OFF差分マスクを、同じ物理配置の2経路間で比較した結果です。</summary>
+    [Serializable]
+    public sealed class LightingVerificationShadowParityMetrics
+    {
+        public string runId;
+        public string octaveCondition;
+        public string referenceRoute;
+        public string candidateRoute;
+        public int referenceSampleCount;
+        public int candidateSampleCount;
+        public int referenceAffectedPixelCount;
+        public int candidateAffectedPixelCount;
+        public int intersectionPixelCount;
+        public int unionPixelCount;
+        public float intersectionOverUnion;
+        public Vector2 referenceCentroid;
+        public Vector2 candidateCentroid;
+        public float centroidDistancePixels;
+        public RectInt referenceBounds;
+        public RectInt candidateBounds;
+        public bool passed;
+        public string failureReason;
+
+        /// <summary>製品条件で影の位置と形状が一致しているかを評価します。</summary>
+        public void Evaluate(
+            float minimumIntersectionOverUnion = 0.9f,
+            float maximumCentroidDistancePixels = 2f)
+        {
+            bool wasDrawn = referenceAffectedPixelCount > 0 &&
+                candidateAffectedPixelCount > 0;
+            passed = wasDrawn &&
+                intersectionOverUnion >= minimumIntersectionOverUnion &&
+                centroidDistancePixels <= maximumCentroidDistancePixels;
+            failureReason = passed
+                ? string.Empty
+                : !wasDrawn
+                    ? "Reference or candidate shadow difference mask was empty."
+                    : $"iou={intersectionOverUnion:F4}, " +
+                      $"centroidDistance={centroidDistancePixels:F3}px";
+        }
+    }
+
+    /// <summary>影ON/OFFから抽出した差分領域です。</summary>
+    public sealed class LightingVerificationShadowDifferenceMask
+    {
+        internal readonly bool[] Pixels;
+
+        public int Width { get; }
+        public int Height { get; }
+        public int SampleCount { get; }
+        public int AffectedPixelCount { get; }
+        public RectInt Bounds { get; }
+        public Vector2 Centroid { get; }
+
+        internal LightingVerificationShadowDifferenceMask(
+            bool[] pixels,
+            int width,
+            int height,
+            int sampleCount,
+            int affectedPixelCount,
+            RectInt bounds,
+            Vector2 centroid)
+        {
+            Pixels = pixels;
+            Width = width;
+            Height = height;
+            SampleCount = sampleCount;
+            AffectedPixelCount = affectedPixelCount;
+            Bounds = bounds;
+            Centroid = centroid;
+        }
+    }
+
     /// <summary>照明検証で共有するシーンと出力の規約です。</summary>
     public static class LightingVerificationPaths
     {

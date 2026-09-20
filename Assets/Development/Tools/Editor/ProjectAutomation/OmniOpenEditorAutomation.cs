@@ -659,6 +659,7 @@ public static class OmniOpenEditorAutomation
                     new[]
                     {
                         "Omni.Verification.Tests.LightingVerificationSceneTests",
+                        "Omni.Verification.Tests.LightingVerificationShadowParityTests",
                         "Omni.Verification.Tests.HubScaleDistanceInspectionTests",
                     });
                 return;
@@ -5064,6 +5065,9 @@ public static class OmniOpenEditorAutomation
         {
             foreach (float octaveStep in octaveSteps)
             {
+                var shadowDifferenceMasks =
+                    new Omni.Verification.LightingVerificationShadowDifferenceMask[
+                        receivers.Length];
                 radial.autoRadialScale = false;
                 radial.octaveStep = octaveStep;
                 radial.SetIdentityViewScale();
@@ -5122,6 +5126,11 @@ public static class OmniOpenEditorAutomation
                             octaveName + "-" + routeNames[routeIndex] + "-off",
                             physicalBounds: receiver.bounds,
                             requireInputBuffers: false);
+                    shadowDifferenceMasks[routeIndex] = Omni.Verification
+                        .LightingVerificationCaptureService.CreateShadowDifferenceMask(
+                            shadowOn,
+                            shadowOff,
+                            useReceiverMask: true);
                     report.AppendLine(
                         $"{octaveName}/{routeNames[routeIndex]}: " +
                         $"camera={routeCamera.name}, " +
@@ -5139,6 +5148,49 @@ public static class OmniOpenEditorAutomation
                             shadowOff,
                             useReceiverMask: false) + "]");
                 }
+
+                Omni.Verification.LightingVerificationShadowParityMetrics
+                    standardToOmni = Omni.Verification
+                        .LightingVerificationCaptureService.CompareShadowDifferenceMasks(
+                            shadowDifferenceMasks[0],
+                            shadowDifferenceMasks[1],
+                            runId,
+                            octaveName,
+                            routeNames[0],
+                            routeNames[1]);
+                Omni.Verification.LightingVerificationShadowParityMetrics
+                    nativeToBrg = Omni.Verification
+                        .LightingVerificationCaptureService.CompareShadowDifferenceMasks(
+                            shadowDifferenceMasks[1],
+                            shadowDifferenceMasks[2],
+                            runId,
+                            octaveName,
+                            routeNames[1],
+                            routeNames[2],
+                            minimumIntersectionOverUnion: 0.999f,
+                            maximumCentroidDistancePixels: 0.05f);
+                Omni.Verification.LightingVerificationCaptureService
+                    .WriteShadowParityMetrics(
+                        standardToOmni,
+                        outputDirectory,
+                        octaveName + "-standard-vs-omni-native");
+                Omni.Verification.LightingVerificationCaptureService
+                    .WriteShadowParityMetrics(
+                        nativeToBrg,
+                        outputDirectory,
+                        octaveName + "-omni-native-vs-brg");
+                report.AppendLine(
+                    $"{octaveName}/shadow-mask-parity: " +
+                    $"standard-vs-omni-native=[iou={standardToOmni.intersectionOverUnion:F6}, " +
+                    $"centroidDistance={standardToOmni.centroidDistancePixels:F3}px, " +
+                    $"referenceBounds={standardToOmni.referenceBounds}, " +
+                    $"candidateBounds={standardToOmni.candidateBounds}, " +
+                    $"passed={standardToOmni.passed}], " +
+                    $"omni-native-vs-brg=[iou={nativeToBrg.intersectionOverUnion:F6}, " +
+                    $"centroidDistance={nativeToBrg.centroidDistancePixels:F3}px, " +
+                    $"referenceBounds={nativeToBrg.referenceBounds}, " +
+                    $"candidateBounds={nativeToBrg.candidateBounds}, " +
+                    $"passed={nativeToBrg.passed}]");
             }
         }
         finally

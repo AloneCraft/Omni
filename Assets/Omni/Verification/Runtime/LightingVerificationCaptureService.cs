@@ -736,6 +736,185 @@ namespace Omni.Verification
                 JsonUtility.ToJson(metrics, true));
         }
 
+        /// <summary>同じ経路の影ON/OFFから、対象面内の影差分領域を抽出します。</summary>
+        public static LightingVerificationShadowDifferenceMask CreateShadowDifferenceMask(
+            Capture shadowOn,
+            Capture shadowOff,
+            bool useReceiverMask = true,
+            float changedThreshold = 0.0001f)
+        {
+            if (shadowOn == null) throw new ArgumentNullException(nameof(shadowOn));
+            if (shadowOff == null) throw new ArgumentNullException(nameof(shadowOff));
+            if (shadowOn.Width != shadowOff.Width ||
+                shadowOn.Height != shadowOff.Height)
+            {
+                throw new ArgumentException("Capture dimensions must match.");
+            }
+
+            return CreateShadowDifferenceMask(
+                shadowOn.Pixels,
+                shadowOn.Mask,
+                shadowOff.Pixels,
+                shadowOff.Mask,
+                shadowOn.Width,
+                shadowOn.Height,
+                useReceiverMask,
+                changedThreshold);
+        }
+
+        internal static LightingVerificationShadowDifferenceMask CreateShadowDifferenceMask(
+            Color[] shadowOnPixels,
+            bool[] shadowOnMask,
+            Color[] shadowOffPixels,
+            bool[] shadowOffMask,
+            int width,
+            int height,
+            bool useReceiverMask,
+            float changedThreshold)
+        {
+            int length = checked(width * height);
+            if (width <= 0 || height <= 0 ||
+                shadowOnPixels == null || shadowOffPixels == null ||
+                shadowOnPixels.Length != length || shadowOffPixels.Length != length)
+            {
+                throw new ArgumentException("Shadow pixel buffers must match their dimensions.");
+            }
+            if (useReceiverMask &&
+                (shadowOnMask == null || shadowOffMask == null ||
+                 shadowOnMask.Length != length || shadowOffMask.Length != length))
+            {
+                throw new ArgumentException("Shadow receiver masks must match their dimensions.");
+            }
+            if (!(changedThreshold >= 0f) || !float.IsFinite(changedThreshold))
+            {
+                throw new ArgumentOutOfRangeException(nameof(changedThreshold));
+            }
+
+            var pixels = new bool[length];
+            int sampleCount = 0;
+            int affectedCount = 0;
+            int minimumX = width;
+            int minimumY = height;
+            int maximumX = -1;
+            int maximumY = -1;
+            double xSum = 0d;
+            double ySum = 0d;
+            for (int index = 0; index < length; index++)
+            {
+                if (useReceiverMask &&
+                    (!shadowOnMask[index] || !shadowOffMask[index]))
+                {
+                    continue;
+                }
+
+                sampleCount++;
+                Color on = shadowOnPixels[index];
+                Color off = shadowOffPixels[index];
+                if (!IsFinite(on) || !IsFinite(off)) continue;
+                float difference = Mathf.Max(
+                    Mathf.Abs(on.r - off.r),
+                    Mathf.Max(
+                        Mathf.Abs(on.g - off.g),
+                        Mathf.Abs(on.b - off.b)));
+                if (difference <= changedThreshold) continue;
+
+                pixels[index] = true;
+                affectedCount++;
+                int x = index % width;
+                int y = index / width;
+                minimumX = Mathf.Min(minimumX, x);
+                minimumY = Mathf.Min(minimumY, y);
+                maximumX = Mathf.Max(maximumX, x);
+                maximumY = Mathf.Max(maximumY, y);
+                xSum += x;
+                ySum += y;
+            }
+
+            RectInt bounds = affectedCount > 0
+                ? new RectInt(
+                    minimumX,
+                    minimumY,
+                    maximumX - minimumX + 1,
+                    maximumY - minimumY + 1)
+                : new RectInt(0, 0, 0, 0);
+            Vector2 centroid = affectedCount > 0
+                ? new Vector2(
+                    (float)(xSum / affectedCount),
+                    (float)(ySum / affectedCount))
+                : Vector2.zero;
+            return new LightingVerificationShadowDifferenceMask(
+                pixels,
+                width,
+                height,
+                sampleCount,
+                affectedCount,
+                bounds,
+                centroid);
+        }
+
+        /// <summary>同じ物理配置で得た2経路の影差分領域を比較します。</summary>
+        public static LightingVerificationShadowParityMetrics CompareShadowDifferenceMasks(
+            LightingVerificationShadowDifferenceMask reference,
+            LightingVerificationShadowDifferenceMask candidate,
+            string runId,
+            string octaveCondition,
+            string referenceRoute,
+            string candidateRoute,
+            float minimumIntersectionOverUnion = 0.9f,
+            float maximumCentroidDistancePixels = 2f)
+        {
+            if (reference == null) throw new ArgumentNullException(nameof(reference));
+            if (candidate == null) throw new ArgumentNullException(nameof(candidate));
+            if (reference.Width != candidate.Width || reference.Height != candidate.Height)
+                throw new ArgumentException("Shadow difference mask dimensions must match.");
+
+            int intersection = 0;
+            int union = 0;
+            for (int index = 0; index < reference.Pixels.Length; index++)
+            {
+                bool referenceValue = reference.Pixels[index];
+                bool candidateValue = candidate.Pixels[index];
+                if (referenceValue && candidateValue) intersection++;
+                if (referenceValue || candidateValue) union++;
+            }
+
+            var metrics = new LightingVerificationShadowParityMetrics
+            {
+                runId = runId,
+                octaveCondition = octaveCondition,
+                referenceRoute = referenceRoute,
+                candidateRoute = candidateRoute,
+                referenceSampleCount = reference.SampleCount,
+                candidateSampleCount = candidate.SampleCount,
+                referenceAffectedPixelCount = reference.AffectedPixelCount,
+                candidateAffectedPixelCount = candidate.AffectedPixelCount,
+                intersectionPixelCount = intersection,
+                unionPixelCount = union,
+                intersectionOverUnion = union > 0 ? (float)intersection / union : 1f,
+                referenceCentroid = reference.Centroid,
+                candidateCentroid = candidate.Centroid,
+                centroidDistancePixels = Vector2.Distance(
+                    reference.Centroid,
+                    candidate.Centroid),
+                referenceBounds = reference.Bounds,
+                candidateBounds = candidate.Bounds
+            };
+            metrics.Evaluate(
+                minimumIntersectionOverUnion,
+                maximumCentroidDistancePixels);
+            return metrics;
+        }
+
+        public static void WriteShadowParityMetrics(
+            LightingVerificationShadowParityMetrics metrics,
+            string outputDirectory,
+            string stem)
+        {
+            File.WriteAllText(
+                Path.Combine(outputDirectory, stem + "-shadow-parity.json"),
+                JsonUtility.ToJson(metrics, true));
+        }
+
         private static bool[] CreateProjectedSphereMask(
             Camera camera,
             Bounds bounds,
