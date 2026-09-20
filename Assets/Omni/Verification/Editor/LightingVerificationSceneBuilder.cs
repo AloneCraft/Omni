@@ -39,6 +39,11 @@ namespace Omni.Verification.Editor
             "Assets/Scenes/Terminal/Art/Props/Prefabs/UnityMaterialBall_Prefab.prefab";
         private const string TerminalRadialPropsRoot =
             "Assets/Radial/Project/Scenes/Terminal/Art/Props";
+        private const string TerminalMainRoomMeshPath =
+            "Assets/Scenes/Terminal/Art/Architechture/Meshes/MainRoom_Mesh.fbx";
+        private const string TerminalConcreteFloorMaterialPath =
+            "Assets/Radial/Project/Scenes/Terminal/Art/Architechture/Materials/" +
+            "ConcreteFloor_01_Mat.mat";
 
         private enum ApvBakeAutomationState
         {
@@ -1339,6 +1344,22 @@ namespace Omni.Verification.Editor
                 materials.OmniDiffuse,
                 excludeFromSceneBrg: false,
                 useTerminalMaterials: true);
+            CreateTerminalMaterialBallShadowIsolationRoute(
+                finiteRoot.transform,
+                "Terminal Ball And Floor Omni Native",
+                target + Vector3.left * 56f,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: true,
+                useTerminalMaterials: true,
+                useTerminalFloor: true);
+            CreateTerminalMaterialBallShadowIsolationRoute(
+                finiteRoot.transform,
+                "Terminal Ball And Floor Omni Scene BRG",
+                target + Vector3.right * 56f,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: false,
+                useTerminalMaterials: true,
+                useTerminalFloor: true);
 
             CreateTerminalShadowStressSet(
                 finiteRoot.transform,
@@ -1371,17 +1392,28 @@ namespace Omni.Verification.Editor
             Vector3 routePosition,
             Material material,
             bool excludeFromSceneBrg,
-            bool useTerminalMaterials = false)
+            bool useTerminalMaterials = false,
+            bool useTerminalFloor = false)
         {
             var route = new GameObject(routeName);
             route.transform.SetParent(parent, false);
             route.transform.localPosition = routePosition;
 
-            CreateTerminalShadowIsolationReceivers(
-                route.transform,
-                routeName,
-                material,
-                excludeFromSceneBrg);
+            if (useTerminalFloor)
+            {
+                CreateTerminalMainRoomFloorReceiver(
+                    route.transform,
+                    routeName,
+                    excludeFromSceneBrg);
+            }
+            else
+            {
+                CreateTerminalShadowIsolationReceivers(
+                    route.transform,
+                    routeName,
+                    material,
+                    excludeFromSceneBrg);
+            }
 
             GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(
                 TerminalMaterialBallPrefabPath);
@@ -1435,6 +1467,52 @@ namespace Omni.Verification.Editor
                     renderer.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
                 }
             }
+        }
+
+        private static void CreateTerminalMainRoomFloorReceiver(
+            Transform parent,
+            string routeName,
+            bool excludeFromSceneBrg)
+        {
+            GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(
+                TerminalMainRoomMeshPath);
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(
+                TerminalConcreteFloorMaterialPath);
+            if (source == null || material == null)
+            {
+                throw new FileNotFoundException(
+                    "Terminal MainRoom floor source assets were not found.");
+            }
+
+            GameObject instance = Object.Instantiate(source);
+            SceneManager.MoveGameObjectToScene(instance, parent.gameObject.scene);
+            MeshRenderer floorRenderer = instance
+                .GetComponentsInChildren<MeshRenderer>(true)
+                .SingleOrDefault(renderer => renderer.name == "Floor");
+            if (floorRenderer == null)
+            {
+                Object.DestroyImmediate(instance);
+                throw new InvalidOperationException(
+                    "Terminal MainRoom_Mesh.fbx does not contain the Floor renderer.");
+            }
+
+            Transform floor = floorRenderer.transform;
+            floor.SetParent(parent, worldPositionStays: true);
+            Object.DestroyImmediate(instance);
+            floor.name = routeName + " Receiver Floor";
+            floorRenderer.sharedMaterial = material;
+            floorRenderer.shadowCastingMode = ShadowCastingMode.On;
+            floorRenderer.receiveShadows = true;
+
+            // TerminalScene observed bounds relative to the ball center:
+            // floor center=(74,365.04,-2419.77), ball center=(74,366.116455,-2418.301).
+            Vector3 desiredCenter = parent.TransformPoint(
+                new Vector3(0f, -1.076455f, -1.469f));
+            floor.position += desiredCenter - floorRenderer.bounds.center;
+            foreach (Collider collider in floor.GetComponentsInChildren<Collider>(true))
+                Object.DestroyImmediate(collider);
+            if (excludeFromSceneBrg)
+                floor.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
         }
 
         private static Material ResolveTerminalMaterialBallRadialMaterial(

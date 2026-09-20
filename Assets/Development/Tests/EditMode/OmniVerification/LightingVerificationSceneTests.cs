@@ -286,6 +286,14 @@ namespace Omni.Verification.Tests
                     .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
                     .Single(candidate =>
                         candidate.name == "Terminal Ball Materials Omni Scene BRG");
+                Transform terminalFloorNativeRoot = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                    .Single(candidate =>
+                        candidate.name == "Terminal Ball And Floor Omni Native");
+                Transform terminalFloorBrgRoot = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                    .Single(candidate =>
+                        candidate.name == "Terminal Ball And Floor Omni Scene BRG");
                 MeshRenderer[] materialBallNative = materialBallNativeRoot
                     .Find("Terminal Ball Mesh Omni Native Caster")
                     .GetComponentsInChildren<MeshRenderer>(true);
@@ -298,6 +306,18 @@ namespace Omni.Verification.Tests
                 MeshRenderer[] terminalMaterialsBrg = terminalMaterialsBrgRoot
                     .Find("Terminal Ball Materials Omni Scene BRG Caster")
                     .GetComponentsInChildren<MeshRenderer>(true);
+                MeshRenderer[] terminalFloorNativeCasters = terminalFloorNativeRoot
+                    .Find("Terminal Ball And Floor Omni Native Caster")
+                    .GetComponentsInChildren<MeshRenderer>(true);
+                MeshRenderer[] terminalFloorBrgCasters = terminalFloorBrgRoot
+                    .Find("Terminal Ball And Floor Omni Scene BRG Caster")
+                    .GetComponentsInChildren<MeshRenderer>(true);
+                MeshRenderer terminalFloorNative = terminalFloorNativeRoot
+                    .Find("Terminal Ball And Floor Omni Native Receiver Floor")
+                    .GetComponent<MeshRenderer>();
+                MeshRenderer terminalFloorBrg = terminalFloorBrgRoot
+                    .Find("Terminal Ball And Floor Omni Scene BRG Receiver Floor")
+                    .GetComponent<MeshRenderer>();
                 MeshRenderer[] stress = renderers
                     .Where(renderer => renderer.name.Contains(" BRG Stress "))
                     .ToArray();
@@ -309,6 +329,8 @@ namespace Omni.Verification.Tests
                 Assert.That(materialBallBrg, Has.Length.EqualTo(11));
                 Assert.That(terminalMaterialsNative, Has.Length.EqualTo(11));
                 Assert.That(terminalMaterialsBrg, Has.Length.EqualTo(11));
+                Assert.That(terminalFloorNativeCasters, Has.Length.EqualTo(11));
+                Assert.That(terminalFloorBrgCasters, Has.Length.EqualTo(11));
                 Assert.That(stress, Has.Length.EqualTo(128));
                 Assert.That(standardNative.Concat(omniNative),
                     Has.All.Matches<MeshRenderer>(renderer =>
@@ -326,6 +348,12 @@ namespace Omni.Verification.Tests
                     Has.All.Matches<MeshRenderer>(renderer =>
                         renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
                 Assert.That(terminalMaterialsBrg,
+                    Has.All.Matches<MeshRenderer>(renderer =>
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
+                Assert.That(terminalFloorNativeCasters.Append(terminalFloorNative),
+                    Has.All.Matches<MeshRenderer>(renderer =>
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
+                Assert.That(terminalFloorBrgCasters.Append(terminalFloorBrg),
                     Has.All.Matches<MeshRenderer>(renderer =>
                         renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
                 Assert.That(materialBallNative.Concat(materialBallBrg),
@@ -358,6 +386,22 @@ namespace Omni.Verification.Tests
                 Assert.That(
                     actualTerminalMaterialPaths,
                     Is.EquivalentTo(expectedTerminalMaterialPaths));
+                Assert.That(
+                    AssetDatabase.GetAssetPath(
+                        terminalFloorNative.GetComponent<MeshFilter>().sharedMesh),
+                    Is.EqualTo(
+                        "Assets/Scenes/Terminal/Art/Architechture/Meshes/" +
+                        "MainRoom_Mesh.fbx"));
+                Assert.That(
+                    AssetDatabase.GetAssetPath(terminalFloorNative.sharedMaterial),
+                    Is.EqualTo(
+                        "Assets/Radial/Project/Scenes/Terminal/Art/Architechture/" +
+                        "Materials/ConcreteFloor_01_Mat.mat"));
+                Assert.That(
+                    AssetDatabase.GetAssetPath(terminalFloorBrg.sharedMaterial),
+                    Is.EqualTo(
+                        "Assets/Radial/Project/Scenes/Terminal/Art/Architechture/" +
+                        "Materials/ConcreteFloor_01_Mat.mat"));
                 Assert.That(stress, Has.All.Matches<MeshRenderer>(renderer =>
                     renderer.shadowCastingMode == ShadowCastingMode.On));
 
