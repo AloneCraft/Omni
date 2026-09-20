@@ -1114,9 +1114,7 @@ namespace Omni.Editor.Overlay
                 rejection = CandidateRejection.Disabled;
                 return false;
             }
-            if (SceneVisibilityManager.instance.IsHidden(renderer.gameObject) &&
-                !Omni.Logical.LinearReferenceMeshRenderer.IsSceneViewHiddenByOmni(
-                    renderer.gameObject))
+            if (SceneVisibilityManager.instance.IsHidden(renderer.gameObject))
             {
                 rejection = CandidateRejection.SceneHidden;
                 return false;

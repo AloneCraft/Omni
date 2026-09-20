@@ -267,7 +267,7 @@ namespace Omni.Logical
             s_Candidates = new();
 
         // Legacy、BRG所有中のAuthoring正本、Terrainを一つの操作スナップショットへ統合し、
-        // 描画・Picking・SceneVisibilityが同じ対象集合を使うようにします。
+        // 描画・Picking・camera-scoped suppressionが同じ対象集合を使うようにします。
         private static readonly OmniComparisonTargetCatalog s_ComparisonTargets = new();
 
         // Terrain の格子は毎 SceneGUI で作り直すと重いので Terrain ごとに使い回します。
@@ -354,21 +354,6 @@ namespace Omni.Logical
         private static Material s_ConnectionWireMaterial;
         private static readonly int PositionsId = Shader.PropertyToID("_Positions");
         private static readonly int ObjectToWorldId = Shader.PropertyToID("_ObjectToWorld");
-
-        /// <summary>
-        /// <see cref="SceneVisibilityManager"/> でこちらが Scene View から隠した GameObject です。
-        /// <para>
-        /// 「自分が隠したもの」だけを覚えて、それだけを戻します。全件 Show すると、
-        /// 利用者が目アイコンで自分で隠したものまで勝手に表示してしまうためです。
-        /// </para>
-        /// <para>
-        /// <see cref="Renderer.forceRenderingOff"/> ではなく <see cref="SceneVisibilityManager"/> を
-        /// 使うのは、前者が<b>カメラごとにスコープされない共有フラグ</b>で、Scene View 用に
-        /// 立てた隠蔽が影の計算等を通じて Game View へ漏れるためです。
-        /// SceneVisibilityManager は Scene View 専用なので原理的に漏れません。
-        /// </para>
-        /// </summary>
-        private static readonly HashSet<GameObject> s_SceneViewHidden = new();
 
         private static double s_LastRepaintTime;
 
@@ -585,10 +570,9 @@ namespace Omni.Logical
         {
             SceneView.duringSceneGui += OnSceneGui;
 
-            // 隠蔽とプロキシの後始末は、どの経路で抜けても必ず通す必要があります。
-            // SceneVisibilityManager の隠蔽は Unity 側で永続する一方、何を隠したかの記録
-            // （s_SceneViewHidden）はメモリ上にしか無いため、隠したまま Editor を閉じると
-            // 次回起動時に記録が空になり、二度と復元されません。
+            // プロキシの後始末は、どの経路で抜けても必ず通します。比較対象の通常抑止は
+            // RadialGlobalRenderSystemのbegin/end camera renderingに閉じており、
+            // SceneVisibilityManagerへ永続状態を書きません。
             AssemblyReloadEvents.beforeAssemblyReload += RemoveAllProxiesAndRestoreRenderers;
             AssemblyReloadEvents.beforeAssemblyReload += DisposePanelPointerRouters;
             EditorApplication.quitting += RemoveAllProxiesAndRestoreRenderers;
@@ -694,8 +678,6 @@ namespace Omni.Logical
             // 正しい状態です（背景・グリッド・ギズモは残ります）。ここに
             // 「(standardActive || radialActive) &&」を足すと両方Noneで実物が復活し、
             // Radial=Shadingと見分けが付かなくなります。
-            bool hideSceneViewRenderers = state.RadialDisplayMode != OmniMeshDisplayMode.Shading;
-            SyncSceneViewHiding(hideSceneViewRenderers);
             if (!standardActive && !radialActive && !state.ConnectionWireEnabled)
             {
                 // 描くものが1つも無いので走査を打ち切ります。隠蔽は上で決めた指定
@@ -1519,9 +1501,7 @@ namespace Omni.Logical
             OmniMeshDisplayMode radialDisplayMode)
         {
             return hasSceneCamera && !isPlaying && !overlayHidden &&
-                useGameCameraAsWarpCenter &&
-                (standardDisplayMode != OmniMeshDisplayMode.None ||
-                 radialDisplayMode != OmniMeshDisplayMode.None);
+                useGameCameraAsWarpCenter;
         }
 
         /// <summary>
@@ -4743,8 +4723,8 @@ namespace Omni.Logical
 
             // SkinnedMeshRenderer は MeshFilter を持たず、頂点も毎フレームGPUで変形するため
             // sharedMesh をそのまま使っても実物と一致しません。対象外にします。
-            // ここの条件は SyncSceneViewHiding と必ず揃えること。食い違うと
-            // 「実物が消えたまま何も代わりに描かれない」バグになります。
+            // カメラ単位抑止はRadialGlobalRenderSystemの正規対象集合を使います。
+            // ここでは比較プロキシを構築できるMeshだけを描画候補にします。
             if (!candidate.TryGetComponent(out MeshFilter meshFilter) ||
                 meshFilter.sharedMesh == null)
             {
@@ -5756,7 +5736,6 @@ namespace Omni.Logical
 
         private static void RemoveAllProxiesAndRestoreRenderers()
         {
-            ShowAllSceneViewHidden();
             DestroyProxiesAndCaches();
         }
 
@@ -5804,135 +5783,20 @@ namespace Omni.Logical
             s_TerrainLatticeCache.Clear();
         }
 
-        // ── Scene View 専用の隠蔽 ─────────────────────────────────────────
+        // ── 旧SceneVisibility状態の明示的な救済 ──────────────────────────
 
         /// <summary>
-        /// Radialの表示モードに応じてScene Viewの実物を隠すか復元します。
+        /// 旧バージョンまたは異常終了でSceneVisibilityに残った比較対象の非表示状態を、
+        /// 明示的な回復操作として表示へ戻します。
         /// </summary>
         /// <remarks>
         /// <para>
-        /// 判断材料は Radial の表示モードだけです。Radial=Shading では URP の通常 Renderer が
-        /// そのまま Radial 側の絵なので隠しません。Radial=Wireframe/None はどちらも
-        /// 「実物を出すな」という指定なので隠します（Standard 側が None でも同じです。
-        /// 両方 None は「何も描かない」指定であり、対象が1つも映らないのが正しい状態です）。
+        /// 現在の通常描画はSceneVisibilityManagerを変更せず、カメラ単位の抑止だけを使います。
+        /// この処理は通常フレーム、モード切替、cleanupからは呼びません。
         /// </para>
         /// <para>
-        /// 隠す対象は画面内の候補だけでなく<b>全対象</b>です。候補だけにすると、視点を
-        /// 動かすたびに画面端で実物が出たり消えたりします。
-        /// </para>
-        /// </remarks>
-        private static void SyncSceneViewHiding(bool hide)
-        {
-            if (!hide)
-            {
-                ShowAllSceneViewHidden();
-                return;
-            }
-
-            IReadOnlyList<Renderer> targets = RefreshRadialTargetLookups();
-            for (int i = 0; i < targets.Count; i++)
-            {
-                Renderer candidate = targets[i];
-                if (candidate == null)
-                {
-                    continue;
-                }
-
-                // SkinnedMeshRenderer など MeshFilter を持たない対象は、描画側
-                // （TryGetTarget）が最初から比較対象外にしている＝プロキシもワイヤーフレームも
-                // 一切描かれません。にもかかわらずここで無条件に隠すと、実物が消えたまま
-                // 何も代わりに描かれない「表示モードに関わらず消える」バグになります。
-                // 描画側と同じ条件で隠す対象を絞ります。
-                if (!candidate.TryGetComponent(out MeshFilter meshFilter) ||
-                    meshFilter.sharedMesh == null)
-                {
-                    continue;
-                }
-
-                HideInSceneView(candidate.gameObject);
-            }
-
-            IReadOnlyList<Terrain> terrains = s_ComparisonTargets.Terrains;
-            for (int i = 0; i < terrains.Count; i++)
-            {
-                if (terrains[i] != null)
-                {
-                    HideInSceneView(terrains[i].gameObject);
-                }
-            }
-        }
-
-        private static void HideInSceneView(GameObject target)
-        {
-            // 既に自分で隠しているなら API を叩き直しません。毎フレーム全対象へ呼ぶと、
-            // 対象が数百あるシーンでそれ自体が負荷になります。
-            if (target == null || s_SceneViewHidden.Contains(target))
-            {
-                return;
-            }
-
-            // 利用者が目アイコンで隠していた対象をこちらの所有として登録すると、終了時の
-            // Showで利用者の可視性設定を壊します。こちらが実際にHideする対象だけを追跡します。
-            if (SceneVisibilityManager.instance.IsHidden(target))
-            {
-                return;
-            }
-
-            if (!s_SceneViewHidden.Add(target))
-            {
-                return;
-            }
-
-            SceneVisibilityManager.instance.Hide(target, includeDescendants: false);
-        }
-
-        /// <summary>現在の隠蔽がOmni比較表示によって所有されているかを返します。</summary>
-        internal static bool IsSceneViewHiddenByOmni(GameObject target)
-        {
-            return target != null && s_SceneViewHidden.Contains(target);
-        }
-
-        /// <summary>
-        /// こちらが隠したものを漏れなく元へ戻します。
-        /// </summary>
-        /// <remarks>
-        /// <see cref="SceneVisibilityManager"/> の状態は永続なので、戻し損ねると
-        /// <b>Scene View からオブジェクトが消えたまま</b>になります。そのため
-        /// <see cref="RemoveAllProxiesAndRestoreRenderers"/> から呼び、早期return・
-        /// シーンアンロード・アセンブリリロードのどの経路で抜けても必ず通るようにしています。
-        /// </remarks>
-        private static void ShowAllSceneViewHidden()
-        {
-            if (s_SceneViewHidden.Count == 0)
-            {
-                return;
-            }
-
-            foreach (GameObject hidden in s_SceneViewHidden)
-            {
-                if (hidden != null)
-                {
-                    SceneVisibilityManager.instance.Show(hidden, includeDescendants: false);
-                }
-            }
-
-            s_SceneViewHidden.Clear();
-        }
-
-        /// <summary>
-        /// このシステムが Scene View から隠しうる対象を、記録の有無に関わらず全て表示へ戻します。
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// 通常の復元（<see cref="ShowAllSceneViewHidden"/>）は「自分が隠したもの」の記録を
-        /// 頼りにしますが、これはメモリ上にしかありません。Editor がクラッシュした場合や、
-        /// 復元の購読が入る前のバージョンで隠したまま終了した場合、記録だけが失われて
-        /// <see cref="SceneVisibilityManager"/> 側の隠蔽が残り、Scene View からオブジェクトが
-        /// 消えたまま戻せなくなります。その救済手段です。
-        /// </para>
-        /// <para>
-        /// Unity 標準の「Show All」と違い、<see cref="RadialGlobalRenderSystem"/> の対象、つまり
-        /// <b>このシステムが隠しうるものだけ</b>を戻します。利用者が目アイコンで自分で隠した
+        /// Unity 標準のShow Allと違い、RadialGlobalRenderSystemの対象だけを戻します。
+        /// 利用者が目アイコンで自分で隠した
         /// 無関係なオブジェクトを巻き添えにしないためです。
         /// </para>
         /// </remarks>
@@ -5967,7 +5831,6 @@ namespace Omni.Logical
                 }
             }
 
-            s_SceneViewHidden.Clear();
             SceneView.RepaintAll();
 
             Debug.Log(OmniL10n.Tr(

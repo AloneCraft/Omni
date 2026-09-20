@@ -488,7 +488,7 @@ namespace Omni.Logical
         }
 
         [Test]
-        public void ComparisonPanelPickingMode_RequiresReferenceCameraAndAtLeastOneVisibleSide()
+        public void ComparisonPanelPickingMode_OwnsInputEvenWhenBothSidesAreHidden()
         {
             Assert.That(
                 Omni.Logical.LinearReferenceMeshRenderer.IsComparisonPanelPickingModeForTesting(
@@ -518,8 +518,8 @@ namespace Omni.Logical
                     useGameCameraAsWarpCenter: true,
                     standardDisplayMode: OmniMeshDisplayMode.None,
                     radialDisplayMode: OmniMeshDisplayMode.None),
-                Is.False,
-                "両側が非表示ならUnity標準入力へ戻します。");
+                Is.True,
+                "両側が非表示でも不可視の比較対象をUnity標準Pickingへ渡しません。");
             Assert.That(
                 Omni.Logical.LinearReferenceMeshRenderer.IsComparisonPanelPickingModeForTesting(
                     hasSceneCamera: true,

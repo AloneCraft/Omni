@@ -268,9 +268,21 @@ namespace Omni.Editor.Diagnostics
             bool originalConnections = state.ConnectionWireEnabled;
             RadialSceneBatchBackendMode originalBackend = RadialBatchRendererRegistry.Mode;
             string directory = Path.GetFullPath("Temp/OverlayFix");
-            string imagePath = Path.Combine(directory, "comparison-brg.png");
+            string normalPath = Path.Combine(directory, "comparison-brg-normal.png");
+            string hiddenPath = Path.Combine(directory, "comparison-brg-both-none.png");
+            string restoredPath = Path.Combine(directory, "comparison-brg-restored.png");
+            string gameNormalPath = Path.Combine(directory, "comparison-game-normal.png");
+            string gameHiddenPath = Path.Combine(directory, "comparison-game-both-none.png");
             Directory.CreateDirectory(directory);
             s_Running = true;
+            Camera source = null;
+            var rendererStates =
+                new Dictionary<MeshRenderer, (bool Enabled, bool Active, bool ForceOff, bool Hidden)>();
+            void Require(bool condition, string message)
+            {
+                if (!condition)
+                    throw new InvalidOperationException(message);
+            }
 
             void Restore()
             {
@@ -291,66 +303,98 @@ namespace Omni.Editor.Diagnostics
                 }
             }
 
-            try
+            void RequireRendererStatesUnchanged(string stage)
             {
-                RadialSceneBatchRendererService.SetMode(
-                    RadialSceneBatchBackendMode.BatchRendererGroup);
-                RadialSceneBatchRendererService.ProcessPendingChanges();
-                Camera source = Omni.Logical.ActiveCameraResolver.Resolve();
-                if (!Omni.Logical.WarpCameraSelection.IsSelectableWarpCamera(source))
+                foreach (KeyValuePair<
+                             MeshRenderer,
+                             (bool Enabled, bool Active, bool ForceOff, bool Hidden)> pair
+                         in rendererStates)
                 {
-                    throw new InvalidOperationException(
-                        "観察モードの設定元に使えるRadialCameraがシーン内にありません。");
-                }
-                state.WarpCameraOverride = source;
-                state.ExploreFromSceneView = false;
-                state.OverlayHidden = false;
-                state.StandardDisplayMode = OmniMeshDisplayMode.Shading;
-                state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
-                state.ConnectionWireEnabled = true;
-                view.Repaint();
+                    MeshRenderer renderer = pair.Key;
+                    if (renderer == null)
+                    {
+                        continue;
+                    }
 
-                OmniSceneViewCapture.Begin(imagePath, (captured, message) =>
+                    Require(renderer.enabled == pair.Value.Enabled,
+                        stage + ": Renderer.enabled changed: " + renderer.name);
+                    Require(
+                        renderer.gameObject.activeInHierarchy == pair.Value.Active,
+                        stage + ": activeInHierarchy changed: " + renderer.name);
+                    Require(renderer.forceRenderingOff == pair.Value.ForceOff,
+                        stage + ": forceRenderingOff changed: " + renderer.name);
+                    Require(
+                        SceneVisibilityManager.instance.IsHidden(renderer.gameObject) ==
+                            pair.Value.Hidden,
+                        stage + ": hierarchy visibility changed: " + renderer.name);
+                }
+            }
+
+            void RequireCameraDiagnostics(bool expectEmpty, string stage)
+            {
+                Require(
+                    RadialSceneBatchRendererService.TryGetCameraCullingDiagnosticsForView(
+                        RadialBatchViewKey.FromCamera(view.camera),
+                        out _,
+                        out int visibleCount,
+                        out int commandCount),
+                    stage + ": camera culling diagnostics are unavailable.");
+                if (expectEmpty)
+                {
+                    Require(visibleCount == 0,
+                        stage + ": visibleCount must be zero but was " + visibleCount);
+                    Require(commandCount == 0,
+                        stage + ": commandCount must be zero but was " + commandCount);
+                }
+                else
+                {
+                    Require(visibleCount > 0,
+                        stage + ": visibleCount must be positive.");
+                    Require(commandCount > 0,
+                        stage + ": commandCount must be positive.");
+                }
+            }
+
+            void Complete(bool success, string report)
+            {
+                try
+                {
+                    Restore();
+                }
+                catch (Exception restoreException)
+                {
+                    success = false;
+                    report += Environment.NewLine + "復元失敗: " + restoreException;
+                }
+
+                s_Running = false;
+                completion?.Invoke(success, report);
+            }
+
+            void CaptureRestored()
+            {
+                state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
+                view.Repaint();
+                OmniSceneViewCapture.Begin(restoredPath, (captured, message) =>
                 {
                     bool success = captured;
                     string report = message;
                     try
                     {
-                        if (!captured)
-                        {
-                            throw new InvalidOperationException(message);
-                        }
-
-                        if (!Omni.Logical.LinearReferenceMeshRenderer.HasEffectiveComparisonTargets())
-                        {
-                            throw new InvalidOperationException(
-                                "BRG所有中の比較対象が実効一覧にありません。");
-                        }
-
-                        if (!Omni.Logical.LinearReferenceMeshRenderer.StatsValid ||
-                            Omni.Logical.LinearReferenceMeshRenderer.CandidateCount <= 0)
-                        {
-                            throw new InvalidOperationException(
-                                "比較レンダラーが画面内候補を描画していません。");
-                        }
-
-                        if (Omni.Logical.LinearReferenceMeshRenderer.StandardProxyCount <= 0)
-                        {
-                            throw new InvalidOperationException(
-                                "Standard側のワープ元プロキシが生成されていません。");
-                        }
-
-                        if (Omni.Logical.LinearReferenceMeshRenderer.ConnectionVertexCount <= 0)
-                        {
-                            throw new InvalidOperationException(
-                                "Standard-Radial接続線がGPU描画へ投入されていません。");
-                        }
-
+                        Require(captured, message);
+                        RequireCameraDiagnostics(expectEmpty: false, "restored");
+                        RequireRendererStatesUnchanged("restored");
+                        string restoredCompare =
+                            OmniSceneViewCapture.Compare(normalPath, restoredPath);
+                        Require(
+                            restoredCompare.Contains("pass=true"),
+                            "Radial表示の復帰画像が通常表示と一致しません: " +
+                            restoredCompare);
                         report =
-                            $"comparisonTargets={(Omni.Logical.LinearReferenceMeshRenderer.CandidateCount)}, " +
-                            $"standardProxies={(Omni.Logical.LinearReferenceMeshRenderer.StandardProxyCount)}, " +
-                            $"connectionVertices={(Omni.Logical.LinearReferenceMeshRenderer.ConnectionVertexCount)}, " +
-                            $"skipped={(Omni.Logical.LinearReferenceMeshRenderer.SkippedCount)}, image={imagePath}";
+                            "normal=" + normalPath + Environment.NewLine +
+                            "bothNone=" + hiddenPath + Environment.NewLine +
+                            "restored=" + restoredPath + Environment.NewLine +
+                            restoredCompare;
                     }
                     catch (Exception exception)
                     {
@@ -359,18 +403,97 @@ namespace Omni.Editor.Diagnostics
                     }
                     finally
                     {
-                        try
-                        {
-                            Restore();
-                        }
-                        catch (Exception restoreException)
-                        {
-                            success = false;
-                            report += Environment.NewLine + "復元失敗: " + restoreException;
-                        }
+                        Complete(success, report);
+                    }
+                });
+            }
 
-                        s_Running = false;
-                        completion?.Invoke(success, report);
+            void CaptureBothNone()
+            {
+                state.StandardDisplayMode = OmniMeshDisplayMode.None;
+                state.RadialDisplayMode = OmniMeshDisplayMode.None;
+                state.ConnectionWireEnabled = false;
+                view.Repaint();
+                OmniSceneViewCapture.Begin(hiddenPath, (captured, message) =>
+                {
+                    try
+                    {
+                        Require(captured, message);
+                        Omni.Logical.SceneViewRenderContext context =
+                            Omni.Logical.SceneViewViewportController
+                                .GetLastRenderedContext(view.camera);
+                        Require(
+                            context.SuppressRadialComparisonTargets,
+                            "Both None did not publish camera-scoped suppression.");
+                        RequireCameraDiagnostics(expectEmpty: true, "both-none");
+                        RequireRendererStatesUnchanged("both-none");
+                        string hiddenCompare =
+                            OmniSceneViewCapture.Compare(normalPath, hiddenPath);
+                        Require(
+                            hiddenCompare.Contains("pass=false"),
+                            "Both None did not remove target pixels: " + hiddenCompare);
+                        CaptureGame(source, gameHiddenPath);
+                        string gameCompare =
+                            OmniSceneViewCapture.Compare(gameNormalPath, gameHiddenPath);
+                        Require(
+                            gameCompare.Contains("pass=true"),
+                            "Scene View Both None leaked into Game camera: " + gameCompare);
+                        CaptureRestored();
+                    }
+                    catch (Exception exception)
+                    {
+                        Complete(false, exception.ToString());
+                    }
+                });
+            }
+
+            try
+            {
+                RadialSceneBatchRendererService.SetMode(
+                    RadialSceneBatchBackendMode.BatchRendererGroup);
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                source = Omni.Logical.ActiveCameraResolver.Resolve();
+                if (!Omni.Logical.WarpCameraSelection.IsSelectableWarpCamera(source))
+                {
+                    throw new InvalidOperationException(
+                        "観察モードの設定元に使えるRadialCameraがシーン内にありません。");
+                }
+                state.WarpCameraOverride = source;
+                state.ExploreFromSceneView = false;
+                state.OverlayHidden = false;
+                state.StandardDisplayMode = OmniMeshDisplayMode.None;
+                state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
+                state.ConnectionWireEnabled = false;
+                foreach (MeshRenderer renderer in
+                         UnityEngine.Object.FindObjectsByType<MeshRenderer>(
+                             FindObjectsInactive.Exclude,
+                             FindObjectsSortMode.None))
+                {
+                    rendererStates[renderer] = (
+                        renderer.enabled,
+                        renderer.gameObject.activeInHierarchy,
+                        renderer.forceRenderingOff,
+                        SceneVisibilityManager.instance.IsHidden(renderer.gameObject));
+                }
+                view.Repaint();
+
+                OmniSceneViewCapture.Begin(normalPath, (captured, message) =>
+                {
+                    try
+                    {
+                        Require(captured, message);
+                        Require(
+                            Omni.Logical.LinearReferenceMeshRenderer
+                                .HasEffectiveComparisonTargets(),
+                            "BRG所有中の比較対象が実効一覧にありません。");
+                        RequireCameraDiagnostics(expectEmpty: false, "normal");
+                        RequireRendererStatesUnchanged("normal");
+                        CaptureGame(source, gameNormalPath);
+                        CaptureBothNone();
+                    }
+                    catch (Exception exception)
+                    {
+                        Complete(false, exception.ToString());
                     }
                 });
             }

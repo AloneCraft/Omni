@@ -507,10 +507,16 @@ namespace Omni.Logical
                 renderEye = state.OrbitPresentationEye;
                 presentationResidual = state.OrbitPresentationResidual;
             }
+            bool comparisonMode =
+                viewState.IsRadialSceneViewActive && !viewState.ExploreFromSceneView;
+            bool suppressRadialComparisonTargets =
+                comparisonMode &&
+                viewState.RadialDisplayMode != OmniMeshDisplayMode.Shading;
             var context = new Omni.Logical.SceneViewRenderContext(
                 renderPivot,sceneView.pivot,
-                viewState.IsRadialSceneViewActive && !viewState.ExploreFromSceneView,
-                renderEye,presentationResidual);
+                comparisonMode,
+                renderEye,presentationResidual,
+                suppressRadialComparisonTargets);
             state.LastRenderedContext = context;
             return context;
         }

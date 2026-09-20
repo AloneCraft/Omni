@@ -1010,6 +1010,116 @@ namespace Omni.Editor.Manager.Tests
                     Assert.That(
                         Omni.Logical.LinearReferenceMeshRenderer.SkippedCount,
                         Is.Zero);
+
+                    MeshRenderer[] comparisonRenderers =
+                        Object.FindObjectsByType<MeshRenderer>(
+                            FindObjectsInactive.Exclude);
+                    bool[] rendererEnabled = new bool[comparisonRenderers.Length];
+                    bool[] rendererActive = new bool[comparisonRenderers.Length];
+                    bool[] rendererForceOff = new bool[comparisonRenderers.Length];
+                    bool[] rendererHidden = new bool[comparisonRenderers.Length];
+                    for (int index = 0; index < comparisonRenderers.Length; index++)
+                    {
+                        rendererEnabled[index] = comparisonRenderers[index].enabled;
+                        rendererActive[index] =
+                            comparisonRenderers[index].gameObject.activeInHierarchy;
+                        rendererForceOff[index] =
+                            comparisonRenderers[index].forceRenderingOff;
+                        rendererHidden[index] =
+                            SceneVisibilityManager.instance.IsHidden(
+                                comparisonRenderers[index].gameObject);
+                    }
+
+                    state.StandardDisplayMode = OmniMeshDisplayMode.None;
+                    state.RadialDisplayMode = OmniMeshDisplayMode.None;
+                    state.ConnectionWireEnabled = false;
+                    Selection.activeGameObject = null;
+                    RadialGlobalRenderSystem.MarkDirty();
+                    for (int frame = 0; frame < 6; frame++)
+                    {
+                        view.Repaint();
+                        yield return null;
+                    }
+
+                    Omni.Logical.SceneViewRenderContext hiddenContext =
+                        Omni.Logical.SceneViewViewportController
+                            .GetLastRenderedContext(view.camera);
+                    Assert.That(
+                        hiddenContext.SuppressRadialComparisonTargets,
+                        Is.True,
+                        backend + " Both None must suppress only this camera.");
+                    Assert.That(
+                        Omni.Logical.LinearReferenceMeshRenderer.StandardProxyCount,
+                        Is.Zero);
+                    for (int index = 0; index < comparisonRenderers.Length; index++)
+                    {
+                        MeshRenderer renderer = comparisonRenderers[index];
+                        if (renderer == null)
+                        {
+                            // Standard proxyはモード変更時に破棄される一時描画物です。
+                            continue;
+                        }
+
+                        Assert.That(renderer.enabled, Is.EqualTo(rendererEnabled[index]));
+                        Assert.That(
+                            renderer.gameObject.activeInHierarchy,
+                            Is.EqualTo(rendererActive[index]));
+                        Assert.That(
+                            renderer.forceRenderingOff,
+                            Is.EqualTo(rendererForceOff[index]));
+                        Assert.That(
+                            SceneVisibilityManager.instance.IsHidden(
+                                renderer.gameObject),
+                            Is.EqualTo(rendererHidden[index]),
+                            renderer.name + " hierarchy visibility must not be mutated.");
+                    }
+
+                    if (backend == RadialSceneBatchBackendMode.BatchRendererGroup)
+                    {
+                        Assert.That(
+                            RadialSceneBatchRendererService
+                                .TryGetCameraCullingDiagnosticsForView(
+                                    RadialBatchViewKey.FromCamera(view.camera),
+                                    out _,
+                                    out int hiddenVisible,
+                                    out int hiddenCommands),
+                            Is.True);
+                        Assert.That(hiddenVisible, Is.Zero);
+                        Assert.That(hiddenCommands, Is.Zero);
+                    }
+
+                    yield return CaptureSceneView(
+                        Path.GetFullPath(
+                            "Temp/OmniLogDepthVerification/comparison-" +
+                            backend + "-both-none.png"));
+
+                    state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
+                    RadialGlobalRenderSystem.MarkDirty();
+                    for (int frame = 0; frame < 6; frame++)
+                    {
+                        view.Repaint();
+                        yield return null;
+                    }
+
+                    Omni.Logical.SceneViewRenderContext restoredContext =
+                        Omni.Logical.SceneViewViewportController
+                            .GetLastRenderedContext(view.camera);
+                    Assert.That(
+                        restoredContext.SuppressRadialComparisonTargets,
+                        Is.False);
+                    if (backend == RadialSceneBatchBackendMode.BatchRendererGroup)
+                    {
+                        Assert.That(
+                            RadialSceneBatchRendererService
+                                .TryGetCameraCullingDiagnosticsForView(
+                                    RadialBatchViewKey.FromCamera(view.camera),
+                                    out _,
+                                    out int restoredVisible,
+                                    out int restoredCommands),
+                            Is.True);
+                        Assert.That(restoredVisible, Is.GreaterThan(0));
+                        Assert.That(restoredCommands, Is.GreaterThan(0));
+                    }
                 }
             }
             finally
@@ -1044,6 +1154,152 @@ namespace Omni.Editor.Manager.Tests
             }
 
             Assert.That(errorLogs, Is.Empty, string.Join("\n---\n", errorLogs));
+        }
+
+        [UnityTest]
+        public IEnumerator Demo_ReferenceCameraComparison_BothNoneHidesLegacyWithoutHierarchyMutation()
+        {
+            EditorSceneManager.OpenScene(
+                "Assets/Development/Tests/Functions/LogDepthVerification/LogDepthVerification.unity");
+            SceneView view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+            RadialSceneBatchBackendMode previousBackend = RadialBatchRendererRegistry.Mode;
+            Quaternion previousRotation = view.rotation;
+            Vector3 previousPivot = view.pivot;
+            float previousSize = view.size;
+            bool previousOrtho = view.orthographic;
+            bool previousMaximized = view.maximized;
+            bool previousHidden = state.OverlayHidden;
+            bool previousObserver = state.UseGameCameraAsWarpCenter;
+            bool previousComparison = state.ComparisonMode;
+            Camera previousWarpCamera = state.WarpCameraOverride;
+            SceneViewWarpMode previousMode = state.SceneViewMode;
+            OmniMeshDisplayMode previousStandard = state.StandardDisplayMode;
+            OmniMeshDisplayMode previousRadial = state.RadialDisplayMode;
+            bool previousConnections = state.ConnectionWireEnabled;
+            string directory = Path.GetFullPath("Temp/OmniLogDepthVerification");
+            string normalPath = Path.Combine(directory, "comparison-legacy-normal.png");
+            string hiddenPath = Path.Combine(directory, "comparison-legacy-both-none.png");
+            string restoredPath = Path.Combine(directory, "comparison-legacy-restored.png");
+            Directory.CreateDirectory(directory);
+
+            try
+            {
+                Omni.Logical.LinearReferenceMeshRenderer
+                    .RecoverStaleSceneViewHidingForTesting();
+                view.maximized = true;
+                view.Focus();
+                state.OverlayHidden = false;
+                state.SceneViewMode = SceneViewWarpMode.Radial;
+                Camera explicitReference = Omni.Logical.ActiveCameraResolver.Resolve();
+                Assert.That(explicitReference, Is.Not.Null);
+                state.WarpCameraOverride = explicitReference;
+                state.ComparisonMode = true;
+                state.UseGameCameraAsWarpCenter = true;
+                state.StandardDisplayMode = OmniMeshDisplayMode.None;
+                state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
+                state.ConnectionWireEnabled = false;
+                view.orthographic = false;
+                view.LookAtDirect(Vector3.forward * 20.0f, Quaternion.identity, 20.0f);
+                RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                RadialGlobalRenderSystem.MarkDirty();
+                for (int frame = 0; frame < 6; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                yield return CaptureSceneView(normalPath);
+                AssertColoredTargetPixels(normalPath);
+                MeshRenderer[] renderers =
+                    Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude);
+                bool[] enabled = new bool[renderers.Length];
+                bool[] active = new bool[renderers.Length];
+                bool[] forceOff = new bool[renderers.Length];
+                bool[] hidden = new bool[renderers.Length];
+                for (int index = 0; index < renderers.Length; index++)
+                {
+                    MeshRenderer renderer = renderers[index];
+                    enabled[index] = renderer.enabled;
+                    active[index] = renderer.gameObject.activeInHierarchy;
+                    forceOff[index] = renderer.forceRenderingOff;
+                    hidden[index] =
+                        SceneVisibilityManager.instance.IsHidden(renderer.gameObject);
+                }
+
+                state.RadialDisplayMode = OmniMeshDisplayMode.None;
+                RadialGlobalRenderSystem.MarkDirty();
+                for (int frame = 0; frame < 6; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                Omni.Logical.SceneViewRenderContext hiddenContext =
+                    Omni.Logical.SceneViewViewportController.GetLastRenderedContext(view.camera);
+                Assert.That(hiddenContext.SuppressRadialComparisonTargets, Is.True);
+                Assert.That(
+                    Omni.Logical.LinearReferenceMeshRenderer.StandardProxyCount,
+                    Is.Zero);
+                for (int index = 0; index < renderers.Length; index++)
+                {
+                    MeshRenderer renderer = renderers[index];
+                    if (renderer == null)
+                    {
+                        continue;
+                    }
+
+                    Assert.That(renderer.enabled, Is.EqualTo(enabled[index]));
+                    Assert.That(
+                        renderer.gameObject.activeInHierarchy,
+                        Is.EqualTo(active[index]));
+                    Assert.That(renderer.forceRenderingOff, Is.EqualTo(forceOff[index]));
+                    Assert.That(
+                        SceneVisibilityManager.instance.IsHidden(renderer.gameObject),
+                        Is.EqualTo(hidden[index]));
+                }
+
+                yield return CaptureSceneView(hiddenPath);
+                StringAssert.Contains(
+                    "pass=false",
+                    OmniSceneViewCapture.Compare(normalPath, hiddenPath));
+
+                state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
+                RadialGlobalRenderSystem.MarkDirty();
+                for (int frame = 0; frame < 6; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                yield return CaptureSceneView(restoredPath);
+                StringAssert.Contains(
+                    "pass=true",
+                    OmniSceneViewCapture.Compare(normalPath, restoredPath));
+            }
+            finally
+            {
+                Omni.Logical.LinearReferenceMeshRenderer
+                    .RestoreOwnedSceneViewHidingForTesting();
+                RadialSceneBatchRendererService.SetMode(previousBackend);
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                state.WarpCameraOverride = previousWarpCamera;
+                state.UseGameCameraAsWarpCenter = previousObserver;
+                state.ComparisonMode = previousComparison;
+                state.SceneViewMode = previousMode;
+                state.StandardDisplayMode = previousStandard;
+                state.RadialDisplayMode = previousRadial;
+                state.ConnectionWireEnabled = previousConnections;
+                state.OverlayHidden = previousHidden;
+                view.orthographic = previousOrtho;
+                view.rotation = previousRotation;
+                view.size = previousSize;
+                view.pivot = previousPivot;
+                view.maximized = previousMaximized;
+                view.Repaint();
+            }
         }
 
         private static IEnumerator ClickAndAssertSelection(

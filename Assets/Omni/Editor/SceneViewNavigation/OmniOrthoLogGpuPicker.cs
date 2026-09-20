@@ -454,9 +454,7 @@ namespace Omni.Editor.SceneViewNavigation
                 if (renderer == null || !renderer.enabled ||
                     !renderer.gameObject.activeInHierarchy ||
                     (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0 ||
-                    (SceneVisibilityManager.instance.IsHidden(renderer.gameObject) &&
-                     !Omni.Logical.LinearReferenceMeshRenderer.IsSceneViewHiddenByOmni(
-                         renderer.gameObject)) ||
+                    SceneVisibilityManager.instance.IsHidden(renderer.gameObject) ||
                     SceneVisibilityManager.instance.IsPickingDisabled(
                         renderer.gameObject) ||
                     RadialGlobalRenderSystem.IsWarpExcluded(renderer) ||

@@ -49,6 +49,16 @@ namespace Omni.Editor.SceneViewNavigation
             float pixelsPerPoint = Mathf.Max(EditorGUIUtility.pixelsPerPoint, 1e-6f);
             Vector2 pixelPosition = guiPosition * pixelsPerPoint;
 
+            if (viewState.IsRadialSceneViewActive &&
+                !viewState.ExploreFromSceneView &&
+                viewState.StandardDisplayMode == OmniMeshDisplayMode.None &&
+                viewState.RadialDisplayMode == OmniMeshDisplayMode.None)
+            {
+                // 比較対象が0件の表示契約です。投影方式を問わずGPU Pickingへ入らず、
+                // Hover/MMBとも確定Missにします。
+                return OmniPointerSurfaceStatus.Miss;
+            }
+
             if (OmniNavigationProjection.IsLogOrthographic(sceneView, viewState))
             {
                 OmniOrthoLogGpuPicker.PickResult orthoResult =

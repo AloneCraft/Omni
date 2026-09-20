@@ -66,6 +66,45 @@ namespace Omni.Logical
         }
 
         [Test]
+        public void ComparisonSuppression_ExistingConstructorsRemainFalseAndNewOverloadCarriesValue()
+        {
+            Omni.Logical.Position3 pivot = CreatePosition(1.0f, 2.0f, 3.0f);
+            var compatible = new Omni.Logical.SceneViewRenderContext(
+                pivot,
+                global::UnityEngine.Vector3.zero,
+                isComparisonMode: true);
+            var suppressed = new Omni.Logical.SceneViewRenderContext(
+                pivot,
+                global::UnityEngine.Vector3.zero,
+                isComparisonMode: true,
+                suppressRadialComparisonTargets: true);
+
+            Assert.That(compatible.SuppressRadialComparisonTargets, Is.False);
+            Assert.That(suppressed.SuppressRadialComparisonTargets, Is.True);
+        }
+
+        [Test]
+        public void SharedCameraPacket_CarriesComparisonSuppressionWithoutGpuStateMutation()
+        {
+            Camera camera = CreateTestCamera();
+            Omni.Logical.Position3 pivot = CreatePosition(1.0f, 2.0f, 3.0f);
+            var context = new Omni.Logical.SceneViewRenderContext(
+                pivot,
+                global::UnityEngine.Vector3.zero,
+                isComparisonMode: true,
+                suppressRadialComparisonTargets: true);
+
+            RadialGlobalRenderSystem.SceneViewDriverProvider = _ => RadialWarpSource.None;
+            RadialGlobalRenderSystem.SceneViewContextProvider = _ => context;
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            Assert.That(
+                RadialGlobalRenderSystem.LastSharedCameraPacket
+                    .SuppressRadialComparisonTargets,
+                Is.True);
+        }
+
+        [Test]
         public void FloatFocus_RejectsUnsafeRendererBoundsAtLargeCoordinate()
         {
             m_Target = GameObject.CreatePrimitive(PrimitiveType.Sphere);

@@ -230,6 +230,8 @@ namespace Omni
             // instance相対位置を作るための正本を保持します。
             internal readonly Omni.Logical.Position3 LogicalCenter;
             internal readonly bool HasLogicalCenter;
+            // GPU packetへは送らず、同じcamera packet slotのBRG cullingだけが参照します。
+            internal readonly bool SuppressRadialComparisonTargets;
 
             internal SharedCameraPacket(
                 bool enabled, bool labelVisible,
@@ -241,7 +243,8 @@ namespace Omni
                     hasLogicalCenter: false,
                     in Omni.Logical.Position3.Zero,
                     in parameters,
-                    in originRelative)
+                    in originRelative,
+                    suppressRadialComparisonTargets: false)
             {
             }
 
@@ -253,6 +256,27 @@ namespace Omni
                 in Omni.Logical.Position3 logicalCenter,
                 in WarpParameters parameters,
                 in Vector4 originRelative)
+                : this(
+                    enabled,
+                    labelVisible,
+                    usesCameraRelativeInstanceData,
+                    hasLogicalCenter,
+                    in logicalCenter,
+                    in parameters,
+                    in originRelative,
+                    suppressRadialComparisonTargets: false)
+            {
+            }
+
+            internal SharedCameraPacket(
+                bool enabled,
+                bool labelVisible,
+                bool usesCameraRelativeInstanceData,
+                bool hasLogicalCenter,
+                in Omni.Logical.Position3 logicalCenter,
+                in WarpParameters parameters,
+                in Vector4 originRelative,
+                bool suppressRadialComparisonTargets)
             {
                 this.State = new Vector4(
                     enabled ? 1.0f : 0.0f,
@@ -279,6 +303,7 @@ namespace Omni
                 this.PreviousViewRow2 = this.ViewRow2;
                 this.LogicalCenter = logicalCenter;
                 this.HasLogicalCenter = hasLogicalCenter;
+                this.SuppressRadialComparisonTargets = suppressRadialComparisonTargets;
             }
 
             private SharedCameraPacket(
@@ -301,6 +326,8 @@ namespace Omni
                 this.PreviousViewRow2 = previous.ViewRow2;
                 this.LogicalCenter = current.LogicalCenter;
                 this.HasLogicalCenter = current.HasLogicalCenter;
+                this.SuppressRadialComparisonTargets =
+                    current.SuppressRadialComparisonTargets;
             }
 
             internal SharedCameraPacket WithPrevious(in SharedCameraPacket previous) =>
@@ -324,7 +351,9 @@ namespace Omni
                 this.PreviousViewRow1.Equals(other.PreviousViewRow1) &&
                 this.PreviousViewRow2.Equals(other.PreviousViewRow2) &&
                 this.LogicalCenter.Equals(other.LogicalCenter) &&
-                this.HasLogicalCenter == other.HasLogicalCenter;
+                this.HasLogicalCenter == other.HasLogicalCenter &&
+                this.SuppressRadialComparisonTargets ==
+                    other.SuppressRadialComparisonTargets;
 
             public override bool Equals(object obj) =>
                 obj is SharedCameraPacket other && this.Equals(other);
@@ -338,7 +367,9 @@ namespace Omni
                     this.PreviousViewRow0, this.PreviousViewRow1,
                     this.PreviousViewRow2),
                 this.LogicalCenter,
-                this.HasLogicalCenter);
+                HashCode.Combine(
+                    this.HasLogicalCenter,
+                    this.SuppressRadialComparisonTargets));
         }
         private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
 
@@ -3593,7 +3624,7 @@ namespace Omni
                 {
                     EnsureSharedFailOpenCameraCoverage(camera);
                 }
-                ApplyMaterialCompatibility(identity, camera);
+                ApplyMaterialCompatibility(identity, camera, in logicalContext);
 
             // Scene Viewの論理文脈と相対frame符号化失敗は、通常カメラ用のMPBと互換ではない。
             // これらの経路ではキャッシュを使わず、次に通常経路へ戻るときも必ず再配布する。
@@ -4085,9 +4116,17 @@ namespace Omni
                 Omni.Logical.OmniCullingDebug.UseCulling;
         }
 
-        private static void ApplyMaterialCompatibility(bool identity, Camera camera)
+        private static void ApplyMaterialCompatibility(
+            bool identity,
+            Camera camera,
+            in Omni.Logical.SceneViewRenderContext logicalContext)
         {
             using var compatibilityScope = OmniPerformanceMarkers.RadialCompatibility.Auto();
+            if (logicalContext.SuppressRadialComparisonTargets)
+            {
+                SuppressComparisonTargetsForCamera(camera);
+            }
+
             if (identity)
             {
                 if (Application.isPlaying)
@@ -4104,10 +4143,9 @@ namespace Omni
                 }
 
                 // Unity標準表示は比較機能ではありません。Radial対応Renderer/Terrainも
-                // identity写像で通常どおり描き、表示所有権を奪いません。Standard/Radialの
-                // 比較表示と意図的な片側非表示はEditor境界層のSceneVisibilityManagerだけが
-                // 管理します。ここでforceRenderingOffを使うとBRG所有権と競合し、Scene View
-                // 全体が空になるためです。
+                // identity写像で通常どおり描き、表示所有権を奪いません。比較表示の
+                // 意図的な片側非表示は、上でSceneViewRenderContextが要求した場合だけ
+                // begin/end camera renderingへ閉じた状態として適用します。
 
                 return;
             }
@@ -4179,6 +4217,46 @@ namespace Omni
                 HideTerrainForCamera(
                     camera, s_NonRadialTerrainTargets[i],
                     CompatibilityWarningKind.NonRadialTerrainHidden);
+            }
+        }
+
+        /// <summary>
+        /// Radial=Wireframe/None の比較Scene Viewだけで、Legacy RendererとTerrainの実物を
+        /// begin/end camera rendering間に限定して抑止します。BRG所有Rendererは永続抑止済みで、
+        /// 実際のBRG draw commandはcamera packet slot側で止めます。
+        /// </summary>
+        private static void SuppressComparisonTargetsForCamera(Camera camera)
+        {
+            for (int index = 0; index < s_Targets.Count; index++)
+            {
+                Renderer renderer = s_Targets[index];
+                if (!IsRendererLayerVisibleToCamera(camera, renderer) ||
+                    renderer.forceRenderingOff ||
+                    Omni.Logical.OmniCullingDebug.DisableCulling)
+                {
+                    continue;
+                }
+
+                renderer.forceRenderingOff = true;
+                s_CameraHiddenRenderers.Add(renderer);
+                Omni.Logical.OmniCullingDebug.NoteHidden(
+                    renderer,
+                    Omni.Logical.OmniHideLayer.MaterialCompatibility);
+            }
+
+            for (int index = 0; index < s_TerrainTargets.Count; index++)
+            {
+                Terrain terrain = s_TerrainTargets[index];
+                if (!IsTerrainLayerVisibleToCamera(camera, terrain) ||
+                    Omni.Logical.OmniCullingDebug.DisableCulling)
+                {
+                    continue;
+                }
+
+                s_CameraHiddenTerrains.Add(
+                    (terrain, terrain.drawHeightmap, terrain.drawTreesAndFoliage));
+                terrain.drawHeightmap = false;
+                terrain.drawTreesAndFoliage = false;
             }
         }
 
@@ -5605,7 +5683,8 @@ namespace Omni
                 hasLogicalCenter,
                 in logicalCenter,
                 in parameters,
-                in originRelative);
+                in originRelative,
+                logicalContext.SuppressRadialComparisonTargets);
             EntityId cameraId = camera != null ? camera.GetEntityId() : EntityId.None;
             packet = cameraId != EntityId.None &&
                 s_SharedCameraPackets.TryGetValue(cameraId, out SharedCameraPacket previous)

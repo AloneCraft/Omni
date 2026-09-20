@@ -827,6 +827,47 @@ namespace Omni.BatchRendering.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
+        [Test]
+        public void CameraPacketSlot_PublishesComparisonSuppressionPerCameraAndClearsOnUpdate()
+        {
+            CreateRenderer(out _, out _, out Material source, out Material sidecar);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            RadialSceneBatchBackend backend = CameraTestBackend();
+            Camera suppressedCamera = CreateCameraForResidentTest();
+            Camera visibleCamera = CreateCameraForResidentTest();
+
+            int suppressedSlot = PublishCameraForResidentTest(
+                backend,
+                suppressedCamera,
+                Omni.Logical.Position3.Zero,
+                relative: false,
+                suppressComparisonTargets: true);
+            int visibleSlot = PublishCameraForResidentTest(
+                backend,
+                visibleCamera,
+                Omni.Logical.Position3.Zero,
+                relative: false,
+                suppressComparisonTargets: false);
+
+            Assert.That(
+                backend.IsComparisonTargetSuppressedForTesting(suppressedSlot),
+                Is.True);
+            Assert.That(
+                backend.IsComparisonTargetSuppressedForTesting(visibleSlot),
+                Is.False);
+
+            PublishCameraForResidentTest(
+                backend,
+                suppressedCamera,
+                Omni.Logical.Position3.Zero,
+                relative: false,
+                suppressComparisonTargets: false);
+            Assert.That(
+                backend.IsComparisonTargetSuppressedForTesting(suppressedSlot),
+                Is.False);
+        }
+
         /// <summary>本番のdraw referenceから対象residentに選ばれた全submeshの材質を確認します。</summary>
         private static void AssertDrawMaterials(MeshRenderer renderer, Material expected, int expectedCount)
         {
@@ -860,10 +901,11 @@ namespace Omni.BatchRendering.Tests
         }
         /// <summary>内部状態の擬似公開ではなく、本番のSetSharedCameraPacketを通します。画面入力の代替ではありません。</summary>
         private static int PublishCameraForResidentTest(RadialSceneBatchBackend backend, Camera camera,
-            Omni.Logical.Position3 center, bool relative)
+            Omni.Logical.Position3 center, bool relative, bool suppressComparisonTargets = false)
         {
             var flags = System.Reflection.BindingFlags.NonPublic;
-            object packet = CreateCameraPacketForResidentTest(camera, center, relative);
+            object packet = CreateCameraPacketForResidentTest(
+                camera, center, relative, suppressComparisonTargets);
             Assert.That(backend.GetType().GetMethod("SetSharedCameraPacket", flags | System.Reflection.BindingFlags.Instance)
                 .Invoke(backend, new[] { (object)camera, packet }), Is.EqualTo(true));
             var slots = CameraBackendField<Dictionary<ulong, int>>(backend, "m_CameraPacketSlots");
@@ -879,7 +921,7 @@ namespace Omni.BatchRendering.Tests
                 .Invoke(null, new[] { (object)camera, packet });
         }
         private static object CreateCameraPacketForResidentTest(Camera camera,
-            Omni.Logical.Position3 center, bool relative)
+            Omni.Logical.Position3 center, bool relative, bool suppressComparisonTargets = false)
         {
             const System.Reflection.BindingFlags flags =
                 System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance |
@@ -889,9 +931,19 @@ namespace Omni.BatchRendering.Tests
                 .Invoke(null, new object[] { camera });
             var packetType = global.GetNestedType("SharedCameraPacket", flags);
             var constructor = System.Array.Find(packetType.GetConstructors(flags),
-                candidate => candidate.GetParameters().Length == 7);
+                candidate => candidate.GetParameters().Length == 8);
             return constructor.Invoke(
-                new object[] { true, true, relative, relative, center, parameters, Vector4.zero });
+                new object[]
+                {
+                    true,
+                    true,
+                    relative,
+                    relative,
+                    center,
+                    parameters,
+                    Vector4.zero,
+                    suppressComparisonTargets,
+                });
         }
         private static void AssertCameraResidentPosition(RadialSceneBatchBackend backend, MeshRenderer renderer,
             int slot, Omni.Logical.Position3 center)
@@ -2662,6 +2714,7 @@ namespace Omni.BatchRendering.Tests
             MeshRenderer screens = DuplicateRenderer(residentRenderer, "Screens");
             RadialSceneBatchRendererExclusion exclusion =
                 screens.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
+            ulong screensEntityId = EntityId.ToULong(screens.GetEntityId());
             SetManifest(CreateManifest(source, sidecar));
             LogAssert.Expect(
                 LogType.Log,
@@ -2673,16 +2726,33 @@ namespace Omni.BatchRendering.Tests
             ProcessBrgRebuild();
             Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
             Assert.That(screens.forceRenderingOff, Is.False);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForEntityDiagnostics(
+                    screensEntityId,
+                    out _),
+                Is.False,
+                "除外RendererのEntity IDは現世代residentへ残しません。");
 
             exclusion.enabled = false;
             RadialSceneBatchRendererService.ProcessPendingChanges();
             Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(2));
             Assert.That(screens.forceRenderingOff, Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForEntityDiagnostics(
+                    screensEntityId,
+                    out _),
+                Is.True);
 
             exclusion.enabled = true;
             RadialSceneBatchRendererService.ProcessPendingChanges();
             Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
             Assert.That(screens.forceRenderingOff, Is.False);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForEntityDiagnostics(
+                    screensEntityId,
+                    out _),
+                Is.False,
+                "再除外後の旧Entity IDはdraw packetへ到達できません。");
             LogAssert.NoUnexpectedReceived();
         }
 

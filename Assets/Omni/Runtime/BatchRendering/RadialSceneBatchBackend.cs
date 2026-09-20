@@ -112,6 +112,10 @@ namespace Omni.BatchRendering
             new long[RadialSceneBatchGpuLayout.CameraPacketCapacity];
         private readonly Camera[] m_CameraPacketSlotCameras =
             new Camera[RadialSceneBatchGpuLayout.CameraPacketCapacity];
+        // GPUへ送らないcamera packet固有状態です。culling callbackから読むため、
+        // view IDと同じ公開順序・clear順序を守ります。
+        private readonly int[] m_CameraPacketSlotSuppressComparisonTargets =
+            new int[RadialSceneBatchGpuLayout.CameraPacketCapacity];
         private readonly Omni.Logical.Position3[] m_CameraPacketLogicalCenters =
             new Omni.Logical.Position3[RadialSceneBatchGpuLayout.CameraPacketCapacity];
         private readonly int[] m_CameraRelativeTransformVersions =
@@ -591,6 +595,9 @@ namespace Omni.BatchRendering
                 Vector4 shAb = ReadBufferVector4(
                     m_Layout.SphericalHarmonicsOffset +
                     resident * Marshal.SizeOf<SHCoefficients>() + sizeof(float) * 8);
+                Vector4 lightmapScaleOffset = ReadBufferVector4(
+                    m_Layout.LightmapScaleOffsetOffset +
+                    resident * sizeof(float) * 4);
                 float rigidAnchor = ReadBufferFloat(
                     m_Layout.RadialUseRigidAnchorOffset + resident * sizeof(float));
                 float labelVisible = ReadBufferFloat(
@@ -621,6 +628,11 @@ namespace Omni.BatchRendering
                     "/normalRow0=" + normalRow0 + "/normalRow1=" + normalRow1 +
                     "/normalRow2=" + normalRow2 +
                     "/shAr=" + shAr + "/shAg=" + shAg + "/shAb=" + shAb +
+                    "/lightmapST=" + lightmapScaleOffset +
+                    "/lightmapIndex=" + (sourceRenderer != null ? sourceRenderer.lightmapIndex : -1) +
+                    "/receiveGI=" + (sourceRenderer != null ? sourceRenderer.receiveGI : 0) +
+                    "/lightProbeUsage=" + (sourceRenderer != null ? sourceRenderer.lightProbeUsage : 0) +
+                    "/reflectionProbeUsage=" + (sourceRenderer != null ? sourceRenderer.reflectionProbeUsage : 0) +
                     "/rigid=" + rigidAnchor + "/label=" + labelVisible +
                     "/objectToWorld0=" + objectToWorld0 +
                     "/objectToWorld1=" + objectToWorld1 +
@@ -832,6 +844,9 @@ namespace Omni.BatchRendering
                 // metadata登録が完了した後だけです。既存slotの更新時も同じ順序を保ちます。
                 m_CameraPacketSlotCameras[slot] = camera;
                 Volatile.Write(
+                    ref m_CameraPacketSlotSuppressComparisonTargets[slot],
+                    packet.SuppressRadialComparisonTargets ? 1 : 0);
+                Volatile.Write(
                     ref m_CameraPacketSlotViewIds[slot],
                     unchecked((long)cameraKey));
                 Volatile.Write(ref m_CurrentRenderingCameraPacketSlot, slot);
@@ -851,6 +866,8 @@ namespace Omni.BatchRendering
                 m_CameraPacketSlots.Remove(cameraKey);
                 ClearCameraRelativeTransformSlot(slot);
                 m_CameraPacketSlotCameras[slot] = null;
+                Volatile.Write(
+                    ref m_CameraPacketSlotSuppressComparisonTargets[slot], 0);
                 Volatile.Write(ref m_CameraPacketSlotViewIds[slot], 0L);
                 if (Volatile.Read(ref m_CurrentRenderingCameraPacketSlot) == slot)
                 {
@@ -910,6 +927,8 @@ namespace Omni.BatchRendering
                 long cameraKey = Volatile.Read(ref m_CameraPacketSlotViewIds[slot]);
                 m_CameraPacketSlots.Remove(unchecked((ulong)cameraKey));
                 ClearCameraRelativeTransformSlot(slot);
+                Volatile.Write(
+                    ref m_CameraPacketSlotSuppressComparisonTargets[slot], 0);
                 Volatile.Write(ref m_CameraPacketSlotViewIds[slot], 0L);
                 if (Volatile.Read(ref m_CurrentRenderingCameraPacketSlot) == slot)
                 {
@@ -956,6 +975,17 @@ namespace Omni.BatchRendering
             // 安全に縮退します。通常のScene View描画は上のcamera-specific BatchIDを使います。
             return m_BatchId;
         }
+
+        private bool IsComparisonTargetSuppressed(int packetSlot)
+        {
+            return (uint)packetSlot <
+                    (uint)m_CameraPacketSlotSuppressComparisonTargets.Length &&
+                Volatile.Read(
+                    ref m_CameraPacketSlotSuppressComparisonTargets[packetSlot]) != 0;
+        }
+
+        internal bool IsComparisonTargetSuppressedForTesting(int packetSlot) =>
+            IsComparisonTargetSuppressed(packetSlot);
 
         private int ResolveCameraPacketSlot(EntityId viewId)
         {
@@ -1222,6 +1252,8 @@ namespace Omni.BatchRendering
             m_RadialBasisRow0.IsCreated && m_RadialBasisRow0.Length > 1
                 ? m_RadialBasisRow0[1]
                 : Vector4.zero;
+        internal string LightmapMaterialDiagnostics =>
+            m_LightmapMaterialCache?.Diagnostics ?? "None";
         internal string FirstBatchRegistrationDiagnostics
         {
             get

@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using Omni;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -115,6 +116,15 @@ namespace Omni.BatchRendering
                         ref m_LastLightBatchId,
                         unchecked((int)cameraBatchId.value));
                 }
+                if (IsComparisonTargetSuppressed(cameraPacketSlot))
+                {
+                    RecordSuppressedCullingDiagnostics(
+                        context.viewType,
+                        context.viewID.GetEntityId(),
+                        cameraBatchId);
+                    *outputCommands = default;
+                    return default;
+                }
                 CountOutput(context.cullingPlanes, failOpen, perInstanceCommands,
                     out int visibleCount, out int commandCount);
                 if (context.viewType == BatchCullingViewType.Camera)
@@ -183,6 +193,31 @@ namespace Omni.BatchRendering
                 EnterFatalFault(exception.Message);
                 return default;
             }
+        }
+
+        private void RecordSuppressedCullingDiagnostics(
+            BatchCullingViewType viewType,
+            EntityId viewId,
+            BatchID cameraBatchId)
+        {
+            Volatile.Write(ref m_LastVisibleCount, 0);
+            Volatile.Write(ref m_LastCommandCount, 0);
+            if (viewType != BatchCullingViewType.Camera)
+            {
+                return;
+            }
+
+            Volatile.Write(
+                ref m_LastCameraViewEntityId,
+                unchecked((long)EntityId.ToULong(viewId)));
+            Volatile.Write(ref m_LastCameraVisibleCount, 0);
+            Volatile.Write(ref m_LastCameraCommandCount, 0);
+            Interlocked.Increment(ref m_CameraCullingInvocationCount);
+            RecordCameraCullingDiagnostics(
+                new RadialBatchViewKey(viewId),
+                visibleCount: 0,
+                commandCount: 0,
+                cameraBatchId);
         }
 
         /// <summary>

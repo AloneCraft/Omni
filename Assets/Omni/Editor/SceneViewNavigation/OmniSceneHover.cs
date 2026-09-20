@@ -242,6 +242,9 @@ namespace Omni.Editor.SceneViewNavigation
             private readonly bool m_Radial;
             private readonly bool m_ExploreFromSceneView;
             private readonly SceneViewWarpMode m_Mode;
+            private readonly OmniMeshDisplayMode m_StandardDisplayMode;
+            private readonly OmniMeshDisplayMode m_RadialDisplayMode;
+            private readonly bool m_ConnectionWireEnabled;
 
             private CameraSignature(SceneView sceneView, OmniViewState state)
             {
@@ -258,6 +261,12 @@ namespace Omni.Editor.SceneViewNavigation
                 m_Radial = state != null && state.IsRadialSceneViewActive;
                 m_ExploreFromSceneView = state != null && state.ExploreFromSceneView;
                 m_Mode = state?.SceneViewMode ?? SceneViewWarpMode.Unity;
+                m_StandardDisplayMode =
+                    state?.StandardDisplayMode ?? OmniMeshDisplayMode.None;
+                m_RadialDisplayMode =
+                    state?.RadialDisplayMode ?? OmniMeshDisplayMode.None;
+                m_ConnectionWireEnabled =
+                    state != null && state.ConnectionWireEnabled;
             }
 
             internal static CameraSignature Capture(SceneView sceneView, OmniViewState state) =>
@@ -274,7 +283,10 @@ namespace Omni.Editor.SceneViewNavigation
                     m_ContextPhysicalPivot == other.m_ContextPhysicalPivot &&
                     m_Radial == other.m_Radial &&
                     m_ExploreFromSceneView == other.m_ExploreFromSceneView &&
-                    m_Mode == other.m_Mode;
+                    m_Mode == other.m_Mode &&
+                    m_StandardDisplayMode == other.m_StandardDisplayMode &&
+                    m_RadialDisplayMode == other.m_RadialDisplayMode &&
+                    m_ConnectionWireEnabled == other.m_ConnectionWireEnabled;
             }
         }
     }

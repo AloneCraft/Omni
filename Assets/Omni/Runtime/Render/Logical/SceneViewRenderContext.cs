@@ -27,6 +27,11 @@ namespace Omni.Logical
         /// <summary>比較モード中かどうかです。</summary>
         public readonly bool IsComparisonMode;
 
+        /// <summary>
+        /// このScene ViewカメラではRadial比較対象を描画・Picking・影から除外するかどうかです。
+        /// </summary>
+        public readonly bool SuppressRadialComparisonTargets;
+
         private readonly bool hasEye;
         private readonly Omni.Logical.Position3 logicalEye;
 
@@ -38,11 +43,28 @@ namespace Omni.Logical
         /// </summary>
         public SceneViewRenderContext(
             in Omni.Logical.Position3 logicalPivot, global::UnityEngine.Vector3 physicalPivot, bool isComparisonMode)
+            : this(
+                logicalPivot,
+                physicalPivot,
+                isComparisonMode,
+                suppressRadialComparisonTargets: false)
+        {
+        }
+
+        /// <summary>
+        /// Scene Viewの仮想論理視点と、カメラ単位の比較対象抑止を構築します。
+        /// </summary>
+        public SceneViewRenderContext(
+            in Omni.Logical.Position3 logicalPivot,
+            global::UnityEngine.Vector3 physicalPivot,
+            bool isComparisonMode,
+            bool suppressRadialComparisonTargets)
         {
             IsActive = true;
             Pivot = logicalPivot;
             PhysicalPivot = physicalPivot;
             IsComparisonMode = isComparisonMode;
+            SuppressRadialComparisonTargets = suppressRadialComparisonTargets;
             hasEye = false;
             logicalEye = default;
             EyePresentationResidual = double3.zero;
@@ -51,7 +73,29 @@ namespace Omni.Logical
         /// <summary>Editorが相対基準から求めた論理Eyeを描画時点で凍結します。</summary>
         public SceneViewRenderContext(in Omni.Logical.Position3 logicalPivot, global::UnityEngine.Vector3 physicalPivot,
             bool isComparisonMode, in Omni.Logical.Position3 logicalCameraPosition)
-            : this(logicalPivot, physicalPivot, isComparisonMode)
+            : this(
+                logicalPivot,
+                physicalPivot,
+                isComparisonMode,
+                logicalCameraPosition,
+                suppressRadialComparisonTargets: false)
+        {
+        }
+
+        /// <summary>
+        /// Editorが相対基準から求めた論理Eyeと、カメラ単位の比較対象抑止を凍結します。
+        /// </summary>
+        public SceneViewRenderContext(
+            in Omni.Logical.Position3 logicalPivot,
+            global::UnityEngine.Vector3 physicalPivot,
+            bool isComparisonMode,
+            in Omni.Logical.Position3 logicalCameraPosition,
+            bool suppressRadialComparisonTargets)
+            : this(
+                logicalPivot,
+                physicalPivot,
+                isComparisonMode,
+                suppressRadialComparisonTargets)
         {
             hasEye = true;
             logicalEye = logicalCameraPosition;
@@ -60,7 +104,30 @@ namespace Omni.Logical
         /// <summary>極小Orbitの論理Eyeと連続表示残差を同じ描画時点で凍結します。</summary>
         internal SceneViewRenderContext(in Position3 logicalPivot, global::UnityEngine.Vector3 physicalPivot,
             bool isComparisonMode, in Position3 logicalCameraPosition, in double3 eyePresentationResidual)
-            : this(logicalPivot, physicalPivot, isComparisonMode, logicalCameraPosition)
+            : this(
+                logicalPivot,
+                physicalPivot,
+                isComparisonMode,
+                logicalCameraPosition,
+                eyePresentationResidual,
+                suppressRadialComparisonTargets: false)
+        {
+        }
+
+        /// <summary>極小Orbitの論理Eye、表示残差、比較対象抑止を同じ描画時点で凍結します。</summary>
+        internal SceneViewRenderContext(
+            in Position3 logicalPivot,
+            global::UnityEngine.Vector3 physicalPivot,
+            bool isComparisonMode,
+            in Position3 logicalCameraPosition,
+            in double3 eyePresentationResidual,
+            bool suppressRadialComparisonTargets)
+            : this(
+                logicalPivot,
+                physicalPivot,
+                isComparisonMode,
+                logicalCameraPosition,
+                suppressRadialComparisonTargets)
         {
             EyePresentationResidual = math.all(math.isfinite(eyePresentationResidual))
                 ? eyePresentationResidual : double3.zero;

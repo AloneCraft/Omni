@@ -1066,6 +1066,10 @@ namespace Omni.BatchRendering
             Array.Clear(m_CameraPacketSlotViewIds, 0, m_CameraPacketSlotViewIds.Length);
             Array.Clear(m_CameraPacketSlotCameras, 0, m_CameraPacketSlotCameras.Length);
             Array.Clear(
+                m_CameraPacketSlotSuppressComparisonTargets,
+                0,
+                m_CameraPacketSlotSuppressComparisonTargets.Length);
+            Array.Clear(
                 m_CameraPacketLogicalCenters,
                 0,
                 m_CameraPacketLogicalCenters.Length);
