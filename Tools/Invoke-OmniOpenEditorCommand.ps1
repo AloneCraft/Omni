@@ -62,6 +62,7 @@ param(
             'terminal-input-state',
             'terminal-input-trace-reset',
             'terminal-shadow-state',
+            'capture-terminal-shadow-verification',
             'capture-unsupported-shader-verification',
             'export-omni-package',
             'generate-stale-radial-shaders',

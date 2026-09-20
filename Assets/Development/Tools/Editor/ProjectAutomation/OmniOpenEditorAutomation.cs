@@ -1334,6 +1334,8 @@ public static class OmniOpenEditorAutomation
                 "terminal-input-state" => ReportTerminalInputState(),
                 "terminal-input-trace-reset" => ResetTerminalInputTrace(),
                 "terminal-shadow-state" => ReportTerminalShadowState(),
+                "capture-terminal-shadow-verification" =>
+                    CaptureTerminalShadowVerification(),
                 "generate-radial-vfx" => GenerateRadialVfx(),
                 "generate-rendering-regression-vfx" => GenerateRenderingRegressionVfx(),
                 "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
@@ -4490,6 +4492,9 @@ public static class OmniOpenEditorAutomation
         Scene scene = SceneManager.GetActiveScene();
         var lights = new List<string>();
         var renderers = new List<string>();
+        RadialBrgMaterialManifest manifest =
+            AssetDatabase.LoadAssetAtPath<RadialBrgMaterialManifest>(
+                "Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset");
         foreach (GameObject root in scene.GetRootGameObjects())
         {
             foreach (Light light in root.GetComponentsInChildren<Light>(true))
@@ -4540,6 +4545,28 @@ public static class OmniOpenEditorAutomation
                         .Append("/shadowPass:").Append(material.FindPass("ShadowCaster"))
                         .Append("/shadowEnabled:")
                         .Append(material.GetShaderPassEnabled("ShadowCaster"));
+
+                    if (manifest != null &&
+                        manifest.TryResolve(material, out Material sidecar, out string hash))
+                    {
+                        Shader sidecarShader = sidecar.shader;
+                        materials.Append("/brg:").Append(AssetDatabase.GetAssetPath(sidecar))
+                            .Append("/brgHash:").Append(hash)
+                            .Append("/brgShader:")
+                            .Append(sidecarShader != null ? sidecarShader.name : "<null>")
+                            .Append("/brgShaderAsset:")
+                            .Append(sidecarShader != null
+                                ? AssetDatabase.GetAssetPath(sidecarShader)
+                                : string.Empty)
+                            .Append("/brgPasses:").Append(sidecar.passCount)
+                            .Append("/brgShadowPass:").Append(sidecar.FindPass("ShadowCaster"))
+                            .Append("/brgShadowEnabled:")
+                            .Append(sidecar.GetShaderPassEnabled("ShadowCaster"));
+                    }
+                    else
+                    {
+                        materials.Append("/brg:<unresolved>");
+                    }
                 }
 
                 renderers.Add(string.Format(
@@ -4561,8 +4588,236 @@ public static class OmniOpenEditorAutomation
         return $"terminal-shadow-state: scene={scene.path}, " +
                $"brgMode={RadialBatchRendererRegistry.Mode}, " +
                $"brgActive={RadialSceneBatchRendererService.IsActive}, " +
+               $"lightCulls={RadialSceneBatchRendererService.LightCullingInvocationCount}, " +
+               $"lastLightPacketSlot={RadialSceneBatchRendererService.LastLightCameraPacketSlot}, " +
+               $"lastLightBatchId={RadialSceneBatchRendererService.LastLightBatchId}, " +
                $"lights={lights.Count}[{string.Join("|", lights)}], " +
                $"renderers={renderers.Count}[{string.Join("|", renderers)}]";
+    }
+
+    private static string CaptureTerminalShadowVerification()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            throw new InvalidOperationException(
+                "Terminal shadow verification requires Play Mode.");
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (!string.Equals(
+                scene.path,
+                "Assets/Scenes/Terminal/TerminalScene.unity",
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Terminal shadow verification requires TerminalScene.unity.");
+        }
+
+        Camera camera = ResolveTerminalShadowCamera();
+        Light mainLight = ResolveTerminalShadowLight(scene);
+        MeshRenderer receiver = ResolveTerminalShadowReceiver(scene, camera);
+        string runId = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        string outputDirectory = Path.Combine(
+            Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath,
+            "TestResults",
+            "TerminalShadow",
+            runId);
+
+        LightShadows originalShadows = mainLight.shadows;
+        Omni.Verification.LightingVerificationCaptureService.Capture shadowOn = null;
+        Omni.Verification.LightingVerificationCaptureService.Capture shadowOff = null;
+        try
+        {
+            mainLight.shadows = originalShadows;
+            shadowOn = Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                camera,
+                receiver,
+                outputDirectory,
+                "shadow-on",
+                physicalBounds: receiver.bounds);
+            mainLight.shadows = LightShadows.None;
+            shadowOff = Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                camera,
+                receiver,
+                outputDirectory,
+                "shadow-off",
+                physicalBounds: receiver.bounds);
+        }
+        finally
+        {
+            mainLight.shadows = originalShadows;
+        }
+
+        try
+        {
+            string maskedMetrics = MeasureTerminalShadowDifference(
+                shadowOn, shadowOff, useReceiverMask: true);
+            string fullFrameMetrics = MeasureTerminalShadowDifference(
+                shadowOn, shadowOff, useReceiverMask: false);
+            string cameraPath = BuildTerminalShadowHierarchyPath(camera.transform);
+            string receiverPath = BuildTerminalShadowHierarchyPath(receiver.transform);
+            string lightPath = BuildTerminalShadowHierarchyPath(mainLight.transform);
+            string result = $"terminal-shadow-capture: output={outputDirectory}, " +
+                $"camera={cameraPath}, cameraPosition={camera.transform.position:R}, " +
+                $"receiver={receiverPath}, receiverBounds={receiver.bounds}, " +
+                $"light={lightPath}, originalShadows={originalShadows}, " +
+                $"masked=[{maskedMetrics}], fullFrame=[{fullFrameMetrics}]";
+            File.WriteAllText(
+                Path.Combine(outputDirectory, "metrics.txt"),
+                result + Environment.NewLine,
+                Encoding.UTF8);
+            return result;
+        }
+        finally
+        {
+            shadowOn?.Dispose();
+            shadowOff?.Dispose();
+        }
+    }
+
+    private static Camera ResolveTerminalShadowCamera()
+    {
+        Camera camera = Camera.main;
+        if (camera != null && camera.enabled && camera.gameObject.activeInHierarchy)
+        {
+            return camera;
+        }
+
+        foreach (Camera candidate in Camera.allCameras)
+        {
+            if (candidate != null && candidate.enabled &&
+                candidate.gameObject.activeInHierarchy &&
+                candidate.cameraType == CameraType.Game)
+            {
+                return candidate;
+            }
+        }
+
+        throw new InvalidOperationException(
+            "No active Game camera was found for Terminal shadow verification.");
+    }
+
+    private static Light ResolveTerminalShadowLight(Scene scene)
+    {
+        Light best = null;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        foreach (Light light in root.GetComponentsInChildren<Light>(true))
+        {
+            if (light == null || !light.enabled || !light.gameObject.activeInHierarchy ||
+                light.type != LightType.Directional || light.shadows == LightShadows.None)
+            {
+                continue;
+            }
+
+            if (best == null ||
+                string.Equals(light.name, "MainLight", StringComparison.Ordinal) ||
+                light.intensity > best.intensity)
+            {
+                best = light;
+            }
+        }
+
+        return best ?? throw new InvalidOperationException(
+            "No active shadow-casting Directional Light was found in TerminalScene.");
+    }
+
+    private static MeshRenderer ResolveTerminalShadowReceiver(Scene scene, Camera camera)
+    {
+        MeshRenderer best = null;
+        float bestScore = float.NegativeInfinity;
+        Vector3 cameraPosition = camera.transform.position;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if (renderer == null || !renderer.enabled ||
+                !renderer.gameObject.activeInHierarchy || !renderer.receiveShadows ||
+                !IsTerminalShadowReceiverName(renderer.name))
+            {
+                continue;
+            }
+
+            Bounds bounds = renderer.bounds;
+            Vector3 viewport = camera.WorldToViewportPoint(bounds.center);
+            if (viewport.z <= camera.nearClipPlane || viewport.z >= camera.farClipPlane ||
+                viewport.x < -0.25f || viewport.x > 1.25f ||
+                viewport.y < -0.25f || viewport.y > 1.25f)
+            {
+                continue;
+            }
+
+            float distance = Vector3.Distance(cameraPosition, bounds.ClosestPoint(cameraPosition));
+            float centerBias =
+                Mathf.Abs(viewport.x - 0.5f) + Mathf.Abs(viewport.y - 0.5f);
+            float score = -distance - (centerBias * 10f);
+            if (score > bestScore)
+            {
+                best = renderer;
+                bestScore = score;
+            }
+        }
+
+        return best ?? throw new InvalidOperationException(
+            "No visible Terminal floor or wall receiver was found in the Game camera.");
+    }
+
+    private static bool IsTerminalShadowReceiverName(string name)
+    {
+        return name.IndexOf("Floor", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               name.IndexOf("Wall", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               name.IndexOf("Room", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private static string MeasureTerminalShadowDifference(
+        Omni.Verification.LightingVerificationCaptureService.Capture shadowOn,
+        Omni.Verification.LightingVerificationCaptureService.Capture shadowOff,
+        bool useReceiverMask)
+    {
+        if (shadowOn == null || shadowOff == null ||
+            shadowOn.Width != shadowOff.Width || shadowOn.Height != shadowOff.Height)
+        {
+            throw new ArgumentException("Terminal shadow capture dimensions must match.");
+        }
+
+        const float affectedThreshold = 0.0001f;
+        int sampleCount = 0;
+        int affectedCount = 0;
+        double affectedDarkeningSum = 0d;
+        float maximumDarkening = 0f;
+        for (int index = 0; index < shadowOn.Pixels.Length; index++)
+        {
+            if (useReceiverMask && (!shadowOn.Mask[index] || !shadowOff.Mask[index]))
+            {
+                continue;
+            }
+
+            Color on = shadowOn.Pixels[index];
+            Color off = shadowOff.Pixels[index];
+            float onLuminance = 0.2126f * on.r + 0.7152f * on.g + 0.0722f * on.b;
+            float offLuminance = 0.2126f * off.r + 0.7152f * off.g + 0.0722f * off.b;
+            float darkening = Mathf.Max(0f, offLuminance - onLuminance);
+            sampleCount++;
+            maximumDarkening = Mathf.Max(maximumDarkening, darkening);
+            if (darkening <= affectedThreshold)
+            {
+                continue;
+            }
+
+            affectedCount++;
+            affectedDarkeningSum += darkening;
+        }
+
+        float affectedRatio = sampleCount > 0 ? (float)affectedCount / sampleCount : 0f;
+        float affectedMean = affectedCount > 0
+            ? (float)(affectedDarkeningSum / affectedCount)
+            : 0f;
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "samples={0}, affected={1}, affectedRatio={2:F6}, affectedMean={3:F6}, max={4:F6}",
+            sampleCount,
+            affectedCount,
+            affectedRatio,
+            affectedMean,
+            maximumDarkening);
     }
 
     private static bool IsTerminalShadowDiagnosticRenderer(string name)
@@ -4580,6 +4835,8 @@ public static class OmniOpenEditorAutomation
                name == "Stand_Part_2" ||
                name == "Floor Center" ||
                name == "Floor Center Recessed" ||
+               name == "Terminal_SubRoom_ShadowCaster" ||
+               name == "Terminal_SubRoom_ShadowCaster_02" ||
                name == "Floor Sides";
     }
 
