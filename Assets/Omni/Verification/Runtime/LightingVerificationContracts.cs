@@ -8,6 +8,7 @@ namespace Omni.Verification
     {
         ReflectionProbes,
         AdaptiveProbeVolumes,
+        TerminalLighting,
         Lightmaps
     }
 
@@ -177,6 +178,8 @@ namespace Omni.Verification
         public const string RealtimeShadowScene = Root + "/RealtimeShadows.unity";
         public const string TerminalShadowIsolationScene =
             Root + "/TerminalShadowIsolation.unity";
+        public const string TerminalLightingScene =
+            Root + "/TerminalLightingRegression.unity";
         public const string AdaptiveProbeVolumeScene = Root + "/AdaptiveProbeVolumes.unity";
         public const string LightmapScene = Root + "/Lightmaps.unity";
 
@@ -188,6 +191,8 @@ namespace Omni.Verification
                     return ReflectionScene;
                 case LightingVerificationFeature.AdaptiveProbeVolumes:
                     return AdaptiveProbeVolumeScene;
+                case LightingVerificationFeature.TerminalLighting:
+                    return TerminalLightingScene;
                 case LightingVerificationFeature.Lightmaps:
                     return LightmapScene;
                 default:

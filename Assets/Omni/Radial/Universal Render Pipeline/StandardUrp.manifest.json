@@ -1046,7 +1046,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "7f209a93cbb316ad9e79192985f4d5ced99324714daf3d2686cd4c109bc9111c",
             "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
-            "outputHash": "e4773b616e08c7266dcc3bee9059b55d403b5e4117b8decc71b038876215c12d",
+            "outputHash": "ae83e0aa94e0b785af606c6459dbd7be4cf9029aff37d688afacb3f2a55c6c76",
             "shaderName": "",
             "capabilities": [],
             "license": "Unity Companion License",

@@ -555,6 +555,27 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "set-scene-brg-legacy")
+            {
+                RadialSceneBatchRendererService.SetMode(
+                    RadialSceneBatchBackendMode.Legacy);
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                WriteResponse(id, true, "Scene BRG mode=Legacy; active=" +
+                    RadialSceneBatchRendererService.IsActive + "; residents=" +
+                    RadialSceneBatchRendererService.ResidentInstanceCount);
+                return;
+            }
+
+            if (command == "set-scene-brg-active")
+            {
+                RadialSceneBatchRendererService.SetMode(
+                    RadialSceneBatchBackendMode.BatchRendererGroup);
+                string state = Omni.Editor.BatchRendering
+                    .RadialSceneBrgEditorIntegration
+                    .PrepareLoadedSceneSidecarsForAutomation();
+                WriteResponse(id, true, state);
+                return;
+            }
             if (command == "build-lighting-verification")
             {
                 WriteResponse(
@@ -584,6 +605,15 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "build-lighting-terminal-regression")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .BuildTerminalLightingRegression());
+                return;
+            }
             if (command == "open-lighting-reflection")
             {
                 WriteResponse(
@@ -613,6 +643,15 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "open-lighting-terminal-regression")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .OpenTerminalLightingRegression());
+                return;
+            }
             if (command == "open-lighting-apv")
             {
                 WriteResponse(
@@ -665,6 +704,72 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "restore-pc-high-pipeline")
+            {
+                const string pipelinePath = "Assets/Settings/PC/PC_High.asset";
+                UnityEngine.Rendering.RenderPipelineAsset pipeline =
+                    AssetDatabase.LoadAssetAtPath<
+                        UnityEngine.Rendering.RenderPipelineAsset>(pipelinePath);
+                if (pipeline == null)
+                {
+                    throw new FileNotFoundException(
+                        "PC High pipeline asset was not found.",
+                        pipelinePath);
+                }
+
+                QualitySettings.renderPipeline = pipeline;
+                WriteResponse(
+                    id,
+                    true,
+                    $"Restored current quality pipeline: {pipeline.name} ({pipelinePath}).");
+                return;
+            }
+
+            if (command == "capture-terminal-lighting-comparison-prepare-native")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .PrepareTerminalLightingComparisonNative());
+                return;
+            }
+            if (command == "capture-terminal-lighting-comparison-finish-brg")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .FinishTerminalLightingComparisonBrg());
+                return;
+            }
+            if (command == "capture-terminal-lighting-comparison")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .CaptureTerminalLightingComparison());
+                return;
+            }
+            if (command == "capture-terminal-ssao-comparison")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .CaptureTerminalSsaoComparison());
+                return;
+            }
+            if (command == "capture-terminal-lighting-inputs")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .CaptureTerminalLightingInputs());
+                return;
+            }
             if (command == "capture-lighting-apv")
             {
                 WriteResponse(
@@ -1495,6 +1600,8 @@ public static class OmniOpenEditorAutomation
                     CaptureTerminalShadowNativeProxyComparison(),
                 "capture-terminal-shadow-octave-comparison" =>
                     CaptureTerminalShadowOctaveComparison(),
+                "capture-terminal-lighting-inputs-current-backend" =>
+                    CaptureTerminalLightingInputsCurrentBackend(),
                 "generate-radial-vfx" => GenerateRadialVfx(),
                 "generate-rendering-regression-vfx" => GenerateRenderingRegressionVfx(),
                 "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
@@ -1781,6 +1888,7 @@ public static class OmniOpenEditorAutomation
                 "navigator-overlay-off" =>
                     OmniSceneViewVerification.SetNavigatorOverlayVisibleForAutomation(false),
                 "clear-console-buffer" => ClearConsoleBuffer(),
+                "console-buffer-state" => ReportConsoleBufferState(),
                 "galaxy-diagnose" => Omni.Galaxy.Editor.GalaxyDiagnostics.Describe(),
             "galaxy-scale-probe" => Omni.Galaxy.Editor.GalaxyScaleProbe.Begin(),
                 _ => throw new InvalidOperationException($"Unknown command: {command}"),
@@ -3777,6 +3885,46 @@ public static class OmniOpenEditorAutomation
 
         clearMethod.Invoke(null, null);
         return "Unity Console buffer cleared; Logs/Editor.log was preserved.";
+    }
+
+    /// <summary>
+    /// Unity Consoleの現在の件数を、内部APIの引数名と対応付けて報告します。
+    /// Clear後のPlay検証で過去ログと新規エラーを混同しないための診断入口です。
+    /// </summary>
+    private static string ReportConsoleBufferState()
+    {
+        Type logEntriesType = Type.GetType("UnityEditor.LogEntries,UnityEditor.CoreModule");
+        MethodInfo countMethod = logEntriesType?.GetMethod(
+            "GetCountsByType",
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        if (countMethod == null)
+        {
+            throw new MissingMethodException(
+                "UnityEditor.LogEntries.GetCountsByType was not found.");
+        }
+
+        ParameterInfo[] parameters = countMethod.GetParameters();
+        var values = new object[parameters.Length];
+        for (int index = 0; index < values.Length; index++)
+        {
+            values[index] = 0;
+        }
+
+        countMethod.Invoke(null, values);
+        var result = new StringBuilder("console-buffer-state: ");
+        for (int index = 0; index < parameters.Length; index++)
+        {
+            if (index > 0)
+            {
+                result.Append(", ");
+            }
+
+            result.Append(parameters[index].Name);
+            result.Append('=');
+            result.Append(values[index]);
+        }
+
+        return result.ToString();
     }
 
     /// <summary>
@@ -6130,6 +6278,114 @@ public static class OmniOpenEditorAutomation
         }
     }
 
+    private static string CaptureTerminalLightingInputsCurrentBackend()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (!string.Equals(
+                scene.path,
+                "Assets/Scenes/Terminal/TerminalScene.unity",
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Terminal lighting input capture requires TerminalScene.unity.");
+        }
+
+        RadialSceneBatchBackendMode backend = RadialBatchRendererRegistry.Mode;
+        if (backend == RadialSceneBatchBackendMode.BatchRendererGroup &&
+            (!RadialSceneBatchRendererService.IsActive ||
+             RadialSceneBatchRendererService.ResidentInstanceCount <= 0))
+        {
+            throw new InvalidOperationException(
+                "Terminal Scene BRG is not active; refusing fallback evidence. " +
+                RadialSceneBatchRendererService.LastFailureReason);
+        }
+
+        bool sceneWasDirty = scene.isDirty;
+        Camera camera = ResolveTerminalShadowCamera();
+        Omni.RadialCamera driver = camera.GetComponent<Omni.RadialCamera>();
+        if (driver == null)
+        {
+            throw new InvalidOperationException(
+                "Terminal Game camera does not have a RadialCamera.");
+        }
+        MeshRenderer receiver = ResolveTerminalShadowReceiver(scene, camera);
+        Vector3 originalCameraPosition = camera.transform.position;
+        Quaternion originalCameraRotation = camera.transform.rotation;
+        float originalOctaveStep = driver.octaveStep;
+        bool originalAutoRadialScale = driver.autoRadialScale;
+        int diagnosticProperty = Shader.PropertyToID("_OmniLightingVerificationMode");
+        int originalDiagnostic = Shader.GetGlobalInt(diagnosticProperty);
+        string route = backend == RadialSceneBatchBackendMode.BatchRendererGroup
+            ? "Omni-SceneBRG"
+            : "Omni-Native";
+        string runId = DateTime.UtcNow.ToString(
+            "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        string outputDirectory = Path.Combine(
+            Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath,
+            "TestResults",
+            "TerminalLightingInputsCurrent",
+            runId + "-" + route);
+        (int Mode, string Name)[] modes =
+        {
+            (0, "full"),
+            (1, "baked-gi"),
+            (2, "normal-ws"),
+            (3, "main-shadow"),
+            (4, "main-unshadowed")
+        };
+
+        try
+        {
+            SetTerminalShadowCameraPose(camera);
+            driver.autoRadialScale = false;
+            driver.octaveStep = 1f;
+            driver.SetIdentityViewScale();
+            Physics.SyncTransforms();
+            foreach ((int mode, string name) in modes)
+            {
+                Shader.SetGlobalInt(diagnosticProperty, mode);
+                Omni.RadialGlobalRenderSystem.MarkDirty();
+                using (Omni.Verification.LightingVerificationCaptureService.Capture capture =
+                       Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                           camera,
+                           receiver,
+                           outputDirectory,
+                           route + "-" + name,
+                           physicalBounds: receiver.bounds,
+                           requireInputBuffers: false))
+                {
+                }
+            }
+
+            string result =
+                $"terminal-lighting-inputs-current: output={outputDirectory}, " +
+                $"route={route}, backend={backend}, " +
+                $"active={RadialSceneBatchRendererService.IsActive}, " +
+                $"residents={RadialSceneBatchRendererService.ResidentInstanceCount}, " +
+                $"camera={BuildTerminalShadowHierarchyPath(camera.transform)}, " +
+                $"octaveStep={driver.octaveStep:R}";
+            File.WriteAllText(
+                Path.Combine(outputDirectory, "summary.txt"),
+                result + Environment.NewLine,
+                Encoding.UTF8);
+            return result;
+        }
+        finally
+        {
+            Shader.SetGlobalInt(diagnosticProperty, originalDiagnostic);
+            driver.octaveStep = originalOctaveStep;
+            driver.autoRadialScale = originalAutoRadialScale;
+            driver.SetIdentityViewScale();
+            camera.transform.SetPositionAndRotation(
+                originalCameraPosition,
+                originalCameraRotation);
+            Physics.SyncTransforms();
+            if (!sceneWasDirty)
+            {
+                ClearAcceptanceSceneDirtiness(scene);
+            }
+        }
+    }
     private static string CaptureTerminalShadowNativeProxyComparison()
     {
         if (!EditorApplication.isPlaying)

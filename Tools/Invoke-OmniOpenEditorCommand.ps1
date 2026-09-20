@@ -20,19 +20,29 @@ param(
             'run-rendering-regression-performance',
             'reset-rendering-regression-automation',
             'build-rendering-regression',
+            'set-scene-brg-legacy',
+            'set-scene-brg-active',
             'build-lighting-verification',
             'build-lighting-shadows',
             'build-lighting-terminal-shadow-isolation',
+            'build-lighting-terminal-regression',
             'open-lighting-reflection',
             'open-lighting-shadows',
             'open-lighting-terminal-shadow-isolation',
+            'open-lighting-terminal-regression',
             'open-lighting-apv',
             'open-lighting-lightmap',
             'bake-lighting-apv',
             'bake-lighting-lightmap',
             'lighting-apv-state',
             'lighting-lightmap-state',
+            'restore-pc-high-pipeline',
             'run-lighting-verification-tests',
+            'capture-terminal-lighting-comparison',
+            'capture-terminal-lighting-comparison-prepare-native',
+            'capture-terminal-lighting-comparison-finish-brg',
+            'capture-terminal-lighting-inputs',
+            'capture-terminal-ssao-comparison',
             'capture-lighting-apv',
             'capture-lighting-lightmap',
             'bake-lighting-reflection',
@@ -99,6 +109,7 @@ param(
             'capture-terminal-shadow-verification',
             'capture-terminal-shadow-native-proxy',
             'capture-terminal-shadow-octave-comparison',
+            'capture-terminal-lighting-inputs-current-backend',
             'capture-unsupported-shader-verification',
             'export-omni-package',
             'generate-stale-radial-shaders',
@@ -269,6 +280,7 @@ param(
             'navigator-overlay-on',
             'navigator-overlay-off',
             'clear-console-buffer',
+            'console-buffer-state',
             'abort-profiler-capture',
             'galaxy-diagnose',
             'galaxy-scale-probe')
@@ -716,6 +728,41 @@ param(
     [switch]$PassThru
 )
 
+if ($Command -eq 'capture-terminal-lighting-comparison') {
+    $steps = @(
+        'capture-terminal-lighting-comparison-prepare-native',
+        'set-scene-brg-active',
+        'capture-terminal-lighting-comparison-finish-brg')
+    $stepResults = [System.Collections.Generic.List[object]]::new()
+    foreach ($step in $steps) {
+        $stepResult = & $PSCommandPath `
+            -Command $step `
+            -TimeoutSeconds $TimeoutSeconds `
+            -PassThru
+        $stepResults.Add($stepResult)
+        if (-not $stepResult.Succeeded) {
+            throw "Terminal lighting comparison step failed: $step`n$($stepResult.Body)"
+        }
+    }
+
+    $body = ($stepResults | ForEach-Object {
+        "[$($_.RequestId)] $($_.Body.Trim())"
+    }) -join "`n"
+    if ($PassThru) {
+        [pscustomobject]@{
+            RequestId = $stepResults[$stepResults.Count - 1].RequestId
+            Succeeded = $true
+            Body = $body
+            ElapsedSeconds = [Math]::Round(
+                ($stepResults | Measure-Object -Property ElapsedSeconds -Sum).Sum,
+                3)
+        }
+        return
+    }
+
+    $body
+    return
+}
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $automationDirectory = Join-Path $projectRoot 'Temp\OmniOpenEditorAutomation'
 $requestPath = Join-Path $automationDirectory 'request.txt'

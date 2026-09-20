@@ -24,6 +24,7 @@ namespace Omni.Verification.Tests
                 "Assets/Omni/Verification/Functions/Lighting/ReflectionProbes.unity",
                 "Assets/Omni/Verification/Functions/Lighting/RealtimeShadows.unity",
                 "Assets/Omni/Verification/Functions/Lighting/TerminalShadowIsolation.unity",
+                "Assets/Omni/Verification/Functions/Lighting/TerminalLightingRegression.unity",
                 "Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity",
                 "Assets/Omni/Verification/Functions/Lighting/Lightmaps.unity"
             };
@@ -35,6 +36,70 @@ namespace Omni.Verification.Tests
             }
         }
 
+        [Test]
+        public void TerminalLightingScene_HasIndependentLightingContributionsAndRoutes()
+        {
+            Assert.That(
+                LightingVerificationPaths.SceneFor(
+                    LightingVerificationFeature.TerminalLighting),
+                Is.EqualTo(LightingVerificationPaths.TerminalLightingScene));
+
+            Scene scene = EditorSceneManager.OpenScene(
+                LightingVerificationPaths.TerminalLightingScene,
+                OpenSceneMode.Additive);
+            try
+            {
+                LightingVerificationController controller = scene.GetRootGameObjects()
+                    .SelectMany(root =>
+                        root.GetComponentsInChildren<LightingVerificationController>(true))
+                    .Single();
+                Assert.That(controller.Feature,
+                    Is.EqualTo(LightingVerificationFeature.TerminalLighting));
+                Assert.That(controller.CaptureCamera, Is.Not.Null);
+                Assert.That(controller.StandardCaptureCamera, Is.Not.Null);
+                Assert.That(controller.CaptureCamera,
+                    Is.Not.SameAs(controller.StandardCaptureCamera));
+                Assert.That(
+                    controller.CaptureCamera.GetComponent<Omni.RadialCamera>(),
+                    Is.Not.Null);
+                Assert.That(
+                    controller.StandardCaptureCamera.GetComponent<Omni.RadialCamera>(),
+                    Is.Null);
+
+                Renderer[] renderers = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Renderer>(true))
+                    .ToArray();
+                Assert.That(renderers.Any(renderer =>
+                    renderer.name == "Terminal Lighting Wall"), Is.True);
+                Assert.That(renderers.Any(renderer =>
+                    renderer.name == "Terminal Lighting Floor"), Is.True);
+                Assert.That(renderers.Any(renderer =>
+                    renderer.name == "Terminal Lighting Metal Witness"), Is.True);
+                Assert.That(renderers.Any(renderer =>
+                    renderer.name == "Terminal Lighting Shadow Caster"), Is.True);
+                Assert.That(renderers.Any(renderer =>
+                    renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null),
+                    Is.True,
+                    "Scene BRG resident候補が少なくとも1つ必要です。");
+
+                Light directional = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Light>(true))
+                    .Single(light => light.type == LightType.Directional);
+                Assert.That(directional.shadows, Is.Not.EqualTo(LightShadows.None));
+                Assert.That(scene.GetRootGameObjects()
+                        .SelectMany(root =>
+                            root.GetComponentsInChildren<ReflectionProbe>(true)),
+                    Is.Not.Empty);
+                Assert.That(scene.GetRootGameObjects()
+                        .SelectMany(root =>
+                            root.GetComponentsInChildren<ProbeVolume>(true)),
+                    Is.Not.Empty);
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
         [Test]
         public void ReflectionScene_HasBakedAndRealtimeProbeComparisonRig()
         {
@@ -680,7 +745,7 @@ namespace Omni.Verification.Tests
             int methodStart = source.IndexOf(
                 "private static string CaptureTerminalShadowVerification()");
             int methodEnd = source.IndexOf(
-                "private static string EnableTerminalShadowNativeProxyCaster()",
+                "private static string CaptureTerminalBallShadowVerification(",
                 methodStart);
             Assert.That(methodStart, Is.GreaterThanOrEqualTo(0));
             Assert.That(methodEnd, Is.GreaterThan(methodStart));
@@ -692,6 +757,21 @@ namespace Omni.Verification.Tests
                     "requireInputBuffers: false").Count,
                 Is.EqualTo(2),
                 "Terminal shadow ON/OFFは色差検証であり、照明入力bufferを必須にしません。");
+
+            int ballMethodStart = methodEnd;
+            int ballMethodEnd = source.IndexOf(
+                "private static MeshRenderer CreateTerminalStandardShadowReceiverProxy(",
+                ballMethodStart);
+            Assert.That(ballMethodEnd, Is.GreaterThan(ballMethodStart));
+            string terminalBallCapture = source.Substring(
+                ballMethodStart,
+                ballMethodEnd - ballMethodStart);
+            Assert.That(
+                System.Text.RegularExpressions.Regex.Matches(
+                    terminalBallCapture,
+                    "requireInputBuffers: false").Count,
+                Is.EqualTo(2),
+                "Terminal ball shadow ON/OFFも色差検証であり、照明入力bufferを必須にしません。");
         }
 
         [Test]
@@ -716,6 +796,75 @@ namespace Omni.Verification.Tests
                     Does.Contain(requiredScenePath),
                     requiredScenePath +
                     " はTerminalの実行時ロードに必要なため、共有Build Sceneリストへ登録してください。");
+            }
+        }
+
+        [Test]
+        public void TerminalRadialLitShader_ImportsShadowCasterPass()
+        {
+            const string shaderPath =
+                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
+            Assert.That(shader, Is.Not.Null, shaderPath + " を読み込めません。");
+
+            var material = new Material(shader);
+            try
+            {
+                string passNames = string.Join(
+                    ", ",
+                    Enumerable.Range(0, material.passCount)
+                        .Select(material.GetPassName));
+                Assert.That(
+                    material.FindPass("ShadowCaster"),
+                    Is.GreaterThanOrEqualTo(0),
+                    $"TerminalのRadial LitはShadowCaster passを公開する必要があります。" +
+                    $" passCount={material.passCount}, passes=[{passNames}]");
+            }
+            finally
+            {
+                Object.DestroyImmediate(material);
+            }
+        }
+
+        [Test]
+        public void LightingController_DisableWithoutOwnedOverride_KeepsCurrentPipeline()
+        {
+            const string pipelinePath = "Assets/Settings/PC/PC_High.asset";
+            RenderPipelineAsset pipeline =
+                AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(pipelinePath);
+            Assert.That(pipeline, Is.Not.Null, pipelinePath + " を読み込めません。");
+
+            RenderPipelineAsset previous = QualitySettings.renderPipeline;
+            var owner = new GameObject("Unowned lighting pipeline override");
+            owner.SetActive(false);
+            try
+            {
+                LightingVerificationController controller =
+                    owner.AddComponent<LightingVerificationController>();
+                typeof(LightingVerificationController)
+                    .GetField(
+                        "requiredPipelineAsset",
+                        System.Reflection.BindingFlags.Instance |
+                        System.Reflection.BindingFlags.NonPublic)
+                    ?.SetValue(controller, pipeline);
+
+                QualitySettings.renderPipeline = pipeline;
+                typeof(LightingVerificationController)
+                    .GetMethod(
+                        "OnDisable",
+                        System.Reflection.BindingFlags.Instance |
+                        System.Reflection.BindingFlags.NonPublic)
+                    ?.Invoke(controller, null);
+
+                Assert.That(
+                    QualitySettings.renderPipeline,
+                    Is.SameAs(pipeline),
+                    "OnEnableで取得していないPipelineをOnDisableでnullへ復元してはいけません。");
+            }
+            finally
+            {
+                QualitySettings.renderPipeline = previous;
+                Object.DestroyImmediate(owner);
             }
         }
 

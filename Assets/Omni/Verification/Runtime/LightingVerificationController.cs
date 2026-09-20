@@ -30,6 +30,7 @@ namespace Omni.Verification
         [SerializeField] private UnityEngine.Object bakedDataAsset;
 
         private RenderPipelineAsset previousPipelineAsset;
+        private bool ownsPipelineOverride;
         private int realtimeRenderId = -1;
 
         public LightingVerificationFeature Feature => feature;
@@ -238,6 +239,11 @@ namespace Omni.Verification
                             ? "APV baked data ready"
                             : "APV Baking Set assigned but unbaked"
                         : "APV Baking Set missing",
+                LightingVerificationFeature.TerminalLighting =>
+                    bakedDataAsset is ProbeVolumeBakingSet terminalBakingSet &&
+                    terminalBakingSet.HasBakedData()
+                        ? "Terminal lighting fixture; APV baked data ready"
+                        : "Terminal lighting fixture; APV baked data missing",
                 LightingVerificationFeature.Lightmaps =>
                     LightmapSettings.lightmaps != null && LightmapSettings.lightmaps.Length > 0
                         ? $"Lightmaps={LightmapSettings.lightmaps.Length}"
@@ -251,15 +257,27 @@ namespace Omni.Verification
         private void OnEnable()
         {
             if (requiredPipelineAsset == null) return;
-            previousPipelineAsset = QualitySettings.renderPipeline;
+
+            RenderPipelineAsset currentPipeline = QualitySettings.renderPipeline;
+            if (currentPipeline == requiredPipelineAsset)
+            {
+                previousPipelineAsset = null;
+                ownsPipelineOverride = false;
+                return;
+            }
+
+            previousPipelineAsset = currentPipeline;
+            ownsPipelineOverride = true;
             QualitySettings.renderPipeline = requiredPipelineAsset;
         }
 
         private void OnDisable()
         {
-            if (requiredPipelineAsset == null) return;
+            if (requiredPipelineAsset == null || !ownsPipelineOverride) return;
             if (QualitySettings.renderPipeline == requiredPipelineAsset)
                 QualitySettings.renderPipeline = previousPipelineAsset;
+            previousPipelineAsset = null;
+            ownsPipelineOverride = false;
         }
     }
 }

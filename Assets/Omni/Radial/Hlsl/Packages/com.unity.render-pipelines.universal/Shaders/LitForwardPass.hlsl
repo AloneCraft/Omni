@@ -6,6 +6,9 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Assets/Omni/Runtime/Sharders/RadialShadowSpace.hlsl"
 
+// 0=product, 1=bakedGI, 2=normalWS, 3=main-light shadow, 4=main-light unshadowed.
+int _OmniLightingVerificationMode;
+
 #if defined(LOD_FADE_CROSSFADE)
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 #endif
@@ -276,7 +279,30 @@ void LitPassFragment(
     InitializeBakedGIData(input, inputData);
 
     half4 color = UniversalFragmentPBR(inputData, surfaceData);
-    color.rgb = MixFog(color.rgb, inputData.fogCoord);
+    if (_OmniLightingVerificationMode == 1)
+    {
+        color = half4(inputData.bakedGI, 1.0h);
+    }
+    else if (_OmniLightingVerificationMode == 2)
+    {
+        color = half4(inputData.normalWS * 0.5h + 0.5h, 1.0h);
+    }
+    else if (_OmniLightingVerificationMode == 3)
+    {
+        Light verificationMainLight = GetMainLight(inputData.shadowCoord);
+        color = half4(verificationMainLight.shadowAttenuation.xxx, 1.0h);
+    }
+    else if (_OmniLightingVerificationMode == 4)
+    {
+        Light verificationMainLight = GetMainLight(inputData.shadowCoord);
+        color = half4(
+            verificationMainLight.color * verificationMainLight.distanceAttenuation,
+            1.0h);
+    }
+    else
+    {
+        color.rgb = MixFog(color.rgb, inputData.fogCoord);
+    }
     color.a = OutputAlpha(color.a, IsSurfaceTypeTransparent());
 
     outColor = color;

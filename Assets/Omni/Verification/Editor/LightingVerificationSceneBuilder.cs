@@ -17,7 +17,7 @@ using Object = UnityEngine.Object;
 namespace Omni.Verification.Editor
 {
     /// <summary>Reflection Probe・APV・Lightmapの独立検証シーンを決定的に生成します。</summary>
-    public static class LightingVerificationSceneBuilder
+    public static partial class LightingVerificationSceneBuilder
     {
         public const string GeneratedRoot =
             "Assets/Omni/Verification/Generated/Lighting";
@@ -80,6 +80,7 @@ namespace Omni.Verification.Editor
                 BuildReflectionScene(materials, reflectionSettings);
                 BuildRealtimeShadowScene(materials);
                 BuildTerminalShadowIsolationScene(materials);
+                BuildTerminalLightingScene(materials, apvPipeline, bakingSet, apvSettings);
                 BuildApvScene(materials, apvPipeline, bakingSet, apvSettings);
                 BuildLightmapScene(materials, lightmapSettings);
                 RegisterApvScene();
@@ -94,7 +95,7 @@ namespace Omni.Verification.Editor
             }
 
             return "Built ReflectionProbes, RealtimeShadows, TerminalShadowIsolation, " +
-                "AdaptiveProbeVolumes and Lightmaps scenes; " +
+                "TerminalLightingRegression, AdaptiveProbeVolumes and Lightmaps scenes; " +
                 "registered APV Baking Set; connected Hub additive loader.";
         }
 
@@ -177,6 +178,41 @@ namespace Omni.Verification.Editor
 
             return "Built " + LightingVerificationPaths.TerminalShadowIsolationScene;
         }
+        [MenuItem("Tools/Omni/Verification/Build Terminal Lighting Regression")]
+        public static string BuildTerminalLightingRegression()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException(
+                    "Exit Play Mode before building TerminalLightingRegression.");
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (activeScene.IsValid() && activeScene.isDirty)
+                throw new InvalidOperationException(
+                    "Refusing to replace a dirty active Scene: " + activeScene.path);
+
+            EnsureFolder(LightingVerificationPaths.Root);
+            EnsureFolder(MaterialRoot);
+            MaterialSet materials = CreateMaterials();
+            UniversalRenderPipelineAsset apvPipeline = CreateApvPipelineAsset();
+            ProbeVolumeBakingSet bakingSet = CreateApvBakingSet();
+            LightingSettings settings = CreateLightingSettings(
+                ApvLightingSettingsPath, mixed: false);
+
+            SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                BuildTerminalLightingScene(materials, apvPipeline, bakingSet, settings);
+                RegisterApvScene();
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+            }
+            finally
+            {
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+            }
+
+            return "Built " + LightingVerificationPaths.TerminalLightingScene;
+        }
 
         [MenuItem("Tools/Omni/Verification/Bake Lighting Verification")]
         public static string BakeAll()
@@ -253,6 +289,23 @@ namespace Omni.Verification.Editor
             return "Opened " + scene.path;
         }
 
+        [MenuItem("Tools/Omni/Verification/Open Terminal Lighting Regression")]
+        public static string OpenTerminalLightingRegression()
+        {
+            Scene scene = EditorSceneManager.OpenScene(
+                LightingVerificationPaths.TerminalLightingScene,
+                OpenSceneMode.Single);
+            if (!scene.IsValid() ||
+                !string.Equals(
+                    scene.path,
+                    LightingVerificationPaths.TerminalLightingScene,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "The Terminal lighting regression scene was not opened.");
+            }
+            return "Opened " + scene.path;
+        }
         /// <summary>
         /// 既存のAPV検証Sceneを再生成・保存せず、単独で開きます。
         /// </summary>
@@ -757,6 +810,506 @@ namespace Omni.Verification.Editor
             }
         }
 
+        [MenuItem("Tools/Omni/Verification/Capture Terminal Lighting Comparison")]
+        public static string CaptureTerminalLightingComparison()
+        {
+            SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            RenderPipelineAsset previousPipeline = QualitySettings.renderPipeline;
+            RadialSceneBatchBackendMode previousBackend = RadialBatchRendererRegistry.Mode;
+            var originalMaterials = new Dictionary<Renderer, Material>();
+            Light directional = null;
+            LightShadows originalShadows = LightShadows.None;
+            bool brgActiveDuringCapture = false;
+            int brgResidentsDuringCapture = 0;
+            int brgVisibleDuringCapture = 0;
+            int brgCommandsDuringCapture = 0;
+            try
+            {
+                QualitySettings.renderPipeline =
+                    AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
+                        ApvPipelinePath);
+                Scene scene = EditorSceneManager.OpenScene(
+                    LightingVerificationPaths.TerminalLightingScene,
+                    OpenSceneMode.Single);
+                LightingVerificationController controller =
+                    Object.FindAnyObjectByType<LightingVerificationController>();
+                if (controller == null ||
+                    controller.Feature != LightingVerificationFeature.TerminalLighting)
+                {
+                    throw new InvalidOperationException(
+                        "Terminal lighting verification controller was not found.");
+                }
+
+                controller.ApplyOctaveStep(LightingVerificationController.ProductOctaveStep);
+                Camera standardCamera = controller.StandardCaptureCamera;
+                Camera radialCamera = controller.CaptureCamera;
+                Renderer wall = FindRequiredRenderer(scene, "Terminal Lighting Wall");
+                Renderer floor = FindRequiredRenderer(scene, "Terminal Lighting Floor");
+                Renderer metal = FindRequiredRenderer(
+                    scene,
+                    "Terminal Lighting Metal Witness");
+                Renderer caster = FindRequiredRenderer(
+                    scene,
+                    "Terminal Lighting Shadow Caster");
+                Renderer red = FindRequiredRenderer(
+                    scene,
+                    "Terminal Lighting Reflection Marker Red");
+                Renderer blue = FindRequiredRenderer(
+                    scene,
+                    "Terminal Lighting Reflection Marker Blue");
+                Renderer[] fixtureRenderers = { wall, floor, metal, caster, red, blue };
+                foreach (Renderer renderer in fixtureRenderers)
+                    originalMaterials.Add(renderer, renderer.sharedMaterial);
+
+                Material standardDiffuse = AssetDatabase.LoadAssetAtPath<Material>(
+                    MaterialRoot + "/StandardDiffuse.mat");
+                Material omniDiffuse = AssetDatabase.LoadAssetAtPath<Material>(
+                    MaterialRoot + "/OmniDiffuse.mat");
+                Material standardMetal = AssetDatabase.LoadAssetAtPath<Material>(
+                    MaterialRoot + "/StandardMetal.mat");
+                Material omniMetal = AssetDatabase.LoadAssetAtPath<Material>(
+                    MaterialRoot + "/OmniMetal.mat");
+                Material standardRed = AssetDatabase.LoadAssetAtPath<Material>(
+                    MaterialRoot + "/Red.mat");
+                Material omniRed = AssetDatabase.LoadAssetAtPath<Material>(
+                    MaterialRoot + "/OmniRed.mat");
+                Material standardBlue = AssetDatabase.LoadAssetAtPath<Material>(
+                    MaterialRoot + "/Blue.mat");
+                Material omniBlue = AssetDatabase.LoadAssetAtPath<Material>(
+                    MaterialRoot + "/OmniBlue.mat");
+                if (new[]
+                    {
+                        standardDiffuse, omniDiffuse, standardMetal, omniMetal,
+                        standardRed, omniRed, standardBlue, omniBlue
+                    }.Any(material => material == null))
+                {
+                    throw new InvalidOperationException(
+                        "Terminal lighting comparison materials are incomplete.");
+                }
+
+                directional = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Light>(true))
+                    .Single(light => light.type == LightType.Directional);
+                originalShadows = directional.shadows;
+
+                void ApplyMaterials(bool standard)
+                {
+                    wall.sharedMaterial = standard ? standardDiffuse : omniDiffuse;
+                    floor.sharedMaterial = standard ? standardDiffuse : omniDiffuse;
+                    caster.sharedMaterial = standard ? standardDiffuse : omniDiffuse;
+                    metal.sharedMaterial = standard ? standardMetal : omniMetal;
+                    red.sharedMaterial = standard ? standardRed : omniRed;
+                    blue.sharedMaterial = standard ? standardBlue : omniBlue;
+                }
+
+                void ApplyBackend(RadialSceneBatchBackendMode mode)
+                {
+                    RadialSceneBatchRendererService.SetMode(mode);
+                    if (mode == RadialSceneBatchBackendMode.BatchRendererGroup)
+                    {
+                        Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
+                            .PrepareLoadedSceneSidecarsForAutomation();
+                    }
+                    else
+                    {
+                        RadialSceneBatchRendererService.RequestRebuild();
+                        RadialSceneBatchRendererService.ProcessPendingChanges();
+                    }
+                    Omni.RadialGlobalRenderSystem.MarkDirty();
+                }
+
+                string runId = "terminal-lighting-" +
+                    DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+                string projectRoot =
+                    Directory.GetParent(Application.dataPath)?.FullName ??
+                    Application.dataPath;
+                string output = Path.Combine(
+                    projectRoot,
+                    "TestResults",
+                    "TerminalLighting",
+                    runId);
+                Directory.CreateDirectory(output);
+
+                directional.shadows = originalShadows;
+                ApplyMaterials(standard: true);
+                ApplyBackend(RadialSceneBatchBackendMode.Legacy);
+                using LightingVerificationCaptureService.Capture standardMetalCapture =
+                    LightingVerificationCaptureService.CaptureHdr(
+                        standardCamera,
+                        metal,
+                        output,
+                        "Standard-Native-all-shadow",
+                        physicalBounds: ResolvePhysicalBounds(metal),
+                        requireInputBuffers: false);
+                using LightingVerificationCaptureService.Capture standardWallCapture =
+                    LightingVerificationCaptureService.CaptureHdr(
+                        standardCamera,
+                        wall,
+                        output,
+                        "Standard-Native-all-shadow-wall",
+                        physicalBounds: ResolvePhysicalBounds(wall),
+                        requireInputBuffers: false);
+
+                ApplyMaterials(standard: false);
+                ApplyBackend(RadialSceneBatchBackendMode.Legacy);
+                using LightingVerificationCaptureService.Capture omniNativeMetalCapture =
+                    LightingVerificationCaptureService.CaptureHdr(
+                        radialCamera,
+                        metal,
+                        output,
+                        "Omni-Native-all-shadow",
+                        physicalBounds: ResolvePhysicalBounds(metal),
+                        requireInputBuffers: false);
+                using LightingVerificationCaptureService.Capture omniNativeWallCapture =
+                    LightingVerificationCaptureService.CaptureHdr(
+                        radialCamera,
+                        wall,
+                        output,
+                        "Omni-Native-all-shadow-wall",
+                        physicalBounds: ResolvePhysicalBounds(wall),
+                        requireInputBuffers: false);
+
+                ApplyBackend(RadialSceneBatchBackendMode.BatchRendererGroup);
+                for (int warmup = 0; warmup < 2; warmup++)
+                {
+                    using (LightingVerificationCaptureService.CaptureHdr(
+                               radialCamera,
+                               metal,
+                               output,
+                               "Omni-SceneBRG-warmup-" + warmup,
+                               64,
+                               64,
+                               physicalBounds: ResolvePhysicalBounds(metal),
+                               requireInputBuffers: false))
+                    {
+                    }
+                }
+                if (!RadialSceneBatchRendererService.IsActive ||
+                    RadialSceneBatchRendererService.ResidentInstanceCount <= 0)
+                {
+                    throw new InvalidOperationException(
+                        "Scene BRG did not activate; refusing Native fallback evidence. " +
+                        RadialSceneBatchRendererService.LastFailureReason);
+                }
+                using LightingVerificationCaptureService.Capture omniBrgMetalCapture =
+                    LightingVerificationCaptureService.CaptureHdr(
+                        radialCamera,
+                        metal,
+                        output,
+                        "Omni-SceneBRG-all-shadow",
+                        physicalBounds: ResolvePhysicalBounds(metal),
+                        requireInputBuffers: false);
+                using LightingVerificationCaptureService.Capture omniBrgWallCapture =
+                    LightingVerificationCaptureService.CaptureHdr(
+                        radialCamera,
+                        wall,
+                        output,
+                        "Omni-SceneBRG-all-shadow-wall",
+                        physicalBounds: ResolvePhysicalBounds(wall),
+                        requireInputBuffers: false);
+                brgActiveDuringCapture = RadialSceneBatchRendererService.IsActive;
+                brgResidentsDuringCapture =
+                    RadialSceneBatchRendererService.ResidentInstanceCount;
+                BindingFlags diagnosticFlags =
+                    BindingFlags.Static | BindingFlags.NonPublic;
+                brgVisibleDuringCapture =
+                    (int)(typeof(RadialSceneBatchRendererService)
+                        .GetProperty(
+                            "LastCameraVisibleCountForDiagnostics",
+                            diagnosticFlags)
+                        ?.GetValue(null) ?? 0);
+                brgCommandsDuringCapture =
+                    (int)(typeof(RadialSceneBatchRendererService)
+                        .GetProperty(
+                            "LastCameraCommandCountForDiagnostics",
+                            diagnosticFlags)
+                        ?.GetValue(null) ?? 0);
+                directional.shadows = LightShadows.None;
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                Omni.RadialGlobalRenderSystem.MarkDirty();
+                for (int warmup = 0; warmup < 2; warmup++)
+                {
+                    using (LightingVerificationCaptureService.CaptureHdr(
+                               radialCamera,
+                               metal,
+                               output,
+                               "Omni-SceneBRG-no-shadow-warmup-" + warmup,
+                               64,
+                               64,
+                               physicalBounds: ResolvePhysicalBounds(metal),
+                               requireInputBuffers: false))
+                    {
+                    }
+                }
+                using (LightingVerificationCaptureService.CaptureHdr(
+                           radialCamera,
+                           metal,
+                           output,
+                           "Omni-SceneBRG-all-no-shadow",
+                           physicalBounds: ResolvePhysicalBounds(metal),
+                           requireInputBuffers: false))
+                {
+                }
+                directional.shadows = originalShadows;
+
+                LightingVerificationMetrics nativeMetal =
+                    LightingVerificationCaptureService.Compare(
+                        standardMetalCapture,
+                        omniNativeMetalCapture,
+                        runId,
+                        LightingVerificationFeature.TerminalLighting,
+                        "Omni-Native:Metal",
+                        LightingVerificationController.ProductOctaveStep);
+                LightingVerificationMetrics nativeWall =
+                    LightingVerificationCaptureService.ComparePhysicalSurface(
+                        standardWallCapture,
+                        standardCamera,
+                        omniNativeWallCapture,
+                        radialCamera,
+                        wall,
+                        runId,
+                        LightingVerificationFeature.TerminalLighting,
+                        "Omni-Native:Wall",
+                        LightingVerificationController.ProductOctaveStep);
+                LightingVerificationMetrics brgMetal =
+                    LightingVerificationCaptureService.Compare(
+                        standardMetalCapture,
+                        omniBrgMetalCapture,
+                        runId,
+                        LightingVerificationFeature.TerminalLighting,
+                        "Omni-SceneBRG:Metal",
+                        LightingVerificationController.ProductOctaveStep);
+                LightingVerificationMetrics brgWall =
+                    LightingVerificationCaptureService.ComparePhysicalSurface(
+                        standardWallCapture,
+                        standardCamera,
+                        omniBrgWallCapture,
+                        radialCamera,
+                        wall,
+                        runId,
+                        LightingVerificationFeature.TerminalLighting,
+                        "Omni-SceneBRG:Wall",
+                        LightingVerificationController.ProductOctaveStep);
+                foreach (LightingVerificationMetrics metrics in
+                         new[] { nativeMetal, nativeWall, brgMetal, brgWall })
+                {
+                    metrics.Evaluate(0.95f, 1.05f, 0.10f);
+                    string stem = metrics.rendererMode
+                        .Replace(':', '-')
+                        .Replace(' ', '-');
+                    LightingVerificationCaptureService.WriteMetrics(
+                        metrics,
+                        output,
+                        stem);
+                }
+
+                directional.shadows = LightShadows.None;
+                ApplyMaterials(standard: true);
+                ApplyBackend(RadialSceneBatchBackendMode.Legacy);
+                using (LightingVerificationCaptureService.CaptureHdr(
+                           standardCamera,
+                           metal,
+                           output,
+                           "Standard-Native-all-no-shadow",
+                           physicalBounds: ResolvePhysicalBounds(metal),
+                           requireInputBuffers: false))
+                {
+                }
+                ApplyMaterials(standard: false);
+                ApplyBackend(RadialSceneBatchBackendMode.Legacy);
+                using (LightingVerificationCaptureService.CaptureHdr(
+                           radialCamera,
+                           metal,
+                           output,
+                           "Omni-Native-all-no-shadow",
+                           physicalBounds: ResolvePhysicalBounds(metal),
+                           requireInputBuffers: false))
+                {
+                }
+
+
+                string summary =
+                    $"runId={runId}{Environment.NewLine}" +
+                    $"scene={scene.path}{Environment.NewLine}" +
+                    $"octaveStep={controller.OctaveStep:R}{Environment.NewLine}" +
+                    $"brgActiveDuringCapture={brgActiveDuringCapture}{Environment.NewLine}" +
+                    $"brgResidentsDuringCapture={brgResidentsDuringCapture}{Environment.NewLine}" +
+                    $"brgVisibleDuringCapture={brgVisibleDuringCapture}{Environment.NewLine}" +
+                    $"brgCommandsDuringCapture={brgCommandsDuringCapture}{Environment.NewLine}" +
+                    $"nativeMetalRatio={nativeMetal.meanLuminanceRatio:R}; p95={nativeMetal.normalizedRgbErrorP95:R}; passed={nativeMetal.passed}{Environment.NewLine}" +
+                    $"nativeWallRatio={nativeWall.meanLuminanceRatio:R}; p95={nativeWall.normalizedRgbErrorP95:R}; passed={nativeWall.passed}{Environment.NewLine}" +
+                    $"brgMetalRatio={brgMetal.meanLuminanceRatio:R}; p95={brgMetal.normalizedRgbErrorP95:R}; passed={brgMetal.passed}{Environment.NewLine}" +
+                    $"brgWallRatio={brgWall.meanLuminanceRatio:R}; p95={brgWall.normalizedRgbErrorP95:R}; passed={brgWall.passed}{Environment.NewLine}";
+                File.WriteAllText(
+                    Path.Combine(output, "summary.txt"),
+                    summary,
+                    Encoding.UTF8);
+                return $"Captured Terminal lighting comparison; output={output}; " +
+                    $"nativeMetal={nativeMetal.meanLuminanceRatio:F4}; " +
+                    $"nativeWall={nativeWall.meanLuminanceRatio:F4}; " +
+                    $"brgMetal={brgMetal.meanLuminanceRatio:F4}; " +
+                    $"brgWall={brgWall.meanLuminanceRatio:F4}";
+            }
+            finally
+            {
+                if (directional != null)
+                    directional.shadows = originalShadows;
+                foreach (KeyValuePair<Renderer, Material> pair in originalMaterials)
+                {
+                    if (pair.Key != null)
+                        pair.Key.sharedMaterial = pair.Value;
+                }
+                RadialSceneBatchRendererService.SetMode(previousBackend);
+                RadialSceneBatchRendererService.RequestRebuild();
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                QualitySettings.renderPipeline = previousPipeline;
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+            }
+        }
+        [MenuItem("Tools/Omni/Verification/Capture Terminal Lighting Inputs")]
+        public static string CaptureTerminalLightingInputs()
+        {
+            SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            RadialSceneBatchBackendMode previousBackend = RadialBatchRendererRegistry.Mode;
+            int diagnosticProperty = Shader.PropertyToID("_OmniLightingVerificationMode");
+            int previousDiagnostic = Shader.GetGlobalInt(diagnosticProperty);
+            Omni.RadialCamera radial = null;
+            float originalOctaveStep = 1f;
+            bool originalAutoRadialScale = false;
+            try
+            {
+                Scene scene = EditorSceneManager.OpenScene(
+                    TerminalScenePath,
+                    OpenSceneMode.Single);
+                if (scene.isDirty)
+                    throw new InvalidOperationException(
+                        "Refusing to diagnose a dirty TerminalScene.");
+                Camera camera = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Camera>(true))
+                    .Single(candidate =>
+                        candidate.name == "MainCamera" &&
+                        candidate.GetComponent<Omni.RadialCamera>() != null);
+                radial = camera.GetComponent<Omni.RadialCamera>();
+                originalOctaveStep = radial.octaveStep;
+                originalAutoRadialScale = radial.autoRadialScale;
+                radial.autoRadialScale = false;
+                radial.octaveStep = LightingVerificationController.ProductOctaveStep;
+                radial.SetIdentityViewScale();
+
+                Renderer floor = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Renderer>(true))
+                    .Single(renderer =>
+                        renderer.name == "Floor" &&
+                        renderer.transform.parent != null &&
+                        renderer.transform.parent.name == "Terminal_MainRoom");
+                string runId = "terminal-lighting-inputs-" +
+                    DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+                string projectRoot =
+                    Directory.GetParent(Application.dataPath)?.FullName ??
+                    Application.dataPath;
+                string output = Path.Combine(
+                    projectRoot,
+                    "TestResults",
+                    "TerminalLightingInputs",
+                    runId);
+                Directory.CreateDirectory(output);
+                var report = new StringBuilder();
+                (int Mode, string Name)[] modes =
+                {
+                    (0, "full"),
+                    (1, "baked-gi"),
+                    (2, "normal-ws"),
+                    (3, "main-shadow"),
+                    (4, "main-unshadowed")
+                };
+
+                void CaptureRoute(
+                    string route,
+                    RadialSceneBatchBackendMode backend)
+                {
+                    RadialSceneBatchRendererService.SetMode(backend);
+                    if (backend == RadialSceneBatchBackendMode.BatchRendererGroup)
+                    {
+                        Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
+                            .PrepareLoadedSceneSidecarsForAutomation();
+                    }
+                    else
+                    {
+                        RadialSceneBatchRendererService.ProcessPendingChanges();
+                    }
+                    Omni.RadialGlobalRenderSystem.MarkDirty();
+                    for (int warmup = 0; warmup < 2; warmup++)
+                    {
+                        Shader.SetGlobalInt(diagnosticProperty, 0);
+                        using (LightingVerificationCaptureService.CaptureHdr(
+                                   camera,
+                                   floor,
+                                   output,
+                                   route + "-warmup-" + warmup,
+                                   64,
+                                   64,
+                                   physicalBounds: ResolvePhysicalBounds(floor),
+                                   requireInputBuffers: false))
+                        {
+                        }
+                    }
+                    if (backend == RadialSceneBatchBackendMode.BatchRendererGroup &&
+                        (!RadialSceneBatchRendererService.IsActive ||
+                         RadialSceneBatchRendererService.ResidentInstanceCount <= 0))
+                    {
+                        throw new InvalidOperationException(
+                            "Terminal Scene BRG did not activate; refusing fallback evidence. " +
+                            RadialSceneBatchRendererService.LastFailureReason);
+                    }
+
+                    foreach ((int mode, string name) in modes)
+                    {
+                        Shader.SetGlobalInt(diagnosticProperty, mode);
+                        Omni.RadialGlobalRenderSystem.MarkDirty();
+                        using (LightingVerificationCaptureService.CaptureHdr(
+                                   camera,
+                                   floor,
+                                   output,
+                                   route + "-" + name,
+                                   physicalBounds: ResolvePhysicalBounds(floor),
+                                   requireInputBuffers: false))
+                        {
+                        }
+                    }
+                    report.AppendLine(
+                        $"route={route}; backend={backend}; " +
+                        $"active={RadialSceneBatchRendererService.IsActive}; " +
+                        $"residents={RadialSceneBatchRendererService.ResidentInstanceCount}");
+                }
+
+                CaptureRoute("Omni-Native", RadialSceneBatchBackendMode.Legacy);
+                CaptureRoute(
+                    "Omni-SceneBRG",
+                    RadialSceneBatchBackendMode.BatchRendererGroup);
+                File.WriteAllText(
+                    Path.Combine(output, "summary.txt"),
+                    report.ToString(),
+                    Encoding.UTF8);
+                return $"Captured Terminal lighting inputs; output={output}; " +
+                    report.ToString().Replace(Environment.NewLine, " | ");
+            }
+            finally
+            {
+                Shader.SetGlobalInt(diagnosticProperty, previousDiagnostic);
+                if (radial != null)
+                {
+                    radial.octaveStep = originalOctaveStep;
+                    radial.autoRadialScale = originalAutoRadialScale;
+                    radial.SetIdentityViewScale();
+                }
+                RadialSceneBatchRendererService.SetMode(previousBackend);
+                RadialSceneBatchRendererService.RequestRebuild();
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+            }
+        }
         private readonly struct ShadowPresenceMetrics
         {
             public readonly int SampleCount;
@@ -1823,6 +2376,144 @@ namespace Omni.Verification.Editor
             caster.AddComponent<RadialSceneBatchRendererExclusion>();
         }
 
+        private static void BuildTerminalLightingScene(
+            MaterialSet materials,
+            UniversalRenderPipelineAsset pipeline,
+            ProbeVolumeBakingSet bakingSet,
+            LightingSettings settings)
+        {
+            Scene scene = CreateScene(
+                LightingVerificationPaths.TerminalLightingScene,
+                "Terminal Lighting Regression",
+                out GameObject finiteRoot,
+                out OmniLightingSpace lightingSpace,
+                out Camera camera,
+                out Camera standardCamera);
+            Lightmapping.lightingSettings = settings;
+
+            var target = new Vector3(0f, 1.45f, 2.1f);
+            camera.transform.localPosition = new Vector3(0f, 2.55f, -9.5f);
+            camera.transform.localRotation = Quaternion.LookRotation(
+                target - camera.transform.localPosition,
+                Vector3.up);
+            camera.fieldOfView = 50f;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 80f;
+            standardCamera.transform.localPosition = camera.transform.localPosition;
+            standardCamera.transform.localRotation = camera.transform.localRotation;
+            standardCamera.fieldOfView = camera.fieldOfView;
+            standardCamera.nearClipPlane = camera.nearClipPlane;
+            standardCamera.farClipPlane = camera.farClipPlane;
+
+            Light directional = CreateDirectionalLight(
+                finiteRoot.transform,
+                1.35f,
+                LightmapBakeType.Realtime);
+            directional.name = "Terminal Lighting Directional Light";
+            directional.color = new Color(1f, 0.94f, 0.84f);
+            directional.transform.localRotation = Quaternion.Euler(48f, -32f, 0f);
+            directional.shadowStrength = 1f;
+            directional.shadowBias = 0.05f;
+            directional.shadowNormalBias = 0.4f;
+
+            GameObject floor = CreatePrimitive(
+                finiteRoot.transform,
+                PrimitiveType.Cube,
+                "Terminal Lighting Floor",
+                new Vector3(0f, -0.15f, 2.1f),
+                new Vector3(12f, 0.3f, 10f),
+                materials.OmniDiffuse);
+            GameObject wall = CreatePrimitive(
+                finiteRoot.transform,
+                PrimitiveType.Cube,
+                "Terminal Lighting Wall",
+                new Vector3(0f, 2.75f, 6.95f),
+                new Vector3(12f, 5.8f, 0.3f),
+                materials.OmniDiffuse);
+            GameObject leftWall = CreatePrimitive(
+                finiteRoot.transform,
+                PrimitiveType.Cube,
+                "Terminal Lighting Reflection Marker Red",
+                new Vector3(-5.85f, 2.2f, 2.2f),
+                new Vector3(0.3f, 4.4f, 9f),
+                materials.OmniRed);
+            GameObject rightWall = CreatePrimitive(
+                finiteRoot.transform,
+                PrimitiveType.Cube,
+                "Terminal Lighting Reflection Marker Blue",
+                new Vector3(5.85f, 2.2f, 2.2f),
+                new Vector3(0.3f, 4.4f, 9f),
+                materials.OmniBlue);
+            Renderer metalWitness = CreatePrimitive(
+                finiteRoot.transform,
+                PrimitiveType.Sphere,
+                "Terminal Lighting Metal Witness",
+                new Vector3(-1.8f, 1.05f, 1.65f),
+                Vector3.one * 2.1f,
+                materials.OmniMetal).GetComponent<Renderer>();
+            GameObject caster = CreatePrimitive(
+                finiteRoot.transform,
+                PrimitiveType.Cube,
+                "Terminal Lighting Shadow Caster",
+                new Vector3(1.35f, 1.45f, 1.25f),
+                new Vector3(1.05f, 2.9f, 1.05f),
+                materials.OmniDiffuse);
+
+            Renderer[] dynamicRenderers =
+            {
+                floor.GetComponent<Renderer>(),
+                wall.GetComponent<Renderer>(),
+                leftWall.GetComponent<Renderer>(),
+                rightWall.GetComponent<Renderer>(),
+                metalWitness,
+                caster.GetComponent<Renderer>()
+            };
+            foreach (Renderer renderer in dynamicRenderers)
+            {
+                renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
+                renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+                renderer.receiveShadows = true;
+                renderer.gameObject.isStatic = false;
+            }
+            caster.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.On;
+
+            var probeVolumeOwner = new GameObject("Terminal Lighting Adaptive Probe Volume");
+            probeVolumeOwner.transform.SetParent(finiteRoot.transform, false);
+            probeVolumeOwner.transform.localPosition = new Vector3(0f, 2.25f, 2.2f);
+            ProbeVolume volume = probeVolumeOwner.AddComponent<ProbeVolume>();
+            volume.mode = ProbeVolume.Mode.Local;
+            volume.size = new Vector3(12f, 5.5f, 10f);
+            volume.fillEmptySpaces = true;
+
+            ReflectionProbe reflection = CreateProbe(
+                finiteRoot.transform,
+                "Terminal Lighting Reflection Probe",
+                new Vector3(0f, 2.1f, 2.4f),
+                new Vector3(11.5f, 5.2f, 9.5f),
+                ReflectionProbeMode.Realtime,
+                10);
+            reflection.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            reflection.timeSlicingMode = ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+
+            var controllerObject = new GameObject("Terminal Lighting Verification Controller");
+            SceneManager.MoveGameObjectToScene(controllerObject, scene);
+            LightingVerificationController controller =
+                controllerObject.AddComponent<LightingVerificationController>();
+            controller.Configure(
+                LightingVerificationFeature.TerminalLighting,
+                camera,
+                metalWitness,
+                metalWitness,
+                lightingSpace,
+                realtime: reflection,
+                pipelineAsset: pipeline,
+                lightingData: bakingSet,
+                referenceCamera: standardCamera,
+                referenceMaterial: materials.StandardMetal,
+                candidateMaterial: materials.OmniMetal);
+
+            SaveScene(scene, LightingVerificationPaths.TerminalLightingScene);
+        }
         private static void BuildApvScene(
             MaterialSet materials,
             UniversalRenderPipelineAsset pipeline,
@@ -2277,18 +2968,30 @@ namespace Omni.Verification.Editor
                 AssetDatabase.LoadAssetAtPath<ProbeVolumeBakingSet>(ApvBakingSetPath);
             if (set == null)
                 throw new FileNotFoundException("APV Baking Set was not found.", ApvBakingSetPath);
-            string guid = AssetDatabase.AssetPathToGUID(
+            RegisterSceneWithBakingSet(
+                set,
                 LightingVerificationPaths.AdaptiveProbeVolumeScene);
+            RegisterSceneWithBakingSet(
+                set,
+                LightingVerificationPaths.TerminalLightingScene);
+        }
+
+        private static void RegisterSceneWithBakingSet(
+            ProbeVolumeBakingSet set,
+            string scenePath)
+        {
+            string guid = AssetDatabase.AssetPathToGUID(scenePath);
             if (string.IsNullOrEmpty(guid))
-                throw new InvalidOperationException("APV scene GUID was not created.");
+                throw new InvalidOperationException(
+                    "APV scene GUID was not created: " + scenePath);
             bool registered = false;
             foreach (string sceneGuid in set.sceneGUIDs)
                 registered |= string.Equals(sceneGuid, guid, StringComparison.Ordinal);
             if (!registered && !set.TryAddScene(guid))
-                throw new InvalidOperationException("APV scene is owned by another Baking Set.");
+                throw new InvalidOperationException(
+                    "APV scene is owned by another Baking Set: " + scenePath);
             EditorUtility.SetDirty(set);
         }
-
         private static LightingSettings CreateLightingSettings(string path, bool mixed)
         {
             LightingSettings settings = AssetDatabase.LoadAssetAtPath<LightingSettings>(path);
