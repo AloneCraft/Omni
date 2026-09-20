@@ -6312,7 +6312,11 @@ public static class OmniOpenEditorAutomation
         foreach (GameObject root in scene.GetRootGameObjects())
         foreach (Light light in root.GetComponentsInChildren<Light>(true))
         {
-            if (light == null || !light.enabled || !light.gameObject.activeInHierarchy ||
+            // SceneTransitionManager switches the same MainLight on and off in
+            // beginCameraRendering for MainCamera and ScreenCamera.  The value
+            // observed between camera renders therefore describes only the last
+            // rendered camera and is not a stable eligibility condition.
+            if (light == null || !light.gameObject.activeInHierarchy ||
                 light.type != LightType.Directional || light.shadows == LightShadows.None)
             {
                 continue;
