@@ -131,6 +131,16 @@ public static class OmniOpenEditorAutomation
     private static TestRunnerApi s_TestRunnerApi;
     private static EditModeTestCallbacks s_TestCallbacks;
     private static readonly int s_DomainReloadGeneration;
+    private static bool s_TerminalWPressed;
+    private static bool s_TerminalMoveObserved;
+    private static bool s_TerminalLookObserved;
+    private static bool s_TerminalMouseMoved;
+    private static bool s_TerminalLeftPressed;
+    private static Vector2 s_TerminalLastMove;
+    private static Vector2 s_TerminalLastLook;
+    private static Vector2 s_TerminalLastMouseDelta;
+    private static int s_TerminalInputSampleCount;
+    private static StarterAssets.StarterAssetsInputs s_TerminalInputs;
 
     static OmniOpenEditorAutomation()
     {
@@ -161,6 +171,10 @@ public static class OmniOpenEditorAutomation
         RestorePendingRenderingRegressionSuite();
         EditorApplication.playModeStateChanged -= OnRenderingRegressionPlayModeStateChanged;
         EditorApplication.playModeStateChanged += OnRenderingRegressionPlayModeStateChanged;
+        EditorApplication.playModeStateChanged -= OnTerminalInputPlayModeStateChanged;
+        EditorApplication.playModeStateChanged += OnTerminalInputPlayModeStateChanged;
+        UnityEngine.InputSystem.InputSystem.onAfterUpdate -= CaptureTerminalInputAfterUpdate;
+        UnityEngine.InputSystem.InputSystem.onAfterUpdate += CaptureTerminalInputAfterUpdate;
         CompilationPipeline.compilationStarted += OnRefreshCompilationStarted;
         CompilationPipeline.compilationFinished += OnRefreshCompilationFinished;
         EditorApplication.quitting -= OmniExternalEditBatch.ReleaseForEditorQuit;
@@ -1318,6 +1332,7 @@ public static class OmniOpenEditorAutomation
                 "verification-fly-camera-state" => ReportVerificationFlyCameraState(),
                 "focus-verification-game-view" => FocusVerificationGameView(),
                 "terminal-input-state" => ReportTerminalInputState(),
+                "terminal-input-trace-reset" => ResetTerminalInputTrace(),
                 "generate-radial-vfx" => GenerateRadialVfx(),
                 "generate-rendering-regression-vfx" => GenerateRenderingRegressionVfx(),
                 "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
@@ -5256,6 +5271,94 @@ public static class OmniOpenEditorAutomation
             position.height);
     }
 
+    private static void OnTerminalInputPlayModeStateChanged(PlayModeStateChange state)
+    {
+        if (state == PlayModeStateChange.EnteredPlayMode ||
+            state == PlayModeStateChange.ExitingPlayMode)
+        {
+            ClearTerminalInputTrace();
+        }
+    }
+
+    private static void CaptureTerminalInputAfterUpdate()
+    {
+        if (!EditorApplication.isPlaying ||
+            !string.Equals(
+                SceneManager.GetActiveScene().path,
+                "Assets/Scenes/Terminal/TerminalScene.unity",
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        bool observed = false;
+        UnityEngine.InputSystem.Keyboard keyboard =
+            UnityEngine.InputSystem.Keyboard.current;
+        if (keyboard?.wKey.wasPressedThisFrame ?? false)
+        {
+            s_TerminalWPressed = true;
+            observed = true;
+        }
+
+        UnityEngine.InputSystem.Mouse mouse = UnityEngine.InputSystem.Mouse.current;
+        Vector2 mouseDelta = mouse?.delta.ReadValue() ?? Vector2.zero;
+        if (mouseDelta.sqrMagnitude > 0f)
+        {
+            s_TerminalMouseMoved = true;
+            s_TerminalLastMouseDelta = mouseDelta;
+            observed = true;
+        }
+        if (mouse?.leftButton.wasPressedThisFrame ?? false)
+        {
+            s_TerminalLeftPressed = true;
+            observed = true;
+        }
+
+        if (s_TerminalInputs == null)
+        {
+            s_TerminalInputs =
+                UnityEngine.Object.FindAnyObjectByType<StarterAssets.StarterAssetsInputs>(
+                    FindObjectsInactive.Exclude);
+        }
+        if (s_TerminalInputs != null && s_TerminalInputs.move.sqrMagnitude > 0f)
+        {
+            s_TerminalMoveObserved = true;
+            s_TerminalLastMove = s_TerminalInputs.move;
+            observed = true;
+        }
+        if (s_TerminalInputs != null && s_TerminalInputs.look.sqrMagnitude > 0f)
+        {
+            s_TerminalLookObserved = true;
+            s_TerminalLastLook = s_TerminalInputs.look;
+            observed = true;
+        }
+
+        if (observed)
+        {
+            s_TerminalInputSampleCount++;
+        }
+    }
+
+    private static string ResetTerminalInputTrace()
+    {
+        ClearTerminalInputTrace();
+        return "terminal-input-trace-reset: cleared";
+    }
+
+    private static void ClearTerminalInputTrace()
+    {
+        s_TerminalWPressed = false;
+        s_TerminalMoveObserved = false;
+        s_TerminalLookObserved = false;
+        s_TerminalMouseMoved = false;
+        s_TerminalLeftPressed = false;
+        s_TerminalLastMove = Vector2.zero;
+        s_TerminalLastLook = Vector2.zero;
+        s_TerminalLastMouseDelta = Vector2.zero;
+        s_TerminalInputSampleCount = 0;
+        s_TerminalInputs = null;
+    }
+
     /// <summary>
     /// Reports Terminal PlayerInput state without mutating input or transforms.
     /// </summary>
@@ -5274,7 +5377,7 @@ public static class OmniOpenEditorAutomation
         Transform playerTransform = inputs.transform;
         Vector2 mouseDelta =
             UnityEngine.InputSystem.Mouse.current?.delta.ReadValue() ?? Vector2.zero;
-        return string.Format(
+        string currentState = string.Format(
             CultureInfo.InvariantCulture,
             "terminal-input-state: playing={0}, active={1}, " +
             "move=({2:R},{3:R}), look=({4:R},{5:R}), jump={6}, sprint={7}, " +
@@ -5298,6 +5401,23 @@ public static class OmniOpenEditorAutomation
             playerInput?.currentActionMap?.name ?? "none",
             playerInput?.currentControlScheme ?? "none",
             playerInput?.devices.Count ?? 0);
+        return currentState + string.Format(
+            CultureInfo.InvariantCulture,
+            ", trace=(wPressed={0},moveObserved={1},lookObserved={2}," +
+            "mouseMoved={3},leftPressed={4},lastMove=({5:R},{6:R})," +
+            "lastLook=({7:R},{8:R}),lastMouseDelta=({9:R},{10:R}),samples={11})",
+            s_TerminalWPressed,
+            s_TerminalMoveObserved,
+            s_TerminalLookObserved,
+            s_TerminalMouseMoved,
+            s_TerminalLeftPressed,
+            s_TerminalLastMove.x,
+            s_TerminalLastMove.y,
+            s_TerminalLastLook.x,
+            s_TerminalLastLook.y,
+            s_TerminalLastMouseDelta.x,
+            s_TerminalLastMouseDelta.y,
+            s_TerminalInputSampleCount);
     }
     /// <summary>
     /// 実OS入力試験がAPI経由のTransform変更で代替されないよう、Play Mode中の

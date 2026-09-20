@@ -60,6 +60,7 @@ param(
             'verification-fly-camera-state',
             'focus-verification-game-view',
             'terminal-input-state',
+            'terminal-input-trace-reset',
             'capture-unsupported-shader-verification',
             'export-omni-package',
             'generate-stale-radial-shaders',
