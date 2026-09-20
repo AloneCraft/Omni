@@ -5239,23 +5239,27 @@ public static class OmniOpenEditorAutomation
         }
 
         EditorWindow gameView = null;
+        int gameViewCount = 0;
         UnityEngine.Object[] candidates = Resources.FindObjectsOfTypeAll(gameViewType);
         foreach (UnityEngine.Object candidate in candidates)
         {
             if (candidate is EditorWindow editorWindow)
             {
                 gameView = editorWindow;
-                break;
+                gameViewCount++;
             }
         }
 
-        if (gameView == null)
+        if (gameViewCount == 0)
         {
-            gameView = EditorWindow.GetWindow(
-                gameViewType, false, "Game", true);
-            if (gameView == null)
-                throw new InvalidOperationException(
-                    "A Game View could not be opened.");
+            throw new InvalidOperationException(
+                "An existing Game View was not found. Open one before OS input verification.");
+        }
+
+        if (gameViewCount != 1)
+        {
+            throw new InvalidOperationException(
+                "Multiple Game Views were found. Close extra Game Views before OS input verification.");
         }
 
         gameView.Focus();
@@ -5263,7 +5267,8 @@ public static class OmniOpenEditorAutomation
         Rect position = gameView.position;
         return string.Format(
             CultureInfo.InvariantCulture,
-            "focus-verification-game-view: focused={0}, rect=({1:R},{2:R},{3:R},{4:R})",
+            "focus-verification-game-view: count={0}, focused={1}, rect=({2:R},{3:R},{4:R},{5:R})",
+            gameViewCount,
             ReferenceEquals(EditorWindow.focusedWindow, gameView),
             position.x,
             position.y,
