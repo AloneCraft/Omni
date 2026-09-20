@@ -5807,12 +5807,6 @@ public static class OmniOpenEditorAutomation
 
     private static string CaptureTerminalShadowVerification()
     {
-        if (!EditorApplication.isPlaying)
-        {
-            throw new InvalidOperationException(
-                "Terminal shadow verification requires Play Mode.");
-        }
-
         Scene scene = SceneManager.GetActiveScene();
         if (!string.Equals(
                 scene.path,
@@ -5823,8 +5817,15 @@ public static class OmniOpenEditorAutomation
                 "Terminal shadow verification requires TerminalScene.unity.");
         }
 
+        bool playMode = EditorApplication.isPlaying;
+        bool sceneWasDirty = scene.isDirty;
         Camera camera = ResolveTerminalShadowCamera();
         Light mainLight = ResolveTerminalShadowLight(scene);
+        Vector3 originalCameraPosition = camera.transform.position;
+        Quaternion originalCameraRotation = camera.transform.rotation;
+        Vector3 focus = SetTerminalShadowCameraPose(camera);
+        Vector3 captureCameraPosition = camera.transform.position;
+        Quaternion captureCameraRotation = camera.transform.rotation;
         MeshRenderer receiver = ResolveTerminalShadowReceiver(scene, camera);
         string runId = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         string outputDirectory = Path.Combine(
@@ -5839,6 +5840,7 @@ public static class OmniOpenEditorAutomation
         try
         {
             mainLight.shadows = originalShadows;
+            SetTerminalShadowCameraPose(camera);
             shadowOn = Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
                 camera,
                 receiver,
@@ -5847,6 +5849,7 @@ public static class OmniOpenEditorAutomation
                 physicalBounds: receiver.bounds,
                 requireInputBuffers: false);
             mainLight.shadows = LightShadows.None;
+            SetTerminalShadowCameraPose(camera);
             shadowOff = Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
                 camera,
                 receiver,
@@ -5858,6 +5861,14 @@ public static class OmniOpenEditorAutomation
         finally
         {
             mainLight.shadows = originalShadows;
+            camera.transform.SetPositionAndRotation(
+                originalCameraPosition,
+                originalCameraRotation);
+            Physics.SyncTransforms();
+            if (!sceneWasDirty)
+            {
+                ClearAcceptanceSceneDirtiness(scene);
+            }
         }
 
         try
@@ -5870,7 +5881,9 @@ public static class OmniOpenEditorAutomation
             string receiverPath = BuildTerminalShadowHierarchyPath(receiver.transform);
             string lightPath = BuildTerminalShadowHierarchyPath(mainLight.transform);
             string result = $"terminal-shadow-capture: output={outputDirectory}, " +
-                $"camera={cameraPath}, cameraPosition={camera.transform.position:R}, " +
+                $"playMode={playMode}, " +
+                $"camera={cameraPath}, cameraPosition={captureCameraPosition:R}, " +
+                $"cameraRotation={captureCameraRotation.eulerAngles:R}, focus={focus:R}, " +
                 $"receiver={receiverPath}, receiverBounds={receiver.bounds}, " +
                 $"light={lightPath}, originalShadows={originalShadows}, " +
                 $"masked=[{maskedMetrics}], fullFrame=[{fullFrameMetrics}]";
@@ -6002,6 +6015,13 @@ public static class OmniOpenEditorAutomation
                 "Terminal UnityMaterialBall/Ball/Ball_Part was not found.");
         }
 
+        Vector3 focus = SetTerminalShadowCameraPose(camera);
+        return $"terminal-shadow-focus-ball: camera={camera.transform.position:R}, " +
+               $"rotation={camera.transform.rotation.eulerAngles:R}, focus={focus:R}";
+    }
+
+    private static Vector3 SetTerminalShadowCameraPose(Camera camera)
+    {
         // TerminalScene sample contract: UnityMaterialBall physical center. Native
         // display proxies can move to the origin after BRG exclusion, so their bounds
         // are not a stable focus source for this mixed-path experiment.
@@ -6011,18 +6031,11 @@ public static class OmniOpenEditorAutomation
             focus - camera.transform.position,
             Vector3.up);
         Physics.SyncTransforms();
-        return $"terminal-shadow-focus-ball: camera={camera.transform.position:R}, " +
-               $"rotation={camera.transform.rotation.eulerAngles:R}, focus={focus:R}";
+        return focus;
     }
 
     private static string CaptureTerminalShadowOctaveComparison()
     {
-        if (!EditorApplication.isPlaying)
-        {
-            throw new InvalidOperationException(
-                "Terminal shadow octave comparison requires Play Mode.");
-        }
-
         Scene scene = SceneManager.GetActiveScene();
         if (!string.Equals(
                 scene.path,
@@ -6033,6 +6046,8 @@ public static class OmniOpenEditorAutomation
                 "Terminal shadow octave comparison requires TerminalScene.unity.");
         }
 
+        bool playMode = EditorApplication.isPlaying;
+        bool sceneWasDirty = scene.isDirty;
         Camera camera = ResolveTerminalShadowCamera();
         Omni.RadialCamera driver = camera.GetComponent<Omni.RadialCamera>();
         if (driver == null)
@@ -6085,6 +6100,7 @@ public static class OmniOpenEditorAutomation
                 octaveExtreme, octaveOne, useReceiverMask: false);
             string result =
                 $"terminal-shadow-octave-comparison: output={outputDirectory}, " +
+                $"playMode={playMode}, " +
                 $"camera={BuildTerminalShadowHierarchyPath(camera.transform)}, " +
                 $"cameraPosition={camera.transform.position:R}, focus={focus:R}, " +
                 $"mode={driver.mode}, " +
@@ -6107,6 +6123,10 @@ public static class OmniOpenEditorAutomation
                 originalCameraPosition,
                 originalCameraRotation);
             Physics.SyncTransforms();
+            if (!sceneWasDirty)
+            {
+                ClearAcceptanceSceneDirtiness(scene);
+            }
         }
     }
 
