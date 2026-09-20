@@ -78,6 +78,8 @@ namespace Omni.Verification
         public const string Root = "Assets/Omni/Verification/Functions/Lighting";
         public const string ReflectionScene = Root + "/ReflectionProbes.unity";
         public const string RealtimeShadowScene = Root + "/RealtimeShadows.unity";
+        public const string TerminalShadowIsolationScene =
+            Root + "/TerminalShadowIsolation.unity";
         public const string AdaptiveProbeVolumeScene = Root + "/AdaptiveProbeVolumes.unity";
         public const string LightmapScene = Root + "/Lightmaps.unity";
 

@@ -277,3 +277,6 @@ MonoBehaviour:
   - m_SourceMaterial: {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 57562d9b58fa65645be3d9738ac2330d, type: 2}
     m_DependencyHash: 6a66b7de9f7fe80db9b965846f60137e
+  - m_SourceMaterial: {fileID: 2100000, guid: 8018d28f8771a4047bd447b88897fa41, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: d1f634f703b16de40b77ce53fa175887, type: 2}
+    m_DependencyHash: 1396384d4c693b86053b40b4a147dc19

@@ -68,6 +68,7 @@ namespace Omni.Verification.Editor
             {
                 BuildReflectionScene(materials, reflectionSettings);
                 BuildRealtimeShadowScene(materials);
+                BuildTerminalShadowIsolationScene(materials);
                 BuildApvScene(materials, apvPipeline, bakingSet, apvSettings);
                 BuildLightmapScene(materials, lightmapSettings);
                 RegisterApvScene();
@@ -81,7 +82,8 @@ namespace Omni.Verification.Editor
                     EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
             }
 
-            return "Built ReflectionProbes, RealtimeShadows, AdaptiveProbeVolumes and Lightmaps scenes; " +
+            return "Built ReflectionProbes, RealtimeShadows, TerminalShadowIsolation, " +
+                "AdaptiveProbeVolumes and Lightmaps scenes; " +
                 "registered APV Baking Set; connected Hub additive loader.";
         }
 
@@ -123,6 +125,46 @@ namespace Omni.Verification.Editor
             }
 
             return "Built " + LightingVerificationPaths.RealtimeShadowScene;
+        }
+
+        [MenuItem("Tools/Omni/Verification/Build Terminal Shadow Isolation")]
+        public static string BuildTerminalShadowIsolation()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException(
+                    "Exit Play Mode before building TerminalShadowIsolation.");
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (activeScene.IsValid() && activeScene.isDirty)
+                throw new InvalidOperationException(
+                    "Refusing to replace a dirty active Scene: " + activeScene.path);
+
+            EnsureFolder(LightingVerificationPaths.Root);
+            Material standard = AssetDatabase.LoadAssetAtPath<Material>(
+                MaterialRoot + "/StandardDiffuse.mat");
+            Material omni = AssetDatabase.LoadAssetAtPath<Material>(
+                MaterialRoot + "/OmniDiffuse.mat");
+            if (standard == null || omni == null)
+                throw new InvalidOperationException(
+                    "Lighting verification materials are missing. Run Build Lighting Verification first.");
+
+            SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                BuildTerminalShadowIsolationScene(new MaterialSet
+                {
+                    StandardDiffuse = standard,
+                    OmniDiffuse = omni
+                });
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+            }
+            finally
+            {
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+            }
+
+            return "Built " + LightingVerificationPaths.TerminalShadowIsolationScene;
         }
 
         [MenuItem("Tools/Omni/Verification/Bake Lighting Verification")]
@@ -178,6 +220,24 @@ namespace Omni.Verification.Editor
             {
                 throw new InvalidOperationException(
                     "The Omni realtime shadow verification scene was not opened.");
+            }
+            return "Opened " + scene.path;
+        }
+
+        [MenuItem("Tools/Omni/Verification/Open Terminal Shadow Isolation")]
+        public static string OpenTerminalShadowIsolation()
+        {
+            Scene scene = EditorSceneManager.OpenScene(
+                LightingVerificationPaths.TerminalShadowIsolationScene,
+                OpenSceneMode.Single);
+            if (!scene.IsValid() ||
+                !string.Equals(
+                    scene.path,
+                    LightingVerificationPaths.TerminalShadowIsolationScene,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "The Terminal shadow isolation scene was not opened.");
             }
             return "Opened " + scene.path;
         }
@@ -1186,6 +1246,181 @@ namespace Omni.Verification.Editor
                 excludeFromSceneBrg: false);
 
             SaveScene(scene, LightingVerificationPaths.RealtimeShadowScene);
+        }
+
+        private static void BuildTerminalShadowIsolationScene(MaterialSet materials)
+        {
+            var target = new Vector3(74f, 366.116455f, -2418.301f);
+            var cameraPosition = new Vector3(77f, 367.216461f, -2412.301f);
+            Scene scene = CreateScene(
+                LightingVerificationPaths.TerminalShadowIsolationScene,
+                "Terminal Shadow Isolation",
+                out GameObject finiteRoot,
+                out _,
+                out Camera camera,
+                out Camera standardCamera);
+
+            standardCamera.gameObject.SetActive(false);
+            camera.transform.localPosition = cameraPosition;
+            camera.transform.localRotation = Quaternion.LookRotation(
+                target - cameraPosition,
+                Vector3.up);
+            camera.fieldOfView = 60f;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 100f;
+            standardCamera.transform.localPosition = camera.transform.localPosition;
+            standardCamera.transform.localRotation = camera.transform.localRotation;
+            standardCamera.fieldOfView = camera.fieldOfView;
+            standardCamera.nearClipPlane = camera.nearClipPlane;
+            standardCamera.farClipPlane = camera.farClipPlane;
+
+            Light light = CreateDirectionalLight(
+                finiteRoot.transform,
+                5f,
+                LightmapBakeType.Realtime);
+            light.name = "Terminal Isolation Directional Light";
+            light.color = Color.white;
+            light.shadowStrength = 1f;
+            light.shadowBias = 0.05f;
+            light.shadowNormalBias = 0.4f;
+            light.shadowNearPlane = 0.1f;
+            light.transform.localRotation = new Quaternion(
+                -0.5956593f,
+                -0.3627213f,
+                0.6228372f,
+                -0.35453805f);
+
+            CreateTerminalShadowIsolationRoute(
+                finiteRoot.transform,
+                "Terminal Standard Native",
+                target + Vector3.left * 14f,
+                materials.StandardDiffuse,
+                excludeFromSceneBrg: true);
+            CreateTerminalShadowIsolationRoute(
+                finiteRoot.transform,
+                "Terminal Omni Native",
+                target,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: true);
+            CreateTerminalShadowIsolationRoute(
+                finiteRoot.transform,
+                "Terminal Omni Scene BRG",
+                target + Vector3.right * 14f,
+                materials.OmniDiffuse,
+                excludeFromSceneBrg: false);
+
+            CreateTerminalShadowStressSet(
+                finiteRoot.transform,
+                "Terminal BRG Stress Near",
+                target + new Vector3(90f, 8f, 90f),
+                count: 16,
+                radius: 16f,
+                materials.OmniDiffuse);
+            CreateTerminalShadowStressSet(
+                finiteRoot.transform,
+                "Terminal BRG Stress Mid",
+                target + new Vector3(300f, 20f, 300f),
+                count: 48,
+                radius: 48f,
+                materials.OmniDiffuse);
+            CreateTerminalShadowStressSet(
+                finiteRoot.transform,
+                "Terminal BRG Stress Remote",
+                target + new Vector3(1400f, 40f, 1400f),
+                count: 64,
+                radius: 96f,
+                materials.OmniDiffuse);
+
+            SaveScene(scene, LightingVerificationPaths.TerminalShadowIsolationScene);
+        }
+
+        private static void CreateTerminalShadowIsolationRoute(
+            Transform parent,
+            string routeName,
+            Vector3 routePosition,
+            Material material,
+            bool excludeFromSceneBrg)
+        {
+            var route = new GameObject(routeName);
+            route.transform.SetParent(parent, false);
+            route.transform.localPosition = routePosition;
+
+            GameObject floor = CreatePrimitive(
+                route.transform,
+                PrimitiveType.Cube,
+                routeName + " Receiver Floor",
+                new Vector3(0f, -1.05f, 0f),
+                new Vector3(10f, 0.2f, 10f),
+                material);
+            GameObject wall = CreatePrimitive(
+                route.transform,
+                PrimitiveType.Cube,
+                routeName + " Receiver Wall",
+                // Terminal camera is on the route's +Z side and looks toward -Z.
+                // Keep the receiver wall behind the caster instead of between the
+                // camera and the shadow fixture.
+                new Vector3(0f, 1.9f, -4.9f),
+                new Vector3(10f, 6f, 0.2f),
+                material);
+            GameObject caster = CreatePrimitive(
+                route.transform,
+                PrimitiveType.Sphere,
+                routeName + " Caster",
+                Vector3.zero,
+                Vector3.one * 1.45f,
+                material);
+
+            MeshRenderer floorRenderer = floor.GetComponent<MeshRenderer>();
+            MeshRenderer wallRenderer = wall.GetComponent<MeshRenderer>();
+            MeshRenderer casterRenderer = caster.GetComponent<MeshRenderer>();
+            floorRenderer.receiveShadows = true;
+            wallRenderer.receiveShadows = true;
+            casterRenderer.shadowCastingMode = ShadowCastingMode.On;
+            casterRenderer.receiveShadows = true;
+
+            Object.DestroyImmediate(floor.GetComponent<Collider>());
+            Object.DestroyImmediate(wall.GetComponent<Collider>());
+            Object.DestroyImmediate(caster.GetComponent<Collider>());
+
+            if (!excludeFromSceneBrg) return;
+            floor.AddComponent<RadialSceneBatchRendererExclusion>();
+            wall.AddComponent<RadialSceneBatchRendererExclusion>();
+            caster.AddComponent<RadialSceneBatchRendererExclusion>();
+        }
+
+        private static void CreateTerminalShadowStressSet(
+            Transform parent,
+            string setName,
+            Vector3 center,
+            int count,
+            float radius,
+            Material material)
+        {
+            var set = new GameObject(setName);
+            set.transform.SetParent(parent, false);
+            set.transform.localPosition = center;
+            const float goldenAngle = 2.39996323f;
+            for (int index = 0; index < count; index++)
+            {
+                float normalized = (index + 0.5f) / count;
+                float distance = radius * Mathf.Sqrt(normalized);
+                float angle = index * goldenAngle;
+                var localPosition = new Vector3(
+                    Mathf.Cos(angle) * distance,
+                    (index % 7) * 1.3f,
+                    Mathf.Sin(angle) * distance);
+                GameObject resident = CreatePrimitive(
+                    set.transform,
+                    PrimitiveType.Cube,
+                    $"{setName} Resident {index:D3}",
+                    localPosition,
+                    new Vector3(0.75f, 0.75f + (index % 3) * 0.35f, 0.75f),
+                    material);
+                MeshRenderer renderer = resident.GetComponent<MeshRenderer>();
+                renderer.shadowCastingMode = ShadowCastingMode.On;
+                renderer.receiveShadows = false;
+                Object.DestroyImmediate(resident.GetComponent<Collider>());
+            }
         }
 
         private static void CreateRealtimeShadowLane(

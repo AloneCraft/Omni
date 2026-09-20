@@ -23,6 +23,7 @@ namespace Omni.Verification.Tests
             {
                 "Assets/Omni/Verification/Functions/Lighting/ReflectionProbes.unity",
                 "Assets/Omni/Verification/Functions/Lighting/RealtimeShadows.unity",
+                "Assets/Omni/Verification/Functions/Lighting/TerminalShadowIsolation.unity",
                 "Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity",
                 "Assets/Omni/Verification/Functions/Lighting/Lightmaps.unity"
             };
@@ -225,6 +226,18 @@ namespace Omni.Verification.Tests
                 captureMethod,
                 "レーンの非アクティブ化はExclusion登録を外し、Standard MaterialをBRG候補へ混入させます。");
             StringAssert.Contains(
+                "standardParkingPosition",
+                captureMethod,
+                "比較対象外routeはExclusionを維持したままfar外へ退避する必要があります。");
+            StringAssert.Contains(
+                "Terminal shadow isolation Omni BRG route did not activate.",
+                captureMethod,
+                "BRG fallback画像をScene BRGの合格証拠にしてはいけません。");
+            StringAssert.Contains(
+                "\" Near\", StringComparison.Ordinal",
+                captureMethod,
+                "16/64/128のstress段階はNear, Mid, Remoteの順を明示する必要があります。");
+            StringAssert.Contains(
                 "RadialSceneBatchRendererService.ProcessPendingChanges()",
                 captureMethod,
                 "BRG casterのON/OFFはCapture前にresidentへ同期する必要があります。");
@@ -232,6 +245,90 @@ namespace Omni.Verification.Tests
                 "useReceiverMask: false",
                 captureMethod,
                 "Projected sphere maskだけでは床の影形状を評価できません。");
+        }
+
+        [Test]
+        public void TerminalShadowIsolationScene_HasTerminalScaleAndBrgStressControls()
+        {
+            const string path =
+                "Assets/Omni/Verification/Functions/Lighting/TerminalShadowIsolation.unity";
+            Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            try
+            {
+                MeshRenderer[] renderers = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<MeshRenderer>(true))
+                    .ToArray();
+                MeshRenderer[] standardNative = renderers
+                    .Where(renderer =>
+                        renderer.name.StartsWith("Terminal Standard Native"))
+                    .ToArray();
+                MeshRenderer[] omniNative = renderers
+                    .Where(renderer =>
+                        renderer.name.StartsWith("Terminal Omni Native"))
+                    .ToArray();
+                MeshRenderer[] omniBrg = renderers
+                    .Where(renderer =>
+                        renderer.name.StartsWith("Terminal Omni Scene BRG"))
+                    .ToArray();
+                MeshRenderer[] stress = renderers
+                    .Where(renderer => renderer.name.Contains(" BRG Stress "))
+                    .ToArray();
+
+                Assert.That(standardNative, Has.Length.EqualTo(3));
+                Assert.That(omniNative, Has.Length.EqualTo(3));
+                Assert.That(omniBrg, Has.Length.EqualTo(3));
+                Assert.That(stress, Has.Length.EqualTo(128));
+                Assert.That(standardNative.Concat(omniNative),
+                    Has.All.Matches<MeshRenderer>(renderer =>
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
+                Assert.That(omniBrg.Concat(stress),
+                    Has.All.Matches<MeshRenderer>(renderer =>
+                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
+                Assert.That(stress, Has.All.Matches<MeshRenderer>(renderer =>
+                    renderer.shadowCastingMode == ShadowCastingMode.On));
+
+                Camera radialCamera = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Camera>(true))
+                    .Single(candidate => candidate.GetComponent<Omni.RadialCamera>() != null);
+                Assert.That(radialCamera.transform.position.z, Is.LessThan(-2400f));
+                Assert.That(radialCamera.farClipPlane, Is.EqualTo(100f).Within(1.0e-5f));
+                foreach (MeshRenderer[] route in new[]
+                         {
+                             standardNative,
+                             omniNative,
+                             omniBrg,
+                         })
+                {
+                    MeshRenderer caster = route.Single(renderer =>
+                        renderer.name.EndsWith(
+                            " Caster", System.StringComparison.Ordinal));
+                    MeshRenderer wall = route.Single(renderer =>
+                        renderer.name.EndsWith(
+                            " Receiver Wall", System.StringComparison.Ordinal));
+                    float casterDepth = Vector3.Dot(
+                        caster.bounds.center - radialCamera.transform.position,
+                        radialCamera.transform.forward);
+                    float wallDepth = Vector3.Dot(
+                        wall.bounds.center - radialCamera.transform.position,
+                        radialCamera.transform.forward);
+                    Assert.That(wallDepth, Is.GreaterThan(casterDepth),
+                        route[0].name +
+                        " の壁がTerminal cameraとcasterの間を遮蔽しています。");
+                }
+
+                Light directional = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Light>(true))
+                    .Single(light => light.name == "Terminal Isolation Directional Light");
+                Assert.That(directional.type, Is.EqualTo(LightType.Directional));
+                Assert.That(directional.intensity, Is.EqualTo(5f).Within(1.0e-5f));
+                Assert.That(directional.shadows, Is.EqualTo(LightShadows.Soft));
+                Assert.That(directional.shadowBias, Is.EqualTo(0.05f).Within(1.0e-5f));
+                Assert.That(directional.shadowNormalBias, Is.EqualTo(0.4f).Within(1.0e-5f));
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
         }
 
         [Test]
