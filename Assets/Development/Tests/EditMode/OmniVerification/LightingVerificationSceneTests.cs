@@ -245,6 +245,14 @@ namespace Omni.Verification.Tests
                 "useReceiverMask: false",
                 captureMethod,
                 "Projected sphere maskだけでは床の影形状を評価できません。");
+            StringAssert.Contains(
+                "LightingVerificationController.StressOctaveStep",
+                captureMethod,
+                "Terminal実インスタンスはoctaveStep=0.01でもNative/BRGを比較する必要があります。");
+            StringAssert.Contains(
+                "octaveStep={octaveStep:R}",
+                captureMethod,
+                "Terminal影の証跡には実際に比較したoctaveStepを記録する必要があります。");
         }
 
         [Test]

@@ -5094,6 +5094,12 @@ public static class OmniOpenEditorAutomation
             .Single(candidate =>
                 candidate.gameObject.scene == scene &&
                 candidate.name == "Lighting Verification Camera");
+        Omni.RadialCamera radialDriver = radialCamera.GetComponent<Omni.RadialCamera>();
+        if (radialDriver == null)
+        {
+            throw new InvalidOperationException(
+                "Terminal shadow isolation camera requires RadialCamera.");
+        }
         MeshRenderer[] renderers = scene.GetRootGameObjects()
             .SelectMany(root => root.GetComponentsInChildren<MeshRenderer>(true))
             .ToArray();
@@ -5276,6 +5282,8 @@ public static class OmniOpenEditorAutomation
         bool originalRadialCameraActive = radialCamera.gameObject.activeSelf;
         Vector3 originalStandardCameraPosition = standardCamera.transform.localPosition;
         Quaternion originalStandardCameraRotation = standardCamera.transform.localRotation;
+        float originalRadialOctaveStep = radialDriver.octaveStep;
+        bool originalAutoRadialScale = radialDriver.autoRadialScale;
         UnityEngine.Rendering.ShadowCastingMode originalCasterMode =
             caster.shadowCastingMode;
         UnityEngine.Rendering.ShadowCastingMode[] originalRadialCasterModes =
@@ -5504,71 +5512,93 @@ public static class OmniOpenEditorAutomation
                     ? RadialSceneBatchBackendMode.Legacy
                     : RadialSceneBatchBackendMode.BatchRendererGroup;
                 SetSceneBrgMode(routeMode);
-                foreach (MeshRenderer materialBallCaster in materialBallCasters[routeIndex])
+                float[] routeOctaveSteps = routeIndex >= 8
+                    ? new[]
+                    {
+                        Omni.Verification.LightingVerificationController.ProductOctaveStep,
+                        Omni.Verification.LightingVerificationController.StressOctaveStep,
+                    }
+                    : new[]
+                    {
+                        Omni.Verification.LightingVerificationController.ProductOctaveStep,
+                    };
+                foreach (float octaveStep in routeOctaveSteps)
                 {
-                    materialBallCaster.shadowCastingMode =
-                        UnityEngine.Rendering.ShadowCastingMode.On;
-                }
-                Physics.SyncTransforms();
-                RadialSceneBatchRendererService.RequestRebuild();
-                RadialSceneBatchRendererService.ProcessPendingChanges();
-                Omni.RadialGlobalRenderSystem.MarkDirty();
-                if (routeMode == RadialSceneBatchBackendMode.BatchRendererGroup &&
-                    !RadialSceneBatchRendererService.IsActive)
-                {
-                    throw new InvalidOperationException(
-                        "Terminal material ball isolation BRG route did not activate.");
-                }
+                    radialDriver.autoRadialScale = false;
+                    radialDriver.octaveStep = octaveStep;
+                    radialDriver.SetIdentityViewScale();
+                    foreach (MeshRenderer materialBallCaster in materialBallCasters[routeIndex])
+                    {
+                        materialBallCaster.shadowCastingMode =
+                            UnityEngine.Rendering.ShadowCastingMode.On;
+                    }
+                    Physics.SyncTransforms();
+                    RadialSceneBatchRendererService.RequestRebuild();
+                    RadialSceneBatchRendererService.ProcessPendingChanges();
+                    Omni.RadialGlobalRenderSystem.MarkDirty();
+                    if (routeMode == RadialSceneBatchBackendMode.BatchRendererGroup &&
+                        !RadialSceneBatchRendererService.IsActive)
+                    {
+                        throw new InvalidOperationException(
+                            "Terminal material ball isolation BRG route did not activate.");
+                    }
 
-                string routeStem = routeIndex switch
-                {
-                    0 => "terminal-ball-mesh-omni-native-legacy",
-                    1 => "terminal-ball-mesh-omni-brg",
-                    2 => "terminal-ball-materials-omni-native-legacy",
-                    3 => "terminal-ball-materials-omni-brg",
-                    4 => "terminal-ball-floor-omni-native-legacy",
-                    5 => "terminal-ball-floor-omni-brg",
-                    6 => "terminal-mainroom-omni-native-legacy",
-                    7 => "terminal-mainroom-omni-brg",
-                    8 => "terminal-saved-scene-omni-native-legacy",
-                    9 => "terminal-saved-scene-omni-brg",
-                    _ => throw new InvalidOperationException(
-                        "Unknown Terminal material ball route index: " + routeIndex),
-                };
-                using Omni.Verification.LightingVerificationCaptureService.Capture shadowOn =
-                    Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
-                        radialCamera,
-                        materialBallReceivers[routeIndex],
-                        outputDirectory,
-                        routeStem + "-on",
-                        physicalBounds: materialBallReceivers[routeIndex].bounds,
-                        requireInputBuffers: false);
+                    string routeStem = routeIndex switch
+                    {
+                        0 => "terminal-ball-mesh-omni-native-legacy",
+                        1 => "terminal-ball-mesh-omni-brg",
+                        2 => "terminal-ball-materials-omni-native-legacy",
+                        3 => "terminal-ball-materials-omni-brg",
+                        4 => "terminal-ball-floor-omni-native-legacy",
+                        5 => "terminal-ball-floor-omni-brg",
+                        6 => "terminal-mainroom-omni-native-legacy",
+                        7 => "terminal-mainroom-omni-brg",
+                        8 => "terminal-saved-scene-omni-native-legacy",
+                        9 => "terminal-saved-scene-omni-brg",
+                        _ => throw new InvalidOperationException(
+                            "Unknown Terminal material ball route index: " + routeIndex),
+                    };
+                    if (routeIndex >= 8)
+                    {
+                        routeStem += octaveStep >= 1f
+                            ? "-octave-1"
+                            : "-octave-0.01";
+                    }
+                    using Omni.Verification.LightingVerificationCaptureService.Capture shadowOn =
+                        Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                            radialCamera,
+                            materialBallReceivers[routeIndex],
+                            outputDirectory,
+                            routeStem + "-on",
+                            physicalBounds: materialBallReceivers[routeIndex].bounds,
+                            requireInputBuffers: false);
 
-                foreach (MeshRenderer materialBallCaster in materialBallCasters[routeIndex])
-                {
-                    materialBallCaster.shadowCastingMode =
-                        UnityEngine.Rendering.ShadowCastingMode.Off;
+                    foreach (MeshRenderer materialBallCaster in materialBallCasters[routeIndex])
+                    {
+                        materialBallCaster.shadowCastingMode =
+                            UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
+                    RadialSceneBatchRendererService.RequestRebuild();
+                    RadialSceneBatchRendererService.ProcessPendingChanges();
+                    using Omni.Verification.LightingVerificationCaptureService.Capture shadowOff =
+                        Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                            radialCamera,
+                            materialBallReceivers[routeIndex],
+                            outputDirectory,
+                            routeStem + "-off",
+                            physicalBounds: materialBallReceivers[routeIndex].bounds,
+                            requireInputBuffers: false);
+
+                    report.AppendLine(
+                        $"route={routeStem}, mode={routeMode}, octaveStep={octaveStep:R}, " +
+                        $"casterRenderers={materialBallCasters[routeIndex].Length}, " +
+                        $"brgActive={RadialSceneBatchRendererService.IsActive}, " +
+                        $"lightCulls={RadialSceneBatchRendererService.LightCullingInvocationCount}, " +
+                        "masked=[" + MeasureTerminalShadowDifference(
+                            shadowOn, shadowOff, useReceiverMask: true) +
+                        "], fullFrame=[" + MeasureTerminalShadowDifference(
+                            shadowOn, shadowOff, useReceiverMask: false) + "]");
                 }
-                RadialSceneBatchRendererService.RequestRebuild();
-                RadialSceneBatchRendererService.ProcessPendingChanges();
-                using Omni.Verification.LightingVerificationCaptureService.Capture shadowOff =
-                    Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
-                        radialCamera,
-                        materialBallReceivers[routeIndex],
-                        outputDirectory,
-                        routeStem + "-off",
-                        physicalBounds: materialBallReceivers[routeIndex].bounds,
-                        requireInputBuffers: false);
-
-                report.AppendLine(
-                    $"route={routeStem}, mode={routeMode}, casterRenderers=" +
-                    $"{materialBallCasters[routeIndex].Length}, " +
-                    $"brgActive={RadialSceneBatchRendererService.IsActive}, " +
-                    $"lightCulls={RadialSceneBatchRendererService.LightCullingInvocationCount}, " +
-                    "masked=[" + MeasureTerminalShadowDifference(
-                        shadowOn, shadowOff, useReceiverMask: true) +
-                    "], fullFrame=[" + MeasureTerminalShadowDifference(
-                        shadowOn, shadowOff, useReceiverMask: false) + "]");
             }
         }
         finally
@@ -5579,6 +5609,9 @@ public static class OmniOpenEditorAutomation
             radialCamera.gameObject.SetActive(originalRadialCameraActive);
             standardCamera.transform.localPosition = originalStandardCameraPosition;
             standardCamera.transform.localRotation = originalStandardCameraRotation;
+            radialDriver.octaveStep = originalRadialOctaveStep;
+            radialDriver.autoRadialScale = originalAutoRadialScale;
+            radialDriver.SetIdentityViewScale();
             for (int index = 0; index < inactiveRouteRoots.Length; index++)
             {
                 inactiveRouteRoots[index].localPosition =
