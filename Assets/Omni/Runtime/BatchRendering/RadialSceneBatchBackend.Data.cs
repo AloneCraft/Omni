@@ -1057,6 +1057,7 @@ namespace Omni.BatchRendering
             m_MaterialIds.Clear(); m_MeshIds.Clear();
             m_Group?.Dispose(); m_Group = null;
             this.m_RuntimeMaterialCache?.Dispose(); this.m_RuntimeMaterialCache = null;
+            this.m_LightmapMaterialCache?.Dispose(); this.m_LightmapMaterialCache = null;
             m_Buffer?.Dispose(); m_Buffer = null;
             if (m_CameraPacketUpload.IsCreated) m_CameraPacketUpload.Dispose();
             m_CameraBatchIds = Array.Empty<BatchID>();

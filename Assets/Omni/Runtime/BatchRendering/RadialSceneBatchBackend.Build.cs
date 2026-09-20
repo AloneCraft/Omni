@@ -19,6 +19,7 @@ namespace Omni.BatchRendering
     {
         private const float MinimumGlobalCullingProxyExtent = 1.0f;
         private RadialBrgRuntimeMaterialCache m_RuntimeMaterialCache;
+        private RadialBrgLightmapMaterialCache m_LightmapMaterialCache;
         /// <summary>membership構築で実際に姿勢を解決した回数。通常の姿勢更新とは別の診断です。</summary>
         internal int BuildPoseResolutionCount { get; private set; }
         /// <summary>構築中に実際にmanifestを照合した回数。共有材質の重複処理を診断します。</summary>
@@ -156,6 +157,22 @@ namespace Omni.BatchRendering
                         return RadialSceneBatchInitializationResult.Failed;
                     }
 
+                    if (renderer.lightmapIndex >= 0 && renderer.lightmapIndex < 65534)
+                    {
+                        m_LightmapMaterialCache ??= new RadialBrgLightmapMaterialCache();
+                        if (!m_LightmapMaterialCache.TryResolve(
+                                sidecar,
+                                renderer.lightmapIndex,
+                                out sidecar,
+                                out string lightmapReason))
+                        {
+                            reason = OmniL10n.Tr(
+                                "{0}: Scene BRG lightmap material preparation failed: {1}",
+                                renderer.name,
+                                lightmapReason) + FormatRendererFailureIdentity(renderer);
+                            return RadialSceneBatchInitializationResult.Failed;
+                        }
+                    }
                     if (!sidecar.enableInstancing)
                     {
                         reason = OmniL10n.Tr(

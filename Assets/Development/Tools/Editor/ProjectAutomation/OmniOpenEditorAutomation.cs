@@ -693,13 +693,14 @@ public static class OmniOpenEditorAutomation
                 StartTests(
                     id,
                     "lighting-verification-editmode",
-                    new[] { "OmniVerification.Tests" },
+                    new[] { "OmniVerification.Tests", "Omni.Manager.Tests" },
                     TestMode.EditMode,
                     new[]
                     {
                         "Omni.Verification.Tests.LightingVerificationSceneTests",
                         "Omni.Verification.Tests.LightingVerificationShadowParityTests",
                         "Omni.Verification.Tests.HubScaleDistanceInspectionTests",
+                        "Omni.Editor.Manager.Tests.RadialSsaoCompatibilityTests",
                     });
                 return;
             }
@@ -1031,6 +1032,8 @@ public static class OmniOpenEditorAutomation
                         "GlobalCullingProxyBoundsはCamera近傍の有限範囲を使う",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
                         "GlobalCullingProxyBoundsは非有限Camera位置を有限値へ倒す",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
+                        "LightmapMaterialCache_DotsLightmapArray契約を構築する",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "BackendReplacement_SameRenderer_PreservesStableResidentHandle",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
@@ -4753,6 +4756,11 @@ public static class OmniOpenEditorAutomation
             : backend.GetType()
                 .GetProperty("ResidentDiagnostics", instanceFlags)
                 .GetValue(backend);
+        object lightmapDiagnostics = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("LightmapMaterialDiagnostics", instanceFlags)
+                .GetValue(backend);
         Type radialSystem = Type.GetType("Omni.RadialGlobalRenderSystem, Radial.Runtime");
         object packet = radialSystem?
             .GetField("s_LastSharedCameraPacket", flags)?.GetValue(null);
@@ -4880,6 +4888,7 @@ public static class OmniOpenEditorAutomation
                $"radialRelative={radialRelative}, radialExponents={radialExponents}, " +
                $"registration={registration}, " +
                 $"residentsDetail={residentDiagnostics}, " +
+                $"lightmaps={lightmapDiagnostics}, " +
                 $"cameraPacketSlots={cameraPacketSlots}, cameraBatchCount={cameraBatchCount}, " +
                 $"cameraPacketOverflow={cameraPacketOverflowCount}, " +
                 $"cameraPacketDiagnostics={cameraPacketDiagnostics}, " +

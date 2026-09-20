@@ -430,8 +430,16 @@ namespace Omni.BatchRendering.Tests
                 layout.WriteMetadata(first, cameraPacketSlot: 1);
                 layout.WriteMetadata(second, cameraPacketSlot: 2);
 
-                const int relativeMetadataIndex = 7;
-                const int exponentMetadataIndex = 8;
+                const int lightmapIndexMetadataIndex = 5;
+                const int relativeMetadataIndex = 8;
+                const int exponentMetadataIndex = 9;
+                Assert.That(
+                    first[lightmapIndexMetadataIndex].NameID,
+                    Is.EqualTo(Shader.PropertyToID("unity_LightmapIndex")));
+                Assert.That(
+                    first[lightmapIndexMetadataIndex].Value,
+                    Is.EqualTo((uint)(RadialSceneBatchGpuLayout.HeaderByteCount -
+                        System.Runtime.InteropServices.Marshal.SizeOf<Vector4>())));
                 Assert.That(
                     first[relativeMetadataIndex].Value,
                     Is.EqualTo(RadialSceneBatchGpuLayout.PerInstanceDataBit |
@@ -561,6 +569,57 @@ namespace Omni.BatchRendering.Tests
                 Object.DestroyImmediate(sidecar);
                 Object.DestroyImmediate(source);
                 Object.DestroyImmediate(manifest);
+            }
+        }
+        /// <summary>DOTS Litが参照するlightmap arrayとkeywordをruntime variantへ設定します。</summary>
+        [Test, Category("Unit")]
+        public void LightmapMaterialCache_DotsLightmapArray契約を構築する()
+        {
+            LightmapData[] originalLightmaps = LightmapSettings.lightmaps;
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Assert.That(shader, Is.Not.Null);
+            var source = new Material(shader) { name = "Lightmapped BRG Sidecar" };
+            var color = new Texture2D(4, 4, TextureFormat.RGBA32, true, false);
+            var direction = new Texture2D(4, 4, TextureFormat.RGBA32, true, true);
+            var cache = new RadialBrgLightmapMaterialCache();
+            try
+            {
+                LightmapSettings.lightmaps = new[]
+                {
+                    new LightmapData
+                    {
+                        lightmapColor = color,
+                        lightmapDir = direction
+                    }
+                };
+
+                Assert.That(
+                    cache.TryResolve(source, 0, out Material resolved, out string reason),
+                    Is.True,
+                    reason);
+                Assert.That(resolved, Is.Not.SameAs(source));
+                Assert.That(resolved.IsKeywordEnabled("LIGHTMAP_ON"), Is.True);
+                Assert.That(resolved.IsKeywordEnabled("DIRLIGHTMAP_COMBINED"), Is.True);
+                Assert.That(resolved.GetTexture("unity_Lightmaps"),
+                    Is.TypeOf<Texture2DArray>());
+                Assert.That(
+                    ((Texture2DArray)resolved.GetTexture("unity_Lightmaps")).depth,
+                    Is.EqualTo(1));
+                Assert.That(resolved.GetTexture("unity_LightmapsInd"),
+                    Is.TypeOf<Texture2DArray>());
+                Assert.That(
+                    cache.TryResolve(source, 0, out Material repeated, out reason),
+                    Is.True,
+                    reason);
+                Assert.That(repeated, Is.SameAs(resolved));
+            }
+            finally
+            {
+                cache.Dispose();
+                LightmapSettings.lightmaps = originalLightmaps;
+                Object.DestroyImmediate(direction);
+                Object.DestroyImmediate(color);
+                Object.DestroyImmediate(source);
             }
         }
     }

@@ -40,7 +40,7 @@ namespace Omni.BatchRendering
     public readonly struct RadialSceneBatchGpuLayout
     {
         /// <summary>Scene residentのper-instance DOTS metadata数です。</summary>
-        public const int SceneMetadataCount = 17;
+        public const int SceneMetadataCount = 18;
 
         /// <summary>cameraごとにBRGへ登録する固定packetのVector4数です。</summary>
         public const int CameraPacketVectorCount = 14;
@@ -297,6 +297,12 @@ namespace Omni.BatchRendering
             Write(metadata, ref index, "unity_MatrixPreviousM", PreviousObjectToWorldOffset);
             Write(metadata, ref index, "unity_MatrixPreviousMI", PreviousWorldToObjectOffset);
             Write(metadata, ref index, "unity_LightmapST", LightmapScaleOffsetOffset);
+            // lightmapごとに単一sliceのTexture2DArrayを登録するため、常にslice 0を読みます。
+            WriteConstant(
+                metadata,
+                ref index,
+                "unity_LightmapIndex",
+                HeaderByteCount - Marshal.SizeOf<Vector4>());
             Write(metadata, ref index, "unity_SHCoefficients", SphericalHarmonicsOffset);
             Write(metadata, ref index, "_RadialGlobal_UseRadialTransform", RadialUseTransformOffset);
             Write(metadata, ref index, "_RadialGlobal_RadialTransformRelative",

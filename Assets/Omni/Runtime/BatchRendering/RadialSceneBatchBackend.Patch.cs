@@ -1002,6 +1002,7 @@ namespace Omni.BatchRendering
                 m_MaterialIds.Remove(material);
             }
             this.m_RuntimeMaterialCache?.Prune(usedMaterials);
+            this.m_LightmapMaterialCache?.Prune(usedMaterials);
         }
 
         private static int CompareDrawReferences(
