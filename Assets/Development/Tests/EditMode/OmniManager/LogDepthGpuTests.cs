@@ -114,6 +114,43 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(missing, Is.Zero, $"{depthPass}: {missing}/{covered} pixels rejected by Equal depth test");
         }
 
+        [TestCase("DepthOnly", false)]
+        [TestCase("DepthNormals", false)]
+        [TestCase("DepthOnly", true)]
+        [TestCase("DepthNormals", true)]
+        public void RadialGlobalLit_DepthPrimingEqualPreservesEveryCoveredPixel(
+            string depthPass, bool closeSmooth)
+        {
+            const string path = "Assets/Omni/Runtime/Sharders/RadialGlobalLit.shader";
+            var expected = Render(
+                true, false, false, 0, true, true, closeSmooth ? 0.2f : 6,
+                path, null, closeSmooth, true);
+            var actual = Render(
+                true, false, false, 0, true, true, closeSmooth ? 0.2f : 6,
+                path, depthPass, closeSmooth, true);
+            int covered = 0;
+            int missing = 0;
+            for (int i = 0; i < expected.Length; i++)
+            {
+                if (expected[i].r + expected[i].b <= 100)
+                {
+                    continue;
+                }
+
+                covered++;
+                if (actual[i].r + actual[i].b < 100)
+                {
+                    missing++;
+                }
+            }
+
+            Assert.That(covered, Is.GreaterThan(100));
+            Assert.That(
+                missing,
+                Is.Zero,
+                $"{depthPass}: {missing}/{covered} RadialGlobalLit pixels rejected by Equal depth test");
+        }
+
         private static int Channel(Color32 value,int channel)=>channel==0?value.r:channel==1?value.g:value.b;
 
         [TestCase("DepthOnly", false, true)]
@@ -601,7 +638,9 @@ namespace Omni.Editor.Manager.Tests
             if (depthPass != null || diagnostic != DiagnosticRenderState.Normal)
             {
                 string source = File.ReadAllText(shaderPath)
-                    .Replace("Shader \"Omni/Radial/", "Shader \"Hidden/Omni/LogDepthTest/");
+                    .Replace(
+                        "Shader \"Omni/Radial",
+                        "Shader \"Hidden/Omni/LogDepthTest/Radial");
                 if (depthPass != null)
                 {
                     string comparison = diagnostic == DiagnosticRenderState.DepthPrimingLessEqual

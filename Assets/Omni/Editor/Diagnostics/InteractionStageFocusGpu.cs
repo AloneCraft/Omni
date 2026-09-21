@@ -8,9 +8,12 @@ using Omni.Core;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
+using Unity.Hierarchy;
+using Unity.Hierarchy.Editor;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
 
 namespace Omni.Editor.Diagnostics
 {
@@ -49,6 +52,9 @@ namespace Omni.Editor.Diagnostics
             VerifyMiss,
             SendReselect,
             VerifyReselect,
+            ResolveHierarchyRow,
+            SendHierarchyDoubleClick,
+            VerifyHierarchyDoubleClick,
         }
 
         private static Action<bool, string> s_Completion;
@@ -63,6 +69,7 @@ namespace Omni.Editor.Diagnostics
         private static OmniMeshDisplayMode s_RestoreRadialDisplayMode;
         private static bool s_RestoreConnectionWireEnabled;
         private static bool s_RestoreNavigatorOverlayVisible;
+        private static bool s_RestoreExploreFromSceneView;
         private static Omni.Logical.Position3 s_RestoreCameraPosition;
         private static bool s_HasRestoreCameraPosition;
         private static Quaternion s_RestoreSceneViewRotation;
@@ -85,6 +92,7 @@ namespace Omni.Editor.Diagnostics
         private static string s_FirstFocusEvidence;
         private static string s_RepeatedFocusEvidence;
         private static string s_ThirdFocusEvidence;
+        private static string s_HierarchyDoubleClickEvidence;
         private static int s_ClickRevisionBefore;
         private static int s_MissRevisionBefore;
         private static int s_ReselectRevisionBefore;
@@ -114,6 +122,13 @@ namespace Omni.Editor.Diagnostics
         private static Vector2 s_FirstProjectedCentre;
         private static Vector2 s_ThirdProjectedCentre;
         private static Vector2 s_TargetClickPosition;
+        private static Vector2 s_HierarchyRowScreenPosition;
+        private static Rect s_HierarchyRowInputRect;
+        private static bool s_HierarchyRowReady;
+        private static int s_HierarchyRowsObserved;
+        private static string s_LastHierarchyRowObserved;
+        private static int s_HierarchyFocusRevisionBefore;
+        private static int s_HierarchyCallbackRevisionBefore;
         private static Vector2 s_PendingGuiPosition;
         private static Vector2 s_PhysicalScreenPosition;
         private static Phase s_PhaseAfterScreenPoint;
@@ -248,6 +263,7 @@ namespace Omni.Editor.Diagnostics
             s_RestoreStandardDisplayMode = state.StandardDisplayMode;
             s_RestoreRadialDisplayMode = state.RadialDisplayMode;
             s_RestoreConnectionWireEnabled = state.ConnectionWireEnabled;
+            s_RestoreExploreFromSceneView = state.ExploreFromSceneView;
             s_RestoreNavigatorOverlayVisible =
                 OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView);
             s_RestoreSceneViewRotation = sceneView.rotation;
@@ -264,6 +280,7 @@ namespace Omni.Editor.Diagnostics
             s_BeforeMouseUpSeen = false;
             s_ThirdOsInputResult = false;
             s_ThirdFocusEvidence = null;
+            s_HierarchyDoubleClickEvidence = null;
             s_NearCapturePath = null;
             s_ThirdCapturePath = null;
             s_BeforeMouseDownPosition = default;
@@ -283,6 +300,9 @@ namespace Omni.Editor.Diagnostics
             state.StandardDisplayMode = OmniMeshDisplayMode.None;
             state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
             state.ConnectionWireEnabled = false;
+            // 対象クリックと今回の回帰対象である自己中心Fを、直前Scene Viewの保存状態に
+            // 依存させず同じ実入力経路で検証します。終了時には元のView固有状態へ戻します。
+            state.ExploreFromSceneView = true;
             OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, true);
             // Fは回転維持が製品契約なので、検証開始角が直前Sceneの操作履歴に依存すると、
             // Galaxyの別Show用オブジェクトが偶然Moonを遮蔽して結果が非決定になります。
@@ -317,6 +337,13 @@ namespace Omni.Editor.Diagnostics
             }
 
             s_SceneView.Repaint();
+            if (s_Phase == Phase.ResolveHierarchyRow)
+            {
+                // HierarchyはScene Viewとは別のGUIViewです。Editor更新だけでは行GUIが
+                // 再評価されない場合があるため、画面座標を得るまでは明示的に再描画します。
+                TryCaptureNewHierarchyRowScreenPoint();
+                EditorApplication.RepaintHierarchyWindow();
+            }
             if (s_RemainingUpdates-- > 0)
             {
                 return;
@@ -367,20 +394,12 @@ namespace Omni.Editor.Diagnostics
                             "The first F target mask or logical camera was unavailable.");
                         return;
                     }
-                    // 1回目のFはOverlay表示中に検証済みです。対象クリックではOverlayが
-                    // Scene View中央の対象を覆って入力を奪わないよう、2回目のFまで非表示にします。
-                    OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
-                        s_SceneView, false);
-                    Selection.activeGameObject = null;
-                    s_ClickRevisionBefore =
-                        OmniInvariantMonitor.SelectionClickAppliedRevision;
-                    if (!TryFindUnobstructedTargetPoint(out s_TargetClickPosition))
-                    {
-                        Finish(false, "No GPU-confirmed Moon point was available away from the viewport centre.");
-                        return;
-                    }
-                    s_PendingGuiPosition = s_TargetClickPosition;
-                    Begin(Phase.SendClickMouseDown, 1);
+                    // このStageのMoonは1e12m級です。ここでOverlayを隠してUnity標準表示へ
+                    // 戻すと、論理位置が物理Scene View pivotへ露出してUnity内部のfar-plane
+                    // 投影警告を検証自身が作ります。Overlay表示/非表示の組合せは安全域内の
+                    // FocusCycle_MatrixPreservesFarNearFarAcrossOverlayCameraAndInputで検証し、
+                    // 巨大座標の実OS入力/GPU受入はRadial表示のままfar→near→farを確認します。
+                    Begin(Phase.SendRepeatedFocus, 2);
                     break;
                 case Phase.WaitForScreenPoint:
                     if (!s_ScreenPointReady)
@@ -552,8 +571,7 @@ namespace Omni.Editor.Diagnostics
 
                             s_ColorDiagnostic = colorDiagnostic;
                             s_NearCapturePath = path;
-                            RequestConfirmedMissProbe();
-                            Begin(Phase.ResolveConfirmedMiss, SettleUpdates);
+                            Begin(Phase.SendThirdFocus, 2);
                         });
                     break;
                 case Phase.SendThirdFocus:
@@ -665,7 +683,7 @@ namespace Omni.Editor.Diagnostics
                             s_ColorDiagnostic = colorDiagnostic;
                             s_CapturePath = thirdPath;
                             s_ThirdCapturePath = thirdPath;
-                            FinishSuccessfulVerification();
+                            BeginHierarchyDoubleClickVerification();
                         });
                     break;
                 case Phase.ResolveConfirmedMiss:
@@ -793,7 +811,188 @@ namespace Omni.Editor.Diagnostics
                     }
                     Begin(Phase.SendThirdFocus, 2);
                     break;
+                case Phase.ResolveHierarchyRow:
+                    EditorApplication.hierarchyWindowItemByEntityIdOnGUI -=
+                        CaptureHierarchyRowScreenPoint;
+                    if (!s_HierarchyRowReady)
+                    {
+                        Finish(
+                            false,
+                            "The selected Moon hierarchy row did not expose a physical screen " +
+                            $"point: rowsObserved={s_HierarchyRowsObserved}, " +
+                            $"lastRow={s_LastHierarchyRowObserved ?? "<none>"}, " +
+                            $"targetEntity={EntityId.ToULong(s_Moon.GetEntityId())}.");
+                        return;
+                    }
+                    Begin(Phase.SendHierarchyDoubleClick, 1);
+                    break;
+                case Phase.SendHierarchyDoubleClick:
+                    OmniExternalInputBridge.RequestEditorWindowDoubleClick(
+                        s_SceneView,
+                        s_HierarchyRowInputRect,
+                        s_HierarchyRowScreenPosition,
+                        GuardExternalCallback(
+                            "hierarchy double click",
+                            (succeeded, evidence) =>
+                            {
+                                s_HierarchyDoubleClickEvidence = evidence;
+                                if (!succeeded)
+                                {
+                                    Finish(
+                                        false,
+                                        "External Hierarchy double click failed: " + evidence);
+                                    return;
+                                }
+                                Begin(
+                                    Phase.VerifyHierarchyDoubleClick,
+                                    PostFocusStabilityUpdates);
+                            }));
+                    break;
+                case Phase.VerifyHierarchyDoubleClick:
+                    bool hasHierarchyFocusState =
+                        Omni.Logical.SceneViewViewportController.TryGetFocusFrameStateForTesting(
+                            s_SceneView,
+                            out GameObject hierarchyFramedTarget,
+                            out bool hierarchyNearFrameApplied);
+                    int hierarchyFocusRevision =
+                        OmniInvariantMonitor.FocusFrameAppliedRevision;
+                    int hierarchyCallbackRevision =
+                        Omni.Logical.SceneViewViewportController
+                            .HierarchyDoubleClickObservedRevision;
+                    if (hierarchyFocusRevision != s_HierarchyFocusRevisionBefore + 1 ||
+                        hierarchyCallbackRevision != s_HierarchyCallbackRevisionBefore + 1 ||
+                        !hasHierarchyFocusState || !hierarchyNearFrameApplied ||
+                        !ReferenceEquals(hierarchyFramedTarget, s_Moon) ||
+                        !ReferenceEquals(
+                            FindNamedAncestor(Selection.activeGameObject, "Moon"),
+                            s_Moon))
+                    {
+                        Finish(
+                            false,
+                            "Physical Hierarchy double click did not apply exactly one near " +
+                            $"focus: focusRevision={s_HierarchyFocusRevisionBefore}->" +
+                            $"{hierarchyFocusRevision}, callbackRevision=" +
+                            $"{s_HierarchyCallbackRevisionBefore}->{hierarchyCallbackRevision}, " +
+                            $"state={hasHierarchyFocusState}/{hierarchyNearFrameApplied}/" +
+                            $"{HierarchyPath(hierarchyFramedTarget?.transform)}, selection=" +
+                            $"{HierarchyPath(Selection.activeTransform)}, evidence=" +
+                            $"{s_HierarchyDoubleClickEvidence}.");
+                        return;
+                    }
+                    FinishSuccessfulVerification();
+                    break;
             }
+        }
+
+        private static void BeginHierarchyDoubleClickVerification()
+        {
+            s_HierarchyRowReady = false;
+            s_HierarchyRowScreenPosition = default;
+            s_HierarchyRowInputRect = default;
+            s_HierarchyRowsObserved = 0;
+            s_LastHierarchyRowObserved = null;
+            s_HierarchyFocusRevisionBefore =
+                OmniInvariantMonitor.FocusFrameAppliedRevision;
+            s_HierarchyCallbackRevisionBefore =
+                Omni.Logical.SceneViewViewportController
+                    .HierarchyDoubleClickObservedRevision;
+            EditorApplication.hierarchyWindowItemByEntityIdOnGUI -=
+                CaptureHierarchyRowScreenPoint;
+            EditorApplication.hierarchyWindowItemByEntityIdOnGUI +=
+                CaptureHierarchyRowScreenPoint;
+            Selection.activeGameObject = s_Moon;
+            EditorGUIUtility.PingObject(s_Moon);
+            EditorApplication.RepaintHierarchyWindow();
+            Begin(Phase.ResolveHierarchyRow, SettleUpdates);
+        }
+
+        private static void TryCaptureNewHierarchyRowScreenPoint()
+        {
+            if (!s_Running || s_HierarchyRowReady || s_Moon == null)
+            {
+                return;
+            }
+
+            foreach (HierarchyWindow window in Resources.FindObjectsOfTypeAll<HierarchyWindow>())
+            {
+                if (window == null)
+                {
+                    continue;
+                }
+
+                List<HierarchyViewItem> items =
+                    window.rootVisualElement.Query<HierarchyViewItem>().ToList();
+                foreach (HierarchyViewItem item in items)
+                {
+                    HierarchyView view = item?.View;
+                    Hierarchy hierarchy = view?.Source;
+                    if (item == null || hierarchy == null)
+                    {
+                        continue;
+                    }
+
+                    HierarchyNode node = item.Node;
+                    EntityId entityId = hierarchy.GetEntityIdFromNode(node);
+                    UnityEngine.Object rowObject = EditorUtility.EntityIdToObject(entityId);
+                    s_HierarchyRowsObserved++;
+                    s_LastHierarchyRowObserved = rowObject == null
+                        ? $"<null>/{EntityId.ToULong(entityId)}"
+                        : $"{rowObject.name}/{rowObject.GetType().Name}/" +
+                          $"{EntityId.ToULong(entityId)}";
+                    if (!ReferenceEquals(rowObject, s_Moon))
+                    {
+                        continue;
+                    }
+
+                    Vector2 screenPoint = window.position.position + item.worldBound.center;
+                    if (!float.IsFinite(screenPoint.x) || !float.IsFinite(screenPoint.y))
+                    {
+                        continue;
+                    }
+
+                    s_HierarchyRowScreenPosition = screenPoint;
+                    s_HierarchyRowInputRect = new Rect(
+                        screenPoint.x - 4.0f,
+                        screenPoint.y - 4.0f,
+                        8.0f,
+                        8.0f);
+                    s_HierarchyRowReady = true;
+                    return;
+                }
+            }
+        }
+
+        private static void CaptureHierarchyRowScreenPoint(EntityId entityId, Rect rowRect)
+        {
+            if (!s_Running || s_HierarchyRowReady)
+            {
+                return;
+            }
+
+            UnityEngine.Object rowObject = EditorUtility.EntityIdToObject(entityId);
+            s_HierarchyRowsObserved++;
+            s_LastHierarchyRowObserved = rowObject == null
+                ? $"<null>/{EntityId.ToULong(entityId)}"
+                : $"{rowObject.name}/{rowObject.GetType().Name}/" +
+                  $"{EntityId.ToULong(entityId)}";
+            if (!ReferenceEquals(rowObject, s_Moon))
+            {
+                return;
+            }
+
+            Vector2 screenPoint = GUIUtility.GUIToScreenPoint(rowRect.center);
+            if (!float.IsFinite(screenPoint.x) || !float.IsFinite(screenPoint.y))
+            {
+                return;
+            }
+
+            s_HierarchyRowScreenPosition = screenPoint;
+            s_HierarchyRowInputRect = new Rect(
+                screenPoint.x - 4.0f,
+                screenPoint.y - 4.0f,
+                8.0f,
+                8.0f);
+            s_HierarchyRowReady = true;
         }
 
         private static void FinishSuccessfulVerification()
@@ -836,6 +1035,7 @@ namespace Omni.Editor.Diagnostics
                 $"miss={s_MissPosition}/" +
                 $"{s_MissMouseDownResult}/{s_MissMouseUpResult}, " +
                 $"reselect={s_ReselectOsInputResult}/[{s_ReselectEvidence}], " +
+                $"hierarchyDoubleClick=[{s_HierarchyDoubleClickEvidence}], " +
                 $"color={s_ColorDiagnostic}, capture={s_CapturePath}, " +
                 $"targetMask={s_TargetMaskPath}");
         }
@@ -1509,16 +1709,66 @@ namespace Omni.Editor.Diagnostics
                 float targetP90 = targetDeltas.Count > 0
                     ? targetDeltas[percentileIndex]
                     : 0.0f;
+                bool requiresStageColorContinuity = string.Equals(
+                    SceneManager.GetActiveScene().name,
+                    "S02_LogicalFarRadial",
+                    StringComparison.Ordinal);
+                bool hasStageColorContinuity =
+                    HasS02StageColorCoverageForTesting(
+                        pixels,
+                        s_TargetMask,
+                        out int stageColorPixels,
+                        out int stageTargetPixels);
                 diagnostic =
                     $"centre={centre}, background={background}, maxChannelDelta={delta:G6}, " +
                     $"maskBackground={maskBackground}, targetPixels={targetDeltas.Count}, " +
-                    $"targetP90Delta={targetP90:G6}";
-                return targetDeltas.Count >= 64 && targetP90 >= 12.0f / 255.0f;
+                    $"targetP90Delta={targetP90:G6}, stageColor=" +
+                    $"{stageColorPixels}/{stageTargetPixels}";
+                return targetDeltas.Count >= 64 &&
+                       targetP90 >= 12.0f / 255.0f &&
+                       (!requiresStageColorContinuity || hasStageColorContinuity);
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(image);
             }
+        }
+
+        /// <summary>
+        /// S02のStageColorはemission付きマゼンタであり、IDマスク内の95%以上がこの色相を
+        /// 保つ必要があります。背景との差の上位値だけでは、Depth Priming Equalで多数の
+        /// fragmentが脱落した粒状画像も合格するため、対象全体の連続性を別に検査します。
+        /// </summary>
+        internal static bool HasS02StageColorCoverageForTesting(
+            Color32[] pixels,
+            byte[] targetMask,
+            out int stageColorPixels,
+            out int targetPixels)
+        {
+            stageColorPixels = 0;
+            targetPixels = 0;
+            if (pixels == null || targetMask == null || pixels.Length != targetMask.Length)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < pixels.Length; index++)
+            {
+                if (targetMask[index] == 0)
+                {
+                    continue;
+                }
+
+                targetPixels++;
+                Color32 value = pixels[index];
+                if (value.r > value.g + 20 && value.b > value.g + 10)
+                {
+                    stageColorPixels++;
+                }
+            }
+
+            return targetPixels >= 64 &&
+                   stageColorPixels >= Mathf.CeilToInt(targetPixels * 0.95f);
         }
 
         private static bool CaptureTargetMask(out string failure)
@@ -1965,6 +2215,8 @@ namespace Omni.Editor.Diagnostics
             SceneView.duringSceneGui -= CapturePhysicalScreenPoint;
             SceneView.duringSceneGui -= ResolveConfirmedMissInSceneGui;
             SceneView.beforeSceneGui -= CaptureRawSceneGuiInput;
+            EditorApplication.hierarchyWindowItemByEntityIdOnGUI -=
+                CaptureHierarchyRowScreenPoint;
             if (s_ViewState != null)
             {
                 s_ViewState.ComparisonMode = s_RestoreComparisonMode;
@@ -1973,6 +2225,7 @@ namespace Omni.Editor.Diagnostics
                 s_ViewState.StandardDisplayMode = s_RestoreStandardDisplayMode;
                 s_ViewState.RadialDisplayMode = s_RestoreRadialDisplayMode;
                 s_ViewState.ConnectionWireEnabled = s_RestoreConnectionWireEnabled;
+                s_ViewState.ExploreFromSceneView = s_RestoreExploreFromSceneView;
             }
             if (s_SceneView != null)
             {
@@ -2011,6 +2264,8 @@ namespace Omni.Editor.Diagnostics
             s_ViewState = null;
             s_NearCapturePath = null;
             s_ThirdCapturePath = null;
+            s_HierarchyDoubleClickEvidence = null;
+            s_HierarchyRowReady = false;
             s_TargetMaskPath = null;
             s_TargetMask = null;
             s_TargetMaskWidth = 0;

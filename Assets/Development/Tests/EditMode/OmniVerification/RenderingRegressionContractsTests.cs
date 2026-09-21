@@ -59,6 +59,18 @@ namespace Omni.Verification.Tests
                     "BRG rejects a Shader when UnityPerMaterial differs between passes.");
             }
         }
+
+        [Test]
+        public void RadialGlobalLit_DepthEqualityPassesUseForwardShaderTarget()
+        {
+            const string path = "Assets/Omni/Runtime/Sharders/RadialGlobalLit.shader";
+            string shader = File.ReadAllText(path);
+
+            AssertPassContains(shader, "ForwardLit", "#pragma target 4.5");
+            AssertPassContains(shader, "DepthOnly", "#pragma target 4.5");
+            AssertPassContains(shader, "DepthNormals", "#pragma target 4.5");
+        }
+
         [Test]
         public void DefaultScales_ContainSixUniquePositiveLogicalDiameters()
         {
@@ -373,6 +385,24 @@ namespace Omni.Verification.Tests
         {
             Assert.That(Omni.Logical.Scalar.TryParse(value, out var result), Is.True, value);
             return result;
+        }
+
+        private static void AssertPassContains(
+            string shader,
+            string passName,
+            string expected)
+        {
+            int name = shader.IndexOf(
+                $"Name \"{passName}\"",
+                System.StringComparison.Ordinal);
+            Assert.That(name, Is.GreaterThanOrEqualTo(0), passName);
+            int end = shader.IndexOf("ENDHLSL", name, System.StringComparison.Ordinal);
+            Assert.That(end, Is.GreaterThan(name), passName);
+            Assert.That(
+                shader.Substring(name, end - name),
+                Does.Contain(expected),
+                $"{passName} must use the same shader target as Forward so fragment SV_Depth " +
+                "remains bit-compatible with URP depth priming Equal.");
         }
 
         private static Omni.Logical.Position3 Position(string x, string y, string z) =>

@@ -110,6 +110,7 @@ namespace Omni.Editor.Manager.Tests
         [TestCase((int)OmniExternalInputKind.MouseDown, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseUp, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseClick, 0, 0, true)]
+        [TestCase((int)OmniExternalInputKind.MouseDoubleClick, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseMove, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseRightDrag, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseRightDrag, 0x57, 0, true)]
@@ -403,6 +404,34 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void HierarchyDoubleClickScript_SettlesCursorWithoutSendingRmbPreflight()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniGalaxyExternalInput.ps1"));
+
+            int branchStart = source.IndexOf(
+                "if (pointerInput && kind == InputKind.MouseDoubleClick)",
+                StringComparison.Ordinal);
+            int nextBranch = source.IndexOf(
+                "else if (pointerInput)",
+                branchStart + 1,
+                StringComparison.Ordinal);
+            Assert.That(branchStart, Is.GreaterThanOrEqualTo(0));
+            Assert.That(nextBranch, Is.GreaterThan(branchStart));
+
+            string doubleClickPreparation = source.Substring(
+                branchStart,
+                nextBranch - branchStart);
+            StringAssert.Contains("pointerPrepared = TrySettleCursor(", doubleClickPreparation);
+            StringAssert.DoesNotContain("TryPreparePointerAfterFocus(", doubleClickPreparation);
+            StringAssert.DoesNotContain("MouseRightDown", doubleClickPreparation);
+            StringAssert.DoesNotContain("MouseRightUp", doubleClickPreparation);
+        }
+
+        [Test]
         public void ExternalResponsePolling_ConsumesMatchingResponseBeforeElapsedDeadline()
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
@@ -687,7 +716,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void PointerScript_UsesSharedPostFocusClutchReleaseAndCursorSettle()
+        public void PointerScript_UsesSharedPostFocusPreparationWithHierarchyException()
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string source = File.ReadAllText(Path.Combine(
@@ -709,7 +738,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 callAndDeclarationCount,
                 Is.EqualTo(5),
-                "通常ポインター入力、RMB/LMB/MMB drag、共通メソッド宣言の5箇所が必要です。");
+                "通常ポインター入力、RMB/LMB/MMB drag、共通メソッド宣言の5箇所が必要です。" +
+                "Hierarchy double-clickはRMB解放を通りません。");
             StringAssert.Contains(
                 "preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp }",
                 source);
@@ -740,6 +770,38 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(mouseUpBranch, Is.GreaterThan(sendStart));
             Assert.That(activate, Is.GreaterThan(mouseUpBranch));
             StringAssert.Contains("SendMouseUpWithoutReposition(", source);
+        }
+
+        [Test]
+        public void KeyboardScript_PositionsCursorOverRequestedUnityChildBeforeShortcutInput()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                    projectRoot,
+                    "Tools",
+                    "Invoke-OmniGalaxyExternalInput.ps1"))
+                .Replace("\r\n", "\n");
+            int sendStart = source.IndexOf(
+                "public static Result Send(",
+                StringComparison.Ordinal);
+            int cursorPosition = source.IndexOf(
+                "if (!SetCursorPos(x, y))",
+                sendStart,
+                StringComparison.Ordinal);
+            int targetWindowLookup = source.IndexOf(
+                "IntPtr atPoint = WindowFromPoint(targetPoint);",
+                cursorPosition,
+                StringComparison.Ordinal);
+
+            Assert.That(sendStart, Is.GreaterThanOrEqualTo(0));
+            Assert.That(cursorPosition, Is.GreaterThan(sendStart));
+            Assert.That(targetWindowLookup, Is.GreaterThan(cursorPosition));
+            StringAssert.Contains(
+                "Scene View shortcuts use the window under the physical cursor",
+                source.Substring(sendStart, targetWindowLookup - sendStart));
+            StringAssert.Contains(
+                "Point targetPoint = new Point { X = x, Y = y };",
+                source.Substring(sendStart, targetWindowLookup - sendStart));
         }
 
         private static OmniExternalInputRequest CreateValidRequest()

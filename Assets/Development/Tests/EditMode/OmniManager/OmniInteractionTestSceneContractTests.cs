@@ -253,6 +253,42 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void FocusGpuVerifier_S02RejectsFragmentedStageColorCoverage()
+        {
+            var mask = Enumerable.Repeat((byte)1, 100).ToArray();
+            var continuous = Enumerable.Repeat(
+                    new Color32(180, 20, 210, 255),
+                    100)
+                .ToArray();
+            var fragmented = continuous.ToArray();
+            for (int index = 0; index < 28; index++)
+            {
+                fragmented[index] = new Color32(40, 40, 40, 255);
+            }
+
+            Assert.That(
+                InteractionStageFocusGpu.HasS02StageColorCoverageForTesting(
+                    continuous,
+                    mask,
+                    out int continuousColorPixels,
+                    out int continuousTargetPixels),
+                Is.True);
+            Assert.That(continuousColorPixels, Is.EqualTo(100));
+            Assert.That(continuousTargetPixels, Is.EqualTo(100));
+
+            Assert.That(
+                InteractionStageFocusGpu.HasS02StageColorCoverageForTesting(
+                    fragmented,
+                    mask,
+                    out int fragmentedColorPixels,
+                    out int fragmentedTargetPixels),
+                Is.False,
+                "旧S02画像と同等の28% fragment欠落を合格にしてはいけません。");
+            Assert.That(fragmentedColorPixels, Is.EqualTo(72));
+            Assert.That(fragmentedTargetPixels, Is.EqualTo(100));
+        }
+
+        [Test]
         public void GizmoGpuVerifier_RequiresPhysicalBidirectionalMoveRotateScaleAndGpuEvidence()
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));

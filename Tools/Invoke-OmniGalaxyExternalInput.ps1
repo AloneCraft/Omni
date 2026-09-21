@@ -35,7 +35,8 @@ namespace OmniGalaxyExternalInput
         CaptureSceneView,
         MouseLeftDrag,
         MouseMiddleDrag,
-        MouseAltRightDragAcrossBoundary
+        MouseAltRightDragAcrossBoundary,
+        MouseDoubleClick
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -183,25 +184,38 @@ namespace OmniGalaxyExternalInput
                 result.Failure = "Unity main window is not foreground.";
                 return result;
             }
+
+            bool pointerInput =
+                kind == InputKind.MouseDown ||
+                kind == InputKind.MouseClick || kind == InputKind.MouseDoubleClick ||
+                kind == InputKind.MouseMove ||
+                kind == InputKind.MouseWheel;
+            Point targetPoint = new Point { X = x, Y = y };
+            Point cursor;
+            // Unity's Scene View shortcuts use the window under the physical cursor as their
+            // Shortcut context even after the requested child HWND has received keyboard focus.
+            // Position every injected gesture over the verified Scene View point before focus and
+            // SendInput; otherwise KeyDown reaches beforeSceneGui but Frame Selected is not invoked.
             if (!SetCursorPos(x, y))
             {
                 result.Failure = "SetCursorPos failed.";
                 return result;
             }
 
-            Point cursor;
             GetCursorPos(out cursor);
-            result.CursorX = cursor.X;
-            result.CursorY = cursor.Y;
             if (Math.Abs(cursor.X - x) > 1 || Math.Abs(cursor.Y - y) > 1)
             {
                 result.Failure = "Cursor was moved by another owner before SendInput.";
                 return result;
             }
+            result.CursorX = cursor.X;
+            result.CursorY = cursor.Y;
 
-            IntPtr atPoint = WindowFromPoint(cursor);
+            IntPtr atPoint = WindowFromPoint(targetPoint);
             result.WindowAtPoint = atPoint.ToInt64();
-            result.PointOwnedByUnity = atPoint == main || IsChild(main, atPoint);
+            result.PointOwnedByUnity =
+                atPoint == main || IsChild(main, atPoint) ||
+                IsOwnedBySameProcess(main, atPoint);
             if (!result.PointOwnedByUnity)
             {
                 result.Failure = "WindowFromPoint is not owned by the requested Unity window.";
@@ -209,28 +223,48 @@ namespace OmniGalaxyExternalInput
             }
 
             result.FocusedWindow = FocusTargetWindow(atPoint).ToInt64();
-            if (result.FocusedWindow != atPoint.ToInt64())
+            if (kind != InputKind.MouseDoubleClick &&
+                result.FocusedWindow != atPoint.ToInt64())
             {
                 result.Failure = "The Unity child window at the input point did not receive OS focus.";
                 return result;
             }
 
             int inputSize = Marshal.SizeOf(typeof(Input));
-            bool pointerInput =
-                kind == InputKind.MouseDown ||
-                kind == InputKind.MouseClick || kind == InputKind.MouseMove ||
-                kind == InputKind.MouseWheel;
             int settleAttempts = 0;
             int releaseAttempts = 0;
             string preparationFailure = null;
-            if (pointerInput && !TryPreparePointerAfterFocus(
+            bool pointerPrepared = true;
+            if (pointerInput && kind == InputKind.MouseDoubleClick)
+            {
+                // A bare RMB-up is useful for recovering a stale Scene View FPS clutch, but the
+                // Hierarchy interprets it as a context-menu gesture. A double click is an isolated
+                // left-button operation, so only settle the cursor here.
+                pointerPrepared = TrySettleCursor(
+                    x,
+                    y,
+                    out cursor,
+                    out settleAttempts);
+                if (!pointerPrepared)
+                {
+                    preparationFailure =
+                        "Cursor did not converge at the hierarchy double-click target; " +
+                        "settleAttempts=" + settleAttempts +
+                        ", cursor=(" + cursor.X + "," + cursor.Y + ").";
+                }
+            }
+            else if (pointerInput)
+            {
+                pointerPrepared = TryPreparePointerAfterFocus(
                     x,
                     y,
                     inputSize,
                     out cursor,
                     out settleAttempts,
                     out releaseAttempts,
-                    out preparationFailure))
+                    out preparationFailure);
+            }
+            if (pointerInput && !pointerPrepared)
             {
                 result.CursorSettleAttempts = settleAttempts;
                 result.CursorReleaseAttempts = releaseAttempts;
@@ -260,13 +294,14 @@ namespace OmniGalaxyExternalInput
             Input input = new Input();
             if (kind == InputKind.MouseDown || kind == InputKind.MouseUp ||
                 kind == InputKind.MouseClick ||
+                kind == InputKind.MouseDoubleClick ||
                 kind == InputKind.MouseMove ||
                 kind == InputKind.MouseWheel)
             {
                 uint flags;
                 int absoluteX = 0;
                 int absoluteY = 0;
-                if (kind == InputKind.MouseClick)
+                if (kind == InputKind.MouseClick || kind == InputKind.MouseDoubleClick)
                 {
                     flags = MouseLeftDown;
                 }
@@ -329,6 +364,24 @@ namespace OmniGalaxyExternalInput
                 uint upCount = SendInput(1u, new[] { input }, inputSize);
                 result.SentInputCount = downCount + upCount;
                 expectedInputCount = 2u;
+            }
+            else if (kind == InputKind.MouseDoubleClick)
+            {
+                uint accepted = 0u;
+                for (int click = 0; click < 2; click++)
+                {
+                    input.Union.Mouse.Flags = MouseLeftDown;
+                    accepted += SendInput(1u, new[] { input }, inputSize);
+                    System.Threading.Thread.Sleep(60);
+                    input.Union.Mouse.Flags = MouseLeftUp;
+                    accepted += SendInput(1u, new[] { input }, inputSize);
+                    if (click == 0)
+                    {
+                        System.Threading.Thread.Sleep(80);
+                    }
+                }
+                result.SentInputCount = accepted;
+                expectedInputCount = 4u;
             }
             else
             {
@@ -1244,6 +1297,20 @@ namespace OmniGalaxyExternalInput
             }
         }
 
+        private static bool IsOwnedBySameProcess(IntPtr expectedWindow, IntPtr candidate)
+        {
+            if (expectedWindow == IntPtr.Zero || candidate == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            uint expectedProcess;
+            uint candidateProcess;
+            GetWindowThreadProcessId(expectedWindow, out expectedProcess);
+            GetWindowThreadProcessId(candidate, out candidateProcess);
+            return expectedProcess != 0u && expectedProcess == candidateProcess;
+        }
+
         private static void ActivateUnityWindow(IntPtr main)
         {
             // SW_RESTOREは最小化だけでなく最大化も解除し、Down/Up間でScene Viewの
@@ -1499,6 +1566,8 @@ function Invoke-ExternalInputRequest {
 
     $expectedInputCount = if ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick) {
         2
+    } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseDoubleClick) {
+        4
     } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag) {
         if ([int]$Request.virtualKey -eq 0) {
             [OmniGalaxyExternalInput.NativeInput]::RightDragExpectedInputCount
@@ -1520,7 +1589,8 @@ function Invoke-ExternalInputRequest {
         succeeded = [bool]($native.SentInputCount -eq $expectedInputCount -and
             $native.PointOwnedByUnity -and
             ($native.ForegroundWindow -eq [long]$Request.mainWindowHandle -or
-             ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick -and
+             (($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick -or
+               $kind -eq [OmniGalaxyExternalInput.InputKind]::MouseDoubleClick) -and
               $native.ForegroundWindow -eq 0)) -and
             [string]::IsNullOrEmpty([string]$native.Failure))
         failure = [string]$native.Failure
