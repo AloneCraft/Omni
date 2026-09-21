@@ -13,6 +13,13 @@
 - Standard と Radial の切替は Scene View ごとの状態であり、別の Scene View、Game View、Player へ波及しない。
 - 比較中に選択対象が変わっても、比較状態は Selection に依存して再構成しない。
 
+## 座標と投影の契約
+
+- Standard は「Radial変形前のLogical姿勢」を、現在のScene View自身を中心に同じ表示曲線で有限化して示す。Radial は選択した `RadialCamera` を中心に変形した後を示す。
+- Shading、Wireframe、対応点の接続線は、同じ `SceneViewRenderContext`、`WarpParameters`、`DrawTransform` から作るcamera-relative packetを使う。表示形式を変えても同じ側の位置と大きさが変わってはならない。
+- `Transform.localToWorldMatrix`、`Camera.transform.position`、`_ObjectToWorld`、`_WarpCamPos` などの巨大な絶対 `float` を比較表示の投影正本にしない。Logicalの差分は仮数・指数のままGPUへ渡し、有限なcamera-relative値にした後だけ投影する。
+- `Camera.nearClipPlane` と `RadialCamera.nearClipPlane` はクリップ境界であり、比較対象のLogical寸法を決める倍率ではない。両者を同じ値にしても、絶対 `float` の精度喪失や誤った座標経路は修復できない。
+
 ## None の表示契約
 
 - Standard=None は変形前の比較対象を描画しない。

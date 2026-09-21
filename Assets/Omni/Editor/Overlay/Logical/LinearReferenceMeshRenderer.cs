@@ -19,10 +19,10 @@ namespace Omni.Logical
     /// <summary>
     /// Standard/Radial 比較表示レンダラー（System A: GPU頂点ワープ専用）。
     /// <para>
-    /// Standard=Shadingはワープ前のLogical姿勢をScene View自身中心のRadial表示へ正規化した位置。
-    /// Standard=Wireframeは従来どおり安全域内のUnity Transformを示します。
+    /// Standardはワープ前のLogical姿勢をScene View自身中心のRadial表示へ正規化した位置、
     /// Radialは選択したRadialCameraを中心にワープした後の位置です。
-    /// Radial=Shadingは実物のURP GPU Litパス、Radial=Wireframe/Connection WireはGPU頂点ワープ、
+    /// Radial=Shadingは実物のURP GPU Litパス、両側のWireframe/Connection Wireは
+    /// 同じLogical camera-relative packetによるGPU頂点ワープ、
     /// Standard=Shadingは元マテリアルのままScene View中心でワープするプロキシを
     /// URPの通常描画へ載せます。巨大・超遠方でも絶対float座標を参照表示の正本にしません。
     /// </para>
@@ -198,10 +198,9 @@ namespace Omni.Logical
 
             /// <summary>
             /// 元の Mesh（Terrain は格子を一度だけ構築してキャッシュした Mesh）そのもの。
-            /// Wireframe 表示と Standard=Shading は、この Mesh と <see cref="LocalToWorld"/> を
-            /// そのまま <c>Graphics.DrawMeshNow</c> / <c>MeshFilter.sharedMesh</c> に渡すだけで、
-            /// CPU側で頂点をワープ・コピーする必要がありません（ワープはGPUの頂点シェーダーが
-            /// 行うか、Standard側はそもそもワープ不要なため）。
+            /// Wireframe はこのMeshをidentity行列で即時描画し、Logical姿勢は有限packetから
+            /// GPUで再構築します。Standard=ShadingのMeshFilterだけは元Transformを表示proxyへ
+            /// 設定しますが、表示位置の正本はMPBへ書くLogical packetです。
             /// </summary>
             public readonly Mesh OriginalMesh;
 
@@ -220,6 +219,55 @@ namespace Omni.Logical
             public bool IsValid =>
                 Owner != null && LocalVertices != null && Triangles != null &&
                 SourceMaterials != null && SourceMaterials.Length > 0;
+        }
+
+        /// <summary>
+        /// 比較用即時描画へ渡す、1カメラ・1対象の有限GPU packetです。
+        /// Shading本体と同じ生成APIを使い、巨大な絶対float座標を含みません。
+        /// </summary>
+        private readonly struct ComparisonDrawPacket
+        {
+            public readonly RadialGlobalRenderSystem.WarpParameters Frame;
+            public readonly Omni.Rendering.Radial.DrawTransform Transform;
+
+            public ComparisonDrawPacket(
+                in RadialGlobalRenderSystem.WarpParameters frame,
+                in Omni.Rendering.Radial.DrawTransform transform)
+            {
+                Frame = frame;
+                Transform = transform;
+            }
+        }
+
+        /// <summary>比較用ShaderのpacketプロパティID一式です。</summary>
+        private readonly struct ComparisonPacketPropertyIds
+        {
+            public readonly int Curve;
+            public readonly int EyeRelative;
+            public readonly int EyeRelativeExponent;
+            public readonly int ViewRow0;
+            public readonly int ViewRow1;
+            public readonly int ViewRow2;
+            public readonly int TransformRelative;
+            public readonly int TransformExponents;
+            public readonly int TransformBasisRow0;
+            public readonly int TransformBasisRow1;
+            public readonly int TransformBasisRow2;
+
+            public ComparisonPacketPropertyIds(string prefix)
+            {
+                Curve = Shader.PropertyToID(prefix + "Curve");
+                EyeRelative = Shader.PropertyToID(prefix + "EyeRelative");
+                EyeRelativeExponent = Shader.PropertyToID(prefix + "EyeRelativeExponent");
+                ViewRow0 = Shader.PropertyToID(prefix + "ViewRow0");
+                ViewRow1 = Shader.PropertyToID(prefix + "ViewRow1");
+                ViewRow2 = Shader.PropertyToID(prefix + "ViewRow2");
+                TransformRelative = Shader.PropertyToID(prefix + "TransformRelative");
+                TransformExponents = Shader.PropertyToID(prefix + "TransformExponents");
+                TransformBasisRow0 = Shader.PropertyToID(prefix + "TransformBasisRow0");
+                TransformBasisRow1 = Shader.PropertyToID(prefix + "TransformBasisRow1");
+                TransformBasisRow2 = Shader.PropertyToID(prefix + "TransformBasisRow2");
+            }
         }
 
         // ── 色 ────────────────────────────────────────────────────────────
@@ -273,15 +321,16 @@ namespace Omni.Logical
         // Terrain の格子は毎 SceneGUI で作り直すと重いので Terrain ごとに使い回します。
         // ハイトマップを編集しても Terrain 側の参照は変わらないため取り直せませんが、
         // これはデバッグ表示なので「地形を編集したらシーンを開き直す」で足ります。
-        // Mesh は Wireframe/Standard=Shading が Graphics.DrawMeshNow / sharedMesh へそのまま
-        // 渡すために必要で、格子構築時（キャッシュミス時のみ）に一度だけ組み立てます。
+        // Mesh はWireframeのidentity即時描画とStandard=Shadingのproxy/sharedMeshに共有し、
+        // Logical姿勢は別途camera-relative packetから与えます。格子構築時（キャッシュミス時のみ）
+        // に一度だけ組み立てます。
         private static readonly Dictionary<Terrain, (global::UnityEngine.Vector3[] Vertices, int[] Triangles, Mesh Mesh)>
             s_TerrainLatticeCache = new();
 
         // 覚えるのは頂点座標と三角形だけです。UV・法線・接線は一切要りません。Shading は
         // 元 Mesh をそのままプロキシの MeshFilter へ差すので Mesh 側の属性を使いますし、
-        // ここの配列は選択中オブジェクトの補助輪郭と接続線（CPU 側のLogicalワープ）にしか
-        // 使われないためです。
+        // ここの配列は選択中オブジェクトの補助輪郭、Wireframeのメッシュ参照、接続線の
+        // StructuredBufferへ使われるためです。
         private static readonly Dictionary<Mesh, (global::UnityEngine.Vector3[] Vertices, int[] Triangles)>
             s_MeshCache = new();
 
@@ -336,24 +385,22 @@ namespace Omni.Logical
         // SetPropertyBlockが値をRenderer側へコピーするため、対象間で1つを使い回せます。
         private static MaterialPropertyBlock s_StandardBlock;
 
-        private static Material s_WireMaterial;
-
-        // Radial側Wireframe用。RadialWarp.hlslと同じワープをGPU頂点シェーダーで行うため、
-        // CPUでの頂点ワープ・プロキシメッシュ構築が不要になります（GetRadialWireMaterial参照）。
-        private static Material s_RadialWireMaterial;
+        // Standard/Radial両側のWireframe用。Shadingと同じLogical camera-relative packetを
+        // GPU頂点シェーダーへ渡すため、巨大な絶対float座標を経由しません。
+        private static Material s_ComparisonWireMaterial;
         private static readonly int ColorId = Shader.PropertyToID("_Color");
-        private static readonly int WarpCamPosId = Shader.PropertyToID("_WarpCamPos");
-        private static readonly int WarpSId = Shader.PropertyToID("_WarpS");
-        private static readonly int WarpModeId = Shader.PropertyToID("_WarpMode");
-        private static readonly int WarpLinearRId = Shader.PropertyToID("_WarpLinearR");
-        private static readonly int WarpLog2ViewScaleId = Shader.PropertyToID("_WarpLog2ViewScale");
+        private static readonly ComparisonPacketPropertyIds s_ComparisonPacketIds =
+            new("_Comparison");
 
         // Connection Wire用。RadialWireDebug.shaderと独立したシェーダー
         // （RadialConnectionWireDebug.shader）を使うため、マテリアルとバッファ束縛用の
         // プロパティIDを別に持ちます（GetConnectionWireMaterial/DrawConnectionWiresGpu参照）。
         private static Material s_ConnectionWireMaterial;
         private static readonly int PositionsId = Shader.PropertyToID("_Positions");
-        private static readonly int ObjectToWorldId = Shader.PropertyToID("_ObjectToWorld");
+        private static readonly ComparisonPacketPropertyIds s_StandardPacketIds =
+            new("_Standard");
+        private static readonly ComparisonPacketPropertyIds s_RadialPacketIds =
+            new("_Radial");
 
         private static double s_LastRepaintTime;
 
@@ -4702,7 +4749,8 @@ namespace Omni.Logical
             }
 
             DrawComparisonBuffers(
-                target, state, isSelected, needsVertexData, warpCenter, curve, connectorColor,
+                target, warpCamera, sceneView, state, isSelected, needsVertexData,
+                connectorColor,
                 ref linesDrawn);
 
             drawnVertices += localVertices.Length;
@@ -4928,26 +4976,26 @@ namespace Omni.Logical
 
         private static void DrawComparisonBuffers(
             in ComparisonTarget target,
+            Camera warpCamera,
+            SceneView sceneView,
             OmniViewState state,
             bool isSelected,
             bool hasVertexData,
-            global::UnityEngine.Vector3 warpCenter,
-            in RadialSettings curve,
             Color connectorColor,
             ref int linesDrawn)
         {
             DrawSide(
                 target, MeshSide.Standard, state.StandardDisplayMode,
-                StandardColor, isSelected, hasVertexData, warpCenter, curve);
+                StandardColor, isSelected, hasVertexData, warpCamera, sceneView);
             DrawSide(
                 target, MeshSide.Radial, state.RadialDisplayMode,
-                RadialColor, isSelected, hasVertexData, warpCenter, curve);
+                RadialColor, isSelected, hasVertexData, warpCamera, sceneView);
 
             // MaxLinesは接続線だけのソフトな上限です。超えたオブジェクトは接続線の描画だけを
             // 諦め、Wireframe/Shadingは通常どおり描き続けます。
             if (state.ConnectionWireEnabled && linesDrawn < MaxLines)
             {
-                DrawConnectionWiresGpu(target, warpCenter, curve, connectorColor);
+                DrawConnectionWiresGpu(target, warpCamera, sceneView, connectorColor);
                 linesDrawn += target.OriginalMesh != null ? target.OriginalMesh.vertexCount : 0;
             }
         }
@@ -4959,8 +5007,8 @@ namespace Omni.Logical
             Color wireColor,
             bool isSelected,
             bool hasVertexData,
-            global::UnityEngine.Vector3 warpCenter,
-            in RadialSettings curve)
+            Camera warpCamera,
+            SceneView sceneView)
         {
             if (mode == OmniMeshDisplayMode.None)
             {
@@ -4972,9 +5020,9 @@ namespace Omni.Logical
             switch (mode)
             {
                 case OmniMeshDisplayMode.Wireframe:
-                    // 元のメッシュ・元のTransformをそのまま Graphics.DrawMeshNow へ渡し、
-                    // GL.wireframe で線描画します。Radial側はGPU頂点シェーダーが同じワープを
-                    // 行うため、CPU側の頂点処理は一切発生しません（DrawWireframeGpu参照）。
+                    // 元Meshをidentity行列でGraphics.DrawMeshNowへ渡し、Logical姿勢は
+                    // Standard/Radial共通のcamera-relative packetをGPU頂点シェーダーで復元します。
+                    // CPU側の頂点ワープは発生しません（DrawWireframeGpu参照）。
                     Color wireDrawColor = wireColor;
                     if (isSelected)
                     {
@@ -4984,7 +5032,7 @@ namespace Omni.Logical
                         s_SelectedHighlightDrawn = true;
                     }
 
-                    DrawWireframeGpu(target, side, wireDrawColor, warpCenter, curve);
+                    DrawWireframeGpu(target, side, wireDrawColor, warpCamera, sceneView);
                     break;
 
                 case OmniMeshDisplayMode.Shading:
@@ -5210,8 +5258,7 @@ namespace Omni.Logical
         // ── Wireframe 描画 ────────────────────────────────────────────────
 
         /// <summary>
-        /// Wireframe 表示を、<b>元のメッシュ・元の Transform をそのまま</b>
-        /// <see cref="Graphics.DrawMeshNow(Mesh, Matrix4x4)"/> ＋ <c>GL.wireframe</c> で描きます。
+        /// Wireframe表示を元Mesh＋有限Logical packet＋<c>GL.wireframe</c>で描きます。
         /// </summary>
         /// <remarks>
         /// <para>
@@ -5221,19 +5268,18 @@ namespace Omni.Logical
         /// 桁違いに重く、フレームレート低下の直接の原因でした。
         /// </para>
         /// <para>
-        /// Radial 側は <see cref="GetRadialWireMaterial"/> が返す専用シェーダーの頂点シェーダーで
-        /// 同じワープ（<c>RadialWarp.hlsl</c>）を GPU 側に肩代わりさせます。CPU 側はワープ
-        /// パラメータ6個を <c>Material.SetVector</c>/<c>SetFloat</c> するだけで、頂点ループは
-        /// 一切発生しません。Standard 側はそもそもワープ不要なので、既存の単色マテリアルを
-        /// そのまま使います。
+        /// Standard/Radial両側とも <see cref="GetComparisonWireMaterial"/> の頂点シェーダーで
+        /// Shadingと同じcamera-relative写像を行います。CPU側の頂点ループはありません。
+        /// 元Transformを <c>DrawMeshNow</c> へ直接渡さないため、TerminalSceneのような巨大な
+        /// Logical座標でもfloat安全域を越えて膨張しません。
         /// </para>
         /// </remarks>
         private static void DrawWireframeGpu(
             in ComparisonTarget target,
             MeshSide side,
             Color color,
-            global::UnityEngine.Vector3 warpCenter,
-            in RadialSettings curve)
+            Camera warpCamera,
+            SceneView sceneView)
         {
             Mesh mesh = target.OriginalMesh;
             if (mesh == null || mesh.vertexCount == 0)
@@ -5241,28 +5287,30 @@ namespace Omni.Logical
                 return;
             }
 
-            Material material = side == MeshSide.Radial ? GetRadialWireMaterial() : GetWireMaterial();
+            if (!TryCreateComparisonDrawPacket(
+                    target, side, warpCamera, sceneView, out ComparisonDrawPacket packet))
+            {
+                return;
+            }
+
+            Material material = GetComparisonWireMaterial();
             if (material == null)
             {
                 return;
             }
 
             material.SetColor(ColorId, color);
-            if (side == MeshSide.Radial)
-            {
-                material.SetVector(WarpCamPosId, warpCenter);
-                material.SetFloat(WarpSId, curve.RadialScale);
-                material.SetFloat(WarpModeId, (float)(int)curve.Mode);
-                material.SetFloat(WarpLinearRId, curve.LinearRadius);
-                material.SetFloat(WarpLog2ViewScaleId, curve.Log2ViewScale);
-            }
+            WriteComparisonDrawPacket(
+                material, in s_ComparisonPacketIds, in packet);
 
             bool previousWireframe = GL.wireframe;
             GL.wireframe = true;
             try
             {
                 material.SetPass(0);
-                Graphics.DrawMeshNow(mesh, target.LocalToWorld);
+                // Object TRSはpacket内のLogical basis/relativeで再構築するため、Unityの
+                // 絶対float localToWorldを二重適用しない。
+                Graphics.DrawMeshNow(mesh, Matrix4x4.identity);
             }
             finally
             {
@@ -5271,65 +5319,139 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// Wireframe 表示専用の、使い回し可能な単色・非リットマテリアルを返します（Standard側）。
+        /// Standard/Radial Wireframe共通のLogical camera-relativeマテリアルを返します。
         /// </summary>
         /// <remarks>
-        /// <c>GL.wireframe</c> はラスタライザの塗りつぶしモードを切り替えるだけなので、
-        /// シェーダー自体に特別な対応は不要です。裏面もすべて見えたほうが比較用途として
-        /// 有用なため <c>Cull Off</c> にします。
+        /// 両側で同じShaderを使い、違いはpacketのwarp中心だけにします。Standardだけ
+        /// Hidden/Internal-Coloredへ戻すと、巨大なLogical座標がUnityの絶対float行列へ落ち、
+        /// Shadingと異なるサイズへ膨張します。
         /// </remarks>
-        private static Material GetWireMaterial()
+        private static Material GetComparisonWireMaterial()
         {
-            if (s_WireMaterial != null)
+            if (s_ComparisonWireMaterial != null)
             {
-                return s_WireMaterial;
-            }
-
-            Shader shader = Shader.Find("Hidden/Internal-Colored");
-            if (shader == null)
-            {
-                return null;
-            }
-
-            s_WireMaterial = new Material(shader)
-            {
-                hideFlags = HideFlags.HideAndDontSave
-            };
-            s_WireMaterial.SetInt("_Cull", (int)CullMode.Off);
-            s_WireMaterial.SetInt("_ZWrite", 1);
-            return s_WireMaterial;
-        }
-
-        /// <summary>
-        /// Radial側Wireframe用の、GPU側でワープするマテリアルを返します。
-        /// </summary>
-        /// <remarks>
-        /// シェーダー本体は <c>Assets/Omni/Editor/Sharders/RadialWireDebug.shader</c>。
-        /// <c>RadialGlobalRenderSystem</c> が配布する <c>_RadialGlobal_*</c> グローバルとは
-        /// 独立したuniform名（<c>_Warp*</c>）を使うため、既存のRadial描画パイプラインと
-        /// 混線しません。
-        /// </remarks>
-        private static Material GetRadialWireMaterial()
-        {
-            if (s_RadialWireMaterial != null)
-            {
-                return s_RadialWireMaterial;
+                return s_ComparisonWireMaterial;
             }
 
             Shader shader = Shader.Find("Hidden/Omni/RadialWireDebug");
             if (shader == null)
             {
                 Debug.LogWarning(OmniL10n.Tr(
-                    "[Omni] Shader Hidden/Omni/RadialWireDebug was not found. The Radial-side " +
+                    "[Omni] Shader Hidden/Omni/RadialWireDebug was not found. The comparison " +
                     "Wireframe display will be skipped."));
                 return null;
             }
 
-            s_RadialWireMaterial = new Material(shader)
+            s_ComparisonWireMaterial = new Material(shader)
             {
                 hideFlags = HideFlags.HideAndDontSave
             };
-            return s_RadialWireMaterial;
+            return s_ComparisonWireMaterial;
+        }
+
+        /// <summary>
+        /// Shadingと同じLogical poseから、比較用即時描画packetを構築します。
+        /// </summary>
+        private static bool TryCreateComparisonDrawPacket(
+            in ComparisonTarget target,
+            MeshSide side,
+            Camera warpCamera,
+            SceneView sceneView,
+            out ComparisonDrawPacket packet)
+        {
+            packet = default;
+            if (target.Owner == null || warpCamera == null || sceneView == null ||
+                sceneView.camera == null ||
+                !warpCamera.TryGetComponent(out RadialCamera driver) || !driver.enabled)
+            {
+                return false;
+            }
+
+            Omni.Logical.SceneViewRenderContext renderedContext =
+                SceneViewViewportController.GetLastRenderedContext(sceneView.camera);
+            if (!renderedContext.IsActive)
+            {
+                return false;
+            }
+
+            Omni.Logical.SceneViewRenderContext packetContext;
+            RadialWarpSource source;
+            if (side == MeshSide.Standard)
+            {
+                if (!renderedContext.TryGetCameraPosition(
+                        sceneView.camera.transform,
+                        out Omni.Logical.Position3 logicalEye))
+                {
+                    return false;
+                }
+
+                packetContext = new Omni.Logical.SceneViewRenderContext(
+                    logicalEye,
+                    sceneView.camera.transform.position,
+                    false,
+                    logicalEye);
+                source = RadialWarpSource.SelfCentered(
+                    driver,
+                    applyShellCulling: false);
+            }
+            else
+            {
+                packetContext = renderedContext;
+                source = RadialWarpSource.Observer(
+                    driver,
+                    includeUnwarpedCullingVolume: true);
+            }
+
+            if (!RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
+                    sceneView.camera,
+                    in source,
+                    in packetContext,
+                    identity: false,
+                    out RadialGlobalRenderSystem.WarpParameters frame) ||
+                !RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
+                    sceneView.camera,
+                    in source,
+                    in packetContext,
+                    target.Owner.transform,
+                    out Omni.Rendering.Radial.DrawTransform drawTransform))
+            {
+                return false;
+            }
+
+            packet = new ComparisonDrawPacket(in frame, in drawTransform);
+            return true;
+        }
+
+        /// <summary>有限packetを比較用Shaderの独立uniformへ書きます。</summary>
+        private static void WriteComparisonDrawPacket(
+            Material material,
+            in ComparisonPacketPropertyIds ids,
+            in ComparisonDrawPacket packet)
+        {
+            RadialGlobalRenderSystem.WarpParameters frame = packet.Frame;
+            Omni.Rendering.Radial.DrawTransform transform = packet.Transform;
+            global::UnityEngine.Vector3 relative = transform.RelativePositionMantissa;
+
+            material.SetVector(ids.Curve, new Vector4(
+                frame.RadialScale,
+                frame.Mode,
+                frame.LinearRadius,
+                frame.Log2ViewScale));
+            material.SetVector(ids.EyeRelative, frame.EyeRelative);
+            material.SetFloat(ids.EyeRelativeExponent, frame.EyeRelativeExponent);
+            material.SetVector(ids.ViewRow0, frame.ViewRow0);
+            material.SetVector(ids.ViewRow1, frame.ViewRow1);
+            material.SetVector(ids.ViewRow2, frame.ViewRow2);
+            material.SetVector(ids.TransformRelative, new Vector4(
+                relative.x, relative.y, relative.z, 0.0f));
+            material.SetVector(ids.TransformExponents, new Vector4(
+                transform.RelativePositionExponent,
+                transform.BasisExponent,
+                0.0f,
+                0.0f));
+            material.SetVector(ids.TransformBasisRow0, transform.BasisRow0);
+            material.SetVector(ids.TransformBasisRow1, transform.BasisRow1);
+            material.SetVector(ids.TransformBasisRow2, transform.BasisRow2);
         }
 
         // ── 接続線 ────────────────────────────────────────────────────────
@@ -5339,8 +5461,8 @@ namespace Omni.Logical
         /// </summary>
         /// <remarks>
         /// シェーダー本体は <c>Assets/Omni/Editor/Sharders/RadialConnectionWireDebug.shader</c>。
-        /// <see cref="GetRadialWireMaterial"/> と同じパターンで、独立したuniform名（<c>_Warp*</c>）を
-        /// 使うため既存のRadial描画パイプラインと混線しません。
+        /// <see cref="GetComparisonWireMaterial"/> と同じ有限packetをStandard/Radialの2組へ
+        /// 書くため、既存のRadial描画パイプラインとは混線しません。
         /// </remarks>
         private static Material GetConnectionWireMaterial()
         {
@@ -5404,12 +5526,22 @@ namespace Omni.Logical
         /// </summary>
         private static void DrawConnectionWiresGpu(
             in ComparisonTarget target,
-            global::UnityEngine.Vector3 warpCenter,
-            in RadialSettings curve,
+            Camera warpCamera,
+            SceneView sceneView,
             Color connectorColor)
         {
             Mesh mesh = target.OriginalMesh;
             if (mesh == null || mesh.vertexCount == 0)
+            {
+                return;
+            }
+
+            if (!TryCreateComparisonDrawPacket(
+                    target, MeshSide.Standard, warpCamera, sceneView,
+                    out ComparisonDrawPacket standardPacket) ||
+                !TryCreateComparisonDrawPacket(
+                    target, MeshSide.Radial, warpCamera, sceneView,
+                    out ComparisonDrawPacket radialPacket))
             {
                 return;
             }
@@ -5427,13 +5559,11 @@ namespace Omni.Logical
             }
 
             material.SetBuffer(PositionsId, positions);
-            material.SetMatrix(ObjectToWorldId, target.LocalToWorld);
             material.SetColor(ColorId, connectorColor);
-            material.SetVector(WarpCamPosId, warpCenter);
-            material.SetFloat(WarpSId, curve.RadialScale);
-            material.SetFloat(WarpModeId, (float)(int)curve.Mode);
-            material.SetFloat(WarpLinearRId, curve.LinearRadius);
-            material.SetFloat(WarpLog2ViewScaleId, curve.Log2ViewScale);
+            WriteComparisonDrawPacket(
+                material, in s_StandardPacketIds, in standardPacket);
+            WriteComparisonDrawPacket(
+                material, in s_RadialPacketIds, in radialPacket);
 
             material.SetPass(0);
             // 頂点バッファは複製しない。頂点数を2倍にするだけで、シェーダー側が偶奇で

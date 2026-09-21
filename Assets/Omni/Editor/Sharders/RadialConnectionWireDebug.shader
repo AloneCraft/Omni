@@ -1,41 +1,11 @@
-// Standard/Radial 比較表示（LogicalLinearReferenceMeshRenderer）専用の、Connection Wire
-// （対応する Standard/Radial の頂点同士を結ぶ線）をGPU側で計算するためのデバッグシェーダーです。
-//
-// ── なぜ必要か ──────────────────────────────────────────────────────
-// 以前は接続線の両端をCPUで頂点ごとに倍精度の RadialWarp 相当（RadialSettings.
-// TryMap）を計算し、Handles.DrawAAPolyLine で1本ずつ描いていました。これは対象数×頂点数に
-// 比例したCPUコストで、意図的に「選択中オブジェクトだけ」に限定する原因になっていました。
-// 利用者はこの制約に気づかず「選択していないと接続線が出ない」を不具合と誤解しました。
-//
-// このシェーダーは、RadialWireDebug.shader のRadial側Wireframeと同じ発想で、ワープ計算を
-// 頂点シェーダーにGPU側で肩代わりさせます。頂点バッファを複製した2倍のバッファにはせず、
-// SV_VertexID の偶奇だけで「元の位置のまま（Standard端点）」か「RadialWarp適用（Radial端点）」
-// かを切り替えます。
-//
-// ── なぜ Attributes を使わず SV_VertexID だけを入力に取るか ─────────
-// Graphics.DrawProceduralNow は頂点バッファ・インデックスバッファを一切バインドしません。
-// 代わりに StructuredBuffer<float3> _Positions を自前で束縛し、SV_VertexID で
-// srcIndex = vertexID >> 1 として手動インデックスします。
-//
-// ── なぜ _ObjectToWorld を自前uniformで渡すか ────────────────────────
-// Graphics.DrawProceduralNow はオブジェクト行列を暗黙に設定しないため、
-// TransformObjectToWorld（unity_ObjectToWorld に依存するCore.hlslのマクロ）は使えません。
-// 呼び出し側が material.SetMatrix で都度渡し、頂点シェーダー内で手動 mul します。
-//
-// ── なぜ "RenderPipeline"="UniversalPipeline" タグを付けないか ─────────
-// RadialWireDebug.shader と同じ理由です。Graphics.DrawProceduralNow + material.SetPass(0)
-// はレガシーのimmediate-mode描画経路で、Core.hlsl のインクルードや TransformWorldToHClip
-// 等の関数自体はタグに依存しないため、この形でも問題なく動作します。
+// Standard/Radial比較表示の対応頂点を結ぶ、GPU接続線専用シェーダーです。
+// 両端をそれぞれのLogical camera-relative packetから計算し、巨大な絶対world floatを
+// 経由しません。
 Shader "Hidden/Omni/RadialConnectionWireDebug"
 {
     Properties
     {
         _Color("Color", Color) = (1, 1, 1, 1)
-        _WarpCamPos("Warp Camera Position", Vector) = (0, 0, 0, 0)
-        _WarpS("Warp Radial Scale (S)", Float) = 1
-        _WarpMode("Warp Mode", Float) = 2
-        _WarpLinearR("Warp Linear Radius (R)", Float) = 10
-        _WarpLog2ViewScale("Warp Log2 View Scale (log2 M)", Float) = 0
     }
 
     SubShader
@@ -46,9 +16,6 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
             "Queue" = "Transparent"
         }
 
-        // 接続線は既存のCPU版（Handles.DrawAAPolyLine、シーン深度に隠される半透明線）と
-        // 見え方を揃えるため、深度は読むが書かない半透明として描きます。ZWrite On にすると
-        // 同一フレーム内で後から描く別オブジェクトの接続線・Wireframeを誤って隠してしまいます。
         Cull Off
         ZWrite Off
         ZTest LEqual
@@ -57,8 +24,6 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
         Pass
         {
             HLSLPROGRAM
-            // StructuredBuffer を頂点シェーダー段で読むため、モバイル既定より高いターゲットを
-            // 明示します（このシェーダーは Scene View エディタ専用で、プレイヤーには含まれません）。
             #pragma target 4.5
             #pragma vertex ConnectionWireVertex
             #pragma fragment ConnectionWireFragment
@@ -68,18 +33,32 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
-                float4 _WarpCamPos;
-                float _WarpS;
-                float _WarpMode;
-                float _WarpLinearR;
-                float _WarpLog2ViewScale;
-                float4x4 _ObjectToWorld;
+
+                float4 _StandardCurve;
+                float4 _StandardEyeRelative;
+                float _StandardEyeRelativeExponent;
+                float4 _StandardViewRow0;
+                float4 _StandardViewRow1;
+                float4 _StandardViewRow2;
+                float4 _StandardTransformRelative;
+                float4 _StandardTransformExponents;
+                float4 _StandardTransformBasisRow0;
+                float4 _StandardTransformBasisRow1;
+                float4 _StandardTransformBasisRow2;
+
+                float4 _RadialCurve;
+                float4 _RadialEyeRelative;
+                float _RadialEyeRelativeExponent;
+                float4 _RadialViewRow0;
+                float4 _RadialViewRow1;
+                float4 _RadialViewRow2;
+                float4 _RadialTransformRelative;
+                float4 _RadialTransformExponents;
+                float4 _RadialTransformBasisRow0;
+                float4 _RadialTransformBasisRow1;
+                float4 _RadialTransformBasisRow2;
             CBUFFER_END
 
-            // 1メッシュにつき1エントリのオブジェクト空間頂点座標です（複製しません）。
-            // C#側でメッシュ単位にキャッシュ・使い回すため、同じメッシュを使う複数インスタンス
-            // 間でこのバッファ自体は共有されます（_ObjectToWorld/_Warp* だけが描画のたびに
-            // 差し替わります）。
             StructuredBuffer<float3> _Positions;
 
             struct Varyings
@@ -87,34 +66,124 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
                 float4 positionCS : SV_POSITION;
             };
 
+            float3 ComparisonMappedRelative(
+                float3 positionOS,
+                float4 curve,
+                float4 eyeRelative,
+                float eyeRelativeExponent,
+                float4 transformRelative,
+                float4 transformExponents,
+                float4 basisRow0,
+                float4 basisRow1,
+                float4 basisRow2)
+            {
+                float3 localMantissa = float3(
+                    dot(basisRow0.xyz, positionOS),
+                    dot(basisRow1.xyz, positionOS),
+                    dot(basisRow2.xyz, positionOS));
+
+                float3 objectMantissa;
+                float objectExponent;
+                RadialAddExponentVectors(
+                    transformRelative.xyz,
+                    transformExponents.x,
+                    localMantissa,
+                    transformExponents.y,
+                    objectMantissa,
+                    objectExponent);
+
+                if (eyeRelative.w > 0.5f)
+                {
+                    float3 correctedMantissa;
+                    float correctedExponent;
+                    RadialAddExponentVectors(
+                        objectMantissa,
+                        objectExponent,
+                        -eyeRelative.xyz,
+                        eyeRelativeExponent,
+                        correctedMantissa,
+                        correctedExponent);
+                    return RadialSampleRelativeExponent(
+                        correctedMantissa,
+                        correctedExponent,
+                        curve.x,
+                        curve.y,
+                        curve.z,
+                        curve.w).mappedRelative;
+                }
+
+                RadialMapSample objectSample = RadialSampleRelativeExponent(
+                    objectMantissa,
+                    objectExponent,
+                    curve.x,
+                    curve.y,
+                    curve.z,
+                    curve.w);
+                RadialMapSample eyeSample = RadialSampleRelativeExponent(
+                    eyeRelative.xyz,
+                    eyeRelativeExponent,
+                    curve.x,
+                    curve.y,
+                    curve.z,
+                    curve.w);
+                return objectSample.mappedRelative - eyeSample.mappedRelative;
+            }
+
+            float4 ComparisonToClip(
+                float3 cameraRelative,
+                float4 viewRow0,
+                float4 viewRow1,
+                float4 viewRow2)
+            {
+                float3 positionVS = float3(
+                    dot(viewRow0.xyz, cameraRelative),
+                    dot(viewRow1.xyz, cameraRelative),
+                    dot(viewRow2.xyz, cameraRelative));
+                return mul(UNITY_MATRIX_P, float4(positionVS, 1.0f));
+            }
+
             Varyings ConnectionWireVertex(uint vertexID : SV_VertexID)
             {
                 Varyings output;
-
-                // 偶数=Standard端点（元の位置のまま）、奇数=Radial端点（RadialWarp適用）。
-                // MeshTopology.Lines は2頂点で1本の線を作るため、この2頂点が
-                // 「同じ元頂点のStandard位置とRadial位置を結ぶ1本の接続線」になります。
                 uint srcIndex = vertexID >> 1;
                 bool isRadial = (vertexID & 1u) != 0u;
-
                 float3 positionOS = _Positions[srcIndex];
-                float3 positionWS = mul(_ObjectToWorld, float4(positionOS, 1.0)).xyz;
 
                 if (isRadial)
                 {
-                    // immediate-mode の既存float入力は exponent=0 の相対mantissaとして使います。
-                    // Radial端点だけは、写像後の相対値を絶対worldへ戻さず、既存VPを
-                    // 中心点と相対ベクトルへ分解してクリップ空間へ送ります。
-                    float3 relative = positionWS - _WarpCamPos.xyz;
-                    float3 mappedRelative = RadialMapRelativeExponent(
-                        relative, 0.0f, _WarpS, _WarpMode, _WarpLinearR, _WarpLog2ViewScale);
-                    output.positionCS =
-                        mul(UNITY_MATRIX_VP, float4(_WarpCamPos.xyz, 1.0f)) +
-                        mul(UNITY_MATRIX_VP, float4(mappedRelative, 0.0f));
+                    float3 radial = ComparisonMappedRelative(
+                        positionOS,
+                        _RadialCurve,
+                        _RadialEyeRelative,
+                        _RadialEyeRelativeExponent,
+                        _RadialTransformRelative,
+                        _RadialTransformExponents,
+                        _RadialTransformBasisRow0,
+                        _RadialTransformBasisRow1,
+                        _RadialTransformBasisRow2);
+                    output.positionCS = ComparisonToClip(
+                        radial,
+                        _RadialViewRow0,
+                        _RadialViewRow1,
+                        _RadialViewRow2);
                 }
                 else
                 {
-                    output.positionCS = TransformWorldToHClip(positionWS);
+                    float3 standard = ComparisonMappedRelative(
+                        positionOS,
+                        _StandardCurve,
+                        _StandardEyeRelative,
+                        _StandardEyeRelativeExponent,
+                        _StandardTransformRelative,
+                        _StandardTransformExponents,
+                        _StandardTransformBasisRow0,
+                        _StandardTransformBasisRow1,
+                        _StandardTransformBasisRow2);
+                    output.positionCS = ComparisonToClip(
+                        standard,
+                        _StandardViewRow0,
+                        _StandardViewRow1,
+                        _StandardViewRow2);
                 }
                 return output;
             }

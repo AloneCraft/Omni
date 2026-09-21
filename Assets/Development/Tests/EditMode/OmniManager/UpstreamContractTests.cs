@@ -172,13 +172,35 @@ namespace Omni.Editor.Manager.Tests
         {
             string text = ReadProjectFile(
                 "Assets/Omni/Editor/Overlay/Logical/LinearReferenceMeshRenderer.cs");
+            string wireShader = ReadProjectFile(
+                "Assets/Omni/Editor/Sharders/RadialWireDebug.shader");
+            string connectionShader = ReadProjectFile(
+                "Assets/Omni/Editor/Sharders/RadialConnectionWireDebug.shader");
 
             StringAssert.Contains("DrawWireframeGpu", text,
                 "WireframeがGPU描画経路から外れています。");
-            StringAssert.Contains("Graphics.DrawMeshNow(mesh, target.LocalToWorld", text,
-                "比較メッシュがGraphics.DrawMeshNowで描画されていません。");
+            StringAssert.Contains("Graphics.DrawMeshNow(mesh, Matrix4x4.identity)", text,
+                "比較メッシュがLogical packet用のidentity行列で描画されていません。");
             StringAssert.Contains("GL.wireframe = true", text,
                 "WireframeがGPUラスタライザ経路を使っていません。");
+            StringAssert.Contains("TryCreateComparisonDrawPacket", text,
+                "Wireframe/接続線がShadingと同じcamera-relative packetを構築していません。");
+            StringAssert.Contains("WriteComparisonDrawPacket", text,
+                "比較用Logical packetがShaderへ書かれていません。");
+            StringAssert.DoesNotContain("Graphics.DrawMeshNow(mesh, target.LocalToWorld", text,
+                "巨大な絶対float localToWorldをWireframeへ直接渡してはいけません。");
+            StringAssert.DoesNotContain("_WarpCamPos", wireShader,
+                "Wireframe Shaderへ絶対floatのwarp camera位置を戻してはいけません。");
+            StringAssert.DoesNotContain("_ObjectToWorld", connectionShader,
+                "接続線Shaderへ絶対float object-to-world行列を戻してはいけません。");
+            StringAssert.Contains("_ComparisonTransformRelative", wireShader,
+                "Wireframe ShaderがLogical相対位置packetを受け取っていません。");
+            StringAssert.Contains("RadialAddExponentVectors", wireShader,
+                "Wireframe Shaderが仮数・指数のまま対象位置を合成していません。");
+            StringAssert.Contains("_StandardTransformRelative", connectionShader,
+                "接続線のStandard端点がLogical相対packetを使っていません。");
+            StringAssert.Contains("_RadialTransformRelative", connectionShader,
+                "接続線のRadial端点がLogical相対packetを使っていません。");
             StringAssert.Contains("EnsureStandardProxy(target, warpCamera, sceneView);", text,
                 "Standard ShadingがURPの通常描画経路（プロキシ）から外れています。");
             StringAssert.DoesNotContain("GetOrCreateRadialPreviewMaterial", text,

@@ -1,40 +1,11 @@
-// Standard/Radial 比較表示（LogicalLinearReferenceMeshRenderer）専用の、Radial側Wireframeを
-// GPU側でワープするためのデバッグシェーダーです。
-//
-// ── なぜ必要か ──────────────────────────────────────────────────────
-// 以前はRadial側のWireframeを、CPUで頂点ごとに倍精度の RadialWarp 相当（RadialSettings.
-// TryMap）を計算し、その結果でプロキシメッシュを作って描いていました。これは対象数が数千規模の
-// シーンで、通常のGPUワープ描画（オブジェクトごとに軽量な MaterialPropertyBlock 書き込みだけで
-// 済む）と比べて桁違いに重く、Scene View操作中のフレームレート低下の直接の原因でした。
-//
-// このシェーダーは、元のメッシュ・元のTransformをそのまま Graphics.DrawMeshNow に渡し、
-// ワープ自体を頂点シェーダーでGPU側に肩代わりさせます。CPU側は6個のパラメータを
-// Material.SetVector/SetFloat するだけで、頂点ループは一切発生しません。
-//
-// ── なぜ "RenderPipeline"="UniversalPipeline" タグを付けないか ─────────
-// Graphics.DrawMeshNow + material.SetPass(0) はレガシーのimmediate-mode描画経路です。
-// このプロジェクトでも、Unity本体のコアRPパッケージ（UnlitGizmo.shader等）でも、この呼び出し方で
-// 使われるシェーダーは例外なくRenderPipelineタグの無いレガシー形式です。URPタグ付きシェーダーを
-// SetPass経由で呼んだ前例がこのプロジェクトに無いため、安全側に倣ってタグを付けていません。
-// Core.hlsl のインクルードや TransformObjectToWorld 等の関数自体はタグに依存しないため、
-// この形でも問題なく動作します。
-//
-// ── なぜ _RadialGlobal_* グローバルを使わないか ─────────────────────
-// RadialGlobalRenderSystem が配布する _RadialGlobal_* は Shader.SetGlobalXxx 経由でのみ実際の
-// GPU値に反映される設計で、Material.SetFloat 等の per-instance 上書きは効きません
-// （RadialInject.hlsl のコメント参照）。このシェーダーは1オブジェクトずつ即座に描画する
-// immediate-mode専用で、per-material の値をそのフレームその場で設定したいため、
-// 独立したuniform名（_Warp*）をCBUFFER内に持たせています。
+// Standard/Radial比較表示のWireframe専用シェーダーです。
+// Shading本体と同じLogical camera-relative packetを使い、巨大な絶対world floatや
+// unity_ObjectToWorldを表示座標の正本にしません。
 Shader "Hidden/Omni/RadialWireDebug"
 {
     Properties
     {
         _Color("Color", Color) = (1, 1, 1, 1)
-        _WarpCamPos("Warp Camera Position", Vector) = (0, 0, 0, 0)
-        _WarpS("Warp Radial Scale (S)", Float) = 1
-        _WarpMode("Warp Mode", Float) = 2
-        _WarpLinearR("Warp Linear Radius (R)", Float) = 10
-        _WarpLog2ViewScale("Warp Log2 View Scale (log2 M)", Float) = 0
     }
 
     SubShader
@@ -59,11 +30,17 @@ Shader "Hidden/Omni/RadialWireDebug"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
-                float4 _WarpCamPos;
-                float _WarpS;
-                float _WarpMode;
-                float _WarpLinearR;
-                float _WarpLog2ViewScale;
+                float4 _ComparisonCurve;
+                float4 _ComparisonEyeRelative;
+                float _ComparisonEyeRelativeExponent;
+                float4 _ComparisonViewRow0;
+                float4 _ComparisonViewRow1;
+                float4 _ComparisonViewRow2;
+                float4 _ComparisonTransformRelative;
+                float4 _ComparisonTransformExponents;
+                float4 _ComparisonTransformBasisRow0;
+                float4 _ComparisonTransformBasisRow1;
+                float4 _ComparisonTransformBasisRow2;
             CBUFFER_END
 
             struct Attributes
@@ -76,19 +53,71 @@ Shader "Hidden/Omni/RadialWireDebug"
                 float4 positionCS : SV_POSITION;
             };
 
+            float3 ComparisonMappedRelative(float3 positionOS)
+            {
+                float3 localMantissa = float3(
+                    dot(_ComparisonTransformBasisRow0.xyz, positionOS),
+                    dot(_ComparisonTransformBasisRow1.xyz, positionOS),
+                    dot(_ComparisonTransformBasisRow2.xyz, positionOS));
+
+                float3 objectMantissa;
+                float objectExponent;
+                RadialAddExponentVectors(
+                    _ComparisonTransformRelative.xyz,
+                    _ComparisonTransformExponents.x,
+                    localMantissa,
+                    _ComparisonTransformExponents.y,
+                    objectMantissa,
+                    objectExponent);
+
+                // 自己中心Orbitの表示残差packetでは、残差を写像前に対象から引き、
+                // eye側は原点として扱う。本番RadialInject.hlslと同じ契約です。
+                if (_ComparisonEyeRelative.w > 0.5f)
+                {
+                    float3 correctedMantissa;
+                    float correctedExponent;
+                    RadialAddExponentVectors(
+                        objectMantissa,
+                        objectExponent,
+                        -_ComparisonEyeRelative.xyz,
+                        _ComparisonEyeRelativeExponent,
+                        correctedMantissa,
+                        correctedExponent);
+                    return RadialSampleRelativeExponent(
+                        correctedMantissa,
+                        correctedExponent,
+                        _ComparisonCurve.x,
+                        _ComparisonCurve.y,
+                        _ComparisonCurve.z,
+                        _ComparisonCurve.w).mappedRelative;
+                }
+
+                RadialMapSample objectSample = RadialSampleRelativeExponent(
+                    objectMantissa,
+                    objectExponent,
+                    _ComparisonCurve.x,
+                    _ComparisonCurve.y,
+                    _ComparisonCurve.z,
+                    _ComparisonCurve.w);
+                RadialMapSample eyeSample = RadialSampleRelativeExponent(
+                    _ComparisonEyeRelative.xyz,
+                    _ComparisonEyeRelativeExponent,
+                    _ComparisonCurve.x,
+                    _ComparisonCurve.y,
+                    _ComparisonCurve.z,
+                    _ComparisonCurve.w);
+                return objectSample.mappedRelative - eyeSample.mappedRelative;
+            }
+
             Varyings RadialWireVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                // immediate-mode の既存float入力は exponent=0 の相対mantissaとして使います。
-                // mappedRelative を絶対world座標へ復元せず、既存VPを点（中心）とベクトル
-                // （写像後の相対値）に分けて適用します。
-                float3 relative = positionWS - _WarpCamPos.xyz;
-                float3 mappedRelative = RadialMapRelativeExponent(
-                    relative, 0.0f, _WarpS, _WarpMode, _WarpLinearR, _WarpLog2ViewScale);
-                output.positionCS =
-                    mul(UNITY_MATRIX_VP, float4(_WarpCamPos.xyz, 1.0f)) +
-                    mul(UNITY_MATRIX_VP, float4(mappedRelative, 0.0f));
+                float3 cameraRelative = ComparisonMappedRelative(input.positionOS.xyz);
+                float3 positionVS = float3(
+                    dot(_ComparisonViewRow0.xyz, cameraRelative),
+                    dot(_ComparisonViewRow1.xyz, cameraRelative),
+                    dot(_ComparisonViewRow2.xyz, cameraRelative));
+                output.positionCS = mul(UNITY_MATRIX_P, float4(positionVS, 1.0f));
                 return output;
             }
 
