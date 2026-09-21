@@ -487,6 +487,20 @@ namespace Omni.Editor.Diagnostics
                 physicalSize);
         }
 
+        /// <summary>性能A/B中だけ3軸グリッド平面を一括で表示・非表示にします。</summary>
+        public static string ConfigureGridPlanesForVerification(bool enabled)
+        {
+            SceneView sceneView=SceneView.lastActiveSceneView;
+            if(sceneView==null||sceneView.camera==null)
+                throw new InvalidOperationException("An active Scene View is required.");
+            OmniViewState state=OmniViewStateRegistry.GetOrCreate(sceneView);
+            state.GridShowPlaneYZ=enabled;
+            state.GridShowPlaneXZ=enabled;
+            state.GridShowPlaneXY=enabled;
+            sceneView.Repaint();
+            return "gridPlanesEnabled="+(enabled?"1":"0");
+        }
+
         /// <summary>Acceptance state の Scene 復元中は条件付き自動フレームを停止します。</summary>
         public static void BeginAcceptanceSceneStateRestore()
         {
@@ -650,6 +664,30 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
+            if (string.Equals(scenario, nameof(SceneCameraCullingProbe), StringComparison.Ordinal))
+            {
+                SceneCameraCullingProbe.Run(onComplete);
+                return;
+            }
+            if (scenario == "ProductSceneInteractionSmoke.StaticHuge" ||
+                scenario == "ProductSceneInteractionSmoke.StaticOrigin")
+            {
+                ProductSceneInteractionSmoke.RunStatic(scenario.EndsWith("StaticHuge", StringComparison.Ordinal), onComplete);
+                return;
+            }
+            const string smokeVariantPrefix = "ProductSceneInteractionSmoke.Variant.";
+            if (scenario != null && scenario.StartsWith(smokeVariantPrefix, StringComparison.Ordinal))
+            {
+                string variant = scenario.Substring(smokeVariantPrefix.Length);
+                if (variant != "Origin" && variant != "HugeRadial" &&
+                    variant != "HugeOrthographic" && variant != "HugeHiddenOverlay" &&
+                    variant != "FlightMouseFirst" && variant != "FlightKeyFirst" &&
+                    variant != "MultipleViews")
+                    throw new ArgumentException("Unknown RMB smoke variant: " + variant);
+                ProductSceneInteractionSmoke.RunVariant(variant, onComplete);
+                return;
+            }
+
             if (string.Equals(
                     scenario, nameof(ProductSceneInteractionSmoke), StringComparison.Ordinal))
             {
@@ -663,6 +701,15 @@ namespace Omni.Editor.Diagnostics
                     StringComparison.Ordinal))
             {
                 ProductSceneInteractionSmoke.RunMotionOnly(onComplete);
+                return;
+            }
+
+            if (string.Equals(
+                    scenario,
+                    nameof(ProductSceneInteractionSmoke) + ".HugeNative",
+                    StringComparison.Ordinal))
+            {
+                ProductSceneInteractionSmoke.RunHugeNative(onComplete);
                 return;
             }
 

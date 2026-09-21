@@ -163,11 +163,10 @@ namespace Omni
                     camera.cameraType==CameraType.SceneView||
                     IsAutomaticProjection(camera,in this.ProjectionMatrix);
                 this.RestoreAutomaticProjection=hadAutomaticProjection;
-                // Scene ViewはEditorのcameraSettingsがReset直後にnear/farを再適用し得るため、
-                // 描画中だけは明示行列を使う。Game Cameraは同期済みnear/farからUnity自身に
-                // 投影を生成させ、TryGetCullingParametersをcustom projection経路へ入れない。
-                this.UseAutomaticProjectionDuringOverride=
-                    hadAutomaticProjection&&camera.cameraType!=CameraType.SceneView;
+                // 巨大な物理位置で明示行列を代入すると、nativeのcustom projection経路が
+                // 合成行列を逆変換して精度を失います。同じnear/farでも自動投影では正常なので、
+                // Scene Viewを含め自動投影の所有権を保ち、clip値はReset後に同期します。
+                this.UseAutomaticProjectionDuringOverride=hadAutomaticProjection;
             }
         }
 
@@ -6513,18 +6512,18 @@ namespace Omni
                 s_ProjectionStates.Add(camera,projectionState);
             }
 
-            camera.nearClipPlane=near;
-            camera.farClipPlane=far;
-            // Scene ViewのResetProjectionMatrixはcameraSettings.nearClip/farClipを
-            // 再適用するため、上で同期した一時値（特に安全域外nativeIdentity用far）を
-            // 描画前に元へ戻してしまう。呼び出し側が同じnear/farから構築した行列を
-            // 明示適用し、endCameraRenderingではCameraProjectionStateに従って自動投影へ戻す。
+            // Reset時にEditorがclip値を再適用しても、一時near/farはその後に書き込みます。
+            // 行列の明示代入で同期を代替すると巨大Scene Viewのnative cullingが破綻します。
             if(projectionState.UseAutomaticProjectionDuringOverride)
             {
                 camera.ResetProjectionMatrix();
+                camera.nearClipPlane=near;
+                camera.farClipPlane=far;
             }
             else
             {
+                camera.nearClipPlane=near;
+                camera.farClipPlane=far;
                 camera.projectionMatrix=projection;
             }
             s_ProjectionOverridden.Add(camera);

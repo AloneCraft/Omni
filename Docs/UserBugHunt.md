@@ -1057,3 +1057,9 @@
 | 09-12 12:1x | EarthToMoon（本体） | `run-interaction-stage-tests` | 44件 PASS（UB-015／UB-016の回帰確認） |
 | 09-12 12:2x | EarthToMoon（本体） | `run-logical-projection-regression-test` | **0件で成功**＝空のゲートを発見。全ゲートのテスト名を監査して22件の不一致を修正 |
 | 09-12 12:3x | EarthToMoon（本体） | 修正後に各ゲートを再実行 | projection 1件／camera-combination 9件／comparison-brg 5件／overlay-brg 161件／galaxy-interaction 124件。いずれもシーンはEarthToMoonのまま、sceneDirty=False |
+
+## 2026-09-21 追補: 巨大座標の Scene View frustum error
+
+上記71・72・76のfrustum errorを一律に「設計上の限界」とした判断は、今回の再現条件には適用しない。描画物のないCameraでも、巨大位置で投影行列を明示代入すると `TryGetCullingParameters` が同じエラーを出し、同じ位置・near/farの自動投影では発生しなかった。Scene Viewだけ明示投影へ切り替えていた処理を修正し、自動投影を維持したままReset後に一時near/farを同期する。Logical raw、Native pivot、near/farの要求値は維持する。Grid offset移動では解消しなかったため、その試行実装は撤回した。
+
+実Windows RMB受入ではfrustum、`IsFinite(distanceForSort)`、`IsFinite(distanceAlongView)` を別々に計数する。後者2件の過去ログには個別stackがないため、同じ根本原因だったと断定しない。証跡は `TestResults/SceneSweep/Interactions/<Scene>/<RunId>/result.json` と同じrunの入力JSON・画像へ保存する。

@@ -108,6 +108,10 @@ public static class OmniOpenEditorAutomation
         "capture-sceneview-profiler-cpu-diagnostic-motion-radial";
     private const string CaptureProfilerCpuDiagnosticMotionRadialCommandPrefix =
         CaptureProfilerCpuDiagnosticMotionRadialCommandName + ":";
+    private const string CaptureTerminalSceneViewProfilerCommandName =
+        "capture-terminal-sceneview-profiler";
+    private const string CaptureTerminalSceneViewProfilerCommandPrefix =
+        CaptureTerminalSceneViewProfilerCommandName + ":";
     private const string AbortProfilerCaptureCommandName = "abort-profiler-capture";
     private const string CaptureSceneViewCommandName = "capture-sceneview";
     private const string CaptureSceneViewCommandPrefix = CaptureSceneViewCommandName + ":";
@@ -735,6 +739,14 @@ public static class OmniOpenEditorAutomation
                         .PrepareTerminalLightingComparisonNative());
                 return;
             }
+            if (command == CaptureTerminalSceneViewProfilerCommandName ||
+                command.StartsWith(
+                    CaptureTerminalSceneViewProfilerCommandPrefix,
+                    StringComparison.Ordinal))
+            {
+                BeginTerminalSceneViewProfilerCapture(id, command);
+                return;
+            }
             if (command == "capture-terminal-lighting-comparison-finish-brg")
             {
                 WriteResponse(
@@ -912,6 +924,8 @@ public static class OmniOpenEditorAutomation
                         "NavigationSection_ChangingLookRotationBasisDropdownUpdatesProjectSetting",
                         "Omni.Editor.Manager.Tests.RadialStandardCullingRegressionTests." +
                         "DriverlessIdentity_AdditionalSceneViewRequirementExtendsFarWithoutRendererBounds",
+                        "Omni.Editor.Manager.Tests.RadialStandardCullingRegressionTests." +
+                        "DriverlessIdentity_HugeSceneView_CullingRemainsValidDuringFarOverride",
                         "Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests." +
                         "GalaxyFullAcceptance_UsesOneRunIdAndRestoresWorkspaceOnFailure",
                     });
@@ -1309,7 +1323,9 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
                         "EvaluateCameraMoveBoundedValues",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
-                        "FocusSelection_UsesChildBoundsAndRootChildSelectionKeepsFrame",
+                        "FocusSelection_UsesChildBoundsAndRootChildSelectionTogglesFarAndNear",
+                        "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
+                        "FocusCycle_MatrixPreservesFarNearFarAcrossOverlayCameraAndInput",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "CameraDistanceSafeCeilingOverrideForTesting_OnlyTightensProductLimit",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
@@ -1916,6 +1932,10 @@ public static class OmniOpenEditorAutomation
                     OmniSceneViewVerification.ClearRadialSourceForVerification(),
                 "grid-submission-state" =>
                     OmniSceneViewVerification.DescribeGridSubmissionState(),
+                "grid-planes-on" =>
+                    OmniSceneViewVerification.ConfigureGridPlanesForVerification(true),
+                "grid-planes-off" =>
+                    OmniSceneViewVerification.ConfigureGridPlanesForVerification(false),
                 "sceneview-animation-state" =>
                     OmniSceneViewVerification.DescribeSceneViewAnimationState(),
                 "navigator-overlay-on" =>
@@ -7788,6 +7808,27 @@ public static class OmniOpenEditorAutomation
                     warpEnabled.ToString().ToLowerInvariant()));
     }
 
+    /// <summary>Terminalの正式な720 frame Scene View移動計測を開始します。</summary>
+    private static void BeginTerminalSceneViewProfilerCapture(
+        string requestId,
+        string command)
+    {
+        string outputPath=GetTerminalSceneViewProfilerCaptureOutputPath(
+            command,
+            out bool warpEnabled,
+            out bool suppressHoverRefresh);
+        OmniProfilerCaptureSession.BeginDefaultCpuOnlyWithCameraMotionAndWarpEnabled(
+            outputPath,
+            warpEnabled,
+            suppressHoverRefresh,
+            (succeeded,message)=>WriteResponse(
+                requestId,
+                succeeded,
+                message+"; cameraMotion=true; validForComparison=true"+
+                    "; warmup=120; sample=600; capturedWarpEnabled="+
+                    warpEnabled+"; suppressHoverRefresh="+suppressHoverRefresh));
+    }
+
     private static string GetProfilerCaptureOutputPath(string command)
     {
         string prefix;
@@ -7880,6 +7921,55 @@ public static class OmniOpenEditorAutomation
             CaptureProfilerCpuDiagnosticMotionRadialCommandName,
             CaptureProfilerCpuDiagnosticMotionRadialCommandPrefix,
             out warpEnabled);
+    }
+
+    private static string GetTerminalSceneViewProfilerCaptureOutputPath(
+        string command,
+        out bool warpEnabled,
+        out bool suppressHoverRefresh)
+    {
+        if (!command.StartsWith(
+                CaptureTerminalSceneViewProfilerCommandPrefix,
+                StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                CaptureTerminalSceneViewProfilerCommandName+
+                "には<true|false>:<true|false>:<.data絶対パス>を指定してください。",
+                nameof(command));
+        }
+
+        string arguments=command.Substring(
+            CaptureTerminalSceneViewProfilerCommandPrefix.Length);
+        int warpSeparator=arguments.IndexOf(':');
+        int hoverSeparator=warpSeparator<0?-1:arguments.IndexOf(':',warpSeparator+1);
+        if (warpSeparator<=0||hoverSeparator<=warpSeparator+1||
+            hoverSeparator>=arguments.Length-1)
+        {
+            throw new ArgumentException(
+                CaptureTerminalSceneViewProfilerCommandName+
+                "にはwarp、hover停止、.data絶対パスが必要です。",
+                nameof(command));
+        }
+
+        warpEnabled=ParseLowercaseBoolean(
+            arguments.Substring(0,warpSeparator),"warpEnabled",command);
+        suppressHoverRefresh=ParseLowercaseBoolean(
+            arguments.Substring(warpSeparator+1,hoverSeparator-warpSeparator-1),
+            "suppressHoverRefresh",command);
+        return ValidateProfilerCaptureOutputPath(
+            arguments.Substring(hoverSeparator+1).Trim(),
+            CaptureTerminalSceneViewProfilerCommandName);
+    }
+
+    private static bool ParseLowercaseBoolean(
+        string value,string argumentName,string command)
+    {
+        string trimmed=value.Trim();
+        if (string.Equals(trimmed,"true",StringComparison.Ordinal))return true;
+        if (string.Equals(trimmed,"false",StringComparison.Ordinal))return false;
+        throw new ArgumentException(
+            command+"の"+argumentName+"には小文字のtrueまたはfalseを指定してください。",
+            nameof(command));
     }
 
     private static string GetWarpedProfilerCaptureOutputPath(
@@ -8073,7 +8163,7 @@ public static class OmniOpenEditorAutomation
     /// Build Settingsを変更せず、許可済み段階Sceneまたは製品Sceneだけで性能計測Playerを生成します。
     /// Builderが返すIL2CPP未導入などの例外は、IPC応答へそのまま返します。
     /// </summary>
-    /// <param name="command">build-performance:段階Scene、Galaxy、Scale、SaturnまたはGarden。</param>
+    /// <param name="command">build-performance:段階Scene、Galaxy、Scale、Saturn、GardenまたはTerminal。</param>
     /// <returns>生成済み実行ファイルの絶対パス。</returns>
     private static string BuildPerformancePlayer(string command)
     {
@@ -8092,7 +8182,7 @@ public static class OmniOpenEditorAutomation
         if (!command.StartsWith(BuildPerformanceCommandPrefix, StringComparison.Ordinal))
         {
             throw new ArgumentException(
-                "build-performanceには許可済み段階Scene、Galaxy、Scale、SaturnまたはGardenを指定してください。",
+                "build-performanceには許可済み段階Scene、Galaxy、Scale、Saturn、GardenまたはTerminalを指定してください。",
                 nameof(command));
         }
 
@@ -8142,8 +8232,13 @@ public static class OmniOpenEditorAutomation
             return "Garden";
         }
 
+        if (string.Equals(sceneName, "Terminal", StringComparison.Ordinal))
+        {
+            return "Terminal";
+        }
+
         throw new ArgumentException(
-            "build-performanceには許可済み段階Scene、Galaxy、Scale、SaturnまたはGardenを指定してください。",
+            "build-performanceには許可済み段階Scene、Galaxy、Scale、Saturn、GardenまたはTerminalを指定してください。",
             nameof(command));
     }
 

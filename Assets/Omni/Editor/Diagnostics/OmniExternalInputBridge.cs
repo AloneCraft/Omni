@@ -24,6 +24,7 @@ namespace Omni.Editor.Diagnostics
         MouseLeftDrag,
         MouseMiddleDrag,
         MouseAltRightDragAcrossBoundary,
+        MouseDoubleClick,
     }
 
     /// <summary>
@@ -113,6 +114,8 @@ namespace Omni.Editor.Diagnostics
             DirectoryPath, "mouse-down-observed.json");
         private static readonly string RightDragObservedPath = Path.Combine(
             DirectoryPath, "right-drag-observed.json");
+        private static readonly string RunnerStatusPath = Path.Combine(
+            DirectoryPath, "runner-status.json");
 
         private static SceneView s_SceneView;
         private static VisualElement s_InputPanelRoot;
@@ -131,13 +134,24 @@ namespace Omni.Editor.Diagnostics
         private static int s_ScreenRectAttemptCount;
         private static int s_PublishAttemptCount;
         private static int s_RightDragObservationSequence;
+        private static bool s_MouseUpObserved;
+        private static string s_LastRightDragObservationKind;
+        private static string s_LastPublishedRequestJson;
+        private static bool s_RequestPublished;
         private static Vector2Int s_LastPublishedCapturePixel;
         private static bool s_HasLastPublishedCapturePixel;
+        private static bool s_UseAbsoluteScreenPosition;
+        private static Rect s_AbsoluteAllowedScreenRect;
+        private static Vector2 s_AbsoluteScreenPosition;
         private const int MaximumScreenRectAttempts = 8;
         private const int MaximumPublishAttempts = 30;
         private const float ScreenRectTolerance = 16.0f;
 
         internal static bool IsPending => s_Completion != null;
+        internal static string EvidenceDirectory { get; set; }
+        internal static OmniExternalInputResponse LastResponse { get; private set; }
+        internal static int LastObservedDragCount { get; private set; }
+        internal static bool LastMouseUpObserved { get; private set; }
 
         /// <summary>
         /// 完了callbackを呼ぶ前に保留状態を解放する契約を、Scene ViewやJSON I/Oなしで
@@ -185,6 +199,53 @@ namespace Omni.Editor.Diagnostics
                 wheelDelta,
                 null,
                 completion);
+        }
+
+        /// <summary>
+        /// HierarchyなどScene View外のEditorウィンドウ上へ、外部Windowsプロセスから
+        /// 左ボタンの物理ダブルクリックを一要求で送ります。
+        /// </summary>
+        internal static void RequestEditorWindowDoubleClick(
+            SceneView synchronizationSceneView,
+            Rect allowedScreenRect,
+            Vector2 screenPosition,
+            Action<bool, string> completion)
+        {
+            if (IsPending)
+            {
+                throw new InvalidOperationException(
+                    "An external input request is already pending.");
+            }
+            if (!IsFinite(allowedScreenRect) || allowedScreenRect.width <= 0.0f ||
+                allowedScreenRect.height <= 0.0f ||
+                !allowedScreenRect.Contains(screenPosition))
+            {
+                throw new ArgumentOutOfRangeException(nameof(screenPosition));
+            }
+
+            s_UseAbsoluteScreenPosition = true;
+            s_AbsoluteAllowedScreenRect = allowedScreenRect;
+            s_AbsoluteScreenPosition = screenPosition;
+            try
+            {
+                RequestCore(
+                    synchronizationSceneView,
+                    Vector2.zero,
+                    Vector2.zero,
+                    OmniExternalInputKind.MouseDoubleClick,
+                    0,
+                    0,
+                    null,
+                    completion,
+                    focusSceneViewBeforeSending: false);
+            }
+            catch
+            {
+                s_UseAbsoluteScreenPosition = false;
+                s_AbsoluteAllowedScreenRect = default;
+                s_AbsoluteScreenPosition = default;
+                throw;
+            }
         }
 
         /// <summary>
@@ -394,6 +455,10 @@ namespace Omni.Editor.Diagnostics
             s_PublishAttemptCount = 0;
             s_LastPublishedCapturePixel = default;
             s_HasLastPublishedCapturePixel = false;
+            s_LastRightDragObservationKind = "unobserved";
+            s_MouseUpObserved = false;
+            s_LastPublishedRequestJson = string.Empty;
+            s_RequestPublished = false;
 
             Directory.CreateDirectory(DirectoryPath);
             _ = TryDeleteIfExists(RequestPath);
@@ -525,6 +590,7 @@ namespace Omni.Editor.Diagnostics
                 case OmniExternalInputKind.MouseDown:
                 case OmniExternalInputKind.MouseUp:
                 case OmniExternalInputKind.MouseClick:
+                case OmniExternalInputKind.MouseDoubleClick:
                 case OmniExternalInputKind.MouseMove:
                     if (request.virtualKey != 0 || request.wheelDelta != 0)
                     {
@@ -682,43 +748,60 @@ namespace Omni.Editor.Diagnostics
 
             Vector2 guiScreenOrigin = GUIUtility.GUIToScreenPoint(Vector2.zero);
             Vector2 cameraPanelOffset = cameraRect.worldBound.position;
-            Vector2 topLeft = ConvertCameraGuiToScreenForTesting(
-                guiScreenOrigin, cameraPanelOffset, Vector2.zero);
-            Vector2 bottomRight = ConvertCameraGuiToScreenForTesting(
-                guiScreenOrigin,
-                cameraPanelOffset,
-                cameraRect.worldBound.size);
+            Vector2 topLeft = s_UseAbsoluteScreenPosition
+                ? s_AbsoluteAllowedScreenRect.min
+                : ConvertCameraGuiToScreenForTesting(
+                    guiScreenOrigin, cameraPanelOffset, Vector2.zero);
+            Vector2 bottomRight = s_UseAbsoluteScreenPosition
+                ? s_AbsoluteAllowedScreenRect.max
+                : ConvertCameraGuiToScreenForTesting(
+                    guiScreenOrigin,
+                    cameraPanelOffset,
+                    cameraRect.worldBound.size);
             // Unity 6.5ではcamera rectのreported worldBoundがEditorWindow.positionより
             // 右/下へわずかに張り出すことがあります。入力targetは変えず、許可矩形だけを
             // 実EditorWindow境界へ交差させます。原点やtargetの破損は後段検証で引き続き失敗します。
-            bottomRight = new Vector2(
-                Mathf.Min(bottomRight.x, sceneView.position.xMax),
-                Mathf.Min(bottomRight.y, sceneView.position.yMax));
-            Vector2 target = ConvertCameraGuiToScreenForTesting(
-                guiScreenOrigin, cameraPanelOffset, s_GuiPosition);
-            Vector2 endTarget = ConvertCameraGuiToScreenForTesting(
-                guiScreenOrigin, cameraPanelOffset, s_GuiEndPosition);
-            if (!IsConvertedScreenRectPlausibleForTesting(
+            if (!s_UseAbsoluteScreenPosition)
+            {
+                bottomRight = new Vector2(
+                    Mathf.Min(bottomRight.x, sceneView.position.xMax),
+                    Mathf.Min(bottomRight.y, sceneView.position.yMax));
+            }
+            Vector2 target = s_UseAbsoluteScreenPosition
+                ? s_AbsoluteScreenPosition
+                : ConvertCameraGuiToScreenForTesting(
+                    guiScreenOrigin, cameraPanelOffset, s_GuiPosition);
+            Vector2 endTarget = s_UseAbsoluteScreenPosition
+                ? s_AbsoluteScreenPosition
+                : ConvertCameraGuiToScreenForTesting(
+                    guiScreenOrigin, cameraPanelOffset, s_GuiEndPosition);
+            string geometryReason = null;
+            bool geometryValid = s_UseAbsoluteScreenPosition
+                ? IsFinite(s_AbsoluteAllowedScreenRect) &&
+                  s_AbsoluteAllowedScreenRect.Contains(target) &&
+                  s_AbsoluteAllowedScreenRect.Contains(endTarget)
+                : IsConvertedScreenRectPlausibleForTesting(
                     sceneView.position,
                     topLeft,
                     bottomRight,
                     target,
-                    out string geometryReason) ||
-                (s_Kind != OmniExternalInputKind.MouseRightDrag &&
-                 s_Kind != OmniExternalInputKind.MouseAltRightDragAcrossBoundary &&
-                  !IsConvertedScreenRectPlausibleForTesting(
-                    sceneView.position,
-                    topLeft,
-                    bottomRight,
-                    endTarget,
-                    out geometryReason)))
+                    out geometryReason) &&
+                  (s_Kind == OmniExternalInputKind.MouseRightDrag ||
+                   s_Kind == OmniExternalInputKind.MouseAltRightDragAcrossBoundary ||
+                   IsConvertedScreenRectPlausibleForTesting(
+                       sceneView.position,
+                       topLeft,
+                       bottomRight,
+                       endTarget,
+                       out geometryReason));
+            if (!geometryValid)
             {
                 s_ScreenRectAttemptCount++;
                 if (s_ScreenRectAttemptCount >= MaximumScreenRectAttempts)
                 {
                     Complete(
                         false,
-                        "Scene View GUI-to-screen conversion remained invalid: " +
+                        "External input target geometry remained invalid: " +
                         geometryReason);
                     return;
                 }
@@ -779,13 +862,16 @@ namespace Omni.Editor.Diagnostics
                     RetryRequestPublication(sceneView, temporaryPath);
                     return;
                 }
-                File.WriteAllText(temporaryPath, JsonUtility.ToJson(request, true));
+                string requestJson = JsonUtility.ToJson(request, true);
+                File.WriteAllText(temporaryPath, requestJson);
                 if (!TryDeleteIfExists(RequestPath))
                 {
                     RetryRequestPublication(sceneView, RequestPath);
                     return;
                 }
                 File.Move(temporaryPath, RequestPath);
+                s_LastPublishedRequestJson = requestJson;
+                s_RequestPublished = true;
             }
             catch (Exception exception)
             {
@@ -959,6 +1045,7 @@ namespace Omni.Editor.Diagnostics
                         $"sent={response.sentInputCount}, failure={response.failure}";
                     // 有効な応答が既に存在する場合は、Editor主スレッド停止中にdeadlineを
                     // 越えていても応答を優先します。callbackはJSON読込のcatch外で実行します。
+                    LastResponse = response;
                     Complete(response.succeeded, evidence);
                     return true;
                 }
@@ -974,6 +1061,12 @@ namespace Omni.Editor.Diagnostics
                 Complete(
                     false,
                     "External input response timed out for requestId=" + s_RequestId +
+                    "; requestPublished=" + s_RequestPublished +
+                    "; requestJson=" + NormalizeDiagnosticText(s_LastPublishedRequestJson) +
+                    "; runnerStatus=" + DescribeExternalRunnerStatus() +
+                    "; lastObserved=" + s_LastRightDragObservationKind +
+                    "; lastSequence=" + s_RightDragObservationSequence +
+                    "; responseExists=" + File.Exists(ResponsePath) +
                     "; " + responseDiagnostic);
                 return true;
             }
@@ -983,6 +1076,30 @@ namespace Omni.Editor.Diagnostics
 
         private static void Complete(bool succeeded, string message)
         {
+            LastObservedDragCount = s_RightDragObservationSequence;
+            LastMouseUpObserved = s_MouseUpObserved;
+            if (IsRightDragKind(s_Kind))
+                message += $"; editorDrags={LastObservedDragCount}; editorMouseUp={LastMouseUpObserved}";
+            if (!string.IsNullOrEmpty(EvidenceDirectory) && !string.IsNullOrEmpty(s_RequestId))
+            {
+                try
+                {
+                    string archive = Path.Combine(EvidenceDirectory, s_RequestId);
+                    Directory.CreateDirectory(archive);
+                    File.WriteAllText(Path.Combine(archive, "request.json"), s_LastPublishedRequestJson ?? "");
+                    File.WriteAllText(Path.Combine(archive, "completion.txt"), message);
+                    foreach (string path in new[] { ResponsePath, MouseDownObservedPath,
+                        RightDragObservedPath, RunnerStatusPath })
+                    {
+                        if (File.Exists(path)) File.Copy(path, Path.Combine(archive, Path.GetFileName(path)), true);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    succeeded = false;
+                    message += "; input-evidence-save-failed=" + exception.Message;
+                }
+            }
             Action<bool, string> completion = ReleasePendingState();
             completion?.Invoke(succeeded, message);
         }
@@ -1030,7 +1147,19 @@ namespace Omni.Editor.Diagnostics
             s_ScreenRectAttemptCount = 0;
             s_PublishAttemptCount = 0;
             s_RightDragObservationSequence = 0;
+            s_LastRightDragObservationKind = null;
+            s_LastPublishedRequestJson = null;
+            s_RequestPublished = false;
+            s_UseAbsoluteScreenPosition = false;
+            s_AbsoluteAllowedScreenRect = default;
+            s_AbsoluteScreenPosition = default;
             return completion;
+        }
+
+        private static bool IsFinite(Rect rect)
+        {
+            return float.IsFinite(rect.x) && float.IsFinite(rect.y) &&
+                float.IsFinite(rect.width) && float.IsFinite(rect.height);
         }
 
         private static void ObserveRightDrag(SceneView sceneView)
@@ -1044,7 +1173,7 @@ namespace Omni.Editor.Diagnostics
             }
 
             EventType type = current.rawType;
-            if (type != EventType.MouseDown && type != EventType.MouseDrag)
+            if (type != EventType.MouseDown && type != EventType.MouseDrag && type != EventType.MouseUp)
             {
                 type = current.type;
             }
@@ -1057,6 +1186,10 @@ namespace Omni.Editor.Diagnostics
                 s_RightDragObservationSequence++;
                 PublishRightDragObservation(
                     sceneView, "MouseDrag", s_RightDragObservationSequence);
+            }
+            else if (type == EventType.MouseUp)
+            {
+                s_MouseUpObserved = true;
             }
         }
 
@@ -1096,6 +1229,9 @@ namespace Omni.Editor.Diagnostics
             string kind,
             int sequence)
         {
+            s_LastRightDragObservationKind = kind;
+            s_RightDragObservationSequence = Math.Max(
+                s_RightDragObservationSequence, sequence);
             var observation = new OmniExternalInputObservation
             {
                 protocolVersion = ProtocolVersion,
@@ -1126,6 +1262,33 @@ namespace Omni.Editor.Diagnostics
             {
                 Complete(false, "Could not publish right-drag observation: " + exception.Message);
             }
+        }
+
+        private static string DescribeExternalRunnerStatus()
+        {
+            if (!File.Exists(RunnerStatusPath))
+            {
+                return "missing";
+            }
+
+            try
+            {
+                return NormalizeDiagnosticText(File.ReadAllText(RunnerStatusPath));
+            }
+            catch (Exception exception)
+            {
+                return "unreadable:" + exception.GetType().Name + ":" + exception.Message;
+            }
+        }
+
+        private static string NormalizeDiagnosticText(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return "<empty>";
+            }
+
+            return value.Replace("\r", string.Empty).Replace("\n", " ");
         }
 
         internal static bool IsConvertedScreenRectPlausibleForTesting(

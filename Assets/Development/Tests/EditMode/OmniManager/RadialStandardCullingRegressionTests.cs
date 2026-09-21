@@ -410,6 +410,43 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(projectionClip.Overridden, Is.True);
         }
 
+        [TestCase(5.408898f, 259.35961f, 6.431941f)]
+        [TestCase(25.0f, 313.0f, 0.0f)]
+        public void DriverlessIdentity_HugeSceneView_CullingRemainsValidDuringFarOverride(
+            float pitch, float yaw, float roll)
+        {
+            Camera camera = CreateCameraObject("HugeSceneView_CullingRegression");
+            camera.cameraType = CameraType.SceneView;
+            camera.transform.SetPositionAndRotation(
+                new Vector3(130000000f, -4440000f, 42400000f),
+                Quaternion.Euler(pitch, yaw, roll));
+            camera.nearClipPlane = 0.01f;
+            camera.farClipPlane = 10000f;
+            camera.ResetProjectionMatrix();
+            RadialGlobalRenderSystem.SceneViewDriverProvider = _ => RadialWarpSource.None;
+            RadialGlobalRenderSystem.SceneViewContextProvider = _ => Omni.Logical.SceneViewRenderContext.None;
+            RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
+                candidate => candidate == camera ? 1000000f : 0f;
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            Assert.That(camera.nearClipPlane, Is.EqualTo(0.01f));
+            Assert.That(camera.farClipPlane, Is.EqualTo(1000000f));
+            Assert.That(camera.TryGetCullingParameters(false, out var parameters), Is.True);
+            for (int i = 0; i < parameters.cullingPlaneCount; i++)
+            {
+                Plane plane = parameters.GetCullingPlane(i);
+                Assert.That(float.IsFinite(plane.distance), Is.True);
+                Assert.That(float.IsFinite(plane.normal.sqrMagnitude), Is.True);
+            }
+            LogAssert.NoUnexpectedReceived();
+
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+            Assert.That(camera.nearClipPlane, Is.EqualTo(0.01f));
+            Assert.That(camera.farClipPlane, Is.EqualTo(10000f));
+            LogAssert.NoUnexpectedReceived();
+        }
+
         private Camera CreateObserverCamera(
             out RadialCamera driver,
             string logicalNear,
