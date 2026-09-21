@@ -527,14 +527,11 @@ namespace OmniGalaxyExternalInput
             bool keyDownSent = false;
             bool keyUpSent = false;
             int observedSequence = 0;
-            // MouseDownはnative clutchがmodal化する前のbeforeSceneGuiで観測できるため、
-            // 必ず受領を同期してからmoveを開始します。一方、Unity 6.5の通常RMB
-            // clutch中に各MouseDrag観測を同期的に待つと、MouseUpを送れず相互待ちに
-            // なります。通常RMBは最初のmanaged MouseDragだけで所有確立を確認し、
-            // 残りのOS入力列は最後まで送り、呼び出し元が回転・論理Eye・driver
-            // diagnosticsを事後検証します。
-            // 境界越えAlt+RMBだけは、gesture routerがmodal loop中にも通知するため、
-            // 各段階の観測を同期して境界外継続を証明します。
+            // Observe MouseDown before the native clutch enters its modal loop.
+            // A normal RMB drag only synchronizes the first managed MouseDrag;
+            // waiting for every drag would prevent MouseUp and deadlock the two sides.
+            // Alt+RMB boundary traversal is different because its gesture router keeps
+            // publishing observations from the modal loop, so every step is synchronized.
             bool synchronizeDragObservation = traverseOutsideAndReturn;
             bool canSendMoves = false;
 
@@ -616,9 +613,8 @@ namespace OmniGalaxyExternalInput
 
                 if (canSendMoves && !synchronizeDragObservation)
                 {
-                    // 重いScene ViewでもMouseDownをmanaged Scene GUIへ配送してから
-                    // 最初のmoveを投入します。観測ファイル待ちはmodal clutchと相互待ちに
-                    // なるため使わず、入力列自体は必ず有限時間で完走させます。
+                    // Give managed Scene GUI time to receive MouseDown before the first
+                    // move. Do not wait on a file here; always finish the bounded sequence.
                     System.Threading.Thread.Sleep(RightDragPreFirstMoveDelayMilliseconds);
                 }
 
@@ -696,8 +692,8 @@ namespace OmniGalaxyExternalInput
                 if (canSendMoves && !synchronizeDragObservation &&
                     dragAccepted > 0u)
                 {
-                    // 最後のmoveをmanaged側が処理する余地を確保してからMouseUpを送り、
-                    // 全moveが一つのclickへ潰れることを防ぎます。
+                    // Let managed code consume the final move before MouseUp so the
+                    // complete sequence cannot collapse into a click.
                     System.Threading.Thread.Sleep(RightDragPreMouseUpDelayMilliseconds);
                 }
 
@@ -812,12 +808,9 @@ namespace OmniGalaxyExternalInput
                 }
                 if (!String.IsNullOrEmpty(result.Failure))
                 {
-                    // Unity 6.5のScene View native clutchは、観測前にRMB dragが失敗すると
-                    // RMB Upだけではupdateを再開しない場合があります。失敗は成功へ変えず、
-                    // Escapeのdown/upを追加して次の再試行と有限タイムアウトを進めます。
-                    // MouseUp投入直後のEscapeは、Unity native clutchがまだreleaseを
-                    // 処理しておらず失われることがあります。実際に復旧できるQA key経路と
-                    // 同様、main windowを再前面化し、release処理の有限猶予後に送ります。
+                    // A failed Scene View native clutch may remain modal after RMB Up.
+                    // Keep the failure result, but send a bounded Escape cleanup after
+                    // reactivating the main window and allowing release processing.
                     System.Threading.Thread.Sleep(500);
                     ActivateUnityWindow(main);
                     System.Threading.Thread.Sleep(150);
@@ -828,8 +821,8 @@ namespace OmniGalaxyExternalInput
                         Flags = 0u,
                     };
                     uint escapeDown = SendInput(1u, new[] { escape }, inputSize);
-                    // Native Scene View clutchを確実に解除できるよう、通常のQA key操作と
-                    // 同じ500ms保持にします。これは失敗後のcleanupだけで、合格判定には含めません。
+                    // Hold Escape as long as the normal QA key path. This is failure
+                    // cleanup only and never changes the acceptance result.
                     System.Threading.Thread.Sleep(500);
                     escape.Union.Keyboard = new KeyboardInput
                     {
@@ -1313,9 +1306,8 @@ namespace OmniGalaxyExternalInput
 
         private static void ActivateUnityWindow(IntPtr main)
         {
-            // SW_RESTOREは最小化だけでなく最大化も解除し、Down/Up間でScene Viewの
-            // client originを動かします。実クリックが8px程度のMarquee dragへ化けるため、
-            // 最小化されている場合にだけ復元します。
+            // SW_RESTORE also unmaximizes a window and moves its client origin between
+            // Down and Up. Restore only minimized windows to avoid accidental drags.
             if (IsIconic(main))
             {
                 ShowWindow(main, ShowRestore);
@@ -1620,10 +1612,24 @@ $inputRequestPath = Join-Path $inputDirectory 'request.json'
 $inputResponsePath = Join-Path $inputDirectory 'response.json'
 $inputMouseDownObservedPath = Join-Path $inputDirectory 'mouse-down-observed.json'
 $inputRightDragObservedPath = Join-Path $inputDirectory 'right-drag-observed.json'
+$inputRunnerStatusPath = Join-Path $inputDirectory 'runner-status.json'
 $requestId = [Guid]::NewGuid().ToString('N')
 $lastInputRequestId = ''
 
 New-Item -ItemType Directory -Force -Path $automationDirectory | Out-Null
+New-Item -ItemType Directory -Force -Path $inputDirectory | Out-Null
+$runnerStatus = [ordered]@{
+    protocolVersion = 1
+    launchSucceeded = $true
+    processId = $PID
+    command = $Command
+    requestId = $requestId
+    startedUtc = [DateTime]::UtcNow.ToString('o')
+}
+[System.IO.File]::WriteAllText(
+    $inputRunnerStatusPath,
+    ($runnerStatus | ConvertTo-Json -Depth 4),
+    [System.Text.UTF8Encoding]::new($false))
 if (Test-Path -LiteralPath $responsePath) {
     Remove-Item -LiteralPath $responsePath -Force
 }

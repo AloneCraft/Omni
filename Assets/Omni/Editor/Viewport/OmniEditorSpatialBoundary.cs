@@ -147,6 +147,8 @@ namespace Omni.Editor.Viewport
         private static readonly Dictionary<EntityId, EffectiveProjectionFrame>
             EffectiveProjectionFrames = new();
         private static readonly List<EntityId> DeadEffectiveProjectionFrameIds = new();
+        private static readonly Dictionary<EntityId, GridBuildClaim> GridBuildClaims = new();
+        private static readonly List<EntityId> DeadGridBuildClaimIds = new();
         private static ulong s_EffectiveProjectionRepaintSequence;
         // GPU深度グリッドへ提出する派生Primitiveです。Scene Viewごとにフレームで再構築し、
         // Rendererや前フレームのスクリーン矩形を保持しません。
@@ -188,6 +190,19 @@ namespace Omni.Editor.Viewport
         // 先頭で1回だけ評価します（ShouldFlipImmediateModeProjectionのdoc参照）。
         private static bool s_GpuGridFlipY;
         private static readonly List<Rect> LabelRects = new();
+
+        /// <summary>
+        /// 1回のScene View Repaintでグリッド構築入口を一度だけ所有するための記録です。
+        /// ViewとCameraの実体も保持し、破棄後にEntityIdが再利用されても別Viewを抑止しません。
+        /// </summary>
+        private sealed class GridBuildClaim
+        {
+            internal SceneView SceneView;
+            internal Camera Camera;
+            internal EntityId SceneViewId;
+            internal EntityId CameraId;
+            internal ulong RepaintSequence;
+        }
 
         internal sealed class EffectiveProjectionFrame
         {
@@ -277,8 +292,11 @@ namespace Omni.Editor.Viewport
             AssemblyReloadEvents.beforeAssemblyReload += ClearFixedGridCaches;
             EditorApplication.quitting += ClearEffectiveProjectionFrames;
             AssemblyReloadEvents.beforeAssemblyReload += ClearEffectiveProjectionFrames;
+            EditorApplication.quitting += ClearGridBuildClaims;
+            AssemblyReloadEvents.beforeAssemblyReload += ClearGridBuildClaims;
             EditorApplication.update += PruneFixedGridCaches;
             EditorApplication.update += PruneEffectiveProjectionFrames;
+            EditorApplication.update += PruneGridBuildClaims;
         }
 
         private static void OnBeforeSceneGui(SceneView sceneView)
@@ -288,6 +306,7 @@ namespace Omni.Editor.Viewport
                 return;
             }
 
+            HideUnityStandardGrid(sceneView);
             if (Event.current != null && Event.current.type == EventType.Repaint)
             {
                 BeginEffectiveProjectionFrame(sceneView);
@@ -466,6 +485,102 @@ namespace Omni.Editor.Viewport
 
         internal static void ConsumeEffectiveProjectionFrameForTesting(SceneView sceneView) =>
             ConsumeEffectiveProjectionFrame(sceneView);
+
+        /// <summary>
+        /// OmniがXYZ平面グリッドを所有するScene Viewでは、Unity標準Gridを非表示にします。
+        /// </summary>
+        private static void HideUnityStandardGrid(SceneView sceneView)
+        {
+            if (sceneView != null)
+            {
+                sceneView.showGrid = false;
+            }
+        }
+
+        /// <summary>
+        /// Layoutや入力イベントからグリッド構築入口へ入らないよう、Repaintだけを許可します。
+        /// </summary>
+        private static bool ShouldDispatchGridBuild(EventType eventType) =>
+            eventType == EventType.Repaint;
+
+        private static bool TryClaimGridBuild(SceneView sceneView, ulong repaintSequence)
+        {
+            Camera camera = sceneView != null ? sceneView.camera : null;
+            if (camera == null || repaintSequence == 0UL)
+            {
+                return false;
+            }
+
+            EntityId sceneViewId = sceneView.GetEntityId();
+            EntityId cameraId = camera.GetEntityId();
+            if (GridBuildClaims.TryGetValue(cameraId, out GridBuildClaim claim) &&
+                claim.SceneView == sceneView &&
+                claim.Camera == camera &&
+                claim.SceneViewId == sceneViewId &&
+                claim.CameraId == cameraId &&
+                claim.RepaintSequence == repaintSequence)
+            {
+                return false;
+            }
+
+            GridBuildClaims[cameraId] = new GridBuildClaim
+            {
+                SceneView = sceneView,
+                Camera = camera,
+                SceneViewId = sceneViewId,
+                CameraId = cameraId,
+                RepaintSequence = repaintSequence,
+            };
+            return true;
+        }
+
+        private static void PruneGridBuildClaims()
+        {
+            if (GridBuildClaims.Count == 0)
+            {
+                return;
+            }
+
+            DeadGridBuildClaimIds.Clear();
+            foreach (KeyValuePair<EntityId, GridBuildClaim> pair in GridBuildClaims)
+            {
+                GridBuildClaim claim = pair.Value;
+                if (claim == null ||
+                    claim.SceneView == null ||
+                    claim.Camera == null ||
+                    claim.SceneView.camera != claim.Camera ||
+                    claim.SceneView.GetEntityId() != claim.SceneViewId ||
+                    claim.Camera.GetEntityId() != claim.CameraId)
+                {
+                    DeadGridBuildClaimIds.Add(pair.Key);
+                }
+            }
+
+            for (int i = 0; i < DeadGridBuildClaimIds.Count; i++)
+            {
+                GridBuildClaims.Remove(DeadGridBuildClaimIds[i]);
+            }
+            DeadGridBuildClaimIds.Clear();
+        }
+
+        private static void ClearGridBuildClaims()
+        {
+            GridBuildClaims.Clear();
+            DeadGridBuildClaimIds.Clear();
+        }
+
+        internal static void HideUnityStandardGridForTesting(SceneView sceneView) =>
+            HideUnityStandardGrid(sceneView);
+
+        internal static bool ShouldDispatchGridBuildForTesting(EventType eventType) =>
+            ShouldDispatchGridBuild(eventType);
+
+        internal static bool TryClaimGridBuildForTesting(
+            SceneView sceneView, ulong repaintSequence) =>
+            TryClaimGridBuild(sceneView, repaintSequence);
+
+        internal static void ClearGridBuildClaimsForTesting() =>
+            ClearGridBuildClaims();
 
         internal static bool ShouldLockGizmo(
             GameObject target, SceneViewWarpMode mode)
@@ -837,9 +952,14 @@ namespace Omni.Editor.Viewport
             // 境界グリッドはGPU資源や一時的なSceneView状態に依存します。グリッド側の
             // 例外で選択輪郭まで描画されなくなると、Hierarchy選択でも何も見えないため、
             // 描画を分離して輪郭経路を必ず継続します。
+            bool dispatchGridBuild = Event.current != null &&
+                ShouldDispatchGridBuild(Event.current.type);
             try
             {
-                DrawBoundaryGrid(sceneView, state, mode);
+                if (dispatchGridBuild)
+                {
+                    DrawBoundaryGrid(sceneView, state, mode);
+                }
             }
             catch (Exception exception)
             {
@@ -847,7 +967,7 @@ namespace Omni.Editor.Viewport
             }
             finally
             {
-                if (Event.current != null && Event.current.type == EventType.Repaint)
+                if (dispatchGridBuild)
                 {
                     ConsumeEffectiveProjectionFrame(sceneView);
                 }
@@ -905,12 +1025,6 @@ namespace Omni.Editor.Viewport
         private static void DrawBoundaryGrid(
             SceneView sceneView, OmniViewState state, SceneViewWarpMode mode)
         {
-            using var gridBuildScope = OmniPerformanceMarkers.SceneViewGridBuild.Auto();
-            if (Event.current.type != EventType.Repaint)
-            {
-                return;
-            }
-
             if (!TryGetEffectiveProjection(
                     sceneView, out EffectiveProjectionSnapshot effectiveProjection))
             {
@@ -919,6 +1033,14 @@ namespace Omni.Editor.Viewport
                 return;
             }
 
+            // duringSceneGuiが同じRepaint世代へ再入しても、高コストなLogical格子生成と
+            // GPU提出を二重実行しません。別Viewと次のRepaintは独立して許可します。
+            if (!TryClaimGridBuild(sceneView, effectiveProjection.RepaintSequence))
+            {
+                return;
+            }
+
+            using var gridBuildScope = OmniPerformanceMarkers.SceneViewGridBuild.Auto();
             bool radial = mode == SceneViewWarpMode.Radial && state != null;
             RadialSettings curve = radial
                 ? Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(state)
@@ -4495,5 +4617,6 @@ namespace Omni.Editor.Viewport
             float.IsFinite(value.y) &&
             float.IsFinite(value.z) &&
             float.IsFinite(value.w);
+
     }
 }

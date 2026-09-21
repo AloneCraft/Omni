@@ -23,7 +23,7 @@
 
 | 操作 | 現在の契約 |
 | --- | --- |
-| FまたはHierarchyダブルクリック | 選択対象をフレーミングします。同じ対象への繰返しは近距離・全体表示の切替を含む場合があるため、入力ごとの適用回数を一度だけ確定します。 |
+| FまたはHierarchyダブルクリック | 標準表示、設定元カメラ基準の対数表示、Scene View自己中心対数表示のすべてで選択対象をフレーミングします。同じLogical所有者への繰返しは`far → near → far`を交互に適用し、入力ごとの適用回数を一度だけ確定します。サイクル状態はScene Viewごとに独立します。 |
 | Wheel | 現在の投影・Near・Logicalカメラ条件を保ったまま接近または離脱します。入力前後の数値だけでなく見かけの変化を検証します。 |
 | Pointer hover | Scene canvas上のポインター先端にある最前面Rendererだけを、選択を変更せずシアン2 GUIポイントで縁取ります。輪郭はGPU Pickingと同じ投影・深度で生成した可視IDマスクから合成し、UI上、背景、View外では消します。 |
 | MMB drag | 押下画素の最前面Rendererと表面点をGPU ID Pickingとワープ後三角形交差で確定し、その表面点をカーソル総移動量へ1:1で追従させます。物体は動かさずLogical視点を開始状態から絶対計算します。背景Hitだけは現在のPivotで通常パンし、`Unavailable`では開始しません。 |
@@ -33,7 +33,8 @@
 
 ## フォーカス対象とBounds
 
-- Hierarchyの1回の物理ダブルクリックは、Unityの`FrameSelected`コマンド経路または選択確定後の遅延フォールバックのどちらか一方で、フレーミングを正確に1回だけ適用します。遅延時に選択対象または最後に操作したScene Viewが変わった場合、Scene Viewが破棄された場合、Scene／Domain Reloadが発生した場合は、その保留操作を破棄します。
+- Hierarchyの1回の物理ダブルクリックは、対象行ごとのHierarchyコールバック自体を対象判定の正本とし、Unityの`FrameSelected`コマンド経路または選択確定後の遅延フォールバックのどちらか一方で、フレーミングを正確に1回だけ適用します。遅延時に選択対象または最後に操作したScene Viewが変わった場合、Scene Viewが破棄された場合、Scene／Domain Reloadが発生した場合は、その保留操作を破棄します。
+- Overlayの表示／非表示と、設定元RadialCameraが通常使用中のカメラか明示指定した別カメラかは、F／Hierarchyのフォーカスサイクルを変更しません。Overlay非表示中はUnity標準表示へ戻っても、同じScene View内の`far → near → far`状態を維持します。
 - 親オブジェクトを選択した場合は、解決可能な子Rendererすべてのauthoring local BoundsをLogical空間で包み、そのBounds中心を`FocusPivot`、対角線を全直径として扱います。親Transform原点や最初の子だけを中心にしません。
 - MeshRendererとTMPはMesh側のローカルBoundsを正本とします。MeshFilterを持たないLegacy `TextMesh`などは、`RadialRendererBoundsRegistry`が保持する適用前のsource `localBounds`を使用します。
 - Cameraごとの保守的な`renderer.bounds`およびRadial描画中に適用された一時`localBounds`は、編集ナビゲーションの距離計算へ使用しません。非有限Bounds、負のextents、解決不能なRenderPoseを持つ子は除外し、残りの有効な子でenvelopeを構築します。

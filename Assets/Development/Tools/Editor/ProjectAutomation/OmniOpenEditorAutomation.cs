@@ -1911,6 +1911,15 @@ public static class OmniOpenEditorAutomation
                     OmniSceneViewVerification.ConfigureRadialModeForVerification(true),
                 "sceneview-radial-observe" =>
                     OmniSceneViewVerification.ConfigureRadialModeForVerification(false),
+                "sceneview-align-source-camera" =>
+                    OmniSceneViewVerification.RequestViewSyncToRadialSourceForVerification(),
+                "sceneview-reflection-comparison-overview" =>
+                    OmniSceneViewVerification.ConfigureReflectionComparisonOverviewForVerification(),
+                "sceneview-comparison-wireframe" =>
+                    ConfigureSceneViewComparisonShading(
+                        OmniMeshDisplayMode.Wireframe,
+                        OmniMeshDisplayMode.Wireframe,
+                        true),
                 "sceneview-comparison-shading" =>
                     ConfigureSceneViewComparisonShading(
                         OmniMeshDisplayMode.Shading,

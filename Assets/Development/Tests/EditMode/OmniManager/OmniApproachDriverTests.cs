@@ -32,6 +32,7 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
+            Omni.Logical.SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
             RadialRendererBoundsRegistry.RestoreAll();
             Omni.Logical.SceneViewViewportController.CameraDistanceSafeCeilingOverrideForTesting =
                 m_PreviousSafeCeilingOverride;
@@ -1313,12 +1314,16 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        [Test]
-        public void FocusSelection_UsesChildBoundsAndRootChildSelectionKeepsFrame()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FocusSelection_UsesChildBoundsAndRootChildSelectionTogglesFarAndNear(
+            bool orthographic)
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
             Omni.Logical.SceneViewViewportController.ResolveRenderContext(m_SceneView.camera);
+            m_SceneView.orthographic = orthographic;
+            m_SceneView.camera.orthographic = orthographic;
             m_SceneView.rotation = Quaternion.Euler(11.0f, 37.0f, 0.0f);
 
             m_Target = new GameObject("FocusSelection logical bounds root");
@@ -1339,6 +1344,10 @@ namespace Omni.Editor.Manager.Tests
             Quaternion rotationBefore = m_SceneView.rotation;
 
             Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(m_SceneView), Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    m_SceneView, out Omni.Logical.Position3 firstEye),
+                Is.True);
             Omni.Logical.Position3 firstPivot = GetPivotViaReflection(m_SceneView);
             Omni.Logical.Position3 firstFocus = GetFocusPivot(m_SceneView);
             float firstSize = m_SceneView.size;
@@ -1350,6 +1359,10 @@ namespace Omni.Editor.Manager.Tests
             // 同じ論理Boundsを指すroot→childの選択変化を「別対象の最初のF」と誤認してはいけません。
             Selection.activeGameObject = child;
             Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(m_SceneView), Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    m_SceneView, out Omni.Logical.Position3 secondEye),
+                Is.True);
             Omni.Logical.Position3 secondPivot = GetPivotViaReflection(m_SceneView);
             Omni.Logical.Position3 secondFocus = GetFocusPivot(m_SceneView);
             float secondSize = m_SceneView.size;
@@ -1359,6 +1372,10 @@ namespace Omni.Editor.Manager.Tests
                 Is.True);
             Selection.activeGameObject = m_Target;
             Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(m_SceneView), Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    m_SceneView, out Omni.Logical.Position3 thirdEye),
+                Is.True);
             Omni.Logical.Position3 thirdPivot = GetPivotViaReflection(m_SceneView);
             Omni.Logical.Position3 thirdFocus = GetFocusPivot(m_SceneView);
             float thirdSize = m_SceneView.size;
@@ -1379,8 +1396,8 @@ namespace Omni.Editor.Manager.Tests
                 secondTarget, Is.SameAs(m_Target),
                 "GPU Pickerが子Rendererを返してもF状態の正本はLogicalTransform所有者です。");
             Assert.That(
-                secondNear, Is.False,
-                "同じ論理Boundsへの2回目Fは同じフレームを維持します。");
+                secondNear, Is.True,
+                "同じ論理所有者への2回目Fは近距離フレームへ切り替わります。");
             Assert.That(thirdFocus.Value.X, Is.EqualTo(firstFocus.Value.X));
             Assert.That(thirdFocus.Value.Y, Is.EqualTo(firstFocus.Value.Y));
             Assert.That(thirdFocus.Value.Z, Is.EqualTo(firstFocus.Value.Z));
@@ -1391,14 +1408,122 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(thirdTarget, Is.SameAs(m_Target));
             Assert.That(
                 thirdNear, Is.False,
-                "3回目Fも同じフレームを維持します。");
-            Assert.That(secondSize, Is.EqualTo(firstSize));
+                "3回目Fは遠距離フレームへ戻ります。");
+            Assert.That(
+                Omni.Logical.Position3.TryDifference(
+                    firstEye, firstFocus, out Omni.Logical.Vector3 firstOffset),
+                Is.True);
+            Assert.That(
+                Omni.Logical.Position3.TryDifference(
+                    secondEye, secondFocus, out Omni.Logical.Vector3 secondOffset),
+                Is.True);
+            Assert.That(
+                Omni.Logical.Vector3.TryLength(
+                    firstOffset, out Omni.Logical.Scalar firstDistance),
+                Is.True);
+            Assert.That(
+                Omni.Logical.Vector3.TryLength(
+                    secondOffset, out Omni.Logical.Scalar secondDistance),
+                Is.True);
+            Assert.That(
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    expectedTarget.Diameter, -1, out Omni.Logical.Scalar radius),
+                Is.True);
+            Assert.That(secondDistance, Is.LessThan(firstDistance));
+            Assert.That(
+                secondDistance, Is.GreaterThan(radius),
+                "近距離フレームでもLogicalカメラを対象内部へ入れてはいけません。");
+            Assert.That(thirdEye, Is.EqualTo(firstEye));
             Assert.That(thirdSize, Is.EqualTo(firstSize));
             Assert.That(firstSize, Is.GreaterThan(0.0f));
             Assert.That(secondSize, Is.GreaterThan(0.0f));
             Assert.That(thirdSize, Is.GreaterThan(0.0f));
             Assert.That(m_SceneView.rotation, Is.EqualTo(rotationBefore));
             Assert.That(Selection.activeGameObject, Is.SameAs(m_Target));
+        }
+
+        [TestCase(false, false, false)]
+        [TestCase(false, false, true)]
+        [TestCase(false, true, false)]
+        [TestCase(false, true, true)]
+        [TestCase(true, false, false)]
+        [TestCase(true, false, true)]
+        [TestCase(true, true, false)]
+        [TestCase(true, true, true)]
+        public void FocusCycle_MatrixPreservesFarNearFarAcrossOverlayCameraAndInput(
+            bool overlayHidden,
+            bool useAlternateRadialCamera,
+            bool useHierarchyDoubleClick)
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            Camera standardCamera = m_RadialRenderer.GetComponent<Camera>();
+
+            m_RadialCameraObject = new GameObject("Focus cycle alternate RadialCamera");
+            Camera alternateCamera = m_RadialCameraObject.AddComponent<Camera>();
+            alternateCamera.enabled = false;
+            m_RadialCameraObject.AddComponent<RadialCamera>();
+
+            viewState.OverlayHidden = overlayHidden;
+            viewState.WarpCameraOverride = useAlternateRadialCamera
+                ? alternateCamera
+                : standardCamera;
+            viewState.ExploreFromSceneView = true;
+            viewState.SceneViewMode = SceneViewWarpMode.Radial;
+            Omni.Logical.SceneViewViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            m_Target = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            m_Target.name = "Focus cycle matrix target";
+            Omni.Logical.Transform logical =
+                m_Target.AddComponent<Omni.Logical.Transform>();
+            // この行列は入力・Overlay・設定元Cameraの組合せが責務です。標準表示でも
+            // Unityのfar plane内に置き、巨大Logical座標の専用テストと混在させません。
+            logical.LocalPosition = Vector("100", "200", "300");
+            logical.LocalScale = Vector("1", "1", "1");
+            Selection.activeGameObject = m_Target;
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.ResetFocusFrameCycleForTesting(
+                    m_SceneView),
+                Is.True);
+
+            bool ApplyFocus()
+            {
+                if (!useHierarchyDoubleClick)
+                {
+                    return Omni.Logical.SceneViewViewportController.FocusSelection(
+                        m_SceneView);
+                }
+
+                Omni.Logical.SceneViewViewportController.BeginHierarchyDoubleClickForTesting(
+                    m_Target,
+                    m_SceneView);
+                return Omni.Logical.SceneViewViewportController
+                    .RunHierarchyDoubleClickFallbackForTesting(
+                        m_Target,
+                        m_SceneView,
+                        Omni.Logical.SceneViewViewportController.FocusSelection);
+            }
+
+            bool[] expectedNear = { false, true, false };
+            for (int step = 0; step < expectedNear.Length; step++)
+            {
+                Assert.That(
+                    ApplyFocus(),
+                    Is.True,
+                    $"step={step}, overlayHidden={overlayHidden}, alternate=" +
+                    $"{useAlternateRadialCamera}, hierarchy={useHierarchyDoubleClick}");
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetFocusFrameStateForTesting(
+                        m_SceneView,
+                        out GameObject framedTarget,
+                        out bool nearApplied),
+                    Is.True);
+                Assert.That(framedTarget, Is.SameAs(m_Target));
+                Assert.That(nearApplied, Is.EqualTo(expectedNear[step]));
+            }
+
+            Omni.Logical.SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
         }
 
         private void CreateHiddenSceneView()

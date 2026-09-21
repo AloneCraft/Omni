@@ -257,6 +257,80 @@ namespace Omni.Editor.Diagnostics
             return DescribeRadialWarpState();
         }
 
+        /// <summary>
+        /// Overlayの「設定元カメラへ視点を合わせる」と同じ一回限りの要求を、実Scene Viewへ発行します。
+        /// GPU画像検証で前Sceneの空の視点を誤って撮影しないための自動化入口です。
+        /// </summary>
+        public static string RequestViewSyncToRadialSourceForVerification()
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null || sceneView.camera == null)
+            {
+                throw new InvalidOperationException("An active Scene View is required.");
+            }
+
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+            if (state.WarpCameraOverride == null)
+            {
+                throw new InvalidOperationException(
+                    "A RadialCamera source must be selected before synchronizing the Scene View.");
+            }
+
+            state.PendingViewSync = true;
+            state.OverlayHidden = false;
+            sceneView.Repaint();
+            return "Scene View source-camera synchronization requested.";
+        }
+
+        /// <summary>
+        /// ReflectionProbesの設定元Cameraと比較対象を同時に見渡す外部Scene Viewを構成します。
+        /// Camera中心と対象中心の間を斜めから見るため、物理位置と対数位置の距離関係を観測できます。
+        /// </summary>
+        public static string ConfigureReflectionComparisonOverviewForVerification()
+        {
+            Scene scene = SceneManager.GetActiveScene();
+            if (!scene.IsValid() || !scene.isLoaded || scene.name != "ReflectionProbes")
+            {
+                throw new InvalidOperationException(
+                    "ReflectionProbes must be the active loaded Scene.");
+            }
+
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            Vector3 target = new(0f, 1.5f, -3f);
+            Vector3 eye = new(18f, 12f, -22f);
+            Quaternion rotation = Quaternion.LookRotation((target - eye).normalized, Vector3.up);
+            if (!TryConfigureViewForAutomation(
+                    sceneView,
+                    target,
+                    18f,
+                    rotation,
+                    out string failure))
+            {
+                throw new InvalidOperationException(failure);
+            }
+
+            if (!Omni.Logical.Scalar.TryFromFloat(eye.x, out Omni.Logical.Scalar eyeX) ||
+                !Omni.Logical.Scalar.TryFromFloat(eye.y, out Omni.Logical.Scalar eyeY) ||
+                !Omni.Logical.Scalar.TryFromFloat(eye.z, out Omni.Logical.Scalar eyeZ))
+            {
+                throw new InvalidOperationException("ReflectionProbes overview eye is invalid.");
+            }
+
+            var logicalEye = new Omni.Logical.Position3(
+                new Omni.Logical.Vector3(eyeX, eyeY, eyeZ));
+            if (!TryMoveLogicalCameraForAutomation(
+                    sceneView,
+                    in logicalEye,
+                    rotation,
+                    out failure))
+            {
+                throw new InvalidOperationException(failure);
+            }
+
+            sceneView.Repaint();
+            return "ReflectionProbes comparison overview configured.";
+        }
+
         /// <summary>受入検証で一時選択した設定元を解除します。探索/観察状態は保持します。</summary>
         public static string ClearRadialSourceForVerification()
         {

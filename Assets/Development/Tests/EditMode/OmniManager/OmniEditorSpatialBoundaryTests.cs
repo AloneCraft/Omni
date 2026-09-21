@@ -53,6 +53,7 @@ namespace Omni.Editor.Manager.Tests
         public void SetUp()
         {
             OmniEditorSpatialBoundary.ClearEffectiveProjectionFrames();
+            OmniEditorSpatialBoundary.ClearGridBuildClaimsForTesting();
             var probe = new OmniViewState();
             m_OriginalGridXAxisColor = probe.GridXAxisColor;
             m_OriginalGridYAxisColor = probe.GridYAxisColor;
@@ -67,6 +68,7 @@ namespace Omni.Editor.Manager.Tests
         public void TearDown()
         {
             OmniEditorSpatialBoundary.ClearEffectiveProjectionFrames();
+            OmniEditorSpatialBoundary.ClearGridBuildClaimsForTesting();
             var probe = new OmniViewState();
             probe.GridXAxisColor = m_OriginalGridXAxisColor;
             probe.GridYAxisColor = m_OriginalGridYAxisColor;
@@ -235,6 +237,83 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void UnityStandardGrid_IsHiddenWhenOmniGridOwnsSceneView()
+        {
+            var sceneView = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                sceneView.showGrid = true;
+
+                OmniEditorSpatialBoundary.HideUnityStandardGridForTesting(sceneView);
+
+                Assert.That(sceneView.showGrid, Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sceneView);
+            }
+        }
+
+        [Test]
+        public void GridBuildDispatch_AllowsOnlyRepaint()
+        {
+            Assert.That(
+                OmniEditorSpatialBoundary.ShouldDispatchGridBuildForTesting(EventType.Layout),
+                Is.False);
+            Assert.That(
+                OmniEditorSpatialBoundary.ShouldDispatchGridBuildForTesting(EventType.MouseMove),
+                Is.False);
+            Assert.That(
+                OmniEditorSpatialBoundary.ShouldDispatchGridBuildForTesting(EventType.Repaint),
+                Is.True);
+        }
+
+        [Test]
+        public void GridBuildClaim_AllowsOnlyOneBuildPerSceneViewAndRepaintSequence()
+        {
+            var sceneView = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryClaimGridBuildForTesting(sceneView, 41UL),
+                    Is.True);
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryClaimGridBuildForTesting(sceneView, 41UL),
+                    Is.False,
+                    "同一Scene Viewの同一Repaintでグリッドを二重構築してはいけません");
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryClaimGridBuildForTesting(sceneView, 42UL),
+                    Is.True,
+                    "次のRepaintでは新しいグリッド構築を許可する必要があります");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sceneView);
+            }
+        }
+
+        [Test]
+        public void GridBuildClaim_IsSeparatedBySceneView()
+        {
+            var first = ScriptableObject.CreateInstance<SceneView>();
+            var second = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryClaimGridBuildForTesting(first, 73UL),
+                    Is.True);
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryClaimGridBuildForTesting(second, 73UL),
+                    Is.True,
+                    "一つのScene Viewの構築済み状態を別Scene Viewへ共有してはいけません");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(first);
+                UnityEngine.Object.DestroyImmediate(second);
+            }
+        }
         [Test]
         public void BlendBoundaryFace_MatchesStraightAlphaContract()
         {

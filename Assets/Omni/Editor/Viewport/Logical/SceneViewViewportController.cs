@@ -2295,17 +2295,16 @@ namespace Omni.Logical
         /// （上記参照）、Far は描画範囲の都合だけで選べます。
         /// </para>
         /// <para>
-        /// <b>10000 では小さすぎます。</b>対数モードではカメラの実座標が原点から大きく離れ得ます
-        /// （ズームアウトで <c>cameraDistance</c> が伸びるため。実測で 68 万）。Far が
-        /// カメラと原点の距離より小さいと、Unity ネイティブの Scene View 描画（原点平面に
-        /// 描かれるグリッド等）が far 平面より外の点へ到達できず、
-        /// <c>Screen position out of view frustum (screen pos 0, 0, 10000)</c> が
-        /// 画面左右端ぶん交互に毎フレーム出続けます。1e6 へ引き上げて解消することを実機で確認済み。
+        /// <b>10000 では小さすぎます。</b>対数モードの物理描画範囲として、過去に
+        /// <c>cameraDistance</c> 約68万を観測したため、Radial描画予算は1e6を維持します。
+        /// ただし <c>Screen position out of view frustum</c> のscreen zはカメラからの深度であり、
+        /// Logical pivotや<c>cameraDistance</c>そのものではありません。
         /// </para>
         /// <para>
-        /// <b>既知の限界。</b>これは固定値なので、カメラの実距離が 1e6 を超えるほど
-        /// ズームアウトすると同じ警告が戻ります。恒久的に無くすには <c>cameraDistance</c> 自体を
-        /// 制限する必要があり、それはズーム操作の意味論に踏み込む別の変更になります。
+        /// 巨大な物理Scene View座標では、投影行列の明示代入によりUnityのcustom projection
+        /// 経路で逆変換が退化し、同じnear/farの自動投影では出ないfrustum errorが発生します。
+        /// 描画中のclip同期はRadialGlobalRenderSystemが自動投影の所有権を保ったまま行います。
+        /// このエラーを理由にFarを増やしたり<c>cameraDistance</c>を制限したりしません。
         /// </para>
         /// </remarks>
         private const float RadialFixedCameraFarClip = 1000000f;

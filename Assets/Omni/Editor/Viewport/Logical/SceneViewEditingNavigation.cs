@@ -111,9 +111,13 @@ namespace Omni.Logical
             float halfFov = EditingHalfFov(view);
             float aspect = view.camera.aspect;
             if (!float.IsFinite(aspect) || aspect <= 0 || !(halfFov > 0)) return false;
+            GameObject focusIdentity = ResolveFocusIdentity(Selection.activeGameObject);
+            bool useNear = ResolveNextFocusFrame(state, focusIdentity);
             // SceneViewの保存画角は縦横の狭い側の画角です（縦長Viewでも同じ余白）。
             float limitingAngle = halfFov;
-            if (!ScaleEditing(diameter, 0.6f / Mathf.Sin(limitingAngle), out var distance) ||
+            float frameScale = useNear ? 0.15f : 0.6f;
+            if (!ScaleEditing(diameter, frameScale / Mathf.Sin(limitingAngle), out var distance) ||
+                (useNear && !TryKeepNearFrameOutsideDiameter(diameter, distance, out distance)) ||
                 !TryGetCameraPosition(view, out var oldEye)) return false;
             var bookmark = new EditingViewBookmark(view, state, oldEye);
             if (!TryPlaceEditingView(view, focus, distance, view.rotation)) return false;
@@ -125,8 +129,7 @@ namespace Omni.Logical
                 state.EditingHistory.Add(bookmark);
             }
             state.EditingSize = diameter;
-            state.LastFramedTarget = ResolveFocusIdentity(Selection.activeGameObject);
-            state.NearFrameApplied = false;
+            CommitFocusFrame(state, focusIdentity, useNear);
             UpdateAutomaticNear(view);
             if (view.orthographic) OmniViewStateRegistry.GetOrCreate(view).EditingOrthographicPreview = true;
             // 自己中心Radialの論理Fも、通常のFと同じく意図した大移動として監視へ伝えます。
@@ -135,7 +138,7 @@ namespace Omni.Logical
                 view,
                 Selection.activeGameObject,
                 true,
-                $"frame=editing, size={view.size:G9}, distance={distance}");
+                $"frame={(useNear ? "near" : "far")}, size={view.size:G9}, distance={distance}");
             return true;
         }
 
