@@ -81,6 +81,47 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ComparisonObserver_KeepsSceneViewEyeInPhysicalSpace()
+        {
+            RadialCamera driver = CreateDriver(Vector3.zero, linearRadius: 10f);
+            Camera eye = CreateEye(Vector3.zero);
+            RadialWarpSource source = RadialWarpSource.Observer(
+                driver,
+                includeUnwarpedCullingVolume: true);
+            Omni.Logical.Position3 center = Position("0", "0", "0");
+            Omni.Logical.Position3 logicalEye = Position("100", "-200", "300");
+
+            var comparisonContext = new Omni.Logical.SceneViewRenderContext(
+                center,
+                Vector3.zero,
+                isComparisonMode: true,
+                logicalEye);
+            Assert.IsTrue(RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
+                eye, in source, in comparisonContext, identity: false,
+                out RadialGlobalRenderSystem.WarpParameters comparison));
+
+            Assert.That(comparison.EyeRelative.w, Is.EqualTo(-1f),
+                "Comparison Scene View eye must remain in physical space.");
+            Vector3 decodedComparison = Decode(
+                comparison.EyeRelative,
+                comparison.EyeRelativeExponent);
+            Assert.That(decodedComparison.x, Is.EqualTo(100f).Within(1e-5f));
+            Assert.That(decodedComparison.y, Is.EqualTo(-200f).Within(1e-5f));
+            Assert.That(decodedComparison.z, Is.EqualTo(300f).Within(1e-5f));
+
+            var regularContext = new Omni.Logical.SceneViewRenderContext(
+                center,
+                Vector3.zero,
+                isComparisonMode: false,
+                logicalEye);
+            Assert.IsTrue(RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
+                eye, in source, in regularContext, identity: false,
+                out RadialGlobalRenderSystem.WarpParameters regular));
+            Assert.That(regular.EyeRelative.w, Is.EqualTo(0f),
+                "A regular observer keeps the radial-mapped eye contract.");
+        }
+
+        [Test]
         public void ViewRows_UseOnlyCameraRotationAndUnityZFlip()
         {
             Camera eye = CreateEye(new Vector3(17f, -23f, 31f));
@@ -172,6 +213,9 @@ namespace Omni.Editor.Manager.Tests
 
         private static Omni.Logical.Vector3 Vector(string x, string y, string z) =>
             new(Parse(x), Parse(y), Parse(z));
+
+        private static Omni.Logical.Position3 Position(string x, string y, string z) =>
+            new(new Omni.Logical.Vector3(Parse(x), Parse(y), Parse(z)));
 
         private static Omni.Logical.Scalar Parse(string text)
         {

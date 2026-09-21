@@ -201,6 +201,10 @@ namespace Omni.Editor.Manager.Tests
                 "接続線のStandard端点がLogical相対packetを使っていません。");
             StringAssert.Contains("_RadialTransformRelative", connectionShader,
                 "接続線のRadial端点がLogical相対packetを使っていません。");
+            StringAssert.Contains("_ComparisonEyeRelative.w < -0.5f", wireShader,
+                "Radial Wireframeが比較中の物理Scene View視点を保持していません。");
+            StringAssert.Contains("eyeRelative.w < -0.5f", connectionShader,
+                "対応線が比較中の物理Scene View視点を保持していません。");
             StringAssert.Contains("EnsureStandardProxy(target, warpCamera, sceneView);", text,
                 "Standard ShadingがURPの通常描画経路（プロキシ）から外れています。");
             StringAssert.DoesNotContain("GetOrCreateRadialPreviewMaterial", text,
@@ -217,7 +221,13 @@ namespace Omni.Editor.Manager.Tests
                 "Standardプロキシが元マテリアルをそのまま使っていません。");
             StringAssert.Contains(
                 "TryCreateCameraRelativeWarpParameters", text,
-                "StandardプロキシがScene View自己中心のRadial frameを作っていません。");
+                "StandardプロキシがScene View Eye基準のcamera-relative frameを作っていません。");
+            StringAssert.Contains(
+                "identity: side == MeshSide.Standard", text,
+                "Standard Wireframeが物理位置P-Eの恒等表示になっていません。");
+            StringAssert.Contains(
+                "identity: true", text,
+                "Standard Shadingが物理位置P-Eの恒等表示になっていません。");
             StringAssert.Contains(
                 "TryCreateCameraScopedRadialTransform", text,
                 "StandardプロキシがLogical姿勢をcamera-relative packetへ変換していません。");

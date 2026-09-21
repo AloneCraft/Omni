@@ -15,10 +15,11 @@
 
 ## 座標と投影の契約
 
-- Standard は「Radial変形前のLogical姿勢」を、現在のScene View自身を中心に同じ表示曲線で有限化して示す。Radial は選択した `RadialCamera` を中心に変形した後を示す。
+- Standard は変形前の物理位置 `P` を示す。Radial は設定元Cameraの位置 `C` を中心に、`C + F(P - C)` へ対数圧縮した位置を示す。設定元Cameraのギズモ、Standard、Radialを同じScene View視点 `E` から比較し、Radial側の投影で `E` 自体を対数変換しない。
+- 比較用のcamera-relative位置は、Standardが `P - E`、Radialが `F(P - C) - (E - C)` である。`F(P - C) - F(E - C)` は対象より視点距離を強く縮めて画面上の巨大化を起こすため、比較表示では使用しない。
 - Shading、Wireframe、対応点の接続線は、同じ `SceneViewRenderContext`、`WarpParameters`、`DrawTransform` から作るcamera-relative packetを使う。表示形式を変えても同じ側の位置と大きさが変わってはならない。
 - `Transform.localToWorldMatrix`、`Camera.transform.position`、`_ObjectToWorld`、`_WarpCamPos` などの巨大な絶対 `float` を比較表示の投影正本にしない。Logicalの差分は仮数・指数のままGPUへ渡し、有限なcamera-relative値にした後だけ投影する。
-- `Camera.nearClipPlane` と `RadialCamera.nearClipPlane` はクリップ境界であり、比較対象のLogical寸法を決める倍率ではない。両者を同じ値にしても、絶対 `float` の精度喪失や誤った座標経路は修復できない。
+- `Camera.nearClipPlane / RadialCamera.nearClip` はRadial曲線の入力倍率 `M` へ影響する。両者を同じ値にすると `M=1` になるが、曲線自体が恒等になるわけではない。また、対象とScene View視点の両方を変換する誤った座標経路はnear値を揃えても修復できない。
 
 ## None の表示契約
 

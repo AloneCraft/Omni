@@ -51,6 +51,7 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
                 float4 currentCurve = OmniRadialCameraCurveValue();
                 float4 currentEye = OmniRadialCameraEyeRelativeValue();
                 bool currentPresentationEye = currentState.z > 0.5f;
+                bool currentFixedComparisonEye = currentState.z < -0.5f;
 
                 RadialMapSample currentEyeSample;
                 if (currentPresentationEye)
@@ -64,8 +65,12 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
                 {
                     currentEyeSample = RadialSampleRelativeExponent(
                         currentEye.xyz, currentEye.w,
-                        currentCurve.x, currentCurve.y,
-                        currentCurve.z, currentCurve.w);
+                        currentFixedComparisonEye ? 1.0f : currentCurve.x,
+                        currentFixedComparisonEye
+                            ? OMNI_RADIAL_MODE_IDENTITY
+                            : currentCurve.y,
+                        currentCurve.z,
+                        currentFixedComparisonEye ? 0.0f : currentCurve.w);
                 }
 
                 float3 objectMantissa;
@@ -106,6 +111,7 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
                 float4 previousCurve = OmniRadialCameraPreviousCurveValue();
                 float4 previousEye = OmniRadialCameraPreviousEyeRelativeValue();
                 bool previousPresentationEye = previousState.z > 0.5f;
+                bool previousFixedComparisonEye = previousState.z < -0.5f;
                 if (previousPresentationEye)
                 {
                     float3 shiftedMantissa;
@@ -129,8 +135,12 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
 
                 float3 previousEyeMapped = RadialMapRelativeExponent(
                     previousEye.xyz, previousEye.w,
-                    previousCurve.x, previousCurve.y,
-                    previousCurve.z, previousCurve.w);
+                    previousFixedComparisonEye ? 1.0f : previousCurve.x,
+                    previousFixedComparisonEye
+                        ? OMNI_RADIAL_MODE_IDENTITY
+                        : previousCurve.y,
+                    previousCurve.z,
+                    previousFixedComparisonEye ? 0.0f : previousCurve.w);
                 return previousObjectMapped - previousEyeMapped;
             }
 

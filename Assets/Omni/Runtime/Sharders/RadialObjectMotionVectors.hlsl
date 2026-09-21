@@ -66,6 +66,7 @@ float3 OmniRadialPreviousCameraRelative(float3 previousPositionOS)
     }
 
     bool presentationEye = previousState.z > 0.5f;
+    bool fixedComparisonEye = previousState.z < -0.5f;
     if (presentationEye)
     {
         float3 shiftedMantissa;
@@ -89,8 +90,10 @@ float3 OmniRadialPreviousCameraRelative(float3 previousPositionOS)
 
     RadialMapSample eyeSample = RadialSampleRelativeExponent(
         previousEye.xyz, previousEye.w,
-        previousCurve.x, previousCurve.y,
-        previousCurve.z, previousCurve.w);
+        fixedComparisonEye ? 1.0f : previousCurve.x,
+        fixedComparisonEye ? OMNI_RADIAL_MODE_IDENTITY : previousCurve.y,
+        previousCurve.z,
+        fixedComparisonEye ? 0.0f : previousCurve.w);
     return objectSample.mappedRelative - eyeSample.mappedRelative;
 }
 

@@ -99,6 +99,14 @@ Shader "Hidden/Omni/RadialWireDebug"
                     _ComparisonCurve.y,
                     _ComparisonCurve.z,
                     _ComparisonCurve.w);
+                if (_ComparisonEyeRelative.w < -0.5f)
+                {
+                    float3 physicalEye = _ComparisonEyeRelative.xyz * exp2(clamp(
+                        _ComparisonEyeRelativeExponent,
+                        -126.0f,
+                        126.0f));
+                    return objectSample.mappedRelative - physicalEye;
+                }
                 RadialMapSample eyeSample = RadialSampleRelativeExponent(
                     _ComparisonEyeRelative.xyz,
                     _ComparisonEyeRelativeExponent,

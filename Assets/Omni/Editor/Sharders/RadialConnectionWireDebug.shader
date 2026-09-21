@@ -119,6 +119,14 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
                     curve.y,
                     curve.z,
                     curve.w);
+                if (eyeRelative.w < -0.5f)
+                {
+                    float3 physicalEye = eyeRelative.xyz * exp2(clamp(
+                        eyeRelativeExponent,
+                        -126.0f,
+                        126.0f));
+                    return objectSample.mappedRelative - physicalEye;
+                }
                 RadialMapSample eyeSample = RadialSampleRelativeExponent(
                     eyeRelative.xyz,
                     eyeRelativeExponent,

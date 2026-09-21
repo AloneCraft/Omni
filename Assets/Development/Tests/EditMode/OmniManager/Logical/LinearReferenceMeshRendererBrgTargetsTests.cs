@@ -2,6 +2,7 @@ using Omni.Editor.Manager.Tests;
 using NUnit.Framework;
 using Omni.Editor.Overlay;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Omni.Logical
 {
@@ -79,6 +80,63 @@ namespace Omni.Logical
                 Omni.Logical.LinearReferenceMeshRenderer.HasEffectiveComparisonTargets(),
                 Is.True,
                 "BRG対象だけのSceneを「Radial対象なし」と警告してはいけません。");
+        }
+
+        [Test]
+        public void StandardProxy_InheritsSourceRendererLightingStateAndPropertyBlock()
+        {
+            var proxyObject = new GameObject("Standard comparison proxy test");
+            MeshRenderer proxy = proxyObject.AddComponent<MeshRenderer>();
+            var sourceBlock = new MaterialPropertyBlock();
+            var copiedBlock = new MaterialPropertyBlock();
+            int sourceValueId = Shader.PropertyToID("_OmniStandardProxySourceValue");
+
+            try
+            {
+                m_Owner.layer = 2;
+                m_Renderer.receiveShadows = false;
+                m_Renderer.lightmapIndex = 5;
+                m_Renderer.lightmapScaleOffset = new Vector4(0.25f, 0.5f, 0.125f, 0.375f);
+                m_Renderer.realtimeLightmapIndex = 7;
+                m_Renderer.realtimeLightmapScaleOffset = new Vector4(0.75f, 0.25f, 0.5f, 0.125f);
+                m_Renderer.lightProbeUsage = LightProbeUsage.CustomProvided;
+                m_Renderer.reflectionProbeUsage = ReflectionProbeUsage.Simple;
+                m_Renderer.renderingLayerMask = 0x12u;
+                m_Renderer.sortingLayerID = 0;
+                m_Renderer.sortingOrder = 17;
+                m_Renderer.rendererPriority = 9;
+                sourceBlock.SetFloat(sourceValueId, 42.5f);
+                m_Renderer.SetPropertyBlock(sourceBlock);
+
+                Omni.Logical.LinearReferenceMeshRenderer
+                    .SynchronizeStandardProxyRendererStateForTesting(
+                        m_Renderer,
+                        proxy,
+                        copiedBlock);
+
+                Assert.That(proxy.gameObject.layer, Is.EqualTo(m_Owner.layer));
+                Assert.That(proxy.receiveShadows, Is.EqualTo(m_Renderer.receiveShadows));
+                Assert.That(proxy.lightmapIndex, Is.EqualTo(m_Renderer.lightmapIndex));
+                Assert.That(proxy.lightmapScaleOffset, Is.EqualTo(m_Renderer.lightmapScaleOffset));
+                Assert.That(proxy.realtimeLightmapIndex, Is.EqualTo(m_Renderer.realtimeLightmapIndex));
+                Assert.That(
+                    proxy.realtimeLightmapScaleOffset,
+                    Is.EqualTo(m_Renderer.realtimeLightmapScaleOffset));
+                Assert.That(proxy.lightProbeUsage, Is.EqualTo(m_Renderer.lightProbeUsage));
+                Assert.That(proxy.reflectionProbeUsage, Is.EqualTo(m_Renderer.reflectionProbeUsage));
+                Assert.That(proxy.renderingLayerMask, Is.EqualTo(m_Renderer.renderingLayerMask));
+                Assert.That(proxy.sortingOrder, Is.EqualTo(m_Renderer.sortingOrder));
+                Assert.That(proxy.rendererPriority, Is.EqualTo(m_Renderer.rendererPriority));
+                Assert.That(copiedBlock.GetFloat(sourceValueId), Is.EqualTo(42.5f));
+                Assert.That(
+                    proxy.shadowCastingMode,
+                    Is.EqualTo(ShadowCastingMode.Off),
+                    "比較proxyが元Rendererの影所有権まで引き継いではいけません。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(proxyObject);
+            }
         }
     }
 }

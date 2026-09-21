@@ -559,38 +559,33 @@ void OmniRadialCameraFacingLabelFrame(
 
 RadialMapSample OmniRadialEyeSample()
 {
-    // 自己中心Orbitの残差は頂点へ写像前に適用するため、写像後のEyeは原点です。
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    bool presentationEye = OmniRadialCameraStateValue().z > 0.5f;
+    float eyeMode = OmniRadialCameraStateValue().z;
+    float3 eyeMantissa = OmniRadialCameraEyeRelativeValue().xyz;
+    float eyeExponent = OmniRadialCameraEyeRelativeValue().w;
 #else
-    bool presentationEye = OmniRadialUsesSharedUnityTransform()
-        ? OmniRadialCameraStateValue().z > 0.5f : _RadialGlobal_EyeRelative.w > 0.5f;
+    bool usesSharedTransform = OmniRadialUsesSharedUnityTransform();
+    float eyeMode = usesSharedTransform
+        ? OmniRadialCameraStateValue().z : _RadialGlobal_EyeRelative.w;
+    float3 eyeMantissa = usesSharedTransform
+        ? OmniRadialCameraEyeRelativeValue().xyz : _RadialGlobal_EyeRelative.xyz;
+    float eyeExponent = usesSharedTransform
+        ? OmniRadialCameraEyeRelativeValue().w : _RadialGlobal_EyeRelativeExponent;
 #endif
-    if (presentationEye)
+
+    // +1は自己中心Orbit残差、-1は設定元Camera基準の比較表示です。
+    // 比較では対象だけをF(P-C)へ圧縮し、Scene ViewのEye差分E-Cは線形のまま引きます。
+    if (eyeMode > 0.5f)
         return RadialSampleRelativeExponent(float3(0, 0, 0), 0, 1, 2, 10, 0);
-    if (OmniRadialUsesSharedUnityTransform())
-    {
+    if (eyeMode < -0.5f)
         return RadialSampleRelativeExponent(
-            OmniRadialCameraEyeRelativeValue().xyz,
-            OmniRadialCameraEyeRelativeValue().w,
-            OmniRadialCameraCurveValue().x,
-            OmniRadialCameraCurveValue().y,
-            OmniRadialCameraCurveValue().z,
-            OmniRadialCameraCurveValue().w);
-    }
+            eyeMantissa, eyeExponent, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0);
 
     float4 curve = OmniRadialCurveValue();
-#if defined(UNITY_DOTS_INSTANCING_ENABLED)
     return RadialSampleRelativeExponent(
-        OmniRadialCameraEyeRelativeValue().xyz,
-        OmniRadialCameraEyeRelativeValue().w,
+        eyeMantissa,
+        eyeExponent,
         curve.x, curve.y, curve.z, curve.w);
-#else
-    return RadialSampleRelativeExponent(
-        _RadialGlobal_EyeRelative.xyz,
-        _RadialGlobal_EyeRelativeExponent,
-        curve.x, curve.y, curve.z, curve.w);
-#endif
 }
 
 float4 OmniRadialCameraPreviousStateValue()
@@ -676,21 +671,9 @@ float3 OmniRadialReconstructProjectorWorldPosition(
     float3 mappedCameraRelative =
         mappedWorldPosition - GetCurrentViewPosition();
     float4 curve = OmniRadialCameraCurveValue();
-    float4 eyeValue = OmniRadialCameraEyeRelativeValue();
     bool presentationEye = OmniRadialCameraStateValue().z > 0.5f;
-    RadialMapSample eyeSample;
-    if (presentationEye)
-    {
-        eyeSample = RadialSampleRelativeExponent(
-            float3(0.0f, 0.0f, 0.0f), 0.0f,
-            curve.x, curve.y, curve.z, curve.w);
-    }
-    else
-    {
-        eyeSample = RadialSampleRelativeExponent(
-            eyeValue.xyz, eyeValue.w,
-            curve.x, curve.y, curve.z, curve.w);
-    }
+    float4 eyeValue = OmniRadialCameraEyeRelativeValue();
+    RadialMapSample eyeSample = OmniRadialEyeSample();
 
     float3 logicalMantissa;
     float logicalExponent;

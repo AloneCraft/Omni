@@ -185,6 +185,12 @@ namespace Omni.Logical
             public readonly GameObject Owner;
 
             /// <summary>
+            /// Standard Shading proxyへ照明・Probe・MaterialPropertyBlock状態を引き継ぐ元Renderer。
+            /// TerrainはRendererを持たないためnullです。
+            /// </summary>
+            public readonly Renderer SourceRenderer;
+
+            /// <summary>
             /// Shading プロキシのマテリアル源。<see cref="Renderer"/> ではなくマテリアル自体を
             /// 持つのは、Terrain が Renderer ではなく <see cref="Terrain.materialTemplate"/> で
             /// マテリアルを持つためです。
@@ -205,10 +211,12 @@ namespace Omni.Logical
             public readonly Mesh OriginalMesh;
 
             public ComparisonTarget(
-                GameObject owner, Material[] sourceMaterials, global::UnityEngine.Vector3[] localVertices,
+                GameObject owner, Renderer sourceRenderer, Material[] sourceMaterials,
+                global::UnityEngine.Vector3[] localVertices,
                 int[] triangles, Matrix4x4 localToWorld, Mesh originalMesh)
             {
                 Owner = owner;
+                SourceRenderer = sourceRenderer;
                 SourceMaterials = sourceMaterials;
                 LocalVertices = localVertices;
                 Triangles = triangles;
@@ -4781,7 +4789,7 @@ namespace Omni.Logical
 
             (global::UnityEngine.Vector3[] vertices, int[] triangles) = GetOrCacheMeshData(meshFilter.sharedMesh);
             target = new ComparisonTarget(
-                candidate.gameObject, candidate.sharedMaterials, vertices, triangles,
+                candidate.gameObject, candidate, candidate.sharedMaterials, vertices, triangles,
                 candidate.localToWorldMatrix, meshFilter.sharedMesh);
             return target.IsValid;
         }
@@ -4823,6 +4831,7 @@ namespace Omni.Logical
             // 情報に依存するため、MeshRenderer へ載せ替えた格子では実物どおりには出ません。
             target = new ComparisonTarget(
                 candidate.gameObject,
+                null,
                 new[] { candidate.materialTemplate },
                 cached.Vertices,
                 cached.Triangles,
@@ -5406,7 +5415,7 @@ namespace Omni.Logical
                     sceneView.camera,
                     in source,
                     in packetContext,
-                    identity: false,
+                    identity: side == MeshSide.Standard,
                     out RadialGlobalRenderSystem.WarpParameters frame) ||
                 !RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
                     sceneView.camera,
@@ -5575,7 +5584,7 @@ namespace Omni.Logical
 
         /// <summary>
         /// Standard=Shading用のプロキシを、ワープ前のLogical姿勢から
-        /// Scene View自己中心のRadial表示へ正規化して用意します。
+        /// Scene View Eye基準の恒等camera-relative表示として用意します。
         /// </summary>
         /// <remarks>
         /// <para>
@@ -5649,17 +5658,27 @@ namespace Omni.Logical
                 renderer.sharedMaterials = sourceMaterials;
             }
 
-            // 元の localToWorld をそのまま再現します。MeshRenderer の変換はもともと TRS なので、
-            // 分解して失われる情報はありません。
-            proxy.transform.SetPositionAndRotation(
-                target.LocalToWorld.GetPosition(), target.LocalToWorld.rotation);
-            proxy.transform.localScale = target.LocalToWorld.lossyScale;
+            // 元Rendererの照明入力も、Material/Transformと同じく比較の正本です。
+            // これを省くと形と位置は一致してもLightmap、Light Probe、Reflection Probe、
+            // Rendering Layer、MPBが既定値になり、Standardだけが暗い偽の比較になります。
+            s_StandardBlock ??= new MaterialPropertyBlock();
+            SynchronizeStandardProxyRendererState(
+                target.SourceRenderer,
+                renderer,
+                s_StandardBlock);
 
-            // Scene View自己中心packetは毎フレーム書き直します。Play中は元Materialが元Materialごとの共有
+            // Matrix4x4.rotation は反転scaleや特異行列でUnity Assertを発生させます。
+            // Transformの正規化済みworld rotationを直接使い、位置とlossyScaleだけを合わせます。
+            // 比較proxyはrootに置くため、sourceのlocal値ではなくworld値を使います。
+            proxy.transform.SetPositionAndRotation(
+                target.Owner.transform.position,
+                target.Owner.transform.rotation);
+            proxy.transform.localScale = target.Owner.transform.lossyScale;
+
+            // Scene View Eye基準の恒等packetは毎フレーム書き直します。Play中は元Materialが元Materialごとの共有
             // ランタイムインスタンスへ差し替えられ、そちらへワープ値が直接書かれるため
             // （RadialGlobalRenderSystem.EnsureRuntimeMaterialInstances）、生成時に1回書く
             // だけではマテリアル側の値に負けます。
-            s_StandardBlock ??= new MaterialPropertyBlock();
             renderer.enabled = TryWriteSceneViewCenteredStandardPacket(
                 target.Owner.transform,
                 warpCamera,
@@ -5672,8 +5691,53 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 変形前のLogical姿勢を、観測中のScene View自身を中心に同じRadial曲線で表示します。
-        /// 選択Cameraの中心で変形済みの実物とは別の中心を明示し、絶対floatを経由しません。
+        /// Standard Shading proxyへ、元Rendererのカメラ非依存な照明入力を同期します。
+        /// 比較proxyは他カメラへ影を落としてはいけないためshadowCastingModeだけはコピーしません。
+        /// </summary>
+        private static void SynchronizeStandardProxyRendererState(
+            Renderer source,
+            MeshRenderer proxy,
+            MaterialPropertyBlock destinationBlock)
+        {
+            destinationBlock?.Clear();
+            if (source == null || proxy == null || destinationBlock == null)
+            {
+                return;
+            }
+
+            // 生成経路に依存させず、比較proxyが実シーンへ影を落とさない不変条件をここでも固定します。
+            proxy.shadowCastingMode = ShadowCastingMode.Off;
+            proxy.gameObject.layer = source.gameObject.layer;
+            proxy.receiveShadows = source.receiveShadows;
+            proxy.lightmapIndex = source.lightmapIndex;
+            proxy.lightmapScaleOffset = source.lightmapScaleOffset;
+            proxy.realtimeLightmapIndex = source.realtimeLightmapIndex;
+            proxy.realtimeLightmapScaleOffset = source.realtimeLightmapScaleOffset;
+            proxy.lightProbeUsage = source.lightProbeUsage;
+            proxy.reflectionProbeUsage = source.reflectionProbeUsage;
+            proxy.probeAnchor = source.probeAnchor;
+            proxy.lightProbeProxyVolumeOverride = source.lightProbeProxyVolumeOverride;
+            proxy.renderingLayerMask = source.renderingLayerMask;
+            proxy.sortingLayerID = source.sortingLayerID;
+            proxy.sortingOrder = source.sortingOrder;
+            proxy.rendererPriority = source.rendererPriority;
+
+            // 元のMPBへcomparison packetを追記してからproxyへ設定します。Clearせずにpacketだけを
+            // 書くと前フレーム・別対象の値が混ざり、逆に新規blockへpacketだけを書くと元Rendererの
+            // 色・Probe補助値などを落とすため、必ずこの順序にします。
+            source.GetPropertyBlock(destinationBlock);
+        }
+
+        /// <summary>Standard proxy照明同期の回帰テスト境界です。</summary>
+        internal static void SynchronizeStandardProxyRendererStateForTesting(
+            Renderer source,
+            MeshRenderer proxy,
+            MaterialPropertyBlock destinationBlock) =>
+            SynchronizeStandardProxyRendererState(source, proxy, destinationBlock);
+
+        /// <summary>
+        /// 変形前のLogical姿勢を、観測中のScene View Eyeからの物理差分P-Eで表示します。
+        /// 選択CameraのRadial曲線を適用せず、絶対floatも経由しません。
         /// </summary>
         private static bool TryWriteSceneViewCenteredStandardPacket(
             global::UnityEngine.Transform target,
@@ -5709,7 +5773,7 @@ namespace Omni.Logical
                     sceneView.camera,
                     in source,
                     in selfCenteredContext,
-                    identity: false,
+                    identity: true,
                     out RadialGlobalRenderSystem.WarpParameters parameters) ||
                 !RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
                     sceneView.camera,
@@ -5778,8 +5842,8 @@ namespace Omni.Logical
             // 使っている forceRenderingOff はカメラごとにスコープされない上、影の計算には
             // 効きません。既定は shadowCastingMode=On なので、生成時に必ず切ります。
             //
-            // 逆に receiveShadows / lightProbeUsage / reflectionProbeUsage は既定のままにします。
-            // これらはプロキシ自身の見え方にしか効かず、実物と揃えないと
+            // receiveShadows / Lightmap / Probe / Rendering Layer / MPBは毎Repaint元Rendererから
+            // 同期します。これらはproxy自身の見え方にしか効かず、実物と揃えないと
             // 「Standardだけ環境光や反射が無くて暗い」という別の比較の嘘になります。
             renderer.shadowCastingMode = ShadowCastingMode.Off;
 

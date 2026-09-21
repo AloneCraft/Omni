@@ -48,6 +48,7 @@ float3 OmniVfxSharedWorldToCameraRelative(float3 positionWS)
 
     // shared cameraの自己中心Orbit残差も、通常Meshと同じく写像前に適用します。
     bool presentationEye = _OmniRadialCamera_State.z > 0.5f;
+    bool fixedComparisonEye = _OmniRadialCamera_State.z < -0.5f;
     if (presentationEye)
     {
         float3 corrected;
@@ -68,10 +69,10 @@ float3 OmniVfxSharedWorldToCameraRelative(float3 positionWS)
     RadialMapSample eyeSample = RadialSampleRelativeExponent(
         presentationEye ? float3(0, 0, 0) : _OmniRadialCamera_EyeRelative.xyz,
         _OmniRadialCamera_EyeRelative.w,
-        _OmniRadialCamera_Curve.x,
-        _OmniRadialCamera_Curve.y,
+        fixedComparisonEye ? 1.0f : _OmniRadialCamera_Curve.x,
+        fixedComparisonEye ? OMNI_RADIAL_MODE_IDENTITY : _OmniRadialCamera_Curve.y,
         _OmniRadialCamera_Curve.z,
-        _OmniRadialCamera_Curve.w);
+        fixedComparisonEye ? 0.0f : _OmniRadialCamera_Curve.w);
     return objectSample.mappedRelative - eyeSample.mappedRelative;
 }
 
@@ -92,6 +93,7 @@ float3 OmniVfxPreviousWorldToCameraRelative(float3 previousPositionWS)
         relativeExponent);
 
     bool presentationEye = previousState.z > 0.5f;
+    bool fixedComparisonEye = previousState.z < -0.5f;
     if (presentationEye)
     {
         float3 shifted;
@@ -122,10 +124,10 @@ float3 OmniVfxPreviousWorldToCameraRelative(float3 previousPositionWS)
     float3 mappedEye = RadialMapRelativeExponent(
         previousEye.xyz,
         previousEye.w,
-        previousCurve.x,
-        previousCurve.y,
+        fixedComparisonEye ? 1.0f : previousCurve.x,
+        fixedComparisonEye ? OMNI_RADIAL_MODE_IDENTITY : previousCurve.y,
         previousCurve.z,
-        previousCurve.w);
+        fixedComparisonEye ? 0.0f : previousCurve.w);
     return mapped - mappedEye;
 }
 
@@ -150,9 +152,13 @@ float3 OmniVfxPreviousPreciseToCameraRelative(float3 previousPositionOS)
         previousCurve.x, previousCurve.y, previousCurve.z, previousCurve.w);
     if (OmniRadialCameraPreviousStateValue().z > 0.5f)
         return mapped;
+    bool fixedComparisonEye = OmniRadialCameraPreviousStateValue().z < -0.5f;
     float3 mappedEye = RadialMapRelativeExponent(
         previousEye.xyz, previousEye.w,
-        previousCurve.x, previousCurve.y, previousCurve.z, previousCurve.w);
+        fixedComparisonEye ? 1.0f : previousCurve.x,
+        fixedComparisonEye ? OMNI_RADIAL_MODE_IDENTITY : previousCurve.y,
+        previousCurve.z,
+        fixedComparisonEye ? 0.0f : previousCurve.w);
     return mapped - mappedEye;
 }
 

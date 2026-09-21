@@ -2255,6 +2255,7 @@ namespace Omni
             Vector3 eyeMantissa = new(
                 packet.EyeRelative.x, packet.EyeRelative.y, packet.EyeRelative.z);
             bool usesPresentationEye = packet.State.z > 0.5f;
+            bool keepsComparisonEyePhysical = packet.State.z < -0.5f;
             if (usesPresentationEye && !TryAddSharedExponentVectors(
                     objectMantissa, objectExponent, -eyeMantissa, packet.EyeRelative.w,
                     out objectMantissa, out objectExponent))
@@ -2272,12 +2273,22 @@ namespace Omni
             }
 
             Vector3 mappedEye = Vector3.zero;
-            if (!usesPresentationEye && !TryMapSharedRelative(
-                    eyeMantissa,
-                    packet.EyeRelative.w,
-                    in packet,
-                    out mappedEye,
-                    out _))
+            if (keepsComparisonEyePhysical)
+            {
+                mappedEye = eyeMantissa * Mathf.Pow(
+                    2.0f,
+                    Mathf.Clamp(packet.EyeRelative.w, -126.0f, 126.0f));
+                if (!IsFinite(mappedEye))
+                {
+                    return false;
+                }
+            }
+            else if (!usesPresentationEye && !TryMapSharedRelative(
+                         eyeMantissa,
+                         packet.EyeRelative.w,
+                         in packet,
+                         out mappedEye,
+                         out _))
             {
                 return false;
             }
@@ -5063,8 +5074,17 @@ namespace Omni
                 return false;
             }
 
+            // 設定元Camera基準のScene View比較では、対象だけをC+F(P-C)へ圧縮し、
+            // 観測Eyeは物理位置Eのまま保持します。w=-1はGPUへ送る内部markerで、
+            // 通常ObserverのF(P-C)-F(E-C)と混同しません。
+            bool keepsComparisonEyePhysical =
+                logicalContext.IsComparisonMode &&
+                source.ApplyConservativeObserverCulling;
             parameters.EyeRelative = new Vector4(
-                eyeMantissa.x, eyeMantissa.y, eyeMantissa.z, 0.0f);
+                eyeMantissa.x,
+                eyeMantissa.y,
+                eyeMantissa.z,
+                keepsComparisonEyePhysical ? -1.0f : 0.0f);
             parameters.EyeRelativeExponent = eyeExponent;
             return true;
         }

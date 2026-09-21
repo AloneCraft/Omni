@@ -118,22 +118,30 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void SmoothLinearLog_ExternalObserverCanLookSmallerWhenOctaveStepIncreases()
+        public void SmoothLinearLog_ExternalComparisonEyeMustNotBeRadiallyMapped()
         {
             // ワープ中心は原点。Scene Viewの目は中心の後方1000、対象は前方10に置く。
-            // 対象半幅1の両端と目を製品APIで写像し、透視投影前の幅/深度比を比較する。
+            // 比較表示では対象だけをF(P-C)へ写像し、外部Eyeは物理差分E-Cのまま引く。
+            // EyeまでF(E-C)へ写像すると深度が過剰に縮み、対象が巨大に展開して見える。
             Omni.Logical.Vector3 eye = LogicalVector(0, 0, -1000);
             Omni.Logical.Vector3 left = LogicalVector(-1, 0, 10);
             Omni.Logical.Vector3 right = LogicalVector(1, 0, 10);
-            var smallS = new RadialSettings(
-                RadialMode.SmoothLinearLog, 2f, LinearRadius);
-            var largeS = new RadialSettings(
-                RadialMode.SmoothLinearLog, 200f, LinearRadius);
+            var settings = new RadialSettings(
+                RadialMode.SmoothLinearLog, 10f, LinearRadius);
 
-            float apparentSmallS = ApparentProjectedWidth(smallS, in eye, in left, in right);
-            float apparentLargeS = ApparentProjectedWidth(largeS, in eye, in left, in right);
+            Assert.That(settings.TryMap(eye, out float3 incorrectlyMappedEye), Is.True);
+            Assert.That(settings.TryMap(left, out float3 mappedLeft), Is.True);
+            Assert.That(settings.TryMap(right, out float3 mappedRight), Is.True);
+            float width = Mathf.Abs(mappedRight.x - mappedLeft.x);
+            float mappedCenterZ = (mappedLeft.z + mappedRight.z) * 0.5f;
+            float physicalEyeProjection = width / (mappedCenterZ - (-1000f));
+            float mappedEyeProjection = width / (mappedCenterZ - incorrectlyMappedEye.z);
 
-            Assert.That(apparentLargeS, Is.LessThan(apparentSmallS));
+            Assert.That(physicalEyeProjection, Is.GreaterThan(0f));
+            Assert.That(
+                physicalEyeProjection,
+                Is.LessThan(mappedEyeProjection * 0.1f),
+                "Mapping the comparison eye reproduces the expanded-red regression.");
         }
 
         [Test]
@@ -310,20 +318,6 @@ namespace Omni.Editor.Manager.Tests
                 : RadialSettings.DefaultRadialScale;
             return new RadialSettings(
                 mode, radialScale, LinearRadius, log2ViewScale);
-        }
-
-        private static float ApparentProjectedWidth(
-            in RadialSettings settings,
-            in Omni.Logical.Vector3 eye,
-            in Omni.Logical.Vector3 left,
-            in Omni.Logical.Vector3 right)
-        {
-            Assert.That(settings.TryMap(eye, out float3 mappedEye), Is.True);
-            Assert.That(settings.TryMap(left, out float3 mappedLeft), Is.True);
-            Assert.That(settings.TryMap(right, out float3 mappedRight), Is.True);
-            float depth = ((mappedLeft.z + mappedRight.z) * 0.5f) - mappedEye.z;
-            Assert.That(depth, Is.GreaterThan(0f));
-            return Mathf.Abs(mappedRight.x - mappedLeft.x) / depth;
         }
 
         private static Omni.Logical.Vector3 LogicalVector(int x, int y, int z)
