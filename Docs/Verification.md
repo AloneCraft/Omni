@@ -59,6 +59,12 @@ Galaxyの最終受入は `Tools/Invoke-OmniGalaxyFull.ps1` を使用します。
 - URP Render ObjectsがBRG対象レイヤーへOverride Material／Shaderを適用する場合、対象passはDOTS variant、instance ID初期化、Omni Radial BRG投影契約を満たす必要があります。Editor有効化・Player Build・製品RendererData監査は同じvalidatorでFail Closedします。
 - 既知のDX12 upload buffer警告は、発生条件、GPU画像、GCへの影響を記録して製品回帰と検証基盤・Unity環境の問題を分離します。
 
+## Light Probe空間診断
+
+`Tools/Omni/Lighting/Validate Light Probe Space…` は、Radial Scene BRGが実際に補間へ渡すsample位置をProbe範囲と比較します。通常world空間で整合するSceneにはComponentを要求せず、単一の移動済み表示Rootを原点焼成空間へ戻すことで全sampleが整合すると証明できた場合だけ、対象Root、Renderer数、修復前後のsample範囲を表示します。追加は確認後のUndo可能な1操作で行い、Sceneをdirtyにしますが自動保存しません。
+
+自動通知のキャンセルは永続的な無視指定ではありません。同じfingerprintの連続表示だけをEditorセッション内で抑止し、上記メニューの手動再検証は常に現在状態を再解析します。推定不一致はEditor／Build警告に留め、`OmniLightProbeSpaceRequirement` が保存されたRootについてだけ、Space欠落、baked root不一致、別Scene参照、非有限変換をPlayer Build時にFail Closedとします。
+
 ## 実行記録
 
 ### Scene View RMB描画エラー

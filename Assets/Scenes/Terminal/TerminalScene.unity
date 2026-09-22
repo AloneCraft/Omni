@@ -25880,6 +25880,7 @@ GameObject:
   - component: {fileID: 2023108639}
   - component: {fileID: 2023108640}
   - component: {fileID: 2023108641}
+  - component: {fileID: 2023108642}
   m_Layer: 0
   m_Name: Root
   m_TagString: Untagged
@@ -25935,6 +25936,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Lighting.OmniLightProbeSpace
   bakedSpaceRoot: {fileID: 0}
+--- !u!114 &2023108642
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023108638}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb66e15dbdf64c0a87559cdaa24c1d70, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Lighting.OmniLightProbeSpaceRequirement
+  expectedBakedSpaceRoot: {fileID: 0}
 --- !u!1001 &2025128824
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -786,47 +786,20 @@ namespace Omni.BatchRendering
                 return new SHCoefficients(RenderSettings.ambientProbe);
             }
 
-            Vector3 position = ResolveResidentLightProbeSamplePosition(
-                renderer, in objectToWorld);
+            if (!RadialLightProbeSampling.TryResolve(
+                    renderer,
+                    in objectToWorld,
+                    out Vector3 position,
+                    out string reason))
+            {
+                throw new InvalidOperationException(
+                    reason + FormatRendererFailureIdentity(renderer));
+            }
+
             LightProbes.GetInterpolatedProbe(
                 position, renderer, out SphericalHarmonicsL2 sh);
             return new SHCoefficients(sh);
         }
-
-        /// <summary>
-        /// 明示probeAnchorを最優先し、未指定時だけ表示Rootから有限ベイク空間へ戻します。
-        /// </summary>
-        private static Vector3 ResolveResidentLightProbeSamplePosition(
-            MeshRenderer renderer,
-            in Matrix4x4 objectToWorld)
-        {
-            if (renderer.probeAnchor != null)
-            {
-                return renderer.probeAnchor.position;
-            }
-
-            Vector3 displayPosition = (Vector3)objectToWorld.GetColumn(3);
-            Omni.Lighting.OmniLightProbeSpace space =
-                renderer.GetComponentInParent<Omni.Lighting.OmniLightProbeSpace>();
-            if (space == null)
-            {
-                return displayPosition;
-            }
-
-            if (!space.TryToBakedPosition(displayPosition, out Vector3 bakedPosition))
-            {
-                throw new InvalidOperationException(
-                    "OmniLightProbeSpace could not map a finite BRG probe sample." +
-                    FormatRendererFailureIdentity(renderer));
-            }
-
-            return bakedPosition;
-        }
-
-        internal static Vector3 ResolveLightProbeSamplePositionForTesting(
-            MeshRenderer renderer,
-            in Matrix4x4 objectToWorld) =>
-            ResolveResidentLightProbeSamplePosition(renderer, in objectToWorld);
 
         /// <summary>
         /// カメラ正対ラベルは球面上を移動するため、元TMP矩形だけでなく正規化球面も

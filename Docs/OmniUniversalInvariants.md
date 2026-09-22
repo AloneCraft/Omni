@@ -14,6 +14,7 @@
 - Legacy Renderer、BRG、Terrain、VFX、Scene View、Game View、Player は、それぞれの責務を保ったまま同じ Logical／Radial 空間規約へ接続する。
 - 製品対応済みの URP Renderer は `Forward` と `Forward+` に限定する。`Deferred`、`Deferred+`、独自 Renderer は対応済みとして扱わず、Radial Camera を含む Player build では生成前に Fail Closed とする。2D RendererはURP 17.6限定アダプターと製品資産を持つが、Light／Shadow／Normals／Mask／Culling／Mono・IL2CPPの専用受入が揃うまでは同様にFail Closedとし、内部Shader接続だけで対応済みと認定しない。
 - Physical Lighting Data を正しく注入できない Lit 経路は Fail Closed とする。根拠のない照明結果を表示してはならない。
+- Scene BRG の Light Probe 補間は表示用world座標ではなく、Probeが焼かれた有限空間の物理点を使う。通常world空間と焼成空間が一致するSceneへ不要な変換を追加せず、別空間を明示するRootは `OmniLightProbeSpaceRequirement` と `OmniLightProbeSpace` の一致をPlayer Build前にFail Closedで検証する。
 - 通常 URP の Screen Space Ambient Occlusion は post-warp depth／normal を物理 view depth として解釈するため、Radial Camera 用の既定 Renderer では Fail Closed（非アクティブ）とする。Radial 補正済み入力を供給する専用実装と受入が揃うまで再有効化しない。ScreenCamera など非 Radial Camera は専用 Renderer で独立して有効化してよい。
 - URP の共有 Camera MotionVectors Shader には Omni 対応 Shader を設定し、Camera packet の有無で Standard と Radial を分岐する。Camera ごとに共有 Shader 参照を書き換えない。XR 用 Camera MotionVectors は別リソースであり、現時点の対応範囲へ含めない。
 - 標準 Mesh（Lit／SimpleLit／BakedLit／Unlit）、標準 Particle、SpeedTree 7／8、Terrain surface、Spatial Mapping は、それぞれ専用 rewrite または sidecar の深度・物理照明契約を通す。手書き inline URP Lit を頂点ワープだけで成功扱いにしない。

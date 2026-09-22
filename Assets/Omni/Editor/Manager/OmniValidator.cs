@@ -3,6 +3,7 @@ using Omni;
 using Omni.Bake;
 using Omni.Converter;
 using Omni.Core;
+using Omni.Editor.BatchRendering;
 using Omni.Localization;
 using Unity.Cinemachine;
 using UnityEditor;
@@ -27,6 +28,7 @@ namespace Omni.Editor.Manager
             ValidateMaterials(issues);
             ValidateProjectSettings(issues);
             ValidateRadialBake(issues);
+            ValidateLightProbeSpace(issues);
             ValidateTransformConfiguration(issues);
             OmniShaderErrorChecker.AppendIssues(issues);
             return issues;
@@ -270,6 +272,63 @@ namespace Omni.Editor.Manager
 
         private static void ValidateProjectSettings(List<OmniIssue> issues)
 {}
+
+        /// <summary>
+        /// BRGが実際に照会するLight Probe sampleと、Sceneに保存された明示契約を検証します。
+        /// 推定結果は警告に留め、確認付き修復は専用ウィンドウへ委ねます。
+        /// </summary>
+        private static void ValidateLightProbeSpace(List<OmniIssue> issues)
+        {
+            Scene scene = SceneManager.GetActiveScene();
+            OmniLightProbeSpaceValidationReport report =
+                OmniLightProbeSpaceValidator.AnalyzeScene(scene);
+            AppendLightProbeSpaceIssueForTests(issues, report);
+        }
+
+        /// <summary>
+        /// Light Probe空間診断をOmni Managerのissue契約へ変換します。
+        /// 専用画面での再検証と確認が必要なため、修復可能な推定でもauto-fixにはしません。
+        /// </summary>
+        internal static void AppendLightProbeSpaceIssueForTests(
+            List<OmniIssue> issues,
+            OmniLightProbeSpaceValidationReport report)
+        {
+            if (issues == null || report == null)
+            {
+                return;
+            }
+
+            if (report.Status != OmniLightProbeSpaceStatus.MissingFixable &&
+                report.Status != OmniLightProbeSpaceStatus.MissingAmbiguous &&
+                report.Status != OmniLightProbeSpaceStatus.ContractViolation)
+            {
+                return;
+            }
+
+            string sceneIdentity = string.IsNullOrEmpty(report.Scene.path)
+                ? report.Scene.name
+                : report.Scene.path;
+            issues.Add(new OmniIssue
+            {
+                Severity = report.Status == OmniLightProbeSpaceStatus.ContractViolation
+                    ? IssueSeverity.Error
+                    : IssueSeverity.Warning,
+                Category = IssueCategory.Scene,
+                Description = OmniL10n.Tr(
+                    "Light Probe space issue in scene \"{0}\": {1}",
+                    sceneIdentity,
+                    report.Reason),
+                RecommendedFix = OmniL10n.Tr(
+                    "Reopen Tools/Omni/Lighting/Validate Light Probe Space… to review " +
+                    "the diagnosis and apply the confirmed repair when it is unambiguous."),
+                TargetAssetPath = report.Scene.path,
+                TargetObjectId = report.CandidateRoot != null
+                    ? GlobalObjectId.GetGlobalObjectIdSlow(report.CandidateRoot)
+                    : default,
+                IsFixable = false,
+            });
+        }
+
         /// <summary>
         /// LogicalTransformのTransform writer競合と階層構成規則を検査します。
         /// </summary>

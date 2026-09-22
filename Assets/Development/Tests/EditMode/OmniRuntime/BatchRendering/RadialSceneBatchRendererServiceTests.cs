@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Core;
+using Omni.Lighting;
 using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -27,6 +28,46 @@ namespace Omni.BatchRendering.Tests
         private RadialSceneBatchManifestTestState m_PreviousManifestState;
         private bool m_PreviousStableResidentCacheEnabled;
         private string m_PreviousLocale;
+
+        /// <summary>
+        /// Space追加とConfigureが同じ変更境界で複数通知しても、専用reasonの再構築は1回へ集約します。
+        /// </summary>
+        [Test]
+        public void LightProbeSpaceChange_QueuesOneDedicatedRebuild()
+        {
+            SetManifest(CreateManifest());
+            ProcessBrgRebuild();
+            int attemptsBefore =
+                RadialSceneBatchRendererService.RebuildAttemptCount;
+
+            var displayRoot = new GameObject("Light Probe Display Root");
+            var bakedRoot = new GameObject("Light Probe Baked Root");
+            SceneManager.MoveGameObjectToScene(displayRoot, m_TestScene);
+            SceneManager.MoveGameObjectToScene(bakedRoot, m_TestScene);
+            m_Objects.Add(displayRoot);
+            m_Objects.Add(bakedRoot);
+
+            OmniLightProbeSpace space =
+                displayRoot.AddComponent<OmniLightProbeSpace>();
+            space.Configure(bakedRoot.transform);
+            Assert.That(
+                RadialSceneBatchRendererService.RebuildRequestedForDiagnostics,
+                Is.True);
+
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(
+                RadialSceneBatchRendererService.RebuildAttemptCount,
+                Is.EqualTo(attemptsBefore + 1));
+            Assert.That(
+                (RadialSceneBatchRendererService.LastRebuildReasons &
+                 RadialSceneBatchRebuildReason.LightProbeSpaceChanged) != 0,
+                Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.RebuildRequestedForDiagnostics,
+                Is.False);
+        }
+
         /// <summary>manifest準備待機中は要求を保持し、公開後に一度だけ消化します。</summary>
         [Test]
         public void ProcessPendingChanges_PreparationPending_PreservesRequestUntilPublished()

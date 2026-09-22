@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using Omni.Lighting;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Omni.BatchRendering.Tests
 {
@@ -81,6 +82,96 @@ namespace Omni.BatchRendering.Tests
         }
 
         [Test]
+        public void Requirement_WhenAdded_AlsoAddsSpaceWithWorldOriginContract()
+        {
+            var displayRoot = new GameObject("Display root");
+            try
+            {
+                OmniLightProbeSpaceRequirement requirement =
+                    displayRoot.AddComponent<OmniLightProbeSpaceRequirement>();
+
+                Assert.That(displayRoot.GetComponent<OmniLightProbeSpace>(), Is.Not.Null);
+                Assert.That(requirement.ExpectedBakedSpaceRoot, Is.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(displayRoot);
+            }
+        }
+
+        [Test]
+        public void Requirement_AddedToExistingSpace_PreservesSampleAndShWithoutInvalidation()
+        {
+            var displayRoot = new GameObject("Shifted display root");
+            var rendererOwner = new GameObject("Renderer");
+            int notifications = 0;
+            try
+            {
+                displayRoot.transform.position = new Vector3(74f, 364f, -2419f);
+                rendererOwner.transform.SetParent(displayRoot.transform, false);
+                rendererOwner.transform.localPosition = new Vector3(1f, 2f, 3f);
+                OmniLightProbeSpace space =
+                    displayRoot.AddComponent<OmniLightProbeSpace>();
+                MeshRenderer renderer = rendererOwner.AddComponent<MeshRenderer>();
+                Matrix4x4 objectToWorld = renderer.localToWorldMatrix;
+                Assert.That(
+                    RadialLightProbeSampling.TryResolve(
+                        renderer,
+                        in objectToWorld,
+                        out Vector3 beforeSample,
+                        out string beforeReason),
+                    Is.True,
+                    beforeReason);
+                LightProbes.GetInterpolatedProbe(
+                    beforeSample,
+                    renderer,
+                    out SphericalHarmonicsL2 beforeSh);
+
+                void OnChanged() => notifications++;
+                OmniLightProbeSpace.LightProbeSpaceChanged += OnChanged;
+                try
+                {
+                    displayRoot.AddComponent<OmniLightProbeSpaceRequirement>();
+                }
+                finally
+                {
+                    OmniLightProbeSpace.LightProbeSpaceChanged -= OnChanged;
+                }
+
+                objectToWorld = renderer.localToWorldMatrix;
+                Assert.That(
+                    RadialLightProbeSampling.TryResolve(
+                        renderer,
+                        in objectToWorld,
+                        out Vector3 afterSample,
+                        out string afterReason),
+                    Is.True,
+                    afterReason);
+                LightProbes.GetInterpolatedProbe(
+                    afterSample,
+                    renderer,
+                    out SphericalHarmonicsL2 afterSh);
+
+                Assert.That(afterSample, Is.EqualTo(beforeSample));
+                Assert.That(notifications, Is.Zero);
+                for (int channel = 0; channel < 3; channel++)
+                {
+                    for (int coefficient = 0; coefficient < 9; coefficient++)
+                    {
+                        Assert.That(
+                            afterSh[channel, coefficient],
+                            Is.EqualTo(beforeSh[channel, coefficient]).Within(1e-6f));
+                    }
+                }
+                Assert.That(space.BakedSpaceRoot, Is.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(displayRoot);
+            }
+        }
+
+        [Test]
         public void Configure_ChangedReference_EmitsInvalidationOncePerChange()
         {
             var displayRoot = new GameObject("Display root");
@@ -119,9 +210,13 @@ namespace Omni.BatchRendering.Tests
                 MeshRenderer renderer = rendererOwner.AddComponent<MeshRenderer>();
                 Matrix4x4 objectToWorld = renderer.localToWorldMatrix;
 
-                Vector3 sample = RadialSceneBatchBackend
-                    .ResolveLightProbeSamplePositionForTesting(renderer, in objectToWorld);
+                bool resolved = RadialLightProbeSampling.TryResolve(
+                    renderer,
+                    in objectToWorld,
+                    out Vector3 sample,
+                    out string reason);
 
+                Assert.That(resolved, Is.True, reason);
                 Assert.That(
                     Vector3.Distance(sample, rendererOwner.transform.localPosition),
                     Is.LessThan(1e-4f),
@@ -149,9 +244,13 @@ namespace Omni.BatchRendering.Tests
                 renderer.probeAnchor = anchor.transform;
                 Matrix4x4 objectToWorld = renderer.localToWorldMatrix;
 
-                Vector3 sample = RadialSceneBatchBackend
-                    .ResolveLightProbeSamplePositionForTesting(renderer, in objectToWorld);
+                bool resolved = RadialLightProbeSampling.TryResolve(
+                    renderer,
+                    in objectToWorld,
+                    out Vector3 sample,
+                    out string reason);
 
+                Assert.That(resolved, Is.True, reason);
                 Assert.That(
                     Vector3.Distance(sample, anchor.transform.position),
                     Is.LessThan(1e-5f));
@@ -161,6 +260,73 @@ namespace Omni.BatchRendering.Tests
                 Object.DestroyImmediate(displayRoot);
                 Object.DestroyImmediate(anchor);
             }
+        }
+
+        [Test]
+        public void BrgSamplePosition_WithoutSpaceUsesDisplayWorldPosition()
+        {
+            var rendererOwner = new GameObject("Renderer");
+            try
+            {
+                rendererOwner.transform.position = new Vector3(12f, -3f, 8f);
+                MeshRenderer renderer = rendererOwner.AddComponent<MeshRenderer>();
+                Matrix4x4 objectToWorld = renderer.localToWorldMatrix;
+
+                bool resolved = RadialLightProbeSampling.TryResolve(
+                    renderer,
+                    in objectToWorld,
+                    out Vector3 sample,
+                    out string reason);
+
+                Assert.That(resolved, Is.True, reason);
+                Assert.That(
+                    Vector3.Distance(sample, rendererOwner.transform.position),
+                    Is.LessThan(1e-5f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(rendererOwner);
+            }
+        }
+
+        [Test]
+        public void BrgSamplePosition_NonFiniteMatrixIsRejectedWithReason()
+        {
+            var rendererOwner = new GameObject("Renderer");
+            try
+            {
+                MeshRenderer renderer = rendererOwner.AddComponent<MeshRenderer>();
+                Matrix4x4 objectToWorld = Matrix4x4.identity;
+                objectToWorld.m03 = float.NaN;
+
+                bool resolved = RadialLightProbeSampling.TryResolve(
+                    renderer,
+                    in objectToWorld,
+                    out Vector3 _,
+                    out string reason);
+
+                Assert.That(resolved, Is.False);
+                Assert.That(reason, Is.Not.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(rendererOwner);
+            }
+        }
+
+        [Test]
+        public void BrgSamplePosition_NullRendererIsRejectedWithReason()
+        {
+            Matrix4x4 objectToWorld = Matrix4x4.identity;
+
+            bool resolved = RadialLightProbeSampling.TryResolve(
+                null,
+                in objectToWorld,
+                out Vector3 _,
+                out string reason);
+
+            Assert.That(resolved, Is.False);
+            Assert.That(reason, Is.Not.Empty);
         }
     }
 }

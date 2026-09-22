@@ -765,6 +765,15 @@ public static class OmniOpenEditorAutomation
                         .CaptureTerminalLightingComparison());
                 return;
             }
+            if (command == "install-terminal-light-probe-space")
+            {
+                WriteResponse(
+                    id,
+                    true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .InstallTerminalLightProbeSpace());
+                return;
+            }
             if (command == "capture-terminal-ssao-comparison")
             {
                 WriteResponse(
@@ -1043,6 +1052,7 @@ public static class OmniOpenEditorAutomation
                     new[]
                     {
                         "Omni.BatchRendering.Tests.OmniLightProbeSpaceTests",
+                        "Omni.Editor.Manager.Tests.OmniLightProbeSpaceValidatorTests",
                         "Omni.BatchRendering.Tests.RadialSceneResidentStateIndexTests",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_CompareEqualKeys_DoesNotAllocate",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_EnumOrdering_PreservesNumericOrder",
@@ -1056,6 +1066,8 @@ public static class OmniOpenEditorAutomation
                         "LightmapMaterialCache_DotsLightmapArray契約を構築する",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "BackendReplacement_SameRenderer_PreservesStableResidentHandle",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "LightProbeSpaceChange_QueuesOneDedicatedRebuild",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "MeshVertexData_RefreshesBoundsWithoutBackendRebuild",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
