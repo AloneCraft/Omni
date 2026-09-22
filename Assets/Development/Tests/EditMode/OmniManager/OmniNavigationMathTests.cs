@@ -1390,7 +1390,8 @@ namespace Omni.Editor.Manager.Tests
 
             string handlerBody = driverSource.Substring(handler);
             StringAssert.Contains("TryMoveCamera", handlerBody);
-            StringAssert.Contains("TryApplyTrackballOrbitAroundTarget", handlerBody);
+            StringAssert.DoesNotContain("TryApplyTrackballOrbitAroundTarget", handlerBody,
+                "RMB Look must not become pivot Orbit in orthographic projection.");
             StringAssert.Contains(
                 "current.Use()", handlerBody,
                 "Once Omni has applied a resolved rotation immediately, it must consume the " +
@@ -1525,35 +1526,25 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(mode, Is.Not.Empty, scenarioId);
                 Assert.That(drag.sqrMagnitude, Is.GreaterThan(0.0f), scenarioId);
 
-                bool orthographic = string.Equals(
-                    mode,
-                    "Orthographic",
-                    StringComparison.Ordinal);
                 if (scenarioId.EndsWith("-horizontal", StringComparison.Ordinal))
                 {
                     Assert.That(
                         drag,
-                        Is.EqualTo(orthographic
-                            ? new Vector2(120.0f, 0.0f)
-                            : new Vector2(40.0f, 0.0f)),
+                        Is.EqualTo(new Vector2(40.0f, 0.0f)),
                         scenarioId);
                 }
                 else if (scenarioId.EndsWith("-vertical", StringComparison.Ordinal))
                 {
                     Assert.That(
                         drag,
-                        Is.EqualTo(orthographic
-                            ? new Vector2(0.0f, 120.0f)
-                            : new Vector2(0.0f, 40.0f)),
+                        Is.EqualTo(new Vector2(0.0f, 40.0f)),
                         scenarioId);
                 }
                 else
                 {
                     Assert.That(
                         drag,
-                        Is.EqualTo(orthographic
-                            ? new Vector2(90.0f, 70.0f)
-                            : new Vector2(30.0f, 24.0f)),
+                        Is.EqualTo(new Vector2(30.0f, 24.0f)),
                         scenarioId);
                 }
             }

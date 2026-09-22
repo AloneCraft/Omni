@@ -58,7 +58,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ValidateRequest_RightDragEndOutsideSceneView_AllowsCapturedRelativeDrag()
+        public void ValidateRequest_RightDragEndOutsideSceneView_AllowsCapturedDrag()
         {
             OmniExternalInputRequest request = CreateValidRequest();
             request.kind = OmniExternalInputKind.MouseRightDrag.ToString();

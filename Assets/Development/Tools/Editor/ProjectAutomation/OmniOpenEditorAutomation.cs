@@ -922,6 +922,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniSceneViewSceneRecoveryTests",
                         "Omni.Editor.Manager.Tests.OmniSettingsOverlayTests." +
                         "NavigationSection_ChangingLookRotationBasisDropdownUpdatesProjectSetting",
+                        "Omni.Editor.Manager.Tests.OmniSettingsOverlayTests." +
+                        "ShownViewRelease_ClosesHostBeforeDestroyingOwnedCamera",
                         "Omni.Editor.Manager.Tests.RadialStandardCullingRegressionTests." +
                         "DriverlessIdentity_AdditionalSceneViewRequirementExtendsFarWithoutRendererBounds",
                         "Omni.Editor.Manager.Tests.RadialStandardCullingRegressionTests." +
@@ -984,10 +986,12 @@ public static class OmniOpenEditorAutomation
                         "PreciseBasisResident_DebugDisabled_DoesNotRetainRendererEntry",
                         "Omni.Logical.RenderProxyRegistryTests." +
                         "PrepareKnownSafe_RestoresPriorProxyAndPublishesSafeResult",
-                        "Omni.Editor.Manager.Tests.ProductSceneInteractionSmokeTests." +
-                        "HorizontalLookDominance_PureYaw_Passes",
-                        "Omni.Editor.Manager.Tests.ProductSceneInteractionSmokeTests." +
-                        "HorizontalLookDominance_PurePitch_Fails",
+                        "Omni.Editor.Manager.Tests.ProductSceneInteractionSmokeTests",
+                        "Omni.Editor.Manager.Tests.SceneViewRotationContractTests",
+                        "Omni.Logical.SceneViewRenderContextCacheTests.NativeRightLook_PreservesRawEyeDespiteRoundedPhysicalPivot",
+                        "Omni.Logical.SceneViewRenderContextCacheTests.NativeFlightStep_AccumulatesBelowFloatResolutionWithoutDoubleAbsorption",
+                        "Omni.Logical.SceneViewRenderContextCacheTests.NativeFlightStep_RejectsChangedOwnerOrInvalidBoundary",
+                        "Omni.Logical.SceneViewRenderContextCacheTests.NativeFlightReadback_DoesNotAdvanceUnityClock",
                     });
                 return;
             }
@@ -1265,7 +1269,7 @@ public static class OmniOpenEditorAutomation
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                          "ValidateRequest_InputPayload_EnforcesKindSpecificContract",
                           "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
-                          "ValidateRequest_RightDragEndOutsideSceneView_AllowsCapturedRelativeDrag",
+                          "ValidateRequest_RightDragEndOutsideSceneView_AllowsCapturedDrag",
                           "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                           "ValidateRequest_LeftDragEndOutsideSceneView_RejectsRequest",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
@@ -1346,6 +1350,8 @@ public static class OmniOpenEditorAutomation
                         "ResolveSpaceLookRotation_WorldHorizontalUsesWorldUpFromRolledView",
                         "Omni.Editor.Manager.Tests.OmniSettingsOverlayTests." +
                         "NavigationSection_ChangingLookRotationBasisDropdownUpdatesProjectSetting",
+                        "Omni.Editor.Manager.Tests.OmniSettingsOverlayTests." +
+                        "ShownViewRelease_ClosesHostBeforeDestroyingOwnedCamera",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "ResolveSpaceLookRotation_ZeroDeltaPreservesStartForBothBases",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +

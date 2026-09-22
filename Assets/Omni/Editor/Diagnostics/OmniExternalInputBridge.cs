@@ -63,6 +63,7 @@ namespace Omni.Editor.Diagnostics
         public string failure;
         public long requestedMainWindowHandle;
         public long foregroundWindowHandle;
+        public bool foregroundOwnedByUnityAtStart;
         public long windowAtPointHandle;
         public long focusedWindowHandle;
         public bool pointOwnedByUnity;
@@ -457,6 +458,9 @@ namespace Omni.Editor.Diagnostics
             s_HasLastPublishedCapturePixel = false;
             s_LastRightDragObservationKind = "unobserved";
             s_MouseUpObserved = false;
+            LastResponse = null;
+            LastObservedDragCount = 0;
+            LastMouseUpObserved = false;
             s_LastPublishedRequestJson = string.Empty;
             s_RequestPublished = false;
 
@@ -531,7 +535,10 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
-            ReleasePendingState();
+            // Keep the pending request/runner response even when its owner is aborting or reloading.
+            // The callback is deliberately detached before Complete archives and releases the request.
+            s_Completion = null;
+            Complete(false, "External input cancelled by its owner; completion callback suppressed.");
         }
 
         internal static bool ValidateRequestForTesting(
@@ -727,7 +734,7 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
-            // s_GuiPositionはGPU Pickerと同じcamera pixel座標です。一方、
+            // s_GuiPositionはcamera-local GUI point座標です。pixel座標の呼出元は変換が必要です。一方、
             // GUIToScreenPoint(Vector2.zero)はUnity 6.5のSceneGUIでは上部Toolbarを含む
             // EditorWindow原点を返します。camera rectのUI Toolkitオフセットを加えないと、
             // 実SendInputだけが約Toolbar高さぶん上をクリックします。

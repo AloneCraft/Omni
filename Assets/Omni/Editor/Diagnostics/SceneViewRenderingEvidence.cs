@@ -2,7 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
+using Omni.Editor.SceneViewNavigation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -20,37 +22,58 @@ namespace Omni.Editor.Diagnostics
             public int frustum;
             public int distanceForSort;
             public int distanceAlongView;
-            public string[] firstMessages = new string[3];
-            public string[] firstStacks = new string[3];
-            public int[] threadIds = new int[3];
+            public int destroyedSceneViewCamera;
+            public int sceneViewMotionSetInputVector;
+            public int otherErrorAssertOrException;
+            public string[] firstMessages = new string[6];
+            public string[] firstStacks = new string[6];
+            public int[] threadIds = new int[6];
             public string cameraAttribution = "Unattributed; correlate with camera timeline";
-            public int Total => frustum + distanceForSort + distanceAlongView;
+            public int TargetTotal => frustum + distanceForSort + distanceAlongView;
+            public int LifecycleTotal => destroyedSceneViewCamera + sceneViewMotionSetInputVector;
+            public int Total => TargetTotal + LifecycleTotal + otherErrorAssertOrException;
         }
 
         private readonly object m_Gate = new();
-        private readonly int[] m_Counts = new int[3];
-        private readonly string[] m_Messages = new string[3];
-        private readonly string[] m_Stacks = new string[3];
-        private readonly int[] m_Threads = new int[3];
+        private readonly int[] m_Counts = new int[6];
+        private readonly string[] m_Messages = new string[6];
+        private readonly string[] m_Stacks = new string[6];
+        private readonly int[] m_Threads = new int[6];
 
         internal static int Classify(string message, LogType type)
         {
-            if (message == null || (type != LogType.Error && type != LogType.Assert))
+            return Classify(message, null, type);
+        }
+
+        internal static int Classify(string message, string stack, LogType type)
+        {
+            if (message == null ||
+                (type != LogType.Error && type != LogType.Assert && type != LogType.Exception))
                 return -1;
-            if (message.StartsWith("Screen position out of view frustum", StringComparison.Ordinal))
+            if ((type == LogType.Error || type == LogType.Assert) &&
+                message.StartsWith("Screen position out of view frustum", StringComparison.Ordinal))
                 return 0;
-            if (message.StartsWith("Assertion failed on expression: 'IsFinite(distanceForSort)'",
+            if ((type == LogType.Error || type == LogType.Assert) &&
+                message.StartsWith("Assertion failed on expression: 'IsFinite(distanceForSort)'",
                     StringComparison.Ordinal))
                 return 1;
-            if (message.StartsWith("Assertion failed on expression: 'IsFinite(distanceAlongView)'",
+            if ((type == LogType.Error || type == LogType.Assert) &&
+                message.StartsWith("Assertion failed on expression: 'IsFinite(distanceAlongView)'",
                     StringComparison.Ordinal))
                 return 2;
-            return -1;
+            if (message.StartsWith("MissingReferenceException:", StringComparison.Ordinal) &&
+                message.Contains("UnityEngine.Camera", StringComparison.Ordinal))
+                return 3;
+            if (message.StartsWith("NullReferenceException:", StringComparison.Ordinal) &&
+                !string.IsNullOrEmpty(stack) &&
+                stack.Contains("UnityEditor.SceneViewMotion.SetInputVector", StringComparison.Ordinal))
+                return 4;
+            return 5;
         }
 
         internal void Observe(string message, string stack, LogType type)
         {
-            int kind = Classify(message, type);
+            int kind = Classify(message, stack, type);
             if (kind < 0) return;
             lock (m_Gate)
             {
@@ -72,6 +95,9 @@ namespace Omni.Editor.Diagnostics
                     frustum = m_Counts[0],
                     distanceForSort = m_Counts[1],
                     distanceAlongView = m_Counts[2],
+                    destroyedSceneViewCamera = m_Counts[3],
+                    sceneViewMotionSetInputVector = m_Counts[4],
+                    otherErrorAssertOrException = m_Counts[5],
                     firstMessages = (string[])m_Messages.Clone(),
                     firstStacks = (string[])m_Stacks.Clone(),
                     threadIds = (int[])m_Threads.Clone(),
@@ -84,6 +110,22 @@ namespace Omni.Editor.Diagnostics
     internal sealed class SceneViewRenderingEvidence : IDisposable
     {
         [Serializable]
+        internal sealed class SceneViewSample
+        {
+            public string phase;
+            public double time;
+            public string viewId;
+            public string cameraId;
+            public bool viewAlive;
+            public bool cameraAlive;
+            public bool hasPanel;
+            public bool registered;
+            public string title;
+            public Rect windowRect;
+            public string diagnostic;
+        }
+
+        [Serializable]
         internal sealed class CameraSample
         {
             public string phase;
@@ -91,6 +133,10 @@ namespace Omni.Editor.Diagnostics
             public string cameraId;
             public string viewId;
             public string logicalEye;
+            public string nativeInput;
+            public string nativeNavigationInput;
+            public Vector3 nativeNavigationDirection;
+            public float nativeNavigationSpeed;
             public string pivotWritePath;
             public Vector3 position;
             public Quaternion rotation;
@@ -112,6 +158,30 @@ namespace Omni.Editor.Diagnostics
         }
 
         [Serializable]
+        internal sealed class Acceptance
+        {
+            public string inputStartCondition = "NotRun";
+            public string inputEvidence = "NotRun";
+            public string productInvariant = "NotRun";
+            public string restoration = "NotRun";
+        }
+
+        [Serializable]
+        internal sealed class NativeMotionSample
+        {
+            public double time;
+            public string viewId;
+            public string cameraId;
+            public bool timerAdvanced;
+            public float deltaTime;
+            public Vector3 localVelocity;
+            public Vector3 intendedWorldStep;
+            public Vector3 beforePivot;
+            public Vector3 afterPivot;
+            public bool matchesNativeFloatAddition;
+        }
+
+        [Serializable]
         private sealed class Report
         {
             public string runId;
@@ -120,21 +190,58 @@ namespace Omni.Editor.Diagnostics
             public long logStart;
             public long logEnd;
             public bool succeeded;
+            public bool completed;
+            public string phase;
+            public string gitHead;
+            public string[] sourceHashes;
+            public string[] finalSourceHashes;
+            public Acceptance acceptance;
             public string result;
             public int droppedCameraSamples;
             public RenderingErrorCapture.Snapshot errors;
             public CameraSample[] cameras;
             public CameraSample[] checkpoints;
+            public SceneViewSample[] sceneViews;
+            public CameraSample[] layouts;
+            public string nativeMotionCapability;
+            public NativeMotionSample[] nativeMotion;
         }
 
         private readonly List<CameraSample> m_Cameras = new();
         private readonly List<CameraSample> m_Checkpoints = new();
+        private readonly List<SceneViewSample> m_SceneViews = new();
+        private readonly List<CameraSample> m_Layouts = new();
+        private readonly List<NativeMotionSample> m_NativeMotion = new();
+        private readonly Dictionary<SceneView, (Camera camera, Vector3 pivot, Quaternion rotation,
+            OmniNativeFlightStepBridge.Sample sample)> m_BeforeNativeMotion = new();
+        private readonly Dictionary<SceneView, string> m_KnownViews = new();
         private readonly string m_Directory;
         private readonly string m_LogPath;
         private readonly long m_LogStart;
         private int m_Dropped;
         private bool m_Disposed;
+        private readonly string m_GitHead;
+        private readonly string[] m_SourceHashes;
         internal readonly RenderingErrorCapture Errors = new();
+        internal readonly Acceptance Outcome = new();
+
+        private static readonly string[] SourcePaths =
+        {
+            "Assets/Omni/Editor/Diagnostics/ProductSceneInteractionSmoke.cs",
+            "Assets/Omni/Editor/Diagnostics/SceneViewInputLifecycleProbe.cs",
+            "Assets/Omni/Editor/Diagnostics/SceneViewRenderingEvidence.cs",
+            "Assets/Omni/Editor/Diagnostics/OmniExternalInputBridge.cs",
+            "Assets/Omni/Editor/Viewport/Logical/SceneViewViewportController.cs",
+            "Assets/Omni/Editor/Viewport/Logical/SceneViewViewportController.NativeFlight.cs",
+            "Assets/Omni/Editor/SceneViewNavigation/OmniCameraFlyModeContextGuard.cs",
+            "Assets/Omni/Editor/SceneViewNavigation/OmniNativeFlightStepBridge.cs",
+            "Assets/Omni/Editor/SceneViewNavigation/OmniSpaceLookDriver.cs",
+            "Assets/Omni/Editor/SceneViewNavigation/OmniSceneNavigationGestureRouter.cs",
+            "Assets/Development/Tests/EditMode/OmniManager/SceneViewRotationContractTests.cs",
+            "Tools/Invoke-OmniGalaxyExternalInput.ps1",
+            "Assets/Development/Tests/EditMode/OmniManager/OmniSettingsOverlayTests.cs",
+            "Assets/Development/Tools/Editor/ProjectAutomation/OmniOpenEditorAutomation.cs",
+        };
 
         internal SceneViewRenderingEvidence(string directory)
         {
@@ -142,25 +249,100 @@ namespace Omni.Editor.Diagnostics
             Directory.CreateDirectory(directory);
             m_LogPath = Application.consoleLogPath;
             m_LogStart = LogLength(m_LogPath);
+            m_GitHead = ReadGitHead();
+            m_SourceHashes = ReadSourceHashes();
             Application.logMessageReceivedThreaded += Errors.Observe;
             SceneView.beforeSceneGui += BeforeScene;
             SceneView.duringSceneGui += DuringScene;
+            OmniNativeFlightStepBridge.TrySubscribe(AfterNativeSceneGui);
             RenderPipelineManager.beginCameraRendering += BeginCamera;
             RenderPipelineManager.endCameraRendering += EndCamera;
         }
 
         private void BeforeScene(SceneView view)
         {
+            if (view == null) return;
             if (Event.current?.type == EventType.Repaint) Sample(view.camera, "beforeSceneGui");
+            if (Event.current?.type == EventType.Layout && view.camera != null && m_Layouts.Count < 1024)
+                m_Layouts.Add(Capture(view.camera, "before-Layout"));
         }
         private void DuringScene(SceneView view)
         {
+            if (view == null) return;
             if (Event.current?.type == EventType.Repaint) Sample(view.camera, "duringSceneGui");
+            if (Event.current?.type == EventType.Layout && view.camera != null && m_Layouts.Count < 1024)
+                m_Layouts.Add(Capture(view.camera, "after-Layout"));
+            m_BeforeNativeMotion.Remove(view);
+            if (Event.current?.type == EventType.Layout && m_NativeMotion.Count < 1024 &&
+                OmniNativeFlightStepBridge.TryRead(view, out var sample))
+                m_BeforeNativeMotion[view] = (view.camera, view.pivot, view.rotation, sample);
+        }
+        private void AfterNativeSceneGui(SceneView view)
+        {
+            if (ReferenceEquals(view, null) || !m_BeforeNativeMotion.Remove(view, out var before) ||
+                view == null || view.camera != before.camera || before.camera == null ||
+                !OmniNativeFlightStepBridge.TryRead(view, out var after)) return;
+            bool advanced = before.sample.TimerStamp != after.TimerStamp &&
+                ReferenceEquals(before.sample.Motion, after.Motion);
+            Vector3 step = advanced ? before.rotation * (after.LocalVelocity * after.DeltaTime) : Vector3.zero;
+            m_NativeMotion.Add(new NativeMotionSample
+            {
+                time = EditorApplication.timeSinceStartup, viewId = view.GetEntityId().ToString(),
+                cameraId = before.camera.GetEntityId().ToString(), timerAdvanced = advanced,
+                deltaTime = after.DeltaTime, localVelocity = after.LocalVelocity, intendedWorldStep = step,
+                beforePivot = before.pivot, afterPivot = view.pivot,
+                matchesNativeFloatAddition = (before.pivot + step).Equals(view.pivot),
+            });
         }
         private void BeginCamera(ScriptableRenderContext context, Camera camera) =>
             Sample(camera, "beginCameraRendering/after-existing-subscribers");
         private void EndCamera(ScriptableRenderContext context, Camera camera) =>
             Sample(camera, "endCameraRendering");
+
+        internal void SampleSceneViews(string phase)
+        {
+            foreach (SceneView view in SceneView.sceneViews)
+            {
+                if (view != null) m_KnownViews[view] = view.GetEntityId().ToString();
+                m_SceneViews.Add(CaptureSceneView(view, phase));
+            }
+            foreach (var known in m_KnownViews)
+                if (known.Key == null)
+                    m_SceneViews.Add(new SceneViewSample { phase = phase, viewId = known.Value,
+                        time = EditorApplication.timeSinceStartup, diagnostic = "owned-or-observed-view-destroyed" });
+        }
+
+        internal static SceneViewSample CaptureSceneView(SceneView view, string phase)
+        {
+            var sample = new SceneViewSample { phase = phase, viewAlive = view != null,
+                time = EditorApplication.timeSinceStartup };
+            // A destroyed Unity object can still be referenced by an IMGUI delegate.
+            // Keep its cached identity even when Unity's overloaded null says it is dead.
+            if (!ReferenceEquals(view, null)) sample.viewId = view.GetEntityId().ToString();
+            if (view == null)
+            {
+                sample.diagnostic = "scene-view-destroyed";
+                return sample;
+            }
+
+            try
+            {
+                sample.viewId = view.GetEntityId().ToString();
+                sample.registered = SceneView.sceneViews.Contains(view);
+                sample.title = view.titleContent?.text;
+                sample.windowRect = view.position;
+                sample.hasPanel = view.rootVisualElement?.panel != null;
+                Camera camera = view.camera;
+                sample.cameraAlive = camera != null;
+                sample.cameraId = camera != null ? camera.GetEntityId().ToString() : "none";
+                sample.diagnostic = sample.cameraAlive ? "alive" : "camera-unavailable";
+            }
+            catch (Exception exception)
+            {
+                sample.diagnostic = exception.GetType().Name + ": " + exception.Message;
+            }
+            return sample;
+        }
 
         internal void Sample(Camera camera, string phase)
         {
@@ -195,6 +377,10 @@ namespace Omni.Editor.Diagnostics
                 sample.viewId = sceneView.GetEntityId().ToString();
                 sample.pivot = sceneView.pivot;
                 sample.cameraDistance = sceneView.cameraDistance;
+                sample.nativeInput = Omni.Logical.SceneViewViewportController.DescribeNativeInputForDiagnostics(sceneView);
+                sample.nativeNavigationInput = Omni.Editor.SceneViewNavigation.OmniSceneNavigationInputBridge.GetInputState(out var input).ToString();
+                sample.nativeNavigationDirection = input.LocalDirection;
+                sample.nativeNavigationSpeed = sceneView.cameraSettings.speed;
                 if (Omni.Logical.SceneViewViewportController.TryGetCameraPosition(sceneView, out var eye))
                     sample.logicalEye = eye.ToString();
                 if (Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(sceneView, out var state))
@@ -213,14 +399,58 @@ namespace Omni.Editor.Diagnostics
         internal void Save(bool succeeded, string result)
         {
             Dispose();
-            File.WriteAllText(Path.Combine(m_Directory, "result.json"), JsonUtility.ToJson(new Report
+            WriteReport("result.json", true, succeeded, "completed", result);
+        }
+
+        internal void Checkpoint(string phase)
+        {
+            WriteReport("progress.json", false, false, phase, "In progress; not an acceptance result");
+        }
+
+        private void WriteReport(string file, bool completed, bool succeeded, string phase, string result)
+        {
+            File.WriteAllText(Path.Combine(m_Directory, file), JsonUtility.ToJson(new Report
             {
                 runId = Path.GetFileName(m_Directory), unityVersion = Application.unityVersion,
+                completed = completed, phase = phase, gitHead = m_GitHead, sourceHashes = m_SourceHashes,
+                finalSourceHashes = ReadSourceHashes(), acceptance = Outcome,
                 logPath = m_LogPath, logStart = m_LogStart, logEnd = LogLength(m_LogPath),
                 succeeded = succeeded, result = result, errors = Errors.Read(),
                 cameras = m_Cameras.ToArray(), droppedCameraSamples = m_Dropped,
                 checkpoints = m_Checkpoints.ToArray(),
+                sceneViews = m_SceneViews.ToArray(),
+                layouts = m_Layouts.ToArray(),
+                nativeMotionCapability = OmniNativeFlightStepBridge.Diagnostic,
+                nativeMotion = m_NativeMotion.ToArray(),
             }, true));
+        }
+
+        private static string ReadGitHead()
+        {
+            try
+            {
+                using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "git", Arguments = "rev-parse HEAD", UseShellExecute = false,
+                    CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                    WorkingDirectory = Path.GetFullPath(Path.Combine(Application.dataPath, "..")),
+                });
+                return process != null && process.WaitForExit(2000) && process.ExitCode == 0
+                    ? process.StandardOutput.ReadToEnd().Trim() : "Unavailable";
+            }
+            catch (Exception exception) { return "Unavailable: " + exception.GetType().Name; }
+        }
+
+        private static string[] ReadSourceHashes()
+        {
+            var hashes = new List<string>();
+            foreach (string path in SourcePaths)
+            {
+                using var sha = SHA256.Create();
+                using var stream = File.OpenRead(Path.Combine(Application.dataPath, "..", path));
+                hashes.Add(path + ":" + BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", ""));
+            }
+            return hashes.ToArray();
         }
 
         private static long LogLength(string path) => File.Exists(path) ? new FileInfo(path).Length : -1;
@@ -231,6 +461,8 @@ namespace Omni.Editor.Diagnostics
             Application.logMessageReceivedThreaded -= Errors.Observe;
             SceneView.beforeSceneGui -= BeforeScene;
             SceneView.duringSceneGui -= DuringScene;
+            OmniNativeFlightStepBridge.Unsubscribe(AfterNativeSceneGui);
+            m_BeforeNativeMotion.Clear();
             RenderPipelineManager.beginCameraRendering -= BeginCamera;
             RenderPipelineManager.endCameraRendering -= EndCamera;
         }

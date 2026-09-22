@@ -476,6 +476,50 @@ param(
         if ($_ -eq 'capture-sceneview-profiler-cpu-diagnostic-radial') {
              throw "capture-sceneview-profiler-cpu-diagnostic-radial requires true|false and an absolute .data output path."
         }
+        $captureTerminalSceneViewProfilerPrefix = 'capture-terminal-sceneview-profiler:'
+        if ($commandText.StartsWith(
+                $captureTerminalSceneViewProfilerPrefix,
+                [System.StringComparison]::Ordinal)) {
+            $arguments = $commandText.Substring($captureTerminalSceneViewProfilerPrefix.Length)
+            $warpSeparatorIndex = $arguments.IndexOf(':')
+            $hoverSeparatorIndex = if ($warpSeparatorIndex -ge 0) {
+                $arguments.IndexOf(':', $warpSeparatorIndex + 1)
+            } else { -1 }
+            if ($warpSeparatorIndex -le 0 -or
+                $hoverSeparatorIndex -le ($warpSeparatorIndex + 1) -or
+                $hoverSeparatorIndex -ge ($arguments.Length - 1)) {
+                throw "capture-terminal-sceneview-profiler requires warp true|false, hover true|false, and an absolute .data output path."
+            }
+
+            $warpEnabledText = $arguments.Substring(0, $warpSeparatorIndex).Trim()
+            $hoverSuppressedText = $arguments.Substring(
+                $warpSeparatorIndex + 1,
+                $hoverSeparatorIndex - $warpSeparatorIndex - 1).Trim()
+            foreach ($booleanText in @($warpEnabledText, $hoverSuppressedText)) {
+                if (-not ([string]::Equals($booleanText, 'true', [System.StringComparison]::Ordinal) -or
+                        [string]::Equals($booleanText, 'false', [System.StringComparison]::Ordinal))) {
+                    throw "capture-terminal-sceneview-profiler boolean values must be lowercase true or false."
+                }
+            }
+
+            $outputPath = $arguments.Substring($hoverSeparatorIndex + 1).Trim()
+            $isDriveAbsolute = $outputPath -match '^[A-Za-z]:[\\/]'
+            $isUncAbsolute = $outputPath -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+            if ([string]::IsNullOrWhiteSpace($outputPath) -or
+                -not ($isDriveAbsolute -or $isUncAbsolute)) {
+                throw "capture-terminal-sceneview-profiler requires an absolute .data output path."
+            }
+            if (-not [string]::Equals(
+                    [System.IO.Path]::GetExtension($outputPath),
+                    '.data',
+                    [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "capture-terminal-sceneview-profiler requires a .data output path."
+            }
+            return $true
+        }
+        if ($_ -eq 'capture-terminal-sceneview-profiler') {
+            throw "capture-terminal-sceneview-profiler requires warp true|false, hover true|false, and an absolute .data output path."
+        }
         $captureProfilerCpuDiagnosticMotionRadialPrefix = 'capture-sceneview-profiler-cpu-diagnostic-motion-radial:'
         if ($commandText.StartsWith(
                 $captureProfilerCpuDiagnosticMotionRadialPrefix,
@@ -622,15 +666,15 @@ param(
                 'S00', 'S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07',
                 'S08A', 'S08B', 'S08Y', 'S08Z', 'S08',
                 'S09A', 'S09B', 'S09C', 'S09D', 'S09', 'S10', 'S10A',
-                'Galaxy', 'Scale', 'Saturn', 'Garden')
+                'Galaxy', 'Scale', 'Saturn', 'Garden', 'Terminal')
             if ($allowedPerformanceScenes -ccontains $requestedPerformanceScene) {
                 return $true
             }
 
-            throw "build-performance requires an allowed interaction stage, Galaxy, Scale, Saturn, or Garden."
+            throw "build-performance requires an allowed interaction stage, Galaxy, Scale, Saturn, Garden, or Terminal."
         }
         if ($_ -eq 'build-performance') {
-            throw "build-performance requires an allowed interaction stage, Galaxy, Scale, Saturn, or Garden."
+            throw "build-performance requires an allowed interaction stage, Galaxy, Scale, Saturn, Garden, or Terminal."
         }
         $benchmarkValidationPrefix = 'validate-saturn-benchmark:'
         if ($commandText.StartsWith(

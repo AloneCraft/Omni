@@ -715,6 +715,17 @@ namespace Omni.Editor.Diagnostics
         /// <summary>検証を開始します。完了時に<paramref name="onComplete"/>を呼びます。</summary>
         public static void Run(string scenario, Action<bool, string> onComplete)
         {
+            const string lifecyclePrefix = "SceneViewInputLifecycleProbe.";
+            if (scenario != null && scenario.StartsWith(lifecyclePrefix, StringComparison.Ordinal))
+            {
+                SceneViewInputLifecycleProbe.Run(scenario.Substring(lifecyclePrefix.Length), onComplete);
+                return;
+            }
+            if (scenario == "ProductSceneInteractionSmoke.LifecycleState")
+            {
+                onComplete(true, ProductSceneInteractionSmoke.DescribeLifecycle());
+                return;
+            }
             if (string.Equals(
                     scenario, nameof(ProductSceneLookProbe), StringComparison.Ordinal))
             {
@@ -753,10 +764,16 @@ namespace Omni.Editor.Diagnostics
             if (scenario != null && scenario.StartsWith(smokeVariantPrefix, StringComparison.Ordinal))
             {
                 string variant = scenario.Substring(smokeVariantPrefix.Length);
-                if (variant != "Origin" && variant != "HugeRadial" &&
-                    variant != "HugeOrthographic" && variant != "HugeHiddenOverlay" &&
-                    variant != "FlightMouseFirst" && variant != "FlightKeyFirst" &&
-                    variant != "MultipleViews")
+                const string hiddenSuffix = ".HiddenOverlay";
+                string baseVariant = variant.EndsWith(hiddenSuffix, StringComparison.Ordinal)
+                    ? variant.Substring(0, variant.Length - hiddenSuffix.Length) : variant;
+                const string originSuffix = ".AtOrigin";
+                if (baseVariant.EndsWith(originSuffix, StringComparison.Ordinal))
+                    baseVariant = baseVariant.Substring(0, baseVariant.Length - originSuffix.Length);
+                if (baseVariant != "Origin" && baseVariant != "HugeRadial" &&
+                    baseVariant != "HugeOrthographic" && baseVariant != "HugeHiddenOverlay" &&
+                    baseVariant != "FlightMouseFirst" && baseVariant != "FlightKeyFirst" &&
+                    baseVariant != "MultipleViews")
                     throw new ArgumentException("Unknown RMB smoke variant: " + variant);
                 ProductSceneInteractionSmoke.RunVariant(variant, onComplete);
                 return;

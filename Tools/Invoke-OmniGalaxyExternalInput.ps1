@@ -80,6 +80,7 @@ namespace OmniGalaxyExternalInput
     public sealed class Result
     {
         public long ForegroundWindow;
+        public bool ForegroundOwnedByUnity;
         public long WindowAtPoint;
         public long FocusedWindow;
         public bool PointOwnedByUnity;
@@ -156,6 +157,7 @@ namespace OmniGalaxyExternalInput
         [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
         [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
         [DllImport("user32.dll")] private static extern bool IsChild(IntPtr parent, IntPtr child);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
         [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
         [DllImport("user32.dll", SetLastError = true)]
         private static extern uint SendInput(uint count, [In] Input[] inputs, int size);
@@ -475,13 +477,35 @@ namespace OmniGalaxyExternalInput
 
             IntPtr atPoint = WindowFromPoint(cursor);
             result.WindowAtPoint = atPoint.ToInt64();
-            result.PointOwnedByUnity = atPoint == main || IsChild(main, atPoint);
+            result.PointOwnedByUnity = atPoint == main || IsChild(main, atPoint) ||
+                IsOwnedBySameProcess(main, atPoint);
             if (!result.PointOwnedByUnity)
             {
                 result.Failure = "WindowFromPoint is not owned by the requested Unity window.";
                 return result;
             }
 
+            // Floating Scene Views are top-level windows, not children of the main host.
+            // Activate only the already validated same-process root, never another app.
+            IntPtr targetRoot = GetAncestor(atPoint, 2u);
+            if (targetRoot != main)
+            {
+                if (!IsOwnedBySameProcess(main, targetRoot))
+                {
+                    result.Failure = "RMB target root is not owned by the requested Unity process.";
+                    return result;
+                }
+                ActivateUnityWindow(targetRoot);
+                result.ForegroundWindow = GetForegroundWindow().ToInt64();
+                if (GetForegroundWindow() != targetRoot)
+                {
+                    result.Failure = "Floating Unity Scene View did not become foreground.";
+                    return result;
+                }
+            }
+            // Record ownership while the target exists. A lifecycle test may close it
+            // before the response is serialized; a dead HWND cannot be queried again.
+            result.ForegroundOwnedByUnity = IsOwnedBySameProcess(main, GetForegroundWindow());
             result.FocusedWindow = FocusTargetWindow(atPoint).ToInt64();
             if (result.FocusedWindow != atPoint.ToInt64())
             {
@@ -654,6 +678,23 @@ namespace OmniGalaxyExternalInput
                             Dy = cumulativeY - sentY,
                             Flags = MouseMove,
                         };
+                        if (!traverseOutsideAndReturn)
+                        {
+                            // Request coordinates are physical pixels, not accelerated mouse
+                            // counts. Keep the observed gesture on the validated canvas path.
+                            input.Union.Mouse = new MouseInput
+                            {
+                                Dx = NormalizeVirtualDesktopCoordinate(
+                                    startX + cumulativeX,
+                                    GetSystemMetrics(VirtualScreenX),
+                                    GetSystemMetrics(VirtualScreenWidth)),
+                                Dy = NormalizeVirtualDesktopCoordinate(
+                                    startY + cumulativeY,
+                                    GetSystemMetrics(VirtualScreenY),
+                                    GetSystemMetrics(VirtualScreenHeight)),
+                                Flags = MouseMove | MouseAbsolute | MouseVirtualDesk,
+                            };
+                        }
                         uint moveAccepted = SendInput(1u, new[] { input }, inputSize);
                         accepted += moveAccepted;
                         dragAccepted += moveAccepted;
@@ -686,6 +727,14 @@ namespace OmniGalaxyExternalInput
                         System.Threading.Thread.Sleep(holdVirtualKeyDuringDrag
                             ? RightDragHeldKeyMoveDelayMilliseconds
                             : RightDragMoveDelayMilliseconds);
+                        if (!traverseOutsideAndReturn &&
+                            (!GetCursorPos(out cursor) ||
+                             Math.Abs(cursor.X - (startX + cumulativeX)) > 1 ||
+                             Math.Abs(cursor.Y - (startY + cumulativeY)) > 1))
+                        {
+                            result.Failure = "RMB cursor left the requested physical-pixel path at step " + step + ".";
+                            break;
+                        }
                     }
                 }
 
@@ -1581,6 +1630,8 @@ function Invoke-ExternalInputRequest {
         succeeded = [bool]($native.SentInputCount -eq $expectedInputCount -and
             $native.PointOwnedByUnity -and
             ($native.ForegroundWindow -eq [long]$Request.mainWindowHandle -or
+             ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag -and
+              $native.ForegroundOwnedByUnity) -or
              (($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick -or
                $kind -eq [OmniGalaxyExternalInput.InputKind]::MouseDoubleClick) -and
               $native.ForegroundWindow -eq 0)) -and
@@ -1588,6 +1639,7 @@ function Invoke-ExternalInputRequest {
         failure = [string]$native.Failure
         requestedMainWindowHandle = [long]$Request.mainWindowHandle
         foregroundWindowHandle = [long]$native.ForegroundWindow
+        foregroundOwnedByUnityAtStart = [bool]$native.ForegroundOwnedByUnity
         windowAtPointHandle = [long]$native.WindowAtPoint
         focusedWindowHandle = [long]$native.FocusedWindow
         pointOwnedByUnity = [bool]$native.PointOwnedByUnity

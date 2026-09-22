@@ -272,7 +272,7 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>Scene切替などで未完了ジェスチャーを安全に解放します。</summary>
         internal static void ResetAll()
         {
-            OmniCameraFlyModeContextGuard.ReleaseForStateChange();
+            OmniCameraFlyModeContextGuard.PrepareForStateChange();
             foreach (RouterState state in States.Values)
             {
                 SceneView sceneView = state.SceneView;

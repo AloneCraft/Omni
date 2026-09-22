@@ -875,6 +875,158 @@ namespace Omni.Logical
                 $"（再構築後={m_SceneView.pivot}、期待値={newPivot}）。");
         }
 
+        [TestCase(0f, false)]
+        [TestCase(130000000f, false)]
+        [TestCase(130000000f, true)]
+        [TestCase(130000000f, true, true)]
+        [TestCase(130000000f, true, true, true)]
+        [TestCase(0f, false, false, false, true)]
+        [TestCase(130000000f, false, false, false, true)]
+        [TestCase(130000000f, true, false, false, true)]
+        [TestCase(130000000f, true, true, false, true)]
+        [TestCase(130000000f, true, true, true, true)]
+        public void NativeRightLook_PreservesRawEyeDespiteRoundedPhysicalPivot(float x, bool flightKeyHeld, bool nativeSampleOnly = false, bool nativeStepOwned = false, bool orthographic = false)
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            // 正投影でも RMB 単独とキーによる並進を区別し、移動入力を固定しないことを確認します。
+            m_SceneView.orthographic = orthographic;
+            m_SceneView.camera.orthographic = orthographic;
+            var controller = typeof(Omni.Logical.SceneViewViewportController);
+            Omni.Logical.SceneViewViewportController.ResolveRenderContext(m_SceneView.camera);
+            object state = GetViewportStateViaReflection(m_SceneView);
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            var oldOffset = new global::UnityEngine.Vector3(0f, 0f, -100f);
+            var newOffset = new global::UnityEngine.Vector3(-33.333332f, 0f, -94.2809f);
+            var oldPivot = new global::UnityEngine.Vector3(x, -4440000f, 42400100f);
+            SetPivotViaReflection(m_SceneView, CreatePositionFromUnity(oldPivot.x, oldPivot.y, oldPivot.z));
+            state.GetType().GetField("LastUnityPivot", fields).SetValue(state, oldPivot);
+            state.GetType().GetField("LastPhysicalCameraOffset", fields).SetValue(state, oldOffset);
+            if (nativeStepOwned)
+            {
+                Omni.Editor.SceneViewNavigation.OmniSceneNavigationGestureRouter.CloseNavigatorGateWithoutPersisting(m_SceneView);
+                OmniViewStateRegistry.GetOrCreate(m_SceneView).OverlayHidden = true;
+                state.GetType().GetField("PivotWritePath", fields).SetValue(state, SceneViewViewportController.PivotWritePath.Native);
+                state.GetType().GetField("NativeFlightOwnerCamera", fields).SetValue(state, m_SceneView.camera);
+            }
+            var before = (Omni.Logical.Position3)state.GetType().GetField("Pivot", fields).GetValue(state);
+            Assert.That(TryComputeCameraPosition(before, -oldOffset, out var eyeBefore), Is.True);
+            var previousTool = Tools.viewTool;
+            try
+            {
+                Tools.viewTool = ViewTool.FPS;
+                Omni.Logical.SceneViewViewportController.RecordNativeViewportManipulation(m_SceneView,
+                    new Event { type = EventType.MouseDrag, button = 1 });
+                if (flightKeyHeld)
+                {
+                    if (nativeSampleOnly)
+                    {
+                        // In the actual Editor, Unity's shortcut can handle W without delivering
+                        // a usable GUI key event. Its native input vector is still Active.
+                        Omni.Logical.SceneViewViewportController.RefreshHeldNativeFlightInput(
+                            m_SceneView, true, true,
+                            Omni.Editor.SceneViewNavigation.OmniSceneNavigationInputBridge.SceneNavigationInputState.Active);
+                    }
+                    else
+                    {
+                        Omni.Logical.SceneViewViewportController.RecordNativeViewportManipulation(m_SceneView,
+                            new Event { type = EventType.KeyDown, keyCode = KeyCode.W });
+                    }
+                }
+                // Unity's float reconstruction is not an exact Logical delta.
+                m_SceneView.pivot = oldPivot + oldOffset - newOffset +
+                    (flightKeyHeld && !nativeStepOwned ? global::UnityEngine.Vector3.forward * 10f : global::UnityEngine.Vector3.zero);
+                controller.GetMethod("AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static)
+                    .Invoke(null, new object[] { m_SceneView, state, false, newOffset, true });
+                var after = (Omni.Logical.Position3)state.GetType().GetField("Pivot", fields).GetValue(state);
+                Assert.That(TryComputeCameraPosition(after, -newOffset, out var eyeAfter), Is.True);
+                Assert.That(eyeAfter.Equals(eyeBefore), Is.EqualTo(!flightKeyHeld || nativeStepOwned),
+                    "Look must preserve raw eye; translation is absorbed here only when the native step is not owned separately.");
+            }
+            finally { Tools.viewTool = previousTool; }
+        }
+
+        [TestCase(0f)]
+        [TestCase(130000000f)]
+        public void NativeFlightStep_AccumulatesBelowFloatResolutionWithoutDoubleAbsorption(float x)
+        {
+            CreateHiddenSceneView();
+            Omni.Editor.SceneViewNavigation.OmniSceneNavigationGestureRouter.CloseNavigatorGateWithoutPersisting(m_SceneView);
+            OmniViewStateRegistry.GetOrCreate(m_SceneView).OverlayHidden = true;
+            m_SceneView.camera.fieldOfView = 60f;
+            m_SceneView.camera.orthographic = false;
+            m_SceneView.rotation = global::UnityEngine.Quaternion.identity;
+            m_SceneView.size = 20f;
+            var initialEye = CreatePositionFromUnity(x, x == 0f ? 0f : -4440000f, x == 0f ? 0f : 42400000f);
+            Assert.That(SceneViewViewportController.TryMoveCamera(m_SceneView, initialEye, m_SceneView.rotation), Is.True);
+            Assert.That(SceneViewViewportController.TryGetViewportStateSnapshot(m_SceneView, out var initial), Is.True);
+            Assert.That(initial.PivotWritePath, Is.EqualTo(SceneViewViewportController.PivotWritePath.Native));
+            Assert.That(SceneViewViewportController.TryGetCameraPosition(m_SceneView, out var readyEye), Is.True);
+            Assert.That(readyEye.Equals(initialEye), Is.True, $"Fixture eye changed: {initialEye} -> {readyEye}");
+            var expectedEye = initialEye;
+            var step = new global::UnityEngine.Vector3(0.125f, 0.03125f, -0.0625f);
+            Assert.That(Omni.Logical.Vector3.TryFromFloat3(new float3(step.x, step.y, step.z), out var logicalStep), Is.True);
+            for (int i = 0; i < 80; i++)
+            {
+                Assert.That(SceneViewViewportController.TryGetViewportStateSnapshot(m_SceneView, out var before), Is.True);
+                var physical = m_SceneView.pivot;
+                m_SceneView.pivot += step; // 実DLLと同じ加算。巨大座標では全成分が丸めで消える。
+                Assert.That(SceneViewViewportController.TryIntegrateNativeFlightStep(m_SceneView, m_SceneView.camera,
+                    before.Pivot, physical, m_SceneView.rotation, step), Is.True);
+                Assert.That(Position3.TryAdd(expectedEye, logicalStep, out var nextExpectedEye), Is.True);
+                expectedEye = nextExpectedEye;
+                object state = GetViewportStateViaReflection(m_SceneView);
+                var offset = -SceneViewCameraSyncMath.ComputePivotOffset(m_SceneView.rotation, m_SceneView.cameraDistance);
+                typeof(SceneViewViewportController).GetMethod("AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static)
+                    .Invoke(null, new object[] { m_SceneView, state, false, offset, true });
+                Assert.That(SceneViewViewportController.TryGetCameraPosition(m_SceneView, out var actualEye), Is.True);
+                Assert.That(actualEye.Equals(expectedEye), Is.True, $"Step {i}: expected eye={expectedEye}; actual={actualEye}. Each native step must be applied exactly once.");
+            }
+            Assert.That(SceneViewViewportController.TryGetViewportStateSnapshot(m_SceneView, out var after), Is.True);
+            Assert.That(after.Pivot.Equals(initial.Pivot), Is.False);
+        }
+
+        [TestCase("camera")]
+        [TestCase("pivot")]
+        [TestCase("rotation")]
+        [TestCase("nan")]
+        public void NativeFlightStep_RejectsChangedOwnerOrInvalidBoundary(string changed)
+        {
+            CreateHiddenSceneView();
+            m_SecondSceneView = ScriptableObject.CreateInstance<SceneView>();
+            Omni.Editor.SceneViewNavigation.OmniSceneNavigationGestureRouter.CloseNavigatorGateWithoutPersisting(m_SceneView);
+            OmniViewStateRegistry.GetOrCreate(m_SceneView).OverlayHidden = true;
+            m_SceneView.camera.fieldOfView = 60f;
+            m_SceneView.camera.orthographic = false;
+            Assert.That(SceneViewViewportController.TryGetCameraPosition(m_SceneView, out var initialEye), Is.True);
+            Assert.That(SceneViewViewportController.TryMoveCamera(m_SceneView, initialEye, m_SceneView.rotation), Is.True);
+            Assert.That(SceneViewViewportController.TryGetViewportStateSnapshot(m_SceneView, out var before), Is.True);
+            var physical = m_SceneView.pivot;
+            var rotation = m_SceneView.rotation;
+            var step = global::UnityEngine.Vector3.right * 0.125f;
+            m_SceneView.pivot += step;
+            if (changed == "pivot") m_SceneView.pivot += global::UnityEngine.Vector3.up;
+            if (changed == "rotation") m_SceneView.rotation = global::UnityEngine.Quaternion.Euler(0f, 30f, 0f);
+            if (changed == "nan") step.x = float.NaN;
+            Assert.That(SceneViewViewportController.TryIntegrateNativeFlightStep(m_SceneView,
+                changed == "camera" ? m_SecondSceneView.camera : m_SceneView.camera,
+                before.Pivot, physical, rotation, step), Is.False);
+            Assert.That(SceneViewViewportController.TryGetViewportStateSnapshot(m_SceneView, out var after), Is.True);
+            Assert.That(after.Pivot.Equals(before.Pivot), Is.True);
+        }
+
+        [Test]
+        public void NativeFlightReadback_DoesNotAdvanceUnityClock()
+        {
+            CreateHiddenSceneView();
+            Assert.That(Omni.Editor.SceneViewNavigation.OmniNativeFlightStepBridge.TryRead(m_SceneView, out var before), Is.True);
+            Assert.That(Omni.Editor.SceneViewNavigation.OmniNativeFlightStepBridge.TryRead(m_SceneView, out var after), Is.True);
+            Assert.That(after.TimerStamp, Is.EqualTo(before.TimerStamp));
+            Assert.That(after.DeltaTime, Is.EqualTo(before.DeltaTime));
+            Assert.That(after.LocalVelocity, Is.EqualTo(before.LocalVelocity));
+            Assert.That(after.Motion, Is.SameAs(before.Motion));
+        }
+
         [Test]
         public void RotationChangeWithoutFlying_DoesNotFeedIntoThePivot()
         {

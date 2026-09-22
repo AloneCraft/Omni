@@ -67,7 +67,21 @@ Galaxyの最終受入は `Tools/Invoke-OmniGalaxyFull.ps1` を使用します。
 
 `ProductSceneInteractionSmoke.StaticOrigin`／`.StaticHuge` は静止比較。`.Variant.Origin`、`.Variant.HugeRadial`、`.Variant.HugeOrthographic`、`.Variant.HugeHiddenOverlay`、`.Variant.FlightMouseFirst`、`.Variant.FlightKeyFirst`、`.Variant.MultipleViews` は対応する実入力回帰で、HugeRadialは既存の設定元選択を必要とする。入力runは `Tools/Invoke-OmniGalaxyExternalInput.ps1 -Command verify-sceneview:<scenario>` から実行する。
 
-各runの `TestResults/SceneSweep/Interactions/<Scene>/<RunId>/result.json` が正本。3種類の描画エラーをworker threadも含めて捕捉し、画像取得後の件数、取得済みLogical eye、bridge応答、MouseDown、3回以上の適用Drag、MouseUp、clutch解放、Scene cleanを判定する。RMBのみはeye一致、RMB+Wはeye移動を要求する。Camera帰属のないログを特定Cameraのエラーと断定せず、Camera timelineと照合する。
+各runの `TestResults/SceneSweep/Interactions/<Scene>/<RunId>/result.json` が正本。`progress.json` は途中経過であり合格証拠ではない。HEAD、対象ソースの開始・終了ハッシュ、View／Camera ID、Layoutごとのeye・pivot・offset・入力状態、入力要求／応答、ログ範囲を同じRun IDへ保存する。Consoleは消去しない。
+
+`nativeMotion` はUnity標準飛行が計算した速度・使用済み時間と、同じLayout前後のpivotを記録する。`SceneNavigationInput.deltaTime` のgetterは時計を進めるため、計測にも使用しない。Unityの内部メンバーを解決できなければ`nativeMotionCapability=Unavailable`として記録し、例外や再解決を毎Repaintで繰り返さない。Overlay非表示のNative表示では、確認済みのnative並進をLogicalへ一度だけ積算してから表示用pivotへ書く。Camera置換、別所有者によるpivot／姿勢変更、非有限値は採用せず、Camera設定の速度・加速・イージングは変更しない。
+
+3種類の描画エラーに加え、破棄済みCameraのMissingReference、`SceneViewMotion.SetInputVector` のNRE、その他のError／Assert／Exceptionをworker threadも含めて捕捉する。合否は入力完了・画像取得・状態復元後に確定する。Omni入力には適用済みDragと完了診断、Unity標準入力にはbridge成功・MouseDown・3回以上のDrag・MouseUpを要求し、途中で入力所有者が変われば失敗とする。Overlayの公開表示値だけから入力所有者を推定しない。RMB単独は取得済みLogical eyeのraw一致、RMB+Wは姿勢不変のLayout間での前進、両者ともclutch解放とScene cleanを要求する。並進はLogical差分吸収後に観測し、回転丸めだけによる最終eyeの変化を移動成功とみなさない。前提不足・入力証拠不足・製品不変条件・復元失敗は`acceptance`内で分離する。
+
+通常RMBスモークはcanvas内の120物理pixel経路を探索し、Windowsの絶対座標SendInputで3段階に分けて送信する。各段階の実カーソル位置が要求点から1pixelを超えて逸脱した試行は失敗とする。相対mouse countを物理pixelと同一視せず、OSのマウス加速設定は変更しない。境界外へ出て戻る専用Alt+RMB試験の相対入力とは区別する。`.Variant.FlightKeyFirst.AtOrigin.HiddenOverlay`／`.Variant.FlightMouseFirst.AtOrigin.HiddenOverlay` で、Unity標準飛行を原点付近と巨大座標で比較できる。
+
+表示した検証用Viewは作成側がEntity IDと所有マーカーを持ち、Cameraだけを破棄せず`Close()`で閉じる。表示済みEditorWindowに`DestroyImmediate()`だけを使うと、破棄されたScene View／CameraへのIMGUI呼出しがhost側へ残り得るため、EditMode fixtureのTearDownにも同じ規則を適用する。復元が例外になっても他の後始末を継続する。閉鎖後は最大30 Editor updateで所有View消滅、既存Camera生存、3回連続Repaintで新規エラーなし、元のeye・姿勢・投影・Overlay選択・Selectionの復元を確認する。Reload／終了で収束確認を完了できない試行は不合格として保存する。非表示のテスト用ScriptableObjectをOS入力先には選ばない。
+
+`.Variant.Origin.HiddenOverlay`、`.Variant.MultipleViews.HiddenOverlay`、`.Variant.FlightMouseFirst.HiddenOverlay`、`.Variant.FlightKeyFirst.HiddenOverlay` は各操作をUnity標準入力経路で行う。`verify-sceneview:ProductSceneInteractionSmoke.LifecycleState` は全Viewの読み取り専用インベントリを返す。Radial選択や正投影のfixtureが成立しない場合は未実施とし、別条件の成功で置き換えない。Camera帰属のないログは特定Cameraへ断定せず、timelineと照合する。背景だけのPNGを製品Renderer／BRG／Pickingの合格証拠にはしない。
+
+`.Variant.HugeOrthographic` と `.Variant.HugeOrthographic.HiddenOverlay` は正投影RMBの同じeye固定契約を、それぞれOmni／Unity標準入力で検証する。`SceneViewRotationContractTests` は透視／正投影、原点／巨大位置のEditorイベント配送とOrbitコア境界を確認し、`run-camera-combination-regression-tests` に含める。このEditMode試験はAlt＋LMBの実OS入力を代替しない。
+
+`verify-sceneview:SceneViewInputLifecycleProbe.CloseKeyFirst`／`.CloseMouseFirst`／`.CameraRecreateKeyFirst`／`.CameraRecreateMouseFirst` は、所有する検証用Viewへ実Windows RMB＋Dと3回のDragを送り、押下中のGUI終了境界で通常の`Close()`またはScene Viewの`OnDisable`／`OnEnable`を実行する。OSの閉じるボタン操作やDomain Reload試験とは区別する。`TestResults/RmbLifecycle/<RunId>/result.json` に所有View／Cameraの変化、既存Viewへの移動漏れ、入力解放、3回のRepaint、6種類のエラーと復元状態を保存する。浮動ウィンドウは同一Unityプロセス所有のrootと開始時foregroundを確認し、閉鎖後に消滅したHWNDを再照合して偽失敗にしない。
 
 記録には、実行対象、入力条件、現在のrevision、テスト名またはRun ID、結果、未検証項目を残します。固定の過去件数や性能値を閾値にせず、必要な性能目標は対象デモの受入仕様で定めます。
 

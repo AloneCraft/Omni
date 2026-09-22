@@ -1007,16 +1007,14 @@ namespace Omni.Editor.Diagnostics
             Omni.Logical.Position3 expectedEye = hasDriverDiagnostics
                 ? driver.StartEye
                 : s_StartEye;
-            bool requiresEyeTranslation = orthographic ||
-                s_Scenario.PreDragVirtualKey != 0;
+            bool requiresEyeTranslation = s_Scenario.PreDragVirtualKey != 0;
             bool eyeTransitionValid = eyeAvailable &&
                 (requiresEyeTranslation
                     ? !actualEye.Equals(expectedEye)
                     : actualEye.Equals(expectedEye));
             bool rotationOriginMatchesEye = eyeAvailable &&
                 hasDriverDiagnostics &&
-                (s_Scenario.PreDragVirtualKey == 0 ||
-                 actualEye.Equals(driver.RotationOriginEye));
+                actualEye.Equals(driver.RotationOriginEye);
             float recordedRotationDrift = s_HasPostInputState
                 ? Quaternion.Angle(actual, s_PostInputRotation)
                 : float.PositiveInfinity;
@@ -1027,10 +1025,6 @@ namespace Omni.Editor.Diagnostics
                 s_HasPostInputState &&
                 actualSnapshot.FocusPivot.Equals(
                     s_PostInputSnapshot.FocusPivot);
-            bool orbitPivotStable = !orthographic ||
-                (snapshotAvailable &&
-                 actualSnapshot.FocusPivot.Equals(
-                     s_StartSnapshot.FocusPivot));
             Vector2 gpuShift = s_AfterTargetCentre - s_BeforeTargetCentre;
             string driverDeltaDiagnostic = "driver-diagnostics-unavailable";
             bool driverDeltaValid = hasDriverDiagnostics &&
@@ -1056,20 +1050,8 @@ namespace Omni.Editor.Diagnostics
                         rightDrift,
                         out axisDiagnostic);
             string gpuDiagnostic;
-            bool gpuShiftValid;
-            if (orthographic)
-            {
-                gpuShiftValid = TryValidateOrthographicGpuPresentation(
-                    gpuShift,
-                    s_BeforeTargetPixels,
-                    s_AfterTargetPixels,
-                    s_BeforePath,
-                    s_AfterPath,
-                    out gpuDiagnostic);
-            }
-            else
-            {
-                gpuShiftValid = driver.RotationBasis == OmniLookRotationBasis.World
+            // 正投影も eye 固定の Look なので、対象の画面移動方向を透視と同じ基準で確認します。
+            bool gpuShiftValid = driver.RotationBasis == OmniLookRotationBasis.World
                     ? TryValidateWorldBasisGpuPresentation(
                         gpuShift,
                         s_BeforeTargetPixels,
@@ -1081,7 +1063,6 @@ namespace Omni.Editor.Diagnostics
                         gpuShift,
                         s_Scenario.RequestedDrag,
                         out gpuDiagnostic);
-            }
             bool modeMaintained = s_SceneView.orthographic == orthographic &&
                 !s_SceneView.in2DMode &&
                 !s_SceneView.isRotationLocked;
@@ -1106,7 +1087,6 @@ namespace Omni.Editor.Diagnostics
                 recordedRotationDrift > MaximumRotationErrorDegrees ||
                 !recordedEyeStable ||
                 !recordedPivotStable ||
-                !orbitPivotStable ||
                 !modeMaintained ||
                 !axisMotionValid ||
                 !gpuShiftValid)
@@ -1132,7 +1112,7 @@ namespace Omni.Editor.Diagnostics
                     $"rotationOrigin={driver.RotationOriginEye}/" +
                     $"{rotationOriginMatchesEye}, postStable=" +
                     $"{recordedEyeStable}/{recordedPivotStable}, " +
-                    $"orbitPivotStable={orbitPivotStable}, mode={modeMaintained}, " +
+                    $"mode={modeMaintained}, " +
                     $"gpu={s_BeforeTargetCentre}->{s_AfterTargetCentre} shift={gpuShift} " +
                     $"({gpuDiagnostic}), " +
                     $"pixels={s_BeforeTargetPixels}/{s_AfterTargetPixels}, " +
@@ -1419,92 +1399,6 @@ namespace Omni.Editor.Diagnostics
             return horizontalValid && verticalValid;
         }
 
-        private static bool TryValidateOrthographicGpuPresentation(
-            Vector2 centreShift,
-            int beforeTargetPixels,
-            int afterTargetPixels,
-            string beforePath,
-            string afterPath,
-            out string diagnostic)
-        {
-            const float maximumCentreShiftPixels = 6.0f;
-            const float minimumTargetAreaRatio = 0.80f;
-            const int minimumChangedPixels = 1000;
-            int largerArea = Mathf.Max(beforeTargetPixels, afterTargetPixels);
-            int smallerArea = Mathf.Min(beforeTargetPixels, afterTargetPixels);
-            float areaRatio = largerArea > 0 ? smallerArea / (float)largerArea : 0.0f;
-            bool imageMeasured = TryMeasureImageDifference(
-                beforePath,
-                afterPath,
-                out int changedPixels,
-                out string imageDiagnostic);
-            bool centreStable = centreShift.magnitude <= maximumCentreShiftPixels;
-            bool areaStable = areaRatio >= minimumTargetAreaRatio;
-            bool imageChanged = imageMeasured && changedPixels >= minimumChangedPixels;
-            diagnostic =
-                $"centreStable={centreStable}/{centreShift.magnitude:G6}px, " +
-                $"areaStable={areaStable}/{areaRatio:G6}, " +
-                $"imageChanged={imageChanged}/{changedPixels}; {imageDiagnostic}";
-            return centreStable && areaStable && imageChanged;
-        }
-
-        private static bool TryMeasureImageDifference(
-            string beforePath,
-            string afterPath,
-            out int changedPixels,
-            out string diagnostic)
-        {
-            changedPixels = 0;
-            diagnostic = "image-difference-unavailable";
-            if (!File.Exists(beforePath) || !File.Exists(afterPath))
-            {
-                return false;
-            }
-
-            var before = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            var after = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            try
-            {
-                if (!before.LoadImage(File.ReadAllBytes(beforePath), false) ||
-                    !after.LoadImage(File.ReadAllBytes(afterPath), false) ||
-                    before.width != after.width ||
-                    before.height != after.height)
-                {
-                    diagnostic =
-                        $"decode-or-size-mismatch={before.width}x{before.height}/" +
-                        $"{after.width}x{after.height}";
-                    return false;
-                }
-
-                Color32[] beforePixels = before.GetPixels32();
-                Color32[] afterPixels = after.GetPixels32();
-                for (int index = 0; index < beforePixels.Length; index++)
-                {
-                    Color32 left = beforePixels[index];
-                    Color32 right = afterPixels[index];
-                    int maximumChannelDelta = Mathf.Max(
-                        Mathf.Abs(left.r - right.r),
-                        Mathf.Max(
-                            Mathf.Abs(left.g - right.g),
-                            Mathf.Abs(left.b - right.b)));
-                    if (maximumChannelDelta >= 8)
-                    {
-                        changedPixels++;
-                    }
-                }
-
-                diagnostic =
-                    $"changedPixels={changedPixels}/{beforePixels.Length}, " +
-                    $"image={before.width}x{before.height}";
-                return true;
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(before);
-                UnityEngine.Object.DestroyImmediate(after);
-            }
-        }
-
         private static bool TryResolveScenario(
             string scenarioId,
             out SpaceLookScenario scenario)
@@ -1648,28 +1542,18 @@ namespace Omni.Editor.Diagnostics
             RmbCameraMode cameraMode,
             out Vector2 requestedDrag)
         {
-            // SendInputのrelative mouse moveは、UnityのMouseJumping/FPS clutch中に通常の
-            // 画面座標移動より約2倍のEvent.deltaとして届きます。120pxでは縦シナリオの
-            // 対象が画面外へ出て軸検証前に失敗するため、実操作として十分な5度以上を保ちつつ
-            // 透視投影では対象画素を残す小振幅へ固定します。正投影は対象を中心に保ったまま
-            // 回転するため、GPU画像差を十分に観測できる大振幅を使います。製品感度は変更しません。
-            bool orthographic = cameraMode == RmbCameraMode.Orthographic;
+            // 両投影とも eye 固定の Look。対象画素を残しつつ5度以上回す同じ物理pixel振幅を使います。
+            // 製品の入力感度は変更しません。
             switch (directionId)
             {
                 case "horizontal":
-                    requestedDrag = orthographic
-                        ? new Vector2(120.0f, 0.0f)
-                        : new Vector2(40.0f, 0.0f);
+                    requestedDrag = new Vector2(40.0f, 0.0f);
                     return true;
                 case "vertical":
-                    requestedDrag = orthographic
-                        ? new Vector2(0.0f, 120.0f)
-                        : new Vector2(0.0f, 40.0f);
+                    requestedDrag = new Vector2(0.0f, 40.0f);
                     return true;
                 case "diagonal":
-                    requestedDrag = orthographic
-                        ? new Vector2(90.0f, 70.0f)
-                        : new Vector2(30.0f, 24.0f);
+                    requestedDrag = new Vector2(30.0f, 24.0f);
                     return true;
                 default:
                     requestedDrag = Vector2.zero;

@@ -345,34 +345,23 @@ namespace Omni.Logical
         }
 
         [Test]
-        public void HierarchyDoubleClick_GateRequiresLeftMouseDownInsideTargetRow()
+        public void HierarchyDoubleClick_GateUsesRowCallbackAsTargetAndRequiresLeftDoubleMouseDown()
         {
-            var row = new global::UnityEngine.Rect(10.0f, 20.0f, 200.0f, 18.0f);
-            var inside = new global::UnityEngine.Vector2(40.0f, 25.0f);
-
             Assert.That(
                 SceneViewViewportController.ShouldRecordHierarchyDoubleClickForTesting(
-                    global::UnityEngine.EventType.MouseDown, 0, 2, row, inside),
+                    global::UnityEngine.EventType.MouseDown, 0, 2),
                 Is.True);
             Assert.That(
                 SceneViewViewportController.ShouldRecordHierarchyDoubleClickForTesting(
-                    global::UnityEngine.EventType.MouseUp, 0, 2, row, inside),
+                    global::UnityEngine.EventType.MouseUp, 0, 2),
                 Is.False);
             Assert.That(
                 SceneViewViewportController.ShouldRecordHierarchyDoubleClickForTesting(
-                    global::UnityEngine.EventType.MouseDown, 1, 2, row, inside),
+                    global::UnityEngine.EventType.MouseDown, 1, 2),
                 Is.False);
             Assert.That(
                 SceneViewViewportController.ShouldRecordHierarchyDoubleClickForTesting(
-                    global::UnityEngine.EventType.MouseDown, 0, 1, row, inside),
-                Is.False);
-            Assert.That(
-                SceneViewViewportController.ShouldRecordHierarchyDoubleClickForTesting(
-                    global::UnityEngine.EventType.MouseDown,
-                    0,
-                    2,
-                    row,
-                    new global::UnityEngine.Vector2(400.0f, 25.0f)),
+                    global::UnityEngine.EventType.MouseDown, 0, 1),
                 Is.False);
         }
 
@@ -415,6 +404,32 @@ namespace Omni.Logical
             {
                 global::UnityEngine.Object.DestroyImmediate(sceneView);
             }
+        }
+
+        [Test]
+        public void NativeInput_EyePreservationAcceptsOnlyPureRightLook()
+        {
+            const int pointer = 1;
+            const int flightKey = 2;
+            const int verification = 4;
+            const int pointerTranslation = 8;
+
+            Assert.That(
+                SceneViewViewportController.ShouldPreserveLogicalEyeForNativeInputForTesting(
+                    pointer),
+                Is.True);
+            Assert.That(
+                SceneViewViewportController.ShouldPreserveLogicalEyeForNativeInputForTesting(
+                    pointer | pointerTranslation),
+                Is.False);
+            Assert.That(
+                SceneViewViewportController.ShouldPreserveLogicalEyeForNativeInputForTesting(
+                    pointer | flightKey),
+                Is.False);
+            Assert.That(
+                SceneViewViewportController.ShouldPreserveLogicalEyeForNativeInputForTesting(
+                    pointer | verification),
+                Is.False);
         }
 
         private static string ReadControllerSource()

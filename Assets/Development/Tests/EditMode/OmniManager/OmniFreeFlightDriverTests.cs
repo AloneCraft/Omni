@@ -59,7 +59,7 @@ namespace Omni.Editor.Manager.Tests
                 OmniCameraFlyModeContextGuard.ShouldKeepWindowAliveForTesting(
                     EventType.MouseUp,
                     1,
-                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle,
+                    inputState: OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle,
                     hasLatchedFlyKey: true),
                 Is.True,
                 "Unity 6.6で入力ベクトルが先にIdleへ変わっても、実際のKeyDownラッチを優先すること。");
@@ -102,6 +102,29 @@ namespace Omni.Editor.Manager.Tests
                     hasLatchedFlyKey: false),
                 Is.False,
                 "RMBを先に離した危険区間だけを補償すること。");
+        }
+
+        [Test]
+        public void CameraFlyContextGuard_LifecycleLeaseRequiresOnlyPendingFlyState()
+        {
+            Assert.That(
+                OmniCameraFlyModeContextGuard.ShouldRetainLeaseForTesting(
+                    hasPendingUnityFlyClutch: true,
+                    isCameraFlyContextActive: false,
+                    inputState: OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle,
+                    hasLatchedFlyKey: false,
+                    hasDeferredNativeInput: false),
+                Is.True);
+            Assert.That(
+                OmniCameraFlyModeContextGuard.ShouldRetainLeaseForTesting(
+                    hasPendingUnityFlyClutch: false,
+                    isCameraFlyContextActive: false,
+                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle,
+                    hasLatchedFlyKey: false,
+                    hasDeferredNativeInput: false),
+                Is.False);
+            Assert.That(OmniCameraFlyModeContextGuard.IsFlyKeyForTesting(KeyCode.Q), Is.True);
+            Assert.That(OmniCameraFlyModeContextGuard.IsFlyKeyForTesting(KeyCode.LeftArrow), Is.False);
         }
         [Test]
         public void ShouldReconcileVirtualViewport_SkipsIdleAndAllowsNativeObservation()

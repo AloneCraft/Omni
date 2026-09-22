@@ -51,19 +51,54 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
-            OmniEditorSettings.instance.RadialNearClip = m_OriginalNearClip;
-            OmniEditorSettings.instance.RadialFarClip = m_OriginalFarClip;
-            OmniEditorSettings.instance.ApproachStepRatio = m_OriginalApproachStepRatio;
-            OmniEditorSettings.instance.TrackballOrbitEnabled = m_OriginalTrackballOrbitEnabled;
-            OmniEditorSettings.instance.LookRotationBasis = m_OriginalLookRotationBasis;
-            OmniEditorSettings.instance.LookInvertHorizontal = m_OriginalLookInvertHorizontal;
-            OmniEditorSettings.instance.LookInvertVertical = m_OriginalLookInvertVertical;
-            if (m_SceneView != null)
+            try
             {
-                UnityEngine.Object.DestroyImmediate(m_SceneView);
+                OmniEditorSettings.instance.RadialNearClip = m_OriginalNearClip;
+                OmniEditorSettings.instance.RadialFarClip = m_OriginalFarClip;
+                OmniEditorSettings.instance.ApproachStepRatio = m_OriginalApproachStepRatio;
+                OmniEditorSettings.instance.TrackballOrbitEnabled = m_OriginalTrackballOrbitEnabled;
+                OmniEditorSettings.instance.LookRotationBasis = m_OriginalLookRotationBasis;
+                OmniEditorSettings.instance.LookInvertHorizontal = m_OriginalLookInvertHorizontal;
+                OmniEditorSettings.instance.LookInvertVertical = m_OriginalLookInvertVertical;
             }
+            finally
+            {
+                try { ReleaseOwnedSceneView(); }
+                finally { OmniL10n.SetLocale(m_PreviousLocale); }
+            }
+        }
 
-            OmniL10n.SetLocale(m_PreviousLocale);
+        private void ReleaseOwnedSceneView()
+        {
+            if (m_SceneView == null) return;
+            // A shown EditorWindow owns a host and IMGUI callback. DestroyImmediate alone
+            // destroys its Camera while the host can keep calling SceneView.DoOnGUI.
+            if (m_SceneView.rootVisualElement.panel != null) m_SceneView.Close();
+            else UnityEngine.Object.DestroyImmediate(m_SceneView);
+            m_SceneView = null;
+        }
+
+        [UnityEngine.TestTools.UnityTest]
+        public System.Collections.IEnumerator ShownViewRelease_ClosesHostBeforeDestroyingOwnedCamera()
+        {
+            var survivors = new System.Collections.Generic.List<SceneView>();
+            foreach (SceneView view in SceneView.sceneViews)
+                if (view != null && view != m_SceneView) survivors.Add(view);
+            m_SceneView.Show();
+            SceneView owned = m_SceneView;
+            Camera camera = owned.camera;
+            ReleaseOwnedSceneView();
+            Assert.That(owned == null && camera == null, Is.True);
+            // Unexpected errors are caught by the Unity Test Framework during these updates.
+            for (int frame = 0; frame < 3; frame++)
+            {
+                foreach (SceneView view in survivors)
+                {
+                    Assert.That(view != null && view.camera != null, Is.True);
+                    view.Repaint();
+                }
+                yield return null;
+            }
         }
 
         [Test]
@@ -219,6 +254,7 @@ namespace Omni.Editor.Manager.Tests
             var dropdown = root.Q<DropdownField>(
                 OmniSettingsOverlay.LookRotationBasisFieldName);
             m_SceneView.Show();
+            TestContext.WriteLine($"Owned shown SceneView={m_SceneView.GetEntityId()}; Camera={m_SceneView.camera.GetEntityId()}");
             m_SceneView.rootVisualElement.Add(root);
             try
             {

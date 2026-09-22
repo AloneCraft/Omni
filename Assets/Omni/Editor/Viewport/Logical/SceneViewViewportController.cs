@@ -11,10 +11,13 @@ using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Omni.Localization;
+using Unity.Hierarchy;
+using Unity.Hierarchy.Editor;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.ShortcutManagement;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Omni.Logical
 {
@@ -86,6 +89,7 @@ namespace Omni.Logical
             Pointer = 1 << 0,
             FlightKey = 1 << 1,
             Verification = 1 << 2,
+            PointerTranslation = 1 << 3,
         }
 
         /// <summary>
@@ -312,15 +316,23 @@ namespace Omni.Logical
         private static HierarchyFocusGesture s_HierarchyFocusGesture;
         private static bool s_HierarchyFocusFallbackScheduled;
         private static bool s_HierarchyFocusReleaseScheduled;
+        private static int s_HierarchyDoubleClickObservedRevision;
+        private static readonly HashSet<HierarchyView> NewHierarchyViews = new();
 
         internal static string LastFocusKeyDiagnostic => s_LastFocusKeyDiagnostic;
+        internal static int HierarchyDoubleClickObservedRevision =>
+            s_HierarchyDoubleClickObservedRevision;
 
         static SceneViewViewportController()
         {
+            s_NativeFlightEndSubscribed = OmniNativeFlightStepBridge.TrySubscribe(CompleteNativeFlightStep);
             SceneView.beforeSceneGui += OnBeforeSceneGui;
             SceneView.duringSceneGui += OnSceneGui;
             EditorApplication.hierarchyWindowItemByEntityIdOnGUI += OnHierarchyItemGui;
             Selection.selectionChanged += RefreshRadialSelectionGuards;
+            Selection.selectionChanged += SynchronizeNewHierarchyWindows;
+            EditorApplication.delayCall += SynchronizeNewHierarchyWindows;
+            HierarchyWindow.BindView += OnNewHierarchyBindView;
             UnityEditor.SceneManagement.EditorSceneManager.sceneClosing += OnSceneClosing;
             AssemblyReloadEvents.beforeAssemblyReload += Dispose;
             EditorApplication.quitting += Dispose;
@@ -2837,6 +2849,7 @@ namespace Omni.Logical
             {
                 AbsorbViewportDelta(
                     sceneView,state,useVirtualViewport,physicalCameraOffset,nativeFlying);
+                PrepareNativeFlightStep(sceneView, state);
             }
 
             if (current != null && current.type == EventType.Repaint && state.FloatFallbackActive)
@@ -2971,12 +2984,15 @@ namespace Omni.Logical
                     return;
                 }
 
-                if (input.type == EventType.KeyDown)
+                // Unity's shortcut handler can consume the event before duringSceneGui.
+                // Recognize the original transition when Unity retains it in rawType.
+                // Events consumed before delivery are covered by the native input sample.
+                if (input.rawType == EventType.KeyDown)
                 {
                     state.NativeFlightKeysHeld |= flightKey;
                     MarkNativeViewportInput(state, NativeViewportInputKind.FlightKey);
                 }
-                else if (input.type == EventType.KeyUp)
+                else if (input.rawType == EventType.KeyUp)
                 {
                     state.NativeFlightKeysHeld &= ~flightKey;
                 }
@@ -2993,7 +3009,16 @@ namespace Omni.Logical
 
             if (IsNativeViewportManipulationInput(input))
             {
-                MarkNativeViewportInput(state, NativeViewportInputKind.Pointer);
+                // RMB 単独は両投影で eye 固定の Look として取り込みます。Unity 正投影側が
+                // pivot 中心で再構成した位置も並進にはせず、次 Layout で同じ eye へ戻します。
+                // MMB / Alt+LMB / Wheel と移動キーは正当な並進として別に扱います。
+                NativeViewportInputKind kind = NativeViewportInputKind.Pointer;
+                if (input.type != EventType.MouseDrag || input.button != 1 || input.alt ||
+                    sceneView.in2DMode || sceneView.isRotationLocked)
+                {
+                    kind |= NativeViewportInputKind.PointerTranslation;
+                }
+                MarkNativeViewportInput(state, kind);
             }
 
             if (Tools.viewTool != ViewTool.FPS)
@@ -3009,14 +3034,22 @@ namespace Omni.Logical
         /// Unity標準FPSへ委譲中の保持キーを、次Layoutの実入力として再通知します。
         /// </summary>
         /// <remarks>
-        /// InputBridgeがActiveなら<see cref="OmniFreeFlightDriver"/>がLogicalPivotを直接更新するため、
-        /// この経路は不要です。BridgeがUnavailable、またはNavigator非表示でUnity標準飛行へ委譲された
-        /// ときだけ、KeyDown一回分では足りないため、KeyUpまで保持した実キー状態から差分吸収を継続
-        /// させます。<see cref="UnityEditor.Tools.viewTool"/>が<see cref="ViewTool.FPS"/>に残るだけでは
-        /// 再通知しません。
+        /// Omniが並進を所有している間は再通知しません。Unity標準飛行へ委譲中は、shortcutに
+        /// 消費されGUIへ届かなかったキーもInputBridgeの実移動ベクトルから確認します。
+        /// GUIで観測した保持キーも使用します。FPSクラッチだけでは移動とみなしません。
         /// </remarks>
         internal static void RefreshHeldNativeFlightInput(
             SceneView sceneView, bool isNativeFlying, bool isNativeFallback)
+        {
+            var nativeInput = isNativeFlying && isNativeFallback
+                ? OmniSceneNavigationInputBridge.GetInputState(out _)
+                : OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle;
+            RefreshHeldNativeFlightInput(sceneView, isNativeFlying, isNativeFallback, nativeInput);
+        }
+
+        internal static void RefreshHeldNativeFlightInput(
+            SceneView sceneView, bool isNativeFlying, bool isNativeFallback,
+            OmniSceneNavigationInputBridge.SceneNavigationInputState nativeInput)
         {
             if (sceneView == null || !TryGetState(sceneView, out ViewportState state))
             {
@@ -3032,11 +3065,45 @@ namespace Omni.Logical
                 return;
             }
 
-            if (isNativeFlying && isNativeFallback &&
+            if (!isNativeFlying || !isNativeFallback) return;
+
+            if (nativeInput == OmniSceneNavigationInputBridge.SceneNavigationInputState.Active ||
                 state.NativeFlightKeysHeld != NativeFlightKeyMask.None)
             {
                 MarkNativeViewportInput(state, NativeViewportInputKind.FlightKey);
             }
+        }
+
+        /// <summary>
+        /// Unity native inputが「RMB単独の見回し」だけであり、Logical eyeを厳密に
+        /// 維持しなければならないかを返します。
+        /// </summary>
+        internal static bool ShouldPreserveLogicalEyeForNativeInputForTesting(
+            int pendingInputKindMask)
+        {
+            NativeViewportInputKind kinds = (NativeViewportInputKind)pendingInputKindMask;
+            // FPS は RMB Look だけでも有効になるため、並進の証拠には使いません。
+            return (kinds & NativeViewportInputKind.Pointer) != 0 &&
+                (kinds & (NativeViewportInputKind.PointerTranslation |
+                          NativeViewportInputKind.FlightKey |
+                          NativeViewportInputKind.Verification)) == NativeViewportInputKind.None;
+        }
+
+        private static bool TryPreserveLogicalEyeDuringNativeLook(
+            ViewportState state, global::UnityEngine.Vector3 currentPhysicalCameraOffset)
+        {
+            if (!TryAddUnityDelta(state.Pivot, state.LastPhysicalCameraOffset, out var previousEye) ||
+                !TryAddUnityDelta(previousEye, -currentPhysicalCameraOffset, out var nextPivot))
+                return false;
+            state.Pivot = nextPivot;
+            return true;
+        }
+
+        internal static string DescribeNativeInputForDiagnostics(SceneView sceneView)
+        {
+            return TryGetState(sceneView, out var state)
+                ? $"pending={state.NativeViewportInputKindsPending}; held={state.NativeFlightKeysHeld}; FPS={Tools.viewTool == ViewTool.FPS}; nativeFlight={state.NativeFlightStepDiagnostic}; integrated={state.NativeFlightIntegratedSteps}"
+                : "Unavailable";
         }
 
         /// <summary>Unity標準の視点移動を発生させ得る入力だけを返します。</summary>
@@ -4155,11 +4222,30 @@ namespace Omni.Logical
                 IsFinite(physicalCameraOffset) && IsFinite(state.LastPhysicalCameraOffset) &&
                 (currentPivot != state.LastUnityPivot ||
                  physicalCameraOffset != state.LastPhysicalCameraOffset);
+            NativeViewportInputKind pendingInputKinds = state.NativeViewportInputKindsPending;
+            // 標準並進を onGUIEnded で独立に積む場合、W保持中のMouseDragも純粋なLookです。
+            // ここでfloat pivotの丸めを「キーによる移動」として吸収すると二重加算になります。
+            if (OwnsNativeFlightTranslation(sceneView, state))
+                pendingInputKinds &= ~NativeViewportInputKind.FlightKey;
             bool hadNativeViewportInput = state.NativeViewportInputPending &&
                 (!state.ObserverWarpedBasisSyncPending || inputIsNewForObserverProxy) &&
                 hasActualPhysicalViewportDelta;
+            bool preserveLogicalEyeForNativeLook = hadNativeViewportInput &&
+                ShouldPreserveLogicalEyeForNativeInputForTesting((int)pendingInputKinds);
             state.NativeViewportInputPending = false;
             state.NativeViewportInputKindsPending = NativeViewportInputKind.None;
+            if (preserveLogicalEyeForNativeLook &&
+                TryPreserveLogicalEyeDuringNativeLook(state, physicalCameraOffset))
+            {
+                // Unityのfloat pivot差分はRMBだけでも僅かに丸められます。生deltaを正本へ
+                // 加算せず、回転前のraw eyeから新しいpivotを構成することで、純回転を
+                // 位置変更として吸収しない。
+                state.HasOrbitPresentation = false;
+                state.OrbitPresentationResidual = double3.zero;
+                state.ObserverWarpedBasisSyncPending = false;
+                RecordViewBasis(state, currentPivot, physicalCameraOffset);
+                return;
+            }
             if (HasValidOrbitPresentation(sceneView, state))
             {
                 if (!hadNativeViewportInput && !isNativeFlying)
@@ -4196,15 +4282,13 @@ namespace Omni.Logical
                 state.ObserverWarpedBasisSyncPending = false;
             }
 
-            // sceneView.pivotの生の差分をそのまま論理ピボットへ積みます。読み出し側
+            // 並進とオービットではsceneView.pivotの生の差分を論理ピボットへ積みます。読み出し側
             // （TryGetLogicalCameraPosition等）は常に「LogicalPivot - P」（Pはrotationと
             // cameraDistanceから決まるFPS Lookのオフセット、SceneViewCameraSyncMath.
             // ComputePivotOffset参照）という同じ引き算を行うため、書き込み側もPを引かず
-            // 生の差分をそのまま積むのが唯一整合的な形です。これにより、論理カメラ位置
-            // （LogicalPivot - P）は次の不変条件を保ちます。
+            // 生の差分を積みます。ただし純RMB回転では巨大float pivotの再構成に丸めが
+            // 入るため、上の専用分岐で回転前のLogical eyeをrawのまま維持します。
             //
-            //   ・FPS Look中の純回転（pivotがカメラ位置+rotation*forward*cameraDistanceへ
-            //     再構成されるだけ、カメラ自体は動かない）: 論理カメラ位置は不変
             //   ・並進（カメラが実際に動く）: 論理カメラ位置はその分だけ動く
             //   ・オービット（pivotは固定、カメラだけが周りを回る）: 論理カメラ位置は
             //     カメラの動きに追従する
@@ -4570,9 +4654,7 @@ namespace Omni.Logical
                 !ShouldRecordHierarchyDoubleClickForTesting(
                     current.type,
                     current.button,
-                    current.clickCount,
-                    rowRect,
-                    current.mousePosition))
+                    current.clickCount))
             {
                 return;
             }
@@ -4584,20 +4666,119 @@ namespace Omni.Logical
                 return;
             }
 
+            RecordHierarchyDoubleClick(target, sceneView);
+        }
+
+        /// <summary>
+        /// Unity 6.6のUI Toolkit版Hierarchyへ左ダブルクリック監視を接続します。
+        /// 旧IMGUI版は<see cref="OnHierarchyItemGui"/>を引き続き使用します。
+        /// </summary>
+        private static void SynchronizeNewHierarchyWindows()
+        {
+            HierarchyWindow[] windows = Resources.FindObjectsOfTypeAll<HierarchyWindow>();
+            foreach (HierarchyWindow window in windows)
+            {
+                AttachNewHierarchyView(window?.View);
+            }
+        }
+
+        private static void OnNewHierarchyBindView(
+            HierarchyWindow window,
+            HierarchyView view)
+        {
+            AttachNewHierarchyView(view);
+        }
+
+        private static void AttachNewHierarchyView(HierarchyView view)
+        {
+            if (view == null || !NewHierarchyViews.Add(view))
+            {
+                return;
+            }
+
+            view.RegisterCallback<PointerDownEvent>(
+                OnNewHierarchyPointerDown,
+                TrickleDown.TrickleDown);
+        }
+
+        private static void OnNewHierarchyPointerDown(PointerDownEvent current)
+        {
+            if (current == null ||
+                !ShouldRecordHierarchyDoubleClickForTesting(
+                    EventType.MouseDown,
+                    current.button,
+                    current.clickCount))
+            {
+                return;
+            }
+
+            HierarchyViewItem item = null;
+            for (VisualElement element = current.target as VisualElement;
+                 element != null;
+                 element = element.parent)
+            {
+                if (element is HierarchyViewItem hierarchyItem)
+                {
+                    item = hierarchyItem;
+                    break;
+                }
+            }
+
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            GameObject target = Selection.activeGameObject;
+            if (item == null || target == null || sceneView == null)
+            {
+                return;
+            }
+
+            // clickCount==2のPointerDownは同じ行の2回目の押下なので、1回目でUnityの
+            // global Selectionは既に確定しています。Hierarchyの入力処理中にnative nodeを
+            // 再解決せず、その正本をジェスチャー対象として記録します。
+            RecordHierarchyDoubleClick(target, sceneView);
+        }
+
+        private static void RecordHierarchyDoubleClick(
+            GameObject target,
+            SceneView sceneView)
+        {
+            HierarchyFocusGesture pending = s_HierarchyFocusGesture;
+            if (pending != null && !pending.Completed &&
+                pending.Target == target && pending.SceneView == sceneView)
+            {
+                return;
+            }
+
+            s_HierarchyDoubleClickObservedRevision++;
             BeginHierarchyDoubleClick(target, sceneView, scheduleFallback: true);
         }
 
         internal static bool ShouldRecordHierarchyDoubleClickForTesting(
             EventType type,
             int button,
-            int clickCount,
-            Rect rowRect,
-            Vector2 mousePosition)
+            int clickCount)
         {
             return type == EventType.MouseDown &&
                 button == 0 &&
-                clickCount == 2 &&
-                rowRect.Contains(mousePosition);
+                clickCount == 2;
+        }
+
+        /// <summary>同じLogical所有者への成功済みフォーカスを遠／近で交互に切り替えます。</summary>
+        private static bool ResolveNextFocusFrame(
+            ViewportState state,
+            GameObject focusIdentity)
+        {
+            return ReferenceEquals(state.LastFramedTarget, focusIdentity) &&
+                !state.NearFrameApplied;
+        }
+
+        /// <summary>視点配置が成功した後だけ、Scene View固有のフォーカスサイクルを進めます。</summary>
+        private static void CommitFocusFrame(
+            ViewportState state,
+            GameObject focusIdentity,
+            bool useNear)
+        {
+            state.LastFramedTarget = focusIdentity;
+            state.NearFrameApplied = useNear;
         }
 
         private static void BeginHierarchyDoubleClick(
@@ -4972,8 +5153,7 @@ namespace Omni.Logical
 
             // 1回目は対象全体を収め、同じ選択への2回目はUnity標準と同様に近距離へ寄せます。
             // 3回目以降は遠/近を決定的に交互切替します。短辺補正は両状態へ同じ比率で適用します。
-            bool sameTarget = ReferenceEquals(state.LastFramedTarget, focusIdentity);
-            bool useNear = sameTarget && !state.NearFrameApplied;
+            bool useNear = ResolveNextFocusFrame(state, focusIdentity);
             float aspect = sceneView.camera != null ? sceneView.camera.aspect : 1.0f;
             float shortAxisScale = float.IsFinite(aspect) && aspect > 0.0f
                 ? Mathf.Min(1.0f, aspect)
@@ -5071,8 +5251,7 @@ namespace Omni.Logical
                 sceneView.LookAt(sceneView.pivot, sceneView.rotation, newSize, sceneView.orthographic, false);
             }
 
-            state.LastFramedTarget = focusIdentity;
-            state.NearFrameApplied = useNear;
+            CommitFocusFrame(state, focusIdentity, useNear);
             return true;
         }
 
@@ -5291,6 +5470,18 @@ namespace Omni.Logical
 
         private static void Dispose()
         {
+            OmniNativeFlightStepBridge.Unsubscribe(CompleteNativeFlightStep);
+            s_NativeFlightEndSubscribed = false;
+            EditorApplication.delayCall -= SynchronizeNewHierarchyWindows;
+            Selection.selectionChanged -= SynchronizeNewHierarchyWindows;
+            HierarchyWindow.BindView -= OnNewHierarchyBindView;
+            foreach (HierarchyView view in NewHierarchyViews)
+            {
+                view?.UnregisterCallback<PointerDownEvent>(
+                    OnNewHierarchyPointerDown,
+                    TrickleDown.TrickleDown);
+            }
+            NewHierarchyViews.Clear();
             ResetHierarchyDoubleClick();
             ResetFocusKeyInvocation();
             CameraDistanceSafeCeilingOverrideForTesting = float.NaN;

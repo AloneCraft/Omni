@@ -228,17 +228,10 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            bool applied = state.Orthographic
-                ? Omni.Logical.SceneViewViewportController.TryApplyTrackballOrbitAroundTarget(
-                    sceneView,
-                    TrackballOrbitTargetMode.PivotFallback,
-                    state.RotationOriginFocusPivot,
-                    state.RotationOriginEye,
-                    state.StartRotation,
-                    state.StartPivotDistance,
-                    rotation)
-                : Omni.Logical.SceneViewViewportController.TryMoveCamera(
-                    sceneView, state.RotationOriginEye, rotation);
+            // RMB は投影に依存せず eye 固定の Look。pivot 周回は Alt+LMB の Router が所有します。
+            // 飛行キー併用時は NotifyTranslation 済みの eye を使い、正当な並進を巻き戻しません。
+            bool applied = Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                sceneView, state.RotationOriginEye, rotation);
             if (!applied)
             {
                 Cancel(sceneView, "cancelled:apply-failed");
@@ -259,10 +252,7 @@ namespace Omni.Editor.SceneViewNavigation
             state.HasLastAppliedRotation = true;
             state.LastDiagnostic = "applied:immediate-during-scene-gui";
 
-            if (!state.Orthographic)
-            {
-                OmniSceneViewMotionBridge.TryClearViewLockedToObject(sceneView);
-            }
+            OmniSceneViewMotionBridge.TryClearViewLockedToObject(sceneView);
             OmniSceneViewMotionBridge.TryUpdateOrientationGizmos(sceneView);
 
             if (current.type != EventType.Used) current.Use();
@@ -522,11 +512,8 @@ namespace Omni.Editor.SceneViewNavigation
             state.Completed = false;
             state.StartRotation = sceneView.rotation;
             state.StartEye = logicalEye;
-            state.StartFocusPivot = snapshot.FocusPivot;
             state.RotationOriginEye = logicalEye;
             state.RotationOriginFocusPivot = snapshot.FocusPivot;
-            state.StartPivotDistance = sceneView.cameraDistance;
-            state.Orthographic = sceneView.camera.orthographic;
             state.RotationBasis = settings.LookRotationBasis;
             state.InvertHorizontal = settings.LookInvertHorizontal;
             state.InvertVertical = settings.LookInvertVertical;
@@ -631,11 +618,8 @@ namespace Omni.Editor.SceneViewNavigation
             internal bool Completed;
             internal Quaternion StartRotation;
             internal Omni.Logical.Position3 StartEye;
-            internal Omni.Logical.Position3 StartFocusPivot;
             internal Omni.Logical.Position3 RotationOriginEye;
             internal Omni.Logical.Position3 RotationOriginFocusPivot;
-            internal float StartPivotDistance;
-            internal bool Orthographic;
             internal OmniLookRotationBasis RotationBasis;
             internal bool InvertHorizontal;
             internal bool InvertVertical;

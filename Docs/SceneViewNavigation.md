@@ -27,8 +27,9 @@
 | Wheel | 現在の投影・Near・Logicalカメラ条件を保ったまま接近または離脱します。入力前後の数値だけでなく見かけの変化を検証します。 |
 | Pointer hover | Scene canvas上のポインター先端にある最前面Rendererだけを、選択を変更せずシアン2 GUIポイントで縁取ります。輪郭はGPU Pickingと同じ投影・深度で生成した可視IDマスクから合成し、UI上、背景、View外では消します。 |
 | MMB drag | 押下画素の最前面Rendererと表面点をGPU ID Pickingとワープ後三角形交差で確定し、その表面点をカーソル総移動量へ1:1で追従させます。物体は動かさずLogical視点を開始状態から絶対計算します。背景Hitだけは現在のPivotで通常パンし、`Unavailable`では開始しません。 |
-| RMB | View基準またはWorld基準の明示されたlook basisで回転します。基準を暗黙にWorld Yへ固定しません。 |
-| RMB + WASD/QE | 回転gesture中のLogical並進を、gesture開始時の回転基準へ合成します。並進済みのeyeを開始値へ書き戻しません。RMBを移動キーより先に離した場合は、Unityが最後のShortcut終了を処理するまで対象Scene Viewの飛行コンテキストを保持します。 |
+| Alt + LMB | 透視・正投影とも現在の注視点を中心とするOrbitです。rotation、物理Camera位置、Logical eyeを更新し、注視点と開始時距離を維持します。RMBのeye固定規則は適用しません。投影によって入力方向・感度・回転基準を切り替えません。 |
+| RMB | View基準またはWorld基準の明示されたlook basisで回転します。基準を暗黙にWorld Yへ固定しません。透視・正投影ともRMB単独のLookはLogical eyeをraw一致で維持します。Unity標準入力へ委譲する場合も、float pivotの再構成丸めや正投影のpivot周回を並進として正本へ加算しません。Alt操作・MMB・Wheel・移動キー併用は純回転と区別します。2Dモードと回転ロックの挙動は変更しません。 |
+| RMB + WASD/QE | 回転gesture中のLogical並進を、gesture開始時の回転基準へ合成します。並進済みのeyeを開始値へ書き戻しません。Overlay非表示のNative表示ではUnityが計算した速度・加速・イージングを維持し、同じLayoutの計算済み移動量をLogicalへ積算して表示用pivotを更新します。巨大float絶対座標への加算で消えた微小移動を、移動なしとは扱いません。Unity 6000.5／6000.6では、RMB解放・Scene切替・フォーカス喪失時に残る飛行キーのShortcut終了まで対象Scene View参照を一時リースします。通常解放ではShortcut状態を変更しません。入力所有Viewの破棄／Camera置換時はその飛行contextだけをUnity自身のShortcut終了処理で閉じ、旧motionを終了して別Viewへの並進漏れを防ぎます。他ツールや別の新規gestureは終了させません。Unity側のnull安全性を実入力回帰で確認した版では、この互換層を撤去します。 |
 | Navigation Anchor | 選択対象、pointer hit、pivotから解決したアンカーをgestureごとに保持します。解決不能を空クリックと同一視しません。 |
 
 ## フォーカス対象とBounds
