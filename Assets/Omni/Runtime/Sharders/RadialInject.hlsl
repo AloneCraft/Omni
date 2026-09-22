@@ -341,6 +341,11 @@ float4 OmniRadialCurveValue()
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
     return OmniRadialCameraCurveValue();
 #else
+    // ordinary Rendererの共有モードは頂点写像と同じCamera packetを使う。
+    // 旧MPBのcurveで深度補間の重みを計算すると、大きな床の物理面が湾曲しSSAOが自己遮蔽する。
+    // Camera無効時とprecise Logical経路では、従来のオブジェクトpacketを保持する。
+    if (OmniRadialUseTransformValue() < -0.5f && OmniRadialCameraStateValue().x > 0.5f)
+        return OmniRadialCameraCurveValue();
     return float4(_RadialGlobal_RadialScale, _RadialGlobal_Mode,
         _RadialGlobal_LinearRadius, _RadialGlobal_Log2ViewScale);
 #endif

@@ -19,6 +19,57 @@ namespace Omni.Editor.Manager.Tests
         private const string ScreenRendererPath =
             "Assets/Settings/PC/PC_High_ScreenRenderer.asset";
 
+        [TestCase(-1f, 1f, true)]
+        [TestCase(-1f, 0f, false)]
+        [TestCase(1f, 1f, false)]
+        [TestCase(0f, 1f, false)]
+        public void DepthCurveUsesTheOwnerOfTheGeometryPacket(float transformMode, float cameraActive, bool cameraOwnsCurve)
+        {
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Omni/Verification/Shaders/RadialCurveContract.shader");
+            Assert.That(shader, Is.Not.Null);
+            Assert.That(ShaderUtil.ShaderHasError(shader), Is.False);
+            var material = new Material(shader);
+            var target = new RenderTexture(1, 1, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+            var pixels = new Texture2D(1, 1, TextureFormat.RGBAFloat, false, true);
+            var commands = new UnityEngine.Rendering.CommandBuffer();
+            RenderTexture previous = RenderTexture.active;
+            var cameraCurve = new Vector4(.01f, 0f, 10f, 2f);
+            var objectCurve = new Vector4(.75f, 2f, 7f, -3f);
+            try
+            {
+                // 二つのpacketを意図的に違える。別Camera・過去MPBへの依存を検出する。
+                material.SetFloat("_RadialGlobal_UseRadialTransform", transformMode);
+                material.SetVector("_OmniRadialCamera_State", new Vector4(cameraActive, 0, 1, 0));
+                material.SetVector("_OmniRadialCamera_Curve", cameraCurve);
+                material.SetFloat("_RadialGlobal_RadialScale", objectCurve.x);
+                material.SetFloat("_RadialGlobal_Mode", objectCurve.y);
+                material.SetFloat("_RadialGlobal_LinearRadius", objectCurve.z);
+                material.SetFloat("_RadialGlobal_Log2ViewScale", objectCurve.w);
+                target.Create();
+                commands.SetRenderTarget(target);
+                commands.ClearRenderTarget(false, true, Color.magenta);
+                commands.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3);
+                Graphics.ExecuteCommandBuffer(commands);
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, 1, 1), 0, 0, false);
+                pixels.Apply();
+                Color actual = pixels.GetPixel(0, 0);
+                Vector4 expected = cameraOwnsCurve ? cameraCurve : objectCurve;
+                for (int channel = 0; channel < 4; channel++)
+                    Assert.That(actual[channel], Is.EqualTo(expected[channel]).Within(1e-6f), "curve channel " + channel);
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                commands.Dispose();
+                Object.DestroyImmediate(pixels);
+                Object.DestroyImmediate(target);
+                Object.DestroyImmediate(material);
+            }
+        }
+
+
         [Test]
         public void RadialRendererの実行中Ssaoは共有Resourceと同じShaderを使う()
         {
