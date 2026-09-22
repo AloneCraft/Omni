@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Omni.Lighting;
 using Omni.Localization;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -24,6 +25,7 @@ namespace Omni.BatchRendering
         PatchEscalation = 1 << 10,
         BackendUnavailable = 1 << 11,
         MeshBoundsInvariantRecovery = 1 << 12,
+        LightProbeSpaceChanged = 1 << 13,
     }
 
 #if UNITY_EDITOR
@@ -1302,6 +1304,7 @@ namespace Omni.BatchRendering
             SceneManager.sceneLoaded += OnSceneLoaded;
             SceneManager.sceneUnloaded += OnSceneUnloaded;
             SceneManager.activeSceneChanged += OnActiveSceneChanged;
+            OmniLightProbeSpace.LightProbeSpaceChanged += OnLightProbeSpaceChanged;
             Application.quitting += Shutdown;
             s_Subscribed = true;
         }
@@ -1316,6 +1319,7 @@ namespace Omni.BatchRendering
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
             SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+            OmniLightProbeSpace.LightProbeSpaceChanged -= OnLightProbeSpaceChanged;
             Application.quitting -= Shutdown;
             s_Subscribed = false;
         }
@@ -1328,6 +1332,9 @@ namespace Omni.BatchRendering
 
         private static void OnActiveSceneChanged(Scene previous, Scene next) =>
             RequestRebuild(RadialSceneBatchRebuildReason.SceneLifecycleChanged);
+
+        private static void OnLightProbeSpaceChanged() =>
+            RequestRebuild(RadialSceneBatchRebuildReason.LightProbeSpaceChanged);
 
         private static void CompleteResidentDataUpdateRequest(bool residentDataChanged)
         {

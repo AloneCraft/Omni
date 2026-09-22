@@ -1042,6 +1042,7 @@ public static class OmniOpenEditorAutomation
                     TestMode.EditMode,
                     new[]
                     {
+                        "Omni.BatchRendering.Tests.OmniLightProbeSpaceTests",
                         "Omni.BatchRendering.Tests.RadialSceneResidentStateIndexTests",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_CompareEqualKeys_DoesNotAllocate",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_EnumOrdering_PreservesNumericOrder",
