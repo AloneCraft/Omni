@@ -114,6 +114,15 @@ namespace Omni.Editor.Build
                     "as Forward or Forward+.");
             }
 
+            if (HasActiveSsao(universalRenderer) &&
+                !OmniSsaoResourceAdapter.TryValidateInstalled(out string ssaoError))
+            {
+                throw new BuildFailedException(
+                    $"Omni camera '{camera.name}' in scene '{scenePath}' uses active " +
+                    $"SSAO on renderer '{universalRenderer.name}', but the Radial-aware " +
+                    $"URP 17.6 resource is not ready. {ssaoError} " +
+                    "Run the Omni SRP Shader generator before building.");
+            }
             if (!OmniUniversalRendererResourceInstaller.TryValidateInstalled(
                     out string resourceError))
             {
@@ -141,6 +150,18 @@ namespace Omni.Editor.Build
             }
         }
 
+        private static bool HasActiveSsao(UniversalRendererData renderer)
+        {
+            foreach (ScriptableRendererFeature feature in renderer.rendererFeatures)
+            {
+                if (feature != null && feature.isActive &&
+                    feature.GetType().Name == "ScreenSpaceAmbientOcclusion")
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
         private static int ResolveRendererIndex(Camera camera)
         {
             UniversalAdditionalCameraData additional =

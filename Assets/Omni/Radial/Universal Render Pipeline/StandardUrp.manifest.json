@@ -990,9 +990,51 @@
             "license": "Unity Companion License",
             "classification": "RendererInternal",
             "conversionReason": "Renderer2D light, mask, shadow or flattening projection"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceAmbientOcclusion.shader",
+            "sourceGuid": "0849e84e3d62649e8882e9d6f056a017",
+            "sourceLocalId": 4800000,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "dd180a19b654004eb7c0f1e9fd4517b67919d040ff320046f3c0ecfc91e9f8a1",
+            "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Utils/ScreenSpaceAmbientOcclusion.shader",
+            "outputHash": "273baf119b2c0f7f99e274ddf516588e04d5424afc25a9882e299ee9804ee5ab",
+            "shaderName": "Hidden/Omni/Radial Screen Space Ambient Occlusion",
+            "capabilities": [
+                "Pass:SSAO_Bilateral_FinalBlur",
+                "Pass:SSAO_Bilateral_FinalBlur_AfterOpaque",
+                "Pass:SSAO_Bilateral_HorizontalBlur",
+                "Pass:SSAO_Bilateral_VerticalBlur",
+                "Pass:SSAO_Box_AfterOpaque",
+                "Pass:SSAO_Gaussian_HorizontalBlur",
+                "Pass:SSAO_Gaussian_VerticalBlur",
+                "Pass:SSAO_Gaussian_VerticalBlur_AfterOpaque",
+                "Pass:SSAO_Kawase",
+                "Pass:SSAO_Kawase_AfterOpaque",
+                "Pass:SSAO_Occlusion"
+            ],
+            "license": "Unity Companion License",
+            "classification": "RendererInternal",
+            "conversionReason": "Radial physical SSAO depth reconstruction and sample reprojection"
         }
     ],
     "hlsl": [
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl",
+            "sourceGuid": "930a5f40803cb414b84db9a1889f890c",
+            "sourceLocalId": 0,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "558488f4d629177e50a895167f78fda26846d20d8ff91043d456133b24bd6c6b",
+            "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl",
+            "outputHash": "849bdc185dcc36cf9dbff5b66f8163b90fae2c75f5c0d34b9856839d4da77ec4",
+            "shaderName": "",
+            "capabilities": [],
+            "license": "Unity Companion License",
+            "classification": "ModifiedDependency",
+            "conversionReason": "Radial position, logarithmic depth or physical lighting dependency"
+        },
         {
             "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl",
             "sourceGuid": "70003ec87ea6481a920369a377c1b623",

@@ -147,6 +147,10 @@ namespace Omni.Editor.Manager
                     if (result != null) generated++;
                     else failed.Add(path);
                 }
+
+                string ssaoResult = OmniShaderGenerator.GenerateProductSsao();
+                if (ssaoResult != null) generated++;
+                else failed.Add(OmniShaderGenerator.ProductSsaoShaderSourcePath);
             }
             finally
             {

@@ -92,6 +92,13 @@ namespace Omni.Editor.Manager
                     renderer2DError;
                 return false;
             }
+            if(!Omni.Editor.Build.OmniSsaoResourceAdapter.TryInstall(
+                    out string ssaoError))
+            {
+                report="[OmniStandardUrpManufacturer] SSAO接続に失敗しました。 "+
+                    ssaoError;
+                return false;
+            }
 
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             List<string> sourcePaths=CollectSourcePaths();
@@ -185,6 +192,35 @@ namespace Omni.Editor.Manager
                     license="Unity Companion License",
                     classification="RendererInternal",
                     conversionReason="Renderer2D light, mask, shadow or flattening projection",
+                });
+            }
+            string ssaoSourcePath=OmniShaderGenerator.ProductSsaoShaderSourcePath;
+            string ssaoOutputPath=OmniShaderGenerator.ProductSsaoShaderOutputPath;
+            Shader ssaoSource=AssetDatabase.LoadAssetAtPath<Shader>(ssaoSourcePath);
+            Shader ssaoOutput=AssetDatabase.LoadAssetAtPath<Shader>(ssaoOutputPath);
+            if(ssaoSource==null||ssaoOutput==null||ShaderUtil.ShaderHasError(ssaoOutput))
+            {
+                errors.Add(ssaoOutputPath+": SSAO product Shader is missing or invalid");
+            }
+            else
+            {
+                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                    ssaoSource,out string ssaoSourceGuid,out long ssaoSourceLocalId);
+                rendererResourceEntries.Add(new ManifestEntry
+                {
+                    sourcePath=ssaoSourcePath,
+                    sourceGuid=ssaoSourceGuid,
+                    sourceLocalId=ssaoSourceLocalId,
+                    sourcePackage="com.unity.render-pipelines.universal",
+                    sourceVersion=Omni.Editor.Build.OmniSsaoResourceAdapter.SupportedUrpVersion,
+                    inputHash=ComputeDependencyHash(ssaoSourcePath),
+                    outputPath=ssaoOutputPath,
+                    outputHash=ComputeFileHash(ssaoOutputPath),
+                    shaderName=ssaoOutput.name,
+                    capabilities=CollectCapabilities(ssaoOutput),
+                    license="Unity Companion License",
+                    classification="RendererInternal",
+                    conversionReason="Radial physical SSAO depth reconstruction and sample reprojection",
                 });
             }
             List<ManifestEntry> hlslEntries=CollectHlslManifestEntries(errors);

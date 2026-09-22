@@ -387,6 +387,49 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void MaterializeRadialSsao_ReconstructsPhysicalDepthAndReprojectsSamples()
+        {
+            HlslSidecarMaterializer.MaterializeResult result =
+                HlslSidecarMaterializer.MaterializeRadialSsao(
+                    HlslSsaoFamilyRewrite.SourcePath,
+                    new UnityShaderFileSystem());
+
+            Assert.IsFalse(result.Failed, result.FailureReason);
+            Assert.AreEqual(
+                1,
+                CountOccurrences(result.Text, HlslSsaoFamilyRewrite.RuntimeInclude));
+
+            Assert.AreEqual(
+                4,
+                CountOccurrences(
+                    result.Text,
+                    "OmniRadialScreenPhysicalLinearEyeDepth("));
+            StringAssert.Contains(
+                "OmniRadialScreenToMappedCameraRelative(vpos_s1)", result.Text);
+            StringAssert.Contains("rcp(omniMappedZDist)", result.Text);
+            StringAssert.Contains("OmniRadialScreenPositionVS(", result.Text);
+            StringAssert.DoesNotContain("ScenePickingPass", result.Text);
+        }
+
+        [Test]
+        public void RadialSsaoRewrite_UnknownUrpShapeFailsClosed()
+        {
+            string source = new UnityShaderFileSystem().ReadAllText(
+                HlslSsaoFamilyRewrite.SourcePath);
+            Assert.IsNotNull(source);
+            source = source.Replace(
+                "float3 positionVS = GetPositionVS(positionSS, centerRawDepth, config.depthToViewParams);",
+                "float3 positionVS = ChangedByFutureUrp();");
+
+            HlslRewriteRules.RuleResult result =
+                HlslSsaoFamilyRewrite.Apply(
+                    HlslSsaoFamilyRewrite.SourcePath,
+                    source);
+
+            Assert.IsTrue(result.Failed);
+            StringAssert.Contains("GTAO view position", result.FailureReason);
+        }
         private static int CountOccurrences(string text, string value)
         {
             int count = 0;

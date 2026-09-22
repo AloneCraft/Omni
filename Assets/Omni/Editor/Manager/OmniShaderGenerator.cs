@@ -132,6 +132,93 @@ namespace Omni.Editor.Manager
             return result;
         }
 
+        public const string ProductSsaoShaderSourcePath =
+            "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceAmbientOcclusion.shader";
+        public const string ProductSsaoShaderName =
+            "Hidden/Omni/Radial Screen Space Ambient Occlusion";
+
+        public static string ProductSsaoShaderOutputPath =>
+            GetProductStandardOutputPath(ProductSsaoShaderSourcePath);
+
+        public static string ProductSsaoHlslOutputPath =>
+            HlslSidecarMaterializer.DestinationPathForProduct(
+                HlslSsaoFamilyRewrite.SourcePath);
+
+        /// <summary>
+        /// URP SSAOだけをfullscreen専用のRadial sidecarへ接続して製品領域へ生成します。
+        /// 汎用patcherを通さないため、Pickingやobject vertex hookは注入しません。
+        /// </summary>
+        public static string GenerateProductSsao()
+        {
+            const string sourceShaderName =
+                "Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion";
+            const string sourceInclude =
+                "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl\"";
+            try
+            {
+                string source = File.ReadAllText(
+                    Omni.Converter.UnityAssetPathResolver.GetFullPath(
+                        ProductSsaoShaderSourcePath));
+                if (CountOccurrences(source, "Shader \"" + sourceShaderName + "\"") != 1 ||
+                    CountOccurrences(source, sourceInclude) != 11)
+                {
+                    Debug.LogError(
+                        "[OmniShaderGen] URP 17.6 SSAO shader shape changed; " +
+                        "generation failed closed.");
+                    return null;
+                }
+
+                HlslSidecarMaterializer.MaterializeResult sidecar =
+                    HlslSidecarMaterializer.MaterializeRadialSsao(
+                        HlslSsaoFamilyRewrite.SourcePath,
+                        new UnityShaderFileSystem());
+                if (sidecar.Failed)
+                {
+                    Debug.LogError("[OmniShaderGen] " + sidecar.FailureReason);
+                    return null;
+                }
+
+                string shaderText = source
+                    .Replace(
+                        "Shader \"" + sourceShaderName + "\"",
+                        "Shader \"" + ProductSsaoShaderName + "\"")
+                    .Replace(
+                        sourceInclude,
+                        "#include \"" + ProductSsaoHlslOutputPath + "\"");
+                if (CountOccurrences(
+                        shaderText,
+                        "#include \"" + ProductSsaoHlslOutputPath + "\"") != 11)
+                {
+                    Debug.LogError(
+                        "[OmniShaderGen] SSAO sidecar include replacement count changed.");
+                    return null;
+                }
+
+                EnsureDir(ProductSsaoHlslOutputPath);
+                EnsureDir(ProductSsaoShaderOutputPath);
+                if (WriteGeneratedText(ProductSsaoHlslOutputPath, sidecar.Text))
+                {
+                    AssetDatabase.ImportAsset(
+                        ProductSsaoHlslOutputPath,
+                        ImportAssetOptions.ForceUpdate);
+                }
+                if (WriteGeneratedText(ProductSsaoShaderOutputPath, shaderText))
+                {
+                    AssetDatabase.ImportAsset(
+                        ProductSsaoShaderOutputPath,
+                        ImportAssetOptions.ForceUpdate);
+                }
+
+                RadialGlobalRenderSystem.MarkDirty();
+                return ProductSsaoShaderOutputPath;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError(
+                    "[OmniShaderGen] SSAO generation failed: " + exception);
+                return null;
+            }
+        }
         /// <summary>標準URPソースの決定的な製品出力先を返します。</summary>
         public static string GetProductStandardOutputPath(string shaderPath)
         {
@@ -653,6 +740,17 @@ namespace Omni.Editor.Manager
             return string.Equals(File.ReadAllText(fullPath), normalized, StringComparison.Ordinal);
         }
 
+        private static int CountOccurrences(string text, string value)
+        {
+            int count = 0;
+            int index = 0;
+            while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                index += value.Length;
+            }
+            return count;
+        }
         private static string NormalizeLineEndings(string text)
         {
             return text.Replace("\r\n", "\n")

@@ -184,6 +184,36 @@ namespace Omni.Editor.Manager.Hlsl
 
             return HlslRadialDepthRewrite.Apply(terrain.Text, normalized);
         }
+
+        /// <summary>
+        /// URP SSAOのfullscreen depth reconstructionへcamera packet専用のRadial契約を
+        /// 適用します。対象外のHLSLは通常のMaterialize結果を返します。
+        /// </summary>
+        internal static MaterializeResult MaterializeRadialSsao(
+            string logicalPath,
+            IShaderFileSystem fs)
+        {
+            MaterializeResult materialized = Materialize(
+                logicalPath, fs, RadialPipelineProfile.Universal);
+            if (materialized.Failed)
+                return materialized;
+
+            HlslRewriteRules.RuleResult rewritten =
+                HlslSsaoFamilyRewrite.Apply(logicalPath, materialized.Text);
+            if (rewritten.Failed)
+            {
+                return new MaterializeResult
+                {
+                    Failed = true,
+                    FailureReason = OmniL10n.Tr(
+                        "Could not apply the Radial SSAO reconstruction contract to {0}: {1}",
+                        logicalPath, rewritten.FailureReason),
+                };
+            }
+
+            return new MaterializeResult { Text = rewritten.Text };
+        }
+
         /// <summary>
         /// 生成先の論理パスを、元の論理パスから決定的に導出します。同じ入力からは常に
         /// 同じ出力パスになります（<c>Packages/</c> と <c>Assets/</c> の両方を、元の
