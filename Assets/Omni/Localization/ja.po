@@ -3246,17 +3246,17 @@ msgstr "RadialCamera"
 msgid "Viewpoint"
 msgstr "視点"
 
-msgid "Objective View"
-msgstr "客観視点"
+msgid "Objective"
+msgstr "客観"
 
-msgid "Subjective View"
-msgstr "主観視点"
+msgid "Subjective"
+msgstr "主観"
 
 msgid "Choose the scene RadialCamera that supplies the compression mode, radius, threshold, logical near/far, and view scale. The selected camera does not need to render a Game View. No camera means standard Scene View rendering."
 msgstr "圧縮方式、半径、しきい値、論理near/far、View Scaleを提供するシーン内のRadialCameraを選択します。選択したカメラはGame Viewへ描画している必要はありません。未選択時は標準Scene View表示になります。"
 
-msgid "Objective View: keep the selected RadialCamera's position as the compression center and look at the compressed space from this Scene View.\n\nSubjective View: apply the selected RadialCamera's settings to this Scene View and look at the logical space from this Scene View itself."
-msgstr "客観視点: 選択したRadialCameraの位置を圧縮基準に保ち、その圧縮空間をこのScene Viewの視点から確認します。\n\n主観視点: 選択したRadialCameraの設定をこのScene Viewへ適用し、このScene View自身から論理空間を見ます。"
+msgid "Objective: keep the selected RadialCamera's position as the compression center and look at the compressed space from this Scene View.\n\nSubjective: apply the selected RadialCamera's settings to this Scene View and look at the logical space from this Scene View itself."
+msgstr "客観: 選択したRadialCameraの位置を圧縮基準に保ち、その圧縮空間をこのScene Viewの視点から確認します。\n\n主観: 選択したRadialCameraの設定をこのScene Viewへ適用し、このScene View自身から論理空間を見ます。"
 
 msgid "Compression center = this Scene View"
 msgstr "圧縮基準 = このScene View"

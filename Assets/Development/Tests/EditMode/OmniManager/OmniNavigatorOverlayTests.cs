@@ -178,15 +178,15 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(root.Q<VisualElement>("omni-radial-status"), Is.Null);
                 Assert.That(root.Q<VisualElement>(OmniSceneOverlay.CoordinateXFieldName), Is.Not.Null);
                 {
-                    //視点は折り畳まないドロップダウンで、客観視点・主観視点の2項目です。
+                    //視点は折り畳まないドロップダウンで、客観・主観の2項目です。
                     Assert.That(viewpoint, Is.Not.Null);
                     Assert.That(viewpoint.choices, Is.EqualTo(new[]
                     {
-                        OmniL10n.Tr("Objective View"),
-                        OmniL10n.Tr("Subjective View"),
+                        OmniL10n.Tr("Objective"),
+                        OmniL10n.Tr("Subjective"),
                     }));
-                    // 既定のExploreFromSceneView=trueは、RadialCameraの設定をScene Viewへ適用する主観視点です。
-                    Assert.That(viewpoint.value, Is.EqualTo(OmniL10n.Tr("Subjective View")));
+                    // 既定のExploreFromSceneView=trueは、RadialCameraの設定をScene Viewへ適用する主観です。
+                    Assert.That(viewpoint.value, Is.EqualTo(OmniL10n.Tr("Subjective")));
                     Assert.That(root.Q<Foldout>("omni-radial-advanced"), Is.Null,
                         "カメラ・表示詳細の折り畳みは廃止しました。");
                 }

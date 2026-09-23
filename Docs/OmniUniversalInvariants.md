@@ -15,12 +15,12 @@
 - 製品対応済みの URP Renderer は `Forward` と `Forward+` に限定する。`Deferred`、`Deferred+`、独自 Renderer は対応済みとして扱わず、Radial Camera を含む Player build では生成前に Fail Closed とする。2D RendererはURP 17.6限定アダプターと製品資産を持つが、Light／Shadow／Normals／Mask／Culling／Mono・IL2CPPの専用受入が揃うまでは同様にFail Closedとし、内部Shader接続だけで対応済みと認定しない。
 - Physical Lighting Data を正しく注入できない Lit 経路は Fail Closed とする。根拠のない照明結果を表示してはならない。
 - Scene BRG の Light Probe 補間は表示用world座標ではなく、Probeが焼かれた有限空間の物理点を使う。通常world空間と焼成空間が一致するSceneへ不要な変換を追加せず、別空間を明示するRootは `OmniLightProbeSpaceRequirement` と `OmniLightProbeSpace` の一致をPlayer Build前にFail Closedで検証する。
-- 通常 URP の Screen Space Ambient Occlusion は post-warp depth／normal を物理 view depth として解釈するため、Radial Camera 用の既定 Renderer では Fail Closed（非アクティブ）とする。Radial 補正済み入力を供給する専用実装と受入が揃うまで再有効化しない。ScreenCamera など非 Radial Camera は専用 Renderer で独立して有効化してよい。
+- 通常 URP の Screen Space Ambient Occlusion は post-warp depth／normal を物理 view depth として解釈するため、Radial Cameraへ未補正の標準SSAOを適用しない。生成済みRadial対応SSAOを接続する際は、共有resourceだけでなく実行中Featureのshader cacheとAAO PassのMaterialまで一致を検証する。未知のURP内部形状や別所有者のshaderは書き換えずFail Closedとする。Terminalの特定Camera／backendでの成功を、Scene View、Player、他の尺度・描画経路の受入へ一般化しない。
 - URP の共有 Camera MotionVectors Shader には Omni 対応 Shader を設定し、Camera packet の有無で Standard と Radial を分岐する。Camera ごとに共有 Shader 参照を書き換えない。XR 用 Camera MotionVectors は別リソースであり、現時点の対応範囲へ含めない。
 - 標準 Mesh（Lit／SimpleLit／BakedLit／Unlit）、標準 Particle、SpeedTree 7／8、Terrain surface、Spatial Mapping は、それぞれ専用 rewrite または sidecar の深度・物理照明契約を通す。手書き inline URP Lit を頂点ワープだけで成功扱いにしない。
 - Terrain の tree/detail foliage は Terrain surface と別の配置・所有経路であるため、Shader 変換だけで対応済みとみなさない。
 - Near の論理条件、Unity projection の clip plane、CPU culling 条件は別の責務である。[LogicalNearClip仕様](LogicalNearClip仕様.md) を正本とする。
-- 自己中心Radial（Scene Viewの主観視点、Game View）では、写像が視線方向を保つため、安全域内の画像はStandardと同一画面でなければならない（位置・遮蔽・照明・影・Lightmap）。安全域外はStandardで表示できないため、Radial描画だけで表示する。
+- 自己中心Radial（Scene Viewの主観、Game View）では、写像が視線方向を保つため、安全域内の画像はStandardと同一画面でなければならない（位置・遮蔽・照明・影・Lightmap）。安全域外はStandardで表示できないため、Radial描画だけで表示する。
 - Scene Viewの補助描画（安全域の面・辺）は、同じRepaintでシーン描画が実際に使ったcamera packet（写像中心、eye marker、曲線とM）と深度補間の規約だけから座標系を作る。設定元RadialCameraから曲線や視点を組み直さない。packetが得られない回は描かない。
 - 安全域の面は、安全域内の物体表面の色を変えず、ベイク・Probe・照明の入力にも入らない。視線が箱へ入る側の面は描かない。
 

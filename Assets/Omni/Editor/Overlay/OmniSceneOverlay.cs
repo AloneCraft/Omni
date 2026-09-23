@@ -1435,12 +1435,12 @@ namespace Omni.Editor.Overlay
             warpCameraRow.Add(warpCameraLabel);
             warpCameraRow.Add(warpCameraButton);
             // 視点の選択肢の並びは OmniViewState.ExploreFromSceneView と次のとおり対応します。
-            // 0: 客観視点（false）= 設定元RadialCameraの位置を圧縮基準に保ち、その圧縮空間をScene Viewから見る。
-            // 1: 主観視点（true） = 設定元RadialCameraの設定をScene Viewへ適用し、Scene View自身を基準に論理空間を見る。
+            // 0: 客観（false）= 設定元RadialCameraの位置を圧縮基準に保ち、その圧縮空間をScene Viewから見る。
+            // 1: 主観（true） = 設定元RadialCameraの設定をScene Viewへ適用し、Scene View自身を基準に論理空間を見る。
             var viewpointChoices = new List<string>
             {
-                OmniL10n.Tr("Objective View"),
-                OmniL10n.Tr("Subjective View"),
+                OmniL10n.Tr("Objective"),
+                OmniL10n.Tr("Subjective"),
             };
             var viewpointField = new DropdownField(
                 OmniL10n.Tr("Viewpoint"),
@@ -1449,9 +1449,9 @@ namespace Omni.Editor.Overlay
             {
                 name = RadialViewpointFieldName,
                 tooltip = OmniL10n.Tr(
-                    "Objective View: keep the selected RadialCamera's position as the compression center " +
+                    "Objective: keep the selected RadialCamera's position as the compression center " +
                     "and look at the compressed space from this Scene View.\n\n" +
-                    "Subjective View: apply the selected RadialCamera's settings to this Scene View and " +
+                    "Subjective: apply the selected RadialCamera's settings to this Scene View and " +
                     "look at the logical space from this Scene View itself."),
             };
             var showRadialDriverToggle = new Toggle(OmniL10n.Tr("Open Source Inspector"))
