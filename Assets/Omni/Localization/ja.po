@@ -3243,14 +3243,20 @@ msgstr "標準カメラ"
 msgid "RadialCamera"
 msgstr "RadialCamera"
 
-msgid "Explore from Scene View"
-msgstr "Scene Viewで探索"
+msgid "Viewpoint"
+msgstr "視点"
+
+msgid "Objective View"
+msgstr "客観視点"
+
+msgid "Subjective View"
+msgstr "主観視点"
 
 msgid "Choose the scene RadialCamera that supplies the compression mode, radius, threshold, logical near/far, and view scale. The selected camera does not need to render a Game View. No camera means standard Scene View rendering."
 msgstr "圧縮方式、半径、しきい値、論理near/far、View Scaleを提供するシーン内のRadialCameraを選択します。選択したカメラはGame Viewへ描画している必要はありません。未選択時は標準Scene View表示になります。"
 
-msgid "ON: use the selected RadialCamera's settings while this Scene View supplies both the compression center and the viewing position.\n\nOFF: keep the selected RadialCamera itself as the compression center and observe the compressed shape from this independent Scene View."
-msgstr "ON: 選択したRadialCameraの設定を使い、このScene View自身を圧縮基準と観察視点にして自由探索します。\n\nOFF: 選択したRadialCamera本体を圧縮基準に保ち、圧縮された形状を独立したScene View視点から観察します。"
+msgid "Objective View: keep the selected RadialCamera's position as the compression center and look at the compressed space from this Scene View.\n\nSubjective View: apply the selected RadialCamera's settings to this Scene View and look at the logical space from this Scene View itself."
+msgstr "客観視点: 選択したRadialCameraの位置を圧縮基準に保ち、その圧縮空間をこのScene Viewの視点から確認します。\n\n主観視点: 選択したRadialCameraの設定をこのScene Viewへ適用し、このScene View自身から論理空間を見ます。"
 
 msgid "Compression center = this Scene View"
 msgstr "圧縮基準 = このScene View"
@@ -3293,9 +3299,6 @@ msgstr "変形後"
 
 msgid "Connect Corresponding Points"
 msgstr "対応点を結ぶ"
-
-msgid "Camera and Display Details"
-msgstr "カメラ・表示詳細"
 
 msgid "World uses the world Y axis for horizontal look and switches smoothly to the captured camera up axis near a straight up or down view to prevent roll. View always uses the camera up axis captured when RMB is pressed."
 msgstr "ワールドは通常、水平回転にワールドY軸を使います。真上・真下付近ではロールを防ぐため、RMBを押した時点のカメラ上方向へ滑らかに切り替えます。視点は常にRMBを押した時点のカメラ上方向を使います。"

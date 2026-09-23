@@ -20,6 +20,9 @@
 - 標準 Mesh（Lit／SimpleLit／BakedLit／Unlit）、標準 Particle、SpeedTree 7／8、Terrain surface、Spatial Mapping は、それぞれ専用 rewrite または sidecar の深度・物理照明契約を通す。手書き inline URP Lit を頂点ワープだけで成功扱いにしない。
 - Terrain の tree/detail foliage は Terrain surface と別の配置・所有経路であるため、Shader 変換だけで対応済みとみなさない。
 - Near の論理条件、Unity projection の clip plane、CPU culling 条件は別の責務である。[LogicalNearClip仕様](LogicalNearClip仕様.md) を正本とする。
+- 自己中心Radial（Scene Viewの主観視点、Game View）では、写像が視線方向を保つため、安全域内の画像はStandardと同一画面でなければならない（位置・遮蔽・照明・影・Lightmap）。安全域外はStandardで表示できないため、Radial描画だけで表示する。
+- Scene Viewの補助描画（安全域の面・辺）は、同じRepaintでシーン描画が実際に使ったcamera packet（写像中心、eye marker、曲線とM）と深度補間の規約だけから座標系を作る。設定元RadialCameraから曲線や視点を組み直さない。packetが得られない回は描かない。
+- 安全域の面は、安全域内の物体表面の色を変えず、ベイク・Probe・照明の入力にも入らない。視線が箱へ入る側の面は描かない。
 
 ## Picking と入力
 

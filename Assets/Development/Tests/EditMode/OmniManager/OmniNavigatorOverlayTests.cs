@@ -162,33 +162,48 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void PerspectiveContent_HasTwoPrimaryRadialControlsAndCollapsedAdvancedSection()
+        public void PerspectiveContent_ShowsExpandedRadialDetailsOnlyForRadialCamera()
         {
             SceneView sceneView = ScriptableObject.CreateInstance<SceneView>();
             try
             {
                 VisualElement root = OmniSceneOverlay.CreateContent(sceneView, () => { });
                 Button camera = root.Q<Button>(OmniSceneOverlay.WarpCameraFieldName);
-                Toggle explore = root.Q<Toggle>(OmniSceneOverlay.ExploreFromSceneViewToggleName);
-                Foldout advanced = root.Q<Foldout>(OmniSceneOverlay.RadialAdvancedFoldoutName);
+                DropdownField viewpoint = root.Q<DropdownField>(OmniSceneOverlay.RadialViewpointFieldName);
+                VisualElement details = root.Q<VisualElement>(OmniSceneOverlay.RadialDetailsName);
 
                 Assert.That(camera, Is.Not.Null);
                 Assert.That(camera.text, Is.EqualTo(OmniL10n.Tr("Standard Camera")));
                 Assert.That(root.Q<VisualElement>("omni-coordinate-unity"), Is.Null);
                 Assert.That(root.Q<VisualElement>("omni-radial-status"), Is.Null);
                 Assert.That(root.Q<VisualElement>(OmniSceneOverlay.CoordinateXFieldName), Is.Not.Null);
-                Assert.That(explore, Is.Not.Null);
-                Assert.That(explore.value, Is.True);
-                Assert.That(advanced, Is.Not.Null);
-                Assert.That(advanced.value, Is.False);
-                Assert.That(advanced.text, Is.EqualTo(
-                    OmniL10n.Tr("Camera and Display Details")));
-                Assert.That(explore.ClassListContains(
-                    OmniSceneOverlay.CompactToggleClassName), Is.True);
-                Assert.That(explore.Q<VisualElement>(className: "unity-toggle__input")
-                    .ClassListContains(OmniSceneOverlay.CompactToggleInputClassName), Is.True);
-                Assert.That(advanced.Q<VisualElement>(className: "unity-toggle__input")
-                    .ClassListContains(OmniSceneOverlay.CompactToggleInputClassName), Is.False);
+                {
+                    //視点は折り畳まないドロップダウンで、客観視点・主観視点の2項目です。
+                    Assert.That(viewpoint, Is.Not.Null);
+                    Assert.That(viewpoint.choices, Is.EqualTo(new[]
+                    {
+                        OmniL10n.Tr("Objective View"),
+                        OmniL10n.Tr("Subjective View"),
+                    }));
+                    // 既定のExploreFromSceneView=trueは、RadialCameraの設定をScene Viewへ適用する主観視点です。
+                    Assert.That(viewpoint.value, Is.EqualTo(OmniL10n.Tr("Subjective View")));
+                    Assert.That(root.Q<Foldout>("omni-radial-advanced"), Is.Null,
+                        "カメラ・表示詳細の折り畳みは廃止しました。");
+                }
+                {
+                    //視点・Inspector・視点合わせ・変形前・変形後・対応点は同じ展開領域に置きます。
+                    Assert.That(details, Is.Not.Null);
+                    Assert.That(viewpoint.parent, Is.SameAs(details));
+                    Assert.That(details.Q<Toggle>(OmniSceneOverlay.ShowRadialDriverToggleName), Is.Not.Null);
+                    Assert.That(details.Q<Button>(OmniSceneOverlay.SyncToggleName), Is.Not.Null);
+                    Assert.That(details.Q<EnumField>(OmniSceneOverlay.StandardDisplayModeFieldName), Is.Not.Null);
+                    Assert.That(details.Q<EnumField>(OmniSceneOverlay.RadialDisplayModeFieldName), Is.Not.Null);
+                    Assert.That(details.Q<Toggle>(OmniSceneOverlay.ConnectionWireToggleName), Is.Not.Null);
+                }
+                {
+                    //RadialCameraが標準カメラ（未選択）のときは、展開領域を丸ごと隠します。
+                    Assert.That(details.style.display.value, Is.EqualTo(DisplayStyle.None));
+                }
             }
             finally
             {

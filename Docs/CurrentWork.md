@@ -198,6 +198,17 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ## 後続レンダリング対応
 
+### RADIAL-SAFE-002: 自己中心Radialのvarying補間補正
+
+- 状態: 位置・深度・視線は同次weightで画素ごとに復元しているが、Lightmap UV・uv・頂点SHなどは写像後の弦のまま補間している（生成物 LitForwardPass.hlsl）。大きい三角形（2三角形の床など）では、試算で最大約1.7mずれてLightmapを参照する。
+- 残作業: 生成器（Assets/Omni/Editor/Manager/Hlsl）で、varyingを `omniDepthPositionOS.w` と同じweightで同次化し、fragmentで除算する。並行作業による生成済み `LitForwardPass.hlsl` の未コミット変更（検証モードの削除）の扱いを先に決める。
+- 受入: Lightmaps.unityで、Game ViewのStandardとRadial（自己中心）、Scene Viewの主観視点と標準が、描画対象画素で同一画面になること。
+
+### RADIAL-SAFE-003: 安全域のグリッドと辺の深度
+
+- 状態: Radial時、グリッドとラベルの深度は写像していない論理ビュー深度のまま、写像後の投影へ入っている。安全域の辺は、写像後の両端点を結ぶ弦の深度になる。面は2026-09-23にシーンのcamera packetへ統一済み。
+- 残作業: グリッドを客観視点で写像するかどうかの製品判断のあと、辺とグリッドの深度を面と同じ規約へ揃える。
+
 ### RENDER-REG-001: 描画統合の期待値評価と自動実行
 
 - 状態: Logical ray-plane/ray-triangle/ray-AABB期待値、Smoke/Regression/Extended/Performance 実行行列、Camera実使用Rendererと要求Forward/Forward+の照合は実装済みです。画素・buffer evaluator と行列実行 orchestrator は未実装で、Capture は誤って Passed にせず `NotRun` を保存します。

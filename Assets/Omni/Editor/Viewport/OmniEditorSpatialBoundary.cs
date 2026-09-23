@@ -128,6 +128,8 @@ namespace Omni.Editor.Viewport
         private static Mesh s_BoundaryFaceMesh;
         private static float s_BoundaryFaceMeshLimit;
         private static readonly Vector3[] BoundaryMappedFaceVertexBuffer = new Vector3[24];
+        private static readonly Vector4[] BoundaryFaceRawAndWeightBuffer = new Vector4[24];
+        private static readonly float[] BoundaryFaceLog2WeightBuffer = new float[24];
         private static Material s_BoundaryFaceMaterial;
         private static bool s_BoundaryFaceShaderMissingLogged;
 
@@ -217,6 +219,10 @@ namespace Omni.Editor.Viewport
             internal float FarClipPlane;
             internal int PixelWidth;
             internal int PixelHeight;
+            // 同じ描画でシーンが使ったcamera packetです。安全域の面・辺はこれだけを
+            // Radialの正本にし、設定元RadialCameraから曲線や視点を組み直しません。
+            internal bool HasCameraPacket;
+            internal RadialGlobalRenderSystem.SharedCameraPacket CameraPacket;
         }
 
         internal readonly struct EffectiveProjectionSnapshot
@@ -227,6 +233,8 @@ namespace Omni.Editor.Viewport
             internal readonly int PixelWidth;
             internal readonly int PixelHeight;
             internal readonly ulong RepaintSequence;
+            internal readonly bool HasCameraPacket;
+            internal readonly RadialGlobalRenderSystem.SharedCameraPacket CameraPacket;
 
             internal EffectiveProjectionSnapshot(EffectiveProjectionFrame frame)
             {
@@ -236,6 +244,8 @@ namespace Omni.Editor.Viewport
                 PixelWidth = frame.PixelWidth;
                 PixelHeight = frame.PixelHeight;
                 RepaintSequence = frame.RepaintSequence;
+                HasCameraPacket = frame.HasCameraPacket;
+                CameraPacket = frame.CameraPacket;
             }
         }
         private static GUIContent LockContent =>
@@ -379,6 +389,9 @@ namespace Omni.Editor.Viewport
             frame.FarClipPlane = farClipPlane;
             frame.PixelWidth = camera.pixelWidth;
             frame.PixelHeight = camera.pixelHeight;
+            // packetはこのCameraのbeginで公開され、endのこの時点まで同じ描画の値です。
+            frame.HasCameraPacket = RadialGlobalRenderSystem.TryGetSharedCameraPacket(
+                cameraId, out frame.CameraPacket);
             frame.HasProjection = true;
         }
 
@@ -1042,9 +1055,6 @@ namespace Omni.Editor.Viewport
 
             using var gridBuildScope = OmniPerformanceMarkers.SceneViewGridBuild.Auto();
             bool radial = mode == SceneViewWarpMode.Radial && state != null;
-            RadialSettings curve = radial
-                ? Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(state)
-                : RadialSettings.Default;
             Omni.Logical.SceneViewRenderContext context = radial
                 ? Omni.Logical.SceneViewViewportController.GetLastRenderedContext(sceneView.camera)
                 : Omni.Logical.SceneViewRenderContext.None;
@@ -1065,6 +1075,12 @@ namespace Omni.Editor.Viewport
             {
                 return;
             }
+
+            // 面・辺はシーンがこのRepaintで使ったcamera packetだけから座標系を作ります。
+            // 解決できない回は、深度の単位が確定しないので面・辺を描きません（グリッドは描きます）。
+            bool hasBoundaryFrame = TryResolveBoundaryFrame(
+                sceneView, state, radial, in effectiveProjection,
+                in radialCameraPosition, out BoundaryFrame boundaryFrame);
 
             // 通常経路は全Renderer走査を行わず、投影済みPrimitiveをGPU深度へ提出します。
             // Shader資源が壊れた場合だけ、CPU遮蔽を使わない可視側描画へ縮退します。
@@ -1102,11 +1118,10 @@ namespace Omni.Editor.Viewport
                 // フラグメントでワープ後深度をSV_Depthへ出し、GPUの深度テストにper-pixelで
                 // 前後関係を解かせます（DrawBoundaryCubeFacesのdoc参照）。Handles.BeginGUI()配下は
                 // 2D画面座標を前提とする特別な解釈なので、その外側で呼ぶ必要があります。
-                if (!SuppressBoundaryFacesForTesting)
+                if (!SuppressBoundaryFacesForTesting && hasBoundaryFrame)
                 {
                     DrawBoundaryCubeFaces(
-                        sceneView, state, radial, curve,
-                        in radialCameraPosition, in gridCameraPosition,
+                        sceneView, state, in boundaryFrame,
                         in effectiveProjection, s_GpuGridFlipY);
                 }
 
@@ -1162,9 +1177,10 @@ namespace Omni.Editor.Viewport
                         DrawGridVanishingLines(sceneView, state);
                         if (!SuppressBoundaryEdgesForTesting)
                         {
-                            DrawBoundaryCubeEdges(
-                                sceneView, state, radial, curve,
-                                in radialCameraPosition, in gridCameraPosition);
+                            if (hasBoundaryFrame)
+                            {
+                                DrawBoundaryCubeEdges(sceneView, state, in boundaryFrame);
+                            }
                             DrawCoordinateAxes(
                                 sceneView, state, in gridCameraPosition);
                         }
@@ -2262,13 +2278,9 @@ namespace Omni.Editor.Viewport
         }
         /// <summary>8隅（bit0=X, bit1=Y, bit2=Zで正側=1）を素のワールド座標で埋めます。</summary>
         /// <remarks>
-        /// 8隅は常に<see cref="FloatLimit"/>の素のワールド座標です。Radialモードのワープ
-        /// （<see cref="TryMapPoint"/>）を通しません。ワープは頂点ごとにカメラからの
-        /// 距離で非線形に圧縮するため、8隅がそれぞれ違う距離にある立方体へ適用すると、
-        /// 直線だった辺が曲がり平面だった面が歪みます（平行投影で「風車状」に見える不具合の
-        /// 原因でした）。境界キューブは固定グリッドと同じ「固定された参照物」なので、
-        /// 固定グリッド（<see cref="TryResolveGridCameraPosition"/>のdoc参照）と同じ方針で
-        /// 標準・対数の両モードで同じ素の投影基準を使います。
+        /// 8隅は常に<see cref="FloatLimit"/>の写像前の座標です。Radialでの写像は、面・辺とも
+        /// 描画時に<see cref="BoundaryFrame"/>の中心と曲線で<see cref="WarpBoundaryCorner"/>を通して行い、
+        /// シーンの対象と同じ見かけの位置へ置きます。
         /// </remarks>
         private static void FillBoundaryCorners(Vector3[] corners)
         {
@@ -2282,16 +2294,35 @@ namespace Omni.Editor.Viewport
         }
 
         /// <summary>
+        /// 観察位置が面の平面の外側にある面（視線が箱へ入る側の面）ならtrueです。
+        /// </summary>
+        /// <remarks>
+        /// 安全域は凸な箱なので、内側から見える面は視線が箱から出る側だけです。入る側の面を描かなければ、
+        /// 残る面はどの視線上でも安全域内の点より奥にあり、深度テストだけで安全域内の物体表面に
+        /// 色が重ならなくなります。写像は中心からの距離について単調なので、判定は写像前の位置で行います。
+        /// </remarks>
+        internal static bool IsBoundaryEntryFace(int face, Vector3 observerPreimage)
+        {
+            int axis = BoundaryFaces[face, 4];
+            bool positiveSide = (BoundaryFaces[face, 0] & (1 << axis)) != 0;
+            float coordinate = observerPreimage[axis];
+            return positiveSide ? coordinate > FloatLimit : coordinate < -FloatLimit;
+        }
+
+        /// <summary>
         /// 安全域を示す境界キューブの6面を、実ワールド座標の3D immediate描画で描きます。
         /// </summary>
         /// <remarks>
         /// <para>
-        /// 面だけはGUI座標へ落とさず<c>Hidden/Omni/RadialBoundaryFace</c>で描きます。対数モード
-        /// では、シーン側のRadialマテリアルが深度バッファへ「ワープ後（圧縮後）距離」を書くのに
-        /// 対し、境界キューブは<see cref="FillBoundaryCorners"/>のとおり素の実距離から作るため、
-        /// そのまま深度比較すると単位が違って前後関係が壊れます。このシェーダーはCPUで写像済みの
-        /// 境界頂点から見た目と<c>SV_Depth</c>の両方を作り、同じ三角形面をシーンと同じ深度符号化で
-        /// 比較します。元位置を透視補間で復元し、fragmentでシーンと同じ対数深度を評価します。
+        /// 面だけはGUI座標へ落とさず<c>Hidden/Omni/RadialBoundaryFace</c>で描きます。POSITIONは
+        /// <see cref="BoundaryFrame"/>で写像した8隅、TEXCOORD0は写像前の位置と深度補間weightです。
+        /// fragmentで元の面上の点を復元し、シーンと同じ写像と投影で<c>SV_Depth</c>を出します。
+        /// </para>
+        /// <para>
+        /// 座標系（写像中心・観察位置・曲線・weightの規約）は、同じRepaintのシーン描画が使った
+        /// camera packetから<see cref="TryResolveBoundaryFrame"/>で作ります。設定元RadialCameraから
+        /// 組み直すと、Scene Viewの論理Nearによる倍率Mや比較表示の物理eyeが食い違い、面がシーンの
+        /// 物体より手前に来ます（2026-09-23に実測）。
         /// </para>
         /// <para>
         /// GPU深度グリッドは線・端点・ラベルをclip-spaceプリミティブへ変換し、Scene Viewの深度テストを
@@ -2300,9 +2331,7 @@ namespace Omni.Editor.Viewport
         /// </para>
         /// </remarks>
         private static void DrawBoundaryCubeFaces(
-            SceneView sceneView, OmniViewState state, bool radial, in RadialSettings curve,
-            in Omni.Logical.Position3 radialCameraPosition,
-            in Omni.Logical.Position3 observerCameraPosition,
+            SceneView sceneView, OmniViewState state, in BoundaryFrame frame,
             in EffectiveProjectionSnapshot effectiveProjection,
             bool flipY)
         {
@@ -2313,27 +2342,17 @@ namespace Omni.Editor.Viewport
                 return;
             }
 
-            // Radial時は選択RadialCameraの論理位置Rをワープ中心、Scene Viewの論理eye Sを
-            // 写像後の観察位置として別々に扱います。ExploreではR=S、ObserveではRとSが異なります。
-            // 標準モードはワープせず、Scene Viewの物理Transformを観察位置として使います。
-            Camera camera = sceneView.camera;
-
-            // ピン留め中も正しい位置に描けるようにする理由はTryResolveBoundaryCameraFrameの
-            // doc参照。Matrix4x4.TRS(...).inverseで観察位置基準のworldToCameraを組み直す形は
+            // Matrix4x4.TRS(...).inverseで観察位置基準のworldToCameraを組み直す形は
             // RadialObserverCulling.BuildBoxCullingMatrixと同じ（前方=-Zへの反転が必要な理由も
             // 同メソッドのコメント参照）。
-            if (!TryResolveBoundaryCameraFrame(
-                    camera, radial, in radialCameraPosition, in observerCameraPosition,
-                    in curve, out Vector3 warpCenter, out Vector3 observerPosition))
-            {
-                return;
-            }
+            Camera camera = sceneView.camera;
             Matrix4x4 worldToCamera = BuildTrueWorldToCameraMatrix(
-                observerPosition, camera.transform.rotation);
-            UpdateBoundaryFaceMappedVertices(mesh, warpCenter, radial, in curve);
+                frame.ObserverPosition, camera.transform.rotation);
+            UpdateBoundaryFaceMappedVertices(mesh, in frame);
 
-            material.SetVector(BoundaryWarpCamPosId, warpCenter);
-            material.SetFloat("_BoundaryRadial", radial ? 1f : 0f);
+            RadialSettings curve = frame.Curve;
+            material.SetVector(BoundaryWarpCamPosId, frame.WarpCenter);
+            material.SetFloat("_BoundaryRadial", frame.Radial ? 1f : 0f);
             material.SetVector("_BoundaryCurve", new Vector4(
                 curve.RadialScale, (float)curve.Mode, curve.LinearRadius, curve.Log2ViewScale));
 
@@ -2352,6 +2371,11 @@ namespace Omni.Editor.Viewport
             {
                 if (BoundaryFaceIndexForTesting >= 0 &&
                     i != BoundaryFaceIndexForTesting)
+                {
+                    continue;
+                }
+
+                if (IsBoundaryEntryFace(i, frame.ObserverPreimage))
                 {
                     continue;
                 }
@@ -2387,32 +2411,67 @@ namespace Omni.Editor.Viewport
             OmniViewState state=OmniViewStateRegistry.GetOrCreate(sceneView);
             SceneViewWarpMode mode=ResolveEffectiveMode(state);
             bool radial=mode==SceneViewWarpMode.Radial&&state!=null;
-            RadialSettings curve=radial
-                ? Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(state)
-                : RadialSettings.Default;
-            Omni.Logical.Position3 radialCameraPosition=Omni.Logical.Position3.Zero;
-            if(radial)
-            {
-                Omni.Logical.SceneViewRenderContext context=
-                    Omni.Logical.SceneViewViewportController.ResolveRenderContext(camera);
-                if(!TryResolveRadialCameraPosition(
-                       sceneView,state,in context,out radialCameraPosition))
-                {
-                    return 0.0f;
-                }
-            }
-
-            Omni.Logical.Position3 observerCameraPosition = Omni.Logical.Position3.Zero;
-            if (!TryResolveGridObservationPosition(
-                    sceneView, radial, out observerCameraPosition) ||
-                !TryResolveBoundaryCameraFrame(
-                    camera, radial, in radialCameraPosition, in observerCameraPosition,
-                    in curve, out Vector3 warpCenter, out Vector3 observerPosition))
+            if(!TryResolveBoundaryFrameBeforeRender(
+                   sceneView,state,camera,radial,out BoundaryFrame frame))
             {
                 return 0.0f;
             }
-            return GetRequiredBoundaryFarClip(
-                camera,warpCenter,observerPosition,radial,in curve);
+
+            return GetRequiredBoundaryFarClip(camera,in frame);
+        }
+
+        /// <summary>
+        /// 描画前（beginCameraRendering）に、これから描く面・辺の座標系を見積もります。
+        /// </summary>
+        /// <remarks>
+        /// この時点ではcamera packetがまだ公開されていないため、RenderSystemと同じdriver
+        /// （探索中はアンカー）の曲線を使います。描画後の面・辺は、公開されたpacketから
+        /// <see cref="TryResolveBoundaryFrame"/>で同じ規約のframeを作ります。
+        /// </remarks>
+        private static bool TryResolveBoundaryFrameBeforeRender(
+            SceneView sceneView,
+            OmniViewState state,
+            Camera camera,
+            bool radial,
+            out BoundaryFrame frame)
+        {
+            frame=BoundaryFrame.Identity(camera.transform.position);
+            if(!radial||!RadialGlobalEditorDriver.TryResolveSceneCurve(camera,out RadialSettings curve))
+            {
+                return IsFinite(frame.ObserverPosition);
+            }
+
+            Omni.Logical.SceneViewRenderContext context=
+                Omni.Logical.SceneViewViewportController.ResolveRenderContext(camera);
+            if(!TryResolveRadialCameraPosition(
+                   sceneView,state,in context,out Omni.Logical.Position3 center)||
+               !TryResolveGridObservationPosition(
+                   sceneView,true,out Omni.Logical.Position3 eye))
+            {
+                return false;
+            }
+
+            if(state.ExploreFromSceneView)
+            {
+                return TryCreateRadialBoundaryFrame(
+                    in curve,0.0f,in center,Omni.Logical.Vector3.Zero,out frame);
+            }
+
+            if(state.StandardDisplayMode==OmniMeshDisplayMode.Shading)
+            {
+                if(!eye.TryToFloat3(out float3 eyePosition))
+                {
+                    return false;
+                }
+
+                frame=BoundaryFrame.Identity(ToVector3(eyePosition));
+                return IsFinite(frame.ObserverPosition);
+            }
+
+            return Omni.Logical.Position3.TryDifference(
+                    eye,center,out Omni.Logical.Vector3 eyeRelative)&&
+                TryCreateRadialBoundaryFrame(
+                    in curve,-1.0f,in center,in eyeRelative,out frame);
         }
 
         /// <summary>
@@ -2454,20 +2513,137 @@ namespace Omni.Editor.Viewport
         }
 
         /// <summary>
-        /// 境界メッシュの圧縮中心Rと観察位置Sを、GPUの
-        /// <c>mappedObject - mappedEye</c>契約と同じ物理フレームへ分離して解決します。
+        /// 安全域の面・辺を描く座標系です。シーン描画がそのRepaintで実際に使ったcamera packetの
+        /// 写像中心・eyeの扱い・曲線（Mを含む）と一致させます。
         /// </summary>
-        internal static bool TryResolveBoundaryCameraFrame(
-            Camera camera,
-            bool radial,
-            in Omni.Logical.Position3 radialCenter,
-            in Omni.Logical.Position3 observerEye,
-            in RadialSettings curve,
-            out Vector3 warpCenter,
-            out Vector3 observerPosition)
+        internal readonly struct BoundaryFrame
         {
-            warpCenter = camera != null ? camera.transform.position : Vector3.zero;
-            observerPosition = warpCenter;
+            /// <summary>中心からの距離で写像する場合はtrue。falseは物理（恒等）空間です。</summary>
+            internal readonly bool Radial;
+            internal readonly RadialSettings Curve;
+            /// <summary>写像中心の物理位置です。恒等空間では観察位置と同じです。</summary>
+            internal readonly Vector3 WarpCenter;
+            /// <summary>写像後の空間で面・辺を見る観察位置です。</summary>
+            internal readonly Vector3 ObserverPosition;
+            /// <summary>観察位置の写像前の位置です。視線が箱へ入る側の面の判定に使います。</summary>
+            internal readonly Vector3 ObserverPreimage;
+            /// <summary>
+            /// 自己中心の写像でだけtrueです。このときだけ写像が視線方向を保つため、
+            /// 接線倍率weightで元の面上の点をピクセル単位で復元できます（シーンのLit経路と同じ規約）。
+            /// </summary>
+            internal readonly bool UsesInterpolationWeight;
+
+            internal BoundaryFrame(
+                bool radial,
+                in RadialSettings curve,
+                Vector3 warpCenter,
+                Vector3 observerPosition,
+                Vector3 observerPreimage,
+                bool usesInterpolationWeight)
+            {
+                Radial = radial;
+                Curve = curve;
+                WarpCenter = warpCenter;
+                ObserverPosition = observerPosition;
+                ObserverPreimage = observerPreimage;
+                UsesInterpolationWeight = usesInterpolationWeight;
+            }
+
+            /// <summary>物理（恒等）空間のframeです。</summary>
+            internal static BoundaryFrame Identity(Vector3 observerPosition) =>
+                new BoundaryFrame(
+                    false, RadialSettings.Default,
+                    observerPosition, observerPosition, observerPosition, false);
+        }
+
+        /// <summary>
+        /// シーンのcamera packetと同じeyeの扱いで、安全域の面・辺の座標系を作ります。
+        /// </summary>
+        /// <param name="curve">シーンが使った曲線（Log2ViewScaleを含む）。</param>
+        /// <param name="eyeMode">packetのeye marker。0は自己中心、+1はOrbit表示残差、-1は比較表示の物理eyeです。</param>
+        /// <param name="warpCenter">写像中心の論理位置。</param>
+        /// <param name="eyeRelative">packetのeye相対値（写像中心からの論理差分）。</param>
+        /// <remarks>
+        /// RadialInject.hlslのOmniRadialEyeSampleと同じ分岐です。比較表示（-1）は対象だけを
+        /// C+F(P-C)へ圧縮し、視点Eは写像しません（RadialComparisonDisplay.md）。
+        /// </remarks>
+        internal static bool TryCreateRadialBoundaryFrame(
+            in RadialSettings curve,
+            float eyeMode,
+            in Omni.Logical.Position3 warpCenter,
+            in Omni.Logical.Vector3 eyeRelative,
+            out BoundaryFrame frame)
+        {
+            frame = default;
+            if (!warpCenter.TryToFloat3(out float3 center) ||
+                !eyeRelative.TryToFloat3(out float3 eye) ||
+                !math.all(math.isfinite(center)) || !math.all(math.isfinite(eye)))
+            {
+                return false;
+            }
+
+            if (eyeMode < -0.5f)
+            {
+                // 比較表示：Eは物理位置のまま。観察位置の写像前は F^-1(E-C) です。
+                if (!curve.TryUnmap(eye, out Omni.Logical.Vector3 eyePreimage) ||
+                    !eyePreimage.TryToFloat3(out float3 preimage))
+                {
+                    return false;
+                }
+
+                frame = new BoundaryFrame(
+                    true, in curve,
+                    ToVector3(center), ToVector3(center + eye), ToVector3(center + preimage),
+                    false);
+            }
+            else if (eyeMode > 0.5f)
+            {
+                // Orbit表示残差rは写像前に差し引かれ、eyeの写像は0です。中心をC+rへ移した自己中心です。
+                Vector3 presentationCenter = ToVector3(center + eye);
+                frame = new BoundaryFrame(
+                    true, in curve,
+                    presentationCenter, presentationCenter, presentationCenter, true);
+            }
+            else
+            {
+                if (!curve.TryMap(eyeRelative, out float3 mappedEye) ||
+                    !math.all(math.isfinite(mappedEye)))
+                {
+                    return false;
+                }
+
+                // eyeが中心にある場合だけ視線方向が保たれ、weightによる復元が成立します。
+                bool selfCentered = math.lengthsq(mappedEye) <= 1.0e-12f;
+                frame = new BoundaryFrame(
+                    true, in curve,
+                    ToVector3(center), ToVector3(center + mappedEye), ToVector3(center + eye),
+                    selfCentered);
+            }
+
+            return IsFinite(frame.WarpCenter) &&
+                IsFinite(frame.ObserverPosition) &&
+                IsFinite(frame.ObserverPreimage);
+        }
+
+        /// <summary>
+        /// 安全域の面・辺を描く座標系を、同じRepaintのシーン描画が使ったcamera packetから解決します。
+        /// </summary>
+        /// <remarks>
+        /// 比較表示で「ワープ前」をShadingにしている間、Standard proxyはScene View視点基準の恒等packetで
+        /// 物理深度を書きます。そこへ圧縮空間の面を重ねると、面が部屋の内側に入り込みます
+        /// （2026-09-23のLightmaps.unityで実測）。このときは面・辺も物理空間で描き、
+        /// 安全域内の物体表面に色が重ならないようにします。
+        /// </remarks>
+        private static bool TryResolveBoundaryFrame(
+            SceneView sceneView,
+            OmniViewState state,
+            bool radial,
+            in EffectiveProjectionSnapshot effectiveProjection,
+            in Omni.Logical.Position3 fallbackCenter,
+            out BoundaryFrame frame)
+        {
+            frame = default;
+            Camera camera = sceneView != null ? sceneView.camera : null;
             if (camera == null)
             {
                 return false;
@@ -2475,23 +2651,99 @@ namespace Omni.Editor.Viewport
 
             if (!radial)
             {
-                observerPosition = camera.transform.position;
-                return IsFinite(observerPosition);
+                frame = BoundaryFrame.Identity(camera.transform.position);
+                return IsFinite(frame.ObserverPosition);
             }
 
-            warpCenter = ResolveTrueBoundaryCameraPosition(camera, true, in radialCenter);
-            if (!Omni.Logical.Position3.TryDifference(
-                    observerEye, radialCenter, out Omni.Logical.Vector3 eyeRelative) ||
-                !curve.TryMap(eyeRelative, out float3 mappedEye) ||
-                !math.all(math.isfinite(mappedEye)))
+            // Radial表示なのにシーン側packetが無い回は、深度の単位を確定できないので描きません。
+            if (!effectiveProjection.HasCameraPacket)
             {
                 return false;
             }
 
-            observerPosition = warpCenter + new Vector3(
-                mappedEye.x, mappedEye.y, mappedEye.z);
-            return IsFinite(warpCenter) && IsFinite(observerPosition);
+            RadialGlobalRenderSystem.SharedCameraPacket packet = effectiveProjection.CameraPacket;
+            return TryCreateBoundaryFrameFromPacket(
+                in packet,
+                state != null && state.StandardDisplayMode == OmniMeshDisplayMode.Shading,
+                camera.transform.position,
+                in fallbackCenter,
+                out frame);
         }
+
+        /// <summary>
+        /// シーンのcamera packetから、安全域の面・辺の座標系を作ります。
+        /// </summary>
+        /// <param name="standardShading">比較表示の「ワープ前」がShadingならtrue。</param>
+        /// <param name="identityObserver">packetが恒等のときの観察位置（Scene Viewの物理位置）。</param>
+        /// <param name="fallbackCenter">packetが論理中心を持たない場合の写像中心。</param>
+        internal static bool TryCreateBoundaryFrameFromPacket(
+            in RadialGlobalRenderSystem.SharedCameraPacket packet,
+            bool standardShading,
+            Vector3 identityObserver,
+            in Omni.Logical.Position3 fallbackCenter,
+            out BoundaryFrame frame)
+        {
+            frame = default;
+            if (!packet.Enabled || packet.Curve.y < -0.5f)
+            {
+                // シーン側が恒等（Radial不適用）で描いた回は、面・辺も物理空間で描きます。
+                frame = BoundaryFrame.Identity(identityObserver);
+                return IsFinite(frame.ObserverPosition);
+            }
+
+            RadialSettings curve = CreateCurveFromPacket(in packet);
+            Omni.Logical.Position3 center = packet.HasLogicalCenter
+                ? packet.LogicalCenter
+                : fallbackCenter;
+            if (!TryDecodePacketVector(packet.EyeRelative, out Omni.Logical.Vector3 eyeRelative))
+            {
+                return false;
+            }
+
+            float eyeMode = packet.State.z;
+            if (eyeMode < -0.5f && standardShading)
+            {
+                // 比較表示のStandard proxyは物理深度なので、面・辺も物理空間（視点E）で描きます。
+                if (!Omni.Logical.Position3.TryAdd(center, eyeRelative, out Omni.Logical.Position3 eye) ||
+                    !eye.TryToFloat3(out float3 eyePosition))
+                {
+                    return false;
+                }
+
+                frame = BoundaryFrame.Identity(ToVector3(eyePosition));
+                return IsFinite(frame.ObserverPosition);
+            }
+
+            return TryCreateRadialBoundaryFrame(
+                in curve, eyeMode, in center, in eyeRelative, out frame);
+        }
+
+        /// <summary>packetのCurve（S, mode, R, log2M）をRadialSettingsへ戻します。</summary>
+        internal static RadialSettings CreateCurveFromPacket(
+            in RadialGlobalRenderSystem.SharedCameraPacket packet)
+        {
+            return new RadialSettings(
+                (RadialMode)Mathf.RoundToInt(packet.Curve.y),
+                packet.Curve.x,
+                packet.Curve.z,
+                packet.Curve.w);
+        }
+
+        /// <summary>packetの仮数xyz・指数wを論理ベクトルへ戻します。</summary>
+        internal static bool TryDecodePacketVector(Vector4 encoded, out Omni.Logical.Vector3 value)
+        {
+            float scale = Mathf.Pow(2.0f, encoded.w);
+            var decoded = new float3(encoded.x * scale, encoded.y * scale, encoded.z * scale);
+            if (!math.all(math.isfinite(decoded)))
+            {
+                value = Omni.Logical.Vector3.Zero;
+                return false;
+            }
+
+            return Omni.Logical.Vector3.TryFromFloat3(decoded, out value);
+        }
+
+        private static Vector3 ToVector3(float3 value) => new Vector3(value.x, value.y, value.z);
 
         /// <summary>
         /// 観察位置(<paramref name="observerPosition"/>)を原点とするworldToCamera行列を
@@ -2560,20 +2812,17 @@ namespace Omni.Editor.Viewport
         /// </remarks>
         private static float GetRequiredBoundaryFarClip(
             Camera camera,
-            Vector3 warpCenter,
-            Vector3 observerPosition,
-            bool radial,
-            in RadialSettings curve)
+            in BoundaryFrame frame)
         {
             FillBoundaryCorners(BoundaryCornerBuffer);
             float maximumDistance = 0.0f;
             for (int i = 0; i < BoundaryCornerBuffer.Length; i++)
             {
-                Vector3 corner = radial
-                    ? WarpBoundaryCorner(BoundaryCornerBuffer[i], warpCenter, in curve)
+                Vector3 corner = frame.Radial
+                    ? WarpBoundaryCorner(BoundaryCornerBuffer[i], frame.WarpCenter, frame.Curve)
                     : BoundaryCornerBuffer[i];
                 maximumDistance = Mathf.Max(
-                    maximumDistance, Vector3.Distance(observerPosition, corner));
+                    maximumDistance, Vector3.Distance(frame.ObserverPosition, corner));
             }
 
             return (maximumDistance * 1.01f) + camera.nearClipPlane;
@@ -2606,9 +2855,14 @@ namespace Omni.Editor.Viewport
             s_BoundaryFaceMesh.Clear();
             s_BoundaryFaceMesh.subMeshCount = faceCount;
             s_BoundaryFaceMesh.vertices = vertices;
-            // TEXCOORD0には未写像の同じ24頂点を保持します。POSITIONは描画時に線と同じ
-            // CPU RadialSettings.TryMap結果へ更新し、TEXCOORD0はfragment深度の正本にします。
-            s_BoundaryFaceMesh.SetUVs(0, vertices);
+            // TEXCOORD0は未写像の同じ24頂点（xyz）と深度補間weight（w）です。POSITIONと
+            // weightは描画時にBoundaryFrameから更新し、TEXCOORD0はfragment深度の正本にします。
+            var rawAndWeight = new Vector4[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                rawAndWeight[i] = new Vector4(vertices[i].x, vertices[i].y, vertices[i].z, 1.0f);
+            }
+            s_BoundaryFaceMesh.SetUVs(0, rawAndWeight);
             for (int i = 0; i < faceCount; i++)
             {
                 int b = i * 4;
@@ -2626,39 +2880,116 @@ namespace Omni.Editor.Viewport
         }
 
         /// <summary>
-        /// 面の画面輪郭を、辺と同じ<see cref="WarpBoundaryCorner"/>の8隅から更新します。
+        /// 面の画面輪郭を、辺と同じ<see cref="WarpBoundaryCorner"/>の8隅から更新し、
+        /// TEXCOORD0へ写像前の位置と深度補間weightを書きます。
         /// </summary>
         /// <remarks>
+        /// <para>
         /// 以前は面だけHLSL、辺だけC#で同じ数式を別評価していたため、Radial時だけ11pxの
         /// 実画面ずれが発生しました。固定24頂点配列を再利用し、毎Repaintのmanaged allocationを
-        /// 発生させずに唯一のCPU写像結果へ統合します。未写像位置はMeshのTEXCOORD0に残るため、
-        /// fragmentのper-pixel Radial深度規約は変えません。
+        /// 発生させずに唯一のCPU写像結果へ統合します。
+        /// </para>
+        /// <para>
+        /// weightはシーンのLit経路（RadialInject.hlslのOmniRadialDepthPosition）と同じ規約です。
+        /// 自己中心では接線倍率F(d)/dを使い、視線zの符号に依存させません。以前は写像後wと
+        /// 写像前wの比を使い、視点より後ろの頂点で1へ縮退させていたため、正しい値（約1e-3）と
+        /// 桁違いになり、復元した面上の点と深度が手前へずれていました。自己中心以外は1です。
+        /// </para>
         /// </remarks>
         private static void UpdateBoundaryFaceMappedVertices(
             Mesh mesh,
-            Vector3 warpCenter,
-            bool radial,
-            in RadialSettings curve)
+            in BoundaryFrame frame)
         {
             FillBoundaryCorners(BoundaryCornerBuffer);
             for (int face = 0; face < BoundaryFaces.GetLength(0); face++)
             {
+                float maximumLog2Weight = float.NegativeInfinity;
                 for (int corner = 0; corner < 4; corner++)
                 {
+                    int index = (face * 4) + corner;
                     Vector3 raw = BoundaryCornerBuffer[BoundaryFaces[face, corner]];
-                    BoundaryMappedFaceVertexBuffer[(face * 4) + corner] = radial
-                        ? WarpBoundaryCorner(raw, warpCenter, in curve)
+                    BoundaryMappedFaceVertexBuffer[index] = frame.Radial
+                        ? WarpBoundaryCorner(raw, frame.WarpCenter, frame.Curve)
                         : raw;
+                    float log2Weight = frame.UsesInterpolationWeight &&
+                        TryGetBoundaryInterpolationLog2Weight(
+                            raw - frame.WarpCenter, frame.Curve, out float value)
+                        ? value
+                        : 0.0f;
+                    BoundaryFaceLog2WeightBuffer[index] = log2Weight;
+                    maximumLog2Weight = Mathf.Max(maximumLog2Weight, log2Weight);
+                }
+
+                // 同じ三角形内の共通倍率は同次除算で消えます。面ごとに最大値で正規化し、
+                // 巨大なMでもvaryingを有限の範囲へ収めます。
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    int index = (face * 4) + corner;
+                    Vector3 raw = BoundaryCornerBuffer[BoundaryFaces[face, corner]];
+                    float weight = Mathf.Pow(
+                        2.0f, BoundaryFaceLog2WeightBuffer[index] - maximumLog2Weight);
+                    BoundaryFaceRawAndWeightBuffer[index] =
+                        new Vector4(raw.x, raw.y, raw.z, weight);
                 }
             }
 
+            const MeshUpdateFlags flags =
+                MeshUpdateFlags.DontRecalculateBounds |
+                MeshUpdateFlags.DontValidateIndices |
+                MeshUpdateFlags.DontNotifyMeshUsers;
             mesh.SetVertices(
                 BoundaryMappedFaceVertexBuffer,
                 0,
                 BoundaryMappedFaceVertexBuffer.Length,
-                MeshUpdateFlags.DontRecalculateBounds |
-                MeshUpdateFlags.DontValidateIndices |
-                MeshUpdateFlags.DontNotifyMeshUsers);
+                flags);
+            mesh.SetUVs(
+                0,
+                BoundaryFaceRawAndWeightBuffer,
+                0,
+                BoundaryFaceRawAndWeightBuffer.Length,
+                flags);
+        }
+
+        /// <summary>
+        /// 自己中心の深度補間weight（接線倍率F(d)/d）のlog2を返します。
+        /// </summary>
+        /// <param name="rawRelative">写像中心からの写像前の差分。</param>
+        internal static bool TryGetBoundaryInterpolationLog2Weight(
+            Vector3 rawRelative, in RadialSettings curve, out float log2Weight)
+        {
+            log2Weight = 0.0f;
+            float rawLength = rawRelative.magnitude;
+            if (!(rawLength > 0.0f) || !float.IsFinite(rawLength) ||
+                !Omni.Logical.Vector3.TryFromFloat3(
+                    new float3(rawRelative.x, rawRelative.y, rawRelative.z),
+                    out Omni.Logical.Vector3 logicalRelative) ||
+                !curve.TryMap(logicalRelative, out float3 mapped))
+            {
+                return false;
+            }
+
+            float mappedLength = math.length(mapped);
+            if (!(mappedLength > 0.0f) || !float.IsFinite(mappedLength))
+            {
+                return false;
+            }
+
+            log2Weight = math.log2(mappedLength) - math.log2(rawLength);
+            return float.IsFinite(log2Weight);
+        }
+
+        /// <summary>面の24頂点について、写像後の位置とTEXCOORD0（写像前の位置・weight）を返します。</summary>
+        internal static void GetBoundaryFaceVertexDataForTesting(
+            in BoundaryFrame frame, out Vector3[] mapped, out Vector4[] rawAndWeight)
+        {
+            if (s_BoundaryFaceMesh == null)
+            {
+                GetBoundaryFaceMesh();
+            }
+
+            UpdateBoundaryFaceMappedVertices(s_BoundaryFaceMesh, in frame);
+            mapped = (Vector3[])BoundaryMappedFaceVertexBuffer.Clone();
+            rawAndWeight = (Vector4[])BoundaryFaceRawAndWeightBuffer.Clone();
         }
 
         internal static Vector3[] GetMappedBoundaryFaceVerticesForTesting(
@@ -2791,23 +3122,15 @@ namespace Omni.Editor.Viewport
         /// <summary>
         /// 境界キューブの12辺と原点3軸を描きます。辺はclip-space線としてGPU深度テストへ提出し、
         /// 遮蔽時は専用passで50%アルファへ減光します。
-        /// CPU側スクリーン矩形近似は使いません。カメラ基準・ワープは面と
-        /// 同じ規則（<see cref="ResolveTrueBoundaryCameraPosition"/>/<see cref="WarpBoundaryCorner"/>参照）。
+        /// CPU側スクリーン矩形近似は使いません。写像中心・観察位置・曲線は面と同じ
+        /// <see cref="BoundaryFrame"/>を使います（<see cref="WarpBoundaryCorner"/>参照）。
         /// </summary>
         private static void DrawBoundaryCubeEdges(
-            SceneView sceneView, OmniViewState state, bool radial, in RadialSettings curve,
-            in Omni.Logical.Position3 radialCameraPosition,
-            in Omni.Logical.Position3 observerCameraPosition)
+            SceneView sceneView, OmniViewState state, in BoundaryFrame frame)
         {
             Camera camera = sceneView.camera;
-            if (!TryResolveBoundaryCameraFrame(
-                    camera, radial, in radialCameraPosition, in observerCameraPosition,
-                    in curve, out Vector3 warpCenter, out Vector3 observerPosition))
-            {
-                return;
-            }
             Matrix4x4 worldToCamera = BuildTrueWorldToCameraMatrix(
-                observerPosition, camera.transform.rotation);
+                frame.ObserverPosition, camera.transform.rotation);
 
             FillBoundaryCorners(BoundaryCornerBuffer);
             Vector3[] corners = BoundaryCornerBuffer;
@@ -2821,9 +3144,9 @@ namespace Omni.Editor.Viewport
                     corners[BoundaryEdges[i, 1]],
                     GetBoundaryEdgeColor(state, varyingAxis),
                     BoundaryLineWidth,
-                    radial,
-                    in curve,
-                    warpCenter,
+                    frame.Radial,
+                    frame.Curve,
+                    frame.WarpCenter,
                     worldToCamera);
             }
 

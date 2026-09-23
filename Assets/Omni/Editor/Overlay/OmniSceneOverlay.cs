@@ -45,8 +45,8 @@ namespace Omni.Editor.Overlay
     {
         internal const string OverlayId = "Omni.SceneOverlay";
         internal const string WarpCameraFieldName = "omni-warp-camera";
-        internal const string ExploreFromSceneViewToggleName = "omni-explore-from-scene-view";
-        internal const string RadialAdvancedFoldoutName = "omni-radial-advanced";
+        internal const string RadialViewpointFieldName = "omni-radial-viewpoint";
+        internal const string RadialDetailsName = "omni-radial-details";
         internal const string ShowRadialDriverToggleName = "omni-show-radial-driver";
         internal const string SyncToggleName = "omni-sync";
         internal const string StandardDisplayModeFieldName = "omni-standard-display-mode";
@@ -1434,17 +1434,26 @@ namespace Omni.Editor.Overlay
             warpCameraButton.style.flexGrow = 1.0f;
             warpCameraRow.Add(warpCameraLabel);
             warpCameraRow.Add(warpCameraButton);
-            var exploreFromSceneViewToggle = new Toggle(OmniL10n.Tr("Explore from Scene View"))
+            // 視点の選択肢の並びは OmniViewState.ExploreFromSceneView と次のとおり対応します。
+            // 0: 客観視点（false）= 設定元RadialCameraの位置を圧縮基準に保ち、その圧縮空間をScene Viewから見る。
+            // 1: 主観視点（true） = 設定元RadialCameraの設定をScene Viewへ適用し、Scene View自身を基準に論理空間を見る。
+            var viewpointChoices = new List<string>
             {
-                name = ExploreFromSceneViewToggleName,
-                value = state.ExploreFromSceneView,
-                tooltip = OmniL10n.Tr(
-                    "ON: use the selected RadialCamera's settings while this Scene View supplies " +
-                    "both the compression center and the viewing position.\n\n" +
-                    "OFF: keep the selected RadialCamera itself as the compression center and " +
-                    "observe the compressed shape from this independent Scene View."),
+                OmniL10n.Tr("Objective View"),
+                OmniL10n.Tr("Subjective View"),
             };
-            exploreFromSceneViewToggle.AddToClassList("omni-toggle-emphasis");
+            var viewpointField = new DropdownField(
+                OmniL10n.Tr("Viewpoint"),
+                viewpointChoices,
+                state.ExploreFromSceneView ? 1 : 0)
+            {
+                name = RadialViewpointFieldName,
+                tooltip = OmniL10n.Tr(
+                    "Objective View: keep the selected RadialCamera's position as the compression center " +
+                    "and look at the compressed space from this Scene View.\n\n" +
+                    "Subjective View: apply the selected RadialCamera's settings to this Scene View and " +
+                    "look at the logical space from this Scene View itself."),
+            };
             var showRadialDriverToggle = new Toggle(OmniL10n.Tr("Open Source Inspector"))
             {
                 name = ShowRadialDriverToggleName,
@@ -1505,11 +1514,10 @@ namespace Omni.Editor.Overlay
                     display = DisplayStyle.None,
                 },
             };
-            var radialAdvancedFoldout = new Foldout
+            // 折り畳まずに展開したまま置きます。標準カメラ（RadialCamera未選択）のときは丸ごと隠します。
+            var radialDetails = new VisualElement
             {
-                name = RadialAdvancedFoldoutName,
-                text = OmniL10n.Tr("Camera and Display Details"),
-                value = false,
+                name = RadialDetailsName,
             };
 
             void RebuildWarpCameraChoicesFor(Camera resolved)
@@ -1561,7 +1569,7 @@ namespace Omni.Editor.Overlay
                     OmniInspectorTargets.IsPropertyEditorOpen(driver));
 
                 bool cameraAvailable = resolvedWarpCamera != null;
-                radialAdvancedFoldout.SetEnabled(cameraAvailable);
+                SetControlVisible(radialDetails, cameraAvailable);
                 SetControlVisible(standardDisplayModeField,
                     cameraAvailable && !state.ExploreFromSceneView);
                 SetControlVisible(radialDisplayModeField,
@@ -1586,14 +1594,14 @@ namespace Omni.Editor.Overlay
             }
 
             root.Add(warpCameraRow);
-            root.Add(exploreFromSceneViewToggle);
-            radialAdvancedFoldout.Add(showRadialDriverToggle);
-            radialAdvancedFoldout.Add(syncButton);
-            radialAdvancedFoldout.Add(standardDisplayModeField);
-            radialAdvancedFoldout.Add(radialDisplayModeField);
-            radialAdvancedFoldout.Add(connectionWireToggle);
-            radialAdvancedFoldout.Add(comparisonUnavailableLabel);
-            root.Add(radialAdvancedFoldout);
+            radialDetails.Add(viewpointField);
+            radialDetails.Add(showRadialDriverToggle);
+            radialDetails.Add(syncButton);
+            radialDetails.Add(standardDisplayModeField);
+            radialDetails.Add(radialDisplayModeField);
+            radialDetails.Add(connectionWireToggle);
+            radialDetails.Add(comparisonUnavailableLabel);
+            root.Add(radialDetails);
 
             bool isRefreshing = false;
 
@@ -1604,7 +1612,8 @@ namespace Omni.Editor.Overlay
                 try
                 {
                     UpdateSceneViewRadialVisibility();
-                    exploreFromSceneViewToggle.SetValueWithoutNotify(state.ExploreFromSceneView);
+                    viewpointField.SetValueWithoutNotify(
+                        viewpointChoices[state.ExploreFromSceneView ? 1 : 0]);
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
@@ -1616,8 +1625,14 @@ namespace Omni.Editor.Overlay
             }
 
             warpCameraButton.clicked += ShowWarpCameraMenu;
-            exploreFromSceneViewToggle.RegisterValueChangedCallback(change =>
-                controller.SetExploreFromSceneView(change.newValue));
+            viewpointField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetExploreFromSceneView(
+                        viewpointChoices.IndexOf(change.newValue) == 1);
+                }
+            });
             showRadialDriverToggle.RegisterValueChangedCallback(change =>
                 OmniInspectorTargets.SetPropertyEditorOpen(
                     OmniInspectorTargets.ResolveActiveRadialDriver(state),

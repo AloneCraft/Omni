@@ -1648,49 +1648,393 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void BoundaryCameraFrame_SeparatesCompressionCenterFromObserverEye()
+        public void TryCreateRadialBoundaryFrame()
         {
-            var cameraObject = new GameObject("Boundary Observer Frame Test Camera");
-            try
+            var center = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                Scalar("100"), Scalar("200"), Scalar("300")));
+            var eyeRelative = new Omni.Logical.Vector3(Scalar("-1"), Scalar("3.5"), Scalar("-5"));
+            var curve = new RadialSettings(RadialMode.SmoothLinearLog, 1.0f, 2.0f);
+            var centerPosition = new Vector3(100.0f, 200.0f, 300.0f);
+            var eye = new Vector3(-1.0f, 3.5f, -5.0f);
             {
-                Camera camera = cameraObject.AddComponent<Camera>();
-                var center = new Omni.Logical.Position3(new Omni.Logical.Vector3(
-                    Scalar("100"), Scalar("200"), Scalar("300")));
-                var observer = new Omni.Logical.Position3(new Omni.Logical.Vector3(
-                    Scalar("100"), Scalar("200"), Scalar("10300")));
-                var curve = new RadialSettings(
-                    RadialMode.ThresholdLinearLog, 10.0f, 10.0f);
-
+                //比較表示（marker -1）：視点Eは写像せず、写像中心から線形差分だけ離れた物理位置のままです。
                 Assert.That(
-                    OmniEditorSpatialBoundary.TryResolveBoundaryCameraFrame(
-                        camera, true, in center, in observer, in curve,
-                        out Vector3 warpCenter, out Vector3 observerPosition),
+                    OmniEditorSpatialBoundary.TryCreateRadialBoundaryFrame(
+                        in curve, -1.0f, in center, in eyeRelative,
+                        out OmniEditorSpatialBoundary.BoundaryFrame frame),
                     Is.True);
-                Assert.That(warpCenter, Is.EqualTo(new Vector3(100f, 200f, 300f)));
+                Assert.That(frame.Radial, Is.True);
+                Assert.That(frame.WarpCenter, Is.EqualTo(centerPosition));
+                AssertVector(frame.ObserverPosition, centerPosition + eye, 1.0e-4f,
+                    "比較表示の観察位置はE=C+(E-C)です。F(E-C)で写像してはいけません。");
+                Assert.That(curve.TryUnmap(
+                    new float3(eye.x, eye.y, eye.z), out Omni.Logical.Vector3 preimageRelative), Is.True);
+                Assert.That(preimageRelative.TryToFloat3(out float3 preimage), Is.True);
+                AssertVector(frame.ObserverPreimage,
+                    centerPosition + new Vector3(preimage.x, preimage.y, preimage.z), 1.0e-3f,
+                    "入口側の面の判定は、写像後の空間に置いたEの写像前の位置で行います。");
+                Assert.That(frame.UsesInterpolationWeight, Is.False,
+                    "中心と視点が異なると視線方向が保たれないため、シーンと同じくweightは使いません。");
+            }
+            {
+                //自己中心（marker 0、eye相対0）：中心＝観察位置で、接線倍率weightを使います。
                 Assert.That(
-                    Omni.Logical.Position3.TryDifference(
-                        observer, center, out Omni.Logical.Vector3 eyeRelative),
+                    OmniEditorSpatialBoundary.TryCreateRadialBoundaryFrame(
+                        in curve, 0.0f, in center, Omni.Logical.Vector3.Zero,
+                        out OmniEditorSpatialBoundary.BoundaryFrame frame),
+                    Is.True);
+                Assert.That(frame.WarpCenter, Is.EqualTo(centerPosition));
+                Assert.That(frame.ObserverPosition, Is.EqualTo(centerPosition));
+                Assert.That(frame.UsesInterpolationWeight, Is.True);
+            }
+            {
+                //Orbit表示残差（marker +1）：残差rを差し引いた中心C+rでの自己中心です。
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryCreateRadialBoundaryFrame(
+                        in curve, 1.0f, in center, in eyeRelative,
+                        out OmniEditorSpatialBoundary.BoundaryFrame frame),
+                    Is.True);
+                AssertVector(frame.WarpCenter, centerPosition + eye, 1.0e-4f, "Orbit残差の中心");
+                Assert.That(frame.ObserverPosition, Is.EqualTo(frame.WarpCenter));
+                Assert.That(frame.UsesInterpolationWeight, Is.True);
+            }
+            {
+                //通常のObserver（marker 0、eye相対≠0）：視点もF(E-C)へ写像し、weightは使いません。
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryCreateRadialBoundaryFrame(
+                        in curve, 0.0f, in center, in eyeRelative,
+                        out OmniEditorSpatialBoundary.BoundaryFrame frame),
                     Is.True);
                 Assert.That(curve.TryMap(eyeRelative, out float3 mappedEye), Is.True);
-                Assert.That(
-                    observerPosition,
-                    Is.EqualTo(warpCenter + new Vector3(
-                        mappedEye.x, mappedEye.y, mappedEye.z)));
-                Assert.That(observerPosition, Is.Not.EqualTo(warpCenter),
-                    "観察モードのview行列を圧縮中心Rへ固定してはいけません。");
+                AssertVector(frame.ObserverPosition,
+                    centerPosition + new Vector3(mappedEye.x, mappedEye.y, mappedEye.z), 1.0e-4f,
+                    "通常のObserverはF(P-C)-F(E-C)の契約です。");
+                Assert.That(frame.UsesInterpolationWeight, Is.False);
+            }
+        }
 
-                Assert.That(
-                    OmniEditorSpatialBoundary.TryResolveBoundaryCameraFrame(
-                        camera, true, in center, in center, in curve,
-                        out Vector3 exploreCenter, out Vector3 exploreObserver),
-                    Is.True);
-                Assert.That(exploreObserver, Is.EqualTo(exploreCenter),
-                    "探索モードでは圧縮中心と観察eyeが一致します。");
-            }
-            finally
+        [Test]
+        public void TryCreateBoundaryFrameFromPacket()
+        {
+            var center = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                Scalar("0"), Scalar("2.3"), Scalar("-11.5")));
+            var identityObserver = new Vector3(7.0f, 8.0f, 9.0f);
             {
-                UnityEngine.Object.DestroyImmediate(cameraObject);
+                //探索ON：シーンはScene Viewの論理Nearによる倍率Mで描くため、面・辺もpacketのMを使います。
+                RadialGlobalRenderSystem.SharedCameraPacket packet = CreateBoundaryPacket(
+                    true, RadialMode.SmoothLinearLog, 1.0f, 2.0f, 25.0f, 0.0f,
+                    Vector3.zero, 0.0f, in center);
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryCreateBoundaryFrameFromPacket(
+                        in packet, false, identityObserver, in center,
+                        out OmniEditorSpatialBoundary.BoundaryFrame frame),
+                    Is.True);
+                Assert.That(frame.Radial, Is.True);
+                Assert.That(frame.Curve.Log2ViewScale, Is.EqualTo(25.0f),
+                    "設定元RadialCameraの曲線（M=1）から組み直すと、部屋の深度（約27〜31）より" +
+                    "面（約13）が手前になります（2026-09-23実測）。");
+                Assert.That(frame.Curve.Mode, Is.EqualTo(RadialMode.SmoothLinearLog));
+                Assert.That(frame.UsesInterpolationWeight, Is.True);
+                AssertVector(frame.ObserverPosition, new Vector3(0.0f, 2.3f, -11.5f), 1.0e-4f,
+                    "自己中心の観察位置は写像中心です。");
             }
+            {
+                //比較表示・ワープ後Shading：packetの物理eye（仮数×2^指数）を線形のまま使います。
+                RadialGlobalRenderSystem.SharedCameraPacket packet = CreateBoundaryPacket(
+                    true, RadialMode.SmoothLinearLog, 1.0f, 2.0f, 0.0f, -1.0f,
+                    new Vector3(-0.243654f, 0.847869f, -1.219286f), 2.0f, in center);
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryCreateBoundaryFrameFromPacket(
+                        in packet, false, identityObserver, in center,
+                        out OmniEditorSpatialBoundary.BoundaryFrame frame),
+                    Is.True);
+                Assert.That(frame.Radial, Is.True);
+                AssertVector(frame.ObserverPosition,
+                    new Vector3(-0.974616f, 5.691476f, -16.377144f), 1.0e-4f,
+                    "比較表示の観察位置はScene Viewの物理eyeです。");
+                Assert.That(frame.UsesInterpolationWeight, Is.False);
+            }
+            {
+                //比較表示・ワープ前Shading：Standard proxyは物理深度なので、面・辺も物理空間で描きます。
+                RadialGlobalRenderSystem.SharedCameraPacket packet = CreateBoundaryPacket(
+                    true, RadialMode.SmoothLinearLog, 1.0f, 2.0f, 0.0f, -1.0f,
+                    new Vector3(-0.243654f, 0.847869f, -1.219286f), 2.0f, in center);
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryCreateBoundaryFrameFromPacket(
+                        in packet, true, identityObserver, in center,
+                        out OmniEditorSpatialBoundary.BoundaryFrame frame),
+                    Is.True);
+                Assert.That(frame.Radial, Is.False,
+                    "圧縮空間の面を物理深度のStandard proxyへ重ねると、面が部屋へ食い込みます。");
+                AssertVector(frame.ObserverPosition,
+                    new Vector3(-0.974616f, 5.691476f, -16.377144f), 1.0e-4f,
+                    "物理空間の観察位置もScene Viewの物理eyeです。");
+            }
+            {
+                //packetが恒等：面・辺も物理空間で、Scene Viewの物理位置から描きます。
+                RadialGlobalRenderSystem.SharedCameraPacket packet = CreateBoundaryPacket(
+                    false, RadialMode.SmoothLinearLog, 1.0f, 2.0f, 0.0f, 0.0f,
+                    Vector3.zero, 0.0f, in center);
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryCreateBoundaryFrameFromPacket(
+                        in packet, false, identityObserver, in center,
+                        out OmniEditorSpatialBoundary.BoundaryFrame frame),
+                    Is.True);
+                Assert.That(frame.Radial, Is.False);
+                Assert.That(frame.ObserverPosition, Is.EqualTo(identityObserver));
+            }
+        }
+
+        [Test]
+        public void IsBoundaryEntryFace()
+        {
+            float limit = OmniEditorSpatialBoundary.FloatLimit;
+            {
+                //安全域の内側から見ると、入る側の面は無く6面すべてを描きます。
+                for (int face = 0; face < 6; face++)
+                {
+                    Assert.That(
+                        OmniEditorSpatialBoundary.IsBoundaryEntryFace(face, Vector3.zero),
+                        Is.False, "face=" + face);
+                }
+            }
+            {
+                //+Z側の外にいると、Z+面だけが視線の入る側です（面index 5）。
+                Vector3 outside = new Vector3(0.0f, 0.0f, limit * 2.0f);
+                for (int face = 0; face < 6; face++)
+                {
+                    Assert.That(
+                        OmniEditorSpatialBoundary.IsBoundaryEntryFace(face, outside),
+                        Is.EqualTo(face == 5), "face=" + face);
+                }
+            }
+            {
+                //-X側の外にいると、X-面だけが視線の入る側です（面index 0）。
+                Vector3 outside = new Vector3(-limit * 1.5f, 0.0f, 0.0f);
+                for (int face = 0; face < 6; face++)
+                {
+                    Assert.That(
+                        OmniEditorSpatialBoundary.IsBoundaryEntryFace(face, outside),
+                        Is.EqualTo(face == 0), "face=" + face);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 自己中心Radialで、面の画素が復元する点は「その画素の視線と写像前の面平面の交点」と
+        /// 一致しなければなりません。GPUの透視補正補間（写像後三角形上の3D重心座標）をCPUで再現し、
+        /// 視点より後ろの頂点を含む三角形でも成立することを確認します。
+        /// </summary>
+        [Test]
+        public void BoundaryFaceInterpolationWeight_ReconstructsRayPlaneIntersection()
+        {
+            // Lightmaps.unityのLighting Verification Cameraと同じ位置・曲線です。
+            var center = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                Scalar("0"), Scalar("2.3"), Scalar("-11.5")));
+            foreach (float log2ViewScale in new[] { 0.0f, 25.0f })
+            {
+                var curve = new RadialSettings(RadialMode.SmoothLinearLog, 1.0f, 2.0f, log2ViewScale);
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryCreateRadialBoundaryFrame(
+                        in curve, 0.0f, in center, Omni.Logical.Vector3.Zero,
+                        out OmniEditorSpatialBoundary.BoundaryFrame frame),
+                    Is.True);
+                OmniEditorSpatialBoundary.GetBoundaryFaceVertexDataForTesting(
+                    in frame, out Vector3[] mapped, out Vector4[] rawAndWeight);
+
+                // 50°見下ろすと、Z+面の上側2隅（y=+L）が視点より後ろになります。
+                Quaternion rotation = Quaternion.Euler(50.0f, 0.0f, 0.0f);
+                Vector3 forward = rotation * Vector3.forward;
+                Vector3 right = rotation * Vector3.right;
+                Vector3 up = rotation * Vector3.up;
+                const int zPositiveFace = 5;
+                int hits = 0;
+                int behindEyeTriangles = 0;
+                for (int triangle = 0; triangle < 2; triangle++)
+                {
+                    int[] local = triangle == 0 ? new[] { 0, 1, 2 } : new[] { 0, 2, 3 };
+                    var indices = new int[3];
+                    for (int k = 0; k < 3; k++)
+                    {
+                        indices[k] = (zPositiveFace * 4) + local[k];
+                    }
+
+                    bool hasBehindEyeVertex = false;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        Vector4 raw = rawAndWeight[indices[k]];
+                        hasBehindEyeVertex |= Vector3.Dot(
+                            new Vector3(raw.x, raw.y, raw.z) - frame.WarpCenter, forward) < 0.0f;
+                    }
+                    behindEyeTriangles += hasBehindEyeVertex ? 1 : 0;
+
+                    for (float sy = -0.6f; sy <= 0.6f; sy += 0.1f)
+                    {
+                        for (float sx = -0.8f; sx <= 0.8f; sx += 0.2f)
+                        {
+                            Vector3 direction = (forward + (right * sx) + (up * sy)).normalized;
+                            if (!TryIntersectTriangle(
+                                    frame.ObserverPosition, direction,
+                                    mapped[indices[0]], mapped[indices[1]], mapped[indices[2]],
+                                    out Vector3 barycentric))
+                            {
+                                continue;
+                            }
+
+                            Vector3 reconstructed = InterpolateRawRelative(
+                                rawAndWeight, indices, barycentric, frame.WarpCenter, useWeight: true);
+                            // 自己中心の写像は視線方向を保つので、正解は視線とz=+Lの平面の交点です。
+                            float t = (OmniEditorSpatialBoundary.FloatLimit - frame.WarpCenter.z) /
+                                direction.z;
+                            Vector3 expected = direction * t;
+                            float relativeError = (reconstructed - expected).magnitude / expected.magnitude;
+                            Assert.That(relativeError, Is.LessThan(1.0e-3f),
+                                "log2M=" + log2ViewScale + " triangle=" + triangle +
+                                " ray=(" + sx + "," + sy + ")");
+                            hits++;
+                        }
+                    }
+                }
+
+                Assert.That(hits, Is.GreaterThan(10), "Z+面を通る視線を検査できていません。");
+                Assert.That(behindEyeTriangles, Is.GreaterThan(0),
+                    "視点より後ろの頂点を含む三角形を検査できていません。");
+            }
+        }
+
+        /// <summary>
+        /// 旧規約（写像前後のwの比、視点より後ろの頂点では1）が、同じ三角形で元の面上の点を
+        /// 復元できないことを示す対照です。上のテストが欠陥を検出できる根拠になります。
+        /// </summary>
+        [Test]
+        public void BoundaryFaceInterpolationWeight_LegacyViewDepthRatioFailsBehindEye()
+        {
+            var center = new Omni.Logical.Position3(new Omni.Logical.Vector3(
+                Scalar("0"), Scalar("2.3"), Scalar("-11.5")));
+            var curve = new RadialSettings(RadialMode.SmoothLinearLog, 1.0f, 2.0f);
+            Assert.That(
+                OmniEditorSpatialBoundary.TryCreateRadialBoundaryFrame(
+                    in curve, 0.0f, in center, Omni.Logical.Vector3.Zero,
+                    out OmniEditorSpatialBoundary.BoundaryFrame frame),
+                Is.True);
+            OmniEditorSpatialBoundary.GetBoundaryFaceVertexDataForTesting(
+                in frame, out Vector3[] mapped, out Vector4[] rawAndWeight);
+
+            Quaternion rotation = Quaternion.Euler(50.0f, 0.0f, 0.0f);
+            Vector3 forward = rotation * Vector3.forward;
+            var legacy = (Vector4[])rawAndWeight.Clone();
+            for (int i = 0; i < legacy.Length; i++)
+            {
+                Vector3 raw = new Vector3(legacy[i].x, legacy[i].y, legacy[i].z);
+                float rawW = Vector3.Dot(raw - frame.ObserverPosition, forward);
+                float mappedW = Vector3.Dot(mapped[i] - frame.ObserverPosition, forward);
+                legacy[i].w = rawW > 1.0e-20f ? mappedW / rawW : 1.0f;
+            }
+
+            int[] indices = { 20, 21, 22 };
+            Vector3 direction = (forward + ((rotation * Vector3.up) * 0.6f)).normalized;
+            Assert.That(
+                TryIntersectTriangle(
+                    frame.ObserverPosition, direction,
+                    mapped[indices[0]], mapped[indices[1]], mapped[indices[2]],
+                    out Vector3 barycentric),
+                Is.True);
+            Vector3 reconstructed = InterpolateRawRelative(
+                legacy, indices, barycentric, frame.WarpCenter, useWeight: true);
+            float t = (OmniEditorSpatialBoundary.FloatLimit - frame.WarpCenter.z) / direction.z;
+            Vector3 expected = direction * t;
+            Assert.That((reconstructed - expected).magnitude / expected.magnitude,
+                Is.GreaterThan(0.05f));
+        }
+
+        private static RadialGlobalRenderSystem.SharedCameraPacket CreateBoundaryPacket(
+            bool enabled,
+            RadialMode mode,
+            float radialScale,
+            float linearRadius,
+            float log2ViewScale,
+            float eyeMode,
+            Vector3 eyeMantissa,
+            float eyeExponent,
+            in Omni.Logical.Position3 center)
+        {
+            var parameters = new RadialGlobalRenderSystem.WarpParameters
+            {
+                RadialScale = radialScale,
+                Mode = (float)mode,
+                LinearRadius = linearRadius,
+                Log2ViewScale = log2ViewScale,
+                EyeRelative = new Vector4(eyeMantissa.x, eyeMantissa.y, eyeMantissa.z, eyeMode),
+                EyeRelativeExponent = eyeExponent,
+            };
+            return new RadialGlobalRenderSystem.SharedCameraPacket(
+                enabled, true, true, true, in center, in parameters, Vector4.zero);
+        }
+
+        /// <summary>視線と三角形の交点の3D重心座標（GPUの透視補正補間と同じ重み）を返します。</summary>
+        private static bool TryIntersectTriangle(
+            Vector3 origin, Vector3 direction, Vector3 a, Vector3 b, Vector3 c,
+            out Vector3 barycentric)
+        {
+            barycentric = Vector3.zero;
+            Vector3 normal = Vector3.Cross(b - a, c - a);
+            float denominator = Vector3.Dot(direction, normal);
+            if (Mathf.Abs(denominator) < 1.0e-12f)
+            {
+                return false;
+            }
+
+            float t = Vector3.Dot(a - origin, normal) / denominator;
+            if (t <= 0.0f)
+            {
+                return false;
+            }
+
+            Vector3 point = origin + (direction * t);
+            Vector3 v0 = b - a;
+            Vector3 v1 = c - a;
+            Vector3 v2 = point - a;
+            double d00 = Vector3.Dot(v0, v0);
+            double d01 = Vector3.Dot(v0, v1);
+            double d11 = Vector3.Dot(v1, v1);
+            double d20 = Vector3.Dot(v2, v0);
+            double d21 = Vector3.Dot(v2, v1);
+            double det = (d00 * d11) - (d01 * d01);
+            float v = (float)(((d11 * d20) - (d01 * d21)) / det);
+            float w = (float)(((d00 * d21) - (d01 * d20)) / det);
+            float u = 1.0f - v - w;
+            if (u < -1.0e-5f || v < -1.0e-5f || w < -1.0e-5f)
+            {
+                return false;
+            }
+
+            barycentric = new Vector3(u, v, w);
+            return true;
+        }
+
+        /// <summary>RadialBoundaryFace.shaderのvarying補間とfragmentの同次除算を再現します。</summary>
+        private static Vector3 InterpolateRawRelative(
+            Vector4[] rawAndWeight, int[] indices, Vector3 barycentric, Vector3 warpCenter,
+            bool useWeight)
+        {
+            Vector3 numerator = Vector3.zero;
+            float denominator = 0.0f;
+            for (int k = 0; k < 3; k++)
+            {
+                Vector4 data = rawAndWeight[indices[k]];
+                float weight = useWeight ? data.w : 1.0f;
+                Vector3 rawRelative = new Vector3(data.x, data.y, data.z) - warpCenter;
+                numerator += rawRelative * (weight * barycentric[k]);
+                denominator += weight * barycentric[k];
+            }
+
+            return numerator / denominator;
+        }
+
+        private static void AssertVector(Vector3 actual, Vector3 expected, float tolerance, string message)
+        {
+            Assert.That((actual - expected).magnitude, Is.LessThan(tolerance),
+                message + " actual=" + actual.ToString("F6") + " expected=" + expected.ToString("F6"));
         }
 
         [Test]

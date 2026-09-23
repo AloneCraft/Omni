@@ -1,5 +1,5 @@
 // 安全域面の元位置を補間復元し、シーンと同じ対数距離をSV_Depthへ出力します。
-// POSITIONはCPUで写像済み、TEXCOORD0は元位置です。
+// POSITIONはCPUで写像済み、TEXCOORD0.xyzは元位置、TEXCOORD0.wは深度補間weightです。
 Shader "Hidden/Omni/RadialBoundaryFace"
 {
     Properties
@@ -47,7 +47,8 @@ Shader "Hidden/Omni/RadialBoundaryFace"
             {
                 // POSITIONはC#側で境界線と同じRadialSettings.TryMap結果へ更新済みです。
                 float4 positionOS : POSITION;
-                float3 rawPosition : TEXCOORD0;
+                // xyzは写像前の位置、wはC#のBoundaryFrameが求めた深度補間weightです。
+                float4 rawPositionAndWeight : TEXCOORD0;
             };
 
             struct Varyings
@@ -84,9 +85,11 @@ Shader "Hidden/Omni/RadialBoundaryFace"
 
                 // TransformWorldToHClip(=unity_MatrixVP)ではなく、同じ描画の確定投影を使います。
                 output.positionCS = ProjectBoundaryCameraRelative(mappedRelative, _BoundaryVP);
-                float3 rawRelative = input.rawPosition - _WarpCamPos.xyz;
-                float originalW = ProjectBoundaryCameraRelative(rawRelative, _BoundaryVP).w;
-                float weight = originalW > 1.0e-20f ? output.positionCS.w / originalW : 1.0f;
+                float3 rawRelative = input.rawPositionAndWeight.xyz - _WarpCamPos.xyz;
+                // weightはシーンのLit経路（OmniRadialDepthPosition）と同じ規約でC#が決めます。
+                // 自己中心は接線倍率F(d)/d、それ以外は1です。写像前後のwの比から求めると、
+                // 視点より後ろの頂点で符号が崩れるため使いません。
+                float weight = input.rawPositionAndWeight.w;
                 output.rawRelative = float4(rawRelative * weight, weight);
                 return output;
             }

@@ -88,6 +88,27 @@ namespace Omni.Editor.SceneViewRadial
         }
 
         /// <summary>
+        /// このScene View Cameraの描画でRenderSystemが使うRadial曲線を返します。
+        /// 探索中はScene Viewのnearと論理Nearから決まる倍率Mを持つアンカーの曲線です。
+        /// </summary>
+        /// <remarks>
+        /// 選択RadialCameraの曲線（<c>RadialSettings.FromDriver(selected)</c>）とはMが異なります。
+        /// 安全域の補助描画はシーンと同じ曲線を使わなければ、深度の単位が食い違います。
+        /// </remarks>
+        internal static bool TryResolveSceneCurve(Camera camera, out RadialSettings curve)
+        {
+            RadialWarpSource source = ResolveDriver(camera);
+            if (!source.HasDriver)
+            {
+                curve = RadialSettings.Default;
+                return false;
+            }
+
+            curve = RadialSettings.FromDriver(source.Driver);
+            return true;
+        }
+
+        /// <summary>
         /// レンダリング中のScene Viewカメラに対応するウィンドウを取得します。
         /// <para>
         /// <see cref="SceneView.currentDrawingSceneView"/>は<see cref="SceneView.duringSceneGui"/>
