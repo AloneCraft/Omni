@@ -160,6 +160,35 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("logicalPositionOS", source);
             StringAssert.DoesNotContain("RadialWarp(", source);
         }
+
+        /// <summary>
+        /// 安全域の面・辺はScene View表示専用で、ベイク（Lightmap／Reflection Probe／APV）と
+        /// 照明計算の入力へ入ってはいけません。Rendererを持つ物体を作らず、LightMode付きpass
+        /// （Meta・ShadowCaster・UniversalForwardなど）を持たないことで、Lightmapperや
+        /// Probe用Cameraの収集対象から外します。
+        /// </summary>
+        [Test]
+        public void BoundaryFace_IsNeverAnInputToBakingOrLighting()
+        {
+            {
+                //面のShaderはLightMode無しの単一passだけを持ちます。
+                const string path = "Assets/Omni/Editor/Sharders/RadialBoundaryFace.shader";
+                string shader = File.ReadAllText(Path.GetFullPath(path));
+                StringAssert.DoesNotContain("LightMode", shader);
+                StringAssert.DoesNotContain("\"Meta\"", shader);
+                StringAssert.DoesNotContain("ShadowCaster", shader);
+            }
+            {
+                //描画はRendererを持つGameObjectを作らず、Scene ViewのimmediateなDrawMeshNowだけで行います。
+                string source = OmniTestContractResolver.ReadProductSource(
+                    OmniTestContractResolver.SpatialBoundarySource,
+                    "class OmniEditorSpatialBoundary");
+                StringAssert.DoesNotContain("new GameObject", source);
+                StringAssert.DoesNotContain("AddComponent", source);
+                StringAssert.Contains("Graphics.DrawMeshNow(mesh, Matrix4x4.identity, i);", source);
+            }
+        }
+
         [Test]
         public void BoundaryFaceShader_UsesDepthTestedNonOccludingAlphaBlend()
         {
