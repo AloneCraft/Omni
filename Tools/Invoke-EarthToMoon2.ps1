@@ -2,7 +2,7 @@
 # Uses Temp/EarthToMoon2, separate from the EarthToMoon request file.
 param(
     [Parameter(Mandatory=$true)]
-    [ValidatePattern('^(build|status|validate|test|open|play|stop|atm-debug:[0-9]|seek:[0-9.]+|shot:[SW][0-9]{1,2}|fallback-active:[01]|warp:[01]|brg:[01]|grab:[A-Za-z0-9_-]{1,64}|grabscreen:[A-Za-z0-9_-]{1,64}|capture:[0-9.]+:[A-Za-z0-9_-]{1,64})$')]
+    [ValidatePattern('^(build|status|validate|test|open|play|stop|atm-debug:[0-9]|seek:[0-9.]+|shot:[SWC][0-9]{1,2}|fallback-active:[01]|warp:[01]|brg:[01]|brg-rebuild|lod-freeze:[01]|lod-budget:[0-9.]+|grab:[A-Za-z0-9_-]{1,64}|grabscreen:[A-Za-z0-9_-]{1,64}|capture:[0-9.]+:[A-Za-z0-9_-]{1,64})$')]
     [string]$Command,
     [int]$TimeoutSeconds=600
 )

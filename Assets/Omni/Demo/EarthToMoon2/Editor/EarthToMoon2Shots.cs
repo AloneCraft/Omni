@@ -9,10 +9,11 @@ namespace Omni.EarthToMoon2.Editor{
     /// <summary>
     /// 受入の固定ショット(計画書のS1〜S10)のカメラ姿勢です。島のショットは島座標(東・北の弧長、海抜)で定義し、
     /// 地球中心を原点とする親空間のLogical位置へdoubleのまま変換します。地上フレームの規約(+Zが上、-Xが東、+Yが北)に合わせます。
-    /// 現在はS1(島の空撮)、S3(湾の砂浜の足元)と、海面の確認用W1(礁湖の上空25mから西の礁を見る)を定義しています。
+    /// 現在はS1(島の空撮)、S3(湾の砂浜の足元)と、海面の確認用W1(礁湖の上空25mから西の礁を見る)、
+    /// 雲の確認用C1(島の南西15km・高度12kmから島を見下ろす)を定義しています。
     /// </summary>
     public static class EarthToMoon2Shots{
-        public static readonly string[] Ids={"S1","S3","W1"};
+        public static readonly string[] Ids={"S1","S3","W1","C1"};
 
         /// <summary>ショットの姿勢と、そのとき使う本編時刻(太陽の向き)を返します。</summary>
         public static void Resolve(string id,out L.Vector3 position,out Q rotation,out double time){
@@ -42,6 +43,11 @@ namespace Omni.EarthToMoon2.Editor{
             if(id=="W1"){
                 // 西の礁湖(水深数m)の上空25mから、礁の砕波と外洋を見ます。太陽(朝の東)を背にします。
                 Look(-2300,250,25,-3700,-150,0,out position,out rotation);
+                return;
+            }
+            if(id=="C1"){
+                // 積雲(高度2km)と巻雲(8km)の間から、積雲の層越しに島を見下ろします。
+                Look(-10500,-10500,12000,1000,0,0,out position,out rotation);
                 return;
             }
             throw new ArgumentException("未定義のショットです: "+id);

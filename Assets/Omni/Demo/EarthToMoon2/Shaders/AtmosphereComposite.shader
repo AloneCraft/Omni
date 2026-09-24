@@ -23,12 +23,30 @@ Shader "Hidden/Omni/EarthToMoon2/AtmosphereComposite"
             #include "Assets/Omni/Runtime/Sharders/RadialScreenSpace.hlsl"
 
             #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2AtmosphereCommon.hlsl"
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2Clouds.hlsl"
 
             // 診断表示(0=通常、1=視線方向、2=物理距離の対数、3=空の画素判定、4=地球中心から見た上方向との内積、5=SkyView LUTを使った画素)。Materialへは入れないglobal値です。
             float _AtmDebug;
             // カメラの深度アタッチメント(Radialの写像後深度)。EarthToMoon2Atmosphereがパスごとに渡します。
             TEXTURE2D_X_FLOAT(_AtmDepth);
             static const int ViewSteps = 32;
+
+            // 雲の1層を重ねます。背景の色colorは、カメラから雲までの散乱光Lと透過率Tを使って
+            // color*(1-α) + α*(L + T*雲の色) にします(背景側の散乱は元の色に含まれています)。
+            void E2ApplyCloudLayer(inout float3 color, float3 origin, float3 direction, float start, float t, float4 cloud)
+            {
+                if (cloud.a <= 0.001)
+                {
+                    return;
+                }
+                float3 light = 0;
+                float3 transmittance = 1;
+                if (t > start)
+                {
+                    E2IntegrateScattering(origin, direction, start, t, 12, light, transmittance);
+                }
+                color = color * (1.0 - cloud.a) + cloud.a * (light * _E2AtmSun.w + transmittance * cloud.rgb);
+            }
 
             half4 Frag(Varyings input) : SV_Target
             {
@@ -93,6 +111,45 @@ Shader "Hidden/Omni/EarthToMoon2/AtmosphereComposite"
                 if (sky && mu > 0.99998 && ground.x < 0)
                 {
                     color += sunT * _E2AtmSun.w * 4;
+                }
+                // 雲(P7)。形状のある画素より手前にある殻だけを、奥の層から順に重ねます。
+                if (_E2CloudAnchor.w > 0.5)
+                {
+                    float sceneDistance = 1e9;
+                    if (!sky) sceneDistance = distanceKm;
+                    if (ground.x > 0) sceneDistance = min(sceneDistance, ground.x);
+                    float start = max(top.x, 0);
+                    // 主光源の色はカメラ位置の透過率を含むので、それで割って大気の外の太陽の色へ戻します。
+                    float3 sunBase = _MainLightColor.rgb / max(sunT, 0.05);
+                    float tCumulus = E2ShellDistance(origin, direction, E2_CUMULUS_BASE_KM + E2_CUMULUS_THICKNESS_KM * 0.5);
+                    float tCirrus = E2ShellDistance(origin, direction, E2_CIRRUS_BASE_KM);
+                    float4 cumulus = 0;
+                    float4 cirrus = 0;
+                    if (tCumulus > 0 && tCumulus < sceneDistance)
+                    {
+                        float3 p = origin + direction * tCumulus;
+                        float detail = 1.0 - smoothstep(20.0, 80.0, tCumulus);
+                        float3 up = normalize(p);
+                        float3 ambient = sunBase * 0.22 * saturate(dot(sun, up) + 0.25);
+                        cumulus = E2ShadeCloud(p, direction, E2CumulusDensity(p, detail), E2_CUMULUS_THICKNESS_KM, sunBase, ambient);
+                    }
+                    if (tCirrus > 0 && tCirrus < sceneDistance)
+                    {
+                        float3 p = origin + direction * tCirrus;
+                        float3 up = normalize(p);
+                        float3 ambient = sunBase * 0.3 * saturate(dot(sun, up) + 0.25);
+                        cirrus = E2ShadeCloud(p, direction, E2CirrusDensity(p), 0.3, sunBase, ambient);
+                    }
+                    if (tCirrus > tCumulus)
+                    {
+                        E2ApplyCloudLayer(color, origin, direction, start, tCirrus, cirrus);
+                        E2ApplyCloudLayer(color, origin, direction, start, tCumulus, cumulus);
+                    }
+                    else
+                    {
+                        E2ApplyCloudLayer(color, origin, direction, start, tCumulus, cumulus);
+                        E2ApplyCloudLayer(color, origin, direction, start, tCirrus, cirrus);
+                    }
                 }
                 return half4(color, 1);
             }

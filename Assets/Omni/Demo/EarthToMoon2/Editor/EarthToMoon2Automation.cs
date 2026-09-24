@@ -94,6 +94,28 @@ namespace Omni.EarthToMoon2.Editor{
                 Omni.BatchRendering.RadialSceneBatchRendererService.SetMode(mode);
                 return "brg="+mode;
             }
+            if(text.StartsWith("lod-freeze:",StringComparison.Ordinal)){
+                // 診断専用: 地球表面LODのコンポーネントを無効(1)・有効(0)にします。無効にすると全パッチを破棄して代替表示へ戻ります。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("lod-freezeはPlay中の診断専用です。");}
+                var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2EarthSurface>();
+                var lod=earth.GetComponent<Omni.PlanetSurface.PlanetSurfaceLod>();
+                lod.enabled=text.Substring(11)!="1";
+                return "lodEnabled="+lod.enabled;
+            }
+            if(text.StartsWith("lod-budget:",StringComparison.Ordinal)){
+                // 診断専用: 地球表面LODの更新予算(ミリ秒)を変えます。極小にすると、パッチを破棄せずに新しい細分化を止められます。
+                // lod-freezeはコンポーネントを無効にするので、全パッチが破棄されて代替表示へ戻ります(状態の固定には使えません)。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("lod-budgetはPlay中の診断専用です。");}
+                var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2EarthSurface>();
+                earth.OverrideUpdateBudget(double.Parse(text.Substring(11),CultureInfo.InvariantCulture));
+                return "budgetMs="+earth.UpdateBudgetMilliseconds.ToString("R",CultureInfo.InvariantCulture);
+            }
+            if(text=="brg-rebuild"){
+                // 診断専用: Scene BRGの常駐データを作り直します。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("brg-rebuildはPlay中の診断専用です。");}
+                Omni.BatchRendering.RadialSceneBatchRendererService.RequestRebuild();
+                return "brg rebuild requested; generation="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendGeneration;
+            }
             if(text.StartsWith("grabscreen:",StringComparison.Ordinal)){
                 // 診断専用: Game Viewの実際の画面を保存します(次のフレームで書き出されます)。手動描画(grab)との比較用です。
                 if(!EditorApplication.isPlaying){throw new InvalidOperationException("grabscreenはPlay中の診断専用です。");}
@@ -223,7 +245,11 @@ namespace Omni.EarthToMoon2.Editor{
                 var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2EarthSurface>();
                 if(earth!=null){var lod=earth.Diagnostics;state+="\nEarthLod leaves="+lod.LeafCount+" level="+lod.DeepestLevel+"/"+lod.DesiredLevel+" renderers="+lod.RendererCount;var surfaceLod=earth.GetComponent<Omni.PlanetSurface.PlanetSurfaceLod>();if(surfaceLod!=null){state+=" stage="+surfaceLod.LastTerrainWorkStage+" budgetMs="+earth.UpdateBudgetMilliseconds.ToString("R",CultureInfo.InvariantCulture);}}
                 state+="\nFrame="+Time.frameCount+" realtime="+Time.realtimeSinceStartup.ToString("F1",CultureInfo.InvariantCulture);
-                state+="\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState;
+                state+="\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+
+                    " generation="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendGeneration+
+                    " rebuilds="+Omni.BatchRendering.RadialSceneBatchRendererService.RebuildAttemptCount+
+                    " lastReasons="+Omni.BatchRendering.RadialSceneBatchRendererService.LastRebuildReasons+
+                    " residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount;
                 state+="\nIsland camera="+EarthToMoon2IslandShading.LastCamera+" "+EarthToMoon2IslandShading.LastIslandCamera.ToString("F1");
                 state+="\nFallback "+FallbackState();
                 state+="\nAtmosphere enqueued="+EarthToMoon2Atmosphere.EnqueuedCount+" recorded="+EarthToMoon2Atmosphere.RecordedCount+" cameraKm="+EarthToMoon2Atmosphere.LastCameraKm.ToString("F3")+" toSun="+EarthToMoon2Atmosphere.LastToSun.ToString("F3");

@@ -16,6 +16,7 @@ namespace Omni.EarthToMoon2{
     /// P6: カメラ描画の前に、透過率LUT(起動時1回)とSkyView LUT(毎フレーム)をAtmosphereLut.shaderで生成し、
     /// 大気の値とLUTをglobalへ設定します(地表・海のシェーダーも同じLUTを読みます)。
     /// SkyView LUTは8フレームごとに非同期で読み戻し、空の環境光(SH L2)を作ります(EarthToMoon2PhaseLightingがambientProbeへ入れます)。
+    /// P7: 雲の二重殻(Shaders/Common/E2Clouds.hlsl)のために、雲画像・天体座標への回転・地上アンカーの方向もglobalへ設定します。
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
@@ -25,6 +26,14 @@ namespace Omni.EarthToMoon2{
         private static readonly int CameraId=Shader.PropertyToID("_E2AtmCamera");
         private static readonly int TransmittanceId=Shader.PropertyToID("_E2TransmittanceLut");
         private static readonly int SkyViewId=Shader.PropertyToID("_E2SkyViewLut");
+        private static readonly int CloudMapId=Shader.PropertyToID("_E2CloudMap");
+        private static readonly int CloudAnchorId=Shader.PropertyToID("_E2CloudAnchor");
+        private static readonly int BodyRow0Id=Shader.PropertyToID("_E2EarthBodyRow0");
+        private static readonly int BodyRow1Id=Shader.PropertyToID("_E2EarthBodyRow1");
+        private static readonly int BodyRow2Id=Shader.PropertyToID("_E2EarthBodyRow2");
+        [SerializeField]private Texture2D m_CloudMap;
+        /// <summary>falseで雲の殻を描かず、地表に貼った雲画像へ戻します(比較用)。</summary>
+        [SerializeField]private bool m_Clouds=true;
         [SerializeField]private Shader m_Shader;
         [SerializeField]private Shader m_LutShader;
         [SerializeField]private Camera m_Camera;
@@ -60,8 +69,8 @@ namespace Omni.EarthToMoon2{
         /// <summary>既定の調整値です。Builderが再生成のたびに設定し、Sceneに保存された古い値を残しません。</summary>
         public const float DefaultSunIntensity=24,DefaultMultipleScattering=0.3f;
         /// <summary>Builderから参照と既定の調整値を設定します。</summary>
-        public void Configure(Shader shader,Shader lutShader,Camera camera,L.Transform cameraPose,Light sun){
-            this.m_Shader=shader;this.m_LutShader=lutShader;this.m_Camera=camera;this.m_CameraPose=cameraPose;this.m_Sun=sun;
+        public void Configure(Shader shader,Shader lutShader,Texture2D cloudMap,Camera camera,L.Transform cameraPose,Light sun){
+            this.m_Shader=shader;this.m_LutShader=lutShader;this.m_CloudMap=cloudMap;this.m_Clouds=true;this.m_Camera=camera;this.m_CameraPose=cameraPose;this.m_Sun=sun;
             this.m_SunIntensity=DefaultSunIntensity;this.m_MultipleScattering=DefaultMultipleScattering;
         }
 
@@ -99,6 +108,15 @@ namespace Omni.EarthToMoon2{
             Shader.SetGlobalVector(CameraId,cameraKm);
             Shader.SetGlobalTexture(TransmittanceId,this.m_Transmittance);
             Shader.SetGlobalTexture(SkyViewId,this.m_SkyView);
+            // 雲: Logicalワールドから天体座標への回転(EarthRootの回転の逆)と、地上アンカーの方向(地上フレームの上)。
+            Matrix4x4 toBody=Matrix4x4.Rotate(Quaternion.Inverse(EarthToMoon2EarthSurface.BodyRotation()));
+            Shader.SetGlobalVector(BodyRow0Id,toBody.GetRow(0));
+            Shader.SetGlobalVector(BodyRow1Id,toBody.GetRow(1));
+            Shader.SetGlobalVector(BodyRow2Id,toBody.GetRow(2));
+            Vector3 anchor=EarthToMoon2RideModel.EarthRotation*Vector3.up;
+            float clouds=0;
+            if(this.m_Clouds&&this.m_CloudMap!=null){clouds=1;Shader.SetGlobalTexture(CloudMapId,this.m_CloudMap);}
+            Shader.SetGlobalVector(CloudAnchorId,new Vector4(anchor.x,anchor.y,anchor.z,clouds));
         }
 
         private void BeginCamera(ScriptableRenderContext context,Camera camera){

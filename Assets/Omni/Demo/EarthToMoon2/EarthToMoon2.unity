@@ -73046,6 +73046,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d04d66347ba697146a8cb8ed19dfa1e7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon2.Runtime::Omni.EarthToMoon2.EarthToMoon2Atmosphere
+  m_CloudMap: {fileID: 2800000, guid: d9e45beecd27d4635f09a5b30f37d059, type: 3}
+  m_Clouds: 1
   m_Shader: {fileID: 4800000, guid: 84acc54ea5263944885511bf36359730, type: 3}
   m_LutShader: {fileID: 4800000, guid: 08375da4b7651fb42b77c521ae30a83a, type: 3}
   m_Camera: {fileID: 1449257934}

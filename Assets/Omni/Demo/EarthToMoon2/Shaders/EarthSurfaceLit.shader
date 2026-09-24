@@ -127,6 +127,7 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
 
             #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2IslandSurface.hlsl"
             #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2AtmosphereCommon.hlsl"
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2Clouds.hlsl"
             #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2Ocean.hlsl"
 
             struct Attributes
@@ -231,6 +232,12 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 // 雲は反射率の高い拡散面として表面へ合成します(雲の立体殻は大気段階で重ねます)。
                 // 近くの地表に貼った雲は地面の模様に見えるため、画素までの距離15〜60kmで消します。
                 cloud *= smoothstep(15000.0, 60000.0, length(relative));
+                // 大気合成が雲の殻(P7)を描くカメラでは、地表に貼った雲は描きません(二重になるため)。
+                bool cloudShells = _E2CloudAnchor.w > 0.5 && _E2AtmCamera.w > 0.5;
+                if (cloudShells)
+                {
+                    cloud = 0;
+                }
                 half3 albedo = lerp(day, half3(0.92, 0.93, 0.95), cloud);
                 smoothness = lerp(smoothness, 0.05, cloud);
 
@@ -273,6 +280,12 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 surfaceData.alpha = 1;
 
                 outputColor = UniversalFragmentPBR(inputData, surfaceData);
+                // 雲の影。太陽方向の積雲の密度から求め、発光(夜の街明かり)以外の反射光を暗くします。
+                if (cloudShells)
+                {
+                    float shadow = E2CloudShadow(_E2AtmCamera.xyz + relative * 0.001);
+                    outputColor.rgb = (outputColor.rgb - emission) * shadow + emission;
+                }
                 outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
             }
             ENDHLSL
