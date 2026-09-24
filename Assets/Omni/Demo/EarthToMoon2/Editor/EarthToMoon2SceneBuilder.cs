@@ -116,7 +116,7 @@ namespace Omni.EarthToMoon2.Editor{
             if(earthRoot.GetComponent<EarthToMoon2IslandShading>()==null){earthRoot.gameObject.AddComponent<EarthToMoon2IslandShading>();}
             Light sun=ConfigureSun(scene);
             var atmosphere=cameraPose.GetComponent<EarthToMoon2Atmosphere>();if(atmosphere==null){atmosphere=cameraPose.gameObject.AddComponent<EarthToMoon2Atmosphere>();}
-            atmosphere.Configure(Load<Shader>(Folder+"/Shaders/AtmosphereComposite.shader"),camera,cameraPose,sun);
+            atmosphere.Configure(Load<Shader>(Folder+"/Shaders/AtmosphereComposite.shader"),Load<Shader>(Folder+"/Shaders/AtmosphereLut.shader"),camera,cameraPose,sun);
             EditorUtility.SetDirty(atmosphere);
             var director=ConfigureDirector(scene,cameraPose,camera,moonSurface,sun,new[]{earthCabin,moonCabin,ship},doors,grips);
             ConfigureHud(scene,director);

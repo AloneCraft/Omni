@@ -73047,6 +73047,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon2.Runtime::Omni.EarthToMoon2.EarthToMoon2Atmosphere
   m_Shader: {fileID: 4800000, guid: 84acc54ea5263944885511bf36359730, type: 3}
+  m_LutShader: {fileID: 4800000, guid: 08375da4b7651fb42b77c521ae30a83a, type: 3}
   m_Camera: {fileID: 1449257934}
   m_CameraPose: {fileID: 1449257935}
   m_Sun: {fileID: 987883098}
@@ -73054,6 +73055,7 @@ MonoBehaviour:
   m_AtmosphereHeightKm: 100
   m_MultipleScattering: 0.3
   m_AnalyticGroundDistanceKm: 20
+  m_GroundAlbedo: 0.06
 --- !u!1 &1452447811
 GameObject:
   m_ObjectHideFlags: 0

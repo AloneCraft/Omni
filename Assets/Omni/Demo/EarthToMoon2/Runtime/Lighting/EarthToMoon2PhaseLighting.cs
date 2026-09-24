@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
+using L=Omni.Logical;
 
 namespace Omni.EarthToMoon2{
     /// <summary>
@@ -8,6 +9,8 @@ namespace Omni.EarthToMoon2{
     /// 地球アンカー(面法線+Z)と月アンカー(面法線-Z)は向きが逆なので、一つの太陽で両方を良い角度に照らせません。
     /// 島では朝の高度35度、月面では高度12度(Apolloの着陸時と同程度)に置き、地球が画面外になる本編205〜235秒で切り替えます。
     /// これは意図的な非物理の演出です(Docs/Plans/EarthToMoon2Design.md)。
+    /// 地球側では、太陽光の色をカメラ位置での大気の透過率(EarthToMoon2AtmosphereModel)で決め、島の基準(海抜0、高度35度)の輝度で正規化します。
+    /// 環境光はEarthToMoon2Atmosphereが空(SkyView LUT)から作ったSHを使い、月面へ近づくにつれて月面の一定の環境光へ移します。
     /// Edit Modeでは実行せず、Scene保存値(Builderが0秒の状態を設定)を変更しません。
     /// </summary>
     public sealed class EarthToMoon2PhaseLighting:MonoBehaviour{
@@ -41,6 +44,22 @@ namespace Omni.EarthToMoon2{
             Quaternion moon=Quaternion.LookRotation(-MoonToSun(),Vector3.back);
             return Quaternion.Slerp(earth,moon,u);
         }
+        /// <summary>地球側の太陽光の基本色(大気の外、透過率を掛ける前)です。</summary>
+        public static readonly Color EarthSunColor=new Color(1,0.96f,0.9f);
+        public const float SunIntensity=1.6f;
+        /// <summary>
+        /// カメラ位置(地球中心からのメートル)での太陽光の色と強さ。透過率を島の基準(海抜0、太陽高度35度)の輝度で割り、
+        /// 島での明るさをP5までの調整値と同じに保ちます。大気の上では少し明るく白く、低い太陽や地平線の近くでは暗く赤くなります。
+        /// </summary>
+        public static void EarthSunLight(double x,double y,double z,Vector3 toSun,out Color color,out float intensity){
+            double radius=EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius)*0.001;
+            double[] t=EarthToMoon2AtmosphereModel.SunTransmittance(radius,x*0.001,y*0.001,z*0.001,toSun.x,toSun.y,toSun.z);
+            double reference=EarthToMoon2AtmosphereModel.Luminance(EarthToMoon2AtmosphereModel.Transmittance(radius,radius,Math.Sin(IslandSunElevation*Math.PI/180)));
+            var rgb=new Color((float)(EarthSunColor.r*t[0]/reference),(float)(EarthSunColor.g*t[1]/reference),(float)(EarthSunColor.b*t[2]/reference));
+            float peak=Mathf.Max(rgb.r,Mathf.Max(rgb.g,rgb.b));
+            if(peak<=1e-6f){color=Color.black;intensity=0;return;}
+            color=rgb/peak;color.a=1;intensity=SunIntensity*peak;
+        }
         /// <summary>月面上空2kmから200mまで、月面の環境光と硬い影へ連続遷移する重みです。</summary>
         public static float MoonSurfaceWeight(double distanceMeters){
             if(!double.IsFinite(distanceMeters)){return 0;}
@@ -55,11 +74,20 @@ namespace Omni.EarthToMoon2{
             double radius=EarthToMoon2Math.Length(EarthToMoon2Math.Subtract(this.m_Director.CameraPose.LocalPosition,EarthToMoon2Math.MoonCenter));
             float weight=MoonSurfaceWeight(Math.Abs(radius-EarthToMoon2Math.Read(EarthToMoon2Math.MoonRadius)));
             Color lunar=new Color(0.025f,0.025f,0.025f,1);
-            RenderSettings.ambientMode=AmbientMode.Flat;
-            RenderSettings.ambientLight=Color.Lerp(this.m_EarthAmbient,lunar,weight);
             Shader.SetGlobalFloat(SurfaceLunarLightingWeight,weight);
-            this.m_Sun.color=Color.Lerp(new Color(1,0.96f,0.9f),new Color(1,0.985f,0.96f),weight);
-            this.m_Sun.intensity=1.6f;
+            L.Vector3 camera=this.m_Director.CameraPose.LocalPosition;
+            EarthSunLight(EarthToMoon2Math.Read(camera.X),EarthToMoon2Math.Read(camera.Y),EarthToMoon2Math.Read(camera.Z),-this.m_Sun.transform.forward,out Color earthColor,out float earthIntensity);
+            this.m_Sun.color=Color.Lerp(earthColor,new Color(1,0.985f,0.96f),weight);
+            this.m_Sun.intensity=Mathf.Lerp(earthIntensity,SunIntensity,weight);
+            if(EarthToMoon2Atmosphere.HasSkyAmbient){
+                // 空から作った環境光。月面の一定の環境光へ重みで移します。
+                var moonAmbient=new SphericalHarmonicsL2();moonAmbient.AddAmbientLight(lunar);
+                RenderSettings.ambientMode=AmbientMode.Skybox;
+                RenderSettings.ambientProbe=EarthToMoon2Atmosphere.SkyAmbient*(1-weight)+moonAmbient*weight;
+            }else{
+                RenderSettings.ambientMode=AmbientMode.Flat;
+                RenderSettings.ambientLight=Color.Lerp(this.m_EarthAmbient,lunar,weight);
+            }
             if(weight>0.001f){this.m_Sun.shadows=LightShadows.Hard;}else{this.m_Sun.shadows=LightShadows.None;}
             this.m_Sun.shadowStrength=1;this.m_Sun.shadowBias=Mathf.Lerp(0.05f,0.02f,weight);
             this.m_Sun.shadowNormalBias=Mathf.Lerp(0.4f,0.2f,weight);this.m_Sun.shadowNearPlane=0.1f;

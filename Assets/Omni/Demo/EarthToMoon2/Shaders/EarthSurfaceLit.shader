@@ -126,6 +126,7 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
             CBUFFER_END
 
             #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2IslandSurface.hlsl"
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2AtmosphereCommon.hlsl"
             #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2Ocean.hlsl"
 
             struct Attributes
@@ -238,12 +239,17 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 half sunCosine = dot(normalWS, mainLight.direction);
                 half night = smoothstep(0.08h, -0.12h, sunCosine) * (1 - cloud * 0.8h);
                 half3 emission = SAMPLE_TEXTURE2D(_NightMap, sampler_NightMap, input.uv).rgb * _NightIntensity * night;
-                // 空の映り込み(暫定)。Skyboxは星空なので、水面のフレネル反射に空の近似色を足します。
+                // 空の映り込み。Skyboxは星空なので、水面のフレネル反射に空(SkyView LUT、大気合成と同じ単位)を足します。
+                // Main Camera以外(Scene Viewなど)はLUTの基準位置がないため、太陽高度からの近似色を使います。
                 {
                     float3 view = normalize(input.logicalViewDirectionWS);
                     float3 reflected = reflect(-view, normalWS);
                     float fresnel = 0.02 + 0.98 * pow(1.0 - saturate(dot(normalWS, view)), 5.0);
                     float3 sky = E2OceanSkyApprox(reflected, upWS, mainLight.direction, mainLight.color);
+                    if (_E2AtmCamera.w > 0.5)
+                    {
+                        sky = E2SampleSkyView(reflected) * _E2AtmSun.w;
+                    }
                     emission += sky * fresnel * water * (1.0 - foam) * (1.0 - cloud);
                 }
 

@@ -1,7 +1,9 @@
 // EarthToMoon2の大気合成(空・空気遠近・地球の縁の光)。不透明描画の後に全画面で1回描きます(EarthToMoon2Atmosphere)。
 // 深度バッファは写像(Radial)後の空間なので、OmniRadialScreenToPhysicalCameraRelativeで物理距離へ戻してから散乱を積分します。
 // 視線方向は写像の前後で同じです。遠方(20km超)で地球へ当たる画素は、深度の量子化を避けるため球との解析交点距離を使います。
-// 単位はkm。Rayleigh・Mie・オゾンの単一散乱に、等方的な多重散乱の近似を足します。Mieは晴れた海洋性大気(散乱2e-3/km、吸収0.22e-3/km)です。
+// 大気モデルと定数はCommon/E2AtmosphereCommon.hlsl。太陽方向の透過率は透過率LUTから引きます(P6)。
+// カメラが大気の中にあるとき、空の画素はSkyView LUTから描きます。大気の外(宇宙)では、地球の縁の細い光を解像するため
+// 空の画素もレイマーチします。地表など形状のある画素の空気遠近は、画素ごとに32段のレイマーチです。
 Shader "Hidden/Omni/EarthToMoon2/AtmosphereComposite"
 {
     SubShader
@@ -20,70 +22,13 @@ Shader "Hidden/Omni/EarthToMoon2/AtmosphereComposite"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialScreenSpace.hlsl"
 
-            // xyz: 地球中心から見たカメラ位置(km、Unityワールド軸)
-            float4 _AtmCameraPositionKm;
-            // xyz: 太陽への方向、w: 太陽の放射照度倍率
-            float4 _AtmSun;
-            // x: 地表半径(km)、y: 大気上端半径(km)、z: 多重散乱の近似係数、w: 遠方を解析交点へ置き換える距離(km)
-            float4 _AtmPlanet;
-            // 診断表示(0=通常、1=視線方向、2=物理距離の対数、3=空の画素判定、4=地球中心から見た上方向との内積)。Materialへは入れないglobal値です。
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2AtmosphereCommon.hlsl"
+
+            // 診断表示(0=通常、1=視線方向、2=物理距離の対数、3=空の画素判定、4=地球中心から見た上方向との内積、5=SkyView LUTを使った画素)。Materialへは入れないglobal値です。
             float _AtmDebug;
             // カメラの深度アタッチメント(Radialの写像後深度)。EarthToMoon2Atmosphereがパスごとに渡します。
             TEXTURE2D_X_FLOAT(_AtmDepth);
-
-            static const float3 RayleighScattering = float3(5.802e-3, 13.558e-3, 33.1e-3);
-            static const float MieScattering = 2.0e-3;
-            static const float MieAbsorption = 0.22e-3;
-            static const float3 OzoneAbsorption = float3(0.650e-3, 1.881e-3, 0.085e-3);
             static const int ViewSteps = 32;
-            static const int SunSteps = 6;
-
-            float2 RaySphere(float3 origin, float3 direction, float radius)
-            {
-                float b = dot(origin, direction);
-                float c = dot(origin, origin) - radius * radius;
-                float h = b * b - c;
-                if (h < 0) return float2(-1, -1);
-                h = sqrt(h);
-                return float2(-b - h, -b + h);
-            }
-
-            void Density(float height, out float rayleigh, out float mie, out float ozone)
-            {
-                rayleigh = exp(-max(height, 0) / 8.0);
-                mie = exp(-max(height, 0) / 1.2);
-                ozone = max(0, 1 - abs(height - 25.0) / 15.0);
-            }
-
-            float3 Extinction(float height)
-            {
-                float r, m, o;
-                Density(height, r, m, o);
-                return RayleighScattering * r + (MieScattering + MieAbsorption) * m + OzoneAbsorption * o;
-            }
-
-            // 点pから太陽方向の大気透過率。地球に遮られる場合は0です。
-            float3 SunTransmittance(float3 p, float3 sun)
-            {
-                float2 ground = RaySphere(p, sun, _AtmPlanet.x);
-                if (ground.x > 0) return 0;
-                float2 top = RaySphere(p, sun, _AtmPlanet.y);
-                float length = max(top.y, 0);
-                float dt = length / SunSteps;
-                float3 depth = 0;
-                for (int i = 0; i < SunSteps; i++)
-                {
-                    float3 q = p + sun * (dt * (i + 0.5));
-                    depth += Extinction(sqrt(dot(q, q)) - _AtmPlanet.x) * dt;
-                }
-                return exp(-depth);
-            }
-
-            float HenyeyGreenstein(float mu, float g)
-            {
-                float g2 = g * g;
-                return (1 - g2) / (4 * PI * pow(max(1 + g2 - 2 * g * mu, 1e-4), 1.5));
-            }
 
             half4 Frag(Varyings input) : SV_Target
             {
@@ -107,22 +52,31 @@ Shader "Hidden/Omni/EarthToMoon2/AtmosphereComposite"
                     distanceKm = length(OmniRadialScreenToPhysicalCameraRelative(mapped)) * 0.001;
                 }
 
-                float3 origin = _AtmCameraPositionKm.xyz;
-                float3 sun = normalize(_AtmSun.xyz);
+                float3 origin = _E2AtmCamera.xyz;
+                float3 sun = normalize(_E2AtmSun.xyz);
                 if (_AtmDebug > 0.5 && _AtmDebug < 1.5) return half4(direction * 0.5 + 0.5, 1);
                 if (_AtmDebug > 1.5 && _AtmDebug < 2.5) return half4(saturate(log10(max(distanceKm, 1e-4)) / 5 + 0.5).xxx, 1);
                 if (_AtmDebug > 2.5 && _AtmDebug < 3.5) return half4(sky ? 1 : 0, sky ? 0 : 1, 0, 1);
                 if (_AtmDebug > 3.5 && _AtmDebug < 4.5) return half4(dot(direction, normalize(origin)) * 0.5 + 0.5, 0, 0, 1);
                 float mu = dot(direction, sun);
-                float2 top = RaySphere(origin, direction, _AtmPlanet.y);
-                float2 ground = RaySphere(origin, direction, _AtmPlanet.x);
-                if (!sky && distanceKm > _AtmPlanet.w && ground.x > 0)
+                float2 top = E2RaySphere(origin, direction, _E2AtmPlanet.y);
+                float2 ground = E2RaySphere(origin, direction, _E2AtmPlanet.x);
+                if (!sky && distanceKm > _E2AtmPlanet.w && ground.x > 0)
                 {
                     distanceKm = ground.x;
                 }
+                bool inside = length(origin) < _E2AtmPlanet.y;
+                if (_AtmDebug > 4.5 && _AtmDebug < 5.5) return half4((float)(sky && inside), 0, 0, 1);
 
                 float3 color = scene;
-                if (top.y > 0)
+                float3 sunT = E2SunTransmittance(origin, sun);
+                if (sky && inside)
+                {
+                    // 大気の中から見た空はSkyView LUT(カメラ位置で毎フレーム生成)から引きます。
+                    // 背景(星空)は視線方向の大気上端までの透過率で減衰させます(透過率LUTは向きを問わず使えます)。
+                    color = scene * E2SunTransmittance(origin, direction) + E2SampleSkyView(direction) * _E2AtmSun.w;
+                }
+                else if (top.y > 0)
                 {
                     float start = max(top.x, 0);
                     float end = top.y;
@@ -130,37 +84,15 @@ Shader "Hidden/Omni/EarthToMoon2/AtmosphereComposite"
                     if (!sky) end = min(end, distanceKm);
                     if (end > start)
                     {
-                        float dt = (end - start) / ViewSteps;
-                        float phaseR = 3.0 / (16.0 * PI) * (1 + mu * mu);
-                        float phaseM = HenyeyGreenstein(mu, 0.8);
-                        float3 transmittance = 1;
-                        float3 light = 0;
-                        for (int i = 0; i < ViewSteps; i++)
-                        {
-                            float t = start + dt * (i + 0.5);
-                            float3 p = origin + direction * t;
-                            float height = sqrt(dot(p, p)) - _AtmPlanet.x;
-                            float r, m, o;
-                            Density(height, r, m, o);
-                            float3 extinction = RayleighScattering * r + (MieScattering + MieAbsorption) * m + OzoneAbsorption * o;
-                            float3 sunT = SunTransmittance(p, sun);
-                            float3 single = (RayleighScattering * r * phaseR + MieScattering * m * phaseM) * sunT;
-                            // 多重散乱の近似: 散乱した光の一部が等方的に再散乱するとみなします。
-                            float3 multiple = (RayleighScattering * r + MieScattering * m) * sunT * (_AtmPlanet.z / (4 * PI));
-                            float3 stepT = exp(-extinction * dt);
-                            light += transmittance * (single + multiple) * (1 - stepT) / max(extinction, 1e-6);
-                            transmittance *= stepT;
-                        }
-                        color = scene * transmittance + light * _AtmSun.w;
-                        if (sky && mu > 0.99998)
-                        {
-                            color += transmittance * _AtmSun.w * 4;
-                        }
+                        float3 light, transmittance;
+                        E2IntegrateScattering(origin, direction, start, end, ViewSteps, light, transmittance);
+                        color = scene * transmittance + light * _E2AtmSun.w;
                     }
                 }
-                else if (sky && mu > 0.99998)
+                // 太陽円盤(視半径約0.27度)。地球に隠れていなければ、カメラから太陽への透過率を掛けて描きます。
+                if (sky && mu > 0.99998 && ground.x < 0)
                 {
-                    color += _AtmSun.w * 4;
+                    color += sunT * _E2AtmSun.w * 4;
                 }
                 return half4(color, 1);
             }

@@ -7,7 +7,7 @@
 //     Cox-Munk(平均二乗傾き0.003+0.00512U=0.039)との差として一定値を足します。遠方や島座標が無効な画素は全分散になります。
 // 礁湖: 礁に守られるので波の振幅を下げます。
 // 泡: 汀線の寄せ波、礁の砕波、白波(Gerstnerのヤコビアン)。
-// 空の映り込み: 大気のLUT(P6)までの暫定として、太陽高度に応じた空の近似色をフレネル反射で足します。
+// 空の映り込み: EarthSurfaceLitが大気のSkyView LUTをフレネル反射で足します(LUTの基準がないカメラだけE2OceanSkyApproxの近似色)。
 #ifndef E2_OCEAN_INCLUDED
 #define E2_OCEAN_INCLUDED
 
@@ -106,7 +106,7 @@ E2OceanSurface E2EvaluateOcean(float3 island, float footprint, bool valid, float
     return o;
 }
 
-// 空の近似放射輝度(主光源の色と強さに比例)。大気のSkyView LUT(P6)に置き換えるまでの暫定です。
+// 空の近似放射輝度(主光源の色と強さに比例)。SkyView LUTの基準位置がないカメラ(Scene Viewなど)だけで使います。
 float3 E2OceanSkyApprox(float3 direction, float3 up, float3 sunDirection, float3 sunColor)
 {
     float elevation = saturate(dot(direction, up));

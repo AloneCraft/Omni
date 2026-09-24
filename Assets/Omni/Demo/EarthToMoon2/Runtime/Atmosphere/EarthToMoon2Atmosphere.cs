@@ -1,4 +1,7 @@
+using System;
+using Unity.Collections;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
@@ -10,65 +13,207 @@ namespace Omni.EarthToMoon2{
     /// 空の色、地表の空気遠近、高度で暗くなる空、地球の縁の光を作ります。
     /// 共有のURP Renderer資産を変更しないよう、カメラ描画の開始時にこのカメラのRendererへだけパスを追加します。
     /// Unityのフォグは使いません(写像後のclip zで計算されるため)。
+    /// P6: カメラ描画の前に、透過率LUT(起動時1回)とSkyView LUT(毎フレーム)をAtmosphereLut.shaderで生成し、
+    /// 大気の値とLUTをglobalへ設定します(地表・海のシェーダーも同じLUTを読みます)。
+    /// SkyView LUTは8フレームごとに非同期で読み戻し、空の環境光(SH L2)を作ります(EarthToMoon2PhaseLightingがambientProbeへ入れます)。
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
     public sealed class EarthToMoon2Atmosphere:MonoBehaviour{
-        private static readonly int CameraPositionKm=Shader.PropertyToID("_AtmCameraPositionKm");
-        private static readonly int Sun=Shader.PropertyToID("_AtmSun");
-        private static readonly int Planet=Shader.PropertyToID("_AtmPlanet");
+        private static readonly int SunId=Shader.PropertyToID("_E2AtmSun");
+        private static readonly int PlanetId=Shader.PropertyToID("_E2AtmPlanet");
+        private static readonly int CameraId=Shader.PropertyToID("_E2AtmCamera");
+        private static readonly int TransmittanceId=Shader.PropertyToID("_E2TransmittanceLut");
+        private static readonly int SkyViewId=Shader.PropertyToID("_E2SkyViewLut");
         [SerializeField]private Shader m_Shader;
+        [SerializeField]private Shader m_LutShader;
         [SerializeField]private Camera m_Camera;
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Light m_Sun;
         /// <summary>太陽の放射照度倍率。空と地表の明るさの釣り合いを決めます。</summary>
         [SerializeField]private float m_SunIntensity=DefaultSunIntensity;
         /// <summary>大気上端の地表からの高さ(km)。</summary>
-        [SerializeField]private float m_AtmosphereHeightKm=100;
+        [SerializeField]private float m_AtmosphereHeightKm=(float)EarthToMoon2AtmosphereModel.AtmosphereHeightKm;
         /// <summary>多重散乱の近似係数。0で単一散乱だけになります。</summary>
         [SerializeField]private float m_MultipleScattering=DefaultMultipleScattering;
         /// <summary>この距離(km)を超えて地球へ当たる画素は、球との解析交点距離を使います。</summary>
         [SerializeField]private float m_AnalyticGroundDistanceKm=20;
-        private Material m_Material;
+        /// <summary>環境光で地面(下半球)として足す反射率。島の周りは海なので海の拡散反射率に近い値です。</summary>
+        [SerializeField]private float m_GroundAlbedo=0.06f;
+        private Material m_Material,m_LutMaterial;
         private AtmospherePass m_Pass;
+        private RenderTexture m_Transmittance,m_SkyView;
+        private bool m_TransmittanceReady;
+        private CommandBuffer m_Commands;
+        private int m_FramesUntilReadback;
+        private bool m_ReadbackPending;
         /// <summary>診断用: パスを追加した回数、最後に渡したカメラ位置(km)と太陽方向、パスが描いた回数です。</summary>
         public static int EnqueuedCount{get;private set;}
         public static Vector4 LastCameraKm{get;private set;}
         public static Vector3 LastToSun{get;private set;}
         public static int RecordedCount{get;private set;}
+        /// <summary>SkyView LUTから作った空の環境光(Unityのambient probeの規約)。読み戻しが一度も完了していなければfalseです。</summary>
+        public static bool HasSkyAmbient{get;private set;}
+        public static SphericalHarmonicsL2 SkyAmbient{get;private set;}
+        public static int SkyAmbientUpdates{get;private set;}
 
         /// <summary>既定の調整値です。Builderが再生成のたびに設定し、Sceneに保存された古い値を残しません。</summary>
         public const float DefaultSunIntensity=24,DefaultMultipleScattering=0.3f;
         /// <summary>Builderから参照と既定の調整値を設定します。</summary>
-        public void Configure(Shader shader,Camera camera,L.Transform cameraPose,Light sun){
-            this.m_Shader=shader;this.m_Camera=camera;this.m_CameraPose=cameraPose;this.m_Sun=sun;
+        public void Configure(Shader shader,Shader lutShader,Camera camera,L.Transform cameraPose,Light sun){
+            this.m_Shader=shader;this.m_LutShader=lutShader;this.m_Camera=camera;this.m_CameraPose=cameraPose;this.m_Sun=sun;
             this.m_SunIntensity=DefaultSunIntensity;this.m_MultipleScattering=DefaultMultipleScattering;
         }
 
         private void OnEnable(){
-            if(this.m_Shader==null){return;}
+            if(this.m_Shader==null||this.m_LutShader==null){return;}
             this.m_Material=CoreUtils.CreateEngineMaterial(this.m_Shader);
+            this.m_LutMaterial=CoreUtils.CreateEngineMaterial(this.m_LutShader);
             this.m_Pass=new AtmospherePass(this.m_Material);
+            this.m_Transmittance=CreateLut("EarthToMoon2Transmittance",EarthToMoon2AtmosphereModel.TransmittanceWidth,EarthToMoon2AtmosphereModel.TransmittanceHeight,GraphicsFormat.R32G32B32A32_SFloat);
+            this.m_SkyView=CreateLut("EarthToMoon2SkyView",EarthToMoon2AtmosphereModel.SkyViewWidth,EarthToMoon2AtmosphereModel.SkyViewHeight,GraphicsFormat.R16G16B16A16_SFloat);
+            this.m_TransmittanceReady=false;
+            this.m_Commands=new CommandBuffer{name="EarthToMoon2 Atmosphere LUT"};
             RenderPipelineManager.beginCameraRendering+=this.BeginCamera;
         }
         private void OnDisable(){
             RenderPipelineManager.beginCameraRendering-=this.BeginCamera;
             CoreUtils.Destroy(this.m_Material);this.m_Material=null;this.m_Pass=null;
+            CoreUtils.Destroy(this.m_LutMaterial);this.m_LutMaterial=null;
+            if(this.m_Transmittance!=null){this.m_Transmittance.Release();CoreUtils.Destroy(this.m_Transmittance);this.m_Transmittance=null;}
+            if(this.m_SkyView!=null){this.m_SkyView.Release();CoreUtils.Destroy(this.m_SkyView);this.m_SkyView=null;}
+            this.m_Commands?.Release();this.m_Commands=null;
+            Shader.SetGlobalVector(CameraId,Vector4.zero);
+        }
+        private static RenderTexture CreateLut(string name,int width,int height,GraphicsFormat format){
+            var texture=new RenderTexture(width,height,0,format){name=name,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear,hideFlags=HideFlags.DontSave};
+            texture.Create();
+            return texture;
+        }
+
+        /// <summary>大気のglobal値(太陽・天体・カメラ)。LUT生成、合成、地表が同じ値を読みます。</summary>
+        private void SetGlobals(Vector4 cameraKm,Vector3 toSun){
+            double radius=EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius)*0.001;
+            Shader.SetGlobalVector(SunId,new Vector4(toSun.x,toSun.y,toSun.z,this.m_SunIntensity));
+            Shader.SetGlobalVector(PlanetId,new Vector4((float)radius,(float)radius+this.m_AtmosphereHeightKm,this.m_MultipleScattering,this.m_AnalyticGroundDistanceKm));
+            Shader.SetGlobalVector(CameraId,cameraKm);
+            Shader.SetGlobalTexture(TransmittanceId,this.m_Transmittance);
+            Shader.SetGlobalTexture(SkyViewId,this.m_SkyView);
         }
 
         private void BeginCamera(ScriptableRenderContext context,Camera camera){
-            if(camera!=this.m_Camera||this.m_Material==null||this.m_CameraPose==null){return;}
+            if(this.m_Material==null||this.m_CameraPose==null){return;}
+            if(camera!=this.m_Camera){
+                // 他のカメラ(Scene Viewなど)にはMain Cameraの位置を使わせません。LUTとsky反射は無効になります。
+                Shader.SetGlobalVector(CameraId,Vector4.zero);
+                return;
+            }
             var data=camera.GetUniversalAdditionalCameraData();
             if(data==null||data.scriptableRenderer==null){return;}
-            double radius=EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius);
             L.Vector3 p=this.m_CameraPose.LocalPosition;
-            var km=new Vector4((float)(EarthToMoon2Math.Read(p.X)*0.001),(float)(EarthToMoon2Math.Read(p.Y)*0.001),(float)(EarthToMoon2Math.Read(p.Z)*0.001),0);
+            var km=new Vector4((float)(EarthToMoon2Math.Read(p.X)*0.001),(float)(EarthToMoon2Math.Read(p.Y)*0.001),(float)(EarthToMoon2Math.Read(p.Z)*0.001),1);
             Vector3 toSun=Vector3.up;if(this.m_Sun!=null){toSun=-this.m_Sun.transform.forward;}
-            this.m_Material.SetVector(CameraPositionKm,km);
-            this.m_Material.SetVector(Sun,new Vector4(toSun.x,toSun.y,toSun.z,this.m_SunIntensity));
-            this.m_Material.SetVector(Planet,new Vector4((float)(radius*0.001),(float)(radius*0.001)+this.m_AtmosphereHeightKm,this.m_MultipleScattering,this.m_AnalyticGroundDistanceKm));
+            this.SetGlobals(km,toSun);
+            this.m_Commands.Clear();
+            if(!this.m_TransmittanceReady){
+                this.m_Commands.SetRenderTarget(this.m_Transmittance);
+                this.m_Commands.DrawProcedural(Matrix4x4.identity,this.m_LutMaterial,0,MeshTopology.Triangles,3);
+                this.m_TransmittanceReady=true;
+            }
+            this.m_Commands.SetRenderTarget(this.m_SkyView);
+            this.m_Commands.DrawProcedural(Matrix4x4.identity,this.m_LutMaterial,1,MeshTopology.Triangles,3);
+            context.ExecuteCommandBuffer(this.m_Commands);
+            this.m_Commands.Clear();
             data.scriptableRenderer.EnqueuePass(this.m_Pass);
             EnqueuedCount++;LastCameraKm=km;LastToSun=toSun;
+            this.RequestAmbient(km,toSun);
+        }
+
+        /// <summary>SkyView LUTを8フレームごとに非同期で読み戻し、空の環境光を更新します(読み戻し中は重ねて要求しません)。</summary>
+        private void RequestAmbient(Vector4 cameraKm,Vector3 toSun){
+            if(!Application.isPlaying||this.m_ReadbackPending||!SystemInfo.supportsAsyncGPUReadback){return;}
+            if(--this.m_FramesUntilReadback>0){return;}
+            this.m_FramesUntilReadback=8;this.m_ReadbackPending=true;
+            float radius=(float)(EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius)*0.001);
+            float intensity=this.m_SunIntensity,albedo=this.m_GroundAlbedo;
+            Color sunColor=Color.white;float sunIntensity=1;
+            if(this.m_Sun!=null){sunColor=this.m_Sun.color;sunIntensity=this.m_Sun.intensity;}
+            AsyncGPUReadback.Request(this.m_SkyView,0,TextureFormat.RGBAFloat,request=>{
+                this.m_ReadbackPending=false;
+                if(request.hasError){return;}
+                NativeArray<Vector4> texels=request.GetData<Vector4>();
+                Vector3 camera=new Vector3(cameraKm.x,cameraKm.y,cameraKm.z);
+                Vector3 up=camera.normalized;
+                // 地面の見かけの明るさ: 海面の拡散反射率 × 太陽光(地表シェーダーと同じLambertの規約) × 太陽の高度。
+                float cosSun=Mathf.Max(0,Vector3.Dot(up,toSun));
+                Color ground=sunColor*sunIntensity*albedo*cosSun;
+                SkyAmbient=ProjectSkyView(texels,EarthToMoon2AtmosphereModel.SkyViewWidth,EarthToMoon2AtmosphereModel.SkyViewHeight,camera.magnitude,radius,up,toSun,intensity,ground);
+                HasSkyAmbient=true;SkyAmbientUpdates++;
+            });
+        }
+
+        /// <summary>
+        /// SkyView LUT(放射輝度、太陽倍率前)を球面調和L2へ投影します。各画素の方向と立体角をLUTの写像から求め、
+        /// 空は太陽を含む面で左右対称なので右側の画素を左右両方に加えます。地面に当たる方向には、大気の散乱光に地面の明るさを足します。
+        /// Unityのambient probeの規約(一様な放射輝度Lの空でEvaluateがLを返す)に合わせます。各方向をL・立体角/πの平行光として加え、
+        /// AddDirectionalLightの強さの定数倍(観測: 一様な空で約1.88倍)は、一様な白い空を同じ手順で投影した値で割って取り除きます。
+        /// </summary>
+        public static SphericalHarmonicsL2 ProjectSkyView(NativeArray<Vector4> texels,int width,int height,float cameraRadiusKm,float groundRadiusKm,Vector3 up,Vector3 toSun,float intensity,Color ground){
+            SphericalHarmonicsL2 sh=ProjectSkyViewRaw(texels,width,height,cameraRadiusKm,groundRadiusKm,up,toSun,intensity,ground,false);
+            return sh*(1f/Calibration(width,height));
+        }
+        private static float s_Calibration;
+        private static int s_CalibrationWidth,s_CalibrationHeight;
+        private static float Calibration(int width,int height){
+            if(s_Calibration>0&&s_CalibrationWidth==width&&s_CalibrationHeight==height){return s_Calibration;}
+            SphericalHarmonicsL2 white=ProjectSkyViewRaw(default,width,height,6371.01f,6371,Vector3.up,Vector3.forward,1,Color.clear,true);
+            var result=new Color[1];
+            white.Evaluate(new[]{Vector3.up},result);
+            s_Calibration=result[0].r;s_CalibrationWidth=width;s_CalibrationHeight=height;
+            return s_Calibration;
+        }
+        private static SphericalHarmonicsL2 ProjectSkyViewRaw(NativeArray<Vector4> texels,int width,int height,float cameraRadiusKm,float groundRadiusKm,Vector3 up,Vector3 toSun,float intensity,Color ground,bool uniformWhite){
+            var sh=new SphericalHarmonicsL2();
+            Vector3 horizontal=toSun-up*Vector3.Dot(toSun,up);
+            if(horizontal.sqrMagnitude<1e-8f){
+                Vector3 axis=Vector3.right;
+                if(Mathf.Abs(up.y)<0.9f){axis=Vector3.up;}
+                horizontal=Vector3.Cross(up,axis);
+            }
+            Vector3 forward=horizontal.normalized,right=Vector3.Cross(up,forward);
+            float r=Mathf.Max(cameraRadiusKm,groundRadiusKm+0.001f);
+            float horizonElevation=HorizonElevation(r,groundRadiusKm);
+            for(int y=0;y<height;y++){
+                float v0=Elevation((float)y/height,horizonElevation),v1=Elevation((float)(y+1)/height,horizonElevation);
+                float band=Mathf.Abs(Mathf.Sin(v1)-Mathf.Sin(v0));
+                float elevation=Elevation((y+0.5f)/height,horizonElevation);
+                bool below=elevation<horizonElevation;
+                for(int x=0;x<width;x++){
+                    // 方位は0〜πを幅で割った帯。立体角=Δ(sin仰角)×Δ方位。
+                    float azimuth=(x+0.5f)/width*Mathf.PI;
+                    float solidAngle=band*Mathf.PI/width;
+                    Color radiance=Color.white;
+                    if(!uniformWhite){
+                        Vector4 texel=texels[y*width+x];
+                        radiance=new Color(texel.x,texel.y,texel.z)*intensity;
+                        if(below){radiance+=ground;}
+                    }
+                    float c=Mathf.Cos(elevation);
+                    Vector3 side=forward*Mathf.Cos(azimuth);
+                    Vector3 vertical=up*Mathf.Sin(elevation),lateral=right*(Mathf.Sin(azimuth)*c);
+                    sh.AddDirectionalLight((vertical+side*c+lateral).normalized,radiance,solidAngle/Mathf.PI);
+                    sh.AddDirectionalLight((vertical+side*c-lateral).normalized,radiance,solidAngle/Mathf.PI);
+                }
+            }
+            return sh;
+        }
+        /// <summary>地球中心からr(km)の視点で見た、幾何学的な地平線の仰角(ラジアン、地上ではわずかに負)。</summary>
+        public static float HorizonElevation(float r,float groundRadiusKm)=>-Mathf.Acos(Mathf.Clamp(groundRadiusKm/r,-1,1));
+        /// <summary>SkyView LUTの縦座標(0〜1)から仰角(ラジアン)。E2SkyViewDirectionと同じ写像です。</summary>
+        public static float Elevation(float v,float horizonElevation){
+            if(v>=0.5f){float coord=(v-0.5f)*2;return horizonElevation+coord*coord*(0.5f*Mathf.PI-horizonElevation);}
+            float lower=(0.5f-v)*2;
+            return horizonElevation-lower*lower*(horizonElevation+0.5f*Mathf.PI);
         }
 
         /// <summary>カメラ色をコピーし、深度を読みながら大気を合成して書き戻すRender Graphパスです。</summary>
