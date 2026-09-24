@@ -1,0 +1,39 @@
+{
+  "layers": [
+    {
+      "name": "Regolith",
+      "source": "moon_01",
+      "tileMeters": 3.0,
+      "aspect": 1.0,
+      "ratioStd": 0.0411
+    },
+    {
+      "name": "Fine",
+      "source": "moon_flat_macro_01",
+      "tileMeters": 0.6,
+      "aspect": 1.0,
+      "ratioStd": 0.0492
+    },
+    {
+      "name": "Dusted",
+      "source": "moon_dusted_02",
+      "tileMeters": 2.0,
+      "aspect": 1.0,
+      "ratioStd": 0.0411
+    },
+    {
+      "name": "Footprints",
+      "source": "moon_footprints_01",
+      "tileMeters": 2.0,
+      "aspect": 1.4048,
+      "ratioStd": 0.0743
+    },
+    {
+      "name": "Track",
+      "source": "moon_track_01",
+      "tileMeters": 2.0,
+      "aspect": 1.5093,
+      "ratioStd": 0.0495
+    }
+  ]
+}

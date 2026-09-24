@@ -70968,7 +70968,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon2.Runtime::Omni.EarthToMoon2.EarthToMoon2MoonSurface
   m_Definition: {fileID: 11400000, guid: 79f09722c846f56428634b9c39219e24, type: 2}
-  m_Material: {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
+  m_Material: {fileID: 2100000, guid: ba58f20694805fc4a82d93931cc288fa, type: 2}
   m_Viewer: {fileID: 1449257935}
   m_RegionalHeight: {fileID: 4900000, guid: e2b77644b1f17644aac3e2299d5e72b9, type: 3}
   m_DetailShader: {fileID: 7200000, guid: 973a2eab3a1995a4f905ae8d8131d73a, type: 3}

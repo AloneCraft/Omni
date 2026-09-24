@@ -73,6 +73,15 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 - Quixel（Fab）の素材は `Assets/Development/LocalOnly/Fab/` のローカル上書き層にだけ置く。製品パスからは参照しない。`Assets/Omni` は配布パッケージの対象だからである。
 - 出典とライセンスは `ExternalData/EarthToMoon2/sources.json`(元データ: URL、ライセンス、帰属、sha256)と `derived.manifest.json`(生成物: 加工条件、sha256)で管理する。元データは `Tools/Get-EarthToMoon2Original.py` で `ExternalData/EarthToMoon2/Originals/`(Git管理外)へ取得・検証し、地球テクスチャは `Tools/PrepareEarthToMoon2Earth.py`、島の近景レイヤーは `Tools/PrepareEarthToMoon2Island.py` で生成する。島の高さ格子と焼き込みテクスチャは build が生成し、`Data/island.json` に記録する。
 
+## 月面の足元
+
+- 月面は `Shaders/LunarSurfaceLit.shader`(`Materials/LunarSurface.mat`)で描く。Earth to Moon の `ProceduralSurface.shader` の複製で、パス構造・Radial 契約・PlanetSurface の詳細は原本と同じ。原本と共有の `MoonProcedural.mat` は変更しない(材質はビルダーが値とキーワードを写して作る)。
+- 近景(`Shaders/Common/E2LunarSurface.hlsl`、600 m 以内): 月面座標(到着施設を原点とする東・北)は島と同じく、カメラの月面座標(double から)と画素の Logical カメラ相対位置の和。詳細層(`Tools/PrepareEarthToMoon2Moon.py`、Poly Haven CC0)は、基本のレゴリス(3 m、hex tiling)、細かい粒(0.6 m、30 m 以内)、塵に覆われた面(2 m、数十 m の斑)、足跡(2 m)、轍(2 m)。素材の色のばらつきは小さい(0.3〜1.6%)ので、色は持たずに平均 1 の輝度比を遠景の月面画像に掛ける。
+- 微小な自己影: 高さを太陽方向へ 2.5 cm ずつ 4 回たどり、太陽の高度角より高い所があれば影にする(太陽高度 12 度で 2 cm の凹凸が約 10 cm の影)。基準点とたどる先は同じ読み方(hex なし)の高さにそろえる(そろえないと黒い斑になった)。
+- 踏み荒らし: 到着施設の周り 128 m に足跡(形を主に、色は半分)と轍を混ぜ、0.92 倍に暗くする。
+- 光: 主光源の拡散項を Lambert から Lunar-Lambert(McEwen 1991)と Hapke の衝効果に置き換える(UniversalFragmentPBR の結果との差を足す)。間接光は原本の一律 0.12 倍を使わず、`EarthToMoon2PhaseLighting` の月面の環境光(照り返し相当の 0.025)をそのまま使う。影の中は直射の約 7.5% になる。
+- 岩(E2)とクレーターのサイズ頻度分布(E3)は未実装で、岩は PlanetSurface の既存の 20 面体のまま。
+
 ## 月面の足元の目標(S8)
 
 ユーザー提供の参照写真を基準とする。目の高さ約1.6m、見下ろし15〜25度で次が見分けられること。
@@ -89,7 +98,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 
 - Editor の操作は `Tools/Invoke-EarthToMoon2.ps1` から `Temp/EarthToMoon2/request.txt` 経由で行う。コマンドは `build`（役割 ID ごとの差分生成、冪等）、`validate`（配線と材質の検査）、`test`（`Omni.EarthToMoon2.Tests` と関連する契約テスト）、`capture:<秒>:<名前>`（Main Camera を 1920x1080 で `Logs/EarthToMoon2/Captures/` へ保存）、`play`、`stop`、`seek:<秒>`。
 - Edit Mode の撮影には、Play 開始時に初期化される要素（月面・地球の表面 LOD など）が写らない。受入画像は Play 中に撮る。
-- 受入の固定ショットは Play 中に `shot:<Sxx>`(`EarthToMoon2Shots`、現在は S1 島の空撮、S3 湾の砂浜の足元、海の確認用の W1 礁湖の上空 25 m から西の礁)で撮り、`Logs/EarthToMoon2/Acceptance/<Sxx>.png` へ保存する。自由カメラを指定姿勢に置き、地球表面 LOD が落ち着く(作業段階が idle、または葉の数が 5 秒変わらない)まで待つ。待機中だけ LOD の更新予算を 40 ms に上げる(収束後の形状は予算に依存しない)。応答の `surfaceReady` と `level` で収束の有無を確認する。
+- 受入の固定ショットは Play 中に `shot:<Sxx>`(`EarthToMoon2Shots`、現在は S1 島の空撮、S3 湾の砂浜の足元、S8 月面の足元、海の確認用 W1、雲の確認用 C1)で撮り、`Logs/EarthToMoon2/Acceptance/<Sxx>.png` へ保存する。自由カメラを指定姿勢に置き、地球表面 LOD が落ち着く(作業段階が idle、または葉の数が 5 秒変わらない)まで待つ。待機中だけ LOD の更新予算を 40 ms に上げる(収束後の形状は予算に依存しない)。応答の `surfaceReady` と `level` で収束の有無を確認する。
 - Play 中の診断専用コマンド: `fallback-active:<0|1>`(LOD 準備前の代替表示を非アクティブにする)、`warp:<0|1>`(Radial の写像の切り替え)、`brg:<0|1>`(Scene BRG と通常 Renderer の切り替え)、`grab:<名前>`(シークせず今のカメラを撮る)。写像なし・通常 Renderer では地球の表面 LOD が描かれないため、低高度の比較には使えない。status は代替表示の状態、島のカメラ座標、LOD の作業段階と予算、フレーム数を出す。
 - 共通の証拠規則は [Verification](../Verification.md) を参照する。
 
@@ -103,5 +112,5 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 
 ## 未決定事項
 
-- 海の頂点変位(波の形状)と水中の海底の見え方は、低高度の LOD 崩れを解決した後に再検討する。雲の立体表現、月面の近接質感は、段階ごとに実装してから本書へ反映する。大気の多重散乱 LUT と空気遠近の froxel は未実装。
+- 海の頂点変位(波の形状)と水中の海底の見え方は、低高度の LOD 崩れを解決した後に再検討する。雲の立体表現と、月面の岩(E2)・クレーター分布(E3)は、段階ごとに実装してから本書へ反映する。大気の多重散乱 LUT と空気遠近の froxel は未実装。
 - 製品デモを Earth to Moon 2 へ切り替える時期は、受入後に決める。

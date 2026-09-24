@@ -10,10 +10,13 @@ namespace Omni.EarthToMoon2.Editor{
     /// 受入の固定ショット(計画書のS1〜S10)のカメラ姿勢です。島のショットは島座標(東・北の弧長、海抜)で定義し、
     /// 地球中心を原点とする親空間のLogical位置へdoubleのまま変換します。地上フレームの規約(+Zが上、-Xが東、+Yが北)に合わせます。
     /// 現在はS1(島の空撮)、S3(湾の砂浜の足元)と、海面の確認用W1(礁湖の上空25mから西の礁を見る)、
-    /// 雲の確認用C1(島の南西15km・高度12kmから島を見下ろす)を定義しています。
+    /// 雲の確認用C1(島の南西15km・高度12kmから島を見下ろす)、S8(月面の足元)を定義しています。
+    /// S8はPlay中だけ解決できます(月面の高さを表面LODの高さ正本から求めるため)。
     /// </summary>
     public static class EarthToMoon2Shots{
-        public static readonly string[] Ids={"S1","S3","W1","C1"};
+        public static readonly string[] Ids={"S1","S3","W1","C1","S8"};
+        /// <summary>月面のショットか(撮影の待ち合わせに月面LODを使います)。</summary>
+        public static bool OnMoon(string id)=>id=="S8";
 
         /// <summary>ショットの姿勢と、そのとき使う本編時刻(太陽の向き)を返します。</summary>
         public static void Resolve(string id,out L.Vector3 position,out Q rotation,out double time){
@@ -48,6 +51,22 @@ namespace Omni.EarthToMoon2.Editor{
             if(id=="C1"){
                 // 積雲(高度2km)と巻雲(8km)の間から、積雲の層越しに島を見下ろします。
                 Look(-10500,-10500,12000,1000,0,0,out position,out rotation);
+                return;
+            }
+            if(id=="S8"){
+                // 月面到着施設から約57m(東45m、北35m)、目線1.6m(参照写真と同じ)、見下ろし20度。
+                // 太陽(方位35度、高度12度)に対して横向き(方位125度)に見て、長い影が画面を横切るようにします。
+                time=300;
+                var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2MoonSurface>();
+                if(moon==null||!UnityEngine.Application.isPlaying){throw new InvalidOperationException("S8はPlay中だけ撮れます。");}
+                L.Vector3 ground=moon.SetParentSpaceSurfaceClearance(EarthToMoon2RideModel.MoonPoint(45,0,35),1.6);
+                position=ground;
+                // 月の地上フレーム(EarthToMoon2RideModel.MoonRotation): 上=-Z、東=+X、北=+Y。
+                V upward=EarthToMoon2RideModel.MoonRotation*V.up,east=V.right,north=V.up;
+                double azimuth=125*Math.PI/180,pitch=-20*Math.PI/180;
+                V horizontal=east*(float)Math.Cos(azimuth)+north*(float)Math.Sin(azimuth);
+                V forward=horizontal*(float)Math.Cos(pitch)+upward*(float)Math.Sin(pitch);
+                rotation=Q.LookRotation(forward.normalized,upward);
                 return;
             }
             throw new ArgumentException("未定義のショットです: "+id);

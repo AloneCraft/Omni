@@ -108,7 +108,7 @@ namespace Omni.EarthToMoon2.Editor{
             var cameraPose=Root(world,"Main Camera",L.Vector3.Zero,Q.identity);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
             var moonSurface=moonRoot.GetComponent<EarthToMoon2MoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<EarthToMoon2MoonSurface>();}
-            moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),Load<Material>(MoonMaterialPath),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<ComputeShader>(MoonDetailShaderPath),fallback);
+            moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<ComputeShader>(MoonDetailShaderPath),fallback);
             EditorUtility.SetDirty(moonSurface);
             var earthSurface=earthRoot.GetComponent<EarthToMoon2EarthSurface>();if(earthSurface==null){earthSurface=earthRoot.gameObject.AddComponent<EarthToMoon2EarthSurface>();}
             earthSurface.Configure(EarthDefinition(),earthMaterial,cameraPose,earthFallback.ToArray(),islandHeights,islandHash);
@@ -282,6 +282,26 @@ namespace Omni.EarthToMoon2.Editor{
         }
 
         public const string EarthShaderPath=Folder+"/Shaders/EarthSurfaceLit.shader";
+        public const string LunarShaderPath=Folder+"/Shaders/LunarSurfaceLit.shader";
+
+        /// <summary>
+        /// 月面の材質(LunarSurfaceLit)。共有のMoonProcedural.matの値とキーワードを写し、シェーダーと近景の詳細層だけを差し替えます。
+        /// 共有材質は変更しません(EarthToMoonの見た目を保つため)。
+        /// </summary>
+        private static Material LunarMaterial(){
+            Material source=Load<Material>(MoonMaterialPath);
+            string path=Folder+"/Materials/LunarSurface.mat";
+            Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material==null){material=new Material(source){name="LunarSurface"};AssetDatabase.CreateAsset(material,path);}
+            material.shader=Load<Shader>(LunarShaderPath);
+            material.CopyPropertiesFromMaterial(source);
+            material.shader=Load<Shader>(LunarShaderPath);
+            material.shaderKeywords=source.shaderKeywords;
+            material.SetTexture("_MoonDetailA",Load<Texture2DArray>(Folder+"/Textures/Moon/MoonDetailA.png"));
+            material.SetTexture("_MoonDetailN",Load<Texture2DArray>(Folder+"/Textures/Moon/MoonDetailN.png"));
+            EditorUtility.SetDirty(material);
+            return material;
+        }
         public const string EarthHeightPath=Folder+"/Data/earth-gebco08-2880x1440-meters.bytes";
 
         /// <summary>地球表面の材質(EarthSurfaceLit)。昼・夜・陸マスク・雲の生成済みテクスチャを割り当てます。</summary>

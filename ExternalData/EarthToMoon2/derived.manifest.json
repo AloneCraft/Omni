@@ -233,6 +233,30 @@
       "source": "polyhaven+nasa:earth-day-bmng-200407",
       "processing": "layer linear mean albedo and tile period; ocean linear color near lon -150 lat 0",
       "script": "Tools/PrepareEarthToMoon2Island.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/EarthToMoon2/Textures/Moon/MoonDetailA.png",
+      "bytes": 9663619,
+      "sha256": "1f94718d92b8c31890bc14bfd0b8fad14f104d61208dde3fb9d9bb1dce8e9897",
+      "source": "polyhaven:moon_01,moon_flat_macro_01,moon_dusted_02,moon_footprints_01,moon_track_01",
+      "processing": "Texture2DArray flipbook 5x1, 1024 px, R luminance ratio/2, G height, B AO",
+      "script": "Tools/PrepareEarthToMoon2Moon.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/EarthToMoon2/Textures/Moon/MoonDetailN.png",
+      "bytes": 8852775,
+      "sha256": "d25d3a2c68284de15b31d68e197fda9b06c9ca0b29aff13d1f7545015d8a7cd0",
+      "source": "polyhaven:moon_01,moon_flat_macro_01,moon_dusted_02,moon_footprints_01,moon_track_01",
+      "processing": "Texture2DArray flipbook 5x1, 1024 px, RG normal (GL)",
+      "script": "Tools/PrepareEarthToMoon2Moon.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/EarthToMoon2/Textures/Moon/MoonLayers.json",
+      "bytes": 740,
+      "sha256": "6d28260d5b179052b533c3ee3b02f169d2c4265609b9687cb66c7aed36b89ac5",
+      "source": "polyhaven:moon_01,moon_flat_macro_01,moon_dusted_02,moon_footprints_01,moon_track_01",
+      "processing": "layer tile period and aspect",
+      "script": "Tools/PrepareEarthToMoon2Moon.py"
     }
   ]
 }

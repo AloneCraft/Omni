@@ -43,6 +43,8 @@ namespace Omni.EarthToMoon2.Editor{
             public int LastLeaves=-1;
             public double LeavesSince;
             public string SurfaceNote="";
+            /// <summary>trueなら待ち合わせに月面LODを使います。</summary>
+            public bool Moon;
         }
 
         private static void Poll(){
@@ -305,9 +307,9 @@ namespace Omni.EarthToMoon2.Editor{
             director.PlaceFree(position,rotation);
             // 待機中だけ表面LODの更新予算を増やし、収束までの時間を縮めます(撮影後に既定値へ戻します)。
             var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2EarthSurface>();
-            if(earth!=null){earth.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);}
+            if(earth!=null&&!EarthToMoon2Shots.OnMoon(id)){earth.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);}
             double now=EditorApplication.timeSinceStartup;
-            s_Pending=new PendingCapture{Seconds=time,Label=id,RenderAt=now+4,Deadline=now+300,Folder=AcceptanceFolder,WaitForSurface=true};
+            s_Pending=new PendingCapture{Seconds=time,Label=id,RenderAt=now+4,Deadline=now+300,Folder=AcceptanceFolder,WaitForSurface=true,Moon=EarthToMoon2Shots.OnMoon(id)};
         }
 
         private static void RestoreUpdateBudget(){
@@ -326,8 +328,13 @@ namespace Omni.EarthToMoon2.Editor{
                     string level="none";
                     Omni.PlanetSurface.PlanetSurfaceLod surface=null;
                     if(earth!=null){surface=earth.GetComponent<Omni.PlanetSurface.PlanetSurfaceLod>();}
+                    if(pending.Moon){
+                        var moonSurface=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2MoonSurface>();
+                        surface=null;
+                        if(moonSurface!=null){surface=moonSurface.Lod;}
+                    }
                     if(surface!=null){
-                        var lod=earth.Diagnostics;
+                        var lod=surface.Diagnostics;
                         if(lod.LeafCount!=pending.LastLeaves){pending.LastLeaves=lod.LeafCount;pending.LeavesSince=now;}
                         bool idle=lod.DesiredLevel>0&&lod.DeepestLevel>=lod.DesiredLevel&&surface.LastTerrainWorkStage=="idle";
                         ready=idle||now-pending.LeavesSince>=5;
