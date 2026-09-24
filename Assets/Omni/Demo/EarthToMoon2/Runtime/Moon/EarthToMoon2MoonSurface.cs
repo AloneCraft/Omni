@@ -61,6 +61,8 @@ namespace Omni.EarthToMoon2{
             IProceduralSurfaceHeightSource source=this.HeightSource;
             this.m_Lod=this.GetComponent<PlanetSurfaceLod>();
             if(this.m_Lod==null){this.m_Lod=this.gameObject.AddComponent<PlanetSurfaceLod>();}
+            // 登録解除したパッチの破棄を数フレーム遅らせ、Scene BRGのFatal Faultを避けます(PlanetSurfaceLod.DeferRendererDestruction、opt-in)。
+            this.m_Lod.DeferRendererDestruction=true;
             this.m_Lod.Initialize(this.m_Definition,this.m_Material,this.m_Viewer,source,this.m_LegacyRenderers,null,false,
                 SurfaceQualityProfile.Current(),this.m_DetailShader,(long)RegionalSize*RegionalSize*4);
             SurfaceVerificationLog.Info("[EarthToMoon2Moon] measured base + procedural detail + regional/facility overrides; viewer-following LOD.");

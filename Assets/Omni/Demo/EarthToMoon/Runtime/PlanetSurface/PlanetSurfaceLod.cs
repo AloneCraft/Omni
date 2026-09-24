@@ -52,6 +52,17 @@ namespace Omni.PlanetSurface
         /// <summary>現在のLOD状態をHUDや自動検証から読み取ります。</summary>
         public PlanetSurfaceDiagnostics Diagnostics => m_Diagnostics;
 
+        /// <summary>
+        /// trueなら、Scene BRGから登録解除したパッチのGameObjectとMeshの破棄を数フレーム遅らせます(opt-in、既定はfalseで従来どおり)。
+        /// 登録解除はBRGの次の更新(RadialSceneBatchRendererService.Tick)まで保留されますが、カメラ描画の前の常駐データ更新は
+        /// 同じフレームのうちに走ります。同じフレームで破棄すると、その更新が破棄済みのRendererに当たり、BRGが停止します
+        /// (観測: EarthToMoon2で静止軌道へシークした直後の "Logical resident Renderer was destroyed after registration")。
+        /// 待つ間はRendererを無効にしておき、通常の描画経路にも出しません。Initializeより前に設定します。
+        /// </summary>
+        public bool DeferRendererDestruction { get; set; }
+        private const int DeferredDestructionFrames = 3;
+        private readonly Queue<(int Frame, GameObject Owner, Mesh Mesh)> m_DeferredDestruction = new();
+
         /// <summary>定義、材質、視点、標高正本と旧表面を設定して初期化します。</summary>
         public void Initialize(
             PlanetSurfaceDefinition definition,
@@ -108,7 +119,26 @@ namespace Omni.PlanetSurface
 
         private void Update()
         {
+            this.FlushDeferredDestruction(false);
             this.UpdateIncremental();
+        }
+
+        /// <summary>遅らせた破棄のうち、待ち時間を過ぎたもの(forceなら全部)を破棄します。</summary>
+        private void FlushDeferredDestruction(bool force)
+        {
+            while (m_DeferredDestruction.Count > 0 &&
+                (force || m_DeferredDestruction.Peek().Frame <= Time.frameCount))
+            {
+                var pending = m_DeferredDestruction.Dequeue();
+                if (pending.Owner != null)
+                {
+                    Destroy(pending.Owner);
+                }
+                if (pending.Mesh != null)
+                {
+                    Destroy(pending.Mesh);
+                }
+            }
         }
 
         private void Prewarm(V direction)
@@ -521,6 +551,15 @@ namespace Omni.PlanetSurface
             {
                 RadialBatchRendererRegistry.Unregister(node.Handle);
             }
+            if (DeferRendererDestruction)
+            {
+                if (node.Renderer != null)
+                {
+                    node.Renderer.enabled = false;
+                }
+                m_DeferredDestruction.Enqueue((Time.frameCount + DeferredDestructionFrames, node.Owner, node.Mesh));
+                return;
+            }
             if (node.Owner != null)
             {
                 Destroy(node.Owner);
@@ -557,6 +596,7 @@ namespace Omni.PlanetSurface
             this.ShutdownRocks();
             this.ShutdownDetail();
             this.ResetMemoryBudget();
+            this.FlushDeferredDestruction(true);
             SetLegacyVisible(true);
             m_Initialized = false;
             m_HasPrewarmedDirection = false;

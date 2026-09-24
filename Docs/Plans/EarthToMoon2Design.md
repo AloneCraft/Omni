@@ -109,6 +109,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
   - 再現手順: Play → `shot:C1` → `lod-budget:0.001` → `grab:<名前>` と `brg-rebuild` を交互に繰り返す。status の `BRG= generation/rebuilds/lastReasons/residents` を併記する。
   - 以前「複数カメラ間で BRG の状態が混ざる」と疑ったが、上の観測の方が直接的なので、そちらを優先して調べる。上限を 6144 にすると CPU 見積もり 492 MB で初期化が拒否される。対策は共有 core(LOD の選択と上限時の配分)に関わるため未着手。
 - 地球表面 LOD の事前構築(`PlanetSurfaceLod.Initialize` の prewarm 引数)は、現在の共有 core では呼ばれていない。
+- **BRG の Fatal Fault(解決済み、2026-09-25)**: 静止軌道へシークすると LOD がパッチを大量に統合・破棄し、BRG が "Logical resident Renderer was destroyed after registration" で停止していた。原因は、登録解除(`RadialBatchRendererRegistry.Unregister`)が BRG の次の `Tick` まで保留される一方で、同じフレームのうちに `Destroy` された Renderer を、カメラ描画前の常駐データ更新(`UpdateResidents`)が参照したこと。共有 core の `PlanetSurfaceLod.DeferRendererDestruction`(opt-in、既定 false で Earth to Moon は従来どおり)で、登録解除したパッチの破棄を 3 フレーム遅らせ(その間は Renderer を無効化)、EarthToMoon2 の地球と月で有効にした。修正後は往復シークでも Fatal Fault は 0 件で、BRG の故障からの作り直し(`BackendUnavailable`)も起きない。BRG 側でも、保留中の削除を常駐データ更新の前に処理するのが本来の修正と考えられる(BRG 本体は APV セッションの範囲)。低高度の崩れは、故障を伴わない作り直し(`PatchEscalation`)で引き続き起きる。
 
 ## 未決定事項
 

@@ -56,6 +56,8 @@ namespace Omni.EarthToMoon2{
             }
             this.m_Lod=this.GetComponent<PlanetSurfaceLod>();
             if(this.m_Lod==null){this.m_Lod=this.gameObject.AddComponent<PlanetSurfaceLod>();}
+            // 登録解除したパッチの破棄を数フレーム遅らせ、Scene BRGのFatal Faultを避けます(PlanetSurfaceLod.DeferRendererDestruction、opt-in)。
+            this.m_Lod.DeferRendererDestruction=true;
             this.m_Profile=SurfaceQualityProfile.Current();this.m_DefaultUpdateBudget=this.m_Profile.UpdateBudgetMilliseconds;
             this.m_Lod.Initialize(this.m_Definition,this.m_Material,this.m_Viewer,this.HeightSource,this.m_LegacyRenderers,null,false,this.m_Profile,null,0);
             SurfaceVerificationLog.Info("[EarthToMoon2Earth] GEBCO land elevation + sea level + island layer("+(this.m_IslandHeights!=null)+"); viewer-following LOD.");
