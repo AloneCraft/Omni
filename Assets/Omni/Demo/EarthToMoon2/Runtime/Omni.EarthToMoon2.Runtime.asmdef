@@ -1,0 +1,26 @@
+{
+    "name": "Omni.EarthToMoon2.Runtime",
+    "rootNamespace": "Omni.EarthToMoon2",
+    "references": [
+        "Radial.Runtime",
+        "Omni.Sequencer.Runtime",
+        "Omni.Celestial.Core",
+        "Omni.PlanetSurface.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Unity.Timeline",
+        "Unity.InputSystem",
+        "Unity.Mathematics",
+        "Unity.Collections",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

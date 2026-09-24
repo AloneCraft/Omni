@@ -14,6 +14,8 @@ namespace Omni.Editor.Tests
     public sealed class OmniProductSceneLayoutTests
     {
         private const string DemoScene="Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity";
+        // EarthToMoon2は受入まで製品Build対象外の並存デモです。製品デモ(Build Settings)はDemoSceneだけです。
+        private static readonly string[] AllowedDemoScenes={DemoScene,"Assets/Omni/Demo/EarthToMoon2/EarthToMoon2.unity"};
         private const string VerificationScene=
             "Assets/Omni/Verification/Functions/Shaders/StandardUrpShaders.unity";
         private const string MaterialRoot=
@@ -22,14 +24,15 @@ namespace Omni.Editor.Tests
             "Assets/Omni/Verification/Functions/Shaders/Modules";
 
         [Test]
-        public void ProductHasOneDemoSceneAndStandardShadersStayInVerification()
+        public void ProductDemoScenesAreAllowListedAndStandardShadersStayInVerification()
         {
             string[] demoScenes=Directory.GetFiles(
                     Path.GetFullPath("Assets/Omni/Demo"),"*.unity",SearchOption.AllDirectories)
                 .Select(ToAssetPath)
                 .OrderBy(path=>path)
                 .ToArray();
-            Assert.That(demoScenes,Is.EqualTo(new[] { DemoScene }));
+            Assert.That(demoScenes,Does.Contain(DemoScene));
+            Assert.That(demoScenes,Is.SubsetOf(AllowedDemoScenes));
             Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(VerificationScene),Is.Not.Null);
             Assert.That(EditorBuildSettings.scenes.Select(scene=>scene.path),
                 Is.EqualTo(new[] { DemoScene }));

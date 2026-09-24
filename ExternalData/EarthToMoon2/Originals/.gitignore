@@ -1,0 +1,3 @@
+# Original downloads are not versioned; sources.json records URL, license and sha256.
+*
+!.gitignore
