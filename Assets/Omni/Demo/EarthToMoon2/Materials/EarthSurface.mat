@@ -31,6 +31,26 @@ Material:
         m_Texture: {fileID: 2800000, guid: d9e45beecd27d4635f09a5b30f37d059, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _IslandAlbedo:
+        m_Texture: {fileID: 2800000, guid: 1f7d9b9d694736140be120ddf9150b4a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _IslandDetailAlbedo:
+        m_Texture: {fileID: 18700000, guid: df6c731b9d1e0952241f0f6590cf7448, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _IslandDetailSurface:
+        m_Texture: {fileID: 18700000, guid: 78df0b361b2dad224638e6d29cfbd5e0, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _IslandHeight:
+        m_Texture: {fileID: 2800000, guid: c0cb55e89b2a69546a3df5b356c3fb24, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _IslandMask:
+        m_Texture: {fileID: 2800000, guid: 4eb5ae348f6130b4e81fd186c1ffeeb3, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _LandMask:
         m_Texture: {fileID: 2800000, guid: c957e4c91b2eb43005adeb68deefd1f4, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -63,6 +83,14 @@ Material:
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _IslandMean0: {r: 0.458687, g: 0.392409, b: 0.302356, a: 2}
+    - _IslandMean1: {r: 0.179718, g: 0.157928, b: 0.122464, a: 2}
+    - _IslandMean2: {r: 0.07561, g: 0.068622, b: 0.06713, a: 4}
+    - _IslandMean3: {r: 0.296712, g: 0.253373, b: 0.217367, a: 2}
+    - _IslandMean4: {r: 0.055276, g: 0.094745, b: 0.007909, a: 4}
+    - _IslandMean5: {r: 0.145799, g: 0.103685, b: 0.067142, a: 2}
+    - _IslandOcean: {r: 0.001556, g: 0.004575, b: 0.020882, a: 0}
+    - _IslandParams: {r: 5120, g: -200, b: 1200, a: 600}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow1: {r: 0, g: 1, b: 0, a: 0}

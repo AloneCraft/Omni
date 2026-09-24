@@ -11,7 +11,7 @@ Earth to Moon 2 は、Earth to Moon の見た目を作り直す兄弟デモで�
 - 実装は `Omni.EarthToMoon2.Runtime` / `Omni.EarthToMoon2.Editor` asmdef（namespace `Omni.EarthToMoon2`）に置く。Earth to Moon の Scripts は Assembly-CSharp に属していて asmdef から参照できないため、演出計算（Math、TetherModel、RideModel、Director、HUD など）は fork している。
 - `EarthToMoon2TetherModel` と、月側（本編 240 秒以降）の `EarthToMoon2RideModel` は、Earth to Moon と同じ値を保つ。一致は `Omni.EarthToMoon2.Tests` のパリティテストで固定する。地球側は、アンカー経度とパッド標高の分だけ意図的に異なる。
 - 倍精度と Logical Scalar の相互変換は `EarthToMoon2ScalarConversion` を使う。Radial.Runtime の同等 API は internal だからで、internal 実装との一致をテストで確認する。
-- 地球は PlanetSurface の天体(`EarthToMoon2EarthSurface`、`Configuration/EarthSurface.asset`)として表示する。高さは NASA/GEBCO の陸標高(海面=0、起伏比0)、表示は `Shaders/EarthSurfaceLit.shader`(昼・夜の街明かり・陸海の反射差・雲の被覆)。天体座標(+Z北極、+Y経度0)はアンカー経度を親空間の+Zへ向ける回転で置く。施設パッドは海抜12m(`EarthPadElevation`)で、`EarthPoint` の高さ0はこの面である。
+- 地球は PlanetSurface の天体(`EarthToMoon2EarthSurface`、`Configuration/EarthSurface.asset`)として表示する。高さは NASA/GEBCO の陸標高(海面=0、起伏比0)に島の上書き層を重ねたもの、表示は `Shaders/EarthSurfaceLit.shader`(昼・夜の街明かり・陸海の反射差・雲の被覆・島)。天体座標(+Z北極、+Y経度0)はアンカー経度を親空間の+Zへ向ける回転で置く。施設パッドは海抜12m(`EarthPadElevation`)で、`EarthPoint` の高さ0はこの面である。地表に貼った雲画像は、画素までの距離15〜60kmで消す(近くでは地面の模様に見えるため。雲の立体表現はP7)。
 - 月面は Earth to Moon と同じ PlanetSurface の共有資産（`MoonProcedural.asset` / `.mat`、LOLA、SLDEM、`SurfaceDetail.compute`）を参照する。共有 core を拡張するときは opt-in とし、Earth to Moon の出力を変えない。
 - 構造物(地上アンカー、テザー、クライマー、軌道施設、輸送船、月面到着施設)は Earth to Moon の Primitive 部品を使わず、`EarthToMoon2MeshKit` のローポリ手続きメッシュで生成する(`EarthToMoon2SceneBuilder.Structures.cs`)。材質は `Tools/PrepareEarthToMoon2Surfaces.py` が Poly Haven(CC0)から生成した PBR テクスチャ(`Textures/Structures`)を使う。地上フレームのキャビン通過域(x=4〜8m)と、冒頭の降下経路・搭乗路(方位270度±12度)は空ける。塔は100m単位の剛体モジュールに分ける。
 - Scene 内の Renderer が使う材質は、BRG sidecar 登録済みの Earth to Moon 共有材質か、`EarthToMoon2/Materials` 配下の専用生成物だけとする。`EarthToMoon2Validation` がこれを検査する。
@@ -22,6 +22,16 @@ Earth to Moon 2 は、Earth to Moon の見た目を作り直す兄弟デモで�
 - 本編は 360 秒、11 章。上昇区間（28〜125 秒）の高度は、節点（床、1 km、30 km、200 km、静止軌道）を log(高度+10) 上の単調 3 次 Hermite でつなぐ。節点ごとに停止せず、雲の層（2 km）は章 2、カーマン線（100 km）は章 3 の中で通過する。
 - 上昇中は、水平線の見下ろし角だけ視線を下げる。これで地球の縁と、暗くなっていく空が画面に残る。
 - 月側確認区間（85 秒）は、本編の 265〜360 秒を圧縮したもの。
+
+## 地上アンカーの島
+
+- **配置契約**(`EarthToMoon2IslandLayout`): 島座標はパッド中心を原点とする東・北の弧長(海面の球面上)と海抜。高さ格子は 2049 四方・5 m 間隔(±5120 m)。パッドは半径 920 m を海抜 12 m ちょうどにし、外側 200 m で地形へつなぐ。計画の 700 m より広いのは、既存の基礎とエプロン(半径 900 m)と外周スカートを覆うためである。
+- **生成**(`EarthToMoon2IslandGenerator`、Editor、UnityEngine 非依存): seed 固定の決定論的生成。東寄りの盾状火山(山頂約 770 m、カルデラ、放射状の尾根、2 本の溶岩流)、西の海岸平野とスコリア丘、風上(東)の海崖、風下(西北西)の湾と遠浅の砂浜、礁湖(水深 3〜8 m、離礁あり)、裾礁の輪(西で沖約 1.5 km、湾の正面に水道)、外洋斜面(-4500 m へ漸近)。山体は 10 m 格子で粒子による水食をかけ、侵食差分をぼかして堆積を 4 m までに抑える(抑えないと平野に放射状の筋が出た)。生成規則を変えたら `GeneratorVersion` を上げる。hash は実行環境(Editor の Mono と .NET)で末尾の丸めが異なりうるので、Editor で生成した値を正とする。
+- **生成物**: `Data/island-heights-2049.bytes`(float32)と `Data/island.json`(生成規則の版・seed・hash)。build は記録と一致すれば生成と焼き込みを省き、冪等性を保つ。
+- **高さ**(`EarthToMoon2IslandHeight`): 共有 core の `LocalSurfaceHeightOverride` を使い、地球の `LayeredSurfaceHeightSource` の全置換層として重ねる(共有 core は変更しない)。格子は Catmull-Rom で補間し、パッドは補間と無関係に解析的に 12 m へ揃える。海面メッシュ(P5)ができるまでは海底を海面 0 で頭打ちにし、地表そのものが海面を兼ねる。
+- **遠景**(`EarthToMoon2IslandTextureBaker`): 2048 四方のアルベド(sRGB、A=重ねる重み)、マスク(砂・岩・植生・サンゴ、残りは土)、高さ(R16)を焼く。陸は近景 6 層の平均アルベドをマスクで混ぜた色、水域は水柱の吸収(減衰係数 0.35/0.065/0.035 m⁻¹)を通した海底の色で、深さ 25〜60 m で地球の昼画像へ戻す。
+- **近景**(`Shaders/Common/E2IslandSurface.hlsl`、600 m 以内): 砂・濡れ砂・玄武岩・サンゴ礫・草地・土の 6 層(Poly Haven CC0、`Tools/PrepareEarthToMoon2Island.py` がテクスチャ配列と平均アルベドを出力)。上面は hex tiling、側面は 1 方向投影で、重みの大きい 2 層を高さで混ぜる。濡れ砂は海抜 0.3〜0.9 m。近景は各層の平均が遠景の色と一致するよう作ってあり、AO は掛けない(掛けると距離で明るさが跳ぶ)。水面の滑らかさは外洋と同じ値にする。
+- **画素の島座標**: `EarthToMoon2IslandShading`(EarthRoot)がカメラごとにカメラの島平面座標を double から求めて渡し、シェーダーは画素の Logical カメラ相対位置を足す。巨大な絶対座標を float にしないため、足元でも数 mm の精度になる。Logical 視点を解決できないカメラには無効値を渡し、島を描かない(現状、Scene View のカメラは地球中心付近に解決され、島が描かれない)。
 
 ## 照明（意図的な非物理）
 
@@ -40,7 +50,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 
 - 製品デモに含めてよいのは、CC0、NASA/NOAA の公開データ、手続き生成物、リポジトリ内のスクリプトから再生成できる生成物だけである。
 - Quixel（Fab）の素材は `Assets/Development/LocalOnly/Fab/` のローカル上書き層にだけ置く。製品パスからは参照しない。`Assets/Omni` は配布パッケージの対象だからである。
-- 出典とライセンスは `ExternalData/EarthToMoon2/sources.json`(元データ: URL、ライセンス、帰属、sha256)と `derived.manifest.json`(生成物: 加工条件、sha256)で管理する。元データは `Tools/Get-EarthToMoon2Original.py` で `ExternalData/EarthToMoon2/Originals/`(Git管理外)へ取得・検証し、地球テクスチャは `Tools/PrepareEarthToMoon2Earth.py` で生成する。
+- 出典とライセンスは `ExternalData/EarthToMoon2/sources.json`(元データ: URL、ライセンス、帰属、sha256)と `derived.manifest.json`(生成物: 加工条件、sha256)で管理する。元データは `Tools/Get-EarthToMoon2Original.py` で `ExternalData/EarthToMoon2/Originals/`(Git管理外)へ取得・検証し、地球テクスチャは `Tools/PrepareEarthToMoon2Earth.py`、島の近景レイヤーは `Tools/PrepareEarthToMoon2Island.py` で生成する。島の高さ格子と焼き込みテクスチャは build が生成し、`Data/island.json` に記録する。
 
 ## 月面の足元の目標(S8)
 
@@ -57,10 +67,17 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 ## 確認
 
 - Editor の操作は `Tools/Invoke-EarthToMoon2.ps1` から `Temp/EarthToMoon2/request.txt` 経由で行う。コマンドは `build`（役割 ID ごとの差分生成、冪等）、`validate`（配線と材質の検査）、`test`（`Omni.EarthToMoon2.Tests` と関連する契約テスト）、`capture:<秒>:<名前>`（Main Camera を 1920x1080 で `Logs/EarthToMoon2/Captures/` へ保存）、`play`、`stop`、`seek:<秒>`。
-- Edit Mode の撮影には、Play 開始時に初期化される要素（月面 LOD など）が写らない。受入画像は Play 中に撮る。
+- Edit Mode の撮影には、Play 開始時に初期化される要素（月面・地球の表面 LOD など）が写らない。受入画像は Play 中に撮る。
+- 受入の固定ショットは Play 中に `shot:<Sxx>`(`EarthToMoon2Shots`、現在は S1 島の空撮と S3 湾の砂浜の足元)で撮り、`Logs/EarthToMoon2/Acceptance/<Sxx>.png` へ保存する。自由カメラを指定姿勢に置き、地球表面 LOD が落ち着く(作業段階が idle、または葉の数が 5 秒変わらない)まで待つ。待機中だけ LOD の更新予算を 40 ms に上げる(収束後の形状は予算に依存しない)。応答の `surfaceReady` と `level` で収束の有無を確認する。
+- `fallback-active:<0|1>` は Play 中の診断専用で、LOD 準備前の代替表示(立方体球と局所海面)を非アクティブにする。status は代替表示の状態、島のカメラ座標、LOD の作業段階と予算、フレーム数を出す。
 - 共通の証拠規則は [Verification](../Verification.md) を参照する。
+
+## 既知の問題
+
+- **低高度での地球表面 LOD の崩れ**(島の追加前から存在。島の高さ層を外しても再現した): 高度数 km では表示パッチ数の上限(`MaximumVisiblePatches`=2048、CPU 予算 256 MB に対応)に達し、要求階層まで細分化できない。残った遠方の粗いパッチの大きな三角形は、Radial の頂点ごとの圧縮によって手前に張り出し、空や島を覆う。細分化も遅く(Editor の Play で約 30 fps、予算 2 ms/フレーム)、Play 開始直後やカメラの大きな移動の後は数十秒から数分崩れる。高度 2.3 km の S1 は、細分化の初期(葉 400 枚前後)には正しく写るが、上限に達した後は崩れる。上限を 6144 にすると CPU 見積もり 492 MB で初期化が拒否される。対策は共有 core(LOD の選択と上限時の配分)に関わるため未着手。
+- 地球表面 LOD の事前構築(`PlanetSurfaceLod.Initialize` の prewarm 引数)は、現在の共有 core では呼ばれていない。
 
 ## 未決定事項
 
-- 島と海の近景、雲の立体表現、月面の近接質感は、段階ごとに実装してから本書へ反映する。大気は単一散乱の直接計算で、LUT化と空の環境光への反映は未実装。
+- 海(P5)、雲の立体表現、月面の近接質感は、段階ごとに実装してから本書へ反映する。大気は単一散乱の直接計算で、LUT化と空の環境光への反映は未実装。
 - 製品デモを Earth to Moon 2 へ切り替える時期は、受入後に決める。

@@ -7,7 +7,7 @@ namespace Omni.EarthToMoon2{
     /// <summary>
     /// EarthToMoon2.unityのEarthRootに付き、地球を惑星共通LOD(PlanetSurfaceLod)で表示します。
     /// 高さはNASA/GEBCOの陸標高(海面=0)を低周波の正本とし、月面のような手続き地形帯域は加えません(起伏比0)。
-    /// 島と施設パッドは高さ上書き層として後段で加えます。表示はEarthSurfaceLit(昼・夜・雲・陸海反射)です。
+    /// 島(施設パッドを含む)は高さ上書き層(EarthToMoon2IslandHeight)として重ねます。表示はEarthSurfaceLit(昼・夜・雲・陸海反射・島)です。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class EarthToMoon2EarthSurface:MonoBehaviour,Omni.BatchRendering.IRadialBatchMaterialDependencyProvider{
@@ -15,7 +15,12 @@ namespace Omni.EarthToMoon2{
         [SerializeField]private Material m_Material;
         [SerializeField]private L.Transform m_Viewer;
         [SerializeField]private MeshRenderer[] m_LegacyRenderers=Array.Empty<MeshRenderer>();
+        /// <summary>島の高さ格子(float32、EarthToMoon2IslandLayout.Resolution四方)とその内容hash。</summary>
+        [SerializeField]private TextAsset m_IslandHeights;
+        [SerializeField]private string m_IslandHash="";
         private PlanetSurfaceLod m_Lod;
+        private SurfaceQualityProfile m_Profile;
+        private double m_DefaultUpdateBudget;
         private IPlanetSurfaceHeightSource m_HeightSource;
 
         /// <summary>実行時に生成するLODパッチの材質をビルド時BRG依存収集へ公開します。</summary>
@@ -35,9 +40,12 @@ namespace Omni.EarthToMoon2{
         /// <param name="material">EarthSurfaceLit材質。</param>
         /// <param name="viewer">Main CameraのLogical Transform。EarthRootと同じ親空間である必要があります。</param>
         /// <param name="legacyRenderers">LOD準備前に表示する立方体球Renderer。</param>
-        public void Configure(PlanetSurfaceDefinition definition,Material material,L.Transform viewer,MeshRenderer[] legacyRenderers){
+        /// <param name="islandHeights">島の高さ格子。nullなら島を重ねません。</param>
+        /// <param name="islandHash">島の高さ格子の内容hash。</param>
+        public void Configure(PlanetSurfaceDefinition definition,Material material,L.Transform viewer,MeshRenderer[] legacyRenderers,TextAsset islandHeights,string islandHash){
             this.m_Definition=definition;this.m_Material=material;this.m_Viewer=viewer;this.m_HeightSource=null;
             this.m_LegacyRenderers=legacyRenderers??Array.Empty<MeshRenderer>();
+            this.m_IslandHeights=islandHeights;this.m_IslandHash=islandHash??"";
         }
 
         private void Start(){
@@ -48,16 +56,50 @@ namespace Omni.EarthToMoon2{
             }
             this.m_Lod=this.GetComponent<PlanetSurfaceLod>();
             if(this.m_Lod==null){this.m_Lod=this.gameObject.AddComponent<PlanetSurfaceLod>();}
-            this.m_Lod.Initialize(this.m_Definition,this.m_Material,this.m_Viewer,this.HeightSource,this.m_LegacyRenderers,null,false,SurfaceQualityProfile.Current(),null,0);
-            SurfaceVerificationLog.Info("[EarthToMoon2Earth] GEBCO land elevation + sea level; viewer-following LOD.");
+            this.m_Profile=SurfaceQualityProfile.Current();this.m_DefaultUpdateBudget=this.m_Profile.UpdateBudgetMilliseconds;
+            this.m_Lod.Initialize(this.m_Definition,this.m_Material,this.m_Viewer,this.HeightSource,this.m_LegacyRenderers,null,false,this.m_Profile,null,0);
+            SurfaceVerificationLog.Info("[EarthToMoon2Earth] GEBCO land elevation + sea level + island layer("+(this.m_IslandHeights!=null)+"); viewer-following LOD.");
+        }
+
+        /// <summary>
+        /// 表面LODの1フレームあたりの更新予算(ミリ秒)を一時的に変えます。受入撮影の待機中だけ使い、撮影後にnullで既定値へ戻します。
+        /// 収束後の形状は予算に依存しないため、撮影結果は変わらず、収束までの待ち時間だけが短くなります。
+        /// </summary>
+        public void OverrideUpdateBudget(double? milliseconds){
+            if(this.m_Profile==null){return;}
+            double value=this.m_DefaultUpdateBudget;
+            if(milliseconds.HasValue){value=milliseconds.Value;}
+            if(!double.IsFinite(value)||value<=0){throw new ArgumentOutOfRangeException(nameof(milliseconds));}
+            this.m_Profile.UpdateBudgetMilliseconds=value;
+        }
+        public double UpdateBudgetMilliseconds{
+            get{
+                if(this.m_Profile==null){return 0;}
+                return this.m_Profile.UpdateBudgetMilliseconds;
+            }
         }
 
         /// <summary>描画・接地が共有する地球の高さ正本です。</summary>
         public IPlanetSurfaceHeightSource HeightSource{
             get{
-                if(this.m_HeightSource==null){this.m_HeightSource=CreateHeightSource(this.m_Definition);}
+                if(this.m_HeightSource==null){this.m_HeightSource=CreateHeightSource(this.m_Definition,this.m_IslandHeights,this.m_IslandHash);}
                 return this.m_HeightSource;
             }
+        }
+
+        /// <summary>
+        /// 地球の標高に島の上書き層を重ねた高さ正本です。島の格子はTextAssetの読み取り専用ビューで参照し、複製しません。
+        /// 海面メッシュ(P5)ができるまでは、島の海底を海面0で頭打ちにします。
+        /// </summary>
+        public static IPlanetSurfaceHeightSource CreateHeightSource(PlanetSurfaceDefinition definition,TextAsset islandHeights,string islandHash){
+            var natural=(ConstrainedSurfaceEvaluator)CreateHeightSource(definition);
+            if(islandHeights==null){return natural;}
+            int count=EarthToMoon2IslandLayout.Resolution*EarthToMoon2IslandLayout.Resolution;
+            var island=islandHeights.GetData<float>();
+            if(island.Length!=count){throw new ArgumentException("島の高さ格子の寸法が不正です。");}
+            if(string.IsNullOrWhiteSpace(islandHash)){throw new ArgumentException("島の高さ格子の内容hashが必要です。");}
+            var layer=new EarthToMoon2IslandHeight(definition.RadiusMeters,i=>island[i],islandHash,true);
+            return new LayeredSurfaceHeightSource(natural,Array.Empty<ISurfaceHeightOverride>(),new ISurfaceHeightOverride[]{layer});
         }
 
         /// <summary>正距円筒のfloat32メートル(北から南の行)を読み取り専用ビューで参照し、配列を複製しません。</summary>

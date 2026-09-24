@@ -209,6 +209,30 @@
       "source": "procedural",
       "processing": "unidirectional carbon tape, seed 20260924, mask",
       "script": "Tools/PrepareEarthToMoon2Surfaces.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/EarthToMoon2/Textures/Island/IslandDetailAlbedo.png",
+      "bytes": 14738819,
+      "sha256": "f128914a7984bec72913935c5e12f56da2bb4ad9067ace5b72efe738f139dd59",
+      "source": "polyhaven:coast_sand_01,damp_beach_sand,rock_face,coral_gravel,aerial_grass_rock,dry_ground_01",
+      "processing": "Texture2DArray flipbook 6x1, 1024 px, RGB albedo (sRGB, saturation/luminance/tint per LAYERS), A height",
+      "script": "Tools/PrepareEarthToMoon2Island.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/EarthToMoon2/Textures/Island/IslandDetailSurface.png",
+      "bytes": 16227633,
+      "sha256": "20e8521659ffb7771e34f71f3ef42f5cd935341375560641fe5dcf922f85a6f0",
+      "source": "polyhaven:coast_sand_01,damp_beach_sand,rock_face,coral_gravel,aerial_grass_rock,dry_ground_01",
+      "processing": "Texture2DArray flipbook 6x1, 1024 px, RG normal (GL), B AO, A smoothness",
+      "script": "Tools/PrepareEarthToMoon2Island.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/EarthToMoon2/Textures/Island/IslandLayers.json",
+      "bytes": 1136,
+      "sha256": "42cd753927a63504af1f76d90d733e2f909bd8d07aa0b8c8778379aa1ad00fe3",
+      "source": "polyhaven+nasa:earth-day-bmng-200407",
+      "processing": "layer linear mean albedo and tile period; ocean linear color near lon -150 lat 0",
+      "script": "Tools/PrepareEarthToMoon2Island.py"
     }
   ]
 }

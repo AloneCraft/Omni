@@ -1,0 +1,69 @@
+{
+  "layers": [
+    {
+      "name": "Sand",
+      "source": "coast_sand_01",
+      "tileMeters": 2,
+      "meanLinear": [
+        0.458687,
+        0.392409,
+        0.302356
+      ]
+    },
+    {
+      "name": "WetSand",
+      "source": "damp_beach_sand",
+      "tileMeters": 2,
+      "meanLinear": [
+        0.179718,
+        0.157928,
+        0.122464
+      ]
+    },
+    {
+      "name": "Basalt",
+      "source": "rock_face",
+      "tileMeters": 4,
+      "meanLinear": [
+        0.07561,
+        0.068622,
+        0.06713
+      ]
+    },
+    {
+      "name": "Coral",
+      "source": "coral_gravel",
+      "tileMeters": 2,
+      "meanLinear": [
+        0.296712,
+        0.253373,
+        0.217367
+      ]
+    },
+    {
+      "name": "Grass",
+      "source": "aerial_grass_rock",
+      "tileMeters": 4,
+      "meanLinear": [
+        0.055276,
+        0.094745,
+        0.007909
+      ]
+    },
+    {
+      "name": "Soil",
+      "source": "dry_ground_01",
+      "tileMeters": 2,
+      "meanLinear": [
+        0.145799,
+        0.103685,
+        0.067142
+      ]
+    }
+  ],
+  "oceanLinear": [
+    0.001556,
+    0.004575,
+    0.020882
+  ]
+}

@@ -2,6 +2,7 @@
 // ProceduralSurface.shader(EarthToMoon)と同じパス構造・Radial契約(OmniRadialタグ、_RadialGlobal_*、SV_Depth、
 // 物理/Logical空間の照明入力)を保ち、昼画像・夜の街明かり・陸海の反射差・雲の被覆を合成します。
 // DepthNormalsはEarthToMoonと同じくラスタ(写像後)空間の法線を出力します。深度バッファと同じ空間の画面効果が読むためです。
+// 地上アンカーの島は、焼き込み(遠景)と近景レイヤーをCommon/E2IslandSurface.hlslでForwardLitにだけ重ねます(形状は高さ上書き層)。
 Shader "Omni/EarthToMoon2/EarthSurfaceLit"
 {
     Properties
@@ -16,6 +17,19 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
         _OceanSmoothness("Ocean Smoothness", Range(0, 1)) = 0.86
         _LandSmoothness("Land Smoothness", Range(0, 1)) = 0.18
         _CloudOpacity("Cloud Opacity", Range(0, 1)) = 0.85
+        [NoScaleOffset] _IslandAlbedo("Island Albedo (far)", 2D) = "black" {}
+        [NoScaleOffset] _IslandMask("Island Mask", 2D) = "black" {}
+        [NoScaleOffset] _IslandHeight("Island Height", 2D) = "black" {}
+        [NoScaleOffset] _IslandDetailAlbedo("Island Detail Albedo", 2DArray) = "" {}
+        [NoScaleOffset] _IslandDetailSurface("Island Detail Surface", 2DArray) = "" {}
+        _IslandMean0("Island Layer Mean 0 (rgb, w=tile m)", Vector) = (0.5, 0.5, 0.5, 2)
+        _IslandMean1("Island Layer Mean 1", Vector) = (0.5, 0.5, 0.5, 2)
+        _IslandMean2("Island Layer Mean 2", Vector) = (0.5, 0.5, 0.5, 2)
+        _IslandMean3("Island Layer Mean 3", Vector) = (0.5, 0.5, 0.5, 2)
+        _IslandMean4("Island Layer Mean 4", Vector) = (0.5, 0.5, 0.5, 2)
+        _IslandMean5("Island Layer Mean 5", Vector) = (0.5, 0.5, 0.5, 2)
+        _IslandOcean("Island Deep Water", Vector) = (0.002, 0.005, 0.02, 0)
+        _IslandParams("Island Params (half extent, height min, height range, detail fade m)", Vector) = (5120, -200, 1200, 600)
         _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
         _Metallic("Metallic", Range(0.0, 1.0)) = 0
         _Smoothness("Smoothness", Range(0.0, 1.0)) = 0.5
@@ -101,7 +115,17 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 float  _Cutoff;
                 float  _Metallic;
                 float  _Smoothness;
+                float4 _IslandMean0;
+                float4 _IslandMean1;
+                float4 _IslandMean2;
+                float4 _IslandMean3;
+                float4 _IslandMean4;
+                float4 _IslandMean5;
+                float4 _IslandOcean;
+                float4 _IslandParams;
             CBUFFER_END
+
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2IslandSurface.hlsl"
 
             struct Attributes
             {
@@ -165,10 +189,26 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 half land = SAMPLE_TEXTURE2D(_LandMask, sampler_LandMask, input.uv).r;
                 half cloud = SAMPLE_TEXTURE2D(_CloudMap, sampler_CloudMap, input.uv).r * _CloudOpacity;
                 half3 normalWS = normalize(input.normalWS);
+                half smoothness = lerp(_OceanSmoothness, _LandSmoothness, land);
+
+                // Radial無効時のshadowWSは絶対world位置なので、カメラ相対へ直します。
+                float3 relative = input.shadowWS;
+                if (!OmniRadialUsesAnyTransform())
+                {
+                    relative -= _WorldSpaceCameraPos;
+                }
+                // 地上アンカーの島(焼き込みと近景レイヤー)。島の外ではweight=0で何も変えません。
+                E2IslandSurface island = E2EvaluateIsland(relative, normalWS);
+                day = lerp(day, island.albedo, island.weight);
+                land = lerp(land, island.land, island.weight);
+                smoothness = lerp(smoothness, island.smoothness, island.weight);
+                normalWS = normalize(lerp(normalWS, island.normalWS, island.weight));
 
                 // 雲は反射率の高い拡散面として表面へ合成します(雲の立体殻は大気段階で重ねます)。
+                // 近くの地表に貼った雲は地面の模様に見えるため、画素までの距離15〜60kmで消します。
+                cloud *= smoothstep(15000.0, 60000.0, length(relative));
                 half3 albedo = lerp(day, half3(0.92, 0.93, 0.95), cloud);
-                half smoothness = lerp(lerp(_OceanSmoothness, _LandSmoothness, land), 0.05, cloud);
+                smoothness = lerp(smoothness, 0.05, cloud);
 
                 // 夜の街明かりは、主光源の昼夜境界より夜側でだけ発光させます。
                 Light mainLight = GetMainLight();
@@ -234,6 +274,14 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 float  _Cutoff;
                 float  _Metallic;
                 float  _Smoothness;
+                float4 _IslandMean0;
+                float4 _IslandMean1;
+                float4 _IslandMean2;
+                float4 _IslandMean3;
+                float4 _IslandMean4;
+                float4 _IslandMean5;
+                float4 _IslandOcean;
+                float4 _IslandParams;
             CBUFFER_END
 
             struct Attributes
@@ -307,6 +355,14 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 float  _Cutoff;
                 float  _Metallic;
                 float  _Smoothness;
+                float4 _IslandMean0;
+                float4 _IslandMean1;
+                float4 _IslandMean2;
+                float4 _IslandMean3;
+                float4 _IslandMean4;
+                float4 _IslandMean5;
+                float4 _IslandOcean;
+                float4 _IslandParams;
             CBUFFER_END
 
             struct Attributes
@@ -377,6 +433,14 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 float  _Cutoff;
                 float  _Metallic;
                 float  _Smoothness;
+                float4 _IslandMean0;
+                float4 _IslandMean1;
+                float4 _IslandMean2;
+                float4 _IslandMean3;
+                float4 _IslandMean4;
+                float4 _IslandMean5;
+                float4 _IslandOcean;
+                float4 _IslandParams;
             CBUFFER_END
 
             struct Attributes

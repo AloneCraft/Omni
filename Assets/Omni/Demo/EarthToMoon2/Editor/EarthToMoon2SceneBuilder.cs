@@ -79,6 +79,9 @@ namespace Omni.EarthToMoon2.Editor{
             var earthRoot=Root(world,"EarthRoot",L.Vector3.Zero,EarthToMoon2EarthSurface.BodyRotation());
             RemoveOwned(earthRoot.transform,"Earth");
             Material earthMaterial=EarthMaterial();
+            // 地上アンカーの島。高さ格子(上書き層)と、地表シェーダーが読む焼き込み・近景レイヤーを用意します。
+            string islandHash=IslandAssets(earthMaterial,out TextAsset islandHeights,out string islandReport);
+            EditorUtility.SetDirty(earthMaterial);
             var ground=Root(world,"EarthGroundFrame",EarthToMoon2RideModel.EarthPoint(0,0,0),EarthToMoon2RideModel.EarthRotation);
             MeshRenderer sea=Ground(ground.transform);
             var earthFallback=new List<MeshRenderer>(Globe(earthRoot.transform,"EarthFallback",EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius),64,earthMaterial,true));
@@ -108,8 +111,9 @@ namespace Omni.EarthToMoon2.Editor{
             moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),Load<Material>(MoonMaterialPath),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<ComputeShader>(MoonDetailShaderPath),fallback);
             EditorUtility.SetDirty(moonSurface);
             var earthSurface=earthRoot.GetComponent<EarthToMoon2EarthSurface>();if(earthSurface==null){earthSurface=earthRoot.gameObject.AddComponent<EarthToMoon2EarthSurface>();}
-            earthSurface.Configure(EarthDefinition(),earthMaterial,cameraPose,earthFallback.ToArray());
+            earthSurface.Configure(EarthDefinition(),earthMaterial,cameraPose,earthFallback.ToArray(),islandHeights,islandHash);
             EditorUtility.SetDirty(earthSurface);
+            if(earthRoot.GetComponent<EarthToMoon2IslandShading>()==null){earthRoot.gameObject.AddComponent<EarthToMoon2IslandShading>();}
             Light sun=ConfigureSun(scene);
             var atmosphere=cameraPose.GetComponent<EarthToMoon2Atmosphere>();if(atmosphere==null){atmosphere=cameraPose.gameObject.AddComponent<EarthToMoon2Atmosphere>();}
             atmosphere.Configure(Load<Shader>(Folder+"/Shaders/AtmosphereComposite.shader"),camera,cameraPose,sun);
@@ -121,7 +125,7 @@ namespace Omni.EarthToMoon2.Editor{
             foreach(string tether in new[]{"EarthTether","MoonTether"}){swept+=Sweep(FindOwned(world,tether));}
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(0.18f,0.2f,0.23f);
             RenderSettings.skybox=Load<Material>(SourceFolder+"/Materials/Starfield.mat");RenderSettings.sun=sun;
-            return FormattableString.Invariant($"swept={swept}; tetherSegments={ribbons}; moonFallbackFaces={fallback.Length}; earthFallback={earthFallback.Count}; anchorLongitude={EarthToMoon2RideModel.EarthLongitude}; padElevation={EarthToMoon2RideModel.EarthPadElevation}; duration={director.Duration}");
+            return FormattableString.Invariant($"swept={swept}; tetherSegments={ribbons}; moonFallbackFaces={fallback.Length}; earthFallback={earthFallback.Count}; anchorLongitude={EarthToMoon2RideModel.EarthLongitude}; padElevation={EarthToMoon2RideModel.EarthPadElevation}; duration={director.Duration}; {islandReport}");
         }
 
         private static void LoadMaterials(){

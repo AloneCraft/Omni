@@ -137,6 +137,12 @@ namespace Omni.EarthToMoon2{
             this.m_Free=true;
             this.FreeCameraEntered?.Invoke();
         }
+        /// <summary>自由カメラへ切り替え、指定した姿勢に置きます。受入の固定ショット(自動撮影)で使います。</summary>
+        public void PlaceFree(L.Vector3 position,Q rotation){
+            this.EnterFree();
+            this.WritePose(position,EarthToMoon2Math.Rotation(rotation));
+            this.m_FreePath.Clear();this.RecordFreePose();
+        }
         private void RecordFreePose(){this.m_FreePath.Add(new EarthToMoon2RideModel.Pose(this.m_CameraPose.LocalPosition,EarthToMoon2Math.UnityRotation(this.m_CameraPose.LocalRotation)));}
         public void ResumeCinematic(){
             if(!this.m_Free||this.m_FreePath.Count==0){return;}

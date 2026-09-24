@@ -1,0 +1,73 @@
+using System;
+using System.IO;
+using L=Omni.Logical;
+using V=UnityEngine.Vector3;
+using Q=UnityEngine.Quaternion;
+using Layout=Omni.EarthToMoon2.EarthToMoon2IslandLayout;
+
+namespace Omni.EarthToMoon2.Editor{
+    /// <summary>
+    /// 受入の固定ショット(計画書のS1〜S10)のカメラ姿勢です。島のショットは島座標(東・北の弧長、海抜)で定義し、
+    /// 地球中心を原点とする親空間のLogical位置へdoubleのまま変換します。地上フレームの規約(+Zが上、-Xが東、+Yが北)に合わせます。
+    /// 現在はS1(島の空撮)とS3(湾の砂浜の足元)だけを定義しています。
+    /// </summary>
+    public static class EarthToMoon2Shots{
+        public static readonly string[] Ids={"S1","S3"};
+
+        /// <summary>ショットの姿勢と、そのとき使う本編時刻(太陽の向き)を返します。</summary>
+        public static void Resolve(string id,out L.Vector3 position,out Q rotation,out double time){
+            time=0;
+            if(id=="S1"){
+                // 南西の上空2.3kmから、島の重心(火山と礁湖と砂浜)を見下ろします。
+                Look(-3800,-4300,2300,1300,200,100,out position,out rotation);
+                return;
+            }
+            if(id=="S3"){
+                // 湾(島の重心から方位152度)の汀線を高さ格子から探し、30m内陸で目線1.7m、6m先の地面を見下ろします。
+                double theta=152*Math.PI/180;
+                var island=LoadIsland();
+                double cx=EarthToMoon2IslandGenerator.CenterEast,cy=EarthToMoon2IslandGenerator.CenterNorth;
+                double waterline=double.NaN;
+                for(double r=1500;r<3500;r+=0.5){
+                    if(island.Sample(cx+r*Math.Cos(theta),cy+r*Math.Sin(theta))<0.3){waterline=r;break;}
+                }
+                if(double.IsNaN(waterline)){throw new InvalidOperationException("S3の汀線が見つかりません。");}
+                double eye=waterline-30;
+                double ex=cx+eye*Math.Cos(theta),ey=cy+eye*Math.Sin(theta);
+                double tx=cx+(eye+6)*Math.Cos(theta),ty=cy+(eye+6)*Math.Sin(theta);
+                double ground=island.Sample(ex,ey);
+                Look(ex,ey,ground+EarthToMoon2RideModel.EyeHeight,tx,ty,island.Sample(tx,ty),out position,out rotation);
+                return;
+            }
+            throw new ArgumentException("未定義のショットです: "+id);
+        }
+
+        /// <summary>保存済みの島の高さ格子を、描画と同じ上書き層(海底は海面0で頭打ち)として読みます。</summary>
+        private static EarthToMoon2IslandHeight LoadIsland(){
+            byte[] bytes=File.ReadAllBytes(EarthToMoon2SceneBuilder.IslandHeightsPath);
+            var grid=new float[bytes.Length/4];
+            Buffer.BlockCopy(bytes,0,grid,0,bytes.Length);
+            return new EarthToMoon2IslandHeight(EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius),i=>grid[i],"shots",true);
+        }
+
+        /// <summary>島座標(東・北の弧長、海抜)を、地球中心原点の親空間位置(メートル)へ変換します。</summary>
+        public static void IslandToParent(double east,double north,double height,out double x,out double y,out double z){
+            double radius=EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius);
+            // LocalSurfaceHeightOverrideの弧長(x=atan2(e,f)R、z=atan2(n,√(e²+f²))R)の逆変換です。
+            double n=Math.Sin(north/radius),horizontal=Math.Cos(north/radius);
+            double e=horizontal*Math.Sin(east/radius),f=horizontal*Math.Cos(east/radius);
+            double r=radius+height;
+            x=-e*r;y=n*r;z=f*r;
+        }
+
+        private static void Look(double east,double north,double height,double targetEast,double targetNorth,double targetHeight,out L.Vector3 position,out Q rotation){
+            IslandToParent(east,north,height,out double x,out double y,out double z);
+            IslandToParent(targetEast,targetNorth,targetHeight,out double tx,out double ty,out double tz);
+            position=EarthToMoon2Math.Local(x,y,z);
+            double length=Math.Sqrt(x*x+y*y+z*z);
+            var up=new V((float)(x/length),(float)(y/length),(float)(z/length));
+            var forward=new V((float)(tx-x),(float)(ty-y),(float)(tz-z));
+            rotation=Q.LookRotation(forward.normalized,up);
+        }
+    }
+}

@@ -5350,6 +5350,7 @@ GameObject:
   - component: {fileID: 106490758}
   - component: {fileID: 106490757}
   - component: {fileID: 106490759}
+  - component: {fileID: 106490760}
   m_Layer: 0
   m_Name: EarthRoot
   m_TagString: Untagged
@@ -5436,6 +5437,20 @@ MonoBehaviour:
   - {fileID: 1440448485}
   - {fileID: 1579105161}
   - {fileID: 341653868}
+  m_IslandHeights: {fileID: 4900000, guid: 7ebf83c33f8ba3646b12a1d978ed1326, type: 3}
+  m_IslandHash: 41fb19d4931b02ab320a77ad36dc099613bcc2e3952f93c0a3d9036d656c3e65
+--- !u!114 &106490760
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 106490755}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 938ccb83a3d15624ba161709e3a8ce6a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.EarthToMoon2.Runtime::Omni.EarthToMoon2.EarthToMoon2IslandShading
 --- !u!1 &112833672
 GameObject:
   m_ObjectHideFlags: 0
