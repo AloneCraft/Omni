@@ -93,7 +93,7 @@ LightmapSettings:
     m_ExportTrainingData: 0
     m_TrainingDataDestination: TrainingData
     m_LightProbeSampleCountMultiplier: 4
-  m_LightingDataAsset: {fileID: 112000000, guid: 368dbdbe88448d7418a9d570162c3d7a, type: 2}
+  m_LightingDataAsset: {fileID: 112000000, guid: 64152846c529ba648b7d2fd0c8229a79, type: 2}
   m_LightingSettings: {fileID: 4890085278179872738, guid: 8cc65a881497c9a46997c7ba7e9fceb4, type: 2}
 --- !u!196 &4
 NavMeshSettings:
@@ -480,6 +480,11 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 343427424}
+  - component: {fileID: 343427429}
+  - component: {fileID: 343427428}
+  - component: {fileID: 343427427}
+  - component: {fileID: 343427426}
+  - component: {fileID: 343427425}
   m_Layer: 0
   m_Name: Finite Bake Space
   m_TagString: Untagged
@@ -513,8 +518,137 @@ Transform:
   - {fileID: 950089627}
   - {fileID: 1256649095}
   - {fileID: 1464835788}
+  - {fileID: 698777519}
   m_Father: {fileID: 1053827782}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &343427425
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 343427423}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6937fabcd1e410bb4fc84e7d771216e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Lighting.OmniAdaptiveProbeVolumeSpaceRequirement
+  expectedBakedSpaceRoot: {fileID: 0}
+--- !u!114 &343427426
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 343427423}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d0680c8d7234a18b9ce730af85ca14e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Lighting.OmniAdaptiveProbeVolumeSpace
+--- !u!114 &343427427
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 343427423}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
+  m_IsGlobal: 1
+  priority: 3.4028235e+38
+  blendDistance: 0
+  weight: 1
+  sharedProfile: {fileID: 0}
+--- !u!114 &343427428
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 343427423}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb66e15dbdf64c0a87559cdaa24c1d70, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Lighting.OmniLightProbeSpaceRequirement
+  expectedBakedSpaceRoot: {fileID: 0}
+--- !u!114 &343427429
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 343427423}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6df012d93f22816418813842b73436b8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Lighting.OmniLightProbeSpace
+  bakedSpaceRoot: {fileID: 0}
+--- !u!1 &698777518
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 698777519}
+  - component: {fileID: 698777520}
+  m_Layer: 0
+  m_Name: Dynamic Receiver Light Probes
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &698777519
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 698777518}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 343427424}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!220 &698777520
+LightProbeGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 698777518}
+  m_Enabled: 1
+  m_SourcePositions:
+  - {x: -4, y: 0.75, z: 0}
+  - {x: 0, y: 0.75, z: 0}
+  - {x: 4, y: 0.75, z: 0}
+  - {x: -4, y: 0.75, z: 3}
+  - {x: 0, y: 0.75, z: 3}
+  - {x: 4, y: 0.75, z: 3}
+  - {x: -4, y: 0.75, z: 6}
+  - {x: 0, y: 0.75, z: 6}
+  - {x: 4, y: 0.75, z: 6}
+  - {x: -4, y: 3.25, z: 0}
+  - {x: 0, y: 3.25, z: 0}
+  - {x: 4, y: 3.25, z: 0}
+  - {x: -4, y: 3.25, z: 3}
+  - {x: 0, y: 3.25, z: 3}
+  - {x: 4, y: 3.25, z: 3}
+  - {x: -4, y: 3.25, z: 6}
+  - {x: 0, y: 3.25, z: 6}
+  - {x: 4, y: 3.25, z: 6}
+  m_Dering: 1
 --- !u!1 &852489689
 GameObject:
   m_ObjectHideFlags: 1

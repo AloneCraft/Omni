@@ -9,3 +9,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Omni.PlanetSurface.Runtime")]
 [assembly: InternalsVisibleTo("Omni.Editor")]
 [assembly: InternalsVisibleTo("Assembly-CSharp")]
+[assembly: InternalsVisibleTo("OmniVerification.Runtime")]

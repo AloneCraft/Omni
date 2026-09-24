@@ -1053,6 +1053,7 @@ public static class OmniOpenEditorAutomation
                     {
                         "Omni.BatchRendering.Tests.OmniLightProbeSpaceTests",
                         "Omni.Editor.Manager.Tests.OmniLightProbeSpaceValidatorTests",
+                        "Omni.Editor.Manager.Tests.OmniAdaptiveProbeVolumeSpaceTests",
                         "Omni.BatchRendering.Tests.RadialSceneResidentStateIndexTests",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_CompareEqualKeys_DoesNotAllocate",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_EnumOrdering_PreservesNumericOrder",

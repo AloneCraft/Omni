@@ -463,6 +463,62 @@ namespace Omni.Verification.Editor
         }
 
         /// <summary>
+        /// APVと共有する最小SceneをLegacy Light Probe pipelineでベイクします。
+        /// APV cell dataは別資産なので、この処理では変更しません。
+        /// </summary>
+        [MenuItem("Tools/Omni/Verification/Bake Shared Probe Fixture Legacy Light Probes")]
+        public static string BakeAdaptiveProbeVolumeLegacyLightProbes()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException(
+                    "Exit Play Mode before baking Legacy Light Probe data.");
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                throw new InvalidOperationException(
+                    "The shared APV/Legacy fixture requires a graphics device for the Legacy bake; do not use -nographics.");
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (activeScene.IsValid() && activeScene.isDirty)
+            {
+                throw new InvalidOperationException(
+                    "Refusing to replace or bake from a dirty active Scene: " +
+                    activeScene.path);
+            }
+
+            SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            RenderPipelineAsset previousPipeline = QualitySettings.renderPipeline;
+            try
+            {
+                UniversalRenderPipelineAsset productPipeline =
+                    AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
+                        ProductPipelinePath);
+                if (productPipeline == null)
+                    throw new FileNotFoundException(
+                        "Product URP pipeline asset was not found.",
+                        ProductPipelinePath);
+
+                BakeScene(
+                    LightingVerificationPaths.AdaptiveProbeVolumeScene,
+                    productPipeline,
+                    requireSuccessfulBake: true);
+                AssetDatabase.SaveAssets();
+                int probeCount = LightmapSettings.lightProbes?.positions?.Length ?? 0;
+                if (probeCount <= 0)
+                {
+                    throw new InvalidOperationException(
+                        "Shared probe fixture did not produce Legacy Light Probe data.");
+                }
+                return $"Baked shared probe fixture Legacy Light Probes; " +
+                    $"scene={LightingVerificationPaths.AdaptiveProbeVolumeScene}; " +
+                    $"probes={probeCount}.";
+            }
+            finally
+            {
+                QualitySettings.renderPipeline = previousPipeline;
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+            }
+        }
+
+        /// <summary>
         /// APV検証Sceneだけを対象に、UnityのAPV専用非同期ベイクを開始します。
         /// </summary>
         [MenuItem("Tools/Omni/Verification/Bake Adaptive Probe Volume Verification")]
@@ -2549,6 +2605,20 @@ namespace Omni.Verification.Editor
                 new Vector3(0f, 1.1f, 1.5f));
             witness.lightProbeUsage = LightProbeUsage.BlendProbes;
             witness.gameObject.isStatic = false;
+            // Legacy Light Probes and APV authoring data intentionally coexist in this
+            // one fixture. URP selects one probe system per pipeline asset, so capture
+            // switches pipelines and never treats both as simultaneous GI inputs.
+            CreateLightProbeGrid(finiteRoot.transform);
+            if (!Omni.Editor.BatchRendering.OmniAdaptiveProbeVolumeSpaceAuthoring.TryEnsureContract(
+                    finiteRoot,
+                    null,
+                    recordUndo: false,
+                    out _,
+                    out string apvSpaceReason))
+            {
+                throw new InvalidOperationException(
+                    "Could not author the shared probe fixture space: " + apvSpaceReason);
+            }
 
             var controllerObject = new GameObject("APV Verification Controller");
             SceneManager.MoveGameObjectToScene(controllerObject, scene);
@@ -3031,11 +3101,17 @@ namespace Omni.Verification.Editor
             EditorSceneManager.SaveScene(hub);
         }
 
-        private static void BakeScene(string path, RenderPipelineAsset pipeline)
+        private static void BakeScene(
+            string path,
+            RenderPipelineAsset pipeline,
+            bool requireSuccessfulBake = false)
         {
             Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
             if (pipeline != null) QualitySettings.renderPipeline = pipeline;
-            Lightmapping.Bake();
+            bool baked = Lightmapping.Bake();
+            if (requireSuccessfulBake && !baked)
+                throw new InvalidOperationException(
+                    "Legacy Light Probe bake failed; Scene was not saved: " + path);
             if (Lightmapping.isRunning)
                 throw new InvalidOperationException("Lighting bake did not complete synchronously: " + path);
             EditorSceneManager.SaveScene(scene);

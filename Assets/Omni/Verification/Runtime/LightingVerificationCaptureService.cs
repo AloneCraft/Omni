@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -94,7 +95,9 @@ namespace Omni.Verification
             int width = 960,
             int height = 540,
             Bounds? physicalBounds = null,
-            bool requireInputBuffers = true)
+            bool requireInputBuffers = true,
+            bool captureRendererMask = true,
+            bool previewDisplayColor = false)
         {
             if (camera == null) throw new ArgumentNullException(nameof(camera));
             if (target == null) throw new ArgumentNullException(nameof(target));
@@ -109,11 +112,43 @@ namespace Omni.Verification
             Texture2D hdr = null;
             RenderTexture previousActive = RenderTexture.active;
             RenderTexture previousTarget = camera.targetTexture;
+            UniversalAdditionalCameraData additionalCameraData =
+                camera.GetComponent<UniversalAdditionalCameraData>();
+            VolumeManager volumeManager = VolumeManager.instance;
+            VolumeStack previousVolumeStack = volumeManager.stack;
+            VolumeStack previousCameraStack = additionalCameraData != null
+                ? additionalCameraData.volumeStack
+                : null;
+            VolumeStack requestVolumeStack = null;
             using var inputCapture = new CameraInputCaptureSession(camera, width, height);
             try
             {
+                if (!renderTexture.Create())
+                    throw new InvalidOperationException(
+                        "HDR RenderTexture could not be created.");
+                var request = new UniversalRenderPipeline.SingleCameraRequest
+                {
+                    destination = renderTexture
+                };
+                if (!RenderPipeline.SupportsRenderRequest(camera, request))
+                    throw new InvalidOperationException(
+                        "The active render pipeline does not support SingleCameraRequest.");
+                // URPのSingleCameraRequestは通常Camera経路の
+                // UpdateVolumeFrameworkを呼ばない。APV worldOffsetを含む
+                // Camera専用stackを、要求中だけ明示的に準備する。
+                if (additionalCameraData != null)
+                {
+                    requestVolumeStack = volumeManager.CreateStack();
+                    Transform trigger = additionalCameraData.volumeTrigger != null
+                        ? additionalCameraData.volumeTrigger
+                        : camera.transform;
+                    volumeManager.Update(requestVolumeStack, trigger,
+                        additionalCameraData.volumeLayerMask);
+                    additionalCameraData.volumeStack = requestVolumeStack;
+                    volumeManager.stack = requestVolumeStack;
+                }
                 camera.targetTexture = renderTexture;
-                camera.Render();
+                RenderPipeline.SubmitRenderRequest(camera, request);
                 inputCapture.CompleteReadback();
                 if (requireInputBuffers && !inputCapture.WasCaptured)
                     throw new InvalidOperationException(
@@ -125,15 +160,18 @@ namespace Omni.Verification
                 hdr.Apply(false, false);
 
                 Color[] pixels = hdr.GetPixels();
-                bool[] mask = CreateProjectedSphereMask(
-                    camera, physicalBounds ?? target.bounds, width, height);
+                // On/Off切り分けでは追加のPicking drawによるCamera packet変更を避ける。
+                bool[] mask = captureRendererMask
+                    ? CreateRendererGpuMask(camera, target, width, height)
+                    : new bool[width * height];
                 File.WriteAllBytes(
                     Path.Combine(outputDirectory, stem + ".exr"),
                     hdr.EncodeToEXR(Texture2D.EXRFlags.OutputAsFloat));
                 WritePreviewPng(pixels, width, height,
-                    Path.Combine(outputDirectory, stem + ".png"));
-                WriteMaskPng(mask, width, height,
-                    Path.Combine(outputDirectory, stem + "-id.png"));
+                    Path.Combine(outputDirectory, stem + ".png"), previewDisplayColor);
+                if (captureRendererMask)
+                    WriteMaskPng(mask, width, height,
+                        Path.Combine(outputDirectory, stem + "-id.png"));
                 if (inputCapture.WasCaptured)
                 {
                     WriteInputTexture(
@@ -164,6 +202,11 @@ namespace Omni.Verification
             finally
             {
                 camera.targetTexture = previousTarget;
+                if (additionalCameraData != null)
+                    additionalCameraData.volumeStack = previousCameraStack;
+                volumeManager.stack = previousVolumeStack;
+                if (requestVolumeStack != null)
+                    volumeManager.DestroyStack(requestVolumeStack);
                 RenderTexture.active = previousActive;
                 if (hdr != null)
                     UnityEngine.Object.DestroyImmediate(hdr);
@@ -264,11 +307,10 @@ namespace Omni.Verification
             Mesh mesh = filter != null ? filter.sharedMesh : null;
             if (mesh == null)
                 throw new InvalidOperationException(
-                    "Physical surface comparison requires a readable MeshFilter mesh.");
+                    "Physical surface comparison requires a MeshFilter mesh.");
 
-            Vector3[] vertices = mesh.vertices;
-            Vector3[] normals = mesh.normals;
-            int[] triangles = mesh.triangles;
+            ReadMeshGeometry(mesh, out Vector3[] vertices,
+                out Vector3[] normals, out int[] triangles);
             if (vertices.Length == 0 || triangles.Length < 3)
                 throw new InvalidOperationException("Comparison mesh does not contain triangles.");
 
@@ -276,7 +318,10 @@ namespace Omni.Verification
             int count = 0;
             double referenceLuminance = 0d;
             double candidateLuminance = 0d;
-            Matrix4x4 localToWorld = physicalTarget.transform.localToWorldMatrix;
+            if (!TryBuildPhysicalLocalToWorld(
+                    physicalTarget, referenceCamera, out Matrix4x4 localToWorld))
+                throw new InvalidOperationException(
+                    $"Could not resolve Logical render pose for {physicalTarget.name}.");
             Matrix4x4 normalToWorld = localToWorld.inverse.transpose;
 
             for (int triangle = 0; triangle + 2 < triangles.Length; triangle += 3)
@@ -305,12 +350,11 @@ namespace Omni.Verification
                     Vector3 worldPoint = localToWorld.MultiplyPoint3x4(localPoint);
                     Vector3 worldNormal = normalToWorld.MultiplyVector(localNormal).normalized;
                     Vector3 toCamera = referenceCamera.transform.position - worldPoint;
-                    if (toCamera.sqrMagnitude <= 1.0e-8f ||
-                        Vector3.Dot(worldNormal, toCamera.normalized) < MinimumFrontFacingCosine)
-                    {
+                    if (toCamera.sqrMagnitude <= 1.0e-8f)
                         continue;
-                    }
 
+                    // Importer normals and split shells can disagree with triangle winding.
+                    // Raw-depth equality below is the authoritative visible-surface proof.
                     if (!TryProjectPhysicalTrianglePoint(
                             referenceCamera, world0, world1, world2, barycentric,
                             out Vector3 referenceViewport) ||
@@ -393,11 +437,10 @@ namespace Omni.Verification
             Mesh mesh = filter != null ? filter.sharedMesh : null;
             if (mesh == null)
                 throw new InvalidOperationException(
-                    "Physical input comparison requires a readable MeshFilter mesh.");
+                    "Physical input comparison requires a MeshFilter mesh.");
 
-            Vector3[] vertices = mesh.vertices;
-            Vector3[] normals = mesh.normals;
-            int[] triangles = mesh.triangles;
+            ReadMeshGeometry(mesh, out Vector3[] vertices,
+                out Vector3[] normals, out int[] triangles);
             var referenceCandidateDepthErrors = new List<float>();
             var referenceExpectedDepthErrors = new List<float>();
             var candidateExpectedDepthErrors = new List<float>();
@@ -409,11 +452,31 @@ namespace Omni.Verification
             var candidateExpectedNormalAngles = new List<float>();
             double referenceDepthSum = 0d;
             double candidateDepthSum = 0d;
+            int physicalSurfaceSampleCount = 0;
+            int referenceProjectedSampleCount = 0;
+            int candidateProjectedSampleCount = 0;
+            Vector2 referenceProjectedPixelMin = new(float.PositiveInfinity, float.PositiveInfinity);
+            Vector2 referenceProjectedPixelMax = new(float.NegativeInfinity, float.NegativeInfinity);
+            Vector2 candidateProjectedPixelMin = new(float.PositiveInfinity, float.PositiveInfinity);
+            Vector2 candidateProjectedPixelMax = new(float.NegativeInfinity, float.NegativeInfinity);
+            GetMaskPixelBounds(reference, out Vector2 referenceGpuIdPixelMin,
+                out Vector2 referenceGpuIdPixelMax);
+            GetMaskPixelBounds(candidate, out Vector2 candidateGpuIdPixelMin,
+                out Vector2 candidateGpuIdPixelMax);
+            int referenceGpuIdSampleCount = 0;
+            int candidateGpuIdSampleCount = 0;
+            int referenceDepthTextureSampleCount = 0;
+            int candidateDepthTextureSampleCount = 0;
+            int referenceExpectedDepthSampleCount = 0;
+            int candidateExpectedDepthSampleCount = 0;
             int projectedDepthSampleCount = 0;
             int referenceVisibleDepthSampleCount = 0;
             int candidateVisibleDepthSampleCount = 0;
             int rejectedDepthSampleCount = 0;
-            Matrix4x4 localToWorld = physicalTarget.transform.localToWorldMatrix;
+            if (!TryBuildPhysicalLocalToWorld(
+                    physicalTarget, referenceCamera, out Matrix4x4 localToWorld))
+                throw new InvalidOperationException(
+                    $"Could not resolve Logical render pose for {physicalTarget.name}.");
             Matrix4x4 normalToWorld = localToWorld.inverse.transpose;
 
             for (int triangle = 0; triangle + 2 < triangles.Length; triangle += 3)
@@ -440,43 +503,65 @@ namespace Omni.Verification
                         normal1 * barycentric.y + normal2 * barycentric.z;
                     Vector3 worldPoint = localToWorld.MultiplyPoint3x4(localPoint);
                     Vector3 expectedNormal = normalToWorld.MultiplyVector(localNormal).normalized;
+                    physicalSurfaceSampleCount++;
                     Vector3 toCamera = referenceCamera.transform.position - worldPoint;
-                    if (toCamera.sqrMagnitude <= 1.0e-8f ||
-                        Vector3.Dot(expectedNormal, toCamera.normalized) < MinimumFrontFacingCosine ||
-                        !TryProjectPhysicalTrianglePoint(
-                            referenceCamera, world0, world1, world2, barycentric,
-                            out Vector3 referenceViewport) ||
-                        !TryProjectPhysicalTrianglePoint(
-                            candidateCamera, world0, world1, world2, barycentric,
-                            out Vector3 candidateViewport))
-                    {
+                    if (toCamera.sqrMagnitude <= 1.0e-8f)
                         continue;
+
+                    bool referenceProjected = TryProjectPhysicalTrianglePoint(
+                        referenceCamera, world0, world1, world2, barycentric,
+                        out Vector3 referenceViewport);
+                    bool candidateProjected = TryProjectPhysicalTrianglePoint(
+                        candidateCamera, world0, world1, world2, barycentric,
+                        out Vector3 candidateViewport);
+                    if (referenceProjected)
+                    {
+                        referenceProjectedSampleCount++;
+                        AccumulatePixelBounds(reference, referenceViewport,
+                            ref referenceProjectedPixelMin, ref referenceProjectedPixelMax);
                     }
+                    if (candidateProjected)
+                    {
+                        candidateProjectedSampleCount++;
+                        AccumulatePixelBounds(candidate, candidateViewport,
+                            ref candidateProjectedPixelMin, ref candidateProjectedPixelMax);
+                    }
+                    if (!referenceProjected || !candidateProjected)
+                        continue;
+                    if (ContainsMaskPixel(reference, referenceViewport))
+                        referenceGpuIdSampleCount++;
+                    if (ContainsMaskPixel(candidate, candidateViewport))
+                        candidateGpuIdSampleCount++;
+
+                    bool referenceSampled = TrySampleInterior(
+                        reference.DepthPixels, reference.Mask,
+                        reference.Width, reference.Height,
+                        referenceViewport, out Color referenceDepthPixel);
+                    bool candidateSampled = TrySampleInterior(
+                        candidate.DepthPixels, candidate.Mask,
+                        candidate.Width, candidate.Height,
+                        candidateViewport, out Color candidateDepthPixel);
+                    if (referenceSampled) referenceDepthTextureSampleCount++;
+                    if (candidateSampled) candidateDepthTextureSampleCount++;
+                    bool referenceExpected = TryGetExpectedRasterDepth(
+                        reference, worldPoint,
+                        out float referenceRasterExpectedDepth,
+                        out float referenceExpectedRawDepth);
+                    bool candidateExpected = TryGetExpectedRasterDepth(
+                        candidate, worldPoint,
+                        out float candidateRasterExpectedDepth,
+                        out float candidateExpectedRawDepth);
+                    if (referenceExpected) referenceExpectedDepthSampleCount++;
+                    if (candidateExpected) candidateExpectedDepthSampleCount++;
 
                     bool visiblePhysicalSurface = false;
-                    if (TrySampleInterior(
-                            reference.DepthPixels, reference.Mask,
-                            reference.Width, reference.Height,
-                            referenceViewport, out Color referenceDepthPixel) &&
-                        TrySampleInterior(
-                            candidate.DepthPixels, candidate.Mask,
-                            candidate.Width, candidate.Height,
-                            candidateViewport, out Color candidateDepthPixel) &&
+                    if (referenceSampled && candidateSampled &&
                         float.IsFinite(referenceDepthPixel.r) &&
                         float.IsFinite(candidateDepthPixel.r) &&
                         float.IsFinite(referenceDepthPixel.g) &&
                         float.IsFinite(candidateDepthPixel.g) &&
                         referenceDepthPixel.r > 0f && candidateDepthPixel.r > 0f &&
-                        TryGetExpectedRasterDepth(
-                            reference,
-                            worldPoint,
-                            out float referenceRasterExpectedDepth,
-                            out float referenceExpectedRawDepth) &&
-                        TryGetExpectedRasterDepth(
-                            candidate,
-                            worldPoint,
-                            out float candidateRasterExpectedDepth,
-                            out float candidateExpectedRawDepth))
+                        referenceExpected && candidateExpected)
                     {
                         projectedDepthSampleCount++;
                         float referenceExpectedDepth = Vector3.Dot(
@@ -545,6 +630,25 @@ namespace Omni.Verification
                 runId = runId,
                 feature = feature.ToString(),
                 rendererMode = rendererMode,
+                meshVertexCount = vertices.Length,
+                meshTriangleCount = triangles.Length / 3,
+                physicalSurfaceSampleCount = physicalSurfaceSampleCount,
+                referenceProjectedSampleCount = referenceProjectedSampleCount,
+                candidateProjectedSampleCount = candidateProjectedSampleCount,
+                referenceProjectedPixelMin = referenceProjectedPixelMin,
+                referenceProjectedPixelMax = referenceProjectedPixelMax,
+                candidateProjectedPixelMin = candidateProjectedPixelMin,
+                candidateProjectedPixelMax = candidateProjectedPixelMax,
+                referenceGpuIdPixelMin = referenceGpuIdPixelMin,
+                referenceGpuIdPixelMax = referenceGpuIdPixelMax,
+                candidateGpuIdPixelMin = candidateGpuIdPixelMin,
+                candidateGpuIdPixelMax = candidateGpuIdPixelMax,
+                referenceGpuIdSampleCount = referenceGpuIdSampleCount,
+                candidateGpuIdSampleCount = candidateGpuIdSampleCount,
+                referenceDepthTextureSampleCount = referenceDepthTextureSampleCount,
+                candidateDepthTextureSampleCount = candidateDepthTextureSampleCount,
+                referenceExpectedDepthSampleCount = referenceExpectedDepthSampleCount,
+                candidateExpectedDepthSampleCount = candidateExpectedDepthSampleCount,
                 projectedDepthSampleCount = projectedDepthSampleCount,
                 referenceVisibleDepthSampleCount = referenceVisibleDepthSampleCount,
                 candidateVisibleDepthSampleCount = candidateVisibleDepthSampleCount,
@@ -592,6 +696,254 @@ namespace Omni.Verification
                 candidateExpectedNormalMeanAngle = Mean(candidateExpectedNormalAngles),
                 candidateExpectedNormalP95Angle = Percentile95(candidateExpectedNormalAngles)
             };
+        }
+
+        /// <summary>
+        /// ImporterのRead/Write設定を変更せず、CPU readableでないFBXも読み取り専用
+        /// MeshDataから検証用の頂点・法線・三角形へ展開します。
+        /// </summary>
+        /// <summary>
+        /// Unity Transformが表示Proxyの場合も、GPUへ渡すLogical RenderPoseと同じ
+        /// camera-relative有限変換から検証用object-to-world行列を構築します。
+        /// </summary>
+        private static bool TryBuildPhysicalLocalToWorld(
+            Renderer renderer,
+            Camera camera,
+            out Matrix4x4 matrix)
+        {
+            matrix = Matrix4x4.identity;
+            if (renderer == null || camera == null)
+                return false;
+            if (TryBuildPhysicalLocalToWorldFromMpb(renderer, camera, out matrix))
+                return true;
+            if (!Omni.Logical.RenderPose.TryResolve(
+                    camera.transform, out Omni.Logical.RenderPose cameraPose) ||
+                !cameraPose.TryGetPosition(out Omni.Logical.Position3 cameraPosition) ||
+                !Omni.RadialGlobalRenderSystem.TryResolveRenderPose(
+                    renderer, camera, default, out Omni.Logical.RenderPose targetPose) ||
+                !Omni.Rendering.Radial.DrawTransform.TryCreate(
+                    cameraPosition, in targetPose,
+                    out Omni.Rendering.Radial.DrawTransform drawTransform) ||
+                !TryComposeFiniteRelative(drawTransform, float3.zero, out float3 origin) ||
+                !TryComposeFiniteRelative(drawTransform, new float3(1f, 0f, 0f),
+                    out float3 pointX) ||
+                !TryComposeFiniteRelative(drawTransform, new float3(0f, 1f, 0f),
+                    out float3 pointY) ||
+                !TryComposeFiniteRelative(drawTransform, new float3(0f, 0f, 1f),
+                    out float3 pointZ))
+            {
+                return false;
+            }
+
+            float3 axisX = pointX - origin;
+            float3 axisY = pointY - origin;
+            float3 axisZ = pointZ - origin;
+            Vector3 cameraWorld = camera.transform.position;
+            matrix = new Matrix4x4(
+                new Vector4(axisX.x, axisX.y, axisX.z, 0f),
+                new Vector4(axisY.x, axisY.y, axisY.z, 0f),
+                new Vector4(axisZ.x, axisZ.y, axisZ.z, 0f),
+                new Vector4(
+                    cameraWorld.x + origin.x,
+                    cameraWorld.y + origin.y,
+                    cameraWorld.z + origin.z,
+                    1f));
+            Vector3 finitePosition = matrix.MultiplyPoint3x4(Vector3.zero);
+            Vector3 finiteBasis = matrix.MultiplyVector(Vector3.one);
+            return float.IsFinite(finitePosition.x) &&
+                float.IsFinite(finitePosition.y) &&
+                float.IsFinite(finitePosition.z) &&
+                float.IsFinite(finiteBasis.x) &&
+                float.IsFinite(finiteBasis.y) &&
+                float.IsFinite(finiteBasis.z);
+        }
+
+        private static bool TryBuildPhysicalLocalToWorldFromMpb(
+            Renderer renderer,
+            Camera camera,
+            out Matrix4x4 matrix)
+        {
+            matrix = Matrix4x4.identity;
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            int useId = Shader.PropertyToID("_RadialGlobal_UseRadialTransform");
+            if (block.GetFloat(useId) <= 0.5f)
+                return false;
+
+            Vector4 relative = block.GetVector(
+                Shader.PropertyToID("_RadialGlobal_RadialTransformRelative"));
+            Vector4 exponents = block.GetVector(
+                Shader.PropertyToID("_RadialGlobal_RadialTransformExponents"));
+            Vector4 row0 = block.GetVector(
+                Shader.PropertyToID("_RadialGlobal_RadialTransformBasisRow0"));
+            Vector4 row1 = block.GetVector(
+                Shader.PropertyToID("_RadialGlobal_RadialTransformBasisRow1"));
+            Vector4 row2 = block.GetVector(
+                Shader.PropertyToID("_RadialGlobal_RadialTransformBasisRow2"));
+            float positionScale = Mathf.Pow(2f, exponents.x);
+            float basisScale = Mathf.Pow(2f, exponents.y);
+            if (!float.IsFinite(positionScale) || !float.IsFinite(basisScale))
+                return false;
+
+            Vector3 cameraWorld = camera.transform.position;
+            matrix = new Matrix4x4(
+                new Vector4(row0.x * basisScale, row1.x * basisScale,
+                    row2.x * basisScale, 0f),
+                new Vector4(row0.y * basisScale, row1.y * basisScale,
+                    row2.y * basisScale, 0f),
+                new Vector4(row0.z * basisScale, row1.z * basisScale,
+                    row2.z * basisScale, 0f),
+                new Vector4(
+                    cameraWorld.x + relative.x * positionScale,
+                    cameraWorld.y + relative.y * positionScale,
+                    cameraWorld.z + relative.z * positionScale,
+                    1f));
+            return IsFinite(matrix);
+        }
+
+        private static bool TryComposeFiniteRelative(
+            in Omni.Rendering.Radial.DrawTransform drawTransform,
+            in float3 local,
+            out float3 relative)
+        {
+            relative = float3.zero;
+            if (!drawTransform.TryComposeLocalPoint(
+                    local, out float3 mantissa, out float exponent))
+                return false;
+            relative = mantissa * math.exp2(exponent);
+            return math.all(math.isfinite(relative));
+        }
+
+        private static bool IsFinite(Matrix4x4 value)
+        {
+            for (int row = 0; row < 4; row++)
+            for (int column = 0; column < 4; column++)
+            {
+                if (!float.IsFinite(value[row, column])) return false;
+            }
+            return true;
+        }
+
+        private static void ReadMeshGeometry(
+            Mesh mesh,
+            out Vector3[] vertices,
+            out Vector3[] normals,
+            out int[] triangles)
+        {
+            using Mesh.MeshDataArray meshDataArray =
+                Mesh.AcquireReadOnlyMeshData(mesh);
+            if (meshDataArray.Length != 1)
+                throw new InvalidOperationException(
+                    $"Expected one read-only MeshData entry; found={meshDataArray.Length}.");
+
+            Mesh.MeshData meshData = meshDataArray[0];
+            using var positions = new NativeArray<Vector3>(
+                meshData.vertexCount, Allocator.Temp,
+                NativeArrayOptions.UninitializedMemory);
+            meshData.GetVertices(positions);
+            vertices = positions.ToArray();
+
+            if (meshData.HasVertexAttribute(VertexAttribute.Normal))
+            {
+                using var sourceNormals = new NativeArray<Vector3>(
+                    meshData.vertexCount, Allocator.Temp,
+                    NativeArrayOptions.UninitializedMemory);
+                meshData.GetNormals(sourceNormals);
+                normals = sourceNormals.ToArray();
+            }
+            else
+            {
+                normals = Array.Empty<Vector3>();
+            }
+
+            var triangleIndices = new List<int>();
+            if (meshData.indexFormat == IndexFormat.UInt32)
+            {
+                NativeArray<uint> sourceIndices = meshData.GetIndexData<uint>();
+                AppendTriangleIndices(meshData, sourceIndices, triangleIndices);
+            }
+            else
+            {
+                NativeArray<ushort> sourceIndices = meshData.GetIndexData<ushort>();
+                AppendTriangleIndices(meshData, sourceIndices, triangleIndices);
+            }
+            triangles = triangleIndices.ToArray();
+            if (vertices.Length == 0 || triangles.Length < 3)
+                throw new InvalidOperationException(
+                    $"Comparison mesh does not contain triangles: {mesh.name}.");
+        }
+
+        private static void AppendTriangleIndices(
+            Mesh.MeshData meshData,
+            NativeArray<uint> sourceIndices,
+            List<int> destination)
+        {
+            for (int subMeshIndex = 0;
+                 subMeshIndex < meshData.subMeshCount;
+                 subMeshIndex++)
+            {
+                SubMeshDescriptor subMesh = meshData.GetSubMesh(subMeshIndex);
+                if (subMesh.topology != MeshTopology.Triangles)
+                    continue;
+                int end = subMesh.indexStart + subMesh.indexCount;
+                for (int index = subMesh.indexStart; index < end; index++)
+                    destination.Add(checked((int)sourceIndices[index]));
+            }
+        }
+
+        private static void AppendTriangleIndices(
+            Mesh.MeshData meshData,
+            NativeArray<ushort> sourceIndices,
+            List<int> destination)
+        {
+            for (int subMeshIndex = 0;
+                 subMeshIndex < meshData.subMeshCount;
+                 subMeshIndex++)
+            {
+                SubMeshDescriptor subMesh = meshData.GetSubMesh(subMeshIndex);
+                if (subMesh.topology != MeshTopology.Triangles)
+                    continue;
+                int end = subMesh.indexStart + subMesh.indexCount;
+                for (int index = subMesh.indexStart; index < end; index++)
+                    destination.Add(sourceIndices[index]);
+            }
+        }
+
+        private static void AccumulatePixelBounds(
+            Capture capture,
+            Vector3 viewport,
+            ref Vector2 minimum,
+            ref Vector2 maximum)
+        {
+            var pixel = new Vector2(
+                viewport.x * capture.Width,
+                viewport.y * capture.Height);
+            minimum = Vector2.Min(minimum, pixel);
+            maximum = Vector2.Max(maximum, pixel);
+        }
+
+        private static void GetMaskPixelBounds(
+            Capture capture,
+            out Vector2 minimum,
+            out Vector2 maximum)
+        {
+            minimum = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            maximum = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            for (int index = 0; index < capture.Mask.Length; index++)
+            {
+                if (!capture.Mask[index]) continue;
+                var pixel = new Vector2(index % capture.Width, index / capture.Width);
+                minimum = Vector2.Min(minimum, pixel);
+                maximum = Vector2.Max(maximum, pixel);
+            }
+        }
+
+        private static bool ContainsMaskPixel(Capture capture, Vector3 viewport)
+        {
+            int x = Mathf.FloorToInt(viewport.x * capture.Width);
+            int y = Mathf.FloorToInt(viewport.y * capture.Height);
+            return x >= 0 && y >= 0 && x < capture.Width && y < capture.Height &&
+                capture.Mask[y * capture.Width + x];
         }
 
         private static bool IsVisiblePhysicalSurfaceSample(
@@ -915,6 +1267,132 @@ namespace Omni.Verification
                 JsonUtility.ToJson(metrics, true));
         }
 
+        /// <summary>
+        /// Bounds投影ではなく対象Renderer自身のPicking passを専用RTへ描き、
+        /// Radial/Standardそれぞれの実ジオメトリIDマスクを取得します。
+        /// </summary>
+        private static bool[] CreateRendererGpuMask(
+            Camera camera,
+            Renderer target,
+            int width,
+            int height)
+        {
+            var maskTarget = new RenderTexture(
+                width, height, 24, RenderTextureFormat.ARGB32,
+                RenderTextureReadWrite.Linear)
+            {
+                name = "Lighting Verification GPU ID"
+            };
+            var texture = new Texture2D(
+                width, height, TextureFormat.RGBA32, false, true);
+            RenderTexture previousActive = RenderTexture.active;
+            // Camera.Render後の共有packetを推測せず、この専用Cameraの状態を
+            // Picking draw直前に明示適用してCamera間リークを防ぎます。
+            Omni.RadialGlobalRenderSystem.ApplyForCamera(camera);
+            var command = new CommandBuffer
+            {
+                name = "Lighting Verification Target GPU ID"
+            };
+            Material standardIdMaterial = null;
+            try
+            {
+                command.SetRenderTarget(maskTarget);
+                command.ClearRenderTarget(true, true, Color.clear);
+                // SetViewProjectionMatricesはCameraの未変換projectionを受け取り、
+                // 実行時にbackend変換されます。GPU変換済み行列を渡すと二重変換になります。
+                command.SetViewProjectionMatrices(
+                    camera.worldToCameraMatrix,
+                    camera.projectionMatrix);
+                command.SetGlobalVector("_SelectionID", Color.white);
+
+                Material[] materials = target.sharedMaterials;
+                int subMeshCount = 1;
+                if (target.TryGetComponent(out MeshFilter filter) &&
+                    filter.sharedMesh != null)
+                {
+                    subMeshCount = filter.sharedMesh.subMeshCount;
+                }
+                for (int subMesh = 0; subMesh < subMeshCount; subMesh++)
+                {
+                    Material material = materials.Length > 0
+                        ? materials[Math.Min(subMesh, materials.Length - 1)]
+                        : null;
+                    int pass = material != null
+                        ? material.FindPass("ScenePickingPass")
+                        : -1;
+                    if (pass < 0 && material != null &&
+                        material.shader != null &&
+                        material.shader.name == "Universal Render Pipeline/Lit" &&
+                        material.HasProperty("_Surface") &&
+                        Mathf.Approximately(material.GetFloat("_Surface"), 0f) &&
+                        material.HasProperty("_AlphaClip") &&
+                        Mathf.Approximately(material.GetFloat("_AlphaClip"), 0f) &&
+                        !(camera.TryGetComponent(out Omni.RadialCamera radial) &&
+                          radial.isActiveAndEnabled))
+                    {
+                        // Standard URP LitにはScenePickingPassがない。Standard Camera
+                        // の不透明メッシュだけ、同じGPU DrawRendererで白いIDを描く。
+                        if (standardIdMaterial == null)
+                        {
+                            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+                            if (unlit == null)
+                                throw new InvalidOperationException(
+                                    "URP Unlit ID fallback shader was not found.");
+                            standardIdMaterial = new Material(unlit)
+                            {
+                                hideFlags = HideFlags.HideAndDontSave
+                            };
+                            standardIdMaterial.SetColor("_BaseColor", Color.white);
+                            standardIdMaterial.SetTexture("_BaseMap", Texture2D.whiteTexture);
+                            standardIdMaterial.SetFloat("_Surface", 0f);
+                            standardIdMaterial.SetFloat("_ZWrite", 1f);
+                            if (material.HasProperty("_Cull"))
+                                standardIdMaterial.SetFloat("_Cull",
+                                    material.GetFloat("_Cull"));
+                        }
+                        material = standardIdMaterial;
+                        pass = material.FindPass("Unlit");
+                    }
+                    if (pass < 0)
+                        throw new InvalidOperationException(
+                            $"Renderer material has no Radial-compatible " +
+                            $"ScenePickingPass: {target.name}, subMesh={subMesh}.");
+                    command.DrawRenderer(target, material, subMesh, pass);
+                }
+                Graphics.ExecuteCommandBuffer(command);
+
+                RenderTexture.active = maskTarget;
+                texture.ReadPixels(
+                    new Rect(0f, 0f, width, height), 0, 0, false);
+                texture.Apply(false, false);
+                Color32[] pixels = texture.GetPixels32();
+                var mask = new bool[pixels.Length];
+                int drawnPixelCount = 0;
+                // GetPixels32とCaptureの配列はいずれもbottom-left原点です。
+                for (int index = 0; index < pixels.Length; index++)
+                {
+                    Color32 pixel = pixels[index];
+                    mask[index] = pixel.r > 127 || pixel.g > 127 ||
+                        pixel.b > 127 || pixel.a > 127;
+                    if (mask[index]) drawnPixelCount++;
+                }
+                if (drawnPixelCount <= 0)
+                    throw new InvalidOperationException(
+                        $"Renderer GPU ID mask was empty: {target.name}.");
+                return mask;
+            }
+            finally
+            {
+                RenderTexture.active = previousActive;
+                command.Release();
+                if (standardIdMaterial != null)
+                    UnityEngine.Object.DestroyImmediate(standardIdMaterial);
+                UnityEngine.Object.DestroyImmediate(texture);
+                maskTarget.Release();
+                UnityEngine.Object.DestroyImmediate(maskTarget);
+            }
+        }
+
         private static bool[] CreateProjectedSphereMask(
             Camera camera,
             Bounds bounds,
@@ -1116,13 +1594,20 @@ namespace Omni.Verification
         }
 
         private static void WritePreviewPng(
-            Color[] hdrPixels, int width, int height, string path)
+            Color[] hdrPixels, int width, int height, string path, bool displayColor = false)
         {
             var texture = new Texture2D(width, height, TextureFormat.RGBA32, false, false);
             var preview = new Color[hdrPixels.Length];
             for (int i = 0; i < hdrPixels.Length; i++)
             {
                 Color value = hdrPixels[i];
+                // PostProcess済みCameraの比較では二重のトーンマッピングをせずPNG用にsRGB化する。
+                if (displayColor)
+                {
+                    preview[i] = value.gamma;
+                    preview[i].a = 1f;
+                    continue;
+                }
                 preview[i] = new Color(
                     value.r / (1f + Mathf.Max(0f, value.r)),
                     value.g / (1f + Mathf.Max(0f, value.g)),
