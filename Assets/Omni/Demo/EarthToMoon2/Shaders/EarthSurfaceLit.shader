@@ -126,6 +126,7 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
             CBUFFER_END
 
             #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2IslandSurface.hlsl"
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2Ocean.hlsl"
 
             struct Attributes
             {
@@ -204,6 +205,28 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 smoothness = lerp(smoothness, island.smoothness, island.weight);
                 normalWS = normalize(lerp(normalWS, island.normalWS, island.weight));
 
+                // 海面(E2Ocean.hlsl)。水の画素だけ、波の法線・粗さ・泡で塗り替えます。形状は海抜0のままです。
+                half water = saturate(1.0 - land);
+                half3 geometricNormal = normalize(input.normalWS);
+                half3 upWS = geometricNormal;
+                float shelter = 1.0 - smoothstep(-12.0, -4.0, island.ground) * saturate(island.weight * 2.0);
+                E2OceanSurface ocean = E2EvaluateOcean(island.position, island.footprint, island.valid > 0.5, shelter, geometricNormal, _Time.y);
+                float foam = 0.0;
+                if (island.valid > 0.5)
+                {
+                    float outer = 0.0;
+                    if (island.mask.a > 0.4 && island.ground > -1.5)
+                    {
+                        outer = E2OuterReef(island.position);
+                    }
+                    foam = saturate(ocean.foam + E2ShoreFoam(island.position, island.ground, island.mask.a, outer, _Time.y));
+                }
+                foam *= water;
+                normalWS = normalize(lerp(normalWS, ocean.normalWS, water * (1.0 - foam)));
+                smoothness = lerp(smoothness, ocean.smoothness, water);
+                day = lerp(day, half3(0.8, 0.82, 0.84), foam);
+                smoothness = lerp(smoothness, 0.25, foam);
+
                 // 雲は反射率の高い拡散面として表面へ合成します(雲の立体殻は大気段階で重ねます)。
                 // 近くの地表に貼った雲は地面の模様に見えるため、画素までの距離15〜60kmで消します。
                 cloud *= smoothstep(15000.0, 60000.0, length(relative));
@@ -215,6 +238,14 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 half sunCosine = dot(normalWS, mainLight.direction);
                 half night = smoothstep(0.08h, -0.12h, sunCosine) * (1 - cloud * 0.8h);
                 half3 emission = SAMPLE_TEXTURE2D(_NightMap, sampler_NightMap, input.uv).rgb * _NightIntensity * night;
+                // 空の映り込み(暫定)。Skyboxは星空なので、水面のフレネル反射に空の近似色を足します。
+                {
+                    float3 view = normalize(input.logicalViewDirectionWS);
+                    float3 reflected = reflect(-view, normalWS);
+                    float fresnel = 0.02 + 0.98 * pow(1.0 - saturate(dot(normalWS, view)), 5.0);
+                    float3 sky = E2OceanSkyApprox(reflected, upWS, mainLight.direction, mainLight.color);
+                    emission += sky * fresnel * water * (1.0 - foam) * (1.0 - cloud);
+                }
 
                 InputData inputData = (InputData)0;
                 // Mappedはラスタ専用です。PBRの位置・視線方向・影は物理/Logical空間を使います。

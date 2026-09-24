@@ -80,6 +80,35 @@ namespace Omni.EarthToMoon2.Editor{
             }
             if(text.StartsWith("capture:",StringComparison.Ordinal)){return Capture(text);}
             if(text.StartsWith("fallback-active:",StringComparison.Ordinal)){return SetFallbackActive(text.Substring(16)=="1");}
+            if(text.StartsWith("warp:",StringComparison.Ordinal)){
+                // 診断専用: Radialの写像を一時的に切り替えます(静的な値でドメインリロード時にtrueへ戻ります)。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("warpはPlay中の診断専用です。");}
+                RadialGlobalRenderSystem.WarpEnabled=text.Substring(5)=="1";
+                return "warp="+RadialGlobalRenderSystem.WarpEnabled;
+            }
+            if(text.StartsWith("brg:",StringComparison.Ordinal)){
+                // 診断専用: Scene BRGと通常Rendererの描画経路を切り替えます。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("brgはPlay中の診断専用です。");}
+                var mode=Omni.BatchRendering.RadialSceneBatchBackendMode.Legacy;
+                if(text.Substring(4)=="1"){mode=Omni.BatchRendering.RadialSceneBatchBackendMode.BatchRendererGroup;}
+                Omni.BatchRendering.RadialSceneBatchRendererService.SetMode(mode);
+                return "brg="+mode;
+            }
+            if(text.StartsWith("grabscreen:",StringComparison.Ordinal)){
+                // 診断専用: Game Viewの実際の画面を保存します(次のフレームで書き出されます)。手動描画(grab)との比較用です。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("grabscreenはPlay中の診断専用です。");}
+                Directory.CreateDirectory(CaptureFolder);
+                string path=Path.GetFullPath(CaptureFolder+"/"+text.Substring(11)+".png");
+                ScreenCapture.CaptureScreenshot(path);
+                return "capture="+path+" (written on the next frame)";
+            }
+            if(text.StartsWith("grab:",StringComparison.Ordinal)){
+                // 診断専用: シークせず、今のMain Cameraをそのまま撮ります。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("grabはPlay中の診断専用です。");}
+                string path=RenderToPng(FindDirector().RenderCamera,text.Substring(5),out RenderTexture target,out Texture2D image);
+                UnityEngine.Object.DestroyImmediate(image);target.Release();UnityEngine.Object.DestroyImmediate(target);
+                return "capture="+path;
+            }
             if(text.StartsWith("shot:",StringComparison.Ordinal)){throw new InvalidOperationException("shotはPlay中だけ実行できます(表面LODはPlay開始時に初期化されるため)。");}
             throw new ArgumentException("Unknown EarthToMoon2 command: "+text);
         }

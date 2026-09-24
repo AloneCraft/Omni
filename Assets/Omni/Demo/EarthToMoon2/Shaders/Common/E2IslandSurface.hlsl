@@ -40,6 +40,12 @@ struct E2IslandSurface
     float smoothness;
     float land;   // 1で陸、0で水(海の反射と夜景の判定に使います)
     float weight; // 島を適用する重み(0で地球の画像のまま)
+    // 以下は島の外でも、島座標が有効な範囲(40km以内)なら設定します。海面(E2Ocean.hlsl)が使います。
+    float valid;       // 1で島座標が有効
+    float3 position;   // 島座標(東、北、海抜)
+    float footprint;   // 画素1つが覆う水平距離(m)
+    float ground;      // 島の高さテクスチャの海抜(島の外は外洋として-1000)
+    float4 mask;       // 砂・岩・植生・サンゴ(島の外は0)
 };
 
 float4 E2IslandMean(int layer)
@@ -171,8 +177,16 @@ E2IslandSurface E2EvaluateIsland(float3 rel, float3 normalWS)
     float3 islandDx = ddx(island);
     float3 islandDy = ddy(island);
     float half_ = _IslandParams.x;
-    // 裏側の地表(地球中心の反対側)と範囲外は対象にしません。
-    if (_E2IslandCamera.w < 0.5 || abs(ep) > half_ || abs(np) > half_ || up < -3000.0 || up > 5000.0)
+    o.ground = -1000.0;
+    // 裏側の地表(地球中心の反対側)と40kmより遠くは、島座標を無効にします。
+    if (_E2IslandCamera.w < 0.5 || abs(ep) > 40000.0 || abs(np) > 40000.0 || up < -3000.0 || up > 5000.0)
+    {
+        return o;
+    }
+    o.valid = 1.0;
+    o.position = island;
+    o.footprint = max(length(islandDx.xy), length(islandDy.xy));
+    if (abs(ep) > half_ || abs(np) > half_)
     {
         return o;
     }
@@ -184,6 +198,8 @@ E2IslandSurface E2EvaluateIsland(float3 rel, float3 normalWS)
     float ground = _IslandParams.y + SAMPLE_TEXTURE2D_GRAD(_IslandHeight, sampler_IslandAlbedo, uv, uvDx, uvDy).r * _IslandParams.z;
     float2 edge = saturate((half_ - abs(island.xy)) / (half_ * 0.03));
     o.weight = far.a * edge.x * edge.y;
+    o.ground = lerp(-1000.0, ground, edge.x * edge.y);
+    o.mask = mask;
     if (o.weight <= 0.0)
     {
         return o;
