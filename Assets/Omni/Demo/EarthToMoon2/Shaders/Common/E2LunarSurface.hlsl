@@ -5,6 +5,9 @@
 // 詳細層(Textures/Moon、Tools/PrepareEarthToMoon2Moon.py): 0=基本のレゴリス(3m)、1=細かい粒(0.6m)、2=塵に覆われた面(2m)、3=足跡(2m)、4=轍(2m)。
 // 色は持たず、平均1の輝度比を遠景の月面画像(LROC)に掛けます。質感の大半は法線と、高さを太陽方向にたどる微小な自己影です。
 // 踏み荒らし: 到着施設の周り128mで足跡(形を主に、色は半分)と轍を混ぜ、わずかに暗くします(0.92倍)。
+// 小クレーター(E3): 直径0.5〜32mを1オクターブずつ6段、Gault(1970)の平衡分布 N(>D)=10^-1.1 D^-2 (個/m²) で置きます。
+// 形は椀(深さ/直径 0.03〜0.2、劣化で浅くなる)と縁の盛り上がり(外側はr^-3で減衰)、新しいものは内側に段差を持ちます。
+// 形状は変えず、法線・輝度・太陽方向の影(そのクレーター自身の断面をたどる)だけで表します。
 // 光: 主光源の拡散項だけを、Lunar-Lambert(McEwen 1991)とHapkeの衝効果に置き換えます(UniversalFragmentPBRの結果との差を足します)。
 #ifndef E2_LUNAR_SURFACE_INCLUDED
 #define E2_LUNAR_SURFACE_INCLUDED
@@ -90,6 +93,139 @@ float E2LunarNoise(float2 p)
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
 }
 
+uint E2LunarHashU(uint3 v)
+{
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    return v.x ^ v.y ^ v.z;
+}
+
+float E2LunarUnit(uint h)
+{
+    return float(h & 0x00FFFFFFu) / 16777216.0;
+}
+
+struct E2LunarCrater
+{
+    float2 center;
+    float radius;
+    float depth;
+    float rim;
+    float terrace;
+    float fresh;
+};
+
+float E2LunarSmoothMin(float a, float b, float k)
+{
+    float h = saturate(0.5 + 0.5 * (b - a) / k);
+    return lerp(b, a, h) - k * h * (1.0 - h);
+}
+
+// 1つのクレーターの断面(中心からの距離d)の高さ(地表0基準)です。
+// 椀 rim+depth*(x^2-1)(新しいものは x=0.45 付近に内側の段差)と、外側の噴出物 rim*x^-3(x=2〜3で0へ)の小さい方を取り、
+// 縁の稜線を滑らかな最小で丸めます(折れ目のままだと、縁が切り抜いた円板のようにくっきり見えました)。
+float E2LunarCraterHeight(E2LunarCrater c, float d)
+{
+    float x = d / c.radius;
+    float t = saturate((x - 0.38) / 0.14);
+    float inner = c.rim + c.depth * (x * x - 1.0) + c.terrace * (t * t * (3.0 - 2.0 * t) - 1.0);
+    float xo = max(x, 0.3);
+    float outer = c.rim / (xo * xo * xo) * saturate(3.0 - x);
+    return E2LunarSmoothMin(inner, outer, 0.6 * c.rim + 0.08 * c.depth);
+}
+
+// セル(大きさcell、直径の下限dMin)にクレーターがあれば作ります。
+bool E2LunarCraterInCell(int2 id, int octave, float cell, float dMin, out E2LunarCrater c)
+{
+    c = (E2LunarCrater)0;
+    uint h = E2LunarHashU(uint3(uint2(id + 32768), uint(octave) + 977u));
+    // 平衡分布でこのオクターブ [dMin,2dMin) に入る数 = 10^-1.1*0.75/dMin^2 (個/m²)。
+    float expected = 0.0794 * 0.75 / (dMin * dMin) * cell * cell;
+    if (E2LunarUnit(h) >= expected)
+    {
+        return false;
+    }
+    uint h2 = E2LunarHashU(uint3(h, 0x9E37u, uint(octave)));
+    uint h3 = E2LunarHashU(uint3(h2, 0x85EBu, 7u));
+    float u = E2LunarUnit(h2);
+    // オクターブ内の直径も D^-2 の累積分布に従わせます。
+    float diameter = dMin / sqrt(1.0 - 0.75 * u);
+    c.radius = diameter * 0.5;
+    c.center = (float2(id) + 0.2 + 0.6 * float2(E2LunarUnit(h3), E2LunarUnit(h3 >> 7))) * cell;
+    // 劣化: 大半は古く浅い(平衡状態)。新しいものは1割ほどです。
+    float age = E2LunarUnit(h3 >> 3);
+    c.fresh = saturate((0.12 - age) / 0.12);
+    // 劣化度は古い側へ寄せます(中央値で深さ/直径約0.075。age^2では中央値0.13で、低い太陽で大半が真っ黒な穴になりました)。
+    float degraded = saturate(sqrt(age) * 1.1);
+    c.depth = diameter * lerp(0.2, 0.04, degraded);
+    c.rim = diameter * lerp(0.04, 0.005, degraded);
+    c.terrace = c.depth * 0.18 * c.fresh;
+    return true;
+}
+
+// 小クレーターの傾き(東北平面、高さの勾配)・輝度比・太陽方向の影を足し込みます。
+void E2LunarCraters(float2 p, float footprint, float2 sunFlat, float sunSlope, bool sunUp,
+    inout float2 gradient, inout float ratio, inout float shadow)
+{
+    [loop]
+    for (int octave = 0; octave < 6; octave++)
+    {
+        float dMin = 0.5 * exp2(float(octave));
+        // 1画素より十分大きいクレーターだけ描きます(遠くの細かいものはちらつくため消します)。
+        float weight = smoothstep(4.0, 12.0, dMin / max(footprint, 1e-4));
+        if (weight <= 0.0)
+        {
+            continue;
+        }
+        float cell = dMin * 2.5;
+        int2 baseId = int2(floor(p / cell));
+        [unroll]
+        for (int j = -1; j <= 1; j++)
+        {
+            [unroll]
+            for (int i = -1; i <= 1; i++)
+            {
+                E2LunarCrater c;
+                if (!E2LunarCraterInCell(baseId + int2(i, j), octave, cell, dMin, c))
+                {
+                    continue;
+                }
+                float2 offset = p - c.center;
+                float d = length(offset);
+                if (d > c.radius * 3.0)
+                {
+                    continue;
+                }
+                float h0 = E2LunarCraterHeight(c, d);
+                float e = c.radius * 0.03;
+                float slope = (E2LunarCraterHeight(c, d + e) - E2LunarCraterHeight(c, max(d - e, 0.0))) / (d + e - max(d - e, 0.0));
+                gradient += offset / max(d, 1e-4) * slope * weight;
+                if (d < c.radius)
+                {
+                    // 新しいクレーターの内側は未熟なレゴリスでわずかに明るい。
+                    ratio *= lerp(1.0, 1.08, c.fresh * weight * (1.0 - smoothstep(0.7, 1.0, d / c.radius)));
+                    if (sunUp)
+                    {
+                        // 太陽への半直線が縁(d=radius)を出る点 t を解析的に求めます。椀は下に凸なので、
+                        // 途中の高さが太陽の傾きを超えるかは出口だけで決まります(段数の少ない探索は影が階段状になりました)。
+                        float b = dot(offset, sunFlat);
+                        float exitT = -b + sqrt(max(b * b - d * d + c.radius * c.radius, 0.0));
+                        float over = E2LunarCraterHeight(c, c.radius) - h0 - sunSlope * exitT;
+                        float occlusion = saturate(over / (0.004 * c.radius + 1e-4));
+                        shadow = min(shadow, lerp(1.0, 1.0 - occlusion, weight));
+                    }
+                }
+            }
+        }
+    }
+}
+
 // rel: 画素のLogicalカメラ相対位置(m)。normalWS: 地形の法線。toSun: 太陽への方向。
 E2LunarDetail E2EvaluateLunarDetail(float3 rel, float3 normalWS, float3 toSun)
 {
@@ -160,6 +296,19 @@ E2LunarDetail E2EvaluateLunarDetail(float3 rel, float3 normalWS, float3 toSun)
     }
     float disturbed = saturate(max(trample, trackLane));
 
+    // 小クレーター(E3)。平面座標pは折り返さずに使います(20km以内でfloatの誤差は約2mm)。
+    float sunElevationCrater = dot(toSun, up);
+    float2 sunFlatCrater = float2(dot(toSun, east), dot(toSun, north));
+    float sunFlatLength = max(length(sunFlatCrater), 1e-4);
+    float2 craterGradient = 0.0;
+    float craterRatio = 1.0;
+    float craterShadow = 1.0;
+    float footprint = max(length(pdx), length(pdy));
+    E2LunarCraters(p, footprint, sunFlatCrater / sunFlatLength, sunElevationCrater / sunFlatLength,
+        sunElevationCrater > 0.0, craterGradient, craterRatio, craterShadow);
+    nxy -= craterGradient;
+    a.r *= craterRatio;
+
     o.ratio = lerp(1.0, a.r * 2.0 * lerp(1.0, a.b, 0.2) * lerp(1.0, 0.92, disturbed), farFade);
     o.normalWS = normalize(normalWS + (east * nxy.x + north * nxy.y) * farFade);
 
@@ -194,6 +343,7 @@ E2LunarDetail E2EvaluateLunarDetail(float3 rel, float3 normalWS, float3 toSun)
         }
         o.sunShadow = lerp(1.0, 1.0 - saturate(occlusion) * 0.85, fineFade);
     }
+    o.sunShadow = min(o.sunShadow, lerp(1.0, craterShadow, farFade));
     return o;
 }
 
