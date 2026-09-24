@@ -69,7 +69,6 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-
         [Test]
         public void RadialRendererの実行中Ssaoは共有Resourceと同じShaderを使う()
         {
@@ -142,20 +141,17 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ProductRadialRenderer_SsaoはFailClosedする()
+        public void ProductRadialRenderer_RadialAwareSsaoを有効にする()
         {
             UniversalRendererData renderer =
                 AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RadialRendererPath);
             Assert.That(renderer, Is.Not.Null, RadialRendererPath);
-            ScriptableRendererFeature ssao = renderer.rendererFeatures.Single(
-                feature => feature != null &&
-                    feature.GetType().Name == "ScreenSpaceAmbientOcclusion");
+            ScriptableRendererFeature ssao = FindSsao(renderer);
 
             Assert.That(
                 ssao.isActive,
-                Is.False,
-                "通常URP SSAOはpost-warp depthを物理depthとして扱い、" +
-                "octaveStepが小さいRadial Cameraを過剰遮蔽するためです。");
+                Is.True,
+                "Radial rendererはphysical depth reconstruction対応SSAOを使用します。");
         }
 
         [Test]
@@ -227,4 +223,3 @@ namespace Omni.Editor.Manager.Tests
         }
     }
 }
-

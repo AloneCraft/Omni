@@ -12,6 +12,7 @@
         "UnityEditor.TestRunner",
         "Omni.Editor",
         "Omni.BatchRendering.Runtime",
+        "OmniVerification.Runtime",
         "Unity.TextMeshPro",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",

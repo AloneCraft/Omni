@@ -97,6 +97,28 @@ Galaxyの最終受入は `Tools/Invoke-OmniGalaxyFull.ps1` を使用します。
 
 記録には、実行対象、入力条件、現在のrevision、テスト名またはRun ID、結果、未検証項目を残します。固定の過去件数や性能値を閾値にせず、必要な性能目標は対象デモの受入仕様で定めます。
 
+## Terminal SSAO切り分け
+
+`capture-terminal-ssao-comparison` は、ロード済みTerminalSceneのMainCamera設定と現在の描画backendを使い、専用CameraからRenderTextureへOn→Off→Onを取得します。非同期実行の状態は `TestResults/TerminalSsao/latest-isolation.txt`、各Runの条件・指標は `summary.txt` に保存します。コマンドの受付成功や `CAPTURED` は見た目の合格を意味しません。
+
+元のSSAOと同じshaderを保持した複製Featureを、専用Cameraの同期Render中だけ実行時RendererのSSAO枠へ接続します。共有Renderer asset、Pipeline、BRG backendを切り替えません。元Featureとの対照、On復帰、旧URP shaderによる異常再現、Off同士の対照を記録します。検証用slotはURP 17.6のfield契約が一致しない場合に停止します。
+
+出力は1440×520の固定画角で、球・ロゴ、地面の影、左右の奥壁、影外の床を固定ROIとして記録します。球のBall群、台座のStand群、接地床Rendererは個別のGPU ID mask PNGへ描き、各ROI内の物理mesh交点と本描画raw Depthが同じ画素で一致した場合だけ描画証拠にします。接地影ROI内には床の一致画素も要求します。Depth/NormalまたはCamera行列が変わる比較は失敗し、背景だけの一致を合格にしません。EXRはHDR RenderTextureの値を保持し、PNGはCameraのPostProcess済み値をsRGB化します。
+
+比較サンプルは専用CameraのTAA履歴を公開APIでリセットし、jitter位相と履歴条件を揃えます。したがって、この比較はTAAの定常収束やReload直後の全フレームを検証するものではありません。Scene View、Player、他スケール・他backendの成功へ一般化しません。
+
+個別回帰はコマンド末尾の `-standard`、`-radial-one`、`-legacy` で実行します。Standardは専用CameraにRadialCameraを付けず、radial-oneは専用CameraのoctaveStepだけを1に固定します。legacyはこの回帰Runの間だけbackendをLegacyへ変更し、終了・例外・Reloadの後始末で元に戻します。主たるSSAO単独比較とbackend回帰を同一Runの結果として混ぜません。
+
+`capture-terminal-ssao-comparison-ball-reduction` は、ロード済みTerminalの球から前面、ロゴ、真鍮球の元meshとmaterialを、一時的な所有Additive Sceneへ複製して順に描画します。表示Proxyの`Renderer.bounds`を物理位置とみなさず、mesh境界と`RenderPose`から相対配置を求めます。未使用layerで元Sceneの描画を除外し、Cameraの`scene`は通常製品経路と同じdefaultにします。一時Scene、専用Camera、複製materialは結果保存後に破棄し、元Sceneのdirty状態とbackendを復元します。
+
+この分離比較は、固定SH・単一ライトでNative URP Lit、Omni Standard、Radial octave 1／0.01のSSAO On/Offを実描画ロゴの深度差マスクで測り、床と遮蔽物の陽性対照も要求します。反射On/Offは別の一軸比較です。元Sceneの焼成Cubemapを一時Custom Reflection Probeへ参照複製し、物理相対位置とbox設定を保つ診断も行います。ただし元SceneのProbeが選択へ混入した場合は`reflectionProbeVerdict=FAIL_CLOSED_SOURCE_SCENE_PROBE_MIXTURE`と記録し、その反射条件を合格扱いにしません。固定SH・単一ライトは元Sceneのベイク照明を再現せず、分離SceneはLegacy Renderer経路なので、ロゴ輝度をTerminal本体のBRG反射受入値とはみなしません。`Camera.scene`にAdditive Sceneを直接指定したRadial陽性対照はSSAOが作用しない診断条件であり、通常Camera条件の合格へ混ぜません。
+
+`run-lighting-verification-tests` には、所有する非表示Scene Viewの`SingleCameraRequest`で球・台座・床のGPU ID、物理mesh交点と本描画Depth、SSAO On→Off→Onの色・Depth・Normalを照合するGateも含みます。非表示Viewでは通常RepaintによるCamera姿勢同期が起きないため、このテストが所有するCameraだけにScene Viewの論理姿勢を反映します。可視Scene ViewのOS入力、Game View、Playerの受入へ一般化しません。
+
+SSAO導入・Reloadの確認では共有resource参照だけでなく、実行中Featureが保持するshaderとAAO PassのMaterialも検査します。URPの`Create()`は非nullのshader cacheを再取得しないため、Rendererの再生成だけを再接続の証拠にしません。`SingleCameraRequest`の専用Volume stackは要求終了時に元へ戻し、初回の共有stackがnullならURP既定stackへ復帰させます。次の通常Cameraがpost-process depth判定で失敗しないことを限定回帰で確認します。
+
+初回フレームの診断は、隔離Editorの `LightingVerificationSceneBuilder.CaptureTerminalSsaoTemporalBatch` に `-omniTerminalSsaoTemporalIsolated` と `-omniTerminalSsaoTemporalCase=current|standard|radial-one|current-no-taa` を指定して実行します。`-quit` は指定せず、診断側が終了します。`TestResults/TerminalSsao/latest-temporal.txt` とRun別の `summary.txt`、frame 0/1/2/4/8/16のHDR画像、SSAO On–Off差分を確認します。専用Cameraを2台使い、元Scene・Camera・Featureは保存せず復元します。`current-no-taa` は専用CameraだけでTAAを無効にする原因切り分け用対照であり、製品設定を変更しません。起動時のコンパイルを越える復帰は回数と時間を制限し、撮影中のReloadは失敗として止めます。この出力はReload後の実Scene ViewやPlayerの見た目を受け入れた証拠ではありません。
+
 ## Terminal性能計測
 
 `Tools/Invoke-OmniTerminalPerformance.ps1` は `Assets/Scenes/Terminal/TerminalScene.unity` のScene View性能を固定条件で採取します。開始前に未保存Scene、compile失敗、相対出力パスを拒否し、`TestResults/TerminalPerformance/<RunId>/` へmanifest、環境、workspace fingerprint、Profiler `.data`、summary、frames、markers、allocations、条件スクリーンショットを保存します。計測前に、Scene canvas上のRenderer画素と空背景画素のOSスクリーン座標を確認し、`RendererScreenX/Y` と `BackgroundScreenX/Y` へ渡します。

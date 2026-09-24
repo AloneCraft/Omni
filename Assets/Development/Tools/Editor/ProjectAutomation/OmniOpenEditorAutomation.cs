@@ -703,8 +703,12 @@ public static class OmniOpenEditorAutomation
                     {
                         "Omni.Verification.Tests.LightingVerificationSceneTests",
                         "Omni.Verification.Tests.LightingVerificationShadowParityTests",
+                        "Omni.Verification.Tests.LightingVerificationGpuIdEvidenceTests",
                         "Omni.Verification.Tests.HubScaleDistanceInspectionTests",
                         "Omni.Editor.Manager.Tests.RadialSsaoCompatibilityTests",
+                        "Omni.Editor.Manager.Tests.RadialSsaoPositionReconstructionTests",
+                        "Omni.Editor.Manager.Tests.OwnedHiddenSceneViewRenderRequestTests",
+                        "Omni.Editor.Manager.Tests.OwnedHiddenSceneViewSsaoGpuTests",
                     });
                 return;
             }
@@ -774,13 +778,18 @@ public static class OmniOpenEditorAutomation
                         .InstallTerminalLightProbeSpace());
                 return;
             }
-            if (command == "capture-terminal-ssao-comparison")
+            if (command == "capture-terminal-ssao-comparison" ||
+                command == "capture-terminal-ssao-comparison-standard" ||
+                command == "capture-terminal-ssao-comparison-radial-one" ||
+                command == "capture-terminal-ssao-comparison-ball-reduction" ||
+                command == "capture-terminal-ssao-comparison-legacy")
             {
                 WriteResponse(
                     id,
                     true,
                     Omni.Verification.Editor.LightingVerificationSceneBuilder
-                        .CaptureTerminalSsaoComparison());
+                        .CaptureTerminalSsaoComparison(command == "capture-terminal-ssao-comparison"
+                            ? "current" : command.Substring("capture-terminal-ssao-comparison-".Length)));
                 return;
             }
             if (command == "capture-terminal-lighting-inputs")
@@ -1212,6 +1221,10 @@ public static class OmniOpenEditorAutomation
                         "TerrainLitPasses_MaterializesPhysicalLightingAndDepthContract",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "SpatialMapping_ZWritePassReceivesRadialFragmentDepth",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "MaterializeRadialSsao_ReconstructsPhysicalDepthAndReprojectsSamples",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "RadialSsaoRewrite_UnknownUrpShapeFailsClosed",
                         "Omni.Editor.Manager.Tests.OmniTerrainShaderClosureGeneratorTests",
                         "Omni.Editor.Manager.Tests.OmniForwardRenderingPathValidatorTests",
                         "Omni.Editor.Manager.Tests." +

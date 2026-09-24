@@ -966,11 +966,17 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
-        public void GlobalSsaoResource_UsesStandardUrpShader()
+        public void GlobalSsaoResource_UsesGeneratedRadialAndStandardCompatibleShader()
         {
-            Shader shader = Shader.Find("Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion");
-            Assert.That(shader, Is.Not.Null,
-                "照明検証は削除済みの独自SSAOではなく標準URP SSAOを使う必要があります。");
+            const string generatedPath =
+                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Utils/" +
+                "ScreenSpaceAmbientOcclusion.shader";
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(generatedPath);
+            Assert.That(shader, Is.Not.Null, generatedPath);
+            Assert.That(
+                shader.name,
+                Is.EqualTo("Hidden/Omni/Radial Screen Space Ambient Occlusion"));
+            Assert.That(ShaderUtil.ShaderHasError(shader), Is.False);
 
             var material = new Material(shader);
             try
@@ -984,26 +990,24 @@ namespace Omni.Verification.Tests
                 Object.DestroyImmediate(material);
             }
 
+            string guid = AssetDatabase.AssetPathToGUID(generatedPath);
+            Assert.That(guid, Is.Not.Empty);
             const string globalSettingsPath =
                 "Assets/Settings/UniversalRenderPipelineGlobalSettings.asset";
             string settings = File.ReadAllText(globalSettingsPath);
-            Assert.That(settings, Does.Contain(
-                "m_RasterizationShader: {fileID: 4800000, " +
-                "guid: 0849e84e3d62649e8882e9d6f056a017, type: 3}"));
+            Assert.That(settings, Does.Contain("guid: " + guid),
+                "URP core resourceは生成済みRadial/Standard互換SSAOへ接続します。");
 
-            const string productRendererPath =
-                "Assets/Settings/PC/PC_High_ScreenRenderer.asset";
-            string productRenderer = File.ReadAllText(productRendererPath);
-            Assert.That(productRenderer, Does.Contain(
-                "m_Shader: {fileID: 4800000, " +
-                "guid: 0849e84e3d62649e8882e9d6f056a017, type: 3}"),
-                "製品Renderer Featureも標準URP SSAOを参照する必要があります。");
-
+            Shader standard = Shader.Find(
+                "Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion");
+            Assert.That(standard, Is.Not.Null,
+                "Radial無効時の標準URP shader fallbackも維持します。");
             Assert.That(
                 AssetDatabase.LoadAssetAtPath<Shader>(
-                    "Assets/Omni/Runtime/Sharders/RadialScreenSpaceAmbientOcclusion.shader"),
+                    "Assets/Omni/Runtime/Sharders/" +
+                    "RadialScreenSpaceAmbientOcclusion.shader"),
                 Is.Null,
-                "撤回済みの独自SSAO Shaderを再導入してはいけません。");
+                "生成器を迂回する撤回済み手書きSSAOを再導入してはいけません。");
         }
 
     }

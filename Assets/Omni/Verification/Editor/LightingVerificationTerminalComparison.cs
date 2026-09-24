@@ -404,7 +404,7 @@ namespace Omni.Verification.Editor
             }
         }
 
-        public static string CaptureTerminalSsaoComparison()
+        private static string CaptureTerminalSsaoComparisonLegacy()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
             RenderPipelineAsset previousPipeline = QualitySettings.renderPipeline;

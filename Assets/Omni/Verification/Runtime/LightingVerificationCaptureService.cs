@@ -115,6 +115,10 @@ namespace Omni.Verification
             UniversalAdditionalCameraData additionalCameraData =
                 camera.GetComponent<UniversalAdditionalCameraData>();
             VolumeManager volumeManager = VolumeManager.instance;
+            // SingleCameraRequest の後に共有 stack を null へ戻すと、次の通常 Camera が
+            // URP の post-process depth 判定で失敗する。初回描画前も default stack を正本にする。
+            if (volumeManager.isInitialized && volumeManager.stack == null)
+                volumeManager.ResetMainStack();
             VolumeStack previousVolumeStack = volumeManager.stack;
             VolumeStack previousCameraStack = additionalCameraData != null
                 ? additionalCameraData.volumeStack
@@ -204,7 +208,10 @@ namespace Omni.Verification
                 camera.targetTexture = previousTarget;
                 if (additionalCameraData != null)
                     additionalCameraData.volumeStack = previousCameraStack;
-                volumeManager.stack = previousVolumeStack;
+                if (previousVolumeStack != null)
+                    volumeManager.stack = previousVolumeStack;
+                else if (volumeManager.isInitialized)
+                    volumeManager.ResetMainStack();
                 if (requestVolumeStack != null)
                     volumeManager.DestroyStack(requestVolumeStack);
                 RenderTexture.active = previousActive;
@@ -1268,12 +1275,82 @@ namespace Omni.Verification
         }
 
         /// <summary>
+        /// CaptureHdrと同じCamera投影で指定Renderer群を専用GPU targetへ描く。
+        /// Cameraの再RenderやTAA履歴の更新は行わない。
+        /// </summary>
+        public static bool[] CaptureRendererGpuMask(
+            Camera camera,
+            IReadOnlyList<Renderer> targets,
+            string outputDirectory,
+            string stem,
+            int width,
+            int height)
+        {
+            if (camera == null) throw new ArgumentNullException(nameof(camera));
+            if (targets == null) throw new ArgumentNullException(nameof(targets));
+            if (targets.Count == 0)
+                throw new InvalidOperationException(
+                    "GPU ID mask requires at least one Renderer.");
+            if (string.IsNullOrWhiteSpace(outputDirectory))
+                throw new ArgumentException("Output directory is required.",
+                    nameof(outputDirectory));
+            if (string.IsNullOrWhiteSpace(stem))
+                throw new ArgumentException("Output stem is required.", nameof(stem));
+            if (width <= 0 || height <= 0)
+                throw new ArgumentOutOfRangeException(nameof(width));
+
+            bool[] mask = CreateRendererGpuMask(camera, targets, width, height);
+            Directory.CreateDirectory(outputDirectory);
+            WriteMaskPng(mask, width, height,
+                Path.Combine(outputDirectory, stem + "-id.png"));
+            return mask;
+        }
+
+        /// <summary>
+        /// ID drawだけでは遮蔽物を考慮できないため、本描画の同じ画素の
+        /// raw depthが対象meshの物理交点と一致した場合だけ描画証拠にする。
+        /// </summary>
+        public static bool MatchesRendererGpuMaskAndDepth(
+            bool[] mask,
+            Color[] mainDepth,
+            int width,
+            int height,
+            int x,
+            int y,
+            float expectedRawDepth,
+            float tolerance = RawDepthMatchTolerance)
+        {
+            long pixelCount = (long)width * height;
+            if (width <= 0 || height <= 0 || pixelCount > int.MaxValue ||
+                mask == null || mainDepth == null ||
+                mask.Length != pixelCount || mainDepth.Length != pixelCount ||
+                x < 0 || x >= width || y < 0 || y >= height ||
+                !float.IsFinite(expectedRawDepth) ||
+                !float.IsFinite(tolerance) || tolerance < 0f)
+            {
+                return false;
+            }
+
+            int index = y * width + x;
+            float actual = mainDepth[index].g;
+            return mask[index] && float.IsFinite(actual) &&
+                Mathf.Abs(actual - expectedRawDepth) <= tolerance;
+        }
+
+        /// <summary>
         /// Bounds投影ではなく対象Renderer自身のPicking passを専用RTへ描き、
         /// Radial/Standardそれぞれの実ジオメトリIDマスクを取得します。
         /// </summary>
         private static bool[] CreateRendererGpuMask(
             Camera camera,
             Renderer target,
+            int width,
+            int height) =>
+            CreateRendererGpuMask(camera, new[] { target }, width, height);
+
+        private static bool[] CreateRendererGpuMask(
+            Camera camera,
+            IReadOnlyList<Renderer> targets,
             int width,
             int height)
         {
@@ -1305,43 +1382,50 @@ namespace Omni.Verification
                     camera.projectionMatrix);
                 command.SetGlobalVector("_SelectionID", Color.white);
 
-                Material[] materials = target.sharedMaterials;
-                int subMeshCount = 1;
-                if (target.TryGetComponent(out MeshFilter filter) &&
-                    filter.sharedMesh != null)
+                foreach (Renderer target in targets)
                 {
-                    subMeshCount = filter.sharedMesh.subMeshCount;
-                }
-                for (int subMesh = 0; subMesh < subMeshCount; subMesh++)
-                {
-                    Material material = materials.Length > 0
-                        ? materials[Math.Min(subMesh, materials.Length - 1)]
-                        : null;
-                    int pass = material != null
-                        ? material.FindPass("ScenePickingPass")
-                        : -1;
-                    if (pass < 0 && material != null &&
-                        material.shader != null &&
-                        material.shader.name == "Universal Render Pipeline/Lit" &&
-                        material.HasProperty("_Surface") &&
-                        Mathf.Approximately(material.GetFloat("_Surface"), 0f) &&
-                        material.HasProperty("_AlphaClip") &&
-                        Mathf.Approximately(material.GetFloat("_AlphaClip"), 0f) &&
-                        !(camera.TryGetComponent(out Omni.RadialCamera radial) &&
-                          radial.isActiveAndEnabled))
+                    if (target == null || !target.enabled ||
+                        !target.gameObject.activeInHierarchy)
+                        throw new InvalidOperationException(
+                            "GPU ID target Renderer is missing or disabled.");
+                    Material[] materials = target.sharedMaterials;
+                    int subMeshCount = 1;
+                    if (target.TryGetComponent(out MeshFilter filter) &&
+                        filter.sharedMesh != null)
                     {
-                        // Standard URP LitにはScenePickingPassがない。Standard Camera
-                        // の不透明メッシュだけ、同じGPU DrawRendererで白いIDを描く。
-                        if (standardIdMaterial == null)
+                        subMeshCount = filter.sharedMesh.subMeshCount;
+                    }
+                    for (int subMesh = 0; subMesh < subMeshCount; subMesh++)
+                    {
+                        Material material = materials.Length > 0
+                            ? materials[Math.Min(subMesh, materials.Length - 1)]
+                            : null;
+                        int pass = material != null
+                            ? material.FindPass("ScenePickingPass")
+                            : -1;
+                        if (pass < 0 && material != null &&
+                            material.shader != null &&
+                            material.shader.name == "Universal Render Pipeline/Lit" &&
+                            material.HasProperty("_Surface") &&
+                            Mathf.Approximately(material.GetFloat("_Surface"), 0f) &&
+                            material.HasProperty("_AlphaClip") &&
+                            Mathf.Approximately(material.GetFloat("_AlphaClip"), 0f) &&
+                            !(camera.TryGetComponent(out Omni.RadialCamera radial) &&
+                              radial.isActiveAndEnabled))
                         {
-                            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
-                            if (unlit == null)
-                                throw new InvalidOperationException(
-                                    "URP Unlit ID fallback shader was not found.");
-                            standardIdMaterial = new Material(unlit)
+                            // Standard URP LitにはScenePickingPassがない。Standard Camera
+                            // の不透明メッシュだけ、同じGPU DrawRendererで白いIDを描く。
+                            if (standardIdMaterial == null)
                             {
-                                hideFlags = HideFlags.HideAndDontSave
-                            };
+                                Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+                                if (unlit == null)
+                                    throw new InvalidOperationException(
+                                        "URP Unlit ID fallback shader was not found.");
+                                standardIdMaterial = new Material(unlit)
+                                {
+                                    hideFlags = HideFlags.HideAndDontSave
+                                };
+                            }
                             standardIdMaterial.SetColor("_BaseColor", Color.white);
                             standardIdMaterial.SetTexture("_BaseMap", Texture2D.whiteTexture);
                             standardIdMaterial.SetFloat("_Surface", 0f);
@@ -1349,15 +1433,15 @@ namespace Omni.Verification
                             if (material.HasProperty("_Cull"))
                                 standardIdMaterial.SetFloat("_Cull",
                                     material.GetFloat("_Cull"));
+                            material = standardIdMaterial;
+                            pass = material.FindPass("Unlit");
                         }
-                        material = standardIdMaterial;
-                        pass = material.FindPass("Unlit");
+                        if (pass < 0)
+                            throw new InvalidOperationException(
+                                $"Renderer material has no Radial-compatible " +
+                                $"ScenePickingPass: {target.name}, subMesh={subMesh}.");
+                        command.DrawRenderer(target, material, subMesh, pass);
                     }
-                    if (pass < 0)
-                        throw new InvalidOperationException(
-                            $"Renderer material has no Radial-compatible " +
-                            $"ScenePickingPass: {target.name}, subMesh={subMesh}.");
-                    command.DrawRenderer(target, material, subMesh, pass);
                 }
                 Graphics.ExecuteCommandBuffer(command);
 
@@ -1378,7 +1462,9 @@ namespace Omni.Verification
                 }
                 if (drawnPixelCount <= 0)
                     throw new InvalidOperationException(
-                        $"Renderer GPU ID mask was empty: {target.name}.");
+                        "Renderer GPU ID mask was empty: " +
+                        string.Join(", ", System.Linq.Enumerable.Select(
+                            targets, target => target.name)));
                 return mask;
             }
             finally
