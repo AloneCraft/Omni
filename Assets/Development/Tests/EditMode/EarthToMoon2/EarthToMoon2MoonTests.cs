@@ -36,6 +36,54 @@ namespace Omni.EarthToMoon2.Tests{
         }
 
         [Test]
+        public void ParseRockShapes(){
+            var file=AssetDatabase.LoadAssetAtPath<TextAsset>(EarthToMoon2SceneBuilder.Folder+"/Data/moon-rock-shapes.json");
+            Vector3[][] shapes=EarthToMoon2MoonSurface.ParseRockShapes(file);
+            {
+                //スキャン岩7種類、各12頂点、水平の直径が1
+                Assert.That(shapes.Length,Is.EqualTo(7));
+                foreach(Vector3[] shape in shapes){
+                    Assert.That(shape.Length,Is.EqualTo(12));
+                    float horizontal=0;
+                    foreach(Vector3 p in shape){horizontal=Mathf.Max(horizontal,new Vector2(p.x,p.z).magnitude*2);}
+                    Assert.That(horizontal,Is.EqualTo(1).Within(1e-3f));
+                }
+            }
+            {
+                //型を使った岩は、型の高さの30〜50%(頂点のばらつき±8%を含めて25〜55%)が地面に埋まる
+                var builder=new Omni.PlanetSurface.SurfaceRockMeshBuilder(8,1737400,new FlatHeight()){ShapeTemplates=shapes};
+                var rocks=new Omni.PlanetSurface.SurfaceRockCandidate[8];
+                for(int i=0;i<rocks.Length;i++){
+                    var direction=new Omni.PlanetSurface.SurfaceVector(0.01*i,0.02,1).Normalized;
+                    rocks[i]=new Omni.PlanetSurface.SurfaceRockCandidate(default,direction,0.5+0.1*i,0.3*i,(uint)(1234+977*i));
+                }
+                builder.Reset(rocks,new Omni.PlanetSurface.SurfaceVector(0,0,1737400));
+                while(builder.Step()){}
+                var mesh=new Mesh();
+                try{
+                    builder.ApplyTo(mesh);
+                    Vector3[] vertices=mesh.vertices;
+                    for(int r=0;r<rocks.Length;r++){
+                        double low=double.MaxValue,high=double.MinValue;
+                        for(int v=r*60;v<r*60+60;v++){
+                            var p=new Omni.PlanetSurface.SurfaceVector(vertices[v].x,vertices[v].y,vertices[v].z+1737400);
+                            double h=p.Length-1737400;
+                            low=Math.Min(low,h);high=Math.Max(high,h);
+                        }
+                        double buried=-low/(high-low);
+                        Assert.That(buried,Is.InRange(0.25,0.55),"rock "+r);
+                    }
+                }finally{
+                    UnityEngine.Object.DestroyImmediate(mesh);
+                }
+            }
+        }
+        private sealed class FlatHeight:Omni.PlanetSurface.IPlanetSurfaceHeightSource{
+            public double MaximumAbsoluteHeightMeters=>0;
+            public double SampleHeightMeters(double unitX,double unitY,double unitZ)=>0;
+        }
+
+        [Test]
         public void LunarMaterial(){
             var lunar=AssetDatabase.LoadAssetAtPath<Material>(EarthToMoon2SceneBuilder.Folder+"/Materials/LunarSurface.mat");
             var shared=AssetDatabase.LoadAssetAtPath<Material>(EarthToMoon2SceneBuilder.MoonMaterialPath);

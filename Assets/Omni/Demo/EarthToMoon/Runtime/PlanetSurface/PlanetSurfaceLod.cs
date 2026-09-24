@@ -53,14 +53,16 @@ namespace Omni.PlanetSurface
         public PlanetSurfaceDiagnostics Diagnostics => m_Diagnostics;
 
         /// <summary>
-        /// trueなら、Scene BRGから登録解除したパッチのGameObjectとMeshの破棄を数フレーム遅らせます(opt-in、既定はfalseで従来どおり)。
+        /// trueなら、Scene BRGから登録解除したパッチのGameObjectとMeshの破棄を30フレーム遅らせます(opt-in、既定はfalseで従来どおり)。
         /// 登録解除はBRGの次の更新(RadialSceneBatchRendererService.Tick)まで保留されますが、カメラ描画の前の常駐データ更新は
         /// 同じフレームのうちに走ります。同じフレームで破棄すると、その更新が破棄済みのRendererに当たり、BRGが停止します
         /// (観測: EarthToMoon2で静止軌道へシークした直後の "Logical resident Renderer was destroyed after registration")。
         /// 待つ間はRendererを無効にしておき、通常の描画経路にも出しません。Initializeより前に設定します。
         /// </summary>
         public bool DeferRendererDestruction { get; set; }
-        private const int DeferredDestructionFrames = 3;
+        // 大量の統合でBRGの削除処理が全体の作り直しへ切り替わると、処理まで数フレーム以上かかります
+        // (観測: 3フレームでは、地球付近から月面へ移ったときにFatal Faultが残った)。
+        private const int DeferredDestructionFrames = 30;
         private readonly Queue<(int Frame, GameObject Owner, Mesh Mesh)> m_DeferredDestruction = new();
 
         /// <summary>定義、材質、視点、標高正本と旧表面を設定して初期化します。</summary>

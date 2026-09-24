@@ -108,7 +108,7 @@ namespace Omni.EarthToMoon2.Editor{
             var cameraPose=Root(world,"Main Camera",L.Vector3.Zero,Q.identity);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
             var moonSurface=moonRoot.GetComponent<EarthToMoon2MoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<EarthToMoon2MoonSurface>();}
-            moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<ComputeShader>(MoonDetailShaderPath),fallback);
+            moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<ComputeShader>(MoonDetailShaderPath),fallback,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
             EditorUtility.SetDirty(moonSurface);
             var earthSurface=earthRoot.GetComponent<EarthToMoon2EarthSurface>();if(earthSurface==null){earthSurface=earthRoot.gameObject.AddComponent<EarthToMoon2EarthSurface>();}
             earthSurface.Configure(EarthDefinition(),earthMaterial,cameraPose,earthFallback.ToArray(),islandHeights,islandHash);

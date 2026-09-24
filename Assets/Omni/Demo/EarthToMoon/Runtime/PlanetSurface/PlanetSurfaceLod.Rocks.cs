@@ -22,6 +22,8 @@ namespace Omni.PlanetSurface{
         private int rockPublishedBuffer=-1;
         private readonly RadialBatchInstanceHandle[] rockHandles=new RadialBatchInstanceHandle[2];
         public int RockCapacity{get;private set;}
+        /// <summary>岩の型(opt-in、SurfaceRockMeshBuilder.ShapeTemplates)。Initializeより前に設定します。nullなら従来の20面体です。</summary>
+        public Vector3[][] RockShapeTemplates{get;set;}
         public int VisibleRockCount{get;private set;}
         public int CompletedRockUpdates{get;private set;}
         public int RockBufferPreparationCount{
@@ -47,7 +49,7 @@ namespace Omni.PlanetSurface{
             this.RockGpuReservedBytes=4096+16384L*this.RockCapacity;
             // 容量依存の配列確保を、最初の地表接近フレームではなく初期化へ移します。
             this.rockWorkspace=new SurfaceRockMeshBuilder(this.RockCapacity,
-                this.m_Definition.RadiusMeters,this.m_HeightSource);
+                this.m_Definition.RadiusMeters,this.m_HeightSource){ShapeTemplates=this.RockShapeTemplates};
             this.rockSelection=new SurfaceRockSelection(new SurfaceVector(1,0,0),
                 this.m_Definition.RadiusMeters,this.RockCapacity);
             for(int i=0;i<2;i++){

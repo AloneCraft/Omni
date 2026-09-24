@@ -116,6 +116,26 @@ namespace Omni.PlanetSurface{
         public bool IsComplete=>this.CompletedRocks==this.rockCount;
         public int BufferPreparationCount{get;private set;}
         public int CompletedRocks{get;private set;}
+        private Vector3[][] shapeTemplates;
+        /// <summary>
+        /// 岩の型(opt-in、既定はnullで従来の20面体)。各型は20面体と同じ並びの12頂点で、原点が岩の中心、+Yが上、水平の直径が1です。
+        /// 設定すると、形状seedで型を選び、実寸へ拡大して、型の高さの30〜50%を地面へ埋めます(面の構成と頂点数は従来と同じ)。
+        /// </summary>
+        public Vector3[][] ShapeTemplates{
+            get=>this.shapeTemplates;
+            set{
+                if(value!=null){
+                    if(value.Length==0){throw new ArgumentException("岩の型が空です。",nameof(value));}
+                    foreach(Vector3[] template in value){
+                        if(template==null||template.Length!=12){throw new ArgumentException("岩の型は12頂点です。",nameof(value));}
+                        foreach(Vector3 p in template){
+                            if(!float.IsFinite(p.x)||!float.IsFinite(p.y)||!float.IsFinite(p.z)){throw new ArgumentException("岩の型に非有限値があります。",nameof(value));}
+                        }
+                    }
+                }
+                this.shapeTemplates=value;
+            }
+        }
         public SurfaceRockMeshBuilder(SurfaceRockCandidate[] rocks,double radius,IPlanetSurfaceHeightSource source,SurfaceVector origin)
             :this(rocks?.Length??throw new ArgumentNullException(nameof(rocks)),radius,source){
             this.Reset(rocks,origin);
@@ -185,17 +205,21 @@ namespace Omni.PlanetSurface{
             SurfaceVector normal=(direction-(tangent*dx+side*dy)*(this.radius/(this.radius+height))).Normalized;
             tangent=(tangent-normal*Dot(tangent,normal)).Normalized;side=SurfaceVector.Cross(tangent,normal);
             SurfaceVector center=ground-normal*(rock.DiameterMeters*0.1);
-            const double g=1.6180339887498948482;
-            this.shape[0]=new(-1,g,0);this.shape[1]=new(1,g,0);this.shape[2]=new(-1,-g,0);this.shape[3]=new(1,-g,0);
-            this.shape[4]=new(0,-1,g);this.shape[5]=new(0,1,g);this.shape[6]=new(0,-1,-g);this.shape[7]=new(0,1,-g);
-            this.shape[8]=new(g,0,-1);this.shape[9]=new(g,0,1);this.shape[10]=new(-g,0,-1);this.shape[11]=new(-g,0,1);
-            uint state=rock.ShapeSeed;double c=Math.Cos(rock.YawRadians),s=Math.Sin(rock.YawRadians);
-            for(int i=0;i<12;i++){
-                unchecked{state=state*1664525u+1013904223u;}
-                double scale=rock.DiameterMeters*0.5*(0.8+0.2*(state&0xffffffu)/16777216.0);
-                SurfaceVector p=this.shape[i].Normalized;
-                double x=p.X*scale,z=p.Z*scale*0.8;
-                this.shape[i]=center+tangent*(c*x+s*z)+normal*(p.Y*scale*0.65)+side*(-s*x+c*z);
+            if(this.shapeTemplates!=null){
+                this.ShapeFromTemplate(rock,ground,normal,tangent,side,out center);
+            }else{
+                const double g=1.6180339887498948482;
+                this.shape[0]=new(-1,g,0);this.shape[1]=new(1,g,0);this.shape[2]=new(-1,-g,0);this.shape[3]=new(1,-g,0);
+                this.shape[4]=new(0,-1,g);this.shape[5]=new(0,1,g);this.shape[6]=new(0,-1,-g);this.shape[7]=new(0,1,-g);
+                this.shape[8]=new(g,0,-1);this.shape[9]=new(g,0,1);this.shape[10]=new(-g,0,-1);this.shape[11]=new(-g,0,1);
+                uint state=rock.ShapeSeed;double c=Math.Cos(rock.YawRadians),s=Math.Sin(rock.YawRadians);
+                for(int i=0;i<12;i++){
+                    unchecked{state=state*1664525u+1013904223u;}
+                    double scale=rock.DiameterMeters*0.5*(0.8+0.2*(state&0xffffffu)/16777216.0);
+                    SurfaceVector p=this.shape[i].Normalized;
+                    double x=p.X*scale,z=p.Z*scale*0.8;
+                    this.shape[i]=center+tangent*(c*x+s*z)+normal*(p.Y*scale*0.65)+side*(-s*x+c*z);
+                }
             }
             Vector2 colorUv=new((float)(Math.Atan2(direction.X,direction.Y)/(2*Math.PI)+0.5),
                 (float)(Math.Asin(Math.Clamp(direction.Z,-1,1))/Math.PI+0.5));
@@ -215,6 +239,26 @@ namespace Omni.PlanetSurface{
                 }
             }
             this.CompletedRocks++;return true;
+        }
+
+        /// <summary>型(ShapeTemplates)から岩の12頂点を置きます。型の高さの30〜50%(形状seedで決まる)を地面へ埋めます。</summary>
+        private void ShapeFromTemplate(SurfaceRockCandidate rock,SurfaceVector ground,SurfaceVector normal,SurfaceVector tangent,SurfaceVector side,out SurfaceVector center){
+            uint state=rock.ShapeSeed;
+            unchecked{state=state*2654435761u+97u;}
+            Vector3[] template=this.shapeTemplates[(int)(state%(uint)this.shapeTemplates.Length)];
+            double bottom=double.MaxValue,top=double.MinValue;
+            foreach(Vector3 p in template){bottom=Math.Min(bottom,p.y);top=Math.Max(top,p.y);}
+            unchecked{state=state*1664525u+1013904223u;}
+            double buried=0.3+0.2*(state&0xffffu)/65536.0;
+            double d=rock.DiameterMeters;
+            center=ground-normal*((bottom+buried*(top-bottom))*d);
+            double c=Math.Cos(rock.YawRadians),s=Math.Sin(rock.YawRadians);
+            for(int i=0;i<12;i++){
+                unchecked{state=state*1664525u+1013904223u;}
+                double jitter=0.92+0.16*(state&0xffffffu)/16777216.0;
+                double x=template[i].x*d*jitter,y=template[i].y*d*jitter,z=template[i].z*d*jitter;
+                this.shape[i]=center+tangent*(c*x+s*z)+normal*y+side*(-s*x+c*z);
+            }
         }
 
         /// <summary>完成後に再利用する背面Meshへ転送します。途中の形状を描画へ公開しません。</summary>

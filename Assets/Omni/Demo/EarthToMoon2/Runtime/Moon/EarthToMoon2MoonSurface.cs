@@ -18,6 +18,7 @@ namespace Omni.EarthToMoon2{
         [SerializeField]private TextAsset m_RegionalHeight;
         [SerializeField]private ComputeShader m_DetailShader;
         [SerializeField]private string m_RegionalDataHash;
+        [SerializeField]private TextAsset m_RockShapes;
         [SerializeField]private MeshRenderer[] m_LegacyRenderers=Array.Empty<MeshRenderer>();
         private PlanetSurfaceLod m_Lod;
         private IProceduralSurfaceHeightSource m_HeightSource;
@@ -39,13 +40,15 @@ namespace Omni.EarthToMoon2{
 
         /// <summary>EarthToMoon2SceneBuilderから、月面LODに必要なAsset参照を設定します。</summary>
         /// <param name="definition">EarthToMoonのMoonProcedural.asset(共有)。</param>
-        /// <param name="material">EarthToMoonのMoonProcedural.mat(共有・BRG sidecar登録済み)。</param>
+        /// <param name="material">月面の材質(EarthToMoon2のLunarSurface.mat。共有のMoonProcedural.matの値を写したもの)。</param>
         /// <param name="viewer">Main CameraのLogical Transform。MoonRootと同じ親空間である必要があります。</param>
         /// <param name="regionalHeight">0N/0EのSLDEM 344x344 float32メートル。</param>
         /// <param name="regionalDataHash">regionalHeightのsha256。高さキャッシュの識別に使います。</param>
         /// <param name="detailShader">SurfaceDetail.compute。</param>
         /// <param name="legacyRenderers">LOD準備前に表示する旧月面Renderer。</param>
-        public void Configure(PlanetSurfaceDefinition definition,Material material,L.Transform viewer,TextAsset regionalHeight,string regionalDataHash,ComputeShader detailShader,MeshRenderer[] legacyRenderers){
+        /// <param name="rockShapes">岩の型(Tools/PrepareEarthToMoon2Rocks.pyのmoon-rock-shapes.json)。nullなら従来の20面体です。</param>
+        public void Configure(PlanetSurfaceDefinition definition,Material material,L.Transform viewer,TextAsset regionalHeight,string regionalDataHash,ComputeShader detailShader,MeshRenderer[] legacyRenderers,TextAsset rockShapes){
+            this.m_RockShapes=rockShapes;
             this.m_Definition=definition;this.m_Material=material;this.m_Viewer=viewer;this.m_RegionalHeight=regionalHeight;
             this.m_RegionalDataHash=regionalDataHash;this.m_DetailShader=detailShader;this.m_HeightSource=null;
             this.m_LegacyRenderers=legacyRenderers??Array.Empty<MeshRenderer>();
@@ -63,9 +66,35 @@ namespace Omni.EarthToMoon2{
             if(this.m_Lod==null){this.m_Lod=this.gameObject.AddComponent<PlanetSurfaceLod>();}
             // 登録解除したパッチの破棄を数フレーム遅らせ、Scene BRGのFatal Faultを避けます(PlanetSurfaceLod.DeferRendererDestruction、opt-in)。
             this.m_Lod.DeferRendererDestruction=true;
+            // 岩(P9 E2): スキャン岩の型を使い、描画距離を150mへ広げます(共有の月面定義と既定プロファイルは変えません)。
+            this.m_Lod.RockShapeTemplates=ParseRockShapes(this.m_RockShapes);
+            SurfaceQualityProfile profile=SurfaceQualityProfile.Current();
+            profile.RockDrawDistanceMeters=RockDrawDistanceMeters;
             this.m_Lod.Initialize(this.m_Definition,this.m_Material,this.m_Viewer,source,this.m_LegacyRenderers,null,false,
-                SurfaceQualityProfile.Current(),this.m_DetailShader,(long)RegionalSize*RegionalSize*4);
+                profile,this.m_DetailShader,(long)RegionalSize*RegionalSize*4);
             SurfaceVerificationLog.Info("[EarthToMoon2Moon] measured base + procedural detail + regional/facility overrides; viewer-following LOD.");
+        }
+
+        /// <summary>月面の岩の描画距離(メートル)。既定プロファイルの80mより広げます。</summary>
+        public const double RockDrawDistanceMeters=150;
+        [Serializable]
+        private sealed class RockShapeFile{
+            public float[] flat=Array.Empty<float>();
+        }
+        /// <summary>岩の型(12頂点x3成分の平らな配列)を読みます。nullまたは空ならnull(従来の20面体)です。</summary>
+        public static Vector3[][] ParseRockShapes(TextAsset file){
+            if(file==null){return null;}
+            float[] flat=JsonUtility.FromJson<RockShapeFile>(file.text).flat;
+            if(flat.Length==0||flat.Length%36!=0){throw new ArgumentException("岩の型の値の数が不正です: "+flat.Length);}
+            var shapes=new Vector3[flat.Length/36][];
+            for(int i=0;i<shapes.Length;i++){
+                shapes[i]=new Vector3[12];
+                for(int j=0;j<12;j++){
+                    int k=i*36+j*3;
+                    shapes[i][j]=new Vector3(flat[k],flat[k+1],flat[k+2]);
+                }
+            }
+            return shapes;
         }
 
         /// <summary>描画・岩・接地が共有する同一の地形です。</summary>

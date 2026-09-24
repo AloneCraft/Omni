@@ -80,7 +80,8 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 - 微小な自己影: 高さを太陽方向へ 2.5 cm ずつ 4 回たどり、太陽の高度角より高い所があれば影にする(太陽高度 12 度で 2 cm の凹凸が約 10 cm の影)。基準点とたどる先は同じ読み方(hex なし)の高さにそろえる(そろえないと黒い斑になった)。
 - 踏み荒らし: 到着施設の周り 128 m に足跡(形を主に、色は半分)と轍を混ぜ、0.92 倍に暗くする。
 - 光: 主光源の拡散項を Lambert から Lunar-Lambert(McEwen 1991)と Hapke の衝効果に置き換える(UniversalFragmentPBR の結果との差を足す)。間接光は原本の一律 0.12 倍を使わず、`EarthToMoon2PhaseLighting` の月面の環境光(照り返し相当の 0.025)をそのまま使う。影の中は直射の約 7.5% になる。
-- 岩(E2)とクレーターのサイズ頻度分布(E3)は未実装で、岩は PlanetSurface の既存の 20 面体のまま。
+- 岩(E2): Poly Haven のスキャン岩 moon_rock_01〜07(glTF)から、20 面体の 12 頂点をそれぞれの方向でスキャン面まで伸ばした型を作る(`Tools/PrepareEarthToMoon2Rocks.py`、円錐 35 度内の支持距離の 70 パーセンタイル。最遠点では 1 点に引っ張られてピラミッド状に尖った)。PlanetSurface の岩は 1 個 60 頂点の固定レイアウトなので、面の構成を変えずにそのまま入る。共有 core の `PlanetSurfaceLod.RockShapeTemplates` / `SurfaceRockMeshBuilder.ShapeTemplates`(opt-in、既定 null で従来の 20 面体)で使い、型の高さの 30〜50% を地面に埋める。描画距離は EarthToMoon2 のプロファイルだけ 150 m(既定 80 m)。
+- 岩の大きさの分布(N(>D) ∝ D^-2.5)と密度は、共有の月面定義(`MoonProcedural.asset`)の岩設定にあり、変えると Earth to Moon に影響するので従来のまま。岩の材質も地面と同じ(上面の塵や色の違いは未実装)。クレーターのサイズ頻度分布(E3)は未実装。
 
 ## 月面の足元の目標(S8)
 
@@ -109,7 +110,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
   - 再現手順: Play → `shot:C1` → `lod-budget:0.001` → `grab:<名前>` と `brg-rebuild` を交互に繰り返す。status の `BRG= generation/rebuilds/lastReasons/residents` を併記する。
   - 以前「複数カメラ間で BRG の状態が混ざる」と疑ったが、上の観測の方が直接的なので、そちらを優先して調べる。上限を 6144 にすると CPU 見積もり 492 MB で初期化が拒否される。対策は共有 core(LOD の選択と上限時の配分)に関わるため未着手。
 - 地球表面 LOD の事前構築(`PlanetSurfaceLod.Initialize` の prewarm 引数)は、現在の共有 core では呼ばれていない。
-- **BRG の Fatal Fault(解決済み、2026-09-25)**: 静止軌道へシークすると LOD がパッチを大量に統合・破棄し、BRG が "Logical resident Renderer was destroyed after registration" で停止していた。原因は、登録解除(`RadialBatchRendererRegistry.Unregister`)が BRG の次の `Tick` まで保留される一方で、同じフレームのうちに `Destroy` された Renderer を、カメラ描画前の常駐データ更新(`UpdateResidents`)が参照したこと。共有 core の `PlanetSurfaceLod.DeferRendererDestruction`(opt-in、既定 false で Earth to Moon は従来どおり)で、登録解除したパッチの破棄を 3 フレーム遅らせ(その間は Renderer を無効化)、EarthToMoon2 の地球と月で有効にした。修正後は往復シークでも Fatal Fault は 0 件で、BRG の故障からの作り直し(`BackendUnavailable`)も起きない。BRG 側でも、保留中の削除を常駐データ更新の前に処理するのが本来の修正と考えられる(BRG 本体は APV セッションの範囲)。低高度の崩れは、故障を伴わない作り直し(`PatchEscalation`)で引き続き起きる。
+- **BRG の Fatal Fault(解決済み、2026-09-25)**: 静止軌道へシークすると LOD がパッチを大量に統合・破棄し、BRG が "Logical resident Renderer was destroyed after registration" で停止していた。原因は、登録解除(`RadialBatchRendererRegistry.Unregister`)が BRG の次の `Tick` まで保留される一方で、同じフレームのうちに `Destroy` された Renderer を、カメラ描画前の常駐データ更新(`UpdateResidents`)が参照したこと。共有 core の `PlanetSurfaceLod.DeferRendererDestruction`(opt-in、既定 false で Earth to Moon は従来どおり)で、登録解除したパッチの破棄を 30 フレーム遅らせ(その間は Renderer を無効化。3 フレームでは地球付近から月面へ移ったときに残った)、EarthToMoon2 の地球と月で有効にした。修正後は往復シークと月面への移動でも Fatal Fault は 0 件で、BRG の故障からの作り直し(`BackendUnavailable`)も起きない。月面の空に出ていた灰色の帯も、Fatal Fault が止まってからは出ていない。BRG 側でも、保留中の削除を常駐データ更新の前に処理するのが本来の修正と考えられる(BRG 本体は APV セッションの範囲)。低高度の崩れは、故障を伴わない作り直し(`PatchEscalation`)で引き続き起きる。
 
 ## 未決定事項
 

@@ -257,6 +257,14 @@
       "source": "polyhaven:moon_01,moon_flat_macro_01,moon_dusted_02,moon_footprints_01,moon_track_01",
       "processing": "layer tile period and aspect",
       "script": "Tools/PrepareEarthToMoon2Moon.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/EarthToMoon2/Data/moon-rock-shapes.json",
+      "bytes": 6599,
+      "sha256": "735b1db37274dfb108f3ad90564e0b94d641b7809607213d54702ff074917871",
+      "source": "polyhaven:moon_rock_01,moon_rock_02,moon_rock_03,moon_rock_04,moon_rock_05,moon_rock_06,moon_rock_07",
+      "processing": "icosahedron shrink-wrap (12 radial supports, cone 35 deg, percentile 70), unit horizontal diameter",
+      "script": "Tools/PrepareEarthToMoon2Rocks.py"
     }
   ]
 }
