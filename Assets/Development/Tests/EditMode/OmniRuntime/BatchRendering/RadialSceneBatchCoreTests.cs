@@ -105,6 +105,125 @@ namespace Omni.BatchRendering.Tests
             Assert.That(first.CompareTo(otherSubmesh), Is.LessThan(0));
         }
 
+        /// <summary>
+        /// BatchKeyのMesh/Materialは、EntityIdを32bitへ畳んだ値です。別のMeshが同じキーになっても、
+        /// 描画束(SceneBatchData)は実際のMesh/Materialごとに分かれ、各residentを自分のMeshで描きます。
+        /// 観測: EarthToMoon2の地球LODで684個のMeshがキーを共有し、351 residentが別パッチのMesh
+        /// (最大2000km級)で描かれて、画面を覆う巨大な面になりました。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void BatchArrays_同じキーでも別Meshは別の描画束になる()
+        {
+            const System.Reflection.BindingFlags any =
+                System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Public;
+            var key = new RadialSceneBatchKey(
+                meshInstanceId: 10,
+                materialInstanceId: 20,
+                submeshIndex: 0,
+                renderQueue: 2000,
+                layer: 0,
+                renderingLayerMask: 1U,
+                lightmapIndex: -1,
+                shadowCastingMode: ShadowCastingMode.On,
+                receiveShadows: true,
+                staticShadowCaster: false,
+                motionMode: MotionVectorGenerationMode.Object,
+                rendererPriority: 0,
+                transparent: false);
+            var meshA = new Mesh { name = "A" };
+            var meshB = new Mesh { name = "B" };
+            var material = new Material(Shader.Find("Hidden/InternalErrorShader"));
+            try
+            {
+                using var backend = new RadialSceneBatchBackend();
+                System.Type backendType = typeof(RadialSceneBatchBackend);
+                var meshIds = (Dictionary<Mesh, BatchMeshID>)backendType
+                    .GetField("m_MeshIds", any).GetValue(backend);
+                var materialIds = (Dictionary<Material, BatchMaterialID>)backendType
+                    .GetField("m_MaterialIds", any).GetValue(backend);
+                meshIds.Add(meshA, new BatchMeshID { value = 1U });
+                meshIds.Add(meshB, new BatchMeshID { value = 2U });
+                materialIds.Add(material, new BatchMaterialID { value = 3U });
+                System.Type recordType = backendType.GetNestedType(
+                    "DrawReferenceBuildRecord", any);
+                System.Reflection.MethodInfo create = backendType.GetMethod(
+                    "CreateBatchArrays", any);
+
+                // residentごとのMeshと、作られた描画束のMesh(BatchMeshID)を突き合わせます。
+                List<(uint Mesh, int[] Residents)> Build(params (Mesh Mesh, int Resident)[] sources)
+                {
+                    var references = (System.Collections.IList)System.Activator.CreateInstance(
+                        typeof(List<>).MakeGenericType(recordType));
+                    foreach ((Mesh mesh, int resident) in sources)
+                    {
+                        references.Add(System.Activator.CreateInstance(
+                            recordType, any, null,
+                            new object[] { key, resident, mesh, material }, null));
+                    }
+
+                    object[] arguments = { references, null, null };
+                    create.Invoke(backend, arguments);
+                    object batches = arguments[1];
+                    var instanceIds = (NativeArray<int>)arguments[2];
+                    var result = new List<(uint, int[])>();
+                    try
+                    {
+                        int length = (int)batches.GetType().GetProperty("Length").GetValue(batches);
+                        System.Reflection.MethodInfo item = batches.GetType().GetMethod(
+                            "get_Item", new[] { typeof(int) });
+                        for (int index = 0; index < length; index++)
+                        {
+                            object batch = item.Invoke(batches, new object[] { index });
+                            System.Type batchType = batch.GetType();
+                            var meshId = (BatchMeshID)batchType.GetField("MeshId").GetValue(batch);
+                            int start = (int)batchType.GetField("InstanceStart").GetValue(batch);
+                            int count = (int)batchType.GetField("InstanceCount").GetValue(batch);
+                            var residents = new int[count];
+                            for (int offset = 0; offset < count; offset++)
+                            {
+                                residents[offset] = instanceIds[start + offset];
+                            }
+
+                            result.Add((meshId.value, residents));
+                        }
+                    }
+                    finally
+                    {
+                        batches.GetType().GetMethod("Dispose", System.Type.EmptyTypes).Invoke(batches, null);
+                        instanceIds.Dispose();
+                    }
+
+                    return result;
+                }
+
+                {
+                    // 同じキーでMeshがA,B,Aと並ぶと、Aの束(1,3)とBの束(2)に分かれる
+                    List<(uint Mesh, int[] Residents)> batches =
+                        Build((meshA, 1), (meshB, 2), (meshA, 3));
+                    Assert.That(batches.Count, Is.EqualTo(2));
+                    Assert.That(batches[0].Mesh, Is.EqualTo(1U));
+                    Assert.That(batches[0].Residents, Is.EqualTo(new[] { 1, 3 }));
+                    Assert.That(batches[1].Mesh, Is.EqualTo(2U));
+                    Assert.That(batches[1].Residents, Is.EqualTo(new[] { 2 }));
+                }
+                {
+                    // 同じMeshだけのキーは、従来どおり1つの描画束のまま
+                    List<(uint Mesh, int[] Residents)> batches =
+                        Build((meshA, 4), (meshA, 5), (meshA, 6));
+                    Assert.That(batches.Count, Is.EqualTo(1));
+                    Assert.That(batches[0].Residents, Is.EqualTo(new[] { 4, 5, 6 }));
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(meshA);
+                Object.DestroyImmediate(meshB);
+                Object.DestroyImmediate(material);
+            }
+        }
+
         /// <summary>同じMesh/Materialの多数のinstanceをソートしてもenumを毎回boxingしません。</summary>
         [Test, Category("Unit")]
         public void BatchKey_CompareEqualKeys_DoesNotAllocate()

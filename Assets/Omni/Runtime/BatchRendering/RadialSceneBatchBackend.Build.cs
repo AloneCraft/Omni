@@ -598,6 +598,9 @@ namespace Omni.BatchRendering
             }
         }
 
+        // CreateBatchArraysが同じキーの範囲を実Mesh/Materialごとに分けるときの作業領域です。
+        private readonly List<bool> m_BatchRunConsumedScratch = new();
+
         private void BuildBatchArrays(List<DrawReferenceBuildRecord> references)
         {
             CreateBatchArrays(
@@ -656,23 +659,55 @@ namespace Omni.BatchRendering
             batches.Clear();
             List<int> instanceIds = m_BatchInstanceIdBuildScratch;
             instanceIds.Clear();
+            List<bool> consumed = m_BatchRunConsumedScratch;
             int cursor = 0;
             while (cursor < references.Count)
             {
-                DrawReferenceBuildRecord first = references[cursor];
-                int start = instanceIds.Count;
-                int end = cursor + 1;
-                instanceIds.Add(first.ResidentIndex);
-                while (end < references.Count && references[end].Key == first.Key)
+                // キーのMesh/MaterialはEntityIdを32bitへ畳んだ値なので、別のMesh/Materialが
+                // 同じキーになります(LODパッチで684個のMeshが衝突し、351 residentが別Meshで描かれた)。
+                // 同じキーの範囲を実際のMesh/Material参照ごとの描画束へ分け、別Meshで描きません。
+                int runEnd = cursor + 1;
+                while (runEnd < references.Count &&
+                    references[runEnd].Key == references[cursor].Key)
                 {
-                    instanceIds.Add(references[end].ResidentIndex);
-                    end++;
+                    runEnd++;
                 }
 
-                batches.Add(new SceneBatchData(
-                    in first, start, end - cursor,
-                    m_MeshIds[first.Mesh], m_MaterialIds[first.Material]));
-                cursor = end;
+                consumed.Clear();
+                for (int index = cursor; index < runEnd; index++)
+                {
+                    consumed.Add(false);
+                }
+
+                for (int head = cursor; head < runEnd; head++)
+                {
+                    if (consumed[head - cursor])
+                    {
+                        continue;
+                    }
+
+                    DrawReferenceBuildRecord first = references[head];
+                    int start = instanceIds.Count;
+                    for (int index = head; index < runEnd; index++)
+                    {
+                        DrawReferenceBuildRecord candidate = references[index];
+                        if (consumed[index - cursor] ||
+                            !ReferenceEquals(candidate.Mesh, first.Mesh) ||
+                            !ReferenceEquals(candidate.Material, first.Material))
+                        {
+                            continue;
+                        }
+
+                        consumed[index - cursor] = true;
+                        instanceIds.Add(candidate.ResidentIndex);
+                    }
+
+                    batches.Add(new SceneBatchData(
+                        in first, start, instanceIds.Count - start,
+                        m_MeshIds[first.Mesh], m_MaterialIds[first.Material]));
+                }
+
+                cursor = runEnd;
             }
 
             nativeBatches = new NativeArray<SceneBatchData>(
