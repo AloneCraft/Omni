@@ -32,6 +32,11 @@ namespace Omni.PlanetSurface{
         public double LastTerrainWorkMilliseconds{get;private set;}
         public double LastDiagnosticWorkMilliseconds{get;private set;}
         public string LastTerrainWorkStage{get;private set;}="idle";
+        /// <summary>
+        /// trueの間は、分割・統合の形状補間をせずにすぐ公開し、更新予算が残る限り同じフレームで次の作業を続けます(opt-in、既定false)。
+        /// 画面を覆った準備中など、表示の滑らかさより細分化の速さを優先する間だけ使います。falseでは1フレーム1段・補間ありの従来どおりです。
+        /// </summary>
+        public bool FastRefinement{get;set;}
 
         /// <summary>専用月面シーンとEarthToMoonの双方から使用する、予算付きLOD更新です。</summary>
         private void UpdateIncremental(){
@@ -65,19 +70,8 @@ namespace Omni.PlanetSurface{
 
                 // 解放も1個ずつ行い、統合した4子の破棄を同じフレームへ集中させません。
                 double terrainStart=this.updateTimer.Elapsed.TotalMilliseconds;
-                if(this.retiredNodes.Count>0){this.LastTerrainWorkStage="retire";this.DestroyNode(this.retiredNodes.Dequeue());}
-                else if(this.pendingTransition!=null){
-                    this.LastTerrainWorkStage="transition";
-                    this.AdvanceTransition();
-                    // GPUが既に公開済みデータを補間している間、次の子のCPU生成だけを先行します。
-                    // 次の境界変更と公開は、前の補間が終わるまで行いません。
-                    if(this.pendingTransition!=null&&this.pendingTransition.Published&&!this.pendingTransition.Merge&&this.HasWorkBudget()){
-                        if(this.pendingSplit==null){this.SelectNextWork(desired,false);}
-                        else{this.AdvanceSplit();}
-                    }
-                }
-                else if(this.pendingSplit!=null){this.LastTerrainWorkStage="split";this.AdvanceSplit();}
-                else if(this.HasWorkBudget()){this.LastTerrainWorkStage="select";this.SelectNextWork(desired,true);}
+                bool progressed=this.AdvanceTerrain(desired);
+                while(this.FastRefinement&&progressed&&this.HasWorkBudget()){progressed=this.AdvanceTerrain(desired);}
                 this.LastTerrainWorkMilliseconds=this.updateTimer.Elapsed.TotalMilliseconds-terrainStart;
                 this.MeasureUpdateDiagnostics(altitude,desired);
             }finally{
@@ -85,6 +79,32 @@ namespace Omni.PlanetSurface{
                 this.LastUpdateMilliseconds=this.updateTimer.Elapsed.TotalMilliseconds;
                 this.UpdateMemoryPeak();
             }
+        }
+
+        /// <summary>
+        /// 地形の作業を1段進めます(解放、遷移、分割、選択の順)。戻り値は、補間の完了待ち以外の作業をしたかどうかで、
+        /// FastRefinementのときだけ同じフレームで繰り返す判断に使います。
+        /// </summary>
+        private bool AdvanceTerrain(int desired){
+            if(this.retiredNodes.Count>0){this.LastTerrainWorkStage="retire";this.DestroyNode(this.retiredNodes.Dequeue());return true;}
+            if(this.pendingTransition!=null){
+                this.LastTerrainWorkStage="transition";
+                bool waiting=this.pendingTransition.Published;
+                this.AdvanceTransition();
+                // GPUが既に公開済みデータを補間している間、次の子のCPU生成だけを先行します。
+                // 次の境界変更と公開は、前の補間が終わるまで行いません。
+                if(this.pendingTransition!=null&&this.pendingTransition.Published&&!this.pendingTransition.Merge&&this.HasWorkBudget()){
+                    if(this.pendingSplit==null){this.SelectNextWork(desired,false);}
+                    else{this.AdvanceSplit();}
+                }
+                return !waiting;
+            }
+            if(this.pendingSplit!=null){this.LastTerrainWorkStage="split";this.AdvanceSplit();return true;}
+            if(this.HasWorkBudget()){
+                this.LastTerrainWorkStage="select";this.SelectNextWork(desired,true);
+                return this.pendingSplit!=null||this.pendingTransition!=null;
+            }
+            return false;
         }
 
         /// <summary>診断自体の走査も更新予算に含め、同じフレームの内訳として公開します。</summary>

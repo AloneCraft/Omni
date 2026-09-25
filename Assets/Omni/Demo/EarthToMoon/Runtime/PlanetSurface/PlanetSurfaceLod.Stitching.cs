@@ -56,12 +56,14 @@ namespace Omni.PlanetSurface{
             if(!this.m_Material.HasProperty("_SurfaceMorphEnabled")||this.m_Material.GetFloat("_SurfaceMorphEnabled")<0.5f){
                 duration=0;
             }
+            // 速い細分化では補間せず、最終形状のまま公開します(補間時間0の端点をGPUへ渡さないため、補間自体を無効にします)。
+            if(this.FastRefinement){duration=0;}
             foreach(SurfacePatchTransition.Patch patch in work.Preparation.Patches){
                 Node node=this.ResolveTransitionNode(work,patch.Geometry.Key);
                 node.Mesh.vertices=patch.Geometry.Vertices;
                 node.Mesh.normals=patch.Geometry.Normals;
                 node.Mesh.tangents=patch.Geometry.Tangents;
-                if(patch.Morph!=null){
+                if(patch.Morph!=null&&!this.FastRefinement){
                     float signed=duration;if(patch.Reverse){signed=-duration;}
                     patch.Morph.Upload(node.Mesh,start,signed);
                 }else{

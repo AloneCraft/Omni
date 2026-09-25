@@ -38,6 +38,8 @@ namespace Omni.EarthToMoon2{
         private int m_WarmupLeaves=-1;
         /// <summary>再生開始前の表面LODの待機中だけ上げる更新予算(ミリ秒)、葉の数が変わらなければ落ち着いたとみなす時間(秒)、待機の上限(秒)です。</summary>
         public const double WarmupBudgetMilliseconds=40,WarmupStableSeconds=2,WarmupTimeoutSeconds=30;
+        /// <summary>要求階層までこの段数以内に細分化できれば、再生を始めます(浮いて見えたのは階層0〜2の数千km規模のパッチで、階層13では正しく乗った)。</summary>
+        public const int WarmupLevelDeficit=4;
         /// <summary>再生開始前に、カメラに近い天体の表面LODが落ち着くのを待っている間はtrueです(演出は0秒で止まっています)。</summary>
         public bool WarmingUp=>this.m_WarmupStarted>=0;
         public bool Returning=>this.m_Returning;
@@ -124,11 +126,13 @@ namespace Omni.EarthToMoon2{
         private void StartPlayback(){this.m_Timeline.Play();if(this.m_Ambience!=null&&!this.m_Ambience.isPlaying){this.m_Ambience.Play();}}
 
         /// <summary>
-        /// 表面LODの準備判定です(受入の固定ショットと同じ基準)。要求階層に達して作業が止まったか、1段以上細分化したうえで葉の数がWarmupStableSeconds変わらなければ準備済みです。
-        /// 高度数kmでは表示パッチの上限で要求階層に届かないことがあるため、後者の基準も使います。
+        /// 表面LODの準備判定です。要求階層に達して作業が止まったか、要求階層までWarmupLevelDeficit段以内に細分化したか、
+        /// 1段以上細分化したうえで葉の数がWarmupStableSeconds変わらなければ準備済みです。
+        /// 完全な収束は待ちません(高度3kmでは細分化が表示パッチの上限近くまで続き、待機が上限まで延びて、再生開始後の描画も重くなった)。
         /// </summary>
         public static bool SurfaceReady(int deepestLevel,int desiredLevel,string workStage,double stableSeconds){
             if(desiredLevel>0&&deepestLevel>=desiredLevel&&workStage=="idle"){return true;}
+            if(desiredLevel>0&&deepestLevel>=desiredLevel-WarmupLevelDeficit){return true;}
             return deepestLevel>0&&stableSeconds>=WarmupStableSeconds;
         }
 
@@ -141,6 +145,8 @@ namespace Omni.EarthToMoon2{
             double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
             this.m_WarmupStarted=now;this.m_WarmupLeaves=-1;this.m_WarmupLeavesSince=now;
             if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(WarmupBudgetMilliseconds);}
+            // 画面を覆っている間は補間を見せる必要がないため、補間なしで同じフレームに分割を重ねます(共有coreのopt-in)。
+            this.SetFastRefinement(true);
             return true;
         }
         private void UpdateWarmup(){
@@ -160,6 +166,14 @@ namespace Omni.EarthToMoon2{
             if(this.m_WarmupStarted<0){return;}
             this.m_WarmupStarted=-1;
             if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(null);}
+            this.SetFastRefinement(false);
+        }
+        private void SetFastRefinement(bool enabled){
+            if(this.m_EarthSurface!=null){
+                var earth=this.m_EarthSurface.GetComponent<PlanetSurfaceLod>();
+                if(earth!=null){earth.FastRefinement=enabled;}
+            }
+            if(this.m_MoonSurface!=null&&this.m_MoonSurface.Lod!=null){this.m_MoonSurface.Lod.FastRefinement=enabled;}
         }
         /// <summary>カメラに近い天体の表面LODです。まだ初期化されていなければnullです。</summary>
         private PlanetSurfaceLod WarmupLod(){
