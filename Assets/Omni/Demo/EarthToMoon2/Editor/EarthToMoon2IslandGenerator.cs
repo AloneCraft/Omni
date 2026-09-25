@@ -19,8 +19,8 @@ namespace Omni.EarthToMoon2.Editor{
     /// 山体は粗い格子(10m)で粒子による水食をかけてから、5m格子へ補間して細部と海岸・礁を解析的に加えます。
     /// </summary>
     public static class EarthToMoon2IslandGenerator{
-        /// <summary>島の重心(山体と海岸線の基準)。パッドから東へ1100m。</summary>
-        public const double CenterEast=1100,CenterNorth=0;
+        /// <summary>島の重心(山体と海岸線の基準)。値はEarthToMoon2IslandLayoutが正本です。</summary>
+        public const double CenterEast=EarthToMoon2IslandLayout.CenterEastMeters,CenterNorth=EarthToMoon2IslandLayout.CenterNorthMeters;
         /// <summary>山頂の位置。パッドの造成が山腹を削らないよう、パッドから2.6km東に置きます。</summary>
         public const double SummitEast=2650,SummitNorth=250,SummitHeight=860;
         public const double CoastRadiusEast=3000,CoastRadiusNorth=2800;

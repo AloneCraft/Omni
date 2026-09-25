@@ -1,0 +1,427 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using Omni.PlanetSurface;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using L=Omni.Logical;
+
+namespace Omni.EarthToMoon2{
+    /// <summary>
+    /// Player上で受入の証跡(計画書P11のWebGPU、P12のDX12)を取ります。起動引数(Windows: -e2-acceptance &lt;モード&gt; [-e2-output &lt;フォルダー&gt;])か
+    /// URLのクエリ(WebGL: ?e2-acceptance=&lt;モード&gt;)があるときだけ動き、通常の再生には影響しません。モードはカンマ区切りで順に実行します。
+    /// shots: 固定ショット(EarthToMoon2Shots.Ids)を表面LODの収束後に撮り、PNGと画素の統計(平均輝度、黒い画素の割合、NaN/Infの数)を残します。
+    /// through: 最初から再生し、準備(Directorの待機)が終わってから本編の終わりまでのフレーム時間(p50/p95/p99/最大)を記録します。
+    /// static: S3とS8で表面LODを収束させてから通常の更新予算へ戻し、静止した1000フレームのフレーム時間を記録します。
+    /// 結果(report.json、PNG)はWindowsでは出力フォルダーへ、WebGLではブラウザのglobalThis.earthToMoon2Artifactsへ書き、最後にcomplete.jsonを書きます。
+    /// フレーム時間を実際の負荷として測るため、実行中は垂直同期とフレーム数の制限を外します。
+    /// </summary>
+    public sealed class EarthToMoon2PlayerAcceptance:MonoBehaviour{
+        private const string LogPrefix="[EarthToMoon2受入] ";
+        /// <summary>撮影の待機中に使う表面LODの更新予算(ミリ秒)。Editorのshotと同じ値です。</summary>
+        private const double ShotUpdateBudgetMilliseconds=40;
+        private const double ShotMinimumWaitSeconds=4,ShotStableSeconds=5,ShotReadySeconds=2,ShotDeadlineSeconds=300;
+        private const int StaticFrames=1000;
+        private static readonly string[] StaticShots={"S3","S8"};
+
+        private string m_Modes="";
+        private string m_Output="";
+        private Report m_Report;
+
+        [Serializable]
+        public sealed class FrameSummary{
+            public string label="";
+            public int frames;
+            public double meanMs,p50Ms,p95Ms,p99Ms,maxMs;
+            public int over16_7Ms,over20Ms;
+            public int gpuSamples;
+            public double gpuMeanMs=-1,gpuP95Ms=-1;
+            public string note="";
+        }
+
+        [Serializable]
+        public sealed class ShotSummary{
+            public string id="";
+            public bool surfaceReady;
+            public string level="";
+            public double waitedSeconds;
+            public int width,height;
+            public bool nanChecked;
+            public int nanCount;
+            public double meanLuminance;
+            public double blackFraction;
+            public string file="";
+        }
+
+        [Serializable]
+        public sealed class Report{
+            public string runId="";
+            public string modes="";
+            public string platform="";
+            public string graphicsDeviceType="";
+            public string graphicsDeviceName="";
+            public string unityVersion="";
+            public string qualityLevel="";
+            public string renderPipeline="";
+            public int screenWidth,screenHeight;
+            public double firstFrameSeconds;
+            public double totalAllocatedMegabytes,totalReservedMegabytes;
+            public List<ShotSummary> shots=new List<ShotSummary>();
+            public List<FrameSummary> frames=new List<FrameSummary>();
+            public List<string> errors=new List<string>();
+            public bool completed;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Launch(){
+            if(Application.isEditor){return;}
+            string modes=ReadOption("e2-acceptance");
+            if(string.IsNullOrEmpty(modes)){return;}
+            var host=new GameObject("EarthToMoon2PlayerAcceptance");
+            DontDestroyOnLoad(host);
+            var acceptance=host.AddComponent<EarthToMoon2PlayerAcceptance>();
+            acceptance.m_Modes=modes;
+            acceptance.m_Output=ReadOption("e2-output");
+        }
+
+        private IEnumerator Start(){
+            string runId=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture);
+            this.m_Report=new Report{
+                runId=runId,modes=this.m_Modes,platform=Application.platform.ToString(),graphicsDeviceType=SystemInfo.graphicsDeviceType.ToString(),
+                graphicsDeviceName=SystemInfo.graphicsDeviceName,unityVersion=Application.unityVersion,
+                qualityLevel=QualitySettings.names[QualitySettings.GetQualityLevel()],firstFrameSeconds=Time.realtimeSinceStartupAsDouble
+            };
+            if(GraphicsSettings.currentRenderPipeline!=null){this.m_Report.renderPipeline=GraphicsSettings.currentRenderPipeline.name;}
+            if(string.IsNullOrEmpty(this.m_Output)){this.m_Output=Path.Combine(Application.persistentDataPath,"EarthToMoon2Acceptance",runId);}
+            Application.logMessageReceived+=this.OnLog;
+            Debug.Log(LogPrefix+"開始します。モード="+this.m_Modes+" 描画API="+this.m_Report.graphicsDeviceType+" 品質="+this.m_Report.qualityLevel+" 出力="+this.OutputLabel());
+            // DirectorのStart(フレーム制御の適用と再生開始)が済んでから、垂直同期とフレーム数の制限を外します。
+            yield return null;
+            QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;
+            FrameTimingManager.CaptureFrameTimings();
+            var director=FindAnyObjectByType<EarthToMoon2Director>();
+            if(director==null){this.Fail("EarthToMoon2Directorが見つかりません。");}
+            else{
+                foreach(string raw in this.m_Modes.Split(',')){
+                    string mode=raw.Trim();
+                    if(mode=="through"){yield return this.Through(director);}
+                    else if(mode=="static"){yield return this.Static(director);}
+                    else if(mode=="shots"){yield return this.Shots(director);}
+                    else{this.Fail("未知のモードです: "+mode);}
+                }
+            }
+            this.m_Report.screenWidth=Screen.width;this.m_Report.screenHeight=Screen.height;
+            this.m_Report.totalAllocatedMegabytes=UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()/1048576.0;
+            this.m_Report.totalReservedMegabytes=UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong()/1048576.0;
+            this.m_Report.completed=this.m_Report.errors.Count==0;
+            Application.logMessageReceived-=this.OnLog;
+            this.Publish("report.json",System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(this.m_Report,true)));
+            string completed="false";
+            int exitCode=1;
+            if(this.m_Report.completed){completed="true";exitCode=0;}
+            this.Publish("complete.json",System.Text.Encoding.UTF8.GetBytes("{\"runId\":\""+runId+"\",\"completed\":"+completed+"}"));
+            Debug.Log(LogPrefix+"終了しました。成功="+this.m_Report.completed+" エラー="+this.m_Report.errors.Count+"件");
+            if(Application.platform!=RuntimePlatform.WebGLPlayer){Application.Quit(exitCode);}
+        }
+
+        /// <summary>最初から再生し、準備の後から本編の終わりまでのフレーム時間を記録します。30秒ごとの区間の統計も残します。</summary>
+        private IEnumerator Through(EarthToMoon2Director director){
+            Debug.Log(LogPrefix+"通し再生を始めます(最初から再生し、準備の完了を待ちます)。");
+            director.Replay();
+            double started=Time.realtimeSinceStartupAsDouble;
+            while(director.WarmingUp||!director.Playing){
+                if(Time.realtimeSinceStartupAsDouble-started>EarthToMoon2Director.WarmupTimeoutSeconds+30){this.Fail("通し再生の準備が終わりません。");yield break;}
+                yield return null;
+            }
+            Debug.Log(LogPrefix+"準備が終わりました("+(Time.realtimeSinceStartupAsDouble-started).ToString("F1")+"秒)。フレーム時間の記録を始めます。");
+            var all=new List<double>(65536);var gpu=new List<double>(65536);
+            var window=new List<double>();var windowGpu=new List<double>();
+            double windowStart=0;
+            double deadline=Time.realtimeSinceStartupAsDouble+director.Duration*4+120;
+            yield return null;
+            while(!director.Free&&director.TimeSeconds<director.Duration-0.05){
+                if(Time.realtimeSinceStartupAsDouble>deadline){this.Fail("通し再生が期限内に終わりません(本編時刻"+director.TimeSeconds.ToString("F1")+"秒)。");break;}
+                double ms=Time.unscaledDeltaTime*1000.0;
+                all.Add(ms);window.Add(ms);
+                double gpuMs=ReadGpuMilliseconds();
+                if(gpuMs>0){gpu.Add(gpuMs);windowGpu.Add(gpuMs);}
+                if(director.TimeSeconds>=windowStart+30){
+                    this.m_Report.frames.Add(Summarize("through "+windowStart.ToString("F0")+"-"+(windowStart+30).ToString("F0")+"s",window,windowGpu));
+                    window.Clear();windowGpu.Clear();windowStart+=30;
+                }
+                yield return null;
+            }
+            if(window.Count>0){this.m_Report.frames.Add(Summarize("through "+windowStart.ToString("F0")+"s-end",window,windowGpu));}
+            var total=Summarize("through",all,gpu);
+            this.m_Report.frames.Add(total);
+            Debug.Log(LogPrefix+"通し再生: "+Describe(total));
+        }
+
+        /// <summary>S3とS8で、収束後に通常の更新予算へ戻してから静止した1000フレームを記録します。</summary>
+        private IEnumerator Static(EarthToMoon2Director director){
+            foreach(string id in StaticShots){
+                var shot=new ShotSummary{id=id};
+                yield return this.Converge(director,id,shot);
+                // 通常の予算で2秒おいてから測ります(撮影用の予算と補間なしの細分化は収束の待機だけに使います)。
+                double settle=Time.realtimeSinceStartupAsDouble+2;
+                while(Time.realtimeSinceStartupAsDouble<settle){yield return null;}
+                var frames=new List<double>();var gpu=new List<double>();
+                for(int i=0;i<StaticFrames;i++){
+                    yield return null;
+                    frames.Add(Time.unscaledDeltaTime*1000.0);
+                    double gpuMs=ReadGpuMilliseconds();
+                    if(gpuMs>0){gpu.Add(gpuMs);}
+                }
+                var summary=Summarize("static "+id,frames,gpu);
+                summary.note="surfaceReady="+shot.surfaceReady+" level="+shot.level;
+                this.m_Report.frames.Add(summary);
+                Debug.Log(LogPrefix+"静止"+id+": "+Describe(summary));
+            }
+        }
+
+        /// <summary>固定ショットを順に撮ります。</summary>
+        private IEnumerator Shots(EarthToMoon2Director director){
+            foreach(string id in EarthToMoon2Shots.Ids){
+                var shot=new ShotSummary{id=id};
+                yield return this.Converge(director,id,shot);
+                yield return null;
+                try{this.Capture(director.RenderCamera,shot);}
+                catch(Exception e){this.Fail("ショット"+id+"の撮影に失敗しました: "+e.Message);}
+                this.m_Report.shots.Add(shot);
+                Debug.Log(LogPrefix+"ショット"+id+": 収束="+shot.surfaceReady+" "+shot.level+" 待ち"+shot.waitedSeconds.ToString("F1")+"秒 平均輝度="+shot.meanLuminance.ToString("F4")+" 黒画素="+(shot.blackFraction*100).ToString("F2")+"% NaN/Inf="+shot.nanCount+"(検査="+shot.nanChecked+")");
+            }
+        }
+
+        /// <summary>
+        /// ショットの姿勢へ置き、対象の天体の表面LODが落ち着くまで待ちます(Editorのshotと同じ条件)。待機中だけ更新予算を上げ、補間なしで細分化を重ねます。
+        /// 作業段階がidleで要求階層に達したか、葉の数が5秒変わらない状態が2秒続けば収束とみなします。期限(300秒)を過ぎたら未収束として記録します。
+        /// </summary>
+        private IEnumerator Converge(EarthToMoon2Director director,string id,ShotSummary shot){
+            L.Vector3 position;Quaternion rotation;double time;
+            try{EarthToMoon2Shots.Resolve(id,out position,out rotation,out time);}
+            catch(Exception e){this.Fail("ショット"+id+"の姿勢を決められません: "+e.Message);yield break;}
+            director.Seek(time);
+            director.PlaceFree(position,rotation);
+            var earth=FindAnyObjectByType<EarthToMoon2EarthSurface>();
+            var moon=FindAnyObjectByType<EarthToMoon2MoonSurface>();
+            PlanetSurfaceLod surface=null;
+            if(EarthToMoon2Shots.OnMoon(id)){
+                if(moon!=null){moon.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);surface=moon.Lod;}
+            }else if(earth!=null){
+                earth.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);surface=earth.GetComponent<PlanetSurfaceLod>();
+            }
+            director.SetFastRefinement(true);
+            double start=Time.realtimeSinceStartupAsDouble;
+            double leavesSince=start,readySince=-1;
+            int lastLeaves=-1;
+            bool expired=false;
+            try{
+                while(true){
+                    yield return null;
+                    double now=Time.realtimeSinceStartupAsDouble;
+                    bool ready=true;
+                    if(surface!=null){
+                        var lod=surface.Diagnostics;
+                        if(lod.LeafCount!=lastLeaves){lastLeaves=lod.LeafCount;leavesSince=now;}
+                        bool idle=lod.DesiredLevel>0&&lod.DeepestLevel>=lod.DesiredLevel&&surface.LastTerrainWorkStage=="idle";
+                        ready=idle||now-leavesSince>=ShotStableSeconds;
+                        shot.level=lod.DeepestLevel+"/"+lod.DesiredLevel+" 葉="+lod.LeafCount+" 段階="+surface.LastTerrainWorkStage;
+                    }
+                    if(!ready){readySince=-1;}
+                    else if(readySince<0){readySince=now;}
+                    if(now-start>ShotDeadlineSeconds){expired=true;break;}
+                    if(readySince>=0&&now-readySince>=ShotReadySeconds&&now-start>=ShotMinimumWaitSeconds){break;}
+                }
+            }finally{
+                if(earth!=null){earth.OverrideUpdateBudget(null);}
+                if(moon!=null){moon.OverrideUpdateBudget(null);}
+                director.SetFastRefinement(false);
+            }
+            shot.surfaceReady=!expired;
+            shot.waitedSeconds=Time.realtimeSinceStartupAsDouble-start;
+            if(expired){Debug.LogWarning(LogPrefix+"ショット"+id+"は期限までに表面LODが収束しませんでした("+shot.level+")。");}
+        }
+
+        /// <summary>
+        /// Main Cameraを画面外のテクスチャへ描き、PNGと画素の統計を残します。半精度浮動小数の読み戻しに対応していればそれで描いてNaN/Infを数え、
+        /// 対応していなければ8bitで描いてNaNの検査は行いません(8bitではNaNは0になるため、黒い画素の割合で代わりに見ます)。
+        /// </summary>
+        private void Capture(Camera camera,ShotSummary shot){
+            int width=1920,height=1080;
+            if(Application.platform==RuntimePlatform.WebGLPlayer){width=1280;height=720;}
+            bool half=SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_SFloat,GraphicsFormatUsage.Render)&&SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_SFloat,GraphicsFormatUsage.ReadPixels);
+            RenderTexture target;
+            if(half){target=new RenderTexture(width,height,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear);}
+            else{target=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);}
+            target.name="EarthToMoon2Acceptance";
+            Texture2D read=null,png=null;
+            RenderTexture previousTarget=camera.targetTexture,previousActive=RenderTexture.active;
+            try{
+                camera.targetTexture=target;
+                try{camera.Render();}finally{camera.targetTexture=previousTarget;}
+                RenderTexture.active=target;
+                if(half){read=new Texture2D(width,height,TextureFormat.RGBAHalf,false,true);}
+                else{read=new Texture2D(width,height,TextureFormat.RGBA32,false,false);}
+                read.ReadPixels(new Rect(0,0,width,height),0,0);read.Apply(false);
+                Color[] pixels=read.GetPixels();
+                var encoded=new Color32[pixels.Length];
+                ImageStatistics statistics=MeasureImage(pixels,half,encoded);
+                png=new Texture2D(width,height,TextureFormat.RGBA32,false);
+                png.SetPixels32(encoded);png.Apply(false);
+                shot.width=width;shot.height=height;shot.nanChecked=half;shot.nanCount=statistics.NonFinite;
+                shot.meanLuminance=statistics.MeanLuminance;shot.blackFraction=statistics.BlackFraction;
+                shot.file=shot.id+".png";
+                this.Publish(shot.file,png.EncodeToPNG());
+                if(statistics.NonFinite>0){this.Fail("ショット"+shot.id+"にNaN/Infの画素が"+statistics.NonFinite+"個あります。");}
+            }finally{
+                RenderTexture.active=previousActive;
+                if(read!=null){Destroy(read);}
+                if(png!=null){Destroy(png);}
+                target.Release();Destroy(target);
+            }
+        }
+
+        public struct ImageStatistics{
+            public int NonFinite;
+            public double MeanLuminance;
+            public double BlackFraction;
+        }
+
+        /// <summary>
+        /// 画素の統計を求め、PNG用の8bit sRGBへ変換します。linearなら入力は線形の値(半精度の読み戻し)、そうでなければsRGBで符号化済みの値です。
+        /// 平均輝度はsRGBで符号化した値のRec.709輝度の平均、黒い画素はRGBのすべてが2/255未満の画素、NaN/Infの画素は黒として書きます。
+        /// </summary>
+        public static ImageStatistics MeasureImage(Color[] pixels,bool linear,Color32[] encoded){
+            var result=new ImageStatistics();
+            if(pixels==null||pixels.Length==0){return result;}
+            double luminance=0;
+            int black=0;
+            for(int i=0;i<pixels.Length;i++){
+                Color c=pixels[i];
+                if(!IsFinite(c.r)||!IsFinite(c.g)||!IsFinite(c.b)){
+                    result.NonFinite++;black++;
+                    encoded[i]=new Color32(0,0,0,255);
+                    continue;
+                }
+                float r=Mathf.Clamp01(c.r),g=Mathf.Clamp01(c.g),b=Mathf.Clamp01(c.b);
+                if(linear){r=Mathf.LinearToGammaSpace(r);g=Mathf.LinearToGammaSpace(g);b=Mathf.LinearToGammaSpace(b);}
+                encoded[i]=new Color32((byte)Mathf.RoundToInt(r*255),(byte)Mathf.RoundToInt(g*255),(byte)Mathf.RoundToInt(b*255),255);
+                luminance+=0.2126*r+0.7152*g+0.0722*b;
+                if(r<2f/255&&g<2f/255&&b<2f/255){black++;}
+            }
+            result.MeanLuminance=luminance/pixels.Length;
+            result.BlackFraction=(double)black/pixels.Length;
+            return result;
+        }
+
+        private static bool IsFinite(float value){return !float.IsNaN(value)&&!float.IsInfinity(value);}
+
+        /// <summary>フレーム時間(ミリ秒)の統計です。百分位は最近傍順位(ceil(p·N)番目)で、GPU時間は取れたフレームだけで求めます。</summary>
+        public static FrameSummary Summarize(string label,List<double> frames,List<double> gpu){
+            var summary=new FrameSummary{label=label,frames=frames.Count};
+            if(frames.Count>0){
+                var sorted=frames.ToArray();Array.Sort(sorted);
+                double sum=0;
+                foreach(double value in sorted){
+                    sum+=value;
+                    if(value>16.7){summary.over16_7Ms++;}
+                    if(value>20){summary.over20Ms++;}
+                }
+                summary.meanMs=sum/sorted.Length;
+                summary.p50Ms=Percentile(sorted,0.50);summary.p95Ms=Percentile(sorted,0.95);summary.p99Ms=Percentile(sorted,0.99);
+                summary.maxMs=sorted[sorted.Length-1];
+            }
+            summary.gpuSamples=gpu.Count;
+            if(gpu.Count>0){
+                var sortedGpu=gpu.ToArray();Array.Sort(sortedGpu);
+                double sum=0;
+                foreach(double value in sortedGpu){sum+=value;}
+                summary.gpuMeanMs=sum/sortedGpu.Length;
+                summary.gpuP95Ms=Percentile(sortedGpu,0.95);
+            }
+            return summary;
+        }
+
+        /// <summary>昇順に並んだ値の最近傍順位の百分位(ceil(p·N)番目、1始まり)です。</summary>
+        public static double Percentile(double[] sorted,double fraction){
+            if(sorted==null||sorted.Length==0){return 0;}
+            int rank=(int)Math.Ceiling(fraction*sorted.Length);
+            if(rank<1){rank=1;}
+            if(rank>sorted.Length){rank=sorted.Length;}
+            return sorted[rank-1];
+        }
+
+        private static string Describe(FrameSummary s){
+            string text=s.frames+"フレーム 平均"+s.meanMs.ToString("F2")+"ms p95="+s.p95Ms.ToString("F2")+"ms p99="+s.p99Ms.ToString("F2")+"ms 最大"+s.maxMs.ToString("F1")+"ms 20ms超="+s.over20Ms;
+            if(s.gpuSamples>0){text+=" GPU平均"+s.gpuMeanMs.ToString("F2")+"ms GPU p95="+s.gpuP95Ms.ToString("F2")+"ms";}
+            return text;
+        }
+
+        /// <summary>直近のフレームのGPU時間(ミリ秒)です。FrameTimingManagerが使えない環境では0を返します。</summary>
+        private static double ReadGpuMilliseconds(){
+            FrameTimingManager.CaptureFrameTimings();
+            if(FrameTimingManager.GetLatestTimings(1,s_Timings)<1){return 0;}
+            return s_Timings[0].gpuFrameTime;
+        }
+        /// <summary>計測中に毎フレーム確保しないよう使い回します(GCの割り込みがフレーム時間に混ざるため)。</summary>
+        private static readonly FrameTiming[] s_Timings=new FrameTiming[1];
+
+        private void OnLog(string condition,string stackTrace,LogType type){
+            if(type!=LogType.Error&&type!=LogType.Exception&&type!=LogType.Assert){return;}
+            if(condition.StartsWith(LogPrefix,StringComparison.Ordinal)){return;}
+            if(this.m_Report.errors.Count<50){this.m_Report.errors.Add(type+": "+condition);}
+        }
+
+        private void Fail(string message){
+            this.m_Report.errors.Add(message);
+            Debug.LogError(LogPrefix+message);
+        }
+
+        private string OutputLabel(){
+            if(Application.platform==RuntimePlatform.WebGLPlayer){return "ブラウザ(globalThis.earthToMoon2Artifacts)";}
+            return this.m_Output;
+        }
+
+        private void Publish(string name,byte[] bytes){
+            if(Application.platform==RuntimePlatform.WebGLPlayer){
+                PublishToBrowser(name,Convert.ToBase64String(bytes));
+                return;
+            }
+            Directory.CreateDirectory(this.m_Output);
+            File.WriteAllBytes(Path.Combine(this.m_Output,name),bytes);
+        }
+
+#if UNITY_WEBGL&&!UNITY_EDITOR
+        [DllImport("__Internal")]private static extern void EarthToMoon2PublishArtifact(string name,string base64Content);
+        private static void PublishToBrowser(string name,string base64Content){EarthToMoon2PublishArtifact(name,base64Content);}
+#else
+        private static void PublishToBrowser(string name,string base64Content){throw new PlatformNotSupportedException("ブラウザへの証跡の書き出しはWebGLだけで使えます。");}
+#endif
+
+        /// <summary>起動引数(-名前 値)か、WebGLではURLのクエリ(名前=値)から値を読みます。</summary>
+        private static string ReadOption(string name){
+            if(Application.platform==RuntimePlatform.WebGLPlayer){
+                string url=Application.absoluteURL??"";
+                int question=url.IndexOf('?');
+                if(question<0){return "";}
+                string query=url.Substring(question+1);
+                int hash=query.IndexOf('#');
+                if(hash>=0){query=query.Substring(0,hash);}
+                foreach(string pair in query.Split('&')){
+                    int equals=pair.IndexOf('=');
+                    if(equals<0){continue;}
+                    if(Uri.UnescapeDataString(pair.Substring(0,equals))==name){return Uri.UnescapeDataString(pair.Substring(equals+1));}
+                }
+                return "";
+            }
+            string[] args=Environment.GetCommandLineArgs();
+            for(int i=0;i<args.Length-1;i++){
+                if(args[i]=="-"+name){return args[i+1];}
+            }
+            return "";
+        }
+    }
+}

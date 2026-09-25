@@ -114,6 +114,14 @@ namespace Omni.EarthToMoon2{
             return new ConstrainedSurfaceEvaluator(grid,definition.RadiusMeters,definition.Generation);
         }
 
+        /// <summary>島の高さ上書き層(描画と同じ格子、海底は海面0で頭打ち)を返します。受入ショット(S3)の汀線探索に使います。</summary>
+        public EarthToMoon2IslandHeight CreateIslandLayer(){
+            if(this.m_Definition==null||this.m_IslandHeights==null){throw new InvalidOperationException("島の高さ格子が設定されていません。");}
+            var island=this.m_IslandHeights.GetData<float>();
+            if(island.Length!=EarthToMoon2IslandLayout.Resolution*EarthToMoon2IslandLayout.Resolution){throw new InvalidOperationException("島の高さ格子の寸法が不正です。");}
+            return new EarthToMoon2IslandHeight(this.m_Definition.RadiusMeters,i=>island[i],this.m_IslandHash,true);
+        }
+
         /// <summary>親空間位置の地表(海面を含む)からの高さ(メートル)を返します。</summary>
         public double GetSurfaceClearanceMeters(L.Vector3 position){
             if(!EarthToMoon2Math.TryToLocal(position,this.GetComponent<L.Transform>(),out double x,out double y,out double z)){throw new InvalidOperationException("地球ローカル座標へ変換できません。");}

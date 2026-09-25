@@ -18,6 +18,8 @@ namespace Omni.EarthToMoon2{
         /// この半径の内側は海抜EarthPadElevationちょうどで、外側PadBlendMetersで自然地形へつなぎます。
         /// </summary>
         public const double PadRadiusMeters=920,PadBlendMeters=200;
+        /// <summary>島の重心(山体と海岸線の基準)。パッドから東へ1100m。生成器と受入ショット(S3)が使います。</summary>
+        public const double CenterEastMeters=1100,CenterNorthMeters=0;
         /// <summary>高さ格子が表す範囲の上限と下限(メートル)。外洋斜面は解析関数で-4500m付近まで下がります。</summary>
         public const double MaximumHeightMeters=1000,MinimumHeightMeters=-5000;
         /// <summary>高さ上書き層の外周で自然標高へ戻す幅(メートル)。</summary>

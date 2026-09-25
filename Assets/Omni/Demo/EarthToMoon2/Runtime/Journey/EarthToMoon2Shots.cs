@@ -1,17 +1,16 @@
 using System;
-using System.IO;
 using L=Omni.Logical;
 using V=UnityEngine.Vector3;
 using Q=UnityEngine.Quaternion;
-using Layout=Omni.EarthToMoon2.EarthToMoon2IslandLayout;
 
-namespace Omni.EarthToMoon2.Editor{
+namespace Omni.EarthToMoon2{
     /// <summary>
     /// 受入の固定ショット(計画書のS1〜S10)のカメラ姿勢です。島のショットは島座標(東・北の弧長、海抜)で定義し、
     /// 地球中心を原点とする親空間のLogical位置へdoubleのまま変換します。地上フレームの規約(+Zが上、-Xが東、+Yが北)に合わせます。
     /// 現在はS1(島の空撮)、S3(湾の砂浜の足元)と、海面の確認用W1(礁湖の上空25mから西の礁を見る)、
     /// 雲の確認用C1(島の南西15km・高度12kmから島を見下ろす)、S8(月面の足元)を定義しています。
-    /// S8はPlay中だけ解決できます(月面の高さを表面LODの高さ正本から求めるため)。
+    /// S3とS8は実行中だけ解決できます(島の高さ格子と月面の高さを、Sceneの表面の高さ正本から求めるため)。
+    /// EditorのshotとPlayerの受入(EarthToMoon2PlayerAcceptance)が同じ姿勢を使います。
     /// </summary>
     public static class EarthToMoon2Shots{
         public static readonly string[] Ids={"S1","S3","W1","C1","S8"};
@@ -29,8 +28,10 @@ namespace Omni.EarthToMoon2.Editor{
             if(id=="S3"){
                 // 湾(島の重心から方位152度)の汀線を高さ格子から探し、30m内陸で目線1.7m、6m先の地面を見下ろします。
                 double theta=152*Math.PI/180;
-                var island=LoadIsland();
-                double cx=EarthToMoon2IslandGenerator.CenterEast,cy=EarthToMoon2IslandGenerator.CenterNorth;
+                var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2EarthSurface>();
+                if(earth==null||!UnityEngine.Application.isPlaying){throw new InvalidOperationException("S3は実行中だけ撮れます。");}
+                var island=earth.CreateIslandLayer();
+                double cx=EarthToMoon2IslandLayout.CenterEastMeters,cy=EarthToMoon2IslandLayout.CenterNorthMeters;
                 double waterline=double.NaN;
                 for(double r=1500;r<3500;r+=0.5){
                     if(island.Sample(cx+r*Math.Cos(theta),cy+r*Math.Sin(theta))<0.3){waterline=r;break;}
@@ -58,7 +59,7 @@ namespace Omni.EarthToMoon2.Editor{
                 // 太陽(方位35度、高度12度)に対して横向き(方位125度)に見て、長い影が画面を横切るようにします。
                 time=300;
                 var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2MoonSurface>();
-                if(moon==null||!UnityEngine.Application.isPlaying){throw new InvalidOperationException("S8はPlay中だけ撮れます。");}
+                if(moon==null||!UnityEngine.Application.isPlaying){throw new InvalidOperationException("S8は実行中だけ撮れます。");}
                 L.Vector3 ground=moon.SetParentSpaceSurfaceClearance(EarthToMoon2RideModel.MoonPoint(45,0,35),1.6);
                 position=ground;
                 // 月の地上フレーム(EarthToMoon2RideModel.MoonRotation): 上=-Z、東=+X、北=+Y。
@@ -70,14 +71,6 @@ namespace Omni.EarthToMoon2.Editor{
                 return;
             }
             throw new ArgumentException("未定義のショットです: "+id);
-        }
-
-        /// <summary>保存済みの島の高さ格子を、描画と同じ上書き層(海底は海面0で頭打ち)として読みます。</summary>
-        private static EarthToMoon2IslandHeight LoadIsland(){
-            byte[] bytes=File.ReadAllBytes(EarthToMoon2SceneBuilder.IslandHeightsPath);
-            var grid=new float[bytes.Length/4];
-            Buffer.BlockCopy(bytes,0,grid,0,bytes.Length);
-            return new EarthToMoon2IslandHeight(EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius),i=>grid[i],"shots",true);
         }
 
         /// <summary>島座標(東・北の弧長、海抜)を、地球中心原点の親空間位置(メートル)へ変換します。</summary>
