@@ -13,7 +13,7 @@ namespace Omni.EarthToMoon2{
     /// 空の色、地表の空気遠近、高度で暗くなる空、地球の縁の光を作ります。
     /// 共有のURP Renderer資産を変更しないよう、カメラ描画の開始時にこのカメラのRendererへだけパスを追加します。
     /// Unityのフォグは使いません(写像後のclip zで計算されるため)。
-    /// P6: カメラ描画の前に、透過率LUT(起動時1回)とSkyView LUT(毎フレーム)をAtmosphereLut.shaderで生成し、
+    /// P6: カメラ描画の前に、透過率LUTと多重散乱LUT(起動時1回)、SkyView LUT(毎フレーム)をAtmosphereLut.shaderで生成し、
     /// 大気の値とLUTをglobalへ設定します(地表・海のシェーダーも同じLUTを読みます)。
     /// SkyView LUTは8フレームごとに非同期で読み戻し、空の環境光(SH L2)を作ります(EarthToMoon2PhaseLightingがambientProbeへ入れます)。
     /// P7: 雲の二重殻(Shaders/Common/E2Clouds.hlsl)のために、雲画像・天体座標への回転・地上アンカーの方向もglobalへ設定します。
@@ -26,6 +26,7 @@ namespace Omni.EarthToMoon2{
         private static readonly int CameraId=Shader.PropertyToID("_E2AtmCamera");
         private static readonly int TransmittanceId=Shader.PropertyToID("_E2TransmittanceLut");
         private static readonly int SkyViewId=Shader.PropertyToID("_E2SkyViewLut");
+        private static readonly int MultiScatteringId=Shader.PropertyToID("_E2MultiScatteringLut");
         private static readonly int CloudMapId=Shader.PropertyToID("_E2CloudMap");
         private static readonly int CloudAnchorId=Shader.PropertyToID("_E2CloudAnchor");
         private static readonly int BodyRow0Id=Shader.PropertyToID("_E2EarthBodyRow0");
@@ -43,15 +44,15 @@ namespace Omni.EarthToMoon2{
         [SerializeField]private float m_SunIntensity=DefaultSunIntensity;
         /// <summary>大気上端の地表からの高さ(km)。</summary>
         [SerializeField]private float m_AtmosphereHeightKm=(float)EarthToMoon2AtmosphereModel.AtmosphereHeightKm;
-        /// <summary>多重散乱の近似係数。0で単一散乱だけになります。</summary>
-        [SerializeField]private float m_MultipleScattering=DefaultMultipleScattering;
+        /// <summary>多重散乱LUTで地面から空へ返る光の反射率(雲を含む地球の平均。島の周りの海だけの値ではありません)。</summary>
+        [SerializeField]private float m_MultiScatteringAlbedo=DefaultMultiScatteringAlbedo;
         /// <summary>この距離(km)を超えて地球へ当たる画素は、球との解析交点距離を使います。</summary>
         [SerializeField]private float m_AnalyticGroundDistanceKm=20;
         /// <summary>環境光で地面(下半球)として足す反射率。島の周りは海なので海の拡散反射率に近い値です。</summary>
         [SerializeField]private float m_GroundAlbedo=0.06f;
         private Material m_Material,m_LutMaterial;
         private AtmospherePass m_Pass;
-        private RenderTexture m_Transmittance,m_SkyView;
+        private RenderTexture m_Transmittance,m_SkyView,m_MultiScattering;
         private bool m_TransmittanceReady;
         private CommandBuffer m_Commands;
         private int m_FramesUntilReadback;
@@ -67,11 +68,13 @@ namespace Omni.EarthToMoon2{
         public static int SkyAmbientUpdates{get;private set;}
 
         /// <summary>既定の調整値です。Builderが再生成のたびに設定し、Sceneに保存された古い値を残しません。</summary>
-        public const float DefaultSunIntensity=24,DefaultMultipleScattering=0.3f;
+        public const float DefaultSunIntensity=24,DefaultMultiScatteringAlbedo=0.3f;
+        /// <summary>多重散乱LUTの大きさ(横: 太陽の天頂角の余弦、縦: 高度)。</summary>
+        public const int MultiScatteringSize=32;
         /// <summary>Builderから参照と既定の調整値を設定します。</summary>
         public void Configure(Shader shader,Shader lutShader,Texture2D cloudMap,Camera camera,L.Transform cameraPose,Light sun){
             this.m_Shader=shader;this.m_LutShader=lutShader;this.m_CloudMap=cloudMap;this.m_Clouds=true;this.m_Camera=camera;this.m_CameraPose=cameraPose;this.m_Sun=sun;
-            this.m_SunIntensity=DefaultSunIntensity;this.m_MultipleScattering=DefaultMultipleScattering;
+            this.m_SunIntensity=DefaultSunIntensity;this.m_MultiScatteringAlbedo=DefaultMultiScatteringAlbedo;
         }
 
         private void OnEnable(){
@@ -81,6 +84,7 @@ namespace Omni.EarthToMoon2{
             this.m_Pass=new AtmospherePass(this.m_Material);
             this.m_Transmittance=CreateLut("EarthToMoon2Transmittance",EarthToMoon2AtmosphereModel.TransmittanceWidth,EarthToMoon2AtmosphereModel.TransmittanceHeight,GraphicsFormat.R32G32B32A32_SFloat);
             this.m_SkyView=CreateLut("EarthToMoon2SkyView",EarthToMoon2AtmosphereModel.SkyViewWidth,EarthToMoon2AtmosphereModel.SkyViewHeight,GraphicsFormat.R16G16B16A16_SFloat);
+            this.m_MultiScattering=CreateLut("EarthToMoon2MultiScattering",MultiScatteringSize,MultiScatteringSize,GraphicsFormat.R16G16B16A16_SFloat);
             this.m_TransmittanceReady=false;
             this.m_Commands=new CommandBuffer{name="EarthToMoon2 Atmosphere LUT"};
             RenderPipelineManager.beginCameraRendering+=this.BeginCamera;
@@ -91,6 +95,7 @@ namespace Omni.EarthToMoon2{
             CoreUtils.Destroy(this.m_LutMaterial);this.m_LutMaterial=null;
             if(this.m_Transmittance!=null){this.m_Transmittance.Release();CoreUtils.Destroy(this.m_Transmittance);this.m_Transmittance=null;}
             if(this.m_SkyView!=null){this.m_SkyView.Release();CoreUtils.Destroy(this.m_SkyView);this.m_SkyView=null;}
+            if(this.m_MultiScattering!=null){this.m_MultiScattering.Release();CoreUtils.Destroy(this.m_MultiScattering);this.m_MultiScattering=null;}
             this.m_Commands?.Release();this.m_Commands=null;
             Shader.SetGlobalVector(CameraId,Vector4.zero);
         }
@@ -104,10 +109,11 @@ namespace Omni.EarthToMoon2{
         private void SetGlobals(Vector4 cameraKm,Vector3 toSun){
             double radius=EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius)*0.001;
             Shader.SetGlobalVector(SunId,new Vector4(toSun.x,toSun.y,toSun.z,this.m_SunIntensity));
-            Shader.SetGlobalVector(PlanetId,new Vector4((float)radius,(float)radius+this.m_AtmosphereHeightKm,this.m_MultipleScattering,this.m_AnalyticGroundDistanceKm));
+            Shader.SetGlobalVector(PlanetId,new Vector4((float)radius,(float)radius+this.m_AtmosphereHeightKm,this.m_MultiScatteringAlbedo,this.m_AnalyticGroundDistanceKm));
             Shader.SetGlobalVector(CameraId,cameraKm);
             Shader.SetGlobalTexture(TransmittanceId,this.m_Transmittance);
             Shader.SetGlobalTexture(SkyViewId,this.m_SkyView);
+            Shader.SetGlobalTexture(MultiScatteringId,this.m_MultiScattering);
             // 雲: Logicalワールドから天体座標への回転(EarthRootの回転の逆)と、地上アンカーの方向(地上フレームの上)。
             Matrix4x4 toBody=Matrix4x4.Rotate(Quaternion.Inverse(EarthToMoon2EarthSurface.BodyRotation()));
             Shader.SetGlobalVector(BodyRow0Id,toBody.GetRow(0));
@@ -136,6 +142,9 @@ namespace Omni.EarthToMoon2{
             if(!this.m_TransmittanceReady){
                 this.m_Commands.SetRenderTarget(this.m_Transmittance);
                 this.m_Commands.DrawProcedural(Matrix4x4.identity,this.m_LutMaterial,0,MeshTopology.Triangles,3);
+                // 多重散乱LUTは透過率LUTだけに依存するので、同じく1回だけ作ります。
+                this.m_Commands.SetRenderTarget(this.m_MultiScattering);
+                this.m_Commands.DrawProcedural(Matrix4x4.identity,this.m_LutMaterial,2,MeshTopology.Triangles,3);
                 this.m_TransmittanceReady=true;
             }
             this.m_Commands.SetRenderTarget(this.m_SkyView);

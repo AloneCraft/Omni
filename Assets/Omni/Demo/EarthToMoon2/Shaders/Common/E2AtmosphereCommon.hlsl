@@ -1,11 +1,13 @@
 // EarthToMoon2の大気モデル(P6)。合成(AtmosphereComposite)、LUT生成(AtmosphereLut)、地表(EarthSurfaceLit)が共有します。
-// 単位はkm。Rayleigh・Mie(晴れた海洋性大気)・オゾンの単一散乱に、等方的な多重散乱の近似を足します。
+// 単位はkm。Rayleigh・Mie(晴れた海洋性大気)・オゾンの単一散乱に、多重散乱LUT(Hillaire 2020)の2次以上の散乱を足します。
 // C#の参照実装EarthToMoon2AtmosphereModelと同じ定数・式を使い、テストで一致を確認します。
 //
 // 透過率LUT(256x64): Bruneton(2017)の写像で、半径rと天頂角の余弦muから大気上端までの透過率を引きます。
 //     地面に当たる向き(地平線より下)は定義しません。太陽が地平線の下なら呼び出し側で0にします。
 // SkyView LUT(192x108): カメラ位置ごとの空の放射輝度(太陽円盤なし、太陽の放射照度倍率を掛ける前)。
 //     横は太陽との方位差(0〜180度、空は太陽を含む面で左右対称)、縦は仰角で、地平線付近に解像度を寄せます(Hillaire 2020)。
+// 多重散乱LUT(32x32): 横は太陽の天頂角の余弦、縦は高度。2次散乱の等方近似 L2 と、無限次への等比級数 1/(1-f_ms) の積 Ψ_ms です(Hillaire 2020)。
+//     散乱係数を掛けると、その点で全方向へ等方に散る多重散乱の放射輝度(太陽の放射照度倍率を掛ける前)になります。
 #ifndef E2_ATMOSPHERE_COMMON_INCLUDED
 #define E2_ATMOSPHERE_COMMON_INCLUDED
 
@@ -18,15 +20,17 @@ static const float E2MieG = 0.8;
 #define E2_TRANSMITTANCE_HEIGHT 64
 #define E2_SKYVIEW_WIDTH 192
 #define E2_SKYVIEW_HEIGHT 108
+#define E2_MULTISCATTERING_SIZE 32
 
 // xyz: 太陽への方向(Logicalワールド軸)、w: 太陽の放射照度倍率
 float4 _E2AtmSun;
-// x: 地表半径(km)、y: 大気上端半径(km)、z: 多重散乱の近似係数、w: 遠方を解析交点へ置き換える距離(km)
+// x: 地表半径(km)、y: 大気上端半径(km)、z: 多重散乱LUTの地面の反射率、w: 遠方を解析交点へ置き換える距離(km)
 float4 _E2AtmPlanet;
 // xyz: 地球中心から見たカメラ位置(km、Logicalワールド軸)、w: 1で有効(このカメラの値が設定済み)
 float4 _E2AtmCamera;
 TEXTURE2D(_E2TransmittanceLut);
 TEXTURE2D(_E2SkyViewLut);
+TEXTURE2D(_E2MultiScatteringLut);
 SAMPLER(sampler_E2LinearClamp);
 
 float2 E2RaySphere(float3 origin, float3 direction, float radius)
@@ -205,6 +209,29 @@ float3 E2SampleSkyView(float3 direction)
     return SAMPLE_TEXTURE2D_LOD(_E2SkyViewLut, sampler_E2LinearClamp, uv, 0).rgb;
 }
 
+// ── 多重散乱LUTの写像 ──
+float2 E2MultiScatteringUv(float r, float muS)
+{
+    float2 x = float2(muS * 0.5 + 0.5, saturate((r - _E2AtmPlanet.x) / (_E2AtmPlanet.y - _E2AtmPlanet.x)));
+    float size = E2_MULTISCATTERING_SIZE;
+    return 0.5 / size + x * (1 - 1 / size);
+}
+
+void E2MultiScatteringRMu(float2 uv, out float r, out float muS)
+{
+    float size = E2_MULTISCATTERING_SIZE;
+    float2 x = saturate((uv - 0.5 / size) / (1 - 1 / size));
+    muS = x.x * 2 - 1;
+    // 地表と上端ちょうどは交点計算が不安定なので、10mだけ内側にします。
+    r = clamp(_E2AtmPlanet.x + x.y * (_E2AtmPlanet.y - _E2AtmPlanet.x), _E2AtmPlanet.x + 0.01, _E2AtmPlanet.y - 0.01);
+}
+
+float3 E2SampleMultiScattering(float3 p, float3 sun)
+{
+    float r = length(p);
+    return SAMPLE_TEXTURE2D_LOD(_E2MultiScatteringLut, sampler_E2LinearClamp, E2MultiScatteringUv(r, dot(p / r, sun)), 0).rgb;
+}
+
 // originからdirectionへ[start,end](km)を積分した、散乱光(太陽倍率前)と透過率。steps回のレイマーチです。
 void E2IntegrateScattering(float3 origin, float3 direction, float start, float end, int steps, out float3 light, out float3 transmittance)
 {
@@ -225,8 +252,8 @@ void E2IntegrateScattering(float3 origin, float3 direction, float start, float e
         float3 extinction = E2RayleighScattering * r + (E2MieScattering + E2MieAbsorption) * m + E2OzoneAbsorption * o;
         float3 sunT = E2SunTransmittance(p, sun);
         float3 single = (E2RayleighScattering * r * phaseR + E2MieScattering * m * phaseM) * sunT;
-        // 多重散乱の近似: 散乱した光の一部が等方的に再散乱するとみなします。
-        float3 multiple = (E2RayleighScattering * r + E2MieScattering * m) * sunT * (_E2AtmPlanet.z / (4 * PI));
+        // 2次以上の散乱(多重散乱LUT)。地面に遮られた点でも、周りの空からの光で明るさが残ります。
+        float3 multiple = (E2RayleighScattering * r + E2MieScattering * m) * E2SampleMultiScattering(p, sun);
         float3 stepT = exp(-extinction * dt);
         light += transmittance * (single + multiple) * (1 - stepT) / max(extinction, 1e-6);
         transmittance *= stepT;

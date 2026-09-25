@@ -50,8 +50,8 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 ## 大気
 
 - `EarthToMoon2Atmosphere`(Main Camera)が、カメラ描画の開始時にそのカメラの Renderer へだけ全画面パスを追加する(共有の URP Renderer 資産は変更しない)。パスは不透明描画の後(`BeforeRenderingTransparents`)に `Shaders/AtmosphereComposite.shader` を描く。
-- 大気モデルは `Shaders/Common/E2AtmosphereCommon.hlsl`(単位 km)と、同じ定数・式の double 参照実装 `EarthToMoon2AtmosphereModel`。Rayleigh・Mie(晴れた海洋性大気)・オゾンの単一散乱に、等方的な多重散乱の近似を足す(Hillaire の MultiScattering LUT は未実装)。
-- LUT(`Shaders/AtmosphereLut.shader`、compute を使わないフラグメントパス): 透過率 LUT(256×64、Bruneton 2017 の写像、起動時 1 回)と SkyView LUT(192×108、カメラ位置で毎フレーム、地平線付近へ解像度を寄せる Hillaire 2020 の写像)。大気の値と LUT は global(`_E2AtmSun`・`_E2AtmPlanet`・`_E2AtmCamera`・`_E2TransmittanceLut`・`_E2SkyViewLut`)で、地表と海も読む。Main Camera 以外のカメラには無効値を渡す。
+- 大気モデルは `Shaders/Common/E2AtmosphereCommon.hlsl`(単位 km)と、同じ定数・式の double 参照実装 `EarthToMoon2AtmosphereModel`。Rayleigh・Mie(晴れた海洋性大気)・オゾンの単一散乱に、Hillaire(2020)の多重散乱 LUT による 2 次以上の散乱を足す(参照実装は単一散乱と透過率だけ)。
+- LUT(`Shaders/AtmosphereLut.shader`、compute を使わないフラグメントパス): 透過率 LUT(256×64、Bruneton 2017 の写像、起動時 1 回)、多重散乱 LUT(32×32、横は太陽の天頂角の余弦、縦は高度、透過率 LUT の直後に 1 回。球面 64 方向×20 段で 2 次散乱 L2 と次数間の移行率 f_ms を等方位相で平均し、Ψ=L2/(1−f_ms)。地面は反射率 0.3 の Lambert で、雲を含む地球の平均)と SkyView LUT(192×108、カメラ位置で毎フレーム、地平線付近へ解像度を寄せる Hillaire 2020 の写像)。大気の値と LUT は global(`_E2AtmSun`・`_E2AtmPlanet`・`_E2AtmCamera`・`_E2TransmittanceLut`・`_E2MultiScatteringLut`・`_E2SkyViewLut`)で、地表と海も読む。Main Camera 以外のカメラには無効値を渡す。
 - 合成: 深度はカメラの深度アタッチメントを明示的に読み、`OmniRadialScreenToPhysicalCameraRelative` で物理距離へ戻す(`_CameraDepthTexture` の複製は、このタイミングで束縛されていなかった)。視線方向は写像の前後で同じ。20 km 超で地球へ当たる画素は、球との解析交点距離を使う。カメラが大気の中にあれば空の画素は SkyView LUT から描く。宇宙からは地球の縁の細い光を解像するため、空もレイマーチする。形のある画素の空気遠近は画素ごとに 32 段のレイマーチ(froxel は未実装)で、太陽方向の透過率は LUT から引く。
 - 太陽光: `EarthToMoon2PhaseLighting` が、カメラ位置での透過率(参照実装)を光の色と強さに入れ、島の基準(海抜 0、高度 35 度)の輝度で正規化する。大気の上では少し明るく白く、低い太陽では暗く赤くなる。画素ごとの透過率の違い(遠方の地表の夕焼け)は未対応。
 - 空の環境光: SkyView LUT を 8 フレームごとに非同期で読み戻し、SH L2 へ投影して `RenderSettings.ambientProbe` に入れる(下半球には海の拡散反射率 0.06 の地面を足す)。月面へ近づくにつれて月面の一定の環境光へ移す。`AddDirectionalLight` の強さの定数倍は、一様な白い空の投影で較正する。
@@ -117,5 +117,5 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 
 ## 未決定事項
 
-- 海の頂点変位(波の形状)と水中の海底の見え方は、低高度の LOD 崩れを解決した後に再検討する。雲の立体表現、大気の多重散乱 LUT と空気遠近の froxel は未実装。
+- 海の頂点変位(波の形状)と水中の海底の見え方は、低高度の LOD 崩れを解決した後に再検討する。雲の立体表現と、空気遠近の froxel は未実装。
 - 製品デモを Earth to Moon 2 へ切り替える時期は、受入後に決める。

@@ -85,6 +85,66 @@ namespace Omni.EarthToMoon2.Tests{
         }
 
         [Test]
+        public void MultiScatteringLut(){
+            var shader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Demo/EarthToMoon2/Shaders/AtmosphereLut.shader");
+            var material=new Material(shader);
+            int n=EarthToMoon2Atmosphere.MultiScatteringSize;
+            var transmittance=new RenderTexture(Model.TransmittanceWidth,Model.TransmittanceHeight,0,RenderTextureFormat.ARGBFloat,RenderTextureReadWrite.Linear);
+            var target=new RenderTexture(n,n,0,RenderTextureFormat.ARGBFloat,RenderTextureReadWrite.Linear);
+            var image=new Texture2D(n,n,TextureFormat.RGBAFloat,false,true);
+            var previousPlanet=Shader.GetGlobalVector("_E2AtmPlanet");
+            var previousLut=Shader.GetGlobalTexture("_E2TransmittanceLut");
+            float Luminance(Color c)=>0.2126f*c.r+0.7152f*c.g+0.0722f*c.b;
+            Color[] Render(float albedo){
+                Shader.SetGlobalVector("_E2AtmPlanet",new Vector4((float)GroundRadius,(float)(GroundRadius+Model.AtmosphereHeightKm),albedo,20));
+                using(var commands=new CommandBuffer()){
+                    commands.SetRenderTarget(transmittance);
+                    commands.DrawProcedural(Matrix4x4.identity,material,0,MeshTopology.Triangles,3);
+                    commands.SetGlobalTexture("_E2TransmittanceLut",transmittance);
+                    commands.SetRenderTarget(target);
+                    commands.DrawProcedural(Matrix4x4.identity,material,2,MeshTopology.Triangles,3);
+                    Graphics.ExecuteCommandBuffer(commands);
+                }
+                var previous=RenderTexture.active;
+                RenderTexture.active=target;
+                image.ReadPixels(new Rect(0,0,n,n),0,0);image.Apply();
+                RenderTexture.active=previous;
+                return image.GetPixels();
+            }
+            try{
+                transmittance.Create();target.Create();
+                Color[] bright=Render(0.3f);
+                Color[] dark=Render(0);
+                {
+                    //全画素が有限で負にならない
+                    foreach(Color c in bright){
+                        for(int i=0;i<3;i++){
+                            Assert.That(float.IsNaN(c[i])||float.IsInfinity(c[i]),Is.False);
+                            Assert.That(c[i],Is.GreaterThanOrEqualTo(0));
+                        }
+                    }
+                }
+                {
+                    //地表(下端の行)では、太陽が天頂(右端)にあるほうが地平線(中央)より明るく、地平線の下18度より深い(左端)ではほぼ0
+                    float zenith=Luminance(bright[n-1]),horizon=Luminance(bright[n/2]),below=Luminance(bright[0]);
+                    Assert.That(zenith,Is.GreaterThan(horizon));
+                    Assert.That(horizon,Is.GreaterThan(below));
+                    Assert.That(below,Is.LessThan(zenith*1e-3f));
+                }
+                {
+                    //地面の反射率を上げると、地表付近の多重散乱は増える(地面で返った光も再散乱する)
+                    Assert.That(Luminance(bright[n-1]),Is.GreaterThan(Luminance(dark[n-1])));
+                }
+            }finally{
+                Shader.SetGlobalVector("_E2AtmPlanet",previousPlanet);
+                Shader.SetGlobalTexture("_E2TransmittanceLut",previousLut);
+                transmittance.Release();target.Release();
+                UnityEngine.Object.DestroyImmediate(transmittance);UnityEngine.Object.DestroyImmediate(target);
+                UnityEngine.Object.DestroyImmediate(image);UnityEngine.Object.DestroyImmediate(material);
+            }
+        }
+
+        [Test]
         public void ProjectSkyView(){
             int w=Model.SkyViewWidth,h=Model.SkyViewHeight;
             var texels=new NativeArray<Vector4>(w*h,Allocator.Temp);
