@@ -70411,6 +70411,84 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon2.Runtime::Omni.EarthToMoon2.EarthToMoon2GeneratedRole
   m_Id: Segment36
+--- !u!1 &1402743056
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1402743060}
+  - component: {fileID: 1402743059}
+  - component: {fileID: 1402743058}
+  - component: {fileID: 1402743057}
+  m_Layer: 0
+  m_Name: Post Process
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1402743057
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1402743056}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6246c1aafcad99845ac910db933ac25f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.EarthToMoon2.Runtime::Omni.EarthToMoon2.EarthToMoon2PhaseExposure
+  m_Director: {fileID: 518455710}
+  m_Volume: {fileID: 1402743058}
+--- !u!114 &1402743058
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1402743056}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
+  m_IsGlobal: 1
+  priority: 0
+  blendDistance: 0
+  weight: 1
+  sharedProfile: {fileID: 11400000, guid: 2d9276d9791e0294e97b0a89b10530d4, type: 2}
+--- !u!114 &1402743059
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1402743056}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0491caae49408884ab6354648dbfcfe5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.EarthToMoon2.Runtime::Omni.EarthToMoon2.EarthToMoon2GeneratedRole
+  m_Id: Post Process
+--- !u!4 &1402743060
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1402743056}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1404554149
 GameObject:
   m_ObjectHideFlags: 0
@@ -72928,7 +73006,7 @@ MonoBehaviour:
     m_Bits: 1
   m_VolumeTrigger: {fileID: 0}
   m_VolumeFrameworkUpdateModeOption: 2
-  m_RenderPostProcessing: 0
+  m_RenderPostProcessing: 1
   m_Antialiasing: 2
   m_AntialiasingQuality: 2
   m_StopNaN: 0
@@ -73056,7 +73134,7 @@ MonoBehaviour:
   m_Sun: {fileID: 987883098}
   m_SunIntensity: 24
   m_AtmosphereHeightKm: 100
-  m_MultipleScattering: 0.3
+  m_MultiScatteringAlbedo: 0.3
   m_AnalyticGroundDistanceKm: 20
   m_GroundAlbedo: 0.06
 --- !u!1 &1452447811
@@ -106531,3 +106609,4 @@ SceneRoots:
   - {fileID: 987883100}
   - {fileID: 518455719}
   - {fileID: 1716055889}
+  - {fileID: 1402743060}

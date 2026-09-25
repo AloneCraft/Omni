@@ -120,6 +120,7 @@ namespace Omni.EarthToMoon2.Editor{
             EditorUtility.SetDirty(atmosphere);
             var director=ConfigureDirector(scene,cameraPose,camera,moonSurface,sun,new[]{earthCabin,moonCabin,ship},doors,grips);
             ConfigureHud(scene,director);
+            ConfigurePostProcess(scene,director);
             int swept=0;
             foreach(var root in new[]{ground,earthDock,moonDock,earthCabin,moonCabin,ship,surfaceFrame}){swept+=Sweep(root.transform);}
             foreach(string tether in new[]{"EarthTether","MoonTether"}){swept+=Sweep(FindOwned(world,tether));}
@@ -340,7 +341,7 @@ namespace Omni.EarthToMoon2.Editor{
             Camera camera=g.GetComponent<Camera>();if(camera==null){camera=g.AddComponent<Camera>();}
             camera.clearFlags=CameraClearFlags.Skybox;camera.fieldOfView=55;camera.nearClipPlane=0.3f;camera.farClipPlane=1000;
             var data=g.GetComponent<UniversalAdditionalCameraData>();if(data==null){data=g.AddComponent<UniversalAdditionalCameraData>();}
-            data.SetRenderer(0);data.renderPostProcessing=false;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             // 大気合成が深度から物理距離を復元するため、このカメラだけ深度テクスチャを要求します。
             data.requiresDepthOption=CameraOverrideOption.On;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
