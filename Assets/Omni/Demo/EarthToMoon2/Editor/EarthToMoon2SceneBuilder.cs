@@ -119,6 +119,7 @@ namespace Omni.EarthToMoon2.Editor{
             atmosphere.Configure(Load<Shader>(Folder+"/Shaders/AtmosphereComposite.shader"),Load<Shader>(Folder+"/Shaders/AtmosphereLut.shader"),Load<Texture2D>(Folder+"/Textures/Earth/EarthClouds8k.png"),camera,cameraPose,sun);
             EditorUtility.SetDirty(atmosphere);
             var director=ConfigureDirector(scene,cameraPose,camera,moonSurface,sun,new[]{earthCabin,moonCabin,ship},doors,grips);
+            director.ConfigureEarthSurface(earthSurface);
             var walker=director.GetComponent<EarthToMoon2Walker>();if(walker==null){walker=director.gameObject.AddComponent<EarthToMoon2Walker>();}
             walker.Configure(director,earthSurface,moonSurface,ground,surfaceFrame);
             EditorUtility.SetDirty(walker);

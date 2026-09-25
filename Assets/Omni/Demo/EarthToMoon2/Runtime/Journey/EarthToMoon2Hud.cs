@@ -73,7 +73,7 @@ namespace Omni.EarthToMoon2{
     public sealed class EarthToMoon2Hud:MonoBehaviour{
         [SerializeField]private EarthToMoon2Director m_Director;
         private EarthToMoon2Walker m_Walker;
-        private VisualElement m_Root,m_Telemetry;
+        private VisualElement m_Root,m_Telemetry,m_Veil;
         private Label m_Mode,m_Chapter,m_Caption,m_Time,m_Metrics,m_Fps;
         private EarthToMoon2PointerSeek m_Progress;
         private Button m_Sequence;
@@ -94,6 +94,10 @@ namespace Omni.EarthToMoon2{
             this.m_Root.pickingMode=PickingMode.Ignore;
             this.m_Font=Font.CreateDynamicFontFromOSFont(new[]{"Yu Gothic","Meiryo","Arial"},20);
             this.m_Root.style.unityFont=this.m_Font;this.m_Root.style.color=new Color(0.9f,0.94f,0.97f);
+            // 再生開始前の待機中は、粗い地表(海の上に浮いて見えるステーション)を見せないよう画面を覆います。HUDはこの上に描きます。
+            this.m_Veil=new VisualElement();this.m_Veil.pickingMode=PickingMode.Ignore;this.m_Veil.style.position=Position.Absolute;
+            this.m_Veil.style.left=0;this.m_Veil.style.top=0;this.m_Veil.style.right=0;this.m_Veil.style.bottom=0;
+            this.m_Veil.style.backgroundColor=new Color(0.01f,0.015f,0.02f,1);this.m_Veil.style.display=DisplayStyle.None;this.m_Root.Add(this.m_Veil);
             VisualElement top=new VisualElement();EarthToMoon2HudLayout.ConfigureTopLeft(top);
             top.pickingMode=PickingMode.Ignore;this.m_Root.Add(top);
             Label brand=Text("O M N I   /   0 . 1",16);brand.style.color=new Color(0.4f,0.88f,0.86f);top.Add(brand);
@@ -165,6 +169,8 @@ namespace Omni.EarthToMoon2{
                 }
             }
             if(this.m_Director.Returning){this.m_Mode.text="演出へ復帰中";this.m_Caption.text="記録した経路を戻っています。";}
+            if(this.m_Director.WarmingUp){this.m_Mode.text="準備中";this.m_Caption.text="地表の詳細を読み込んでいます。準備ができると再生を始めます。";}
+            if(this.m_Director.WarmingUp){this.m_Veil.style.display=DisplayStyle.Flex;}else{this.m_Veil.style.display=DisplayStyle.None;}
             this.m_Progress.SetValueWithoutNotify((float)this.m_Director.TimeSeconds);
             this.m_Time.text=$"{this.m_Director.TimeSeconds:000.0} / {d.Duration:000} s";
             string surface=string.Empty;

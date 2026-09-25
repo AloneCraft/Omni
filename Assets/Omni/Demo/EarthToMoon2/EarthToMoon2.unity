@@ -27605,6 +27605,7 @@ MonoBehaviour:
   m_PreviewHash: 04200291bf81438c1ed5546dc1c33883
   m_Rig: {fileID: 518455711}
   m_MoonSurface: {fileID: 1410715207}
+  m_EarthSurface: {fileID: 106490759}
 --- !u!114 &518455711
 MonoBehaviour:
   m_ObjectHideFlags: 0

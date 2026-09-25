@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Omni.PlanetSurface;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Playables;
@@ -25,6 +26,7 @@ namespace Omni.EarthToMoon2{
         [SerializeField]private string m_SceneGuid,m_MainGuid,m_MainHash,m_PreviewGuid,m_PreviewHash;
         [SerializeField]private EarthToMoon2RideRig m_Rig;
         [SerializeField]private EarthToMoon2MoonSurface m_MoonSurface;
+        [SerializeField]private EarthToMoon2EarthSurface m_EarthSurface;
         private readonly List<EarthToMoon2RideModel.Pose> m_FreePath=new List<EarthToMoon2RideModel.Pose>();
         private bool m_Free,m_Returning,m_RightLook;
         private double m_ReturnCursor;
@@ -32,6 +34,12 @@ namespace Omni.EarthToMoon2{
         private int m_SavedVSync,m_SavedFrameRate;
         private bool m_FramePacingApplied;
         private string m_FramePacingLabel="60 FPS LOCK";
+        private double m_WarmupStarted=-1,m_WarmupLeavesSince;
+        private int m_WarmupLeaves=-1;
+        /// <summary>再生開始前の表面LODの待機中だけ上げる更新予算(ミリ秒)、葉の数が変わらなければ落ち着いたとみなす時間(秒)、待機の上限(秒)です。</summary>
+        public const double WarmupBudgetMilliseconds=40,WarmupStableSeconds=2,WarmupTimeoutSeconds=30;
+        /// <summary>再生開始前に、カメラに近い天体の表面LODが落ち着くのを待っている間はtrueです(演出は0秒で止まっています)。</summary>
+        public bool WarmingUp=>this.m_WarmupStarted>=0;
         public bool Returning=>this.m_Returning;
         public bool PointerSeeking{get;set;}
         public bool PointerOverUi{get;set;}
@@ -60,6 +68,8 @@ namespace Omni.EarthToMoon2{
             this.m_MainDefinition=main;this.m_PreviewDefinition=preview;this.m_MainTimeline=mainTimeline;this.m_PreviewTimeline=previewTimeline;
             this.m_SceneGuid=sceneGuid;this.m_MainGuid=mainGuid;this.m_MainHash=mainHash;this.m_PreviewGuid=previewGuid;this.m_PreviewHash=previewHash;this.m_Rig=rig;
         }
+        /// <summary>Builderが地球の表面(再生開始前の待機の判定に使う)を設定します。</summary>
+        public void ConfigureEarthSurface(EarthToMoon2EarthSurface earthSurface){this.m_EarthSurface=earthSurface;}
         /// <summary>本編(false)または月側確認区間(true)を選び、先頭から再生します。</summary>
         public void SelectSequence(bool preview){
             if(this.m_MainDefinition==null){this.Replay();return;}
@@ -77,6 +87,7 @@ namespace Omni.EarthToMoon2{
             this.SelectSequence(false);
         }
         private void OnDisable(){
+            this.EndWarmup();
             if(Application.isPlaying&&this.m_FramePacingApplied){QualitySettings.vSyncCount=this.m_SavedVSync;Application.targetFrameRate=this.m_SavedFrameRate;this.m_FramePacingApplied=false;}
         }
         /// <summary>表示リフレッシュへ同期して60 FPS以上を優先し、同期不能時だけソフト制限を使います。</summary>
@@ -91,6 +102,7 @@ namespace Omni.EarthToMoon2{
         }
         private void Update(){
             if(!Application.isPlaying||this.m_Timeline==null){return;}
+            if(this.WarmingUp){this.UpdateWarmup();return;}
             Keyboard k=Keyboard.current;
             if(k!=null&&!this.m_Returning){
                 if(k.escapeKey.wasPressedThisFrame){Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
@@ -104,7 +116,59 @@ namespace Omni.EarthToMoon2{
             else if(this.TimeSeconds>=this.Duration-0.02){this.EnterFree();}
         }
         /// <summary>先頭から再生します。明示的な再開操作のみ開始地点へ再配置します。</summary>
-        public void Replay(){this.Seek(0);this.m_Timeline.Play();if(this.m_Ambience!=null&&!this.m_Ambience.isPlaying){this.m_Ambience.Play();}}
+        public void Replay(){
+            this.Seek(0);
+            if(Application.isPlaying&&this.BeginWarmup()){return;}
+            this.StartPlayback();
+        }
+        private void StartPlayback(){this.m_Timeline.Play();if(this.m_Ambience!=null&&!this.m_Ambience.isPlaying){this.m_Ambience.Play();}}
+
+        /// <summary>
+        /// 表面LODの準備判定です(受入の固定ショットと同じ基準)。要求階層に達して作業が止まったか、1段以上細分化したうえで葉の数がWarmupStableSeconds変わらなければ準備済みです。
+        /// 高度数kmでは表示パッチの上限で要求階層に届かないことがあるため、後者の基準も使います。
+        /// </summary>
+        public static bool SurfaceReady(int deepestLevel,int desiredLevel,string workStage,double stableSeconds){
+            if(desiredLevel>0&&deepestLevel>=desiredLevel&&workStage=="idle"){return true;}
+            return deepestLevel>0&&stableSeconds>=WarmupStableSeconds;
+        }
+
+        /// <summary>
+        /// 再生開始前に、演出を0秒で止めたまま、カメラに近い天体の表面LODが落ち着くのを待ちます(Play直後はLODが最も粗く、
+        /// 冒頭の降下中も粗いパッチのまま描かれて、地上ステーションが海の上に浮いて見えたため)。待機中だけ地球の更新予算を上げます。
+        /// </summary>
+        private bool BeginWarmup(){
+            if(this.WarmupLod()==null){return false;}
+            double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
+            this.m_WarmupStarted=now;this.m_WarmupLeaves=-1;this.m_WarmupLeavesSince=now;
+            if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(WarmupBudgetMilliseconds);}
+            return true;
+        }
+        private void UpdateWarmup(){
+            double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
+            PlanetSurfaceLod lod=this.WarmupLod();
+            bool ready=true;
+            if(lod!=null){
+                PlanetSurfaceDiagnostics d=lod.Diagnostics;
+                if(d.LeafCount!=this.m_WarmupLeaves){this.m_WarmupLeaves=d.LeafCount;this.m_WarmupLeavesSince=now;}
+                ready=SurfaceReady(d.DeepestLevel,d.DesiredLevel,lod.LastTerrainWorkStage,now-this.m_WarmupLeavesSince);
+            }
+            if(!ready&&now-this.m_WarmupStarted<WarmupTimeoutSeconds){return;}
+            this.EndWarmup();
+            this.StartPlayback();
+        }
+        private void EndWarmup(){
+            if(this.m_WarmupStarted<0){return;}
+            this.m_WarmupStarted=-1;
+            if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(null);}
+        }
+        /// <summary>カメラに近い天体の表面LODです。まだ初期化されていなければnullです。</summary>
+        private PlanetSurfaceLod WarmupLod(){
+            PlanetSurfaceLod earth=null,moon=null;
+            if(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled){earth=this.m_EarthSurface.GetComponent<PlanetSurfaceLod>();}
+            if(this.m_MoonSurface!=null&&this.m_MoonSurface.isActiveAndEnabled){moon=this.m_MoonSurface.Lod;}
+            if(moon!=null&&this.Altitude<this.EarthAltitude){return moon;}
+            return earth;
+        }
         public void TogglePause(){
             if(this.m_Returning){return;}
             if(this.m_Free){this.ResumeCinematic();return;}
@@ -113,6 +177,7 @@ namespace Omni.EarthToMoon2{
         }
         /// <summary>演出時刻(秒)へ移動し、カメラ・乗り物・扉を同時刻へ復元します。</summary>
         public void Seek(double seconds){
+            this.EndWarmup();
             this.m_Free=false;this.m_Returning=false;this.m_FreePath.Clear();this.m_BakeControl.ExternalOverride=L.PoseBakeRejection.None;
             if(this.m_Ambience!=null){this.m_Ambience.Pause();}
             this.m_Timeline.Pause();this.m_Timeline.time=Math.Clamp(seconds,0,this.Duration-0.001);this.m_Timeline.Evaluate();
@@ -133,6 +198,7 @@ namespace Omni.EarthToMoon2{
         }
         public void EnterFree(){
             if(this.m_Free||this.m_Returning){return;}
+            this.EndWarmup();
             this.m_Timeline.Pause();this.m_BakeControl.ExternalOverride=L.PoseBakeRejection.UserCameraOverride;
             if(this.m_Ambience!=null){this.m_Ambience.Pause();}
             this.m_FreePath.Clear();this.RecordFreePose();
