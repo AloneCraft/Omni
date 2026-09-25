@@ -47,8 +47,71 @@ namespace Omni.EarthToMoon2.Editor{
             public bool Moon;
         }
 
+        /// <summary>
+        /// gpu-sample:&lt;フレーム数&gt;。大気合成のパスとフレーム全体のGPU時間を、Play中の指定フレーム数で平均します(Recorderと FrameTimingManager)。
+        /// 大気と雲の合成のGPU予算(DX12・1080pで1.5ms)の確認に使います。値はEditorの測定で、Playerの受入値ではありません。
+        /// </summary>
+        private sealed class PendingGpuSample{
+            public string[] Names;
+            public UnityEngine.Profiling.Recorder[] Recorders;
+            public double[] Gpu;
+            public double[] Cpu;
+            public int Frames,Sampled,LastFrame=-1,FrameTimings;
+            public double FrameGpu,FrameCpu;
+        }
+        private static PendingGpuSample s_GpuSample;
+        private static readonly string[] GpuMarkers={"EarthToMoon2 Atmosphere","EarthToMoon2 Atmosphere Froxel","EarthToMoon2 Atmosphere Copy","EarthToMoon2 Atmosphere LUT"};
+
+        private static string BeginGpuSample(string text){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("gpu-sampleはPlay中だけ実行できます。");}
+            int frames=int.Parse(text.Substring(11),CultureInfo.InvariantCulture);
+            var sample=new PendingGpuSample{Names=GpuMarkers,Frames=Math.Max(10,frames),Sampled=-5};
+            sample.Recorders=new UnityEngine.Profiling.Recorder[sample.Names.Length];
+            sample.Gpu=new double[sample.Names.Length];sample.Cpu=new double[sample.Names.Length];
+            for(int i=0;i<sample.Names.Length;i++){sample.Recorders[i]=UnityEngine.Profiling.Recorder.Get(sample.Names[i]);sample.Recorders[i].enabled=true;}
+            s_GpuSample=sample;
+            return null;
+        }
+
+        private static void PollGpuSample(){
+            PendingGpuSample sample=s_GpuSample;
+            try{
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("GPU計測の間にPlayが終了しました。");}
+                if(Time.frameCount==sample.LastFrame){return;}
+                sample.LastFrame=Time.frameCount;
+                // 最初の数フレームは有効化前の値なので捨てます。
+                if(sample.Sampled<0){sample.Sampled++;return;}
+                for(int i=0;i<sample.Names.Length;i++){
+                    sample.Gpu[i]+=sample.Recorders[i].gpuElapsedNanoseconds*1e-6;
+                    sample.Cpu[i]+=sample.Recorders[i].elapsedNanoseconds*1e-6;
+                }
+                FrameTimingManager.CaptureFrameTimings();
+                var timings=new FrameTiming[1];
+                if(FrameTimingManager.GetLatestTimings(1,timings)==1&&timings[0].gpuFrameTime>0){
+                    sample.FrameGpu+=timings[0].gpuFrameTime;sample.FrameCpu+=timings[0].cpuFrameTime;sample.FrameTimings++;
+                }
+                sample.Sampled++;
+                if(sample.Sampled<sample.Frames){return;}
+                s_GpuSample=null;
+                var result=new System.Text.StringBuilder();
+                result.Append(FormattableString.Invariant($"frames={sample.Sampled} gpuRecorder={SystemInfo.supportsGpuRecorder}"));
+                for(int i=0;i<sample.Names.Length;i++){
+                    sample.Recorders[i].enabled=false;
+                    result.Append(FormattableString.Invariant($"\n{sample.Names[i]}: gpu={sample.Gpu[i]/sample.Sampled:F3}ms cpu={sample.Cpu[i]/sample.Sampled:F3}ms valid={sample.Recorders[i].isValid}"));
+                }
+                if(sample.FrameTimings>0){
+                    result.Append(FormattableString.Invariant($"\nframe: gpu={sample.FrameGpu/sample.FrameTimings:F2}ms cpu={sample.FrameCpu/sample.FrameTimings:F2}ms timings={sample.FrameTimings}"));
+                }else{result.Append("\nframe: FrameTimingManagerの値なし");}
+                File.WriteAllText(Response,"OK\n"+result);
+            }catch(Exception e){
+                s_GpuSample=null;
+                File.WriteAllText(Response,"ERROR\n"+e);Debug.LogException(e);
+            }
+        }
+
         private static void Poll(){
             if(s_Pending!=null){PollPendingCapture();return;}
+            if(s_GpuSample!=null){PollGpuSample();return;}
             if(EditorApplication.timeSinceStartup<s_Next||EditorApplication.isCompiling||EditorApplication.isUpdating){return;}
             s_Next=EditorApplication.timeSinceStartup+0.3;
             if(!File.Exists(Request)){return;}
@@ -57,6 +120,7 @@ namespace Omni.EarthToMoon2.Editor{
                 if(text=="test"){RunTests();return;}
                 if(text.StartsWith("capture:",StringComparison.Ordinal)&&EditorApplication.isPlaying){BeginPlayCapture(text);return;}
                 if(text.StartsWith("shot:",StringComparison.Ordinal)&&EditorApplication.isPlaying){BeginShot(text.Substring(5));return;}
+                if(text.StartsWith("gpu-sample:",StringComparison.Ordinal)){BeginGpuSample(text);return;}
                 string result=Execute(text);
                 File.WriteAllText(Response,"OK\n"+result);
             }catch(Exception e){

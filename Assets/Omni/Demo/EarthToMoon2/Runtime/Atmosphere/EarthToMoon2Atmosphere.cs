@@ -247,7 +247,12 @@ namespace Omni.EarthToMoon2{
         private sealed class AtmospherePass:ScriptableRenderPass{
             private readonly Material m_Material;
             private static readonly int DepthTexture=Shader.PropertyToID("_AtmDepth");
-            private sealed class PassData{public TextureHandle Source;public TextureHandle Depth;public Material Material;}
+            private static readonly int FroxelInscatter=Shader.PropertyToID("_E2FroxelInscatter");
+            private static readonly int FroxelTransmittance=Shader.PropertyToID("_E2FroxelTransmittance");
+            /// <summary>空気遠近のfroxel(32^3を8x4枚に並べたアトラス)の大きさです(AtmosphereComposite.shaderのE2_FROXEL_SIZEと同じ)。</summary>
+            private const int FroxelSize=32;
+            private sealed class PassData{public TextureHandle Source;public TextureHandle Depth;public TextureHandle Inscatter;public TextureHandle Transmittance;public Material Material;}
+            private sealed class FroxelData{public Material Material;}
             public AtmospherePass(Material material){
                 this.m_Material=material;
                 this.renderPassEvent=RenderPassEvent.BeforeRenderingTransparents;
@@ -266,14 +271,30 @@ namespace Omni.EarthToMoon2{
                     builder.SetRenderAttachment(copy,0,AccessFlags.Write);
                     builder.SetRenderFunc((PassData d,RasterGraphContext ctx)=>Blitter.BlitTexture(ctx.cmd,d.Source,new Vector4(1,1,0,0),0,false));
                 }
+                // 空気遠近のfroxel(Pass 1)。散乱光と透過率を2つの描画先へ同時に書きます。
+                var froxelDesc=new TextureDesc(FroxelSize*8,FroxelSize*4){colorFormat=GraphicsFormat.R16G16B16A16_SFloat,clearBuffer=false,filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp,name="EarthToMoon2 Froxel Inscatter"};
+                TextureHandle inscatter=renderGraph.CreateTexture(froxelDesc);
+                froxelDesc.name="EarthToMoon2 Froxel Transmittance";
+                TextureHandle transmittance=renderGraph.CreateTexture(froxelDesc);
+                using(var builder=renderGraph.AddRasterRenderPass<FroxelData>("EarthToMoon2 Atmosphere Froxel",out var froxel)){
+                    froxel.Material=this.m_Material;
+                    builder.SetRenderAttachment(inscatter,0,AccessFlags.Write);
+                    builder.SetRenderAttachment(transmittance,1,AccessFlags.Write);
+                    builder.SetRenderFunc((FroxelData d,RasterGraphContext ctx)=>ctx.cmd.DrawProcedural(Matrix4x4.identity,d.Material,1,MeshTopology.Triangles,3,1));
+                }
                 using(var builder=renderGraph.AddRasterRenderPass<PassData>("EarthToMoon2 Atmosphere",out var data)){
                     // _CameraDepthTextureの複製はこの時点で束縛されない場合があるため(観測: 全画素が最近接)、カメラの深度アタッチメントを直接読みます。
                     data.Source=copy;data.Depth=resources.activeDepthTexture;data.Material=this.m_Material;
+                    data.Inscatter=inscatter;data.Transmittance=transmittance;
                     builder.UseTexture(copy,AccessFlags.Read);
                     builder.UseTexture(data.Depth,AccessFlags.Read);
+                    builder.UseTexture(inscatter,AccessFlags.Read);
+                    builder.UseTexture(transmittance,AccessFlags.Read);
                     builder.SetRenderAttachment(color,0,AccessFlags.Write);
                     builder.SetRenderFunc((PassData d,RasterGraphContext ctx)=>{
                         d.Material.SetTexture(DepthTexture,d.Depth);
+                        d.Material.SetTexture(FroxelInscatter,d.Inscatter);
+                        d.Material.SetTexture(FroxelTransmittance,d.Transmittance);
                         Blitter.BlitTexture(ctx.cmd,d.Source,new Vector4(1,1,0,0),d.Material,0);
                     });
                 }

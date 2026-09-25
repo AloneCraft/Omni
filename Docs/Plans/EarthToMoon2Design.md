@@ -52,7 +52,8 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 - `EarthToMoon2Atmosphere`(Main Camera)が、カメラ描画の開始時にそのカメラの Renderer へだけ全画面パスを追加する(共有の URP Renderer 資産は変更しない)。パスは不透明描画の後(`BeforeRenderingTransparents`)に `Shaders/AtmosphereComposite.shader` を描く。
 - 大気モデルは `Shaders/Common/E2AtmosphereCommon.hlsl`(単位 km)と、同じ定数・式の double 参照実装 `EarthToMoon2AtmosphereModel`。Rayleigh・Mie(晴れた海洋性大気)・オゾンの単一散乱に、Hillaire(2020)の多重散乱 LUT による 2 次以上の散乱を足す(参照実装は単一散乱と透過率だけ)。
 - LUT(`Shaders/AtmosphereLut.shader`、compute を使わないフラグメントパス): 透過率 LUT(256×64、Bruneton 2017 の写像、起動時 1 回)、多重散乱 LUT(32×32、横は太陽の天頂角の余弦、縦は高度、透過率 LUT の直後に 1 回。球面 64 方向×20 段で 2 次散乱 L2 と次数間の移行率 f_ms を等方位相で平均し、Ψ=L2/(1−f_ms)。地面は反射率 0.3 の Lambert で、雲を含む地球の平均)と SkyView LUT(192×108、カメラ位置で毎フレーム、地平線付近へ解像度を寄せる Hillaire 2020 の写像)。大気の値と LUT は global(`_E2AtmSun`・`_E2AtmPlanet`・`_E2AtmCamera`・`_E2TransmittanceLut`・`_E2MultiScatteringLut`・`_E2SkyViewLut`)で、地表と海も読む。Main Camera 以外のカメラには無効値を渡す。
-- 合成: 深度はカメラの深度アタッチメントを明示的に読み、`OmniRadialScreenToPhysicalCameraRelative` で物理距離へ戻す(`_CameraDepthTexture` の複製は、このタイミングで束縛されていなかった)。視線方向は写像の前後で同じ。20 km 超で地球へ当たる画素は、球との解析交点距離を使う。カメラが大気の中にあれば空の画素は SkyView LUT から描く。宇宙からは地球の縁の細い光を解像するため、空もレイマーチする。形のある画素の空気遠近は画素ごとに 32 段のレイマーチ(froxel は未実装)で、太陽方向の透過率は LUT から引く。
+- 合成: 深度はカメラの深度アタッチメントを明示的に読み、`OmniRadialScreenToPhysicalCameraRelative` で物理距離へ戻す(`_CameraDepthTexture` の複製は、このタイミングで束縛されていなかった)。視線方向は写像の前後で同じ。20 km 超で地球へ当たる画素は、球との解析交点距離を使う。カメラが大気の中にあれば空の画素は SkyView LUT から描く。宇宙からは地球の縁の細い光を解像するため、空もレイマーチする。形のある画素と雲の手前の空気遠近は、カメラが大気の中にあり 200 km 以内なら froxel から引き、それ以外(大気の外、200 km 超)は画素ごとに 32 段のレイマーチ。太陽方向の透過率は LUT から引く。
+- 空気遠近の froxel: 合成シェーダーの Pass 1 が毎フレーム、画面 32×32・奥行き 32 段の格子点までの散乱光と透過率を 32 段で積分し、256×128 のアトラス(8×4 枚、RGBA16F を 2 枚、Render Graph の一時テクスチャ)へ書く。奥行きの段 k の距離は 200 km·((k+1)/32)² で、合成は隣の 2 段を線形補間する(距離 0 は散乱 0・透過 1)。Editor の Game View(約 73 万画素)で、合成・froxel 生成・コピーの合計は S1 0.25 ms、S3 0.19 ms、C1 0.47 ms(画素ごとのレイマーチでは 0.77、0.64、1.17 ms)、1080p 換算で約 0.6、0.5、1.3 ms。画素ごとのレイマーチとの差は、時間で動く海面を除いて 1〜3/255。`atm-debug:9` で画素ごとのレイマーチに切り替えて比べられる。GPU 時間は Play 中に `gpu-sample:<フレーム数>`(Recorder)で測る。
 - 太陽光: `EarthToMoon2PhaseLighting` が、カメラ位置での透過率(参照実装)を光の色と強さに入れ、島の基準(海抜 0、高度 35 度)の輝度で正規化する。大気の上では少し明るく白く、低い太陽では暗く赤くなる。画素ごとの透過率の違い(遠方の地表の夕焼け)は未対応。
 - 空の環境光: SkyView LUT を 8 フレームごとに非同期で読み戻し、SH L2 へ投影して `RenderSettings.ambientProbe` に入れる(下半球には海の拡散反射率 0.06 の地面を足す)。月面へ近づくにつれて月面の一定の環境光へ移す。`AddDirectionalLight` の強さの定数倍は、一様な白い空の投影で較正する。
 - 海の映り込みも SkyView LUT から引く(LUT の基準がないカメラだけ太陽高度からの近似色)。
@@ -136,5 +137,5 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 ## 未決定事項
 
 - 地上ステーションの建物内部の照明は APV のベイクで表す(開発中は不要。後で行う)。EarthToMoon2 専用の URP 資産(Light Probe System=APV)へ Scene 単位で切り替え、製品の PC_High(Light Probe Groups、公式デモの移行確認用)は変えない。施設は局所座標(原点付近)で焼き、実行時は worldOffset で配置する(6371 km の絶対座標で焼くと float 精度で崩れる)。
-- 海の頂点変位(波の形状)と水中の海底の見え方は再検討する。雲の立体表現と、空気遠近の froxel は未実装。
+- 海の頂点変位(波の形状)と水中の海底の見え方は再検討する。雲の立体表現は未実装。
 - 製品デモを Earth to Moon 2 へ切り替える時期は、受入後に決める。
