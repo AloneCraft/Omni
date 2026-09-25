@@ -97,6 +97,11 @@ namespace Omni.EarthToMoon2.Tests{
                 Assert.That(lunar.shaderKeywords,Is.EquivalentTo(shared.shaderKeywords));
             }
             {
+                //岩の見分け(PlanetSurfaceLod.RockMaterialFlagProperty)は材質のプロパティで、地面の材質では0
+                Assert.That(lunar.HasProperty(EarthToMoon2MoonSurface.RockFlagProperty),Is.True);
+                Assert.That(lunar.GetFloat(EarthToMoon2MoonSurface.RockFlagProperty),Is.EqualTo(0));
+            }
+            {
                 //共有材質(EarthToMoonの月面)は原本のシェーダーのまま
                 Assert.That(shared.shader.name,Is.EqualTo("Omni/PlanetSurface/ProceduralLit"));
             }

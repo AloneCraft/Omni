@@ -226,8 +226,41 @@ void E2LunarCraters(float2 p, float footprint, float2 sunFlat, float sunSlope, b
     }
 }
 
-// rel: 画素のLogicalカメラ相対位置(m)。normalWS: 地形の法線。toSun: 太陽への方向。
-E2LunarDetail E2EvaluateLunarDetail(float3 rel, float3 normalWS, float3 toSun)
+// 岩(SurfaceRockMeshBuilderのメッシュ)の表面です。岩は_E2LunarRock=1の複製材質で描かれます(PlanetSurfaceLod.RockMaterialFlagProperty)。
+// 地面の平面投影(クレーター・足跡)は掛けず、微分は呼び出し側が一様な制御フローで求めて渡します。月面座標の3面投影で基本のレゴリスの凹凸を細かく(0.5m)読みます。
+// 側面は新しい岩の面で地面より明るく(1.15倍)、上を向いた面には塵が積もって地面と同じ明るさになります。
+E2LunarDetail E2EvaluateLunarRock(float3 moon, float3 mdx, float3 mdy, float3 normalWS, float distance)
+{
+    E2LunarDetail o = (E2LunarDetail)0;
+    o.valid = 1.0;
+    o.ratio = 1.0;
+    o.normalWS = normalWS;
+    o.sunShadow = 1.0;
+    float3 east = _E2MoonEast.xyz;
+    float3 north = _E2MoonNorth.xyz;
+    float3 up = _E2MoonUp.xyz;
+    float3 local = float3(dot(normalWS, east), dot(normalWS, north), dot(normalWS, up));
+    float3 w = pow(abs(local), 4.0);
+    w /= max(dot(w, 1.0), 1e-4);
+    float3 q = moon - floor(moon / 96.0) * 96.0;
+    float3 qdx = mdx / 0.5;
+    float3 qdy = mdy / 0.5;
+    float4 ax, ay, az;
+    float2 nx, ny, nz;
+    E2LunarPlain(q.yz / 0.5, qdx.yz, qdy.yz, E2_MOON_LAYER_REGOLITH, ax, nx);
+    E2LunarPlain(q.xz / 0.5, qdx.xz, qdy.xz, E2_MOON_LAYER_REGOLITH, ay, ny);
+    E2LunarPlain(q.xy / 0.5, qdx.xy, qdy.xy, E2_MOON_LAYER_REGOLITH, az, nz);
+    float farFade = 1.0 - smoothstep(60.0, 150.0, distance);
+    float3 bump = (north * nx.x + up * nx.y) * w.x + (east * ny.x + up * ny.y) * w.y + (east * nz.x + north * nz.y) * w.z;
+    o.normalWS = normalize(normalWS + bump * 0.8 * farFade);
+    float dust = smoothstep(0.55, 0.85, local.z);
+    float grain = ax.r * w.x + ay.r * w.y + az.r * w.z;
+    o.ratio = lerp(1.15, 1.0, dust) * lerp(1.0, grain * 2.0, 0.5 * farFade);
+    return o;
+}
+
+// rel: 画素のLogicalカメラ相対位置(m)。normalWS: 地形の法線。toSun: 太陽への方向。rock: 岩の画素か。
+E2LunarDetail E2EvaluateLunarDetail(float3 rel, float3 normalWS, float3 toSun, bool rock)
 {
     E2LunarDetail o = (E2LunarDetail)0;
     o.ratio = 1.0;
@@ -243,9 +276,16 @@ E2LunarDetail E2EvaluateLunarDetail(float3 rel, float3 normalWS, float3 toSun)
     float2 pdx = ddx(p);
     float2 pdy = ddy(p);
     float distance = length(rel);
+    float3 moon = float3(e, n, _E2MoonCamera.z + dot(rel, up));
+    float3 mdx = ddx(moon);
+    float3 mdy = ddy(moon);
     if (_E2MoonCamera.w < 0.5 || abs(e) > 20000.0 || abs(n) > 20000.0 || distance > 600.0)
     {
         return o;
+    }
+    if (rock)
+    {
+        return E2EvaluateLunarRock(moon, mdx, mdy, normalWS, distance);
     }
     o.valid = 1.0;
     // 詳細層の周期で折り返してfloatの精度を保ちます(3mと0.6mの公倍数)。

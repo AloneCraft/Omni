@@ -10,6 +10,8 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
         [NoScaleOffset] _SurfaceNormalAtlas("Surface Normal Atlas", 2DArray) = "" {}
         [HideInInspector] _SurfaceMicroSeed("Surface Micro Seed", Float) = 1
         [HideInInspector] _SurfaceMicroStrength("Surface Micro Strength", Float) = 0.035
+        // 岩の複製材質だけ1(PlanetSurfaceLod.RockMaterialFlagProperty)。
+        [HideInInspector] _E2LunarRock("Lunar Rock", Float) = 0
         // ── URP Lit 互換プロパティ（シェーダー切替時に値が失われないよう全コピー） ──
         [MainTexture] _BaseMap("Albedo", 2D) = "white" {}
         [NoScaleOffset] _PlanetAlbedoTiles("Planet Albedo Tiles", 2DArray) = "" {}
@@ -143,6 +145,7 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
                 float4 _EmissionColor;
                 float  _SurfaceMicroSeed;
                 float  _SurfaceMicroStrength;
+                float  _E2LunarRock;
             CBUFFER_END
             // 月面接近演出だけが設定するglobal値です。Material/BRG定数レイアウトへ入れません。
             float _SurfaceLunarLightingWeight;
@@ -283,7 +286,9 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
                     lunarRelative -= _WorldSpaceCameraPos;
                 }
                 Light detailLight = GetMainLight();
-                E2LunarDetail lunar = E2EvaluateLunarDetail(lunarRelative, normalWS, detailLight.direction);
+                // 岩はPlanetSurfaceLodが作る_E2LunarRock=1の複製材質で描かれます(頂点属性の既定値では見分けられませんでした)。
+                bool lunarRock = _E2LunarRock > 0.5;
+                E2LunarDetail lunar = E2EvaluateLunarDetail(lunarRelative, normalWS, detailLight.direction, lunarRock);
                 normalWS = lunar.normalWS;
                 color.rgb *= lunar.ratio;
                 half smoothness = _Smoothness;
@@ -393,6 +398,7 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
                 float4 _EmissionColor;
                 float  _SurfaceMicroSeed;
                 float  _SurfaceMicroStrength;
+                float  _E2LunarRock;
             CBUFFER_END
 
             struct Attributes
@@ -480,6 +486,7 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
                 float4 _EmissionColor;
                 float  _SurfaceMicroSeed;
                 float  _SurfaceMicroStrength;
+                float  _E2LunarRock;
             CBUFFER_END
 
             struct Attributes
@@ -569,6 +576,7 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
                 float4 _EmissionColor;
                 float  _SurfaceMicroSeed;
                 float  _SurfaceMicroStrength;
+                float  _E2LunarRock;
             CBUFFER_END
 
             struct Attributes

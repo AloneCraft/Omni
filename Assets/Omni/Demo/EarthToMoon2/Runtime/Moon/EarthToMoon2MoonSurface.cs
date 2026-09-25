@@ -68,12 +68,17 @@ namespace Omni.EarthToMoon2{
             this.m_Lod.DeferRendererDestruction=true;
             // 岩(P9 E2): スキャン岩の型を使い、描画距離を150mへ広げます(共有の月面定義と既定プロファイルは変えません)。
             this.m_Lod.RockShapeTemplates=ParseRockShapes(this.m_RockShapes);
+            // 岩はLunarSurfaceLitの_E2LunarRock=1の複製で描きます(地面の平面投影を掛けず、岩の質感と上面の塵にします)。
+            this.m_Lod.RockMaterialFlagProperty=RockFlagProperty;
             SurfaceQualityProfile profile=SurfaceQualityProfile.Current();
             profile.RockDrawDistanceMeters=RockDrawDistanceMeters;
             this.m_Lod.Initialize(this.m_Definition,this.m_Material,this.m_Viewer,source,this.m_LegacyRenderers,null,false,
                 profile,this.m_DetailShader,(long)RegionalSize*RegionalSize*4);
             SurfaceVerificationLog.Info("[EarthToMoon2Moon] measured base + procedural detail + regional/facility overrides; viewer-following LOD.");
         }
+
+        /// <summary>岩の複製材質だけ1にするLunarSurfaceLitのプロパティです。</summary>
+        public const string RockFlagProperty="_E2LunarRock";
 
         /// <summary>月面の岩の描画距離(メートル)。既定プロファイルの80mより広げます。</summary>
         public const double RockDrawDistanceMeters=150;

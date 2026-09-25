@@ -24,6 +24,12 @@ namespace Omni.PlanetSurface{
         public int RockCapacity{get;private set;}
         /// <summary>岩の型(opt-in、SurfaceRockMeshBuilder.ShapeTemplates)。Initializeより前に設定します。nullなら従来の20面体です。</summary>
         public Vector3[][] RockShapeTemplates{get;set;}
+        /// <summary>
+        /// 岩だけに1を設定する材質のfloatプロパティ名(opt-in)。設定すると岩は地表材質の複製を使い、シェーダーが岩の面を見分けられます。
+        /// nullなら従来どおり地表と同じ材質です。Initializeより前に設定します。
+        /// </summary>
+        public string RockMaterialFlagProperty{get;set;}
+        private Material rockMaterial;
         public int VisibleRockCount{get;private set;}
         public int CompletedRockUpdates{get;private set;}
         public int RockBufferPreparationCount{
@@ -52,6 +58,12 @@ namespace Omni.PlanetSurface{
                 this.m_Definition.RadiusMeters,this.m_HeightSource){ShapeTemplates=this.RockShapeTemplates};
             this.rockSelection=new SurfaceRockSelection(new SurfaceVector(1,0,0),
                 this.m_Definition.RadiusMeters,this.RockCapacity);
+            Material material=this.m_Material;
+            if(!string.IsNullOrEmpty(this.RockMaterialFlagProperty)&&material!=null){
+                this.rockMaterial=new Material(material){name=material.name+" Rocks",hideFlags=HideFlags.DontSave};
+                this.rockMaterial.SetFloat(this.RockMaterialFlagProperty,1);
+                material=this.rockMaterial;
+            }
             for(int i=0;i<2;i++){
                 this.rockMeshes[i]=new Mesh{name="Nearby Rocks "+i,hideFlags=HideFlags.DontSave};
                 this.rockMeshes[i].MarkDynamic();
@@ -64,7 +76,7 @@ namespace Omni.PlanetSurface{
                 this.rockRenderers[i]=this.rockOwners[i].AddComponent<MeshRenderer>();
                 // 各Rendererは生涯同じMeshを参照します。二重バッファ公開はvisibilityだけを交換し、
                 // 全residentのDrawReference再構築を定常的に発生させません。
-                this.rockRenderers[i].sharedMaterial=this.m_Material;this.rockRenderers[i].enabled=false;
+                this.rockRenderers[i].sharedMaterial=material;this.rockRenderers[i].enabled=false;
                 this.rockRenderers[i].shadowCastingMode=ShadowCastingMode.On;
                 this.rockRenderers[i].receiveShadows=true;
             }
@@ -165,6 +177,7 @@ namespace Omni.PlanetSurface{
                 if(this.rockMeshes[i]!=null){Destroy(this.rockMeshes[i]);this.rockMeshes[i]=null;}
                 this.rockPoses[i]=null;this.rockFilters[i]=null;this.rockRenderers[i]=null;
             }
+            if(this.rockMaterial!=null){Destroy(this.rockMaterial);this.rockMaterial=null;}
             this.rockField=null;
             this.rockWorkspace=null;this.rockSelection=null;
             this.RockCapacity=0;this.VisibleRockCount=0;this.RockCpuReservedBytes=0;this.RockGpuReservedBytes=0;
