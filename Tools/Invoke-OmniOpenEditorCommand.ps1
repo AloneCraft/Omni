@@ -31,6 +31,8 @@ param(
             'open-lighting-terminal-shadow-isolation',
             'open-lighting-terminal-regression',
             'open-lighting-apv',
+            'install-moving-apv-witness',
+            'capture-moving-apv-comparison',
             'open-lighting-lightmap',
             'bake-lighting-apv',
             'bake-lighting-lightmap',

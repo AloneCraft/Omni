@@ -664,6 +664,20 @@ public static class OmniOpenEditorAutomation
                     Omni.Verification.Editor.LightingVerificationSceneBuilder.OpenAdaptiveProbeVolumes());
                 return;
             }
+            if (command == "install-moving-apv-witness")
+            {
+                WriteResponse(id, true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .InstallSharedAdaptiveProbeFixture());
+                return;
+            }
+            if (command == "capture-moving-apv-comparison")
+            {
+                WriteResponse(id, true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .CaptureSharedAdaptiveAndLegacyProbes());
+                return;
+            }
 
             if (command == "open-lighting-lightmap")
             {

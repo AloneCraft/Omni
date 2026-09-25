@@ -16,6 +16,8 @@ namespace Omni.Verification.Editor
     {
         private const string SharedProbeFixtureMenu =
             "Tools/Omni/Verification/Install Shared APV and Light Probe Fixture";
+        internal const string WarmGiSourceName = "Warm GI Source";
+        internal const string CoolGiSourceName = "Cool GI Source";
 
         /// <summary>
         /// 保存済みAPV検証Sceneのベイク参照を維持したまま、同じ球の周囲へ
@@ -116,7 +118,44 @@ namespace Omni.Verification.Editor
                     ValidateSharedProbeGroup(added, finiteRoot);
                 }
 
-                bool changed = contractChanged || groupAdded;
+                LightingVerificationController[] apvControllers = openedScene
+                    .GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<LightingVerificationController>(true))
+                    .Where(controller => controller.Feature ==
+                        LightingVerificationFeature.AdaptiveProbeVolumes)
+                    .ToArray();
+                if (apvControllers.Length != 1 ||
+                    apvControllers[0].StandardWitness == null ||
+                    apvControllers[0].StandardWitness != apvControllers[0].OmniWitness ||
+                    apvControllers[0].StandardCaptureCamera == null ||
+                    apvControllers[0].CaptureCamera == null)
+                {
+                    throw new InvalidOperationException(
+                        "The saved APV Scene has no single paired-camera moving witness.");
+                }
+                LightingVerificationController apvController = apvControllers[0];
+                LightingVerificationApvWitnessMotion motion =
+                    apvController.GetComponent<LightingVerificationApvWitnessMotion>();
+                bool motionAdded = motion == null;
+                if (motionAdded)
+                {
+                    motion = apvController.gameObject.AddComponent<LightingVerificationApvWitnessMotion>();
+                    motion.Configure(apvController, apvController.StandardWitness,
+                        apvController.StandardCaptureCamera, apvController.CaptureCamera);
+                }
+                if (motion.Controller != apvController ||
+                    motion.Witness != apvController.StandardWitness.transform ||
+                    motion.StandardCamera != apvController.StandardCaptureCamera ||
+                    motion.RadialCamera != apvController.CaptureCamera)
+                {
+                    throw new InvalidOperationException(
+                        "The APV moving witness is wired to a different Camera or Renderer.");
+                }
+
+                // 以前のビルダーはbakingOutput(ベイク結果の出力)だけをBakedにしたため、保存済みSceneの
+                // GI SourceはRealtimeのままで、APVとLegacy Light Probeには一様な環境光しか焼かれていませんでした。
+                bool giSourcesChanged = EnsureBakedGiSources(finiteRoot);
+                bool changed = contractChanged || groupAdded || motionAdded || giSourcesChanged;
                 if (changed)
                 {
                     // A new authoring LightProbeGroup may invalidate Unity's loaded
@@ -154,7 +193,8 @@ namespace Omni.Verification.Editor
                 return "Shared APV and Light Probe fixture " +
                     (changed ? "installed" : "already valid") +
                     "; scene=" + scenePath +
-                    "; probeGroupCount=1; bakedRoot=UnityWorldOrigin; saved=" + changed;
+                    "; probeGroupCount=1; movingWitness=True; giSources=Baked; bakedRoot=UnityWorldOrigin; saved=" + changed +
+                    (giSourcesChanged ? "; rebakeRequired=True" : "");
             }
             finally
             {
@@ -170,6 +210,52 @@ namespace Omni.Verification.Editor
                     EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
                 }
             }
+        }
+
+        /// <summary>暖色・寒色のGI Source(点光源2灯)をBakedにします。変更したらtrueです。</summary>
+        private static bool EnsureBakedGiSources(Transform finiteRoot)
+        {
+            Light[] sources = FindGiSources(finiteRoot);
+            bool changed = false;
+            foreach (Light light in sources)
+            {
+                if (light.lightmapBakeType == LightmapBakeType.Baked)
+                    continue;
+                light.lightmapBakeType = LightmapBakeType.Baked;
+                changed = true;
+            }
+            return changed;
+        }
+
+        /// <summary>
+        /// GI Sourceが2灯ともBakedであることを要求します。Realtimeのままだと、APVとLegacy Light Probeに
+        /// 位置で変わる間接光が入らず、比較は一様な環境光どうしの一致になってしまいます。
+        /// </summary>
+        internal static void RequireBakedGiSources(Transform finiteRoot)
+        {
+            foreach (Light light in FindGiSources(finiteRoot))
+            {
+                if (light.lightmapBakeType != LightmapBakeType.Baked)
+                    throw new InvalidOperationException(
+                        $"APV GI source {light.name} must be Baked (actual {light.lightmapBakeType}); " +
+                        "run install-moving-apv-witness and rebake.");
+            }
+        }
+
+        private static Light[] FindGiSources(Transform finiteRoot)
+        {
+            Light[] sources = finiteRoot.GetComponentsInChildren<Light>(true)
+                .Where(light => light.name == WarmGiSourceName ||
+                    light.name == CoolGiSourceName)
+                .ToArray();
+            if (sources.Length != 2 ||
+                sources.Any(light => light.type != LightType.Point) ||
+                sources.Count(light => light.name == WarmGiSourceName) != 1)
+            {
+                throw new InvalidOperationException(
+                    "The APV fixture needs exactly one warm and one cool point GI source.");
+            }
+            return sources;
         }
 
         private static Transform ResolveSharedProbeFixtureRoot(Scene scene)

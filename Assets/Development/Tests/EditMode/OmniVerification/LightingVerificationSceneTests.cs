@@ -660,6 +660,59 @@ namespace Omni.Verification.Tests
             }
         }
 
+        /// <summary>
+        /// APVの暖色・寒色GI SourceはBakedで、動くWitnessは同じ球とStandard/Radialの対のCameraへ配線されます。
+        /// GI SourceがRealtimeだとAPVとLegacy Light Probeに一様な環境光しか焼かれず、
+        /// 暖色から寒色への変化はリアルタイムの直射だけになります(2026-09-25に観測)。
+        /// </summary>
+        [Test]
+        public void ApvScene_HasBakedGiSourcesAndPairedMovingWitness()
+        {
+            const string scenePath =
+                "Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity";
+            Scene existingScene = SceneManager.GetSceneByPath(scenePath);
+            bool closeWhenDone = !existingScene.IsValid() || !existingScene.isLoaded;
+            Scene scene = closeWhenDone
+                ? EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive)
+                : existingScene;
+            try
+            {
+                Light[] sources = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Light>(true))
+                    .Where(light => light.name == "Warm GI Source" ||
+                        light.name == "Cool GI Source")
+                    .ToArray();
+                Assert.That(sources, Has.Length.EqualTo(2));
+                foreach (Light source in sources)
+                {
+                    Assert.That(source.type, Is.EqualTo(LightType.Point), source.name);
+                    Assert.That(source.lightmapBakeType, Is.EqualTo(LightmapBakeType.Baked),
+                        source.name + " は APV へ間接光を焼く Baked 光源です。");
+                }
+
+                LightingVerificationController controller = scene.GetRootGameObjects()
+                    .SelectMany(root =>
+                        root.GetComponentsInChildren<LightingVerificationController>(true))
+                    .Single(item => item.Feature ==
+                        LightingVerificationFeature.AdaptiveProbeVolumes);
+                LightingVerificationApvWitnessMotion motion =
+                    controller.GetComponent<LightingVerificationApvWitnessMotion>();
+                Assert.That(motion, Is.Not.Null);
+                Assert.That(motion.Controller, Is.SameAs(controller));
+                Assert.That(motion.Witness, Is.SameAs(controller.StandardWitness.transform));
+                Assert.That(controller.OmniWitness, Is.SameAs(controller.StandardWitness));
+                Assert.That(motion.StandardCamera, Is.SameAs(controller.StandardCaptureCamera));
+                Assert.That(motion.RadialCamera, Is.SameAs(controller.CaptureCamera));
+                Assert.That(Vector3.Distance(motion.WarmLocalPosition, motion.CoolLocalPosition),
+                    Is.GreaterThan(1f));
+            }
+            finally
+            {
+                if (closeWhenDone)
+                    EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
         [Test]
         public void LightmapScene_HasSavedBakedLightmapData()
         {

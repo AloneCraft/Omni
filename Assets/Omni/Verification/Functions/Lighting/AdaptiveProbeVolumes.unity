@@ -894,7 +894,7 @@ Light:
     serializedVersion: 2
     m_Bits: 4294967295
   m_RenderingLayerMask: 1
-  m_Lightmapping: 4
+  m_Lightmapping: 2
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
   m_BounceIntensity: 1
@@ -1893,7 +1893,7 @@ Light:
     serializedVersion: 2
     m_Bits: 4294967295
   m_RenderingLayerMask: 1
-  m_Lightmapping: 4
+  m_Lightmapping: 2
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
   m_BounceIntensity: 1
@@ -1947,6 +1947,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1807162135}
   - component: {fileID: 1807162134}
+  - component: {fileID: 1807162136}
   m_Layer: 0
   m_Name: APV Verification Controller
   m_TagString: Untagged
@@ -1995,6 +1996,27 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1807162136
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1807162133}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40ec87b450e49f645885f394cfd39ddf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: OmniVerification.Runtime::Omni.Verification.LightingVerificationApvWitnessMotion
+  controller: {fileID: 1807162134}
+  witness: {fileID: 1464835788}
+  standardCamera: {fileID: 238496772}
+  radialCamera: {fileID: 1417220694}
+  warmLocalPosition: {x: -3, y: 1.1, z: 1.5}
+  coolLocalPosition: {x: 3, y: 1.1, z: 1.5}
+  travelSeconds: 6
+  animate: 1
+  radial: 0
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

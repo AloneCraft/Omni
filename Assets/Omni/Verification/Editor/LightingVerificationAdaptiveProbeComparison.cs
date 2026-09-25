@@ -72,6 +72,7 @@ namespace Omni.Verification.Editor
             Renderer witness = null;
             Material originalWitnessMaterial = null;
             bool originalWitnessActive = false;
+            Vector3 originalWitnessLocalPosition = default;
             bool savedWitnessState = false;
             OmniAdaptiveProbeVolumeSpace space = null;
             string runId = "shared-probes-" +
@@ -173,7 +174,16 @@ namespace Omni.Verification.Editor
                 originalLocalPosition = displayRoot.localPosition;
                 originalWitnessMaterial = witness.sharedMaterial;
                 originalWitnessActive = witness.gameObject.activeSelf;
+                originalWitnessLocalPosition = witness.transform.localPosition;
                 savedWitnessState = true;
+                LightingVerificationApvWitnessMotion motion =
+                    controller.GetComponent<LightingVerificationApvWitnessMotion>();
+                if (motion == null || motion.Witness != witness.transform ||
+                    motion.StandardCamera != controller.StandardCaptureCamera ||
+                    motion.RadialCamera != controller.CaptureCamera)
+                    throw new InvalidOperationException(
+                        "The saved APV Scene lacks its paired moving witness.");
+                RequireBakedGiSources(ResolveSharedProbeFixtureRoot(scene));
                 if (!Mathf.Approximately(controller.OctaveStep,
                         LightingVerificationController.ProductOctaveStep))
                 {
@@ -211,6 +221,19 @@ namespace Omni.Verification.Editor
                         "apv-origin-warmup", true, bakingSet);
                     SharedProbeCapture apvOrigin = CaptureSharedProbeStage(
                         controller, witness, output, runId, "apv-origin", summary);
+
+                    witness.transform.localPosition = motion.WarmLocalPosition;
+                    WarmUpProbeCamera(controller, witness, output,
+                        "apv-warm-warmup", true, bakingSet);
+                    SharedProbeCapture apvWarm = CaptureSharedProbeStage(
+                        controller, witness, output, runId, "apv-warm", summary);
+                    witness.transform.localPosition = motion.CoolLocalPosition;
+                    WarmUpProbeCamera(controller, witness, output,
+                        "apv-cool-warmup", true, bakingSet);
+                    SharedProbeCapture apvCool = CaptureSharedProbeStage(
+                        controller, witness, output, runId, "apv-cool", summary);
+                    RecordMovingApvColor(apvWarm, apvCool, summary);
+                    witness.transform.localPosition = originalWitnessLocalPosition;
 
                     PrepareProbePipeline(ProductPipelinePath);
                     WarmUpProbeCamera(controller, witness, output,
@@ -281,6 +304,7 @@ namespace Omni.Verification.Editor
                     }
                     if (witness != null && savedWitnessState)
                     {
+                        witness.transform.localPosition = originalWitnessLocalPosition;
                         witness.sharedMaterial = originalWitnessMaterial;
                         witness.gameObject.SetActive(originalWitnessActive);
                     }
@@ -623,6 +647,52 @@ namespace Omni.Verification.Editor
                     "The witness GPU ID mask does not prove a rendered sphere: " +
                     stem + "; pixels=" + drawnCount);
             }
+        }
+
+        private static void RecordMovingApvColor(
+            SharedProbeCapture warm, SharedProbeCapture cool,
+            StringBuilder summary)
+        {
+            Vector3 warmStandard = MeanGpuWitnessColor(warm.Standard);
+            Vector3 coolStandard = MeanGpuWitnessColor(cool.Standard);
+            Vector3 warmRadial = MeanGpuWitnessColor(warm.Radial);
+            Vector3 coolRadial = MeanGpuWitnessColor(cool.Radial);
+            float standardChange = (warmStandard.x - warmStandard.z) -
+                (coolStandard.x - coolStandard.z);
+            float radialChange = (warmRadial.x - warmRadial.z) -
+                (coolRadial.x - coolRadial.z);
+            summary.AppendLine($"apvMotion.standardWarmRgb={warmStandard:R}; " +
+                $"standardCoolRgb={coolStandard:R}; warmToCoolChroma={standardChange:R}");
+            summary.AppendLine($"apvMotion.radialWarmRgb={warmRadial:R}; " +
+                $"radialCoolRgb={coolRadial:R}; warmToCoolChroma={radialChange:R}");
+            if (!float.IsFinite(standardChange) || !float.IsFinite(radialChange) ||
+                standardChange <= 0.01f || radialChange <= 0.01f)
+            {
+                throw new InvalidOperationException(
+                    "The moving APV witness did not visibly change from warm to cool " +
+                    "indirect light in both Standard and Radial renders.");
+            }
+            summary.AppendLine("apvMotion.indirectLightVariation=PASS");
+        }
+
+        private static Vector3 MeanGpuWitnessColor(
+            LightingVerificationCaptureService.Capture capture)
+        {
+            Vector3 sum = Vector3.zero;
+            int count = 0;
+            for (int index = 0; index < capture.Pixels.Length; index++)
+            {
+                if (!capture.Mask[index]) continue;
+                Color pixel = capture.Pixels[index];
+                if (!float.IsFinite(pixel.r) || !float.IsFinite(pixel.g) ||
+                    !float.IsFinite(pixel.b))
+                    throw new InvalidOperationException("APV witness color is non-finite.");
+                sum += new Vector3(pixel.r, pixel.g, pixel.b);
+                count++;
+            }
+            if (count < 12)
+                throw new InvalidOperationException("APV witness GPU mask is empty.");
+            return sum / count;
         }
 
         private static void RequireStableCapture(

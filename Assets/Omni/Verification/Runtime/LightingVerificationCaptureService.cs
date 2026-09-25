@@ -363,10 +363,10 @@ namespace Omni.Verification
                     // Importer normals and split shells can disagree with triangle winding.
                     // Raw-depth equality below is the authoritative visible-surface proof.
                     if (!TryProjectPhysicalTrianglePoint(
-                            referenceCamera, world0, world1, world2, barycentric,
+                            reference, referenceCamera, world0, world1, world2, barycentric,
                             out Vector3 referenceViewport) ||
                         !TryProjectPhysicalTrianglePoint(
-                            candidateCamera, world0, world1, world2, barycentric,
+                            candidate, candidateCamera, world0, world1, world2, barycentric,
                             out Vector3 candidateViewport) ||
                         !IsVisiblePhysicalSurfaceSample(
                             reference,
@@ -516,10 +516,10 @@ namespace Omni.Verification
                         continue;
 
                     bool referenceProjected = TryProjectPhysicalTrianglePoint(
-                        referenceCamera, world0, world1, world2, barycentric,
+                        reference, referenceCamera, world0, world1, world2, barycentric,
                         out Vector3 referenceViewport);
                     bool candidateProjected = TryProjectPhysicalTrianglePoint(
-                        candidateCamera, world0, world1, world2, barycentric,
+                        candidate, candidateCamera, world0, world1, world2, barycentric,
                         out Vector3 candidateViewport);
                     if (referenceProjected)
                     {
@@ -1521,30 +1521,80 @@ namespace Omni.Verification
             Camera camera, Vector3 physicalWorldPoint, out Vector3 viewportPoint)
         {
             viewportPoint = default;
-            if (camera == null) return false;
-
-            Vector3 renderWorldPoint = physicalWorldPoint;
-            if (camera.TryGetComponent(out Omni.RadialCamera radial))
-            {
-                Vector3 relative = physicalWorldPoint - camera.transform.position;
-                if (!Omni.Logical.Vector3.TryFromFloat3(
-                        new float3(relative.x, relative.y, relative.z),
-                        out Omni.Logical.Vector3 logicalRelative) ||
-                    !Omni.RadialSettings.FromDriver(radial).TryMap(
-                        logicalRelative, out float3 mapped))
-                {
-                    return false;
-                }
-
-                renderWorldPoint = camera.transform.position +
-                    new Vector3(mapped.x, mapped.y, mapped.z);
-            }
+            if (camera == null ||
+                !TryMapRenderWorldPoint(camera, physicalWorldPoint,
+                    out Vector3 renderWorldPoint))
+                return false;
 
             viewportPoint = camera.WorldToViewportPoint(renderWorldPoint);
             return viewportPoint.z > 0f &&
                 float.IsFinite(viewportPoint.x) &&
                 float.IsFinite(viewportPoint.y) &&
                 float.IsFinite(viewportPoint.z);
+        }
+
+        /// <summary>
+        /// 撮影時に記録したView/Projection行列で、物理点のラスタ位置を求めます。
+        /// 撮影後のCameraは描画先を元へ戻しているため、Camera.WorldToViewportPointは
+        /// 撮影したRenderTextureではなくGame Viewのaspectで投影します
+        /// (APVの動くWitnessを画面中央から外すと、横方向が約2倍ずれて標本が0件になった)。
+        /// </summary>
+        private static bool TryProjectPhysicalPoint(
+            Capture capture, Camera camera, Vector3 physicalWorldPoint,
+            out Vector3 viewportPoint)
+        {
+            viewportPoint = default;
+            if (capture == null || camera == null ||
+                !TryMapRenderWorldPoint(camera, physicalWorldPoint,
+                    out Vector3 renderWorldPoint))
+                return false;
+
+            viewportPoint = WorldToCaptureViewport(capture, renderWorldPoint);
+            return viewportPoint.z > 0f &&
+                float.IsFinite(viewportPoint.x) &&
+                float.IsFinite(viewportPoint.y) &&
+                float.IsFinite(viewportPoint.z);
+        }
+
+        /// <summary>Radial Cameraでは物理点を描画空間へ写像します。それ以外はそのままです。</summary>
+        private static bool TryMapRenderWorldPoint(
+            Camera camera, Vector3 physicalWorldPoint, out Vector3 renderWorldPoint)
+        {
+            renderWorldPoint = physicalWorldPoint;
+            if (!camera.TryGetComponent(out Omni.RadialCamera radial))
+                return true;
+
+            Vector3 relative = physicalWorldPoint - camera.transform.position;
+            if (!Omni.Logical.Vector3.TryFromFloat3(
+                    new float3(relative.x, relative.y, relative.z),
+                    out Omni.Logical.Vector3 logicalRelative) ||
+                !Omni.RadialSettings.FromDriver(radial).TryMap(
+                    logicalRelative, out float3 mapped))
+            {
+                return false;
+            }
+
+            renderWorldPoint = camera.transform.position +
+                new Vector3(mapped.x, mapped.y, mapped.z);
+            return true;
+        }
+
+        /// <summary>
+        /// Camera.WorldToViewportPointと同じ規約(xyは0〜1、zはCamera前方の距離)で、
+        /// 撮影時のView/Projection行列を使って投影します。
+        /// </summary>
+        private static Vector3 WorldToCaptureViewport(Capture capture, Vector3 world)
+        {
+            Vector3 viewPoint = capture.ViewMatrix.MultiplyPoint3x4(world);
+            Vector4 clip = capture.ProjectionMatrix *
+                new Vector4(viewPoint.x, viewPoint.y, viewPoint.z, 1f);
+            if (!(Mathf.Abs(clip.w) > 1.0e-12f) || !float.IsFinite(clip.w))
+                return new Vector3(float.NaN, float.NaN, float.NaN);
+
+            return new Vector3(
+                clip.x / clip.w * 0.5f + 0.5f,
+                clip.y / clip.w * 0.5f + 0.5f,
+                -viewPoint.z);
         }
 
         /// <summary>
@@ -1559,10 +1609,38 @@ namespace Omni.Verification
             Vector3 barycentric,
             out Vector3 viewportPoint)
         {
+            return TryProjectPhysicalTrianglePoint(null, camera, physicalWorld0,
+                physicalWorld1, physicalWorld2, barycentric, out viewportPoint);
+        }
+
+        /// <summary>
+        /// captureがあれば撮影時のView/Projection行列で、なければCameraの現在値で投影します。
+        /// </summary>
+        private static bool TryProjectPhysicalTrianglePoint(
+            Capture capture,
+            Camera camera,
+            Vector3 physicalWorld0,
+            Vector3 physicalWorld1,
+            Vector3 physicalWorld2,
+            Vector3 barycentric,
+            out Vector3 viewportPoint)
+        {
             viewportPoint = default;
-            if (!TryProjectPhysicalPoint(camera, physicalWorld0, out Vector3 projected0) ||
-                !TryProjectPhysicalPoint(camera, physicalWorld1, out Vector3 projected1) ||
-                !TryProjectPhysicalPoint(camera, physicalWorld2, out Vector3 projected2))
+            Vector3 projected0, projected1, projected2;
+            bool projected;
+            if (capture != null)
+            {
+                projected = TryProjectPhysicalPoint(capture, camera, physicalWorld0, out projected0) &
+                    TryProjectPhysicalPoint(capture, camera, physicalWorld1, out projected1) &
+                    TryProjectPhysicalPoint(capture, camera, physicalWorld2, out projected2);
+            }
+            else
+            {
+                projected = TryProjectPhysicalPoint(camera, physicalWorld0, out projected0) &
+                    TryProjectPhysicalPoint(camera, physicalWorld1, out projected1) &
+                    TryProjectPhysicalPoint(camera, physicalWorld2, out projected2);
+            }
+            if (!projected)
             {
                 return false;
             }
@@ -1579,9 +1657,9 @@ namespace Omni.Verification
                 // object-space varying. Its radial scale cancels during interpolation,
                 // so the screen weights use the unwarped physical clip W, while the
                 // viewport positions remain the warped vertex positions.
-                physicalDepth0 = camera.WorldToViewportPoint(physicalWorld0).z;
-                physicalDepth1 = camera.WorldToViewportPoint(physicalWorld1).z;
-                physicalDepth2 = camera.WorldToViewportPoint(physicalWorld2).z;
+                physicalDepth0 = PhysicalViewDepth(capture, camera, physicalWorld0);
+                physicalDepth1 = PhysicalViewDepth(capture, camera, physicalWorld1);
+                physicalDepth2 = PhysicalViewDepth(capture, camera, physicalWorld2);
                 if (!(physicalDepth0 > 0f) || !(physicalDepth1 > 0f) ||
                     !(physicalDepth2 > 0f) || !float.IsFinite(physicalDepth0) ||
                     !float.IsFinite(physicalDepth1) || !float.IsFinite(physicalDepth2))
@@ -1612,6 +1690,14 @@ namespace Omni.Verification
                 float.IsFinite(viewportPoint.x) &&
                 float.IsFinite(viewportPoint.y) &&
                 float.IsFinite(viewportPoint.z);
+        }
+
+        /// <summary>物理点のCamera前方の距離です(captureがあれば撮影時のView行列)。</summary>
+        private static float PhysicalViewDepth(Capture capture, Camera camera, Vector3 physicalWorld)
+        {
+            if (capture != null)
+                return -capture.ViewMatrix.MultiplyPoint3x4(physicalWorld).z;
+            return camera.WorldToViewportPoint(physicalWorld).z;
         }
 
         private static bool TrySampleInterior(

@@ -2586,9 +2586,9 @@ namespace Omni.Verification.Editor
             Lightmapping.lightingSettings = settings;
             CreateRoom(finiteRoot.transform, materials);
             CreateDivider(finiteRoot.transform, materials.OmniNeutral);
-            CreatePointLight(finiteRoot.transform, "Warm GI Source",
+            CreatePointLight(finiteRoot.transform, WarmGiSourceName,
                 new Vector3(-3f, 2.2f, 1f), new Color(1f, 0.22f, 0.08f), 850f);
-            CreatePointLight(finiteRoot.transform, "Cool GI Source",
+            CreatePointLight(finiteRoot.transform, CoolGiSourceName,
                 new Vector3(3f, 2.2f, 1f), new Color(0.08f, 0.3f, 1f), 850f);
 
             GameObject probeOwner = new GameObject("Adaptive Probe Volume");
@@ -2631,6 +2631,8 @@ namespace Omni.Verification.Editor
                 referenceCamera: standardCamera,
                 referenceMaterial: materials.StandardDiffuse,
                 candidateMaterial: materials.OmniDiffuse);
+            controllerObject.AddComponent<LightingVerificationApvWitnessMotion>()
+                .Configure(controller, witness, standardCamera, camera);
             SaveScene(scene, LightingVerificationPaths.AdaptiveProbeVolumeScene);
         }
 
@@ -2835,9 +2837,9 @@ namespace Omni.Verification.Editor
             light.color = new Color(1f, 0.92f, 0.78f);
             light.intensity = intensity;
             light.shadows = LightShadows.Soft;
-            LightBakingOutput output = light.bakingOutput;
-            output.lightmapBakeType = bakeType;
-            light.bakingOutput = output;
+            // ベイク方式はEditorのLight.lightmapBakeTypeで決まります。bakingOutputはベイク結果の出力で、
+            // 書いても方式は変わりません(保存済みSceneはRealtimeのまま残りました)。
+            light.lightmapBakeType = bakeType;
             return light;
         }
 
@@ -2853,9 +2855,8 @@ namespace Omni.Verification.Editor
             light.intensity = lumens;
             light.range = 7f;
             light.shadows = LightShadows.Soft;
-            LightBakingOutput output = light.bakingOutput;
-            output.lightmapBakeType = LightmapBakeType.Baked;
-            light.bakingOutput = output;
+            // APVとLegacy Light Probeへ色付きの間接光を焼くGI SourceなのでBakedです。
+            light.lightmapBakeType = LightmapBakeType.Baked;
             return light;
         }
 
