@@ -71,6 +71,14 @@ Galaxyの最終受入は `Tools/Invoke-OmniGalaxyFull.ps1` を使用します。
 
 `Tools/Omni/Verification/Bake Shared Probe Fixture Legacy Light Probes` と `Bake Adaptive Probe Volume Verification` で各データを保存した後、`Capture Shared APV and Light Probe Comparison` を実行します。LegacyベイクはGPUがあるEditorで行い、`-nographics`を使いません。このコマンドは同じ球をLegacy A0、APV B、Legacy A1の順でStandard／Radial CameraからHDR・Depth・Normal・GPU ID maskへ撮影し、APV時のみ表示Rootの平行移動を加えて公式worldOffsetの追従を確認します。RenderTexture要求ではURPが通常CameraのVolume更新を省くため、検証コードが要求中だけCamera固有stackを構成・復元し、実描画時のBaking SetとworldOffsetも確認します。結果は `TestResults/AdaptiveProbeComparison/<RunId>/summary.txt` と同じRun IDの画像・指標ファイルへ保存します。Light ProbeとAPVの色差、および既存のStandard/Radial色差は情報として記録し、同値の合格条件にはしません。
 
+暖色・寒色のGI Source(点光源2灯)は `LightmapBakeType.Baked` で、APVとLegacy Light Probeへ位置で変わる色付きの間接光を焼きます。Realtimeのままだと両方に一様な環境光しか入らず、Legacy/APV比較とworldOffset追従は中身のない一致になります(2026-09-25まで、ビルダーがベイク結果の `Light.bakingOutput` だけを書いていたため保存済みSceneはRealtimeでした)。`install-moving-apv-witness`(`Install Shared APV and Light Probe Fixture`)が保存済みSceneを冪等に移行し、変更したときは `rebakeRequired=True` を返すので、Legacy Light ProbeとAPVをベイクし直します。比較撮影はGI SourceがBakedでなければ失敗します。
+
+同じ球の `LightingVerificationApvWitnessMotion` は、Play中に暖色側・寒色側へ動かし、Standard/Radial Cameraを切り替えるUIです。`capture-moving-apv-comparison` はAPV段で球を暖色側・寒色側へ置いて撮り、GPU ID mask内の平均色の暖色から寒色への変化(R−Bの差)がStandardとRadialの両方で0.01を超えることを要求します(`apvMotion.indirectLightVariation=PASS`)。GI SourceはBakedなので、動的な球はAPVだけで照らされ、この変化はAPVの間接光です。
+
+物理表面の比較(`ComparePhysicalSurface`/`ComparePhysicalInputs`)は、標本点を撮影時に記録したView/Projection行列で投影します。撮影後のCameraは描画先を元へ戻すため、`Camera.WorldToViewportPoint` はGame Viewのaspectで投影し、画面中央から外れた球の標本が0件になりました。
+
+既知の問題: 同じビルダーの誤りで、保存済み `Lightmaps.unity` の平行光源は意図(Mixed)と異なりRealtimeのままです。ビルダーは修正済みなので、Sceneを作り直してベイクし直すまで、Lightmap検証の結果は平行光源の焼き込みを含みません。
+
 ## 実行記録
 
 ### Scene View RMB描画エラー
