@@ -226,6 +226,122 @@ void E2LunarCraters(float2 p, float footprint, float2 sunFlat, float sunSlope, b
     }
 }
 
+// 小石(数cmの土塊と小石、S8の目標)。1個ずつのメッシュにはせず、E3の小クレーターと同じく法線と太陽方向の影だけで表します。
+// 1〜32cmを1オクターブずつ5段、累積分布 N(>D)=4e-4*D^-2.5(個/m²、2cm以上で約7個/m²)で置きます。
+// 形は平面が楕円のドーム(高さ/直径0.2〜0.35、縦横比1〜1.6、向きはランダム)で、輪郭は角ばらせ、明るさは岩ごとに変えます(暗い玄武岩〜明るい角礫岩)。
+// 太陽の反対側の地面へ影を落とします。
+struct E2LunarPebble
+{
+    float2 center;
+    float2 axis;
+    float radius;
+    float aspect;
+    float height;
+    float fresh;
+    float phase;
+    float albedo;
+};
+
+bool E2LunarPebbleInCell(int2 id, int octave, float cell, float dMin, out E2LunarPebble s)
+{
+    s = (E2LunarPebble)0;
+    uint h = E2LunarHashU(uint3(uint2(id + 32768), uint(octave) + 4099u));
+    // このオクターブ [dMin,2dMin) に入る数 = 4e-4*(1-2^-2.5)*dMin^-2.5 (個/m²)。
+    float expected = 4e-4 * 0.8232 * pow(dMin, -2.5) * cell * cell;
+    if (E2LunarUnit(h) >= expected)
+    {
+        return false;
+    }
+    uint h2 = E2LunarHashU(uint3(h, 0x51EDu, uint(octave)));
+    uint h3 = E2LunarHashU(uint3(h2, 0x2C1Bu, 11u));
+    float diameter = dMin * pow(1.0 - 0.8232 * E2LunarUnit(h2), -0.4);
+    s.center = (float2(id) + 0.15 + 0.7 * float2(E2LunarUnit(h3), E2LunarUnit(h3 >> 7))) * cell;
+    float yaw = E2LunarUnit(h3 >> 11) * 6.2831853;
+    s.axis = float2(cos(yaw), sin(yaw));
+    s.aspect = 1.0 + 0.6 * E2LunarUnit(h2 >> 9);
+    s.radius = diameter * 0.5;
+    s.height = diameter * lerp(0.2, 0.35, E2LunarUnit(h2 >> 17));
+    s.fresh = E2LunarUnit(h3 >> 19);
+    s.phase = E2LunarUnit(h2 >> 3) * 6.2831853;
+    s.albedo = lerp(0.8, 1.25, E2LunarUnit(h3 >> 5));
+    return true;
+}
+
+// 小石の傾き(東北平面、高さの勾配)・輝度比・太陽方向の影を足し込みます。影を落とす小石は太陽側にあるので、探す範囲を太陽側へずらします。
+void E2LunarPebbles(float2 p, float footprint, float2 sunFlat, float sunSlope, bool sunUp,
+    inout float2 gradient, inout float ratio, inout float shadow)
+{
+    float2 across = float2(-sunFlat.y, sunFlat.x);
+    [loop]
+    for (int octave = 0; octave < 5; octave++)
+    {
+        float dMin = 0.01 * exp2(float(octave));
+        // 1画素より十分大きい小石だけ描きます(遠くの細かいものはちらつくため消します)。
+        float weight = smoothstep(3.0, 8.0, dMin / max(footprint, 1e-4));
+        if (weight <= 0.0)
+        {
+            continue;
+        }
+        float cell = dMin * 4.0;
+        float2 look = p;
+        if (sunUp)
+        {
+            look += sunFlat * dMin * 1.5;
+        }
+        int2 baseId = int2(floor(look / cell));
+        [unroll]
+        for (int j = -1; j <= 1; j++)
+        {
+            [unroll]
+            for (int i = -1; i <= 1; i++)
+            {
+                E2LunarPebble s;
+                if (!E2LunarPebbleInCell(baseId + int2(i, j), octave, cell, dMin, s))
+                {
+                    continue;
+                }
+                float2 q = p - s.center;
+                float2 side = float2(-s.axis.y, s.axis.x);
+                float ra = s.radius * sqrt(s.aspect);
+                float rb = s.radius / sqrt(s.aspect);
+                float u = dot(q, s.axis) / ra;
+                float v = dot(q, side) / rb;
+                // 輪郭を角ばらせます(方位による半径の揺らぎ。3角と5角の重ね合わせ)。
+                float angle = atan2(v, u);
+                float lobe = 1.0 + 0.12 * sin(3.0 * angle + s.phase) + 0.07 * sin(5.0 * angle - 2.0 * s.phase);
+                float x2 = (u * u + v * v) / (lobe * lobe);
+                if (x2 < 1.0)
+                {
+                    // ドーム h=H*(1-x^2)^0.6 の勾配。縁では傾きが発散するので大きさを抑えます。
+                    float dh = -s.height * 0.6 * pow(max(1.0 - x2, 1e-3), -0.4);
+                    float2 g = dh * 2.0 * (u / ra * s.axis + v / rb * side);
+                    float len = length(g);
+                    g *= min(1.0, 4.0 / max(len, 1e-4));
+                    gradient += g * weight;
+                    // 新しい割れ面はわずかに明るく、上面には塵が積もります。
+                    ratio *= lerp(1.0, s.albedo * (1.0 + 0.12 * s.fresh * x2), weight);
+                    continue;
+                }
+                if (!sunUp)
+                {
+                    continue;
+                }
+                // 太陽の反対側の地面への影: 太陽への半直線が小石の上を通る高さ(中心を通る断面の最高点)と比べます。
+                float behind = -dot(q, sunFlat);
+                float lateral = dot(q, across) / s.radius;
+                if (behind <= 0.0 || abs(lateral) >= 1.0)
+                {
+                    continue;
+                }
+                float peak = s.height * pow(1.0 - lateral * lateral, 0.6);
+                float over = peak - sunSlope * behind;
+                float occlusion = saturate(over / (0.15 * s.height + 1e-4)) * (1.0 - smoothstep(0.8, 1.0, abs(lateral)));
+                shadow = min(shadow, lerp(1.0, 1.0 - occlusion * 0.9, weight));
+            }
+        }
+    }
+}
+
 // 岩(SurfaceRockMeshBuilderのメッシュ)の表面です。岩は_E2LunarRock=1の複製材質で描かれます(PlanetSurfaceLod.RockMaterialFlagProperty)。
 // 地面の平面投影(クレーター・足跡)は掛けず、微分は呼び出し側が一様な制御フローで求めて渡します。月面座標の3面投影で基本のレゴリスの凹凸を細かく(0.5m)読みます。
 // 側面は新しい岩の面で地面より明るく(1.15倍)、上を向いた面には塵が積もって地面と同じ明るさになります。
@@ -345,6 +461,8 @@ E2LunarDetail E2EvaluateLunarDetail(float3 rel, float3 normalWS, float3 toSun, b
     float craterShadow = 1.0;
     float footprint = max(length(pdx), length(pdy));
     E2LunarCraters(p, footprint, sunFlatCrater / sunFlatLength, sunElevationCrater / sunFlatLength,
+        sunElevationCrater > 0.0, craterGradient, craterRatio, craterShadow);
+    E2LunarPebbles(p, footprint, sunFlatCrater / sunFlatLength, sunElevationCrater / sunFlatLength,
         sunElevationCrater > 0.0, craterGradient, craterRatio, craterShadow);
     nxy -= craterGradient;
     a.r *= craterRatio;

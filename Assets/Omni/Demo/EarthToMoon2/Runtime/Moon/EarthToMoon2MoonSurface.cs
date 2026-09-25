@@ -21,6 +21,8 @@ namespace Omni.EarthToMoon2{
         [SerializeField]private TextAsset m_RockShapes;
         [SerializeField]private MeshRenderer[] m_LegacyRenderers=Array.Empty<MeshRenderer>();
         private PlanetSurfaceLod m_Lod;
+        private SurfaceQualityProfile m_Profile;
+        private double m_DefaultUpdateBudget;
         private IProceduralSurfaceHeightSource m_HeightSource;
 
         /// <summary>実行時に生成するLOD/岩の材質をビルド時BRG依存収集へ公開します。</summary>
@@ -72,9 +74,22 @@ namespace Omni.EarthToMoon2{
             this.m_Lod.RockMaterialFlagProperty=RockFlagProperty;
             SurfaceQualityProfile profile=SurfaceQualityProfile.Current();
             profile.RockDrawDistanceMeters=RockDrawDistanceMeters;
+            this.m_Profile=profile;this.m_DefaultUpdateBudget=profile.UpdateBudgetMilliseconds;
             this.m_Lod.Initialize(this.m_Definition,this.m_Material,this.m_Viewer,source,this.m_LegacyRenderers,null,false,
                 profile,this.m_DetailShader,(long)RegionalSize*RegionalSize*4);
             SurfaceVerificationLog.Info("[EarthToMoon2Moon] measured base + procedural detail + regional/facility overrides; viewer-following LOD.");
+        }
+
+        /// <summary>
+        /// 表面LODの1フレームあたりの更新予算(ミリ秒)を一時的に変えます(EarthToMoon2EarthSurface.OverrideUpdateBudgetと同じ)。
+        /// 再生開始前の待機と受入撮影の待機中だけ使い、nullで既定値へ戻します。収束後の形状は予算に依存しません。
+        /// </summary>
+        public void OverrideUpdateBudget(double? milliseconds){
+            if(this.m_Profile==null){return;}
+            double value=this.m_DefaultUpdateBudget;
+            if(milliseconds.HasValue){value=milliseconds.Value;}
+            if(!double.IsFinite(value)||value<=0){throw new ArgumentOutOfRangeException(nameof(milliseconds));}
+            this.m_Profile.UpdateBudgetMilliseconds=value;
         }
 
         /// <summary>岩の複製材質だけ1にするLunarSurfaceLitのプロパティです。</summary>

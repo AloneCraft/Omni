@@ -145,6 +145,7 @@ namespace Omni.EarthToMoon2{
             double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
             this.m_WarmupStarted=now;this.m_WarmupLeaves=-1;this.m_WarmupLeavesSince=now;
             if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(WarmupBudgetMilliseconds);}
+            if(this.m_MoonSurface!=null){this.m_MoonSurface.OverrideUpdateBudget(WarmupBudgetMilliseconds);}
             // 画面を覆っている間は補間を見せる必要がないため、補間なしで同じフレームに分割を重ねます(共有coreのopt-in)。
             this.SetFastRefinement(true);
             return true;
@@ -166,9 +167,11 @@ namespace Omni.EarthToMoon2{
             if(this.m_WarmupStarted<0){return;}
             this.m_WarmupStarted=-1;
             if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(null);}
+            if(this.m_MoonSurface!=null){this.m_MoonSurface.OverrideUpdateBudget(null);}
             this.SetFastRefinement(false);
         }
-        private void SetFastRefinement(bool enabled){
+        /// <summary>地球と月の表面LODのFastRefinement(共有coreのopt-in)を切り替えます。受入撮影の待機でも使います。</summary>
+        public void SetFastRefinement(bool enabled){
             if(this.m_EarthSurface!=null){
                 var earth=this.m_EarthSurface.GetComponent<PlanetSurfaceLod>();
                 if(earth!=null){earth.FastRefinement=enabled;}

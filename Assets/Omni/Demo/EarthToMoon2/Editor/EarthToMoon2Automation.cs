@@ -525,9 +525,14 @@ namespace Omni.EarthToMoon2.Editor{
             var director=FindDirector();
             director.Seek(time);
             director.PlaceFree(position,rotation);
-            // 待機中だけ表面LODの更新予算を増やし、収束までの時間を縮めます(撮影後に既定値へ戻します)。
+            // 待機中だけ対象の天体の表面LODの更新予算を増やし、補間なしで細分化を重ねて、収束までの時間を縮めます(撮影後に戻します)。
+            // 月面は予算を上げないと、岩や詳細の生成が地形の作業を数秒止めた間に「葉の数が5秒変わらない」が成立し、level 2で撮れました。
             var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2EarthSurface>();
-            if(earth!=null&&!EarthToMoon2Shots.OnMoon(id)){earth.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);}
+            var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2MoonSurface>();
+            if(EarthToMoon2Shots.OnMoon(id)){
+                if(moon!=null){moon.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);}
+            }else if(earth!=null){earth.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);}
+            director.SetFastRefinement(true);
             double now=EditorApplication.timeSinceStartup;
             s_Pending=new PendingCapture{Seconds=time,Label=id,RenderAt=now+4,Deadline=now+300,Folder=AcceptanceFolder,WaitForSurface=true,Moon=EarthToMoon2Shots.OnMoon(id)};
         }
@@ -535,6 +540,10 @@ namespace Omni.EarthToMoon2.Editor{
         private static void RestoreUpdateBudget(){
             var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2EarthSurface>();
             if(earth!=null){earth.OverrideUpdateBudget(null);}
+            var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2MoonSurface>();
+            if(moon!=null){moon.OverrideUpdateBudget(null);}
+            var director=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2Director>();
+            if(director!=null){director.SetFastRefinement(false);}
         }
 
         private static void PollPendingCapture(){
