@@ -71,7 +71,10 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
   - 有効時の費用(Editor の Game View、約 73 万画素): 合成が S1 で +0.52 ms(0.72 ms)、C1 で +1.02 ms(1.42 ms)。1080p 換算で C1 は約 4 ms で、大気と雲の予算 1.5 ms を超える。
   - 有効時の見た目の未解決点: 島全体が一様に暗くなる(体積の影が区域全体にかかる)、S1 の空に灰色のしみが出る、C1 の斜めの視線で雲が厚い層に見え、40 km の区域の円い境界と四角っぽい穴が見える、層の中からはぼやけた白になる。
   - 合成パスは `#pragma use_dxc` で DXC を使う(体積のループを入れると FXC のシェーダーコンパイラが落ちた)。
-  - 半解像度(2026-09-26): 体積は合成とは別の Pass 2(`AtmosphereVolume`、`Shaders/Common/E2CloudVolume.hlsl` のレイマーチ)で半解像度の 2 枚(R16G16B16A16 に不透明度を掛けた色、R16 に雲の距離 km)へ描く。2x2 画素のうち最も遠い形状まで積分し、合成は双線形で読んで、形状より奥の雲は重ねない。Render Graph のパス名は "EarthToMoon2 Atmosphere Volume"(`gpu-sample` の対象)。既定で無効のまま。1080p での費用と、上の見た目の未解決点は未評価。
+  - 半解像度(2026-09-26): 体積は合成とは別の Pass 2(`AtmosphereVolume`、`Shaders/Common/E2CloudVolume.hlsl` のレイマーチ)で半解像度の 2 枚(R16G16B16A16 に不透明度を掛けた色、R16 に雲の距離 km)へ描く。2x2 画素のうち最も遠い形状まで積分し、合成は双線形で読んで、形状より奥の雲は重ねない。Render Graph のパス名は "EarthToMoon2 Atmosphere Volume"(`gpu-sample` の対象)。Pass 2 は Blit の頂点シェーダーの uv から視線を作るので `Blitter.BlitTexture` で描く(`DrawProcedural` で直接描くと `_BlitScaleBias` が設定されず、画面全体が 1 本の視線の値になっていた。受入の `e2-atmdebug` で体積の不透明度を見て判明)。
+  - 見た目の修正(2026-09-26): 地表の雲の影は、殻と同じく太陽方向で層の中央 1 点の密度(描画と同じく縁を削ったもの)と層を斜めに通る長さから求める(4 点の積分では朝の低い太陽で島全体が影になった)。縁を削る細かい Worley は 10〜20 km で平均値へ移す(15 km から先で削るのをやめていたため、C1 で円弧状に雲が濃くなった)。カメラが層の中にいるときは 40 段・段の間隔を 2 乗で広げ、区域の半径 40 km までを進む。
+  - 有効時の費用(1080p の D3D12 Player、静止 1000 フレームの GPU 平均の差): S1・W1・S3 で約 +0.75 ms、C1 はほぼ 0。
+  - 残り(既定で無効のまま): カメラが層の中にいる S1 で、水平線近くの雲に網点状のむら(段の揺らぎ)と茶色っぽい色が出る。合成で体積を 5 点でぼかす案は未評価。これを直してから既定で有効にし、受入を撮り直す。上の「有効時の見た目の未解決点」のうち、島の一様な暗化・円弧状の境界は解消した。
 
 ## 歩行モード(P10)
 
@@ -139,7 +142,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
   - `through`: 最初から再生し、準備(冒頭の LOD 待ち)の後から本編の終わりまでのフレーム時間(p50/p95/p99/最大、30 秒ごとの区間、FrameTimingManager の GPU 時間)を記録する。
   - `static`: S3 と S8 で表面 LOD を収束させ、通常の更新予算へ戻してから静止した 1000 フレームを記録する。
   - `descent`(診断用、合否の判定なし): 月への降下を本編 230 秒から通常の速さで再生し、決めた本編時刻ごとに画面と月面 LOD の状態(深さ、葉の数、高度)を残す。固定ショットと違い、再生中に利用者が見る細分化の途中の絵を記録する。
-  - 固定ショットは `camera.Render` の画像(`<ショット>.png`)に加え、実際に表示された画面(`<ショット>.screen.png`、Windows だけ)も残す。
+  - 固定ショットは `camera.Render` の画像(`<ショット>.png`)に加え、実際に表示された画面(`<ショット>.screen.png`、Windows だけ)も残す。撮ったときのカメラの地表からの高さ(`altitudeMeters`、描画と同じ高さの正本から)も記録する。診断用ショットの U1(地面の下に置き、自由カメラが地表の上へ戻ることを確かめる)と M1〜M5 は `e2-shots` で指定する。
   - 診断用の起動引数(Windows は `-名前 値`、WebGL はクエリ): `e2-shots=M1,M2`(撮るショットを選ぶ。月への降下の確認用に M1〜M5 がある)、`e2-static=C1,S1`(静止の計測のショット)、`e2-brg=0`、`e2-warp=0`、`e2-post=0`、`e2-ssao=0`、`e2-atmosphere=0`、`e2-cloudvolume=0/1`、`e2-atmdebug=N`(大気の合成の診断表示。Editor の `atm-debug` と同じ)。`Tools/Invoke-EarthToMoon2Player.mjs` は `--extra "<引数>"` で渡す。
   - 実行中は垂直同期とフレーム数の制限を外す(フレーム時間を実際の負荷として測るため)。結果は `report.json` と `complete.json`(最後に書く)で、Windows ではフォルダーへ、WebGL では `globalThis.earthToMoon2Artifacts` へ書く。ログは日本語。
 - Player は `EarthToMoon2PlayerBuilder` で作る。共有 Editor のビルド対象を切り替えないよう、プロジェクトの複製(`F:\Unity\OmniE2Build`、`F:\Unity\OmniE2BuildWin`)を `-buildTarget WebGL`/`Win64` のバッチモードで開いて `-executeMethod Omni.EarthToMoon2.Editor.EarthToMoon2PlayerBuilder.BuildWebGpuCommandLine`(または `BuildWindowsCommandLine`)を呼ぶ。出力は `Build/EarthToMoon2/WebGPU` と `Build/EarthToMoon2/Windows`、内訳は `build-report.json`。
@@ -165,6 +168,8 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 
 ## 既知の問題
 
+- **自由カメラが島の地面の中へ入る(解決済み、2026-09-26)**: 自由カメラで島の陸へ降りると地面の中へ入り、地表を下から見て、パッチの縁のスカートやテクスチャが縦縞の壁に見えた(ユーザー報告の画像)。地球の近くの自由カメラは平均半径 +0.25 m の外側だけを保証していた(`EarthToMoon2Director.KeepOutsideEarth`、地表 LOD 導入時に置き換える予定のまま残っていた)。修正は、月と同じく描画と同じ地表(島と海面、`EarthToMoon2EarthSurface` の高さの正本)から目の高さ(1.7 m)以上に保つこと。診断用ショット U1(湾の 30 m 内陸で地面の 10 m 下に置く)で、修正前はカメラが地表の 1.37 m 下に残り、修正後は 1.70 m 上へ戻る。
+
 - **地表の点状のノイズ(解決済み、2026-09-26)**: 陸と海に暗い点が散り、水平線に近いほど多かった。点はカメラの背景色(#314D79、Unity の既定)がそのまま残った穴だった(大気とポストエフェクトを切ると、RGB がちょうど (49,77,121) の画素が W1 の海面の約 9%)。既定のレンダラー(`PC_High_Renderer`、共有資産)は Depth Priming が Forced で、DepthOnly/DepthNormals で深度を先に書き、不透明物の Forward パスは ZTest Equal に強制される。`EarthSurfaceLit` と `LunarSurfaceLit` は各パスで SV_Depth(`OmniRadialResolveFragmentDepth`)を別々にコンパイルして求めるので、積和の融合や演算順の違いで 1 ulp ずれた画素だけ ForwardLit が描かれなかった(遠いほど深度の差が出やすい)。修正は、深度を書く 3 パス(ForwardLit、DepthOnly、DepthNormals)のクリップ座標・深度用の同次位置・SV_Depth を、`precise` を付けた共通関数(`Shaders/Common/E2DepthInvariance.hlsl`)に通すこと。W1 の穴は 54,116 画素から 0 になった。
   - 切り分けで否定した仮説(再調査不要): 画面への出力経路(`camera.Render` の画像と画面のキャプチャ `<ショット>.screen.png` の両方に出る)、SSAO(`e2-ssao=0` で同じ。`EarthSurfaceLit` は SSAO を読まない)、SMAA などのポストエフェクト(`e2-post=0` で同じ)、太陽の影のアクネ(地球では太陽の影を切っている)、波の法線のエイリアス(波は遠方で外れている)、準備前の代替表示(局所海面・低分割の球)を BRG が描き続けていること(GameObject ごと隠しても同じ)。
   - 旧 Earth to Moon の `ProceduralSurface.shader` も同じ構造だが、変更しない方針なので直していない。島の塔など Radial Lit の構造物にも数画素の穴が残る(S1 で 10 画素)。
@@ -185,4 +190,4 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 - 旧 Earth to Moon の PlanetSurface の EditMode テスト(`Omni.PlanetSurface.Tests`)を複製のバッチ実行で回すと 151 件中 146 件が成功し、5 件が失敗した(2026-09-25)。1 件は複製に `ExternalData` を写していないため。残り 4 件(`SurfaceMorphGpuTests` のシェーダーのパス数、`SurfaceRuntimeMaterialTests`)は、他セッションの作業中の `LitForwardPass.hlsl` を HEAD に戻しても失敗し、EarthToMoon2 の変更(PlanetSurface は C# の opt-in だけで、シェーダーは変えていない)とは関係しないと判断した。通常の Editor での最後の成功は 2026-09-15。通常の Editor で確かめる。
 
 - 地上ステーションの建物内部の照明は APV のベイクで表す(開発中は不要。後で行う)。EarthToMoon2 専用の URP 資産(Light Probe System=APV)へ Scene 単位で切り替え、製品の PC_High(Light Probe Groups、公式デモの移行確認用)は変えない。施設は局所座標(原点付近)で焼き、実行時は worldOffset で配置する(6371 km の絶対座標で焼くと float 精度で崩れる)。
-- 海の頂点変位(波の形状)と水中の海底の見え方は再検討する。体積雲は実験的(既定で無効)で、見た目の未解決点と費用(全解像度の C1 で 1080p 換算約 4 ms)が残る。半解像度のパスは入れたので、費用を測り、必要なら時間方向の再投影を足し、影の混ぜ方を直してから有効にして受入を撮り直す。
+- 海の頂点変位(波の形状)と水中の海底の見え方は再検討する。体積雲は実験的(既定で無効)。半解像度で費用は約 0.75 ms(1080p)になり、影と遠方の濃さは直した。層の中から見たときのむらと色を直してから有効にして受入を撮り直す(大気の節)。
