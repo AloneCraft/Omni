@@ -131,11 +131,20 @@ float E2FoamNoise(float2 p)
 
 // 汀線の寄せ波と礁の砕波の泡(0〜1)。ground: 島の高さテクスチャの海抜、coral: サンゴのマスク。
 // outer: 外洋側の礁の縁で1(近くに深い外洋がある所)。うねりが砕けるのは礁の外縁だけで、礁の上の内側は穏やかです。
-float E2ShoreFoam(float3 island, float ground, float coral, float outer, float time)
+// footprint: 画素1つが覆う水平距離(m)。泡の粒(0.4〜1.4m)は画素が大きくなるにつれて平均へ寄せ、寄せ波と砕波の帯(数十m幅)より
+// 画素が大きい遠方(20〜80m)では泡を消します。遠方では高さテクスチャの粗いmipの平均水深が寄せ波の範囲に入り、
+// 粒のノイズが画素ごとにばらついて、水平線の近くの外洋に灰色の点(映り込みのない泡に雲の影が掛かったもの)が並びました。
+float E2ShoreFoam(float3 island, float ground, float coral, float outer, float footprint, float time)
 {
+    float fade = 1.0 - smoothstep(20.0, 80.0, footprint);
+    if (fade <= 0.0)
+    {
+        return 0.0;
+    }
     // 島座標は最大±40kmなので、ノイズの座標は周期で折り返してfloatの精度を保ちます。
     float2 p = frac(island.xy / 512.0) * 512.0;
     float grain = E2FoamNoise(p * 0.7) * 0.6 + E2FoamNoise(p * 2.3) * 0.4;
+    grain = lerp(grain, 0.5, smoothstep(0.5, 3.0, footprint));
     // 寄せ波: 汀線の少し沖(海抜-0.6〜0m)を、約9秒周期で前後する帯として描きます。
     float surge = 0.5 + 0.5 * sin(time * 0.7 + E2FoamNoise(p * 0.05) * 6.0);
     float line_ = smoothstep(-0.7, -0.05 - 0.45 * surge, ground) * (1.0 - smoothstep(-0.05, 0.05, ground));
@@ -143,7 +152,7 @@ float E2ShoreFoam(float3 island, float ground, float coral, float outer, float t
     // 礁の砕波: 浅い礁の上(海抜-1.2〜0m、サンゴ)で、うねりの到来に合わせて強まります。
     float set = 0.5 + 0.5 * sin(time * 0.45 + p.x * 0.02);
     float reef = outer * smoothstep(0.4, 0.8, coral) * smoothstep(-1.4, -0.4, ground) * smoothstep(0.45 - 0.25 * set, 0.8, grain);
-    return saturate(shore + reef);
+    return saturate(shore + reef) * fade;
 }
 
 // 礁の外縁の重み。周囲4方向・距離60mに深い外洋(-15mより深い)があれば1です。浅い礁の画素でだけ呼びます。

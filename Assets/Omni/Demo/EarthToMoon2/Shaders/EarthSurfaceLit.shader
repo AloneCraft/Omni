@@ -97,6 +97,7 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2DepthInvariance.hlsl"
             #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
 
@@ -165,19 +166,19 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 output.trueWS = TransformObjectToWorld(positionOS);
                 if (OmniRadialUsesLogicalTransform())
                 {
-                    output.positionCS = OmniRadialCameraRelativeToHClip(OmniRadialObjectToCameraRelative(positionOS));
+                    output.positionCS = E2InvariantLogicalClip(positionOS);
                     // 照明へはJacobian変形後ではなく、元のLogical/World基底を渡します。
                     output.normalWS = OmniRadialObjectToLogicalNormal(input.normalOS);
                     output.logicalViewDirectionWS = OmniGetLogicalViewDirection(positionOS);
                 }
                 else
                 {
-                    output.positionCS = TransformWorldToHClip(output.trueWS);
+                    output.positionCS = E2InvariantObjectClip(positionOS);
                     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                     output.logicalViewDirectionWS = GetWorldSpaceNormalizeViewDir(output.trueWS);
                 }
                 output.shadowWS = OmniRadialObjectToLogicalCameraRelative(positionOS);
-                output.positionOS = OmniRadialDepthPosition(positionOS);
+                output.positionOS = E2InvariantDepthPosition(positionOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 return output;
             }
@@ -221,7 +222,7 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                     {
                         outer = E2OuterReef(island.position);
                     }
-                    foam = saturate(ocean.foam + E2ShoreFoam(island.position, island.ground, island.mask.a, outer, _Time.y));
+                    foam = saturate(ocean.foam + E2ShoreFoam(island.position, island.ground, island.mask.a, outer, island.footprint, _Time.y));
                 }
                 foam *= water;
                 normalWS = normalize(lerp(normalWS, ocean.normalWS, water * (1.0 - foam)));
@@ -286,7 +287,7 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                     float shadow = E2CloudShadow(_E2AtmCamera.xyz + relative * 0.001);
                     outputColor.rgb = (outputColor.rgb - emission) * shadow + emission;
                 }
-                outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
+                outputDepth = E2InvariantFragmentDepth(input.positionOS, input.positionCS.z);
             }
             ENDHLSL
         }
@@ -393,6 +394,7 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2DepthInvariance.hlsl"
             #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
@@ -437,10 +439,15 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                     input.morphPosition, input.morphNormal.w, _Time.y);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
-                output.positionCS = OmniRadialUsesLogicalTransform()
-                    ? OmniRadialCameraRelativeToHClip(OmniRadialObjectToCameraRelative(input.positionOS.xyz))
-                    : TransformObjectToHClip(input.positionOS.xyz);
-                output.positionOS = OmniRadialDepthPosition(input.positionOS.xyz);
+                if (OmniRadialUsesLogicalTransform())
+                {
+                    output.positionCS = E2InvariantLogicalClip(input.positionOS.xyz);
+                }
+                else
+                {
+                    output.positionCS = E2InvariantObjectClip(input.positionOS.xyz);
+                }
+                output.positionOS = E2InvariantDepthPosition(input.positionOS.xyz);
                 return output;
             }
 
@@ -451,7 +458,7 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 outputColor = input.positionCS.z;
-                outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
+                outputDepth = E2InvariantFragmentDepth(input.positionOS, input.positionCS.z);
             }
             ENDHLSL
         }
@@ -471,6 +478,7 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2DepthInvariance.hlsl"
             #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
@@ -521,15 +529,15 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
                 if (OmniRadialUsesLogicalTransform())
                 {
                     RadialMapSample sample = OmniRadialObjectSample(input.positionOS.xyz);
-                    output.positionCS = OmniRadialCameraRelativeToHClip(OmniRadialObjectToCameraRelative(input.positionOS.xyz));
+                    output.positionCS = E2InvariantLogicalClip(input.positionOS.xyz);
                     output.normalWS = OmniRadialObjectToMappedNormal(input.positionOS.xyz, input.normalOS, sample);
                 }
                 else
                 {
-                    output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                    output.positionCS = E2InvariantObjectClip(input.positionOS.xyz);
                     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 }
-                output.positionOS = OmniRadialDepthPosition(input.positionOS.xyz);
+                output.positionOS = E2InvariantDepthPosition(input.positionOS.xyz);
                 return output;
             }
 
@@ -540,7 +548,7 @@ Shader "Omni/EarthToMoon2/EarthSurfaceLit"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 outputColor = half4(normalize(input.normalWS) * 0.5 + 0.5, 0);
-                outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
+                outputDepth = E2InvariantFragmentDepth(input.positionOS, input.positionCS.z);
             }
             ENDHLSL
         }
