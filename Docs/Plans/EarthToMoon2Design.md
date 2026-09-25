@@ -151,7 +151,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
   - WebGPU は同期の読み戻し(`ReadPixels`)に対応しないので、受入の撮影は `AsyncGPUReadback` で半精度の線形値を読む。
   - ブラウザには OS のフォントがないので、HUD は WebGL のときだけ同梱の日本語フォント(`UI/Fonts/EarthToMoon2HudJP.ttf`)を使う。手元の Noto Sans JP(可変フォント、SIL Open Font License 1.1、`UI/Fonts/OFL.txt`)から太さ 400 の静的フォントを作り、HUD に出うる文字(ASCII、かな、全角記号、実行時コード・設定・Timeline の文字)だけに絞る(`Tools/Build-EarthToMoon2HudFont.py`、fonttools が必要、約 330 KB)。字幕を変えたら作り直す(`EarthToMoon2HudTests` が字幕の全文字がフォントにあることを確かめる)。Windows などでは従来どおり OS のフォント(Yu Gothic)を使う。
 - Windows 版は、既定では全品質(Mobile Low/High、PC Low/High)の URP 資産の機能を合わせたシェーダーの組み合わせが入り、Radial Lit の ForwardLit が 9216 通りになって Omni の上限(8192)で止まった。ビルドの間だけ Standalone の品質を製品の PC High だけにする(512 通り)。
-- P12 の計測(2026-09-25、`Logs/EarthToMoon2/Player/d3d12-2026-09-25T10-24-07-645Z/`、D3D12、1920x1080 のウィンドウ、垂直同期なし、NVIDIA Lovelace): 通し再生 77258 フレーム、平均 4.68 ms、p95 11.43 ms、p99 13.41 ms(合格)、20 ms 超 4 フレーム、最大 1805.9 ms(300〜330 秒の区間)。この 1.8 秒の停止は exe の初回起動だけで起き、2 回目の起動では通し再生を 2 回続けても最大 25.4 ms と 16.8 ms(`d3d12-2026-09-25T10-33-23-132Z`)だった(推定: GPU ドライバーのシェーダーキャッシュ(D3D12 のパイプラインの初回生成)か、ディスクの初回読み込み。未切り分け)。区間の p95 は冒頭 0〜60 秒が 13.3〜13.6 ms、上昇中は 3〜8 ms、月面到着(330 秒〜)が 14.8 ms。静止 1000 フレームは S3 が p95 14.44 ms、S8 が p95 19.18 ms(GPU 律速)。固定ショット 5 枚は NaN/Inf 0 個、黒つぶれなし。値は現時点の検証例である。
+- P12 の計測(2026-09-25、`Logs/EarthToMoon2/Player/d3d12-2026-09-25T10-24-07-645Z/`、D3D12、1920x1080 のウィンドウ、垂直同期なし、NVIDIA Lovelace): 通し再生 77258 フレーム、平均 4.68 ms、p95 11.43 ms、p99 13.41 ms(合格)、20 ms 超 4 フレーム、最大 1805.9 ms(300〜330 秒の区間)。この 1.8 秒の停止は exe の初回起動だけで起き、2 回目の起動では通し再生を 2 回続けても最大 25.4 ms と 16.8 ms(`d3d12-2026-09-25T10-33-23-132Z`)だった(未切り分け)。Player を新しい場所へ複製して起動しても再現しなかった(最大 30 ms、`d3d12-2026-09-25T12-43-50-528Z`。共有 Editor を開いたままの計測で、p95 は 13.33 ms)。新しくビルドした exe の初回だけの事象で、再現する手段がない。区間の p95 は冒頭 0〜60 秒が 13.3〜13.6 ms、上昇中は 3〜8 ms、月面到着(330 秒〜)が 14.8 ms。静止 1000 フレームは S3 が p95 14.44 ms、S8 が p95 19.18 ms(GPU 律速)。固定ショット 5 枚は NaN/Inf 0 個、黒つぶれなし。値は現時点の検証例である。
 - ブラウザの証跡は `node Tools/Invoke-EarthToMoon2Browser.mjs`(自前で起動した Chrome で `?e2-acceptance=shots` を開き、`Logs/EarthToMoon2/WebGPU/<RunId>/` へ回収する。合格はアダプターがあり、Player 側の受入が完了し、コンソールのエラーが 0 件、全ショットで NaN/Inf が 0 個・黒い画素が 5 割未満・平均輝度が 0.02 より大きいこと)、DX12 の計測は `node Tools/Invoke-EarthToMoon2Player.mjs`(`Logs/EarthToMoon2/Player/<RunId>/`、通し再生の p95 ≤ 16.7 ms・p99 ≤ 20 ms と静止 1000 フレーム)で行う。値は現時点の検証例で、恒久的な閾値ではない。
 
 ## 既知の問題
@@ -166,7 +166,8 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 
 ## 未決定事項
 
-- Windows 版の初回起動だけ、月への接近(300〜330 秒)で 1.8 秒止まる。直すなら、準備中の幕の間に GraphicsStateCollection でパイプラインを温めるか、原因がディスクなら月の資産を先に読み込む。まず初回起動を再現できる状態(ドライバーのシェーダーキャッシュを消す)で切り分ける。
+- Windows 版の初回起動だけ、月への接近(300〜330 秒)で 1.8 秒止まった。exe を新しい場所へ複製しても再現しないので、原因を切り分けられていない。再現できたら、準備中の幕の間に GraphicsStateCollection でパイプラインを温めるか、月の資産を先に読み込む。
+- 旧 Earth to Moon の PlanetSurface の EditMode テスト(`Omni.PlanetSurface.Tests`)を複製のバッチ実行で回すと 151 件中 146 件が成功し、5 件が失敗した(2026-09-25)。1 件は複製に `ExternalData` を写していないため。残り 4 件(`SurfaceMorphGpuTests` のシェーダーのパス数、`SurfaceRuntimeMaterialTests`)は、他セッションの作業中の `LitForwardPass.hlsl` を HEAD に戻しても失敗し、EarthToMoon2 の変更(PlanetSurface は C# の opt-in だけで、シェーダーは変えていない)とは関係しないと判断した。通常の Editor での最後の成功は 2026-09-15。通常の Editor で確かめる。
 
 - 地上ステーションの建物内部の照明は APV のベイクで表す(開発中は不要。後で行う)。EarthToMoon2 専用の URP 資産(Light Probe System=APV)へ Scene 単位で切り替え、製品の PC_High(Light Probe Groups、公式デモの移行確認用)は変えない。施設は局所座標(原点付近)で焼き、実行時は worldOffset で配置する(6371 km の絶対座標で焼くと float 精度で崩れる)。
 - 海の頂点変位(波の形状)と水中の海底の見え方は再検討する。体積雲は実験的(既定で無効)で、見た目の未解決点と費用(C1 で 1080p 換算約 4 ms)が残る。有効にするなら半解像度と時間方向の再投影で費用を下げ、影の混ぜ方を直してから受入を撮り直す。
