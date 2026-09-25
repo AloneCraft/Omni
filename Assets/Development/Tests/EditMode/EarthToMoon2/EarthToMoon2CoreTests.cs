@@ -150,6 +150,29 @@ namespace Omni.EarthToMoon2.Tests{
                     Assert.That(below-dip,Is.InRange(0,27.5),"t="+t);
                 }
             }
+            {
+                //0〜360秒をベイクと同じ1/120秒刻みで評価し、カメラの位置・向きが孤立して跳ぶ刻み(テレポート)がない。
+                //跳び: 1刻みの移動が1mを超え、かつ前後の刻みの20倍を超える。向きは2度を超え、かつ前後の20倍を超える。
+                const double step=1.0/120;
+                int count=(int)Math.Round(EarthToMoon2RideModel.Duration/step);
+                var moves=new double[count];
+                var turns=new double[count];
+                var previous=EarthToMoon2RideModel.Evaluate(0).Camera;
+                for(int i=0;i<count;i++){
+                    var current=EarthToMoon2RideModel.Evaluate((i+1)*step).Camera;
+                    moves[i]=EarthToMoon2Math.Length(EarthToMoon2Math.Subtract(current.Position,previous.Position));
+                    turns[i]=Quaternion.Angle(previous.Rotation,current.Rotation);
+                    previous=current;
+                }
+                for(int i=0;i<count;i++){
+                    double moveNeighbors=0,turnNeighbors=0;
+                    if(i>0){moveNeighbors=Math.Max(moveNeighbors,moves[i-1]);turnNeighbors=Math.Max(turnNeighbors,turns[i-1]);}
+                    if(i<count-1){moveNeighbors=Math.Max(moveNeighbors,moves[i+1]);turnNeighbors=Math.Max(turnNeighbors,turns[i+1]);}
+                    double t=(i+1)*step;
+                    Assert.That(moves[i]>1&&moves[i]>moveNeighbors*20,Is.False,"位置の跳び t="+t+" move="+moves[i]+"m neighbors="+moveNeighbors+"m");
+                    Assert.That(turns[i]>2&&turns[i]>turnNeighbors*20,Is.False,"向きの跳び t="+t+" turn="+turns[i]+"deg neighbors="+turnNeighbors+"deg");
+                }
+            }
         }
 
         [Test]
