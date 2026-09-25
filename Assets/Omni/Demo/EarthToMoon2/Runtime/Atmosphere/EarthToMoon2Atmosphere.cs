@@ -29,10 +29,21 @@ namespace Omni.EarthToMoon2{
         private static readonly int MultiScatteringId=Shader.PropertyToID("_E2MultiScatteringLut");
         private static readonly int CloudMapId=Shader.PropertyToID("_E2CloudMap");
         private static readonly int CloudAnchorId=Shader.PropertyToID("_E2CloudAnchor");
+        private static readonly int CloudNoiseId=Shader.PropertyToID("_E2CloudNoise3D");
+        private static readonly int CloudVolumeId=Shader.PropertyToID("_E2CloudVolume");
         private static readonly int BodyRow0Id=Shader.PropertyToID("_E2EarthBodyRow0");
         private static readonly int BodyRow1Id=Shader.PropertyToID("_E2EarthBodyRow1");
         private static readonly int BodyRow2Id=Shader.PropertyToID("_E2EarthBodyRow2");
         [SerializeField]private Texture2D m_CloudMap;
+        /// <summary>体積雲(島の近くの立体的な積雲、DX12の拡張)の3Dノイズ。nullなら体積雲を描かず2.5Dの殻だけにします。</summary>
+        [SerializeField]private Texture3D m_CloudNoise;
+        /// <summary>
+        /// trueで体積雲を描きます。既定はfalse(実験的): 3Dノイズの繰り返しの模様、層の中から見たときのぼやけた影、被覆率の境の見え方、
+        /// GPU時間(Editorで0.8〜1.4ms)が未解決のためです。Play中はCloudVolumeで切り替えて評価できます。
+        /// </summary>
+        [SerializeField]private bool m_CloudVolume;
+        /// <summary>体積雲を描くかどうかです(評価用に実行中も切り替えられます)。</summary>
+        public bool CloudVolume{get{return this.m_CloudVolume;}set{this.m_CloudVolume=value;}}
         /// <summary>falseで雲の殻を描かず、地表に貼った雲画像へ戻します(比較用)。</summary>
         [SerializeField]private bool m_Clouds=true;
         [SerializeField]private Shader m_Shader;
@@ -76,6 +87,9 @@ namespace Omni.EarthToMoon2{
             this.m_Shader=shader;this.m_LutShader=lutShader;this.m_CloudMap=cloudMap;this.m_Clouds=true;this.m_Camera=camera;this.m_CameraPose=cameraPose;this.m_Sun=sun;
             this.m_SunIntensity=DefaultSunIntensity;this.m_MultiScatteringAlbedo=DefaultMultiScatteringAlbedo;
         }
+
+        /// <summary>Builderが体積雲の3Dノイズを設定します。</summary>
+        public void ConfigureCloudVolume(Texture3D noise,bool enabled){this.m_CloudNoise=noise;this.m_CloudVolume=enabled;}
 
         private void OnEnable(){
             if(this.m_Shader==null||this.m_LutShader==null){return;}
@@ -123,6 +137,9 @@ namespace Omni.EarthToMoon2{
             float clouds=0;
             if(this.m_Clouds&&this.m_CloudMap!=null){clouds=1;Shader.SetGlobalTexture(CloudMapId,this.m_CloudMap);}
             Shader.SetGlobalVector(CloudAnchorId,new Vector4(anchor.x,anchor.y,anchor.z,clouds));
+            float volume=0;
+            if(clouds>0&&this.m_CloudVolume&&this.m_CloudNoise!=null){volume=1;Shader.SetGlobalTexture(CloudNoiseId,this.m_CloudNoise);}
+            Shader.SetGlobalVector(CloudVolumeId,new Vector4(volume,0,0,0));
         }
 
         private void BeginCamera(ScriptableRenderContext context,Camera camera){

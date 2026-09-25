@@ -223,6 +223,13 @@ namespace Omni.EarthToMoon2.Editor{
                 }
                 return "uploaded "+name+" count="+count;
             }
+            if(text.StartsWith("cloud-volume:",StringComparison.Ordinal)){
+                // 評価用: 体積雲(実験的、既定で無効)を切り替えます。Sceneには保存しません。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("cloud-volumeはPlay中だけ実行できます。");}
+                var atmosphere=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2Atmosphere>();
+                atmosphere.CloudVolume=text.Substring(13)=="1";
+                return "cloudVolume="+atmosphere.CloudVolume;
+            }
             if(text=="brg-rebuild"){
                 // 診断専用: Scene BRGの常駐データを作り直します。
                 if(!EditorApplication.isPlaying){throw new InvalidOperationException("brg-rebuildはPlay中の診断専用です。");}
