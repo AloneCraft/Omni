@@ -33,6 +33,9 @@ Shader "Hidden/Omni/EarthToMoon2/AtmosphereComposite"
             float _AtmDebug;
             // カメラの深度アタッチメント(Radialの写像後深度)。EarthToMoon2Atmosphereがパスごとに渡します。
             TEXTURE2D_X_FLOAT(_AtmDepth);
+            // 体積雲(半解像度のPass 2が描く): 放射輝度に不透明度を掛けた値と不透明度、不透明度で重み付けした雲までの距離(km)。
+            TEXTURE2D(_E2VolumeColor);
+            TEXTURE2D(_E2VolumeDepth);
             static const int ViewSteps = 32;
 
             // 空気遠近のfroxel(P6)。カメラの視錐台を画面32x32、奥行き32段に分け、各点までの散乱光と透過率を1フレームに1回だけ積分します。
@@ -98,103 +101,6 @@ Shader "Hidden/Omni/EarthToMoon2/AtmosphereComposite"
                 color = color * (1.0 - cloud.a) + cloud.a * (light * _E2AtmSun.w + transmittance * cloud.rgb);
             }
 
-
-            // 島の近くの体積雲(DX12の拡張、E2VolumeDensity)。視線が積雲の層(1.9〜3.4km)を通る区間を24段でレイマーチします。
-            // 各点では太陽方向に2段(80mと350m)の光学的厚さからBeer-Powderと位相関数で明るさを決めます。
-            // 戻り値は雲の放射輝度(不透明度を掛けた後)と不透明度、depthKmは不透明度で重み付けした雲までの距離です。
-            float4 E2MarchVolume(float3 origin, float3 direction, float maxT, float2 pixel, float3 sunBase, out float depthKm)
-            {
-                depthKm = 0.0;
-            #if defined(SHADER_API_WEBGPU)
-                return 0.0;
-            #else
-                if (_E2CloudVolume.x < 0.5)
-                {
-                    return 0.0;
-                }
-                float rb = _E2AtmPlanet.x + E2_VOLUME_BOTTOM_KM;
-                float rt = _E2AtmPlanet.x + E2_VOLUME_TOP_KM;
-                float2 top = E2RaySphere(origin, direction, rt);
-                if (top.y <= 0.0)
-                {
-                    return 0.0;
-                }
-                float2 bottom = E2RaySphere(origin, direction, rb);
-                float r = length(origin);
-                float tStart = 0.0;
-                float tEnd = top.y;
-                if (r > rt)
-                {
-                    tStart = top.x;
-                }
-                else if (r < rb)
-                {
-                    tStart = bottom.y;
-                }
-                if (r >= rb && bottom.x > 0.0)
-                {
-                    tEnd = bottom.x;
-                }
-                tEnd = min(min(tEnd, maxT), tStart + 60.0);
-                if (tEnd <= tStart)
-                {
-                    return 0.0;
-                }
-                // 区間の両端と中点が体積雲の区域の外なら描きません(アンカーから離れた視線の早期棄却)。
-                float3 a = origin + direction * tStart;
-                float3 b = origin + direction * tEnd;
-                float3 m = origin + direction * (0.5 * (tStart + tEnd));
-                if (E2VolumeWeight(a) <= 0.0 && E2VolumeWeight(b) <= 0.0 && E2VolumeWeight(m) <= 0.0)
-                {
-                    return 0.0;
-                }
-                const int steps = 24;
-                float dt = (tEnd - tStart) / steps;
-                // 画素ごとに固定の揺らぎで段の縞を隠します(Interleaved Gradient Noise)。
-                float jitter = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
-                float3 sun = normalize(_E2AtmSun.xyz);
-                float mu = dot(direction, sun);
-                float phase = lerp(E2HenyeyGreenstein(mu, -0.2), E2HenyeyGreenstein(mu, 0.75), 0.7) * 4.0 * PI;
-                float transmittance = 1.0;
-                float3 light = 0.0;
-                float weightSum = 0.0;
-                float depthSum = 0.0;
-                [loop]
-                for (int i = 0; i < steps; i++)
-                {
-                    float t = tStart + (i + jitter) * dt;
-                    float3 p = origin + direction * t;
-                    float density = E2VolumeDensity(p, t < 15.0);
-                    if (density < 0.01)
-                    {
-                        continue;
-                    }
-                    float lightTau = E2VolumeDensity(p + sun * 0.08, false) * 0.12 + E2VolumeDensity(p + sun * 0.35, false) * 0.35;
-                    float beer = exp(-lightTau);
-                    float powder = 1.0 - exp(-2.0 * lightTau);
-                    float3 up = normalize(p);
-                    float heightFraction = saturate((length(p) - rb) / (rt - rb));
-                    float3 sunLight = sunBase * E2SunTransmittance(p, sun) * beer * lerp(1.0, powder * 2.0, 0.5) * phase;
-                    float3 ambient = sunBase * 0.22 * saturate(dot(sun, up) + 0.25) * (0.6 + 0.4 * heightFraction);
-                    float stepT = exp(-density * dt);
-                    float absorbed = transmittance * (1.0 - stepT);
-                    light += absorbed * (sunLight + ambient) * 0.9;
-                    depthSum += absorbed * t;
-                    weightSum += absorbed;
-                    transmittance *= stepT;
-                    if (transmittance < 0.01)
-                    {
-                        break;
-                    }
-                }
-                depthKm = tEnd;
-                if (weightSum > 0.0)
-                {
-                    depthKm = depthSum / weightSum;
-                }
-                return float4(light, 1.0 - transmittance);
-            #endif
-            }
 
             half4 Frag(Varyings input) : SV_Target
             {
@@ -291,8 +197,18 @@ Shader "Hidden/Omni/EarthToMoon2/AtmosphereComposite"
                         // 体積雲の区域では殻の積雲を消します(同じ雲を二重に描かないため)。
                         cumulus.a *= 1.0 - E2VolumeWeight(p);
                     }
-                    float volumeDepth;
-                    float4 volume = E2MarchVolume(origin, direction, sceneDistance, input.positionCS.xy, sunBase, volumeDepth);
+                    float volumeDepth = 0.0;
+                    float4 volume = 0.0;
+                    if (_E2CloudVolume.x > 0.5)
+                    {
+                        // 体積雲は半解像度のPass 2が2x2画素のうち最も遠い形状まで積分しているので、補間して読み、形状より奥の雲は重ねません。
+                        volume = SAMPLE_TEXTURE2D_LOD(_E2VolumeColor, sampler_LinearClamp, uv, 0);
+                        volumeDepth = SAMPLE_TEXTURE2D_LOD(_E2VolumeDepth, sampler_LinearClamp, uv, 0).r;
+                        if (volumeDepth > sceneDistance)
+                        {
+                            volume = 0.0;
+                        }
+                    }
                     // 体積雲は放射輝度に不透明度を掛けた値なので、殻と同じ重ね方に合わせて不透明度で割ります。
                     float4 volumeLayer = float4(volume.rgb / max(volume.a, 1e-4), volume.a);
                     if (tCirrus > 0 && tCirrus < sceneDistance)
@@ -374,6 +290,76 @@ Shader "Hidden/Omni/EarthToMoon2/AtmosphereComposite"
                 FroxelOutput o;
                 o.inscatter = float4(light, 1);
                 o.transmittance = float4(transmittance, 1);
+                return o;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "AtmosphereVolume"
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment FragVolume
+            #pragma target 4.5
+            // 体積雲のレイマーチはFXCがクラッシュしたため(観測: Lost connection with shader compiler process)、DXCで生成します。
+            #pragma use_dxc
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialScreenSpace.hlsl"
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2AtmosphereCommon.hlsl"
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2Clouds.hlsl"
+            #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2CloudVolume.hlsl"
+
+            TEXTURE2D_X_FLOAT(_AtmDepth);
+
+            struct VolumeOutput
+            {
+                float4 color : SV_Target0;
+                float4 depth : SV_Target1;
+            };
+
+            // 全解像度の1画素(uv)の形状までの物理距離(km)。空なら無限遠です。
+            float E2SceneDistanceKm(float2 uv)
+            {
+                float rawDepth = SAMPLE_TEXTURE2D_X(_AtmDepth, sampler_PointClamp, uv).r;
+                #if UNITY_REVERSED_Z
+                bool sky = rawDepth <= 1e-7;
+                #else
+                bool sky = rawDepth >= 1 - 1e-7;
+                #endif
+                if (sky)
+                {
+                    return 1e9;
+                }
+                float3 mapped = ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP) - _WorldSpaceCameraPos;
+                return length(OmniRadialScreenToPhysicalCameraRelative(mapped)) * 0.001;
+            }
+
+            // 半解像度の1画素は全解像度の2x2画素に当たります。4画素のうち最も遠い形状までを積分し、合成パスが画素ごとに雲と形状の前後を決めます。
+            VolumeOutput FragVolume(Varyings input)
+            {
+                float2 uv = input.texcoord;
+                float3 nearWS = ComputeWorldSpacePosition(uv, UNITY_NEAR_CLIP_VALUE, UNITY_MATRIX_I_VP);
+                float3 direction = normalize(nearWS - _WorldSpaceCameraPos);
+                float3 origin = _E2AtmCamera.xyz;
+                float2 texel = _ScreenSize.zw * 0.5;
+                float farthest = E2SceneDistanceKm(uv + float2(-texel.x, -texel.y));
+                farthest = max(farthest, E2SceneDistanceKm(uv + float2(texel.x, -texel.y)));
+                farthest = max(farthest, E2SceneDistanceKm(uv + float2(-texel.x, texel.y)));
+                farthest = max(farthest, E2SceneDistanceKm(uv + float2(texel.x, texel.y)));
+                float2 ground = E2RaySphere(origin, direction, _E2AtmPlanet.x);
+                if (ground.x > 0)
+                {
+                    farthest = min(farthest, ground.x);
+                }
+                float3 sun = normalize(_E2AtmSun.xyz);
+                // 主光源の色はカメラ位置の透過率を含むので、それで割って大気の外の太陽の色へ戻します(合成パスと同じ)。
+                float3 sunBase = _MainLightColor.rgb / max(E2SunTransmittance(origin, sun), 0.05);
+                float depthKm;
+                VolumeOutput o;
+                o.color = E2MarchVolume(origin, direction, farthest, input.positionCS.xy, sunBase, depthKm);
+                o.depth = float4(depthKm, 0, 0, 1);
                 return o;
             }
             ENDHLSL

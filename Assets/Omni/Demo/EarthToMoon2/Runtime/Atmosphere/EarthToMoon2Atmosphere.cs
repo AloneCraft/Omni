@@ -77,6 +77,8 @@ namespace Omni.EarthToMoon2{
         public static bool HasSkyAmbient{get;private set;}
         public static SphericalHarmonicsL2 SkyAmbient{get;private set;}
         public static int SkyAmbientUpdates{get;private set;}
+        /// <summary>このフレームで体積雲の半解像度のパス(AtmosphereCompositeのPass 2)を描くかです。</summary>
+        public static bool VolumePassEnabled{get;private set;}
         /// <summary>有限でない値を含んだため捨てた読み戻しの数です(捨てた間は前回の環境光を使い続けます)。</summary>
         public static int SkyAmbientRejected{get;private set;}
 
@@ -140,8 +142,10 @@ namespace Omni.EarthToMoon2{
             if(this.m_Clouds&&this.m_CloudMap!=null){clouds=1;Shader.SetGlobalTexture(CloudMapId,this.m_CloudMap);}
             Shader.SetGlobalVector(CloudAnchorId,new Vector4(anchor.x,anchor.y,anchor.z,clouds));
             float volume=0;
-            if(clouds>0&&this.m_CloudVolume&&this.m_CloudNoise!=null){volume=1;Shader.SetGlobalTexture(CloudNoiseId,this.m_CloudNoise);}
+            // 体積雲はDX12の拡張です。WebGPUでは半解像度のパスごと省きます(シェーダーも常に0を返します)。
+            if(clouds>0&&this.m_CloudVolume&&this.m_CloudNoise!=null&&SystemInfo.graphicsDeviceType!=GraphicsDeviceType.WebGPU){volume=1;Shader.SetGlobalTexture(CloudNoiseId,this.m_CloudNoise);}
             Shader.SetGlobalVector(CloudVolumeId,new Vector4(volume,0,0,0));
+            VolumePassEnabled=volume>0;
         }
 
         private void BeginCamera(ScriptableRenderContext context,Camera camera){
@@ -281,9 +285,12 @@ namespace Omni.EarthToMoon2{
             private static readonly int DepthTexture=Shader.PropertyToID("_AtmDepth");
             private static readonly int FroxelInscatter=Shader.PropertyToID("_E2FroxelInscatter");
             private static readonly int FroxelTransmittance=Shader.PropertyToID("_E2FroxelTransmittance");
+            private static readonly int VolumeColor=Shader.PropertyToID("_E2VolumeColor");
+            private static readonly int VolumeDepth=Shader.PropertyToID("_E2VolumeDepth");
             /// <summary>空気遠近のfroxel(32^3を8x4枚に並べたアトラス)の大きさです(AtmosphereComposite.shaderのE2_FROXEL_SIZEと同じ)。</summary>
             private const int FroxelSize=32;
-            private sealed class PassData{public TextureHandle Source;public TextureHandle Depth;public TextureHandle Inscatter;public TextureHandle Transmittance;public Material Material;}
+            private sealed class PassData{public TextureHandle Source;public TextureHandle Depth;public TextureHandle Inscatter;public TextureHandle Transmittance;public TextureHandle VolumeColor;public TextureHandle VolumeDepth;public bool Volume;public Material Material;}
+            private sealed class VolumeData{public TextureHandle Depth;public Material Material;}
             private sealed class FroxelData{public Material Material;}
             public AtmospherePass(Material material){
                 this.m_Material=material;
@@ -314,19 +321,41 @@ namespace Omni.EarthToMoon2{
                     builder.SetRenderAttachment(transmittance,1,AccessFlags.Write);
                     builder.SetRenderFunc((FroxelData d,RasterGraphContext ctx)=>ctx.cmd.DrawProcedural(Matrix4x4.identity,d.Material,1,MeshTopology.Triangles,3,1));
                 }
+                // 体積雲(Pass 2)。画面の半分の解像度で積分し、合成パスが補間して重ねます(画素ごとに積分すると1080p換算で約4msかかった)。
+                bool volume=VolumePassEnabled;
+                TextureHandle volumeColor=TextureHandle.nullHandle,volumeDepth=TextureHandle.nullHandle;
+                if(volume){
+                    var volumeDesc=new TextureDesc(Mathf.Max(1,(desc.width+1)/2),Mathf.Max(1,(desc.height+1)/2)){colorFormat=GraphicsFormat.R16G16B16A16_SFloat,clearBuffer=false,filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp,name="EarthToMoon2 Cloud Volume"};
+                    volumeColor=renderGraph.CreateTexture(volumeDesc);
+                    volumeDesc.colorFormat=GraphicsFormat.R16_SFloat;volumeDesc.name="EarthToMoon2 Cloud Volume Depth";
+                    volumeDepth=renderGraph.CreateTexture(volumeDesc);
+                    using(var builder=renderGraph.AddRasterRenderPass<VolumeData>("EarthToMoon2 Atmosphere Volume",out var cloud)){
+                        cloud.Depth=resources.activeDepthTexture;cloud.Material=this.m_Material;
+                        builder.UseTexture(cloud.Depth,AccessFlags.Read);
+                        builder.SetRenderAttachment(volumeColor,0,AccessFlags.Write);
+                        builder.SetRenderAttachment(volumeDepth,1,AccessFlags.Write);
+                        builder.SetRenderFunc((VolumeData d,RasterGraphContext ctx)=>{
+                            d.Material.SetTexture(DepthTexture,d.Depth);
+                            ctx.cmd.DrawProcedural(Matrix4x4.identity,d.Material,2,MeshTopology.Triangles,3,1);
+                        });
+                    }
+                }
                 using(var builder=renderGraph.AddRasterRenderPass<PassData>("EarthToMoon2 Atmosphere",out var data)){
                     // _CameraDepthTextureの複製はこの時点で束縛されない場合があるため(観測: 全画素が最近接)、カメラの深度アタッチメントを直接読みます。
                     data.Source=copy;data.Depth=resources.activeDepthTexture;data.Material=this.m_Material;
                     data.Inscatter=inscatter;data.Transmittance=transmittance;
+                    data.Volume=volume;data.VolumeColor=volumeColor;data.VolumeDepth=volumeDepth;
                     builder.UseTexture(copy,AccessFlags.Read);
                     builder.UseTexture(data.Depth,AccessFlags.Read);
                     builder.UseTexture(inscatter,AccessFlags.Read);
                     builder.UseTexture(transmittance,AccessFlags.Read);
+                    if(volume){builder.UseTexture(volumeColor,AccessFlags.Read);builder.UseTexture(volumeDepth,AccessFlags.Read);}
                     builder.SetRenderAttachment(color,0,AccessFlags.Write);
                     builder.SetRenderFunc((PassData d,RasterGraphContext ctx)=>{
                         d.Material.SetTexture(DepthTexture,d.Depth);
                         d.Material.SetTexture(FroxelInscatter,d.Inscatter);
                         d.Material.SetTexture(FroxelTransmittance,d.Transmittance);
+                        if(d.Volume){d.Material.SetTexture(VolumeColor,d.VolumeColor);d.Material.SetTexture(VolumeDepth,d.VolumeDepth);}
                         Blitter.BlitTexture(ctx.cmd,d.Source,new Vector4(1,1,0,0),d.Material,0);
                     });
                 }

@@ -60,7 +60,7 @@ namespace Omni.EarthToMoon2.Editor{
             public double FrameGpu,FrameCpu;
         }
         private static PendingGpuSample s_GpuSample;
-        private static readonly string[] GpuMarkers={"EarthToMoon2 Atmosphere","EarthToMoon2 Atmosphere Froxel","EarthToMoon2 Atmosphere Copy","EarthToMoon2 Atmosphere LUT"};
+        private static readonly string[] GpuMarkers={"EarthToMoon2 Atmosphere","EarthToMoon2 Atmosphere Volume","EarthToMoon2 Atmosphere Froxel","EarthToMoon2 Atmosphere Copy","EarthToMoon2 Atmosphere LUT"};
 
         private static string BeginGpuSample(string text){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("gpu-sampleはPlay中だけ実行できます。");}
