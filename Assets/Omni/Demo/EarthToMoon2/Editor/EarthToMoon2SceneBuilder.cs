@@ -458,8 +458,41 @@ namespace Omni.EarthToMoon2.Editor{
         internal static T SaveAsset<T>(T asset,string path) where T:UnityEngine.Object{
             if(!path.StartsWith(Folder+"/",StringComparison.Ordinal)){throw new ArgumentException("EarthToMoon2フォルダ外へは書き込みません: "+path);}
             T existing=AssetDatabase.LoadAssetAtPath<T>(path);
-            if(existing!=null){EditorUtility.CopySerialized(asset,existing);UnityEngine.Object.DestroyImmediate(asset);EditorUtility.SetDirty(existing);return existing;}
+            if(existing!=null){
+                if(asset is Mesh source&&existing is Mesh target){CopyMesh(source,target);}
+                else{EditorUtility.CopySerialized(asset,existing);}
+                UnityEngine.Object.DestroyImmediate(asset);EditorUtility.SetDirty(existing);return existing;
+            }
             AssetDatabase.CreateAsset(asset,path);return asset;
+        }
+
+        /// <summary>
+        /// 生成したメッシュを既存のメッシュ資産へ写します。EditorUtility.CopySerializedはCPU側のデータとファイルだけを更新し、
+        /// 読み込み済みのMeshのGPUの頂点・索引バッファを送り直しません(新しい索引と古い頂点で描かれ、塔のフィンが搭乗路をふさいだ)。
+        /// MeshのAPIで写してGPUへ送り直させます。生成物が使わない属性(骨・ブレンドシェイプ)は扱わず、あれば失敗させます。
+        /// </summary>
+        internal static void CopyMesh(Mesh source,Mesh target){
+            if(source.blendShapeCount>0||source.HasVertexAttribute(VertexAttribute.BlendWeight)){throw new NotSupportedException("骨やブレンドシェイプを持つメッシュは写せません: "+source.name);}
+            target.Clear();
+            target.name=source.name;
+            target.indexFormat=source.indexFormat;
+            target.SetVertices(source.vertices);
+            if(source.HasVertexAttribute(VertexAttribute.Normal)){target.SetNormals(source.normals);}
+            if(source.HasVertexAttribute(VertexAttribute.Tangent)){target.SetTangents(source.tangents);}
+            if(source.HasVertexAttribute(VertexAttribute.Color)){target.SetColors(source.colors);}
+            for(int channel=0;channel<8;channel++){
+                var attribute=(VertexAttribute)((int)VertexAttribute.TexCoord0+channel);
+                if(!source.HasVertexAttribute(attribute)){continue;}
+                int dimension=source.GetVertexAttributeDimension(attribute);
+                if(dimension==2){var uv=new List<Vector2>();source.GetUVs(channel,uv);target.SetUVs(channel,uv);}
+                else if(dimension==3){var uv=new List<V>();source.GetUVs(channel,uv);target.SetUVs(channel,uv);}
+                else{var uv=new List<Vector4>();source.GetUVs(channel,uv);target.SetUVs(channel,uv);}
+            }
+            target.subMeshCount=source.subMeshCount;
+            // サブメッシュの境界は頂点から計算し直し(生成元もRecalculateBoundsで同じ値)、全体の境界は生成元の値を保ちます。
+            for(int i=0;i<source.subMeshCount;i++){target.SetIndices(source.GetIndices(i),source.GetTopology(i),i,true,(int)source.GetBaseVertex(i));}
+            target.bounds=source.bounds;
+            target.UploadMeshData(false);
         }
     }
 }

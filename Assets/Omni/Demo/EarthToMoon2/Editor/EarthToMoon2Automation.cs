@@ -67,6 +67,7 @@ namespace Omni.EarthToMoon2.Editor{
         /// <summary>1件の要求を実行し、応答本文を返します。</summary>
         internal static string Execute(string text){
             if(text=="build"){return EarthToMoon2SceneBuilder.Build();}
+            if(text.StartsWith("stage",StringComparison.Ordinal)){return Stage(text);}
             if(text=="validate"){return EarthToMoon2Validation.Run();}
             if(text=="status"){return Status();}
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
@@ -111,6 +112,52 @@ namespace Omni.EarthToMoon2.Editor{
                 var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2EarthSurface>();
                 earth.OverrideUpdateBudget(double.Parse(text.Substring(11),CultureInfo.InvariantCulture));
                 return "budgetMs="+earth.UpdateBudgetMilliseconds.ToString("R",CultureInfo.InvariantCulture);
+            }
+            if(text.StartsWith("hide:",StringComparison.Ordinal)){
+                // 診断専用: 名前が一致する物体(読み込み中の全Scene)のRendererを隠す(1)・戻す(0)。どの物体が描いているかを「隠して消えるか」で切り分けます。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("hideはPlay中の診断専用です。");}
+                int split=text.LastIndexOf(':');
+                string name=text.Substring(5,split-5);bool hide=text.Substring(split+1)=="1";
+                var found=new System.Text.StringBuilder();int count=0;
+                foreach(Renderer renderer in Resources.FindObjectsOfTypeAll<Renderer>()){
+                    if(!renderer.gameObject.scene.IsValid()||renderer.name!=name){continue;}
+                    renderer.enabled=!hide;count++;
+                    var filter=renderer.GetComponent<MeshFilter>();
+                    string mesh="none";
+                    if(filter!=null&&filter.sharedMesh!=null){mesh=filter.sharedMesh.name+" indices="+filter.sharedMesh.GetIndexCount(0).ToString(CultureInfo.InvariantCulture)+" path="+AssetDatabase.GetAssetPath(filter.sharedMesh);}
+                    found.Append("\n");
+                    if(renderer.transform.parent!=null){found.Append(renderer.transform.parent.name).Append('/');}
+                    found.Append(renderer.name).Append(" mesh=").Append(mesh);
+                }
+                return "hidden="+hide+" count="+count+found;
+            }
+            if(text.StartsWith("enable:",StringComparison.Ordinal)){
+                // 診断専用: 型名が一致するBehaviour(読み込み中の全Scene)を有効(1)・無効(0)にします。全画面の合成などを層ごとに外して切り分けます。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("enableはPlay中の診断専用です。");}
+                int split=text.LastIndexOf(':');
+                string type=text.Substring(7,split-7);bool enable=text.Substring(split+1)=="1";int count=0;
+                foreach(Behaviour behaviour in Resources.FindObjectsOfTypeAll<Behaviour>()){
+                    if(!behaviour.gameObject.scene.IsValid()||behaviour.GetType().Name!=type){continue;}
+                    behaviour.enabled=enable;count++;
+                }
+                return "type="+type+" enabled="+enable+" count="+count;
+            }
+            if(text.StartsWith("mesh-upload:",StringComparison.Ordinal)){
+                // 診断専用: 名前が一致するRendererのメッシュを、CPU側のデータからGPUへ送り直します(GPUの頂点・索引バッファがCPUと食い違うかの切り分け用)。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("mesh-uploadはPlay中の診断専用です。");}
+                string name=text.Substring(12);int count=0;
+                foreach(MeshFilter filter in Resources.FindObjectsOfTypeAll<MeshFilter>()){
+                    if(!filter.gameObject.scene.IsValid()||filter.name!=name||filter.sharedMesh==null){continue;}
+                    Mesh mesh=filter.sharedMesh;
+                    var vertices=new System.Collections.Generic.List<Vector3>();mesh.GetVertices(vertices);
+                    var normals=new System.Collections.Generic.List<Vector3>();mesh.GetNormals(normals);
+                    int[][] triangles=new int[mesh.subMeshCount][];
+                    for(int i=0;i<mesh.subMeshCount;i++){triangles[i]=mesh.GetTriangles(i);}
+                    mesh.SetVertices(vertices);mesh.SetNormals(normals);
+                    for(int i=0;i<mesh.subMeshCount;i++){mesh.SetTriangles(triangles[i],i,false);}
+                    mesh.UploadMeshData(false);count++;
+                }
+                return "uploaded "+name+" count="+count;
             }
             if(text=="brg-rebuild"){
                 // 診断専用: Scene BRGの常駐データを作り直します。
@@ -190,6 +237,8 @@ namespace Omni.EarthToMoon2.Editor{
         /// </summary>
         private static string Walk(string text){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("walk系はPlay中だけ実行できます。");}
+            string[] rayParts=text.Split(':');
+            if(rayParts[0]=="walk-ray"&&rayParts.Length==8){return WalkRay(rayParts);}
             EarthToMoon2Director director=FindDirector();
             var walker=director.GetComponent<EarthToMoon2Walker>();
             if(walker==null){throw new InvalidOperationException("EarthToMoon2Walkerがありません。buildを実行してください。");}
@@ -316,6 +365,41 @@ namespace Omni.EarthToMoon2.Editor{
             if(v<0||u+v>1){return false;}
             distance=Vector3.Dot(e2,q)*inverse;
             return distance>0;
+        }
+
+        /// <summary>
+        /// 段階Scene(EarthToMoon2StageBuilder)の操作です。stage-build:<id>は生成、stage-play:<id>は単独で開いてPlay、
+        /// stage-pose:<x>:<y>:<z>:<yaw度>はMain CameraをEarthGroundFrameの局所座標へ置き(yaw 0で局所+z、180で-zを向く)、stage-grab:<名前>は撮影します。
+        /// </summary>
+        private static string Stage(string text){
+            string[] parts=text.Split(':');
+            if(parts[0]=="stage-build"&&parts.Length==2){return EarthToMoon2StageBuilder.Build(parts[1]);}
+            if(parts[0]=="stage-play"&&parts.Length==2){
+                if(EditorApplication.isPlaying){throw new InvalidOperationException("既にPlay中です。");}
+                EditorSceneManager.OpenScene(EarthToMoon2StageBuilder.PathOf(parts[1]),OpenSceneMode.Single);
+                EditorApplication.isPlaying=true;
+                return "entering play "+EarthToMoon2StageBuilder.PathOf(parts[1]);
+            }
+            if(parts[0]=="stage-pose"&&parts.Length==5){
+                GameObject frameObject=GameObject.Find("EarthGroundFrame"),cameraObject=GameObject.Find("Main Camera");
+                if(frameObject==null||cameraObject==null){throw new InvalidOperationException("EarthGroundFrameかMain Cameraがありません。");}
+                var frame=frameObject.GetComponent<L.Transform>();var pose=cameraObject.GetComponent<L.Transform>();
+                float Read(int i){return float.Parse(parts[i],CultureInfo.InvariantCulture);}
+                if(!L.Quaternion.TryRotate(frame.LocalRotation,EarthToMoon2Math.Local(Read(1),Read(2),Read(3)),out L.Vector3 offset)){throw new ArithmeticException("施設の局所座標を回転できません。");}
+                pose.LocalPosition=EarthToMoon2Math.Add(frame.LocalPosition,offset);
+                pose.LocalRotation=EarthToMoon2Math.Rotation(EarthToMoon2Math.UnityRotation(frame.LocalRotation)*Quaternion.Euler(0,Read(4),0));
+                pose.SyncUnityTransform();
+                return "posed camera at local ("+parts[1]+","+parts[2]+","+parts[3]+") yaw="+parts[4];
+            }
+            if(parts[0]=="stage-grab"&&parts.Length==2){
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("stage-grabはPlay中だけ実行できます。");}
+                Camera camera=Camera.main;
+                if(camera==null){throw new InvalidOperationException("Main Cameraがありません。");}
+                string path=RenderToPng(camera,parts[1],out RenderTexture target,out Texture2D image);
+                UnityEngine.Object.DestroyImmediate(image);target.Release();UnityEngine.Object.DestroyImmediate(target);
+                return "capture="+path;
+            }
+            throw new ArgumentException("Unknown stage command: "+text);
         }
 
         private static EarthToMoon2Director FindDirector(){
