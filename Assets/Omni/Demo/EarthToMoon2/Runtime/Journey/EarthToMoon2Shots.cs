@@ -14,12 +14,30 @@ namespace Omni.EarthToMoon2{
     /// </summary>
     public static class EarthToMoon2Shots{
         public static readonly string[] Ids={"S1","S3","W1","C1","S8"};
+        /// <summary>
+        /// 診断用の月への降下ショット(Idsには含めません。受入のe2-shots=M1,M2のように指定して撮ります)。
+        /// 本編の降下(265〜343秒)の時刻の、Directorと同じ視点です。高度はおよそ440km、110km、27km、6km、1.6kmです。
+        /// 月の表面LODの詳細度が変わる前後で、同じクレーターが同じ位置に見えるかを確かめます。
+        /// </summary>
+        public static readonly string[] MoonDescentIds={"M1","M2","M3","M4","M5"};
+        private static readonly double[] MoonDescentTimes={296,300,304,308,312};
         /// <summary>月面のショットか(撮影の待ち合わせに月面LODを使います)。</summary>
-        public static bool OnMoon(string id)=>id=="S8";
+        public static bool OnMoon(string id){
+            if(id=="S8"){return true;}
+            return Array.IndexOf(MoonDescentIds,id)>=0;
+        }
 
         /// <summary>ショットの姿勢と、そのとき使う本編時刻(太陽の向き)を返します。</summary>
         public static void Resolve(string id,out L.Vector3 position,out Q rotation,out double time){
             time=0;
+            int descent=Array.IndexOf(MoonDescentIds,id);
+            if(descent>=0){
+                time=MoonDescentTimes[descent];
+                EarthToMoon2RideModel.Frame frame=EarthToMoon2RideModel.Evaluate(time);
+                position=frame.Camera.Position;
+                rotation=frame.Camera.Rotation;
+                return;
+            }
             if(id=="S1"){
                 // 南西の上空2.3kmから、島の重心(火山と礁湖と砂浜)を見下ろします。
                 Look(-3800,-4300,2300,1300,200,100,out position,out rotation);

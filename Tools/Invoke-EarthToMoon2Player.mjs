@@ -1,5 +1,5 @@
 // EarthToMoon2のWindows Player(D3D12)で受入(計画書P12)を実行し、結果を判定する。
-// 使い方: node Tools/Invoke-EarthToMoon2Player.mjs [--exe <EarthToMoon2.exe>] [--modes through,static,shots]
+// 使い方: node Tools/Invoke-EarthToMoon2Player.mjs [--exe <EarthToMoon2.exe>] [--modes through,static,shots] [--extra "<追加の起動引数>"]
 // 出力: Logs/EarthToMoon2/Player/<RunId>/(report.json、complete.json、<ショット>.png、player.log、summary.json)
 // 判定: 通し再生(through)のp95 ≤ 16.7 ms、p99 ≤ 20 ms、静止(static)のS3とS8がそれぞれ1000フレーム、
 // 全ショットでNaN/Infが0個・黒い画素が5割未満、Player側のエラーが0件。値は現時点の検証例で、恒久的な閾値ではない。
@@ -27,10 +27,12 @@ const log = message => {
 
 log(`[EarthToMoon2Player] 開始: ${exe} モード=${modes} 出力=${output}`);
 const started = Date.now();
+// 診断用の追加の起動引数(例: --extra "-e2-cloudvolume 1 -e2-static C1,S1")。空白で区切って渡す。
+const extra = (optionValue('--extra') ?? '').split(' ').filter(value => value.length > 0);
 const child = spawn(exe, [
     '-e2-acceptance', modes, '-e2-output', output,
     '-screen-width', '1920', '-screen-height', '1080', '-screen-fullscreen', '0',
-    '-logFile', path.join(output, 'player.log'),
+    '-logFile', path.join(output, 'player.log'), ...extra,
 ], {stdio: 'ignore'});
 const exitCode = await new Promise(resolve => {
     child.on('exit', code => resolve(code));

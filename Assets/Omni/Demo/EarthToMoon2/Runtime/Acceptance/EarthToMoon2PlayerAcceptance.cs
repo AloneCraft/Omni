@@ -16,6 +16,7 @@ namespace Omni.EarthToMoon2{
     /// shots: 固定ショット(EarthToMoon2Shots.Ids)を表面LODの収束後に撮り、PNGと画素の統計(平均輝度、黒い画素の割合、NaN/Infの数)を残します。
     /// through: 最初から再生し、準備(Directorの待機)が終わってから本編の終わりまでのフレーム時間(p50/p95/p99/最大)を記録します。
     /// static: S3とS8で表面LODを収束させてから通常の更新予算へ戻し、静止した1000フレームのフレーム時間を記録します。
+    /// descent: 診断用。月への降下を通常の速さで再生し、決めた本編時刻ごとに画面と月面LODの状態を残します(合否の判定はしません)。
     /// 結果(report.json、PNG)はWindowsでは出力フォルダーへ、WebGLではブラウザのglobalThis.earthToMoon2Artifactsへ書き、最後にcomplete.jsonを書きます。
     /// フレーム時間を実際の負荷として測るため、実行中は垂直同期とフレーム数の制限を外します。
     /// </summary>
@@ -54,6 +55,8 @@ namespace Omni.EarthToMoon2{
             public double meanLuminance;
             public double blackFraction;
             public string file="";
+            /// <summary>降下の記録(Report.descent)だけ: 撮ったときの月面からの高度(メートル)。</summary>
+            public double altitudeMeters;
         }
 
         [Serializable]
@@ -72,6 +75,8 @@ namespace Omni.EarthToMoon2{
             public double firstFrameSeconds;
             public double totalAllocatedMegabytes,totalReservedMegabytes;
             public List<ShotSummary> shots=new List<ShotSummary>();
+            /// <summary>降下の記録(descent)。診断用で、固定ショットの合否には含めません。</summary>
+            public List<ShotSummary> descent=new List<ShotSummary>();
             public List<FrameSummary> frames=new List<FrameSummary>();
             public List<string> errors=new List<string>();
             /// <summary>地表のシェーダー(EarthSurfaceLit)が読むテクスチャと大気のLUTの実際の形式(WebGPUで補間できない形式を見分けるため)。</summary>
@@ -117,6 +122,7 @@ namespace Omni.EarthToMoon2{
                     if(mode=="through"){yield return this.Through(director);}
                     else if(mode=="static"){yield return this.Static(director);}
                     else if(mode=="shots"){yield return this.Shots(director);}
+                    else if(mode=="descent"){yield return this.Descent(director);}
                     else{this.Fail("未知のモードです: "+mode);}
                 }
             }
@@ -138,7 +144,8 @@ namespace Omni.EarthToMoon2{
 
         /// <summary>
         /// 診断用: 起動引数かURLのクエリで描画経路を切り替えます(e2-brg=0でScene BRGの代わりに通常のRenderer、e2-warp=0でRadialの写像なし、
-        /// e2-post=0でポストエフェクトなし、e2-ssao=0でSSAOなし、e2-atmosphere=0で大気の合成なし)。WebGPUで絵が崩れる層を、ビルドし直さずに切り分けるためです。
+        /// e2-post=0でポストエフェクトなし、e2-ssao=0でSSAOなし、e2-atmosphere=0で大気の合成なし、e2-cloudvolume=0/1で体積雲の切り替え、
+        /// e2-atmdebug=Nで大気の合成の診断表示)。WebGPUで絵が崩れる層を、ビルドし直さずに切り分けるためです。
         /// </summary>
         private void ApplyDiagnosticVariants(){
             var applied=new List<string>();
@@ -160,10 +167,22 @@ namespace Omni.EarthToMoon2{
                 }
                 applied.Add("ssao=0("+stopped+")");
             }
+            string cloudVolume=ReadOption("e2-cloudvolume");
+            if(cloudVolume=="0"||cloudVolume=="1"){
+                var atmosphere=FindAnyObjectByType<EarthToMoon2Atmosphere>();
+                if(atmosphere!=null){atmosphere.CloudVolume=cloudVolume=="1";}
+                applied.Add("cloudvolume="+cloudVolume);
+            }
             if(ReadOption("e2-atmosphere")=="0"){
                 var atmosphere=FindAnyObjectByType<EarthToMoon2Atmosphere>();
                 if(atmosphere!=null){atmosphere.enabled=false;}
                 applied.Add("atmosphere=0");
+            }
+            // 大気の合成の診断表示(Editorのatm-debugと同じ_AtmDebug。2=距離、3=空の判定、9=フロクセルなしなど)。
+            string atmDebug=ReadOption("e2-atmdebug");
+            if(!string.IsNullOrEmpty(atmDebug)){
+                Shader.SetGlobalFloat("_AtmDebug",float.Parse(atmDebug,System.Globalization.CultureInfo.InvariantCulture));
+                applied.Add("atmdebug="+atmDebug);
             }
             this.m_Report.variants=string.Join(",",applied);
             if(applied.Count>0){Debug.Log(LogPrefix+"診断用に描画経路を切り替えました: "+this.m_Report.variants);}
@@ -204,7 +223,11 @@ namespace Omni.EarthToMoon2{
 
         /// <summary>S3とS8で、収束後に通常の更新予算へ戻してから静止した1000フレームを記録します。</summary>
         private IEnumerator Static(EarthToMoon2Director director){
-            foreach(string id in StaticShots){
+            // 既定はS3とS8です。e2-static=C1,S1のように指定すると、そのショットで測ります(体積雲の費用の比較などに使います)。
+            string[] ids=StaticShots;
+            string custom=ReadOption("e2-static");
+            if(!string.IsNullOrEmpty(custom)){ids=custom.Split(',');}
+            foreach(string id in ids){
                 var shot=new ShotSummary{id=id};
                 yield return this.Converge(director,id,shot);
                 // 通常の予算で2秒おいてから測ります(撮影用の予算と補間なしの細分化は収束の待機だけに使います)。
@@ -224,14 +247,66 @@ namespace Omni.EarthToMoon2{
             }
         }
 
+        /// <summary>月への降下で画面を撮る本編時刻(秒)です。降下は265〜343秒で、296〜312秒に高度が約440kmから1.6kmまで下がります。</summary>
+        private static readonly double[] DescentTimes={270,285,294,297,300,302,304,306,308,310,312,315,320,328,336};
+
+        /// <summary>
+        /// 診断用(e2-acceptance=descent): 月への降下を本編230秒から通常の速さで再生し、決めた本編時刻ごとに画面を撮ります。
+        /// 固定ショット(表面LODの収束を待って撮る)と違い、再生中に利用者が見る細分化の途中の絵を残します。
+        /// 撮影で再生が止まらないように、画面は読み取ってテクスチャで持ち、PNGへの変換は降下の後にまとめて行います。
+        /// </summary>
+        private IEnumerator Descent(EarthToMoon2Director director){
+            var moon=FindAnyObjectByType<EarthToMoon2MoonSurface>();
+            director.Seek(230);
+            director.TogglePause();
+            var frames=new List<(string id,Texture2D image)>();
+            try{
+                double deadline=Time.realtimeSinceStartupAsDouble+300;
+                foreach(double time in DescentTimes){
+                    while(director.TimeSeconds<time){
+                        if(Time.realtimeSinceStartupAsDouble>deadline||director.Free||!director.Playing){this.Fail("降下の再生が"+time.ToString("F0")+"秒に届きません(本編時刻"+director.TimeSeconds.ToString("F1")+"秒)。");yield break;}
+                        yield return null;
+                    }
+                    yield return new WaitForEndOfFrame();
+                    string id="D"+time.ToString("F0");
+                    var shot=new ShotSummary{id=id,file=id+".screen.png"};
+                    if(moon!=null&&moon.Lod!=null){
+                        var lod=moon.Lod.Diagnostics;
+                        shot.level=lod.DeepestLevel+"/"+lod.DesiredLevel+" 葉="+lod.LeafCount+" 段階="+moon.Lod.LastTerrainWorkStage;
+                    }
+                    shot.altitudeMeters=director.Altitude;
+                    frames.Add((id,ScreenCapture.CaptureScreenshotAsTexture()));
+                    this.m_Report.descent.Add(shot);
+                    Debug.Log(LogPrefix+"降下"+id+": 本編時刻="+director.TimeSeconds.ToString("F2")+"秒 高度="+(director.Altitude/1000).ToString("F2")+"km 月面LOD="+shot.level);
+                }
+            }finally{
+                foreach(var frame in frames){
+                    try{this.Publish(frame.id+".screen.png",frame.image.EncodeToPNG());}
+                    finally{Destroy(frame.image);}
+                }
+            }
+        }
+
         /// <summary>固定ショットを順に撮ります。</summary>
         private IEnumerator Shots(EarthToMoon2Director director){
             this.DescribeTextureFormats();
-            foreach(string id in EarthToMoon2Shots.Ids){
+            // 既定は受入の固定ショットです。e2-shots=M1,M2のように指定すると、そのショットだけを撮ります(月への降下の確認などに使います)。
+            string[] ids=EarthToMoon2Shots.Ids;
+            string custom=ReadOption("e2-shots");
+            if(!string.IsNullOrEmpty(custom)){ids=custom.Split(',');}
+            foreach(string id in ids){
                 var shot=new ShotSummary{id=id};
                 yield return this.Converge(director,id,shot);
                 yield return null;
                 yield return this.Capture(director.RenderCamera,shot);
+                // 画面そのもの(実際に表示されたフレーム、HUDとポストエフェクトの後)も残します。camera.Renderでテクスチャへ描いた画像には
+                // 出ないが画面には出る不具合(画素の点状のノイズなど)を見分けるためです。WebGLでは使えないので省きます。
+                if(Application.platform!=RuntimePlatform.WebGLPlayer){
+                    yield return new WaitForEndOfFrame();
+                    Texture2D screen=ScreenCapture.CaptureScreenshotAsTexture();
+                    try{this.Publish(shot.id+".screen.png",screen.EncodeToPNG());}
+                    finally{Destroy(screen);}
+                }
                 this.m_Report.shots.Add(shot);
                 Debug.Log(LogPrefix+"ショット"+id+": 収束="+shot.surfaceReady+" "+shot.level+" 待ち"+shot.waitedSeconds.ToString("F1")+"秒 平均輝度="+shot.meanLuminance.ToString("F4")+" 黒画素="+(shot.blackFraction*100).ToString("F2")+"% NaN/Inf="+shot.nanCount+"(検査="+shot.nanChecked+")");
             }
