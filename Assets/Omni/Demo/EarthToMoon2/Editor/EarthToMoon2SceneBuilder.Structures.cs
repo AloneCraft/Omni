@@ -221,10 +221,14 @@ namespace Omni.EarthToMoon2.Editor{
                 }
             }
             // フィン: 25mごとの台形スライスを積み、外縁と側面にリブ・窓灯・配管を付けます。
+            // 搭乗路の両側の2枚(247.5度・292.5度)は、芯の斜材と同じく最下部(50mまで)を開口にします。
+            // 厚さ18mのフィンは芯の近くで互いに重なるため、開口がないと搭乗路と芯の入口をふさぎます。
             for(int i=0;i<8;i++){
                 float deg=22.5f+45*i;
                 V dir=Radial(deg,1,0),side=new V(-dir.z,0,dir.x);
+                bool doorwayFin=i==5||i==6;
                 for(float y=y0;y<y1-0.1f;y+=25){
+                    if(doorwayFin&&y<30){continue;}
                     float ya=y,yb=y+25;
                     float ra=FinRadius(ya),rb=FinRadius(yb),ta=FinThickness(ya),tb=FinThickness(yb);
                     V[] corner={
@@ -248,6 +252,7 @@ namespace Omni.EarthToMoon2.Editor{
                 }
                 // 50mごとのリブ帯
                 for(float y=y0;y<y1-0.1f;y+=50){
+                    if(doorwayFin&&y<30){continue;}
                     float r=FinRadius(y),t=FinThickness(y);
                     kit.Beam(Steel,dir*(CoreRadius-1)+V.up*(y+1.5f),dir*(r+1.2f)+V.up*(y+1.5f),t+1.6f,3f,V.up);
                 }

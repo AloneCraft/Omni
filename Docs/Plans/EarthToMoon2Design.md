@@ -13,7 +13,7 @@ Earth to Moon 2 は、Earth to Moon の見た目を作り直す兄弟デモで�
 - 倍精度と Logical Scalar の相互変換は `EarthToMoon2ScalarConversion` を使う。Radial.Runtime の同等 API は internal だからで、internal 実装との一致をテストで確認する。
 - 地球は PlanetSurface の天体(`EarthToMoon2EarthSurface`、`Configuration/EarthSurface.asset`)として表示する。高さは NASA/GEBCO の陸標高(海面=0、起伏比0)に島の上書き層を重ねたもの、表示は `Shaders/EarthSurfaceLit.shader`(昼・夜の街明かり・陸海の反射差・雲の被覆・島)。天体座標(+Z北極、+Y経度0)はアンカー経度を親空間の+Zへ向ける回転で置く。施設パッドは海抜12m(`EarthPadElevation`)で、`EarthPoint` の高さ0はこの面である。地表に貼った雲画像は、画素までの距離15〜60kmで消す(近くでは地面の模様に見えるため。雲の立体表現はP7)。
 - 月面は Earth to Moon と同じ PlanetSurface の共有資産（`MoonProcedural.asset` / `.mat`、LOLA、SLDEM、`SurfaceDetail.compute`）を参照する。共有 core を拡張するときは opt-in とし、Earth to Moon の出力を変えない。
-- 構造物(地上アンカー、テザー、クライマー、軌道施設、輸送船、月面到着施設)は Earth to Moon の Primitive 部品を使わず、`EarthToMoon2MeshKit` のローポリ手続きメッシュで生成する(`EarthToMoon2SceneBuilder.Structures.cs`)。材質は `Tools/PrepareEarthToMoon2Surfaces.py` が Poly Haven(CC0)から生成した PBR テクスチャ(`Textures/Structures`)を使う。地上フレームのキャビン通過域(x=4〜8m)と、冒頭の降下経路・搭乗路(方位270度±12度)は空ける。塔は100m単位の剛体モジュールに分ける。
+- 構造物(地上アンカー、テザー、クライマー、軌道施設、輸送船、月面到着施設)は Earth to Moon の Primitive 部品を使わず、`EarthToMoon2MeshKit` のローポリ手続きメッシュで生成する(`EarthToMoon2SceneBuilder.Structures.cs`)。材質は `Tools/PrepareEarthToMoon2Surfaces.py` が Poly Haven(CC0)から生成した PBR テクスチャ(`Textures/Structures`)を使う。地上フレームのキャビン通過域(x=4〜8m)と、冒頭の降下経路・搭乗路(方位270度±12度)は空ける。`EarthToMoon2MeshKit.Ring` の切り欠きは区間単位なので、基部の16角形の環では236.25〜303.75度が抜ける。塔の芯の搭乗路側の面(247.5〜292.5度)は斜材を50mまで省き、その両側のフィン2枚も同じ高さまで省く(厚さ18mのフィンは芯の近くで重なり、省かないと搭乗路と冒頭の降下経路をふさぐ。`EarthToMoon2WalkSurfaceTests.EarthAnchor` が生成メッシュで確認する)。塔は100m単位のモジュールに分ける。
 - Scene 内の Renderer が使う材質は、BRG sidecar 登録済みの Earth to Moon 共有材質か、`EarthToMoon2/Materials` 配下の専用生成物だけとする。`EarthToMoon2Validation` がこれを検査する。
 
 ## データと時間
@@ -67,6 +67,13 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 - 地表に貼った雲画像は、雲の殻を描くカメラ(Main Camera)では描かない。Scene View では従来どおり貼った雲を使う。
 - 体積雲(島の近くの立体的な積雲)は未実装。
 
+## 歩行モード(P10)
+
+- 自由カメラ中に G で歩行と浮遊を切り替える(`EarthToMoon2Walker`、Demo Director)。近い方の天体の地表から 2 km 以内なら、真下の歩行面へ降りて目線 1.7 m で歩く。海の上、塔の柱・フィン・テザーの真上では歩き始めない(HUD に理由を出す)。
+- 歩き 1.4 m/s、Shift で 4 m/s、Space で跳ぶ(初速 2.6 m/s)。重力は地球 9.81、月 1.62 m/s²で、月面では歩くと小さく跳ねる(初速 1.1 m/s)。右ドラッグで見回し、水平線は常に水平(見上げ・見下ろしは 85 度まで)。Unity の物理は使わない。
+- 接地は描画と同じ高さ正本(`EarthToMoon2EarthSurface`/`EarthToMoon2MoonSurface` の `SetParentSpaceSurfaceClearance`)へ double で投影する。施設は `EarthToMoon2WalkSurface` の柱状の塊(上面の高さ付き)で表し、形は Builder の生成と同じ寸法・同じ切り欠き規則にする。段差 0.5 m より高い塊は壁で、地形の標高が海面以下の所へは進まない。頭上に浮いた部材と移動体(客室・船)は含めない。
+- 姿勢は `EarthToMoon2Director.MoveFree` で書き、歩行中は Director の自由移動(WASD/QE)を止める。「演出へ復帰」は歩いた経路も逆にたどる。
+
 ## ポストエフェクトと露出
 
 - Main Camera だけがポストエフェクトを描く(`renderPostProcessing`)。Scene のグローバル Volume(`Configuration/PostProcess.asset`、`EarthToMoon2SceneBuilder.PostProcess.cs`)で ACES、Bloom(しきい値 1.0、強度 0.3)、弱い Vignette(0.15)、露出(`ColorAdjustments.postExposure`)を掛ける。SSAO・被写界深度・モーションブラーは使わない。共有の URP 資産は変更しない。
@@ -109,6 +116,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 - Editor の操作は `Tools/Invoke-EarthToMoon2.ps1` から `Temp/EarthToMoon2/request.txt` 経由で行う。コマンドは `build`（役割 ID ごとの差分生成、冪等）、`validate`（配線と材質の検査）、`test`（`Omni.EarthToMoon2.Tests` と関連する契約テスト）、`capture:<秒>:<名前>`（Main Camera を 1920x1080 で `Logs/EarthToMoon2/Captures/` へ保存）、`play`、`stop`、`seek:<秒>`。
 - Edit Mode の撮影には、Play 開始時に初期化される要素（月面・地球の表面 LOD など）が写らない。受入画像は Play 中に撮る。
 - 受入の固定ショットは Play 中に `shot:<Sxx>`(`EarthToMoon2Shots`、現在は S1 島の空撮、S3 湾の砂浜の足元、S8 月面の足元、海の確認用 W1、雲の確認用 C1)で撮り、`Logs/EarthToMoon2/Acceptance/<Sxx>.png` へ保存する。自由カメラを指定姿勢に置き、地球表面 LOD が落ち着く(作業段階が idle、または葉の数が 5 秒変わらない)まで待つ。待機中だけ LOD の更新予算を 40 ms に上げる(収束後の形状は予算に依存しない)。応答の `surfaceReady` と `level` で収束の有無を確認する。
+- 歩行モードの受入(Play 中): `walk-place:<earth|moon>:<x>:<z>:<高さ>`(施設の局所座標へ自由カメラを置き、局所 -z を向ける)、`walk-start`、`walk-stop`、`walk-move:<前>:<右>:<秒>:<走り0|1>`(キー入力の代わりに移動入力を与える。毎フレームの更新と接地は実キーと同じ経路)、`walk-jump`、`walk-state`(足元の高さ、接地、局所座標、歩行面の高さ、目線の地表クリアランス)。形の食い違いの診断に `walk-ray:<earth|moon>:<x>:<y>:<z>:<dx>:<dy>:<dz>`(施設の生成メッシュとの交差)と `walk-look`(Logical のカメラから視野の格子方向へ、読み込み中の全メッシュとの交差)を使う。どちらも Logical の形を測るもので、描画空間の形は測らない。
 - Play 中の診断専用コマンド: `fallback-active:<0|1>`(LOD 準備前の代替表示を非アクティブにする)、`warp:<0|1>`(Radial の写像の切り替え)、`brg:<0|1>`(Scene BRG と通常 Renderer の切り替え)、`grab:<名前>`(シークせず今のカメラを撮る)。写像なし・通常 Renderer では地球の表面 LOD が描かれないため、低高度の比較には使えない。status は代替表示の状態、島のカメラ座標、LOD の作業段階と予算、フレーム数を出す。
 - 共通の証拠規則は [Verification](../Verification.md) を参照する。
 
@@ -118,6 +126,8 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
   - 切り分けで否定した仮説(再調査不要): 通常描画経路への漏れ、作り直し時の精度保証なし判定、CPU/GPU の常駐データ・カメラ相対位置の誤り、カメラ slot の取り違え、Scene View との状態の混線(Game View だけでも再現)、粗いパッチの写像による折り返し(L1〜L13 を隠しても壁は残り、原因は描画束の取り違え)。
 - 地球表面 LOD の表示パッチ数は、高度数 km で上限(`MaximumVisiblePatches`=2048、CPU 予算 256 MB に対応)に張り付き、要求階層まで細分化できない(S1 で最深 14/要求 16)。細分化も遅い(Editor の Play で予算 2 ms/フレーム、Play 開始や大きな移動の後は数十秒〜数分)。崩れの原因ではないが、近景の解像度と待ち時間の課題として残る。上限を 6144 にすると CPU 見積もり 492 MB で初期化が拒否される。
 - 地球表面 LOD の事前構築(`PlanetSurfaceLod.Initialize` の prewarm 引数)は、現在の共有 core では呼ばれていない。
+- **冒頭で地上ステーションが海の上に浮き、島がずれて見える(未修正)**: Play 開始直後は地球表面 LOD の細分化が追いつかず、冒頭の降下中も粗いパッチのまま描かれる(Play 開始から 3.2 秒で level 1/16、7.3 秒で 2/19)。この間、島の地形はステーションの下になく、ステーションが海の上に浮いて見える。同じ時刻でも LOD が収束した後(level 16/16)は正しく島のパッドに乗る。
+- **搭乗路の途中(局所 z≈-18 m)で画面が近接面にふさがる(未解決)**: 局所 (6, 2.1, -18) で -z を向くと、Game View も撮影も、ぼやけた近接面で画面が埋まる。一方、Logical の形(`walk-look` の視野の格子、`walk-ray`)では、視野内の最近接は 1.49 m 横の芯の柱で、正面に面はない。地球表面 LOD を止めても、Scene BRG を通常 Renderer に切り替えても残る。描画された形と Logical の形の食い違いで、段階 Scene で切り分ける。冒頭の降下(15.5〜17.5 秒)の構造物の中のような見え方も、同じ系統か確認する。
 - **BRG の Fatal Fault(解決済み、2026-09-25)**: 静止軌道へシークすると LOD がパッチを大量に統合・破棄し、BRG が "Logical resident Renderer was destroyed after registration" で停止していた。原因は、登録解除(`RadialBatchRendererRegistry.Unregister`)が BRG の次の `Tick` まで保留される一方で、同じフレームのうちに `Destroy` された Renderer を、カメラ描画前の常駐データ更新(`UpdateResidents`)が参照したこと。共有 core の `PlanetSurfaceLod.DeferRendererDestruction`(opt-in、既定 false で Earth to Moon は従来どおり)で、登録解除したパッチの破棄を 30 フレーム遅らせ(その間は Renderer を無効化。3 フレームでは地球付近から月面へ移ったときに残った)、EarthToMoon2 の地球と月で有効にした。修正後は往復シークと月面への移動でも Fatal Fault は 0 件で、BRG の故障からの作り直し(`BackendUnavailable`)も起きない。BRG 側でも、保留中の削除を常駐データ更新の前に処理するのが本来の修正と考えられる。月面の空に出ていた面は、上の描画束の取り違えが原因だった。
 
 ## 未決定事項

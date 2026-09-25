@@ -133,6 +133,7 @@ namespace Omni.EarthToMoon2.Editor{
                 UnityEngine.Object.DestroyImmediate(image);target.Release();UnityEngine.Object.DestroyImmediate(target);
                 return "capture="+path;
             }
+            if(text.StartsWith("walk",StringComparison.Ordinal)){return Walk(text);}
             if(text.StartsWith("shot:",StringComparison.Ordinal)){throw new InvalidOperationException("shotはPlay中だけ実行できます(表面LODはPlay開始時に初期化されるため)。");}
             throw new ArgumentException("Unknown EarthToMoon2 command: "+text);
         }
@@ -182,6 +183,141 @@ namespace Omni.EarthToMoon2.Editor{
         }
 
         /// <summary>Play中はそのSceneの、Edit中は一時的に開いたSceneのDemo Directorを返します。</summary>
+        /// <summary>
+        /// 歩行モード(P10)の受入操作です。Play中だけ使えます。
+        /// walk-place:earth|moon:x:z:h は施設の局所座標(x,z、高さh)へ自由カメラを置き、局所-zを向けます。
+        /// walk-start/walk-stopは歩行の開始・終了、walk-move:前:右:秒:走り(0/1)は秒数だけ移動入力を与え、walk-jumpは1回跳び、walk-stateは状態を返します。
+        /// </summary>
+        private static string Walk(string text){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("walk系はPlay中だけ実行できます。");}
+            EarthToMoon2Director director=FindDirector();
+            var walker=director.GetComponent<EarthToMoon2Walker>();
+            if(walker==null){throw new InvalidOperationException("EarthToMoon2Walkerがありません。buildを実行してください。");}
+            string[] parts=text.Split(':');
+            if(parts[0]=="walk-place"&&parts.Length==5){
+                string frameName="EarthGroundFrame";
+                if(parts[1]=="moon"){frameName="MoonSurfaceFrame";}
+                GameObject frameObject=GameObject.Find(frameName);
+                if(frameObject==null){throw new InvalidOperationException(frameName+"がありません。");}
+                var frame=frameObject.GetComponent<L.Transform>();
+                double x=double.Parse(parts[2],CultureInfo.InvariantCulture),z=double.Parse(parts[3],CultureInfo.InvariantCulture),h=double.Parse(parts[4],CultureInfo.InvariantCulture);
+                if(!L.Quaternion.TryRotate(frame.LocalRotation,EarthToMoon2Math.Local(x,h,z),out L.Vector3 offset)){throw new ArithmeticException("施設の局所座標を回転できません。");}
+                walker.Stop();
+                Quaternion rotation=EarthToMoon2Math.UnityRotation(frame.LocalRotation)*Quaternion.LookRotation(Vector3.back,Vector3.up);
+                director.PlaceFree(EarthToMoon2Math.Add(frame.LocalPosition,offset),rotation);
+                return "placed "+parts[1]+"; "+walker.DescribeState();
+            }
+            if(parts[0]=="walk-ray"&&parts.Length==8){return WalkRay(parts);}
+            if(text=="walk-look"){return WalkLook(director);}
+            if(text=="walk-start"){walker.TryStart();return walker.DescribeState();}
+            if(text=="walk-stop"){walker.Stop();return walker.DescribeState();}
+            if(text=="walk-state"){return walker.DescribeState();}
+            if(text=="walk-jump"){walker.SetAutomationInput(Vector3.zero,false,true,0);return walker.DescribeState();}
+            if(parts[0]=="walk-move"&&parts.Length==5){
+                double forward=double.Parse(parts[1],CultureInfo.InvariantCulture),right=double.Parse(parts[2],CultureInfo.InvariantCulture),seconds=double.Parse(parts[3],CultureInfo.InvariantCulture);
+                walker.SetAutomationInput(new Vector3((float)right,0,(float)forward),parts[4]=="1",false,seconds);
+                return walker.DescribeState();
+            }
+            throw new ArgumentException("Unknown walk command: "+text);
+        }
+
+        /// <summary>
+        /// walk-ray:earth|moon:x:y:z:dx:dy:dz は、施設の局所座標の光線と施設の生成メッシュ(両面)の交差を近い順に最大8件返します。
+        /// 歩行面モデル(EarthToMoon2WalkSurface)と実際の形の食い違いを、画面ではなく数値で確かめるための診断です。
+        /// </summary>
+        private static string WalkRay(string[] parts){
+            string frameName="EarthGroundFrame";
+            if(parts[1]=="moon"){frameName="MoonSurfaceFrame";}
+            GameObject frameObject=GameObject.Find(frameName);
+            if(frameObject==null){throw new InvalidOperationException(frameName+"がありません。");}
+            float Read(int i){return float.Parse(parts[i],CultureInfo.InvariantCulture);}
+            Vector3 origin=new Vector3(Read(2),Read(3),Read(4)),direction=new Vector3(Read(5),Read(6),Read(7)).normalized;
+            var hits=new System.Collections.Generic.List<(float Distance,string Name)>();
+            foreach(MeshFilter filter in frameObject.GetComponentsInChildren<MeshFilter>(true)){
+                Mesh mesh=filter.sharedMesh;
+                if(mesh==null||!mesh.isReadable){continue;}
+                Matrix4x4 local=Matrix4x4.identity;
+                for(Transform t=filter.transform;t!=null&&t!=frameObject.transform;t=t.parent){local=Matrix4x4.TRS(t.localPosition,t.localRotation,t.localScale)*local;}
+                Vector3[] vertices=mesh.vertices;int[] triangles=mesh.triangles;
+                float nearest=float.PositiveInfinity;
+                for(int i=0;i<triangles.Length;i+=3){
+                    Vector3 a=local.MultiplyPoint3x4(vertices[triangles[i]]),b=local.MultiplyPoint3x4(vertices[triangles[i+1]]),c=local.MultiplyPoint3x4(vertices[triangles[i+2]]);
+                    if(IntersectTriangle(origin,direction,a,b,c,out float distance)&&distance<nearest){nearest=distance;}
+                }
+                if(!float.IsPositiveInfinity(nearest)){hits.Add((nearest,filter.name));}
+            }
+            hits.Sort((x,y)=>x.Distance.CompareTo(y.Distance));
+            var result=new System.Text.StringBuilder();
+            result.Append(FormattableString.Invariant($"origin={origin} direction={direction} hits={hits.Count}"));
+            for(int i=0;i<hits.Count&&i<8;i++){result.Append(FormattableString.Invariant($"\n{hits[i].Distance:F3} {hits[i].Name}"));}
+            return result.ToString();
+        }
+
+        /// <summary>
+        /// walk-lookは、Logicalのカメラ位置から視線方向へ、読み込み中の全メッシュ(両面)との交差を近い順に最大8件返します。
+        /// Unity Transformは親空間の絶対位置をfloatにしたものなので、頂点はカメラからの差をdoubleで求めます(誤差は各行列のfloat精度分)。
+        /// </summary>
+        private static string WalkLook(EarthToMoon2Director director){
+            L.Vector3 pose=director.CameraPose.LocalPosition;
+            double ox=EarthToMoon2Math.Read(pose.X),oy=EarthToMoon2Math.Read(pose.Y),oz=EarthToMoon2Math.Read(pose.Z);
+            Quaternion view=EarthToMoon2Math.UnityRotation(director.CameraPose.LocalRotation);
+            Vector3 origin=Vector3.zero,direction=view*Vector3.forward;
+            // 視野全体(水平±40度、垂直±25度の格子)の光線も調べ、最も近い当たりを物体ごとに記録します。
+            var rays=new System.Collections.Generic.List<Vector3>();
+            for(int yaw=-40;yaw<=40;yaw+=10){
+                for(int pitch=-25;pitch<=25;pitch+=10){rays.Add(view*(Quaternion.Euler(pitch,yaw,0)*Vector3.forward));}
+            }
+            int unreadable=0;
+            Vector3 Relative(Matrix4x4 m,Vector3 v){
+                double x=(double)m.m00*v.x+(double)m.m01*v.y+(double)m.m02*v.z+m.m03-ox;
+                double y=(double)m.m10*v.x+(double)m.m11*v.y+(double)m.m12*v.z+m.m13-oy;
+                double z=(double)m.m20*v.x+(double)m.m21*v.y+(double)m.m22*v.z+m.m23-oz;
+                return new Vector3((float)x,(float)y,(float)z);
+            }
+            var hits=new System.Collections.Generic.List<(float Distance,string Name)>();
+            foreach(MeshFilter filter in Resources.FindObjectsOfTypeAll<MeshFilter>()){
+                if(!filter.gameObject.scene.IsValid()||!filter.gameObject.activeInHierarchy){continue;}
+                Mesh mesh=filter.sharedMesh;
+                if(mesh==null){continue;}
+                if(!mesh.isReadable){unreadable++;continue;}
+                Matrix4x4 world=filter.transform.localToWorldMatrix;
+                Vector3[] vertices=mesh.vertices;int[] triangles=mesh.triangles;
+                float nearest=float.PositiveInfinity;
+                for(int i=0;i<triangles.Length;i+=3){
+                    Vector3 a=Relative(world,vertices[triangles[i]]),b=Relative(world,vertices[triangles[i+1]]),c=Relative(world,vertices[triangles[i+2]]);
+                    foreach(Vector3 ray in rays){
+                        if(IntersectTriangle(origin,ray,a,b,c,out float distance)&&distance<nearest){nearest=distance;}
+                    }
+                }
+                if(!float.IsPositiveInfinity(nearest)){
+                    string name=filter.name;
+                    if(filter.transform.parent!=null){name=filter.transform.parent.name+"/"+name;}
+                    hits.Add((nearest,name));
+                }
+            }
+            hits.Sort((x,y)=>x.Distance.CompareTo(y.Distance));
+            var result=new System.Text.StringBuilder();
+            result.Append(FormattableString.Invariant($"camera=({ox:F2},{oy:F2},{oz:F2}) forward={direction} rays={rays.Count} unreadable={unreadable} hits={hits.Count}"));
+            for(int i=0;i<hits.Count&&i<8;i++){result.Append(FormattableString.Invariant($"\n{hits[i].Distance:F3} {hits[i].Name}"));}
+            return result.ToString();
+        }
+
+        /// <summary>Moller-Trumboreの両面の光線・三角形交差です。</summary>
+        private static bool IntersectTriangle(Vector3 origin,Vector3 direction,Vector3 a,Vector3 b,Vector3 c,out float distance){
+            distance=0;
+            Vector3 e1=b-a,e2=c-a,p=Vector3.Cross(direction,e2);
+            float determinant=Vector3.Dot(e1,p);
+            if(Mathf.Abs(determinant)<1e-9f){return false;}
+            float inverse=1/determinant;Vector3 s=origin-a;
+            float u=Vector3.Dot(s,p)*inverse;
+            if(u<0||u>1){return false;}
+            Vector3 q=Vector3.Cross(s,e1);
+            float v=Vector3.Dot(direction,q)*inverse;
+            if(v<0||u+v>1){return false;}
+            distance=Vector3.Dot(e2,q)*inverse;
+            return distance>0;
+        }
+
         private static EarthToMoon2Director FindDirector(){
             Scene scene=SceneManager.GetSceneByPath(EarthToMoon2SceneBuilder.ScenePath);
             if(!scene.IsValid()||!scene.isLoaded){throw new InvalidOperationException("EarthToMoon2.unityが開かれていません。");}

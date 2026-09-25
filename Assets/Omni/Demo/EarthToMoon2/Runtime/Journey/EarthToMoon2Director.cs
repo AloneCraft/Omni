@@ -38,6 +38,8 @@ namespace Omni.EarthToMoon2{
         public int PointerSeekRequests{get;private set;}
         public event Action FreeCameraEntered;
         public bool Free=>this.m_Free;
+        /// <summary>trueの間、自由カメラの移動と視点操作を外部(歩行モードEarthToMoon2Walker)がMoveFreeで書きます。</summary>
+        public bool ExternalFreeMotion{get;set;}
         public float Speed=>this.m_Speed;
         public double TimeSeconds=>this.m_Timeline.time;
         public double Duration=>this.m_Definition.Duration;
@@ -143,6 +145,12 @@ namespace Omni.EarthToMoon2{
             this.WritePose(position,EarthToMoon2Math.Rotation(rotation));
             this.m_FreePath.Clear();this.RecordFreePose();
         }
+        /// <summary>自由カメラ中だけ、外部の操作(歩行モード)が決めた姿勢を書き、「演出へ復帰」の経路へ記録します。</summary>
+        public void MoveFree(L.Vector3 position,Q rotation){
+            if(!this.m_Free||this.m_Returning){return;}
+            this.WritePose(position,EarthToMoon2Math.Rotation(rotation));
+            this.RecordFreePose();
+        }
         private void RecordFreePose(){this.m_FreePath.Add(new EarthToMoon2RideModel.Pose(this.m_CameraPose.LocalPosition,EarthToMoon2Math.UnityRotation(this.m_CameraPose.LocalRotation)));}
         public void ResumeCinematic(){
             if(!this.m_Free||this.m_FreePath.Count==0){return;}
@@ -169,7 +177,7 @@ namespace Omni.EarthToMoon2{
 
         private void UpdateFree(){
             Mouse m=Mouse.current;Keyboard k=Keyboard.current;if(m==null||k==null){return;}
-            if(this.PointerSeeking){return;}
+            if(this.PointerSeeking||this.ExternalFreeMotion){return;}
             if(!this.PointerOverUi&&Mathf.Abs(m.scroll.ReadValue().y)>0){this.m_Speed=Mathf.Clamp(this.m_Speed*Mathf.Pow(1.65f,Mathf.Sign(m.scroll.ReadValue().y)),0.02f,10000000f);}
             if(m.rightButton.wasPressedThisFrame){this.m_RightLook=!this.PointerOverUi;}
             if(!m.rightButton.isPressed){this.m_RightLook=false;}

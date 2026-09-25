@@ -72,6 +72,7 @@ namespace Omni.EarthToMoon2{
     [ExecuteAlways]
     public sealed class EarthToMoon2Hud:MonoBehaviour{
         [SerializeField]private EarthToMoon2Director m_Director;
+        private EarthToMoon2Walker m_Walker;
         private VisualElement m_Root,m_Telemetry;
         private Label m_Mode,m_Chapter,m_Caption,m_Time,m_Metrics,m_Fps;
         private EarthToMoon2PointerSeek m_Progress;
@@ -88,6 +89,7 @@ namespace Omni.EarthToMoon2{
         private void Build(){
             UIDocument doc=this.GetComponent<UIDocument>();if(doc==null||this.m_Director==null){return;}
             this.m_Director.FreeCameraEntered-=this.BlurSeek;this.m_Director.FreeCameraEntered+=this.BlurSeek;
+            this.m_Walker=this.m_Director.GetComponent<EarthToMoon2Walker>();
             this.m_Root=doc.rootVisualElement;if(this.m_Root==null){return;}this.m_Root.Clear();
             this.m_Root.pickingMode=PickingMode.Ignore;
             this.m_Font=Font.CreateDynamicFontFromOSFont(new[]{"Yu Gothic","Meiryo","Arial"},20);
@@ -126,7 +128,7 @@ namespace Omni.EarthToMoon2{
             this.m_Sequence=this.AddButton(row,"月側を確認",()=>{this.m_Director.SelectSequence(!this.m_Director.Definition.LunarPreview);this.m_Progress.highValue=(float)this.m_Director.Duration;});
             this.AddButton(row,"計測値",()=>{this.m_Telemetry.style.display=DisplayStyle.Flex;});
             this.m_Time=Text("",13);this.m_Time.style.marginLeft=18;this.m_Time.style.flexShrink=0;this.m_Time.style.marginBottom=7;row.Add(this.m_Time);
-            Label help=Text("WASD 移動  ·  Q/E 上下  ·  右ドラッグ 視点  ·  ホイール 速度  ·  Shift 加速  ·  Space 再生/停止  ·  R 最初から",13);
+            Label help=Text("WASD 移動  ·  G 歩行  ·  Q/E 上下  ·  右ドラッグ 視点  ·  ホイール 速度  ·  Shift 加速  ·  Space 再生/停止  ·  R 最初から",13);
             bottom.Add(help);EarthToMoon2HudLayout.ConfigureFooter(bottom,row,help);
             this.m_Telemetry=new VisualElement();EarthToMoon2HudLayout.ConfigureTopRight(this.m_Telemetry,165);
             this.m_Telemetry.style.backgroundColor=new Color(0.01f,0.02f,0.03f,0.8f);this.m_Telemetry.style.paddingLeft=14;this.m_Telemetry.style.paddingRight=14;
@@ -152,7 +154,16 @@ namespace Omni.EarthToMoon2{
             if(!this.m_Director.Playing){
                 if(d.LunarPreview){this.m_Mode.text="月側確認 / 一時停止";}else{this.m_Mode.text="本編 / 一時停止";}
             }
-            if(this.m_Director.Free){this.m_Mode.text="自由カメラ / 浮遊";this.m_Caption.text="WASD・Q/Eで室内から外へ浮遊できます。「演出へ復帰」で同じ経路を戻ります。";}
+            if(this.m_Director.Free){this.m_Mode.text="自由カメラ / 浮遊";this.m_Caption.text="WASD・Q/Eで室内から外へ浮遊できます。地表から2km以内でGを押すと歩けます。「演出へ復帰」で同じ経路を戻ります。";}
+            if(this.m_Director.Free&&this.m_Walker!=null){
+                if(this.m_Walker.Active){
+                    this.m_Mode.text="自由カメラ / 歩行";
+                    this.m_Caption.text="WASDで歩き、Shiftで走り、Spaceで跳びます。右ドラッグで見回し、Gで浮遊へ戻ります。";
+                    if(this.m_Walker.OnMoon){this.m_Caption.text="月面を歩いています(重力は地球の約1/6)。WASDで跳ねながら進み、Gで浮遊へ戻ります。";}
+                }else if(this.m_Walker.LastRefusal.Length>0){
+                    this.m_Caption.text=this.m_Walker.LastRefusal;
+                }
+            }
             if(this.m_Director.Returning){this.m_Mode.text="演出へ復帰中";this.m_Caption.text="記録した経路を戻っています。";}
             this.m_Progress.SetValueWithoutNotify((float)this.m_Director.TimeSeconds);
             this.m_Time.text=$"{this.m_Director.TimeSeconds:000.0} / {d.Duration:000} s";

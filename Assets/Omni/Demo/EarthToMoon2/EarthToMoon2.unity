@@ -27568,6 +27568,7 @@ GameObject:
   - component: {fileID: 518455711}
   - component: {fileID: 518455717}
   - component: {fileID: 518455716}
+  - component: {fileID: 518455720}
   m_Layer: 0
   m_Name: Demo Director
   m_TagString: Untagged
@@ -27930,6 +27931,23 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &518455720
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 518455709}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 33ed0ab8f20c1364ebefeb1998dcde7f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.EarthToMoon2.Runtime::Omni.EarthToMoon2.EarthToMoon2Walker
+  m_Director: {fileID: 518455710}
+  m_Earth: {fileID: 106490759}
+  m_Moon: {fileID: 1410715207}
+  m_EarthFrame: {fileID: 876576786}
+  m_MoonFrame: {fileID: 1192808890}
 --- !u!1 &526809603
 GameObject:
   m_ObjectHideFlags: 0

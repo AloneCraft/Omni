@@ -122,6 +122,27 @@ namespace Omni.EarthToMoon2{
             return SurfaceHeightContact.GetClearanceMeters(point,this.HeightSource,this.m_Definition.RadiusMeters);
         }
 
+        /// <summary>方向を維持し、描画と同じ地表(海面を含む)から指定距離(メートル)の親空間位置へ投影します。歩行モードの接地に使います。</summary>
+        public L.Vector3 SetParentSpaceSurfaceClearance(L.Vector3 position,double clearance){
+            var pose=this.GetComponent<L.Transform>();
+            if(!EarthToMoon2Math.TryToLocal(position,pose,out double x,out double y,out double z)){throw new InvalidOperationException("地球ローカル座標へ変換できません。");}
+            var point=new SurfaceVector(x,y,z);
+            if(point.Length==0){throw new InvalidOperationException("地球中心では地表位置へ投影できません。");}
+            SurfaceVector projected=SurfaceHeightContact.SetClearanceMeters(point,this.HeightSource,this.m_Definition.RadiusMeters,clearance);
+            // 親空間でのdeltaを拡大するだけなので、巨大な絶対座標をfloatへ変換しません。
+            var delta=EarthToMoon2Math.Subtract(position,pose.LocalPosition);
+            return EarthToMoon2Math.Add(pose.LocalPosition,EarthToMoon2Math.Scale(delta,EarthToMoon2Math.Number(projected.Length/point.Length)));
+        }
+
+        /// <summary>親空間位置の真下の地形の標高(メートル、平均半径基準。海と島の海底は0)です。</summary>
+        public double GetSurfaceHeightMeters(L.Vector3 position){
+            if(!EarthToMoon2Math.TryToLocal(position,this.GetComponent<L.Transform>(),out double x,out double y,out double z)){throw new InvalidOperationException("地球ローカル座標へ変換できません。");}
+            var point=new SurfaceVector(x,y,z);
+            if(point.Length==0){throw new InvalidOperationException("地球中心では標高を定義できません。");}
+            SurfaceVector unit=point.Normalized;
+            return this.HeightSource.SampleHeightMeters(unit.X,unit.Y,unit.Z);
+        }
+
         /// <summary>
         /// PlanetSurfaceの天体座標(+Z北極、+Y経度0、+X東経90度)を、EarthToMoon2RideModel.EarthGeographicの親空間へ向ける回転です。
         /// 北極は+Y、経度0と東経90度はアンカー経度(-150)を+Zに置いた向きになります。
