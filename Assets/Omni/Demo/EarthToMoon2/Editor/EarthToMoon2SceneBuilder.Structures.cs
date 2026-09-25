@@ -68,7 +68,11 @@ namespace Omni.EarthToMoon2.Editor{
             m.SetTexture("_BaseMap",null);m.SetTexture("_BumpMap",null);m.SetTexture("_MetallicGlossMap",null);m.SetTexture("_OcclusionMap",null);
             m.DisableKeyword("_NORMALMAP");m.DisableKeyword("_METALLICSPECGLOSSMAP");m.DisableKeyword("_OCCLUSIONMAP");
             m.SetColor("_BaseColor",color*0.2f);m.SetFloat("_Metallic",0);m.SetFloat("_Smoothness",0.6f);
-            m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",color*intensity);m.globalIlluminationFlags=MaterialGlobalIlluminationFlags.None;
+            // URPの材質の検証(BaseShaderGUI.SetMaterialKeywords)は、GIフラグにAnyEmissive(RealtimeかBaked)がなければ_EMISSIONを外します。
+            // Noneにしていた間は、材質を読み込むたびに発光が外れて照明が光らず、BRG sidecarも古いと判定されてビルドが止まりました。
+            // Bakedにして、後で焼くAPVでも照明が室内を照らすようにします。
+            m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",color*intensity);m.globalIlluminationFlags=MaterialGlobalIlluminationFlags.BakedEmissive;
+            m.SetColor("_Color",m.GetColor("_BaseColor"));
             EditorUtility.SetDirty(m);return m;
         }
         private static Material GlassMaterial(){
@@ -77,6 +81,8 @@ namespace Omni.EarthToMoon2.Editor{
             if(m==null){m=new Material(s_Glass){name="Structure_Glass"};AssetDatabase.CreateAsset(m,path);}
             m.CopyPropertiesFromMaterial(s_Glass);m.shader=s_Glass.shader;
             m.SetColor("_BaseColor",new Color(0.04f,0.05f,0.06f,0.1f));m.SetFloat("_Smoothness",0.9f);m.SetFloat("_Metallic",0);
+            // URPの材質の検証は_Colorを_BaseColorへ揃えるので、先に揃えておきます(揃えていないと読み込むたびに書き換わりました)。
+            m.SetColor("_Color",m.GetColor("_BaseColor"));
             // 大気の後に描かれるため、拡散色は暗くして光の映り込みだけを残します(観測: 明るい拡散色だと宇宙が灰色になる)。
             // 環境反射(青い反射プローブ)が窓一面に乗って外が見えにくくなるため、窓ガラスは環境反射を切ります。
             m.SetFloat("_EnvironmentReflections",0);m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");

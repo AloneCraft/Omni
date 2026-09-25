@@ -89,7 +89,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 
 ## 資産とライセンス
 
-- 製品デモに含めてよいのは、CC0、NASA/NOAA の公開データ、手続き生成物、リポジトリ内のスクリプトから再生成できる生成物だけである。
+- 製品デモに含めてよいのは、CC0、NASA/NOAA の公開データ、手続き生成物、リポジトリ内のスクリプトから再生成できる生成物だけである。例外として、WebGPU 版の HUD の日本語フォント(Noto Sans JP、SIL Open Font License 1.1、2026-09-25 のユーザー判断)を同梱する。ライセンス本文は `UI/Fonts/OFL.txt`、生成条件は `derived.manifest.json` に記録する。
 - Quixel（Fab）の素材は `Assets/Development/LocalOnly/Fab/` のローカル上書き層にだけ置く。製品パスからは参照しない。`Assets/Omni` は配布パッケージの対象だからである。
 - 出典とライセンスは `ExternalData/EarthToMoon2/sources.json`(元データ: URL、ライセンス、帰属、sha256)と `derived.manifest.json`(生成物: 加工条件、sha256)で管理する。元データは `Tools/Get-EarthToMoon2Original.py` で `ExternalData/EarthToMoon2/Originals/`(Git管理外)へ取得・検証し、地球テクスチャは `Tools/PrepareEarthToMoon2Earth.py`、島の近景レイヤーは `Tools/PrepareEarthToMoon2Island.py` で生成する。島の高さ格子と焼き込みテクスチャは build が生成し、`Data/island.json` に記録する。
 
@@ -127,6 +127,27 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 - 表示の不具合は段階 Scene で層ごとに切り分ける(`EarthToMoon2StageBuilder`、`Assets/Development/Tests/Fixtures/EarthToMoon2Stages/Scenes/`)。E00 は本番 Scene の地上ステーション一式・Main Camera(大気合成なし)・太陽の複製で、地球表面 LOD、大気、HUD、Timeline、月を含まない。`stage-build:E00`(本番 Scene から作り直す)、`stage-play:E00`、`stage-pose:<x>:<y>:<z>:<yaw度>`(Main Camera を地上フレームの局所座標へ置く)、`stage-grab:<名前>`。層の切り替えには `hide:<名前>:<0|1>`(名前が一致する Renderer を隠す。Scene BRG では効かないので `brg:0` と組み合わせる)、`enable:<型名>:<0|1>`(Behaviour の有効・無効)、`mesh-upload:<名前>`(CPU 側のデータから GPU へ送り直す)を使う。
 - Play 中の診断専用コマンド: `fallback-active:<0|1>`(LOD 準備前の代替表示を非アクティブにする)、`warp:<0|1>`(Radial の写像の切り替え)、`brg:<0|1>`(Scene BRG と通常 Renderer の切り替え)、`grab:<名前>`(シークせず今のカメラを撮る)。写像なし・通常 Renderer では地球の表面 LOD が描かれないため、低高度の比較には使えない。status は代替表示の状態、島のカメラ座標、LOD の作業段階と予算、フレーム数を出す。
 - 共通の証拠規則は [Verification](../Verification.md) を参照する。
+
+## Player の受入(P11 WebGPU、P12 DX12)
+
+- 受入は Player の中で `EarthToMoon2PlayerAcceptance` が行う。起動引数(Windows: `-e2-acceptance <モード> -e2-output <フォルダー>`)か URL のクエリ(WebGL: `?e2-acceptance=<モード>`)があるときだけ動き、通常の再生には影響しない。モードはカンマ区切りで順に実行する。
+  - `shots`: 固定ショット(`EarthToMoon2Shots.Ids`、Editor の `shot` と同じ姿勢と収束条件)を撮り、PNG と画素の統計(NaN/Inf の数、黒い画素の割合、平均輝度)を残す。半精度の読み戻しに対応していれば線形の値で NaN/Inf を数える。
+  - `through`: 最初から再生し、準備(冒頭の LOD 待ち)の後から本編の終わりまでのフレーム時間(p50/p95/p99/最大、30 秒ごとの区間、FrameTimingManager の GPU 時間)を記録する。
+  - `static`: S3 と S8 で表面 LOD を収束させ、通常の更新予算へ戻してから静止した 1000 フレームを記録する。
+  - 実行中は垂直同期とフレーム数の制限を外す(フレーム時間を実際の負荷として測るため)。結果は `report.json` と `complete.json`(最後に書く)で、Windows ではフォルダーへ、WebGL では `globalThis.earthToMoon2Artifacts` へ書く。ログは日本語。
+- Player は `EarthToMoon2PlayerBuilder` で作る。共有 Editor のビルド対象を切り替えないよう、プロジェクトの複製(`F:\Unity\OmniE2Build`、`F:\Unity\OmniE2BuildWin`)を `-buildTarget WebGL`/`Win64` のバッチモードで開いて `-executeMethod Omni.EarthToMoon2.Editor.EarthToMoon2PlayerBuilder.BuildWebGpuCommandLine`(または `BuildWindowsCommandLine`)を呼ぶ。出力は `Build/EarthToMoon2/WebGPU` と `Build/EarthToMoon2/Windows`、内訳は `build-report.json`。
+  - Windows は D3D12 単独、フレーム時間の統計を有効にする。
+  - WebGPU は WebGPU 単独(WebGL2 への切り替えなし)、Brotli と展開のフォールバック(配信側の設定に依存しない。Unity Play とローカルの検証用サーバーの両方で動かすため)。出力の合計は Unity Play へ上げられるよう 200 MB 未満とし、超えたら失敗にする。
+  - WebGL の既定の品質(Mobile Low)と PC Low は Deferred で、Omni のビルド検査が拒否する。WebGPU 版はビルドの間だけ WebGL の品質を Forward+ の Mobile High(HDR、描画解像度 0.8 倍、影 1 段 1024)だけにする。
+  - BRG sidecar の依存ハッシュ(`AssetDatabase.GetAssetDependencyHash`)はビルド対象で変わるので、ビルドの前に Scene を開いて照合し直す(作り直した直後はシェーダーの取り込み後にハッシュが確定するため、変更がなくなるまで繰り返す)。
+  - Omni は SSAO の Renderer feature の shader cache を描画の直前に同期するが、バッチモードでは描画が起きず、ビルド検査で「SSAO runtime shader cache is stale」になる。ビルド中だけ、検査(callbackOrder -300)の直前に同期し直す(`EarthToMoon2BuildSsaoSynchronizer`、-400)。
+  - Scene で使わないシェーダーの組み合わせを外す(`EarthToMoon2BuildShaderStripper`、両方のビルド)。プロジェクトの Resources などから Terrain、Particles、SpeedTree、ComplexLit、SimpleLit、TextMeshPro の URP Lit などの Radial 版と元の URP 版が入り、WebGPU 版では圧縮前で約 150 MB を占めていた。Scene の依存(と WebGPU 版で差し替える月の定義の依存)にあるシェーダーとその BRG 版(`Omni/Generated/BRG/<元のシェーダーの GUID>`)、`Hidden/` で始まる内部用、Unity 内蔵、既定の材質で使われうる URP の Lit と Unlit は残す。
+- WebGPU 版の縮退(Unity Play 用に 200 MB 未満): 品質は Mobile High(上記)、体積雲はシェーダーで常に無効、月の定義はビルド用の Scene のコピーだけで WebGPU 用(`MoonProcedural.WebGpu`、標高 2880x1440・アルベド 2k。Earth to Moon の WebGPU 版と共有)へ差し替える(`EarthToMoon2WebGpuSceneDegrader`)。縮めた月の細部は表面 LOD の手続き的な詳細(`SurfaceDetail.compute`)と着陸地点付近の地域標高(SLDEM)が補う。テクスチャは取り込み設定の WebGL 用の上限(地球 2048、島と月の細部 4096、構造物 1024)を使う。
+  - 大きさ(2026-09-25): 何も外さないと 229.4 MB(データ 219 MB、うちシェーダーが圧縮前 338 MB、月の標高 63 MB)。シェーダーを外し月を差し替えて 156.5 MB(データ 146 MB、wasm 9.9 MB)。残りの大きなものは Radial の Lit とその BRG 版(圧縮前 97 MB と 60 MB、ForwardLit の組み合わせ 3072)、Ride の焼き込み(24 MB)、島と地球の標高(各 16 MB)。
+  - WebGPU では 32bit 浮動小数のテクスチャを補間付きのサンプラーで読めない(float32-filterable なし)。大気の透過率 LUT は WebGPU では 16bit 浮動小数で作る(`EarthToMoon2Atmosphere.TransmittanceFormat`、DX12 は 32bit のまま)。32bit のままでは地表(`EarthSurfaceLit` とその BRG 版)のパイプライン作成が検証で拒否されて地球が描かれず、画面の一部(C1 の島の周り、S8 の地平線付近)が白く飛んだ(推定: 透過率の読み取りが 0 になり、透過率で割る雲の太陽の色が発散した。16bit にした後の撮影で確かめる)。アダプターが float32-filterable を持つと `IsFormatSupported(R32G32B32A32_SFloat, Linear)` は true を返す(Unity のデバイスはこの機能を有効にしていない)ので、形式の対応表では判定できない。
+  - WebGPU は同期の読み戻し(`ReadPixels`)に対応しないので、受入の撮影は `AsyncGPUReadback` で半精度の線形値を読む。
+  - ブラウザには OS のフォントがないので、HUD は WebGL のときだけ同梱の日本語フォント(`UI/Fonts/EarthToMoon2HudJP.ttf`)を使う。手元の Noto Sans JP(可変フォント、SIL Open Font License 1.1、`UI/Fonts/OFL.txt`)から太さ 400 の静的フォントを作り、HUD に出うる文字(ASCII、かな、全角記号、実行時コード・設定・Timeline の文字)だけに絞る(`Tools/Build-EarthToMoon2HudFont.py`、fonttools が必要、約 330 KB)。字幕を変えたら作り直す(`EarthToMoon2HudTests` が字幕の全文字がフォントにあることを確かめる)。Windows などでは従来どおり OS のフォント(Yu Gothic)を使う。
+- ブラウザの証跡は `node Tools/Invoke-EarthToMoon2Browser.mjs`(自前で起動した Chrome で `?e2-acceptance=shots` を開き、`Logs/EarthToMoon2/WebGPU/<RunId>/` へ回収する。合格はアダプターがあり、Player 側の受入が完了し、コンソールのエラーが 0 件、全ショットで NaN/Inf が 0 個・黒い画素が 5 割未満・平均輝度が 0.02 より大きいこと)、DX12 の計測は `node Tools/Invoke-EarthToMoon2Player.mjs`(`Logs/EarthToMoon2/Player/<RunId>/`、通し再生の p95 ≤ 16.7 ms・p99 ≤ 20 ms と静止 1000 フレーム)で行う。値は現時点の検証例で、恒久的な閾値ではない。
 
 ## 既知の問題
 

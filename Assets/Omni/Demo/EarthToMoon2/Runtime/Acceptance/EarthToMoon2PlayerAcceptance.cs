@@ -5,7 +5,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Omni.PlanetSurface;
 using UnityEngine;
-using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using L=Omni.Logical;
 
@@ -188,8 +187,7 @@ namespace Omni.EarthToMoon2{
                 var shot=new ShotSummary{id=id};
                 yield return this.Converge(director,id,shot);
                 yield return null;
-                try{this.Capture(director.RenderCamera,shot);}
-                catch(Exception e){this.Fail("ショット"+id+"の撮影に失敗しました: "+e.Message);}
+                yield return this.Capture(director.RenderCamera,shot);
                 this.m_Report.shots.Add(shot);
                 Debug.Log(LogPrefix+"ショット"+id+": 収束="+shot.surfaceReady+" "+shot.level+" 待ち"+shot.waitedSeconds.ToString("F1")+"秒 平均輝度="+shot.meanLuminance.ToString("F4")+" 黒画素="+(shot.blackFraction*100).ToString("F2")+"% NaN/Inf="+shot.nanCount+"(検査="+shot.nanChecked+")");
             }
@@ -246,40 +244,44 @@ namespace Omni.EarthToMoon2{
         }
 
         /// <summary>
-        /// Main Cameraを画面外のテクスチャへ描き、PNGと画素の統計を残します。半精度浮動小数の読み戻しに対応していればそれで描いてNaN/Infを数え、
-        /// 対応していなければ8bitで描いてNaNの検査は行いません(8bitではNaNは0になるため、黒い画素の割合で代わりに見ます)。
+        /// Main Cameraを画面外の半精度浮動小数のテクスチャへ描き、非同期の読み戻し(AsyncGPUReadback)で線形の値を読んで、
+        /// PNGと画素の統計(NaN/Infの数を含む)を残します。WebGPUはReadPixelsのような同期の読み戻しに対応しないため、全環境で非同期に読みます。
         /// </summary>
-        private void Capture(Camera camera,ShotSummary shot){
+        private IEnumerator Capture(Camera camera,ShotSummary shot){
             int width=1920,height=1080;
             if(Application.platform==RuntimePlatform.WebGLPlayer){width=1280;height=720;}
-            bool half=SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_SFloat,GraphicsFormatUsage.Render)&&SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_SFloat,GraphicsFormatUsage.ReadPixels);
-            RenderTexture target;
-            if(half){target=new RenderTexture(width,height,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear);}
-            else{target=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);}
-            target.name="EarthToMoon2Acceptance";
-            Texture2D read=null,png=null;
-            RenderTexture previousTarget=camera.targetTexture,previousActive=RenderTexture.active;
+            var target=new RenderTexture(width,height,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear){name="EarthToMoon2Acceptance"};
+            RenderTexture previousTarget=camera.targetTexture;
             try{
                 camera.targetTexture=target;
                 try{camera.Render();}finally{camera.targetTexture=previousTarget;}
-                RenderTexture.active=target;
-                if(half){read=new Texture2D(width,height,TextureFormat.RGBAHalf,false,true);}
-                else{read=new Texture2D(width,height,TextureFormat.RGBA32,false,false);}
-                read.ReadPixels(new Rect(0,0,width,height),0,0);read.Apply(false);
-                Color[] pixels=read.GetPixels();
+                AsyncGPUReadbackRequest request=AsyncGPUReadback.Request(target,0,TextureFormat.RGBAHalf);
+                double deadline=Time.realtimeSinceStartupAsDouble+30;
+                while(!request.done){
+                    if(Time.realtimeSinceStartupAsDouble>deadline){this.Fail("ショット"+shot.id+"の読み戻しが30秒で終わりません。");yield break;}
+                    yield return null;
+                }
+                if(request.hasError){this.Fail("ショット"+shot.id+"の読み戻しに失敗しました。");yield break;}
+                var raw=request.GetData<ushort>();
+                var pixels=new Color[width*height];
+                for(int i=0;i<pixels.Length;i++){
+                    int j=i*4;
+                    pixels[i]=new Color(Mathf.HalfToFloat(raw[j]),Mathf.HalfToFloat(raw[j+1]),Mathf.HalfToFloat(raw[j+2]),Mathf.HalfToFloat(raw[j+3]));
+                }
                 var encoded=new Color32[pixels.Length];
-                ImageStatistics statistics=MeasureImage(pixels,half,encoded);
-                png=new Texture2D(width,height,TextureFormat.RGBA32,false);
-                png.SetPixels32(encoded);png.Apply(false);
-                shot.width=width;shot.height=height;shot.nanChecked=half;shot.nanCount=statistics.NonFinite;
-                shot.meanLuminance=statistics.MeanLuminance;shot.blackFraction=statistics.BlackFraction;
-                shot.file=shot.id+".png";
-                this.Publish(shot.file,png.EncodeToPNG());
+                ImageStatistics statistics=MeasureImage(pixels,true,encoded);
+                var png=new Texture2D(width,height,TextureFormat.RGBA32,false);
+                try{
+                    png.SetPixels32(encoded);png.Apply(false);
+                    shot.width=width;shot.height=height;shot.nanChecked=true;shot.nanCount=statistics.NonFinite;
+                    shot.meanLuminance=statistics.MeanLuminance;shot.blackFraction=statistics.BlackFraction;
+                    shot.file=shot.id+".png";
+                    this.Publish(shot.file,png.EncodeToPNG());
+                }finally{
+                    Destroy(png);
+                }
                 if(statistics.NonFinite>0){this.Fail("ショット"+shot.id+"にNaN/Infの画素が"+statistics.NonFinite+"個あります。");}
             }finally{
-                RenderTexture.active=previousActive;
-                if(read!=null){Destroy(read);}
-                if(png!=null){Destroy(png);}
                 target.Release();Destroy(target);
             }
         }

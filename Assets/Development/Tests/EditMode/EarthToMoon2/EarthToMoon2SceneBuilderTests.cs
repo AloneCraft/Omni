@@ -7,8 +7,10 @@ using UnityEngine.Rendering;
 
 namespace Omni.EarthToMoon2.Tests{
     /// <summary>
-    /// EarthToMoon2SceneBuilderの生成物の保存を検証します。既存のメッシュ資産へ別の形を保存したら、読み込み済みのMeshのGPUの頂点バッファも新しい形でなければなりません
+    /// EarthToMoon2SceneBuilderの生成物を検証します。既存のメッシュ資産へ別の形を保存したら、読み込み済みのMeshのGPUの頂点バッファも新しい形でなければなりません
     /// (CPU側だけ更新されると、新しい索引と古い頂点で描かれ、塔のフィンが搭乗路をふさいだ)。
+    /// 構造物の材質は、URPの材質の検証(LitShaderのValidateMaterial)を通しても変わらない必要があります
+    /// (変わると読み込むたびに照明の発光が外れ、BRG sidecarも古いと判定されてPlayerのビルドが止まった)。
     /// </summary>
     public sealed class EarthToMoon2SceneBuilderTests{
         private const string TestMeshPath=EarthToMoon2SceneBuilder.Folder+"/Meshes/SaveAssetGpuTest.asset";
@@ -59,6 +61,41 @@ namespace Omni.EarthToMoon2.Tests{
                 }
             }finally{
                 AssetDatabase.DeleteAsset(TestMeshPath);
+            }
+        }
+
+        [Test]
+        public void Build(){
+            // URPの材質の検証を、保存された材質の複製に当てます(資産は変えません)。
+            Type type=Type.GetType("UnityEditor.Rendering.Universal.ShaderGUI.LitShader, Unity.RenderPipelines.Universal.Editor");
+            Assert.That(type,Is.Not.Null);
+            var gui=(ShaderGUI)Activator.CreateInstance(type);
+            {
+                //照明の材質は検証の後も発光する(GIフラグがNoneだと_EMISSIONが外れた)
+                foreach(string name in new[]{"LightAmber","LightWhite"}){
+                    var source=AssetDatabase.LoadAssetAtPath<Material>(EarthToMoon2SceneBuilder.Folder+"/Materials/Structure_"+name+".mat");
+                    Assert.That(source,Is.Not.Null,name);
+                    var copy=new Material(source);
+                    try{
+                        gui.ValidateMaterial(copy);
+                        Assert.That(copy.IsKeywordEnabled("_EMISSION"),Is.True,name);
+                    }finally{
+                        UnityEngine.Object.DestroyImmediate(copy);
+                    }
+                }
+            }
+            {
+                //ガラスの色は検証で変わらない(_Colorは_BaseColorへ揃えられる)
+                var glass=AssetDatabase.LoadAssetAtPath<Material>(EarthToMoon2SceneBuilder.Folder+"/Materials/Structure_Glass.mat");
+                Assert.That(glass,Is.Not.Null);
+                var copy=new Material(glass);
+                try{
+                    gui.ValidateMaterial(copy);
+                    Assert.That(copy.GetColor("_Color"),Is.EqualTo(glass.GetColor("_Color")));
+                    Assert.That(copy.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT"),Is.True);
+                }finally{
+                    UnityEngine.Object.DestroyImmediate(copy);
+                }
             }
         }
     }

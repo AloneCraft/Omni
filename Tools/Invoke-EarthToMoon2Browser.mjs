@@ -51,6 +51,7 @@ const server = http.createServer((request, response) => {
         }
         response.writeHead(200, {
             'Content-Type': mime[path.extname(file)] ?? 'application/octet-stream',
+            'Content-Length': fs.statSync(file).size,
             'Cache-Control': 'no-store',
         });
         fs.createReadStream(file).pipe(response);
@@ -139,6 +140,10 @@ try {
     await call('Page.enable');
     summary.browserVersion = await call('Browser.getVersion');
     await call('Emulation.setDeviceMetricsOverride', {width: 1280, height: 720, deviceScaleFactor: 1, mobile: false});
+    await call('Page.navigate', {url});
+    if (!headless) await call('Page.bringToFront');
+    // navigator.gpuは安全なコンテキスト(localhostを含む)だけに出るので、about:blankではなくページを開いてから調べる。
+    await delay(3000);
     const adapter = await call('Runtime.evaluate', {
         awaitPromise: true, returnByValue: true,
         expression: `(async()=>{
@@ -152,8 +157,6 @@ try {
     });
     summary.adapter = adapter.result.value;
     log('[EarthToMoon2ブラウザ] アダプター: ' + JSON.stringify(summary.adapter));
-    await call('Page.navigate', {url});
-    if (!headless) await call('Page.bringToFront');
 
     // 受入は最大でショット5件×300秒の待機があり得るので、余裕を持って40分待つ。
     const deadline = Date.now() + 40 * 60 * 1000;

@@ -96,7 +96,7 @@ namespace Omni.EarthToMoon2{
             this.m_Material=CoreUtils.CreateEngineMaterial(this.m_Shader);
             this.m_LutMaterial=CoreUtils.CreateEngineMaterial(this.m_LutShader);
             this.m_Pass=new AtmospherePass(this.m_Material);
-            this.m_Transmittance=CreateLut("EarthToMoon2Transmittance",EarthToMoon2AtmosphereModel.TransmittanceWidth,EarthToMoon2AtmosphereModel.TransmittanceHeight,GraphicsFormat.R32G32B32A32_SFloat);
+            this.m_Transmittance=CreateLut("EarthToMoon2Transmittance",EarthToMoon2AtmosphereModel.TransmittanceWidth,EarthToMoon2AtmosphereModel.TransmittanceHeight,TransmittanceFormat());
             this.m_SkyView=CreateLut("EarthToMoon2SkyView",EarthToMoon2AtmosphereModel.SkyViewWidth,EarthToMoon2AtmosphereModel.SkyViewHeight,GraphicsFormat.R16G16B16A16_SFloat);
             this.m_MultiScattering=CreateLut("EarthToMoon2MultiScattering",MultiScatteringSize,MultiScatteringSize,GraphicsFormat.R16G16B16A16_SFloat);
             this.m_TransmittanceReady=false;
@@ -113,6 +113,17 @@ namespace Omni.EarthToMoon2{
             this.m_Commands?.Release();this.m_Commands=null;
             Shader.SetGlobalVector(CameraId,Vector4.zero);
         }
+        /// <summary>
+        /// 透過率LUTの形式。32bit浮動小数を使いますが、WebGPUでは16bit浮動小数にします。WebGPUのUnityは32bit浮動小数のテクスチャを
+        /// 補間できない種類として束ね、補間付きのサンプラーで読む地表のシェーダー(EarthSurfaceLitとそのBRG版)のパイプライン作成が検証で拒否されました。
+        /// アダプターがfloat32-filterableを持つとIsFormatSupported(..., Linear)はtrueを返すため、それでは判定できません(実測)。
+        /// </summary>
+        public static GraphicsFormat TransmittanceFormat(){
+            if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.WebGPU){return GraphicsFormat.R16G16B16A16_SFloat;}
+            if(!SystemInfo.IsFormatSupported(GraphicsFormat.R32G32B32A32_SFloat,GraphicsFormatUsage.Linear)){return GraphicsFormat.R16G16B16A16_SFloat;}
+            return GraphicsFormat.R32G32B32A32_SFloat;
+        }
+
         private static RenderTexture CreateLut(string name,int width,int height,GraphicsFormat format){
             var texture=new RenderTexture(width,height,0,format){name=name,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear,hideFlags=HideFlags.DontSave};
             texture.Create();

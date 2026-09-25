@@ -24,6 +24,8 @@ namespace Omni.EarthToMoon2.Editor{
     /// </summary>
     public static partial class EarthToMoon2SceneBuilder{
         public const string Folder="Assets/Omni/Demo/EarthToMoon2";
+        /// <summary>WebGPU版のHUDの日本語フォント(Tools/Build-EarthToMoon2HudFont.pyで作る)。</summary>
+        public const string HudFontPath=Folder+"/UI/Fonts/EarthToMoon2HudJP.ttf";
         public const string ScenePath=Folder+"/EarthToMoon2.unity";
         /// <summary>共有資産の参照元(EarthToMoon)。ここへは書き込みません。</summary>
         public const string SourceFolder="Assets/Omni/Demo/EarthToMoon";
@@ -401,7 +403,7 @@ namespace Omni.EarthToMoon2.Editor{
             }
             document.panelSettings=panel;
             var hud=g.GetComponent<EarthToMoon2Hud>();if(hud==null){hud=g.AddComponent<EarthToMoon2Hud>();}
-            hud.Configure(director);EditorUtility.SetDirty(hud);
+            hud.Configure(director,AssetDatabase.LoadAssetAtPath<Font>(HudFontPath));EditorUtility.SetDirty(hud);
         }
         private static EarthToMoon2Definition Definition(string name,bool preview){
             string path=Folder+"/Configuration/"+name+".asset";

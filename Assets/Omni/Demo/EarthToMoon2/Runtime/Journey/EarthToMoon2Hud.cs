@@ -72,6 +72,12 @@ namespace Omni.EarthToMoon2{
     [ExecuteAlways]
     public sealed class EarthToMoon2Hud:MonoBehaviour{
         [SerializeField]private EarthToMoon2Director m_Director;
+        /// <summary>
+        /// OSのフォントがない環境(ブラウザのWebGPU版)で使う日本語フォント。Noto Sans JP(SIL Open Font License 1.1)の太さ400を
+        /// HUDに出うる文字だけに絞ったもの(UI/Fonts/EarthToMoon2HudJP.ttf、Tools/Build-EarthToMoon2HudFont.pyで作る)。
+        /// Windowsなどでは従来どおりOSのフォント(Yu Gothic、Meiryo)を使います。
+        /// </summary>
+        [SerializeField]private Font m_WebFont;
         private EarthToMoon2Walker m_Walker;
         private VisualElement m_Root,m_Telemetry,m_Veil;
         private Label m_Mode,m_Chapter,m_Caption,m_Time,m_Metrics,m_Fps;
@@ -82,7 +88,9 @@ namespace Omni.EarthToMoon2{
         private float m_SmoothedFrameSeconds;
         private bool m_PerformanceDiagnosticsHidden;
         internal static bool ShouldHidePerformanceDiagnostics(bool isEditor,float captureDeltaTime){return isEditor&&captureDeltaTime>0;}
-        public void Configure(EarthToMoon2Director director){this.m_Director=director;}
+        public void Configure(EarthToMoon2Director director,Font webFont){this.m_Director=director;this.m_WebFont=webFont;}
+        /// <summary>同梱した日本語フォントを使うか(ブラウザではOSのフォントを読めないため)。</summary>
+        internal static bool UsesWebFont(RuntimePlatform platform,bool hasWebFont){return platform==RuntimePlatform.WebGLPlayer&&hasWebFont;}
         private void OnEnable(){this.Build();}
         private void OnDisable(){if(this.m_Director!=null){this.m_Director.FreeCameraEntered-=this.BlurSeek;}if(this.m_Font!=null){DestroyImmediate(this.m_Font);}this.m_Root=null;}
         private void BlurSeek(){this.m_Progress?.Blur();}
@@ -92,8 +100,11 @@ namespace Omni.EarthToMoon2{
             this.m_Walker=this.m_Director.GetComponent<EarthToMoon2Walker>();
             this.m_Root=doc.rootVisualElement;if(this.m_Root==null){return;}this.m_Root.Clear();
             this.m_Root.pickingMode=PickingMode.Ignore;
-            this.m_Font=Font.CreateDynamicFontFromOSFont(new[]{"Yu Gothic","Meiryo","Arial"},20);
-            this.m_Root.style.unityFont=this.m_Font;this.m_Root.style.color=new Color(0.9f,0.94f,0.97f);
+            // OSのフォントから作ったものだけを所有し、OnDisableで破棄します(同梱したフォント資産は破棄しません)。
+            if(this.m_Font!=null){DestroyImmediate(this.m_Font);this.m_Font=null;}
+            Font font=this.m_WebFont;
+            if(!UsesWebFont(Application.platform,this.m_WebFont!=null)){this.m_Font=Font.CreateDynamicFontFromOSFont(new[]{"Yu Gothic","Meiryo","Arial"},20);font=this.m_Font;}
+            this.m_Root.style.unityFont=font;this.m_Root.style.color=new Color(0.9f,0.94f,0.97f);
             // 再生開始前の待機中は、粗い地表(海の上に浮いて見えるステーション)を見せないよう画面を覆います。HUDはこの上に描きます。
             this.m_Veil=new VisualElement();this.m_Veil.pickingMode=PickingMode.Ignore;this.m_Veil.style.position=Position.Absolute;
             this.m_Veil.style.left=0;this.m_Veil.style.top=0;this.m_Veil.style.right=0;this.m_Veil.style.bottom=0;

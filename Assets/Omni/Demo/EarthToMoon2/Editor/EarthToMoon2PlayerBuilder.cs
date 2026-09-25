@@ -4,9 +4,11 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using Omni.PlanetSurface;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.Rendering;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -32,6 +34,12 @@ namespace Omni.EarthToMoon2.Editor{
         /// Mobile HighはForward+で、HDR、描画解像度0.8倍、影は1段(1024)です。
         /// </summary>
         public const string WebGpuQualityLevel="Mobile High";
+        /// <summary>
+        /// WebGPU版の月の定義。元の定義(MoonProcedural)と設定は同じで、標高(LOLA 5760x2880、63MB)とアルベド(4k)だけを
+        /// 2880x1440と2kに縮めたもの(Earth to MoonのWebGPU版と共有、PlanetSurfaceBuildDataPipelineが生成)。
+        /// 縮めた分の細部は、表面LODの手続き的な詳細(SurfaceDetail.compute)と着陸地点付近の地域標高(SLDEM)が補います。
+        /// </summary>
+        public const string WebGpuMoonDefinitionPath="Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/MoonProcedural.WebGpu.asset";
 
         /// <summary>バッチモード用の入口です(-executeMethod)。失敗したら終了コード1で終わります。</summary>
         public static void BuildWindowsCommandLine(){Run(BuildWindows);}
@@ -92,7 +100,12 @@ namespace Omni.EarthToMoon2.Editor{
                 PlayerSettings.WebGL.maximumMemorySize=4096;
                 Action restoreQuality=RestrictQuality("WebGL",WebGpuQualityLevel);
                 try{
-                    return Build(WebGpuOutput,WebGpuOutput,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);
+                    BuildingWebGpu=true;
+                    try{
+                        return Build(WebGpuOutput,WebGpuOutput,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);
+                    }finally{
+                        BuildingWebGpu=false;
+                    }
                 }finally{
                     restoreQuality();
                 }
@@ -110,6 +123,8 @@ namespace Omni.EarthToMoon2.Editor{
             if(Directory.Exists(folder)){Directory.Delete(folder,true);}
             Debug.Log(LogPrefix+target+"のビルドを始めます。出力="+location);
             BuildReport report;
+            UsedShaders=CollectUsedShaders();
+            s_Stripped.Clear();
             Building=true;
             try{
                 report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
@@ -117,7 +132,9 @@ namespace Omni.EarthToMoon2.Editor{
                 });
             }finally{
                 Building=false;
+                UsedShaders=null;
             }
+            LogStripped();
             if(report.summary.result!=BuildResult.Succeeded){
                 throw new InvalidOperationException(target+"のビルドに失敗しました: "+report.summary.result+" エラー"+report.summary.totalErrors+"件");
             }
@@ -153,8 +170,42 @@ namespace Omni.EarthToMoon2.Editor{
             }
         }
 
-        /// <summary>このビルダーのBuildPlayerの実行中か(EarthToMoon2BuildSsaoSynchronizerが見ます)。</summary>
+        /// <summary>このビルダーのBuildPlayerの実行中か(EarthToMoon2BuildSsaoSynchronizerとEarthToMoon2BuildShaderStripperが見ます)。</summary>
         internal static bool Building{get;private set;}
+        /// <summary>このビルダーのWebGPU版を作っている間か(EarthToMoon2WebGpuSceneDegraderが見ます)。</summary>
+        internal static bool BuildingWebGpu{get;private set;}
+        /// <summary>EarthToMoon2のSceneから使われるシェーダーの名前(とそのBRG版)。ビルドの間だけ設定します。</summary>
+        internal static HashSet<string> UsedShaders{get;private set;}
+        private static readonly Dictionary<string,int> s_Stripped=new Dictionary<string,int>();
+
+        /// <summary>
+        /// Sceneの依存(材質とコンポーネントが参照するシェーダー。WebGPU版では差し替える月の定義の依存も)から、使うシェーダーの名前を集めます。
+        /// BRGのsidecarシェーダーは元のシェーダーのGUIDで名付けられる(Omni/Generated/BRG/&lt;GUID&gt;)ので、それも加えます。
+        /// </summary>
+        private static HashSet<string> CollectUsedShaders(){
+            var names=new HashSet<string>(StringComparer.Ordinal);
+            var roots=new List<string>{EarthToMoon2SceneBuilder.ScenePath};
+            if(BuildingWebGpu){roots.Add(WebGpuMoonDefinitionPath);}
+            foreach(string path in AssetDatabase.GetDependencies(roots.ToArray(),true)){
+                var shader=AssetDatabase.LoadAssetAtPath<Shader>(path);
+                if(shader==null){continue;}
+                names.Add(shader.name);
+                names.Add("Omni/Generated/BRG/"+AssetDatabase.AssetPathToGUID(path));
+            }
+            Debug.Log(LogPrefix+"Sceneが使うシェーダーは"+(names.Count/2)+"個です: "+string.Join(", ",names.Where(name=>!name.StartsWith("Omni/Generated/BRG/",StringComparison.Ordinal))));
+            return names;
+        }
+
+        internal static void RecordStripped(string shader,int variants){
+            s_Stripped.TryGetValue(shader,out int count);
+            s_Stripped[shader]=count+variants;
+        }
+
+        private static void LogStripped(){
+            if(s_Stripped.Count==0){return;}
+            Debug.Log(LogPrefix+"Sceneで使わないシェーダー"+s_Stripped.Count+"個の組み合わせ"+s_Stripped.Values.Sum()+"個を外しました: "+
+                string.Join(", ",s_Stripped.OrderByDescending(pair=>pair.Value).Select(pair=>pair.Key+"("+pair.Value+")")));
+        }
 
         /// <summary>
         /// SSAOのRenderer featureが持つshaderのcacheを、OmniのRadial対応SSAOシェーダーへ合わせます。Omniはこの同期を描画の直前に行います
@@ -303,6 +354,54 @@ namespace Omni.EarthToMoon2.Editor{
         public void OnProcessScene(Scene scene,BuildReport report){
             if(report==null||!EarthToMoon2PlayerBuilder.Building){return;}
             EarthToMoon2PlayerBuilder.SynchronizeSsao();
+        }
+    }
+
+    /// <summary>
+    /// EarthToMoon2PlayerBuilderのビルド中だけ、EarthToMoon2のSceneで使わないシェーダーの組み合わせを外します。
+    /// プロジェクトのResourcesなどから、TerrainやParticles、SpeedTree、ComplexLit、SimpleLit、TextMeshProのURP Litなどの
+    /// Radial版と元のURP版が入り、WebGPU版では圧縮前で約150MBを占めていました。Hidden/で始まる内部用のシェーダー、
+    /// Unity内蔵のシェーダー、Sceneが使うシェーダーとそのBRG版、下の一覧は残します。
+    /// </summary>
+    internal sealed class EarthToMoon2BuildShaderStripper:IPreprocessShaders{
+        /// <summary>Sceneの依存には現れないが、実行時に既定の材質や変換で使われうるため残すシェーダー。</summary>
+        private static readonly HashSet<string> s_Keep=new HashSet<string>(StringComparer.Ordinal){
+            "Universal Render Pipeline/Lit","Universal Render Pipeline/Unlit","Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit","Custom/StencilOnly"
+        };
+        public int callbackOrder=>10000;
+        public void OnProcessShader(Shader shader,ShaderSnippetData snippet,IList<ShaderCompilerData> data){
+            HashSet<string> used=EarthToMoon2PlayerBuilder.UsedShaders;
+            if(!EarthToMoon2PlayerBuilder.Building||used==null||data.Count==0){return;}
+            string name=shader.name;
+            if(name.StartsWith("Hidden/",StringComparison.Ordinal)||used.Contains(name)||s_Keep.Contains(name)){return;}
+            string path=AssetDatabase.GetAssetPath(shader);
+            if(!path.StartsWith("Assets/",StringComparison.Ordinal)&&!path.StartsWith("Packages/",StringComparison.Ordinal)){return;}
+            EarthToMoon2PlayerBuilder.RecordStripped(name,data.Count);
+            data.Clear();
+        }
+    }
+
+    /// <summary>
+    /// EarthToMoon2PlayerBuilderのWebGPU版のビルド中だけ、ビルド用のSceneのコピーで月の定義をWebGPU用(標高2880x1440、アルベド2k)へ差し替えます。
+    /// 元のScene資産は変えません。
+    /// </summary>
+    internal sealed class EarthToMoon2WebGpuSceneDegrader:IProcessSceneWithReport{
+        public int callbackOrder=>-500;
+        public void OnProcessScene(Scene scene,BuildReport report){
+            if(report==null||!EarthToMoon2PlayerBuilder.BuildingWebGpu){return;}
+            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(EarthToMoon2PlayerBuilder.WebGpuMoonDefinitionPath);
+            if(definition==null){throw new BuildFailedException("WebGPU用の月の定義がありません: "+EarthToMoon2PlayerBuilder.WebGpuMoonDefinitionPath);}
+            int swapped=0;
+            foreach(GameObject root in scene.GetRootGameObjects()){
+                foreach(EarthToMoon2MoonSurface moon in root.GetComponentsInChildren<EarthToMoon2MoonSurface>(true)){
+                    var serialized=new SerializedObject(moon);
+                    serialized.FindProperty("m_Definition").objectReferenceValue=definition;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                    swapped++;
+                }
+            }
+            if(swapped!=1){throw new BuildFailedException("月の表面が1つではありません("+swapped+"個)。");}
+            Debug.Log("[EarthToMoon2ビルド] 月の定義をWebGPU用(標高2880x1440、アルベド2k)へ差し替えました。細部は表面LODの手続き的な詳細が補います。");
         }
     }
 }
