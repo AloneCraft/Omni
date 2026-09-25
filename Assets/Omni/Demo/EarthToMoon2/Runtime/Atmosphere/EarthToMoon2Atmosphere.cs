@@ -77,6 +77,8 @@ namespace Omni.EarthToMoon2{
         public static bool HasSkyAmbient{get;private set;}
         public static SphericalHarmonicsL2 SkyAmbient{get;private set;}
         public static int SkyAmbientUpdates{get;private set;}
+        /// <summary>有限でない値を含んだため捨てた読み戻しの数です(捨てた間は前回の環境光を使い続けます)。</summary>
+        public static int SkyAmbientRejected{get;private set;}
 
         /// <summary>既定の調整値です。Builderが再生成のたびに設定し、Sceneに保存された古い値を残しません。</summary>
         public const float DefaultSunIntensity=24,DefaultMultiScatteringAlbedo=0.3f;
@@ -182,19 +184,32 @@ namespace Omni.EarthToMoon2{
             float intensity=this.m_SunIntensity,albedo=this.m_GroundAlbedo;
             Color sunColor=Color.white;float sunIntensity=1;
             if(this.m_Sun!=null){sunColor=this.m_Sun.color;sunIntensity=this.m_Sun.intensity;}
-            AsyncGPUReadback.Request(this.m_SkyView,0,TextureFormat.RGBAFloat,request=>{
+            // LUTと同じ半精度のまま読み戻して自分で変換します。32bit浮動小数への変換を読み戻しに任せると、
+            // WebGPUでは値が壊れて環境光がNaNになり、それを読むLitの構造物がNaNで描かれ、ブルームで白い大きな塊に広がりました。
+            AsyncGPUReadback.Request(this.m_SkyView,0,TextureFormat.RGBAHalf,request=>{
                 this.m_ReadbackPending=false;
                 if(request.hasError){return;}
-                NativeArray<Vector4> texels=request.GetData<Vector4>();
+                NativeArray<ushort> raw=request.GetData<ushort>();
+                var texels=new NativeArray<Vector4>(raw.Length/4,Allocator.Temp);
+                bool finite=true;
+                for(int i=0;i<texels.Length;i++){
+                    var texel=new Vector4(Mathf.HalfToFloat(raw[i*4]),Mathf.HalfToFloat(raw[i*4+1]),Mathf.HalfToFloat(raw[i*4+2]),Mathf.HalfToFloat(raw[i*4+3]));
+                    if(!IsFinite(texel.x)||!IsFinite(texel.y)||!IsFinite(texel.z)){finite=false;}
+                    texels[i]=texel;
+                }
+                // 有限でない値があれば捨て、前回の環境光を使い続けます(もっともらしいが根拠のない照明を出さないため)。
+                if(!finite){texels.Dispose();SkyAmbientRejected++;return;}
                 Vector3 camera=new Vector3(cameraKm.x,cameraKm.y,cameraKm.z);
                 Vector3 up=camera.normalized;
                 // 地面の見かけの明るさ: 海面の拡散反射率 × 太陽光(地表シェーダーと同じLambertの規約) × 太陽の高度。
                 float cosSun=Mathf.Max(0,Vector3.Dot(up,toSun));
                 Color ground=sunColor*sunIntensity*albedo*cosSun;
                 SkyAmbient=ProjectSkyView(texels,EarthToMoon2AtmosphereModel.SkyViewWidth,EarthToMoon2AtmosphereModel.SkyViewHeight,camera.magnitude,radius,up,toSun,intensity,ground);
+                texels.Dispose();
                 HasSkyAmbient=true;SkyAmbientUpdates++;
             });
         }
+        private static bool IsFinite(float value){return !float.IsNaN(value)&&!float.IsInfinity(value);}
 
         /// <summary>
         /// SkyView LUT(放射輝度、太陽倍率前)を球面調和L2へ投影します。各画素の方向と立体角をLUTの写像から求め、

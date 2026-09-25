@@ -76,6 +76,8 @@ namespace Omni.EarthToMoon2{
             public List<string> errors=new List<string>();
             /// <summary>地表のシェーダー(EarthSurfaceLit)が読むテクスチャと大気のLUTの実際の形式(WebGPUで補間できない形式を見分けるため)。</summary>
             public List<string> textureFormats=new List<string>();
+            /// <summary>空の環境光(SkyViewの読み戻し)を更新した数と、有限でない値のため捨てた数です。</summary>
+            public int skyAmbientUpdates,skyAmbientRejected;
             public bool completed;
         }
 
@@ -119,6 +121,8 @@ namespace Omni.EarthToMoon2{
                 }
             }
             this.m_Report.screenWidth=Screen.width;this.m_Report.screenHeight=Screen.height;
+            this.m_Report.skyAmbientUpdates=EarthToMoon2Atmosphere.SkyAmbientUpdates;this.m_Report.skyAmbientRejected=EarthToMoon2Atmosphere.SkyAmbientRejected;
+            if(this.m_Report.skyAmbientRejected>0){this.Fail("空の環境光の読み戻しを"+this.m_Report.skyAmbientRejected+"回捨てました(有限でない値)。");}
             this.m_Report.totalAllocatedMegabytes=UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()/1048576.0;
             this.m_Report.totalReservedMegabytes=UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong()/1048576.0;
             this.m_Report.completed=this.m_Report.errors.Count==0;

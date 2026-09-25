@@ -58,7 +58,7 @@ namespace Omni.EarthToMoon2{
             if(this.m_Lod==null){this.m_Lod=this.gameObject.AddComponent<PlanetSurfaceLod>();}
             // 登録解除したパッチの破棄を数フレーム遅らせ、Scene BRGのFatal Faultを避けます(PlanetSurfaceLod.DeferRendererDestruction、opt-in)。
             this.m_Lod.DeferRendererDestruction=true;
-            this.m_Profile=SurfaceQualityProfile.Current();this.m_DefaultUpdateBudget=this.m_Profile.UpdateBudgetMilliseconds;
+            this.m_Profile=EarthProfile(Application.platform);this.m_DefaultUpdateBudget=this.m_Profile.UpdateBudgetMilliseconds;
             this.m_Lod.Initialize(this.m_Definition,this.m_Material,this.m_Viewer,this.HeightSource,this.m_LegacyRenderers,null,false,this.m_Profile,null,0);
             SurfaceVerificationLog.Info("[EarthToMoon2Earth] GEBCO land elevation + sea level + island layer("+(this.m_IslandHeights!=null)+"); viewer-following LOD.");
         }
@@ -112,6 +112,19 @@ namespace Omni.EarthToMoon2{
             if(heights.Length!=(long)width*rows){throw new ArgumentException("地球標高の寸法が不正です。");}
             var grid=new SphericalHeightGrid(width,rows,(x,y)=>heights[y*width+x],20000);
             return new ConstrainedSurfaceEvaluator(grid,definition.RadiusMeters,definition.Generation);
+        }
+
+        /// <summary>
+        /// 地球の表面LODの予算です。WebGPU(ブラウザ)の標準予算は表示パッチ512枚で、地上の足元(S3)では細分化が要求の20段に届かず13段で止まり、
+        /// 近くの大きな三角形がRadialの頂点ごとの圧縮で縦の筋に崩れました。地球だけ表示パッチをWindowsと同じ2048枚にし、
+        /// それに合わせてCPUとGPUの予算を256MBにします(格子16分割で見積もりは約150MBと160MB。法線タイルはWebGPUの128のまま)。
+        /// </summary>
+        public static SurfaceQualityProfile EarthProfile(RuntimePlatform platform){
+            if(platform!=RuntimePlatform.WebGLPlayer){return SurfaceQualityProfile.Windows();}
+            SurfaceQualityProfile profile=SurfaceQualityProfile.WebGpu();
+            profile.MaximumVisiblePatches=2048;
+            profile.CpuBudgetBytes=256L*1024*1024;profile.GpuBudgetBytes=256L*1024*1024;
+            return profile;
         }
 
         /// <summary>島の高さ上書き層(描画と同じ格子、海底は海面0で頭打ち)を返します。受入ショット(S3)の汀線探索に使います。</summary>
