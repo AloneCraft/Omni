@@ -43,6 +43,26 @@ namespace Omni.EarthToMoon2{
                 Look(-3800,-4300,2300,1300,200,100,out position,out rotation);
                 return;
             }
+            if(id=="U1"){
+                // 診断用(Idsに含めません): S3と同じ湾の30m内陸で、地面より10m下から海の方向を水平に見ます。
+                // 自由カメラは毎フレーム地表から目の高さ以上へ戻されるので(EarthToMoon2Director.KeepOutsideEarth)、収束後は地表の上から撮れるはずです。
+                // 地表の下に残ると、地表を下から見て、パッチの縁のスカートが縦縞の壁に見えました(ユーザー報告の画像)。
+                double theta=152*Math.PI/180;
+                var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2EarthSurface>();
+                if(earth==null||!UnityEngine.Application.isPlaying){throw new InvalidOperationException("U1は実行中だけ撮れます。");}
+                var island=earth.CreateIslandLayer();
+                double cx=EarthToMoon2IslandLayout.CenterEastMeters,cy=EarthToMoon2IslandLayout.CenterNorthMeters;
+                double waterline=double.NaN;
+                for(double r=1500;r<3500;r+=0.5){
+                    if(island.Sample(cx+r*Math.Cos(theta),cy+r*Math.Sin(theta))<0.3){waterline=r;break;}
+                }
+                if(double.IsNaN(waterline)){throw new InvalidOperationException("U1の汀線が見つかりません。");}
+                double eye=waterline-30;
+                double ex=cx+eye*Math.Cos(theta),ey=cy+eye*Math.Sin(theta);
+                double depth=island.Sample(ex,ey)-10;
+                Look(ex,ey,depth,cx+(eye+200)*Math.Cos(theta),cy+(eye+200)*Math.Sin(theta),depth,out position,out rotation);
+                return;
+            }
             if(id=="S3"){
                 // 湾(島の重心から方位152度)の汀線を高さ格子から探し、30m内陸で目線1.7m、6m先の地面を見下ろします。
                 double theta=152*Math.PI/180;

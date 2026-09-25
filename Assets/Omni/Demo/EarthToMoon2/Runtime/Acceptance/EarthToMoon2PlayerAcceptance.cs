@@ -55,7 +55,7 @@ namespace Omni.EarthToMoon2{
             public double meanLuminance;
             public double blackFraction;
             public string file="";
-            /// <summary>降下の記録(Report.descent)だけ: 撮ったときの月面からの高度(メートル)。</summary>
+            /// <summary>撮ったときのカメラの地表からの高さ(メートル)。固定ショットは対象の天体の地表(描画と同じ高さの正本)、降下の記録は月の平均半径からです。</summary>
             public double altitudeMeters;
         }
 
@@ -307,9 +307,23 @@ namespace Omni.EarthToMoon2{
                     try{this.Publish(shot.id+".screen.png",screen.EncodeToPNG());}
                     finally{Destroy(screen);}
                 }
+                shot.altitudeMeters=SurfaceClearance(director,id);
                 this.m_Report.shots.Add(shot);
-                Debug.Log(LogPrefix+"ショット"+id+": 収束="+shot.surfaceReady+" "+shot.level+" 待ち"+shot.waitedSeconds.ToString("F1")+"秒 平均輝度="+shot.meanLuminance.ToString("F4")+" 黒画素="+(shot.blackFraction*100).ToString("F2")+"% NaN/Inf="+shot.nanCount+"(検査="+shot.nanChecked+")");
+                Debug.Log(LogPrefix+"ショット"+id+": 地表からの高さ="+shot.altitudeMeters.ToString("F2")+"m 収束="+shot.surfaceReady+" "+shot.level+" 待ち"+shot.waitedSeconds.ToString("F1")+"秒 平均輝度="+shot.meanLuminance.ToString("F4")+" 黒画素="+(shot.blackFraction*100).ToString("F2")+"% NaN/Inf="+shot.nanCount+"(検査="+shot.nanChecked+")");
             }
+        }
+
+        /// <summary>カメラの、ショットの対象の天体の地表(描画と同じ高さの正本)からの高さ(メートル)です。</summary>
+        private static double SurfaceClearance(EarthToMoon2Director director,string id){
+            L.Vector3 position=director.CameraPose.LocalPosition;
+            if(EarthToMoon2Shots.OnMoon(id)){
+                var moon=FindAnyObjectByType<EarthToMoon2MoonSurface>();
+                if(moon!=null){return moon.GetSurfaceClearanceMeters(position);}
+                return 0;
+            }
+            var earth=FindAnyObjectByType<EarthToMoon2EarthSurface>();
+            if(earth!=null){return earth.GetSurfaceClearanceMeters(position);}
+            return 0;
         }
 
         /// <summary>

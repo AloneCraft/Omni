@@ -282,7 +282,7 @@ namespace Omni.EarthToMoon2{
             L.Vector3 step=EarthToMoon2Math.Scale(EarthToMoon2Math.Local(direction.x,direction.y,direction.z),EarthToMoon2Math.Number(this.m_Speed*boost*UnityEngine.Time.unscaledDeltaTime));
             L.Vector3 p=EarthToMoon2Math.Add(this.m_CameraPose.LocalPosition,step);
             p=this.KeepOutsideMoon(p);
-            p=KeepOutsideEarth(p);
+            p=this.KeepOutsideEarth(p);
             this.WritePose(p,EarthToMoon2Math.Rotation(rotation));
             this.RecordFreePose();
         }
@@ -290,8 +290,15 @@ namespace Omni.EarthToMoon2{
             if(this.m_MoonSurface!=null&&this.m_MoonSurface.isActiveAndEnabled){return this.m_MoonSurface.ClampParentSpacePosition(p,EarthToMoon2RideModel.EyeHeight);}
             return KeepOutsideSphere(p,EarthToMoon2Math.MoonCenter,EarthToMoon2Math.Read(EarthToMoon2Math.MoonRadius)+0.25);
         }
-        // 地表(島・海)の接地は地球表面LOD導入時に高さソースへ置き換えます。現段階は平均半径の外側だけを保証します。
-        private static L.Vector3 KeepOutsideEarth(L.Vector3 p){return KeepOutsideSphere(p,L.Vector3.Zero,EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius)+0.25);}
+        // 地球でも月と同じく、描画と同じ地表(島と海面)から目の高さより下へ入れません。
+        // (以前は平均半径の外側だけを保証していたため、海抜より高い島の陸では地面の中へ入れ、地表を下から見て縦縞の壁が見えました。)
+        private L.Vector3 KeepOutsideEarth(L.Vector3 p){
+            if(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled){
+                if(this.m_EarthSurface.GetSurfaceClearanceMeters(p)>=EarthToMoon2RideModel.EyeHeight){return p;}
+                return this.m_EarthSurface.SetParentSpaceSurfaceClearance(p,EarthToMoon2RideModel.EyeHeight);
+            }
+            return KeepOutsideSphere(p,L.Vector3.Zero,EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius)+0.25);
+        }
         private static L.Vector3 KeepOutsideSphere(L.Vector3 p,L.Vector3 center,double minimum){
             L.Vector3 delta=EarthToMoon2Math.Subtract(p,center);
             if(EarthToMoon2Math.Length(delta)>=minimum){return p;}
