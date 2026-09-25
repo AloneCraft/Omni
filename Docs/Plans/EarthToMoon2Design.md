@@ -73,6 +73,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 - 歩き 1.4 m/s、Shift で 4 m/s、Space で跳ぶ(初速 2.6 m/s)。重力は地球 9.81、月 1.62 m/s²で、月面では歩くと小さく跳ねる(初速 1.1 m/s)。右ドラッグで見回し、水平線は常に水平(見上げ・見下ろしは 85 度まで)。Unity の物理は使わない。
 - 接地は描画と同じ高さ正本(`EarthToMoon2EarthSurface`/`EarthToMoon2MoonSurface` の `SetParentSpaceSurfaceClearance`)へ double で投影する。施設は `EarthToMoon2WalkSurface` の柱状の塊(上面の高さ付き)で表し、形は Builder の生成と同じ寸法・同じ切り欠き規則にする。段差 0.5 m より高い塊は壁で、地形の標高が海面以下の所へは進まない。頭上に浮いた部材と移動体(客室・船)は含めない。
 - 姿勢は `EarthToMoon2Director.MoveFree` で書き、歩行中は Director の自由移動(WASD/QE)を止める。「演出へ復帰」は歩いた経路も逆にたどる。
+- 一歩の受け入れと上下の動きは `EarthToMoon2Walker.StepFeet`(実行時と受入テストで共通)。受入(P10)は、地球の施設と月面の到着施設の7か所から合計 1 万歩以上の乱歩で、毎歩、足元が歩行面より下にならず、乗れない塊に入らず、目線が地形から 1.7 m 以上あること(`EarthToMoon2WalkerTests.StepFeet`)。
 
 ## ポストエフェクトと露出
 

@@ -53,6 +53,21 @@ namespace Omni.EarthToMoon2{
             if(feet<=groundTop){feet=groundTop;speed=0;grounded=true;}
         }
 
+        /// <summary>
+        /// 水平の一歩を受け入れるかを決め、足元の高さを時間dtだけ進めます。戻り値は一歩を受け入れたかどうかです(実行時の歩行と受入テストが同じ規則を使います)。
+        /// currentTop/candidateTopは今の位置と一歩先の歩行面の高さで、一歩先が海か、段差StepHeightMetersより高ければ動きません。
+        /// jumpなら接地中に跳び、hop(月面)なら接地中に動いたとき小さく跳ねます。
+        /// </summary>
+        public static bool StepFeet(double currentTop,double candidateTop,bool candidateWater,ref double feet,ref double speed,ref bool grounded,double gravity,double dt,bool jump,bool hop){
+            bool moved=!candidateWater&&candidateTop-feet<=EarthToMoon2WalkSurface.StepHeightMeters;
+            double groundTop=currentTop;
+            if(moved){groundTop=candidateTop;}
+            if(grounded&&jump){speed=JumpSpeed;grounded=false;}
+            else if(grounded&&hop&&moved){speed=MoonHopSpeed;grounded=false;}
+            StepVertical(ref feet,ref speed,ref grounded,groundTop,gravity,dt);
+            return moved;
+        }
+
         private void Update(){
             if(!Application.isPlaying||this.m_Director==null){return;}
             Keyboard k=Keyboard.current;
@@ -142,22 +157,20 @@ namespace Omni.EarthToMoon2{
             if(UnityEngine.Time.realtimeSinceStartupAsDouble<this.automationUntil){input=this.automationMove;run=this.automationRun;}
             if(this.automationJump){jump=true;this.automationJump=false;}
             L.Vector3 candidate=p;
-            bool moving=input.sqrMagnitude>0;
-            if(moving){
+            double currentTop=this.TopAt(p),candidateTop=currentTop;
+            bool water=false;
+            if(input.sqrMagnitude>0){
                 V forward=V.ProjectOnPlane(rotation*V.forward,up).normalized;
                 V right=V.Cross(up,forward).normalized;
                 double speed=WalkSpeed;if(run){speed=RunSpeed;}
                 V direction=(forward*input.z+right*input.x).normalized;
                 candidate=EarthToMoon2Math.Add(p,EarthToMoon2Math.Scale(EarthToMoon2Math.Local(direction.x,direction.y,direction.z),EarthToMoon2Math.Number(speed*dt)));
-                double top=this.TopAt(candidate);
-                bool water=!this.onMoon&&top<=0&&this.m_Earth.GetSurfaceHeightMeters(candidate)<=SeaLevel;
-                if(water||top-this.feet>EarthToMoon2WalkSurface.StepHeightMeters){candidate=p;moving=false;}
+                candidateTop=this.TopAt(candidate);
+                water=!this.onMoon&&candidateTop<=0&&this.m_Earth.GetSurfaceHeightMeters(candidate)<=SeaLevel;
             }
-            double groundTop=this.TopAt(candidate);
-            if(this.grounded&&jump){this.verticalSpeed=JumpSpeed;this.grounded=false;}
-            else if(this.grounded&&this.onMoon&&moving){this.verticalSpeed=MoonHopSpeed;this.grounded=false;}
             double gravity=EarthGravity;if(this.onMoon){gravity=MoonGravity;}
-            StepVertical(ref this.feet,ref this.verticalSpeed,ref this.grounded,groundTop,gravity,dt);
+            bool moved=StepFeet(currentTop,candidateTop,water,ref this.feet,ref this.verticalSpeed,ref this.grounded,gravity,dt,jump,this.onMoon&&input.sqrMagnitude>0);
+            if(!moved){candidate=p;}
             this.m_Director.MoveFree(this.Project(candidate,this.feet),rotation);
         }
 
