@@ -1459,10 +1459,10 @@ namespace Omni.Editor.Manager
 
         private static void SetProductBuildScene()
         {
-            const string demoScene="Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity";
+            const string demoScene=OmniProductDemo.ScenePath;
             if(string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(demoScene)))
             {
-                throw new FileNotFoundException("EarthToMoon demo scene is missing.",demoScene);
+                throw new FileNotFoundException("Product demo scene is missing.",demoScene);
             }
             EditorBuildSettings.scenes=new[] { new EditorBuildSettingsScene(demoScene,true) };
         }

@@ -13,9 +13,9 @@ namespace Omni.Editor.Tests
 {
     public sealed class OmniProductSceneLayoutTests
     {
-        private const string DemoScene="Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity";
-        // EarthToMoon2は受入まで製品Build対象外の並存デモです。製品デモ(Build Settings)はDemoSceneだけです。
-        private static readonly string[] AllowedDemoScenes={DemoScene,"Assets/Omni/Demo/EarthToMoon2/EarthToMoon2.unity"};
+        // 製品デモ(Build Settings)はDemoSceneだけです。2026-09-25にEarthToMoon2へ切り替え、旧EarthToMoonは並存するデモとして残します。
+        private const string DemoScene=OmniProductDemo.ScenePath;
+        private static readonly string[] AllowedDemoScenes={OmniProductDemo.LegacyScenePath,DemoScene};
         private const string VerificationScene=
             "Assets/Omni/Verification/Functions/Shaders/StandardUrpShaders.unity";
         private const string MaterialRoot=

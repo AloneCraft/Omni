@@ -4,7 +4,7 @@
 
 Earth to Moon 2 は、Earth to Moon の見た目を作り直す兄弟デモである。赤道の島から軌道エレベーターで宇宙へ上がり、静止軌道で乗り換えて月面へ降りるまでを、Logical 座標と Radial 表示で連続的に扱う。Scene は `Assets/Omni/Demo/EarthToMoon2/EarthToMoon2.unity`。Scene、Runtime/Editor asmdef、テストが現在の実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
 
-受入が済むまで、製品デモ（Build Settings）は Earth to Moon のままとする。Earth to Moon の見た目と挙動は変えない。
+2026-09-25 に受入(P11 WebGPU、P12 DX12)を通り、ユーザー判断で製品デモ(Build Settings の先頭、`OmniProductDemo.ScenePath`)を Earth to Moon 2 へ切り替えた。旧 Earth to Moon は並存するデモとして残し、見た目と挙動は変えない。旧デモ専用の道具(性能計測 Player の `OmniPerformancePlayerBuilder`、検証用の `open-earth-to-moon-scene`)は旧 Scene のまま。Build Settings の 2 番目以降には Terminal 側の Scene が登録されている(bf1460ec)ため、`OmniProductSceneLayoutTests` の Build Settings の検査は先頭だけ一致し、失敗したまま。
 
 ## 構成
 
@@ -171,4 +171,3 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 
 - 地上ステーションの建物内部の照明は APV のベイクで表す(開発中は不要。後で行う)。EarthToMoon2 専用の URP 資産(Light Probe System=APV)へ Scene 単位で切り替え、製品の PC_High(Light Probe Groups、公式デモの移行確認用)は変えない。施設は局所座標(原点付近)で焼き、実行時は worldOffset で配置する(6371 km の絶対座標で焼くと float 精度で崩れる)。
 - 海の頂点変位(波の形状)と水中の海底の見え方は再検討する。体積雲は実験的(既定で無効)で、見た目の未解決点と費用(C1 で 1080p 換算約 4 ms)が残る。有効にするなら半解像度と時間方向の再投影で費用を下げ、影の混ぜ方を直してから受入を撮り直す。
-- 製品デモを Earth to Moon 2 へ切り替える時期は、受入後に決める。
