@@ -35,6 +35,11 @@ namespace Omni.EarthToMoon2.Editor{
         /// </summary>
         public const string WebGpuQualityLevel="Mobile High";
         /// <summary>
+        /// Windows版の品質(製品の最高品質)。既定では全品質(Mobile Low/High、PC Low/High)のURP資産の機能を合わせたシェーダーの組み合わせが入り、
+        /// Radial LitのForwardLitが9216通りになってOmniの上限(8192)で止まったため、ビルドの間だけPC Highだけにします。
+        /// </summary>
+        public const string WindowsQualityLevel="PC High";
+        /// <summary>
         /// WebGPU版の月の定義。元の定義(MoonProcedural)と設定は同じで、標高(LOLA 5760x2880、63MB)とアルベド(4k)だけを
         /// 2880x1440と2kに縮めたもの(Earth to MoonのWebGPU版と共有、PlanetSurfaceBuildDataPipelineが生成)。
         /// 縮めた分の細部は、表面LODの手続き的な詳細(SurfaceDetail.compute)と着陸地点付近の地域標高(SLDEM)が補います。
@@ -67,7 +72,12 @@ namespace Omni.EarthToMoon2.Editor{
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64,false);
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,new[]{GraphicsDeviceType.Direct3D12});
                 PlayerSettings.enableFrameTimingStats=true;
-                return Build(WindowsOutput,Path.GetDirectoryName(WindowsOutput),BuildTarget.StandaloneWindows64,BuildTargetGroup.Standalone,0);
+                Action restoreQuality=RestrictQuality("Standalone",WindowsQualityLevel);
+                try{
+                    return Build(WindowsOutput,Path.GetDirectoryName(WindowsOutput),BuildTarget.StandaloneWindows64,BuildTargetGroup.Standalone,0);
+                }finally{
+                    restoreQuality();
+                }
             }finally{
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,apis);
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64,automatic);

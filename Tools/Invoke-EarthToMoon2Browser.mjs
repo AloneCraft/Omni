@@ -1,5 +1,5 @@
 // EarthToMoon2のWebGPU版(Build/EarthToMoon2/WebGPU)をlocalhostで配信し、自前で起動したChromeで受入(?e2-acceptance=<モード>)を実行して証跡を回収する。
-// 使い方: node Tools/Invoke-EarthToMoon2Browser.mjs [chrome|edge] [--build <フォルダー>] [--modes shots] [--headless]
+// 使い方: node Tools/Invoke-EarthToMoon2Browser.mjs [chrome|edge] [--build <フォルダー>] [--modes shots] [--query <診断用のクエリ>] [--headless]
 // 出力: Logs/EarthToMoon2/WebGPU/<RunId>/(report.json、complete.json、<ショット>.png、console.log、browser-result.json、browser-final.png)
 // 合格条件: WebGPUのアダプターがあり、Player側の受入が完了し(completed=true、エラー0件)、コンソールのエラーが0件で、
 // 全ショットでNaN/Infが0個、黒い画素が5割未満、平均輝度が0.02より大きいこと。
@@ -62,6 +62,8 @@ const server = http.createServer((request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const launchUrl = new URL(`http://127.0.0.1:${server.address().port}/`);
 launchUrl.searchParams.set('e2-acceptance', modes);
+// 診断用の切り替え(例: --query "e2-brg=0&e2-post=0")。EarthToMoon2PlayerAcceptance.ApplyDiagnosticVariantsが読む。
+for (const [key, value] of new URLSearchParams(optionValue('--query') ?? '')) launchUrl.searchParams.set(key, value);
 const url = launchUrl.toString();
 const child = spawn(binaries[browserName], [
     ...(headless ? ['--headless=new'] : []),
@@ -169,10 +171,16 @@ try {
         const names = JSON.parse(evaluated.result.value ?? '[]');
         if (names.includes('complete.json')) break;
     }
-    const evaluated = await call('Runtime.evaluate', {
-        expression: `JSON.stringify(globalThis.earthToMoon2Artifacts || {})`, returnByValue: true,
+    // 証跡は1件ずつ取り出す(PNG 5枚をまとめて文字列にすると、CDPの応答が60秒の待ち時間を超えた)。
+    const listed = await call('Runtime.evaluate', {
+        expression: `JSON.stringify(Object.keys(globalThis.earthToMoon2Artifacts || {}))`, returnByValue: true,
     });
-    artifacts = JSON.parse(evaluated.result.value ?? '{}');
+    for (const name of JSON.parse(listed.result.value ?? '[]')) {
+        const item = await call('Runtime.evaluate', {
+            expression: `globalThis.earthToMoon2Artifacts[${JSON.stringify(name)}]`, returnByValue: true,
+        });
+        artifacts[name] = item.result.value;
+    }
     if (!artifacts['complete.json']) throw new Error('Player側の受入が期限内に終わりませんでした。');
     for (const [name, base64Content] of Object.entries(artifacts)) {
         const safeName = path.basename(name).replace(/[^A-Za-z0-9_.-]/g, '_');

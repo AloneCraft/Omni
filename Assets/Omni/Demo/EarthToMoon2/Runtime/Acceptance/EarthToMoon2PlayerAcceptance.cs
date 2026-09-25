@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Omni.PlanetSurface;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using L=Omni.Logical;
 
 namespace Omni.EarthToMoon2{
@@ -65,12 +66,16 @@ namespace Omni.EarthToMoon2{
             public string unityVersion="";
             public string qualityLevel="";
             public string renderPipeline="";
+            /// <summary>診断用に切り替えた描画経路(e2-brg、e2-warp、e2-post、e2-ssao、e2-atmosphere)。空なら通常の経路です。</summary>
+            public string variants="";
             public int screenWidth,screenHeight;
             public double firstFrameSeconds;
             public double totalAllocatedMegabytes,totalReservedMegabytes;
             public List<ShotSummary> shots=new List<ShotSummary>();
             public List<FrameSummary> frames=new List<FrameSummary>();
             public List<string> errors=new List<string>();
+            /// <summary>地表のシェーダー(EarthSurfaceLit)が読むテクスチャと大気のLUTの実際の形式(WebGPUで補間できない形式を見分けるため)。</summary>
+            public List<string> textureFormats=new List<string>();
             public bool completed;
         }
 
@@ -101,6 +106,7 @@ namespace Omni.EarthToMoon2{
             yield return null;
             QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;
             FrameTimingManager.CaptureFrameTimings();
+            this.ApplyDiagnosticVariants();
             var director=FindAnyObjectByType<EarthToMoon2Director>();
             if(director==null){this.Fail("EarthToMoon2Directorが見つかりません。");}
             else{
@@ -124,6 +130,39 @@ namespace Omni.EarthToMoon2{
             this.Publish("complete.json",System.Text.Encoding.UTF8.GetBytes("{\"runId\":\""+runId+"\",\"completed\":"+completed+"}"));
             Debug.Log(LogPrefix+"終了しました。成功="+this.m_Report.completed+" エラー="+this.m_Report.errors.Count+"件");
             if(Application.platform!=RuntimePlatform.WebGLPlayer){Application.Quit(exitCode);}
+        }
+
+        /// <summary>
+        /// 診断用: 起動引数かURLのクエリで描画経路を切り替えます(e2-brg=0でScene BRGの代わりに通常のRenderer、e2-warp=0でRadialの写像なし、
+        /// e2-post=0でポストエフェクトなし、e2-ssao=0でSSAOなし、e2-atmosphere=0で大気の合成なし)。WebGPUで絵が崩れる層を、ビルドし直さずに切り分けるためです。
+        /// </summary>
+        private void ApplyDiagnosticVariants(){
+            var applied=new List<string>();
+            if(ReadOption("e2-brg")=="0"){Omni.BatchRendering.RadialSceneBatchRendererService.SetMode(Omni.BatchRendering.RadialSceneBatchBackendMode.Legacy);applied.Add("brg=0");}
+            if(ReadOption("e2-warp")=="0"){RadialGlobalRenderSystem.WarpEnabled=false;applied.Add("warp=0");}
+            if(ReadOption("e2-post")=="0"){
+                foreach(Camera camera in Camera.allCameras){
+                    var data=camera.GetComponent<UniversalAdditionalCameraData>();
+                    if(data!=null){data.renderPostProcessing=false;}
+                }
+                applied.Add("post=0");
+            }
+            if(ReadOption("e2-ssao")=="0"){
+                // Playerの実行中だけ、読み込まれているSSAOのRenderer featureを止めます(資産は保存されません)。
+                int stopped=0;
+                foreach(ScriptableRendererFeature feature in Resources.FindObjectsOfTypeAll<ScriptableRendererFeature>()){
+                    if(feature.GetType().Name!="ScreenSpaceAmbientOcclusion"||!feature.isActive){continue;}
+                    feature.SetActive(false);stopped++;
+                }
+                applied.Add("ssao=0("+stopped+")");
+            }
+            if(ReadOption("e2-atmosphere")=="0"){
+                var atmosphere=FindAnyObjectByType<EarthToMoon2Atmosphere>();
+                if(atmosphere!=null){atmosphere.enabled=false;}
+                applied.Add("atmosphere=0");
+            }
+            this.m_Report.variants=string.Join(",",applied);
+            if(applied.Count>0){Debug.Log(LogPrefix+"診断用に描画経路を切り替えました: "+this.m_Report.variants);}
         }
 
         /// <summary>最初から再生し、準備の後から本編の終わりまでのフレーム時間を記録します。30秒ごとの区間の統計も残します。</summary>
@@ -183,6 +222,7 @@ namespace Omni.EarthToMoon2{
 
         /// <summary>固定ショットを順に撮ります。</summary>
         private IEnumerator Shots(EarthToMoon2Director director){
+            this.DescribeTextureFormats();
             foreach(string id in EarthToMoon2Shots.Ids){
                 var shot=new ShotSummary{id=id};
                 yield return this.Converge(director,id,shot);
@@ -284,6 +324,29 @@ namespace Omni.EarthToMoon2{
             }finally{
                 target.Release();Destroy(target);
             }
+        }
+
+        /// <summary>
+        /// 地表のシェーダーの材質が持つテクスチャと、大気のLUT(global)の形式を記録します。WebGPUは32bit浮動小数などを補間できない種類として束ね、
+        /// 補間付きのサンプラーで読むシェーダーのパイプライン作成を拒否するため、どのテクスチャが該当するかをPlayerで確かめます。
+        /// </summary>
+        private void DescribeTextureFormats(){
+            var seen=new HashSet<Material>();
+            foreach(Renderer renderer in FindObjectsByType<Renderer>(FindObjectsInactive.Include)){
+                foreach(Material material in renderer.sharedMaterials){
+                    if(material==null||material.shader==null||!material.shader.name.Contains("EarthSurfaceLit")||!seen.Add(material)){continue;}
+                    foreach(string property in material.GetTexturePropertyNames()){
+                        Texture texture=material.GetTexture(property);
+                        if(texture==null){continue;}
+                        this.m_Report.textureFormats.Add(material.name+"."+property+"="+texture.graphicsFormat+" "+texture.width+"x"+texture.height);
+                    }
+                }
+            }
+            foreach(string name in new[]{"_E2TransmittanceLut","_E2SkyViewLut","_E2MultiScatteringLut","_E2CloudMap"}){
+                Texture texture=Shader.GetGlobalTexture(name);
+                if(texture!=null){this.m_Report.textureFormats.Add("global."+name+"="+texture.graphicsFormat+" "+texture.width+"x"+texture.height);}
+            }
+            Debug.Log(LogPrefix+"地表が読むテクスチャの形式: "+string.Join(", ",this.m_Report.textureFormats));
         }
 
         public struct ImageStatistics{

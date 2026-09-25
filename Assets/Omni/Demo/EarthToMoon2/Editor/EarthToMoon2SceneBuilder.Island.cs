@@ -85,9 +85,9 @@ namespace Omni.EarthToMoon2.Editor{
                 File.WriteAllText(IslandRecordPath,JsonUtility.ToJson(record,true)+"\n");
                 AssetDatabase.ImportAsset(IslandHeightsPath,ImportAssetOptions.ForceUpdate);
                 AssetDatabase.ImportAsset(IslandRecordPath,ImportAssetOptions.ForceUpdate);
-                ConfigureIslandTexture(IslandAlbedoPath,true,TextureImporterFormat.Automatic);
-                ConfigureIslandTexture(IslandMaskPath,false,TextureImporterFormat.Automatic);
-                ConfigureIslandTexture(IslandHeightTexturePath,false,TextureImporterFormat.R16);
+                ConfigureIslandTexture(IslandAlbedoPath,true,TextureImporterFormat.Automatic,TextureImporterFormat.Automatic);
+                ConfigureIslandTexture(IslandMaskPath,false,TextureImporterFormat.Automatic,TextureImporterFormat.Automatic);
+                ConfigureIslandTexture(IslandHeightTexturePath,false,TextureImporterFormat.R16,TextureImporterFormat.RHalf);
                 report=FormattableString.Invariant($"island=generated({generated}ms) hash={data.Hash}");
             }
             heights=Load<TextAsset>(IslandHeightsPath);
@@ -108,8 +108,12 @@ namespace Omni.EarthToMoon2.Editor{
             return record.heightsSha256;
         }
 
-        /// <summary>島のテクスチャを、範囲外を繰り返さない(Clamp)ミップ付きで取り込みます。高さはR16の無圧縮にします。</summary>
-        private static void ConfigureIslandTexture(string path,bool srgb,TextureImporterFormat format){
+        /// <summary>
+        /// 島のテクスチャを、範囲外を繰り返さない(Clamp)ミップ付きで取り込みます。高さは無圧縮で、WindowsはR16、WebGL(WebGPU)はRHalfにします。
+        /// WebGPUはr16unormを標準では扱えず、R16のままでは地表のシェーダーが補間付きで読むテクスチャが補間できない種類として束ねられ、
+        /// パイプライン作成が検証で拒否されました(RHalfは正規化した0〜1の高さを約1/2048の精度で持ちます)。
+        /// </summary>
+        private static void ConfigureIslandTexture(string path,bool srgb,TextureImporterFormat format,TextureImporterFormat webFormat){
             AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);
             var importer=(TextureImporter)AssetImporter.GetAtPath(path);
             importer.textureType=TextureImporterType.Default;
@@ -127,7 +131,9 @@ namespace Omni.EarthToMoon2.Editor{
                 importer.textureCompression=TextureImporterCompression.Uncompressed;
                 foreach(string platform in new[]{"Standalone","WebGL"}){
                     var settings=importer.GetPlatformTextureSettings(platform);
-                    settings.overridden=true;settings.format=format;settings.maxTextureSize=Layout.TextureSize;
+                    settings.overridden=true;settings.maxTextureSize=Layout.TextureSize;
+                    settings.format=format;
+                    if(platform=="WebGL"){settings.format=webFormat;}
                     importer.SetPlatformTextureSettings(settings);
                 }
             }
