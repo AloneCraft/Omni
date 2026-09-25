@@ -39,7 +39,18 @@ float4 E2MarchVolume(float3 origin, float3 direction, float maxT, float2 pixel, 
     {
         tEnd = bottom.x;
     }
-    tEnd = min(min(tEnd, maxT), tStart + 60.0);
+    // カメラが層の中にいるときは、段の間隔を2乗で広げて近くを細かく進み、段数を増やして区域の半径(40km)までにします
+    // (水平に近い視線は層の中を60km先まで通り、24段の等間隔では2.5kmごとになって近くの雲の塊を取りこぼしました)。
+    // 層の外から横切る視線は24段の等間隔です。
+    bool inside = r >= rb && r <= rt;
+    float range = 60.0;
+    int steps = 24;
+    if (inside)
+    {
+        range = E2_VOLUME_RADIUS_KM;
+        steps = 40;
+    }
+    tEnd = min(min(tEnd, maxT), tStart + range);
     if (tEnd <= tStart)
     {
         return 0.0;
@@ -52,8 +63,6 @@ float4 E2MarchVolume(float3 origin, float3 direction, float maxT, float2 pixel, 
     {
         return 0.0;
     }
-    const int steps = 24;
-    float dt = (tEnd - tStart) / steps;
     // 画素ごとに固定の揺らぎで段の縞を隠します(Interleaved Gradient Noise)。
     float jitter = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
     float3 sun = normalize(_E2AtmSun.xyz);
@@ -66,14 +75,23 @@ float4 E2MarchVolume(float3 origin, float3 direction, float maxT, float2 pixel, 
     [loop]
     for (int i = 0; i < steps; i++)
     {
-        float t = tStart + (i + jitter) * dt;
+        float x0 = (i + jitter) / steps;
+        float x1 = (i + 1 + jitter) / steps;
+        if (inside)
+        {
+            x0 *= x0;
+            x1 *= x1;
+        }
+        float t = tStart + x0 * (tEnd - tStart);
+        float dt = (x1 - x0) * (tEnd - tStart);
         float3 p = origin + direction * t;
-        float density = E2VolumeDensity(p, t < 15.0);
+        // 細かいWorleyは10〜20kmで平均へ移します。
+        float density = E2VolumeDensity(p, 1.0 - smoothstep(10.0, 20.0, t));
         if (density < 0.01)
         {
             continue;
         }
-        float lightTau = E2VolumeDensity(p + sun * 0.08, false) * 0.12 + E2VolumeDensity(p + sun * 0.35, false) * 0.35;
+        float lightTau = E2VolumeDensity(p + sun * 0.08, 0.0) * 0.12 + E2VolumeDensity(p + sun * 0.35, 0.0) * 0.35;
         float beer = exp(-lightTau);
         float powder = 1.0 - exp(-2.0 * lightTau);
         float3 up = normalize(p);

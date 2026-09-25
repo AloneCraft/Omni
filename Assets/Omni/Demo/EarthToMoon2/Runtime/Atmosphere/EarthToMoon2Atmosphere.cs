@@ -334,9 +334,11 @@ namespace Omni.EarthToMoon2{
                         builder.UseTexture(cloud.Depth,AccessFlags.Read);
                         builder.SetRenderAttachment(volumeColor,0,AccessFlags.Write);
                         builder.SetRenderAttachment(volumeDepth,1,AccessFlags.Write);
+                        // Pass 2は画面のuv(Blitの頂点シェーダーのtexcoord)から視線を作るので、_BlitScaleBiasを設定するBlitterで描きます。
+                        // (DrawProceduralで直接描くと_BlitScaleBiasが設定されず、全画素が同じuvになって、画面全体が1本の視線の値になりました。)
                         builder.SetRenderFunc((VolumeData d,RasterGraphContext ctx)=>{
                             d.Material.SetTexture(DepthTexture,d.Depth);
-                            ctx.cmd.DrawProcedural(Matrix4x4.identity,d.Material,2,MeshTopology.Triangles,3,1);
+                            Blitter.BlitTexture(ctx.cmd,d.Depth,new Vector4(1,1,0,0),d.Material,2);
                         });
                     }
                 }

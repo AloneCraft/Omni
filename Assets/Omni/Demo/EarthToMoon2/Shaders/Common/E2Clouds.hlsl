@@ -121,8 +121,10 @@ float E2VolumeWeight(float3 p)
 }
 
 // 体積雲の光学的密度(1kmあたり)。平らな底と丸い頂の積雲の高さ分布に、被覆率とPerlin-Worleyの塊、Worleyの侵食を掛けます(Schneider 2015)。
-// 被覆率はE2CloudCoverageと同じ(アンカーの18km以内は晴天積雲0.5)。detailなら細かいWorleyで縁を削ります。
-float E2VolumeDensity(float3 p, bool detail)
+// 被覆率はE2CloudCoverageと同じ(アンカーの18km以内は晴天積雲0.5)。縁は細かいWorleyで削ります。detail(0〜1)が小さいほど
+// 細かいWorleyを読まずにその平均値で削ります。削る量の平均は変わらないので、細部を省く遠方でも雲の量は変わりません
+// (以前は15kmより先で削るのをやめていたため、そこから先の雲が急に濃くなり、C1で円弧状の帯が見えました)。
+float E2VolumeDensity(float3 p, float detail)
 {
     float h = length(p) - _E2AtmPlanet.x;
     float h01 = (h - E2_VOLUME_BOTTOM_KM) / (E2_VOLUME_TOP_KM - E2_VOLUME_BOTTOM_KM);
@@ -155,14 +157,16 @@ float E2VolumeDensity(float3 p, bool detail)
     {
         return 0.0;
     }
-    if (detail)
+    // 細かいWorleyの平均は約0.5です。
+    float fine = 0.5;
+    if (detail > 0.0)
     {
         float4 d = SAMPLE_TEXTURE3D_LOD(_E2CloudNoise3D, sampler_E2CloudNoise3D, q * 2.7, 0);
-        float fine = d.g * 0.625 + d.b * 0.25 + d.a * 0.125;
-        // 底は丸く削り、頂はもくもくと膨らませます(強く削ると数百mの綿の粒ばかりになった)。
-        float erode = lerp(fine, 1.0 - fine, saturate(h01 * 3.0));
-        cloud = E2Remap(cloud, erode * 0.25, 1.0, 0.0, 1.0);
+        fine = lerp(fine, d.g * 0.625 + d.b * 0.25 + d.a * 0.125, detail);
     }
+    // 底は丸く削り、頂はもくもくと膨らませます(強く削ると数百mの綿の粒ばかりになった)。
+    float erode = lerp(fine, 1.0 - fine, saturate(h01 * 3.0));
+    cloud = E2Remap(cloud, erode * 0.25, 1.0, 0.0, 1.0);
     return cloud * weight * 25.0;
 }
 
@@ -248,7 +252,10 @@ float E2CloudShadow(float3 p)
     float density = E2CumulusDensity(p + sun * t, 0.0);
     float path = min(E2_CUMULUS_THICKNESS_KM / max(dot(sun, up), 0.05), 20.0);
     float shell = lerp(1.0, exp(-density * path * 0.5), 0.85);
-    // 体積雲の区域では、太陽方向に体積雲の層を4点で積分した影に置き換えます(殻の積雲は描かれないため)。
+    // 体積雲の区域では、体積雲の影に置き換えます(殻の積雲は描かれないため)。殻と同じく、太陽方向で層の中央の1点の密度
+    // (描画と同じく縁を削ったもの)と層を斜めに通る長さから求め、影の形を見えている雲にそろえます。
+    // (以前は太陽方向に層を4点で積分していたため、朝の低い太陽では層を約6km斜めに通って薄い縁の雲にもほぼ当たり、
+    // 島全体が一様に影になりました。)
     float weight = E2VolumeWeight(p + sun * t);
     if (weight <= 0.0)
     {
@@ -258,17 +265,13 @@ float E2CloudShadow(float3 p)
     float2 top = E2RaySphere(p, sun, _E2AtmPlanet.x + E2_VOLUME_TOP_KM);
     float t0 = max(bottom.y, 0.0);
     float t1 = top.y;
-    float tau = 0.0;
+    float volume = 1.0;
     if (t1 > t0)
     {
-        float dt = min(t1 - t0, 20.0) / 4.0;
-        [unroll]
-        for (int i = 0; i < 4; i++)
-        {
-            tau += E2VolumeDensity(p + sun * (t0 + (i + 0.5) * dt), false) * dt;
-        }
+        float volumeDensity = E2VolumeDensity(p + sun * (0.5 * (t0 + t1)), 1.0);
+        float volumePath = min((E2_VOLUME_TOP_KM - E2_VOLUME_BOTTOM_KM) / max(dot(sun, up), 0.05), 20.0);
+        volume = lerp(1.0, exp(-volumeDensity * volumePath * 0.5), 0.85);
     }
-    float volume = lerp(1.0, exp(-tau), 0.85);
     return lerp(shell, volume, weight);
 }
 
