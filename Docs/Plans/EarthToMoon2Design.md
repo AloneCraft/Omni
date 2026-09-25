@@ -35,7 +35,7 @@ Earth to Moon 2 は、Earth to Moon の見た目を作り直す兄弟デモで�
 
 ## 海
 
-- 海は地表(海抜0)をそのまま海面として、`EarthSurfaceLit` の ForwardLit で水の画素だけを塗り替える(`Shaders/Common/E2Ocean.hlsl`)。形状は変えない(頂点変位なし)。計画の「海専用の2つ目の PlanetSurfaceLod」は、低高度の LOD 崩れ(既知の問題)と CPU 予算が2倍になるため採らなかった(2026-09-25 のユーザー判断)。そのため水中の海底は見えず、水深は色で表す。
+- 海は地表(海抜0)をそのまま海面として、`EarthSurfaceLit` の ForwardLit で水の画素だけを塗り替える(`Shaders/Common/E2Ocean.hlsl`)。形状は変えない(頂点変位なし)。計画の「海専用の2つ目の PlanetSurfaceLod」は、当時の低高度の LOD 崩れ(のちに BRG の描画束の取り違えと判明し解決。既知の問題の節)と、CPU 予算が2倍になるため採らなかった(2026-09-25 のユーザー判断)。そのため水中の海底は見えず、水深は色で表す。
 - 波: 貿易風 7 m/s(東風、波は西へ進む)の Pierson–Moskowitz スペクトルから、波長 60〜0.5 m の Gerstner 波 16 本の法線を解析的に求める(有義波高 約1 m、ピーク波長 約41 m)。島座標が有効な範囲(島から 40 km 以内)だけで使い、位相は周期の小数部で持って float の精度を保つ。礁湖(水深 12 m より浅い島の水域)は礁に守られるので振幅を 1/4 にする。
 - 粗さ: 画素 6 つより細かい波は法線から外し、その傾きの分散を粗さへ移す(ちらつき防止)。解像しない細かい波の分散は Cox–Munk(平均二乗傾き 0.039)との差 0.022 として足す。遠方と島座標が無効な画素は全分散になり、太陽の照り返しの広がりが風速から決まる(P3 の固定値 `_OceanSmoothness` は水には使わない)。
 - 泡: 汀線の寄せ波(海抜 -0.7〜0 m、約 9 秒周期で前後)、礁の外縁の砕波(周囲 60 m に -15 m より深い外洋がある浅い礁だけ)、白波(Gerstner のヤコビアン)。
@@ -107,15 +107,13 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 
 ## 既知の問題
 
-- **低高度での地球表面 LOD の崩れ**(島の追加前から存在。島の高さ層を外しても再現した): 高度数 km では表示パッチ数の上限(`MaximumVisiblePatches`=2048、CPU 予算 256 MB に対応)に達し、要求階層まで細分化できない。残った遠方の粗いパッチの大きな三角形は、Radial の頂点ごとの圧縮によって手前に張り出し、空や島を覆う。細分化も遅く(Editor の Play で約 30 fps、予算 2 ms/フレーム)、Play 開始直後やカメラの大きな移動の後は数十秒から数分崩れる。崩れは不規則で、葉 600〜2046 枚のどこでも出たり出なかったりする(同じ S1・W1 でも実行ごとに異なる)。高度 25 m の W1 では、空に地球の球面が描かれたこともある。ユーザーの Game View でも同じ崩れが出るので、撮影経路固有ではない。
-  - **BRG の作り直しとの対応(2026-09-25、C1 で観測)**: LOD の更新を止めた状態(`lod-budget:0.001`)で、崩れは BRG の作り直し(`brg-rebuild`)のたびに出たり消えたりする。作り直しを繰り返すと同じ絵が再現し、島を含む一帯の地表が、Radial の圧縮を受けていないかのように手前へ膨らんだドームとして描かれる。崩れた時点の直前の作り直しの理由は `PatchEscalation` だった。実行時に登録した LOD パッチの BRG 常駐データ(写像の有無や変換)が作り直しで誤る可能性が高いが、BRG 本体(`RadialSceneBatchBackend*`)は APV セッションとの取り決めで変更しない範囲なので、原因の特定と修正は未着手。
-  - 再現手順: Play → `shot:C1` → `lod-budget:0.001` → `grab:<名前>` と `brg-rebuild` を交互に繰り返す。status の `BRG= generation/rebuilds/lastReasons/residents` を併記する。
-  - **Fatal Fault の解消後も残る(2026-09-25)**: 破棄の30フレーム遅延(下記)で Fatal Fault は0件になったが、同じ Play で C1・S1 は正常、S3(浜辺、高度 20 m)は下半分が砂と水の色の縦縞の壁で覆われた。3枚とも BRG は `generation=4 rebuilds=4 lastReasons=PatchEscalation`、葉 2046 枚(上限)。崩れは Fatal Fault とは別の原因である。
-  - 以前「複数カメラ間で BRG の状態が混ざる」と疑ったが、上の観測の方が直接的なので、そちらを優先して調べる。上限を 6144 にすると CPU 見積もり 492 MB で初期化が拒否される。対策は共有 core(LOD の選択と上限時の配分)に関わるため未着手。
+- **低高度の巨大な面・画面の跳び(解決済み、2026-09-25、bd129360)**: 低高度で空や島を覆う巨大な面や縦縞の壁が出て、BRG の作り直しのたびに形が変わり、宇宙ではカメラが止まっていても世界が跳んで見えた。原因は Scene BRG の描画束のキーで、Mesh/Material の EntityId を `raw ^ (raw >> 32)` で 32 bit に畳んだ値を使うため、別の Mesh が構造的に同じキーになる(上位は 0x100 刻みの値、下位は番号)。`RadialSceneBatchBackend.CreateBatchArrays` は同じキーの参照を1つの描画束へまとめ、先頭の参照の Mesh で束全体を描いていた。地球 LOD では 2794 個の Mesh のうち 684 個がキーを共有し、4427 常駐のうち 351 個が別パッチの Mesh(最大 2000 km 級)で描かれていた。どれが先頭になるかは並べ替えで決まるので、作り直しのたびに絵が変わった。修正は同じキーの範囲を実際の Mesh/Material 参照ごとの描画束へ分けること(衝突のない範囲は従来どおり1つの束)。回帰テストは `RadialSceneBatchCoreTests.BatchArrays_同じキーでも別Meshは別の描画束になる`(修正前に失敗、修正後に成功)。修正後は S1(作り直し3回)・C1・W1・S3・S8 で、別 Mesh で描かれる常駐が 0 件になり、崩れは出ない。
+  - 切り分けで否定した仮説(再調査不要): 通常描画経路への漏れ、作り直し時の精度保証なし判定、CPU/GPU の常駐データ・カメラ相対位置の誤り、カメラ slot の取り違え、Scene View との状態の混線(Game View だけでも再現)、粗いパッチの写像による折り返し(L1〜L13 を隠しても壁は残り、原因は描画束の取り違え)。
+- 地球表面 LOD の表示パッチ数は、高度数 km で上限(`MaximumVisiblePatches`=2048、CPU 予算 256 MB に対応)に張り付き、要求階層まで細分化できない(S1 で最深 14/要求 16)。細分化も遅い(Editor の Play で予算 2 ms/フレーム、Play 開始や大きな移動の後は数十秒〜数分)。崩れの原因ではないが、近景の解像度と待ち時間の課題として残る。上限を 6144 にすると CPU 見積もり 492 MB で初期化が拒否される。
 - 地球表面 LOD の事前構築(`PlanetSurfaceLod.Initialize` の prewarm 引数)は、現在の共有 core では呼ばれていない。
-- **BRG の Fatal Fault(解決済み、2026-09-25)**: 静止軌道へシークすると LOD がパッチを大量に統合・破棄し、BRG が "Logical resident Renderer was destroyed after registration" で停止していた。原因は、登録解除(`RadialBatchRendererRegistry.Unregister`)が BRG の次の `Tick` まで保留される一方で、同じフレームのうちに `Destroy` された Renderer を、カメラ描画前の常駐データ更新(`UpdateResidents`)が参照したこと。共有 core の `PlanetSurfaceLod.DeferRendererDestruction`(opt-in、既定 false で Earth to Moon は従来どおり)で、登録解除したパッチの破棄を 30 フレーム遅らせ(その間は Renderer を無効化。3 フレームでは地球付近から月面へ移ったときに残った)、EarthToMoon2 の地球と月で有効にした。修正後は往復シークと月面への移動でも Fatal Fault は 0 件で、BRG の故障からの作り直し(`BackendUnavailable`)も起きない。月面の空に出ていた灰色の帯も、Fatal Fault が止まってからは出ていない。BRG 側でも、保留中の削除を常駐データ更新の前に処理するのが本来の修正と考えられる(BRG 本体は APV セッションの範囲)。低高度の崩れは、故障を伴わない作り直し(`PatchEscalation`)で引き続き起きる。
+- **BRG の Fatal Fault(解決済み、2026-09-25)**: 静止軌道へシークすると LOD がパッチを大量に統合・破棄し、BRG が "Logical resident Renderer was destroyed after registration" で停止していた。原因は、登録解除(`RadialBatchRendererRegistry.Unregister`)が BRG の次の `Tick` まで保留される一方で、同じフレームのうちに `Destroy` された Renderer を、カメラ描画前の常駐データ更新(`UpdateResidents`)が参照したこと。共有 core の `PlanetSurfaceLod.DeferRendererDestruction`(opt-in、既定 false で Earth to Moon は従来どおり)で、登録解除したパッチの破棄を 30 フレーム遅らせ(その間は Renderer を無効化。3 フレームでは地球付近から月面へ移ったときに残った)、EarthToMoon2 の地球と月で有効にした。修正後は往復シークと月面への移動でも Fatal Fault は 0 件で、BRG の故障からの作り直し(`BackendUnavailable`)も起きない。BRG 側でも、保留中の削除を常駐データ更新の前に処理するのが本来の修正と考えられる。月面の空に出ていた面は、上の描画束の取り違えが原因だった。
 
 ## 未決定事項
 
-- 海の頂点変位(波の形状)と水中の海底の見え方は、低高度の LOD 崩れを解決した後に再検討する。雲の立体表現と、空気遠近の froxel は未実装。
+- 海の頂点変位(波の形状)と水中の海底の見え方は再検討する。雲の立体表現と、空気遠近の froxel は未実装。
 - 製品デモを Earth to Moon 2 へ切り替える時期は、受入後に決める。
