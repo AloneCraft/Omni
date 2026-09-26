@@ -7,6 +7,9 @@ using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 namespace Omni.BatchRendering
 {
@@ -63,6 +66,7 @@ namespace Omni.BatchRendering
                     context.viewType == BatchCullingViewType.Picking ||
                     context.viewType == BatchCullingViewType.SelectionOutline;
                 bool failOpen = ShouldFailOpenCullingView(context.viewType);
+                bool[] reflectionStaticMask = null;
                 if (context.viewType == BatchCullingViewType.Camera)
                 {
                     EntityId viewId = context.viewID.GetEntityId();
@@ -72,6 +76,7 @@ namespace Omni.BatchRendering
                         hasCurrentSnapshot,
                         snapshot.IsRadialActive,
                         snapshot.IsFailOpen);
+                    reflectionStaticMask = ResolveReflectionCaptureStaticMask(viewId);
                 }
 
                 // 常駐データ（自分がPatch/UpdateResidentDataで書いたbounds）の破損は、
@@ -126,7 +131,7 @@ namespace Omni.BatchRendering
                     return default;
                 }
                 CountOutput(context.cullingPlanes, failOpen, perInstanceCommands,
-                    out int visibleCount, out int commandCount);
+                    reflectionStaticMask, out int visibleCount, out int commandCount);
                 if (context.viewType == BatchCullingViewType.Camera)
                 {
                     EntityId cameraViewId = context.viewID.GetEntityId();
@@ -169,7 +174,8 @@ namespace Omni.BatchRendering
                     return default;
                 }
 
-                FillOutput(in context, failOpen, perInstanceCommands, in allocation,
+                FillOutput(in context, failOpen, perInstanceCommands, reflectionStaticMask,
+                    in allocation,
                     cameraBatchId,
                     out int actualVisibleCount,
                     out int actualCommandCount);
@@ -242,6 +248,7 @@ namespace Omni.BatchRendering
             NativeArray<Plane> planes,
             bool failOpen,
             bool forcePerInstance,
+            bool[] reflectionStaticMask,
             out int visibleCount,
             out int commandCount)
         {
@@ -254,7 +261,7 @@ namespace Omni.BatchRendering
                 for (int offset = 0; offset < batch.InstanceCount; offset++)
                 {
                     int resident = m_BatchInstanceIds[batch.InstanceStart + offset];
-                    if (IsVisible(resident, planes, failOpen)) batchVisible++;
+                    if (IsVisible(resident, planes, failOpen, reflectionStaticMask)) batchVisible++;
                 }
 
                 if (batchVisible == 0) continue;
@@ -269,6 +276,7 @@ namespace Omni.BatchRendering
             in BatchCullingContext context,
             bool failOpen,
             bool forcePerInstance,
+            bool[] reflectionStaticMask,
             in OutputAllocation allocation,
             BatchID cameraBatchId,
             out int visibleCount,
@@ -285,7 +293,7 @@ namespace Omni.BatchRendering
                 for (int offset = 0; offset < batch.InstanceCount; offset++)
                 {
                     int resident = m_BatchInstanceIds[batch.InstanceStart + offset];
-                    if (!IsVisible(resident, context.cullingPlanes, failOpen)) continue;
+                    if (!IsVisible(resident, context.cullingPlanes, failOpen, reflectionStaticMask)) continue;
                     allocation.VisibleInstances[visibleCount++] = resident;
                     if (!oneCommandPerInstance) continue;
 
@@ -543,10 +551,17 @@ namespace Omni.BatchRendering
         private static bool IsFiniteVector(Vector3 value) => IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
         private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
-        private bool IsVisible(int resident, NativeArray<Plane> planes, bool failOpen)
+        private bool IsVisible(
+            int resident,
+            NativeArray<Plane> planes,
+            bool failOpen,
+            bool[] reflectionStaticMask)
         {
             SceneInstanceData instance = m_Instances[resident];
             if (instance.Enabled == 0) return false;
+            if (reflectionStaticMask != null &&
+                (resident >= reflectionStaticMask.Length || !reflectionStaticMask[resident]))
+                return false;
             if (failOpen || planes.Length == 0) return true;
             Vector3 center = instance.Center;
             Vector3 extents = instance.Extents;
@@ -560,6 +575,61 @@ namespace Omni.BatchRendering
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Unityの焼成Reflection ProbeはReflection Probe StaticのRendererだけを写します。
+        /// BRGが所有するRendererは通常Rendererの描画から外れるため、焼成用Cameraでは
+        /// 同じ集合だけを出し、Legacy経路と焼成結果を一致させます。
+        /// 焼成用でないviewではnullを返し、従来どおり全residentを判定します。
+        /// </summary>
+        private bool[] ResolveReflectionCaptureStaticMask(EntityId viewId)
+        {
+#if UNITY_EDITOR
+            if (Application.isPlaying ||
+                Resources.EntityIdToObject(viewId) is not Camera camera ||
+                camera.cameraType != CameraType.Reflection ||
+                !IsStaticOnlyReflectionCapture(
+                    camera.transform.position,
+                    UnityEngine.Object.FindObjectsByType<ReflectionProbe>(FindObjectsInactive.Include)))
+                return null;
+
+            var mask = new bool[m_RendererByResident.Length];
+            for (int resident = 1; resident < mask.Length; resident++)
+            {
+                MeshRenderer renderer = m_RendererByResident[resident];
+                mask[resident] = renderer != null &&
+                    (GameObjectUtility.GetStaticEditorFlags(renderer.gameObject) &
+                        StaticEditorFlags.ReflectionProbeStatic) != 0;
+            }
+            return mask;
+#else
+            return null;
+#endif
+        }
+
+        /// <summary>
+        /// 焼成用Cameraは焼成するProbeの位置に置かれます。その位置のProbeが焼成型だけなら
+        /// static限定とし、RealtimeやDynamic Objectsを含むCustom Probeでは全instanceを写します。
+        /// 一致するProbeが無いCaptureは判定できないため限定しません。
+        /// </summary>
+        internal static bool IsStaticOnlyReflectionCapture(
+            Vector3 capturePosition,
+            ReflectionProbe[] probes)
+        {
+            const float MatchDistanceSquared = 1.0e-6f;
+            bool matched = false;
+            foreach (ReflectionProbe probe in probes)
+            {
+                if (probe == null ||
+                    (probe.transform.position - capturePosition).sqrMagnitude > MatchDistanceSquared)
+                    continue;
+                if (probe.mode == ReflectionProbeMode.Realtime ||
+                    (probe.mode == ReflectionProbeMode.Custom && probe.renderDynamicObjects))
+                    return false;
+                matched = true;
+            }
+            return matched;
         }
 
         private static ushort GetVisibleSplitMask(in BatchCullingContext context)

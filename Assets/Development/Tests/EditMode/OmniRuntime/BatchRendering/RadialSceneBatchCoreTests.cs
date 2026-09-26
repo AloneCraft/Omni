@@ -313,6 +313,56 @@ namespace Omni.BatchRendering.Tests
         }
 
         /// <summary>
+        /// 焼成用Reflection CameraはReflection Probe StaticのRendererだけを写すUnityの契約を、
+        /// Camera位置のProbeの種類から判定します。RealtimeやDynamic Objectsを含むProbe、
+        /// 一致するProbeが無いCaptureはstatic限定にしません。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void ReflectionCapture_焼成型Probeの位置だけをstatic限定にする()
+        {
+            var owners = new List<GameObject>();
+            ReflectionProbe CreateProbe(Vector3 position, ReflectionProbeMode mode, bool dynamicObjects)
+            {
+                var owner = new GameObject("ReflectionCaptureProbe") { hideFlags = HideFlags.HideAndDontSave };
+                owners.Add(owner);
+                owner.transform.position = position;
+                var probe = owner.AddComponent<ReflectionProbe>();
+                probe.mode = mode;
+                probe.renderDynamicObjects = dynamicObjects;
+                return probe;
+            }
+            try
+            {
+                var capture = new Vector3(74f, 366.6707f, -2425.367f);
+                ReflectionProbe baked = CreateProbe(capture, ReflectionProbeMode.Baked, false);
+                ReflectionProbe realtime = CreateProbe(capture, ReflectionProbeMode.Realtime, false);
+                ReflectionProbe customStatic = CreateProbe(capture, ReflectionProbeMode.Custom, false);
+                ReflectionProbe customDynamic = CreateProbe(capture, ReflectionProbeMode.Custom, true);
+                ReflectionProbe elsewhere = CreateProbe(capture + Vector3.right, ReflectionProbeMode.Baked, false);
+
+                Assert.That(RadialSceneBatchBackend.IsStaticOnlyReflectionCapture(
+                    capture, new[] { baked, elsewhere }), Is.True);
+                Assert.That(RadialSceneBatchBackend.IsStaticOnlyReflectionCapture(
+                    capture, new[] { customStatic }), Is.True);
+                Assert.That(RadialSceneBatchBackend.IsStaticOnlyReflectionCapture(
+                    capture, new[] { realtime }), Is.False);
+                Assert.That(RadialSceneBatchBackend.IsStaticOnlyReflectionCapture(
+                    capture, new[] { customDynamic }), Is.False);
+                Assert.That(RadialSceneBatchBackend.IsStaticOnlyReflectionCapture(
+                    capture, new[] { baked, realtime }), Is.False);
+                Assert.That(RadialSceneBatchBackend.IsStaticOnlyReflectionCapture(
+                    capture, new[] { elsewhere }), Is.False);
+            }
+            finally
+            {
+                foreach (GameObject owner in owners)
+                {
+                    Object.DestroyImmediate(owner);
+                }
+            }
+        }
+
+        /// <summary>
         /// Player登録値の0をCamera maskとANDして描画を全除外しないことを固定します。
         /// Editor登録値は従来どおりCamera maskとの共通bitだけをDrawRangeへ渡します。
         /// </summary>
