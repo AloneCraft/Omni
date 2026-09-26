@@ -119,8 +119,8 @@ namespace Omni.EarthToMoon2.Editor{
             Light sun=ConfigureSun(scene);
             var atmosphere=cameraPose.GetComponent<EarthToMoon2Atmosphere>();if(atmosphere==null){atmosphere=cameraPose.gameObject.AddComponent<EarthToMoon2Atmosphere>();}
             atmosphere.Configure(Load<Shader>(Folder+"/Shaders/AtmosphereComposite.shader"),Load<Shader>(Folder+"/Shaders/AtmosphereLut.shader"),Load<Texture2D>(Folder+"/Textures/Earth/EarthClouds8k.png"),camera,cameraPose,sun);
-            // 体積雲は実験的な拡張のため既定で無効です(Play中に cloud-volume:1 で評価します)。
-            atmosphere.ConfigureCloudVolume(CloudNoiseTexture(),false);
+            // 体積雲(島の近くの立体的な積雲、DX12の拡張)を有効にします。WebGPUではEarthToMoon2Atmosphereが常に描きません。
+            atmosphere.ConfigureCloudVolume(CloudNoiseTexture(),true);
             EditorUtility.SetDirty(atmosphere);
             var director=ConfigureDirector(scene,cameraPose,camera,moonSurface,sun,new[]{earthCabin,moonCabin,ship},doors,grips);
             director.ConfigureEarthSurface(earthSurface);

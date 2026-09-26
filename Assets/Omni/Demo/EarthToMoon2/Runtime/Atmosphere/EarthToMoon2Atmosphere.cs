@@ -38,8 +38,8 @@ namespace Omni.EarthToMoon2{
         /// <summary>体積雲(島の近くの立体的な積雲、DX12の拡張)の3Dノイズ。nullなら体積雲を描かず2.5Dの殻だけにします。</summary>
         [SerializeField]private Texture3D m_CloudNoise;
         /// <summary>
-        /// trueで体積雲を描きます。既定はfalse(実験的): 3Dノイズの繰り返しの模様、層の中から見たときのぼやけた影、被覆率の境の見え方、
-        /// GPU時間(Editorで0.8〜1.4ms)が未解決のためです。Play中はCloudVolumeで切り替えて評価できます。
+        /// trueで体積雲を描きます(EarthToMoon2SceneBuilderが有効にします。1080pのD3D12で約0.75ms)。WebGPUでは常に描きません。
+        /// Play中はCloudVolumeで切り替えて評価できます。
         /// </summary>
         [SerializeField]private bool m_CloudVolume;
         /// <summary>体積雲を描くかどうかです(評価用に実行中も切り替えられます)。</summary>

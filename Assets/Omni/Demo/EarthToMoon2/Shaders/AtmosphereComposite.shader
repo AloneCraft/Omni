@@ -202,7 +202,13 @@ Shader "Hidden/Omni/EarthToMoon2/AtmosphereComposite"
                     if (_E2CloudVolume.x > 0.5)
                     {
                         // 体積雲は半解像度のPass 2が2x2画素のうち最も遠い形状まで積分しているので、補間して読み、形状より奥の雲は重ねません。
-                        volume = SAMPLE_TEXTURE2D_LOD(_E2VolumeColor, sampler_LinearClamp, uv, 0);
+                        // 段の縞を隠す画素ごとの揺らぎが網点状に残るので、中心と斜め4点(全解像度の1画素ずつ)で軽くぼかして読みます。
+                        float2 blur = _ScreenSize.zw;
+                        volume = SAMPLE_TEXTURE2D_LOD(_E2VolumeColor, sampler_LinearClamp, uv, 0) * 0.5;
+                        volume += SAMPLE_TEXTURE2D_LOD(_E2VolumeColor, sampler_LinearClamp, uv + float2(-blur.x, -blur.y), 0) * 0.125;
+                        volume += SAMPLE_TEXTURE2D_LOD(_E2VolumeColor, sampler_LinearClamp, uv + float2(blur.x, -blur.y), 0) * 0.125;
+                        volume += SAMPLE_TEXTURE2D_LOD(_E2VolumeColor, sampler_LinearClamp, uv + float2(-blur.x, blur.y), 0) * 0.125;
+                        volume += SAMPLE_TEXTURE2D_LOD(_E2VolumeColor, sampler_LinearClamp, uv + float2(blur.x, blur.y), 0) * 0.125;
                         volumeDepth = SAMPLE_TEXTURE2D_LOD(_E2VolumeDepth, sampler_LinearClamp, uv, 0).r;
                         if (volumeDepth > sceneDistance)
                         {
