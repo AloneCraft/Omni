@@ -83,10 +83,10 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 
 値は現時点の検証例で、恒久的な閾値ではない。
 
-- EditMode: `Omni.SolarSystem.Tests` 25 件と `ProductDemoScenesAreAllowListed` がすべて成功(`Logs/SolarSystem/Tests/last.xml`)。
+- EditMode: `Omni.SolarSystem.Tests` 30 件がすべて成功(2026-09-27、軌道線・遠景・既定倍率の追加後)。`ProductDemoScenesAreAllowListed` は 2026-09-26 に成功。
 - Editor の Play: 受入ショット 12/12(中心の誤差 0〜1.8 px、`Logs/SolarSystem/Acceptance/20260926-111812/`)。輪郭の調査は上記「描画」のとおり。実入力 9 手順すべて成功(`TestResults/SolarSystem/EditorInput/20260926-202659/`)。
-- Windows D3D12 Player(1920x1080 のウィンドウ、垂直同期なし、NVIDIA Lovelace、`Logs/SolarSystem/Player/d3d12-2026-09-26T12-12-09-688Z/`): ショット 12/12、静止 1000 フレームの p95 は地球 4.66 ms・木星 4.47 ms、全天体の巡回(1 日/秒、21965 フレーム)は p95 4.63 ms・p99 5.50 ms・最大 47.8 ms。データフォルダーは 164 MB(`build-report.json` の合計 1828.8 MB は、出荷しない IL2CPP のシンボルの控えを数えていた。以後の版は数えない)。Player でもスキャンコード付きのキー入力で天体へ移動し、HUD とラベルが表示されることを画面で確かめた。
-- WebGPU(Chrome 154、NVIDIA Lovelace、1280x720、`Logs/SolarSystem/WebGPU/chrome-2026-09-26T12-52-45-729Z/`): 出力 86.1 MB、ショット 12/12、NaN/Inf 0、コンソールのエラー 0。静止 1000 フレームの平均 8.33 ms(画面の更新周期で頭打ち)。
+- Windows D3D12 Player(2026-09-27 の再ビルド、1920x1080 のウィンドウ、垂直同期なし、NVIDIA Lovelace、`Logs/SolarSystem/Player/d3d12-2026-09-26T18-16-55-191Z/`): ショット 12/12、静止 1000 フレームの p95 は地球 4.26 ms(p99 19.58 ms で目安 20 ms に近い)・木星 3.62 ms、全天体の巡回(35811 フレーム)は p95 2.88 ms・p99 3.50 ms・最大 24.2 ms。出力 257.7 MB(IL2CPP のシンボルの控えは数えない)。通常起動の Player で Shift+6 の遠景へ移り、HUD・ラベル・軌道線が表示されることを画面で確かめた(120 FPS、垂直同期あり)。
+- WebGPU(2026-09-27 の再ビルド、Chrome、NVIDIA Lovelace、1280x720、`Logs/SolarSystem/WebGPU/chrome-2026-09-26T18-27-45-100Z/`): 出力 86.1 MB、ショット 12/12、NaN/Inf 0、コンソールのエラー 0。静止 1000 フレームの平均 8.33 ms(画面の更新周期で頭打ち)。
 - 地球の海: Blue Marble は大気を除いた地表の反射率で、海は sRGB 平均 (3, 8, 26) とほぼ黒く、位相角 0 の太平洋が沈んでいた。宇宙から見た海が青いのは大気のレイリー散乱の光路輝度なので、単球の代わりにテクスチャ生成で線形の (0.02, 0.045, 0.12) を screen 合成で焼き込む(`PrepareSolarSystemTextures.py` の `EARTH_ATMOSPHERE_HAZE_LINEAR`、海の平均は sRGB (40, 62, 101) になる)。全体の光を強くすると月(LROC、平均 190)が飽和するため、地球だけで扱う。
 
 ## 既知の制限
