@@ -240,6 +240,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Guardrail: DOTS 駆動 VFX Hybrid または Omni BRG の成功を、Entities Graphics ネイティブ描画の成功として扱いません。
 - 詳細: [OmniEntitiesGraphicsIntegration](Plans/OmniEntitiesGraphicsIntegration.md)。
 
+### RENDER-BRG-PROBE-001: Scene BRGが焼成Reflection Probeへ非staticのRendererを描き込む（未修正）
+
+- 事実（2026-09-26、Unity 6000.6.0f1、隔離Editor）: 製品既定のScene BRG backendで`Lightmapping.BakeReflectionProbe`を実行すると、TerminalSceneの`Reflection Probe Main`にReflection Probe Staticでない展示球、出入口のスクリーン、排水溝の格子が焼き込まれる。Legacy backendではUnityの仕様どおり除外される。Omniを含まない最小Sceneでも、Legacyでは非staticの球は焼成に入らない。
+- 推定原因: `RadialSceneBatchBackend`のculling callbackはReflection Probe撮影の`BatchCullingViewType.Camera`でもresident instanceを描き、焼成Probeのstatic限定条件を参照していない。修正は未着手。
+- 当面の運用: Reflection Probeを焼き直すときはLegacy backendを使い、焼成へ入れる物体はReflection Probe Staticで明示する。
+- TerminalScene: 見本Terminal（Unity 6000.6.2f1で再焼成）の透明板の暖色の光点は、Main Probeへ焼き込まれた展示球`UnityMaterialBall`の太陽ハイライトを奥側の`Platform Glass`が環境反射したもの。展示球のRendererをReflection Probe Staticにし、Legacy backendで`ReflectionProbe-2.exr`だけを焼き直した。`TerminalSceneReflectionProbeTests`がフラグと焼成データを検証する。Main Probe以外のProbeは焼き直していない。見本側の再焼成に非staticの球が入った仕組みは未検証。
+
 ## 製品判断待ち
 
 ### UB-009: 既にRadial対応済みの独自Materialの表示
