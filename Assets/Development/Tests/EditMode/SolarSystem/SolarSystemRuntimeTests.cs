@@ -220,6 +220,62 @@ namespace Omni.SolarSystem.Tests{
         }
 
         [Test]
+        public void OrbitEllipsePassesThroughEachBody(){
+            var frame=new SolarSystemFrame();
+            foreach(double tt in new[]{-3e9,0.0,8.4e8,1.5e9}){
+                SolarSystemEphemeris.Evaluate(tt,SolarSystemEphemeris.DefaultMoonMassFraction,frame);
+                foreach(SolarBody body in SolarBodies.All){
+                    if(body==SolarBody.Sun){continue;}
+                    OrbitEllipse orbit=SolarSystemEphemeris.Orbit(body,tt);
+                    Double3 expected=body==SolarBody.Moon?frame.MoonGeocentricMeters:
+                        body==SolarBody.Earth?frame.EarthMoonBarycenterMeters:frame.EclipticPositionMeters[(int)body];
+                    Assert.That((orbit.Point(orbit.CurrentEccentricAnomaly)-expected).Length,Is.LessThan(1e-3),body.ToString());
+                }
+            }
+        }
+
+        private static int CountPolylines(System.Collections.Generic.List<Vector2> line){
+            int count=0;bool open=false;
+            foreach(Vector2 point in line){if(float.IsNaN(point.x)){open=false;}else if(!open){open=true;count++;}}
+            return count;
+        }
+
+        [Test]
+        public void OrbitProjectionFollowsTheEllipseAndCutsHiddenParts(){
+            var bodies=new FakeBodies();
+            foreach(SolarBody body in SolarBodies.All){if(body!=SolarBody.Sun){bodies.Positions[(int)body]=SolarSystemMath.Vector(0,-1e13,0);}}
+            var circle=new OrbitEllipse(1e11,0,0,0,0,0);
+            var line=new System.Collections.Generic.List<Vector2>();
+            // 太陽の真上 3e11 m から見下ろすと、円は画面中央を中心とする半径 tan(atan(1/3))/tan(25°)×540 画素の 1 本の閉じた線。
+            L.Vector3 above=SolarSystemMath.Vector(0,3e11,0);
+            SolarSystemOrbitProjection.Project(above,Q.LookRotation(V.down,V.forward),50,1920,1080,bodies,L.Vector3.Zero,circle,line);
+            Assert.That(CountPolylines(line),Is.EqualTo(1));
+            double expected=(1.0/3.0)/Math.Tan(25*Math.PI/180)*540;
+            int points=0;
+            foreach(Vector2 point in line){
+                if(float.IsNaN(point.x)){continue;}
+                points++;
+                Assert.That(Math.Sqrt((point.x-960)*(point.x-960)+(point.y-540)*(point.y-540)),Is.EqualTo(expected).Within(0.05));
+            }
+            Assert.That(points,Is.EqualTo(SolarSystemOrbitProjection.Offsets.Count));
+            // 現在位置の前後は一様な刻みより細かく、1e-12 rad 未満まで点がある（天体の近くでも弦が天体から外れない）。
+            double finest=double.MaxValue;
+            foreach(double offset in SolarSystemOrbitProjection.Offsets){if(offset!=0){finest=Math.Min(finest,Math.Abs(offset));}}
+            Assert.That(finest,Is.LessThan(1e-12));
+            // 黄道面上から太陽を見ると、太陽の後ろの部分とカメラの後ろの部分で線が切れる。
+            L.Vector3 side=SolarSystemMath.Vector(-2e10,0,0);
+            SolarSystemOrbitProjection.Project(side,Q.LookRotation(V.right,V.up),50,1920,1080,bodies,L.Vector3.Zero,circle,line);
+            Assert.That(CountPolylines(line),Is.GreaterThanOrEqualTo(2));
+            foreach(Vector2 point in line){
+                if(float.IsNaN(point.x)){continue;}
+                Assert.That(point.x,Is.InRange(-1920f,3840f));Assert.That(point.y,Is.InRange(-1080f,2160f));
+                // 太陽の円板（半径 atan(7e8/2e10) 相当）の内側には線を引かない。
+                double sunPixels=(7e8/2e10)/Math.Tan(25*Math.PI/180)*540;
+                Assert.That(Math.Sqrt((point.x-960)*(point.x-960)+(point.y-540)*(point.y-540)),Is.GreaterThan(sunPixels*0.98));
+            }
+        }
+
+        [Test]
         public void ImageAnalysisAcceptsTheExpectedDiskOnly(){
             const int width=320,height=200;
             float[] image=new float[width*height*3];

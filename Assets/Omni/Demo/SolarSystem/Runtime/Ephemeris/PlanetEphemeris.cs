@@ -13,6 +13,12 @@ namespace Omni.SolarSystem.Ephemeris{
 
         /// <summary>J2000.0 からのユリウス世紀 T（TDB）での日心黄道位置（メートル）。</summary>
         internal static Double3 HeliocentricPosition(StandishBody body,double julianCenturies){
+            OrbitEllipse orbit=Orbit(body,julianCenturies);
+            return orbit.Point(orbit.CurrentEccentricAnomaly);
+        }
+
+        /// <summary>J2000.0 からのユリウス世紀 T の要素で固定した日心軌道（メートル）。</summary>
+        internal static OrbitEllipse Orbit(StandishBody body,double julianCenturies){
             double[] row=StandishTable1.Rows[(int)body];
             double t=julianCenturies;
             double a=row[0]+row[6]*t;
@@ -23,7 +29,7 @@ namespace Omni.SolarSystem.Ephemeris{
             double node=(row[5]+row[11]*t)*Degree;
             double argumentOfPerihelion=perihelionLongitude-node;
             double meanAnomaly=meanLongitude-perihelionLongitude;
-            return KeplerSolver.Position(a,e,inclination,node,argumentOfPerihelion,meanAnomaly)*AstronomicalUnitMeters;
+            return new OrbitEllipse(a*AstronomicalUnitMeters,e,inclination,node,argumentOfPerihelion,KeplerSolver.SolveEccentricAnomaly(meanAnomaly,e));
         }
 
         /// <summary>遠日点距離 a(1+e)（メートル）。地球は地球月系の重心の軌道。太陽と月は対象外です。</summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Omni.SolarSystem.Ephemeris;
 using UnityEngine;
@@ -12,7 +13,10 @@ namespace Omni.SolarSystem{
     /// </summary>
     public sealed class SolarSystemHud:MonoBehaviour{
         [SerializeField]private SolarSystemDirector m_Director;
-        private VisualElement m_Root,m_LabelLayer;
+        private VisualElement m_Root,m_LabelLayer,m_OrbitLayer;
+        private readonly List<Vector2>[] m_OrbitLines=new List<Vector2>[SolarBodies.Count];
+        private static readonly Color OrbitColor=new Color(0.4f,0.88f,0.86f,0.38f);
+        private static readonly Color MoonOrbitColor=new Color(0.75f,0.8f,0.85f,0.3f);
         private Label m_Time,m_Scale,m_Status,m_Fps,m_Warning;
         private Button m_PauseButton;
         private readonly VisualElement[] m_Markers=new VisualElement[SolarBodies.Count];
@@ -36,6 +40,11 @@ namespace Omni.SolarSystem{
             this.m_Root.Clear();this.m_Root.pickingMode=PickingMode.Ignore;
             this.m_Root.style.unityFont=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             this.m_Root.style.color=new Color(0.9f,0.94f,0.97f);
+            this.m_OrbitLayer=new VisualElement{pickingMode=PickingMode.Ignore};
+            this.m_OrbitLayer.style.position=Position.Absolute;this.m_OrbitLayer.style.left=0;this.m_OrbitLayer.style.top=0;
+            this.m_OrbitLayer.style.right=0;this.m_OrbitLayer.style.bottom=0;this.m_Root.Add(this.m_OrbitLayer);
+            for(int i=0;i<this.m_OrbitLines.Length;i++){this.m_OrbitLines[i]=new List<Vector2>();}
+            this.m_OrbitLayer.generateVisualContent+=this.DrawOrbits;
             this.m_LabelLayer=new VisualElement{pickingMode=PickingMode.Ignore};
             this.m_LabelLayer.style.position=Position.Absolute;this.m_LabelLayer.style.left=0;this.m_LabelLayer.style.top=0;
             this.m_LabelLayer.style.right=0;this.m_LabelLayer.style.bottom=0;this.m_Root.Add(this.m_LabelLayer);
@@ -88,7 +97,8 @@ namespace Omni.SolarSystem{
                 SolarBody captured=body;
                 this.AddButton(viewRow,body==SolarBody.Sun?"Whole Sun":body+" orbit",()=>this.m_Director.ShowOverview(captured),body==SolarBody.Sun?84:104);
             }
-            Label help=Text("WASD move  ·  Q/E down/up  ·  right-drag look  ·  wheel speed  ·  Shift boost  ·  1-8 planets  9 Moon  0 Sun  ·  Shift+0 whole Sun  Shift+1-8 orbit overview  ·  Esc free flight  ·  , . time scale  ·  / reverse  ·  Space pause  ·  Backspace now  ·  L labels",12);
+            this.AddButton(viewRow,"Orbit lines",()=>this.m_Director.OrbitsVisible=!this.m_Director.OrbitsVisible,96);
+            Label help=Text("WASD move  ·  Q/E down/up  ·  right-drag look  ·  wheel speed  ·  Shift boost  ·  1-8 planets  9 Moon  0 Sun  ·  Shift+0 whole Sun  Shift+1-8 orbit overview  ·  Esc free flight  ·  , . time scale  ·  / reverse  ·  Space pause  ·  Backspace now  ·  L labels  ·  O orbits",12);
             help.style.marginTop=4;help.style.whiteSpace=WhiteSpace.NoWrap;bottom.Add(help);
         }
 
@@ -135,6 +145,7 @@ namespace Omni.SolarSystem{
 
         private void LateUpdate(){
             if(this.m_Director==null||!this.m_Director.Started||this.m_LabelLayer==null){return;}
+            this.UpdateOrbits();
             bool show=this.m_Director.LabelsVisible;
             this.m_LabelLayer.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
             if(!show){return;}
@@ -156,6 +167,48 @@ namespace Omni.SolarSystem{
                 name.style.display=DisplayStyle.Flex;
                 float offset=large?Mathf.Min(placement.RadiusPixels,Screen.height)+8:9;
                 name.style.left=panel.x+(large?-24:9);name.style.top=panel.y-(large?offset+16:offset+2);
+            }
+        }
+
+        private void UpdateOrbits(){
+            bool show=this.m_Director.OrbitsVisible;
+            this.m_OrbitLayer.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
+            Camera camera=this.m_Director.RenderCamera;
+            if(!show||camera==null||this.m_Root.panel==null){return;}
+            double tt=this.m_Director.Clock.TtSeconds;
+            foreach(SolarBody body in SolarBodies.All){
+                List<Vector2> line=this.m_OrbitLines[(int)body];
+                if(body==SolarBody.Sun){line.Clear();continue;}
+                SolarBody center=body==SolarBody.Moon?SolarBody.Earth:SolarBody.Sun;
+                SolarSystemOrbitProjection.Project(this.m_Director.CameraController.Position,this.m_Director.CameraController.Rotation,
+                    camera.fieldOfView,camera.pixelWidth,camera.pixelHeight,this.m_Director,this.m_Director.Position(center),
+                    SolarSystemEphemeris.Orbit(body,tt),line);
+            }
+            // 画素 → パネル座標はアフィンなので、2 点の変換から係数を求めて全点に使います。
+            Rect pixelRect=camera.pixelRect;
+            Vector2 origin=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(pixelRect.x,Screen.height-pixelRect.yMax));
+            Vector2 unit=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(pixelRect.x+1000,Screen.height-pixelRect.yMax+1000))-origin;
+            this.m_PixelToPanelScale=unit/1000f;this.m_PixelToPanelOrigin=origin;
+            this.m_OrbitLayer.MarkDirtyRepaint();
+        }
+
+        private Vector2 m_PixelToPanelScale=Vector2.one,m_PixelToPanelOrigin;
+
+        private void DrawOrbits(MeshGenerationContext context){
+            Painter2D painter=context.painter2D;
+            painter.lineWidth=1.2f;painter.lineJoin=LineJoin.Round;
+            foreach(SolarBody body in SolarBodies.All){
+                List<Vector2> line=this.m_OrbitLines[(int)body];
+                if(line==null||line.Count<2){continue;}
+                painter.strokeColor=body==SolarBody.Moon?MoonOrbitColor:OrbitColor;
+                painter.BeginPath();
+                bool open=false;
+                foreach(Vector2 point in line){
+                    if(float.IsNaN(point.x)){open=false;continue;}
+                    Vector2 panel=this.m_PixelToPanelOrigin+Vector2.Scale(point,this.m_PixelToPanelScale);
+                    if(open){painter.LineTo(panel);}else{painter.MoveTo(panel);open=true;}
+                }
+                painter.Stroke();
             }
         }
 

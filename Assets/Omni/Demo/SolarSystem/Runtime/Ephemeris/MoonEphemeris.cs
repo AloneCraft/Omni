@@ -19,11 +19,17 @@ namespace Omni.SolarSystem.Ephemeris{
 
         /// <summary>J2000.0 からの日数（TDB）での地心黄道位置（メートル）。</summary>
         public static Double3 GeocentricPosition(double days){
+            OrbitEllipse orbit=Orbit(days);
+            return orbit.Point(orbit.CurrentEccentricAnomaly);
+        }
+
+        /// <summary>J2000.0 からの日数（TDB）の要素で固定した地心軌道（メートル）。</summary>
+        public static OrbitEllipse Orbit(double days){
             double node=(MoonMeanElementsTable.AscendingNodeDeg+NodeRateDegreesPerDay*days)*Degree;
             double argument=(MoonMeanElementsTable.ArgumentOfPeriapsisDeg+ApsisRateDegreesPerDay*days)*Degree;
             double meanAnomaly=(MoonMeanElementsTable.MeanAnomalyDeg+MeanAnomalyRateDegreesPerDay*days)*Degree;
-            return KeplerSolver.Position(MoonMeanElementsTable.SemiMajorAxisKm*1000.0,MoonMeanElementsTable.Eccentricity,
-                MoonMeanElementsTable.InclinationDeg*Degree,node,argument,meanAnomaly);
+            return new OrbitEllipse(MoonMeanElementsTable.SemiMajorAxisKm*1000.0,MoonMeanElementsTable.Eccentricity,
+                MoonMeanElementsTable.InclinationDeg*Degree,node,argument,KeplerSolver.SolveEccentricAnomaly(meanAnomaly,MoonMeanElementsTable.Eccentricity));
         }
     }
 }

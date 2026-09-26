@@ -51,6 +51,8 @@ namespace Omni.SolarSystem{
         /// <summary>画面の下端を HUD が覆う高さの比（SolarSystemHud がレイアウトのたびに設定します）。遠景の構図で除きます。</summary>
         public float BottomOccludedFraction{get;set;}
         public bool LabelsVisible{get;set;}=true;
+        /// <summary>軌道線（惑星は日心、月は地心の楕円）を表示するか。O キーで切り替えます。</summary>
+        public bool OrbitsVisible{get;set;}=true;
         /// <summary>true の間は Input System を読まず、<see cref="InjectInput"/> の値だけを使います（自動化の固定ショット用）。</summary>
         public bool InputSuppressed{get;set;}
 
@@ -171,6 +173,7 @@ namespace Omni.SolarSystem{
                 if(k.spaceKey.wasPressedThisFrame){this.m_Clock.TogglePause();}
                 if(k.backspaceKey.wasPressedThisFrame){this.m_Clock.SetUtc(DateTime.UtcNow);}
                 if(k.lKey.wasPressedThisFrame){this.LabelsVisible=!this.LabelsVisible;}
+                if(k.oKey.wasPressedThisFrame){this.OrbitsVisible=!this.OrbitsVisible;}
             }
             if(m!=null){
                 if(m.rightButton.wasPressedThisFrame){this.m_RightLook=!this.PointerOverUi;}

@@ -30,7 +30,12 @@ namespace Omni.SolarSystem.Ephemeris{
         /// 角度はラジアン、長さは semiMajorAxis と同じ単位です。
         /// </summary>
         public static Double3 Position(double semiMajorAxis,double eccentricity,double inclination,double ascendingNode,double argumentOfPeriapsis,double meanAnomaly){
-            double anomaly=SolveEccentricAnomaly(meanAnomaly,eccentricity);
+            return PositionAtEccentricAnomaly(semiMajorAxis,eccentricity,inclination,ascendingNode,argumentOfPeriapsis,
+                SolveEccentricAnomaly(meanAnomaly,eccentricity));
+        }
+
+        /// <summary>離心近点角 E（ラジアン）での位置。軌道線のように E で楕円をたどるときは Kepler 方程式を解かずに済みます。</summary>
+        public static Double3 PositionAtEccentricAnomaly(double semiMajorAxis,double eccentricity,double inclination,double ascendingNode,double argumentOfPeriapsis,double anomaly){
             double xOrbit=semiMajorAxis*(Math.Cos(anomaly)-eccentricity);
             double yOrbit=semiMajorAxis*Math.Sqrt(1-eccentricity*eccentricity)*Math.Sin(anomaly);
             double cosW=Math.Cos(argumentOfPeriapsis),sinW=Math.Sin(argumentOfPeriapsis);

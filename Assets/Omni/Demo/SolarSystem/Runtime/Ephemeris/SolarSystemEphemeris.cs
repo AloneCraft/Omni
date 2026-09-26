@@ -37,6 +37,16 @@ namespace Omni.SolarSystem.Ephemeris{
         /// <summary>三軸半径（メートル、IAU/NAIF pck00011）。</summary>
         public static Double3 RadiiMeters(SolarBody body)=>Rotation(body).RadiiMeters;
 
+        /// <summary>
+        /// 軌道線用の楕円（黄道座標、メートル）。惑星は日心（地球は地球月系の重心の軌道）、月は地心。太陽は軌道を持ちません。
+        /// </summary>
+        public static OrbitEllipse Orbit(SolarBody body,double ttSeconds){
+            if(body==SolarBody.Sun){throw new ArgumentOutOfRangeException(nameof(body));}
+            if(body==SolarBody.Moon){return MoonEphemeris.Orbit(SolarTime.Days(ttSeconds));}
+            PlanetEphemeris.TryGetRow(body,out StandishBody row);
+            return PlanetEphemeris.Orbit(row,SolarTime.JulianCenturies(ttSeconds));
+        }
+
         /// <summary>全天体の位置と姿勢を評価して frame へ書き込みます。</summary>
         public static void Evaluate(double ttSeconds,double moonMassFraction,SolarSystemFrame frame){
             if(frame==null){throw new ArgumentNullException(nameof(frame));}
