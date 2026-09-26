@@ -1,0 +1,299 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using Omni.SolarSystem.Ephemeris;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Omni.SolarSystem{
+    /// <summary>
+    /// SolarSystem の Player で受入の証跡を取ります（Windows DX12 と WebGPU）。起動引数（-solar-acceptance &lt;モード&gt; [-solar-output &lt;フォルダー&gt;]）か
+    /// URL のクエリ（?solar-acceptance=&lt;モード&gt;）があるときだけ動き、通常の再生には影響しません。モードはカンマ区切りで順に実行します。
+    /// shots: 固定ショット（<see cref="SolarSystemShots"/>）を撮り、PNG と、黒背景・ポストエフェクトなしで測った円板の中心・半径（投影の予測との差）を残します。
+    /// static: 地球と木星のショットの姿勢で時間を止め、1000 フレームのフレーム時間を記録します。
+    /// tour: 1日/秒で時間を進めながら全天体へ順にジャンプし（各 8 秒）、フレーム時間を記録します。
+    /// 結果（report.json、PNG）は Windows では出力フォルダーへ、WebGL ではブラウザの globalThis.solarSystemArtifacts へ書き、最後に complete.json を書きます。
+    /// フレーム時間を実際の負荷として測るため、実行中は垂直同期とフレーム数の制限を外します。
+    /// </summary>
+    public sealed class SolarSystemPlayerAcceptance:MonoBehaviour{
+        private const string LogPrefix="[SolarSystem受入] ";
+        private const int StaticFrames=1000;
+        private const double TourSecondsPerBody=8;
+        private static readonly string[] StaticShots={"B-Earth","B-Jupiter"};
+        private static readonly SolarBody[] TourOrder={SolarBody.Mercury,SolarBody.Venus,SolarBody.Earth,SolarBody.Moon,SolarBody.Mars,SolarBody.Jupiter,SolarBody.Saturn,SolarBody.Uranus,SolarBody.Neptune,SolarBody.Sun};
+        private string m_Modes="",m_Output="";
+        private Report m_Report;
+
+        [Serializable]
+        public sealed class FrameSummary{
+            public string label="";
+            public int frames;
+            public double meanMs,p50Ms,p95Ms,p99Ms,maxMs;
+            public int over16_7Ms,over20Ms,over33_3Ms;
+            public int gpuSamples;
+            public double gpuMeanMs=-1,gpuP95Ms=-1;
+        }
+
+        [Serializable]
+        public sealed class ShotSummary{
+            public string id="";
+            public int width,height;
+            public int nanCount,litPixels;
+            public double meanLuminance;
+            public bool diskChecked,diskPassed;
+            public double centerX,centerY,expectedX,expectedY,equivalentRadius,expectedRadius;
+            public string note="";
+            public string file="";
+        }
+
+        [Serializable]
+        public sealed class Report{
+            public string runId="",modes="",platform="",graphicsDeviceType="",graphicsDeviceName="",unityVersion="",qualityLevel="",renderPipeline="";
+            public int screenWidth,screenHeight;
+            public double firstFrameSeconds;
+            public double totalAllocatedMegabytes,totalReservedMegabytes;
+            public List<ShotSummary> shots=new List<ShotSummary>();
+            public List<FrameSummary> frames=new List<FrameSummary>();
+            public List<string> errors=new List<string>();
+            public bool completed;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Launch(){
+            if(Application.isEditor){return;}
+            string modes=ReadOption("solar-acceptance");
+            if(string.IsNullOrEmpty(modes)){return;}
+            var host=new GameObject("SolarSystemPlayerAcceptance");
+            DontDestroyOnLoad(host);
+            var acceptance=host.AddComponent<SolarSystemPlayerAcceptance>();
+            acceptance.m_Modes=modes;acceptance.m_Output=ReadOption("solar-output");
+        }
+
+        private IEnumerator Start(){
+            string runId=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture);
+            this.m_Report=new Report{
+                runId=runId,modes=this.m_Modes,platform=Application.platform.ToString(),graphicsDeviceType=SystemInfo.graphicsDeviceType.ToString(),
+                graphicsDeviceName=SystemInfo.graphicsDeviceName,unityVersion=Application.unityVersion,
+                qualityLevel=QualitySettings.names[QualitySettings.GetQualityLevel()],firstFrameSeconds=Time.realtimeSinceStartupAsDouble,
+            };
+            if(GraphicsSettings.currentRenderPipeline!=null){this.m_Report.renderPipeline=GraphicsSettings.currentRenderPipeline.name;}
+            if(string.IsNullOrEmpty(this.m_Output)){this.m_Output=Path.Combine(Application.persistentDataPath,"SolarSystemAcceptance",runId);}
+            Application.logMessageReceived+=this.OnLog;
+            Debug.Log(LogPrefix+"開始します。モード="+this.m_Modes+" 描画API="+this.m_Report.graphicsDeviceType+" 品質="+this.m_Report.qualityLevel);
+            SolarSystemDirector director=null;
+            // Director の Start（暦の初期化）が済むまで待ちます。
+            for(int i=0;i<600&&(director==null||!director.Started);i++){director=FindAnyObjectByType<SolarSystemDirector>();yield return null;}
+            QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;
+            FrameTimingManager.CaptureFrameTimings();
+            if(director==null||!director.Started){this.Fail("SolarSystemDirector が開始しません。");}
+            else{
+                director.InputSuppressed=true;
+                foreach(string raw in this.m_Modes.Split(',')){
+                    string mode=raw.Trim();
+                    if(mode=="shots"){yield return this.Shots(director);}
+                    else if(mode=="static"){yield return this.Static(director);}
+                    else if(mode=="tour"){yield return this.Tour(director);}
+                    else{this.Fail("未知のモードです: "+mode);}
+                }
+            }
+            this.m_Report.screenWidth=Screen.width;this.m_Report.screenHeight=Screen.height;
+            this.m_Report.totalAllocatedMegabytes=UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()/1048576.0;
+            this.m_Report.totalReservedMegabytes=UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong()/1048576.0;
+            this.m_Report.completed=this.m_Report.errors.Count==0;
+            Application.logMessageReceived-=this.OnLog;
+            this.Publish("report.json",System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(this.m_Report,true)));
+            this.Publish("complete.json",System.Text.Encoding.UTF8.GetBytes("{\"runId\":\""+runId+"\",\"completed\":"+(this.m_Report.completed?"true":"false")+"}"));
+            Debug.Log(LogPrefix+"終了しました。成功="+this.m_Report.completed+" エラー="+this.m_Report.errors.Count+"件");
+            if(Application.platform!=RuntimePlatform.WebGLPlayer){Application.Quit(this.m_Report.completed?0:1);}
+        }
+
+        private static void Pose(SolarSystemDirector director,SolarSystemShot shot){
+            director.Clock.SetScale(0);director.SetEpoch(shot.EpochUtc);
+            director.PlaceShot(shot.Body,shot.DistanceInRadii,shot.PhaseDegrees,shot.ElevationDegrees);
+        }
+
+        private IEnumerator Shots(SolarSystemDirector director){
+            foreach(SolarSystemShot shot in SolarSystemShots.All){
+                Pose(director,shot);
+                for(int i=0;i<5;i++){yield return null;}
+                var summary=new ShotSummary{id=shot.Id,diskChecked=shot.CheckDisk};
+                yield return this.Capture(director,shot,summary);
+                this.m_Report.shots.Add(summary);
+                Debug.Log(LogPrefix+"ショット"+shot.Id+": 円板="+summary.diskPassed+" NaN/Inf="+summary.nanCount+" "+summary.note);
+                if(!summary.diskPassed){this.Fail("ショット"+shot.Id+"の検査に失敗しました: "+summary.note+" NaN/Inf="+summary.nanCount);}
+            }
+        }
+
+        private IEnumerator Static(SolarSystemDirector director){
+            foreach(string id in StaticShots){
+                Pose(director,SolarSystemShots.Resolve(id));
+                for(int i=0;i<30;i++){yield return null;}
+                var frames=new List<double>();var gpu=new List<double>();
+                for(int i=0;i<StaticFrames;i++){
+                    yield return null;
+                    frames.Add(Time.unscaledDeltaTime*1000.0);
+                    double g=ReadGpuMilliseconds();if(g>0){gpu.Add(g);}
+                }
+                FrameSummary summary=Summarize("static "+id,frames,gpu);
+                this.m_Report.frames.Add(summary);
+                Debug.Log(LogPrefix+Describe(summary));
+            }
+        }
+
+        private IEnumerator Tour(SolarSystemDirector director){
+            director.Clock.SetScale(86400);director.SetEpoch(SolarSystemShots.DefaultEpochUtc);
+            var frames=new List<double>();var gpu=new List<double>();
+            foreach(SolarBody body in TourOrder){
+                director.JumpTo(body);
+                double until=Time.realtimeSinceStartupAsDouble+TourSecondsPerBody;
+                while(Time.realtimeSinceStartupAsDouble<until){
+                    yield return null;
+                    frames.Add(Time.unscaledDeltaTime*1000.0);
+                    double g=ReadGpuMilliseconds();if(g>0){gpu.Add(g);}
+                }
+                if(director.CameraController.Target!=body){this.Fail("巡回で "+body+" へ移動できていません。");}
+            }
+            FrameSummary summary=Summarize("tour",frames,gpu);
+            this.m_Report.frames.Add(summary);
+            Debug.Log(LogPrefix+Describe(summary));
+        }
+
+        /// <summary>
+        /// 通常の画面（ポストエフェクトあり）を PNG に、黒背景・ポストエフェクトなしの線形値で円板を測ります。WebGPU は同期の読み戻しに対応しないので、
+        /// 全環境で半精度の非同期読み戻し（AsyncGPUReadback）を使います。
+        /// </summary>
+        private IEnumerator Capture(SolarSystemDirector director,SolarSystemShot shot,ShotSummary summary){
+            int width=1920,height=1080;
+            if(Application.platform==RuntimePlatform.WebGLPlayer){width=1280;height=720;}
+            Camera camera=director.RenderCamera;
+            float[] visible=null,metric=null;
+            yield return this.Render(camera,width,height,false,values=>visible=values);
+            yield return this.Render(camera,width,height,true,values=>metric=values);
+            if(visible==null||metric==null){yield break;}
+            var png=new Texture2D(width,height,TextureFormat.RGBA32,false);
+            try{
+                var encoded=new Color32[width*height];
+                for(int i=0;i<encoded.Length;i++){
+                    float r=visible[i*3],g=visible[i*3+1],b=visible[i*3+2];
+                    if(!IsFinite(r)||!IsFinite(g)||!IsFinite(b)){summary.nanCount++;encoded[i]=new Color32(0,0,0,255);continue;}
+                    encoded[i]=new Color32(Encode(r),Encode(g),Encode(b),255);
+                }
+                png.SetPixels32(encoded);png.Apply(false);
+                summary.file=shot.Id+".png";
+                this.Publish(summary.file,png.EncodeToPNG());
+            }finally{Destroy(png);}
+            var placements=new SolarSystemLabelPlacement[SolarBodies.Count];
+            SolarSystemLabelProjection.Project(director.CameraController.Position,director.CameraController.Rotation,camera.fieldOfView,width,height,director,placements);
+            Double3 radii=SolarSystemEphemeris.RadiiMeters(shot.Body);
+            SolarSystemImageMetrics metrics=SolarSystemImageAnalysis.Measure(metric,width,height,placements[(int)shot.Body],radii.Z/radii.X,shot.CheckDisk);
+            summary.width=width;summary.height=height;summary.nanCount+=metrics.NonFinite;summary.litPixels=metrics.LitPixels;
+            summary.meanLuminance=metrics.MeanLuminance;summary.diskPassed=metrics.DiskPassed&&summary.nanCount==0;summary.note=metrics.Note;
+            summary.centerX=metrics.CenterX;summary.centerY=metrics.CenterY;summary.expectedX=metrics.ExpectedX;summary.expectedY=metrics.ExpectedY;
+            summary.equivalentRadius=metrics.EquivalentRadius;summary.expectedRadius=metrics.ExpectedRadius;
+        }
+
+        private IEnumerator Render(Camera camera,int width,int height,bool metric,Action<float[]> done){
+            var target=new RenderTexture(width,height,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear){name="SolarSystemAcceptance"};
+            RenderTexture previous=camera.targetTexture;CameraClearFlags flags=camera.clearFlags;Color background=camera.backgroundColor;
+            var data=camera.GetComponent<UniversalAdditionalCameraData>();bool post=data!=null&&data.renderPostProcessing;
+            try{
+                if(metric){
+                    camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
+                    if(data!=null){data.renderPostProcessing=false;}
+                }
+                camera.targetTexture=target;
+                try{camera.Render();}finally{
+                    camera.targetTexture=previous;camera.clearFlags=flags;camera.backgroundColor=background;
+                    if(data!=null){data.renderPostProcessing=post;}
+                }
+                AsyncGPUReadbackRequest request=AsyncGPUReadback.Request(target,0,TextureFormat.RGBAHalf);
+                double deadline=Time.realtimeSinceStartupAsDouble+30;
+                while(!request.done){
+                    if(Time.realtimeSinceStartupAsDouble>deadline){this.Fail("読み戻しが30秒で終わりません。");yield break;}
+                    yield return null;
+                }
+                if(request.hasError){this.Fail("読み戻しに失敗しました。");yield break;}
+                var raw=request.GetData<ushort>();
+                var rgb=new float[width*height*3];
+                for(int i=0;i<width*height;i++){
+                    rgb[i*3]=Mathf.HalfToFloat(raw[i*4]);rgb[i*3+1]=Mathf.HalfToFloat(raw[i*4+1]);rgb[i*3+2]=Mathf.HalfToFloat(raw[i*4+2]);
+                }
+                done(rgb);
+            }finally{target.Release();Destroy(target);}
+        }
+
+        private static byte Encode(float linear)=>(byte)Mathf.RoundToInt(Mathf.LinearToGammaSpace(Mathf.Clamp01(linear))*255);
+        private static bool IsFinite(float value)=>!float.IsNaN(value)&&!float.IsInfinity(value);
+
+        public static FrameSummary Summarize(string label,List<double> frames,List<double> gpu){
+            var summary=new FrameSummary{label=label,frames=frames.Count};
+            if(frames.Count==0){return summary;}
+            double[] sorted=frames.ToArray();Array.Sort(sorted);
+            double sum=0;foreach(double value in sorted){sum+=value;if(value>16.7){summary.over16_7Ms++;}if(value>20){summary.over20Ms++;}if(value>33.3){summary.over33_3Ms++;}}
+            summary.meanMs=sum/sorted.Length;summary.p50Ms=Percentile(sorted,0.5);summary.p95Ms=Percentile(sorted,0.95);summary.p99Ms=Percentile(sorted,0.99);summary.maxMs=sorted[sorted.Length-1];
+            if(gpu.Count>0){
+                double[] g=gpu.ToArray();Array.Sort(g);double gs=0;foreach(double value in g){gs+=value;}
+                summary.gpuSamples=g.Length;summary.gpuMeanMs=gs/g.Length;summary.gpuP95Ms=Percentile(g,0.95);
+            }
+            return summary;
+        }
+        public static double Percentile(double[] sorted,double fraction){
+            if(sorted.Length==0){return 0;}
+            int index=(int)Math.Ceiling(fraction*sorted.Length)-1;
+            return sorted[Math.Clamp(index,0,sorted.Length-1)];
+        }
+        private static string Describe(FrameSummary s)=>FormattableString.Invariant($"{s.label}: {s.frames}フレーム 平均={s.meanMs:0.00}ms p95={s.p95Ms:0.00}ms p99={s.p99Ms:0.00}ms 最大={s.maxMs:0.0}ms GPU p95={s.gpuP95Ms:0.00}ms");
+        private static readonly FrameTiming[] s_Timings=new FrameTiming[1];
+        private static double ReadGpuMilliseconds(){
+            FrameTimingManager.CaptureFrameTimings();
+            if(FrameTimingManager.GetLatestTimings(1,s_Timings)<1){return 0;}
+            return s_Timings[0].gpuFrameTime;
+        }
+
+        private void OnLog(string condition,string stackTrace,LogType type){
+            if(type!=LogType.Error&&type!=LogType.Exception&&type!=LogType.Assert){return;}
+            if(condition.StartsWith(LogPrefix,StringComparison.Ordinal)){return;}
+            if(this.m_Report.errors.Count<50){this.m_Report.errors.Add(type+": "+condition);}
+        }
+        private void Fail(string message){this.m_Report.errors.Add(message);Debug.LogError(LogPrefix+message);}
+
+        private void Publish(string name,byte[] bytes){
+            if(Application.platform==RuntimePlatform.WebGLPlayer){PublishToBrowser(name,Convert.ToBase64String(bytes));return;}
+            Directory.CreateDirectory(this.m_Output);
+            File.WriteAllBytes(Path.Combine(this.m_Output,name),bytes);
+        }
+
+#if UNITY_WEBGL&&!UNITY_EDITOR
+        [DllImport("__Internal")]private static extern void SolarSystemPublishArtifact(string name,string base64Content);
+        private static void PublishToBrowser(string name,string base64Content){SolarSystemPublishArtifact(name,base64Content);}
+#else
+        private static void PublishToBrowser(string name,string base64Content){throw new PlatformNotSupportedException("ブラウザへの証跡の書き出しは WebGL だけで使えます。");}
+#endif
+
+        /// <summary>起動引数（-名前 値、または -名前=値）か、WebGL では URL のクエリ（名前=値）から値を読みます。</summary>
+        private static string ReadOption(string name){
+            if(Application.platform==RuntimePlatform.WebGLPlayer){
+                string url=Application.absoluteURL??"";
+                int question=url.IndexOf('?');
+                if(question<0){return "";}
+                string query=url.Substring(question+1);
+                int hash=query.IndexOf('#');if(hash>=0){query=query.Substring(0,hash);}
+                foreach(string pair in query.Split('&')){
+                    int equals=pair.IndexOf('=');
+                    if(equals<0){continue;}
+                    if(Uri.UnescapeDataString(pair.Substring(0,equals))==name){return Uri.UnescapeDataString(pair.Substring(equals+1));}
+                }
+                return "";
+            }
+            string[] args=Environment.GetCommandLineArgs();
+            for(int i=0;i<args.Length;i++){
+                if(args[i]=="-"+name&&i+1<args.Length){return args[i+1];}
+                if(args[i].StartsWith("-"+name+"=",StringComparison.Ordinal)){return args[i].Substring(name.Length+2);}
+            }
+            return "";
+        }
+    }
+}

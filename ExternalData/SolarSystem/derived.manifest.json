@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "Tools/PrepareSolarSystemTextures.py",
+  "convention": "equirectangular, pixel-centred, u=0.5 at longitude 0, east increases with u, north at the top",
+  "files": [
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Earth.jpg",
+      "bytes": 2323381,
+      "sha256": "805384bd25ea026cf4ed03d3e49e786f44410f6413d01eef9c011bc9ca0ee7d4",
+      "size": [
+        4096,
+        2048
+      ],
+      "sources": [
+        "earth-bmng-200412"
+      ],
+      "processing": "Blue Marble NG December 5400x2700 (0 deg at centre); Lanczos in linear -> 4096x2048; atmosphere haze screen-blended in linear (0.02, 0.045, 0.12)",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "oceanSrgbMean": [
+          39.6,
+          61.6,
+          101.1
+        ]
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Jupiter.jpg",
+      "bytes": 1869285,
+      "sha256": "08bf4630b155b2a3c618434a97e10fb93b9141f6ff6065fa13c28635b1bd4aab",
+      "size": [
+        4096,
+        2048
+      ],
+      "sources": [
+        "jupiter-cassini-pia07782"
+      ],
+      "processing": "Cassini cylindrical map 3601x1801 grid-registered (planetocentric latitude) -> pixel-centred 4096x2048, bilinear in linear; longitude origin as published (Jupiter features drift)",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "mirrorCheckAgainst": "jupiter-vtad",
+        "mirror": false,
+        "correlation": 0.7272
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Mars.jpg",
+      "bytes": 732032,
+      "sha256": "747bd9524d3948bd2a6fdde0b753ea2ebc90e25533409b76f5d43a57bb481f56",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "mars-vtad"
+      ],
+      "processing": "glb embedded mars_diff.jpg is a gnomonic cube map (4x3 cross); face frames fitted from the model mesh; converted to 2048x1024 equirectangular, bilinear in linear; longitude shifted by 180 deg to put 0 deg at the centre",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "reference": "mars-reference-viking",
+        "correlation": 0.5895,
+        "residualShiftDeg": 0.0,
+        "mirror": false
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Mercury.jpg",
+      "bytes": 3528599,
+      "sha256": "3aa898e4ce545f4efa9681be1412804b27bfc43b59531e2e627da819cfa51bb1",
+      "size": [
+        4096,
+        2048
+      ],
+      "sources": [
+        "mercury-messenger-pia15063"
+      ],
+      "processing": "MESSENGER MDIS global mosaic 6132x3066 simple cylindrical (0 deg at centre); polar no-data pixels (rows within 4%% of the poles) filled with the row mean; Lanczos in linear -> 4096x2048",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "polarPixelsFilled": 270563
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Moon.jpg",
+      "bytes": 3318972,
+      "sha256": "37b8d3cfa13a5767ec1e3ad57d40a28a8597ccec25f288a8de133b0f65a4a3f1",
+      "size": [
+        4096,
+        2048
+      ],
+      "sources": [
+        "moon-lroc-4k"
+      ],
+      "processing": "SVS CGI Moon Kit LROC color 4096x2048 16-bit sRGB (0 deg at centre) -> 8-bit sRGB",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Neptune.jpg",
+      "bytes": 88362,
+      "sha256": "500eb18dbb36d334752d2016379a12326b5e858ef49ba6bb5166375ea94a1a45",
+      "size": [
+        1024,
+        512
+      ],
+      "sources": [
+        "neptune-vtad"
+      ],
+      "processing": "glb embedded Image_0 (cylindrically mapped sphere) reprojected via model mesh UV -> 1024x512; longitude origin arbitrary",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "missedPixels": 0,
+        "fallbackPixels": 0
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Saturn.jpg",
+      "bytes": 1190245,
+      "sha256": "6c185f208a6b3ca91a7d8b43e6f8430d5ffe15c7dcc1dcd573c265aa4c492a6e",
+      "size": [
+        4096,
+        2048
+      ],
+      "sources": [
+        "saturn-vtad"
+      ],
+      "processing": "glb embedded saturn_diff.jpg reprojected via model mesh UV -> 4096x2048 equirectangular (the atlas is baked for the model mesh: bands are straightest with mesh UV, row variance ratio lower than gnomonic); longitude origin arbitrary",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "missedPixels": 0,
+        "fallbackPixels": 0
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/SaturnRing.png",
+      "bytes": 6804,
+      "sha256": "e341bb72940f6503b17acdee2b60b20b47b756f4f09b0f0b91966afd99240fe5",
+      "size": [
+        4096,
+        16
+      ],
+      "sources": [
+        "saturn-vtad"
+      ],
+      "processing": "glb embedded saturn_rings_25sat_outterRings.png (u = radius, v constant) saved as RGBA; u=0 at 1.232210 and u=1 at 2.330728 equatorial radii, fitted from the model ring mesh",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "innerRadiusInEquatorialRadii": 1.23221,
+        "outerRadiusInEquatorialRadii": 2.330728,
+        "linearFitResidual": 4.66350525307746e-07
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Sun.jpg",
+      "bytes": 1138638,
+      "sha256": "7acab8ae7ac99f31bd3ad022ab965bda4ad9ca48c8484d1435dcd69744e4a9a6",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "sun-vtad"
+      ],
+      "processing": "glb embedded sun_diff.jpg reprojected via model mesh UV (ray cast, barycentric UV, bilinear in linear) -> 2048x1024 equirectangular; longitude origin arbitrary (model +X)",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "missedPixels": 0,
+        "fallbackPixels": 0
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Uranus.jpg",
+      "bytes": 31349,
+      "sha256": "54b6ec913cfd0cfb32eaadd628b82ee442753aeecff1b23b37f29affd1b85968",
+      "size": [
+        1024,
+        512
+      ],
+      "sources": [
+        "uranus-vtad"
+      ],
+      "processing": "glb embedded Image_0 (cylindrically mapped sphere) reprojected via model mesh UV -> 1024x512; longitude origin arbitrary",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "missedPixels": 0,
+        "fallbackPixels": 0
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Venus.jpg",
+      "bytes": 1062203,
+      "sha256": "f2accb727ba6c6968d4a55e9999bdcbd5f74810629267795b8b2bff4ad3c1094",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "venus-magellan"
+      ],
+      "processing": "Magellan radar mosaic 1440x720 (0 deg at centre); Lanczos in linear -> 2048x1024",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "maxwellMontesLongitudeDeg": 6.24,
+        "expectedDeg": 3.0
+      }
+    }
+  ]
+}

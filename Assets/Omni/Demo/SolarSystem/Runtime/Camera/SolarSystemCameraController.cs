@@ -1,0 +1,226 @@
+using System;
+using Omni.SolarSystem.Ephemeris;
+using UnityEngine;
+using L=Omni.Logical;
+using Q=UnityEngine.Quaternion;
+using V=UnityEngine.Vector3;
+
+namespace Omni.SolarSystem{
+    /// <summary>1フレーム分の操作入力。SolarSystemDirector が Input System から作り、EditMode テストは直接作ります。</summary>
+    public struct SolarSystemInputSnapshot{
+        /// <summary>移動（x=右、y=上、z=前、各 −1〜1）。</summary>
+        public V Move;
+        /// <summary>視点回転に使うマウス移動量（画素）。右ボタンを押している間だけ非ゼロ。</summary>
+        public Vector2 LookDelta;
+        /// <summary>ホイールの段数（上が正）。</summary>
+        public float Scroll;
+        public bool Boost;
+        /// <summary>移動先の天体（null なら要求なし）。</summary>
+        public SolarBody? Jump;
+        /// <summary>追従を解除して自由飛行へ戻す要求。</summary>
+        public bool Release;
+        /// <summary>遠景へ移動します（Sun: 太陽全体、惑星: その軌道全体）。</summary>
+        public SolarBody? Overview;
+        /// <summary>実時間の経過秒。</summary>
+        public float DeltaTime;
+    }
+
+    /// <summary>
+    /// SolarSystem デモのカメラ操作（自由飛行・天体へのジャンプ・追従）。位置は LogicalWorld 空間の Logical Vector3（メートル）が正本で、
+    /// 追従中は「天体位置 + オフセット」を Logical のまま加算するので、時間倍率が高く天体が高速に動いても天体に対してカメラは揺れません。
+    /// 向きは表示境界の値なので Unity の Quaternion で持ちます（ヨー軸は黄道北 = Unity の +Y）。
+    /// 速度は最寄りの天体の表面までの高度に比例します（表面に近づくほど遅くなり、実寸でも操作できる）。
+    /// </summary>
+    public sealed class SolarSystemCameraController{
+        public enum Mode{Free,Travel,Follow}
+        /// <summary>ジャンプの所要時間（秒、実時間）。</summary>
+        public const double TravelSeconds=2.5;
+        public const double MinimumSpeedFactor=0.005,MaximumSpeedFactor=50,DefaultSpeedFactor=0.5;
+        public const double MinimumSpeed=1,MaximumSpeed=1e13;
+        private const float LookDegreesPerPixel=0.12f;
+
+        private L.Vector3 m_Position;
+        private Q m_Rotation=Q.identity;
+        private Mode m_Mode=Mode.Free;
+        private SolarBody m_Target=SolarBody.Earth;
+        private Double3 m_Offset,m_TravelStartOffset,m_TravelEndOffset;
+        private Q m_TravelStartRotation;
+        private double m_TravelElapsed;
+        private double m_SpeedFactor=DefaultSpeedFactor;
+
+        /// <summary>最低高度（赤道半径に対する比）。天体表面へ入らないよう、全天体で |C−P| ≥ R(1+比) を保ちます。</summary>
+        public double MinimumAltitudeFraction{get;set;}=0.02;
+        public L.Vector3 Position=>this.m_Position;
+        public Q Rotation=>this.m_Rotation;
+        public Mode CurrentMode=>this.m_Mode;
+        public SolarBody Target=>this.m_Target;
+        public double SpeedFactor=>this.m_SpeedFactor;
+        /// <summary>直近のフレームで使った移動速度（メートル/秒、Boost 込み）。HUD 表示用。</summary>
+        public double LastSpeed{get;private set;}
+
+        public void Place(L.Vector3 position,Q rotation){this.m_Position=position;this.m_Rotation=Normalize(rotation);this.m_Mode=Mode.Free;}
+        /// <summary>位置と操作モードを変えずに向きだけを設定します（受入の固定ショットで天体の縁を画面に入れるため）。</summary>
+        public void SetRotation(Q rotation){this.m_Rotation=Normalize(rotation);}
+
+        /// <summary>天体から見た配置でカメラを置き、その天体を追従します（受入の固定ショットと自動化で使います）。</summary>
+        public void PlaceRelative(SolarBody target,Double3 offset,IBodyState bodies){
+            this.m_Target=target;this.m_Offset=offset;this.m_Mode=Mode.Follow;
+            this.m_Position=SolarSystemMath.Add(bodies.Position(target),SolarSystemMath.Vector(offset));
+            this.m_Rotation=LookAt(-offset);
+        }
+
+        /// <summary>天体の位置・半径の参照（SolarSystemDirector の現在フレーム）。</summary>
+        public interface IBodyState{
+            L.Vector3 Position(SolarBody body);
+            double Radius(SolarBody body);
+        }
+
+        public void Update(SolarSystemInputSnapshot input,IBodyState bodies){
+            if(bodies==null){throw new ArgumentNullException(nameof(bodies));}
+            double dt=Math.Max(0,(double)input.DeltaTime);
+            if(Math.Abs(input.Scroll)>0){
+                this.m_SpeedFactor=Math.Clamp(this.m_SpeedFactor*Math.Pow(1.65,Math.Sign(input.Scroll)),MinimumSpeedFactor,MaximumSpeedFactor);
+            }
+            if(input.Jump.HasValue){this.BeginTravel(input.Jump.Value,bodies);}
+            if(input.Release&&this.m_Mode!=Mode.Free){this.m_Mode=Mode.Free;}
+            this.Look(input.LookDelta);
+            switch(this.m_Mode){
+                case Mode.Travel:this.UpdateTravel(dt,bodies,input.LookDelta!=Vector2.zero);break;
+                case Mode.Follow:this.UpdateFollow(input,dt,bodies);break;
+                default:this.UpdateFree(input,dt,bodies);break;
+            }
+        }
+
+        private void Look(Vector2 delta){
+            if(delta==Vector2.zero){return;}
+            Q yaw=Q.AngleAxis(delta.x*LookDegreesPerPixel,V.up);
+            Q rotated=yaw*this.m_Rotation;
+            Q pitched=rotated*Q.AngleAxis(-delta.y*LookDegreesPerPixel,V.right);
+            // 黄道北の真上・真下を越えて裏返らないよう、前方が極から 1° 以内になる回転は捨てます。
+            if(Mathf.Abs(V.Dot(pitched*V.forward,V.up))<0.9998f){rotated=pitched;}
+            this.m_Rotation=Normalize(rotated);
+        }
+
+        private void UpdateFree(SolarSystemInputSnapshot input,double dt,IBodyState bodies){
+            Double3 step=this.MoveStep(input,dt,this.SurfaceAltitude(this.m_Position,bodies,out _));
+            this.m_Position=this.KeepOutsideBodies(SolarSystemMath.Add(this.m_Position,SolarSystemMath.Vector(step)),bodies);
+        }
+
+        private void UpdateFollow(SolarSystemInputSnapshot input,double dt,IBodyState bodies){
+            double altitude=this.m_Offset.Length-bodies.Radius(this.m_Target);
+            this.m_Offset+=this.MoveStep(input,dt,altitude);
+            this.m_Position=SolarSystemMath.Add(bodies.Position(this.m_Target),SolarSystemMath.Vector(this.m_Offset));
+            L.Vector3 kept=this.KeepOutsideBodies(this.m_Position,bodies);
+            if(!kept.Equals(this.m_Position)){
+                this.m_Position=kept;
+                this.m_Offset=SolarSystemMath.Difference(kept,bodies.Position(this.m_Target));
+            }
+        }
+
+        private Double3 MoveStep(SolarSystemInputSnapshot input,double dt,double altitude){
+            double speed=Math.Clamp(this.m_SpeedFactor*Math.Max(altitude,1000.0),MinimumSpeed,MaximumSpeed);
+            if(input.Boost){speed*=8;}
+            this.LastSpeed=speed;
+            V move=input.Move;
+            if(move.sqrMagnitude<1e-8||dt<=0){return Double3.Zero;}
+            V direction=this.m_Rotation*V.ClampMagnitude(move,1);
+            return SolarSystemMath.ToDouble3(direction)*(speed*dt);
+        }
+
+        private void BeginTravel(SolarBody target,IBodyState bodies){this.TravelTo(target,ArrivalOffset(target,bodies),bodies);}
+
+        /// <summary>天体からのオフセット endOffset へ移動し、到着後はその天体を追従します。</summary>
+        public void TravelTo(SolarBody target,Double3 endOffset,IBodyState bodies){
+            this.m_TravelStartOffset=SolarSystemMath.Difference(this.m_Position,bodies.Position(target));
+            this.m_TravelEndOffset=endOffset;
+            this.m_TravelStartRotation=this.m_Rotation;
+            this.m_TravelElapsed=0;this.m_Target=target;this.m_Mode=Mode.Travel;
+        }
+
+        private void UpdateTravel(double dt,IBodyState bodies,bool userLooked){
+            this.m_TravelElapsed+=dt;
+            double t=SolarSystemMath.SmoothStep(this.m_TravelElapsed/TravelSeconds);
+            double startDistance=Math.Max(this.m_TravelStartOffset.Length,1);
+            double endDistance=this.m_TravelEndOffset.Length;
+            // 距離は対数で、方向は球面線形で補間し、天体（移動中）に対する相対位置として置きます。
+            double distance=Math.Exp(Math.Log(startDistance)*(1-t)+Math.Log(endDistance)*t);
+            Double3 direction=SolarSystemMath.Slerp(this.m_TravelStartOffset*(1/startDistance),this.m_TravelEndOffset.Normalized,t);
+            this.m_Offset=direction*distance;
+            this.m_Position=SolarSystemMath.Add(bodies.Position(this.m_Target),SolarSystemMath.Vector(this.m_Offset));
+            if(!userLooked){
+                double lookT=SolarSystemMath.SmoothStep(Math.Min(1,this.m_TravelElapsed/(TravelSeconds*0.4)));
+                this.m_Rotation=Normalize(Q.Slerp(this.m_TravelStartRotation,LookAt(-this.m_Offset),(float)lookT));
+            }
+            if(this.m_TravelElapsed>=TravelSeconds){this.m_Mode=Mode.Follow;}
+        }
+
+        /// <summary>到着位置（天体からのオフセット、メートル）。昼側を位相角 25°・黄道面から 10° 上で見る、半径の4倍（土星は環が入る7倍）。太陽は現在の方向のまま4倍。</summary>
+        public static Double3 ArrivalOffset(SolarBody target,IBodyState bodies){
+            double radius=bodies.Radius(target);
+            double distance=radius*(target==SolarBody.Saturn?7:4);
+            Double3 sunward;
+            if(target==SolarBody.Sun){
+                sunward=new Double3(0.3,0.2,-1).Normalized;
+            }else{
+                sunward=SolarSystemMath.Difference(bodies.Position(SolarBody.Sun),bodies.Position(target)).Normalized;
+            }
+            Q turn=Q.AngleAxis(25f,V.up);
+            V around=turn*SolarSystemMath.ToVector3(sunward);
+            V tilted=Q.AngleAxis(-10f,V.Cross(V.up,around).normalized)*around;
+            return SolarSystemMath.ToDouble3(tilted.normalized)*distance;
+        }
+
+        /// <summary>遠景の仰角（黄道面から北へ、度）。軌道の楕円が潰れず、黄道面の広がりも分かる角度。</summary>
+        public const double OverviewElevationDegrees=55;
+        /// <summary>遠景で半径 extent の球が画面に収まるときの余白（半径に対する倍率）。</summary>
+        public const double OverviewMargin=1.15;
+
+        /// <summary>
+        /// 太陽中心で半径 extentMeters の球（太陽そのもの、または遠日点距離で囲んだ軌道）全体が画面に入る太陽からのオフセット。
+        /// 方位は horizontalHint（太陽から見た今のカメラの方向）の黄道面への射影を保ち、仰角は OverviewElevationDegrees。
+        /// visibleHeightFraction: 画面中央を挟んで上下対称に使える高さの比（下端を HUD が覆う分を除く、0〜1）。
+        /// </summary>
+        public static Double3 OverviewOffset(double extentMeters,double verticalFovDegrees,double aspect,Double3 horizontalHint,double visibleHeightFraction=1){
+            double halfVertical=Math.Atan(Math.Tan(verticalFovDegrees*0.5*Math.PI/180)*Math.Clamp(visibleHeightFraction,0.1,1));
+            double halfHorizontal=Math.Atan(Math.Tan(halfVertical)*Math.Max(aspect,1e-3));
+            double distance=extentMeters*OverviewMargin/Math.Sin(Math.Min(halfVertical,halfHorizontal));
+            Double3 flat=new Double3(horizontalHint.X,0,horizontalHint.Z);
+            flat=flat.Length>0?flat*(1/flat.Length):new Double3(0,0,-1);
+            double elevation=OverviewElevationDegrees*Math.PI/180;
+            return new Double3(flat.X*Math.Cos(elevation),Math.Sin(elevation),flat.Z*Math.Cos(elevation))*distance;
+        }
+
+        /// <summary>最寄りの天体の表面までの高度（メートル）。</summary>
+        public double SurfaceAltitude(L.Vector3 position,IBodyState bodies,out SolarBody nearest){
+            double best=double.PositiveInfinity;nearest=SolarBody.Sun;
+            foreach(SolarBody body in SolarBodies.All){
+                double altitude=SolarSystemMath.Difference(position,bodies.Position(body)).Length-bodies.Radius(body);
+                if(altitude<best){best=altitude;nearest=body;}
+            }
+            return best;
+        }
+
+        private L.Vector3 KeepOutsideBodies(L.Vector3 position,IBodyState bodies){
+            foreach(SolarBody body in SolarBodies.All){
+                double minimum=bodies.Radius(body)*(1+this.MinimumAltitudeFraction);
+                Double3 delta=SolarSystemMath.Difference(position,bodies.Position(body));
+                double length=delta.Length;
+                if(length>=minimum){continue;}
+                Double3 normal=length>0?delta*(1/length):new Double3(0,1,0);
+                position=SolarSystemMath.Add(bodies.Position(body),SolarSystemMath.Vector(normal*minimum));
+            }
+            return position;
+        }
+
+        private static Q LookAt(Double3 direction){
+            V forward=SolarSystemMath.ToVector3(direction.Normalized);
+            V up=Mathf.Abs(V.Dot(forward,V.up))>0.995f?V.forward:V.up;
+            return Q.LookRotation(forward,up);
+        }
+        private static Q Normalize(Q q){
+            float length=Mathf.Sqrt(q.x*q.x+q.y*q.y+q.z*q.z+q.w*q.w);
+            if(!(length>0)){return Q.identity;}
+            return new Q(q.x/length,q.y/length,q.z/length,q.w/length);
+        }
+    }
+}

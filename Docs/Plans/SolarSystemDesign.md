@@ -1,0 +1,97 @@
+# Solar System デモ設計
+
+## 範囲
+
+Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も半径も実測値)で置き、実際の日時の配置から軌道運動させるデモである。Scene は `Assets/Omni/Demo/SolarSystem/SolarSystem.unity`。各天体は単一の球で、近づいても LOD・地形・大気を切り替えない(テクスチャはそのまま拡大されてぼやける)。天体とカメラの位置は Logical(`Omni.Logical.Scalar`、メートル)が正本で、Radial 表示で巨大な距離を描く。Scene、Runtime/Editor asmdef、テストが現在の実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
+
+2026-09-26 のユーザー判断で、製品デモとして並存させる(`OmniProductDemo.SolarSystemScenePath`)。Build Settings には登録しない(先頭は Earth to Moon 2 のまま)。表示は英語。
+
+## 構成
+
+- asmdef は 3 つ。`Omni.SolarSystem.Ephemeris`(`Runtime/Ephemeris`、`noEngineReferences`、倍精度の暦だけ)、`Omni.SolarSystem.Runtime`(`Runtime`)、`Omni.SolarSystem.Editor`(`Editor`)。テストは `Assets/Development/Tests/EditMode/SolarSystem`(`Omni.SolarSystem.Tests`)。
+- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 10 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `Sunlight`(Directional)、`SolarSystem Director`、`SolarSystem HUD`、`Post Process`。保存する初期姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に Director が起動時刻へ置き直す。
+- 1 フレームの処理は `SolarSystemDirector.Update`(実行順 −100)が一括で行う: 時計 → 暦 → 天体の Logical 位置と姿勢の書き込み → カメラ → 照明。ラベルは HUD の `LateUpdate`。
+- Logical と倍精度の変換は `SolarSystemScalarConversion`(`EarthToMoon2ScalarConversion` と同じ規約を小数ビット数で一般化し、回転成分は float を経由せず小数 126 bit へ丸める)。内部実装との一致をテストで固定する。
+
+## データと出典
+
+- テクスチャはすべて NASA の配布物。取得元は `ExternalData/SolarSystem/sources.json`(URL、資料ページ、帰属、sha256)、生成物は `derived.manifest.json`(加工条件、sha256、検証値)。元データは `Tools/Get-SolarSystemOriginal.py` で `ExternalData/SolarSystem/Originals/`(Git 管理外)へ取得・検証し、`Tools/PrepareSolarSystemTextures.py` で `Textures/` へ生成する。規約は全天体共通の正距円筒(画素中心、u=0.5 が経度 0、東へ u が増える、上が北)。
+
+| 天体 | 元データ | 加工 |
+| --- | --- | --- |
+| 地球 | Blue Marble NG 2004-12、5400×2700 | 4096×2048、大気の青を加算(下記) |
+| 月 | SVS 4720 LROC カラー 4k(16bit) | 8bit |
+| 水星 | MESSENGER 全球モザイク PIA15063(6132×3066、単色) | 極の未撮影域を行平均で埋めて 4096×2048 |
+| 金星 | NASA 3D Resources の Magellan レーダー図 1440×720 | 2048×1024 |
+| 木星 | Cassini PIA07782(3601×1801、両端含む格子登録) | 画素中心 4096×2048 |
+| 火星・太陽・土星と環・天王星・海王星 | NASA 3D モデル(VTAD の glb)の内蔵テクスチャ | 下記の再投影 |
+
+- VTAD の glb の内蔵アトラスは立方体展開(4×3)で、モデルの系統ごとに写像が違うことを実測で確かめた。火星(2034 頂点の系統)はアトラスが gnomonic の立方体マップで、面の軸をメッシュから求めて変換する。Viking 図(NASA 3D Resources)との 2 次元相関が gnomonic で最大(0.59、緯度倍率 1.00、経度 180° ずれ、鏡像なし)。太陽と土星(1649 頂点の系統)はアトラスがモデルのメッシュ UV に焼かれていて(gnomonic にすると帯が 90° 周期で波打つ)、中心からの光線とメッシュの交点の UV で再投影する(`Tools/SolarSystemReprojection.py`)。天王星と海王星は内蔵の正距円筒をメッシュ UV で通す。環は土星モデルの環ストリップ(4096×16、u = 半径、内縁 1.232・外縁 2.331 赤道半径をメッシュから当てはめた値)。
+- 再投影器は合成データの自己テスト(`--self-test`、往復誤差 0.5 texel 未満)と、木星(Cassini 図との鏡像なし)、火星(Viking 図との相関・経度)、金星(Maxwell 山の経度)の検査を通らなければ生成を止める。
+- 暦と自転の表は `Tools/GenerateSolarSystemModelData.py` が一次資料から生成する(`Runtime/Ephemeris/*.g.cs`、手で編集しない): JPL「Approximate Positions of the Major Planets」の Table 1(`https://ssd.jpl.nasa.gov/planets/approx_pos.html`、`txt/p_elem_t1.txt` は 404)、JPL 衛星平均要素(月)、NAIF `pck00011.tpc`(IAU WGCCRE 2015)。
+- テストの正解値は `Tools/Get-SolarSystemHorizonsReference.py` で JPL Horizons API から取り、`Data/horizons-reference.json` に固定する(日心・地心の J2000 黄道ベクトル 450 件、太陽直下点 27 件)。
+
+## 時刻
+
+- 時計の正本は J2000.0 TT からの経過時間を Q63.64 秒で持つ `Omni.Units.Duration`(`SolarSystemClock`)。毎フレーム「実時間の差分 × 時間倍率」を固定小数点で足す。倍率は停止と ±{1 秒/秒, 1 日/時(24 倍), 1 分, 1 時間, 1 日, 1 週, 1 月, 1 年}/秒。既定は 24 倍(2026-09-27 のユーザー判断: 地球が実時間の 1 時間で 1 回自転する速さ。他の天体は実際の周期の比で回り、公転も 24 倍)。
+- UTC と TT は IERS の閏秒表で変換する(TT−UTC = 69.184 s、2017 年以降)。1972 年より前は 42.184 s に固定し、TDB と TT は同一視する(どちらも暦モデルの誤差より十分小さい)。
+- Standish Table 1 の有効範囲(1800〜2050 年)を出たら端で止め、HUD に表示する(Fail Closed)。範囲の内側へ向かう操作でだけ再開できる。
+- 起動時刻は現在の UTC。起動引数・URL クエリ `solar-epoch=<ISO 8601>`、`solar-timescale=<倍率>`、Scene の上書き値で固定できる(受入は固定時刻・倍率 0)。
+
+## 暦
+
+- 惑星は Standish Table 1(J2000 の平均黄道・春分点)を Kepler 方程式(Newton 法、|ΔE| < 1e-14、16 回で収束しなければ例外)で解く。地球 = 地球月系の重心 − 月の地心ベクトル × μ(μ は共有カタログの地球と月の質量から)。月は JPL の平均要素(昇交点と近点が歳差する楕円、摂動なし)で、Logical では地球の位置に地心ベクトルを足して置く(地球と月の相対位置が巨大な日心座標の丸めを受けない)。
+- 倍精度の刻みは 30 AU で約 1 mm、1 AU で 30 µm で、暦モデルの誤差より 9〜12 桁小さい。評価の直後に Logical へ移し、カメラと天体の差は Logical で引いてから倍精度にする。
+- Horizons との差(2026-09-26 の実測、1850〜2050 年と 2016〜2026 年の月次): 水星 11.7″/3,095 km、金星 18.3″/9,691 km、地球 21.5″/15,525 km、火星 66.6″/70,717 km、木星 309″/1,149,805 km、土星 610″/4,395,661 km、天王星 103″/1,388,879 km、海王星 45″/1,099,284 km、月 3.3°/21,594 km(摂動の出差・二均差・年差を含まないため)。テストの閾値はこの最大値の約 1.3 倍で、公称誤差は JPL の記載を参照。
+- 直径・質量・環の寸法の正本は共有カタログ(`CelestialCatalogRuntime`、`SaturnRingSnapshotProvider`)で、時間で変わる近似モデル(Standish、月、IAU の自転)は出典付きのデモ内生成データとする。カタログのスキーマは拡張しない。形は IAU の三軸半径で、体積平均直径はカタログと 0.1% 以内(検査で確認)。
+
+## 自転と座標
+
+- 姿勢は IAU WGCCRE 2015 の自転モデルを周期項まで評価する(周期項を省くと火星の極で 1.6°、月の自転角で 3.6° ずれる)。天体固定座標から J2000 黄道へ R = Rx(−ε)·Rz(α₀+90°)·Rx(90°−δ₀)·Rz(W)、ε = 84381.448″。
+- Unity 座標は黄道の y と z を入れ替えたもの(X = 春分点、Y = 黄道北、Z = 黄経 90°)。天体の Mesh ローカルは天体固定座標の y と z を入れ替えたもの(X = 本初子午線、Y = 北極、Z = 東経 90°)で、回転は入れ替えで挟む(行列式 +1 の真の回転)。LocalScale = (2a, 2c, 2b)。
+- Horizons の太陽直下点との差は全天体で経度 0.2° 以内・緯度 0.06° 以内(光行時間込み)。地球は IAU の簡易モデル(W を TDB で評価)で約 0.13° の差がある。
+
+## 描画
+
+- 球は共有の 1 メッシュ(512×256 分割、UInt32 索引、`SolarSystemMeshBuilder`)。巨大な球の角張り(`Docs/UserBugHunt.md` の既知の限界)は、この分割数と下記のカメラ設定では出ない: 満ちた円板の輪郭と暦の楕円体の差は、木星と太陽の高度 3〜0.02 赤道半径で最大 1.3 px(画素の量子化と同程度、2026-09-26、`sweep:`)。
+- 材質は Radial Lit(`Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader`)を直接使う。惑星は `_BaseMap`、Metallic 0、Smoothness 0.05、鏡面の点と環境の映り込みなし。太陽は発光(`_EmissionMap`、HDR 1.6。4 では ACES で黄一色に飽和した)。環は上下 2 層・Cull Back の半透明(アルファ合成、深度書き込みなし)。影は落とさない(環の影・本体の影なし)。
+- ポストエフェクトは Main Camera だけで、Scene の Volume が ACES と Bloom(しきい値 1、強度 0.35)を掛ける。星空は EarthToMoon の手続き生成の星(`Starfield.mat`、共有資産、書き込まない)。
+
+## 照明
+
+- Directional Light 1 灯を、太陽から「カメラから見た見かけの半径が最大の天体(太陽以外)」へ向ける。方向は Logical で差を取ってから求め、対象の位相と明暗境界は正確。他の天体も同じ向きで照らされるが、実寸では画素より小さい(地球と月でも方向差は 0.15° 以下)。対象の切り替えは 1.1 倍のヒステリシスと 0.3 秒の向きの移し替え。点光源は使わない(天文単位の距離で float の Proxy 位置と URP の減衰・カリングを検証していないため)。
+- 強さは逆二乗の減衰を露出補正 c で圧縮した I = I₁AU·(1AU/d)^(2(1−c))、I₁AU = 2、c = 0.75(海王星で地球の約 0.18 倍)。環境光はごく暗い単色。
+
+## カメラと操作
+
+- `RadialCamera` は Earth to Moon 2 と同じ(ThresholdLinearLog、線形半径 100 m、自動の Radial スケール、論理 near 3 cm)で、far は `Scalar.MaxValue`(太陽系全体)。透視投影、FOV 50°。
+- 自由飛行(WASD/QE、右ドラッグで視点、ヨー軸は黄道北、ホイールで速度係数 ×1.65、Shift ×8)。速度は最寄りの天体の表面までの高度 × 係数(既定 0.5)。数字キー 1〜8(水星〜海王星)・9(月)・0(太陽)で 2.5 秒かけて移動し(距離は対数、方向は球面線形で天体に対して補間)、到着後は追従する。到着位置は赤道半径の 4 倍(土星は 7 倍)、昼側を位相角 25°・黄道から 10° 上で見る。Esc で自由飛行へ戻る。Shift+0 は太陽全体、Shift+1〜8 はその惑星の軌道全体(遠日点距離 a(1+e) の円)が画面に収まる遠景へ同じ補間で移動し、到着後は太陽を追従する(HUD の Overview の行も同じ)。遠景は黄道から 55° 上、方位は今のカメラの方位を保ち、縦横の狭い方の半画角に 1.15 倍の余白で収める。実寸なので遠景では惑星は画素未満になり、点のマーカーとラベルで位置を示す。
+- 追従は並進だけ(慣性系)で、カメラ = 天体の Logical 位置 + オフセットを Logical で足すので、時間倍率が高く天体が高速に動いても天体に対して揺れない。
+- 全天体について中心から赤道半径 × 1.02 より内側へ入らない。追従していない状態で天体が近づくと押し出される。
+- 時間: `,` `.` 倍率の段、`/` 逆行、Space 停止、Backspace 現在時刻、L ラベル表示。HUD(UI Toolkit、英語、Unity 内蔵の LegacyRuntime.ttf)に UTC 日時・倍率・追従中の天体・高度・速度・照明の対象・FPS、時間と天体のボタン、天体名のラベルと点のマーカー(画面上の半径 20 px 超ではマーカーを出さない)。ラベルは Logical で求めた方向を透視投影し(自己中心の Radial は視線の方向を保つ)、背面と手前の円板に隠れる天体は出さない。HUD の上ではホイールと視点操作を止める。
+
+## 確認コマンド
+
+- データ: `python Tools/Get-SolarSystemOriginal.py [--verify-only]`、`python -B Tools/PrepareSolarSystemTextures.py [--self-test]`、`python -B Tools/GenerateSolarSystemModelData.py`、`python -B Tools/Get-SolarSystemHorizonsReference.py [--refresh]`。
+- Editor(`Tools/Invoke-SolarSystem.ps1`、`Temp/SolarSystem/request.txt`): `build`、`validate`(読み取り専用の検査: 階層・直径・材質・カメラ・照明・Build Settings 未登録・テクスチャの sha256 と NASA 出典)、`test`(`Omni.SolarSystem.Tests` と `OmniProductSceneLayoutTests.ProductDemoScenesAreAllowListed`、結果 XML は `Logs/SolarSystem/Tests/last.xml`)、`open`、`play`、`stop`、`status`(時計・カメラの Logical raw 値)、`epoch:`、`timescale:`、`jump:`、`free`、`pose:`、`labels:`、`shots`/`shot:<Id>`(受入ショット)、`sweep:<天体>`(輪郭の調査)、`grab:`、`gameview-rect`。
+- 受入ショット(`SolarSystemShots`): 各天体を赤道半径の 3 倍・太陽を背にして撮り、黒背景・ポストエフェクトなしの線形値で円板の中心と等価半径を投影の予測と比べる(中心 3 px、半径は極半径比 −3%〜+3%。背景だけの画像は不合格)。R1 は環が開いた 2017-10-15 の土星、C1 は高度 0.1 赤道半径の木星。
+- 実入力(`Tools/Invoke-SolarSystemEditorInput.ps1 -UnityPid <PID> [-MarsButtonX -MarsButtonY]`): Game View へ Editor の焦点(`focus-verification-game-view`)と子ウィンドウの OS 焦点を与え、SendInput で操作し、`status` の前後を比べる。Input System はキーを生入力のスキャンコードで識別し、マウスの移動量を相対移動から取るので(観測)、キーはスキャンコード付き、右ドラッグとホバーは相対移動で送る。共通の `Tools/Invoke-OmniUserQaInput.ps1` も 2026-09-27 に同じ送り方へ直した(Play 中の SolarSystem で数字キー 5 のジャンプと右ドラッグの視点回転が届くことを確認)。結果は `TestResults/SolarSystem/EditorInput/<RunId>/result.json`。
+- Player: `Tools/Build-SolarSystemPlayer.ps1 -Target Windows|WebGPU` が複製プロジェクト(`F:\Unity\OmniE2BuildWin`、`F:\Unity\OmniE2Build`)を同期してバッチモードで `SolarSystemPlayerBuilder` を呼ぶ(Windows は D3D12 と PC High だけ、WebGPU は WebGPU 単独・Brotli と展開のフォールバック・Mobile High・200 MB 未満、Scene で使わないシェーダーを外し、BRG sidecar と SSAO の cache を照合)。受入は `node Tools/Invoke-SolarSystemPlayer.mjs`(shots・static・tour、`Logs/SolarSystem/Player/<RunId>/`)と `node Tools/Invoke-SolarSystemBrowser.mjs`(`Logs/SolarSystem/WebGPU/<RunId>/`)。
+
+## 受入の結果(2026-09-26)
+
+値は現時点の検証例で、恒久的な閾値ではない。
+
+- EditMode: `Omni.SolarSystem.Tests` 25 件と `ProductDemoScenesAreAllowListed` がすべて成功(`Logs/SolarSystem/Tests/last.xml`)。
+- Editor の Play: 受入ショット 12/12(中心の誤差 0〜1.8 px、`Logs/SolarSystem/Acceptance/20260926-111812/`)。輪郭の調査は上記「描画」のとおり。実入力 9 手順すべて成功(`TestResults/SolarSystem/EditorInput/20260926-202659/`)。
+- Windows D3D12 Player(1920x1080 のウィンドウ、垂直同期なし、NVIDIA Lovelace、`Logs/SolarSystem/Player/d3d12-2026-09-26T12-12-09-688Z/`): ショット 12/12、静止 1000 フレームの p95 は地球 4.66 ms・木星 4.47 ms、全天体の巡回(1 日/秒、21965 フレーム)は p95 4.63 ms・p99 5.50 ms・最大 47.8 ms。データフォルダーは 164 MB(`build-report.json` の合計 1828.8 MB は、出荷しない IL2CPP のシンボルの控えを数えていた。以後の版は数えない)。Player でもスキャンコード付きのキー入力で天体へ移動し、HUD とラベルが表示されることを画面で確かめた。
+- WebGPU(Chrome 154、NVIDIA Lovelace、1280x720、`Logs/SolarSystem/WebGPU/chrome-2026-09-26T12-52-45-729Z/`): 出力 86.1 MB、ショット 12/12、NaN/Inf 0、コンソールのエラー 0。静止 1000 フレームの平均 8.33 ms(画面の更新周期で頭打ち)。
+- 地球の海: Blue Marble は大気を除いた地表の反射率で、海は sRGB 平均 (3, 8, 26) とほぼ黒く、位相角 0 の太平洋が沈んでいた。宇宙から見た海が青いのは大気のレイリー散乱の光路輝度なので、単球の代わりにテクスチャ生成で線形の (0.02, 0.045, 0.12) を screen 合成で焼き込む(`PrepareSolarSystemTextures.py` の `EARTH_ATMOSPHERE_HAZE_LINEAR`、海の平均は sRGB (40, 62, 101) になる)。全体の光を強くすると月(LROC、平均 190)が飽和するため、地球だけで扱う。
+
+## 既知の制限
+
+- 月の位置は平均要素のため黄経で最大 3° 程度ずれる。Standish の表は 1800〜2050 年だけ。
+- ガス惑星と太陽の模様の経度は任意(木星の大赤斑も実際には移動する)。水星の図は単色。
+- 照明は対象の天体に合わせた 1 灯で、環と本体の影、食は描かない。
+- 高い時間倍率では月の公転や自転が 1 フレームで大きく進み、車輪の逆回りのように見える。
+- 2026 年の土星は春分(2025 年)の直後で環がほぼ真横を向き、暗く細く見える(正しい挙動)。

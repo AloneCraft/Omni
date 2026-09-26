@@ -1,0 +1,21 @@
+{
+    "name": "Omni.SolarSystem.Runtime",
+    "rootNamespace": "Omni.SolarSystem",
+    "references": [
+        "Omni.SolarSystem.Ephemeris",
+        "Radial.Runtime",
+        "Omni.Celestial.Core",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -14,8 +14,9 @@ namespace Omni.Editor.Tests
     public sealed class OmniProductSceneLayoutTests
     {
         // 製品デモ(Build Settings)はDemoSceneだけです。2026-09-25にEarthToMoon2へ切り替え、旧EarthToMoonは並存するデモとして残します。
+        // 2026-09-26にSolarSystem(Build Settings未登録)を並存するデモとして追加しました。
         private const string DemoScene=OmniProductDemo.ScenePath;
-        private static readonly string[] AllowedDemoScenes={OmniProductDemo.LegacyScenePath,DemoScene};
+        private static readonly string[] AllowedDemoScenes={OmniProductDemo.LegacyScenePath,DemoScene,OmniProductDemo.SolarSystemScenePath};
         private const string VerificationScene=
             "Assets/Omni/Verification/Functions/Shaders/StandardUrpShaders.unity";
         private const string MaterialRoot=
@@ -42,6 +43,27 @@ namespace Omni.Editor.Tests
             Assert.That(modules.Length,Is.EqualTo(23));
             Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(
                 OmniStandardUrpShaderVerificationBuilder.UnsupportedModuleScenePath),Is.Not.Null);
+        }
+
+        /// <summary>
+        /// Assets/Omni/Demo配下のSceneが許可リストに収まり、Build Settingsの先頭が製品デモであることだけを確かめます。
+        /// 上のテストはBuild Settingsの全件一致も要求していて、Terminal側のSceneの登録(bf1460ec)で以前から失敗しているため、
+        /// 許可リストの変更をその既存の失敗と切り離して観測できるようにします。
+        /// </summary>
+        [Test]
+        public void ProductDemoScenesAreAllowListed()
+        {
+            string[] demoScenes=Directory.GetFiles(
+                    Path.GetFullPath("Assets/Omni/Demo"),"*.unity",SearchOption.AllDirectories)
+                .Select(ToAssetPath)
+                .OrderBy(path=>path)
+                .ToArray();
+            Assert.That(demoScenes,Does.Contain(DemoScene));
+            Assert.That(demoScenes,Is.SubsetOf(AllowedDemoScenes));
+            Assert.That(EditorBuildSettings.scenes.Length,Is.GreaterThan(0));
+            Assert.That(EditorBuildSettings.scenes[0].path,Is.EqualTo(DemoScene));
+            Assert.That(EditorBuildSettings.scenes.Select(scene=>scene.path),
+                Has.None.EqualTo(OmniProductDemo.SolarSystemScenePath));
         }
 
         [Test]

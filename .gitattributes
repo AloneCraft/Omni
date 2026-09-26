@@ -159,4 +159,6 @@ Assets/Scenes/Demo/Earth?to?Moon/SurfaceTrial/Textures/Moon16kTiles.asset lfs
 Assets/Scenes/Demo/Earth?to?Moon/SurfaceTrial/Data/*.bytes lfs
 Assets/Scenes/Demo/Earth?to?Moon/Timeline/*Rides.asset lfs
 Assets/Scenes/Demo/Earth?to?Moon/Timeline/JourneyPoseBake.asset lfs
+# Solar Systemの生成メッシュ(512x256分割の球は約15MBのYAML)。SolarSystemSceneBuilderが再生成できる。
+Assets/Omni/Demo/SolarSystem/Meshes/*.asset lfs
 Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Textures/Moon16kTiles.asset filter=lfs diff=lfs merge=lfs -text

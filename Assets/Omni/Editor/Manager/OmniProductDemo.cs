@@ -12,5 +12,11 @@ namespace Omni.Editor.Manager
 
         /// <summary>並存する旧デモのSceneです。</summary>
         public const string LegacyScenePath="Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity";
+
+        /// <summary>
+        /// 並存する太陽系の軌道シミュレーション(実寸、JPL暦、NASA画像)のSceneです。2026-09-26のユーザー判断で製品デモとして同梱し、
+        /// Build Settingsには登録しません(先頭はEarthToMoon2のまま)。Docs/Plans/SolarSystemDesign.mdを参照してください。
+        /// </summary>
+        public const string SolarSystemScenePath="Assets/Omni/Demo/SolarSystem/SolarSystem.unity";
     }
 }

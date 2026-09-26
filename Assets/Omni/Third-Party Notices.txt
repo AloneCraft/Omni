@@ -19,5 +19,7 @@ Other Unity and NASA-derived assets
 -----------------------------------
 
 See Assets/Omni/Documentation/Third-Party Notices.md for the file-level Unity
-sample inventory, NASA lunar-data sources, processing records and disclaimers.
+sample inventory, NASA lunar-data sources, the NASA planetary imagery and
+JPL / NAIF model data used by the Solar System demo, processing records and
+disclaimers.
 

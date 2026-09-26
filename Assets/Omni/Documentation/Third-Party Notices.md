@@ -28,3 +28,17 @@ Copyright © Unity Technologies ApS.
 - Planetary Geology, Geophysics and Geochemistry Laboratory product information: <https://pgda.gsfc.nasa.gov/products/54>
 
 同梱データの加工内容、寸法、SHA-256、座標規約はEarthToMoonのデータmanifestに記録されています。NASAの名称や識別標章は、NASAによるOmniの承認を意味しません。
+
+## NASA planetary imagery and JPL / NAIF model data (Solar System demo)
+
+`Assets/Omni/Demo/SolarSystem/Textures`の天体画像は、次のNASAの公開資料を正距円筒図へ加工したものです。取得元URL、SHA-256、加工内容と検証値は`ExternalData/SolarSystem/sources.json`と`ExternalData/SolarSystem/derived.manifest.json`に記録されています（`Tools/Get-SolarSystemOriginal.py`、`Tools/PrepareSolarSystemTextures.py`で再生成できます）。
+
+- Earth: NASA Earth Observatory, Blue Marble: Next Generation (Reto Stöckli) — <https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry>
+- Moon: NASA's Scientific Visualization Studio, CGI Moon Kit (LRO / LROC) — <https://svs.gsfc.nasa.gov/4720>
+- Mercury: NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of Washington (MESSENGER, PIA15063)
+- Venus: NASA/JPL-Caltech, Magellan radar mosaic (NASA 3D Resources)
+- Jupiter: NASA/JPL/Space Science Institute (Cassini, PIA07782)
+- Sun, Saturn and Saturn's rings, Uranus, Neptune: NASA Visualization Technology Applications and Development (VTAD) 3D models
+- Mars: NASA/JPL-Caltech, Mars 3D model
+
+軌道と自転の計算には、JPL Solar System DynamicsのKeplerian Elements for Approximate Positions of the Major Planets（E. M. Standish、Table 1）、JPL Planetary Satellite Mean Elements、NAIF generic PCK `pck00011.tpc`（IAU WGCCRE 2015、Archinal et al. 2018）の値を使っています。これらの画像とデータは描画用に加工したもので、科学的な解析には元のデータを使ってください。

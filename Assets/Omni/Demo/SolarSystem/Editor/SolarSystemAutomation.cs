@@ -1,0 +1,353 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Omni.SolarSystem.Ephemeris;
+using Unity.Collections;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEditor.TestTools.TestRunner.Api;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Omni.SolarSystem.Editor{
+    /// <summary>
+    /// SolarSystem 専用のファイル要求ブリッジ。Temp/SolarSystem/request.txt を読み、response.txt へ結果を書きます（Tools/Invoke-SolarSystem.ps1）。
+    /// EarthToMoon2 など他のブリッジとは別のファイルを使い、要求を奪い合いません。共有 Editor で他の作業を止めないよう、
+    /// Scene を開く・Play に入る操作は未保存の Scene や Play 中の他 Scene があれば拒否します。
+    /// コマンド: build | validate | status | open | play | stop | test | epoch:&lt;ISO&gt; | timescale:&lt;x&gt; | jump:&lt;Body&gt; | free |
+    /// pose:&lt;Body&gt;:&lt;半径倍&gt;:&lt;位相°&gt;:&lt;仰角°&gt; | shot:&lt;Id&gt; | shots | grab:&lt;名前&gt; | sweep:&lt;Body&gt; | labels:&lt;0|1&gt; | gameview-rect
+    /// </summary>
+    [InitializeOnLoad]
+    public static class SolarSystemAutomation{
+        private const string Request="Temp/SolarSystem/request.txt";
+        private const string Response="Temp/SolarSystem/response.txt";
+        public const string LogFolder="Logs/SolarSystem";
+        public const int CaptureWidth=1920,CaptureHeight=1080;
+        /// <summary>角張りの調査で撮る、表面からの高度（赤道半径の倍数）。</summary>
+        public static readonly double[] SweepAltitudes={3,1,0.5,0.25,0.1,0.05,0.02};
+        private static double s_Next;
+        private static Job s_Job;
+        private static readonly string[] RelatedTests={
+            "Omni.Editor.Tests.OmniProductSceneLayoutTests.ProductDemoScenesAreAllowListed",
+        };
+
+        static SolarSystemAutomation(){EditorApplication.update+=Poll;}
+
+        /// <summary>Play 中に数フレームかけて進める撮影の作業。</summary>
+        private sealed class Job{
+            public Queue<Step> Steps=new Queue<Step>();
+            public StringBuilder Report=new StringBuilder();
+            public int WaitUntilFrame=-1;
+            public string Folder;
+            public int Passed,Failed;
+        }
+        private sealed class Step{
+            public Action Setup;
+            public Func<string> Capture;
+        }
+
+        private static void Poll(){
+            if(s_Job!=null){PollJob();return;}
+            if(EditorApplication.timeSinceStartup<s_Next||EditorApplication.isCompiling||EditorApplication.isUpdating){return;}
+            s_Next=EditorApplication.timeSinceStartup+0.3;
+            if(!File.Exists(Request)){return;}
+            string text=File.ReadAllText(Request).Trim();File.Delete(Request);
+            try{
+                if(text=="test"){RunTests();return;}
+                if(text.StartsWith("shot:",StringComparison.Ordinal)){BeginShots(new[]{text.Substring(5)});return;}
+                if(text=="shots"){BeginShots(SolarSystemShots.All.Select(s=>s.Id).ToArray());return;}
+                if(text.StartsWith("sweep:",StringComparison.Ordinal)){BeginSweep(ParseBody(text.Substring(6)));return;}
+                if(text.StartsWith("grab:",StringComparison.Ordinal)){BeginGrab(text.Substring(5));return;}
+                Write("OK\n"+Execute(text));
+            }catch(Exception e){
+                Write("ERROR\n"+e);Debug.LogException(e);
+            }
+        }
+
+        private static void Write(string body){Directory.CreateDirectory(Path.GetDirectoryName(Response));File.WriteAllText(Response,body);}
+
+        internal static string Execute(string text){
+            if(text=="build"){return SolarSystemSceneBuilder.Build();}
+            if(text=="validate"){return SolarSystemValidation.Run();}
+            if(text=="status"){return Status();}
+            if(text=="open"){OpenSceneSingle();return "opened "+SolarSystemSceneBuilder.ScenePath;}
+            if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
+            if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
+            if(text=="gameview-rect"){return GameViewRect();}
+            SolarSystemDirector director=PlayingDirector();
+            if(text.StartsWith("epoch:",StringComparison.Ordinal)){
+                DateTime utc=DateTime.Parse(text.Substring(6),CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal|DateTimeStyles.AssumeUniversal);
+                director.SetEpoch(DateTime.SpecifyKind(utc,DateTimeKind.Utc));return Status();
+            }
+            if(text.StartsWith("timescale:",StringComparison.Ordinal)){director.Clock.SetScale(double.Parse(text.Substring(10),CultureInfo.InvariantCulture));return Status();}
+            if(text.StartsWith("jump:",StringComparison.Ordinal)){director.JumpTo(ParseBody(text.Substring(5)));return "jump requested";}
+            if(text.StartsWith("overview:",StringComparison.Ordinal)){director.ShowOverview(ParseBody(text.Substring(9)));return "overview requested";}
+            if(text=="free"){director.InjectInput(new SolarSystemInputSnapshot{Release=true});return "release requested";}
+            if(text.StartsWith("labels:",StringComparison.Ordinal)){director.LabelsVisible=text.EndsWith("1",StringComparison.Ordinal);return "labels="+director.LabelsVisible;}
+            if(text.StartsWith("pose:",StringComparison.Ordinal)){
+                string[] parts=text.Split(':');
+                if(parts.Length!=5){throw new ArgumentException("pose:<Body>:<半径倍>:<位相°>:<仰角°>");}
+                director.PlaceShot(ParseBody(parts[1]),Number(parts[2]),Number(parts[3]),Number(parts[4]));return Status();
+            }
+            throw new ArgumentException("未知のコマンド: "+text);
+        }
+
+        private static double Number(string text)=>double.Parse(text,CultureInfo.InvariantCulture);
+        private static SolarBody ParseBody(string text){
+            if(!Enum.TryParse(text,true,out SolarBody body)){throw new ArgumentException("未知の天体: "+text);}
+            return body;
+        }
+
+        private static SolarSystemDirector PlayingDirector(){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            SolarSystemDirector director=UnityEngine.Object.FindAnyObjectByType<SolarSystemDirector>();
+            if(director==null||!director.Started){throw new InvalidOperationException("SolarSystem Director が開始していません。");}
+            return director;
+        }
+
+        /// <summary>SolarSystem だけを開きます。未保存の Scene があれば開かずに中止します（共有 Editor で保存ダイアログを出さないため）。</summary>
+        private static void OpenSceneSingle(){
+            if(EditorApplication.isPlaying){throw new InvalidOperationException("既に Play 中です。");}
+            Scene active=SceneManager.GetActiveScene();
+            if(active.path==SolarSystemSceneBuilder.ScenePath&&SceneManager.sceneCount==1){return;}
+            var dirty=new List<string>();
+            for(int i=0;i<SceneManager.sceneCount;i++){Scene scene=SceneManager.GetSceneAt(i);if(scene.isDirty){dirty.Add(string.IsNullOrEmpty(scene.path)?"(untitled)":scene.path);}}
+            if(dirty.Count>0){throw new InvalidOperationException("未保存の Scene があるため SolarSystem を開きません: "+string.Join(", ",dirty));}
+            EditorSceneManager.OpenScene(SolarSystemSceneBuilder.ScenePath,OpenSceneMode.Single);
+        }
+
+        private static string Status(){
+            var text=new StringBuilder();
+            text.Append("PlayMode="+EditorApplication.isPlaying+"\nActiveScene="+SceneManager.GetActiveScene().path);
+            SolarSystemDirector director=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<SolarSystemDirector>():null;
+            if(director==null||!director.Started){return text.ToString();}
+            SolarSystemClock clock=director.Clock;SolarSystemCameraController camera=director.CameraController;
+            double altitude=camera.SurfaceAltitude(camera.Position,director,out SolarBody nearest);
+            text.Append("\nUtc="+clock.Utc.ToString("O",CultureInfo.InvariantCulture)+"\nTtSeconds="+clock.TtSeconds.ToString("R",CultureInfo.InvariantCulture)+"\nElapsedRaw="+clock.Elapsed);
+            text.Append("\nScale="+clock.Scale.ToString("R",CultureInfo.InvariantCulture)+" ("+clock.ScaleLabel+") rangeLimited="+clock.RangeLimited);
+            text.Append("\nCameraMode="+camera.CurrentMode+" target="+camera.Target+" speedFactor="+camera.SpeedFactor.ToString("R",CultureInfo.InvariantCulture));
+            text.Append("\nCameraLogical="+camera.Position.X+" "+camera.Position.Y+" "+camera.Position.Z);
+            text.Append("\nCameraRotation="+camera.Rotation.ToString("R"));
+            text.Append("\nNearest="+nearest+" altitude="+altitude.ToString("R",CultureInfo.InvariantCulture));
+            text.Append("\nLight target="+director.Lighting.Target+" intensity="+director.Lighting.Intensity.ToString("R",CultureInfo.InvariantCulture));
+            text.Append("\nLabels="+director.LabelsVisible+" pointerOverUi="+director.PointerOverUi+" frame="+Time.frameCount);
+            text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
+            return text.ToString();
+        }
+
+        /// <summary>Game View の画面上の矩形（物理画素、左上原点）。実入力の検証で入力点を決めるのに使います。</summary>
+        private static string GameViewRect(){
+            Type type=typeof(UnityEditor.EditorWindow).Assembly.GetType("UnityEditor.GameView");
+            UnityEngine.Object[] windows=Resources.FindObjectsOfTypeAll(type);
+            if(windows.Length==0){throw new InvalidOperationException("Game View がありません。");}
+            var window=(EditorWindow)windows[0];
+            float scale=EditorGUIUtility.pixelsPerPoint;Rect r=window.position;
+            return FormattableString.Invariant($"x={r.x*scale:0} y={r.y*scale:0} width={r.width*scale:0} height={r.height*scale:0} pixelsPerPoint={scale:0.###}");
+        }
+
+        // ─────────────────────────── 撮影 ───────────────────────────
+
+        private static void BeginShots(string[] ids){
+            SolarSystemDirector director=PlayingDirector();
+            var job=new Job{Folder=LogFolder+"/Acceptance/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
+            foreach(string id in ids){
+                SolarSystemShot shot=SolarSystemShots.Resolve(id);
+                job.Steps.Enqueue(new Step{
+                    Setup=()=>{director.InputSuppressed=true;director.Clock.SetScale(0);director.SetEpoch(shot.EpochUtc);director.PlaceShot(shot.Body,shot.DistanceInRadii,shot.PhaseDegrees,shot.ElevationDegrees);},
+                    Capture=()=>CaptureShot(director,job,shot.Id,shot.Body,shot.CheckDisk),
+                });
+            }
+            Start(job);
+        }
+
+        private static void BeginSweep(SolarBody body){
+            SolarSystemDirector director=PlayingDirector();
+            var job=new Job{Folder=LogFolder+"/Sweep/"+body+"-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
+            foreach(double altitude in SweepAltitudes){
+                double h=altitude;
+                job.Steps.Enqueue(new Step{
+                    Setup=()=>{director.InputSuppressed=true;director.Clock.SetScale(0);director.SetEpoch(SolarSystemShots.DefaultEpochUtc);director.PlaceShot(body,1+h,0,0,SweepYaw(h));},
+                    Capture=()=>CaptureLimb(director,job,body,h),
+                });
+            }
+            Start(job);
+        }
+
+        private static void BeginGrab(string label){
+            SolarSystemDirector director=PlayingDirector();
+            foreach(char c in label){if(!char.IsLetterOrDigit(c)&&c!='-'&&c!='_'){throw new ArgumentException("名前は英数字・-・_のみです。");}}
+            var job=new Job{Folder=LogFolder+"/Captures"};
+            job.Steps.Enqueue(new Step{Setup=()=>{},Capture=()=>"capture="+RenderPng(director.RenderCamera,job.Folder,label)});
+            Start(job);
+        }
+
+        private static void Start(Job job){Directory.CreateDirectory(job.Folder);s_Job=job;}
+
+        private static void PollJob(){
+            Job job=s_Job;
+            try{
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("撮影中に Play が終了しました。");}
+                if(job.WaitUntilFrame<0){
+                    if(job.Steps.Count==0){Finish(job);return;}
+                    job.Steps.Peek().Setup();
+                    // 天体の書き込み・BRG の更新・描画が一巡するまで数フレーム待ちます。
+                    job.WaitUntilFrame=Time.frameCount+5;return;
+                }
+                if(Time.frameCount<job.WaitUntilFrame){return;}
+                Step step=job.Steps.Dequeue();job.WaitUntilFrame=-1;
+                job.Report.AppendLine(step.Capture());
+            }catch(Exception e){
+                s_Job=null;RestoreInput();
+                Write("ERROR\n"+job.Report+"\n"+e);Debug.LogException(e);
+            }
+        }
+
+        private static void Finish(Job job){
+            s_Job=null;RestoreInput();
+            string summary=FormattableString.Invariant($"passed={job.Passed} failed={job.Failed} folder={Path.GetFullPath(job.Folder)}");
+            File.WriteAllText(job.Folder+"/summary.txt",summary+"\n"+job.Report);
+            Write((job.Failed>0?"ERROR\n":"OK\n")+summary+"\n"+job.Report+Status());
+        }
+
+        private static void RestoreInput(){
+            SolarSystemDirector director=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<SolarSystemDirector>():null;
+            if(director!=null){director.InputSuppressed=false;}
+        }
+
+        private static string CaptureShot(SolarSystemDirector director,Job job,string id,SolarBody body,bool checkDisk){
+            Camera camera=director.RenderCamera;
+            string png=RenderPng(camera,job.Folder,id);
+            float[] pixels=RenderLinear(camera);
+            SolarSystemLabelPlacement expected=Expected(director,camera,body);
+            Double3 radii=SolarSystemEphemeris.RadiiMeters(body);
+            SolarSystemImageMetrics metrics=SolarSystemImageAnalysis.Measure(pixels,CaptureWidth,CaptureHeight,expected,radii.Z/radii.X,checkDisk);
+            bool passed=metrics.DiskPassed;
+            if(passed){job.Passed++;}else{job.Failed++;}
+            string line=FormattableString.Invariant($"{id}: {(passed?"PASS":"FAIL")} nonFinite={metrics.NonFinite} lit={metrics.LitPixels} center=({metrics.CenterX:0.0},{metrics.CenterY:0.0}) expected=({metrics.ExpectedX:0.0},{metrics.ExpectedY:0.0}) r={metrics.EquivalentRadius:0.0}/{metrics.ExpectedRadius:0.0} meanLum={metrics.MeanLuminance:0.0000} {metrics.Note}");
+            File.WriteAllText(job.Folder+"/"+id+".txt",line+"\npng="+png+"\n");
+            return line;
+        }
+
+        /// <summary>
+        /// 角張りの調査で、天体の縁が画面に入るよう視線を振る角度（度）。見かけの半径が 20° を超える接近時は、縁が中心から 20° に来るよう振ります。
+        /// </summary>
+        public static double SweepYaw(double altitudeInRadii){
+            double angular=Math.Asin(1/(1+altitudeInRadii))*180/Math.PI;
+            return angular>20?angular-20:0;
+        }
+
+        /// <summary>
+        /// 角張りの調査。満ちた円板の輪郭の画素ごとに、暦の三軸楕円体に接する視線からのずれ（画素）を測ります
+        /// （<see cref="SolarSystemImageAnalysis.MeasureSilhouette"/>）。判定はせず、最大値・95% 値・平均の符号付き値を記録します
+        /// （球の分割数と最低高度を決める材料。画素中心の量子化で完全な描画でも 1px 前後になります）。
+        /// </summary>
+        private static string CaptureLimb(SolarSystemDirector director,Job job,SolarBody body,double altitude){
+            Camera camera=director.RenderCamera;
+            string label=FormattableString.Invariant($"{body}-h{altitude:0.###}");
+            RenderPng(camera,job.Folder,label);
+            float[] pixels=RenderLinear(camera);
+            Double3 bodyFromCamera=SolarSystemMath.Difference(director.Position(body),director.CameraController.Position);
+            Double3 radii=SolarSystemEphemeris.RadiiMeters(body);
+            SolarSystemImageAnalysis.MeasureSilhouette(pixels,CaptureWidth,CaptureHeight,camera.fieldOfView,director.CameraController.Rotation,bodyFromCamera,
+                director.Simulation.Frame.UnityRotation(body),new Double3(radii.X,radii.Z,radii.Y),out int edges,out double max,out double p95,out double mean);
+            string line=FormattableString.Invariant($"{label}: edgePixels={edges} maxDeviation={max:0.00}px p95={p95:0.00}px meanSigned={mean:0.00}px yaw={SweepYaw(altitude):0.0}deg");
+            File.WriteAllText(job.Folder+"/"+label+".txt",line+"\n");
+            return line;
+        }
+
+        private static SolarSystemLabelPlacement Expected(SolarSystemDirector director,Camera camera,SolarBody body){
+            var placements=new SolarSystemLabelPlacement[SolarBodies.Count];
+            SolarSystemLabelProjection.Project(director.CameraController.Position,director.CameraController.Rotation,camera.fieldOfView,CaptureWidth,CaptureHeight,director,placements);
+            return placements[(int)body];
+        }
+
+        /// <summary>Main Camera を 1920x1080 の RenderTexture へ描画し PNG で保存します（UI Toolkit の HUD とラベルは含みません）。</summary>
+        internal static string RenderPng(Camera camera,string folder,string label){
+            var target=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGB32){name="SolarSystemCapture"};
+            RenderTexture previous=camera.targetTexture;
+            try{
+                camera.targetTexture=target;camera.Render();
+                RenderTexture active=RenderTexture.active;RenderTexture.active=target;
+                var image=new Texture2D(CaptureWidth,CaptureHeight,TextureFormat.RGB24,false);
+                image.ReadPixels(new Rect(0,0,CaptureWidth,CaptureHeight),0,0);image.Apply();
+                RenderTexture.active=active;
+                Directory.CreateDirectory(folder);
+                string path=Path.GetFullPath(folder+"/"+label+".png");
+                File.WriteAllBytes(path,image.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(image);
+                return path;
+            }finally{camera.targetTexture=previous;target.Release();UnityEngine.Object.DestroyImmediate(target);}
+        }
+
+        /// <summary>黒背景（星空なし）・ポストエフェクトなしで浮動小数の線形値として描画し、RGB 配列（行は下から上）を返します。検査用で、保存はしません。</summary>
+        internal static float[] RenderLinear(Camera camera){
+            var target=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGBFloat,RenderTextureReadWrite.Linear){name="SolarSystemMetrics"};
+            RenderTexture previous=camera.targetTexture;CameraClearFlags flags=camera.clearFlags;Color background=camera.backgroundColor;
+            var cameraData=camera.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            bool postProcessing=cameraData!=null&&cameraData.renderPostProcessing;
+            try{
+                camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
+                // Bloom の滲みと ACES の階調変換を測定に入れないよう、この撮影だけポストエフェクトを切ります（太陽の半径が 8% 大きく測られた）。
+                if(cameraData!=null){cameraData.renderPostProcessing=false;}
+                camera.targetTexture=target;camera.Render();
+                RenderTexture active=RenderTexture.active;RenderTexture.active=target;
+                var image=new Texture2D(CaptureWidth,CaptureHeight,TextureFormat.RGBAFloat,false,true);
+                image.ReadPixels(new Rect(0,0,CaptureWidth,CaptureHeight),0,0);image.Apply();
+                RenderTexture.active=active;
+                NativeArray<float> data=image.GetPixelData<float>(0);
+                var rgb=new float[CaptureWidth*CaptureHeight*3];
+                for(int i=0;i<CaptureWidth*CaptureHeight;i++){rgb[i*3]=data[i*4];rgb[i*3+1]=data[i*4+1];rgb[i*3+2]=data[i*4+2];}
+                UnityEngine.Object.DestroyImmediate(image);
+                return rgb;
+            }finally{
+                camera.clearFlags=flags;camera.backgroundColor=background;camera.targetTexture=previous;
+                if(cameraData!=null){cameraData.renderPostProcessing=postProcessing;}
+                target.Release();UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        // ─────────────────────────── テスト ───────────────────────────
+
+        private static void RunTests(){
+            var api=ScriptableObject.CreateInstance<TestRunnerApi>();
+            var callbacks=new TestCallbacks(api);
+            api.RegisterCallbacks(callbacks);
+            api.Execute(new ExecutionSettings(
+                new Filter{testMode=TestMode.EditMode,assemblyNames=new[]{"Omni.SolarSystem.Tests"}},
+                new Filter{testMode=TestMode.EditMode,testNames=RelatedTests}));
+        }
+
+        /// <summary>TestRunnerApi の結果を集計し、失敗したテストの名前とメッセージを応答へ書きます。結果 XML も保存します。</summary>
+        private sealed class TestCallbacks:ICallbacks{
+            private readonly TestRunnerApi m_Api;
+            public TestCallbacks(TestRunnerApi api){this.m_Api=api;}
+            public void RunStarted(ITestAdaptor testsToRun){}
+            public void RunFinished(ITestResultAdaptor result){
+                var failures=new StringBuilder();var names=new StringBuilder();
+                Collect(result,failures,names);
+                string summary=FormattableString.Invariant($"passed={result.PassCount}; failed={result.FailCount}; skipped={result.SkipCount}; inconclusive={result.InconclusiveCount}; duration={result.Duration:0.00}s");
+                string status=result.FailCount>0||result.PassCount==0?"ERROR":"OK";
+                Directory.CreateDirectory(LogFolder+"/Tests");
+                string body=status+"\n"+summary+"\n"+failures+"\nexecuted:\n"+names;
+                File.WriteAllText(LogFolder+"/Tests/last.txt",body);
+                TestRunnerApi.SaveResultToFile(result,Path.GetFullPath(LogFolder+"/Tests/last.xml"));
+                Write(body);
+                this.m_Api.UnregisterCallbacks(this);
+                UnityEngine.Object.DestroyImmediate(this.m_Api);
+            }
+            public void TestStarted(ITestAdaptor test){}
+            public void TestFinished(ITestResultAdaptor result){}
+            private static void Collect(ITestResultAdaptor result,StringBuilder failures,StringBuilder names){
+                if(!result.HasChildren){
+                    names.AppendLine(result.TestStatus+" "+result.FullName);
+                    if(result.TestStatus==TestStatus.Failed){failures.AppendLine("FAIL "+result.FullName+"\n  "+result.Message);}
+                    return;
+                }
+                foreach(var child in result.Children){Collect(child,failures,names);}
+            }
+        }
+    }
+}
