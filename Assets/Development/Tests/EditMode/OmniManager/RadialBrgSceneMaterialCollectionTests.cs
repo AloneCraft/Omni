@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.BatchRendering;
@@ -295,29 +296,57 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Verificationが所有する比較用Materialは製品用Scene BRG sidecarへ取り込みません。
+        /// 外部所有として登録されたMaterialは製品用Scene BRG sidecarへ取り込まず、
+        /// 登録がなければ通常のproject入力として取り込みます。
+        /// Verification資産は通常のproject入力なので、所有者はテスト内だけで登録します。
         /// </summary>
         [Test]
-        public void NormalizeMaterialSources_ExcludesExternallyOwnedVerificationMaterial()
+        public void NormalizeMaterialSources_ExcludesExternallyOwnedMaterial()
         {
             const string sourcePath =
                 "Assets/Omni/Verification/Functions/Shaders/Materials/01_BakedLit_Source.mat";
             Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
             Assert.That(source, Is.Not.Null, sourcePath);
-            Assert.That(
-                RadialMaterialConverter.IsExternallyOwnedAsset(sourcePath),
-                Is.True,
-                "Verification ownership must be registered before Scene BRG reconciliation.");
-
-            Assert.That(
-                RadialSceneBrgEditorIntegration.TryNormalizeMaterialSourcesForTests(
-                    new HashSet<Material> { source },
-                    manifest: null,
-                    out HashSet<Material> normalized,
-                    out string reason),
-                Is.True,
-                reason);
-            Assert.That(normalized, Is.Empty);
+            FieldInfo ownershipField = typeof(RadialMaterialConverter).GetField(
+                "s_ExternalAssetOwnership", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(ownershipField, Is.Not.Null, "External ownership registry changed.");
+            var previousOwnership = (System.Func<string, bool>)ownershipField.GetValue(null);
+            try
+            {
+                {
+                    // 外部所有として登録したMaterialは除外する
+                    RadialMaterialConverter.RegisterExternalAssetOwnership(
+                        path => path == sourcePath);
+                    Assert.That(RadialMaterialConverter.IsExternallyOwnedAsset(sourcePath), Is.True);
+                    Assert.That(
+                        RadialSceneBrgEditorIntegration.TryNormalizeMaterialSourcesForTests(
+                            new HashSet<Material> { source },
+                            manifest: null,
+                            out HashSet<Material> normalized,
+                            out string reason),
+                        Is.True,
+                        reason);
+                    Assert.That(normalized, Is.Empty);
+                }
+                {
+                    // 所有者がいなければ通常のproject入力として取り込む
+                    RadialMaterialConverter.RegisterExternalAssetOwnership(null);
+                    Assert.That(RadialMaterialConverter.IsExternallyOwnedAsset(sourcePath), Is.False);
+                    Assert.That(
+                        RadialSceneBrgEditorIntegration.TryNormalizeMaterialSourcesForTests(
+                            new HashSet<Material> { source },
+                            manifest: null,
+                            out HashSet<Material> normalized,
+                            out string reason),
+                        Is.True,
+                        reason);
+                    Assert.That(normalized, Is.EquivalentTo(new[] { source }));
+                }
+            }
+            finally
+            {
+                RadialMaterialConverter.RegisterExternalAssetOwnership(previousOwnership);
+            }
         }
 
         /// <summary>
