@@ -1,10 +1,13 @@
+using System.Collections;
 using System.Linq;
 using NUnit.Framework;
+using Omni.BatchRendering;
 using Unity.Collections;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.TestTools;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -20,6 +23,7 @@ namespace Omni.Editor.Manager.Tests
         private const string MainProbeData="Assets/Scenes/Terminal/TerminalScene/ReflectionProbe-2.exr";
         // 焼成データの+Z面の最大輝度は、展示球のハイライトを含むと約170、含まない旧データでは約13です。
         private const float DisplayBallHighlightMinimum=50f;
+        private const string TemporaryBakeFolder="Assets/__TerminalSceneReflectionProbeTests";
 
         [Test]
         public void DisplayBallIsBakedIntoMainProbe(){
@@ -52,6 +56,84 @@ namespace Omni.Editor.Manager.Tests
                 }else{
                     EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
                 }
+            }
+        }
+
+        // Room3 Bの真下にある制御台PedestalTestはstaticではないため、製品Scene BRGで焼いても
+        // 本体も影も写ってはならない。修正前は影が床へ落ち、この領域の輝度が約0.08まで下がった。
+        [UnityTest]
+        public IEnumerator SceneBrgBakeExcludesNonStaticResidentsAndShadows(){
+            SceneSetup[] setup=EditorSceneManager.GetSceneManagerSetup();
+            RadialSceneBatchBackendMode originalMode=RadialBatchRendererRegistry.Mode;
+            GameObject pedestal=null;
+            ReflectionProbe probe=null;
+            Texture baked=null;
+            try{
+                UnityEngine.SceneManagement.Scene scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
+                GameObject[] roots=scene.GetRootGameObjects();
+                probe=roots.SelectMany(root=>root.GetComponentsInChildren<ReflectionProbe>(true)).Single(item=>item.name=="Reflection Probe Room3 B");
+                pedestal=roots.SelectMany(root=>root.GetComponentsInChildren<Transform>(true)).Single(item=>item.name=="PedestalTest"&&item.parent!=null&&item.parent.name=="ControlPanel2 (2)").gameObject;
+                Assert.That(pedestal.GetComponentsInChildren<Renderer>(true).All(renderer=>(GameObjectUtility.GetStaticEditorFlags(renderer.gameObject)&StaticEditorFlags.ReflectionProbeStatic)==0),Is.True);
+                RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.BatchRendererGroup);
+                RadialSceneBatchRendererService.RequestRebuild();
+                for(int frame=0;frame<60&&!(RadialSceneBatchRendererService.IsActive&&RadialSceneBatchRendererService.ResidentInstanceCount>0);frame++){
+                    RadialSceneBatchRendererService.ProcessPendingChanges();
+                    yield return null;
+                }
+                Assert.That(RadialSceneBatchRendererService.IsActive,Is.True,RadialSceneBatchRendererService.LastFailureReason);
+                baked=probe.bakedTexture;
+                float withPedestal=BakeFloorLuminance(probe,"with");
+                pedestal.SetActive(false);
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                yield return null;
+                float withoutPedestal=BakeFloorLuminance(probe,"without");
+                Assert.That(withPedestal,Is.EqualTo(withoutPedestal).Within(0.01f));
+            }finally{
+                if(pedestal!=null){
+                    pedestal.SetActive(true);
+                }
+                if(probe!=null){
+                    probe.bakedTexture=baked;
+                }
+                RadialSceneBatchRendererService.SetMode(originalMode);
+                AssetDatabase.DeleteAsset(TemporaryBakeFolder);
+                if(setup.Length>0){
+                    EditorSceneManager.RestoreSceneManagerSetup(setup);
+                }else{
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+                }
+            }
+        }
+
+        private static float BakeFloorLuminance(ReflectionProbe probe,string label){
+            if(!AssetDatabase.IsValidFolder(TemporaryBakeFolder)){
+                AssetDatabase.CreateFolder("Assets","__TerminalSceneReflectionProbeTests");
+            }
+            string path=TemporaryBakeFolder+"/"+label+".exr";
+            Assert.That(Lightmapping.BakeReflectionProbe(probe,path),Is.True);
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+            Texture cubemap=AssetDatabase.LoadAssetAtPath<Texture>(path);
+            // -Y面で制御台が写る位置。EXRの上から124～131行目は、GPU読み戻しでは下から124～131行目に当たる。
+            return ReadRegionMeanLuminance(cubemap,CubemapFace.NegativeY,new RectInt(109,cubemap.height-132,10,8));
+        }
+
+        private static float ReadRegionMeanLuminance(Texture cubemap,CubemapFace face,RectInt region){
+            var converted=new Cubemap(cubemap.width,TextureFormat.RGBAHalf,false);
+            try{
+                Assert.That(Graphics.ConvertTexture(cubemap,converted),Is.True);
+                AsyncGPUReadbackRequest request=AsyncGPUReadback.Request(converted,0,region.x,region.width,region.y,region.height,(int)face,1,TextureFormat.RGBAHalf);
+                request.WaitForCompletion();
+                Assert.That(request.hasError,Is.False);
+                NativeArray<ushort> halves=request.GetData<ushort>();
+                double sum=0;
+                int count=0;
+                for(int i=0;i+3<halves.Length;i+=4){
+                    sum+=0.2126f*Mathf.HalfToFloat(halves[i])+0.7152f*Mathf.HalfToFloat(halves[i+1])+0.0722f*Mathf.HalfToFloat(halves[i+2]);
+                    count++;
+                }
+                return (float)(sum/count);
+            }finally{
+                Object.DestroyImmediate(converted);
             }
         }
 
