@@ -192,9 +192,11 @@ namespace Omni.PlanetSurface{
             SurfaceVector t=SurfaceVector.Cross(reference,direction).Normalized;
             SurfaceVector b=SurfaceVector.Cross(direction,t);
             double delta=Math.Max(0.01,this.SpacingMeters*0.5),angle=delta/this.radius;
-            double dx=(this.Height((direction+t*angle).Normalized)-this.Height((direction-t*angle).Normalized))/(2*delta);
-            double dy=(this.Height((direction+b*angle).Normalized)-this.Height((direction-b*angle).Normalized))/(2*delta);
-            SurfaceVector normal=(direction-(t*dx+b*dy)*(this.radius/(this.radius+height))).Normalized;
+            double shadingHeight=height;
+            if(this.source is ISurfaceShadingHeightSource){shadingHeight=this.ShadingHeight(direction);}
+            double dx=(this.ShadingHeight((direction+t*angle).Normalized)-this.ShadingHeight((direction-t*angle).Normalized))/(2*delta);
+            double dy=(this.ShadingHeight((direction+b*angle).Normalized)-this.ShadingHeight((direction-b*angle).Normalized))/(2*delta);
+            SurfaceVector normal=(direction-(t*dx+b*dy)*(this.radius/(this.radius+shadingHeight))).Normalized;
             this.Normals[index]=Float(normal);
             Vector3 cubeTangent=Float(SurfaceGeometry.CubeDirection(this.Key.Face,u+1e-6,v)-
                 SurfaceGeometry.CubeDirection(this.Key.Face,u-1e-6,v));
@@ -214,6 +216,11 @@ namespace Omni.PlanetSurface{
         private double Height(SurfaceVector direction){
             if(this.source is IBandLimitedSurfaceHeightSource filtered){return filtered.SampleHeightMeters(direction,this.SpacingMeters);}
             return this.source.SampleHeightMeters(direction.X,direction.Y,direction.Z);
+        }
+        /// <summary>頂点法線に使う高さです。ISurfaceShadingHeightSourceを実装しない源では形状と同じ高さです。</summary>
+        private double ShadingHeight(SurfaceVector direction){
+            if(this.source is ISurfaceShadingHeightSource shading){return shading.SampleShadingHeightMeters(direction,this.SpacingMeters);}
+            return this.Height(direction);
         }
         private void Quad(int a,int b,int c,int d){
             this.Triangles[this.indexCursor++]=a;this.Triangles[this.indexCursor++]=b;this.Triangles[this.indexCursor++]=c;

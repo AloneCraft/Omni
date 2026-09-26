@@ -179,6 +179,12 @@ namespace Omni.EarthToMoon2{
                 applied.Add("atmosphere=0");
             }
             // 大気の合成の診断表示(Editorのatm-debugと同じ_AtmDebug。2=距離、3=空の判定、9=フロクセルなしなど)。
+            // 月面の生成クレーターの診断表示(Editorのlunar-debugと同じ_E2LunarDebug。1=生成クレーターなし、2=段の重みの合計、3=月面座標の有効フラグ)。
+            string lunarDebug=ReadOption("e2-lunardebug");
+            if(!string.IsNullOrEmpty(lunarDebug)){
+                Shader.SetGlobalFloat("_E2LunarDebug",float.Parse(lunarDebug,System.Globalization.CultureInfo.InvariantCulture));
+                applied.Add("lunardebug="+lunarDebug);
+            }
             string atmDebug=ReadOption("e2-atmdebug");
             if(!string.IsNullOrEmpty(atmDebug)){
                 Shader.SetGlobalFloat("_AtmDebug",float.Parse(atmDebug,System.Globalization.CultureInfo.InvariantCulture));
@@ -247,8 +253,26 @@ namespace Omni.EarthToMoon2{
             }
         }
 
-        /// <summary>月への降下で画面を撮る本編時刻(秒)です。降下は265〜343秒で、296〜312秒に高度が約440kmから1.6kmまで下がります。</summary>
-        private static readonly double[] DescentTimes={270,285,294,297,300,302,304,306,308,310,312,315,320,328,336};
+        /// <summary>
+        /// 月への降下で画面を撮る本編時刻(秒)の既定値です。降下は265〜343秒で、296〜312秒に高度が約440kmから1.6kmまで下がります。
+        /// e2-descent=&lt;開始&gt;:&lt;終了&gt;:&lt;刻み&gt; で変えられます。
+        /// </summary>
+        private static readonly double[] DefaultDescentTimes={270,285,294,297,300,302,304,306,308,310,312,315,320,328,336};
+
+        /// <summary>e2-descentの指定か既定値の、降下で画面を撮る本編時刻(秒)です。</summary>
+        private static double[] DescentTimes(){
+            string text=ReadOption("e2-descent");
+            if(string.IsNullOrEmpty(text)){return DefaultDescentTimes;}
+            string[] parts=text.Split(':');
+            string usage="e2-descentは<開始>:<終了>:<刻み>(開始は230秒以上、撮る数は400以下)です: "+text;
+            if(parts.Length!=3){throw new ArgumentException(usage);}
+            var culture=System.Globalization.CultureInfo.InvariantCulture;
+            double start=double.Parse(parts[0],culture),end=double.Parse(parts[1],culture),step=double.Parse(parts[2],culture);
+            if(!(start>=230)||!(end>=start)||!(step>0)||(end-start)/step>400){throw new ArgumentException(usage);}
+            var times=new List<double>();
+            for(double t=start;t<=end+1e-9;t+=step){times.Add(t);}
+            return times.ToArray();
+        }
 
         /// <summary>
         /// 診断用(e2-acceptance=descent): 月への降下を本編230秒から通常の速さで再生し、決めた本編時刻ごとに画面を撮ります。
@@ -262,13 +286,13 @@ namespace Omni.EarthToMoon2{
             var frames=new List<(string id,Texture2D image)>();
             try{
                 double deadline=Time.realtimeSinceStartupAsDouble+300;
-                foreach(double time in DescentTimes){
+                foreach(double time in DescentTimes()){
                     while(director.TimeSeconds<time){
                         if(Time.realtimeSinceStartupAsDouble>deadline||director.Free||!director.Playing){this.Fail("降下の再生が"+time.ToString("F0")+"秒に届きません(本編時刻"+director.TimeSeconds.ToString("F1")+"秒)。");yield break;}
                         yield return null;
                     }
                     yield return new WaitForEndOfFrame();
-                    string id="D"+time.ToString("F0");
+                    string id="D"+time.ToString("F1",System.Globalization.CultureInfo.InvariantCulture).Replace(".0","");
                     var shot=new ShotSummary{id=id,file=id+".screen.png"};
                     if(moon!=null&&moon.Lod!=null){
                         var lod=moon.Lod.Diagnostics;

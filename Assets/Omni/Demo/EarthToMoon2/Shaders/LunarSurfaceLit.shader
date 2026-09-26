@@ -352,6 +352,11 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
                     outputColor = float4(color.rgb, 1);
                 if (_SurfaceDiagnosticMode > 4.5)
                     outputColor = float4(detailBlend, 0.1, 1 - detailBlend, 1);
+                // 月面の生成クレーターの診断表示(_E2LunarDebug)。2=段の重みの合計(赤、6段で最大)、3=月面座標の有効フラグ(赤)。
+                if (_E2LunarDebug > 1.5 && _E2LunarDebug < 2.5)
+                    outputColor = float4(saturate(lunar.craterCoverage / 6.0), lunar.valid * 0.25, 0, 1);
+                if (_E2LunarDebug > 2.5)
+                    outputColor = float4(lunar.valid, 0, 0, 1);
                 outputDepth = E2InvariantFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }

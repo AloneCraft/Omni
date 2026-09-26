@@ -6,6 +6,15 @@ namespace Omni.PlanetSurface{
     public interface IBandLimitedSurfaceHeightSource:IPlanetSurfaceHeightSource{
         double SampleHeightMeters(SurfaceVector direction,double spacingMeters);
     }
+    /// <summary>
+    /// 頂点法線に、形状とは別の高さを使う源の追加契約です(opt-in)。形状には入れるが陰影は画素ごとに別に付ける細部
+    /// (EarthToMoon2の月面の生成クレーター)を、頂点法線へ二重に入れないために使います。
+    /// 実装しない源では、SurfacePatchBuilderは従来どおり形状と同じ高さから法線を求めます。
+    /// </summary>
+    public interface ISurfaceShadingHeightSource:IBandLimitedSurfaceHeightSource{
+        /// <summary>頂点法線に使う高さ(m)です。spacingMetersは形状と同じメッシュ間隔です。</summary>
+        double SampleShadingHeightMeters(SurfaceVector direction,double spacingMeters);
+    }
     /// <summary>天体固有の生成設定です。品質設定とは独立し、月面以外にも同じ生成器を使えます。</summary>
     [Serializable]
     public sealed class SurfaceGenerationSettings{

@@ -11,6 +11,23 @@ namespace Omni.PlanetSurface.Tests{
             public double SampleHeightMeters(double x,double y,double z){this.Calls++;return 0;}
         }
 
+        /// <summary>形状に細かい起伏(bump)を持つ帯域制限付きの源です。派生のShadingBumpHeightは、頂点法線用の高さ(ISurfaceShadingHeightSource)に起伏を入れません。</summary>
+        private class BumpHeight:IBandLimitedSurfaceHeightSource{
+            public double MaximumAbsoluteHeightMeters=>10;
+            public double SampleHeightMeters(double x,double y,double z)=>this.SampleHeightMeters(new SurfaceVector(x,y,z),0);
+            public double SampleHeightMeters(SurfaceVector direction,double spacingMeters)=>Smooth(direction)+Bump(direction);
+            protected static double Smooth(SurfaceVector direction)=>200*direction.Normalized.X;
+            protected static double Bump(SurfaceVector direction)=>3*System.Math.Sin(direction.Normalized.Z*1737400/7.0);
+        }
+        private sealed class ShadingBumpHeight:BumpHeight,ISurfaceShadingHeightSource{
+            public double SampleShadingHeightMeters(SurfaceVector direction,double spacingMeters)=>Smooth(direction);
+        }
+        private sealed class SmoothHeight:IBandLimitedSurfaceHeightSource{
+            public double MaximumAbsoluteHeightMeters=>10;
+            public double SampleHeightMeters(double x,double y,double z)=>this.SampleHeightMeters(new SurfaceVector(x,y,z),0);
+            public double SampleHeightMeters(SurfaceVector direction,double spacingMeters)=>200*direction.Normalized.X;
+        }
+
         [Test]
         public void Step_EvaluatesAtMostOneVertexAndCannotPublishIncompleteMesh(){
             var source=new CountedHeight();
@@ -81,6 +98,32 @@ namespace Omni.PlanetSurface.Tests{
                 Assert.That(Mathf.Abs(microDelta.z/SurfacePatchBuilder.MicroPeriodMeters-
                     Mathf.Round(microDelta.z/SurfacePatchBuilder.MicroPeriodMeters)),Is.LessThan(1e-5),
                     "面ごとの原点が違っても周期noise上では同じ物理点に一致します。");
+            }
+        }
+
+        [Test]
+        public void ShadingHeightSource_NormalsUseShadingHeightAndPositionsUseShape(){
+            var key=new SurfaceTileKey(0,16,32768,32768);
+            SurfacePatchBuilder Build(IPlanetSurfaceHeightSource source){
+                var builder=new SurfacePatchBuilder(key,1737400,16,source);
+                while(builder.Step()){}
+                return builder;
+            }
+            var plain=Build(new BumpHeight());
+            var shading=Build(new ShadingBumpHeight());
+            var smooth=Build(new SmoothHeight());
+            {
+                //形状(頂点位置)は、頂点法線用の高さを持つ源でも形状の高さのまま
+                for(int i=0;i<289;i++){Assert.That((shading.Vertices[i]-plain.Vertices[i]).magnitude,Is.LessThan(1e-4f));}
+            }
+            {
+                //頂点法線は頂点法線用の高さ(起伏なし)から求め、起伏のない源の法線と一致する
+                float bumpDifference=0;
+                for(int i=0;i<289;i++){
+                    Assert.That((shading.Normals[i]-smooth.Normals[i]).magnitude,Is.LessThan(1e-5f));
+                    bumpDifference=Mathf.Max(bumpDifference,(plain.Normals[i]-smooth.Normals[i]).magnitude);
+                }
+                Assert.That(bumpDifference,Is.GreaterThan(0.05f),"起伏が頂点法線に入る源と比べないと、確認になりません。");
             }
         }
     }

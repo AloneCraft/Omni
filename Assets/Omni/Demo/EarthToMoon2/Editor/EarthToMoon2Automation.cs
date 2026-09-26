@@ -13,6 +13,7 @@ namespace Omni.EarthToMoon2.Editor{
     /// EarthToMoon2専用のファイル要求ブリッジ。Temp/EarthToMoon2/request.txtを読み、response.txtへ結果を書きます。
     /// Tools/Invoke-EarthToMoon2.ps1から使います。EarthToMoonAutomationとは別のファイルを使い、要求を奪い合いません。
     /// コマンド: build | status | validate | test | open | capture:&lt;秒&gt;:&lt;名前&gt; | shot:&lt;Sxx&gt; | play | stop | seek:&lt;秒&gt;
+    /// | descent:&lt;開始&gt;:&lt;終了&gt;:&lt;刻み&gt;:&lt;名前&gt; | lunar-debug:&lt;N&gt;
     /// </summary>
     [InitializeOnLoad]
     public static class EarthToMoon2Automation{
@@ -25,6 +26,19 @@ namespace Omni.EarthToMoon2.Editor{
         static EarthToMoon2Automation(){EditorApplication.update+=Poll;}
 
         private static PendingCapture s_Pending;
+        private static PendingDescent s_Descent;
+        /// <summary>
+        /// descent:&lt;開始&gt;:&lt;終了&gt;:&lt;刻み&gt;:&lt;名前&gt;(Play中の診断専用)。月への降下を本編230秒から通常の速さで再生し、決めた本編時刻ごとに
+        /// Game Viewの画面と、月面LODの状態・カメラの地表からの高さ・画面中央の画素の大きさを残します(Playerの受入のdescentと同じ手順)。
+        /// Editorの低いフレームレートで利用者が見る、細分化の途中の絵を記録するためです。
+        /// </summary>
+        private sealed class PendingDescent{
+            public double[] Times;
+            public int Index;
+            public string Label;
+            public double Deadline;
+            public readonly System.Text.StringBuilder Log=new System.Text.StringBuilder();
+        }
         /// <summary>Play中の撮影要求。シーク後に表面LODが細分化されるまで実時間で待ってから描画します。</summary>
         private sealed class PendingCapture{
             public double Seconds;
@@ -111,6 +125,7 @@ namespace Omni.EarthToMoon2.Editor{
 
         private static void Poll(){
             if(s_Pending!=null){PollPendingCapture();return;}
+            if(s_Descent!=null){PollDescent();return;}
             if(s_GpuSample!=null){PollGpuSample();return;}
             if(EditorApplication.timeSinceStartup<s_Next||EditorApplication.isCompiling||EditorApplication.isUpdating){return;}
             s_Next=EditorApplication.timeSinceStartup+0.3;
@@ -121,6 +136,7 @@ namespace Omni.EarthToMoon2.Editor{
                 if(text.StartsWith("capture:",StringComparison.Ordinal)&&EditorApplication.isPlaying){BeginPlayCapture(text);return;}
                 if(text.StartsWith("shot:",StringComparison.Ordinal)&&EditorApplication.isPlaying){BeginShot(text.Substring(5));return;}
                 if(text.StartsWith("gpu-sample:",StringComparison.Ordinal)){BeginGpuSample(text);return;}
+                if(text.StartsWith("descent:",StringComparison.Ordinal)){BeginDescent(text);return;}
                 string result=Execute(text);
                 File.WriteAllText(Response,"OK\n"+result);
             }catch(Exception e){
@@ -136,6 +152,11 @@ namespace Omni.EarthToMoon2.Editor{
             if(text=="status"){return Status();}
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
             if(text=="open"){OpenSceneSingle();return "opened "+EarthToMoon2SceneBuilder.ScenePath;}
+            if(text.StartsWith("lunar-debug:",StringComparison.Ordinal)){
+                // 月面の生成クレーターの診断表示(_E2LunarDebug)。0=通常、1=生成クレーターなし、2=段の重みの合計(赤)、3=月面座標の有効フラグ(赤)。
+                float mode=float.Parse(text.Substring(12),CultureInfo.InvariantCulture);
+                Shader.SetGlobalFloat("_E2LunarDebug",mode);return "lunar-debug="+mode.ToString(CultureInfo.InvariantCulture);
+            }
             if(text.StartsWith("atm-debug:",StringComparison.Ordinal)){
                 float mode=float.Parse(text.Substring(10),CultureInfo.InvariantCulture);
                 Shader.SetGlobalFloat("_AtmDebug",mode);return "atm-debug="+mode.ToString(CultureInfo.InvariantCulture);
@@ -176,6 +197,16 @@ namespace Omni.EarthToMoon2.Editor{
                 var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2EarthSurface>();
                 earth.OverrideUpdateBudget(double.Parse(text.Substring(11),CultureInfo.InvariantCulture));
                 return "budgetMs="+earth.UpdateBudgetMilliseconds.ToString("R",CultureInfo.InvariantCulture);
+            }
+            if(text.StartsWith("moon-budget:",StringComparison.Ordinal)){
+                // 診断専用: 月面LODの更新予算(ミリ秒)を変えます。0で既定値へ戻します。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("moon-budgetはPlay中の診断専用です。");}
+                var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2MoonSurface>();
+                double value=double.Parse(text.Substring(12),CultureInfo.InvariantCulture);
+                double? budget=null;
+                if(value>0){budget=value;}
+                moon.OverrideUpdateBudget(budget);
+                return "moon budgetMs="+value.ToString("R",CultureInfo.InvariantCulture);
             }
             if(text.StartsWith("hide:",StringComparison.Ordinal)){
                 // 診断専用: 名前が一致する物体(読み込み中の全Scene)のRendererを隠す(1)・戻す(0)。どの物体が描いているかを「隠して消えるか」で切り分けます。
@@ -256,8 +287,15 @@ namespace Omni.EarthToMoon2.Editor{
             throw new ArgumentException("Unknown EarthToMoon2 command: "+text);
         }
 
-        /// <summary>EarthToMoon2の実行時に確認する既存テスト(完全修飾名)。Scene許可リスト化した契約テストです。</summary>
-        private static readonly string[] RelatedTests={"Omni.Editor.Tests.OmniProductSceneLayoutTests.ProductDemoScenesAreAllowListedAndStandardShadersStayInVerification"};
+        /// <summary>
+        /// EarthToMoon2の実行時に確認する既存テスト(完全修飾名)。Scene許可リスト化した契約テストと、
+        /// 共有coreのSurfacePatchBuilder(EarthToMoon2の月面が頂点法線用の高さのopt-inを使う)のテストです。
+        /// </summary>
+        private static readonly string[] RelatedTests={"Omni.Editor.Tests.OmniProductSceneLayoutTests.ProductDemoScenesAreAllowListedAndStandardShadersStayInVerification",
+            "Omni.PlanetSurface.Tests.SurfacePatchBuilderTests.Step_EvaluatesAtMostOneVertexAndCannotPublishIncompleteMesh",
+            "Omni.PlanetSurface.Tests.SurfacePatchBuilderTests.InvalidKey_IsRejectedBeforeHeightEvaluation",
+            "Omni.PlanetSurface.Tests.SurfacePatchBuilderTests.IndependentFaceEdges_HaveMatchingPositionsAndNormals",
+            "Omni.PlanetSurface.Tests.SurfacePatchBuilderTests.ShadingHeightSource_NormalsUseShadingHeightAndPositionsUseShape"};
 
         /// <summary>
         /// Omni.EarthToMoon2.Testsの全テストと関連する既存契約テストだけをEditModeで実行し、完了時にresponse.txtへ件数と失敗を書きます。
@@ -615,6 +653,64 @@ namespace Omni.EarthToMoon2.Editor{
             if(moon!=null){moon.OverrideUpdateBudget(null);}
             var director=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2Director>();
             if(director!=null){director.SetFastRefinement(false);}
+        }
+
+        private static void BeginDescent(string text){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("descentはPlay中だけ実行できます。");}
+            string[] parts=text.Substring(8).Split(':');
+            if(parts.Length!=4&&parts.Length!=5){throw new ArgumentException("descent:<開始>:<終了>:<刻み>:<名前>[:<月面LODの予算ms>] の形式で指定します。");}
+            double start=double.Parse(parts[0],CultureInfo.InvariantCulture),end=double.Parse(parts[1],CultureInfo.InvariantCulture);
+            double step=double.Parse(parts[2],CultureInfo.InvariantCulture);
+            if(!(start>=230)||!(end>=start)||!(step>0)||(end-start)/step>400){throw new ArgumentOutOfRangeException(nameof(text),"開始は230秒以上、撮る数は400以下です。");}
+            var times=new System.Collections.Generic.List<double>();
+            for(double t=start;t<=end+1e-9;t+=step){times.Add(t);}
+            var director=FindDirector();
+            director.Seek(230);
+            director.TogglePause();
+            // シークで準備中の待機が終わり、予算は既定値へ戻ります。診断で予算を変えるときは、その後に設定します。
+            if(parts.Length==5){
+                UnityEngine.Object.FindAnyObjectByType<EarthToMoon2MoonSurface>().OverrideUpdateBudget(double.Parse(parts[4],CultureInfo.InvariantCulture));
+            }
+            Directory.CreateDirectory(CaptureFolder);
+            s_Descent=new PendingDescent{Times=times.ToArray(),Label=parts[3],Deadline=EditorApplication.timeSinceStartup+900};
+            s_Descent.Log.Append("本編時刻 高度km 地表からの高さm 画素m 月面LOD 葉 段階 atlas 月面座標\n");
+        }
+
+        private static void PollDescent(){
+            PendingDescent descent=s_Descent;
+            try{
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("降下の記録の間にPlayが終了しました。");}
+                var director=FindDirector();
+                if(EditorApplication.timeSinceStartup>descent.Deadline||director.Free){throw new InvalidOperationException("降下の再生が"+descent.Times[descent.Index].ToString("F1",CultureInfo.InvariantCulture)+"秒に届きません(本編時刻"+director.TimeSeconds.ToString("F1",CultureInfo.InvariantCulture)+"秒)。");}
+                if(director.TimeSeconds<descent.Times[descent.Index]){return;}
+                string name="descent_"+descent.Label+"_"+director.TimeSeconds.ToString("000.0",CultureInfo.InvariantCulture);
+                ScreenCapture.CaptureScreenshot(Path.GetFullPath(CaptureFolder+"/"+name+".png"));
+                var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoon2MoonSurface>();
+                double clearance=double.NaN;
+                string lod="-";
+                if(moon!=null){
+                    clearance=moon.GetSurfaceClearanceMeters(director.CameraPose.LocalPosition);
+                    if(moon.Lod!=null){
+                        var d=moon.Lod.Diagnostics;
+                        var l=moon.Lod;
+                        lod=d.DeepestLevel+"/"+d.DesiredLevel+" "+d.LeafCount+" "+l.LastTerrainWorkStage+" "+l.DetailBoundPatchCount+
+                            FormattableString.Invariant($" 更新{l.LastUpdateMilliseconds:F2}ms 地形{l.LastTerrainWorkMilliseconds:F2}ms 分割{l.CompletedSplitTransitions} 補間中の準備{l.PreparedStepsDuringMorph} 遷移{l.LastTransitionStepStage}:{l.LastTransitionStepMilliseconds:F2}ms");
+                    }
+                }
+                Camera camera=director.RenderCamera;
+                double pixel=double.NaN;
+                if(camera!=null&&camera.pixelHeight>0){pixel=clearance*2*Math.Tan(camera.fieldOfView*Math.PI/360)/camera.pixelHeight;}
+                Vector4 m=EarthToMoon2IslandShading.LastMoonCamera;
+                descent.Log.Append(FormattableString.Invariant($"f{Time.frameCount} r{Time.realtimeSinceStartup:F1} t{Time.time:F1} ts{Time.timeScale:F2} {director.TimeSeconds:F2} {director.Altitude/1000:F3} {clearance:F1} {pixel:G4} {lod} ({m.x:F1},{m.y:F1},{m.z:F1},{m.w:F0})\n"));
+                descent.Index++;
+                if(descent.Index<descent.Times.Length){return;}
+                s_Descent=null;
+                File.WriteAllText(CaptureFolder+"/descent_"+descent.Label+".txt",descent.Log.ToString());
+                File.WriteAllText(Response,"OK\n"+descent.Log);
+            }catch(Exception e){
+                s_Descent=null;
+                File.WriteAllText(Response,"ERROR\n"+e);Debug.LogException(e);
+            }
         }
 
         private static void PollPendingCapture(){

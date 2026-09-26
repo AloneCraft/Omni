@@ -5,10 +5,12 @@
 // 詳細層(Textures/Moon、Tools/PrepareEarthToMoon2Moon.py): 0=基本のレゴリス(3m)、1=細かい粒(0.6m)、2=塵に覆われた面(2m)、3=足跡(2m)、4=轍(2m)。
 // 色は持たず、平均1の輝度比を遠景の月面画像(LROC)に掛けます。質感の大半は法線と、高さを太陽方向にたどる微小な自己影です。
 // 踏み荒らし: 到着施設の周り128mで足跡(形を主に、色は半分)と轍を混ぜ、わずかに暗くします(0.92倍)。
-// 小クレーター(E3): 直径0.5m〜約1kmを1オクターブずつ11段置きます。直径128m未満はGault(1970)の平衡分布 N(>D)=10^-1.1 D^-2 (個/m²)、
+// 小クレーター(E3、場の定義はE2LunarCraters.hlsl): 直径0.5m〜約1kmを1オクターブずつ11段置きます。直径128m未満はGault(1970)の平衡分布 N(>D)=10^-1.1 D^-2 (個/m²)、
 // それより大きいものは生成分布(累積 D^-3。海の実測密度 N(>0.5km)≈0.03個/km² に合わせる)です。
 // 形は椀(深さ/直径 0.03〜0.2、劣化で浅くなる)と縁の盛り上がり(外側はr^-3で減衰)、新しいものは内側に段差を持ちます。
-// 形状は変えず、法線・輝度・太陽方向の影(そのクレーター自身の断面をたどる)だけで表します。
+// 地形メッシュは、メッシュ間隔で表せる大きさのクレーターを実際に凹ませます(EarthToMoon2MoonHeightSource)。陰影(法線・輝度・太陽方向の影)は
+// ここで全段を画素ごとに1回だけ付けます。土台の法線(頂点法線と法線atlas)にはクレーターを入れないので、凹みと陰影が二重になりません。
+// 実データ(SLDEM)の範囲では、実データで分かる直径250m以上のクレーターを生成せず、実際の凹みに任せます。
 // 同じクレーターが高度によらず同じ位置に見えるように、カメラからの距離では消さず、画面上の大きさ(画素より十分大きいか)だけで段ごとに出し入れします。
 // (以前は近景の層と一緒に距離150〜450mで消していたため、降下中に高度約450mで小クレーターが一斉に現れ、
 // 上空から見えていた地形とつながりませんでした。)近景の層(レゴリス・足跡・轍・小石)は従来どおり600m以内だけです。
@@ -24,18 +26,16 @@ float4 _E2MoonEast;
 float4 _E2MoonNorth;
 // w: 到着地点の月面半径(m)
 float4 _E2MoonUp;
+// 診断表示(EarthToMoon2Automationのlunar-debug、受入のe2-lunardebug)。0=通常、1=生成クレーターなし、2=段の重みの合計、3=月面座標の有効フラグ。
+float _E2LunarDebug;
+
+#include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2LunarCraters.hlsl"
 
 #define E2_MOON_LAYER_REGOLITH 0
 #define E2_MOON_LAYER_FINE 1
 #define E2_MOON_LAYER_DUSTED 2
 #define E2_MOON_LAYER_FOOTPRINTS 3
 #define E2_MOON_LAYER_TRACK 4
-// 小クレーターの段数(直径0.5mから1オクターブずつ)と、平衡分布に従う最後の段の下限直径(m)。これより大きい段は生成分布です。
-#define E2_LUNAR_CRATER_OCTAVES 11
-#define E2_LUNAR_CRATER_EQUILIBRIUM_LIMIT 64.0
-// 月面座標(到着施設を原点とする東・北)を使う範囲(m)。小クレーターは45km〜60kmで薄め、範囲の端を目立たせません。
-#define E2_LUNAR_PLANE_EXTENT 60000.0
-#define E2_LUNAR_CRATER_FADE_START 45000.0
 // 近景の層(レゴリス・足跡・轍・小石・岩の質感)を描く距離(m)。
 #define E2_LUNAR_NEAR_DISTANCE 600.0
 
@@ -45,6 +45,7 @@ struct E2LunarDetail
     float ratio;        // 輝度比(平均1)
     float3 normalWS;    // 詳細を加えた法線
     float sunShadow;    // 微小な自己影(1で影なし)
+    float craterCoverage; // 診断用: 生成クレーターの段の重みの合計
 };
 
 float2 E2LunarHash(float2 p)
@@ -105,99 +106,20 @@ float E2LunarNoise(float2 p)
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
 }
 
-uint E2LunarHashU(uint3 v)
-{
-    v = v * 1664525u + 1013904223u;
-    v.x += v.y * v.z;
-    v.y += v.z * v.x;
-    v.z += v.x * v.y;
-    v ^= v >> 16u;
-    v.x += v.y * v.z;
-    v.y += v.z * v.x;
-    v.z += v.x * v.y;
-    return v.x ^ v.y ^ v.z;
-}
-
-float E2LunarUnit(uint h)
-{
-    return float(h & 0x00FFFFFFu) / 16777216.0;
-}
-
-struct E2LunarCrater
-{
-    float2 center;
-    float radius;
-    float depth;
-    float rim;
-    float terrace;
-    float fresh;
-};
-
-float E2LunarSmoothMin(float a, float b, float k)
-{
-    float h = saturate(0.5 + 0.5 * (b - a) / k);
-    return lerp(b, a, h) - k * h * (1.0 - h);
-}
-
-// 1つのクレーターの断面(中心からの距離d)の高さ(地表0基準)です。影響半径は2rです(E2LunarCratersが2x2のセルだけを調べる前提)。
-// 椀 rim+depth*(x^2-1)(新しいものは x=0.45 付近に内側の段差)と、外側の噴出物 rim*x^-3(x=1.2〜2で滑らかに0へ)の小さい方を取り、
-// 縁の稜線を滑らかな最小で丸めます(折れ目のままだと、縁が切り抜いた円板のようにくっきり見えました)。
-float E2LunarCraterHeight(E2LunarCrater c, float d)
-{
-    float x = d / c.radius;
-    float t = saturate((x - 0.38) / 0.14);
-    float inner = c.rim + c.depth * (x * x - 1.0) + c.terrace * (t * t * (3.0 - 2.0 * t) - 1.0);
-    float xo = max(x, 0.3);
-    float outer = c.rim / (xo * xo * xo) * (1.0 - smoothstep(1.2, 2.0, x));
-    return E2LunarSmoothMin(inner, outer, 0.6 * c.rim + 0.08 * c.depth);
-}
-
-// セル(大きさcell=4dMin、直径の下限dMin)にクレーターがあれば作ります。中心はセルの中央半分に置きます。
-// 半径はdMin未満、影響半径2rは0.5セル未満なので、画素に届くのは自分のセルと、各軸で近い側の隣のセルだけです(2x2)。
-bool E2LunarCraterInCell(int2 id, int octave, float cell, float dMin, out E2LunarCrater c)
-{
-    c = (E2LunarCrater)0;
-    uint h = E2LunarHashU(uint3(uint2(id + 32768), uint(octave) + 977u));
-    // 平衡分布でこのオクターブ [dMin,2dMin) に入る数 = 10^-1.1*0.75/dMin^2 (個/m²)。
-    // 大きいクレーターは平衡に達していないため、生成分布(累積 D^-3)へ移ります(1段ごとにさらに半分)。
-    float expected = 0.0794 * 0.75 / (dMin * dMin) * cell * cell;
-    if (dMin > E2_LUNAR_CRATER_EQUILIBRIUM_LIMIT)
-    {
-        expected *= E2_LUNAR_CRATER_EQUILIBRIUM_LIMIT / dMin;
-    }
-    if (E2LunarUnit(h) >= expected)
-    {
-        return false;
-    }
-    uint h2 = E2LunarHashU(uint3(h, 0x9E37u, uint(octave)));
-    uint h3 = E2LunarHashU(uint3(h2, 0x85EBu, 7u));
-    float u = E2LunarUnit(h2);
-    // オクターブ内の直径も D^-2 の累積分布に従わせます。
-    float diameter = dMin / sqrt(1.0 - 0.75 * u);
-    c.radius = diameter * 0.5;
-    c.center = (float2(id) + 0.25 + 0.5 * float2(E2LunarUnit(h3), E2LunarUnit(h3 >> 7))) * cell;
-    // 直径32m以上の段は、到着施設(原点)に影響半径(2r)+100mより近い所には置きません。
-    // 形状を変えず陰影と影だけで表すため、造成した平らな地面に斜面の陰影や影が乗るのを避けます(実際の着陸地点も大きなクレーターを避けて選びます)。
-    if (dMin >= 32.0 && length(c.center) < c.radius * 2.0 + 100.0)
-    {
-        return false;
-    }
-    // 劣化: 大半は古く浅い(平衡状態)。新しいものは1割ほどです。
-    float age = E2LunarUnit(h3 >> 3);
-    c.fresh = saturate((0.12 - age) / 0.12);
-    // 劣化度は古い側へ寄せます(中央値で深さ/直径約0.075。age^2では中央値0.13で、低い太陽で大半が真っ黒な穴になりました)。
-    float degraded = saturate(sqrt(age) * 1.1);
-    c.depth = diameter * lerp(0.2, 0.04, degraded);
-    c.rim = diameter * lerp(0.04, 0.005, degraded);
-    c.terrace = c.depth * 0.18 * c.fresh;
-    return true;
-}
-
-// 小クレーターの傾き(東北平面、高さの勾配)・輝度比・太陽方向の影を足し込みます。
-// edge: 月面座標の範囲の端で0へ下げる重みです。
+// 小クレーターの傾き(東北平面、高さの勾配)・輝度比・太陽方向の影を足し込みます。pは方向で決める平面座標(E2LunarCraterPlane)です。
+// edge: 月面座標の範囲の端で0へ下げる重みです。造成面の上では凹みと同じく消します(勾配には造成の重みの勾配も含めます)。
 void E2LunarCraters(float2 p, float footprint, float edge, float2 sunFlat, float sunSlope, bool sunUp,
-    inout float2 gradient, inout float ratio, inout float shadow)
+    inout float2 gradient, inout float ratio, inout float shadow, inout float coverage)
 {
+    float2 padHalf = float2(E2_LUNAR_PAD_HALF_EAST, E2_LUNAR_PAD_HALF_NORTH);
+    float natural = 1.0 - E2LunarRectWeight(p, padHalf, E2_LUNAR_PAD_FEATHER);
+    if (natural <= 0.0)
+    {
+        return;
+    }
+    float2 naturalGradient = -E2LunarRectWeightGradient(p, padHalf, E2_LUNAR_PAD_FEATHER);
+    float heightSum = 0.0;
+    float2 slopeSum = 0.0;
     [loop]
     for (int octave = 0; octave < E2_LUNAR_CRATER_OCTAVES; octave++)
     {
@@ -208,6 +130,7 @@ void E2LunarCraters(float2 p, float footprint, float edge, float2 sunFlat, float
         {
             continue;
         }
+        coverage += weight;
         // 到着施設から100m以内の画素には、置かない規則(E2LunarCraterInCell)により大きな段のクレーターが届きません。
         if (dMin >= 32.0 && dot(p, p) < 100.0 * 100.0)
         {
@@ -233,14 +156,21 @@ void E2LunarCraters(float2 p, float footprint, float edge, float2 sunFlat, float
                 {
                     continue;
                 }
+                float w = weight * E2LunarCraterKeep(c.radius * 2.0, E2LunarCraterRealWeight(c));
+                if (w <= 0.0)
+                {
+                    continue;
+                }
                 float h0 = E2LunarCraterHeight(c, d);
                 float e = c.radius * 0.03;
                 float slope = (E2LunarCraterHeight(c, d + e) - E2LunarCraterHeight(c, max(d - e, 0.0))) / (d + e - max(d - e, 0.0));
-                gradient += offset / max(d, 1e-4) * slope * weight;
+                heightSum += h0 * w;
+                slopeSum += offset / max(d, 1e-4) * slope * w;
+                float wn = w * natural;
                 if (d < c.radius)
                 {
                     // 新しいクレーターの内側は未熟なレゴリスでわずかに明るい。
-                    ratio *= lerp(1.0, 1.08, c.fresh * weight * (1.0 - smoothstep(0.7, 1.0, d / c.radius)));
+                    ratio *= lerp(1.0, 1.08, c.fresh * wn * (1.0 - smoothstep(0.7, 1.0, d / c.radius)));
                     if (sunUp)
                     {
                         // 太陽への半直線が縁(d=radius)を出る点 t を解析的に求めます。椀は下に凸なので、
@@ -249,12 +179,14 @@ void E2LunarCraters(float2 p, float footprint, float edge, float2 sunFlat, float
                         float exitT = -b + sqrt(max(b * b - d * d + c.radius * c.radius, 0.0));
                         float over = E2LunarCraterHeight(c, c.radius) - h0 - sunSlope * exitT;
                         float occlusion = saturate(over / (0.004 * c.radius + 1e-4));
-                        shadow = min(shadow, lerp(1.0, 1.0 - occlusion, weight));
+                        shadow = min(shadow, lerp(1.0, 1.0 - occlusion, wn));
                     }
                 }
             }
         }
     }
+    // 凹みは造成の重みを掛けた natural*Σh なので、勾配は natural*Σ∇h + Σh*∇natural です。
+    gradient += slopeSum * natural + heightSum * naturalGradient;
 }
 
 // 小石(数cmの土塊と小石、S8の目標)。1個ずつのメッシュにはせず、E3の小クレーターと同じく法線と太陽方向の影だけで表します。
@@ -441,7 +373,9 @@ E2LunarDetail E2EvaluateLunarDetail(float3 rel, float3 normalWS, float3 toSun, b
     }
     o.valid = 1.0;
 
-    // 小クレーター(E3)。距離によらず、画面上の大きさだけで段ごとに出し入れします。平面座標pは折り返さずに使います(60km以内でfloatの誤差は約4mm)。
+    // 小クレーター(E3)。距離によらず、画面上の大きさだけで段ごとに出し入れします。
+    // 平面座標は月の中心から見た方向で決めます(CPUの地形メッシュの凹みと同じ。高さが変わってもクレーターは滑りません。60km以内でfloatの誤差は約6mm)。
+    float2 craterPlane = E2LunarCraterPlane(moon, _E2MoonUp.w);
     float sunElevationCrater = dot(toSun, up);
     float2 sunFlatCrater = float2(dot(toSun, east), dot(toSun, north));
     float sunFlatLength = max(length(sunFlatCrater), 1e-4);
@@ -449,9 +383,12 @@ E2LunarDetail E2EvaluateLunarDetail(float3 rel, float3 normalWS, float3 toSun, b
     float craterRatio = 1.0;
     float craterShadow = 1.0;
     float footprint = max(length(pdx), length(pdy));
-    float edge = 1.0 - smoothstep(E2_LUNAR_CRATER_FADE_START, E2_LUNAR_PLANE_EXTENT, max(abs(e), abs(n)));
-    E2LunarCraters(p, footprint, edge, sunFlatCrater / sunFlatLength, sunElevationCrater / sunFlatLength,
-        sunElevationCrater > 0.0, craterGradient, craterRatio, craterShadow);
+    float edge = 1.0 - smoothstep(E2_LUNAR_CRATER_FADE_START, E2_LUNAR_PLANE_EXTENT, max(abs(craterPlane.x), abs(craterPlane.y)));
+    if (_E2LunarDebug < 0.5 || _E2LunarDebug > 1.5)
+    {
+        E2LunarCraters(craterPlane, footprint, edge, sunFlatCrater / sunFlatLength, sunElevationCrater / sunFlatLength,
+            sunElevationCrater > 0.0, craterGradient, craterRatio, craterShadow, o.craterCoverage);
+    }
     o.ratio = craterRatio;
     o.normalWS = normalize(normalWS - east * craterGradient.x - north * craterGradient.y);
     o.sunShadow = craterShadow;

@@ -106,5 +106,31 @@ namespace Omni.EarthToMoon2.Tests{
                 Assert.That(shared.shader.name,Is.EqualTo("Omni/PlanetSurface/ProceduralLit"));
             }
         }
+
+        [Test]
+        public void CatchUpBudget(){
+            Omni.PlanetSurface.PlanetSurfaceDiagnostics Lod(int deepest,int desired)=>new Omni.PlanetSurface.PlanetSurfaceDiagnostics(100,100,deepest,1000,desired);
+            {
+                //遅れていなければ既定の予算
+                Assert.That(EarthToMoon2MoonSurface.CatchUpBudget(2,60,Lod(9,10)),Is.EqualTo(2));
+                Assert.That(EarthToMoon2MoonSurface.CatchUpBudget(2,60,Lod(12,3)),Is.EqualTo(2));
+            }
+            {
+                //遅れている間はフレーム時間の2割(フレームレートの低いEditorほど1フレームに多く進める)
+                Assert.That(EarthToMoon2MoonSurface.CatchUpBudget(2,30,Lod(5,10)),Is.EqualTo(6).Within(1e-9));
+            }
+            {
+                //上限は10ms
+                Assert.That(EarthToMoon2MoonSurface.CatchUpBudget(2,100,Lod(1,18)),Is.EqualTo(10));
+            }
+            {
+                //フレームレートの高いPlayerでは既定の予算のまま
+                Assert.That(EarthToMoon2MoonSurface.CatchUpBudget(2,8,Lod(1,18)),Is.EqualTo(2));
+            }
+            {
+                //フレーム時間が未測定(有限でない)なら既定の予算
+                Assert.That(EarthToMoon2MoonSurface.CatchUpBudget(2,double.NaN,Lod(1,18)),Is.EqualTo(2));
+            }
+        }
     }
 }
