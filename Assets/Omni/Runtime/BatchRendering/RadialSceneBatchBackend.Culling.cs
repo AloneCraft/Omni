@@ -66,7 +66,7 @@ namespace Omni.BatchRendering
                     context.viewType == BatchCullingViewType.Picking ||
                     context.viewType == BatchCullingViewType.SelectionOutline;
                 bool failOpen = ShouldFailOpenCullingView(context.viewType);
-                bool[] reflectionStaticMask = null;
+                bool[] reflectionStaticMask = ResolveReflectionCaptureStaticMask(in context);
                 if (context.viewType == BatchCullingViewType.Camera)
                 {
                     EntityId viewId = context.viewID.GetEntityId();
@@ -76,7 +76,6 @@ namespace Omni.BatchRendering
                         hasCurrentSnapshot,
                         snapshot.IsRadialActive,
                         snapshot.IsFailOpen);
-                    reflectionStaticMask = ResolveReflectionCaptureStaticMask(viewId);
                 }
 
                 // 常駐データ（自分がPatch/UpdateResidentDataで書いたbounds）の破損は、
@@ -577,17 +576,44 @@ namespace Omni.BatchRendering
             return true;
         }
 
+#if UNITY_EDITOR
+        // Shadow用のLight viewはCameraを持たないため、同じCamera描画の中で要求された
+        // ことをbegin/endCameraRenderingで追跡します。
+        private static Camera s_RenderingCamera;
+
+        [InitializeOnLoadMethod]
+        private static void TrackRenderingCamera()
+        {
+            RenderPipelineManager.beginCameraRendering += (_, camera) => s_RenderingCamera = camera;
+            RenderPipelineManager.endCameraRendering += (_, camera) =>
+            {
+                if (s_RenderingCamera == camera) s_RenderingCamera = null;
+            };
+        }
+#endif
+
         /// <summary>
-        /// Unityの焼成Reflection ProbeはReflection Probe StaticのRendererだけを写します。
-        /// BRGが所有するRendererは通常Rendererの描画から外れるため、焼成用Cameraでは
+        /// Unityの焼成Reflection ProbeはReflection Probe StaticのRendererだけを写し、
+        /// その影もstaticなcasterだけから作ります。BRGが所有するRendererは通常Rendererの
+        /// 描画から外れるため、焼成用CameraのCamera viewと、その描画中のLight viewでは
         /// 同じ集合だけを出し、Legacy経路と焼成結果を一致させます。
         /// 焼成用でないviewではnullを返し、従来どおり全residentを判定します。
         /// </summary>
-        private bool[] ResolveReflectionCaptureStaticMask(EntityId viewId)
+        private bool[] ResolveReflectionCaptureStaticMask(in BatchCullingContext context)
         {
 #if UNITY_EDITOR
+            Camera camera = null;
+            if (context.viewType == BatchCullingViewType.Camera)
+            {
+                camera = Resources.EntityIdToObject(context.viewID.GetEntityId()) as Camera;
+            }
+            else if (context.viewType == BatchCullingViewType.Light)
+            {
+                camera = s_RenderingCamera;
+            }
+
             if (Application.isPlaying ||
-                Resources.EntityIdToObject(viewId) is not Camera camera ||
+                camera == null ||
                 camera.cameraType != CameraType.Reflection ||
                 !IsStaticOnlyReflectionCapture(
                     camera.transform.position,
