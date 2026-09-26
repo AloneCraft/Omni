@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using Omni.Core;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
@@ -414,6 +415,8 @@ namespace Omni.Editor.Performance
         private static bool s_PreviousEnabled;
         private static RadialWarpEnabledCaptureOverride s_TemporaryWarpOverride;
         private static ProfilerSceneViewMotionDriver s_CameraMotionDriver;
+        private static bool s_PreviousHoverSuppressed;
+        private static bool s_HoverOverrideApplied;
         private static ProfilerCaptureFramePump s_FramePump;
         private static SceneView s_TargetSceneView;
         private static ulong s_TargetSceneViewEntityId;
@@ -483,6 +486,7 @@ namespace Omni.Editor.Performance
                 profileGpu,
                 temporaryWarpEnabled: null,
                 cameraMotion: false,
+                suppressHoverRefresh: false,
                 completion);
         }
 
@@ -493,6 +497,7 @@ namespace Omni.Editor.Performance
             bool profileGpu,
             bool? temporaryWarpEnabled,
             bool cameraMotion,
+            bool suppressHoverRefresh,
             Action<bool, string> completion)
         {
             if (s_Active)
@@ -531,6 +536,13 @@ namespace Omni.Editor.Performance
                 {
                     s_TemporaryWarpOverride = new RadialWarpEnabledCaptureOverride(
                         temporaryWarpEnabled.Value);
+                }
+
+                if (suppressHoverRefresh)
+                {
+                    s_PreviousHoverSuppressed=
+                        OmniSceneHover.SetRefreshSuppressedForDiagnostics(true);
+                    s_HoverOverrideApplied=true;
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(fullOutputPath));
@@ -639,6 +651,7 @@ namespace Omni.Editor.Performance
                 profileGpu: false,
                 temporaryWarpEnabled: warpEnabled,
                 cameraMotion: false,
+                suppressHoverRefresh: false,
                 completion);
         }
 
@@ -658,6 +671,7 @@ namespace Omni.Editor.Performance
                 profileGpu: false,
                 temporaryWarpEnabled: warpEnabled,
                 cameraMotion: false,
+                suppressHoverRefresh: false,
                 completion);
         }
 
@@ -677,6 +691,28 @@ namespace Omni.Editor.Performance
                 profileGpu: false,
                 temporaryWarpEnabled: warpEnabled,
                 cameraMotion: true,
+                suppressHoverRefresh: false,
+                completion);
+        }
+
+        /// <summary>
+        /// 120 warmup＋600 sampleの正式なScene View移動計測を行います。
+        /// hover停止はOverlayを残した因果分離セッションだけで使用します。
+        /// </summary>
+        public static void BeginDefaultCpuOnlyWithCameraMotionAndWarpEnabled(
+            string outputPath,
+            bool warpEnabled,
+            bool suppressHoverRefresh,
+            Action<bool, string> completion)
+        {
+            BeginInternal(
+                outputPath,
+                DefaultWarmupFrameCount,
+                DefaultSampleFrameCount,
+                profileGpu: false,
+                temporaryWarpEnabled: warpEnabled,
+                cameraMotion: true,
+                suppressHoverRefresh,
                 completion);
         }
 
@@ -1105,6 +1141,23 @@ namespace Omni.Editor.Performance
             Exception restorationFailure = null;
             try
             {
+                if (s_HoverOverrideApplied)
+                {
+                    OmniSceneHover.SetRefreshSuppressedForDiagnostics(
+                        s_PreviousHoverSuppressed);
+                }
+            }
+            catch (Exception exception)
+            {
+                restorationFailure=exception;
+            }
+            finally
+            {
+                s_HoverOverrideApplied=false;
+                s_PreviousHoverSuppressed=false;
+            }
+            try
+            {
                 s_CameraMotionDriver?.Dispose();
             }
             catch (Exception exception)
@@ -1194,6 +1247,8 @@ namespace Omni.Editor.Performance
             s_Completion = null;
             s_TemporaryWarpOverride = null;
             s_CameraMotionDriver = null;
+            s_HoverOverrideApplied = false;
+            s_PreviousHoverSuppressed = false;
             s_FramePump = null;
             s_TargetSceneView = null;
             s_TargetSceneViewEntityId = 0UL;

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Omni.Editor.Performance;
 using Omni.Editor.State;
 using UnityEditor;
 using UnityEngine;
@@ -16,6 +17,7 @@ namespace Omni.Editor.SceneViewNavigation
     internal static class OmniSceneHover
     {
         private static readonly Dictionary<SceneView, HoverState> States = new();
+        private static bool s_RefreshSuppressedForDiagnostics;
 
         static OmniSceneHover()
         {
@@ -24,6 +26,7 @@ namespace Omni.Editor.SceneViewNavigation
             EditorApplication.focusChanged += OnEditorFocusChanged;
             EditorApplication.hierarchyChanged += InvalidateAll;
             ObjectChangeEvents.changesPublished += OnObjectChangesPublished;
+            EditorApplication.playModeStateChanged += _ => ResetDiagnosticOverrides();
             UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += (_, _) => InvalidateAll();
             UnityEditor.SceneManagement.EditorSceneManager.sceneClosed += _ => InvalidateAll();
         }
@@ -44,6 +47,7 @@ namespace Omni.Editor.SceneViewNavigation
             state.PointerOverSceneCanvas = overSceneCanvas;
             state.PointerPosition = guiPosition;
             state.Invalidated = true;
+            state.PointerChanged = true;
             if (!overSceneCanvas || viewState == null ||
                 !OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView))
             {
@@ -57,6 +61,15 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (!state.Pinned)
             {
+                OmniSceneViewPerformanceDiagnostics.RecordRefreshReason(
+                    pointerChanged: true,
+                    cameraChanged: false,
+                    invalidated: true);
+                if (s_RefreshSuppressedForDiagnostics)
+                {
+                    SetTarget(sceneView, state, null, OmniPointerSurfaceStatus.Miss);
+                    return;
+                }
                 Refresh(sceneView, viewState, state);
             }
         }
@@ -105,9 +118,42 @@ namespace Omni.Editor.SceneViewNavigation
             CameraSignature signature = CameraSignature.Capture(sceneView, viewState);
             if (state.Invalidated || !signature.Equals(state.Signature))
             {
+                bool cameraChanged = !signature.Equals(state.Signature);
+                OmniSceneViewPerformanceDiagnostics.RecordRefreshReason(
+                    state.PointerChanged,
+                    cameraChanged,
+                    state.Invalidated);
+                if (s_RefreshSuppressedForDiagnostics)
+                {
+                    SetTarget(sceneView, state, null, OmniPointerSurfaceStatus.Miss);
+                    return;
+                }
                 Refresh(sceneView, viewState, state);
             }
         }
+
+        /// <summary>
+        /// 計測セッション中だけhover refreshを止め、Overlay自体の負荷と分離します。
+        /// </summary>
+        internal static bool SetRefreshSuppressedForDiagnostics(bool suppressed)
+        {
+            bool previous = s_RefreshSuppressedForDiagnostics;
+            s_RefreshSuppressedForDiagnostics = suppressed;
+            if (suppressed)
+            {
+                foreach (KeyValuePair<SceneView, HoverState> pair in States)
+                {
+                    if (!pair.Value.Pinned)
+                    {
+                        SetTarget(pair.Key, pair.Value, null, OmniPointerSurfaceStatus.Miss);
+                    }
+                }
+            }
+            return previous;
+        }
+
+        internal static bool IsRefreshSuppressedForDiagnostics =>
+            s_RefreshSuppressedForDiagnostics;
 
         /// <summary>現在描くべきホバー対象を返します。</summary>
         internal static bool TryGetTarget(SceneView sceneView, out GameObject target)
@@ -156,10 +202,19 @@ namespace Omni.Editor.SceneViewNavigation
             OmniViewState viewState,
             HoverState state)
         {
-            OmniPointerSurfaceStatus status = OmniPointerSurfaceResolver.TryResolveTarget(
-                sceneView, viewState, state.PointerPosition, out GameObject target);
+            OmniPointerSurfaceStatus status;
+            GameObject target;
+            using (OmniSceneViewPerformanceDiagnostics.HoverRefresh.Auto())
+            {
+                status = OmniPointerSurfaceResolver.TryResolveTarget(
+                    sceneView, viewState, state.PointerPosition, out target);
+            }
+            OmniSceneViewPerformanceDiagnostics.RecordHoverResult(
+                status == OmniPointerSurfaceStatus.Hit,
+                status == OmniPointerSurfaceStatus.Unavailable);
             state.Signature = CameraSignature.Capture(sceneView, viewState);
             state.Invalidated = false;
+            state.PointerChanged = false;
             SetTarget(
                 sceneView,
                 state,
@@ -217,6 +272,12 @@ namespace Omni.Editor.SceneViewNavigation
         private static void ClearAll()
         {
             States.Clear();
+            ResetDiagnosticOverrides();
+        }
+
+        private static void ResetDiagnosticOverrides()
+        {
+            s_RefreshSuppressedForDiagnostics = false;
         }
 
         private sealed class HoverState
@@ -225,6 +286,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal bool PointerOverSceneCanvas;
             internal bool Pinned;
             internal bool Invalidated = true;
+            internal bool PointerChanged;
             internal GameObject Target;
             internal OmniPointerSurfaceStatus Status = OmniPointerSurfaceStatus.Miss;
             internal CameraSignature Signature;
