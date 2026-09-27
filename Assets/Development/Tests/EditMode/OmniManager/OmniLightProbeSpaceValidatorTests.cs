@@ -19,10 +19,6 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class OmniLightProbeSpaceValidatorTests
     {
-        private const string BatchBootstrapScenePath =
-            "Assets/Development/Tests/Fixtures/" +
-            "OmniLightProbeSpaceValidatorBatchBootstrap.unity";
-
         private readonly List<Scene> m_Scenes = new();
         private readonly List<Scene> m_PreviewScenes = new();
         private readonly List<string> m_TemporaryScenePaths = new();
@@ -31,46 +27,80 @@ namespace Omni.Editor.Manager.Tests
         private RadialSceneBatchBackendMode m_PreviousMode;
         private Scene m_PreviousActiveScene;
         private bool m_PreviousAutomaticCheckSuppression;
-        private bool m_BatchBootstrapSceneCreated;
+        private string m_TemporaryAnchorPath;
 
         [OneTimeSetUp]
         public void OneTimeSetUp()
         {
-            if (!Application.isBatchMode)
-            {
-                return;
-            }
-
             Scene active = SceneManager.GetActiveScene();
             if (!active.IsValid() || !string.IsNullOrEmpty(active.path))
             {
                 return;
             }
-            AssetDatabase.DeleteAsset(BatchBootstrapScenePath);
+
+            // EditorのTest Runnerも未保存Sceneを用意するため、Additive前に専用anchorが必要です。
+            // 既存の未保存作業を取り込まないよう、空または既定Camera/Lightだけのclean Sceneに限定します。
+            Assert.That(SceneManager.sceneCount, Is.EqualTo(1));
+            Assert.That(active.isDirty, Is.False, "未保存の変更があるSceneを試験用に保存しません。");
+            foreach (GameObject root in active.GetRootGameObjects())
+            {
+                bool defaultRoot =
+                    (root.name == "Main Camera" && root.GetComponent<Camera>() != null) ||
+                    (root.name == "Directional Light" && root.GetComponent<Light>() != null);
+                Assert.That(defaultRoot && root.transform.childCount == 0 &&
+                    root.GetComponentsInChildren<Renderer>(true).Length == 0, Is.True,
+                    "Test Runnerの空または既定Sceneだけをanchorにできます。");
+                foreach (Component component in root.GetComponents<Component>())
+                {
+                    Assert.That(component, Is.Not.Null);
+                    string typeName = component.GetType().FullName;
+                    bool defaultComponent = component is Transform ||
+                        (root.name == "Main Camera" &&
+                            (component is Camera || component is AudioListener ||
+                             typeName == "UnityEngine.Rendering.Universal.UniversalAdditionalCameraData")) ||
+                        (root.name == "Directional Light" &&
+                            (component is Light ||
+                             typeName == "UnityEngine.Rendering.Universal.UniversalAdditionalLightData"));
+                    Assert.That(defaultComponent, Is.True,
+                        "追加Componentを持つSceneを試験用に保存しません: " + typeName);
+                }
+            }
+            string anchorPath = "Assets/Development/Tests/Fixtures/" +
+                $"OmniLightProbeSpaceValidatorAnchor-{System.Guid.NewGuid():N}.unity";
             if (!EditorSceneManager.SaveScene(
                     active,
-                    BatchBootstrapScenePath,
+                    anchorPath,
                     false))
             {
                 throw new System.InvalidOperationException(
-                    "Could not save the empty batchmode bootstrap Scene.");
+                    "Could not save the owned EditMode Scene anchor.");
             }
-            m_BatchBootstrapSceneCreated = true;
+            m_TemporaryAnchorPath = anchorPath;
         }
 
         [OneTimeTearDown]
         public void OneTimeTearDown()
         {
-            if (!m_BatchBootstrapSceneCreated)
+            if (string.IsNullOrEmpty(m_TemporaryAnchorPath))
             {
                 return;
             }
 
-            EditorSceneManager.NewScene(
-                NewSceneSetup.EmptyScene,
-                NewSceneMode.Single);
-            AssetDatabase.DeleteAsset(BatchBootstrapScenePath);
-            m_BatchBootstrapSceneCreated = false;
+            Scene anchor = SceneManager.GetSceneByPath(m_TemporaryAnchorPath);
+            if (anchor.IsValid() && anchor.isLoaded)
+            {
+                if (SceneManager.sceneCount == 1)
+                {
+                    Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(m_TemporaryAnchorPath));
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                }
+                else
+                {
+                    Assert.That(EditorSceneManager.CloseScene(anchor, true), Is.True);
+                }
+            }
+            Assert.That(AssetDatabase.DeleteAsset(m_TemporaryAnchorPath), Is.True);
+            m_TemporaryAnchorPath = null;
         }
 
         [SetUp]

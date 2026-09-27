@@ -1,10 +1,28 @@
 # 空間責務整理: 現在の状態
 
-更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **Phase02の投影数値契約の所有移動を適用し、このフェーズの限定受入を完了。移動前後ともUnity 58件・限定GPU 1件・Logical 2,241チェックが成功し、色/実depth/IDを保存した4frameのbinが全byte一致。最終コンパイル、予定外の基準ファイル不変、Editor状態の復元も確認済み。**
+更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **Phase02をコミット `51a2ec1f` に保存し、Phase03の照明位置契約回帰を完了。既存試験準備の失敗21件を解消し、追加5ケースを含む134件が全成功（skip 0）。Phase03のproduction変更はなく、基準4,094ファイル中の変更は予定したテスト3ファイルだけ。次は責務境界の最終検収です。**
 
 `Charter.md` が全フェーズ共通契約、`NextTask.md` が次に実行する1単位の依頼です。本書では **Fact**（実読/実行で確認）、**Decision**（採用判断）、**Hypothesis**（原因や意図の推測）、**NOT RUN**（未実行）を区別します。コードの存在、数値試験、実描画試験の保証範囲は別です。
 
 ## 1. 採用判断と実装状態
+
+### 照明位置変換の実利用契約（Phase03）
+
+**Fact:** `run-brg-resident-regression-tests` の既存filterはProbe、APV、Validatorのfixture全体を含みます。基準は129件中108成功・21失敗・skip 0。21失敗はすべてValidatorのassert前に、未保存Test Runner SceneへAdditive Sceneを作る試験helperで発生しました。製品の変換失敗ではありません。
+
+Validator fixtureをEditor実行にも対応させました。単一でcleanな未保存Sceneだけを対象に、空または既定Camera/LightのRoot名・子なし・許可Componentを確認し、GUID付きの試験所有anchorを保存します。名前付きSceneを保存せず、終了時は所有anchorだけを閉じて削除します。固定パスの事前削除は除去しました。既存検証の期待値は変更していません。
+
+- Probe: 11→14ケース。現在のRenderer Transformと異なるresident位置、最寄り親mapping、回転・非一様scaleの合成を手計算期待値で確認。既存anchor試験に非有限resident位置の条件を追加し、変換後overflowの拒否も固定しました。
+- APV: 31→33ケース。有限な原点同士の差だけがoverflowする拒否、およびVolumeの成功→不正→override解除→修復・新offset再適用とshared profile不変を確認しました。
+- 最終: **134/134成功、失敗0、skip 0**。Probe14、APV33、Validator23、同gateのBRG周辺64件です。基準で失敗した21件と追加ケースの完全修飾名を結果XMLで確認済みです。
+
+**Decision:** `OmniLightProbeSpace` はfloat点のdisplay→baked写像、APVは同一基底・単一mappingに限るworldOffset、`OmniLightingSpace` はLogical差分からfloatへの精度境界です。入力・null・基底・失敗・状態寿命が異なるため共通化しません。`OmniLightingSpace` の位置変換2 APIはAssets/Toolsの現行検索でも定義以外の呼出しを発見しておらず、利用者を新設して移行する根拠はありません。共有するRoot参照を、変換契約の一致とみなしません。
+
+**Fact:** 最新Tundra成功は保存ログ9,337行、C# error 0。今回コンパイルのunique warning 2件は既存の `OmniProductSceneLayoutTests` のobsolete警告と同一で、新規警告0です。外部編集batchはRefresh/compile各1回。4,094基準ファイルのうち4,091はhash一致し、差分は上記テスト3ファイルだけです。production、Shader、Scene/Bake、Package/設定、GUIDは変更していません。試験用Scene資産は残っていません。
+
+TerminalScene単独・dirty=falseへ復元し、selection、SceneView姿勢/pivot/size、Logical raw、Radial/BRG/culling設定を維持しました。Domain ReloadによるView Entity ID（29686813982529→20890720960330）だけが変化し、playing/compiling/updatingはfalseです。SH方向、APV GPU/streaming、ベイク互換、Player、性能は本フェーズNOT RUNです。
+
+実行証拠は `TestResults/SpatialRefactor/Phase03-20260927/`。保存版は `History/20260927-Phase03/Completion.md`、`verification-summary.json`、基準/最終XMLです。実行した依頼は同Historyの `ExecutionTask.md`。Phase03のテスト/文書差分は未コミットです。
 
 ### 投影数値契約の所有移動（Phase02）
 
@@ -33,7 +51,7 @@
 
 ## 2. 基準環境、既存差分、並行作業
 
-**Fact:** 正本checkoutは `D:/Unity/6.6/Omni`、branchは `0.1.0`。Phase02開始HEADは `bdedd18d4be17193b111a5be693691a7fc2a2f30` です。共有Editorと対象ファイルの並行利用を確認した上で、このフェーズの実行を逐次行います。別チャットのデカール/OctaveStep変更と今回の所有移動を混同しません。
+**Fact:** 正本checkoutは `D:/Unity/6.6/Omni`、branchは `0.1.0`。Phase02開始HEADは `bdedd18d4be17193b111a5be693691a7fc2a2f30`、Phase02完了コミット兼Phase03基準HEADは `51a2ec1f6ddc3117aa2cf555e2fda08debcc81bb` です。Phase02の38ファイルだけを明示指定でコミットしました。`.gitignore`の作業差分と`TestResults/testlog.txt`のstaged削除は他作業として保存しています。共有Editorの対象projectPath・clean Scene・外部batch不在と別チャットのidleを確認し、Editor要求は応答/XML保存まで逐次実行しました。別チャットのデカール/OctaveStep変更と今回の所有移動を混同しません。
 
 | 項目 | 実確認 |
 | --- | --- |
@@ -79,7 +97,7 @@ flowchart TD
 | `Omni.Converter` | Editor限定。Radial.Runtime、Core/URP、VFX Runtime/Editor。ShaderGraph/Material変換。 |
 | `Omni.Editor` / `Omni.Manager` | Editor限定。Authoring/BuildGuard/描画管理ツールとShader製造。Runtime/BRG/Converterへの依存を持つ。 |
 | `Omni.Manager.Tests` | Editor限定、UNITY_INCLUDE_TESTS、NUnit。Logical/Projection/Bake/APV等の既存fixture。 |
-| `Omni.BatchRendering.Runtime.Tests` / `OmniVerification.Tests` | BRG Probe/GPULayout、および実描画fixture。PlayMode/GPU fixtureは別asmdefにも存在。今回未実行。 |
+| `Omni.BatchRendering.Runtime.Tests` / `OmniVerification.Tests` | BRG Probe/GPULayout、および実描画fixture。Phase03では前者のProbe/BRG対象fixtureを実行。OmniVerificationとPlayMode/GPUの別fixtureは本フェーズ未実行。 |
 
 ## 4. 空間の区別と変換表の読み方
 
@@ -122,7 +140,7 @@ flowchart TD
 
 | 依存 | 根拠 | 評価 |
 | --- | --- | --- |
-| ProjectionContract→Global numeric helper/const→ProjectionContract | `RadialProjectionContract:38,58`; `Global:5919-5934,6223` | 状態を必要としない比率判定の所有がorchestratorへ逆転。次回最小移行の最有力 |
+| Global互換入口/実culling→ProjectionContract | `RadialProjectionContract:36-69`; `Global:5918-5926,6060,6210` | Phase02で逆依存を解消済み。純粋な比率判定/定数は契約型が所有し、管理クラスは委譲する。 |
 | Logical Transform→RadialCamera/Global | `Transform:710,724,1306` | proxy分類と通知がLogical componentへ結合。既存イベントはあるが、writer/disable/階層変更の所有を調べず単純置換しない。範囲が大きいため後続 |
 | Logical NearClipMath→RadialSettings | `NearClipMath:109,141-226` | 数値型の責務というよりprojection policyがLogicalフォルダに混在。名前/配置だけの大移動は行わない |
 | RadialSettings→RadialCamera | `Settings:54-55,390,421` | Defaults/authoring adapterがcurve値と同居。切り分け可能だがserialized設定/Camera M変更と重なるため優先度下 |
@@ -131,7 +149,7 @@ flowchart TD
 
 ### 4.2 Lighting / Probe / APV / Lightmap
 
-以下のパスは対象ルートからの相対パス。L=Assets/Omni/Runtime/Lighting、B=Assets/Omni/Runtime/BatchRendering、E=Assets/Omni/Editor/BatchRendering、T=Assets/Development/Tests/EditMode。
+以下のパスは対象ルートからの相対パス。L=Assets/Omni/Runtime/Lighting、B=Assets/Omni/Runtime/BatchRendering、E=Assets/Omni/Editor/BatchRendering、T=Assets/Development/Tests/EditMode。表中の既存test行番号はPhase01調査時点の位置で、Phase03追加後は移動しています。現行の実行被覆は第1節とPhase03結果XMLの完全修飾名を正本にします。
 
 | 定義元 / 実利用者 | 入出力・単位・原点・基底 | 所有と寿命 | 無効値・失敗契約 / CPU・GPU | 既存テストと未確認 |
 |---|---|---|---|---|
@@ -214,7 +232,8 @@ Phase02の実行証拠は `TestResults/SpatialRefactor/Phase02-20260927/` 配下
 | 移動前後GPU PASS | 前: `baseline/projection-gpu-lit-emission/` と `baseline/gpu/`。後: `candidate/projection-gpu/` と `candidate/gpu/`。各report.json、色/入力depth/入力normal/ID画像とbin。 | 320×180、DX12、所有Game Camera、native Renderer、generated Lit black metallic＋emission、near 1/far 500。Standard/Radialのnear赤2,916画素・far青2,970画素すべてでID/色/有限非背景raw depthの陽性を確認。同一mode反復のdepth一致、Standard/RadialのID coverage一致と既存色許容差を確認。移動前後4frameは色/depth/IDの全byte一致を要求して成功し、保存binのSHA-256も4組すべて一致。対象全体のShader/BRG/Player受入ではない。 |
 | 移動前後PASS | `& ./Tools/LogicalMathCheck/Run.ps1`。`baseline/logical-math.log` / `candidate/logical-math.log`。 | 両方 `bits=128 fractional=32 checks=2241`、対象core演算100回のmanaged allocation=0 bytes。算術・丸め・parse/roundtripのオフライン確認であり描画性能ではない。 |
 | 既存FAIL・変更対象外 | Phase01の `& ./Tools/Test-Logical128Migration.ps1`。`History/20260927-Phase01/logical128-migration-exit-verified.log` / `logical128-result.json`。 | `Checked=83307, Overflow=5, RoundedToZero=3`、終了code 1。責務移動前の資産で発生した表現可能性検査の失敗。保存/再ベイクは行わない。 |
-| NOT RUN | Lighting/Probe/APV、BVHの追加fixture、PlayMode、可視SceneView/Player、全Renderer/BRG経路、bake、APV streaming。 | 今回の限定Camera試験から横断成功を主張しない。必要になった機能の独立した受入で扱う。 |
+| Phase03 PASS | `Phase03-20260927/candidate/brg-resident/`。Probe14、APV33、Validator23、BRG周辺64。 | 134/134、失敗/skipなし。CPU位置契約、Authoring/BuildGuard、状態解除/復帰、既存BRG管理回帰。基準129件中21失敗は試験Scene準備であり、helper修正後は全件assertまで実行成功。 |
+| NOT RUN | SH方向、APV GPU/streaming、BVHの追加fixture、PlayMode、可視SceneView/Player、全Renderer/BRG経路、bake。 | CPU契約と限定Camera試験から横断成功を主張しない。必要になった機能の独立した受入で扱う。 |
 | NOT RUN | Editor/GameのCPU/GPU frame time、BRG/Burst/Jobs、SRP Batcher性能。 | 0-byte純粋処理の結果を描画loop全体のGC/性能へ一般化しない。 |
 
 **原因未確定・本件外のUnlit観測:** production所有移動前の一時fixtureで、generated UnlitはStandardの赤/青平面を描画しましたが、Radialではnear赤の一部カラー欠損とfar青の不描画を観測しました。入力depthには面があり、near対象ID内部2,916画素のうち実色/非背景depthの同時陽性は728画素でした。証跡は `baseline/gpu-unlit-attempt/`。生成UnlitのDepthNormalsがPackage原本を使う事実からpass間depth不整合を疑っていますが、原因確定や本件の回帰とは扱いません。Shader修正、許容差緩和、他チャットのデカール原因認定は行っていません。
@@ -229,7 +248,7 @@ Phase02の実行証拠は `TestResults/SpatialRefactor/Phase02-20260927/` 配下
 - Fact: Logical/Radial、照明/Probe/APV、Lightmap、BakeData/BVH、生成経路の役割は引き続き分離しています。`OmniAdaptiveProbeVolumeSpaceValidator` という独立型は未発見で、APV検証はContract、Authoring、BuildGuard等が分担します。存在しない型を補う変更は行っていません。
 - Invariant/Guardrail: Logical raw、空間/単位/順序、失敗契約、serialized/GUID、Shader生成元、Camera/frame別所有を維持します。Charterの制約は緩めません。
 - 未確認: 旧資産の実serializer挙動、回転するLegacy ProbeのSH方向の期待仕様、APV/Lightmapの横断受入、描画loop性能、Unlit観測の原因。これらを本件の受入から推定しません。
-- 受入完了: 一時GPU fixtureを除去し、最新コンパイル、対象差分/基準ファイルhash、共有Editor状態の復元を確認しました。完了範囲は投影数値契約の所有移動であり、照明/全Shader/全描画backendの受入へ広げません。
-- 次の候補: 照明空間の実利用者に対する契約回帰をtests onlyで固定します。null Root、位置/基底、失敗通知、状態寿命などの既存契約と不足だけを確認し、共通化する設計やproduction変更を決め打ちしません。次の実行は `NextTask.md` の1単位に限定します。
+- 受入完了: Phase02の投影数値契約所有移動をコミットし、Phase03で照明位置契約の不足5ケースと試験Scene準備を整備しました。各フェーズの最新コンパイル、対象差分/基準hash、共有Editor復元を確認済みです。照明GPU/全Shader/全描画backendの受入へ広げません。
+- 次の候補: productionを変更せず、所有者・実利用者・実行証拠・保留事項を最終対応付けする責務境界の検収です。新しい同義契約の需要がない限り、追加共通化を保留してこの整理を一区切りにします。次の実行は `NextTask.md` の1単位に限定します。
 
 後続全体は「調査 → 最小の実移行 → 必要な横展開 → 最終検収」とします。具体的な次の1単位は `NextTask.md` に限定し、照明機能全体や将来ライト機能の完成設計とは扱いません。

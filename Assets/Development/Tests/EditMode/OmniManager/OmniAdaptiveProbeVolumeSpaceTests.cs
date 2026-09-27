@@ -808,6 +808,83 @@ namespace Omni.Editor.Manager.Tests
                 buildReason);
         }
 
+        /// <summary>有限な行列の原点差だけがoverflowしても、APVへ非有限offsetを適用しません。</summary>
+        [Test]
+        public void Contract_FiniteOriginsWithOverflowingDifference_AreRejected()
+        {
+            Matrix4x4 display = Matrix4x4.Translate(new Vector3(float.MaxValue, 0f, 0f));
+            Matrix4x4 baked = Matrix4x4.Translate(new Vector3(-float.MaxValue, 0f, 0f));
+
+            bool valid = OmniAdaptiveProbeVolumeSpaceContract.TryEvaluate(
+                display, true, baked, 1, out Vector3 _, out string reason);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Does.Contain("worldOffset"));
+            Assert.That(reason, Does.Contain("non-finite"));
+        }
+
+        /// <summary>適用済みVolumeが不正になったらoverrideを外し、修復後は新offsetを再適用します。</summary>
+        [Test]
+        public void Component_InvalidVolumeClearsOverrideAndRecoversWithoutChangingSharedProfile()
+        {
+            RequireNoOtherActiveMapping();
+            var root = new GameObject("APV Volume recovery root");
+            VolumeProfile sharedProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            ProbeVolumesOptions sharedOptions = sharedProfile.Add<ProbeVolumesOptions>(false);
+            sharedOptions.worldOffset.overrideState = true;
+            sharedOptions.worldOffset.value = new Vector3(9f, 8f, 7f);
+            VolumeProfile runtimeProfile = null;
+            ProbeVolumesOptions runtimeOptions = null;
+            try
+            {
+                Volume volume = root.AddComponent<Volume>();
+                ConfigureDedicatedVolume(volume);
+                volume.sharedProfile = sharedProfile;
+                root.transform.position = new Vector3(3f, 4f, 5f);
+                OmniAdaptiveProbeVolumeSpace mapping =
+                    root.AddComponent<OmniAdaptiveProbeVolumeSpace>();
+
+                Assert.That(mapping.TryRefreshNow(out string initialReason), Is.True, initialReason);
+                runtimeProfile = volume.profile;
+                Assert.That(runtimeProfile, Is.Not.SameAs(sharedProfile));
+                Assert.That(runtimeProfile.TryGet(out runtimeOptions), Is.True);
+                Assert.That(runtimeOptions.worldOffset.overrideState, Is.True);
+                Assert.That(runtimeOptions.worldOffset.value, Is.EqualTo(new Vector3(3f, 4f, 5f)));
+
+                volume.weight = 0.5f;
+                Assert.That(mapping.TryRefreshNow(out string invalidReason), Is.False);
+                Assert.That(invalidReason, Does.Contain("full-weight"));
+                Assert.That(mapping.IsApplied, Is.False);
+                Assert.That(mapping.CurrentWorldOffset, Is.EqualTo(Vector3.zero));
+                Assert.That(runtimeOptions.worldOffset.overrideState, Is.False);
+                Assert.That(volume.profile, Is.SameAs(runtimeProfile));
+                Assert.That(sharedOptions.worldOffset.overrideState, Is.True);
+                Assert.That(sharedOptions.worldOffset.value, Is.EqualTo(new Vector3(9f, 8f, 7f)));
+
+                root.transform.position = new Vector3(-8f, 2f, 6f);
+                volume.weight = 1f;
+                Assert.That(mapping.TryRefreshNow(out string recoveredReason), Is.True, recoveredReason);
+                Assert.That(mapping.IsApplied, Is.True);
+                Assert.That(mapping.CurrentWorldOffset, Is.EqualTo(new Vector3(-8f, 2f, 6f)));
+                Assert.That(runtimeOptions.worldOffset.overrideState, Is.True);
+                Assert.That(runtimeOptions.worldOffset.value, Is.EqualTo(new Vector3(-8f, 2f, 6f)));
+                Assert.That(volume.profile, Is.SameAs(runtimeProfile));
+                Assert.That(volume.sharedProfile, Is.SameAs(sharedProfile));
+                Assert.That(sharedOptions.worldOffset.overrideState, Is.True);
+                Assert.That(sharedOptions.worldOffset.value, Is.EqualTo(new Vector3(9f, 8f, 7f)));
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                if (runtimeOptions != null)
+                    Object.DestroyImmediate(runtimeOptions);
+                if (runtimeProfile != null)
+                    Object.DestroyImmediate(runtimeProfile);
+                Object.DestroyImmediate(sharedOptions);
+                Object.DestroyImmediate(sharedProfile);
+            }
+        }
+
         private Scene CreateTestScene()
         {
             if (string.IsNullOrEmpty(m_PreviousActiveScene.path))

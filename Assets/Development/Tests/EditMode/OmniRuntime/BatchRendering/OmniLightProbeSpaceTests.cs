@@ -228,8 +228,9 @@ namespace Omni.BatchRendering.Tests
             }
         }
 
-        [Test]
-        public void BrgSamplePosition_ExplicitProbeAnchorOverridesMappedSpace()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BrgSamplePosition_ExplicitProbeAnchorOverridesMappedSpace(bool nonFiniteResidentPosition)
         {
             var displayRoot = new GameObject("Display root");
             var rendererOwner = new GameObject("Renderer");
@@ -243,6 +244,10 @@ namespace Omni.BatchRendering.Tests
                 anchor.transform.position = new Vector3(9f, 8f, 7f);
                 renderer.probeAnchor = anchor.transform;
                 Matrix4x4 objectToWorld = renderer.localToWorldMatrix;
+                if (nonFiniteResidentPosition)
+                {
+                    objectToWorld.m03 = float.NaN;
+                }
 
                 bool resolved = RadialLightProbeSampling.TryResolve(
                     renderer,
@@ -251,6 +256,7 @@ namespace Omni.BatchRendering.Tests
                     out string reason);
 
                 Assert.That(resolved, Is.True, reason);
+                Assert.That(reason, Is.Empty);
                 Assert.That(
                     Vector3.Distance(sample, anchor.transform.position),
                     Is.LessThan(1e-5f));
@@ -286,6 +292,91 @@ namespace Omni.BatchRendering.Tests
             finally
             {
                 Object.DestroyImmediate(rendererOwner);
+            }
+        }
+
+        /// <summary>最寄りの対応Rootとresident行列を使い、回転・非一様scaleを含む既知の点へ写します。</summary>
+        [Test]
+        public void BrgSamplePosition_ResidentPointUsesNearestRotatedScaledSpace()
+        {
+            var outerRoot = new GameObject("Outer display root");
+            var displayRoot = new GameObject("Nearest display root");
+            var intermediate = new GameObject("Intermediate parent");
+            var rendererOwner = new GameObject("Renderer");
+            var bakedRoot = new GameObject("Baked root");
+            try
+            {
+                outerRoot.transform.position = new Vector3(10f, 20f, 30f);
+                outerRoot.AddComponent<OmniLightProbeSpace>();
+                displayRoot.transform.SetParent(outerRoot.transform, false);
+                displayRoot.transform.localPosition = new Vector3(4f, 6f, 8f);
+                displayRoot.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                displayRoot.transform.localScale = new Vector3(2f, 4f, 8f);
+                bakedRoot.transform.SetPositionAndRotation(
+                    new Vector3(10f, -20f, 30f), Quaternion.Euler(0f, 90f, 0f));
+                bakedRoot.transform.localScale = new Vector3(4f, 2f, 1f);
+                OmniLightProbeSpace space = displayRoot.AddComponent<OmniLightProbeSpace>();
+                space.Configure(bakedRoot.transform);
+                intermediate.transform.SetParent(displayRoot.transform, false);
+                intermediate.transform.localPosition = new Vector3(5f, -3f, 2f);
+                rendererOwner.transform.SetParent(intermediate.transform, false);
+                rendererOwner.transform.localPosition = Vector3.one;
+                MeshRenderer renderer = rendererOwner.AddComponent<MeshRenderer>();
+
+                // Rootローカル(1,2,3)は、scale→Z90度→原点(14,26,38)でworld(6,28,62)。
+                // Rendererの現在Transformとは異なるresident位置を渡し、呼出し側の入力を正本にします。
+                Matrix4x4 objectToWorld = Matrix4x4.identity;
+                objectToWorld.SetColumn(3, new Vector4(6f, 28f, 62f, 1f));
+                Assert.That(Vector3.Distance(rendererOwner.transform.position,
+                    new Vector3(6f, 28f, 62f)), Is.GreaterThan(1f));
+
+                bool resolved = RadialLightProbeSampling.TryResolve(
+                    renderer, in objectToWorld, out Vector3 sample, out string reason);
+
+                Assert.That(resolved, Is.True, reason);
+                Assert.That(reason, Is.Empty);
+                // baked側は(1,2,3)→scale(4,4,3)→Y90度(3,4,-4)→原点(10,-20,30)。
+                Assert.That(Vector3.Distance(sample, new Vector3(13f, -16f, 26f)),
+                    Is.LessThan(1e-4f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(rendererOwner);
+                Object.DestroyImmediate(intermediate);
+                Object.DestroyImmediate(displayRoot);
+                Object.DestroyImmediate(outerRoot);
+                Object.DestroyImmediate(bakedRoot);
+            }
+        }
+
+        /// <summary>有限のresident位置が焼成空間への変換でoverflowした場合、失敗理由を返します。</summary>
+        [Test]
+        public void BrgSamplePosition_MappedPositionOverflowIsRejectedWithReason()
+        {
+            var displayRoot = new GameObject("Display root");
+            var rendererOwner = new GameObject("Renderer");
+            var bakedRoot = new GameObject("Baked root");
+            try
+            {
+                bakedRoot.transform.localScale = new Vector3(2f, 1f, 1f);
+                OmniLightProbeSpace space = displayRoot.AddComponent<OmniLightProbeSpace>();
+                space.Configure(bakedRoot.transform);
+                rendererOwner.transform.SetParent(displayRoot.transform, false);
+                MeshRenderer renderer = rendererOwner.AddComponent<MeshRenderer>();
+                Matrix4x4 objectToWorld = Matrix4x4.identity;
+                objectToWorld.m03 = float.MaxValue;
+
+                bool resolved = RadialLightProbeSampling.TryResolve(
+                    renderer, in objectToWorld, out Vector3 _, out string reason);
+
+                Assert.That(resolved, Is.False);
+                Assert.That(reason, Is.Not.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(rendererOwner);
+                Object.DestroyImmediate(displayRoot);
+                Object.DestroyImmediate(bakedRoot);
             }
         }
 
