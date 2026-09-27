@@ -139,76 +139,6 @@ namespace Omni
             }
         }
 
-        /// <summary>
-        /// 投影上書き前のカメラ状態です。Scene View描画後にnear/farと投影行列を
-        /// 同じ値へ戻し、GUIViewが一時状態を参照しないようにします。
-        /// </summary>
-        private readonly struct CameraProjectionState
-        {
-            internal readonly float NearClipPlane;
-            internal readonly float FarClipPlane;
-            internal readonly Matrix4x4 ProjectionMatrix;
-            internal readonly bool RestoreAutomaticProjection;
-            internal readonly bool UseAutomaticProjectionDuringOverride;
-
-            internal CameraProjectionState(Camera camera)
-            {
-                this.NearClipPlane=camera.nearClipPlane;
-                this.FarClipPlane=camera.farClipPlane;
-                this.ProjectionMatrix=camera.projectionMatrix;
-                // Scene Viewはdockやoverlayの変更でaspectが変わります。保存行列を代入して
-                // 戻すとcustom projectionとして固定され、軸ギズモを含む画面が伸びるため、
-                // 描画後はUnityの自動投影へ所有権を戻します。
-                bool hadAutomaticProjection=
-                    camera.cameraType==CameraType.SceneView||
-                    IsAutomaticProjection(camera,in this.ProjectionMatrix);
-                this.RestoreAutomaticProjection=hadAutomaticProjection;
-                // 巨大な物理位置で明示行列を代入すると、nativeのcustom projection経路が
-                // 合成行列を逆変換して精度を失います。同じnear/farでも自動投影では正常なので、
-                // Scene Viewを含め自動投影の所有権を保ち、clip値はReset後に同期します。
-                this.UseAutomaticProjectionDuringOverride=hadAutomaticProjection;
-            }
-        }
-
-        /// <summary>
-        /// 現在行列がCameraの自動生成値かを、所有権を元へ戻した上で判定します。
-        /// custom行列だった場合は同じビット列を直ちに再適用します。
-        /// </summary>
-        private static bool IsAutomaticProjection(
-            Camera camera,in Matrix4x4 currentProjection)
-        {
-            if(camera==null)
-            {
-                return false;
-            }
-
-            camera.ResetProjectionMatrix();
-            Matrix4x4 automaticProjection=camera.projectionMatrix;
-            bool isAutomatic=MatricesAreBitwiseEqual(
-                in currentProjection,in automaticProjection);
-            if(!isAutomatic)
-            {
-                camera.projectionMatrix=currentProjection;
-            }
-
-            return isAutomatic;
-        }
-
-        private static bool MatricesAreBitwiseEqual(
-            in Matrix4x4 left,in Matrix4x4 right)
-        {
-            for(int index=0;index<16;index++)
-            {
-                if(BitConverter.SingleToInt32Bits(left[index])!=
-                    BitConverter.SingleToInt32Bits(right[index]))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
         internal readonly struct SharedCameraPacket : IEquatable<SharedCameraPacket>
         {
             internal readonly Vector4 State;
@@ -1375,14 +1305,7 @@ namespace Omni
                 foreach (Camera cam in cullingSnapshot) RestoreCullingMatrix(cam);
             }
 
-            if (s_ProjectionOverridden.Count > 0)
-            {
-                var projectionSnapshot = new List<Camera>(s_ProjectionOverridden);
-                foreach (Camera cam in projectionSnapshot) RestoreClipPlaneOverride(cam);
-            }
-
-            // Cameraが破棄された後に辞書だけ残った場合も、ドメイン／Scene切替境界で回収します。
-            s_ProjectionStates.Clear();
+            RadialCameraProjectionOverrides.RestoreAll();
 
 
         }
@@ -1399,7 +1322,7 @@ namespace Omni
             RestoreCameraScopedVisibility();
             RadialCullingSystem.ClearAll();
             RestoreSafeSortMode(camera);
-            RestoreClipPlaneOverride(camera);
+            RadialCameraProjectionOverrides.Restore(camera);
             ResetStandardCullingMatrix(camera);
         }
 
@@ -3292,7 +3215,7 @@ namespace Omni
                         CreateDisabledSharedCameraPacket(camera));
                     RestoreCameraScopedVisibility();
                     RestoreSafeSortMode(camera);
-                    RestoreClipPlaneOverride(camera);
+                    RadialCameraProjectionOverrides.Restore(camera);
                     throw;
                 }
             }
@@ -3375,7 +3298,7 @@ namespace Omni
             // Scene Viewではドメインリロードや前フレームの描画失敗後もネイティブ側の
             // 非シリアライズのカリング行列が残ることがあります。標準経路と論理経路の
             // 開始時にだけ一時カリング上書きを復元します。投影行列は、既存の保存状態が
-            // あればRestoreClipPlaneOverrideで戻し、未保存のカスタム投影を勝手に破棄しません。
+            // あればRadialCameraProjectionOverrides.Restoreで戻し、未保存のカスタム投影を勝手に破棄しません。
             bool identity;
             bool nativeIdentity;
             WarpParameters parameters;
@@ -3386,7 +3309,7 @@ namespace Omni
             {
                 using (OmniPerformanceMarkers.RadialCameraProjectionSetup.Auto())
                 {
-                    RestoreClipPlaneOverride(camera);
+                    RadialCameraProjectionOverrides.Restore(camera);
                     ResetStandardCullingMatrix(camera);
 
             // ── 恒等（ワープ無効）か通常かを決める ──────────────────────
@@ -3475,7 +3398,7 @@ namespace Omni
                     else
                     {
                         NoteUnresolvedNearClip(camera, camera.orthographic);
-                        RestoreClipPlaneOverride(camera);
+                        RadialCameraProjectionOverrides.Restore(camera);
                     }
                 }
 
@@ -3532,7 +3455,7 @@ namespace Omni
                     }
                     else
                     {
-                        RestoreClipPlaneOverride(camera);
+                        RadialCameraProjectionOverrides.Restore(camera);
                     }
                     using (OmniPerformanceMarkers.RadialCameraProjectionClipReset.Auto())
                     {
@@ -3562,14 +3485,14 @@ namespace Omni
                         // Observerも保守Boundsへ候補を渡し、Unity標準行列のまま描画します。
                         ResetStandardCullingMatrix(camera);
                         NoteStandardCullingMatrix(camera);
-                        RestoreClipPlaneOverride(camera);
+                        RadialCameraProjectionOverrides.Restore(camera);
                     }
                 }
                 else
                 {
                     RestoreCullingMatrix(camera);
 
-                    RestoreClipPlaneOverride(camera);
+                    RadialCameraProjectionOverrides.Restore(camera);
                 }
 
 
@@ -3607,7 +3530,7 @@ namespace Omni
                         // ObserverのLogical eye差分を符号化できない状態でゼロeyeを使うと、
                         // 実際の視点と異なる投影になり画面全体が壊れます。packetを止め、
                         // Unityの標準頂点経路へ倒して可視性を優先します。
-                        RestoreClipPlaneOverride(camera);
+                        RadialCameraProjectionOverrides.Restore(camera);
                         ResetStandardCullingMatrix(camera);
                         RadialCullingSystem.ClearAll();
                     }
@@ -4596,7 +4519,7 @@ namespace Omni
                 // Editor補助描画の受信失敗でCamera復元を妨げてはいけません。
                 Debug.LogException(exception);
             }
-            RestoreClipPlaneOverride(camera);
+            RadialCameraProjectionOverrides.Restore(camera);
             RestoreCullingMatrix(camera);
 
             if (!Application.isPlaying)
@@ -5859,27 +5782,6 @@ namespace Omni
         // カリング行列を上書きしたカメラ。ドライバが外れたときに元へ戻すために覚えておきます。
         private static readonly HashSet<Camera> s_CullingOverridden = new();
 
-        // 実投影行列(projectionMatrix)を上書きしたカメラ。UpdateClipPlaneOverride/RestoreClipPlaneOverride
-        // 参照。cullingMatrixと同じく非シリアライズのランタイム専用プロパティなので、
-        // シーンをdirty化せずに毎フレーム安全に書き換えられる。
-        private static readonly HashSet<Camera> s_ProjectionOverridden = new();
-        private static readonly Dictionary<Camera,CameraProjectionState> s_ProjectionStates = new();
-
-        /// <summary>
-        /// View Scaleの入力にはCameraに設定されたNearを使い、一時投影のhardware nearを戻しません。
-        /// Camera別の既存復元状態を参照するため、A/B/A描画やoverride解除後も設定値を共有・保持しません。
-        /// </summary>
-        internal static float GetAuthoredCameraNearClip(Camera camera)
-        {
-            if (camera==null)
-            {
-                return 0f;
-            }
-            return s_ProjectionStates.TryGetValue(camera,out CameraProjectionState state)
-                ? state.NearClipPlane
-                : camera.nearClipPlane;
-        }
-
         // s_UnityBoundsのカバー範囲に対する上乗せ（キャッシュの陳腐化・丸め誤差を吸収する）。
         private const float FarClipMarginFactor = 1.05f;
 
@@ -6209,7 +6111,7 @@ namespace Omni
             if (driverActive &&
                 !RadialProjectionContract.TryCondition(newNear, ref newFar))
             {
-                RestoreClipPlaneOverride(camera);
+                RadialCameraProjectionOverrides.Restore(camera);
                 return;
             }
 
@@ -6228,7 +6130,7 @@ namespace Omni
                 // near も far も既定の投影行列で足りている。上書きしない。
                 using (OmniPerformanceMarkers.RadialCameraProjectionClipApply.Auto())
                 {
-                    RestoreClipPlaneOverride(camera);
+                    RadialCameraProjectionOverrides.Restore(camera);
                 }
                 return;
             }
@@ -6239,12 +6141,11 @@ namespace Omni
             {
                 if (synchronizeCameraClipPlanes)
                 {
-                    ApplySynchronizedProjection(camera,newNear,newFar,projection);
+                    RadialCameraProjectionOverrides.ApplySynchronized(camera,newNear,newFar,projection);
                 }
                 else
                 {
-                    camera.projectionMatrix=projection;
-                    s_ProjectionOverridden.Add(camera);
+                    RadialCameraProjectionOverrides.ApplyMatrixOnly(camera,projection);
                 }
             }
         }
@@ -6486,7 +6387,7 @@ namespace Omni
             if (!(near>0f)||float.IsNaN(near)||float.IsInfinity(near)||
                 !(newFar>near)||!(halfHeight>0f)||!(halfWidth>0f))
             {
-                RestoreClipPlaneOverride(camera);
+                RadialCameraProjectionOverrides.Restore(camera);
                 return;
             }
 
@@ -6498,7 +6399,7 @@ namespace Omni
                 projectionOverrideRequired);
             if(!projectionOverrideRequired)
             {
-                RestoreClipPlaneOverride(camera);
+                RadialCameraProjectionOverrides.Restore(camera);
                 return;
             }
 
@@ -6506,49 +6407,12 @@ namespace Omni
                 -halfWidth,halfWidth,-halfHeight,halfHeight,near,newFar);
             if (synchronizeCameraClipPlanes)
             {
-                ApplySynchronizedProjection(camera,near,newFar,projection);
+                RadialCameraProjectionOverrides.ApplySynchronized(camera,near,newFar,projection);
             }
             else
             {
-                camera.projectionMatrix=projection;
-                s_ProjectionOverridden.Add(camera);
+                RadialCameraProjectionOverrides.ApplyMatrixOnly(camera,projection);
             }
-        }
-
-        /// <summary>
-        /// near/farプロパティと投影行列を同じ一時状態へ揃えます。Unityのネイティブカリングが
-        /// プロパティから復元する錐台と、URPが使う投影行列の範囲を一致させるためのScene View経路です。
-        /// </summary>
-        private static void ApplySynchronizedProjection(
-            Camera camera,float near,float far,Matrix4x4 projection)
-        {
-            if (camera==null)
-            {
-                return;
-            }
-
-            if (!s_ProjectionStates.TryGetValue(
-                camera,out CameraProjectionState projectionState))
-            {
-                projectionState=new CameraProjectionState(camera);
-                s_ProjectionStates.Add(camera,projectionState);
-            }
-
-            // Reset時にEditorがclip値を再適用しても、一時near/farはその後に書き込みます。
-            // 行列の明示代入で同期を代替すると巨大Scene Viewのnative cullingが破綻します。
-            if(projectionState.UseAutomaticProjectionDuringOverride)
-            {
-                camera.ResetProjectionMatrix();
-                camera.nearClipPlane=near;
-                camera.farClipPlane=far;
-            }
-            else
-            {
-                camera.nearClipPlane=near;
-                camera.farClipPlane=far;
-                camera.projectionMatrix=projection;
-            }
-            s_ProjectionOverridden.Add(camera);
         }
 
         /// <summary>論理Far Clipを描画空間へ写した実クリップfar要求を返します。</summary>
@@ -6575,42 +6439,6 @@ namespace Omni
 
             neededFar=Mathf.Min(candidate,MaxFarClipPlane);
             return true;
-        }
-
-        /// <summary>一時投影を解除し、上書き前のnear/far/投影行列へ戻します。</summary>
-        private static void RestoreClipPlaneOverride(Camera camera)
-        {
-            if (!s_ProjectionOverridden.Remove(camera))
-            {
-                return;
-            }
-
-            if (camera != null)
-            {
-                if (s_ProjectionStates.TryGetValue(camera,out CameraProjectionState state))
-                {
-                    s_ProjectionStates.Remove(camera);
-                    camera.nearClipPlane=state.NearClipPlane;
-                    camera.farClipPlane=state.FarClipPlane;
-                    if (state.RestoreAutomaticProjection)
-                    {
-                        camera.ResetProjectionMatrix();
-                    }
-                    else
-                    {
-                        // Game/Preview Cameraのcustom projectionは外部systemの正本なので保持します。
-                        camera.projectionMatrix=state.ProjectionMatrix;
-                    }
-                }
-                else
-                {
-                    camera.ResetProjectionMatrix();
-                }
-            }
-            else
-            {
-                s_ProjectionStates.Remove(camera);
-            }
         }
 
         // Scene View は Edit Mode 中トリガーがあったときだけ再描画されるため、dirty 化の

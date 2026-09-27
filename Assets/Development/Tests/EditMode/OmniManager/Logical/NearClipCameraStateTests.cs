@@ -539,6 +539,107 @@ namespace Omni.Logical
             }
         }
 
+        /// <summary>
+        /// 上書き中のCameraが破棄されても残存Cameraを復元し、同じGameObjectの新CameraへNearを漏らしません。
+        /// </summary>
+        [Test]
+        public void RestoreAllCameraOverrides_DestroyedCameraDoesNotLeakIntoReplacement()
+        {
+            RadialCamera replacedDriver = CreateDriver(
+                logicalNear: Logical("0.125"), linearRadius: 0.05f);
+            RadialCamera survivingDriver = CreateDriver(
+                logicalNear: Logical("0.0625"), linearRadius: 0.05f);
+            Camera destroyedCamera = replacedDriver.GetComponent<Camera>();
+            Camera survivingCamera = survivingDriver.GetComponent<Camera>();
+            destroyedCamera.nearClipPlane = 0.25f;
+            destroyedCamera.farClipPlane = 800f;
+            survivingCamera.nearClipPlane = 0.75f;
+            survivingCamera.farClipPlane = 1200f;
+            float survivingNear = survivingCamera.nearClipPlane;
+            float survivingFar = survivingCamera.farClipPlane;
+            Matrix4x4 survivingProjection = survivingCamera.projectionMatrix;
+            RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
+                _ => 5000f;
+
+            RadialGlobalRenderSystem.ApplyForCamera(destroyedCamera);
+            RadialGlobalRenderSystem.ApplyForCamera(survivingCamera);
+            Assert.That(destroyedCamera.nearClipPlane, Is.Not.EqualTo(0.25f));
+            Assert.That(survivingCamera.nearClipPlane, Is.Not.EqualTo(survivingNear));
+            Assert.That(survivingCamera.farClipPlane, Is.GreaterThan(survivingFar));
+            Assert.That(survivingCamera.projectionMatrix, Is.Not.EqualTo(survivingProjection));
+
+            // 破棄後はCameraのプロパティや個別復元を呼ばず、追跡状態の一括復元に任せます。
+            // GameObjectを残すことで、Camera Componentの交換と同一視していないことも確認します。
+            Object.DestroyImmediate(destroyedCamera);
+            Assert.DoesNotThrow(() => RadialGlobalRenderSystem.RestoreAllCameraOverrides());
+            Assert.That(survivingCamera.nearClipPlane, Is.EqualTo(survivingNear));
+            Assert.That(survivingCamera.farClipPlane, Is.EqualTo(survivingFar));
+            Assert.That(survivingCamera.projectionMatrix, Is.EqualTo(survivingProjection));
+
+            Camera replacementCamera = replacedDriver.gameObject.AddComponent<Camera>();
+            replacementCamera.enabled = false;
+            replacementCamera.fieldOfView = 60f;
+            replacementCamera.aspect = 16f / 9f;
+            replacementCamera.nearClipPlane = 1f;
+            replacementCamera.farClipPlane = 700f;
+            Matrix4x4 replacementProjection = replacementCamera.projectionMatrix;
+
+            // 新Cameraの設定Near=1とLogical Near=1/8なのでlog2(M)=3です。
+            // 破棄したCameraの設定Near=1/4を再利用すると1になり、ここで検出できます。
+            Assert.That(replacedDriver.EffectiveLog2ViewScale, Is.EqualTo(3f).Within(1.0e-6f));
+            RadialGlobalRenderSystem.ApplyForCamera(replacementCamera);
+            AssertRecordedNear(replacedDriver, Logical("0.125"));
+            Assert.That(replacedDriver.EffectiveLog2ViewScale, Is.EqualTo(3f).Within(1.0e-6f),
+                "新Cameraの描画中も新しい設定Nearを入力として保持する必要があります");
+
+            InvokeEndCameraRendering(replacementCamera);
+
+            Assert.That(replacementCamera.nearClipPlane, Is.EqualTo(1f));
+            Assert.That(replacementCamera.farClipPlane, Is.EqualTo(700f));
+            Assert.That(replacementCamera.projectionMatrix, Is.EqualTo(replacementProjection));
+        }
+
+        /// <summary>
+        /// 確定投影の受信側が例外を投げても、描画終了時にCameraのNear/Farと投影を復元します。
+        /// </summary>
+        [Test]
+        public void EndCameraRendering_ThrowingProjectionSinkStillRestoresCamera()
+        {
+            RadialCamera driver = CreateDriver(
+                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+            Camera camera = driver.GetComponent<Camera>();
+            float standardNear = camera.nearClipPlane;
+            float standardFar = camera.farClipPlane;
+            Matrix4x4 standardProjection = camera.projectionMatrix;
+            RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
+                _ => 5000f;
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(camera.nearClipPlane, Is.Not.EqualTo(standardNear));
+            Assert.That(camera.farClipPlane, Is.GreaterThan(standardFar));
+            Assert.That(camera.projectionMatrix, Is.Not.EqualTo(standardProjection));
+
+            int calls = 0;
+            RadialGlobalRenderSystem.EffectiveProjectionSink =
+                (publishedCamera, projection, nearClip, farClip) =>
+                {
+                    calls++;
+                    throw new System.InvalidOperationException(
+                        "Expected projection ownership sink failure");
+                };
+            UnityEngine.TestTools.LogAssert.Expect(
+                LogType.Exception,
+                new System.Text.RegularExpressions.Regex(
+                    "InvalidOperationException: Expected projection ownership sink failure"));
+
+            Assert.DoesNotThrow(() => InvokeEndCameraRendering(camera));
+
+            Assert.That(calls, Is.EqualTo(1));
+            Assert.That(camera.nearClipPlane, Is.EqualTo(standardNear));
+            Assert.That(camera.farClipPlane, Is.EqualTo(standardFar));
+            Assert.That(camera.projectionMatrix, Is.EqualTo(standardProjection));
+        }
+
         private static void AssertRecordedNear(
             RadialCamera driver, in Omni.Logical.Scalar expected)
         {

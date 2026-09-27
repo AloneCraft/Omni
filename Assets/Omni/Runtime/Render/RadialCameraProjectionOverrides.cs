@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Omni
+{
+    /// <summary>
+    /// Cameraごとの一時投影を所有し、authoring側のNearと描画中のhardware nearを分離します。
+    /// 適用値の計算や描画callbackの順序はGlobal側に残し、保存・適用・復元だけを扱います。
+    /// </summary>
+    internal static class RadialCameraProjectionOverrides
+    {
+        private static readonly HashSet<Camera> s_ProjectionOverridden = new();
+        private static readonly Dictionary<Camera,CameraProjectionState> s_ProjectionStates = new();
+
+        /// <summary>
+        /// 投影上書き前のカメラ状態です。Scene View描画後にnear/farと投影行列を
+        /// 同じ値へ戻し、GUIViewが一時状態を参照しないようにします。
+        /// </summary>
+        private readonly struct CameraProjectionState
+        {
+            internal readonly float NearClipPlane;
+            internal readonly float FarClipPlane;
+            internal readonly Matrix4x4 ProjectionMatrix;
+            internal readonly bool RestoreAutomaticProjection;
+            internal readonly bool UseAutomaticProjectionDuringOverride;
+
+            internal CameraProjectionState(Camera camera)
+            {
+                this.NearClipPlane=camera.nearClipPlane;
+                this.FarClipPlane=camera.farClipPlane;
+                this.ProjectionMatrix=camera.projectionMatrix;
+                // Scene Viewはdockやoverlayの変更でaspectが変わります。保存行列を代入して
+                // 戻すとcustom projectionとして固定され、軸ギズモを含む画面が伸びるため、
+                // 描画後はUnityの自動投影へ所有権を戻します。
+                bool hadAutomaticProjection=
+                    camera.cameraType==CameraType.SceneView||
+                    IsAutomaticProjection(camera,in this.ProjectionMatrix);
+                this.RestoreAutomaticProjection=hadAutomaticProjection;
+                // 巨大な物理位置で明示行列を代入すると、nativeのcustom projection経路が
+                // 合成行列を逆変換して精度を失います。同じnear/farでも自動投影では正常なので、
+                // Scene Viewを含め自動投影の所有権を保ち、clip値はReset後に同期します。
+                this.UseAutomaticProjectionDuringOverride=hadAutomaticProjection;
+            }
+        }
+
+        /// <summary>
+        /// 現在行列がCameraの自動生成値かを、所有権を元へ戻した上で判定します。
+        /// custom行列だった場合は同じビット列を直ちに再適用します。
+        /// </summary>
+        private static bool IsAutomaticProjection(
+            Camera camera,in Matrix4x4 currentProjection)
+        {
+            if(camera==null)
+            {
+                return false;
+            }
+
+            camera.ResetProjectionMatrix();
+            Matrix4x4 automaticProjection=camera.projectionMatrix;
+            bool isAutomatic=MatricesAreBitwiseEqual(
+                in currentProjection,in automaticProjection);
+            if(!isAutomatic)
+            {
+                camera.projectionMatrix=currentProjection;
+            }
+
+            return isAutomatic;
+        }
+
+        private static bool MatricesAreBitwiseEqual(
+            in Matrix4x4 left,in Matrix4x4 right)
+        {
+            for(int index=0;index<16;index++)
+            {
+                if(BitConverter.SingleToInt32Bits(left[index])!=
+                    BitConverter.SingleToInt32Bits(right[index]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// View Scaleの入力にはCameraに設定されたNearを使い、一時投影のhardware nearを戻しません。
+        /// Camera別の既存復元状態を参照するため、A/B/A描画やoverride解除後も設定値を共有・保持しません。
+        /// </summary>
+        internal static float GetAuthoredNearClip(Camera camera)
+        {
+            if (camera==null)
+            {
+                return 0f;
+            }
+            return s_ProjectionStates.TryGetValue(camera,out CameraProjectionState state)
+                ? state.NearClipPlane
+                : camera.nearClipPlane;
+        }
+
+        /// <summary>
+        /// near/farプロパティと投影行列を同じ一時状態へ揃えます。Unityのネイティブカリングが
+        /// プロパティから復元する錐台と、URPが使う投影行列の範囲をGame/Scene Viewで一致させます。
+        /// </summary>
+        internal static void ApplySynchronized(
+            Camera camera,float near,float far,Matrix4x4 projection)
+        {
+            if (camera==null)
+            {
+                return;
+            }
+
+            if (!s_ProjectionStates.TryGetValue(
+                camera,out CameraProjectionState projectionState))
+            {
+                projectionState=new CameraProjectionState(camera);
+                s_ProjectionStates.Add(camera,projectionState);
+            }
+
+            // Reset時にEditorがclip値を再適用しても、一時near/farはその後に書き込みます。
+            // 行列の明示代入で同期を代替すると巨大Scene Viewのnative cullingが破綻します。
+            if(projectionState.UseAutomaticProjectionDuringOverride)
+            {
+                camera.ResetProjectionMatrix();
+                camera.nearClipPlane=near;
+                camera.farClipPlane=far;
+            }
+            else
+            {
+                camera.nearClipPlane=near;
+                camera.farClipPlane=far;
+                camera.projectionMatrix=projection;
+            }
+            s_ProjectionOverridden.Add(camera);
+        }
+
+        /// <summary>
+        /// clip値を同期しない既存経路の投影を追跡します。元のclip状態は新たに保存しません。
+        /// </summary>
+        internal static void ApplyMatrixOnly(Camera camera,Matrix4x4 projection)
+        {
+            camera.projectionMatrix=projection;
+            s_ProjectionOverridden.Add(camera);
+        }
+
+        /// <summary>一時投影を解除し、上書き前のnear/far/投影行列へ戻します。</summary>
+        internal static void Restore(Camera camera)
+        {
+            if (!s_ProjectionOverridden.Remove(camera))
+            {
+                return;
+            }
+
+            if (camera != null)
+            {
+                if (s_ProjectionStates.TryGetValue(camera,out CameraProjectionState state))
+                {
+                    s_ProjectionStates.Remove(camera);
+                    camera.nearClipPlane=state.NearClipPlane;
+                    camera.farClipPlane=state.FarClipPlane;
+                    if (state.RestoreAutomaticProjection)
+                    {
+                        camera.ResetProjectionMatrix();
+                    }
+                    else
+                    {
+                        // Game/Preview Cameraのcustom projectionは外部systemの正本なので保持します。
+                        camera.projectionMatrix=state.ProjectionMatrix;
+                    }
+                }
+                else
+                {
+                    camera.ResetProjectionMatrix();
+                }
+            }
+            else
+            {
+                s_ProjectionStates.Remove(camera);
+            }
+        }
+
+        /// <summary>全Cameraの投影を復元し、破棄済みCameraに残る保存状態も解放します。</summary>
+        internal static void RestoreAll()
+        {
+            if (s_ProjectionOverridden.Count > 0)
+            {
+                var projectionSnapshot = new List<Camera>(s_ProjectionOverridden);
+                foreach (Camera cam in projectionSnapshot) Restore(cam);
+            }
+
+            // Cameraが破棄された後に辞書だけ残った場合も、ドメイン／Scene切替境界で回収します。
+            s_ProjectionStates.Clear();
+        }
+    }
+}

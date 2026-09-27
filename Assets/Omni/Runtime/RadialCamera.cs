@@ -171,7 +171,7 @@ namespace Omni
             get
             {
                 Camera camera = SiblingCamera;
-                float inputNear = RadialGlobalRenderSystem.GetAuthoredCameraNearClip(camera);
+                float inputNear = RadialCameraProjectionOverrides.GetAuthoredNearClip(camera);
                 if (camera == null || !(inputNear > 0f) ||
                     !RadialSettings.TryGetLog2(
                         EffectiveNearClip, out float logicalNearLog2))

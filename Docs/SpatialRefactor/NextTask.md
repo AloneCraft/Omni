@@ -1,10 +1,12 @@
 # 空間責務整理: 完了・再開条件
 
-2026-09-27、Phase04の最終検収を完了しました。現在、自動継続する次フェーズはありません。
+2026-09-27、元のPhase04と、その後に依頼されたCamera投影状態の所有分離を検収完了しました。現在、自動継続する次フェーズはありません。
 
 - Phase02: 投影数値契約の所有移動。コミット `51a2ec1f`。
 - Phase03: 照明位置契約の回帰整備。コミット `68af02e2`。
 - Phase04: 現行sourceと保存証跡の最終照合。記録は `History/20260927-Phase04/Completion.md`。
+
+- 追加単位: Camera投影の保存・適用・復元の所有分離。契約は `CameraProjectionOwnership.md`、検収は `History/20260927-ProjectionOwnership/Completion.md`。前後31件＋限定GPU各1件、後Far9件が成功。Settings/Logical通知候補は保留。
 
 現在有効な構造・判断・保証範囲は `State.md`、共通制約は `Charter.md` と `../OmniUniversalInvariants.md` を参照してください。過去の依頼と予定はHistoryに保存しており、未実施の自動実行タスクではありません。
 
