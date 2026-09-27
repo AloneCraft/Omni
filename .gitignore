@@ -161,3 +161,4 @@ __pycache__/
 
 # Empty root Resources folder created locally; do not hide future assets in it.
 /Assets/Resources.meta
+/work/
