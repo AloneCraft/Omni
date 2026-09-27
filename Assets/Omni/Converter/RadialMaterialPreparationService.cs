@@ -13,9 +13,6 @@ namespace Omni.Converter
     {
         private const string RadialContractProperty =
             "_RadialGlobal_UseRadialTransform";
-        private const string RadialDecalContractMarker =
-            "RadialPreserveDecalAlpha (Custom Function)";
-
         private static Func<string, string> s_ShaderGenerator;
 
         /// <summary>
@@ -53,6 +50,12 @@ namespace Omni.Converter
                 return false;
             }
 
+            bool sourceIsRadialDecal = IsGeneratedRadialDecal(source.shader, out reason);
+            if (!string.IsNullOrEmpty(reason))
+            {
+                return false;
+            }
+
             if (OmniShaderCatalogResolver.TryResolveSource(
                     source.shader,out _,out _))
             {
@@ -70,7 +73,7 @@ namespace Omni.Converter
             }
 
             if (source.HasProperty(RadialContractProperty) ||
-                IsGeneratedRadialDecal(source))
+                sourceIsRadialDecal)
             {
                 generated = source;
                 return true;
@@ -118,13 +121,17 @@ namespace Omni.Converter
             bool destinationShaderChanged =
                 existingDestination != null && existingDestination.shader != radialShader;
             generated = RadialMaterialConverter.ConvertMaterial(source, radialShader);
+            bool generatedIsRadialDecal = IsGeneratedRadialDecal(
+                generated != null ? generated.shader : null, out reason);
             if (generated == null || generated.shader == null ||
                 generated.shader != radialShader ||
                 !generated.shader.isSupported ||
+                !string.IsNullOrEmpty(reason) ||
                 (!generated.HasProperty(RadialContractProperty) &&
-                 !IsGeneratedRadialDecal(generated)))
+                 !generatedIsRadialDecal))
             {
-                reason = $"Generated Radial Material is invalid: {destination}";
+                if (string.IsNullOrEmpty(reason))
+                    reason = $"Generated Radial Material is invalid: {destination}";
                 generated = null;
                 return false;
             }
@@ -160,6 +167,12 @@ namespace Omni.Converter
 
             if(OmniShaderCatalogResolver.TryResolve(source,out radialShader,out _))
             {
+                IsGeneratedRadialDecal(radialShader, out reason);
+                if (!string.IsNullOrEmpty(reason))
+                {
+                    radialShader = null;
+                    return false;
+                }
                 return true;
             }
 
@@ -196,9 +209,13 @@ namespace Omni.Converter
                     return false;
                 }
 
-                AssetDatabase.ImportAsset(
-                    generatedShaderPath,
-                    ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
+                // ShaderGraph の通常生成器は、変更があった場合だけ同期 Import まで完了する。
+                // ここで同じ Graph を ForceUpdate すると、内容不変でも BRG 描画中の
+                // GPU 側 Shader 状態を破棄し得る。手書き Shader の既存契約は維持する。
+                if (!generatedShaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+                    AssetDatabase.ImportAsset(
+                        generatedShaderPath,
+                        ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
                 radialShader=LoadShader(generatedShaderPath);
                 changed=true;
             }
@@ -209,23 +226,31 @@ namespace Omni.Converter
                 return false;
             }
 
+            IsGeneratedRadialDecal(radialShader, out reason);
+            if (!string.IsNullOrEmpty(reason))
+            {
+                radialShader = null;
+                return false;
+            }
+
             return true;
         }
 
         /// <summary>
         /// Decal Projectorは通常Meshのper-object頂点warpを使わず、scene depthを
         /// camera packetで逆変換する。そのため通常のMaterial property契約ではなく、
-        /// 生成先ShaderGraphに専用Custom Functionが注入済みであることを契約とする。
+        /// 生成先ShaderGraphの有効なAlphaへ専用Custom Functionが接続済みであることを契約とする。
         /// 元ShaderGraphを誤って合格させないようGenerated配下だけを対象にする。
         /// </summary>
-        private static bool IsGeneratedRadialDecal(Material material)
+        private static bool IsGeneratedRadialDecal(Shader shader, out string reason)
         {
-            if (material == null || material.shader == null)
+            reason = string.Empty;
+            if (shader == null)
             {
                 return false;
             }
 
-            string shaderPath = AssetDatabase.GetAssetPath(material.shader);
+            string shaderPath = AssetDatabase.GetAssetPath(shader);
             if (!RadialSourceResolver.IsGeneratedPath(shaderPath) ||
                 !shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
             {
@@ -235,16 +260,23 @@ namespace Omni.Converter
             try
             {
                 string fullPath = Path.GetFullPath(shaderPath);
-                return File.Exists(fullPath) &&
-                    File.ReadAllText(fullPath).IndexOf(
-                        RadialDecalContractMarker,
-                        StringComparison.Ordinal) >= 0;
+                if (!File.Exists(fullPath)) return false;
+                string text = File.ReadAllText(fullPath);
+                if (text.IndexOf("UniversalDecalSubTarget", StringComparison.Ordinal) < 0 &&
+                    text.IndexOf("RadialPreserveDecalAlpha", StringComparison.Ordinal) < 0)
+                    return false;
+                if (OmniShaderGraphInjector.TryValidateDecalProjectorGraph(text, out reason) &&
+                    RadialMaterialConverter.TryValidateImportedShaderGraph(shaderPath, true, out reason))
+                    return true;
+                reason = $"Generated Radial Decal is invalid: {shaderPath}. {reason}";
+                return false;
             }
             catch (Exception exception) when (
                 exception is ArgumentException ||
                 exception is IOException ||
                 exception is UnauthorizedAccessException)
             {
+                reason = $"Cannot validate generated ShaderGraph: {shaderPath}. {exception.Message}";
                 return false;
             }
         }

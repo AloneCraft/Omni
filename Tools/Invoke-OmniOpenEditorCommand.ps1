@@ -13,6 +13,45 @@ param(
             'run-log-depth-tests',
             'sync-csharp-project',
             'run-editmode-tests',
+            'build-decal-verification',
+            'build-legacy-floor-uv-demo',
+            'build-floor-uv-demo-scene',
+            'run-legacy-floor-uv-demo-tests',
+            'run-decal-verification-tests',
+            'run-decal-input-only-tests',
+            'run-decal-surface-input-sequence',
+            'run-decal-checker-input-sequence',
+            'run-decal-preinput-without-demo',
+            'run-decal-preinput-with-persistent-demo',
+            'run-decal-preinput-with-legacy-demo',
+            'run-decal-flooruv-input-sequence',
+            'run-decal-demo-tests',
+            'run-functions-shader-comparison-tests',
+            'open-functions-shader-comparison',
+            'open-decal-octave-demo',
+            'run-decal-brg-rebuild-test',
+            'run-decal-brg-input-diagnostic',
+            'run-decal-brg-material-repeat-diagnostic',
+            'run-decal-brg-first-draw-after-import-diagnostic',
+           'run-decal-brg-checker-single',
+           'run-decal-brg-checker-single-forwardplus',
+           'run-decal-brg-checker-two-brg',
+            'run-decal-brg-checker-after-legacy',
+            'run-decal-brg-checker-prefix',
+           'run-decal-brg-checker-build-first',
+           'run-decal-brg-checker-import-update',
+           'run-decal-brg-checker-converter-only',
+           'run-decal-brg-checker-material-only',
+           'run-decal-brg-checker-import-only',
+            'run-decal-brg-checker-four-legacy',
+            'run-decal-brg-frame-diagnostic',
+            'run-decal-brg-graphics-trace',
+            'run-decal-brg-depth-priming-diagnostic',
+            'run-decal-brg-culling-factor-diagnostic',
+            'run-decal-brg-priming-factor-diagnostic',
+            'run-decal-brg-azimuth-sweep-diagnostic',
+            'run-decal-brg-opaque-color-diagnostic',
+            'run-decal-brg-frame-debugger-pilot',
             'run-rendering-regression-contract-tests',
             'run-rendering-regression-smoke',
             'run-rendering-regression-regression',
@@ -124,11 +163,19 @@ param(
             'capture-terminal-shadow-light-view-comparison',
             'capture-terminal-shadow-native-proxy',
             'capture-terminal-shadow-octave-comparison',
+            'capture-terminal-decal-octave-isolation',
+            'capture-terminal-decal-inputs',
+            'capture-terminal-lit-floor-calibration',
+            'capture-terminal-decal-decomposition',
+            'capture-terminal-natural-gameview',
+            'capture-terminal-natural-floor-proof',
+            'capture-terminal-natural-shadow-control',
             'capture-terminal-lighting-inputs-current-backend',
             'capture-unsupported-shader-verification',
             'export-omni-package',
             'generate-stale-radial-shaders',
             'generate-radial-lit-sidecar',
+            'generate-radial-user-lit-sidecar',
             'capture-radial-shader-goldens',
             'migrate-active-scene-tmp-urp',
             'apply-tmp-diagnostic-unlit',
@@ -369,6 +416,24 @@ param(
         }
         if ($_ -eq 'restore-acceptance-state') {
             throw "restore-acceptance-state requires an absolute JSON snapshot path."
+        }
+        $restoreNaturalLightPrefix = 'restore-terminal-natural-light-dirty:'
+        if ($commandText.StartsWith($restoreNaturalLightPrefix, [System.StringComparison]::Ordinal)) {
+            $reportPath = $commandText.Substring($restoreNaturalLightPrefix.Length).Trim()
+            if ($reportPath -notmatch '^[A-Za-z]:[\\/]') {
+                throw 'Light-dirty recovery requires an absolute report path.'
+            }
+            $resolvedReport = [System.IO.Path]::GetFullPath($reportPath)
+            $proofRoot = [System.IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $PSScriptRoot) 'TestResults\TerminalNaturalGameView')) + [System.IO.Path]::DirectorySeparatorChar
+            if (-not $resolvedReport.StartsWith($proofRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+                -not [string]::Equals([System.IO.Path]::GetFileName($resolvedReport), 'capture-report.json', [System.StringComparison]::OrdinalIgnoreCase) -or
+                -not (Test-Path -LiteralPath $resolvedReport -PathType Leaf)) {
+                throw 'Light-dirty recovery requires a saved Terminal natural capture report.'
+            }
+            return $true
+        }
+        if ($commandText -eq 'restore-terminal-natural-light-dirty') {
+            throw 'Light-dirty recovery requires an absolute report path.'
         }
         $captureProfilerPrefix = 'capture-sceneview-profiler:'
         if ($commandText.StartsWith($captureProfilerPrefix, [System.StringComparison]::Ordinal)) {

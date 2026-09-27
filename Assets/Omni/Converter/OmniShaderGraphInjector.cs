@@ -115,15 +115,33 @@ namespace Omni.Converter
                     $"ShaderGraph file was not found: {shaderGraphPath}", fullPath);
             }
 
-            string text = File.ReadAllText(fullPath);
+            byte[] sourceBytes = File.ReadAllBytes(fullPath);
+            byte[] injectedBytes = CreateInjectedGraphBytes(sourceBytes, shaderGraphPath);
+            if (!ReferenceEquals(sourceBytes, injectedBytes))
+                File.WriteAllBytes(fullPath, injectedBytes);
+        }
+
+        /// <summary>
+        /// 生成先のasset pathをIDの正本として、書込み前に注入結果を計算します。
+        /// 注入対象外または現行schemaなら入力バイト列をそのまま返します。
+        /// </summary>
+        internal static byte[] CreateInjectedGraphBytes(byte[] sourceBytes, string destinationGraphPath)
+        {
+            if (sourceBytes == null) throw new ArgumentNullException(nameof(sourceBytes));
+            if (string.IsNullOrEmpty(destinationGraphPath))
+                throw new ArgumentException("ShaderGraph path is empty.", nameof(destinationGraphPath));
+
+            string text;
+            using (var reader = new StreamReader(new MemoryStream(sourceBytes, false), Encoding.UTF8, true))
+                text = reader.ReadToEnd();
             // Fullscreen Graph は画面全体の三角形を描くため、Logical object の頂点を
             // 対数圧縮してはいけません。専用のFullscreen回帰テスト経路へ委ねます。
             if (text.IndexOf(
                     "UnityEditor.Rendering.Universal.ShaderGraph.UniversalFullscreenSubTarget",
                     StringComparison.Ordinal) >= 0)
             {
-                Debug.Log($"[ShaderGraphInjector] Fullscreen Graphは頂点注入対象外: {shaderGraphPath}");
-                return;
+                Debug.Log($"[ShaderGraphInjector] Fullscreen Graphは頂点注入対象外: {destinationGraphPath}");
+                return sourceBytes;
             }
 
             // Decal Graph はDecal Projectorの投影ボリューム用passです。Meshの
@@ -133,18 +151,17 @@ namespace Omni.Converter
                     "UnityEditor.Rendering.Universal.ShaderGraph.UniversalDecalSubTarget",
                     StringComparison.Ordinal) >= 0)
             {
-                InjectRadialDecalProjector(shaderGraphPath, fullPath, text);
-                return;
+                return InjectRadialDecalProjector(destinationGraphPath, text, sourceBytes);
             }
 
             List<JsonObject> objects = ParseObjects(text);
             if (objects.Count == 0)
                 throw new InvalidDataException(
-                    $"ShaderGraph contains no serializable objects: {shaderGraphPath}");
+                    $"ShaderGraph contains no serializable objects: {destinationGraphPath}");
             if (IsCurrentSchema(objects))
             {
-                Debug.Log($"[ShaderGraphInjector] 現行schema: {shaderGraphPath}");
-                return;
+                Debug.Log($"[ShaderGraphInjector] 現行schema: {destinationGraphPath}");
+                return sourceBytes;
             }
 
             string posBlockId = FindPositionBlockId(objects);
@@ -167,7 +184,7 @@ namespace Omni.Converter
                 if (HasPositionInputEdges(rootJson, posBlockId))
                 {
                     throw new InvalidDataException(
-                        $"ShaderGraph Position input is owned by another node: {shaderGraphPath}");
+                        $"ShaderGraph Position input is owned by another node: {destinationGraphPath}");
                 }
             }
             else
@@ -192,7 +209,7 @@ namespace Omni.Converter
                 }
             }
 
-            var stableIds = new StableIds(shaderGraphPath);
+            var stableIds = new StableIds(destinationGraphPath);
             var d = new Ids(stableIds);
             var newObjs = new List<string>();
             int posBlockSlot = hasPositionBlock
@@ -261,7 +278,7 @@ namespace Omni.Converter
             if (emissionSourceCount > 1)
             {
                 throw new InvalidDataException(
-                    $"ShaderGraph Emission has multiple input edges: {shaderGraphPath}");
+                    $"ShaderGraph Emission has multiple input edges: {destinationGraphPath}");
             }
 
             bool hasEmissionSource = emissionSourceCount == 1 &&
@@ -377,8 +394,9 @@ namespace Omni.Converter
             }
             rootJson = InjectEdges(rootJson, edges.ToString());
 
-            WriteGraph(fullPath, rootJson, objects, newObjs);
-            Debug.Log($"[ShaderGraphInjector] 注入完了: {shaderGraphPath}");
+            byte[] result = BuildGraphBytes(rootJson, objects, newObjs);
+            Debug.Log($"[ShaderGraphInjector] 注入完了: {destinationGraphPath}");
+            return result;
         }
 
         /// <summary>
@@ -387,52 +405,24 @@ namespace Omni.Converter
         /// Projector cubeへ通常Mesh用の頂点warpは入れず、scene depth復元だけを
         /// 差し替えるためのDecal専用経路です。
         /// </summary>
-        private static void InjectRadialDecalProjector(
+        private static byte[] InjectRadialDecalProjector(
             string shaderGraphPath,
-            string fullPath,
-            string text)
+            string text,
+            byte[] sourceBytes)
         {
             List<JsonObject> objects = ParseObjects(text);
-            if (objects.Count == 0)
-            {
-                throw new InvalidDataException(
-                    $"ShaderGraph contains no serializable objects: {shaderGraphPath}");
-            }
-
-            int ownedFunctionCount = 0;
-            for (int i = 1; i < objects.Count; i++)
-            {
-                if (IsFunction(objects[i].json, PRESERVE_DECAL_ALPHA_FUNCTION_NAME))
-                    ownedFunctionCount++;
-            }
-
-            if (ownedFunctionCount == 1)
+            DecalAlphaContract contract = ValidateDecalAlphaContract(
+                objects, shaderGraphPath, requireInjection: false);
+            if (!string.IsNullOrEmpty(contract.FunctionId))
             {
                 Debug.Log($"[ShaderGraphInjector] Decal Graph現行schema: {shaderGraphPath}");
-                return;
+                return sourceBytes;
             }
 
-            if (ownedFunctionCount > 1)
-            {
-                throw new InvalidDataException(
-                    $"ShaderGraph contains duplicate Radial decal functions: {shaderGraphPath}");
-            }
-
-            string alphaBlockId = FindBlockNodeId(objects, "SurfaceDescription.Alpha");
-            if (string.IsNullOrEmpty(alphaBlockId))
-            {
-                throw new InvalidDataException(
-                    $"Decal ShaderGraph has no SurfaceDescription.Alpha block: {shaderGraphPath}");
-            }
-
-            int alphaBlockSlot = FindFirstSlotNumber(objects, alphaBlockId);
+            string alphaBlockId = contract.BlockId;
+            int alphaBlockSlot = contract.SlotNumber;
             int alphaSourceCount = CountInputEdges(
                 objects[0].json, alphaBlockId, alphaBlockSlot);
-            if (alphaSourceCount > 1)
-            {
-                throw new InvalidDataException(
-                    $"Decal ShaderGraph Alpha has multiple input edges: {shaderGraphPath}");
-            }
 
             string alphaSourceNode = null;
             int alphaSourceSlot = 0;
@@ -442,8 +432,7 @@ namespace Omni.Converter
                 alphaBlockSlot,
                 out alphaSourceNode,
                 out alphaSourceSlot);
-            float alphaDefault = FindBlockFloatDefault(
-                objects, alphaBlockId, fallback: 1.0f);
+            float alphaDefault = contract.Value;
 
             string rootJson = alphaSourceCount == 1
                 ? RemoveInputEdges(objects[0].json, alphaBlockId, alphaBlockSlot)
@@ -478,8 +467,206 @@ namespace Omni.Converter
             AddEdge(edges, functionNode, 1, alphaBlockId, alphaBlockSlot);
             rootJson = InjectEdges(rootJson, edges.ToString());
 
-            WriteGraph(fullPath, rootJson, objects, newObjects);
+            byte[] result = BuildGraphBytes(rootJson, objects, newObjects);
             Debug.Log($"[ShaderGraphInjector] Decal Projector復元注入完了: {shaderGraphPath}");
+            return result;
+        }
+
+        private sealed class DecalAlphaContract
+        {
+            internal string BlockId;
+            internal int SlotNumber;
+            internal float Value;
+            internal string FunctionId;
+        }
+
+        /// <summary>
+        /// Material受入と再注入で同じDecal契約を検証します。孤立CFNの名前だけで成功させません。
+        /// </summary>
+        internal static bool TryValidateDecalProjectorGraph(string text, out string reason)
+        {
+            try
+            {
+                ValidateDecalAlphaContract(ParseObjects(text ?? string.Empty),
+                    "generated Decal Graph", requireInjection: true);
+                reason = string.Empty;
+                return true;
+            }
+            catch (InvalidDataException exception)
+            {
+                reason = exception.Message;
+                return false;
+            }
+        }
+
+        private static DecalAlphaContract ValidateDecalAlphaContract(
+            List<JsonObject> objects, string path, bool requireInjection)
+        {
+            void Require(bool condition, string reason)
+            {
+                if (!condition) throw new InvalidDataException($"Decal ShaderGraph {reason}: {path}");
+            }
+
+            Require(objects.Count > 0 && HasFieldValue(objects[0].json,
+                "m_Type", "UnityEditor.ShaderGraph.GraphData"), "has no supported GraphData root");
+            var byId = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (JsonObject item in objects)
+            {
+                string id = ReadStringField(item.json, "m_ObjectId");
+                Require(!string.IsNullOrEmpty(id) && !byId.ContainsKey(id),
+                    "has missing or duplicate object IDs");
+                byId.Add(id, item.json);
+            }
+            string root = objects[0].json;
+            Require(Regex.IsMatch(root, "\"m_Edges\"\\s*:\\s*\\["),
+                "has no supported edge array");
+            string Resolve(string id, string reason)
+            {
+                Require(!string.IsNullOrEmpty(id) && byId.ContainsKey(id), reason);
+                return byId[id];
+            }
+
+            List<string> targets = GetArrayObjects(root, "m_ActiveTargets");
+            Require(targets.Count == 1, "requires exactly one active URP Decal target");
+            string target = Resolve(ReadStringField(targets[0], "m_Id"), "has an invalid active target");
+            Require(HasFieldValue(target, "m_Type", "UnityEditor.Rendering.Universal.ShaderGraph.UniversalTarget"),
+                "active target is not URP");
+            string subTarget = Resolve(ReadNestedId(target, "m_ActiveSubTarget"), "has an invalid active subtarget");
+            Require(HasFieldValue(subTarget, "m_Type",
+                "UnityEditor.Rendering.Universal.ShaderGraph.UniversalDecalSubTarget"),
+                "active subtarget is not URP Decal");
+            string decalData = ReadObjectField(subTarget, "m_DecalData");
+            // URPはBaseColor/Emissionを使わないGraphのAlphaを生成しません。その枝へのCFN注入は無効です。
+            Require(Regex.IsMatch(decalData, "\"(?:affectsAlbedo|affectsEmission)\"\\s*:\\s*true\\b"),
+                "Alpha is not active; Affect BaseColor or Affect Emission is required");
+
+            var alphaBlocks = new List<string>();
+            var functions = new List<string>();
+            foreach (JsonObject item in objects)
+            {
+                if (HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.BlockNode") &&
+                    HasFieldValue(item.json, "m_SerializedDescriptor", "SurfaceDescription.Alpha"))
+                    alphaBlocks.Add(item.json);
+                if (HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.CustomFunctionNode") &&
+                    HasFieldValue(item.json, "m_FunctionName", PRESERVE_DECAL_ALPHA_FUNCTION_NAME))
+                    functions.Add(item.json);
+            }
+            Require(alphaBlocks.Count == 1, "requires exactly one SurfaceDescription.Alpha block");
+            Require(functions.Count <= 1, "contains duplicate Radial decal functions");
+            string alpha = alphaBlocks[0];
+            string alphaId = ReadStringField(alpha, "m_ObjectId");
+            Require(CountIdReferences(root, "m_Nodes", alphaId) == 1, "Alpha is not uniquely registered");
+            Require(CountIdReferences(ReadObjectField(root, "m_FragmentContext"), "m_Blocks", alphaId) == 1,
+                "Alpha is not in the fragment context");
+            List<string> alphaSlots = GetArrayObjects(alpha, "m_Slots");
+            Require(alphaSlots.Count == 1, "Alpha slot shape is unsupported");
+            string alphaSlot = Resolve(ReadStringField(alphaSlots[0], "m_Id"), "Alpha slot is missing");
+            Require(IsDecalScalarSlot(alphaSlot, slotType: 0), "Alpha slot is not a fragment scalar input");
+            int alphaSlotNumber = ReadSlotNumber(alphaSlot);
+            Require(alphaSlotNumber >= 0, "Alpha slot number is invalid");
+            Require(TryReadFiniteSlotValue(alphaSlot, out float alphaValue), "Alpha slot value is not finite or is missing");
+
+            string functionId = functions.Count == 1 ? ReadStringField(functions[0], "m_ObjectId") : null;
+            if (functions.Count == 1)
+            {
+                string function = functions[0];
+                Require(CountIdReferences(root, "m_Nodes", functionId) == 1,
+                    "Radial decal function is not uniquely registered");
+                Require(IsFunction(function, PRESERVE_DECAL_ALPHA_FUNCTION_NAME) &&
+                    HasNumericFieldValue(function, "m_SourceType", 0), "Radial decal function source is unsupported");
+                List<string> slots = GetArrayObjects(function, "m_Slots");
+                Require(slots.Count == 2, "Radial decal function slot shape is unsupported");
+                string input = Resolve(ReadStringField(slots[0], "m_Id"), "Radial decal input slot is missing");
+                string output = Resolve(ReadStringField(slots[1], "m_Id"), "Radial decal output slot is missing");
+                Require(IsDecalScalarSlot(input, 0) && ReadSlotNumber(input) == 0 &&
+                    HasFieldValue(input, "m_ShaderOutputName", "OriginalAlpha") &&
+                    TryReadFiniteSlotValue(input, out _), "Radial decal input slot is unsupported");
+                Require(IsDecalScalarSlot(output, 1) && ReadSlotNumber(output) == 1 &&
+                    HasFieldValue(output, "m_ShaderOutputName", "Out"), "Radial decal output slot is unsupported");
+                Require(CountInputEdges(root, alphaId, alphaSlotNumber) == 1 &&
+                    TryGetInputSource(root, alphaId, alphaSlotNumber, out string alphaSource, out int sourceSlot) &&
+                    alphaSource == functionId && sourceSlot == 1,
+                    "Radial decal function does not connect to Alpha");
+                foreach (string edge in GetArrayObjects(root, "m_Edges"))
+                {
+                    if (GetEdgeNodeId(edge, "m_OutputSlot") == functionId)
+                        Require(GetEdgeSlotId(edge, "m_OutputSlot") == 1 &&
+                            GetEdgeNodeId(edge, "m_InputSlot") == alphaId &&
+                            GetEdgeSlotId(edge, "m_InputSlot") == alphaSlotNumber,
+                            "Radial decal function has unsupported output connections");
+                }
+                ValidateSource(functionId, 0, "Radial decal input");
+            }
+            else
+            {
+                Require(!requireInjection, "has no connected Radial decal function");
+            }
+            ValidateSource(alphaId, alphaSlotNumber, "Alpha");
+            return new DecalAlphaContract { BlockId = alphaId, SlotNumber = alphaSlotNumber,
+                Value = alphaValue, FunctionId = functionId };
+
+            void ValidateSource(string nodeId, int slotNumber, string label)
+            {
+                int count = 0;
+                foreach (string edge in GetArrayObjects(root, "m_Edges"))
+                {
+                    if (GetEdgeNodeId(edge, "m_InputSlot") != nodeId) continue;
+                    Require(++count == 1 && GetEdgeSlotId(edge, "m_InputSlot") == slotNumber,
+                        label + " has multiple or unsupported input edges");
+                    string sourceId = GetEdgeNodeId(edge, "m_OutputSlot");
+                    string source = Resolve(sourceId, label + " source node is missing");
+                    Require(sourceId != nodeId && sourceId != alphaId &&
+                        CountIdReferences(root, "m_Nodes", sourceId) == 1,
+                        label + " source node is invalid or not registered");
+                    bool found = false;
+                    foreach (string reference in GetArrayObjects(source, "m_Slots"))
+                    {
+                        string slot = Resolve(ReadStringField(reference, "m_Id"), label + " source slot is missing");
+                        if (ReadSlotNumber(slot) != GetEdgeSlotId(edge, "m_OutputSlot")) continue;
+                        Require(!found && HasNumericFieldValue(slot, "m_SlotType", 1),
+                            label + " source slot is not a unique output");
+                        found = true;
+                    }
+                    Require(found, label + " source output is missing");
+                }
+            }
+        }
+
+        private static bool IsDecalScalarSlot(string json, int slotType) =>
+            HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.Vector1MaterialSlot") &&
+            HasNumericFieldValue(json, "m_SlotType", slotType) &&
+            (HasNumericFieldValue(json, "m_StageCapability", 2) || HasNumericFieldValue(json, "m_StageCapability", 3));
+
+        private static int ReadSlotNumber(string json)
+        {
+            Match match = Regex.Match(json, "\"m_Id\"\\s*:\\s*(-?\\d+)(?:\\s*[,}])");
+            return match.Success && int.TryParse(match.Groups[1].Value, out int value) ? value : -1;
+        }
+
+        private static bool TryReadFiniteSlotValue(string json, out float value)
+        {
+            Match match = Regex.Match(json,
+                "\"m_Value\"\\s*:\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)(?:\\s*[,}])");
+            value = 0.0f;
+            return match.Success && float.TryParse(match.Groups[1].Value,
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture,
+                out value) && float.IsFinite(value);
+        }
+
+        private static int CountIdReferences(string json, string array, string id)
+        {
+            int count = 0;
+            foreach (string reference in GetArrayObjects(json, array))
+                if (HasFieldValue(reference, "m_Id", id)) count++;
+            return count;
+        }
+
+        private static string ReadObjectField(string json, string field)
+        {
+            Match match = Regex.Match(json, "\"" + Regex.Escape(field) + "\"\\s*:\\s*\\{");
+            if (!match.Success) return string.Empty;
+            List<JsonObject> values = ParseObjects(json.Substring(match.Index + match.Length - 1));
+            return values.Count > 0 ? values[0].json : string.Empty;
         }
 
         /// <summary>
@@ -1333,49 +1520,8 @@ namespace Omni.Converter
             return 0;
         }
 
-        private static float FindBlockFloatDefault(
-            List<JsonObject> objects,
-            string nodeId,
-            float fallback)
-        {
-            string slotObjectId = null;
-            for (int i = 0; i < objects.Count; i++)
-            {
-                string json = objects[i].json;
-                if (!HasFieldValue(json, "m_ObjectId", nodeId)) continue;
-                Match slotRef = Regex.Match(
-                    json,
-                    "\"m_Slots\"\\s*:\\s*\\[\\s*\\{\\s*\"m_Id\"\\s*:\\s*\"([^\"]+)\"",
-                    RegexOptions.CultureInvariant);
-                if (slotRef.Success) slotObjectId = slotRef.Groups[1].Value;
-                break;
-            }
-
-            if (string.IsNullOrEmpty(slotObjectId)) return fallback;
-            for (int i = 0; i < objects.Count; i++)
-            {
-                string json = objects[i].json;
-                if (!HasFieldValue(json, "m_ObjectId", slotObjectId)) continue;
-                Match value = Regex.Match(
-                    json,
-                    "\"m_DefaultValue\"\\s*:\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)",
-                    RegexOptions.CultureInvariant);
-                if (value.Success && float.TryParse(
-                        value.Groups[1].Value,
-                        System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture,
-                        out float parsed) && float.IsFinite(parsed))
-                {
-                    return parsed;
-                }
-                break;
-            }
-
-            return fallback;
-        }
-
-        private static void WriteGraph(
-            string fullPath, string rootJson, List<JsonObject> objects, List<string> newObjects)
+        private static byte[] BuildGraphBytes(
+            string rootJson, List<JsonObject> objects, List<string> newObjects)
         {
             var sb = new StringBuilder();
             sb.Append(rootJson).Append("\n\n");
@@ -1387,7 +1533,7 @@ namespace Omni.Converter
                     sb.Append(newObjects[i]).Append("\n\n");
             }
 
-            File.WriteAllText(fullPath, sb.ToString(), new UTF8Encoding(false));
+            return new UTF8Encoding(false).GetBytes(sb.ToString());
         }
 
 

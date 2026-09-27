@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Editor.Manager.Radial;
 using UnityEditor;
@@ -272,6 +273,378 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("RadialKeepObjectPosition", generated,
                 "TerminalのDecal GraphへMesh用Radial頂点注入を行ってはいけません");
         }
+
+        /// <summary>未接続AlphaのUI編集値を継承し、再注入でGraphを変更しません。</summary>
+        [Test]
+        public void DecalGraphInjector_PreservesAlphaValueAndIsIdempotent()
+        {
+            WithTemporaryDecalGraph(CreateDecalContractGraph(), path =>
+            {
+                Converter.OmniShaderGraphInjector.InjectRadialWarp(path);
+                string generated = File.ReadAllText(path);
+                StringAssert.IsMatch(
+                    "\"m_DisplayName\":\"OriginalAlpha\"[^}]*\"m_Value\":0\\.25", generated);
+                Assert.IsTrue(Converter.OmniShaderGraphInjector.TryValidateDecalProjectorGraph(
+                    generated, out string reason), reason);
+                Converter.OmniShaderGraphInjector.InjectRadialWarp(path);
+                Assert.AreEqual(generated, File.ReadAllText(path));
+            });
+        }
+
+        /// <summary>Alphaが無効、または参照が壊れたGraphは書換え前に拒否します。</summary>
+        [TestCase("inactive", "Alpha is not active")]
+        [TestCase("missing-slot", "Alpha slot")]
+        [TestCase("missing-fragment-block", "fragment context")]
+        [TestCase("invalid-source", "Alpha source")]
+        public void DecalGraphInjector_RejectsUnsupportedAlphaContract(string damage, string expectedReason)
+        {
+            string source = CreateDecalContractGraph();
+            switch (damage)
+            {
+                case "inactive":
+                    source = source.Replace("\"affectsAlbedo\":true", "\"affectsAlbedo\":false");
+                    break;
+                case "missing-slot":
+                    source = source.Replace("\"m_Slots\":[{\"m_Id\":\"alpha-slot\"}]", "\"m_Slots\":[]");
+                    break;
+                case "missing-fragment-block":
+                    source = source.Replace("\"m_Blocks\":[{\"m_Id\":\"alpha\"}]", "\"m_Blocks\":[]");
+                    break;
+                case "invalid-source":
+                    source = source.Replace("\"m_Edges\":[]", "\"m_Edges\":[" +
+                        "{\"m_OutputSlot\":{\"m_Node\":{\"m_Id\":\"missing\"},\"m_SlotId\":0}," +
+                        "\"m_InputSlot\":{\"m_Node\":{\"m_Id\":\"alpha\"},\"m_SlotId\":0}}]");
+                    break;
+            }
+            WithTemporaryDecalGraph(source, path =>
+            {
+                InvalidDataException error = Assert.Throws<InvalidDataException>(() =>
+                    Converter.OmniShaderGraphInjector.InjectRadialWarp(path));
+                StringAssert.Contains(expectedReason, error.Message);
+                Assert.AreEqual(source, File.ReadAllText(path), "拒否したGraphを変更してはいけません");
+            });
+        }
+
+        /// <summary>専用CFNの文字列だけでは契約成立とせず、接続とroot登録を検証します。</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DecalGraphInjector_RejectsBrokenExistingInjection(bool unregistered)
+        {
+            WithTemporaryDecalGraph(CreateDecalContractGraph(), path =>
+            {
+                Converter.OmniShaderGraphInjector.InjectRadialWarp(path);
+                string generated = File.ReadAllText(path);
+                string damaged = unregistered
+                    ? Regex.Replace(generated, "\"m_Nodes\"\\s*:\\s*\\[[^\\]]*\\]",
+                        "\"m_Nodes\":[{\"m_Id\":\"alpha\"}]")
+                    : Regex.Replace(generated, "\"m_Edges\"\\s*:\\s*\\[[^\\]]*\\]", "\"m_Edges\":[]");
+                File.WriteAllText(path, damaged);
+                Assert.IsFalse(Converter.OmniShaderGraphInjector.TryValidateDecalProjectorGraph(
+                    damaged, out string reason));
+                StringAssert.Contains(unregistered ? "registered" : "connect", reason);
+                Assert.Throws<InvalidDataException>(() =>
+                    Converter.OmniShaderGraphInjector.InjectRadialWarp(path));
+                Assert.AreEqual(damaged, File.ReadAllText(path));
+            });
+        }
+
+        /// <summary>再変換が失敗しても、参照中の生成assetとmetaを保持します。</summary>
+        [Test]
+        public void DecalGraphConverter_FailedReplacementPreservesAssetAndGuid()
+        {
+            const string sourcePath = "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
+            string destination = ShaderGraphTestRoot + "/DecalProtectedReplacement.shadergraph";
+            Assert.AreEqual(destination,
+                Converter.RadialMaterialConverter.ConvertShaderGraphForTests(sourcePath, destination));
+            byte[] before = File.ReadAllBytes(destination);
+            byte[] metaBefore = File.ReadAllBytes(destination + ".meta");
+            string guidBefore = AssetDatabase.AssetPathToGUID(destination);
+            WithTemporaryDecalGraph(CreateDecalContractGraph().Replace(
+                "\"affectsAlbedo\":true", "\"affectsAlbedo\":false"), invalidSource =>
+            {
+                LogAssert.Expect(UnityEngine.LogType.Error,
+                    new Regex(@"\[RadialConverter\][\s\S]*System\.IO\.InvalidDataException:[\s\S]*Alpha is not active"));
+                Assert.IsNull(Converter.RadialMaterialConverter.ConvertShaderGraphForTests(
+                    invalidSource, destination));
+                CollectionAssert.AreEqual(before, File.ReadAllBytes(destination));
+                CollectionAssert.AreEqual(metaBefore, File.ReadAllBytes(destination + ".meta"));
+                Assert.AreEqual(guidBefore, AssetDatabase.AssetPathToGUID(destination));
+            });
+        }
+
+        /// <summary>元Graphが変わる実再生成でもGUID、Material参照と元Graphの全Passを保ちます。</summary>
+        [Test]
+        public void DecalGraphConverter_RegenerationPreservesMaterialAndPassContract()
+        {
+            DecalGeneratedSnapshot before = PrepareDecalGeneratedSnapshot("DecalSuccessfulReplacement");
+            string source = File.ReadAllText(Converter.UnityAssetPathResolver.GetFullPath(DecalPackageGraphPath));
+            string changed = source.Replace("\"m_Value\": 0.5,", "\"m_Value\": 0.625,");
+            Assert.AreNotEqual(source, changed, "実再生成には異なる元Graphが必要です");
+            WithTemporaryDecalGraph(changed, changedSource =>
+                Assert.AreEqual(before.ShaderPath,
+                    Converter.RadialMaterialConverter.ConvertShaderGraphForTests(
+                        changedSource, before.ShaderPath)));
+            CollectionAssert.AreNotEqual(before.GraphBytes, File.ReadAllBytes(before.ShaderPath));
+            AssertDecalSnapshotPreserved(before, requireSameGraphBytes: false);
+        }
+
+        [Test]
+        public void DecalGraphConverter_UnchangedOutputPreservesFileAndLoadedShader()
+        {
+            DecalGeneratedSnapshot before = PrepareDecalGeneratedSnapshot("DecalUnchangedOutput");
+            UnityEngine.Shader loaded = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(before.ShaderPath);
+            DateTime writeTime = File.GetLastWriteTimeUtc(before.ShaderPath);
+            Assert.AreEqual(before.ShaderPath,
+                Converter.RadialMaterialConverter.ConvertShaderGraphForTests(
+                    DecalPackageGraphPath, before.ShaderPath));
+            Assert.AreEqual(writeTime, File.GetLastWriteTimeUtc(before.ShaderPath),
+                "同じ出力のためにGraphを破棄・書き換えてはいけません");
+            Assert.AreSame(loaded, AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(before.ShaderPath));
+            AssertDecalSnapshotPreserved(before, requireSameGraphBytes: true);
+        }
+
+        /// <summary>import完了後の例外でも、ディスクだけでなくロード済みMaterialのShaderを復旧します。</summary>
+        [Test]
+        public void DecalGraphConverter_PostImportFailureRestoresLoadedMaterial()
+        {
+            DecalGeneratedSnapshot before = PrepareDecalGeneratedSnapshot("DecalPostImportRollback");
+            string source = File.ReadAllText(Converter.UnityAssetPathResolver.GetFullPath(DecalPackageGraphPath));
+            string changed = source.Replace("\"m_Value\": 0.5,", "\"m_Value\": 0.625,");
+            Assert.AreNotEqual(source, changed, "故障前に生成内容が実際に変化する検体が必要です");
+            int callbackCount = 0;
+            WithTemporaryDecalGraph(changed, changedSource =>
+            {
+                LogAssert.Expect(UnityEngine.LogType.Error,
+                    new Regex(@"\[RadialConverter\][\s\S]*System\.IO\.IOException: Forced post-import Decal failure"));
+                Assert.IsNull(Converter.RadialMaterialConverter.ConvertShaderGraphForTests(
+                    changedSource, before.ShaderPath, importedPath =>
+                    {
+                        callbackCount++;
+                        Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(importedPath));
+                        CollectionAssert.AreNotEqual(before.GraphBytes, File.ReadAllBytes(importedPath),
+                            "import前の失敗ではなく、異なるGraphがimportされた後に故障させます");
+                        throw new IOException("Forced post-import Decal failure");
+                    }));
+            });
+            Assert.AreEqual(1, callbackCount, "復旧importで故障注入を再実行してはいけません");
+            AssertDecalSnapshotPreserved(before, requireSameGraphBytes: true);
+        }
+
+        /// <summary>
+        /// Alpha契約が正常でも、使用中CFNのincludeが欠落したGraphのimportログエラーを成功扱いしません。
+        /// 故意の壊れたimportが出す複数diagnosticsだけを、この同期呼出しの間に収集します。
+        /// </summary>
+        [Test]
+        public void DecalGraphConverter_LoggedImportFailureRestoresPreviousAsset()
+        {
+            DecalGeneratedSnapshot before = PrepareDecalGeneratedSnapshot("DecalLoggedImportRollback");
+            string source = File.ReadAllText(Converter.UnityAssetPathResolver.GetFullPath(DecalPackageGraphPath));
+            string missingIncludeGuid = Guid.NewGuid().ToString("N");
+            Assert.IsEmpty(AssetDatabase.GUIDToAssetPath(missingIncludeGuid));
+            // 未知ノード型はURPが通常Shaderへ回復できるため、故障注入には使いません。
+            // 最初の使用中Sampleノードのslots/edgesを保ち、欠落includeを参照する既知CFNへ替えます。
+            var sampleType = new Regex(Regex.Escape("\"m_Type\": \"UnityEditor.ShaderGraph.SampleTexture2DNode\""));
+            string broken = sampleType.Replace(source,
+                "\"m_Type\": \"UnityEditor.ShaderGraph.CustomFunctionNode\"," +
+                "\"m_SourceType\": 0,\"m_FunctionName\": \"OmniMissingIncludeProbe\"," +
+                "\"m_FunctionSource\": \"" + missingIncludeGuid + "\"", 1);
+            Assert.AreNotEqual(source, broken, "使用中のSampleTexture2DNodeが検体に必要です");
+            WithTemporaryDecalGraph(broken, brokenSource =>
+            {
+                // 失敗位置をschema検査と混同しないため、共通Alpha契約は先に成功させます。
+                Converter.OmniShaderGraphInjector.InjectRadialWarp(brokenSource);
+                Assert.IsTrue(Converter.OmniShaderGraphInjector.TryValidateDecalProjectorGraph(
+                    File.ReadAllText(brokenSource), out string schemaReason), schemaReason);
+                var errors = new List<string>();
+                UnityEngine.Application.LogCallback recordError = (message, stack, type) =>
+                {
+                    if (type == UnityEngine.LogType.Error || type == UnityEngine.LogType.Exception ||
+                        type == UnityEngine.LogType.Assert) errors.Add(message);
+                };
+                bool previousIgnore = LogAssert.ignoreFailingMessages;
+                int importedCount = 0;
+                bool importedWasValid = true;
+                bool importLoggedError = false;
+                bool importedHasProjectorPass = true;
+                string importedReason = string.Empty;
+                string generated;
+                UnityEngine.Application.logMessageReceived += recordError;
+                LogAssert.ignoreFailingMessages = true;
+                try
+                {
+                    generated = Converter.RadialMaterialConverter.ConvertShaderGraphForTests(
+                        brokenSource, before.ShaderPath, importedPath =>
+                        {
+                            importedCount++;
+                            importedWasValid = Converter.RadialMaterialConverter.TryValidateImportedShaderGraph(
+                                importedPath, true, out importedReason);
+                            UnityEditor.AssetImporters.ImportLog importLog = AssetImporter.GetImportLog(importedPath);
+                            if (importLog != null)
+                            {
+                                foreach (UnityEditor.AssetImporters.ImportLog.ImportLogEntry entry in importLog.logEntries)
+                                    importLoggedError |= (entry.flags & UnityEditor.AssetImporters.ImportLogFlags.Error) != 0;
+                            }
+                            UnityEngine.Shader imported = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(importedPath);
+                            Assert.IsNotNull(imported, "missing Shaderではなくimport済みfallback Shaderを検査します");
+                            var fallbackMaterial = new UnityEngine.Material(imported);
+                            try
+                            {
+                                importedHasProjectorPass = fallbackMaterial.FindPass("DBufferProjector") >= 0 ||
+                                    fallbackMaterial.FindPass("DecalProjectorForwardEmissive") >= 0 ||
+                                    fallbackMaterial.FindPass("DecalScreenSpaceProjector") >= 0 ||
+                                    fallbackMaterial.FindPass("DecalGBufferProjector") >= 0;
+                            }
+                            finally
+                            {
+                                UnityEngine.Object.DestroyImmediate(fallbackMaterial);
+                            }
+                        });
+                }
+                finally
+                {
+                    LogAssert.ignoreFailingMessages = previousIgnore;
+                    UnityEngine.Application.logMessageReceived -= recordError;
+                }
+                Assert.AreEqual(1, importedCount,
+                    "import前の例外ではログのみのimport失敗を検査できません");
+                Assert.IsTrue(importLoggedError, "Graph validation Errorがimportログに記録されていません");
+                Assert.IsFalse(importedHasProjectorPass, "故障検体がErrorShaderへfallbackしていません");
+                Assert.IsFalse(importedWasValid, "importログまたはProjector Passの欠落を拒否していません");
+                Assert.IsNotEmpty(importedReason, "失敗の一次理由が必要です");
+                Assert.IsNotEmpty(errors, "故意のGraph importエラーが記録されていません");
+                Assert.IsTrue(errors.Exists(message =>
+                    message.StartsWith("[RadialConverter]", StringComparison.Ordinal) &&
+                    message.Contains("System.IO.InvalidDataException:") && message.Contains(importedReason)),
+                    "Converterがログのみの失敗を変換失敗として報告していません");
+                Assert.IsNull(generated);
+            });
+            AssertDecalSnapshotPreserved(before, requireSameGraphBytes: true);
+        }
+
+        private const string DecalPackageGraphPath =
+            "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
+
+        /// <summary>再importを挟んでも検査対象の参照を持ち続ける、生成物だけのスナップショットです。</summary>
+        private sealed class DecalGeneratedSnapshot
+        {
+            internal string ShaderPath;
+            internal string MaterialPath;
+            internal string ShaderGuid;
+            internal byte[] GraphBytes;
+            internal byte[] MetaBytes;
+            internal byte[] SourceBytes;
+            internal UnityEngine.Material HeldMaterial;
+            internal string[] Keywords;
+            internal string[] PassNames;
+            internal int RenderQueue;
+            internal float NormalBlend;
+            internal UnityEngine.Texture BaseMap;
+        }
+
+        private static DecalGeneratedSnapshot PrepareDecalGeneratedSnapshot(string name)
+        {
+            string shaderPath = ShaderGraphTestRoot + "/" + name + ".shadergraph";
+            string materialPath = ShaderGraphTestRoot + "/" + name + ".mat";
+            Assert.AreEqual(shaderPath, Converter.RadialMaterialConverter.ConvertShaderGraphForTests(
+                DecalPackageGraphPath, shaderPath));
+            UnityEngine.Shader generated = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(shaderPath);
+            Assert.IsNotNull(generated);
+            var material = new UnityEngine.Material(generated);
+            Assert.IsTrue(material.HasProperty("Normal_Blend"));
+            Assert.IsTrue(material.HasProperty("Base_Map"));
+            material.renderQueue = 2679;
+            material.SetFloat("Normal_Blend", 0.37f);
+            material.SetTexture("Base_Map", UnityEngine.Texture2D.whiteTexture);
+            material.EnableKeyword("_DECAL_LAYERS");
+            AssetDatabase.CreateAsset(material, materialPath);
+            AssetDatabase.SaveAssetIfDirty(material);
+            var snapshot = new DecalGeneratedSnapshot
+            {
+                ShaderPath = shaderPath, MaterialPath = materialPath,
+                ShaderGuid = AssetDatabase.AssetPathToGUID(shaderPath),
+                GraphBytes = File.ReadAllBytes(shaderPath), MetaBytes = File.ReadAllBytes(shaderPath + ".meta"),
+                SourceBytes = File.ReadAllBytes(Converter.UnityAssetPathResolver.GetFullPath(DecalPackageGraphPath)),
+                HeldMaterial = material, Keywords = material.shaderKeywords, RenderQueue = material.renderQueue,
+                NormalBlend = material.GetFloat("Normal_Blend"), BaseMap = material.GetTexture("Base_Map"),
+            };
+            var sourceMaterial = new UnityEngine.Material(
+                AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(DecalPackageGraphPath));
+            try
+            {
+                snapshot.PassNames = ReadDecalPassNames(sourceMaterial);
+                Assert.GreaterOrEqual(sourceMaterial.FindPass("DBufferProjector"), 0,
+                    "packageの正例がProjector Passを持つことを先に確認します");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sourceMaterial);
+            }
+            AssertDecalSnapshotPreserved(snapshot, requireSameGraphBytes: true);
+            return snapshot;
+        }
+
+        private static string[] ReadDecalPassNames(UnityEngine.Material material)
+        {
+            var names = new string[material.passCount];
+            for (int i = 0; i < names.Length; i++) names[i] = material.GetPassName(i);
+            return names;
+        }
+
+        private static void AssertDecalSnapshotPreserved(DecalGeneratedSnapshot before, bool requireSameGraphBytes)
+        {
+            CollectionAssert.AreEqual(before.SourceBytes,
+                File.ReadAllBytes(Converter.UnityAssetPathResolver.GetFullPath(DecalPackageGraphPath)),
+                "元Graphを変更してはいけません");
+            CollectionAssert.AreEqual(before.MetaBytes, File.ReadAllBytes(before.ShaderPath + ".meta"));
+            if (requireSameGraphBytes)
+                CollectionAssert.AreEqual(before.GraphBytes, File.ReadAllBytes(before.ShaderPath));
+            Assert.AreEqual(before.ShaderGuid, AssetDatabase.AssetPathToGUID(before.ShaderPath));
+            UnityEngine.Shader restored = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(before.ShaderPath);
+            Assert.IsNotNull(restored, "復旧後のShaderをAssetDatabaseからロードできません");
+            Assert.IsTrue(Converter.RadialMaterialConverter.TryValidateImportedShaderGraph(
+                before.ShaderPath, true, out string reason), reason);
+            Assert.IsNotNull(before.HeldMaterial, "保持中のMaterial参照が失われました");
+            Assert.AreEqual(restored, before.HeldMaterial.shader,
+                "保持中のMaterial.shaderが復旧後のShaderに戻っていません");
+            UnityEngine.Material persisted = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(before.MaterialPath);
+            Assert.IsNotNull(persisted);
+            Assert.AreEqual(restored, persisted.shader);
+            CollectionAssert.AreEquivalent(before.Keywords, before.HeldMaterial.shaderKeywords);
+            Assert.AreEqual(before.RenderQueue, before.HeldMaterial.renderQueue);
+            Assert.AreEqual(before.NormalBlend, before.HeldMaterial.GetFloat("Normal_Blend"));
+            Assert.AreEqual(before.BaseMap, before.HeldMaterial.GetTexture("Base_Map"));
+            CollectionAssert.AreEqual(before.PassNames, ReadDecalPassNames(before.HeldMaterial),
+                "元GraphのPass名と件数を維持する必要があります");
+        }
+
+        private static void WithTemporaryDecalGraph(string text, Action<string> action)
+        {
+            string path = Path.Combine(Path.GetTempPath(), "OmniDecalContract-" + Guid.NewGuid().ToString("N") + ".shadergraph");
+            try
+            {
+                File.WriteAllText(path, text);
+                action(path);
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        // 初期Alpha=1と編集値=0.25を区別する、GraphのUI設定と参照だけの最小検体です。
+        private static string CreateDecalContractGraph() =>
+            "{\"m_Type\":\"UnityEditor.ShaderGraph.GraphData\",\"m_ObjectId\":\"root\"," +
+            "\"m_Nodes\":[{\"m_Id\":\"alpha\"}],\"m_Edges\":[]," +
+            "\"m_FragmentContext\":{\"m_Blocks\":[{\"m_Id\":\"alpha\"}]}," +
+            "\"m_ActiveTargets\":[{\"m_Id\":\"target\"}]}\n\n" +
+            "{\"m_Type\":\"UnityEditor.Rendering.Universal.ShaderGraph.UniversalTarget\",\"m_ObjectId\":\"target\"," +
+            "\"m_ActiveSubTarget\":{\"m_Id\":\"decal\"}}\n\n" +
+            "{\"m_Type\":\"UnityEditor.Rendering.Universal.ShaderGraph.UniversalDecalSubTarget\",\"m_ObjectId\":\"decal\"," +
+            "\"m_DecalData\":{\"affectsAlbedo\":true,\"affectsEmission\":false}}\n\n" +
+            "{\"m_Type\":\"UnityEditor.ShaderGraph.BlockNode\",\"m_ObjectId\":\"alpha\"," +
+            "\"m_SerializedDescriptor\":\"SurfaceDescription.Alpha\",\"m_Slots\":[{\"m_Id\":\"alpha-slot\"}]}\n\n" +
+            "{\"m_Type\":\"UnityEditor.ShaderGraph.Vector1MaterialSlot\",\"m_ObjectId\":\"alpha-slot\"," +
+            "\"m_Id\":0,\"m_SlotType\":0,\"m_StageCapability\":2,\"m_Value\":0.25,\"m_DefaultValue\":1.0}";
 
         [Test]
         public void RadialWarp_ProvidesFiniteInverseForDecalProjectorDepthReconstruction()

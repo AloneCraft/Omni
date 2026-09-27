@@ -395,83 +395,8 @@ namespace Omni.Editor.Manager
             string dstPath = string.IsNullOrEmpty(destinationPath)
                 ? Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath)
                 : destinationPath;
-            EnsureDir(dstPath);
-            try
-            {
-                string fullSrcPath = Omni.Converter.UnityAssetPathResolver.GetFullPath(srcPath);
-                string fullDstPath = Path.GetFullPath(dstPath);
-                string fullMetaPath = fullDstPath + ".meta";
-                byte[] previousAsset = File.Exists(fullDstPath)
-                    ? File.ReadAllBytes(fullDstPath)
-                    : null;
-                byte[] previousMeta = File.Exists(fullMetaPath)
-                    ? File.ReadAllBytes(fullMetaPath)
-                    : null;
-
-                // ShaderGraphImporterは生成Graphをmemory-mapするため、既存ファイルへ直接
-                // File.Copy(overwrite:true)するとWindows error 1224になります。AssetDatabaseへ
-                // 所有権を返してから再作成し、既存.metaを戻すことでGUID参照は維持します。
-                if (previousAsset != null || previousMeta != null ||
-                    !string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(dstPath)))
-                {
-                    AssetDatabase.DeleteAsset(dstPath);
-                    AssetDatabase.ReleaseCachedFileHandles();
-                    if (File.Exists(fullDstPath)) File.Delete(fullDstPath);
-                    if (File.Exists(fullMetaPath)) File.Delete(fullMetaPath);
-                }
-
-                bool assetEditing = false;
-                try
-                {
-                    // コピー直後の未注入GraphをAsset Pipelineへ見せると、Importerがファイルを
-                    // 開いている最中にInjectorのWriteGraphが走り、Windows error 1224で失敗します。
-                    // コピーと注入を一つのAsset編集トランザクションにまとめ、完成後だけimportします。
-                    AssetDatabase.StartAssetEditing();
-                    assetEditing = true;
-                    if (previousMeta != null)
-                    {
-                        File.WriteAllBytes(fullMetaPath, previousMeta);
-                    }
-                    File.Copy(fullSrcPath, fullDstPath, overwrite: true);
-                    Omni.Converter.OmniShaderGraphInjector.InjectRadialWarp(dstPath);
-                }
-                catch
-                {
-                    // InjectorがFail Closedした場合、原本を複製しただけの不完全Graphを
-                    // Generatedへ残さない。置換前に有効な生成物があった場合だけ元へ戻します。
-                    if (File.Exists(fullDstPath)) File.Delete(fullDstPath);
-                    if (File.Exists(fullMetaPath)) File.Delete(fullMetaPath);
-                    if (previousAsset != null)
-                    {
-                        File.WriteAllBytes(fullDstPath, previousAsset);
-                        if (previousMeta != null)
-                        {
-                            File.WriteAllBytes(fullMetaPath, previousMeta);
-                        }
-                    }
-                    throw;
-                }
-                finally
-                {
-                    if (assetEditing)
-                    {
-                        AssetDatabase.StopAssetEditing();
-                        AssetDatabase.ReleaseCachedFileHandles();
-                    }
-                }
-
-                AssetDatabase.ImportAsset(
-                    dstPath,
-                    ImportAssetOptions.ForceUpdate |
-                    ImportAssetOptions.ForceSynchronousImport);
-                AssetDatabase.ReleaseCachedFileHandles();
-                return dstPath;
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError(OmniL10n.Tr("[OmniShaderGen] ShaderGraph copy failed: {0}\n{1}", srcPath, ex));
-                return null;
-            }
+            // ManagerとMaterial変換で、import成功判定と失敗時のGUID復旧を二重実装しません。
+            return Omni.Converter.RadialMaterialConverter.ConvertShaderGraphToPath(srcPath, dstPath);
         }
 
         // ── 手書き .shader の複製＋パッチ ────────────────────

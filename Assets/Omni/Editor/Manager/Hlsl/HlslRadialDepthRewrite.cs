@@ -84,4 +84,98 @@ namespace Omni.Editor.Manager.Hlsl
             return Regex.Replace(text, pattern, _ => replacement);
         }
     }
+
+    /// <summary>
+    /// Radial の mapped clip-W で補間される Lit UV を、物理 clip-W の補間へ戻します。
+    /// 深度・物理位置と同じ同次重みを使うため、Base/Normal と Lightmap の UV は
+    /// OctaveStep によらず同じ物理面上の点を参照します。
+    /// </summary>
+    internal static class HlslRadialSurfaceUvRewrite
+    {
+        internal static HlslSidecarMaterializer.MaterializeResult Apply(string source, string path)
+        {
+            bool forward = path.EndsWith("/LitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase);
+            bool depthOnly = path.EndsWith("/DepthOnlyPass.hlsl", StringComparison.OrdinalIgnoreCase);
+            bool depthNormals = path.EndsWith("/LitDepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase);
+            if (!forward && !depthOnly && !depthNormals)
+                return new() { Text = source };
+
+            const string vertexMarker = "output.uv *= output.omniDepthPositionOS.w;";
+            const string fragmentMarker =
+                "input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f);";
+            bool hasVertex = source.Contains(vertexMarker);
+            bool hasFragment = source.Contains(fragmentMarker);
+            bool staticVertex = source.Contains(
+                "output.staticLightmapUV *= output.omniDepthPositionOS.w;");
+            bool staticFragment = source.Contains(
+                "input.staticLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);");
+            bool dynamicVertex = source.Contains(
+                "output.dynamicLightmapUV *= output.omniDepthPositionOS.w;");
+            bool dynamicFragment = source.Contains(
+                "input.dynamicLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);");
+            bool hasLightmapContract = !forward ||
+                staticVertex && staticFragment && dynamicVertex && dynamicFragment;
+            bool hasAnyLightmapCorrection =
+                staticVertex || staticFragment || dynamicVertex || dynamicFragment;
+            if (hasVertex && hasFragment && hasLightmapContract)
+                return new() { Text = source };
+            if (hasVertex || hasFragment || hasAnyLightmapCorrection)
+                return Failure("partial surface UV interpolation contract");
+
+            string position = depthOnly ? "input.position.xyz" : "input.positionOS.xyz";
+            string vertexAnchor =
+                "output.omniDepthPositionOS = OmniRadialDepthPosition(" + position + ");";
+            const string fragmentAnchor =
+                "outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);";
+            if (Count(source, vertexAnchor) != 1 || Count(source, fragmentAnchor) != 1)
+                return Failure("missing or ambiguous Radial depth anchors");
+
+            string uvGuard = forward ? null : depthOnly
+                ? "_ALPHATEST_ON" : "REQUIRES_UV_INTERPOLATOR";
+            string vertexUv = "\n    " + vertexMarker;
+            string fragmentUv = "\n    " + fragmentMarker;
+            if (uvGuard != null)
+            {
+                vertexUv = "\n#if defined(" + uvGuard + ")" + vertexUv + "\n#endif";
+                fragmentUv = "\n#if defined(" + uvGuard + ")" + fragmentUv + "\n#endif";
+            }
+            if (forward)
+            {
+                vertexUv +=
+                    "\n#if defined(LIGHTMAP_ON)" +
+                    "\n    output.staticLightmapUV *= output.omniDepthPositionOS.w;" +
+                    "\n#endif" +
+                    "\n#if defined(DYNAMICLIGHTMAP_ON)" +
+                    "\n    output.dynamicLightmapUV *= output.omniDepthPositionOS.w;" +
+                    "\n#endif";
+                fragmentUv +=
+                    "\n#if defined(LIGHTMAP_ON)" +
+                    "\n    input.staticLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);" +
+                    "\n#endif" +
+                    "\n#if defined(DYNAMICLIGHTMAP_ON)" +
+                    "\n    input.dynamicLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);" +
+                    "\n#endif";
+            }
+
+            return new()
+            {
+                Text = source.Replace(vertexAnchor, vertexAnchor + vertexUv)
+                    .Replace(fragmentAnchor, fragmentAnchor + fragmentUv),
+            };
+        }
+
+        private static int Count(string source, string value)
+        {
+            return source.Split(new[] { value }, StringSplitOptions.None).Length - 1;
+        }
+
+        private static HlslSidecarMaterializer.MaterializeResult Failure(string reason)
+        {
+            return new()
+            {
+                Failed = true,
+                FailureReason = "Radial surface UV rewrite found " + reason + ".",
+            };
+        }
+    }
 }

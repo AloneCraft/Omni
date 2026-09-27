@@ -279,6 +279,15 @@ public static class OmniOpenEditorAutomation
         }
         try
         {
+            if (command == "capture-terminal-natural-gameview" ||
+                command == "capture-terminal-natural-shadow-control" ||
+                command == "capture-terminal-natural-floor-proof")
+            {
+                TerminalGameViewOctaveCapture.Begin((ok, message) => WriteResponse(id, ok, message),
+                    shadowControl: command == "capture-terminal-natural-shadow-control",
+                    floorProof: command == "capture-terminal-natural-floor-proof");
+                return;
+            }
             if (command.StartsWith("scene-noise:", StringComparison.Ordinal))
             {
                 OmniSceneNoiseProbe.Begin(command.Substring("scene-noise:".Length), (ok, message) => WriteResponse(id, ok, message));
@@ -433,6 +442,20 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            const string restoreNaturalLightPrefix = "restore-terminal-natural-light-dirty:";
+            if (command.StartsWith(restoreNaturalLightPrefix, StringComparison.Ordinal))
+            {
+                string reportPath = Path.GetFullPath(command.Substring(restoreNaturalLightPrefix.Length));
+                string proofRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(),
+                    "TestResults", "TerminalNaturalGameView")) + Path.DirectorySeparatorChar;
+                if (!reportPath.StartsWith(proofRoot, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(Path.GetFileName(reportPath), "capture-report.json", StringComparison.OrdinalIgnoreCase) ||
+                    !File.Exists(reportPath))
+                    throw new InvalidOperationException("Light-dirty recovery requires a saved Terminal natural capture report.");
+                WriteResponse(id, true, TerminalGameViewOctaveCapture.RestoreOwnedLightDirty(reportPath));
+                return;
+            }
+
 
             if (command == ValidateSaturnBenchmarkCommandName ||
                 command.StartsWith(
@@ -538,6 +561,267 @@ public static class OmniOpenEditorAutomation
             if (command == "run-editmode-tests")
             {
                 StartEditModeTests(id, ManagerEditModeSuiteKey, new[] { "Omni.Manager.Tests" });
+                return;
+            }
+
+            if (command == "build-decal-verification")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.DecalVerificationSceneBuilder.Build());
+                return;
+            }
+
+            if (command == "run-decal-brg-rebuild-test")
+            {
+                StartTests(id, "decal-brg-rebuild-editmode",
+                    new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin" });
+                return;
+            }
+
+            if (command == "run-decal-verification-tests")
+            {
+                StartTests(id, "decal-verification-editmode",
+                    new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalVerificationSceneTests" });
+                return;
+            }
+
+            if (command == "run-decal-input-only-tests")
+            {
+                StartTests(id, "decal-input-only-editmode",
+                    new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceInputs_RemainFixedAcrossOctaveSteps" });
+                return;
+            }
+
+            if (command == "run-decal-surface-input-sequence" || command == "run-decal-checker-input-sequence")
+            {
+                string predecessor = command == "run-decal-surface-input-sequence"
+                    ? "SurfaceChecker_RemainsFixedAcrossOctaveSteps"
+                    : "Checker_RemainsAttachedWhenOctaveStepChanges";
+                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Verification.Tests.DecalVerificationSceneTests." + predecessor,
+                        "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceInputs_RemainFixedAcrossOctaveSteps"
+                    });
+                return;
+            }
+
+            if (command == "run-decal-preinput-without-demo" ||
+                command == "run-decal-preinput-with-persistent-demo" ||
+                command == "run-decal-preinput-with-legacy-demo")
+            {
+                const string prefix = "Omni.Verification.Tests.DecalVerificationSceneTests.";
+                var cases = new List<string>
+                {
+                    prefix + "Build_PreservesDirtySceneAndLightmapBindings",
+                    prefix + "Checker_RemainsAttachedWhenOctaveStepChanges",
+                    prefix + "Scene_HasOpaquePointFilteredChecker",
+                    prefix + "SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin",
+                    prefix + "SurfaceChecker_RemainsFixedAcrossOctaveSteps",
+                    prefix + "SurfaceInputs_RemainFixedAcrossOctaveSteps"
+                };
+                if (command == "run-decal-preinput-with-persistent-demo")
+                {
+                    cases.Add(prefix + "FloorUvDemo_PersistentReferencesSurviveSaveReload");
+                    cases.Add(prefix + "FloorUvDemo_PersistentSceneReproducesOldSlidingWithUnchangedBackend");
+                }
+                if (command == "run-decal-preinput-with-legacy-demo")
+                {
+                    cases.Add(prefix + "LegacyFloorUvChecker_ReproducesOldSlidingWhileCurrentRemainsFixed");
+                    cases.Add(prefix + "LegacyFloorUvGeneratedShader_OnlyRevertsSurfaceInterpolation");
+                }
+                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    cases.ToArray());
+                return;
+            }
+
+            if (command == "run-decal-flooruv-input-sequence")
+            {
+                const string prefix = "Omni.Verification.Tests.DecalVerificationSceneTests.";
+                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[]
+                    {
+                        prefix + "FloorUvDemo_PersistentReferencesSurviveSaveReload",
+                        prefix + "FloorUvDemo_PersistentSceneReproducesOldSlidingWithUnchangedBackend",
+                        prefix + "LegacyFloorUvChecker_ReproducesOldSlidingWhileCurrentRemainsFixed",
+                        prefix + "LegacyFloorUvGeneratedShader_OnlyRevertsSurfaceInterpolation",
+                        prefix + "SurfaceInputs_RemainFixedAcrossOctaveSteps"
+                    });
+                return;
+            }
+
+            if (command == "build-legacy-floor-uv-demo" || command == "build-floor-uv-demo-scene")
+            {
+                var builder = typeof(Omni.Verification.Editor.DecalVerificationSceneBuilder).Assembly
+                    .GetType("Omni.Verification.Editor.LegacyFloorUvDemoBuilder", throwOnError: true);
+                string method = command == "build-floor-uv-demo-scene" ? "BuildScene" : "Build";
+                var build = builder.GetMethod(method, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                if (build == null) throw new MissingMethodException(builder.FullName, method);
+                WriteResponse(id, true, (string)build.Invoke(null, null));
+                return;
+            }
+
+            if (command == "run-legacy-floor-uv-demo-tests")
+            {
+                StartTests(id, "legacy-floor-uv-demo", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalVerificationSceneTests.LegacyFloorUvGeneratedShader_OnlyRevertsSurfaceInterpolation",
+                        "Omni.Verification.Tests.DecalVerificationSceneTests.LegacyFloorUvChecker_ReproducesOldSlidingWhileCurrentRemainsFixed",
+                        "Omni.Verification.Tests.DecalVerificationSceneTests.FloorUvDemo_PersistentReferencesSurviveSaveReload",
+                        "Omni.Verification.Tests.DecalVerificationSceneTests.FloorUvDemo_PersistentSceneReproducesOldSlidingWithUnchangedBackend" });
+                return;
+            }
+
+            if (command == "run-decal-demo-tests")
+            {
+                StartTests(id, "decal-demo-editmode", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalVerificationSceneTests.Build_PreservesDirtySceneAndLightmapBindings",
+                        "Omni.Verification.Tests.DecalVerificationSceneTests.TerminalGraphChecker_HasOpaqueCoarseColorsAndOriginalGraphConversion",
+                        "Omni.Verification.Tests.DecalVerificationSceneTests.TerminalGraphChecker_RemainsFixed_WithUnconvertedNegativeControl_ForwardPlusBrgTerminal" });
+                return;
+            }
+
+            if (command == "run-functions-shader-comparison-tests")
+            {
+                StartTests(id, "functions-shader-comparison-editmode",
+                    new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.FunctionsShaderComparisonSessionTests",
+                        "Omni.Verification.Tests.FunctionsShaderComparisonGpuTests",
+                        "Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests" });
+                return;
+            }
+
+            if (command == "open-functions-shader-comparison" || command == "open-decal-octave-demo")
+            {
+                string menu = command == "open-functions-shader-comparison"
+                    ? "Tools/Omni/Verification/Functions Shader Comparison"
+                    : "Tools/Omni/Verification/Decal Octave Demo";
+                bool opened = EditorApplication.ExecuteMenuItem(menu);
+                WriteResponse(id, opened, (opened ? "Opened " : "Could not open ") + menu);
+                return;
+            }
+
+            if (command == "run-decal-brg-input-diagnostic")
+            {
+                StartTests(id, "decal-brg-input-diagnostic", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalBrgInputIsolationDiagnosticTests.SurfaceInputs_BrgCaptureIsolationDiagnostic" });
+                return;
+            }
+
+            if (command == "run-decal-brg-material-repeat-diagnostic")
+            {
+                StartTests(id, "decal-brg-material-repeat-diagnostic", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalBrgMaterialSwitchRepeatDiagnosticTests" });
+                return;
+            }
+
+            if (command == "run-decal-brg-first-draw-after-import-diagnostic")
+            {
+                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests" });
+                return;
+            }
+
+            if (command == "run-decal-brg-checker-single" || command == "run-decal-brg-checker-single-forwardplus" ||
+                command == "run-decal-brg-checker-two-brg" || command == "run-decal-brg-checker-after-legacy" ||
+                command == "run-decal-brg-checker-prefix" || command == "run-decal-brg-checker-build-first" ||
+                command == "run-decal-brg-checker-converter-only" ||
+                command == "run-decal-brg-checker-material-only" || command == "run-decal-brg-checker-import-only" ||
+                command == "run-decal-brg-checker-four-legacy")
+            {
+                const string prefix = "Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges";
+                const string build = "Omni.Verification.Tests.DecalVerificationSceneTests.Build_PreservesDirtySceneAndLightmapBindings";
+                string brgCase = prefix + "(Forward,False,True)";
+                string forwardPlusBrgCase = prefix + "(ForwardPlus,False,True)";
+                string[] cases;
+                if (command == "run-decal-brg-checker-single") cases = new[] { brgCase };
+                else if (command == "run-decal-brg-checker-single-forwardplus") cases = new[] { forwardPlusBrgCase };
+                else if (command == "run-decal-brg-checker-two-brg") cases = new[] { brgCase, forwardPlusBrgCase };
+                else if (command == "run-decal-brg-checker-after-legacy")
+                    cases = new[] { prefix + "(ForwardPlus,True,False)", brgCase };
+                else if (command == "run-decal-brg-checker-build-first")
+                    cases = new[] { build, brgCase };
+                else if (command == "run-decal-brg-checker-converter-only")
+                    cases = new[] { "Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerGraphConverterOnly", brgCase };
+                else if (command == "run-decal-brg-checker-material-only")
+                    cases = new[] { "Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerMaterialRefreshOnly", brgCase };
+                else if (command == "run-decal-brg-checker-import-only")
+                    cases = new[] { "Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerGraphImportOnly", brgCase };
+                else if (command == "run-decal-brg-checker-four-legacy")
+                    cases = new[]
+                    {
+                        prefix + "(Forward,False,False)", prefix + "(ForwardPlus,False,False)",
+                        prefix + "(Forward,True,False)", prefix + "(ForwardPlus,True,False)", brgCase
+                    };
+                else
+                    cases = new[]
+                    {
+                        build,
+                        prefix + "(Forward,False,False)", prefix + "(ForwardPlus,False,False)",
+                        prefix + "(Forward,True,False)", prefix + "(ForwardPlus,True,False)", brgCase
+                    };
+                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode, cases);
+                return;
+            }
+
+            if (command == "run-decal-brg-checker-import-update")
+            {
+                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerGraphImportThenEditorUpdateThenCapture" });
+                return;
+            }
+
+            if (command == "run-decal-brg-frame-diagnostic")
+            {
+                StartTests(id, "decal-brg-frame-diagnostic", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalBrgFrameBoundaryDiagnosticTests" });
+                return;
+            }
+
+            if (command == "run-decal-brg-opaque-color-diagnostic")
+            {
+                StartTests(id, "decal-brg-opaque-color-diagnostic", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalBrgOpaqueColorDiagnosticTests" });
+                return;
+            }
+
+            if (command == "run-decal-brg-frame-debugger-pilot")
+            {
+                StartTests(id, "decal-brg-frame-debugger-pilot", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalBrgFrameDebuggerPilotTests" });
+                return;
+            }
+
+            if (command == "run-decal-brg-depth-priming-diagnostic")
+            {
+                StartTests(id, "decal-brg-depth-priming-diagnostic", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalBrgDepthPrimingDiagnosticTests" });
+                return;
+            }
+
+            if (command == "run-decal-brg-culling-factor-diagnostic" ||
+                command == "run-decal-brg-priming-factor-diagnostic")
+            {
+                string method = command == "run-decal-brg-culling-factor-diagnostic"
+                    ? "Culling_OverlayOnOffOn"
+                    : "DepthPriming_ForcedDisabledForced";
+                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalBrgFactorControlDiagnosticTests." + method });
+                return;
+            }
+
+            if (command == "run-decal-brg-azimuth-sweep-diagnostic")
+            {
+                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalBrgAzimuthSweepDiagnosticTests.HorizontalRing_12AzimuthsWithZeroAnchors" });
+                return;
+            }
+
+            if (command == "run-decal-brg-graphics-trace")
+            {
+                StartTests(id, "decal-brg-graphics-trace", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Verification.Tests.DecalBrgGraphicsStateTraceDiagnosticTests" });
                 return;
             }
 
@@ -1212,6 +1496,12 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "MaterializeRadialLighting_RewritesLitForwardPassWithPhysicalInputs",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "MaterializeRadialLighting_PreservesPhysicalSurfaceUvInterpolation",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "SurfaceUvHomogeneousInterpolation_IsIndependentOfMappedClipW",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "SurfaceUvRewrite_RejectsPartialLightmapCorrection",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "LitShader_RadialPatch_PreservesUniversalForwardAndDisablesDeferredGBuffer",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "StandardForwardFamily_MaterializesRadialDepthAndLighting",
@@ -1561,6 +1851,7 @@ public static class OmniOpenEditorAutomation
                 "export-omni-package" => OmniDistributionPackageBuilder.Export(),
                 "generate-stale-radial-shaders" => GenerateStaleRadialShaders(),
                 "generate-radial-lit-sidecar" => GenerateRadialLitSidecar(),
+                "generate-radial-user-lit-sidecar" => GenerateRadialLitSidecar(userProfile: true),
                 "capture-radial-shader-goldens" => CaptureRadialShaderGoldens(),
                 "migrate-active-scene-tmp-urp" =>
                     Omni.Editor.Manager.OmniTmpUrpMaterialMigration.MigrateActiveScene(),
@@ -1696,6 +1987,11 @@ public static class OmniOpenEditorAutomation
                     CaptureTerminalShadowNativeProxyComparison(),
                 "capture-terminal-shadow-octave-comparison" =>
                     CaptureTerminalShadowOctaveComparison(),
+                "capture-terminal-decal-octave-isolation" =>
+                    CaptureTerminalDecalOctaveIsolation(),
+                "capture-terminal-decal-inputs" => TerminalDecalInputCapture.Run(),
+                "capture-terminal-lit-floor-calibration" => TerminalDecalInputCapture.RunLitFloorCalibration(),
+                "capture-terminal-decal-decomposition" => TerminalDecalInputCapture.RunSceneDecomposition(),
                 "capture-terminal-lighting-inputs-current-backend" =>
                     CaptureTerminalLightingInputsCurrentBackend(),
                 "generate-radial-vfx" => GenerateRadialVfx(),
@@ -4711,10 +5007,12 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>URP Litだけを対象にsidecarを再生成します。全体BRP検証は実行しません。</summary>
-    private static string GenerateRadialLitSidecar()
+    private static string GenerateRadialLitSidecar(bool userProfile = false)
     {
         const string path = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
-        string generated = OmniShaderGenerator.GenerateProductStandard(path);
+        string generated = userProfile
+            ? OmniShaderGenerator.Generate(path)
+            : OmniShaderGenerator.GenerateProductStandard(path);
         if (string.IsNullOrEmpty(generated))
         {
             throw new InvalidOperationException("URP Lit shader generation returned no output.");
@@ -7538,6 +7836,64 @@ public static class OmniOpenEditorAutomation
             maximumDarkening);
     }
 
+    private static string MeasureTerminalColorDifference(
+        Omni.Verification.LightingVerificationCaptureService.Capture first,
+        Omni.Verification.LightingVerificationCaptureService.Capture second,
+        bool lowerFrameOnly)
+    {
+        if (first == null || second == null || first.Width != second.Width ||
+            first.Height != second.Height)
+        {
+            throw new ArgumentException("Terminal color capture dimensions must match.");
+        }
+
+        // GetPixelsは左下原点。PNGの上から59%以降と同じ床領域を測る。
+        int endY = lowerFrameOnly ? first.Height - Mathf.RoundToInt(first.Height * .59f) : first.Height;
+        int changed = 0;
+        int samples = 0;
+        double channelErrorSum = 0d;
+        float maximum = 0f;
+        for (int y = 0; y < endY; y++)
+        for (int x = 0; x < first.Width; x++)
+        {
+            int index = y * first.Width + x;
+            Color a = first.Pixels[index];
+            Color b = second.Pixels[index];
+            float red = Mathf.Abs(a.r - b.r);
+            float green = Mathf.Abs(a.g - b.g);
+            float blue = Mathf.Abs(a.b - b.b);
+            float pixelMaximum = Mathf.Max(red, green, blue);
+            channelErrorSum += red + green + blue;
+            maximum = Mathf.Max(maximum, pixelMaximum);
+            if (pixelMaximum > 3f / 255f) changed++;
+            samples++;
+        }
+        return string.Format(CultureInfo.InvariantCulture,
+            "samples={0}, changed={1}, meanRgb={2:F8}, max={3:F6}",
+            samples, changed, samples > 0 ? channelErrorSum / (samples * 3d) : 0d,
+            maximum);
+    }
+
+    private static int CountTerminalChangedLowerFramePixels(
+        Omni.Verification.LightingVerificationCaptureService.Capture first,
+        Omni.Verification.LightingVerificationCaptureService.Capture second)
+    {
+        int changed = 0;
+        for (int y = 0; y < first.Height - Mathf.RoundToInt(first.Height * .59f); y++)
+        for (int x = 0; x < first.Width; x++)
+        {
+            int index = y * first.Width + x;
+            Color a = first.Pixels[index];
+            Color b = second.Pixels[index];
+            if (Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Abs(a.g - b.g),
+                    Mathf.Abs(a.b - b.b)) > 3f / 255f)
+            {
+                changed++;
+            }
+        }
+        return changed;
+    }
+
     private static bool IsTerminalShadowDiagnosticRenderer(string name)
     {
         return name == "Ball_Part" ||
@@ -7862,6 +8218,148 @@ public static class OmniOpenEditorAutomation
                     "; validForComparison=false; warmup=5; sample=30" +
                     "; capturedWarpEnabled=" +
                     warpEnabled.ToString().ToLowerInvariant()));
+    }
+
+    private static string CaptureTerminalDecalOctaveIsolation()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (EditorApplication.isPlaying ||
+            !string.Equals(scene.path, "Assets/Scenes/Terminal/TerminalScene.unity",
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Terminal decal octave isolation requires TerminalScene in Edit Mode.");
+        }
+
+        if (RadialBatchRendererRegistry.Mode !=
+                RadialSceneBatchBackendMode.BatchRendererGroup ||
+            !RadialSceneBatchRendererService.IsActive ||
+            RadialSceneBatchRendererService.ResidentInstanceCount <= 0)
+        {
+            throw new InvalidOperationException(
+                "Terminal BRG is not active; refusing fallback evidence.");
+        }
+
+        bool sceneWasDirty = scene.isDirty;
+        Camera camera = ResolveTerminalShadowCamera();
+        Omni.RadialCamera driver = camera.GetComponent<Omni.RadialCamera>();
+        if (driver == null)
+        {
+            throw new InvalidOperationException("Terminal Game camera lacks RadialCamera.");
+        }
+
+        MeshRenderer receiver = ResolveTerminalShadowReceiver(scene, camera);
+        var projectors = scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<
+                UnityEngine.Rendering.Universal.DecalProjector>(true))
+            .Where(projector => projector != null)
+            .ToArray();
+        bool[] originalEnabled = projectors.Select(projector => projector.enabled).ToArray();
+        float originalStep = driver.octaveStep;
+        string runId = DateTime.UtcNow.ToString(
+            "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        string outputDirectory = Path.Combine(
+            Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath,
+            "TestResults", "TerminalDecalOctave", runId);
+        var captures = new Omni.Verification.LightingVerificationCaptureService.Capture[2, 3];
+        float[] steps = { 0.01f, 1f, 0.01f };
+        try
+        {
+            for (int projectorMode = 0; projectorMode < 2; projectorMode++)
+            {
+                if (projectorMode == 1)
+                {
+                    for (int index = 0; index < projectors.Length; index++)
+                    {
+                        projectors[index].enabled = false;
+                    }
+                }
+
+                for (int stepIndex = 0; stepIndex < steps.Length; stepIndex++)
+                {
+                    driver.octaveStep = steps[stepIndex];
+                    captures[projectorMode, stepIndex] =
+                        Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                            camera, receiver, outputDirectory,
+                            $"projectors-{(projectorMode == 0 ? "on" : "off")}-step-{stepIndex}",
+                            width: 900, height: 1000,
+                            physicalBounds: receiver.bounds,
+                            requireInputBuffers: false);
+                    if (!RadialSceneBatchRendererService.IsActive ||
+                        RadialSceneBatchRendererService.ResidentInstanceCount <= 0)
+                    {
+                        throw new InvalidOperationException(
+                            "Terminal BRG became inactive during capture.");
+                    }
+                }
+            }
+
+            var result = new StringBuilder();
+            result.AppendLine($"output={outputDirectory}");
+            result.AppendLine($"camera={BuildTerminalShadowHierarchyPath(camera.transform)}, " +
+                $"position={camera.transform.position:R}, rotation={camera.transform.rotation:R}");
+            result.AppendLine($"receiver={BuildTerminalShadowHierarchyPath(receiver.transform)}, " +
+                $"projectors={projectors.Length}, enabled={originalEnabled.Count(value => value)}, " +
+                $"originalStep={originalStep:R}, autoScale={driver.autoRadialScale}, " +
+                $"brgResidents={RadialSceneBatchRendererService.ResidentInstanceCount}");
+            for (int projectorMode = 0; projectorMode < 2; projectorMode++)
+            {
+                string label = projectorMode == 0 ? "on" : "off";
+                result.AppendLine($"projectors-{label} scales=" +
+                    string.Join(",", Enumerable.Range(0, 3).Select(index =>
+                        captures[projectorMode, index].RadialGpuFrame.RadialScale.ToString("R",
+                            CultureInfo.InvariantCulture))));
+                result.AppendLine($"projectors-{label} 0.01-vs-1 masked=[" +
+                    MeasureTerminalShadowDifference(captures[projectorMode, 0],
+                        captures[projectorMode, 1], useReceiverMask: true) + "]");
+                result.AppendLine($"projectors-{label} 0.01-vs-1 lowerFrame=[" +
+                    MeasureTerminalColorDifference(captures[projectorMode, 0],
+                        captures[projectorMode, 1], lowerFrameOnly: true) + "]");
+                result.AppendLine($"projectors-{label} return masked=[" +
+                    MeasureTerminalShadowDifference(captures[projectorMode, 0],
+                        captures[projectorMode, 2], useReceiverMask: true) + "]");
+                result.AppendLine($"projectors-{label} return lowerFrame=[" +
+                    MeasureTerminalColorDifference(captures[projectorMode, 0],
+                        captures[projectorMode, 2], lowerFrameOnly: true) + "]");
+            }
+            result.AppendLine("projector contribution lowerFrame=[" +
+                MeasureTerminalColorDifference(captures[0, 0], captures[1, 0],
+                    lowerFrameOnly: true) + "]");
+            int projectorContributionPixels = CountTerminalChangedLowerFramePixels(
+                captures[0, 0], captures[1, 0]);
+            if (projectorContributionPixels < 32)
+            {
+                throw new InvalidOperationException(
+                    "Terminal Projectors did not contribute visible floor pixels; " +
+                    "the OctaveStep comparison cannot be accepted. Captures: " +
+                    outputDirectory);
+            }
+
+            Directory.CreateDirectory(outputDirectory);
+            File.WriteAllText(Path.Combine(outputDirectory, "metrics.txt"),
+                result.ToString(), Encoding.UTF8);
+            return "terminal-decal-octave-isolation: " + result.ToString();
+        }
+        finally
+        {
+            foreach (var capture in captures)
+            {
+                capture?.Dispose();
+            }
+            driver.octaveStep = originalStep;
+            for (int index = 0; index < projectors.Length; index++)
+            {
+                if (projectors[index] != null)
+                {
+                    projectors[index].enabled = originalEnabled[index];
+                }
+            }
+            Physics.SyncTransforms();
+            if (!sceneWasDirty)
+            {
+                ClearAcceptanceSceneDirtiness(scene);
+            }
+        }
     }
 
     /// <summary>Terminalの正式な720 frame Scene View移動計測を開始します。</summary>

@@ -67,8 +67,8 @@ namespace Omni.Verification.Tests
         {
             var targets = OmniVerificationFlyCameraSceneInstaller.Targets;
 
-            Assert.That(targets.Count, Is.EqualTo(16));
-            Assert.That(targets.Select(target => target.ScenePath).Distinct().Count(), Is.EqualTo(16));
+            Assert.That(targets.Count, Is.EqualTo(17));
+            Assert.That(targets.Select(target => target.ScenePath).Distinct().Count(), Is.EqualTo(17));
             Assert.That(targets.Count(target => target.ScenePath == "Assets/Omni/Verification/Hub.unity" &&
                 target.CameraName == "Regression Camera"), Is.EqualTo(1));
             Assert.That(targets.Any(target => target.CameraName == "Reference Camera" &&

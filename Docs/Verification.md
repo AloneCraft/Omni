@@ -21,10 +21,34 @@
 | Radial Shader 変換・Forward制約 | `run-shader-pipeline-validator-tests` |
 | 描画統合回帰の生成 | `build-rendering-regression` |
 | 描画統合回帰の契約 | `run-rendering-regression-contract-tests` |
+| Checker Decal専用Sceneの生成 | `build-decal-verification` |
+| Functions共通のEditor比較UI | `open-functions-shader-comparison` ／ `run-functions-shader-comparison-tests` |
+| 実旧床UV式の独立した比較デモ | `build-legacy-floor-uv-demo`（専用Shaderのみ）、`build-floor-uv-demo-scene`（永続Scene/材質/mesh）、`run-legacy-floor-uv-demo-tests` |
+| DecalのOctaveStep不変性 | `run-decal-verification-tests` |
+| BRG入力8件の実行順切分け | `run-decal-input-only-tests`（入力のみ8件）、`run-decal-surface-input-sequence`／`run-decal-checker-input-sequence`（各先行checker 8件＋入力8件）、`run-decal-preinput-without-demo`（先行20件＋入力8件）、`run-decal-preinput-with-persistent-demo`／`run-decal-preinput-with-legacy-demo`（各床デモ2件を追加して30件）、`run-decal-flooruv-input-sequence`（両床デモ4件＋入力8件）。全34件で過去に観測した履歴依存の調査用であり、個別の合格は全件の代用ではない。 |
+| BRG色欠落のGraph再Import直後・初回描画切分け | `run-decal-brg-first-draw-after-import-diagnostic`（TMP生成Graph強制Import、checker生成Graph強制Import、Importなしをそれぞれ直前条件とし、BRG＋SingleCameraRequest／BRG＋StandardRequest／Legacy＋SingleCameraRequestの初回描画を別fixtureで測る。ImportなしのBRGではProjector OFFを追加し、その条件で明示的なBRG再構築要求を省く対照も測る。色・深度・ID・Camera event・元状態を保存し、GPU resident readbackは主画像撮影後にのみ実施する。診断11件のテスト成功は色描画の合格を意味せず、各`report.json`を確認する）。 |
+| BRG入力計測の描画要求入口の切分け | `run-decal-brg-input-diagnostic`（Forward+・原点・BRGでSingleCameraRequest／StandardRequest／SingleCameraRequest／StandardRequestの4条件） |
+| BRG材質切替後の初回描画診断 | `run-decal-brg-material-repeat-diagnostic`（Alphaとstatic Lightmapを各1件。前置描画後に初回・同じEditor更新内の2回目・実更新後の3回目を記録。初回欠落を再試行成功で置換しない） |
+| BRG投影チェッカーの実行順切分け | `run-decal-brg-checker-single`／`run-decal-brg-checker-single-forwardplus`（各BRG 1件）、`run-decal-brg-checker-two-brg`（Forward BRG→Forward+ BRG）、`run-decal-brg-checker-after-legacy`（直前Legacy 1件＋BRG）、`run-decal-brg-checker-build-first`（保存復元テスト＋BRG）、`run-decal-brg-checker-converter-only`（checker Graph変換＋BRG）、`run-decal-brg-checker-material-only`（変換Material更新＋BRG）、`run-decal-brg-checker-import-only`（既存Graphの強制Import＋BRG）、`run-decal-brg-checker-import-update`（同一UnityTest内で強制Import→実Editor update→BRGを順序固定）、`run-decal-brg-checker-four-legacy`（Legacy 4件＋BRG）、`run-decal-brg-checker-prefix`（全Gate冒頭の保存復元テスト＋Legacy 4件＋BRG）。元の合否条件は変えず、各RunのXML・GPU画像で比較する。 |
+| BRG材質変更・Projectorと撮影境界の切分け | `run-decal-brg-frame-diagnostic`（初期実床を共通確認後、同期／Editor更新1回と、ID描画即時／全本描画後の2軸を分離） |
+| BRG入力の実Shader／Graphics State観測 | `run-decal-brg-graphics-trace`（元の同期SurfaceInputsをControl→Trace→Controlで比較。WarmUp・再試行なし。Trace非対応・描画欠落は成功扱いにしない） |
+| BRG初回色欠落とDepth Primingの切分け | `run-decal-brg-depth-priming-diagnostic`（同じ初回ON状態でForced／Disabled／Forced／Disabled。実rendererのruntime値だけを各同期request中に変更し即復元。全体UI受入や製品修正とは別の診断） |
+| BRG床が消える条件での一軸比較 | `run-decal-brg-culling-factor-diagnostic`（Omni Debug Overlayのカリング ON／OFF／ON）、`run-decal-brg-priming-factor-diagnostic`（Depth Priming Forced／Disabled／Forced）。それぞれ同じ床・Camera・BRG・960×540の別実行で、初回欠落の再現、色・深度・法線、Camera別cullingと復元を記録する。独立ID描画は主画像の後にだけ行い、診断テストの成功を床描画の合格とみなさない。 |
+| BRG床消失の水平360°方位診断 | `run-decal-brg-azimuth-sweep-diagnostic`（保存済みDecal床をカメラ周囲30°刻みの12方位で、各方位BRG／Legacyの別Scene読込で撮る。0°を先頭・中間・末尾に反復し、最初の失敗が再現しない回や0°が途中で変わる回は方位因果を未判定とする。各主画像の後にIDと実深度で床の可視性を確認する。水平面の有限標本であり全方向の連続証明ではない） |
+| BRG色欠落の不透明直後／最終画像の切分け | `run-decal-brg-opaque-color-diagnostic`（元SurfaceInputsを観測あり／なし／ありで各1回。不透明直後の実activeColorを同request内でコピーし、最終色と対応付ける。観測ありではculling世代・sequenceと、撮影後のnative材質／Mesh登録照合も保存する。登録一致はGPU描画成功を保証しない。コピーによるRenderGraph依存への影響も区別し、空画像の一致を受入にしない） |
+| BRG実PassのFrame Debugger取得可否 | `run-decal-brg-frame-debugger-pilot`（元SurfaceInputsの各同期Camera requestを最初の失敗まで1回ずつ観測し、event名と元画像を対応付ける。詳細dataが取れなければlabels-onlyと明記する。Frame DebuggerはRenderGraphのメモリ再利用を変えるため、撮影成功だけで原因修正とせず、元画像判定・復元を別々に記録する） |
+| Terminal通常LitのUV校正 | `capture-terminal-lit-floor-calibration`（Step `0.01 → 1 → 0.1 → 0.01`、各Stepで6枚・計24枚を撮影。実材質の最終受入ではない） |
+| 同一カメラ・材質・OctaveStepでのBRG再構築前後の実描画 | `run-decal-brg-rebuild-test`（独立ID描画なし。`TestResults/DecalBrgRebuild`へ色・深度・カメラ別packet/culling記録） |
+| Terminal実Game CameraのOctaveStep・Projector分離比較（RenderRequest） | `capture-terminal-decal-octave-isolation` |
+| Terminalの自然Game ViewのOctaveStep往復撮影 | `capture-terminal-natural-gameview`（既存Game View RTを直接保存。RenderRequestなし） |
+| Terminal自然Game Viewの床描画・色固定の証明 | `capture-terminal-natural-floor-proof`（同じMainCameraで `.01 / 1 / .01` の各StepをDepth観測OFF→ONの6自然フレームで撮る。ONでは同一revisionの実Camera raw depthと元床Meshの独立Picking/DepthOnlyを照合し、下41%・2px侵食・1万画素以上の固定床maskを作る。後続床mask欠落0、各OFF/ON・Step間・往復の床色差は平均RGB絶対差≤1/255かつ最大channel差≤8/255を要求。観測passの影響、Depth不一致、復元失敗は不合格。`TestResults/TerminalNaturalGameView/<RunId>/capture-report.json` と画像、深度診断を確認する） |
+| Terminalの自然Game Viewでの影対照 | `capture-terminal-natural-shadow-control`（元の影／Light.shadows=None／復元の各3枚、計9枚） |
+| Terminal実材質の部品別模様診断 | `capture-terminal-decal-decomposition`（床のみ → 床＋Mesh Decal Ring → 床＋寄与のあるProjector 1個） |
 | 描画統合回帰 VFX 5資産 | `generate-rendering-regression-vfx`（5/5 Ready 必須） |
 | 描画統合回帰 Play 状態 | `open-rendering-regression` → `enter-playmode` → `rendering-regression-state` |
 | 描画統合回帰の証拠採取 | `capture-rendering-regression`（PNG/JSON。期待値未採点は `NotRun`） |
 | 既存 Radial Shader の差分再生成 | `generate-stale-radial-shaders` |
+| URP Lit の利用者向け生成経路の限定再生成 | `generate-radial-user-lit-sidecar`（既存GenerateでUser Litと共有HLSLを更新。製品Litの再生成とは別） |
 | 生成 Shader のコンパイル診断 | `check-generated-shader-errors` |
 | Logical投影 | `run-logical-projection-regression-test` |
 | 段階Scene | `run-interaction-stage-tests` |
@@ -36,6 +60,75 @@
 描画統合回帰の Case、Scene、結果状態と保証境界は [RenderingRegression.md](RenderingRegression.md) を参照します。`Unsupported` と `NotRun` は Passed に集約しません。
 
 コマンド追加・削除時はこの表を更新する前に、実際のValidateScriptと自動化テストを照合します。
+
+### Functions共通の対数ON/OFF比較UI
+
+`Tools > Omni > Verification > Functions Shader Comparison` は、`Assets/Omni/Verification/Functions/` 以下のDepth・Isolation・Lighting・Shader fixtureを選んで開くEditor専用UIです。安定したEdit Modeで保存先のあるFunctions Sceneを1つだけ開き、比較する範囲を選んで「比較を開始」します。
+
+- **Scene全体**: 既存の `RadialGlobalRenderSystem.WarpEnabled` による全Camera共通のON/OFFです。Depth・Isolation・Lightingの直接記述Shaderも、この全体比較を利用できます。
+- **選択Shaderのみ**: Scene内のShader一覧から対象を選択します。OFFでは選択Shaderを使う材質slotだけ、元Shaderを持つ一時cloneへ差し替えます。元の対応は既存catalog・manifestのGUID/localID・直接変換台帳の実参照を優先し、名前から推測しません。旧Functions fixtureの既知GUIDを持つ`RadialGlobalLit`に限り、台帳に対応がなく、不透明・alpha clipなし・keywordなし・planet array未使用の通常Lit材質ならEditor内で公式URP Litの実資産へ解決します。対応が不明・矛盾・非対応の場合は理由を表示して開始しません。共有Material/Shader assetは変更しません。
+
+単独切替は対応が解決できるMeshRenderer＋MeshFilter、およびURP DecalProjectorが対象です。VFX/Particle/Skinned/Terrain/procedural、明示登録されたBRG Renderer、無効な既存除外markerは対象外です。MeshRendererのOFFは既存除外markerで通常Renderer経路へ一時移行するため、BRGの同経路比較ではありません。選んでいない材質slotの参照は変えませんが、同一Renderer内の全slotがその描画経路になります。対数Camera下で未変換Shaderを使う負例なので、投影・形状が消える場合もあります。正常なStandard Camera描画の代用ではありません。
+
+`Functions/Isolation/Omni_Test_RenderBuffers.unity`の現行`RadialGlobalLit`はalpha clip材質やLineRenderer等とも共有されるため、そのShader全体の単独OFFは理由付きで拒否します。Depth・Isolation・Lightingで個別切替の実Camera経路を測るGPU回帰のうち、Isolationでは対象MeshRendererの実材質を維持し、同じShaderを使う非対象slotだけをテスト中に一時隔離して経路を検証します。これは現行Isolation Scene全体のShaderが個別切替対応済みという意味ではありません。比較UIはEditor専用であり、製品Playerの毎フレーム処理は増えません。
+
+個別の負例は、既存HLSLに切替が接続済みのGeometry・DepthWrite・DecalProjector・MotionVectors・VfxMotionVectorsだけを表示します。診断maskは全機能ONから選択bitだけを変更し、未実装bitを暗黙にOFFにしません。通常の生成Litへ接続されていないDecalReceiver、Lighting個別補正、Normalsなどはトグルに含めません。Lighting Sceneも全体ON/OFFでは比較できます。個別OFFは座標契約の一部を意図的に外す対照であり、正常な標準描画や性能受入の代わりではありません。
+
+開始値は終了・Scene切替・Play移行・Reload・ウィンドウ終了で復元します。外部操作で値が変わった場合は一致しない値を上書きせず警告します。同じ値を書いた別ツールの所有までは検出できないため、Profilerや自動テスト・別の診断と同時に使用しないでください。既存診断globalが有効、またはEditMode実行中の回帰Controllerが有効な場合は開始を拒否します。
+
+「現在の状態を読み直す」と窓へのフォーカス時にも所有値を確認します。復元に失敗した場合は成功と表示せず、窓からのScene切替を中止して明示的な終了操作を可能な状態に保ちます。OFFでは巨大・微小fixtureが標準投影の範囲外へ出る場合があります。対象の消失はON/OFFの観測として記録し、ONへ戻したときの実描画復帰を別に確認します。
+
+単独比較は保存前にも終了・復元し、一時材質を保存対象にしません。復元未完了なら対象Sceneの保存を拒否します。外部で別の参照へ変更されたslotは上書きしません。途中で行った別のScene編集を守るため、復元後もdirtyを勝手に解除せず、必要な保存を案内します。比較の終了時イベントは利用しますが、毎frame監視は行いません。
+
+UIと所有管理はEditor assemblyだけにあり、新しいRuntimeコンポーネント型・描画callback・毎フレーム監視・Shader分岐・keywordを追加しません。単独OFF中の除外markerは既存機構を一時使用し、所有したものだけを破棄します。全体比較と単独比較は同時開始できません。新しいPlayer用の切替APIはありません。`run-functions-shader-comparison-tests` が所有・復元と代表Functions Sceneの実描画への反映を確認します。UI操作中の材質差替え・BRG再構築コストは、製品の通常実行に常駐する負荷とは区別します。
+
+### 床UVの実旧式との比較
+
+`Decal Octave Demo` ウィンドウ下段の「床 UV デモを開く」は、投影比較とは別の `Functions/FloorUvDemo.unity` を開きます。「現在の床 UV 補正」と「実旧式の床 UV 補間」を選び、`0.01 → 1 → 0.01` を比較します。投影ProjectorはOFF、対数形状・深度はONのままです。同じ橙／青16×16 checkerと粗い2三角形の平面で、実旧式のUV補間誤差を見やすくします。Terminal元meshや旧Projector復元の完全再現ではありません。
+
+床だけを既存のBRG除外指定でNative/Legacyへ固定し、全体backendは変更しません。現在式／旧式の材質とquadは永続assetなので、式とStepの変更はUndoでき、そのままScene保存・再読込みできます。窓を閉じても設定は戻りません。共通Functions比較との同時操作、Play中、Projector有効、未知の材質/Shader/meshなど前提外の状態では切替を拒否します。
+
+初回生成・再生成は、別Sceneを開いた状態で下段の明示生成ボタン、または `build-floor-uv-demo-scene` を使います。開いているFloorUvDemo、未命名Scene、未保存の元DecalDemo・生成assetがあれば停止します。元Sceneをリロードせず、active Scene・dirty・Lightmap配列とmodeを保持します。再生成は専用出力を更新しGUIDを維持します。途中失敗時は既存の専用Scene本文を復旧しますが、全生成assetをまとめたトランザクションではありません。
+
+検証専用Shaderは現在の共通Litを複製し、UV/Lightmap UVの頂点側乗算とfragment側除算だけを逆適用します。元Shaderと製品HLSLは変更せず、指定アンカーの欠損・重複は失敗とします。出力のsource SHA/GUIDと旧版根拠は専用 `provenance.json` に記録します。`run-legacy-floor-uv-demo-tests` は生成契約、保存コピーの再読込み、一時診断床と永続デモそれぞれの新旧6撮影を検査します。初回の実床色と深度から固定した領域を維持し、深度欠落0・同Stepの新旧深度一致・両式の往復復帰を要求します。結果は `TestResults/DecalLegacyFloorUv/<RunId>/historical-uv.json` です。
+
+### DecalのOctaveStep比較
+
+目視確認は `Tools > Omni > Verification > Decal Octave Demo` を開きます。「検証シーンを開く」で `Functions/DecalDemo.unity` を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。OctaveStep `1 / 0.1 / 0.01` と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
+
+`build-decal-verification` は `Assets/Omni/Verification/Functions/Decal.unity` の固定fixtureと `DecalDemo.unity` の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
+
+`run-decal-verification-tests` は設定済みのDBuffer経路をForward／Forward+、Legacy／BRG、原点／Terminalと同じroot平行移動 `(74, 364, -2419)` で描画します。床checkerと投影checkerを別々に測り、Radial `OctaveStep = 1 / 0.1 / 0.01` の色分類と位置を比較します。Legacyの投影checkerにはStandard比較も含みます。GPU ID maskに加えて両色が十分に描かれたことを確認し、結果を `TestResults/DecalSurfaceOctave/<RunId>/` と `TestResults/DecalOctave/<RunId>/` に保存します。
+
+`run-decal-demo-tests` はデモ生成時のLightmap/未保存Scene/GUID保持、Terminal checker資産、Terminal位置・Forward+・BRGの7フレーム比較を絞って実行します。設定変更後にEditor更新を1回跨ぎ、変換済み `.01→1→.01`、未変換の同往復、変換済みへ復帰を撮影し、独立ID描画は全本描画の保存後に行います。自然Game ViewのRT読取りとは異なり、各フレームのSingleCameraRequestです。未変換側が消える場合は、床の実深度・下地checkerの存在・対応版へ戻した一致を確認した上で「投影欠落」と記録します。「旧バグの滑り再現」や「背景画像の一致」と同一視しません。結果は `TestResults/DecalTerminalGraphChecker/<RunId>/result.json` です。
+
+加算生成を行う前に、開いている未命名Sceneは一度保存してください。未命名Sceneがある場合は生成資産を更新する前に理由付きで停止します。既存の保存先がある別Sceneの未保存変更は、生成時に保存・破棄しません。投影欠落の色評価では最初の画像からcheckerの評価領域を固定し、固定枠は色の分母に含めません。実深度の存在確認は独立IDの内部全体で維持します。
+
+Terminal本体は専用Sceneの合格だけで受け入れません。保存済み `TerminalScene.unity` を同一Game Camera／BRGで開き、`capture-terminal-decal-octave-isolation` で `0.01 → 1 → 0.01` を撮影します。Projectorを全て一時的に無効化して床との差を分離し、Projector有効時の下半画面への寄与が不足するとコマンドは失敗します。出力は `TestResults/TerminalDecalOctave/<RunId>/` です。Scene View、Player、Screen Space Decal、VFX Decalの受入へは一般化しません。
+
+`capture-terminal-decal-decomposition` は最初にopaque床候補を列挙し、各候補単体と全sceneの実カメラ深度が下41%で一致する面積から前景床を選びます。一致面積10000画素以上かつ一意な最大候補を要求し、32候補を超える場合や曖昧な場合は未検証として停止します。元の材質・ライト・後処理と実MainCameraを保ち、カメラのレイヤーフィルターとProjectorの一時的な有効状態で床のみ、床＋Mesh Decal Ring、床＋床への寄与が確認できたProjector 1個を分離します。Renderer.enabledとBRGの登録数を維持し、対象外RendererのGameObjectを一時的な未使用レイヤーへ移します。非表示物体の影は残り得るため、物体自体を無効化した照明条件と同一とは扱いません。各段階で `0.01 → 1 → 0.01` を撮影し、床だけの実カメラ深度から固定した画素範囲、描画存在、Camera別のカリング状態、BRG世代を確認します。結果は `TestResults/TerminalForegroundDecomposition/<RunId>/decomposition.json` と各PNG／EXRです。RGB差は模様の変化を調べる入口であり、UV滑りや最終受入の証明ではありません。切替後は元のレイヤー／camera mask／Projector／Stepへ戻します。
+
+`capture-terminal-natural-gameview` は既存のGame Viewをそのまま使い、実MainCameraの新しいRadial packet（Camera Component Entity ID、frame revision、Step）と描画context完了を照合した後、通常描画のRTを保存します。カメラ姿勢、Logical位置、画角、BRG世代、材質を変えず `.01 → 1 → .01` を撮影し、元Stepとdirty状態を復元確認します。結果は `TestResults/TerminalNaturalGameView/<RunId>/capture-report.json` とPNGです。RTが一意でない場合や30秒以内に対応フレームを得られない場合は失敗とし、撮影成立を画像の模様不変性の合格とは扱いません。
+
+部品別診断の追加対照では、既存3段階の後に全Projectorを無効にし、同じBRG世代のまま `Light.shadows = None` と元の影設定でそれぞれ `.01 → 1 → .01` を比較します。変更する照明入力はリアルタイム影設定だけで、baked shadowは除去しません。影設定とLightのdirty状態を例外時も復元・照合します。影を無効にして差が消えても製品の修正完了とは扱わず、UVと影の原因を分ける対照に限定します。
+
+`capture-terminal-natural-shadow-control` は同じ影の対照を、元のTerminal全体を表示した自然Game Viewで行います。元設定・影なし・元設定へ復元の順にそれぞれ `.01 → 1 → .01` を撮影します。Light.shadows以外のLight設定は変更せず、各フレームのLight状態と同じBRG世代を検査し、例外時も元値・serialized設定・dirtyを照合します。通常撮影同様に `TestResults/TerminalNaturalGameView` へ記録し、実際に床が描かれたかは画像を独立に確認します。即時RenderRequestの成功や背景一致をこの自然描画の合格根拠にしません。
+
+`Tools/Invoke-OmniDecalGate.ps1 -Command <command>` は対象Gateの応答、実装のSHA-256、今回の結果XMLを `TestResults/DecalAcceptance/<RunId>/` に保存します。テストGateは現在の要求より古いXMLを拒否し、追加されたDecalテストの完全修飾名と成功件数も確認します。captureコマンドの終了成功は撮影完了を意味し、模様の不変性が合格したことを意味しません。
+
+床入力の回帰にはNormal、Alpha、static Lightmapも含めます。対象床以外を無効化した入力fixtureでは、実カメラの不透明床Depthから固定maskを作り、最初の赤／緑checkerが実描画されていることも必須とします。AlphaはForward・DepthNormals・DepthOnlyの穴の一致を、LightmapはUV0と異なるUV1／STのcheckerを測ります。BRGのdynamic Lightmap供給とは別の検証です。反復する床入力8件だけは容量節約のためHDR・Depth・Normalsをメモリ上で測定し、PNG・JSON・数値結果を保存してEXRを省略します。各Runの`evidence-policy.txt`に明記し、他の詳細撮影は従来どおりEXRを保存します。Shader診断の`IsPassCompiled`は撮影外のkeyword状態に対する問い合わせであり、URPがPass内で使用した全variantの準備完了を直接証明しません。
+
+`run-decal-brg-input-diagnostic` は同一コンパイルの4ケースで公式描画要求の入口だけを交互に切り替えます。これは `run-decal-verification-tests` の本体ケースから分離した診断Gateです。全ケースをForward+・原点・BRGに固定し、描画前のresident GPU読み戻しと独立ID footprint描画は無効にします。実選択はテスト出力および各shader-before/after JSONの`captureRequest`へ保存します。一般のSurfaceInputs検証はSingleCameraRequestを維持します。この比較だけで描画要求入口やフレーム終了処理を原因と断定せず、各条件の色・深度・法線が実描画されているかを個別に確認します。
+
+通常Lit校正は各Stepでblack／white／gray／UV ramp／U shift／V shiftを撮影し、最後に保存済みCamera snapshotによる独立ID・深度の床maskを作ります。最低gain、全強信号領域のgray応答、既知UV shiftが成立しない場合は`diagnostic-not-passed`を維持します。Step間比較には共通maskと最初のStepで固定した有効maskの両方を使います。結果は`TestResults/TerminalLitFloorCalibration/<RunId>/calibration.json`。材質・Projector・Renderer・後処理・Step等は復元します。この校正だけから、Mesh Decal、Projector、実材質の最終合格を宣言してはいけません。
+
+Editorを使えない間は、次のオフライン検証を利用できます。どちらもAssetsを変更せず、Unityへコマンドを送信しません。
+
+- `Tools/Invoke-OmniDecalInjectorOfflineTests.ps1`: 実InjectorをUnityログだけのstubとともにコンパイルし、Graphのコピーに対してAlpha値・接続の保持、再注入の冪等性、未対応構造の拒否を確認します。結果は `TestResults/DecalInjectorOffline/<RunId>/result.json`。Shader import、AssetDatabaseの復旧、GUID参照、GPU描画はこの結果では保証しません。
+- `python -B Tools/Measure-OmniDecalCaptures.py <保存済みTerminalDecalOctaveディレクトリ> --output <結果JSON>`: EXR/PNGの上下方向を確認し、法線で抽出した水平面の内部についてProjector有効／無効の差と往復差を集計します。入力画像のSHA-256も保存します。対応する入力は既存isolationコマンドの非圧縮float RGBA EXRとReinhardプレビューPNGです。物体IDによる床の確定やUV出力の検証を代替しません。
+
+BRG所有Rendererを独立のID／DepthOnly passで測る場合、元RendererのMPBが本描画と同じとは限りません。撮影時のRadial frameとLogical poseから描画条件を再構成し、カメラ行列と深度規約も照合する必要があります。色の`half`出力とfloatのCamera Depthを比較する場合は、実際の量子化誤差を記録してから許容差を判断します。空maskや精度不一致を、単に閾値を緩めて合格にしません。
+
 ### 外部編集とStandard URP Module
 
 複数のC#、テスト、asmdefを外部から変更する場合は、`begin-external-edit-batch`が返したtokenを保持し、編集完了時に`end-external-edit-batch:<token>`を1回だけ実行します。通常の`refresh`はAssetDatabaseによる変更検出へ委譲し、強制コンパイルは`diagnostic-force-script-compilation`だけで明示します。応答の`assetRefreshes`、`compilationRequests`、`tundraCompletions`が1編集バッチにつき各1回を超えた場合は合格にしません。

@@ -59,6 +59,9 @@ Varyings DepthOnlyVertex(Attributes input)
 #endif
 
     output.omniDepthPositionOS = OmniRadialDepthPosition(input.position.xyz);
+#if defined(_ALPHATEST_ON)
+    output.uv *= output.omniDepthPositionOS.w;
+#endif
     return output;
 }
 
@@ -66,6 +69,9 @@ half DepthOnlyFragment(Varyings input, out float outputDepth : SV_Depth) : SV_TA
 {
     UNITY_SETUP_INSTANCE_ID(input);
     outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);
+#if defined(_ALPHATEST_ON)
+    input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f);
+#endif
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     #if defined(_PARALLAXMAP) && defined(_ALPHATEST_ON)

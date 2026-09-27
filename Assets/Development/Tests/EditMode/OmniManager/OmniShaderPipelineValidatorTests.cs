@@ -188,10 +188,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.AreEqual(sourceBefore, File.ReadAllText(Path.GetFullPath(sourcePath)),
                 "Managerが公式TMP ShaderGraph原本を書き換えました");
 
-            AssetDatabase.ImportAsset(
-                generatedPath,
-                ImportAssetOptions.ForceUpdate |
-                ImportAssetOptions.ForceSynchronousImport);
+            // Generateは生成内容が変わった時点でImportする。ここで同じGraphを
+            // 強制再Importせず、生成器の通常経路でShaderとして読めることを検査する。
             Shader generatedShader = AssetDatabase.LoadAssetAtPath<Shader>(generatedPath);
             Assert.IsNotNull(generatedShader, "生成ShaderGraphをShaderとしてロードできません");
             Assert.IsFalse(ShaderUtil.ShaderHasError(generatedShader),

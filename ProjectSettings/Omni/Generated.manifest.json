@@ -506,6 +506,62 @@
             "sourceName": "StandardDiffuse"
         },
         {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/DecalAlphaChecker_Source.mat",
+            "guid": "273d7a4b4b4a48e4782b6327039b38fe",
+            "sourceGuid": "b6e45159a907cce40b970c7023641824",
+            "sourceLocalId": 2100000,
+            "sourceName": "DecalAlphaChecker_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/DecalChecker_Source.mat",
+            "guid": "031dca5efe61f934eb65b39e1dc90ef2",
+            "sourceGuid": "bea427ce912ef2246ba89fab0074b34d",
+            "sourceLocalId": 2100000,
+            "sourceName": "DecalChecker_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/DecalLightmapChecker_Source.mat",
+            "guid": "bae16aaad4dbd2a46b13f3a40183d2d3",
+            "sourceGuid": "1e26a74ffb791a04ba9c69788e3ee71a",
+            "sourceLocalId": 2100000,
+            "sourceName": "DecalLightmapChecker_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/DecalMarker_Source.mat",
+            "guid": "e568543c429565d4b94a7a2d6b07f728",
+            "sourceGuid": "ba18cb5c30702c24f828cad6d28e860f",
+            "sourceLocalId": 2100000,
+            "sourceName": "DecalMarker_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/DecalNormalChecker_Source.mat",
+            "guid": "79bfa5c1e46b79344bf7120032061518",
+            "sourceGuid": "bd6df31be47dad547804ea690a2f1924",
+            "sourceLocalId": 2100000,
+            "sourceName": "DecalNormalChecker_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/DecalReceiver_Source.mat",
+            "guid": "efbce98ad28c2924a8f9c80d5df8c33a",
+            "sourceGuid": "d16d5cf373e375242abf193a950f09ac",
+            "sourceLocalId": 2100000,
+            "sourceName": "DecalReceiver_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/DecalSurfaceChecker_Source.mat",
+            "guid": "bd429a13c90c6cd4eaf0311c6c06c153",
+            "sourceGuid": "715f72739cb802244abde5feff5c8e45",
+            "sourceLocalId": 2100000,
+            "sourceName": "DecalSurfaceChecker_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/DecalTerminalChecker_Source.mat",
+            "guid": "a585b1cd715cb1a4997e7d11f4c8feae",
+            "sourceGuid": "372c97d18cbdf91429ccf7b5a0bc4303",
+            "sourceLocalId": 2100000,
+            "sourceName": "DecalTerminalChecker_Source"
+        },
+        {
             "path": "Assets/Radial/Project/Omni/Verification/Generated/Materials/RenderingRegression_Decal.mat",
             "guid": "473f71f870287cf4d9d959ec01d89083",
             "sourceGuid": "f4bae0fedc991cc46abfeb312b837a8a",

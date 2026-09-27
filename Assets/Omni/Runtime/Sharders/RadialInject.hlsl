@@ -656,25 +656,16 @@ float4 OmniRadialCameraPreviousViewRow2Value()
 #endif
 }
 
-// URP Decal Projector が scene depth から得る位置は、Radial 描画時には
-// 「native camera world + camera-relative mapped」の擬似 world 座標です。
-// Projector の unity_WorldToObject は native world を前提にするため、clip 判定の前に
-// camera packet と Radial の逆関数から元の float-safe world へ戻します。
+// URP Decal Projector のscene depthはRadial mapped空間です。inverse projectionと
+// 回転だけで復元したcamera-relative mapped座標を受け、Projectorのclip判定前に
+// Radialの逆関数から元のfloat-safe worldへ戻します。逆変換前は絶対worldを中継しません。
 //
 // DecalProjector 自体は Unity Transform を使うため、巨大 Logical world の任意位置を
 // floatへ復元する入口にはしません。指数差分で world-origin を除去し、native worldへ
 // 戻せない桁では有限値へ縮退します。
 float3 OmniRadialReconstructProjectorWorldPosition(
-    float3 mappedWorldPosition)
+    float3 mappedCameraRelative)
 {
-    if (OmniRadialCameraStateValue().x <= 0.5f ||
-        !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DECAL_PROJECTOR))
-    {
-        return mappedWorldPosition;
-    }
-
-    float3 mappedCameraRelative =
-        mappedWorldPosition - GetCurrentViewPosition();
     float4 curve = OmniRadialCameraCurveValue();
     bool presentationEye = OmniRadialCameraStateValue().z > 0.5f;
     float4 eyeValue = OmniRadialCameraEyeRelativeValue();

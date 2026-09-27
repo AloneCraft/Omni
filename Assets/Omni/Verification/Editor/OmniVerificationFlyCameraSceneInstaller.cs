@@ -29,6 +29,7 @@ namespace Omni.Verification.Editor
         private static readonly SceneCameraTarget[] s_Targets =
         {
             new("Assets/Omni/Verification/Hub.unity", "Regression Camera"),
+            new(DecalVerificationSceneBuilder.ScenePath, DecalVerificationSceneBuilder.CameraName),
             new("Assets/Omni/Verification/Functions/Depth/D02_EyePlaneStraddling.unity", "Reference Camera"),
             new("Assets/Omni/Verification/Functions/Depth/D03_DepthPrimingPasses.unity", "Reference Camera"),
             new("Assets/Omni/Verification/Functions/Depth/D04_HugeFloorLimit.unity", "Reference Camera"),

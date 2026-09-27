@@ -230,6 +230,13 @@ Varyings LitPassVertex(Attributes input)
     output.positionCS = vertexInput.positionCS;
 
     output.omniDepthPositionOS = OmniRadialDepthPosition(input.positionOS.xyz);
+    output.uv *= output.omniDepthPositionOS.w;
+#if defined(LIGHTMAP_ON)
+    output.staticLightmapUV *= output.omniDepthPositionOS.w;
+#endif
+#if defined(DYNAMICLIGHTMAP_ON)
+    output.dynamicLightmapUV *= output.omniDepthPositionOS.w;
+#endif
     return output;
 }
 
@@ -244,6 +251,13 @@ void LitPassFragment(
 {
     UNITY_SETUP_INSTANCE_ID(input);
     outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);
+    input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f);
+#if defined(LIGHTMAP_ON)
+    input.staticLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);
+#endif
+#if defined(DYNAMICLIGHTMAP_ON)
+    input.dynamicLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);
+#endif
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
 #if defined(_PARALLAXMAP)

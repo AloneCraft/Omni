@@ -44,6 +44,8 @@ namespace Omni.Verification
             public readonly bool RadialEyeAtWarpCenter;
             public readonly Omni.RadialSettings RadialSettings;
             public readonly Omni.Rendering.Radial.GpuFrame RadialGpuFrame;
+            internal readonly Omni.Rendering.Radial.ViewSnapshot RadialSnapshot;
+            internal readonly Matrix4x4 GpuProjectionMatrix;
 
             internal Capture(
                 Color[] pixels,
@@ -61,7 +63,9 @@ namespace Omni.Verification
                 bool radialActive,
                 bool radialEyeAtWarpCenter,
                 Omni.RadialSettings radialSettings,
-                Omni.Rendering.Radial.GpuFrame radialGpuFrame)
+                Omni.Rendering.Radial.GpuFrame radialGpuFrame,
+                Omni.Rendering.Radial.ViewSnapshot radialSnapshot,
+                Matrix4x4 gpuProjectionMatrix)
             {
                 Pixels = pixels;
                 DepthPixels = depthPixels;
@@ -79,6 +83,8 @@ namespace Omni.Verification
                 RadialEyeAtWarpCenter = radialEyeAtWarpCenter;
                 RadialSettings = radialSettings;
                 RadialGpuFrame = radialGpuFrame;
+                RadialSnapshot = radialSnapshot;
+                GpuProjectionMatrix = gpuProjectionMatrix;
             }
 
             public void Dispose()
@@ -98,6 +104,40 @@ namespace Omni.Verification
             bool requireInputBuffers = true,
             bool captureRendererMask = true,
             bool previewDisplayColor = false)
+        {
+            return CaptureHdrCore(camera, target, outputDirectory, stem, width, height, physicalBounds,
+                requireInputBuffers, captureRendererMask, previewDisplayColor, standardRequest: false,
+                writeExr: true);
+        }
+
+        // Compare URP's complete Render/EndFrame boundary against SingleCameraRequest.
+        internal static Capture CaptureHdrStandardRequest(
+            Camera camera, Renderer target, string outputDirectory, string stem,
+            int width = 960, int height = 540, Bounds? physicalBounds = null,
+            bool requireInputBuffers = true, bool captureRendererMask = true, bool previewDisplayColor = false)
+        {
+            return CaptureHdrCore(camera, target, outputDirectory, stem, width, height, physicalBounds,
+                requireInputBuffers, captureRendererMask, previewDisplayColor, standardRequest: true,
+                writeExr: true);
+        }
+
+        // SurfaceInputs の反復測定専用。GPU の HDR/Depth/Normals readback と PNG は維持し、
+        // 大容量の EXR 証跡だけを省く。通常 CaptureHdr の既定動作は変えない。
+        internal static Capture CaptureHdrWithoutExrForTests(
+            Camera camera, Renderer target, string outputDirectory, string stem,
+            bool captureRendererMask, bool standardRequest)
+        {
+            return CaptureHdrCore(camera, target, outputDirectory, stem,
+                960, 540, null, requireInputBuffers: true,
+                captureRendererMask: captureRendererMask,
+                previewDisplayColor: false, standardRequest: standardRequest, writeExr: false);
+        }
+
+        private static Capture CaptureHdrCore(
+            Camera camera, Renderer target, string outputDirectory, string stem,
+            int width, int height, Bounds? physicalBounds,
+            bool requireInputBuffers, bool captureRendererMask, bool previewDisplayColor,
+            bool standardRequest, bool writeExr)
         {
             if (camera == null) throw new ArgumentNullException(nameof(camera));
             if (target == null) throw new ArgumentNullException(nameof(target));
@@ -130,13 +170,6 @@ namespace Omni.Verification
                 if (!renderTexture.Create())
                     throw new InvalidOperationException(
                         "HDR RenderTexture could not be created.");
-                var request = new UniversalRenderPipeline.SingleCameraRequest
-                {
-                    destination = renderTexture
-                };
-                if (!RenderPipeline.SupportsRenderRequest(camera, request))
-                    throw new InvalidOperationException(
-                        "The active render pipeline does not support SingleCameraRequest.");
                 // URPのSingleCameraRequestは通常Camera経路の
                 // UpdateVolumeFrameworkを呼ばない。APV worldOffsetを含む
                 // Camera専用stackを、要求中だけ明示的に準備する。
@@ -152,7 +185,20 @@ namespace Omni.Verification
                     volumeManager.stack = requestVolumeStack;
                 }
                 camera.targetTexture = renderTexture;
-                RenderPipeline.SubmitRenderRequest(camera, request);
+                if (standardRequest)
+                {
+                    var request = new RenderPipeline.StandardRequest { destination = renderTexture };
+                    if (!RenderPipeline.SupportsRenderRequest(camera, request))
+                        throw new InvalidOperationException("The active render pipeline does not support StandardRequest.");
+                    RenderPipeline.SubmitRenderRequest(camera, request);
+                }
+                else
+                {
+                    var request = new UniversalRenderPipeline.SingleCameraRequest { destination = renderTexture };
+                    if (!RenderPipeline.SupportsRenderRequest(camera, request))
+                        throw new InvalidOperationException("The active render pipeline does not support SingleCameraRequest.");
+                    RenderPipeline.SubmitRenderRequest(camera, request);
+                }
                 inputCapture.CompleteReadback();
                 if (requireInputBuffers && !inputCapture.WasCaptured)
                     throw new InvalidOperationException(
@@ -164,13 +210,27 @@ namespace Omni.Verification
                 hdr.Apply(false, false);
 
                 Color[] pixels = hdr.GetPixels();
-                // On/Off切り分けでは追加のPicking drawによるCamera packet変更を避ける。
-                bool[] mask = captureRendererMask
-                    ? CreateRendererGpuMask(camera, target, width, height)
-                    : new bool[width * height];
-                File.WriteAllBytes(
-                    Path.Combine(outputDirectory, stem + ".exr"),
-                    hdr.EncodeToEXR(Texture2D.EXRFlags.OutputAsFloat));
+                // 本描画時のpacketと実URP行列を独立drawへ渡す。再Applyで別revisionへ変えない。
+                var capture = new Capture(pixels,
+                    inputCapture.DepthPixels ?? Array.Empty<Color>(),
+                    inputCapture.NormalPixels ?? Array.Empty<Color>(),
+                    new bool[width * height], width, height,
+                    inputCapture.ProjectionMatrix, inputCapture.ViewMatrix,
+                    inputCapture.CameraPosition, inputCapture.CameraNearClipPlane,
+                    inputCapture.CameraFarClipPlane, inputCapture.HasRadialSnapshot,
+                    inputCapture.RadialActive, inputCapture.RadialEyeAtWarpCenter,
+                    inputCapture.RadialSettings, inputCapture.RadialGpuFrame,
+                    inputCapture.RadialSnapshot, inputCapture.GpuProjectionMatrix);
+                if (captureRendererMask)
+                {
+                    bool[] measuredMask = CreateRendererGpuMask(camera, new[] { target }, width, height, capture);
+                    Array.Copy(measuredMask, capture.Mask, measuredMask.Length);
+                }
+                bool[] mask = capture.Mask;
+                if (writeExr)
+                    File.WriteAllBytes(
+                        Path.Combine(outputDirectory, stem + ".exr"),
+                        hdr.EncodeToEXR(Texture2D.EXRFlags.OutputAsFloat));
                 WritePreviewPng(pixels, width, height,
                     Path.Combine(outputDirectory, stem + ".png"), previewDisplayColor);
                 if (captureRendererMask)
@@ -180,28 +240,12 @@ namespace Omni.Verification
                 {
                     WriteInputTexture(
                         inputCapture.DepthPixels, width, height,
-                        Path.Combine(outputDirectory, stem + "-depth-input"), true);
+                        Path.Combine(outputDirectory, stem + "-depth-input"), true, writeExr);
                     WriteInputTexture(
                         inputCapture.NormalPixels, width, height,
-                        Path.Combine(outputDirectory, stem + "-normal-input"), false);
+                        Path.Combine(outputDirectory, stem + "-normal-input"), false, writeExr);
                 }
-                return new Capture(
-                    pixels,
-                    inputCapture.DepthPixels ?? Array.Empty<Color>(),
-                    inputCapture.NormalPixels ?? Array.Empty<Color>(),
-                    mask,
-                    width,
-                    height,
-                    inputCapture.ProjectionMatrix,
-                    inputCapture.ViewMatrix,
-                    inputCapture.CameraPosition,
-                    inputCapture.CameraNearClipPlane,
-                    inputCapture.CameraFarClipPlane,
-                    inputCapture.HasRadialSnapshot,
-                    inputCapture.RadialActive,
-                    inputCapture.RadialEyeAtWarpCenter,
-                    inputCapture.RadialSettings,
-                    inputCapture.RadialGpuFrame);
+                return capture;
             }
             finally
             {
@@ -1275,6 +1319,129 @@ namespace Omni.Verification
         }
 
         /// <summary>
+        /// Functions/DecalとTerminal診断で、本描画時のpacketを独立Passへ供給します。
+        /// Renderer MPBとBRG所有権を変更せず、SRP globalは同じcommand内で復元します。
+        /// </summary>
+        internal sealed class CapturedSurfaceDrawScope : IDisposable
+        {
+            private static readonly string[] MatrixNames =
+            {
+                "unity_MatrixV", "glstate_matrix_projection", "unity_MatrixVP",
+                "unity_MatrixInvV", "unity_MatrixInvP", "unity_MatrixInvVP"
+            };
+            private readonly CommandBuffer command;
+            private readonly Camera camera;
+            private readonly Capture capture;
+            private readonly Matrix4x4[] previousMatrices;
+            private readonly Vector4 previousSelection;
+            private readonly Vector4 previousCameraPosition;
+            private readonly Vector4 previousOrtho;
+            private bool disposed;
+
+            internal CapturedSurfaceDrawScope(CommandBuffer command, Camera camera, Capture capture)
+            {
+                this.command = command ?? throw new ArgumentNullException(nameof(command));
+                this.camera = camera != null ? camera : throw new ArgumentNullException(nameof(camera));
+                this.capture = capture ?? throw new ArgumentNullException(nameof(capture));
+                if (capture.RadialActive && (!capture.HasRadialSnapshot ||
+                    capture.RadialSnapshot.CameraInstanceId != camera.GetEntityId() ||
+                    !capture.RadialGpuFrame.IsUsable))
+                    throw new InvalidOperationException("Captured Radial camera packet is unavailable or mismatched.");
+                if (capture.GpuProjectionMatrix == Matrix4x4.zero ||
+                    !IsFinite(capture.GpuProjectionMatrix) || !IsFinite(capture.ViewMatrix))
+                    throw new InvalidOperationException("Captured GPU projection is unavailable.");
+                previousMatrices = new Matrix4x4[MatrixNames.Length];
+                for (int index = 0; index < MatrixNames.Length; index++)
+                    previousMatrices[index] = Shader.GetGlobalMatrix(MatrixNames[index]);
+                previousSelection = Shader.GetGlobalVector("_SelectionID");
+                previousCameraPosition = Shader.GetGlobalVector("_WorldSpaceCameraPos");
+                previousOrtho = Shader.GetGlobalVector("unity_OrthoParams");
+                // SetViewProjectionMatricesだけではURPのUNITY_MATRIX_Pが更新されません。
+                RenderingUtils.SetViewAndProjectionMatrices(command, capture.ViewMatrix,
+                    capture.GpuProjectionMatrix, true);
+                command.SetGlobalVector("_WorldSpaceCameraPos", capture.CameraPosition);
+                Vector4 ortho = previousOrtho;
+                ortho.w = Mathf.Abs(capture.ProjectionMatrix.m33) > .5f ? 1f : 0f;
+                command.SetGlobalVector("unity_OrthoParams", ortho);
+            }
+
+            /// <summary>生成済みshaderの指定passへ、元Rendererとは独立したcapture MPBを渡します。</summary>
+            internal void Draw(Renderer renderer, Material material, int subMesh, int pass,
+                Vector4? selection = null)
+            {
+                if (disposed) throw new ObjectDisposedException(nameof(CapturedSurfaceDrawScope));
+                if (renderer == null || material == null || pass < 0 ||
+                    !renderer.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null)
+                    throw new InvalidOperationException("Captured surface draw requires a MeshRenderer and a valid material pass.");
+                var block = new MaterialPropertyBlock();
+                int materialCount = renderer.sharedMaterials.Length;
+                if (materialCount > 0) renderer.GetPropertyBlock(block, Math.Min(subMesh, materialCount - 1));
+                if (block.isEmpty) renderer.GetPropertyBlock(block);
+                Matrix4x4 objectMatrix = renderer.localToWorldMatrix;
+                if (capture.RadialActive)
+                {
+                    if (!Omni.RadialGlobalRenderSystem.TryResolveRenderPose(renderer, camera, default, out var pose) ||
+                        !Omni.Rendering.Radial.DrawTransform.TryCreate(capture.RadialSnapshot.WarpCenter,
+                            in pose, out var transform))
+                        throw new InvalidOperationException("Captured surface Logical pose cannot be encoded: " + renderer.name);
+                    Omni.RadialGlobalRenderSystem.WriteGpuFrameParameters(block, in capture.RadialGpuFrame);
+                    Omni.RadialGlobalRenderSystem.WriteRadialTransformParametersForPicking(block, in transform,
+                        Omni.RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer));
+                    // PickingはLogical packetだけで位置を決めるため、巨大座標のfloat展開を要求しない。
+                    if (selection.HasValue) objectMatrix = Matrix4x4.identity;
+                    // DepthOnly等のparallaxは有限な物理object matrixを必要とする。
+                    else if (!TryBuildCapturedPhysicalMatrix(in pose, capture, out objectMatrix))
+                        throw new InvalidOperationException("Captured surface physical matrix is not finite: " + renderer.name);
+                }
+                else
+                {
+                    Omni.RadialGlobalRenderSystem.ClearRadialTransformParameters(block);
+                }
+                if (selection.HasValue)
+                {
+                    block.SetVector("_SelectionID", selection.Value);
+                    command.SetGlobalVector("_SelectionID", selection.Value);
+                }
+                command.DrawMesh(filter.sharedMesh, objectMatrix, material, subMesh, pass, block);
+            }
+
+            public void Dispose()
+            {
+                if (disposed) return;
+                disposed = true;
+                for (int index = 0; index < MatrixNames.Length; index++)
+                    command.SetGlobalMatrix(MatrixNames[index], previousMatrices[index]);
+                command.SetGlobalVector("_SelectionID", previousSelection);
+                command.SetGlobalVector("_WorldSpaceCameraPos", previousCameraPosition);
+                command.SetGlobalVector("unity_OrthoParams", previousOrtho);
+            }
+
+            private static bool TryBuildCapturedPhysicalMatrix(in Omni.Logical.RenderPose pose,
+                Capture capture, out Matrix4x4 matrix)
+            {
+                matrix = Matrix4x4.identity;
+                if (!Omni.Rendering.Radial.DrawTransform.TryCreate(capture.RadialSnapshot.Eye,
+                        in pose, out var relative) ||
+                    !TryComposeFiniteRelative(relative, float3.zero, out float3 origin)) return false;
+                // 大きい相対位置との加算・減算で小さい基底を消さない。
+                float basisScale = math.exp2(relative.BasisExponent);
+                Vector4 r0 = relative.BasisRow0 * basisScale;
+                Vector4 r1 = relative.BasisRow1 * basisScale;
+                Vector4 r2 = relative.BasisRow2 * basisScale;
+                var bx = new float3(r0.x, r1.x, r2.x);
+                var by = new float3(r0.y, r1.y, r2.y);
+                var bz = new float3(r0.z, r1.z, r2.z);
+                Vector3 world = capture.CameraPosition + (Vector3)origin;
+                matrix = new Matrix4x4(new Vector4(bx.x, bx.y, bx.z, 0f),
+                    new Vector4(by.x, by.y, by.z, 0f), new Vector4(bz.x, bz.y, bz.z, 0f),
+                    new Vector4(world.x, world.y, world.z, 1f));
+                for (int index = 0; index < 16; index++)
+                    if (!float.IsFinite(matrix[index])) return false;
+                return true;
+            }
+        }
+
+        /// <summary>
         /// CaptureHdrと同じCamera投影で指定Renderer群を専用GPU targetへ描く。
         /// Cameraの再RenderやTAA履歴の更新は行わない。
         /// </summary>
@@ -1303,6 +1470,32 @@ namespace Omni.Verification
             Directory.CreateDirectory(outputDirectory);
             WriteMaskPng(mask, width, height,
                 Path.Combine(outputDirectory, stem + "-id.png"));
+            return mask;
+        }
+
+        // ScenePickingPassを持たない既知のfixtureについて、同じRadial描画契約の
+        // 検証用Materialで対象MeshのIDだけを描く。製品MaterialやSceneは変更しない。
+        internal static bool[] CaptureRendererGpuMaskWithMaterialForTests(
+            Camera camera,
+            Renderer target,
+            Material idMaterial,
+            Capture capture,
+            string outputDirectory,
+            string stem)
+        {
+            if (camera == null) throw new ArgumentNullException(nameof(camera));
+            if (target == null) throw new ArgumentNullException(nameof(target));
+            if (idMaterial == null || idMaterial.FindPass("ScenePickingPass") < 0)
+                throw new InvalidOperationException("The verification ID material requires ScenePickingPass.");
+            if (capture == null) throw new ArgumentNullException(nameof(capture));
+            if (string.IsNullOrWhiteSpace(outputDirectory))
+                throw new ArgumentException("Output directory is required.", nameof(outputDirectory));
+            if (string.IsNullOrWhiteSpace(stem))
+                throw new ArgumentException("Output stem is required.", nameof(stem));
+            bool[] mask = CreateRendererGpuMask(camera, new[] { target }, capture.Width, capture.Height,
+                capture, idMaterial);
+            Directory.CreateDirectory(outputDirectory);
+            WriteMaskPng(mask, capture.Width, capture.Height, Path.Combine(outputDirectory, stem + "-id.png"));
             return mask;
         }
 
@@ -1352,8 +1545,25 @@ namespace Omni.Verification
             Camera camera,
             IReadOnlyList<Renderer> targets,
             int width,
-            int height)
+            int height,
+            Capture capture = null,
+            Material idMaterialOverride = null)
         {
+            if (capture == null)
+            {
+                // 単独ID APIは直前のCamera packetを使用します。ApplyForCameraで共有状態を書き換えません。
+                bool hasSnapshot = Omni.RadialViewRegistry.TryGetCurrent(camera.GetEntityId(), out var snapshot);
+                bool active = hasSnapshot && snapshot.IsRadialActive;
+                if (camera.TryGetComponent(out Omni.RadialCamera requested) && requested.isActiveAndEnabled &&
+                    Omni.RadialGlobalRenderSystem.WarpEnabled && !hasSnapshot)
+                    throw new InvalidOperationException("Standalone ID capture could not acquire the requested Radial packet.");
+                Matrix4x4 projection = camera.projectionMatrix;
+                capture = new Capture(Array.Empty<Color>(), Array.Empty<Color>(), Array.Empty<Color>(),
+                    Array.Empty<bool>(), width, height, projection, camera.worldToCameraMatrix,
+                    camera.transform.position, camera.nearClipPlane, camera.farClipPlane,
+                    hasSnapshot, active, hasSnapshot && snapshot.IsEyeAtWarpCenter,
+                    snapshot.Settings, snapshot.GpuFrame, snapshot, GL.GetGPUProjectionMatrix(projection, true));
+            }
             var maskTarget = new RenderTexture(
                 width, height, 24, RenderTextureFormat.ARGB32,
                 RenderTextureReadWrite.Linear)
@@ -1363,9 +1573,6 @@ namespace Omni.Verification
             var texture = new Texture2D(
                 width, height, TextureFormat.RGBA32, false, true);
             RenderTexture previousActive = RenderTexture.active;
-            // Camera.Render後の共有packetを推測せず、この専用Cameraの状態を
-            // Picking draw直前に明示適用してCamera間リークを防ぎます。
-            Omni.RadialGlobalRenderSystem.ApplyForCamera(camera);
             var command = new CommandBuffer
             {
                 name = "Lighting Verification Target GPU ID"
@@ -1375,13 +1582,8 @@ namespace Omni.Verification
             {
                 command.SetRenderTarget(maskTarget);
                 command.ClearRenderTarget(true, true, Color.clear);
-                // SetViewProjectionMatricesはCameraの未変換projectionを受け取り、
-                // 実行時にbackend変換されます。GPU変換済み行列を渡すと二重変換になります。
-                command.SetViewProjectionMatrices(
-                    camera.worldToCameraMatrix,
-                    camera.projectionMatrix);
-                command.SetGlobalVector("_SelectionID", Color.white);
-
+                using (var surfaceDraw = new CapturedSurfaceDrawScope(command, camera, capture))
+                {
                 foreach (Renderer target in targets)
                 {
                     if (target == null || !target.enabled ||
@@ -1397,9 +1599,8 @@ namespace Omni.Verification
                     }
                     for (int subMesh = 0; subMesh < subMeshCount; subMesh++)
                     {
-                        Material material = materials.Length > 0
-                            ? materials[Math.Min(subMesh, materials.Length - 1)]
-                            : null;
+                        Material material = idMaterialOverride != null ? idMaterialOverride :
+                            materials.Length > 0 ? materials[Math.Min(subMesh, materials.Length - 1)] : null;
                         int pass = material != null
                             ? material.FindPass("ScenePickingPass")
                             : -1;
@@ -1414,7 +1615,7 @@ namespace Omni.Verification
                               radial.isActiveAndEnabled))
                         {
                             // Standard URP LitにはScenePickingPassがない。Standard Camera
-                            // の不透明メッシュだけ、同じGPU DrawRendererで白いIDを描く。
+                            // の不透明メッシュだけ、同じGPU DrawMeshで白いIDを描く。
                             if (standardIdMaterial == null)
                             {
                                 Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
@@ -1440,8 +1641,9 @@ namespace Omni.Verification
                             throw new InvalidOperationException(
                                 $"Renderer material has no Radial-compatible " +
                                 $"ScenePickingPass: {target.name}, subMesh={subMesh}.");
-                        command.DrawRenderer(target, material, subMesh, pass);
+                        surfaceDraw.Draw(target, material, subMesh, pass, Vector4.one);
                     }
+                }
                 }
                 Graphics.ExecuteCommandBuffer(command);
 
@@ -1805,16 +2007,18 @@ namespace Omni.Verification
         }
 
         private static void WriteInputTexture(
-            Color[] pixels, int width, int height, string stem, bool depthPreview)
+            Color[] pixels, int width, int height, string stem, bool depthPreview,
+            bool writeExr)
         {
             if (pixels == null || pixels.Length != width * height) return;
 
             var texture = new Texture2D(width, height, TextureFormat.RGBAFloat, false, true);
             texture.SetPixels(pixels);
             texture.Apply(false, false);
-            File.WriteAllBytes(
-                stem + ".exr",
-                texture.EncodeToEXR(Texture2D.EXRFlags.OutputAsFloat));
+            if (writeExr)
+                File.WriteAllBytes(
+                    stem + ".exr",
+                    texture.EncodeToEXR(Texture2D.EXRFlags.OutputAsFloat));
 
             var preview = new Color[pixels.Length];
             for (int i = 0; i < pixels.Length; i++)
@@ -1839,7 +2043,7 @@ namespace Omni.Verification
             UnityEngine.Object.DestroyImmediate(texture);
         }
 
-        private sealed class CameraInputCaptureSession : IDisposable
+        internal sealed class CameraInputCaptureSession : IDisposable
         {
             private readonly Camera targetCamera;
             private readonly int width;
@@ -1863,6 +2067,8 @@ namespace Omni.Verification
             public Omni.RadialSettings RadialSettings => capturePass.RadialSettings;
             public Omni.Rendering.Radial.GpuFrame RadialGpuFrame =>
                 capturePass.RadialGpuFrame;
+            public Omni.Rendering.Radial.ViewSnapshot RadialSnapshot => capturePass.RadialSnapshot;
+            public Matrix4x4 GpuProjectionMatrix => capturePass.GpuProjectionMatrix;
 
             public CameraInputCaptureSession(Camera camera, int captureWidth, int captureHeight)
             {
@@ -1982,6 +2188,8 @@ namespace Omni.Verification
             public bool RadialEyeAtWarpCenter { get; private set; }
             public Omni.RadialSettings RadialSettings { get; private set; }
             public Omni.Rendering.Radial.GpuFrame RadialGpuFrame { get; private set; }
+            public Omni.Rendering.Radial.ViewSnapshot RadialSnapshot { get; private set; }
+            public Matrix4x4 GpuProjectionMatrix { get; private set; }
 
             public CameraInputCapturePass(
                 Material captureMaterial,
@@ -2012,8 +2220,10 @@ namespace Omni.Verification
                     return;
                 }
 
-                ProjectionMatrix = camera.projectionMatrix;
-                ViewMatrix = camera.worldToCameraMatrix;
+                ProjectionMatrix = cameraData.GetProjectionMatrix();
+                ViewMatrix = cameraData.GetViewMatrix();
+                // SingleCameraRequestは専用RTへ描画する。TAA jitterも撮影時のURP行列へ含める。
+                GpuProjectionMatrix = GL.GetGPUProjectionMatrix(ProjectionMatrix, true);
                 CameraPosition = camera.transform.position;
                 CameraNearClipPlane = camera.nearClipPlane;
                 CameraFarClipPlane = camera.farClipPlane;
@@ -2026,6 +2236,7 @@ namespace Omni.Verification
                     RadialEyeAtWarpCenter = snapshot.IsEyeAtWarpCenter;
                     RadialSettings = snapshot.Settings;
                     RadialGpuFrame = snapshot.GpuFrame;
+                    RadialSnapshot = snapshot;
                 }
 
                 UniversalResourceData resources = frameData.Get<UniversalResourceData>();

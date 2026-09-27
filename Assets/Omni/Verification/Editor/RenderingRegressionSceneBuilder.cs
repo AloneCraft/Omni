@@ -89,6 +89,7 @@ namespace Omni.Verification.Editor
             BuildStandaloneScene(PerformanceScene, "Omni Performance", panel, fixture,
                 includeEcs: true, ecsMaterial: ecsMaterial, includeVfx: true, vfxAssets: vfxAssets);
             BuildIsolationScenes(panel, fixture, ecsMaterial, vfxAssets);
+            DecalVerificationSceneBuilder.Build();
             ValidateDepthMaterialKeywords("scene generation");
             AssetDatabase.SaveAssets();
             ValidateDepthMaterialKeywords("asset save");

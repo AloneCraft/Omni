@@ -182,7 +182,11 @@ namespace Omni.Editor.Manager.Hlsl
                 };
             }
 
-            return HlslRadialDepthRewrite.Apply(terrain.Text, normalized);
+            MaterializeResult depth = HlslRadialDepthRewrite.Apply(terrain.Text, normalized);
+            if (depth.Failed)
+                return depth;
+
+            return HlslRadialSurfaceUvRewrite.Apply(depth.Text, normalized);
         }
 
         /// <summary>

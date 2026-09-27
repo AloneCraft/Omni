@@ -195,8 +195,7 @@ namespace Omni.Verification.Tests
                 Is.EqualTo("d77f7a4cdcb2643618b950c16172ddd2"));
             Assert.That(AssetDatabase.IsValidFolder(
                 "Assets/Omni/Verification/Functions/Decal"), Is.False);
-            Assert.That(AssetDatabase.IsValidFolder(
-                "Assets/Radial/User/Omni/Verification"), Is.False);
+            // 専用checkerの変換物も存在するため、共有fixtureの所有先は以下のGUIDと参照で検証します。
             Assert.That(AssetDatabase.AssetPathToGUID(canonicalRadialGraphPath),
                 Is.EqualTo("03c9572d4fbf5294aabf17fb5a9f1dd9"));
 

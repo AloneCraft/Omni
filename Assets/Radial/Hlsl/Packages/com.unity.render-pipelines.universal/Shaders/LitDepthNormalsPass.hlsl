@@ -88,6 +88,9 @@ Varyings DepthNormalsVertex(Attributes input)
     #endif
 
     output.omniDepthPositionOS = OmniRadialDepthPosition(input.positionOS.xyz);
+#if defined(REQUIRES_UV_INTERPOLATOR)
+    output.uv *= output.omniDepthPositionOS.w;
+#endif
     return output;
 }
 
@@ -101,6 +104,9 @@ void DepthNormalsFragment(
 {
     UNITY_SETUP_INSTANCE_ID(input);
     outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);
+#if defined(REQUIRES_UV_INTERPOLATOR)
+    input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f);
+#endif
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     #if defined(_PARALLAXMAP)

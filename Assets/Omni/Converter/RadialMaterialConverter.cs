@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using Omni.Localization;
 using UnityEditor;
+using UnityEditor.AssetImporters;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -295,13 +296,14 @@ namespace Omni.Converter
         }
 
         internal static string ConvertShaderGraphForTests(
-            string shaderGraphPath,string destinationPath)
+            string shaderGraphPath,string destinationPath,Action<string> afterImport = null)
         {
-            return ConvertShaderGraphToPath(shaderGraphPath,destinationPath);
+            return ConvertShaderGraphToPath(shaderGraphPath,destinationPath,afterImport);
         }
 
-        private static string ConvertShaderGraphToPath(
-            string shaderGraphPath,string dstPath)
+        /// <summary>ManagerとMaterial変換から同じ注入・import・復旧トランザクションを使います。</summary>
+        internal static string ConvertShaderGraphToPath(
+            string shaderGraphPath,string dstPath,Action<string> afterImport = null)
         {
             if (string.IsNullOrEmpty(shaderGraphPath) ||
                 !shaderGraphPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase) ||
@@ -316,26 +318,205 @@ namespace Omni.Converter
 
             string fullSrcPath = UnityAssetPathResolver.GetFullPath(shaderGraphPath);
             string fullDstPath = Path.GetFullPath(dstPath);
+            string fullMetaPath = fullDstPath + ".meta";
+            byte[] previousAsset = null;
+            byte[] previousMeta = null;
+            bool replacing = false;
+            bool assetEditing = false;
+            string previousGuid = string.Empty;
+            bool previousShaderWasLoaded = false;
 
             try
             {
-                // Generator経路と同じcanonical injectorを必ず通す。
-                File.Copy(fullSrcPath, fullDstPath, overwrite: true);
-                OmniShaderGraphInjector.InjectRadialWarp(dstPath);
-                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+                if (string.Equals(fullSrcPath, fullDstPath, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("ShaderGraph source and destination must differ.");
+                byte[] sourceBytes = File.ReadAllBytes(fullSrcPath);
+                string sourceText = File.ReadAllText(fullSrcPath);
+                bool requiresDecalProjector = sourceText.IndexOf(
+                    "UniversalDecalSubTarget", StringComparison.Ordinal) >= 0;
+                Shader sourceShader = shaderGraphPath.StartsWith("Assets/", StringComparison.Ordinal) ||
+                    shaderGraphPath.StartsWith("Packages/", StringComparison.Ordinal)
+                    ? AssetDatabase.LoadAssetAtPath<Shader>(shaderGraphPath) : null;
+                string[] expectedPasses = requiresDecalProjector && sourceShader != null &&
+                    sourceShader.isSupported && !ShaderUtil.ShaderHasError(sourceShader)
+                    ? ReadShaderPassNames(sourceShader) : null;
+                previousAsset = File.Exists(fullDstPath) ? File.ReadAllBytes(fullDstPath) : null;
+                previousMeta = File.Exists(fullMetaPath) ? File.ReadAllBytes(fullMetaPath) : null;
+                previousGuid = AssetDatabase.AssetPathToGUID(dstPath);
+                previousShaderWasLoaded = AssetDatabase.LoadAssetAtPath<Shader>(dstPath) != null;
+                // IDは生成先asset pathから導出されるため、そのパスを使って完成形を先に計算します。
+                // 同一内容の再生成でShaderを破棄・再importすると、同一Editor描画中のBRGが
+                // 古いnative Shader状態を参照し得るため、検証済みのno-opだけを省きます。
+                byte[] generatedBytes = OmniShaderGraphInjector.CreateInjectedGraphBytes(sourceBytes, dstPath);
+                if (afterImport == null && previousAsset != null && previousMeta != null &&
+                    !string.IsNullOrEmpty(previousGuid) && AreBytesEqual(previousAsset, generatedBytes) &&
+                    TryValidateImportedShaderGraph(dstPath, requiresDecalProjector, out _) &&
+                    (!requiresDecalProjector || OmniShaderGraphInjector.TryValidateDecalProjectorGraph(
+                        File.ReadAllText(fullDstPath), out _)))
+                {
+                    Shader current = AssetDatabase.LoadAssetAtPath<Shader>(dstPath);
+                    if (current != null &&
+                        AssetDatabase.TryGetGUIDAndLocalFileIdentifier(current, out string loadedGuid, out long _) &&
+                        string.Equals(previousGuid, loadedGuid, StringComparison.OrdinalIgnoreCase) &&
+                        (expectedPasses == null || ShaderPassNamesMatch(expectedPasses, ReadShaderPassNames(current))))
+                        return dstPath;
+                }
+                // Importerが保持するmemory-mapを解放し、完成するまで未注入Graphをimportさせません。
+                AssetDatabase.StartAssetEditing();
+                assetEditing = true;
+                replacing = true;
+                if (previousAsset != null || previousMeta != null ||
+                    !string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(dstPath)))
+                {
+                    AssetDatabase.DeleteAsset(dstPath);
+                    AssetDatabase.ReleaseCachedFileHandles();
+                    if (File.Exists(fullDstPath)) File.Delete(fullDstPath);
+                    if (File.Exists(fullMetaPath)) File.Delete(fullMetaPath);
+                }
+                if (previousMeta != null) File.WriteAllBytes(fullMetaPath, previousMeta);
+                File.WriteAllBytes(fullDstPath, generatedBytes);
+                EndShaderGraphEditing(ref assetEditing);
+                AssetDatabase.ImportAsset(dstPath,
+                    ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                // 故障注入はimport後の復旧テスト専用。復旧importでは呼びません。
+                afterImport?.Invoke(dstPath);
+                if (!TryValidateImportedShaderGraph(dstPath, requiresDecalProjector, out string importReason))
+                    throw new InvalidDataException(importReason);
+                if (expectedPasses != null)
+                {
+                    string[] actualPasses = ReadShaderPassNames(AssetDatabase.LoadAssetAtPath<Shader>(dstPath));
+                    if (!ShaderPassNamesMatch(expectedPasses, actualPasses))
+                        throw new InvalidDataException("Decal ShaderGraph changed the source Pass contract: " + dstPath);
+                }
+                if (!string.IsNullOrEmpty(previousGuid) &&
+                    !string.Equals(previousGuid, AssetDatabase.AssetPathToGUID(dstPath), StringComparison.Ordinal))
+                    throw new InvalidDataException("ShaderGraph regeneration changed its GUID: " + dstPath);
                 return dstPath;
             }
             catch (Exception ex)
             {
-                // コピー失敗時はクリーンアップ
-                if (File.Exists(fullDstPath))
+                // 未対応Graphを拒否しても、既存Material/SceneのGUID参照先を失わせません。
+                if (replacing)
                 {
-                    try { File.Delete(fullDstPath); } catch { /* ignore */ }
+                    try
+                    {
+                        if (!assetEditing)
+                        {
+                            AssetDatabase.StartAssetEditing();
+                            assetEditing = true;
+                        }
+                        // 既にimport済みの失敗生成物もDBから除去し、memory-mapを解放します。
+                        AssetDatabase.DeleteAsset(dstPath);
+                        AssetDatabase.ReleaseCachedFileHandles();
+                        if (File.Exists(fullDstPath)) File.Delete(fullDstPath);
+                        if (File.Exists(fullMetaPath)) File.Delete(fullMetaPath);
+                        if (previousAsset != null) File.WriteAllBytes(fullDstPath, previousAsset);
+                        if (previousMeta != null) File.WriteAllBytes(fullMetaPath, previousMeta);
+                        EndShaderGraphEditing(ref assetEditing);
+                        if (previousAsset != null)
+                        {
+                            AssetDatabase.ImportAsset(dstPath,
+                                ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                            if (!string.IsNullOrEmpty(previousGuid) &&
+                                !string.Equals(previousGuid, AssetDatabase.AssetPathToGUID(dstPath), StringComparison.Ordinal))
+                                throw new InvalidDataException("Restored ShaderGraph GUID differs: " + dstPath);
+                            if (previousShaderWasLoaded && AssetDatabase.LoadAssetAtPath<Shader>(dstPath) == null)
+                                throw new InvalidDataException("Restored ShaderGraph was not loaded: " + dstPath);
+                        }
+                    }
+                    catch (Exception restoreError)
+                    {
+                        Debug.LogError($"[RadialConverter] ShaderGraph restore failed: {dstPath}\n{restoreError}");
+                    }
                 }
 
                 Debug.LogError(OmniL10n.Tr("[RadialConverter] ShaderGraph conversion failed: {0}\n{1}", shaderGraphPath, ex));
                 return null;
             }
+            finally
+            {
+                EndShaderGraphEditing(ref assetEditing);
+                if (replacing) AssetDatabase.ReleaseCachedFileHandles();
+            }
+        }
+
+        private static bool AreBytesEqual(byte[] left, byte[] right)
+        {
+            if (left == null || right == null || left.Length != right.Length) return false;
+            for (int index = 0; index < left.Length; index++)
+                if (left[index] != right[index]) return false;
+            return true;
+        }
+
+        private static void EndShaderGraphEditing(ref bool assetEditing)
+        {
+            if (!assetEditing) return;
+            assetEditing = false;
+            AssetDatabase.StopAssetEditing();
+        }
+
+        /// <summary>
+        /// importが例外を出さずErrorShaderへfallbackする場合も成功扱いにしません。
+        /// Terminalを含む既存Decal Materialの早期成功判定も、この同じ境界で検査します。
+        /// </summary>
+        internal static bool TryValidateImportedShaderGraph(
+            string shaderGraphPath, bool requiresDecalProjector, out string reason)
+        {
+            reason = string.Empty;
+            ImportLog log = AssetImporter.GetImportLog(shaderGraphPath);
+            if (log != null)
+            {
+                foreach (ImportLog.ImportLogEntry entry in log.logEntries)
+                {
+                    if ((entry.flags & ImportLogFlags.Error) == 0) continue;
+                    reason = $"ShaderGraph import error: {shaderGraphPath}. {entry.message}";
+                    return false;
+                }
+            }
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderGraphPath);
+            if (shader == null || !shader.isSupported || ShaderUtil.ShaderHasError(shader))
+            {
+                reason = $"Imported ShaderGraph is missing, unsupported, or has shader errors: {shaderGraphPath}";
+                return false;
+            }
+            if (requiresDecalProjector)
+            {
+                string[] passes = ReadShaderPassNames(shader);
+                // URP DecalProjector.IsValidと同じ可視Pass条件。Emission-onlyへDBufferを強制しません。
+                bool hasProjector = Array.IndexOf(passes, "DBufferProjector") >= 0 ||
+                    Array.IndexOf(passes, "DecalProjectorForwardEmissive") >= 0 ||
+                    Array.IndexOf(passes, "DecalScreenSpaceProjector") >= 0 ||
+                    Array.IndexOf(passes, "DecalGBufferProjector") >= 0;
+                if (!hasProjector)
+                {
+                    reason = $"Imported Decal ShaderGraph has no Projector Pass (possible ErrorShader fallback): {shaderGraphPath}";
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static string[] ReadShaderPassNames(Shader shader)
+        {
+            var material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var names = new string[material.passCount];
+                for (int index = 0; index < names.Length; index++) names[index] = material.GetPassName(index);
+                return names;
+            }
+            finally
+            {
+                Object.DestroyImmediate(material);
+            }
+        }
+
+        private static bool ShaderPassNamesMatch(string[] expected, string[] actual)
+        {
+            if (expected.Length != actual.Length) return false;
+            for (int index = 0; index < expected.Length; index++)
+                if (!string.Equals(expected[index], actual[index], StringComparison.Ordinal)) return false;
+            return true;
         }
 
         /// <summary>

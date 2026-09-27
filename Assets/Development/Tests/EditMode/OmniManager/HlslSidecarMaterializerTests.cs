@@ -148,6 +148,77 @@ namespace Omni.Editor.Manager.Tests
                 "output.positionWS = vertexInput.positionWS;", result.Text);
         }
 
+        [TestCase("LitForwardPass.hlsl", true)]
+        [TestCase("DepthOnlyPass.hlsl", false)]
+        [TestCase("LitDepthNormalsPass.hlsl", false)]
+        public void MaterializeRadialLighting_PreservesPhysicalSurfaceUvInterpolation(
+            string passName, bool hasLightmapUv)
+        {
+            string path = "Packages/com.unity.render-pipelines.universal/Shaders/" + passName;
+            HlslSidecarMaterializer.MaterializeResult result =
+                HlslSidecarMaterializer.MaterializeRadialLighting(
+                    path, new UnityShaderFileSystem());
+
+            Assert.IsFalse(result.Failed, result.FailureReason);
+            StringAssert.Contains(
+                "output.uv *= output.omniDepthPositionOS.w;", result.Text);
+            StringAssert.Contains(
+                "input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f);", result.Text);
+            if (hasLightmapUv)
+            {
+                StringAssert.Contains(
+                    "output.staticLightmapUV *= output.omniDepthPositionOS.w;", result.Text);
+                StringAssert.Contains(
+                    "input.staticLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);", result.Text);
+                StringAssert.Contains(
+                    "output.dynamicLightmapUV *= output.omniDepthPositionOS.w;", result.Text);
+                StringAssert.Contains(
+                    "input.dynamicLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);", result.Text);
+            }
+        }
+
+        [Test]
+        public void SurfaceUvHomogeneousInterpolation_IsIndependentOfMappedClipW()
+        {
+            // Each vertex has a different mapped/physical clip-W ratio. The raw UV
+            // interpolates against mapped W; the homogeneous pair restores physical W.
+            const double uv0 = 0.0, uv1 = 8.0;
+            const double physicalW0 = 2.0, physicalW1 = 10.0;
+            const double barycentric0 = 0.35, barycentric1 = 0.65;
+            double expected =
+                (barycentric0 * uv0 / physicalW0 + barycentric1 * uv1 / physicalW1) /
+                (barycentric0 / physicalW0 + barycentric1 / physicalW1);
+            foreach (double mappedScale in new[] { 0.01, 0.1, 1.0 })
+            {
+                double mappedW0 = physicalW0 * mappedScale;
+                double mappedW1 = physicalW1 / mappedScale;
+                double weight0 = mappedW0 / physicalW0;
+                double weight1 = mappedW1 / physicalW1;
+                double weightedUv = barycentric0 * uv0 * weight0 / mappedW0 +
+                                    barycentric1 * uv1 * weight1 / mappedW1;
+                double weightedW = barycentric0 * weight0 / mappedW0 +
+                                   barycentric1 * weight1 / mappedW1;
+                Assert.That(weightedUv / weightedW, Is.EqualTo(expected).Within(1e-12));
+            }
+        }
+
+        [Test]
+        public void SurfaceUvRewrite_RejectsPartialLightmapCorrection()
+        {
+            HlslSidecarMaterializer.MaterializeResult generated =
+                HlslSidecarMaterializer.MaterializeRadialLighting(
+                    LitForwardPassPath, new UnityShaderFileSystem());
+            Assert.IsFalse(generated.Failed, generated.FailureReason);
+            string partial = generated.Text.Replace(
+                "    input.dynamicLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);",
+                string.Empty);
+            Assert.AreNotEqual(partial, generated.Text);
+            HlslSidecarMaterializer.MaterializeResult result =
+                HlslRadialSurfaceUvRewrite.Apply(partial, LitForwardPassPath);
+            Assert.IsTrue(result.Failed,
+                "A partially corrected Lit pass must not be reported as converted.");
+        }
+
         [Test]
         public void LitShader_RadialPatch_PreservesUniversalForwardAndDisablesDeferredGBuffer()
         {

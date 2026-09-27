@@ -33,9 +33,21 @@ float3 OmniRadialDecalComputeWorldSpacePosition(
     float depth,
     float4x4 inverseViewProjection)
 {
-    float3 mappedWorld = ComputeWorldSpacePosition(
-        positionSS, depth, inverseViewProjection);
-    return OmniRadialReconstructProjectorWorldPosition(mappedWorld);
+    if (OmniRadialCameraStateValue().x <= 0.5f ||
+        !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DECAL_PROJECTOR))
+        return ComputeWorldSpacePosition(positionSS, depth, inverseViewProjection);
+
+    // 小さいmapped距離を絶対Camera位置へ足してから引くと、失われた仮数が
+    // 逆カーブで増幅され、OctaveStepに応じてcheckerが滑ります。
+    // inverse projectionとCamera packetの回転だけで相対位置を復元します。
+    float4 mappedViewH = mul(UNITY_MATRIX_I_P,
+        ComputeClipSpacePosition(positionSS, depth));
+    float3 mappedView = mappedViewH.xyz / mappedViewH.w;
+    float3 mappedCameraRelative =
+        OmniRadialCameraViewRow0Value().xyz * mappedView.x +
+        OmniRadialCameraViewRow1Value().xyz * mappedView.y +
+        OmniRadialCameraViewRow2Value().xyz * mappedView.z;
+    return OmniRadialReconstructProjectorWorldPosition(mappedCameraRelative);
 }
 
 // ShaderPassDecal.hlsl はこのCustom Function includeより後（Postgraph）に展開されます。
