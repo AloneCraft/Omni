@@ -1343,7 +1343,7 @@ namespace Omni
             UnityEngine.SceneManagement.SceneManager.sceneUnloaded += OnSceneUnloaded;
             // veto理由もキャッシュされるため、locale revisionをtarget revisionと同様に再評価します。
             OmniL10n.Changed += MarkDirty;
-            // 枝の更新通知が完了してから、収集一覧とvetoを失効させる順序を維持します。
+            // 階層やproxy分類の変更に伴う収集結果とvetoの失効を、収集側が所有します。
             Omni.Logical.Transform.CollectionsChanged += MarkDirty;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.hierarchyChanged += OnEditorHierarchyChanged;

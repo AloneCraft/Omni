@@ -1,10 +1,18 @@
 # 空間責務整理: 現在の状態
 
-更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **元のPhase01〜04は完了。Camera投影状態分離は `35f6277b`、SettingsのComponent転写所有分離は `d5ad2e44`、Logical階層通知のcharacterizationは `7ede92b9` にコミット済み。継続したLogical階層通知の所有分離は検収済み・未コミットです。投影数値契約は `51a2ec1f`、照明位置回帰は `68af02e2` に保存済み。新Coreと残る大規模分離候補は保留します。**
+更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **元のPhase01〜04は完了。Camera投影状態分離は `35f6277b`、SettingsのComponent転写所有分離は `d5ad2e44`、Logical階層通知のcharacterizationは `7ede92b9`、階層通知の所有分離は `c857a1b5` にコミット済み。継続したproxy分類通知の所有分離は検収済み・未コミットです。投影数値契約は `51a2ec1f`、照明位置回帰は `68af02e2` に保存済み。新Coreと残る大規模分離候補は保留します。**
 
 `Charter.md` が全フェーズ共通契約です。`NextTask.md` は現在、自動継続対象がないことと再開条件を記録します。本書では **Fact**（実読/実行で確認）、**Decision**（採用判断）、**Hypothesis**（原因や意図の推測）、**NOT RUN**（未実行）を区別します。コードの存在、数値試験、実描画試験の保証範囲は別です。
 
 ## 1. 採用判断と実装状態
+
+### 追加単位：Proxy分類通知の所有分離
+
+**Fact:** `SyncUnityTransform` の分類変化時の直接Global呼出しを、元の位置の `CollectionsChanged` 発火へ移しました。Globalの既存購読を再利用し、分類flag更新→失効→native姿勢書込みの順を維持します。Logical TransformからGlobalへの直接実行依存はなくなり、RadialCamera型による分類は残っています。契約は [LogicalHierarchyOwnership.md](LogicalHierarchyOwnership.md) です。
+
+**Fact:** placeholder単独遷移と通知時点の2ケースを移動前に追加し、前後ともTransformSync8、cache6、veto7、BRG134、投影31、lifetime1の187/187が成功、失敗/skipは0です。Legacyで実Play各2往復の階層通知回帰も維持しました。4,098対象ファイル中4,095はhash一致、差分は製品コード1・購読コメント1・既存テスト1です。検収は `History/20260927-ProxyClassificationOwnership/Completion.md` を参照してください。
+
+**Decision:** 新eventや枝通知を増やさず、同じ分類内の通常移動では全体収集を失効させません。未購読中の分類変化だけではGlobalを起動せず、Globalの初期化/queryが購読と初期失効を所有します。実coldのquery連鎖はNOT RUNのままです。既存不具合や性能改善の報告ではありません。GPU/Player/IL2CPP/性能、BRG Play往復は本単位NOT RUNです。
 
 ### 追加単位：Logical階層通知の所有分離
 
@@ -12,7 +20,7 @@
 
 **Fact:** production変更前後でveto7、lifetime1、cache6、transform-sync6、BRG resident134の各154/154が成功し、失敗/skipは0です。Legacy backendでDomain Reload無効の実Playを各2往復し、6つの同期変更それぞれで通知1回・関連generation +1と一覧/vetoを確認しました。開始時4,096対象ファイル中4,093はhash一致、変更はproduction2と既存テスト1、新規はlifetimeテスト/metaです。復元と証跡は `History/20260927-LogicalHierarchyOwnership/Completion.md` に記録しています。
 
-**Decision:** 未初期化GlobalはLogical変更だけで起動せず、自身の初期化/queryで購読・初期失効します。実初回登録は未購読→公開MarkDirty→購読済みを前後観測しました。初期化前の公開query連鎖自体はNOT RUNで、query入口はコードと独立レビューで確認しています。proxy分類変化の直接Global通知とRadialCamera型依存は残します。BRGのPlay往復、GPU/Player/IL2CPP/性能は本単位NOT RUNです。
+**Decision:** 未初期化GlobalはLogical階層変更だけで起動せず、自身の初期化/queryで購読・初期失効します。実初回登録は未購読→公開MarkDirty→購読済みを前後観測しました。初期化前の公開query連鎖自体はNOT RUNで、query入口はコードと独立レビューで確認しています。この単位ではproxy分類変化の直接Global通知とRadialCamera型依存を残し、後続でproxy分類通知だけを同じeventへ移しました。BRGのPlay往復、GPU/Player/IL2CPP/性能は階層単位ではNOT RUNです。
 
 ### 先行単位：Logical階層通知のcharacterization
 
@@ -177,17 +185,17 @@ flowchart TD
 3. `RadialViewRegistry.cs:74-134`はCamera component EntityIdを検証、view keyごとにsnapshotをpublishして単調revisionを採番。camera weak referenceとPrune/Remove/ClearAllで寿命管理。ClearAllでもrevision単調性を保つ(`313-325`)。
 4. `TryGetCurrent:233-247`はregistryが保持する最後のpublish frame indexとの一致を検査。`TryGetLatest:258-272`はframe検査なしの診断入口。この差を崩さない。
 5. Global shared previous camera packetは`Dictionary<EntityId, SharedCameraPacket>`(`562-563`)、作成時同cameraの前packetを付ける(`5707-5711`)、write後に保存(`5793`)。Precise object historyは(renderer EntityId,camera EntityId)キー、`Time.frameCount`が進むとprevious=current、同frame再描画はcurrentのみ更新(`5271-5297`)。履歴更新単位は二系統で同じではない。
-6. Camera projection stateはCamera別dictionary(`5865-5880`)。 authored Nearをここから読み戻すことでA/B/A描画でもcurve入力Mにtemporary hardware nearを再入力しない。複数Cameraの投影復元/View Scaleは第8節の既存回帰で確認したが、全履歴経路のGPU一致とは区別する。
+6. Camera projection stateは `RadialCameraProjectionOverrides` のCamera別dictionaryが所有し、`GetAuthoredNearClip` から設定Nearを返す。A/B/A描画でもcurve入力Mにtemporary hardware nearを再入力しない。所有移動と複数Cameraの投影復元/View Scaleは第1節の追加単位で確認したが、全履歴経路のGPU一致とは区別する。
 
 ### 依存の方向と保留した候補
 
 | 依存 | 根拠 | 評価 |
 | --- | --- | --- |
 | Globalの実行時clip条件付け/旧culling診断→ProjectionContract | `RadialProjectionContract:36-69`; `Global:5918-5926,6022-6060,6210` | Phase02で逆依存を解消済み。純粋な比率判定/定数は契約型が所有し、管理クラスは委譲する。 |
-| Logical Transform→RadialCamera/Global | `Transform:710,724,1306` | proxy分類と通知がLogical componentへ結合。既存イベントはあるが、writer/disable/階層変更の所有を調べず単純置換しない。具体的な問題と回帰基準が得られるまで保留 |
+| Logical Transform→RadialCamera（分類）、Global→Logicalの収集変更event | `Transform.SyncUnityTransform/CollectionsChanged`、`Global.EnsureSubscribed` | 階層・proxy分類のGlobal直接通知は既存eventへ移動済み。Globalは自分の収集結果を失効させ、Logicalは分類とnative姿勢の書込みを保持する。RadialCamera型の分類依存は残す |
 | Logical NearClipMath→RadialSettings | `NearClipMath:109,141-226` | 数値型の責務というよりprojection policyがLogicalフォルダに混在。名前/配置だけの大移動は行わない |
 | RadialSettings→RadialCamera | `Settings.DefaultFarClip/ApplyTo/FromDriver`、`Camera.TryApplySettings` | Component mutationはCameraへ移動済み。Defaults/FromDriver/公開互換入口による型依存は残す。serialized設定やM計算は変更しない |
-| RadialCamera→Global projection saved state | `Camera:174`; `Global:5872-5880` | 現在別チャットのOctaveStep/Near feedback修正と直接重なる。今回変更せず責務境界として記録 |
+| RadialCamera→RadialCameraProjectionOverrides | `Camera.EffectiveLog2ViewScale`、`RadialCameraProjectionOverrides.GetAuthoredNearClip` | 投影保存・適用・復元の所有を分離済み。Cameraは設定Nearを所有者から読み、Globalは投影判断と他の描画状態の調停を保持する |
 | RenderPose名空間Logical + Unity/Diagnostics境界 | `RenderPose:3-6,109-162` | readonly pose値とUnity hierarchy resolverが同居。既存precision fallbackを変える危険があり、同義契約の需要が得られるまで保留 |
 
 ### 4.2 Lighting / Probe / APV / Lightmap
@@ -294,4 +302,4 @@ Phase02の実行証拠は `TestResults/SpatialRefactor/Phase02-20260927/` 配下
 - 受入完了: Phase02の投影数値契約所有移動とPhase03の照明位置契約回帰をそれぞれコミットしました。Phase04で現行sourceと保存証跡を再照合し、診断用cullingと実行時投影経路を文書上も区別しました。4,094対象ファイルに追加変更はなく、試験再実行は不要と判断しました。
 - 保留: 新Core、照明変換の共通化、Logical/Globalや描画調停の大きな分離は、具体的な需要と独立した回帰基準が得られるまで行いません。SH方向・APV GPU等の未実行項目は、今回の限定受入で成功へ読み替えません。
 
-当初Phase01〜04の「調査 → 最小の実移行 → 必要性の確認 → 最終検収」は完了しました。後続のCamera投影状態、Settings転写、Logical階層通知の所有分離も、第1節の追加単位として完了しています。`NextTask.md` には残る候補の保留理由と再開条件を記録します。照明機能全体や将来ライト機能が完成したとの意味ではありません。
+当初Phase01〜04の「調査 → 最小の実移行 → 必要性の確認 → 最終検収」は完了しました。後続のCamera投影状態、Settings転写、Logical階層通知、proxy分類通知の所有分離も、第1節の追加単位として完了しています。`NextTask.md` には残る候補の保留理由と再開条件を記録します。照明機能全体や将来ライト機能が完成したとの意味ではありません。

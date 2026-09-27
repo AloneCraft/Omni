@@ -247,6 +247,124 @@ namespace Omni.Logical
                 Is.EqualTo(Vector("4879400", "4879400", "4879400")));
         }
 
+        /// <summary>proxyが必要な状態を保ったままplaceholderだけが変わる場合も、一度だけ収集を失効させます。</summary>
+        [Test]
+        public void PlaceholderClassification_TransitionsInvalidateOnce_StableClassificationDoesNot()
+        {
+            m_Target = new GameObject("Logical placeholder classification transitions");
+            Omni.Logical.Transform logical = m_Target.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition = Vector("123456.5", "0", "0");
+            logical.SyncUnityTransform();
+            Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+            Assert.That(logical.IsUnityTransformPlaceholder, Is.False);
+            RadialGlobalRenderSystem.EnsureTargetsCollected();
+
+            var beforeEntry = OmniRenderCacheCoherency.Capture();
+            logical.LocalPosition = Vector("2e18", "0", "0");
+            logical.SyncUnityTransform();
+
+            Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+            Assert.That(logical.IsUnityTransformPlaceholder, Is.True);
+            Assert.That(m_Target.transform.localPosition, Is.EqualTo(global::UnityEngine.Vector3.zero));
+            var afterEntry = OmniRenderCacheCoherency.Capture();
+            Assert.That(afterEntry.RendererCompatibility,
+                Is.EqualTo(beforeEntry.RendererCompatibility + 1UL));
+            Assert.That(afterEntry.RendererState, Is.EqualTo(beforeEntry.RendererState + 1UL));
+
+            // placeholder内の通常移動で全体収集を増やさない契約を同じ境界で確認します。
+            logical.LocalPosition = Vector("3e18", "0", "0");
+            logical.SyncUnityTransform();
+            Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+            Assert.That(logical.IsUnityTransformPlaceholder, Is.True);
+            Assert.That(OmniRenderCacheCoherency.IsCurrent(
+                in afterEntry,
+                OmniRenderCacheDomain.RendererCompatibility | OmniRenderCacheDomain.RendererState),
+                Is.True);
+
+            var beforeExit = OmniRenderCacheCoherency.Capture();
+            logical.LocalPosition = Vector("223456.5", "0", "0");
+            logical.SyncUnityTransform();
+
+            Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+            Assert.That(logical.IsUnityTransformPlaceholder, Is.False);
+            Assert.That(m_Target.transform.localPosition.x, Is.EqualTo(223456.5f));
+            var afterExit = OmniRenderCacheCoherency.Capture();
+            Assert.That(afterExit.RendererCompatibility,
+                Is.EqualTo(beforeExit.RendererCompatibility + 1UL));
+            Assert.That(afterExit.RendererState, Is.EqualTo(beforeExit.RendererState + 1UL));
+        }
+
+        /// <summary>分類変更は姿勢通知と区別し、新しい分類を公開してからnative姿勢の書込み前に失効を配送します。</summary>
+        [Test]
+        public void ProxyClassificationInvalidation_SeesNewFlagsBeforeNativePoseWrite()
+        {
+            m_Target = new GameObject("Logical proxy classification notification order");
+            Omni.Logical.Transform logical = m_Target.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition = Vector("123456.5", "0", "0");
+            logical.SyncUnityTransform();
+            Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+            Assert.That(logical.IsUnityTransformPlaceholder, Is.False);
+            RadialGlobalRenderSystem.EnsureTargetsCollected();
+            global::UnityEngine.Vector3 nativeBefore = m_Target.transform.localPosition;
+
+            var notifications = new System.Collections.Generic.List<string>();
+            bool placeholderDuringPoseNotification = true;
+            bool proxyDuringInvalidation = false;
+            bool placeholderDuringInvalidation = false;
+            global::UnityEngine.Vector3 nativeDuringInvalidation = default;
+            int hierarchyNotifications = 0;
+            System.Action<Omni.Logical.Transform> poseObserver = changed =>
+            {
+                if (changed == logical)
+                {
+                    notifications.Add("pose");
+                    placeholderDuringPoseNotification = logical.IsUnityTransformPlaceholder;
+                }
+            };
+            System.Action<Omni.Logical.Transform> hierarchyObserver = changed =>
+            {
+                if (changed == logical)
+                {
+                    hierarchyNotifications++;
+                }
+            };
+            System.Action invalidationObserver = () =>
+            {
+                // 再収集やAssertをcallback内で行わず、現在の状態だけを記録します。
+                notifications.Add("invalidation");
+                proxyDuringInvalidation = logical.IsPoseNeutralizedForFiniteProxy;
+                placeholderDuringInvalidation = logical.IsUnityTransformPlaceholder;
+                nativeDuringInvalidation = m_Target.transform.localPosition;
+            };
+
+            Omni.Logical.Transform.RenderPoseChanged += poseObserver;
+            Omni.Logical.Transform.RenderHierarchyChanged += hierarchyObserver;
+            RadialGlobalRenderSystem.ViewportVetoInvalidated += invalidationObserver;
+            try
+            {
+                logical.LocalPosition = Vector("2e18", "0", "0");
+                logical.SyncUnityTransform();
+            }
+            finally
+            {
+                RadialGlobalRenderSystem.ViewportVetoInvalidated -= invalidationObserver;
+                Omni.Logical.Transform.RenderHierarchyChanged -= hierarchyObserver;
+                Omni.Logical.Transform.RenderPoseChanged -= poseObserver;
+            }
+
+            Assert.That(notifications, Is.EqualTo(new[] { "pose", "invalidation" }));
+            Assert.That(placeholderDuringPoseNotification, Is.False,
+                "raw姿勢通知の時点ではSyncによる分類更新はまだ行われていません。");
+            Assert.That(hierarchyNotifications, Is.Zero,
+                "proxy分類だけの変化を親子関係の変更通知へ流してはいけません。");
+            Assert.That(proxyDuringInvalidation, Is.True);
+            Assert.That(placeholderDuringInvalidation, Is.True);
+            Assert.That(nativeDuringInvalidation, Is.EqualTo(nativeBefore),
+                "分類更新後の失効は、既存どおりnative姿勢を書き換える前に配送します。");
+            Assert.That(m_Target.transform.localPosition, Is.EqualTo(global::UnityEngine.Vector3.zero));
+            Assert.That(logical.LocalPosition, Is.EqualTo(Vector("2e18", "0", "0")));
+        }
+
         private static Omni.Logical.Vector3 Vector(string x, string y, string z)
         {
             Assert.That(Omni.Logical.Scalar.TryParse(x, out Omni.Logical.Scalar sx), Is.True);

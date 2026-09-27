@@ -1,0 +1,131 @@
+{
+  "verifiedUtc": "2026-09-27T08:33:38.4723795Z",
+  "root": "D:\\Unity\\6.6\\Omni",
+  "head": "c857a1b521ec3a7635b76f950fd5f6696f0bd633",
+  "branch": "0.1.0",
+  "baselineFileCount": 4098,
+  "unchangedBaselineFiles": 4095,
+  "changedBaselineFiles": [
+    "Assets/Development/Tests/EditMode/OmniManager/Logical/TransformSyncTests.cs",
+    "Assets/Omni/Runtime/Logical/Transform.cs",
+    "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs"
+  ],
+  "newSourceFiles": [],
+  "sourceHashes": [
+    {
+      "path": "Assets/Development/Tests/EditMode/OmniManager/Logical/TransformSyncTests.cs",
+      "hash": "CE802CC76551DB169A05F2F99C4FDECDA5B376F1BD068BE75E0A96125D975745"
+    },
+    {
+      "path": "Assets/Omni/Runtime/Logical/Transform.cs",
+      "hash": "4C999A9D96BD531BB60F1D385CDD2458FAD5B40CFA9018F1AE23298403814497"
+    },
+    {
+      "path": "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs",
+      "hash": "1DFF35405054FB7992A9348091FE2E6FA46D208BBCC7738FA0F144B7D3B342CE"
+    }
+  ],
+  "gates": [
+    {
+      "gate": "transform-sync",
+      "before": 8,
+      "after": 8,
+      "testNamesEqual": true
+    },
+    {
+      "gate": "cache-coherency",
+      "before": 6,
+      "after": 6,
+      "testNamesEqual": true
+    },
+    {
+      "gate": "viewport-veto",
+      "before": 7,
+      "after": 7,
+      "testNamesEqual": true
+    },
+    {
+      "gate": "brg-resident",
+      "before": 134,
+      "after": 134,
+      "testNamesEqual": true
+    },
+    {
+      "gate": "logical-projection",
+      "before": 31,
+      "after": 31,
+      "testNamesEqual": true
+    },
+    {
+      "gate": "lifetime",
+      "before": 1,
+      "after": 1,
+      "testNamesEqual": true
+    }
+  ],
+  "baselinePassed": 187.0,
+  "candidatePassed": 187.0,
+  "newTests": [
+    "Omni.Logical.TransformSyncTests.PlaceholderClassification_TransitionsInvalidateOnce_StableClassificationDoesNot",
+    "Omni.Logical.TransformSyncTests.ProxyClassificationInvalidation_SeesNewFlagsBeforeNativePoseWrite"
+  ],
+  "lifetime": [
+    {
+      "stage": "baseline",
+      "backend": "Legacy",
+      "domainReloadDisabled": true,
+      "completedPlayRoundTrips": 2,
+      "synchronousHierarchyMutations": 6
+    },
+    {
+      "stage": "candidate",
+      "backend": "Legacy",
+      "domainReloadDisabled": true,
+      "completedPlayRoundTrips": 2,
+      "synchronousHierarchyMutations": 6
+    }
+  ],
+  "directGlobalDependencyRemoved": true,
+  "radialCameraClassificationDependencyRetained": true,
+  "editorStateEqualExceptViewEntityIds": true,
+  "viewEntityIds": {
+    "before": [
+      544258255787023
+    ],
+    "after": [
+      267181325588417
+    ]
+  },
+  "editorSettingsHash": "14893BD53FC4F8955A8056FA9F8C1A111B53A2900D2EEB0C5B761D6C7328488D",
+  "unownedGitignorePreserved": true,
+  "unownedStagedChanges": [
+    "D\tTestResults/testlog.txt"
+  ],
+  "compile": {
+    "log": "Logs/Editor.log",
+    "baselineLines": 35605,
+    "finalLines": 43065,
+    "latestTundraSuccessLine": 39738,
+    "latestCompilerErrorLine": 0,
+    "newCompilerErrors": 0,
+    "warningSignatures": [
+      "warning CS0618: 'FindObjectsSortMode' is obsolete: 'FindObjectsSortMode has been deprecated. Use the FindObjectsByType overloads that do not take a FindObjectsSortMode parameter.'",
+      "warning CS0618: 'Object.FindObjectsByType<T>(FindObjectsInactive, FindObjectsSortMode)' is obsolete: 'FindObjectsByType with FindObjectsSortMode parameter has been deprecated. Use FindObjectsByType<T>() or FindObjectsByType<T>(FindObjectsInactive) instead. InstanceID will be replaced in the future with EntityId and previous sort order cannot be maintained.'"
+    ],
+    "newWarningSignatures": [],
+    "finalState": {
+      "RequestId": "ca819ded99e04a7fa004b4a7132211cb",
+      "Succeeded": true,
+      "Body": "isPlaying=False, isPaused=False, isCompiling=False, scriptCompilationFailed=False, isUpdating=False, scene=Assets/Scenes/Terminal/TerminalScene.unity, sceneDirty=False, selectionCount=0, profilerEnabled=False, profileEditor=False, profileGPU=False, warpEnabled=True",
+      "ElapsedSeconds": 0.258
+    }
+  },
+  "notRun": [
+    "Real cold EnsureTargetsCollected -> classification change -> query",
+    "BRG backend Play round trips",
+    "GPU image comparison",
+    "OS input",
+    "Player/IL2CPP",
+    "Performance"
+  ]
+}

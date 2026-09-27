@@ -201,7 +201,8 @@ namespace Omni.Logical
         internal static event Action<Omni.Logical.Transform> RenderHierarchyChanged;
 
         /// <summary>
-        /// 階層の変更を収集側へ通知します。枝ごとの通知が正常に完了した後に配送します。
+        /// 階層やproxy分類の変更による収集結果の失効を通知します。
+        /// 階層変更では枝通知の完了後、proxy分類変更ではnative姿勢の書込み前に配送します。
         /// Domain ReloadなしのPlay再入でも、受信側の購読寿命とともに保持します。
         /// </summary>
         internal static event Action CollectionsChanged;
@@ -724,10 +725,10 @@ namespace Omni.Logical
 
             if (proxyClassificationChanged)
             {
-                // target membershipは「proxyが必要か」「native placeholderが必要か」が
+                // 収集結果は「proxyが必要か」「native placeholderが必要か」が
                 // 遷移したときだけ変わります。安全域外の位置・回転が毎frame変わっても、
                 // Logical revisionとBRG instance dataが追従するため全Renderer再収集は不要です。
-                RadialGlobalRenderSystem.MarkDirty();
+                CollectionsChanged?.Invoke();
             }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (checkInvariant)
@@ -1283,8 +1284,7 @@ namespace Omni.Logical
 
         private void OnDisable()
         {
-            // 無効化されると再導出の起点が変わります（起点が無効なら
-            // RadialGlobalRenderSystem は配下へ降りて代わりの起点を探します）。
+            // 有効/無効の変更に伴い、階層キャッシュと収集結果の再評価を要求します。
             NotifyCollectionsChanged();
         }
 
