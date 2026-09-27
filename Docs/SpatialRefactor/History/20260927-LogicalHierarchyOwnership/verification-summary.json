@@ -1,0 +1,158 @@
+{
+  "verifiedUtc": "2026-09-27T08:04:49.6416807Z",
+  "root": "D:\\Unity\\6.6\\Omni",
+  "baselineHead": "7ede92b992f5b7736953332f97558a88f8847ba4",
+  "head": "7ede92b992f5b7736953332f97558a88f8847ba4",
+  "branch": "0.1.0",
+  "baselineFileCount": 4096,
+  "unchangedBaselineFiles": 4093,
+  "changedBaselineFiles": [
+    "Assets/Development/Tests/EditMode/OmniManager/Logical/SceneViewViewportVetoTests.cs",
+    "Assets/Omni/Runtime/Logical/Transform.cs",
+    "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs"
+  ],
+  "newFiles": [
+    {
+      "path": "Assets/Development/Tests/EditMode/OmniManager/Logical/LogicalHierarchyLifetimeTests.cs",
+      "hash": "7E15BDDCC6F1D850A406586C91F321F65D5BC24D8ADA6A9B8F1DDF23A3C3C56E"
+    },
+    {
+      "path": "Assets/Development/Tests/EditMode/OmniManager/Logical/LogicalHierarchyLifetimeTests.cs.meta",
+      "hash": "93E85F839C23898F3622DF06C80B1604A4B80F6F3E84447D4F0194761859D018"
+    }
+  ],
+  "temporaryProbeRemoved": true,
+  "gates": [
+    {
+      "gate": "viewport-veto",
+      "before": 7,
+      "after": 7,
+      "testNamesEqual": true
+    },
+    {
+      "gate": "lifetime",
+      "before": 1,
+      "after": 1,
+      "testNamesEqual": true
+    },
+    {
+      "gate": "cache-coherency",
+      "before": 6,
+      "after": 6,
+      "testNamesEqual": true
+    },
+    {
+      "gate": "transform-sync",
+      "before": 6,
+      "after": 6,
+      "testNamesEqual": true
+    },
+    {
+      "gate": "brg-resident",
+      "before": 134,
+      "after": 134,
+      "testNamesEqual": true
+    }
+  ],
+  "baselinePassed": 154.0,
+  "candidatePassed": 154.0,
+  "lifetime": [
+    {
+      "stage": "baseline",
+      "completedPlayRoundTrips": 2,
+      "synchronousMutations": 6,
+      "backend": "Legacy",
+      "domainReloadDisabled": true
+    },
+    {
+      "stage": "candidate",
+      "completedPlayRoundTrips": 2,
+      "synchronousMutations": 6,
+      "backend": "Legacy",
+      "domainReloadDisabled": true
+    }
+  ],
+  "coldRegistration": [
+    {
+      "schemaVersion": 1,
+      "scope": "Cold public MarkDirty registration only; not EnsureTargetsCollected cold coverage.",
+      "stage": "baseline",
+      "status": "Passed",
+      "utc": "2026-09-27T07:47:26.2265816Z",
+      "projectPath": "D:\\Unity\\6.6\\Omni",
+      "assemblyModuleVersionId": "9db31768-a70b-4035-9e03-26b275af1094",
+      "domainId": 1,
+      "beforeRead": true,
+      "subscribedBefore": false,
+      "markDirtyCalled": true,
+      "afterRead": true,
+      "subscribedAfter": true,
+      "detail": "Observed false -> public MarkDirty -> true; target collection was not exercised.",
+      "exception": ""
+    },
+    {
+      "schemaVersion": 1,
+      "scope": "Cold public MarkDirty registration only; not EnsureTargetsCollected cold coverage.",
+      "stage": "candidate",
+      "status": "Passed",
+      "utc": "2026-09-27T07:54:52.7876817Z",
+      "projectPath": "D:\\Unity\\6.6\\Omni",
+      "assemblyModuleVersionId": "abc70697-d2b9-4675-8e7f-3877853c22c5",
+      "domainId": 1,
+      "beforeRead": true,
+      "subscribedBefore": false,
+      "markDirtyCalled": true,
+      "afterRead": true,
+      "subscribedAfter": true,
+      "detail": "Observed false -> public MarkDirty -> true; target collection was not exercised.",
+      "exception": ""
+    }
+  ],
+  "coldPublicQueryBeforeInitialization": "NOT RUN; registration probe calls MarkDirty only. EnsureTargetsCollected is guarded in production and reviewed.",
+  "editorStateEqualExceptViewEntityIds": true,
+  "viewEntityIds": {
+    "before": [
+      117647744209749
+    ],
+    "after": [
+      544258255787023
+    ]
+  },
+  "editorSettingsRestored": true,
+  "editorSettingsHash": "14893BD53FC4F8955A8056FA9F8C1A111B53A2900D2EEB0C5B761D6C7328488D",
+  "unownedGitignorePreserved": true,
+  "unownedStagedChanges": [
+    "D\tTestResults/testlog.txt"
+  ],
+  "compile": {
+    "log": "Logs/Editor.log",
+    "baselineLines": 26629,
+    "finalLines": 35604,
+    "latestTundraSuccessLine": 32653,
+    "latestCompilerErrorLine": 0,
+    "newCompilerErrors": 0,
+    "warningSignatures": [
+      "warning CS0618: 'AssetDatabase.ExportPackage(string[], string, ExportPackageOptions)' is obsolete: 'Use UnityEditor.AssetPackage.Package.Export(ExportPackageParameters) instead.'",
+      "warning CS0618: 'FindObjectsSortMode' is obsolete: 'FindObjectsSortMode has been deprecated. Use the FindObjectsByType overloads that do not take a FindObjectsSortMode parameter.'",
+      "warning CS0618: 'LightingSettings.Lightmapper.ProgressiveCPU' is obsolete: 'Lightmapper.ProgressiveCPU is deprecated, use Lightmapper.UnityComputeGPU instead.'",
+      "warning CS0618: 'LightmapEditorSettings.lightmapsMode' is obsolete: 'LightmapEditorSettings.lightmapsMode is obsolete, use LightingSettings.directionalityMode instead. '",
+      "warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'",
+      "warning CS0618: 'Object.FindObjectsByType<T>(FindObjectsInactive, FindObjectsSortMode)' is obsolete: 'FindObjectsByType with FindObjectsSortMode parameter has been deprecated. Use FindObjectsByType<T>() or FindObjectsByType<T>(FindObjectsInactive) instead. InstanceID will be replaced in the future with EntityId and previous sort order cannot be maintained.'"
+    ],
+    "newWarningSignatures": [],
+    "finalState": {
+      "RequestId": "01fef2c7de8e4b9eaf957619fd20e728",
+      "Succeeded": true,
+      "Body": "isPlaying=False, isPaused=False, isCompiling=False, scriptCompilationFailed=False, isUpdating=False, scene=Assets/Scenes/Terminal/TerminalScene.unity, sceneDirty=False, selectionCount=0, profilerEnabled=False, profileEditor=False, profileGPU=False, warpEnabled=True",
+      "ElapsedSeconds": 0.527
+    }
+  },
+  "excludedFailedAttempt": "baseline/lifetime-brg-preparation-attempt: transient material rejected by BRG Play preparation; fixture then uses Legacy explicitly. Not counted as acceptance.",
+  "notRun": [
+    "BRG backend Play round trips",
+    "GPU images",
+    "OS input",
+    "Player/IL2CPP",
+    "Performance"
+  ]
+}

@@ -1,18 +1,26 @@
 # 空間責務整理: 現在の状態
 
-更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **元のPhase01〜04は完了。Camera投影状態分離は `35f6277b`、SettingsのComponent転写所有分離は `d5ad2e44` にコミット済み。継続したLogical階層通知のcharacterizationは検収済みです。投影数値契約は `51a2ec1f`、照明位置回帰は `68af02e2` に保存済み。新Coreと残るproduction移動候補は保留します。**
+更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **元のPhase01〜04は完了。Camera投影状態分離は `35f6277b`、SettingsのComponent転写所有分離は `d5ad2e44`、Logical階層通知のcharacterizationは `7ede92b9` にコミット済み。継続したLogical階層通知の所有分離は検収済み・未コミットです。投影数値契約は `51a2ec1f`、照明位置回帰は `68af02e2` に保存済み。新Coreと残る大規模分離候補は保留します。**
 
 `Charter.md` が全フェーズ共通契約です。`NextTask.md` は現在、自動継続対象がないことと再開条件を記録します。本書では **Fact**（実読/実行で確認）、**Decision**（採用判断）、**Hypothesis**（原因や意図の推測）、**NOT RUN**（未実行）を区別します。コードの存在、数値試験、実描画試験の保証範囲は別です。
 
 ## 1. 採用判断と実装状態
 
-### 追加単位：Logical階層通知のcharacterization
+### 追加単位：Logical階層通知の所有分離
 
-**Fact:** 既存veto fixtureへ3件を追加し、親へのLogical追加、対象のactive往復、lifecycle終了前のGlobal失効を、刺激後の手動dirtyやEditor updateなしで確認しました。productionは元の状態です。末尾のGlobal通知だけを一時除去した対照では、既存3件は成功し追加3件だけが失敗、元のbytesへ戻すと6/6成功しました。
+**Fact:** Logicalは既存の枝通知を終えてから `CollectionsChanged` を配送し、Globalがこれを購読して一覧・vetoを失効させます。公開 `EnsureTargetsCollected` は収集前に購読を保証します。枝通知が例外を投げた場合に後段失効へ進まない既存順序を維持しました。現在の契約は [LogicalHierarchyOwnership.md](LogicalHierarchyOwnership.md) です。
+
+**Fact:** production変更前後でveto7、lifetime1、cache6、transform-sync6、BRG resident134の各154/154が成功し、失敗/skipは0です。Legacy backendでDomain Reload無効の実Playを各2往復し、6つの同期変更それぞれで通知1回・関連generation +1と一覧/vetoを確認しました。開始時4,096対象ファイル中4,093はhash一致、変更はproduction2と既存テスト1、新規はlifetimeテスト/metaです。復元と証跡は `History/20260927-LogicalHierarchyOwnership/Completion.md` に記録しています。
+
+**Decision:** 未初期化GlobalはLogical変更だけで起動せず、自身の初期化/queryで購読・初期失効します。実初回登録は未購読→公開MarkDirty→購読済みを前後観測しました。初期化前の公開query連鎖自体はNOT RUNで、query入口はコードと独立レビューで確認しています。proxy分類変化の直接Global通知とRadialCamera型依存は残します。BRGのPlay往復、GPU/Player/IL2CPP/性能は本単位NOT RUNです。
+
+### 先行単位：Logical階層通知のcharacterization
+
+**Fact:** 既存veto fixtureへ3件を追加し、親へのLogical追加、対象のactive往復、lifecycle終了前のGlobal失効を、刺激後の手動dirtyやEditor updateなしで確認しました。この先行単位ではproductionを変更していません。末尾のGlobal通知だけを一時除去した対照では、既存3件は成功し追加3件だけが失敗、元のbytesへ戻すと6/6成功しました。
 
 **Fact:** 復元後はveto6、cache6、BRG resident134の計146/146成功・失敗/skipなし。4,096対象ファイルのうち4,095のhashが一致し、ソース差分はテスト1ファイルだけです。検収と負例の証拠は `History/20260927-LogicalHierarchyCharacterization/Completion.md` を参照してください。
 
-**Decision:** cold cacheの初回収集とwarm cacheの失効は検証しました。Globalの実初回購読とは区別します。初期化前の公開query、Domain Reload無効時の往復、二重購読と例外伝播が未検証のため、通知先のproduction移動は保留します。
+**Decision:** このcharacterizationは `7ede92b9` にコミット済みです。cold cacheの初回収集とGlobalの実初回購読は区別します。後続の所有移動と購読寿命・例外の検証は上記の独立単位で扱っています。
 
 ### 追加単位：Settings転写の所有分離
 
@@ -20,7 +28,7 @@
 
 **Fact:** Settings18、anchor関連2、投影回帰31の前後各51件が成功し、失敗/skipは0です。追加5ケースはnull、Cameraなしfallback、3種類の導出失敗で6フィールド保持を確認します。対象4,096ファイル中の差分はproduction3とテスト1だけでした。検収記録は `History/20260927-SettingsAuthoring/Completion.md` です。
 
-**Decision:** Component mutationの所有だけを移し、SettingsのFromDriver/Defaultsと公開APIは維持しました。この単位は `d5ad2e44` にコミット済みです。Logical階層通知の移動は保留し、後続単位でcache失効の検証を整備しました。GPU/Player/性能は本単位NOT RUNです。
+**Decision:** Component mutationの所有だけを移し、SettingsのFromDriver/Defaultsと公開APIは維持しました。この単位は `d5ad2e44` にコミット済みです。Logical階層通知は後続の独立単位で検証・移動しました。GPU/Player/性能はSettings単位ではNOT RUNです。
 
 ### 追加単位：Camera投影状態の所有分離
 
@@ -28,7 +36,7 @@
 
 **Fact:** 追加2件を含む投影回帰は前後31/31、限定GPUは前後1/1、移動後のFar回帰は9/9でした。失敗・skipはありません。GPUは実hardware Near上書きを要求し、4フレームの色/depth/IDが前後で全byte一致しました。検収と未実施範囲は `History/20260927-ProjectionOwnership/Completion.md` に分離して記録しています。
 
-**Decision:** この単位は保存状態の所有だけを分離し、`35f6277b` にコミットしました。後続Settings転写の分離は上記の独立した単位で検収しています。Logical階層通知、照明共通化、描画調停全体の分離は保留します。
+**Decision:** この単位は保存状態の所有だけを分離し、`35f6277b` にコミットしました。後続Settings転写とLogical階層通知の分離は上記の独立した単位で検収しています。照明共通化と描画調停全体の分離は保留します。
 
 ### 最終検収（Phase04）
 
@@ -268,7 +276,7 @@ Phase02の実行証拠は `TestResults/SpatialRefactor/Phase02-20260927/` 配下
 | 移動前後PASS | `& ./Tools/LogicalMathCheck/Run.ps1`。`baseline/logical-math.log` / `candidate/logical-math.log`。 | 両方 `bits=128 fractional=32 checks=2241`、対象core演算100回のmanaged allocation=0 bytes。算術・丸め・parse/roundtripのオフライン確認であり描画性能ではない。 |
 | 既存FAIL・変更対象外 | Phase01の `& ./Tools/Test-Logical128Migration.ps1`。`History/20260927-Phase01/logical128-migration-exit-verified.log` / `logical128-result.json`。 | `Checked=83307, Overflow=5, RoundedToZero=3`、終了code 1。責務移動前の資産で発生した表現可能性検査の失敗。保存/再ベイクは行わない。 |
 | Phase03 PASS | `Phase03-20260927/candidate/brg-resident/`。Probe14、APV33、Validator23、BRG周辺64。 | 134/134、失敗/skipなし。CPU位置契約、Authoring/BuildGuard、状態解除/復帰、既存BRG管理回帰。基準129件中21失敗は試験Scene準備であり、helper修正後は全件assertまで実行成功。 |
-| NOT RUN | SH方向、APV GPU/streaming、BVHの追加fixture、PlayMode、可視SceneView/Player、全Renderer/BRG経路、bake。 | CPU契約と限定Camera試験から横断成功を主張しない。必要になった機能の独立した受入で扱う。 |
+| NOT RUN | SH方向、APV GPU/streaming、BVHの追加fixture、BRG backendの実Play往復、可視SceneView/Player、全Renderer/BRG経路、bake。 | Legacy backendの実Playは第1節の後続単位で前後各2往復成功。CPU契約・限定Camera・Legacy寿命試験から横断成功を主張しない。必要になった機能の独立した受入で扱う。 |
 | NOT RUN | Editor/GameのCPU/GPU frame time、BRG/Burst/Jobs、SRP Batcher性能。 | 0-byte純粋処理の結果を描画loop全体のGC/性能へ一般化しない。 |
 
 **原因未確定・本件外のUnlit観測:** production所有移動前の一時fixtureで、generated UnlitはStandardの赤/青平面を描画しましたが、Radialではnear赤の一部カラー欠損とfar青の不描画を観測しました。入力depthには面があり、near対象ID内部2,916画素のうち実色/非背景depthの同時陽性は728画素でした。証跡は `baseline/gpu-unlit-attempt/`。生成UnlitのDepthNormalsがPackage原本を使う事実からpass間depth不整合を疑っていますが、原因確定や本件の回帰とは扱いません。Shader修正、許容差緩和、他チャットのデカール原因認定は行っていません。
@@ -286,4 +294,4 @@ Phase02の実行証拠は `TestResults/SpatialRefactor/Phase02-20260927/` 配下
 - 受入完了: Phase02の投影数値契約所有移動とPhase03の照明位置契約回帰をそれぞれコミットしました。Phase04で現行sourceと保存証跡を再照合し、診断用cullingと実行時投影経路を文書上も区別しました。4,094対象ファイルに追加変更はなく、試験再実行は不要と判断しました。
 - 保留: 新Core、照明変換の共通化、Logical/Globalや描画調停の大きな分離は、具体的な需要と独立した回帰基準が得られるまで行いません。SH方向・APV GPU等の未実行項目は、今回の限定受入で成功へ読み替えません。
 
-当初Phase01〜04の「調査 → 最小の実移行 → 必要性の確認 → 最終検収」は完了しました。後続のCamera投影状態分離とSettings転写の所有分離も、第1節の追加単位として完了しています。`NextTask.md` には残る候補の保留理由と再開条件を記録します。照明機能全体や将来ライト機能が完成したとの意味ではありません。
+当初Phase01〜04の「調査 → 最小の実移行 → 必要性の確認 → 最終検収」は完了しました。後続のCamera投影状態、Settings転写、Logical階層通知の所有分離も、第1節の追加単位として完了しています。`NextTask.md` には残る候補の保留理由と再開条件を記録します。照明機能全体や将来ライト機能が完成したとの意味ではありません。

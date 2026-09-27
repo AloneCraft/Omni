@@ -201,6 +201,12 @@ namespace Omni.Logical
         internal static event Action<Omni.Logical.Transform> RenderHierarchyChanged;
 
         /// <summary>
+        /// 階層の変更を収集側へ通知します。枝ごとの通知が正常に完了した後に配送します。
+        /// Domain ReloadなしのPlay再入でも、受信側の購読寿命とともに保持します。
+        /// </summary>
+        internal static event Action CollectionsChanged;
+
+        /// <summary>
         /// 論理値の変更を数える通し番号です。
         /// </summary>
         internal static ulong Generation => s_Generation;
@@ -1303,7 +1309,7 @@ namespace Omni.Logical
             // 階層キャッシュもここで失効させます。
             InvalidateHierarchyCaches();
 
-            RadialGlobalRenderSystem.MarkDirty();
+            CollectionsChanged?.Invoke();
         }
 
         private void OnValidate()

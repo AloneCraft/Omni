@@ -354,6 +354,48 @@ namespace Omni.Logical
             }
         }
 
+        /// <summary>枝通知が失敗した場合は、後続のGlobal失効へ進まない既存の例外順序を保持します。</summary>
+        [Test]
+        public void HierarchyNotification_ThrowingBranchSubscriber_DoesNotInvalidateGlobal()
+        {
+            GameObject target = CreateTarget(
+                "HierarchyExceptionTarget", supported: true, logical: true);
+            Omni.Logical.Transform logical = target.GetComponent<Omni.Logical.Transform>();
+            RadialGlobalRenderSystem.ClearAll();
+            RadialGlobalRenderSystem.EnsureTargetsCollected();
+            var baseline = OmniRenderCacheCoherency.Capture();
+            const OmniRenderCacheDomain domains =
+                OmniRenderCacheDomain.RendererCompatibility | OmniRenderCacheDomain.RendererState;
+            var expected = new System.InvalidOperationException("Owned hierarchy notification failure");
+            System.Action<Omni.Logical.Transform> throwForTarget = changed =>
+            {
+                if (changed == logical)
+                {
+                    throw expected;
+                }
+            };
+            var notify = typeof(Omni.Logical.Transform).GetMethod(
+                "NotifyCollectionsChanged",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            Assert.That(notify, Is.Not.Null);
+
+            Omni.Logical.Transform.RenderHierarchyChanged += throwForTarget;
+            try
+            {
+                // Unityのlifecycle配送は例外をログ化するため、この低レベル通知契約は
+                // 通知本体を直接呼んで検証します。実入力やlifecycle全体の代用ではありません。
+                var actual = Assert.Throws<System.Reflection.TargetInvocationException>(
+                    () => notify.Invoke(logical, null));
+                Assert.That(actual.InnerException, Is.SameAs(expected));
+                Assert.That(OmniRenderCacheCoherency.IsCurrent(in baseline, domains), Is.True,
+                    "先行する枝通知が失敗した後にGlobal失効を配送してはいけません。");
+            }
+            finally
+            {
+                Omni.Logical.Transform.RenderHierarchyChanged -= throwForTarget;
+            }
+        }
+
         /// <summary>
         /// Radial収集対象になるRendererを作ります。
         /// <paramref name="supported"/>がfalseのときは素のマテリアルを1枠足して、

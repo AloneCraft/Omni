@@ -889,6 +889,8 @@ namespace Omni
         /// </summary>
         public static void EnsureTargetsCollected()
         {
+            // 初期化callbackより先に公開queryが来ても、収集後の変更通知を取り逃しません。
+            EnsureSubscribed();
             if (IsTargetCacheStale())
             {
                 RefreshTargets();
@@ -1341,6 +1343,8 @@ namespace Omni
             UnityEngine.SceneManagement.SceneManager.sceneUnloaded += OnSceneUnloaded;
             // veto理由もキャッシュされるため、locale revisionをtarget revisionと同様に再評価します。
             OmniL10n.Changed += MarkDirty;
+            // 枝の更新通知が完了してから、収集一覧とvetoを失効させる順序を維持します。
+            Omni.Logical.Transform.CollectionsChanged += MarkDirty;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.hierarchyChanged += OnEditorHierarchyChanged;
 
