@@ -1,0 +1,48 @@
+{
+  "baselineCommit": "d5ad2e444ab71ab4dea6e480b5e173f064ddb5de",
+  "verifiedUtc": "2026-09-27T07:32:42.4676108Z",
+  "sourceFiles": 4096,
+  "unchangedFiles": 4095,
+  "changedFiles": [
+    "Assets/Development/Tests/EditMode/OmniManager/Logical/SceneViewViewportVetoTests.cs"
+  ],
+  "addedTests": [
+    "Omni.Logical.SceneViewViewportVetoTests.HierarchyNotification_InvalidatesGlobalCacheBeforeLifecycleReturns",
+    "Omni.Logical.SceneViewViewportVetoTests.LogicalTarget_InactiveActiveInactive_RefreshesColdAndWarmCollections",
+    "Omni.Logical.SceneViewViewportVetoTests.WarmVeto_AddLogicalAncestor_ReevaluatesBeforeEditorUpdate"
+  ],
+  "negativeControl": {
+    "passed": 3,
+    "failed": 3,
+    "skipped": 0,
+    "failedExactlyAddedTests": true
+  },
+  "finalGates": [
+    {
+      "gate": "viewport-veto",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "gate": "cache-coherency",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "gate": "brg-resident",
+      "passed": 134,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "finalPassed": 146,
+  "failed": 0,
+  "skipped": 0,
+  "latestTundraSuccessLine": 24505,
+  "newCompilerErrors": 0,
+  "uniqueCompilerWarnings": 2,
+  "newCompilerWarningSignatures": 0,
+  "gitignorePreserved": true
+}

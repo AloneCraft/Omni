@@ -214,6 +214,146 @@ namespace Omni.Logical
             Assert.That(finalWork.MaterialReads, Is.EqualTo(refreshedWork.MaterialReads));
         }
 
+        /// <summary>Logical親の追加直後に、保持済みvetoが明示dirty通知なしで更新されることを確認します。</summary>
+        [Test]
+        public void WarmVeto_AddLogicalAncestor_ReevaluatesBeforeEditorUpdate()
+        {
+            GameObject target = CreateTarget(
+                "HierarchyVetoMixedTarget", supported: false, logical: false);
+            MeshRenderer renderer = target.GetComponent<MeshRenderer>();
+            var parent = new GameObject("HierarchyVetoLogicalParent");
+            m_Created.Add(parent);
+            target.transform.SetParent(parent.transform, false);
+
+            // ClearAllは収集cacheのリセットです。初回購読の再現ではありません。
+            RadialGlobalRenderSystem.ClearAll();
+            Assert.That(
+                RadialGlobalRenderSystem.TryGetViewportVeto(out string initialReason),
+                Is.True);
+            Assert.That(initialReason, Does.Contain(target.name));
+            Assert.That(RadialGlobalRenderSystem.Targets, Has.Member(renderer));
+            var before = RadialGlobalRenderSystem.ViewportVetoCacheWork;
+
+            // 同期Test内で変更直後に読むため、EditorのhierarchyChangedや
+            // 次のRepaintによる救済を待ちません。明示dirty通知も行いません。
+            parent.AddComponent<Omni.Logical.Transform>();
+
+            Assert.That(
+                RadialGlobalRenderSystem.TryGetViewportVeto(out string changedReason),
+                Is.False,
+                $"Logical配下で隠される未対応材質が古いvetoに残っています: {changedReason}");
+            Assert.That(RadialGlobalRenderSystem.Targets, Has.Member(renderer),
+                "材質とRendererは同じまま、Logical所有分類だけが変わる必要があります。");
+            var refreshed = RadialGlobalRenderSystem.ViewportVetoCacheWork;
+            Assert.That(refreshed.Refreshes, Is.EqualTo(before.Refreshes + 1));
+
+            Assert.That(RadialGlobalRenderSystem.SupportsSceneViewViewport(), Is.True);
+            Assert.That(RadialGlobalRenderSystem.Targets, Has.Member(renderer));
+            Assert.That(RadialGlobalRenderSystem.ViewportVetoCacheWork,
+                Is.EqualTo(refreshed),
+                "変更のない再読取りで収集・材質走査を繰り返してはいけません。");
+        }
+
+        /// <summary>Logical対象の有効・無効切替が、初回収集後の対象一覧とveto cacheへ同期反映されることを確認します。</summary>
+        [Test]
+        public void LogicalTarget_InactiveActiveInactive_RefreshesColdAndWarmCollections()
+        {
+            GameObject control = CreateTarget(
+                "HierarchyCollectionControl", supported: true, logical: false);
+            MeshRenderer controlRenderer = control.GetComponent<MeshRenderer>();
+            GameObject target = CreateTarget(
+                "HierarchyCollectionLogicalTarget", supported: true, logical: true);
+            MeshRenderer renderer = target.GetComponent<MeshRenderer>();
+            target.SetActive(false);
+
+            // coldなのは対象一覧とveto cacheです。Globalの購読寿命は変更しません。
+            // controlは空Sceneのveto規約と、この対象のmembership変化を分けます。
+            RadialGlobalRenderSystem.ClearAll();
+            Assert.That(RadialGlobalRenderSystem.Targets, Has.Member(controlRenderer));
+            Assert.That(RadialGlobalRenderSystem.Targets, Has.No.Member(renderer));
+            Assert.That(RadialGlobalRenderSystem.SupportsSceneViewViewport(), Is.True);
+            var cold = RadialGlobalRenderSystem.ViewportVetoCacheWork;
+
+            target.SetActive(true);
+
+            Assert.That(RadialGlobalRenderSystem.Targets, Has.Member(renderer));
+            Assert.That(RadialGlobalRenderSystem.Targets, Has.Member(controlRenderer));
+            Assert.That(RadialGlobalRenderSystem.SupportsSceneViewViewport(), Is.True);
+            var active = RadialGlobalRenderSystem.ViewportVetoCacheWork;
+            Assert.That(active.Refreshes, Is.EqualTo(cold.Refreshes + 1));
+
+            target.SetActive(false);
+
+            Assert.That(RadialGlobalRenderSystem.Targets, Has.No.Member(renderer));
+            Assert.That(RadialGlobalRenderSystem.Targets, Has.Member(controlRenderer));
+            Assert.That(RadialGlobalRenderSystem.SupportsSceneViewViewport(), Is.True);
+            var inactive = RadialGlobalRenderSystem.ViewportVetoCacheWork;
+            Assert.That(inactive.Refreshes, Is.EqualTo(active.Refreshes + 1));
+
+            Assert.That(RadialGlobalRenderSystem.Targets, Has.No.Member(renderer));
+            Assert.That(RadialGlobalRenderSystem.SupportsSceneViewViewport(), Is.True);
+            Assert.That(RadialGlobalRenderSystem.ViewportVetoCacheWork,
+                Is.EqualTo(inactive));
+        }
+
+        /// <summary>階層通知中の失効順を記録し、lifecycle終了までにGlobal cacheが失効することを確認します。</summary>
+        [Test]
+        public void HierarchyNotification_InvalidatesGlobalCacheBeforeLifecycleReturns()
+        {
+            CreateTarget(
+                "HierarchyNotificationControl", supported: true, logical: false);
+            GameObject target = CreateTarget(
+                "HierarchyNotificationLogicalTarget", supported: true, logical: true);
+            MeshRenderer renderer = target.GetComponent<MeshRenderer>();
+            Omni.Logical.Transform logical =
+                target.GetComponent<Omni.Logical.Transform>();
+
+            RadialGlobalRenderSystem.ClearAll();
+            Assert.That(RadialGlobalRenderSystem.Targets, Has.Member(renderer));
+            Assert.That(RadialGlobalRenderSystem.SupportsSceneViewViewport(), Is.True);
+            var baseline = OmniRenderCacheCoherency.Capture();
+            const OmniRenderCacheDomain domains =
+                OmniRenderCacheDomain.RendererCompatibility |
+                OmniRenderCacheDomain.RendererState;
+            var cacheCurrentDuringNotifications = new List<bool>();
+
+            System.Action<Omni.Logical.Transform> observe = changed =>
+            {
+                if (changed == logical)
+                {
+                    // observerは記録だけを行い、Assert例外や再収集によって
+                    // 後続の製品通知を妨げないようにします。
+                    cacheCurrentDuringNotifications.Add(
+                        OmniRenderCacheCoherency.IsCurrent(in baseline, domains));
+                }
+            };
+            Omni.Logical.Transform.RenderHierarchyChanged += observe;
+            try
+            {
+                target.SetActive(false);
+
+                Assert.That(cacheCurrentDuringNotifications, Is.Not.Empty,
+                    "所有対象のlifecycle変更が階層通知を通っていません。");
+                Assert.That(
+                    OmniRenderCacheCoherency.IsCurrent(in baseline, domains),
+                    Is.False,
+                    "lifecycle呼出しから戻るまでにGlobalの派生cacheを失効させる必要があります。");
+                Assert.That(RadialGlobalRenderSystem.Targets, Has.No.Member(renderer));
+                Assert.That(RadialGlobalRenderSystem.SupportsSceneViewViewport(), Is.True);
+
+                // 現行では通知配送の後にGlobal.MarkDirtyが呼ばれます。
+                // この途中順序は証跡へ残し、受信者の登録順を恒久仕様に固定しません。
+                TestContext.WriteLine(
+                    "Hierarchy notification observation: globalCacheCurrentDuring=[" +
+                    string.Join(",", cacheCurrentDuringNotifications) +
+                    "], globalCacheInvalidatedBeforeLifecycleReturned=True");
+            }
+            finally
+            {
+                Omni.Logical.Transform.RenderHierarchyChanged -= observe;
+            }
+        }
+
         /// <summary>
         /// Radial収集対象になるRendererを作ります。
         /// <paramref name="supported"/>がfalseのときは素のマテリアルを1枠足して、

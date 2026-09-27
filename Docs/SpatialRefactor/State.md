@@ -1,10 +1,18 @@
 # 空間責務整理: 現在の状態
 
-更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **元のPhase01〜04は完了。追加のCamera投影状態分離は `35f6277b` にコミット済み。継続したSettingsのComponent転写所有分離も検収完了しました。投影数値契約は `51a2ec1f`、照明位置回帰は `68af02e2` に保存済み。新Coreと残る追加候補は保留します。**
+更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **元のPhase01〜04は完了。Camera投影状態分離は `35f6277b`、SettingsのComponent転写所有分離は `d5ad2e44` にコミット済み。継続したLogical階層通知のcharacterizationは検収済みです。投影数値契約は `51a2ec1f`、照明位置回帰は `68af02e2` に保存済み。新Coreと残るproduction移動候補は保留します。**
 
 `Charter.md` が全フェーズ共通契約です。`NextTask.md` は現在、自動継続対象がないことと再開条件を記録します。本書では **Fact**（実読/実行で確認）、**Decision**（採用判断）、**Hypothesis**（原因や意図の推測）、**NOT RUN**（未実行）を区別します。コードの存在、数値試験、実描画試験の保証範囲は別です。
 
 ## 1. 採用判断と実装状態
+
+### 追加単位：Logical階層通知のcharacterization
+
+**Fact:** 既存veto fixtureへ3件を追加し、親へのLogical追加、対象のactive往復、lifecycle終了前のGlobal失効を、刺激後の手動dirtyやEditor updateなしで確認しました。productionは元の状態です。末尾のGlobal通知だけを一時除去した対照では、既存3件は成功し追加3件だけが失敗、元のbytesへ戻すと6/6成功しました。
+
+**Fact:** 復元後はveto6、cache6、BRG resident134の計146/146成功・失敗/skipなし。4,096対象ファイルのうち4,095のhashが一致し、ソース差分はテスト1ファイルだけです。検収と負例の証拠は `History/20260927-LogicalHierarchyCharacterization/Completion.md` を参照してください。
+
+**Decision:** cold cacheの初回収集とwarm cacheの失効は検証しました。Globalの実初回購読とは区別します。初期化前の公開query、Domain Reload無効時の往復、二重購読と例外伝播が未検証のため、通知先のproduction移動は保留します。
 
 ### 追加単位：Settings転写の所有分離
 
@@ -12,7 +20,7 @@
 
 **Fact:** Settings18、anchor関連2、投影回帰31の前後各51件が成功し、失敗/skipは0です。追加5ケースはnull、Cameraなしfallback、3種類の導出失敗で6フィールド保持を確認します。対象4,096ファイル中の差分はproduction3とテスト1だけでした。検収記録は `History/20260927-SettingsAuthoring/Completion.md` です。
 
-**Decision:** Component mutationの所有だけを移し、SettingsのFromDriver/Defaultsと公開APIは維持しました。Logical階層通知は、初回購読と通知順、cold/warm target・veto失効の受入が不足するため保留します。GPU/Player/性能は本単位NOT RUNです。
+**Decision:** Component mutationの所有だけを移し、SettingsのFromDriver/Defaultsと公開APIは維持しました。この単位は `d5ad2e44` にコミット済みです。Logical階層通知の移動は保留し、後続単位でcache失効の検証を整備しました。GPU/Player/性能は本単位NOT RUNです。
 
 ### 追加単位：Camera投影状態の所有分離
 
