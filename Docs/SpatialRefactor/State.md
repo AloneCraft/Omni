@@ -1,10 +1,18 @@
 # 空間責務整理: 現在の状態
 
-更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **元のPhase01〜04は完了。追加のCamera投影状態の所有分離も検収完了しました。投影数値契約は `51a2ec1f`、照明位置回帰は `68af02e2` に保存済み。新Coreと残る追加候補は保留します。**
+更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **元のPhase01〜04は完了。追加のCamera投影状態分離は `35f6277b` にコミット済み。継続したSettingsのComponent転写所有分離も検収完了しました。投影数値契約は `51a2ec1f`、照明位置回帰は `68af02e2` に保存済み。新Coreと残る追加候補は保留します。**
 
 `Charter.md` が全フェーズ共通契約です。`NextTask.md` は現在、自動継続対象がないことと再開条件を記録します。本書では **Fact**（実読/実行で確認）、**Decision**（採用判断）、**Hypothesis**（原因や意図の推測）、**NOT RUN**（未実行）を区別します。コードの存在、数値試験、実描画試験の保証範囲は別です。
 
 ## 1. 採用判断と実装状態
+
+### 追加単位：Settings転写の所有分離
+
+**Fact:** `RadialSettings.ApplyTo` のComponent書込みを既存 `RadialCamera.TryApplySettings` へ移し、公開互換入口はUnity null判定と委譲を維持しました。Scene View anchorはCameraのinternal入口を使用します。設定値の計算、失敗時の全フィールド保持、最後のraw Near上書きの順序は維持しています。現在の契約は [SettingsAuthoringOwnership.md](SettingsAuthoringOwnership.md) を参照してください。
+
+**Fact:** Settings18、anchor関連2、投影回帰31の前後各51件が成功し、失敗/skipは0です。追加5ケースはnull、Cameraなしfallback、3種類の導出失敗で6フィールド保持を確認します。対象4,096ファイル中の差分はproduction3とテスト1だけでした。検収記録は `History/20260927-SettingsAuthoring/Completion.md` です。
+
+**Decision:** Component mutationの所有だけを移し、SettingsのFromDriver/Defaultsと公開APIは維持しました。Logical階層通知は、初回購読と通知順、cold/warm target・veto失効の受入が不足するため保留します。GPU/Player/性能は本単位NOT RUNです。
 
 ### 追加単位：Camera投影状態の所有分離
 
@@ -12,7 +20,7 @@
 
 **Fact:** 追加2件を含む投影回帰は前後31/31、限定GPUは前後1/1、移動後のFar回帰は9/9でした。失敗・skipはありません。GPUは実hardware Near上書きを要求し、4フレームの色/depth/IDが前後で全byte一致しました。検収と未実施範囲は `History/20260927-ProjectionOwnership/Completion.md` に分離して記録しています。
 
-**Decision:** 今回は保存状態の所有だけを分離しました。Settings.ApplyTo、Logical階層通知、照明共通化、描画調停全体の分離には進みません。
+**Decision:** この単位は保存状態の所有だけを分離し、`35f6277b` にコミットしました。後続Settings転写の分離は上記の独立した単位で検収しています。Logical階層通知、照明共通化、描画調停全体の分離は保留します。
 
 ### 最終検収（Phase04）
 
@@ -136,7 +144,7 @@ flowchart TD
 | `Logical/Vector3.cs:11-108` | offset/local position、scale、Aabb extents、RadialSettings.TryMap | Scalar 3成分。方向・距離・scaleが同型なので単位/基底は呼出契約による | readonly値 | 成分変換失敗を伝播。`Vector3Tests.cs`。GPUへはDrawTransformで指数を分離 |
 | `Logical/Transform.cs:19,393-458,483-525,643-724` | RenderPose.TryResolve、Scene View、描画cache/BRG | local raw position/rotation/scale→world position+affine basis。Unity Transformは有限proxy | Component/Sceneのraw値を所有。local/world versionと階層generation、RenderPoseChanged/RenderHierarchyChanged(`194-264`) | Syncは有限poseを得られなければreturn。安全域外とnative限界超過を分離。巨大RadialCameraではnative位置を原点へ置く(`708-716`)。`TransformOwnershipTests.cs:27,41,60,76,181`; CPU |
 | `Render/Logical/RenderPose.cs:82-190,224-259` | GlobalRenderSystem、DrawTransform、BRG resident、culling | Logical world Position、object-to-logical Basis（回転/非一様scale/shear）、PrecisionGuaranteed。原点差分はLogicalで計算 | readonly解決値。Transformから毎回/既存cache経由で取得。Provider入口`IRenderPoseProvider.cs:21-30`はcamera/contextを受けTransformへ書き戻さない | logical owner+子階層合成成功でprecision=true。失敗時に通常Unity world floatからfallback(false)する枝あり(`129-162`)。全要素zeroのbasisを拒否するため、全特異行列を拒否する契約と同一視しない(`417-429`)。`RenderPoseTests.cs:15,50,79` |
-| `RadialSettings.cs:18,63-135,150-172,524-560` | RadialCamera、GlobalRenderSystem、NearClipMath、CPU proxy/picking | S=描画単位/octave、R=描画距離、log2(M)=入力論理距離への倍率、FarClip=Logical距離。warp中心相対Logical Vector3→有限mapped float3。Threshold: q<=R→q、else R+S*log2(q/R)、Smooth: S*log2(1+q/S)、q=d*M | serializable mutable struct、値としてsnapshotに入る。Curve CPU正本だがCamera adapter FromDriver/ApplyToも同居(`390,421`) | ctor/getterは不正mode、非正S/R、非有限log2M等を既定へ置換。TryMap/Unmapは失敗通知。`RadialSettingsTests.cs:20,58,88,105,148,163,192,232` |
+| `RadialSettings.cs` のconstructor/getter、TryMap/TryUnmap、FromDriver/ApplyTo | RadialCamera、GlobalRenderSystem、NearClipMath、CPU proxy/picking | S=描画単位/octave、R=描画距離、log2(M)=入力論理距離への倍率、FarClip=Logical距離。warp中心相対Logical Vector3→有限mapped float3。Threshold: q<=R→q、else R+S*log2(q/R)、Smooth: S*log2(1+q/S)、q=d*M | serializable mutable struct、値としてsnapshotに入る。Curve CPU正本。FromDriverと公開ApplyToは残り、Component書込みはCamera.TryApplySettingsが所有 | ctor/getterは不正mode、非正S/R、非有限log2M等を既定へ置換。TryMap/Unmapは失敗通知。`RadialSettingsTests`が数値/転写契約を確認 |
 | `RadialCamera.cs`（EffectiveLog2ViewScale） | source resolver、RadialSettings.FromDriver、Global | authoring component。M=Camera authored Near / Logical Near。autoRadialScaleでThresholdならS=R*ln2、それ以外はoctaveStep | scene componentの設定。兄弟Cameraを利用 | 非正logical near/farは既定。EffectiveLog2ViewScale無効で0。設定Nearは `RadialCameraProjectionOverrides.GetAuthoredNearClip` から取得し、temporary hardware nearを再入力しない。ViewScale/Feedback回帰 |
 | `RadialProjectionContract.cs:30-85` | UpdateClipPlaneOverride→TryCondition(`6210`)が実行時利用。Global.IsCullingPerspectiveRatioSafe(`5924`)→旧BuildRadialCullingMatrix内(`6060`)は診断/回帰用 | TryConditionは写像後の投影clip near/farを受け、near固定でfarを縮小。旧診断入口は論理距離由来のfinite near/farで同じ無次元比を検査。両入力空間の距離そのものは混ぜない | stateless static。2^20定数と純粋判定の正本。Globalはconst aliasと互換入口のみ | 非正/NaN/Inf/far<=nearはfalse、ref far不変。安全域内farのbit値不変。float除算のoverflowを拒否し、条件付けは既存のnear×上限を使用。`RadialProjectionContractTests` 12ケースを追加し移動前後とも成功。管理クラスへの実行依存なし |
 | `Render/RadialGlobalRenderSystem.cs`（ApplyForCamera / OnEndCameraRendering） | Unity camera callbacks、Legacy MPB、shared GPU packet、BRG registry、Editor overlay | source/context/cameraを解決しwarp center C、eye E、curve、view rotation、projectionを配布。rotationはinverse camera rotation+Unity Z flip | static orchestrator。shared packet、renderer×camera history、renderer classification、MPB/材質/boundsを統括。投影の保存・適用・復元は別所有者へ委譲 | 解決失敗はsnapshot IsFailOpen等へ。対応不能描画Fail Closedとculling Fail Openを区別。描画後は適用済み投影通知→投影復元→culling復元 |
@@ -162,7 +170,7 @@ flowchart TD
 | Globalの実行時clip条件付け/旧culling診断→ProjectionContract | `RadialProjectionContract:36-69`; `Global:5918-5926,6022-6060,6210` | Phase02で逆依存を解消済み。純粋な比率判定/定数は契約型が所有し、管理クラスは委譲する。 |
 | Logical Transform→RadialCamera/Global | `Transform:710,724,1306` | proxy分類と通知がLogical componentへ結合。既存イベントはあるが、writer/disable/階層変更の所有を調べず単純置換しない。具体的な問題と回帰基準が得られるまで保留 |
 | Logical NearClipMath→RadialSettings | `NearClipMath:109,141-226` | 数値型の責務というよりprojection policyがLogicalフォルダに混在。名前/配置だけの大移動は行わない |
-| RadialSettings→RadialCamera | `Settings:54-55,390,421` | Defaults/authoring adapterがcurve値と同居。切り分け可能だがserialized設定/Camera M変更と重なるため優先度下 |
+| RadialSettings→RadialCamera | `Settings.DefaultFarClip/ApplyTo/FromDriver`、`Camera.TryApplySettings` | Component mutationはCameraへ移動済み。Defaults/FromDriver/公開互換入口による型依存は残す。serialized設定やM計算は変更しない |
 | RadialCamera→Global projection saved state | `Camera:174`; `Global:5872-5880` | 現在別チャットのOctaveStep/Near feedback修正と直接重なる。今回変更せず責務境界として記録 |
 | RenderPose名空間Logical + Unity/Diagnostics境界 | `RenderPose:3-6,109-162` | readonly pose値とUnity hierarchy resolverが同居。既存precision fallbackを変える危険があり、同義契約の需要が得られるまで保留 |
 
@@ -270,4 +278,4 @@ Phase02の実行証拠は `TestResults/SpatialRefactor/Phase02-20260927/` 配下
 - 受入完了: Phase02の投影数値契約所有移動とPhase03の照明位置契約回帰をそれぞれコミットしました。Phase04で現行sourceと保存証跡を再照合し、診断用cullingと実行時投影経路を文書上も区別しました。4,094対象ファイルに追加変更はなく、試験再実行は不要と判断しました。
 - 保留: 新Core、照明変換の共通化、Logical/Globalや描画調停の大きな分離は、具体的な需要と独立した回帰基準が得られるまで行いません。SH方向・APV GPU等の未実行項目は、今回の限定受入で成功へ読み替えません。
 
-当初Phase01〜04の「調査 → 最小の実移行 → 必要性の確認 → 最終検収」は完了しました。後続のCamera投影状態分離も、第1節の追加単位として完了しています。`NextTask.md` には自動継続対象なしと再開条件を記録します。照明機能全体や将来ライト機能が完成したとの意味ではありません。
+当初Phase01〜04の「調査 → 最小の実移行 → 必要性の確認 → 最終検収」は完了しました。後続のCamera投影状態分離とSettings転写の所有分離も、第1節の追加単位として完了しています。`NextTask.md` には残る候補の保留理由と再開条件を記録します。照明機能全体や将来ライト機能が完成したとの意味ではありません。

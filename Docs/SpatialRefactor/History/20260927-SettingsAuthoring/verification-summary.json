@@ -1,0 +1,53 @@
+{
+  "baselineCommit": "35f6277b61284618d875d1da9871047ea63356b8",
+  "verifiedUtc": "2026-09-27T07:17:10.2372133Z",
+  "sourceFiles": 4096,
+  "unchangedFiles": 4092,
+  "changedFiles": [
+    "Assets/Development/Tests/EditMode/OmniManager/RadialSettingsTests.cs",
+    "Assets/Omni/Editor/SceneViewRadial/RadialGlobalEditorAnchor.cs",
+    "Assets/Omni/Runtime/RadialCamera.cs",
+    "Assets/Omni/Runtime/RadialSettings.cs"
+  ],
+  "gates": [
+    {
+      "gate": "settings",
+      "baselinePassed": 18,
+      "candidatePassed": 18,
+      "namesMatch": true,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "gate": "anchor-isolation",
+      "baselinePassed": 1,
+      "candidatePassed": 1,
+      "namesMatch": true,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "gate": "interleaved-scene",
+      "baselinePassed": 1,
+      "candidatePassed": 1,
+      "namesMatch": true,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "gate": "logical-projection",
+      "baselinePassed": 31,
+      "candidatePassed": 31,
+      "namesMatch": true,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "baselineTotal": 51,
+  "candidateTotal": 51,
+  "latestTundraSuccessLine": 19375,
+  "newCompilerErrors": 0,
+  "uniqueCompilerWarnings": 32,
+  "warningSignaturesAbsentFromEarlierLog": 0,
+  "gitignorePreserved": true
+}

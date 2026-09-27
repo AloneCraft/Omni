@@ -1,16 +1,19 @@
 # 空間責務整理: 完了・再開条件
 
-2026-09-27、元のPhase04と、その後に依頼されたCamera投影状態の所有分離を検収完了しました。現在、自動継続する次フェーズはありません。
+2026-09-27、元のPhase04と、その後に依頼されたCamera投影状態・Settings転写の所有分離を検収完了しました。現在、自動継続する次フェーズはありません。
 
 - Phase02: 投影数値契約の所有移動。コミット `51a2ec1f`。
 - Phase03: 照明位置契約の回帰整備。コミット `68af02e2`。
 - Phase04: 現行sourceと保存証跡の最終照合。記録は `History/20260927-Phase04/Completion.md`。
 
-- 追加単位: Camera投影の保存・適用・復元の所有分離。契約は `CameraProjectionOwnership.md`、検収は `History/20260927-ProjectionOwnership/Completion.md`。前後31件＋限定GPU各1件、後Far9件が成功。Settings/Logical通知候補は保留。
+- 追加単位: Camera投影の保存・適用・復元の所有分離。コミット `35f6277b`。契約は `CameraProjectionOwnership.md`、検収は `History/20260927-ProjectionOwnership/Completion.md`。前後31件＋限定GPU各1件、後Far9件が成功。
+- 継続単位: SettingsのComponent転写所有分離。検収済み。契約は `SettingsAuthoringOwnership.md`、検収は `History/20260927-SettingsAuthoring/Completion.md`。Settings18、anchor関連2、投影回帰31の前後各51件が成功。GPU/Player/性能は本単位NOT RUN。
 
 現在有効な構造・判断・保証範囲は `State.md`、共通制約は `Charter.md` と `../OmniUniversalInvariants.md` を参照してください。過去の依頼と予定はHistoryに保存しており、未実施の自動実行タスクではありません。
 
 ## 再開する条件
+
+Logical階層通知は保留します。`MarkDirty` が初回購読も担い、イベント配送後にGlobal失効が行われる現状から、単純な購読方式へ移すだけでも意味が変わり得ます。再開時は、Editorの汎用hierarchyChangedに救済されないcold/warmのtarget・veto失効と、Domain Reload無効時の購読寿命を先にcharacterizationで確認します。現状の実害や測定済み性能問題は確認していません。
 
 次のいずれかが具体化したとき、目的と受入を限定した独立タスクとして再開します。
 

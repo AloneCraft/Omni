@@ -67,7 +67,7 @@ namespace Omni.Editor.SceneViewRadial
             if (entry.Camera.nearClipPlane != nearClipPlane)
                 entry.Camera.nearClipPlane = nearClipPlane;
 
-            settings.ApplyTo(entry.Driver);
+            entry.Driver.TryApplySettings(in settings);
             // Scene Viewのhardware nearは固定floatですが、ユーザーが設定した論理Nearは
             // Q95.32のまま保持します。hardware値から逆算するとsub-floatのNearと
             // Scene Viewごとの値が失われます。

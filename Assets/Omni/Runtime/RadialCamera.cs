@@ -212,6 +212,36 @@ namespace Omni
         }
 
         /// <summary>
+        /// 設定をこのComponentへ転写します。Logical Nearを導出できない場合は全フィールドを保持します。
+        /// </summary>
+        internal bool TryApplySettings(in RadialSettings settings)
+        {
+            float renderNear = TryGetComponent(out Camera camera) && camera.nearClipPlane > 0f
+                ? camera.nearClipPlane
+                : 0.3f;
+            if (!Omni.Logical.Scalar.TryFromFloat(renderNear, out Omni.Logical.Scalar nearValue) ||
+                !RadialSettings.TryScaleByLog2(
+                    nearValue, -settings.Log2ViewScale, out Omni.Logical.Scalar logicalNear))
+            {
+                return false;
+            }
+
+            // Logical比較経路のIL2CPP GCを避け、符号bitとzero判定で正値条件を維持します。
+            if (logicalNear.IsNegative || logicalNear.IsZero)
+            {
+                return false;
+            }
+
+            mode = settings.Mode;
+            autoRadialScale = false;
+            octaveStep = settings.RadialScale;
+            linearRadius = settings.LinearRadius;
+            nearClip = logicalNear;
+            farClip = settings.FarClip;
+            return true;
+        }
+
+        /// <summary>
         /// <see cref="RadialMode.ThresholdLinearLog"/> のとき、放射スケールSを線形半径Rから
         /// 自動導出（<c>S = R*ln2</c>）するかどうかです。既定でオンです。
         /// <para>

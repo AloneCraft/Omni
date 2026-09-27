@@ -309,6 +309,99 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>転写先が無い場合は、設定を適用せずfalseを返します。</summary>
+        [Test]
+        public void ApplyTo_NullDriver_ReturnsFalse()
+        {
+            RadialSettings settings = RadialSettings.Default;
+
+            Assert.That(settings.ApplyTo(null), Is.False);
+        }
+
+        /// <summary>Cameraを持たない転写先は、既定の描画Near=0.3fからLogical Nearを導出します。</summary>
+        [Test]
+        public void ApplyTo_WithoutCamera_UsesDefaultRenderNear()
+        {
+            var gameObject = new GameObject("RadialSettingsTests Driver Without Camera");
+            try
+            {
+                // 同期テスト内で転写と破棄を完了し、Camera欠落を扱うEditor遅延処理へ残しません。
+                RadialCamera driver = gameObject.AddComponent<RadialCamera>();
+                Assert.That(gameObject.GetComponent<Camera>(), Is.Null);
+                var source = new RadialSettings(
+                    RadialMode.SmoothLinearLog, 17.25f, 3.5f, 0f, Logical("42.125"));
+                Assert.That(
+                    Omni.Logical.Scalar.TryFromFloat(0.3f, out Omni.Logical.Scalar expectedNear),
+                    Is.True);
+
+                Assert.That(source.ApplyTo(driver), Is.True);
+
+                Assert.That(driver.mode, Is.EqualTo(source.Mode));
+                Assert.That(driver.autoRadialScale, Is.False);
+                Assert.That(driver.octaveStep, Is.EqualTo(source.RadialScale));
+                Assert.That(driver.linearRadius, Is.EqualTo(source.LinearRadius));
+                Assert.That(((Omni.Logical.Scalar)driver.nearClip).Raw,
+                    Is.EqualTo(expectedNear.Raw),
+                    "floatの0.3fを境界変換したraw値を保ち、10進数0.3へ置換してはいけません");
+                Assert.That(((Omni.Logical.Scalar)driver.farClip).Raw,
+                    Is.EqualTo(source.FarClip.Raw));
+            }
+            finally
+            {
+                Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        /// <summary>Near導出が失敗した場合は、転写対象の全フィールドとLogical raw値を保持します。</summary>
+        [TestCase(float.MaxValue)]
+        [TestCase(-128f)]
+        [TestCase(128f)]
+        public void ApplyTo_UnrepresentableLogicalNear_PreservesAllDriverFields(float log2ViewScale)
+        {
+            // 順に整数指数範囲外、Logical上限超過、最小量子以下への丸めによるNear=0を扱います。
+            var gameObject = new GameObject("RadialSettingsTests Failed Authoring");
+            try
+            {
+                Camera camera = gameObject.AddComponent<Camera>();
+                camera.enabled = false;
+                camera.nearClipPlane = 0.125f;
+                RadialCamera driver = gameObject.AddComponent<RadialCamera>();
+                const RadialMode originalMode = RadialMode.ThresholdLinearLog;
+                const float originalOctaveStep = 7.25f;
+                const float originalLinearRadius = 13.5f;
+                Omni.Logical.Scalar originalNear =
+                    Logical("0.12500000023283064365386962890625");
+                Omni.Logical.Scalar originalFar =
+                    Logical("123456789.00000000023283064365386962890625");
+                driver.mode = originalMode;
+                driver.autoRadialScale = true;
+                driver.octaveStep = originalOctaveStep;
+                driver.linearRadius = originalLinearRadius;
+                driver.nearClip = originalNear;
+                driver.farClip = originalFar;
+                var source = new RadialSettings(
+                    RadialMode.SmoothLinearLog, 17.25f, 3.5f,
+                    log2ViewScale, Logical("42.125"));
+                Assert.That(source.Log2ViewScale, Is.EqualTo(log2ViewScale),
+                    "失敗を観測する入力はconstructorで既定値へ置き換わらない有限値です");
+
+                Assert.That(source.ApplyTo(driver), Is.False);
+
+                Assert.That(driver.mode, Is.EqualTo(originalMode));
+                Assert.That(driver.autoRadialScale, Is.True);
+                Assert.That(driver.octaveStep, Is.EqualTo(originalOctaveStep));
+                Assert.That(driver.linearRadius, Is.EqualTo(originalLinearRadius));
+                Assert.That(((Omni.Logical.Scalar)driver.nearClip).Raw,
+                    Is.EqualTo(originalNear.Raw), "失敗時にNearの最小量子を失ってはいけません");
+                Assert.That(((Omni.Logical.Scalar)driver.farClip).Raw,
+                    Is.EqualTo(originalFar.Raw), "失敗時にFarの最小量子を失ってはいけません");
+            }
+            finally
+            {
+                Object.DestroyImmediate(gameObject);
+            }
+        }
+
         private static RadialSettings Make(
             RadialMode mode,
             float log2ViewScale)

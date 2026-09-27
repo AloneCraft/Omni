@@ -394,23 +394,7 @@ namespace Omni
                 return false;
             }
 
-            float renderNear = driver.TryGetComponent(out Camera camera) && camera.nearClipPlane > 0f
-                ? camera.nearClipPlane
-                : 0.3f;
-            if (!Omni.Logical.Scalar.TryFromFloat(renderNear, out Omni.Logical.Scalar nearValue) ||
-                !TryScaleByLog2(nearValue, -Log2ViewScale, out Omni.Logical.Scalar logicalNear) ||
-                !IsPositive(logicalNear))
-            {
-                return false;
-            }
-
-            driver.mode = Mode;
-            driver.autoRadialScale = false;
-            driver.octaveStep = RadialScale;
-            driver.linearRadius = LinearRadius;
-            driver.nearClip = logicalNear;
-            driver.farClip = FarClip;
-            return true;
+            return driver.TryApplySettings(in this);
         }
 
         /// <summary>
