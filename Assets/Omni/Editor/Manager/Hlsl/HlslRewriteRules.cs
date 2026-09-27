@@ -325,7 +325,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (src.IndexOf("omniPositionWSTrue", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("omniLogicalViewDirectionWS", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)", StringComparison.Ordinal) >= 0 &&
-                src.IndexOf("OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS)", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("OmniRadialReconstructLogicalViewDirection(\n        input.omniDepthPositionOS)", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("inputData.positionWS = omniFragmentPositionWSTrue;", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS);", StringComparison.Ordinal) >= 0 &&
                 src.IndexOf("inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0),", StringComparison.Ordinal) >= 0 &&

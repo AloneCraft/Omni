@@ -596,7 +596,12 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain(
                 "inputData.positionWS = input.omniPositionWSTrue;",
                 result.Text);
-            StringAssert.Contains("half3 viewDirWS = input.omniLogicalViewDirectionWS;", result.Text);
+            StringAssert.Contains(
+                "OmniRadialReconstructLogicalViewDirection(\n        input.omniDepthPositionOS)",
+                result.Text,
+                "視線方向も画素の同次物理位置から復元する必要があります。");
+            StringAssert.DoesNotContain(
+                "half3 viewDirWS = input.omniLogicalViewDirectionWS;", result.Text);
             StringAssert.Contains(
                 "VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs",
                 result.Text);
