@@ -630,7 +630,6 @@ namespace Omni.BatchRendering
                     "/shAr=" + shAr + "/shAg=" + shAg + "/shAb=" + shAb +
                     "/lightmapST=" + lightmapScaleOffset +
                     "/lightmapIndex=" + (sourceRenderer != null ? sourceRenderer.lightmapIndex : -1) +
-                    "/receiveGI=" + (sourceRenderer != null ? sourceRenderer.receiveGI : 0) +
                     "/lightProbeUsage=" + (sourceRenderer != null ? sourceRenderer.lightProbeUsage : 0) +
                     "/reflectionProbeUsage=" + (sourceRenderer != null ? sourceRenderer.reflectionProbeUsage : 0) +
                     "/rigid=" + rigidAnchor + "/label=" + labelVisible +

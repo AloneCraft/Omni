@@ -148,3 +148,5 @@ InitTestScene*.unity*
 # 出典・ハッシュ・加工条件を記録するmanifest.jsonだけをバージョン管理する。
 /ExternalData/EarthToMoon/NASA/Originals/
 /ExternalData/EarthToMoon/NASA/Prepared/
+/Bug
+/仕様
