@@ -5865,6 +5865,21 @@ namespace Omni
         private static readonly HashSet<Camera> s_ProjectionOverridden = new();
         private static readonly Dictionary<Camera,CameraProjectionState> s_ProjectionStates = new();
 
+        /// <summary>
+        /// View Scaleの入力にはCameraに設定されたNearを使い、一時投影のhardware nearを戻しません。
+        /// Camera別の既存復元状態を参照するため、A/B/A描画やoverride解除後も設定値を共有・保持しません。
+        /// </summary>
+        internal static float GetAuthoredCameraNearClip(Camera camera)
+        {
+            if (camera==null)
+            {
+                return 0f;
+            }
+            return s_ProjectionStates.TryGetValue(camera,out CameraProjectionState state)
+                ? state.NearClipPlane
+                : camera.nearClipPlane;
+        }
+
         // s_UnityBoundsのカバー範囲に対する上乗せ（キャッシュの陳腐化・丸め誤差を吸収する）。
         private const float FarClipMarginFactor = 1.05f;
 

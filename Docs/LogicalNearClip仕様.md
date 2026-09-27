@@ -28,6 +28,7 @@ Logical 座標の精度を保ちつつ、カメラ近傍で有限な Unity 投�
 ## Camera と復元
 
 - Near、Projection、View Scale、Radial 参照距離は Camera／View ごとに所有する。
+- View Scaleの入力はCameraに設定されたNearを使う。描画中だけ同期するhardware nearは写像の出力であり、`M = 設定Near / Logical Near` の分子へ戻さない。描画スコープ内ではCamera別の既存復元状態から設定Nearを参照し、解除後は現在の設定値を読む。
 - 一時変更した Unity projection は、その Camera の元の projection へ復元する。別の Camera や別の Scene View の状態を共有しない。
 - A→B→A の描画または比較表示で、A の Near と projection が B の処理で変化しないことを確認する。
 

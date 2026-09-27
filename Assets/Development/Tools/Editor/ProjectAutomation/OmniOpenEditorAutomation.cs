@@ -1273,8 +1273,10 @@ public static class OmniOpenEditorAutomation
                     TestMode.EditMode,
                     new[]
                     {
-                        "Omni.Logical.NearClipCameraStateTests." +
-                        "SceneViewRestore_KeepsAutomaticProjectionResponsiveToAspectChanges",
+                        "Omni.Logical.NearClipCameraStateTests",
+                        "Omni.Editor.Manager.Tests.RadialCameraViewScaleTests",
+                        "Omni.Editor.Manager.Tests.RadialStandardCullingRegressionTests",
+                        "Omni.Editor.Manager.Tests.RadialViewScaleFeedbackTests",
                     });
                 return;
             }

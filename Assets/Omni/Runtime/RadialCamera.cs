@@ -163,21 +163,23 @@ namespace Omni
         /// <summary>
         /// log2(View Scale) です。<c>RadialWarp.hlsl</c> の <c>log2ViewScale</c> 引数と
         /// 同じfloat値になります。Mそのものを一度も実体化せず、
-        /// <c>log2(Camera.nearClipPlane) - log2(nearClip)</c> という差で直接求めます。
+        /// <c>log2(Cameraの設定Near) - log2(nearClip)</c> という差で直接求めます。
+        /// 描画スコープで同期したhardware nearは写像の出力なので、入力Mへ再利用しません。
         /// </summary>
         public float EffectiveLog2ViewScale
         {
             get
             {
                 Camera camera = SiblingCamera;
-                if (camera == null || !(camera.nearClipPlane > 0f) ||
+                float inputNear = RadialGlobalRenderSystem.GetAuthoredCameraNearClip(camera);
+                if (camera == null || !(inputNear > 0f) ||
                     !RadialSettings.TryGetLog2(
                         EffectiveNearClip, out float logicalNearLog2))
                 {
                     return 0f;
                 }
 
-                float renderNearLog2 = Mathf.Log(camera.nearClipPlane, 2f);
+                float renderNearLog2 = Mathf.Log(inputNear, 2f);
                 float candidate = renderNearLog2 - logicalNearLog2;
                 return float.IsNaN(candidate) || float.IsInfinity(candidate)
                     ? 0f

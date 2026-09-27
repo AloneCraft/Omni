@@ -50,7 +50,7 @@
 | 既存 Radial Shader の差分再生成 | `generate-stale-radial-shaders` |
 | URP Lit の利用者向け生成経路の限定再生成 | `generate-radial-user-lit-sidecar`（既存GenerateでUser Litと共有HLSLを更新。製品Litの再生成とは別） |
 | 生成 Shader のコンパイル診断 | `check-generated-shader-errors` |
-| Logical投影 | `run-logical-projection-regression-test` |
+| Logical投影・Camera別View Scaleと一時Nearの分離 | `run-logical-projection-regression-test`（NearClipCameraState／RadialCameraViewScale／RadialStandardCulling／RadialViewScaleFeedback） |
 | 段階Scene | `run-interaction-stage-tests` |
 | BRG resident | `run-brg-resident-regression-tests` |
 | Galaxy相互作用 | `run-galaxy-interaction-regression-tests` |
