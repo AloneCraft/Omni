@@ -1,10 +1,20 @@
 # 空間責務整理: 現在の状態
 
-更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **Phase02をコミット `51a2ec1f` に保存し、Phase03の照明位置契約回帰を完了。既存試験準備の失敗21件を解消し、追加5ケースを含む134件が全成功（skip 0）。Phase03のproduction変更はなく、基準4,094ファイル中の変更は予定したテスト3ファイルだけ。次は責務境界の最終検収です。**
+更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **Phase04の最終検収を完了し、今回の空間責務整理を終了。投影数値契約の所有移動は `51a2ec1f`、照明位置契約の回帰整備は `68af02e2` に保存済み。追加共通化の根拠はなく、新Coreや新しい移行は保留します。**
 
-`Charter.md` が全フェーズ共通契約、`NextTask.md` が次に実行する1単位の依頼です。本書では **Fact**（実読/実行で確認）、**Decision**（採用判断）、**Hypothesis**（原因や意図の推測）、**NOT RUN**（未実行）を区別します。コードの存在、数値試験、実描画試験の保証範囲は別です。
+`Charter.md` が全フェーズ共通契約です。`NextTask.md` は現在、自動継続対象がないことと再開条件を記録します。本書では **Fact**（実読/実行で確認）、**Decision**（採用判断）、**Hypothesis**（原因や意図の推測）、**NOT RUN**（未実行）を区別します。コードの存在、数値試験、実描画試験の保証範囲は別です。
 
 ## 1. 採用判断と実装状態
+
+### 最終検収（Phase04）
+
+**Fact:** Phase03の最終検証時から4,094対象ファイルに変更がなく、既存XML、GPU bin、コンパイルログ、復元snapshotを現行コードと照合しました。Phase04ではproduction/テスト/資産を変更せず、Unityコマンドと試験の再実行は行っていません。過去に実行した結果の証拠を再確認したもので、全機能を新たに再受入した意味ではありません。
+
+投影契約の所有者は `RadialProjectionContract`、実行時利用はGlobalの投影clip条件付けです。`IsCullingPerspectiveRatioSafe` は旧入口として残り、`BuildRadialCullingMatrix` 内から同じ契約を使いますが、その行列は現在Cameraへ適用されず、診断・回帰テスト用です。過去の「実culling」という説明は強すぎたため訂正しました。実行時のclip条件付け、旧入口、数値契約の所有移動と試験結果は維持されます。
+
+**Decision:** 照明位置の3契約は統合しません。Logical/表示/照明/非線形Radial/Viewの空間、Camera/frame/scene単位の状態所有を維持し、今回必要だった純粋数値契約の逆依存だけを解消しました。残る構造上の候補は自動継続する実装計画ではなく、具体的な需要と回帰証拠が得られるまで保留します。
+
+検収記録と根拠は `History/20260927-Phase04/Completion.md`、`verification-summary.json` を参照してください。未解決事項とNOT RUNは第8節・第9節に限定して残します。Charterと製品不変条件は変更していません。
 
 ### 照明位置変換の実利用契約（Phase03）
 
@@ -22,11 +32,11 @@ Validator fixtureをEditor実行にも対応させました。単一でcleanな�
 
 TerminalScene単独・dirty=falseへ復元し、selection、SceneView姿勢/pivot/size、Logical raw、Radial/BRG/culling設定を維持しました。Domain ReloadによるView Entity ID（29686813982529→20890720960330）だけが変化し、playing/compiling/updatingはfalseです。SH方向、APV GPU/streaming、ベイク互換、Player、性能は本フェーズNOT RUNです。
 
-実行証拠は `TestResults/SpatialRefactor/Phase03-20260927/`。保存版は `History/20260927-Phase03/Completion.md`、`verification-summary.json`、基準/最終XMLです。実行した依頼は同Historyの `ExecutionTask.md`。Phase03のテスト/文書差分は未コミットです。
+実行証拠は `TestResults/SpatialRefactor/Phase03-20260927/`。保存版は `History/20260927-Phase03/Completion.md`、`verification-summary.json`、基準/最終XMLです。実行した依頼は同Historyの `ExecutionTask.md`。Phase03のテスト/文書14ファイルはコミット `68af02e21fb3abf4e727ab64a7859aafc9eab4fc` に保存済みです。
 
 ### 投影数値契約の所有移動（Phase02）
 
-**Fact:** `RadialProjectionContract` が `MaxSafeCullingFarNearRatio = 1_048_576f`、正の有限値判定、float除算によるfar/near安全判定を所有します。`IsWellConditioned` と `TryCondition` は管理クラスを実行時に参照しません。`RadialGlobalRenderSystem` の旧定数名はconst alias、`IsCullingPerspectiveRatioSafe` は契約型への委譲として維持しました。管理クラスの実カリング判定と投影clip条件付けが同じ正本を使います。
+**Fact:** `RadialProjectionContract` が `MaxSafeCullingFarNearRatio = 1_048_576f`、正の有限値判定、float除算によるfar/near安全判定を所有します。`IsWellConditioned` と `TryCondition` は管理クラスを実行時に参照しません。`RadialGlobalRenderSystem` の旧定数名はconst alias、`IsCullingPerspectiveRatioSafe` は契約型への委譲として維持しました。実行時の投影clip条件付けと旧カリング行列の数値診断が同じ正本を使います。
 
 数式、演算型、演算順序、2^20の上限、失敗時のref far保持は変更していません。新しいSpatial Core、Component、Context、interface、asmdefは追加していません。照明空間、Logical raw、serialized field/GUID、GPU layout、Shader生成、Scene/Prefab/ベイクをこの移行へ含めていません。
 
@@ -74,7 +84,7 @@ flowchart TD
     G --> V[ViewSnapshot / GpuFrame / ViewRegistry]
     V --> B[Scene BRG / culling / GPU packets]
     D --> B
-    G -->|既存culling判定とclip条件付け| C[RadialProjectionContract]
+    G -->|実行時clip条件付けと旧culling診断| C[RadialProjectionContract]
     C --> N[有限性 / float far-near比 / 2^20上限]
     R[Display Root] --> LP[Legacy Probe space]
     LP --> SH[BRG SH sampling]
@@ -120,7 +130,7 @@ flowchart TD
 | `Render/Logical/RenderPose.cs:82-190,224-259` | GlobalRenderSystem、DrawTransform、BRG resident、culling | Logical world Position、object-to-logical Basis（回転/非一様scale/shear）、PrecisionGuaranteed。原点差分はLogicalで計算 | readonly解決値。Transformから毎回/既存cache経由で取得。Provider入口`IRenderPoseProvider.cs:21-30`はcamera/contextを受けTransformへ書き戻さない | logical owner+子階層合成成功でprecision=true。失敗時に通常Unity world floatからfallback(false)する枝あり(`129-162`)。全要素zeroのbasisを拒否するため、全特異行列を拒否する契約と同一視しない(`417-429`)。`RenderPoseTests.cs:15,50,79` |
 | `RadialSettings.cs:18,63-135,150-172,524-560` | RadialCamera、GlobalRenderSystem、NearClipMath、CPU proxy/picking | S=描画単位/octave、R=描画距離、log2(M)=入力論理距離への倍率、FarClip=Logical距離。warp中心相対Logical Vector3→有限mapped float3。Threshold: q<=R→q、else R+S*log2(q/R)、Smooth: S*log2(1+q/S)、q=d*M | serializable mutable struct、値としてsnapshotに入る。Curve CPU正本だがCamera adapter FromDriver/ApplyToも同居(`390,421`) | ctor/getterは不正mode、非正S/R、非有限log2M等を既定へ置換。TryMap/Unmapは失敗通知。`RadialSettingsTests.cs:20,58,88,105,148,163,192,232` |
 | `RadialCamera.cs:26,51-63,144-186,214-236` | source resolver、RadialSettings.FromDriver、Global | authoring component。M=Camera authored Near / Logical Near。autoRadialScaleでThresholdならS=R*ln2、それ以外はoctaveStep | scene componentの設定。兄弟Cameraを利用 | 非正logical near/farは既定。EffectiveLog2ViewScale無効で0。現コードはtemporary hardware nearを再入力しないためGlobal.GetAuthoredCameraNearClipに依存(`174`)。`RadialCameraViewScaleTests`/`RadialViewScaleFeedbackTests` |
-| `RadialProjectionContract.cs:30-85` | Global.IsCullingPerspectiveRatioSafe(`5924`)→実culling(`6060`)、UpdateClipPlaneOverride→TryCondition(`6210`) | 有限描画near/far→near固定でsafe ratioまでfarを縮小。scene world boundsやLogical farそのものではない | stateless static。2^20定数と純粋判定の正本。Globalはconst aliasと互換入口のみ | 非正/NaN/Inf/far<=nearはfalse、ref far不変。安全域内farのbit値不変。float除算のoverflowを拒否し、条件付けは既存のnear×上限を使用。`RadialProjectionContractTests` 12ケースを追加し移動前後とも成功。管理クラスへの実行依存なし |
+| `RadialProjectionContract.cs:30-85` | UpdateClipPlaneOverride→TryCondition(`6210`)が実行時利用。Global.IsCullingPerspectiveRatioSafe(`5924`)→旧BuildRadialCullingMatrix内(`6060`)は診断/回帰用 | TryConditionは写像後の投影clip near/farを受け、near固定でfarを縮小。旧診断入口は論理距離由来のfinite near/farで同じ無次元比を検査。両入力空間の距離そのものは混ぜない | stateless static。2^20定数と純粋判定の正本。Globalはconst aliasと互換入口のみ | 非正/NaN/Inf/far<=nearはfalse、ref far不変。安全域内farのbit値不変。float除算のoverflowを拒否し、条件付けは既存のnear×上限を使用。`RadialProjectionContractTests` 12ケースを追加し移動前後とも成功。管理クラスへの実行依存なし |
 | `Render/RadialGlobalRenderSystem.cs:36,3266-3301,4904-4964,5017-5143` | Unity camera callbacks、Legacy MPB、shared GPU packet、BRG registry、Editor overlay | source/context/cameraを解決しwarp center C、eye E、curve、view rotation、projectionを配布。rotationはinverse camera rotation+Unity Z flip。camera-relative描画で巨大絶対平行移動をGPUへ送らない | static orchestrator。camera別projection state、shared packet、renderer×camera history、renderer classification、MPB/材質/boundsの多数の所有 | 解決失敗はsnapshot IsFailOpen等へ。対応不能描画Fail Closedとculling Fail Openを分ける必要がある。`RadialGlobalRenderSystemObserverEyeTests.cs:34,59,84,125,153` |
 | `Rendering/Radial/ViewSnapshot.cs:212-333` | RadialViewRegistry→BRG culling (`BatchRendering/RadialSceneBatchBackend.Culling.cs:73`) / RadialBrgGpuLayout | WarpCenter=C、Eye=Frustum.Origin=E、Logical Near/FarとRender Near/Farを別field。Settings/GpuFrame/IsRadialActive/IsEyeAtWarpCenter/IsFailOpenを凍結 | 1 camera drawのreadonly値。Camera Component EntityId/ViewId/FrameRevision/UnityFrameIndexで識別 | `IsCullingDataUsable:283-287`。Radial activeなObserverはshell/coneを許可しない(`293-302`)。`RadialViewSnapshotTests.cs:14,35,54` |
 | `Rendering/Radial/ViewSnapshot.cs:29-107` GpuFrame | snapshot、BRG GPU header(`RadialBrgGpuLayout.cs:99-146`) | S/mode/R/log2M、CからEへの相対mantissa+指数、平行移動を含まないview rotation rows。CPU finite frame→GPU header | readonly値、snapshot所有 | IsFinite/IsUsable(64-69)で有限性とS/R>0を検査。無効なら精密culling不許可。modeの型はfloatでidentity sentinelもある |
@@ -136,16 +146,16 @@ flowchart TD
 5. Global shared previous camera packetは`Dictionary<EntityId, SharedCameraPacket>`(`562-563`)、作成時同cameraの前packetを付ける(`5707-5711`)、write後に保存(`5793`)。Precise object historyは(renderer EntityId,camera EntityId)キー、`Time.frameCount`が進むとprevious=current、同frame再描画はcurrentのみ更新(`5271-5297`)。履歴更新単位は二系統で同じではない。
 6. Camera projection stateはCamera別dictionary(`5865-5880`)。 authored Nearをここから読み戻すことでA/B/A描画でもcurve入力Mにtemporary hardware nearを再入力しない。複数Cameraの投影復元/View Scaleは第8節の既存回帰で確認したが、全履歴経路のGPU一致とは区別する。
 
-### 依存の方向と小さな候補
+### 依存の方向と保留した候補
 
 | 依存 | 根拠 | 評価 |
 | --- | --- | --- |
-| Global互換入口/実culling→ProjectionContract | `RadialProjectionContract:36-69`; `Global:5918-5926,6060,6210` | Phase02で逆依存を解消済み。純粋な比率判定/定数は契約型が所有し、管理クラスは委譲する。 |
-| Logical Transform→RadialCamera/Global | `Transform:710,724,1306` | proxy分類と通知がLogical componentへ結合。既存イベントはあるが、writer/disable/階層変更の所有を調べず単純置換しない。範囲が大きいため後続 |
+| Globalの実行時clip条件付け/旧culling診断→ProjectionContract | `RadialProjectionContract:36-69`; `Global:5918-5926,6022-6060,6210` | Phase02で逆依存を解消済み。純粋な比率判定/定数は契約型が所有し、管理クラスは委譲する。 |
+| Logical Transform→RadialCamera/Global | `Transform:710,724,1306` | proxy分類と通知がLogical componentへ結合。既存イベントはあるが、writer/disable/階層変更の所有を調べず単純置換しない。具体的な問題と回帰基準が得られるまで保留 |
 | Logical NearClipMath→RadialSettings | `NearClipMath:109,141-226` | 数値型の責務というよりprojection policyがLogicalフォルダに混在。名前/配置だけの大移動は行わない |
 | RadialSettings→RadialCamera | `Settings:54-55,390,421` | Defaults/authoring adapterがcurve値と同居。切り分け可能だがserialized設定/Camera M変更と重なるため優先度下 |
 | RadialCamera→Global projection saved state | `Camera:174`; `Global:5872-5880` | 現在別チャットのOctaveStep/Near feedback修正と直接重なる。今回変更せず責務境界として記録 |
-| RenderPose名空間Logical + Unity/Diagnostics境界 | `RenderPose:3-6,109-162` | readonly pose値とUnity hierarchy resolverが同居。既存precision fallbackを変える危険があり、初回候補にはしない |
+| RenderPose名空間Logical + Unity/Diagnostics境界 | `RenderPose:3-6,109-162` | readonly pose値とUnity hierarchy resolverが同居。既存precision fallbackを変える危険があり、同義契約の需要が得られるまで保留 |
 
 ### 4.2 Lighting / Probe / APV / Lightmap
 
@@ -220,7 +230,7 @@ flowchart TD
 | B: 既存型を基礎に共通空間計算を段階抽出 | Logical差分→finite境界、baked/display対応などを意味が一致する利用者にだけ抽出。 | null Root、基底、scale、SH方向、failureが一致する実利用者の証明が必要。LightingSpaceの未使用APIを先に新基盤化する危険。 | 保留。2つ以上の実利用者で同契約と不足テストを確認できれば再検討。APV制約を緩めない。 |
 | C: 描画調停を先に分離し、その後共通化 | Globalのper-camera publication、Near同期、復元、履歴などを段階分離。 | 複数Camera/SceneView、BRG、reload、Shader globals、履歴への影響が広く、現在のOctaveStep/GPU診断と競合。partial分割だけでは成果にならない。 | 大きな分離は保留。今回Aで数値判定の逆依存だけを解消した。 |
 
-採用を変える条件: 対象ファイルの並行変更が継続する、投影の基準試験が成立しない、型初期化/数値丸めに挙動変更が必要になる場合は実装を縮小・停止します。照明の異なる契約を無理に同型化して代替タスクへ進みません。構造上の改善が本当に再利用へつながらない場合は、NextTaskの範囲をさらに縮小します。
+再検討の条件: 複数の実利用者に同一の数値契約があり、その重複や逆依存による具体的な問題と必要な回帰証拠が示せることです。挙動変更やデータ移行が必要なら責務整理と分離します。将来のライト機能はその機能の要求と受入を先に定め、照明の異なる契約を無理に同型化しません。今回の計画には未実施の自動継続単位を残しません。
 
 ## 8. 実行した試験と保証範囲
 
@@ -242,13 +252,13 @@ Phase02の実行証拠は `TestResults/SpatialRefactor/Phase02-20260927/` 配下
 
 **既存データ移行FAILの範囲:** `Assets/Radial/Bake/` 内5資産の旧 `m_BakedSettings.m_FarClip.m_Limbs` がchecker上で約1e30となり、現行128bit・小数32bitに収まりません。3件のrounded-to-zeroは位置未確定です。資産名とhashは `History/20260927-Phase01/legacy-bake-observations.json` に保存済みです。現行 `ScalarField.OnAfterDeserialize` / `IntRaw.FromLimbArray` の入力解釈と、checkerの表現可能性判定、実Unityでの再保存結果を混同しません。本移行はこれらの資産を再保存・再ベイクしません。
 
-## 9. 現在の結果と残る目的
+## 9. 最終結果と保留事項
 
 - Fact: 投影数値契約の正本を既存 `RadialProjectionContract` へ移し、管理クラスへの逆依存を解消しました。旧窓口・実利用者・数値挙動を維持するcharacterizationと実Camera回帰、限定GPUの移動前後一致を確認しました。
 - Fact: Logical/Radial、照明/Probe/APV、Lightmap、BakeData/BVH、生成経路の役割は引き続き分離しています。`OmniAdaptiveProbeVolumeSpaceValidator` という独立型は未発見で、APV検証はContract、Authoring、BuildGuard等が分担します。存在しない型を補う変更は行っていません。
 - Invariant/Guardrail: Logical raw、空間/単位/順序、失敗契約、serialized/GUID、Shader生成元、Camera/frame別所有を維持します。Charterの制約は緩めません。
 - 未確認: 旧資産の実serializer挙動、回転するLegacy ProbeのSH方向の期待仕様、APV/Lightmapの横断受入、描画loop性能、Unlit観測の原因。これらを本件の受入から推定しません。
-- 受入完了: Phase02の投影数値契約所有移動をコミットし、Phase03で照明位置契約の不足5ケースと試験Scene準備を整備しました。各フェーズの最新コンパイル、対象差分/基準hash、共有Editor復元を確認済みです。照明GPU/全Shader/全描画backendの受入へ広げません。
-- 次の候補: productionを変更せず、所有者・実利用者・実行証拠・保留事項を最終対応付けする責務境界の検収です。新しい同義契約の需要がない限り、追加共通化を保留してこの整理を一区切りにします。次の実行は `NextTask.md` の1単位に限定します。
+- 受入完了: Phase02の投影数値契約所有移動とPhase03の照明位置契約回帰をそれぞれコミットしました。Phase04で現行sourceと保存証跡を再照合し、診断用cullingと実行時投影経路を文書上も区別しました。4,094対象ファイルに追加変更はなく、試験再実行は不要と判断しました。
+- 保留: 新Core、照明変換の共通化、Logical/Globalや描画調停の大きな分離は、具体的な需要と独立した回帰基準が得られるまで行いません。SH方向・APV GPU等の未実行項目は、今回の限定受入で成功へ読み替えません。
 
-後続全体は「調査 → 最小の実移行 → 必要な横展開 → 最終検収」とします。具体的な次の1単位は `NextTask.md` に限定し、照明機能全体や将来ライト機能の完成設計とは扱いません。
+今回の「調査 → 最小の実移行 → 必要性の確認 → 最終検収」は完了しました。`NextTask.md` には自動継続対象なしと再開条件を記録します。照明機能全体や将来ライト機能が完成したとの意味ではありません。

@@ -1,0 +1,12 @@
+{
+  "head": "68af02e21fb3abf4e727ab64a7859aafc9eab4fc",
+  "files": 14,
+  "unownedStaged": [
+    "D\tTestResults/testlog.txt"
+  ],
+  "status": [
+    " M .gitignore",
+    "D  TestResults/testlog.txt",
+    "?? work/"
+  ]
+}

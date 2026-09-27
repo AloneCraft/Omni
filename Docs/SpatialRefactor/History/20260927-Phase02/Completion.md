@@ -1,5 +1,7 @@
 # Phase02 完了記録: 投影数値契約の所有移動
 
+> Phase04検収時の訂正（2026-09-27）: 本文の「実culling」は旧 `BuildRadialCullingMatrix` の数値診断/回帰入口を指していました。この行列は現在RuntimeでCameraへ適用されません。実行時の移行先は `UpdateClipPlaneOverride` の投影clip条件付けです。所有移動と試験結果は有効です。以下はPhase02完了時の記録を保持しており、その後 `51a2ec1f` にコミット済みです。最新状態は `../../State.md` を参照してください。
+
 2026-09-27、`D:\Unity\6.6\Omni`、branch `0.1.0`、HEAD `bdedd18d4be17193b111a5be693691a7fc2a2f30`。コミットは行っていない。
 
 ## 結果
