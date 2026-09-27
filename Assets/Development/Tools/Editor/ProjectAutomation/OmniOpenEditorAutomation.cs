@@ -1090,6 +1090,20 @@ public static class OmniOpenEditorAutomation
                             ? "current" : command.Substring("capture-terminal-ssao-comparison-".Length)));
                 return;
             }
+            if (command == "capture-terminal-reflection-probe-isolation")
+            {
+                WriteResponse(id, true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .CaptureTerminalReflectionProbeIsolation());
+                return;
+            }
+            if (command == "build-terminal-ball-isolation-scene")
+            {
+                WriteResponse(id, true,
+                    Omni.Verification.Editor.LightingVerificationSceneBuilder
+                        .BuildTerminalBallIsolationScene());
+                return;
+            }
             if (command == "capture-terminal-lighting-inputs")
             {
                 WriteResponse(

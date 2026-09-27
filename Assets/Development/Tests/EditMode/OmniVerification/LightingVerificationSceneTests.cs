@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace Omni.Verification.Tests
@@ -860,9 +861,34 @@ namespace Omni.Verification.Tests
             Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
             Assert.That(shader, Is.Not.Null, shaderPath + " を読み込めません。");
 
-            var material = new Material(shader);
+            // Material.FindPass は SRP が未初期化の batch EditMode では fallback の
+            // 1 pass だけを返す。専用Cameraの空描画で実際のURPを初期化して検査する。
+            RenderPipelineAsset previousPipeline = QualitySettings.renderPipeline;
+            RenderPipelineAsset productPipeline = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(
+                "Assets/Settings/PC/PC_High.asset");
+            Assert.That(productPipeline, Is.Not.Null);
+            var owner = new GameObject("Terminal ShadowCaster Pass Probe")
+            {
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            var target = new RenderTexture(16, 16, 16);
+            Material material = null;
             try
             {
+                QualitySettings.renderPipeline = productPipeline;
+                Camera camera = owner.AddComponent<Camera>();
+                camera.enabled = false;
+                camera.cullingMask = 0;
+                Assert.That(target.Create(), Is.True);
+                var request = new UniversalRenderPipeline.SingleCameraRequest
+                {
+                    destination = target
+                };
+                Assert.That(RenderPipeline.SupportsRenderRequest(camera, request), Is.True);
+                RenderPipeline.SubmitRenderRequest(camera, request);
+                Assert.That(RenderPipelineManager.currentPipeline, Is.Not.Null);
+
+                material = new Material(shader);
                 string passNames = string.Join(
                     ", ",
                     Enumerable.Range(0, material.passCount)
@@ -875,7 +901,11 @@ namespace Omni.Verification.Tests
             }
             finally
             {
-                Object.DestroyImmediate(material);
+                if (material != null) Object.DestroyImmediate(material);
+                target.Release();
+                Object.DestroyImmediate(target);
+                Object.DestroyImmediate(owner);
+                QualitySettings.renderPipeline = previousPipeline;
             }
         }
 

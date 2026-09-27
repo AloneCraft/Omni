@@ -141,7 +141,9 @@ namespace Omni.Editor.Diagnostics
                 scene.path.StartsWith(
                     "Assets/Scenes/", StringComparison.Ordinal) ||
                 scene.path.StartsWith(
-                    "Assets/Development/Tests/Functions/", StringComparison.Ordinal);
+                    "Assets/Development/Tests/Functions/", StringComparison.Ordinal) ||
+                scene.path.StartsWith(
+                    "Assets/Omni/Verification/Functions/Lighting/", StringComparison.Ordinal);
             bool interactionStage = scene.path.StartsWith(
                 "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/",
                 StringComparison.Ordinal);
