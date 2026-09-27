@@ -13,639 +13,741 @@ MonoBehaviour:
   m_Name: RadialBrgMaterialManifest
   m_EditorClassIdentifier: Omni.BatchRendering.Runtime::Omni.BatchRendering.RadialBrgMaterialManifest
   m_Entries:
+  - m_SourceMaterial: {fileID: 2100000, guid: 3c363f10f61a97c4289244543822e98a, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 29a4b5db62f150c46a50ede12b1c1a79, type: 2}
+    m_DependencyHash: 8cdfcb0a9d049b8335ad48b60a543d98
   - m_SourceMaterial: {fileID: 2100000, guid: 36a71b6bc143311468885c640e1fe98d, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2babbc51b7e6df24d9a0e8962048abbb, type: 2}
-    m_DependencyHash: 89e67475fe276390c2405a88482fc7e2
+    m_DependencyHash: 5cfa6913f52a403de9ed26004dce66f3
   - m_SourceMaterial: {fileID: 2100000, guid: 7f677882ebb15e043a7b08bf43c9b6a5, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d38bd055c77fbfa479519bdbe706eaa6, type: 2}
-    m_DependencyHash: 53b0a3780a163b89f8105effa98f783c
+    m_DependencyHash: e25ac1ba0bd409b5c5818c0fd3e6e508
   - m_SourceMaterial: {fileID: 2100000, guid: cbf74e9d97e062e4f931a8f2c369dc56, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 5e475f56f312cd34da73b70ce79cd147, type: 2}
-    m_DependencyHash: c9fbdcbacbc4217d3d19e1988a18e078
+    m_DependencyHash: e365b41f7bcab974f866d52b810b168b
   - m_SourceMaterial: {fileID: 2100000, guid: 22464b757c5c0d142adf8fa192261d94, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d92d1a91bac0b204d9c2d9cab23cefb2, type: 2}
-    m_DependencyHash: db5192fa107f637c5851c515e716050f
+    m_DependencyHash: 4b595d0c9697709074caccd7a66c01ec
   - m_SourceMaterial: {fileID: 2100000, guid: c3e49446cbd12844b891a22670011ba6, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 788b80009dd5f2f47ae8485cfa022af9, type: 2}
-    m_DependencyHash: 0f6b3d9c13b2c73ff44ed4f7673c8cdf
+    m_DependencyHash: 559a4898559c339a7435e582b667ec57
   - m_SourceMaterial: {fileID: 2100000, guid: c4b18e3aa734d3b46a2ec2337a1327e8, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 496696416a9163b40bb9c7c2ca361eb2, type: 2}
-    m_DependencyHash: d40bb5791e64ea1fc049f094b1c18bc7
+    m_DependencyHash: c7ab81f54849b6adef9286a3e869557e
   - m_SourceMaterial: {fileID: 2100000, guid: 63c35c0ea1a842f282900b5c35ee047c, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d439d8ad1ce59b04fba4aca96e512aa9, type: 2}
-    m_DependencyHash: 66c801d2c50a5fe68432bc8dbacab519
+    m_DependencyHash: ec6090ccb15cfd4c4bf88e13c7a80c4f
   - m_SourceMaterial: {fileID: 2100000, guid: 3ec907673e74b3a4d8dc8ff1623cf6dc, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 35a01d21a8b6ee04baf649b51660a10e, type: 2}
-    m_DependencyHash: 5622eb1152cb4fc9917247557607a4ec
+    m_DependencyHash: 82c09480b0bface0306787e8489c5d83
   - m_SourceMaterial: {fileID: 2100000, guid: ca176c3d88d6fc043a0b6544c2a4a5ee, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 708952f47e9a4cd43935945557d7f53a, type: 2}
-    m_DependencyHash: bf013c25808f8ff32d487a96a820f8e4
+    m_DependencyHash: 4ca9d02cbbd7f618de7c4133c371cedc
   - m_SourceMaterial: {fileID: 2100000, guid: 1ae4e59d9ed3cf14aa6ea3d58f8b7364, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e80701588075770449521f60a56ad8cc, type: 2}
-    m_DependencyHash: 27de50a86fb50baf392c83a8830202ec
+    m_DependencyHash: 5958b4d3039a79d6754a574e72d76fb3
   - m_SourceMaterial: {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 60dafaec746f50d4e94e8923edc72a3b, type: 2}
-    m_DependencyHash: d4f16e1959dae677ceef6fdd5f49418b
+    m_DependencyHash: da8864311b6ac2d4b29fb91a46964bb5
   - m_SourceMaterial: {fileID: 2100000, guid: 9ee35a895de2d184cb916180a4386830, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 4c1a17136f9938444b11c98318e684de, type: 2}
-    m_DependencyHash: 743ab537dde511ba9ef20590087de098
+    m_DependencyHash: 2b55fddb6f1b7270960c9aa7cf46a139
   - m_SourceMaterial: {fileID: 2100000, guid: 719290a12bff56f4080e7cee8f92e89c, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a269c8a49019aa843875832c0f58b88e, type: 2}
-    m_DependencyHash: e1a062f6c70b4185d438ea55d52676c1
+    m_DependencyHash: f3c37c892fa3cafeafdd36476fdff4c5
   - m_SourceMaterial: {fileID: 2100000, guid: 7368e459ab0984a4e89dc3961fd73a9d, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: f537256463858364db917bcf6b37555f, type: 2}
-    m_DependencyHash: 65bc4fd633c083f3285588873f0d1c6a
+    m_DependencyHash: 9b41e56b7d45e89de193c13e939cb3b9
+  - m_SourceMaterial: {fileID: 2100000, guid: 8cd81b536dff2754593f0dd836aadd7d, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 2d702a71200922a43b74b63e2ae54440, type: 2}
+    m_DependencyHash: 7ab68f06276615f9c156c86b6dd9df1e
+  - m_SourceMaterial: {fileID: 2100000, guid: ba58f20694805fc4a82d93931cc288fa, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: aa53cd5eb6916fe4a97205a84aed2105, type: 2}
+    m_DependencyHash: 8673e83715bb7b1baf9e796951fb0bd9
+  - m_SourceMaterial: {fileID: 2100000, guid: 506cf1f76b5a687428b9d478f9fda3ca, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 26668d83b39514940a7704ed929b9213, type: 2}
+    m_DependencyHash: 671b2b39d5969e545a5a94097b4ebf02
+  - m_SourceMaterial: {fileID: 2100000, guid: c9d8bbc2df21f0d48ba49365b4f7cfb4, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 1e960f59f7d04944f9541d1299de2c11, type: 2}
+    m_DependencyHash: 8dc751c8c5b85319d051d8d567385bcb
+  - m_SourceMaterial: {fileID: 2100000, guid: e82e013fb5cfd4c41ac81c6ef3b66444, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 03abf831fa4878e4ab3e04dfae27d2bf, type: 2}
+    m_DependencyHash: 403cd0f6195a903485f1b46e4b564dd4
+  - m_SourceMaterial: {fileID: 2100000, guid: d438bdb6c1a3a454984a113030d43db3, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: c4326acb45dcdd444bbce82a34a33980, type: 2}
+    m_DependencyHash: 9e01036f00aebcca27a34a4892355ae1
+  - m_SourceMaterial: {fileID: 2100000, guid: cf33266fd83a2a549a8233ea38ed246d, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 97064f91906bc96449d3b9216078b4f0, type: 2}
+    m_DependencyHash: 00fbf3078b4938d2a057f221e33e5084
+  - m_SourceMaterial: {fileID: 2100000, guid: e67daec748942e34e9d1e3826be80fb9, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 0c761e3ab2718b4438ced27c04f40c0a, type: 2}
+    m_DependencyHash: 67aedda1842ff3b88644f9c4ff7e409a
+  - m_SourceMaterial: {fileID: 2100000, guid: 0cb8d9f836e7f3945bb3386a69213862, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 7fd4f8d9350dcc24fbf49079d3aa83a7, type: 2}
+    m_DependencyHash: 0d64a24405efaf8b84b3fde806f2a4e5
+  - m_SourceMaterial: {fileID: 2100000, guid: 3d09757d6cccf3e42b981da82fa8c73b, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: c1243e75d8f7dbd4a8016edbdec9eb72, type: 2}
+    m_DependencyHash: ef54f24a442de50746f7314da3241882
+  - m_SourceMaterial: {fileID: 2100000, guid: 1d1aa7a4d74aa104fa08b50c1bbf2e5f, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: fc2cfd8d73b1a2347a8098e465475d6b, type: 2}
+    m_DependencyHash: 8ac94052fb6138a68c939fd34c52d0fc
+  - m_SourceMaterial: {fileID: 2100000, guid: b36012f8b0e1511489b56061b58cd4bb, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 08960217bb3c1a44a920c34e4f907d42, type: 2}
+    m_DependencyHash: 5ff02e31b97f6581a635b21793adcfc9
+  - m_SourceMaterial: {fileID: 2100000, guid: bd3e1ae53c6087d4c95a5f415ace5227, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 51de7f7395137ad41b3524b28d782bd1, type: 2}
+    m_DependencyHash: cfb2ee64a4012537119c8da3b0dfc9f5
+  - m_SourceMaterial: {fileID: 2100000, guid: 4739341f71d60904893f7269a46be4ff, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 9a03f5e78d98fac4db46b9f61aa29e44, type: 2}
+    m_DependencyHash: b9ad328f63dd979bc1a3ea757de66cc2
+  - m_SourceMaterial: {fileID: 2100000, guid: c82e7d8f25494dc468b8955df6937675, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 260badd66b0cc6742b69e50e336884cb, type: 2}
+    m_DependencyHash: ce4f045eadf27d1e8a3582cd451a041c
+  - m_SourceMaterial: {fileID: 2100000, guid: 0df81fdfd4d53f4469ae90a637415912, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 1b56a345f5de31a4ab7ebf9f32b14ebc, type: 2}
+    m_DependencyHash: 87197c2ac46fbd2495e4709b24e6da09
+  - m_SourceMaterial: {fileID: 2100000, guid: 09976005a7f2bb04598193853b1b6d2c, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 516368d088874e34fa1aa663177eeabd, type: 2}
+    m_DependencyHash: bafa85a651bdec60ac4012f818e8218f
+  - m_SourceMaterial: {fileID: 2100000, guid: ac8ef01d307dc18489c3eb54cfbe9ff8, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: b6031df397620e74782c58a1c52b5342, type: 2}
+    m_DependencyHash: 01366e0b1d222a1024e0df437633c57c
+  - m_SourceMaterial: {fileID: 2100000, guid: 91969ceff885ce04d9ca3a921c20888f, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: ca1a999f2bb7d844dadf3d4964a39e45, type: 2}
+    m_DependencyHash: 4554035a4b59f5a8f06bd4e0da00e6d0
+  - m_SourceMaterial: {fileID: 2100000, guid: af3f52357942a094086ea08b7ad45c03, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: c169c32277b37674c890af9c0253c0a0, type: 2}
+    m_DependencyHash: c384b8dabf2d6f048f73c1721c091ecb
+  - m_SourceMaterial: {fileID: 2100000, guid: 2a9342c49e690f041bb2cc7dc5b5b301, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: f1909c0168d1f544fbd526d8299c8606, type: 2}
+    m_DependencyHash: 5c886c540f8eec8d06591dd76a2105d1
+  - m_SourceMaterial: {fileID: 2100000, guid: 2515eef3d14e9c34cba690f202f0d2ff, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 16e4fe137477a7b429c4943632e72da9, type: 2}
+    m_DependencyHash: 48cdc10ae3a923611289365bc30cbb1a
+  - m_SourceMaterial: {fileID: 2100000, guid: b7572ffeb32203c43a9b80bde30f3aed, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 00b9a49485ea2244c81ec60acb70e42c, type: 2}
+    m_DependencyHash: 4f0dec0c7b8c178eac094b18e3bf6c7f
   - m_SourceMaterial: {fileID: 2100000, guid: 1fab44ed721e67f4595b6a84ce1ad179, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 93899e3e02b0ea445ae92559d0af9886, type: 2}
-    m_DependencyHash: 87f61fed47248fb0fea72515ac591e08
+    m_DependencyHash: 9b0f986a5afedd72e4dc511c37e1877e
   - m_SourceMaterial: {fileID: 2100000, guid: 807bffc6899b5994a9988a496ad4d131, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 193e77f6b46aba54e9052d4f23bab5b5, type: 2}
-    m_DependencyHash: 9313488728ec2a7917f0a920b0691e1a
+    m_DependencyHash: e1a33dac39f320a903a7dc71d0a316aa
   - m_SourceMaterial: {fileID: 2100000, guid: 8018d28f8771a4047bd447b88897fa41, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d1f634f703b16de40b77ce53fa175887, type: 2}
-    m_DependencyHash: 4ff1ff6d9e11e2e668fc09d969777038
+    m_DependencyHash: 707b30c824f4cf3ccaa1e72e85a209db
   - m_SourceMaterial: {fileID: 2100000, guid: 45474e1e024a4f54193ffee1b28e0300, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 894e7f916b95c264c9791ce987361a35, type: 2}
-    m_DependencyHash: 4e8574ae88403638cdb4d34f6d23cae5
+    m_DependencyHash: dd5a342e441920d664751478dbd96cde
   - m_SourceMaterial: {fileID: 2100000, guid: 2dad6e08c12136c4e8d6fb878fab126b, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: eb479cb4eefccdf45a17616207c7e9a9, type: 2}
-    m_DependencyHash: 18de7d75bdb93f66fdc08c40cc4b0143
+    m_DependencyHash: d63d43d7c1be03ba8b6389b321c1cf8f
   - m_SourceMaterial: {fileID: 2100000, guid: 2acf4bf8ff4d3ba439c29596723e9771, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a567f61088b303b4f8c34e6948202c8e, type: 2}
-    m_DependencyHash: d45b72f81babc7288b0d5a4fc0ac9e1d
+    m_DependencyHash: d4f04bea581b40ef692ad156a1ca6bd7
   - m_SourceMaterial: {fileID: 2100000, guid: 71822f60d6445d14894e10d4f7d032d5, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 7f7a7d48ca949a04e9207ac252f13401, type: 2}
-    m_DependencyHash: f46bfbb6234739059ddeba2891acb423
+    m_DependencyHash: 7d17f41cc561ba6e5a49fd207302b3b0
   - m_SourceMaterial: {fileID: 2100000, guid: ccaa9a4b89dd7e94e8bdf3baf074cd01, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d9acccac05b13694dab195cad6015ece, type: 2}
-    m_DependencyHash: 6f9966512db2b17d77349a44e9d47de2
+    m_DependencyHash: 41ef622f8cb3181a382b57fb65405204
   - m_SourceMaterial: {fileID: 2100000, guid: f89797deab70aac46addd7f8287ecdfc, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 5c20f6874df1bbe428f824ea95ac208d, type: 2}
-    m_DependencyHash: e4e8e2407f497e4e0d604c8a903b9c14
+    m_DependencyHash: 0891874c982cea7ababf91528128b678
   - m_SourceMaterial: {fileID: 2100000, guid: 448b284f4bb77e74e9d4abf87de799c1, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 80c7c57cd688a514b9244247e6897cb9, type: 2}
-    m_DependencyHash: c85c72683dae390ddcbe46aea5140711
+    m_DependencyHash: 7eccc1f53a3484ab16d77b7483704af9
+  - m_SourceMaterial: {fileID: 2100000, guid: a1e48b5a06424354fb2633855e244e85, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: b5b20f0d173eb214fb4a98aa374136f1, type: 2}
+    m_DependencyHash: 8a7a009703cba426882f3859b91fa04c
+  - m_SourceMaterial: {fileID: 2100000, guid: d93321003d3be834fa8d2b90e2724560, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: d0462edeba86eff48a92547c7240204d, type: 2}
+    m_DependencyHash: 0c1c7a16c5d89e54c9e5102ab75f0a12
+  - m_SourceMaterial: {fileID: 2100000, guid: 99ef5b8cb52b0824983ab5a873d93030, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 8728ba59cca47664d852250e3a121e47, type: 2}
+    m_DependencyHash: bbfc904c825835aade2a122fb032e042
+  - m_SourceMaterial: {fileID: 2100000, guid: 4dcc92d0fa660a84dbe6b0120179233f, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 351322ccd52e17746a0f7525c3d5d27f, type: 2}
+    m_DependencyHash: 6c5e288bffe44ed8065d1fbe5a6be2e4
+  - m_SourceMaterial: {fileID: 2100000, guid: 2ab7bf133eb0ac946a0dc462cb3fa00a, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 80bf4756fc1c96b43ac042e8bd75aa64, type: 2}
+    m_DependencyHash: bf96895de8f3228c271d3f51a5540a62
+  - m_SourceMaterial: {fileID: 2100000, guid: a2d589a9e634e1645bdac047b2853d73, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 0c5c4020a4b5ca5408aa045427c6e171, type: 2}
+    m_DependencyHash: babbcdc7869e2f9fbff5b7485b371ba2
   - m_SourceMaterial: {fileID: 2100000, guid: d7168e10916fc82429a07c59a8bb76ef, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e01109d0b01a463448a6f993e568fb34, type: 2}
-    m_DependencyHash: 1427a8a6f1ebfecc42db1ec8a06013ac
+    m_DependencyHash: 2f8054c094ed2d8b458b634893e0b840
   - m_SourceMaterial: {fileID: 2100000, guid: 9f1f14e9454fefa4eb10d6c53e256494, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: b2c432a0c0bf369488f771c02350b0a2, type: 2}
-    m_DependencyHash: f6b81cf6c9e885c9c8ae6e11f64ded11
+    m_DependencyHash: 1fddc928d27bd000afe33aad5606e60f
   - m_SourceMaterial: {fileID: 2100000, guid: c7b32240785a7e44ab5fc7277fc181f0, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 057afcf6834b89843a689151fb7b50a0, type: 2}
-    m_DependencyHash: a2d97cc83a59a22019de003ecc9d1564
+    m_DependencyHash: 4423d691ac83229aa4f2c354358537dd
   - m_SourceMaterial: {fileID: 2100000, guid: 3bca4ddd2866f0f469edfe01a8f67776, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e8d3f394611db0f4eadf1c7fce1b207d, type: 2}
-    m_DependencyHash: faad97daaf0e63b55d351643c200bc69
+    m_DependencyHash: 0e4cc6fe51358879f900b57761582516
   - m_SourceMaterial: {fileID: 2100000, guid: c45e8c3e750fdec48b37035803dc4388, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 41e66648f77f1604e9967c7a69a0ad82, type: 2}
-    m_DependencyHash: 603319eda97e31d4bd162a0e6d017afd
+    m_DependencyHash: 7fd515751938c85e57ea721ae702d50e
   - m_SourceMaterial: {fileID: 2100000, guid: 4e01befc4aac64f49a23a045b3eced55, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 646ce4fab8881be46a272514619a4841, type: 2}
-    m_DependencyHash: bbfd32fa5bfcedcd863591dd7d85f388
+    m_DependencyHash: 4fca3b3518f7c0ad7bd92dee68a3480f
   - m_SourceMaterial: {fileID: 2100000, guid: bb82aace6dce9d74b94becf2051a20bb, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: cd0ea403c77d31649ae4e8c04a71f6f6, type: 2}
-    m_DependencyHash: 7583b6fbeffa265eb6717afabcbbef0c
+    m_DependencyHash: 284d1d7d53a89a457faec351568158b6
   - m_SourceMaterial: {fileID: 2100000, guid: 43f671a2097df0e428c56ab9d5e84bad, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 0bede6071688ae349a995ab8d0516470, type: 2}
-    m_DependencyHash: 9b94e37577459b405ba2bc853e4f01e1
+    m_DependencyHash: 6cae17322bc8b70421d1dc697a4558d0
   - m_SourceMaterial: {fileID: 2100000, guid: bfe842f3c7c81e847aaa98e6ef038516, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a027db6c395bcc94abf5f96881724d7f, type: 2}
-    m_DependencyHash: a6be152ecb253b992ce247c63fab099d
+    m_DependencyHash: f173bc40ef8a8fb3493f12a2f2221681
   - m_SourceMaterial: {fileID: 2100000, guid: e854a495c1e23fe45a2a668ba1d0e89e, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2e499cffff2e5dc4a989afdcccc07845, type: 2}
-    m_DependencyHash: 60860360c29cd25651cfa35f73311432
+    m_DependencyHash: 35232a92836902724dbc09ab7c527992
   - m_SourceMaterial: {fileID: 2100000, guid: 9b6bb606222a9ca4d93f6fef79979c07, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 87432be4ae11a2044b3b9ea81a001394, type: 2}
-    m_DependencyHash: 779dad3c0138ebf59fbb584d14550cbc
+    m_DependencyHash: c36cef535c371b25c7f15a21d214da27
   - m_SourceMaterial: {fileID: 2100000, guid: 9704899514bcaec4a9f519923ee9cf33, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: ccc2c524e148c6b419cc195c44d512af, type: 2}
-    m_DependencyHash: c6133b686260b302dd7bacb701308e9e
+    m_DependencyHash: 5409cec50d643156050da67cece7918a
   - m_SourceMaterial: {fileID: 2100000, guid: 327ff3ba7ba41d246a05acb7a0facfb7, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 937edace493b0a544914e9ebdd0d3187, type: 2}
-    m_DependencyHash: 620f5f34c3ec7eca002eb8e3deb5e9ac
+    m_DependencyHash: 16720f06d918f33fc0963fbd8475cc07
   - m_SourceMaterial: {fileID: 2100000, guid: 4b84f6b887b5dd8469250b1f0ef16104, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 49a81b9726eb99b489ce76837dc56723, type: 2}
-    m_DependencyHash: 1cd6499062d2bc5c11ec65812a4c9ce9
+    m_DependencyHash: 95df5fbe4d61b02ae4208e7f6db3eb4b
   - m_SourceMaterial: {fileID: 2100000, guid: cef81db92d13c524385ac8859a914a9b, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: dcff7b89304a5c246ad71fc85be70d2c, type: 2}
-    m_DependencyHash: 8b13ffb687ad18c2a6c71ae397b47f6a
+    m_DependencyHash: cd8159395e11c6c5da45c6d80f99e6ba
   - m_SourceMaterial: {fileID: 2100000, guid: 3daba92a95af46e478b18c0ff17bddaf, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: fc323edee05a7b541b73afbcb7266d46, type: 2}
-    m_DependencyHash: a15a1b78945abf5b9dbf008655f8327c
+    m_DependencyHash: e077ad7808ef56230df21dd24fda5a66
   - m_SourceMaterial: {fileID: 2100000, guid: e00c792c587b76e448aa30fadcaa9149, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: dbc206ff34ff2db48a46d494206d5e3f, type: 2}
-    m_DependencyHash: 5168927758cdf0744f203b09d9299bc9
+    m_DependencyHash: 9d861bcbd6730af79844f1b3210845d5
+  - m_SourceMaterial: {fileID: 2100000, guid: 273d7a4b4b4a48e4782b6327039b38fe, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 6cd2b4699123ac841a97dc7e51b64b72, type: 2}
+    m_DependencyHash: d5b1fc137746d925af8c2423317cf730
+  - m_SourceMaterial: {fileID: 2100000, guid: bae16aaad4dbd2a46b13f3a40183d2d3, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: d8bf25ca8beead04b971a22c8c2b2c98, type: 2}
+    m_DependencyHash: 900afe2e8f9fa10c6c240417aa0112f4
+  - m_SourceMaterial: {fileID: 2100000, guid: 79bfa5c1e46b79344bf7120032061518, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: d5510eb702141c449a71cf3cf1b79b07, type: 2}
+    m_DependencyHash: 010db3eeb41e4064abf5ad2a28ac3233
+  - m_SourceMaterial: {fileID: 2100000, guid: bd429a13c90c6cd4eaf0311c6c06c153, type: 2}
+    m_SidecarMaterial: {fileID: 2100000, guid: 890a51fd5ce6f874f80d5f09880fb4da, type: 2}
+    m_DependencyHash: a27e82f4614f8478537a4300d766b099
   - m_SourceMaterial: {fileID: 2100000, guid: c0497b18b58ac0144b21f02179a64871, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 602c809e2739cf043a5127c1e671283c, type: 2}
-    m_DependencyHash: 43e42bc04727c1c539ac364f039341df
+    m_DependencyHash: 361f13f33829cbe8340f7bb268442b4b
   - m_SourceMaterial: {fileID: 2100000, guid: 0afff4142c08c4a44976dd1207fc7077, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 60975be62909e9743aaf586a92405fc2, type: 2}
-    m_DependencyHash: 53e77836503050c5709bc3efb9e7ba9f
+    m_DependencyHash: 8eea8a4b4d69d9b6dbd03aa7ee5ac3d4
   - m_SourceMaterial: {fileID: 2100000, guid: 4716237655ed00744864a8ee67bee231, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: db07b4956ddb8ba4a953bd7b4d18543d, type: 2}
-    m_DependencyHash: fb990b92239b329fd1a482493f74197b
+    m_DependencyHash: 95ac154a04e138fce5030d45ef170ea6
   - m_SourceMaterial: {fileID: 2100000, guid: be1e810b24e5e104eb4eb92524718df0, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 701f30390935b40428a534951ba231c8, type: 2}
-    m_DependencyHash: d4954b7feed1c9221100016f0cd47afc
+    m_DependencyHash: 4370222546e75b474eae4cf1fe56fdbb
   - m_SourceMaterial: {fileID: 2100000, guid: 2187db812cdff654ea6ba60b514ac97d, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 567d0e87b19a79248b3b5ab68d76d110, type: 2}
-    m_DependencyHash: 4e5389859e31537103e888538a0bac10
+    m_DependencyHash: 1471b1af024ff5bc9322a717dd3f4d54
   - m_SourceMaterial: {fileID: 2100000, guid: 56cfc38d29941db4e8adc9506a63f94b, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 3718d0eeed7670d43b20aa5e7065d731, type: 2}
-    m_DependencyHash: a7c1cb4ef7b9ee9da2b3f72d0e74e0ab
+    m_DependencyHash: e8ab2776c5c8411e70b5fef67e3dd5e7
   - m_SourceMaterial: {fileID: 2100000, guid: c19c5412f4f56754abddc670413c3fcf, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 224877a727c6e1441b2b29edea27ddae, type: 2}
-    m_DependencyHash: e74a38f109872172f5cf6632ad73584b
+    m_DependencyHash: f5fe7305c562afc7c6bee621f83761ec
   - m_SourceMaterial: {fileID: 2100000, guid: 8f9e3c4641ca42440816011aefacd4fc, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d17c848e9b85fc7428f471009f783ea9, type: 2}
-    m_DependencyHash: 72a4d740c50450755b5ac53d57177593
+    m_DependencyHash: 62fc7a7a49b4cf101767eb77055155c5
   - m_SourceMaterial: {fileID: 2100000, guid: f41612c9e26afba47b9d2dd501250c63, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 6900f1035a5cf1945a79c2e710c46f55, type: 2}
-    m_DependencyHash: 07b7c1bb64cdfbbb4a71bdc8bceb2c83
+    m_DependencyHash: 8628f476ee3cb3e9c24b24d08f953d76
   - m_SourceMaterial: {fileID: 2100000, guid: d85f032945bf70b4199b11f630712cbc, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 6d36852cc4b714741b783288b7b8cae5, type: 2}
-    m_DependencyHash: 0871b5a38f69716ed85bb20445c0ef36
+    m_DependencyHash: e9262ecf1ed228ced01aa94afe7b34a1
   - m_SourceMaterial: {fileID: 2100000, guid: 7f369edbf4086c84dbe2ac53120d25e2, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: ec472c4d344335d489a7423b797c8687, type: 2}
-    m_DependencyHash: 10efb4c6303dc9f50584b6b1f9fb6be1
+    m_DependencyHash: b9bf522f3c026877e0148e142fc15d12
   - m_SourceMaterial: {fileID: 2100000, guid: f4eb4f7451d9c7848b55f961a5536bdf, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a029380e5e3ff92468e2b7ac94ae0f6b, type: 2}
-    m_DependencyHash: 02b7d10b98e2d4917d63659c465b5d48
+    m_DependencyHash: 5f1b5f688fa39dd1d5e811506a824184
   - m_SourceMaterial: {fileID: 2100000, guid: 915569e521882c84b898d82a1120e7e1, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: ae049f27f7f748647a8a9f1685ac5c93, type: 2}
-    m_DependencyHash: c90d60f117d58bde6de63a3a41bfc9d9
+    m_DependencyHash: 4c0eda58ea0b130dc66c58e34bd90947
   - m_SourceMaterial: {fileID: 2100000, guid: ad99ff3a82fd4b74a80bd5ce30aeae92, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e549a63812704694da22488ed50d93b0, type: 2}
-    m_DependencyHash: 0ac2367538bc369b151854196b938726
+    m_DependencyHash: 958d1c73bcca6a881a0576ace624d674
   - m_SourceMaterial: {fileID: 2100000, guid: d80e5aed5c0349e4bac3472d876ccb79, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a37f42733e8d4b945afbf747d5cfde1c, type: 2}
-    m_DependencyHash: 1f107c4313b8d3aa3eddd8c67661ba9f
+    m_DependencyHash: d8a8edc3577a4bd759534e42d6ede277
   - m_SourceMaterial: {fileID: 2100000, guid: 17eb8976860836d4c9f242caa806f238, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d778fcb5edc453340b6b5c283ea0ad73, type: 2}
-    m_DependencyHash: 87584d45f2f1e61546462347faa4b032
+    m_DependencyHash: e4ba9b17a47505ed9a742681142b8efb
   - m_SourceMaterial: {fileID: 2100000, guid: bbfbd9291ef833c418494e40803d39a7, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d38be4833c5b06445af1d549ae510332, type: 2}
-    m_DependencyHash: 2172813f05d73c64075c2937f0713103
+    m_DependencyHash: 02d10afed54902596a1d4591f7f9ca85
   - m_SourceMaterial: {fileID: 2100000, guid: 4061fff04a3faae489d9f5b0a6c256f4, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: ea57f995af33c9a49bc9ea97c583d78f, type: 2}
-    m_DependencyHash: a6c075ee26356bd14b4f59fa47cd4b48
+    m_DependencyHash: d774d38e65251eb33c705a18f54a938d
   - m_SourceMaterial: {fileID: 2100000, guid: 9f20e72776bf4214d9adfcb1a586549a, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 068e9baa8a4be8445bb10a64cf313e4a, type: 2}
-    m_DependencyHash: 7e2409e7d9eae371f4c04f36963d623a
+    m_DependencyHash: fc9077932ddf6293b153bcc42099a6ca
   - m_SourceMaterial: {fileID: 2100000, guid: eb5f3c16abc512b44baa32019c0b5388, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d33eb8017c19fc242b50f56f3a875060, type: 2}
-    m_DependencyHash: 31413304096e3e9720d085114847915e
+    m_DependencyHash: 403077d88370c7b294063aa9245db51c
   - m_SourceMaterial: {fileID: 2100000, guid: 735dbcc2703a1b54d9005c03a9b2b9b8, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 33d0bd5c1443b8c4aa3f812d36c52a07, type: 2}
-    m_DependencyHash: 15ae15563d6592da79384277ce771bf1
+    m_DependencyHash: d0a0850ec8479caa7549a506f26efcc2
   - m_SourceMaterial: {fileID: 2100000, guid: 823408aa6a04bef469663b4789040582, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2ff71d961c0a85f4398a7d5a43e2de30, type: 2}
-    m_DependencyHash: 8762f338473f2f633f2027175dc02b2d
+    m_DependencyHash: 73a72c126de04290aadc734aaee725fb
   - m_SourceMaterial: {fileID: 2100000, guid: b94e7814152e17a43ba05a3e99703882, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: dc08ef31566e36c4782383171b244dda, type: 2}
-    m_DependencyHash: e2c39fd8e752b8828cf8000c4077be48
+    m_DependencyHash: dff7dcc532c5259d5fbee50a964b668a
   - m_SourceMaterial: {fileID: 2100000, guid: 15700a938415b9b4581f2966ea934ff1, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 66f1797fee9138f4380c76f9c7e6f1e1, type: 2}
-    m_DependencyHash: 017e780e09c7ae35c907d99c3109789e
+    m_DependencyHash: f16a06ddfd98afe23969205d348f560d
   - m_SourceMaterial: {fileID: 2100000, guid: 007fba46e1778ba47ad14b1248932b5d, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a311de57fd7e9d54da01495f1567ca38, type: 2}
-    m_DependencyHash: c267c1a803b99375e432930543250d09
+    m_DependencyHash: b72ddf4f0c6eca48c773d5562924f0a3
   - m_SourceMaterial: {fileID: 2100000, guid: d766546ade25eff4999a7269f2978b8e, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: b3c38e1910e42694cbd390f9f175f8cb, type: 2}
-    m_DependencyHash: d0484bba0a0a01109fc14b79cb61fc9d
+    m_DependencyHash: 5825c4a75fa59ebf1c4e92f9678e8111
   - m_SourceMaterial: {fileID: 2100000, guid: fa36798b5a5c34048ba1872ad6f03013, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 82e489901911cff4aa31402e9a211744, type: 2}
-    m_DependencyHash: 19d5c6cfe84a5c26b6030d5efa418951
+    m_DependencyHash: f13f16049c1a16934570ef15104f849c
   - m_SourceMaterial: {fileID: 2100000, guid: ef692620170f77149a7e06c9ce31a00e, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a7b3fb34b4ccfbd4688e3076bd913b75, type: 2}
-    m_DependencyHash: fa2b1db34b5f0599e1f08b1f446d84fd
+    m_DependencyHash: 14f69976c1c785c446ec1ba084035b0c
   - m_SourceMaterial: {fileID: 2100000, guid: 102a94a48aad4ec47b8e9dda5c69b71b, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d7994bcf60c1ca34bb3a113c4a44fe1a, type: 2}
-    m_DependencyHash: 2c292b3019d7c4fa66cb7528b32aa35a
+    m_DependencyHash: 9c49f6e5c3ff5667c3650fdc0f94932e
   - m_SourceMaterial: {fileID: 2100000, guid: 7671b8880cf355248bcd5d059244d36e, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 30d97d1535044ec4ca1148eefcff7e3d, type: 2}
-    m_DependencyHash: f5b3f2778e52ed726797dfb07ca3090f
+    m_DependencyHash: 516ef56af2516cc0dbd9a2ab98a124c8
   - m_SourceMaterial: {fileID: 2100000, guid: ba1a546ef4e7bc14085822cfc4a13d71, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2d4851a21d507464bb78ff423e3451e0, type: 2}
-    m_DependencyHash: 6d0ad76d99c79b3e2f48531fa45d0d5e
+    m_DependencyHash: 61b7e9c4ef76e916662a0b1fcaa8ec66
   - m_SourceMaterial: {fileID: 2100000, guid: 80d26ee64f3a7b944aa456289a044e2f, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 6a874c65f8286ba49811adc0d107ca30, type: 2}
-    m_DependencyHash: ff267b22f5177ee5ccd9d508555da35f
+    m_DependencyHash: 55b84d2dc5e141fdfaed2a064d63a544
   - m_SourceMaterial: {fileID: 2100000, guid: d5c237b230c5ee7409b0022bdb3108ba, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 9eeb12ce92865ee49b1cc0e904044313, type: 2}
-    m_DependencyHash: 8e41838cf59334074cbe3bf4977552b6
+    m_DependencyHash: 46fed909035947d5ad7e4268178916a9
   - m_SourceMaterial: {fileID: 2100000, guid: ab9541cc13bd0044cb35a37c6280d045, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: ccf79ecaad2eea044bc2de6848538d08, type: 2}
-    m_DependencyHash: 8f780e756e04c8cabf8fa08294b0271f
+    m_DependencyHash: 459b716626536cd6dc74135bf7786615
   - m_SourceMaterial: {fileID: 2100000, guid: 9c3cc2698c38fd149ab14ecd4774e9f2, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 568c9c19708738142b6d9568f69f4b31, type: 2}
-    m_DependencyHash: 09a0ff736f94ef1cfc6bf872e492bc4f
+    m_DependencyHash: 93b8e8c87476b64077c65c7bcf6d48f7
   - m_SourceMaterial: {fileID: 2100000, guid: 8cf11bfd10c1b2440be14d3c92881995, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 441b25f507c80bf418daf1395ba5f161, type: 2}
-    m_DependencyHash: 3577d2bd8861442bc14298d8541876cb
+    m_DependencyHash: 7c6982d237f45c9861d3050ae64cce71
   - m_SourceMaterial: {fileID: 2100000, guid: 565e30f1e61924c479d98894c870ec7b, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 686281911639e0e4a8dd55c589adced5, type: 2}
-    m_DependencyHash: e53e879dd9b76169ef0e8ba61fc707c1
+    m_DependencyHash: f32ab01d7c1e1574491a400d3eb2d0c6
   - m_SourceMaterial: {fileID: 2100000, guid: 16646a5069925094a82fd57ebc5b7148, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2d810ef253c1aa647a0c376d242747cf, type: 2}
-    m_DependencyHash: 4e04e7e0066e2142a103e2673b2f4b34
+    m_DependencyHash: 13eb53b4d2a3c95021fe683641126fa1
   - m_SourceMaterial: {fileID: 2100000, guid: c98e8cd3870d0c04bb7e0f068249c20f, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: f14200c3572b8dc46ba516de9abfe686, type: 2}
-    m_DependencyHash: 372d227d823f0319e6741ca037639017
+    m_DependencyHash: fdd125245aa3dafe76b801de3b014662
   - m_SourceMaterial: {fileID: 2100000, guid: 36a3167f5d0c7fe4e921f76d2a5cefa9, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: b46369fe70a041d40b134661527d8494, type: 2}
-    m_DependencyHash: 3e9efa9fb07c05c3f90ebe6a03b6b634
+    m_DependencyHash: 68ba2e9ad2e8674a8469ff4b7b46646d
   - m_SourceMaterial: {fileID: 2100000, guid: aef9277133286c54b93e8ce37171849e, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 7abf09c3f95c1bf419a40c4921ee59b1, type: 2}
-    m_DependencyHash: 1ccdb30a33936b2cd89eea1df42f4ea3
+    m_DependencyHash: 9cb4be8aadffd87e52ba5e3edc9be4cb
   - m_SourceMaterial: {fileID: 2100000, guid: cdae2fa25634b9d4ca8e3168a2aa958a, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e676b8a97b74e1b4da3413140159b6ff, type: 2}
-    m_DependencyHash: 2d4e536ebaa60ea258c3f0fc297ed89a
+    m_DependencyHash: 88cbb5b7100ec80e3ea2d87f259893d1
   - m_SourceMaterial: {fileID: 2100000, guid: 1b9ceb16f2f120c4b8c87b2669507aaf, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2176b8ca3b2fc174c8cc693f408259be, type: 2}
-    m_DependencyHash: 9ba6129b2825803b843aadb04165c1ea
+    m_DependencyHash: 118d4f4c55e469bad9281bd32b512171
   - m_SourceMaterial: {fileID: 2100000, guid: e5bfb10b54b46c04ba97cd03cbcfb336, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 0af0460c9ebb26e4f92ec207ff653d80, type: 2}
-    m_DependencyHash: f8d9679161b07354d45f943ecf172aa2
+    m_DependencyHash: 189116539d322e7dc03051d02a886ef0
   - m_SourceMaterial: {fileID: 2100000, guid: ac154df7bf3ce8949bb5a1f1acde4a38, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 593eb5da7d1ad83449fc8da9d84cad7e, type: 2}
-    m_DependencyHash: 0a48d1dfa0f8bf9762e0990637abd673
+    m_DependencyHash: ae3680828c2d465b65ba55cdc364bb44
   - m_SourceMaterial: {fileID: 2100000, guid: 738bb2f34a764d940b8ebb00875b60ba, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: ffd178323b1b8a940aa325c201cf97e4, type: 2}
-    m_DependencyHash: 171c90fc5d240486086b61c263f932d3
+    m_DependencyHash: d27569ba174e88680b8ba5adcf8dcafd
   - m_SourceMaterial: {fileID: 2100000, guid: 708c91efc0530e14688b8027fa11b381, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a9c5062c061da90459959a8ab0d34ede, type: 2}
-    m_DependencyHash: befe1c63dfbac15a42d3b76ed9ffbe8b
+    m_DependencyHash: a35d254bdde441f6a0ddb92f07bb56dc
   - m_SourceMaterial: {fileID: 2100000, guid: 0eb1abb7b075c2646af81070743f27a2, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2e2fc12a0f003184493297fe0e094627, type: 2}
-    m_DependencyHash: 44e3007a872f334c0463e53c29694d98
+    m_DependencyHash: 3881aa76f39b4f7b599ad9f300043094
   - m_SourceMaterial: {fileID: 2100000, guid: 8bb9220f0d8ba614b946618079518f74, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: c804691e994a2ba44b701aca501a7ecc, type: 2}
-    m_DependencyHash: a25dadb9c70a7b8a82b4202fb04d5ac7
+    m_DependencyHash: 7893d33b6c5ec54adcf87182a692ef52
   - m_SourceMaterial: {fileID: 2100000, guid: 27022b4fe3ae9d1459a8b51222ad7f2b, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 7e146ffec37733840a1cfeec9da6908e, type: 2}
-    m_DependencyHash: d55d268b2057951b8c04cec780f99b28
+    m_DependencyHash: a266d36a7d1a920ebd33864f99c429cd
   - m_SourceMaterial: {fileID: 2100000, guid: d79dee259cf5497488bd0b3eaa315f57, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 0e0fb6af29a539d48967ad95a97de5fd, type: 2}
-    m_DependencyHash: 8d6e78c140067249e057d26a29d5b29f
+    m_DependencyHash: 5c92aee56d77eec522d58ea01b5ca64e
   - m_SourceMaterial: {fileID: 2100000, guid: 79315263430753c4fb143e6bfe3ad6f4, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d421b7603cf40da47908698f88a28472, type: 2}
-    m_DependencyHash: d8750676f24c016942a7f617c7d782f0
+    m_DependencyHash: e255c33d6a0062ea0e64d09911121a6a
   - m_SourceMaterial: {fileID: 2100000, guid: f8f1496ba907ee144ab35605fd04ba87, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 4f0adaf3d02f1b04ab00fa57c9577080, type: 2}
-    m_DependencyHash: c05bdb46a9ab5e14a56b8b811d96c5af
+    m_DependencyHash: d94e3eb1ad578bd38ec98496f2f19f07
   - m_SourceMaterial: {fileID: 2100000, guid: 4dd682e8a345c5a4780294af12cb4e79, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 514725ec898012e41b080b1d38ea3473, type: 2}
-    m_DependencyHash: 62a76f0317533de8425cbf30de29b169
+    m_DependencyHash: 636f10e416dfa7cc3971df1636eacfc7
   - m_SourceMaterial: {fileID: 2100000, guid: 8233324430dd38a4ca29e2380504baf7, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 80ac727c148ff4c42a757a6f82296cf0, type: 2}
-    m_DependencyHash: 196bd5820837bb9f8ea60afda408c0ff
+    m_DependencyHash: 3695bb33e4112f166237dbcfca8281f3
   - m_SourceMaterial: {fileID: 2100000, guid: 0cc395824da9d214b8aba2f6c3a851d9, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 6c0198ac97a0fdc45864273919d27cc1, type: 2}
-    m_DependencyHash: 5efefeda30aca6ed737fb71288835f85
+    m_DependencyHash: dc12cd80e79a1a04eba7fd1b9355bbbe
   - m_SourceMaterial: {fileID: 2100000, guid: 7cef33b03ed7060469b2bfe8105253f3, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e7a828c227c600542a97083ca564a9fb, type: 2}
-    m_DependencyHash: 62b8822645d1d472f130623328f74d37
+    m_DependencyHash: 0908cc3479108f5c240dd1e695c50ba1
   - m_SourceMaterial: {fileID: 2100000, guid: 20c20b49aa2770248b90f8aab77bf55a, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 247602098d9e62b4dbd6df8bfcbdd414, type: 2}
-    m_DependencyHash: 4912dfe4dee0b7e5e1e9b861550e41eb
+    m_DependencyHash: 17238182b09c0707eac32be302a68b44
   - m_SourceMaterial: {fileID: 2100000, guid: 85de9606f9b98c047b20474c0ec7bbf8, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 34f1912a88796ac438b61dad9b5058f1, type: 2}
-    m_DependencyHash: a47c355362acfcc4763e17311fca1504
+    m_DependencyHash: a50520064f6c9ea023e48a5f32163144
   - m_SourceMaterial: {fileID: 2100000, guid: f3af0731ffbbc344b8a65a176333239b, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 9b7cab68e1695b94aa49354a6ec9242d, type: 2}
-    m_DependencyHash: db577e11f42e2dd78a69d20491bcf78c
+    m_DependencyHash: 5a4b3f31c1e57d55292f51ed93362e79
   - m_SourceMaterial: {fileID: 2100000, guid: cfb8909635bbf4a41ae3d44690d0b1ae, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 613081c1ab2193c4b962f16bc9c61065, type: 2}
-    m_DependencyHash: 2c59ee7f0a63cef59b893bf48008ef58
+    m_DependencyHash: d9aac5b1f732aebdcc9e9096816e659c
   - m_SourceMaterial: {fileID: 2100000, guid: 6004b2ec643291744a6992c4c59bc703, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 69d8af9556ac4f541a039632767030bb, type: 2}
-    m_DependencyHash: 658c9949550be1f1756ae3db78b2fd3f
+    m_DependencyHash: dc74f756a52ebfffecdc1cc3c76a9033
   - m_SourceMaterial: {fileID: 2100000, guid: 5eb05009503fe174ebfdaa9bb2791537, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a07bde08807969f4eaf4b909ca9659aa, type: 2}
-    m_DependencyHash: a5956936c26e751028428111a55b57c9
+    m_DependencyHash: b5ae3305fbb0de49dc34ce6b4fbbcb71
   - m_SourceMaterial: {fileID: 2100000, guid: 9d5d7ca14613c2740ba1773a28a9ea48, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d41ce1bbada1a41428387efb03675770, type: 2}
-    m_DependencyHash: d9fc6e64f6e6ce53d423bead1fded5ff
+    m_DependencyHash: 243dcbf62846f0a23414e4dbe68cf125
   - m_SourceMaterial: {fileID: 2100000, guid: d79177b302603a743baa65dc787a1a9a, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 8ffe9a3bca8d74042ab0d2df63227799, type: 2}
-    m_DependencyHash: f95df4555c439dd59eb399916e462398
+    m_DependencyHash: fad3f922278344668c14eb3e36688916
   - m_SourceMaterial: {fileID: 2100000, guid: dcad7cc05598a2340b8d6e4df6ac0f94, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: c35141bb764d34d46830dbadaa68144e, type: 2}
-    m_DependencyHash: 7e58c55758eb587566a5f9023a55eab0
+    m_DependencyHash: 24028d3c3c16eb20a6a1ba4eed67e89b
   - m_SourceMaterial: {fileID: 2100000, guid: 1128cf4a4ee7be44c8d4008b1ff8b173, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 0c429f8b6d3602547b8bcea35f763f65, type: 2}
-    m_DependencyHash: 2df27dc8316bcfedf52d4f9aefd3b274
+    m_DependencyHash: de4adbfd4fea434902536fc67f4dda92
   - m_SourceMaterial: {fileID: 2100000, guid: 6a95ac5db01968544989c32db6944a70, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 91f6784179434864fa08d33ec1d3748b, type: 2}
-    m_DependencyHash: 722fd2ecf76fd441e394ca8a079a32f4
+    m_DependencyHash: 9408ce17bf966cad241ee9d9a712ef76
   - m_SourceMaterial: {fileID: 2100000, guid: 617fce03c29b46b489624118a0dff347, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 7bbe0dea55a52a049823e801b4ff02c6, type: 2}
-    m_DependencyHash: d5eb77e112d9aea010e3b5024f4f9aae
+    m_DependencyHash: 15c1762872df4e749a17d99721044e8d
   - m_SourceMaterial: {fileID: 2100000, guid: b776246e57d95e04a8c9d407d3ce9733, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 8d928bbcee02ff24fa4d52b30485fb29, type: 2}
-    m_DependencyHash: 2fea8af16a0d4e4e13a6d585bf6cf8c2
+    m_DependencyHash: 2a973fe7c6c2fc113688f2567ab34730
   - m_SourceMaterial: {fileID: 2100000, guid: f5191212a7336fc4cbadb49929d0a971, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 57e5ce7943057684da3a806f1297c23c, type: 2}
-    m_DependencyHash: b983f1b1ecb422b4355af928717b4d30
+    m_DependencyHash: 872294bd10b8260cfd00db3f7ae6d7e2
   - m_SourceMaterial: {fileID: 2100000, guid: b812d0dced4aaad4bbfd37663f78f693, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d8d4a6422420d6348879f0dc3f463b3d, type: 2}
-    m_DependencyHash: 42d2c235bd0c8e2f00fb7ab5234af838
+    m_DependencyHash: b8a26bb37f72fb1f606bd72166af4802
   - m_SourceMaterial: {fileID: 2100000, guid: 869b822a64bd314459490b1f484eb17d, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 1c864e55292fc114cadceddf20887a19, type: 2}
-    m_DependencyHash: d5b130a3e5036a3feee2f1ad219a4c28
+    m_DependencyHash: 95f7e4bcd53ded5c47cad40e8f219286
   - m_SourceMaterial: {fileID: 2100000, guid: 845e8354fa16a1f42be810a554847a79, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 941c6672c8edb7749a07b2b9aa403be7, type: 2}
-    m_DependencyHash: 4efa7f5754815fc7b50073f8606c0ec5
+    m_DependencyHash: 460624416cd9e42236747202aa7e6e76
   - m_SourceMaterial: {fileID: 2100000, guid: 65d32b88eaab5604ba2b0795d413c512, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 629265d99b64b3a4d84ed1d6ec263ac0, type: 2}
-    m_DependencyHash: cef65456dda9451da75528c80fa6d358
+    m_DependencyHash: ecd7f922ae40806c69d93defc7792882
   - m_SourceMaterial: {fileID: 2100000, guid: 40de5782bc43cd4408abc108833b4c38, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: bde8d4732b0ed794a9f8559fba815b8a, type: 2}
-    m_DependencyHash: 2c155c782eddf9b0f2010e8c7ccf9e23
+    m_DependencyHash: e637f1b348951eaf4a103b3a26d036c5
   - m_SourceMaterial: {fileID: 2100000, guid: 04681519dacfab749a390086fea4b3ae, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: fa27976fa5007ad419b1b719e086d2f5, type: 2}
-    m_DependencyHash: 3082045f883eed1bb788560bae770af2
+    m_DependencyHash: f44cdf144aa1a0c0c79699b88f65a86f
   - m_SourceMaterial: {fileID: 2100000, guid: 35c5ce445c2d4374590ba8d75e172084, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: af74d1b8a1bed324482e59ee54a1d98e, type: 2}
-    m_DependencyHash: 3cadd938f4f984a9ee0ef4331d0c4fc8
+    m_DependencyHash: 9a07d03daf7d7f4e71fb13551433c871
   - m_SourceMaterial: {fileID: 2100000, guid: 52f24ef93f5aacb4db99bcf8f33700ba, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d8b3735ee5c94794aa0cef1aba3a12a6, type: 2}
-    m_DependencyHash: 1a240c8274032d415de5b0debed7c050
+    m_DependencyHash: d803ca5c8921ae93076c8fcfc24e97a2
   - m_SourceMaterial: {fileID: 2100000, guid: 92fdcacde64b91e4c8341c129bbf9723, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2dd5624a1e85601408723fbd036fcb72, type: 2}
-    m_DependencyHash: 4ba83aa46738c6aba0fe4b2f21df4765
+    m_DependencyHash: 531854d5403963df0d49fd88ffe406bb
   - m_SourceMaterial: {fileID: 2100000, guid: 111d5227e82b2414fabf909a8ba0fc36, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: bb12574a5c147414b957c80db3250326, type: 2}
-    m_DependencyHash: 7424f0bfe98e0dd4de242abe610d4c0f
+    m_DependencyHash: 246f8bfe8d2ea14d9d73eea4139c6faa
   - m_SourceMaterial: {fileID: 2100000, guid: 86b72b7ca3098d04cb9b03d04739fa8d, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 1f3bb6d264e3dfa468d3e5ed9626183f, type: 2}
-    m_DependencyHash: 9524f6b9533a86d94597bd5e64aff546
+    m_DependencyHash: 77cc3cef59d372a71ad2fea59898574c
   - m_SourceMaterial: {fileID: 2100000, guid: ba2b5a2eee56b7342b174d093c1d2961, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 4c4c5521d998b9542a7b9f8c02e8908d, type: 2}
-    m_DependencyHash: 11e8c632a28624d0f7efc67216383ba9
+    m_DependencyHash: 1d5b19ccd60c326e682ab6c64b131525
   - m_SourceMaterial: {fileID: 2100000, guid: cf5f08aa3aa0fc84e9d5e0b56cf4d320, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 341ee80cbd6030c40a375392d8b6be2e, type: 2}
-    m_DependencyHash: 272090b3a4954861d82f210141195a7a
+    m_DependencyHash: 3d645c28b3534688d1bd7bc3aac7a110
   - m_SourceMaterial: {fileID: 2100000, guid: 730a60c0c5b5a2a4e93456b1056d61b5, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e2b260e4447b6cf4a9753a50c6caf86a, type: 2}
-    m_DependencyHash: 3a15dcb2138e18a3c3456314f84cc85f
+    m_DependencyHash: 60ed58993ea576a2f4b1c028635a716a
   - m_SourceMaterial: {fileID: 2100000, guid: 531930cf69037e54bad6a39a8d962298, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 6ef85d4a6a291804b9ad7e37d28e440f, type: 2}
-    m_DependencyHash: 5686ae62a6ac408726f356fb37ec93a5
+    m_DependencyHash: 4fc5576f615fb62aee95c2b10e4e4af5
   - m_SourceMaterial: {fileID: 2100000, guid: f6c17044b89523b4fa14649885c20db9, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: f7f7bfac20dd98a439ac35ff3c456be2, type: 2}
-    m_DependencyHash: 08c6a527d91baf2bc5a8d6d601a27c07
+    m_DependencyHash: 0df3a17c6c61d8f6e594c67b22f82221
   - m_SourceMaterial: {fileID: 2100000, guid: 6c6d25a461aa0544bb989e9195da869f, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 5f0f9fa2486d44046bc875d0707894be, type: 2}
-    m_DependencyHash: 210b2465c2ae55f95986849dfc960960
+    m_DependencyHash: c2aa42ada860d79c997b84fee462b9d2
   - m_SourceMaterial: {fileID: 2100000, guid: ff4b5d812e67035429b9dacdd65e3450, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2d1e72e1d5ce5aa41ba41f919b4ec973, type: 2}
-    m_DependencyHash: fc525dcf246ce3dfda075bdc22be5181
+    m_DependencyHash: 6641fe108437b344e455a9af97e9e440
   - m_SourceMaterial: {fileID: 2100000, guid: c7852cea94669d3419747810c9c98ccc, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 719978bf14094064dba53770f2023cbb, type: 2}
-    m_DependencyHash: a7bdd14e32044c1991da8f882d1da48f
+    m_DependencyHash: d8ff56a4d1d84e867cd9d29e2063d8d1
   - m_SourceMaterial: {fileID: 2100000, guid: c9baab4392b1df543844dd6257279e05, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: b4ae995d6acfa534aba79501a719ddea, type: 2}
-    m_DependencyHash: f506aa350b60334287289048b4bc4879
+    m_DependencyHash: df16861ec1888288c08eedc65bd64d25
   - m_SourceMaterial: {fileID: 2100000, guid: 45dcb08459b349444b1effc882b58b73, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e75807c988256514eb9fa33fe03d714e, type: 2}
-    m_DependencyHash: bccd670327bdb2c7424ac03508145500
+    m_DependencyHash: 27bd0c8c0e6ec317910bdd4cc8515d0d
   - m_SourceMaterial: {fileID: 2100000, guid: 3986f9b99348187458582ad2e6532c25, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 1603f5cb02f24be4fbb54ca9f3412a0c, type: 2}
-    m_DependencyHash: d729afd4e3c88884711ca33e689e99f9
+    m_DependencyHash: c85c3d7c662cbe4e54e6c4be20d419f2
   - m_SourceMaterial: {fileID: 2100000, guid: db530de0ed0e2ff46a2a24bda6708f4e, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: f6a7d3fcc69a70c49ab2104906dcf322, type: 2}
-    m_DependencyHash: f79693072bdb6c9903766581d70b31c5
+    m_DependencyHash: 59479ece980c0aa8d439f8caf8209d1f
   - m_SourceMaterial: {fileID: 2100000, guid: b987a67d1d302ee419bce4e1052e24f2, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 5a8ab7cae40654240846cb4d7223133b, type: 2}
-    m_DependencyHash: 0022d73688a3559edc1c0059f97c4130
+    m_DependencyHash: 97b62f08ad56746961959427d2199dc4
   - m_SourceMaterial: {fileID: 2100000, guid: b100b73c18f73fc4ea51237d2af05446, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 4416eb69ff28ab841bdb7838b4a2a99a, type: 2}
-    m_DependencyHash: a536d0ff19f4e3db071a5c98f71594ff
+    m_DependencyHash: 21ab4cd51d5be059965b794e3ee537cd
   - m_SourceMaterial: {fileID: 2100000, guid: 66f79cf16a531d54f8bc0a60bb326db0, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2cde0feaf673f5846a0faf951d18d667, type: 2}
-    m_DependencyHash: 5a7e823b909bc171dc3af2f6b3822315
+    m_DependencyHash: e488370fbbab0bd3057ae49cd1bb5479
   - m_SourceMaterial: {fileID: 2100000, guid: f36304d0e3639ae4e8663922547cafa4, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 5893a53dca41cea4abdedb6842d7e339, type: 2}
-    m_DependencyHash: 2d37a4960e69a171186899aa3623d88f
+    m_DependencyHash: adc06a41b36ac663bb260e334d138f52
   - m_SourceMaterial: {fileID: 2100000, guid: 120f8c6f6b6de56469cb529b5d934b15, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 392afd4db4a28334da61b49dbe090225, type: 2}
-    m_DependencyHash: ca5560e87e709f09ea6128d4578ecbed
+    m_DependencyHash: 411326fa5b2f7da4160b2106d43a0856
   - m_SourceMaterial: {fileID: 2100000, guid: fdf64c67f80a0ec45a5d05976c276a64, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: fa9ce00c6235c704b81128b4845057f3, type: 2}
-    m_DependencyHash: ea927107062bf39c42189bdbfec27fd4
+    m_DependencyHash: 7de4ebb9547de884fd491707694c82f8
   - m_SourceMaterial: {fileID: 2100000, guid: de089cf3a83465b4dba1eede5d07cfb7, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 5d3fe7ee15acd6a43b8067947bfb00d0, type: 2}
-    m_DependencyHash: 28fb5fd37a8b9f5a83f9efa032b0b30a
+    m_DependencyHash: ac6e2caa9f0a9962bfd4c605b5e8e958
   - m_SourceMaterial: {fileID: 2100000, guid: 1da93ea160824d14db027366b82515e7, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: debf76af229edd548a1a2f241707af5a, type: 2}
-    m_DependencyHash: f4a2260632153d1b603c47db0e1384c9
+    m_DependencyHash: 437107ff3aae01d6420fbfc9409b579a
   - m_SourceMaterial: {fileID: 2100000, guid: c540a081e9905bb4897c7492e509eb46, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 70269b623f1c2574ca8e5a9c707d523f, type: 2}
-    m_DependencyHash: 29cef6f6691ce39c84ae7ff07f022df2
+    m_DependencyHash: 4f0df157b60386b33e932d673253ce11
   - m_SourceMaterial: {fileID: 2100000, guid: 94eb1e5a16163da40ad3b22a12187040, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: bab8c3306c9ee484ca5e80ef243d3367, type: 2}
-    m_DependencyHash: dd1897c11f89bb8eef251a63cbcce762
+    m_DependencyHash: 97201f7fcf68b136c90824fa8a93305c
   - m_SourceMaterial: {fileID: 2100000, guid: 21453d61bceca004d83bcce7b85533d7, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a4a5c7a34622ec346b6a0b085d55ffc0, type: 2}
-    m_DependencyHash: 1adab425dd90fc19b880d9b012deea43
+    m_DependencyHash: a1c4b8f3e5a31266d69faee77512bcde
   - m_SourceMaterial: {fileID: 2100000, guid: 68311b19c5352df43805c6990c772304, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: ecbcd846800dbdb4c888b14e7c871273, type: 2}
-    m_DependencyHash: 893f9518483ff075ef1432f5e08fec1e
+    m_DependencyHash: 45eb8d9fead853f4e742d610463ed6a7
   - m_SourceMaterial: {fileID: 2100000, guid: 641d45c835ef4a8499078b4d1c1a129f, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: ba20daa4a25b6874f81a5ea7477ad729, type: 2}
-    m_DependencyHash: f5b4e99f64a4d44177f99efdea546390
+    m_DependencyHash: ea59b658cb4ff2496368bf436a6f8ecb
   - m_SourceMaterial: {fileID: 2100000, guid: 0fa64efa2a855774bbbb29325d884780, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 9ab930ef6c39d5b4ca14059d270a06a4, type: 2}
-    m_DependencyHash: f139a5b072445631db05cd0e57cb2ff8
+    m_DependencyHash: f245e9b5d8d2a772a844030651deeed6
   - m_SourceMaterial: {fileID: 2100000, guid: 0c94e416427d39045961bb89367bd638, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: b1eaeaacc710f844183336a7f3a67845, type: 2}
-    m_DependencyHash: 58668c67b806c7335bb749c9f7de58b5
+    m_DependencyHash: b0f09d2c26091e47879bb5785724689b
   - m_SourceMaterial: {fileID: 2100000, guid: 0cfd856123b11e74089dfad649ec2cb4, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e150ba6642126b34bbd1128b17a04775, type: 2}
-    m_DependencyHash: 618be659c40b1dfc2e903fc560c43269
+    m_DependencyHash: ea8ae65a33920d73c395c6889bf9d46e
   - m_SourceMaterial: {fileID: 2100000, guid: bb2bb247dc46447489689a2e04879049, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 039756ecbd810c24cb2f2ab01b69c152, type: 2}
-    m_DependencyHash: 91f71475d9220b67cfb6c00c533a2b9e
+    m_DependencyHash: d4ae06e85d23797997440e064912c5e4
   - m_SourceMaterial: {fileID: 2100000, guid: 14fb7aae64fa83f4b9d04e8989eee2aa, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 4c2dc8a721b4ea94fad789623f770083, type: 2}
-    m_DependencyHash: f0e1fefafe7df62089dec665a65e83c9
+    m_DependencyHash: a0a56200f41f533b2af72df6363056c9
   - m_SourceMaterial: {fileID: 2100000, guid: 4fe2dd9cd852d86419e783bd859d6fb3, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e9e7e2f7962236944afd356395bc1ba0, type: 2}
-    m_DependencyHash: 51494f5d1cdd719d13b450ab87682389
+    m_DependencyHash: 2963d17a9f270fe1ead96e21d38f7180
   - m_SourceMaterial: {fileID: 2100000, guid: b881abda0056a8f44ade90c1486f48a5, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 5a826a3627dfb514ab0844ba27e668e1, type: 2}
-    m_DependencyHash: af1446a6d83cc602404afc6dd134ed8d
+    m_DependencyHash: dbfd7841dc09f79a91695bbf72d440c8
   - m_SourceMaterial: {fileID: 2100000, guid: c717113d3e83ae6479ca5dfe3e3937d9, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 4be73f9ea4a8ef44bb2e4e1325de131d, type: 2}
-    m_DependencyHash: 82c279eaf6c327f3c87a7b9fd375e076
+    m_DependencyHash: 083071c48a229887182829d578f3059c
   - m_SourceMaterial: {fileID: 2100000, guid: d28705ddb01e1054dadbca99e9d3b0bf, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 6f898e7951cb3a04fa706b6721f13d69, type: 2}
-    m_DependencyHash: 9889d8ca84c1f70d10eaca3fc8a55182
+    m_DependencyHash: f762bf19d2ae75895ed616f52b84264d
   - m_SourceMaterial: {fileID: 2100000, guid: 6e5c33a9e42eea5428a6ca5f26cb5604, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 42756014413cc45488a038fc408389e5, type: 2}
-    m_DependencyHash: a9c84ab8a815409e1edb405922f8a4e5
+    m_DependencyHash: 90d820633d3601a227fa64c5d34077ef
   - m_SourceMaterial: {fileID: 2100000, guid: b38fd155f049b5f4db42f4560f4e3f2c, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 374f29ade95be7b46b7f88e456b68b68, type: 2}
-    m_DependencyHash: 3a51945654c59004ccfe57fa12927fe0
+    m_DependencyHash: 6baf08b6079b6ff1bac6364d8ec75fae
   - m_SourceMaterial: {fileID: 2100000, guid: e6ac883a72a38b24093da0caf2e2b2d8, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: cde1b8da44d1c004a938896085bd10c2, type: 2}
-    m_DependencyHash: 64dbb41a88208648e6f548049161dae0
+    m_DependencyHash: a51b807a21a41c25f839b9196236ecf8
   - m_SourceMaterial: {fileID: 2100000, guid: 9a7f468ac7eb870478aef3aff84f67f9, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: dbc90bef7d2fef34c9452e28682ff5d2, type: 2}
-    m_DependencyHash: b83718d0a552304bc01cea383b50ba64
+    m_DependencyHash: 49e4db6f705b69c440b79e38e2370142
   - m_SourceMaterial: {fileID: 2100000, guid: a2885342dc132114aa505c8504135a71, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 5e418a66781f18b44b9fa6b45b4a2bfc, type: 2}
-    m_DependencyHash: 64bd991634d702656eaa402b0602daa3
+    m_DependencyHash: 2dc28312f696f609e7380bdb72dc7317
   - m_SourceMaterial: {fileID: 2100000, guid: be5ba770a13e8274199f422045e9925a, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: b05b7d75ff882dd4dad64ee09cf17d78, type: 2}
-    m_DependencyHash: 571092aa00876ad686df723ebe10d368
+    m_DependencyHash: 994d755c047a5c0176102a3f22e5866e
   - m_SourceMaterial: {fileID: 2100000, guid: 201721f3a3d1baf42af63f391be35ae8, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e6b3f1a084174254eb98a31b411c0503, type: 2}
-    m_DependencyHash: 4228baa9d77a5e51066ea4987909a6eb
+    m_DependencyHash: 284ba1c8145258504bfa4ffa7d423901
   - m_SourceMaterial: {fileID: 2100000, guid: e1d76f0ffa1cd1545a1efe6cccb188d3, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: dae8782486932c345a6ea1a729b68a06, type: 2}
-    m_DependencyHash: c44f42a0e43b81c479f2dabd9f8b015c
+    m_DependencyHash: 62be7cd75d2a8eb455fe0eb50eedf662
   - m_SourceMaterial: {fileID: 2100000, guid: 45e0ce30280451948b9607991be5b8db, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: f4dcb9387f28d0044ab1500da53635d2, type: 2}
-    m_DependencyHash: 54a632ec886898b4170e223e08e09dd7
+    m_DependencyHash: 4e22e54688354d00c619fc48a7813e93
   - m_SourceMaterial: {fileID: 2100000, guid: 77ae9be02787a36409580c499d2d0a93, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 199302fafcec8a648b5268cbc07e1126, type: 2}
-    m_DependencyHash: f209efc905b444d73aaa0c5bc5fd99ff
+    m_DependencyHash: 6a333223f727524f566da2aa385c20d6
   - m_SourceMaterial: {fileID: 2100000, guid: 119d5e43105e0ac4fbd0af5474ff4a98, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 3859e72de2a23b044bb843aee3161f08, type: 2}
-    m_DependencyHash: 9a74f36b6c6ffd3f3c10e3dda036ab08
+    m_DependencyHash: a4fcb1a1911b4659c4c0825944a17f14
   - m_SourceMaterial: {fileID: 2100000, guid: 2b7fea9dbed4da24b93108b0b22af69e, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 90965ef1db4a95b4282c8224abd2e61f, type: 2}
-    m_DependencyHash: b0e67099584f87534e908fa344d1832b
+    m_DependencyHash: 4b89827dd8794e1e97023529076e7e11
   - m_SourceMaterial: {fileID: 2100000, guid: 5c6524056c7cbd54681069931f970e9f, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 78cea2a334e894c47870724e1465c721, type: 2}
-    m_DependencyHash: 22883b9b0afbe9f274e5a2ce1ec2d1b7
+    m_DependencyHash: da4a2dd9d9aacdfe6f50706c67bcfa16
   - m_SourceMaterial: {fileID: 2100000, guid: 5cd68b7c495c62e4fbeb2a3d7a6c0366, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: cf6b5741288c4f340af99ba6afa5fa54, type: 2}
-    m_DependencyHash: b73624fc4dab7cf58231887df1cf5802
+    m_DependencyHash: b2d371739e1acf839cd82b027badc583
   - m_SourceMaterial: {fileID: 2100000, guid: e6ce19bf0450a554e9fd0c81a821a53d, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 0e54020e7802cdb4686d94c1673e6fe8, type: 2}
-    m_DependencyHash: 746a3b82b51fbad0f18db76c08c1c868
+    m_DependencyHash: 2a24f48f0467f32675136720bb12def1
   - m_SourceMaterial: {fileID: 2100000, guid: 6f1d0f4fa41130c4db596bf86b4bdf0c, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 59433dca4b67f78459d54daf8528494e, type: 2}
-    m_DependencyHash: a5a217a52a19060c9c515f80a82a7d6d
+    m_DependencyHash: 97ecf0ca03206c4afb4b5d9430bee636
   - m_SourceMaterial: {fileID: 2100000, guid: 8238f2e272b811e43b2622d12c809b2a, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 0d43c42b6b368e142b576b691c78072c, type: 2}
-    m_DependencyHash: 96cd44621e88f9ce7368454c7e0bef08
+    m_DependencyHash: 13a6339fb898355ee96a04370e3268ae
   - m_SourceMaterial: {fileID: 2100000, guid: 286760f1040f3fb408b14fa4f0dde11c, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 4f2c403f5c84a9a4db4b5affc936ad6e, type: 2}
-    m_DependencyHash: eb6c270d6ad5dd2ff5918359a1f39888
+    m_DependencyHash: b9f28a0436400ae52e6f5be499f8518d
   - m_SourceMaterial: {fileID: 2100000, guid: 49d4be2fc4a87f04fa683d864a9e9807, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2996fa4813d5135409d26430e54f2aa3, type: 2}
-    m_DependencyHash: 8fff41b67a0908d9616a233416b601e7
+    m_DependencyHash: 8b45f13d4b15d854526d5f69ec4a21a3
   - m_SourceMaterial: {fileID: 2100000, guid: fc10b9b0dc8b20d45917c63aa95ca663, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: c8fbbef46a92f8b47bf3345c05f2bc1b, type: 2}
-    m_DependencyHash: cf6067569541890bd940ddc53d7d7a52
+    m_DependencyHash: aa8a06ea763362f8b7d7d58609371c22
   - m_SourceMaterial: {fileID: 2100000, guid: c083a2fed9d7fc3458c174307af1a540, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e0f7eb6f96eee1f44a03315915384859, type: 2}
-    m_DependencyHash: 3401fce5af7c2bea494851cd20126de7
+    m_DependencyHash: 48b7cb86cbaadb3b2c19387fbd0d8f08
   - m_SourceMaterial: {fileID: 2100000, guid: 81769fa8ddcdca34bb5484607cdd6114, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 8794ee7d86f06464db9a8703d1901549, type: 2}
-    m_DependencyHash: 0856a90fdc4be16565c585d01d3ecb76
+    m_DependencyHash: e7b4fecfa2d25e79a4133db80badc6e7
   - m_SourceMaterial: {fileID: 2100000, guid: 10d9e6894dbeec04c837ff51759febac, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: b7975ee9c611cb54d8b9b069ff18c449, type: 2}
-    m_DependencyHash: dc4da3cad176c12f97789796a302a8de
+    m_DependencyHash: 631d3077e6ed357b48f8dc82b69e0340
   - m_SourceMaterial: {fileID: 2100000, guid: f1607b4d478f2344e8557ce5931c4230, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: eb4bd13497293ab40a538ba892dd2bdf, type: 2}
-    m_DependencyHash: aac9bcd6512ba8483767f46358209769
+    m_DependencyHash: 4b565bae6c8f81c661101bfe8fe26f1e
   - m_SourceMaterial: {fileID: 2100000, guid: 96b6dae6f4f12134fb4191857d13e300, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a3741362c2ef7c84699b68fb4ab208fc, type: 2}
-    m_DependencyHash: 6af9caa71534fdec56650d63911262c0
+    m_DependencyHash: dd64f1ad14742ad58c8dd3ca4c086003
   - m_SourceMaterial: {fileID: 2100000, guid: 3b85ff854c7f1c14e950d3010584a228, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: da8489823ff7c69478f40cca892a780e, type: 2}
-    m_DependencyHash: a4b3a7331fecc0d887373d6aecfb51c7
+    m_DependencyHash: ebb5fb8b048805c51d18dc03b97ea76a
   - m_SourceMaterial: {fileID: 2100000, guid: 01cfb3abbdabe30438a3c4de8074ff09, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: fca6e2cd75134974a90b30af2f81f84c, type: 2}
-    m_DependencyHash: 4d3d8e1b1e9f8a4eadaf40aed9a73bfd
+    m_DependencyHash: 934bfc45af7054993970e0cb40bce9a6
   - m_SourceMaterial: {fileID: 2100000, guid: e566c38b7d029a94380d94df30e1d824, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e8eb038d224a24a4ea3e23cbd11d140f, type: 2}
-    m_DependencyHash: ca9dd0dc5442d65313bd219defa5e28a
+    m_DependencyHash: 3371e4c4e3b9cbff896ecc009e083389
   - m_SourceMaterial: {fileID: 2100000, guid: 898fc68780006274cb282ee7fc052430, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e6ccc1446104e4b41870d04042834294, type: 2}
-    m_DependencyHash: a04d7fd52c7d522ee6ac61d933a83464
+    m_DependencyHash: 322f52333aa2608fbcdc19fbcd6a8ccb
   - m_SourceMaterial: {fileID: 2100000, guid: 061e5d01897966a488b3dbd9073e996e, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 0669ead537b424541bbdc91b18d38edc, type: 2}
-    m_DependencyHash: ec1ae754dd40e247705adacd14f2eca4
+    m_DependencyHash: 81a17aca3f0d9f536918906b9a34efe9
   - m_SourceMaterial: {fileID: 2100000, guid: 4993e977a7f30ce40be7be15341deba8, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: effac06116e01434b81d315db0938ce4, type: 2}
-    m_DependencyHash: e53b0ca8aea9df12f4273ec69b9680c8
+    m_DependencyHash: 59104c679ba90a1895ee380ffffe1383
   - m_SourceMaterial: {fileID: 2100000, guid: 0fc8ac1ee217f0f4f84178674c29a098, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: e13c374997621bf40be88f0120571191, type: 2}
-    m_DependencyHash: 6d466385bcb86eca233ecacfe18d2b84
+    m_DependencyHash: 20853fb8cabd63edb9053169e5baef1d
   - m_SourceMaterial: {fileID: 2100000, guid: 07fda996c758a7b4baa7ca6df78254ad, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2c5b37b24dbbd954aa1b08aef652cdf4, type: 2}
-    m_DependencyHash: c97a6db3d5f2cec482879dcd6ce8834b
+    m_DependencyHash: 2f332b97b0202321a2a3409e2b5507f5
   - m_SourceMaterial: {fileID: 2100000, guid: fb5f1c9461a7d564ab305a73cbe12f8e, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a9201a1a523a57845afbb076499c7529, type: 2}
-    m_DependencyHash: e9a5fe9a69757098fcac8a434d667152
+    m_DependencyHash: d4856125e26d390d9471b939f331716c
   - m_SourceMaterial: {fileID: 2100000, guid: a1342e4205162204393a2b0887115223, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 67ce883db0c6a5d4e93ad9cf1f5606b3, type: 2}
-    m_DependencyHash: 47ddad968752255d69311543cecee49c
+    m_DependencyHash: f2d4a3bbbdbc4696e35cf2f0d305c463
   - m_SourceMaterial: {fileID: 2100000, guid: 187fb176cf359054ba598db56106f38c, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 6f60a18986e74b14b80eaedc86059b71, type: 2}
-    m_DependencyHash: f6048b4f02f8f38273e63f99c3240339
+    m_DependencyHash: c9b424439e335273b1566cf13a519e4f
   - m_SourceMaterial: {fileID: 2100000, guid: bc53858aa737b6448854ba319df02bf2, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 4988286b29b84d84c99bc7510dd11699, type: 2}
-    m_DependencyHash: 46decb35801370b95e23b2c07de4c8ad
+    m_DependencyHash: 7c461b63d915772c089985454079fd88
   - m_SourceMaterial: {fileID: 2100000, guid: 4588465a2ac46954abc08ee49e568f7f, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: df5d22ef8ee211c4d938f7969952ac61, type: 2}
-    m_DependencyHash: d6170cc77898f4e7b70c64f56c38c301
+    m_DependencyHash: f095c223075f158ea1a28f7b7a00a5ba
   - m_SourceMaterial: {fileID: 2100000, guid: ec8770d34344c764294875c483bf7fd5, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: dc66dbad59ee8f445abc59af19fcbcb6, type: 2}
-    m_DependencyHash: 578a52943c1565e9e74e3bc9cd14a245
+    m_DependencyHash: 3a15ebe9959daaa7cc495691084b6a02
   - m_SourceMaterial: {fileID: 2100000, guid: 18b2187aeb5df0d48ae0e8b797b53f64, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 9d4b58d1bd7b31645bd5ecfcdfee6864, type: 2}
-    m_DependencyHash: cf02beeaa719254881bc5453af63653c
+    m_DependencyHash: 5af059d9b7274ddb6bf161b5b62ab43a
   - m_SourceMaterial: {fileID: 2100000, guid: 9d66bdae73acdf04ab560af6629e4325, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 4a6d589d61e205347843bfec13a295a6, type: 2}
-    m_DependencyHash: 961ab2d24cb304f2643a72115ab338f7
+    m_DependencyHash: fc949b388f08e9ccb56ad72e42458992
   - m_SourceMaterial: {fileID: 2100000, guid: 0b76d427f25a2454c8e3e36b19e59db8, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a73160e9825199a47af663981b50b2d3, type: 2}
-    m_DependencyHash: 65946938d7915eb3259325f49de7df85
+    m_DependencyHash: a22ae96470cf5e53d459e1907da88117
   - m_SourceMaterial: {fileID: 2100000, guid: 2db2ddf7437f5694185af8c3b661614c, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 101d17b0c7639e946b9806e5b753a899, type: 2}
-    m_DependencyHash: 4b4bd68247465cd63403723512eb79cb
+    m_DependencyHash: 618d36bab605ca18b471bd40806e0d1e
   - m_SourceMaterial: {fileID: 2100000, guid: 4dbd6dd8e33fa1d439cbc483da9cf190, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: d1821f12582bc5441a09fbd10d241f28, type: 2}
-    m_DependencyHash: 2428177072f9b1a916d6a09188112e94
+    m_DependencyHash: 77d1876bbc3c8151dafe5b700dbb2382
   - m_SourceMaterial: {fileID: 2100000, guid: ba2f267247a7e424ba574081671e96c1, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 9d5c579c5b907204792078cb43fed53c, type: 2}
-    m_DependencyHash: a0a9568d3f9eae1e30989bc6469a3300
+    m_DependencyHash: 62c924294703d37227dd695657035739
   - m_SourceMaterial: {fileID: 2100000, guid: 9c17ed8b6b4d3554b94136f891a0cda2, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 1a2e37dbda1df3b489b0d7cd2dfde714, type: 2}
-    m_DependencyHash: a9999b0bd367a0725173e49ff84661c4
+    m_DependencyHash: 28d51c72a21e13094d16748bb04c910f
   - m_SourceMaterial: {fileID: 2100000, guid: 518eb33935b48594ebb5f3a93e95dfbe, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 88929597198b93a40a7b711edb6f9e04, type: 2}
-    m_DependencyHash: 8bd31c51f7c8fb4feac321dfda0bdbc6
+    m_DependencyHash: 2d0ff8e42683e8aff20239e89309c84f
   - m_SourceMaterial: {fileID: 2100000, guid: aac14d7cde7382f4c928522995b4ec04, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: f13afd5e722a73141b16d671b486fc7e, type: 2}
-    m_DependencyHash: 939ae20d9699793f16c56440e400e50b
+    m_DependencyHash: a63e7541e01b1860281f9717eb544b14
   - m_SourceMaterial: {fileID: 2100000, guid: 627c55e11f806284295dd29d87697d80, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 88f82384d2b2b794193449557d45e600, type: 2}
-    m_DependencyHash: 8f8ab3670493255d022c155ea52098a2
+    m_DependencyHash: 5b2e6885b156c6bc0d59b31fd127e771
   - m_SourceMaterial: {fileID: 2100000, guid: 6b2a8eb7fd0eda94e97ce3de9147e8d1, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: ef857bc336838e041b5ecbc42d002a3e, type: 2}
-    m_DependencyHash: cc6bc1b88e34ce962479a484d975d85c
+    m_DependencyHash: f50bec9574769ffc6c3a7ff40f382da9
   - m_SourceMaterial: {fileID: 2100000, guid: f2ff85bee67383945a8404a54d7c6342, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: bd390e7d16d309f4ebbd566f82bb25c7, type: 2}
-    m_DependencyHash: e8e9814ddb9298232821fa40ab42c38b
+    m_DependencyHash: 9f8ced93496956b5ec08f98a58d3f60c
   - m_SourceMaterial: {fileID: 2100000, guid: e8f5df096fb2ca94b9147d726805b74d, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 056ed0fc18c92f84081a0103c5fc39e4, type: 2}
-    m_DependencyHash: 270382a14bccd02d698a1317910c29f4
+    m_DependencyHash: 7847c300677ac8efc0720ead6475a6d7
   - m_SourceMaterial: {fileID: 2100000, guid: 80453afecc54696478750ba2202329cb, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: a028b1fd762c57b4b934cd1336b7e3f4, type: 2}
-    m_DependencyHash: ca9d216affbef5e270f9eaa15dea3da1
+    m_DependencyHash: 2a25a2ca20fd10e4f1406e557fb4ff69
   - m_SourceMaterial: {fileID: 2100000, guid: 96c9bcc553a8422bb0fd8c88d05a2684, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 2065a7fc993fddf43ad6da86e22c108e, type: 2}
-    m_DependencyHash: 1ec11c7d617c9176c695e921336170d7
+    m_DependencyHash: 7b1326fb0ee2efb4e330270ec2f07040
   - m_SourceMaterial: {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
     m_SidecarMaterial: {fileID: 2100000, guid: 57562d9b58fa65645be3d9738ac2330d, type: 2}
-    m_DependencyHash: 4146b7361bb31b0a2564e8e0d3bbd382
+    m_DependencyHash: 10f9f742d824c7b2acc1ae53ee75f941

@@ -389,6 +389,7 @@ Shader "Omni/Generated/BRG/d5c4fa78ec040a444ac2c57c39fa6854"
             #pragma multi_compile DOTS_INSTANCING_ON
             #pragma vertex DepthOnlyVertex
             #pragma fragment DepthOnlyFragment
+            #pragma target 4.5
 
             #pragma shader_feature_local _ALPHATEST_ON
 
@@ -471,6 +472,7 @@ Shader "Omni/Generated/BRG/d5c4fa78ec040a444ac2c57c39fa6854"
             #pragma multi_compile DOTS_INSTANCING_ON
             #pragma vertex DepthNormalsVertex
             #pragma fragment DepthNormalsFragment
+            #pragma target 4.5
 
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local _ALPHATEST_ON
