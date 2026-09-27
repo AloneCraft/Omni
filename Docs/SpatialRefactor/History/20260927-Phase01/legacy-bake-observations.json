@@ -1,0 +1,37 @@
+[
+  {
+    "path": "Assets/Radial/Bake/Galaxy.RadialBake.asset",
+    "sha256": "6BD7B0E7EA813BA094A15986B6E8A2A65043889AFF2E9D79510E8277BD11BFC5",
+    "line": 22,
+    "legacyApproximateFarClip": "1e30",
+    "modifiedVsStartHead": false
+  },
+  {
+    "path": "Assets/Radial/Bake/GardenScene.RadialBake.asset",
+    "sha256": "F3C7EC4481E78AF47974CB671DD08D2EB44A84177561206BD280EC312F77209D",
+    "line": 22,
+    "legacyApproximateFarClip": "1e30",
+    "modifiedVsStartHead": false
+  },
+  {
+    "path": "Assets/Radial/Bake/LogicalRadialTransform.RadialBake.asset",
+    "sha256": "38C83BFA40E5C6C1B465F233914A8751846A7A5898313B5B64AD448D2A9E4E0B",
+    "line": 22,
+    "legacyApproximateFarClip": "1e30",
+    "modifiedVsStartHead": false
+  },
+  {
+    "path": "Assets/Radial/Bake/LogicalRadialTransformReference.RadialBake.asset",
+    "sha256": "76E9A4146624CE2F34AF234394756F4237E2249F1864FBBC435A323F34398ECB",
+    "line": 22,
+    "legacyApproximateFarClip": "1e30",
+    "modifiedVsStartHead": false
+  },
+  {
+    "path": "Assets/Radial/Bake/OasisScene.RadialBake.asset",
+    "sha256": "34FDD00DF0F958D5CA4D144E5405EB5DCFF0D27FF16860DEF97C83ACB68345FC",
+    "line": 22,
+    "legacyApproximateFarClip": "1e30",
+    "modifiedVsStartHead": false
+  }
+]

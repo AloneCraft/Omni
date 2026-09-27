@@ -5914,29 +5914,16 @@ namespace Omni
         // クランプを撤廃済み）とcullFar（MaxCullingFarClip=1e18の天井に張り付き得る）の
         // 組み合わせでは、この比が容易に理論上の崩壊点を19桁超えます
         // （Scale.unityのGame Camera既定設定だけで再現）。
-        // internal: RadialProjectionContract が投影クリップ側の退化防止で同じ値を再利用します
-        // （二重定義を避けるため、こちらを唯一の正本にします）。
-        internal const float MaxSafeCullingFarNearRatio=1_048_576f; // 2^20
+        // 既存の内部利用者向けの互換名です。数値契約の正本はRadialProjectionContractです。
+        internal const float MaxSafeCullingFarNearRatio =
+            RadialProjectionContract.MaxSafeCullingFarNearRatio;
 
         /// <summary>
-        /// <paramref name="cullNear"/>/<paramref name="cullFar"/>が、
-        /// <see cref="Matrix4x4.Perspective(float,float,float,float)"/>へfloat32のまま渡しても
-        /// 数値的に破綻しない比に収まっているかを返します。
+        /// 正の有限なnear/farが順序を満たし、far/near比が保守的な上限内かを返す互換窓口です。
         /// </summary>
         internal static bool IsCullingPerspectiveRatioSafe(float cullNear, float cullFar)
         {
-            if (!IsPositiveFinite(cullNear) || !IsPositiveFinite(cullFar) || cullFar <= cullNear)
-            {
-                return false;
-            }
-
-            float ratio = cullFar / cullNear;
-            return IsPositiveFinite(ratio) && ratio <= MaxSafeCullingFarNearRatio;
-        }
-
-        private static bool IsPositiveFinite(float value)
-        {
-            return !float.IsNaN(value) && !float.IsInfinity(value) && value > 0f;
+            return RadialProjectionContract.IsWellConditioned(cullNear, cullFar);
         }
 
         /// <summary>

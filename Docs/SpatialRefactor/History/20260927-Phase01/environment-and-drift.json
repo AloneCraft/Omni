@@ -1,0 +1,50 @@
+{
+  "capturedUtc": "2026-09-27T04:03:40.3002381Z",
+  "project": "D:\\Unity\\6.6\\Omni",
+  "startHead": "e1af224c8864428c895081724355fbb868bcee04",
+  "currentHead": "bdedd18d4be17193b111a5be693691a7fc2a2f30",
+  "branch": "0.1.0",
+  "hashedFileCount": 1593,
+  "changedExistingFiles": [
+    {
+      "path": ".gitignore",
+      "state": "changed",
+      "before": "16AEC986D31611027D8DA4DF041A305C0122CE81824FFB028D2372BCA79998DE",
+      "after": "80A06DE25771D8F83FA0DC6AA55710C5DBB453F1E3DF7246861B7A6CF5804955"
+    }
+  ],
+  "unityVersion": "m_EditorVersion: 6000.6.0f1\nm_EditorVersionWithRevision: 6000.6.0f1 (f7f8ed4d1e24)\n",
+  "dotnetVersion": "11.0.100-preview.5.26302.115",
+  "asmrefs": [],
+  "editor": {
+    "pid": 61804,
+    "executable": "C:\\Program Files\\Unity\\Hub\\Editor\\6000.6.0f1\\Editor\\Unity.exe",
+    "projectPath": "D:/Unity/6.6/Omni"
+  },
+  "packages": [
+    {
+      "path": "Library/PackageCache\\com.unity.inputsystem@7a4e1a2a8194\\package.json",
+      "name": "com.unity.inputsystem",
+      "version": "1.20.0",
+      "sha256": "954681EBD82BA9A9C19FF20C81D947C849C684A40707DF48E7BF6A5B88F3D524"
+    },
+    {
+      "path": "Library/PackageCache\\com.unity.render-pipelines.core@2d66c71e606e\\package.json",
+      "name": "com.unity.render-pipelines.core",
+      "version": "17.6.0",
+      "sha256": "87B52C61195026FAB9B270004C0C5A03F3A5282C03554032E7C6432FFB352206"
+    },
+    {
+      "path": "Library/PackageCache\\com.unity.render-pipelines.universal@8457e85b8184\\package.json",
+      "name": "com.unity.render-pipelines.universal",
+      "version": "17.6.0",
+      "sha256": "16D92769D5B472D3A06BA4D80D6734ADED7835265D0B875E2ACE3D976EFD6DF6"
+    },
+    {
+      "path": "Library/PackageCache\\com.unity.test-framework@7a3849e09bd0\\package.json",
+      "name": "com.unity.test-framework",
+      "version": "1.8.0",
+      "sha256": "BD9AE99578AA9560DCAE66274FCC0BD1ACDA9C4E549CCDE8E4DCD3150F32BB0D"
+    }
+  ]
+}

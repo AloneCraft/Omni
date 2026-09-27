@@ -16,11 +16,12 @@ namespace Omni
     /// <para>
     /// それでも近似・ユーザー指定・補助描画由来でfar/near比が壊れ得るため、
     /// <see cref="TryCondition"/> は<b>near側を正本として守り、farだけを縮める</b>最終防波堤です。
-    /// float32の<see cref="Matrix4x4.Perspective(float,float,float,float)"/>はnear/far比が
-    /// <see cref="RadialGlobalRenderSystem.MaxSafeCullingFarNearRatio"/>を超えるとm22
-    /// （<c>-(far+near)/(far-near)</c>）が厳密に-1.0fへ丸まり、Far平面の法線がゼロベクトルになって
-    /// 正規化がNaN/Infinityを生みます（near=0.01/far=1,000,000の実測で確認済み。
-    /// Console/Editor.logの「Culling plane 5 is non-finite」がこれです）。
+    /// float32の<see cref="Matrix4x4.Perspective(float,float,float,float)"/>はfar/near比が
+    /// 極端に大きいとm22（<c>-(far+near)/(far-near)</c>）が厳密に-1.0fへ丸まり、
+    /// Far平面の法線がゼロベクトルになって正規化がNaN/Infinityを生みます
+    /// （near=0.01/far=1,000,000の実測で確認済み）。
+    /// <see cref="MaxSafeCullingFarNearRatio"/>はこの退化を避ける保守的な上限であり、
+    /// 上限を超えた直後に必ず退化するという境界ではありません。
     /// near/farへ同じ係数を掛けても比そのものは変わらないため、「両方を後スケールする」対処は
     /// 退化を一切避けられません。比を縮める必要があり、それは必ずnearを奥へ動かすかfarを手前へ
     /// 動かすかの二択です。本契約はfarを縮める側を選びます（near側の物体は写像で正しく描け続け、
@@ -30,18 +31,28 @@ namespace Omni
     internal static class RadialProjectionContract
     {
         /// <summary>
-        /// near/farが<see cref="Matrix4x4.Perspective(float,float,float,float)"/>へfloat32のまま
-        /// 渡しても退化しない比に収まっているかを返します。
+        /// float32の透視投影でfar/near比の退化を避けるための保守的な上限です（2^20）。
+        /// </summary>
+        internal const float MaxSafeCullingFarNearRatio = 1_048_576f;
+
+        /// <summary>
+        /// 正の有限なnear/farが順序を満たし、far/near比が保守的な上限内かを返します。
         /// </summary>
         internal static bool IsWellConditioned(float near, float far)
         {
-            return RadialGlobalRenderSystem.IsCullingPerspectiveRatioSafe(near, far);
+            if (!IsPositiveFinite(near) || !IsPositiveFinite(far) || far <= near)
+            {
+                return false;
+            }
+
+            float ratio = far / near;
+            return IsPositiveFinite(ratio) && ratio <= MaxSafeCullingFarNearRatio;
         }
 
         /// <summary>
-        /// near/far比が退化する場合、nearを正本として維持しfarだけを縮めます。
-        /// nearそのものが不正、またはfarがnear以下の場合はfalseを返します（呼び出し側は
-        /// 上書きを諦めて既存の投影を保持してください）。
+        /// far/near比が保守的な上限を超える場合、nearを正本として維持しfarだけを縮めます。
+        /// near/farが正の有限値でない、farがnear以下、または縮小後のfarが不正な場合は、
+        /// farを変更せずfalseを返します（呼び出し側は既存の投影を保持してください）。
         /// </summary>
         internal static bool TryCondition(float near, ref float far)
         {
@@ -55,7 +66,7 @@ namespace Omni
                 return true;
             }
 
-            float clampedFar = near * RadialGlobalRenderSystem.MaxSafeCullingFarNearRatio;
+            float clampedFar = near * MaxSafeCullingFarNearRatio;
             if (!IsPositiveFinite(clampedFar) || clampedFar <= near)
             {
                 return false;

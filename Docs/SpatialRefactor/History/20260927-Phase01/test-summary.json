@@ -1,0 +1,48 @@
+{
+  "runId": "20260927-Phase01",
+  "productionModified": false,
+  "editorCommandsSent": [],
+  "tests": [
+    {
+      "result": "PASS",
+      "log": "logical-math.log",
+      "scope": "Actual production numeric sources plus ScalarExpression; no Unity/GPU rendering",
+      "name": "Tools/LogicalMathCheck/Run.ps1",
+      "exitCode": 0,
+      "fractionalBits": 32,
+      "checks": 2241,
+      "coreManagedAllocation100IterationsBytes": 0,
+      "outerElapsedSeconds": 4.052982,
+      "bits": 128
+    },
+    {
+      "checked": 83307,
+      "scope": "Read-only legacy raw representability; Unity deserialization not observed",
+      "roundedToZero": 3,
+      "result": "PRE_EXISTING_FAIL",
+      "exitCode": 1,
+      "log": "logical128-migration-exit-verified.log",
+      "overflow": 5,
+      "name": "Tools/Test-Logical128Migration.ps1"
+    }
+  ],
+  "notRun": [
+    "Unity EditMode",
+    "PlayMode",
+    "Shader compilation/import",
+    "GPU rendering comparisons",
+    "Baking",
+    "APV streaming",
+    "Editor/Game/Player frame performance"
+  ],
+  "review": {
+    "agents": 2,
+    "nextPhaseGpuAcceptance": "Required limited owned fixture; NOT RUN means phase not accepted",
+    "factualCorrections": [
+      "Radial-active Observer condition",
+      "Lighting output is finite world",
+      "UV/ST dimensionless units",
+      "Full source filenames"
+    ]
+  }
+}

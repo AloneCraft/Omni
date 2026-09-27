@@ -1,0 +1,639 @@
+[
+  {
+    "path": "Packages\\com.unity.render-pipelines.universal-config\\Tests\\Editor\\Unity.RenderPipelines.Universal.Config.Editor.Tests.asmdef",
+    "name": "Unity.RenderPipelines.Universal.Config.Editor.Tests",
+    "references": [
+      "UnityEngine.TestRunner",
+      "UnityEditor.TestRunner"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Packages\\com.unity.render-pipelines.universal-config\\Runtime\\Unity.RenderPipelines.Universal.Config.Runtime.asmdef",
+    "name": "Unity.RenderPipelines.Universal.Config.Runtime",
+    "references": [
+      "GUID:df380645f10b7bc4b97d4f5eb6303d95"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Verification\\Vfx\\OmniVerification.Vfx.asmdef",
+    "name": "OmniVerification.Vfx",
+    "references": [
+      "OmniVerification.Runtime",
+      "Radial.Runtime",
+      "Unity.Collections",
+      "Unity.Entities",
+      "Unity.Mathematics",
+      "Unity.VisualEffectGraph.Runtime"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tools\\Editor\\ShaderManufacturing\\Omni.ShaderManufacturing.asmdef",
+    "name": "Omni.ShaderManufacturing",
+    "references": [
+      "Omni.Manager",
+      "Omni.Converter",
+      "Omni.Editor",
+      "Radial.Runtime",
+      "OmniVerification.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "Unity.TextMeshPro"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Verification\\Runtime\\OmniVerification.Runtime.asmdef",
+    "name": "OmniVerification.Runtime",
+    "references": [
+      "Radial.Runtime",
+      "Unity.Mathematics",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.InputSystem",
+      "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Samples\\Universal Render Pipeline\\17.5.0\\URP Package Samples\\SharedAssets\\Scripts\\SampleAssembly.asmdef",
+    "name": "SampleAssembly",
+    "references": [
+      "Unity.InputSystem",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Editor",
+      "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "platforms": [],
+    "constraints": [
+      "ENABLE_INPUT_SYSTEM"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\LegacyScenarios\\Saturn\\Tests.Presentation\\Omni.Saturn.Presentation.Tests.asmdef",
+    "name": "Omni.Saturn.Presentation.Tests",
+    "references": [
+      "Omni.Saturn.Runtime",
+      "Radial.Runtime",
+      "UnityEngine.TestRunner",
+      "UnityEditor.TestRunner"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\LegacyScenarios\\Saturn\\Tests.PlayMode\\Omni.Saturn.PlayMode.Tests.asmdef",
+    "name": "Omni.Saturn.PlayMode.Tests",
+    "references": [
+      "Omni.Saturn.Runtime",
+      "Omni.BatchRendering.Runtime",
+      "Radial.Runtime",
+      "Unity.Collections",
+      "UnityEngine.TestRunner"
+    ],
+    "platforms": [],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\LegacyScenarios\\Saturn\\Tests.Gpu\\Omni.Saturn.Gpu.Tests.asmdef",
+    "name": "Omni.Saturn.Gpu.Tests",
+    "references": [
+      "Omni.Saturn.Core",
+      "Omni.Saturn.Runtime",
+      "Omni.BatchRendering.Runtime",
+      "Radial.Runtime",
+      "Unity.Collections",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "UnityEngine.TestRunner"
+    ],
+    "platforms": [],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\LegacyScenarios\\Saturn\\Tests\\Omni.Saturn.Tests.asmdef",
+    "name": "Omni.Saturn.Tests",
+    "references": [
+      "Omni.Saturn.Core",
+      "Radial.Runtime",
+      "UnityEngine.TestRunner",
+      "UnityEditor.TestRunner"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\LegacyScenarios\\Saturn\\Scripts\\Core\\Omni.Saturn.Core.asmdef",
+    "name": "Omni.Saturn.Core",
+    "references": [
+      "Radial.Runtime"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\LegacyScenarios\\Saturn\\Omni.Saturn.Runtime.asmdef",
+    "name": "Omni.Saturn.Runtime",
+    "references": [
+      "Omni.Saturn.Core",
+      "Omni.Celestial.Core",
+      "Omni.BatchRendering.Runtime",
+      "Radial.Runtime",
+      "Unity.Collections",
+      "Unity.Jobs",
+      "Unity.Mathematics",
+      "Unity.TextMeshPro",
+      "Unity.ugui"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\LegacyScenarios\\Galaxy\\Tests\\Omni.Galaxy.Tests.asmdef",
+    "name": "Omni.Galaxy.Tests",
+    "references": [
+      "Omni.Celestial.Core",
+      "Omni.Galaxy.Runtime",
+      "Omni.Galaxy.Editor",
+      "Radial.Runtime",
+      "Unity.Mathematics",
+      "Unity.TextMeshPro",
+      "UnityEngine.TestRunner",
+      "UnityEditor.TestRunner"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\LegacyScenarios\\Galaxy\\Scripts\\Omni.Galaxy.Runtime.asmdef",
+    "name": "Omni.Galaxy.Runtime",
+    "references": [
+      "Omni.Celestial.Core",
+      "Radial.Runtime",
+      "Unity.Mathematics",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "Unity.TextMeshPro",
+      "Unity.InputSystem"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Editor\\Omni.Editor.asmdef",
+    "name": "Omni.Editor",
+    "references": [
+      "Radial.Runtime",
+      "Omni.BatchRendering.Runtime",
+      "Omni.Converter",
+      "Unity.Mathematics",
+      "Unity.Profiling.Core",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\LegacyScenarios\\Galaxy\\Editor\\Omni.Galaxy.Editor.asmdef",
+    "name": "Omni.Galaxy.Editor",
+    "references": [
+      "Omni.Galaxy.Runtime",
+      "Omni.Editor",
+      "Radial.Runtime",
+      "Omni.Converter",
+      "Unity.Mathematics",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "Unity.TextMeshPro"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Demo\\SolarSystem\\Runtime\\Omni.SolarSystem.Runtime.asmdef",
+    "name": "Omni.SolarSystem.Runtime",
+    "references": [
+      "Omni.SolarSystem.Ephemeris",
+      "Radial.Runtime",
+      "Omni.Celestial.Core",
+      "Unity.InputSystem",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Demo\\SolarSystem\\Runtime\\Ephemeris\\Omni.SolarSystem.Ephemeris.asmdef",
+    "name": "Omni.SolarSystem.Ephemeris",
+    "references": [],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Editor\\Manager\\Omni.Manager.asmdef",
+    "name": "Omni.Manager",
+    "references": [
+      "Radial.Runtime",
+      "Omni.Converter",
+      "Omni.Editor",
+      "Unity.Cinemachine",
+      "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Verification\\Editor\\OmniVerification.Editor.asmdef",
+    "name": "OmniVerification.Editor",
+    "references": [
+      "OmniVerification.Runtime",
+      "OmniVerification.Ecs",
+      "OmniVerification.Vfx",
+      "Radial.Runtime",
+      "Omni.BatchRendering.Runtime",
+      "Omni.Converter",
+      "Omni.Editor",
+      "Unity.Mathematics",
+      "Unity.RenderPipelines.Core.Editor",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "Unity.VisualEffectGraph.Runtime"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\EditMode\\SolarSystem\\Omni.SolarSystem.Tests.asmdef",
+    "name": "Omni.SolarSystem.Tests",
+    "references": [
+      "Omni.SolarSystem.Ephemeris",
+      "Omni.SolarSystem.Runtime",
+      "Omni.SolarSystem.Editor",
+      "Radial.Runtime",
+      "Omni.Celestial.Core",
+      "Omni.Editor",
+      "Omni.Manager"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Demo\\SolarSystem\\Editor\\Omni.SolarSystem.Editor.asmdef",
+    "name": "Omni.SolarSystem.Editor",
+    "references": [
+      "Omni.SolarSystem.Runtime",
+      "Omni.SolarSystem.Ephemeris",
+      "Radial.Runtime",
+      "Omni.Celestial.Core",
+      "Omni.BatchRendering.Runtime",
+      "Omni.Editor",
+      "UnityEditor.TestRunner",
+      "UnityEngine.TestRunner",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "Unity.RenderPipelines.Universal.Editor"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Verification\\Ecs\\OmniVerification.Ecs.asmdef",
+    "name": "OmniVerification.Ecs",
+    "references": [
+      "OmniVerification.Runtime",
+      "Radial.Runtime",
+      "Omni.BatchRendering.Runtime",
+      "Unity.Entities",
+      "Unity.Collections",
+      "Unity.Jobs",
+      "Unity.Mathematics",
+      "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Runtime\\Celestial\\Runtime\\Omni.Celestial.Core.asmdef",
+    "name": "Omni.Celestial.Core",
+    "references": [
+      "Radial.Runtime"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\EditMode\\PlanetSurface\\Omni.PlanetSurface.Tests.asmdef",
+    "name": "Omni.PlanetSurface.Tests",
+    "references": [
+      "Omni.PlanetSurface.Runtime",
+      "Unity.Collections",
+      "Radial.Runtime",
+      "Omni.BatchRendering.Runtime",
+      "Omni.Converter",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Runtime\\BatchRendering\\Omni.BatchRendering.Runtime.asmdef",
+    "name": "Omni.BatchRendering.Runtime",
+    "references": [
+      "Radial.Runtime",
+      "Unity.Collections",
+      "Unity.Burst",
+      "Unity.Jobs",
+      "Unity.Mathematics",
+      "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Runtime\\Sequencer\\Omni.Sequencer.Runtime.asmdef",
+    "name": "Omni.Sequencer.Runtime",
+    "references": [
+      "Radial.Runtime",
+      "Unity.Mathematics",
+      "Unity.Timeline"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\EditMode\\OmniVerification\\OmniVerification.Tests.asmdef",
+    "name": "OmniVerification.Tests",
+    "references": [
+      "OmniVerification.Runtime",
+      "OmniVerification.Editor",
+      "OmniVerification.Ecs",
+      "OmniVerification.Vfx",
+      "Omni.Converter",
+      "Radial.Runtime",
+      "Omni.BatchRendering.Runtime",
+      "Omni.Editor",
+      "Unity.Entities",
+      "Unity.Collections",
+      "Unity.VisualEffectGraph.Runtime",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "Unity.Mathematics",
+      "UnityEngine.TestRunner",
+      "UnityEditor.TestRunner",
+      "Unity.InputSystem",
+      "Unity.InputSystem.TestFramework"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\EditMode\\OmniRuntime\\Celestial\\Omni.Celestial.Core.Tests.asmdef",
+    "name": "Omni.Celestial.Core.Tests",
+    "references": [
+      "Omni.Celestial.Core",
+      "Radial.Runtime",
+      "UnityEngine.TestRunner",
+      "UnityEditor.TestRunner"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\EditMode\\OmniRuntime\\BatchRendering\\Omni.BatchRendering.Runtime.Tests.asmdef",
+    "name": "Omni.BatchRendering.Runtime.Tests",
+    "references": [
+      "Omni.BatchRendering.Runtime",
+      "Radial.Runtime",
+      "Unity.Collections",
+      "UnityEngine.TestRunner",
+      "UnityEditor.TestRunner"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Runtime\\Radial.Runtime.asmdef",
+    "name": "Radial.Runtime",
+    "references": [
+      "Unity.Burst",
+      "Unity.Mathematics",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "Unity.TextMeshPro",
+      "Unity.Profiling.Core"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Demo\\EarthToMoon2\\Runtime\\Omni.EarthToMoon2.Runtime.asmdef",
+    "name": "Omni.EarthToMoon2.Runtime",
+    "references": [
+      "Radial.Runtime",
+      "Omni.Sequencer.Runtime",
+      "Omni.Celestial.Core",
+      "Omni.PlanetSurface.Runtime",
+      "Omni.BatchRendering.Runtime",
+      "Unity.Timeline",
+      "Unity.InputSystem",
+      "Unity.Mathematics",
+      "Unity.Collections",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\EditMode\\OmniManager\\Omni.Manager.Tests.asmdef",
+    "name": "Omni.Manager.Tests",
+    "references": [
+      "Omni.Manager",
+      "Omni.ShaderManufacturing",
+      "Omni.Converter",
+      "Radial.Runtime",
+      "Unity.Burst",
+      "Unity.Mathematics",
+      "UnityEngine.TestRunner",
+      "UnityEditor.TestRunner",
+      "Omni.Editor",
+      "Omni.BatchRendering.Runtime",
+      "OmniVerification.Runtime",
+      "Unity.TextMeshPro",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "Unity.VisualEffectGraph.Runtime"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Development\\Tests\\EditMode\\EarthToMoon2\\Omni.EarthToMoon2.Tests.asmdef",
+    "name": "Omni.EarthToMoon2.Tests",
+    "references": [
+      "Omni.EarthToMoon2.Runtime",
+      "Omni.EarthToMoon2.Editor",
+      "Radial.Runtime",
+      "Omni.PlanetSurface.Runtime",
+      "Omni.Celestial.Core"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [
+      "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Demo\\EarthToMoon2\\Editor\\Omni.EarthToMoon2.Editor.asmdef",
+    "name": "Omni.EarthToMoon2.Editor",
+    "references": [
+      "Omni.EarthToMoon2.Runtime",
+      "Radial.Runtime",
+      "Omni.Sequencer.Runtime",
+      "Omni.Celestial.Core",
+      "Omni.PlanetSurface.Runtime",
+      "Omni.BatchRendering.Runtime",
+      "Omni.Editor",
+      "Unity.Timeline",
+      "Unity.Timeline.Editor",
+      "UnityEditor.TestRunner",
+      "UnityEngine.TestRunner",
+      "Unity.Mathematics",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Converter\\Omni.Converter.asmdef",
+    "name": "Omni.Converter",
+    "references": [
+      "Radial.Runtime",
+      "Unity.Mathematics",
+      "Unity.RenderPipelines.Core.Runtime",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "Unity.VisualEffectGraph.Runtime",
+      "Unity.VisualEffectGraph.Editor"
+    ],
+    "platforms": [
+      "Editor"
+    ],
+    "constraints": [],
+    "versionDefines": []
+  },
+  {
+    "path": "Assets\\Omni\\Demo\\EarthToMoon\\Runtime\\PlanetSurface\\Omni.PlanetSurface.Runtime.asmdef",
+    "name": "Omni.PlanetSurface.Runtime",
+    "references": [
+      "Radial.Runtime",
+      "Unity.Collections",
+      "Unity.RenderPipelines.Universal.Runtime",
+      "Omni.BatchRendering.Runtime"
+    ],
+    "platforms": [],
+    "constraints": [],
+    "versionDefines": []
+  }
+]

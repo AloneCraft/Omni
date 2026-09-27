@@ -1,0 +1,44 @@
+{
+  "stage": "baseline",
+  "utc": "2026-09-27T05:29:00.7516593Z",
+  "graphicsDevice": "Direct3D12",
+  "width": 320,
+  "height": 180,
+  "authoredNear": 1.0,
+  "authoredFar": 500.0,
+  "capturesCompleted": true,
+  "captures": [
+    {
+      "name": "standard-near-red",
+      "radial": false,
+      "targetInteriorPixels": 2916,
+      "verifiedPixels": 2916,
+      "renderedNear": 1.0,
+      "renderedFar": 500.0
+    },
+    {
+      "name": "standard-far-blue",
+      "radial": false,
+      "targetInteriorPixels": 2970,
+      "verifiedPixels": 2970,
+      "renderedNear": 1.0,
+      "renderedFar": 500.0
+    },
+    {
+      "name": "radial-near-red",
+      "radial": true,
+      "targetInteriorPixels": 2916,
+      "verifiedPixels": 2916,
+      "renderedNear": 1.0,
+      "renderedFar": 500.0
+    },
+    {
+      "name": "radial-far-blue",
+      "radial": true,
+      "targetInteriorPixels": 2970,
+      "verifiedPixels": 2970,
+      "renderedNear": 1.0,
+      "renderedFar": 500.0
+    }
+  ]
+}
