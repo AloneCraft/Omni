@@ -51,6 +51,7 @@ namespace Omni.Editor.SceneViewNavigation
         private static MethodInfo s_ResetMotion;
         private static GuardPhase s_Phase;
         private static HeldFlyKeyMask s_HeldFlyKeys;
+        private static bool s_ShortcutEndNeedsReconciliation;
         private static LeaseReason s_LeaseReason;
         private static int s_DeferredGeneration;
         private static bool s_UnsupportedWarningLogged;
@@ -74,7 +75,7 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>
         /// Scene Viewへ届いた実入力とUnity標準Shortcutの反射状態を監視します。
         /// </summary>
-        /// <param name=\"sceneView\">現在OnGUIを処理しているScene View。nullなら何もしません。</param>
+        /// <param name="sceneView">現在OnGUIを処理しているScene View。nullなら何もしません。</param>
         private static void OnBeforeSceneGui(SceneView sceneView)
         {
             EndGestureIfOwnerWasLost();
@@ -101,6 +102,7 @@ namespace Omni.Editor.SceneViewNavigation
                     ? motionSample.Motion : null;
                 s_GuardedSceneView = null;
                 s_HeldFlyKeys = HeldFlyKeyMask.None;
+                s_ShortcutEndNeedsReconciliation = false;
                 s_LeaseReason = LeaseReason.None;
                 s_Phase = GuardPhase.Flying;
                 return;
@@ -356,6 +358,10 @@ namespace Omni.Editor.SceneViewNavigation
                 return;
             }
 
+            // Focus reset can complete a shortcut without sending KeyUp to Scene GUI.
+            // Do not clear the latch here: Unity has not executed End (or cleared its
+            // clutch dictionary) yet. Reconcile only after returning to Editor update.
+            s_ShortcutEndNeedsReconciliation = true;
             SceneView leaseSceneView = ResolveLiveSceneView(null);
             if (leaseSceneView == null)
             {
@@ -554,6 +560,7 @@ namespace Omni.Editor.SceneViewNavigation
             s_ActiveSceneView = null;
             s_GuardedSceneView = null;
             s_HeldFlyKeys = HeldFlyKeyMask.None;
+            s_ShortcutEndNeedsReconciliation = false;
             s_LeaseReason = LeaseReason.None;
             s_Phase = GuardPhase.Idle;
             if (guardedSceneView == null || !TryGetContext(out object context))
@@ -581,6 +588,7 @@ namespace Omni.Editor.SceneViewNavigation
             s_ActiveSceneView = null;
             s_GuardedSceneView = null;
             s_HeldFlyKeys = HeldFlyKeyMask.None;
+            s_ShortcutEndNeedsReconciliation = false;
             s_LeaseReason = LeaseReason.None;
             s_Phase = GuardPhase.Idle;
         }
@@ -609,6 +617,18 @@ namespace Omni.Editor.SceneViewNavigation
                 return;
             }
 
+            if (s_ShortcutEndNeedsReconciliation &&
+                TryGetLeaseState(out bool pendingClutch, out bool contextActive) &&
+                !pendingClutch && !contextActive &&
+                OmniSceneNavigationInputBridge.GetInputState(out _) ==
+                    OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle)
+            {
+                // Native End is the authority when no Scene GUI KeyUp arrives.
+                // No shortcut, context, or navigation axis is changed by this reconciliation.
+                s_HeldFlyKeys = HeldFlyKeyMask.None;
+                s_ShortcutEndNeedsReconciliation = false;
+            }
+
             if (!TryEvaluateRetention(out LeaseReason reason))
             {
                 ReleaseGuardedWindowNow();
@@ -629,14 +649,14 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static void OnBeforeAssemblyReload()
         {
-            UnsubscribeShortcutObserver();
             ReleaseGuardedWindowNow();
+            UnsubscribeShortcutObserver();
         }
 
         private static void OnEditorQuitting()
         {
-            UnsubscribeShortcutObserver();
             ReleaseGuardedWindowNow();
+            UnsubscribeShortcutObserver();
         }
 
         private static SceneView ResolveLiveSceneView(SceneView preferredSceneView)
@@ -988,6 +1008,7 @@ namespace Omni.Editor.SceneViewNavigation
             s_ActiveSceneView = null;
             s_GuardedSceneView = null;
             s_HeldFlyKeys = HeldFlyKeyMask.None;
+            s_ShortcutEndNeedsReconciliation = false;
             s_LeaseReason = LeaseReason.None;
             s_Phase = GuardPhase.Idle;
             if (!s_UnsupportedWarningLogged)

@@ -32,6 +32,12 @@
 | RMB + WASD/QE | 回転gesture中のLogical並進を、gesture開始時の回転基準へ合成します。並進済みのeyeを開始値へ書き戻しません。Overlay非表示のNative表示ではUnityが計算した速度・加速・イージングを維持し、同じLayoutの計算済み移動量をLogicalへ積算して表示用pivotを更新します。巨大float絶対座標への加算で消えた微小移動を、移動なしとは扱いません。Unity 6000.5／6000.6では、RMB解放・Scene切替・フォーカス喪失時に残る飛行キーのShortcut終了まで対象Scene View参照を一時リースします。通常解放ではShortcut状態を変更しません。入力所有Viewの破棄／Camera置換時はその飛行contextだけをUnity自身のShortcut終了処理で閉じ、旧motionを終了して別Viewへの並進漏れを防ぎます。他ツールや別の新規gestureは終了させません。Unity側のnull安全性を実入力回帰で確認した版では、この互換層を撤去します。 |
 | Navigation Anchor | 選択対象、pointer hit、pivotから解決したアンカーをgestureごとに保持します。解決不能を空クリックと同一視しません。 |
 
+## 飛行キー参照リース
+
+飛行入力の互換ガードは、Scene GUI の KeyUp だけで終了を判定しません。フォーカス変更などで Unity の Shortcut End だけが届いた場合は、その実行中の Repaint() 用参照を保持し、次の Editor update 以降で未完了飛行クラッチなし・飛行context非active・入力軸Idleを確認してローカルキーラッチと参照を解放します。入力軸が取得不能な状態をIdleとは扱いません。
+
+Unity更新時はバージョン番号だけでこの互換ガードを無効化しません。ReflectionProbesで対象選択、RMB＋W/A/S/D/Q/E、両解放順、Scene再読込、フォーカス変更、複数Viewをガード有効／無効で反復し、無効時にも例外0件・通常飛行維持を確認したうえで、Unity内部の SetInputVector にnull安全性があることを確認できた場合に撤去します。撤去時には専用reflectionと参照リース、その互換層専用テストを同じ変更で除去します。
+
 ## フォーカス対象とBounds
 
 - Hierarchyの1回の物理ダブルクリックは、対象行ごとのHierarchyコールバック自体を対象判定の正本とし、Unityの`FrameSelected`コマンド経路または選択確定後の遅延フォールバックのどちらか一方で、フレーミングを正確に1回だけ適用します。遅延時に選択対象または最後に操作したScene Viewが変わった場合、Scene Viewが破棄された場合、Scene／Domain Reloadが発生した場合は、その保留操作を破棄します。

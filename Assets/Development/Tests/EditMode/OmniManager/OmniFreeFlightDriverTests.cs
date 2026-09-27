@@ -1,4 +1,8 @@
+using System;
+using System.Reflection;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.ShortcutManagement;
 using Omni.Core;
 using Omni.Editor.SceneViewNavigation;
 using Unity.Mathematics;
@@ -126,6 +130,148 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniCameraFlyModeContextGuard.IsFlyKeyForTesting(KeyCode.Q), Is.True);
             Assert.That(OmniCameraFlyModeContextGuard.IsFlyKeyForTesting(KeyCode.LeftArrow), Is.False);
         }
+        // Compatibility-layer regression, not an OS-input acceptance test. Unity may
+        // deliver Shortcut End without ever delivering KeyUp to the original Scene GUI.
+        [TestCase("Forward", true)]
+        [TestCase("Left", true)]
+        [TestCase("Backward", true)]
+        [TestCase("Right", true)]
+        [TestCase("Down", true)]
+        [TestCase("Up", true)]
+        [TestCase("Down", false)]
+        public void CameraFlyContextGuard_UnityShortcutEndWithoutSceneGuiKeyUp_ReleasesLease(
+            string keyMask, bool shortcutEnded)
+        {
+            WithGuardLease(keyMask, (view, context) =>
+            {
+                if (shortcutEnded)
+                {
+                    InvokeGuard("OnBeforeUnityShortcutInvoked", null,
+                        new ShortcutArguments { context = context, stage = ShortcutStage.End });
+                }
+
+                // The pre-action callback must retain a valid Repaint target until Unity
+                // completes End, even when its active-clutch dictionary is already empty.
+                var beforeUpdate = OmniCameraFlyModeContextGuard.GetSnapshotForTesting();
+                Assert.That(beforeUpdate.GuardedSceneViewEntityId, Is.Not.Zero);
+                Assert.That(beforeUpdate.HasLatchedFlyKey, Is.True);
+                InvokeGuard("ReconcileContextLease");
+                var afterUpdate = OmniCameraFlyModeContextGuard.GetSnapshotForTesting();
+                Assert.That(afterUpdate.Phase,
+                    Is.EqualTo(shortcutEnded ? "Idle" : "AwaitingFinalKeyUp"));
+                Assert.That(afterUpdate.HasLatchedFlyKey, Is.EqualTo(!shortcutEnded));
+                Assert.That(afterUpdate.GuardedSceneViewEntityId == 0, Is.EqualTo(shortcutEnded));
+                Assert.That(afterUpdate.HasPendingUnityFlyClutch, Is.False);
+            });
+        }
+
+        [TestCase("OnBeforeAssemblyReload")]
+        [TestCase("OnEditorQuitting")]
+        public void CameraFlyContextGuard_ShutdownDoesNotResubscribeShortcutObserver(string callback)
+        {
+            WithGuardLease("Down", (view, context) =>
+            {
+                InvokeGuard(callback);
+                Assert.That(GuardField("s_SubscribedTrigger").GetValue(null), Is.Null);
+                Assert.That(GuardField("s_BeforeShortcutInvokedHandler").GetValue(null), Is.Null);
+            });
+        }
+
+        private static void WithGuardLease(string keyMask, Action<SceneView, object> assertion)
+        {
+            var original = OmniCameraFlyModeContextGuard.GetSnapshotForTesting();
+            Assert.That(original.IsSupported, Is.True);
+            Assert.That(original.Phase, Is.EqualTo("Idle"), "Test requires idle user input.");
+            Assert.That(original.HasPendingUnityFlyClutch, Is.False);
+            Assert.That(original.IsCameraFlyContextActive, Is.False);
+            Assert.That(OmniSceneNavigationInputBridge.GetInputState(out _),
+                Is.EqualTo(OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle));
+            var contextField = (FieldInfo)GuardField("s_CameraFlyModeContextField").GetValue(null);
+            object context = contextField.GetValue(null);
+            var windowProperty = (PropertyInfo)GuardField("s_WindowProperty").GetValue(null);
+            var activeProperty = (PropertyInfo)GuardField("s_ContextActiveProperty").GetValue(null);
+            object originalWindow = windowProperty.GetValue(context);
+            var view = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                windowProperty.SetValue(context, null);
+                GuardField("s_ActiveSceneView").SetValue(null, view);
+                var phase = GuardField("s_Phase");
+                phase.SetValue(null, Enum.Parse(phase.FieldType, "Flying"));
+                var held = GuardField("s_HeldFlyKeys");
+                held.SetValue(null, Enum.Parse(held.FieldType, keyMask));
+                OmniCameraFlyModeContextGuard.PrepareForStateChange();
+                assertion(view, context);
+            }
+            finally
+            {
+                activeProperty.SetValue(context, false);
+                InvokeGuard("ReleaseGuardedWindowNow");
+                windowProperty.SetValue(context, originalWindow);
+                UnityEngine.Object.DestroyImmediate(view);
+                Assert.That(OmniCameraFlyModeContextGuard.IsSupportedForTesting, Is.True);
+            }
+        }
+
+        [Test]
+        public void CameraFlyContextGuard_ShortcutEndRetainsLeaseWhileRmbContextRemainsActive()
+        {
+            WithGuardLease("Down", (view, context) =>
+            {
+                var active = (PropertyInfo)GuardField("s_ContextActiveProperty").GetValue(null);
+                active.SetValue(context, true);
+                InvokeGuard("OnBeforeUnityShortcutInvoked", null,
+                    new ShortcutArguments { context = context, stage = ShortcutStage.End });
+                InvokeGuard("ReconcileContextLease");
+                Assert.That(OmniCameraFlyModeContextGuard.GetSnapshotForTesting().GuardedSceneViewEntityId,
+                    Is.Not.Zero, "Releasing Q must not end an ongoing RMB gesture.");
+                active.SetValue(context, false);
+                InvokeGuard("ReconcileContextLease");
+                Assert.That(OmniCameraFlyModeContextGuard.GetSnapshotForTesting().Phase, Is.EqualTo("Idle"));
+            });
+        }
+
+        [Test]
+        public void CameraFlyContextGuard_UnrelatedShortcutEndDoesNotClearLocalFlyLatch()
+        {
+            WithGuardLease("Down", (view, context) =>
+            {
+                InvokeGuard("OnBeforeUnityShortcutInvoked", null,
+                    new ShortcutArguments { context = new object(), stage = ShortcutStage.End });
+                InvokeGuard("ReconcileContextLease");
+                Assert.That(OmniCameraFlyModeContextGuard.GetSnapshotForTesting().HasLatchedFlyKey, Is.True);
+            });
+        }
+
+        [Test]
+        public void FlightInputVariants_CoverBothReleaseOrdersAndAllSixDirections()
+        {
+            string[] keys = { "W", "A", "S", "D", "Q", "E" };
+            Vector3[] directions = { Vector3.forward, Vector3.left, Vector3.back, Vector3.right, Vector3.down, Vector3.up };
+            for (int index = 0; index < keys.Length; index++)
+            {
+                foreach (bool mouseFirst in new[] { true, false })
+                {
+                    string variant = (mouseFirst ? "FlightMouseFirst" : "FlightKeyFirst") + keys[index];
+                    Assert.That(Omni.Editor.Diagnostics.ProductSceneInteractionSmoke.TryGetFlightVariantForTesting(
+                        variant, out KeyCode key, out int virtualKey, out bool actualMouseFirst, out Vector3 direction), Is.True);
+                    Assert.That(key.ToString(), Is.EqualTo(keys[index]));
+                    Assert.That(virtualKey, Is.EqualTo((int)keys[index][0]));
+                    Assert.That(actualMouseFirst, Is.EqualTo(mouseFirst));
+                    Assert.That(direction, Is.EqualTo(directions[index]));
+                }
+            }
+            Assert.That(Omni.Editor.Diagnostics.ProductSceneInteractionSmoke.TryGetFlightVariantForTesting(
+                "FlightMouseFirstX", out _, out _, out _, out _), Is.False);
+        }
+
+        private static FieldInfo GuardField(string name) =>
+            typeof(OmniCameraFlyModeContextGuard).GetField(name, BindingFlags.NonPublic | BindingFlags.Static);
+
+        private static void InvokeGuard(string name, params object[] arguments) =>
+            typeof(OmniCameraFlyModeContextGuard).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)
+                .Invoke(null, arguments);
+
         [Test]
         public void ShouldReconcileVirtualViewport_SkipsIdleAndAllowsNativeObservation()
         {

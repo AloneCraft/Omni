@@ -772,7 +772,8 @@ namespace Omni.Editor.Diagnostics
                     baseVariant = baseVariant.Substring(0, baseVariant.Length - originSuffix.Length);
                 if (baseVariant != "Origin" && baseVariant != "HugeRadial" &&
                     baseVariant != "HugeOrthographic" && baseVariant != "HugeHiddenOverlay" &&
-                    baseVariant != "FlightMouseFirst" && baseVariant != "FlightKeyFirst" &&
+                    !ProductSceneInteractionSmoke.TryGetFlightVariantForTesting(
+                        baseVariant, out _, out _, out _, out _) &&
                     baseVariant != "MultipleViews")
                     throw new ArgumentException("Unknown RMB smoke variant: " + variant);
                 ProductSceneInteractionSmoke.RunVariant(variant, onComplete);

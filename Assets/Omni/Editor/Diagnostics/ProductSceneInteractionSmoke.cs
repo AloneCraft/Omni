@@ -78,6 +78,11 @@ namespace Omni.Editor.Diagnostics
         private static Quaternion s_PreviousFlightRotation;
         private static int s_ForwardFlightSamples;
         private static double s_ForwardFlightDistance;
+        private static bool s_IsFlightVariant;
+        private static KeyCode s_FlightKey;
+        private static int s_FlightVirtualKey;
+        private static bool s_ReleaseMouseBeforeFlyKey;
+        private static Vector3 s_FlightLocalDirection;
 
         internal static void Run(Action<bool, string> completion)
         {
@@ -197,6 +202,9 @@ namespace Omni.Editor.Diagnostics
             s_NativeInputComplete = false;
             s_StaticOnly = staticOnly;
             s_Variant = variant ?? "Default";
+            s_IsFlightVariant = TryGetFlightVariantForTesting(s_Variant,
+                out s_FlightKey, out s_FlightVirtualKey, out s_ReleaseMouseBeforeFlyKey,
+                out s_FlightLocalDirection);
             s_ExpectedOverlayVisible = !forceHiddenOverlay && s_Variant != "HugeHiddenOverlay";
             s_RestoreWarpCamera = OmniViewStateRegistry.GetOrCreate(sceneView).WarpCameraOverride;
             sceneView.TryGetOverlay(Omni.Editor.Overlay.OmniSceneOverlay.OverlayId, out s_Overlay);
@@ -399,9 +407,9 @@ namespace Omni.Editor.Diagnostics
                     EditorApplication.update += SettleAfterInput;
                     s_SceneView.Repaint();
                 };
-            if (s_Variant == "FlightMouseFirst" || s_Variant == "FlightKeyFirst")
+            if (s_IsFlightVariant)
                 OmniExternalInputBridge.RequestRightDragWithHeldKey(s_SceneView, s_InputStart, s_InputEnd,
-                    0x57, s_Variant == "FlightMouseFirst", onInput);
+                    s_FlightVirtualKey, s_ReleaseMouseBeforeFlyKey, onInput);
             else
                 OmniExternalInputBridge.RequestRightDrag(s_SceneView, s_InputStart, s_InputEnd, onInput);
         }
@@ -451,11 +459,11 @@ namespace Omni.Editor.Diagnostics
             bool hasActualEye = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                 s_SceneView, out Omni.Logical.Position3 actualEye);
             bool eyeStable = s_HasStartEye && hasActualEye && actualEye.Equals(s_StartEye);
-            bool flight = s_Variant == "FlightMouseFirst" || s_Variant == "FlightKeyFirst";
+            bool flight = s_IsFlightVariant;
             bool eyeContract = HasValidEyeEvidenceForTesting(
                 s_HasStartEye, hasActualEye, actualEye.Equals(s_StartEye), flight);
             // A rounded float pivot can change the final eye during rotation alone.
-            // Require independent forward translation while the rotation is unchanged.
+            // 回転が変わらないサンプルで、指定キーのカメラローカル軸への移動を独立に確認します。
             eyeContract &= !flight || s_ForwardFlightSamples > 0;
             RenderingErrorCapture.Snapshot errors = s_Evidence.Errors.Read();
             bool hasDriver = OmniSpaceLookDriver.TryGetLastDiagnostics(s_SceneView, out var driver);
@@ -469,17 +477,22 @@ namespace Omni.Editor.Diagnostics
             completeInput &= s_BridgeSucceeded && !s_InputRouteChanged;
             string driverDiagnostic = DescribeSpaceLookDriver();
             bool clutchReleased = !Omni.Logical.SceneViewViewportController.IsNativeFlying(s_SceneView);
+            bool guardIdle = DescribeFlightGuardIdle(out string guardDiagnostic);
             bool succeeded = (s_StaticOnly || (horizontal && completeInput && canvasRouteStable)) &&
-                eyeContract && clutchReleased && errors.Total == 0;
+                eyeContract && clutchReleased && (!flight || guardIdle) && errors.Total == 0;
             string inputStartCondition = "route=" + s_InputRoute + "; path=" + finalPathDiagnostic;
             string inputEvidence = "native=" + s_NativeInputComplete + "; omni=" + omniInputComplete +
                 "; selected=" + completeInput + "; " + s_InputEvidence;
             string productInvariant = "eyeContract=" + eyeContract + "; clutchReleased=" + clutchReleased +
                 "; errors=" + errors.Total + "; forwardFlightSamples=" + s_ForwardFlightSamples +
-                "; forwardFlightDistance=" + s_ForwardFlightDistance.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+                "; forwardFlightDistance=" + s_ForwardFlightDistance.ToString("R", System.Globalization.CultureInfo.InvariantCulture) +
+                "; flightKey=" + s_FlightKey + "; flightLocalDirection=" + s_FlightLocalDirection +
+                "; directionalFlightSamples=" + s_ForwardFlightSamples +
+                "; directionalFlightDistance=" + s_ForwardFlightDistance.ToString("R", System.Globalization.CultureInfo.InvariantCulture) +
+                "; guardIdle=" + guardIdle + "; " + guardDiagnostic;
             s_Evidence.Outcome.inputEvidence = (s_StaticOnly ? "NotApplicable" : completeInput ? "Passed" : "Failed") +
                 ": " + inputEvidence + "; routeChanged=" + s_InputRouteChanged;
-            s_Evidence.Outcome.productInvariant = (eyeContract && clutchReleased && errors.Total == 0 ? "Passed: " : "Failed: ") + productInvariant;
+            s_Evidence.Outcome.productInvariant = (eyeContract && clutchReleased && (!flight || guardIdle) && errors.Total == 0 ? "Passed: " : "Failed: ") + productInvariant;
             string result =
                 $"RMB scene={s_ScenePath}; variant={s_Variant}; staticOnly={s_StaticOnly}; " +
                 $"horizontal={horizontal}; eyeStable={eyeStable}; {productInvariant}; " +
@@ -845,17 +858,18 @@ namespace Omni.Editor.Diagnostics
             // The controller was initialized before this subscription. Observe after its
             // Layout absorption: beforeSceneGui pairs the new rotation with the previous
             // Logical eye and can misclassify a delayed rotation-rounding delta as travel.
-            if (Event.current?.type != EventType.Layout ||
-                (s_Variant != "FlightMouseFirst" && s_Variant != "FlightKeyFirst")) return;
+            if (Event.current?.type != EventType.Layout || !s_IsFlightVariant) return;
 
             bool active = OmniSceneNavigationInputBridge.GetInputState(out var input) ==
-                OmniSceneNavigationInputBridge.SceneNavigationInputState.Active && input.LocalDirection.z > 0f;
+                OmniSceneNavigationInputBridge.SceneNavigationInputState.Active &&
+                Vector3.Dot(input.LocalDirection, s_FlightLocalDirection) > 0f;
             bool hasEye = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out var eye);
             if (active && hasEye && s_HasFlightSample &&
                 Omni.Logical.Position3.TryDifference(eye, s_PreviousFlightEye, out var delta) &&
                 delta.TryToFloat3(out var localDelta) &&
-                IsForwardFlightEvidenceForTesting(s_PreviousFlightRotation, view.rotation,
-                    new Vector3(localDelta.x, localDelta.y, localDelta.z), out float distance))
+                IsDirectionalFlightEvidenceForTesting(s_PreviousFlightRotation, view.rotation,
+                    new Vector3(localDelta.x, localDelta.y, localDelta.z),
+                    s_FlightLocalDirection, out float distance))
             {
                 s_ForwardFlightSamples++;
                 s_ForwardFlightDistance += distance;
@@ -868,8 +882,72 @@ namespace Omni.Editor.Diagnostics
         internal static bool IsForwardFlightEvidenceForTesting(
             Quaternion previousRotation, Quaternion rotation, Vector3 delta, out float distance)
         {
-            distance = Vector3.Dot(delta, rotation * Vector3.forward);
+            return IsDirectionalFlightEvidenceForTesting(
+                previousRotation, rotation, delta, Vector3.forward, out distance);
+        }
+
+        /// <summary>実飛行中の移動が、指定キーのカメラローカル方向へ進んだことを確認します。</summary>
+        internal static bool IsDirectionalFlightEvidenceForTesting(
+            Quaternion previousRotation, Quaternion rotation, Vector3 delta,
+            Vector3 localDirection, out float distance)
+        {
+            distance = Vector3.Dot(delta, rotation * localDirection);
             return previousRotation.Equals(rotation) && float.IsFinite(distance) && distance > 0f;
+        }
+
+        /// <summary>既存のW飛行名と、末尾にW/A/S/D/Q/Eを付けた実入力variantを解決します。</summary>
+        internal static bool TryGetFlightVariantForTesting(
+            string variant, out KeyCode key, out int virtualKey,
+            out bool releaseMouseBeforeKey, out Vector3 localDirection)
+        {
+            key = KeyCode.None;
+            virtualKey = 0;
+            releaseMouseBeforeKey = false;
+            localDirection = Vector3.zero;
+            const string mouseFirst = "FlightMouseFirst";
+            const string keyFirst = "FlightKeyFirst";
+            if (variant == null) return false;
+            string prefix;
+            if (variant.StartsWith(mouseFirst, StringComparison.Ordinal))
+            {
+                prefix = mouseFirst;
+                releaseMouseBeforeKey = true;
+            }
+            else if (variant.StartsWith(keyFirst, StringComparison.Ordinal))
+            {
+                prefix = keyFirst;
+            }
+            else return false;
+
+            string suffix = variant.Substring(prefix.Length);
+            char letter = suffix.Length == 0 ? 'W' : suffix.Length == 1 ? suffix[0] : '\0';
+            switch (letter)
+            {
+                case 'W': key = KeyCode.W; localDirection = Vector3.forward; break;
+                case 'A': key = KeyCode.A; localDirection = Vector3.left; break;
+                case 'S': key = KeyCode.S; localDirection = Vector3.back; break;
+                case 'D': key = KeyCode.D; localDirection = Vector3.right; break;
+                case 'Q': key = KeyCode.Q; localDirection = Vector3.down; break;
+                case 'E': key = KeyCode.E; localDirection = Vector3.up; break;
+                default: return false;
+            }
+            virtualKey = letter;
+            return true;
+        }
+
+        /// <summary>実入力終了後に、Unity側と互換ガード側の両方がIdleへ収束した証拠を残します。</summary>
+        private static bool DescribeFlightGuardIdle(out string diagnostic)
+        {
+            var guard = OmniCameraFlyModeContextGuard.GetSnapshotForTesting();
+            var axes = OmniSceneNavigationInputBridge.GetInputState(out _);
+            diagnostic = $"guardSupported={guard.IsSupported}; guardPhase={guard.Phase}; " +
+                $"guardedView={guard.GuardedSceneViewEntityId}; guardHeldKey={guard.HasLatchedFlyKey}; " +
+                $"guardPendingClutch={guard.HasPendingUnityFlyClutch}; guardContextActive={guard.IsCameraFlyContextActive}; " +
+                $"guardReason={guard.LeaseReason}; navigationAxes={axes}";
+            return guard.IsSupported && guard.Phase == "Idle" &&
+                guard.GuardedSceneViewEntityId == 0UL && !guard.HasLatchedFlyKey &&
+                !guard.HasPendingUnityFlyClutch && !guard.IsCameraFlyContextActive &&
+                axes == OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle;
         }
 
         private static void SetFixtureOverlayVisible(bool visible)
