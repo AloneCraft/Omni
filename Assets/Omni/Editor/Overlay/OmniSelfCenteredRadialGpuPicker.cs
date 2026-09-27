@@ -1,4 +1,5 @@
 using Omni.Editor.Viewport;
+using Omni.Editor.Performance;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -375,6 +376,7 @@ namespace Omni.Editor.Overlay
             out RenderTexture mask,
             out Color targetId)
         {
+            using var marker=OmniSceneViewPerformanceDiagnostics.HoverMaskRender.Auto();
             mask = null;
             targetId = Color.clear;
             Camera camera = sceneView == null ? null : sceneView.camera;
@@ -383,6 +385,9 @@ namespace Omni.Editor.Overlay
             {
                 return false;
             }
+            OmniSceneViewPerformanceDiagnostics.RecordHoverMaskSize(
+                camera.pixelWidth,
+                camera.pixelHeight);
 
             Omni.Rendering.Radial.ViewSnapshot snapshot = default;
             ProjectionContract projectionContract = radial
@@ -436,6 +441,8 @@ namespace Omni.Editor.Overlay
 
                 int objectIndex = 0;
                 int targetIndex = 0;
+                int hoverMaskDrawCount = 0;
+                int hoverMaskPickingMaterialCount = 0;
                 IReadOnlyList<Renderer> renderers = s_AuthoringCandidates;
                 for (int rendererIndex = 0; rendererIndex < renderers.Count; rendererIndex++)
                 {
@@ -490,7 +497,7 @@ namespace Omni.Editor.Overlay
                     command.SetGlobalVector(SelectionId, encodedVector);
 
                     Mesh mesh = ResolveMesh(renderer);
-                    Material[] materials = renderer.sharedMaterials;
+                    Material[] materials = GetSharedMaterials(renderer);
                     int subMeshCount = Mathf.Min(
                         mesh.subMeshCount, materials == null ? 0 : materials.Length);
                     for (int subMesh = 0; subMesh < subMeshCount; subMesh++)
@@ -500,9 +507,11 @@ namespace Omni.Editor.Overlay
                                 renderer, material,
                                 out Material pickingMaterial, out int pass))
                         {
+                            hoverMaskPickingMaterialCount++;
                             command.DrawMesh(
                                 mesh, objectMatrix, pickingMaterial,
                                 subMesh, pass, block);
+                            hoverMaskDrawCount++;
                         }
                     }
                 }
@@ -510,7 +519,13 @@ namespace Omni.Editor.Overlay
                 command.SetGlobalVector(SelectionId, Vector4.zero);
                 command.SetViewProjectionMatrices(
                     camera.worldToCameraMatrix, camera.projectionMatrix);
-                Graphics.ExecuteCommandBuffer(command);
+                using (OmniSceneViewPerformanceDiagnostics.HoverMaskSubmit.Auto())
+                {
+                    Graphics.ExecuteCommandBuffer(command);
+                }
+                OmniSceneViewPerformanceDiagnostics.RecordDraws(
+                    hoverMaskDrawCount,
+                    hoverMaskPickingMaterialCount);
                 if (targetIndex <= 0)
                 {
                     return false;
@@ -871,6 +886,8 @@ namespace Omni.Editor.Overlay
                     PickStatus.NotReady, null, PickFailureStage.InvalidInput, 0, 0, 0);
             }
 
+            OmniSceneViewPerformanceDiagnostics.BeginPointPick(clickPick);
+
             s_ObjectsById.Clear();
             s_ObjectsById.Add(null);
             CollectAuthoringPickCandidates(s_AuthoringCandidates);
@@ -885,6 +902,8 @@ namespace Omni.Editor.Overlay
             int meshRejected = 0;
             int poseRejected = 0;
             int passRejected = 0;
+            using (OmniSceneViewPerformanceDiagnostics.PickClassifyCandidates.Auto())
+            {
             for (int i = 0; i < targets.Count; i++)
             {
                 Renderer renderer = targets[i];
@@ -920,6 +939,8 @@ namespace Omni.Editor.Overlay
                     }
                 }
             }
+            }
+            OmniSceneViewPerformanceDiagnostics.RecordCandidates(s_ObjectsById.Count-1);
 
             LastCandidateDiagnostic =
                 $"total={targets.Count}, accepted={s_ObjectsById.Count - 1}, " +
@@ -944,8 +965,12 @@ namespace Omni.Editor.Overlay
             }
 
             RenderTexture previous = RenderTexture.active;
+            int drawCount = 0;
+            int pickingMaterialCount = 0;
             try
             {
+                using (OmniSceneViewPerformanceDiagnostics.PickRender.Auto())
+                {
                 s_Command.Clear();
                 s_Command.SetRenderTarget(s_Target);
                 ResolveDepthConventionForTesting(
@@ -969,7 +994,6 @@ namespace Omni.Editor.Overlay
                     pickerView, projection * camera.projectionMatrix);
 
                 int objectIndex = 0;
-                int drawCount = 0;
                 for (int i = 0; i < targets.Count; i++)
                 {
                     Renderer renderer = targets[i];
@@ -1019,7 +1043,7 @@ namespace Omni.Editor.Overlay
                     s_Command.SetGlobalVector(SelectionId, encodedSelectionVector);
 
                     Mesh mesh = ResolveMesh(renderer);
-                    Material[] materials = renderer.sharedMaterials;
+                    Material[] materials = GetSharedMaterials(renderer);
                     int subMeshCount = Mathf.Min(
                         mesh.subMeshCount, materials == null ? 0 : materials.Length);
                     for (int subMesh = 0; subMesh < subMeshCount; subMesh++)
@@ -1034,6 +1058,7 @@ namespace Omni.Editor.Overlay
                                 renderer, material,
                                 out Material pickingMaterial, out int pass))
                         {
+                            pickingMaterialCount++;
                             s_Command.DrawMesh(
                                 mesh, objectMatrix, pickingMaterial, subMesh, pass, s_Block);
                             drawCount++;
@@ -1046,12 +1071,21 @@ namespace Omni.Editor.Overlay
                 s_Command.SetViewProjectionMatrices(
                     camera.worldToCameraMatrix, camera.projectionMatrix);
                 Graphics.ExecuteCommandBuffer(s_Command);
+                OmniSceneViewPerformanceDiagnostics.RecordDraws(
+                    drawCount,
+                    pickingMaterialCount);
+                }
 
                 RenderTexture.active = s_Target;
-                s_Readback.ReadPixels(
-                    new Rect(0.0f, 0.0f, width, height), 0, 0, false);
-                s_Readback.Apply(false, false);
-                NativeArray<Color32> pixels = s_Readback.GetRawTextureData<Color32>();
+                NativeArray<Color32> pixels;
+                using (OmniSceneViewPerformanceDiagnostics.PickReadback.Auto())
+                {
+                    s_Readback.ReadPixels(
+                        new Rect(0.0f, 0.0f, width, height), 0, 0, false);
+                    s_Readback.Apply(false, false);
+                    pixels = s_Readback.GetRawTextureData<Color32>();
+                    OmniSceneViewPerformanceDiagnostics.RecordSynchronousReadback();
+                }
 
                 if (clickPick)
                 {
@@ -1148,7 +1182,7 @@ namespace Omni.Editor.Overlay
             }
 
             Mesh mesh = ResolveMesh(renderer);
-            Material[] materials = renderer.sharedMaterials;
+            Material[] materials = GetSharedMaterials(renderer);
             if (mesh == null || materials == null || materials.Length == 0)
             {
                 rejection = CandidateRejection.MeshOrMaterial;
@@ -1254,6 +1288,8 @@ namespace Omni.Editor.Overlay
         /// </remarks>
         private static void CollectAuthoringPickCandidates(List<Renderer> destination)
         {
+            using (OmniSceneViewPerformanceDiagnostics.PickCollectCandidates.Auto())
+            {
             destination.Clear();
             Renderer[] all = UnityEngine.Object.FindObjectsByType<Renderer>(
                 FindObjectsInactive.Include);
@@ -1265,6 +1301,14 @@ namespace Omni.Editor.Overlay
                     destination.Add(renderer);
                 }
             }
+            OmniSceneViewPerformanceDiagnostics.RecordCollectedRenderers(destination.Count);
+            }
+        }
+
+        private static Material[] GetSharedMaterials(Renderer renderer)
+        {
+            OmniSceneViewPerformanceDiagnostics.RecordSharedMaterialsGet();
+            return renderer.sharedMaterials;
         }
 
         private static bool IsAuthoringPickCandidate(Renderer renderer)

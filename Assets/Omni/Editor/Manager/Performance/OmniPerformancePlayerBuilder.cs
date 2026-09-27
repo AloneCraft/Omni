@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 
 namespace Omni.Editor.Performance{
     /// <summary>
-    /// Build Settingsを変更せず、許可済み段階Scene、EarthToMoon、ScaleまたはGardenだけを含むIL2CPP性能計測Playerを生成します。
+    /// Build Settingsを変更せず、許可済み段階Sceneまたは製品Sceneだけを含むIL2CPP性能計測Playerを生成します。
     /// </summary>
     public static class OmniPerformancePlayerBuilder{
         private const string BenchmarkSceneArgument="-omni-benchmark-scene";
@@ -21,6 +21,7 @@ namespace Omni.Editor.Performance{
         private const string EarthToMoonScenePath="Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity";
         private const string ScaleScenePath="Assets/Development/Tests/Functions/Scale/Scale.unity";
         private const string GardenScenePath="Assets/Scenes/Garden/GardenScene.unity";
+        private const string TerminalScenePath="Assets/Scenes/Terminal/TerminalScene.unity";
 
         /// <summary>
         /// EarthToMoon専用の性能計測PlayerをTemp配下へ生成します。
@@ -44,7 +45,7 @@ namespace Omni.Editor.Performance{
             if(string.IsNullOrWhiteSpace(sceneName)){
                 throw new ArgumentException(
                     OmniL10n.Tr(
-                        "Specify a supported interaction stage, EarthToMoon, Scale, or Garden for {0}.",
+                        "Specify a supported interaction stage, EarthToMoon, Scale, Garden, or Terminal for {0}.",
                         BenchmarkSceneArgument));
             }
 
@@ -80,9 +81,9 @@ namespace Omni.Editor.Performance{
         }
 
         /// <summary>
-        /// 許可済み段階Scene、EarthToMoon、ScaleまたはGardenを唯一のBuild SceneとしてPlayerを生成します。
+        /// 許可済み段階Sceneまたは製品Sceneを唯一のBuild SceneとしてPlayerを生成します。
         /// </summary>
-        /// <param name="sceneName">許可済み段階Scene、EarthToMoon、ScaleまたはGarden。大小文字は区別しません。</param>
+        /// <param name="sceneName">許可済み段階Sceneまたは製品Scene。大小文字は区別しません。</param>
         /// <param name="outputDirectory">出力ディレクトリ。nullならTemp/OmniPerformance/Players。</param>
         /// <returns>生成した実行ファイルの絶対パス。</returns>
         public static string BuildForScene(string sceneName,string outputDirectory){
@@ -90,7 +91,7 @@ namespace Omni.Editor.Performance{
             if(!TryResolveScenePath(sceneName,out scenePath)){
                 throw new ArgumentException(
                     OmniL10n.Tr(
-                        "Unknown benchmark scene: {0}. Specify a supported interaction stage, EarthToMoon, Scale, or Garden.",
+                        "Unknown benchmark scene: {0}. Specify a supported interaction stage, EarthToMoon, Scale, Garden, or Terminal.",
                         sceneName),
                     nameof(sceneName));
             }
@@ -198,6 +199,10 @@ namespace Omni.Editor.Performance{
                    string.Equals(
                        sceneName,
                        "Garden",
+                       StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(
+                       sceneName,
+                       "Terminal",
                        StringComparison.OrdinalIgnoreCase);
         }
 
@@ -223,6 +228,10 @@ namespace Omni.Editor.Performance{
             }
             if(string.Equals(sceneName,"Garden",StringComparison.OrdinalIgnoreCase)){
                 scenePath=GardenScenePath;
+                return true;
+            }
+            if(string.Equals(sceneName,"Terminal",StringComparison.OrdinalIgnoreCase)){
+                scenePath=TerminalScenePath;
                 return true;
             }
 

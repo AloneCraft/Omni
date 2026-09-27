@@ -14,6 +14,9 @@ namespace Omni.Diagnostics{
         /// <summary>Scaleシーンの性能計測です。</summary>
         Scale,
 
+        /// <summary>TerminalSceneの性能計測です。</summary>
+        Terminal,
+
         /// <summary>Saturn Standard 180秒ショーの計測です。</summary>
         SaturnStandard,
 

@@ -27,6 +27,7 @@ namespace Omni.Editor.Manager.Tests
         private MethodInfo m_GetRadialProfilerCaptureOutputPath;
         private MethodInfo m_GetDiagnosticRadialProfilerCaptureOutputPath;
         private MethodInfo m_GetDiagnosticMotionRadialProfilerCaptureOutputPath;
+        private MethodInfo m_GetTerminalSceneViewProfilerCaptureOutputPath;
         private MethodInfo m_GetPerformanceBenchmarkSceneName;
         private MethodInfo m_GetSuiteTestResultsPath;
         private MethodInfo m_HasPendingTestRequest;
@@ -81,6 +82,9 @@ namespace Omni.Editor.Manager.Tests
             m_GetDiagnosticMotionRadialProfilerCaptureOutputPath =
                 m_AutomationType.GetMethod(
                     "GetDiagnosticMotionRadialProfilerCaptureOutputPath", flags);
+            m_GetTerminalSceneViewProfilerCaptureOutputPath=
+                m_AutomationType.GetMethod(
+                    "GetTerminalSceneViewProfilerCaptureOutputPath",flags);
             m_GetPerformanceBenchmarkSceneName = m_AutomationType.GetMethod(
                 "GetPerformanceBenchmarkSceneName", flags);
             m_GetSuiteTestResultsPath = m_AutomationType.GetMethod(
@@ -549,6 +553,45 @@ namespace Omni.Editor.Manager.Tests
                 "通常の600 frame比較コマンドを維持する");
         }
 
+        [TestCase(false,false)]
+        [TestCase(false,true)]
+        [TestCase(true,false)]
+        [TestCase(true,true)]
+        public void TerminalSceneViewProfilerCaptureCommand_ParsesBothOverrides(
+            bool warpEnabled,
+            bool suppressHover)
+        {
+            string capturePath=Path.GetFullPath(Path.Combine(
+                "Temp","OmniPerformance",Guid.NewGuid()+".data"));
+            object[] arguments={
+                "capture-terminal-sceneview-profiler:"+
+                    warpEnabled.ToString().ToLowerInvariant()+":"+
+                    suppressHover.ToString().ToLowerInvariant()+":"+capturePath,
+                false,
+                false,
+            };
+
+            string resolved=(string)m_GetTerminalSceneViewProfilerCaptureOutputPath.Invoke(
+                null,arguments);
+
+            Assert.That((bool)arguments[1],Is.EqualTo(warpEnabled));
+            Assert.That((bool)arguments[2],Is.EqualTo(suppressHover));
+            Assert.That(resolved,Is.EqualTo(capturePath));
+        }
+
+        [TestCase("capture-terminal-sceneview-profiler")]
+        [TestCase("capture-terminal-sceneview-profiler:false:false:relative.data")]
+        [TestCase("capture-terminal-sceneview-profiler:False:false:G:/capture.data")]
+        [TestCase("capture-terminal-sceneview-profiler:false:False:G:/capture.data")]
+        [TestCase("capture-terminal-sceneview-profiler:false:false:G:/capture.txt")]
+        public void TerminalSceneViewProfilerCaptureCommand_RejectsInvalidInput(string command)
+        {
+            TargetInvocationException exception=Assert.Throws<TargetInvocationException>(
+                ()=>m_GetTerminalSceneViewProfilerCaptureOutputPath.Invoke(
+                    null,new object[]{command,false,false}));
+            Assert.That(exception.InnerException,Is.TypeOf<ArgumentException>());
+        }
+
         /// <summary>
         /// Profiler中断IPCは引数付きprefixや大小文字違いを許さず、固定名だけを受理します。
         /// </summary>
@@ -815,6 +858,7 @@ namespace Omni.Editor.Manager.Tests
         [TestCase("build-performance:Scale", "Scale")]
         [TestCase("build-performance:Saturn", "Saturn")]
         [TestCase("build-performance:Garden", "Garden")]
+        [TestCase("build-performance:Terminal", "Terminal")]
         public void PerformanceBenchmarkCommand_AllowedScene_ReturnsCanonicalSceneName(
             string command,
             string expectedSceneName)
@@ -842,7 +886,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(exception.InnerException, Is.TypeOf<ArgumentException>());
             Assert.That(
                 exception.InnerException.Message,
-                Does.Contain("Galaxy、Scale、SaturnまたはGarden"));
+                Does.Contain("Galaxy、Scale、Saturn、GardenまたはTerminal"));
         }
 
         [TestCase("manager-editmode", "TestResults.Manager.EditMode.xml")]

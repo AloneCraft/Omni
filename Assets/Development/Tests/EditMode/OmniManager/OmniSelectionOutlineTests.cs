@@ -62,6 +62,25 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void HoverDiagnosticOverride_IsExplicitAndRestorable()
+        {
+            bool initial=OmniSceneHover.IsRefreshSuppressedForDiagnostics;
+            try
+            {
+                bool previous=OmniSceneHover.SetRefreshSuppressedForDiagnostics(true);
+                Assert.That(previous,Is.EqualTo(initial));
+                Assert.That(OmniSceneHover.IsRefreshSuppressedForDiagnostics,Is.True);
+                previous=OmniSceneHover.SetRefreshSuppressedForDiagnostics(false);
+                Assert.That(previous,Is.True);
+                Assert.That(OmniSceneHover.IsRefreshSuppressedForDiagnostics,Is.False);
+            }
+            finally
+            {
+                OmniSceneHover.SetRefreshSuppressedForDiagnostics(initial);
+            }
+        }
+
+        [Test]
         public void HoverComposite_FollowsVisibleMaskInsteadOfBoundingBox()
         {
             const int Size = 16;

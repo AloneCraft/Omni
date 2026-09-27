@@ -88,32 +88,37 @@ namespace Omni.Editor.Performance{
                     OmniL10n.Tr("Could not load the Profiler capture: {0}", fullCapturePath));
             }
 
-            LoadedCapture capture=CollectLoadedCapture();
-            Directory.CreateDirectory(fullOutputDirectory);
-            string stem=BuildOutputStem(fullCapturePath);
-            string summaryPath=Path.Combine(fullOutputDirectory,stem+"-summary.json");
-            string framesPath=Path.Combine(fullOutputDirectory,stem+"-frames.csv");
-            string markersPath=Path.Combine(fullOutputDirectory,stem+"-markers.csv");
-            string allocationsPath=Path.Combine(fullOutputDirectory,stem+"-allocations.csv");
+            try{
+                LoadedCapture capture=CollectLoadedCapture();
+                Directory.CreateDirectory(fullOutputDirectory);
+                string stem=BuildOutputStem(fullCapturePath);
+                string summaryPath=Path.Combine(fullOutputDirectory,stem+"-summary.json");
+                string framesPath=Path.Combine(fullOutputDirectory,stem+"-frames.csv");
+                string markersPath=Path.Combine(fullOutputDirectory,stem+"-markers.csv");
+                string allocationsPath=Path.Combine(fullOutputDirectory,stem+"-allocations.csv");
 
-            File.WriteAllText(
-                summaryPath,
-                BuildSummaryJson(fullCapturePath,capture),
-                new UTF8Encoding(false));
-            File.WriteAllText(
-                framesPath,
-                BuildFramesCsv(capture.Frames),
-                new UTF8Encoding(false));
-            File.WriteAllText(
-                markersPath,
-                BuildMarkersCsv(capture.Markers),
-                new UTF8Encoding(false));
-            File.WriteAllText(
-                allocationsPath,
-                BuildAllocationsCsv(capture.Allocations),
-                new UTF8Encoding(false));
+                File.WriteAllText(
+                    summaryPath,
+                    BuildSummaryJson(fullCapturePath,capture),
+                    new UTF8Encoding(false));
+                File.WriteAllText(
+                    framesPath,
+                    BuildFramesCsv(capture.Frames),
+                    new UTF8Encoding(false));
+                File.WriteAllText(
+                    markersPath,
+                    BuildMarkersCsv(capture.Markers,capture.Frames.Count),
+                    new UTF8Encoding(false));
+                File.WriteAllText(
+                    allocationsPath,
+                    BuildAllocationsCsv(capture.Allocations),
+                    new UTF8Encoding(false));
 
-            return summaryPath;
+                return summaryPath;
+            }
+            finally{
+                ProfilerDriver.ClearAllFrames();
+            }
         }
 
         /// <summary>
@@ -461,9 +466,9 @@ namespace Omni.Editor.Performance{
             builder.Append(",\n  \"runtimeGpuFrameTimeDefinition\": ");
             AppendJsonString(builder,RuntimeGpuFrameTimeDefinition);
             builder.Append(",\n  \"allData\": ");
-            AppendScopeJson(builder,allCpu,allGpu,allMarkers,2);
+            AppendScopeJson(builder,allCpu,allGpu,allMarkers,capture.Frames.Count,2);
             builder.Append(",\n  \"runtimeOnly\": ");
-            AppendScopeJson(builder,runtimeCpu,runtimeGpu,runtimeMarkers,2);
+            AppendScopeJson(builder,runtimeCpu,runtimeGpu,runtimeMarkers,capture.Frames.Count,2);
             builder.Append("\n}\n");
             return builder.ToString();
         }
@@ -473,6 +478,7 @@ namespace Omni.Editor.Performance{
             ProfilerTimingStatistics cpu,
             ProfilerTimingStatistics gpu,
             IReadOnlyList<ProfilerMarkerStatistics>markers,
+            int frameCount,
             int indentation){
             string indent=new string(' ',indentation);
             string nestedIndent=new string(' ',indentation+2);
@@ -498,8 +504,18 @@ namespace Omni.Editor.Performance{
                 AppendJsonNumber(builder,markers[index].TotalTimeMs);
                 builder.Append(", \"meanInclusiveMs\": ");
                 AppendJsonNumber(builder,markers[index].MeanTimeMs);
+                builder.Append(", \"p50InclusiveMs\": ");
+                AppendJsonNumber(builder,markers[index].MedianTimeMs);
+                builder.Append(", \"p95InclusiveMs\": ");
+                AppendJsonNumber(builder,markers[index].P95TimeMs);
+                builder.Append(", \"p99InclusiveMs\": ");
+                AppendJsonNumber(builder,markers[index].P99TimeMs);
                 builder.Append(", \"maxInclusiveMs\": ");
                 AppendJsonNumber(builder,markers[index].MaximumTimeMs);
+                builder.Append(", \"callsPerFrame\": ");
+                AppendJsonNumber(
+                    builder,
+                    frameCount>0?(double)markers[index].SampleCount/frameCount:0.0);
                 builder.Append('}');
             }
 
@@ -560,14 +576,15 @@ namespace Omni.Editor.Performance{
             return builder.ToString();
         }
 
-        private static string BuildMarkersCsv(ProfilerMarkerAggregator markers){
+        private static string BuildMarkersCsv(ProfilerMarkerAggregator markers,int frameCount){
             var builder=new StringBuilder(16*1024);
             builder.AppendLine(
-                "scope,markerName,sampleCount,totalInclusiveMs,meanInclusiveMs,maxInclusiveMs");
+                "scope,markerName,sampleCount,totalInclusiveMs,meanInclusiveMs,"+
+                "p50InclusiveMs,p95InclusiveMs,p99InclusiveMs,maxInclusiveMs,callsPerFrame");
             AppendMarkerRows(builder,ProfilerCaptureDataScope.AllData,markers.Build(
-                ProfilerCaptureDataScope.AllData,0));
+                ProfilerCaptureDataScope.AllData,0),frameCount);
             AppendMarkerRows(builder,ProfilerCaptureDataScope.RuntimeOnly,markers.Build(
-                ProfilerCaptureDataScope.RuntimeOnly,0));
+                ProfilerCaptureDataScope.RuntimeOnly,0),frameCount);
             return builder.ToString();
         }
 
@@ -607,7 +624,8 @@ namespace Omni.Editor.Performance{
         private static void AppendMarkerRows(
             StringBuilder builder,
             ProfilerCaptureDataScope scope,
-            IReadOnlyList<ProfilerMarkerStatistics>markers){
+            IReadOnlyList<ProfilerMarkerStatistics>markers,
+            int frameCount){
             for(int index=0;index<markers.Count;index++){
                 ProfilerMarkerStatistics marker=markers[index];
                 if(scope==ProfilerCaptureDataScope.AllData){
@@ -622,7 +640,17 @@ namespace Omni.Editor.Performance{
                 builder.Append(',');
                 AppendCsvNumber(builder,marker.MeanTimeMs);
                 builder.Append(',');
+                AppendCsvNumber(builder,marker.MedianTimeMs);
+                builder.Append(',');
+                AppendCsvNumber(builder,marker.P95TimeMs);
+                builder.Append(',');
+                AppendCsvNumber(builder,marker.P99TimeMs);
+                builder.Append(',');
                 AppendCsvNumber(builder,marker.MaximumTimeMs);
+                builder.Append(',');
+                AppendCsvNumber(
+                    builder,
+                    frameCount>0?(double)marker.SampleCount/frameCount:0.0);
                 builder.AppendLine();
             }
         }

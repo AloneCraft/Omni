@@ -92,6 +92,25 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(playerLoop.MaximumTimeMs,Is.EqualTo(7.0));
         }
 
+        /// <summary>専用markerも一回ごとのP50/P95/P99を保持します。</summary>
+        [Test]
+        public void MarkerAggregator_CalculatesMedianAndPercentiles(){
+            ProfilerMarkerAggregator aggregator=new ProfilerMarkerAggregator();
+            aggregator.Add("Omni.SceneView.Hover.Refresh",1.0,false);
+            aggregator.Add("Omni.SceneView.Hover.Refresh",2.0,false);
+            aggregator.Add("Omni.SceneView.Hover.Refresh",3.0,false);
+            aggregator.Add("Omni.SceneView.Hover.Refresh",4.0,false);
+            aggregator.Add("Omni.SceneView.Hover.Refresh",50.0,false);
+
+            ProfilerMarkerStatistics marker=Find(
+                aggregator.Build(ProfilerCaptureDataScope.AllData,0),
+                "Omni.SceneView.Hover.Refresh");
+
+            Assert.That(marker.MedianTimeMs,Is.EqualTo(3.0));
+            Assert.That(marker.P95TimeMs,Is.EqualTo(50.0));
+            Assert.That(marker.P99TimeMs,Is.EqualTo(50.0));
+        }
+
         /// <summary>
         /// 異常値は出力へ混ぜず、利用可能な正の計測値だけを集計します。
         /// </summary>

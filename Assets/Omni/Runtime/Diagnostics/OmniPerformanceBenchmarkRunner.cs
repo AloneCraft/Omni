@@ -1977,6 +1977,10 @@ namespace Omni.Diagnostics{
                 return OmniBenchmarkKind.Scale;
             }
 
+            if(string.Equals(requestedScene,"Terminal",StringComparison.OrdinalIgnoreCase)){
+                return OmniBenchmarkKind.Terminal;
+            }
+
             if(string.Equals(requestedScene,"Saturn",StringComparison.OrdinalIgnoreCase)){
                 return OmniBenchmarkKind.SaturnStandard;
             }

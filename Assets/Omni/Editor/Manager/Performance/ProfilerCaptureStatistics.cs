@@ -168,6 +168,15 @@ namespace Omni.Editor.Performance{
         /// </summary>
         public double MeanTimeMs{get;}
 
+        /// <summary>一回当たりの中央値（P50）。単位はミリ秒です。</summary>
+        public double MedianTimeMs{get;}
+
+        /// <summary>一回当たりのnearest-rank P95。単位はミリ秒です。</summary>
+        public double P95TimeMs{get;}
+
+        /// <summary>一回当たりのnearest-rank P99。単位はミリ秒です。</summary>
+        public double P99TimeMs{get;}
+
         /// <summary>
         /// 一回当たりの最大inclusive時間。単位はミリ秒です。
         /// </summary>
@@ -181,11 +190,17 @@ namespace Omni.Editor.Performance{
         int sampleCount,
         double totalTimeMs,
         double meanTimeMs,
+        double medianTimeMs,
+        double p95TimeMs,
+        double p99TimeMs,
         double maximumTimeMs){
             this.Name=name;
             this.SampleCount=sampleCount;
             this.TotalTimeMs=totalTimeMs;
             this.MeanTimeMs=meanTimeMs;
+            this.MedianTimeMs=medianTimeMs;
+            this.P95TimeMs=p95TimeMs;
+            this.P99TimeMs=p99TimeMs;
             this.MaximumTimeMs=maximumTimeMs;
         }
     }
@@ -233,11 +248,15 @@ namespace Omni.Editor.Performance{
             var statistics=new List<ProfilerMarkerStatistics>(source.Count);
             foreach(KeyValuePair<string,MutableMarkerStatistics>pair in source){
                 MutableMarkerStatistics value=pair.Value;
+                ProfilerTimingStatistics distribution=value.Summarize();
                 statistics.Add(new ProfilerMarkerStatistics(
                 pair.Key,
                 value.SampleCount,
                 value.TotalTimeMs,
                 value.TotalTimeMs/value.SampleCount,
+                distribution.MedianMs,
+                distribution.P95Ms,
+                distribution.P99Ms,
                 value.MaximumTimeMs));
             }
 
@@ -272,6 +291,8 @@ namespace Omni.Editor.Performance{
         }
 
         private sealed class MutableMarkerStatistics{
+            private readonly List<double>m_Values=new List<double>();
+
             public int SampleCount{get;private set;}
             public double TotalTimeMs{get;private set;}
             public double MaximumTimeMs{get;private set;}
@@ -279,9 +300,14 @@ namespace Omni.Editor.Performance{
             public void Add(double inclusiveTimeMs){
                 this.SampleCount++;
                 this.TotalTimeMs+=inclusiveTimeMs;
+                this.m_Values.Add(inclusiveTimeMs);
                 if(inclusiveTimeMs>this.MaximumTimeMs){
                     this.MaximumTimeMs=inclusiveTimeMs;
                 }
+            }
+
+            public ProfilerTimingStatistics Summarize(){
+                return ProfilerCaptureStatistics.SummarizeValues(this.m_Values);
             }
         }
     }
