@@ -150,3 +150,14 @@ InitTestScene*.unity*
 /ExternalData/EarthToMoon/NASA/Prepared/
 /Bug
 /仕様
+
+# Python script bytecode and cache directories.
+__pycache__/
+*.py[cod]
+
+# Temporary Unity test assets; keep the test output folder and its .meta local.
+/Assets/Development/Tests/Temp/
+/Assets/Development/Tests/Temp.meta
+
+# Empty root Resources folder created locally; do not hide future assets in it.
+/Assets/Resources.meta
