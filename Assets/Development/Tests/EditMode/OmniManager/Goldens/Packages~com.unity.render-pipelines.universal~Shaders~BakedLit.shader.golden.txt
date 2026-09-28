@@ -246,7 +246,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit"
             Cull[_Cull]
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 4.5
 
             // -------------------------------------
             // Shader Stages
@@ -274,7 +274,9 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl"
+            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl"
+#pragma target 4.5
+
             ENDHLSL
         }
 
@@ -293,7 +295,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit"
             Cull[_Cull]
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 4.5
 
             // -------------------------------------
             // Shader Stages
@@ -325,7 +327,9 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl"
+            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl"
+#pragma target 4.5
+
             ENDHLSL
         }
 

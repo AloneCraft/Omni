@@ -17,6 +17,14 @@ namespace Omni.Editor.Tests
         // 2026-09-26にSolarSystem(Build Settings未登録)を並存するデモとして追加しました。
         private const string DemoScene=OmniProductDemo.ScenePath;
         private static readonly string[] AllowedDemoScenes={OmniProductDemo.LegacyScenePath,DemoScene,OmniProductDemo.SolarSystemScenePath};
+        // Build Settingsの正本（2026-09-29決定）: 先頭が製品デモ、続いてTerminalが実行時にロードする4 Scene。
+        private static readonly string[] BuildScenes={
+            DemoScene,
+            "Assets/Scenes/Terminal/TerminalScene.unity",
+            "Assets/Scenes/Cockpit/CockpitScene.unity",
+            "Assets/Scenes/Oasis/OasisScene.unity",
+            "Assets/Scenes/Garden/GardenScene.unity",
+        };
         // 2026-09-29に全Moduleを単独で開けるSceneへ変え、Moduleを加算ロードする旧Hubを削除しました。
         private const string RemovedHubScene=
             "Assets/Omni/Verification/Functions/Shaders/StandardUrpShaders.unity";
@@ -37,8 +45,10 @@ namespace Omni.Editor.Tests
             Assert.That(demoScenes,Is.SubsetOf(AllowedDemoScenes));
             Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(RemovedHubScene),Is.Null);
             Assert.That(EditorBuildSettings.scenes.Select(scene=>scene.path),
-                Is.EqualTo(new[] { DemoScene }));
-            Assert.That(EditorBuildSettings.scenes[0].enabled,Is.True);
+                Is.EqualTo(BuildScenes));
+            Assert.That(EditorBuildSettings.scenes.All(scene=>scene.enabled),Is.True);
+            Assert.That(EditorBuildSettings.scenes.Select(scene=>scene.path),
+                Has.None.EqualTo(OmniProductDemo.SolarSystemScenePath));
             string[] modules=Directory.GetFiles(
                 Path.GetFullPath(ModuleRoot),"*.unity",SearchOption.TopDirectoryOnly);
             Assert.That(modules.Length,Is.EqualTo(23));
@@ -47,27 +57,7 @@ namespace Omni.Editor.Tests
         }
 
         /// <summary>
-        /// Assets/Omni/Demo配下のSceneが許可リストに収まり、Build Settingsの先頭が製品デモであることだけを確かめます。
-        /// 上のテストはBuild Settingsの全件一致も要求していて、Terminal側のSceneの登録(bf1460ec)で以前から失敗しているため、
-        /// 許可リストの変更をその既存の失敗と切り離して観測できるようにします。
-        /// </summary>
-        [Test]
-        public void ProductDemoScenesAreAllowListed()
-        {
-            string[] demoScenes=Directory.GetFiles(
-                    Path.GetFullPath("Assets/Omni/Demo"),"*.unity",SearchOption.AllDirectories)
-                .Select(ToAssetPath)
-                .OrderBy(path=>path)
-                .ToArray();
-            Assert.That(demoScenes,Does.Contain(DemoScene));
-            Assert.That(demoScenes,Is.SubsetOf(AllowedDemoScenes));
-            Assert.That(EditorBuildSettings.scenes.Length,Is.GreaterThan(0));
-            Assert.That(EditorBuildSettings.scenes[0].path,Is.EqualTo(DemoScene));
-            Assert.That(EditorBuildSettings.scenes.Select(scene=>scene.path),
-                Has.None.EqualTo(OmniProductDemo.SolarSystemScenePath));
-        }
-
-        /// <summary>
+        /// 各Module Sceneが単独で確認できること        /// <summary>
         /// 各Module Sceneが単独で確認できること（ライト、影の受け面、主Cameraと共通操作、往復対象）と、
         /// 空のBake結果を残していないことを確かめます。
         /// </summary>

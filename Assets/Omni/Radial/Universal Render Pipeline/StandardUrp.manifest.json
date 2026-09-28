@@ -1,4 +1,4 @@
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    {
+{
     "productVersion": "0.1.0",
     "unityVersion": "6000.6.0f1",
     "urpVersion": "17.6.0",
@@ -12,7 +12,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "f9a2af20acb05d15c7754915c76dd2404e5afb2c7d62c05c5f0ae1d074cd0a49",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/BakedLit.shader",
-            "outputHash": "a28b2d0344174fb18a774fdadc1fb7f33d1844e6c4e641f59d6a3ba9be7f87c9",
+            "outputHash": "6cb3cf0930e1c4a2b7747dc01e6bac074d9408b9bb177efe13cb920940ea2fab",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit",
             "capabilities": [
                 "DepthNormalsOnly",
@@ -400,7 +400,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "fabc499b315984be30775800fc88ce9c92794469083d80693c9947d61f021a1d",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/SimpleLit.shader",
-            "outputHash": "464d6499bd2ff858ca3012e20bfef7a69f031bc74d44b5c272d172d143c888a9",
+            "outputHash": "9643a2fcf84fe24694788dd15362634e05f91917e4e09dcb0fcf149a726d760a",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SimpleLit",
             "capabilities": [
                 "DepthNormals",
@@ -498,7 +498,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "dcf82197592086c45d5b797dec16205864d1fb181a6d49a9fe7abe2894539ed3",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/TerrainLit.shader",
-            "outputHash": "010c649c92249a2ac503a7e322a2baa1f4a5663b7220419974f6c50b0e351c7f",
+            "outputHash": "cb5fdb18d1b470af007a9ce8761134101bdcfc817b6c5d4285aa2c83d140ca7a",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit",
             "capabilities": [
                 "DepthNormals",
@@ -562,7 +562,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "e49ee69e700cc4686e84a9473d0b73bbf2eccf06f37edc1836e15faba6ad68a1",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/TerrainLitBase.shader",
-            "outputHash": "bb47e64dbc23099fd555aeb906fd2b55e73c302d00f90eb9b4c1b7209ee1caef",
+            "outputHash": "648502a33e3fe4f9a8b83d8763dae3b82061ad68469d8e294d0cd71e60b6759c",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase",
             "capabilities": [
                 "DepthNormals",
@@ -621,7 +621,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "a99a03051493088803e18cdb1b9a9026d0a9735a7f4675e79b7fc64c61d79291",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Unlit.shader",
-            "outputHash": "a715fc5e458beb34466dd82f919b1f1463464b60173e2cc3abea8fd43d91933e",
+            "outputHash": "d637210242bc67d0879d3202e57f52afe8e249870f3e121511e26d94b7691f7e",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit",
             "capabilities": [
                 "DepthNormalsOnly",
@@ -1030,6 +1030,21 @@
             "conversionReason": "Radial position, logarithmic depth or physical lighting dependency"
         },
         {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl",
+            "sourceGuid": "9604e389528d04ae39fe05a7b4212172",
+            "sourceLocalId": 0,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "f4cc0d45a2665cb9441b47fb7bf6cac57c27a3f6a0ece1457e01aea47769c21b",
+            "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl",
+            "outputHash": "d83728d9be19d2ef36a7ff3166e3c40ca4916abb91aeb0bfcaf8b56a9504e5e5",
+            "shaderName": "",
+            "capabilities": [],
+            "license": "Unity Companion License",
+            "classification": "ModifiedDependency",
+            "conversionReason": "Radial position, logarithmic depth or physical lighting dependency"
+        },
+        {
             "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl",
             "sourceGuid": "70003ec87ea6481a920369a377c1b623",
             "sourceLocalId": 0,
@@ -1038,6 +1053,21 @@
             "inputHash": "7c792ceb40be9ca8a1beddf2dbbc48f9f05a2c526c0edf57760853bc62fcb931",
             "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl",
             "outputHash": "e044bbe0b3fad84ca136832b8801f8ceccceace36d20a50fe72e307bdac871d3",
+            "shaderName": "",
+            "capabilities": [],
+            "license": "Unity Companion License",
+            "classification": "ModifiedDependency",
+            "conversionReason": "Radial position, logarithmic depth or physical lighting dependency"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl",
+            "sourceGuid": "b76d45ea333b2a049bc45c5328ef3e7c",
+            "sourceLocalId": 0,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "d092aae2d8d2bc1c3a59b4302ac86aa4b83e4a7161d5d82dbec4886514c005f5",
+            "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl",
+            "outputHash": "ceab610c3148a863ba7326d83175393c0c8be8805a629792379ab94af12c479f",
             "shaderName": "",
             "capabilities": [],
             "license": "Unity Companion License",
@@ -1157,7 +1187,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "f5b3112e033049f541bd88daec3b5e9be5316a934eb459b256307e33713107ee",
             "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthNormalsPass.hlsl",
-            "outputHash": "65fd46c21d45f4e73f3335df02f66d0fd9ae86709916f1bcd2659dd0247b0053",
+            "outputHash": "c016a9742ded652e2b7e6ae9ab4784c2c256ba2e17d9fde0b9ff9825e7a896bd",
             "shaderName": "",
             "capabilities": [],
             "license": "Unity Companion License",
@@ -1172,7 +1202,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "441ff0210b3880b0da34a51ea1b203a87d5df3511c73892b387b929331b88010",
             "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthOnlyPass.hlsl",
-            "outputHash": "4881413c110e5c1e765947437181e0f31c4f739a8810408ccb6eeb764e8ec8c2",
+            "outputHash": "deb47761bb2be7dc90d6b638eb0ef986b28384ad7c1ed5f0cded998345ff2f05",
             "shaderName": "",
             "capabilities": [],
             "license": "Unity Companion License",
@@ -1187,7 +1217,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "6fdf6210a28f810b429c6ac68c14239834f9cbf50289a8e249caacdf88c15116",
             "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl",
-            "outputHash": "7c8f97ec3d0adda56fca554fce77b2c812fce3234ce2dd63ae78373831157082",
+            "outputHash": "25ae5ea81eb9c29fd8594e7e026694d9e1c7962755e49fae9e8a602950a27d9f",
             "shaderName": "",
             "capabilities": [],
             "license": "Unity Companion License",
@@ -1300,6 +1330,21 @@
             "conversionReason": "Radial position, logarithmic depth or physical lighting dependency"
         },
         {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitDepthNormalsPass.hlsl",
+            "sourceGuid": "a63ccbef6bed14464a35b8a62ee9b775",
+            "sourceLocalId": 0,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "c6bcad6f7750d60e9a05bbb05451c585d28befe3a89522ab908972e2e94264bb",
+            "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitDepthNormalsPass.hlsl",
+            "outputHash": "27cc4c2409ae39ce713520564021998a458b666d42b275d5fbd2812fff5cdf6d",
+            "shaderName": "",
+            "capabilities": [],
+            "license": "Unity Companion License",
+            "classification": "ModifiedDependency",
+            "conversionReason": "Radial position, logarithmic depth or physical lighting dependency"
+        },
+        {
             "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitForwardPass.hlsl",
             "sourceGuid": "ee447e65526c7db45a978c16b28827a9",
             "sourceLocalId": 0,
@@ -1315,6 +1360,21 @@
             "conversionReason": "Radial position, logarithmic depth or physical lighting dependency"
         },
         {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl",
+            "sourceGuid": "7b6328a4b0ed14a9ea5e0629d7c7966c",
+            "sourceLocalId": 0,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "cefb53c8c867c459cd72e2061c098944eb2e38fdf8816adc63c3293626809d56",
+            "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl",
+            "outputHash": "3b1e03b5965e8b7214a6e58764048941e4dfe0990bd0828d82113cc553a9cf4c",
+            "shaderName": "",
+            "capabilities": [],
+            "license": "Unity Companion License",
+            "classification": "ModifiedDependency",
+            "conversionReason": "Radial position, logarithmic depth or physical lighting dependency"
+        },
+        {
             "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl",
             "sourceGuid": "ad25529ea2516421ab5f1a2440bee139",
             "sourceLocalId": 0,
@@ -1323,6 +1383,21 @@
             "inputHash": "418a9a0b61dfd5b49b520716d83873d5ff339b4db441d974eb5e140d68297551",
             "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl",
             "outputHash": "2d1ee05ab6a88a33b25bcd285364b01444a2b11404dcbb97a6e372ba90afddab",
+            "shaderName": "",
+            "capabilities": [],
+            "license": "Unity Companion License",
+            "classification": "ModifiedDependency",
+            "conversionReason": "Radial position, logarithmic depth or physical lighting dependency"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/UnlitDepthNormalsPass.hlsl",
+            "sourceGuid": "ce8b43269e26f4263ac0da53665264b9",
+            "sourceLocalId": 0,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "18328749d222ebf7b0dddcbb295e8cbe0221b9da100b17bb88d2d6bb2256985a",
+            "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/UnlitDepthNormalsPass.hlsl",
+            "outputHash": "5609fd9b33c5317ec393dce55a454fc6647fae9f7d43edc4eeb8b36fb2aae14a",
             "shaderName": "",
             "capabilities": [],
             "license": "Unity Companion License",

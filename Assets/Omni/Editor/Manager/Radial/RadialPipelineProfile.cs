@@ -126,6 +126,12 @@ namespace Omni.Editor.Manager.Radial
                 "Packages/com.unity.render-pipelines.universal/Shaders/UnlitForwardPass.hlsl",
                 "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl",
                 "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl",
+                // Depth Priming（Forced）はDepthNormals prepassの深度に色PassをZTest Equalで合わせるため、
+                // 色PassがSV_Depthを書くShaderはDepthNormals系Passも同じ深度契約へ写します。
+                "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitDepthNormalsPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/UnlitDepthNormalsPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl",
                 "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesInput.hlsl",
                 "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl",
                 "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl",
@@ -140,7 +146,8 @@ namespace Omni.Editor.Manager.Radial
                 "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Passes.hlsl",
                 "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7BillboardPasses.hlsl",
                 "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl",
-                "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"),
+                "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl"),
         };
 
         /// <summary>

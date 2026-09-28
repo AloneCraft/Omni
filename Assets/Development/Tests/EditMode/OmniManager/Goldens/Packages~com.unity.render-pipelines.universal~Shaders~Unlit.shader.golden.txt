@@ -228,7 +228,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit"
             ZWrite On
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 4.5
 
             // -------------------------------------
             // Shader Stages
@@ -255,7 +255,9 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitDepthNormalsPass.hlsl"
+            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/UnlitDepthNormalsPass.hlsl"
+#pragma target 4.5
+
             ENDHLSL
         }
 

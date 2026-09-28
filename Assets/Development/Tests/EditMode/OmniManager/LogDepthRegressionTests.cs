@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Core;
 using Omni.Editor.Manager.Hlsl;
@@ -136,6 +139,10 @@ namespace Omni.Editor.Manager.Tests
         [TestCase("LitForwardPass.hlsl")]
         [TestCase("DepthOnlyPass.hlsl")]
         [TestCase("LitDepthNormalsPass.hlsl")]
+        [TestCase("BakedLitDepthNormalsPass.hlsl")]
+        [TestCase("SimpleLitDepthNormalsPass.hlsl")]
+        [TestCase("UnlitDepthNormalsPass.hlsl")]
+        [TestCase("DepthNormalsPass.hlsl")]
         public void GeneratedPasses_UseSameFragmentDepthAndRewriteIsIdempotent(string file)
         {
             string path="Packages/com.unity.render-pipelines.universal/Shaders/"+file;
@@ -144,6 +151,147 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("out float outputDepth : SV_Depth",result.Text);
             StringAssert.Contains("OmniRadialResolveFragmentDepth(input.omniDepthPositionOS",result.Text);
             Assert.That(HlslRadialDepthRewrite.Apply(result.Text,path).Text,Is.EqualTo(result.Text));
+        }
+
+        /// <summary>
+        /// Particleの深度・選択Passも、ForwardとおなじくRadialの頂点フックを通るGetVertexPositionInputsでラスタ位置を作ります。
+        /// GetParticleVertexPositionInputsはフックより前に定義されるため、残るとDepth PrimingのZTest Equalで色が落ちます。
+        /// </summary>
+        [TestCase("ParticlesDepthOnlyPass.hlsl","GetVertexPositionInputs(input.vertex.xyz)")]
+        [TestCase("ParticlesDepthNormalsPass.hlsl","GetVertexPositionInputs(input.vertex.xyz)")]
+        [TestCase("ParticlesEditorPass.hlsl","GetVertexPositionInputs(input.positionOS.xyz)")]
+        public void GeneratedParticlePasses_UseHookedVertexPosition(string file,string expectedCall)
+        {
+            string path="Packages/com.unity.render-pipelines.universal/Shaders/Particles/"+file;
+            var result=HlslSidecarMaterializer.MaterializeRadialLighting(path,new UnityShaderFileSystem());
+            Assert.That(result.Failed,Is.False,result.FailureReason);
+            StringAssert.DoesNotContain("GetParticleVertexPositionInputs(",result.Text);
+            StringAssert.Contains(expectedCall,result.Text);
+        }
+
+        /// <summary>TerrainLitのDepthNormals Passも、ForwardとDepthOnlyと同じRadial深度を書きます。</summary>
+        [Test]
+        public void GeneratedTerrainDepthNormals_UsesFragmentDepth()
+        {
+            string path="Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl";
+            var result=HlslSidecarMaterializer.MaterializeRadialLighting(path,new UnityShaderFileSystem());
+            Assert.That(result.Failed,Is.False,result.FailureReason);
+            StringAssert.Contains(", out float outputDepth : SV_Depth",result.Text);
+            StringAssert.Contains("o.omniDepthPositionOS = OmniRadialDepthPosition(v.positionOS.xyz);",result.Text);
+            StringAssert.Contains("outputDepth = OmniRadialResolveFragmentDepth(\n        IN.omniDepthPositionOS, IN.clipPos.z);",result.Text);
+        }
+
+        /// <summary>
+        /// Depth Priming（Forced）では、深度prepass（DepthOnly／DepthNormals系）の深度に色PassをZTest Equalで合わせます。
+        /// 製造済みの製品Shaderで、色PassのfragmentがSV_Depthを書くなら、深度を書くPassのfragmentもSV_Depthを書くことを確かめます
+        /// （BakedLit・SimpleLit・Unlit・TerrainのDepthNormalsが元のURPのままで、Radial時に色が落ちていた回帰）。
+        /// </summary>
+        [Test]
+        public void ProductShaders_DepthPrepassesWriteFragmentDepthWhenForwardDoes()
+        {
+            string root="Assets/Omni/Radial/Universal Render Pipeline/Shaders";
+            var violations=new List<string>();
+            int checkedPasses=0;
+            foreach(string shaderPath in Directory.GetFiles(root,"*.shader",SearchOption.AllDirectories))
+            {
+                string text=File.ReadAllText(shaderPath);
+                var passes=SplitPasses(text).ToArray();
+                bool forwardWritesDepth=passes.Any(pass=>IsColorPass(pass.LightMode)&&pass.FragmentWritesDepth);
+                if(!forwardWritesDepth)
+                {
+                    continue;
+                }
+                foreach(var pass in passes.Where(pass=>IsDepthPrepass(pass.LightMode)))
+                {
+                    checkedPasses++;
+                    if(!pass.FragmentWritesDepth)
+                    {
+                        violations.Add(shaderPath.Replace('\\','/')+" "+pass.LightMode+" ("+pass.Fragment+")");
+                    }
+                }
+            }
+            Assert.That(checkedPasses,Is.GreaterThan(0));
+            Assert.That(violations,Is.Empty,string.Join("\n",violations));
+        }
+
+        private readonly struct ShaderPass
+        {
+            internal ShaderPass(string lightMode,string fragment,bool fragmentWritesDepth)
+            {
+                LightMode=lightMode;
+                Fragment=fragment;
+                FragmentWritesDepth=fragmentWritesDepth;
+            }
+
+            internal string LightMode { get; }
+            internal string Fragment { get; }
+            internal bool FragmentWritesDepth { get; }
+        }
+
+        private static bool IsColorPass(string lightMode)
+        {
+            return lightMode=="UniversalForward"||lightMode=="UniversalForwardOnly"||lightMode=="SRPDefaultUnlit";
+        }
+
+        private static bool IsDepthPrepass(string lightMode)
+        {
+            return lightMode=="DepthOnly"||lightMode=="DepthNormals"||lightMode=="DepthNormalsOnly";
+        }
+
+        private static IEnumerable<ShaderPass> SplitPasses(string shaderText)
+        {
+            string[] blocks=Regex.Split(shaderText,@"\bPass\s*\{");
+            for(int index=1;index<blocks.Length;index++)
+            {
+                string block=blocks[index];
+                Match lightMode=Regex.Match(block,@"""LightMode""\s*=\s*""([^""]+)""");
+                Match fragment=Regex.Match(block,@"#pragma\s+fragment\s+(\w+)");
+                if(!fragment.Success)
+                {
+                    continue;
+                }
+                // LightModeタグの無いPassは、URPではSRPDefaultUnlitとして描かれます（UnlitのForwardなど）。
+                string mode="SRPDefaultUnlit";
+                if(lightMode.Success)
+                {
+                    mode=lightMode.Groups[1].Value;
+                }
+                string name=fragment.Groups[1].Value;
+                var sources=new List<string>{ block };
+                foreach(Match include in Regex.Matches(block,@"#include(?:_with_pragmas)?\s+""([^""]+)"""))
+                {
+                    CollectAssetIncludes(include.Groups[1].Value,sources,new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                }
+                bool writesDepth=sources.Any(source=>FragmentSignatureWritesDepth(source,name));
+                yield return new ShaderPass(mode,name,writesDepth);
+            }
+        }
+
+        private static void CollectAssetIncludes(string path,List<string> sources,HashSet<string> visited)
+        {
+            // Omniが書き換えるHLSLはAssets配下の複製です。Packages配下の元HLSLは深度契約を持たないため、読む必要がありません。
+            if(!path.StartsWith("Assets/",StringComparison.Ordinal)||!visited.Add(path)||!File.Exists(path))
+            {
+                return;
+            }
+            string text=File.ReadAllText(path);
+            sources.Add(text);
+            foreach(Match include in Regex.Matches(text,@"#include(?:_with_pragmas)?\s+""([^""]+)"""))
+            {
+                CollectAssetIncludes(include.Groups[1].Value,sources,visited);
+            }
+        }
+
+        private static bool FragmentSignatureWritesDepth(string source,string fragment)
+        {
+            foreach(Match signature in Regex.Matches(source,@"\b"+Regex.Escape(fragment)+@"\s*\(([^)]*)\)"))
+            {
+                if(signature.Groups[1].Value.Contains("SV_Depth"))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

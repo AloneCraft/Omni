@@ -38,18 +38,43 @@ namespace Omni.Editor.Manager.Hlsl
         {
             const string legacyReturn = "    return _SelectionID;";
             const string entityReturn = "    return unity_SelectionID;";
-            int legacyCount = Count(source, legacyReturn);
-            int entityCount = Count(source, entityReturn);
+            string text = source;
+            // 選択・PickingもForwardと同じRadialのラスタ位置で描きます。
+            if (!UseHookedVertexPosition(ref text, "input.positionOS.xyz", out int matches))
+                return Fail("Particle Editor vertex position anchor changed.");
+            int legacyCount = Count(text, legacyReturn);
+            int entityCount = Count(text, entityReturn);
 
             if (legacyCount == 0 && entityCount == 1)
-                return new HlslRewriteRules.RuleResult { Text = source };
+                return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
             if (legacyCount != 1 || entityCount != 0)
                 return Fail("Particle Editor picking selection ID anchor changed.");
 
-            string text = source;
             if (!ReplaceOne(ref text, legacyReturn, entityReturn, out int count))
                 return Fail("Particle Editor picking selection ID anchor changed.");
-            return new HlslRewriteRules.RuleResult { Text = text, MatchCount = count };
+            return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches + count };
+        }
+
+        /// <summary>
+        /// URP 17.6のParticle PassはGetParticleVertexPositionInputsを使います。この関数は
+        /// ParticlesInstancing.hlslでRadialの頂点フック（GetVertexPositionInputsのマクロ）より前に定義されるため、
+        /// そのままでは深度・選択のPassだけがRadial変換されないラスタ位置になります。Depth Priming（Forced）では
+        /// 色PassのZTest Equalが一致せず、Omni側のParticleがほぼ描かれませんでした。ApplyForwardと同じく、
+        /// フック済みのGetVertexPositionInputsへ揃えます（旧URPの呼び出しはそのまま受け入れます）。
+        /// </summary>
+        private static bool UseHookedVertexPosition(ref string text, string argument, out int count)
+        {
+            string particleCall = "GetParticleVertexPositionInputs(" + argument + ")";
+            string hookedCall = "GetVertexPositionInputs(" + argument + ")";
+            count = 0;
+            int particleCalls = Count(text, particleCall);
+            if (particleCalls == 1)
+            {
+                text = text.Replace(particleCall, hookedCall);
+                count = 1;
+                return true;
+            }
+            return particleCalls == 0 && Count(text, hookedCall) == 1;
         }
 
         private static HlslRewriteRules.RuleResult ApplyInput(string source)
@@ -272,9 +297,12 @@ namespace Omni.Editor.Manager.Hlsl
                 return new HlslRewriteRules.RuleResult { Text = source };
             string text = IncludeRadial(source);
             int matches = 1;
+            if (!UseHookedVertexPosition(ref text, "input.vertex.xyz", out int count))
+                return Fail("Particle DepthOnly vertex position anchor changed.");
+            matches += count;
             if (!ReplaceOne(ref text, "    return output;",
                     "    output.omniDepthPositionOS = OmniRadialDepthPosition(input.vertex.xyz);\n" +
-                    "    return output;", out int count))
+                    "    return output;", out count))
                 return Fail("Particle DepthOnly vertex anchor changed.");
             matches += count;
             if (!ReplaceOne(ref text,
@@ -312,6 +340,9 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceOne(ref text, depthNormalsParticleVertexAnchor, depthNormalsVertexReplacement, out int count) &&
                 !ReplaceOne(ref text, depthNormalsVertexAnchor, depthNormalsVertexReplacement, out count))
                 return Fail("Particle DepthNormals logical normal/view anchor changed.");
+            matches += count;
+            if (!UseHookedVertexPosition(ref text, "input.vertex.xyz", out count))
+                return Fail("Particle DepthNormals vertex position anchor changed.");
             matches += count;
             if (!ReplaceOne(ref text, "    return output;",
                     "    output.omniDepthPositionOS = OmniRadialDepthPosition(input.vertex.xyz);\n" +

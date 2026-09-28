@@ -189,7 +189,7 @@ namespace Omni.Editor.Manager
         private static string BuildCore()
         {
             MigrateExistingVerificationAssets();
-            SetProductBuildScene();
+            ValidateProductBuildScene();
             OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
                 OmniGeneratedAssetPaths.ProductShaderCatalogPath);
             if(catalog==null||catalog.Entries.Count!=22)
@@ -201,6 +201,7 @@ namespace Omni.Editor.Manager
             EnsureFolder(MaterialRoot);
             IReadOnlyList<OmniShaderCatalog.Entry> entries=catalog.Entries;
             DeleteUnexpectedGeneratedMaterials(entries);
+            SyncLabelMaterials(entries.Count);
 
             EnsureFolder(ModuleSceneRoot);
             var expectedModulePaths=new HashSet<string>(StringComparer.Ordinal);
@@ -808,6 +809,29 @@ namespace Omni.Editor.Manager
             label.alignment=TextAlignmentOptions.Center;
             label.color=Color.white;
             label.rectTransform.sizeDelta=new Vector2(12f,3f);
+        }
+
+        /// <summary>
+        /// 名札のMaterialを元のTMP URP Lit Materialと同じShaderへ揃えます。元のMaterialはOmniの切替やクリーンで
+        /// Radial版と元のShaderを行き来するため、最新と判定したModuleでも毎回揃えます（揃えないと、消えたShaderを
+        /// 参照した名札でScene BRGのPlay準備が止まります）。
+        /// </summary>
+        private static void SyncLabelMaterials(int count)
+        {
+            for(int index=0;index<count;index++)
+            {
+                SyncLabelMaterial($"{MaterialRoot}/Labels/{index+1:00}_Label.mat");
+            }
+            SyncLabelMaterial($"{MaterialRoot}/Labels/90_Label.mat");
+        }
+
+        private static void SyncLabelMaterial(string path)
+        {
+            if(AssetDatabase.LoadAssetAtPath<Material>(path)!=null&&GetOrCreateTmpLabelMaterial(path)==null)
+            {
+                throw new InvalidOperationException(
+                    "TMP_SDF-URP Lit source material is required for verification labels: "+TmpUrpLitMaterialPath);
+            }
         }
 
         private static Material GetOrCreateTmpLabelMaterial(string path)
@@ -1556,14 +1580,23 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static void SetProductBuildScene()
+        /// <summary>
+        /// Build Settingsの正本（先頭に製品デモ、続いてTerminalの実行時Scene）は書き換えず、
+        /// 先頭が有効な製品デモであることだけを確かめます。
+        /// </summary>
+        private static void ValidateProductBuildScene()
         {
             const string demoScene=OmniProductDemo.ScenePath;
             if(string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(demoScene)))
             {
                 throw new FileNotFoundException("Product demo scene is missing.",demoScene);
             }
-            EditorBuildSettings.scenes=new[] { new EditorBuildSettingsScene(demoScene,true) };
+            EditorBuildSettingsScene[] scenes=EditorBuildSettings.scenes;
+            if(scenes.Length==0||scenes[0].path!=demoScene||!scenes[0].enabled)
+            {
+                throw new InvalidOperationException(
+                    "Build Settings must start with the enabled product demo scene: "+demoScene);
+            }
         }
 
         private static void EnsureFolder(string folder)

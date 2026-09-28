@@ -141,6 +141,10 @@ internal static class OmniBrgMotionVectorVerification
         // 検証SceneのCameraが同じフレームに先に描くと、物体の速度が1フレーム遅れて観測されます
         // （移動フレームで0、停止後に期待値）。測定中は撮影用Cameraだけが描くようにします。
         Camera[] sceneCameras = Camera.allCameras;
+        // Sceneを開き直した直後の最初の測定では、対照のMotionVectors Passが非同期コンパイル中で、
+        // 移動したフレームの速度が書かれなかった（停止後に期待値が出る1フレーム遅れ）。測定中は同期コンパイルにします。
+        bool asyncCompilation = ShaderUtil.allowAsyncCompilation;
+        ShaderUtil.allowAsyncCompilation = false;
         foreach (Camera sceneCamera in sceneCameras)
         {
             sceneCamera.enabled = false;
@@ -181,6 +185,8 @@ internal static class OmniBrgMotionVectorVerification
                     sceneCamera.enabled = true;
                 }
             }
+
+            ShaderUtil.allowAsyncCompilation = asyncCompilation;
         }
 
         Evaluate(run);

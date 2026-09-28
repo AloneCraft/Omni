@@ -9,6 +9,8 @@ namespace Omni.Editor.Manager.Hlsl
         internal static HlslRewriteRules.RuleResult Apply(string logicalPath, string source)
         {
             string path = (logicalPath ?? string.Empty).Replace('\\', '/');
+            if (path.EndsWith("/Terrain/TerrainLitDepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase))
+                return ApplyDepthNormals(source);
             if (!path.EndsWith("/Terrain/TerrainLitPasses.hlsl", StringComparison.OrdinalIgnoreCase))
                 return new HlslRewriteRules.RuleResult { Text = source };
             if (source.Contains("inputData.positionWS = omniFragmentPositionWSTrue;", StringComparison.Ordinal) &&
@@ -130,6 +132,45 @@ namespace Omni.Editor.Manager.Hlsl
                     "\n    outputDepth = OmniRadialResolveFragmentDepth(\n" +
                     "        IN.omniDepthPositionOS, IN.clipPos.z);", ref matches))
                 return Fail("TerrainLit depth fragment setup changed.");
+
+            text = "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n" + text;
+            return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
+        }
+
+        /// <summary>
+        /// TerrainLitのDepthNormals Passを、Forward／DepthOnlyと同じRadial深度へ揃えます。Depth Priming（Forced）では
+        /// このPassが深度prepassになり、色PassはZTest Equalで比較するため、補正が無いと色が落ちます。
+        /// TerrainInstancingで書き換えた後の頂点位置を、ForwardのSplatmapVertと同じく深度の入力にします。
+        /// </summary>
+        private static HlslRewriteRules.RuleResult ApplyDepthNormals(string source)
+        {
+            if (source.Contains("outputDepth = OmniRadialResolveFragmentDepth(", StringComparison.Ordinal))
+                return new HlslRewriteRules.RuleResult { Text = source };
+
+            string text = source;
+            int matches = 0;
+            if (!ReplaceOne(ref text,
+                    "    float4 clipPos                  : SV_POSITION;\n" +
+                    "    UNITY_VERTEX_OUTPUT_STEREO",
+                    "    float4 omniDepthPositionOS      : TEXCOORD13;\n" +
+                    "    float4 clipPos                  : SV_POSITION;\n" +
+                    "    UNITY_VERTEX_OUTPUT_STEREO", ref matches))
+                return Fail("TerrainLit depth-normals varying anchor changed.");
+            if (!ReplaceOne(ref text,
+                    "    o.clipPos = attributes.positionCS;\n    return o;",
+                    "    o.clipPos = attributes.positionCS;\n" +
+                    "    o.omniDepthPositionOS = OmniRadialDepthPosition(v.positionOS.xyz);\n" +
+                    "    return o;", ref matches))
+                return Fail("TerrainLit depth-normals vertex anchor changed.");
+            if (!ReplaceOne(ref text,
+                    "void DepthNormalOnlyFragment(\n    VaryingsDepthNormal IN\n",
+                    "void DepthNormalOnlyFragment(\n    VaryingsDepthNormal IN\n" +
+                    "    , out float outputDepth : SV_Depth\n", ref matches))
+                return Fail("TerrainLit depth-normals fragment signature changed.");
+            if (!InsertAfter(ref text, "DepthNormalOnlyFragment(", "{",
+                    "\n    outputDepth = OmniRadialResolveFragmentDepth(\n" +
+                    "        IN.omniDepthPositionOS, IN.clipPos.z);", ref matches))
+                return Fail("TerrainLit depth-normals fragment setup changed.");
 
             text = "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n" + text;
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };

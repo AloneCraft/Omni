@@ -20,7 +20,7 @@ namespace Omni.Editor.Manager.Hlsl
             { fragment = "UnlitPassFragment"; position = "input.positionOS.xyz"; }
             else if (path.EndsWith("/DepthOnlyPass.hlsl", StringComparison.OrdinalIgnoreCase))
             { fragment = "DepthOnlyFragment"; position = "input.position.xyz"; }
-            else if (path.EndsWith("/LitDepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase))
+            else if (IsDepthNormalsPass(path))
             { fragment = "DepthNormalsFragment"; position = "input.positionOS.xyz"; }
             else return new() { Text = source };
             const string varyingDeclaration =
@@ -75,6 +75,19 @@ namespace Omni.Editor.Manager.Hlsl
             {
                 return new() { Failed = true, FailureReason = error.Message };
             }
+        }
+
+        /// <summary>
+        /// Depth Priming（Forced）の深度prepassになるDepthNormals系Passです。Lit以外（BakedLit、SimpleLit、
+        /// Unlit、共通DepthNormalsPass）も、色PassのSV_Depthと同じ深度を書かないとZTest Equalで色が落ちます。
+        /// </summary>
+        private static bool IsDepthNormalsPass(string path)
+        {
+            return path.EndsWith("/LitDepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith("/BakedLitDepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith("/SimpleLitDepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith("/UnlitDepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith("/Shaders/DepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase);
         }
 
         private static string Replace(string text, string pattern, string replacement)

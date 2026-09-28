@@ -219,14 +219,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 未確認のリスク: URPの材質検証は、Materialの `MotionVectors` Passを `disabledShaderPasses` で無効にすることがある（利用者のManager変換後の `01_BakedLit_Omni.mat` で観測）。sidecar Materialで同じことが起きた場合のBRGの挙動は確かめていない。
 - Guardrail: Passが読み込まれることを、MotionVectorsが正しく書かれることの証拠にしない。移動中の値は、標準URPの対照が期待値と合う撮影でだけ採点する。
 - 撮影の前提（2026-09-29）: 01_BakedLitが主Cameraを持つようになってから、そのCameraが同じフレームで先に描くと速度が1フレーム遅れて観測された（移動フレームで0、停止後に期待値。`20260928-162834-415`）。測定中はScene内のCameraを無効にし、終わったら戻す（`20260928-162935-693` で修正前と同じ0.08942／0.00000）。
+- 撮影の前提（2026-09-29、追記）: Sceneを開き直した直後の最初の測定で、標準URPの対照が同じ1フレーム遅れを1回示した（`20260928-172415-622`）。直後の2回はPASS。対照のMotionVectors Passが非同期コンパイル中だった可能性（未確定）があるため、測定中は同期コンパイルにする（同じ手順で2回PASS、`20260928-172548-433`／`172602-886`）。
 
-### VERIFY-FUNC-001: Radial有効時に一部の標準URP Module のOmni側が描かれない
+### VERIFY-FUNC-003: Radial有効時にOmniのTerrainLitが黒く描かれる
 
-- 状態: 観測済み・原因未確定（2026-09-29）。作業前の複製（`D:\Unity\6.6\Omni - コピー (2)`、旧Hubの撮影）でも同じ形で、今回の変更以前からある。
-- 観測: `build-standard-urp-verification` の撮影で、標準描画（RadialCamera無効）ではOmni側が元Shader側と同じ画素数で写るが、Radial有効時は 01_BakedLit、07〜09 Particles、10_SimpleLit、13〜16 Terrain、17_Unlit のOmni側が0〜10画素（Particlesは約80画素の点）になる（`radialOmniMissing`、`TestResults/ShaderVerification/Modules.json`）。02_ComplexLit、03_Lit、SpeedTree、Spatial Mapping、2DはRadialでも写る。写像のモード（Smooth、Threshold R=2）では変わらない。
-- 仮説: 旧撮影では床の上で背景色の「黒い穴」になっていたため、深度は書かれ色が書かれていない可能性がある（Depth PrimingのZTest EqualでSV_Depthが一致せず色Passが落ちる系統）。背景を灰色にした撮影では穴も写らないため未確定。
-- 次の切り分け: 01_BakedLit のRadial撮影で、Depth Primingの有無、Legacy／BRG、DepthOnlyとForwardのSV_Depth出力を別々に測る。
-- Guardrail: 背景以外の画素数だけで合格にしない（床込みの旧判定では欠けたまま「Rendered」だった）。
+- 状態: 観測済み・原因未確定（2026-09-29）。2026-09-19の旧Hubの撮影でも同じで、以前からある。
+- 観測: `build-standard-urp-verification` の 13_TerrainLit で、Omni側は描かれるが、Radial有効時の平均輝度が0.06（標準描画では0.42、元Shader側は0.4前後）で、ほぼ黒い（`radialOmniDark`）。Depth Primingを無効にしても同じ。14〜16（closure owner）は標準描画でも暗く、Terrain Componentが供給する入力を持たない構成のため別扱い。
+- 次の切り分け: Radial時のTerrainの描画経路（非保存patch backendかNative Terrainか）、splat／control textureとLight入力の供給を、Legacyの通常Terrainと比べて測る。
 
 ### VERIFY-FUNC-002: Functions検証の実画面確認
 
@@ -236,11 +235,6 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 ### LIGHT-PROBE-SPACE-001: Light Probe空間変換の対象範囲
 
 - 状態: `RadialLightProbeSampling` の空間変換はScene BRGのMeshRendererだけに入る。BRGを使わない経路（Legacy）のRendererと `SkinnedMeshRenderer` には入っていない。Light Probe Proxy Volumeは未対応。補間のsample位置はprobe anchorが無ければ物体のpivot（objectToWorldの平行移動）で、Unity標準のbounds中心とは異なる。いずれも画面では未確認。
-
-### BUILD-SETTINGS-001: 標準URP Module生成器がBuild Settingsを書き換える
-
-- 状態: `OmniStandardUrpShaderVerificationBuilder.SetProductBuildScene` は、Build Settingsを製品デモ1件だけに置き換える。Terminal等を登録している現状では、実行のたびに登録が消える（2026-09-29に実行後 `git checkout` で戻した）。`OmniProductSceneLayoutTests.ProductDemoScenesAreAllowListedAndStandardShadersStayInVerification` の全件一致も同じ理由で失敗している。
-- 製品判断: Build Settingsの正本（製品デモだけか、Terminal等を含めるか）を決め、生成器とテストを合わせる。
 
 ### RADIAL-SAFE-002: 自己中心Radialのvarying補間補正
 
