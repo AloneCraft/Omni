@@ -62,7 +62,7 @@ Material:
     - _RadialGlobal_UseRigidAnchor: 0
     - _WindQuality: 0
     m_Colors:
-    - _Color: {r: 0.91758823, g: 0.95, b: 0.39900002, a: 1}
+    - _Color: {r: 0.6568, g: 0.68, b: 0.2856, a: 1}
     - _HueVariation: {r: 1, g: 0.5, b: 0, a: 0.1}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}

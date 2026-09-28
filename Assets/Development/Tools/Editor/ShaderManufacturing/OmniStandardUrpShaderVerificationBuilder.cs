@@ -40,7 +40,7 @@ namespace Omni.Editor.Manager
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string EvidenceRoot="TestResults/ShaderVerification";
         private const string ModuleGenerationStamp=
-            "__OmniStandardUrpVerificationModule_v3";
+            "__OmniStandardUrpVerificationModule_v4";
         private const string UnsupportedGenerationStamp=
             "__OmniUnsupportedShaderVerification_v4";
         private const string ModuleCameraName="Main Camera";
@@ -396,9 +396,9 @@ namespace Omni.Editor.Manager
             root.transform.position=new Vector3(column*7f,0f,row*7f);
 
             Material source=GetOrCreateMaterial(
-                $"{MaterialRoot}/{index+1:00}_{safeName}_Source.mat",entry.SourceShader,index,false);
+                $"{MaterialRoot}/{index+1:00}_{safeName}_Source.mat",entry.SourceShader,index);
             Material omni=GetOrCreateMaterial(
-                $"{MaterialRoot}/{index+1:00}_{safeName}_Omni.mat",entry.OmniShader,index,true);
+                $"{MaterialRoot}/{index+1:00}_{safeName}_Omni.mat",entry.OmniShader,index);
             GameObject sourceFixture=CreateFixture(
                 root.transform,"Source",new Vector3(-1.6f,1.1f,0f),source,entry.SourcePath);
             GameObject omniFixture=CreateFixture(
@@ -418,10 +418,10 @@ namespace Omni.Editor.Manager
                 }
                 Material sourceClosure=GetOrCreateMaterial(
                     $"{MaterialRoot}/{index+1:00}_{safeName}_ClosureSource.mat",
-                    sourceOwner,index,false);
+                    sourceOwner,index);
                 Material omniClosure=GetOrCreateMaterial(
                     $"{MaterialRoot}/{index+1:00}_{safeName}_ClosureOmni.mat",
-                    omniOwner,index,true);
+                    omniOwner,index);
                 CreateFixture(
                     root.transform,"Source Terrain/Lit closure owner",
                     new Vector3(-1.6f,1.1f,0f),sourceClosure,
@@ -711,7 +711,7 @@ namespace Omni.Editor.Manager
         }
 
         private static Material GetOrCreateMaterial(
-            string path,Shader shader,int index,bool omni)
+            string path,Shader shader,int index)
         {
             Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
             if(material==null)
@@ -724,7 +724,9 @@ namespace Omni.Editor.Manager
                 material.shader=shader;
             }
 
-            Color color=Color.HSVToRGB((index%17)/17f,0.58f,omni?0.95f:0.68f);
+            // Source と Omni を同じ条件で見比べるため、両側に同じ色を使います（以前は Omni 側だけ明度を上げていて、
+            // Omni が常に明るく見えました）。
+            Color color=Color.HSVToRGB((index%17)/17f,0.58f,0.68f);
             if(material.HasProperty("_BaseColor"))
             {
                 material.SetColor("_BaseColor",color);

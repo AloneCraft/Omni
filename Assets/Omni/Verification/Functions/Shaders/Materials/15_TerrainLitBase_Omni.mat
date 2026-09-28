@@ -46,7 +46,7 @@ Material:
     - _RadialGlobal_UseRadialTransform: 0
     - _RadialGlobal_UseRigidAnchor: 0
     m_Colors:
-    - _BaseColor: {r: 0.91758823, g: 0.39900002, b: 0.95, a: 1}
+    - _BaseColor: {r: 0.65680003, g: 0.2856, b: 0.68, a: 1}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow1: {r: 0, g: 1, b: 0, a: 0}
