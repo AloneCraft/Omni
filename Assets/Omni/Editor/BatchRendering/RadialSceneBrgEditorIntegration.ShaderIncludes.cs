@@ -92,6 +92,18 @@ namespace Omni.Editor.BatchRendering
                 m_ReadFile = readFile ?? ReadProjectFile;
             }
 
+            /// <summary>programが直接includeするfileの本文を返します。読めなければnullです。</summary>
+            internal string ReadInclude(string includePath)
+            {
+                string resolved = ResolveIncludePath(includePath, m_SourceDirectory);
+                if (string.IsNullOrEmpty(resolved))
+                {
+                    return null;
+                }
+
+                return m_ReadFile(resolved);
+            }
+
             /// <summary>直近の探索で読んだinclude fileの数です。</summary>
             internal int SearchedFileCount { get; private set; }
 

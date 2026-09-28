@@ -208,14 +208,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 受入: 非DOTS版を使った同一セッションでもBRG拒否0件・マゼンタ画素0。ShaderPatcherCorpus、HlslSidecarMaterializer、BRG Resident、Logical Projection、Camera組合せ、DOTSサンプルの各Gateが通ること。DOTSサンプルREADMEの「Unlitはcbuffer配置でBRGが拒否」の記述とEG経路の割り当てを再評価する。
 - Guardrail: エラー抑制、Error Pause解除、Editor再起動を修正として扱わない。
 
-### RENDER-BRG-MV-001: BRG sidecar ShaderでMotionVectors Passが読み込まれない
+### RENDER-BRG-MV-001: Scene BRGの物体がObject MotionVectorsを書かない
 
-- 状態: 原因特定済み・未修正（2026-09-28）。Scene BRG sidecar生成の参照整合検証で検出した。
-- 症状: ShaderLab系Radial Shader（BakedLit、Lit等）から生成したBRG Shaderは、本文に `MotionVectors` と `XRMotionVectors` のPassを持つが、Unityの `ShaderData` ではこの2 Passが読み込まれない（例: BakedLit 1番目のSubShaderは11 Pass → sidecar 9 Pass）。BRG描画される物体はObject MotionVectorsを書かない。
-- 原因: `RadialSceneBrgEditorIntegration.PrepareBrgShaderPrograms` が `#include_with_pragmas ".../RadialObjectMotionVectors.hlsl"` を、重複する `multi_compile_instancing` を避けるため `#include` へ置き換える。include内の `#pragma vertex vert`／`#pragma fragment frag` も失われ、エントリの無いPassとして捨てられる。別のincludeを使うPass（BakedLitの2番目のSubShader等）は保持される。
-- 修正方針: include内のpragmaのうち `multi_compile_instancing` と `target` だけを除き、vertex／fragment等をPassへ明示する。有効化するとBRGの前フレーム行列供給とMotionVectorsのGPU画像を検証する必要があるため、sidecar準備改善とは別変更とする。
-- 検証の現状: `RadialBrgSceneMaterialCollectionTests` のsidecar契約検証は、欠けてよいPassをこの2つに限定し、それ以外のPass名・順序と全PassのDOTS variant compileを検証している。修正後は既知欠落の一覧を空にする。
-- Guardrail: Passが読み込まれない状態を、MotionVectors対応済みとして扱わない。
+- 状態: 第1段（Passの欠落）は修正済み（2026-09-28）。第2段（描画コマンドの `HasMotion`）とGPU画像での検証は未着手。
+- 第1段の原因と修正: `RadialSceneBrgEditorIntegration.PrepareBrgShaderPrograms` は、重複する `multi_compile_instancing` を避けるため `#include_with_pragmas ".../RadialObjectMotionVectors.hlsl"` を `#include` へ置き換えていた。include内の `#pragma vertex vert`／`#pragma fragment frag` も失われ、Unityはentryの無い `MotionVectors`／`XRMotionVectors` Passを黙って捨てていた（BakedLit 1番目のSubShaderは11 Pass → sidecar 9 Pass）。現在は、include内のpragmaのうち `target`、`multi_compile_instancing`、optional DOTS pragma、DOTS.hlslのinclude_with_pragmasだけを除き、残り（vertex／fragment、FoveatedRenderingKeywords）をPassへ明示する。includeが読めない場合やentry pragmaが揃わない場合は変換を失敗させる。生成器の版を `radial-base-v7-motion-vector-pragmas` へ上げ、既存sidecarは次の準備で1度ずつ作り直される。
+- 第1段の検証: `RadialBrgSceneMaterialCollectionTests` のsidecar契約は、元ShaderとのPass名・順序の完全一致と、全PassのDOTS variant compileを要求する。修正前はBakedLitで失敗し（sidecarに `MotionVectors, XRMotionVectors` が無い）、修正後は36/36で通過した。
+- 第2段（未着手）: Scene BRGの描画コマンドは `BatchDrawCommandFlags.HasMotion` を立てていない（`RadialSceneBatchBackend.Culling.cs`）。UnityのGPU Resident DrawerとEntities Graphicsは、この flag を立てたdrawだけをper-object MotionVectorsとして描く。そのため、Passが読み込まれても、移動するBRG物体はObject MotionVectorsを書かないと推定している（**仮説**。GPU画像では未確認）。静止物のRadial写像の動きは、Omni-awareなCamera MotionVectors（`RadialGenerator.md`）が扱う。
+- GPU検証の前提: Radialの前フレーム状態とURPの前フレーム行列は `Time.frameCount` 単位で更新される。Legacy側でObject MotionVectorsを有効にする `EnableObjectMotionVectors` はPlay中だけ動く。そのため、Edit Modeで1回撮るだけではLegacyとBRGを比べられない。撮影には、既存の `RenderingRegressionAuxiliaryBufferFeature`（PC_High等の `RenderingRegression_*Renderer` に登録済み）でURPのMotionVectorsを複製できる。
+- Guardrail: Passが読み込まれることを、MotionVectorsが正しく書かれることの証拠にしない。GPU画像で、移動する物体の画素に0でない速度がLegacyと一致して出ることを確認するまで、対応済みとしない。
 
 ### RADIAL-SAFE-002: 自己中心Radialのvarying補間補正
 

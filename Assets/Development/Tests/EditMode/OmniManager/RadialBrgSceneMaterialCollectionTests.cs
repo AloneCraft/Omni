@@ -671,10 +671,44 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain(optional, result);
             StringAssert.DoesNotContain("#pragma multi_compile_instancing", result);
             StringAssert.DoesNotContain(motionInclude, result);
-            StringAssert.Contains(
-                "#include \"Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl\"",
-                result);
+            const string plainMotionInclude =
+                "#include \"Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl\"";
+            StringAssert.Contains(plainMotionInclude, result);
             StringAssert.DoesNotContain("#define DOTS_INSTANCING_ON 1", result);
+
+            // 通常includeで失うentryとkeywordのpragmaはPassへ明示し、prologueと衝突する
+            // targetは持ち込みません（RENDER-BRG-MV-001）。
+            int motionIncludeIndex = result.IndexOf(plainMotionInclude, System.StringComparison.Ordinal);
+            foreach (string pragma in new[]
+                     {
+                         "#pragma vertex vert",
+                         "#pragma fragment frag",
+                         "#include_with_pragmas \"Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl\""
+                     })
+            {
+                int index = result.IndexOf(pragma, System.StringComparison.Ordinal);
+                Assert.That(index, Is.GreaterThanOrEqualTo(0), pragma);
+                Assert.That(index, Is.LessThan(motionIncludeIndex), pragma);
+            }
+            StringAssert.DoesNotContain("#pragma target 3.5", result);
+        }
+
+        /// <summary>
+        /// MotionVectors includeを読めない場合は、entry pragmaの無いPassを作らず変換を失敗させます。
+        /// </summary>
+        [Test]
+        public void PrepareBrgShader_UnreadableMotionVectorIncludeFails()
+        {
+            const string source =
+                "HLSLPROGRAM\n" +
+                "#include_with_pragmas \"Assets/Missing/RadialObjectMotionVectors.hlsl\"\n" +
+                "ENDHLSL";
+
+            BuildFailedException exception = Assert.Throws<BuildFailedException>(() =>
+                RadialSceneBrgEditorIntegration.PrepareBrgShaderProgramsForTests(
+                    source, null, path => null));
+
+            StringAssert.Contains("MotionVectors include could not be read", exception.Message);
         }
 
         /// <summary>StencilOnlyのForward・Picking・SceneSelectionをすべてDOTS専用化します。</summary>
@@ -905,30 +939,12 @@ namespace Omni.Editor.Manager.Tests
             {
                 ShaderData.Subshader baseSubshader = baseData.GetSubshader(subshaderIndex);
                 ShaderData.Subshader subshader = sidecarData.GetSubshader(subshaderIndex);
-                // sidecarのPassは元の順序を保つ部分列で、欠けてよいのは既知の欠落だけです。
-                int actualIndex = 0;
-                for (int baseIndex = 0; baseIndex < baseSubshader.PassCount; baseIndex++)
-                {
-                    string name = baseSubshader.GetPass(baseIndex).Name;
-                    if (actualIndex < subshader.PassCount &&
-                        subshader.GetPass(actualIndex).Name == name)
-                    {
-                        actualIndex++;
-                        continue;
-                    }
-
-                    Assert.That(
-                        KnownDroppedBrgPasses,
-                        Does.Contain(name),
-                        $"{sourcePath}: base=[{DescribePasses(baseSubshader)}] " +
-                        $"sidecar=[{DescribePasses(subshader)}]");
-                }
-
+                // Unityはentry pragmaを持たないPassを黙って捨てるため、Pass名と順序の一致で
+                // 変換がPassを失っていないことを確かめます（RENDER-BRG-MV-001）。
                 Assert.That(
-                    actualIndex,
-                    Is.EqualTo(subshader.PassCount),
-                    $"{sourcePath}: base=[{DescribePasses(baseSubshader)}] " +
-                    $"sidecar=[{DescribePasses(subshader)}]");
+                    DescribePasses(subshader),
+                    Is.EqualTo(DescribePasses(baseSubshader)),
+                    sourcePath);
                 for (int passIndex = 0; passIndex < subshader.PassCount; passIndex++)
                 {
                     ShaderData.Pass pass = subshader.GetPass(passIndex);
@@ -990,18 +1006,6 @@ namespace Omni.Editor.Manager.Tests
                 }
             }
         }
-
-        /// <summary>
-        /// RENDER-BRG-MV-001（Docs/CurrentWork.md）。現行生成器はRadialObjectMotionVectors.hlslの
-        /// include_with_pragmasを#includeへ変えるため、vertex/fragment pragmaを失った
-        /// MotionVectors／XRMotionVectorsをUnityが読み込みません。欠けてよいPassをこの2つに限り、
-        /// それ以外のPassの保持と順序を検証します。欠落を直したらこの一覧を空にします。
-        /// </summary>
-        private static readonly string[] KnownDroppedBrgPasses =
-        {
-            "MotionVectors",
-            "XRMotionVectors"
-        };
 
         private static string DescribePasses(ShaderData.Subshader subshader)
         {

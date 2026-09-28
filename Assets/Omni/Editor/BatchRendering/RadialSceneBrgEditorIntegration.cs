@@ -22,9 +22,9 @@ namespace Omni.Editor.BatchRendering
         /// <summary>
         /// 依存Hashへ含める生成器の版です。既存BRG Shaderのファイルが変わらなくても生成器の
         /// 出力規則が変わった場合は、この値を変えて既存sidecarを1度ずつ再生成させます。
-        /// v6: Terrain系のProperties別TerrainLitInput複製とUsePass参照先のBRG版差し替え。
+        /// v7: MotionVectors includeのvertex/fragment等のpragmaをPassへ明示（RENDER-BRG-MV-001）。
         /// </summary>
-        private const string SidecarGeneratorSchema = "radial-base-v6-terrain-property-input-usepass";
+        private const string SidecarGeneratorSchema = "radial-base-v7-motion-vector-pragmas";
         private const string GeneratedRoot = OmniGeneratedAssetPaths.GeneratedRoot + "/BRG";
         private const string MaterialsRoot = GeneratedRoot + "/Materials";
         private const string ShadersRoot = GeneratedRoot + "/Shaders";
@@ -2434,8 +2434,10 @@ namespace Omni.Editor.BatchRendering
                             StringComparison.OrdinalIgnoreCase) >= 0;
                     if (motionVectorPragmaInclude)
                     {
-                        // MotionVectors本体は必要ですが、include_with_pragmas内の
-                        // multi_compile_instancingはDOTS必須pragmaと重複します。
+                        // include_with_pragmas内のmulti_compile_instancingはDOTS必須pragmaと
+                        // 重複するため通常のincludeにします。その際に失うvertex/fragment等は
+                        // Passへ明示します。Unityはentry pragmaの無いPassを黙って捨てます。
+                        AppendMotionVectorIncludePragmas(cleaned, line, includeScope);
                         line = line.Replace("#include_with_pragmas", "#include");
                     }
                     if (!optionalDotsPragma && !genericInstancingPragma && !dotsPragmaInclude)
@@ -2452,6 +2454,75 @@ namespace Omni.Editor.BatchRendering
                 "            #pragma multi_compile DOTS_INSTANCING_ON";
             string prepared = cleaned.ToString().Replace("HLSLPROGRAM", prologue);
             return EnsureLocalVertexInstanceSetup(prepared, includeScope);
+        }
+
+        /// <summary>
+        /// MotionVectors includeが持つpragmaを、include行の直前へ書き出します。
+        /// prologueと衝突するtarget、multi_compile_instancing、optional DOTS pragmaと
+        /// DOTS.hlslのinclude_with_pragmasは除きます。include本文が読めない場合や
+        /// entry pragmaが揃わない場合は、Passを失ったsidecarを作らず変換を失敗させます。
+        /// </summary>
+        private static void AppendMotionVectorIncludePragmas(
+            System.Text.StringBuilder output,
+            string includeLine,
+            BrgShaderIncludeScope includeScope)
+        {
+            Match include = Regex.Match(
+                includeLine, @"#include_with_pragmas\s+""(?<path>[^""]+)""");
+            string includePath = include.Groups["path"].Value;
+            string includeText = null;
+            if (include.Success)
+            {
+                includeText = includeScope.ReadInclude(includePath);
+            }
+            if (string.IsNullOrEmpty(includeText))
+            {
+                throw new BuildFailedException(
+                    $"BRG MotionVectors include could not be read: {includeLine.Trim()}");
+            }
+
+            string indent = includeLine.Substring(
+                0, includeLine.Length - includeLine.TrimStart().Length);
+            bool hasVertex = false;
+            bool hasFragment = false;
+            using (var reader = new StringReader(includeText))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    string trimmed = line.Trim();
+                    bool pragma = trimmed.StartsWith("#pragma", StringComparison.Ordinal);
+                    bool pragmaInclude =
+                        trimmed.StartsWith("#include_with_pragmas", StringComparison.Ordinal);
+                    if (!pragma && !pragmaInclude)
+                    {
+                        continue;
+                    }
+
+                    bool conflicting =
+                        Regex.IsMatch(trimmed, @"^#pragma\s+target\b") ||
+                        Regex.IsMatch(trimmed, @"^#pragma\s+multi_compile_instancing\b") ||
+                        (pragma && trimmed.IndexOf(
+                            "DOTS_INSTANCING_ON", StringComparison.Ordinal) >= 0) ||
+                        (pragmaInclude && trimmed.IndexOf(
+                            "ShaderLibrary/DOTS.hlsl",
+                            StringComparison.OrdinalIgnoreCase) >= 0);
+                    if (conflicting)
+                    {
+                        continue;
+                    }
+
+                    hasVertex |= Regex.IsMatch(trimmed, @"^#pragma\s+vertex\s+\w+");
+                    hasFragment |= Regex.IsMatch(trimmed, @"^#pragma\s+fragment\s+\w+");
+                    output.AppendLine(indent + trimmed);
+                }
+            }
+
+            if (!hasVertex || !hasFragment)
+            {
+                throw new BuildFailedException(
+                    $"BRG MotionVectors include has no vertex/fragment pragma: {includePath}");
+            }
         }
 
         /// <summary>
