@@ -264,6 +264,29 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void DefaultMode()
+        {
+            {
+                //既定はSmoothLinearLogを優先する
+                Assert.That(RadialSettings.DefaultMode, Is.EqualTo(RadialMode.SmoothLinearLog));
+            }
+            {
+                //新しく付けたRadialCameraは既定のモードを使う
+                var cameraObject = new GameObject("RadialSettingsTests DefaultMode Camera");
+                try
+                {
+                    cameraObject.AddComponent<Camera>();
+                    RadialCamera radialCamera = cameraObject.AddComponent<RadialCamera>();
+                    Assert.That(radialCamera.mode, Is.EqualTo(RadialSettings.DefaultMode));
+                }
+                finally
+                {
+                    Object.DestroyImmediate(cameraObject);
+                }
+            }
+        }
+
+        [Test]
         public void InvalidMode_FallsBackToDefaultMode()
         {
             var settings = new RadialSettings(

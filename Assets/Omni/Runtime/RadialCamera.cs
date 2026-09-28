@@ -48,7 +48,7 @@ namespace Omni
         /// </summary>
         internal const float MinimumPositive = 1.0e-30f;
 
-        public RadialMode mode = RadialMode.ThresholdLinearLog;
+        public RadialMode mode = RadialSettings.DefaultMode;
 
         [Min(MinimumPositive)] public float octaveStep = 1f;
         [Min(MinimumPositive)] public float linearRadius = 2f;   // ThresholdLinearLog の線形範囲

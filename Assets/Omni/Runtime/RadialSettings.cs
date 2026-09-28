@@ -17,8 +17,13 @@ namespace Omni
     [Serializable]
     public struct RadialSettings : IEquatable<RadialSettings>
     {
-        /// <summary>SceneView Radial編集で既定とするモードです。近傍が1:1になるThresholdLinearLogを使います。</summary>
-        public const RadialMode DefaultMode = RadialMode.ThresholdLinearLog;
+        /// <summary>
+        /// 新規のRadialCameraとSceneView Radial編集で既定とするモードです。境界の無い
+        /// SmoothLinearLogを優先します。近距離も傾き1/ln2で圧縮され、ハードウェアNearは
+        /// 論理Nearと一致せず安全側へ倒れます。近傍を1:1に保つ必要がある構成は
+        /// ThresholdLinearLogを明示します。
+        /// </summary>
+        public const RadialMode DefaultMode = RadialMode.SmoothLinearLog;
 
         /// <summary>放射スケールS（オクターブあたりのUnity単位）の既定値です。</summary>
         public const float DefaultRadialScale = 10f;

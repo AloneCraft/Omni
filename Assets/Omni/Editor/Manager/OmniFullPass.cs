@@ -78,7 +78,7 @@ namespace Omni.Editor.Manager
             if (radialCamera != null)
             {
                 radialCamera.enabled = true;
-                radialCamera.mode = RadialMode.ThresholdLinearLog;
+                radialCamera.mode = RadialSettings.DefaultMode;
                 radialCamera.linearRadius = 10f;
                 radialCamera.octaveStep = 1f;
                 radialCamera.SetIdentityViewScale();
