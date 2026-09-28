@@ -559,6 +559,9 @@ Shader "Omni/Generated/BRG/de63d0f55e2a4524f8b16cfb10945afa"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
+            #pragma vertex vert
+            #pragma fragment frag
+            #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
@@ -592,10 +595,13 @@ Shader "Omni/Generated/BRG/de63d0f55e2a4524f8b16cfb10945afa"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
+            #pragma vertex vert
+            #pragma fragment frag
+            #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
-    
+
         Pass
         {
             Name "ScenePickingPass"
@@ -609,7 +615,11 @@ Shader "Omni/Generated/BRG/de63d0f55e2a4524f8b16cfb10945afa"
             #pragma target 4.5
             #pragma editor_sync_compilation
             #pragma multi_compile DOTS_INSTANCING_ON
-            #pragma target 4.5
+            #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP
+                #pragma target 4.5
+            #else
+                #pragma target 4.5
+            #endif
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -631,7 +641,11 @@ Shader "Omni/Generated/BRG/de63d0f55e2a4524f8b16cfb10945afa"
             #pragma target 4.5
             #pragma editor_sync_compilation
             #pragma multi_compile DOTS_INSTANCING_ON
-            #pragma target 4.5
+            #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP
+                #pragma target 4.5
+            #else
+                #pragma target 4.5
+            #endif
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -639,7 +653,7 @@ Shader "Omni/Generated/BRG/de63d0f55e2a4524f8b16cfb10945afa"
             #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
-}
+    }
 
     FallBack "Hidden/Universal Render Pipeline/FallbackError"
     CustomEditor "UnityEditor.Rendering.Universal.ShaderGUI.LitShader"

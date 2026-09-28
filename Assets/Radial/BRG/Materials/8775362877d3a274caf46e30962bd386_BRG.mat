@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: GalaxyJupiter (BRG Sidecar)
-  m_Shader: {fileID: 4800000, guid: d95766d4ec39d4a478384afc119d2fcb, type: 3}
+  m_Name: 8775362877d3a274caf46e30962bd386_BRG
+  m_Shader: {fileID: 4800000, guid: 9124bd9bc402c1e409aff8172c8681fa, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -113,6 +113,8 @@ Material:
     - _RadialGlobal_UseRadialTransform: 0
     - _RadialGlobal_UseRigidAnchor: 0
     - _ReceiveShadows: 1
+    - _ScreenSpaceReflections: 1
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _Smoothness: 0.05
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1

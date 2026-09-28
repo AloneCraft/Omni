@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: 802d69c6343bb75459d8c11da10c8602_BRG
-  m_Shader: {fileID: 4800000, guid: a57f610540ac95d43a3c13c8c0352a40, type: 3}
+  m_Shader: {fileID: 4800000, guid: a146e26ff85ccdd4fb1a80a0f7cd5e3d, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:

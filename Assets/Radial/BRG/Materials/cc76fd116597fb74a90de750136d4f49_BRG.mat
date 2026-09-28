@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: StageColor_04 (BRG Sidecar)
-  m_Shader: {fileID: 4800000, guid: 525e66c3a8d282847a5fa2d3e25c55c5, type: 3}
+  m_Name: cc76fd116597fb74a90de750136d4f49_BRG
+  m_Shader: {fileID: 4800000, guid: 7e87ffabc8a8f0b469d956dc6e1d5186, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -62,6 +62,10 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _ParallaxMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _PlanetAlbedoTiles:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
@@ -127,6 +131,7 @@ Material:
     - _BaseColor: {r: 1, g: 0.78, b: 0.2, a: 1}
     - _Color: {r: 1, g: 0.78, b: 0.19999996, a: 1}
     - _EmissionColor: {r: 0.65, g: 0.50699997, b: 0.13, a: 0.65}
+    - _PlanetTileLayout: {r: 16, g: 8, b: 0.001953125, a: 0.99609375}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow1: {r: 0, g: 1, b: 0, a: 0}
