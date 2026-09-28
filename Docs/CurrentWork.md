@@ -210,12 +210,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### RENDER-BRG-MV-001: Scene BRGの物体がObject MotionVectorsを書かない
 
-- 状態: 第1段（Passの欠落）は修正済み（2026-09-28）。第2段（描画コマンドの `HasMotion`）とGPU画像での検証は未着手。
-- 第1段の原因と修正: `RadialSceneBrgEditorIntegration.PrepareBrgShaderPrograms` は、重複する `multi_compile_instancing` を避けるため `#include_with_pragmas ".../RadialObjectMotionVectors.hlsl"` を `#include` へ置き換えていた。include内の `#pragma vertex vert`／`#pragma fragment frag` も失われ、Unityはentryの無い `MotionVectors`／`XRMotionVectors` Passを黙って捨てていた（BakedLit 1番目のSubShaderは11 Pass → sidecar 9 Pass）。現在は、include内のpragmaのうち `target`、`multi_compile_instancing`、optional DOTS pragma、DOTS.hlslのinclude_with_pragmasだけを除き、残り（vertex／fragment、FoveatedRenderingKeywords）をPassへ明示する。includeが読めない場合やentry pragmaが揃わない場合は変換を失敗させる。生成器の版を `radial-base-v7-motion-vector-pragmas` へ上げ、既存sidecarは次の準備で1度ずつ作り直される。
-- 第1段の検証: `RadialBrgSceneMaterialCollectionTests` のsidecar契約は、元ShaderとのPass名・順序の完全一致と、全PassのDOTS variant compileを要求する。修正前はBakedLitで失敗し（sidecarに `MotionVectors, XRMotionVectors` が無い）、修正後は36/36で通過した。
-- 第2段（未着手）: Scene BRGの描画コマンドは `BatchDrawCommandFlags.HasMotion` を立てていない（`RadialSceneBatchBackend.Culling.cs`）。UnityのGPU Resident DrawerとEntities Graphicsは、この flag を立てたdrawだけをper-object MotionVectorsとして描く。そのため、Passが読み込まれても、移動するBRG物体はObject MotionVectorsを書かないと推定している（**仮説**。GPU画像では未確認）。静止物のRadial写像の動きは、Omni-awareなCamera MotionVectors（`RadialGenerator.md`）が扱う。
-- GPU検証の前提: Radialの前フレーム状態とURPの前フレーム行列は `Time.frameCount` 単位で更新される。Legacy側でObject MotionVectorsを有効にする `EnableObjectMotionVectors` はPlay中だけ動く。そのため、Edit Modeで1回撮るだけではLegacyとBRGを比べられない。撮影には、既存の `RenderingRegressionAuxiliaryBufferFeature`（PC_High等の `RenderingRegression_*Renderer` に登録済み）でURPのMotionVectorsを複製できる。
-- Guardrail: Passが読み込まれることを、MotionVectorsが正しく書かれることの証拠にしない。GPU画像で、移動する物体の画素に0でない速度がLegacyと一致して出ることを確認するまで、対応済みとしない。
+- 状態: 標準描画（RadialCamera無効）で移動するScene BRG物体は修正・GPU検証済み（2026-09-28）。RadialCamera有効時のBRGのObject MotionVectorsは未検証。
+- 原因1（Pass欠落）: `RadialSceneBrgEditorIntegration.PrepareBrgShaderPrograms` は、重複する `multi_compile_instancing` を避けるため `#include_with_pragmas ".../RadialObjectMotionVectors.hlsl"` を `#include` へ置き換えていた。include内の `#pragma vertex vert`／`#pragma fragment frag` も失われ、Unityはentryの無い `MotionVectors`／`XRMotionVectors` Passを黙って捨てていた。現在は、除くpragmaを限定し、残りをPassへ明示する（`RadialGenerator.md`）。生成器の版は `radial-base-v7-motion-vector-pragmas`。
+- 原因2（描画コマンド）: Scene BRGの描画コマンドは `BatchDrawCommandFlags.HasMotion` を立てていなかった。UnityはこのflagのあるdrawだけをObject MotionVectors passで描く。現在は、Rendererの `motionVectorGenerationMode` が `Object` のdrawに立てる（`RadialSceneBatchBackend.Culling.cs`）。
+- 原因3（前フレーム行列）: residentの前フレーム行列は、Transformが変わった更新でしか進まなかった。そのため、一度動いて止まった物体は前フレーム≠現フレームのままで、`HasMotion` のdrawが移動時の速度を書き続けた。現在は、`Time.frameCount` が進んだ最初の更新で、動かなかったresidentの前フレーム行列を現在へ揃える。同じフレーム内の再更新では進めない（`RadialSceneBatchBackend.Data.cs`）。
+- 検証: `capture-brg-motion-vectors`（`Verification.md`）。01_BakedLitの物体を、Cameraの横方向へ視野幅の8%動かす。期待値0.08000に対し、標準URPの対照は0.08942で、測り方が正しいことを示す。BRGは、修正前は移動中が全画素0だった（`HasMotion` 無し。`TestResults/BrgMotionVectors/20260928-130057-522`）。修正後は、移動中が0.08942、止まって5フレーム後が0.00000だった（`20260928-130131-046`）。修正1は `RadialBrgSceneMaterialCollectionTests` の、元ShaderとのPass名・順序の完全一致で検証する。
+- 観測済みで原因未確定: (1) Play中の二次Cameraでは、LegacyのRadial Renderer（`01_BakedLit_Omni`）が1画素も写らない（`forceRenderingOff=false`、隠した理由の記録も無い。Edit Modeでは写る）。(2) Edit Modeでは、標準URPの対照でもObject MotionVectorsが0になる。(3) 無効化したCameraを明示的に描く撮り方では、標準URPの対照が止まった後も移動時の速度を返し続ける。そのため、停止後の0はBRGだけに要求している。
+- 未確認のリスク: URPの材質検証は、Materialの `MotionVectors` Passを `disabledShaderPasses` で無効にすることがある（利用者のManager変換後の `01_BakedLit_Omni.mat` で観測）。sidecar Materialで同じことが起きた場合のBRGの挙動は確かめていない。
+- Guardrail: Passが読み込まれることを、MotionVectorsが正しく書かれることの証拠にしない。移動中の値は、標準URPの対照が期待値と合う撮影でだけ採点する。
 
 ### RADIAL-SAFE-002: 自己中心Radialのvarying補間補正
 

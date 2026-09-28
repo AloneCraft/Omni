@@ -1898,6 +1898,16 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "capture-brg-motion-vectors")
+            {
+                string summary = string.Empty;
+                StartEditorCoroutine(
+                    id,
+                    OmniBrgMotionVectorVerification.Capture(value => summary = value),
+                    () => summary);
+                return;
+            }
+
             if (command == "reset-rendering-regression-automation")
             {
                 WriteResponse(id, true, ResetRenderingRegressionAutomationState());

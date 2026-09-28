@@ -52,8 +52,12 @@ namespace Omni.BatchRendering
             using var profile = s_UpdateResidentDataMarker.Auto();
             if (!IsActive || m_Disposed || !m_Transforms.isCreated) return false;
             m_TransformChanged[0] = 0;
+            int frame = Time.frameCount;
+            bool newFrame = frame != m_LastTransformUpdateFrame;
+            m_LastTransformUpdateFrame = frame;
             JobHandle handle = new UpdateTransformsJob
             {
+                NewFrame = newFrame,
                 ObjectToWorld = m_ObjectToWorld,
                 WorldToObject = m_WorldToObject,
                 PreviousObjectToWorld = m_PreviousObjectToWorld,
@@ -1233,6 +1237,9 @@ namespace Omni.BatchRendering
             [NativeDisableParallelForRestriction] public NativeArray<byte> ChangedResidents;
             [ReadOnly] public NativeArray<int> TransformResidentIndices;
 
+            /// <summary>前回の更新からTime.frameCountが進んだかどうかです。</summary>
+            public bool NewFrame;
+
             public void Execute(int index, TransformAccess transform)
             {
                 int resident = TransformResidentIndices[index];
@@ -1240,12 +1247,28 @@ namespace Omni.BatchRendering
                 RadialPackedMatrix packed = RadialPackedMatrix.FromMatrix(in matrix);
                 if (PackedEquals(ObjectToWorld[resident], packed))
                 {
+                    // 前フレームに動いて止まったresidentは、フレームが進んだ最初の更新で
+                    // 前フレーム行列を現在へ揃えます。揃えないと、HasMotionのdrawが止まった
+                    // 物体へ移動時の速度を書き続けます（RENDER-BRG-MV-001）。
+                    if (NewFrame && !PackedEquals(PreviousObjectToWorld[resident], packed))
+                    {
+                        PreviousObjectToWorld[resident] = ObjectToWorld[resident];
+                        PreviousWorldToObject[resident] = WorldToObject[resident];
+                        ChangedResidents[resident] = 1;
+                        Changed[0] = 1;
+                        return;
+                    }
+
                     ChangedResidents[resident] = 0;
                     return;
                 }
                 ChangedResidents[resident] = 1;
-                PreviousObjectToWorld[resident] = ObjectToWorld[resident];
-                PreviousWorldToObject[resident] = WorldToObject[resident];
+                // 同じフレーム内で再び動いた場合は、前フレーム行列をフレーム開始時のまま保ちます。
+                if (NewFrame)
+                {
+                    PreviousObjectToWorld[resident] = ObjectToWorld[resident];
+                    PreviousWorldToObject[resident] = WorldToObject[resident];
+                }
                 ObjectToWorld[resident] = packed;
                 Matrix4x4 inverse = matrix.inverse;
                 WorldToObject[resident] = RadialPackedMatrix.FromMatrix(in inverse);

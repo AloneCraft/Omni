@@ -164,6 +164,8 @@ namespace Omni.BatchRendering
         private NativeArray<int> m_BatchInstanceIds;
         private NativeArray<int> m_TransformChanged;
         private NativeArray<byte> m_TransformChangedResidents;
+        // 前フレーム行列を進めた最後のTime.frameCountです。同じフレーム内の再更新では進めません。
+        private int m_LastTransformUpdateFrame = -1;
         private NativeArray<byte> m_StaticFlags;
         private NativeArray<int> m_TransformResidentIndices;
         private HashSet<int> m_DirtyResidents = new();

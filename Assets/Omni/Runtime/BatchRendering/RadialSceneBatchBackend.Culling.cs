@@ -366,11 +366,22 @@ namespace Omni.BatchRendering
             int sortingOffset = hasSortingPosition
                 ? ResolveSortingPositionOffset(commandIndex)
                 : 0;
+            BatchDrawCommandFlags flags = BatchDrawCommandFlags.None;
+            if (hasSortingPosition)
+            {
+                flags |= BatchDrawCommandFlags.HasSortingPosition;
+            }
+
+            // UnityはHasMotionを持つdrawだけをObject MotionVectors passで描きます。
+            // Object指定のRendererは、Radial写像を織り込んだMotionVectors passを必ず通します。
+            if (batch.MotionMode == MotionVectorGenerationMode.Object)
+            {
+                flags |= BatchDrawCommandFlags.HasMotion;
+            }
+
             allocation.DrawCommands[commandIndex] = new BatchDrawCommand
             {
-                flags = hasSortingPosition
-                    ? BatchDrawCommandFlags.HasSortingPosition
-                    : BatchDrawCommandFlags.None,
+                flags = flags,
                 batchID = cameraBatchId,
                 materialID = batch.MaterialId,
                 meshID = batch.MeshId,
