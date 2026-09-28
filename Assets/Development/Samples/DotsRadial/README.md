@@ -51,7 +51,7 @@ Entities GraphicsとEntity所有adapterが読む`_OmniRadialCamera_*`は、製�
 
 開いているEditorのメニューでは次を実行します。
 
-`Tools > Omni Development > DOTS Radial > Build Sample`
+`Window > Omni Development > DOTS Radial > Build Sample`
 
 生成物は`Generated/`に作られます。22個のMaterialはVerification配下のMaterialを参照せず、製造済みShaderからDevelopmentサンプル自身が生成します。
 

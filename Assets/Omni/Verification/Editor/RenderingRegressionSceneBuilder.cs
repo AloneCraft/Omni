@@ -60,7 +60,7 @@ namespace Omni.Verification.Editor
             new("VFX_LitDecal", "Packages/com.unity.visualeffectgraph/Samples~/VFXLearningTemplates/VFX/DecalParticles.vfx", "URP Lit Decal", false),
         };
 
-        [MenuItem("Tools/Omni/Verification/Build Rendering Regression")]
+        [MenuItem("Window/Omni Development/Verification/Build Rendering Regression")]
         public static string BuildAll()
         {
             EnsureFolders();

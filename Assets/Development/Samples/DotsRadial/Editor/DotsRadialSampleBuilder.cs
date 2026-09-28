@@ -42,19 +42,19 @@ namespace Omni.Development.DotsRadial.Editor
         private const string MaterialRoot = GeneratedRoot + "/Materials";
         private const string MeshRoot = GeneratedRoot + "/Meshes";
 
-        [MenuItem("Tools/Omni Development/DOTS Radial/Build Sample")]
+        [MenuItem("Window/Omni Development/DOTS Radial/Build Sample")]
         public static void BuildMenu()
         {
             Debug.Log(Build());
         }
 
-        [MenuItem("Tools/Omni Development/DOTS Radial/Open 3D Research Base")]
+        [MenuItem("Window/Omni Development/DOTS Radial/Open 3D Research Base")]
         public static void OpenThreeDimensionalMenu()
         {
             OpenThreeDimensional();
         }
 
-        [MenuItem("Tools/Omni Development/DOTS Radial/Open 2D Lab")]
+        [MenuItem("Window/Omni Development/DOTS Radial/Open 2D Lab")]
         public static void OpenTwoDimensionalMenu()
         {
             OpenTwoDimensional();

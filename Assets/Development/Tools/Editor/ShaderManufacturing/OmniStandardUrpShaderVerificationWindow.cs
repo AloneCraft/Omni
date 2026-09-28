@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager
         private VisualElement m_ModuleList;
         private Label m_StatusLabel;
 
-        [MenuItem("Tools/Omni Development/Open Standard URP Shader Verification Hub")]
+        [MenuItem("Window/Omni Development/Verification/Open Standard URP Shader Verification Hub")]
         public static void Open()
         {
             GetWindow<OmniStandardUrpShaderVerificationWindow>(

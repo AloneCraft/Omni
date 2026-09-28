@@ -54,7 +54,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>生成、コンパイル検査、カタログ固定を1回の製造工程として実行します。</summary>
-        [MenuItem("Tools/Omni Development/Manufacture Standard URP Shaders")]
+        [MenuItem("Window/Omni Development/Manufacture Standard URP Shaders")]
         public static void ManufactureMenu()
         {
             if(!TryManufacture(out string report))

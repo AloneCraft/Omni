@@ -59,7 +59,7 @@ namespace Omni.Verification.Editor
         private static ApvBakeAutomationState s_ApvBakeState;
         private static string s_ApvBakeMessage = "Not started.";
 
-        [MenuItem("Tools/Omni/Verification/Build Lighting Verification")]
+        [MenuItem("Window/Omni Development/Verification/Build Lighting Verification")]
         public static string BuildAll()
         {
             EnsureFolder(LightingVerificationPaths.Root);
@@ -99,7 +99,7 @@ namespace Omni.Verification.Editor
                 "registered APV Baking Set; connected Hub additive loader.";
         }
 
-        [MenuItem("Tools/Omni/Verification/Build Realtime Shadow Verification")]
+        [MenuItem("Window/Omni Development/Verification/Build Realtime Shadow Verification")]
         public static string BuildRealtimeShadows()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -139,7 +139,7 @@ namespace Omni.Verification.Editor
             return "Built " + LightingVerificationPaths.RealtimeShadowScene;
         }
 
-        [MenuItem("Tools/Omni/Verification/Build Terminal Shadow Isolation")]
+        [MenuItem("Window/Omni Development/Verification/Build Terminal Shadow Isolation")]
         public static string BuildTerminalShadowIsolation()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -178,7 +178,7 @@ namespace Omni.Verification.Editor
 
             return "Built " + LightingVerificationPaths.TerminalShadowIsolationScene;
         }
-        [MenuItem("Tools/Omni/Verification/Build Terminal Lighting Regression")]
+        [MenuItem("Window/Omni Development/Verification/Build Terminal Lighting Regression")]
         public static string BuildTerminalLightingRegression()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)

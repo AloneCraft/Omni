@@ -49,7 +49,7 @@ namespace Omni.Verification.Editor
 
         internal static IReadOnlyList<SceneCameraTarget> Targets => s_Targets;
 
-        [MenuItem("Tools/Omni Development/Install Verification Fly Cameras")]
+        [MenuItem("Window/Omni Development/Verification/Install Verification Fly Cameras")]
         public static void InstallMenu()
         {
             InstallAll();

@@ -37,7 +37,7 @@ namespace Omni.Editor.Manager
             public string[] assetPaths;
         }
 
-        [MenuItem("Tools/Omni Development/Export Verified Omni Package")]
+        [MenuItem("Window/Omni Development/Export Verified Omni Package")]
         public static void ExportMenu()
         {
             Debug.Log(Export());

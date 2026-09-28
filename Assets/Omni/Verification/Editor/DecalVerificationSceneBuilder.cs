@@ -38,7 +38,7 @@ namespace Omni.Verification.Editor
         private const string ReceiverMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalReceiver_Source.mat";
         private const string MarkerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalMarker_Source.mat";
 
-        [MenuItem("Tools/Omni/Verification/Build Decal Verification")]
+        [MenuItem("Window/Omni Development/Verification/Build Decal Verification")]
         private static void BuildMenu() => Debug.Log(Build());
 
         /// <summary>専用の2 Sceneだけを加算生成し、元Sceneの未保存内容とactive Sceneを保持します。</summary>

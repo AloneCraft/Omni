@@ -515,27 +515,6 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if (command == "migrate-asset-store-layout")
-            {
-                WriteResponse(
-                    id,
-                    true,
-                    Omni.Development.OmniAssetStoreLayoutMigration.Run());
-                return;
-            }
-
-            if (command == "migrate-radial-output-layout")
-            {
-                string layoutReport = Omni.Development.OmniRadialOutputLayoutMigration.Run();
-                if (!Omni.Editor.Manager.OmniStandardUrpShaderManufacturer.TryManufacture(
-                        out string manufactureReport))
-                {
-                    throw new InvalidOperationException(manufactureReport);
-                }
-                WriteResponse(id, true, layoutReport + Environment.NewLine + manufactureReport);
-                return;
-            }
-
             if (command == "build-log-depth-verification")
             {
                 WriteResponse(id, true, Omni.Editor.LogDepthVerificationBuilder.Build());
@@ -692,13 +671,10 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if (command == "open-functions-shader-comparison" || command == "open-decal-octave-demo")
+            if (command == "open-decal-octave-demo")
             {
-                string menu = command == "open-functions-shader-comparison"
-                    ? "Tools/Omni/Verification/Functions Shader Comparison"
-                    : "Tools/Omni/Verification/Decal Octave Demo";
-                bool opened = EditorApplication.ExecuteMenuItem(menu);
-                WriteResponse(id, opened, (opened ? "Opened " : "Could not open ") + menu);
+                Omni.Verification.Editor.DecalOctaveDemoWindow.OpenWindow();
+                WriteResponse(id, true, "Opened Decal Octave Demo");
                 return;
             }
 
@@ -9284,7 +9260,7 @@ public static class OmniOpenEditorAutomation
         "Omni.Development.ProjectMaintenance.OmniProjectCleanOptions, Omni.ProjectMaintenance";
 
     /// <summary>
-    /// Tools/Omni Development/Debug/Clean Project to Pre-Omni State の既定選択
+    /// Window/Omni Development/Debug/Clean Project to Pre-Omni State の既定選択
     /// （生成物・キャッシュを削除、Logs・TestResultsは残す、終了後に再起動）です。
     /// Omni.ProjectMaintenanceは自動参照されない開発用アセンブリなのでリフレクションで呼びます。
     /// </summary>

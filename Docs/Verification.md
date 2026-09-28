@@ -22,7 +22,7 @@
 | 描画統合回帰の生成 | `build-rendering-regression` |
 | 描画統合回帰の契約 | `run-rendering-regression-contract-tests` |
 | Checker Decal専用Sceneの生成 | `build-decal-verification` |
-| Functions共通のEditor比較UI | `open-functions-shader-comparison` ／ `run-functions-shader-comparison-tests` |
+| Functions共通のEditor比較UI | `run-functions-shader-comparison-tests` |
 | 実旧床UV式の独立した比較デモ | `build-legacy-floor-uv-demo`（専用Shaderのみ）、`build-floor-uv-demo-scene`（永続Scene/材質/mesh）、`run-legacy-floor-uv-demo-tests` |
 | DecalのOctaveStep不変性 | `run-decal-verification-tests` |
 | BRG入力8件の実行順切分け | `run-decal-input-only-tests`（入力のみ8件）、`run-decal-surface-input-sequence`／`run-decal-checker-input-sequence`（各先行checker 8件＋入力8件）、`run-decal-preinput-without-demo`（先行20件＋入力8件）、`run-decal-preinput-with-persistent-demo`／`run-decal-preinput-with-legacy-demo`（各床デモ2件を追加して30件）、`run-decal-flooruv-input-sequence`（両床デモ4件＋入力8件）。全34件で過去に観測した履歴依存の調査用であり、個別の合格は全件の代用ではない。 |
@@ -97,7 +97,7 @@ UIと所有管理はEditor assemblyだけにあり、新しいRuntimeコンポ�
 
 ### DecalのOctaveStep比較
 
-目視確認は `Tools > Omni > Verification > Decal Octave Demo` を開きます。「検証シーンを開く」で `Functions/DecalDemo.unity` を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。OctaveStep `1 / 0.1 / 0.01` と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
+目視確認は `Window > Omni Development > Verification > Decal Octave Demo` を開きます。「検証シーンを開く」で `Functions/DecalDemo.unity` を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。OctaveStep `1 / 0.1 / 0.01` と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
 
 `build-decal-verification` は `Assets/Omni/Verification/Functions/Decal.unity` の固定fixtureと `DecalDemo.unity` の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
 
@@ -142,7 +142,7 @@ Standard URP Shader Verificationで`Load Hub + Modules`を使うと22 Module Sce
 
 ## Omni導入前の状態へ戻す（デバッグ用）
 
-`Tools/Omni Development/Debug/Clean Project to Pre-Omni State…` は、購入者が初めて導入する状態を再現するための開発用メニューです（`Assets/Development/Tools/Editor/ProjectMaintenance`、製品には含めない）。
+`Window/Omni Development/Debug/Clean Project to Pre-Omni State…` は、購入者が初めて導入する状態を再現するための開発用メニューです（`Assets/Development/Tools/Editor/ProjectMaintenance`、製品には含めない）。
 
 - 「確認」で、戻すMaterialの数（`OmniMaterialShaderSwitchService.RevertAll` のdry run）、URPのCamera MotionVectors resourceの接続状態、削除するパスとサイズ、`Assets/Radial` のGUIDを参照している資産（削除後に参照が切れる）を表示します。確認するまで実行できません。
 - 実行すると、Editor内ではOmniが書き換えた既存資産だけを戻します。MaterialのShaderを `RevertAll` で、URPのresourceを `OmniUniversalRendererResourceInstaller.RestoreDefault` で戻します。どちらかが失敗したら何も消しません。

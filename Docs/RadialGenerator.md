@@ -40,7 +40,7 @@ Color、Depth、Picking、境界の投影は同じ空間契約を満たします
 
 ShadowCasterとMetaは描画カメラ基準のRadial投影を行わず、physical空間を維持します。標準meshのMotionVectorsは現在／前フレームのcamera packetとUnityの前フレームobject matrixから別々にRadial位置を復元します。画面全体のCamera MotionVectorsは、公開`UniversalRendererResources.cameraMotionVector`を通常Camera互換のOmni-aware Shaderへ差し替え、Radial depthを現在の論理相対位置へ逆写像してから前フレームのcurve／eye／centerで再投影します。初回または履歴欠落時はゼロ速度へfail closedします。URP 17.5標準Particle ShaderにはMotionVectors passが存在しないため、変換器が架空のpassを追加しません。VFX Graph／Shader Graphのmotion経路は各専用変換契約で扱います。XR Camera MotionVectorsは別resource経路のため、現時点の対応範囲に含めません。
 
-Camera MotionVectorsの差し替えはShader一括生成時に保存され、Player buildへ含まれます。Shader内でcamera packetの有無を分岐するため、通常CameraとOmni Cameraが同じ共有resourceを使用できます。Omniを削除する前は`Tools > Omni > Restore URP Camera MotionVectors Resource`でURP標準参照へ戻します。
+Camera MotionVectorsの差し替えはShader一括生成時に保存され、Player buildへ含まれます。Shader内でcamera packetの有無を分岐するため、通常CameraとOmni Cameraが同じ共有resourceを使用できます。URP標準参照へ戻す処理は `OmniUniversalRendererResourceInstaller.RestoreDefault` です。製品にはこれを呼ぶメニューが無く（未対応、`CurrentWork.md`）、開発用の `Window/Omni Development/Debug/Clean Project to Pre-Omni State…` が実行時に呼びます。
 
 URP更新時はアンカー不一致を部分変換せず失敗させます。Unity／URPを更新した後はsidecar再生成、validator、golden、生成Shaderコンパイルを必ず実行し、新版のpass構成を確認してから対応済みとします。
 

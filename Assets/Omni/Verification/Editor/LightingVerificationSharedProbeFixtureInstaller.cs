@@ -15,7 +15,7 @@ namespace Omni.Verification.Editor
     public static partial class LightingVerificationSceneBuilder
     {
         private const string SharedProbeFixtureMenu =
-            "Tools/Omni/Verification/Install Shared APV and Light Probe Fixture";
+            "Window/Omni Development/Verification/Install Shared APV and Light Probe Fixture";
         internal const string WarmGiSourceName = "Warm GI Source";
         internal const string CoolGiSourceName = "Cool GI Source";
 

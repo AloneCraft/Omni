@@ -23,7 +23,7 @@ namespace Omni.Verification.Editor
         /// Terminalの球mesh/Materialと焼成反射Cubemapだけを原点へ移し、
         /// 再度開ける最小Sceneを作る。TerminalSceneとベイク資産は変更しない。
         /// </summary>
-        [MenuItem("Tools/Omni/Verification/Build Terminal Ball Isolation Scene")]
+        [MenuItem("Window/Omni Development/Verification/Build Terminal Ball Isolation Scene")]
         public static string BuildTerminalBallIsolationScene()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling)

@@ -130,7 +130,7 @@ namespace Omni.Editor.Manager
                 "Assets/Omni/Demo/EarthToMoon/SurfaceTrial"),
         };
 
-        [MenuItem("Tools/Omni Development/Build Standard URP Shader Verification")]
+        [MenuItem("Window/Omni Development/Verification/Build Standard URP Shader Verification")]
         public static void BuildMenu()
         {
             Debug.Log(Build());
