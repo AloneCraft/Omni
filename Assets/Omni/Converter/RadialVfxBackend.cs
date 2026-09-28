@@ -493,9 +493,18 @@ namespace Omni.Converter
             }
             catch (Exception exception)
             {
-                RestoreFiles(writtenFiles, previousContents);
-                s_LastError = exception.Message;
-                error = exception.Message;
+                string failure=exception.Message;
+                try
+                {
+                    RestoreFiles(writtenFiles, previousContents);
+                }
+                catch(Exception restoreException)
+                {
+                    failure+="; VFX file rollback failed: "+restoreException.Message;
+                    Debug.LogError("[Omni VFX] Rollback failure: " + restoreException);
+                }
+                s_LastError = failure;
+                error = failure;
                 Debug.LogError("[Omni VFX] " + exception);
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
                 return false;

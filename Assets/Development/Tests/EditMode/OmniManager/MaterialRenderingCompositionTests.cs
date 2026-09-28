@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using Omni.Localization;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -98,6 +99,35 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(radial.IsFullyRadial,Is.True);
             Assert.That(excludedOnly.IsFullyStandard,Is.False);
             Assert.That(excludedOnly.IsFullyRadial,Is.False);
+        }
+
+        [TestCase(RadialVersionState.NotGenerated)]
+        [TestCase(RadialVersionState.GeneratedUnused)]
+        [TestCase(RadialVersionState.BundledUnused)]
+        public void SceneMaterialState_ReportsCurrentStandardShaderInsteadOfPreparation(
+            RadialVersionState preparation)
+        {
+            var entry=new MaterialEntry
+            {
+                ShaderUsage=MaterialShaderUsageKind.CustomStandard,
+                RadialState=preparation,
+            };
+
+            Assert.That(MaterialsTab.GetCurrentShaderStateLabel(entry),
+                Is.EqualTo(OmniL10n.Tr("Standard")));
+        }
+
+        [TestCase(MaterialShaderUsageKind.CustomRadial,RadialVersionState.InUse,"Logarithmic")]
+        [TestCase(MaterialShaderUsageKind.DiagnosticRadial,RadialVersionState.ConversionError,
+            "Conversion error / Diagnostic display")]
+        [TestCase(MaterialShaderUsageKind.Missing,RadialVersionState.MissingReference,"Missing reference")]
+        public void SceneMaterialState_ReportsAppliedShaderOrProblem(
+            MaterialShaderUsageKind usage,RadialVersionState preparation,string expectedKey)
+        {
+            var entry=new MaterialEntry{ShaderUsage=usage,RadialState=preparation};
+
+            Assert.That(MaterialsTab.GetCurrentShaderStateLabel(entry),
+                Is.EqualTo(OmniL10n.Tr(expectedKey)));
         }
 
         private static MaterialRenderingComposition Compose(

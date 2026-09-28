@@ -14,6 +14,244 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.Converter::Omni.Converter.OmniMaterialShaderMappingStore
   m_TransactionInProgress: 0
   m_TransactionId: 
-  m_Entries: []
+  m_Entries:
+  - TransactionId: 
+    Material: {fileID: 2100000, guid: d54957eb72036164ba022a78750a1923, type: 2}
+    OriginalShader: {fileID: -6465566751694194690, guid: 1dcfcf6cb22c46d479bed98ead9075ea, type: 3}
+    OmniShader: {fileID: -6465566751694194690, guid: 4dd43994a6976044ba45791033f3f2f4, type: 3}
+    MaterialGuid: d54957eb72036164ba022a78750a1923
+    MaterialLocalId: 2100000
+    OriginalRawRenderQueue: -1
+    AppliedRawRenderQueue: -1
+    OriginalKeywords: []
+    AppliedKeywords: []
+    OriginalInstancing: 1
+    AppliedInstancing: 1
+    OriginalDoubleSidedGi: 0
+    AppliedDoubleSidedGi: 0
+    OriginalGiFlags: 4
+    AppliedGiFlags: 4
+    OriginalPasses:
+    - Name: DBufferProjector
+      Enabled: 1
+    - Name: DecalScreenSpaceProjector
+      Enabled: 1
+    - Name: DecalGBufferProjector
+      Enabled: 1
+    - Name: DBufferMesh
+      Enabled: 1
+    - Name: DecalScreenSpaceMesh
+      Enabled: 1
+    - Name: DecalGBufferMesh
+      Enabled: 1
+    - Name: ScenePickingPass
+      Enabled: 1
+    AppliedPasses:
+    - Name: DBufferProjector
+      Enabled: 1
+    - Name: DecalScreenSpaceProjector
+      Enabled: 1
+    - Name: DecalGBufferProjector
+      Enabled: 1
+    - Name: DBufferMesh
+      Enabled: 1
+    - Name: DecalScreenSpaceMesh
+      Enabled: 1
+    - Name: DecalGBufferMesh
+      Enabled: 1
+    - Name: ScenePickingPass
+      Enabled: 1
+  - TransactionId: 
+    Material: {fileID: 2100000, guid: 80c30fb6eb1f0f946a6ac66950caf2ca, type: 2}
+    OriginalShader: {fileID: -6465566751694194690, guid: 1dcfcf6cb22c46d479bed98ead9075ea, type: 3}
+    OmniShader: {fileID: -6465566751694194690, guid: 4dd43994a6976044ba45791033f3f2f4, type: 3}
+    MaterialGuid: 80c30fb6eb1f0f946a6ac66950caf2ca
+    MaterialLocalId: 2100000
+    OriginalRawRenderQueue: 2001
+    AppliedRawRenderQueue: 2001
+    OriginalKeywords: []
+    AppliedKeywords: []
+    OriginalInstancing: 1
+    AppliedInstancing: 1
+    OriginalDoubleSidedGi: 0
+    AppliedDoubleSidedGi: 0
+    OriginalGiFlags: 4
+    AppliedGiFlags: 4
+    OriginalPasses:
+    - Name: DBufferProjector
+      Enabled: 1
+    - Name: DecalScreenSpaceProjector
+      Enabled: 1
+    - Name: DecalGBufferProjector
+      Enabled: 1
+    - Name: DBufferMesh
+      Enabled: 1
+    - Name: DecalScreenSpaceMesh
+      Enabled: 1
+    - Name: DecalGBufferMesh
+      Enabled: 1
+    - Name: ScenePickingPass
+      Enabled: 1
+    AppliedPasses:
+    - Name: DBufferProjector
+      Enabled: 1
+    - Name: DecalScreenSpaceProjector
+      Enabled: 1
+    - Name: DecalGBufferProjector
+      Enabled: 1
+    - Name: DBufferMesh
+      Enabled: 1
+    - Name: DecalScreenSpaceMesh
+      Enabled: 1
+    - Name: DecalGBufferMesh
+      Enabled: 1
+    - Name: ScenePickingPass
+      Enabled: 1
+  - TransactionId: 
+    Material: {fileID: 2100000, guid: 20fc00c1811284e31944e7e6664beeab, type: 2}
+    OriginalShader: {fileID: -6465566751694194690, guid: 21cd24890ed9446e1915b8843121a238, type: 3}
+    OmniShader: {fileID: -6465566751694194690, guid: dbc142efa392d8343a41e0920aad510b, type: 3}
+    MaterialGuid: 20fc00c1811284e31944e7e6664beeab
+    MaterialLocalId: 2100000
+    OriginalRawRenderQueue: -1
+    AppliedRawRenderQueue: -1
+    OriginalKeywords: []
+    AppliedKeywords: []
+    OriginalInstancing: 0
+    AppliedInstancing: 0
+    OriginalDoubleSidedGi: 0
+    AppliedDoubleSidedGi: 0
+    OriginalGiFlags: 4
+    AppliedGiFlags: 4
+    OriginalPasses:
+    - Name: DBufferProjector
+      Enabled: 1
+    - Name: DecalScreenSpaceProjector
+      Enabled: 1
+    - Name: DecalGBufferProjector
+      Enabled: 1
+    - Name: DBufferMesh
+      Enabled: 1
+    - Name: DecalScreenSpaceMesh
+      Enabled: 1
+    - Name: DecalGBufferMesh
+      Enabled: 1
+    - Name: ScenePickingPass
+      Enabled: 1
+    AppliedPasses:
+    - Name: DBufferProjector
+      Enabled: 1
+    - Name: DecalScreenSpaceProjector
+      Enabled: 1
+    - Name: DecalGBufferProjector
+      Enabled: 1
+    - Name: DBufferMesh
+      Enabled: 1
+    - Name: DecalScreenSpaceMesh
+      Enabled: 1
+    - Name: DecalGBufferMesh
+      Enabled: 1
+    - Name: ScenePickingPass
+      Enabled: 1
+  - TransactionId: 
+    Material: {fileID: 2100000, guid: db286d86b5dfda14aa0303150f8700a2, type: 2}
+    OriginalShader: {fileID: -6465566751694194690, guid: 1dcfcf6cb22c46d479bed98ead9075ea, type: 3}
+    OmniShader: {fileID: -6465566751694194690, guid: 4dd43994a6976044ba45791033f3f2f4, type: 3}
+    MaterialGuid: db286d86b5dfda14aa0303150f8700a2
+    MaterialLocalId: 2100000
+    OriginalRawRenderQueue: -1
+    AppliedRawRenderQueue: -1
+    OriginalKeywords: []
+    AppliedKeywords: []
+    OriginalInstancing: 1
+    AppliedInstancing: 1
+    OriginalDoubleSidedGi: 0
+    AppliedDoubleSidedGi: 0
+    OriginalGiFlags: 4
+    AppliedGiFlags: 4
+    OriginalPasses:
+    - Name: DBufferProjector
+      Enabled: 1
+    - Name: DecalScreenSpaceProjector
+      Enabled: 1
+    - Name: DecalGBufferProjector
+      Enabled: 1
+    - Name: DBufferMesh
+      Enabled: 1
+    - Name: DecalScreenSpaceMesh
+      Enabled: 1
+    - Name: DecalGBufferMesh
+      Enabled: 1
+    - Name: ScenePickingPass
+      Enabled: 1
+    AppliedPasses:
+    - Name: DBufferProjector
+      Enabled: 1
+    - Name: DecalScreenSpaceProjector
+      Enabled: 1
+    - Name: DecalGBufferProjector
+      Enabled: 1
+    - Name: DBufferMesh
+      Enabled: 1
+    - Name: DecalScreenSpaceMesh
+      Enabled: 1
+    - Name: DecalGBufferMesh
+      Enabled: 1
+    - Name: ScenePickingPass
+      Enabled: 1
+  - TransactionId: 
+    Material: {fileID: 2100000, guid: 96c9bcc553a8422bb0fd8c88d05a2684, type: 2}
+    OriginalShader: {fileID: -6465566751694194690, guid: a3d800b099a06e0478fb790c5e79057a, type: 3}
+    OmniShader: {fileID: -6465566751694194690, guid: df0978afaa8a64241a968a65691b1160, type: 3}
+    MaterialGuid: 96c9bcc553a8422bb0fd8c88d05a2684
+    MaterialLocalId: 2100000
+    OriginalRawRenderQueue: -1
+    AppliedRawRenderQueue: -1
+    OriginalKeywords: []
+    AppliedKeywords: []
+    OriginalInstancing: 0
+    AppliedInstancing: 0
+    OriginalDoubleSidedGi: 0
+    AppliedDoubleSidedGi: 0
+    OriginalGiFlags: 4
+    AppliedGiFlags: 4
+    OriginalPasses:
+    - Name: ForwardLit
+      Enabled: 1
+    - Name: GBuffer
+      Enabled: 1
+    - Name: ShadowCaster
+      Enabled: 1
+    - Name: MotionVectors
+      Enabled: 0
+    - Name: DepthNormals
+      Enabled: 1
+    - Name: Meta
+      Enabled: 1
+    - Name: SceneSelectionPass
+      Enabled: 1
+    - Name: ScenePickingPass
+      Enabled: 1
+    - Name: Universal 2D
+      Enabled: 1
+    AppliedPasses:
+    - Name: ForwardLit
+      Enabled: 1
+    - Name: GBuffer
+      Enabled: 1
+    - Name: ShadowCaster
+      Enabled: 1
+    - Name: MotionVectors
+      Enabled: 0
+    - Name: DepthNormals
+      Enabled: 1
+    - Name: Meta
+      Enabled: 1
+    - Name: SceneSelectionPass
+      Enabled: 1
+    - Name: ScenePickingPass
+      Enabled: 1
+    - Name: Universal 2D
+      Enabled: 1
   m_BuiltInReplacements: []
   m_DiagnosticReplacements: []

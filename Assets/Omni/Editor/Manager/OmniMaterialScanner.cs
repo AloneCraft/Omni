@@ -641,7 +641,12 @@ namespace Omni.Editor.Manager
             {
                 Material[] materials=renderer.sharedMaterials;
                 for(int slot=0;slot<materials.Length;slot++)
+                {
+                    // VFX Graph所有の非Asset MaterialはVFX backendで別途検証する。
+                    if(RadialVfxBackend.IsManagedRuntimeMaterial(renderer,materials[slot]))
+                        continue;
                     AddUsage(result,materials[slot],renderer.gameObject,"Renderer",slot);
+                }
             }
 
             foreach(Terrain terrain in RadialSceneMaterialState.EnumerateTerrains())

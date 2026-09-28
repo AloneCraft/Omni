@@ -765,7 +765,14 @@ namespace Omni.Converter{
         private static void CollectLoadedSceneMaterials(
             HashSet<Material> materials,Dictionary<Material,int> usageCount){
             foreach(Renderer renderer in RadialSceneMaterialState.EnumerateRenderers()){
-                AddMaterials(renderer.sharedMaterials,materials,usageCount);
+                Material[] slots=renderer.sharedMaterials;
+                for(int slot=0;slots!=null&&slot<slots.Length;slot++){
+                    // VFX Graphの実行時Materialは永続.matとして書き換えず、
+                    // RadialVfxBackendの準備状態で検証する。
+                    if(!RadialVfxBackend.IsManagedRuntimeMaterial(renderer,slots[slot])){
+                        AddMaterial(slots[slot],materials,usageCount);
+                    }
+                }
             }
 
             foreach(Terrain terrain in RadialSceneMaterialState.EnumerateTerrains()){
@@ -1667,16 +1674,6 @@ namespace Omni.Converter{
             RadialGlobalRenderSystem.MarkDirty();
             return new Result(true,pending.Count+pendingBuiltIns.Count+
                 pendingDiagnostics.Count,string.Empty);
-        }
-
-        private static void AddMaterials(
-            Material[] source,HashSet<Material> materials,Dictionary<Material,int> usageCount){
-            if(source==null){
-                return;
-            }
-            for(int index=0;index<source.Length;index++){
-                AddMaterial(source[index],materials,usageCount);
-            }
         }
 
         private static void AddMaterial(

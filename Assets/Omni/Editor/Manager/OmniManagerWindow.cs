@@ -31,6 +31,21 @@ namespace Omni.Editor.Manager
         [NonSerialized]
         private string m_ManifestPersistenceWarning;
 
+        [NonSerialized]
+        private string m_SwitchFailureReason;
+
+        [NonSerialized]
+        private string m_SwitchFailureStage;
+
+        [NonSerialized]
+        private string m_SwitchFailureTarget;
+
+        [NonSerialized]
+        private bool m_ShowSwitchFailureDetails;
+
+        [NonSerialized]
+        private Vector2 m_SwitchFailureDetailsScroll;
+
         /// <summary>Scene 構成が安定するまでの待機状態です。</summary>
         [NonSerialized]
         private OmniManagerSceneRefreshState m_SceneRefreshState;
@@ -162,9 +177,15 @@ namespace Omni.Editor.Manager
                         projectLabel,EditorStyles.radioButton,
                         GUILayout.Width(RadioButtonWidth(projectLabel)));
                     if(sceneSelected&&scope!=MaterialScanScope.LoadedScenes)
+                    {
+                        ClearSwitchFailure();
                         materials?.SetScanScope(MaterialScanScope.LoadedScenes);
+                    }
                     else if(projectSelected&&scope!=MaterialScanScope.ProjectAssets)
+                    {
+                        ClearSwitchFailure();
                         materials?.SetScanScope(MaterialScanScope.ProjectAssets);
+                    }
                     GUILayout.FlexibleSpace();
                 }
 
@@ -226,6 +247,29 @@ namespace Omni.Editor.Manager
                     : state;
             DrawUnresolvedWarning(in warningState);
             DrawVfxBackendWarning(in state);
+
+            if(!string.IsNullOrEmpty(m_SwitchFailureReason))
+            {
+                string firstLine=m_SwitchFailureReason.Split('\n')[0].Trim();
+                string target=string.IsNullOrEmpty(m_SwitchFailureTarget)
+                    ?string.Empty:" / "+m_SwitchFailureTarget;
+                EditorGUILayout.HelpBox(OmniL10n.Tr(
+                    "Rendering switch did not complete at {0}{1}: {2}",
+                    m_SwitchFailureStage,target,firstLine),MessageType.Error);
+                if(m_SwitchFailureReason.Contains("\n"))
+                {
+                    m_ShowSwitchFailureDetails=EditorGUILayout.Foldout(
+                        m_ShowSwitchFailureDetails,OmniL10n.Tr("Details"));
+                    if(m_ShowSwitchFailureDetails)
+                    {
+                        m_SwitchFailureDetailsScroll=EditorGUILayout.BeginScrollView(
+                            m_SwitchFailureDetailsScroll,GUILayout.Height(120f));
+                        EditorGUILayout.SelectableLabel(m_SwitchFailureReason,
+                            EditorStyles.wordWrappedLabel,GUILayout.ExpandHeight(true));
+                        EditorGUILayout.EndScrollView();
+                    }
+                }
+            }
 
             if (!string.IsNullOrEmpty(m_ManifestPersistenceWarning))
             {
@@ -412,6 +456,7 @@ namespace Omni.Editor.Manager
                 return;
             }
 
+            ClearSwitchFailure();
             m_SwitchPending = true;
             Repaint();
             ScheduleDelayCall(() =>
@@ -430,10 +475,18 @@ namespace Omni.Editor.Manager
                     if (result.HasValue)
                     {
                         UpdateManifestPersistenceWarning(result.Value);
+                        if(!result.Value.Succeeded)
+                        {
+                            m_SwitchFailureReason=result.Value.Reason;
+                            m_SwitchFailureStage=result.Value.FailedAt.ToString();
+                            m_SwitchFailureTarget=result.Value.TargetAsset;
+                        }
                     }
                 }
                 catch (Exception exception)
                 {
+                    m_SwitchFailureStage=RadialRenderingSwitch.FailureStage.SceneMutation.ToString();
+                    m_SwitchFailureReason=exception.ToString();
                     Debug.LogError("[OmniManager] Rendering switch UI failure: " + exception);
                 }
                 finally
@@ -667,18 +720,21 @@ namespace Omni.Editor.Manager
 
         private void OnSceneOpened(Scene scene, OpenSceneMode mode)
         {
+            ClearSwitchFailure();
             InvalidateRadialSwitchState();
             ScheduleSceneDependentTabRefresh();
         }
 
         private void OnSceneClosed(Scene scene)
         {
+            ClearSwitchFailure();
             InvalidateRadialSwitchState();
             ScheduleSceneDependentTabRefresh();
         }
 
         private void OnActiveSceneChanged(Scene previous, Scene next)
         {
+            ClearSwitchFailure();
             InvalidateRadialSwitchState();
             ScheduleSceneDependentTabRefresh();
         }
@@ -835,6 +891,15 @@ namespace Omni.Editor.Manager
         private void InvalidateRadialSwitchState()
         {
             m_RadialSwitchStateCache?.Invalidate();
+        }
+
+        private void ClearSwitchFailure()
+        {
+            m_SwitchFailureReason=null;
+            m_SwitchFailureStage=null;
+            m_SwitchFailureTarget=null;
+            m_ShowSwitchFailureDetails=false;
+            m_SwitchFailureDetailsScroll=Vector2.zero;
         }
 
         private void DrawTabBar()

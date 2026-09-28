@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -23,6 +24,7 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Omni/Verification/Functions/Shaders/Modules/16_TerrainLitBasemapGen.unity";
         private const string UnsupportedScene =
             "Assets/Omni/Verification/Functions/Shaders/Modules/90_UnsupportedShaderConversion.unity";
+        private const string OasisScene="Assets/Scenes/Oasis/OasisScene.unity";
 
         private SceneSetup[] m_PreviousSceneSetup;
         private OmniManagerWindow m_Window;
@@ -99,6 +101,43 @@ namespace Omni.Editor.Manager.Tests
             state.Cancel();
             Assert.That(state.IsPending,Is.False);
             Assert.That(state.TryTakeReady("scene-a",true,out _),Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator OasisVfxRuntimeMaterials_AreOwnedByVfxBackendNotMaterialSwitch()
+        {
+            EditorSceneManager.OpenScene(OasisScene,OpenSceneMode.Single);
+            RadialSceneState sceneState=default;
+            for(int attempt=0;attempt<20;attempt++)
+            {
+                sceneState=RadialSceneMaterialState.Scan();
+                if(sceneState.ManagedVfxRuntimeSlots>0)
+                    break;
+                yield return null;
+            }
+            Assert.That(sceneState.ManagedVfxRuntimeSlots,Is.GreaterThan(0),
+                "OasisのVFX実行時Materialを観測できませんでした。");
+
+            var runtimeVfxMaterials=new HashSet<Material>();
+            foreach(Renderer renderer in RadialSceneMaterialState.EnumerateRenderers())
+            {
+                foreach(Material material in renderer.sharedMaterials)
+                {
+                    if(RadialVfxBackend.IsManagedRuntimeMaterial(renderer,material))
+                        runtimeVfxMaterials.Add(material);
+                }
+            }
+            Assert.That(runtimeVfxMaterials.Count,Is.GreaterThan(0));
+            var entries=OmniMaterialScanner.ScanUsedInActiveScene();
+            Assert.That(entries.Any(entry=>entry.SourceMaterial!=null&&
+                runtimeVfxMaterials.Contains(entry.SourceMaterial)),Is.False,
+                "VFX実行時MaterialをScene Material一覧へ混ぜてはいけません。");
+
+            OmniMaterialShaderSwitchService.Plan plan=
+                OmniMaterialShaderSwitchService.AnalyzeLoadedScenes();
+            Assert.That(plan.HardIssues.Any(issue=>issue.StartsWith(
+                "Material is not a persistent asset: Hidden/VFX")),Is.False,
+                "VFX実行時MaterialはVFX backend側で検証します。");
         }
 
         [Test]
@@ -201,6 +240,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(first.Succeeded,Is.False);
             Assert.That(first.Outcome,
                 Is.EqualTo(RadialRenderingSwitch.SwitchOutcome.CompletedWithConversionErrors));
+            Assert.That(first.Reason,Does.Contain("UnsupportedUrpForward"),
+                "部分診断の対象と理由をManagerへ渡す必要があります。");
             Assert.That(first.ConversionErrorCount,Is.EqualTo(3));
             Assert.That(first.DiagnosticsApplied,Is.EqualTo(3));
             Assert.That(first.RollbackAttempted,Is.False);

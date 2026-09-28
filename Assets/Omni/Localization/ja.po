@@ -3444,6 +3444,12 @@ msgstr "使用中のShader"
 msgid "Logarithmic version"
 msgstr "対数版の状況"
 
+msgid "Current Shader state"
+msgstr "現在のShader状態"
+
+msgid "Logarithmic version status"
+msgstr "対数版の準備状態"
+
 msgid "対象シーンにMaterialがありません。"
 msgstr "対象シーンにMaterialがありません。"
 
@@ -3536,6 +3542,9 @@ msgstr "混在"
 
 msgid "Current: {0}"
 msgstr "現在: {0}"
+
+msgid "Rendering switch did not complete at {0}{1}: {2}"
+msgstr "描画切替は{0}{1}で完了しませんでした: {2}"
 
 msgid "Target: {0} loaded Scene(s) [{1}]"
 msgstr "対象: ロード済みScene {0}件［{1}］"

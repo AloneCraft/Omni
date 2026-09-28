@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: WhiteGrungeDecal_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 1dcfcf6cb22c46d479bed98ead9075ea, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 4dd43994a6976044ba45791033f3f2f4, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

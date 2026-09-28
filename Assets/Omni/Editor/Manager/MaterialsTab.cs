@@ -268,7 +268,7 @@ namespace Omni.Editor.Manager
             {
                 OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Material"),190f,110f),
                 OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Shader in use"),280f,150f,true),
-                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Logarithmic version"),190f,140f),
+                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Current Shader state"),190f,140f),
                 OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Usage"),55f,55f,false,false),
             };
             var drawers=new OmniGridView<MaterialEntry>.CellDrawer[]
@@ -328,11 +328,8 @@ namespace Omni.Editor.Manager
 
         private static void DrawRadialStateCell(Rect rect,MaterialEntry entry,int rowIndex)
         {
-            string label=entry.IsExcluded
-                ?OmniL10n.Tr("Conversion not required / Excluded")
-                :GetRadialStateLabel(entry.RadialState);
-            GUI.Label(rect,label,
-                CellStyle(GetRadialStateColor(entry.RadialState)));
+            GUI.Label(rect,GetCurrentShaderStateLabel(entry),
+                CellStyle(GetCurrentShaderStateColor(entry)));
         }
 
         private static void DrawUsageCell(Rect rect,MaterialEntry entry,int rowIndex)
@@ -372,6 +369,10 @@ namespace Omni.Editor.Manager
                     DrawDetail(OmniL10n.Tr("Asset path"),m_SelectedEntry.SourcePath);
                     DrawDetail(OmniL10n.Tr("Source Shader"),m_SelectedEntry.SourceShaderPath);
                     DrawDetail(OmniL10n.Tr("Logarithmic Shader"),m_SelectedEntry.RadialShaderPath);
+                    DrawDetail(OmniL10n.Tr("Logarithmic version status"),
+                        m_SelectedEntry.IsExcluded
+                            ?OmniL10n.Tr("Conversion not required / Excluded")
+                            :GetRadialStateLabel(m_SelectedEntry.RadialState));
                     DrawDetail(OmniL10n.Tr("Generation source"),m_SelectedEntry.GenerationOrigin);
                     if(!string.IsNullOrEmpty(m_SelectedEntry.RestoreDetail))
                         EditorGUILayout.HelpBox(m_SelectedEntry.RestoreDetail,MessageType.Warning);
@@ -520,18 +521,34 @@ namespace Omni.Editor.Manager
             };
         }
 
-        private static Color GetRadialStateColor(RadialVersionState state)
+        internal static string GetCurrentShaderStateLabel(MaterialEntry entry)
         {
-            return state switch
+            if(entry==null||entry.ShaderUsage==MaterialShaderUsageKind.Missing)
+                return OmniL10n.Tr("Missing reference");
+            if(entry.RadialState==RadialVersionState.ManualConflict)
+                return OmniL10n.Tr("Manual edits / Review required");
+            return entry.ShaderUsage switch
             {
-                RadialVersionState.InUse or RadialVersionState.BundledInUse=>
-                    new Color(0.3f,0.85f,0.3f),
-                RadialVersionState.NotGenerated or RadialVersionState.UpdateRequired or
-                    RadialVersionState.GeneratedUnused or RadialVersionState.BundledUnused=>
-                    new Color(0.9f,0.7f,0.2f),
-                RadialVersionState.Generating=>new Color(0.4f,0.75f,1f),
-                _=>new Color(0.95f,0.4f,0.3f),
+                MaterialShaderUsageKind.DiagnosticRadial=>
+                    OmniL10n.Tr("Conversion error / Diagnostic display"),
+                MaterialShaderUsageKind.Excluded=>
+                    OmniL10n.Tr("Conversion not required / Excluded"),
+                MaterialShaderUsageKind.UrpRadial or MaterialShaderUsageKind.CustomRadial=>
+                    OmniL10n.Tr("Logarithmic"),
+                _=>OmniL10n.Tr("Standard"),
             };
+        }
+
+        private static Color GetCurrentShaderStateColor(MaterialEntry entry)
+        {
+            if(entry==null||entry.HasProblem||entry.ShaderUsage==MaterialShaderUsageKind.Missing)
+                return new Color(0.95f,0.4f,0.3f);
+            if(entry.IsExcluded)
+                return Color.gray;
+            return entry.ShaderUsage==MaterialShaderUsageKind.UrpRadial||
+                entry.ShaderUsage==MaterialShaderUsageKind.CustomRadial
+                    ?new Color(0.3f,0.85f,0.3f)
+                    :Color.white;
         }
 
         private static void CollectTargetScenes(out int targetSceneCount,out string targetScenes)

@@ -271,12 +271,14 @@ namespace Omni.Editor.Manager
                 string reason=OmniL10n.Tr(
                     "変換エラー・診断表示中: {0}件。「標準レンダリング」で元に戻せます。",
                     composition.DiagnosticMaterials);
+                string details=DescribeDiagnosticPlanIssues(plan);
                 return new RadialRenderingSwitchResult(
                     succeeded:false,
                     finalState:SafeScan(),
                     failureStage:FailureStage.Generation,
-                    targetAsset:string.Empty,
-                    reason:reason,
+                    targetAsset:plan.DiagnosticItems.Count==1
+                        ?plan.DiagnosticItems[0].AssetPath:string.Empty,
+                    reason:string.IsNullOrEmpty(details)?reason:reason+Environment.NewLine+details,
                     rollbackSucceeded:true,
                     outcome:SwitchOutcome.CompletedWithConversionErrors,
                     conversionErrorCount:composition.DiagnosticMaterials,
@@ -415,12 +417,14 @@ namespace Omni.Editor.Manager
                     "変換エラー・診断表示中: {0}件。「標準レンダリング」で元に戻せます。",
                     conversionErrorCount);
                 Debug.LogError("[RadialSwitch] "+reason);
+                string details=DescribeDiagnosticPlanIssues(materialPlan);
                 return new RadialRenderingSwitchResult(
                     succeeded:false,
                     finalState:completedState,
                     failureStage:FailureStage.Generation,
-                    targetAsset:string.Empty,
-                    reason:reason,
+                    targetAsset:materialPlan.DiagnosticItems.Count==1
+                        ?materialPlan.DiagnosticItems[0].AssetPath:string.Empty,
+                    reason:string.IsNullOrEmpty(details)?reason:reason+Environment.NewLine+details,
                     rollbackSucceeded:true,
                     outcome:SwitchOutcome.CompletedWithConversionErrors,
                     conversionErrorCount:conversionErrorCount,
@@ -746,6 +750,26 @@ namespace Omni.Editor.Manager
                 "Materials ready after preparation: {0}",
                 plan.Items.Count+plan.BuiltInItems.Count+
                 plan.AlreadyRadialMaterials.Count));
+            return builder.ToString();
+        }
+
+        private static string DescribeDiagnosticPlanIssues(
+            OmniMaterialShaderSwitchService.Plan plan)
+        {
+            if(plan.DiagnosticItems.Count==0)
+                return string.Empty;
+
+            var builder=new StringBuilder();
+            for(int index=0;index<plan.DiagnosticItems.Count;index++)
+            {
+                OmniMaterialShaderSwitchService.DiagnosticPlanItem item=
+                    plan.DiagnosticItems[index];
+                if(index>0)
+                    builder.AppendLine();
+                builder.Append(item.AssetPath);
+                builder.Append(": ");
+                builder.Append(item.FailureReason);
+            }
             return builder.ToString();
         }
 
