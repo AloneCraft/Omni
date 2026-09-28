@@ -101,94 +101,70 @@ namespace Omni.Editor.BatchRendering
             InitializeDelayed();
         }
 
-        /// <summary>Build Settingsとロード済みScene向けsidecarを再生成します。</summary>
+        /// <summary>
+        /// Build Settingsの有効Sceneとロード済みScene向けsidecarを全件再生成し、
+        /// Manifestをその集合で置き換えます。失敗時は生成物を中途半端に書き換えず、
+        /// Scene BRGを準備保留（Fail Closed）のまま例外を投げます。
+        /// </summary>
         public static void GenerateSidecars()
         {
             using (IDisposable materialPreparation =
                    RadialMaterialPreparationState.Begin())
             {
                 RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
-            EnsureFolder(OmniGeneratedAssetPaths.GeneratedRoot, "BRG");
-            EnsureFolder(GeneratedRoot, "Materials");
-            EnsureFolder(GeneratedRoot, "Shaders");
-            EnsureFolder(GeneratedRoot, "Editor");
-
-            RadialBrgMaterialManifest manifest = LoadEditorManifest();
-            if (manifest == null)
-            {
-                manifest = ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
-                AssetDatabase.CreateAsset(manifest, ManifestPath);
-            }
-
-            HashSet<Material> collected = CollectRequiredMaterials();
-            if (!TryNormalizeMaterialSources(
-                    collected,
-                    manifest,
-                    out HashSet<Material> sources,
-                    out string normalizationReason))
-            {
-                throw new BuildFailedException(normalizationReason);
-            }
-
-            var entries = new List<RadialBrgMaterialManifestEntry>(sources.Count);
-            if (!TryEnsureRadialMaterialBases(
-                    sources,
-                    out _,
-                    out string radialPreparationReason))
-            {
-                throw new BuildFailedException(radialPreparationReason);
-            }
-
-            var requiredGeneratedShaders =
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (Material source in sources)
-            {
-                if (!TryResolveBrgShader(source, out Shader baseShader, out string reason))
-                    throw new BuildFailedException(reason);
-                Shader brgShader = CreateOrUpdateBrgShader(baseShader);
-                string brgShaderPath = AssetDatabase.GetAssetPath(brgShader);
-                if (brgShaderPath.StartsWith(
-                        ShadersRoot + "/", StringComparison.OrdinalIgnoreCase))
-                    requiredGeneratedShaders.Add(brgShaderPath);
-
-                string sourcePath = AssetDatabase.GetAssetPath(source);
-                string guid = AssetDatabase.AssetPathToGUID(sourcePath);
-                string sidecarPath = $"{MaterialsRoot}/{guid}_BRG.mat";
-                Material sidecar = AssetDatabase.LoadAssetAtPath<Material>(sidecarPath);
-                if (sidecar == null)
+                if (s_IsGeneratingSidecars)
                 {
-                    sidecar = new Material(source);
-                    AssetDatabase.CreateAsset(sidecar, sidecarPath);
-                }
-                else
-                {
-                    EditorUtility.CopySerialized(source, sidecar);
+                    throw new InvalidOperationException(
+                        "Sidecar generation is already in progress.");
                 }
 
-                sidecar.shader = brgShader;
-                sidecar.name = GetSidecarAssetName(guid);
-                sidecar.enableInstancing = true;
-                sidecar.EnableKeyword(DotsInstancingKeyword);
-                EditorUtility.SetDirty(sidecar);
-                var entry = new RadialBrgMaterialManifestEntry();
-                entry.Initialize(
-                    source, sidecar,
-                    ComputeDependencyHash(source, brgShader, baseShader));
-                entries.Add(entry);
-            }
+                var result = new SidecarPreparationResult();
+                bool succeeded;
+                try
+                {
+                    s_IsGeneratingSidecars = true;
+                    HashSet<Material> collected;
+                    try
+                    {
+                        collected = CollectRequiredMaterials();
+                    }
+                    catch (Exception exception)
+                    {
+                        result.Failure = CreateFailure(
+                            RadialSceneBrgPreparationStage.CollectMaterials,
+                            null,
+                            null,
+                            exception.Message);
+                        collected = null;
+                    }
 
-            DeleteStaleGeneratedShaders(requiredGeneratedShaders);
+                    succeeded = collected != null &&
+                        TryPrepareSidecars(
+                            collected,
+                            forceRewrite: true,
+                            replaceEntries: true,
+                            result);
+                }
+                finally
+                {
+                    s_IsGeneratingSidecars = false;
+                }
 
-            manifest.ReplaceEntries(entries);
-            EditorUtility.SetDirty(manifest);
-            s_SelfInducedProjectChanges += 2;
-            SaveManifestAndSidecars(manifest, entries);
-            AssetDatabase.Refresh();
-            RecomputeDependencyHashes(manifest);
-            EditorUtility.SetDirty(manifest);
-            AssetDatabase.SaveAssetIfDirty(manifest);
-            RadialSceneBatchRendererService.SetEditorManifest(manifest);
-                Debug.Log($"[Omni][Scene BRG] Generated {entries.Count} material sidecars.");
+                // 全体生成はManifestを置き換えるため、ロード済みScene向けの集合署名も捨て、
+                // 次の通知では必ず全突合させます。
+                s_HasReconciledSourceSet = false;
+                RecordPreparationReport(
+                    RadialSceneBrgPreparationTrigger.BuildScenes,
+                    RadialSceneBrgPreparationScope.BuildSettingsAndLoadedScenes,
+                    result);
+                if (!succeeded)
+                {
+                    throw new BuildFailedException(result.Failure.ToString());
+                }
+
+                RadialSceneBatchRendererService.SetEditorManifest(result.Manifest);
+                Debug.Log(
+                    $"[Omni][Scene BRG] Generated {result.UpdatedSidecars} material sidecars.");
             }
         }
 
@@ -202,21 +178,29 @@ namespace Omni.Editor.BatchRendering
                    RadialMaterialPreparationState.Begin())
             {
                 RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
-            if (!TryEnsureLoadedSceneSidecars(
-                    forceReconcile: true,
-                    out RadialBrgMaterialManifest manifest,
-                    out bool changed,
-                    out string reason))
-            {
-                throw new InvalidOperationException(
-                    "Loaded Scene BRG sidecar preparation failed: " + reason);
-            }
+                if (!TryEnsureLoadedSceneSidecars(
+                        forceReconcile: true,
+                        forceRewrite: false,
+                        out SidecarPreparationResult preparation))
+                {
+                    RecordPreparationReport(
+                        RadialSceneBrgPreparationTrigger.Automation,
+                        RadialSceneBrgPreparationScope.LoadedScenes,
+                        preparation);
+                    throw new InvalidOperationException(
+                        "Loaded Scene BRG sidecar preparation failed: " +
+                        preparation.Failure);
+                }
 
-            RadialSceneBatchRendererService.SetEditorManifest(manifest);
-            RadialSceneBatchRendererService.RequestRebuild();
-            RadialSceneBatchRendererService.ProcessPendingChanges();
-            return $"Loaded Scene BRG sidecars ready: changed={changed}, " +
-                   $"state={RadialSceneBatchRendererService.BackendState}, " +
+                RecordPreparationReport(
+                    RadialSceneBrgPreparationTrigger.Automation,
+                    RadialSceneBrgPreparationScope.LoadedScenes,
+                    preparation);
+                RadialSceneBatchRendererService.SetEditorManifest(preparation.Manifest);
+                RadialSceneBatchRendererService.RequestRebuild();
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                return $"Loaded Scene BRG sidecars ready: changed={preparation.Changed}, " +
+                       $"state={RadialSceneBatchRendererService.BackendState}, " +
                        $"residents={RadialSceneBatchRendererService.ResidentInstanceCount}.";
             }
         }
@@ -481,6 +465,7 @@ namespace Omni.Editor.BatchRendering
             }
 
             EditorApplication.update += FlushRefresh;
+            RaisePreparationStatusChanged();
         }
 
         private static void FlushRefresh()
@@ -495,6 +480,7 @@ namespace Omni.Editor.BatchRendering
                 if (!s_RefreshQueued)
                 {
                     CompleteMaterialPreparation();
+                    RaisePreparationStatusChanged();
                 }
             }
         }
@@ -506,7 +492,9 @@ namespace Omni.Editor.BatchRendering
             bool fullRebuild = s_FullRebuildQueued;
 
             s_FullRebuildQueued = false;
-            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+            // 同期生成中の入れ子更新では準備を失敗扱いにせず、次の更新境界へ回します。
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating ||
+                s_IsGeneratingSidecars)
             {
                 if (fullRebuild)
                 {
@@ -539,58 +527,89 @@ namespace Omni.Editor.BatchRendering
 
             if (!EditorApplication.isPlayingOrWillChangePlaymode)
             {
+                // Omni Managerの明示要求は、自動準備と同じ更新境界・同じ重複排除で実行します。
+                bool manual = s_ManualLoadedSceneRequested;
+                s_ManualLoadedSceneRequested = false;
+                RadialSceneBrgPreparationTrigger trigger =
+                    RadialSceneBrgPreparationTrigger.Automatic;
+                if (manual)
+                {
+                    trigger = RadialSceneBrgPreparationTrigger.Manual;
+                }
                 if (!TryEnsureLoadedSceneSidecars(
-                        fullRebuild,
-                        out RadialBrgMaterialManifest manifest,
-                        out bool changed,
-                        out string reason))
+                        fullRebuild || manual,
+                        forceRewrite: manual,
+                        out SidecarPreparationResult preparation))
                 {
                     // 一次準備失敗後もServiceを保留し、同一更新内で二次的な
                     // 空manifestエラーを出さないようにします。
                     RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
-                    if (!string.Equals(
-                            s_LastAutomaticFailure,
-                            reason,
-                            StringComparison.Ordinal))
+                    RecordPreparationReport(
+                        trigger,
+                        RadialSceneBrgPreparationScope.LoadedScenes,
+                        preparation);
+                    string prefix = "[Omni][Scene BRG] Automatic sidecar preparation failed: ";
+                    if (manual)
                     {
-                        s_LastAutomaticFailure = reason;
-                        Debug.LogError(
-                            "[Omni][Scene BRG] Automatic sidecar preparation failed: " +
-                            reason);
+                        prefix = "[Omni][Scene BRG] Omni Manager sidecar check failed: ";
                     }
+
+                    ReportPreparationFailure(
+                        trigger,
+                        prefix,
+                        preparation.Failure.ToString());
 
                     // 一次原因だけをConsoleへ残し、同じ更新境界でServiceが空Manifestを
                     // 再評価して二次エラーを出さないようにします。次のScene/Asset更新で再試行します。
                     return;
                 }
-                else
-                {
-                    if (!OmniRenderObjectsBrgCompatibilityValidator
-                            .TryValidateActiveRendererData(out string compatibilityReason))
-                    {
-                        string failure =
-                            "Render Objects override is not Scene BRG compatible. " +
-                            compatibilityReason;
-                        RadialSceneBatchRendererService.BlockEditorActivation(failure);
-                        if (!string.Equals(
-                                s_LastAutomaticFailure,
-                                failure,
-                                StringComparison.Ordinal))
-                        {
-                            s_LastAutomaticFailure = failure;
-                            Debug.LogError("[Omni][Scene BRG] Activation blocked: " + failure);
-                        }
-                        return;
-                    }
 
-                    s_LastAutomaticFailure = string.Empty;
-                    RadialSceneBatchRendererService.SetEditorManifest(manifest);
-                    if (changed)
-                    {
-                        Debug.Log(
-                            "[Omni][Scene BRG] Loaded Scene sidecars were " +
-                            "updated incrementally.");
-                    }
+                if (!OmniRenderObjectsBrgCompatibilityValidator
+                        .TryValidateActiveRendererData(out string compatibilityReason))
+                {
+                    string failure =
+                        "Render Objects override is not Scene BRG compatible. " +
+                        compatibilityReason;
+                    RadialSceneBatchRendererService.BlockEditorActivation(failure);
+                    preparation.Failure = CreateFailure(
+                        RadialSceneBrgPreparationStage.RenderObjectsCompatibility,
+                        null,
+                        null,
+                        failure);
+                    RecordPreparationReport(
+                        trigger,
+                        RadialSceneBrgPreparationScope.LoadedScenes,
+                        preparation);
+                    ReportPreparationFailure(
+                        trigger,
+                        "[Omni][Scene BRG] Activation blocked: ",
+                        failure);
+                    return;
+                }
+
+                s_LastAutomaticFailure = string.Empty;
+                RadialSceneBatchRendererService.SetEditorManifest(preparation.Manifest);
+                if (!preparation.SkippedAsUnchanged || manual)
+                {
+                    RecordPreparationReport(
+                        trigger,
+                        RadialSceneBrgPreparationScope.LoadedScenes,
+                        preparation);
+                }
+
+                if (manual)
+                {
+                    fullRebuild = true;
+                    Debug.Log(
+                        "[Omni][Scene BRG] Loaded Scene sidecars were checked from " +
+                        $"Omni Manager: materials={preparation.RequiredMaterials}, " +
+                        $"updated={preparation.UpdatedSidecars}.");
+                }
+                else if (preparation.Changed)
+                {
+                    Debug.Log(
+                        "[Omni][Scene BRG] Loaded Scene sidecars were " +
+                        "updated incrementally.");
                 }
             }
 
@@ -855,18 +874,25 @@ namespace Omni.Editor.BatchRendering
         /// Asset変更・Material/Shader の内容変更など、集合に現れない陳腐化を拾う経路では必ず true を渡します。
         /// false は「GameObject の増減など membership だけが動いた」通知に限定します。
         /// </param>
+        /// <param name="forceRewrite">
+        /// true なら依存Hashが一致するsidecarも元Materialから複製し直します。Omni Managerの
+        /// 明示的な再生成だけが使います。保存せずに変更された元Materialの値は依存Hashに
+        /// 現れないため、利用者が明示した場合に限り全件を写し直します。
+        /// </param>
+        /// <param name="result">準備結果。失敗時は段階・元Material・影響Rendererを保持します。</param>
         private static bool TryEnsureLoadedSceneSidecars(
             bool forceReconcile,
-            out RadialBrgMaterialManifest manifest,
-            out bool changed,
-            out string reason)
+            bool forceRewrite,
+            out SidecarPreparationResult result)
         {
-            manifest = null;
-            changed = false;
-            reason = string.Empty;
+            result = new SidecarPreparationResult();
             if (s_IsGeneratingSidecars)
             {
-                reason = "Sidecar generation is already in progress.";
+                result.Failure = CreateFailure(
+                    RadialSceneBrgPreparationStage.CollectMaterials,
+                    null,
+                    null,
+                    "Sidecar generation is already in progress.");
                 return false;
             }
 
@@ -885,83 +911,194 @@ namespace Omni.Editor.BatchRendering
                 // OnProjectChanged、sceneOpened/Closed、playModeStateChanged、undoRedoPerformed）。
                 ulong signature = ComputeSourceSetSignature(collectedSources);
                 if (!forceReconcile &&
+                    !forceRewrite &&
                     s_HasReconciledSourceSet &&
                     s_LastReconciledSourceSignature == signature)
                 {
-                    manifest = LoadEditorManifest();
-                    if (manifest != null)
+                    result.Manifest = LoadEditorManifest();
+                    if (result.Manifest != null)
                     {
+                        result.SkippedAsUnchanged = true;
                         return true;
                     }
                 }
 
-                EnsureFolder(OmniGeneratedAssetPaths.GeneratedRoot, "BRG");
-                EnsureFolder(GeneratedRoot, "Materials");
-                EnsureFolder(GeneratedRoot, "Shaders");
-                EnsureFolder(GeneratedRoot, "Editor");
-
-                manifest = LoadEditorManifest();
-                if (manifest == null)
-                {
-                    manifest =
-                        ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
-                    AssetDatabase.CreateAsset(manifest, ManifestPath);
-                    changed = true;
-                }
-
-                if (!TryNormalizeMaterialSources(
+                if (!TryPrepareSidecars(
                         collectedSources,
-                        manifest,
-                        out HashSet<Material> sources,
-                        out reason))
+                        forceRewrite,
+                        replaceEntries: false,
+                        result))
                 {
+                    // 失敗した集合を「突合済み」のまま残すと、次のmembership通知で上の近道が
+                    // 成功を返し、Fail Closed中のServiceへ古いManifestを再公開してしまいます。
+                    s_HasReconciledSourceSet = false;
                     return false;
                 }
 
-                var orderedSources = new List<Material>(sources);
-                orderedSources.Sort((left, right) => string.Compare(
-                    AssetDatabase.GetAssetPath(left),
-                    AssetDatabase.GetAssetPath(right),
-                    StringComparison.OrdinalIgnoreCase));
-                if (!TryEnsureRadialMaterialBases(
-                        orderedSources,
-                        out bool radialBasesChanged,
-                        out reason))
+                // Shader・Material・Hashの最終検証後だけ、この集合を公開可能として記録します。
+                s_LastReconciledSourceSignature = signature;
+                s_HasReconciledSourceSet = true;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                s_HasReconciledSourceSet = false;
+                result.Failure ??= CreateFailure(
+                    RadialSceneBrgPreparationStage.CollectMaterials,
+                    null,
+                    null,
+                    exception.Message);
+                return false;
+            }
+            finally
+            {
+                s_IsGeneratingSidecars = false;
+            }
+        }
+
+        /// <summary>
+        /// 収集済みMaterialのsidecarを3段階で準備します。
+        /// <list type="number">
+        /// <item>書込み前に、全Materialの正規化・Radial基礎・BRG Shader解決・Shader本文変換を検証します。</item>
+        /// <item>BRG Shaderを書き込み、全件のImport成功を確認します。</item>
+        /// <item>その後にだけsidecar MaterialとManifestを更新します。</item>
+        /// </list>
+        /// 以前は1件ずつShader書込み→sidecar書換えを進めたため、後続Materialの変換失敗で
+        /// Manifestに載らない書換え済みsidecarと生成Shaderが残りました。
+        /// </summary>
+        /// <param name="collectedSources">Scene収集結果。Runtime cloneを含み得ます。</param>
+        /// <param name="forceRewrite">依存Hashが一致するsidecarも複製し直すならtrue。</param>
+        /// <param name="replaceEntries">
+        /// trueならManifestをこの集合だけで置き換え、対象外になった生成Shaderを削除します
+        /// （Build Settingsを含む全体生成）。falseなら既存entryへ差分を統合します。
+        /// </param>
+        /// <param name="result">結果の格納先。呼出し側で <see cref="s_IsGeneratingSidecars"/> を保持します。</param>
+        private static bool TryPrepareSidecars(
+            HashSet<Material> collectedSources,
+            bool forceRewrite,
+            bool replaceEntries,
+            SidecarPreparationResult result)
+        {
+            var stage = RadialSceneBrgPreparationStage.LoadManifest;
+            try
+            {
+                return TryPrepareSidecarsCore(
+                    collectedSources,
+                    forceRewrite,
+                    replaceEntries,
+                    result,
+                    ref stage);
+            }
+            catch (Exception exception)
+            {
+                // 各段階で分類済みの失敗は保持し、予期しない例外だけを実行中の段階へ帰属させます。
+                result.Failure ??= CreateFailure(stage, null, null, exception.Message);
+                return false;
+            }
+        }
+
+        private static bool TryPrepareSidecarsCore(
+            HashSet<Material> collectedSources,
+            bool forceRewrite,
+            bool replaceEntries,
+            SidecarPreparationResult result,
+            ref RadialSceneBrgPreparationStage stage)
+        {
+            EnsureFolder(OmniGeneratedAssetPaths.GeneratedRoot, "BRG");
+            EnsureFolder(GeneratedRoot, "Materials");
+            EnsureFolder(GeneratedRoot, "Shaders");
+            EnsureFolder(GeneratedRoot, "Editor");
+
+            RadialBrgMaterialManifest manifest = LoadEditorManifest();
+            if (manifest == null)
+            {
+                manifest = ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
+                AssetDatabase.CreateAsset(manifest, ManifestPath);
+                result.Changed = true;
+            }
+
+            stage = RadialSceneBrgPreparationStage.ResolveAuthoringMaterial;
+            if (!TryNormalizeMaterialSources(
+                    collectedSources,
+                    manifest,
+                    out HashSet<Material> sources,
+                    out Material unresolvedMaterial,
+                    out string reason))
+            {
+                result.Failure = CreateFailure(
+                    RadialSceneBrgPreparationStage.ResolveAuthoringMaterial,
+                    unresolvedMaterial,
+                    null,
+                    reason);
+                return false;
+            }
+
+            var orderedSources = new List<Material>(sources);
+            orderedSources.Sort((left, right) => string.Compare(
+                AssetDatabase.GetAssetPath(left),
+                AssetDatabase.GetAssetPath(right),
+                StringComparison.OrdinalIgnoreCase));
+            result.RequiredMaterials = orderedSources.Count;
+            stage = RadialSceneBrgPreparationStage.PrepareRadialMaterial;
+            if (!TryEnsureRadialMaterialBases(
+                    orderedSources,
+                    out bool radialBasesChanged,
+                    out Material radialFailureSource,
+                    out reason))
+            {
+                result.Failure = CreateFailure(
+                    RadialSceneBrgPreparationStage.PrepareRadialMaterial,
+                    radialFailureSource,
+                    null,
+                    reason);
+                return false;
+            }
+            result.Changed |= radialBasesChanged;
+
+            var existingBySource =
+                new Dictionary<Material, RadialBrgMaterialManifestEntry>();
+            foreach (RadialBrgMaterialManifestEntry entry in manifest.Entries)
+            {
+                if (entry?.SourceMaterial != null)
                 {
+                    existingBySource[entry.SourceMaterial] = entry;
+                }
+            }
+
+            // 1. 検証: ここまでで失敗したら、生成Shader・sidecar・Manifestへ一切書き込みません。
+            stage = RadialSceneBrgPreparationStage.ResolveBrgShader;
+            var workItems = new List<SidecarWorkItem>();
+            var shaderPlans = new Dictionary<Shader, BrgShaderPlan>();
+            var orderedPlans = new List<BrgShaderPlan>();
+            foreach (Material source in orderedSources)
+            {
+                string sourcePath = AssetDatabase.GetAssetPath(source);
+                if (!EditorUtility.IsPersistent(source) ||
+                    string.IsNullOrEmpty(sourcePath))
+                {
+                    result.Failure = CreateFailure(
+                        RadialSceneBrgPreparationStage.ResolveAuthoringMaterial,
+                        source,
+                        null,
+                        $"Scene Material is not a persistent asset: {source?.name}");
                     return false;
                 }
-                changed |= radialBasesChanged;
 
-                var existingBySource =
-                    new Dictionary<Material, RadialBrgMaterialManifestEntry>();
-                foreach (RadialBrgMaterialManifestEntry entry in manifest.Entries)
+                if (!TryResolveBrgShader(
+                        source,
+                        out Shader baseShader,
+                        out reason))
                 {
-                    if (entry?.SourceMaterial != null)
-                    {
-                        existingBySource[entry.SourceMaterial] = entry;
-                    }
+                    result.Failure = CreateFailure(
+                        RadialSceneBrgPreparationStage.ResolveBrgShader,
+                        source,
+                        null,
+                        reason);
+                    return false;
                 }
 
-                var replacements = new List<RadialBrgMaterialManifestEntry>();
-                foreach (Material source in orderedSources)
+                if (!forceRewrite)
                 {
-                    string sourcePath = AssetDatabase.GetAssetPath(source);
-                    if (!EditorUtility.IsPersistent(source) ||
-                        string.IsNullOrEmpty(sourcePath))
-                    {
-                        reason =
-                            $"Scene Material is not a persistent asset: {source?.name}";
-                        return false;
-                    }
-
-                    if (!TryResolveBrgShader(
-                            source,
-                            out Shader baseShader,
-                            out reason))
-                    {
-                        return false;
-                    }
-
                     existingBySource.TryGetValue(
                         source,
                         out RadialBrgMaterialManifestEntry existing);
@@ -977,78 +1114,159 @@ namespace Omni.Editor.BatchRendering
                     {
                         continue;
                     }
+                }
 
-                    Shader brgShader = CreateOrUpdateBrgShader(baseShader);
-                    string guid = AssetDatabase.AssetPathToGUID(sourcePath);
-                    if (string.IsNullOrEmpty(guid))
+                string guid = AssetDatabase.AssetPathToGUID(sourcePath);
+                if (string.IsNullOrEmpty(guid))
+                {
+                    result.Failure = CreateFailure(
+                        RadialSceneBrgPreparationStage.ResolveAuthoringMaterial,
+                        source,
+                        baseShader,
+                        $"Material GUID is unavailable: {sourcePath}");
+                    return false;
+                }
+
+                if (!shaderPlans.TryGetValue(baseShader, out BrgShaderPlan plan))
+                {
+                    if (!TryPlanBrgShader(baseShader, out plan, out reason))
                     {
-                        reason = $"Material GUID is unavailable: {sourcePath}";
+                        result.Failure = CreateFailure(
+                            RadialSceneBrgPreparationStage.ConvertBrgShader,
+                            source,
+                            baseShader,
+                            reason);
                         return false;
                     }
 
-                    string sidecarPath = $"{MaterialsRoot}/{guid}_BRG.mat";
+                    plan.FirstSource = source;
+                    shaderPlans.Add(baseShader, plan);
+                    orderedPlans.Add(plan);
+                }
+
+                workItems.Add(new SidecarWorkItem(source, baseShader, guid, plan));
+            }
+
+            // 2. BRG Shader: 全件のImport成功を確認してからsidecarへ進みます。
+            // ここで書いたShaderは元Shaderから決定的に作る派生物なので、後続の失敗で残っても
+            // 次回の生成で同じ内容になります。
+            stage = RadialSceneBrgPreparationStage.ImportBrgShader;
+            var requiredGeneratedShaders =
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (BrgShaderPlan plan in orderedPlans)
+            {
+                try
+                {
+                    WriteBrgShader(plan);
+                }
+                catch (Exception exception)
+                {
+                    result.Failure = CreateFailure(
+                        RadialSceneBrgPreparationStage.ImportBrgShader,
+                        plan.FirstSource,
+                        plan.BaseShader,
+                        exception.Message);
+                    return false;
+                }
+
+                string brgShaderPath = AssetDatabase.GetAssetPath(plan.Result);
+                if (brgShaderPath.StartsWith(
+                        ShadersRoot + "/", StringComparison.OrdinalIgnoreCase))
+                {
+                    requiredGeneratedShaders.Add(brgShaderPath);
+                }
+            }
+
+            // 3. sidecar Material: 全Shaderが揃った後にだけ書き換えます。
+            stage = RadialSceneBrgPreparationStage.WriteSidecar;
+            var replacements = new List<RadialBrgMaterialManifestEntry>(workItems.Count);
+            foreach (SidecarWorkItem item in workItems)
+            {
+                try
+                {
+                    string sidecarPath = $"{MaterialsRoot}/{item.Guid}_BRG.mat";
                     Material sidecar =
                         AssetDatabase.LoadAssetAtPath<Material>(sidecarPath);
                     if (sidecar == null)
                     {
-                        sidecar = new Material(source);
+                        sidecar = new Material(item.Source);
                         AssetDatabase.CreateAsset(sidecar, sidecarPath);
                     }
                     else
                     {
-                        EditorUtility.CopySerialized(source, sidecar);
+                        EditorUtility.CopySerialized(item.Source, sidecar);
                     }
 
+                    Shader brgShader = item.Plan.Result;
                     sidecar.shader = brgShader;
-                    sidecar.name = GetSidecarAssetName(guid);
+                    sidecar.name = GetSidecarAssetName(item.Guid);
                     sidecar.enableInstancing = true;
                     sidecar.EnableKeyword(DotsInstancingKeyword);
                     EditorUtility.SetDirty(sidecar);
                     var replacement = new RadialBrgMaterialManifestEntry();
                     replacement.Initialize(
-                        source,
+                        item.Source,
                         sidecar,
-                        ComputeDependencyHash(source, brgShader, baseShader));
+                        ComputeDependencyHash(item.Source, brgShader, item.BaseShader));
                     replacements.Add(replacement);
                 }
-
-                if (replacements.Count > 0)
+                catch (Exception exception)
                 {
-                    manifest.ReplaceEntries(
-                        MergeIncrementalEntries(
-                            manifest.Entries,
-                            replacements));
-                    EditorUtility.SetDirty(manifest);
-                    changed = true;
+                    result.Failure = CreateFailure(
+                        RadialSceneBrgPreparationStage.WriteSidecar,
+                        item.Source,
+                        item.BaseShader,
+                        exception.Message);
+                    return false;
+                }
+            }
+
+            result.UpdatedSidecars = replacements.Count;
+            stage = RadialSceneBrgPreparationStage.FinalizeManifest;
+            if (replaceEntries)
+            {
+                DeleteStaleGeneratedShaders(requiredGeneratedShaders);
+                manifest.ReplaceEntries(replacements);
+                EditorUtility.SetDirty(manifest);
+                result.Changed = true;
+            }
+            else if (replacements.Count > 0)
+            {
+                manifest.ReplaceEntries(
+                    MergeIncrementalEntries(
+                        manifest.Entries,
+                        replacements));
+                EditorUtility.SetDirty(manifest);
+                result.Changed = true;
+            }
+
+            if (result.Changed)
+            {
+                // ここの SaveAssets/Refresh は projectChanged を後続ティックへ遅延発火します。
+                // 自分で自分を再起動しないよう、発行する件数を先に登録しておきます
+                // （s_SelfInducedProjectChanges の remarks 参照）。
+                s_SelfInducedProjectChanges += 2;
+                SaveManifestAndSidecars(manifest, replacements);
+                AssetDatabase.Refresh();
+                if (!TryRecomputeDependencyHashes(
+                        manifest,
+                        out Material finalizeSource,
+                        out reason))
+                {
+                    result.Failure = CreateFailure(
+                        RadialSceneBrgPreparationStage.FinalizeManifest,
+                        finalizeSource,
+                        null,
+                        reason);
+                    return false;
                 }
 
-                if (changed)
-                {
-                    // ここの SaveAssets/Refresh は projectChanged を後続ティックへ遅延発火します。
-                    // 自分で自分を再起動しないよう、発行する件数を先に登録しておきます
-                    // （s_SelfInducedProjectChanges の remarks 参照）。
-                    s_SelfInducedProjectChanges += 2;
-                    SaveManifestAndSidecars(manifest, replacements);
-                    AssetDatabase.Refresh();
-                    RecomputeDependencyHashes(manifest);
-                    EditorUtility.SetDirty(manifest);
-                    AssetDatabase.SaveAssetIfDirty(manifest);
-                }
+                EditorUtility.SetDirty(manifest);
+                AssetDatabase.SaveAssetIfDirty(manifest);
+            }
 
-                // Shader・Material・Hashの最終検証後だけ、この集合を公開可能として記録します。
-                s_LastReconciledSourceSignature = signature;
-                s_HasReconciledSourceSet = true;
-                return true;
-            }
-            catch (Exception exception)
-            {
-                reason = exception.Message;
-                return false;
-            }
-            finally
-            {
-                s_IsGeneratingSidecars = false;
-            }
+            result.Manifest = manifest;
+            return true;
         }
 
         /// <summary>
@@ -1184,9 +1402,20 @@ namespace Omni.Editor.BatchRendering
             HashSet<Material> collected,
             RadialBrgMaterialManifest manifest,
             out HashSet<Material> normalized,
+            out string reason) =>
+            TryNormalizeMaterialSources(
+                collected, manifest, out normalized, out _, out reason);
+
+        /// <param name="unresolvedMaterial">失敗時、Authoringへ戻せなかったMaterialです。</param>
+        private static bool TryNormalizeMaterialSources(
+            HashSet<Material> collected,
+            RadialBrgMaterialManifest manifest,
+            out HashSet<Material> normalized,
+            out Material unresolvedMaterial,
             out string reason)
         {
             normalized = new HashSet<Material>();
+            unresolvedMaterial = null;
             reason = string.Empty;
             if (collected == null)
             {
@@ -1198,6 +1427,7 @@ namespace Omni.Editor.BatchRendering
                 if (!TryResolveAuthoringSource(
                         material, manifest, out Material authoring, out reason))
                 {
+                    unresolvedMaterial = material;
                     normalized.Clear();
                     return false;
                 }
@@ -1479,9 +1709,11 @@ namespace Omni.Editor.BatchRendering
         private static bool TryEnsureRadialMaterialBases(
             IEnumerable<Material> sources,
             out bool changed,
+            out Material failedSource,
             out string reason)
         {
             changed = false;
+            failedSource = null;
             reason = string.Empty;
             var ordered = new List<Material>();
             if (sources != null)
@@ -1512,6 +1744,7 @@ namespace Omni.Editor.BatchRendering
                     !source.shader.isSupported ||
                     string.IsNullOrEmpty(shaderPath))
                 {
+                    failedSource = source;
                     reason =
                         $"BRG Radial source validation failed: {sourcePath}.";
                     return false;
@@ -1520,6 +1753,7 @@ namespace Omni.Editor.BatchRendering
                 if (RadialSourceResolver.IsGeneratedPath(sourcePath) &&
                     !source.HasProperty("_RadialGlobal_UseRadialTransform"))
                 {
+                    failedSource = source;
                     reason =
                         "Generated Material does not expose the Omni Radial contract: " +
                         sourcePath;
@@ -1536,6 +1770,7 @@ namespace Omni.Editor.BatchRendering
                         out bool sourceChanged,
                         out string sourceReason))
                 {
+                    failedSource = source;
                     reason =
                         $"Radial base preparation failed for " +
                         $"{AssetDatabase.GetAssetPath(source)}: {sourceReason}";
@@ -1738,49 +1973,91 @@ namespace Omni.Editor.BatchRendering
 
         internal static Shader GetExpectedBrgShaderForTests(Shader source) =>
             GetExpectedBrgShader(source);
-        /// <summary>元Shaderを変更せず、全HLSL passへDOTS variantを持つsidecarを生成します。</summary>
-        private static Shader CreateOrUpdateBrgShader(Shader source)
+        /// <summary>
+        /// 元Shaderを変更せず、全HLSL passへDOTS variantを持つBRG Shader本文を作ります。
+        /// ここではファイルを書き込みません。変換できない場合は理由を返し、呼出し側は
+        /// 生成Shader・sidecar・Manifestのどれにも書き込まずに失敗します。
+        /// </summary>
+        private static bool TryPlanBrgShader(
+            Shader source,
+            out BrgShaderPlan plan,
+            out string reason)
         {
+            plan = null;
+            reason = string.Empty;
             string sourcePath = AssetDatabase.GetAssetPath(source);
             string sourceGuid = AssetDatabase.AssetPathToGUID(sourcePath);
-            string destinationPath = $"{ShadersRoot}/{sourceGuid}_BRG.shader";
-            string sourceText = File.ReadAllText(sourcePath);
-            // Shader GraphはJSON資産であり、ShaderLabとして複製できません。
-            // UnityのShader Graph importerがBRG/DOTS variantを生成するため、
-            // Material sidecarから元Graph Shaderを参照します。
-            if (IsShaderGraphSource(sourcePath, sourceText))
+            try
             {
-                if (!source.isSupported)
-                    throw new BuildFailedException(
-                        $"Shader Graph is not supported for BRG: {source.name} ({sourcePath})");
+                string destinationPath = $"{ShadersRoot}/{sourceGuid}_BRG.shader";
+                string sourceText = File.ReadAllText(sourcePath);
+                // Shader GraphはJSON資産であり、ShaderLabとして複製できません。
+                // UnityのShader Graph importerがBRG/DOTS variantを生成するため、
+                // Material sidecarから元Graph Shaderを参照します。
+                if (IsShaderGraphSource(sourcePath, sourceText))
+                {
+                    if (!source.isSupported)
+                    {
+                        reason =
+                            $"Shader Graph is not supported for BRG: {source.name} ({sourcePath})";
+                        return false;
+                    }
+
+                    plan = new BrgShaderPlan(source, destinationPath, null);
+                    return true;
+                }
+
+                string shaderName = $"Omni/Generated/BRG/{sourceGuid}";
+                string text = RenameShaderDeclaration(sourceText, shaderName);
+                text = StripBrgOnlyRadialMaterialProperties(text);
+                text = RewriteBrgRadialPropertyAccess(text);
+                text = PrepareBrgShaderPrograms(text, sourcePath);
+                foreach (string target in new[] { "2.0", "2.5", "3.0", "3.5", "4.0" })
+                    text = text.Replace("#pragma target " + target, "#pragma target 4.5");
+                text = NormalizeGeneratedLineEndings(text, sourceText);
+                plan = new BrgShaderPlan(source, destinationPath, text);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                reason = exception.Message + $" (source={sourcePath})";
+                return false;
+            }
+        }
+
+        /// <summary>計画済みBRG Shaderを書き込み、Import後の有効なShaderを確定します。</summary>
+        private static void WriteBrgShader(BrgShaderPlan plan)
+        {
+            if (plan.IsShaderGraph)
+            {
                 // 旧変換で誤生成したShaderLab資産があれば、Compiler errorを残さないよう除去します。
-                if (File.Exists(destinationPath))
-                    AssetDatabase.DeleteAsset(destinationPath);
-                return source;
+                if (File.Exists(plan.DestinationPath))
+                    AssetDatabase.DeleteAsset(plan.DestinationPath);
+                plan.Result = plan.BaseShader;
+                return;
             }
 
-            string shaderName = $"Omni/Generated/BRG/{sourceGuid}";
-            string text = RenameShaderDeclaration(sourceText, shaderName);
-            text = StripBrgOnlyRadialMaterialProperties(text);
-            text = RewriteBrgRadialPropertyAccess(text);
-            text = PrepareBrgShaderPrograms(text);
-            foreach (string target in new[] { "2.0", "2.5", "3.0", "3.5", "4.0" })
-                text = text.Replace("#pragma target " + target, "#pragma target 4.5");
-            text = NormalizeGeneratedLineEndings(text, sourceText);
-
-            if (!File.Exists(destinationPath) ||
-                !string.Equals(File.ReadAllText(destinationPath), text, StringComparison.Ordinal))
+            if (!File.Exists(plan.DestinationPath) ||
+                !string.Equals(
+                    File.ReadAllText(plan.DestinationPath),
+                    plan.Text,
+                    StringComparison.Ordinal))
             {
-                File.WriteAllText(destinationPath, text);
+                File.WriteAllText(plan.DestinationPath, plan.Text);
                 AssetDatabase.ImportAsset(
-                    destinationPath, ImportAssetOptions.ForceSynchronousImport);
+                    plan.DestinationPath, ImportAssetOptions.ForceSynchronousImport);
             }
 
-            Shader result = AssetDatabase.LoadAssetAtPath<Shader>(destinationPath);
+            Shader result = AssetDatabase.LoadAssetAtPath<Shader>(plan.DestinationPath);
             if (result == null || !result.isSupported)
+            {
+                string sourcePath = AssetDatabase.GetAssetPath(plan.BaseShader);
                 throw new BuildFailedException(
-                    $"Generated BRG shader failed to import: {source.name} ({sourcePath})");
-            return result;
+                    $"Generated BRG shader failed to import: {plan.BaseShader.name} " +
+                    $"({sourcePath} -> {plan.DestinationPath})");
+            }
+
+            plan.Result = result;
         }
 
         /// <summary>
@@ -1938,9 +2215,22 @@ namespace Omni.Editor.BatchRendering
         /// Shaderを使わないのでoptional variantは不要で、単一経路にすることでBuild variantも
         /// 増やしません。
         /// </summary>
-        private static string PrepareBrgShaderPrograms(string shaderText)
+        /// <param name="shaderText">元ShaderLab本文。</param>
+        /// <param name="sourcePath">
+        /// 元Shaderのasset path。相対includeの基準に使います。nullならproject基準
+        /// （Assets/、Packages/）のincludeだけを辿ります。
+        /// </param>
+        /// <param name="readInclude">
+        /// include本文の読込み。nullならAssets/とPackages/を実ファイルから読みます（テスト差し替え用）。
+        /// </param>
+        private static string PrepareBrgShaderPrograms(
+            string shaderText,
+            string sourcePath = null,
+            Func<string, string> readInclude = null)
         {
             if (string.IsNullOrEmpty(shaderText)) return shaderText;
+            var includeScope =
+                new BrgShaderIncludeScope(shaderText, sourcePath, readInclude);
 
             var cleaned = new System.Text.StringBuilder(shaderText.Length);
             using (var reader = new StringReader(shaderText))
@@ -1985,7 +2275,7 @@ namespace Omni.Editor.BatchRendering
                 "            #pragma editor_sync_compilation\n" +
                 "            #pragma multi_compile DOTS_INSTANCING_ON";
             string prepared = cleaned.ToString().Replace("HLSLPROGRAM", prologue);
-            return EnsureLocalVertexInstanceSetup(prepared);
+            return EnsureLocalVertexInstanceSetup(prepared, includeScope);
         }
 
         /// <summary>
@@ -1993,7 +2283,9 @@ namespace Omni.Editor.BatchRendering
         /// metadata参照へ渡す標準macroを補います。URP package include内のentryは既に同じ
         /// 契約を持つため、本文に関数定義が見つからない場合は変更しません。
         /// </summary>
-        private static string EnsureLocalVertexInstanceSetup(string shaderText)
+        private static string EnsureLocalVertexInstanceSetup(
+            string shaderText,
+            BrgShaderIncludeScope includeScope)
         {
             if (string.IsNullOrEmpty(shaderText)) return shaderText;
 
@@ -2009,8 +2301,8 @@ namespace Omni.Editor.BatchRendering
 
                 int length = end - begin;
                 string program = shaderText.Substring(begin, length);
-                string prepared = EnsureProgramVertexInstanceSetup(program);
-                prepared = EnsureProgramFragmentSHSetup(prepared);
+                string prepared = EnsureProgramVertexInstanceSetup(program, includeScope);
+                prepared = EnsureProgramFragmentSHSetup(prepared, includeScope);
                 shaderText = shaderText.Substring(0, begin) + prepared +
                     shaderText.Substring(end);
                 search = begin + prepared.Length + "ENDHLSL".Length;
@@ -2019,7 +2311,15 @@ namespace Omni.Editor.BatchRendering
             return shaderText;
         }
 
-        private static string EnsureProgramVertexInstanceSetup(string program)
+        /// <summary>
+        /// 頂点entryの入力structへinstance IDを持たせ、本文先頭でSETUPします。
+        /// structがHLSLINCLUDEやinclude先で宣言されている場合、その宣言は複数Shaderで
+        /// 共有されるため書き換えません。既にinstance IDを持つ場合だけSETUPを補い、
+        /// 持たない場合は変換を失敗させます。
+        /// </summary>
+        private static string EnsureProgramVertexInstanceSetup(
+            string program,
+            BrgShaderIncludeScope includeScope)
         {
             MatchCollection entries = Regex.Matches(
                 program,
@@ -2049,11 +2349,10 @@ namespace Omni.Editor.BatchRendering
                 Match inputStruct = Regex.Match(program, structPattern);
                 if (!inputStruct.Success)
                 {
-                    throw new BuildFailedException(
-                        $"BRG vertex input struct was not found: {entry}({inputType}).");
+                    RequireIncludedInstanceId(
+                        includeScope, program, "vertex", entry, inputType);
                 }
-
-                if (inputStruct.Groups["body"].Value.IndexOf(
+                else if (inputStruct.Groups["body"].Value.IndexOf(
                         "UNITY_VERTEX_INPUT_INSTANCE_ID",
                         StringComparison.Ordinal) < 0)
                 {
@@ -2100,7 +2399,9 @@ namespace Omni.Editor.BatchRendering
         /// fragment側のSETUPを合わせて補います。SAMPLE_GIを使わないShadowCaster/DepthOnly/
         /// Picking等のpassは対象外です。
         /// </summary>
-        private static string EnsureProgramFragmentSHSetup(string program)
+        private static string EnsureProgramFragmentSHSetup(
+            string program,
+            BrgShaderIncludeScope includeScope)
         {
             if (program.IndexOf("SAMPLE_GI(", StringComparison.Ordinal) < 0)
             {
@@ -2139,11 +2440,10 @@ namespace Omni.Editor.BatchRendering
                 Match inputStruct = Regex.Match(program, structPattern);
                 if (!inputStruct.Success)
                 {
-                    throw new BuildFailedException(
-                        $"BRG fragment input struct was not found: {entry}({inputType}).");
+                    RequireIncludedInstanceId(
+                        includeScope, program, "fragment", entry, inputType);
                 }
-
-                if (inputStruct.Groups["body"].Value.IndexOf(
+                else if (inputStruct.Groups["body"].Value.IndexOf(
                         "UNITY_VERTEX_INPUT_INSTANCE_ID",
                         StringComparison.Ordinal) < 0)
                 {
@@ -2232,6 +2532,28 @@ namespace Omni.Editor.BatchRendering
         internal static string PrepareBrgShaderProgramsForTests(string shaderText) =>
             PrepareBrgShaderPrograms(shaderText);
 
+        internal static string PrepareBrgShaderProgramsForTests(
+            string shaderText,
+            string sourcePath,
+            Func<string, string> readInclude) =>
+            PrepareBrgShaderPrograms(shaderText, sourcePath, readInclude);
+
+        /// <summary>
+        /// ロード済みSceneの準備を、Service公開や結果記録なしで実行します。
+        /// 失敗時に書込み済みの生成物が残らないことを検証するテスト専用入口です。
+        /// </summary>
+        internal static bool TryEnsureLoadedSceneSidecarsForTests(
+            bool forceRewrite,
+            out RadialSceneBrgPreparationFailure failure)
+        {
+            bool prepared = TryEnsureLoadedSceneSidecars(
+                forceReconcile: true,
+                forceRewrite,
+                out SidecarPreparationResult result);
+            failure = result.Failure;
+            return prepared;
+        }
+
         private static string ComputeDependencyHash(
             Material source,
             Shader brgShader,
@@ -2251,10 +2573,16 @@ namespace Omni.Editor.BatchRendering
         /// <summary>
         /// Shader import完了後のdependency hashをManifestへ確定します。生成直後の未確定Hashを
         /// 保存すると、同じ呼び出し内のRefresh後にstaleと判定されるため二段階で更新します。
+        /// 1件でも確定できなければManifestを変更せず、失敗元の元Materialを返します。
         /// </summary>
-        private static void RecomputeDependencyHashes(RadialBrgMaterialManifest manifest)
+        private static bool TryRecomputeDependencyHashes(
+            RadialBrgMaterialManifest manifest,
+            out Material failedSource,
+            out string reason)
         {
-            if (manifest == null) return;
+            failedSource = null;
+            reason = string.Empty;
+            if (manifest == null) return true;
             var finalized = new List<RadialBrgMaterialManifestEntry>();
             foreach (RadialBrgMaterialManifestEntry entry in manifest.Entries)
             {
@@ -2266,9 +2594,10 @@ namespace Omni.Editor.BatchRendering
                 if (!TryResolveBrgShader(
                         entry.SourceMaterial,
                         out Shader radialBaseShader,
-                        out string reason))
+                        out reason))
                 {
-                    throw new BuildFailedException(reason);
+                    failedSource = entry.SourceMaterial;
+                    return false;
                 }
 
                 Shader expectedBrgShader = GetExpectedBrgShader(radialBaseShader);
@@ -2277,9 +2606,11 @@ namespace Omni.Editor.BatchRendering
                     !entry.SidecarMaterial.enableInstancing ||
                     !entry.SidecarMaterial.IsKeywordEnabled(DotsInstancingKeyword))
                 {
-                    throw new BuildFailedException(
+                    failedSource = entry.SourceMaterial;
+                    reason =
                         $"BRG sidecar is incomplete: " +
-                        $"{AssetDatabase.GetAssetPath(entry.SourceMaterial)}");
+                        $"{AssetDatabase.GetAssetPath(entry.SourceMaterial)}";
+                    return false;
                 }
 
                 replacement.Initialize(
@@ -2292,6 +2623,7 @@ namespace Omni.Editor.BatchRendering
                 finalized.Add(replacement);
             }
             manifest.ReplaceEntries(finalized);
+            return true;
         }
 
         private static bool IsEligible(MeshRenderer renderer, bool allowPreviewScene = false)

@@ -4,6 +4,8 @@ using System.Text;
 using Omni.Localization;
 using Omni.Editor.Overlay;
 using Omni.Converter;
+using Omni.BatchRendering;
+using Omni.Editor.BatchRendering;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -76,6 +78,7 @@ namespace Omni.Editor.Manager
                 new MaterialsTab(),
                 new ShadersTab(),
                 new BakeTab(),
+                new SceneBrgTab(),
             };
 
             // 全タブを初期化
@@ -237,6 +240,7 @@ namespace Omni.Editor.Manager
                     EditorStyles.miniLabel);
                 EditorGUILayout.LabelField(DescribeLoadedSceneTarget(),EditorStyles.miniLabel);
                 EditorGUILayout.LabelField(DescribeState(in state),EditorStyles.miniLabel);
+                DrawSceneBrgStatusLine();
             }
 
             DrawPlayModeNotice();
@@ -271,6 +275,8 @@ namespace Omni.Editor.Manager
                 }
             }
 
+            DrawSceneBrgFailure();
+
             if (!string.IsNullOrEmpty(m_ManifestPersistenceWarning))
             {
                 using (new EditorGUILayout.HorizontalScope())
@@ -286,6 +292,104 @@ namespace Omni.Editor.Manager
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Scene BRG sidecar準備の分類を1行で示します。Material切替の結果とは別の行にし、
+        /// 切替が成功してもBRG描画の準備が失敗していれば、ここで分かるようにします。
+        /// </summary>
+        private void DrawSceneBrgStatusLine()
+        {
+            RadialSceneBrgReadiness readiness =
+                RadialSceneBrgEditorIntegration.CurrentReadiness;
+            RadialSceneBrgPreparationReport report =
+                RadialSceneBrgEditorIntegration.LastPreparationReport;
+            string text;
+            if (readiness == RadialSceneBrgReadiness.Ready && report != null)
+            {
+                text = OmniL10n.Tr(
+                    "Scene BRG: {0} ({1} material(s), {2})",
+                    SceneBrgStatusText.Readiness(readiness),
+                    report.RequiredMaterials,
+                    SceneBrgStatusText.LocalTime(report));
+            }
+            else if (readiness == RadialSceneBrgReadiness.NotRequiredLegacy)
+            {
+                text = OmniL10n.Tr(
+                    "Scene BRG: not required — the Legacy backend draws with the original Renderers.");
+            }
+            else
+            {
+                text = OmniL10n.Tr(
+                    "Scene BRG: {0}", SceneBrgStatusText.Readiness(readiness));
+            }
+
+            EditorGUILayout.LabelField(text, EditorStyles.miniLabel);
+        }
+
+        /// <summary>
+        /// BRG backendで準備が失敗しているとき、原因の段階・元Material・理由を示します。
+        /// 失敗中のScene BRGはRendererの引き継ぎと更新を止めたまま（Fail Closed）であり、
+        /// Material切替の成否とは別の結果です。
+        /// </summary>
+        private void DrawSceneBrgFailure()
+        {
+            if (RadialSceneBrgEditorIntegration.CurrentReadiness !=
+                RadialSceneBrgReadiness.Failed)
+            {
+                return;
+            }
+
+            RadialSceneBrgPreparationFailure failure =
+                RadialSceneBrgEditorIntegration.LastPreparationReport?.Failure;
+            if (failure == null)
+            {
+                return;
+            }
+
+            string firstLine = failure.Reason.Split('\n')[0].Trim();
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.HelpBox(
+                    OmniL10n.Tr(
+                        "Scene BRG preparation failed at {0}: {1} — {2} Until preparation succeeds, Scene BRG does not take over or update Renderers (Fail Closed). This is separate from the material switch result.",
+                        SceneBrgStatusText.Stage(failure.Stage),
+                        SceneBrgStatusText.OrUnknown(failure.SourceMaterialPath),
+                        firstLine),
+                    MessageType.Error);
+                if (GUILayout.Button(
+                        OmniL10n.Tr("Open Scene BRG tab"),
+                        GUILayout.Width(140f)))
+                {
+                    SelectTab<SceneBrgTab>();
+                }
+            }
+        }
+
+        private void SelectTab<TTab>() where TTab : IOmniManagerTab
+        {
+            if (m_Tabs == null)
+            {
+                return;
+            }
+
+            for (int index = 0; index < m_Tabs.Length; index++)
+            {
+                if (m_Tabs[index] is TTab && index != m_SelectedTabIndex)
+                {
+                    m_Tabs[m_SelectedTabIndex].OnDisable();
+                    m_SelectedTabIndex = index;
+                    m_Tabs[m_SelectedTabIndex].OnEnable();
+                    Repaint();
+                    return;
+                }
+            }
+        }
+
+        private void OnSceneBrgPreparationStatusChanged()
+        {
+            // 通知は結果の表示更新だけに使い、ここから生成や走査を始めません。
+            Repaint();
         }
 
         /// <summary>
@@ -694,6 +798,8 @@ namespace Omni.Editor.Manager
             Undo.undoRedoPerformed += OnUndoRedoPerformed;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
+            RadialSceneBrgEditorIntegration.PreparationStatusChanged +=
+                OnSceneBrgPreparationStatusChanged;
         }
 
         private void UnsubscribeRadialStateEvents()
@@ -704,6 +810,8 @@ namespace Omni.Editor.Manager
             Undo.undoRedoPerformed -= OnUndoRedoPerformed;
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             AssemblyReloadEvents.beforeAssemblyReload -= OnBeforeAssemblyReload;
+            RadialSceneBrgEditorIntegration.PreparationStatusChanged -=
+                OnSceneBrgPreparationStatusChanged;
         }
 
         private void OnHierarchyChange()

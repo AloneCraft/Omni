@@ -8,6 +8,7 @@ using Omni.Converter;
 using Omni.Editor.BatchRendering;
 using Omni.Editor.Diagnostics;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -22,6 +23,7 @@ namespace Omni.Editor.Manager.Tests
         private readonly List<Material> m_Materials = new();
         private readonly List<Scene> m_Scenes = new();
         private readonly List<string> m_TemporaryScenePaths = new();
+        private readonly List<string> m_TemporaryAssetFolders = new();
         private Scene m_PreviewScene;
 
         [TearDown]
@@ -48,6 +50,12 @@ namespace Omni.Editor.Manager.Tests
                 AssetDatabase.DeleteAsset(path);
             }
             m_TemporaryScenePaths.Clear();
+
+            foreach (string folder in m_TemporaryAssetFolders)
+            {
+                AssetDatabase.DeleteAsset(folder);
+            }
+            m_TemporaryAssetFolders.Clear();
 
             foreach (Material material in m_Materials)
             {
@@ -364,6 +372,11 @@ namespace Omni.Editor.Manager.Tests
                 RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
 
             Assert.That(result, Does.StartWith("Loaded Scene BRG sidecars ready:"));
+            foreach (Material source in
+                     RadialSceneBrgEditorIntegration.CollectSceneMaterialsForTests(scene))
+            {
+                AssertSidecarContract(source);
+            }
         }
 
         /// <summary>ロードScene向け差分更新は他Sceneの既存entryを保持します。</summary>
@@ -633,6 +646,341 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 CountOccurrences(result, "UNITY_SETUP_INSTANCE_ID(input);"),
                 Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// 頂点入力structがHLSLINCLUDEのinclude先にある実Shaderでも、BRG sidecarへ変換できます。
+        /// Radial TerrainLitBasemapGenの<c>Vert(Attributes)</c>はTerrainLitPasses.hlsl側の
+        /// structを使い、そのstructは既にinstance IDを持ちます。
+        /// </summary>
+        [Test]
+        public void PrepareBrgShader_IncludedInputStructSetsUpInstanceId()
+        {
+            const string sourcePath =
+                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/" +
+                "TerrainLitBasemapGen.shader";
+            string source = File.ReadAllText(sourcePath);
+
+            string result = RadialSceneBrgEditorIntegration
+                .PrepareBrgShaderProgramsForTests(source);
+
+            Assert.That(
+                CountOccurrences(result, "UNITY_SETUP_INSTANCE_ID(IN);"),
+                Is.EqualTo(2));
+            Assert.That(
+                CountOccurrences(result, "struct Attributes"),
+                Is.Zero,
+                "include先のstructを本文へ複製してはいけません。");
+        }
+
+        /// <summary>
+        /// 相対includeを元Shaderの位置と、include元ファイルの位置から順に解決します。
+        /// </summary>
+        [Test]
+        public void PrepareBrgShader_RelativeIncludeChainFindsInputStruct()
+        {
+            const string source =
+                "HLSLINCLUDE\n#include \"../Shared/Root.hlsl\"\nENDHLSL\n" +
+                "HLSLPROGRAM\n#pragma vertex Vert\n" +
+                "Varyings Vert(Attributes input)\n{\n    Varyings output;\n    return output;\n}\n" +
+                "ENDHLSL";
+            var requested = new List<string>();
+            string Read(string path)
+            {
+                requested.Add(path);
+                switch (path)
+                {
+                    case "Assets/Fixture/Shared/Root.hlsl":
+                        return "#include \"Inputs.hlsl\"\n";
+                    case "Assets/Fixture/Shared/Inputs.hlsl":
+                        return "struct Attributes\n{\n    float4 positionOS : POSITION;\n" +
+                            "    UNITY_VERTEX_INPUT_INSTANCE_ID\n};\n";
+                    default:
+                        return null;
+                }
+            }
+
+            string result = RadialSceneBrgEditorIntegration.PrepareBrgShaderProgramsForTests(
+                source, "Assets/Fixture/Shaders/Test.shader", Read);
+
+            Assert.That(
+                requested,
+                Is.EqualTo(new[]
+                {
+                    "Assets/Fixture/Shared/Root.hlsl",
+                    "Assets/Fixture/Shared/Inputs.hlsl"
+                }));
+            Assert.That(
+                CountOccurrences(result, "UNITY_SETUP_INSTANCE_ID(input);"),
+                Is.EqualTo(1));
+            Assert.That(CountOccurrences(result, "struct Attributes"), Is.Zero);
+        }
+
+        /// <summary>
+        /// include先のstructがinstance IDを持たない場合、共有宣言を書き換えずに変換を失敗させます。
+        /// </summary>
+        [Test]
+        public void PrepareBrgShader_IncludedInputStructWithoutInstanceIdFails()
+        {
+            const string source =
+                "HLSLINCLUDE\n#include \"Assets/Fixture/Inputs.hlsl\"\nENDHLSL\n" +
+                "HLSLPROGRAM\n#pragma vertex Vert\n" +
+                "Varyings Vert(Attributes input)\n{\n    Varyings output;\n    return output;\n}\n" +
+                "ENDHLSL";
+            string Read(string path)
+            {
+                if (path == "Assets/Fixture/Inputs.hlsl")
+                {
+                    return "struct Attributes\n{\n    float4 positionOS : POSITION;\n};\n";
+                }
+
+                return null;
+            }
+
+            BuildFailedException exception = Assert.Throws<BuildFailedException>(() =>
+                RadialSceneBrgEditorIntegration.PrepareBrgShaderProgramsForTests(
+                    source, "Assets/Fixture/Test.shader", Read));
+
+            StringAssert.Contains("Assets/Fixture/Inputs.hlsl", exception.Message);
+            StringAssert.Contains("without UNITY_VERTEX_INPUT_INSTANCE_ID", exception.Message);
+        }
+
+        /// <summary>
+        /// ログで再現したTerrainLitBasemapGen比較Sceneを加算ロードしても、自動sidecar準備が
+        /// <c>Vert(Attributes)</c>で止まらないことを確認します。
+        /// </summary>
+        [Test]
+        public void PrepareLoadedSceneSidecars_TerrainBasemapScene_Succeeds()
+        {
+            const string scenePath =
+                "Assets/Omni/Verification/Functions/Shaders/Modules/16_TerrainLitBasemapGen.unity";
+            Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+            m_Scenes.Add(scene);
+
+            string result =
+                RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
+
+            Assert.That(result, Does.StartWith("Loaded Scene BRG sidecars ready:"));
+            HashSet<Material> sources =
+                RadialSceneBrgEditorIntegration.CollectSceneMaterialsForTests(scene);
+            Assert.That(sources.Count, Is.GreaterThanOrEqualTo(4));
+            foreach (Material source in sources)
+            {
+                AssertSidecarContract(source);
+            }
+        }
+
+        /// <summary>
+        /// 元MaterialのGUID名のsidecarが、変換元Radial ShaderのGUID名のBRG Shaderを参照し、
+        /// Pass・Keyword・RenderQueue・Propertyを保ち、全PassのDOTS variantがcompileできることを確認します。
+        /// </summary>
+        private static void AssertSidecarContract(Material source)
+        {
+            string sourcePath = AssetDatabase.GetAssetPath(source);
+            string sourceGuid = AssetDatabase.AssetPathToGUID(sourcePath);
+            Material sidecar = AssetDatabase.LoadAssetAtPath<Material>(
+                $"Assets/Radial/BRG/Materials/{sourceGuid}_BRG.mat");
+            Assert.That(sidecar, Is.Not.Null, sourcePath);
+            Assert.That(
+                RadialSceneBrgEditorIntegration.TryResolveBrgShaderForTests(
+                    source, out Shader radialBase, out string reason),
+                Is.True,
+                reason);
+            Shader expected =
+                RadialSceneBrgEditorIntegration.GetExpectedBrgShaderForTests(radialBase);
+            Assert.That(sidecar.shader, Is.SameAs(expected), sourcePath);
+            if (expected != radialBase)
+            {
+                // Shader GraphはGraph importerがDOTS variantを作るため元Graphを直接参照します。
+                // ShaderLabだけが変換元GUID名の生成Shaderを持ちます。
+                string baseGuid =
+                    AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(radialBase));
+                Assert.That(
+                    AssetDatabase.GetAssetPath(sidecar.shader),
+                    Is.EqualTo($"Assets/Radial/BRG/Shaders/{baseGuid}_BRG.shader"),
+                    sourcePath);
+            }
+            Assert.That(sidecar.enableInstancing, Is.True, sourcePath);
+            Assert.That(sidecar.IsKeywordEnabled("DOTS_INSTANCING_ON"), Is.True, sourcePath);
+            Assert.That(sidecar.renderQueue, Is.EqualTo(source.renderQueue), sourcePath);
+            foreach (string keyword in source.shaderKeywords)
+            {
+                Assert.That(sidecar.shaderKeywords, Does.Contain(keyword), sourcePath);
+            }
+
+            ShaderData baseData = ShaderUtil.GetShaderData(radialBase);
+            ShaderData sidecarData = ShaderUtil.GetShaderData(sidecar.shader);
+            Assert.That(
+                sidecarData.SubshaderCount, Is.EqualTo(baseData.SubshaderCount), sourcePath);
+            for (int subshaderIndex = 0;
+                 subshaderIndex < sidecarData.SubshaderCount;
+                 subshaderIndex++)
+            {
+                ShaderData.Subshader baseSubshader = baseData.GetSubshader(subshaderIndex);
+                ShaderData.Subshader subshader = sidecarData.GetSubshader(subshaderIndex);
+                // sidecarのPassは元の順序を保つ部分列で、欠けてよいのは既知の欠落だけです。
+                int actualIndex = 0;
+                for (int baseIndex = 0; baseIndex < baseSubshader.PassCount; baseIndex++)
+                {
+                    string name = baseSubshader.GetPass(baseIndex).Name;
+                    if (actualIndex < subshader.PassCount &&
+                        subshader.GetPass(actualIndex).Name == name)
+                    {
+                        actualIndex++;
+                        continue;
+                    }
+
+                    Assert.That(
+                        KnownDroppedBrgPasses,
+                        Does.Contain(name),
+                        $"{sourcePath}: base=[{DescribePasses(baseSubshader)}] " +
+                        $"sidecar=[{DescribePasses(subshader)}]");
+                }
+
+                Assert.That(
+                    actualIndex,
+                    Is.EqualTo(subshader.PassCount),
+                    $"{sourcePath}: base=[{DescribePasses(baseSubshader)}] " +
+                    $"sidecar=[{DescribePasses(subshader)}]");
+                for (int passIndex = 0; passIndex < subshader.PassCount; passIndex++)
+                {
+                    ShaderData.Pass pass = subshader.GetPass(passIndex);
+                    foreach (UnityEditor.Rendering.ShaderType stage in new[]
+                             {
+                                 UnityEditor.Rendering.ShaderType.Vertex,
+                                 UnityEditor.Rendering.ShaderType.Fragment
+                             })
+                    {
+                        ShaderData.VariantCompileInfo compiled = pass.CompileVariant(
+                            stage,
+                            new[] { "DOTS_INSTANCING_ON" },
+                            UnityEditor.Rendering.ShaderCompilerPlatform.D3D,
+                            BuildTarget.StandaloneWindows64);
+                        Assert.That(
+                            compiled.Success,
+                            Is.True,
+                            $"{sourcePath} pass={pass.Name} stage={stage}: " +
+                            string.Join("; ", System.Array.ConvertAll(
+                                compiled.Messages, message => message.message)));
+                    }
+                }
+            }
+
+            int propertyCount = source.shader.GetPropertyCount();
+            for (int index = 0; index < propertyCount; index++)
+            {
+                string name = source.shader.GetPropertyName(index);
+                if (!sidecar.HasProperty(name) || name.StartsWith("_RadialGlobal_"))
+                {
+                    continue;
+                }
+
+                switch (source.shader.GetPropertyType(index))
+                {
+                    case UnityEngine.Rendering.ShaderPropertyType.Float:
+                    case UnityEngine.Rendering.ShaderPropertyType.Range:
+                        float expectedFloat = source.GetFloat(name);
+                        if (name == "_QueueControl" && expectedFloat < 0f)
+                        {
+                            // URPのShader Graph Material後処理は、新規作成したsidecarだけ未初期化(-1)を
+                            // Auto(0)へ正規化します。どちらも自動Queueで、RenderQueueは上で一致を確認済みです。
+                            Assert.That(sidecar.GetFloat(name), Is.EqualTo(-1f).Or.EqualTo(0f), name);
+                            break;
+                        }
+
+                        Assert.That(sidecar.GetFloat(name), Is.EqualTo(expectedFloat), name);
+                        break;
+                    case UnityEngine.Rendering.ShaderPropertyType.Color:
+                        Assert.That(sidecar.GetColor(name), Is.EqualTo(source.GetColor(name)), name);
+                        break;
+                    case UnityEngine.Rendering.ShaderPropertyType.Vector:
+                        Assert.That(sidecar.GetVector(name), Is.EqualTo(source.GetVector(name)), name);
+                        break;
+                    case UnityEngine.Rendering.ShaderPropertyType.Texture:
+                        Assert.That(
+                            sidecar.GetTexture(name), Is.SameAs(source.GetTexture(name)), name);
+                        break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// RENDER-BRG-MV-001（Docs/CurrentWork.md）。現行生成器はRadialObjectMotionVectors.hlslの
+        /// include_with_pragmasを#includeへ変えるため、vertex/fragment pragmaを失った
+        /// MotionVectors／XRMotionVectorsをUnityが読み込みません。欠けてよいPassをこの2つに限り、
+        /// それ以外のPassの保持と順序を検証します。欠落を直したらこの一覧を空にします。
+        /// </summary>
+        private static readonly string[] KnownDroppedBrgPasses =
+        {
+            "MotionVectors",
+            "XRMotionVectors"
+        };
+
+        private static string DescribePasses(ShaderData.Subshader subshader)
+        {
+            var names = new List<string>(subshader.PassCount);
+            for (int index = 0; index < subshader.PassCount; index++)
+            {
+                names.Add(subshader.GetPass(index).Name);
+            }
+
+            return string.Join(", ", names);
+        }
+
+        /// <summary>
+        /// 後続Materialの変換で失敗したら、先行Materialのsidecarと生成Shaderを書き換えません。
+        /// 失敗内容には段階・元Material・影響Rendererを含めます。
+        /// </summary>
+        [Test]
+        public void PrepareLoadedSceneSidecars_LaterConversionFailureWritesNothing()
+        {
+            const string bakedLitScenePath =
+                "Assets/Omni/Verification/Functions/Shaders/Modules/01_BakedLit.unity";
+            Scene bakedLit =
+                EditorSceneManager.OpenScene(bakedLitScenePath, OpenSceneMode.Additive);
+            m_Scenes.Add(bakedLit);
+            Assert.That(
+                RadialSceneBrgEditorIntegration.TryEnsureLoadedSceneSidecarsForTests(
+                    forceRewrite: false, out RadialSceneBrgPreparationFailure initialFailure),
+                Is.True,
+                initialFailure?.ToString());
+
+            Material failing = CreateMacroDeclaredInputMaterial(
+                out string failingMaterialPath, out string failingShaderGuid);
+            // 検証Sceneへ一時的に置き、TearDownのCloseSceneで保存せずに破棄します。
+            CreateRenderer(bakedLit, failing, HideFlags.None);
+            Dictionary<string, byte[]> before = SnapshotGeneratedBrgFiles();
+            List<Material> bakedLitSidecars = LoadSidecarsForScene(bakedLit);
+            Assert.That(bakedLitSidecars, Is.Not.Empty);
+
+            bool prepared = RadialSceneBrgEditorIntegration.TryEnsureLoadedSceneSidecarsForTests(
+                forceRewrite: true, out RadialSceneBrgPreparationFailure failure);
+
+            Assert.That(prepared, Is.False);
+            Assert.That(failure.Stage, Is.EqualTo(RadialSceneBrgPreparationStage.ConvertBrgShader));
+            Assert.That(failure.SourceMaterialPath, Is.EqualTo(failingMaterialPath));
+            StringAssert.Contains("Vert(MacroInput)", failure.Reason);
+            Assert.That(failure.AffectedRendererTotal, Is.EqualTo(1));
+            StringAssert.Contains("BRG Scene Material Test", failure.AffectedRenderers[0]);
+            foreach (Material sidecar in bakedLitSidecars)
+            {
+                Assert.That(
+                    EditorUtility.IsDirty(sidecar),
+                    Is.False,
+                    "先行Materialのsidecarを失敗した準備の途中で書き換えてはいけません: " +
+                    AssetDatabase.GetAssetPath(sidecar));
+            }
+
+            Dictionary<string, byte[]> after = SnapshotGeneratedBrgFiles();
+            Assert.That(after.Keys, Is.EquivalentTo(before.Keys));
+            foreach (KeyValuePair<string, byte[]> file in before)
+            {
+                Assert.That(after[file.Key], Is.EqualTo(file.Value), file.Key);
+            }
+
+            Assert.That(
+                File.Exists($"Assets/Radial/BRG/Shaders/{failingShaderGuid}_BRG.shader"),
+                Is.False);
         }
 
         [Test]
@@ -993,6 +1341,103 @@ namespace Omni.Editor.Manager.Tests
 
             return path;
         }
+        /// <summary>
+        /// 入力structをmacro展開で宣言するShaderと、それを使う永続Materialを一時フォルダーへ作ります。
+        /// Shaderとしては正しくcompileできますが、BRG生成器の本文解析では宣言を見つけられません。
+        /// パス順でFunctions検証Materialより後ろへ並ぶよう、Assets直下のZz接頭辞にします。
+        /// </summary>
+        private Material CreateMacroDeclaredInputMaterial(
+            out string materialPath,
+            out string shaderGuid)
+        {
+            const string folder = "Assets/ZzOmniBrgTransactionTest";
+            if (!AssetDatabase.IsValidFolder(folder))
+            {
+                AssetDatabase.CreateFolder("Assets", "ZzOmniBrgTransactionTest");
+            }
+            m_TemporaryAssetFolders.Add(folder);
+
+            string shaderPath = folder + "/MacroDeclaredInput.shader";
+            File.WriteAllText(
+                shaderPath,
+                "Shader \"Hidden/Omni/Tests/BrgMacroDeclaredInput\"\n" +
+                "{\n" +
+                "    Properties\n" +
+                "    {\n" +
+                "        [HideInInspector] _RadialGlobal_UseRadialTransform(\"_RadialGlobal_UseRadialTransform\", Float) = 0\n" +
+                "    }\n" +
+                "    SubShader\n" +
+                "    {\n" +
+                "        Pass\n" +
+                "        {\n" +
+                "            HLSLPROGRAM\n" +
+                "            #pragma vertex Vert\n" +
+                "            #pragma fragment Frag\n" +
+                "            #define OMNI_TEST_DECLARE_INPUT(name) struct name { float4 positionOS : POSITION; };\n" +
+                "            OMNI_TEST_DECLARE_INPUT(MacroInput)\n" +
+                "            struct MacroOutput { float4 positionCS : SV_POSITION; };\n" +
+                "            MacroOutput Vert(MacroInput input)\n" +
+                "            {\n" +
+                "                MacroOutput output;\n" +
+                "                output.positionCS = input.positionOS;\n" +
+                "                return output;\n" +
+                "            }\n" +
+                "            half4 Frag(MacroOutput input) : SV_Target { return 1; }\n" +
+                "            ENDHLSL\n" +
+                "        }\n" +
+                "    }\n" +
+                "}\n");
+            AssetDatabase.ImportAsset(shaderPath, ImportAssetOptions.ForceSynchronousImport);
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
+            Assert.That(shader, Is.Not.Null);
+            Assert.That(shader.isSupported, Is.True);
+            shaderGuid = AssetDatabase.AssetPathToGUID(shaderPath);
+
+            materialPath = folder + "/MacroDeclaredInput.mat";
+            var material = new Material(shader) { name = "MacroDeclaredInput" };
+            AssetDatabase.CreateAsset(material, materialPath);
+            return AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+        }
+
+        /// <summary>生成済みBRG Material・Shader・Manifestの内容を読み取ります。</summary>
+        private static Dictionary<string, byte[]> SnapshotGeneratedBrgFiles()
+        {
+            var files = new Dictionary<string, byte[]>();
+            foreach (string directory in new[]
+                     {
+                         "Assets/Radial/BRG/Materials",
+                         "Assets/Radial/BRG/Shaders",
+                         "Assets/Radial/BRG/Editor"
+                     })
+            {
+                foreach (string path in Directory.GetFiles(directory))
+                {
+                    files[path.Replace('\\', '/')] = File.ReadAllBytes(path);
+                }
+            }
+
+            return files;
+        }
+
+        /// <summary>Scene内の元Materialに対応する既存sidecarを読み込みます。</summary>
+        private static List<Material> LoadSidecarsForScene(Scene scene)
+        {
+            var sidecars = new List<Material>();
+            foreach (Material source in
+                     RadialSceneBrgEditorIntegration.CollectSceneMaterialsForTests(scene))
+            {
+                string guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(source));
+                Material sidecar = AssetDatabase.LoadAssetAtPath<Material>(
+                    $"Assets/Radial/BRG/Materials/{guid}_BRG.mat");
+                if (sidecar != null)
+                {
+                    sidecars.Add(sidecar);
+                }
+            }
+
+            return sidecars;
+        }
+
         private Material CreateMaterial(string name)
         {
             var material = new Material(Shader.Find("Hidden/InternalErrorShader"))

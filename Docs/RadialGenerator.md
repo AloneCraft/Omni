@@ -44,6 +44,20 @@ Camera MotionVectorsの差し替えはShader一括生成時に保存され、Pla
 
 URP更新時はアンカー不一致を部分変換せず失敗させます。Unity／URPを更新した後はsidecar再生成、validator、golden、生成Shaderコンパイルを必ず実行し、新版のpass構成を確認してから対応済みとします。
 
+## Scene BRG sidecar
+
+`RadialSceneBrgEditorIntegration` がScene BRG用のsidecarを管理します。
+
+- 単位: sidecar Materialは元Material（Authoring Material）のGUIDごとに `Assets/Radial/BRG/Materials/<元GUID>_BRG.mat`、BRG Shaderは変換元Radial ShaderのGUIDごとに `Assets/Radial/BRG/Shaders/<Radial Shader GUID>_BRG.shader` です。同じMaterialを使う全Sceneで共有します。Shader Graphは元GraphがDOTS variantを持つため、sidecarは元Graphを直接参照します。対応表はEditor用manifest `Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset` です。
+- 必要条件: backendがBRGなら、標準／対数のどちらでもsidecarが必要です。標準Materialは対応する生成Radial ShaderからBRG Shaderを作ります。Legacy backendでは描画に使いませんが、backend切替に備えて準備は続けます。準備失敗のConsole出力はBRGではError、LegacyではWarningです。
+- 契機: InitializeOnLoad後、Scene開閉、`projectChanged`、Undo／Redo、構造・Renderer・Material・Shaderの変更通知、Play切替を `EditorApplication.update` の同じ更新境界へ集約し、ロード済みSceneのMaterialを収集します。Omni Managerの表示や標準／対数のラジオには依存しません。自分が発行した `SaveAssets`／`Refresh` による `projectChanged` は件数分だけ無視し、自己誘発の再準備を防ぎます。
+- 3段階の準備: (1) 書込み前に、全MaterialのAuthoring正規化、Radial基礎Material、BRG変換元Shaderの解決、BRG Shader本文の変換を検証します。(2) BRG Shaderを書き込み、全件のImport成功を確認します。(3) その後にだけsidecar MaterialとManifestを更新します。後続Materialの失敗で、Manifestに載らない書換え済みsidecarを残しません。
+- 頂点・フラグメント入力struct: program本文に無ければ、HLSLINCLUDEとinclude先（Assets/、Packages/、相対path）を辿って宣言を探します。include先の宣言は他Shaderと共有されるため書き換えず、`UNITY_VERTEX_INPUT_INSTANCE_ID` を持つ場合だけ `UNITY_SETUP_INSTANCE_ID` を補います。持たない、または見つからない場合は変換を失敗させます。
+- Fail Closed: 準備に失敗すると、Serviceは準備保留となり、成功するまで再構築・Rendererの引き継ぎ・常駐データ更新を行いません。失敗した集合を突合済みとして扱わず、次のmembership通知でも再検証します。
+- 状態: 段階、元Material、元Shader、BRG変換元Shader、理由、影響するロード済みRendererを `RadialSceneBrgPreparationReport` として保持し、Omni Managerの「Scene BRG」タブが表示します。Managerからの再確認・再生成は要求だけを出し、次の更新境界で実行します。
+- 全体生成: `GenerateSidecars`（Managerの全体生成、自動化の `generate-scene-brg-sidecars`）はBuild Settingsの有効Sceneとロード済みSceneのsidecarを全件生成し、Manifestをその集合で置き換え、対象外になった生成BRG Shaderを削除します。
+- 準備完了はsidecarとManifestの整合を示すだけで、BRGの描画受理やGPU画像の正しさを示しません（`CurrentWork.md` の RENDER-BRG-TERRAIN-001、RENDER-BRG-MV-001）。
+
 ## 検証
 
 Generator変更時は、対応するcorpus、sidecar materializer、ShaderGraph harness、Terrain shader closure、命名契約、Material収集テストを選びます。実行入口と結果の扱いは [Verification.md](Verification.md) を参照してください。生成物が存在すること、文字列置換が成功すること、画像が背景だけで一致することは、変換契約の十分な証拠ではありません。

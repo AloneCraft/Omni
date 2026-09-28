@@ -20,12 +20,18 @@ namespace Omni.Editor.BatchRendering
                     if (RadialBatchRendererRegistry.Mode == RadialSceneBatchBackendMode.Legacy) return;
                     RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
                     s_LastAutomaticFailure = string.Empty;
-                    if (!TryEnsureLoadedSceneSidecars(true, out var manifest, out _, out string reason))
+                    bool prepared = TryEnsureLoadedSceneSidecars(
+                        true, false, out SidecarPreparationResult preparation);
+                    RecordPreparationReport(
+                        RadialSceneBrgPreparationTrigger.PlayMode,
+                        RadialSceneBrgPreparationScope.LoadedScenes,
+                        preparation);
+                    if (!prepared)
                     {
-                        AbortPlayPreparation(reason);
+                        AbortPlayPreparation(preparation.Failure.ToString());
                         return;
                     }
-                    RadialSceneBatchRendererService.SetEditorManifest(manifest);
+                    RadialSceneBatchRendererService.SetEditorManifest(preparation.Manifest);
                     RadialSceneBatchRendererService.PrepareForEditorSceneTransition();
                     break;
                 case PlayModeStateChange.ExitingPlayMode:

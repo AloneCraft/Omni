@@ -53,6 +53,7 @@
 | Logical投影・Camera別View Scale・選択ナビゲーション・Scene View境界 | `run-logical-projection-regression-test`（NearClipCameraState／RadialCameraViewScale／RadialStandardCulling／RadialViewScaleFeedback／NavigationSelectionTargetRegistry／設定元Cameraへの一回同期／Camera packet requirementsの合成とveto） |
 | 段階Scene | `run-interaction-stage-tests` |
 | BRG resident | `run-brg-resident-regression-tests` |
+| Scene BRG sidecar準備・生成器 | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests`（include先の入力struct、失敗時に先行sidecarを書き換えないこと、実SceneのGUID命名・Shader参照・Pass・Keyword・RenderQueue・Property・全PassのDOTS variant compile）、`run-editmode-tests:Omni.Editor.Manager.Tests.RadialSceneBrgPreparationStatusTests`（準備完了／準備中／失敗／Legacyで不要の分類）。実Editorの状態は `scene-brg-preparation-status` で読み取り専用に確認し、検証Sceneは `open-scene-single:<path>`／`open-scene-additive:<path>` で開く（Singleは未保存Sceneがあれば中止）。Manager操作の受入はOS入力で行い、状態コマンドの結果と対応付ける。準備完了はBRGの描画受理を示さないため、ConsoleのBatchDrawCommand拒否とGPU画像を別に確認する。 |
 | Galaxy相互作用 | `run-galaxy-interaction-regression-tests` |
 | Galaxy | `run-galaxy-tests` |
 | Saturn | `run-saturn-editmode-tests`、`run-saturn-playmode-tests`、`run-saturn-gpu-tests` |

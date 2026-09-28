@@ -1840,6 +1840,22 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            const string openSceneSinglePrefix = "open-scene-single:";
+            const string openSceneAdditivePrefix = "open-scene-additive:";
+            if (command.StartsWith(openSceneSinglePrefix, StringComparison.Ordinal) ||
+                command.StartsWith(openSceneAdditivePrefix, StringComparison.Ordinal))
+            {
+                bool additive =
+                    command.StartsWith(openSceneAdditivePrefix, StringComparison.Ordinal);
+                string scenePath = command.Substring(openSceneSinglePrefix.Length);
+                if (additive)
+                {
+                    scenePath = command.Substring(openSceneAdditivePrefix.Length);
+                }
+                WriteResponse(id, true, OpenSceneForVerification(scenePath, additive));
+                return;
+            }
+
             const string dotsRadialComparisonCapturePrefix = "capture-dots-radial-comparison:";
             if (command.StartsWith(dotsRadialComparisonCapturePrefix, StringComparison.Ordinal))
             {
@@ -1987,6 +2003,7 @@ public static class OmniOpenEditorAutomation
                 "precise-basis-resident-on" => SetPreciseBasisResidentState(true),
                 "precise-basis-resident-off" => SetPreciseBasisResidentState(false),
                 "scene-brg-state" => ReportSceneBrgState(),
+                "scene-brg-preparation-status" => ReportSceneBrgPreparationStatus(),
                 "scene-brg-legacy" => SetSceneBrgMode(RadialSceneBatchBackendMode.Legacy),
                 "scene-brg-batch" => SetSceneBrgMode(RadialSceneBatchBackendMode.BatchRendererGroup),
                 "switch-rendering-standard" => SwitchRenderingMode(
@@ -5481,6 +5498,119 @@ public static class OmniOpenEditorAutomation
                $"driver={driver != null}, rebuildPending={rebuildRequested}, " +
                $"shuttingDown={shuttingDown}, " +
                $"failure={RadialSceneBatchRendererService.LastFailureReason}";
+    }
+
+    /// <summary>
+    /// Omni ManagerのScene BRGタブと同じ準備状態を、生成や再構築を起こさずに読み取ります。
+    /// </summary>
+    private static string ReportSceneBrgPreparationStatus()
+    {
+        RadialSceneBrgPreparationReport report =
+            RadialSceneBrgEditorIntegration.LastPreparationReport;
+        var builder = new StringBuilder();
+        builder.Append("readiness=").Append(RadialSceneBrgEditorIntegration.CurrentReadiness)
+            .Append("; backend=").Append(RadialBatchRendererRegistry.Mode)
+            .Append("; preparing=").Append(RadialSceneBrgEditorIntegration.IsPreparationInProgress)
+            .Append("; manualPending=")
+            .Append(RadialSceneBrgEditorIntegration.IsManualRequestPending)
+            .Append("; serviceState=").Append(RadialSceneBatchRendererService.BackendState)
+            .Append("; residents=").Append(RadialSceneBatchRendererService.ResidentInstanceCount);
+        if (report == null)
+        {
+            builder.Append("; report=<none>");
+        }
+        else
+        {
+            builder.Append("; report=#").Append(report.Sequence)
+                .Append(" trigger=").Append(report.Trigger)
+                .Append(" scope=").Append(report.Scope)
+                .Append(" backendAtRun=").Append(report.BackendMode)
+                .Append(" required=").Append(report.RequiredMaterials)
+                .Append(" updated=").Append(report.UpdatedSidecars)
+                .Append(" scenes=[").Append(string.Join(", ", report.Scenes)).Append(']')
+                .Append(" failure=");
+            if (report.Failure == null)
+            {
+                builder.Append("<none>");
+            }
+            else
+            {
+                builder.Append(report.Failure);
+            }
+        }
+
+        RadialSceneBrgPreparationReport build =
+            RadialSceneBrgEditorIntegration.LastBuildScenesReport;
+        builder.Append("; buildReport=");
+        if (build == null)
+        {
+            builder.Append("<none>");
+        }
+        else
+        {
+            builder.Append($"#{build.Sequence} succeeded={build.Succeeded} " +
+                $"updated={build.UpdatedSidecars}");
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// 検証用にScene assetを開きます。Single指定では、未保存の変更を失わないよう
+    /// dirtyなSceneがあれば開かずに失敗します。
+    /// </summary>
+    private static string OpenSceneForVerification(string scenePath, bool additive)
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            throw new InvalidOperationException("Scene open requires Edit Mode.");
+        }
+
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath) == null)
+        {
+            throw new ArgumentException("Scene asset was not found: " + scenePath);
+        }
+
+        if (!additive)
+        {
+            for (int index = 0; index < SceneManager.sceneCount; index++)
+            {
+                Scene loaded = SceneManager.GetSceneAt(index);
+                if (loaded.isDirty)
+                {
+                    throw new InvalidOperationException(
+                        "A loaded Scene has unsaved changes: " + DescribeSceneLabel(loaded));
+                }
+            }
+        }
+
+        OpenSceneMode mode = OpenSceneMode.Single;
+        string modeLabel = "single";
+        if (additive)
+        {
+            mode = OpenSceneMode.Additive;
+            modeLabel = "additive";
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(scenePath, mode);
+        var labels = new List<string>();
+        for (int index = 0; index < SceneManager.sceneCount; index++)
+        {
+            labels.Add(DescribeSceneLabel(SceneManager.GetSceneAt(index)));
+        }
+
+        return $"Opened {scene.path} ({modeLabel}); " +
+            "loaded=[" + string.Join(", ", labels) + "]";
+    }
+
+    private static string DescribeSceneLabel(Scene scene)
+    {
+        if (string.IsNullOrEmpty(scene.path))
+        {
+            return scene.name;
+        }
+
+        return scene.path;
     }
 
     private static string SetSceneBrgMode(RadialSceneBatchBackendMode mode)

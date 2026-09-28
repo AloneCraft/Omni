@@ -218,6 +218,7 @@ param(
             'precise-basis-resident-on',
             'precise-basis-resident-off',
             'scene-brg-state',
+            'scene-brg-preparation-status',
             'scene-brg-legacy',
             'scene-brg-batch',
             'switch-rendering-standard',
@@ -832,7 +833,9 @@ param(
             'play-galaxy',
             'scene-noise',
             'run-editmode-tests',
-            'capture-dots-radial-comparison')
+            'capture-dots-radial-comparison',
+            'open-scene-single',
+            'open-scene-additive')
         $abortActiveTestRequestPrefix = 'abort-active-test-request:'
         if ($commandText.StartsWith(
                 $abortActiveTestRequestPrefix,

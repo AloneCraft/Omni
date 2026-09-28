@@ -3644,3 +3644,177 @@ msgstr "Omni 0.1ではDOTS／Entities Graphicsのコンテンツを対数レン�
 
 msgid "Omni 0.1 cannot build logarithmic rendering together with DOTS SubScenes. RadialCamera scenes: {0}. SubScene scenes: {1}"
 msgstr "Omni 0.1では対数レンダリングとDOTSのSubSceneを同じBuildに含められません。RadialCameraのScene: {0}。SubSceneのScene: {1}"
+
+msgid "Scene BRG"
+msgstr "Scene BRG"
+
+msgid "BRG sidecars are generated per source material GUID and shared by every Scene that uses the material. They are required whenever the BRG backend draws, in both Standard and Logarithmic rendering."
+msgstr "BRG sidecarは元MaterialのGUIDごとに生成され、そのMaterialを使う全Sceneで共有されます。BRG backendで描画する場合は、標準レンダリングでも対数レンダリングでも必要です。"
+
+msgid "Backend: {0}"
+msgstr "Backend: {0}"
+
+msgid "The Legacy backend draws with the original Renderers, so sidecars are not required for drawing. The last result below is for reference."
+msgstr "Legacy backendは元のRendererで描画するため、描画にsidecarは不要です。以下の直近結果は参考情報です。"
+
+msgid "Status: {0}"
+msgstr "状態: {0}"
+
+msgid "Not run in this session"
+msgstr "このセッションでは未実行"
+
+msgid "Last check: #{0} {1} ・ {2} ・ {3}"
+msgstr "最終確認: #{0} {1} ・ {2} ・ {3}"
+
+msgid "Materials: {0} ・ Updated sidecars: {1}"
+msgstr "対象Material: {0} ・ 更新したsidecar: {1}"
+
+msgid "Backend at check: {0}"
+msgstr "確認時のbackend: {0}"
+
+msgid "Scenes: {0}"
+msgstr "対象Scene: {0}"
+
+msgid "Failure"
+msgstr "失敗内容"
+
+msgid "Stage: {0}"
+msgstr "段階: {0}"
+
+msgid "Source material: {0}"
+msgstr "元Material: {0}"
+
+msgid "Ping"
+msgstr "表示"
+
+msgid "Source shader: {0}"
+msgstr "元Shader: {0}"
+
+msgid "BRG base shader: {0}"
+msgstr "BRG変換元Shader: {0}"
+
+msgid "Reason:"
+msgstr "理由:"
+
+msgid "Affected renderers ({0}):"
+msgstr "影響するRenderer（{0} 件）:"
+
+msgid "No renderer in the loaded Scenes uses this material."
+msgstr "ロード済みSceneにこのMaterialを使うRendererはありません。"
+
+msgid "Actions"
+msgstr "操作"
+
+msgid "Cannot run during Play Mode or compilation."
+msgstr "Play中・コンパイル中は実行できません。"
+
+msgid "A request is waiting for the next safe editor update."
+msgstr "次の安全なEditor更新で実行します。"
+
+msgid "Target: {0} loaded Scene(s). Missing or stale sidecars are regenerated and every sidecar is copied again from its source material."
+msgstr "対象: ロード済みScene {0} 個。不足・古いsidecarを再生成し、全sidecarを元Materialから写し直します。"
+
+msgid "Recheck / regenerate loaded Scene sidecars"
+msgstr "ロード済みSceneのsidecarを再確認・再生成"
+
+msgid "Target: enabled Build Settings Scenes and loaded Scenes. The manifest is rebuilt for this set; this takes longer because each Build Scene is opened as a preview."
+msgstr "対象: Build Settingsの有効Sceneとロード済みScene。manifestをこの集合で作り直します。Build対象Sceneをpreviewで開くため時間がかかります。"
+
+msgid "Last Build Settings generation: {0}"
+msgstr "直近のBuild Settings全体生成: {0}"
+
+msgid "Generate for Build Settings Scenes…"
+msgstr "Build SettingsのSceneを含めて全体生成…"
+
+msgid "Generate Scene BRG sidecars"
+msgstr "Scene BRG sidecarの全体生成"
+
+msgid "Generate sidecars for all enabled Build Settings Scenes and the loaded Scenes, and rebuild the BRG manifest for that set?"
+msgstr "Build Settingsの有効Sceneとロード済みSceneのsidecarを生成し、その集合でBRG manifestを作り直しますか？"
+
+msgid "Not required (Legacy backend)"
+msgstr "不要（Legacy backend）"
+
+msgid "Preparing…"
+msgstr "準備中…"
+
+msgid "Ready"
+msgstr "準備完了"
+
+msgid "Failed (Scene BRG updates stopped)"
+msgstr "失敗（Scene BRGの更新を停止中）"
+
+msgid "Not checked yet"
+msgstr "未確認"
+
+msgid "Collect materials"
+msgstr "Material収集"
+
+msgid "Load manifest"
+msgstr "manifest読込み"
+
+msgid "Resolve source material"
+msgstr "元Materialの解決"
+
+msgid "Prepare logarithmic material"
+msgstr "対数Materialの準備"
+
+msgid "Resolve BRG base shader"
+msgstr "BRG変換元Shaderの解決"
+
+msgid "Convert BRG shader"
+msgstr "BRG Shaderの変換"
+
+msgid "Import BRG shader"
+msgstr "BRG ShaderのImport"
+
+msgid "Write sidecar material"
+msgstr "sidecar Materialの書込み"
+
+msgid "Finalize manifest"
+msgstr "manifestの確定"
+
+msgid "Render Objects compatibility"
+msgstr "Render Objects互換性"
+
+msgid "Build Settings generation"
+msgstr "Build Settings全体生成"
+
+msgid "Automation"
+msgstr "自動化コマンド"
+
+msgid "Play Mode start"
+msgstr "Play開始"
+
+msgid "Automatic"
+msgstr "自動"
+
+msgid "Build Settings + loaded Scenes"
+msgstr "Build Settings＋ロード済みScene"
+
+msgid "Legacy (verification)"
+msgstr "Legacy（検証用）"
+
+msgid "BatchRendererGroup (product)"
+msgstr "BatchRendererGroup（製品）"
+
+msgid "Succeeded ({0} sidecar(s), {1})"
+msgstr "成功（sidecar {0} 件、{1}）"
+
+msgid "Failed at {0} ({1})"
+msgstr "{0}で失敗（{1}）"
+
+msgid "Scene BRG: {0} ({1} material(s), {2})"
+msgstr "Scene BRG: {0}（Material {1} 件、{2}）"
+
+msgid "Scene BRG: not required — the Legacy backend draws with the original Renderers."
+msgstr "Scene BRG: 不要 — Legacy backendは元のRendererで描画します。"
+
+msgid "Scene BRG: {0}"
+msgstr "Scene BRG: {0}"
+
+msgid "Scene BRG preparation failed at {0}: {1} — {2} Until preparation succeeds, Scene BRG does not take over or update Renderers (Fail Closed). This is separate from the material switch result."
+msgstr "Scene BRGの準備が「{0}」で失敗しました: {1} — {2} 準備が成功するまで、Scene BRGはRendererの引き継ぎと更新を行いません（Fail Closed）。Material切替の結果とは別です。"
+
+msgid "Open Scene BRG tab"
+msgstr "Scene BRGタブを開く"

@@ -89,6 +89,21 @@ Shader Graphは既存Injector、VFXは専用出力変換とmanifestを使用し�
 
 これらを単純除外したり、似たShaderへ置換したりして成功とは扱いません。復元可能な変換不能は診断表示へ進み、復元不能な項目はHardBlockerとして変更前に停止します。Build対象Sceneに診断スロットまたは未復元の診断台帳が残る場合は、元Shader名と理由を示してBuildをFail Closedにします。
 
+## Scene BRGの準備状態
+
+Scene BRG backendは、Rendererの元Materialごとに作るBRG用sidecar Materialで描画します。sidecarはScene単位ではなく元MaterialのGUID単位で`Assets/Radial/BRG`へ生成され、同じMaterialを使う全Sceneで共有されます。標準レンダリングでも対数レンダリングでも、BRG backendで描画する限りsidecarが必要です。Legacy backendは元のRendererで描画するため、sidecarは描画の必須条件ではありません。
+
+sidecarはOmni Managerを開いていなくても、Sceneの開閉、Asset変更、Undo、Play開始、標準／対数の切替のあと、次のEditor更新でロード済みScene（非アクティブオブジェクトを含む）について自動的に準備されます。Manager上部の「Scene BRG」行と「Scene BRG」タブで、次の状態を確認できます。
+
+- 準備完了: ロード済みSceneが必要とするsidecarとmanifestが揃っています。
+- 準備中: 準備を予約済み、または実行中です。
+- 失敗: 段階、元Material、Shader、理由、影響するRendererを表示します。準備が成功するまで、Scene BRGはRendererの引き継ぎと更新を行いません（Fail Closed）。Material切替の成否とは別の結果です。
+- 不要（Legacy backend）: 描画にsidecarを使いません。直近の準備結果は参考として表示します。
+
+「Scene BRG」タブの「ロード済みSceneのsidecarを再確認・再生成」は、ロード済みSceneのsidecarを確認し、不足・古いものを再生成し、全sidecarを元Materialから写し直します。保存前にスクリプトで変更した元Materialの値を反映したい場合にも使います。「Build SettingsのSceneを含めて全体生成…」は、Build Settingsの有効Sceneとロード済みSceneを対象に全sidecarを生成し、manifestをその集合で作り直します。どちらも次の安全なEditor更新で実行し、Play中・コンパイル中は実行できません。
+
+「準備完了」はsidecarが揃ったことを示し、GPUがすべての描画を受理したことまでは示しません。Terrain系Shaderを割り当てたMeshRendererなど、Unityが「not SRP Batcher compatible」でBRG描画を拒否する場合はConsoleにエラーが出ます。
+
 ## ベイク最適化
 
 対数版URP Shaderは同梱済みであり、ベイクしなくても描画機能は成立します。ベイクは必要なキャッシュや生成物を事前準備する性能最適化です。統合切替の描画確認後に必要なSceneだけをベイクし、ベイクに失敗しても結果は「対数切替完了・最適化未完了」として報告します。描画切替そのものを失敗へ戻しません。

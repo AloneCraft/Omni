@@ -208,6 +208,25 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 受入: 非DOTS版を使った同一セッションでもBRG拒否0件・マゼンタ画素0。ShaderPatcherCorpus、HlslSidecarMaterializer、BRG Resident、Logical Projection、Camera組合せ、DOTSサンプルの各Gateが通ること。DOTSサンプルREADMEの「Unlitはcbuffer配置でBRGが拒否」の記述とEG経路の割り当てを再評価する。
 - Guardrail: エラー抑制、Error Pause解除、Editor再起動を修正として扱わない。
 
+### RENDER-BRG-MV-001: BRG sidecar ShaderでMotionVectors Passが読み込まれない
+
+- 状態: 原因特定済み・未修正（2026-09-28）。Scene BRG sidecar生成の参照整合検証で検出した。
+- 症状: ShaderLab系Radial Shader（BakedLit、Lit等）から生成したBRG Shaderは、本文に `MotionVectors` と `XRMotionVectors` のPassを持つが、Unityの `ShaderData` ではこの2 Passが読み込まれない（例: BakedLit 1番目のSubShaderは11 Pass → sidecar 9 Pass）。BRG描画される物体はObject MotionVectorsを書かない。
+- 原因: `RadialSceneBrgEditorIntegration.PrepareBrgShaderPrograms` が `#include_with_pragmas ".../RadialObjectMotionVectors.hlsl"` を、重複する `multi_compile_instancing` を避けるため `#include` へ置き換える。include内の `#pragma vertex vert`／`#pragma fragment frag` も失われ、エントリの無いPassとして捨てられる。別のincludeを使うPass（BakedLitの2番目のSubShader等）は保持される。
+- 修正方針: include内のpragmaのうち `multi_compile_instancing` と `target` だけを除き、vertex／fragment等をPassへ明示する。有効化するとBRGの前フレーム行列供給とMotionVectorsのGPU画像を検証する必要があるため、sidecar準備改善とは別変更とする。
+- 検証の現状: `RadialBrgSceneMaterialCollectionTests` のsidecar契約検証は、欠けてよいPassをこの2つに限定し、それ以外のPass名・順序と全PassのDOTS variant compileを検証している。修正後は既知欠落の一覧を空にする。
+- Guardrail: Passが読み込まれない状態を、MotionVectors対応済みとして扱わない。
+
+### RENDER-BRG-TERRAIN-001: Terrain系Radial ShaderのMeshRendererをScene BRGが描けない
+
+- 状態: 原因特定済み・製品判断待ち（2026-09-28）。
+- 症状: Functions検証の `13_TerrainLit`／`16_TerrainLitBasemapGen` のように、TerrainLit系Shaderを使うMaterialをMeshRendererへ割り当てたSceneをScene BRG backendで開くと、sidecar準備は成功するが、Unityが「A BatchDrawCommand is using a pass from the shader "Omni/Generated/BRG/…" that is not SRP Batcher compatible. Reason: Material property is found in another cbuffer than "UnityPerMaterial" (_Splat0_ST)」で描画を拒否し、マゼンタになる。
+- 原因: URPのTerrainLitInput.hlslはsplat系プロパティをUnityPerMaterial外のcbufferへ置くため、生成したBRG ShaderもSRP Batcher非互換になる。Radial変換やsidecar生成の不具合ではない。
+- 経緯: 以前は `16_TerrainLitBasemapGen` を読むと、生成器の頂点入力struct探索の不具合（`Vert(Attributes)`）で準備全体が失敗し、元Rendererで描かれていた。探索修正後は `13_TerrainLit` と同じ既存の制約が現れる。
+- 検出の制約: `ShaderUtil` 内部APIのSRP Batcher互換コードは、Shaderが描画用に初期化されるまで「Not initialized」を返すため、sidecar生成直後には判定できない。
+- 判断事項: (A) Terrain系Shaderを未対応として準備段階でFail Closedにする、(B) 該当RendererだけをScene BRGの自動所有から外して元Rendererで描く、(C) Terrain入力をUnityPerMaterialへ移す生成器を作る、のいずれを製品方針とするか。
+- Guardrail: sidecar準備の「準備完了」をBRGの描画受理の証拠にしない。描画受理はConsoleのBatchDrawCommand拒否とGPU画像で別に確認する。
+
 ### RADIAL-SAFE-002: 自己中心Radialのvarying補間補正
 
 - 状態: 位置・深度・視線は同次weightで画素ごとに復元しているが、Lightmap UV・uv・頂点SHなどは写像後の弦のまま補間している（生成物 LitForwardPass.hlsl）。大きい三角形（2三角形の床など）では、試算で最大約1.7mずれてLightmapを参照する。

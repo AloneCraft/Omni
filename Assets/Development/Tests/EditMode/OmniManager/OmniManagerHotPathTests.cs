@@ -139,6 +139,30 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("Settings", shaderToolbar);
         }
 
+        /// <summary>
+        /// Scene BRGタブと状態通知は、sidecar生成をGUI描画中に実行せず、要求だけを出すことを固定します。
+        /// </summary>
+        [Test]
+        public void SceneBrgTab_RequestsSidecarWorkOutsideGui()
+        {
+            string tab = ReadProjectFile(
+                "Assets", "Omni", "Editor", "Manager", "SceneBrgTab.cs");
+            StringAssert.DoesNotContain("GenerateSidecars(", tab);
+            StringAssert.DoesNotContain("PrepareLoadedSceneSidecarsForAutomation(", tab);
+            StringAssert.Contains("RequestLoadedSceneRegeneration()", tab);
+            StringAssert.Contains("RequestBuildScenesGeneration()", tab);
+
+            string manager = ReadProjectFile(
+                "Assets", "Omni", "Editor", "Manager", "OmniManagerWindow.cs");
+            string handler = Slice(
+                manager,
+                "private void OnSceneBrgPreparationStatusChanged()",
+                "}");
+            StringAssert.Contains("Repaint();", handler);
+            StringAssert.DoesNotContain("Request", handler);
+            StringAssert.DoesNotContain("Refresh", handler);
+        }
+
         [Test]
         public void ViewportDiagnostics_AreOptInAndDoNotCaptureStackTraces()
         {

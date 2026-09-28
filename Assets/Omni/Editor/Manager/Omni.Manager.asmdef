@@ -5,6 +5,7 @@
     "Radial.Runtime",
     "Omni.Converter",
     "Omni.Editor",
+    "Omni.BatchRendering.Runtime",
     "Unity.Cinemachine",
     "Unity.RenderPipelines.Universal.Runtime"
   ],
