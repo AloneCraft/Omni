@@ -4002,9 +4002,9 @@ namespace Omni
             // カメラ1つにつき1回だけ書く（対象数ではなく distinct Material 数に比例させる）。
             WriteMaterialParametersForCachedInstances(in parameters);
 
-            // Terrain も同じ値を同じタイミングで配布します。Terrain 側の MPB には Unity 自身が
-            // ハイトマップ関連（_TerrainHeightmapScale 等）を入れているため、Renderer と同様に
-            // get → 追記 → set の read-modify-write で既存値を壊さないようにします。
+            // Terrain も同じ値を同じタイミングで配布します。GetSplatMaterialPropertyBlock は利用者が
+            // 設定した値だけを返すため（Terrain自身の制御テクスチャ等は描画時に別途渡される）、
+            // Renderer と同様に get → 追記 → set の read-modify-write で利用者の値を壊さないようにします。
             for (int i = s_TerrainTargets.Count - 1; i >= 0; i--)
             {
                 Terrain t = s_TerrainTargets[i];

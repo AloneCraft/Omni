@@ -456,8 +456,10 @@ namespace Omni.BatchRendering.Tests
         }
 
         [Test, Category("Unit")]
-        public void SortingPosition_UsesGlobalDrawCommandIndex()
+        public void SortingPosition_UsesVisibleInstanceIndex()
         {
+            // 並べ替え位置は表示インスタンスごとのfloat3です。commandの値は最初の表示インスタンスの
+            // floatオフセットなので、表示インスタンス2番から始まるcommandは6を指します。
             Assert.That(
                 RadialSceneBatchBackend.ResolveSortingPositionOffset(0),
                 Is.Zero);

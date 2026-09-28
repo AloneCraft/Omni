@@ -188,7 +188,7 @@ namespace Omni.BatchRendering
                     drawRangeCount = actualCommandCount,
                     drawCommandPickingEntityIds = allocation.PickingEntityIds,
                     instanceSortingPositions = allocation.SortingPositions,
-                    instanceSortingPositionFloatCount = actualCommandCount * 3
+                    instanceSortingPositionFloatCount = actualVisibleCount * 3
                 };
                 return default;
             }
@@ -364,7 +364,7 @@ namespace Omni.BatchRendering
         {
             bool hasSortingPosition = batch.Transparent != 0;
             int sortingOffset = hasSortingPosition
-                ? ResolveSortingPositionOffset(commandIndex)
+                ? ResolveSortingPositionOffset(visibleOffset)
                 : 0;
             BatchDrawCommandFlags flags = BatchDrawCommandFlags.None;
             if (hasSortingPosition)
@@ -438,19 +438,27 @@ namespace Omni.BatchRendering
                         : -1);
             }
             if (!hasSortingPosition) return;
-            allocation.SortingPositions[sortingOffset] = representative.Center.x;
-            allocation.SortingPositions[sortingOffset + 1] = representative.Center.y;
-            allocation.SortingPositions[sortingOffset + 2] = representative.Center.z;
+            // 半透明のcommandは対象と番兵（slot 0）の2インスタンスを持ちます。Unityは並べ替え位置を
+            // インスタンスごとに読むため、番兵にも対象と同じ位置を書きます（書かないと確保外や未設定の
+            // 値を読み、IsFinite(distanceForSort)のアサーションが出ていました）。
+            for (int instance = 0; instance < visibleCount; instance++)
+            {
+                int offset = sortingOffset + instance * 3;
+                allocation.SortingPositions[offset] = representative.Center.x;
+                allocation.SortingPositions[offset + 1] = representative.Center.y;
+                allocation.SortingPositions[offset + 2] = representative.Center.z;
+            }
         }
 
         /// <summary>
-        /// Unity's BRG contract indexes sorting positions by global draw-command index,
-        /// regardless of whether preceding commands carry HasSortingPosition.
+        /// 並べ替え位置は表示インスタンスごとに1つ（float3）で、commandの <c>sortingPosition</c> は
+        /// そのcommandの最初の表示インスタンスのfloatオフセットです（Entities Graphicsと同じ規約）。
+        /// 1 commandに複数インスタンスを入れても、全インスタンス分の位置が確保内に揃います。
         /// </summary>
         internal static int ResolveSortingPositionOffset(
-            int commandIndex)
+            int visibleOffset)
         {
-            return checked(commandIndex * 3);
+            return checked(visibleOffset * 3);
         }
 
         internal static ulong ResolveDrawRangeSceneCullingMask(
@@ -702,7 +710,7 @@ namespace Omni.BatchRendering
                 UnsafeUtility.AlignOf<EntityId>(),
                 Allocator.TempJob);
             float* sortingPositions = (float*)UnsafeUtility.Malloc(
-                sizeof(float) * commandCount * 3,
+                sizeof(float) * visibleCount * 3,
                 UnsafeUtility.AlignOf<float>(),
                 Allocator.TempJob);
             // Unity may inspect the sorting-position buffer for the whole command
@@ -710,7 +718,7 @@ namespace Omni.BatchRendering
             // HasSortingPosition. Malloc is intentionally uninitialized, so a
             // non-transparent command could otherwise expose NaN/Inf to the native
             // distance-sort path and trigger IsFinite assertions.
-            UnsafeUtility.MemClear(sortingPositions, sizeof(float) * commandCount * 3);
+            UnsafeUtility.MemClear(sortingPositions, sizeof(float) * visibleCount * 3);
             return new OutputAllocation(
                 visible,
                 commands,

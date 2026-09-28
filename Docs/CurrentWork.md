@@ -221,22 +221,11 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 撮影の前提（2026-09-29）: 01_BakedLitが主Cameraを持つようになってから、そのCameraが同じフレームで先に描くと速度が1フレーム遅れて観測された（移動フレームで0、停止後に期待値。`20260928-162834-415`）。測定中はScene内のCameraを無効にし、終わったら戻す（`20260928-162935-693` で修正前と同じ0.08942／0.00000）。
 - 撮影の前提（2026-09-29、追記）: Sceneを開き直した直後の最初の測定で、標準URPの対照が同じ1フレーム遅れを1回示した（`20260928-172415-622`）。直後の2回はPASS。対照のMotionVectors Passが非同期コンパイル中だった可能性（未確定）があるため、測定中は同期コンパイルにする（同じ手順で2回PASS、`20260928-172548-433`／`172602-886`）。
 
-### VERIFY-FUNC-003: Radial有効時にOmniのTerrainLitが黒く描かれる
-
-- 状態: 観測済み・原因未確定（2026-09-29）。2026-09-19の旧Hubの撮影でも同じで、以前からある。
-- 観測: `build-standard-urp-verification` の 13_TerrainLit で、Omni側は描かれるが、Radial有効時の平均輝度が0.06（標準描画では0.42、元Shader側は0.4前後）で、ほぼ黒い（`radialOmniDark`）。Depth Primingを無効にしても同じ。14〜16（closure owner）は標準描画でも暗く、Terrain Componentが供給する入力を持たない構成のため別扱い。
-- 次の切り分け: Radial時のTerrainの描画経路（非保存patch backendかNative Terrainか）、splat／control textureとLight入力の供給を、Legacyの通常Terrainと比べて測る。
-
 ### VERIFY-FUNC-002: Functions検証の実画面確認の残り
 
 - 状態: 2026-09-29にUnityを最大化したOS入力で確認済み: Overlayの一覧から入口Sceneを開く、Playの一覧から01_BakedLitを開く、パネルのRadial切替（表示がOFF (standard)へ変わる）、Motion（組が往復する）、Motion Vectors表示（全画面へ切り替わる）、一覧へ戻る（Motion Vectors表示はScene離脱で元に戻る）、Edit ModeのOverlayのRadial切替（Undo可能でSceneがdirtyになる）、TerminalのRootのInspectorのValidate（読むだけでSceneは変わらない）。
 - 未確認: Motion Vectorsをパネルのボタンで OFF にする操作。Radial化したTerminalでValidateが「正常」になること（クリーン後の状態ではMaterialがRadialでないため「対象外」と正しく判定された）。
 
-### VERIFY-FUNC-004: 標準URP ModuleのPlay中にUnityのアサーションが出る
-
-- 状態: 観測済み・原因未確定（2026-09-29）。今回の変更前の複製（`Omni - コピー (2)`）のログにも、01_BakedLitを開いている間に同じものが435件あり、以前からある。
-- 観測: `Assertion failed on expression: 'IsFinite(distanceForSort)'` と `'IsFinite(distanceAlongView)'`。Module ScenesのPlay中に多い（01_BakedLitで8秒に約150件、03_Litで約32件）。入口SceneとD02_EyePlaneStraddlingのPlayでは0件。Edit Modeではまれ。
-- 次の切り分け: Module固有の物（TextMeshProの名札とRadialの名札処理、Play準備で作られるRadial版Material、拡大率100の床）を1つずつ外して件数を比べる。
 ### LIGHT-PROBE-SPACE-001: Light Probe空間変換の対象範囲
 
 - 状態: `RadialLightProbeSampling` の空間変換はScene BRGのMeshRendererだけに入る。BRGを使わない経路（Legacy）のRendererと `SkinnedMeshRenderer` には入っていない。Light Probe Proxy Volumeは未対応。補間のsample位置はprobe anchorが無ければ物体のpivot（objectToWorldの平行移動）で、Unity標準のbounds中心とは異なる。いずれも画面では未確認。

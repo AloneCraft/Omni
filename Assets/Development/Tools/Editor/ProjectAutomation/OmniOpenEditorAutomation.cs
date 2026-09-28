@@ -1833,6 +1833,34 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            const string assertionDiagnosticPrefix = "diagnose-assertions:";
+            if (command.StartsWith(assertionDiagnosticPrefix, StringComparison.Ordinal))
+            {
+                string summary = string.Empty;
+                StartEditorCoroutine(
+                    id,
+                    OmniModuleRenderDiagnostics.CountAssertions(
+                        command.Substring(assertionDiagnosticPrefix.Length), value => summary = value),
+                    () => summary);
+                return;
+            }
+
+            const string shadowDiagnosticPrefix = "diagnose-shadow:";
+            if (command.StartsWith(shadowDiagnosticPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, OmniModuleRenderDiagnostics.DiagnoseShadowOffset(
+                    command.Substring(shadowDiagnosticPrefix.Length)));
+                return;
+            }
+
+            const string moduleDiagnosticPrefix = "diagnose-module:";
+            if (command.StartsWith(moduleDiagnosticPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, OmniModuleRenderDiagnostics.DiagnoseModule(
+                    command.Substring(moduleDiagnosticPrefix.Length)));
+                return;
+            }
+
             const string dotsRadialComparisonCapturePrefix = "capture-dots-radial-comparison:";
             if (command.StartsWith(dotsRadialComparisonCapturePrefix, StringComparison.Ordinal))
             {

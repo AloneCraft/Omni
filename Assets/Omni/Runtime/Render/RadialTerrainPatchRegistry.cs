@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace Omni
@@ -112,12 +113,16 @@ namespace Omni
             internal int HeightmapResolution;
             internal int HolesResolution;
             internal Vector3 Size;
+            internal TerrainLayer[] Layers;
             internal bool OriginalDrawHeightmap;
             internal bool NativeHeightmapSuppressed;
             internal RadialTerrainBackendState State;
             internal string FaultReason;
             internal readonly List<PatchRecord> Patches = new();
         }
+
+        /// <summary>URP TerrainLitの基本Passが1回で描くレイヤー数です。</summary>
+        private const int MaxBasePassLayers = 4;
 
         private static readonly Dictionary<Terrain, TerrainRecord> s_Records = new();
         private static readonly List<Terrain> s_ReleaseScratch = new();
@@ -350,6 +355,7 @@ namespace Omni
                 record.HeightmapResolution = record.TerrainData.heightmapResolution;
                 record.HolesResolution = record.TerrainData.holesResolution;
                 record.Size = record.TerrainData.size;
+                record.Layers = record.TerrainData.terrainLayers;
                 record.OriginalDrawHeightmap = terrain.drawHeightmap;
 
                 ValidateTerrainData(record.TerrainData);
@@ -582,8 +588,92 @@ namespace Omni
 
             renderer.sharedMaterial = terrain.materialTemplate;
             var block = new MaterialPropertyBlock();
+            // GetSplatMaterialPropertyBlockは利用者がSetSplatMaterialPropertyBlockで設定した値だけを返し、
+            // Terrainが描画時に渡す制御テクスチャやレイヤーの値を含みません。patchはTerrainの外で描くため、
+            // それらをTerrainDataから明示的に写します（写さないとTerrainLitのアルベドが0になり黒く描かれました）。
             terrain.GetSplatMaterialPropertyBlock(block);
+            WriteTerrainSplatInputs(terrain.terrainData, block);
             renderer.SetPropertyBlock(block);
+        }
+
+        /// <summary>URP TerrainLitの基本Pass（最初の4レイヤー）が読む制御テクスチャとレイヤーの値を書きます。</summary>
+        private static void WriteTerrainSplatInputs(TerrainData data, MaterialPropertyBlock block)
+        {
+            Texture2D[] alphamaps = data.alphamapTextures;
+            if (alphamaps.Length > 0 && alphamaps[0] != null)
+            {
+                Texture2D control = alphamaps[0];
+                block.SetTexture("_Control", control);
+                block.SetVector("_Control_ST", new Vector4(1.0f, 1.0f, 0.0f, 0.0f));
+                block.SetVector("_Control_TexelSize",
+                    new Vector4(1.0f / control.width, 1.0f / control.height, control.width, control.height));
+            }
+
+            TerrainLayer[] layers = data.terrainLayers;
+            Vector3 size = data.size;
+            block.SetFloat("_NumLayersCount", layers.Length);
+            for (int index = 0; index < layers.Length && index < MaxBasePassLayers; index++)
+            {
+                TerrainLayer layer = layers[index];
+                if (layer == null)
+                {
+                    continue;
+                }
+
+                if (layer.diffuseTexture != null)
+                {
+                    Texture2D diffuse = layer.diffuseTexture;
+                    block.SetTexture("_Splat" + index, diffuse);
+                    block.SetVector("_Splat" + index + "_TexelSize",
+                        new Vector4(1.0f / diffuse.width, 1.0f / diffuse.height, diffuse.width, diffuse.height));
+                    block.SetFloat("_DiffuseHasAlpha" + index,
+                        GraphicsFormatUtility.HasAlphaChannel(diffuse.graphicsFormat) ? 1.0f : 0.0f);
+                }
+
+                Vector2 tileSize = layer.tileSize;
+                if (tileSize.x > 0.0f && tileSize.y > 0.0f)
+                {
+                    block.SetVector("_Splat" + index + "_ST", new Vector4(
+                        size.x / tileSize.x,
+                        size.z / tileSize.y,
+                        layer.tileOffset.x / tileSize.x,
+                        layer.tileOffset.y / tileSize.y));
+                }
+
+                if (layer.normalMapTexture != null)
+                {
+                    block.SetTexture("_Normal" + index, layer.normalMapTexture);
+                }
+                block.SetFloat("_NormalScale" + index, layer.normalScale);
+                if (layer.maskMapTexture != null)
+                {
+                    block.SetTexture("_Mask" + index, layer.maskMapTexture);
+                }
+                block.SetFloat("_LayerHasMask" + index, layer.maskMapTexture != null ? 1.0f : 0.0f);
+                block.SetFloat("_Metallic" + index, layer.metallic);
+                block.SetFloat("_Smoothness" + index, layer.smoothness);
+                block.SetVector("_DiffuseRemapScale" + index, layer.diffuseRemapMax);
+                block.SetVector("_MaskMapRemapOffset" + index, layer.maskMapRemapMin);
+                block.SetVector("_MaskMapRemapScale" + index, layer.maskMapRemapMax - layer.maskMapRemapMin);
+            }
+        }
+
+        private static bool SameLayers(TerrainLayer[] recorded, TerrainLayer[] current)
+        {
+            if (recorded == null || current == null || recorded.Length != current.Length)
+            {
+                return ReferenceEquals(recorded, current);
+            }
+
+            for (int index = 0; index < recorded.Length; index++)
+            {
+                if (!ReferenceEquals(recorded[index], current[index]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static void ValidateTerrainData(TerrainData data)
@@ -598,6 +688,15 @@ namespace Omni
             {
                 throw new InvalidOperationException("TerrainData.sizeが有限かつ有効ではありません。");
             }
+
+            // 5枚目以降のレイヤーはTerrainLitの追加Pass（TerrainLitAdd）で重ねますが、patchは基本Passだけを描きます。
+            // 一部のレイヤーが欠けた絵を出さず、Native Terrainを表示する安全側へ倒します。
+            if (data.terrainLayers.Length > MaxBasePassLayers)
+            {
+                throw new InvalidOperationException(
+                    "Radial Terrain patchは基本Passの" + MaxBasePassLayers + "レイヤーまで対応します（現在" +
+                    data.terrainLayers.Length + "レイヤー）。");
+            }
         }
 
         private static bool HasDefinitionChanged(TerrainRecord record)
@@ -609,7 +708,8 @@ namespace Omni
                 record.HeightmapResolution != data.heightmapResolution ||
                 record.HolesResolution != data.holesResolution ||
                 record.Size != data.size ||
-                !ReferenceEquals(record.MaterialTemplate, terrain.materialTemplate);
+                !ReferenceEquals(record.MaterialTemplate, terrain.materialTemplate) ||
+                !SameLayers(record.Layers, data.terrainLayers);
         }
 
         private static int CountDirty(TerrainRecord record)

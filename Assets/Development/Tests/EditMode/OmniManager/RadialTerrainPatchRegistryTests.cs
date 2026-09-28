@@ -14,6 +14,7 @@ namespace Omni.Editor.Manager.Tests
     {
         private readonly List<GameObject> m_CreatedObjects = new();
         private readonly List<TerrainData> m_CreatedData = new();
+        private readonly List<Object> m_CreatedAssets = new();
 
         [TearDown]
         public void TearDown()
@@ -39,6 +40,16 @@ namespace Omni.Editor.Manager.Tests
             }
 
             m_CreatedData.Clear();
+
+            foreach (Object asset in m_CreatedAssets)
+            {
+                if (asset != null)
+                {
+                    Object.DestroyImmediate(asset);
+                }
+            }
+
+            m_CreatedAssets.Clear();
         }
 
         [Test]
@@ -100,6 +111,80 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(rebuilt.State, Is.EqualTo(RadialTerrainBackendState.Ready));
             Assert.That(rebuilt.DirtyPatchCount, Is.Zero);
             Assert.That(terrain.drawHeightmap, Is.False);
+        }
+
+        /// <summary>
+        /// patchはTerrainの外で描くため、TerrainLitの基本Passが読む制御テクスチャとレイヤーの値を自分で持ちます。
+        /// GetSplatMaterialPropertyBlockは利用者の値しか返さず、写さないとRadial時の地形が黒くなりました。
+        /// </summary>
+        [Test]
+        public void TryActivate_WritesBasePassSplatInputs()
+        {
+            {
+                //2レイヤーのTerrainでは、制御テクスチャと各レイヤーのテクスチャ・タイリングをpatchへ写します
+                Terrain terrain = CreateTerrain("Terrain patch splat", 33);
+                TerrainLayer first = CreateLayer("Layer A", new Vector2(8.0f, 4.0f), new Vector2(2.0f, 1.0f));
+                TerrainLayer second = CreateLayer("Layer B", new Vector2(16.0f, 16.0f), Vector2.zero);
+                terrain.terrainData.terrainLayers = new[] { first, second };
+
+                Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out _), Is.True);
+                MaterialPropertyBlock block = PatchBlock(terrain);
+                Assert.That(block.GetTexture("_Control"), Is.SameAs(terrain.terrainData.alphamapTextures[0]));
+                Assert.That(block.GetTexture("_Splat0"), Is.SameAs(first.diffuseTexture));
+                Assert.That(block.GetTexture("_Splat1"), Is.SameAs(second.diffuseTexture));
+                Vector3 size = terrain.terrainData.size;
+                Assert.That(block.GetVector("_Splat0_ST"),
+                    Is.EqualTo(new Vector4(size.x / 8.0f, size.z / 4.0f, 2.0f / 8.0f, 1.0f / 4.0f)));
+                Assert.That(block.GetFloat("_NumLayersCount"), Is.EqualTo(2.0f));
+
+                //レイヤーを差し替えたら、次の有効化でpatchを作り直して新しい値を写します
+                TerrainLayer replacement = CreateLayer("Layer C", new Vector2(4.0f, 4.0f), Vector2.zero);
+                terrain.terrainData.terrainLayers = new[] { replacement, second };
+                Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out _), Is.True);
+                Assert.That(PatchBlock(terrain).GetTexture("_Splat0"), Is.SameAs(replacement.diffuseTexture));
+            }
+            {
+                //5レイヤー以上は追加Passが必要なため、patchを作らずNative Terrainの表示を保ちます
+                Terrain terrain = CreateTerrain("Terrain patch too many layers", 33);
+                terrain.drawHeightmap = true;
+                var layers = new TerrainLayer[5];
+                for (int index = 0; index < layers.Length; index++)
+                {
+                    layers[index] = CreateLayer("Layer " + index, new Vector2(8.0f, 8.0f), Vector2.zero);
+                }
+                terrain.terrainData.terrainLayers = layers;
+
+                Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out RadialTerrainPatchDiagnostics faulted),
+                    Is.False);
+                Assert.That(faulted.State, Is.EqualTo(RadialTerrainBackendState.Faulted));
+                Assert.That(faulted.FaultReason, Does.Contain("4"));
+                Assert.That(terrain.drawHeightmap, Is.True);
+            }
+        }
+
+        private static MaterialPropertyBlock PatchBlock(Terrain terrain)
+        {
+            var patches = new List<MeshRenderer>();
+            Assert.That(RadialTerrainPatchRegistry.TryGetPatchRenderers(terrain, patches), Is.True);
+            Assert.That(patches, Is.Not.Empty);
+            var block = new MaterialPropertyBlock();
+            patches[0].GetPropertyBlock(block);
+            return block;
+        }
+
+        private TerrainLayer CreateLayer(string name, Vector2 tileSize, Vector2 tileOffset)
+        {
+            var texture = new Texture2D(4, 4, TextureFormat.RGBA32, false) { name = name + " Diffuse" };
+            var layer = new TerrainLayer
+            {
+                name = name,
+                diffuseTexture = texture,
+                tileSize = tileSize,
+                tileOffset = tileOffset,
+            };
+            this.m_CreatedAssets.Add(texture);
+            this.m_CreatedAssets.Add(layer);
+            return layer;
         }
 
         private Terrain CreateTerrain(string name, int heightmapResolution)

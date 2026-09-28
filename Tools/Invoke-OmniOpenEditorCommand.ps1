@@ -837,7 +837,10 @@ param(
             'run-editmode-tests',
             'capture-dots-radial-comparison',
             'open-scene-single',
-            'open-scene-additive')
+            'open-scene-additive',
+            'diagnose-module',
+            'diagnose-assertions',
+            'diagnose-shadow')
         $abortActiveTestRequestPrefix = 'abort-active-test-request:'
         if ($commandText.StartsWith(
                 $abortActiveTestRequestPrefix,
