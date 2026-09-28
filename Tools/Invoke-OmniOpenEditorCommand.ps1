@@ -236,6 +236,7 @@ param(
             'rebuild-galaxy-shows',
             'rebake-logical-radial',
             'rebake-garden-radial',
+            'bake-oasis-radial',
             'open-galaxy-scene',
             'open-earth-to-moon-scene',
             'open-garden-scene',

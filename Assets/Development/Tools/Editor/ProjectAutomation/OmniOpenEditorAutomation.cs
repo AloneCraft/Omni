@@ -2119,6 +2119,9 @@ public static class OmniOpenEditorAutomation
                 "rebuild-galaxy-shows" => RebuildGalaxyShows(),
                 "rebake-logical-radial" => RadialBaker.RebakeRadialData(),
                 "rebake-garden-radial" => RadialBaker.RebakeGardenRadialData(),
+                "bake-oasis-radial" => BakeProductSceneRadial(
+                    "bake-oasis-radial",
+                    "Assets/Scenes/Oasis/OasisScene.unity"),
                 "open-galaxy-scene" => OpenGalaxySceneForVerification(),
                 "open-earth-to-moon-scene" => OpenProductSceneForVerification(
                     "open-earth-to-moon-scene",
@@ -3270,6 +3273,61 @@ public static class OmniOpenEditorAutomation
         Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
         SceneView.RepaintAll();
         return command + ": " + scene.path;
+    }
+
+    // Manager の Bake と同じ RadialBaker.BakeScene を、Scene の現在状態のまま実行します。
+    private static string BakeProductSceneRadial(string command, string scenePath)
+    {
+        string opened = OpenProductSceneForVerification(command, scenePath);
+        if (opened != command + ": " + scenePath)
+        {
+            return opened;
+        }
+
+        Scene scene = SceneManager.GetSceneByPath(scenePath);
+        Omni.RadialCamera driver = null;
+        foreach (Omni.RadialCamera candidate in UnityEngine.Object.FindObjectsByType<Omni.RadialCamera>())
+        {
+            if (candidate != null && candidate.isActiveAndEnabled && candidate.gameObject.scene == scene)
+            {
+                driver = candidate;
+                break;
+            }
+        }
+
+        Omni.Rendering.Radial.BakeData data = RadialBaker.BakeScene(scene);
+        if (data == null)
+        {
+            return command + " failed: BakeScene returned null (no active RadialCamera?).";
+        }
+
+        bool sceneSaved = !scene.isDirty || EditorSceneManager.SaveScene(scene);
+        int staticEntries = 0;
+        foreach (Omni.Rendering.Radial.BakeEntry entry in data.Entries)
+        {
+            if (entry.IsStatic)
+            {
+                staticEntries++;
+            }
+        }
+
+        int sceneRenderers = 0;
+        foreach (Renderer renderer in UnityEngine.Object.FindObjectsByType<Renderer>())
+        {
+            if (renderer != null && renderer.gameObject.scene == scene)
+            {
+                sceneRenderers++;
+            }
+        }
+
+        return command + ": asset=" + AssetDatabase.GetAssetPath(data) +
+            "; driver=" + (driver != null ? driver.name : "none") +
+            "; mode=" + data.BakedSettings.Mode +
+            "; radialScale=" + data.BakedSettings.RadialScale +
+            "; entries=" + data.Entries.Length +
+            "; staticEntries=" + staticEntries +
+            "; sceneRenderers=" + sceneRenderers +
+            "; sceneSaved=" + sceneSaved;
     }
 
     private static string ReportMissingScripts()
