@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.BatchRendering;
+using Omni.Converter;
 using Omni.Editor.BatchRendering;
 using Omni.Verification;
 using UnityEditor;
@@ -56,6 +57,11 @@ namespace Omni.Editor.Manager.Tests
             public List<string> sidecarShaders = new();
             public List<string> incompatibleSidecarShaders = new();
             public List<string> uninitializedSidecarShaders = new();
+            public int standardVisiblePixels;
+            public int warpDepthChangedPixels;
+            public float maximumWarpDepthDifference;
+            public bool legacyRadialActive;
+            public bool brgRadialActive;
         }
 
         [Serializable]
@@ -66,6 +72,7 @@ namespace Omni.Editor.Manager.Tests
                 "Scene BRG. Visibility uses raw depth; color uses HDR linear max channel difference.";
             public float colorTolerance = ColorTolerance;
             public bool originalAsyncShaderCompilation;
+            public bool radialCamera;
             public List<SceneReport> scenes = new();
         }
 
@@ -299,29 +306,64 @@ namespace Omni.Editor.Manager.Tests
         [UnityTest]
         public IEnumerator TerrainModules_BrgDrawMatchesLegacy()
         {
+            return RunModules(radialCamera: false);
+        }
+
+        /// <summary>
+        /// RadialCamera（対数描画）でも同じ比較を行います。各RendererへRadial Materialを一時的に
+        /// 割り当て（Sceneは保存しません）、Legacy・RadialCamera無効の画像と比べて写像が実際に
+        /// 効いたことを確認したうえで、LegacyとBRGの対数描画を比較します。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TerrainModules_RadialCameraBrgDrawMatchesLegacy()
+        {
+            return RunModules(radialCamera: true);
+        }
+
+        private IEnumerator RunModules(bool radialCamera)
+        {
             for (int index = 0; index < SceneManager.sceneCount; index++)
             {
                 Assert.That(SceneManager.GetSceneAt(index).isDirty, Is.False,
                     "未保存Sceneがあるため開始しません: " + SceneManager.GetSceneAt(index).path);
             }
 
+            string suffix = string.Empty;
+            if (radialCamera)
+            {
+                suffix = "-radial";
+            }
+
             string directory = Path.Combine(
-                "TestResults", "BrgTerrainInput", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff"));
+                "TestResults",
+                "BrgTerrainInput",
+                DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + suffix);
             Directory.CreateDirectory(directory);
             var run = new RunReport
             {
-                originalAsyncShaderCompilation = m_OriginalAsyncCompilation
+                originalAsyncShaderCompilation = m_OriginalAsyncCompilation,
+                radialCamera = radialCamera
             };
             var scenes = new List<string> { ControlScene };
             scenes.AddRange(TerrainScenes);
             ShaderUtil.allowAsyncCompilation = false;
             foreach (string scenePath in scenes)
             {
+                // 既に開いているSceneを加算で開くと同じSceneが返り、利用者の作業中Sceneへ
+                // 一時カメラやMaterial参照を加えてしまうため、変更せずに止めます。
+                Assert.That(
+                    SceneManager.GetSceneByPath(scenePath).isLoaded,
+                    Is.False,
+                    "検証Sceneが既に開いているため開始しません: " + scenePath);
+            }
+
+            foreach (string scenePath in scenes)
+            {
                 var report = new SceneReport { scene = scenePath };
                 run.scenes.Add(report);
                 Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
                 m_OpenedScenes.Add(scene);
-                yield return CaptureScene(scene, directory, report);
+                yield return CaptureScene(scene, directory, report, radialCamera);
                 File.WriteAllText(
                     Path.Combine(directory, "report.json"), JsonUtility.ToJson(run, true));
                 EditorSceneManager.CloseScene(scene, true);
@@ -346,10 +388,24 @@ namespace Omni.Editor.Manager.Tests
                     report.colorMismatchPixels,
                     Is.LessThanOrEqualTo(Math.Max(control.colorMismatchPixels, CaptureSize)),
                     label);
+                if (radialCamera)
+                {
+                    Assert.That(report.legacyRadialActive, Is.True, label);
+                    Assert.That(report.brgRadialActive, Is.True, label);
+                    Assert.That(
+                        report.warpDepthChangedPixels,
+                        Is.GreaterThan(CaptureSize * 4),
+                        "RadialCameraの写像が深度に現れていません。標準描画との比較になっていないか確認します: " +
+                        label);
+                }
             }
         }
 
-        private static IEnumerator CaptureScene(Scene scene, string directory, SceneReport report)
+        private static IEnumerator CaptureScene(
+            Scene scene,
+            string directory,
+            SceneReport report,
+            bool radialCamera)
         {
             var renderers = new List<MeshRenderer>();
             foreach (GameObject root in scene.GetRootGameObjects())
@@ -382,6 +438,18 @@ namespace Omni.Editor.Manager.Tests
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Color.black;
             string stem = Path.GetFileNameWithoutExtension(scene.path);
+            RadialCamera radial = null;
+            if (radialCamera)
+            {
+                if (!TryAssignRadialMaterials(renderers, out string materialError))
+                {
+                    report.captureError = materialError;
+                    yield break;
+                }
+
+                radial = cameraObject.AddComponent<RadialCamera>();
+                radial.enabled = false;
+            }
 
             RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
             RadialSceneBatchRendererService.ProcessPendingChanges();
@@ -391,10 +459,55 @@ namespace Omni.Editor.Manager.Tests
                 yield break;
             }
 
+            LightingVerificationCaptureService.Capture standard = null;
+            if (radialCamera)
+            {
+                standard = LightingVerificationCaptureService.CaptureHdr(
+                    camera, renderers[0], directory, stem + "-legacy-standard",
+                    CaptureSize, CaptureSize,
+                    requireInputBuffers: true, captureRendererMask: false);
+                radial.enabled = true;
+                yield return WaitForPreparationBoundary(report);
+                if (!string.IsNullOrEmpty(report.captureError))
+                {
+                    yield break;
+                }
+            }
+
             LightingVerificationCaptureService.Capture legacy =
                 LightingVerificationCaptureService.CaptureHdr(
                     camera, renderers[0], directory, stem + "-legacy", CaptureSize, CaptureSize,
                     requireInputBuffers: true, captureRendererMask: false);
+            report.legacyRadialActive = legacy.HasRadialSnapshot && legacy.RadialActive;
+            if (standard != null)
+            {
+                // 自己中心Radialは視線方向を保つため、画面上の形はStandardと同じです
+                // （OmniUniversalInvariants）。写像が効いたことは、同じ画素の深度の変化で確かめます。
+                const float depthTolerance = 1e-4f;
+                for (int pixel = 0; pixel < standard.DepthPixels.Length; pixel++)
+                {
+                    float standardDepth = standard.DepthPixels[pixel].g;
+                    float radialDepth = legacy.DepthPixels[pixel].g;
+                    bool standardVisible = IsVisibleDepth(standardDepth);
+                    if (standardVisible)
+                    {
+                        report.standardVisiblePixels++;
+                    }
+
+                    if (!standardVisible || !IsVisibleDepth(radialDepth))
+                    {
+                        continue;
+                    }
+
+                    float difference = Mathf.Abs(standardDepth - radialDepth);
+                    report.maximumWarpDepthDifference =
+                        Mathf.Max(report.maximumWarpDepthDifference, difference);
+                    if (difference > depthTolerance)
+                    {
+                        report.warpDepthChangedPixels++;
+                    }
+                }
+            }
 
             RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.BatchRendererGroup);
             try
@@ -428,8 +541,50 @@ namespace Omni.Editor.Manager.Tests
                 LightingVerificationCaptureService.CaptureHdr(
                     camera, renderers[0], directory, stem + "-brg", CaptureSize, CaptureSize,
                     requireInputBuffers: true, captureRendererMask: false);
+            report.brgRadialActive = brg.HasRadialSnapshot && brg.RadialActive;
             Compare(legacy, brg, report);
             RecordSidecarShaders(scene, report);
+        }
+
+        /// <summary>
+        /// 各slotの元MaterialをRadial Materialへ置き換えます。Scene上の参照だけを変え、Sceneは保存しません。
+        /// Radial Material自体は製品の対数切替と同じ生成経路で確保します。
+        /// </summary>
+        private static bool TryAssignRadialMaterials(
+            List<MeshRenderer> renderers,
+            out string reason)
+        {
+            reason = string.Empty;
+            foreach (MeshRenderer renderer in renderers)
+            {
+                Material[] materials = renderer.sharedMaterials;
+                for (int index = 0; index < materials.Length; index++)
+                {
+                    if (materials[index] == null)
+                    {
+                        continue;
+                    }
+
+                    if (!RadialMaterialPreparationService.TryEnsure(
+                            materials[index],
+                            regenerateShader: false,
+                            out Material generated,
+                            out _,
+                            out reason) ||
+                        generated == null)
+                    {
+                        reason = "Radial Material is unavailable for " +
+                            AssetDatabase.GetAssetPath(materials[index]) + ": " + reason;
+                        return false;
+                    }
+
+                    materials[index] = generated;
+                }
+
+                renderer.sharedMaterials = materials;
+            }
+
+            return true;
         }
 
         /// <summary>

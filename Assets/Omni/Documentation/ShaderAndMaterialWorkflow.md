@@ -19,6 +19,12 @@ Omni 0.1 はDOTS／Entities Graphicsの描画を対数レンダリングの対�
 
 CameraだけのSceneは、対象Cameraがすべて指定状態なら成功します。Cameraがなくても対象MaterialまたはVFXが一件以上あれば、その対象だけを切り替えます。Camera、Material、VFXがすべてない空Sceneだけは切替対象なしとして停止します。
 
+### Play中の標準／対数の見比べ
+
+対数レンダリングへ切り替えたSceneでは、RadialCameraを持つCameraへ`Omni/Radial Camera Toggle`（`RadialCameraToggle`）を追加すると、Play中やPlayerで同じ視点のまま標準描画と対数描画を切り替えられます。画面左上のボタン、キー（Input Systemがある場合。既定はF8、Inspectorで変更・無効化できます）、公開API（`SetRadialEnabled`／`Toggle`／`RadialEnabledChanged`）のどれからでも操作できます。
+
+切り替えるのは`RadialCamera`の有効／無効だけです。OFFではRadial Materialが恒等写像で描かれ、標準描画と同じ見た目になります。RadialCameraが有効な間は、Radial非対応のMaterialを持つLogicalTransform配下のRendererが安全側で非表示になるため、標準Materialのままのシーンでは先に上部の切替で対数レンダリングへ切り替えてください。Play中の変更はPlay終了でUnityが元に戻し、Sceneには保存されません。
+
 ## 標準URP Shader
 
 OmniはUnity `6000.6.0f1`、URP `17.6.0`で製造した標準Shaderを`Assets/Omni/Radial/Universal Render Pipeline`へ、変更が必要な同梱HLSLを`Assets/Omni/Radial/Hlsl`へ収録します。利用者環境では`OmniShaderCatalog`が元Shaderと対数Shaderを実参照で双方向に解決します。同梱対数Shaderを独自Shader生成対象へ回すことはありません。Import、Editor起動、Play、通常Buildも製品Shader製造器を実行しません。

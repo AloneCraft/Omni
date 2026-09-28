@@ -3818,3 +3818,12 @@ msgstr "Scene BRGの準備が「{0}」で失敗しました: {1} — {2} 準備�
 
 msgid "Open Scene BRG tab"
 msgstr "Scene BRGタブを開く"
+
+msgid "RadialCamera not found"
+msgstr "RadialCameraが見つかりません"
+
+msgid "Logarithmic Rendering: ON"
+msgstr "対数レンダリング: ON"
+
+msgid "Logarithmic Rendering: OFF"
+msgstr "対数レンダリング: OFF"

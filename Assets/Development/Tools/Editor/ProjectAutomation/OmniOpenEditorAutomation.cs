@@ -2004,6 +2004,8 @@ public static class OmniOpenEditorAutomation
                 "precise-basis-resident-off" => SetPreciseBasisResidentState(false),
                 "scene-brg-state" => ReportSceneBrgState(),
                 "scene-brg-preparation-status" => ReportSceneBrgPreparationStatus(),
+                "play-attach-radial-camera-toggle" => AttachRadialCameraToggleInPlayMode(),
+                "radial-camera-toggle-state" => ReportRadialCameraToggleState(),
                 "scene-brg-legacy" => SetSceneBrgMode(RadialSceneBatchBackendMode.Legacy),
                 "scene-brg-batch" => SetSceneBrgMode(RadialSceneBatchBackendMode.BatchRendererGroup),
                 "switch-rendering-standard" => SwitchRenderingMode(
@@ -5553,6 +5555,117 @@ public static class OmniOpenEditorAutomation
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// Play中だけ、RadialCameraを持つCameraへRadialCameraToggleを付けます。Play終了でUnityが
+    /// Sceneを元に戻すため、検証用Sceneを保存・汚染しません。実入力がボタンへ届いたかを
+    /// radial-camera-toggle-stateで確かめられるよう、Panelが受けたPointer操作を記録します。
+    /// </summary>
+    private static string AttachRadialCameraToggleInPlayMode()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            throw new InvalidOperationException(
+                "play-attach-radial-camera-toggle requires Play Mode.");
+        }
+
+        int attached = 0;
+        s_RadialCameraTogglePointerLog = "";
+        foreach (Omni.RadialCamera radial in UnityEngine.Object.FindObjectsByType<Omni.RadialCamera>(
+                     FindObjectsInactive.Exclude))
+        {
+            if (radial.GetComponent<Camera>() == null ||
+                radial.GetComponent<Omni.RadialCameraToggle>() != null)
+            {
+                continue;
+            }
+
+            radial.gameObject.AddComponent<Omni.RadialCameraToggle>();
+            UnityEngine.UIElements.UIDocument document = FindRadialCameraToggleDocument(radial.transform);
+            if (document != null)
+            {
+                document.rootVisualElement.RegisterCallback<UnityEngine.UIElements.PointerDownEvent>(
+                    e => s_RadialCameraTogglePointerLog += " down->" +
+                         (e.target as UnityEngine.UIElements.VisualElement)?.name,
+                    UnityEngine.UIElements.TrickleDown.TrickleDown);
+                document.rootVisualElement.RegisterCallback<UnityEngine.UIElements.ClickEvent>(
+                    e => s_RadialCameraTogglePointerLog += " click",
+                    UnityEngine.UIElements.TrickleDown.TrickleDown);
+            }
+
+            attached++;
+        }
+
+        return "attached=" + attached + "; " + ReportRadialCameraToggleState();
+    }
+
+    private static string s_RadialCameraTogglePointerLog = "";
+
+    /// <summary>
+    /// RadialCameraToggleとRadialCameraの状態、Panelが受けたPointer操作、およびボタン中心で
+    /// 各UIDocumentのPanelが拾う要素を読み取り専用で返します。
+    /// </summary>
+    private static string ReportRadialCameraToggleState()
+    {
+        var builder = new StringBuilder();
+        builder.Append("playing=").Append(EditorApplication.isPlaying)
+            .Append(" focusedWindow=").Append(EditorWindow.focusedWindow != null
+                ? EditorWindow.focusedWindow.GetType().Name
+                : "null")
+            .Append(" pointerLog=[").Append(s_RadialCameraTogglePointerLog).Append(']');
+
+        // 実行時UIはDontSaveのためFindObjectsByTypeに現れません。Toggleの子から直接読みます。
+        var documents = new List<UnityEngine.UIElements.UIDocument>(
+            UnityEngine.Object.FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsInactive.Exclude));
+        foreach (Omni.RadialCameraToggle toggle in
+                 UnityEngine.Object.FindObjectsByType<Omni.RadialCameraToggle>(FindObjectsInactive.Include))
+        {
+            UnityEngine.UIElements.UIDocument own = FindRadialCameraToggleDocument(toggle.transform);
+            UnityEngine.Object theme = new SerializedObject(toggle).FindProperty("m_Theme").objectReferenceValue;
+            builder.Append("; camera=").Append(toggle.name)
+                .Append(" radialEnabled=").Append(toggle.RadialEnabled)
+                .Append(" hasTarget=").Append(toggle.Target != null)
+                .Append(" buttonUi=").Append(own != null)
+                .Append(" theme=").Append(theme != null ? theme.name : "null");
+            if (own == null || own.rootVisualElement == null)
+            {
+                continue;
+            }
+
+            documents.Add(own);
+            UnityEngine.UIElements.VisualElement button =
+                UnityEngine.UIElements.UQueryExtensions.Q(own.rootVisualElement, "omni-radial-camera-toggle");
+            if (button == null)
+            {
+                continue;
+            }
+
+            Vector2 center = button.worldBound.center;
+            builder.Append(" buttonBound=").Append(button.worldBound);
+            foreach (UnityEngine.UIElements.UIDocument document in documents)
+            {
+                UnityEngine.UIElements.VisualElement picked = document.rootVisualElement?.panel?.Pick(center);
+                builder.Append("; doc=").Append(document.name)
+                    .Append(" order=").Append(document.panelSettings != null
+                        ? document.panelSettings.sortingOrder.ToString(CultureInfo.InvariantCulture)
+                        : "none")
+                    .Append(" picked=").Append(picked != null ? picked.name : "null");
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static UnityEngine.UIElements.UIDocument FindRadialCameraToggleDocument(Transform owner)
+    {
+        Transform child = owner.Find("Omni Radial Camera Toggle UI");
+        if (child != null && child.TryGetComponent(out UnityEngine.UIElements.UIDocument document))
+        {
+            return document;
+        }
+
+        return null;
     }
 
     /// <summary>

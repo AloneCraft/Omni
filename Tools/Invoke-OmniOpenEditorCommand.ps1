@@ -219,6 +219,8 @@ param(
             'precise-basis-resident-off',
             'scene-brg-state',
             'scene-brg-preparation-status',
+            'play-attach-radial-camera-toggle',
+            'radial-camera-toggle-state',
             'scene-brg-legacy',
             'scene-brg-batch',
             'switch-rendering-standard',
