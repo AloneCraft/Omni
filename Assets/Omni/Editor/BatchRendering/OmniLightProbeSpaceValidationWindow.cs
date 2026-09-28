@@ -11,27 +11,14 @@ using UnityEngine.UIElements;
 namespace Omni.Editor.BatchRendering
 {
     /// <summary>
-    /// Light Probe空間診断を表示し、一意に証明できた場合だけ確認付き修復を実行します。
-    /// TerminalSceneなどの表示Rootを移動したSceneで使用し、キャンセル後もToolsメニューから
-    /// 同じ診断を再表示できます。
+    /// 自動診断が検出したLight Probe空間の問題を表示し、一意に証明できた場合だけ確認付き修復を
+    /// 実行します。手動の再診断は表示RootのOmniLightProbeSpaceのInspector（Validate）で行います。
     /// </summary>
     internal sealed class OmniLightProbeSpaceValidationWindow : EditorWindow
     {
         private const string WindowTitle = "Omni Light Probe Space";
         private OmniLightProbeSpaceValidationReport m_Report;
         private VisualElement m_ReportContainer;
-
-        /// <summary>現在のactive Sceneを再診断するウィンドウを手動で開きます。</summary>
-        [MenuItem("Tools/Omni/Lighting/Validate Light Probe Space…")]
-        internal static void OpenManual()
-        {
-            OmniLightProbeSpaceValidationWindow window = GetWindow<
-                OmniLightProbeSpaceValidationWindow>();
-            window.titleContent = new GUIContent(WindowTitle);
-            window.minSize = new Vector2(520.0f, 320.0f);
-            window.Show();
-            window.RefreshFromActiveScene();
-        }
 
         /// <summary>自動診断で初めて検出した状態を、非モーダルな専用画面に表示します。</summary>
         internal static void ShowAutomatic(
@@ -105,172 +92,23 @@ namespace Omni.Editor.BatchRendering
             {
                 return;
             }
-            m_ReportContainer.Clear();
-            if (m_Report == null)
-            {
-                AddWrappedLabel("診断結果がありません。", true);
-                return;
-            }
-
-            string sceneIdentity = string.IsNullOrEmpty(m_Report.Scene.path)
-                ? m_Report.Scene.name
-                : m_Report.Scene.path;
-            AddWrappedLabel($"Scene: {sceneIdentity}", true);
-            AddWrappedLabel($"状態: {FormatStatus(m_Report.Status)}", true);
-            AddWrappedLabel($"対象Renderer数: {m_Report.AffectedRendererCount}");
-            AddWrappedLabel("理由: " + m_Report.Reason);
-
-            if (m_Report.CandidateRoot != null)
-            {
-                AddWrappedLabel(
-                    "追加先表示Root: " +
-                    GetHierarchyPath(m_Report.CandidateRoot));
-                var selectRoot = new Button(
-                    () => Selection.activeTransform = m_Report.CandidateRoot)
-                {
-                    text = "候補Rootを選択"
-                };
-                selectRoot.style.alignSelf = Align.FlexStart;
-                selectRoot.style.marginBottom = 8.0f;
-                m_ReportContainer.Add(selectRoot);
-            }
-
-            if (m_Report.HasProbeBounds)
-            {
-                AddWrappedLabel("Probe範囲: " + FormatBounds(m_Report.ProbeBounds));
-            }
-            if (m_Report.HasCurrentSampleBounds)
-            {
-                AddWrappedLabel(
-                    "現在のsample範囲: " +
-                    FormatBounds(m_Report.CurrentSampleBounds));
-            }
-            if (m_Report.HasRepairedSampleBounds)
-            {
-                AddWrappedLabel(
-                    "修復後のsample予測範囲: " +
-                    FormatBounds(m_Report.RepairedSampleBounds));
-            }
-
-            if (m_Report.Status == OmniLightProbeSpaceStatus.MissingAmbiguous)
-            {
-                AddWrappedLabel(
-                    "候補が一意でないため自動追加は無効です。焼成Rootと表示Rootを" +
-                    "確認してからOmniLightProbeSpaceを明示的に構成してください。",
-                    true);
-            }
-            else if (m_Report.Status ==
-                     OmniLightProbeSpaceStatus.ContractViolation)
-            {
-                AddWrappedLabel(
-                    "明示契約が壊れています。この状態のSceneをPlayer Buildへ含めると" +
-                    "Buildを停止します。",
-                    true);
-            }
-
-            if (m_Report.IsFixable)
-            {
-                AddWrappedLabel(
-                    "自動修復はexpectedBakedSpaceRootをUnityワールド原点(null)として、" +
-                    "OmniLightProbeSpaceとRequirementを同じRootへ追加します。" +
-                    "Sceneはdirtyになりますが自動保存しません。",
-                    true);
-                var repair = new Button(ConfirmAndRepair)
-                {
-                    text = "確認してLight Probe空間を追加…"
-                };
-                repair.style.alignSelf = Align.FlexStart;
-                repair.SetEnabled(
-                    !EditorApplication.isPlayingOrWillChangePlaymode &&
-                    !EditorApplication.isCompiling &&
-                    !Application.isBatchMode);
-                m_ReportContainer.Add(repair);
-            }
+            OmniLightProbeSpaceReportView.Build(m_ReportContainer, m_Report, AfterRepair);
         }
 
-        private void ConfirmAndRepair()
+        private void AfterRepair(string notification)
         {
-            if (m_Report == null || !m_Report.IsFixable ||
-                m_Report.CandidateRoot == null)
-            {
-                return;
-            }
-
-            string message =
-                $"Scene: {m_Report.Scene.name}\n" +
-                $"追加先: {GetHierarchyPath(m_Report.CandidateRoot)}\n" +
-                $"Renderer数: {m_Report.AffectedRendererCount}\n" +
-                "Baked Space Root: Unityワールド原点 (null)\n\n" +
-                "Undo可能な1操作として追加します。Sceneは自動保存しません。";
-            if (!EditorUtility.DisplayDialog(
-                    "Omni Light Probe Spaceを追加",
-                    message,
-                    "追加",
-                    "キャンセル"))
-            {
-                // 永続的な無視状態を保存しないため、Toolsメニューから同じ診断を再表示できます。
-                return;
-            }
-
-            if (!OmniLightProbeSpaceRepair.TryRepair(m_Report, out string reason))
-            {
-                EditorUtility.DisplayDialog(
-                    "修復を適用できませんでした",
-                    reason,
-                    "OK");
-                RefreshFromActiveScene();
-                return;
-            }
-
             RefreshFromActiveScene();
-            ShowNotification(new GUIContent("Light Probe空間を追加しました。Sceneは未保存です。"));
-        }
-
-        private void AddWrappedLabel(string text, bool emphasized = false)
-        {
-            var label = new Label(text);
-            label.style.whiteSpace = WhiteSpace.Normal;
-            label.style.marginBottom = 6.0f;
-            if (emphasized)
+            if (!string.IsNullOrEmpty(notification))
             {
-                label.style.unityFontStyleAndWeight = FontStyle.Bold;
+                ShowNotification(new GUIContent(notification));
             }
-            m_ReportContainer.Add(label);
-        }
-
-        private static string FormatStatus(OmniLightProbeSpaceStatus status)
-        {
-            return status switch
-            {
-                OmniLightProbeSpaceStatus.NotApplicable => "対象外",
-                OmniLightProbeSpaceStatus.Valid => "正常",
-                OmniLightProbeSpaceStatus.MissingFixable => "不足（安全に修復可能）",
-                OmniLightProbeSpaceStatus.MissingAmbiguous => "不足候補（要手動確認）",
-                OmniLightProbeSpaceStatus.ContractViolation => "明示契約違反",
-                _ => status.ToString(),
-            };
-        }
-
-        private static string FormatBounds(Bounds bounds) =>
-            $"center={bounds.center}, size={bounds.size}";
-
-        private static string GetHierarchyPath(Transform transform)
-        {
-            string path = transform != null ? transform.name : "<null>";
-            for (Transform current = transform != null ? transform.parent : null;
-                 current != null;
-                 current = current.parent)
-            {
-                path = current.name + "/" + path;
-            }
-            return path;
         }
     }
 
     /// <summary>
     /// Scene、Undo、ObjectChange、Light Probe空間変更をdebounceし、同一fingerprintの
     /// 自動通知をEditorセッション中に一度へ制限します。抑止はメモリだけに保持し、
-    /// 手動メニューからの再表示は常に許可します。
+    /// Inspectorからの手動の再診断は常に許可します。
     /// </summary>
     [InitializeOnLoad]
     internal static class OmniLightProbeSpaceNotificationMonitor
@@ -491,7 +329,7 @@ namespace Omni.Editor.BatchRendering
 
             Debug.LogWarning(
                 $"[Omni][LightProbeSpace] {report.Reason} " +
-                "再表示: Tools/Omni/Lighting/Validate Light Probe Space…");
+                "再診断: 表示RootのOmni Light Probe SpaceのInspector（Validate）");
             OmniLightProbeSpaceValidationWindow.ShowAutomatic(report);
         }
 

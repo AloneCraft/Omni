@@ -319,8 +319,8 @@ namespace Omni.Editor.Manager
                     sceneIdentity,
                     report.Reason),
                 RecommendedFix = OmniL10n.Tr(
-                    "Reopen Tools/Omni/Lighting/Validate Light Probe Space… to review " +
-                    "the diagnosis and apply the confirmed repair when it is unambiguous."),
+                    "Run Validate in the Omni Light Probe Space Inspector of the display root " +
+                    "to review the diagnosis and apply the confirmed repair when it is unambiguous."),
                 TargetAssetPath = report.Scene.path,
                 TargetObjectId = report.CandidateRoot != null
                     ? GlobalObjectId.GetGlobalObjectIdSlow(report.CandidateRoot)

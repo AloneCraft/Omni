@@ -561,7 +561,7 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>推定修復候補はOmniValidatorで非自動修復のScene Warningにします。</summary>
         [Test]
-        public void OmniValidator_MissingFixable_AppendsSceneWarningWithRedisplayMenu()
+        public void OmniValidator_MissingFixable_AppendsSceneWarningWithInspectorGuidance()
         {
             Scene scene = CreateRadialScene();
             Transform root = CreateRoot(
@@ -580,9 +580,10 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(issues[0].Severity, Is.EqualTo(IssueSeverity.Warning));
             Assert.That(issues[0].Category, Is.EqualTo(IssueCategory.Scene));
             Assert.That(issues[0].IsFixable, Is.False);
-            StringAssert.Contains(
-                "Tools/Omni/Lighting/Validate Light Probe Space",
-                issues[0].RecommendedFix);
+            // Editorの表示言語に依存しない語で、Inspectorへの案内であることを確かめます。
+            Assert.That(
+                issues[0].RecommendedFix,
+                Does.Contain("Omni Light Probe Space").And.Contain("Inspector"));
         }
 
         /// <summary>明示契約違反はOmniValidatorで非自動修復のScene Errorにします。</summary>

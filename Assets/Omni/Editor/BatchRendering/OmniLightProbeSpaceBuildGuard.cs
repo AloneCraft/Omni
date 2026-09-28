@@ -14,8 +14,8 @@ namespace Omni.Editor.BatchRendering
     /// </summary>
     internal sealed class OmniLightProbeSpaceBuildGuard : IProcessSceneWithReport
     {
-        private const string MenuPath =
-            "Tools/Omni/Lighting/Validate Light Probe Space…";
+        private const string RevalidationGuidance =
+            "the Validate button in the Omni Light Probe Space Inspector of the display root";
 
         public int callbackOrder => -290;
 
@@ -43,7 +43,7 @@ namespace Omni.Editor.BatchRendering
                     $"[Omni][LightProbeSpace][Build] status={diagnostic.Status}, " +
                     $"Scene='{scene.path}', root='{root}', " +
                     $"rendererCount={diagnostic.AffectedRendererCount}. {diagnostic.Reason} " +
-                    $"Reopen the validator from {MenuPath}.");
+                    $"Revalidate with {RevalidationGuidance}.");
             }
         }
 
@@ -165,7 +165,7 @@ namespace Omni.Editor.BatchRendering
                 : scene.path;
             return
                 $"Omni Light Probe space contract failed in scene '{sceneIdentity}', " +
-                $"root '{hierarchyPath}': {detail} Reopen the validator from {MenuPath}.";
+                $"root '{hierarchyPath}': {detail} Revalidate with {RevalidationGuidance}.";
         }
 
         private static bool IsFinite(Vector3 value) =>

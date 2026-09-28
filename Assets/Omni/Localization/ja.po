@@ -3827,3 +3827,9 @@ msgstr "対数レンダリング: ON"
 
 msgid "Logarithmic Rendering: OFF"
 msgstr "対数レンダリング: OFF"
+
+msgid "Light Probe space issue in scene \"{0}\": {1}"
+msgstr "Scene \"{0}\" のLight Probe空間の問題: {1}"
+
+msgid "Run Validate in the Omni Light Probe Space Inspector of the display root to review the diagnosis and apply the confirmed repair when it is unambiguous."
+msgstr "表示RootのOmni Light Probe SpaceのInspectorでValidateを実行して診断を確認し、一意に修復できる場合は確認付きの修復を適用してください。"

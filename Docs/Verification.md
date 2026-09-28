@@ -171,7 +171,7 @@ Galaxyの最終受入は `Tools/Invoke-OmniGalaxyFull.ps1` を使用します。
 
 ## Light Probe空間診断
 
-`Tools/Omni/Lighting/Validate Light Probe Space…` は、Radial Scene BRGが実際に補間へ渡すsample位置をProbe範囲と比較します。通常world空間で整合するSceneにはComponentを要求せず、単一の移動済み表示Rootを原点焼成空間へ戻すことで全sampleが整合すると証明できた場合だけ、対象Root、Renderer数、修復前後のsample範囲を表示します。追加は確認後のUndo可能な1操作で行い、Sceneをdirtyにしますが自動保存しません。
+Light Probe空間診断は、表示Rootに付けた `Omni Light Probe Space` のInspectorの「Validate」から実行します。Validateは読むだけでSceneを変更しません。Componentがまだ無いSceneでは、問題を検出したときに開く自動通知のウィンドウが入口になります。どちらも同じ表示部品（`OmniLightProbeSpaceReportView`）を使います。以前の `Tools/Omni/Lighting/Validate Light Probe Space…` メニューは廃止しました。診断は、Radial Scene BRGが実際に補間へ渡すsample位置をProbe範囲と比較します。通常world空間で整合するSceneにはComponentを要求せず、単一の移動済み表示Rootを原点焼成空間へ戻すことで全sampleが整合すると証明できた場合だけ、対象Root、Renderer数、修復前後のsample範囲を表示します。追加は確認後のUndo可能な1操作で行い、Sceneをdirtyにしますが自動保存しません。
 
 自動通知のキャンセルは永続的な無視指定ではありません。同じfingerprintの連続表示だけをEditorセッション内で抑止し、上記メニューの手動再検証は常に現在状態を再解析します。推定不一致はEditor／Build警告に留め、`OmniLightProbeSpaceRequirement` が保存されたRootについてだけ、Space欠落、baked root不一致、別Scene参照、非有限変換をPlayer Build時にFail Closedとします。
 
