@@ -1,6 +1,6 @@
 # Omni Verification
 
-床の旧UV式を比べる場合は `Window > Omni Development > Verification > Decal Octave Demo` の下段から `Functions/FloorUvDemo.unity` を開きます。橙／青の同じ2三角形床で「現在の床 UV 補正」「実旧式の床 UV 補間」と `0.01 / 0.1 / 1` を比較します。対数描画はON、ProjectorはOFF、床だけNative/Legacy固定です。全体BRG設定は変更しません。投影デカールの対数OFFや元Terminalメッシュの完全再現とは区別してください。初回は別Sceneを開いた状態で下段の明示生成を実行します。材質とmeshは永続assetなので保存・再読込みでき、閉窓でも選択は戻りません。共通Functions比較UIの使い方は下記、詳細な制約・検証は `Docs/Verification.md` を参照してください。
+床の旧UV式を比べる場合は `Window > Omni Development > Verification > Decal Octave Demo` の下段から `Functions/FloorUvDemo.unity` を開きます。橙／青の同じ2三角形床で「現在の床 UV 補正」「実旧式の床 UV 補間」と `0.01 / 0.1 / 1` を比較します。対数描画はON、ProjectorはOFF、床だけNative/Legacy固定です。全体BRG設定は変更しません。投影デカールの対数OFFや元Terminalメッシュの完全再現とは区別してください。初回は別Sceneを開いた状態で下段の明示生成を実行します。材質とmeshは永続assetなので保存・再読込みでき、閉窓でも選択は戻りません。詳細な制約・検証は `Docs/Verification.md` を参照してください。
 
 `Hub.unity`は、Omniを導入したプロジェクトで描画、深度、尺度、VFX、ECS/BRG、Cameraの状態を同じ操作系で確認する入口です。
 
@@ -23,7 +23,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 
 ## 機能別Scene
 
-`Functions`には、Hubの結果を小さい構成へ切り分けるためのSceneを置いています。
+`Functions`には、Hubの結果を小さい構成へ切り分けるためのSceneを置いています。入口は `Functions/FunctionsVerification.unity` の一覧で、各Sceneは単独で開いてScene ViewとPlayの両方で確認できます。
 
 | フォルダ | 用途 |
 | --- | --- |
@@ -32,14 +32,20 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | `Functions/Depth` | eye plane、depth priming、巨大床の境界確認 |
 | `Functions/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
 | `Functions/Diagnostics` | Scene View専用確認と性能計測 |
-| `Functions/Shaders/StandardUrpShaders.unity` | 標準URP Shader単体Sceneを加算ロードするHub |
-| `Functions/Shaders/Modules` | 標準URP 17 Shaderを1 Shaderずつ分離した単体Scene |
+| `Functions/FunctionsVerification.unity` | Functions配下の全Sceneの一覧（1つずつ開く入口） |
+| `Functions/Lighting` | Reflection Probe、Realtime Shadow、Lightmap、APV／Light Probe、Terminal照明の確認 |
+| `Functions/Shaders/Modules` | 標準URP Shader（3D 17、2D 5）を1 Shaderずつ分離した単体Sceneと、変換できないShaderの負例 |
 | `Functions/Shaders/EarthToMoonStandardComparison.unity` | EarthToMoon用材質の標準Renderer比較 |
 | `Functions/PlanetSurface/MoonSurfaceVerification.unity` | 月面ShaderとLODの単独確認 |
 
 機能別Sceneは原因の切り分けに使います。総合的な導入確認はHubから開始してください。
 
-Edit Modeの比較UIは `Tools > Omni > Verification > Functions Shader Comparison` から開きます。単一のFunctions Sceneで、**Scene全体**または**選択Shaderのみ**を選んで「比較を開始」します。Depth・Isolation・Lightingにも共通です。全体は既存の共通スイッチ、単独は元Shaderとの実対応が解決できる材質slotを一時cloneへ差し替えます。未対応は理由を表示します。単独OFFのMeshRendererはRenderer単位で通常描画へ移行し、BRG同経路比較ではありません。比較終了・Scene変更・Play移行・Reload・窓終了で復元し、単独比較は保存前にも復元します。外部変更を保持するためdirtyは勝手に解除しません。他の診断・自動テスト・Profilerとの併用は不可です。UIはEditor専用で、通常実行するRuntime/HLSLの処理・keyword・毎フレーム監視を増やしません。詳しい対応範囲と保存保護は `Docs/Verification.md` を参照してください。
+### 共通操作
+
+各Sceneの主Cameraには共通操作（`OmniVerificationSceneControls`）があります。
+
+- Edit Mode: Scene Viewの「Omni Verification」OverlayとInspectorで、Radial（対数）と標準描画を切り替えます。BakeやCaptureなどScene固有の操作も同じ場所に出ます（メニューには置きません）。
+- Play: 画面左上のパネルで、Radial／標準の切替、Motion（比較対象の往復）、Motion Vectors（URP Rendering Debuggerの全画面表示）、一覧へ戻る、を操作します。自由飛行は右ドラッグです。
 
 `Window > Omni Development > Verification > Decal Octave Demo` では、Terminal同一Graphの橙／青と汎用シアン／マゼンタを切り替え、`1 / 0.1 / 0.01`を往復できます。デカールの対数対応OFFは未変換Graphの負例で、旧不具合の完全再現とは別です。目視デモSceneの変更はUndo可能ですが窓終了時には戻りません。保存しても自動テスト用Decal.unityは変えません。デモ生成にはこのcheckoutのTerminal元Graphが必要です。
 
@@ -53,7 +59,7 @@ HubのDecal fixtureはURP Package Samplesの`Assets/Samples/Universal Render Pip
 
 専用テストはForward／Forward+の設定済みDBuffer経路で、Legacy／BRG、原点／Terminal相当の平行移動 `(74, 364, -2419)`、Radialの`OctaveStep = 1 / 0.1 / 0.01`を比較します。床と投影のGPU ID mask、両色の可視性を確認してから模様の一致を判定し、`TestResults/DecalSurfaceOctave/<RunId>/`および`TestResults/DecalOctave/<RunId>/`へ結果とPNG／ID maskを保存します。詳細撮影はHDR EXRも保存しますが、反復する床入力8件は容量節約のためHDR／Depth／Normalsをメモリ上で比較し、PNG・JSON・数値結果と省略方針を保存します。Terminal本体は同一Game Camera／BRGで`capture-terminal-decal-octave-isolation`を別途実行し、Projector有効／無効の寄与を確認します。VFX Decal、Screen Space Decal、Scene View、Playerは別の検証です。
 
-標準URP Shaderの比較Sceneは開発環境でカタログ製造後に生成します。`Window/Omni Development/Verification/Open Standard URP Shader Verification Hub`を開き、`Load Hub + Modules`で17個の単体Sceneを加算ロードします。UI ToolkitのToggleで各Sceneを個別表示、全表示、全非表示できます。各単体Sceneでは左がURP元Shader、右が同梱Omni Shaderです。Particle系はPlay ModeでParticle Systemも確認し、Scene保存後にMaterialのShader参照が変化していないことも確認してください。
+標準URP Shaderの比較Sceneは開発環境でカタログ製造後に `build-standard-urp-verification` で生成します。各Module Sceneを開くと、左がURP元Shader、右が同梱Omni Shaderです。Playで「Motion」をONにすると組が往復し、「Motion Vectors」で速度を確認できます。Particle系はPlay ModeでParticle Systemも確認し、Scene保存後にMaterialのShader参照が変化していないことも確認してください。
 
 ## 判定上の注意
 

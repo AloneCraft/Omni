@@ -22,7 +22,7 @@
 | 描画統合回帰の生成 | `build-rendering-regression` |
 | 描画統合回帰の契約 | `run-rendering-regression-contract-tests` |
 | Checker Decal専用Sceneの生成 | `build-decal-verification` |
-| Functions共通のEditor比較UI | `run-functions-shader-comparison-tests` |
+| Functions検証Sceneの共通操作と一覧 | `run-functions-verification-tests`、`build-functions-verification-list`、`install-verification-scene-controls` |
 | 実旧床UV式の独立した比較デモ | `build-legacy-floor-uv-demo`（専用Shaderのみ）、`build-floor-uv-demo-scene`（永続Scene/材質/mesh）、`run-legacy-floor-uv-demo-tests` |
 | DecalのOctaveStep不変性 | `run-decal-verification-tests` |
 | BRG入力8件の実行順切分け | `run-decal-input-only-tests`（入力のみ8件）、`run-decal-surface-input-sequence`／`run-decal-checker-input-sequence`（各先行checker 8件＋入力8件）、`run-decal-preinput-without-demo`（先行20件＋入力8件）、`run-decal-preinput-with-persistent-demo`／`run-decal-preinput-with-legacy-demo`（各床デモ2件を追加して30件）、`run-decal-flooruv-input-sequence`（両床デモ4件＋入力8件）。全34件で過去に観測した履歴依存の調査用であり、個別の合格は全件の代用ではない。 |
@@ -64,32 +64,26 @@
 
 コマンド追加・削除時はこの表を更新する前に、実際のValidateScriptと自動化テストを照合します。
 
-### Functions共通の対数ON/OFF比較UI
+### Functions検証Sceneの共通操作と一覧
 
-`Tools > Omni > Verification > Functions Shader Comparison` は、`Assets/Omni/Verification/Functions/` 以下のDepth・Isolation・Lighting・Shader fixtureを選んで開くEditor専用UIです。安定したEdit Modeで保存先のあるFunctions Sceneを1つだけ開き、比較する範囲を選んで「比較を開始」します。
+`Assets/Omni/Verification/Functions/` の検証Sceneは、それぞれ単独で開いてScene ViewとPlayの両方で確認できます。入口は `Functions/FunctionsVerification.unity` です。一覧はFunctions配下を走査して作り（`build-functions-verification-list`）、Scene ViewのOverlayとInspectorからは各Sceneを開き、PlayではSceneをSingleで読み込みます。Sceneを追加・削除したら一覧を作り直します。一覧とフォルダの一致は `FunctionsVerificationLauncherBuilderTests` が検査します。
 
-- **Scene全体**: 既存の `RadialGlobalRenderSystem.WarpEnabled` による全Camera共通のON/OFFです。Depth・Isolation・Lightingの直接記述Shaderも、この全体比較を利用できます。
-- **選択Shaderのみ**: Scene内のShader一覧から対象を選択します。OFFでは選択Shaderを使う材質slotだけ、元Shaderを持つ一時cloneへ差し替えます。元の対応は既存catalog・manifestのGUID/localID・直接変換台帳の実参照を優先し、名前から推測しません。旧Functions fixtureの既知GUIDを持つ`RadialGlobalLit`に限り、台帳に対応がなく、不透明・alpha clipなし・keywordなし・planet array未使用の通常Lit材質ならEditor内で公式URP Litの実資産へ解決します。対応が不明・矛盾・非対応の場合は理由を表示して開始しません。共有Material/Shader assetは変更しません。
+各Sceneの主Camera（自由飛行つきのCamera）には `OmniVerificationSceneControls` がちょうど1つあります。
 
-単独切替は対応が解決できるMeshRenderer＋MeshFilter、およびURP DecalProjectorが対象です。VFX/Particle/Skinned/Terrain/procedural、明示登録されたBRG Renderer、無効な既存除外markerは対象外です。MeshRendererのOFFは既存除外markerで通常Renderer経路へ一時移行するため、BRGの同経路比較ではありません。選んでいない材質slotの参照は変えませんが、同一Renderer内の全slotがその描画経路になります。対数Camera下で未変換Shaderを使う負例なので、投影・形状が消える場合もあります。正常なStandard Camera描画の代用ではありません。
+- **Radial／標準の切替**: Edit ModeではScene Viewの「Omni Verification」OverlayとInspectorのボタン、Play中は画面左上のパネルから行います。RadialCameraの`enabled`だけを切り替えます（Edit ModeではUndo可能で、Sceneはdirtyになります）。有効にしたとき、Scene Viewが基準のRadialCameraを持っていなければそのCameraを選びます。RadialCameraの無いScene（`EarthToMoonStandardComparison`）は標準描画だけです。
+- **Motion**: `OmniVerificationMotion` の対象をPlay中だけ左右へ往復させます。既定は停止で、停止すると開始位置へ戻します。Edit ModeではSceneを動かしません。対象を持つのはShader Module（元Shader／Omniの組）だけで、ほかのSceneは「none」です。
+- **Motion Vectors**: URPのRendering Debuggerの `DebugFullScreenMode.MotionVector` を画面全体に出します。URPはこの表示だけではMotionVectorsを作らないため、表示中はそのCameraにMotion入力を要求する空のPassを積みます。Rendering DebuggerはEditorと開発ビルドにだけあります。
+- **一覧へ戻る**: 一覧から開いたときだけ表示します。
 
-`Functions/Isolation/Omni_Test_RenderBuffers.unity`の現行`RadialGlobalLit`はalpha clip材質やLineRenderer等とも共有されるため、そのShader全体の単独OFFは理由付きで拒否します。Depth・Isolation・Lightingで個別切替の実Camera経路を測るGPU回帰のうち、Isolationでは対象MeshRendererの実材質を維持し、同じShaderを使う非対象slotだけをテスト中に一時隔離して経路を検証します。これは現行Isolation Scene全体のShaderが個別切替対応済みという意味ではありません。比較UIはEditor専用であり、製品Playerの毎フレーム処理は増えません。
+Scene固有の操作（Bake／Captureなど）は、メニューではなく対象SceneのOverlayとInspectorに出します。Editorのstaticメソッドに `OmniVerificationSceneAction(scenePath, label)` を付けると登録され、`/` で終わるpathはそのフォルダ直下の全Sceneが対象です。`Tools/Omni/` 配下のメニューは検証・開発用途を含めて登録しません（`OmniEditorPolicyTests`）。全Lighting Sceneの一括Bakeなど複数Sceneにまたがる開発操作だけを `Window/Omni Development/` に置きます。
 
-個別の負例は、既存HLSLに切替が接続済みのGeometry・DepthWrite・DecalProjector・MotionVectors・VfxMotionVectorsだけを表示します。診断maskは全機能ONから選択bitだけを変更し、未実装bitを暗黙にOFFにしません。通常の生成Litへ接続されていないDecalReceiver、Lighting個別補正、Normalsなどはトグルに含めません。Lighting Sceneも全体ON/OFFでは比較できます。個別OFFは座標契約の一部を意図的に外す対照であり、正常な標準描画や性能受入の代わりではありません。
-
-開始値は終了・Scene切替・Play移行・Reload・ウィンドウ終了で復元します。外部操作で値が変わった場合は一致しない値を上書きせず警告します。同じ値を書いた別ツールの所有までは検出できないため、Profilerや自動テスト・別の診断と同時に使用しないでください。既存診断globalが有効、またはEditMode実行中の回帰Controllerが有効な場合は開始を拒否します。
-
-「現在の状態を読み直す」と窓へのフォーカス時にも所有値を確認します。復元に失敗した場合は成功と表示せず、窓からのScene切替を中止して明示的な終了操作を可能な状態に保ちます。OFFでは巨大・微小fixtureが標準投影の範囲外へ出る場合があります。対象の消失はON/OFFの観測として記録し、ONへ戻したときの実描画復帰を別に確認します。
-
-単独比較は保存前にも終了・復元し、一時材質を保存対象にしません。復元未完了なら対象Sceneの保存を拒否します。外部で別の参照へ変更されたslotは上書きしません。途中で行った別のScene編集を守るため、復元後もdirtyを勝手に解除せず、必要な保存を案内します。比較の終了時イベントは利用しますが、毎frame監視は行いません。
-
-UIと所有管理はEditor assemblyだけにあり、新しいRuntimeコンポーネント型・描画callback・毎フレーム監視・Shader分岐・keywordを追加しません。単独OFF中の除外markerは既存機構を一時使用し、所有したものだけを破棄します。全体比較と単独比較は同時開始できません。新しいPlayer用の切替APIはありません。`run-functions-shader-comparison-tests` が所有・復元と代表Functions Sceneの実描画への反映を確認します。UI操作中の材質差替え・BRG再構築コストは、製品の通常実行に常駐する負荷とは区別します。
+共通操作の配線は、各生成器（Decal、Depth、Lighting、Rendering Regression、Standard URP Module）が主Cameraを作るときに行います。既存Sceneへは `install-verification-scene-controls`（`Window/Omni Development/Verification/Install Verification Scene Controls`）が明示カタログの主Cameraへ冪等に追加します。回帰は `run-functions-verification-tests` で確認します。
 
 ### 床UVの実旧式との比較
 
 `Decal Octave Demo` ウィンドウ下段の「床 UV デモを開く」は、投影比較とは別の `Functions/FloorUvDemo.unity` を開きます。「現在の床 UV 補正」と「実旧式の床 UV 補間」を選び、`0.01 → 1 → 0.01` を比較します。投影ProjectorはOFF、対数形状・深度はONのままです。同じ橙／青16×16 checkerと粗い2三角形の平面で、実旧式のUV補間誤差を見やすくします。Terminal元meshや旧Projector復元の完全再現ではありません。
 
-床だけを既存のBRG除外指定でNative/Legacyへ固定し、全体backendは変更しません。現在式／旧式の材質とquadは永続assetなので、式とStepの変更はUndoでき、そのままScene保存・再読込みできます。窓を閉じても設定は戻りません。共通Functions比較との同時操作、Play中、Projector有効、未知の材質/Shader/meshなど前提外の状態では切替を拒否します。
+床だけを既存のBRG除外指定でNative/Legacyへ固定し、全体backendは変更しません。現在式／旧式の材質とquadは永続assetなので、式とStepの変更はUndoでき、そのままScene保存・再読込みできます。窓を閉じても設定は戻りません。Play中、Projector有効、未知の材質/Shader/meshなど前提外の状態では切替を拒否します。
 
 初回生成・再生成は、別Sceneを開いた状態で下段の明示生成ボタン、または `build-floor-uv-demo-scene` を使います。開いているFloorUvDemo、未命名Scene、未保存の元DecalDemo・生成assetがあれば停止します。元Sceneをリロードせず、active Scene・dirty・Lightmap配列とmodeを保持します。再生成は専用出力を更新しGUIDを維持します。途中失敗時は既存の専用Scene本文を復旧しますが、全生成assetをまとめたトランザクションではありません。
 
@@ -136,9 +130,7 @@ BRG所有Rendererを独立のID／DepthOnly passで測る場合、元Rendererの
 
 複数のC#、テスト、asmdefを外部から変更する場合は、`begin-external-edit-batch`が返したtokenを保持し、編集完了時に`end-external-edit-batch:<token>`を1回だけ実行します。通常の`refresh`はAssetDatabaseによる変更検出へ委譲し、強制コンパイルは`diagnostic-force-script-compilation`だけで明示します。応答の`assetRefreshes`、`compilationRequests`、`tundraCompletions`が1編集バッチにつき各1回を超えた場合は合格にしません。
 
-Standard URP Shader Verificationで`Load Hub + Modules`を使うと22 Module Sceneが加算ロードされ、Domain Reloadの復元負荷が増えます。比較後は`Unload Modules`を使います。Hub、Camera、影確認用Planeは残り、dirtyなModuleが1件でもあればUnloadは変更を捨てずに中止します。Builderは開始時のScene setupを成功・失敗の両方で復元し、開始前にdirty Sceneがある場合は実行しません。
-
-自動受入では`load-standard-urp-modules`と`unload-standard-urp-modules`を使用します。Unload後はHubだけが残り、Moduleがdirtyならコマンドは失敗して変更を保持します。
+Standard URP Shaderの22 Module Scene（`Functions/Shaders/Modules`）は `build-standard-urp-verification` で作り直し、各Sceneの主Cameraで撮影します。各Sceneは左が元Shader、右がOmni Shaderで、ライト、影を受ける床、主Camera（RadialCamera、自由飛行、共通操作）と往復対象を持ちます。撮影では名札と床を隠し、Shaderを同期コンパイルにして、Radial有効と標準の両方で左右の画素数と平均輝度を `TestResults/ShaderVerification/Modules.json` に記録します。背景は撮影中だけ中間の灰色にし、黒く描かれた物体と描かれていない物体を区別します。標準描画では描かれるOmni側がRadial有効時だけ欠ける／暗くなるModuleは、コマンド結果の `radialOmniMissing`／`radialOmniDark` に出します（合否判定は変えていません。現状は `CurrentWork.md` を参照）。Builderは開始時のScene setupを成功・失敗の両方で復元し、開始前にdirty Sceneがある場合は実行しません。Build Settingsを製品デモだけに書き換えるため、実行後は `ProjectSettings/EditorBuildSettings.asset` の差分を確認します。
 
 ## Omni導入前の状態へ戻す（デバッグ用）
 
@@ -173,13 +165,13 @@ Galaxyの最終受入は `Tools/Invoke-OmniGalaxyFull.ps1` を使用します。
 
 Light Probe空間診断は、表示Rootに付けた `Omni Light Probe Space` のInspectorの「Validate」から実行します。Validateは読むだけでSceneを変更しません。Componentがまだ無いSceneでは、問題を検出したときに開く自動通知のウィンドウが入口になります。どちらも同じ表示部品（`OmniLightProbeSpaceReportView`）を使います。以前の `Tools/Omni/Lighting/Validate Light Probe Space…` メニューは廃止しました。診断は、Radial Scene BRGが実際に補間へ渡すsample位置をProbe範囲と比較します。通常world空間で整合するSceneにはComponentを要求せず、単一の移動済み表示Rootを原点焼成空間へ戻すことで全sampleが整合すると証明できた場合だけ、対象Root、Renderer数、修復前後のsample範囲を表示します。追加は確認後のUndo可能な1操作で行い、Sceneをdirtyにしますが自動保存しません。
 
-自動通知のキャンセルは永続的な無視指定ではありません。同じfingerprintの連続表示だけをEditorセッション内で抑止し、上記メニューの手動再検証は常に現在状態を再解析します。推定不一致はEditor／Build警告に留め、`OmniLightProbeSpaceRequirement` が保存されたRootについてだけ、Space欠落、baked root不一致、別Scene参照、非有限変換をPlayer Build時にFail Closedとします。
+自動通知のキャンセルは永続的な無視指定ではありません。同じfingerprintの連続表示だけをEditorセッション内で抑止し、InspectorのValidateは常に現在状態を再解析します。推定不一致はEditor／Build警告に留め、`OmniLightProbeSpaceRequirement` が保存されたRootについてだけ、Space欠落、baked root不一致、別Scene参照、非有限変換をPlayer Build時にFail Closedとします。
 
 ## APVとLight Probeの共通最小Scene
 
 `AdaptiveProbeVolumes.unity` は同じ球と表示RootにAPVのProbe Volume、LegacyのLight Probe Group、および両空間契約を配置します。URP assetのLight Probe System設定により描画時はどちらか一方を選びます。移動済みRootのLegacy補間はScene BRG経路で検証し、通常MeshRendererだけの比較で保証しません。
 
-`Tools/Omni/Verification/Bake Shared Probe Fixture Legacy Light Probes` と `Bake Adaptive Probe Volume Verification` で各データを保存した後、`Capture Shared APV and Light Probe Comparison` を実行します。LegacyベイクはGPUがあるEditorで行い、`-nographics`を使いません。このコマンドは同じ球をLegacy A0、APV B、Legacy A1の順でStandard／Radial CameraからHDR・Depth・Normal・GPU ID maskへ撮影し、APV時のみ表示Rootの平行移動を加えて公式worldOffsetの追従を確認します。RenderTexture要求ではURPが通常CameraのVolume更新を省くため、検証コードが要求中だけCamera固有stackを構成・復元し、実描画時のBaking SetとworldOffsetも確認します。結果は `TestResults/AdaptiveProbeComparison/<RunId>/summary.txt` と同じRun IDの画像・指標ファイルへ保存します。Light ProbeとAPVの色差、および既存のStandard/Radial色差は情報として記録し、同値の合格条件にはしません。
+`AdaptiveProbeVolumes.unity` を開き、Scene Viewの「Omni Verification」Overlay（または主CameraのInspector）の `Bake Legacy Light Probes` と `Bake Adaptive Probe Volumes` で各データを保存した後、`Capture Shared APV and Light Probe Comparison` を実行します。LegacyベイクはGPUがあるEditorで行い、`-nographics`を使いません。このコマンドは同じ球をLegacy A0、APV B、Legacy A1の順でStandard／Radial CameraからHDR・Depth・Normal・GPU ID maskへ撮影し、APV時のみ表示Rootの平行移動を加えて公式worldOffsetの追従を確認します。RenderTexture要求ではURPが通常CameraのVolume更新を省くため、検証コードが要求中だけCamera固有stackを構成・復元し、実描画時のBaking SetとworldOffsetも確認します。結果は `TestResults/AdaptiveProbeComparison/<RunId>/summary.txt` と同じRun IDの画像・指標ファイルへ保存します。Light ProbeとAPVの色差、および既存のStandard/Radial色差は情報として記録し、同値の合格条件にはしません。
 
 暖色・寒色のGI Source(点光源2灯)は `LightmapBakeType.Baked` で、APVとLegacy Light Probeへ位置で変わる色付きの間接光を焼きます。Realtimeのままだと両方に一様な環境光しか入らず、Legacy/APV比較とworldOffset追従は中身のない一致になります(2026-09-25まで、ビルダーがベイク結果の `Light.bakingOutput` だけを書いていたため保存済みSceneはRealtimeでした)。`install-moving-apv-witness`(`Install Shared APV and Light Probe Fixture`)が保存済みSceneを冪等に移行し、変更したときは `rebakeRequired=True` を返すので、Legacy Light ProbeとAPVをベイクし直します。比較撮影はGI SourceがBakedでなければ失敗します。
 

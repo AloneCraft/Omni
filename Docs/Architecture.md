@@ -40,6 +40,7 @@ Logical 値は必要な境界まで保持します。CameraやViewに依存す�
 - Terrain は非保存patch backendを使い、構築に失敗した間はNative Terrain表示を維持します。VFX と ShaderGraph は個別の対応範囲を持つため、Generatorの対応可否を確認します。
 - Radial Lit 経路はPhysical Lighting Dataを正しく受け取れない場合に、もっともらしい照明結果を作りません。
 - 写像の曲線と論理Near／Farはカメラの性質で、`RadialCamera` が持ちます。写像は目からの距離の関数なので、1台のカメラが見る全対象に同じ曲線をかけます。既定のモードは `SmoothLinearLog`（`RadialSettings.DefaultMode`）です。近距離も傾き1/ln2で圧縮され、ハードウェアNearは論理Nearと一致せず安全側へ倒れます。近傍を1:1に保つ構成（Near面の一致を前提にする検証など）は `ThresholdLinearLog` を明示します。既存Sceneの保存値は変えません。
+- 照明（Light Probe、APV、Lighting）は、それぞれの空間のComponentを表示Rootへ付けて対数描画に対応させます（`OmniLightProbeSpace`＋`OmniLightProbeSpaceRequirement`、`OmniAdaptiveProbeVolumeSpace`＋`OmniAdaptiveProbeVolumeSpaceRequirement`、`OmniLightingSpace`）。Radial専用の総合Componentは作りません。将来これらを1つのComponentへまとめる余地は残します。写像を持つ `RadialCamera` と、その切替 `RadialCameraToggle` はカメラ側に置きます。
 
 ## Editor と入力
 
