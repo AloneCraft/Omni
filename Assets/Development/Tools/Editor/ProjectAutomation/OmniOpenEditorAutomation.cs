@@ -2355,6 +2355,8 @@ public static class OmniOpenEditorAutomation
                 "repair-terminal-control-panel-brg-exclusions" =>
                     RepairTerminalControlPanelBrgExclusions(),
                 "editor-state" => ReportEditorState(),
+                "project-clean-report" => ReportProjectClean(),
+                "project-clean-execute" => ExecuteProjectClean(),
                 "lighting-apv-state" =>
                     Omni.Verification.Editor.LightingVerificationSceneBuilder
                         .DescribeAdaptiveProbeVolumeBakeState(),
@@ -9276,6 +9278,83 @@ public static class OmniOpenEditorAutomation
     /// <summary>
     /// エディタの現在状態を返します。自動化が固まったときの切り分け用です。
     /// </summary>
+    private const string ProjectCleanerTypeName =
+        "Omni.Development.ProjectMaintenance.OmniProjectCleaner, Omni.ProjectMaintenance";
+    private const string ProjectCleanOptionsTypeName =
+        "Omni.Development.ProjectMaintenance.OmniProjectCleanOptions, Omni.ProjectMaintenance";
+
+    /// <summary>
+    /// Tools/Omni Development/Debug/Clean Project to Pre-Omni State の既定選択
+    /// （生成物・キャッシュを削除、Logs・TestResultsは残す、終了後に再起動）です。
+    /// Omni.ProjectMaintenanceは自動参照されない開発用アセンブリなのでリフレクションで呼びます。
+    /// </summary>
+    private static object CreateDefaultProjectCleanOptions()
+    {
+        Type options = Type.GetType(ProjectCleanOptionsTypeName, true);
+        return Activator.CreateInstance(
+            options,
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            null,
+            new object[] { true, true, false, false, true },
+            CultureInfo.InvariantCulture);
+    }
+
+    private static MethodInfo GetProjectCleanerMethod(string name)
+    {
+        Type cleaner = Type.GetType(ProjectCleanerTypeName, true);
+        MethodInfo method = cleaner.GetMethod(
+            name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        if (method == null)
+        {
+            throw new MissingMethodException(ProjectCleanerTypeName, name);
+        }
+
+        return method;
+    }
+
+    /// <summary>クリーンの確認結果を返します。ファイルもMaterialも変更しません。</summary>
+    private static string ReportProjectClean()
+    {
+        object report = GetProjectCleanerMethod("CreateReport")
+            .Invoke(null, new[] { CreateDefaultProjectCleanOptions() });
+        Type type = report.GetType();
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var builder = new StringBuilder();
+        builder.AppendLine("materialsToRevert=" + type.GetField("MaterialsToRevert", fields).GetValue(report));
+        builder.AppendLine("cameraMotionVectorsInstalled=" +
+            type.GetField("CameraMotionVectorsInstalled", fields).GetValue(report));
+        builder.AppendLine("targetFiles=" + type.GetField("TargetFiles", fields).GetValue(report) +
+            " targetBytes=" + type.GetField("TargetBytes", fields).GetValue(report));
+        foreach (string name in new[] { "Blockers", "Targets", "BrokenReferences" })
+        {
+            var values = (List<string>)type.GetField(name, fields).GetValue(report);
+            builder.AppendLine(name + "=" + values.Count);
+            foreach (string value in values)
+            {
+                builder.AppendLine("  " + value);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// クリーンを実行します。成功するとEditorが終了するため、応答は返らないことがあります。
+    /// 結果は %TEMP%\OmniProjectClean-&lt;時刻&gt;.log を読みます。
+    /// </summary>
+    private static string ExecuteProjectClean()
+    {
+        var arguments = new object[] { CreateDefaultProjectCleanOptions(), null };
+        bool started = (bool)GetProjectCleanerMethod("TryExecute").Invoke(null, arguments);
+        string message = arguments[1] as string ?? string.Empty;
+        if (!started)
+        {
+            throw new InvalidOperationException("Project clean was not started: " + message);
+        }
+
+        return "Project clean started; the Editor is exiting. " + message;
+    }
+
     private static string ReportEditorState()
     {
         Scene activeScene =

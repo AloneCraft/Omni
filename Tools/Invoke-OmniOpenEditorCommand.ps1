@@ -73,6 +73,8 @@ param(
             'install-moving-apv-witness',
             'capture-moving-apv-comparison',
             'capture-brg-motion-vectors',
+            'project-clean-report',
+            'project-clean-execute',
             'open-lighting-lightmap',
             'bake-lighting-apv',
             'bake-lighting-lightmap',
