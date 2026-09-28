@@ -379,6 +379,93 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// UsePassの参照先をBRG版へ差し替え、変換できない参照先では失敗します。
+        /// </summary>
+        [Test]
+        public void TryRewriteUsePassTargets()
+        {
+            const string source =
+                "SubShader {\n" +
+                "    UsePass \"Omni/Radial/Test/Lit/ScenePickingPass\"\n" +
+                "    UsePass \"Omni/Radial/Test/Lit/SceneSelectionPass\"\n" +
+                "}\n";
+            {
+                //参照先Radial ShaderのGUID名のBRG Shaderへ差し替え、参照先名を1件にまとめるテスト
+                bool rewritten = RadialSceneBrgEditorIntegration.TryRewriteUsePassTargets(
+                    source,
+                    name => ("0123456789abcdef0123456789abcdef", null),
+                    out string result,
+                    out List<string> targets,
+                    out string reason);
+                Assert.That(rewritten, Is.True, reason);
+                StringAssert.Contains(
+                    "UsePass \"Omni/Generated/BRG/0123456789abcdef0123456789abcdef/ScenePickingPass\"",
+                    result);
+                StringAssert.Contains(
+                    "UsePass \"Omni/Generated/BRG/0123456789abcdef0123456789abcdef/SceneSelectionPass\"",
+                    result);
+                Assert.That(targets, Is.EqualTo(new[] { "Omni/Radial/Test/Lit" }));
+            }
+            {
+                //変換できない参照先は元の非DOTS Passを残さず失敗させるテスト
+                bool rewritten = RadialSceneBrgEditorIntegration.TryRewriteUsePassTargets(
+                    source,
+                    name => (null, "not convertible: " + name),
+                    out string result,
+                    out _,
+                    out string reason);
+                Assert.That(rewritten, Is.False);
+                StringAssert.Contains("not convertible: Omni/Radial/Test/Lit", reason);
+                Assert.That(result, Is.EqualTo(source));
+            }
+        }
+
+        /// <summary>
+        /// Hash確定は今回作り直したentryだけを対象にし、他Sceneのentryは解決できなくても
+        /// 変更しません。古いsidecarへ最新Hashを付けて陳腐化を隠さないためです。
+        /// </summary>
+        [Test]
+        public void RecomputeDependencyHashes_OnlyFinalizesRegeneratedEntries()
+        {
+            Material unrelatedSource = CreateMaterial("UnrelatedSource");
+            Material unrelatedSidecar = CreateMaterial("UnrelatedSidecar");
+            var manifest = ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
+            try
+            {
+                manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry>
+                {
+                    CreateEntry(unrelatedSource, unrelatedSidecar, "stale-hash")
+                });
+                {
+                    //作り直していないentryは解決できなくても成功し、Hashと内容を保つテスト
+                    bool finalized = RadialSceneBrgEditorIntegration
+                        .TryRecomputeDependencyHashesForTests(
+                            manifest, new HashSet<Material>(), out _, out string reason);
+                    Assert.That(finalized, Is.True, reason);
+                    Assert.That(manifest.Entries.Count, Is.EqualTo(1));
+                    Assert.That(manifest.Entries[0].DependencyHash, Is.EqualTo("stale-hash"));
+                    Assert.That(manifest.Entries[0].SidecarMaterial, Is.SameAs(unrelatedSidecar));
+                }
+                {
+                    //作り直したentryを解決できなければ、失敗元の元Materialを返すテスト
+                    bool finalized = RadialSceneBrgEditorIntegration
+                        .TryRecomputeDependencyHashesForTests(
+                            manifest,
+                            new HashSet<Material> { unrelatedSource },
+                            out Material failedSource,
+                            out _);
+                    Assert.That(finalized, Is.False);
+                    Assert.That(failedSource, Is.SameAs(unrelatedSource));
+                    Assert.That(manifest.Entries[0].DependencyHash, Is.EqualTo("stale-hash"));
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(manifest);
+            }
+        }
+
         /// <summary>ロードScene向け差分更新は他Sceneの既存entryを保持します。</summary>
         [Test]
         public void MergeIncrementalEntries_PreservesUnrelatedAndReplacesRequiredSource()

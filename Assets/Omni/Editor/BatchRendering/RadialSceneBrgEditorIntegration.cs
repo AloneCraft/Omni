@@ -19,7 +19,12 @@ namespace Omni.Editor.BatchRendering
     public static partial class RadialSceneBrgEditorIntegration
     {
         private const string DotsInstancingKeyword = "DOTS_INSTANCING_ON";
-        private const string SidecarGeneratorSchema = "radial-base-v5-expected-shader";
+        /// <summary>
+        /// 依存Hashへ含める生成器の版です。既存BRG Shaderのファイルが変わらなくても生成器の
+        /// 出力規則が変わった場合は、この値を変えて既存sidecarを1度ずつ再生成させます。
+        /// v6: Terrain系のProperties別TerrainLitInput複製とUsePass参照先のBRG版差し替え。
+        /// </summary>
+        private const string SidecarGeneratorSchema = "radial-base-v6-terrain-property-input-usepass";
         private const string GeneratedRoot = OmniGeneratedAssetPaths.GeneratedRoot + "/BRG";
         private const string MaterialsRoot = GeneratedRoot + "/Materials";
         private const string ShadersRoot = GeneratedRoot + "/Shaders";
@@ -1127,21 +1132,21 @@ namespace Omni.Editor.BatchRendering
                     return false;
                 }
 
-                if (!shaderPlans.TryGetValue(baseShader, out BrgShaderPlan plan))
+                if (!TryPlanBrgShaderTree(
+                        baseShader,
+                        source,
+                        shaderPlans,
+                        orderedPlans,
+                        new HashSet<Shader>(),
+                        out BrgShaderPlan plan,
+                        out reason))
                 {
-                    if (!TryPlanBrgShader(baseShader, out plan, out reason))
-                    {
-                        result.Failure = CreateFailure(
-                            RadialSceneBrgPreparationStage.ConvertBrgShader,
-                            source,
-                            baseShader,
-                            reason);
-                        return false;
-                    }
-
-                    plan.FirstSource = source;
-                    shaderPlans.Add(baseShader, plan);
-                    orderedPlans.Add(plan);
+                    result.Failure = CreateFailure(
+                        RadialSceneBrgPreparationStage.ConvertBrgShader,
+                        source,
+                        baseShader,
+                        reason);
+                    return false;
                 }
 
                 workItems.Add(new SidecarWorkItem(source, baseShader, guid, plan));
@@ -1157,7 +1162,14 @@ namespace Omni.Editor.BatchRendering
             {
                 try
                 {
-                    WriteBrgShader(plan);
+                    bool terrainInputChanged = false;
+                    if (plan.UsesTerrainInput)
+                    {
+                        terrainInputChanged =
+                            WriteBrgTerrainInput(plan.TerrainInputPath, plan.TerrainInputText);
+                    }
+
+                    WriteBrgShader(plan, terrainInputChanged);
                 }
                 catch (Exception exception)
                 {
@@ -1248,8 +1260,15 @@ namespace Omni.Editor.BatchRendering
                 s_SelfInducedProjectChanges += 2;
                 SaveManifestAndSidecars(manifest, replacements);
                 AssetDatabase.Refresh();
+                var finalizeSources = new HashSet<Material>();
+                foreach (RadialBrgMaterialManifestEntry replacement in replacements)
+                {
+                    finalizeSources.Add(replacement.SourceMaterial);
+                }
+
                 if (!TryRecomputeDependencyHashes(
                         manifest,
+                        finalizeSources,
                         out Material finalizeSource,
                         out reason))
                 {
@@ -2012,10 +2031,55 @@ namespace Omni.Editor.BatchRendering
                 text = StripBrgOnlyRadialMaterialProperties(text);
                 text = RewriteBrgRadialPropertyAccess(text);
                 text = PrepareBrgShaderPrograms(text, sourcePath);
+                string terrainInputPath = null;
+                string terrainInputText = null;
+                if (RadialBrgTerrainInputRewriter.ContainsSourceInclude(text))
+                {
+                    if (!TryBuildBrgTerrainInput(
+                            RadialBrgTerrainInputRewriter.ExtractDeclaredProperties(text),
+                            out terrainInputText,
+                            out List<string> movedProperties,
+                            out reason))
+                    {
+                        reason += $" (source={sourcePath})";
+                        return false;
+                    }
+
+                    if (movedProperties.Count > 0)
+                    {
+                        terrainInputPath =
+                            RadialBrgTerrainInputRewriter.GetGeneratedIncludePath(sourceGuid);
+                        text = RadialBrgTerrainInputRewriter.RewriteIncludes(
+                            text, terrainInputPath, out _);
+                    }
+                    else
+                    {
+                        terrainInputText = null;
+                    }
+                }
+
+                if (!TryRewriteUsePassTargets(
+                        text,
+                        ResolveUsePassTarget,
+                        out text,
+                        out List<string> usePassTargetNames,
+                        out reason))
+                {
+                    reason += $" (source={sourcePath})";
+                    return false;
+                }
+
                 foreach (string target in new[] { "2.0", "2.5", "3.0", "3.5", "4.0" })
                     text = text.Replace("#pragma target " + target, "#pragma target 4.5");
                 text = NormalizeGeneratedLineEndings(text, sourceText);
                 plan = new BrgShaderPlan(source, destinationPath, text);
+                plan.TerrainInputPath = terrainInputPath;
+                plan.TerrainInputText = terrainInputText;
+                foreach (string targetName in usePassTargetNames)
+                {
+                    plan.UsePassTargets.Add(Shader.Find(targetName));
+                }
+
                 return true;
             }
             catch (Exception exception)
@@ -2025,8 +2089,107 @@ namespace Omni.Editor.BatchRendering
             }
         }
 
+        /// <summary>
+        /// BRG Shaderと、UsePassで参照する別Radial ShaderのBRG版を、参照先が先に並ぶよう計画します。
+        /// </summary>
+        private static bool TryPlanBrgShaderTree(
+            Shader shader,
+            Material firstSource,
+            Dictionary<Shader, BrgShaderPlan> plans,
+            List<BrgShaderPlan> orderedPlans,
+            HashSet<Shader> visiting,
+            out BrgShaderPlan plan,
+            out string reason)
+        {
+            reason = string.Empty;
+            if (plans.TryGetValue(shader, out plan))
+            {
+                return true;
+            }
+
+            if (!visiting.Add(shader))
+            {
+                reason = "UsePass references form a cycle at " + AssetDatabase.GetAssetPath(shader);
+                return false;
+            }
+
+            if (!TryPlanBrgShader(shader, out plan, out reason))
+            {
+                return false;
+            }
+
+            plan.FirstSource = firstSource;
+            foreach (Shader target in plan.UsePassTargets)
+            {
+                if (!TryPlanBrgShaderTree(
+                        target,
+                        firstSource,
+                        plans,
+                        orderedPlans,
+                        visiting,
+                        out BrgShaderPlan dependency,
+                        out reason))
+                {
+                    return false;
+                }
+
+                plan.Dependencies.Add(dependency);
+            }
+
+            visiting.Remove(shader);
+            plans.Add(shader, plan);
+            orderedPlans.Add(plan);
+            return true;
+        }
+
+        /// <summary>
+        /// 対象ShaderのPropertiesに合わせたBRG用TerrainLitInput複製を作ります。URP package本文から
+        /// 毎回決定的に作るため、URP更新でアンカーが変われば部分変換せず失敗します。
+        /// </summary>
+        private static bool TryBuildBrgTerrainInput(
+            ISet<string> declaredProperties,
+            out string text,
+            out List<string> movedProperties,
+            out string reason)
+        {
+            text = null;
+            movedProperties = new List<string>();
+            string physicalPath =
+                FileUtil.GetPhysicalPath(RadialBrgTerrainInputRewriter.SourceIncludePath);
+            if (string.IsNullOrEmpty(physicalPath) || !File.Exists(physicalPath))
+            {
+                reason = "URP TerrainLitInput.hlsl was not found: " +
+                    RadialBrgTerrainInputRewriter.SourceIncludePath;
+                return false;
+            }
+
+            return RadialBrgTerrainInputRewriter.TryBuild(
+                File.ReadAllText(physicalPath),
+                declaredProperties,
+                out text,
+                out movedProperties,
+                out reason);
+        }
+
+        /// <summary>BRG用TerrainLitInput複製を書き込み、変更した場合trueを返します。</summary>
+        private static bool WriteBrgTerrainInput(string path, string text)
+        {
+            string directory = Path.GetDirectoryName(path).Replace('\\', '/');
+            int separator = directory.LastIndexOf('/');
+            EnsureFolder(directory.Substring(0, separator), directory.Substring(separator + 1));
+            if (File.Exists(path) &&
+                string.Equals(File.ReadAllText(path), text, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            File.WriteAllText(path, text);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            return true;
+        }
+
         /// <summary>計画済みBRG Shaderを書き込み、Import後の有効なShaderを確定します。</summary>
-        private static void WriteBrgShader(BrgShaderPlan plan)
+        private static void WriteBrgShader(BrgShaderPlan plan, bool forceImport)
         {
             if (plan.IsShaderGraph)
             {
@@ -2037,13 +2200,26 @@ namespace Omni.Editor.BatchRendering
                 return;
             }
 
-            if (!File.Exists(plan.DestinationPath) ||
+            bool changed = !File.Exists(plan.DestinationPath) ||
                 !string.Equals(
                     File.ReadAllText(plan.DestinationPath),
                     plan.Text,
-                    StringComparison.Ordinal))
+                    StringComparison.Ordinal);
+            if (changed)
             {
                 File.WriteAllText(plan.DestinationPath, plan.Text);
+                plan.Written = true;
+            }
+
+            // UsePassの参照先や共有includeを書き換えた場合、本文が同じでも古いPassを掴んだまま
+            // にしないよう再Importします。
+            foreach (BrgShaderPlan dependency in plan.Dependencies)
+            {
+                forceImport |= dependency.Written;
+            }
+
+            if (changed || forceImport)
+            {
                 AssetDatabase.ImportAsset(
                     plan.DestinationPath, ImportAssetOptions.ForceSynchronousImport);
             }
@@ -2542,6 +2718,13 @@ namespace Omni.Editor.BatchRendering
         /// ロード済みSceneの準備を、Service公開や結果記録なしで実行します。
         /// 失敗時に書込み済みの生成物が残らないことを検証するテスト専用入口です。
         /// </summary>
+        internal static bool TryRecomputeDependencyHashesForTests(
+            RadialBrgMaterialManifest manifest,
+            HashSet<Material> finalizeSources,
+            out Material failedSource,
+            out string reason) =>
+            TryRecomputeDependencyHashes(manifest, finalizeSources, out failedSource, out reason);
+
         internal static bool TryEnsureLoadedSceneSidecarsForTests(
             bool forceRewrite,
             out RadialSceneBrgPreparationFailure failure)
@@ -2575,8 +2758,14 @@ namespace Omni.Editor.BatchRendering
         /// 保存すると、同じ呼び出し内のRefresh後にstaleと判定されるため二段階で更新します。
         /// 1件でも確定できなければManifestを変更せず、失敗元の元Materialを返します。
         /// </summary>
+        /// <param name="finalizeSources">
+        /// 今回sidecarを作り直した元Materialです。これ以外のentryはHashも内容も変更しません。
+        /// 以前は全entryを再計算していたため、ロードしていないSceneのentryの解決失敗で準備全体が
+        /// 止まり、また作り直していない古いsidecarへ最新のHashを付けて陳腐化を隠していました。
+        /// </param>
         private static bool TryRecomputeDependencyHashes(
             RadialBrgMaterialManifest manifest,
+            HashSet<Material> finalizeSources,
             out Material failedSource,
             out string reason)
         {
@@ -2586,10 +2775,26 @@ namespace Omni.Editor.BatchRendering
             var finalized = new List<RadialBrgMaterialManifestEntry>();
             foreach (RadialBrgMaterialManifestEntry entry in manifest.Entries)
             {
-                if (entry?.SourceMaterial == null ||
-                    entry.SidecarMaterial == null ||
-                    entry.SidecarMaterial.shader == null)
+                if (entry?.SourceMaterial == null)
+                {
                     continue;
+                }
+
+                if (finalizeSources == null || !finalizeSources.Contains(entry.SourceMaterial))
+                {
+                    finalized.Add(entry);
+                    continue;
+                }
+
+                if (entry.SidecarMaterial == null || entry.SidecarMaterial.shader == null)
+                {
+                    failedSource = entry.SourceMaterial;
+                    reason =
+                        $"BRG sidecar is incomplete: " +
+                        $"{AssetDatabase.GetAssetPath(entry.SourceMaterial)}";
+                    return false;
+                }
+
                 var replacement = new RadialBrgMaterialManifestEntry();
                 if (!TryResolveBrgShader(
                         entry.SourceMaterial,

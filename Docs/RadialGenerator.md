@@ -56,7 +56,10 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
 - Fail Closed: 準備に失敗すると、Serviceは準備保留となり、成功するまで再構築・Rendererの引き継ぎ・常駐データ更新を行いません。失敗した集合を突合済みとして扱わず、次のmembership通知でも再検証します。
 - 状態: 段階、元Material、元Shader、BRG変換元Shader、理由、影響するロード済みRendererを `RadialSceneBrgPreparationReport` として保持し、Omni Managerの「Scene BRG」タブが表示します。Managerからの再確認・再生成は要求だけを出し、次の更新境界で実行します。
 - 全体生成: `GenerateSidecars`（Managerの全体生成、自動化の `generate-scene-brg-sidecars`）はBuild Settingsの有効Sceneとロード済みSceneのsidecarを全件生成し、Manifestをその集合で置き換え、対象外になった生成BRG Shaderを削除します。
-- 準備完了はsidecarとManifestの整合を示すだけで、BRGの描画受理やGPU画像の正しさを示しません（`CurrentWork.md` の RENDER-BRG-TERRAIN-001、RENDER-BRG-MV-001）。
+- Terrain系: URPの `TerrainLitInput.hlsl` は `_Splat0_ST` や `_Metallic0` などのMaterial propertyを`_Terrain` cbufferへ置くため、そのままではBRGがSRP Batcher非互換として描画を拒否します。BRG Shader生成時に、対象ShaderのPropertiesに宣言された `_Terrain` の変数だけを `UnityPerMaterial` へ移した複製を`Assets/Radial/BRG/Hlsl/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput_<Radial Shader GUID>.hlsl` に作り、includeを差し替えます。Terrain componentが供給する宣言外の変数（`_SmoothnessSource0` など）と `#ifdef` 内の変数は `_Terrain` に残します（`UnityPerMaterial` は全変数がPropertiesに宣言され、全Passで同じ形である必要があるため）。移す変数が無いShader（TerrainLitBase）は元のincludeのままです。構造が想定と違う、条件付きのMaterial propertyがある、解析できない宣言にMaterial propertyが含まれる場合は部分変換せず失敗します。
+- UsePass: `UsePass "Shader/Pass"` の参照先がOmni RadialのShaderLabなら、参照先のBRG Shaderを先に生成して `Omni/Generated/BRG/<GUID>/Pass` へ差し替えます。参照先を変換できない場合は、非DOTSのPassをBRGへ混ぜずに失敗します。
+- 依存Hash: Hashには生成器の版（`SidecarGeneratorSchema`）を含めます。生成規則を変えたら版を変え、既存sidecarを1度ずつ再生成させます。Hashの確定は今回作り直したentryだけに行い、他Sceneのentryは変更しません（作り直していない古いsidecarへ最新Hashを付けて陳腐化を隠さないため）。
+- 準備完了はsidecarとManifestの整合を示すだけで、BRGの描画受理やGPU画像の正しさを示しません（`CurrentWork.md` の RENDER-BRG-MV-001）。描画受理は、BatchDrawCommand拒否のConsoleエラー、マゼンタ、Legacyとの画像比較で確認します。
 
 ## 検証
 

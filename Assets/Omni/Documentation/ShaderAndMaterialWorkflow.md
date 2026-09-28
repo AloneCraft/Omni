@@ -102,7 +102,7 @@ sidecarはOmni Managerを開いていなくても、Sceneの開閉、Asset変更
 
 「Scene BRG」タブの「ロード済みSceneのsidecarを再確認・再生成」は、ロード済みSceneのsidecarを確認し、不足・古いものを再生成し、全sidecarを元Materialから写し直します。保存前にスクリプトで変更した元Materialの値を反映したい場合にも使います。「Build SettingsのSceneを含めて全体生成…」は、Build Settingsの有効Sceneとロード済みSceneを対象に全sidecarを生成し、manifestをその集合で作り直します。どちらも次の安全なEditor更新で実行し、Play中・コンパイル中は実行できません。
 
-「準備完了」はsidecarが揃ったことを示し、GPUがすべての描画を受理したことまでは示しません。Terrain系Shaderを割り当てたMeshRendererなど、Unityが「not SRP Batcher compatible」でBRG描画を拒否する場合はConsoleにエラーが出ます。
+「準備完了」はsidecarが揃ったことを示し、GPUがすべての描画を受理したことまでは示しません。Unityが「not SRP Batcher compatible」などでBRG描画を拒否した場合はConsoleにエラーが出ます。Terrain系Shader（TerrainLit／TerrainLitAdd／TerrainLitBase／TerrainLitBasemapGen）をMeshRendererへ割り当てた場合も、BRG用に入力を変換したsidecarで描画します。
 
 ## ベイク最適化
 

@@ -266,6 +266,117 @@ namespace Omni.Editor.BatchRendering
 
             /// <summary>書込み・Import後にsidecarが参照するShaderです。</summary>
             internal Shader Result { get; set; }
+
+            /// <summary>このShader用のTerrainLitInput複製のpathです。不要ならnullです。</summary>
+            internal string TerrainInputPath { get; set; }
+
+            /// <summary>このShader用のTerrainLitInput複製の本文です。不要ならnullです。</summary>
+            internal string TerrainInputText { get; set; }
+
+            /// <summary>BRG用TerrainLitInput複製をincludeする場合trueです。</summary>
+            internal bool UsesTerrainInput => TerrainInputPath != null;
+
+            /// <summary>UsePassの参照先としてBRG版を先に生成するRadial Shaderです。</summary>
+            internal List<Shader> UsePassTargets { get; } = new List<Shader>();
+
+            /// <summary>UsePassの参照先の計画です。この計画より先に書き込みます。</summary>
+            internal List<BrgShaderPlan> Dependencies { get; } = new List<BrgShaderPlan>();
+
+            /// <summary>今回の準備でファイルを書き換えた場合trueです。</summary>
+            internal bool Written { get; set; }
+        }
+
+        private static readonly Regex s_UsePassPattern = new Regex(
+            @"(?m)^(?<prefix>[ \t]*UsePass[ \t]+)""(?<shader>[^""]+)/(?<pass>[^""/]+)""");
+
+        /// <summary>
+        /// BRG Shader本文の <c>UsePass "Shader/Pass"</c> を、参照先Radial ShaderのBRG版へ差し替えます。
+        /// 元のままでは非DOTS版のPassをBRGが描き、SRP Batcher・instance IDの契約を満たしません。
+        /// </summary>
+        /// <param name="shaderText">BRG Shaderとして生成中の本文。</param>
+        /// <param name="resolveBrgGuid">
+        /// Shader名から、BRG版を生成できるRadial ShaderLabのGUIDを返します。変換できない場合は
+        /// guidをnullにし、理由を返します。
+        /// </param>
+        /// <param name="rewritten">差し替え後の本文。</param>
+        /// <param name="targetShaderNames">差し替えた参照先Shader名（重複なし）。</param>
+        /// <param name="reason">失敗理由。</param>
+        internal static bool TryRewriteUsePassTargets(
+            string shaderText,
+            Func<string, (string guid, string reason)> resolveBrgGuid,
+            out string rewritten,
+            out List<string> targetShaderNames,
+            out string reason)
+        {
+            rewritten = shaderText;
+            targetShaderNames = new List<string>();
+            reason = string.Empty;
+            if (string.IsNullOrEmpty(shaderText))
+            {
+                return true;
+            }
+
+            var names = new List<string>();
+            string failure = null;
+            string result = s_UsePassPattern.Replace(shaderText, match =>
+            {
+                if (failure != null)
+                {
+                    return match.Value;
+                }
+
+                string shaderName = match.Groups["shader"].Value;
+                (string guid, string resolveReason) = resolveBrgGuid(shaderName);
+                if (string.IsNullOrEmpty(guid))
+                {
+                    failure = resolveReason;
+                    return match.Value;
+                }
+
+                if (!names.Contains(shaderName))
+                {
+                    names.Add(shaderName);
+                }
+
+                return match.Groups["prefix"].Value + "\"Omni/Generated/BRG/" + guid + "/" +
+                    match.Groups["pass"].Value + "\"";
+            });
+            if (failure != null)
+            {
+                reason = failure;
+                return false;
+            }
+
+            rewritten = result;
+            targetShaderNames = names;
+            return true;
+        }
+
+        /// <summary>UsePassの参照先が、BRG版を生成できるRadial ShaderLabかを判定します。</summary>
+        private static (string guid, string reason) ResolveUsePassTarget(string shaderName)
+        {
+            Shader shader = Shader.Find(shaderName);
+            if (shader == null)
+            {
+                return (null, "UsePass target shader was not found: " + shaderName);
+            }
+
+            string path = AssetDatabase.GetAssetPath(shader);
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                return (null,
+                    "UsePass target has no ShaderLab source for Scene BRG: " + shaderName);
+            }
+
+            if (IsShaderGraphSource(path, File.ReadAllText(path)) ||
+                shader.FindPropertyIndex("_RadialGlobal_UseRadialTransform") < 0)
+            {
+                return (null,
+                    "UsePass target is not an Omni Radial ShaderLab shader and cannot be " +
+                    "converted for Scene BRG: " + shaderName + " (" + path + ")");
+            }
+
+            return (AssetDatabase.AssetPathToGUID(path), null);
         }
 
         /// <summary>sidecarを作成・更新する1件です。</summary>
