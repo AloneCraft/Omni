@@ -1,0 +1,21 @@
+{
+    "name": "Omni.ProjectMaintenance",
+    "rootNamespace": "Omni.Development.ProjectMaintenance",
+    "references": [
+        "Omni.Converter",
+        "Omni.Editor",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

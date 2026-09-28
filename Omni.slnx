@@ -35,6 +35,7 @@
   <Project Path="Omni.Saturn.Runtime.csproj" />
   <Project Path="Omni.RadialCameraToggle.csproj" />
   <Project Path="Omni.SolarSystem.Tests.csproj" />
+  <Project Path="Omni.ProjectMaintenance.csproj" />
   <Project Path="Omni.Celestial.Core.Tests.csproj" />
   <Project Path="OmniVerification.Ecs.csproj" />
   <Project Path="Omni.Saturn.PlayMode.Tests.csproj" />

@@ -4,6 +4,7 @@
     "references": [
         "Omni.Manager",
         "Omni.ShaderManufacturing",
+        "Omni.ProjectMaintenance",
         "Omni.Converter",
         "Radial.Runtime",
         "Unity.Burst",

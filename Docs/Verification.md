@@ -140,6 +140,20 @@ Standard URP Shader Verificationで`Load Hub + Modules`を使うと22 Module Sce
 
 自動受入では`load-standard-urp-modules`と`unload-standard-urp-modules`を使用します。Unload後はHubだけが残り、Moduleがdirtyならコマンドは失敗して変更を保持します。
 
+## Omni導入前の状態へ戻す（デバッグ用）
+
+`Tools/Omni Development/Debug/Clean Project to Pre-Omni State…` は、購入者が初めて導入する状態を再現するための開発用メニューです（`Assets/Development/Tools/Editor/ProjectMaintenance`、製品には含めない）。
+
+- 「確認」で、戻すMaterialの数（`OmniMaterialShaderSwitchService.RevertAll` のdry run）、URPのCamera MotionVectors resourceの接続状態、削除するパスとサイズ、`Assets/Radial` のGUIDを参照している資産（削除後に参照が切れる）を表示します。確認するまで実行できません。
+- 実行すると、Editor内ではOmniが書き換えた既存資産だけを戻します。MaterialのShaderを `RevertAll` で、URPのresourceを `OmniUniversalRendererResourceInstaller.RestoreDefault` で戻します。どちらかが失敗したら何も消しません。
+- ファイルの削除は、Editorの終了後に外部のPowerShellで行います。Editor内で `Assets/Radial` を消すと、Scene BRGの自動準備などが生成物をすぐ作り直すためです。スクリプトは、Unity本体と同じプロジェクトのAssetImportWorkerの終了を最大300秒待ってから消します。記録は `%TEMP%\OmniProjectClean-<時刻>.log` に残ります。
+- 削除対象は、プロジェクトのルート直下の許可リストだけです。
+  - 既定: `Assets/Radial`（と `.meta`）、`ProjectSettings/Omni`、`Library`、`Temp`、`obj`、ルート直下の `*.csproj`／`*.sln`／`*.slnx`
+  - 任意: `Logs`、`TestResults`
+  - `Assets/Omni`（同梱の正本）、`UserSettings`、ルートの外、リンクとジャンクションは拒否します（`OmniProjectCleanerTests`）。
+- GUIDの対応表（`Generated.manifest.json`）も消えるため、作り直したRadial資産のGUIDは変わります。実行前に現状をコミットしてください。戻すときは `git restore` と `git clean` を使います。
+- 共有Editorを終了させるため、自動化コマンドは用意していません。実行は利用者の明示操作だけで行います。Windows Editorのみ対応です。
+
 ## 段階Sceneと総合受入
 
 `Tools/Invoke-OmniInteractionStageAcceptance.ps1` はS00〜S05を順に実行し、Logical、Radial、境界合成、Cache、BRGの最初の失敗層を切り分けます。S06以降のGalaxy累積fixtureと深度fixtureの役割は [Assets/Omni/Verification/README.md](../Assets/Omni/Verification/README.md) を参照してください。
