@@ -163,7 +163,7 @@ CBUFFER_START(updateParamsConst)
 CBUFFER_END
 
 #include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
-// OMNI_RADIAL_VFX_PATCH_SCHEMA 3
+// OMNI_RADIAL_VFX_PATCH_SCHEMA 5
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 #include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
@@ -267,7 +267,7 @@ float3 GetStripTangent(float3 currentPos, uint instanceIndex, uint relativeIndex
 			nextTangent = tangent * rsqrt(sqrLength);
 	}
 
-	return VFXSafeNormalize(prevTangent + nextTangent);
+	return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 }
 
 #endif
@@ -469,7 +469,7 @@ void CSMain(uint3 groupId		: SV_GroupID,
                 radius *= radiusScale;
 
 #if VFX_FEATURE_FRUSTUM_CULL
-                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, _FrustumPlanes))
+                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, unity_CameraWorldClipPlanes))
                     return;
 #endif
 #endif
@@ -480,7 +480,7 @@ void CSMain(uint3 groupId		: SV_GroupID,
 #if !VFX_FEATURE_FRUSTUM_CULL
                 // If particle is out of frustum and frustum culling is disabled, use the lowest LOD
                 // This is useful for shadow passes for instance to avoid out of frustum particles to be culled from shadows
-                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, _FrustumPlanes))
+                if (IsSphereOutsideFrustum(elementToWorld._m03_m13_m23, radius, unity_CameraWorldClipPlanes))
                     outputIndex = INDIRECT_BUFFER_COUNT - 1;
                 else
 #endif

@@ -14,6 +14,11 @@ Shader "Hidden/VFX/VFXG_Insects/Trail Bodies/Output ParticleStrip Unlit Quad"
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_PreviousRadialTransformRelative("_RadialGlobal_PreviousRadialTransformRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_PreviousRadialTransformExponents("_RadialGlobal_PreviousRadialTransformExponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_PreviousRadialTransformBasisRow0("_RadialGlobal_PreviousRadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_PreviousRadialTransformBasisRow1("_RadialGlobal_PreviousRadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_PreviousRadialTransformBasisRow2("_RadialGlobal_PreviousRadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
         [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
     }
 
@@ -333,7 +338,7 @@ Shader "Hidden/VFX/VFXG_Insects/Trail Bodies/Output ParticleStrip Unlit Quad"
 			#endif
 			
 			#include "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl"
-// OMNI_RADIAL_VFX_PATCH_SCHEMA 3
+// OMNI_RADIAL_VFX_PATCH_SCHEMA 5
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
@@ -430,7 +435,7 @@ Shader "Hidden/VFX/VFXG_Insects/Trail Bodies/Output ParticleStrip Unlit Quad"
 						nextTangent = tangent * rsqrt(sqrLength);
 				}
 			
-				return VFXSafeNormalize(prevTangent + nextTangent);
+				return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 			}
 			
 			#endif
@@ -1217,7 +1222,7 @@ Shader "Hidden/VFX/VFXG_Insects/Trail Bodies/Output ParticleStrip Unlit Quad"
 						nextTangent = tangent * rsqrt(sqrLength);
 				}
 			
-				return VFXSafeNormalize(prevTangent + nextTangent);
+				return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 			}
 			
 			#endif
@@ -2009,7 +2014,7 @@ Shader "Hidden/VFX/VFXG_Insects/Trail Bodies/Output ParticleStrip Unlit Quad"
 						nextTangent = tangent * rsqrt(sqrLength);
 				}
 			
-				return VFXSafeNormalize(prevTangent + nextTangent);
+				return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 			}
 			
 			#endif
@@ -2784,7 +2789,7 @@ Shader "Hidden/VFX/VFXG_Insects/Trail Bodies/Output ParticleStrip Unlit Quad"
 						nextTangent = tangent * rsqrt(sqrLength);
 				}
 			
-				return VFXSafeNormalize(prevTangent + nextTangent);
+				return VFXSafeNormalize(prevTangent + nextTangent, nextTangent);
 			}
 			
 			#endif
