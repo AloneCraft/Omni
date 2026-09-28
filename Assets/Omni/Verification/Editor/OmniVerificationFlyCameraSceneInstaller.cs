@@ -9,8 +9,9 @@ using UnityEngine.SceneManagement;
 namespace Omni.Verification.Editor
 {
     /// <summary>
-    /// Cameraを持つ既存Verification Sceneへ、主操作Cameraだけを明示的に配線します。
-    /// 比較CameraやCameraを持たないShader Moduleを推測で変更しません。
+    /// Cameraを持つ既存Verification Sceneの主操作Cameraへ、自由飛行と共通操作
+    /// （<see cref="OmniVerificationSceneControls"/>）を明示的に配線します。
+    /// 比較Cameraを推測で変更しません。Shader Module Sceneは生成器が同じ配線を作ります。
     /// </summary>
     public static class OmniVerificationFlyCameraSceneInstaller
     {
@@ -30,6 +31,8 @@ namespace Omni.Verification.Editor
         {
             new("Assets/Omni/Verification/Hub.unity", "Regression Camera"),
             new(DecalVerificationSceneBuilder.ScenePath, DecalVerificationSceneBuilder.CameraName),
+            new("Assets/Omni/Verification/Functions/DecalDemo.unity", DecalVerificationSceneBuilder.CameraName),
+            new("Assets/Omni/Verification/Functions/FloorUvDemo.unity", DecalVerificationSceneBuilder.CameraName),
             new("Assets/Omni/Verification/Functions/Depth/D02_EyePlaneStraddling.unity", "Reference Camera"),
             new("Assets/Omni/Verification/Functions/Depth/D03_DepthPrimingPasses.unity", "Reference Camera"),
             new("Assets/Omni/Verification/Functions/Depth/D04_HugeFloorLimit.unity", "Reference Camera"),
@@ -42,14 +45,16 @@ namespace Omni.Verification.Editor
             new("Assets/Omni/Verification/Functions/Lighting/ReflectionProbes.unity", "Lighting Verification Camera"),
             new("Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity", "Lighting Verification Camera"),
             new("Assets/Omni/Verification/Functions/Lighting/Lightmaps.unity", "Lighting Verification Camera"),
+            new("Assets/Omni/Verification/Functions/Lighting/RealtimeShadows.unity", "Lighting Verification Camera"),
+            new("Assets/Omni/Verification/Functions/Lighting/TerminalLightingRegression.unity", "Lighting Verification Camera"),
+            new("Assets/Omni/Verification/Functions/Lighting/TerminalShadowIsolation.unity", "Lighting Verification Camera"),
             new("Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity", "Main Camera"),
             new("Assets/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison.unity", "Standard Main Camera"),
-            new("Assets/Omni/Verification/Functions/Shaders/StandardUrpShaders.unity", "Main Camera"),
         };
 
         internal static IReadOnlyList<SceneCameraTarget> Targets => s_Targets;
 
-        [MenuItem("Window/Omni Development/Verification/Install Verification Fly Cameras")]
+        [MenuItem("Window/Omni Development/Verification/Install Verification Scene Controls")]
         public static void InstallMenu()
         {
             InstallAll();
@@ -90,7 +95,7 @@ namespace Omni.Verification.Editor
                 try
                 {
                     Camera camera = FindNamedCamera(scene, target.CameraName);
-                    OmniVerificationFlyCamera.GetOrAdd(camera);
+                    OmniVerificationSceneControlsEditorUtility.Install(camera);
                     if (!EditorSceneManager.SaveScene(scene))
                     {
                         throw new InvalidOperationException(
@@ -107,7 +112,7 @@ namespace Omni.Verification.Editor
             }
         }
 
-        /// <summary>再生成された単一Sceneへ、未配線の場合だけフライカメラを保存します。</summary>
+        /// <summary>再生成された単一Sceneへ、未配線の場合だけフライカメラと共通操作を保存します。</summary>
         internal static bool InstallTarget(string scenePath, string cameraName)
         {
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath) == null)
@@ -132,12 +137,13 @@ namespace Omni.Verification.Editor
             try
             {
                 Camera camera = FindNamedCamera(scene, cameraName);
-                if (camera.TryGetComponent(out OmniVerificationFlyCamera _))
+                if (camera.TryGetComponent(out OmniVerificationFlyCamera _) &&
+                    camera.TryGetComponent(out OmniVerificationSceneControls _))
                 {
                     return false;
                 }
 
-                camera.gameObject.AddComponent<OmniVerificationFlyCamera>();
+                OmniVerificationSceneControlsEditorUtility.Install(camera);
                 if (!EditorSceneManager.SaveScene(scene))
                 {
                     throw new InvalidOperationException(
@@ -155,9 +161,10 @@ namespace Omni.Verification.Editor
             }
         }
 
-        /// <summary>生成器から呼び、既存のInspector設定を上書きせず主操作Cameraを確保します。</summary>
+        /// <summary>生成器から呼び、既存のInspector設定を上書きせず主操作Cameraと共通操作を確保します。</summary>
         public static OmniVerificationFlyCamera EnsureInstalled(Camera camera)
         {
+            OmniVerificationSceneControlsEditorUtility.Install(camera);
             return OmniVerificationFlyCamera.GetOrAdd(camera);
         }
 

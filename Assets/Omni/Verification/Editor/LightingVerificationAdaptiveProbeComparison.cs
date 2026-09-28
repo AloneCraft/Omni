@@ -29,7 +29,7 @@ namespace Omni.Verification.Editor
         /// AdaptiveProbeVolumes.unityの同一球をLegacy ProbeとAPVで順次描画し、
         /// Pipeline復帰とAPV表示Rootの平行移動を検証します。
         /// </summary>
-        [MenuItem("Tools/Omni/Verification/Capture Shared APV and Light Probe Comparison")]
+        [OmniVerificationSceneAction(LightingVerificationPaths.AdaptiveProbeVolumeScene, "Capture Shared APV and Light Probe Comparison", Order = 11)]
         public static string CaptureSharedAdaptiveAndLegacyProbes()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode ||

@@ -138,6 +138,14 @@ internal static class OmniBrgMotionVectorVerification
         }
 
         RadialSceneBatchBackendMode originalMode = RadialBatchRendererRegistry.Mode;
+        // 検証SceneのCameraが同じフレームに先に描くと、物体の速度が1フレーム遅れて観測されます
+        // （移動フレームで0、停止後に期待値）。測定中は撮影用Cameraだけが描くようにします。
+        Camera[] sceneCameras = Camera.allCameras;
+        foreach (Camera sceneCamera in sceneCameras)
+        {
+            sceneCamera.enabled = false;
+        }
+
         var cameraObject = new GameObject("BRG Motion Vector Verification Camera");
         try
         {
@@ -166,6 +174,13 @@ internal static class OmniBrgMotionVectorVerification
         {
             UnityEngine.Object.Destroy(cameraObject);
             RadialSceneBatchRendererService.SetMode(originalMode);
+            foreach (Camera sceneCamera in sceneCameras)
+            {
+                if (sceneCamera != null)
+                {
+                    sceneCamera.enabled = true;
+                }
+            }
         }
 
         Evaluate(run);

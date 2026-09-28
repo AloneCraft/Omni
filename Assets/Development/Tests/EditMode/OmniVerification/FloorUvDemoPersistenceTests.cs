@@ -20,7 +20,6 @@ namespace Omni.Verification.Tests
         [UnityTest]
         public IEnumerator FloorUvDemo_PersistentReferencesSurviveSaveReload()
         {
-            Assert.That(FunctionsShaderComparisonSession.HasActiveSession || FunctionsSingleShaderComparisonSession.HasActiveSession, Is.False);
             foreach (Scene scene in Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt))
                 Assert.That(scene.isDirty, Is.False, "元の未保存Sceneを閉じません。");
             SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();

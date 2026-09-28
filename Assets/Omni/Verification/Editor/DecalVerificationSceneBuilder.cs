@@ -214,7 +214,7 @@ namespace Omni.Verification.Editor
             radial.octaveStep = 1f;
             radial.linearRadius = 10f;
             radial.SetIdentityViewScale();
-            OmniVerificationFlyCamera.GetOrAdd(camera);
+            OmniVerificationSceneControlsEditorUtility.Install(camera);
             if (!RenderingRegressionRendererModeSelector.TrySelect(camera,
                     RenderingRegressionRenderingMode.Forward, out string reason))
                 throw new InvalidOperationException("Decal verification Forward renderer is unavailable: " + reason);

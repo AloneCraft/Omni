@@ -133,6 +133,7 @@ GameObject:
   - component: {fileID: 1252078303}
   - component: {fileID: 1252078302}
   - component: {fileID: 1252078307}
+  - component: {fileID: 1252078308}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -308,6 +309,22 @@ MonoBehaviour:
   movementSpeed: 10
   shiftMultiplier: 5
   mouseSensitivity: 0.12
+--- !u!114 &1252078308
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1252078301}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cf58b7d29485da14abfc932763a76236, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: OmniVerification.Runtime::Omni.Verification.OmniVerificationSceneControls
+  m_RadialCamera: {fileID: 1252078302}
+  m_Motion: {fileID: 0}
+  m_Theme: {fileID: -4733365628477956816, guid: 05f001042bb1368448ecacb6db50b14f, type: 3}
+  m_SortingOrder: 1001
 --- !u!1 &1269544132
 GameObject:
   m_ObjectHideFlags: 0

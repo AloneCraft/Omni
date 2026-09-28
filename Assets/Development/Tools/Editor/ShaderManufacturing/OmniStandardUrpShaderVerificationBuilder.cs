@@ -15,13 +15,13 @@ using UnityEngine.SceneManagement;
 namespace Omni.Editor.Manager
 {
     /// <summary>
-    /// 製造済み標準URP Shaderを元Shaderと並べて確認する、製品検証Sceneを構築します。
-    /// SceneとMaterialはVerification配下へ固定し、Demo配下には生成しません。
+    /// 製造済み標準URP Shaderを元Shaderと並べて確認する、Shaderごとの検証Sceneを構築します。
+    /// 各Module Sceneはライト、床、主Camera（RadialCamera、自由飛行、共通操作）と往復対象を持ち、
+    /// 単独で開いてScene View／Playの両方で確認できます。SceneとMaterialはVerification配下へ固定し、
+    /// Demo配下には生成しません。
     /// </summary>
     public static class OmniStandardUrpShaderVerificationBuilder
     {
-        public const string ScenePath=
-            "Assets/Omni/Verification/Functions/Shaders/StandardUrpShaders.unity";
         public const string ModuleSceneRoot=
             "Assets/Omni/Verification/Functions/Shaders/Modules";
         public const string UnsupportedModuleScenePath=
@@ -39,24 +39,26 @@ namespace Omni.Editor.Manager
         private const string TmpUrpLitMaterialPath=
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string EvidenceRoot="TestResults/ShaderVerification";
-        private const string HubGenerationStamp=
-            "__OmniStandardUrpVerificationHub_v2";
         private const string ModuleGenerationStamp=
-            "__OmniStandardUrpVerificationModule_v2";
+            "__OmniStandardUrpVerificationModule_v3";
         private const string UnsupportedGenerationStamp=
-            "__OmniUnsupportedShaderVerification_v3";
+            "__OmniUnsupportedShaderVerification_v4";
+        private const string ModuleCameraName="Main Camera";
+        private const string ModuleLightName="Verification Directional Light";
+        private const int ModuleCaptureWidth=640;
+        private const int ModuleCaptureHeight=360;
+        private const int RadialOmniVisiblePixels=100;
+        private static readonly Color CaptureBackground=new Color(0.5f,0.5f,0.5f,1f);
 
         [Serializable]
         private sealed class CaptureReport
         {
             public string unityVersion;
-            public string scenePath;
+            public string moduleSceneRoot;
             public int catalogEntries;
             public int width;
             public int height;
-            public int nonBackgroundPixels;
             public int errorMagentaPixels;
-            public string imageSha256;
             public ModuleCaptureReport[] modules;
         }
 
@@ -65,11 +67,18 @@ namespace Omni.Editor.Manager
         {
             public string name;
             public string scenePath;
+            public bool radialEnabled;
             public string sourceShader;
             public string omniShader;
             public int rendererCount;
             public int particleSystemCount;
             public int nonBackgroundPixels;
+            public int sourceSidePixels;
+            public int omniSidePixels;
+            public int standardSourceSidePixels;
+            public int standardOmniSidePixels;
+            public float omniSideMeanLuma;
+            public float standardOmniSideMeanLuma;
             public int errorMagentaPixels;
             public bool visualVerified;
             public string visualStatus;
@@ -96,9 +105,13 @@ namespace Omni.Editor.Manager
         private readonly struct ImageMetrics
         {
             public ImageMetrics(int nonBackgroundPixels,int errorMagentaPixels,string imageSha256,
-                int yellowPixels=0,int blackPixels=0,int redPixels=0)
+                int yellowPixels=0,int blackPixels=0,int redPixels=0,int leftHalfPixels=0,
+                float leftHalfLuma=0f,float rightHalfLuma=0f)
             {
                 NonBackgroundPixels=nonBackgroundPixels;
+                LeftHalfPixels=leftHalfPixels;
+                LeftHalfMeanLuma=leftHalfLuma;
+                RightHalfMeanLuma=rightHalfLuma;
                 ErrorMagentaPixels=errorMagentaPixels;
                 ImageSha256=imageSha256;
                 YellowPixels=yellowPixels;
@@ -107,6 +120,14 @@ namespace Omni.Editor.Manager
             }
 
             public int NonBackgroundPixels { get; }
+            /// <summary>画像の左半分（Module Sceneでは元Shader側）の背景以外の画素数です。</summary>
+            public int LeftHalfPixels { get; }
+            /// <summary>画像の右半分（Module SceneではOmni側）の背景以外の画素数です。</summary>
+            public int RightHalfPixels => NonBackgroundPixels-LeftHalfPixels;
+            /// <summary>左半分の背景以外の画素の平均輝度（0〜1）です。</summary>
+            public float LeftHalfMeanLuma { get; }
+            /// <summary>右半分の背景以外の画素の平均輝度（0〜1）です。</summary>
+            public float RightHalfMeanLuma { get; }
             public int ErrorMagentaPixels { get; }
             public string ImageSha256 { get; }
             public int YellowPixels { get; }
@@ -136,7 +157,7 @@ namespace Omni.Editor.Manager
             Debug.Log(Build());
         }
 
-        /// <summary>既存17組と2D 5組の比較fixtureを決定的に再構築します。</summary>
+        /// <summary>既存17組と2D 5組の比較Module Sceneを決定的に再構築し、各Sceneの主Cameraで撮影します。</summary>
         public static string Build()
         {
             SceneSetup[] previousSetup=EditorSceneManager.GetSceneManagerSetup();
@@ -174,62 +195,95 @@ namespace Omni.Editor.Manager
             if(catalog==null||catalog.Entries.Count!=22)
             {
                 throw new InvalidOperationException(
-                    "Verified OmniShaderCatalog with 22 entries is required before building the verification scene.");
+                    "Verified OmniShaderCatalog with 22 entries is required before building the verification scenes.");
             }
 
-            EnsureFolder(Path.GetDirectoryName(ScenePath)?.Replace('\\','/'));
             EnsureFolder(MaterialRoot);
             IReadOnlyList<OmniShaderCatalog.Entry> entries=catalog.Entries;
             DeleteUnexpectedGeneratedMaterials(entries);
-            Scene scene=OpenOrCreateHub(entries.Count);
 
             EnsureFolder(ModuleSceneRoot);
             var expectedModulePaths=new HashSet<string>(StringComparer.Ordinal);
-            var moduleRoots=new List<GameObject>(entries.Count);
             var modulePaths=new List<string>(entries.Count);
+            var rootNames=new List<string>(entries.Count);
             for(int index=0;index<entries.Count;index++)
             {
                 string modulePath=GetModuleScenePath(entries[index],index);
                 expectedModulePaths.Add(modulePath);
                 modulePaths.Add(modulePath);
-                string rootName=
-                    $"{index+1:00} {Path.GetFileNameWithoutExtension(entries[index].SourcePath)} Module";
-                if(TryOpenCurrentModule(
-                       modulePath,rootName,entries[index],index,out _,out GameObject currentRoot))
+                string rootName=GetModuleRootName(entries[index],index);
+                rootNames.Add(rootName);
+                if(IsCurrentModuleScene(modulePath,rootName,entries[index],index))
                 {
-                    moduleRoots.Add(currentRoot);
                     continue;
                 }
 
                 Scene module=EditorSceneManager.NewScene(
-                    NewSceneSetup.EmptyScene,NewSceneMode.Additive);
-                module.name=Path.GetFileNameWithoutExtension(modulePath);
+                    NewSceneSetup.EmptyScene,NewSceneMode.Single);
                 var fixtureRoot=new GameObject(rootName);
-                moduleRoots.Add(fixtureRoot);
                 SceneManager.MoveGameObjectToScene(fixtureRoot,module);
-                CreatePair(fixtureRoot.transform,entries[index],index);
+                GameObject pair=CreatePair(fixtureRoot.transform,entries[index],index);
                 CreateGenerationStamp(fixtureRoot.transform,ModuleGenerationStamp);
+                CreateModuleEnvironment(module,fixtureRoot,pair.transform,ComputeFocus(pair));
                 if(!EditorSceneManager.SaveScene(module,modulePath,false))
                 {
                     throw new IOException("Could not save shader verification module: "+modulePath);
                 }
             }
             expectedModulePaths.Add(UnsupportedModuleScenePath);
-            SceneManager.SetActiveScene(scene);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-            CaptureReport capture=Capture(entries,moduleRoots,modulePaths);
+            CaptureReport capture=Capture(entries,modulePaths,rootNames);
             if(!IsUnsupportedModuleCurrent())
                 CreateUnsupportedShaderModule();
             AssetDatabase.DeleteAsset(
                 MaterialRoot+"/Unsupported/UnsupportedUrp2D.mat");
             AssetDatabase.DeleteAsset(
                 MaterialRoot+"/Unsupported/UnsupportedSprite.asset");
-            SceneManager.SetActiveScene(scene);
             DeleteUnexpectedModuleScenes(expectedModulePaths);
-            return $"Standard URP verification hub built: modules={entries.Count}, "+
-                $"nonBackgroundPixels={capture.nonBackgroundPixels}, "+
-                $"errorMagentaPixels={capture.errorMagentaPixels}, path={ScenePath}";
+            // 標準描画では描かれるOmni側が、Radial有効時だけ欠ける／暗くなるModuleを結果に明示します（判定は変えず、隠さない）。
+            string[] radialOmniMissing=capture.modules
+                .Where(module=>module.omniSidePixels<RadialOmniVisiblePixels&&
+                    module.standardOmniSidePixels>=RadialOmniVisiblePixels)
+                .Select(module=>module.name)
+                .ToArray();
+            string[] radialOmniDark=capture.modules
+                .Where(module=>module.omniSidePixels>=RadialOmniVisiblePixels&&
+                    module.standardOmniSidePixels>=RadialOmniVisiblePixels&&
+                    module.omniSideMeanLuma<module.standardOmniSideMeanLuma*0.5f)
+                .Select(module=>module.name)
+                .ToArray();
+            return $"Standard URP verification modules built: modules={entries.Count}, "+
+                $"errorMagentaPixels={capture.errorMagentaPixels}, "+
+                $"radialOmniMissing=[{string.Join(",",radialOmniMissing)}], "+
+                $"radialOmniDark=[{string.Join(",",radialOmniDark)}], root={ModuleSceneRoot}";
+        }
+
+        /// <summary>
+        /// 開いているModule Sceneを、そのSceneの主Cameraで撮影して結果を返します。
+        /// Scene View Overlayと主CameraのInspectorから、Module Sceneごとに実行できます。
+        /// </summary>
+        [OmniVerificationSceneAction(ModuleSceneRoot+"/","Capture Module",Order=10,
+            Tooltip="Render this module with its main camera and record magenta and non-background pixels under TestResults/ShaderVerification/Modules.")]
+        public static string CaptureModuleScene(string scenePath)
+        {
+            if(scenePath==UnsupportedModuleScenePath)
+                return CaptureUnsupportedModule();
+            Scene scene=SceneManager.GetSceneByPath(scenePath);
+            if(!scene.IsValid()||!scene.isLoaded)
+                throw new InvalidOperationException("Open the module scene before capturing it: "+scenePath);
+            Camera camera=FindModuleCamera(scene);
+            GameObject root=scene.GetRootGameObjects().FirstOrDefault(item=>
+                item.GetComponentsInChildren<Transform>(true).Any(child=>child.name==ModuleGenerationStamp));
+            if(root==null)
+                throw new InvalidOperationException("Module root with the current generation stamp is missing: "+scenePath);
+            Directory.CreateDirectory(Path.GetFullPath(EvidenceRoot+"/Modules"));
+            ImageMetrics metrics=CaptureModuleRoot(camera,root,scenePath);
+            ImageMetrics standard=CaptureModuleRoot(camera,root,scenePath,standard:true);
+            return $"Captured {scenePath}: radial={IsRadialEnabled(camera)}, "+
+                $"sourceSide={metrics.LeftHalfPixels}, omniSide={metrics.RightHalfPixels}, "+
+                $"standardSourceSide={standard.LeftHalfPixels}, standardOmniSide={standard.RightHalfPixels}, "+
+                $"magenta={metrics.ErrorMagentaPixels+standard.ErrorMagentaPixels}";
         }
 
         public static string CaptureUnsupportedModule()
@@ -238,18 +292,11 @@ namespace Omni.Editor.Manager
             bool standardRestored=false;
             try
             {
-                EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
-                EditorSceneManager.OpenScene(UnsupportedModuleScenePath,OpenSceneMode.Additive);
+                Scene module=EditorSceneManager.OpenScene(UnsupportedModuleScenePath,OpenSceneMode.Single);
                 GameObject root=GameObject.Find("90 Unsupported Shader Conversion Module");
-                Camera camera=UnityEngine.Object.FindFirstObjectByType<Camera>();
-                if(root==null||camera==null)
-                    throw new InvalidOperationException("Unsupported module root or Hub camera is missing.");
-                // RadialCamera追加時に現在のCamera poseをLogical正本へ取り込むため、先に配置します。
-                Vector3 focus=new Vector3(0f,1.1f,0f);
-                camera.transform.position=focus+new Vector3(0f,4.5f,-10f);
-                camera.transform.rotation=Quaternion.LookRotation(
-                    focus-camera.transform.position,Vector3.up);
-                camera.fieldOfView=60f;
+                if(root==null)
+                    throw new InvalidOperationException("Unsupported module root is missing.");
+                Camera camera=FindModuleCamera(module);
                 RadialRenderingSwitch.RadialRenderingSwitchResult radial=
                     RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
                 if(radial.Outcome!=RadialRenderingSwitch.SwitchOutcome.CompletedWithConversionErrors||
@@ -331,7 +378,7 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static void CreatePair(
+        private static GameObject CreatePair(
             Transform parent,OmniShaderCatalog.Entry entry,int index)
         {
             if(entry==null||entry.SourceShader==null||entry.OmniShader==null)
@@ -415,6 +462,7 @@ namespace Omni.Editor.Manager
             }
             CreateLabel(root.transform,sourceName+"\nSource                         Omni",
                 $"{MaterialRoot}/Labels/{index+1:00}_Label.mat");
+            return root;
         }
 
         private static void DeleteUnexpectedGeneratedMaterials(
@@ -786,8 +834,7 @@ namespace Omni.Editor.Manager
         private static void CreateUnsupportedShaderModule()
         {
             Scene module=EditorSceneManager.NewScene(
-                NewSceneSetup.EmptyScene,NewSceneMode.Additive);
-            module.name=Path.GetFileNameWithoutExtension(UnsupportedModuleScenePath);
+                NewSceneSetup.EmptyScene,NewSceneMode.Single);
             var root=new GameObject("90 Unsupported Shader Conversion Module");
             SceneManager.MoveGameObjectToScene(root,module);
 
@@ -802,6 +849,10 @@ namespace Omni.Editor.Manager
                 "Expected conversion errors\nLegacy GUI/Text   Legacy Diffuse   URP Deferred-only",
                 $"{MaterialRoot}/Labels/90_Label.mat");
             CreateGenerationStamp(root.transform,UnsupportedGenerationStamp);
+            // 変換診断は対数へ切り替えた時にだけ起きるため、この物体は動かさず（往復対象なし）、
+            // Cameraは従来の撮影位置（中心の上4.5m・手前10m、視野60度）へ置きます。
+            CreateModuleEnvironment(module,root,null,new Vector3(0f,1.1f,0f),
+                new Vector3(0f,4.5f,-10f),60f);
 
             if(!EditorSceneManager.SaveScene(module,UnsupportedModuleScenePath,false))
                 throw new IOException("Could not save unsupported shader module: "+
@@ -894,72 +945,29 @@ namespace Omni.Editor.Manager
             return material;
         }
 
-        private static Scene OpenOrCreateHub(int entryCount)
+        private static bool IsCurrentModuleScene(
+            string modulePath,string rootName,OmniShaderCatalog.Entry entry,int index)
         {
-            if(SceneHasGenerationStamp(ScenePath,HubGenerationStamp))
-            {
-                Scene current=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
-                bool hasRoot=current.GetRootGameObjects().Any(root=>
-                    root.name=="Standard URP Shader Verification Hub");
-                bool hasCamera=current.GetRootGameObjects().Any(root=>
-                    root.GetComponentsInChildren<Camera>(true).Length>0);
-                if(hasRoot&&hasCamera)
-                {
-                    // 空のBakeBindingは編集操作の漏出物なので除去する。Planeは比較fixtureの
-                    // 影を読むために必要なHub所有物であり、後段で書換え可能な専用Materialへ
-                    // 正規化する。
-                    bool removedArtifacts=false;
-                    foreach(GameObject root in current.GetRootGameObjects())
-                    {
-                        if(root.name!="RadialBakeBinding")
-                            continue;
-
-                        UnityEngine.Object.DestroyImmediate(root);
-                        removedArtifacts=true;
-                    }
-
-                    bool repairedShadowReceiver=EnsureShadowReceiver(current);
-                    if((removedArtifacts||repairedShadowReceiver)&&
-                       !EditorSceneManager.SaveScene(current,ScenePath,false))
-                    {
-                        throw new IOException(
-                            "Could not save cleaned shader verification hub scene: "+ScenePath);
-                    }
-
-                    return current;
-                }
-            }
-
-            Scene scene=EditorSceneManager.NewScene(
-                NewSceneSetup.EmptyScene,NewSceneMode.Single);
-            scene.name="StandardUrpShaders";
-            new GameObject("Standard URP Shader Verification Hub");
-            CreateGenerationStamp(null,HubGenerationStamp);
-            CreateLightingAndCamera(entryCount);
-            EnsureShadowReceiver(scene);
-            if(!EditorSceneManager.SaveScene(scene,ScenePath,false))
-                throw new IOException("Could not save shader verification hub scene: "+ScenePath);
-            return scene;
-        }
-
-        private static bool TryOpenCurrentModule(
-            string modulePath,string rootName,OmniShaderCatalog.Entry entry,int index,
-            out Scene module,out GameObject root)
-        {
-            module=default;
-            root=null;
             if(!SceneHasGenerationStamp(modulePath,ModuleGenerationStamp))
                 return false;
 
-            module=EditorSceneManager.OpenScene(modulePath,OpenSceneMode.Additive);
-            root=module.GetRootGameObjects().FirstOrDefault(item=>item.name==rootName);
-            if(root!=null&&IsCurrentModuleStructure(root,entry,index))
-                return true;
+            Scene module=EditorSceneManager.OpenScene(modulePath,OpenSceneMode.Single);
+            GameObject root=module.GetRootGameObjects().FirstOrDefault(item=>item.name==rootName);
+            return root!=null&&IsCurrentModuleStructure(root,entry,index)&&
+                HasModuleEnvironment(module,root);
+        }
 
-            EditorSceneManager.CloseScene(module,true);
-            module=default;
-            root=null;
-            return false;
+        private static bool HasModuleEnvironment(Scene module,GameObject root)
+        {
+            Camera[] cameras=module.GetRootGameObjects()
+                .SelectMany(item=>item.GetComponentsInChildren<Camera>(true)).ToArray();
+            return cameras.Length==1&&cameras[0].name==ModuleCameraName&&
+                cameras[0].GetComponent<RadialCamera>()!=null&&
+                cameras[0].GetComponent<OmniVerificationSceneControls>()!=null&&
+                cameras[0].GetComponent<OmniVerificationFlyCamera>()!=null&&
+                root.GetComponent<OmniVerificationMotion>()!=null&&
+                module.GetRootGameObjects().Any(item=>item.name==ModuleLightName)&&
+                module.GetRootGameObjects().Any(item=>item.name=="Plane");
         }
 
         private static bool IsCurrentModuleStructure(
@@ -1034,28 +1042,98 @@ namespace Omni.Editor.Manager
                 marker.transform.SetParent(parent,false);
         }
 
-        private static void CreateLightingAndCamera(int count)
+        private static void CreateModuleEnvironment(
+            Scene scene,GameObject moduleRoot,Transform motionTarget,Vector3 focus)
         {
-            int rows=(count+3)/4;
-            Vector3 center=new Vector3(10.5f,0f,(rows-1)*3.5f);
-            var lightObject=new GameObject("Verification Directional Light");
+            CreateModuleEnvironment(scene,moduleRoot,motionTarget,focus,
+                new Vector3(0f,4.8f,-9.5f),52f);
+        }
+
+        /// <summary>
+        /// Module Sceneを単独で確認するためのライト、影を受ける床、主Cameraを作ります。
+        /// 主CameraはRadialCamera（既定の写像、表示倍率は恒等）、自由飛行、共通操作を持ち、
+        /// <paramref name="motionTarget"/> があればModule rootの往復対象にします。
+        /// </summary>
+        private static void CreateModuleEnvironment(
+            Scene scene,GameObject moduleRoot,Transform motionTarget,Vector3 focus,
+            Vector3 cameraOffset,float fieldOfView)
+        {
+            var lightObject=new GameObject(ModuleLightName);
+            SceneManager.MoveGameObjectToScene(lightObject,scene);
             Light light=lightObject.AddComponent<Light>();
             light.type=LightType.Directional;
             light.intensity=1.25f;
+            light.shadows=LightShadows.Soft;
             lightObject.transform.rotation=Quaternion.Euler(48f,-32f,0f);
+            EnsureShadowReceiver(scene);
 
-            var cameraObject=new GameObject("Main Camera");
+            var cameraObject=new GameObject(ModuleCameraName);
+            SceneManager.MoveGameObjectToScene(cameraObject,scene);
             cameraObject.tag="MainCamera";
             Camera camera=cameraObject.AddComponent<Camera>();
             camera.clearFlags=CameraClearFlags.SolidColor;
             camera.backgroundColor=new Color(0.025f,0.035f,0.055f,1f);
             camera.nearClipPlane=0.1f;
             camera.farClipPlane=200f;
-            camera.fieldOfView=52f;
-            cameraObject.transform.position=center+new Vector3(0f,25f,-25f);
+            camera.fieldOfView=fieldOfView;
+            cameraObject.transform.position=focus+cameraOffset;
             cameraObject.transform.rotation=Quaternion.LookRotation(
-                center+Vector3.up-cameraObject.transform.position,Vector3.up);
-            Omni.Verification.OmniVerificationFlyCamera.GetOrAdd(camera);
+                focus-cameraObject.transform.position,Vector3.up);
+            RadialCamera radial=RadialCamera.GetOrAdd(camera);
+            radial.autoRadialScale=false;
+            radial.octaveStep=1f;
+            radial.linearRadius=10f;
+            radial.SetIdentityViewScale();
+
+            OmniVerificationMotion motion=moduleRoot.AddComponent<OmniVerificationMotion>();
+            if(motionTarget!=null)
+                motion.Configure(new[] { motionTarget },1f);
+            OmniVerificationSceneControls.Install(camera,motion,
+                AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.ThemeStyleSheet>(
+                    OmniVerificationSceneControls.DefaultThemePath));
+        }
+
+        private static Vector3 ComputeFocus(GameObject root)
+        {
+            Renderer[] fixtureRenderers=root.GetComponentsInChildren<Renderer>(true)
+                .Where(renderer=>renderer.GetComponent<TextMeshPro>()==null)
+                .ToArray();
+            if(fixtureRenderers.Length==0)
+            {
+                throw new InvalidOperationException(
+                    "Shader verification module contains no fixture renderers: "+root.name);
+            }
+            Vector3 focus=Vector3.zero;
+            for(int rendererIndex=0;rendererIndex<fixtureRenderers.Length;rendererIndex++)
+            {
+                focus+=fixtureRenderers[rendererIndex].transform.position;
+            }
+            return focus/fixtureRenderers.Length;
+        }
+
+        private static Camera FindModuleCamera(Scene scene)
+        {
+            Camera[] cameras=scene.GetRootGameObjects()
+                .SelectMany(item=>item.GetComponentsInChildren<Camera>(true))
+                .Where(camera=>camera.GetComponent<OmniVerificationSceneControls>()!=null)
+                .ToArray();
+            if(cameras.Length!=1)
+            {
+                throw new InvalidOperationException(
+                    $"Module scene '{scene.path}' must have exactly one main camera with verification controls; found {cameras.Length}.");
+            }
+            return cameras[0];
+        }
+
+        private static bool IsRadialEnabled(Camera camera)
+        {
+            RadialCamera radial=camera.GetComponent<RadialCamera>();
+            return radial!=null&&radial.enabled;
+        }
+
+        private static string GetModuleRootName(OmniShaderCatalog.Entry entry,int index)
+        {
+            return $"{index+1:00} {Path.GetFileNameWithoutExtension(entry.SourcePath)} Module";
         }
 
         private static bool EnsureShadowReceiver(Scene scene)
@@ -1150,154 +1228,104 @@ namespace Omni.Editor.Manager
 
         private static CaptureReport Capture(
             IReadOnlyList<OmniShaderCatalog.Entry> entries,
-            IReadOnlyList<GameObject> moduleRoots,
-            IReadOnlyList<string> modulePaths)
+            IReadOnlyList<string> modulePaths,
+            IReadOnlyList<string> rootNames)
         {
-            const int width=1280;
-            const int height=720;
-            if(entries.Count!=moduleRoots.Count||entries.Count!=modulePaths.Count)
+            if(entries.Count!=modulePaths.Count||entries.Count!=rootNames.Count)
             {
                 throw new InvalidOperationException("Shader verification module metadata is inconsistent.");
             }
-            Camera camera=UnityEngine.Object.FindFirstObjectByType<Camera>();
-            if(camera==null)
-            {
-                throw new InvalidOperationException("Verification camera is missing.");
-            }
             Directory.CreateDirectory(Path.GetFullPath(EvidenceRoot));
             Directory.CreateDirectory(Path.GetFullPath(EvidenceRoot+"/Modules"));
-            SimulateParticles(UnityEngine.Object.FindObjectsByType<ParticleSystem>(
-                FindObjectsInactive.Include,FindObjectsSortMode.None));
-            ImageMetrics aggregate=RenderCapture(
-                camera,width,height,EvidenceRoot+"/StandardUrpShaders.png",5000,50);
-
-            Vector3 previousPosition=camera.transform.position;
-            Quaternion previousRotation=camera.transform.rotation;
-            bool[] activeStates=moduleRoots.Select(root=>root.activeSelf).ToArray();
-            TextMeshPro[] labels=moduleRoots
-                .SelectMany(root=>root.GetComponentsInChildren<TextMeshPro>(true))
-                .ToArray();
-            bool[] labelStates=labels.Select(label=>label.gameObject.activeSelf).ToArray();
             var moduleReports=new ModuleCaptureReport[entries.Count];
             var visualFailures=new List<string>();
-            try
+            int totalMagenta=0;
+            for(int index=0;index<entries.Count;index++)
             {
-                for(int labelIndex=0;labelIndex<labels.Length;labelIndex++)
+                Scene module=EditorSceneManager.OpenScene(modulePaths[index],OpenSceneMode.Single);
+                GameObject root=module.GetRootGameObjects().FirstOrDefault(item=>item.name==rootNames[index]);
+                if(root==null)
                 {
-                    labels[labelIndex].gameObject.SetActive(false);
+                    throw new InvalidOperationException(
+                        "Shader verification module root is missing: "+modulePaths[index]);
                 }
-                for(int index=0;index<entries.Count;index++)
+                Camera camera=FindModuleCamera(module);
+                Renderer[] renderers=root.GetComponentsInChildren<Renderer>(true);
+                bool sourceAssigned=renderers.Any(renderer=>
+                    renderer.sharedMaterials.Any(material=>
+                        material!=null&&material.shader==entries[index].SourceShader));
+                bool omniAssigned=renderers.Any(renderer=>
+                    renderer.sharedMaterials.Any(material=>
+                        material!=null&&material.shader==entries[index].OmniShader));
+                if(!sourceAssigned||!omniAssigned)
                 {
-                    for(int rootIndex=0;rootIndex<moduleRoots.Count;rootIndex++)
-                    {
-                        moduleRoots[rootIndex].SetActive(rootIndex==index);
-                    }
-                    GameObject root=moduleRoots[index];
-                    Renderer[] renderers=root.GetComponentsInChildren<Renderer>(true);
-                    Renderer[] fixtureRenderers=renderers
-                        .Where(renderer=>renderer.GetComponent<TextMeshPro>()==null)
-                        .ToArray();
-                    if(fixtureRenderers.Length==0)
-                    {
-                        throw new InvalidOperationException(
-                            "Shader verification module contains no fixture renderers: "+
-                            modulePaths[index]);
-                    }
-                    Vector3 focus=Vector3.zero;
-                    for(int rendererIndex=0;rendererIndex<fixtureRenderers.Length;rendererIndex++)
-                    {
-                        focus+=fixtureRenderers[rendererIndex].transform.position;
-                    }
-                    focus/=fixtureRenderers.Length;
-                    camera.transform.position=focus+new Vector3(0f,4.8f,-9.5f);
-                    camera.transform.rotation=Quaternion.LookRotation(
-                        focus-camera.transform.position,Vector3.up);
-                    SimulateParticles(root.GetComponentsInChildren<ParticleSystem>(true));
-                    string safeName=Sanitize(
-                        Path.GetFileNameWithoutExtension(modulePaths[index]));
-                    ImageMetrics metrics=RenderCapture(
-                        camera,640,360,$"{EvidenceRoot}/Modules/{safeName}.png",0,int.MaxValue);
-                    bool sourceAssigned=renderers.Any(renderer=>
-                        renderer.sharedMaterials.Any(material=>
-                            material!=null&&material.shader==entries[index].SourceShader));
-                    bool omniAssigned=renderers.Any(renderer=>
-                        renderer.sharedMaterials.Any(material=>
-                            material!=null&&material.shader==entries[index].OmniShader));
-                    if(!sourceAssigned||!omniAssigned)
-                    {
-                        throw new InvalidOperationException(
-                            "Shader verification module does not reference both shaders: "+
-                            modulePaths[index]);
-                    }
-                    bool visualVerified=
-                        metrics.NonBackgroundPixels>=200&&metrics.ErrorMagentaPixels<=20;
-                    bool maskWriterStructuralOnly=entries[index].SourcePath.EndsWith(
-                        "/Shaders/2D/Sprite-Mask.shader",
-                        StringComparison.OrdinalIgnoreCase)&&
-                        metrics.ErrorMagentaPixels==0&&
-                        entries[index].SourceShader.isSupported&&
-                        entries[index].OmniShader.isSupported;
-                    string visualStatus=maskWriterStructuralOnly
-                        ? "StructuralMaskWriterOnly; Renderer2D mask effect requires the dedicated 2D gate"
-                        : visualVerified
-                        ? RequiresTerrainClosureFixture(entries[index].SourcePath)
-                            ? "OwnerTerrainClosureRendered"
-                            : "Rendered"
-                        : $"Failed: pixels={metrics.NonBackgroundPixels}, "+
-                          $"magenta={metrics.ErrorMagentaPixels}, "+
-                          $"graphics={SystemInfo.graphicsDeviceType}, "+
-                          $"geometry={SystemInfo.supportsGeometryShaders}, "+
-                          $"sourceSupported={entries[index].SourceShader.isSupported}, "+
-                          $"omniSupported={entries[index].OmniShader.isSupported}";
-                    if(!visualVerified&&!maskWriterStructuralOnly)
-                    {
-                        visualFailures.Add(modulePaths[index]+": "+visualStatus);
-                    }
-                    moduleReports[index]=new ModuleCaptureReport
-                    {
-                        name=Path.GetFileNameWithoutExtension(modulePaths[index]),
-                        scenePath=modulePaths[index],
-                        sourceShader=entries[index].SourceShader.name,
-                        omniShader=entries[index].OmniShader.name,
-                        rendererCount=renderers.Length,
-                        particleSystemCount=
-                            root.GetComponentsInChildren<ParticleSystem>(true).Length,
-                        nonBackgroundPixels=metrics.NonBackgroundPixels,
-                        errorMagentaPixels=metrics.ErrorMagentaPixels,
-                        visualVerified=visualVerified,
-                        visualStatus=visualStatus,
-                        imageSha256=metrics.ImageSha256,
-                    };
+                    throw new InvalidOperationException(
+                        "Shader verification module does not reference both shaders: "+
+                        modulePaths[index]);
                 }
-            }
-            finally
-            {
-                camera.transform.position=previousPosition;
-                camera.transform.rotation=previousRotation;
-                for(int index=0;index<moduleRoots.Count;index++)
+                ImageMetrics metrics=CaptureModuleRoot(camera,root,modulePaths[index]);
+                ImageMetrics standard=CaptureModuleRoot(camera,root,modulePaths[index],standard:true);
+                totalMagenta+=metrics.ErrorMagentaPixels+standard.ErrorMagentaPixels;
+                bool visualVerified=
+                    metrics.NonBackgroundPixels>=200&&metrics.ErrorMagentaPixels<=20;
+                bool maskWriterStructuralOnly=entries[index].SourcePath.EndsWith(
+                    "/Shaders/2D/Sprite-Mask.shader",
+                    StringComparison.OrdinalIgnoreCase)&&
+                    metrics.ErrorMagentaPixels==0&&
+                    entries[index].SourceShader.isSupported&&
+                    entries[index].OmniShader.isSupported;
+                string visualStatus=maskWriterStructuralOnly
+                    ? "StructuralMaskWriterOnly; Renderer2D mask effect requires the dedicated 2D gate"
+                    : visualVerified
+                    ? RequiresTerrainClosureFixture(entries[index].SourcePath)
+                        ? "OwnerTerrainClosureRendered"
+                        : "Rendered"
+                    : $"Failed: pixels={metrics.NonBackgroundPixels}, "+
+                      $"magenta={metrics.ErrorMagentaPixels}, "+
+                      $"graphics={SystemInfo.graphicsDeviceType}, "+
+                      $"geometry={SystemInfo.supportsGeometryShaders}, "+
+                      $"sourceSupported={entries[index].SourceShader.isSupported}, "+
+                      $"omniSupported={entries[index].OmniShader.isSupported}";
+                if(!visualVerified&&!maskWriterStructuralOnly)
                 {
-                    moduleRoots[index].SetActive(activeStates[index]);
+                    visualFailures.Add(modulePaths[index]+": "+visualStatus);
                 }
-                for(int index=0;index<labels.Length;index++)
+                moduleReports[index]=new ModuleCaptureReport
                 {
-                    labels[index].gameObject.SetActive(labelStates[index]);
-                }
+                    name=Path.GetFileNameWithoutExtension(modulePaths[index]),
+                    scenePath=modulePaths[index],
+                    radialEnabled=IsRadialEnabled(camera),
+                    sourceShader=entries[index].SourceShader.name,
+                    omniShader=entries[index].OmniShader.name,
+                    rendererCount=renderers.Length,
+                    particleSystemCount=
+                        root.GetComponentsInChildren<ParticleSystem>(true).Length,
+                    nonBackgroundPixels=metrics.NonBackgroundPixels,
+                    sourceSidePixels=metrics.LeftHalfPixels,
+                    omniSidePixels=metrics.RightHalfPixels,
+                    standardSourceSidePixels=standard.LeftHalfPixels,
+                    standardOmniSidePixels=standard.RightHalfPixels,
+                    omniSideMeanLuma=metrics.RightHalfMeanLuma,
+                    standardOmniSideMeanLuma=standard.RightHalfMeanLuma,
+                    errorMagentaPixels=metrics.ErrorMagentaPixels,
+                    visualVerified=visualVerified,
+                    visualStatus=visualStatus,
+                    imageSha256=metrics.ImageSha256,
+                };
             }
 
             var report=new CaptureReport
             {
                 unityVersion=Application.unityVersion,
-                scenePath=ScenePath,
+                moduleSceneRoot=ModuleSceneRoot,
                 catalogEntries=entries.Count,
-                width=width,
-                height=height,
-                nonBackgroundPixels=aggregate.NonBackgroundPixels,
-                errorMagentaPixels=aggregate.ErrorMagentaPixels,
-                imageSha256=aggregate.ImageSha256,
+                width=ModuleCaptureWidth,
+                height=ModuleCaptureHeight,
+                errorMagentaPixels=totalMagenta,
                 modules=moduleReports,
             };
             File.WriteAllText(
-                Path.GetFullPath(EvidenceRoot+"/StandardUrpShaders.json"),
+                Path.GetFullPath(EvidenceRoot+"/Modules.json"),
                 JsonUtility.ToJson(report,true)+"\n",new UTF8Encoding(false));
             if(visualFailures.Count>0)
             {
@@ -1306,6 +1334,62 @@ namespace Omni.Editor.Manager
                     string.Join("\n",visualFailures));
             }
             return report;
+        }
+
+        /// <summary>
+        /// Module rootを主Cameraで撮影します。<paramref name="standard"/> ならRadialCameraを一時的に無効にした標準描画で撮ります。
+        /// 名札（TextMeshPro）と床は画素判定に入れないため撮影中だけ隠し、
+        /// Particleは1秒進めてから撮ります。表示状態は撮影後に戻します。
+        /// 非同期Shaderコンパイル中の最初の描画は未コンパイルの物体を描かないため、撮影中は同期コンパイルにします
+        /// （作り直した直後の1枚目で床とOmni側が欠けたまま合格した観測に対する修正）。
+        /// </summary>
+        private static ImageMetrics CaptureModuleRoot(Camera camera,GameObject root,string scenePath,
+            bool standard=false)
+        {
+            RadialCamera radial=camera.GetComponent<RadialCamera>();
+            bool radialEnabled=radial!=null&&radial.enabled;
+            Color background=camera.backgroundColor;
+            GameObject[] hidden=root.GetComponentsInChildren<TextMeshPro>(true)
+                .Select(label=>label.gameObject)
+                .Concat(root.scene.GetRootGameObjects().Where(item=>item.name=="Plane"))
+                .ToArray();
+            bool[] hiddenStates=hidden.Select(item=>item.activeSelf).ToArray();
+            bool asyncCompilation=ShaderUtil.allowAsyncCompilation;
+            try
+            {
+                ShaderUtil.allowAsyncCompilation=false;
+                // 暗い背景では黒く描かれた物体を「描かれていない」と区別できないため、撮影中は中間の灰色にします。
+                camera.backgroundColor=CaptureBackground;
+                if(standard&&radial!=null)
+                {
+                    radial.enabled=false;
+                }
+                for(int hiddenIndex=0;hiddenIndex<hidden.Length;hiddenIndex++)
+                {
+                    hidden[hiddenIndex].SetActive(false);
+                }
+                SimulateParticles(root.GetComponentsInChildren<ParticleSystem>(true));
+                RadialGlobalRenderSystem.MarkDirty();
+                RadialGlobalRenderSystem.ApplyForCamera(camera);
+                string safeName=Sanitize(Path.GetFileNameWithoutExtension(scenePath));
+                string suffix=standard?"_Standard":string.Empty;
+                return RenderCapture(
+                    camera,ModuleCaptureWidth,ModuleCaptureHeight,
+                    $"{EvidenceRoot}/Modules/{safeName}{suffix}.png",0,int.MaxValue);
+            }
+            finally
+            {
+                for(int hiddenIndex=0;hiddenIndex<hidden.Length;hiddenIndex++)
+                {
+                    hidden[hiddenIndex].SetActive(hiddenStates[hiddenIndex]);
+                }
+                ShaderUtil.allowAsyncCompilation=asyncCompilation;
+                camera.backgroundColor=background;
+                if(radial!=null)
+                {
+                    radial.enabled=radialEnabled;
+                }
+            }
         }
 
         private static void SimulateParticles(IEnumerable<ParticleSystem> systems)
@@ -1342,6 +1426,9 @@ namespace Omni.Editor.Manager
                 Color32[] pixels=texture.GetPixels32();
                 Color32 background=camera.backgroundColor;
                 int nonBackground=0;
+                int leftHalf=0;
+                double leftLuma=0.0;
+                double rightLuma=0.0;
                 int errorMagenta=0;
                 int yellow=0;
                 int black=0;
@@ -1354,6 +1441,16 @@ namespace Omni.Editor.Manager
                     if(distance>15)
                     {
                         nonBackground++;
+                        float luma=(0.2126f*pixel.r+0.7152f*pixel.g+0.0722f*pixel.b)/255f;
+                        if(index%width<width/2)
+                        {
+                            leftHalf++;
+                            leftLuma+=luma;
+                        }
+                        else
+                        {
+                            rightLuma+=luma;
+                        }
                     }
                     if(pixel.r>=250&&pixel.g<=5&&pixel.b>=250)
                     {
@@ -1377,7 +1474,9 @@ namespace Omni.Editor.Manager
                 byte[] png=texture.EncodeToPNG();
                 File.WriteAllBytes(Path.GetFullPath(relativePath),png);
                 return new ImageMetrics(
-                    nonBackground,errorMagenta,ComputeHash(png),yellow,black,red);
+                    nonBackground,errorMagenta,ComputeHash(png),yellow,black,red,leftHalf,
+                    leftHalf>0?(float)(leftLuma/leftHalf):0f,
+                    nonBackground>leftHalf?(float)(rightLuma/(nonBackground-leftHalf)):0f);
             }
             finally
             {

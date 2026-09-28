@@ -214,7 +214,7 @@ namespace Omni.Verification.Editor
             return "Built " + LightingVerificationPaths.TerminalLightingScene;
         }
 
-        [MenuItem("Tools/Omni/Verification/Bake Lighting Verification")]
+        [MenuItem("Window/Omni Development/Verification/Bake Lighting Verification")]
         public static string BakeAll()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -237,7 +237,6 @@ namespace Omni.Verification.Editor
             }
         }
 
-        [MenuItem("Tools/Omni/Verification/Open Reflection Probe Verification")]
         public static string OpenReflectionProbes()
         {
             Scene scene = EditorSceneManager.OpenScene(
@@ -254,7 +253,6 @@ namespace Omni.Verification.Editor
             return "Opened " + scene.path;
         }
 
-        [MenuItem("Tools/Omni/Verification/Open Realtime Shadow Verification")]
         public static string OpenRealtimeShadows()
         {
             Scene scene = EditorSceneManager.OpenScene(
@@ -271,7 +269,6 @@ namespace Omni.Verification.Editor
             return "Opened " + scene.path;
         }
 
-        [MenuItem("Tools/Omni/Verification/Open Terminal Shadow Isolation")]
         public static string OpenTerminalShadowIsolation()
         {
             Scene scene = EditorSceneManager.OpenScene(
@@ -289,7 +286,6 @@ namespace Omni.Verification.Editor
             return "Opened " + scene.path;
         }
 
-        [MenuItem("Tools/Omni/Verification/Open Terminal Lighting Regression")]
         public static string OpenTerminalLightingRegression()
         {
             Scene scene = EditorSceneManager.OpenScene(
@@ -309,7 +305,6 @@ namespace Omni.Verification.Editor
         /// <summary>
         /// 既存のAPV検証Sceneを再生成・保存せず、単独で開きます。
         /// </summary>
-        [MenuItem("Tools/Omni/Verification/Open Adaptive Probe Volume Verification")]
         public static string OpenAdaptiveProbeVolumes()
         {
             Scene scene = EditorSceneManager.OpenScene(
@@ -328,7 +323,6 @@ namespace Omni.Verification.Editor
         }
 
         /// <summary>既存のLightmap検証Sceneを再生成せず、単独で開きます。</summary>
-        [MenuItem("Tools/Omni/Verification/Open Lightmap Verification")]
         public static string OpenLightmaps()
         {
             Scene scene = EditorSceneManager.OpenScene(
@@ -346,7 +340,7 @@ namespace Omni.Verification.Editor
             return "Opened " + scene.path;
         }
 
-        [MenuItem("Tools/Omni/Verification/Bake Lightmap Verification")]
+        [OmniVerificationSceneAction(LightingVerificationPaths.LightmapScene, "Bake Lightmaps", Order = 0)]
         public static string BakeLightmaps()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -390,7 +384,7 @@ namespace Omni.Verification.Editor
             }
         }
 
-        [MenuItem("Tools/Omni/Verification/Capture Lightmap Verification")]
+        [OmniVerificationSceneAction(LightingVerificationPaths.LightmapScene, "Capture Lightmaps", Order = 10)]
         public static string CaptureLightmaps()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -466,7 +460,7 @@ namespace Omni.Verification.Editor
         /// APVと共有する最小SceneをLegacy Light Probe pipelineでベイクします。
         /// APV cell dataは別資産なので、この処理では変更しません。
         /// </summary>
-        [MenuItem("Tools/Omni/Verification/Bake Shared Probe Fixture Legacy Light Probes")]
+        [OmniVerificationSceneAction(LightingVerificationPaths.AdaptiveProbeVolumeScene, "Bake Legacy Light Probes", Order = 0)]
         public static string BakeAdaptiveProbeVolumeLegacyLightProbes()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -521,7 +515,7 @@ namespace Omni.Verification.Editor
         /// <summary>
         /// APV検証Sceneだけを対象に、UnityのAPV専用非同期ベイクを開始します。
         /// </summary>
-        [MenuItem("Tools/Omni/Verification/Bake Adaptive Probe Volume Verification")]
+        [OmniVerificationSceneAction(LightingVerificationPaths.AdaptiveProbeVolumeScene, "Bake Adaptive Probe Volumes", Order = 1)]
         public static string BeginBakeAdaptiveProbeVolumes()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -667,7 +661,7 @@ namespace Omni.Verification.Editor
         }
 
         /// <summary>ベイク済みAPVを標準URPとOmniの同一物理表面で比較します。</summary>
-        [MenuItem("Tools/Omni/Verification/Capture Adaptive Probe Volume Verification")]
+        [OmniVerificationSceneAction(LightingVerificationPaths.AdaptiveProbeVolumeScene, "Capture Adaptive Probe Volumes", Order = 10)]
         public static string CaptureAdaptiveProbeVolumes()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -730,7 +724,7 @@ namespace Omni.Verification.Editor
             }
         }
 
-        [MenuItem("Tools/Omni/Verification/Bake Reflection Probe Verification")]
+        [OmniVerificationSceneAction(LightingVerificationPaths.ReflectionScene, "Bake Reflection Probes", Order = 0)]
         public static string BakeReflectionProbes()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -747,7 +741,7 @@ namespace Omni.Verification.Editor
             }
         }
 
-        [MenuItem("Tools/Omni/Verification/Capture Reflection Probe Verification")]
+        [OmniVerificationSceneAction(LightingVerificationPaths.ReflectionScene, "Capture Reflection Probes", Order = 10)]
         public static string CaptureReflectionProbes()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -866,7 +860,7 @@ namespace Omni.Verification.Editor
             }
         }
 
-        [MenuItem("Tools/Omni/Verification/Capture Terminal Lighting Comparison")]
+        [OmniVerificationSceneAction(LightingVerificationPaths.TerminalLightingScene, "Capture Terminal Lighting Comparison", Order = 10)]
         public static string CaptureTerminalLightingComparison()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -1223,7 +1217,7 @@ namespace Omni.Verification.Editor
                     EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
             }
         }
-        [MenuItem("Tools/Omni/Verification/Capture Terminal Lighting Inputs")]
+        [OmniVerificationSceneAction(LightingVerificationPaths.TerminalLightingScene, "Capture Terminal Lighting Inputs", Order = 11)]
         public static string CaptureTerminalLightingInputs()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -2735,7 +2729,7 @@ namespace Omni.Verification.Editor
             radial.octaveStep = LightingVerificationController.ProductOctaveStep;
             radial.linearRadius = 2f;
             radial.SetIdentityViewScale();
-            OmniVerificationFlyCamera.GetOrAdd(camera);
+            OmniVerificationSceneControlsEditorUtility.Install(camera);
             return camera;
         }
 

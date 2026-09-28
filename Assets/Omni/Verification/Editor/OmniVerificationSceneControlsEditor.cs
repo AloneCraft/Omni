@@ -1,0 +1,291 @@
+using System.Linq;
+using Omni.Editor.State;
+using UnityEditor;
+using UnityEditor.Overlays;
+using UnityEditor.SceneManagement;
+using UnityEditor.UIElements;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace Omni.Verification.Editor
+{
+    /// <summary>
+    /// 検証Sceneの共通操作をEditorで使う入口です。生成器が主Cameraへ付け、
+    /// Scene View OverlayとInspectorが同じRadial切替とScene固有の操作を出します。
+    /// </summary>
+    internal static class OmniVerificationSceneControlsEditorUtility
+    {
+        /// <summary>主Cameraへ自由飛行と共通操作を付けます。既存の値は上書きしません。</summary>
+        internal static OmniVerificationSceneControls Install(Camera camera, OmniVerificationMotion motion = null)
+        {
+            ThemeStyleSheet theme = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
+                OmniVerificationSceneControls.DefaultThemePath);
+            if (motion == null && camera != null && camera.TryGetComponent(out OmniVerificationSceneControls existing))
+            {
+                motion = existing.Motion;
+            }
+
+            return OmniVerificationSceneControls.Install(camera, motion, theme);
+        }
+
+        /// <summary>
+        /// Edit ModeでRadial／標準を切り替えます。Undoで戻せます。有効にしたとき、Scene Viewが
+        /// 基準のRadialCameraを持っていなければこのCameraを選び、Scene Viewでも同じ写像を見られるようにします。
+        /// </summary>
+        internal static void SetRadialEnabled(OmniVerificationSceneControls controls, bool enabled, SceneView sceneView)
+        {
+            RadialCamera radialCamera = controls != null ? controls.RadialCamera : null;
+            if (radialCamera == null)
+            {
+                return;
+            }
+
+            if (!Application.isPlaying)
+            {
+                Undo.RecordObject(radialCamera, enabled ? "Enable Radial" : "Disable Radial");
+            }
+
+            controls.SetRadialEnabled(enabled);
+            if (enabled && sceneView != null)
+            {
+                OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+                if (state != null && Omni.Logical.WarpCameraSelection.Resolve(state) == null)
+                {
+                    state.WarpCameraOverride = controls.GetComponent<Camera>();
+                }
+            }
+
+            SceneView.RepaintAll();
+        }
+
+        /// <summary>ロード済みSceneのうち、アクティブSceneの共通操作を優先して返します。</summary>
+        internal static OmniVerificationSceneControls FindActive()
+        {
+            OmniVerificationSceneControls[] all = Object.FindObjectsByType<OmniVerificationSceneControls>(
+                FindObjectsInactive.Exclude);
+            if (all.Length == 0)
+            {
+                return null;
+            }
+
+            Scene active = SceneManager.GetActiveScene();
+            OmniVerificationSceneControls inActive = all.FirstOrDefault(item => item.gameObject.scene == active);
+            if (inActive != null)
+            {
+                return inActive;
+            }
+
+            return all[0];
+        }
+    }
+
+    /// <summary>共通操作のInspectorです。Radial切替とScene固有の操作を出します。</summary>
+    [CustomEditor(typeof(OmniVerificationSceneControls))]
+    internal sealed class OmniVerificationSceneControlsEditor : UnityEditor.Editor
+    {
+        internal const string ActionsContainerName = "omni-verification-scene-actions";
+
+        public override VisualElement CreateInspectorGUI()
+        {
+            var root = new VisualElement();
+            InspectorElement.FillDefaultInspector(root, this.serializedObject, this);
+            var controls = (OmniVerificationSceneControls)this.target;
+            var radialButton = new Button();
+            radialButton.style.marginTop = 6;
+            radialButton.clicked += () =>
+            {
+                OmniVerificationSceneControlsEditorUtility.SetRadialEnabled(
+                    controls, !controls.RadialEnabled, SceneView.lastActiveSceneView);
+                UpdateRadialButton(radialButton, controls);
+            };
+            UpdateRadialButton(radialButton, controls);
+            root.Add(radialButton);
+
+            var status = new Label { style = { whiteSpace = WhiteSpace.Normal, marginTop = 4 } };
+            var actions = new VisualElement { name = ActionsContainerName };
+            actions.style.marginTop = 6;
+            OmniVerificationSceneActions.BuildButtons(actions, status, () => controls.gameObject.scene.path);
+            root.Add(actions);
+            root.Add(status);
+            return root;
+        }
+
+        internal static void UpdateRadialButton(Button button, OmniVerificationSceneControls controls)
+        {
+            if (controls == null || controls.RadialCamera == null)
+            {
+                button.text = "Radial: none (standard only)";
+                button.SetEnabled(false);
+                return;
+            }
+
+            button.SetEnabled(true);
+            if (controls.RadialEnabled)
+            {
+                button.text = "Radial: ON";
+            }
+            else
+            {
+                button.text = "Radial: OFF (standard)";
+            }
+        }
+    }
+
+    /// <summary>
+    /// 検証Sceneを開いている間だけScene Viewに出るOverlayです。Radial／標準の切替、
+    /// Scene固有の操作、検証一覧（入口Scene）を開く操作を出します。
+    /// </summary>
+    [Overlay(typeof(SceneView), OverlayId, "Omni Verification", true)]
+    internal sealed class OmniVerificationSceneOverlay : Overlay, ITransientOverlay
+    {
+        internal const string OverlayId = "omni-verification-scene-overlay";
+
+        private OmniVerificationSceneControls m_Controls;
+        private FunctionsVerificationLauncher m_Launcher;
+        private bool m_Resolved;
+        private string m_BuiltForScenePath;
+        private VisualElement m_Root;
+
+        public bool visible
+        {
+            get
+            {
+                if (EditorApplication.isPlaying)
+                {
+                    return false;
+                }
+
+                if (!this.m_Resolved)
+                {
+                    this.Resolve();
+                }
+
+                return this.m_Controls != null || this.m_Launcher != null;
+            }
+        }
+
+        public override void OnCreated()
+        {
+            EditorApplication.hierarchyChanged += this.OnHierarchyChanged;
+            EditorSceneManager.activeSceneChangedInEditMode += this.OnActiveSceneChanged;
+        }
+
+        public override void OnWillBeDestroyed()
+        {
+            EditorApplication.hierarchyChanged -= this.OnHierarchyChanged;
+            EditorSceneManager.activeSceneChangedInEditMode -= this.OnActiveSceneChanged;
+        }
+
+        public override VisualElement CreatePanelContent()
+        {
+            this.m_Root = new VisualElement();
+            this.m_Root.style.minWidth = 200;
+            this.Rebuild();
+            return this.m_Root;
+        }
+
+        private void OnHierarchyChanged()
+        {
+            this.Refresh();
+        }
+
+        private void OnActiveSceneChanged(Scene previous, Scene next)
+        {
+            this.Refresh();
+        }
+
+        private void Resolve()
+        {
+            this.m_Controls = OmniVerificationSceneControlsEditorUtility.FindActive();
+            this.m_Launcher = null;
+            if (this.m_Controls == null)
+            {
+                this.m_Launcher = Object.FindAnyObjectByType<FunctionsVerificationLauncher>();
+            }
+
+            this.m_Resolved = true;
+        }
+
+        private string ResolvedScenePath()
+        {
+            if (this.m_Controls != null)
+            {
+                return this.m_Controls.gameObject.scene.path;
+            }
+
+            if (this.m_Launcher != null)
+            {
+                return this.m_Launcher.gameObject.scene.path;
+            }
+
+            return null;
+        }
+
+        private void Refresh()
+        {
+            this.Resolve();
+            if (this.ResolvedScenePath() != this.m_BuiltForScenePath)
+            {
+                this.Rebuild();
+            }
+        }
+
+        private void Rebuild()
+        {
+            if (this.m_Root == null)
+            {
+                return;
+            }
+
+            this.m_Root.Clear();
+            if (!this.m_Resolved)
+            {
+                this.Resolve();
+            }
+
+            this.m_BuiltForScenePath = this.ResolvedScenePath();
+            OmniVerificationSceneControls controls = this.m_Controls;
+            if (controls == null)
+            {
+                if (this.m_Launcher != null)
+                {
+                    this.m_Root.Add(FunctionsVerificationLauncherEditor.BuildList(this.m_Launcher, 360f));
+                }
+
+                return;
+            }
+
+            this.m_Root.Add(new Label(controls.gameObject.scene.name));
+            var radialButton = new Button();
+            radialButton.clicked += () =>
+            {
+                OmniVerificationSceneControlsEditorUtility.SetRadialEnabled(
+                    controls, !controls.RadialEnabled, this.containerWindow as SceneView);
+                OmniVerificationSceneControlsEditor.UpdateRadialButton(radialButton, controls);
+            };
+            OmniVerificationSceneControlsEditor.UpdateRadialButton(radialButton, controls);
+            this.m_Root.Add(radialButton);
+
+            var selectCamera = new Button(() => Selection.activeGameObject = controls.gameObject)
+            {
+                text = "Select Main Camera"
+            };
+            this.m_Root.Add(selectCamera);
+
+            var status = new Label { style = { whiteSpace = WhiteSpace.Normal, maxWidth = 260 } };
+            OmniVerificationSceneActions.BuildButtons(this.m_Root, status, () => controls.gameObject.scene.path);
+            if (controls.gameObject.scene.path != FunctionsVerificationLauncherBuilder.EntryScenePath &&
+                AssetDatabase.LoadAssetAtPath<SceneAsset>(FunctionsVerificationLauncherBuilder.EntryScenePath) != null)
+            {
+                var openList = new Button(FunctionsVerificationLauncherEditor.OpenEntryScene)
+                {
+                    text = "Functions Verification List"
+                };
+                this.m_Root.Add(openList);
+            }
+
+            this.m_Root.Add(status);
+        }
+    }
+}

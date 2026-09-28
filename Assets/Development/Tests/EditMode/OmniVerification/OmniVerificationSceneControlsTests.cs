@@ -1,0 +1,192 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using Omni.Verification.Editor;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Verification.Tests
+{
+    /// <summary>
+    /// Functions検証Scene共通の操作（Radial／標準の切替、往復）と、全Sceneへの配置を固定します。
+    /// Play中のUI操作そのものは実入力の受入で確認し、ここではEdit Modeで観測できる契約だけを見ます。
+    /// </summary>
+    public sealed class OmniVerificationSceneControlsTests
+    {
+        [Test]
+        public void Install_WiresSameCameraRadialAndIsIdempotent()
+        {
+            var owner = new GameObject("Verification controls camera");
+            try
+            {
+                Camera camera = owner.AddComponent<Camera>();
+                RadialCamera radial = owner.AddComponent<RadialCamera>();
+                OmniVerificationSceneControls first = OmniVerificationSceneControlsEditorUtility.Install(camera);
+                OmniVerificationSceneControls second = OmniVerificationSceneControlsEditorUtility.Install(camera);
+
+                Assert.That(second, Is.SameAs(first));
+                Assert.That(owner.GetComponents<OmniVerificationSceneControls>(), Has.Length.EqualTo(1));
+                Assert.That(owner.GetComponents<OmniVerificationFlyCamera>(), Has.Length.EqualTo(1));
+                Assert.That(first.RadialCamera, Is.SameAs(radial));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(owner);
+            }
+        }
+
+        [Test]
+        public void SetRadialEnabled()
+        {
+            {
+                //RadialCameraがあれば、そのenabledだけを切り替えます
+                var owner = new GameObject("Verification controls radial");
+                try
+                {
+                    owner.AddComponent<Camera>();
+                    RadialCamera radial = owner.AddComponent<RadialCamera>();
+                    OmniVerificationSceneControls controls = owner.AddComponent<OmniVerificationSceneControls>();
+
+                    Assert.That(controls.SetRadialEnabled(false), Is.True);
+                    Assert.That(radial.enabled, Is.False);
+                    Assert.That(controls.RadialEnabled, Is.False);
+                    Assert.That(controls.SetRadialEnabled(true), Is.True);
+                    Assert.That(radial.enabled, Is.True);
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(owner);
+                }
+            }
+            {
+                //RadialCameraが無いSceneは標準描画だけで、切替は失敗として返します
+                var owner = new GameObject("Verification controls standard only");
+                try
+                {
+                    owner.AddComponent<Camera>();
+                    OmniVerificationSceneControls controls = owner.AddComponent<OmniVerificationSceneControls>();
+
+                    Assert.That(controls.SetRadialEnabled(true), Is.False);
+                    Assert.That(controls.RadialEnabled, Is.False);
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(owner);
+                }
+            }
+        }
+
+        [Test]
+        public void SetMotionPlaying_EditModeNeverMovesTargets()
+        {
+            var owner = new GameObject("Verification controls motion camera");
+            var target = new GameObject("Verification motion target");
+            try
+            {
+                target.transform.position = new Vector3(1f, 2f, 3f);
+                owner.AddComponent<Camera>();
+                OmniVerificationMotion motion = owner.AddComponent<OmniVerificationMotion>();
+                motion.Configure(new[] { target.transform }, 2f);
+                OmniVerificationSceneControls controls = owner.AddComponent<OmniVerificationSceneControls>();
+                controls.Configure(null, motion, null);
+
+                Assert.That(motion.HasTargets, Is.True);
+                Assert.That(controls.SetMotionPlaying(true), Is.False, "Edit ModeではSceneを動かしません。");
+                Assert.That(motion.Playing, Is.False);
+                Assert.That(target.transform.position, Is.EqualTo(new Vector3(1f, 2f, 3f)));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(owner);
+                UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        /// <summary>
+        /// 入口以外のFunctions検証Sceneはすべて、主Camera（自由飛行つき）にちょうど1つの共通操作を持ちます。
+        /// Sceneを開かずにYAMLで数えるため、重いSceneも読み込みません。
+        /// </summary>
+        [Test]
+        public void EveryFunctionsScene_HasExactlyOneMainCameraWithSceneControls()
+        {
+            string controlsGuid = FindScriptGuid(typeof(OmniVerificationSceneControls));
+            string flyGuid = FindScriptGuid(typeof(OmniVerificationFlyCamera));
+            var failures = new List<string>();
+            foreach (FunctionsVerificationLauncher.Entry entry in FunctionsVerificationLauncherBuilder.CollectEntries())
+            {
+                SceneComponents scene = SceneComponents.Read(entry.ScenePath);
+                string[] owners = scene.OwnersOfScript(controlsGuid).ToArray();
+                if (owners.Length != 1)
+                {
+                    failures.Add($"{entry.ScenePath}: controls={owners.Length}");
+                    continue;
+                }
+
+                if (!scene.HasCamera(owners[0]) || !scene.OwnersOfScript(flyGuid).Contains(owners[0]))
+                {
+                    failures.Add($"{entry.ScenePath}: controls are not on the fly camera");
+                }
+            }
+
+            Assert.That(failures, Is.Empty, string.Join(Environment.NewLine, failures));
+        }
+
+        private static string FindScriptGuid(Type type)
+        {
+            string[] guids = AssetDatabase.FindAssets(type.Name + " t:MonoScript")
+                .Where(guid => AssetDatabase.LoadAssetAtPath<MonoScript>(AssetDatabase.GUIDToAssetPath(guid))?.GetClass() == type)
+                .ToArray();
+            Assert.That(guids, Has.Length.EqualTo(1), type.FullName);
+            return guids[0];
+        }
+
+        private sealed class SceneComponents
+        {
+            private static readonly Regex s_Header = new Regex(@"^--- !u!(\d+) &(-?\d+)", RegexOptions.Multiline);
+            private static readonly Regex s_GameObject = new Regex(@"m_GameObject: \{fileID: (-?\d+)\}");
+            private static readonly Regex s_Script = new Regex(@"m_Script: \{fileID: -?\d+, guid: ([0-9a-f]{32})");
+            private readonly List<(int ClassId, string GameObject, string ScriptGuid)> m_Components =
+                new List<(int ClassId, string GameObject, string ScriptGuid)>();
+
+            internal static SceneComponents Read(string scenePath)
+            {
+                var result = new SceneComponents();
+                string text = File.ReadAllText(Path.GetFullPath(scenePath));
+                MatchCollection headers = s_Header.Matches(text);
+                for (int index = 0; index < headers.Count; index++)
+                {
+                    int start = headers[index].Index;
+                    int end = index + 1 < headers.Count ? headers[index + 1].Index : text.Length;
+                    string document = text.Substring(start, end - start);
+                    Match owner = s_GameObject.Match(document);
+                    if (!owner.Success)
+                    {
+                        continue;
+                    }
+
+                    Match script = s_Script.Match(document);
+                    result.m_Components.Add((
+                        int.Parse(headers[index].Groups[1].Value),
+                        owner.Groups[1].Value,
+                        script.Success ? script.Groups[1].Value : null));
+                }
+
+                return result;
+            }
+
+            internal IEnumerable<string> OwnersOfScript(string guid)
+            {
+                return this.m_Components.Where(item => item.ScriptGuid == guid).Select(item => item.GameObject);
+            }
+
+            internal bool HasCamera(string gameObject)
+            {
+                // Class ID 20 = Camera
+                return this.m_Components.Any(item => item.ClassId == 20 && item.GameObject == gameObject);
+            }
+        }
+    }
+}

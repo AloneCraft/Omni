@@ -17,7 +17,8 @@ namespace Omni.Editor.Tests
         // 2026-09-26にSolarSystem(Build Settings未登録)を並存するデモとして追加しました。
         private const string DemoScene=OmniProductDemo.ScenePath;
         private static readonly string[] AllowedDemoScenes={OmniProductDemo.LegacyScenePath,DemoScene,OmniProductDemo.SolarSystemScenePath};
-        private const string VerificationScene=
+        // 2026-09-29に全Moduleを単独で開けるSceneへ変え、Moduleを加算ロードする旧Hubを削除しました。
+        private const string RemovedHubScene=
             "Assets/Omni/Verification/Functions/Shaders/StandardUrpShaders.unity";
         private const string MaterialRoot=
             "Assets/Omni/Verification/Functions/Shaders/Materials";
@@ -34,7 +35,7 @@ namespace Omni.Editor.Tests
                 .ToArray();
             Assert.That(demoScenes,Does.Contain(DemoScene));
             Assert.That(demoScenes,Is.SubsetOf(AllowedDemoScenes));
-            Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(VerificationScene),Is.Not.Null);
+            Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(RemovedHubScene),Is.Null);
             Assert.That(EditorBuildSettings.scenes.Select(scene=>scene.path),
                 Is.EqualTo(new[] { DemoScene }));
             Assert.That(EditorBuildSettings.scenes[0].enabled,Is.True);
@@ -66,34 +67,57 @@ namespace Omni.Editor.Tests
                 Has.None.EqualTo(OmniProductDemo.SolarSystemScenePath));
         }
 
+        /// <summary>
+        /// 各Module Sceneが単独で確認できること（ライト、影の受け面、主Cameraと共通操作、往復対象）と、
+        /// 空のBake結果を残していないことを確かめます。
+        /// </summary>
         [Test]
-        public void StandardShaderHubHasNoLeakedFixtureOrBakeBinding()
+        public void ShaderModulesAreSelfContainedWithoutLeakedBakeBinding()
         {
             SceneSetup[] setup=EditorSceneManager.GetSceneManagerSetup();
             try
             {
-                UnityEngine.SceneManagement.Scene scene=
-                    EditorSceneManager.OpenScene(VerificationScene,OpenSceneMode.Single);
-                GameObject[] roots=scene.GetRootGameObjects();
+                string[] modules=OmniStandardUrpShaderVerificationBuilder.GetModuleScenePaths()
+                    .Append(OmniStandardUrpShaderVerificationBuilder.UnsupportedModuleScenePath)
+                    .ToArray();
+                Assert.That(modules,Has.Length.EqualTo(23));
+                foreach(string module in modules)
+                {
+                    UnityEngine.SceneManagement.Scene scene=
+                        EditorSceneManager.OpenScene(module,OpenSceneMode.Single);
+                    GameObject[] roots=scene.GetRootGameObjects();
 
-                GameObject[] planes=roots.Where(root=>root.name=="Plane").ToArray();
-                Assert.That(planes,Has.Length.EqualTo(1),
-                    "比較fixtureの影を確認する受け面はHubに1枚だけ必要です。");
-                MeshRenderer shadowReceiver=planes[0].GetComponent<MeshRenderer>();
-                Assert.That(shadowReceiver,Is.Not.Null);
-                Assert.That(shadowReceiver.receiveShadows,Is.True);
-                Assert.That(
-                    AssetDatabase.GetAssetPath(shadowReceiver.sharedMaterial),
-                    Is.EqualTo(
-                        "Assets/Omni/Verification/Functions/Shaders/Materials/ShadowReceiver.mat"),
-                    "Package Materialを直接参照するとProject Material切替をHardBlockします。");
-                Assert.That(roots.Select(root=>root.name),
-                    Has.None.EqualTo("RadialBakeBinding"),
-                    "Hubに空のBake結果を残してはいけません。");
-                Assert.That(
-                    Object.FindObjectsByType<Omni.Bake.RadialBakeBinding>(
-                        FindObjectsInactive.Include,FindObjectsSortMode.None),
-                    Is.Empty);
+                    GameObject[] planes=roots.Where(root=>root.name=="Plane").ToArray();
+                    Assert.That(planes,Has.Length.EqualTo(1),
+                        module+": 比較fixtureの影を確認する受け面は1枚だけ必要です。");
+                    MeshRenderer shadowReceiver=planes[0].GetComponent<MeshRenderer>();
+                    Assert.That(shadowReceiver,Is.Not.Null,module);
+                    Assert.That(shadowReceiver.receiveShadows,Is.True,module);
+                    Assert.That(
+                        AssetDatabase.GetAssetPath(shadowReceiver.sharedMaterial),
+                        Is.EqualTo(
+                            "Assets/Omni/Verification/Functions/Shaders/Materials/ShadowReceiver.mat"),
+                        module+": Package Materialを直接参照するとProject Material切替をHardBlockします。");
+                    Assert.That(roots.Select(root=>root.name),
+                        Has.None.EqualTo("RadialBakeBinding"),
+                        module+": 空のBake結果を残してはいけません。");
+
+                    Light[] lights=Object.FindObjectsByType<Light>(FindObjectsInactive.Include);
+                    Assert.That(lights.Count(light=>light.type==LightType.Directional),Is.EqualTo(1),module);
+                    Camera[] cameras=Object.FindObjectsByType<Camera>(FindObjectsInactive.Include);
+                    Assert.That(cameras,Has.Length.EqualTo(1),module);
+                    Assert.That(cameras[0].GetComponent<RadialCamera>(),Is.Not.Null,module);
+                    Assert.That(cameras[0].GetComponent<Omni.Verification.OmniVerificationFlyCamera>(),
+                        Is.Not.Null,module);
+                    Omni.Verification.OmniVerificationSceneControls controls=
+                        cameras[0].GetComponent<Omni.Verification.OmniVerificationSceneControls>();
+                    Assert.That(controls,Is.Not.Null,module);
+                    Assert.That(controls.RadialCamera,Is.SameAs(cameras[0].GetComponent<RadialCamera>()),module);
+                    Assert.That(controls.Motion,Is.Not.Null,module);
+                    bool unsupported=module==OmniStandardUrpShaderVerificationBuilder.UnsupportedModuleScenePath;
+                    Assert.That(controls.Motion.HasTargets,Is.EqualTo(!unsupported),
+                        module+": 比較の組だけを往復させ、変換診断Moduleは動かしません。");
+                }
             }
             finally
             {
@@ -106,6 +130,10 @@ namespace Omni.Editor.Tests
         {
             SceneSetup[] setup=EditorSceneManager.GetSceneManagerSetup();
             var labelMaterials=new System.Collections.Generic.HashSet<Material>();
+            Material tmpSource=AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat");
+            Assert.That(tmpSource,Is.Not.Null);
+            Assert.That(tmpSource.shader,Is.Not.Null);
             try
             {
                 string[] modules=OmniStandardUrpShaderVerificationBuilder.GetModuleScenePaths();
@@ -119,9 +147,8 @@ namespace Omni.Editor.Tests
                     Assert.That(labels,Has.Length.EqualTo(1),module);
                     Material material=labels[0].fontSharedMaterial;
                     Assert.That(material,Is.Not.Null,module);
-                    Assert.That(AssetDatabase.GetAssetPath(material.shader),
-                        Is.EqualTo("Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph"),
-                        module);
+                    // 名札は元のTMP URP Lit Material（現在はOmniのRadial版Shaderを参照）と同じShaderに揃えます。
+                    Assert.That(material.shader,Is.SameAs(tmpSource.shader),module);
                     Assert.That(labelMaterials.Add(material),Is.True,
                         module+" must own a dedicated label Material.");
                 }
@@ -201,36 +228,6 @@ namespace Omni.Editor.Tests
                     entry.SourcePath+" source reference");
                 Assert.That(materials.Count(material=>material.shader==entry.OmniShader),Is.EqualTo(1),
                     entry.SourcePath+" Omni reference");
-            }
-        }
-
-        [Test]
-        public void VerificationWindow_LoadAndUnloadModules_PreservesHub()
-        {
-            SceneSetup[] setup=EditorSceneManager.GetSceneManagerSetup();
-            try
-            {
-                string loaded=OmniStandardUrpShaderVerificationWindow.
-                    LoadHubAndModulesForAutomation();
-                Assert.That(loaded,Does.Contain("22 Modules"));
-                string[] paths=OmniStandardUrpShaderVerificationBuilder.GetModuleScenePaths();
-                Assert.That(paths,Has.Length.EqualTo(22));
-                Assert.That(paths.All(path=>
-                    SceneManager.GetSceneByPath(path).isLoaded),Is.True);
-
-                Assert.That(
-                    OmniStandardUrpShaderVerificationWindow.TryUnloadModules(
-                        out string unloaded),
-                    Is.True,unloaded);
-                Assert.That(unloaded,Does.Contain("Unloaded 22 Modules"));
-                Assert.That(paths.All(path=>
-                    !SceneManager.GetSceneByPath(path).isLoaded),Is.True);
-                Assert.That(
-                    SceneManager.GetSceneByPath(VerificationScene).isLoaded,Is.True);
-            }
-            finally
-            {
-                RestoreSceneSetup(setup);
             }
         }
 

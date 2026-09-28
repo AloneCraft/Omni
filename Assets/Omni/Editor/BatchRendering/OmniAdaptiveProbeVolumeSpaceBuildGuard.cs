@@ -15,9 +15,6 @@ namespace Omni.Editor.BatchRendering
     /// </summary>
     internal sealed class OmniAdaptiveProbeVolumeSpaceBuildGuard : IProcessSceneWithReport
     {
-        private const string MenuPath =
-            "Tools/Omni/Verification/Open Adaptive Probe Volume Verification";
-
         public int callbackOrder => -289;
 
         public void OnProcessScene(Scene scene, BuildReport report)
@@ -169,7 +166,7 @@ namespace Omni.Editor.BatchRendering
                 : scene.path;
             return
                 $"Omni APV space contract failed in scene '{sceneIdentity}', " +
-                $"root '{hierarchyPath}': {detail} Reopen the fixture from {MenuPath}.";
+                $"root '{hierarchyPath}': {detail} Check the OmniAdaptiveProbeVolumeSpace and OmniAdaptiveProbeVolumeSpaceRequirement components on the display root.";
         }
 
         private static bool IsFinite(Vector3 value) =>

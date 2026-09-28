@@ -67,8 +67,8 @@ namespace Omni.Verification.Tests
         {
             var targets = OmniVerificationFlyCameraSceneInstaller.Targets;
 
-            Assert.That(targets.Count, Is.EqualTo(17));
-            Assert.That(targets.Select(target => target.ScenePath).Distinct().Count(), Is.EqualTo(17));
+            Assert.That(targets.Count, Is.EqualTo(21));
+            Assert.That(targets.Select(target => target.ScenePath).Distinct().Count(), Is.EqualTo(21));
             Assert.That(targets.Count(target => target.ScenePath == "Assets/Omni/Verification/Hub.unity" &&
                 target.CameraName == "Regression Camera"), Is.EqualTo(1));
             Assert.That(targets.Any(target => target.CameraName == "Reference Camera" &&
@@ -76,7 +76,7 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
-        public void SceneCatalog_TargetCameraOwnsExactlyOneFlyCamera()
+        public void SceneCatalog_TargetCameraOwnsExactlyOneFlyCameraAndSceneControls()
         {
             foreach (var target in OmniVerificationFlyCameraSceneInstaller.Targets)
             {
@@ -95,6 +95,10 @@ namespace Omni.Verification.Tests
                         camera.GetComponents<OmniVerificationFlyCamera>(),
                         Has.Length.EqualTo(1),
                         target.ScenePath);
+                    Assert.That(
+                        camera.GetComponents<OmniVerificationSceneControls>(),
+                        Has.Length.EqualTo(1),
+                        target.ScenePath);
                 }
                 finally
                 {
@@ -106,8 +110,9 @@ namespace Omni.Verification.Tests
             }
         }
 
+        /// <summary>Shader Module Sceneの主Cameraは生成器が作るため、明示カタログの対象にしません。</summary>
         [Test]
-        public void ShaderModulesHaveNoCameraAndAreNotInstallerTargets()
+        public void ShaderModulesOwnOneGeneratedCameraAndAreNotInstallerTargets()
         {
             string moduleRoot = "Assets/Omni/Verification/Functions/Shaders/Modules";
             string[] modulePaths = AssetDatabase.FindAssets("t:Scene", new[] { moduleRoot })
@@ -122,7 +127,9 @@ namespace Omni.Verification.Tests
                     Camera[] cameras = scene.GetRootGameObjects()
                         .SelectMany(root => root.GetComponentsInChildren<Camera>(true))
                         .ToArray();
-                    Assert.That(cameras, Is.Empty, path);
+                    Assert.That(cameras, Has.Length.EqualTo(1), path);
+                    Assert.That(cameras[0].GetComponents<OmniVerificationFlyCamera>(), Has.Length.EqualTo(1), path);
+                    Assert.That(cameras[0].GetComponents<OmniVerificationSceneControls>(), Has.Length.EqualTo(1), path);
                     Assert.That(OmniVerificationFlyCameraSceneInstaller.Targets.Any(
                         target => target.ScenePath == path), Is.False, path);
                 }

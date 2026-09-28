@@ -35,9 +35,8 @@ namespace Omni.Verification.Editor
         /// <summary>明示操作専用。保存可能な材質/meshと別Sceneを生成し、元Sceneをreloadしません。</summary>
         internal static string BuildScene()
         {
-            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating ||
-                FunctionsShaderComparisonSession.HasActiveSession || FunctionsSingleShaderComparisonSession.HasActiveSession)
-                throw new InvalidOperationException("比較sessionを終了し、安定したEdit Modeで生成してください。");
+            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
+                throw new InvalidOperationException("安定したEdit Modeで生成してください。");
             Scene[] previousScenes = Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt).ToArray();
             if (previousScenes.Any(scene => string.IsNullOrEmpty(scene.path)))
                 throw new InvalidOperationException("加算生成の前に、未命名Sceneを一度保存してください。");

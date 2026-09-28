@@ -2,7 +2,7 @@ param(
     [ValidateSet('run-decal-verification-tests', 'run-decal-input-only-tests', 'run-decal-surface-input-sequence', 'run-decal-checker-input-sequence', 'run-decal-preinput-without-demo', 'run-decal-preinput-with-persistent-demo', 'run-decal-preinput-with-legacy-demo', 'run-decal-flooruv-input-sequence', 'run-decal-demo-tests', 'run-legacy-floor-uv-demo-tests', 'run-decal-brg-rebuild-test', 'run-decal-brg-input-diagnostic', 'run-decal-brg-material-repeat-diagnostic', 'run-decal-brg-first-draw-after-import-diagnostic', 'run-decal-brg-checker-single', 'run-decal-brg-checker-single-forwardplus', 'run-decal-brg-checker-two-brg', 'run-decal-brg-checker-after-legacy', 'run-decal-brg-checker-prefix', 'run-decal-brg-checker-build-first', 'run-decal-brg-checker-import-update', 'run-decal-brg-checker-converter-only', 'run-decal-brg-checker-material-only', 'run-decal-brg-checker-import-only', 'run-decal-brg-checker-four-legacy', 'run-decal-brg-frame-diagnostic', 'run-decal-brg-graphics-trace', 'run-decal-brg-frame-debugger-pilot', 'run-shader-pipeline-validator-tests', 'check-generated-shader-errors',
         'capture-terminal-decal-octave-isolation', 'capture-terminal-decal-inputs', 'capture-terminal-lit-floor-calibration',
         'capture-terminal-decal-decomposition', 'capture-terminal-natural-gameview', 'capture-terminal-natural-floor-proof', 'run-logical-projection-regression-test',
-        'generate-radial-user-lit-sidecar', 'capture-terminal-natural-shadow-control', 'run-functions-shader-comparison-tests', 'run-decal-brg-depth-priming-diagnostic', 'run-decal-brg-culling-factor-diagnostic', 'run-decal-brg-priming-factor-diagnostic', 'run-decal-brg-azimuth-sweep-diagnostic', 'run-decal-brg-opaque-color-diagnostic')]
+        'generate-radial-user-lit-sidecar', 'capture-terminal-natural-shadow-control', 'run-decal-brg-depth-priming-diagnostic', 'run-decal-brg-culling-factor-diagnostic', 'run-decal-brg-priming-factor-diagnostic', 'run-decal-brg-azimuth-sweep-diagnostic', 'run-decal-brg-opaque-color-diagnostic')]
     [Parameter(Mandatory = $true)][string]$Command,
     [int]$TimeoutSeconds = 600
 )
@@ -48,14 +48,6 @@ $decalSources = @(
     'Assets/Development/Tests/EditMode/OmniManager/ShaderPatcherCorpusTests.cs',
     'Assets/Omni/Verification/Editor/DecalVerificationSceneBuilder.cs',
     'Assets/Omni/Verification/Editor/DecalOctaveDemoWindow.cs',
-    'Assets/Omni/Verification/Editor/FunctionsShaderComparisonWindow.cs',
-    'Assets/Omni/Verification/Editor/FunctionsShaderComparisonSession.cs',
-    'Assets/Omni/Verification/Editor/FunctionsSingleShaderComparisonSession.cs',
-    'Assets/Development/Tests/EditMode/OmniVerification/FunctionsShaderComparisonSessionTests.cs',
-    'Assets/Development/Tests/EditMode/OmniVerification/FunctionsShaderComparisonGpuTests.cs',
-    'Assets/Development/Tests/EditMode/OmniVerification/FunctionsSingleShaderComparisonSessionTests.cs',
-    'Assets/Development/Tests/EditMode/OmniVerification/FunctionsSingleShaderComparisonGpuTests.cs',
-    'Assets/Development/Tests/EditMode/OmniVerification/FunctionsSingleShaderComparisonSceneGpuTests.cs',
     'Assets/Omni/Verification/Runtime/LightingVerificationCaptureService.cs',
     'Assets/Omni/Verification/Runtime/AssemblyInfo.cs',
     'Assets/Development/Tools/Editor/ProjectAutomation/TerminalDecalInputCapture.cs',
@@ -281,36 +273,6 @@ if ($Command.StartsWith('run-')) {
             'Omni.Verification.Tests.DecalVerificationSceneTests.Build_PreservesDirtySceneAndLightmapBindings' = 1
             'Omni.Verification.Tests.DecalVerificationSceneTests.TerminalGraphChecker_HasOpaqueCoarseColorsAndOriginalGraphConversion' = 1
             'Omni.Verification.Tests.DecalVerificationSceneTests.TerminalGraphChecker_RemainsFixed_WithUnconvertedNegativeControl_ForwardPlusBrgTerminal' = 1
-        }
-    } elseif ($Command -eq 'run-functions-shader-comparison-tests') {
-        @{
-            'Omni.Verification.Tests.FunctionsShaderComparisonSessionTests.StartDoesNotWriteAndRoundTripRestoresExactGlobals' = 1
-            'Omni.Verification.Tests.FunctionsShaderComparisonSessionTests.UnsupportedOrCompositeFeatureIsRejectedWithoutWrites' = 6
-            'Omni.Verification.Tests.FunctionsShaderComparisonSessionTests.ExplicitReadDetectsForeignValuesWithoutWrites' = 1
-            'Omni.Verification.Tests.FunctionsShaderComparisonSessionTests.FailedOwnedRestoreKeepsRecoveryAndRejectsNewWrites' = 3
-            'Omni.Verification.Tests.FunctionsShaderComparisonSessionTests.ForeignChangeAfterPartialRestoreIsNotOverwritten' = 1
-            'Omni.Verification.Tests.FunctionsShaderComparisonSessionTests.OnlyAnActiveEditModeControllerBlocksTheSession' = 4
-            'Omni.Verification.Tests.FunctionsShaderComparisonGpuTests.Depth_GlobalWarpRoundTripReachesRealDraw' = 1
-            'Omni.Verification.Tests.FunctionsShaderComparisonGpuTests.Decal_SingleLitRoundTripPreservesOtherShadersAndRestoresRealDraw' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.ProjectorOffOn_RestoresReferenceAndAssetBytesWithoutChangingShaderAsset' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.ForeignSceneEditIsPreservedAndNeverClearedByRestore' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.ForeignProjectorReferenceIsNotOverwritten' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.DisabledExistingMarkerIsRejectedBeforeAnySlotMutation' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.UnknownSourceShaderIsRejectedAndOnlySelectedMultiSlotsAreCloned' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.ExistingEnabledMarkerIsNeverOwnedOrDestroyed' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.CommonAndSingleSessionsAreMutuallyExclusive' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.FailedRestoreFiltersOnlyOwnedSceneSaveAndRetainsRecovery' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.ExplicitlyRegisteredOwnedWitnessIsRejectedWithoutRegistryMutation' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.SavingCopyRestoresBeforeSerializationAndDoesNotPersistClone' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.BeforePlayLifecycleHookRestoresWithoutEnteringPlayMode' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.SceneDropdownOpenCallbackPreservesSelectedDestinationAcrossRefresh' = 1
-            'Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests.FailedWindowCloseReopensWithOwnedRecoveryAndCanFinishRestore' = 1
-            'Omni.Verification.Tests.FunctionsShaderComparisonGpuTests.Isolation_GlobalWarpRoundTripReachesRealDraw' = 1
-            'Omni.Verification.Tests.FunctionsShaderComparisonGpuTests.IsolationNano_OffMayClipButRoundTripRestoresRealDraw' = 1
-            'Omni.Verification.Tests.FunctionsShaderComparisonGpuTests.Lighting_GlobalWarpRoundTripReachesRealDraw' = 1
-            'Omni.Verification.Tests.FunctionsShaderComparisonGpuTests.Depth_IndividualLitShaderRoundTripReachesRealDraw' = 1
-            'Omni.Verification.Tests.FunctionsShaderComparisonGpuTests.Isolation_IndividualLitShaderRoundTripReachesRealDraw' = 1
-            'Omni.Verification.Tests.FunctionsShaderComparisonGpuTests.Lighting_IndividualLitShaderRoundTripReachesRealDraw' = 1
         }
     } elseif ($Command -eq 'run-logical-projection-regression-test') {
         @{

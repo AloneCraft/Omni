@@ -171,14 +171,12 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// 開発ツールは <c>Window/Omni Development/</c>、検証Scene固有の操作はそのSceneのOverlay／Inspectorに置くため、
+        /// <c>Tools/Omni/</c> 配下は検証・開発用途を含めて登録しません。
+        /// </summary>
         private static bool IsForbiddenMenuPath(string menuPath)
         {
-            if (menuPath.StartsWith("Tools/Omni/Verification/", StringComparison.Ordinal) ||
-                menuPath.StartsWith("Tools/Omni/Development/", StringComparison.Ordinal))
-            {
-                return false;
-            }
-
             return menuPath.StartsWith("Omni/", StringComparison.Ordinal) ||
                 menuPath.StartsWith("Tools/Omni/", StringComparison.Ordinal) ||
                 menuPath.StartsWith("Window/Omni/", StringComparison.Ordinal) ||

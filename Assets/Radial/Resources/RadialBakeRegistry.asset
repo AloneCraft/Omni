@@ -41,5 +41,3 @@ MonoBehaviour:
     Data: {fileID: 11400000, guid: fb894747877a1944daa923ded2a9aad9, type: 2}
   - SceneGuid: 0c47962dcd7b685439c10b414dcb1374
     Data: {fileID: 11400000, guid: 8c74ac5f1e873374ca567b6b2443bc88, type: 2}
-  - SceneGuid: 97ee8da90f6fdf44b83d9ed1248c7c96
-    Data: {fileID: 11400000, guid: 1bc7bd16d7cdcd546a6bfc7b41534084, type: 2}

@@ -50,7 +50,6 @@ namespace Omni.Verification.Editor
             EditorSceneManager.activeSceneChangedInEditMode += SceneChanged;
             EditorApplication.playModeStateChanged += PlayModeChanged;
             Undo.undoRedoPerformed += Refresh;
-            FunctionsShaderComparisonWindow.StateChanged += Refresh;
         }
 
         private void OnDisable()
@@ -59,7 +58,6 @@ namespace Omni.Verification.Editor
             EditorSceneManager.activeSceneChangedInEditMode -= SceneChanged;
             EditorApplication.playModeStateChanged -= PlayModeChanged;
             Undo.undoRedoPerformed -= Refresh;
-            FunctionsShaderComparisonWindow.StateChanged -= Refresh;
         }
 
         private void OnFocus() => Refresh();
@@ -164,9 +162,8 @@ namespace Omni.Verification.Editor
         {
             try
             {
-                if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling ||
-                    FunctionsShaderComparisonSession.HasActiveSession || FunctionsSingleShaderComparisonSession.HasActiveSession)
-                    throw new InvalidOperationException("比較sessionを終了し、Edit Modeで開いてください。");
+                if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling)
+                    throw new InvalidOperationException("Edit Modeで開いてください。");
                 if (AssetDatabase.LoadAssetAtPath<SceneAsset>(LegacyFloorUvDemoBuilder.ScenePath) == null)
                     throw new InvalidOperationException("先に『床UVデモを明示生成』を実行してください。");
                 if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -198,7 +195,7 @@ namespace Omni.Verification.Editor
         private static RadialCamera ValidateFloorTarget(MeshRenderer target)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating ||
-                FunctionsShaderComparisonSession.HasActiveSession || FunctionsSingleShaderComparisonSession.HasActiveSession || target == null ||
+                target == null ||
                 SceneManager.sceneCount != 1 || target.gameObject.scene != SceneManager.GetActiveScene() ||
                 target.gameObject.scene.path != LegacyFloorUvDemoBuilder.ScenePath || target.name != DecalVerificationSceneBuilder.ReceiverName)
                 throw new InvalidOperationException("安定したEdit ModeのFloorUvDemo単独Sceneだけが対象です。");

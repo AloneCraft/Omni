@@ -661,13 +661,14 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if (command == "run-functions-shader-comparison-tests")
+            if (command == "run-functions-verification-tests")
             {
-                StartTests(id, "functions-shader-comparison-editmode",
+                StartTests(id, "functions-verification-editmode",
                     new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.FunctionsShaderComparisonSessionTests",
-                        "Omni.Verification.Tests.FunctionsShaderComparisonGpuTests",
-                        "Omni.Verification.Tests.FunctionsSingleShaderComparisonSessionTests" });
+                    new[] { "Omni.Verification.Tests.FunctionsVerificationLauncherBuilderTests",
+                        "Omni.Verification.Tests.OmniVerificationSceneControlsTests",
+                        "Omni.Verification.Tests.OmniVerificationSceneActionsTests",
+                        "Omni.Verification.Tests.OmniVerificationFlyCameraTests" });
                 return;
             }
 
@@ -1998,13 +1999,12 @@ public static class OmniOpenEditorAutomation
                     RadialRenderingSwitch.RenderingMode.Standard),
                 "switch-rendering-radial" => SwitchRenderingMode(
                     RadialRenderingSwitch.RenderingMode.Logarithmic),
-                "open-standard-urp-verification" => OpenProductSceneForVerification(
-                    "open-standard-urp-verification",
-                    "Assets/Omni/Verification/Functions/Shaders/StandardUrpShaders.unity"),
-                "load-standard-urp-modules" =>
-                    OmniStandardUrpShaderVerificationWindow.LoadHubAndModulesForAutomation(),
-                "unload-standard-urp-modules" => UnloadStandardUrpModules(),
-                "install-verification-fly-cameras" => InstallVerificationFlyCameras(),
+                "build-functions-verification-list" =>
+                    Omni.Verification.Editor.FunctionsVerificationLauncherBuilder.Build(),
+                "open-functions-verification" => OpenProductSceneForVerification(
+                    "open-functions-verification",
+                    Omni.Verification.Editor.FunctionsVerificationLauncherBuilder.EntryScenePath),
+                "install-verification-scene-controls" => InstallVerificationSceneControls(),
                 "verification-fly-camera-state" => ReportVerificationFlyCameraState(),
                 "hub-inspection-state" => ReportHubInspectionState(),
                 "hub-inspection-1" => SelectHubInspectionPattern(0),
@@ -3214,13 +3214,6 @@ public static class OmniOpenEditorAutomation
         Scene scene = EditorSceneManager.OpenScene(gardenScenePath, OpenSceneMode.Single);
         SceneView.RepaintAll();
         return "open-garden-scene: " + scene.path;
-    }
-
-    private static string UnloadStandardUrpModules()
-    {
-        if(!OmniStandardUrpShaderVerificationWindow.TryUnloadModules(out string message))
-            throw new InvalidOperationException(message);
-        return message;
     }
 
     private static string OpenProductSceneForVerification(string command, string scenePath)
@@ -8319,17 +8312,17 @@ public static class OmniOpenEditorAutomation
                $"{result.FinalState.Materials.ApplicableSlots}";
     }
 
-    /// <summary>固定カタログ上の検証Sceneへ、主操作Cameraだけを冪等に配線します。</summary>
-    private static string InstallVerificationFlyCameras()
+    /// <summary>固定カタログ上の検証Sceneの主操作Cameraへ、自由飛行と共通操作を冪等に配線します。</summary>
+    private static string InstallVerificationSceneControls()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
         {
             throw new InvalidOperationException(
-                "Verification Fly Camera installation requires Edit Mode.");
+                "Verification scene controls installation requires Edit Mode.");
         }
 
         Omni.Verification.Editor.OmniVerificationFlyCameraSceneInstaller.InstallAll();
-        return "Installed Verification Fly Cameras for the explicit scene catalog.";
+        return "Installed verification fly cameras and scene controls for the explicit scene catalog.";
     }
 
     /// <summary>共通カリング診断状態を返します。</summary>

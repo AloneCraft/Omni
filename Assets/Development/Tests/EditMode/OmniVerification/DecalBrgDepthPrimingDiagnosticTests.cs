@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using NUnit.Framework;
 using Omni.BatchRendering;
 using Omni.Editor.BatchRendering;
@@ -22,11 +23,34 @@ namespace Omni.Verification.Tests
     {
         [UnityTest]
         public IEnumerator ForcedDisabledRoundTripPreservesFirstColorDraw() =>
-            new FunctionsShaderComparisonGpuTests().DiagnoseInitialBrgDepthPriming();
+            new DecalBrgDepthPrimingDiagnostic().DiagnoseInitialBrgDepthPriming();
     }
 
-    public sealed partial class FunctionsShaderComparisonGpuTests
+    /// <summary>Depth Priming診断の本体です。撮影と比較の補助は、削除した比較UIの実描画テストから引き継いだものです。</summary>
+    internal sealed class DecalBrgDepthPrimingDiagnostic
     {
+        [Serializable]
+        private sealed class Observation
+        {
+            public bool requestedWarp;
+            public bool hasSnapshot;
+            public bool radialActive;
+            public float gpuMode;
+            public float cameraNear;
+            public float cameraFar;
+            public int finiteDepthPixels;
+            public int visibleDepthPixels;
+            public int invalidDepthPixels;
+            public string cameraName;
+            public string cameraEntityId;
+            public string backend;
+            public int backendGeneration;
+            public int residentInstances;
+            public Vector3 cameraPosition;
+            public Matrix4x4 viewMatrix;
+            public Matrix4x4 projectionMatrix;
+        }
+
         [Serializable]
         private sealed class PrimingFrame
         {
@@ -51,8 +75,6 @@ namespace Omni.Verification.Tests
         /// <summary>通常UI試験とは別の入口で、各同期requestの間だけ共有runtime設定を所有します。</summary>
         internal IEnumerator DiagnoseInitialBrgDepthPriming()
         {
-            Assert.That(FunctionsSingleShaderComparisonSession.HasActiveSession, Is.False);
-            Assert.That(FunctionsShaderComparisonSession.HasActiveSession, Is.False);
             for (int index = 0; index < SceneManager.sceneCount; index++)
                 Assert.That(SceneManager.GetSceneAt(index).isDirty, Is.False, "未保存Sceneを閉じません。");
             SceneSetup[] originalSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -238,5 +260,105 @@ namespace Omni.Verification.Tests
 
         private static void WritePrimingReport(string directory, PrimingReport report) =>
             File.WriteAllText(Path.Combine(directory, "depth-priming.json"), JsonUtility.ToJson(report, true));
+
+        private static Camera ResolveCamera(Scene scene)
+        {
+            DepthVerificationController depth = scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<DepthVerificationController>(true))
+                .FirstOrDefault();
+            if (depth != null) return depth.ReferenceCamera;
+            LightingVerificationController lighting = scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<LightingVerificationController>(true))
+                .FirstOrDefault();
+            if (lighting != null) return lighting.CaptureCamera;
+            Camera[] cameras = scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Camera>(true))
+                .Where(camera => camera.enabled && camera.gameObject.activeInHierarchy &&
+                    camera.GetComponent<RadialCamera>() != null && camera.GetComponent<RadialCamera>().enabled)
+                .ToArray();
+            Assert.That(cameras.Length, Is.EqualTo(1), "Isolation の対象 Radial Camera が一意ではありません。");
+            return cameras[0];
+        }
+
+        private static Observation Observe(Camera camera, bool requested,
+            LightingVerificationCaptureService.Capture capture)
+        {
+            var result = new Observation
+            {
+                requestedWarp = requested,
+                hasSnapshot = capture.HasRadialSnapshot,
+                radialActive = capture.RadialActive,
+                gpuMode = capture.RadialGpuFrame.Mode,
+                cameraNear = capture.CameraNearClipPlane,
+                cameraFar = capture.CameraFarClipPlane,
+                cameraName = camera.name,
+                cameraEntityId = camera.GetEntityId().ToString(),
+                backend = Omni.BatchRendering.RadialBatchRendererRegistry.Mode.ToString(),
+                backendGeneration = RadialSceneBatchRendererService.BackendGeneration,
+                residentInstances = RadialSceneBatchRendererService.ResidentInstanceCount,
+                cameraPosition = capture.CameraPosition,
+                viewMatrix = capture.ViewMatrix,
+                projectionMatrix = capture.ProjectionMatrix,
+            };
+            foreach (Color value in capture.DepthPixels)
+            {
+                float raw = value.g;
+                if (!float.IsFinite(raw)) { result.invalidDepthPixels++; continue; }
+                result.finiteDepthPixels++;
+                if (IsVisibleDepth(raw))
+                    result.visibleDepthPixels++;
+            }
+            return result;
+        }
+
+        private static bool IsVisibleDepth(float raw) =>
+            SystemInfo.usesReversedZBuffer ? raw > 1e-7f : raw < 1f - 1e-7f;
+
+        private static bool IsDefaultTestBootstrap(Scene scene)
+        {
+            GameObject[] roots = scene.GetRootGameObjects();
+            if (roots.Length != 2 || scene.isDirty || scene.path.Length != 0) return false;
+            GameObject camera = roots.SingleOrDefault(root => root.name == "Main Camera" && root.GetComponent<Camera>() != null);
+            GameObject light = roots.SingleOrDefault(root => root.name == "Directional Light" && root.GetComponent<Light>() != null);
+            if (camera == null || light == null || camera == light ||
+                !camera.activeSelf || !light.activeSelf || camera.transform.childCount != 0 || light.transform.childCount != 0 ||
+                light.GetComponent<Light>().type != LightType.Directional) return false;
+            return camera.GetComponents<Component>().All(component => component != null &&
+                       (component is Transform || component is Camera || component is AudioListener ||
+                        component.GetType().FullName == "UnityEngine.Rendering.Universal.UniversalAdditionalCameraData")) &&
+                   light.GetComponents<Component>().All(component => component != null &&
+                       (component is Transform || component is Light ||
+                        component.GetType().FullName == "UnityEngine.Rendering.Universal.UniversalAdditionalLightData"));
+        }
+
+        private static string DescribeRoots(Scene scene) => string.Join("; ", scene.GetRootGameObjects()
+            .Select(root => root.name + " hideFlags=" + root.hideFlags + " components=[" +
+                string.Join(",", root.GetComponents<Component>().Select(component => component == null ? "missing" : component.GetType().FullName)) + "]"));
+
+        private static bool SameSetup(SceneSetup[] before, SceneSetup[] after)
+        {
+            if (before.Length != after.Length) return false;
+            for (int index = 0; index < before.Length; index++)
+                if (before[index].path != after[index].path || before[index].isActive != after[index].isActive ||
+                    before[index].isLoaded != after[index].isLoaded) return false;
+            return true;
+        }
+
+        private static bool IsSingleShaderFloor(Color color) =>
+            (color.r > 0.03f && color.r > color.g * 2f && color.r > color.b * 2f) ||
+            (color.g > 0.03f && color.g > color.r * 2f && color.g > color.b * 2f);
+
+        private static void RememberSingleShaderAsset(Dictionary<string, string> hashes, string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            hashes[path] = SingleShaderFileHash(path);
+            if (File.Exists(path + ".meta")) hashes[path + ".meta"] = SingleShaderFileHash(path + ".meta");
+        }
+
+        private static string SingleShaderFileHash(string path)
+        {
+            using SHA256 hash = SHA256.Create();
+            return BitConverter.ToString(hash.ComputeHash(File.ReadAllBytes(path))).Replace("-", string.Empty);
+        }
     }
 }

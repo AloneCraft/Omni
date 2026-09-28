@@ -3184,6 +3184,7 @@ GameObject:
   - component: {fileID: 2000166574}
   - component: {fileID: 2000166573}
   - component: {fileID: 2000166572}
+  - component: {fileID: 2000166577}
   m_Layer: 0
   m_Name: Regression Camera
   m_TagString: MainCamera
@@ -3359,6 +3360,22 @@ Transform:
   m_Children: []
   m_Father: {fileID: 140510437}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2000166577
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2000166570}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cf58b7d29485da14abfc932763a76236, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: OmniVerification.Runtime::Omni.Verification.OmniVerificationSceneControls
+  m_RadialCamera: {fileID: 2000166574}
+  m_Motion: {fileID: 0}
+  m_Theme: {fileID: -4733365628477956816, guid: 05f001042bb1368448ecacb6db50b14f, type: 3}
+  m_SortingOrder: 1001
 --- !u!1 &2108390085
 GameObject:
   m_ObjectHideFlags: 0
