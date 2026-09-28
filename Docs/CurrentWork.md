@@ -227,11 +227,16 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 観測: `build-standard-urp-verification` の 13_TerrainLit で、Omni側は描かれるが、Radial有効時の平均輝度が0.06（標準描画では0.42、元Shader側は0.4前後）で、ほぼ黒い（`radialOmniDark`）。Depth Primingを無効にしても同じ。14〜16（closure owner）は標準描画でも暗く、Terrain Componentが供給する入力を持たない構成のため別扱い。
 - 次の切り分け: Radial時のTerrainの描画経路（非保存patch backendかNative Terrainか）、splat／control textureとLight入力の供給を、Legacyの通常Terrainと比べて測る。
 
-### VERIFY-FUNC-002: Functions検証の実画面確認
+### VERIFY-FUNC-002: Functions検証の実画面確認の残り
 
-- 状態: 共通操作（Overlay、Inspector、Play中のパネル、Motion、Motion Vectors表示、一覧への復帰）はEditModeテストと自動生成で確認したが、OS入力による実画面の操作は未確認（2026-09-29）。Light Probe空間診断のInspector（Validate／Fix）の実画面確認も未実施。
-- 受入: 入口 → 01_BakedLit → Radial切替 → Motion → Motion Vectors → 一覧へ戻る、をUnityを最大化したOS入力で1回ずつ行う。
+- 状態: 2026-09-29にUnityを最大化したOS入力で確認済み: Overlayの一覧から入口Sceneを開く、Playの一覧から01_BakedLitを開く、パネルのRadial切替（表示がOFF (standard)へ変わる）、Motion（組が往復する）、Motion Vectors表示（全画面へ切り替わる）、一覧へ戻る（Motion Vectors表示はScene離脱で元に戻る）、Edit ModeのOverlayのRadial切替（Undo可能でSceneがdirtyになる）、TerminalのRootのInspectorのValidate（読むだけでSceneは変わらない）。
+- 未確認: Motion Vectorsをパネルのボタンで OFF にする操作。Radial化したTerminalでValidateが「正常」になること（クリーン後の状態ではMaterialがRadialでないため「対象外」と正しく判定された）。
 
+### VERIFY-FUNC-004: 標準URP ModuleのPlay中にUnityのアサーションが出る
+
+- 状態: 観測済み・原因未確定（2026-09-29）。今回の変更前の複製（`Omni - コピー (2)`）のログにも、01_BakedLitを開いている間に同じものが435件あり、以前からある。
+- 観測: `Assertion failed on expression: 'IsFinite(distanceForSort)'` と `'IsFinite(distanceAlongView)'`。Module ScenesのPlay中に多い（01_BakedLitで8秒に約150件、03_Litで約32件）。入口SceneとD02_EyePlaneStraddlingのPlayでは0件。Edit Modeではまれ。
+- 次の切り分け: Module固有の物（TextMeshProの名札とRadialの名札処理、Play準備で作られるRadial版Material、拡大率100の床）を1つずつ外して件数を比べる。
 ### LIGHT-PROBE-SPACE-001: Light Probe空間変換の対象範囲
 
 - 状態: `RadialLightProbeSampling` の空間変換はScene BRGのMeshRendererだけに入る。BRGを使わない経路（Legacy）のRendererと `SkinnedMeshRenderer` には入っていない。Light Probe Proxy Volumeは未対応。補間のsample位置はprobe anchorが無ければ物体のpivot（objectToWorldの平行移動）で、Unity標準のbounds中心とは異なる。いずれも画面では未確認。
