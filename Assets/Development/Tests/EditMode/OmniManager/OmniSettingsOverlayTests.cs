@@ -121,6 +121,10 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(root.Q<ColorField>(OmniSettingsOverlay.GridXAxisColorFieldName), Is.Not.Null);
             Assert.That(root.Q<ColorField>(OmniSettingsOverlay.GridYAxisColorFieldName), Is.Not.Null);
             Assert.That(root.Q<ColorField>(OmniSettingsOverlay.GridZAxisColorFieldName), Is.Not.Null);
+            Toggle safetyBoundaryFaces =
+                root.Q<Toggle>(OmniSettingsOverlay.SafetyBoundaryFacesToggleName);
+            Assert.That(safetyBoundaryFaces, Is.Not.Null);
+            Assert.That(safetyBoundaryFaces.value, Is.False);
             // 不透明度は各ColorFieldのalphaが唯一の正本で、旧Strength Sliderは存在しない。
             Assert.That(root.Q<Slider>("omni-settings-grid-x-axis-strength"), Is.Null);
             Assert.That(root.Q<Slider>("omni-settings-grid-y-axis-strength"), Is.Null);
@@ -146,6 +150,31 @@ namespace Omni.Editor.Manager.Tests
                 root.Q<Toggle>(OmniSettingsOverlay.LookInvertVerticalToggleName), Is.Not.Null);
             Assert.That(
                 root.Q<Toggle>(OmniSettingsOverlay.TrackballOrbitToggleName), Is.Null);
+        }
+
+        [Test]
+        public void SafetyBoundaryFaces_ControllerUpdatesOnlyTheOwnedViewState()
+        {
+            SceneView secondSceneView = ScriptableObject.CreateInstance<SceneView>();
+            var controller = new OmniSceneOverlayController(m_SceneView, () => { });
+            OmniViewState ownedState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            OmniViewState otherState = OmniViewStateRegistry.GetOrCreate(secondSceneView);
+            bool originalOwned = ownedState.ShowSafetyBoundaryFaces;
+            bool originalOther = otherState.ShowSafetyBoundaryFaces;
+            try
+            {
+                controller.SetShowSafetyBoundaryFaces(true);
+
+                Assert.That(ownedState.ShowSafetyBoundaryFaces, Is.True);
+                Assert.That(otherState.ShowSafetyBoundaryFaces, Is.EqualTo(originalOther));
+            }
+            finally
+            {
+                ownedState.ShowSafetyBoundaryFaces = originalOwned;
+                otherState.ShowSafetyBoundaryFaces = originalOther;
+                controller.Dispose();
+                UnityEngine.Object.DestroyImmediate(secondSceneView);
+            }
         }
 
         [Test]

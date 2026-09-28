@@ -139,6 +139,15 @@ namespace Omni.Editor.Viewport
         internal static bool SuppressBoundaryEdgesForTesting { get; set; }
         internal static int BoundaryFaceIndexForTesting { get; set; } = -1;
         internal static float BoundaryFaceOpacityForTesting { get; set; } = float.NaN;
+
+        /// <summary>
+        /// 安全境界の塗りつぶし面は通常編集ではシーンを覆うため、Viewごとの明示設定でのみ描きます。
+        /// 診断用の抑止は、ユーザー設定より優先します。
+        /// </summary>
+        internal static bool ShouldDrawBoundaryFaces(OmniViewState state) =>
+            !SuppressBoundaryFacesForTesting &&
+            state != null &&
+            state.ShowSafetyBoundaryFaces;
         private static readonly int BoundaryColorId = Shader.PropertyToID("_Color");
         private static readonly int BoundaryWarpCamPosId = Shader.PropertyToID("_WarpCamPos");
         private static readonly int BoundaryVPId = Shader.PropertyToID("_BoundaryVP");
@@ -1118,7 +1127,7 @@ namespace Omni.Editor.Viewport
                 // フラグメントでワープ後深度をSV_Depthへ出し、GPUの深度テストにper-pixelで
                 // 前後関係を解かせます（DrawBoundaryCubeFacesのdoc参照）。Handles.BeginGUI()配下は
                 // 2D画面座標を前提とする特別な解釈なので、その外側で呼ぶ必要があります。
-                if (!SuppressBoundaryFacesForTesting && hasBoundaryFrame)
+                if (ShouldDrawBoundaryFaces(state) && hasBoundaryFrame)
                 {
                     DrawBoundaryCubeFaces(
                         sceneView, state, in boundaryFrame,

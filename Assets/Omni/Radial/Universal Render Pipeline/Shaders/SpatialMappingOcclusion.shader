@@ -70,7 +70,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingO
             }
             ENDHLSL
         }
-    
+
         Pass
         {
             Name "ScenePickingPass"
@@ -80,7 +80,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingO
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP
+                #pragma target 3.5
+            #else
+                #pragma target 4.5
+            #endif
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -98,7 +103,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingO
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP
+                #pragma target 3.5
+            #else
+                #pragma target 4.5
+            #endif
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -106,7 +116,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingO
             #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
-}
+    }
 
     FallBack "Hidden/Universal Render Pipeline/FallbackError"
 }

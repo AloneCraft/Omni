@@ -158,12 +158,15 @@ namespace Omni.Editor.Tests
         }
 
         [Test]
-        public void DevelopmentHasNoAcceptanceOrRelocatedReferenceScenes()
+        public void DevelopmentHasNoAcceptanceOrRelocatedReferenceScenes_AndOnlyApprovedSample()
         {
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Development/ReferenceScenes")),Is.False);
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Development/ReferenceAssets")),Is.False);
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Development/Acceptance")),Is.False);
-            Assert.That(Directory.Exists(Path.GetFullPath("Assets/Development/Samples")),Is.False);
+            string developmentSamples=Path.GetFullPath("Assets/Development/Samples");
+            Assert.That(Directory.Exists(developmentSamples),Is.True);
+            Assert.That(Directory.GetDirectories(developmentSamples)
+                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial" }));
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Samples/Universal Render Pipeline")),Is.True);
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/SharedAssets")),Is.True);
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Settings")),Is.True);

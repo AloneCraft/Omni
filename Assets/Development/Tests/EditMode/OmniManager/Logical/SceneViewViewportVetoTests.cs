@@ -354,6 +354,107 @@ namespace Omni.Logical
             }
         }
 
+        [Test]
+        public void AdditionalSharedCameraPacketTargets_ComposeAndDisposeRequirementsIndependently()
+        {
+            System.Func<bool> previous =
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider;
+            System.IDisposable globalOnly = null;
+            System.IDisposable sceneContent = null;
+            try
+            {
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider =
+                    () => false;
+                globalOnly = RadialGlobalRenderSystem
+                    .RegisterAdditionalSharedCameraPacketTargetProvider(() =>
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .GlobalShaderPacket);
+                sceneContent = RadialGlobalRenderSystem
+                    .RegisterAdditionalSharedCameraPacketTargetProvider(() =>
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .GlobalShaderPacket |
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .SceneViewViewportContent);
+
+                Assert.That(
+                    RadialGlobalRenderSystem
+                        .GetAdditionalSharedCameraPacketTargetRequirements(),
+                    Is.EqualTo(
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .GlobalShaderPacket |
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .SceneViewViewportContent),
+                    "Entities Graphics参加だけでBRG専用camera-relative flagを立ててはいけません。");
+
+                globalOnly.Dispose();
+                globalOnly.Dispose();
+                Assert.That(
+                    RadialGlobalRenderSystem
+                        .GetAdditionalSharedCameraPacketTargetRequirements(),
+                    Is.EqualTo(
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .GlobalShaderPacket |
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .SceneViewViewportContent),
+                    "一方の登録解除が別ownerの登録まで解除しています。");
+
+                sceneContent.Dispose();
+                Assert.That(
+                    RadialGlobalRenderSystem
+                        .GetAdditionalSharedCameraPacketTargetRequirements(),
+                    Is.EqualTo(
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements.None));
+            }
+            finally
+            {
+                globalOnly?.Dispose();
+                sceneContent?.Dispose();
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider = previous;
+                RadialGlobalRenderSystem.MarkDirty();
+            }
+        }
+
+        [Test]
+        public void TryGetViewportVeto_GlobalOnlyTargetDoesNotClaimSceneViewContent()
+        {
+            System.Func<bool> previous =
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider;
+            System.IDisposable globalOnly = null;
+            System.IDisposable sceneContent = null;
+            try
+            {
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider =
+                    () => false;
+                globalOnly = RadialGlobalRenderSystem
+                    .RegisterAdditionalSharedCameraPacketTargetProvider(() =>
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .GlobalShaderPacket);
+
+                Assert.That(
+                    RadialGlobalRenderSystem.TryGetViewportVeto(out string _),
+                    Is.True,
+                    "Game Camera専用の外部drawだけでScene Viewを利用可能にしてはいけません。");
+
+                sceneContent = RadialGlobalRenderSystem
+                    .RegisterAdditionalSharedCameraPacketTargetProvider(() =>
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .GlobalShaderPacket |
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .SceneViewViewportContent);
+                Assert.That(
+                    RadialGlobalRenderSystem.TryGetViewportVeto(out string reason),
+                    Is.False,
+                    $"Scene Viewへ提出する外部対象が存在するのに拒否されました: {reason}");
+            }
+            finally
+            {
+                globalOnly?.Dispose();
+                sceneContent?.Dispose();
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider = previous;
+                RadialGlobalRenderSystem.MarkDirty();
+            }
+        }
+
         /// <summary>枝通知が失敗した場合は、後続のGlobal失効へ進まない既存の例外順序を保持します。</summary>
         [Test]
         public void HierarchyNotification_ThrowingBranchSubscriber_DoesNotInvalidateGlobal()

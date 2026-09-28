@@ -19,6 +19,8 @@ namespace Omni.Editor.Manager.Tests
     {
         private const string LitForwardPassPath =
             "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl";
+        private const string ParticlesEditorPassPath =
+            "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl";
 
         [Test]
         public void Materialize_AbsolutizesOwnRelativeInclude_LitForwardPass()
@@ -304,6 +306,60 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsFalse(result.Failed, result.FailureReason);
             Assert.AreEqual(3, CountOccurrences(
                 result.Text, "float4 omniDepthPositionOS"));
+        }
+
+        [Test]
+        public void ParticleEditorPass_MaterializesEntitySelectionId_FromInstalledUrp()
+        {
+            var fs = new UnityShaderFileSystem();
+            Assert.IsTrue(
+                RadialPipelineProfile.Universal.PassFileForks.TryGetValue(
+                    ParticlesEditorPassPath, out string sidecarPath),
+                "Particle Editor passが製品sidecar生成対象に登録されていません。");
+            Assert.AreEqual(
+                HlslSidecarMaterializer.DestinationPathForProduct(
+                    ParticlesEditorPassPath),
+                sidecarPath);
+            string source = fs.ReadAllText(ParticlesEditorPassPath);
+            Assert.IsNotNull(source, "URPのParticlesEditorPass.hlslが見つかりません。");
+            Assert.AreEqual(1, CountOccurrences(source, "    return _SelectionID;"),
+                "上流URPのParticle Scene Pickingアンカーが変わりました。");
+
+            HlslSidecarMaterializer.MaterializeResult result =
+                HlslSidecarMaterializer.MaterializeRadialLighting(
+                    ParticlesEditorPassPath, fs);
+
+            Assert.IsFalse(result.Failed, result.FailureReason);
+            Assert.AreEqual(0, CountOccurrences(result.Text, "    return _SelectionID;"));
+            Assert.AreEqual(1, CountOccurrences(
+                result.Text, "    return unity_SelectionID;"));
+
+            HlslRewriteRules.RuleResult second = HlslParticleFamilyRewrite.Apply(
+                ParticlesEditorPassPath, result.Text);
+            Assert.IsFalse(second.Failed, second.FailureReason);
+            Assert.AreEqual(result.Text, second.Text,
+                "Particle Picking書き換えは再適用しても変化してはいけません。");
+            Assert.AreEqual(0, second.MatchCount);
+        }
+
+        [Test]
+        public void ParticleEditorPass_UnknownSelectionIdShapeFailsClosed()
+        {
+            var fs = new UnityShaderFileSystem();
+            string source = fs.ReadAllText(ParticlesEditorPassPath);
+            Assert.IsNotNull(source, "URPのParticlesEditorPass.hlslが見つかりません。");
+            string changed = source.Replace(
+                "    return _SelectionID;",
+                "    return ChangedByFutureUrp;");
+            Assert.AreNotEqual(source, changed,
+                "上流URPのParticle Scene Pickingアンカーが変わりました。");
+
+            HlslRewriteRules.RuleResult result = HlslParticleFamilyRewrite.Apply(
+                ParticlesEditorPassPath, changed);
+
+            Assert.IsTrue(result.Failed,
+                "未知のParticle Picking形状を部分変換してはいけません。");
+            StringAssert.Contains("selection ID", result.FailureReason);
         }
 
         [TestCase("ParticlesLitForwardPass.hlsl", true)]

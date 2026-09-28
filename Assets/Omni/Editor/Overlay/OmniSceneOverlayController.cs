@@ -95,6 +95,13 @@ namespace Omni.Editor.Overlay
             State.ConnectionWireEnabled = value;
         }
 
+        /// <summary>有限な安全境界の半透明面を表示するかどうかを設定します。</summary>
+        internal void SetShowSafetyBoundaryFaces(bool value)
+        {
+            if (m_IsDisposed) return;
+            State.ShowSafetyBoundaryFaces = value;
+        }
+
         /// <summary>固定グリッドの3平面を原点に置くか、カメラへ追従させるかを設定します。</summary>
         internal void SetGridFollowsCamera(bool value)
         {

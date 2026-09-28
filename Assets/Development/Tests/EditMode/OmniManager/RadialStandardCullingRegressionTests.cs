@@ -117,6 +117,62 @@ namespace Omni.Editor.Manager.Tests
 
             AssertApplyUsesUnityStandardCullingAndRestores(selfCentered);
         }
+
+        [Test]
+        public void ExternalGlobalPacketTarget_DoesNotEnableBrgCameraRelativeInstanceData()
+        {
+            Camera camera = CreateOwnerDriverAndCamera(
+                out RadialCamera driver,
+                logicalNear: "1",
+                linearRadius: 10f,
+                autoRadialScale: false,
+                name: "ExternalGlobalPacketTarget_Camera");
+            ConfigureNonLinearProjection(driver);
+            System.Func<bool> previous =
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider;
+            System.IDisposable globalTarget = null;
+            System.IDisposable cameraRelativeTarget = null;
+            try
+            {
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider =
+                    () => false;
+                globalTarget = RadialGlobalRenderSystem
+                    .RegisterAdditionalSharedCameraPacketTargetProvider(() =>
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .GlobalShaderPacket |
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .SceneViewViewportContent);
+
+                RadialGlobalRenderSystem.ApplyForCamera(camera);
+                Assert.That(RadialGlobalRenderSystem.LastSharedCameraPacket.Enabled,
+                    Is.True);
+                Assert.That(
+                    RadialGlobalRenderSystem.LastSharedCameraPacket
+                        .UsesCameraRelativeInstanceData,
+                    Is.False,
+                    "Entities Graphicsのplain global参加をBRG resident upload扱いしてはいけません。");
+
+                cameraRelativeTarget = RadialGlobalRenderSystem
+                    .RegisterAdditionalSharedCameraPacketTargetProvider(() =>
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .GlobalShaderPacket |
+                        RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements
+                            .CameraRelativeInstanceData);
+                RadialGlobalRenderSystem.ApplyForCamera(camera);
+                Assert.That(
+                    RadialGlobalRenderSystem.LastSharedCameraPacket
+                        .UsesCameraRelativeInstanceData,
+                    Is.True,
+                    "Scene BRG要件がある場合だけcamera-relative instance dataを有効にします。");
+            }
+            finally
+            {
+                cameraRelativeTarget?.Dispose();
+                globalTarget?.Dispose();
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider = previous;
+                RadialGlobalRenderSystem.MarkDirty();
+            }
+        }
         [Test]
         public void ObserverCamera_UsesFiniteStandardCullingMatrix()
         {

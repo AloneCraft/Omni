@@ -63,7 +63,10 @@ void OmniPickingPickFrag(
 #ifdef OMNI_RADIAL_TMP_LABEL_VISIBILITY
     clip(OmniRadialLabelVisibleValue() - 0.5);
 #endif
-    color = _SelectionID;
+    // BRG / Entities Graphics は unity_EntityId と submesh index から個々の
+    // Entity selection ID を解決します。非DOTS variantではURPが
+    // unity_SelectionIDを_SelectionIDへ定義するため、GameObject Pickingも同じ式です。
+    color = unity_SelectionID;
     depth = OmniRadialResolveFragmentDepth(
         input.positionOS, input.positionCS.z);
 }

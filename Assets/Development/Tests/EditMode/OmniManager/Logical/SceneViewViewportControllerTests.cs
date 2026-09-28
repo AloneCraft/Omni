@@ -1,12 +1,14 @@
 using System;
 using NUnit.Framework;
 using Omni.Editor.Manager.Tests;
+using Omni.Editor.SceneViewNavigation;
 
 namespace Omni.Logical
 {
     /// <summary>
     /// SceneViewViewportControllerの編集ナビゲーション（Overlay「設定」の15°回転・1段接近・
-    /// 投影切替・視点復元）が、姿勢を即時に置き換えた成功時に不変条件モニタへ通知する契約を固定します。
+    /// 投影切替・視点復元・設定元Cameraへの一回同期）が、姿勢を即時に置き換えた成功時に
+    /// 不変条件モニタへ通知する契約を固定します。
     /// </summary>
     /// <remarks>
     /// UB-014: Overlayのボタン操作はScene ViewのIMGUI入力として届かないため、通知が無いと
@@ -15,6 +17,52 @@ namespace Omni.Logical
     [TestFixture]
     public class SceneViewViewportControllerTests
     {
+        private sealed class HierarchySelectionProxyStub : global::UnityEngine.ScriptableObject
+        {
+            internal int StableIdentity;
+            internal bool Available = true;
+        }
+
+        public enum ReplacedHierarchyProxyCancellation
+        {
+            DifferentIdentity,
+            CurrentProxyDestroyed,
+            TargetUnavailable,
+            IdentityAdapterRemoved,
+            DifferentSceneView,
+        }
+
+        private static (IDisposable navigation, IDisposable identity)
+            RegisterHierarchyProxyStubAdapters()
+        {
+            IDisposable navigation = OmniNavigationSelectionTargetRegistry.Register(
+                (global::UnityEditor.SceneView _, global::UnityEngine.Object selected,
+                    out OmniNavigationTarget navigationTarget) =>
+                {
+                    navigationTarget = default;
+                    if (selected is not HierarchySelectionProxyStub proxy || !proxy.Available)
+                    {
+                        return OmniNavigationSelectionTargetResolution.NotHandled;
+                    }
+
+                    navigationTarget = new OmniNavigationTarget(Position3.Zero, Scalar.One);
+                    return OmniNavigationSelectionTargetResolution.Resolved;
+                });
+            IDisposable identity = OmniNavigationSelectionTargetRegistry.RegisterStableIdentityResolver(
+                (global::UnityEngine.Object selected, out object stableIdentity) =>
+                {
+                    stableIdentity = null;
+                    if (selected is not HierarchySelectionProxyStub proxy || !proxy.Available)
+                    {
+                        return false;
+                    }
+
+                    stableIdentity = proxy.StableIdentity;
+                    return true;
+                });
+            return (navigation, identity);
+        }
+
         private const string NotifyCall = "NotifyEditingViewReplaced(";
 
         [Test]
@@ -87,6 +135,20 @@ namespace Omni.Logical
                 // F専用の「Focus frame applied」を記録する通知は流用しない
                 StringAssert.DoesNotContain("NotifyFocusFrameApplied", body);
             }
+        }
+
+        [Test]
+        public void TrySyncViewToWarpCamera()
+        {
+            string body = Slice(
+                ReadControllerSource(),
+                "private static bool TrySyncViewToWarpCamera(",
+                "private static void CaptureViewBasis(");
+            StringAssert.Contains(
+                "NotifyEditingViewReplaced(sceneView, \"Align to Source Camera\")",
+                body,
+                "基準カメラへの一回同期はScene View姿勢の明示置換なので、" +
+                "次Repaintの比較基準から外す必要があります。");
         }
 
         [Test]
@@ -341,6 +403,399 @@ namespace Omni.Logical
                 global::UnityEngine.Object.DestroyImmediate(otherSceneView);
                 global::UnityEngine.Object.DestroyImmediate(other);
                 global::UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void HierarchyDoubleClick_RegisteredNonGameObjectInvokesFocusExactlyOnce()
+        {
+            var target = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            IDisposable registration = OmniNavigationSelectionTargetRegistry.Register(
+                (global::UnityEditor.SceneView _, global::UnityEngine.Object selected,
+                    out OmniNavigationTarget navigationTarget) =>
+                {
+                    navigationTarget = default;
+                    if (selected != target)
+                    {
+                        return OmniNavigationSelectionTargetResolution.NotHandled;
+                    }
+
+                    navigationTarget = new OmniNavigationTarget(
+                        Position3.Zero,
+                        Scalar.One);
+                    return OmniNavigationSelectionTargetResolution.Resolved;
+                });
+            try
+            {
+                int focusCount = 0;
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(target, sceneView);
+
+                Assert.That(
+                    SceneViewViewportController.TryHandleHierarchyFrameSelectedForTesting(
+                        sceneView,
+                        target,
+                        _ =>
+                        {
+                            focusCount++;
+                            return true;
+                        }),
+                    Is.True);
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target,
+                        sceneView,
+                        _ =>
+                        {
+                            focusCount++;
+                            return true;
+                        }),
+                    Is.False,
+                    "Entity Proxy相当の選択もコマンド成功後に二重適用しません。");
+                Assert.That(focusCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                registration.Dispose();
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                global::UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void HierarchyDoubleClick_RegisteredNonGameObjectUsesFallbackOnceWhenCommandIsMissing()
+        {
+            var target = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            IDisposable registration = OmniNavigationSelectionTargetRegistry.Register(
+                (global::UnityEditor.SceneView _, global::UnityEngine.Object selected,
+                    out OmniNavigationTarget navigationTarget) =>
+                {
+                    navigationTarget = selected == target
+                        ? new OmniNavigationTarget(Position3.Zero, Scalar.One)
+                        : default;
+                    return selected == target
+                        ? OmniNavigationSelectionTargetResolution.Resolved
+                        : OmniNavigationSelectionTargetResolution.NotHandled;
+                });
+            try
+            {
+                int focusCount = 0;
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(target, sceneView);
+
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target, sceneView, _ => { focusCount++; return true; }),
+                    Is.True);
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target, sceneView, _ => { focusCount++; return true; }),
+                    Is.False);
+                Assert.That(focusCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                registration.Dispose();
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                global::UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void HierarchyDoubleClick_ReplacedProxyCommandFramesSameIdentityExactlyOnce()
+        {
+            var original = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var replacement = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            original.StableIdentity = replacement.StableIdentity = 42;
+            (IDisposable navigation, IDisposable identity) = RegisterHierarchyProxyStubAdapters();
+            try
+            {
+                int focusCount = 0;
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(original, sceneView);
+                global::UnityEngine.Object.DestroyImmediate(original);
+
+                Assert.That(
+                    SceneViewViewportController.TryHandleHierarchyFrameSelectedForTesting(
+                        sceneView, replacement, _ => { focusCount++; return true; }),
+                    Is.True);
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        replacement, sceneView, _ => { focusCount++; return true; }),
+                    Is.False);
+                Assert.That(focusCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                identity.Dispose();
+                navigation.Dispose();
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                if (original != null)
+                {
+                    global::UnityEngine.Object.DestroyImmediate(original);
+                }
+
+                global::UnityEngine.Object.DestroyImmediate(replacement);
+            }
+        }
+
+        [Test]
+        public void HierarchyDoubleClick_ReplacedProxyFallbackFramesSameIdentityExactlyOnce()
+        {
+            var original = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var replacement = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            original.StableIdentity = replacement.StableIdentity = 42;
+            (IDisposable navigation, IDisposable identity) = RegisterHierarchyProxyStubAdapters();
+            try
+            {
+                int focusCount = 0;
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(original, sceneView);
+                global::UnityEngine.Object.DestroyImmediate(original);
+
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        replacement, sceneView, _ => { focusCount++; return true; }),
+                    Is.True);
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        replacement, sceneView, _ => { focusCount++; return true; }),
+                    Is.False);
+                Assert.That(focusCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                identity.Dispose();
+                navigation.Dispose();
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                if (original != null)
+                {
+                    global::UnityEngine.Object.DestroyImmediate(original);
+                }
+
+                global::UnityEngine.Object.DestroyImmediate(replacement);
+            }
+        }
+
+        [TestCase(ReplacedHierarchyProxyCancellation.DifferentIdentity)]
+        [TestCase(ReplacedHierarchyProxyCancellation.CurrentProxyDestroyed)]
+        [TestCase(ReplacedHierarchyProxyCancellation.TargetUnavailable)]
+        [TestCase(ReplacedHierarchyProxyCancellation.IdentityAdapterRemoved)]
+        [TestCase(ReplacedHierarchyProxyCancellation.DifferentSceneView)]
+        public void HierarchyDoubleClick_ReplacedProxyCancelsWhenContextChanges(
+            ReplacedHierarchyProxyCancellation cancellation)
+        {
+            var original = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var replacement = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            var otherSceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            original.StableIdentity = replacement.StableIdentity = 42;
+            (IDisposable navigation, IDisposable identity) = RegisterHierarchyProxyStubAdapters();
+            try
+            {
+                int focusCount = 0;
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(original, sceneView);
+                global::UnityEngine.Object.DestroyImmediate(original);
+
+                switch (cancellation)
+                {
+                    case ReplacedHierarchyProxyCancellation.DifferentIdentity:
+                        replacement.StableIdentity = 43;
+                        break;
+                    case ReplacedHierarchyProxyCancellation.CurrentProxyDestroyed:
+                        global::UnityEngine.Object.DestroyImmediate(replacement);
+                        break;
+                    case ReplacedHierarchyProxyCancellation.TargetUnavailable:
+                        replacement.Available = false;
+                        break;
+                    case ReplacedHierarchyProxyCancellation.IdentityAdapterRemoved:
+                        identity.Dispose();
+                        break;
+                }
+
+                global::UnityEditor.SceneView activeView =
+                    cancellation == ReplacedHierarchyProxyCancellation.DifferentSceneView
+                        ? otherSceneView
+                        : sceneView;
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        replacement, activeView, _ => { focusCount++; return true; }),
+                    Is.False,
+                    $"{cancellation}後に古いダブルクリックを別の対象へ適用しません。");
+                Assert.That(focusCount, Is.Zero);
+            }
+            finally
+            {
+                identity.Dispose();
+                navigation.Dispose();
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                global::UnityEngine.Object.DestroyImmediate(otherSceneView);
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                if (original != null)
+                {
+                    global::UnityEngine.Object.DestroyImmediate(original);
+                }
+
+                if (replacement != null)
+                {
+                    global::UnityEngine.Object.DestroyImmediate(replacement);
+                }
+            }
+        }
+
+        [Test]
+        public void HierarchyDoubleClick_NonGameObjectResolverLossDiscardsFallback()
+        {
+            var target = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            IDisposable registration = OmniNavigationSelectionTargetRegistry.Register(
+                (global::UnityEditor.SceneView _, global::UnityEngine.Object selected,
+                    out OmniNavigationTarget navigationTarget) =>
+                {
+                    navigationTarget = selected == target
+                        ? new OmniNavigationTarget(Position3.Zero, Scalar.One)
+                        : default;
+                    return selected == target
+                        ? OmniNavigationSelectionTargetResolution.Resolved
+                        : OmniNavigationSelectionTargetResolution.NotHandled;
+                });
+            try
+            {
+                int focusCount = 0;
+                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(target, sceneView);
+                registration.Dispose();
+
+                Assert.That(
+                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                        target,
+                        sceneView,
+                        _ =>
+                        {
+                            focusCount++;
+                            return true;
+                        }),
+                    Is.False,
+                    "World破棄やAdapter解除後の古いProxyへフォーカスしません。");
+                Assert.That(focusCount, Is.Zero);
+            }
+            finally
+            {
+                registration.Dispose();
+                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                global::UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void FocusSelection_StandardProxyFrameRefreshesPhysicalViewBasis()
+        {
+            var target = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            global::UnityEngine.Object[] previousSelection = global::UnityEditor.Selection.objects;
+            IDisposable registration = OmniNavigationSelectionTargetRegistry.Register(
+                (global::UnityEditor.SceneView _, global::UnityEngine.Object selected,
+                    out OmniNavigationTarget navigationTarget) =>
+                {
+                    navigationTarget = default;
+                    return selected == target
+                        ? OmniNavigationSelectionTargetResolution.DeferToUnity
+                        : OmniNavigationSelectionTargetResolution.NotHandled;
+                });
+            try
+            {
+                sceneView.pivot = new global::UnityEngine.Vector3(10f, 20f, 30f);
+                Assert.That(SceneViewViewportController.TryGetViewportStateSnapshot(
+                    sceneView, out SceneViewViewportController.ViewportStateSnapshot before), Is.True);
+                sceneView.pivot = new global::UnityEngine.Vector3(1200f, 40f, -300f);
+                global::UnityEditor.Selection.activeObject = target;
+                Assert.That(SceneViewViewportController.UsesVirtualViewport(sceneView), Is.False);
+
+                // Proxy相当の選択は標準Frame Selectedへ委譲されます。Unity側の成否とは別に、
+                // 次のLayoutが参照する物理pivotの比較基準は現在のScene Viewと一致する必要があります。
+                _ = SceneViewViewportController.FocusSelection(sceneView);
+
+                Assert.That(SceneViewViewportController.TryGetViewportStateSnapshot(
+                    sceneView, out SceneViewViewportController.ViewportStateSnapshot after), Is.True);
+                Assert.That(after.LastUnityPivot, Is.EqualTo(sceneView.pivot));
+                Assert.That(after.LastUnityPivot, Is.Not.EqualTo(before.LastUnityPivot));
+                Assert.That(global::UnityEditor.Selection.activeObject, Is.SameAs(target));
+            }
+            finally
+            {
+                registration.Dispose();
+                global::UnityEditor.Selection.objects = previousSelection;
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                global::UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void FocusSelection_ReplacedProxyKeepsFarNearCycleForSameIdentity()
+        {
+            var original = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var replacement = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var different = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
+            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
+            global::UnityEngine.Object[] previousSelection = global::UnityEditor.Selection.objects;
+            original.StableIdentity = replacement.StableIdentity = 42;
+            different.StableIdentity = 43;
+            (IDisposable navigation, IDisposable identity) = RegisterHierarchyProxyStubAdapters();
+            try
+            {
+                sceneView.pivot = new global::UnityEngine.Vector3(0f, 0f, -5f);
+                sceneView.size = 5f;
+                Assert.That(SceneViewViewportController.ResetFocusFrameCycleForTesting(sceneView), Is.True);
+
+                global::UnityEditor.Selection.activeObject = original;
+                Assert.That(SceneViewViewportController.FocusSelection(sceneView), Is.True);
+                Assert.That(
+                    SceneViewViewportController.TryGetFocusFrameSelectionForTesting(
+                        sceneView, out global::UnityEngine.Object firstTarget, out bool firstNear),
+                    Is.True);
+                Assert.That(firstTarget, Is.SameAs(original));
+                Assert.That(firstNear, Is.False);
+
+                // Hierarchyによる再選択で旧Proxyが破棄されても、同じEntityの次のFは近距離です。
+                global::UnityEditor.Selection.activeObject = replacement;
+                global::UnityEngine.Object.DestroyImmediate(original);
+                Assert.That(SceneViewViewportController.FocusSelection(sceneView), Is.True);
+                Assert.That(
+                    SceneViewViewportController.TryGetFocusFrameSelectionForTesting(
+                        sceneView, out global::UnityEngine.Object secondTarget, out bool secondNear),
+                    Is.True);
+                Assert.That(secondTarget, Is.SameAs(replacement));
+                Assert.That(secondNear, Is.True,
+                    "非表示Scene Viewのsize反映時期に依存せず、近距離フレーム適用を確認します。");
+
+                // 同じ座標と範囲でも別Entityなら新しい遠距離フレームから始めます。
+                global::UnityEditor.Selection.activeObject = different;
+                Assert.That(SceneViewViewportController.FocusSelection(sceneView), Is.True);
+                Assert.That(
+                    SceneViewViewportController.TryGetFocusFrameSelectionForTesting(
+                        sceneView, out global::UnityEngine.Object thirdTarget, out bool thirdNear),
+                    Is.True);
+                Assert.That(thirdTarget, Is.SameAs(different));
+                Assert.That(thirdNear, Is.False);
+            }
+            finally
+            {
+                identity.Dispose();
+                navigation.Dispose();
+                global::UnityEditor.Selection.objects = previousSelection;
+                SceneViewViewportController.ResetFocusFrameCycleForTesting(sceneView);
+                global::UnityEngine.Object.DestroyImmediate(sceneView);
+                if (original != null)
+                {
+                    global::UnityEngine.Object.DestroyImmediate(original);
+                }
+
+                global::UnityEngine.Object.DestroyImmediate(replacement);
+                global::UnityEngine.Object.DestroyImmediate(different);
             }
         }
 

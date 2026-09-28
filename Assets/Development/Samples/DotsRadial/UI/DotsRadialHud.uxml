@@ -1,0 +1,50 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="DotsRadialHud.uss" />
+    <ui:VisualElement name="interaction-surface" class="interaction-surface" picking-mode="Position" />
+    <ui:VisualElement name="panel" class="panel">
+        <ui:Label name="title" text="DOTS RADIAL SAMPLE" class="title" />
+        <ui:Label text="RMB + WASD  •  Q / E  •  SHIFT" class="controls" />
+        <ui:Label text="HOVER: 説明  •  LMB: 固定  •  ESC: 解除" class="controls interaction-help" />
+        <ui:Label name="stats" text="Play ModeでDOTS entityを生成します" class="stats" />
+        <ui:Label name="load-label" text="LOAD ENTITIES" class="group-label" />
+        <ui:VisualElement name="load-row" class="button-row">
+            <ui:Button name="gallery" text="Gallery" />
+            <ui:Button name="load-4096" text="4,096" />
+            <ui:Button name="load-16384" text="16,384" />
+            <ui:Button name="load-65536" text="65,536" />
+        </ui:VisualElement>
+        <ui:Label name="update-label" text="UPDATE RATE" class="group-label" />
+        <ui:VisualElement name="update-row" class="button-row">
+            <ui:Button name="update-0" text="0%" />
+            <ui:Button name="update-1" text="1%" />
+            <ui:Button name="update-10" text="10%" />
+            <ui:Button name="update-100" text="100%" />
+        </ui:VisualElement>
+        <ui:Label name="status" text="" class="status" />
+    </ui:VisualElement>
+    <ui:VisualElement name="target-connector" class="target-connector" picking-mode="Ignore" />
+    <ui:VisualElement name="target-marker" class="target-marker" picking-mode="Ignore">
+        <ui:Label text="" class="target-marker-core" />
+    </ui:VisualElement>
+    <ui:VisualElement name="sprite-mask-marker" class="sprite-mask-marker" picking-mode="Ignore">
+        <ui:Label text="?" />
+    </ui:VisualElement>
+    <ui:VisualElement name="callout" class="callout" picking-mode="Ignore">
+        <ui:VisualElement class="callout-header">
+            <ui:Label name="callout-title" text="展示物" class="callout-title" />
+            <ui:Button name="callout-close" text="×" class="callout-close" />
+        </ui:VisualElement>
+        <ui:Label name="callout-route" text="Route" class="callout-route" />
+        <ui:Label name="callout-summary" text="" class="callout-summary" />
+        <ui:VisualElement name="callout-details" class="callout-details">
+            <ui:Label name="callout-shader" text="" class="callout-meta" />
+            <ui:Label name="callout-family" text="" class="callout-meta" />
+            <ui:Label name="callout-mesh" text="" class="callout-meta" />
+            <ui:Label name="callout-detail" text="" class="callout-detail" />
+        </ui:VisualElement>
+        <ui:VisualElement name="callout-candidates" class="callout-candidates">
+            <ui:Label name="callout-candidate-count" text="1 / 1" class="callout-candidate-count" />
+            <ui:Button name="callout-next" text="次の対象" class="callout-next" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -514,6 +514,7 @@ namespace Omni.Editor.SceneViewNavigation
         {
             OmniNavigationAnchor anchor;
             OmniPointerSurfaceStatus panSurfaceStatus = OmniPointerSurfaceStatus.Miss;
+            bool deferToUnity = false;
             bool anchorResolved = kind == OmniNavigationGestureKind.Pan
                 ? OmniNavigationAnchorResolver.TryResolvePan(
                     sceneView,
@@ -521,8 +522,17 @@ namespace Omni.Editor.SceneViewNavigation
                     current.mousePosition,
                     out anchor,
                     out panSurfaceStatus)
+                : kind == OmniNavigationGestureKind.Orbit
+                    ? OmniNavigationAnchorResolver.TryResolveOrbit(
+                        sceneView, viewState, current.mousePosition,
+                        out anchor, out deferToUnity)
                 : OmniNavigationAnchorResolver.TryResolve(
-                    sceneView, viewState, current.mousePosition, out anchor);
+                    sceneView, viewState, current.mousePosition,
+                    out anchor, out deferToUnity);
+            if (deferToUnity)
+            {
+                return false;
+            }
             if (!anchorResolved ||
                 !Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
                     sceneView, out Omni.Logical.Position3 startEye))
@@ -625,7 +635,7 @@ namespace Omni.Editor.SceneViewNavigation
             state.Gesture = gesture;
             if (kind == OmniNavigationGestureKind.Pan)
             {
-                OmniSceneHover.Pin(sceneView, anchor.Target);
+                OmniSceneHover.Pin(sceneView, anchor.Target as GameObject);
             }
             GUIUtility.hotControl = gesture.ControlId;
             if (UsesRelativePointerCapture(kind))
@@ -1092,6 +1102,14 @@ namespace Omni.Editor.SceneViewNavigation
             RouterState state,
             Event current)
         {
+            if (OmniApproachDriver.ResolveNavigationTarget(
+                    sceneView, Selection.activeObject, out _) ==
+                OmniNavigationSelectionTargetResolution.DeferToUnity)
+            {
+                ClearWheelSession(state);
+                return false;
+            }
+
             double now = EditorApplication.timeSinceStartup;
             OmniNavigationAnchor anchor;
             bool continuingWheelBurst = false;
@@ -1113,8 +1131,15 @@ namespace Omni.Editor.SceneViewNavigation
                 continuingWheelBurst = true;
             }
             else if (!OmniNavigationAnchorResolver.TryResolve(
-                         sceneView, viewState, current.mousePosition, out anchor))
+                         sceneView, viewState, current.mousePosition,
+                         out anchor, out bool deferToUnity))
             {
+                if (deferToUnity)
+                {
+                    ClearWheelSession(state);
+                    return false;
+                }
+
                 ReportFailure(
                     sceneView, state, "wheel-anchor",
                     OmniL10n.Tr("Could not resolve the anchor for the wheel."),
@@ -1292,6 +1317,21 @@ namespace Omni.Editor.SceneViewNavigation
             current.Use();
             sceneView.Repaint();
             return true;
+        }
+
+        private static void ClearWheelSession(RouterState state)
+        {
+            if (state == null)
+            {
+                return;
+            }
+
+            state.HasWheelAnchor = false;
+            state.HasDeferredWheelAnchor = false;
+            state.HasWheelSession = false;
+            state.WheelAccumulator = 0d;
+            state.WheelTotalSteps = 0d;
+            state.WheelAtApproachLimit = false;
         }
 
         /// <summary>
@@ -1790,11 +1830,13 @@ namespace Omni.Editor.SceneViewNavigation
         {
             // カーソル下の対象へは、外接球ではなく実際に当たった面の点へ近づきます（UB-049）。
             // 当たらない・向きが論理空間と一致しない・選択やPivotのアンカーは、今の外接球のままです。
+            GameObject gameObjectTarget = anchor.Target as GameObject;
             if (anchor.Source != OmniNavigationAnchorSource.PointerHit ||
                 !anchor.HasTarget ||
+                gameObjectTarget == null ||
                 !pointerDirectionMatchesLogical ||
                 !OmniApproachDriver.TryResolvePointerSurfacePoint(
-                    anchor.Target, startEye, pointerDirection,
+                    gameObjectTarget, startEye, pointerDirection,
                     out Omni.Logical.Position3 surfacePoint))
             {
                 return anchor;

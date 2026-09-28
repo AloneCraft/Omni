@@ -1,0 +1,35 @@
+{
+  "name": "Omni.DotsRadial.Sample.Tests",
+  "rootNamespace": "Omni.Development.DotsRadial.Tests",
+  "references": [
+    "Omni.DotsRadial.Sample",
+    "Omni.DotsRadial.Sample.Editor",
+    "Radial.Runtime",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Entities.Graphics",
+    "Unity.Mathematics",
+    "Unity.Mathematics.Extensions",
+    "Unity.Transforms",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.2D.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

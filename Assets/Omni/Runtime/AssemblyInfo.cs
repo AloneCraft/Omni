@@ -8,5 +8,6 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Omni.BatchRendering.Runtime")]
 [assembly: InternalsVisibleTo("Omni.PlanetSurface.Runtime")]
 [assembly: InternalsVisibleTo("Omni.Editor")]
+[assembly: InternalsVisibleTo("Omni.DotsRadial.Sample")]
 [assembly: InternalsVisibleTo("Assembly-CSharp")]
 [assembly: InternalsVisibleTo("OmniVerification.Runtime")]

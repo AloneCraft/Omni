@@ -88,6 +88,31 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void BoundaryFaces_DefaultToHiddenAndRequireExplicitViewSetting()
+        {
+            var state = new OmniViewState();
+            bool originalSuppression = OmniEditorSpatialBoundary.SuppressBoundaryFacesForTesting;
+            try
+            {
+                OmniEditorSpatialBoundary.SuppressBoundaryFacesForTesting = false;
+
+                Assert.That(state.ShowSafetyBoundaryFaces, Is.False);
+                Assert.That(OmniEditorSpatialBoundary.ShouldDrawBoundaryFaces(null), Is.False);
+                Assert.That(OmniEditorSpatialBoundary.ShouldDrawBoundaryFaces(state), Is.False);
+
+                state.ShowSafetyBoundaryFaces = true;
+                Assert.That(OmniEditorSpatialBoundary.ShouldDrawBoundaryFaces(state), Is.True);
+
+                OmniEditorSpatialBoundary.SuppressBoundaryFacesForTesting = true;
+                Assert.That(OmniEditorSpatialBoundary.ShouldDrawBoundaryFaces(state), Is.False);
+            }
+            finally
+            {
+                OmniEditorSpatialBoundary.SuppressBoundaryFacesForTesting = originalSuppression;
+            }
+        }
+
+        [Test]
         public void BoundaryFaceVertices_AreExactlyTheSameEightCornersAsBoundaryEdges()
         {
             Vector3[] faceVertices =

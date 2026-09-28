@@ -742,12 +742,7 @@ namespace Omni.Logical
                 return;
             }
 
-            s_SelectedObjects.Clear();
-            GameObject[] selectedObjects = Selection.gameObjects;
-            for (int i = 0; i < selectedObjects.Length; i++)
-            {
-                s_SelectedObjects.Add(selectedObjects[i]);
-            }
+            RefreshSelectedHighlightOwners();
 
             // 対数側の Transform ギズモは、Standard 側のクリック判定より**先**に処理します。
             // ハンドルを先に登録しておくことで、HandleUtility の最近傍コントロール調停
@@ -1223,6 +1218,10 @@ namespace Omni.Logical
             // 比較表示・Unity表示・Play Modeでは制御IDすら取得せず、既存経路を完全に維持します。
             if (!IsSelfCenteredRadialPickingMode(sceneView, state, e))
             {
+                if (OmniSceneViewNativePickingPriorityRegistry.HasPriority(sceneView))
+                {
+                    ClearSelfCenteredLayoutControl(sceneView);
+                }
                 ReleaseSelfCenteredRadialPickingControl(sceneView);
                 return false;
             }
@@ -1521,6 +1520,14 @@ namespace Omni.Logical
         {
             if (sceneView == null || sceneView.camera == null ||
                 EditorApplication.isPlaying || state == null || state.OverlayHidden)
+            {
+                return PanelPickingRoute.None;
+            }
+
+            // このScene Viewへ実EntityのPicking/Outlineを提出している拡張には
+            // Unity標準の選択入力を渡します。Omni側がPointerDownを消費すると
+            // native BRGのPicking view自体が発生しません。
+            if (OmniSceneViewNativePickingPriorityRegistry.HasPriority(sceneView))
             {
                 return PanelPickingRoute.None;
             }
@@ -1872,6 +1879,16 @@ namespace Omni.Logical
         {
             Event e = Event.current;
             s_PickingPromotionCallCount++;
+            if (OmniSceneViewNativePickingPriorityRegistry.HasPriority(sceneView))
+            {
+                // 優先権の切替前に記録したLayout IDを再登録してはならない。
+                ClearSelfCenteredLayoutControl(sceneView);
+                s_PickingPromotionLayoutMatches = false;
+                s_PickingPromotionShouldApply = false;
+                s_PickingPromotionSelfControl = 0;
+                return;
+            }
+
             bool layoutMatches = sceneView != null &&
                 s_SelfCenteredLayoutControlId != 0 &&
                 s_SelfCenteredLayoutSceneViewId == sceneView.GetEntityId();
@@ -1925,10 +1942,28 @@ namespace Omni.Logical
             // RadialGlobalEditorDriver.ResolveDriverの自己中心分岐と同じ判定を共有することで、
             // オーバーレイ非表示中（画面はUnity標準描画）にクリックだけRadial GPUピッカー経路の
             // ままという食い違いを防ぎます。
+            // Native Entity Picking が有効な展示Sceneでは、この既定Controlを登録すると
+            // UnityのRectSelectionより先にMouseDownを所有してしまう。
             return e != null && !e.alt && !EditorApplication.isPlaying &&
                    sceneView != null && sceneView.camera != null &&
                    !sceneView.camera.orthographic && state != null &&
-                   state.IsSelfCenteredRadialSceneViewActive;
+                   state.IsSelfCenteredRadialSceneViewActive &&
+                   !OmniSceneViewNativePickingPriorityRegistry.HasPriority(sceneView);
+        }
+
+        private static void ClearSelfCenteredLayoutControl(SceneView sceneView)
+        {
+            if (sceneView == null ||
+                s_SelfCenteredLayoutSceneViewId != sceneView.GetEntityId())
+            {
+                return;
+            }
+
+            s_SelfCenteredLayoutControlId = 0;
+            s_SelfCenteredLayoutSceneViewId = EntityId.None;
+            s_SelfCenteredPanelLayoutNearestControl = 0;
+            s_SelfCenteredPanelLayoutSceneViewId = EntityId.None;
+            s_SelfCenteredPanelLayoutCaptureEligible = false;
         }
 
         /// <summary>
@@ -3003,6 +3038,37 @@ namespace Omni.Logical
             s_DragStartMouse = default;
         }
 
+        private static void ClearComparisonLayoutControl(SceneView sceneView)
+        {
+            if (sceneView == null ||
+                s_ComparisonLayoutSceneViewId != sceneView.GetEntityId())
+            {
+                return;
+            }
+
+            s_ComparisonLayoutControlId = 0;
+            s_ComparisonLayoutSceneViewId = EntityId.None;
+            s_ComparisonPanelLayoutNearestControl = 0;
+            s_ComparisonPanelLayoutSceneViewId = EntityId.None;
+            s_ComparisonPanelLayoutCaptureEligible = false;
+        }
+
+        /// <summary>
+        /// 実Entityを標準Pickingへ提出しているScene Viewでは、Comparisonの
+        /// IMGUI Controlも解放してUnityの選択入力へ渡します。
+        /// </summary>
+        internal static bool YieldComparisonPickingToNative(SceneView sceneView)
+        {
+            if (!OmniSceneViewNativePickingPriorityRegistry.HasPriority(sceneView))
+            {
+                return false;
+            }
+
+            ReleaseComparisonPickingControl(sceneView);
+            ClearComparisonLayoutControl(sceneView);
+            return true;
+        }
+
         private static bool IsComparisonPickingOwner(SceneView sceneView, int controlId)
         {
             return sceneView != null && controlId != 0 &&
@@ -3045,6 +3111,13 @@ namespace Omni.Logical
             // 直前LayoutのScene View固有IDを優先し、Unity 6.5のイベント間ID変動を避けます。
             int generatedControlId =
                 GUIUtility.GetControlID(ComparisonPickingControlHint, FocusType.Passive);
+            // UI Toolkit経路だけでなく、このIMGUI経路にも同じ優先権を適用する。
+            // GetControlIDのイベント間順序を保ち、default control登録前に譲る。
+            if (YieldComparisonPickingToNative(sceneView))
+            {
+                return false;
+            }
+
             Event e = Event.current;
             int controlId = ResolveComparisonPickingControlId(
                 sceneView, e, generatedControlId);
@@ -5325,6 +5398,39 @@ namespace Omni.Logical
             {
                 GL.wireframe = previousWireframe;
             }
+        }
+
+        /// <summary>
+        /// 比較表示で選択ハイライトを描くGameObject集合を、現在の輪郭所有権に従って更新します。
+        /// </summary>
+        /// <remarks>
+        /// Entity Proxyや混合選択ではUnity標準Selection Passが選択全体を描くため、比較表示も
+        /// 自前ハイライトを棄権します。純粋なGameObject／Component選択では従来どおりです。
+        /// </remarks>
+        private static void RefreshSelectedHighlightOwners()
+        {
+            s_SelectedObjects.Clear();
+            if (!OmniSelectionOutlineOwnership.ShouldDrawCustomOutline)
+            {
+                return;
+            }
+
+            GameObject[] selectedObjects = Selection.gameObjects;
+            for (int i = 0; i < selectedObjects.Length; i++)
+            {
+                GameObject selected = selectedObjects[i];
+                if (selected != null)
+                {
+                    s_SelectedObjects.Add(selected);
+                }
+            }
+        }
+
+        /// <summary>比較表示の選択ハイライト集合を更新し、対象数をテストへ返します。</summary>
+        internal static int RefreshSelectedHighlightOwnersForTesting()
+        {
+            RefreshSelectedHighlightOwners();
+            return s_SelectedObjects.Count;
         }
 
         /// <summary>

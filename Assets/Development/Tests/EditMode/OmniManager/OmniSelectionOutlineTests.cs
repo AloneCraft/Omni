@@ -152,6 +152,7 @@ namespace Omni.Editor.Manager.Tests
         public void TearDown()
         {
             Selection.objects = Array.Empty<Object>();
+            OmniSelectionOutline.RefreshSelectionCacheForTesting();
             for (int i = m_CreatedObjects.Count - 1; i >= 0; i--)
             {
                 if (m_CreatedObjects[i] != null)
@@ -162,6 +163,271 @@ namespace Omni.Editor.Manager.Tests
 
             m_CreatedObjects.Clear();
             MeshSilhouetteEdgeCache.Clear();
+        }
+
+        /// <summary>選択が無い場合は標準設定を復元できるNone経路になります。</summary>
+        [Test]
+        public void SelectionOutlineOwnership_NoSelection_UsesNone()
+        {
+            Assert.That(
+                OmniSelectionOutlineOwnership.ResolveRoute(
+                    null, null, Array.Empty<Object>()),
+                Is.EqualTo(OmniSelectionOutlineRoute.None));
+        }
+
+        /// <summary>通常MeshRendererを持つ純粋なGameObject／Component選択だけ自前輪郭にします。</summary>
+        [Test]
+        public void SelectionOutlineOwnership_PureGameObjectAndComponent_UsesOmniCustom()
+        {
+            var gameObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            gameObject.name = "OmniSelectionOutline ownership";
+            m_CreatedObjects.Add(gameObject);
+            Transform component = gameObject.transform;
+
+            Assert.That(
+                OmniSelectionOutlineOwnership.ResolveRoute(
+                    gameObject, null, new Object[] { gameObject }),
+                Is.EqualTo(OmniSelectionOutlineRoute.OmniCustom));
+            Assert.That(
+                OmniSelectionOutlineOwnership.ResolveRoute(
+                    component, gameObject, new Object[] { component }),
+                Is.EqualTo(OmniSelectionOutlineRoute.OmniCustom));
+        }
+
+        /// <summary>自前輪郭が描けない空ObjectやSpriteは標準輪郭を抑止しません。</summary>
+        [Test]
+        public void SelectionOutlineOwnership_UnsupportedRendererOrEmptyObject_UsesUnityNative()
+        {
+            var empty = new GameObject("Empty outline selection");
+            var sprite = new GameObject("Sprite outline selection");
+            sprite.AddComponent<SpriteRenderer>();
+            m_CreatedObjects.Add(empty);
+            m_CreatedObjects.Add(sprite);
+
+            Assert.That(
+                OmniSelectionOutlineOwnership.ResolveRoute(
+                    empty, null, new Object[] { empty }),
+                Is.EqualTo(OmniSelectionOutlineRoute.UnityNative));
+            Assert.That(
+                OmniSelectionOutlineOwnership.ResolveRoute(
+                    sprite, null, new Object[] { sprite }),
+                Is.EqualTo(OmniSelectionOutlineRoute.UnityNative));
+        }
+
+        /// <summary>Meshと未対応Rendererの混在選択はUnity標準へ一括で委ねます。</summary>
+        [Test]
+        public void SelectionOutlineOwnership_MeshWithSpriteChild_UsesUnityNative()
+        {
+            var root = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var sprite = new GameObject("Sprite child");
+            sprite.transform.SetParent(root.transform);
+            sprite.AddComponent<SpriteRenderer>();
+            m_CreatedObjects.Add(root);
+
+            Assert.That(
+                OmniSelectionOutlineOwnership.ResolveRoute(
+                    root, null, new Object[] { root }),
+                Is.EqualTo(OmniSelectionOutlineRoute.UnityNative));
+        }
+
+        /// <summary>CPU輪郭が頂点を読めないMeshは標準Selection Passへ委ねます。</summary>
+        [Test]
+        public void SelectionOutlineOwnership_UnreadableMesh_UsesUnityNative()
+        {
+            var gameObject = new GameObject("Unreadable outline mesh");
+            m_CreatedObjects.Add(gameObject);
+            MeshFilter filter = gameObject.AddComponent<MeshFilter>();
+            gameObject.AddComponent<MeshRenderer>();
+            var mesh = new Mesh
+            {
+                vertices = new[]
+                {
+                    Vector3.zero,
+                    Vector3.right,
+                    Vector3.up,
+                },
+                triangles = new[] { 0, 1, 2 },
+            };
+            filter.sharedMesh = mesh;
+            try
+            {
+                mesh.UploadMeshData(true);
+                Assert.That(mesh.isReadable, Is.False);
+                Assert.That(
+                    OmniSelectionOutlineOwnership.ResolveRoute(
+                        gameObject, null, new Object[] { gameObject }),
+                    Is.EqualTo(OmniSelectionOutlineRoute.UnityNative));
+            }
+            finally
+            {
+                filter.sharedMesh = null;
+                Object.DestroyImmediate(mesh);
+            }
+        }
+
+        /// <summary>Entity Proxy相当の非GameObject選択はUnity標準輪郭へ委ねます。</summary>
+        [Test]
+        public void SelectionOutlineOwnership_NonGameObjectActiveObjectOrContext_UsesUnityNative()
+        {
+            var gameObject = new GameObject("OmniSelectionOutline ownership context");
+            m_CreatedObjects.Add(gameObject);
+            SelectionOutlineProxyForTests proxy =
+                ScriptableObject.CreateInstance<SelectionOutlineProxyForTests>();
+            try
+            {
+                Assert.That(
+                    OmniSelectionOutlineOwnership.ResolveRoute(
+                        proxy, null, new Object[] { proxy }),
+                    Is.EqualTo(OmniSelectionOutlineRoute.UnityNative));
+                Assert.That(
+                    OmniSelectionOutlineOwnership.ResolveRoute(
+                        gameObject, proxy, new Object[] { gameObject }),
+                    Is.EqualTo(OmniSelectionOutlineRoute.UnityNative));
+            }
+            finally
+            {
+                Object.DestroyImmediate(proxy);
+            }
+        }
+
+        /// <summary>GameObjectと非GameObjectの混合選択では描画経路を混在させません。</summary>
+        [Test]
+        public void SelectionOutlineOwnership_MixedSelection_UsesUnityNative()
+        {
+            var gameObject = new GameObject("OmniSelectionOutline ownership mixed");
+            m_CreatedObjects.Add(gameObject);
+            SelectionOutlineProxyForTests proxy =
+                ScriptableObject.CreateInstance<SelectionOutlineProxyForTests>();
+            try
+            {
+                Assert.That(
+                    OmniSelectionOutlineOwnership.ResolveRoute(
+                        gameObject, null, new Object[] { gameObject, proxy }),
+                    Is.EqualTo(OmniSelectionOutlineRoute.UnityNative));
+            }
+            finally
+            {
+                Object.DestroyImmediate(proxy);
+            }
+        }
+
+        /// <summary>Omniが退避した標準輪郭設定はtrue／falseのどちらもそのまま復元します。</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void SelectionOutlineSuppression_RestoresOriginalUserSetting(bool originalSetting)
+        {
+            Selection.objects = Array.Empty<Object>();
+            OmniSelectionOutline.RefreshSelectionCacheForTesting();
+            Assert.That(
+                Omni.Logical.SceneViewViewportController
+                    .TryGetSelectionOutlineSettingForTesting(out bool settingBeforeTest),
+                Is.True,
+                "Unity 6.6のAnnotationUtility.showSelectionOutline契約を確認できません。");
+            try
+            {
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController
+                        .TrySetSelectionOutlineSettingForTesting(originalSetting),
+                    Is.True);
+                Omni.Logical.SceneViewViewportController
+                    .SetSelectionOutlineSuppressedForTesting(true);
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController
+                        .TryGetSelectionOutlineSettingForTesting(out bool suppressed),
+                    Is.True);
+                Assert.That(suppressed, Is.False);
+
+                Omni.Logical.SceneViewViewportController
+                    .SetSelectionOutlineSuppressedForTesting(false);
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController
+                        .TryGetSelectionOutlineSettingForTesting(out bool restoredAfterSelection),
+                    Is.True);
+                Assert.That(restoredAfterSelection, Is.EqualTo(originalSetting),
+                    "Entity選択または選択解除へ切り替えた際に元設定を復元する必要があります。");
+
+                Omni.Logical.SceneViewViewportController
+                    .SetSelectionOutlineSuppressedForTesting(true);
+                Omni.Logical.SceneViewViewportController.RestoreSelectionOutlineForTesting();
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController
+                        .TryGetSelectionOutlineSettingForTesting(out bool restoredForReload),
+                    Is.True);
+                Assert.That(restoredForReload, Is.EqualTo(originalSetting),
+                    "Scene／Domain Reloadの終了処理でも元設定を復元する必要があります。");
+            }
+            finally
+            {
+                Omni.Logical.SceneViewViewportController.RestoreSelectionOutlineForTesting();
+                Omni.Logical.SceneViewViewportController
+                    .TrySetSelectionOutlineSettingForTesting(settingBeforeTest);
+            }
+        }
+
+        /// <summary>Unity標準経路ではGameObjectが含まれていても自前描画キャッシュを空にします。</summary>
+        [Test]
+        public void SelectionOutlineOwnership_UnityNativeRoute_AbstainsFromCustomCache()
+        {
+            var gameObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            gameObject.name = "OmniSelectionOutline ownership cache";
+            m_CreatedObjects.Add(gameObject);
+            SelectionOutlineProxyForTests proxy =
+                ScriptableObject.CreateInstance<SelectionOutlineProxyForTests>();
+            try
+            {
+                Selection.objects = new Object[] { gameObject, proxy };
+                OmniSelectionOutline.RefreshSelectionCacheForTesting();
+
+                Assert.That(
+                    OmniSelectionOutline.CurrentRoute,
+                    Is.EqualTo(OmniSelectionOutlineRoute.UnityNative));
+                Assert.That(
+                    OmniSelectionOutlineOwnership.ShouldDrawCustomOutline,
+                    Is.False);
+                Assert.That(
+                    OmniSelectionOutlineOwnership.ShouldSuppressNativeOutline,
+                    Is.False);
+                Assert.That(
+                    OmniSelectionOutline.SelectedMeshFiltersForDrawing,
+                    Is.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(proxy);
+            }
+        }
+
+        /// <summary>比較表示もグローバル所有権に従い、混合選択では自前ハイライトを描きません。</summary>
+        [Test]
+        public void SelectionOutlineOwnership_ComparisonHighlight_AbstainsForMixedSelection()
+        {
+            var gameObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            gameObject.name = "OmniSelectionOutline comparison owner";
+            m_CreatedObjects.Add(gameObject);
+            SelectionOutlineProxyForTests proxy =
+                ScriptableObject.CreateInstance<SelectionOutlineProxyForTests>();
+            try
+            {
+                Selection.objects = new Object[] { gameObject };
+                OmniSelectionOutline.RefreshSelectionCacheForTesting();
+                Assert.That(
+                    Omni.Logical.LinearReferenceMeshRenderer
+                        .RefreshSelectedHighlightOwnersForTesting(),
+                    Is.EqualTo(1),
+                    "純粋なGameObject選択では従来の比較ハイライトを維持します。");
+
+                Selection.objects = new Object[] { gameObject, proxy };
+                OmniSelectionOutline.RefreshSelectionCacheForTesting();
+                Assert.That(
+                    Omni.Logical.LinearReferenceMeshRenderer
+                        .RefreshSelectedHighlightOwnersForTesting(),
+                    Is.Zero,
+                    "混合選択ではUnity標準輪郭だけを描き、比較ハイライトを重ねません。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(proxy);
+            }
         }
 
         /// <summary>
@@ -425,9 +691,10 @@ namespace Omni.Editor.Manager.Tests
         {
             var parent = new GameObject("OmniSelectionOutlineTests CachedParent");
             m_CreatedObjects.Add(parent);
-            var child = new GameObject("OmniSelectionOutlineTests CachedChild");
+            var child = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            child.name = "OmniSelectionOutlineTests CachedChild";
             child.transform.SetParent(parent.transform, false);
-            MeshFilter expected = child.AddComponent<MeshFilter>();
+            MeshFilter expected = child.GetComponent<MeshFilter>();
 
             // selectionChangedの購読を持つ静的コンストラクタを先に確実に実行します。
             // 未初期化の型へSelection変更を先行させると、その最初の通知だけは購読前なので
@@ -759,32 +1026,49 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Unity標準アウトラインの抑制条件が、対数だけでなく標準（Perspective）でも
-        /// 有効になることを固定します。
+        /// 純粋なGameObject選択では表示方式を問わず標準輪郭を抑制し、非GameObject選択では
+        /// Unity標準Selection Passへ戻すことを固定します。
         /// </summary>
         [Test]
         public void ShouldSuppressSelectionOutline()
         {
+            var selected = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            selected.name = "OmniSelectionOutline suppression owner";
+            m_CreatedObjects.Add(selected);
+            Selection.activeGameObject = selected;
+            OmniSelectionOutline.RefreshSelectionCacheForTesting();
+
+            // Perspective は標準モードでも抑制する（自前輪郭と二重にしないため）。
+            Camera camera = CreateCamera();
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.ShouldSuppressSelectionOutline(camera),
+                Is.True);
+
+            // Orthographic も自前輪郭を描くため、Unity標準は二重表示を避けて抑制する。
+            camera = CreateCamera();
+            camera.orthographic = true;
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.ShouldSuppressSelectionOutline(camera),
+                Is.True);
+
+            SelectionOutlineProxyForTests proxy =
+                ScriptableObject.CreateInstance<SelectionOutlineProxyForTests>();
+            try
             {
-                // Perspective は標準モードでも抑制する（自前輪郭と二重にしないため）。
-                Camera camera = CreateCamera();
+                Selection.activeObject = proxy;
+                OmniSelectionOutline.RefreshSelectionCacheForTesting();
                 Assert.That(
                     Omni.Logical.SceneViewViewportController.ShouldSuppressSelectionOutline(camera),
-                    Is.True);
-            }
-            {
-                // Orthographic も自前輪郭を描くため、Unity標準は二重表示を避けて抑制する。
-                Camera camera = CreateCamera();
-                camera.orthographic = true;
-                Assert.That(
-                    Omni.Logical.SceneViewViewportController.ShouldSuppressSelectionOutline(camera),
-                    Is.True);
-            }
-            {
+                    Is.False,
+                    "非GameObject選択ではUnity標準輪郭が所有者です。");
                 Assert.That(
                     Omni.Logical.SceneViewViewportController.ShouldSuppressSelectionOutline(
                         (Camera)null),
                     Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(proxy);
             }
         }
 
@@ -985,6 +1269,11 @@ namespace Omni.Editor.Manager.Tests
     /// 判定するため、これで実体と同じ判定結果を再現できます。
     /// </summary>
     internal sealed class SphereLabelBillboard : MonoBehaviour
+    {
+    }
+
+    /// <summary>Unity.Entitiesへの参照なしでEntitySelectionProxy相当を再現するテスト用Objectです。</summary>
+    internal sealed class SelectionOutlineProxyForTests : ScriptableObject
     {
     }
 }

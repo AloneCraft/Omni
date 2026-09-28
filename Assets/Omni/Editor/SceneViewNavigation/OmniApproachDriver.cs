@@ -150,6 +150,13 @@ namespace Omni.Editor.SceneViewNavigation
                 return;
             }
 
+            if (ResolveNavigationTarget(
+                    sceneView, Selection.activeObject, out _) ==
+                OmniNavigationSelectionTargetResolution.DeferToUnity)
+            {
+                return;
+            }
+
             OmniEditorSettings settings = OmniEditorSettings.instance;
             int steps = OmniNavigationMath.ResolveScrollSteps(
                 viewState.ApproachScrollAccumulator - current.delta.y,
@@ -171,7 +178,7 @@ namespace Omni.Editor.SceneViewNavigation
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
             bool hasFocus = TryResolveNavigationTarget(
-                Selection.activeGameObject, out OmniNavigationTarget target);
+                sceneView, Selection.activeObject, out OmniNavigationTarget target);
             Omni.Logical.Position3 focus = target.Position;
             Omni.Logical.Scalar radius = Omni.Logical.Scalar.Zero;
             if (hasFocus &&
@@ -662,6 +669,62 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
+        /// Unityの選択対象から、接近の基準となる論理位置と論理半径を解決します。
+        /// </summary>
+        /// <remarks>
+        /// GameObjectとComponentは従来のRenderer／Logical.Transform経路を使い、
+        /// ScriptableObjectなどは<see cref="OmniNavigationSelectionTargetRegistry"/>へ委譲します。
+        /// </remarks>
+        internal static bool TryResolveNavigationTarget(
+            UnityEngine.Object selected,
+            out OmniNavigationTarget target)
+        {
+            return TryResolveNavigationTarget(null, selected, out target);
+        }
+
+        /// <summary>
+        /// Scene Viewの表示空間を考慮して、Unityの選択対象から接近対象を解決します。
+        /// </summary>
+        internal static bool TryResolveNavigationTarget(
+            SceneView sceneView,
+            UnityEngine.Object selected,
+            out OmniNavigationTarget target)
+        {
+            return ResolveNavigationTarget(sceneView, selected, out target) ==
+                OmniNavigationSelectionTargetResolution.Resolved;
+        }
+
+        /// <summary>Scene View表示との互換性を含めて選択対象を解決します。</summary>
+        internal static OmniNavigationSelectionTargetResolution ResolveNavigationTarget(
+            SceneView sceneView,
+            UnityEngine.Object selected,
+            out OmniNavigationTarget target)
+        {
+            target = default;
+            if (selected == null)
+            {
+                return OmniNavigationSelectionTargetResolution.NotHandled;
+            }
+
+            if (selected is GameObject gameObject)
+            {
+                return TryResolveNavigationTarget(gameObject, out target)
+                    ? OmniNavigationSelectionTargetResolution.Resolved
+                    : OmniNavigationSelectionTargetResolution.NotHandled;
+            }
+
+            if (selected is Component component)
+            {
+                return TryResolveNavigationTarget(component.gameObject, out target)
+                    ? OmniNavigationSelectionTargetResolution.Resolved
+                    : OmniNavigationSelectionTargetResolution.NotHandled;
+            }
+
+            return OmniNavigationSelectionTargetRegistry.Resolve(
+                sceneView, selected, out target);
+        }
+
+        /// <summary>
         /// 選択対象から、接近の基準となる論理位置と論理半径を解決します。
         /// </summary>
         internal static bool TryResolveNavigationTarget(
@@ -800,13 +863,25 @@ namespace Omni.Editor.SceneViewNavigation
         /// <see cref="TryResolveNavigationTarget"/>の全直径を正本にします。
         /// </remarks>
         internal static bool TryResolveApproachFocus(
-            GameObject selected,
+            UnityEngine.Object selected,
+            out Omni.Logical.Position3 focus,
+            out Omni.Logical.Scalar radius)
+        {
+            return TryResolveApproachFocus(null, selected, out focus, out radius);
+        }
+
+        /// <summary>
+        /// Scene Viewの表示空間を考慮し、診断・Overlay表示向けに半径を投影します。
+        /// </summary>
+        internal static bool TryResolveApproachFocus(
+            SceneView sceneView,
+            UnityEngine.Object selected,
             out Omni.Logical.Position3 focus,
             out Omni.Logical.Scalar radius)
         {
             focus = Omni.Logical.Position3.Zero;
             radius = Omni.Logical.Scalar.Zero;
-            if (!TryResolveNavigationTarget(selected, out OmniNavigationTarget target) ||
+            if (!TryResolveNavigationTarget(sceneView, selected, out OmniNavigationTarget target) ||
                 !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
                     target.Diameter, -1, out radius))
             {
@@ -815,6 +890,18 @@ namespace Omni.Editor.SceneViewNavigation
 
             focus = target.Position;
             return true;
+        }
+
+        /// <summary>
+        /// GameObjectを使う既存の診断・テスト向け互換境界です。
+        /// </summary>
+        internal static bool TryResolveApproachFocus(
+            GameObject selected,
+            out Omni.Logical.Position3 focus,
+            out Omni.Logical.Scalar radius)
+        {
+            return TryResolveApproachFocus(
+                (UnityEngine.Object)selected, out focus, out radius);
         }
 
         /// <summary>

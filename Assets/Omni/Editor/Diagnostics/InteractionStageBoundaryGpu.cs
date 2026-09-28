@@ -158,6 +158,7 @@ namespace Omni.Editor.Diagnostics
         private static OmniMeshDisplayMode s_RestoreRadialDisplayMode;
         private static bool s_RestoreConnectionWireEnabled;
         private static bool s_RestoreNavigatorVisible;
+        private static bool s_RestoreShowSafetyBoundaryFaces;
         private static bool s_RestoreGridShowPlaneXZ;
         private static bool s_RestoreGridShowPlaneXY;
         private static bool s_RestoreGridShowPlaneYZ;
@@ -551,6 +552,7 @@ namespace Omni.Editor.Diagnostics
             s_RestoreStandardDisplayMode = s_ViewState.StandardDisplayMode;
             s_RestoreRadialDisplayMode = s_ViewState.RadialDisplayMode;
             s_RestoreConnectionWireEnabled = s_ViewState.ConnectionWireEnabled;
+            s_RestoreShowSafetyBoundaryFaces = s_ViewState.ShowSafetyBoundaryFaces;
             s_RestoreNavigatorVisible =
                 OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(s_SceneView);
             s_RestoreGridShowPlaneXZ = s_ViewState.GridShowPlaneXZ;
@@ -966,6 +968,9 @@ namespace Omni.Editor.Diagnostics
                 ? OmniMeshDisplayMode.Shading
                 : OmniMeshDisplayMode.None;
             s_ViewState.ConnectionWireEnabled = false;
+            // 通常編集では既定OFFですが、この診断は実際の境界面geometry・depth・blendを
+            // 検証するため、実行中だけ明示的に有効化し、Finishで元のView状態へ戻します。
+            s_ViewState.ShowSafetyBoundaryFaces = true;
 
             s_SceneView.in2DMode = false;
             s_SceneView.orthographic = false;
@@ -2004,6 +2009,7 @@ namespace Omni.Editor.Diagnostics
                     s_ViewState.StandardDisplayMode = s_RestoreStandardDisplayMode;
                     s_ViewState.RadialDisplayMode = s_RestoreRadialDisplayMode;
                     s_ViewState.ConnectionWireEnabled = s_RestoreConnectionWireEnabled;
+                    s_ViewState.ShowSafetyBoundaryFaces = s_RestoreShowSafetyBoundaryFaces;
                     s_ViewState.GridShowPlaneXZ = s_RestoreGridShowPlaneXZ;
                     s_ViewState.GridShowPlaneXY = s_RestoreGridShowPlaneXY;
                     s_ViewState.GridShowPlaneYZ = s_RestoreGridShowPlaneYZ;

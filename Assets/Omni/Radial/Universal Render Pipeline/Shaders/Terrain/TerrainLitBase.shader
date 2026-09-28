@@ -278,43 +278,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
 
         UsePass "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit/ScenePickingPass"
         UsePass "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit/SceneSelectionPass"
-    
-        Pass
-        {
-            Name "ScenePickingPass"
-            Tags { "LightMode" = "Picking" }
-            ZWrite On
-            ZTest LEqual
-            Cull Off
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex OmniPickingVert
-            #pragma fragment OmniPickingPickFrag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
-            ENDHLSL
-        }
-
-        Pass
-        {
-            Name "SceneSelectionPass"
-            Tags { "LightMode" = "SceneSelectionPass" }
-            ZWrite On
-            ZTest LEqual
-            Cull Off
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex OmniPickingVert
-            #pragma fragment OmniPickingSelectionFrag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
-            ENDHLSL
-        }
-}
+    }
     FallBack "Hidden/Universal Render Pipeline/FallbackError"
     //CustomEditor "LitShaderGUI"
 }

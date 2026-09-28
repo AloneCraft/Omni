@@ -37,6 +37,8 @@ namespace Omni.Editor.Overlay
         internal const string GridShowPlaneXYToggleName = "omni-settings-grid-show-plane-xy";
         internal const string GridShowPlaneYZToggleName = "omni-settings-grid-show-plane-yz";
         internal const string GridResetButtonName = "omni-settings-grid-reset";
+        internal const string SafetyBoundaryFacesToggleName =
+            "omni-settings-safety-boundary-faces";
 
         internal const string FlightSpeedBaseFieldName = "omni-settings-nav-flight-speed-base";
         internal const string FlightAutoSpeedSecondsFieldName = "omni-settings-nav-flight-auto-speed-seconds";
@@ -111,6 +113,7 @@ namespace Omni.Editor.Overlay
             root.style.paddingLeft = 4.0f;
 
             Action refreshRenderPath = BuildRenderPathSection(root);
+            Action refreshSafetyBoundary = BuildSafetyBoundarySection(root, controller, state);
             Action refreshGrid = BuildGridSection(root, controller, state);
             Action refreshNavigation = BuildNavigationSection(root);
             Action refreshEditing = BuildEditingNavigationSection(root, state, targetSceneView);
@@ -118,6 +121,7 @@ namespace Omni.Editor.Overlay
             void RefreshAll()
             {
                 refreshRenderPath();
+                refreshSafetyBoundary();
                 refreshGrid();
                 refreshNavigation();
                 refreshEditing();
@@ -346,6 +350,53 @@ namespace Omni.Editor.Overlay
                 restoreView.SetEnabled(state.IsSelfCenteredRadialSceneViewActive &&
                     Omni.Logical.SceneViewViewportController.CanRestoreEditingView(targetSceneView));
             }
+
+            return Refresh;
+        }
+
+        /// <summary>
+        /// Scene Viewの有限な安全境界を確認するための補助表示です。塗りつぶし面は視界を大きく
+        /// 覆うため既定OFFとし、必要な診断時だけ明示的に表示します。境界線は常に残ります。
+        /// </summary>
+        private static Action BuildSafetyBoundarySection(
+            VisualElement root, OmniSceneOverlayController controller, OmniViewState state)
+        {
+            var header = new SelectableLabel(OmniL10n.Tr("Safety Boundary"))
+                { style = { unityFontStyleAndWeight = FontStyle.Bold } };
+            var facesToggle = new Toggle(OmniL10n.Tr("Show Safety Boundary Faces"))
+            {
+                name = SafetyBoundaryFacesToggleName,
+                value = state.ShowSafetyBoundaryFaces,
+                tooltip = OmniL10n.Tr(
+                    "Shows the translucent X/Y/Z faces of the finite Scene View safety boundary. " +
+                    "Leave this OFF for normal editing; the boundary edges remain visible."),
+            };
+
+            root.Add(header);
+            root.Add(facesToggle);
+
+            bool isRefreshing = false;
+
+            void Refresh()
+            {
+                isRefreshing = true;
+                try
+                {
+                    facesToggle.SetValueWithoutNotify(state.ShowSafetyBoundaryFaces);
+                }
+                finally
+                {
+                    isRefreshing = false;
+                }
+            }
+
+            facesToggle.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetShowSafetyBoundaryFaces(change.newValue);
+                }
+            });
 
             return Refresh;
         }

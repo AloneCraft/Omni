@@ -1359,7 +1359,8 @@ namespace Omni.Editor.Overlay
             }
 
             bool hasFocus = OmniApproachDriver.TryResolveApproachFocus(
-                Selection.activeGameObject, out Omni.Logical.Position3 focus, out Omni.Logical.Scalar radius);
+                sceneView, Selection.activeObject,
+                out Omni.Logical.Position3 focus, out Omni.Logical.Scalar radius);
             if (!hasFocus ||
                 !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                     sceneView, out Omni.Logical.Position3 eye) ||
@@ -1372,8 +1373,8 @@ namespace Omni.Editor.Overlay
                     OmniLengthFormat.FormatOverlay(pivotDistance), speedText);
             }
 
-            string focusName = Selection.activeGameObject != null
-                ? Selection.activeGameObject.name
+            string focusName = Selection.activeObject != null
+                ? Selection.activeObject.name
                 : "pivot";
             return OmniL10n.Tr(
                 "Nav: {0} to {1}'s surface ｜ flight speed {2}",

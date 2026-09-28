@@ -23,6 +23,8 @@ namespace Omni.Editor.State
         private ulong m_WarpCameraEntityId;
         private bool m_InitialRadialCameraSelectionCompleted;
         private bool m_PendingViewSync;
+        private const string ShowSafetyBoundaryFacesSessionSuffix = "ShowSafetyBoundaryFaces";
+        private bool m_ShowSafetyBoundaryFaces;
 
         internal OmniViewState() : this(null)
         {
@@ -35,6 +37,9 @@ namespace Omni.Editor.State
                 return;
 
             m_ViewSessionPrefix = $"Omni.SceneView.{EntityId.ToULong(owner.GetEntityId()).ToString(CultureInfo.InvariantCulture)}.";
+            m_ShowSafetyBoundaryFaces = SessionState.GetBool(
+                m_ViewSessionPrefix + ShowSafetyBoundaryFacesSessionSuffix,
+                false);
             m_ExploreFromSceneView = SessionState.GetBool(
                 m_ViewSessionPrefix + "ExploreFromSceneView", true);
             m_WarpCameraGlobalId = SessionState.GetString(
@@ -271,6 +276,25 @@ namespace Omni.Editor.State
         {
             get => m_ConnectionWireEnabled;
             set => SetValue(ref m_ConnectionWireEnabled, value);
+        }
+
+        /// <summary>
+        /// Scene Viewの有限な安全境界を半透明の面で表示するかどうかです。
+        /// 通常編集ではシーンを覆わないよう既定OFFとし、境界線はこの設定に関係なく表示します。
+        /// </summary>
+        public bool ShowSafetyBoundaryFaces
+        {
+            get => m_ShowSafetyBoundaryFaces;
+            set
+            {
+                SetValue(ref m_ShowSafetyBoundaryFaces, value);
+                if (m_ViewSessionPrefix != null)
+                {
+                    SessionState.SetBool(
+                        m_ViewSessionPrefix + ShowSafetyBoundaryFacesSessionSuffix,
+                        value);
+                }
+            }
         }
 
         private const string GridFollowsCameraSessionKey = "Omni.GridFollowsCamera";

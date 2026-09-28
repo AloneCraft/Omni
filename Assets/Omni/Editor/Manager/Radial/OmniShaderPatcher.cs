@@ -267,7 +267,7 @@ namespace Omni.Editor.Manager.Radial
             AddVertexHookEdits(source, doc, sourceDir, graph, profile, edits, result);
             AddInjectedMotionVectorIncludeEdits(source, doc, sourceDir, fs, edits, result);
             AddPropertiesEdit(source, doc, edits, result.InjectedCount > 0);
-            AddScenePickingPassEdits(doc, profile, edits, result);
+            AddScenePickingPassEdits(sourcePath, doc, profile, edits, result);
 
             CollectUnreachableReferences(doc, result);
 
@@ -964,9 +964,18 @@ namespace Omni.Editor.Manager.Radial
         // 「パスそのものが存在しないため AddVertexHookEdits の対象にすらならない」
         // SubShader への新規パスだけ。既存パスのテキスト書き換えではなく、独立した
         // 新規 Pass ブロックの追加なので DecidePass の R1〜R9 とは無関係。
-        private static void AddScenePickingPassEdits(ShaderLabDocument doc, RadialPipelineProfile profile,
-                                                      List<Edit> edits, PatchResult result)
+        private static void AddScenePickingPassEdits(
+            string sourcePath,
+            ShaderLabDocument doc,
+            RadialPipelineProfile profile,
+            List<Edit> edits,
+            PatchResult result)
         {
+            // URP Terrain closureは穴マスクとAdd/Base/Basemap参照をまとめて扱う専用generatorが
+            // Scene View passを所有します。ここで汎用passを先に足すと、専用generatorが
+            // 「既にPickingあり」と誤認してClipHolesを失うため、閉包4本へは合成しません。
+            if (IsDedicatedTerrainClosureSource(sourcePath)) return;
+
             // 少なくとも1パスへワープが実際に注入された SubShader だけを対象にする
             // （URP パイプラインとして確認済み、かつワープの効果が実在する SubShader）。
             var injectedSubShaders = new HashSet<int>();
@@ -976,10 +985,45 @@ namespace Omni.Editor.Manager.Radial
             foreach (SubShaderNode sub in doc.Shader.SubShaders)
             {
                 if (!injectedSubShaders.Contains(sub.Index)) continue;
-                if (HasLightMode(sub, "Picking") || HasLightMode(sub, "SceneSelectionPass")) continue;
+                bool addPicking = !HasLightMode(sub, "Picking");
+                bool addSceneSelection = !HasLightMode(sub, "SceneSelectionPass");
+                if (!addPicking && !addSceneSelection) continue;
 
-                edits.Add(Edit.Insert(sub.CloseBrace, BuildScenePickingPasses(profile)));
+                // CloseBraceは'}'自身を指します。行頭のindentを残した位置へ改行始まりの
+                // blockを挿すと、そのindentだけが空行として残ります。閉じ括弧行の先頭へ
+                // 戻してから挿入し、生成Shaderへtrailing whitespaceを作りません。
+                int insertAt = sub.CloseBrace;
+                while (insertAt > 0 &&
+                       (doc.Source[insertAt - 1] == ' ' || doc.Source[insertAt - 1] == '\t'))
+                {
+                    insertAt--;
+                }
+
+                edits.Add(Edit.Insert(
+                    insertAt,
+                    BuildScenePickingPasses(profile, addPicking, addSceneSelection)));
             }
+        }
+
+        private static bool IsDedicatedTerrainClosureSource(string sourcePath)
+        {
+            string normalized=(sourcePath??string.Empty).Replace('\\','/');
+            return string.Equals(
+                       normalized,
+                       "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader",
+                       StringComparison.Ordinal)||
+                   string.Equals(
+                       normalized,
+                       "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd.shader",
+                       StringComparison.Ordinal)||
+                   string.Equals(
+                       normalized,
+                       "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase.shader",
+                       StringComparison.Ordinal)||
+                   string.Equals(
+                       normalized,
+                       "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen.shader",
+                       StringComparison.Ordinal);
         }
 
         private static bool HasLightMode(SubShaderNode sub, string lightMode)
@@ -991,41 +1035,59 @@ namespace Omni.Editor.Manager.Radial
         }
 
         /// <summary>
-        /// 「見えている位置」と数式的に同一のクリップ座標を計算する最小パスを2つ合成します
+        /// 「見えている位置」と数式的に同一のクリップ座標を計算する最小パスを合成します
         /// （<c>RadialPickingPass.hlsl</c> 参照）。既存パスの Attributes/Varyings には依存せず
         /// POSITION セマンティクスだけを使うため、どの SubShader に挿しても動きます。
+        /// PickingとSceneSelectionPassは独立に判定し、既存パスを重複させず欠けた側だけを追加します。
+        /// Shader target の分岐は URP の <c>DOTS.hlsl</c> と一致させ、Android、WebGL、UWP の
+        /// 対応 variant を無条件の Shader Model 4.5 で除外しないようにします。
         /// </summary>
-        private static string BuildScenePickingPasses(RadialPipelineProfile profile) => $@"
+        private static string BuildScenePickingPasses(
+            RadialPipelineProfile profile,
+            bool addPicking,
+            bool addSceneSelection)
+        {
+            var builder = new StringBuilder();
+            if (addPicking)
+            {
+                builder.Append(BuildScenePickingPass(
+                    profile, "ScenePickingPass", "Picking", "OmniPickingPickFrag"));
+            }
+
+            if (addSceneSelection)
+            {
+                builder.Append(BuildScenePickingPass(
+                    profile,
+                    "SceneSelectionPass",
+                    "SceneSelectionPass",
+                    "OmniPickingSelectionFrag"));
+            }
+
+            return builder.ToString();
+        }
+
+        private static string BuildScenePickingPass(
+            RadialPipelineProfile profile,
+            string passName,
+            string lightMode,
+            string fragmentName) => $@"
         Pass
         {{
-            Name ""ScenePickingPass""
-            Tags {{ ""LightMode"" = ""Picking"" }}
+            Name ""{passName}""
+            Tags {{ ""LightMode"" = ""{lightMode}"" }}
             ZWrite On
             ZTest LEqual
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP
+                #pragma target 3.5
+            #else
+                #pragma target 4.5
+            #endif
+            #include_with_pragmas ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl""
             #pragma vertex OmniPickingVert
-            #pragma fragment OmniPickingPickFrag
-            #include ""{profile.CoreIncludePath}""
-            #include ""Assets/Omni/Runtime/Sharders/RadialInject.hlsl""
-            #include ""Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl""
-            ENDHLSL
-        }}
-
-        Pass
-        {{
-            Name ""SceneSelectionPass""
-            Tags {{ ""LightMode"" = ""SceneSelectionPass"" }}
-            ZWrite On
-            ZTest LEqual
-            Cull Off
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex OmniPickingVert
-            #pragma fragment OmniPickingSelectionFrag
+            #pragma fragment {fragmentName}
             #include ""{profile.CoreIncludePath}""
             #include ""Assets/Omni/Runtime/Sharders/RadialInject.hlsl""
             #include ""Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl""

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using Omni;
 using Omni.BatchRendering;
@@ -103,6 +104,29 @@ namespace Omni.Editor.Diagnostics
         public static string DescribeNavigationState()
         {
             SceneView sceneView = SceneView.lastActiveSceneView;
+            UnityEngine.Object activeSelection = Selection.activeObject;
+            bool selectionTargetResolved =
+                OmniApproachDriver.TryResolveNavigationTarget(
+                    activeSelection, out OmniNavigationTarget selectionTarget);
+            bool selectionAnchorResolved = false;
+            OmniNavigationAnchor selectionAnchor = default;
+            if (sceneView != null && activeSelection != null)
+            {
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+                selectionAnchorResolved = OmniNavigationAnchorResolver.TryResolveObjectAnchor(
+                    sceneView,
+                    viewState,
+                    activeSelection,
+                    OmniNavigationAnchorSource.ActiveSelection,
+                    out selectionAnchor);
+            }
+            bool selectionAnchorVisible = selectionAnchorResolved &&
+                sceneView?.camera != null &&
+                selectionAnchor.GuiPosition.x >= 0.0f &&
+                selectionAnchor.GuiPosition.x <= sceneView.camera.pixelWidth &&
+                selectionAnchor.GuiPosition.y >= 0.0f &&
+                selectionAnchor.GuiPosition.y <= sceneView.camera.pixelHeight &&
+                selectionAnchor.MappedDepth > 0.0f;
             (int pose, int mpb, int bounds, int precise) =
                 RadialGlobalRenderSystem.LastCameraWork;
             (int mesh, int skinned, int line, int particle, int other) =
@@ -131,6 +155,15 @@ namespace Omni.Editor.Diagnostics
                 $"legacyPreciseState={hidden}/{rigid}/{forceOff}/{disabled}/{inactive}, " +
                 $"legacyPreciseBrg={DescribePreciseBrgEligibility()}, " +
                 $"legacySharedBounds={RadialGlobalRenderSystem.SharedUnityTransformBoundsTargetCount}, " +
+                $"selectionType={(activeSelection != null ? activeSelection.GetType().FullName : "<none>")}, " +
+                $"selectionName={(activeSelection != null ? activeSelection.name : "<none>")}, " +
+                $"selectionTarget={(selectionTargetResolved ? 1 : 0)}, " +
+                $"selectionDiameter={(selectionTargetResolved ? selectionTarget.Diameter.ToString() : "n/a")}, " +
+                $"selectionAnchor={(selectionAnchorResolved ? 1 : 0)}, " +
+                $"selectionAnchorVisible={(selectionAnchorVisible ? 1 : 0)}, " +
+                $"selectionGui={(selectionAnchorResolved ? $"{selectionAnchor.GuiPosition.x:F1}/{selectionAnchor.GuiPosition.y:F1}" : "n/a")}, " +
+                $"selectionDepth={(selectionAnchorResolved ? selectionAnchor.MappedDepth.ToString("R", CultureInfo.InvariantCulture) : "n/a")}, " +
+                $"cameraPixels={(sceneView?.camera != null ? $"{sceneView.camera.pixelWidth}/{sceneView.camera.pixelHeight}" : "n/a")}, " +
                 $"lastCameraWork={pose}/{mpb}/{bounds}/{precise}";
         }
 

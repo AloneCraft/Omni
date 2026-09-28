@@ -849,7 +849,7 @@ namespace Omni.Editor.Diagnostics
 
         /// <summary>Fフォーカスの適用結果をイベント駆動で記録します。</summary>
         internal static void NotifyFocusFrameApplied(
-            SceneView sceneView, GameObject selected, bool framed, string detail)
+            SceneView sceneView, UnityEngine.Object selected, bool framed, string detail)
         {
             s_FocusFrameAppliedRevision++;
             s_FocusFrameAppliedSincePreviousFrame |= framed;
@@ -878,7 +878,7 @@ namespace Omni.Editor.Diagnostics
 
         /// <summary>Scene Viewを生成しない値判定テスト向けの互換入口です。</summary>
         internal static void NotifyFocusFrameApplied(
-            GameObject selected, bool framed, string detail)
+            UnityEngine.Object selected, bool framed, string detail)
         {
             NotifyFocusFrameApplied(null, selected, framed, detail);
         }

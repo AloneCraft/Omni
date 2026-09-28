@@ -26,8 +26,9 @@
 - Near の論理条件、Unity projection の clip plane、CPU culling 条件は別の責務である。[LogicalNearClip仕様](LogicalNearClip仕様.md) を正本とする。
 - View Scaleの入力MはCameraに設定されたNearとLogical Nearから求め、描画スコープで同期したhardware nearを再入力しない。OctaveStepを変えても入力Mは不変で、CPU設定・GPU packet・安全なprojection nearは同じ写像から導出する。
 - 自己中心Radial（Scene Viewの主観、Game View）では、写像が視線方向を保つため、安全域内の画像はStandardと同一画面でなければならない（位置・遮蔽・照明・影・Lightmap）。安全域外はStandardで表示できないため、Radial描画だけで表示する。
-- Scene Viewの補助描画（安全域の面・辺）は、同じRepaintでシーン描画が実際に使ったcamera packet（写像中心、eye marker、曲線とM）と深度補間の規約だけから座標系を作る。設定元RadialCameraから曲線や視点を組み直さない。packetが得られない回は描かない。
-- 安全域の面は、安全域内の物体表面の色を変えず、ベイク・Probe・照明の入力にも入らない。視線が箱へ入る側の面は描かない。
+- Scene Viewの補助描画（安全域の面・辺）は、同じRepaintでシーン描画が実際に使ったcamera packet（写像中心、eye marker、曲線とM）と深度補間の規約だけから座標系を作る。設定元RadialCameraから曲線や視点を組み直さない。packetが得られない回は描かない。通常編集は境界線だけを表示し、シーンを覆う塗りつぶし面はScene View単位の明示設定でのみ表示する。
+- Renderer収集外の描画経路も独自のcamera packet writerを追加せず、`RadialGlobalRenderSystem`のCamera別packetへ要件登録する。Shader globalの必要性、Scene Viewへ実ジオメトリを提出する事実、BRG用camera-relative instance dataは別の要件として合成し、一方の存在から他方を推論しない。
+- 有効化した安全域の面は、安全域内の物体表面の色を変えず、ベイク・Probe・照明の入力にも入らない。視線が箱へ入る側の面は描かない。境界面のGPU診断は実行中だけ面を有効化し、完了時に元のScene View設定へ復元する。
 
 ## Picking と入力
 
@@ -37,6 +38,8 @@
 - MMBパンは開始時の表面点、視点、投影、ポインター位置から毎回絶対計算する。透視では開始時の表面奥行き、正投影では投影サイズに空間移動量を従わせ、物体のLogical配置を変更しない。
 - 実入力を検証する前に、UI Toolkit Overlay、Toolbar、他の Panel が入力点を覆っていないことを確認する。
 - ユーザー操作の回帰確認は、直接 API 呼出し、`Selection.activeGameObject` の設定、内部状態の書換えで代替しない。該当する OS／Editor／Player 入力経路を使う。
+- Editorの選択状態はUnityのグローバルSelectionを正本とする。Entity選択は`EntitySelectionProxy`を維持し、選択用GameObjectや展示物専用のCPU Pickingへ置き換えない。AdapterはLogicalナビゲーション、標準Hierarchy表示、輪郭所有権だけを補完し、対象の生存確認に失敗した場合はFail Closedする。
+- 選択輪郭は選択全体に対して単一の所有経路を使う。Omniが完全に扱えるGameObject／Componentだけはカスタム輪郭、Entity Proxy・非GameObject・混合選択はUnity標準輪郭とし、両方を同時に描かない。Unity標準輪郭の元のユーザー設定を強制的に有効化しない。
 
 ## BRG とキャッシュ
 

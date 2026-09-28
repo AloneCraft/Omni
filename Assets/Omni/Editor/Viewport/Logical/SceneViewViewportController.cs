@@ -151,7 +151,8 @@ namespace Omni.Logical
             internal bool Initialized;
             internal bool PrecisionGuaranteed;
             internal bool FloatFallbackActive;
-            internal GameObject LastFramedTarget;
+            internal UnityEngine.Object LastFramedTarget;
+            internal OmniNavigationSelectionStableIdentity LastFramedStableIdentity;
             internal bool NearFrameApplied;
             internal bool NativeGizmoVisibilityCaptured;
             internal bool NativeGizmosVisible;
@@ -287,7 +288,7 @@ namespace Omni.Logical
         }
 
         private static readonly Dictionary<EntityId, ViewportState> States = new();
-        // Unity 6.5では選択アウトライン設定が AnnotationUtility の内部・共有設定です。
+        // Unity 6.6では選択アウトライン設定が AnnotationUtility の内部・共有設定です。
         // 公開APIが無いため、存在を確認した場合だけ反射で退避・復元します。
         private static readonly PropertyInfo SelectionOutlineProperty = typeof(SceneView).Assembly
             .GetType("UnityEditor.AnnotationUtility")
@@ -307,7 +308,8 @@ namespace Omni.Logical
         /// <summary>Hierarchyの1回の物理ダブルクリックに対応する保留フレーミングです。</summary>
         private sealed class HierarchyFocusGesture
         {
-            internal GameObject Target;
+            internal UnityEngine.Object Target;
+            internal OmniNavigationSelectionStableIdentity StableIdentity;
             internal SceneView SceneView;
             internal ulong SceneHandle;
             internal bool Completed;
@@ -318,8 +320,11 @@ namespace Omni.Logical
         private static bool s_HierarchyFocusReleaseScheduled;
         private static int s_HierarchyDoubleClickObservedRevision;
         private static readonly HashSet<HierarchyView> NewHierarchyViews = new();
+        private static string s_LastHierarchyPointerDiagnostic = "not-observed";
 
         internal static string LastFocusKeyDiagnostic => s_LastFocusKeyDiagnostic;
+        internal static string LastHierarchyPointerDiagnostic => s_LastHierarchyPointerDiagnostic;
+        internal static int AttachedHierarchyViewsCount => NewHierarchyViews.Count;
         internal static int HierarchyDoubleClickObservedRevision =>
             s_HierarchyDoubleClickObservedRevision;
 
@@ -367,7 +372,7 @@ namespace Omni.Logical
                 // 先に照合し、成功時だけ完了済みにしてdelayCall側との二重適用を防ぎます。
                 if (TryHandleHierarchyFrameSelected(
                         sceneView,
-                        Selection.activeGameObject,
+                        Selection.activeObject,
                         () => !IsNativeFlying(sceneView) &&
                             TryBeginFocusKeyInvocationForTesting(),
                         FocusSelection))
@@ -566,19 +571,23 @@ namespace Omni.Logical
         /// </summary>
         internal static bool FocusSelection(SceneView sceneView)
         {
-            if (sceneView != null && OmniViewStateRegistry.GetOrCreate(sceneView).IsSelfCenteredRadialSceneViewActive)
+            UnityEngine.Object selectedObject = Selection.activeObject;
+            if (sceneView != null &&
+                (selectedObject is GameObject || selectedObject is Component) &&
+                OmniViewStateRegistry.GetOrCreate(sceneView).IsSelfCenteredRadialSceneViewActive)
             {
                 return FocusEditingSelection(sceneView);
             }
-            if (sceneView == null || Selection.activeGameObject == null ||
+            if (sceneView == null || selectedObject == null ||
                 !TryGetState(sceneView, out ViewportState state))
             {
                 return false;
             }
 
-            GameObject selected = Selection.activeGameObject;
-            if (OmniApproachDriver.TryResolveNavigationTarget(
-                    selected, out OmniNavigationTarget navigationTarget))
+            OmniNavigationSelectionTargetResolution resolution =
+                OmniApproachDriver.ResolveNavigationTarget(
+                    sceneView, selectedObject, out OmniNavigationTarget navigationTarget);
+            if (resolution == OmniNavigationSelectionTargetResolution.Resolved)
             {
                 Omni.Logical.Position3 logicalFocus = navigationTarget.Position;
                 state.Pivot = logicalFocus;
@@ -587,20 +596,41 @@ namespace Omni.Logical
                 state.FloatFallbackActive = false;
                 global::UnityEngine.Quaternion rotationBefore = sceneView.rotation;
                 bool framed = FrameSelection(
-                    sceneView, state, ResolveFocusIdentity(selected),
+                    sceneView, state, ResolveFocusIdentity(selectedObject),
                     navigationTarget.Diameter);
                 CommitCameraState(sceneView, state, GetPhysicalCameraOffset(sceneView));
 
                 // LookAtへ現在回転を渡しますが、Unity側の補正で変化しないことも契約として固定します。
                 sceneView.rotation = rotationBefore;
-                Selection.activeGameObject = selected;
                 OmniInvariantMonitor.NotifyFocusFrameApplied(
                     sceneView,
-                    selected,
+                    selectedObject,
                     framed,
                     $"frame={(state.NearFrameApplied ? "near" : "far")}, " +
                     $"size={sceneView.size:G9}, rotationPreserved={sceneView.rotation == rotationBefore}");
                 return framed;
+            }
+
+            GameObject selected = selectedObject switch
+            {
+                GameObject gameObject => gameObject,
+                Component component => component.gameObject,
+                _ => null,
+            };
+            if (selected == null)
+            {
+                // resolverが現在の表示空間をUnityへ委譲した場合だけ標準Frame Selectedへ戻します。
+                // 未所有のScriptableObjectを物理原点へ誤フレームしません。
+                if (resolution != OmniNavigationSelectionTargetResolution.DeferToUnity)
+                {
+                    return false;
+                }
+
+                bool nativeFramed = sceneView.FrameSelected();
+                // 標準Frame Selectedは物理pivotを直接動かします。次のLayoutでこの差分を
+                // 古い比較基準から再吸収・棄却しないよう、GameObject fallbackと同じく揃えます。
+                CaptureViewBasis(sceneView, state);
+                return nativeFramed;
             }
 
             if (selected.TryGetComponent(out Omni.Logical.Transform logicalTransform) &&
@@ -627,8 +657,7 @@ namespace Omni.Logical
                 // 直接書いていましたが、正本と一致するはずの値なので一本化しました）。
                 CommitCameraState(sceneView, state, GetPhysicalCameraOffset(sceneView));
 
-                // 対象を維持します。Scene Viewフォーカスは選択解除を伴わない契約です。
-                Selection.activeGameObject = selected;
+                // Scene Viewフォーカスは選択状態へ触れない契約です。
                 return true;
             }
 
@@ -656,7 +685,6 @@ namespace Omni.Logical
                 // 論理へ写した値なので、以前 pivot へ直接書いていた focusUnity と一致します。
                 CommitCameraState(sceneView, state, GetPhysicalCameraOffset(sceneView));
 
-                Selection.activeGameObject = selected;
                 return framed || IsFinite(focusUnity);
             }
 
@@ -672,6 +700,22 @@ namespace Omni.Logical
 
         internal static bool TryGetFocusFrameStateForTesting(
             SceneView sceneView, out GameObject target, out bool nearFrameApplied)
+        {
+            target = null;
+            nearFrameApplied = false;
+            if (sceneView == null || !TryGetState(sceneView, out ViewportState state))
+            {
+                return false;
+            }
+
+            target = state.LastFramedTarget as GameObject;
+            nearFrameApplied = state.NearFrameApplied;
+            return true;
+        }
+
+        /// <summary>非GameObject選択を含む直近の論理F対象をテストへ返します。</summary>
+        internal static bool TryGetFocusFrameSelectionForTesting(
+            SceneView sceneView, out UnityEngine.Object target, out bool nearFrameApplied)
         {
             target = null;
             nearFrameApplied = false;
@@ -697,6 +741,7 @@ namespace Omni.Logical
             }
 
             state.LastFramedTarget = null;
+            state.LastFramedStableIdentity = default;
             state.NearFrameApplied = false;
             return true;
         }
@@ -706,16 +751,27 @@ namespace Omni.Logical
         /// 結び付けます。Bounds値の一致ではなく最寄りのLogicalTransform所有者を使うため、
         /// 同じ位置・大きさの別オブジェクトを誤って同一視しません。
         /// </summary>
-        private static GameObject ResolveFocusIdentity(GameObject selected)
+        private static UnityEngine.Object ResolveFocusIdentity(UnityEngine.Object selected)
         {
             if (selected == null)
             {
                 return null;
             }
 
+            GameObject gameObject = selected switch
+            {
+                GameObject selectedGameObject => selectedGameObject,
+                Component component => component.gameObject,
+                _ => null,
+            };
+            if (gameObject == null)
+            {
+                return selected;
+            }
+
             Omni.Logical.Transform logicalOwner =
-                selected.GetComponentInParent<Omni.Logical.Transform>(true);
-            return logicalOwner != null ? logicalOwner.gameObject : selected;
+                gameObject.GetComponentInParent<Omni.Logical.Transform>(true);
+            return logicalOwner != null ? logicalOwner.gameObject : gameObject;
         }
 
         /// <summary>
@@ -2073,6 +2129,11 @@ namespace Omni.Logical
             }
 
             CommitCameraState(sceneView, state, -offset);
+            // 「設定元カメラへ視点を合わせる」は、現在のScene View姿勢を一回で
+            // 明示的に置き換える操作です。OverlayのButtonと自動化入口はいずれも
+            // Scene ViewのIMGUI入力としては観測されないため、比較基準を更新しないと
+            // 正常な同期が Stable without input として記録されます。
+            NotifyEditingViewReplaced(sceneView, "Align to Source Camera");
             return true;
         }
 
@@ -3959,7 +4020,10 @@ namespace Omni.Logical
         {
             SceneView activeSceneView = SceneView.lastActiveSceneView;
             bool suppressDefaultTransformTools = false;
-            bool suppressSelectionOutline = false;
+            // AnnotationUtility.showSelectionOutlineは全Scene View共有です。現在のSelectionを
+            // 列挙前に一度だけ分類し、各Cameraが別々の所有者判定を書き戻さないようにします。
+            bool suppressSelectionOutline =
+                OmniSelectionOutline.RefreshOwnershipAndShouldSuppressNativeOutline();
 
             foreach (SceneView candidate in SceneView.sceneViews)
             {
@@ -3968,7 +4032,6 @@ namespace Omni.Logical
                     continue;
                 }
 
-                suppressSelectionOutline |= ShouldSuppressSelectionOutline(candidate);
                 if (candidate == activeSceneView)
                 {
                     SceneViewWarpMode effectiveMode = UsesVirtualViewport(candidate)
@@ -4020,18 +4083,15 @@ namespace Omni.Logical
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Perspectiveなら<b>標準・対数を問わず</b>抑制します。輪郭は
-        /// <see cref="OmniSelectionOutline"/> が自前で描くようになったため、両方出すと
-        /// 二重線になります。
+        /// GameObject／Componentだけの選択を<see cref="OmniSelectionOutline"/>が
+        /// 自前描画する場合だけ、投影方式を問わず標準輪郭を抑制します。
         /// </para>
         /// <para>
-        /// 標準モードまで抑制する理由は見た目の統一だけではありません。Unity標準の輪郭は
-        /// 実カメラのfar clip planeを超えた対象では消えるため、Omniが扱う距離では
-        /// 「近いものにだけ輪郭が出る」という不揃いな状態になります。自前描画は
-        /// クリップ面と無関係なので、置き換えれば距離によらず一様になります。
+        /// Entity Proxy、その他の非GameObject、混合選択ではEntities Graphicsなどの
+        /// 正規Selection Passを使うため標準輪郭へ戻し、自前輪郭は描きません。
         /// </para>
         /// <para>
-            /// Orthographicも同じ論理姿勢の自前輪郭を描くため、Unity標準は抑制します。
+        /// ユーザーが標準輪郭を無効化していた場合は、既存の退避・復元処理がその値を維持します。
         /// </para>
         /// </remarks>
         internal static bool ShouldSuppressSelectionOutline(SceneView sceneView)
@@ -4042,7 +4102,40 @@ namespace Omni.Logical
         /// <inheritdoc cref="ShouldSuppressSelectionOutline(SceneView)"/>
         internal static bool ShouldSuppressSelectionOutline(Camera camera)
         {
-            return camera != null;
+            return camera != null && OmniSelectionOutline.ShouldSuppressNativeOutline;
+        }
+
+        internal static bool TryGetSelectionOutlineSettingForTesting(out bool visible)
+        {
+            visible = false;
+            if (SelectionOutlineProperty == null)
+            {
+                return false;
+            }
+
+            visible = (bool)SelectionOutlineProperty.GetValue(null);
+            return true;
+        }
+
+        internal static bool TrySetSelectionOutlineSettingForTesting(bool visible)
+        {
+            if (SelectionOutlineProperty == null)
+            {
+                return false;
+            }
+
+            SelectionOutlineProperty.SetValue(null, visible);
+            return true;
+        }
+
+        internal static void SetSelectionOutlineSuppressedForTesting(bool suppress)
+        {
+            SetSelectionOutlineSuppressed(suppress);
+        }
+
+        internal static void RestoreSelectionOutlineForTesting()
+        {
+            RestoreSelectionOutline();
         }
 
         private static void SetSelectionOutlineSuppressed(bool suppress)
@@ -4659,7 +4752,7 @@ namespace Omni.Logical
                 return;
             }
 
-            GameObject target = EditorUtility.EntityIdToObject(entityId) as GameObject;
+            UnityEngine.Object target = EditorUtility.EntityIdToObject(entityId);
             SceneView sceneView = SceneView.lastActiveSceneView;
             if (target == null || sceneView == null)
             {
@@ -4703,6 +4796,10 @@ namespace Omni.Logical
 
         private static void OnNewHierarchyPointerDown(PointerDownEvent current)
         {
+            s_LastHierarchyPointerDiagnostic = current == null
+                ? "null"
+                : $"button={current.button}, count={current.clickCount}, " +
+                  $"target={current.target?.GetType().Name ?? "<null>"}";
             if (current == null ||
                 !ShouldRecordHierarchyDoubleClickForTesting(
                     EventType.MouseDown,
@@ -4725,7 +4822,10 @@ namespace Omni.Logical
             }
 
             SceneView sceneView = SceneView.lastActiveSceneView;
-            GameObject target = Selection.activeGameObject;
+            UnityEngine.Object target = Selection.activeObject;
+            s_LastHierarchyPointerDiagnostic +=
+                $", item={(item != null ? 1 : 0)}, selection={(target != null ? 1 : 0)}, " +
+                $"sceneView={(sceneView != null ? 1 : 0)}";
             if (item == null || target == null || sceneView == null)
             {
                 return;
@@ -4738,7 +4838,7 @@ namespace Omni.Logical
         }
 
         private static void RecordHierarchyDoubleClick(
-            GameObject target,
+            UnityEngine.Object target,
             SceneView sceneView)
         {
             HierarchyFocusGesture pending = s_HierarchyFocusGesture;
@@ -4765,24 +4865,37 @@ namespace Omni.Logical
         /// <summary>同じLogical所有者への成功済みフォーカスを遠／近で交互に切り替えます。</summary>
         private static bool ResolveNextFocusFrame(
             ViewportState state,
-            GameObject focusIdentity)
+            UnityEngine.Object focusIdentity)
         {
+            if (OmniNavigationSelectionTargetRegistry.TryResolveStableIdentity(
+                    focusIdentity, out OmniNavigationSelectionStableIdentity currentIdentity))
+            {
+                return state.LastFramedStableIdentity.IsValid &&
+                       currentIdentity.Equals(state.LastFramedStableIdentity) &&
+                       !state.NearFrameApplied;
+            }
+
             return ReferenceEquals(state.LastFramedTarget, focusIdentity) &&
-                !state.NearFrameApplied;
+                   !state.NearFrameApplied;
         }
 
         /// <summary>視点配置が成功した後だけ、Scene View固有のフォーカスサイクルを進めます。</summary>
         private static void CommitFocusFrame(
             ViewportState state,
-            GameObject focusIdentity,
+            UnityEngine.Object focusIdentity,
             bool useNear)
         {
             state.LastFramedTarget = focusIdentity;
+            state.LastFramedStableIdentity =
+                OmniNavigationSelectionTargetRegistry.TryResolveStableIdentity(
+                    focusIdentity, out OmniNavigationSelectionStableIdentity identity)
+                    ? identity
+                    : default;
             state.NearFrameApplied = useNear;
         }
 
         private static void BeginHierarchyDoubleClick(
-            GameObject target,
+            UnityEngine.Object target,
             SceneView sceneView,
             bool scheduleFallback)
         {
@@ -4795,8 +4908,13 @@ namespace Omni.Logical
             s_HierarchyFocusGesture = new HierarchyFocusGesture
             {
                 Target = target,
+                StableIdentity =
+                    OmniNavigationSelectionTargetRegistry.TryResolveStableIdentity(
+                        target, out OmniNavigationSelectionStableIdentity identity)
+                        ? identity
+                        : default,
                 SceneView = sceneView,
-                SceneHandle = target.scene.IsValid() ? target.scene.handle.GetRawData() : 0UL,
+                SceneHandle = GetHierarchyTargetSceneHandle(target),
             };
 
             if (scheduleFallback)
@@ -4812,7 +4930,7 @@ namespace Omni.Logical
         /// </summary>
         private static bool TryHandleHierarchyFrameSelected(
             SceneView sceneView,
-            GameObject selection,
+            UnityEngine.Object selection,
             Func<bool> tryBeginInvocation,
             Func<SceneView, bool> focus)
         {
@@ -4885,7 +5003,7 @@ namespace Omni.Logical
         }
 
         private static bool RunHierarchyDoubleClickFallback(
-            GameObject selection,
+            UnityEngine.Object selection,
             SceneView lastActiveSceneView,
             Func<SceneView, bool> focus)
         {
@@ -4914,17 +5032,68 @@ namespace Omni.Logical
 
         private static bool IsHierarchyFocusContextCurrent(
             HierarchyFocusGesture gesture,
-            GameObject selection,
+            UnityEngine.Object selection,
             SceneView lastActiveSceneView)
         {
-            return gesture != null &&
-                gesture.Target != null &&
-                gesture.SceneView != null &&
-                selection == gesture.Target &&
-                lastActiveSceneView == gesture.SceneView &&
-                gesture.Target.scene.IsValid() &&
-                gesture.Target.scene.isLoaded &&
-                gesture.Target.scene.handle.GetRawData() == gesture.SceneHandle;
+            if (gesture == null ||
+                gesture.SceneView == null ||
+                selection == null ||
+                !IsSameHierarchyFocusTarget(gesture, selection) ||
+                lastActiveSceneView != gesture.SceneView)
+            {
+                return false;
+            }
+
+            GameObject targetGameObject = gesture.Target switch
+            {
+                GameObject gameObject => gameObject,
+                Component component => component.gameObject,
+                _ => null,
+            };
+            if (targetGameObject != null)
+            {
+                return targetGameObject.scene.IsValid() &&
+                    targetGameObject.scene.isLoaded &&
+                    targetGameObject.scene.handle.GetRawData() == gesture.SceneHandle;
+            }
+
+            // UnityのHierarchyは同じEntityのProxyを行クリックで作り直せます。
+            // 現在のProxyを再解決し、WorldとEntityの生存を確認します。
+            return OmniApproachDriver.ResolveNavigationTarget(
+                    gesture.SceneView,
+                    selection,
+                    out OmniNavigationTarget _) !=
+                OmniNavigationSelectionTargetResolution.NotHandled;
+        }
+
+        private static bool IsSameHierarchyFocusTarget(
+            HierarchyFocusGesture gesture,
+            UnityEngine.Object selection)
+        {
+            if (gesture.StableIdentity.IsValid)
+            {
+                return OmniNavigationSelectionTargetRegistry.TryResolveStableIdentity(
+                           selection,
+                           out OmniNavigationSelectionStableIdentity currentIdentity) &&
+                       currentIdentity.Equals(gesture.StableIdentity);
+            }
+
+            // GameObject／ComponentとIdentityを持たない既存Adapterは参照同一性を維持します。
+            return gesture.Target != null && selection == gesture.Target;
+        }
+
+        /// <summary>GameObjectまたはComponentだけについて、Hierarchy操作開始時のSceneを記録します。</summary>
+        private static ulong GetHierarchyTargetSceneHandle(UnityEngine.Object target)
+        {
+            GameObject targetGameObject = target switch
+            {
+                GameObject gameObject => gameObject,
+                Component component => component.gameObject,
+                _ => null,
+            };
+            return targetGameObject != null && targetGameObject.scene.IsValid()
+                ? targetGameObject.scene.handle.GetRawData()
+                : 0UL;
         }
 
         private static void RunScheduledHierarchyDoubleClickFallback()
@@ -4940,8 +5109,12 @@ namespace Omni.Logical
 
             if (!gesture.Completed)
             {
+                s_LastHierarchyPointerDiagnostic +=
+                    $", fallback(sameSelection={IsSameHierarchyFocusTarget(gesture, Selection.activeObject)}, " +
+                    $"sameView={gesture.SceneView == SceneView.lastActiveSceneView}, " +
+                    $"resolution={OmniApproachDriver.ResolveNavigationTarget(gesture.SceneView, Selection.activeObject, out OmniNavigationTarget _)})";
                 RunHierarchyDoubleClickFallback(
-                    Selection.activeGameObject,
+                    Selection.activeObject,
                     SceneView.lastActiveSceneView,
                     sceneView => !IsNativeFlying(sceneView) && FocusSelection(sceneView));
             }
@@ -4981,7 +5154,7 @@ namespace Omni.Logical
         }
 
         internal static void BeginHierarchyDoubleClickForTesting(
-            GameObject target,
+            UnityEngine.Object target,
             SceneView sceneView)
         {
             BeginHierarchyDoubleClick(target, sceneView, scheduleFallback: false);
@@ -4989,7 +5162,7 @@ namespace Omni.Logical
 
         internal static bool TryHandleHierarchyFrameSelectedForTesting(
             SceneView sceneView,
-            GameObject selection,
+            UnityEngine.Object selection,
             Func<SceneView, bool> focus)
         {
             return TryHandleHierarchyFrameSelectedForTesting(
@@ -4998,7 +5171,7 @@ namespace Omni.Logical
 
         internal static bool TryHandleHierarchyFrameSelectedForTesting(
             SceneView sceneView,
-            GameObject selection,
+            UnityEngine.Object selection,
             bool invocationAccepted,
             Func<SceneView, bool> focus)
         {
@@ -5007,7 +5180,7 @@ namespace Omni.Logical
         }
 
         internal static bool RunHierarchyDoubleClickFallbackForTesting(
-            GameObject selection,
+            UnityEngine.Object selection,
             SceneView lastActiveSceneView,
             Func<SceneView, bool> focus)
         {
@@ -5143,7 +5316,7 @@ namespace Omni.Logical
         /// </para>
         /// </remarks>
         private static bool FrameSelection(
-            SceneView sceneView, ViewportState state, GameObject focusIdentity,
+            SceneView sceneView, ViewportState state, UnityEngine.Object focusIdentity,
             in Omni.Logical.Scalar diameter)
         {
             if (sceneView == null || diameter.IsNegative || diameter.IsZero)
@@ -5466,6 +5639,7 @@ namespace Omni.Logical
             bool removingScene)
         {
             ResetHierarchyDoubleClick();
+            RestoreRadialSelectionGuards();
         }
 
         private static void Dispose()

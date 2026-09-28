@@ -29,7 +29,7 @@ namespace Omni.Editor.SceneViewNavigation
         internal readonly Vector3 DisplayPosition;
         internal readonly Vector2 GuiPosition;
         internal readonly float MappedDepth;
-        internal readonly GameObject Target;
+        internal readonly UnityEngine.Object Target;
         internal readonly bool TargetWasResolved;
 
         internal OmniNavigationAnchor(
@@ -39,7 +39,7 @@ namespace Omni.Editor.SceneViewNavigation
             Vector3 displayPosition,
             Vector2 guiPosition,
             float mappedDepth,
-            GameObject target)
+            UnityEngine.Object target)
         {
             Source = source;
             Position = logicalPosition;
@@ -86,7 +86,85 @@ namespace Omni.Editor.SceneViewNavigation
             Vector2 mousePosition,
             out OmniNavigationAnchor anchor)
         {
+            return TryResolve(
+                sceneView, viewState, mousePosition, out anchor, out _);
+        }
+
+        /// <summary>
+        /// RadialのEntity公転は、選択中のLogical中心を優先します。画面外へ出た
+        /// Entityも有限のGUI中心を起点にでき、姿勢や表示proxyを書き換えません。
+        /// </summary>
+        internal static bool TryResolveOrbit(
+            SceneView sceneView,
+            OmniViewState viewState,
+            Vector2 mousePosition,
+            out OmniNavigationAnchor anchor,
+            out bool deferToUnity)
+        {
             anchor = default;
+            deferToUnity = false;
+            UnityEngine.Object active = Selection.activeObject;
+            if (sceneView?.camera != null && viewState != null &&
+                active != null && active is not GameObject && active is not Component)
+            {
+                OmniNavigationSelectionTargetResolution resolution =
+                    OmniApproachDriver.ResolveNavigationTarget(
+                        sceneView, active, out OmniNavigationTarget target);
+                if (resolution == OmniNavigationSelectionTargetResolution.DeferToUnity)
+                {
+                    deferToUnity = true;
+                    return false;
+                }
+
+                if (resolution == OmniNavigationSelectionTargetResolution.Resolved)
+                {
+                    if (TryCreateObjectAnchor(
+                            sceneView, viewState, active, in target,
+                            OmniNavigationAnchorSource.ActiveSelection,
+                            out anchor) &&
+                        IsVisible(sceneView, anchor.GuiPosition, anchor.MappedDepth))
+                    {
+                        return true;
+                    }
+
+                    Camera camera = sceneView.camera;
+                    float depth = Mathf.Max(0.01f, sceneView.cameraDistance);
+                    Vector3 display = camera.transform.position +
+                        camera.transform.forward * depth;
+                    Vector2 gui = new Vector2(
+                        camera.pixelWidth * 0.5f,
+                        camera.pixelHeight * 0.5f);
+                    if (IsFinite(display) && IsFinite(gui))
+                    {
+                        anchor = new OmniNavigationAnchor(
+                            OmniNavigationAnchorSource.ActiveSelection,
+                            target.Position,
+                            target.Diameter,
+                            display,
+                            gui,
+                            depth,
+                            active);
+                        return true;
+                    }
+                }
+            }
+
+            return TryResolve(
+                sceneView, viewState, mousePosition, out anchor, out deferToUnity);
+        }
+
+        /// <summary>
+        /// Logicalアンカーを解決し、選択対象の表示空間が非互換ならUnity標準操作への委譲を返します。
+        /// </summary>
+        internal static bool TryResolve(
+            SceneView sceneView,
+            OmniViewState viewState,
+            Vector2 mousePosition,
+            out OmniNavigationAnchor anchor,
+            out bool deferToUnity)
+        {
+            anchor = default;
+            deferToUnity = false;
             if (sceneView?.camera == null || viewState == null ||
                 !Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                     sceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot))
@@ -94,15 +172,29 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            GameObject active = Selection.activeGameObject;
-            if (active != null &&
-                TryResolveObjectAnchor(
-                    sceneView, viewState, active, OmniNavigationAnchorSource.ActiveSelection,
-                    out OmniNavigationAnchor selected) &&
-                IsVisible(sceneView, selected.GuiPosition, selected.MappedDepth))
+            UnityEngine.Object active = Selection.activeObject;
+            if (active != null)
             {
-                anchor = selected;
-                return true;
+                OmniNavigationSelectionTargetResolution selectionResolution =
+                    OmniApproachDriver.ResolveNavigationTarget(
+                        sceneView, active, out OmniNavigationTarget selectionTarget);
+                if (selectionResolution ==
+                    OmniNavigationSelectionTargetResolution.DeferToUnity)
+                {
+                    deferToUnity = true;
+                    return false;
+                }
+
+                if (selectionResolution == OmniNavigationSelectionTargetResolution.Resolved &&
+                    TryCreateObjectAnchor(
+                        sceneView, viewState, active, in selectionTarget,
+                        OmniNavigationAnchorSource.ActiveSelection,
+                        out OmniNavigationAnchor selected) &&
+                    IsVisible(sceneView, selected.GuiPosition, selected.MappedDepth))
+                {
+                    anchor = selected;
+                    return true;
+                }
             }
 
             if (TryResolvePointerAnchor(sceneView, viewState, mousePosition, out OmniNavigationAnchor hit))
@@ -176,14 +268,34 @@ namespace Omni.Editor.SceneViewNavigation
         internal static bool TryResolveObjectAnchor(
             SceneView sceneView,
             OmniViewState viewState,
-            GameObject target,
+            UnityEngine.Object target,
             OmniNavigationAnchorSource source,
             out OmniNavigationAnchor anchor)
         {
             anchor = default;
             if (target == null ||
-                !TryResolveObjectFocus(
-                    target, out Omni.Logical.Position3 logicalCenter, out Omni.Logical.Scalar logicalDiameter) ||
+                !OmniApproachDriver.TryResolveNavigationTarget(
+                    sceneView, target, out OmniNavigationTarget navigationTarget))
+            {
+                return false;
+            }
+
+            return TryCreateObjectAnchor(
+                sceneView, viewState, target, in navigationTarget, source, out anchor);
+        }
+
+        private static bool TryCreateObjectAnchor(
+            SceneView sceneView,
+            OmniViewState viewState,
+            UnityEngine.Object target,
+            in OmniNavigationTarget navigationTarget,
+            OmniNavigationAnchorSource source,
+            out OmniNavigationAnchor anchor)
+        {
+            anchor = default;
+            Omni.Logical.Position3 logicalCenter = navigationTarget.Position;
+            Omni.Logical.Scalar logicalDiameter = navigationTarget.Diameter;
+            if (
                 !OmniNavigationProjection.TryProject(
                     sceneView, viewState, logicalCenter,
                     out Vector3 display, out Vector2 gui, out float mappedDepth))
@@ -191,6 +303,11 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
+            // Component選択は従来のSelection.activeGameObjectと同じGameObject identityへ正規化します。
+            // EntitySelectionProxyなどGameObjectを持たない選択だけは、そのObject自体を固定します。
+            UnityEngine.Object targetIdentity = target is Component component
+                ? component.gameObject
+                : target;
             anchor = new OmniNavigationAnchor(
                 source,
                 logicalCenter,
@@ -198,7 +315,7 @@ namespace Omni.Editor.SceneViewNavigation
                 display,
                 gui,
                 mappedDepth,
-                target);
+                targetIdentity);
             return true;
         }
 
@@ -259,38 +376,6 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             return hasCandidate;
-        }
-
-        private static bool TryResolveObjectFocus(
-            GameObject target,
-            out Omni.Logical.Position3 focus,
-            out Omni.Logical.Scalar diameter)
-        {
-            if (OmniApproachDriver.TryResolveNavigationTarget(
-                    target, out OmniNavigationTarget navigationTarget))
-            {
-                focus = navigationTarget.Position;
-                diameter = navigationTarget.Diameter;
-                return true;
-            }
-
-            Renderer[] children = target.GetComponentsInChildren<Renderer>(false);
-            for (int i = 0; i < children.Length; i++)
-            {
-                Renderer renderer = children[i];
-                if (renderer != null &&
-                    OmniApproachDriver.TryResolveNavigationTarget(
-                        renderer.gameObject, out navigationTarget))
-                {
-                    focus = navigationTarget.Position;
-                    diameter = navigationTarget.Diameter;
-                    return true;
-                }
-            }
-
-            focus = Omni.Logical.Position3.Zero;
-            diameter = Omni.Logical.Scalar.Zero;
-            return false;
         }
 
         private static bool IsVisible(

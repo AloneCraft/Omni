@@ -64,14 +64,26 @@ namespace Omni.Editor.Manager.Tests
                 OmniSpaceLookDriver.ResetDiagnosticsForTesting(view);
                 var canvas = view.rootVisualElement.Q<IMGUIContainer>("unity-scene-view-camera-rect");
                 Assert.That(canvas, Is.Not.Null);
-                Vector2 point = canvas.worldBound.position + new Vector2(100, 200);
+                Assert.That(
+                    ProductSceneInteractionSmoke.TryFindCanvasHorizontalPathForTesting(
+                        canvas.contentRect.size,
+                        60f,
+                        candidate => OmniExternalInputBridge.IsCameraGuiPointOnSceneCanvas(
+                            view, candidate, out string _),
+                        out Vector2 localStart,
+                        out Vector2 localEnd),
+                    Is.True,
+                    "Navigator OverlayやToolbarを避けたScene canvas上のRMB経路が必要です。");
+                Vector2 point = canvas.LocalToWorld(localStart);
+                Vector2 end = canvas.LocalToWorld(localEnd);
+                Vector2 dragDelta = (end - point) / 3f;
                 // Editor 結合テストのイベント配送。実 OS 入力の受入は別の smoke で行います。
                 Send(view, EventType.MouseDown, point, Vector2.zero);
                 for (int drag = 1; drag <= 3; drag++)
                 {
-                    Send(view, EventType.MouseDrag, point + new Vector2(20 * drag, 0), new Vector2(20, 0));
+                    Send(view, EventType.MouseDrag, point + dragDelta * drag, dragDelta);
                 }
-                Send(view, EventType.MouseUp, point + new Vector2(60, 0), Vector2.zero);
+                Send(view, EventType.MouseUp, end, Vector2.zero);
                 for (int frame = 0; frame < 3; frame++)
                 {
                     view.Repaint();
@@ -95,6 +107,10 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(SceneViewViewportController.TryApplyTrackballOrbitAroundTarget(
                     view, TrackballOrbitTargetMode.PivotFallback, beforeOrbit.FocusPivot,
                     lookEye, orbitStart, distanceBefore, orbitEnd), Is.True);
+                // GUI入力ではなくコア境界を直接駆動するfixtureなので、成功した置換だけを
+                // 次のRepaintに対する比較基準から外します。違反ラッチ自体は消しません。
+                OmniInvariantMonitor.NotifyCameraDiscontinuity(
+                    view, "Rotation contract fixture direct orbit");
                 for (int frame = 0; frame < 3; frame++)
                 {
                     view.Repaint();

@@ -18,7 +18,7 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class OmniStandardUrpShaderManufacturer
     {
-        public const string GeneratorVersion="standard-urp-catalog-v2";
+        public const string GeneratorVersion="standard-urp-catalog-v3";
         public const string ManifestPath=
             OmniGeneratedAssetPaths.ProductUniversalRenderPipelineRoot+
             "/StandardUrp.manifest.json";
@@ -266,9 +266,8 @@ namespace Omni.Editor.Manager
                 hlsl=hlslEntries.ToArray(),
             };
             EnsureParentFolder(ManifestPath);
-            File.WriteAllText(
-                Path.GetFullPath(ManifestPath),JsonUtility.ToJson(manifest,true)+"\n",
-                new UTF8Encoding(false));
+            WriteGeneratedText(
+                Path.GetFullPath(ManifestPath),JsonUtility.ToJson(manifest,true)+"\n");
             AssetDatabase.ImportAsset(ManifestPath,ImportAssetOptions.ForceSynchronousImport);
             AssetDatabase.SaveAssets();
             report="[OmniStandardUrpManufacturer] 製造と検証に成功しました。"+
@@ -410,6 +409,126 @@ namespace Omni.Editor.Manager
                 builder.Append(bytes[index].ToString("x2"));
             }
             return builder.ToString();
+        }
+
+        private static void WriteGeneratedText(string absolutePath,string content)
+        {
+            var encoding=new UTF8Encoding(false);
+            try
+            {
+                File.WriteAllText(absolutePath,content,encoding);
+            }
+            catch(IOException exception) when(
+                (exception.HResult&0xffff)==1224&&File.Exists(absolutePath))
+            {
+                // Unity/Windowsがimport済みTextAssetをメモリマップしている間は、
+                // FileMode.CreateのtruncateがERROR_USER_MAPPED_FILEで失敗します。capabilityの
+                // 増減でmanifest長が変わる正規生成もあるため、まずUnity自身のcached handleを
+                // 解放して通常のtruncateを再試行します。
+                ReleaseImportedTextAssetHandle(absolutePath);
+                try
+                {
+                    File.WriteAllText(absolutePath,content,encoding);
+                    return;
+                }
+                catch(IOException retryException) when(
+                    (retryException.HResult&0xffff)==1224&&File.Exists(absolutePath))
+                {
+                    // Asset Import Workerがmappingを保持している場合は、truncateだけが引き続き
+                    // 失敗します。既存領域への共有書込みと末尾伸長は可能なので、JSONで許可される
+                    // 先頭空白paddingを使ってファイル長を縮めず、内容全体を確定させます。
+                    byte[] bytes=encoding.GetBytes(content);
+                    OverwriteMappedJson(absolutePath,bytes);
+                }
+            }
+        }
+
+        /// <summary>
+        /// import済みTextAsset本体とAssetDatabaseのcached handleを解放し、通常truncateを再試行できる
+        /// 状態へ近づけます。Asset Import Worker側のmemory-mapは残り得るため、呼出し側は1224を
+        /// 引き続き処理します。
+        /// </summary>
+        private static void ReleaseImportedTextAssetHandle(string absolutePath)
+        {
+            string projectRoot=Path.GetFullPath(Path.Combine(Application.dataPath,".."));
+            string fullPath=Path.GetFullPath(absolutePath);
+            string rootPrefix=projectRoot.TrimEnd(
+                Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)+
+                Path.DirectorySeparatorChar;
+            if(fullPath.StartsWith(rootPrefix,StringComparison.OrdinalIgnoreCase))
+            {
+                string assetPath=fullPath.Substring(rootPrefix.Length).Replace('\\','/');
+                TextAsset loaded=AssetDatabase.LoadAssetAtPath<TextAsset>(assetPath);
+                if(loaded!=null)
+                {
+                    Resources.UnloadAsset(loaded);
+                }
+            }
+            AssetDatabase.ReleaseCachedFileHandles();
+        }
+
+        /// <summary>
+        /// memory-map中でSetEndOfFileできないJSONを、共有書込みだけで完全なJSONへ更新します。
+        /// 短縮時に残る領域はJSON仕様上の先頭空白にします。末尾へpaddingするとGitが余分な
+        /// EOF空行として扱うため、内容の後ろには何も残しません。次回の通常truncateで除去します。
+        /// </summary>
+        private static void OverwriteMappedJson(string absolutePath,byte[] contentBytes)
+        {
+            using(var stream=new FileStream(
+                absolutePath,FileMode.Open,FileAccess.ReadWrite,FileShare.ReadWrite))
+            {
+                long originalLength=stream.Length;
+                if(contentBytes.LongLength>originalLength)
+                {
+                    // mapped sectionを越える分だけ末尾へ先に書くと、SetEndOfFileを使わず伸長できます。
+                    stream.Position=originalLength;
+                    stream.Write(
+                        contentBytes,
+                        checked((int)originalLength),
+                        checked(contentBytes.Length-(int)originalLength));
+                }
+
+                long paddingLength=originalLength-contentBytes.LongLength;
+                if(paddingLength>0)
+                {
+                    byte[] padding=new byte[Math.Min(8192,checked((int)paddingLength))];
+                    for(int index=0;index<padding.Length;index++) padding[index]=(byte)' ';
+                    stream.Position=0;
+                    while(paddingLength>0)
+                    {
+                        int count=(int)Math.Min(padding.LongLength,paddingLength);
+                        stream.Write(padding,0,count);
+                        paddingLength-=count;
+                    }
+                }
+                else
+                {
+                    stream.Position=0;
+                }
+                stream.Write(contentBytes,0,contentBytes.Length);
+                stream.Flush(true);
+            }
+
+            byte[] actual=File.ReadAllBytes(absolutePath);
+            if(actual.Length<contentBytes.Length)
+            {
+                throw new IOException("Mapped manifest write was truncated: "+absolutePath);
+            }
+            int contentOffset=actual.Length-contentBytes.Length;
+            for(int index=0;index<contentOffset;index++)
+            {
+                if(actual[index]!=(byte)' ')
+                {
+                    throw new IOException("Mapped manifest padding verification failed: "+absolutePath);
+                }
+            }
+            for(int index=0;index<contentBytes.Length;index++)
+            {
+                if(actual[contentOffset+index]!=contentBytes[index])
+                {
+                    throw new IOException("Mapped manifest content verification failed: "+absolutePath);
+                }
+            }
         }
 
         private static void EnsureParentFolder(string assetPath)

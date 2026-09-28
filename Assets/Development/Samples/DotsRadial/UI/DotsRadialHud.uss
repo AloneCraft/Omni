@@ -1,0 +1,282 @@
+.interaction-surface {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+.panel {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    width: 560px;
+    padding: 16px;
+    background-color: rgba(7, 17, 28, 0.96);
+    border-left-width: 4px;
+    border-right-width: 1px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-color: rgb(66, 214, 255);
+    border-right-color: rgb(42, 78, 98);
+    border-top-color: rgb(42, 78, 98);
+    border-bottom-color: rgb(42, 78, 98);
+    color: rgb(226, 244, 255);
+}
+
+.title {
+    font-size: 22px;
+    -unity-font-style: bold;
+    color: rgb(109, 229, 255);
+    margin-bottom: 4px;
+}
+
+.controls {
+    font-size: 13px;
+    color: rgb(181, 205, 220);
+    margin-bottom: 8px;
+}
+
+.interaction-help {
+    margin-top: -5px;
+    color: rgb(109, 229, 255);
+}
+
+.stats {
+    font-size: 14px;
+    margin-bottom: 10px;
+    padding: 8px;
+    background-color: rgba(15, 37, 53, 0.9);
+    color: rgb(239, 249, 255);
+}
+
+.group-label {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(109, 229, 255);
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+
+.button-row {
+    flex-direction: row;
+    margin-bottom: 8px;
+}
+
+.button-row > Button {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-right: 6px;
+    min-height: 36px;
+    font-size: 14px;
+    -unity-font-style: bold;
+    background-color: rgb(24, 58, 80);
+    color: rgb(225, 246, 255);
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-color: rgb(55, 111, 140);
+    border-right-color: rgb(55, 111, 140);
+    border-top-color: rgb(55, 111, 140);
+    border-bottom-color: rgb(55, 111, 140);
+}
+
+.button-row > Button:hover {
+    background-color: rgb(35, 91, 118);
+    color: rgb(255, 255, 255);
+}
+
+.button-row > Button:active {
+    background-color: rgb(30, 132, 164);
+}
+
+.status {
+    white-space: normal;
+    font-size: 13px;
+    color: rgb(255, 204, 102);
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top-width: 1px;
+    border-top-color: rgb(42, 78, 98);
+}
+
+.target-marker {
+    position: absolute;
+    display: none;
+    width: 24px;
+    height: 24px;
+    border-left-width: 2px;
+    border-right-width: 2px;
+    border-top-width: 2px;
+    border-bottom-width: 2px;
+    border-left-color: rgb(98, 229, 255);
+    border-right-color: rgb(98, 229, 255);
+    border-top-color: rgb(98, 229, 255);
+    border-bottom-color: rgb(98, 229, 255);
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+    border-bottom-left-radius: 12px;
+    border-bottom-right-radius: 12px;
+    background-color: rgba(38, 163, 198, 0.2);
+}
+
+.target-marker-core {
+    flex-grow: 1;
+    -unity-text-align: middle-center;
+}
+
+.target-connector {
+    position: absolute;
+    display: none;
+    height: 2px;
+    background-color: rgba(98, 229, 255, 0.72);
+}
+
+.sprite-mask-marker {
+    position: absolute;
+    display: none;
+    width: 30px;
+    height: 30px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-color: rgba(176, 126, 255, 0.75);
+    border-right-color: rgba(176, 126, 255, 0.75);
+    border-top-color: rgba(176, 126, 255, 0.75);
+    border-bottom-color: rgba(176, 126, 255, 0.75);
+    border-top-left-radius: 15px;
+    border-top-right-radius: 15px;
+    border-bottom-left-radius: 15px;
+    border-bottom-right-radius: 15px;
+    background-color: rgba(88, 46, 126, 0.38);
+    color: rgb(224, 194, 255);
+    font-size: 18px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.callout {
+    position: absolute;
+    display: none;
+    width: 350px;
+    padding: 12px;
+    background-color: rgba(5, 14, 24, 0.97);
+    color: rgb(230, 247, 255);
+    border-left-width: 3px;
+    border-right-width: 1px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-color: rgb(98, 229, 255);
+    border-right-color: rgb(43, 94, 118);
+    border-top-color: rgb(43, 94, 118);
+    border-bottom-color: rgb(43, 94, 118);
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
+    border-bottom-left-radius: 5px;
+    border-bottom-right-radius: 5px;
+}
+
+.callout-header {
+    flex-direction: row;
+    align-items: center;
+}
+
+.callout-title {
+    flex-grow: 1;
+    font-size: 17px;
+    -unity-font-style: bold;
+    color: rgb(119, 231, 255);
+}
+
+.callout-close {
+    display: none;
+    width: 30px;
+    height: 28px;
+    margin-left: 8px;
+    font-size: 16px;
+    -unity-font-style: bold;
+    background-color: rgb(44, 67, 82);
+    color: rgb(240, 250, 255);
+}
+
+.callout-route {
+    align-self: flex-start;
+    margin-top: 5px;
+    margin-bottom: 7px;
+    padding-left: 7px;
+    padding-right: 7px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    background-color: rgb(22, 91, 116);
+    color: rgb(230, 250, 255);
+    font-size: 11px;
+    -unity-font-style: bold;
+    border-top-left-radius: 3px;
+    border-top-right-radius: 3px;
+    border-bottom-left-radius: 3px;
+    border-bottom-right-radius: 3px;
+}
+
+.callout-summary {
+    white-space: normal;
+    font-size: 14px;
+    color: rgb(236, 247, 252);
+}
+
+.callout-details {
+    display: none;
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top-width: 1px;
+    border-top-color: rgb(43, 94, 118);
+}
+
+.callout-meta {
+    white-space: normal;
+    font-size: 11px;
+    color: rgb(166, 207, 224);
+    margin-bottom: 2px;
+}
+
+.callout-detail {
+    white-space: normal;
+    font-size: 13px;
+    color: rgb(255, 209, 112);
+    margin-top: 5px;
+}
+
+.callout-candidates {
+    display: none;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 9px;
+}
+
+.callout-candidate-count {
+    flex-grow: 1;
+    font-size: 11px;
+    color: rgb(166, 207, 224);
+}
+
+.callout-next {
+    min-width: 86px;
+    height: 30px;
+    font-size: 12px;
+    -unity-font-style: bold;
+    background-color: rgb(24, 77, 101);
+    color: rgb(228, 248, 255);
+}
+
+.route-explicit {
+    background-color: rgb(127, 76, 23);
+}
+
+.route-2d {
+    background-color: rgb(87, 48, 128);
+}
+
+.route-load {
+    background-color: rgb(34, 105, 68);
+}

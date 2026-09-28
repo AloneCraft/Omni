@@ -1027,6 +1027,19 @@ namespace Omni.Editor.Manager.Tests
             Assert.AreEqual(1, Count(r.Text, "\"LightMode\" = \"SceneSelectionPass\""),
                 "SceneSelectionPass が追加されていません");
             Assert.IsTrue(r.Text.Contains("Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"));
+            const string dotsPragmas =
+                "#include_with_pragmas \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl\"";
+            Assert.AreEqual(Count(source, dotsPragmas) + 2, Count(r.Text, dotsPragmas),
+                "PickingとSceneSelectionの両方にEntities Graphics用DOTS variantが必要です");
+            const string pickingPlatformTargetsAndDots =
+                "#if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP\n" +
+                "                #pragma target 3.5\n" +
+                "            #else\n" +
+                "                #pragma target 4.5\n" +
+                "            #endif\n" +
+                "            #include_with_pragmas \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl\"";
+            Assert.AreEqual(2, Count(r.Text, pickingPlatformTargetsAndDots),
+                "URP DOTS.hlslと同じプラットフォーム別Shader ModelとDOTS variantが両選択パスに必要です");
             StringAssert.Contains("_RadialGlobal_UseRadialTransform(",
                 r.Text, "ワープ注入済みシェーダーにRadialTransform対応プロパティがありません");
         }
@@ -1052,6 +1065,69 @@ namespace Omni.Editor.Manager.Tests
                 "既存の Picking パスに加えて新規パスが二重に追加されています");
             Assert.AreEqual(selectionInSource, Count(r.Text, "\"LightMode\" = \"SceneSelectionPass\""),
                 "既存の SceneSelectionPass に加えて新規パスが二重に追加されています");
+        }
+
+        /// <summary>
+        /// SpeedTree 7/8は上流がSceneSelectionPassだけを持ちます。片側の存在を理由に
+        /// Pickingまで追加済みとみなすと、Radial表示位置でのクリック選択だけが欠落します。
+        /// </summary>
+        [TestCase("Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7.shader")]
+        [TestCase("Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader")]
+        public void MissingPickingPass_IsAddedWithoutDuplicatingExistingSceneSelectionPass(
+            string path)
+        {
+            string source = ReadSource(path);
+            Assert.IsNotNull(source, path);
+            int pickingInSource = Count(source, "\"LightMode\" = \"Picking\"");
+            int selectionInSource = Count(
+                source, "\"LightMode\" = \"SceneSelectionPass\"");
+            Assert.AreEqual(0, pickingInSource, "前提: 上流SpeedTreeにはPickingがありません");
+            Assert.Greater(selectionInSource, 0,
+                "前提: 上流SpeedTreeはSceneSelectionPassを持ちます");
+
+            OmniShaderPatcher.PatchResult result =
+                OmniShaderGenerator.PatchText(source, path);
+
+            Assert.IsTrue(result.Parsed);
+            Assert.Greater(result.InjectedCount, 0);
+            Assert.AreEqual(1, Count(result.Text, "\"LightMode\" = \"Picking\""),
+                "欠けていたScenePickingPassを追加する必要があります");
+            Assert.AreEqual(
+                selectionInSource,
+                Count(result.Text, "\"LightMode\" = \"SceneSelectionPass\""),
+                "既存SceneSelectionPassを重複させてはいけません");
+            string normalized = result.Text.Replace("\r\n", "\n");
+            StringAssert.DoesNotContain(
+                "\n    \n        Pass\n",
+                normalized,
+                "SubShader閉じ括弧のindentを合成pass直前の空白行へ残してはいけません");
+        }
+
+        /// <summary>
+        /// 公式Terrain closureのPickingは穴マスクとAdd/Base/Basemap参照を扱う専用generatorが
+        /// 所有し、汎用passを先に合成して専用処理を短絡させないことを確認します。
+        /// </summary>
+        [TestCase("Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader")]
+        [TestCase("Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd.shader")]
+        [TestCase("Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase.shader")]
+        [TestCase("Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen.shader")]
+        public void TerrainClosureSources_DoNotReceiveGenericScenePickingPass(string path)
+        {
+            string source = ReadSource(path);
+            Assert.IsNotNull(source, path);
+
+            OmniShaderPatcher.PatchResult result =
+                OmniShaderGenerator.PatchText(source, path);
+
+            Assert.IsTrue(result.Parsed);
+            Assert.AreEqual(
+                Count(source, "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"),
+                Count(result.Text, "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"),
+                "Terrain専用generatorより先に汎用Scene View passを合成してはいけません");
+            Assert.AreEqual(
+                Count(source, "\"LightMode\" = \"Picking\""),
+                Count(result.Text, "\"LightMode\" = \"Picking\""),
+                "Terrain closureのPicking所有数は汎用Patcherで変更しません");
         }
 
         [Test]

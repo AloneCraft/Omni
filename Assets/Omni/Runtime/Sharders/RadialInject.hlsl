@@ -385,10 +385,12 @@ void OmniRadialCenterRelative(out float3 mantissa, out float exponent)
 
 bool OmniRadialUsesPreciseLogicalTransform()
 {
-#if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
-    // BRGの論理インスタンスはカメラ間で共有されます。標準Scene Viewでは
-    // カメラpacketが無効なので、論理相対座標ではなくUnityの完全なView行列を使います。
-    // instance側の1だけを見ると、非表示時に視点の平行移動が抜けます。
+#if defined(UNITY_DOTS_INSTANCING_ENABLED)
+    // DOTSの論理インスタンスはカメラ間で共有されます。標準Scene Viewでは
+    // カメラpacketが無効なので、論理相対座標ではなくDOTSのLocalToWorldと
+    // Unityの完全なView行列を使います。instance側の1だけを見ると、
+    // 非表示時に視点の平行移動が抜けます。これはBRG sidecar以外の
+    // Entities Graphicsでも同じです。
     return OmniRadialUseTransformValue() > 0.5f &&
         OmniRadialCameraStateValue().x > 0.5f;
 #else

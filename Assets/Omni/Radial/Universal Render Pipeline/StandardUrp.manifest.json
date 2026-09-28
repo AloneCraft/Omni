@@ -1,8 +1,8 @@
-{
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    {
     "productVersion": "0.1.0",
     "unityVersion": "6000.6.0f1",
     "urpVersion": "17.6.0",
-    "generatorVersion": "standard-urp-catalog-v2",
+    "generatorVersion": "standard-urp-catalog-v3",
     "entries": [
         {
             "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/BakedLit.shader",
@@ -12,7 +12,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "f9a2af20acb05d15c7754915c76dd2404e5afb2c7d62c05c5f0ae1d074cd0a49",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/BakedLit.shader",
-            "outputHash": "0a9e3fcdbd3587e71838b5a1fb77fbc6250267534dc652dad33218cbaaf92bc7",
+            "outputHash": "a28b2d0344174fb18a774fdadc1fb7f33d1844e6c4e641f59d6a3ba9be7f87c9",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit",
             "capabilities": [
                 "DepthNormalsOnly",
@@ -63,7 +63,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "de76b73e553462ecdecb370fdb12f2eb7ab53e3bbcf8484982ad8d90021c364b",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/ComplexLit.shader",
-            "outputHash": "c4c4a2b553760e1e09c70d8c295a6febb58a5998313552ece44306216d291c16",
+            "outputHash": "18b5e7d960b53f10c711bef0431bd8ebfa20626ea84f22519494ed1be4716971",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit",
             "capabilities": [
                 "DepthNormalsOnly",
@@ -113,7 +113,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "f152cfafddb8478a9410e4ad635f4d4c015c26565d88ca6785a2a8eee3de26b8",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader",
-            "outputHash": "610aab1a5d05486feaca2431cf21f83ea15521e886bc596086c3fcc56e2a9c8d",
+            "outputHash": "3a87d39509650f5d050673fa5faf41fefa67745cf936ac4fb17d5d01e28af6fb",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Lit",
             "capabilities": [
                 "DepthNormals",
@@ -163,7 +163,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "1604e086f5c0b2b12a9ca4958fd1e97aa7d928999e3a89f2d2002862737cf364",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Nature/SpeedTree7.shader",
-            "outputHash": "ea664fbd64d7c7ce8ef3b99b11b34c7231e6bf156581f3cb86b4d1a5722df7b3",
+            "outputHash": "8ed29effdb667dc5b7ca55a8ce42e2ba20dac1b68231e3977ca953aaff8684f6",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7",
             "capabilities": [
                 "DepthNormals",
@@ -171,6 +171,7 @@
                 "LightMode:DepthNormals",
                 "LightMode:DepthOnly",
                 "LightMode:OmniRadialUnsupportedGBuffer",
+                "LightMode:Picking",
                 "LightMode:SHADOWCASTER",
                 "LightMode:SceneSelectionPass",
                 "LightMode:UniversalForward",
@@ -180,8 +181,10 @@
                 "Pass:DepthOnly",
                 "Pass:ForwardLit",
                 "Pass:GBuffer",
+                "Pass:ScenePickingPass",
                 "Pass:SceneSelectionPass",
                 "Pass:ShadowCaster",
+                "Picking",
                 "SHADOWCASTER",
                 "SceneSelectionPass",
                 "UniversalForward"
@@ -198,7 +201,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "a29f37989e949774ec4be8116e2a571ac84297716e468d5e3b54b17435838026",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Nature/SpeedTree7Billboard.shader",
-            "outputHash": "9fcddfe3919914dff6485bea5ce7cd71fa2aec5fd6262b22a73b326494592f8b",
+            "outputHash": "3e034bdf997c1ab8a284b0e5f25c21ab666f50bf575568226ab36fdd5061e726",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard",
             "capabilities": [
                 "DepthNormals",
@@ -236,7 +239,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "4ddffd9e4675e2c24e46a281784db6d29b3a0cea865b37c093542e640df18897",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Nature/SpeedTree8.shader",
-            "outputHash": "58977f41c0fdff55b8ced896bc698df546d4d6212089a32c1903b540813b884c",
+            "outputHash": "afa796a9f1c3924203b3117e5804feb70e1e627ef98943de9692858d6481590c",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8",
             "capabilities": [
                 "DepthNormals",
@@ -244,6 +247,7 @@
                 "LightMode:DepthNormals",
                 "LightMode:DepthOnly",
                 "LightMode:OmniRadialUnsupportedGBuffer",
+                "LightMode:Picking",
                 "LightMode:SHADOWCASTER",
                 "LightMode:SceneSelectionPass",
                 "LightMode:UniversalForward",
@@ -253,8 +257,10 @@
                 "Pass:DepthOnly",
                 "Pass:ForwardLit",
                 "Pass:GBuffer",
+                "Pass:ScenePickingPass",
                 "Pass:SceneSelectionPass",
                 "Pass:ShadowCaster",
+                "Picking",
                 "SHADOWCASTER",
                 "SceneSelectionPass",
                 "UniversalForward"
@@ -271,7 +277,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "8866ecd419a87a9b8561ddac39732f70311e0669af39ad8312410e804ceca354",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Particles/ParticlesLit.shader",
-            "outputHash": "c9765c7e18d099897bbf191828d2f890b99324db9e69760dca19c366ca90711d",
+            "outputHash": "791b8dcfbf729565069197b197ffa56c5896d0192fc6bdd6300c52e89639ff0f",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLit",
             "capabilities": [
                 "DepthNormals",
@@ -317,7 +323,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "57fb1bad8a179fad911f0845d5afc59c98282e24b6091a8228edd7b5d651e9b0",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Particles/ParticlesSimpleLit.shader",
-            "outputHash": "2e8ddb19d713ac3f2c6efa422bbe12f709d432a8cdcd156b0eab9b73b7cc0e44",
+            "outputHash": "a3e637e6402e462d88a20852e6891773b27973c5c35936df962fdead1b69df1f",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLit",
             "capabilities": [
                 "DepthNormals",
@@ -361,7 +367,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "17cc5ce219c2f397e16a4624973eb3720b8e98a4bff6ffbfde0e24bed247dd79",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Particles/ParticlesUnlit.shader",
-            "outputHash": "124ef1f7be0af05977388c17724e2676ee4e7647484a7a252c7ec70ed9a09038",
+            "outputHash": "cd2ce18792717ea26706e8a8a7cb5d2d6f762809b29bac1ce9633e9b39c252dc",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlit",
             "capabilities": [
                 "DepthNormalsOnly",
@@ -394,7 +400,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "fabc499b315984be30775800fc88ce9c92794469083d80693c9947d61f021a1d",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/SimpleLit.shader",
-            "outputHash": "8ed734c11b3ba06b11d6d4319e0c1a2466c3fe8b012074a78e3568916ad30ebf",
+            "outputHash": "464d6499bd2ff858ca3012e20bfef7a69f031bc74d44b5c272d172d143c888a9",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SimpleLit",
             "capabilities": [
                 "DepthNormals",
@@ -444,7 +450,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "cd2c618b4f7ba45dee68b433690a486f50e7b13d2f2ffb4f046d0d57631e5516",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/SpatialMappingOcclusion.shader",
-            "outputHash": "3442a57b979d4b37f8a266932ff3c2a0d794940d40acfb2c52882fef610717c8",
+            "outputHash": "e9942e5b1736f3ee4faac0b75786deadd1672a61b1a539330a00323898848531",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion",
             "capabilities": [
                 "LightMode:Picking",
@@ -468,7 +474,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "f5b6943088b0fb1e90509768acda322b4dc7fc3d13319ff439db1a7601e38e8d",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/SpatialMappingWireframe.shader",
-            "outputHash": "c073bf7122df1f4bb9b5983414c7e79aeba5f6e83ff91478a82bc2e748714c79",
+            "outputHash": "ef31332c9cb8e6574afdc86f6102d7e4afa326d0d50d14c05ab008867ad6c14b",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe",
             "capabilities": [
                 "LightMode:Picking",
@@ -533,21 +539,15 @@
             "sourceVersion": "17.6.0",
             "inputHash": "2322c4888099ae3ac4ea3ab6e73ea75dffcf4aa9301453fa20cc74a54d8421ec",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/TerrainLitAdd.shader",
-            "outputHash": "f9d44657747b86d32938a807f1421e8c4c0fd32211c846a79ecec6afde04e82b",
+            "outputHash": "d0dcf56e7a25f34dc46b0dfa8fe6f8eb62900bf97ca2e57fd7921546d9e02308",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd",
             "capabilities": [
                 "LightMode:OmniRadialUnsupportedGBuffer",
-                "LightMode:Picking",
-                "LightMode:SceneSelectionPass",
                 "LightMode:UniversalForward",
                 "OmniRadialUnsupportedGBuffer",
                 "Pass:<Unnamed Pass 0>",
                 "Pass:ForwardLit",
                 "Pass:GBuffer",
-                "Pass:ScenePickingPass",
-                "Pass:SceneSelectionPass",
-                "Picking",
-                "SceneSelectionPass",
                 "UniversalForward"
             ],
             "license": "Unity Companion License",
@@ -562,7 +562,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "e49ee69e700cc4686e84a9473d0b73bbf2eccf06f37edc1836e15faba6ad68a1",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/TerrainLitBase.shader",
-            "outputHash": "5fa98831515578c8399c8538e7062729695bc1ed9b907c53d49a7715ab3e65ea",
+            "outputHash": "bb47e64dbc23099fd555aeb906fd2b55e73c302d00f90eb9b4c1b7209ee1caef",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase",
             "capabilities": [
                 "DepthNormals",
@@ -603,17 +603,11 @@
             "sourceVersion": "17.6.0",
             "inputHash": "7ecc9b0bb21aaf75108944c63934c31421bef42d104ff6cfaf34931cacb9ec2e",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/TerrainLitBasemapGen.shader",
-            "outputHash": "3a70bfbcef5c4d074bc6e43e02f5a84548b0e2cbf84b7acf1c0712771dd1aa43",
+            "outputHash": "0e43850aeb80766de3c1e1d9f2884228f779687c9a30144ef39ff375512edc8e",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen",
             "capabilities": [
-                "LightMode:Picking",
-                "LightMode:SceneSelectionPass",
                 "Pass:<Unnamed Pass 0>",
-                "Pass:<Unnamed Pass 1>",
-                "Pass:ScenePickingPass",
-                "Pass:SceneSelectionPass",
-                "Picking",
-                "SceneSelectionPass"
+                "Pass:<Unnamed Pass 1>"
             ],
             "license": "Unity Companion License",
             "classification": "MaterialConversion",
@@ -627,7 +621,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "a99a03051493088803e18cdb1b9a9026d0a9735a7f4675e79b7fc64c61d79291",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Unlit.shader",
-            "outputHash": "3c22b15fe9f7a623a768abf5cf2bee17d2b2361b8bc2bbcc20b7fffc4a658ce7",
+            "outputHash": "a715fc5e458beb34466dd82f919b1f1463464b60173e2cc3abea8fd43d91933e",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit",
             "capabilities": [
                 "DepthNormalsOnly",
@@ -669,7 +663,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "eefc19f147b2bb5d9878324f1247dfffa46145f895b5a25f2e33497b15cf24c2",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Mesh2D-Lit-Default.shader",
-            "outputHash": "acbb3c88429c9df18eb3f3b9b4bf4e59890d7901f7543c755a5014de44f4f537",
+            "outputHash": "8c50d644d830e52ef8ae4c7aa48c0f10cf5121b4f4d476f5d05ce0c7d04cdac8",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Mesh2D-Lit-Default",
             "capabilities": [
                 "LightMode:NormalsRendering",
@@ -700,7 +694,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "4af71c50c339b8dc470f125116db3b3ba9977ec1a01cb145bd35e7228a79c933",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Mesh2D-Unlit-Default.shader",
-            "outputHash": "5407df5fc0c67383e775263bb3941a17261a3933cc5968d1147e3ea72f25c0f9",
+            "outputHash": "31b837bdc28d7a8185303a0c77065b58ba89e1b041f3526c4a5d3627fee16195",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Mesh2D-Unlit-Default",
             "capabilities": [
                 "LightMode:Picking",
@@ -723,7 +717,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "d672f8b341816b87b347887ac04bdbb79a15eed875a3887b348a577157295aed",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Sprite-Lit-Default.shader",
-            "outputHash": "40f8f82f162ac050e8d6a2855400527fd984ad89c259bfd4c3eacb337debc74b",
+            "outputHash": "dfe7899eddde4b29de37267fc7ae30a0b6248d2e99e39b829b12f34064936763",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Lit-Default",
             "capabilities": [
                 "LightMode:NormalsRendering",
@@ -754,7 +748,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "d16a12baacab6ffa4aca51d16449229c6cbf30f73bb5f5ed171474f6e4d926fa",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Sprite-Mask.shader",
-            "outputHash": "d7ffe4ae8c1e100fb0b4a3470f3802db0221f10c6f5940056a9804ffbe118d47",
+            "outputHash": "07867424c86952e1819cf2be8ed52e710bf6c290838d27ea7df6a3900c95f864",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Mask",
             "capabilities": [
                 "LightMode:NormalsRendering",
@@ -785,7 +779,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "ccac9091a73a2cb09264879e191417daf2d144f218dfd0d77f403fbca1547293",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Sprite-Unlit-Default.shader",
-            "outputHash": "ed19b2bf2f18dadb365ce962fbad50c2119884e8926c4fe3d1ed8151ef3fcce8",
+            "outputHash": "760341d83576793467ecc6ed5bbd2dca2cc5f262688275a206e92eab068323b6",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Unlit-Default",
             "capabilities": [
                 "LightMode:Picking",
@@ -810,7 +804,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "40dba87150dad132aeb07a4f64453d695698c2adbbbdf70b02d66137391a7694",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Light2D.shader",
-            "outputHash": "df286343d8ef91709590e22f114a5aa5d86f120c8e50a8394bb402ad2ea35190",
+            "outputHash": "0ccfb17d777042359d8080d5e56a103f73bff7e1f47293e0d8cae107508330c6",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Light2D",
             "capabilities": [
                 "LightMode:Picking",
@@ -833,7 +827,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "4be17bca7540fbd4167f38eacbdcd686f3db55d4fbf5bd048598557131062be5",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/RenderingLayerMask.shader",
-            "outputHash": "7f0f1fe04219b7fe1f009658b50f8114f2b00401bed0a20a67200604e01020df",
+            "outputHash": "038914a468eb01d70ac902be8fe48456b100b91093e4e72cb3d5e430683bc47b",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/RenderingLayerMask",
             "capabilities": [
                 "LightMode:Picking",
@@ -874,7 +868,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "fb5c4c32905c8388f55dc4bea99b4402f8146def2ab2c419d3ad66d09d50d03e",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Shadow2D-Shadow-Sprite.shader",
-            "outputHash": "687a9081c051bd8ab39c64b98d5b0894d7f378817fa09bfb037756b52adef0a3",
+            "outputHash": "451f10352c4e39d452ca9198a6a503de31d4f6026ed7da92f1fe4dae2a04684f",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Shadow2D-Shadow-Sprite",
             "capabilities": [
                 "LightMode:Picking",
@@ -897,7 +891,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "70b086dbee751397788ab1e76928c80981566b887148256dc2c4ff761826bbd8",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Shadow2D-Unshadow-Sprite.shader",
-            "outputHash": "9d654c25f2f367757a31442cdfe18003eaff502c916c56f2eb4f47167931667a",
+            "outputHash": "de374cda90d0a2d21890a74864996e0c867b03941aeac43e777d0b705fb07074",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Shadow2D-Unshadow-Sprite",
             "capabilities": [
                 "LightMode:Picking",
@@ -921,7 +915,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "bc72d087f55fcc0b08c5e7a87f374e7a73b17b1dcde0b74bc2d7370adbb09b1c",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Shadow2D-Shadow-Geometry.shader",
-            "outputHash": "602209cee21f8d76b4edfed4fc8cd0de662d9caf1acb7a2c2a1bdbec3ce399c2",
+            "outputHash": "e83222ad0f62115be9d51993c7fc602ecec230076ac8996ea1edbd4741a53b7a",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Shadow2D-Shadow-Geometry",
             "capabilities": [
                 "LightMode:Picking",
@@ -944,7 +938,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "3ec3b70a01255e194ed14a14f9ba62707de4a291eed25a2a11329aedc47a5df6",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Shadow2D-Unshadow-Geometry.shader",
-            "outputHash": "b8711ff021829f83da79ce50118205a38598f9085340ae89ef55dfa0e90e63ad",
+            "outputHash": "927d247d39f4be6c4496f5791df7442faa83ab2e6844770177a78da66098158a",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Shadow2D-Unshadow-Geometry",
             "capabilities": [
                 "LightMode:Picking",
@@ -968,7 +962,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "fa5b7c859fd9f1a8501c894d7d26d863b4b3a7295988f7d6c6b71c0a08229594",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/RenderAs2D-Flattening.shader",
-            "outputHash": "8057774f665635a326b202bcd85656a8786e5defc344717094f4f77c3e6f6132",
+            "outputHash": "3aba0730824139a5d1e9be1cf14b4bd4cce4aa4fb89ccd22b0501278fe092d96",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/RenderAs2D-Flattening",
             "capabilities": [
                 "LightMode:NormalsRendering",
@@ -1058,7 +1052,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "64b90532688b57c791d2a3ea4ecda105487980e9e0650324221c23d88b8a9f8b",
             "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl",
-            "outputHash": "0c0bdf28aebe945160e614783855ca6babeba8d675998de17ac8ff30c3cc2db6",
+            "outputHash": "9c8dc2382927c016817af25b966b70ac268c625dabc8366ba1959ca443bb58e8",
             "shaderName": "",
             "capabilities": [],
             "license": "Unity Companion License",
@@ -1073,7 +1067,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "fd80405a213c95ce79db4392c205d11653dcb5a20d6e3628e33705ec7baa2b5b",
             "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl",
-            "outputHash": "15d910af5921b18b45cc9fd20b59f2d3ca645eed6a29c206cbcf95c89c39c487",
+            "outputHash": "0284ce8421c6cf00b654ae63c29eb9c687821a5d326f56552831212987d30e7e",
             "shaderName": "",
             "capabilities": [],
             "license": "Unity Companion License",
@@ -1088,7 +1082,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "7f209a93cbb316ad9e79192985f4d5ced99324714daf3d2686cd4c109bc9111c",
             "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
-            "outputHash": "ae83e0aa94e0b785af606c6459dbd7be4cf9029aff37d688afacb3f2a55c6c76",
+            "outputHash": "5ab92d0fbd43f63a89cac97d4d2bd057281963821d1815d403c2efdf3279b532",
             "shaderName": "",
             "capabilities": [],
             "license": "Unity Companion License",
@@ -1179,6 +1173,21 @@
             "inputHash": "441ff0210b3880b0da34a51ea1b203a87d5df3511c73892b387b929331b88010",
             "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthOnlyPass.hlsl",
             "outputHash": "4881413c110e5c1e765947437181e0f31c4f739a8810408ccb6eeb764e8ec8c2",
+            "shaderName": "",
+            "capabilities": [],
+            "license": "Unity Companion License",
+            "classification": "ModifiedDependency",
+            "conversionReason": "Radial position, logarithmic depth or physical lighting dependency"
+        },
+        {
+            "sourcePath": "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl",
+            "sourceGuid": "b75058dfffdae7a41bf0373f3d2f264c",
+            "sourceLocalId": 0,
+            "sourcePackage": "com.unity.render-pipelines.universal",
+            "sourceVersion": "17.6.0",
+            "inputHash": "6fdf6210a28f810b429c6ac68c14239834f9cbf50289a8e249caacdf88c15116",
+            "outputPath": "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl",
+            "outputHash": "7c8f97ec3d0adda56fca554fce77b2c812fce3234ce2dd63ae78373831157082",
             "shaderName": "",
             "capabilities": [],
             "license": "Unity Companion License",

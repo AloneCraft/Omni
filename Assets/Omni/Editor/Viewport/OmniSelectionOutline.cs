@@ -15,8 +15,9 @@ using UnityEngine;
 namespace Omni.Editor.Viewport
 {
     /// <summary>
-    /// 選択中オブジェクトのシルエット輪郭（Unity標準のオレンジ輪郭の置き換え）を、
-    /// Near/Far Clip Planeと無関係な画面座標描画で出します。
+    /// GameObject／Component選択のシルエット輪郭（Unity標準のオレンジ輪郭の置き換え）を、
+    /// Near/Far Clip Planeと無関係な画面座標描画で出します。Entity Proxyなどの
+    /// 非GameObject選択はUnity標準のSelection Passへ委ねます。
     /// </summary>
     /// <remarks>
     /// <para>
@@ -102,6 +103,27 @@ namespace Omni.Editor.Viewport
         /// </summary>
         internal static int SelectionCacheRevisionForTesting => s_SelectionCacheRevision;
 
+        /// <summary>現在の選択に対するグローバルな輪郭描画経路です。</summary>
+        internal static OmniSelectionOutlineRoute CurrentRoute =>
+            OmniSelectionOutlineOwnership.CurrentRoute;
+
+        /// <summary>最後に更新した選択経路がUnity標準輪郭の抑止を必要とするかを返します。</summary>
+        internal static bool ShouldSuppressNativeOutline =>
+            OmniSelectionOutlineOwnership.ShouldSuppressNativeOutline;
+
+        /// <summary>
+        /// 現在の選択から描画経路を更新し、Unity標準輪郭を抑止すべきかを返します。
+        /// </summary>
+        /// <remarks>
+        /// <c>AnnotationUtility.showSelectionOutline</c>は全Scene Viewで共有されるため、
+        /// Scene View列挙の前に一度だけ呼び、既存の退避・復元処理へ結果を渡します。
+        /// </remarks>
+        internal static bool RefreshOwnershipAndShouldSuppressNativeOutline()
+        {
+            return OmniSelectionOutlineOwnership.RefreshFromSelection() ==
+                OmniSelectionOutlineRoute.OmniCustom;
+        }
+
         internal static void RefreshSelectionCacheForTesting()
         {
             RefreshSelectionCache();
@@ -121,6 +143,13 @@ namespace Omni.Editor.Viewport
         {
             if (Event.current == null || Event.current.type != EventType.Repaint ||
                 sceneView == null || sceneView.camera == null)
+            {
+                return;
+            }
+
+            // Entity Proxyや混合選択ではUnity標準Selection Passが唯一の所有者です。
+            // 自前輪郭を重ねるとGameObjectだけが二重線になるため、全体を描きません。
+            if (!OmniSelectionOutlineOwnership.ShouldDrawCustomOutline)
             {
                 return;
             }
@@ -771,6 +800,13 @@ namespace Omni.Editor.Viewport
             s_SelectionCacheRevision++;
             SelectedMeshFilters.Clear();
             SelectionSkipCache.Clear();
+
+            if (OmniSelectionOutlineOwnership.RefreshFromSelection() !=
+                OmniSelectionOutlineRoute.OmniCustom)
+            {
+                SceneView.RepaintAll();
+                return;
+            }
 
             GameObject[] selected = Selection.gameObjects;
             for (int i = 0; i < selected.Length; i++)

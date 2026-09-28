@@ -1291,6 +1291,15 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.RadialCameraViewScaleTests",
                         "Omni.Editor.Manager.Tests.RadialStandardCullingRegressionTests",
                         "Omni.Editor.Manager.Tests.RadialViewScaleFeedbackTests",
+                        "Omni.Editor.Manager.Tests.OmniNavigationSelectionTargetRegistryTests",
+                        "Omni.Editor.Manager.Tests.OmniHierarchySelectionSyncTests",
+                        "Omni.Editor.Manager.Tests.OmniSelectionOutlineTests",
+                        "Omni.Editor.Manager.Tests.OmniSceneViewNativePickingPriorityRegistryTests",
+                        "Omni.Logical.SceneViewViewportControllerTests",
+                        "Omni.Logical.SceneViewViewportVetoTests." +
+                        "AdditionalSharedCameraPacketTargets_ComposeAndDisposeRequirementsIndependently",
+                        "Omni.Logical.SceneViewViewportVetoTests." +
+                        "TryGetViewportVeto_GlobalOnlyTargetDoesNotClaimSceneViewContent",
                     });
                 return;
             }
@@ -1380,6 +1389,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.BatchRendering.Tests.RadialSceneResidentStateIndexTests",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_CompareEqualKeys_DoesNotAllocate",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_EnumOrdering_PreservesNumericOrder",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
+                        "RadialInject_DotsPreciseLogicalTransformRequiresEnabledCameraPacket",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
                         "CullingView_LightはRadial変形をせず候補をFailOpenする",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
@@ -1534,6 +1545,10 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "ParticleInput_RedirectsSharedVaryingsToSidecar",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "ParticleEditorPass_MaterializesEntitySelectionId_FromInstalledUrp",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "ParticleEditorPass_UnknownSelectionIdShapeFailsClosed",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "SpeedTreeFamily_MaterializesPhysicalLightingAndDepthContract",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "SpeedTree7Common_MaterializesFragmentLightingAndDepthContract",
@@ -1553,6 +1568,8 @@ public static class OmniOpenEditorAutomation
                         "RadialGlobalLit_SeparatesRasterAndPhysicalLightingSpaces",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
                         "RadialVertexHooks_UsesCameraRelativeWarpContract",
+                        "Omni.Editor.Manager.Tests.UpstreamContractTests." +
+                        "RadialPickingPass_UsesTheSameNonlinearFragmentDepthAsVisibleRendering",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
                         "LitForwardPass_RadialRewrite_SeparatesRasterAndPhysicalLightingData",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
@@ -1816,6 +1833,22 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-dots-radial-sample-tests")
+            {
+                StartTests(id, "dots-radial-sample-editmode",
+                    new[] { "Omni.DotsRadial.Sample.Tests" }, TestMode.EditMode);
+                return;
+            }
+
+            if (command == "capture-dots-radial-sample" ||
+                command == "capture-dots-radial-2d-sample")
+            {
+                Omni.Development.DotsRadial.Editor.DotsRadialSampleGpuCapture.Begin(
+                    command == "capture-dots-radial-2d-sample",
+                    (succeeded, message) => WriteResponse(id, succeeded, message));
+                return;
+            }
+
             if (command.StartsWith("verify-sceneview", StringComparison.Ordinal))
             {
                 StartSceneViewVerification(id, command);
@@ -1862,6 +1895,28 @@ public static class OmniOpenEditorAutomation
                 "manufacture-standard-urp-shaders" => GenerateRadialShaders(),
                 "build-standard-urp-verification" =>
                     OmniStandardUrpShaderVerificationBuilder.Build(),
+                "build-dots-radial-sample" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder.Build(),
+                "validate-dots-radial-sample" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder.Validate(),
+                "open-dots-radial-sample" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder
+                        .OpenThreeDimensionalAndReport(),
+                "open-dots-radial-2d-sample" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder
+                        .OpenTwoDimensionalAndReport(),
+                "dots-radial-sceneview-reported-pose" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSceneViewDiagnostics
+                        .ApplyReportedPose(),
+                "dots-radial-runtime-state" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSceneViewDiagnostics
+                        .DescribeRuntimeState(),
+                "dots-radial-outline-on" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSceneViewDiagnostics
+                        .SetNativeSelectionOutlineForProbe(true),
+                "dots-radial-outline-off" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSceneViewDiagnostics
+                        .SetNativeSelectionOutlineForProbe(false),
                 "capture-unsupported-shader-verification" =>
                     OmniStandardUrpShaderVerificationBuilder.CaptureUnsupportedModule(),
                 "export-omni-package" => OmniDistributionPackageBuilder.Export(),

@@ -8,3 +8,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Omni.Manager")]
 [assembly: InternalsVisibleTo("Omni.ShaderManufacturing")]
 [assembly: InternalsVisibleTo("Omni.Galaxy.Editor")]
+[assembly: InternalsVisibleTo("Omni.DotsRadial.Sample.Editor")]

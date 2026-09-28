@@ -16,14 +16,17 @@
   <Project Path="Omni.PlanetSurface.Tests.csproj" />
   <Project Path="Omni.Converter.csproj" />
   <Project Path="OmniVerification.Editor.csproj" />
+  <Project Path="Omni.DotsRadial.Sample.Editor.csproj" />
   <Project Path="Omni.BatchRendering.Runtime.Tests.csproj" />
   <Project Path="Omni.Galaxy.Runtime.csproj" />
+  <Project Path="Omni.DotsRadial.Sample.Tests.csproj" />
   <Project Path="Omni.EarthToMoon2.Tests.csproj" />
   <Project Path="Omni.ShaderManufacturing.csproj" />
   <Project Path="Omni.Manager.csproj" />
   <Project Path="Omni.Galaxy.Editor.csproj" />
   <Project Path="Omni.PlanetSurface.Runtime.csproj" />
   <Project Path="Omni.Celestial.Core.csproj" />
+  <Project Path="Omni.DotsRadial.Sample.csproj" />
   <Project Path="Omni.Saturn.Tests.csproj" />
   <Project Path="Omni.SolarSystem.Runtime.csproj" />
   <Project Path="SampleAssembly.csproj" />

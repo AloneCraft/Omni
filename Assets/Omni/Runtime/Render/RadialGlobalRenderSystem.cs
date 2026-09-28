@@ -139,6 +139,15 @@ namespace Omni
             }
         }
 
+        [Flags]
+        internal enum SharedCameraPacketTargetRequirements : byte
+        {
+            None = 0,
+            GlobalShaderPacket = 1 << 0,
+            SceneViewViewportContent = 1 << 1,
+            CameraRelativeInstanceData = 1 << 2,
+        }
+
         internal readonly struct SharedCameraPacket : IEquatable<SharedCameraPacket>
         {
             internal readonly Vector4 State;
@@ -491,6 +500,8 @@ namespace Omni
         // packetをScene Viewの値と取り違えないようにします。
         private static readonly Dictionary<EntityId, SharedCameraPacket>
             s_SharedCameraPackets = new();
+        private static readonly List<AdditionalSharedCameraPacketTargetRegistration>
+            s_AdditionalSharedCameraPacketTargetRegistrations = new();
         private static int s_LastCameraPoseEvaluatedCount;
         private static int s_LastCameraMpbWriteCount;
         private static int s_LastCameraBoundsBuildCount;
@@ -499,6 +510,32 @@ namespace Omni
         private static bool s_Dirty = true;
         private static OmniRenderCacheStamp s_TargetCacheStamp;
         private static bool s_HasTargetCacheStamp;
+
+        private sealed class AdditionalSharedCameraPacketTargetRegistration : IDisposable
+        {
+            internal readonly Func<SharedCameraPacketTargetRequirements> Provider;
+            private bool m_Disposed;
+
+            internal AdditionalSharedCameraPacketTargetRegistration(
+                Func<SharedCameraPacketTargetRequirements> provider)
+            {
+                Provider = provider;
+            }
+
+            public void Dispose()
+            {
+                if (m_Disposed)
+                {
+                    return;
+                }
+
+                m_Disposed = true;
+                if (s_AdditionalSharedCameraPacketTargetRegistrations.Remove(this))
+                {
+                    MarkDirty();
+                }
+            }
+        }
         private const OmniRenderCacheDomain TargetCacheDependencies =
             OmniRenderCacheDomain.SceneTopology |
             OmniRenderCacheDomain.RendererCompatibility |
@@ -557,10 +594,77 @@ namespace Omni
         internal static Action<Camera, Matrix4x4, float, float> EffectiveProjectionSink;
 
         /// <summary>
-        /// 別asmdefの描画backendが、共有camera packetを必要とする常駐対象の有無を通知します。
-        /// Renderer一覧をRadial.Runtimeへ逆流させず、カメラごとのRenderer走査も行いません。
+        /// 既存の単独backendが、共有camera packetを必要とする常駐対象の有無を通知します。
+        /// 新しい外部描画経路は <see cref="RegisterAdditionalSharedCameraPacketTargetProvider"/> を使い、
+        /// この互換フックの所有権を上書きしません。
         /// </summary>
         internal static Func<bool> AdditionalSharedCameraPacketTargetProvider;
+
+        /// <summary>
+        /// Renderer収集外の描画経路を共有camera packetへ参加させます。
+        /// Shader global、Scene View実描画、BRG camera-relative dataの要件を別々に登録し、
+        /// 各Cameraの正規packetを通常Rendererと同じbeginCameraRendering境界で生成します。
+        /// </summary>
+        internal static IDisposable RegisterAdditionalSharedCameraPacketTargetProvider(
+            Func<SharedCameraPacketTargetRequirements> provider)
+        {
+            if (provider == null)
+            {
+                throw new ArgumentNullException(nameof(provider));
+            }
+
+            var registration =
+                new AdditionalSharedCameraPacketTargetRegistration(provider);
+            s_AdditionalSharedCameraPacketTargetRegistrations.Add(registration);
+            MarkDirty();
+            return registration;
+        }
+
+        /// <summary>
+        /// 互換providerと複数登録providerの要件を合成します。互換providerはScene BRG専用の
+        /// 既存契約なので、3要件すべてを要求するものとして扱います。
+        /// </summary>
+        internal static SharedCameraPacketTargetRequirements
+            GetAdditionalSharedCameraPacketTargetRequirements()
+        {
+            SharedCameraPacketTargetRequirements requirements =
+                SharedCameraPacketTargetRequirements.None;
+            if (AdditionalSharedCameraPacketTargetProvider?.Invoke() ?? false)
+            {
+                requirements =
+                    SharedCameraPacketTargetRequirements.GlobalShaderPacket |
+                    SharedCameraPacketTargetRequirements.SceneViewViewportContent |
+                    SharedCameraPacketTargetRequirements.CameraRelativeInstanceData;
+            }
+
+            for (int index =
+                     s_AdditionalSharedCameraPacketTargetRegistrations.Count - 1;
+                 index >= 0;
+                 index--)
+            {
+                AdditionalSharedCameraPacketTargetRegistration registration =
+                    s_AdditionalSharedCameraPacketTargetRegistrations[index];
+                try
+                {
+                    requirements |= registration.Provider.Invoke();
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                    registration.Dispose();
+                }
+            }
+
+            if ((requirements &
+                 SharedCameraPacketTargetRequirements.GlobalShaderPacket) == 0)
+            {
+                requirements &=
+                    ~(SharedCameraPacketTargetRequirements.SceneViewViewportContent |
+                      SharedCameraPacketTargetRequirements.CameraRelativeInstanceData);
+            }
+
+            return requirements;
+        }
 
         /// <summary>
         /// 別asmdefのScene BRGが、beginCameraRenderingで確定したcamera packetを
@@ -941,6 +1045,16 @@ namespace Omni
             return s_ViewportVetoCacheValid
                 ? s_HasViewportVeto
                 : true;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetAdditionalSharedCameraPacketTargetRegistrations()
+        {
+            s_AdditionalSharedCameraPacketTargetRegistrations.Clear();
+            AdditionalSharedCameraPacketTargetProvider = null;
+            s_Dirty = true;
+            s_HasTargetCacheStamp = false;
+            InvalidateViewportVetoCache();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -1688,13 +1802,16 @@ namespace Omni
             s_HasViewportVeto = true;
             s_ViewportVetoReason = null;
 
-            // Scene MeshをBRGが所有すると、元MeshRendererはLegacy収集対象から外れます。
-            // そのSceneを「Radial対象なし」と判定すると、BRG描画は正常なのに高精度Scene Viewだけが
-            // 無効となり、Fフォーカスや論理移動まで止まります。BRG serviceが既に登録している
-            // providerをdirty refresh時に一度だけ読み、Legacy/BRGのどちらにも対象が無い場合だけ
-            // 空Sceneとして拒否します。定常問い合わせは従来どおりキャッシュ参照だけです。
+            // Scene MeshをBRGやEntities Graphicsが所有すると、元MeshRendererはLegacy収集対象から
+            // 外れます。そのSceneを「Radial対象なし」と判定すると描画は正常なのに高精度Scene View
+            // だけが無効となり、Fフォーカスや論理移動まで止まります。dirty refresh時に
+            // SceneViewViewportContent要件だけを読み、実際にScene Viewへ提出する対象がどの経路にも
+            // 無い場合だけ空Sceneとして拒否します。定常問い合わせは従来どおりキャッシュ参照です。
+            SharedCameraPacketTargetRequirements additionalRequirements =
+                GetAdditionalSharedCameraPacketTargetRequirements();
             bool hasAdditionalTargets =
-                AdditionalSharedCameraPacketTargetProvider?.Invoke() ?? false;
+                (additionalRequirements &
+                 SharedCameraPacketTargetRequirements.SceneViewViewportContent) != 0;
             if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0 &&
                 !hasAdditionalTargets)
             {
@@ -5594,8 +5711,14 @@ namespace Omni
             Vector4 originRelative = Vector4.zero;
             Omni.Logical.Position3 logicalCenter = Omni.Logical.Position3.Zero;
             bool hasLogicalCenter = false;
+            SharedCameraPacketTargetRequirements additionalRequirements =
+                GetAdditionalSharedCameraPacketTargetRequirements();
             bool hasAdditionalTargets =
-                AdditionalSharedCameraPacketTargetProvider?.Invoke() ?? false;
+                (additionalRequirements &
+                 SharedCameraPacketTargetRequirements.GlobalShaderPacket) != 0;
+            bool usesCameraRelativeInstanceData =
+                (additionalRequirements &
+                 SharedCameraPacketTargetRequirements.CameraRelativeInstanceData) != 0;
             bool enabled = !identity && hasCameraRelativeFrame &&
                 (s_FastUnityTransformTargets.Count > 0 ||
                   s_SharedUnityTransformBoundsTargets.Count > 0 ||
@@ -5625,7 +5748,7 @@ namespace Omni
             SharedCameraPacket current = new SharedCameraPacket(
                 enabled,
                 labelVisible,
-                enabled && hasAdditionalTargets,
+                enabled && usesCameraRelativeInstanceData,
                 hasLogicalCenter,
                 in logicalCenter,
                 in parameters,

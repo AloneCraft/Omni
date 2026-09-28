@@ -111,7 +111,7 @@ namespace Omni.Logical
             float halfFov = EditingHalfFov(view);
             float aspect = view.camera.aspect;
             if (!float.IsFinite(aspect) || aspect <= 0 || !(halfFov > 0)) return false;
-            GameObject focusIdentity = ResolveFocusIdentity(Selection.activeGameObject);
+            UnityEngine.Object focusIdentity = ResolveFocusIdentity(Selection.activeGameObject);
             bool useNear = ResolveNextFocusFrame(state, focusIdentity);
             // SceneViewの保存画角は縦横の狭い側の画角です（縦長Viewでも同じ余白）。
             float limitingAngle = halfFov;
@@ -393,14 +393,16 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 15°回転・1段接近・投影切替・視点復元が姿勢を即時に置き換えたことを不変条件モニタへ伝えます。
+        /// Overlay操作または設定元Cameraへの一回同期がScene View姿勢を即時に
+        /// 置き換えたことを不変条件モニタへ伝えます。
         /// </summary>
         /// <remarks>
-        /// Overlayのボタン操作はScene ViewのIMGUI入力として届かないため、通知しないと
-        /// 利用者が指示した視点変更が「Stable without input」の破れとして警告されます（UB-014）。
+        /// Overlayのボタン操作と自動化からの設定元Camera同期はScene ViewのIMGUI入力として
+        /// 届かないため、通知しないと利用者が指示した視点変更が「Stable without input」の
+        /// 破れとして警告されます（UB-014）。
         /// 比較基準だけを破棄し、違反の記録は残します。収束追跡を伴うFの通知
         /// （NotifyFocusFrameApplied）と混ざらないよう、共通の配置処理（TryPlaceEditingView）の中ではなく、
-        /// 各操作の成功時に呼びます。
+        /// 各操作または一回同期の成功時に呼びます。
         /// </remarks>
         private static void NotifyEditingViewReplaced(SceneView view, string operation)
         {

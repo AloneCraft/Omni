@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -44,6 +45,38 @@ namespace Omni.BatchRendering.Tests
             StringAssert.DoesNotContain(
                 "activeMeshLod = byte.MaxValue",
                 cullingSource);
+        }
+
+        /// <summary>
+        /// DOTSのLogical transformは、sidecarの有無に関係なくCamera packetが有効な描画だけで使います。
+        /// Standard Cameraでpacketが無効な場合は、DOTS LocalToWorldとUnityのView平行移動へ戻します。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void RadialInject_DotsPreciseLogicalTransformRequiresEnabledCameraPacket()
+        {
+            const string path =
+                "Assets/Omni/Runtime/Sharders/RadialInject.hlsl";
+            string source = File.ReadAllText(path);
+            Match function = Regex.Match(
+                source,
+                @"bool\s+OmniRadialUsesPreciseLogicalTransform\s*\(\s*\)\s*\{(?<body>.*?)\n\}",
+                RegexOptions.Singleline | RegexOptions.CultureInvariant);
+            Assert.That(function.Success, Is.True,
+                "OmniRadialUsesPreciseLogicalTransformが見つかりません。");
+            string body = function.Groups["body"].Value.Replace("\r\n", "\n");
+
+            StringAssert.Contains("#if defined(UNITY_DOTS_INSTANCING_ENABLED)", body);
+            StringAssert.Contains(
+                "return OmniRadialUseTransformValue() > 0.5f &&\n" +
+                "        OmniRadialCameraStateValue().x > 0.5f;",
+                body,
+                "DOTS precise transformをinstance flagだけで有効にすると、Standard Scene ViewでCamera平行移動が抜けます。");
+            StringAssert.Contains(
+                "#else\n    return OmniRadialUseTransformValue() > 0.5f;",
+                body,
+                "非DOTSのprecise Logical transform契約までCamera packetへ依存させてはいけません。");
+            StringAssert.DoesNotContain("OMNI_BRG_SIDECAR", body,
+                "Camera packet gateをBRG sidecarだけへ限定してはいけません。");
         }
 
         /// <summary>既定値は無効で、indexとgenerationを持つ値だけが登録済みHandleになります。</summary>

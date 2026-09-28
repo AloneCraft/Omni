@@ -23,8 +23,8 @@
 
 | 操作 | 現在の契約 |
 | --- | --- |
-| FまたはHierarchyダブルクリック | 標準表示、設定元カメラ基準の対数表示、Scene View自己中心対数表示のすべてで選択対象をフレーミングします。同じLogical所有者への繰返しは`far → near → far`を交互に適用し、入力ごとの適用回数を一度だけ確定します。サイクル状態はScene Viewごとに独立します。 |
-| Wheel | 現在の投影・Near・Logicalカメラ条件を保ったまま接近または離脱します。入力前後の数値だけでなく見かけの変化を検証します。 |
+| FまたはHierarchyダブルクリック | 標準表示、設定元カメラ基準の対数表示、Scene View自己中心対数表示のすべてで、UnityのグローバルSelectionが指す対象をフレーミングします。GameObjectを持たないEntity選択は`EntitySelectionProxy`を維持したまま登録済みAdapterでLogical対象へ接続します。同じLogical所有者への繰返しは`far → near → far`を交互に適用し、入力ごとの適用回数を一度だけ確定します。サイクル状態はScene Viewごとに独立します。 |
+| Wheel | 現在の投影・Near・Logicalカメラ条件を保ったまま接近または離脱します。非GameObject選択のresolverが現在の表示空間でLogical対象を解決した場合は、その中心と全直径をNavigation Anchorに使います。resolverが選択を所有しつつ`DeferToUnity`を返したStandard表示ではUnity標準ズームへ委譲し、その結果だけをLogical状態へ吸収します。入力前後の数値だけでなく見かけの変化を検証します。 |
 | Pointer hover | Scene canvas上のポインター先端にある最前面Rendererだけを、選択を変更せずシアン2 GUIポイントで縁取ります。輪郭はGPU Pickingと同じ投影・深度で生成した可視IDマスクから合成し、UI上、背景、View外では消します。 |
 | MMB drag | 押下画素の最前面Rendererと表面点をGPU ID Pickingとワープ後三角形交差で確定し、その表面点をカーソル総移動量へ1:1で追従させます。物体は動かさずLogical視点を開始状態から絶対計算します。背景Hitだけは現在のPivotで通常パンし、`Unavailable`では開始しません。 |
 | Alt + LMB | 透視・正投影とも現在の注視点を中心とするOrbitです。rotation、物理Camera位置、Logical eyeを更新し、注視点と開始時距離を維持します。RMBのeye固定規則は適用しません。投影によって入力方向・感度・回転基準を切り替えません。 |
@@ -41,6 +41,7 @@ Unity更新時はバージョン番号だけでこの互換ガードを無効化
 ## フォーカス対象とBounds
 
 - Hierarchyの1回の物理ダブルクリックは、対象行ごとのHierarchyコールバック自体を対象判定の正本とし、Unityの`FrameSelected`コマンド経路または選択確定後の遅延フォールバックのどちらか一方で、フレーミングを正確に1回だけ適用します。遅延時に選択対象または最後に操作したScene Viewが変わった場合、Scene Viewが破棄された場合、Scene／Domain Reloadが発生した場合は、その保留操作を破棄します。
+- Hierarchyのフォーカス対象は`GameObject`に限定せず、現在の`Selection.activeObject`を保持します。非GameObject選択は、実行時にも同じAdapterが対象を所有し、World／Entityを含む参照先が有効な場合だけ適用します。Scene Viewクリックで選択されたEntityは、Unity標準Hierarchyの同期を先に待ち、未同期時だけO(1)のEntity→HierarchyNode Adapterで行選択と表示位置を補います。Unity 6.6の内部Hierarchy handlerはEntity IDをWorld横断のキーに使うため、補完同期時にはそのノードのWorld番号も厳密に照合し、異なるWorldの同一IDには同期しません。ロックと検索フィルターは変更しません。
 - Overlayの表示／非表示と、設定元RadialCameraが通常使用中のカメラか明示指定した別カメラかは、F／Hierarchyのフォーカスサイクルを変更しません。Overlay非表示中はUnity標準表示へ戻っても、同じScene View内の`far → near → far`状態を維持します。
 - 親オブジェクトを選択した場合は、解決可能な子Rendererすべてのauthoring local BoundsをLogical空間で包み、そのBounds中心を`FocusPivot`、対角線を全直径として扱います。親Transform原点や最初の子だけを中心にしません。
 - MeshRendererとTMPはMesh側のローカルBoundsを正本とします。MeshFilterを持たないLegacy `TextMesh`などは、`RadialRendererBoundsRegistry`が保持する適用前のsource `localBounds`を使用します。
@@ -53,6 +54,10 @@ Unity更新時はバージョン番号だけでこの互換ガードを無効化
 
 Pickingは`Hit`、`Miss`、`Unavailable`を返します。修飾キーなしの実`Miss`だけが選択解除を要求できます。`Unavailable`、UI上の入力、修飾キー付きの`Miss`は選択解除の根拠にしません。GPU Picking、Unity Picking、候補の根解決、表示輪郭は同じ対象を指す必要があります。
 
+UnityのグローバルSelectionを選択状態の正本とします。Entities Graphicsの選択はUnity標準の`EntitySelectionProxy`を保持し、選択用GameObject、Collider、展示物カタログのCPU hit testへ置き換えません。純粋なGameObject／Component選択ではOmniのカスタム輪郭がUnity標準輪郭を置換し、Entity Proxy、非GameObject、混合選択ではカスタム輪郭を止めてUnity標準輪郭へ戻します。標準輪郭の元のユーザー設定は選択種別の切替、Scene Reload、Domain Reloadを越えて維持します。
+
+Entityの標準選択輪郭を表示するには、Scene View上部の`Gizmos`メニューで`Selection Outline`をオンにします。オフならEntityの輪郭は表示しません。この項目はGame Viewにはありません。
+
 ホバー判定とMMB押下時の表面取得は、ポインター先端の同じ画素と同じGPU候補・投影・深度契約を使います。MMB押下時は現在フレームで再取得し、古いホバー結果をアンカーにしません。ColliderやPhysics Raycastは必要としません。ドラッグ中は対象と表面点を開始時の値へ固定し、解放後に現在位置のホバー判定へ戻します。
 
 透視パンは開始時の表面前方奥行きを使うため、同じ画面移動量でも遠い対象ほどLogical視点の空間移動量が大きくなります。正投影は開始時の投影サイズに従います。GUIポイントと描画ピクセルは開始時の`pixelsPerPoint`で相互変換し、各入力後の再描画で表面点とカーソルを1描画ピクセル以内に保つことを受入条件とします。
@@ -61,10 +66,12 @@ Pickingは`Hit`、`Miss`、`Unavailable`を返します。修飾キーなしの�
 
 Radialの有効／無効、Overlay表示／非表示、Scene View／Game Viewのそれぞれで、操作対象のLogical状態と意図した投影を分離します。Standard退避中にRadial固有の状態名を表示したり、Radial経路だけの成功を操作全体の合格と扱ったりしません。
 
+GameObjectを持たないEditor選択は登録済みresolverからScene View文脈付きで解決します。現在の表示がLogical投影と一致する場合だけLogical中心と全直径をNavigation Anchorとして使います。Standard表示で選択対象が有限presentation proxyとして描画されている場合は、その`float`座標をLogical正本に偽装せず`DeferToUnity`を返し、Unity標準の選択・ズームを維持します。resolverが選択を所有しない場合は従来のGameObject／Component解決とUnity標準処理を変更しません。
+
 ## 有限収束と監視
 
 Scene生成、F、Camera置換の後は、有限のRepaint回数で安定を確認します。入力なしの無期限再試行や`Skip`で状態遷移の失敗を隠しません。不変条件モニタはユーザー入力、Unity所有の補間、Scene世代切替を区別して評価します。Unity軸ギズモの補間分類は [CurrentWork.md](CurrentWork.md) の判断待ち事項です。
 
 ## 検証
 
-実入力でのF、Wheel、MMB表面パン、RMB、RMB＋WASD、空クリック、重なり候補、Reload、複数Scene Viewを検証します。RMB＋WASDは「移動キーを先に解放」と「RMBを先に解放」の両順序、複数キー、Overlay操作中断を含めます。MMB表面パンは近・中・遠距離、水平100px、上下、斜め、往復、透視・正投影、Radial・Standard、Renderer・BRG、表示倍率を含めます。内部API呼出しや`Selection.activeGameObject`の直接設定は、実操作の代替にしません。段階Scene、外部入力、画像・対象IDの証拠は [Verification.md](Verification.md) と [Assets/Omni/Verification/README.md](../Assets/Omni/Verification/README.md) を参照してください。
+実入力でのF、Wheel、Hierarchyダブルクリック、MMB表面パン、RMB、RMB＋WASD、空クリック、重なり候補、Reload、複数Scene Viewを検証します。Entity選択ではScene Viewの実クリック後にProxy、Inspector、標準Hierarchy行、選択輪郭が同じEntityを指すことを確認し、ポインターを対象外へ動かしてホバー輪郭と選択輪郭を区別します。RMB＋WASDは「移動キーを先に解放」と「RMBを先に解放」の両順序、複数キー、Overlay操作中断を含めます。MMB表面パンは近・中・遠距離、水平100px、上下、斜め、往復、透視・正投影、Radial・Standard、Renderer・BRG、表示倍率を含めます。内部API呼出しや`Selection.activeGameObject`の直接設定は、実操作の代替にしません。段階Scene、外部入力、画像・対象IDの証拠は [Verification.md](Verification.md) と [Assets/Omni/Verification/README.md](../Assets/Omni/Verification/README.md) を参照してください。

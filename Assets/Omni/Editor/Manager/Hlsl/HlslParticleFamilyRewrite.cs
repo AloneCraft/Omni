@@ -24,7 +24,32 @@ namespace Omni.Editor.Manager.Hlsl
                 return ApplyDepthOnly(source);
             if (path.EndsWith("/ParticlesDepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase))
                 return ApplyDepthNormals(source);
+            if (path.EndsWith("/ParticlesEditorPass.hlsl", StringComparison.OrdinalIgnoreCase))
+                return ApplyEditorPass(source);
             return new HlslRewriteRules.RuleResult { Text = source };
+        }
+
+        /// <summary>
+        /// ParticleのScene PickingでもEntities Graphicsが供給するEntity IDを返します。
+        /// Scene Picking pass側のDOTS includeが非DOTS時のGameObject IDとの互換も担うため、
+        /// ここでは返却値だけを一意に置換します。
+        /// </summary>
+        private static HlslRewriteRules.RuleResult ApplyEditorPass(string source)
+        {
+            const string legacyReturn = "    return _SelectionID;";
+            const string entityReturn = "    return unity_SelectionID;";
+            int legacyCount = Count(source, legacyReturn);
+            int entityCount = Count(source, entityReturn);
+
+            if (legacyCount == 0 && entityCount == 1)
+                return new HlslRewriteRules.RuleResult { Text = source };
+            if (legacyCount != 1 || entityCount != 0)
+                return Fail("Particle Editor picking selection ID anchor changed.");
+
+            string text = source;
+            if (!ReplaceOne(ref text, legacyReturn, entityReturn, out int count))
+                return Fail("Particle Editor picking selection ID anchor changed.");
+            return new HlslRewriteRules.RuleResult { Text = text, MatchCount = count };
         }
 
         private static HlslRewriteRules.RuleResult ApplyInput(string source)
