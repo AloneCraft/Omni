@@ -415,11 +415,67 @@
             "sourceName": "StandardWhite"
         },
         {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/01_BakedLit_Omni.mat",
+            "guid": "5ce0458cd2f9adc4a98ec2d39433e2e4",
+            "sourceGuid": "b6dc65098777e89498efa1d12e72550e",
+            "sourceLocalId": 2100000,
+            "sourceName": "01_BakedLit_Omni"
+        },
+        {
             "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/01_BakedLit_Source.mat",
             "guid": "687137aa54b4a024fb517fd292fc20d1",
             "sourceGuid": "802d69c6343bb75459d8c11da10c8602",
             "sourceLocalId": 2100000,
             "sourceName": "01_BakedLit_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/03_Lit_Source.mat",
+            "guid": "1f55dbd62a241fc4396f66aecfb14c8b",
+            "sourceGuid": "3d0f12a1db393c54f9b9ba905d92d753",
+            "sourceLocalId": 2100000,
+            "sourceName": "03_Lit_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/06_SpeedTree8_Source.mat",
+            "guid": "f319fd331c77ecb4bab8c2ad6060f3ec",
+            "sourceGuid": "433dff02de57c734ca898013c1fe1d37",
+            "sourceLocalId": 2100000,
+            "sourceName": "06_SpeedTree8_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/13_TerrainLit_Source.mat",
+            "guid": "a076f0ef2ca319d4293a40069ce5982a",
+            "sourceGuid": "5f0a5e05ed8305d448e446fef4d1d8f7",
+            "sourceLocalId": 2100000,
+            "sourceName": "13_TerrainLit_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/14_TerrainLitAdd_ClosureSource.mat",
+            "guid": "e1a25d80be1ce7f44ad3aeeabac066d4",
+            "sourceGuid": "26e3acbbc28929041bfda57347ecdf28",
+            "sourceLocalId": 2100000,
+            "sourceName": "14_TerrainLitAdd_ClosureSource"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/14_TerrainLitAdd_Source.mat",
+            "guid": "9338daeb8911e264aad2c5f29c46facf",
+            "sourceGuid": "9bb5b61a8bca764409dcf2a804857969",
+            "sourceLocalId": 2100000,
+            "sourceName": "14_TerrainLitAdd_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/15_TerrainLitBase_ClosureSource.mat",
+            "guid": "eab88d79e1f43204b9f9b56ec7b6612b",
+            "sourceGuid": "795cedf328a6b664f904e91ba286014e",
+            "sourceLocalId": 2100000,
+            "sourceName": "15_TerrainLitBase_ClosureSource"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/15_TerrainLitBase_Source.mat",
+            "guid": "ff884b5c8e6b14847b4f81dafee070a8",
+            "sourceGuid": "7c5c8320300713a48b46a8ddb172cfc8",
+            "sourceLocalId": 2100000,
+            "sourceName": "15_TerrainLitBase_Source"
         },
         {
             "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_ClosureOmni.mat",
@@ -455,6 +511,41 @@
             "sourceGuid": "6815ff097c2bbe140ac40fa8722e1cbd",
             "sourceLocalId": 2100000,
             "sourceName": "01_Label"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/Labels/03_Label.mat",
+            "guid": "4f3bc0c223a24b049a14c521cf13b67e",
+            "sourceGuid": "efbf3f696090fe74183efd4842fda77e",
+            "sourceLocalId": 2100000,
+            "sourceName": "03_Label"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/Labels/06_Label.mat",
+            "guid": "a48ff97eeb0fe90478ffdf5aa44099cf",
+            "sourceGuid": "686101f82ada15342aa1f28412475482",
+            "sourceLocalId": 2100000,
+            "sourceName": "06_Label"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/Labels/13_Label.mat",
+            "guid": "d677c0a027e577d49a62ce4cd47ca290",
+            "sourceGuid": "f4940dba1491a814d81986351018395e",
+            "sourceLocalId": 2100000,
+            "sourceName": "13_Label"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/Labels/14_Label.mat",
+            "guid": "602d8a41522067a4aa0458af7f6f51f0",
+            "sourceGuid": "fc52427199d1dfe4f85d06a107ebda06",
+            "sourceLocalId": 2100000,
+            "sourceName": "14_Label"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/Labels/15_Label.mat",
+            "guid": "aada664d2e28f6445b14a65b592bbeed",
+            "sourceGuid": "229547965bccf4e4787079507686b047",
+            "sourceLocalId": 2100000,
+            "sourceName": "15_Label"
         },
         {
             "path": "Assets/Radial/Project/Omni/Verification/Functions/Shaders/Materials/Labels/16_Label.mat",
