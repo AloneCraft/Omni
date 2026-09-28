@@ -14,6 +14,7 @@ namespace Omni.Development.DotsRadial
             private sealed class PassData
             {
                 public bool Transparent;
+                internal Omni.RadialGlobalRenderSystem.SharedCameraPacket CameraPacket;
             }
 
             private readonly bool transparent;
@@ -35,7 +36,13 @@ namespace Omni.Development.DotsRadial
                 ContextContainer frameData)
             {
                 UniversalResourceData resources = frameData.Get<UniversalResourceData>();
-                if (!resources.activeColorTexture.IsValid())
+                UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+                // 製品がこのCameraへ公開したpacketだけを描画基準にします。未公開のCameraで
+                // Material既定値（世界原点・単位View行）へ縮退して描くことはしません。
+                if (!resources.activeColorTexture.IsValid() || cameraData.camera == null ||
+                    !Omni.RadialGlobalRenderSystem.TryGetSharedCameraPacket(
+                        cameraData.camera.GetEntityId(),
+                        out Omni.RadialGlobalRenderSystem.SharedCameraPacket cameraPacket))
                 {
                     return;
                 }
@@ -47,6 +54,7 @@ namespace Omni.Development.DotsRadial
                            passName, out PassData passData, profilingSampler))
                 {
                     passData.Transparent = transparent;
+                    passData.CameraPacket = cameraPacket;
                     builder.SetRenderAttachment(
                         resources.activeColorTexture, 0, AccessFlags.Write);
                     if (resources.activeDepthTexture.IsValid())
@@ -61,7 +69,7 @@ namespace Omni.Development.DotsRadial
                         PassData data, RasterGraphContext context) =>
                     {
                         DotsRadialBootstrap.AppendExplicitDrawCommands(
-                            context.cmd, data.Transparent);
+                            context.cmd, data.Transparent, in data.CameraPacket);
                     });
                 }
             }

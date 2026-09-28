@@ -279,44 +279,37 @@ namespace Omni.Development.DotsRadial.Editor
                     Matrix4x4 matrix;
                     if (radial)
                     {
-                        if (!Omni.Logical.RenderPose.TryCreate(
-                                exhibit.Pose.Position,
-                                exhibit.Pose.Basis,
-                                true,
-                                out Omni.Logical.RenderPose pose) ||
-                            !Omni.Rendering.Radial.DrawTransform.TryCreate(
-                                logicalCenter, in pose,
-                                out Omni.Rendering.Radial.DrawTransform transform))
-                        {
-                            continue;
-                        }
-
-                        DotsRadialPacketUtility.WritePropertyBlock(block, in transform);
                         // Generated URP Materials may carry their own values for the
                         // legacy non-DOTS uniforms. Bind the same Camera packet per
                         // draw as well as on the RenderGraph command buffer.
-                        Vector4 curve = cameraPacket[1];
-                        Vector4 eye = cameraPacket[2];
-                        block.SetFloat(RadialScaleId, curve.x);
-                        block.SetFloat(ModeId, curve.y);
-                        block.SetFloat(LinearRadiusId, curve.z);
-                        block.SetFloat(Log2ViewScaleId, curve.w);
-                        block.SetVector(EyeRelativeId,
-                            new Vector4(eye.x, eye.y, eye.z, cameraPacket[0].z));
-                        block.SetFloat(EyeRelativeExponentId, eye.w);
-                        block.SetVector(ViewRow0Id, cameraPacket[4]);
-                        block.SetVector(ViewRow1Id, cameraPacket[5]);
-                        block.SetVector(ViewRow2Id, cameraPacket[6]);
-                        matrix = Matrix4x4.identity;
+                        if (!DotsRadialPacketUtility.TryWriteCameraRelativePropertyBlock(
+                                block,
+                                in exhibit.Pose.Position,
+                                in exhibit.Pose.Basis,
+                                in logicalCenter,
+                                cameraPacket[0],
+                                cameraPacket[1],
+                                cameraPacket[2],
+                                cameraPacket[4],
+                                cameraPacket[5],
+                                cameraPacket[6],
+                                out matrix))
+                        {
+                            continue;
+                        }
                     }
                     else
                     {
-                        if (!TryCreateFiniteMatrix(in exhibit.Pose, out matrix))
+                        if (!DotsRadialPacketUtility.TryCreateFiniteMatrix(
+                                in exhibit.Pose.Position,
+                                in exhibit.Pose.Basis,
+                                out matrix))
                         {
                             continue;
                         }
 
                         block.SetFloat("_RadialGlobal_UseRadialTransform", 0f);
+                        DotsRadialPacketUtility.WriteRendererEquivalentLighting(block);
                     }
                     if (exhibit.IsTwoDimensional)
                     {
@@ -394,33 +387,6 @@ namespace Omni.Development.DotsRadial.Editor
                         }
                     });
                 }
-            }
-
-            private static bool TryCreateFiniteMatrix(
-                in DotsRadialLogicalPose pose,
-                out Matrix4x4 matrix)
-            {
-                matrix = Matrix4x4.identity;
-                if (!pose.Position.TryToFloat3(out var position) ||
-                    !pose.Basis.M00.TryToFloat(out float m00) ||
-                    !pose.Basis.M01.TryToFloat(out float m01) ||
-                    !pose.Basis.M02.TryToFloat(out float m02) ||
-                    !pose.Basis.M10.TryToFloat(out float m10) ||
-                    !pose.Basis.M11.TryToFloat(out float m11) ||
-                    !pose.Basis.M12.TryToFloat(out float m12) ||
-                    !pose.Basis.M20.TryToFloat(out float m20) ||
-                    !pose.Basis.M21.TryToFloat(out float m21) ||
-                    !pose.Basis.M22.TryToFloat(out float m22))
-                {
-                    return false;
-                }
-
-                matrix.SetRow(0, new Vector4(m00, m01, m02, position.x));
-                matrix.SetRow(1, new Vector4(m10, m11, m12, position.y));
-                matrix.SetRow(2, new Vector4(m20, m21, m22, position.z));
-                matrix.SetRow(3, new Vector4(0f, 0f, 0f, 1f));
-                return float.IsFinite(matrix.determinant) &&
-                       Mathf.Abs(matrix.determinant) > 1.0e-10f;
             }
         }
     }

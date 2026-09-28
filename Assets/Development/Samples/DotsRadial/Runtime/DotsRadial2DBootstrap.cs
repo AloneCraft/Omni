@@ -414,18 +414,22 @@ namespace Omni.Development.DotsRadial
         }
 
         /// <summary>有効な全2D bootstrapからdraw commandを収集します。</summary>
-        internal static void AppendDrawCommands(RasterCommandBuffer command)
+        internal static void AppendDrawCommands(
+            RasterCommandBuffer command,
+            in Omni.RadialGlobalRenderSystem.SharedCameraPacket cameraPacket)
         {
             foreach (DotsRadial2DBootstrap bootstrap in s_Active)
             {
                 if (bootstrap != null && bootstrap.isActiveAndEnabled)
                 {
-                    bootstrap.AppendDrawCommandsInternal(command);
+                    bootstrap.AppendDrawCommandsInternal(command, in cameraPacket);
                 }
             }
         }
 
-        private void AppendDrawCommandsInternal(RasterCommandBuffer command)
+        private void AppendDrawCommandsInternal(
+            RasterCommandBuffer command,
+            in Omni.RadialGlobalRenderSystem.SharedCameraPacket cameraPacket)
         {
             if (command == null || m_World == null || !m_World.IsCreated)
             {
@@ -442,15 +446,36 @@ namespace Omni.Development.DotsRadial
 
                 DotsRadialLogicalPose pose =
                     m_Manager.GetComponentData<DotsRadialLogicalPose>(record.Entity);
-                if (!DotsRadialPacketUtility.TryCreateDrawTransform(
-                        in pose.Position,
-                        in pose.Basis,
-                        out Omni.Rendering.Radial.DrawTransform draw))
+                Matrix4x4 matrix = Matrix4x4.identity;
+                if (cameraPacket.Enabled)
                 {
-                    continue;
+                    // non-DOTS precise分岐はCamera側の値もblockから読むため、
+                    // このCameraの共有packetの中心・eye・View行で描きます。行列は物理照明位置用です。
+                    if (!DotsRadialPacketUtility.TryWriteCameraRelativePropertyBlock(
+                            record.PropertyBlock,
+                            in pose.Position,
+                            in pose.Basis,
+                            in cameraPacket,
+                            out matrix))
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    if (!DotsRadialPacketUtility.TryCreateFiniteMatrix(
+                            in pose.Position,
+                            in pose.Basis,
+                            out matrix))
+                    {
+                        continue;
+                    }
+
+                    record.PropertyBlock.Clear();
+                    record.PropertyBlock.SetFloat("_RadialGlobal_UseRadialTransform", 0f);
+                    DotsRadialPacketUtility.WriteRendererEquivalentLighting(record.PropertyBlock);
                 }
 
-                DotsRadialPacketUtility.WritePropertyBlock(record.PropertyBlock, in draw);
                 // SpriteRenderer normally supplies these per-draw values. The sample
                 // owns the draw through an Entity, so provide the neutral equivalents.
                 record.PropertyBlock.SetVector(UnitySpriteColorId, Vector4.one);
@@ -458,7 +483,7 @@ namespace Omni.Development.DotsRadial
                     UnitySpritePropsId, new Vector4(1f, 1f, 0f, 0f));
                 command.DrawMesh(
                     record.Mesh,
-                    Matrix4x4.identity,
+                    matrix,
                     record.Material,
                     0,
                     record.PassIndex,

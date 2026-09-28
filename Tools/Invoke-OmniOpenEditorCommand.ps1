@@ -135,6 +135,8 @@ param(
             'dots-radial-runtime-state',
             'dots-radial-outline-on',
             'dots-radial-outline-off',
+            'build-dots-radial-comparison',
+            'open-dots-radial-comparison',
             'open-standard-urp-verification',
             'load-standard-urp-modules',
             'unload-standard-urp-modules',
@@ -829,7 +831,8 @@ param(
             'verify-galaxy',
             'play-galaxy',
             'scene-noise',
-            'run-editmode-tests')
+            'run-editmode-tests',
+            'capture-dots-radial-comparison')
         $abortActiveTestRequestPrefix = 'abort-active-test-request:'
         if ($commandText.StartsWith(
                 $abortActiveTestRequestPrefix,

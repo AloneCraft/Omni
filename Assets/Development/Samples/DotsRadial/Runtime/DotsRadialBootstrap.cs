@@ -54,6 +54,12 @@ namespace Omni.Development.DotsRadial
         [SerializeField] private DotsRadialLoadPreset initialPreset = DotsRadialLoadPreset.Gallery;
         [SerializeField, Range(0f, 1f)] private float updateRatio;
 
+        [Header("Route comparison")]
+        [Tooltip("空なら全展示を登録します。経路比較SceneではGameObject版と同じカタログ番号だけを登録します。")]
+        [SerializeField] private int[] exhibitCatalogIndices = Array.Empty<int>();
+        [Tooltip("床と距離基準の参照物を登録します。")]
+        [SerializeField] private bool includeResearchArchitecture = true;
+
         private readonly List<Entity> m_Prototypes = new();
         private readonly List<InstanceRecord> m_Instances = new();
         private readonly List<int> m_DynamicIndices = new();
@@ -118,7 +124,7 @@ namespace Omni.Development.DotsRadial
             s_Active.Add(this);
             m_EditorPreviewOwnsEntities = true;
             if (!ReferenceEquals(m_World, currentWorld) ||
-                m_Instances.Count + m_ExplicitRecords.Count != 21 ||
+                m_Instances.Count + m_ExplicitRecords.Count != CountExpectedGalleryEntities() ||
                 LoadEntityCount != 0)
             {
                 Rebuild(DotsRadialLoadPreset.Gallery);
@@ -446,7 +452,10 @@ namespace Omni.Development.DotsRadial
                 int queue = left.Material.renderQueue.CompareTo(right.Material.renderQueue);
                 return queue != 0 ? queue : left.CatalogIndex.CompareTo(right.CatalogIndex);
             });
-            CreateResearchBaseArchitecture();
+            if (includeResearchArchitecture)
+            {
+                CreateResearchBaseArchitecture();
+            }
             CreateLoadEntities((int)preset);
             ShaderEntityCount = CountThreeDimensionalShaders();
             EntitiesGraphicsShaderEntityCount = CountRoute(
@@ -537,6 +546,46 @@ namespace Omni.Development.DotsRadial
             initialPreset = preset;
         }
 
+        /// <summary>
+        /// 経路比較Scene用に、登録する展示をカタログ番号で限定します。
+        /// GameObject版と同じ集合・同じLogical姿勢だけを置き、遮蔽物の差を作りません。
+        /// </summary>
+        public void ConfigureExhibitSubset(int[] catalogIndices, bool includeArchitecture)
+        {
+            exhibitCatalogIndices = catalogIndices != null
+                ? (int[])catalogIndices.Clone()
+                : Array.Empty<int>();
+            includeResearchArchitecture = includeArchitecture;
+        }
+
+        private bool IncludesExhibit(int catalogIndex)
+        {
+            return exhibitCatalogIndices == null || exhibitCatalogIndices.Length == 0 ||
+                   Array.IndexOf(exhibitCatalogIndices, catalogIndex) >= 0;
+        }
+
+        /// <summary>負荷Entityを除くGallery（展示と建築物）のEntity数です。</summary>
+        private int CountExpectedGalleryEntities()
+        {
+            if (catalog == null)
+            {
+                return 0;
+            }
+
+            int count = 0;
+            for (int index = 0; index < catalog.Entries.Count; index++)
+            {
+                DotsRadialCatalogAsset.Entry entry = catalog.Entries[index];
+                if (entry.Route != DotsRadialRenderRoute.Renderer2D && IncludesExhibit(index))
+                {
+                    count++;
+                }
+            }
+
+            // CreateResearchBaseArchitectureの床・中距離・遠距離・超遠距離の4件です。
+            return includeResearchArchitecture ? count + 4 : count;
+        }
+
         private bool BuildRenderMeshArray()
         {
             var materials = new Material[catalog.Entries.Count];
@@ -625,6 +674,7 @@ namespace Omni.Development.DotsRadial
             {
                 DotsRadialCatalogAsset.Entry entry = catalog.Entries[index];
                 if (entry.Route == DotsRadialRenderRoute.Renderer2D ||
+                    !IncludesExhibit(index) ||
                     !entry.TryGetLogicalPosition(out Omni.Logical.Position3 position) ||
                     !DotsRadialPacketUtility.TryCreateBasis(
                         entry.LogicalScale, out Omni.Logical.Matrix3x3 basis))
@@ -865,20 +915,23 @@ namespace Omni.Development.DotsRadial
         /// <summary>Forward+ custom passへEntity所有のBRG不適合Shaderを提出します。</summary>
         internal static void AppendExplicitDrawCommands(
             RasterCommandBuffer command,
-            bool transparent)
+            bool transparent,
+            in Omni.RadialGlobalRenderSystem.SharedCameraPacket cameraPacket)
         {
             foreach (DotsRadialBootstrap bootstrap in s_Active)
             {
                 if (bootstrap != null && bootstrap.isActiveAndEnabled)
                 {
-                    bootstrap.AppendExplicitDrawCommandsInternal(command, transparent);
+                    bootstrap.AppendExplicitDrawCommandsInternal(
+                        command, transparent, in cameraPacket);
                 }
             }
         }
 
         private void AppendExplicitDrawCommandsInternal(
             RasterCommandBuffer command,
-            bool transparent)
+            bool transparent,
+            in Omni.RadialGlobalRenderSystem.SharedCameraPacket cameraPacket)
         {
             if (command == null || m_World == null || !m_World.IsCreated)
             {
@@ -896,18 +949,39 @@ namespace Omni.Development.DotsRadial
 
                 DotsRadialLogicalPose pose =
                     m_Manager.GetComponentData<DotsRadialLogicalPose>(record.Entity);
-                if (!DotsRadialPacketUtility.TryCreateDrawTransform(
-                        in pose.Position,
-                        in pose.Basis,
-                        out Omni.Rendering.Radial.DrawTransform draw))
+                Matrix4x4 matrix = Matrix4x4.identity;
+                if (cameraPacket.Enabled)
                 {
-                    continue;
+                    // non-DOTS precise分岐はCamera側の値もblockから読むため、Entities Graphics
+                    // と同じCamera packetの中心・eye・View行で描きます。行列は物理照明位置用です。
+                    if (!DotsRadialPacketUtility.TryWriteCameraRelativePropertyBlock(
+                            record.PropertyBlock,
+                            in pose.Position,
+                            in pose.Basis,
+                            in cameraPacket,
+                            out matrix))
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    if (!DotsRadialPacketUtility.TryCreateFiniteMatrix(
+                            in pose.Position,
+                            in pose.Basis,
+                            out matrix))
+                    {
+                        continue;
+                    }
+
+                    record.PropertyBlock.Clear();
+                    record.PropertyBlock.SetFloat("_RadialGlobal_UseRadialTransform", 0f);
+                    DotsRadialPacketUtility.WriteRendererEquivalentLighting(record.PropertyBlock);
                 }
 
-                DotsRadialPacketUtility.WritePropertyBlock(record.PropertyBlock, in draw);
                 command.DrawMesh(
                     record.Mesh,
-                    Matrix4x4.identity,
+                    matrix,
                     record.Material,
                     0,
                     record.PassIndex,
@@ -1152,9 +1226,10 @@ namespace Omni.Development.DotsRadial
         private int CountThreeDimensionalShaders()
         {
             int count = 0;
-            foreach (DotsRadialCatalogAsset.Entry entry in catalog.Entries)
+            for (int index = 0; index < catalog.Entries.Count; index++)
             {
-                if (entry.Family != DotsRadialShaderFamily.Renderer2D)
+                if (catalog.Entries[index].Family != DotsRadialShaderFamily.Renderer2D &&
+                    IncludesExhibit(index))
                 {
                     count++;
                 }
@@ -1166,9 +1241,9 @@ namespace Omni.Development.DotsRadial
         private int CountRoute(DotsRadialRenderRoute route)
         {
             int count = 0;
-            foreach (DotsRadialCatalogAsset.Entry entry in catalog.Entries)
+            for (int index = 0; index < catalog.Entries.Count; index++)
             {
-                if (entry.Route == route)
+                if (catalog.Entries[index].Route == route && IncludesExhibit(index))
                 {
                     count++;
                 }

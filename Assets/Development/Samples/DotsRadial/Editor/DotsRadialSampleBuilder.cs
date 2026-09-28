@@ -23,6 +23,16 @@ namespace Omni.Development.DotsRadial.Editor
         public const string CatalogPath = GeneratedRoot + "/DotsRadialCatalog.asset";
         public const string ThreeDimensionalScenePath = Root + "/Scenes/DotsRadialResearchBase.unity";
         public const string TwoDimensionalScenePath = Root + "/Scenes/DotsRadial2DLab.unity";
+        public const string ComparisonScenePath = Root + "/Scenes/DotsRadialRouteComparison.unity";
+
+        /// <summary>
+        /// 経路比較Sceneの展示です（02 ComplexLit〜10 SimpleLit、13〜15 Terrain）。
+        /// 暗く見える展示と、色が安定している対照（02 ComplexLit、05 SpeedTree7Billboard）を含みます。
+        /// </summary>
+        internal static readonly int[] ComparisonCatalogIndices =
+        {
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14,
+        };
         public const string ForwardPlusRendererPath = GeneratedRoot + "/Rendering/DotsRadialForwardPlusRenderer.asset";
         public const string Renderer2DPath = GeneratedRoot + "/Rendering/DotsRadialRenderer2D.asset";
         public const string PanelSettingsPath = GeneratedRoot + "/UI/DotsRadialPanelSettings.asset";
@@ -77,13 +87,50 @@ namespace Omni.Development.DotsRadial.Editor
                     catalog, panel, visualTree, styleSheet, forwardPlusIndex);
                 BuildTwoDimensionalScene(
                     catalog, panel, visualTree, styleSheet, renderer2DIndex);
+                BuildComparisonScene(catalog, forwardPlusIndex);
                 AssetDatabase.SaveAssets();
+                ValidateComparisonScene();
                 return Validate();
             }
             finally
             {
                 RestoreSceneSetup(previous);
             }
+        }
+
+        /// <summary>
+        /// 既存のカタログとMaterialから経路比較Sceneだけを生成します。
+        /// 他の生成資産とサンプルSceneは書き換えません。
+        /// </summary>
+        public static string BuildComparison()
+        {
+            RefuseDirtyScenes();
+            SceneSetup[] previous = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                DotsRadialCatalogAsset catalog =
+                    AssetDatabase.LoadAssetAtPath<DotsRadialCatalogAsset>(CatalogPath);
+                if (catalog == null || catalog.Entries.Count != 22)
+                {
+                    throw new InvalidOperationException(
+                        "Build the DOTS Radial sample before the route comparison scene.");
+                }
+
+                int forwardPlusIndex = EnsureForwardPlusRenderer(ResolvePipeline());
+                BuildComparisonScene(catalog, forwardPlusIndex);
+                return ValidateComparisonScene();
+            }
+            finally
+            {
+                RestoreSceneSetup(previous);
+            }
+        }
+
+        /// <summary>経路比較Sceneを開き、自動化向け要約を返します。</summary>
+        public static string OpenComparisonAndReport()
+        {
+            EditorSceneManager.OpenScene(ComparisonScenePath, OpenSceneMode.Single);
+            return "Opened DOTS Radial route comparison scene: " + ComparisonScenePath;
         }
 
         /// <summary>3D Sceneを開きます。</summary>
@@ -320,6 +367,133 @@ namespace Omni.Development.DotsRadial.Editor
             if (!EditorSceneManager.SaveScene(scene, TwoDimensionalScenePath, false))
             {
                 throw new IOException("Could not save DOTS Radial 2D scene.");
+            }
+        }
+
+        /// <summary>
+        /// Research Baseと同じCamera・Lightで、同じ展示をGameObject版とDOTS版の両方に置きます。
+        /// GameObject版はScene BRGから除外し、製品の通常Radial MeshRenderer経路を基準にします。
+        /// </summary>
+        private static void BuildComparisonScene(
+            DotsRadialCatalogAsset catalog,
+            int rendererIndex)
+        {
+            Scene scene = EditorSceneManager.NewScene(
+                NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            scene.name = "DotsRadialRouteComparison";
+            var root = new GameObject("DOTS Radial Route Comparison");
+            AddLogicalRoot(root);
+
+            Camera camera = CreateCamera(
+                root.transform,
+                "Research Camera",
+                new UnityEngine.Vector3(0f, 10f, -22f),
+                new UnityEngine.Vector3(0f, 3f, 36f),
+                rendererIndex,
+                orthographic: false);
+            camera.backgroundColor = new Color(0.24f, 0.28f, 0.34f, 1f);
+            camera.farClipPlane = 4000f;
+            CreateThreeDimensionalLights(root.transform);
+
+            var dotsOwner = new GameObject("DOTS Route");
+            dotsOwner.transform.SetParent(root.transform, false);
+            var bootstrap = dotsOwner.AddComponent<DotsRadialBootstrap>();
+            bootstrap.Configure(catalog, camera, DotsRadialLoadPreset.Gallery);
+            bootstrap.ConfigureExhibitSubset(ComparisonCatalogIndices, includeArchitecture: false);
+
+            var gameObjectRoute = new GameObject("GameObject Route");
+            gameObjectRoute.transform.SetParent(root.transform, false);
+            AddLogicalRoot(gameObjectRoute);
+            foreach (int catalogIndex in ComparisonCatalogIndices)
+            {
+                CreateGameObjectExhibit(gameObjectRoute.transform, catalog.Entries[catalogIndex]);
+            }
+
+            DotsRadialRouteComparison comparison =
+                root.AddComponent<DotsRadialRouteComparison>();
+            comparison.Configure(
+                gameObjectRoute, bootstrap, camera.GetComponent<Omni.RadialCamera>());
+            comparison.Apply(DotsRadialComparisonRoute.Dots, true);
+            if (!EditorSceneManager.SaveScene(scene, ComparisonScenePath, false))
+            {
+                throw new IOException("Could not save DOTS Radial route comparison scene.");
+            }
+        }
+
+        private static void CreateGameObjectExhibit(
+            Transform parent,
+            DotsRadialCatalogAsset.Entry entry)
+        {
+            if (!entry.TryGetLogicalPosition(out Omni.Logical.Position3 position) ||
+                !position.TryToFloat3(out float3 finitePosition) ||
+                !Omni.Logical.Vector3.TryFromFloat3(
+                    finitePosition, out Omni.Logical.Vector3 logicalPosition) ||
+                !Omni.Logical.Vector3.TryFromFloat3(
+                    new float3(entry.LogicalScale.x, entry.LogicalScale.y, entry.LogicalScale.z),
+                    out Omni.Logical.Vector3 logicalScale))
+            {
+                throw new InvalidOperationException(
+                    "Comparison exhibit has no finite Logical pose: " + entry.Id);
+            }
+
+            var owner = new GameObject(entry.Id + " " + entry.DisplayName);
+            owner.transform.SetParent(parent, false);
+            owner.AddComponent<MeshFilter>().sharedMesh = entry.Mesh;
+            MeshRenderer renderer = owner.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = entry.Material;
+            // DOTS版のRenderMeshDescriptionと同じ影・Probe・MotionVector設定です。
+            renderer.shadowCastingMode = ShadowCastingMode.On;
+            renderer.receiveShadows = true;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
+            owner.AddComponent<Omni.BatchRendering.RadialSceneBatchRendererExclusion>();
+
+            Omni.Logical.Transform logical = owner.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition = logicalPosition;
+            logical.LocalRotation = Omni.Logical.Quaternion.Identity;
+            logical.LocalScale = logicalScale;
+            logical.SyncUnityTransform();
+        }
+
+        /// <summary>経路比較Sceneの構造を検証します。</summary>
+        private static string ValidateComparisonScene()
+        {
+            SceneSetup[] previous = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                Scene scene = EditorSceneManager.OpenScene(
+                    ComparisonScenePath, OpenSceneMode.Single);
+                DotsRadialRouteComparison comparison = null;
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    comparison ??= root.GetComponentInChildren<DotsRadialRouteComparison>(true);
+                }
+
+                int renderers = comparison != null && comparison.GameObjectRoute != null
+                    ? comparison.GameObjectRoute.GetComponentsInChildren<MeshRenderer>(true).Length
+                    : 0;
+                int excluded = comparison != null && comparison.GameObjectRoute != null
+                    ? comparison.GameObjectRoute
+                        .GetComponentsInChildren<Omni.BatchRendering.RadialSceneBatchRendererExclusion>(true)
+                        .Length
+                    : 0;
+                if (comparison == null || comparison.DotsRoute == null ||
+                    comparison.ComparisonCamera == null ||
+                    renderers != ComparisonCatalogIndices.Length ||
+                    excluded != ComparisonCatalogIndices.Length)
+                {
+                    throw new InvalidOperationException(
+                        "Route comparison scene is incomplete: renderers=" + renderers +
+                        ", excluded=" + excluded + ".");
+                }
+
+                return "DOTS Radial route comparison scene built: exhibits=" +
+                       ComparisonCatalogIndices.Length + ", gameObjectRenderers=" + renderers +
+                       ", sceneBrgExcluded=" + excluded + ".";
+            }
+            finally
+            {
+                RestoreSceneSetup(previous);
             }
         }
 

@@ -4,6 +4,8 @@
   "references": [
     "Omni.DotsRadial.Sample",
     "Omni.DotsRadial.Sample.Editor",
+    "Omni.BatchRendering.Runtime",
+    "Omni.Editor",
     "Radial.Runtime",
     "Unity.Collections",
     "Unity.Entities",

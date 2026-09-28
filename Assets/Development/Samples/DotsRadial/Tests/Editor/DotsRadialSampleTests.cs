@@ -193,6 +193,67 @@ namespace Omni.Development.DotsRadial.Tests
         }
 
         [Test]
+        public void ExplicitDraw_BindsCameraPacketAndPhysicalLightingMatrix()
+        {
+            // 明示描画のnon-DOTS precise分岐はCamera側の値もblockから読みます。Research Camera
+            // の配置で、世界原点・単位View行のMaterial既定値へ縮退しないことを確認します。
+            Assert.That(Omni.Logical.Position3.TryFromFloat3(
+                new float3(0f, 10f, -22f), out Omni.Logical.Position3 center), Is.True);
+            Assert.That(Omni.Logical.Position3.TryFromFloat3(
+                new float3(6f, 3.4f, 18f), out Omni.Logical.Position3 position), Is.True);
+            Assert.That(DotsRadialPacketUtility.TryCreateBasis(
+                Vector3.one, out Omni.Logical.Matrix3x3 basis), Is.True);
+            var state = new Vector4(1f, 1f, 0.25f, 0f);
+            var curve = new Vector4(16.5f, 2f, 24f, -0.5f);
+            var eye = new Vector4(0.5f, -0.25f, 0.125f, 3f);
+            var viewRow0 = new Vector4(1f, 0f, 0f, 0f);
+            var viewRow1 = new Vector4(0f, 0.99279f, 0.11982f, 0f);
+            var viewRow2 = new Vector4(0f, 0.11982f, -0.99279f, 0f);
+            var block = new MaterialPropertyBlock();
+
+            Assert.That(DotsRadialPacketUtility.TryWriteCameraRelativePropertyBlock(
+                block, in position, in basis, in center,
+                state, curve, eye, viewRow0, viewRow1, viewRow2,
+                out Matrix4x4 physicalObjectToWorld), Is.True);
+
+            // Light・Shadow・Probe・Fogの物理world位置はTransformObjectToWorldで作られるため、
+            // 描画行列はidentityではなくLogical姿勢の有限な物理行列です。
+            Vector4 translation = physicalObjectToWorld.GetColumn(3);
+            Assert.That(translation.x, Is.EqualTo(6f).Within(1.0e-4f));
+            Assert.That(translation.y, Is.EqualTo(3.4f).Within(1.0e-4f));
+            Assert.That(translation.z, Is.EqualTo(18f).Within(1.0e-4f));
+            Assert.That(physicalObjectToWorld.GetColumn(0), Is.EqualTo(new Vector4(1f, 0f, 0f, 0f)));
+            Assert.That(physicalObjectToWorld.GetColumn(1), Is.EqualTo(new Vector4(0f, 1f, 0f, 0f)));
+            Assert.That(physicalObjectToWorld.GetColumn(2), Is.EqualTo(new Vector4(0f, 0f, 1f, 0f)));
+
+            Vector4 relative = block.GetVector("_RadialGlobal_RadialTransformRelative");
+            float scale = Mathf.Pow(
+                2f, block.GetVector("_RadialGlobal_RadialTransformExponents").x);
+            Assert.That(relative.x * scale, Is.EqualTo(6f).Within(1.0e-4f));
+            Assert.That(relative.y * scale, Is.EqualTo(-6.6f).Within(1.0e-4f));
+            Assert.That(relative.z * scale, Is.EqualTo(40f).Within(1.0e-4f));
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(1f));
+            Assert.That(block.GetFloat("_RadialGlobal_RadialScale"), Is.EqualTo(curve.x));
+            Assert.That(block.GetFloat("_RadialGlobal_Mode"), Is.EqualTo(curve.y));
+            Assert.That(block.GetFloat("_RadialGlobal_LinearRadius"), Is.EqualTo(curve.z));
+            Assert.That(block.GetFloat("_RadialGlobal_Log2ViewScale"), Is.EqualTo(curve.w));
+            Assert.That(block.GetVector("_RadialGlobal_EyeRelative"),
+                Is.EqualTo(new Vector4(eye.x, eye.y, eye.z, state.z)));
+            Assert.That(block.GetFloat("_RadialGlobal_EyeRelativeExponent"), Is.EqualTo(eye.w));
+            Assert.That(block.GetVector("_RadialGlobal_ViewRow0"), Is.EqualTo(viewRow0));
+            Assert.That(block.GetVector("_RadialGlobal_ViewRow1"), Is.EqualTo(viewRow1));
+            Assert.That(block.GetVector("_RadialGlobal_ViewRow2"), Is.EqualTo(viewRow2));
+
+            // CommandBuffer.DrawMeshにはRenderer相当の照明データが渡らないため、
+            // メインLight有効・既定Rendering Layer・環境光SHをblockで補います。
+            Assert.That(block.GetVector("unity_LightData").z, Is.EqualTo(1f),
+                "unity_LightData.z=0ではURPがメインLightを無効化し、展示が黒くなります。");
+            Assert.That(math.asuint(block.GetVector("unity_RenderingLayer").x), Is.EqualTo(1u));
+            Assert.That(block.HasProperty("unity_SHAr"), Is.True);
+            Assert.That(block.HasProperty("unity_SHC"), Is.True);
+        }
+
+        [Test]
         public void GalleryObservationBounds_AreFiniteAndKeepTheirWorldExtent()
         {
             var proxy = new LocalToWorld

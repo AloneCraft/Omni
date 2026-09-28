@@ -247,6 +247,14 @@ namespace Omni.Editor.Manager
         private static RadialRenderingSwitchResult TrySwitchProjectToRadial(
             HashSet<Material> materials)
         {
+            // Project範囲のMaterialはロード済みのEntities Graphics描画にも使われ得るため、
+            // Scene範囲と同じ条件でMaterial変更前に止めます。
+            if (!Omni.Editor.Build.OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(
+                    out string dotsReason))
+            {
+                return Failed(FailureStage.PreValidation, dotsReason, rollbackSucceeded: true);
+            }
+
             OmniMaterialShaderSwitchService.Plan plan=
                 OmniMaterialShaderSwitchService.PrepareProjectAssets(materials);
             if(!plan.IsApplicable)
@@ -339,6 +347,14 @@ namespace Omni.Editor.Manager
 
         private static RadialRenderingSwitchResult TrySwitchToRadial()
         {
+            // Omni 0.1 はDOTS／Entities Graphicsの描画を対数レンダリングの対象にしません。
+            // Scene・Material・Cameraへ触れる前にFail Closedで止めます。
+            if (!Omni.Editor.Build.OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(
+                    out string dotsReason))
+            {
+                return Failed(FailureStage.PreValidation, dotsReason, rollbackSucceeded: true);
+            }
+
             // 過去に（sourceGuid 追跡が無かった頃に）生成された古いマテリアルの逆引きを
             // 先回りで埋めます。安価な操作（manifest 規模のパス照合のみ）なので毎回無条件に呼びます。
             // これが無いと、シーンに既に適用されている・または生成済みだが manifest が古い

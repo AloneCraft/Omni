@@ -14,6 +14,7 @@
 - Legacy Renderer、BRG、Terrain、VFX、Scene View、Game View、Player は、それぞれの責務を保ったまま同じ Logical／Radial 空間規約へ接続する。
 - 製品対応済みの URP Renderer は `Forward` と `Forward+` に限定する。`Deferred`、`Deferred+`、独自 Renderer は対応済みとして扱わず、Radial Camera を含む Player build では生成前に Fail Closed とする。2D RendererはURP 17.6限定アダプターと製品資産を持つが、Light／Shadow／Normals／Mask／Culling／Mono・IL2CPPの専用受入が揃うまでは同様にFail Closedとし、内部Shader接続だけで対応済みと認定しない。
 - Physical Lighting Data を正しく注入できない Lit 経路は Fail Closed とする。根拠のない照明結果を表示してはならない。
+- Omni 0.1 は DOTS／Entities Graphics の描画を対数レンダリングの対象にしない。SubScene や Entities Graphics の描画 Entity を検出したら、対数切替と Player Build（RadialCamera と SubScene の併用）を変更前に Fail Closed とする。対応は ver0.2 で扱う（`CurrentWork.md` の RENDER-EG-001、RENDER-SRPB-001）。
 - Radial 対応 URP Lit の Base／Normal／Lightmap UV は、mapped clip-W ではなく物理 clip-W に基づく透視補間を維持する。`OctaveStep` の変更で同一物理面の模様が滑ってはならず、Forward と Alpha／DepthNormals の UV 規約も一致させる。Decal Projector の投影 UV は別経路として検証する。
 - Scene BRG の Light Probe 補間は表示用world座標ではなく、Probeが焼かれた有限空間の物理点を使う。通常world空間と焼成空間が一致するSceneへ不要な変換を追加せず、別空間を明示するRootは `OmniLightProbeSpaceRequirement` と `OmniLightProbeSpace` の一致をPlayer Build前にFail Closedで検証する。
 - 焼成 Reflection Probe（Baked、Dynamic Objects なしの Custom）には Reflection Probe Static の Renderer だけを写し、影も static な caster だけから作る。Scene BRG も、焼成する Probe の位置に置かれた Reflection Camera の Camera view と、その描画中の Light view では Reflection Probe Static の resident だけを描く。Realtime／Dynamic Objects ありの Probe と Play 中は全 resident を写す。

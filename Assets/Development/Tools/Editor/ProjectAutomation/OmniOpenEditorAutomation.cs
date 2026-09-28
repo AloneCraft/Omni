@@ -1840,6 +1840,15 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            const string dotsRadialComparisonCapturePrefix = "capture-dots-radial-comparison:";
+            if (command.StartsWith(dotsRadialComparisonCapturePrefix, StringComparison.Ordinal))
+            {
+                Omni.Development.DotsRadial.Editor.DotsRadialRouteComparisonCapture.Begin(
+                    command.Substring(dotsRadialComparisonCapturePrefix.Length),
+                    (succeeded, message) => WriteResponse(id, succeeded, message));
+                return;
+            }
+
             if (command == "capture-dots-radial-sample" ||
                 command == "capture-dots-radial-2d-sample")
             {
@@ -1899,6 +1908,11 @@ public static class OmniOpenEditorAutomation
                     Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder.Build(),
                 "validate-dots-radial-sample" =>
                     Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder.Validate(),
+                "build-dots-radial-comparison" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder.BuildComparison(),
+                "open-dots-radial-comparison" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder
+                        .OpenComparisonAndReport(),
                 "open-dots-radial-sample" =>
                     Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder
                         .OpenThreeDimensionalAndReport(),

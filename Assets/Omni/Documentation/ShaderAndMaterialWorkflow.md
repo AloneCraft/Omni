@@ -15,6 +15,8 @@ Omni Manager上部の「標準レンダリング／対数レンダリング」�
 
 対数を選択しただけでは成功扱いになりません。処理中は「処理中」、事後確認後にだけ「標準」「対数」「混在」の実測状態を表示します。Prefab Stage、復元台帳の競合、診断Shader欠落、Asset書込み失敗など、安全な復元を保証できない問題はHardBlockerとして適用前に停止します。一方、厳密な対数Shaderがない、同梱カタログ外、生成失敗、コンパイル失敗など、元Material参照を安全に保持できる変換不能はDiagnosticEligibleとして扱います。正常対象は対数化し、変換不能の使用スロットは専用診断Materialへ置換して、結果を成功ではない`CompletedWithConversionErrors`とします。この場合は自動ロールバックせず、上部には「変換エラー・診断表示中」と件数を表示し、標準／対数のどちらも選択完了にしません。
 
+Omni 0.1 はDOTS／Entities Graphicsの描画を対数レンダリングの対象にしません。ロード済みSceneにSubScene、またはEditor WorldにEntities Graphicsの描画Entityがある場合、対数切替（ロード済みScene範囲・Project範囲とも）はCamera・Material・VFXへ触れる前に理由を示して停止します。Player Buildでも、有効なRadialCameraを含むSceneとSubSceneを含むSceneが同じBuildにあれば停止します。実行時にコードで作るEntityはBuild前に静的検出できないため、この検査の対象外です。
+
 CameraだけのSceneは、対象Cameraがすべて指定状態なら成功します。Cameraがなくても対象MaterialまたはVFXが一件以上あれば、その対象だけを切り替えます。Camera、Material、VFXがすべてない空Sceneだけは切替対象なしとして停止します。
 
 ## 標準URP Shader

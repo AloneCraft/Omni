@@ -82,6 +82,35 @@ namespace Omni.Development.DotsRadial.Tests
             Assert.That(CountSceneGeometry(), Is.Zero);
         }
 
+        [UnityTest]
+        public IEnumerator ResearchBase_EntitiesGraphicsContentBlocksLogarithmicSwitch()
+        {
+            // Omni 0.1 はEntities Graphicsの描画を対数レンダリングの対象にしません。
+            // 実Entities検出器がEditor Worldの描画Entityを数え、切替前に拒否することを確認します。
+            DefaultWorldInitialization.DefaultLazyEditModeInitialize();
+            m_ChangedScene = true;
+            EditorSceneManager.OpenScene(
+                DotsRadialSampleBuilder.ThreeDimensionalScenePath, OpenSceneMode.Single);
+            DotsRadialBootstrap bootstrap = null;
+            for (int update = 0; update < 12; update++)
+            {
+                bootstrap = FindInActiveScene<DotsRadialBootstrap>();
+                if (bootstrap != null && bootstrap.EntityCount == 21)
+                {
+                    break;
+                }
+                yield return null;
+            }
+
+            Assert.That(bootstrap, Is.Not.Null);
+            Assert.That(bootstrap.EntitiesGraphicsShaderEntityCount, Is.GreaterThan(0));
+            Assert.That(
+                Omni.Editor.Build.OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(
+                    out string reason),
+                Is.False);
+            Assert.That(reason, Does.Contain("Entities Graphics"));
+        }
+
         [Test]
         public void ExplicitEnsureAndRelease_BuildsOnlyBoundedPreviewAfterConfiguration()
         {

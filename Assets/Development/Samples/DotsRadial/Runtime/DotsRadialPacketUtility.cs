@@ -243,6 +243,154 @@ namespace Omni.Development.DotsRadial
             block.SetFloat("_RadialGlobal_LabelVisible", 1f);
         }
 
+        private static readonly int RadialScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
+        private static readonly int ModeId = Shader.PropertyToID("_RadialGlobal_Mode");
+        private static readonly int LinearRadiusId = Shader.PropertyToID("_RadialGlobal_LinearRadius");
+        private static readonly int Log2ViewScaleId = Shader.PropertyToID("_RadialGlobal_Log2ViewScale");
+        private static readonly int EyeRelativeId = Shader.PropertyToID("_RadialGlobal_EyeRelative");
+        private static readonly int EyeRelativeExponentId =
+            Shader.PropertyToID("_RadialGlobal_EyeRelativeExponent");
+        private static readonly int ViewRow0Id = Shader.PropertyToID("_RadialGlobal_ViewRow0");
+        private static readonly int ViewRow1Id = Shader.PropertyToID("_RadialGlobal_ViewRow1");
+        private static readonly int ViewRow2Id = Shader.PropertyToID("_RadialGlobal_ViewRow2");
+
+        /// <summary>
+        /// 明示3D/2D描画へ、描画中Cameraの共有packetを基準にしたobject packetと
+        /// Camera側の曲線・eye・View行を同じblockへ書き、物理照明用の描画行列を返します。
+        /// </summary>
+        /// <remarks>
+        /// 明示描画はnon-DOTSのprecise分岐を通り、eye・View行・曲線もMaterial値から読みます。
+        /// 生成Materialの既定値は「eye原点・単位View行」なので、これを書かないと描画Camera
+        /// の位置と姿勢が抜け、世界原点から見た像になります。packetの対応付けは製品の
+        /// <c>RadialGlobalRenderSystem.WriteWarpParameters</c>と同じです。
+        /// ラスタ位置と法線はblockから作られますが、Light・Shadow・Probe・Fogの物理world位置は
+        /// <c>TransformObjectToWorld</c>で作られます。identityでは世界原点付近で照明されるため、
+        /// Logical姿勢の有限な物理行列を<paramref name="physicalObjectToWorld"/>で返し、作れない
+        /// 展示は物理照明を注入できないのでfalseにします。
+        /// </remarks>
+        internal static bool TryWriteCameraRelativePropertyBlock(
+            MaterialPropertyBlock block,
+            in Omni.Logical.Position3 position,
+            in Omni.Logical.Matrix3x3 basis,
+            in Omni.Logical.Position3 logicalCenter,
+            UnityEngine.Vector4 state,
+            UnityEngine.Vector4 curve,
+            UnityEngine.Vector4 eye,
+            UnityEngine.Vector4 viewRow0,
+            UnityEngine.Vector4 viewRow1,
+            UnityEngine.Vector4 viewRow2,
+            out Matrix4x4 physicalObjectToWorld)
+        {
+            physicalObjectToWorld = Matrix4x4.identity;
+            if (block == null ||
+                !TryCreateFiniteMatrix(in position, in basis, out physicalObjectToWorld) ||
+                !Omni.Logical.RenderPose.TryCreate(
+                    position, basis, true, out Omni.Logical.RenderPose pose) ||
+                !Omni.Rendering.Radial.DrawTransform.TryCreate(
+                    logicalCenter, in pose, out Omni.Rendering.Radial.DrawTransform draw))
+            {
+                return false;
+            }
+
+            WritePropertyBlock(block, in draw);
+            block.SetFloat(RadialScaleId, curve.x);
+            block.SetFloat(ModeId, curve.y);
+            block.SetFloat(LinearRadiusId, curve.z);
+            block.SetFloat(Log2ViewScaleId, curve.w);
+            block.SetVector(EyeRelativeId,
+                new UnityEngine.Vector4(eye.x, eye.y, eye.z, state.z));
+            block.SetFloat(EyeRelativeExponentId, eye.w);
+            block.SetVector(ViewRow0Id, viewRow0);
+            block.SetVector(ViewRow1Id, viewRow1);
+            block.SetVector(ViewRow2Id, viewRow2);
+            WriteRendererEquivalentLighting(block);
+            return true;
+        }
+
+        private static readonly int LightDataId = Shader.PropertyToID("unity_LightData");
+        private static readonly int RenderingLayerId = Shader.PropertyToID("unity_RenderingLayer");
+        private static readonly UnityEngine.Rendering.SphericalHarmonicsL2[] s_AmbientProbe =
+            new UnityEngine.Rendering.SphericalHarmonicsL2[1];
+
+        /// <summary>
+        /// CommandBuffer.DrawMeshは、Rendererに対してUnityが渡す物体ごとの照明データを持ちません。
+        /// Light Probeを使わない既定Rendering LayerのMeshRendererと同じ値をblockへ書きます。
+        /// </summary>
+        /// <remarks>
+        /// 渡さない場合、URPの<c>GetMainLight</c>は<c>unity_LightData.z</c>=0でメインライトを
+        /// 無効化し、環境光SHも0になるため、Lit系の明示展示が黒くなります。
+        /// 値はGameObject版（lightProbeUsage=Off、renderingLayerMask=1）と一致させます。
+        /// </remarks>
+        internal static void WriteRendererEquivalentLighting(MaterialPropertyBlock block)
+        {
+            // x=追加Light開始位置、y=追加Light数（Forward+ではcluster loopを使用）、
+            // z=メインLightがculling maskで除外されていないこと。
+            block.SetVector(LightDataId, new UnityEngine.Vector4(0f, 0f, 1f, 0f));
+            block.SetVector(RenderingLayerId, new UnityEngine.Vector4(
+                math.asfloat(1u), 0f, 0f, 0f));
+            s_AmbientProbe[0] = RenderSettings.ambientProbe;
+            block.CopySHCoefficientArraysFrom(s_AmbientProbe);
+        }
+
+        /// <summary>
+        /// 製品が描画中Cameraへ公開した共有packetから明示描画のblockを書きます。
+        /// Radial無効、またはLogical中心のないpacketでは書かずにfalseを返します。
+        /// </summary>
+        internal static bool TryWriteCameraRelativePropertyBlock(
+            MaterialPropertyBlock block,
+            in Omni.Logical.Position3 position,
+            in Omni.Logical.Matrix3x3 basis,
+            in Omni.RadialGlobalRenderSystem.SharedCameraPacket packet,
+            out Matrix4x4 physicalObjectToWorld)
+        {
+            physicalObjectToWorld = Matrix4x4.identity;
+            return packet.Enabled && packet.HasLogicalCenter &&
+                   TryWriteCameraRelativePropertyBlock(
+                       block,
+                       in position,
+                       in basis,
+                       packet.LogicalCenter,
+                       packet.State,
+                       packet.Curve,
+                       packet.EyeRelative,
+                       packet.ViewRow0,
+                       packet.ViewRow1,
+                       packet.ViewRow2,
+                       out physicalObjectToWorld);
+        }
+
+        /// <summary>
+        /// 有限なLogical姿勢を、Unityの物理object-to-world行列へ変換します。Radial無効Cameraの
+        /// 描画行列と、Radial描画の物理照明位置の両方に使います。
+        /// </summary>
+        internal static bool TryCreateFiniteMatrix(
+            in Omni.Logical.Position3 position,
+            in Omni.Logical.Matrix3x3 basis,
+            out Matrix4x4 matrix)
+        {
+            matrix = Matrix4x4.identity;
+            if (!position.TryToFloat3(out float3 finitePosition) ||
+                !basis.M00.TryToFloat(out float m00) ||
+                !basis.M01.TryToFloat(out float m01) ||
+                !basis.M02.TryToFloat(out float m02) ||
+                !basis.M10.TryToFloat(out float m10) ||
+                !basis.M11.TryToFloat(out float m11) ||
+                !basis.M12.TryToFloat(out float m12) ||
+                !basis.M20.TryToFloat(out float m20) ||
+                !basis.M21.TryToFloat(out float m21) ||
+                !basis.M22.TryToFloat(out float m22))
+            {
+                return false;
+            }
+
+            matrix.SetRow(0, new UnityEngine.Vector4(m00, m01, m02, finitePosition.x));
+            matrix.SetRow(1, new UnityEngine.Vector4(m10, m11, m12, finitePosition.y));
+            matrix.SetRow(2, new UnityEngine.Vector4(m20, m21, m22, finitePosition.z));
+            matrix.SetRow(3, new UnityEngine.Vector4(0f, 0f, 0f, 1f));
+            return float.IsFinite(matrix.determinant) &&
+                   Mathf.Abs(matrix.determinant) > 1.0e-10f;
+        }
+
         private static float4 ToFloat4(UnityEngine.Vector4 value)
         {
             return new float4(value.x, value.y, value.z, value.w);

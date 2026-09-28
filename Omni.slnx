@@ -29,6 +29,7 @@
   <Project Path="Omni.DotsRadial.Sample.csproj" />
   <Project Path="Omni.Saturn.Tests.csproj" />
   <Project Path="Omni.SolarSystem.Runtime.csproj" />
+  <Project Path="Omni.Editor.Entities.csproj" />
   <Project Path="SampleAssembly.csproj" />
   <Project Path="Omni.Saturn.Core.csproj" />
   <Project Path="Omni.Saturn.Runtime.csproj" />

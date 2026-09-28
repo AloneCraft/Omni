@@ -3,6 +3,7 @@
   "rootNamespace": "Omni.Development.DotsRadial.Editor",
   "references": [
     "Omni.DotsRadial.Sample",
+    "Omni.BatchRendering.Runtime",
     "Omni.Editor",
     "OmniVerification.Runtime",
     "Radial.Runtime",

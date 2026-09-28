@@ -3632,3 +3632,15 @@ msgstr "不正"
 
 msgid "[RadialConverter] Generated Material did not persist the expected Shader: {0} -> {1}"
 msgstr "[RadialConverter] 生成Materialに期待するShader参照が保存されませんでした: {0} -> {1}"
+
+msgid "SubScene: {0} in {1}"
+msgstr "SubScene: {1} に {0} 件"
+
+msgid "Entities Graphics renderable entities: {0}"
+msgstr "Entities Graphicsの描画Entity: {0} 件"
+
+msgid "Omni 0.1 cannot switch DOTS / Entities Graphics content to logarithmic rendering: {0}"
+msgstr "Omni 0.1ではDOTS／Entities Graphicsのコンテンツを対数レンダリングへ切り替えられません: {0}"
+
+msgid "Omni 0.1 cannot build logarithmic rendering together with DOTS SubScenes. RadialCamera scenes: {0}. SubScene scenes: {1}"
+msgstr "Omni 0.1では対数レンダリングとDOTSのSubSceneを同じBuildに含められません。RadialCameraのScene: {0}。SubSceneのScene: {1}"

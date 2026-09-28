@@ -44,6 +44,13 @@ internal static class OmniExternalEditBatch
         string sessionToken = SessionState.GetString(ActiveTokenSessionStateKey, string.Empty);
         bool sameEditorProcess = state.processId == process.Id &&
             state.processStartUtcTicks == currentStartTicks;
+        if (!sameEditorProcess && IsOwnerProcessAlive(state))
+        {
+            // AssetImportWorkerもこのInitializeOnLoad経路を実行します。主Editorが
+            // 生きている間は、そのWorkerから別プロセス所有のbatch stateを削除しません。
+            return string.Empty;
+        }
+
         bool sameLiveBatch = sameEditorProcess &&
             state.autoRefreshHeld &&
             string.Equals(sessionToken, state.token, StringComparison.Ordinal);
@@ -63,6 +70,29 @@ internal static class OmniExternalEditBatch
         SessionState.SetString(ActiveTokenSessionStateKey, string.Empty);
         return $"Removed stale external edit batch: token={state.token}, " +
             $"processId={state.processId}.";
+    }
+
+    private static bool IsOwnerProcessAlive(State state)
+    {
+        if (state.processId <= 0 || state.processStartUtcTicks <= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            using Process owner = Process.GetProcessById(state.processId);
+            return !owner.HasExited &&
+                owner.StartTime.ToUniversalTime().Ticks == state.processStartUtcTicks;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     /// <summary>安全条件を満たす場合だけAuto Refreshを取得し、外部編集tokenを返します。</summary>

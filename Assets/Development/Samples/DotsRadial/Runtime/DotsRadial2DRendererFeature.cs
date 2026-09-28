@@ -19,6 +19,7 @@ namespace Omni.Development.DotsRadial
 
             private sealed class PassData
             {
+                internal Omni.RadialGlobalRenderSystem.SharedCameraPacket CameraPacket;
             }
 
             internal DrawPass()
@@ -32,14 +33,21 @@ namespace Omni.Development.DotsRadial
                 ContextContainer frameData)
             {
                 UniversalResourceData resources = frameData.Get<UniversalResourceData>();
-                if (!resources.activeColorTexture.IsValid())
+                UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+                // 製品がこのCameraへ公開したpacketだけを描画基準にします。未公開のCameraで
+                // Material既定値（世界原点・単位View行）へ縮退して描くことはしません。
+                if (!resources.activeColorTexture.IsValid() || cameraData.camera == null ||
+                    !Omni.RadialGlobalRenderSystem.TryGetSharedCameraPacket(
+                        cameraData.camera.GetEntityId(),
+                        out Omni.RadialGlobalRenderSystem.SharedCameraPacket cameraPacket))
                 {
                     return;
                 }
 
                 using (var builder = renderGraph.AddRasterRenderPass<PassData>(
-                           "DOTS Radial Renderer2D Adapter", out _, profilingSampler))
+                           "DOTS Radial Renderer2D Adapter", out PassData passData, profilingSampler))
                 {
+                    passData.CameraPacket = cameraPacket;
                     builder.SetRenderAttachment(
                         resources.activeColorTexture, 0, AccessFlags.Write);
                     if (resources.activeDepthTexture.IsValid())
@@ -51,7 +59,7 @@ namespace Omni.Development.DotsRadial
                     builder.AllowPassCulling(false);
                     builder.AllowGlobalStateModification(true);
                     builder.SetRenderFunc(static (
-                        PassData _, RasterGraphContext context) =>
+                        PassData data, RasterGraphContext context) =>
                     {
                         // Renderer2D disables the shape-light keywords after its normal
                         // renderer list. The entity-owned records use the same already
@@ -60,7 +68,8 @@ namespace Omni.Development.DotsRadial
                         context.cmd.SetGlobalVector(UnitySpriteColorId, Vector4.one);
                         context.cmd.SetGlobalVector(
                             UnitySpritePropsId, new Vector4(1f, 1f, 0f, 0f));
-                        DotsRadial2DBootstrap.AppendDrawCommands(context.cmd);
+                        DotsRadial2DBootstrap.AppendDrawCommands(
+                            context.cmd, in data.CameraPacket);
                         context.cmd.SetKeyword(ShapeLightKeyword, false);
                     });
                 }

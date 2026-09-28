@@ -198,6 +198,16 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ## 後続レンダリング対応
 
+### RENDER-SRPB-001: 非DOTS版RadialShaderのcbuffer配置によるBRG拒否（ver0.2で対応）
+
+- 状態: 原因特定済み・製品0.1.0には入れない（ユーザー判断 2026-09-28）。ver0.2で生成器を修正する。
+- 症状: 同じRadial Shaderの非DOTS版がEditorセッション内でロード・コンパイルされた後（MeshRendererでの描画、Shader再取り込み等）、Entities Graphics等のBRGが「A BatchDrawCommand is using a pass ... not SRP Batcher compatible. Reason: Material property is found in another cbuffer than UnityPerMaterial (_RadialGlobal_RadialScale)」でdrawを拒否し、マゼンタになる。Console errorでError Pauseもかかる。Editor再起動後、非DOTS版を使うまでは発生しない。
+- 原因: `Assets/Omni/Runtime/Sharders/RadialInject.hlsl` が非DOTS版で `_RadialGlobal_*`（ShaderのPropertiesにあるMaterialプロパティ）を独自の `RadialGlobalPerMaterial` cbufferへ宣言している。
+- 根拠（実験）: 再起動直後は0件。ParticlesUnlitだけ `_RadialGlobal_*` を `UnityPerMaterial` へ移すと、Shader再取り込み後のエラーはBakedLit／ComplexLit／SimpleLit／ParticlesLit／ParticlesSimpleLitの5件となり、ParticlesUnlitは消えた（実験変更は元に戻し済み）。
+- 修正案（ver0.2）: 生成器で各Input HLSLを複製し、`CBUFFER_START(UnityPerMaterial)` の末尾へ `_RadialGlobal_*` を追加して識別マクロを定義する（無い／複数ならFail Closed）。ShadowCaster／Metaを含む全Passが同じInputを使うようにし、`RadialInject.hlsl` はマクロがあるとき独自cbufferとsidecar用static constを出さない。Shader内にcbufferを直接持つ2D／Spatial Mapping等はShaderパッチャー側で同様に扱う。製品22 Shader、goldens、BRG sidecar、購入者生成Shaderを再生成する。
+- 受入: 非DOTS版を使った同一セッションでもBRG拒否0件・マゼンタ画素0。ShaderPatcherCorpus、HlslSidecarMaterializer、BRG Resident、Logical Projection、Camera組合せ、DOTSサンプルの各Gateが通ること。DOTSサンプルREADMEの「Unlitはcbuffer配置でBRGが拒否」の記述とEG経路の割り当てを再評価する。
+- Guardrail: エラー抑制、Error Pause解除、Editor再起動を修正として扱わない。
+
 ### RADIAL-SAFE-002: 自己中心Radialのvarying補間補正
 
 - 状態: 位置・深度・視線は同次weightで画素ごとに復元しているが、Lightmap UV・uv・頂点SHなどは写像後の弦のまま補間している（生成物 LitForwardPass.hlsl）。大きい三角形（2三角形の床など）では、試算で最大約1.7mずれてLightmapを参照する。
@@ -232,7 +242,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### RENDER-EG-001: Entities Graphics ネイティブ描画対応
 
-- 状態: 後続実装待ち。現在の `Entity/System -> Omni BRG` 対応とは別の受入項目です。
+- 状態: 後続実装待ち（ver0.2）。現在の `Entity/System -> Omni BRG` 対応とは別の受入項目です。Omni 0.1 では、SubScene／Entities Graphics描画Entityがある状態の対数切替と、RadialCameraとSubSceneを併用するPlayer BuildをFail Closedにしています（`Assets/Omni/Editor/Build/OmniDotsRadialGuard.cs`）。
 - 目的: Unity 標準 Entities Graphics を利用するプロジェクトで、Logical/Radial 描画を成立させます。
 - 必要な接続: 高精度 Logical データ、有限の表示用 Transform、Bounds/Culling、Material property、Camera 別描画状態、現在/前フレーム履歴です。
 - 再利用対象: Rendering Regression の Case ID、Fixture、独立期待値、画像比較、結果形式です。
