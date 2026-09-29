@@ -27,6 +27,12 @@ namespace Omni.Editor.Build
         {
         }
 
+        /// <summary>
+        /// 測定用。false の間は <see cref="Begin(BuildTarget, IEnumerable{string})"/> が何も切り替えず、Forward の Renderer のまま
+        /// ビルドします（切り替えた場合との Shader variant 数・サイズの比較に使います）。既定は true です。
+        /// </summary>
+        public static bool Enabled { get; set; } = true;
+
         /// <summary>切り替えた Renderer の名前。</summary>
         public IReadOnlyList<string> SwitchedRendererNames
         {
@@ -48,6 +54,11 @@ namespace Omni.Editor.Build
         /// </summary>
         public static OmniForwardPlusOnlyBuildScope Begin(BuildTarget target, IEnumerable<string> scenePaths)
         {
+            if (!Enabled)
+            {
+                return new OmniForwardPlusOnlyBuildScope();
+            }
+
             List<UniversalRenderPipelineAsset> assets = BuildTargetAssets(target);
             return Begin(assets, RenderersUsedByCameras(scenePaths, assets));
         }

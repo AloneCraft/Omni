@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni.Editor.Build;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -29,6 +30,22 @@ namespace Omni.Editor.Manager.Tests
                     }
 
                     Assert.AreEqual(RenderingMode.Forward, forward.renderingMode);
+                }
+                {
+                    // 測定用に止めている間は、何も切り替えない（プロジェクトの資産にも触れない）
+                    OmniForwardPlusOnlyBuildScope.Enabled = false;
+                    try
+                    {
+                        using (OmniForwardPlusOnlyBuildScope scope =
+                               OmniForwardPlusOnlyBuildScope.Begin(BuildTarget.StandaloneWindows64, new string[0]))
+                        {
+                            CollectionAssert.IsEmpty(scope.SwitchedRendererNames);
+                        }
+                    }
+                    finally
+                    {
+                        OmniForwardPlusOnlyBuildScope.Enabled = true;
+                    }
                 }
                 {
                     // カメラが使う Forward の Renderer があれば、見た目が変わるので何も変えずに止める

@@ -1040,6 +1040,22 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "build-earthtomoon2-windows" || command == "build-earthtomoon2-windows-baseline")
+            {
+                WriteResponse(id, true, RunDemoWindowsBuild(
+                    "EarthToMoon2", command.EndsWith("-baseline", StringComparison.Ordinal),
+                    Omni.EarthToMoon2.Editor.EarthToMoon2PlayerBuilder.BuildWindows));
+                return;
+            }
+
+            if (command == "build-solarsystem-windows" || command == "build-solarsystem-windows-baseline")
+            {
+                WriteResponse(id, true, RunDemoWindowsBuild(
+                    "SolarSystem", command.EndsWith("-baseline", StringComparison.Ordinal),
+                    Omni.SolarSystem.Editor.SolarSystemPlayerBuilder.BuildWindows));
+                return;
+            }
+
             if (command == "repaint-all-views")
             {
                 // Game View は変更のあとに自動では描き直されないことがある。実画面の撮影の前に描画を確定させる。
@@ -8732,6 +8748,27 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>Game ViewへEditorフォーカスを与え、OS入力用の画面座標を返します。</summary>
+    /// <summary>
+    /// デモのWindowsビルドを、Forward+専用のスコープ（OmniForwardPlusOnlyBuildScope）を止めた基準（baseline）か、
+    /// 既定（有効）で実行します。所要時間を返します（Shaderキャッシュがあると2回目以降は速いので、参考値）。
+    /// </summary>
+    private static string RunDemoWindowsBuild(string demo, bool baseline, Func<string> build)
+    {
+        bool previous = Omni.Editor.Build.OmniForwardPlusOnlyBuildScope.Enabled;
+        Omni.Editor.Build.OmniForwardPlusOnlyBuildScope.Enabled = !baseline;
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            string result = build();
+            return demo + " windows build (" + (baseline ? "baseline: Forward+ only scope OFF" : "Forward+ only scope ON") +
+                "), elapsedSeconds=" + stopwatch.Elapsed.TotalSeconds.ToString("F0") + ": " + result;
+        }
+        finally
+        {
+            Omni.Editor.Build.OmniForwardPlusOnlyBuildScope.Enabled = previous;
+        }
+    }
+
     private static string FocusVerificationGameView()
     {
         Type gameViewType = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
