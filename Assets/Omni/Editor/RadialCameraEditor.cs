@@ -37,7 +37,6 @@ namespace Omni.Editor
         private SerializedProperty m_NearClip;
         private SerializedProperty m_FarClip;
         private SerializedProperty m_AutoRadialScale;
-        private SerializedProperty m_SceneViewSelectionPriority;
 
         // GUIContentはTr()結果を含むためstatic readonlyにせず、参照のたびに組み立てる
         // プロパティにする（固定キャッシュすると言語切替に追随しない）。
@@ -58,11 +57,6 @@ namespace Omni.Editor
             "Auto Radial Scale",
             "Automatically computes Octave Step from Linear Radius, smoothly joining the linear and " +
             "logarithmic regions.");
-
-        private static GUIContent k_SceneViewSelectionPriority => OmniL10n.TrContent(
-            "Scene View Selection Priority",
-            "Used only for the first automatic RadialCamera selection in a new Scene View. " +
-            "Higher values win. This does not enable the Camera or change Game View rendering order.");
 
         /// <summary>
         /// 圧縮設定元であるRadialCamera自身が保持する論理Near/Farです。
@@ -98,7 +92,6 @@ namespace Omni.Editor
             m_NearClip = serializedObject.FindProperty("nearClip");
             m_FarClip = serializedObject.FindProperty("farClip");
             m_AutoRadialScale = serializedObject.FindProperty("autoRadialScale");
-            m_SceneViewSelectionPriority = serializedObject.FindProperty("sceneViewSelectionPriority");
         }
 
         public override void OnInspectorGUI()
@@ -106,7 +99,6 @@ namespace Omni.Editor
             serializedObject.Update();
 
             EditorGUILayout.PropertyField(m_Mode, k_Mode);
-            EditorGUILayout.PropertyField(m_SceneViewSelectionPriority, k_SceneViewSelectionPriority);
             var mode = (RadialMode)m_Mode.intValue;
             bool mixedMode = m_Mode.hasMultipleDifferentValues;
 

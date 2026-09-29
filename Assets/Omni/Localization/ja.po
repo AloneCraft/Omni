@@ -3282,12 +3282,6 @@ msgstr "Near {0} / Far {1} はRadialCamera「{2}」から参照しています�
 msgid "Select a RadialCamera to supply logical near/far settings."
 msgstr "論理near/farの設定元となるRadialCameraを選択してください。"
 
-msgid "Scene View Selection Priority"
-msgstr "Scene View選択優先度"
-
-msgid "Used only for the first automatic RadialCamera selection in a new Scene View. Higher values win. This does not enable the Camera or change Game View rendering order."
-msgstr "新しいScene Viewで最初にRadialCameraを自動選択するときだけ使います。大きい値を優先します。Cameraを有効化したり、Game Viewの描画順を変更したりしません。"
-
 msgid "Controls and Display"
 msgstr "操作・表示設定"
 

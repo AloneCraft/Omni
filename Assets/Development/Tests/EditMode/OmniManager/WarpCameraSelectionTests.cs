@@ -105,45 +105,42 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void InitialSelection_UsesPriorityThenRootDistanceThenHierarchyOrder()
+        public void InitialSelection_UsesRootDistanceThenHierarchyOrder()
         {
-            (Camera lowerPriorityRoot, RadialCamera lowerPriorityDriver) = CreateCamera(
-                "Lower Priority Root", 1f, RadialMode.SmoothLinearLog, 7f, 11f);
-            (Camera firstPreferredRoot, RadialCamera firstPreferredDriver) = CreateCamera(
-                "First Preferred Root", 2f, RadialMode.SmoothLinearLog, 7f, 11f);
-            (Camera secondPreferredRoot, RadialCamera secondPreferredDriver) = CreateCamera(
-                "Second Preferred Root", 3f, RadialMode.SmoothLinearLog, 7f, 11f);
-            (Camera preferredChild, RadialCamera preferredChildDriver) = CreateCamera(
-                "Preferred Child", 4f, RadialMode.SmoothLinearLog, 7f, 11f);
-            var parent = new GameObject("Priority Parent");
+            // 作成順ではなくsibling順で並ぶことを見るため、後に並べるルートを先に作ります。
+            (Camera secondRoot, _) = CreateCamera(
+                "Second Root", 1f, RadialMode.SmoothLinearLog, 7f, 11f);
+            (Camera firstRoot, _) = CreateCamera(
+                "First Root", 2f, RadialMode.SmoothLinearLog, 7f, 11f);
+            (Camera child, _) = CreateCamera(
+                "Child", 3f, RadialMode.SmoothLinearLog, 7f, 11f);
+            var parent = new GameObject("Hierarchy Parent");
             m_Objects.Add(parent);
-            preferredChild.transform.SetParent(parent.transform);
+            child.transform.SetParent(parent.transform);
 
-            lowerPriorityDriver.sceneViewSelectionPriority = 900;
-            firstPreferredDriver.sceneViewSelectionPriority = 1000;
-            secondPreferredDriver.sceneViewSelectionPriority = 1000;
-            preferredChildDriver.sceneViewSelectionPriority = 1000;
-            firstPreferredRoot.transform.SetSiblingIndex(0);
-            secondPreferredRoot.transform.SetSiblingIndex(1);
+            // 親をHierarchyの先頭に置いても、子は浅いルートより後になる必要があります。
+            parent.transform.SetSiblingIndex(0);
+            firstRoot.transform.SetSiblingIndex(1);
+            secondRoot.transform.SetSiblingIndex(2);
 
             var choices = new List<string>();
             var cameras = new List<Camera>();
             Omni.Logical.WarpCameraSelection.BuildChoices(choices, cameras);
 
-            Assert.That(cameras[1], Is.SameAs(firstPreferredRoot));
-            Assert.That(cameras.IndexOf(secondPreferredRoot), Is.LessThan(cameras.IndexOf(preferredChild)));
-            Assert.That(cameras.IndexOf(preferredChild), Is.LessThan(cameras.IndexOf(lowerPriorityRoot)));
+            Assert.That(cameras.IndexOf(firstRoot), Is.GreaterThan(0));
+            Assert.That(cameras.IndexOf(firstRoot), Is.LessThan(cameras.IndexOf(secondRoot)));
+            Assert.That(cameras.IndexOf(secondRoot), Is.LessThan(cameras.IndexOf(child)));
         }
 
         [Test]
-        public void InitialSelection_RunsOnceAndDoesNotChaseLaterPriorityChanges()
+        public void InitialSelection_RunsOnceAndDoesNotChaseLaterHierarchyChanges()
         {
-            (Camera first, RadialCamera firstDriver) = CreateCamera(
+            (Camera first, _) = CreateCamera(
                 "Initial Winner", 1f, RadialMode.SmoothLinearLog, 7f, 11f);
-            (Camera later, RadialCamera laterDriver) = CreateCamera(
-                "Later Priority Winner", 2f, RadialMode.SmoothLinearLog, 7f, 11f);
-            firstDriver.sceneViewSelectionPriority = 1000;
-            laterDriver.sceneViewSelectionPriority = 999;
+            (Camera later, _) = CreateCamera(
+                "Later Hierarchy Winner", 2f, RadialMode.SmoothLinearLog, 7f, 11f);
+            first.transform.SetSiblingIndex(0);
+            later.transform.SetSiblingIndex(1);
             var state = new OmniViewState();
 
             Assert.That(
@@ -151,8 +148,13 @@ namespace Omni.Editor.Manager.Tests
                 Is.True);
             Assert.That(state.WarpCameraOverride, Is.SameAs(first));
 
-            firstDriver.sceneViewSelectionPriority = -1000;
-            laterDriver.sceneViewSelectionPriority = 2000;
+            // 並び替えで順位が実際に入れ替わったことを確かめてから、再選択しないことを見ます。
+            later.transform.SetSiblingIndex(0);
+            var choices = new List<string>();
+            var cameras = new List<Camera>();
+            Omni.Logical.WarpCameraSelection.BuildChoices(choices, cameras);
+            Assert.That(cameras.IndexOf(later), Is.LessThan(cameras.IndexOf(first)));
+
             Assert.That(
                 Omni.Logical.WarpCameraSelection.TryApplyInitialSelection(state),
                 Is.False);
@@ -162,9 +164,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ExplicitNoSelection_PreventsAutomaticReselection()
         {
-            (Camera candidate, RadialCamera driver) = CreateCamera(
+            (Camera candidate, _) = CreateCamera(
                 "Available Candidate", 1f, RadialMode.SmoothLinearLog, 7f, 11f);
-            driver.sceneViewSelectionPriority = int.MaxValue;
             var state = new OmniViewState { WarpCameraOverride = null };
 
             Assert.That(

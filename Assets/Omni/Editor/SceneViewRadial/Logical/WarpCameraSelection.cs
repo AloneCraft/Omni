@@ -151,9 +151,9 @@ namespace Omni.Logical
             string.IsNullOrEmpty(value) ? "(unnamed)" : value.Replace('/', '∕');
 
         /// <summary>
-        /// Scene Viewの初期選択とドロップダウン表示に使う順序です。優先度の高いもの、
-        /// Hierarchyのルートに近いもの、先にロードされたScene、Hierarchy上で上のものの
-        /// 順に並べます。Game View描画用の候補順位とは独立です。
+        /// Scene Viewの初期選択とドロップダウン表示に使う順序です。Hierarchyのルートに
+        /// 近いもの、先にロードされたScene、Hierarchy上で上のものの順に並べます。
+        /// Game View描画用の候補順位とは独立です。
         /// </summary>
         private static void SortByInitialSelectionOrder(List<Camera> cameras)
         {
@@ -162,13 +162,6 @@ namespace Omni.Logical
 
         private static int CompareInitialSelectionOrder(Camera a, Camera b)
         {
-            int priorityA = a.TryGetComponent(out RadialCamera driverA)
-                ? driverA.sceneViewSelectionPriority : 0;
-            int priorityB = b.TryGetComponent(out RadialCamera driverB)
-                ? driverB.sceneViewSelectionPriority : 0;
-            int priority = priorityB.CompareTo(priorityA);
-            if (priority != 0) return priority;
-
             int depth = GetHierarchyDepth(a.transform).CompareTo(GetHierarchyDepth(b.transform));
             if (depth != 0) return depth;
 
@@ -197,7 +190,7 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 新しいScene Viewへ、優先度とHierarchy位置から決めた最初の設定元を一度だけ適用します。
+        /// 新しいScene Viewへ、Hierarchy位置から決めた最初の設定元を一度だけ適用します。
         /// 候補が無い間は未完了のままにし、後からデバッグ用カメラを用意できるようにします。
         /// </summary>
         internal static bool TryApplyInitialSelection(OmniViewState state)

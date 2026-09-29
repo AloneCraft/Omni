@@ -26,13 +26,6 @@ namespace Omni
     public sealed class RadialCamera : MonoBehaviour
     {
         /// <summary>
-        /// 新しいScene Viewが最初に参照するRadialCameraを決めるEditor用優先度です。
-        /// 値が大きいカメラを優先し、ゲームカメラの描画順や有効状態には影響しません。
-        /// </summary>
-        [Tooltip("Priority used only when a Scene View chooses its initial RadialCamera. Higher values win.")]
-        public int sceneViewSelectionPriority;
-
-        /// <summary>
         /// 正の値しか意味を持たないパラメータの下限です。
         /// <para>
         /// 0 や負値は写像そのものを壊します（V=0 は 0 除算、S&lt;=0 は対数が成立せず、
