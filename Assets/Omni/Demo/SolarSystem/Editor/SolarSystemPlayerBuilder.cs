@@ -99,6 +99,8 @@ namespace Omni.SolarSystem.Editor{
             BuildReport report;
             Building=true;
             try{
+                // デモのカメラは Forward+ の Renderer だけを使うので、ビルドの間だけ Forward の Renderer も Forward+ にする(OmniForwardPlusOnlyBuildScope)。
+                using(OmniForwardPlusOnlyBuildScope.Begin(target,new[]{SolarSystemSceneBuilder.ScenePath}))
                 using(OmniBuildShaderScope.Begin(CreateShaderRequest(target))){
                     report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{SolarSystemSceneBuilder.ScenePath},locationPathName=location,target=target,targetGroup=group,options=BuildOptions.None});
                 }

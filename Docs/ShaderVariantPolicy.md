@@ -167,5 +167,5 @@ strip 後に実際に残っている軸だけを挙げます（`TestResults/Shad
 ## 未解決・次の段階
 
 - **Terrain の 2倍**: 原因は確定（上の表。`_TERRAIN_INSTANCED_PERPIXEL_NORMAL` の Material の使われ方）。宣言の差ではないので R09 には反しない。減らすなら、ビルドに入る Terrain の Material の keyword をそろえることになる（Unity が `drawInstanced` に合わせて付ける keyword なので、見た目と性能の確認が要る）。直すかどうかは次に決める（2026-09-29 の判断: 今回は検査と文書だけ）。
-- デモ（EarthToMoon2、SolarSystem）だけ、ビルドの間 Forward の Renderer を外す案は保留（後で相談）。
+- デモ（EarthToMoon2、SolarSystem）の Player ビルドは、ビルドの間だけ URP 資産の Forward の Renderer を Forward+ にする（2026-09-29 の判断。`OmniForwardPlusOnlyBuildScope`）。デモのカメラは Forward+ の Renderer（番号 0）しか使わないが、同じ URP 資産に Cockpit と回帰用の Forward の Renderer が並ぶので、URP は Lit 系の Forward 用の組合せを残していた（TMP の実測では fp 3,072 のうち Forward+ 用は 768）。ビルドする Scene のカメラが Forward の Renderer を使うときは、見た目が変わるので切り替えずに止める。製品と回帰 Player は Forward と Forward+ の両方を対象にするので使わない。前後の数はデモのビルドで測る（未実施）。
 - 次の段階: Probe の対象の一般化と基準 JSON の保存、`OmniShaderBuildGuard` への基準比の追加、手書き Shader（`RadialGlobalLit`、`EarthSurfaceLit`、`LunarSurfaceLit`、`ProceduralSurface`）の点検、uniform 分岐の GPU 時間（D3D12 と WebGPU）の計測。

@@ -136,6 +136,9 @@ namespace Omni.EarthToMoon2.Editor{
             BuildReport report;
             Building=true;
             try{
+                // デモのカメラは Forward+ の Renderer だけを使うので、ビルドの間だけ URP 資産の Forward の Renderer も Forward+ にして、
+                // Lit 系の Forward 用の組合せを入れない(OmniForwardPlusOnlyBuildScope)。
+                using(OmniForwardPlusOnlyBuildScope.Begin(target,new[]{EarthToMoon2SceneBuilder.ScenePath}))
                 using(OmniBuildShaderScope.Begin(CreateShaderRequest(target))){
                     report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
                         scenes=new[]{EarthToMoon2SceneBuilder.ScenePath},locationPathName=location,target=target,targetGroup=group,options=BuildOptions.None

@@ -269,4 +269,5 @@ Scene View hover原因を`CONFIRMED`とするには、`SV-03`が`SV-01`より3�
 - 元のURP版のShaderは、Sceneが参照していれば外しません（URP標準のTerrainなどが使えなくなるため）。目録の対応は、外す判断ではなく、対の片方を一緒に残すために使います。
 - 版が合わないとき: 目録の`UnityVersion`／`UrpVersion`が今のUnity／URPと一致しない、または目録が無いときは、対応を使わず、**何も外さずに**警告を出します（除外は最適化であり、正しさの条件ではないためビルドは止めません）。
 - `Hidden/`の扱い: どの理由にも当たらない`Hidden/`のShaderは、`StripUnclassifiedHidden`がfalseのとき外さずにログへ出します（デモの既定）。回帰Playerはtrueです。前回のビルドでコンパイルされた`Hidden/`の109個のうち107個が理由を持ち、残る2個（`Hidden/Omni/EditorGridDepth`、`Hidden/VoxelizeShader`）はEditor専用であることを`report-shader-closure`で確認しました。
+- デモ（EarthToMoon2、SolarSystem）は、ビルドの間だけ URP 資産の Forward の Renderer を Forward+ にします（`OmniForwardPlusOnlyBuildScope`。カメラが Forward の Renderer を使う Scene では止まり、終わったら元の設定へ戻して保存します）。回帰 Player は Forward と Forward+ の両方を検証するので使いません。
 - 外した数と、残した理由別の数は、ビルドの最後にログへ出ます。長いビルドは呼び出し側の待ち時間（1,800秒）を超えても、Editor内では続きます。完了は`Logs/Editor.log`の`Build Finished`で判定します。
