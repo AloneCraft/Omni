@@ -29,9 +29,6 @@ namespace Omni.Converter
         private const string GeneratedRoot = OmniGeneratedAssetPaths.GeneratedRoot + "/";
         private const string EmbeddedSuffix = "_Materials";
         private const string RadialTagName = "OmniRadial";
-        private const string RadialContractProperty =
-            "_RadialGlobal_UseRadialTransform";
-
         /// <summary>生成物が置かれるサブフォルダと、それに対応する元アセットの接頭辞。</summary>
         private static readonly (string generatedPrefix, string[] sourcePrefixes)[] s_PrefixMap =
         {
@@ -76,7 +73,7 @@ namespace Omni.Converter
             }
 
             return material.shader.isSupported &&
-                   material.HasProperty(RadialContractProperty) &&
+                   RadialMaterialContract.DeclaresRadialTransform(material) &&
                    string.Equals(
                        material.GetTag(
                            RadialTagName,

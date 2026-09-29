@@ -11,8 +11,6 @@ namespace Omni.Converter
     /// </summary>
     public static class RadialMaterialPreparationService
     {
-        private const string RadialContractProperty =
-            "_RadialGlobal_UseRadialTransform";
         private static Func<string, string> s_ShaderGenerator;
 
         /// <summary>
@@ -72,7 +70,7 @@ namespace Omni.Converter
                 return false;
             }
 
-            if (source.HasProperty(RadialContractProperty) ||
+            if (RadialMaterialContract.DeclaresRadialTransform(source) ||
                 sourceIsRadialDecal)
             {
                 generated = source;
@@ -127,7 +125,7 @@ namespace Omni.Converter
                 generated.shader != radialShader ||
                 !generated.shader.isSupported ||
                 !string.IsNullOrEmpty(reason) ||
-                (!generated.HasProperty(RadialContractProperty) &&
+                (!RadialMaterialContract.DeclaresRadialTransform(generated) &&
                  !generatedIsRadialDecal))
             {
                 if (string.IsNullOrEmpty(reason))
