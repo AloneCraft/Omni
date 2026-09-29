@@ -1040,6 +1040,15 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "repaint-all-views")
+            {
+                // Game View は変更のあとに自動では描き直されないことがある。実画面の撮影の前に描画を確定させる。
+                UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+                EditorApplication.QueuePlayerLoopUpdate();
+                WriteResponse(id, true, "repaint-all-views: requested");
+                return;
+            }
+
             const string probeShaderVariantsPrefix = "probe-shader-variants:";
             if (command.StartsWith(probeShaderVariantsPrefix, StringComparison.Ordinal))
             {

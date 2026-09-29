@@ -79,6 +79,7 @@ param(
             'report-shader-closure',
             'report-shader-keywords',
             'report-material-keyword-mismatch',
+            'repaint-all-views',
             'build-rendering-regression-webgpu',
             'run-planet-surface-tests',
             'run-overlay-brg-regression-tests',

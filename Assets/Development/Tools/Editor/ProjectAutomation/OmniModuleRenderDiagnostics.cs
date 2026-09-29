@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using Omni;
@@ -18,12 +19,19 @@ internal static class OmniModuleRenderDiagnostics
 {
     private const int Width = 640;
     private const int Height = 360;
+
+    // 撮影の大きさと形式。既定は上の定数とARGB32で、floor-game-size／floor-hdr の変種の間だけ変える。
+    private static int s_Width = Width;
+    private static int s_Height = Height;
+    private static RenderTextureFormat s_Format = RenderTextureFormat.ARGB32;
     private static readonly Color s_Background = new Color(0.5f, 0.5f, 0.5f, 1f);
 
     /// <summary>
     /// 開いているModule SceneのOmni側（画像右半分）を、指定した条件で撮って平均輝度と入力を報告します。
     /// variant: baseline / albedo（URP Rendering DebuggerでAlbedoだけ）/ no-shadow（主光源の影なし）/
     /// source-shader（Omni Terrainのpatchを元URPのShaderで描く）/ standard（RadialCamera無効）。
+    /// floor / floor-no-priming は、床（Plane）を残したままTerrainが画面に寄与する画素数を列ごとに数える
+    /// （Terrainを無効にした撮影との差）。floor-no-priming は加えてDepth Primingを無効にする。
     /// </summary>
     /// <summary>Module Sceneの列（左からURP、Radial恒等、Radial対数）の名前です。</summary>
     private static readonly string[] ColumnNames = { "urp", "identity", "log" };
@@ -59,14 +67,14 @@ internal static class OmniModuleRenderDiagnostics
                 item.name.StartsWith(prefixes[column], StringComparison.Ordinal));
             if (anchor == null)
             {
-                s_ColumnBoundaries[0] = Width / 3;
-                s_ColumnBoundaries[1] = Width * 2 / 3;
+                s_ColumnBoundaries[0] = s_Width / 3;
+                s_ColumnBoundaries[1] = s_Width * 2 / 3;
                 return;
             }
             centers[column] = camera.WorldToViewportPoint(anchor.position).x;
         }
-        s_ColumnBoundaries[0] = Mathf.RoundToInt((centers[0] + centers[1]) * 0.5f * Width);
-        s_ColumnBoundaries[1] = Mathf.RoundToInt((centers[1] + centers[2]) * 0.5f * Width);
+        s_ColumnBoundaries[0] = Mathf.RoundToInt((centers[0] + centers[1]) * 0.5f * s_Width);
+        s_ColumnBoundaries[1] = Mathf.RoundToInt((centers[1] + centers[2]) * 0.5f * s_Width);
     }
 
     internal static string DiagnoseModule(string variant)
@@ -89,6 +97,17 @@ internal static class OmniModuleRenderDiagnostics
             .ToArray();
         bool[] activeStates = labelsAndFloor.Select(item => item.activeSelf).ToArray();
         bool radialEnabled = radial != null && radial.enabled;
+        bool keepFloor = variant.StartsWith("floor", StringComparison.Ordinal);
+        int previousDiagnosticEnabled = Shader.GetGlobalInteger("_OmniRadialDiagnosticEnabled");
+        int previousDiagnosticMask = Shader.GetGlobalInteger("_OmniRadialDiagnosticMask");
+        Transform swapA = null;
+        Transform swapB = null;
+        Vector3 swapPositionA = Vector3.zero;
+        Vector3 swapPositionB = Vector3.zero;
+        Transform movedFloor = null;
+        Vector3 originalFloorPosition = Vector3.zero;
+        UniversalRendererData primingRenderer = null;
+        DepthPrimingMode originalPriming = DepthPrimingMode.Disabled;
         LightShadows[] shadows = lights.Select(light => light.shadows).ToArray();
         var debug = UniversalRenderPipelineDebugDisplaySettings.Instance;
         DebugMaterialMode materialMode = debug.materialSettings.materialDebugMode;
@@ -104,12 +123,31 @@ internal static class OmniModuleRenderDiagnostics
             camera.backgroundColor = s_Background;
             foreach (GameObject item in labelsAndFloor)
             {
+                if (keepFloor && item.name == "Plane")
+                {
+                    continue;
+                }
                 item.SetActive(false);
             }
 
             switch (variant)
             {
                 case "baseline":
+                case "floor":
+                    break;
+                case "floor-game-size":
+                    // 実画面（Game View）に近い大きさ。撮影の大きさで結果が変わるかを見る。
+                    s_Width = 1065;
+                    s_Height = 700;
+                    break;
+                case "floor-hdr":
+                    s_Format = RenderTextureFormat.ARGBHalf;
+                    break;
+                case "floor-no-priming":
+                    primingRenderer = FindCameraRendererData(camera);
+                    originalPriming = primingRenderer.depthPrimingMode;
+                    report.Append(", depthPriming=").Append(originalPriming).Append("->Disabled");
+                    primingRenderer.depthPrimingMode = DepthPrimingMode.Disabled;
                     break;
                 case "albedo":
                     debug.materialSettings.materialDebugMode = DebugMaterialMode.Albedo;
@@ -147,6 +185,51 @@ internal static class OmniModuleRenderDiagnostics
                     }
                     break;
                 default:
+                    if (variant == "floor-swap")
+                    {
+                        // URP原本のTerrainと恒等のTerrainの位置を入れ替える。見え方が位置で決まるか、Shaderで決まるかを分ける。
+                        Terrain[] all = scene.GetRootGameObjects()
+                            .SelectMany(root => root.GetComponentsInChildren<Terrain>(false)).ToArray();
+                        swapA = all.First(t => t.name.StartsWith("Source Terrain", StringComparison.Ordinal)).transform;
+                        swapB = all.First(t => t.name.StartsWith("Identity Terrain", StringComparison.Ordinal)).transform;
+                        swapPositionA = swapA.position;
+                        swapPositionB = swapB.position;
+                        swapA.position = swapPositionB;
+                        swapB.position = swapPositionA;
+                        s_Width = 1065;
+                        s_Height = 720;
+                        break;
+                    }
+                    if (variant.StartsWith("floor-diag:", StringComparison.Ordinal))
+                    {
+                        // 例: floor-diag:262141。Shaderの診断Mask（RenderingRegressionFeature）を一時的に指定する。
+                        int mask = int.Parse(variant.Substring("floor-diag:".Length));
+                        Shader.SetGlobalInteger("_OmniRadialDiagnosticEnabled", 1);
+                        Shader.SetGlobalInteger("_OmniRadialDiagnosticMask", mask);
+                        s_Width = 1065;
+                        s_Height = 720;
+                        break;
+                    }
+                    if (variant.StartsWith("floor-offset:", StringComparison.Ordinal))
+                    {
+                        // 例: floor-offset:-5。床（Plane）を上下にずらして、Terrainとの深度の関係で結果が変わるかを見る。
+                        movedFloor = labelsAndFloor.First(item => item.name == "Plane").transform;
+                        originalFloorPosition = movedFloor.position;
+                        float dy = float.Parse(variant.Substring("floor-offset:".Length),
+                            System.Globalization.CultureInfo.InvariantCulture);
+                        movedFloor.position = originalFloorPosition + new Vector3(0f, dy, 0f);
+                        s_Width = 1065;
+                        s_Height = 720;
+                        break;
+                    }
+                    if (variant.StartsWith("floor-size:", StringComparison.Ordinal))
+                    {
+                        // 例: floor-size:1065x720。撮影の大きさ（縦横比）で結果が変わるかを見る。
+                        string[] size = variant.Substring("floor-size:".Length).Split('x');
+                        s_Width = int.Parse(size[0]);
+                        s_Height = int.Parse(size[1]);
+                        break;
+                    }
                     throw new ArgumentException("Unknown module diagnostic variant: " + variant);
             }
 
@@ -155,9 +238,31 @@ internal static class OmniModuleRenderDiagnostics
             DescribeTerrains(scene, report, variant == "source-shader", swappedMaterials);
             RadialGlobalRenderSystem.ApplyForCamera(camera);
             Measure(camera, report);
+            if (keepFloor)
+            {
+                MeasureTerrainContribution(scene, camera, report);
+            }
         }
         finally
         {
+            if (swapA != null && swapB != null)
+            {
+                swapA.position = swapPositionA;
+                swapB.position = swapPositionB;
+            }
+            Shader.SetGlobalInteger("_OmniRadialDiagnosticEnabled", previousDiagnosticEnabled);
+            Shader.SetGlobalInteger("_OmniRadialDiagnosticMask", previousDiagnosticMask);
+            if (movedFloor != null)
+            {
+                movedFloor.position = originalFloorPosition;
+            }
+            s_Width = Width;
+            s_Height = Height;
+            s_Format = RenderTextureFormat.ARGB32;
+            if (primingRenderer != null)
+            {
+                primingRenderer.depthPrimingMode = originalPriming;
+            }
             foreach ((Renderer renderer, Material material) in swappedMaterials)
             {
                 if (renderer != null)
@@ -192,6 +297,175 @@ internal static class OmniModuleRenderDiagnostics
         }
 
         return report.ToString();
+    }
+
+    /// <summary>カメラが使うURP Rendererの資産です。カメラ指定が無ければ資産の既定を使います。</summary>
+    private static UniversalRendererData FindCameraRendererData(Camera camera)
+    {
+        var asset = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+        if (asset == null)
+        {
+            throw new InvalidOperationException("The active render pipeline is not URP.");
+        }
+
+        int index = -1;
+        UniversalAdditionalCameraData additional = camera.GetComponent<UniversalAdditionalCameraData>();
+        if (additional != null)
+        {
+            SerializedProperty property = new SerializedObject(additional).FindProperty("m_RendererIndex");
+            index = property != null ? property.intValue : -1;
+        }
+
+        ReadOnlySpan<ScriptableRendererData> list = asset.rendererDataList;
+        if (index < 0 || index >= list.Length)
+        {
+            SerializedProperty defaultIndex = new SerializedObject(asset).FindProperty("m_DefaultRendererIndex");
+            index = defaultIndex != null ? defaultIndex.intValue : 0;
+        }
+
+        if (index < 0 || index >= list.Length || !(list[index] is UniversalRendererData data))
+        {
+            throw new InvalidOperationException("The camera renderer is not a UniversalRendererData.");
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// 全Terrainを有効にした撮影と無効にした撮影の差（Terrainが画面に寄与する画素）を、列ごとに数えます。
+    /// 床を残した条件では、床がどの列にも写るので、非背景の画素数ではTerrainの有無が分かりません。
+    /// </summary>
+    private static void MeasureTerrainContribution(Scene scene, Camera camera, StringBuilder report)
+    {
+        UpdateColumnBoundaries(scene, camera);
+        Terrain[] terrains = scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<Terrain>(false)).ToArray();
+        // 描画の直前（Radialの処理のあと）に、Terrainごとの表示状態とMPBの値を記録する。
+        var atBegin = new StringBuilder();
+        void RecordBegin(UnityEngine.Rendering.ScriptableRenderContext context, Camera rendered)
+        {
+            if (rendered != camera)
+            {
+                return;
+            }
+
+            var block = new MaterialPropertyBlock();
+            foreach (Terrain terrain in terrains)
+            {
+                terrain.GetSplatMaterialPropertyBlock(block);
+                atBegin.Append(" | ").Append(terrain.name.Split(' ')[0])
+                    .Append(" enabled=").Append(terrain.enabled)
+                    .Append(" drawHeightmap=").Append(terrain.drawHeightmap)
+                    .Append(" use=").Append(block.GetFloat("_RadialGlobal_UseRadialTransform").ToString("F1"))
+                    .Append(" mode=").Append(block.GetFloat("_RadialGlobal_Mode").ToString("F1"))
+                    .Append(" shader=").Append(terrain.materialTemplate != null ? terrain.materialTemplate.shader.name : "null")
+                    .Append(" materialType=").Append(terrain.materialType)
+                    .Append(" instanced=").Append(terrain.drawInstanced)
+                    .Append(" bounds=").Append(terrain.terrainData != null ? terrain.terrainData.bounds.size.ToString("F1") : "none");
+            }
+        }
+        UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += RecordBegin;
+        Color32[] withTerrain;
+        try
+        {
+            withTerrain = RenderPixels(camera);
+        }
+        finally
+        {
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= RecordBegin;
+        }
+        report.Append(" | atBeginCameraRendering:").Append(atBegin);
+        Color32[] withoutTerrain;
+        try
+        {
+            foreach (Terrain terrain in terrains)
+            {
+                terrain.enabled = false;
+            }
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            withoutTerrain = RenderPixels(camera);
+        }
+        finally
+        {
+            foreach (Terrain terrain in terrains)
+            {
+                terrain.enabled = true;
+            }
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+        }
+
+        int[] contribution = new int[ColumnNames.Length];
+        int[] surface = new int[ColumnNames.Length];
+        int[] exactBackground = new int[ColumnNames.Length];
+        Color32 background = s_Background;
+        for (int index = 0; index < withTerrain.Length; index++)
+        {
+            Color32 a = withTerrain[index];
+            Color32 b = withoutTerrain[index];
+            int side = ColumnOf(index % s_Width);
+            int distance = Math.Abs(a.r - b.r) + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b);
+            if (distance > 15)
+            {
+                contribution[side]++;
+            }
+            // 影は床を暗くするだけなので、Terrainを外した撮影より明るくなった画素だけをTerrainの面とみなす。
+            if (Luma(a) - Luma(b) > 20)
+            {
+                surface[side]++;
+            }
+            if (a.r == background.r && a.g == background.g && a.b == background.b)
+            {
+                exactBackground[side]++;
+            }
+        }
+
+        for (int side = 0; side < ColumnNames.Length; side++)
+        {
+            report.Append(" | ").Append(ColumnNames[side])
+                .Append(" terrainSurfacePixels=").Append(surface[side])
+                .Append(" terrainOrShadowPixels=").Append(contribution[side])
+                .Append(" exactBackgroundPixels=").Append(exactBackground[side]);
+        }
+
+        // 目で確かめる用: 床ありの撮影と、Terrainの寄与（差のある画素）を白にした画像。
+        Directory.CreateDirectory(OutputDirectory);
+        string stem = OutputDirectory + "/floor-" + s_Width + "x" + s_Height;
+        WritePng(withTerrain, stem + "-full.png");
+        var mask = new Color32[withTerrain.Length];
+        for (int index = 0; index < mask.Length; index++)
+        {
+            Color32 a = withTerrain[index];
+            Color32 b = withoutTerrain[index];
+            bool differs = Math.Abs(a.r - b.r) + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b) > 15;
+            mask[index] = differs ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 255);
+        }
+        WritePng(mask, stem + "-terrain.png");
+        report.Append(" | images=").Append(stem).Append("-{full,terrain}.png");
+    }
+
+    private const string OutputDirectory = "TestResults/ModuleDiagnostics";
+
+    private static void WritePng(Color32[] pixels, string path)
+    {
+        var texture = new Texture2D(s_Width, s_Height, TextureFormat.RGBA32, false, false);
+        try
+        {
+            // RenderPixels は上を0にして返すので、PNG（下から上）へ合わせて上下を戻す。
+            var flipped = new Color32[pixels.Length];
+            for (int y = 0; y < s_Height; y++)
+            {
+                Array.Copy(pixels, (s_Height - 1 - y) * s_Width, flipped, y * s_Width, s_Width);
+            }
+            texture.SetPixels32(flipped);
+            texture.Apply(false, false);
+            File.WriteAllBytes(path, texture.EncodeToPNG());
+        }
+        finally
+        {
+            Object.DestroyImmediate(texture);
+        }
     }
 
     private static void DescribeTerrains(
@@ -255,8 +529,8 @@ internal static class OmniModuleRenderDiagnostics
     private static void Measure(Camera camera, StringBuilder report)
     {
         UpdateColumnBoundaries(camera.gameObject.scene, camera);
-        var target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
-        var texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false, false);
+        var target = new RenderTexture(s_Width, s_Height, 24, s_Format);
+        var texture = new Texture2D(s_Width, s_Height, TextureFormat.RGBA32, false, false);
         RenderTexture previousTarget = camera.targetTexture;
         RenderTexture previousActive = RenderTexture.active;
         try
@@ -264,7 +538,7 @@ internal static class OmniModuleRenderDiagnostics
             camera.targetTexture = target;
             camera.Render();
             RenderTexture.active = target;
-            texture.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);
+            texture.ReadPixels(new Rect(0, 0, s_Width, s_Height), 0, 0, false);
             texture.Apply(false, false);
             Color32[] pixels = texture.GetPixels32();
             Color32 background = s_Background;
@@ -280,7 +554,7 @@ internal static class OmniModuleRenderDiagnostics
                 {
                     continue;
                 }
-                int side = ColumnOf(index % Width);
+                int side = ColumnOf(index % s_Width);
                 count[side]++;
                 luma[side] += (0.2126 * pixel.r + 0.7152 * pixel.g + 0.0722 * pixel.b) / 255.0;
                 rgb[side * 3] += pixel.r / 255.0;
@@ -653,8 +927,8 @@ internal static class OmniModuleRenderDiagnostics
 
     private static Color32[] RenderPixels(Camera camera)
     {
-        var target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
-        var texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false, false);
+        var target = new RenderTexture(s_Width, s_Height, 24, s_Format);
+        var texture = new Texture2D(s_Width, s_Height, TextureFormat.RGBA32, false, false);
         RenderTexture previousTarget = camera.targetTexture;
         RenderTexture previousActive = RenderTexture.active;
         try
@@ -662,14 +936,14 @@ internal static class OmniModuleRenderDiagnostics
             camera.targetTexture = target;
             camera.Render();
             RenderTexture.active = target;
-            texture.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);
+            texture.ReadPixels(new Rect(0, 0, s_Width, s_Height), 0, 0, false);
             texture.Apply(false, false);
             Color32[] pixels = texture.GetPixels32();
             // ReadPixelsは下から上の順なので、画面座標（上が0）へ合わせて上下を反転します。
             var flipped = new Color32[pixels.Length];
-            for (int y = 0; y < Height; y++)
+            for (int y = 0; y < s_Height; y++)
             {
-                Array.Copy(pixels, (Height - 1 - y) * Width, flipped, y * Width, Width);
+                Array.Copy(pixels, (s_Height - 1 - y) * s_Width, flipped, y * s_Width, s_Width);
             }
             return flipped;
         }

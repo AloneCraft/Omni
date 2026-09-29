@@ -224,16 +224,16 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 仮説（未確認）: `OMNI_RADIAL_SHADERGRAPH_PROPERTIES` が定義されるのに、Shader Graphの生成コードがDBufferMesh Passへ`_RadialGlobal_*`のプロパティを宣言しない。
 - 次: 注入後のShader GraphのDBufferMesh Pass生成コードを見て、プロパティ宣言の有無を確かめる。Decalの実描画（DEC-xxx）で見た目に影響するかを確かめる。
 
-### TERRAIN-IDENTITY-001: Radial有効の実画面で、Radial恒等のTerrainが床と一緒だと描かれない
+### TERRAIN-IDENTITY-001: Radial有効のCameraで、Radial恒等のTerrainが床と一緒だと描かれない（期待どおりとして扱う。消える仕組みは未解明）
 
-- 状態: 未解決・原因の切り分け待ち（2026-09-29、実画面のGame Viewで確認）。
-- 再現: `13_TerrainLit`（`open-scene-single:Assets/Omni/Verification/Functions/Shaders/Modules/13_TerrainLit.unity`）を開き、`switch-rendering-radial`。左（URP原本）と右（Radial対数）のTerrainは描かれるが、**中央（Radial恒等）のTerrainだけが描かれず、影だけが床に落ちる**。同じSceneで次を確かめた。
-  - `switch-rendering-standard`: 3つとも描かれる。
-  - Radialで、床のPlaneを消す（`remove-active-scene-roots:Plane`）: 3つとも描かれる。
-  - `diagnose-module:baseline`（床を隠して`Camera`から撮る）: 恒等の画素数は6,838（URPと対数は3,178）で、欠けとして検出されない。`build-standard-urp-verification`の撮影（`TestResults/ShaderVerification/Modules/13_TerrainLit.png`）も、床を隠すので3つ描かれて見える。
-- つまり、撮影（床を隠す）では見えず、実画面（床あり）でだけ出る。恒等のTerrainは影を落とすので描画自体は呼ばれており、床との**深度の相互作用**（恒等の深度と、Radial対数の床の深度の食い違い）を疑うが、未確認（仮説）。恒等はSV_Depthを`Mode=-1`で解決する経路を通る（`RadialIdentityWarp`、`RadialGlobalRenderSystem`）。Terrainは`drawInstanced`で、URPの`Depth Priming`の有無でも変わりうる。
-- 次: 床のPlaneを下げて（Terrainと離して）出るか、Depth PrimingをOFFにして出るかを分ける。恒等のTerrainのDepthOnly／ForwardLitの深度出力を、床のRadial対数の深度と同じ画素で比べる。実画面でGame Viewを撮る（`Tools/Invoke-OmniUserQaInput.ps1 -Action shot`の切り取り）手順を回帰に足す。
-- Guardrail: 撮影で床を隠して合格にしない。恒等のTerrainを床から離して隠さない。
+- 状態: ユーザー判断（2026-09-29）「1つのRadialCameraで撮ったなら右（Radial対数）だけが表示されると思う。中（恒等）が描かれないのは正しい。左が表示される理由が不明」。左が表示される理由は下のとおり特定した。中が消える仕組みは特定していない（期待どおりなので急がない）。
+- 左が表示される理由（事実）: `switch-rendering-radial` は開いているSceneの全MaterialをRadial Shaderへ替えるので、左の「URP原本」Terrainも、描画時には右と同じOmni RadialのTerrainLit（`_RadialGlobal_UseRadialTransform=1`、Mode=0）になる。`diagnose-module:floor-size:1065x720` の出力 `atBeginCameraRendering:` で、Source（左）とOmni（右）は同じShaderと値、Identity（中）だけ Use=0・Mode=-1 と確認した。Standardへ戻すと元のURP Shaderに戻る。つまりRadial有効では左は「URP原本」ではなく、右と同じ対数のTerrain（見た目が近いのは、この近距離では写像がほぼ線形のため）。したがって `RadialIdentityWarp` の説明にある「URP、恒等、対数を同じCamera・同じフレームで並べて比べる」は、Radial有効ではURP列に当たらない。
+- 中（恒等）が消える条件（事実。床あり、`camera.Render()`でも実画面と同じく再現）: 床（Plane。対数で写像される）が有効だと消え、影だけが落ちる。床を消す、または診断Maskの Geometry（bit0）を切る（床が写像されなくなる）と出る。次には関係しなかった: Depth Priming（`Forced`→`Disabled`）、Scene BRG（Active／Legacy）、撮影の大きさと縦横比、床の高さ（100 m下げても消える）、Terrainの位置（左と中を入れ替えると、消えるのは位置ではなく物体に付く）、恒等のTerrainの出力深度を最前面へ固定しても消える。DEPTH_WRITE（bit1）を切ると3つとも消える。
+- 深度の食い違いという以前の仮説は、出力深度を最前面に固定しても直らないため、それだけでは説明できない。
+- 再現・切り分けの手順: `open-scene-single:Assets/Omni/Verification/Functions/Shaders/Modules/13_TerrainLit.unity`、`switch-rendering-radial`（`Assets/Radial/Mappings/MaterialShaderMappings.asset` に古い履歴があると「conflicting Shader」で失敗するので、Standardの状態でこのファイルを消してから）、`diagnose-module:floor-size:<幅>x<高さ>`（各列のTerrain面の画素数。画像は `TestResults/ModuleDiagnostics/`）。実画面の撮影の前には `repaint-all-views`（Game Viewは変更後に自動では描き直されない）。
+- 次（必要になったら）: GPUキャプチャ（Frame Debugger等）で、恒等TerrainのForwardLitの描画が発行されているか、発行されてもどのテストで落ちるかを見る。
+- 決めたいこと（ユーザー判断）: 比較Sceneの列の意味。Radial有効ではURP列がRadialになるため、URPとの比較は別のCamera（Radial無効）で撮る、またはURP列を切替の対象から外す、のどちらにするか。
+- Guardrail: 床を隠して合格にしない。恒等のTerrainを床から離して隠さない。
 
 ### RENDER-BRG-MV-001: Scene BRGの物体がObject MotionVectorsを書かない
 
@@ -273,6 +273,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - `OmniDotsRadialGuardTests.BuildValidation_RejectsRadialCameraTogetherWithSubScene`: `DotsRadialResearchBase`の有効なRadialCameraがプレビュー読み込みで検出されない（Sceneとコードは今回未変更）。
 - `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal`（`run-planet-surface-tests`）: 月面のBRG Shader（`ProceduralSurface`の生成物）を生成したEditorセッションで、その後の最初の実行だけ失敗し、2回目以降は合格する（3回再現）。失敗時の画素は背景色そのもの（draw数は1で、物体が1画素も描かれない）。生成をスイートの途中から開始前へ移しても同じ。Cameraの近遠・投影・culling行列は合格時と同一。テスト用Shaderは`DOTS_INSTANCING_ON`の1 variantだけで、事前に同期コンパイル済み。原因は未確定。以前は生成物を追跡していたため、新規cloneでも生成が起きず表面化しなかった。
 - 解決済み（2026-09-29）: Terminal Sceneの切替（Radial化・標準化）で出ていた「Local keyword _EMISSION doesn't exist in the shader.」のErrorログ。原因は、`ControlPanel_Mat`（`Shader Graphs/ScreenBlockerDissolve_Graph`。このGraphは`_EMISSION`を宣言しない）が古い`_EMISSION` keywordを保存していたこと（`report-material-keyword-mismatch`で切替履歴46件中この1件と特定）。`OmniMaterialShaderSwitchService.ApplyDefinedKeywords`は宣言の無いkeywordを読み飛ばす意図だったが、`new LocalKeyword(shader, name)`が先にErrorを出していた（描画への影響は無い）。`LocalKeywordSpace.FindKeyword`に替え、`OmniMaterialShaderSwitchServiceTests.ApplyDefinedKeywords_SkipsKeywordsTheShaderDoesNotDeclareWithoutLoggingAnError`が修正前に失敗・修正後に合格。切替の往復でErrorログは増えず、`OwnedHiddenSceneViewSsaoGpuTests`も合格（`CaptureRendererGpuMask`の既定引数の経路もこれで確認）。Materialの保存済みkeywordは変えていない。
+- 切替の履歴（`Assets/Radial/Mappings/MaterialShaderMappings.asset`）に古い記録が残ると、`switch-rendering-radial` が「Applied Material has a conflicting Shader」で止まる（2026-09-29、`ShadowReceiver.mat`。履歴は「適用済み」、Materialは元のURP Shaderのまま。Editorが異常終了したあとに起きたと推測、未確認）。Fail Closedとして止まるのは意図どおりだが、復旧手順が無い。Standardの状態（適用済みMaterialが0）でこのファイルを消すと直る。
 - `OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`: 切替で新しく記録する生成物があることを前提にし、既に生成済みだと保存が試行されず失敗する（実行順に依存）。
 - 統合切替の標準化は、検証用に意図してOmni同梱Shaderを使うMaterial（Module 16の`_Omni`、`FloorUvDemo_Current`等）も元のURP Shaderへ戻す。それを往復するテストは実行のたびに差分を作る（HEADへ戻して扱った）。
 - Garden（21件）とOasis（30件）の切れた参照: MeshCollider／MeshFilter／Particleのメッシュ、PlayableDirectorのSceneバインディング。今回の書き換えの対象外。
