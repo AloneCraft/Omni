@@ -235,6 +235,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 決めたいこと（ユーザー判断）: 比較Sceneの列の意味。Radial有効ではURP列がRadialになるため、URPとの比較は別のCamera（Radial無効）で撮る、またはURP列を切替の対象から外す、のどちらにするか。
 - Guardrail: 床を隠して合格にしない。恒等のTerrainを床から離して隠さない。
 
+### SHADER-DEMO-001: デモのForward+専用ビルド（OmniForwardPlusOnlyBuildScope）の効果は未測定
+
+- 状態: 準備だけ済み・測定は中断（2026-09-29、ユーザーの指示で停止）。
+- 準備済み: `OmniForwardPlusOnlyBuildScope.Enabled`（測定用に止めるスイッチ。既定は有効）、Editorから呼ぶコマンド `build-earthtomoon2-windows[-baseline]`、`build-solarsystem-windows[-baseline]`（`-baseline` はスコープ無効）。Windowsのデモは品質を `PC High` だけに絞るが、その資産（`PC_High.asset`）のRenderer 7つのうち Forward は `Cockpit_Renderer` と `RenderingRegression_ForwardRenderer` の2つで、スコープはこの2つをビルドの間だけ Forward+ にする。WebGPUは `Mobile High`（全部 Forward+）なので効果は出ない。
+- 測定の途中経過: EarthToMoon2の基準（スコープ無効）を開始し、約13分（Shaderキャッシュあり）の時点で「1,430 / 6,144 variants ready」のコンパイルが続いていた。完了前に停止したため、数値は無い。中断したビルドが書き換えた `PC_High.asset`／`ProjectSettings.asset`／`QualitySettings.asset` と生成物 `Assets/Resources/PerformanceTest*.json` は戻して消した。
+- 次: 上のコマンドで各デモを「基準」「既定」の順に1回ずつビルドし、`Editor.log` の各Passの "finished ... Local cache hits N ... compiled M variants" を合計（ForwardLitのfpを別に）して比べる。Build Reportの Shader サイズは各出力の `build-report.json` の `types`。時間はShaderキャッシュで2回目以降が速いので参考値。呼出しは `-TimeoutSeconds` を長く渡す（既定180秒）。完了は `Logs/Editor.log` の `Build Finished, Result:`。
+
 ### RENDER-BRG-MV-001: Scene BRGの物体がObject MotionVectorsを書かない
 
 - 状態: 標準描画（RadialCamera無効）で移動するScene BRG物体は修正・GPU検証済み（2026-09-28）。RadialCamera有効時のBRGのObject MotionVectorsは未検証。
