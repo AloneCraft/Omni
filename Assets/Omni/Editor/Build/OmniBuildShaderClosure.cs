@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Omni.BatchRendering;
 using Omni.Converter;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Build
 {
@@ -32,6 +35,13 @@ namespace Omni.Editor.Build
         /// 「パイプライン」の理由が実際にコンパイルされる URP の内部 Shader を覆うと実測で確かめてから true にする。
         /// </summary>
         public bool StripUnclassifiedHidden;
+
+        /// <summary>
+        /// true にすると、<paramref name="ScenePaths"/> の全 Terrain の TerrainLayer が4以下のとき、Terrain Shader の
+        /// <c>AddPassShader</c>（層が5以上のときだけ使う追加の Pass 用 Shader）を残さない。Scene を開いて層の数を読む。
+        /// 層を実行時に足す Scene では使わない（開発用ビルド限定）。
+        /// </summary>
+        public bool SkipTerrainAddPassWhenLayersUpToFour;
 
         internal readonly List<KeyValuePair<Shader, string>> ExtraKeep = new List<KeyValuePair<Shader, string>>();
 
@@ -66,6 +76,7 @@ namespace Omni.Editor.Build
         private const string ShaderGraphFallbackShaderName = "Hidden/Shader Graph/FallbackError";
 
         private readonly Dictionary<string, string> m_Keep = new Dictionary<string, string>(StringComparer.Ordinal);
+        private readonly HashSet<string> m_Skipped = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<string> m_Warnings = new List<string>();
         private readonly Queue<Shader> m_Pending = new Queue<Shader>();
 
@@ -78,6 +89,9 @@ namespace Omni.Editor.Build
 
         /// <summary>目録の版が合わない、宣言を解決できないなど、除外を弱めた理由。</summary>
         public IReadOnlyList<string> Warnings => this.m_Warnings;
+
+        /// <summary>Terrain の層が少ないので残さなかった Shader（AddPassShader）の資産パス。</summary>
+        public IReadOnlyCollection<string> SkippedAddPassShaders => this.m_Skipped;
 
         /// <summary>目録（元 ↔ Radial の対応）を使えたか。目録が無いか、版が合わないと false で、そのときは何も外さない。</summary>
         public bool CatalogUsable { get; private set; }
@@ -116,6 +130,11 @@ namespace Omni.Editor.Build
             }
 
             // 目録が使えない（版が合わない）ときは、除外は最適化にすぎないので何も外さない（fail-closed）。
+            if (this.m_Skipped.Contains(path))
+            {
+                return Decision.Strip;
+            }
+
             if (!this.CatalogUsable || this.m_Keep.ContainsKey(path))
             {
                 return Decision.Keep;
@@ -205,7 +224,65 @@ namespace Omni.Editor.Build
                 }
             }
 
+            if (request.SkipTerrainAddPassWhenLayersUpToFour)
+            {
+                closure.SkipTerrainAddPass(request.ScenePaths);
+            }
+
             return closure;
+        }
+
+        /// <summary>Terrain の層の数から、AddPassShader を残さなくてよいかを返す。Terrain が無い、または層が5以上なら false。</summary>
+        internal static bool CanSkipAddPass(IReadOnlyCollection<int> layerCounts)
+        {
+            return layerCounts.Count > 0 && layerCounts.All(count => count <= 4);
+        }
+
+        private const string AddPassDependencyName = "AddPassShader";
+
+        private void SkipTerrainAddPass(IEnumerable<string> scenePaths)
+        {
+            var layerCounts = new List<int>();
+            foreach (string scenePath in scenePaths)
+            {
+                Scene preview = EditorSceneManager.OpenPreviewScene(scenePath);
+                try
+                {
+                    foreach (GameObject root in preview.GetRootGameObjects())
+                    {
+                        foreach (Terrain terrain in root.GetComponentsInChildren<Terrain>(true))
+                        {
+                            layerCounts.Add(terrain.terrainData != null ? terrain.terrainData.terrainLayers.Length : 0);
+                        }
+                    }
+                }
+                finally
+                {
+                    EditorSceneManager.ClosePreviewScene(preview);
+                }
+            }
+
+            if (!CanSkipAddPass(layerCounts))
+            {
+                return;
+            }
+
+            foreach (string path in this.m_Keep.Keys.ToArray())
+            {
+                Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+                Shader add = shader != null ? shader.GetDependency(AddPassDependencyName) : null;
+                string addPath = add != null ? AssetDatabase.GetAssetPath(add) : null;
+                if (!string.IsNullOrEmpty(addPath))
+                {
+                    this.m_Skipped.Add(addPath);
+                }
+            }
+
+            if (this.m_Skipped.Count > 0)
+            {
+                this.m_Warnings.Add("Terrain の層が4以下（" + layerCounts.Count + " 個）なので、AddPassShader を残しません: " +
+                    string.Join(", ", this.m_Skipped.Select(Path.GetFileNameWithoutExtension)));
+            }
         }
 
         private static bool IsProjectAsset(string path)

@@ -378,6 +378,8 @@ namespace Omni.Verification.Editor
                 Label = "Rendering regression",
                 Target = target,
                 StripUnclassifiedHidden = true,
+                // 回帰の Terrain 固定物は TerrainLayer が無い（層が4以下）ので、5層以上のときだけ使う Add Pass は要らない。
+                SkipTerrainAddPassWhenLayersUpToFour = true,
             };
             request.ScenePaths.Add(scene);
             return request;

@@ -266,6 +266,7 @@ Scene View hover原因を`CONFIRMED`とするには、`SV-03`が`SV-01`より3�
   - `runtime-lookup`: 実行時に`Shader.Find`で探すShader。探すコードを持つアセンブリ自身が`[assembly: OmniRuntimeShaderLookup("名前", "理由")]`で宣言し、`OmniRuntimeShaderLookups`が読み込み済みのアセンブリから集めます（製品が検証などの他アセンブリのShader名を持たないため）。コード中の`Shader.Find("...")`の文字列が、そのファイルのアセンブリの宣言に含まれることは、テスト（`OmniRuntimeShaderLookupsTests`）が検査します。
   - `catalog-pair`: 残したShaderの、`OmniShaderCatalog`にある元 ↔ Radialの対応先。
   - `extra`: ビルダーが理由つきで足したShader。
+- 回帰Playerだけ、ビルドするSceneの全Terrainの`TerrainLayer`が4以下のとき、Terrain Shaderの`AddPassShader`（層が5以上のときだけ使う追加Pass用Shader。URP原本とRadial forkの両方）を残しません（`OmniBuildShaderRequest.SkipTerrainAddPassWhenLayersUpToFour`。Sceneを開いて層の数を読み、Terrainが無い、または5層以上が1つでもあれば残す）。層を実行時に足すSceneでは使えません。回帰の固定物は層が0です（`report-shader-closure`で、Add Passが2個外れることを確認済み）。
 - 元のURP版のShaderは、Sceneが参照していれば外しません（URP標準のTerrainなどが使えなくなるため）。目録の対応は、外す判断ではなく、対の片方を一緒に残すために使います。
 - 版が合わないとき: 目録の`UnityVersion`／`UrpVersion`が今のUnity／URPと一致しない、または目録が無いときは、対応を使わず、**何も外さずに**警告を出します（除外は最適化であり、正しさの条件ではないためビルドは止めません）。
 - `Hidden/`の扱い: どの理由にも当たらない`Hidden/`のShaderは、`StripUnclassifiedHidden`がfalseのとき外さずにログへ出します（デモの既定）。回帰Playerはtrueです。前回のビルドでコンパイルされた`Hidden/`の109個のうち107個が理由を持ち、残る2個（`Hidden/Omni/EditorGridDepth`、`Hidden/VoxelizeShader`）はEditor専用であることを`report-shader-closure`で確認しました。

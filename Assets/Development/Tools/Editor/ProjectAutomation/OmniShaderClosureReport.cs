@@ -33,7 +33,7 @@ internal static class OmniShaderClosureReport
         Directory.CreateDirectory(OutputDirectory);
         var text = new StringBuilder();
         text.AppendLine(Report("回帰Player(ステージ済みScene)", RenderingRegressionPlayerBuilder.WithStagedScene(scene =>
-            Analyze(new[] { scene }, Array.Empty<string>(), false))));
+            Analyze(new[] { scene }, Array.Empty<string>(), false, true))));
         text.AppendLine(Report("EarthToMoon2(Windows)", Analyze(
             new[] { EarthToMoon2SceneBuilder.ScenePath }, Array.Empty<string>(), true)));
         text.AppendLine(Report("EarthToMoon2(WebGPU)", Analyze(
@@ -56,9 +56,13 @@ internal static class OmniShaderClosureReport
         public Dictionary<string, int> KeepByReason = new Dictionary<string, int>();
     }
 
-    private static Analysis Analyze(string[] scenes, string[] extraRoots, bool useLegacyKeep)
+    private static Analysis Analyze(string[] scenes, string[] extraRoots, bool useLegacyKeep, bool skipTerrainAddPass = false)
     {
-        var request = new OmniBuildShaderRequest { Label = "closure-report" };
+        var request = new OmniBuildShaderRequest
+        {
+            Label = "closure-report",
+            SkipTerrainAddPassWhenLayersUpToFour = skipTerrainAddPass,
+        };
         request.ScenePaths.AddRange(scenes);
         request.ExtraRootAssetPaths.AddRange(extraRoots);
         if (useLegacyKeep)
@@ -148,6 +152,9 @@ internal static class OmniShaderClosureReport
         {
             text.AppendLine("警告: " + warning);
         }
+
+        text.AppendLine("Terrain の層が少ないので残さなかった AddPassShader: " + analysis.Closure.SkippedAddPassShaders.Count + " 個 " +
+            string.Join(", ", analysis.Closure.SkippedAddPassShaders));
 
         text.AppendLine("外す Shader (" + analysis.Stripped.Count + "): " + string.Join(", ", analysis.Stripped));
         text.AppendLine("残す Shader と理由: " + string.Join(" | ", analysis.Closure.KeepReasons

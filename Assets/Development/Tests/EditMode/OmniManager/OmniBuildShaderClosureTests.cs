@@ -57,6 +57,23 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void CanSkipAddPass()
+        {
+            {
+                // 層が4以下の Terrain だけなら、Add Pass は要らない
+                Assert.IsTrue(OmniBuildShaderClosure.CanSkipAddPass(new[] { 0, 4 }));
+            }
+            {
+                // 5層以上の Terrain が1つでもあれば、残す
+                Assert.IsFalse(OmniBuildShaderClosure.CanSkipAddPass(new[] { 2, 5 }));
+            }
+            {
+                // Terrain が無いときは判断しない（残す）
+                Assert.IsFalse(OmniBuildShaderClosure.CanSkipAddPass(System.Array.Empty<int>()));
+            }
+        }
+
+        [Test]
         public void Compute()
         {
             {
