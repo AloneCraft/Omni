@@ -20,6 +20,9 @@
 | EditMode全般 | `run-editmode-tests` |
 | 検証側（`OmniVerification.Tests`）の名前指定 | `run-verification-tests:<完全修飾名>`（`run-editmode-tests:` はManager側のテスト専用。Scene単位の検証はこちらで1クラスずつ実行する） |
 | Radial Shader 変換・Forward制約 | `run-shader-pipeline-validator-tests` |
+| Earth to Moon デモのテスト（`Omni.EarthToMoon.Tests`。演出計算、島、月面、大気、Scene生成、Player受入の契約） | `run-earthtomoon-tests` |
+| 惑星表面の共有部品のテスト（`Omni.PlanetSurface.Tests`。`Assets/Omni/Demo/PlanetSurface/`） | `run-planet-surface-tests`（BRG Shaderを生成した直後の1回目だけ `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal` が失敗することがある。`Docs/CurrentWork.md` RADIAL-GEN-002） |
+| Earth to Moon デモの Windows Player（D3D12）の生成と受入 | `build-earthtomoon-windows[-baseline]`（`-baseline` は Forward+ 専用スコープを止める）、`node Tools/Invoke-EarthToMoonPlayer.mjs`。2026-09-30 時点では variant 予算で失敗する（`Docs/CurrentWork.md` SHADER-BUDGET-001） |
 | 描画統合回帰の生成 | `build-rendering-regression` |
 | 描画統合回帰の契約 | `run-rendering-regression-contract-tests` |
 | 描画統合回帰Playerの生成（Windows D3D12。Sceneが使わないShaderのvariantはビルド中だけ外す） | `build-rendering-regression-windows`（数十分かかることがあり、呼び出し側の待ち時間を超えても Editor 内のビルドは続く。終了は `Logs/Editor.log` で判定する） |

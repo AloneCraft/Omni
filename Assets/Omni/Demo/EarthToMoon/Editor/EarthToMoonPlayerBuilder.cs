@@ -132,11 +132,24 @@ namespace Omni.EarthToMoon.Editor{
             }
         }
 
+        /// <summary>
+        /// Windowsのビルドが Direct3D12 単独であることを、コンパイルへ入る直前に確かめます。適用できていないと、Shaderを dx11 と dx12 の両方でコンパイルして
+        /// 時間が倍以上になり、出来たPlayerも D3D11 で動きうるためです。Sceneの準備(sidecarの取り込みなど)の後に確かめるのは、設定の指定から時間が空くためです。
+        /// </summary>
+        private static void RequireDirect3D12Only(BuildTarget target){
+            if(target!=BuildTarget.StandaloneWindows64){return;}
+            GraphicsDeviceType[] applied=PlayerSettings.GetGraphicsAPIs(target);
+            if(PlayerSettings.GetUseDefaultGraphicsAPIs(target)||applied.Length!=1||applied[0]!=GraphicsDeviceType.Direct3D12){
+                throw new InvalidOperationException("Direct3D12単独の設定になっていません。");
+            }
+        }
+
         private static string Build(string location,string folder,BuildTarget target,BuildTargetGroup group,long sizeLimit){
             PrepareScene();
             if(Directory.Exists(folder)){Directory.Delete(folder,true);}
             Debug.Log(LogPrefix+target+"のビルドを始めます。出力="+location);
             BuildReport report;
+            RequireDirect3D12Only(target);
             Building=true;
             try{
                 // デモのカメラは Forward+ の Renderer だけを使うので、ビルドの間だけ URP 資産の Forward の Renderer も Forward+ にして、

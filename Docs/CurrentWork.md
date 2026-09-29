@@ -248,6 +248,22 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Fact: censusのビルド（Shaderのコンパイルなし）の工程別時間は、EarthToMoonで174秒のうち「Writing asset files」が158秒（`resources.assets` 85秒、Sceneの`sharedassets0` 71秒）、Player向けのスクリプトのコンパイルは1.8秒（`report-last-build-steps`）。ビルドの前に、ステージした資産の取り込み（Asset Pipeline Refresh）が毎回25〜32秒ある。
 - 次（要相談）: 開発用ビルドの間だけ、目録などResources経由の未使用Shaderを収録しない方法。目録を収録の正本とする設計に関わる。
 
+### SHADER-BUDGET-001: デモの実Windows Playerビルドが variant 予算で止まる
+
+- 状態: 未解決（2026-09-30）。Player を作れないので、リネーム後の Player の描画確認は未実施。
+- Fact: `build-earthtomoon-windows`（D3D12単独）は、開始の約9分後に `Shader variant上限超過: shader=Omni/Radial/.../Shaders/Lit, pass=ForwardLit, stage=Fragment, variants=9,984, limit=8,192` で失敗する（`OmniShaderVariantBudget.PerStageLimit`、`Logs/Editor.log`）。
+- Fact: census は生き残りを記録した後に全部外す（order int.MaxValue-1）ので、予算検査（order int.MaxValue、`OmniShaderBuildGuard`）に一度も掛からない。census が示す Radial Lit の ForwardLit Fragment は 18,432 件（2 回の呼出し）で、リネーム前（00:28）と後（07:04）、Forward+ 専用スコープの有無、SolarSystem のどれでも同じ。リネームが原因ではない。
+- Fact: 最後に成功した実ビルドは `Build/SolarSystem/Windows/build-report.json`（2026-09-27 03:13）で、9月29日のスコープ関連の変更より前。
+- Hypothesis: 9月27日以降の Lit 系の変更（Radial の depth prepass など）で variant が増えた。未検証。
+- 判断待ち: 予算を上げるか、Radial Lit の variant を減らすか。予算は fail-closed の意図なので、黙って上げない。
+
+### SHADER-API-001: Windows ビルドが dx11 も dx12 と一緒にコンパイルした回があった
+
+- Fact（2026-09-30）: `build-earthtomoon-windows` の 1 回目は 786 シェーダーを dx11 と dx12 の両方で処理し（dx11 は 3,224 件を新規コンパイル、キャッシュ 346 件。dx12 は 320 件を新規、キャッシュ 3,259 件）、50 分たっても終わらずキャンセルした。同じビルダーの 2 回目は dx12 だけだった。
+- Fact: 1 回目の開始時は `ProjectSettings.asset` の Windows が `m_Automatic: 1`（HEAD の `m_APIs` は D3D12 と D3D11）、2 回目の開始時は `m_APIs: 12000000i`（D3D12 のみ）だった。ビルダーの指定は両方とも同じ（`SetUseDefaultGraphicsAPIs(false)` の後に `SetGraphicsAPIs([D3D12])`）。
+- Hypothesis: `PrepareScene` の後の再取り込み（ログに `ProjectSettings.asset` の取り込みが 2 回ある）で設定が読み直され、指定が外れた。未確認。
+- 対策: `EarthToMoonPlayerBuilder` / `SolarSystemPlayerBuilder` の `Build` に、コンパイルへ入る直前の D3D12 単独の検証（`RequireDirect3D12Only`）を足した。外れていれば数秒で失敗する。原因の確定は再発したとき。
+
 ### RENDER-2D-001: 2D Rendererの資源のShaderがコンパイルされる（記録のみ）
 
 - Fact: コミット済みのURPグローバル設定の`Renderer2DResources.m_LightShader`は、Radial forkの`Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Light2D.shader`を指している。
