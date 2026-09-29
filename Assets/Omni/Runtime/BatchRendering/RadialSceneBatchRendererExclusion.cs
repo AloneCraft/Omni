@@ -26,13 +26,19 @@ namespace Omni.BatchRendering
             s_ExternalMaterialOwnership = ownership;
         }
 
-        /// <summary>有効なマーカーまたは外部所有Materialを持つRendererを除外します。</summary>
+        /// <summary>有効なマーカー、恒等の印（<see cref="Omni.RadialIdentityWarp"/>）、または外部所有Materialを持つRendererを除外します。</summary>
         /// <param name="renderer">Scene BRGの自動収集候補。nullは除外対象外です。</param>
         internal static bool IsExcluded(MeshRenderer renderer)
         {
             if (renderer == null)
             {
                 return false;
+            }
+
+            // 恒等の印はRendererごとのMaterialPropertyBlockで描くため、Scene BRGには載せません。
+            if (Omni.RadialIdentityWarp.IsApplied(renderer))
+            {
+                return true;
             }
 
             if (s_ExternalMaterialOwnership != null)

@@ -470,6 +470,11 @@ namespace Omni
         // 走らず、剛体パラメータが一度も書かれません。
         private static readonly HashSet<Renderer> s_RigidAnchor = new HashSet<Renderer>();
 
+        // RadialIdentityWarp の印を持つ Renderer です。RefreshTargets が毎回作り直します。
+        // Camera がワープしていても、この Renderer だけは恒等写像・実Transform・native Bounds で描きます。
+        private static readonly HashSet<Renderer> s_IdentityWarp = new HashSet<Renderer>();
+        private static readonly HashSet<Terrain> s_IdentityWarpTerrains = new HashSet<Terrain>();
+
         // Radialマテリアルを使っていない（＝Unityレンダリング設定の）Renderer/Terrainの実座標
         // バウンズです。UpdateClipPlaneOverrideが、実距離のUnityコンテンツをGPUのFarClipで
         // 誤ってクリップしないための必要距離を求めるのに使います。RefreshTargets()と同じ
@@ -489,6 +494,8 @@ namespace Omni
         // SRP Batcher / GPU Instancing のバッチ判定（Material インスタンス単位）を
         // 必要以上に分断してしまう。
         private static readonly Dictionary<Material, Material> s_RuntimeMaterialInstanceCache = new();
+        // 恒等の Renderer 用です。Material に直接書く値が対数の Renderer と混ざらないよう、別の複製を使います。
+        private static readonly Dictionary<Material, Material> s_RuntimeIdentityMaterialInstanceCache = new();
         private static MaterialPropertyBlock s_Block;
         private static MaterialPropertyBlock s_OwnershipProbeBlock;
         private static CommandBuffer s_SharedPacketCommandBuffer;
@@ -1667,6 +1674,8 @@ namespace Omni
             // 剛体アンカー指定も同じ理由で掃除します。ラベルは球を再生成するたびに
             // 作り直されるため、放置すると Count を変えるたびに集合が無制限に増えます。
             s_RigidAnchor.RemoveWhere(static r => r == null);
+            s_IdentityWarp.Clear();
+            s_IdentityWarpTerrains.Clear();
 
             Renderer[] renderers =
                 UnityEngine.Object.FindObjectsByType<Renderer>();
@@ -1712,6 +1721,14 @@ namespace Omni
                     else
                     {
                         s_RigidAnchor.Remove(r);
+                    }
+
+                    if (RadialIdentityWarp.IsApplied(r))
+                    {
+                        // 恒等の Renderer は実距離に描くため、Unity表示の実座標と同じく
+                        // FarClip の必要距離に含めます。
+                        s_IdentityWarp.Add(r);
+                        TryEncapsulateUnityRendererBounds(r);
                     }
 
                     ClassifyRadialTargetPath(r);
@@ -1771,6 +1788,12 @@ namespace Omni
                 if (t.materialTemplate != null && IsRadialMaterial(t.materialTemplate))
                 {
                     s_TerrainTargets.Add(t);
+                    if (RadialIdentityWarp.IsApplied(t))
+                    {
+                        // 恒等のTerrainは実距離に描くため、FarClipの必要距離に含めます。
+                        s_IdentityWarpTerrains.Add(t);
+                        EncapsulateUnityBounds(GetTerrainWorldBounds(t));
+                    }
                 }
                 else
                 {
@@ -1983,6 +2006,7 @@ namespace Omni
             if (renderer == null ||
                 (renderer is not MeshRenderer && renderer is not ParticleSystemRenderer) ||
                 s_RigidAnchor.Contains(renderer) ||
+                s_IdentityWarp.Contains(renderer) ||
                 s_DedicatedWorldSpaceFallbackTargets.Contains(renderer) ||
                 RequiresDedicatedWorldSpaceConversion(renderer) ||
                 s_PoseProviders.ContainsKey(renderer) ||
@@ -3722,7 +3746,7 @@ namespace Omni
             // 持つため、既存の明示経路へ残します。
             if (!WarpEnabled && s_TerrainTargets.Count == 0)
             {
-                WriteMaterialParametersForCachedInstances(in parameters);
+                WriteMaterialParametersForCachedInstances(in parameters, in parameters);
                 PublishCameraWork(0, 0, 0, 0, sharedPacketWriteCount);
                 return;
             }
@@ -3737,6 +3761,7 @@ namespace Omni
             }
 
             s_Block ??= new MaterialPropertyBlock();
+            WarpParameters identityParameters = CreateIdentityParameters(camera);
 
             // 遠景キャッシュ用のキー。位置は無効化半径の判定が担当するので、
             // ここでは「どのカメラか」と「カーブ形状」だけを見ます。
@@ -3878,9 +3903,11 @@ namespace Omni
                     continue;
 
                 EnsureRuntimeMaterialInstances(r);
+                bool rendererIdentity = s_IdentityWarp.Contains(r);
                 // Logical姿勢の合成と有限Bounds準備より先に、完全に配布済みの遠景だけを止める。
                 // 既にProxyを使っている対象はカメラ追従Boundsを更新する必要があるため省略しない。
                 bool canUseFarFieldCache =
+                    !rendererIdentity &&
                     !useConservativeRadialBounds &&
                     !logicalContext.IsActive && hasCameraRelativeFrame && hasCacheCenter;
                 if (canUseFarFieldCache &&
@@ -3904,9 +3931,9 @@ namespace Omni
                 Omni.Logical.PhysicalSafetyResult safetyResult;
                 bool prepared;
                 bool usesCachedSafeResult=false;
-                if (nativeIdentity)
+                if (nativeIdentity || rendererIdentity)
                 {
-                    // driverを持たないUnity標準表示ではGPU頂点も実Transformのままです。
+                    // driverを持たないUnity標準表示と恒等の印を持つRendererでは、GPU頂点も実Transformのままです。
                     // Radial表示が残したカメラ追従custom Boundsを使うと、Far要求と選択が
                     // 実位置から外れるため、元Rendererのnative Boundsへ戻します。
                     Omni.Logical.RenderProxyRegistry.Restore(r);
@@ -3934,7 +3961,13 @@ namespace Omni
                 {
                     continue;
                 }
-                if (useConservativeRadialBounds)
+                if (useConservativeRadialBounds && rendererIdentity)
+                {
+                    // 恒等のRendererは実位置に描くので、写像後の保守Boundsではなくnative Boundsで
+                    // カリングします（URPの列と同じ判定）。
+                    RadialRendererBoundsRegistry.Restore(r);
+                }
+                else if (useConservativeRadialBounds)
                 {
                     // Logical proxyは既に有限なCamera追従Boundsを所有するため、二重適用しません。
                     if (Omni.Logical.RenderProxyRegistry.IsCullingBoundsOverridden(r))
@@ -3968,8 +4001,16 @@ namespace Omni
                 using (OmniPerformanceMarkers.RadialPropertyBlock.Auto())
                 {
                     r.GetPropertyBlock(s_Block);
-                    WriteWarpParameters(s_Block, in parameters);
+                    if (rendererIdentity)
+                    {
+                        WriteWarpParameters(s_Block, in identityParameters);
+                    }
+                    else
+                    {
+                        WriteWarpParameters(s_Block, in parameters);
+                    }
                     if (nativeIdentity ||
+                        rendererIdentity ||
                         !hasCameraRelativeFrame ||
                         !hasCacheCenter ||
                         s_DedicatedWorldSpaceFallbackTargets.Contains(r))
@@ -4000,7 +4041,7 @@ namespace Omni
 
             // 元Material単位で共有しているランタイムインスタンスへ、Rendererの数によらず
             // カメラ1つにつき1回だけ書く（対象数ではなく distinct Material 数に比例させる）。
-            WriteMaterialParametersForCachedInstances(in parameters);
+            WriteMaterialParametersForCachedInstances(in parameters, in identityParameters);
 
             // Terrain も同じ値を同じタイミングで配布します。GetSplatMaterialPropertyBlock は利用者が
             // 設定した値だけを返すため（Terrain自身の制御テクスチャ等は描画時に別途渡される）、
@@ -4014,12 +4055,22 @@ namespace Omni
                     continue;
                 }
 
+                bool terrainIdentity = s_IdentityWarpTerrains.Contains(t);
                 using (OmniPerformanceMarkers.RadialPropertyBlock.Auto())
                 {
                     t.GetSplatMaterialPropertyBlock(s_Block);
-                    WriteWarpParameters(s_Block, in parameters);
+                    if (terrainIdentity)
+                    {
+                        WriteWarpParameters(s_Block, in identityParameters);
+                    }
+                    else
+                    {
+                        WriteWarpParameters(s_Block, in parameters);
+                    }
                     // Terrain は地形そのもの（実体）なので剛体アンカーの対象外です。
-                    if (hasCameraRelativeFrame &&
+                    // 恒等のTerrainは実Transformで描きます。
+                    if (!terrainIdentity &&
+                        hasCameraRelativeFrame &&
                         hasCacheCenter &&
                         Omni.Logical.RenderPose.TryResolve(
                             t.transform, out Omni.Logical.RenderPose terrainPose))
@@ -4035,7 +4086,7 @@ namespace Omni
                     t.SetSplatMaterialPropertyBlock(s_Block);
                     materialPropertyBlockWriteCount++;
                 }
-                if (!identity && t.drawTreesAndFoliage)
+                if (!identity && !terrainIdentity && t.drawTreesAndFoliage)
                 {
                     s_CameraTerrainFoliage.Add((t, true));
                     t.drawTreesAndFoliage = false;
@@ -4047,6 +4098,7 @@ namespace Omni
                 // mesh構築が失敗した場合はRegistryがNative surfaceを復元するので、ここで強制しません。
                 bool canUseTerrainPatchBackend =
                     !identity &&
+                    !terrainIdentity &&
                     hasCameraRelativeFrame &&
                     t.materialTemplate != null &&
                     t.materialTemplate.HasProperty(s_UseRadialTransformId);
@@ -4516,7 +4568,11 @@ namespace Omni
                 if (original == null || !IsRadialMaterial(original) || !original.HasProperty(s_UseRadialTransformId))
                     continue;
 
-                runtime[i] = GetOrCreateSharedRuntimeInstance(original);
+                runtime[i] = s_IdentityWarp.Contains(renderer)
+                    ? GetOrCreateSharedRuntimeInstance(
+                        original, s_RuntimeIdentityMaterialInstanceCache, " (Omni Runtime Identity)")
+                    : GetOrCreateSharedRuntimeInstance(
+                        original, s_RuntimeMaterialInstanceCache, " (Omni Runtime)");
                 changed = true;
             }
 
@@ -4530,9 +4586,10 @@ namespace Omni
         /// <summary>
         /// 元Materialに対応するランタイムインスタンスを返します。無ければ生成してキャッシュします。
         /// </summary>
-        private static Material GetOrCreateSharedRuntimeInstance(Material original)
+        private static Material GetOrCreateSharedRuntimeInstance(
+            Material original, Dictionary<Material, Material> cache, string suffix)
         {
-            if (s_RuntimeMaterialInstanceCache.TryGetValue(original, out Material instance) &&
+            if (cache.TryGetValue(original, out Material instance) &&
                 instance != null)
             {
                 return instance;
@@ -4540,9 +4597,9 @@ namespace Omni
 
             instance = new Material(original)
             {
-                name = original.name + " (Omni Runtime)"
+                name = original.name + suffix
             };
-            s_RuntimeMaterialInstanceCache[original] = instance;
+            cache[original] = instance;
             return instance;
         }
 
@@ -4568,9 +4625,18 @@ namespace Omni
         /// <summary>
         /// キャッシュ済みの全ランタイムインスタンスへ、カメラ1つにつき1回だけパラメータを書きます。
         /// </summary>
-        private static void WriteMaterialParametersForCachedInstances(in WarpParameters parameters)
+        private static void WriteMaterialParametersForCachedInstances(
+            in WarpParameters parameters, in WarpParameters identityParameters)
         {
-            foreach (Material instance in s_RuntimeMaterialInstanceCache.Values)
+            WriteMaterialParametersForCachedInstances(s_RuntimeMaterialInstanceCache, in parameters);
+            WriteMaterialParametersForCachedInstances(
+                s_RuntimeIdentityMaterialInstanceCache, in identityParameters);
+        }
+
+        private static void WriteMaterialParametersForCachedInstances(
+            Dictionary<Material, Material> cache, in WarpParameters parameters)
+        {
+            foreach (Material instance in cache.Values)
             {
                 if (instance == null || !instance.HasProperty(s_UseRadialTransformId))
                     continue;
@@ -4597,7 +4663,14 @@ namespace Omni
                     pair.Key.sharedMaterials = pair.Value;
             }
 
-            foreach (Material instance in s_RuntimeMaterialInstanceCache.Values)
+            DestroyRuntimeMaterialInstances(s_RuntimeMaterialInstanceCache);
+            DestroyRuntimeMaterialInstances(s_RuntimeIdentityMaterialInstanceCache);
+            s_RuntimeOriginalMaterials.Clear();
+        }
+
+        private static void DestroyRuntimeMaterialInstances(Dictionary<Material, Material> cache)
+        {
+            foreach (Material instance in cache.Values)
             {
                 if (instance == null)
                     continue;
@@ -4608,8 +4681,7 @@ namespace Omni
                     UnityEngine.Object.DestroyImmediate(instance);
             }
 
-            s_RuntimeMaterialInstanceCache.Clear();
-            s_RuntimeOriginalMaterials.Clear();
+            cache.Clear();
         }
 
         private static void OnEndCameraRendering(

@@ -744,6 +744,9 @@ namespace Omni.BatchRendering
                 !renderer.gameObject.scene.IsValid() || !renderer.gameObject.scene.isLoaded ||
                 RadialBatchRendererRegistry.IsExplicitlyUnregistered(renderer))
                 return false;
+            // BRGのInstanceごとに恒等へ切り替える仕組みは無いため、恒等の印は明示登録より優先して外します。
+            if (RadialIdentityWarp.IsApplied(renderer))
+                return false;
             bool explicitlyRegistered =
                 RadialBatchRendererRegistry.TryGetValues(renderer, out _);
             if (!explicitlyRegistered &&

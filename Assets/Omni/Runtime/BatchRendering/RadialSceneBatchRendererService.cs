@@ -494,6 +494,7 @@ namespace Omni.BatchRendering
             RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider =
                 s_HasActiveResidents;
             RadialGlobalRenderSystem.SharedCameraPacketSink = ForwardSharedCameraPacket;
+            RadialIdentityWarp.BatchRebuildRequest = RequestRebuild;
             if (s_Driver != null)
             {
                 return;
