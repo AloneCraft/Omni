@@ -17,6 +17,7 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | Logical Near と精度 | [LogicalNearClip仕様.md](LogicalNearClip仕様.md) |
 | Scene View の操作 | [SceneViewNavigation.md](SceneViewNavigation.md) |
 | Radial Shader 生成 | [RadialGenerator.md](RadialGenerator.md) |
+| Shader variant の設計原則と検査 | [ShaderVariantPolicy.md](ShaderVariantPolicy.md) |
 | Standard/Radial 比較表示 | [RadialComparisonDisplay.md](RadialComparisonDisplay.md) |
 | 描画キャッシュと BRG の所有権 | [Plans/OmniRenderCacheCoherencyArchitecture.md](Plans/OmniRenderCacheCoherencyArchitecture.md) |
 | Earth to Moon デモ | [Plans/EarthToMoonQualityGate.md](Plans/EarthToMoonQualityGate.md) |
