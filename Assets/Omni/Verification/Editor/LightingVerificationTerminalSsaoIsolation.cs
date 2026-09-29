@@ -123,6 +123,7 @@ namespace Omni.Verification.Editor
             IsolationFeatureSlot variant = null;
             Camera camera = null;
             Dictionary<Renderer, Material[]> nativeMaterials = null;
+            var nativeCopies = new List<Material>();
             string reportPath = Path.Combine(output, "summary.txt");
             try
             {
@@ -244,20 +245,29 @@ namespace Omni.Verification.Editor
                     var convertedOff = Take("12-standard-converted-off");
                     CompareIsolationFrames(report, "standard-converted-on-off", convertedOn, convertedOff);
                     report.AppendLine("nativeMaterialScope=Brass, PlasticWhiteRough, PlasticBlackSmooth; embedded back/bottom Mat2 remains unchanged");
+                    // 統合切替は元のMaterialのShaderをその場で差し替えるため、Radial状態には「元のMaterial」という
+                    // 別の資産がありません。同梱のRadial Shaderを元のShaderへ戻した一時コピーを対照にします
+                    // （資産は変更しません）。切替前のSceneなら、元のMaterialがそのまま対照になります。
                     nativeMaterials = ballRoot.GetComponentsInChildren<Renderer>(true)
                         .Where(target => target.sharedMaterials.All(material => AssetDatabase.GetAssetPath(material)
-                            .StartsWith("Assets/Radial/Project/Scenes/Terminal/Art/Props/Materials/", StringComparison.Ordinal)))
+                            .StartsWith("Assets/Scenes/Terminal/Art/Props/Materials/", StringComparison.Ordinal)))
                         .ToDictionary(target => target,
                         target => target.sharedMaterials.Select(material =>
                         {
                             string path = AssetDatabase.GetAssetPath(material);
-                            const string prefix = "Assets/Radial/Project/";
-                            if (!path.StartsWith(prefix, StringComparison.Ordinal)) throw new InvalidOperationException("Unknown source material: " + path);
-                            string originalPath = "Assets/" + path.Substring(prefix.Length);
-                            Material originalMaterial = AssetDatabase.LoadAssetAtPath<Material>(originalPath);
-                            if (originalMaterial == null) throw new InvalidOperationException("Missing original material: " + originalPath);
-                            report.AppendLine("nativeMaterial=" + originalPath + "; shader=" + AssetDatabase.GetAssetPath(originalMaterial.shader));
-                            return originalMaterial;
+                            Material nativeMaterial = material;
+                            if (Omni.Converter.OmniShaderCatalogResolver.TryResolveSource(
+                                    material.shader, out Shader sourceShader, out _))
+                            {
+                                nativeMaterial = new Material(material)
+                                {
+                                    shader = sourceShader,
+                                    hideFlags = HideFlags.HideAndDontSave
+                                };
+                                nativeCopies.Add(nativeMaterial);
+                            }
+                            report.AppendLine("nativeMaterial=" + path + "; shader=" + AssetDatabase.GetAssetPath(nativeMaterial.shader));
+                            return nativeMaterial;
                         }).ToArray());
                     yield return null;
                     var nativeOff = Take("13-standard-native-off");
@@ -267,6 +277,8 @@ namespace Omni.Verification.Editor
                     var nativeOn = Take("14-standard-native-on");
                     CompareIsolationFrames(report, "standard-native-on-off", nativeOn, nativeOff);
                     nativeMaterials = null;
+                    foreach (Material nativeCopy in nativeCopies) Object.DestroyImmediate(nativeCopy);
+                    nativeCopies.Clear();
                     variant.Dispose();
                     variant = null;
                     Object.DestroyImmediate(otherOwner);

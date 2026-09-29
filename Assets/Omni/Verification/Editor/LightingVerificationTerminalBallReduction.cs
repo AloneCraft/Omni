@@ -122,8 +122,7 @@ namespace Omni.Verification.Editor
                     renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
                     renderer.shadowCastingMode = ShadowCastingMode.On;
                     renderer.receiveShadows = true;
-                    string sourceMaterialPath = AssetDatabase.GetAssetPath(source.GetComponent<Renderer>().sharedMaterial)
-                        .Replace("Assets/Radial/Project/", "Assets/");
+                    string sourceMaterialPath = AssetDatabase.GetAssetPath(source.GetComponent<Renderer>().sharedMaterial);
                     Material sourceMaterial = AssetDatabase.LoadAssetAtPath<Material>(sourceMaterialPath);
                     if (sourceMaterial == null) throw new InvalidOperationException("Missing source material: " + sourceMaterialPath);
                     sourceMaterials.Add(sourceMaterial);
