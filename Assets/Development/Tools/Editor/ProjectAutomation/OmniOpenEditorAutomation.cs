@@ -679,129 +679,6 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if (command == "run-decal-brg-input-diagnostic")
-            {
-                StartTests(id, "decal-brg-input-diagnostic", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalBrgInputIsolationDiagnosticTests.SurfaceInputs_BrgCaptureIsolationDiagnostic" });
-                return;
-            }
-
-            if (command == "run-decal-brg-material-repeat-diagnostic")
-            {
-                StartTests(id, "decal-brg-material-repeat-diagnostic", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalBrgMaterialSwitchRepeatDiagnosticTests" });
-                return;
-            }
-
-            if (command == "run-decal-brg-first-draw-after-import-diagnostic")
-            {
-                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests" });
-                return;
-            }
-
-            if (command == "run-decal-brg-checker-single" || command == "run-decal-brg-checker-single-forwardplus" ||
-                command == "run-decal-brg-checker-two-brg" || command == "run-decal-brg-checker-after-legacy" ||
-                command == "run-decal-brg-checker-prefix" || command == "run-decal-brg-checker-build-first" ||
-                command == "run-decal-brg-checker-converter-only" ||
-                command == "run-decal-brg-checker-material-only" || command == "run-decal-brg-checker-import-only" ||
-                command == "run-decal-brg-checker-four-legacy")
-            {
-                const string prefix = "Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges";
-                const string build = "Omni.Verification.Tests.DecalVerificationSceneTests.Build_PreservesDirtySceneAndLightmapBindings";
-                string brgCase = prefix + "(Forward,False,True)";
-                string forwardPlusBrgCase = prefix + "(ForwardPlus,False,True)";
-                string[] cases;
-                if (command == "run-decal-brg-checker-single") cases = new[] { brgCase };
-                else if (command == "run-decal-brg-checker-single-forwardplus") cases = new[] { forwardPlusBrgCase };
-                else if (command == "run-decal-brg-checker-two-brg") cases = new[] { brgCase, forwardPlusBrgCase };
-                else if (command == "run-decal-brg-checker-after-legacy")
-                    cases = new[] { prefix + "(ForwardPlus,True,False)", brgCase };
-                else if (command == "run-decal-brg-checker-build-first")
-                    cases = new[] { build, brgCase };
-                else if (command == "run-decal-brg-checker-converter-only")
-                    cases = new[] { "Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerGraphConverterOnly", brgCase };
-                else if (command == "run-decal-brg-checker-material-only")
-                    cases = new[] { "Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerMaterialRefreshOnly", brgCase };
-                else if (command == "run-decal-brg-checker-import-only")
-                    cases = new[] { "Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerGraphImportOnly", brgCase };
-                else if (command == "run-decal-brg-checker-four-legacy")
-                    cases = new[]
-                    {
-                        prefix + "(Forward,False,False)", prefix + "(ForwardPlus,False,False)",
-                        prefix + "(Forward,True,False)", prefix + "(ForwardPlus,True,False)", brgCase
-                    };
-                else
-                    cases = new[]
-                    {
-                        build,
-                        prefix + "(Forward,False,False)", prefix + "(ForwardPlus,False,False)",
-                        prefix + "(Forward,True,False)", prefix + "(ForwardPlus,True,False)", brgCase
-                    };
-                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode, cases);
-                return;
-            }
-
-            if (command == "run-decal-brg-checker-import-update")
-            {
-                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerGraphImportThenEditorUpdateThenCapture" });
-                return;
-            }
-
-            if (command == "run-decal-brg-frame-diagnostic")
-            {
-                StartTests(id, "decal-brg-frame-diagnostic", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalBrgFrameBoundaryDiagnosticTests" });
-                return;
-            }
-
-            if (command == "run-decal-brg-opaque-color-diagnostic")
-            {
-                StartTests(id, "decal-brg-opaque-color-diagnostic", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalBrgOpaqueColorDiagnosticTests" });
-                return;
-            }
-
-            if (command == "run-decal-brg-frame-debugger-pilot")
-            {
-                StartTests(id, "decal-brg-frame-debugger-pilot", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalBrgFrameDebuggerPilotTests" });
-                return;
-            }
-
-            if (command == "run-decal-brg-depth-priming-diagnostic")
-            {
-                StartTests(id, "decal-brg-depth-priming-diagnostic", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalBrgDepthPrimingDiagnosticTests" });
-                return;
-            }
-
-            if (command == "run-decal-brg-culling-factor-diagnostic" ||
-                command == "run-decal-brg-priming-factor-diagnostic")
-            {
-                string method = command == "run-decal-brg-culling-factor-diagnostic"
-                    ? "Culling_OverlayOnOffOn"
-                    : "DepthPriming_ForcedDisabledForced";
-                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalBrgFactorControlDiagnosticTests." + method });
-                return;
-            }
-
-            if (command == "run-decal-brg-azimuth-sweep-diagnostic")
-            {
-                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalBrgAzimuthSweepDiagnosticTests.HorizontalRing_12AzimuthsWithZeroAnchors" });
-                return;
-            }
-
-            if (command == "run-decal-brg-graphics-trace")
-            {
-                StartTests(id, "decal-brg-graphics-trace", new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalBrgGraphicsStateTraceDiagnosticTests" });
-                return;
-            }
-
             if (command == "run-rendering-regression-contract-tests")
             {
                 StartEditModeTests(
@@ -1180,6 +1057,26 @@ public static class OmniOpenEditorAutomation
                     id,
                     "manager-editmode-filtered",
                     new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode,
+                    new[] { testName });
+                return;
+            }
+
+            const string filteredVerificationPrefix = "run-verification-tests:";
+            if (command.StartsWith(filteredVerificationPrefix, StringComparison.Ordinal))
+            {
+                string testName = command.Substring(filteredVerificationPrefix.Length).Trim();
+                if (!testName.StartsWith("Omni.", StringComparison.Ordinal) ||
+                    !IsValidAbortActiveTestRequestId(testName))
+                {
+                    WriteResponse(id, false, "Invalid EditMode test name.");
+                    return;
+                }
+
+                StartTests(
+                    id,
+                    "verification-editmode-filtered",
+                    new[] { "OmniVerification.Tests" },
                     TestMode.EditMode,
                     new[] { testName });
                 return;

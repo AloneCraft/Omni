@@ -1,8 +1,8 @@
 param(
-    [ValidateSet('run-decal-verification-tests', 'run-decal-input-only-tests', 'run-decal-surface-input-sequence', 'run-decal-checker-input-sequence', 'run-decal-preinput-without-demo', 'run-decal-preinput-with-persistent-demo', 'run-decal-preinput-with-legacy-demo', 'run-decal-flooruv-input-sequence', 'run-decal-demo-tests', 'run-legacy-floor-uv-demo-tests', 'run-decal-brg-rebuild-test', 'run-decal-brg-input-diagnostic', 'run-decal-brg-material-repeat-diagnostic', 'run-decal-brg-first-draw-after-import-diagnostic', 'run-decal-brg-checker-single', 'run-decal-brg-checker-single-forwardplus', 'run-decal-brg-checker-two-brg', 'run-decal-brg-checker-after-legacy', 'run-decal-brg-checker-prefix', 'run-decal-brg-checker-build-first', 'run-decal-brg-checker-import-update', 'run-decal-brg-checker-converter-only', 'run-decal-brg-checker-material-only', 'run-decal-brg-checker-import-only', 'run-decal-brg-checker-four-legacy', 'run-decal-brg-frame-diagnostic', 'run-decal-brg-graphics-trace', 'run-decal-brg-frame-debugger-pilot', 'run-shader-pipeline-validator-tests', 'check-generated-shader-errors',
+    [ValidateSet('run-decal-verification-tests', 'run-decal-input-only-tests', 'run-decal-surface-input-sequence', 'run-decal-checker-input-sequence', 'run-decal-preinput-without-demo', 'run-decal-preinput-with-persistent-demo', 'run-decal-preinput-with-legacy-demo', 'run-decal-flooruv-input-sequence', 'run-decal-demo-tests', 'run-legacy-floor-uv-demo-tests', 'run-decal-brg-rebuild-test', 'run-shader-pipeline-validator-tests', 'check-generated-shader-errors',
         'capture-terminal-decal-octave-isolation', 'capture-terminal-decal-inputs', 'capture-terminal-lit-floor-calibration',
         'capture-terminal-decal-decomposition', 'capture-terminal-natural-gameview', 'capture-terminal-natural-floor-proof', 'run-logical-projection-regression-test',
-        'generate-radial-user-lit-sidecar', 'capture-terminal-natural-shadow-control', 'run-decal-brg-depth-priming-diagnostic', 'run-decal-brg-culling-factor-diagnostic', 'run-decal-brg-priming-factor-diagnostic', 'run-decal-brg-azimuth-sweep-diagnostic', 'run-decal-brg-opaque-color-diagnostic')]
+        'generate-radial-user-lit-sidecar', 'capture-terminal-natural-shadow-control')]
     [Parameter(Mandatory = $true)][string]$Command,
     [int]$TimeoutSeconds = 600
 )
@@ -85,122 +85,7 @@ if ($Command.StartsWith('run-')) {
         throw "Gate failed. Saved XML: $decalOutput\results.xml"
     }
     # 全体の緑表示だけでは、フィルターから追加テストが漏れたことを検出できない。
-    $decalRequiredMethods = if ($Command -eq 'run-decal-brg-frame-debugger-pilot') {
-        @{
-            'Omni.Verification.Tests.DecalBrgFrameDebuggerPilotTests.EventLabels_OriginalSurfaceInputs' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-opaque-color-diagnostic') {
-        @{
-            'Omni.Verification.Tests.DecalBrgOpaqueColorDiagnosticTests.ObservedBefore_OriginalSurfaceInputs' = 1
-            'Omni.Verification.Tests.DecalBrgOpaqueColorDiagnosticTests.Control_OriginalSurfaceInputs' = 1
-            'Omni.Verification.Tests.DecalBrgOpaqueColorDiagnosticTests.ObservedAfter_OriginalSurfaceInputs' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-culling-factor-diagnostic') {
-        @{
-            'Omni.Verification.Tests.DecalBrgFactorControlDiagnosticTests.Culling_OverlayOnOffOn' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-priming-factor-diagnostic') {
-        @{
-            'Omni.Verification.Tests.DecalBrgFactorControlDiagnosticTests.DepthPriming_ForcedDisabledForced' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-azimuth-sweep-diagnostic') {
-        @{
-            'Omni.Verification.Tests.DecalBrgAzimuthSweepDiagnosticTests.HorizontalRing_12AzimuthsWithZeroAnchors' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-depth-priming-diagnostic') {
-        @{
-            'Omni.Verification.Tests.DecalBrgDepthPrimingDiagnosticTests.ForcedDisabledRoundTripPreservesFirstColorDraw' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-graphics-trace') {
-        @{
-            'Omni.Verification.Tests.DecalBrgGraphicsStateTraceDiagnosticTests.ControlBefore_OriginalSurfaceInputs' = 1
-            'Omni.Verification.Tests.DecalBrgGraphicsStateTraceDiagnosticTests.Trace_OriginalSurfaceInputs' = 1
-            'Omni.Verification.Tests.DecalBrgGraphicsStateTraceDiagnosticTests.ControlAfter_OriginalSurfaceInputs' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-frame-diagnostic') {
-        @{
-            'Omni.Verification.Tests.DecalBrgFrameBoundaryDiagnosticTests.NormalMaterial_Sync_ImmediateId' = 1
-            'Omni.Verification.Tests.DecalBrgFrameBoundaryDiagnosticTests.NormalMaterial_Sync_DeferredId' = 1
-            'Omni.Verification.Tests.DecalBrgFrameBoundaryDiagnosticTests.NormalMaterial_EditorUpdate_ImmediateId' = 1
-            'Omni.Verification.Tests.DecalBrgFrameBoundaryDiagnosticTests.NormalMaterial_EditorUpdate_DeferredId' = 1
-            'Omni.Verification.Tests.DecalBrgFrameBoundaryDiagnosticTests.Projector_Sync_ImmediateId' = 1
-            'Omni.Verification.Tests.DecalBrgFrameBoundaryDiagnosticTests.Projector_Sync_DeferredId' = 1
-            'Omni.Verification.Tests.DecalBrgFrameBoundaryDiagnosticTests.Projector_EditorUpdate_ImmediateId' = 1
-            'Omni.Verification.Tests.DecalBrgFrameBoundaryDiagnosticTests.Projector_EditorUpdate_DeferredId' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-checker-single') {
-        @{
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-checker-single-forwardplus') {
-        @{
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-checker-two-brg') {
-        @{
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges' = 2
-        }
-    } elseif ($Command -eq 'run-decal-brg-checker-after-legacy') {
-        @{
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges' = 2
-        }
-    } elseif ($Command -eq 'run-decal-brg-checker-prefix') {
-        @{
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Build_PreservesDirtySceneAndLightmapBindings' = 1
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges' = 5
-        }
-    } elseif ($Command -eq 'run-decal-brg-checker-build-first') {
-        @{
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Build_PreservesDirtySceneAndLightmapBindings' = 1
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-checker-import-update') {
-        @{
-            'Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerGraphImportThenEditorUpdateThenCapture' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-checker-converter-only') {
-        @{
-            'Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerGraphConverterOnly' = 1
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-checker-material-only') {
-        @{
-            'Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerMaterialRefreshOnly' = 1
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-checker-import-only') {
-        @{
-            'Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerGraphImportOnly' = 1
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-checker-four-legacy') {
-        @{
-            'Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges' = 5
-        }
-    } elseif ($Command -eq 'run-decal-brg-input-diagnostic') {
-        @{
-            'Omni.Verification.Tests.DecalBrgInputIsolationDiagnosticTests.SurfaceInputs_BrgCaptureIsolationDiagnostic' = 4
-        }
-    } elseif ($Command -eq 'run-decal-brg-first-draw-after-import-diagnostic') {
-        @{
-            'Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests.TmpImport_BrgSingle' = 1
-            'Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests.TmpImport_BrgStandard' = 1
-            'Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests.TmpImport_LegacySingle' = 1
-            'Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests.CheckerImport_BrgSingle' = 1
-            'Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests.CheckerImport_BrgStandard' = 1
-            'Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests.CheckerImport_LegacySingle' = 1
-            'Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests.NoImport_BrgSingle' = 1
-            'Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests.NoImport_ProjectorOff_BrgSingle' = 1
-            'Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests.NoImport_ProjectorOffNoRebuild_BrgSingle' = 1
-            'Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests.NoImport_BrgStandard' = 1
-            'Omni.Verification.Tests.DecalBrgFirstDrawAfterImportDiagnosticTests.NoImport_LegacySingle' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-material-repeat-diagnostic') {
-        @{
-            'Omni.Verification.Tests.DecalBrgMaterialSwitchRepeatDiagnosticTests.AlphaSwitch_FirstSecondAndObservedUpdate_ForwardOriginBrg' = 1
-            'Omni.Verification.Tests.DecalBrgMaterialSwitchRepeatDiagnosticTests.LightmapSwitch_FirstSecondAndObservedUpdate_ForwardOriginBrg' = 1
-        }
-    } elseif ($Command -eq 'run-decal-brg-rebuild-test') {
+    $decalRequiredMethods = if ($Command -eq 'run-decal-brg-rebuild-test') {
         @{
             'Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin' = 2
         }
@@ -292,52 +177,6 @@ if ($Command.StartsWith('run-')) {
         }
     }
     $decalCases = @($decalTests.SelectNodes('//test-case'))
-    if ($Command -eq 'run-decal-brg-checker-single' -or $Command -eq 'run-decal-brg-checker-single-forwardplus' -or
-        $Command -eq 'run-decal-brg-checker-two-brg' -or $Command -eq 'run-decal-brg-checker-after-legacy' -or
-        $Command -eq 'run-decal-brg-checker-prefix' -or $Command -eq 'run-decal-brg-checker-build-first' -or
-        $Command -eq 'run-decal-brg-checker-converter-only' -or
-        $Command -eq 'run-decal-brg-checker-material-only' -or $Command -eq 'run-decal-brg-checker-import-only' -or
-        $Command -eq 'run-decal-brg-checker-four-legacy') {
-        $decalPrefix = 'Omni.Verification.Tests.DecalVerificationSceneTests.Checker_RemainsAttachedWhenOctaveStepChanges'
-        $decalExpected = if ($Command -eq 'run-decal-brg-checker-single') {
-            @("$($decalPrefix)(Forward,False,True)")
-        } elseif ($Command -eq 'run-decal-brg-checker-single-forwardplus') {
-            @("$($decalPrefix)(ForwardPlus,False,True)")
-        } elseif ($Command -eq 'run-decal-brg-checker-two-brg') {
-            @("$($decalPrefix)(Forward,False,True)", "$($decalPrefix)(ForwardPlus,False,True)")
-        } elseif ($Command -eq 'run-decal-brg-checker-after-legacy') {
-            @("$($decalPrefix)(ForwardPlus,True,False)", "$($decalPrefix)(Forward,False,True)")
-        } elseif ($Command -eq 'run-decal-brg-checker-build-first') {
-            @('Omni.Verification.Tests.DecalVerificationSceneTests.Build_PreservesDirtySceneAndLightmapBindings',
-                "$($decalPrefix)(Forward,False,True)")
-        } elseif ($Command -eq 'run-decal-brg-checker-converter-only') {
-            @('Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerGraphConverterOnly',
-                "$($decalPrefix)(Forward,False,True)")
-        } elseif ($Command -eq 'run-decal-brg-checker-material-only') {
-            @('Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerMaterialRefreshOnly',
-                "$($decalPrefix)(Forward,False,True)")
-        } elseif ($Command -eq 'run-decal-brg-checker-import-only') {
-            @('Omni.Verification.Tests.DecalBuildSequenceDiagnosticTests.CheckerGraphImportOnly',
-                "$($decalPrefix)(Forward,False,True)")
-        } elseif ($Command -eq 'run-decal-brg-checker-four-legacy') {
-            @(
-                "$($decalPrefix)(Forward,False,False)", "$($decalPrefix)(ForwardPlus,False,False)",
-                "$($decalPrefix)(Forward,True,False)", "$($decalPrefix)(ForwardPlus,True,False)",
-                "$($decalPrefix)(Forward,False,True)"
-            )
-        } else {
-            @(
-                'Omni.Verification.Tests.DecalVerificationSceneTests.Build_PreservesDirtySceneAndLightmapBindings',
-                "$($decalPrefix)(Forward,False,False)", "$($decalPrefix)(ForwardPlus,False,False)",
-                "$($decalPrefix)(Forward,True,False)", "$($decalPrefix)(ForwardPlus,True,False)",
-                "$($decalPrefix)(Forward,False,True)"
-            )
-        }
-        $decalActual = @($decalCases | ForEach-Object { $_.fullname })
-        if (@(Compare-Object -ReferenceObject $decalExpected -DifferenceObject $decalActual).Count -gt 0) {
-            throw "Unexpected checker cases. Saved XML: $decalOutput\results.xml"
-        }
-    }
     foreach ($decalMethod in $decalRequiredMethods.Keys) {
         $decalMatching = @($decalCases | Where-Object {
             $_.fullname -eq $decalMethod -or $_.fullname.StartsWith($decalMethod + '(', [StringComparison]::Ordinal)

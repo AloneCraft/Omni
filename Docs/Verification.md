@@ -18,6 +18,7 @@
 | 領域 | コマンド |
 | --- | --- |
 | EditMode全般 | `run-editmode-tests` |
+| 検証側（`OmniVerification.Tests`）の名前指定 | `run-verification-tests:<完全修飾名>`（`run-editmode-tests:` はManager側のテスト専用。Scene単位の検証はこちらで1クラスずつ実行する） |
 | Radial Shader 変換・Forward制約 | `run-shader-pipeline-validator-tests` |
 | 描画統合回帰の生成 | `build-rendering-regression` |
 | 描画統合回帰の契約 | `run-rendering-regression-contract-tests` |
@@ -26,17 +27,6 @@
 | 実旧床UV式の独立した比較デモ | `build-legacy-floor-uv-demo`（専用Shaderのみ）、`build-floor-uv-demo-scene`（永続Scene/材質/mesh）、`run-legacy-floor-uv-demo-tests` |
 | DecalのOctaveStep不変性 | `run-decal-verification-tests` |
 | BRG入力8件の実行順切分け | `run-decal-input-only-tests`（入力のみ8件）、`run-decal-surface-input-sequence`／`run-decal-checker-input-sequence`（各先行checker 8件＋入力8件）、`run-decal-preinput-without-demo`（先行20件＋入力8件）、`run-decal-preinput-with-persistent-demo`／`run-decal-preinput-with-legacy-demo`（各床デモ2件を追加して30件）、`run-decal-flooruv-input-sequence`（両床デモ4件＋入力8件）。全34件で過去に観測した履歴依存の調査用であり、個別の合格は全件の代用ではない。 |
-| BRG色欠落のGraph再Import直後・初回描画切分け | `run-decal-brg-first-draw-after-import-diagnostic`（TMP生成Graph強制Import、checker生成Graph強制Import、Importなしをそれぞれ直前条件とし、BRG＋SingleCameraRequest／BRG＋StandardRequest／Legacy＋SingleCameraRequestの初回描画を別fixtureで測る。ImportなしのBRGではProjector OFFを追加し、その条件で明示的なBRG再構築要求を省く対照も測る。色・深度・ID・Camera event・元状態を保存し、GPU resident readbackは主画像撮影後にのみ実施する。診断11件のテスト成功は色描画の合格を意味せず、各`report.json`を確認する）。 |
-| BRG入力計測の描画要求入口の切分け | `run-decal-brg-input-diagnostic`（Forward+・原点・BRGでSingleCameraRequest／StandardRequest／SingleCameraRequest／StandardRequestの4条件） |
-| BRG材質切替後の初回描画診断 | `run-decal-brg-material-repeat-diagnostic`（Alphaとstatic Lightmapを各1件。前置描画後に初回・同じEditor更新内の2回目・実更新後の3回目を記録。初回欠落を再試行成功で置換しない） |
-| BRG投影チェッカーの実行順切分け | `run-decal-brg-checker-single`／`run-decal-brg-checker-single-forwardplus`（各BRG 1件）、`run-decal-brg-checker-two-brg`（Forward BRG→Forward+ BRG）、`run-decal-brg-checker-after-legacy`（直前Legacy 1件＋BRG）、`run-decal-brg-checker-build-first`（保存復元テスト＋BRG）、`run-decal-brg-checker-converter-only`（checker Graph変換＋BRG）、`run-decal-brg-checker-material-only`（変換Material更新＋BRG）、`run-decal-brg-checker-import-only`（既存Graphの強制Import＋BRG）、`run-decal-brg-checker-import-update`（同一UnityTest内で強制Import→実Editor update→BRGを順序固定）、`run-decal-brg-checker-four-legacy`（Legacy 4件＋BRG）、`run-decal-brg-checker-prefix`（全Gate冒頭の保存復元テスト＋Legacy 4件＋BRG）。元の合否条件は変えず、各RunのXML・GPU画像で比較する。 |
-| BRG材質変更・Projectorと撮影境界の切分け | `run-decal-brg-frame-diagnostic`（初期実床を共通確認後、同期／Editor更新1回と、ID描画即時／全本描画後の2軸を分離） |
-| BRG入力の実Shader／Graphics State観測 | `run-decal-brg-graphics-trace`（元の同期SurfaceInputsをControl→Trace→Controlで比較。WarmUp・再試行なし。Trace非対応・描画欠落は成功扱いにしない） |
-| BRG初回色欠落とDepth Primingの切分け | `run-decal-brg-depth-priming-diagnostic`（同じ初回ON状態でForced／Disabled／Forced／Disabled。実rendererのruntime値だけを各同期request中に変更し即復元。全体UI受入や製品修正とは別の診断） |
-| BRG床が消える条件での一軸比較 | `run-decal-brg-culling-factor-diagnostic`（Omni Debug Overlayのカリング ON／OFF／ON）、`run-decal-brg-priming-factor-diagnostic`（Depth Priming Forced／Disabled／Forced）。それぞれ同じ床・Camera・BRG・960×540の別実行で、初回欠落の再現、色・深度・法線、Camera別cullingと復元を記録する。独立ID描画は主画像の後にだけ行い、診断テストの成功を床描画の合格とみなさない。 |
-| BRG床消失の水平360°方位診断 | `run-decal-brg-azimuth-sweep-diagnostic`（保存済みDecal床をカメラ周囲30°刻みの12方位で、各方位BRG／Legacyの別Scene読込で撮る。0°を先頭・中間・末尾に反復し、最初の失敗が再現しない回や0°が途中で変わる回は方位因果を未判定とする。各主画像の後にIDと実深度で床の可視性を確認する。水平面の有限標本であり全方向の連続証明ではない） |
-| BRG色欠落の不透明直後／最終画像の切分け | `run-decal-brg-opaque-color-diagnostic`（元SurfaceInputsを観測あり／なし／ありで各1回。不透明直後の実activeColorを同request内でコピーし、最終色と対応付ける。観測ありではculling世代・sequenceと、撮影後のnative材質／Mesh登録照合も保存する。登録一致はGPU描画成功を保証しない。コピーによるRenderGraph依存への影響も区別し、空画像の一致を受入にしない） |
-| BRG実PassのFrame Debugger取得可否 | `run-decal-brg-frame-debugger-pilot`（元SurfaceInputsの各同期Camera requestを最初の失敗まで1回ずつ観測し、event名と元画像を対応付ける。詳細dataが取れなければlabels-onlyと明記する。Frame DebuggerはRenderGraphのメモリ再利用を変えるため、撮影成功だけで原因修正とせず、元画像判定・復元を別々に記録する） |
 | Terminal通常LitのUV校正 | `capture-terminal-lit-floor-calibration`（Step `0.01 → 1 → 0.1 → 0.01`、各Stepで6枚・計24枚を撮影。実材質の最終受入ではない） |
 | 同一カメラ・材質・OctaveStepでのBRG再構築前後の実描画 | `run-decal-brg-rebuild-test`（独立ID描画なし。`TestResults/DecalBrgRebuild`へ色・深度・カメラ別packet/culling記録） |
 | Terminal実Game CameraのOctaveStep・Projector分離比較（RenderRequest） | `capture-terminal-decal-octave-isolation` |

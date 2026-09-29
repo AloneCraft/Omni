@@ -52,12 +52,9 @@ namespace Omni.Verification.Tests
                 File.WriteAllText(Path.Combine(directory, stem + "-predraw-resident.json"),
                     JsonUtility.ToJson(ReadBrgRebuildState(camera, target, "before-capture", true), true));
             LightingVerificationCaptureService.Capture captured = null;
-            GraphicsTraceRequest graphicsTrace = graphicsTraceObserver?.Begin(camera, target, directory, stem);
-            opaqueColorRequestRecorded?.Invoke(camera, target, directory, stem);
-            using var opaqueColor = observeOpaqueColor ? new OpaqueColorCaptureObserver(camera, directory, stem) : null;
             try
             {
-                Func<LightingVerificationCaptureService.Capture> render = () => surfaceInputsPngOnly
+                captured = surfaceInputsPngOnly
                     ? LightingVerificationCaptureService.CaptureHdrWithoutExrForTests(camera, target,
                         directory, stem, captureRendererMask, useStandardCameraRenderRequest)
                     : useStandardCameraRenderRequest
@@ -65,19 +62,10 @@ namespace Omni.Verification.Tests
                             captureRendererMask: captureRendererMask)
                         : LightingVerificationCaptureService.CaptureHdr(camera, target, directory, stem,
                             captureRendererMask: captureRendererMask);
-                bool frameDebuggerRequest = frameDebuggerPilotEnabled;
-                if (frameDebuggerRequest) frameDebuggerPilotObserved = true;
-                captured = frameDebuggerRequest
-                    ? FrameDebuggerSingleCaptureObserver.CaptureOnce(camera,
-                        Path.Combine(directory, stem + "-frame-debugger.json"), render, requireEventData: false)
-                    : render();
-                opaqueColor?.CompleteAndSave(captured);
-                opaqueColorRequestCompleted?.Invoke(camera, target, directory, stem);
                 return captured;
             }
             finally
             {
-                graphicsTrace?.Complete(captured);
                 WriteShaderCaptureState(camera, target, directory, stem, "after", captured);
             }
         }
@@ -1202,27 +1190,6 @@ namespace Omni.Verification.Tests
                 $"Surface checker moved: changed={changed}, measured={measured}");
             return $"measured={measured}, red={red}, green={green}, " +
                 $"changed={changed}, changedFraction={changedFraction:R}";
-        }
-
-        internal void RunBrgCaptureIsolationDiagnostic(int sequence)
-        {
-            // Functions/Decal で公式の描画要求入口だけを交互に変え、状態復元の差を切り分ける。
-            // EndFrame の有無が根本原因であるとは、この比較の実行前には判断しない。
-            useStandardCameraRenderRequest = sequence == 1 || sequence == 3;
-            readResidentBeforeCapture = false;
-            drawIndependentFootprintMask = false;
-            string request = useStandardCameraRenderRequest ? "StandardRequest" : "SingleCameraRequest";
-            TestContext.WriteLine($"Capture request isolation sequence={sequence}, renderer=ForwardPlus, origin=0, backend=BRG, request={request}, readback=False, independentID=False");
-            try
-            {
-                SurfaceInputs_RemainFixedAcrossOctaveSteps(RenderingRegressionRenderingMode.ForwardPlus, false, true);
-            }
-            finally
-            {
-                useStandardCameraRenderRequest = false;
-                readResidentBeforeCapture = false;
-                drawIndependentFootprintMask = false;
-            }
         }
 
         [TestCase(RenderingRegressionRenderingMode.Forward, false, false)]
