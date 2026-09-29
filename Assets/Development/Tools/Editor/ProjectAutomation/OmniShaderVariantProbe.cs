@@ -121,6 +121,9 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
         string key = shader.name + "|" + snippet.passName + "|" + snippet.shaderType;
         if (!s_Targets.Contains(key))
         {
+            // 対象でない Shader はコンパイルしない（実測のためのビルドで、対象に届くまで数十分かかるのを避ける）。
+            // URP の stripper より後なので、対象の生き残りには影響しない。記録後はビルドを打ち切る。
+            data.Clear();
             return;
         }
 

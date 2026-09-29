@@ -12,11 +12,13 @@
 | Radial の切替 | keyword ではない。`_RadialGlobal_UseRadialTransform`（Material／DOTS instance の値）と `_OmniRadialCamera_State.x`（camera packet）による runtime 分岐（`Assets/Omni/Runtime/Sharders/RadialInject.hlsl`） |
 | 診断表示 | `_OmniRadialDiagnosticMask`（int uniform）。keyword を使わない |
 | Omni 独自の keyword | 名前に `OMNI`／`RADIAL` を含む keyword は 0（`report-shader-keywords`）。`OMNI_BRG_SIDECAR` などは生成時の `#define` で、variant を作らない |
-| URP fork | 目録（`OmniShaderCatalog`）の 22組のうち 20組は、Pass・stage ごとの keyword 集合が URP 原本と完全に同じ。Terrain の 2組は、共通の `Picking` Pass を Radial 投影つきの `ScenePickingPass` に置き換えた差だけ。fork はほかに `ScenePickingPass`／`SceneSelectionPass` を足す（加算） |
-| fork の `#pragma target` | fork は多くの Pass で target を 2.0／3.0 から 4.5 に上げる。理由は Depth Priming の欠け（`RenderingLayers.hlsl` が fragment だけ 4.5 に上げるので、低い target が残ると Forward と DepthNormals で深度がずれる。`OmniShaderPatcher`） |
-| Terrain の variant 数 | Radial の TerrainLit の ForwardLit は、keyword 集合が原本と同じなのに、Full variant space が原本のちょうど 2倍、strip 後は fp 8,192 対 3,584（2026-09-29 の回帰 Player ビルド）。8,192 は既存の上限（段ごと）に等しい。原因は未確定（下の「未解決」） |
+| URP fork | 目録（`OmniShaderCatalog`）の 22組すべてで、Pass・stage ごとの keyword 集合が URP 原本と完全に同じ（`UsePass` で借りた Pass は借り先で数える）。fork は `ScenePickingPass`／`SceneSelectionPass` を足す（加算。台帳に登録） |
+| fork の `#pragma target` | fork は多くの Pass で target を 2.0／3.0 から 4.5 に上げる。理由は Depth Priming の欠け（`RenderingLayers.hlsl` が fragment だけ 4.5 に上げるので、低い target が残ると Forward と DepthNormals で深度がずれる。`OmniShaderPatcher`）。Spatial Mapping Occlusion は、`SV_Depth` のために物体空間の位置を `TEXCOORD13` で渡すので 3.5（`HlslSpatialMappingFamilyRewrite`）。どちらも台帳に理由を登録。Lit の fork は target を上げても strip 後の数が原本と同じ（7,360）で、target の引き上げだけで数は増えていない |
+| Terrain の variant 数 | Radial の TerrainLit の ForwardLit は、原本の 2倍（vp 768 対 384、fp 8,192 対 3,584。8,192 は既存の段ごとの上限に等しい）。原因は `shader_feature_local _TERRAIN_INSTANCED_PERPIXEL_NORMAL`：fork は、この keyword が ON の Material（`drawInstanced` の Terrain が使う、Unity 既定の Terrain Material の管理された写し `Assets/Radial/ManagedBuiltInMaterials/BuiltIn_*.mat`）と OFF の Material の両方から使われる。原本はパイプラインの既定として残るだけで、Material からは使われないので OFF だけ。この keyword を除くと、fork の生き残り 768 は原本の 384 とまったく同じ組合せ（`probe-shader-variants:terrain` で確認）。宣言の差ではなく、Material の使われ方の差 |
 | 手書き Shader | Omni が自分で書いた keyword の軸（URP の keyword だけの行を除く）は、どの Shader でも最大 2（`RadialGlobalLit`、`LunarSurfaceLit`、`ProceduralSurface` など） |
 | URP 17.6 の `dynamic_branch` | `Fog.hlsl`、`UberPost`、`FinalPost`、`BlitHDROverlay`、`HDRDebugView` の5ファイルだけ。Lit 系の Lighting keyword は `multi_compile` のまま |
+| 品質レベル（プリセット） | Mobile Low、Mobile High、PC Low、PC High の4つ。Windows のビルドは PC Low と PC High だけ（Mobile は Standalone を除外）。WebGL／WebGPU は4つすべてが入り、URP はその和で variant を残す（EarthToMoon2 と SolarSystem のビルダーは、ビルドの間だけ Mobile High の1つに絞る）。品質レベルでない URP 資産に `Assets/Omni/Verification/Generated/Lighting/PC_High_APV.asset`（APV 有効、照明の検証 Scene 2つが参照）があり、URP が残す variant を決めるときには数えられない。この Scene を Player に入れると APV の variant が外れている可能性がある（未確認） |
+| 開発用ビルドの総数 | 開発用ビルドの間引き（`OmniBuildShaderScope`）を止めて回帰 Player をビルドすると、累計が既存の上限 100,000 を超えて失敗する（2026-09-29 の実測。間引きありでは 52,635） |
 | 実測例 | TMP_SDF-URP Lit の ForwardLit（Windows、URP 資産 PC_Low＋PC_High）: vp 384 = 8×3×2^4、fp 3,072 = 32×3×2^5。32 は相関するライティング群（影・追加ライト・Forward+ のクラスタなど）の実在する組合せ、3 はインスタンシング（なし／`INSTANCING_ON`／`DOTS_INSTANCING_ON`） |
 
 Omni は既に「Radial を runtime で切り替え、構造が違う経路は別 Shader に分ける」設計です。この文書は、その暗黙の設計を明文化し、破られたら検出できるようにするものです。
@@ -141,13 +143,29 @@ Graph 1本あたり、Omni 由来の keyword は 0、作者由来は初期値で
 | 段 | 内容 | 入口 |
 |---|---|---|
 | 報告 | 目録の各組の keyword 集合の差、fork だけの Pass、手書き Shader の Budget、`OMNI`／`RADIAL` を含む keyword | `report-shader-keywords`（`TestResults/ShaderKeywords/keyword-report.txt`）。実装は `Assets/Development/Tools/Editor/ShaderManufacturing/OmniShaderKeywordInventory.cs` |
-| 台帳 | 許す差と理由（足した Pass、置き換えた Pass、上げた target、Omni 由来の keyword） | `ProjectSettings/Omni/ShaderKeywordLedger.json` |
+| 台帳 | 許す差と理由（足した Pass、置き換えた Pass、上げた target、Omni 由来の keyword）。台帳の項目を1つ消すとテストが失敗し、戻すと通ることを確認済み | `ProjectSettings/Omni/ShaderKeywordLedger.json` |
 | テスト | R09（keyword 集合の一致と Pass の差）、R15（target の引き上げ）、R01（Omni 由来の keyword）。台帳にない差で失敗する | `OmniShaderKeywordInventoryTests`（`run-editmode-tests`） |
 | 実測 | ビルドで生き残った keyword の組合せ。対象を記録したらビルドを打ち切る | `probe-shader-variants`、`probe-shader-variants:terrain`（`TestResults/ShaderVariants/*.json`） |
 | ビルド時 | 段ごと・累計の上限 | `OmniShaderBuildGuard` |
 
+## 削減の候補（製品の判断が要るもの）
+
+strip 後に実際に残っている軸だけを挙げます（`TestResults/ShaderVariants/*.json` の実測）。どれも見た目か検証の範囲が変わるので、変える前に相談します。
+
+| 軸 | 増え方 | 何のためか | 外すと失うもの |
+|---|---|---|---|
+| `_DBUFFER_MRT3` | ForwardLit の fp ×2 | DBuffer 方式の Decal（Forward／Forward+ でも使う）。PC_High の Renderer が DBuffer、PC_High_ScreenRenderer が Automatic（デスクトップでは DBuffer）。MRT1／MRT2 は surfaceData が Albedo・Normal・MAOS なので設定の段で外れている | Decal を照明の前に混ぜる表現と、Omni の DBuffer Decal の経路・検証（`run-decal-verification-tests`、`DBufferProjector` Pass）。Screen Space 方式にすると不要 |
+| `LIGHTMAP_ON`＋`DIRLIGHTMAP_COMBINED` | ×2（常に一緒に ON） | ベイクした lightmap。Graphics Settings の Lightmap Stripping（Custom）の Keep | ベイク照明（照明の検証が使う） |
+| `SHADOWS_SHADOWMASK`、`LIGHTMAP_SHADOW_MIXING` | 各 ×2 | Mixed Lighting の Shadowmask | Shadowmask の混合照明 |
+
+既にコストが 0 のもの（消す作業は不要。fork の宣言は原本のまま R09 を守る）:
+
+- `META_QUEST_*`: URP の宣言が `#if defined(UNITY_PLATFORM_META_QUEST)` の中にあり、Quest 向けのビルドでしか存在しない。
+- `USE_LEGACY_LIGHTMAPS`、`DYNAMICLIGHTMAP_ON`: 生き残りに 0件。`DYNAMICLIGHTMAP_ON` は Realtime GI（Enlighten）の動的 lightmap 用で、Lightmap Stripping の Keep に Dynamic が無いので外れる。
+- `PROBE_VOLUMES_L1`／`L2`（APV）と `_SCREEN_SPACE_IRRADIANCE`（Surface Cache GI）: PC の URP 資産が APV でなく（`m_LightProbeSystem: 0`）、Surface Cache も無効なので出てこない。**有効にすると、APV は 3択、Surface Cache は 2択の軸が Lit 系すべてに入る**。設定を変える前に `probe-shader-variants` で前後の数を測る。
+
 ## 未解決・次の段階
 
-- **Terrain の 2倍（原因未確定）**: keyword 集合は原本と同じで、ForwardLit の違いは `#pragma target` の 3.0 → 4.5 だけ。ただし Lit の fork も 2.0 → 4.5 に上げていて数は増えていないので、target だけが原因とは言えない。`probe-shader-variants:terrain` で生き残りの組合せを原本と比べて確かめる。直すかどうかは、原因を確かめてから決める（2026-09-29 の判断: 今回は検査と文書だけ）。
+- **Terrain の 2倍**: 原因は確定（上の表。`_TERRAIN_INSTANCED_PERPIXEL_NORMAL` の Material の使われ方）。宣言の差ではないので R09 には反しない。減らすなら、ビルドに入る Terrain の Material の keyword をそろえることになる（Unity が `drawInstanced` に合わせて付ける keyword なので、見た目と性能の確認が要る）。直すかどうかは次に決める（2026-09-29 の判断: 今回は検査と文書だけ）。
 - デモ（EarthToMoon2、SolarSystem）だけ、ビルドの間 Forward の Renderer を外す案は保留（後で相談）。
 - 次の段階: Probe の対象の一般化と基準 JSON の保存、`OmniShaderBuildGuard` への基準比の追加、手書き Shader（`RadialGlobalLit`、`EarthSurfaceLit`、`LunarSurfaceLit`、`ProceduralSurface`）の点検、uniform 分岐の GPU 時間（D3D12 と WebGPU）の計測。

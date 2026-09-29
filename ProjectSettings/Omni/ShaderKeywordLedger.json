@@ -1,0 +1,25 @@
+{
+  "comment": "Omni Shader Variant Policy (Docs/ShaderVariantPolicy.md) の台帳。URP 原本と Radial fork の差と、Omni 由来の keyword を理由つきで許す。台帳にない差は OmniShaderKeywordInventoryTests が失敗にする。",
+  "omniKeywords": [],
+  "addedPasses": [
+    {
+      "pass": "ScenePickingPass",
+      "reason": "Scene View のクリック選択を、Radial で描いた位置と同じ位置で行うための Pass。原本は Picking を持たないか、共通の Pass を使う。"
+    },
+    {
+      "pass": "SceneSelectionPass",
+      "reason": "Scene View の選択の輪郭を、Radial で描いた位置と同じ位置に出すための Pass。"
+    }
+  ],
+  "replacedPasses": [],
+  "raisedTargets": [
+    {
+      "to": "4.5",
+      "reason": "RenderingLayers.hlsl は _WRITE_RENDERING_LAYERS の fragment だけを 4.5 に上げる。低い target が残ると、SV_Depth を再計算する Forward と DepthNormals で補間・演算結果がずれ、Depth Priming の Equal で欠ける（OmniShaderPatcher が元の低い指定も 4.5 に上げる）。"
+    },
+    {
+      "to": "3.5",
+      "reason": "Spatial Mapping Occlusion は SV_Depth を出すために物体空間の位置を TEXCOORD13 で渡す。target 2.x の interpolator の数では足りないので 3.5 にする（HlslSpatialMappingFamilyRewrite）。原本は target の指定なし。"
+    }
+  ]
+}

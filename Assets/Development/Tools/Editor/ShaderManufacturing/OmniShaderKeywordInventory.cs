@@ -18,7 +18,108 @@ namespace Omni.Development.ShaderManufacturing
     /// </summary>
     internal static class OmniShaderKeywordInventory
     {
+        internal const string LedgerPath = "ProjectSettings/Omni/ShaderKeywordLedger.json";
+
         internal static readonly ShaderType[] Stages = { ShaderType.Vertex, ShaderType.Fragment };
+
+        private static readonly Regex s_PassStart = new Regex("\\bPass\\s*\\{", RegexOptions.Compiled);
+        private static readonly Regex s_PassName = new Regex("Name\\s+\"([^\"]+)\"", RegexOptions.Compiled);
+        private static readonly Regex s_Target = new Regex("#pragma\\s+target\\s+([0-9.]+)", RegexOptions.Compiled);
+
+        /// <summary>台帳（<see cref="LedgerPath"/>）。URP 原本と fork の差、Omni 由来の keyword を理由つきで許す。</summary>
+        [Serializable]
+        internal sealed class Ledger
+        {
+            public string[] omniKeywords = Array.Empty<string>();
+            public AddedPass[] addedPasses = Array.Empty<AddedPass>();
+            public ReplacedPass[] replacedPasses = Array.Empty<ReplacedPass>();
+            public RaisedTarget[] raisedTargets = Array.Empty<RaisedTarget>();
+        }
+
+        [Serializable]
+        internal sealed class AddedPass
+        {
+            public string pass;
+            public string reason;
+        }
+
+        [Serializable]
+        internal sealed class ReplacedPass
+        {
+            public string sourcePass;
+            public string forkPass;
+            public string reason;
+        }
+
+        [Serializable]
+        internal sealed class RaisedTarget
+        {
+            public string to;
+            public string reason;
+        }
+
+        internal static Ledger LoadLedger()
+        {
+            if (!File.Exists(LedgerPath))
+            {
+                throw new FileNotFoundException("Shader keyword ledger is missing: " + LedgerPath);
+            }
+
+            return JsonUtility.FromJson<Ledger>(File.ReadAllText(LedgerPath)) ?? new Ledger();
+        }
+
+        /// <summary>
+        /// Shader 本文の Pass ごとの最大の <c>#pragma target</c> を返します（名前の無い Pass は番号、同じ名前は「名前~n」）。
+        /// target は keyword の軸を増やしうるので（R15）、fork が原本より上げていないかを見るのに使います。
+        /// </summary>
+        internal static Dictionary<string, float> PassTargets(Shader shader)
+        {
+            var result = new Dictionary<string, float>(StringComparer.Ordinal);
+            string path = shader != null ? AssetDatabase.GetAssetPath(shader) : null;
+            if (string.IsNullOrEmpty(path) || !path.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+            {
+                return result;
+            }
+
+            string physical = FileUtil.GetPhysicalPath(path);
+            if (!File.Exists(physical))
+            {
+                return result;
+            }
+
+            string text = File.ReadAllText(physical);
+            var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
+            int passIndex = 0;
+            foreach (Match start in s_PassStart.Matches(text))
+            {
+                string rest = text.Substring(start.Index + start.Length);
+                int end = rest.IndexOf("ENDHLSL", StringComparison.Ordinal);
+                string body = end >= 0 ? rest.Substring(0, end) : rest;
+                Match nameMatch = s_PassName.Match(body.Length > 400 ? body.Substring(0, 400) : body);
+                string name = nameMatch.Success ? nameMatch.Groups[1].Value : "#" + passIndex;
+                occurrences.TryGetValue(name, out int occurrence);
+                occurrences[name] = occurrence + 1;
+                if (occurrence > 0)
+                {
+                    name += "~" + (occurrence + 1);
+                }
+
+                float max = 0f;
+                foreach (Match target in s_Target.Matches(body))
+                {
+                    if (float.TryParse(target.Groups[1].Value, System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out float value))
+                    {
+                        max = Math.Max(max, value);
+                    }
+                }
+
+                result[name] = max;
+                passIndex++;
+            }
+
+            return result;
+        }
 
         private static readonly Regex s_Declaration = new Regex(
             "^\\s*#pragma\\s+(multi_compile|shader_feature)(_local)?(_vertex|_fragment)?\\s+(.+?)\\s*$",
@@ -31,6 +132,106 @@ namespace Omni.Development.ShaderManufacturing
             internal string PassName;
             internal ShaderType Stage;
             internal SortedSet<string> Keywords = new SortedSet<string>(StringComparer.Ordinal);
+        }
+
+        /// <summary>
+        /// この Shader 自身が持つ SubShader の数。ShaderData と Shader.subshaderCount は Fallback 先の SubShader も数えるので、
+        /// ShaderLab の本文なら最上位の <c>SubShader</c> ブロックを数え、Shader Graph などは Fallback 先の数を引く。
+        /// </summary>
+        private static int OwnSubshaderCount(Shader shader, ShaderData data)
+        {
+            string path = AssetDatabase.GetAssetPath(shader);
+            if (path.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+            {
+                string physical = FileUtil.GetPhysicalPath(path);
+                if (File.Exists(physical))
+                {
+                    return CountTopLevelSubShaders(File.ReadAllText(physical));
+                }
+            }
+
+            Shader fallback = Shader.Find(ShaderGraphFallbackName);
+            int fallbackCount = fallback != null && fallback != shader ? ShaderUtil.GetShaderData(fallback).SubshaderCount : 0;
+            return Math.Max(0, data.SubshaderCount - fallbackCount);
+        }
+
+        private const string ShaderGraphFallbackName = "Hidden/Shader Graph/FallbackError";
+
+        private static readonly Regex s_UsePass = new Regex("^\\s*UsePass\\s+\"([^\"]+)\"", RegexOptions.Multiline | RegexOptions.Compiled);
+
+        /// <summary>ShaderLab の本文の <c>UsePass "Shader/PASS"</c> で借りた Pass の名前（大文字小文字は区別しない）。</summary>
+        private static HashSet<string> UsePassNames(Shader shader)
+        {
+            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string path = AssetDatabase.GetAssetPath(shader);
+            if (!path.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+            {
+                return result;
+            }
+
+            string physical = FileUtil.GetPhysicalPath(path);
+            if (!File.Exists(physical))
+            {
+                return result;
+            }
+
+            foreach (Match match in s_UsePass.Matches(File.ReadAllText(physical)))
+            {
+                string reference = match.Groups[1].Value;
+                int slash = reference.LastIndexOf('/');
+                result.Add(slash >= 0 ? reference.Substring(slash + 1) : reference);
+            }
+
+            return result;
+        }
+
+        /// <summary>コメントと文字列を飛ばし、Shader ブロック直下（波括弧の深さ 1）の SubShader を数える。</summary>
+        private static int CountTopLevelSubShaders(string text)
+        {
+            int depth = 0;
+            int count = 0;
+            for (int index = 0; index < text.Length; index++)
+            {
+                char character = text[index];
+                if (character == '/' && index + 1 < text.Length && text[index + 1] == '/')
+                {
+                    int end = text.IndexOf('\n', index);
+                    index = end < 0 ? text.Length : end;
+                    continue;
+                }
+
+                if (character == '/' && index + 1 < text.Length && text[index + 1] == '*')
+                {
+                    int end = text.IndexOf("*/", index + 2, StringComparison.Ordinal);
+                    index = end < 0 ? text.Length : end + 1;
+                    continue;
+                }
+
+                if (character == '"')
+                {
+                    int end = text.IndexOf('"', index + 1);
+                    index = end < 0 ? text.Length : end;
+                    continue;
+                }
+
+                if (character == '{')
+                {
+                    depth++;
+                }
+                else if (character == '}')
+                {
+                    depth--;
+                }
+                else if (depth == 1 && string.CompareOrdinal(text, index, "SubShader", 0, 9) == 0 &&
+                         (index == 0 || !char.IsLetterOrDigit(text[index - 1])) &&
+                         (index + 9 >= text.Length || !char.IsLetterOrDigit(text[index + 9])))
+                {
+                    count++;
+                    index += 8;
+                }
+            }
+
+            return count;
         }
 
         /// <summary>fork と原本の、同じ Pass・stage の差。</summary>
@@ -67,7 +268,11 @@ namespace Omni.Development.ShaderManufacturing
             }
 
             ShaderData data = ShaderUtil.GetShaderData(shader);
-            for (int subshaderIndex = 0; subshaderIndex < data.SubshaderCount; subshaderIndex++)
+            // ShaderData は Fallback の Shader の SubShader も並べるが、PassIdentifier で指せるのはこの Shader 自身の
+            // SubShader だけ（Fallback 側を指すと GetPassKeywords が「Invalid pass identifier」を出す）。
+            int ownSubshaders = Math.Min(data.SubshaderCount, OwnSubshaderCount(shader, data));
+            HashSet<string> borrowed = UsePassNames(shader);
+            for (int subshaderIndex = 0; subshaderIndex < ownSubshaders; subshaderIndex++)
             {
                 ShaderData.Subshader subshader = data.GetSubshader(subshaderIndex);
                 var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -75,6 +280,13 @@ namespace Omni.Development.ShaderManufacturing
                 {
                     ShaderData.Pass pass = subshader.GetPass(passIndex);
                     string name = string.IsNullOrEmpty(pass.Name) ? "#" + passIndex : pass.Name;
+                    // GrabPass はプログラムを持たない。UsePass で他の Shader から借りた Pass は、この Shader に snippet が無く
+                    // GetPassKeywords が「Snippet not found」を出す（keyword は借り先の Shader の側で数える）。
+                    if (pass.IsGrabPass || borrowed.Contains(pass.Name ?? string.Empty))
+                    {
+                        continue;
+                    }
+
                     // 同じ名前の Pass が複数ある（LightMode だけ違う DepthNormalsOnly など）ので、出現順で区別する。
                     occurrences.TryGetValue(name, out int occurrence);
                     occurrences[name] = occurrence + 1;
@@ -85,6 +297,13 @@ namespace Omni.Development.ShaderManufacturing
                     var id = new PassIdentifier((uint)subshaderIndex, (uint)passIndex);
                     foreach (ShaderType stage in Stages)
                     {
+                        // UsePass で他の Shader から借りた Pass などは stage を持たず、GetPassKeywords がエラーを出す。
+                        if (!pass.HasShaderStage(stage))
+                        {
+                            continue;
+                        }
+
+
                         var entry = new PassStage
                         {
                             Key = subshaderIndex + "/" + name + "/" + stage,
