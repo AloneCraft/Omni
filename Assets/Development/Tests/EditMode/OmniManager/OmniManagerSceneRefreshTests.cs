@@ -353,6 +353,10 @@ namespace Omni.Editor.Manager.Tests
             // ログを検証するこのテストでは標準のLitだけを使うModuleへ切り替えます。
             EditorSceneManager.OpenScene(LitScene,OpenSceneMode.Single);
             Assert.That(m_Window.MaterialsTabForTesting.SceneRefreshPendingForTesting,Is.True);
+            // URP本来のShaderの列はScene BRGから外してあり（RadialSceneBatchRendererExclusion）、
+            // BRGの準備がそのRendererごとに1回だけ診断ログを出します。Windowの破棄とは無関係です。
+            LogAssert.Expect(LogType.Log,new Regex(
+                @"\[Omni\]\[Scene BRG\] Source - Universal Render Pipeline/Lit is excluded by RadialSceneBatchRendererExclusion"));
 
             Object.DestroyImmediate(m_Window);
             m_Window=null;

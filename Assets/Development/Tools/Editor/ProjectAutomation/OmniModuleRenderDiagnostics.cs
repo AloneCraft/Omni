@@ -25,6 +25,50 @@ internal static class OmniModuleRenderDiagnostics
     /// variant: baseline / albedo（URP Rendering DebuggerでAlbedoだけ）/ no-shadow（主光源の影なし）/
     /// source-shader（Omni Terrainのpatchを元URPのShaderで描く）/ standard（RadialCamera無効）。
     /// </summary>
+    /// <summary>Module Sceneの列（左からURP、Radial恒等、Radial対数）の名前です。</summary>
+    private static readonly string[] ColumnNames = { "urp", "identity", "log" };
+
+    /// <summary>
+    /// 列の境界（画素）です。撮影ごとに <see cref="UpdateColumnBoundaries"/> で決めます。
+    /// </summary>
+    private static readonly int[] s_ColumnBoundaries = { Width / 3, Width * 2 / 3 };
+
+    private static int ColumnOf(int x)
+    {
+        if (x >= s_ColumnBoundaries[1])
+        {
+            return 2;
+        }
+        return x >= s_ColumnBoundaries[0] ? 1 : 0;
+    }
+
+    /// <summary>
+    /// 3列の固定位置（名前が「Source - 」「Identity - 」「Omni - 」のFixture）をCameraへ投影し、隣どうしの中点を
+    /// 列の境界にします。見つからなければ画像を3等分します（Module Builderの撮影と同じ規則）。
+    /// </summary>
+    private static void UpdateColumnBoundaries(Scene scene, Camera camera)
+    {
+        string[] prefixes = { "Source - ", "Identity - ", "Omni - " };
+        Transform[] transforms = scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+            .ToArray();
+        var centers = new float[prefixes.Length];
+        for (int column = 0; column < prefixes.Length; column++)
+        {
+            Transform anchor = transforms.FirstOrDefault(item =>
+                item.name.StartsWith(prefixes[column], StringComparison.Ordinal));
+            if (anchor == null)
+            {
+                s_ColumnBoundaries[0] = Width / 3;
+                s_ColumnBoundaries[1] = Width * 2 / 3;
+                return;
+            }
+            centers[column] = camera.WorldToViewportPoint(anchor.position).x;
+        }
+        s_ColumnBoundaries[0] = Mathf.RoundToInt((centers[0] + centers[1]) * 0.5f * Width);
+        s_ColumnBoundaries[1] = Mathf.RoundToInt((centers[1] + centers[2]) * 0.5f * Width);
+    }
+
     internal static string DiagnoseModule(string variant)
     {
         Scene scene = SceneManager.GetActiveScene();
@@ -210,6 +254,7 @@ internal static class OmniModuleRenderDiagnostics
 
     private static void Measure(Camera camera, StringBuilder report)
     {
+        UpdateColumnBoundaries(camera.gameObject.scene, camera);
         var target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
         var texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false, false);
         RenderTexture previousTarget = camera.targetTexture;
@@ -223,9 +268,9 @@ internal static class OmniModuleRenderDiagnostics
             texture.Apply(false, false);
             Color32[] pixels = texture.GetPixels32();
             Color32 background = s_Background;
-            double[] luma = new double[2];
-            int[] count = new int[2];
-            double[] rgb = new double[6];
+            double[] luma = new double[ColumnNames.Length];
+            int[] count = new int[ColumnNames.Length];
+            double[] rgb = new double[ColumnNames.Length * 3];
             for (int index = 0; index < pixels.Length; index++)
             {
                 Color32 pixel = pixels[index];
@@ -235,17 +280,17 @@ internal static class OmniModuleRenderDiagnostics
                 {
                     continue;
                 }
-                int side = index % Width < Width / 2 ? 0 : 1;
+                int side = ColumnOf(index % Width);
                 count[side]++;
                 luma[side] += (0.2126 * pixel.r + 0.7152 * pixel.g + 0.0722 * pixel.b) / 255.0;
                 rgb[side * 3] += pixel.r / 255.0;
                 rgb[side * 3 + 1] += pixel.g / 255.0;
                 rgb[side * 3 + 2] += pixel.b / 255.0;
             }
-            for (int side = 0; side < 2; side++)
+            for (int side = 0; side < ColumnNames.Length; side++)
             {
                 double n = Math.Max(1, count[side]);
-                report.Append(side == 0 ? " | source" : " | omni")
+                report.Append(" | ").Append(ColumnNames[side])
                     .Append(" pixels=").Append(count[side])
                     .Append(" luma=").Append((luma[side] / n).ToString("F3"))
                     .Append(" rgb=(").Append((rgb[side * 3] / n).ToString("F2")).Append(',')
@@ -434,10 +479,10 @@ internal static class OmniModuleRenderDiagnostics
     }
 
     /// <summary>
-    /// 床に落ちる影の位置を左右（Source／Omni）で比べます。床と影あり、床と影なし（Lightの影を切る）、
+    /// 床に落ちる影の位置を3列（URP／Radial恒等／Radial対数）で比べます。床と影あり、床と影なし（Lightの影を切る）、
     /// 床なし（灰色の背景）の3枚を撮り、影の領域（影を切ると明るくなる床の画素）と物体の領域（床なしで背景と
     /// 異なる画素）の重心を画面座標（左上が原点）で返します。Renderer側は触らないのでBRGでもLegacyでも同じに測れます。
-    /// mode: radial（保存どおり）/ standard（RadialCamera無効）。末尾に「-swap」を付けると左右の物体の材質を入れ替え、
+    /// mode: radial（保存どおり）/ standard（RadialCamera無効）。末尾に「-swap」を付けると両端（URPとRadial対数）の物体の材質を入れ替え、
     /// 差が画面上の位置（遠近）に付くのか、材質（Shaderの影Pass）に付くのかを区別します。
     /// </summary>
     internal static string DiagnoseShadowOffset(string mode)
@@ -492,13 +537,14 @@ internal static class OmniModuleRenderDiagnostics
             }
             if (swap)
             {
-                if (pair.Length != 2)
+                if (pair.Length != ColumnNames.Length)
                 {
-                    throw new InvalidOperationException("材質の入れ替えには左右2つのRendererが必要です（現在" + pair.Length + "）。");
+                    throw new InvalidOperationException("材質の入れ替えには3列のRendererが必要です（現在" + pair.Length + "）。");
                 }
-                pair[0].sharedMaterials = pairMaterials[1];
-                pair[1].sharedMaterials = pairMaterials[0];
-                report.Append(", swapped=").Append(pair[0].name).Append("<->").Append(pair[1].name);
+                int last = pair.Length - 1;
+                pair[0].sharedMaterials = pairMaterials[last];
+                pair[last].sharedMaterials = pairMaterials[0];
+                report.Append(", swapped=").Append(pair[0].name).Append("<->").Append(pair[last].name);
             }
 
             RadialGlobalRenderSystem.MarkDirty();
@@ -522,15 +568,16 @@ internal static class OmniModuleRenderDiagnostics
             RadialGlobalRenderSystem.ApplyForCamera(camera);
             Color32[] withoutFloor = RenderPixels(camera);
 
+            UpdateColumnBoundaries(scene, camera);
             Color32 grey = s_Background;
-            for (int side = 0; side < 2; side++)
+            for (int side = 0; side < ColumnNames.Length; side++)
             {
                 double shadowX = 0.0, shadowY = 0.0, objectX = 0.0, objectY = 0.0, objectLuma = 0.0;
                 int shadowCount = 0, objectCount = 0;
                 for (int index = 0; index < withShadow.Length; index++)
                 {
                     int x = index % Width;
-                    if ((x < Width / 2) != (side == 0))
+                    if (ColumnOf(x) != side)
                     {
                         continue;
                     }
@@ -551,7 +598,7 @@ internal static class OmniModuleRenderDiagnostics
                         shadowCount++;
                     }
                 }
-                report.Append(side == 0 ? " | source" : " | omni")
+                report.Append(" | ").Append(ColumnNames[side])
                     .Append(" object=").Append(objectCount).Append(" shadow=").Append(shadowCount);
                 if (objectCount > 0)
                 {

@@ -40,7 +40,7 @@ namespace Omni.Editor.Manager
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string EvidenceRoot="TestResults/ShaderVerification";
         private const string ModuleGenerationStamp=
-            "__OmniStandardUrpVerificationModule_v4";
+            "__OmniStandardUrpVerificationModule_v6";
         private const string UnsupportedGenerationStamp=
             "__OmniUnsupportedShaderVerification_v4";
         private const string ModuleCameraName="Main Camera";
@@ -48,6 +48,13 @@ namespace Omni.Editor.Manager
         private const int ModuleCaptureWidth=640;
         private const int ModuleCaptureHeight=360;
         private const int RadialOmniVisiblePixels=100;
+        private const int ColumnCount=3;
+        private const int UrpColumn=0;
+        private const int IdentityColumn=1;
+        private const int LogColumn=2;
+        private static readonly Vector3 UrpFixturePosition=new Vector3(-3.2f,1.1f,0f);
+        private static readonly Vector3 IdentityFixturePosition=new Vector3(0f,1.1f,0f);
+        private static readonly Vector3 LogFixturePosition=new Vector3(3.2f,1.1f,0f);
         private static readonly Color CaptureBackground=new Color(0.5f,0.5f,0.5f,1f);
 
         [Serializable]
@@ -73,12 +80,17 @@ namespace Omni.Editor.Manager
             public int rendererCount;
             public int particleSystemCount;
             public int nonBackgroundPixels;
-            public int sourceSidePixels;
-            public int omniSidePixels;
-            public int standardSourceSidePixels;
-            public int standardOmniSidePixels;
-            public float omniSideMeanLuma;
-            public float standardOmniSideMeanLuma;
+            public int urpPixels;
+            public int identityPixels;
+            public int logPixels;
+            public float urpMeanLuma;
+            public float identityMeanLuma;
+            public float logMeanLuma;
+            public int standardUrpPixels;
+            public int standardIdentityPixels;
+            public int standardLogPixels;
+            public float standardIdentityMeanLuma;
+            public float standardLogMeanLuma;
             public int errorMagentaPixels;
             public bool visualVerified;
             public string visualStatus;
@@ -105,13 +117,12 @@ namespace Omni.Editor.Manager
         private readonly struct ImageMetrics
         {
             public ImageMetrics(int nonBackgroundPixels,int errorMagentaPixels,string imageSha256,
-                int yellowPixels=0,int blackPixels=0,int redPixels=0,int leftHalfPixels=0,
-                float leftHalfLuma=0f,float rightHalfLuma=0f)
+                int yellowPixels=0,int blackPixels=0,int redPixels=0,
+                int[] columnPixels=null,float[] columnMeanLuma=null)
             {
                 NonBackgroundPixels=nonBackgroundPixels;
-                LeftHalfPixels=leftHalfPixels;
-                LeftHalfMeanLuma=leftHalfLuma;
-                RightHalfMeanLuma=rightHalfLuma;
+                ColumnPixels=columnPixels??new int[ColumnCount];
+                ColumnMeanLuma=columnMeanLuma??new float[ColumnCount];
                 ErrorMagentaPixels=errorMagentaPixels;
                 ImageSha256=imageSha256;
                 YellowPixels=yellowPixels;
@@ -120,14 +131,13 @@ namespace Omni.Editor.Manager
             }
 
             public int NonBackgroundPixels { get; }
-            /// <summary>画像の左半分（Module Sceneでは元Shader側）の背景以外の画素数です。</summary>
-            public int LeftHalfPixels { get; }
-            /// <summary>画像の右半分（Module SceneではOmni側）の背景以外の画素数です。</summary>
-            public int RightHalfPixels => NonBackgroundPixels-LeftHalfPixels;
-            /// <summary>左半分の背景以外の画素の平均輝度（0〜1）です。</summary>
-            public float LeftHalfMeanLuma { get; }
-            /// <summary>右半分の背景以外の画素の平均輝度（0〜1）です。</summary>
-            public float RightHalfMeanLuma { get; }
+            /// <summary>
+            /// 列（Module Sceneでは左からURP、Radial恒等、Radial対数）ごとの背景以外の画素数です。
+            /// Radialの写像は目からの方向を保つため、列は画面上で入れ替わりません。
+            /// </summary>
+            public int[] ColumnPixels { get; }
+            /// <summary>列ごとの背景以外の画素の平均輝度（0〜1）です。</summary>
+            public float[] ColumnMeanLuma { get; }
             public int ErrorMagentaPixels { get; }
             public string ImageSha256 { get; }
             public int YellowPixels { get; }
@@ -242,22 +252,36 @@ namespace Omni.Editor.Manager
             AssetDatabase.DeleteAsset(
                 MaterialRoot+"/Unsupported/UnsupportedSprite.asset");
             DeleteUnexpectedModuleScenes(expectedModulePaths);
-            // 標準描画では描かれるOmni側が、Radial有効時だけ欠ける／暗くなるModuleを結果に明示します（判定は変えず、隠さない）。
+            // 同じフレームの列どうしを比べ、欠ける／暗くなるModuleを結果に明示します（判定は変えず、隠さない）。
+            // Radial対数をRadial恒等と比べると対数写像だけの影響、Radial恒等をURPと比べると生成Shaderの忠実度が分かります。
             string[] radialOmniMissing=capture.modules
-                .Where(module=>module.omniSidePixels<RadialOmniVisiblePixels&&
-                    module.standardOmniSidePixels>=RadialOmniVisiblePixels)
+                .Where(module=>module.logPixels<RadialOmniVisiblePixels&&
+                    module.identityPixels>=RadialOmniVisiblePixels)
                 .Select(module=>module.name)
                 .ToArray();
             string[] radialOmniDark=capture.modules
-                .Where(module=>module.omniSidePixels>=RadialOmniVisiblePixels&&
-                    module.standardOmniSidePixels>=RadialOmniVisiblePixels&&
-                    module.omniSideMeanLuma<module.standardOmniSideMeanLuma*0.5f)
+                .Where(module=>module.logPixels>=RadialOmniVisiblePixels&&
+                    module.identityPixels>=RadialOmniVisiblePixels&&
+                    module.logMeanLuma<module.identityMeanLuma*0.5f)
+                .Select(module=>module.name)
+                .ToArray();
+            string[] radialIdentityMissing=capture.modules
+                .Where(module=>module.identityPixels<RadialOmniVisiblePixels&&
+                    module.urpPixels>=RadialOmniVisiblePixels)
+                .Select(module=>module.name)
+                .ToArray();
+            string[] radialIdentityDark=capture.modules
+                .Where(module=>module.identityPixels>=RadialOmniVisiblePixels&&
+                    module.urpPixels>=RadialOmniVisiblePixels&&
+                    module.identityMeanLuma<module.urpMeanLuma*0.5f)
                 .Select(module=>module.name)
                 .ToArray();
             return $"Standard URP verification modules built: modules={entries.Count}, "+
                 $"errorMagentaPixels={capture.errorMagentaPixels}, "+
                 $"radialOmniMissing=[{string.Join(",",radialOmniMissing)}], "+
-                $"radialOmniDark=[{string.Join(",",radialOmniDark)}], root={ModuleSceneRoot}";
+                $"radialOmniDark=[{string.Join(",",radialOmniDark)}], "+
+                $"radialIdentityMissing=[{string.Join(",",radialIdentityMissing)}], "+
+                $"radialIdentityDark=[{string.Join(",",radialIdentityDark)}], root={ModuleSceneRoot}";
         }
 
         /// <summary>
@@ -282,8 +306,11 @@ namespace Omni.Editor.Manager
             ImageMetrics metrics=CaptureModuleRoot(camera,root,scenePath);
             ImageMetrics standard=CaptureModuleRoot(camera,root,scenePath,standard:true);
             return $"Captured {scenePath}: radial={IsRadialEnabled(camera)}, "+
-                $"sourceSide={metrics.LeftHalfPixels}, omniSide={metrics.RightHalfPixels}, "+
-                $"standardSourceSide={standard.LeftHalfPixels}, standardOmniSide={standard.RightHalfPixels}, "+
+                $"urp={metrics.ColumnPixels[UrpColumn]}, identity={metrics.ColumnPixels[IdentityColumn]}, "+
+                $"log={metrics.ColumnPixels[LogColumn]}, "+
+                $"standardUrp={standard.ColumnPixels[UrpColumn]}, "+
+                $"standardIdentity={standard.ColumnPixels[IdentityColumn]}, "+
+                $"standardLog={standard.ColumnPixels[LogColumn]}, "+
                 $"magenta={metrics.ErrorMagentaPixels+standard.ErrorMagentaPixels}";
         }
 
@@ -389,7 +416,8 @@ namespace Omni.Editor.Manager
 
             string sourceName=Path.GetFileNameWithoutExtension(entry.SourcePath);
             string safeName=Sanitize(sourceName);
-            var root=new GameObject($"{index+1:00} {sourceName} - Source left, Omni right");
+            var root=new GameObject(
+                $"{index+1:00} {sourceName} - URP left, Radial identity center, Radial log right");
             root.transform.SetParent(parent,false);
             int column=index%4;
             int row=index/4;
@@ -400,13 +428,16 @@ namespace Omni.Editor.Manager
             Material omni=GetOrCreateMaterial(
                 $"{MaterialRoot}/{index+1:00}_{safeName}_Omni.mat",entry.OmniShader,index);
             GameObject sourceFixture=CreateFixture(
-                root.transform,"Source",new Vector3(-1.6f,1.1f,0f),source,entry.SourcePath);
+                root.transform,"Source",UrpFixturePosition,source,entry.SourcePath,urp:true);
+            GameObject identityFixture=CreateFixture(
+                root.transform,"Identity",IdentityFixturePosition,omni,entry.SourcePath,identity:true);
             GameObject omniFixture=CreateFixture(
-                root.transform,"Omni",new Vector3(1.6f,1.1f,0f),omni,entry.SourcePath);
+                root.transform,"Omni",LogFixturePosition,omni,entry.SourcePath);
             bool terrainShader=IsTerrainShader(entry.SourcePath);
             if(RequiresTerrainClosureFixture(entry.SourcePath))
             {
                 sourceFixture.GetComponent<Renderer>().enabled=false;
+                identityFixture.GetComponent<Renderer>().enabled=false;
                 omniFixture.GetComponent<Renderer>().enabled=false;
                 Shader sourceOwner=Shader.Find("Universal Render Pipeline/Terrain/Lit");
                 Shader omniOwner=Shader.Find(
@@ -422,35 +453,46 @@ namespace Omni.Editor.Manager
                 Material omniClosure=GetOrCreateMaterial(
                     $"{MaterialRoot}/{index+1:00}_{safeName}_ClosureOmni.mat",
                     omniOwner,index);
+                const string closureOwnerPath=
+                    "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader";
                 CreateFixture(
                     root.transform,"Source Terrain/Lit closure owner",
-                    new Vector3(-1.6f,1.1f,0f),sourceClosure,
-                    "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader");
+                    UrpFixturePosition,sourceClosure,closureOwnerPath,urp:true);
+                CreateFixture(
+                    root.transform,"Identity Terrain/Lit closure owner",
+                    IdentityFixturePosition,omniClosure,closureOwnerPath,identity:true);
                 CreateFixture(
                     root.transform,"Omni Terrain/Lit closure owner",
-                    new Vector3(1.6f,1.1f,0f),omniClosure,
-                    "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader");
+                    LogFixturePosition,omniClosure,closureOwnerPath);
                 CreateTerrainFixture(
-                    root.transform,"Source Terrain",new Vector3(-1.6f,1.1f,0f),
+                    root.transform,"Source Terrain",UrpFixturePosition,
                     sourceClosure,entry.SourcePath);
                 CreateTerrainFixture(
-                    root.transform,"Omni Terrain",new Vector3(1.6f,1.1f,0f),
+                    root.transform,"Identity Terrain",IdentityFixturePosition,
+                    omniClosure,entry.SourcePath,identity:true);
+                CreateTerrainFixture(
+                    root.transform,"Omni Terrain",LogFixturePosition,
                     omniClosure,entry.SourcePath);
             }
             else if(terrainShader)
             {
                 sourceFixture.GetComponent<Renderer>().enabled=false;
+                identityFixture.GetComponent<Renderer>().enabled=false;
                 omniFixture.GetComponent<Renderer>().enabled=false;
                 CreateTerrainFixture(
-                    root.transform,"Source Terrain",new Vector3(-1.6f,1.1f,0f),
+                    root.transform,"Source Terrain",UrpFixturePosition,
                     source,entry.SourcePath);
                 CreateTerrainFixture(
-                    root.transform,"Omni Terrain",new Vector3(1.6f,1.1f,0f),
+                    root.transform,"Identity Terrain",IdentityFixturePosition,
+                    omni,entry.SourcePath,identity:true);
+                CreateTerrainFixture(
+                    root.transform,"Omni Terrain",LogFixturePosition,
                     omni,entry.SourcePath);
             }
             else if(RequiresExplicitPassFixture(entry.SourcePath))
             {
                 sourceFixture.GetComponent<Renderer>().enabled=false;
+                identityFixture.GetComponent<Renderer>().enabled=false;
                 omniFixture.GetComponent<Renderer>().enabled=false;
                 Mesh mesh=sourceFixture.GetComponent<MeshFilter>().sharedMesh;
                 var explicitPass=
@@ -458,10 +500,12 @@ namespace Omni.Editor.Manager
                 explicitPass.Configure(
                     mesh,source,omni,
                     sourceFixture.transform.localPosition,
+                    identityFixture.transform.localPosition,
                     omniFixture.transform.localPosition,
                     sourceFixture.transform.localScale,0);
             }
-            CreateLabel(root.transform,sourceName+"\nSource                         Omni",
+            CreateLabel(root.transform,
+                sourceName+"\nURP                Radial identity                Radial log",
                 $"{MaterialRoot}/Labels/{index+1:00}_Label.mat");
             return root;
         }
@@ -505,8 +549,12 @@ namespace Omni.Editor.Manager
             }
         }
 
+        /// <param name="identity">Radial恒等の列ならtrue。RendererへRadialIdentityWarpを付けます。</param>
+        /// <param name="urp">URP本来のShaderの列ならtrue。Scene BRGはMaterialのRadial版で描くため、
+        /// RadialSceneBatchRendererExclusionでScene BRGから外し、URPのRendererのまま描きます。</param>
         private static GameObject CreateFixture(
-            Transform parent,string name,Vector3 position,Material material,string sourcePath)
+            Transform parent,string name,Vector3 position,Material material,string sourcePath,
+            bool identity=false,bool urp=false)
         {
             bool particle=sourcePath.IndexOf("/Particles/",StringComparison.OrdinalIgnoreCase)>=0;
             PrimitiveType type=sourcePath.IndexOf("Terrain",StringComparison.OrdinalIgnoreCase)>=0
@@ -525,6 +573,14 @@ namespace Omni.Editor.Manager
                 ? new Vector3(0.3f,0.3f,0.3f)
                 : Vector3.one*1.4f;
             fixture.GetComponent<Renderer>().sharedMaterial=material;
+            if(identity)
+            {
+                fixture.AddComponent<RadialIdentityWarp>();
+            }
+            if(urp)
+            {
+                fixture.AddComponent<Omni.BatchRendering.RadialSceneBatchRendererExclusion>();
+            }
 
             if(sourcePath.IndexOf(
                     "SpatialMappingOcclusion",StringComparison.OrdinalIgnoreCase)>=0)
@@ -552,11 +608,20 @@ namespace Omni.Editor.Manager
             shape.shapeType=ParticleSystemShapeType.Sphere;
             shape.radius=0.7f;
             particleObject.GetComponent<ParticleSystemRenderer>().sharedMaterial=material;
+            if(identity)
+            {
+                particleObject.AddComponent<RadialIdentityWarp>();
+            }
+            if(urp)
+            {
+                particleObject.AddComponent<Omni.BatchRendering.RadialSceneBatchRendererExclusion>();
+            }
             return fixture;
         }
 
         private static void CreateTerrainFixture(
-            Transform parent,string name,Vector3 center,Material material,string sourcePath)
+            Transform parent,string name,Vector3 center,Material material,string sourcePath,
+            bool identity=false)
         {
             TerrainData terrainData=GetOrCreateTerrainData();
             GameObject terrainObject=Terrain.CreateTerrainGameObject(terrainData);
@@ -576,6 +641,10 @@ namespace Omni.Editor.Manager
                     ?0f
                     :1000f;
             terrain.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On;
+            if(identity)
+            {
+                terrainObject.AddComponent<RadialIdentityWarp>();
+            }
         }
 
         private static TerrainData GetOrCreateTerrainData()
@@ -1012,11 +1081,17 @@ namespace Omni.Editor.Manager
                        material!=null&&material.shader==entry.SourceShader))&&
                 renderers.Any(renderer=>renderer.sharedMaterials.Any(material=>
                     material!=null&&material.shader==entry.OmniShader));
-            if(!shaderReferencesCurrent||!IsTerrainShader(entry.SourcePath))
-                return shaderReferencesCurrent;
+            if(!shaderReferencesCurrent||
+               root.GetComponentsInChildren<RadialIdentityWarp>(true).Length==0||
+               root.GetComponentsInChildren<Omni.BatchRendering.RadialSceneBatchRendererExclusion>(true)
+                   .Length==0)
+                return false;
+            if(!IsTerrainShader(entry.SourcePath))
+                return true;
 
             Terrain[] terrains=root.GetComponentsInChildren<Terrain>(true);
-            if(terrains.Length!=2)
+            if(terrains.Length!=3||
+               terrains.Count(terrain=>terrain.GetComponent<RadialIdentityWarp>()!=null)!=1)
                 return false;
             string safeName=Sanitize(Path.GetFileNameWithoutExtension(entry.SourcePath));
             string prefix=$"{MaterialRoot}/{index+1:00}_{safeName}";
@@ -1327,12 +1402,17 @@ namespace Omni.Editor.Manager
                     particleSystemCount=
                         root.GetComponentsInChildren<ParticleSystem>(true).Length,
                     nonBackgroundPixels=metrics.NonBackgroundPixels,
-                    sourceSidePixels=metrics.LeftHalfPixels,
-                    omniSidePixels=metrics.RightHalfPixels,
-                    standardSourceSidePixels=standard.LeftHalfPixels,
-                    standardOmniSidePixels=standard.RightHalfPixels,
-                    omniSideMeanLuma=metrics.RightHalfMeanLuma,
-                    standardOmniSideMeanLuma=standard.RightHalfMeanLuma,
+                    urpPixels=metrics.ColumnPixels[UrpColumn],
+                    identityPixels=metrics.ColumnPixels[IdentityColumn],
+                    logPixels=metrics.ColumnPixels[LogColumn],
+                    urpMeanLuma=metrics.ColumnMeanLuma[UrpColumn],
+                    identityMeanLuma=metrics.ColumnMeanLuma[IdentityColumn],
+                    logMeanLuma=metrics.ColumnMeanLuma[LogColumn],
+                    standardUrpPixels=standard.ColumnPixels[UrpColumn],
+                    standardIdentityPixels=standard.ColumnPixels[IdentityColumn],
+                    standardLogPixels=standard.ColumnPixels[LogColumn],
+                    standardIdentityMeanLuma=standard.ColumnMeanLuma[IdentityColumn],
+                    standardLogMeanLuma=standard.ColumnMeanLuma[LogColumn],
                     errorMagentaPixels=metrics.ErrorMagentaPixels,
                     visualVerified=visualVerified,
                     visualStatus=visualStatus,
@@ -1401,7 +1481,8 @@ namespace Omni.Editor.Manager
                 string suffix=standard?"_Standard":string.Empty;
                 return RenderCapture(
                     camera,ModuleCaptureWidth,ModuleCaptureHeight,
-                    $"{EvidenceRoot}/Modules/{safeName}{suffix}.png",0,int.MaxValue);
+                    $"{EvidenceRoot}/Modules/{safeName}{suffix}.png",0,int.MaxValue,
+                    ComputeColumnBoundaries(camera,root));
             }
             finally
             {
@@ -1418,6 +1499,29 @@ namespace Omni.Editor.Manager
             }
         }
 
+        /// <summary>
+        /// 列の境界（Viewportの横位置0〜1）を返します。3列の固定位置（名前が「Source - 」「Identity - 」「Omni - 」の
+        /// Fixture。TerrainやExplicit PassのModuleでも無効のまま同じ位置に残ります）を撮影Cameraへ投影し、隣どうしの中点に置きます。
+        /// 画像の3等分にすると、画角によっては両端の物体が境界にかかって中央の列に数えられます。
+        /// </summary>
+        private static float[] ComputeColumnBoundaries(Camera camera,GameObject root)
+        {
+            string[] prefixes={ "Source - ","Identity - ","Omni - " };
+            var centers=new float[prefixes.Length];
+            Transform[] transforms=root.GetComponentsInChildren<Transform>(true);
+            for(int column=0;column<prefixes.Length;column++)
+            {
+                Transform anchor=transforms.FirstOrDefault(item=>
+                    item.name.StartsWith(prefixes[column],StringComparison.Ordinal));
+                if(anchor==null)
+                {
+                    return null;
+                }
+                centers[column]=camera.WorldToViewportPoint(anchor.position).x;
+            }
+            return new[] { (centers[0]+centers[1])*0.5f,(centers[1]+centers[2])*0.5f };
+        }
+
         private static void SimulateParticles(IEnumerable<ParticleSystem> systems)
         {
             foreach(ParticleSystem system in systems)
@@ -1426,10 +1530,19 @@ namespace Omni.Editor.Manager
             }
         }
 
+        /// <param name="columnBoundaries">列の境界（Viewportの横位置）。nullなら画像を3等分します。</param>
         private static ImageMetrics RenderCapture(
             Camera camera,int width,int height,string relativePath,
-            int minimumNonBackgroundPixels,int maximumErrorMagentaPixels)
+            int minimumNonBackgroundPixels,int maximumErrorMagentaPixels,
+            float[] columnBoundaries=null)
         {
+            int firstBoundary=width/ColumnCount;
+            int secondBoundary=width*2/ColumnCount;
+            if(columnBoundaries!=null)
+            {
+                firstBoundary=Mathf.RoundToInt(columnBoundaries[0]*width);
+                secondBoundary=Mathf.RoundToInt(columnBoundaries[1]*width);
+            }
             var renderTexture=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32);
             var texture=new Texture2D(width,height,TextureFormat.RGBA32,false,false);
             RenderTexture previousActive=RenderTexture.active;
@@ -1452,9 +1565,8 @@ namespace Omni.Editor.Manager
                 Color32[] pixels=texture.GetPixels32();
                 Color32 background=camera.backgroundColor;
                 int nonBackground=0;
-                int leftHalf=0;
-                double leftLuma=0.0;
-                double rightLuma=0.0;
+                var columnPixels=new int[ColumnCount];
+                var columnLuma=new double[ColumnCount];
                 int errorMagenta=0;
                 int yellow=0;
                 int black=0;
@@ -1468,15 +1580,18 @@ namespace Omni.Editor.Manager
                     {
                         nonBackground++;
                         float luma=(0.2126f*pixel.r+0.7152f*pixel.g+0.0722f*pixel.b)/255f;
-                        if(index%width<width/2)
+                        int x=index%width;
+                        int column=UrpColumn;
+                        if(x>=secondBoundary)
                         {
-                            leftHalf++;
-                            leftLuma+=luma;
+                            column=LogColumn;
                         }
-                        else
+                        else if(x>=firstBoundary)
                         {
-                            rightLuma+=luma;
+                            column=IdentityColumn;
                         }
+                        columnPixels[column]++;
+                        columnLuma[column]+=luma;
                     }
                     if(pixel.r>=250&&pixel.g<=5&&pixel.b>=250)
                     {
@@ -1499,10 +1614,17 @@ namespace Omni.Editor.Manager
 
                 byte[] png=texture.EncodeToPNG();
                 File.WriteAllBytes(Path.GetFullPath(relativePath),png);
+                var columnMeanLuma=new float[ColumnCount];
+                for(int column=0;column<ColumnCount;column++)
+                {
+                    if(columnPixels[column]>0)
+                    {
+                        columnMeanLuma[column]=(float)(columnLuma[column]/columnPixels[column]);
+                    }
+                }
                 return new ImageMetrics(
-                    nonBackground,errorMagenta,ComputeHash(png),yellow,black,red,leftHalf,
-                    leftHalf>0?(float)(leftLuma/leftHalf):0f,
-                    nonBackground>leftHalf?(float)(rightLuma/(nonBackground-leftHalf)):0f);
+                    nonBackground,errorMagenta,ComputeHash(png),yellow,black,red,
+                    columnPixels,columnMeanLuma);
             }
             finally
             {
