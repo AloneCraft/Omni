@@ -214,7 +214,8 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 事実: Windows D3D12のPlayer（`Build/OmniRenderingRegression/Windows`、Unity 6000.6.0f1）でSmokeを2回実行し、どちらも20件中14件が合格、6件（DEP-001の2件、SCL-001の4件）が「rendered-sample evidence無し」（renderedSampleCount=0、画面は全面黒）で不合格。VFX、ECS Omni BRG、VFX Hybridは合格。同じSmokeをEditor（`run-rendering-regression-smoke`）で実行すると、DEP-001は合格（サンプル15,730）、SCL-001は描画されるが画面誤差38pxで不合格、VFXとECSは色誤差で不合格。Editor側にも別の不合格がある。
 - 観測: Playerログに、BRG sidecar Shader `Omni/Generated/BRG/d5c4fa78…`（`RadialGlobalLit`由来と推定）が「not SRP Batcher compatible. Reason: UnityPerMaterial CBuffer inconsistent size inside a SubShader」で拒否される警告が出る。MeshRenderer経路はSceneのBRG sidecarで描かれるので、これが原因の候補（仮説。未確認）。関連する既知の項目: RENDER-SRPB-001（Radial Shaderのcbuffer配置。理由の文言は異なる）。
 - 切り分け済み: 2回目の実行でも同じ（再現する）。ストリッパーは残す集合のShaderのvariantを変えないので原因ではないはずだが、ストリッパーを止めたビルドとの比較（約40分）はまだ。6.6のWindows Player実描画は、これが初回の実行で、比較できる基準がない（`Docs/RenderingRegression.md`のNotRun）。
-- 次: (1) ストリッパー無効のビルド（`StripUnusedShaders=false`）で同じ6件が出るかを確認する。(2) 出るなら、sidecar Shaderの`UnityPerMaterial`をPlayerのvariantごとに調べる（`probe-shader-variants`の対象を広げる）。
+- 2026-09-29 追記: TerrainのAdd Passを外したビルド（variant 52,635 → 39,707、Build ReportのShaders 85.0 → 59.2 MB）でも、同じ6件が不合格のまま（再現する）。Add Passの除去は原因ではない。
+- 次: (1) ストリッパー無効のビルド（`StripUnusedShaders=false`。累計100,000の上限を一時的に上げる必要がある）で同じ6件が出るかを確認する。(2) 出るなら、sidecar Shaderの`UnityPerMaterial`をPlayerのvariantごとに調べる（`probe-shader-variants`の対象を広げる）。
 - Guardrail: 警告の抑制、Error Pause解除、ケースの除外を修正として扱わない。
 
 ### RENDER-BRG-MV-001: Scene BRGの物体がObject MotionVectorsを書かない
