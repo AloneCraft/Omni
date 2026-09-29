@@ -37,6 +37,7 @@ namespace Omni.Editor.Manager.Tests
             SceneView owned = null;
             Scene terminal = default;
             bool openedTerminal = false;
+            RadialLoadedScenesScope radial = null;
             RenderTexture output = null;
             Texture2D readback = null;
             RenderTexture previousActiveTarget = RenderTexture.active;
@@ -82,6 +83,8 @@ namespace Omni.Editor.Manager.Tests
                 if (SceneManager.GetActiveScene() != previousActiveScene)
                     Assert.That(SceneManager.SetActiveScene(previousActiveScene), Is.True,
                         "元のactive Sceneを復元できない");
+                // TerminalSceneは標準状態で保存されているので、Radialで描くためにここで切り替えます。
+                radial = RadialLoadedScenesScope.Enter(terminal);
                 Camera sourceCamera = terminal.GetRootGameObjects()
                     .SelectMany(root => root.GetComponentsInChildren<Camera>(true))
                     .Single(item => item.name == "MainCamera" &&
@@ -192,6 +195,7 @@ namespace Omni.Editor.Manager.Tests
                     if (owned.rootVisualElement.panel != null) owned.Close();
                     else Object.DestroyImmediate(owned);
                 }
+                radial?.Dispose();
                 if (openedTerminal && terminal.IsValid() && terminal.isLoaded)
                 {
                     if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)

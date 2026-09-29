@@ -792,6 +792,7 @@ namespace Omni.Verification.Tests
                 $"-{mode}-{(terminalOffset ? "translated" : "origin")}-{(brg ? "brg" : "legacy")}";
             string directory = Path.GetFullPath(Path.Combine("TestResults", "DecalSurfaceOctave", runId));
             Directory.CreateDirectory(directory);
+            RadialLoadedScenesScope radialScope = null;
             try
             {
                 RadialSceneBatchRendererService.SetMode(brg
@@ -801,6 +802,8 @@ namespace Omni.Verification.Tests
                 RadialGlobalRenderSystem.WarpEnabled = true;
                 Scene scene = EditorSceneManager.OpenScene(
                     DecalVerificationSceneBuilder.ScenePath, OpenSceneMode.Single);
+                // 保存済みSceneは標準状態です。HEADまでと同じRadial状態で測るため、このSceneだけを切り替えます。
+                radialScope = RadialLoadedScenesScope.Enter(scene);
                 string brgPreparation = null;
                 if (brg)
                 {
@@ -868,6 +871,7 @@ namespace Omni.Verification.Tests
             }
             finally
             {
+                radialScope?.Dispose();
                 RadialGlobalRenderSystem.WarpEnabled = previousWarp;
                 try
                 {
@@ -897,6 +901,7 @@ namespace Omni.Verification.Tests
                 DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + $"-Forward-origin-brg-readback-{readResidentGpu}"));
             Directory.CreateDirectory(directory);
             var report = new BrgRebuildReport { readResidentGpu = readResidentGpu };
+            RadialLoadedScenesScope radialScope = null;
             try
             {
                 // 成功している床チェッカーと同じ準備順。材質・位置・Stepは途中で変更しない。
@@ -904,6 +909,8 @@ namespace Omni.Verification.Tests
                 RadialSceneBatchRendererService.ProcessPendingChanges();
                 RadialGlobalRenderSystem.WarpEnabled = true;
                 Scene scene = EditorSceneManager.OpenScene(DecalVerificationSceneBuilder.ScenePath, OpenSceneMode.Single);
+                // 保存済みSceneは標準状態です。HEADまでと同じRadial状態で測るため、このSceneだけを切り替えます。
+                radialScope = RadialLoadedScenesScope.Enter(scene);
                 report.preparation = Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
                     .PrepareLoadedSceneSidecarsForAutomation();
                 Camera camera = Find<Camera>(scene, DecalVerificationSceneBuilder.CameraName);
@@ -969,6 +976,7 @@ namespace Omni.Verification.Tests
             }
             finally
             {
+                radialScope?.Dispose();
                 try
                 {
                     File.WriteAllText(Path.Combine(directory, "rebuild-diagnostic.json"), JsonUtility.ToJson(report, true));
@@ -1240,12 +1248,15 @@ namespace Omni.Verification.Tests
             var results = new List<string>();
             bool previousPngOnly = surfaceInputsPngOnly;
             surfaceInputsPngOnly = true;
+            RadialLoadedScenesScope radialScope = null;
             try
             {
                 RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
                 RadialSceneBatchRendererService.ProcessPendingChanges();
                 RadialGlobalRenderSystem.WarpEnabled = true;
                 Scene scene = EditorSceneManager.OpenScene(DecalVerificationSceneBuilder.ScenePath, OpenSceneMode.Single);
+                // 保存済みSceneは標準状態です。HEADまでと同じRadial状態で測るため、このSceneだけを切り替えます。
+                radialScope = RadialLoadedScenesScope.Enter(scene);
                 Camera camera = Find<Camera>(scene, DecalVerificationSceneBuilder.CameraName);
                 Renderer receiver = Find<Renderer>(scene, DecalVerificationSceneBuilder.ReceiverName);
                 Find<DecalProjector>(scene, DecalVerificationSceneBuilder.ProjectorName).enabled = false;
@@ -1364,6 +1375,7 @@ namespace Omni.Verification.Tests
             }
             finally
             {
+                radialScope?.Dispose();
                 surfaceInputsPngOnly = previousPngOnly;
                 File.WriteAllLines(Path.Combine(directory, "measurements.txt"), results);
                 RadialGlobalRenderSystem.WarpEnabled = previousWarp;
@@ -1530,6 +1542,7 @@ namespace Omni.Verification.Tests
             string directory = Path.GetFullPath(Path.Combine("TestResults", "DecalOctave", runId));
             Directory.CreateDirectory(directory);
             var measurements = new List<Comparison>();
+            RadialLoadedScenesScope radialScope = null;
             try
             {
                 // 通常Rendererの深度復元を単独で測定します。backendと元Sceneはfinallyで復元します。
@@ -1539,6 +1552,8 @@ namespace Omni.Verification.Tests
                 RadialSceneBatchRendererService.ProcessPendingChanges();
                 RadialGlobalRenderSystem.WarpEnabled = true;
                 Scene scene = EditorSceneManager.OpenScene(DecalVerificationSceneBuilder.ScenePath, OpenSceneMode.Single);
+                // 保存済みSceneは標準状態です。HEADまでと同じRadial状態で測るため、このSceneだけを切り替えます。
+                radialScope = RadialLoadedScenesScope.Enter(scene);
                 if (brg)
                 {
                     string preparation = Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
@@ -1640,6 +1655,7 @@ namespace Omni.Verification.Tests
             }
             finally
             {
+                radialScope?.Dispose();
                 RadialGlobalRenderSystem.WarpEnabled = previousWarp;
                 try
                 {

@@ -501,6 +501,7 @@ namespace Omni.Editor.Manager.Tests
             Material sidecar = CreateMaterial("Sidecar");
             Shader radialShader = AssetDatabase.LoadAssetAtPath<Shader>(
                 "Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader");
+            EnsureStencilBrgShaderGenerated();
             Shader expectedShader = RadialSceneBrgEditorIntegration
                 .GetExpectedBrgShaderForTests(radialShader);
             Assert.That(expectedShader, Is.Not.Null);
@@ -547,6 +548,7 @@ namespace Omni.Editor.Manager.Tests
                 "Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader";
             Shader radialShader = AssetDatabase.LoadAssetAtPath<Shader>(radialShaderPath);
             Assert.That(radialShader, Is.Not.Null, radialShaderPath);
+            EnsureStencilBrgShaderGenerated();
             Shader expectedShader = RadialSceneBrgEditorIntegration
                 .GetExpectedBrgShaderForTests(radialShader);
             Assert.That(expectedShader, Is.Not.Null);
@@ -1527,6 +1529,41 @@ namespace Omni.Editor.Manager.Tests
             }
 
             return sidecars;
+        }
+
+        /// <summary>
+        /// BRG Shaderは追跡しない生成物（Assets/Radial/BRG）なので、以前の生成が残っている前提にせず、
+        /// RadialStencilOnlyを使う一時MaterialのRendererをアクティブSceneへ置き、sidecar準備で生成させます。
+        /// </summary>
+        private void EnsureStencilBrgShaderGenerated()
+        {
+            const string folder = "Assets/__RadialBrgStencilShaderSource";
+            if (!AssetDatabase.IsValidFolder(folder))
+            {
+                AssetDatabase.CreateFolder("Assets", "__RadialBrgStencilShaderSource");
+            }
+            m_TemporaryAssetFolders.Add(folder);
+            var stencil = new Material(AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader"));
+            AssetDatabase.CreateAsset(stencil, folder + "/RadialStencil.mat");
+            var owner = new GameObject("BRG Shader Source");
+            try
+            {
+                owner.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                owner.AddComponent<MeshRenderer>().sharedMaterial = stencil;
+                bool prepared = RadialSceneBrgEditorIntegration.TryEnsureLoadedSceneSidecarsForTests(
+                    false, out RadialSceneBrgPreparationFailure failure);
+                string failureReason = string.Empty;
+                if (failure != null)
+                {
+                    failureReason = failure.Reason;
+                }
+                Assert.That(prepared, Is.True, failureReason);
+            }
+            finally
+            {
+                Object.DestroyImmediate(owner);
+            }
         }
 
         private Material CreateMaterial(string name)

@@ -134,6 +134,19 @@ Standard URP Shaderの22 Module Scene（`Functions/Shaders/Modules`）は `build
 
 開いているModule Sceneの切り分けには次の開発用コマンドを使います（結果は文字列で返り、Sceneは保存しません）。`diagnose-module:<variant>` は名札と床を隠して左右の画素数と輝度を測ります（`baseline`／`albedo`／`no-shadow`／`standard`／`source-shader`／`four-layers`）。`diagnose-shadow:<radial|standard>[-swap]` は床の影と物体の重心を左右で比べ、`-swap` で左右の材質を入れ替えて差が材質と位置のどちらに付くかを区別します（Scene BRGは材質の写しで描くので、入れ替えは `scene-brg-legacy` にしてから行います）。`diagnose-assertions:<none|radial-off|名前の一部>` はPlay中に指定物を無効にして、`Logs/Editor.log` に出る `IsFinite(distance` のアサーションを120フレーム数えます（Unityのネイティブアサーションは `Application.logMessageReceived` に届きません）。
 
+### Radialの生成物と保存状態の確認
+
+保存するSceneは元の資産だけを参照します（`RadialGenerator.md`）。次の開発用コマンドで確かめます（Sceneは保存しません）。
+
+- `report-scene-references`: ロード済みSceneの切れた参照（Missing）、生成物（`Assets/Radial`）への参照、Omni Shaderの材質参照を数えます。Scene名の後ろの `*` は未保存、`{…}` は少数のRootの名前です。
+- `report-rendering-switch-state`: 統合切替の判定に使う状態（有効なRadialCamera、適用済み・未ワープ・診断・Radialネイティブ等のスロット数、解決できない元Material）を返します。事後検証で失敗した理由の切り分けに使います。
+- `discard-active-scene-changes`: アクティブSceneの未保存の変更を捨てて開き直します。Radialへの切替を保存せずに確かめた後に使います。
+- `open-empty-scene`／`discard-scenes-open-empty`: 空の新規Sceneだけを開きます。後者は未保存の変更を捨てます。既存Sceneの状態に依存するテストを、何も開いていない状態から実行するときに使います。
+- `remove-active-scene-roots:<名前>[|children]`: アクティブSceneから名前が一致するRootを消します（既定では子を持つRootを残す）。保存済みSceneに残ったテストの残骸の掃除用です。
+- `resave-asset:<path>`: Assetを変更せずに保存し直します。Unity／URPの保存時の自動更新だけで出る差分を、Omniの処理による差分と区別します。
+
+Radial状態を前提にするテストは、Sceneを開いた直後に `RadialLoadedScenesScope.Enter(scene)` で切り替え、finallyで `Dispose` して標準へ戻します（`Omni.Manager.Tests`と`OmniVerification.Tests`に同じ補助があります）。切替はMaterialのShaderをその場で差し替えるため、戻さないと追跡中のMaterialがRadialのまま残ります。対象Sceneを渡し、テストランナーの既定Scene（Main CameraとDirectional Light）にRadialCameraを足してdirtyにしないようにします。
+
 ## Omni導入前の状態へ戻す（デバッグ用）
 
 `Window/Omni Development/Debug/Clean Project to Pre-Omni State…` は、購入者が初めて導入する状態を再現するための開発用メニューです（`Assets/Development/Tools/Editor/ProjectMaintenance`、製品には含めない）。
@@ -145,7 +158,7 @@ Standard URP Shaderの22 Module Scene（`Functions/Shaders/Modules`）は `build
   - 既定: `Assets/Radial`（と `.meta`）、`ProjectSettings/Omni`、`Library`、`Temp`、`obj`、ルート直下の `*.csproj`／`*.sln`／`*.slnx`
   - 任意: `Logs`、`TestResults`
   - `Assets/Omni`（同梱の正本）、`UserSettings`、ルートの外、リンクとジャンクションは拒否します（`OmniProjectCleanerTests`）。
-- GUIDの対応表（`Generated.manifest.json`）も消えるため、作り直したRadial資産のGUIDは変わります。実行前に現状をコミットしてください。戻すときは `git restore` と `git clean` を使います。
+- GUIDの対応表（`Generated.manifest.json`）も消えるため、作り直したRadial資産のGUIDは変わります。実行前に現状をコミットしてください。戻すときは `git restore` と `git clean` を使います。`Assets/Radial` と `Generated.manifest.json` は追跡しない生成物なので（`RadialGenerator.md`）、Gitからは戻らず、統合切替で作り直されます。
 - 共有Editorを終了させるため、自動化コマンドは用意していません。実行は利用者の明示操作だけで行います。Windows Editorのみ対応です。
 
 ## 段階Sceneと総合受入

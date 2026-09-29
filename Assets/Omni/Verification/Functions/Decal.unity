@@ -213,7 +213,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e568543c429565d4b94a7a2d6b07f728, type: 2}
+  - {fileID: 2100000, guid: ba18cb5c30702c24f828cad6d28e860f, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -387,7 +387,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0777d029ed3dffa4692f417d4aba19ca, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.DecalProjector
-  m_Material: {fileID: 2100000, guid: 031dca5efe61f934eb65b39e1dc90ef2, type: 2}
+  m_Material: {fileID: 2100000, guid: bea427ce912ef2246ba89fab0074b34d, type: 2}
   m_DrawDistance: 1000
   m_FadeScale: 1
   m_StartAngleFade: 180
@@ -520,7 +520,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e568543c429565d4b94a7a2d6b07f728, type: 2}
+  - {fileID: 2100000, guid: ba18cb5c30702c24f828cad6d28e860f, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -646,7 +646,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e568543c429565d4b94a7a2d6b07f728, type: 2}
+  - {fileID: 2100000, guid: ba18cb5c30702c24f828cad6d28e860f, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -834,7 +834,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e568543c429565d4b94a7a2d6b07f728, type: 2}
+  - {fileID: 2100000, guid: ba18cb5c30702c24f828cad6d28e860f, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -1153,7 +1153,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: bd429a13c90c6cd4eaf0311c6c06c153, type: 2}
+  - {fileID: 2100000, guid: 715f72739cb802244abde5feff5c8e45, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

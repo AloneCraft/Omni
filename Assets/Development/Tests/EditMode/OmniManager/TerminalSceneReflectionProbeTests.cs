@@ -68,8 +68,11 @@ namespace Omni.Editor.Manager.Tests
             GameObject pedestal=null;
             ReflectionProbe probe=null;
             Texture baked=null;
+            RadialLoadedScenesScope radial=null;
             try{
                 UnityEngine.SceneManagement.Scene scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
+                // 製品のProbeはRadial状態のScene BRGで焼きます。保存済みSceneは標準状態なので切り替えます。
+                radial=RadialLoadedScenesScope.Enter(scene);
                 GameObject[] roots=scene.GetRootGameObjects();
                 probe=roots.SelectMany(root=>root.GetComponentsInChildren<ReflectionProbe>(true)).Single(item=>item.name=="Reflection Probe Room3 B");
                 pedestal=roots.SelectMany(root=>root.GetComponentsInChildren<Transform>(true)).Single(item=>item.name=="PedestalTest"&&item.parent!=null&&item.parent.name=="ControlPanel2 (2)").gameObject;
@@ -92,6 +95,7 @@ namespace Omni.Editor.Manager.Tests
                 if(pedestal!=null){
                     pedestal.SetActive(true);
                 }
+                radial?.Dispose();
                 if(probe!=null){
                     probe.bakedTexture=baked;
                 }

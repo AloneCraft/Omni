@@ -10,6 +10,7 @@
     "Radial.Runtime",
     "Omni.BatchRendering.Runtime",
     "Omni.Editor",
+    "Omni.Manager",
     "Unity.Entities",
     "Unity.Collections",
     "Unity.VisualEffectGraph.Runtime",

@@ -147,14 +147,10 @@ namespace Omni.Editor.Diagnostics
             bool interactionStage = scene.path.StartsWith(
                 "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/",
                 StringComparison.Ordinal);
-            bool cameraCombinationBisection = scene.path.StartsWith(
-                "Assets/Development/Tests/Fixtures/CameraCombinationBisection/",
-                StringComparison.Ordinal);
             bool tmpRadialDiagnostic = scene.path.StartsWith(
                 "Assets/Development/Tests/Fixtures/TmpRadialDiagnostics/",
                 StringComparison.Ordinal);
-            if (!productScene && !interactionStage &&
-                !cameraCombinationBisection && !tmpRadialDiagnostic)
+            if (!productScene && !interactionStage && !tmpRadialDiagnostic)
             {
                 throw new InvalidOperationException(
                     "Interaction smoke only accepts product or staged verification Scenes.");

@@ -212,9 +212,31 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CanonicalLitBrgSidecar_ReloadsWithExpectedShaderAndDotsState()
         {
-            const string sidecarPath =
-                "Assets/Radial/BRG/Materials/d28705ddb01e1054dadbca99e9d3b0bf_BRG.mat";
+            // sidecarは追跡しない生成物（Assets/Radial/BRG）なので、正規Litの一時Materialを
+            // Rendererへ割り当ててsidecar準備を実行し、その場で作られたsidecarを検証します。
             Shader canonical = AssetDatabase.LoadAssetAtPath<Shader>(CanonicalLitPath);
+            var source = new Material(canonical);
+            AssetDatabase.CreateAsset(source, SourceMaterialPath);
+            var owner = new GameObject("Canonical Lit BRG Source");
+            try
+            {
+                owner.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                owner.AddComponent<MeshRenderer>().sharedMaterial = source;
+                bool prepared = RadialSceneBrgEditorIntegration.TryEnsureLoadedSceneSidecarsForTests(
+                    false, out RadialSceneBrgPreparationFailure failure);
+                string failureReason = string.Empty;
+                if (failure != null)
+                {
+                    failureReason = failure.Reason;
+                }
+                Assert.That(prepared, Is.True, failureReason);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(owner);
+            }
+            string sidecarPath =
+                "Assets/Radial/BRG/Materials/" + AssetDatabase.AssetPathToGUID(SourceMaterialPath) + "_BRG.mat";
             Shader expected = RadialSceneBrgEditorIntegration
                 .GetExpectedBrgShaderForTests(canonical);
             Material sidecar = AssetDatabase.LoadAssetAtPath<Material>(sidecarPath);

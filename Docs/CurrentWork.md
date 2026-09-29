@@ -221,6 +221,26 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 撮影の前提（2026-09-29）: 01_BakedLitが主Cameraを持つようになってから、そのCameraが同じフレームで先に描くと速度が1フレーム遅れて観測された（移動フレームで0、停止後に期待値。`20260928-162834-415`）。測定中はScene内のCameraを無効にし、終わったら戻す（`20260928-162935-693` で修正前と同じ0.08942／0.00000）。
 - 撮影の前提（2026-09-29、追記）: Sceneを開き直した直後の最初の測定で、標準URPの対照が同じ1フレーム遅れを1回示した（`20260928-172415-622`）。直後の2回はPASS。対照のMotionVectors Passが非同期コンパイル中だった可能性（未確定）があるため、測定中は同期コンパイルにする（同じ手順で2回PASS、`20260928-172548-433`／`172602-886`）。
 
+### RADIAL-GEN-001: 旧方式の写しに依存する検証の作り直し
+
+- 状態: 未着手（2026-09-29に`Assets/Radial`を追跡から外した後の残り。ユーザー判断で次の作業）。
+- 事実: 次の検証用ビルダー・道具・テストは、旧方式の変換器（`RadialMaterialConverter`）で`Assets/Radial/Project`に写しを作り、その写しを使うScene・比較を組み立てる。生成物を追跡しない現在は、新規cloneで写しが無く、ビルダーを実行すると写しを参照するSceneが保存される（Decalの検証スイートは実行中にDecal／DecalDemoを作り直して保存する。コミットしない）。
+  - `LightingVerificationSceneBuilder`、`LightingVerificationTerminalSsaoIsolation`、`LightingVerificationTerminalBallReduction`（パスの接頭辞`Assets/Radial/Project/`で元Materialを逆算する）
+  - `DecalVerificationSceneBuilder`、`DecalOctaveDemoWindow`、Galaxyのビルダー（`GalaxyMaterialBuilder`、`GalaxyScaleProbe`）、旧`EarthToMoonBuilder`
+  - テスト: `LightingVerificationSceneTests.TerminalShadowIsolationScene_HasTerminalScaleAndBrgStressControls`、`RenderingRegressionSceneTests.SharedFixture_DecalUsesAssetsRadialMaterialAndShaderGraph`、`OmniAssetGenerationContractTests`（旧パス）、`DecalVerificationSceneTests.TerminalGraphChecker_*`（前のテストが残した写しで実行順に依存）
+- 次の判断: 各検証を「標準状態で保存し、使うときに切り替える」方式へ移すか、写しに依存する検証Sceneを生成物として扱い使う前にビルダーで作り直すか。
+
+### RADIAL-GEN-002: 今回の全回帰で見つかった、以前からの失敗
+
+- Decal: BRGで床のチェッカーが描かれない（`SurfaceInputs_RemainFixedAcrossOctaveSteps`の4件ほか）。`TestResults/DecalOctave`の記録で、2026-09-27 01:29の実行は赤69,682画素、01:36以降は0画素。今回の変更より前から。
+- `TransformSceneSerializationTests.AllScenes_TransformUsesCurrentRawLimbContract`: 6.6で保存したSceneの末尾`q`（UPGRADE-005）。EarthToMoon2など今回触れていないSceneも該当する。
+- `OmniTmpUrpMaterialMigrationTests`の3件: 期待する`Assets/Radial/Project/Development/ReferenceAssets/...`はHEADにも作業前の複製にも存在しない。
+- `OmniDotsRadialGuardTests.BuildValidation_RejectsRadialCameraTogetherWithSubScene`: `DotsRadialResearchBase`の有効なRadialCameraがプレビュー読み込みで検出されない（Sceneとコードは今回未変更）。
+- `OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`: 切替で新しく記録する生成物があることを前提にし、既に生成済みだと保存が試行されず失敗する（実行順に依存）。
+- 統合切替の標準化は、検証用に意図してOmni同梱Shaderを使うMaterial（Module 16の`_Omni`、`FloorUvDemo_Current`等）も元のURP Shaderへ戻す。それを往復するテストは実行のたびに差分を作る（HEADへ戻して扱った）。
+- Garden（21件）とOasis（30件）の切れた参照: MeshCollider／MeshFilter／Particleのメッシュ、PlayableDirectorのSceneバインディング。今回の書き換えの対象外。
+- ほかに`OmniL10nTests`（ja.poに無い原文）、`OmniPresentationOrbitTests`、`OmniSmallScaleNavigationTests`、`RadialDepthTargetTests`、`UpstreamContractTests`、`OmniEditorSpatialBoundaryTests`、`SceneViewViewportVetoTests`。`LogDepthSceneViewTests`の外部入力系は実際のOS入力を送るため、利用者の了解を得て実行する。
+
 ### VERIFY-FUNC-002: Functions検証の実画面確認の残り
 
 - 状態: 2026-09-29にUnityを最大化したOS入力で確認済み: Overlayの一覧から入口Sceneを開く、Playの一覧から01_BakedLitを開く、パネルのRadial切替（表示がOFF (standard)へ変わる）、Motion（組が往復する）、Motion Vectors表示（全画面へ切り替わる）、一覧へ戻る（Motion Vectors表示はScene離脱で元に戻る）、Edit ModeのOverlayのRadial切替（Undo可能でSceneがdirtyになる）、TerminalのRootのInspectorのValidate（読むだけでSceneは変わらない）。

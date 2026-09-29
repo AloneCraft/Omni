@@ -29,10 +29,10 @@
         },
         {
             "source": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader",
-            "sourceSha256": "610AAB1A5D05486FEACA2431CF21F83EA15521E886BC596086C3FCC56E2A9C8D",
+            "sourceSha256": "3A87D39509650F5D050673FA5FAF41FEFA67745CF936AC4FB17D5D01E28AF6FB",
             "sourceGuid": "de63d0f55e2a4524f8b16cfb10945afa",
             "output": "Assets/Omni/Verification/Generated/Shaders/LegacyFloorUvNegative/LegacyFloorUv.shader",
-            "outputSha256": "89024D48EDC73DDE55325C7E2C2538EF08956FD17856D8ADF355A22E5DB3DBB3",
+            "outputSha256": "65C7FAC12CFD7D38A14A3DBA77A1AA16D8B20DAC60D0CB9B7789E36A28B7A9A6",
             "removedStatements": 0
         }
     ]

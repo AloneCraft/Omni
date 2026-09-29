@@ -42,6 +42,7 @@ namespace Omni.Editor.Manager.Tests
             Scene terminal = default;
             bool openedTerminal = false;
             FeatureSlot slot = null;
+            RadialLoadedScenesScope radial = null;
             string output = Path.GetFullPath(Path.Combine("TestResults", "TerminalSsao",
                 "owned-sceneview-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")));
             Directory.CreateDirectory(output);
@@ -66,6 +67,8 @@ namespace Omni.Editor.Manager.Tests
                 }
                 if (SceneManager.GetActiveScene() != previousActiveScene)
                     Assert.That(SceneManager.SetActiveScene(previousActiveScene), Is.True);
+                // TerminalSceneは標準状態で保存されているので、Radialで描くためにここで切り替えます。
+                radial = RadialLoadedScenesScope.Enter(terminal);
                 Camera source = terminal.GetRootGameObjects()
                     .SelectMany(root => root.GetComponentsInChildren<Camera>(true))
                     .Single(item => item.name == "MainCamera" && item.GetComponent<RadialCamera>() != null);
@@ -238,6 +241,7 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 slot?.Dispose();
+                radial?.Dispose();
                 if (owned != null)
                 {
                     if (owned.rootVisualElement.panel != null) owned.Close();

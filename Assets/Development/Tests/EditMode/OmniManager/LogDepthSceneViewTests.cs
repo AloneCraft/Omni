@@ -277,6 +277,8 @@ namespace Omni.Editor.Manager.Tests
 
             EditorSceneManager.OpenScene(
                 "Assets/Development/Tests/Functions/CameraCombinationVerification/CameraCombinationVerification.unity");
+            // 標準状態で保存されたSceneを、Radialで操作するために切り替えます。
+            RadialLoadedScenesScope radial = RadialLoadedScenesScope.Enter();
             view = SceneView.lastActiveSceneView;
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
@@ -479,6 +481,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
+                radial.Dispose();
                 OmniSceneNavigationGestureRouter.CloseNavigatorGateWithoutPersisting(view);
                 Selection.objects = previousSelection;
                 Tools.current = previousTool;
@@ -1414,6 +1417,12 @@ namespace Omni.Editor.Manager.Tests
                 panOnly
                     ? "Assets/Development/Tests/Functions/CameraCombinationVerification/CameraCombinationVerification.unity"
                     : "Assets/Development/Tests/Functions/LogDepthVerification/LogDepthVerification.unity");
+            // CameraCombinationVerificationは標準状態で保存されているので、Radialで操作するために切り替えます。
+            RadialLoadedScenesScope radial = null;
+            if (panOnly)
+            {
+                radial = RadialLoadedScenesScope.Enter();
+            }
             var view=SceneView.lastActiveSceneView;
             Assert.That(view,Is.Not.Null);
             for (int sceneOpenFrame = 0; sceneOpenFrame < 3; sceneOpenFrame++)
@@ -1959,6 +1968,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
+                radial?.Dispose();
                 OmniSceneNavigationGestureRouter.CloseNavigatorGateWithoutPersisting(view);
                 Omni.Logical.LinearReferenceMeshRenderer
                     .RestoreOwnedSceneViewHidingForTesting();

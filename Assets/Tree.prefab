@@ -325,7 +325,7 @@ MonoBehaviour:
     childGroupIDs: 
     lodQualityMultiplier: 1
     geometryMode: 0
-    materialBranch: {fileID: 2100000, guid: ab9541cc13bd0044cb35a37c6280d045, type: 2}
+    materialBranch: {fileID: 2100000, guid: 5131871fce49db2448a3e3c9f0d5dc7a, type: 2}
     materialBreak: {fileID: 0}
     materialFrond: {fileID: 0}
     height: {x: 10, y: 15}

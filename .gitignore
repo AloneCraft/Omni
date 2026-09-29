@@ -117,6 +117,19 @@ InitTestScene*.unity*
 !/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json
 !/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json.meta
 
+# Radial conversion output (Radial materials and shaders, Scene BRG sidecars, bake data,
+# material restoration mappings) and the GUID manifest that records it. The rendering
+# switch regenerates them locally; saved Scenes and assets reference only the source assets.
+# The Renderer2D resource ledger stays versioned: it records the original URP settings that
+# the Standard URP manufacturer replaced, and Player build validation requires it.
+/[Aa]ssets/Radial/*
+!/[Aa]ssets/Radial/Mappings.meta
+!/[Aa]ssets/Radial/Mappings/
+/[Aa]ssets/Radial/Mappings/*
+!/[Aa]ssets/Radial/Mappings/Renderer2DResourceLedger.asset
+!/[Aa]ssets/Radial/Mappings/Renderer2DResourceLedger.asset.meta
+/ProjectSettings/Omni/Generated.manifest.json
+
 # Buyer-local Material restoration data and test transactions.
 /[Aa]ssets/OmniUserData/Mappings/
 /[Aa]ssets/OmniUserData/Mappings.meta

@@ -199,7 +199,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: d7168e10916fc82429a07c59a8bb76ef, type: 2}
+  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -275,7 +275,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e00c792c587b76e448aa30fadcaa9149, type: 2}
+  - {fileID: 2100000, guid: 0ce7c251abb038749bea2299085b21f4, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -423,7 +423,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: d7168e10916fc82429a07c59a8bb76ef, type: 2}
+  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -535,7 +535,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: d7168e10916fc82429a07c59a8bb76ef, type: 2}
+  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -723,7 +723,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c3bda57321ec3614c9933ef8df26ed9b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Bake.RadialBakeBinding
-  m_Data: {fileID: 11400000, guid: 759acbe84b1996e49ae9fa4975f94fb9, type: 2}
+  m_Data: {fileID: 0}
   m_Renderers: []
 --- !u!4 &1570376094
 Transform:
@@ -820,7 +820,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: d7168e10916fc82429a07c59a8bb76ef, type: 2}
+  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -1015,16 +1015,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000020000000000000000000000
-  m_PositionY: 00000000000000000000000000000000
-  m_PositionZ: 00000000000000000000000000000000
-  m_RotationX: 00000000000000000000000000000000
-  m_RotationY: 00000000000000000000000000000000
-  m_RotationZ: 00000000000000000000000000000000
-  m_RotationW: 00000000000000000000000000000040
-  m_ScaleX: 00000000010000000000000000000000
-  m_ScaleY: 00000000010000000000000000000000
-  m_ScaleZ: 00000000010000000000000000000000
+  m_PositionX: 00000000020000000000000000000000q
+  m_PositionY: 00000000000000000000000000000000q
+  m_PositionZ: 00000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 00000000010000000000000000000000q
+  m_ScaleY: 00000000010000000000000000000000q
+  m_ScaleZ: 00000000010000000000000000000000q
 --- !u!114 &1793901382
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1032,18 +1032,19 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1793901368}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
+  sceneViewSelectionPriority: 0
   mode: 0
   octaveStep: 1
   linearRadius: 10
   nearClip:
-    m_Limbs: a0999919000000000000000000000000
+    m_Limbs: a0999919000000000000000000000000q
   farClip:
-    m_Limbs: ffffffffffffffffffffffffffffff7f
+    m_Limbs: ffffffffffffffffffffffffffffff7fq
   autoRadialScale: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

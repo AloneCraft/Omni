@@ -1845,6 +1845,22 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            const string resaveAssetPrefix = "resave-asset:";
+            if (command.StartsWith(resaveAssetPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, OmniSceneReferenceDiagnostics.ResaveAsset(
+                    command.Substring(resaveAssetPrefix.Length)));
+                return;
+            }
+
+            const string removeRootsPrefix = "remove-active-scene-roots:";
+            if (command.StartsWith(removeRootsPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, OmniSceneReferenceDiagnostics.RemoveRootObjects(
+                    command.Substring(removeRootsPrefix.Length)));
+                return;
+            }
+
             const string shadowDiagnosticPrefix = "diagnose-shadow:";
             if (command.StartsWith(shadowDiagnosticPrefix, StringComparison.Ordinal))
             {
@@ -2010,6 +2026,11 @@ public static class OmniOpenEditorAutomation
                     ReportDomainReloadState(),
                 "save-active-scene-copy" => SaveActiveSceneCopyForDiagnostics(),
                 "save-active-scene" => SaveActiveScene(),
+                "report-scene-references" => OmniSceneReferenceDiagnostics.ReportLoadedSceneReferences(),
+                "report-rendering-switch-state" => OmniSceneReferenceDiagnostics.ReportRenderingSwitchState(),
+                "discard-active-scene-changes" => OmniSceneReferenceDiagnostics.DiscardActiveSceneChanges(),
+                "open-empty-scene" => OmniSceneReferenceDiagnostics.OpenEmptyScene(false),
+                "discard-scenes-open-empty" => OmniSceneReferenceDiagnostics.OpenEmptyScene(true),
                 "save-camera-combination-scene" => SaveCameraCombinationScene(),
                 "scene-culling-state" => ReportSceneCullingState(),
                 "scene-culling-on" => SetSceneCullingForDiagnostics(true),
@@ -2179,42 +2200,10 @@ public static class OmniOpenEditorAutomation
                 "rendering-regression-pause" => ControlRenderingRegressionTimeline("pause"),
                 "rendering-regression-rewind" => ControlRenderingRegressionTimeline("rewind"),
                 "rendering-regression-step" => ControlRenderingRegressionTimeline("step"),
-                "build-camera-combination-bisection" =>
-                    BuildCameraCombinationBisectionScenes(),
-                "build-camera-combination-bisection-round2" =>
-                    BuildCameraCombinationBisectionRound2Scenes(),
-                "build-camera-combination-bisection-round3" =>
-                    BuildCameraCombinationBisectionRound3Scenes(),
-                "build-camera-combination-bisection-round4" =>
-                    BuildCameraCombinationBisectionRound4Scenes(),
                 "build-tmp-radial-diagnostic-scenes" =>
                     BuildTmpRadialDiagnosticScenes(),
                 "build-tmp-radial-single-diagnostic-scene" =>
                     BuildTmpRadialSingleDiagnosticScene(),
-                "open-camera-combination-bisection-cb00" => OpenProductSceneForVerification(
-                    "open-camera-combination-bisection-cb00",
-                    "Assets/Development/Tests/Fixtures/CameraCombinationBisection/CB00_WithoutDominantRoot.unity"),
-                "open-camera-combination-bisection-cb01" => OpenProductSceneForVerification(
-                    "open-camera-combination-bisection-cb01",
-                    "Assets/Development/Tests/Fixtures/CameraCombinationBisection/CB01_DominantRootOnly.unity"),
-                "open-camera-combination-bisection-cb02" => OpenProductSceneForVerification(
-                    "open-camera-combination-bisection-cb02",
-                    "Assets/Development/Tests/Fixtures/CameraCombinationBisection/CB02_SmallSystemsOnly.unity"),
-                "open-camera-combination-bisection-cb03" => OpenProductSceneForVerification(
-                    "open-camera-combination-bisection-cb03",
-                    "Assets/Development/Tests/Fixtures/CameraCombinationBisection/CB03_AuxiliaryRootsOnly.unity"),
-                "open-camera-combination-bisection-cb04" => OpenProductSceneForVerification(
-                    "open-camera-combination-bisection-cb04",
-                    "Assets/Development/Tests/Fixtures/CameraCombinationBisection/CB04_SmallSystemsFirstHalf.unity"),
-                "open-camera-combination-bisection-cb05" => OpenProductSceneForVerification(
-                    "open-camera-combination-bisection-cb05",
-                    "Assets/Development/Tests/Fixtures/CameraCombinationBisection/CB05_SmallSystemsSecondHalf.unity"),
-                "open-camera-combination-bisection-cb06" => OpenProductSceneForVerification(
-                    "open-camera-combination-bisection-cb06",
-                    "Assets/Development/Tests/Fixtures/CameraCombinationBisection/CB06_DominantFirstHalf.unity"),
-                "open-camera-combination-bisection-cb07" => OpenProductSceneForVerification(
-                    "open-camera-combination-bisection-cb07",
-                    "Assets/Development/Tests/Fixtures/CameraCombinationBisection/CB07_DominantSecondHalf.unity"),
                 "open-tmp-radial-spheres-500" => OpenProductSceneForVerification(
                     "open-tmp-radial-spheres-500",
                     "Assets/Development/Tests/Fixtures/TmpRadialDiagnostics/TMP00_SpheresOnly_500.unity"),
@@ -2484,87 +2473,6 @@ public static class OmniOpenEditorAutomation
         return builder.ToString();
     }
 
-    private static string BuildCameraCombinationBisectionScenes()
-    {
-        const string sourcePath =
-            "Assets/Development/Tests/Functions/CameraCombinationVerification/CameraCombinationVerification.unity";
-        const string outputFolder =
-            "Assets/Development/Tests/Fixtures/CameraCombinationBisection";
-        const string withoutDominantPath =
-            outputFolder + "/CB00_WithoutDominantRoot.unity";
-        const string dominantOnlyPath =
-            outputFolder + "/CB01_DominantRootOnly.unity";
-        const string dominantRootName = "0_Origin+Logical+Radial:Orange";
-        const string lightRootName = "Directional Light";
-
-        if (Application.isPlaying)
-        {
-            return "build-camera-combination-bisection skipped: Play Mode is active.";
-        }
-
-        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
-        {
-            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
-            if (loadedScene.isLoaded && loadedScene.isDirty)
-            {
-                return "build-camera-combination-bisection skipped: a loaded Scene has unsaved changes.";
-            }
-        }
-
-        if (!AssetDatabase.IsValidFolder(outputFolder))
-        {
-            AssetDatabase.CreateFolder(
-                "Assets/Development/Tests/Fixtures", "CameraCombinationBisection");
-        }
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(withoutDominantPath) != null ||
-            AssetDatabase.LoadAssetAtPath<SceneAsset>(dominantOnlyPath) != null)
-        {
-            return "build-camera-combination-bisection skipped: diagnostic Scenes already exist.";
-        }
-        if (!AssetDatabase.CopyAsset(sourcePath, withoutDominantPath) ||
-            !AssetDatabase.CopyAsset(sourcePath, dominantOnlyPath))
-        {
-            throw new InvalidOperationException(
-                "Could not copy CameraCombinationVerification for diagnostic bisection.");
-        }
-
-        try
-        {
-            Scene withoutDominant = EditorSceneManager.OpenScene(
-                withoutDominantPath, OpenSceneMode.Single);
-            GameObject dominant = FindRootByName(withoutDominant, dominantRootName);
-            if (dominant == null)
-            {
-                throw new InvalidOperationException(
-                    $"Dominant root '{dominantRootName}' was not found.");
-            }
-            UnityEngine.Object.DestroyImmediate(dominant);
-            EditorSceneManager.SaveScene(withoutDominant);
-
-            Scene dominantOnly = EditorSceneManager.OpenScene(
-                dominantOnlyPath, OpenSceneMode.Single);
-            GameObject[] roots = dominantOnly.GetRootGameObjects();
-            for (int rootIndex = roots.Length - 1; rootIndex >= 0; rootIndex--)
-            {
-                GameObject root = roots[rootIndex];
-                if (!string.Equals(root.name, dominantRootName, StringComparison.Ordinal) &&
-                    !string.Equals(root.name, lightRootName, StringComparison.Ordinal))
-                {
-                    UnityEngine.Object.DestroyImmediate(root);
-                }
-            }
-            EditorSceneManager.SaveScene(dominantOnly);
-        }
-        finally
-        {
-            EditorSceneManager.OpenScene(sourcePath, OpenSceneMode.Single);
-        }
-
-        AssetDatabase.SaveAssets();
-        return
-            $"built CameraCombination bisection Scenes: {withoutDominantPath}, {dominantOnlyPath}";
-    }
-
     private static GameObject FindRootByName(Scene scene, string name)
     {
         GameObject[] roots = scene.GetRootGameObjects();
@@ -2576,204 +2484,6 @@ public static class OmniOpenEditorAutomation
             }
         }
         return null;
-    }
-
-    private static string BuildCameraCombinationBisectionRound2Scenes()
-    {
-        const string sourcePath =
-            "Assets/Development/Tests/Functions/CameraCombinationVerification/CameraCombinationVerification.unity";
-        const string restorePath =
-            "Assets/Development/Tests/Fixtures/CameraCombinationBisection/CB00_WithoutDominantRoot.unity";
-        const string outputFolder =
-            "Assets/Development/Tests/Fixtures/CameraCombinationBisection";
-        const string smallSystemsPath =
-            outputFolder + "/CB02_SmallSystemsOnly.unity";
-        const string auxiliaryRootsPath =
-            outputFolder + "/CB03_AuxiliaryRootsOnly.unity";
-
-        if (Application.isPlaying)
-        {
-            return "build-camera-combination-bisection-round2 skipped: Play Mode is active.";
-        }
-        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
-        {
-            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
-            if (loadedScene.isLoaded && loadedScene.isDirty)
-            {
-                return "build-camera-combination-bisection-round2 skipped: a loaded Scene has unsaved changes.";
-            }
-        }
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(smallSystemsPath) != null ||
-            AssetDatabase.LoadAssetAtPath<SceneAsset>(auxiliaryRootsPath) != null)
-        {
-            return "build-camera-combination-bisection-round2 skipped: diagnostic Scenes already exist.";
-        }
-        if (!AssetDatabase.CopyAsset(sourcePath, smallSystemsPath) ||
-            !AssetDatabase.CopyAsset(sourcePath, auxiliaryRootsPath))
-        {
-            throw new InvalidOperationException(
-                "Could not copy CameraCombinationVerification for round-2 bisection.");
-        }
-
-        try
-        {
-            Scene smallSystems = EditorSceneManager.OpenScene(
-                smallSystemsPath, OpenSceneMode.Single);
-            KeepCameraCombinationRootRange(smallSystems, 2, 9);
-            EditorSceneManager.SaveScene(smallSystems);
-
-            Scene auxiliaryRoots = EditorSceneManager.OpenScene(
-                auxiliaryRootsPath, OpenSceneMode.Single);
-            KeepCameraCombinationRootRange(auxiliaryRoots, 10, int.MaxValue);
-            EditorSceneManager.SaveScene(auxiliaryRoots);
-        }
-        finally
-        {
-            EditorSceneManager.OpenScene(restorePath, OpenSceneMode.Single);
-        }
-
-        AssetDatabase.SaveAssets();
-        return
-            $"built CameraCombination round-2 bisection Scenes: {smallSystemsPath}, {auxiliaryRootsPath}";
-    }
-
-    private static void KeepCameraCombinationRootRange(
-        Scene scene,
-        int firstIncludedRoot,
-        int lastIncludedRoot)
-    {
-        GameObject[] roots = scene.GetRootGameObjects();
-        for (int rootIndex = roots.Length - 1; rootIndex >= 0; rootIndex--)
-        {
-            bool keepDirectionalLight = rootIndex == 0;
-            bool keepIncludedRange =
-                rootIndex >= firstIncludedRoot && rootIndex <= lastIncludedRoot;
-            if (!keepDirectionalLight && !keepIncludedRange)
-            {
-                UnityEngine.Object.DestroyImmediate(roots[rootIndex]);
-            }
-        }
-    }
-
-    private static string BuildCameraCombinationBisectionRound3Scenes()
-    {
-        const string sourcePath =
-            "Assets/Development/Tests/Functions/CameraCombinationVerification/CameraCombinationVerification.unity";
-        const string restorePath =
-            "Assets/Development/Tests/Fixtures/CameraCombinationBisection/CB03_AuxiliaryRootsOnly.unity";
-        const string outputFolder =
-            "Assets/Development/Tests/Fixtures/CameraCombinationBisection";
-        const string firstHalfPath =
-            outputFolder + "/CB04_SmallSystemsFirstHalf.unity";
-        const string secondHalfPath =
-            outputFolder + "/CB05_SmallSystemsSecondHalf.unity";
-
-        if (Application.isPlaying)
-        {
-            return "build-camera-combination-bisection-round3 skipped: Play Mode is active.";
-        }
-        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
-        {
-            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
-            if (loadedScene.isLoaded && loadedScene.isDirty)
-            {
-                return "build-camera-combination-bisection-round3 skipped: a loaded Scene has unsaved changes.";
-            }
-        }
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(firstHalfPath) != null ||
-            AssetDatabase.LoadAssetAtPath<SceneAsset>(secondHalfPath) != null)
-        {
-            return "build-camera-combination-bisection-round3 skipped: diagnostic Scenes already exist.";
-        }
-        if (!AssetDatabase.CopyAsset(sourcePath, firstHalfPath) ||
-            !AssetDatabase.CopyAsset(sourcePath, secondHalfPath))
-        {
-            throw new InvalidOperationException(
-                "Could not copy CameraCombinationVerification for round-3 bisection.");
-        }
-
-        try
-        {
-            Scene firstHalf = EditorSceneManager.OpenScene(
-                firstHalfPath, OpenSceneMode.Single);
-            KeepCameraCombinationRootRange(firstHalf, 2, 5);
-            EditorSceneManager.SaveScene(firstHalf);
-
-            Scene secondHalf = EditorSceneManager.OpenScene(
-                secondHalfPath, OpenSceneMode.Single);
-            KeepCameraCombinationRootRange(secondHalf, 6, 9);
-            EditorSceneManager.SaveScene(secondHalf);
-        }
-        finally
-        {
-            EditorSceneManager.OpenScene(restorePath, OpenSceneMode.Single);
-        }
-
-        AssetDatabase.SaveAssets();
-        return
-            $"built CameraCombination round-3 bisection Scenes: {firstHalfPath}, {secondHalfPath}";
-    }
-
-    private static string BuildCameraCombinationBisectionRound4Scenes()
-    {
-        const string sourcePath =
-            "Assets/Development/Tests/Functions/CameraCombinationVerification/CameraCombinationVerification.unity";
-        const string outputFolder =
-            "Assets/Development/Tests/Fixtures/CameraCombinationBisection";
-        const string firstHalfPath =
-            outputFolder + "/CB06_DominantFirstHalf.unity";
-        const string secondHalfPath =
-            outputFolder + "/CB07_DominantSecondHalf.unity";
-        const string dominantRootName = "0_Origin+Logical+Radial:Orange";
-
-        if (Application.isPlaying)
-        {
-            return "build-camera-combination-bisection-round4 skipped: Play Mode is active.";
-        }
-        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
-        {
-            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
-            if (loadedScene.isLoaded && loadedScene.isDirty)
-            {
-                return "build-camera-combination-bisection-round4 skipped: a loaded Scene has unsaved changes.";
-            }
-        }
-        // この2資産は本メソッドだけが生成する診断コピーです。前回の不完全な分割結果を
-        // 使い続けないよう、元Sceneには触れず診断コピーだけを置換します。
-        AssetDatabase.DeleteAsset(firstHalfPath);
-        AssetDatabase.DeleteAsset(secondHalfPath);
-        if (!AssetDatabase.CopyAsset(sourcePath, firstHalfPath) ||
-            !AssetDatabase.CopyAsset(sourcePath, secondHalfPath))
-        {
-            throw new InvalidOperationException(
-                "Could not copy CameraCombinationVerification for dominant-root bisection.");
-        }
-
-        int firstUnits = 0;
-        int secondUnits = 0;
-        try
-        {
-            Scene firstHalf = EditorSceneManager.OpenScene(
-                firstHalfPath, OpenSceneMode.Single);
-            KeepOnlyRoot(firstHalf, dominantRootName);
-            firstUnits = KeepDominantContainerHalf(firstHalf, dominantRootName, keepFirst: true);
-            EditorSceneManager.SaveScene(firstHalf);
-
-            Scene secondHalf = EditorSceneManager.OpenScene(
-                secondHalfPath, OpenSceneMode.Single);
-            KeepOnlyRoot(secondHalf, dominantRootName);
-            secondUnits = KeepDominantContainerHalf(secondHalf, dominantRootName, keepFirst: false);
-            EditorSceneManager.SaveScene(secondHalf);
-        }
-        finally
-        {
-            EditorSceneManager.OpenScene(sourcePath, OpenSceneMode.Single);
-        }
-
-        AssetDatabase.SaveAssets();
-        return
-            $"built dominant-root bisection Scenes: {firstHalfPath} ({firstUnits} units), " +
-            $"{secondHalfPath} ({secondUnits} units)";
     }
 
     /// <summary>
