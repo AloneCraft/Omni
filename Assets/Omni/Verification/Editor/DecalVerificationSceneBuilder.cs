@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Omni.Converter;
 using UnityEditor;
@@ -364,7 +365,8 @@ namespace Omni.Verification.Editor
             source.SetTextureScale("Base_Map", Vector2.one);
             source.SetTextureOffset("Base_Map", Vector2.zero);
             source.SetFloat("Normal_Blend", 0f);
-            return PrepareRadialMaterial(source);
+            // 保存するSceneは元のMaterialだけを参照します（Radialの生成物は追跡しない）。
+            return source;
         }
 
         /// <summary>Terminal元Graphを変更せず、同じ通常変換経路へ目視用orange/blue checkerを渡します。</summary>
@@ -404,7 +406,64 @@ namespace Omni.Verification.Editor
                 radial.GetColor("_Color") != Color.white || radial.FindPass("DBufferProjector") < 0)
                 throw new InvalidOperationException("Terminal checker texture/color/Projector pass contract was not preserved.");
             RadialMaterialConverter.SaveGuidManifest();
-            return radial;
+            // Radial版の写し（TerminalCheckerRadialMaterialPath）は検証用に用意するだけで、Sceneは元のMaterialを保存します。
+            return source;
+        }
+
+        /// <summary>
+        /// Terminal checkerのRadial版の写しを用意して返します。Sceneが参照しないため、これを使う検証が先に呼びます。
+        /// </summary>
+        internal static Material EnsureTerminalCheckerRadialMaterial()
+        {
+            CreateTerminalCheckerMaterial();
+            return AssetDatabase.LoadAssetAtPath<Material>(TerminalCheckerRadialMaterialPath);
+        }
+
+        /// <summary>元のMaterialのRadial版の写しを用意して返します（無ければ生成し、あれば作り直します）。</summary>
+        internal static Material RadialVersionOf(Material source)
+        {
+            return PrepareRadialMaterial(source);
+        }
+
+        /// <summary>
+        /// 保存済みのDecal Sceneは元のMaterialだけを参照します。Radial版の写しを参照するSceneを前提にした検証向けに、
+        /// 開いたSceneのRendererとDecal Projectorの材質を、Radial版の写しへ差し替えます。Sceneは保存しません。
+        /// </summary>
+        internal static void UseRadialCopies(Scene scene)
+        {
+            var cache = new Dictionary<Material, Material>();
+            Material Map(Material material)
+            {
+                if (material == null || RadialMaterialContract.DeclaresRadialTransform(material)) return material;
+                if (!cache.TryGetValue(material, out Material radial))
+                {
+                    // 診断は開始前のasset状態と比べて復元を確かめるため、元のMaterialを保存し直さない。
+                    if (!RadialMaterialPreparationService.TryEnsure(material, false,
+                            out radial, out _, out string reason))
+                        throw new InvalidOperationException("Could not prepare a Radial copy of " + material.name + ": " + reason);
+                    cache[material] = radial;
+                }
+                return radial;
+            }
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    Material[] materials = renderer.sharedMaterials;
+                    bool changed = false;
+                    for (int index = 0; index < materials.Length; index++)
+                    {
+                        Material mapped = Map(materials[index]);
+                        if (mapped != materials[index]) { materials[index] = mapped; changed = true; }
+                    }
+                    if (changed) renderer.sharedMaterials = materials;
+                }
+                foreach (DecalProjector projector in root.GetComponentsInChildren<DecalProjector>(true))
+                {
+                    Material mapped = Map(projector.material);
+                    if (mapped != projector.material) projector.material = mapped;
+                }
+            }
         }
 
         private static void RequireTerminalProperty(Shader shader, string name, ShaderPropertyType type)
@@ -523,7 +582,7 @@ namespace Omni.Verification.Editor
             if (source.HasProperty("_Metallic")) source.SetFloat("_Metallic", 0f);
             if (source.HasProperty("_Smoothness")) source.SetFloat("_Smoothness", 0f);
             if (source.HasProperty("_EnvironmentReflections")) source.SetFloat("_EnvironmentReflections", 0f);
-            return PrepareRadialMaterial(source);
+            return source;
         }
 
         private static Material CreateSourceMaterial(string path, Shader shader)

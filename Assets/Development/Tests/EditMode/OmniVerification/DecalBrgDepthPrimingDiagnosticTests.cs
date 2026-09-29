@@ -103,6 +103,8 @@ namespace Omni.Verification.Tests
             {
                 ShaderUtil.allowAsyncCompilation = false;
                 Scene opened = EditorSceneManager.OpenScene(report.scene, OpenSceneMode.Single);
+                // 保存済みSceneは元のMaterialです。Radial版の写しへ差し替えて測ります（Sceneは保存しません）。
+                DecalVerificationSceneBuilder.UseRadialCopies(opened);
                 EditorApplication.QueuePlayerLoopUpdate();
                 yield return null;
                 double deadline = EditorApplication.timeSinceStartup + 10.0;

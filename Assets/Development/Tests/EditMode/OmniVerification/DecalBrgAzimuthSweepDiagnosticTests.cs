@@ -283,6 +283,8 @@ namespace Omni.Verification.Tests
             RadialGlobalRenderSystem.WarpEnabled = true;
             Scene scene = EditorSceneManager.OpenScene(DecalVerificationSceneBuilder.ScenePath,
                 OpenSceneMode.Single);
+            // 保存済みSceneは元のMaterialです。Radial版の写しへ差し替えて測ります（Sceneは保存しません）。
+            DecalVerificationSceneBuilder.UseRadialCopies(scene);
             string preparation = brg && azimuth == 0
                 ? RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation() : "legacy";
             Camera camera = Find<Camera>(scene, DecalVerificationSceneBuilder.CameraName);

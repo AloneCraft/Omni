@@ -16,6 +16,7 @@ namespace Omni.Verification.Tests
         {
             Material source = AssetDatabase.LoadAssetAtPath<Material>(DecalVerificationSceneBuilder.CheckerMaterialPath);
             Assert.That(source, Is.Not.Null);
+            DecalVerificationSceneBuilder.RadialVersionOf(source);
             string path = RadialMaterialConverter.GetOmniOutputPath(AssetDatabase.GetAssetPath(source.shader));
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
             bool observed = false;
@@ -68,6 +69,7 @@ namespace Omni.Verification.Tests
         {
             Material source = AssetDatabase.LoadAssetAtPath<Material>(DecalVerificationSceneBuilder.CheckerMaterialPath);
             Assert.That(source, Is.Not.Null);
+            DecalVerificationSceneBuilder.RadialVersionOf(source);
             string path = RadialMaterialConverter.GetOmniOutputPath(AssetDatabase.GetAssetPath(source.shader));
             Shader before = AssetDatabase.LoadAssetAtPath<Shader>(path);
             Assert.That(before, Is.Not.Null);

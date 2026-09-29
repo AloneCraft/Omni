@@ -74,6 +74,8 @@ namespace Omni.Verification.Tests
                 RadialSceneBatchRendererService.ProcessPendingChanges();
                 RadialGlobalRenderSystem.WarpEnabled = true;
                 Scene scene = EditorSceneManager.OpenScene(DecalVerificationSceneBuilder.ScenePath, OpenSceneMode.Single);
+                // 保存済みSceneは元のMaterialです。Radial版の写しへ差し替えて測ります（Sceneは保存しません）。
+                DecalVerificationSceneBuilder.UseRadialCopies(scene);
                 Camera camera = Find<Camera>(scene, DecalVerificationSceneBuilder.CameraName);
                 Renderer receiver = Find<Renderer>(scene, DecalVerificationSceneBuilder.ReceiverName);
                 DecalProjector projector = Find<DecalProjector>(scene, DecalVerificationSceneBuilder.ProjectorName);
@@ -178,7 +180,8 @@ namespace Omni.Verification.Tests
                 else
                 {
                     string sourcePath = DecalVerificationSceneBuilder.NormalCheckerMaterialPath;
-                    receiver.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Radial/Project/" + sourcePath.Substring("Assets/".Length));
+                    receiver.sharedMaterial = DecalVerificationSceneBuilder.RadialVersionOf(
+                        AssetDatabase.LoadAssetAtPath<Material>(sourcePath));
                     Assert.That(receiver.sharedMaterial, Is.Not.Null, "Run build-decal-verification first.");
                     receiver.lightmapIndex = -1;
                     receiver.lightmapScaleOffset = new Vector4(.73f, .67f, .11f, .17f);

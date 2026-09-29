@@ -121,6 +121,10 @@ namespace Omni.Verification.Tests
                 explicitRebuildAfterCameraEnabled = explicitRebuild,
                 result = "capture-pending"
             };
+            // 生成したGraphは追跡しない生成物なので、取り込む前に用意する。
+            if (trigger == "checker")
+                DecalVerificationSceneBuilder.RadialVersionOf(AssetDatabase.LoadAssetAtPath<Material>(
+                    DecalVerificationSceneBuilder.CheckerMaterialPath));
             string[] graphPaths = trigger switch
             {
                 "tmp" => new[]
@@ -188,6 +192,8 @@ namespace Omni.Verification.Tests
                 RadialGlobalRenderSystem.WarpEnabled = true;
                 Scene scene = EditorSceneManager.OpenScene(
                     DecalVerificationSceneBuilder.ScenePath, OpenSceneMode.Single);
+                // 保存済みSceneは元のMaterialです。Radial版の写しへ差し替えて測ります（Sceneは保存しません）。
+                DecalVerificationSceneBuilder.UseRadialCopies(scene);
                 report.scenePath = scene.path;
                 string preparation = null;
                 if (brg)

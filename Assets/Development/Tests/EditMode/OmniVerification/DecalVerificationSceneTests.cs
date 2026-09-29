@@ -418,6 +418,9 @@ namespace Omni.Verification.Tests
         [Test]
         public void TerminalGraphChecker_HasOpaqueCoarseColorsAndOriginalGraphConversion()
         {
+            // Radial版の写しはSceneが参照しない（追跡しない生成物）ので先に用意する。用意するとTextureが読み込み直されるため、
+            // 以降の同一性の検査に使うTextureは、その後に読み込む。
+            Material radial = DecalVerificationSceneBuilder.EnsureTerminalCheckerRadialMaterial();
             Texture2D checker = AssetDatabase.LoadAssetAtPath<Texture2D>(DecalVerificationSceneBuilder.TerminalCheckerTexturePath);
             Assert.That(checker, Is.Not.Null);
             Assert.That(checker.width, Is.EqualTo(16));
@@ -439,7 +442,6 @@ namespace Omni.Verification.Tests
             Assert.That(mask.height, Is.EqualTo(1));
             Assert.That(mask.GetPixels32().Single(), Is.EqualTo(new Color32(0, 255, 0, 0)));
             Material source = AssetDatabase.LoadAssetAtPath<Material>(DecalVerificationSceneBuilder.TerminalCheckerMaterialPath);
-            Material radial = AssetDatabase.LoadAssetAtPath<Material>(DecalVerificationSceneBuilder.TerminalCheckerRadialMaterialPath);
             Assert.That(source, Is.Not.Null);
             Assert.That(radial, Is.Not.Null);
             Assert.That(AssetDatabase.GetAssetPath(source.shader), Is.EqualTo(DecalVerificationSceneBuilder.TerminalGraphPath));
@@ -470,10 +472,13 @@ namespace Omni.Verification.Tests
             string demoGuid = AssetDatabase.AssetPathToGUID(DecalVerificationSceneBuilder.DemoScenePath);
             Assert.That(fixtureGuid, Is.Not.Empty);
             Assert.That(demoGuid, Is.Not.Empty.And.Not.EqualTo(fixtureGuid), "Human demo and GPU fixture must remain distinct assets.");
+            // 保存するSceneは元のMaterialだけを参照する（Radial版の写しは追跡しない生成物）。
             CollectionAssert.Contains(AssetDatabase.GetDependencies(DecalVerificationSceneBuilder.DemoScenePath, false),
-                DecalVerificationSceneBuilder.TerminalCheckerRadialMaterialPath, "Saved demo must reference the actual converted Terminal checker.");
+                DecalVerificationSceneBuilder.TerminalCheckerMaterialPath, "Saved demo must reference the Terminal checker source material.");
+            CollectionAssert.DoesNotContain(AssetDatabase.GetDependencies(DecalVerificationSceneBuilder.DemoScenePath, false),
+                DecalVerificationSceneBuilder.TerminalCheckerRadialMaterialPath, "Saved scenes must not reference generated Radial copies.");
             CollectionAssert.DoesNotContain(AssetDatabase.GetDependencies(DecalVerificationSceneBuilder.ScenePath, false),
-                DecalVerificationSceneBuilder.TerminalCheckerRadialMaterialPath, "The fixed GPU fixture must not acquire the human demo material.");
+                DecalVerificationSceneBuilder.TerminalCheckerMaterialPath, "The fixed GPU fixture must not acquire the human demo material.");
         }
 
         [UnityTest]
@@ -502,6 +507,8 @@ namespace Omni.Verification.Tests
                 RadialSceneBatchRendererService.ProcessPendingChanges();
                 RadialGlobalRenderSystem.WarpEnabled = true;
                 Scene scene = EditorSceneManager.OpenScene(DecalVerificationSceneBuilder.ScenePath, OpenSceneMode.Single);
+                // 保存済みSceneは元のMaterialです。Radial版の写しへ差し替えて測ります（Sceneは保存しません）。
+                DecalVerificationSceneBuilder.UseRadialCopies(scene);
                 string preparation = Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
                 Camera camera = Find<Camera>(scene, DecalVerificationSceneBuilder.CameraName);
                 Renderer receiver = Find<Renderer>(scene, DecalVerificationSceneBuilder.ReceiverName);
@@ -521,7 +528,7 @@ namespace Omni.Verification.Tests
                 RadialCamera radial = camera.GetComponent<RadialCamera>();
                 radial.mode = RadialMode.SmoothLinearLog;
                 radial.autoRadialScale = false;
-                Material converted = AssetDatabase.LoadAssetAtPath<Material>(DecalVerificationSceneBuilder.TerminalCheckerRadialMaterialPath);
+                Material converted = DecalVerificationSceneBuilder.EnsureTerminalCheckerRadialMaterial();
                 Material unconverted = AssetDatabase.LoadAssetAtPath<Material>(DecalVerificationSceneBuilder.TerminalCheckerMaterialPath);
                 Assert.That(converted, Is.Not.Null);
                 Assert.That(unconverted, Is.Not.Null);
@@ -1317,8 +1324,7 @@ namespace Omni.Verification.Tests
                         DecalVerificationSceneBuilder.LightmapCheckerMaterialPath;
                     Material source = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
                     Assert.That(source, Is.Not.Null, "Run build-decal-verification first: " + materialPath);
-                    string radialMaterialPath = "Assets/Radial/Project/" + materialPath.Substring("Assets/".Length);
-                    Material material = AssetDatabase.LoadAssetAtPath<Material>(radialMaterialPath);
+                    Material material = DecalVerificationSceneBuilder.RadialVersionOf(source);
                     Assert.That(material, Is.Not.Null);
                     receiver.sharedMaterial = material;
                     bool lightmap = input == "static-lightmap";

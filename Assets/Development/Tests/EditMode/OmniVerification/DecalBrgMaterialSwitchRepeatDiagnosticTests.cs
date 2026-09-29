@@ -91,6 +91,8 @@ namespace Omni.Verification.Tests
                 RadialSceneBatchRendererService.ProcessPendingChanges();
                 RadialGlobalRenderSystem.WarpEnabled = true;
                 Scene scene = EditorSceneManager.OpenScene(DecalVerificationSceneBuilder.ScenePath, OpenSceneMode.Single);
+                // 保存済みSceneは元のMaterialです。Radial版の写しへ差し替えて測ります（Sceneは保存しません）。
+                DecalVerificationSceneBuilder.UseRadialCopies(scene);
                 Camera camera = Find<Camera>(scene, DecalVerificationSceneBuilder.CameraName);
                 Renderer receiver = Find<Renderer>(scene, DecalVerificationSceneBuilder.ReceiverName);
                 Find<DecalProjector>(scene, DecalVerificationSceneBuilder.ProjectorName).enabled = false;
@@ -150,9 +152,8 @@ namespace Omni.Verification.Tests
                         DecalVerificationSceneBuilder.LightmapCheckerMaterialPath;
                     Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
                     Assert.That(source, Is.Not.Null, "Run build-decal-verification first: " + sourcePath);
-                    string radialPath = "Assets/Radial/Project/" + sourcePath.Substring("Assets/".Length);
-                    Material material = AssetDatabase.LoadAssetAtPath<Material>(radialPath);
-                    Assert.That(material, Is.Not.Null, radialPath);
+                    Material material = DecalVerificationSceneBuilder.RadialVersionOf(source);
+                    Assert.That(material, Is.Not.Null, sourcePath);
                     receiver.sharedMaterial = material;
                     bool lightmap = selected == "static-lightmap";
                     foreach (Light light in scene.GetRootGameObjects()
