@@ -7,7 +7,6 @@ import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {evaluateSurfaceBrowserEvidence} from './PlanetSurfaceBrowserEvidence.mjs';
-import {evaluateEarthToMoonBrowserEvidence} from './EarthToMoonBrowserEvidence.mjs';
 import {installSurfaceTextureProbe} from './PlanetSurfaceTextureProbe.mjs';
 
 const project=path.resolve(import.meta.dirname,'..');
@@ -19,14 +18,12 @@ const legacy=options.has('--legacy');
 const focusEmulation=options.has('--focus-emulation');
 const timingDiagnostics=options.has('--timing-diagnostics');
 const textureDiagnostics=options.has('--texture-diagnostics');
-const earthToMoon=options.has('--earth-to-moon');
 const binaries={chrome:'C:/Program Files/Google/Chrome/Application/chrome.exe',edge:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'};
 if(!binaries[browserName]){throw new Error('Specify chrome or edge.');}
-if(probeOnly&&earthToMoon){throw new Error('--probe and --earth-to-moon cannot be combined.');}
-const root=path.join(project,earthToMoon?'Build/EarthToMoonWebGpu':'Build/PlanetSurfaceWebGpu');
+const root=path.join(project,'Build/PlanetSurfaceWebGpu');
 if(!probeOnly&&!fs.existsSync(path.join(root,'index.html'))){throw new Error('WebGPU build index.html is missing.');}
 const run=browserName+'-'+new Date().toISOString().replace(/[:.]/g,'-');
-const output=path.join(project,earthToMoon?'Logs/EarthToMoon/WebGpu':'Logs/PlanetSurface/WebGpu',run);
+const output=path.join(project,'Logs/PlanetSurface/WebGpu',run);
 const temporary=path.join(project,'Temp/PlanetSurfaceBrowser');
 fs.mkdirSync(output,{recursive:true});fs.mkdirSync(temporary,{recursive:true});
 const profile=fs.mkdtempSync(path.join(temporary,browserName+'-'));
@@ -45,7 +42,7 @@ const server=http.createServer((request,response)=>{
     }catch{response.writeHead(400);response.end();}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const query=earthToMoon?'':('?surface-acceptance=1'+(legacy?'&surface-backend=legacy':''));
+const query='?surface-acceptance=1'+(legacy?'&surface-backend=legacy':'');
 const url=`http://127.0.0.1:${server.address().port}/${query}`;
 // 可視検証でも、他の作業ウィンドウによる遮蔽を地形生成性能と混同しません。
 const child=spawn(binaries[browserName],[...(headless?['--headless=new']:[]),
@@ -57,7 +54,7 @@ const child=spawn(binaries[browserName],[...(headless?['--headless=new']:[]),
 let socket;
 let launchError;
 child.on('error',error=>{launchError=error;});
-const summary={run,browserName,binary:binaries[browserName],pid:child.pid,url,headless,legacy,probeOnly,earthToMoon,focusEmulation,timingDiagnostics,profileIsolation:'guest-no-sync-no-extensions',viewport:[1920,1080],setupReports:[],reports:[],earthToMoonReports:[],acceptanceReports:[],errors:[],imageHashes:[],visualReviewRequired:true,completed:false};
+const summary={run,browserName,binary:binaries[browserName],pid:child.pid,url,headless,legacy,probeOnly,focusEmulation,timingDiagnostics,profileIsolation:'guest-no-sync-no-extensions',viewport:[1920,1080],setupReports:[],reports:[],acceptanceReports:[],errors:[],imageHashes:[],visualReviewRequired:true,completed:false};
 try{
     const activePort=path.join(profile,'DevToolsActivePort');
     for(let attempt=0;!fs.existsSync(activePort)&&attempt<100;attempt++){
@@ -92,7 +89,6 @@ try{
             if(line.includes('[PlanetSurfaceVerification] api=')){summary.reports.push(line);console.log(line);}
             if(line.includes('[PlanetSurfaceVerificationSetup]')){summary.setupReports.push(line);console.log(line);}
             if(line.includes('[PlanetSurfaceAcceptance]')){summary.acceptanceReports.push(line);console.log(line);}
-            if(line.includes('[EarthToMoonSurface]')){summary.earthToMoonReports.push(line);console.log(line);}
             if(message.params.type==='error'){summary.errors.push(line);}
         }
         if(message.method==='Runtime.exceptionThrown'){summary.errors.push(JSON.stringify(message.params.exceptionDetails));}
@@ -154,9 +150,8 @@ try{
         summary.capability=probe.result.value;
         console.log(JSON.stringify(summary.capability));
     }
-    const deadline=Date.now()+(earthToMoon?180000:240000);
+    const deadline=Date.now()+240000;
     let captured=0;
-    let earthToMoonReadyAt=0;
     const capture=async()=>{
         const screenshot=await call('Page.captureScreenshot',{format:'png'});
         summary.imageHashes.push(createHash('sha256').update(screenshot.data,'base64').digest('hex'));
@@ -164,15 +159,10 @@ try{
     };
     const acceptanceFinished=()=>summary.acceptanceReports.some(line=>
         line.includes('[PlanetSurfaceAcceptance] status=PASS')||line.includes('[PlanetSurfaceAcceptance] status=FAIL'));
-    const runFinished=()=>earthToMoon?
-        earthToMoonReadyAt>0&&captured>=3&&Date.now()-earthToMoonReadyAt>=10000:
-        acceptanceFinished();
+    const runFinished=()=>acceptanceFinished();
     while(!probeOnly&&Date.now()<deadline&&!runFinished()){
         await delay(1000);
-        if(earthToMoon){
-            if(!earthToMoonReadyAt&&summary.earthToMoonReports.length>0){earthToMoonReadyAt=Date.now();}
-            if(earthToMoonReadyAt&&captured<3&&Date.now()-earthToMoonReadyAt>=captured*5000){await capture();}
-        }else if(summary.reports.length>=1+captured*4){
+        if(summary.reports.length>=1+captured*4){
             await capture();
         }
     }
@@ -198,8 +188,7 @@ try{
     const finalScreenshot=await call('Page.captureScreenshot',{format:'png'});
     summary.imageHashes.push(createHash('sha256').update(finalScreenshot.data,'base64').digest('hex'));
     fs.writeFileSync(path.join(output,'final.png'),Buffer.from(finalScreenshot.data,'base64'));
-    Object.assign(summary,earthToMoon?
-        evaluateEarthToMoonBrowserEvidence(summary):evaluateSurfaceBrowserEvidence(summary));
+    Object.assign(summary,evaluateSurfaceBrowserEvidence(summary));
     if(probeOnly){summary.completed=summary.capability?.supported===true&&summary.errors.length===0;}
     if(!summary.completed){process.exitCode=1;}
 }catch(error){summary.errors.push(String(error));process.exitCode=1;}

@@ -22,7 +22,7 @@ Copyright © Unity Technologies ApS.
 
 ## NASA lunar data
 
-`Assets/Omni/Demo/EarthToMoon/SurfaceTrial`の月面カラーおよび標高データは、NASA Scientific Visualization Studio、Lunar Reconnaissance Orbiter Camera（LROC）、Lunar Orbiter Laser Altimeter（LOLA）の公開データを加工したものです。SLDEM2015についてはBarker et al. (2016), *Icarus* 273, 346–355を参照しています。
+`Assets/Omni/Demo/PlanetSurface/Data`と`Assets/Omni/Demo/PlanetSurface/Textures`の月面カラーおよび標高データは、NASA Scientific Visualization Studio、Lunar Reconnaissance Orbiter Camera（LROC）、Lunar Orbiter Laser Altimeter（LOLA）の公開データを加工したものです。SLDEM2015についてはBarker et al. (2016), *Icarus* 273, 346–355を参照しています。
 
 - NASA SVS source: <https://svs.gsfc.nasa.gov/4720/>
 - Planetary Geology, Geophysics and Geochemistry Laboratory product information: <https://pgda.gsfc.nasa.gov/products/54>

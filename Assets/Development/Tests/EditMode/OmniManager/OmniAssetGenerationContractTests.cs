@@ -31,11 +31,11 @@ namespace Omni.Editor.Manager.Tests
         }
 
         private const string PresentationClipScriptPath =
-            "Assets/Omni/Demo/EarthToMoon/Scripts/EarthToMoonPresentationPlayableClip.cs";
+            "Assets/Omni/Demo/EarthToMoon2/Runtime/Journey/EarthToMoon2PresentationPlayableClip.cs";
         private const string TimelinePath =
-            "Assets/Omni/Demo/EarthToMoon/Timeline/LunarGate.playable";
+            "Assets/Omni/Demo/EarthToMoon2/Timeline/LunarGate.playable";
         private const string TimelineDefinitionPath =
-            "Assets/Omni/Demo/EarthToMoon/Configuration/LunarGate.asset";
+            "Assets/Omni/Demo/EarthToMoon2/Configuration/LunarGate.asset";
         private const string MovedMaterialPath =
             "Assets/Development/Tests/Functions/Logical/OriginalTransform/Y軸回転Cube.mat";
         private const string LegacyGeneratedMaterialPath =
@@ -112,14 +112,14 @@ namespace Omni.Editor.Manager.Tests
         /// LunarGateの現行Shot定義と同数の章から参照できることを保証します。
         /// </summary>
         [Test]
-        public void EarthToMoonPresentationPlayableClip_HasOwnScriptAssetAndMatchesDefinition()
+        public void EarthToMoon2PresentationPlayableClip_HasOwnScriptAssetAndMatchesDefinition()
         {
             MonoScript script =
                 AssetDatabase.LoadAssetAtPath<MonoScript>(PresentationClipScriptPath);
             Assert.That(script, Is.Not.Null, PresentationClipScriptPath);
             Assert.That(
                 script.GetClass()?.FullName,
-                Is.EqualTo("Omni.EarthToMoon.EarthToMoonPresentationPlayableClip"));
+                Is.EqualTo("Omni.EarthToMoon2.EarthToMoon2PresentationPlayableClip"));
 
             int clipCount = 0;
             foreach (UnityEngine.Object asset in AssetDatabase.LoadAllAssetsAtPath(TimelinePath))
@@ -127,7 +127,7 @@ namespace Omni.Editor.Manager.Tests
                 if (asset == null ||
                     !string.Equals(
                         asset.GetType().FullName,
-                        "Omni.EarthToMoon.EarthToMoonPresentationPlayableClip",
+                        "Omni.EarthToMoon2.EarthToMoon2PresentationPlayableClip",
                         StringComparison.Ordinal))
                 {
                     continue;

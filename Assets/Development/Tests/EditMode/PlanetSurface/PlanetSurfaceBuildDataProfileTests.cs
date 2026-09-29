@@ -22,7 +22,6 @@ namespace Omni.PlanetSurface.Tests{
         private const string WebHeight=Root+"MoonHeight2880x1440-meters.bytes";
         private const string WebAlbedo=Root+"MoonAlbedo2k.png";
         private const string VerificationScene=Root+"MoonSurfaceVerification.WebGpu.unity";
-        private const string EarthToMoonScene=Root+"EarthToMoon.WebGpu.unity";
 
         [Test]
         public void WebGpuProfile_DerivesLowFrequencyDataAndStagesOnlySelectedAssets(){
@@ -58,7 +57,6 @@ namespace Omni.PlanetSurface.Tests{
             }}
 
             AssertProfileDependencies(VerificationScene);
-            AssertProfileDependencies(EarthToMoonScene);
             Scene staged=EditorSceneManager.OpenScene(VerificationScene,OpenSceneMode.Additive);
             try{
                 MoonSurfaceVerification verification=staged.GetRootGameObjects()
@@ -82,13 +80,14 @@ namespace Omni.PlanetSurface.Tests{
         }
 
         [Test]
-        public void Commands_ExposePreparationAndEarthToMoonWebGpuBuild(){
+        public void Commands_ExposePreparationAndWebGpuBuild(){
             Type builder=AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetType("Omni.PlanetSurface.Editor.PlanetSurfaceVerificationBuilder"))
                 .FirstOrDefault(t=>t!=null);
             Assert.That(builder,Is.Not.Null);
-            Assert.That(builder.GetMethod("BuildEarthToMoonWebGpu",BindingFlags.Public|BindingFlags.Static),Is.Not.Null);
+            Assert.That(builder.GetMethod("BuildWebGpu",BindingFlags.Public|BindingFlags.Static),Is.Not.Null);
             string wrapper=File.ReadAllText("Tools/Invoke-PlanetSurfaceVerification.ps1");
-            StringAssert.Contains("prepare-webgpu-data",wrapper);StringAssert.Contains("build-earth-webgpu",wrapper);
+            StringAssert.Contains("prepare-webgpu-data",wrapper);StringAssert.Contains("build-webgpu",wrapper);
+            StringAssert.DoesNotContain("build-earth-webgpu",wrapper);
         }
 
         [Test]

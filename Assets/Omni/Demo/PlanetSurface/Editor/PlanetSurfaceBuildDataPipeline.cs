@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using Omni.EarthToMoon;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
@@ -21,14 +20,12 @@ namespace Omni.PlanetSurface.Editor{
         public const string SourceMaterialPath="Assets/Omni/Demo/PlanetSurface/Materials/MoonProcedural.mat";
         public const string SourceHeightPath="Assets/Omni/Demo/PlanetSurface/Data/lola-5760x2880-meters.bytes";
         public const string SourceAlbedoPath="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
-        public const string SourceEarthToMoonScenePath="Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity";
         public const string WebGpuRoot="Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/";
         public const string WebGpuDefinitionPath=WebGpuRoot+"MoonProcedural.WebGpu.asset";
         public const string WebGpuMaterialPath=WebGpuRoot+"MoonProcedural.WebGpu.mat";
         public const string WebGpuHeightPath=WebGpuRoot+"MoonHeight2880x1440-meters.bytes";
         public const string WebGpuAlbedoPath=WebGpuRoot+"MoonAlbedo2k.png";
         public const string WebGpuVerificationScenePath=WebGpuRoot+"MoonSurfaceVerification.WebGpu.unity";
-        public const string WebGpuEarthToMoonScenePath=WebGpuRoot+"EarthToMoon.WebGpu.unity";
         private const string StampPath=WebGpuRoot+"WebGpuStandard.build-data.json";
         private const string Algorithm="webgpu-standard-v1|box-2x2-float32-v1|box-2x2-rgb8-v1";
 
@@ -80,13 +77,11 @@ namespace Omni.PlanetSurface.Editor{
             }
             var webDefinition=CreateDefinition(sourceDefinition,webHeight,webAlbedo,stamp.heightHash);
             var webMaterial=CreateMaterial(sourceMaterial,webAlbedo);
-            StageScene(PlanetSurfaceVerificationBuilder.ScenePath,WebGpuVerificationScenePath,webDefinition,webMaterial,webHeight);
-            StageScene(SourceEarthToMoonScenePath,WebGpuEarthToMoonScenePath,webDefinition,webMaterial,webHeight);
+            StageScene(PlanetSurfaceVerificationBuilder.ScenePath,WebGpuVerificationScenePath,webDefinition,webMaterial);
             AssetDatabase.SaveAssets();
             ValidateProfileAssetPaths(AssetDatabase.GetDependencies(WebGpuVerificationScenePath,true),true);
-            ValidateProfileAssetPaths(AssetDatabase.GetDependencies(WebGpuEarthToMoonScenePath,true),true);
             string result=SurfaceVerificationLog.Format(
-                $"[PlanetSurfaceBuildData] profile=webgpu-standard; height=2880x1440/{new FileInfo(WebGpuHeightPath).Length} bytes; albedo=2048x1024/{new FileInfo(WebGpuAlbedoPath).Length} bytes; sourceHeightHash={sourceHeightHash}; derivedHeightHash={stamp.heightHash}; stagedScenes=2",
+                $"[PlanetSurfaceBuildData] profile=webgpu-standard; height=2880x1440/{new FileInfo(WebGpuHeightPath).Length} bytes; albedo=2048x1024/{new FileInfo(WebGpuAlbedoPath).Length} bytes; sourceHeightHash={sourceHeightHash}; derivedHeightHash={stamp.heightHash}; stagedScenes=1",
                 DateTimeOffset.UtcNow);
             Directory.CreateDirectory("Logs/PlanetSurface");
             File.WriteAllText("Logs/PlanetSurface/BuildDataProfile.WebGpu.txt",result,new UTF8Encoding(false));
@@ -210,7 +205,7 @@ namespace Omni.PlanetSurface.Editor{
             target.DisableKeyword("_PLANET_ALBEDO_ARRAY");EditorUtility.SetDirty(target);AssetDatabase.SaveAssetIfDirty(target);return target;
         }
 
-        private static void StageScene(string sourcePath,string destinationPath,PlanetSurfaceDefinition definition,Material material,TextAsset height){
+        private static void StageScene(string sourcePath,string destinationPath,PlanetSurfaceDefinition definition,Material material){
             Scene source=SceneManager.GetSceneByPath(sourcePath);
             if(source.IsValid()&&source.isDirty){throw new InvalidOperationException("未保存Sceneはstagingしません: "+sourcePath);}
             Scene old=SceneManager.GetSceneByPath(destinationPath);
@@ -219,16 +214,12 @@ namespace Omni.PlanetSurface.Editor{
             Scene previous=SceneManager.GetActiveScene();Scene staged=EditorSceneManager.OpenScene(destinationPath,OpenSceneMode.Additive);
             try{
                 var verification=Find<MoonSurfaceVerification>(staged);
-                var lunar=Find<EarthToMoonLunarSurface>(staged);
-                if(verification==null&&lunar==null){throw new InvalidOperationException("月面コンポーネントがないSceneです: "+sourcePath);}
-                if(verification!=null){
-                    var serialized=new SerializedObject(verification);
-                    Set(serialized,"definition",definition);Set(serialized,"material",material);
-                    SerializedProperty budget=serialized.FindProperty("webGpuBudget");
-                    if(budget==null){throw new MissingFieldException(typeof(MoonSurfaceVerification).FullName,"webGpuBudget");}
-                    budget.boolValue=true;serialized.ApplyModifiedPropertiesWithoutUndo();
-                }
-                if(lunar!=null){var serialized=new SerializedObject(lunar);Set(serialized,"m_Definition",definition);Set(serialized,"m_Material",material);Set(serialized,"m_GlobalHeight",height);serialized.ApplyModifiedPropertiesWithoutUndo();}
+                if(verification==null){throw new InvalidOperationException("月面コンポーネントがないSceneです: "+sourcePath);}
+                var serialized=new SerializedObject(verification);
+                Set(serialized,"definition",definition);Set(serialized,"material",material);
+                SerializedProperty budget=serialized.FindProperty("webGpuBudget");
+                if(budget==null){throw new MissingFieldException(typeof(MoonSurfaceVerification).FullName,"webGpuBudget");}
+                budget.boolValue=true;serialized.ApplyModifiedPropertiesWithoutUndo();
                 foreach(var root in staged.GetRootGameObjects())foreach(var renderer in root.GetComponentsInChildren<Renderer>(true)){
                     Material[] values=renderer.sharedMaterials;bool changed=false;
                     for(int i=0;i<values.Length;i++){if(AssetDatabase.GetAssetPath(values[i])==SourceMaterialPath){values[i]=material;changed=true;}}

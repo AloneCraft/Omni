@@ -6,17 +6,10 @@ using L=Omni.Logical;
 
 namespace Omni.EarthToMoon2.Tests{
     /// <summary>
-    /// EarthToMoon2のforkした演出計算が、EarthToMoon(Assembly-CSharp)と同じ値を保つことと、新しい上昇経路の性質を検証します。
-    /// EarthToMoon側の型はasmdefから参照できないため、既存テストと同じくリフレクションで読みます。
+    /// EarthToMoon2の演出計算（座標変換、上昇経路、位相ごとの照明）の性質を検証します。
     /// </summary>
     public sealed class EarthToMoon2CoreTests{
         private const BindingFlags AnyStatic=BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
-
-        private static Type Original(string name){
-            Type type=Type.GetType("Omni.EarthToMoon."+name+", Assembly-CSharp");
-            Assert.That(type,Is.Not.Null,name);
-            return type;
-        }
 
         [Test]
         public void ScalarConversion(){
@@ -60,24 +53,6 @@ namespace Omni.EarthToMoon2.Tests{
         }
 
         [Test]
-        public void TetherModelParity(){
-            Type original=Original("EarthToMoonTetherModel");
-            {
-                //静止軌道高度とL1高度が一致
-                Assert.That(EarthToMoon2TetherModel.EarthStationAltitude,Is.EqualTo((double)original.GetProperty("EarthStationAltitude").GetValue(null)));
-                Assert.That(EarthToMoon2TetherModel.MoonL1Altitude,Is.EqualTo((double)original.GetProperty("MoonL1Altitude").GetValue(null)));
-            }
-            {
-                //断面積が高度0〜1億mで一致
-                MethodInfo earth=original.GetMethod("EarthArea"),moon=original.GetMethod("MoonArea");
-                foreach(double h in new[]{0,1000,30000,200000,35786000,1e8}){
-                    Assert.That(EarthToMoon2TetherModel.EarthArea(h),Is.EqualTo((double)earth.Invoke(null,new object[]{h})),"earth "+h);
-                    Assert.That(EarthToMoon2TetherModel.MoonArea(h),Is.EqualTo((double)moon.Invoke(null,new object[]{h})),"moon "+h);
-                }
-            }
-        }
-
-        [Test]
         public void RideModelAscentHeight(){
             {
                 //節点で指定高度を通り、両端は乗車時の床と静止軌道
@@ -114,24 +89,6 @@ namespace Omni.EarthToMoon2.Tests{
 
         [Test]
         public void RideModelEvaluate(){
-            Type original=Original("EarthToMoonRideModel");
-            MethodInfo evaluate=original.GetMethod("Evaluate");
-            Type math=Original("EarthToMoonMath");
-            MethodInfo read=math.GetMethod("Read");
-            {
-                //月側(月の降下キャビン以降)はEarthToMoonと同じ位置・姿勢。地球側はパッド標高(海抜12m)の分だけ意図的に異なります。
-                foreach(double t in new[]{240.0,250,259.5,265,300,343,352,359.9}){
-                    object frame=evaluate.Invoke(null,new object[]{t});
-                    object camera=frame.GetType().GetField("Camera").GetValue(frame);
-                    var position=(L.Vector3)camera.GetType().GetField("Position").GetValue(camera);
-                    var rotation=(Quaternion)camera.GetType().GetField("Rotation").GetValue(camera);
-                    var mine=EarthToMoon2RideModel.Evaluate(t).Camera;
-                    Assert.That(EarthToMoon2Math.Read(mine.Position.X),Is.EqualTo((double)read.Invoke(null,new object[]{position.X})).Within(1e-6),"x t="+t);
-                    Assert.That(EarthToMoon2Math.Read(mine.Position.Y),Is.EqualTo((double)read.Invoke(null,new object[]{position.Y})).Within(1e-6),"y t="+t);
-                    Assert.That(EarthToMoon2Math.Read(mine.Position.Z),Is.EqualTo((double)read.Invoke(null,new object[]{position.Z})).Within(1e-6),"z t="+t);
-                    Assert.That(Quaternion.Angle(mine.Rotation,rotation),Is.LessThan(1e-3f),"rotation t="+t);
-                }
-            }
             {
                 //全区間でカメラは地球平均半径の外側
                 double radius=EarthToMoon2Math.Read(EarthToMoon2Math.EarthRadius);
@@ -222,14 +179,6 @@ namespace Omni.EarthToMoon2.Tests{
 
         [Test]
         public void PhaseLightingSun(){
-            {
-                //月面の太陽はEarthToMoonSurfaceDetail.MoonSurfaceSunRotationと同じ方向
-                MethodInfo method=Original("EarthToMoonSurfaceDetail").GetMethod("MoonSurfaceSunRotation",AnyStatic);
-                Quaternion original=(Quaternion)method.Invoke(null,null);
-                Vector3 expected=-(original*Vector3.forward);
-                Assert.That(Vector3.Angle(expected,EarthToMoon2PhaseLighting.MoonToSun()),Is.LessThan(0.01f));
-                Assert.That(Vector3.Angle(-(EarthToMoon2PhaseLighting.SunRotation(300)*Vector3.forward),expected),Is.LessThan(0.01f));
-            }
             {
                 //島の太陽は地表(+Z)から高度35度、東(-X)寄り
                 Vector3 toSun=-(EarthToMoon2PhaseLighting.SunRotation(0)*Vector3.forward);

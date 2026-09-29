@@ -145,22 +145,6 @@ namespace Omni.Editor.Manager
             public int RedPixels { get; }
         }
 
-        private static readonly (string Source,string Destination)[] s_VerificationMoves=
-        {
-            (
-                "Assets/Omni/Demo/EarthToMoon/EarthToMoonStandardComparison.unity",
-                "Assets/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison.unity"),
-            (
-                "Assets/Omni/Demo/EarthToMoon/StandardComparison",
-                "Assets/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison"),
-            (
-                "Assets/Omni/Demo/EarthToMoon/Scenes/PlanetSurface/MoonSurfaceVerification.unity",
-                "Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity"),
-            (
-                "Assets/Omni/Verification/Functions/PlanetSurface/SurfaceTrial",
-                "Assets/Omni/Demo/EarthToMoon/SurfaceTrial"),
-        };
-
         [MenuItem("Window/Omni Development/Verification/Build Standard URP Shader Verification")]
         public static void BuildMenu()
         {
@@ -198,7 +182,6 @@ namespace Omni.Editor.Manager
 
         private static string BuildCore()
         {
-            MigrateExistingVerificationAssets();
             ValidateProductBuildScene();
             OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
                 OmniGeneratedAssetPaths.ProductShaderCatalogPath);
@@ -1640,33 +1623,6 @@ namespace Omni.Editor.Manager
             using(SHA256 sha=SHA256.Create())
             {
                 return string.Concat(sha.ComputeHash(bytes).Select(value=>value.ToString("x2")));
-            }
-        }
-
-        private static void MigrateExistingVerificationAssets()
-        {
-            foreach((string source,string destination) in s_VerificationMoves)
-            {
-                string sourceGuid=AssetDatabase.AssetPathToGUID(source);
-                if(string.IsNullOrEmpty(sourceGuid))
-                {
-                    continue;
-                }
-                string destinationGuid=AssetDatabase.AssetPathToGUID(destination);
-                if(!string.IsNullOrEmpty(destinationGuid))
-                {
-                    if(destinationGuid==sourceGuid)
-                    {
-                        continue;
-                    }
-                    throw new InvalidOperationException("Verification destination already exists: "+destination);
-                }
-                EnsureFolder(Path.GetDirectoryName(destination)?.Replace('\\','/'));
-                string error=AssetDatabase.MoveAsset(source,destination);
-                if(!string.IsNullOrEmpty(error))
-                {
-                    throw new IOException(source+" -> "+destination+": "+error);
-                }
             }
         }
 

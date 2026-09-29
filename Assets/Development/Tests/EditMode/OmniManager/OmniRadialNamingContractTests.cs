@@ -91,7 +91,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 "Assets/Omni",
                 "Assets/Omni" + "Verification",
-                "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface",
+                "Assets/Omni/Demo/PlanetSurface/Shaders",
                 "Assets/Development/Tests/EditMode/PlanetSurface",
             };
             var failures = new List<string>();

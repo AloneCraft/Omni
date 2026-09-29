@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory=$true)][ValidateSet('build-scene','build-windows','build-webgpu','build-earth-webgpu','prepare-webgpu-data','restore-windows')][string]$Command,
+    [Parameter(Mandatory=$true)][ValidateSet('build-scene','build-windows','build-webgpu','prepare-webgpu-data','restore-windows')][string]$Command,
     [int]$TimeoutSeconds=600
 )
 $ErrorActionPreference='Stop'

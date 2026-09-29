@@ -27,13 +27,13 @@ namespace Omni.EarthToMoon2.Editor{
         /// <summary>WebGPU版のHUDの日本語フォント(Tools/Build-EarthToMoon2HudFont.pyで作る)。</summary>
         public const string HudFontPath=Folder+"/UI/Fonts/EarthToMoon2HudJP.ttf";
         public const string ScenePath=Folder+"/EarthToMoon2.unity";
-        /// <summary>共有資産の参照元(EarthToMoon)。ここへは書き込みません。</summary>
-        public const string SourceFolder="Assets/Omni/Demo/EarthToMoon";
-        public const string MoonDefinitionPath=SourceFolder+"/Configuration/PlanetSurface/MoonProcedural.asset";
-        public const string MoonMaterialPath=SourceFolder+"/Materials/PlanetSurface/MoonProcedural.mat";
-        public const string MoonRegionalPath=SourceFolder+"/SurfaceTrial/Data/sldem-0n-0e-344x344-meters.bytes";
+        /// <summary>月面の共有資産（Omni.PlanetSurface。定義・材質・基礎データ・詳細計算）の置き場です。ここへは書き込みません。</summary>
+        public const string PlanetSurfaceFolder="Assets/Omni/Demo/PlanetSurface";
+        public const string MoonDefinitionPath=PlanetSurfaceFolder+"/Configuration/MoonProcedural.asset";
+        public const string MoonMaterialPath=PlanetSurfaceFolder+"/Materials/MoonProcedural.mat";
+        public const string MoonRegionalPath=PlanetSurfaceFolder+"/Data/sldem-0n-0e-344x344-meters.bytes";
         public const string MoonRegionalHash="b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06";
-        public const string MoonDetailShaderPath=SourceFolder+"/Runtime/PlanetSurface/SurfaceDetail.compute";
+        public const string MoonDetailShaderPath=PlanetSurfaceFolder+"/Runtime/SurfaceDetail.compute";
         /// <summary>月面LOD準備前に表示する立方体球の1面あたりの分割数です。</summary>
         private const int MoonFallbackResolution=32;
         private static Material s_White,s_Dark,s_FoundationCyan,s_Amber,s_Blue,s_Glass,s_Ocean;
@@ -133,15 +133,15 @@ namespace Omni.EarthToMoon2.Editor{
             foreach(var root in new[]{ground,earthDock,moonDock,earthCabin,moonCabin,ship,surfaceFrame}){swept+=Sweep(root.transform);}
             foreach(string tether in new[]{"EarthTether","MoonTether"}){swept+=Sweep(FindOwned(world,tether));}
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(0.18f,0.2f,0.23f);
-            RenderSettings.skybox=Load<Material>(SourceFolder+"/Materials/Starfield.mat");RenderSettings.sun=sun;
+            RenderSettings.skybox=Load<Material>(Folder+"/Materials/Starfield.mat");RenderSettings.sun=sun;
             return FormattableString.Invariant($"swept={swept}; tetherSegments={ribbons}; moonFallbackFaces={fallback.Length}; earthFallback={earthFallback.Count}; anchorLongitude={EarthToMoon2RideModel.EarthLongitude}; padElevation={EarthToMoon2RideModel.EarthPadElevation}; duration={director.Duration}; {islandReport}");
         }
 
         private static void LoadMaterials(){
-            s_White=Load<Material>(SourceFolder+"/Materials/Ceramic.mat");s_Dark=Load<Material>(SourceFolder+"/Materials/Graphite.mat");
-            s_FoundationCyan=Load<Material>(SourceFolder+"/Materials/FoundationCyan.mat");s_Amber=Load<Material>(SourceFolder+"/Materials/LunarAmber.mat");
-            s_Blue=Load<Material>(SourceFolder+"/Materials/SolarBlue.mat");s_Glass=Load<Material>(SourceFolder+"/Materials/ObservationGlass.mat");
-            s_Ocean=Load<Material>(SourceFolder+"/Materials/EarthOcean.mat");
+            s_White=Load<Material>(Folder+"/Materials/Ceramic.mat");s_Dark=Load<Material>(Folder+"/Materials/Graphite.mat");
+            s_FoundationCyan=Load<Material>(Folder+"/Materials/FoundationCyan.mat");s_Amber=Load<Material>(Folder+"/Materials/LunarAmber.mat");
+            s_Blue=Load<Material>(Folder+"/Materials/SolarBlue.mat");s_Glass=Load<Material>(Folder+"/Materials/ObservationGlass.mat");
+            s_Ocean=Load<Material>(Folder+"/Materials/EarthOcean.mat");
         }
         private static T Load<T>(string path) where T:UnityEngine.Object{
             T asset=AssetDatabase.LoadAssetAtPath<T>(path);
@@ -373,7 +373,7 @@ namespace Omni.EarthToMoon2.Editor{
             var director=g.GetComponent<EarthToMoon2Director>();if(director==null){director=g.AddComponent<EarthToMoon2Director>();}
             var sources=g.GetComponents<AudioSource>();
             AudioSource ambience;if(sources.Length>0){ambience=sources[0];}else{ambience=g.AddComponent<AudioSource>();}
-            ambience.clip=Load<AudioClip>(SourceFolder+"/Audio/CabinAmbience.wav");ambience.loop=true;ambience.volume=0.16f;ambience.playOnAwake=false;ambience.spatialBlend=0;
+            ambience.clip=Load<AudioClip>(Folder+"/Audio/CabinAmbience.wav");ambience.loop=true;ambience.volume=0.16f;ambience.playOnAwake=false;ambience.spatialBlend=0;
             AudioSource music;if(sources.Length>1){music=sources[1];}else{music=g.AddComponent<AudioSource>();}
             music.playOnAwake=false;music.volume=0.35f;
             var rig=g.GetComponent<EarthToMoon2RideRig>();if(rig==null){rig=g.AddComponent<EarthToMoon2RideRig>();}
@@ -453,7 +453,7 @@ namespace Omni.EarthToMoon2.Editor{
             if(audio==null){audio=timeline.CreateTrack<AudioTrack>(null,"Original ambient score");}
             TimelineClip score=null;foreach(var c in audio.GetClips()){score=c;break;}
             if(score==null){score=audio.CreateClip<AudioPlayableAsset>();}
-            score.start=0;score.duration=definition.Duration;var sound=(AudioPlayableAsset)score.asset;sound.clip=Load<AudioClip>(SourceFolder+"/Audio/LunarScore.wav");sound.loop=true;
+            score.start=0;score.duration=definition.Duration;var sound=(AudioPlayableAsset)score.asset;sound.clip=Load<AudioClip>(Folder+"/Audio/LunarScore.wav");sound.loop=true;
             owner.Timeline.SetGenericBinding(cameraTrack,owner.CameraPose);owner.Timeline.SetGenericBinding(captions,owner);owner.Timeline.SetGenericBinding(audio,music);
             EditorUtility.SetDirty(timeline);
             Omni.Editor.ReferencedSubAssetCleaner.RemoveUnreferencedSubAssets(timeline);

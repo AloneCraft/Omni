@@ -13,10 +13,10 @@ namespace Omni.Editor.Tests
 {
     public sealed class OmniProductSceneLayoutTests
     {
-        // 製品デモ(Build Settings)はDemoSceneだけです。2026-09-25にEarthToMoon2へ切り替え、旧EarthToMoonは並存するデモとして残します。
+        // 製品デモ(Build Settings)はDemoSceneだけです。2026-09-25にEarthToMoon2へ切り替え、2026-09-30に旧EarthToMoonを削除しました。
         // 2026-09-26にSolarSystem(Build Settings未登録)を並存するデモとして追加しました。
         private const string DemoScene=OmniProductDemo.ScenePath;
-        private static readonly string[] AllowedDemoScenes={OmniProductDemo.LegacyScenePath,DemoScene,OmniProductDemo.SolarSystemScenePath};
+        private static readonly string[] AllowedDemoScenes={DemoScene,OmniProductDemo.SolarSystemScenePath};
         // Build Settingsの正本（2026-09-29決定）: 先頭が製品デモ、続いてTerminalが実行時にロードする4 Scene。
         private static readonly string[] BuildScenes={
             DemoScene,
