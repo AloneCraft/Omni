@@ -1451,7 +1451,8 @@ namespace Omni.Verification
             string outputDirectory,
             string stem,
             int width,
-            int height)
+            int height,
+            Capture capture = null)
         {
             if (camera == null) throw new ArgumentNullException(nameof(camera));
             if (targets == null) throw new ArgumentNullException(nameof(targets));
@@ -1466,7 +1467,7 @@ namespace Omni.Verification
             if (width <= 0 || height <= 0)
                 throw new ArgumentOutOfRangeException(nameof(width));
 
-            bool[] mask = CreateRendererGpuMask(camera, targets, width, height);
+            bool[] mask = CreateRendererGpuMask(camera, targets, width, height, capture);
             Directory.CreateDirectory(outputDirectory);
             WriteMaskPng(mask, width, height,
                 Path.Combine(outputDirectory, stem + "-id.png"));

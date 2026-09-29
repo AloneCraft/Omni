@@ -223,7 +223,7 @@ Light Probe空間診断は、表示Rootに付けた `Omni Light Probe Space` の
 
 元のSSAOと同じshaderを保持した複製Featureを、専用Cameraの同期Render中だけ実行時RendererのSSAO枠へ接続します。共有Renderer asset、Pipeline、BRG backendを切り替えません。元Featureとの対照、On復帰、旧URP shaderによる異常再現、Off同士の対照を記録します。検証用slotはURP 17.6のfield契約が一致しない場合に停止します。
 
-出力は1440×520の固定画角で、球・ロゴ、地面の影、左右の奥壁、影外の床を固定ROIとして記録します。球のBall群、台座のStand群、接地床Rendererは個別のGPU ID mask PNGへ描き、各ROI内の物理mesh交点と本描画raw Depthが同じ画素で一致した場合だけ描画証拠にします。接地影ROI内には床の一致画素も要求します。Depth/NormalまたはCamera行列が変わる比較は失敗し、背景だけの一致を合格にしません。EXRはHDR RenderTextureの値を保持し、PNGはCameraのPostProcess済み値をsRGB化します。
+出力は1440×520の固定画角で、球・ロゴ、地面の影、左右の奥壁、影外の床を固定ROIとして記録します。球のBall群、台座のStand群、接地床Rendererは、本描画と同じCaptureのCamera行列とRadial情報で個別のGPU ID mask PNGへ描き、各ROI内の物理mesh交点と本描画raw Depthが同じ画素で一致した場合だけ描画証拠にします。接地影ROI内には床の一致画素も要求します。Depth/NormalまたはCamera行列が変わる比較は失敗し、背景だけの一致を合格にしません。EXRはHDR RenderTextureの値を保持し、PNGはCameraのPostProcess済み値をsRGB化します。
 
 比較サンプルは専用CameraのTAA履歴を公開APIでリセットし、jitter位相と履歴条件を揃えます。したがって、この比較はTAAの定常収束やReload直後の全フレームを検証するものではありません。Scene View、Player、他スケール・他backendの成功へ一般化しません。
 

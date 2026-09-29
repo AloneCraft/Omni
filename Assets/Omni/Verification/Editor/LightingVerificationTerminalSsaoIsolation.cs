@@ -369,9 +369,10 @@ namespace Omni.Verification.Editor
             var masks = new Dictionary<string, bool[]>();
             foreach (var group in groups)
             {
+                // 本描画と同じcapture（Camera行列とRadial packet）でIDを描く。単独APIは直前のpacketを引き直す。
                 bool[] mask = LightingVerificationCaptureService.CaptureRendererGpuMask(
                     camera, group.Renderers, outputDirectory, stem + "-" + group.Id,
-                    capture.Width, capture.Height);
+                    capture.Width, capture.Height, capture);
                 masks.Add(group.Id, mask);
                 report.AppendLine($"gpuId={group.Id}; backend={backend}; radialActive={capture.RadialActive}; " +
                     $"pixels={mask.Count(drawn => drawn)}; renderers=" +
