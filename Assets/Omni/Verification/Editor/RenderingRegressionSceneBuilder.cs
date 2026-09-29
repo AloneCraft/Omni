@@ -483,20 +483,9 @@ namespace Omni.Verification.Editor
                 throw new FileNotFoundException("URP Decal source material is missing.", sourcePath);
             }
 
-            Material standard = CopyMaterial(DecalMaterialPath, source);
-            if (!Omni.Converter.RadialMaterialPreparationService.TryEnsure(
-                    standard,
-                    regenerateShader: true,
-                    out Material radial,
-                    out _,
-                    out string reason))
-            {
-                throw new InvalidOperationException(
-                    "Could not generate RenderingRegression Radial Decal: " + reason);
-            }
-
-            Omni.Converter.RadialMaterialConverter.SaveGuidManifest();
-            return radial;
+            // 保存するfixtureは元のMaterialだけを参照します（Radialの生成物は追跡しない）。
+            // Radial版は、Radialへ切り替えるとき（統合切替、またはPlayer buildの準備）にその場で作られます。
+            return CopyMaterial(DecalMaterialPath, source);
         }
 
         private static Material CopyMaterial(string path, Material source)
