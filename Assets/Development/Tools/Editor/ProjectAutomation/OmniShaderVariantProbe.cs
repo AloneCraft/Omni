@@ -46,18 +46,37 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
     public int callbackOrder => int.MaxValue - 1;
 
     /// <summary>
-    /// 既定の対象（TMP_SDF-URP Lit の ForwardLit）を記録して、回帰 Player のビルドを打ち切ります。
-    /// 未使用 Shader の除去は止めます（TMP を残すため）。戻り値は書き出したファイルの一覧です。
+    /// 対象の組（<paramref name="preset"/>）の ForwardLit を記録して、回帰 Player のビルドを打ち切ります。
+    /// <c>tmp</c>（既定）は TMP_SDF-URP Lit、<c>terrain</c> は URP の Terrain/Lit とその Radial fork。
+    /// 未使用 Shader の除去は止めます（対象を残すため）。
     /// </summary>
-    internal static string Run()
+    internal static string Run(string preset = "tmp")
     {
-        const string shader = "TextMeshPro/SRP/TMP_SDF-URP Lit";
-        // GBuffer は対象に入れない。Deferred の Renderer を URP 資産から外したので Pass 自体が出ず、待ち続けてしまう。
-        var targets = new[]
+        string[] shaders;
+        switch (preset)
         {
-            shader + "|ForwardLit|Vertex",
-            shader + "|ForwardLit|Fragment",
-        };
+            case "tmp":
+                shaders = new[] { "TextMeshPro/SRP/TMP_SDF-URP Lit" };
+                break;
+            case "terrain":
+                shaders = new[]
+                {
+                    "Universal Render Pipeline/Terrain/Lit",
+                    "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit",
+                };
+                break;
+            default:
+                throw new ArgumentException("Unknown probe preset: " + preset);
+        }
+
+        // GBuffer は対象に入れない。Deferred の Renderer を URP 資産から外したので Pass 自体が出ず、待ち続けてしまう。
+        var targets = new List<string>();
+        foreach (string shader in shaders)
+        {
+            targets.Add(shader + "|ForwardLit|Vertex");
+            targets.Add(shader + "|ForwardLit|Fragment");
+        }
+
         s_Targets = new HashSet<string>(targets, StringComparer.Ordinal);
         s_Pending = new HashSet<string>(targets, StringComparer.Ordinal);
         s_BuildTarget = EditorUserBuildSettings.activeBuildTarget.ToString();

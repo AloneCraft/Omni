@@ -1022,9 +1022,22 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "report-shader-keywords")
+            {
+                WriteResponse(id, true, OmniShaderKeywordReport.Run());
+                return;
+            }
+
             if (command == "report-shader-closure")
             {
                 WriteResponse(id, true, OmniShaderClosureReport.Run());
+                return;
+            }
+
+            const string probeShaderVariantsPrefix = "probe-shader-variants:";
+            if (command.StartsWith(probeShaderVariantsPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, OmniShaderVariantProbe.Run(command.Substring(probeShaderVariantsPrefix.Length).Trim()));
                 return;
             }
 
