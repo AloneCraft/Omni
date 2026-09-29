@@ -122,6 +122,61 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniMaterialShaderSwitchService.IsApplied(material),Is.False);
         }
 
+        /// <summary>
+        /// 標準へ戻したMaterialは、適用前の保存内容に戻ります。URPはShader変更後の最初の保存でPassを
+        /// 自身の規則で再評価するため、無効にしていたMotionVectorsが有効へ変わっていました。また
+        /// 適用中だけ増えたProperty（Radial Shaderの <c>_RadialGlobal_*</c> 等）も残っていました。
+        /// </summary>
+        [Test]
+        public void ApplyAndRevert_RestoresDisabledPassAndDropsPropertiesAddedWhileApplied()
+        {
+            // 適用先を、Radial用Property（_RadialGlobal_*）を宣言する正規のOmni Litにします。
+            Shader radialLit=AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader");
+            Assert.That(radialLit,Is.Not.Null);
+            var entry=new OmniShaderCatalog.Entry();
+            entry.SetManufacturedData(
+                this.m_Source,radialLit,"test","1",AssetDatabase.GetAssetPath(this.m_Source),
+                "test-guid",1,"input","output","test","test",new[] { "Forward" });
+            this.m_Catalog.ReplaceManufacturedEntries(
+                "test",Application.unityVersion,"test",new List<OmniShaderCatalog.Entry> { entry });
+
+            Material material=CreateMaterial("PassRoundTrip",this.m_Source);
+            Assert.That(material.FindPass("MotionVectors"),Is.GreaterThanOrEqualTo(0));
+            material.SetShaderPassEnabled("MotionVectors",false);
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+            Assert.That(SavedPropertyNames(material).Exists(name=>name.StartsWith("_RadialGlobal_")),Is.False);
+
+            OmniMaterialShaderSwitchService.Plan plan=
+                OmniMaterialShaderSwitchService.Analyze(new[] { material });
+            Assert.That(OmniMaterialShaderSwitchService.Apply(plan).Succeeded,Is.True);
+            {
+                //適用中は、Radialの描画がRadial用Propertyを書き込み、それが保存されます
+                Assert.That(material.shader,Is.SameAs(radialLit));
+                material.SetFloat("_RadialGlobal_Mode",2f);
+                EditorUtility.SetDirty(material);
+                AssetDatabase.SaveAssets();
+                Assert.That(SavedPropertyNames(material).Exists(name=>name.StartsWith("_RadialGlobal_")),Is.True);
+            }
+
+            OmniMaterialShaderSwitchService.Result reverted=
+                OmniMaterialShaderSwitchService.RevertAll(false);
+            Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+            {
+                //保存後も、無効にしていたPassは無効のままです
+                string path=AssetDatabase.GetAssetPath(material);
+                AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);
+                Material reloaded=AssetDatabase.LoadAssetAtPath<Material>(path);
+                Assert.That(reloaded.shader,Is.SameAs(this.m_Source));
+                Assert.That(reloaded.GetShaderPassEnabled("MotionVectors"),Is.False);
+            }
+            {
+                //適用中だけ増えたPropertyは元のMaterialに残りません
+                Assert.That(SavedPropertyNames(material).Exists(name=>name.StartsWith("_RadialGlobal_")),Is.False);
+            }
+        }
+
         [Test]
         public void MixedUnsupportedSet_CreatesApplicableDiagnosticPlanWithoutMutatingMaterials()
         {
@@ -359,6 +414,76 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void Analyze_PackageMaterialUsesManagedReplacementPlan()
+        {
+            {
+                //Package内のMaterialは読取専用なので、その場で差し替えず管理Materialの計画にします
+                Material package=AssetDatabase.LoadAssetAtPath<Material>(
+                    "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Lit.mat");
+                Assert.That(package,Is.Not.Null);
+                Assert.That(package.shader,Is.SameAs(this.m_Source));
+
+                OmniMaterialShaderSwitchService.Plan plan=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { package });
+
+                Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
+                Assert.That(plan.Items,Is.Empty);
+                Assert.That(plan.BuiltInItems,Has.Count.EqualTo(1));
+                Assert.That(plan.BuiltInItems[0].OriginalMaterial,Is.SameAs(package));
+                Assert.That(plan.BuiltInItems[0].TargetShader,Is.SameAs(this.m_Target));
+            }
+        }
+
+        [Test]
+        public void Apply_MaterialVariantCreatesIndependentManagedMaterial()
+        {
+            Material parent=CreateMaterial("VariantParent",this.m_Source);
+            parent.SetColor("_BaseColor",new Color(0.1f,0.2f,0.3f,1f));
+            var variant=new Material(parent) { name="Variant", parent=parent };
+            Color overridden=new Color(0.7f,0.6f,0.5f,1f);
+            variant.SetColor("_BaseColor",overridden);
+            AssetDatabase.CreateAsset(variant,TestRoot+"/Variant.mat");
+            variant=AssetDatabase.LoadAssetAtPath<Material>(TestRoot+"/Variant.mat");
+            Assert.That(variant.isVariant,Is.True);
+            Material managed=null;
+            try
+            {
+                {
+                    //VariantはShaderを持てないので、その場で差し替えず管理Materialの計画にします
+                    OmniMaterialShaderSwitchService.Plan plan=
+                        OmniMaterialShaderSwitchService.Analyze(new[] { variant });
+                    Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
+                    Assert.That(plan.Items,Is.Empty);
+                    Assert.That(plan.BuiltInItems,Has.Count.EqualTo(1));
+
+                    OmniMaterialShaderSwitchService.Result applied=
+                        OmniMaterialShaderSwitchService.Apply(plan);
+                    Assert.That(applied.Succeeded,Is.True,applied.Reason);
+                }
+                {
+                    //管理Materialは親を持たない独立Materialで、変換先Shaderと上書き値を持ちます
+                    OmniMaterialShaderMappingStore.BuiltInReplacement replacement=
+                        this.m_Store.FindBuiltIn(variant,this.m_Target);
+                    Assert.That(replacement,Is.Not.Null);
+                    managed=replacement.ManagedMaterial;
+                    Assert.That(managed,Is.Not.Null);
+                    Assert.That(managed.isVariant,Is.False);
+                    Assert.That(managed.shader,Is.SameAs(this.m_Target));
+                    AssertColor(managed.GetColor("_BaseColor"),overridden);
+                    Assert.That(variant.isVariant,Is.True);
+                    Assert.That(variant.shader,Is.SameAs(this.m_Source));
+                }
+            }
+            finally
+            {
+                if(managed!=null)
+                {
+                    AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(managed));
+                }
+            }
+        }
+
+        [Test]
         public void Revert_ChangesOnlyExplicitlyTargetedLedgerMaterial()
         {
             Material first=CreateMaterial("ScopedFirst",this.m_Source);
@@ -513,6 +638,21 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(actual.g,Is.EqualTo(expected.g).Within(1e-5f));
             Assert.That(actual.b,Is.EqualTo(expected.b).Within(1e-5f));
             Assert.That(actual.a,Is.EqualTo(expected.a).Within(1e-5f));
+        }
+
+        private static List<string> SavedPropertyNames(Material material)
+        {
+            var names=new List<string>();
+            var serialized=new SerializedObject(material);
+            foreach(string arrayName in new[] { "m_TexEnvs","m_Ints","m_Floats","m_Colors" })
+            {
+                SerializedProperty array=serialized.FindProperty("m_SavedProperties."+arrayName);
+                for(int index=0;array!=null&&index<array.arraySize;index++)
+                {
+                    names.Add(array.GetArrayElementAtIndex(index).FindPropertyRelative("first").stringValue);
+                }
+            }
+            return names;
         }
 
         private static int GetSerializedQueue(Material material)

@@ -646,9 +646,9 @@ namespace Omni.Editor.Manager
             // Material復元の成功を確認した後にだけCameraを無効化します。
             OmniCameraScanner.DisableRadialCameraComponents(present);
 
-            // ベイクデータには触れません。ワープの有効/無効とは独立した事前計算なので、
-            // 古いまま残しても実害は無く、次に Radial へ戻したときの陳腐化判定で
-            // 自然に拾われます。
+            // ベイクデータは生成物（Assets/Radial、追跡しない）なので、標準状態のSceneに参照を残しません。
+            // 次にRadialへ戻したときの陳腐化判定（データ欠落）で作り直されます。
+            ClearLoadedSceneBakeReferences();
 
             // 2026-08-02, 2026-08-04 の実データ破損（RadialSceneMaterialState.Revert 内の
             // コメント参照）と同じ症状が別経路で再発していないかの最終チェックです。
@@ -707,6 +707,26 @@ namespace Omni.Editor.Manager
         }
 
         // ── 小物 ────────────────────────────────────────────────────
+
+        /// <summary>ロード済みSceneの <see cref="RadialBakeBinding"/> から生成物のベイクデータ参照を外します。</summary>
+        private static void ClearLoadedSceneBakeReferences()
+        {
+            foreach (RadialBakeBinding binding in
+                     UnityEngine.Object.FindObjectsByType<RadialBakeBinding>(FindObjectsInactive.Include))
+            {
+                if (binding == null || binding.Data == null ||
+                    !binding.gameObject.scene.IsValid() || !binding.gameObject.scene.isLoaded ||
+                    EditorUtility.IsPersistent(binding) ||
+                    !RadialSwitchSceneScope.Includes(binding.gameObject.scene))
+                {
+                    continue;
+                }
+
+                Undo.RecordObject(binding, OmniL10n.Tr("Omni: Switch to Unity Rendering"));
+                binding.SetData(null, null);
+                EditorUtility.SetDirty(binding);
+            }
+        }
 
         /// <summary>
         /// プレハブインスタンスのマテリアルスロットが None なのにプレハブ側は非 None、という

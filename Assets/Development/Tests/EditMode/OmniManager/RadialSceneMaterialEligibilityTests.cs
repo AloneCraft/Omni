@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Omni.Converter;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -105,6 +106,30 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(state.Unreliable, Is.True);
             Assert.That(state.Unresolved.Any(item => item.Contains(objectName)), Is.True);
+        }
+
+        /// <summary>
+        /// 対数契約を直接実装したShaderのMaterialは標準版を持たないため、適用済みに数えません。
+        /// 数えると、このMaterialを使うSceneは標準レンダリングへ切り替えられなくなります。
+        /// </summary>
+        [Test]
+        public void NativeRadialMaterial_IsNotCountedAsApplied()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/Omni/Verification/Settings/Stencil/StencilOnly_Mat.mat");
+            Assert.That(material, Is.Not.Null);
+            Assert.That(RadialSourceResolver.IsRadialInjected(material), Is.True);
+            RadialSceneState before = RadialSceneMaterialState.Scan();
+
+            var go = new GameObject("OmniTest_NativeRadialRenderer");
+            m_Created.Add(go);
+            SceneManager.MoveGameObjectToScene(go, m_Scene);
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
+            RadialSceneState after = RadialSceneMaterialState.Scan();
+
+            Assert.That(after.NativeRadialSlots - before.NativeRadialSlots, Is.EqualTo(1));
+            Assert.That(after.AppliedSlots, Is.EqualTo(before.AppliedSlots));
+            Assert.That(after.ApplicableSlots, Is.EqualTo(before.ApplicableSlots));
         }
 
         private Renderer CreateRenderer(string name)

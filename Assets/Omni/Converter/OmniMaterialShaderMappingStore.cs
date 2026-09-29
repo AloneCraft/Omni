@@ -35,6 +35,12 @@ namespace Omni.Converter{
             public MaterialGlobalIlluminationFlags AppliedGiFlags;
             public List<PassState> OriginalPasses=new List<PassState>();
             public List<PassState> AppliedPasses=new List<PassState>();
+            /// <summary>
+            /// 適用前のMaterialが保存していたProperty名です。復元時に、適用中だけ増えたProperty
+            /// （Radial Shaderの <c>_RadialGlobal_*</c> 等）を元のMaterialへ持ち込まないために使います。
+            /// 空の場合（この記録が無い旧Entry）は取り除きません。
+            /// </summary>
+            public string[] OriginalSavedPropertyNames=Array.Empty<string>();
         }
 
         [Serializable]

@@ -52,6 +52,7 @@ namespace Omni.Editor.Manager
             {
                 if (c == null) continue;
                 if (EditorSceneManager.IsPreviewScene(c.gameObject.scene)) continue;
+                if (!Omni.Converter.RadialSwitchSceneScope.Includes(c.gameObject.scene)) continue;
                 yield return c;
             }
         }

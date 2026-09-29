@@ -1209,6 +1209,14 @@ namespace Omni.Editor.BatchRendering
                         EditorUtility.CopySerialized(item.Source, sidecar);
                     }
 
+                    // 元がMaterial Variantだと写しもVariantになり、Shaderを設定できません（Unityが拒否し、
+                    // sidecarが親のShaderのまま残って準備全体が「incomplete」で止まっていました）。
+                    // 親を外して現在の値を持つ独立Materialにしてから、BRG Shaderを設定します。
+                    if (sidecar.isVariant)
+                    {
+                        sidecar.parent = null;
+                    }
+
                     Shader brgShader = item.Plan.Result;
                     sidecar.shader = brgShader;
                     sidecar.name = GetSidecarAssetName(item.Guid);

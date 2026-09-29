@@ -181,6 +181,9 @@ namespace Omni.Converter{
                     // 各Materialと台帳を同時に永続化し、Editor終了が途中に割り込んでも
                     // TransactionIdからこの処理分だけ復旧できるようにします。
                     AssetDatabase.SaveAssets();
+                    // 最初の保存でURPが検証し直した後の状態を、適用後の基準として取り直します。
+                    CaptureAppliedState(item.Material,entry);
+                    EditorUtility.SetDirty(store);
                 }
 
                 for(int index=0;index<plan.BuiltInItems.Count;index++){
@@ -320,7 +323,7 @@ namespace Omni.Converter{
                 }
                 for(int index=added.Count-1;index>=0;index--){
                     OmniMaterialShaderMappingStore.Entry entry=added[index];
-                    RestoreOriginal(entry,true);
+                    RestoreOriginal(entry,true,out _);
                     store.Remove(entry);
                 }
 
@@ -486,10 +489,13 @@ namespace Omni.Converter{
             Undo.SetCurrentGroupName("Omni: Restore Original Shaders");
             Undo.RecordObject(store,"Omni: Restore Original Shaders");
             var restoredQueues=new List<int>(entries.Count);
+            var restoredPassStates=new List<List<OmniMaterialShaderMappingStore.PassState>>(entries.Count);
             for(int index=0;index<entries.Count;index++){
                 OmniMaterialShaderMappingStore.Entry entry=entries[index];
                 Undo.RecordObject(entry.Material,"Omni: Restore Original Shaders");
-                restoredQueues.Add(RestoreOriginal(entry,false));
+                restoredQueues.Add(RestoreOriginal(
+                    entry,false,out List<OmniMaterialShaderMappingStore.PassState> passes));
+                restoredPassStates.Add(passes);
                 store.Remove(entry);
             }
 
@@ -524,14 +530,16 @@ namespace Omni.Converter{
             EditorUtility.SetDirty(store);
             AssetDatabase.SaveAssets();
             Undo.CollapseUndoOperations(undoGroup);
-            // Shader変更直後の最初の保存ではURPがSurface状態からQueueを再評価します。
-            // 検証済みの明示値をその後に確定し、2回目の保存で永続化します。
+            // Shader変更直後の最初の保存ではURPがMaterialを検証し直し、Surface状態からQueueを、
+            // 自身の規則からPassの有効／無効（MotionVectors等）を再評価します。
+            // 復元で決めた値をその後に確定し、2回目の保存で永続化します。
             for(int index=0;index<entries.Count;index++){
                 if(restoredQueues[index]>=0&&
                     entries[index].Material.HasProperty("_QueueControl")){
                     entries[index].Material.SetFloat("_QueueControl",1f);
                 }
                 SetRawRenderQueue(entries[index].Material,restoredQueues[index]);
+                RestorePasses(entries[index].Material,restoredPassStates[index]);
                 EditorUtility.SetDirty(entries[index].Material);
             }
             AssetDatabase.SaveAssets();
@@ -567,6 +575,25 @@ namespace Omni.Converter{
             original=entry.OriginalMaterial;
             originalShader=entry.OriginalShader;
             failureReason=entry.FailureReason??string.Empty;
+            return true;
+        }
+
+        /// <summary>
+        /// 管理Material（読取専用MaterialやVariantの代わりに参照させた写し）なら、その元Materialを返します。
+        /// 管理Materialは生成物の配下にありますが、元はGUID manifestではなく台帳で引きます。
+        /// </summary>
+        public static bool TryGetManagedReplacementSource(Material managed,out Material original){
+            original=null;
+            if(managed==null){
+                return false;
+            }
+            OmniMaterialShaderMappingStore store=GetStore(false);
+            OmniMaterialShaderMappingStore.BuiltInReplacement entry=
+                store!=null?store.FindManagedBuiltIn(managed):null;
+            if(entry==null){
+                return false;
+            }
+            original=entry.OriginalMaterial;
             return true;
         }
 
@@ -625,14 +652,23 @@ namespace Omni.Converter{
                     continue;
                 }
 
-                if(path.StartsWith("Packages/",StringComparison.OrdinalIgnoreCase)){
-                    AddHardIssue(plan,material,"Package Material is read-only: "+path);
-                    continue;
-                }
-
-                if(material.isVariant){
-                    AddHardIssue(plan,material,
-                        "Material Variant requires its parent to be analyzed explicitly: "+path);
+                // Package内のMaterialは読取専用で、Material VariantはShaderを親から受け継ぐため
+                // Variant自身のShaderを変えられません（Shader Graph埋込みMaterialを親に持つ等、
+                // 親も書き換えられないことが多い）。どちらもその場では差し替えず、組込みMaterialと
+                // 同じ管理Material（Assets/Radial配下の写し）を作って参照だけを差し替えます。
+                if(path.StartsWith("Packages/",StringComparison.OrdinalIgnoreCase)||material.isVariant){
+                    if(TryResolveManagedTarget(material,allowUserGeneration,
+                            out Shader managedTarget,out string managedReason)){
+                        plan.BuiltInItems.Add(new BuiltInPlanItem{
+                            OriginalMaterial=material,
+                            SourceShader=material.shader,
+                            TargetShader=managedTarget,
+                            AssetPath=path,
+                            StateHash=ComputeStateHash(material),
+                        });
+                    }else{
+                        AddDiagnosticIssue(plan,material,path+": "+managedReason);
+                    }
                     continue;
                 }
 
@@ -838,6 +874,22 @@ namespace Omni.Converter{
             return owner.scene.name+"/"+path+" ["+kind+" slot "+slot+"]";
         }
 
+        /// <summary>管理Materialへ差し替える読取専用MaterialやVariantの変換先Shaderを決めます。</summary>
+        private static bool TryResolveManagedTarget(Material material,bool allowUserGeneration,
+            out Shader target,out string reason){
+            target=null;
+            reason=string.Empty;
+            if(material.shader==null){
+                reason="Material has no Shader.";
+                return false;
+            }
+            if(IsBuiltInAssetPath(AssetDatabase.GetAssetPath(material.shader))){
+                return OmniShaderCatalogResolver.TryResolve(material.shader,out target,out reason);
+            }
+            return RadialMaterialPreparationService.TryResolveRadialShader(
+                material.shader,allowUserGeneration,out target,out _,out reason);
+        }
+
         private static bool IsBuiltInAssetPath(string path){
             return !string.IsNullOrEmpty(path)&&
                 (path.StartsWith("Library/",StringComparison.OrdinalIgnoreCase)||
@@ -863,6 +915,10 @@ namespace Omni.Converter{
             var managed=new Material(item.OriginalMaterial){
                 name=item.OriginalMaterial.name+" (Omni Managed)",
             };
+            if(managed.isVariant){
+                // VariantはShaderを持てないので、親を外して現在の値を持つ独立Materialにします。
+                managed.parent=null;
+            }
             AssetDatabase.CreateAsset(managed,path);
             OmniMaterialShaderMappingStore.Entry snapshot=Capture(managed,item.TargetShader);
             ApplyShader(managed,item.TargetShader,snapshot);
@@ -1171,7 +1227,7 @@ namespace Omni.Converter{
             int changed=0;
             for(int sceneIndex=0;sceneIndex<SceneManager.sceneCount;sceneIndex++){
                 Scene scene=SceneManager.GetSceneAt(sceneIndex);
-                if(!scene.IsValid()||!scene.isLoaded){
+                if(!scene.IsValid()||!scene.isLoaded||!RadialSwitchSceneScope.Includes(scene)){
                     continue;
                 }
                 foreach(GameObject root in scene.GetRootGameObjects()){
@@ -1337,6 +1393,7 @@ namespace Omni.Converter{
                 OriginalDoubleSidedGi=material.doubleSidedGI,
                 OriginalGiFlags=material.globalIlluminationFlags,
                 OriginalPasses=CapturePasses(material),
+                OriginalSavedPropertyNames=CaptureSavedPropertyNames(material),
             };
         }
 
@@ -1349,6 +1406,17 @@ namespace Omni.Converter{
             material.doubleSidedGI=entry.OriginalDoubleSidedGi;
             material.globalIlluminationFlags=entry.OriginalGiFlags;
             RestorePasses(material,entry.OriginalPasses);
+            CaptureAppliedState(material,entry);
+        }
+
+        /// <summary>
+        /// 適用後の状態を、復元時に「利用者が編集したか」を判定する基準として記録します。
+        /// URPはShader変更後の最初の保存でMaterialを検証し直し、Pass（MotionVectors等）や
+        /// Keywordを自身の規則で書き換えるため、その保存の後にも取り直します。取り直さないと、
+        /// URPの書換えを利用者の編集と誤判定し、標準へ戻しても元の値に戻りませんでした。
+        /// </summary>
+        private static void CaptureAppliedState(
+            Material material,OmniMaterialShaderMappingStore.Entry entry){
             entry.AppliedRawRenderQueue=GetRawRenderQueue(material);
             entry.AppliedKeywords=(string[])material.shaderKeywords.Clone();
             entry.AppliedInstancing=material.enableInstancing;
@@ -1358,7 +1426,9 @@ namespace Omni.Converter{
         }
 
         private static int RestoreOriginal(
-            OmniMaterialShaderMappingStore.Entry entry,bool forceSnapshot){
+            OmniMaterialShaderMappingStore.Entry entry,bool forceSnapshot,
+            out List<OmniMaterialShaderMappingStore.PassState> restoredPasses){
+            restoredPasses=null;
             Material material=entry.Material;
             int currentRawRenderQueue=GetRawRenderQueue(material);
             bool queueUnchanged=currentRawRenderQueue==entry.AppliedRawRenderQueue;
@@ -1371,7 +1441,7 @@ namespace Omni.Converter{
             bool instancingUnchanged=material.enableInstancing==entry.AppliedInstancing;
             bool doubleSidedUnchanged=material.doubleSidedGI==entry.AppliedDoubleSidedGi;
             bool giUnchanged=material.globalIlluminationFlags==entry.AppliedGiFlags;
-            bool passesUnchanged=PassesMatch(material,entry.AppliedPasses);
+            bool passesUnchanged=PassesMatch(material,entry.AppliedPasses,UrpDerivedPasses);
             SwitchShaderPreservingProperties(material,entry.OriginalShader);
             if(forceSnapshot||keywordsUnchanged){
                 ApplyDefinedKeywords(material,entry.OriginalKeywords);
@@ -1389,7 +1459,13 @@ namespace Omni.Converter{
             }
             if(forceSnapshot||passesUnchanged){
                 RestorePasses(material,entry.OriginalPasses);
+                restoredPasses=entry.OriginalPasses;
+            }else{
+                // 利用者が編集したPassは残し、URPが決めるPassだけ元へ戻します。
+                restoredPasses=SelectPasses(entry.OriginalPasses,UrpDerivedPasses);
+                RestorePasses(material,restoredPasses);
             }
+            RemoveSavedPropertiesAddedWhileApplied(material,entry.OriginalSavedPropertyNames);
             if(!forceSnapshot&&!queueUnchanged&&hasCurrentQueueControl&&
                 material.HasProperty("_QueueControl")){
                 material.SetFloat("_QueueControl",currentQueueControl);
@@ -1401,6 +1477,60 @@ namespace Omni.Converter{
             SetRawRenderQueue(material,restoredRawQueue);
             EditorUtility.SetDirty(material);
             return restoredRawQueue;
+        }
+
+        private static readonly string[] SavedPropertyArrays={"m_TexEnvs","m_Ints","m_Floats","m_Colors"};
+
+        private static string[] CaptureSavedPropertyNames(Material material){
+            var names=new List<string>();
+            var serialized=new SerializedObject(material);
+            for(int arrayIndex=0;arrayIndex<SavedPropertyArrays.Length;arrayIndex++){
+                SerializedProperty array=serialized.FindProperty(
+                    "m_SavedProperties."+SavedPropertyArrays[arrayIndex]);
+                if(array==null||!array.isArray){
+                    continue;
+                }
+                for(int index=0;index<array.arraySize;index++){
+                    SerializedProperty name=array.GetArrayElementAtIndex(index).FindPropertyRelative("first");
+                    if(name!=null){
+                        names.Add(name.stringValue);
+                    }
+                }
+            }
+            return names.ToArray();
+        }
+
+        /// <summary>
+        /// 適用中だけ増えた保存Property（元のMaterialに無く、戻したShaderも宣言しないもの）を取り除きます。
+        /// 適用先Shaderの全Propertyを写したままにすると、標準へ戻しても <c>_RadialGlobal_*</c> 等が残ります。
+        /// </summary>
+        private static void RemoveSavedPropertiesAddedWhileApplied(Material material,string[] originalNames){
+            if(originalNames==null||originalNames.Length==0){
+                return;
+            }
+            var original=new HashSet<string>(originalNames,StringComparer.Ordinal);
+            var serialized=new SerializedObject(material);
+            bool changed=false;
+            for(int arrayIndex=0;arrayIndex<SavedPropertyArrays.Length;arrayIndex++){
+                SerializedProperty array=serialized.FindProperty(
+                    "m_SavedProperties."+SavedPropertyArrays[arrayIndex]);
+                if(array==null||!array.isArray){
+                    continue;
+                }
+                for(int index=array.arraySize-1;index>=0;index--){
+                    SerializedProperty name=array.GetArrayElementAtIndex(index).FindPropertyRelative("first");
+                    // Material.HasPropertyは保存済みのPropertyにもtrueを返すため、Shaderの宣言で判定します。
+                    if(name==null||original.Contains(name.stringValue)||
+                        (material.shader!=null&&material.shader.FindPropertyIndex(name.stringValue)>=0)){
+                        continue;
+                    }
+                    array.DeleteArrayElementAtIndex(index);
+                    changed=true;
+                }
+            }
+            if(changed){
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         private static List<OmniMaterialShaderMappingStore.PassState> CapturePasses(Material material){
@@ -1429,12 +1559,38 @@ namespace Omni.Converter{
             }
         }
 
+        /// <summary>
+        /// URPがMaterialのPropertyとShaderの種類から決めるPassです。利用者の編集とはみなしません。
+        /// Radial ShaderはURPにとって未知のShaderなので、適用中の保存でURPがMotionVectorsを有効にし、
+        /// これを利用者の編集と誤判定すると、標準へ戻しても無効にしていたPassが有効のまま残りました。
+        /// </summary>
+        private static readonly HashSet<string> UrpDerivedPasses=
+            new HashSet<string>(StringComparer.Ordinal){ "MotionVectors","XRMotionVectors" };
+
+        private static List<OmniMaterialShaderMappingStore.PassState> SelectPasses(
+            List<OmniMaterialShaderMappingStore.PassState> passes,HashSet<string> names){
+            var result=new List<OmniMaterialShaderMappingStore.PassState>();
+            if(passes==null){
+                return result;
+            }
+            for(int index=0;index<passes.Count;index++){
+                if(names.Contains(passes[index].Name)){
+                    result.Add(passes[index]);
+                }
+            }
+            return result;
+        }
+
         private static bool PassesMatch(
-            Material material,List<OmniMaterialShaderMappingStore.PassState> expected){
+            Material material,List<OmniMaterialShaderMappingStore.PassState> expected,
+            HashSet<string> ignored){
             if(expected==null){
                 return true;
             }
             for(int index=0;index<expected.Count;index++){
+                if(ignored.Contains(expected[index].Name)){
+                    continue;
+                }
                 if(material.FindPass(expected[index].Name)>=0&&
                     material.GetShaderPassEnabled(expected[index].Name)!=expected[index].Enabled){
                     return false;
@@ -1641,7 +1797,7 @@ namespace Omni.Converter{
             for(int index=pending.Count-1;index>=0;index--){
                 OmniMaterialShaderMappingStore.Entry entry=pending[index];
                 if(entry.Material.shader==entry.OmniShader){
-                    RestoreOriginal(entry,true);
+                    RestoreOriginal(entry,true,out _);
                 }
                 store.Remove(entry);
             }

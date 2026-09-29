@@ -553,7 +553,8 @@ namespace Omni.Converter
             for (int i = 0; i < effects.Length; i++)
             {
                 VisualEffect effect = effects[i];
-                if (effect == null || EditorSceneManager.IsPreviewScene(effect.gameObject.scene)) continue;
+                if (effect == null || EditorSceneManager.IsPreviewScene(effect.gameObject.scene) ||
+                    !RadialSwitchSceneScope.Includes(effect.gameObject.scene)) continue;
                 VisualEffectAsset asset = effect.visualEffectAsset;
                 if (asset != null && seen.Add(asset)) result.Add(asset);
 

@@ -22,6 +22,8 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Omni/Verification/Functions/Shaders/Modules/01_BakedLit.unity";
         private const string TerrainBasemapScene =
             "Assets/Omni/Verification/Functions/Shaders/Modules/16_TerrainLitBasemapGen.unity";
+        private const string LitScene =
+            "Assets/Omni/Verification/Functions/Shaders/Modules/03_Lit.unity";
         private const string UnsupportedScene =
             "Assets/Omni/Verification/Functions/Shaders/Modules/90_UnsupportedShaderConversion.unity";
         private const string OasisScene="Assets/Scenes/Oasis/OasisScene.unity";
@@ -141,16 +143,19 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TerrainBasemapModule_HasFiveSupportedMaterialsAndCameraLessRoundTrips()
+        public void TerrainBasemapModule_HasFiveSupportedMaterialsAndRoundTrips()
         {
             EditorSceneManager.OpenScene(TerrainBasemapScene,OpenSceneMode.Single);
             RadialRenderingSwitch.RadialRenderingSwitchResult reset=
                 RadialRenderingSwitch.TrySwitch(
                     RadialRenderingSwitch.RenderingMode.Standard);
             Assert.That(reset.Succeeded,Is.True,reset.Reason);
-            Assert.That(Object.FindObjectsByType<Camera>(FindObjectsInactive.Include),Is.Empty);
+            // Moduleは共通操作の主Cameraを持ちます。標準へ戻した後は、そのRadialCameraが無効です。
+            Assert.That(Object.FindObjectsByType<Camera>(FindObjectsInactive.Include).All(camera=>
+                camera.GetComponent<RadialCamera>()==null||!camera.GetComponent<RadialCamera>().enabled),Is.True);
+            // 元／Omniの組と閉包ownerの組、名札、影を受ける床の6枚です。
             var initial=OmniMaterialScanner.ScanUsedInActiveScene();
-            Assert.That(initial,Has.Count.EqualTo(5));
+            Assert.That(initial,Has.Count.EqualTo(6));
             Assert.That(initial.Any(entry=>entry.ShaderName=="GUI/Text Shader"),Is.False);
             Assert.That(initial.Any(entry=>
                 entry.RadialState==RadialVersionState.Unsupported||
@@ -343,7 +348,10 @@ namespace Omni.Editor.Manager.Tests
         {
             EditorSceneManager.OpenScene(BakedLitScene,OpenSceneMode.Single);
             CreateManagerWindow();
-            EditorSceneManager.OpenScene(TerrainBasemapScene,OpenSceneMode.Single);
+            // 切替先はScene更新を保留させるためだけのものです。Terrainを含むModuleは主Cameraの
+            // 描画で一度限りの互換性警告を、未対応ShaderのModuleはBRG準備のエラーを出すため、
+            // ログを検証するこのテストでは標準のLitだけを使うModuleへ切り替えます。
+            EditorSceneManager.OpenScene(LitScene,OpenSceneMode.Single);
             Assert.That(m_Window.MaterialsTabForTesting.SceneRefreshPendingForTesting,Is.True);
 
             Object.DestroyImmediate(m_Window);

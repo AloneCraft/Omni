@@ -39,6 +39,14 @@ namespace Omni.Converter
         /// <summary>Radial未適用の永続Materialで、現在は標準描画として残るスロット数。</summary>
         public int StandardSlots;
 
+        /// <summary>
+        /// 生成物ではなく、対数契約を直接実装したShader（RenderObjectsのoverrideに使う
+        /// <c>Custom/StencilOnly</c> 等）のスロット数。標準版を持たず、RadialCameraの有無に
+        /// かかわらず正しく描けるので、適用済み（標準へ戻す対象）には数えません。数えると、
+        /// これを使うSceneは標準レンダリングへ切り替えられなくなります（Terminal等で発生）。
+        /// </summary>
+        public int NativeRadialSlots;
+
         /// <summary>解決できなかったスロットの説明。</summary>
         public List<string> Unresolved;
 
@@ -133,7 +141,8 @@ namespace Omni.Converter
 
             UnityEngine.SceneManagement.Scene scene = gameObject.scene;
             if (!scene.IsValid() || !scene.isLoaded ||
-                EditorSceneManager.IsPreviewSceneObject(gameObject))
+                EditorSceneManager.IsPreviewSceneObject(gameObject) ||
+                !RadialSwitchSceneScope.Includes(scene))
             {
                 return false;
             }
@@ -193,6 +202,7 @@ namespace Omni.Converter
                 .Append(", Diagnostic=").Append(state.DiagnosticSlots)
                 .Append(", Standard=").Append(state.StandardSlots)
                 .Append(", Unwarped=").Append(state.UnwarpedSlots)
+                .Append(", NativeRadial=").Append(state.NativeRadialSlots)
                 .Append(", Revertible=").Append(state.RevertibleSlots)
                 .Append(", ManagedVfxRuntime=").Append(state.ManagedVfxRuntimeSlots)
                 .Append(", UnknownRuntime=").Append(state.UnknownRuntimeSlots)
@@ -248,6 +258,15 @@ namespace Omni.Converter
                 return;
             }
 
+            if(OmniMaterialShaderSwitchService.TryGetManagedReplacementSource(
+                    mat,out Material managedOriginal))
+            {
+                // 読取専用MaterialやVariantの代わりの管理Materialです。参照の差し戻しで標準へ戻ります。
+                state.AppliedSlots++;
+                if(managedOriginal!=null) state.RevertibleSlots++;
+                return;
+            }
+
             if(OmniMaterialShaderSwitchService.IsApplied(mat))
             {
                 state.AppliedSlots++;
@@ -285,9 +304,9 @@ namespace Omni.Converter
 
             if(RadialSourceResolver.IsRadialInjected(mat))
             {
-                // 対数契約を直接実装した独自Shaderです。描画成立と標準へ戻せるかは
-                // 別の契約なので、ここでは適用済みだけを数えます。
-                state.AppliedSlots++;
+                // 対数契約を直接実装した独自Shaderです。標準版が無く、どちらの表示方式でも
+                // そのまま描けるので、適用済みにも標準にも数えません。
+                state.NativeRadialSlots++;
                 return;
             }
 
@@ -375,8 +394,10 @@ namespace Omni.Converter
                         return result;
                     }
 
+                    // 診断Materialと管理Materialは台帳による参照の差し戻しで戻すので、ここでは扱いません。
                     if(OmniMaterialShaderSwitchService.TryGetDiagnosticReplacement(
-                            mats[i],out _,out _,out _))
+                            mats[i],out _,out _,out _)||
+                        OmniMaterialShaderSwitchService.TryGetManagedReplacementSource(mats[i],out _))
                         continue;
                     if (!RadialSourceResolver.IsGeneratedPath(path)) continue;
 
@@ -404,7 +425,8 @@ namespace Omni.Converter
 
                 string path = AssetDatabase.GetAssetPath(mat);
                 if(OmniMaterialShaderSwitchService.TryGetDiagnosticReplacement(
-                        mat,out _,out _,out _))
+                        mat,out _,out _,out _)||
+                    OmniMaterialShaderSwitchService.TryGetManagedReplacementSource(mat,out _))
                     continue;
                 if (string.IsNullOrEmpty(path) || !RadialSourceResolver.IsGeneratedPath(path))
                     continue;
@@ -427,7 +449,8 @@ namespace Omni.Converter
 
                 string path = AssetDatabase.GetAssetPath(mat);
                 if(OmniMaterialShaderSwitchService.TryGetDiagnosticReplacement(
-                        mat,out _,out _,out _))
+                        mat,out _,out _,out _)||
+                    OmniMaterialShaderSwitchService.TryGetManagedReplacementSource(mat,out _))
                     continue;
                 if (string.IsNullOrEmpty(path) || !RadialSourceResolver.IsGeneratedPath(path))
                     continue;
