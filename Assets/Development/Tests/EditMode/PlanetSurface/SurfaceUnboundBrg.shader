@@ -40,7 +40,7 @@ Shader "Hidden/Omni/Tests/SurfaceUnboundBrg" {
             float3 OmniRadialObjectToMappedDirection(float3 n,RadialMapSample s){ return n; }
             float3 OmniRadialObjectToLogicalNormal(float3 n){ return n; }
             float3 OmniRadialObjectToLogicalDirection(float3 n){ return n; }
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceDetail.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceDetail.hlsl"
             struct Attributes { float4 vertex:POSITION; float3 normal:NORMAL; float4 detail:TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 position:SV_POSITION; float3 normal:TEXCOORD0; float4 detail:TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
             Varyings Vert(Attributes v){

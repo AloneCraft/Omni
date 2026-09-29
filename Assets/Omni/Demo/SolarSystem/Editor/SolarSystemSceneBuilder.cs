@@ -27,7 +27,7 @@ namespace Omni.SolarSystem.Editor{
         public const string ScenePath=Folder+"/SolarSystem.unity";
         public const string RadialLitShaderPath="Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
         /// <summary>EarthToMoon の手続き生成の星空（共有資産。ここへは書き込みません）。</summary>
-        public const string StarfieldPath="Assets/Omni/Demo/EarthToMoon/Materials/Starfield.mat";
+        public const string StarfieldPath="Assets/Omni/Demo/EarthToMoon2/Materials/Starfield.mat";
         public const string SphereMeshPath=Folder+"/Meshes/SolarSystemSphere.asset";
         public const string RingMeshPath=Folder+"/Meshes/SaturnRing.asset";
         public const string RingMaterialPath=Folder+"/Materials/SaturnRing.mat";

@@ -123,9 +123,9 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2DepthInvariance.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceDetail.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceDetail.hlsl"
             #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2LunarSurface.hlsl"
 
             TEXTURE2D(_BaseMap);            SAMPLER(sampler_BaseMap);
@@ -383,7 +383,7 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             float3 _LightDirection;
@@ -474,7 +474,7 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2DepthInvariance.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
@@ -567,11 +567,11 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demo/EarthToMoon2/Shaders/Common/E2DepthInvariance.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceDetail.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceDetail.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -702,8 +702,8 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfacePickingPass.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfacePickingPass.hlsl"
             ENDHLSL
         }
 
@@ -721,8 +721,8 @@ Shader "Omni/EarthToMoon2/LunarSurfaceLit"
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfacePickingPass.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfacePickingPass.hlsl"
             ENDHLSL
         }
     }

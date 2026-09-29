@@ -1,5 +1,5 @@
 #pragma kernel CheckMorph
-#include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
+#include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
 
 RWStructuredBuffer<float4> _Results;
 

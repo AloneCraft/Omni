@@ -64,7 +64,7 @@ namespace Omni.PlanetSurface.Tests{
             var profile=SurfaceQualityProfile.Windows();
             if(webGpu){profile=SurfaceQualityProfile.WebGpu();}
             var source=new ConstrainedSurfaceEvaluator(new float[32*16],32,16,1737400,new SurfaceGenerationSettings());
-            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Demo/EarthToMoon/Runtime/PlanetSurface/SurfaceDetail.compute");
+            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Demo/PlanetSurface/Runtime/SurfaceDetail.compute");
             using(var atlas=new SurfaceDetailAtlas(source,shader,"test-base-hash",profile.NormalTileResolution,128,
                 profile.CpuBudgetBytes/8,profile.GpuBudgetBytes/4)){
                 Assert.That(atlas.Texture.volumeDepth,Is.EqualTo(128));
@@ -166,7 +166,7 @@ namespace Omni.PlanetSurface.Tests{
 
         private static SurfaceDetailAtlas Create(int capacity,long cpuBudget=1024*1024,long gpuBudget=4*1024*1024){
             var source=new ConstrainedSurfaceEvaluator(new float[32*16],32,16,1737400,new SurfaceGenerationSettings());
-            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Demo/EarthToMoon/Runtime/PlanetSurface/SurfaceDetail.compute");
+            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Demo/PlanetSurface/Runtime/SurfaceDetail.compute");
             return new SurfaceDetailAtlas(source,shader,"test-base-hash",32,capacity,cpuBudget,gpuBudget);
         }
     }

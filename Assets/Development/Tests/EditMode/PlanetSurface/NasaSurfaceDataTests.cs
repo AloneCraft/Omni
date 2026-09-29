@@ -22,7 +22,7 @@ namespace Omni.PlanetSurface.Tests{
         public void AdoptedLolaData_PreservesStratifiedSourceSamples(){
             const int width=5760,height=2880;
             string path=Path.Combine(Application.dataPath,
-                "Omni/Demo/EarthToMoon/SurfaceTrial/Data/lola-5760x2880-meters.bytes");
+                "Omni/Demo/PlanetSurface/Data/lola-5760x2880-meters.bytes");
             Assert.That(File.Exists(path),Is.True,"基礎標高を取得してから実行してください。");
             var values=new float[width*height];
             using(var reader=new BinaryReader(File.OpenRead(path))){

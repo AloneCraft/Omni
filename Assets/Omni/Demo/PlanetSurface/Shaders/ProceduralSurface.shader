@@ -114,9 +114,9 @@ Shader "Omni/PlanetSurface/ProceduralLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceDetail.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceDetail.hlsl"
 
             TEXTURE2D(_BaseMap);            SAMPLER(sampler_BaseMap);
             TEXTURE2D_ARRAY(_PlanetAlbedoTiles); SAMPLER(sampler_PlanetAlbedoTiles);
@@ -350,7 +350,7 @@ Shader "Omni/PlanetSurface/ProceduralLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             float3 _LightDirection;
@@ -439,7 +439,7 @@ Shader "Omni/PlanetSurface/ProceduralLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
@@ -526,11 +526,11 @@ Shader "Omni/PlanetSurface/ProceduralLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceDetail.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceDetail.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -663,8 +663,8 @@ Shader "Omni/PlanetSurface/ProceduralLit"
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfacePickingPass.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfacePickingPass.hlsl"
             ENDHLSL
         }
 
@@ -682,8 +682,8 @@ Shader "Omni/PlanetSurface/ProceduralLit"
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceMorph.hlsl"
-            #include "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfacePickingPass.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
+            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfacePickingPass.hlsl"
             ENDHLSL
         }
     }

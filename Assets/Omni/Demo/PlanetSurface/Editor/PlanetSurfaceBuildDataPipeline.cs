@@ -17,10 +17,10 @@ namespace Omni.PlanetSurface.Editor{
     /// 生成物はAssets/Radial配下に置き、Gitでは共有しません。
     /// </summary>
     public static class PlanetSurfaceBuildDataPipeline{
-        public const string SourceDefinitionPath="Assets/Omni/Demo/EarthToMoon/Configuration/PlanetSurface/MoonProcedural.asset";
-        public const string SourceMaterialPath="Assets/Omni/Demo/EarthToMoon/Materials/PlanetSurface/MoonProcedural.mat";
-        public const string SourceHeightPath="Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Data/lola-5760x2880-meters.bytes";
-        public const string SourceAlbedoPath="Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Textures/LrocGlobal4k.png";
+        public const string SourceDefinitionPath="Assets/Omni/Demo/PlanetSurface/Configuration/MoonProcedural.asset";
+        public const string SourceMaterialPath="Assets/Omni/Demo/PlanetSurface/Materials/MoonProcedural.mat";
+        public const string SourceHeightPath="Assets/Omni/Demo/PlanetSurface/Data/lola-5760x2880-meters.bytes";
+        public const string SourceAlbedoPath="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
         public const string SourceEarthToMoonScenePath="Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity";
         public const string WebGpuRoot="Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/";
         public const string WebGpuDefinitionPath=WebGpuRoot+"MoonProcedural.WebGpu.asset";

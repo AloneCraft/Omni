@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 namespace Omni.PlanetSurface.Tests{
     /// <summary>実描画と共用するHLSL補間を実GPUでCPU契約と比較します。</summary>
     public sealed class SurfaceMorphGpuTests{
-        [TestCase("Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader")]
+        [TestCase("Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader")]
         [TestCase("Assets/Omni/Runtime/Sharders/RadialGlobalLit.shader")]
         public void RadialLitShader_ForwardLightingIsSelectableInDeferred(string shaderPath){
             // Web既定のDeferredでも、物理照明を計算する既存Forwardパスを選択させます。
@@ -31,7 +31,7 @@ namespace Omni.PlanetSurface.Tests{
         [Test]
         public void ProceduralShader_AllPassesCompileWithMorphAttributes(){
             var shader=AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader");
+                "Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader");
             Assert.That(shader,Is.Not.Null);
             var material=new Material(shader);
             try{

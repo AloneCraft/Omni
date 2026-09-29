@@ -12,10 +12,10 @@ using UnityEngine.SceneManagement;
 namespace Omni.PlanetSurface.Tests{
     /// <summary>build data profileが正本から決定的に派生し、別profileの基礎データを梱包しないことを検査します。</summary>
     public sealed class PlanetSurfaceBuildDataProfileTests{
-        private const string SourceDefinition="Assets/Omni/Demo/EarthToMoon/Configuration/PlanetSurface/MoonProcedural.asset";
-        private const string SourceMaterial="Assets/Omni/Demo/EarthToMoon/Materials/PlanetSurface/MoonProcedural.mat";
-        private const string SourceHeight="Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Data/lola-5760x2880-meters.bytes";
-        private const string SourceAlbedo="Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Textures/LrocGlobal4k.png";
+        private const string SourceDefinition="Assets/Omni/Demo/PlanetSurface/Configuration/MoonProcedural.asset";
+        private const string SourceMaterial="Assets/Omni/Demo/PlanetSurface/Materials/MoonProcedural.mat";
+        private const string SourceHeight="Assets/Omni/Demo/PlanetSurface/Data/lola-5760x2880-meters.bytes";
+        private const string SourceAlbedo="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
         private const string Root="Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/";
         private const string WebDefinition=Root+"MoonProcedural.WebGpu.asset";
         private const string WebMaterial=Root+"MoonProcedural.WebGpu.mat";

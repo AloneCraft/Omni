@@ -677,7 +677,7 @@ namespace Omni.BatchRendering.Tests
                 out Material source,
                 out Material sidecar);
             Shader surfaceShader = AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader");
+                "Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader");
             Assert.That(surfaceShader, Is.Not.Null);
             // BRG Shaderは追跡しない生成物なので、以前の生成が残っている前提にせず、ここで作ります。
             Assert.That(

@@ -21,7 +21,7 @@ namespace Omni.PlanetSurface.Tests{
         public IEnumerator AssignedFirstLayer_ReplacesTheRenderedMeshNormal()=>VerifyMissingDetail(false,false,true);
 
         private static IEnumerator VerifyMissingDetail(bool sparseMorph,bool paddedDetail=false,bool assigned=false){
-            var shader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader");
+            var shader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader");
             var material=new Material(shader);
             var mesh=new Mesh{
                 vertices=new[]{new Vector3(-1,-1,1),new Vector3(1,-1,1),new Vector3(0,1,1)},

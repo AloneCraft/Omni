@@ -13,7 +13,7 @@ namespace Omni.PlanetSurface.Tests{
         public IEnumerator GeneratedResidual_AgreesWithCpuWithoutDoubleCounting(){
             Assert.That(SystemInfo.supportsComputeShaders,Is.True,"対象のGPU検証環境が必要です。");
             var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>(
-                "Assets/Omni/Demo/EarthToMoon/Runtime/PlanetSurface/SurfaceDetail.compute");
+                "Assets/Omni/Demo/PlanetSurface/Runtime/SurfaceDetail.compute");
             Assert.That(shader,Is.Not.Null);
             const int resolution=16,size=resolution+2;
             const double radius=1737400,meshSpacing=2,tileSpacing=0.1;

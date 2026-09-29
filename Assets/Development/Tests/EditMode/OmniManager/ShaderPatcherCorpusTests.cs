@@ -742,7 +742,7 @@ namespace Omni.Editor.Manager.Tests
         public void HandWrittenPlanetSurfaceRadialShader_DoesNotReceiveSecondVertexInjection()
         {
             const string path =
-                "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader";
+                "Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader";
             string source = ReadSource(path);
             Assert.That(source, Is.Not.Null, path);
 

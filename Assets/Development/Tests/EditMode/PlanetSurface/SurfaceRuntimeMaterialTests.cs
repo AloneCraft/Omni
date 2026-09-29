@@ -9,7 +9,7 @@ namespace Omni.PlanetSurface.Tests{
     public sealed class SurfaceRuntimeMaterialTests{
         [Test]
         public void RuntimeMaterial_UsesGeneratedShaderPreservesAtlasAndDoesNotOwnSource(){
-            var shader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader");
+            var shader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader");
             var generated=AssetDatabase.LoadAssetAtPath<Shader>(SurfaceMaterialLayoutTests.GeneratedShaderPath());
             Assert.That(generated,Is.Not.Null);
             var authoring=new Material(shader){name="Material identity test",enableInstancing=true};

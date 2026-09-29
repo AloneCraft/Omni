@@ -44,9 +44,9 @@ namespace Omni.PlanetSurface.Tests{
                 L.Transform pose=viewer.AddComponent<L.Transform>();viewer.AddComponent<Camera>();
                 var lod=planet.AddComponent<PlanetSurfaceLod>();
                 var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(
-                    "Assets/Omni/Demo/EarthToMoon/Configuration/PlanetSurface/MoonProcedural.asset");
+                    "Assets/Omni/Demo/PlanetSurface/Configuration/MoonProcedural.asset");
                 var material=AssetDatabase.LoadAssetAtPath<Material>(
-                    "Assets/Omni/Demo/EarthToMoon/Materials/PlanetSurface/MoonProcedural.mat");
+                    "Assets/Omni/Demo/PlanetSurface/Materials/MoonProcedural.mat");
                 lod.Initialize(definition,material,pose,new FlatHeight(),System.Array.Empty<MeshRenderer>(),
                     profile:SurfaceQualityProfile.WebGpu());
                 MeshRenderer[] renderers=planet.GetComponentsInChildren<MeshRenderer>(true);

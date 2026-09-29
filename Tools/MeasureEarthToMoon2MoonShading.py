@@ -5,7 +5,7 @@
 経度 30 度 x 緯度 10 度の区画ごとに「写真の高域 = a*東の勾配 + b*北の勾配」を最小二乗で当てはめる。
 予測値の標準偏差が、写真に焼き込まれた陰影の強さ(輝度の割合)の目安になる。
 入力: ExternalData/EarthToMoon/NASA/Prepared/lola-5760x2880-meters.raw(Tools/PrepareEarthToMoonData.py)、
-      Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Textures/LrocGlobal4k.png
+      Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png
 出力: 標準出力(到着地点 0N/0E の周りと、陰影の強い区画)。ダウンロードはしない。
 2026-09-26 の結果: 到着地点の周り(緯度 -10〜+10、経度 -30〜+30)は 0.13〜0.54%、2% 以上は 144 区画中 28 区画で、すべて緯度 40 度以上。
 """
@@ -17,7 +17,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-PHOTO = ROOT / "Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Textures/LrocGlobal4k.png"
+PHOTO = ROOT / "Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png"
 LOLA = ROOT / "ExternalData/EarthToMoon/NASA/Prepared/lola-5760x2880-meters.raw"
 RADIUS = 1737400.0
 BOX = 8  # 箱フィルタの半幅(画素)。4k の写真で約 45 km。

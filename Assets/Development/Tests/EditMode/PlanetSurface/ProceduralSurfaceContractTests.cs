@@ -114,7 +114,7 @@ namespace Omni.PlanetSurface.Tests{
         [Test]
         public void MoonMicroBand_EntersNormalsButNotQuarterMetreMesh(){
             var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(
-                "Assets/Omni/Demo/EarthToMoon/Configuration/PlanetSurface/MoonProcedural.asset");
+                "Assets/Omni/Demo/PlanetSurface/Configuration/MoonProcedural.asset");
             Assert.That(definition,Is.Not.Null);
             var settings=definition.Generation;
             Assert.That(definition.Generation.BandCount,Is.EqualTo(6),

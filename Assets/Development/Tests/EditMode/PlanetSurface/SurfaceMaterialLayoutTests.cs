@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Omni.PlanetSurface.Tests{
     /// <summary>BRGが描画を拒否するパス間の材質定数バッファ不一致を検出します。</summary>
     public sealed class SurfaceMaterialLayoutTests{
-        private const string SourceShaderPath="Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader";
+        private const string SourceShaderPath="Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader";
 
         [TestCase(false)]
         [TestCase(true)]
@@ -22,7 +22,7 @@ namespace Omni.PlanetSurface.Tests{
 
         [Test]
         public void ForwardLit_LunarWeightAttenuatesIndirectOcclusionOnly(){
-            string shader=File.ReadAllText("Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader");
+            string shader=File.ReadAllText("Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader");
             StringAssert.Contains("float _SurfaceLunarLightingWeight;",shader);
             const string attenuation="occlusion *= lerp(1.0h, 0.12h, saturate(_SurfaceLunarLightingWeight));";
             Assert.That(Regex.Matches(shader,Regex.Escape(attenuation)).Count,Is.EqualTo(1),
@@ -36,7 +36,7 @@ namespace Omni.PlanetSurface.Tests{
 
         [Test]
         public void ForwardLit_UsesDeterministicDetailAlbedoInSourceAndGeneratedShader(){
-            string include=File.ReadAllText("Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceDetail.hlsl");
+            string include=File.ReadAllText("Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceDetail.hlsl");
             StringAssert.Contains(
                 "float slope = saturate((0.94 - roughness) * 10.0);",include,
                 "GPUの微細カラーはCPU評価器と同じroughnessから傾斜を復元します。");
@@ -55,13 +55,13 @@ namespace Omni.PlanetSurface.Tests{
 
         [Test]
         public void CloseUpMicroDetail_IsSeededPeriodicAndPixelFiltered(){
-            string include=File.ReadAllText("Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/SurfaceDetail.hlsl");
+            string include=File.ReadAllText("Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceDetail.hlsl");
             StringAssert.Contains("SurfaceMicroDetail",include);
             Assert.That(SurfacePatchBuilder.MicroPeriodMeters,Is.EqualTo(8192f));
             StringAssert.Contains("int periods[3] = { 262144, 1048576, 4194304 };",include,
                 "各noise帯のセル数×スケールがCPU頂点座標と同じ8192m周期になります。");
             StringAssert.Contains("fwidth",include,"画素より細かい帯域を減衰してWebGPUのちらつきを防ぎます。");
-            string shader=File.ReadAllText("Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader");
+            string shader=File.ReadAllText("Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader");
             StringAssert.Contains("_SurfaceMicroSeed",shader,
                 "seedはMaterial定数としてSRP BatcherとBRGの両経路へ渡します。");
             StringAssert.Contains("float3 microPosition : TEXCOORD1;",shader);

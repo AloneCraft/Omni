@@ -30,7 +30,7 @@ namespace Omni.PlanetSurface.Tests{
         public IEnumerator FullNormal_MatchesCpuHeightAndPlanetSpaceGradient(){
             const double radius=1737400;
             var source=Source(radius);
-            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Demo/EarthToMoon/Runtime/PlanetSurface/SurfaceDetail.compute");
+            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Demo/PlanetSurface/Runtime/SurfaceDetail.compute");
             var generator=new SurfaceDetailTileGenerator(shader);
             double maximumHeight=0,maximumNormal=0;
             foreach(var key in new[]{new SurfaceTileKey(0,18,131000,131000),
@@ -88,7 +88,7 @@ namespace Omni.PlanetSurface.Tests{
             const double radius=1737400;
             var source=Source(radius);
             var generator=new SurfaceDetailTileGenerator(AssetDatabase.LoadAssetAtPath<ComputeShader>(
-                "Assets/Omni/Demo/EarthToMoon/Runtime/PlanetSurface/SurfaceDetail.compute"));
+                "Assets/Omni/Demo/PlanetSurface/Runtime/SurfaceDetail.compute"));
             Color[] first=null;
             double maximum=0;
             // face 0/2 は東辺同士で接続し、Vの向きは同じです。

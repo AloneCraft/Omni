@@ -24,7 +24,7 @@ namespace Omni.PlanetSurface.Tests{
             IProceduralSurfaceHeightSource source=new LayeredSurfaceHeightSource(natural,regional,facility);
             if(preserveDetail){source=SurfaceHeightLayerTests.ComposeBase(natural,new[]{regional},new[]{facility});}
             var generator=new SurfaceDetailTileGenerator(AssetDatabase.LoadAssetAtPath<ComputeShader>(
-                "Assets/Omni/Demo/EarthToMoon/Runtime/PlanetSurface/SurfaceDetail.compute"));
+                "Assets/Omni/Demo/PlanetSurface/Runtime/SurfaceDetail.compute"));
             double maxHeight=0,maxNormal=0;
             // 1区画は約13m。中心・施設の20m幅外周・局所実測の64m幅外周・自然地形を検証します。
             foreach(int columnOffset in new[]{0,2,3,4,14,17,19,23}){

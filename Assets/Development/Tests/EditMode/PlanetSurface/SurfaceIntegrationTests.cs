@@ -15,8 +15,8 @@ namespace Omni.PlanetSurface.Tests{
             Assert.That(type,Is.Not.Null);
             var method=type.GetMethod("CreateHeightSource",BindingFlags.Static|BindingFlags.Public);
             Assert.That(method,Is.Not.Null,"本体も共通評価器を構築する必要があります。");
-            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>("Assets/Omni/Demo/EarthToMoon/Configuration/PlanetSurface/MoonProcedural.asset");
-            var regional=AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Data/sldem-0n-0e-344x344-meters.bytes");
+            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>("Assets/Omni/Demo/PlanetSurface/Configuration/MoonProcedural.asset");
+            var regional=AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Omni/Demo/PlanetSurface/Data/sldem-0n-0e-344x344-meters.bytes");
             object[] arguments={definition,regional,"b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06"};
             var source=(IProceduralSurfaceHeightSource)method.Invoke(null,arguments);
             long before=GC.GetAllocatedBytesForCurrentThread();
@@ -36,8 +36,8 @@ namespace Omni.PlanetSurface.Tests{
             var type=AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetType("Omni.EarthToMoon.EarthToMoonLunarSurface"))
                 .FirstOrDefault(t=>t!=null);
             Assert.That(type,Is.Not.Null);
-            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>("Assets/Omni/Demo/EarthToMoon/Configuration/PlanetSurface/MoonProcedural.asset");
-            var regional=AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Omni/Demo/EarthToMoon/SurfaceTrial/Data/sldem-0n-0e-344x344-meters.bytes");
+            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>("Assets/Omni/Demo/PlanetSurface/Configuration/MoonProcedural.asset");
+            var regional=AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Omni/Demo/PlanetSurface/Data/sldem-0n-0e-344x344-meters.bytes");
             var source=(IProceduralSurfaceHeightSource)type.GetMethod("CreateHeightSource").Invoke(null,
                 new object[]{definition,regional,"b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06"});
             double maxDetail=0;

@@ -10,7 +10,7 @@ namespace Omni.PlanetSurface.Tests{
         [Test]
         public void Visibility_ReleasesLeaseAndClearsStaleUvBeforeReusingLayer(){
             var source=new ConstrainedSurfaceEvaluator(new float[32*16],32,16,1737400,new SurfaceGenerationSettings());
-            var compute=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Demo/EarthToMoon/Runtime/PlanetSurface/SurfaceDetail.compute");
+            var compute=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Demo/PlanetSurface/Runtime/SurfaceDetail.compute");
             var mesh=new Mesh{vertices=new Vector3[17*17+4*17]};
             try{
                 using(var atlas=new SurfaceDetailAtlas(source,compute,"binding-test",32,1,1024*1024,4*1024*1024))
@@ -43,7 +43,7 @@ namespace Omni.PlanetSurface.Tests{
 
         [Test]
         public void Shader_ExposesSharedNormalAtlasForRendererAndBrg(){
-            var shader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader");
+            var shader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader");
             var material=new Material(shader);
             try{Assert.That(material.HasProperty("_SurfaceNormalAtlas"),Is.True);}
             finally{UnityEngine.Object.DestroyImmediate(material);}

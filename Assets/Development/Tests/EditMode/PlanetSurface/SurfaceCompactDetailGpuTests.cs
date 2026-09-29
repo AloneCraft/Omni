@@ -22,7 +22,7 @@ namespace Omni.PlanetSurface.Tests{
             Assert.That(input.CorrectionSize,Is.EqualTo(68));
             while(input.Step()){}
             var generator=new SurfaceDetailTileGenerator(AssetDatabase.LoadAssetAtPath<ComputeShader>(
-                "Assets/Omni/Demo/EarthToMoon/Runtime/PlanetSurface/SurfaceDetail.compute"));
+                "Assets/Omni/Demo/PlanetSurface/Runtime/SurfaceDetail.compute"));
             using(var tile=generator.Generate(input,8*1024*1024)){
                 var readback=AsyncGPUReadback.Request(tile.Height,0,TextureFormat.RFloat);
                 double deadline=EditorApplication.timeSinceStartup+30;
@@ -49,7 +49,7 @@ namespace Omni.PlanetSurface.Tests{
 
         [UnityTest]
         public IEnumerator CompactHeight_MatchesCpuAtPolesWrapAndCubeFaces(){
-            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Demo/EarthToMoon/Runtime/PlanetSurface/SurfaceDetail.compute");
+            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Demo/PlanetSurface/Runtime/SurfaceDetail.compute");
             Assert.That(shader,Is.Not.Null);
             const double radius=1737400;
             // 基準値は相殺されるため0とし、補正には実NASA全球と同じサンプル配置を使用します。

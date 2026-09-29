@@ -14,8 +14,8 @@ namespace Omni.PlanetSurface.Editor{
     [InitializeOnLoad]
     public static class PlanetSurfaceVerificationBuilder{
         public const string ScenePath="Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity";
-        private const string DefinitionPath="Assets/Omni/Demo/EarthToMoon/Configuration/PlanetSurface/MoonProcedural.asset";
-        private const string MaterialPath="Assets/Omni/Demo/EarthToMoon/Materials/PlanetSurface/MoonProcedural.mat";
+        private const string DefinitionPath="Assets/Omni/Demo/PlanetSurface/Configuration/MoonProcedural.asset";
+        private const string MaterialPath="Assets/Omni/Demo/PlanetSurface/Materials/MoonProcedural.mat";
         private const string Trial="Assets/Omni/Demo/EarthToMoon/SurfaceTrial/";
         private const string Request="Temp/PlanetSurfaceVerification/request.txt";
         private const string Response="Temp/PlanetSurfaceVerification/response.txt";
@@ -53,7 +53,7 @@ namespace Omni.PlanetSurface.Editor{
             }
             // OmniのLogical座標を描くため既存Radial Lit互換を使用します。
             // asset-pipeline既定のURP Litを直接使用すると、巨大座標の既存描画経路を失います。
-            var surfaceShader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader");
+            var surfaceShader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader");
             if(surfaceShader==null){throw new InvalidOperationException("専用地表シェーダーがありません。");}
             material.shader=surfaceShader;material.SetFloat("_SurfaceMorphEnabled",1);
             material.SetTexture("_BaseMap",definition.BaseAlbedo);
@@ -92,7 +92,7 @@ namespace Omni.PlanetSurface.Editor{
                 verification.Configure(definition,material,pose);
                 var serialized=new SerializedObject(verification);
                 serialized.FindProperty("detailShader").objectReferenceValue=AssetDatabase.LoadAssetAtPath<ComputeShader>(
-                    "Assets/Omni/Demo/EarthToMoon/Runtime/PlanetSurface/SurfaceDetail.compute");
+                    "Assets/Omni/Demo/PlanetSurface/Runtime/SurfaceDetail.compute");
                 serialized.ApplyModifiedPropertiesWithoutUndo();
                 EditorSceneManager.SaveScene(scene,ScenePath);
             }finally{
