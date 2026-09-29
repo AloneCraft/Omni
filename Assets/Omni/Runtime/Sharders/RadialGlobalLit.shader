@@ -591,8 +591,24 @@ Shader "Omni/RadialGlobalLit"
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY
 
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceInput.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+
+            // 他のPassと同じUnityPerMaterial配置にする。LitInput.hlslのcbufferは大きさが違い、
+            // Playerでは「UnityPerMaterial CBuffer inconsistent size inside a SubShader」でBRGが描画を拒否する。
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
+                float4 _PlanetTileLayout;
+                float4 _BaseColor;
+                float  _Cutoff;
+                float  _Metallic;
+                float  _Smoothness;
+                float  _BumpScale;
+                float  _OcclusionStrength;
+                float4 _EmissionColor;
+            CBUFFER_END
+
             #include_with_pragmas "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }

@@ -208,15 +208,21 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 受入: 非DOTS版を使った同一セッションでもBRG拒否0件・マゼンタ画素0。ShaderPatcherCorpus、HlslSidecarMaterializer、BRG Resident、Logical Projection、Camera組合せ、DOTSサンプルの各Gateが通ること。DOTSサンプルREADMEの「Unlitはcbuffer配置でBRGが拒否」の記述とEG経路の割り当てを再評価する。
 - Guardrail: エラー抑制、Error Pause解除、Editor再起動を修正として扱わない。
 
-### RENDER-PLAYER-001: 回帰Playerのスモークで、MeshRenderer経路の6件が描画されない
+### RENDER-PLAYER-001: 回帰Playerで、MeshRenderer経路の6件が描画されない（解決済み）
 
-- 状態: 未解決・原因の切り分け待ち（2026-09-29）。
-- 事実: Windows D3D12のPlayer（`Build/OmniRenderingRegression/Windows`、Unity 6000.6.0f1）でSmokeを2回実行し、どちらも20件中14件が合格、6件（DEP-001の2件、SCL-001の4件）が「rendered-sample evidence無し」（renderedSampleCount=0、画面は全面黒）で不合格。VFX、ECS Omni BRG、VFX Hybridは合格。同じSmokeをEditor（`run-rendering-regression-smoke`）で実行すると、DEP-001は合格（サンプル15,730）、SCL-001は描画されるが画面誤差38pxで不合格、VFXとECSは色誤差で不合格。Editor側にも別の不合格がある。
-- 観測: Playerログに、BRG sidecar Shader `Omni/Generated/BRG/d5c4fa78…`（`RadialGlobalLit`由来と推定）が「not SRP Batcher compatible. Reason: UnityPerMaterial CBuffer inconsistent size inside a SubShader」で拒否される警告が出る。MeshRenderer経路はSceneのBRG sidecarで描かれるので、これが原因の候補（仮説。未確認）。関連する既知の項目: RENDER-SRPB-001（Radial Shaderのcbuffer配置。理由の文言は異なる）。
-- 切り分け済み: 2回目の実行でも同じ（再現する）。ストリッパーは残す集合のShaderのvariantを変えないので原因ではないはずだが、ストリッパーを止めたビルドとの比較（約40分）はまだ。6.6のWindows Player実描画は、これが初回の実行で、比較できる基準がない（`Docs/RenderingRegression.md`のNotRun）。
-- 2026-09-29 追記: TerrainのAdd Passを外したビルド（variant 52,635 → 39,707、Build ReportのShaders 85.0 → 59.2 MB）でも、同じ6件が不合格のまま（再現する）。Add Passの除去は原因ではない。
-- 次: (1) ストリッパー無効のビルド（`StripUnusedShaders=false`。累計100,000の上限を一時的に上げる必要がある）で同じ6件が出るかを確認する。(2) 出るなら、sidecar Shaderの`UnityPerMaterial`をPlayerのvariantごとに調べる（`probe-shader-variants`の対象を広げる）。
-- Guardrail: 警告の抑制、Error Pause解除、ケースの除外を修正として扱わない。
+- 状態: 解決済み（2026-09-29）。
+- 原因: `RadialGlobalLit.shader` のMotionVectors Passだけが、URP標準の`LitInput.hlsl`の`UnityPerMaterial`を持ち込んでおり、他の4 Pass（ForwardLit／ShadowCaster／DepthOnly／DepthNormals）の9プロパティの自前cbufferと大きさが違った。BRG（Scene BRG sidecar `Omni/Generated/BRG/d5c4fa78…`）は、Playerで「UnityPerMaterial CBuffer inconsistent size inside a SubShader」として描画を拒否し、DEP-001×2とSCL-001×4が黒画面（renderedSampleCount=0）になった。Editorでは同じ警告が出ず、検出できなかった（Editorで出ない理由は未調査）。
+- 修正: MotionVectors Passも同じ9プロパティのcbufferを宣言し（`Core.hlsl`＋`SurfaceInput.hlsl`＋自前cbuffer）、`LitInput.hlsl`を使わない。`RadialGlobalLitShaderTests.UnityPerMaterial_IsIdenticalInEveryPass` が、原文でPass間の一致を固定する（元のShaderでは失敗、修正版で合格）。
+- 検証（Player Buildの手順とストリッパーは変えず、Shaderだけ変えた）: Windows D3D12 Player Smokeで、DEP-001が合格（15,730サンプル、Editorと同数）。SCL-001は描画されるようになり、画面誤差38.4pxで不合格（Editorと同じ値）。SRP Batcher警告は0件。Player 20件の結果は、Editor Smoke（`run-rendering-regression-smoke`）の20件と一致した。ストリッパー、TerrainのAdd Pass除去は原因ではなかった。
+- 残り（Editorでも同じ不合格。この項目の範囲外）: SCL-001×4の画面誤差38.4px（許容1）、VFX-001／002／003／004／012とECS-001／002のForward対Forward+の色誤差（0.10〜0.33、許容0.01）。以前のPlayerでVFX／ECSが合格に見えたのは、MeshRenderer経路が黒のままForward・Forward+で同一だったため（描画サンプル数が約半分）。
+- Guardrail: 警告の抑制、Error Pause解除、ケースの除外を修正として扱わない。UnityPerMaterialはPass間で同一に保つ。
+
+### RENDER-DECAL-001: Radial化したPaintSplat_GraphのDBufferMesh Passがコンパイルできない
+
+- 状態: 未解決・原因未調査（2026-09-29）。
+- 事実: 回帰Playerのビルドで、`Shader Graphs/PaintSplat_Graph`（`Assets/Radial/User/Samples/.../Decals/PaintSplat/PaintSplat_Graph.shadergraph`、Radial注入後）が「undeclared identifier '_RadialGlobal_UseRadialTransform'」「'OmniRadialUseTransformValue': function must return a value」（`RadialInject.hlsl(242)`）でコンパイルできない。対象はDBufferMesh Passのキーワード組（`_DBUFFER_MRT3` など、DOTS無し）。ビルド自体は成功する。以前のビルドのログにも同じエラーが出ていた。
+- 仮説（未確認）: `OMNI_RADIAL_SHADERGRAPH_PROPERTIES` が定義されるのに、Shader Graphの生成コードがDBufferMesh Passへ`_RadialGlobal_*`のプロパティを宣言しない。
+- 次: 注入後のShader GraphのDBufferMesh Pass生成コードを見て、プロパティ宣言の有無を確かめる。Decalの実描画（DEC-xxx）で見た目に影響するかを確かめる。
 
 ### TERRAIN-IDENTITY-001: Radial有効の実画面で、Radial恒等のTerrainが床と一緒だと描かれない
 
