@@ -291,12 +291,16 @@ namespace Omni.Verification.Tests
                 "root.gameObject.SetActive(false)",
                 captureMethod,
                 "レーンの非アクティブ化はExclusion登録を外し、Standard MaterialをBRG候補へ混入させます。");
+            StringAssert.DoesNotContain(
+                "routes[index].gameObject.SetActive(false)",
+                captureMethod,
+                "TerminalShadowIsolationの経路の非アクティブ化もExclusion登録を外します。");
             StringAssert.Contains(
-                "standardParkingPosition",
+                "target + Vector3.right * (1000f + index * 100f)",
                 captureMethod,
                 "比較対象外routeはExclusionを維持したままfar外へ退避する必要があります。");
             StringAssert.Contains(
-                "Terminal shadow isolation Omni BRG route did not activate.",
+                "Terminal shadow isolation Scene BRG route did not activate",
                 captureMethod,
                 "BRG fallback画像をScene BRGの合格証拠にしてはいけません。");
             StringAssert.Contains(
@@ -321,284 +325,226 @@ namespace Omni.Verification.Tests
                 "Terminal影の証跡には実際に比較したoctaveStepを記録する必要があります。");
         }
 
+        private const string TerminalShadowIsolationScenePath =
+            "Assets/Omni/Verification/Functions/Lighting/TerminalShadowIsolation.unity";
+
+        private static TerminalShadowIsolationRoute[] FindIsolationRoutes(Scene scene)
+        {
+            return scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<TerminalShadowIsolationRoute>(true))
+                .ToArray();
+        }
+
+        /// <summary>
+        /// 被写体6つ×列4つ（URP、Radial恒等、Radial対数のLegacy、Radial対数のScene BRG）の24経路があり、
+        /// 保存するSceneは全経路とも元のMaterial（Radialの生成物ではない）を参照します。
+        /// </summary>
+        [Test]
+        public void TerminalShadowIsolationScene_HasFourColumnRoutesForEverySubject()
+        {
+            Scene scene = EditorSceneManager.OpenScene(
+                TerminalShadowIsolationScenePath, OpenSceneMode.Additive);
+            try
+            {
+                TerminalShadowIsolationRoute[] routes = FindIsolationRoutes(scene);
+                Assert.That(routes, Has.Length.EqualTo(24));
+                var subjects = routes.GroupBy(route => route.Subject).ToArray();
+                Assert.That(subjects.Select(group => group.Key), Is.EquivalentTo(new[]
+                {
+                    "Diffuse", "Ball Mesh", "Ball Materials", "Ball And Floor",
+                    "MainRoom Residents", "Saved Scene",
+                }));
+                foreach (IGrouping<string, TerminalShadowIsolationRoute> subject in subjects)
+                {
+                    Assert.That(subject.Select(route => route.Column), Is.EquivalentTo(new[]
+                    {
+                        TerminalShadowIsolationColumn.UrpNative,
+                        TerminalShadowIsolationColumn.RadialIdentityNative,
+                        TerminalShadowIsolationColumn.RadialLogNative,
+                        TerminalShadowIsolationColumn.RadialLogSceneBrg,
+                    }), subject.Key);
+                }
+
+                foreach (TerminalShadowIsolationRoute route in routes)
+                {
+                    Assert.That(route.Receiver, Is.Not.Null, route.name);
+                    Assert.That(route.Caster, Is.Not.Null, route.name);
+                    MeshRenderer[] renderers = route.GetComponentsInChildren<MeshRenderer>(true);
+                    bool sceneBrg =
+                        route.Column == TerminalShadowIsolationColumn.RadialLogSceneBrg;
+                    bool identity =
+                        route.Column == TerminalShadowIsolationColumn.RadialIdentityNative;
+
+                    // Scene BRGの列だけがScene BRGの自動所有に残る。ほかの列はRendererごとの経路で描く。
+                    if (!sceneBrg)
+                    {
+                        Assert.That(renderers, Has.All.Matches<MeshRenderer>(renderer =>
+                            renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null),
+                            route.name);
+                    }
+                    else if (route.Subject == "Saved Scene")
+                    {
+                        Assert.That(renderers, Has.Some.Matches<MeshRenderer>(renderer =>
+                            renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null),
+                            route.name);
+                    }
+                    else
+                    {
+                        Assert.That(renderers, Has.None.Matches<MeshRenderer>(renderer =>
+                            renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null),
+                            route.name);
+                    }
+
+                    // Radial恒等の印は恒等の列の全Rendererだけにある。
+                    Assert.That(renderers, Has.All.Matches<MeshRenderer>(renderer =>
+                        (renderer.GetComponent<RadialIdentityWarp>() != null) == identity),
+                        route.name);
+
+                    // 保存するSceneは元のMaterialだけを参照する（Radialの生成物は追跡しない）。
+                    foreach (MeshRenderer renderer in renderers)
+                    {
+                        foreach (Material material in renderer.sharedMaterials)
+                        {
+                            Assert.That(
+                                AssetDatabase.GetAssetPath(material),
+                                Does.Not.StartWith("Assets/Radial/"),
+                                route.name + "/" + renderer.name);
+                        }
+                    }
+                }
+
+                // 拡散面は、URPの列だけがURPのShader、Radialの列は同梱のRadial拡散面。
+                foreach (TerminalShadowIsolationRoute route in
+                         routes.Where(candidate => candidate.Subject == "Diffuse"))
+                {
+                    Material material = route.Caster.GetComponent<MeshRenderer>().sharedMaterial;
+                    Assert.That(
+                        RadialMaterialContract.DeclaresRadialTransform(material),
+                        Is.EqualTo(route.UsesRadialMaterials), route.name);
+                }
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
         [Test]
         public void TerminalShadowIsolationScene_HasTerminalScaleAndBrgStressControls()
         {
-            const string path =
-                "Assets/Omni/Verification/Functions/Lighting/TerminalShadowIsolation.unity";
-            Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            Scene scene = EditorSceneManager.OpenScene(
+                TerminalShadowIsolationScenePath, OpenSceneMode.Additive);
             try
             {
-                MeshRenderer[] renderers = scene.GetRootGameObjects()
+                TerminalShadowIsolationRoute[] routes = FindIsolationRoutes(scene);
+                MeshRenderer[] stress = scene.GetRootGameObjects()
                     .SelectMany(root => root.GetComponentsInChildren<MeshRenderer>(true))
-                    .ToArray();
-                MeshRenderer[] standardNative = renderers
-                    .Where(renderer =>
-                        renderer.name.StartsWith("Terminal Standard Native"))
-                    .ToArray();
-                MeshRenderer[] omniNative = renderers
-                    .Where(renderer =>
-                        renderer.name.StartsWith("Terminal Omni Native"))
-                    .ToArray();
-                MeshRenderer[] omniBrg = renderers
-                    .Where(renderer =>
-                        renderer.name.StartsWith("Terminal Omni Scene BRG"))
-                    .ToArray();
-                Transform materialBallNativeRoot = scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-                    .Single(candidate =>
-                        candidate.name == "Terminal Ball Mesh Omni Native");
-                Transform materialBallBrgRoot = scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-                    .Single(candidate =>
-                        candidate.name == "Terminal Ball Mesh Omni Scene BRG");
-                Transform terminalMaterialsNativeRoot = scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-                    .Single(candidate =>
-                        candidate.name == "Terminal Ball Materials Omni Native");
-                Transform terminalMaterialsBrgRoot = scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-                    .Single(candidate =>
-                        candidate.name == "Terminal Ball Materials Omni Scene BRG");
-                Transform terminalFloorNativeRoot = scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-                    .Single(candidate =>
-                        candidate.name == "Terminal Ball And Floor Omni Native");
-                Transform terminalFloorBrgRoot = scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-                    .Single(candidate =>
-                        candidate.name == "Terminal Ball And Floor Omni Scene BRG");
-                Transform mainRoomNativeRoot = scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-                    .Single(candidate =>
-                        candidate.name == "Terminal MainRoom Residents Omni Native");
-                Transform mainRoomBrgRoot = scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-                    .Single(candidate =>
-                        candidate.name == "Terminal MainRoom Residents Omni Scene BRG");
-                Transform savedSceneNativeRoot = scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-                    .Single(candidate =>
-                        candidate.name == "Terminal Saved Scene Omni Native");
-                Transform savedSceneBrgRoot = scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-                    .Single(candidate =>
-                        candidate.name == "Terminal Saved Scene Omni Scene BRG");
-                MeshRenderer[] materialBallNative = materialBallNativeRoot
-                    .Find("Terminal Ball Mesh Omni Native Caster")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] materialBallBrg = materialBallBrgRoot
-                    .Find("Terminal Ball Mesh Omni Scene BRG Caster")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] terminalMaterialsNative = terminalMaterialsNativeRoot
-                    .Find("Terminal Ball Materials Omni Native Caster")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] terminalMaterialsBrg = terminalMaterialsBrgRoot
-                    .Find("Terminal Ball Materials Omni Scene BRG Caster")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] terminalFloorNativeCasters = terminalFloorNativeRoot
-                    .Find("Terminal Ball And Floor Omni Native Caster")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] terminalFloorBrgCasters = terminalFloorBrgRoot
-                    .Find("Terminal Ball And Floor Omni Scene BRG Caster")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer terminalFloorNative = terminalFloorNativeRoot
-                    .Find("Terminal Ball And Floor Omni Native Receiver Floor")
-                    .GetComponent<MeshRenderer>();
-                MeshRenderer terminalFloorBrg = terminalFloorBrgRoot
-                    .Find("Terminal Ball And Floor Omni Scene BRG Receiver Floor")
-                    .GetComponent<MeshRenderer>();
-                MeshRenderer[] mainRoomNativeCasters = mainRoomNativeRoot
-                    .Find("Terminal MainRoom Residents Omni Native Caster")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] mainRoomBrgCasters = mainRoomBrgRoot
-                    .Find("Terminal MainRoom Residents Omni Scene BRG Caster")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] mainRoomNativeResidents = mainRoomNativeRoot
-                    .Find("Terminal MainRoom Residents Omni Native MainRoom Residents")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] mainRoomBrgResidents = mainRoomBrgRoot
-                    .Find("Terminal MainRoom Residents Omni Scene BRG MainRoom Residents")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] savedSceneNativeCasters = savedSceneNativeRoot
-                    .Find("Terminal Saved Scene Omni Native Caster")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] savedSceneBrgCasters = savedSceneBrgRoot
-                    .Find("Terminal Saved Scene Omni Scene BRG Caster")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] savedSceneNativeRoom = savedSceneNativeRoot
-                    .Find("Terminal Saved Scene Omni Native MainRoom Snapshot")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer[] savedSceneBrgRoom = savedSceneBrgRoot
-                    .Find("Terminal Saved Scene Omni Scene BRG MainRoom Snapshot")
-                    .GetComponentsInChildren<MeshRenderer>(true);
-                MeshRenderer savedSceneNativeFloor = savedSceneNativeRoom.Single(
-                    renderer => renderer.name ==
-                        "Terminal Saved Scene Omni Native Receiver Floor");
-                MeshRenderer savedSceneBrgFloor = savedSceneBrgRoom.Single(
-                    renderer => renderer.name ==
-                        "Terminal Saved Scene Omni Scene BRG Receiver Floor");
-                MeshRenderer[] stress = renderers
                     .Where(renderer => renderer.name.Contains(" BRG Stress "))
                     .ToArray();
-
-                Assert.That(standardNative, Has.Length.EqualTo(3));
-                Assert.That(omniNative, Has.Length.EqualTo(3));
-                Assert.That(omniBrg, Has.Length.EqualTo(3));
-                Assert.That(materialBallNative, Has.Length.EqualTo(11));
-                Assert.That(materialBallBrg, Has.Length.EqualTo(11));
-                Assert.That(terminalMaterialsNative, Has.Length.EqualTo(11));
-                Assert.That(terminalMaterialsBrg, Has.Length.EqualTo(11));
-                Assert.That(terminalFloorNativeCasters, Has.Length.EqualTo(11));
-                Assert.That(terminalFloorBrgCasters, Has.Length.EqualTo(11));
-                Assert.That(mainRoomNativeCasters, Has.Length.EqualTo(11));
-                Assert.That(mainRoomBrgCasters, Has.Length.EqualTo(11));
-                Assert.That(mainRoomNativeResidents.Length, Is.GreaterThan(10));
-                Assert.That(mainRoomBrgResidents.Length,
-                    Is.EqualTo(mainRoomNativeResidents.Length));
-                Assert.That(savedSceneNativeCasters, Has.Length.EqualTo(11));
-                Assert.That(savedSceneBrgCasters, Has.Length.EqualTo(11));
-                Assert.That(savedSceneNativeRoom.Length, Is.GreaterThan(10));
-                Assert.That(savedSceneBrgRoom.Length,
-                    Is.EqualTo(savedSceneNativeRoom.Length));
                 Assert.That(stress, Has.Length.EqualTo(128));
-                Assert.That(standardNative.Concat(omniNative),
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
-                Assert.That(materialBallNative,
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
-                Assert.That(omniBrg.Concat(stress),
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
-                Assert.That(materialBallBrg,
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
-                Assert.That(terminalMaterialsNative,
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
-                Assert.That(terminalMaterialsBrg,
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
-                Assert.That(terminalFloorNativeCasters.Append(terminalFloorNative),
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
-                Assert.That(terminalFloorBrgCasters.Append(terminalFloorBrg),
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
-                Assert.That(mainRoomNativeResidents,
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
-                Assert.That(mainRoomBrgResidents,
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
-                Assert.That(savedSceneNativeCasters.Concat(savedSceneNativeRoom),
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() != null));
-                Assert.That(savedSceneBrgCasters.Concat(savedSceneBrgRoom),
-                    Has.Some.Matches<MeshRenderer>(renderer =>
-                        renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
-                Assert.That(savedSceneNativeRoom,
-                    Has.Some.Matches<MeshRenderer>(renderer =>
-                        GameObjectUtility.GetStaticEditorFlags(renderer.gameObject) != 0));
-                Assert.That(mainRoomNativeResidents.Concat(mainRoomBrgResidents),
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                        AssetDatabase.GetAssetPath(
-                            renderer.GetComponent<MeshFilter>().sharedMesh) ==
-                        "Assets/Scenes/Terminal/Art/Architechture/Meshes/" +
-                        "MainRoom_Mesh.fbx"));
-                Assert.That(materialBallNative.Concat(materialBallBrg),
-                    Has.All.Matches<MeshRenderer>(renderer =>
-                    {
-                        MeshFilter filter = renderer.GetComponent<MeshFilter>();
-                        return filter != null &&
-                               AssetDatabase.GetAssetPath(filter.sharedMesh) ==
-                               "Assets/Scenes/Terminal/Art/Props/Meshes/" +
-                               "UnityMaterialBall_Mesh.fbx";
-                    }));
-                string[] expectedTerminalMaterialPaths =
-                {
-                    "Assets/Radial/Project/Scenes/Terminal/Art/Props/Materials/" +
-                    "Brass_Mat.mat",
-                    "Assets/Radial/Project/Scenes/Terminal/Art/Props/Materials/" +
-                    "PlasticBlackSmooth_Mat.mat",
-                    "Assets/Radial/Project/Scenes/Terminal/Art/Props/Materials/" +
-                    "PlasticWhiteRough_Mat.mat",
-                    "Assets/Radial/Project/Scenes/Terminal/Art/Props/Meshes/" +
-                    "UnityMaterialBall_Mesh_Materials/Mat2.mat",
-                };
-                string[] actualTerminalMaterialPaths = terminalMaterialsNative
-                    .Concat(terminalMaterialsBrg)
-                    .SelectMany(renderer => renderer.sharedMaterials)
-                    .Select(AssetDatabase.GetAssetPath)
-                    .Distinct()
-                    .OrderBy(path => path, System.StringComparer.Ordinal)
-                    .ToArray();
-                Assert.That(
-                    actualTerminalMaterialPaths,
-                    Is.EquivalentTo(expectedTerminalMaterialPaths));
-                Assert.That(
-                    AssetDatabase.GetAssetPath(
-                        terminalFloorNative.GetComponent<MeshFilter>().sharedMesh),
-                    Is.EqualTo(
-                        "Assets/Scenes/Terminal/Art/Architechture/Meshes/" +
-                        "MainRoom_Mesh.fbx"));
-                Assert.That(
-                    AssetDatabase.GetAssetPath(terminalFloorNative.sharedMaterial),
-                    Is.EqualTo(
-                        "Assets/Radial/Project/Scenes/Terminal/Art/Architechture/" +
-                        "Materials/ConcreteFloor_01_Mat.mat"));
-                Assert.That(
-                    AssetDatabase.GetAssetPath(terminalFloorBrg.sharedMaterial),
-                    Is.EqualTo(
-                        "Assets/Radial/Project/Scenes/Terminal/Art/Architechture/" +
-                        "Materials/ConcreteFloor_01_Mat.mat"));
-                Assert.That(
-                    AssetDatabase.GetAssetPath(
-                        savedSceneNativeFloor.GetComponent<MeshFilter>().sharedMesh),
-                    Is.EqualTo(
-                        "Assets/Scenes/Terminal/Art/Architechture/Meshes/" +
-                        "MainRoom_Mesh.fbx"));
-                string savedSceneFloorMaterialPath =
-                    AssetDatabase.GetAssetPath(savedSceneNativeFloor.sharedMaterial);
-                Assert.That(
-                    savedSceneFloorMaterialPath,
-                    Does.StartWith(
-                        "Assets/Radial/Project/Scenes/Terminal/Art/Architechture/" +
-                        "Materials/ConcreteFloor_"));
-                Assert.That(
-                    AssetDatabase.GetAssetPath(savedSceneBrgFloor.sharedMaterial),
-                    Is.EqualTo(savedSceneFloorMaterialPath));
+                Assert.That(stress, Has.All.Matches<MeshRenderer>(renderer =>
+                    renderer.GetComponent<RadialSceneBatchRendererExclusion>() == null));
                 Assert.That(stress, Has.All.Matches<MeshRenderer>(renderer =>
                     renderer.shadowCastingMode == ShadowCastingMode.On));
+
+                foreach (TerminalShadowIsolationRoute route in routes)
+                {
+                    MeshRenderer[] casters = route.Caster.GetComponentsInChildren<MeshRenderer>(true);
+                    switch (route.Subject)
+                    {
+                        case "Diffuse":
+                            Assert.That(casters, Has.Length.EqualTo(1), route.name);
+                            break;
+                        case "MainRoom Residents":
+                        case "Ball Mesh":
+                        case "Ball Materials":
+                        case "Ball And Floor":
+                        case "Saved Scene":
+                            Assert.That(casters, Has.Length.EqualTo(11), route.name);
+                            Assert.That(casters, Has.All.Matches<MeshRenderer>(renderer =>
+                            {
+                                MeshFilter filter = renderer.GetComponent<MeshFilter>();
+                                return filter != null &&
+                                       AssetDatabase.GetAssetPath(filter.sharedMesh) ==
+                                       "Assets/Scenes/Terminal/Art/Props/Meshes/" +
+                                       "UnityMaterialBall_Mesh.fbx";
+                            }), route.name);
+                            break;
+                    }
+
+                    if (route.Subject == "Ball Materials" || route.Subject == "Ball And Floor" ||
+                        route.Subject == "MainRoom Residents")
+                    {
+                        // Terminalの部品はPrefabの元Materialのまま（Radial列は使うときに差し替え）。
+                        string[] paths = casters
+                            .SelectMany(renderer => renderer.sharedMaterials)
+                            .Select(AssetDatabase.GetAssetPath)
+                            .Distinct()
+                            .ToArray();
+                        Assert.That(paths, Has.Length.EqualTo(4), route.name);
+                        Assert.That(paths, Has.All.StartWith("Assets/Scenes/Terminal/Art/Props/"),
+                            route.name);
+                    }
+
+                    if (route.Subject == "Ball And Floor" || route.Subject == "MainRoom Residents")
+                    {
+                        Assert.That(
+                            AssetDatabase.GetAssetPath(route.Receiver.sharedMaterial),
+                            Is.EqualTo(
+                                "Assets/Scenes/Terminal/Art/Architechture/Materials/" +
+                                "ConcreteFloor_01_Mat.mat"), route.name);
+                        Assert.That(
+                            AssetDatabase.GetAssetPath(
+                                route.Receiver.GetComponent<MeshFilter>().sharedMesh),
+                            Is.EqualTo(
+                                "Assets/Scenes/Terminal/Art/Architechture/Meshes/" +
+                                "MainRoom_Mesh.fbx"), route.name);
+                    }
+
+                    if (route.Subject == "MainRoom Residents")
+                    {
+                        MeshRenderer[] residents = route.GetComponentsInChildren<MeshRenderer>(true)
+                            .Where(renderer => renderer.name != route.Receiver.name &&
+                                !casters.Contains(renderer))
+                            .ToArray();
+                        Assert.That(residents.Length, Is.GreaterThan(10), route.name);
+                        Assert.That(residents, Has.All.Matches<MeshRenderer>(renderer =>
+                            AssetDatabase.GetAssetPath(
+                                renderer.GetComponent<MeshFilter>().sharedMesh) ==
+                            "Assets/Scenes/Terminal/Art/Architechture/Meshes/MainRoom_Mesh.fbx"),
+                            route.name);
+                    }
+
+                    if (route.Subject == "Saved Scene")
+                    {
+                        Assert.That(
+                            AssetDatabase.GetAssetPath(route.Receiver.sharedMaterial),
+                            Does.StartWith(
+                                "Assets/Scenes/Terminal/Art/Architechture/Materials/ConcreteFloor_"),
+                            route.name);
+                    }
+                }
 
                 Camera radialCamera = scene.GetRootGameObjects()
                     .SelectMany(root => root.GetComponentsInChildren<Camera>(true))
                     .Single(candidate => candidate.GetComponent<Omni.RadialCamera>() != null);
                 Assert.That(radialCamera.transform.position.z, Is.LessThan(-2400f));
                 Assert.That(radialCamera.farClipPlane, Is.EqualTo(100f).Within(1.0e-5f));
-                foreach (MeshRenderer[] route in new[]
-                         {
-                             standardNative,
-                             omniNative,
-                             omniBrg,
-                         })
+                foreach (TerminalShadowIsolationRoute route in
+                         routes.Where(candidate => candidate.Subject == "Diffuse"))
                 {
-                    MeshRenderer caster = route.Single(renderer =>
-                        renderer.name.EndsWith(
-                            " Caster", System.StringComparison.Ordinal));
-                    MeshRenderer wall = route.Single(renderer =>
-                        renderer.name.EndsWith(
+                    MeshRenderer wall = route.GetComponentsInChildren<MeshRenderer>(true)
+                        .Single(renderer => renderer.name.EndsWith(
                             " Receiver Wall", System.StringComparison.Ordinal));
                     float casterDepth = Vector3.Dot(
-                        caster.bounds.center - radialCamera.transform.position,
+                        route.Caster.GetComponent<MeshRenderer>().bounds.center -
+                            radialCamera.transform.position,
                         radialCamera.transform.forward);
                     float wallDepth = Vector3.Dot(
                         wall.bounds.center - radialCamera.transform.position,
                         radialCamera.transform.forward);
                     Assert.That(wallDepth, Is.GreaterThan(casterDepth),
-                        route[0].name +
-                        " の壁がTerminal cameraとcasterの間を遮蔽しています。");
+                        route.name + " の壁がTerminal cameraとcasterの間を遮蔽しています。");
                 }
 
                 Light directional = scene.GetRootGameObjects()
@@ -610,6 +556,55 @@ namespace Omni.Verification.Tests
                 Assert.That(directional.shadowBias, Is.EqualTo(0.05f).Within(1.0e-5f));
                 Assert.That(directional.shadowNormalBias, Is.EqualTo(0.4f).Within(1.0e-5f));
                 Assert.That(directional.lightmapBakeType, Is.EqualTo(LightmapBakeType.Mixed));
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+        /// <summary>
+        /// Radialの列だけ、使う間MaterialをRadial版へ差し替え、Disposeで元へ戻します（Sceneは保存しない）。
+        /// </summary>
+        [Test]
+        public void TerminalShadowIsolationRadialMaterials_ReplacesOnlyRadialColumnsAndRestores()
+        {
+            Scene scene = EditorSceneManager.OpenScene(
+                TerminalShadowIsolationScenePath, OpenSceneMode.Additive);
+            try
+            {
+                TerminalShadowIsolationRoute[] routes = FindIsolationRoutes(scene);
+                TerminalShadowIsolationRoute urp = routes.Single(route =>
+                    route.Subject == "Ball Materials" &&
+                    route.Column == TerminalShadowIsolationColumn.UrpNative);
+                TerminalShadowIsolationRoute log = routes.Single(route =>
+                    route.Subject == "Ball Materials" &&
+                    route.Column == TerminalShadowIsolationColumn.RadialLogNative);
+                Material[] urpBefore = urp.Caster.GetComponentsInChildren<MeshRenderer>(true)
+                    .SelectMany(renderer => renderer.sharedMaterials).ToArray();
+                Material[] logBefore = log.Caster.GetComponentsInChildren<MeshRenderer>(true)
+                    .SelectMany(renderer => renderer.sharedMaterials).ToArray();
+                Assert.That(logBefore, Has.None.Matches<Material>(
+                    material => RadialMaterialContract.DeclaresRadialTransform(material)));
+
+                using (Omni.Verification.Editor.TerminalShadowIsolationRadialMaterials.Apply(scene))
+                {
+                    Assert.That(
+                        urp.Caster.GetComponentsInChildren<MeshRenderer>(true)
+                            .SelectMany(renderer => renderer.sharedMaterials),
+                        Is.EqualTo(urpBefore), "URPの列は差し替えない。");
+                    Assert.That(
+                        log.Caster.GetComponentsInChildren<MeshRenderer>(true)
+                            .SelectMany(renderer => renderer.sharedMaterials),
+                        Has.All.Matches<Material>(
+                            material => RadialMaterialContract.DeclaresRadialTransform(material)),
+                        "Radialの列はRadial版になる。");
+                }
+
+                Assert.That(
+                    log.Caster.GetComponentsInChildren<MeshRenderer>(true)
+                        .SelectMany(renderer => renderer.sharedMaterials),
+                    Is.EqualTo(logBefore), "Disposeで元のMaterialへ戻る。");
             }
             finally
             {

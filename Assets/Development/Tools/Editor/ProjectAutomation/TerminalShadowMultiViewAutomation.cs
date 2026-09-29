@@ -49,16 +49,21 @@ internal static class TerminalShadowMultiViewAutomation
             primaryCamera.GetUniversalAdditionalCameraData();
 
         Transform finiteRoot = primaryCamera.transform.parent;
-        Transform targetRoute = finiteRoot.Find("Terminal Saved Scene Omni Scene BRG");
-        if (targetRoute == null)
+        // 経路は名前ではなくSceneが持つ印で探す（保存済みTerminalの写し×Radial対数のScene BRG）。
+        Omni.Verification.TerminalShadowIsolationRoute targetMarker = scene.GetRootGameObjects()
+            .SelectMany(root => root
+                .GetComponentsInChildren<Omni.Verification.TerminalShadowIsolationRoute>(true))
+            .SingleOrDefault(route =>
+                route.Subject == "Saved Scene" &&
+                route.Column ==
+                    Omni.Verification.TerminalShadowIsolationColumn.RadialLogSceneBrg);
+        if (targetMarker == null)
         {
             throw new InvalidOperationException(
-                "Terminal Saved Scene Omni Scene BRG route was not found.");
+                "Terminal Saved Scene Radial Log Scene BRG route was not found.");
         }
-        MeshRenderer receiver = targetRoute
-            .GetComponentsInChildren<MeshRenderer>(true)
-            .Single(renderer =>
-                renderer.name == "Terminal Saved Scene Omni Scene BRG Receiver Floor");
+        Transform targetRoute = targetMarker.transform;
+        MeshRenderer receiver = targetMarker.Receiver;
         Transform[] movableRoots = Enumerable.Range(0, finiteRoot.childCount)
             .Select(finiteRoot.GetChild)
             .Where(child => child.name.StartsWith("Terminal ", StringComparison.Ordinal))
@@ -93,8 +98,14 @@ internal static class TerminalShadowMultiViewAutomation
             $"scene={scene.path}, route={targetRoute.name}, " +
             "sequence=A0,A1,B,A2, rebuildBetweenCaptures=false");
 
+        Omni.Verification.Editor.TerminalShadowIsolationRadialMaterials radialMaterials = null;
         try
         {
+            // 保存済みSceneは元のMaterialだけを参照するため、撮影の間だけRadial版へ差し替えます。
+            radialMaterials =
+                Omni.Verification.Editor.TerminalShadowIsolationRadialMaterials.Apply(scene);
+            Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
+                .PrepareLoadedSceneSidecarsForAutomation();
             primaryCamera.gameObject.SetActive(true);
             standardCamera.gameObject.SetActive(false);
             primaryCamera.transform.localPosition =
@@ -211,6 +222,7 @@ internal static class TerminalShadowMultiViewAutomation
         }
         finally
         {
+            radialMaterials?.Dispose();
             if (secondaryOwner != null)
                 UnityEngine.Object.DestroyImmediate(secondaryOwner);
             for (int index = 0; index < movableRoots.Length; index++)

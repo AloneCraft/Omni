@@ -39,13 +39,26 @@ namespace Omni.Verification.Editor
             "Assets/Scenes/Terminal/Art/Props/Prefabs/UnityMaterialBall_Prefab.prefab";
         private const string TerminalScenePath =
             "Assets/Scenes/Terminal/TerminalScene.unity";
-        private const string TerminalRadialPropsRoot =
-            "Assets/Radial/Project/Scenes/Terminal/Art/Props";
         private const string TerminalMainRoomMeshPath =
             "Assets/Scenes/Terminal/Art/Architechture/Meshes/MainRoom_Mesh.fbx";
         private const string TerminalConcreteFloorMaterialPath =
-            "Assets/Radial/Project/Scenes/Terminal/Art/Architechture/Materials/" +
-            "ConcreteFloor_01_Mat.mat";
+            "Assets/Scenes/Terminal/Art/Architechture/Materials/ConcreteFloor_01_Mat.mat";
+        private static readonly string[] TerminalShadowIsolationSubjects =
+        {
+            "Diffuse",
+            "Ball Mesh",
+            "Ball Materials",
+            "Ball And Floor",
+            "MainRoom Residents",
+            "Saved Scene",
+        };
+        private static readonly TerminalShadowIsolationColumn[] TerminalShadowIsolationColumns =
+        {
+            TerminalShadowIsolationColumn.UrpNative,
+            TerminalShadowIsolationColumn.RadialIdentityNative,
+            TerminalShadowIsolationColumn.RadialLogNative,
+            TerminalShadowIsolationColumn.RadialLogSceneBrg,
+        };
 
         private enum ApvBakeAutomationState
         {
@@ -1837,88 +1850,7 @@ namespace Omni.Verification.Editor
                 0.6228372f,
                 -0.35453805f);
 
-            CreateTerminalShadowIsolationRoute(
-                finiteRoot.transform,
-                "Terminal Standard Native",
-                target + Vector3.left * 14f,
-                materials.StandardDiffuse,
-                excludeFromSceneBrg: true);
-            CreateTerminalShadowIsolationRoute(
-                finiteRoot.transform,
-                "Terminal Omni Native",
-                target,
-                materials.OmniDiffuse,
-                excludeFromSceneBrg: true);
-            CreateTerminalShadowIsolationRoute(
-                finiteRoot.transform,
-                "Terminal Omni Scene BRG",
-                target + Vector3.right * 14f,
-                materials.OmniDiffuse,
-                excludeFromSceneBrg: false);
-            CreateTerminalMaterialBallShadowIsolationRoute(
-                finiteRoot.transform,
-                "Terminal Ball Mesh Omni Native",
-                target + Vector3.left * 28f,
-                materials.OmniDiffuse,
-                excludeFromSceneBrg: true);
-            CreateTerminalMaterialBallShadowIsolationRoute(
-                finiteRoot.transform,
-                "Terminal Ball Mesh Omni Scene BRG",
-                target + Vector3.right * 28f,
-                materials.OmniDiffuse,
-                excludeFromSceneBrg: false,
-                useTerminalMaterials: false);
-            CreateTerminalMaterialBallShadowIsolationRoute(
-                finiteRoot.transform,
-                "Terminal Ball Materials Omni Native",
-                target + Vector3.left * 42f,
-                materials.OmniDiffuse,
-                excludeFromSceneBrg: true,
-                useTerminalMaterials: true);
-            CreateTerminalMaterialBallShadowIsolationRoute(
-                finiteRoot.transform,
-                "Terminal Ball Materials Omni Scene BRG",
-                target + Vector3.right * 42f,
-                materials.OmniDiffuse,
-                excludeFromSceneBrg: false,
-                useTerminalMaterials: true);
-            CreateTerminalMaterialBallShadowIsolationRoute(
-                finiteRoot.transform,
-                "Terminal Ball And Floor Omni Native",
-                target + Vector3.left * 56f,
-                materials.OmniDiffuse,
-                excludeFromSceneBrg: true,
-                useTerminalMaterials: true,
-                useTerminalFloor: true);
-            CreateTerminalMaterialBallShadowIsolationRoute(
-                finiteRoot.transform,
-                "Terminal Ball And Floor Omni Scene BRG",
-                target + Vector3.right * 56f,
-                materials.OmniDiffuse,
-                excludeFromSceneBrg: false,
-                useTerminalMaterials: true,
-                useTerminalFloor: true);
-            CreateTerminalMaterialBallShadowIsolationRoute(
-                finiteRoot.transform,
-                "Terminal MainRoom Residents Omni Native",
-                target + Vector3.left * 70f,
-                materials.OmniDiffuse,
-                excludeFromSceneBrg: true,
-                useTerminalMaterials: true,
-                useTerminalFloor: true,
-                useTerminalMainRoomResidents: true);
-            CreateTerminalMaterialBallShadowIsolationRoute(
-                finiteRoot.transform,
-                "Terminal MainRoom Residents Omni Scene BRG",
-                target + Vector3.right * 70f,
-                materials.OmniDiffuse,
-                excludeFromSceneBrg: false,
-                useTerminalMaterials: true,
-                useTerminalFloor: true,
-                useTerminalMainRoomResidents: true);
-            CreateTerminalSavedSceneShadowIsolationRoutes(
-                finiteRoot.transform,
-                target);
+            CreateTerminalShadowIsolationRoutes(finiteRoot.transform, target, materials);
 
             CreateTerminalShadowStressSet(
                 finiteRoot.transform,
@@ -1945,9 +1877,119 @@ namespace Omni.Verification.Editor
             SaveScene(scene, LightingVerificationPaths.TerminalShadowIsolationScene);
         }
 
-        private static void CreateTerminalSavedSceneShadowIsolationRoutes(
+        /// <summary>
+        /// 被写体6つ×列4つ（URP、Radial恒等、Radial対数のLegacy、Radial対数のScene BRG）の経路を作ります。
+        /// 保存するSceneは全経路とも元のMaterial（URPの列の拡散面はStandardDiffuse、Radialの列はOmniDiffuse、
+        /// Terminalの部品は元のTerminal Material）を参照し、Radialの列は使うときだけ
+        /// <see cref="TerminalShadowIsolationRadialMaterials"/> がRadial版へ差し替えます。
+        /// </summary>
+        private static void CreateTerminalShadowIsolationRoutes(
             Transform parent,
-            Vector3 target)
+            Vector3 target,
+            MaterialSet materials)
+        {
+            int count = TerminalShadowIsolationSubjects.Length * TerminalShadowIsolationColumns.Length;
+            var savedSceneRoutes = new List<(string RouteName, Vector3 Position, bool Exclude,
+                TerminalShadowIsolationColumn Column)>();
+            for (int subject = 0; subject < TerminalShadowIsolationSubjects.Length; subject++)
+            {
+                for (int column = 0; column < TerminalShadowIsolationColumns.Length; column++)
+                {
+                    int index = subject * TerminalShadowIsolationColumns.Length + column;
+                    Vector3 position = target + Vector3.right * ((index - (count - 1) * 0.5f) * 14f);
+                    TerminalShadowIsolationColumn kind = TerminalShadowIsolationColumns[column];
+                    string routeName = "Terminal " + TerminalShadowIsolationSubjects[subject] + " " +
+                        TerminalShadowIsolationRoute.ColumnLabel(kind);
+                    Material diffuse = materials.OmniDiffuse;
+                    if (kind == TerminalShadowIsolationColumn.UrpNative)
+                    {
+                        diffuse = materials.StandardDiffuse;
+                    }
+                    bool exclude = kind != TerminalShadowIsolationColumn.RadialLogSceneBrg;
+                    GameObject route;
+                    if (subject == 0)
+                    {
+                        route = CreateTerminalShadowIsolationRoute(
+                            parent, routeName, position, diffuse, exclude);
+                    }
+                    else if (subject == 1)
+                    {
+                        route = CreateTerminalMaterialBallShadowIsolationRoute(
+                            parent, routeName, position, diffuse, exclude);
+                    }
+                    else if (subject == 2)
+                    {
+                        route = CreateTerminalMaterialBallShadowIsolationRoute(
+                            parent, routeName, position, diffuse, exclude,
+                            useTerminalMaterials: true);
+                    }
+                    else if (subject == 3)
+                    {
+                        route = CreateTerminalMaterialBallShadowIsolationRoute(
+                            parent, routeName, position, diffuse, exclude,
+                            useTerminalMaterials: true,
+                            useTerminalFloor: true);
+                    }
+                    else if (subject == 4)
+                    {
+                        route = CreateTerminalMaterialBallShadowIsolationRoute(
+                            parent, routeName, position, diffuse, exclude,
+                            useTerminalMaterials: true,
+                            useTerminalFloor: true,
+                            useTerminalMainRoomResidents: true);
+                    }
+                    else
+                    {
+                        savedSceneRoutes.Add((routeName, position, exclude, kind));
+                        continue;
+                    }
+                    FinishTerminalShadowIsolationRoute(
+                        route, TerminalShadowIsolationSubjects[subject], kind);
+                }
+            }
+
+            GameObject[] saved = CreateTerminalSavedSceneShadowIsolationRoutes(
+                parent,
+                savedSceneRoutes.Select(item => (item.RouteName, item.Position, item.Exclude)).ToArray());
+            for (int index = 0; index < saved.Length; index++)
+            {
+                FinishTerminalShadowIsolationRoute(
+                    saved[index],
+                    TerminalShadowIsolationSubjects[TerminalShadowIsolationSubjects.Length - 1],
+                    savedSceneRoutes[index].Column);
+            }
+        }
+
+        /// <summary>
+        /// 経路へ印を付けます。Radial恒等の列は全Rendererへ <see cref="RadialIdentityWarp"/> を付けます。
+        /// </summary>
+        private static void FinishTerminalShadowIsolationRoute(
+            GameObject route,
+            string subject,
+            TerminalShadowIsolationColumn column)
+        {
+            string routeName = route.name;
+            MeshRenderer receiver = route.GetComponentsInChildren<MeshRenderer>(true)
+                .Single(renderer => renderer.name == routeName + " Receiver Floor");
+            Transform caster = route.GetComponentsInChildren<Transform>(true)
+                .Single(candidate => candidate.name == routeName + " Caster");
+            if (column == TerminalShadowIsolationColumn.RadialIdentityNative)
+            {
+                foreach (Renderer renderer in route.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (renderer.GetComponent<RadialIdentityWarp>() == null)
+                    {
+                        renderer.gameObject.AddComponent<RadialIdentityWarp>();
+                    }
+                }
+            }
+            route.AddComponent<TerminalShadowIsolationRoute>().Configure(
+                subject, column, receiver, caster);
+        }
+
+        private static GameObject[] CreateTerminalSavedSceneShadowIsolationRoutes(
+            Transform parent,
+            IReadOnlyList<(string RouteName, Vector3 Position, bool Exclude)> routes)
         {
             Scene sourceScene = EditorSceneManager.OpenScene(
                 TerminalScenePath,
@@ -1974,20 +2016,18 @@ namespace Omni.Verification.Editor
                             TerminalMainRoomMeshPath,
                             StringComparison.Ordinal));
 
-                CreateTerminalSavedSceneShadowIsolationRoute(
-                    parent,
-                    "Terminal Saved Scene Omni Native",
-                    target + Vector3.left * 84f,
-                    sourceBall,
-                    sourceMainRoom,
-                    excludeFromSceneBrg: true);
-                CreateTerminalSavedSceneShadowIsolationRoute(
-                    parent,
-                    "Terminal Saved Scene Omni Scene BRG",
-                    target + Vector3.right * 84f,
-                    sourceBall,
-                    sourceMainRoom,
-                    excludeFromSceneBrg: false);
+                var created = new GameObject[routes.Count];
+                for (int index = 0; index < routes.Count; index++)
+                {
+                    created[index] = CreateTerminalSavedSceneShadowIsolationRoute(
+                        parent,
+                        routes[index].RouteName,
+                        routes[index].Position,
+                        sourceBall,
+                        sourceMainRoom,
+                        excludeFromSceneBrg: routes[index].Exclude);
+                }
+                return created;
             }
             finally
             {
@@ -1995,7 +2035,7 @@ namespace Omni.Verification.Editor
             }
         }
 
-        private static void CreateTerminalSavedSceneShadowIsolationRoute(
+        private static GameObject CreateTerminalSavedSceneShadowIsolationRoute(
             Transform parent,
             string routeName,
             Vector3 routePosition,
@@ -2051,9 +2091,10 @@ namespace Omni.Verification.Editor
             }
             foreach (Collider collider in route.GetComponentsInChildren<Collider>(true))
                 Object.DestroyImmediate(collider);
+            return route;
         }
 
-        private static void CreateTerminalMaterialBallShadowIsolationRoute(
+        private static GameObject CreateTerminalMaterialBallShadowIsolationRoute(
             Transform parent,
             string routeName,
             Vector3 routePosition,
@@ -2123,13 +2164,8 @@ namespace Omni.Verification.Editor
 
             foreach (MeshRenderer renderer in casterRenderers)
             {
-                if (useTerminalMaterials)
-                {
-                    renderer.sharedMaterials = renderer.sharedMaterials
-                        .Select(ResolveTerminalMaterialBallRadialMaterial)
-                        .ToArray();
-                }
-                else
+                // Terminalの部品はPrefabの元Materialのまま保存します（Radialの列は使うときに差し替え）。
+                if (!useTerminalMaterials)
                 {
                     int materialCount = Math.Max(1, renderer.sharedMaterials.Length);
                     renderer.sharedMaterials =
@@ -2143,6 +2179,7 @@ namespace Omni.Verification.Editor
                     renderer.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
                 }
             }
+            return route;
         }
 
         private static void CreateTerminalMainRoomResidents(
@@ -2248,35 +2285,7 @@ namespace Omni.Verification.Editor
                 floor.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
         }
 
-        private static Material ResolveTerminalMaterialBallRadialMaterial(
-            Material source)
-        {
-            string path = source?.name switch
-            {
-                "Brass_Mat" => TerminalRadialPropsRoot + "/Materials/Brass_Mat.mat",
-                "PlasticBlackSmooth_Mat" => TerminalRadialPropsRoot +
-                    "/Materials/PlasticBlackSmooth_Mat.mat",
-                "PlasticWhiteRough_Mat" => TerminalRadialPropsRoot +
-                    "/Materials/PlasticWhiteRough_Mat.mat",
-                "Mat1" => TerminalRadialPropsRoot +
-                    "/Meshes/UnityMaterialBall_Mesh_Materials/Mat1.mat",
-                "Mat2" => TerminalRadialPropsRoot +
-                    "/Meshes/UnityMaterialBall_Mesh_Materials/Mat2.mat",
-                _ => null,
-            };
-            Material radial = string.IsNullOrEmpty(path)
-                ? null
-                : AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (radial == null)
-            {
-                throw new InvalidOperationException(
-                    "No Terminal Radial material mapping exists for material '" +
-                    (source != null ? source.name : "<null>") + "'.");
-            }
-            return radial;
-        }
-
-        private static void CreateTerminalShadowIsolationRoute(
+        private static GameObject CreateTerminalShadowIsolationRoute(
             Transform parent,
             string routeName,
             Vector3 routePosition,
@@ -2306,8 +2315,11 @@ namespace Omni.Verification.Editor
 
             Object.DestroyImmediate(caster.GetComponent<Collider>());
 
-            if (!excludeFromSceneBrg) return;
-            caster.AddComponent<RadialSceneBatchRendererExclusion>();
+            if (excludeFromSceneBrg)
+            {
+                caster.AddComponent<RadialSceneBatchRendererExclusion>();
+            }
+            return route;
         }
 
         private static (GameObject Floor, GameObject Wall)
