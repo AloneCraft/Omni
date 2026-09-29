@@ -391,6 +391,23 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void Analyze_LeftoverRadialPropertyDoesNotMakeSourceMaterialApplied()
+        {
+            // 過去の切替の値が保存に残ったURP Material。HasPropertyはtrueを返すが、Shaderは契約を宣言しない。
+            Material material=CreateMaterial("LeftoverRadialProperty",this.m_Source);
+            material.SetFloat("_RadialGlobal_UseRadialTransform",-1f);
+            Assert.That(material.HasProperty("_RadialGlobal_UseRadialTransform"),Is.True);
+
+            OmniMaterialShaderSwitchService.Plan plan=
+                OmniMaterialShaderSwitchService.Analyze(new[] { material });
+
+            Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
+            Assert.That(plan.AlreadyRadialMaterials,Is.Empty,
+                "保存に残った値だけで変換済みとみなすと、切替で変換されずURPのまま残ります。");
+            Assert.That(plan.Items,Has.Count.EqualTo(1));
+        }
+
+        [Test]
         public void Analyze_BuiltInMaterialWithExactCatalogMappingUsesManagedReplacementPlan()
         {
             Material builtIn=AssetDatabase.GetBuiltinExtraResource<Material>("Default-Material.mat");

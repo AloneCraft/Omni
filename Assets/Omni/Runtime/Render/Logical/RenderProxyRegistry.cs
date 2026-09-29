@@ -69,7 +69,6 @@ namespace Omni.Logical
             internal int ReferenceCount;
         }
 
-        private const string UseRadialTransformProperty="_RadialGlobal_UseRadialTransform";
 
         // カリング用Boundsのワールド半径です。カメラを中心に置くため、near clipより十分大きい
         // 必要があります（箱が丸ごとnearの内側に入るとカリングで落ちます）。
@@ -831,7 +830,7 @@ namespace Omni.Logical
             for(int i=0;i<materials.Length;i++)
             {
                 Material material=materials[i];
-                if(material!=null&&!material.HasProperty(UseRadialTransformProperty))
+                if(material!=null&&!RadialMaterialContract.DeclaresRadialTransform(material))
                 {
                     return false;
                 }

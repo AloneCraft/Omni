@@ -1506,7 +1506,7 @@ namespace Omni.Editor.BatchRendering
             if (EditorUtility.IsPersistent(material) && !string.IsNullOrEmpty(materialPath))
             {
                 if (RadialSourceResolver.IsGeneratedPath(materialPath) &&
-                    !material.HasProperty("_RadialGlobal_UseRadialTransform"))
+                    !RadialMaterialContract.DeclaresRadialTransform(material))
                 {
                     reason =
                         "Generated Material cannot be used as a Scene BRG source: " +
@@ -1778,7 +1778,7 @@ namespace Omni.Editor.BatchRendering
                 }
 
                 if (RadialSourceResolver.IsGeneratedPath(sourcePath) &&
-                    !source.HasProperty("_RadialGlobal_UseRadialTransform"))
+                    !RadialMaterialContract.DeclaresRadialTransform(source))
                 {
                     failedSource = source;
                     reason =
@@ -1826,9 +1826,7 @@ namespace Omni.Editor.BatchRendering
                 return false;
             }
 
-            const string radialContractProperty =
-                "_RadialGlobal_UseRadialTransform";
-            if (material.HasProperty(radialContractProperty))
+            if (RadialMaterialContract.DeclaresRadialTransform(material))
             {
                 brgShader = material.shader;
             }
@@ -1872,7 +1870,7 @@ namespace Omni.Editor.BatchRendering
 
                 if (radialMaterial.shader == null ||
                     !radialMaterial.shader.isSupported ||
-                    !radialMaterial.HasProperty(radialContractProperty))
+                    !RadialMaterialContract.DeclaresRadialTransform(radialMaterial))
                 {
                     reason =
                         "Generated Omni Radial Material has no supported Radial Shader: " +

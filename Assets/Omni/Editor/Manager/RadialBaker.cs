@@ -787,7 +787,7 @@ namespace Omni.Editor.Manager
                             string.Empty),
                         "True",
                         StringComparison.OrdinalIgnoreCase) ||
-                    material.HasProperty("_RadialGlobal_UseRadialTransform"))
+                    RadialMaterialContract.DeclaresRadialTransform(material))
                 {
                     return true;
                 }

@@ -1675,6 +1675,7 @@ namespace Omni
             // 作り直されるため、放置すると Count を変えるたびに集合が無制限に増えます。
             s_RigidAnchor.RemoveWhere(static r => r == null);
             s_IdentityWarp.Clear();
+            RadialMaterialContract.ClearCache();
             s_IdentityWarpTerrains.Clear();
 
             Renderer[] renderers =
@@ -1883,7 +1884,7 @@ namespace Omni
                 }
 
                 if (terrain.materialTemplate != null &&
-                    terrain.materialTemplate.HasProperty(s_UseRadialTransformId))
+                    RadialMaterialContract.DeclaresRadialTransform(terrain.materialTemplate))
                 {
                     continue;
                 }
@@ -2056,7 +2057,7 @@ namespace Omni
             {
                 Material material = s_SharedMaterialScratch[i];
                 supported = material != null && IsRadialMaterial(material) &&
-                    material.HasProperty(s_UseRadialTransformId);
+                    RadialMaterialContract.DeclaresRadialTransform(material);
             }
 
             s_SharedMaterialScratch.Clear();
@@ -2104,7 +2105,7 @@ namespace Omni
             {
                 Material material = s_SharedMaterialScratch[i];
                 supported = material != null && IsRadialMaterial(material) &&
-                    material.HasProperty(s_UseRadialTransformId) &&
+                    RadialMaterialContract.DeclaresRadialTransform(material) &&
                     material.renderQueue <= (int)RenderQueue.GeometryLast &&
                     !string.Equals(
                         material.GetTag("RenderType", false, string.Empty),
@@ -3271,7 +3272,7 @@ namespace Omni
                 return true;
             }
 
-            return m.HasProperty(s_UseRadialTransformId);
+            return RadialMaterialContract.DeclaresRadialTransform(m);
         }
 
         // RigidAnchorTag はタグでのみ自己申告する（ShaderGraph の代替経路は無い。
@@ -4101,7 +4102,7 @@ namespace Omni
                     !terrainIdentity &&
                     hasCameraRelativeFrame &&
                     t.materialTemplate != null &&
-                    t.materialTemplate.HasProperty(s_UseRadialTransformId);
+                    RadialMaterialContract.DeclaresRadialTransform(t.materialTemplate);
                 if (!canUseTerrainPatchBackend)
                 {
                     RadialTerrainPatchRegistry.Release(t);
@@ -4296,7 +4297,7 @@ namespace Omni
                 Terrain terrain = s_TerrainTargets[i];
                 if (terrain == null || terrain.materialTemplate == null ||
                     terrain.GetComponentInParent<Omni.Logical.Transform>(true) == null ||
-                    terrain.materialTemplate.HasProperty(s_UseRadialTransformId))
+                    RadialMaterialContract.DeclaresRadialTransform(terrain.materialTemplate))
                 {
                     continue;
                 }
@@ -4565,7 +4566,7 @@ namespace Omni
             for (int i = 0; i < originals.Length; i++)
             {
                 Material original = originals[i];
-                if (original == null || !IsRadialMaterial(original) || !original.HasProperty(s_UseRadialTransformId))
+                if (original == null || !IsRadialMaterial(original) || !RadialMaterialContract.DeclaresRadialTransform(original))
                     continue;
 
                 runtime[i] = s_IdentityWarp.Contains(renderer)
@@ -4638,7 +4639,7 @@ namespace Omni
         {
             foreach (Material instance in cache.Values)
             {
-                if (instance == null || !instance.HasProperty(s_UseRadialTransformId))
+                if (instance == null || !RadialMaterialContract.DeclaresRadialTransform(instance))
                     continue;
 
                 // Non-persistent shared instances are used because some URP shader
@@ -5747,7 +5748,7 @@ namespace Omni
             for (int i = 0; supports && i < s_SharedMaterialScratch.Count; i++)
             {
                 Material material = s_SharedMaterialScratch[i];
-                supports = material != null && material.HasProperty(s_UseRadialTransformId);
+                supports = material != null && RadialMaterialContract.DeclaresRadialTransform(material);
             }
 
             s_SharedMaterialScratch.Clear();

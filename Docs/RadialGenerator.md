@@ -18,6 +18,7 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 - 保存するScene・Prefab・Materialは元の資産だけを参照します（標準状態で保存）。Radialは表示や検証のたびに切り替えて使い、Radial状態のまま保存しません。確認は`report-scene-references`（`Verification.md`）で、生成物への参照が0件であることを見ます。
 - 切替は、書き換えられる独立Materialのその場でShaderを差し替え、元の状態を対応表へ記録します。書き換えられないMaterial（`unity_builtin_extra`、Package内）とMaterial Variant（Shaderを親から受け継ぐ）は、管理Material（`Assets/Radial/ManagedBuiltInMaterials`の写し。Variantは親を外した独立Material）を作ってScene等の参照を差し替えます。
 - 標準へ戻すときは対応表の元の状態へ戻します。URPがPropertyとShaderの種類から決めるPass（`MotionVectors`、`XRMotionVectors`）は利用者の編集とみなさず、常に元へ戻します（Radial ShaderはURPにとって未知なので、適用中の保存でURPが`MotionVectors`を有効にします）。適用中だけ増えたProperty（元に無く、元のShaderも宣言しないもの）は取り除きます。ロード済みSceneの`RadialBakeBinding`のBake参照も外します。往復で残る差分は、URPが保存時に足す既定値のPropertyだけです（保存し直すだけでも出る差分）。
+- MaterialがRadial対応か（描画対象、Scene BRGのShader解決、切替の「変換済み」、Bake）は、Shaderが `_RadialGlobal_UseRadialTransform` を宣言しているかで判定します（`RadialMaterialContract`）。`Material.HasProperty` はShaderが宣言していない保存済みPropertyにもtrueを返すため使いません（過去の切替の値を残したURP MaterialがRadial対応と誤認され、切替で変換されず、Scene BRGにも取り込まれていました）。
 - 対数契約を直接実装したShader（`Custom/StencilOnly`、`Omni/RadialGlobalLit`等）のMaterialは標準版を持たないため、適用済みにも標準にも数えません（`RadialSceneState.NativeRadialSlots`）。数えると、それを使うSceneは標準へ戻せなくなります。
 - 切替が走査・変更するSceneは`RadialSwitchSceneScope.Limit`で一時的に限定できます（限定しない間はロード済みの全Scene）。ほかのSceneを開いたまま特定のSceneだけを切り替える検証で使います。
 - Scene BRGのsidecarは元Materialの写しなので、元がMaterial Variantだと写しもVariantになりShaderを設定できません。sidecarは親を外してからBRG Shaderを設定します（外さないと準備全体が「incomplete」で止まり、Legacy経路へ落ちていました）。

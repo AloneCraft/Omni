@@ -684,7 +684,7 @@ namespace Omni.Converter{
 
                 string shaderPath=AssetDatabase.GetAssetPath(material.shader);
                 if(OmniShaderCatalogResolver.IsBundledOmniShader(material.shader)||
-                    material.HasProperty("_RadialGlobal_UseRadialTransform")||
+                    RadialMaterialContract.DeclaresRadialTransform(material)||
                     RadialSourceResolver.IsGeneratedPath(shaderPath)){
                     plan.AlreadyRadialMaterials.Add(material);
                     continue;
