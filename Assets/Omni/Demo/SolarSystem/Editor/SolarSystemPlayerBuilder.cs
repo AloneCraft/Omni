@@ -26,6 +26,8 @@ namespace Omni.SolarSystem.Editor{
         private const string LogPrefix="[SolarSystemビルド] ";
         public const string WindowsOutput="Build/SolarSystem/Windows/SolarSystem.exe";
         public const string WebGpuOutput="Build/SolarSystem/WebGPU";
+        /// <summary>null以外なら、WindowsのPlayerをこのexeのパスへ出します(開発用の実測censusが、通常のPlayerを上書きしないために使います)。</summary>
+        internal static string WindowsOutputOverride{get;set;}
         public const long WebGpuSizeLimitBytes=200L*1024*1024;
         /// <summary>WebGPU 版の品質（Forward+ の Mobile High。WebGL 既定の Mobile Low と PC Low は Deferred で Omni が受け付けない）。</summary>
         public const string WebGpuQualityLevel="Mobile High";
@@ -52,7 +54,8 @@ namespace Omni.SolarSystem.Editor{
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,new[]{GraphicsDeviceType.Direct3D12});
                 PlayerSettings.enableFrameTimingStats=true;
                 Action restore=RestrictQuality("Standalone",WindowsQualityLevel);
-                try{return Build(WindowsOutput,Path.GetDirectoryName(WindowsOutput),BuildTarget.StandaloneWindows64,BuildTargetGroup.Standalone,0);}
+                string output=WindowsOutputOverride??WindowsOutput;
+                try{return Build(output,Path.GetDirectoryName(output),BuildTarget.StandaloneWindows64,BuildTargetGroup.Standalone,0);}
                 finally{restore();}
             }finally{
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,apis);
@@ -136,16 +139,12 @@ namespace Omni.SolarSystem.Editor{
 
         internal static bool Building{get;private set;}
 
-        /// <summary>移行前から手書きで残していたシェーダー。実行時に既定の材質や変換で使われうるため、理由つきで残す（共通の仕組みへ移した後も同じものが残ること）。</summary>
-        private static readonly string[] s_LegacyKeep={
-            "Universal Render Pipeline/Lit","Universal Render Pipeline/Unlit","Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit","Custom/StencilOnly"
-        };
-
         /// <summary>残すシェーダーの計算（OmniBuildShaderScope）へ渡す入力です。Scene の依存、対象ビルドの URP 資産、シェーダー自身の宣言から使うシェーダーを集めます。</summary>
         private static OmniBuildShaderRequest CreateShaderRequest(BuildTarget target){
-            var request=new OmniBuildShaderRequest{Label="SolarSystemビルド",Target=target};
+            // Terrainは置かず実行時にも作らないので、Terrain細部・草のShaderは残さない。理由の無いHidden/と、移行前から手書きで
+            // 残していたURP Lit/Unlitなども残さない(EarthToMoon2と同じ。理由はEarthToMoon2PlayerBuilder.CreateShaderRequest)。
+            var request=new OmniBuildShaderRequest{Label="SolarSystemビルド",Target=target,SkipTerrainDetailShadersWhenNoDetails=true,StripUnclassifiedHidden=true};
             request.ScenePaths.Add(SolarSystemSceneBuilder.ScenePath);
-            foreach(string shaderName in s_LegacyKeep){request.KeepShader(Shader.Find(shaderName),"移行前から残していた既定の材質用");}
             return request;
         }
 

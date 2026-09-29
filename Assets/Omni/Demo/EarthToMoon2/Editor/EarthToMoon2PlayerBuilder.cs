@@ -28,6 +28,8 @@ namespace Omni.EarthToMoon2.Editor{
         private const string LogPrefix="[EarthToMoon2ビルド] ";
         public const string WindowsOutput="Build/EarthToMoon2/Windows/EarthToMoon2.exe";
         public const string WebGpuOutput="Build/EarthToMoon2/WebGPU";
+        /// <summary>null以外なら、WindowsのPlayerをこのexeのパスへ出します(開発用の実測censusが、通常のPlayerを上書きしないために使います)。</summary>
+        internal static string WindowsOutputOverride{get;set;}
         /// <summary>Unity Playへ上げられるWebGPU版の出力の上限(バイト)。</summary>
         public const long WebGpuSizeLimitBytes=200L*1024*1024;
         /// <summary>
@@ -75,7 +77,8 @@ namespace Omni.EarthToMoon2.Editor{
                 PlayerSettings.enableFrameTimingStats=true;
                 Action restoreQuality=RestrictQuality("Standalone",WindowsQualityLevel);
                 try{
-                    return Build(WindowsOutput,Path.GetDirectoryName(WindowsOutput),BuildTarget.StandaloneWindows64,BuildTargetGroup.Standalone,0);
+                    string output=WindowsOutputOverride??WindowsOutput;
+                    return Build(output,Path.GetDirectoryName(output),BuildTarget.StandaloneWindows64,BuildTargetGroup.Standalone,0);
                 }finally{
                     restoreQuality();
                 }
@@ -186,20 +189,18 @@ namespace Omni.EarthToMoon2.Editor{
         internal static bool Building{get;private set;}
         /// <summary>このビルダーのWebGPU版を作っている間か(EarthToMoon2WebGpuSceneDegraderが見ます)。</summary>
         internal static bool BuildingWebGpu{get;private set;}
-        /// <summary>移行前から手書きで残していたシェーダー。実行時に既定の材質や変換で使われうるため、理由つきで残す（共通の仕組みへ移した後も同じものが残ること）。</summary>
-        private static readonly string[] s_LegacyKeep={
-            "Universal Render Pipeline/Lit","Universal Render Pipeline/Unlit","Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit","Custom/StencilOnly"
-        };
-
         /// <summary>
         /// 残すシェーダーの計算(OmniBuildShaderScope)へ渡す入力です。Sceneの依存(WebGPU版では差し替える月の定義の依存も)、
         /// 対象ビルドのURP資産、シェーダー自身のDependency/UsePass/Fallbackの宣言から、使うシェーダーを集めます。
         /// </summary>
         private static OmniBuildShaderRequest CreateShaderRequest(BuildTarget target){
-            var request=new OmniBuildShaderRequest{Label="EarthToMoon2ビルド",Target=target};
+            // 地表は表面LODで描き、Terrainの細部を実行時に足さないので、細部のあるTerrainが無ければTerrain細部・草のShaderは残さない。
+            // 理由の無いHidden/も外す: censusで、理由なしに残るのはTerrainの無いSceneでのURP原本のTerrainと細部・草、Editor専用の2個、
+            // Shader GraphのFallbackだけと確認した(2026-09-30)。移行前から手書きで残していたURP Lit/Unlitなどは、Playerに変換が無く、
+            // 実行時に既定の材質を使うコードも無いので残さない(使うならSceneか実行時の名前検索の宣言の理由で残る)。
+            var request=new OmniBuildShaderRequest{Label="EarthToMoon2ビルド",Target=target,SkipTerrainDetailShadersWhenNoDetails=true,StripUnclassifiedHidden=true};
             request.ScenePaths.Add(EarthToMoon2SceneBuilder.ScenePath);
             if(BuildingWebGpu){request.ExtraRootAssetPaths.Add(WebGpuMoonDefinitionPath);}
-            foreach(string shaderName in s_LegacyKeep){request.KeepShader(Shader.Find(shaderName),"移行前から残していた既定の材質用");}
             return request;
         }
 

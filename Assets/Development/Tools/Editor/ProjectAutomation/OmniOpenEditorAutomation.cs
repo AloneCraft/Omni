@@ -1034,6 +1034,12 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "report-last-build-steps")
+            {
+                WriteResponse(id, true, OmniBuildStepReport.Run());
+                return;
+            }
+
             if (command == "report-material-keyword-mismatch")
             {
                 WriteResponse(id, true, OmniMaterialKeywordMismatchReport.Run());

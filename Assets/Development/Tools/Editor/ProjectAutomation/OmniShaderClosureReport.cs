@@ -13,7 +13,8 @@ using UnityEngine;
 /// <summary>
 /// Player ビルドで残す Shader の計算（<see cref="OmniBuildShaderClosure"/>）を、ビルドせずに実測して報告する開発専用の入口です。
 /// 回帰 Player（ステージした Scene）、EarthToMoon2、SolarSystem について、残す理由の内訳、外す Shader、
-/// 理由なしで Hidden/ の規則だけで残る Shader、移行前の名前による規則との差を出します。
+/// 理由なしで Hidden/ の規則だけで残る Shader、移行前の名前による規則との差と、Scene の理由で残る Radial 以外の Shader の
+/// 参照元（Scene からどの資産を辿って届いたか）を出します。
 /// </summary>
 internal static class OmniShaderClosureReport
 {
@@ -33,13 +34,13 @@ internal static class OmniShaderClosureReport
         Directory.CreateDirectory(OutputDirectory);
         var text = new StringBuilder();
         text.AppendLine(Report("回帰Player(ステージ済みScene)", RenderingRegressionPlayerBuilder.WithStagedScene(scene =>
-            Analyze(new[] { scene }, Array.Empty<string>(), false, true))));
+            Analyze(new[] { scene }, Array.Empty<string>(), true))));
         text.AppendLine(Report("EarthToMoon2(Windows)", Analyze(
-            new[] { EarthToMoon2SceneBuilder.ScenePath }, Array.Empty<string>(), true)));
+            new[] { EarthToMoon2SceneBuilder.ScenePath }, Array.Empty<string>())));
         text.AppendLine(Report("EarthToMoon2(WebGPU)", Analyze(
-            new[] { EarthToMoon2SceneBuilder.ScenePath }, new[] { EarthToMoon2PlayerBuilder.WebGpuMoonDefinitionPath }, true)));
+            new[] { EarthToMoon2SceneBuilder.ScenePath }, new[] { EarthToMoon2PlayerBuilder.WebGpuMoonDefinitionPath })));
         text.AppendLine(Report("SolarSystem", Analyze(
-            new[] { SolarSystemSceneBuilder.ScenePath }, Array.Empty<string>(), true)));
+            new[] { SolarSystemSceneBuilder.ScenePath }, Array.Empty<string>())));
         string path = OutputDirectory + "/closure-report.txt";
         File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
         return "Shader closure report: " + path + "\n" + text;
@@ -53,26 +54,23 @@ internal static class OmniShaderClosureReport
         public List<string> NewlyStripped = new List<string>();
         public List<string> UnclassifiedHidden = new List<string>();
         public List<string> Stripped = new List<string>();
+        public List<string> SceneOrigins = new List<string>();
         public Dictionary<string, int> KeepByReason = new Dictionary<string, int>();
     }
 
-    private static Analysis Analyze(string[] scenes, string[] extraRoots, bool useLegacyKeep, bool skipTerrainAddPass = false)
+    private static Analysis Analyze(string[] scenes, string[] extraRoots, bool skipTerrainAddPass = false)
     {
         var request = new OmniBuildShaderRequest
         {
             Label = "closure-report",
             SkipTerrainAddPassWhenLayersUpToFour = skipTerrainAddPass,
+            // 回帰・EarthToMoon2・SolarSystem のビルダーと同じく、細部の無い Terrain だけなら細部・草の Shader を残さない。
+            SkipTerrainDetailShadersWhenNoDetails = true,
+            // 3つのビルダーはどれも、理由の無い Hidden/ を外す。
+            StripUnclassifiedHidden = true,
         };
         request.ScenePaths.AddRange(scenes);
         request.ExtraRootAssetPaths.AddRange(extraRoots);
-        if (useLegacyKeep)
-        {
-            foreach (string name in s_LegacyKeep)
-            {
-                request.KeepShader(Shader.Find(name), "移行前から残していた既定の材質用");
-            }
-        }
-
         OmniBuildShaderClosure closure = OmniBuildShaderClosure.Compute(request);
         var result = new Analysis { ScenePaths = scenes, Closure = closure };
         foreach (KeyValuePair<string, string> pair in closure.KeepReasons)
@@ -133,11 +131,77 @@ internal static class OmniShaderClosureReport
             }
         }
 
+        // Scene の理由で残る Radial 以外の Shader は、Scene からの参照の連鎖を記録する（Editor 専用データの漏れを見分けるため）。
+        string[] roots = scenes.Concat(extraRoots).ToArray();
+        foreach (KeyValuePair<string, string> pair in closure.KeepReasons.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            if (pair.Value != "scene")
+            {
+                continue;
+            }
+
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(pair.Key);
+            if (shader == null || OmniShaderVariantProbe.IsRadialShader(shader.name, pair.Key))
+            {
+                continue;
+            }
+
+            result.SceneOrigins.Add(shader.name + ": " + FindReferenceChain(roots, pair.Key));
+        }
+
         result.NewlyKept.Sort(StringComparer.Ordinal);
         result.NewlyStripped.Sort(StringComparer.Ordinal);
         result.UnclassifiedHidden.Sort(StringComparer.Ordinal);
         result.Stripped.Sort(StringComparer.Ordinal);
         return result;
+    }
+
+    /// <summary>
+    /// <paramref name="roots"/> から直接の依存（<c>AssetDatabase.GetDependencies(path, false)</c>）を幅優先で辿り、
+    /// <paramref name="target"/> に届く最短の連鎖を「対象 &lt;- 親 &lt;- … &lt;- Scene」の形で返す。
+    /// </summary>
+    private static string FindReferenceChain(string[] roots, string target)
+    {
+        var parents = new Dictionary<string, string>(StringComparer.Ordinal);
+        var queue = new Queue<string>();
+        foreach (string root in roots)
+        {
+            if (parents.ContainsKey(root))
+            {
+                continue;
+            }
+
+            parents.Add(root, null);
+            queue.Enqueue(root);
+        }
+
+        while (queue.Count > 0)
+        {
+            string current = queue.Dequeue();
+            foreach (string child in AssetDatabase.GetDependencies(current, false))
+            {
+                if (parents.ContainsKey(child))
+                {
+                    continue;
+                }
+
+                parents.Add(child, current);
+                if (child == target)
+                {
+                    var chain = new List<string>();
+                    for (string node = child; node != null; node = parents[node])
+                    {
+                        chain.Add(node);
+                    }
+
+                    return string.Join(" <- ", chain);
+                }
+
+                queue.Enqueue(child);
+            }
+        }
+
+        return "(参照元が見つかりません)";
     }
 
     private static string Report(string label, Analysis analysis)
@@ -164,6 +228,11 @@ internal static class OmniShaderClosureReport
             string.Join(", ", analysis.UnclassifiedHidden));
         text.AppendLine("移行前は外していたが、今は残す (" + analysis.NewlyKept.Count + "): " + string.Join(", ", analysis.NewlyKept));
         text.AppendLine("移行前は残していたが、今は外す (" + analysis.NewlyStripped.Count + "): " + string.Join(", ", analysis.NewlyStripped));
+        text.AppendLine("Scene の理由で残る Radial 以外の Shader と参照元 (" + analysis.SceneOrigins.Count + "):");
+        foreach (string origin in analysis.SceneOrigins)
+        {
+            text.AppendLine("  " + origin);
+        }
         return text.ToString();
     }
 }

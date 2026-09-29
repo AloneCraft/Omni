@@ -18,7 +18,7 @@
 | 手書き Shader | Omni が自分で書いた keyword の軸（URP の keyword だけの行を除く）は、どの Shader でも最大 2（`RadialGlobalLit`、`LunarSurfaceLit`、`ProceduralSurface` など） |
 | URP 17.6 の `dynamic_branch` | `Fog.hlsl`、`UberPost`、`FinalPost`、`BlitHDROverlay`、`HDRDebugView` の5ファイルだけ。Lit 系の Lighting keyword は `multi_compile` のまま |
 | 品質レベル（プリセット） | Mobile Low、Mobile High、PC Low、PC High の4つ。Windows のビルドは PC Low と PC High だけ（Mobile は Standalone を除外）。WebGL／WebGPU は4つすべてが入り、URP はその和で variant を残す（EarthToMoon2 と SolarSystem のビルダーは、ビルドの間だけ Mobile High の1つに絞る）。品質レベルでない URP 資産に `Assets/Omni/Verification/Generated/Lighting/PC_High_APV.asset`（APV 有効、照明の検証 Scene 2つが参照）があり、URP が残す variant を決めるときには数えられない。この Scene を Player に入れると APV の variant が外れている可能性がある（未確認） |
-| 回帰 Player のビルドの実測（2026-09-29） | 間引きなし（推定）: variant 約111,000、Shader の圧縮後 約214 MB。間引きあり: variant 52,635、Shaders 85.0 MB（約28分）。さらに Terrain の Add Pass（層が4以下）を外すと variant 39,707、Shaders 59.2 MB（Shader のローカルキャッシュが効いて約6分）。Terrain 系（Radial fork と URP 原本）が大半で、Scene が実際に使う |
+| 回帰 Player のビルドの実測（2026-09-29） | 間引きなし（推定）: variant 約111,000、Shader の圧縮後 約214 MB。間引きあり: variant 52,635、Shaders 85.0 MB（約28分）。さらに Terrain の Add Pass（層が4以下）を外すと variant 39,707、Shaders 59.2 MB（Shader のローカルキャッシュが効いて約6分）。2026-09-30 に残す Shader を Radial 対象と Scene が実際に使うものに絞った後は variant 25,149（コンパイル 24,524＋ローカルキャッシュ 625。census の数と一致）、Shaders 47.1 MB（137個）。このときは Radial Terrain 系がキャッシュに当たらず、Build player 2,708 秒（資産の書き出し 2,284 秒）。Smoke 20件は直前の結果と数値まで一致。残る大半は Radial の Terrain 系（約18,000）で、Scene が実際に使う |
 | 開発用ビルドの総数 | 開発用ビルドの間引き（`OmniBuildShaderScope`）を止めて回帰 Player をビルドすると、累計が既存の上限 100,000 を超えて失敗する（2026-09-29 の実測。間引きありでは 52,635） |
 | 実測例 | TMP_SDF-URP Lit の ForwardLit（Windows、URP 資産 PC_Low＋PC_High）: vp 384 = 8×3×2^4、fp 3,072 = 32×3×2^5。32 は相関するライティング群（影・追加ライト・Forward+ のクラスタなど）の実在する組合せ、3 はインスタンシング（なし／`INSTANCING_ON`／`DOTS_INSTANCING_ON`） |
 
@@ -147,6 +147,7 @@ Graph 1本あたり、Omni 由来の keyword は 0、作者由来は初期値で
 | 台帳 | 許す差と理由（足した Pass、置き換えた Pass、上げた target、Omni 由来の keyword）。台帳の項目を1つ消すとテストが失敗し、戻すと通ることを確認済み | `ProjectSettings/Omni/ShaderKeywordLedger.json` |
 | テスト | R09（keyword 集合の一致と Pass の差）、R15（target の引き上げ）、R01（Omni 由来の keyword）。台帳にない差で失敗する | `OmniShaderKeywordInventoryTests`（`run-editmode-tests`） |
 | 実測 | ビルドで生き残った keyword の組合せ。対象を記録したらビルドを打ち切る | `probe-shader-variants`、`probe-shader-variants:terrain`（`TestResults/ShaderVariants/*.json`） |
+| 実測（census） | 開発用ビルドで実際にコンパイルへ回る Shader・Pass・stage ごとの数と、残した理由。間引きを有効にしたまま数え、全部外してコンパイルさせずにビルドを最後まで進める（数分）。ビルドの工程別時間も記録する | `probe-shader-variants:census:<regression｜earthtomoon2[-baseline]｜solarsystem[-baseline]>`（`TestResults/ShaderCensus/<対象>/`）、直前のビルドの工程別時間は `report-last-build-steps` |
 | ビルド時 | 段ごと・累計の上限 | `OmniShaderBuildGuard` |
 
 ## 削減の候補（製品の判断が要るもの）
@@ -165,8 +166,22 @@ strip 後に実際に残っている軸だけを挙げます（`TestResults/Shad
 - `USE_LEGACY_LIGHTMAPS`、`DYNAMICLIGHTMAP_ON`: 生き残りに 0件。`DYNAMICLIGHTMAP_ON` は Realtime GI（Enlighten）の動的 lightmap 用で、Lightmap Stripping の Keep に Dynamic が無いので外れる。
 - `PROBE_VOLUMES_L1`／`L2`（APV）と `_SCREEN_SPACE_IRRADIANCE`（Surface Cache GI）: PC の URP 資産が APV でなく（`m_LightProbeSystem: 0`）、Surface Cache も無効なので出てこない。**有効にすると、APV は 3択、Surface Cache は 2択の軸が Lit 系すべてに入る**。設定を変える前に `probe-shader-variants` で前後の数を測る。
 
+## 開発用ビルドの間引きの実測（census、2026-09-30）
+
+開発用ビルドの間引き（`OmniBuildShaderScope`）で残す Shader を「Radial 対象と、Scene が実際に使うもの」に絞った（規則は `Docs/Verification.md` の「開発用Playerビルドのshader間引き」）。コンパイルへ回る variant の数（Windows、`probe-shader-variants:census`）:
+
+| ビルド | 変更前（Radial／非Radial） | 変更後（Radial／非Radial） | 減った主なもの |
+|---|---|---|---|
+| 回帰 Player | 39,707（23,743／15,964） | 25,149（22,525／2,624） | Scene 側で Radial に上書き済みの prefab の元の URP Terrain（7,982）、Terrain 細部・草（4,218）、Editor 専用設定の SpeedTree7（1,140）、目録の対応で残した Radial の SpeedTree7／Unlit（1,218） |
+| EarthToMoon2 | 48,156（30,684／17,472） | 30,632（29,674／958） | 手書きで残していた URP Lit（5,440）、理由の無い `Hidden/`（Terrain の無い Scene の URP Terrain と細部・草など 10,138）、SpeedTree7（1,864） |
+| SolarSystem | 46,266（28,806／17,460） | 28,742（27,796／946） | EarthToMoon2 と同じ |
+
+- Scene とパイプラインが使う Shader（Radial の Lit・Terrain・生成 BRG、ポストプロセスなど）の数は、3つとも1件も変わっていない。Radial で減ったのは、Scene が使わない SpeedTree7／Unlit だけ。
+- closure の「残す理由」の数と、実際にコンパイルされる数は一致しない。Unity がコンパイルへ回すのは Player に入る資産から辿れる Shader だけで、closure の Keep は追加しない。ただし目録（`Assets/Omni/Radial/Resources/OmniShaderCatalog.asset`）が Resources にあるので、目録の Shader は closure が残せば必ずコンパイルされる。
+
 ## 未解決・次の段階
 
 - **Terrain の 2倍**: 原因は確定（上の表。`_TERRAIN_INSTANCED_PERPIXEL_NORMAL` の Material の使われ方）。宣言の差ではないので R09 には反しない。減らすなら、ビルドに入る Terrain の Material の keyword をそろえることになる（Unity が `drawInstanced` に合わせて付ける keyword なので、見た目と性能の確認が要る）。直すかどうかは次に決める（2026-09-29 の判断: 今回は検査と文書だけ）。
-- デモ（EarthToMoon2、SolarSystem）の Player ビルドは、ビルドの間だけ URP 資産の Forward の Renderer を Forward+ にする（2026-09-29 の判断。`OmniForwardPlusOnlyBuildScope`）。デモのカメラは Forward+ の Renderer（番号 0）しか使わないが、同じ URP 資産に Cockpit と回帰用の Forward の Renderer が並ぶので、URP は Lit 系の Forward 用の組合せを残していた（TMP の実測では fp 3,072 のうち Forward+ 用は 768）。ビルドする Scene のカメラが Forward の Renderer を使うときは、見た目が変わるので切り替えずに止める。製品と回帰 Player は Forward と Forward+ の両方を対象にするので使わない。前後の数はデモのビルドで測る（未実施）。
+- デモ（EarthToMoon2、SolarSystem）の Player ビルドは、ビルドの間だけ URP 資産の Forward の Renderer を Forward+ にする（2026-09-29 の判断。`OmniForwardPlusOnlyBuildScope`）。デモのカメラは Forward+ の Renderer（番号 0）しか使わないが、同じ URP 資産に Cockpit と回帰用の Forward の Renderer が並ぶので、URP は Lit 系の Forward 用の組合せを残していた（TMP の実測では fp 3,072 のうち Forward+ 用は 768）。ビルドする Scene のカメラが Forward の Renderer を使うときは、見た目が変わるので切り替えずに止める。製品と回帰 Player は Forward と Forward+ の両方を対象にするので使わない。census の実測（2026-09-30）では、EarthToMoon2 でコンパイルへ回る数はスコープの有無で同じで、strip 前の組合せの用意（Shader の処理時間 156 秒→133 秒）だけが減る（`Docs/CurrentWork.md` の SHADER-DEMO-001）。
+- **一度もコンパイルされない Shader の用意**: 目録（Resources）と TextMeshPro の Resources から Player に入る Shader は、開発用ビルドの間引きで最後に全部外しても、strip 前の組合せの用意とstripに時間がかかる（回帰 Player で Shader の処理時間 179 秒のうち 142 秒。`Docs/CurrentWork.md` の SHADER-PREP-001）。strip では縮まない。
 - 次の段階: Probe の対象の一般化と基準 JSON の保存、`OmniShaderBuildGuard` への基準比の追加、手書き Shader（`RadialGlobalLit`、`EarthSurfaceLit`、`LunarSurfaceLit`、`ProceduralSurface`）の点検、uniform 分岐の GPU 時間（D3D12 と WebGPU）の計測。

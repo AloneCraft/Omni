@@ -47,7 +47,8 @@ namespace Omni.Editor.Build
             return scope;
         }
 
-        internal static OmniBuildShaderScope Active => s_Active;
+        /// <summary>今有効な範囲（無ければ null）。開発用の実測（census）が、Shader ごとの判定と理由を読むのに使う。</summary>
+        public static OmniBuildShaderScope Active => s_Active;
 
         internal void Record(string shaderName, int variants)
         {

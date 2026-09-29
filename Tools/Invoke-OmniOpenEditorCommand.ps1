@@ -77,6 +77,7 @@ param(
             'build-rendering-regression-windows',
             'probe-shader-variants',
             'report-shader-closure',
+            'report-last-build-steps',
             'report-shader-keywords',
             'report-material-keyword-mismatch',
             'repaint-all-views',

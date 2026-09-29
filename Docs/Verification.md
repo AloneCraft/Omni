@@ -24,7 +24,8 @@
 | 描画統合回帰の契約 | `run-rendering-regression-contract-tests` |
 | 描画統合回帰Playerの生成（Windows D3D12。Sceneが使わないShaderのvariantはビルド中だけ外す） | `build-rendering-regression-windows`（数十分かかることがあり、呼び出し側の待ち時間を超えても Editor 内のビルドは続く。終了は `Logs/Editor.log` で判定する） |
 | Shader variantの実測（生き残りキーワード。対象以外はコンパイルせず、記録後にビルドを打ち切る） | `probe-shader-variants`（TMP_SDF-URP Lit）、`probe-shader-variants:terrain`（URP Terrain/Litとそのfork）。出力は`TestResults/ShaderVariants/*.json` |
-| 残すShaderの計算（回帰Player、EarthToMoon2、SolarSystem。ビルドせずに理由別の内訳と旧規則との差を出す） | `report-shader-closure`（`TestResults/ShaderClosure/closure-report.txt`） |
+| 残すShaderの計算（回帰Player、EarthToMoon2、SolarSystem。ビルドせずに理由別の内訳、旧規則との差、Sceneの理由で残るRadial以外のShaderの参照元を出す） | `report-shader-closure`（`TestResults/ShaderClosure/closure-report.txt`） |
+| 開発用ビルドで実際にコンパイルへ回るShaderの数（間引きを有効にしたまま、Shader・Pass・stageごとの生き残りを数え、全部外してコンパイルさせずにビルドを最後まで進める。数分） | `probe-shader-variants:census:<対象>`。対象は `regression`、`earthtomoon2`、`earthtomoon2-baseline`、`solarsystem`、`solarsystem-baseline`（`-baseline`はForward+専用スコープ無効）。出力は`TestResults/ShaderCensus/<対象>/census.json`と`summary.txt`。Playerは`Temp/OmniShaderCensus/<対象>`へ出し、通常の出力を上書きしない（Shaderが無いので動かない）。ビルドの副作用（`Assets/Settings/PC/*.asset`、VFX生成物など）は通常のビルドと同じく残るので戻す。直前のPlayerビルドの工程別時間と収録したShaderの大きさは `report-last-build-steps`（`TestResults/BuildSteps/latest-build-steps.txt`） |
 | Shader切替の履歴に残るMaterialのkeywordのうち、Shaderが宣言しないもの（切替中＝Radial有効で実行。`_EMISSION`のErrorログの調査に使った） | `report-material-keyword-mismatch`（`TestResults/MaterialKeywords/keyword-mismatch.txt`） |
 | Shader keyword の方針の検査（`Docs/ShaderVariantPolicy.md`。fork と URP 原本の keyword 集合、手書き Shader の Budget） | `report-shader-keywords`（`TestResults/ShaderKeywords/keyword-report.txt`）、`run-editmode-tests:Omni.Editor.Manager.Tests.OmniShaderKeywordInventoryTests` |
 | Checker Decal専用Sceneの生成 | `build-decal-verification` |
@@ -259,17 +260,17 @@ Scene View hover原因を`CONFIRMED`とするには、`SV-03`が`SV-01`より3�
 回帰Player、EarthToMoon2、SolarSystemの3つのビルダーだけが、ビルドの間だけ共通の仕組み（`OmniBuildShaderScope`、`Assets/Omni/Editor/Build/`）でShader variantを外します。製品のPlayer Buildには適用しません（利用者のコードが実行時に探すShaderを落とす危険があるため）。各ビルダーは、対象Sceneと、理由つきで追加で残すShaderだけを渡します。
 
 - 残すShaderは`OmniBuildShaderClosure`が資産のパスと理由で求めます（名前は表示用）。理由は次のとおりです。
-  - `scene`: Sceneの`AssetDatabase.GetDependencies`にあるShader。
-  - `pipeline`: 対象ビルドの品質レベルが参照するURP資産、Renderer Data（2D Rendererは除く。Sceneが参照していれば`scene`）、URPグローバル設定（Editorアセンブリの設定は除く）が直接持つShader。
+  - `scene`: Sceneをプレビューで開き、部品が実際に持つ資産への参照（prefabの上書きを反映した値）と、Sceneの直接の依存（skybox、Lighting DataなどScene自体の設定。置いたprefabの資産は除く）を起点に、`AssetDatabase.GetDependencies`で辿ったShader。Sceneファイルから全部辿ると、Scene側で上書きして使っていないprefabの元の値（例: Radialへ切り替えた回帰のTerrainの、元のURP `TerrainLit.mat`）まで数えてしまうため。prefabとの接続（`m_CorrespondingSourceObject`など）は辿らない。Sceneを開けないときはSceneファイルから全部辿る（fail-closed）。
+  - `pipeline`: 対象ビルドの品質レベルが参照するURP資産とRenderer Data（2D Rendererは除く。Sceneが参照していれば`scene`）が直接持つShaderと、そのMaterial以外の資源（RendererのPostProcessDataなど）が直接持つShader（Materialは辿らない。既定Material経由でLitなどが戻るため）。URPグローバル設定は、Playerに入る設定（`IRenderPipelineGraphicsSettings.isAvailableInPlayerBuild`）だけを読む。設定stripper（`IRenderPipelineGraphicsSettingsStripper<T>`）を持つ型は、UnityがビルドのデータでPlayerに入れるかを決めるので再現せず残す。Editor専用の設定（`UniversalRenderPipelineEditorShaders`のSpeedTree・Autodesk Interactive、`PostProcessData.ShaderResources`の既定値の写しなど）はRuntimeアセンブリの型でも読まない。さらに、Playerに入っても使わない設定を読まない: 2D Rendererの資源（対象ビルドのURP資産に2D Rendererが無いとき）と、Terrain細部・草のShader（`SkipTerrainDetailShadersWhenNoDetails`で、どのTerrainにも細部が無いとき）。
   - `project-settings`: `ProjectSettings/GraphicsSettings.asset`と`VFXManager.asset`が直接持つShader。
   - `brg-sidecar`: SceneのMaterialに対応するBRG sidecar MaterialのShader。
   - `dependency` / `usepass` / `fallback`: 残すShaderのShaderLab本文の宣言を辿ったもの。`Dependency`は名前だけを読み、`Shader.GetDependency`で解決します（例: URP Terrainの`AddPassShader`／`BaseMapShader`／`BaseMapGenShader`）。Shader Graphの生成Shaderは本文が読めないので、Fallbackは固定の内部Shaderを残します。
   - `runtime-lookup`: 実行時に`Shader.Find`で探すShader。探すコードを持つアセンブリ自身が`[assembly: OmniRuntimeShaderLookup("名前", "理由")]`で宣言し、`OmniRuntimeShaderLookups`が読み込み済みのアセンブリから集めます（製品が検証などの他アセンブリのShader名を持たないため）。コード中の`Shader.Find("...")`の文字列が、そのファイルのアセンブリの宣言に含まれることは、テスト（`OmniRuntimeShaderLookupsTests`）が検査します。
-  - `catalog-pair`: 残したShaderの、`OmniShaderCatalog`にある元 ↔ Radialの対応先。
   - `extra`: ビルダーが理由つきで足したShader。
 - 回帰Playerだけ、ビルドするSceneの全Terrainの`TerrainLayer`が4以下のとき、Terrain Shaderの`AddPassShader`（層が5以上のときだけ使う追加Pass用Shader。URP原本とRadial forkの両方）を残しません（`OmniBuildShaderRequest.SkipTerrainAddPassWhenLayersUpToFour`。Sceneを開いて層の数を読み、Terrainが無い、または5層以上が1つでもあれば残す）。層を実行時に足すSceneでは使えません。回帰の固定物は層が0です（`report-shader-closure`で、Add Passが2個外れることを確認済み）。
-- 元のURP版のShaderは、Sceneが参照していれば外しません（URP標準のTerrainなどが使えなくなるため）。目録の対応は、外す判断ではなく、対の片方を一緒に残すために使います。
-- 版が合わないとき: 目録の`UnityVersion`／`UrpVersion`が今のUnity／URPと一致しない、または目録が無いときは、対応を使わず、**何も外さずに**警告を出します（除外は最適化であり、正しさの条件ではないためビルドは止めません）。
-- `Hidden/`の扱い: どの理由にも当たらない`Hidden/`のShaderは、`StripUnclassifiedHidden`がfalseのとき外さずにログへ出します（デモの既定）。回帰Playerはtrueです。前回のビルドでコンパイルされた`Hidden/`の109個のうち107個が理由を持ち、残る2個（`Hidden/Omni/EditorGridDepth`、`Hidden/VoxelizeShader`）はEditor専用であることを`report-shader-closure`で確認しました。
+- 3つのビルダーは、どのTerrainにも細部（detail prototype）が無いとき、Terrain細部・草のShader（URPグローバル設定の`UniversalRenderPipelineRuntimeTerrainShaders`）を残しません（`OmniBuildShaderRequest.SkipTerrainDetailShadersWhenNoDetails`。Terrainが無いときも残さない）。Terrainや細部を実行時に足すSceneでは使えません。
+- 目録（元 ↔ Radialの対応）の対応先は残しません（2026-09-29の判断。以前の`catalog-pair`を廃止）。目録で元とRadialを切り替えるのはEditor専用の`Omni.Converter`だけで、Playerには切り替えが無いためです。URP原本のShaderも、Sceneが実際に使えば`scene`で残るので、URP標準のTerrainを使うSceneは壊れません。なお目録（`Assets/Omni/Radial/Resources/OmniShaderCatalog.asset`）はResourcesにあり、目録の全Shaderを収録の正本としてPlayerへ入れます。開発用ビルドでは、残す集合に無いものはvariantを空にするのでコンパイルされません。
+- 版が合わないとき: 目録の`UnityVersion`／`UrpVersion`が今のUnity／URPと一致しない、または目録が無いときは、**何も外さずに**警告を出します（除外は最適化であり、正しさの条件ではないためビルドは止めません）。目録はこの判定にだけ使います。
+- `Hidden/`の扱い: どの理由にも当たらない`Hidden/`のShaderは、`StripUnclassifiedHidden`がfalse（`OmniBuildShaderRequest`の既定）のとき外さずにログへ出します。3つのビルダーはすべてtrueです。回帰Playerは、前回のビルドでコンパイルされた`Hidden/`の109個のうち107個が理由を持ち、残る2個（`Hidden/Omni/EditorGridDepth`、`Hidden/VoxelizeShader`）がEditor専用であることを`report-shader-closure`で確認しました。デモ（2026-09-30）は、censusで理由なしに残っていた9個が、Terrainの無いSceneでのURP原本のTerrainと細部・草、Editor専用の2個、Shader GraphのFallbackだけであることを確認しました。同じ判断で、デモが手書きで残していたURP Lit/Unlit、Radial Unlit、`Custom/StencilOnly`もやめました（Playerに変換が無く、実行時に既定の材質を使うコードも無い。使うならSceneか`runtime-lookup`の理由で残る）。
 - デモ（EarthToMoon2、SolarSystem）は、ビルドの間だけ URP 資産の Forward の Renderer を Forward+ にします（`OmniForwardPlusOnlyBuildScope`。カメラが Forward の Renderer を使う Scene では止まり、終わったら元の設定へ戻して保存します）。回帰 Player は Forward と Forward+ の両方を検証するので使いません。
 - 外した数と、残した理由別の数は、ビルドの最後にログへ出ます。長いビルドは呼び出し側の待ち時間（1,800秒）を超えても、Editor内では続きます。完了は`Logs/Editor.log`の`Build Finished`で判定します。

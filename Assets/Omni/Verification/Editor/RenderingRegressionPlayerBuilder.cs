@@ -36,6 +36,12 @@ namespace Omni.Verification.Editor
         public static bool StripUnusedShaders { get; set; } = true;
 
         /// <summary>
+        /// null 以外なら、Windows D3D12 の Player をこの exe のパスへ出します（開発用の実測 census が、通常の Player を
+        /// 上書きしないために使います）。
+        /// </summary>
+        internal static string WindowsOutputOverride { get; set; }
+
+        /// <summary>
         /// staged Sceneを作り（Radialへ切り替え、生成物を準備）、そのパスで<paramref name="action"/>を実行して、Sceneを片付けます。
         /// ビルドせずにShaderの依存などを調べるための入口です（開発用の実測コマンドが使います）。
         /// </summary>
@@ -83,7 +89,7 @@ namespace Omni.Verification.Editor
                     new[] { GraphicsDeviceType.Direct3D12 });
                 ValidateSingleApi(BuildTarget.StandaloneWindows64, GraphicsDeviceType.Direct3D12);
                 string staged = StageAutorunScene(RenderingRegressionSuite.Smoke, true, out radialStage);
-                string output = "Build/OmniRenderingRegression/Windows/OmniRenderingRegression.exe";
+                string output = WindowsOutputOverride ?? "Build/OmniRenderingRegression/Windows/OmniRenderingRegression.exe";
                 Directory.CreateDirectory(Path.GetDirectoryName(output) ?? "Build");
                 return Build(staged, output, BuildTarget.StandaloneWindows64,
                     BuildTargetGroup.Standalone, "Windows D3D12");
@@ -380,6 +386,8 @@ namespace Omni.Verification.Editor
                 StripUnclassifiedHidden = true,
                 // 回帰の Terrain 固定物は TerrainLayer が無い（層が4以下）ので、5層以上のときだけ使う Add Pass は要らない。
                 SkipTerrainAddPassWhenLayersUpToFour = true,
+                // 回帰の Terrain 固定物は細部（detail prototype）を持たず、実行時にも足さない。
+                SkipTerrainDetailShadersWhenNoDetails = true,
             };
             request.ScenePaths.Add(scene);
             return request;

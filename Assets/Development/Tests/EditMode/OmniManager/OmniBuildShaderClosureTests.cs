@@ -1,9 +1,15 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Omni.Editor.Build;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -11,11 +17,19 @@ namespace Omni.Editor.Manager.Tests
     {
         private const string UrpTerrainLit = "Universal Render Pipeline/Terrain/Lit";
         private const string UrpComplexLit = "Universal Render Pipeline/Complex Lit";
+        private const string UrpSimpleLit = "Universal Render Pipeline/Simple Lit";
+        private const string UrpSpeedTree7 = "Universal Render Pipeline/Nature/SpeedTree7";
+        private const string TemporaryFolder = "Assets/OmniBuildShaderClosureTestsTemporary";
+        private const string TemplateScene = "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/S00_StandardPrimitive.unity";
 
         [TearDown]
         public void TearDown()
         {
             OmniBuildShaderClosure.CatalogOverrideForTests = null;
+            if (AssetDatabase.IsValidFolder(TemporaryFolder))
+            {
+                AssetDatabase.DeleteAsset(TemporaryFolder);
+            }
         }
 
         [Test]
@@ -69,7 +83,24 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 // Terrain が無いときは判断しない（残す）
-                Assert.IsFalse(OmniBuildShaderClosure.CanSkipAddPass(System.Array.Empty<int>()));
+                Assert.IsFalse(OmniBuildShaderClosure.CanSkipAddPass(Array.Empty<int>()));
+            }
+        }
+
+        [Test]
+        public void CanSkipTerrainDetailShaders()
+        {
+            {
+                // 細部の無い Terrain だけなら、細部・草の Shader は要らない
+                Assert.IsTrue(OmniBuildShaderClosure.CanSkipTerrainDetailShaders(new[] { 0, 0 }));
+            }
+            {
+                // 細部のある Terrain が1つでもあれば、残す
+                Assert.IsFalse(OmniBuildShaderClosure.CanSkipTerrainDetailShaders(new[] { 0, 3 }));
+            }
+            {
+                // Terrain が無ければ、細部も描かない
+                Assert.IsTrue(OmniBuildShaderClosure.CanSkipTerrainDetailShaders(Array.Empty<int>()));
             }
         }
 
@@ -91,16 +122,13 @@ namespace Omni.Editor.Manager.Tests
                 }
             }
             {
-                // 目録の対応で、残した元 Shader の Radial 版も残す（Radial 版の Terrain の Dependency も辿る）
+                // 目録の対応だけでは、残した元 Shader の Radial 版を残さない（Player に元 ↔ Radial の切り替えは無い）
                 Shader terrain = Shader.Find(UrpTerrainLit);
                 var request = new OmniBuildShaderRequest();
                 request.KeepShader(terrain, "test");
                 OmniBuildShaderClosure closure = OmniBuildShaderClosure.Compute(request);
                 Assert.IsTrue(Omni.Converter.OmniShaderCatalogResolver.TryResolve(terrain, out Shader radial, out string reason), reason);
-                Assert.AreEqual(OmniBuildShaderClosure.Decision.Keep, closure.Classify(radial));
-                Shader radialAdd = radial.GetDependency("AddPassShader");
-                Assert.IsNotNull(radialAdd, "Radial Terrain の AddPassShader");
-                Assert.AreEqual(OmniBuildShaderClosure.Decision.Keep, closure.Classify(radialAdd));
+                Assert.AreEqual(OmniBuildShaderClosure.Decision.Strip, closure.Classify(radial), KeepReason(closure, radial));
             }
             {
                 // 実行時に名前で探す Shader は、Scene に無くても残す
@@ -112,6 +140,148 @@ namespace Omni.Editor.Manager.Tests
                     Assert.AreEqual(OmniBuildShaderClosure.Decision.Keep, closure.Classify(shader), lookup.ShaderName);
                 }
             }
+            {
+                // Renderer の PostProcessData（Material 以外の資源）が参照するポストプロセスの Shader は残す
+                // （グローバル設定の同じ Shader の写しは Editor 専用で、Player には入らない）
+                OmniBuildShaderClosure closure = OmniBuildShaderClosure.Compute(new OmniBuildShaderRequest());
+                foreach (string name in new[] { "Hidden/Universal Render Pipeline/UberPost", "Hidden/Universal Render Pipeline/FinalPost" })
+                {
+                    Shader post = Shader.Find(name);
+                    Assert.IsNotNull(post, name);
+                    Assert.AreEqual(OmniBuildShaderClosure.Decision.Keep, closure.Classify(post), name);
+                }
+            }
+            {
+                // Editor 専用の設定（UniversalRenderPipelineEditorShaders の SpeedTree）の Shader は残さない
+                Shader speedTree = Shader.Find(UrpSpeedTree7);
+                Assert.IsNotNull(speedTree, UrpSpeedTree7);
+                OmniBuildShaderClosure closure = OmniBuildShaderClosure.Compute(new OmniBuildShaderRequest());
+                Assert.AreEqual(OmniBuildShaderClosure.Decision.Strip, closure.Classify(speedTree), KeepReason(closure, speedTree));
+            }
+            {
+                // Scene 側で上書きした prefab の元の材質の Shader は残さず、上書き後の材質の Shader を残す
+                Shader complexLit = Shader.Find(UrpComplexLit);
+                Shader simpleLit = Shader.Find(UrpSimpleLit);
+                Assert.IsNotNull(simpleLit, UrpSimpleLit);
+                OmniBuildShaderClosure empty = OmniBuildShaderClosure.Compute(new OmniBuildShaderRequest());
+                Assert.AreEqual(OmniBuildShaderClosure.Decision.Strip, empty.Classify(simpleLit), "前提: Simple Lit は他の理由で残らない");
+                (string plainScene, string overriddenScene) = CreatePrefabOverrideScenes(complexLit, simpleLit);
+
+                var plain = new OmniBuildShaderRequest();
+                plain.ScenePaths.Add(plainScene);
+                OmniBuildShaderClosure plainClosure = OmniBuildShaderClosure.Compute(plain);
+                Assert.AreEqual(OmniBuildShaderClosure.Decision.Keep, plainClosure.Classify(complexLit));
+
+                var overridden = new OmniBuildShaderRequest();
+                overridden.ScenePaths.Add(overriddenScene);
+                OmniBuildShaderClosure overriddenClosure = OmniBuildShaderClosure.Compute(overridden);
+                Assert.AreEqual(OmniBuildShaderClosure.Decision.Strip, overriddenClosure.Classify(complexLit));
+                Assert.AreEqual(OmniBuildShaderClosure.Decision.Keep, overriddenClosure.Classify(simpleLit));
+            }
+        }
+
+        [Test]
+        public void IsSettingsInPlayer()
+        {
+            {
+                // Editor 専用の設定（isAvailableInPlayerBuild が false で stripper も無い）は Player に入らない
+                object editorShaders = CreateUrpSettings("UniversalRenderPipelineEditorShaders");
+                Assert.IsFalse(OmniBuildShaderClosure.IsSettingsInPlayer(TypeName(editorShaders), editorShaders, true, true));
+            }
+            {
+                // 2D Renderer が無ければ、2D Renderer の資源は読まない（有れば stripper が決めるので残す）
+                object resources = CreateUrpSettings("Renderer2DResources");
+                Assert.IsFalse(OmniBuildShaderClosure.IsSettingsInPlayer(TypeName(resources), resources, false, true));
+                Assert.IsTrue(OmniBuildShaderClosure.IsSettingsInPlayer(TypeName(resources), resources, true, true));
+            }
+            {
+                // Terrain に細部が無ければ、細部・草の Shader は読まない（有れば Unity の判定に従う）
+                var terrainShaders = new UniversalRenderPipelineRuntimeTerrainShaders();
+                Assert.IsFalse(OmniBuildShaderClosure.IsSettingsInPlayer(TypeName(terrainShaders), terrainShaders, true, false));
+                Assert.AreEqual(((IRenderPipelineGraphicsSettings)terrainShaders).isAvailableInPlayerBuild,
+                    OmniBuildShaderClosure.IsSettingsInPlayer(TypeName(terrainShaders), terrainShaders, true, true));
+            }
+            {
+                // Editor アセンブリの型は Player に入らない
+                Assert.IsFalse(OmniBuildShaderClosure.IsSettingsInPlayer("Sample.Editor Sample.EditorSettings", null, true, true));
+            }
+            {
+                // 設定でない参照は判断できないので残す
+                Assert.IsTrue(OmniBuildShaderClosure.IsSettingsInPlayer("Sample.Runtime Sample.Data", new object(), true, true));
+            }
+        }
+
+        private static string KeepReason(OmniBuildShaderClosure closure, Shader shader)
+        {
+            if (closure.KeepReasons.TryGetValue(AssetDatabase.GetAssetPath(shader), out string reason))
+            {
+                return reason;
+            }
+
+            return string.Empty;
+        }
+
+        /// <summary>URP の設定の型（internal のものを含む）を名前で作る。</summary>
+        private static object CreateUrpSettings(string name)
+        {
+            Type type = typeof(UniversalRenderPipelineAsset).Assembly.GetType("UnityEngine.Rendering.Universal." + name);
+            Assert.IsNotNull(type, name);
+            return Activator.CreateInstance(type, true);
+        }
+
+        private static string TypeName(object value)
+        {
+            Type type = value.GetType();
+            return type.Assembly.GetName().Name + " " + type.FullName;
+        }
+
+        /// <summary>
+        /// 元の材質（<paramref name="source"/>）を持つ prefab を置いた Scene と、同じ prefab の材質を Scene 側で
+        /// <paramref name="replacement"/> へ上書きした Scene を作る。資産は TearDown で消す。
+        /// </summary>
+        private static (string plain, string overridden) CreatePrefabOverrideScenes(Shader source, Shader replacement)
+        {
+            AssetDatabase.CreateFolder("Assets", TemporaryFolder.Substring("Assets/".Length));
+            var sourceMaterial = new Material(source);
+            AssetDatabase.CreateAsset(sourceMaterial, TemporaryFolder + "/Source.mat");
+            var replacementMaterial = new Material(replacement);
+            AssetDatabase.CreateAsset(replacementMaterial, TemporaryFolder + "/Replacement.mat");
+            GameObject fixture = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            GameObject prefab;
+            try
+            {
+                fixture.GetComponent<MeshRenderer>().sharedMaterial = sourceMaterial;
+                prefab = PrefabUtility.SaveAsPrefabAsset(fixture, TemporaryFolder + "/Fixture.prefab");
+            }
+            finally
+            {
+                Object.DestroyImmediate(fixture);
+            }
+
+            // テストランナーの未保存の Scene があると Scene を追加で新規作成できないので、保存済みの小さな Scene を複製して
+            // 追加で開き、中身を空にしてから使う。
+            string plain = TemporaryFolder + "/Plain.unity";
+            string overridden = TemporaryFolder + "/Overridden.unity";
+            Assert.IsTrue(AssetDatabase.CopyAsset(TemplateScene, plain), TemplateScene);
+            Scene scene = EditorSceneManager.OpenScene(plain, OpenSceneMode.Additive);
+            try
+            {
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    Object.DestroyImmediate(root);
+                }
+
+                var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+                Assert.IsTrue(EditorSceneManager.SaveScene(scene, plain));
+                instance.GetComponent<MeshRenderer>().sharedMaterial = replacementMaterial;
+                Assert.IsTrue(EditorSceneManager.SaveScene(scene, overridden));
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+
+            return (plain, overridden);
         }
     }
 }
