@@ -218,6 +218,17 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 次: (1) ストリッパー無効のビルド（`StripUnusedShaders=false`。累計100,000の上限を一時的に上げる必要がある）で同じ6件が出るかを確認する。(2) 出るなら、sidecar Shaderの`UnityPerMaterial`をPlayerのvariantごとに調べる（`probe-shader-variants`の対象を広げる）。
 - Guardrail: 警告の抑制、Error Pause解除、ケースの除外を修正として扱わない。
 
+### TERRAIN-IDENTITY-001: Radial有効の実画面で、Radial恒等のTerrainが床と一緒だと描かれない
+
+- 状態: 未解決・原因の切り分け待ち（2026-09-29、実画面のGame Viewで確認）。
+- 再現: `13_TerrainLit`（`open-scene-single:Assets/Omni/Verification/Functions/Shaders/Modules/13_TerrainLit.unity`）を開き、`switch-rendering-radial`。左（URP原本）と右（Radial対数）のTerrainは描かれるが、**中央（Radial恒等）のTerrainだけが描かれず、影だけが床に落ちる**。同じSceneで次を確かめた。
+  - `switch-rendering-standard`: 3つとも描かれる。
+  - Radialで、床のPlaneを消す（`remove-active-scene-roots:Plane`）: 3つとも描かれる。
+  - `diagnose-module:baseline`（床を隠して`Camera`から撮る）: 恒等の画素数は6,838（URPと対数は3,178）で、欠けとして検出されない。`build-standard-urp-verification`の撮影（`TestResults/ShaderVerification/Modules/13_TerrainLit.png`）も、床を隠すので3つ描かれて見える。
+- つまり、撮影（床を隠す）では見えず、実画面（床あり）でだけ出る。恒等のTerrainは影を落とすので描画自体は呼ばれており、床との**深度の相互作用**（恒等の深度と、Radial対数の床の深度の食い違い）を疑うが、未確認（仮説）。恒等はSV_Depthを`Mode=-1`で解決する経路を通る（`RadialIdentityWarp`、`RadialGlobalRenderSystem`）。Terrainは`drawInstanced`で、URPの`Depth Priming`の有無でも変わりうる。
+- 次: 床のPlaneを下げて（Terrainと離して）出るか、Depth PrimingをOFFにして出るかを分ける。恒等のTerrainのDepthOnly／ForwardLitの深度出力を、床のRadial対数の深度と同じ画素で比べる。実画面でGame Viewを撮る（`Tools/Invoke-OmniUserQaInput.ps1 -Action shot`の切り取り）手順を回帰に足す。
+- Guardrail: 撮影で床を隠して合格にしない。恒等のTerrainを床から離して隠さない。
+
 ### RENDER-BRG-MV-001: Scene BRGの物体がObject MotionVectorsを書かない
 
 - 状態: 標準描画（RadialCamera無効）で移動するScene BRG物体は修正・GPU検証済み（2026-09-28）。RadialCamera有効時のBRGのObject MotionVectorsは未検証。
