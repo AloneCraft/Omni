@@ -87,6 +87,7 @@ param(
             'build-solarsystem-windows-baseline',
             'build-rendering-regression-webgpu',
             'run-planet-surface-tests',
+            'run-earthtomoon-tests',
             'run-overlay-brg-regression-tests',
             'run-comparison-brg-target-tests',
             'verify-comparison-brg',

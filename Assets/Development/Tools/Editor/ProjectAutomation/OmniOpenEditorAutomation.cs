@@ -1104,6 +1104,17 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-earthtomoon-tests")
+            {
+                StartTests(
+                    id,
+                    "earthtomoon-editmode",
+                    new[] { "Omni.EarthToMoon.Tests" },
+                    TestMode.EditMode,
+                    new[] { "Omni.EarthToMoon.Tests" });
+                return;
+            }
+
             const string filteredEditModePrefix = "run-editmode-tests:";
             if (command.StartsWith(filteredEditModePrefix, StringComparison.Ordinal))
             {
