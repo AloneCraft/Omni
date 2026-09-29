@@ -15,7 +15,7 @@ using UnityEngine.SceneManagement;
 namespace Omni.SolarSystem.Editor{
     /// <summary>
     /// SolarSystem 専用のファイル要求ブリッジ。Temp/SolarSystem/request.txt を読み、response.txt へ結果を書きます（Tools/Invoke-SolarSystem.ps1）。
-    /// EarthToMoon2 など他のブリッジとは別のファイルを使い、要求を奪い合いません。共有 Editor で他の作業を止めないよう、
+    /// EarthToMoon など他のブリッジとは別のファイルを使い、要求を奪い合いません。共有 Editor で他の作業を止めないよう、
     /// Scene を開く・Play に入る操作は未保存の Scene や Play 中の他 Scene があれば拒否します。
     /// コマンド: build | validate | status | open | play | stop | test | epoch:&lt;ISO&gt; | timescale:&lt;x&gt; | jump:&lt;Body&gt; | free |
     /// pose:&lt;Body&gt;:&lt;半径倍&gt;:&lt;位相°&gt;:&lt;仰角°&gt; | shot:&lt;Id&gt; | shots | grab:&lt;名前&gt; | sweep:&lt;Body&gt; | labels:&lt;0|1&gt; | gameview-rect

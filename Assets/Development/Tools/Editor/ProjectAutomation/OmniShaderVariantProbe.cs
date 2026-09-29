@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
-using Omni.EarthToMoon2.Editor;
+using Omni.EarthToMoon.Editor;
 using Omni.Editor.Build;
 using Omni.SolarSystem.Editor;
 using UnityEditor;
@@ -175,7 +175,7 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
 
     /// <summary>
     /// 開発用ビルド（<paramref name="target"/>）を、Shader をコンパイルせずに最後まで進め、コンパイルへ回る Shader を数えます。
-    /// 対象: <c>regression</c>（回帰 Player）、<c>earthtomoon2</c>／<c>earthtomoon2-baseline</c>、
+    /// 対象: <c>regression</c>（回帰 Player）、<c>earthtomoon</c>／<c>earthtomoon-baseline</c>、
     /// <c>solarsystem</c>／<c>solarsystem-baseline</c>（baseline は Forward+ 専用スコープを止める）。
     /// 出力先は <c>Temp/OmniShaderCensus/&lt;target&gt;</c> で、通常の Player は上書きしません（中の Player は Shader が無く動きません）。
     /// 記録は <c>TestResults/ShaderCensus/&lt;target&gt;/census.json</c> と <c>summary.txt</c>。
@@ -196,9 +196,9 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
             case "regression":
                 build = () => RenderingRegressionPlayerBuilder.BuildWindowsD3D12();
                 break;
-            case "earthtomoon2":
-            case "earthtomoon2-baseline":
-                build = () => EarthToMoon2PlayerBuilder.BuildWindows();
+            case "earthtomoon":
+            case "earthtomoon-baseline":
+                build = () => EarthToMoonPlayerBuilder.BuildWindows();
                 break;
             case "solarsystem":
             case "solarsystem-baseline":
@@ -220,7 +220,7 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
         }
 
         RenderingRegressionPlayerBuilder.WindowsOutputOverride = outputFolder + "/OmniRenderingRegression.exe";
-        EarthToMoon2PlayerBuilder.WindowsOutputOverride = outputFolder + "/EarthToMoon2.exe";
+        EarthToMoonPlayerBuilder.WindowsOutputOverride = outputFolder + "/EarthToMoon.exe";
         SolarSystemPlayerBuilder.WindowsOutputOverride = outputFolder + "/SolarSystem.exe";
         s_Census = new Dictionary<string, CensusEntry>(StringComparer.Ordinal);
         s_CensusEmpty = new SortedSet<string>(StringComparer.Ordinal);
@@ -241,7 +241,7 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
         {
             OmniForwardPlusOnlyBuildScope.Enabled = previousForwardPlus;
             RenderingRegressionPlayerBuilder.WindowsOutputOverride = null;
-            EarthToMoon2PlayerBuilder.WindowsOutputOverride = null;
+            EarthToMoonPlayerBuilder.WindowsOutputOverride = null;
             SolarSystemPlayerBuilder.WindowsOutputOverride = null;
         }
 

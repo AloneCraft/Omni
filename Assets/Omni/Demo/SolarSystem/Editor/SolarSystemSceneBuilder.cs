@@ -27,7 +27,7 @@ namespace Omni.SolarSystem.Editor{
         public const string ScenePath=Folder+"/SolarSystem.unity";
         public const string RadialLitShaderPath="Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
         /// <summary>EarthToMoon の手続き生成の星空（共有資産。ここへは書き込みません）。</summary>
-        public const string StarfieldPath="Assets/Omni/Demo/EarthToMoon2/Materials/Starfield.mat";
+        public const string StarfieldPath="Assets/Omni/Demo/EarthToMoon/Materials/Starfield.mat";
         public const string SphereMeshPath=Folder+"/Meshes/SolarSystemSphere.asset";
         public const string RingMeshPath=Folder+"/Meshes/SaturnRing.asset";
         public const string RingMaterialPath=Folder+"/Materials/SaturnRing.mat";
@@ -65,7 +65,7 @@ namespace Omni.SolarSystem.Editor{
                 EditorSceneManager.MarkSceneDirty(scene);
                 if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("SolarSystem の保存に失敗しました。");}
                 AssetDatabase.SaveAssets();
-                // 材質を更新しても BRG 用の複製（sidecar）は自動では作り直されないため、読み込み中 Scene の sidecar を照合します（EarthToMoon2 と同じ）。
+                // 材質を更新しても BRG 用の複製（sidecar）は自動では作り直されないため、読み込み中 Scene の sidecar を照合します（EarthToMoon と同じ）。
                 report+="\n"+Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
                 File.WriteAllText(backup+"/Generation.txt","Role-based build. UTC "+DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture)+"\n"+report);
                 Debug.Log("[SolarSystem] Scene を生成しました。\n"+report);
@@ -173,7 +173,7 @@ namespace Omni.SolarSystem.Editor{
             // URP の Lit と同じ規則でキーワード・RenderQueue・パスの有効を揃えます（Radial Lit は同じプロパティ名を持つ）。
             UnityEditor.BaseShaderGUI.SetMaterialKeywords(material,UnityEditor.Rendering.Universal.ShaderGUI.LitGUI.SetMaterialKeywords);
             if(emissive){
-                // GI フラグを AnyEmissive にしないと、保存時に _EMISSION が外れて BRG の sidecar が古いと判定されます（EarthToMoon2 の知見）。
+                // GI フラグを AnyEmissive にしないと、保存時に _EMISSION が外れて BRG の sidecar が古いと判定されます（EarthToMoon の知見）。
                 material.EnableKeyword("_EMISSION");material.globalIlluminationFlags=MaterialGlobalIlluminationFlags.AnyEmissive;
             }else{
                 material.DisableKeyword("_EMISSION");material.globalIlluminationFlags=MaterialGlobalIlluminationFlags.EmissiveIsBlack;
@@ -198,7 +198,7 @@ namespace Omni.SolarSystem.Editor{
             var data=g.GetComponent<UniversalAdditionalCameraData>();if(data==null){data=g.AddComponent<UniversalAdditionalCameraData>();}
             data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
-            // EarthToMoon2 と同じ設定（ThresholdLinearLog、線形半径 100m、論理 near 3cm）。far は太陽系全体を含むよう上限にします。
+            // EarthToMoon と同じ設定（ThresholdLinearLog、線形半径 100m、論理 near 3cm）。far は太陽系全体を含むよう上限にします。
             radial.mode=RadialMode.ThresholdLinearLog;radial.linearRadius=100;radial.octaveStep=20;radial.autoRadialScale=true;
             radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.Scalar.MaxValue;
             if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
@@ -325,7 +325,7 @@ namespace Omni.SolarSystem.Editor{
 
         /// <summary>
         /// 生成したメッシュを既存のメッシュ資産へ写します。EditorUtility.CopySerialized は読み込み済みメッシュの GPU バッファを送り直さない
-        /// （EarthToMoon2 で観測）ため、Mesh の API で写します。この生成器が作る属性（位置・法線・UV0）だけを扱います。
+        /// （EarthToMoon で観測）ため、Mesh の API で写します。この生成器が作る属性（位置・法線・UV0）だけを扱います。
         /// </summary>
         internal static void CopyMesh(Mesh source,Mesh target){
             target.Clear();

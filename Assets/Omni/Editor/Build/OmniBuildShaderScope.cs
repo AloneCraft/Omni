@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Omni.Editor.Build
 {
     /// <summary>
-    /// 開発用の Player ビルド（回帰、EarthToMoon2、SolarSystem）の間だけ、Scene とパイプラインが使わない Shader の
+    /// 開発用の Player ビルド（回帰、EarthToMoon、SolarSystem）の間だけ、Scene とパイプラインが使わない Shader の
     /// variant を外します。残す Shader の計算は <see cref="OmniBuildShaderClosure"/> が行い、この型は
     /// <c>IPreprocessShaders</c>（<see cref="OmniBuildShaderStripper"/>）を有効にして、外した数を記録するだけです。
     /// 製品の Player ビルドには適用しません（利用者のコードが実行時に探す Shader を落とす危険があるため）。

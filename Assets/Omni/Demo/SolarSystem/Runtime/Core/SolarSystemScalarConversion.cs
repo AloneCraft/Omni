@@ -4,7 +4,7 @@ using L=Omni.Logical;
 namespace Omni.SolarSystem{
     /// <summary>
     /// 倍精度と Logical の固定小数点（128bit 2の補数）の相互変換を公開 API だけで行います。
-    /// Radial.Runtime の倍精度変換は internal なので、EarthToMoon2ScalarConversion と同じ規約
+    /// Radial.Runtime の倍精度変換は internal なので、EarthToMoonScalarConversion と同じ規約
     /// （最近接偶数丸め・非有限と範囲外は失敗）を小数ビット数を引数にして再現します。
     /// Scalar（小数32bit）と回転成分 RotationScalar（小数126bit）の両方に使い、回転を float へ落とさずに Logical へ渡します。
     /// SolarSystem デモの暦（倍精度）から天体・カメラの Logical 姿勢へ移す境界だけで使います。

@@ -1046,11 +1046,11 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if (command == "build-earthtomoon2-windows" || command == "build-earthtomoon2-windows-baseline")
+            if (command == "build-earthtomoon-windows" || command == "build-earthtomoon-windows-baseline")
             {
                 WriteResponse(id, true, RunDemoWindowsBuild(
-                    "EarthToMoon2", command.EndsWith("-baseline", StringComparison.Ordinal),
-                    Omni.EarthToMoon2.Editor.EarthToMoon2PlayerBuilder.BuildWindows));
+                    "EarthToMoon", command.EndsWith("-baseline", StringComparison.Ordinal),
+                    Omni.EarthToMoon.Editor.EarthToMoonPlayerBuilder.BuildWindows));
                 return;
             }
 

@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Omni.Editor.Build;
-using Omni.EarthToMoon2.Editor;
+using Omni.EarthToMoon.Editor;
 using Omni.SolarSystem.Editor;
 using Omni.Verification.Editor;
 using UnityEditor;
@@ -12,7 +12,7 @@ using UnityEngine;
 
 /// <summary>
 /// Player ビルドで残す Shader の計算（<see cref="OmniBuildShaderClosure"/>）を、ビルドせずに実測して報告する開発専用の入口です。
-/// 回帰 Player（ステージした Scene）、EarthToMoon2、SolarSystem について、残す理由の内訳、外す Shader、
+/// 回帰 Player（ステージした Scene）、EarthToMoon、SolarSystem について、残す理由の内訳、外す Shader、
 /// 理由なしで Hidden/ の規則だけで残る Shader、移行前の名前による規則との差と、Scene の理由で残る Radial 以外の Shader の
 /// 参照元（Scene からどの資産を辿って届いたか）を出します。
 /// </summary>
@@ -35,10 +35,10 @@ internal static class OmniShaderClosureReport
         var text = new StringBuilder();
         text.AppendLine(Report("回帰Player(ステージ済みScene)", RenderingRegressionPlayerBuilder.WithStagedScene(scene =>
             Analyze(new[] { scene }, Array.Empty<string>(), true))));
-        text.AppendLine(Report("EarthToMoon2(Windows)", Analyze(
-            new[] { EarthToMoon2SceneBuilder.ScenePath }, Array.Empty<string>())));
-        text.AppendLine(Report("EarthToMoon2(WebGPU)", Analyze(
-            new[] { EarthToMoon2SceneBuilder.ScenePath }, new[] { EarthToMoon2PlayerBuilder.WebGpuMoonDefinitionPath })));
+        text.AppendLine(Report("EarthToMoon(Windows)", Analyze(
+            new[] { EarthToMoonSceneBuilder.ScenePath }, Array.Empty<string>())));
+        text.AppendLine(Report("EarthToMoon(WebGPU)", Analyze(
+            new[] { EarthToMoonSceneBuilder.ScenePath }, new[] { EarthToMoonPlayerBuilder.WebGpuMoonDefinitionPath })));
         text.AppendLine(Report("SolarSystem", Analyze(
             new[] { SolarSystemSceneBuilder.ScenePath }, Array.Empty<string>())));
         string path = OutputDirectory + "/closure-report.txt";
@@ -64,7 +64,7 @@ internal static class OmniShaderClosureReport
         {
             Label = "closure-report",
             SkipTerrainAddPassWhenLayersUpToFour = skipTerrainAddPass,
-            // 回帰・EarthToMoon2・SolarSystem のビルダーと同じく、細部の無い Terrain だけなら細部・草の Shader を残さない。
+            // 回帰・EarthToMoon・SolarSystem のビルダーと同じく、細部の無い Terrain だけなら細部・草の Shader を残さない。
             SkipTerrainDetailShadersWhenNoDetails = true,
             // 3つのビルダーはどれも、理由の無い Hidden/ を外す。
             StripUnclassifiedHidden = true,

@@ -4,14 +4,14 @@
 
 Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も半径も実測値)で置き、実際の日時の配置から軌道運動させるデモである。Scene は `Assets/Omni/Demo/SolarSystem/SolarSystem.unity`。各天体は単一の球で、近づいても LOD・地形・大気を切り替えない(テクスチャはそのまま拡大されてぼやける)。天体とカメラの位置は Logical(`Omni.Logical.Scalar`、メートル)が正本で、Radial 表示で巨大な距離を描く。Scene、Runtime/Editor asmdef、テストが現在の実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
 
-2026-09-26 のユーザー判断で、製品デモとして並存させる(`OmniProductDemo.SolarSystemScenePath`)。Build Settings には登録しない(先頭は Earth to Moon 2 のまま)。表示は英語。
+2026-09-26 のユーザー判断で、製品デモとして並存させる(`OmniProductDemo.SolarSystemScenePath`)。Build Settings には登録しない(先頭は Earth to Moon のまま)。表示は英語。
 
 ## 構成
 
 - asmdef は 3 つ。`Omni.SolarSystem.Ephemeris`(`Runtime/Ephemeris`、`noEngineReferences`、倍精度の暦だけ)、`Omni.SolarSystem.Runtime`(`Runtime`)、`Omni.SolarSystem.Editor`(`Editor`)。テストは `Assets/Development/Tests/EditMode/SolarSystem`(`Omni.SolarSystem.Tests`)。
 - Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 10 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `Sunlight`(Directional)、`SolarSystem Director`、`SolarSystem HUD`、`Post Process`。保存する初期姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に Director が起動時刻へ置き直す。
 - 1 フレームの処理は `SolarSystemDirector.Update`(実行順 −100)が一括で行う: 時計 → 暦 → 天体の Logical 位置と姿勢の書き込み → カメラ → 照明。ラベルは HUD の `LateUpdate`。
-- Logical と倍精度の変換は `SolarSystemScalarConversion`(`EarthToMoon2ScalarConversion` と同じ規約を小数ビット数で一般化し、回転成分は float を経由せず小数 126 bit へ丸める)。内部実装との一致をテストで固定する。
+- Logical と倍精度の変換は `SolarSystemScalarConversion`(`EarthToMoonScalarConversion` と同じ規約を小数ビット数で一般化し、回転成分は float を経由せず小数 126 bit へ丸める)。内部実装との一致をテストで固定する。
 
 ## データと出典
 
@@ -64,7 +64,7 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 
 ## カメラと操作
 
-- `RadialCamera` は Earth to Moon 2 と同じ(ThresholdLinearLog、線形半径 100 m、自動の Radial スケール、論理 near 3 cm)で、far は `Scalar.MaxValue`(太陽系全体)。透視投影、FOV 50°。
+- `RadialCamera` は Earth to Moon と同じ(ThresholdLinearLog、線形半径 100 m、自動の Radial スケール、論理 near 3 cm)で、far は `Scalar.MaxValue`(太陽系全体)。透視投影、FOV 50°。
 - 自由飛行(WASD/QE、右ドラッグで視点、ヨー軸は黄道北、ホイールで速度係数 ×1.65、Shift ×8)。速度は最寄りの天体の表面までの高度 × 係数(既定 0.5)。数字キー 1〜8(水星〜海王星)・9(月)・0(太陽)で 2.5 秒かけて移動し(距離は対数、方向は球面線形で天体に対して補間)、到着後は追従する。到着位置は赤道半径の 4 倍(土星は 7 倍)、昼側を位相角 25°・黄道から 10° 上で見る。Esc で自由飛行へ戻る。Shift+0 は太陽全体、Shift+1〜8 はその惑星の軌道全体(遠日点距離 a(1+e) の円)が画面に収まる遠景へ同じ補間で移動し、到着後は太陽を追従する(HUD の Overview の行も同じ)。遠景は黄道から 55° 上、方位は今のカメラの方位を保ち、縦横の狭い方の半画角に 1.15 倍の余白で収める。実寸なので遠景では惑星は画素未満になり、点のマーカーとラベルで位置を示す。
 - 軌道線(既定で表示、O キーと HUD の「Orbit lines」で切り替え): 各天体の現在の要素で固定した楕円(惑星は日心で地球は地球月系の重心の軌道、月は地心)を `SolarSystemEphemeris.Orbit` から取り、ラベルと同じく中心天体とカメラの差を Logical で求めてから倍精度で点を足して透視投影し、UI Toolkit の Painter2D で HUD の下層に描く(`SolarSystemOrbitProjection`)。天体の位置は楕円の現在の離心近点角の点と一致する(同じ要素・同じ式、テストで固定)。点は 1 周 360 等分に加え、現在位置の前後で刻みを半分ずつ 44 段細かくする(等分だけでは地球の軌道の弦が地球半径より大きく外れる)。カメラの後ろは近接面で切り、手前の天体の円板に隠れる点で線を切る。3D の線を使わないのは、天文単位の座標を float の頂点にできず、Radial の描画経路に線の検証がないため。黄道面の近くから見ると、他の惑星の軌道は画面を横切る線として見える。
 - 追従は並進だけ(慣性系)で、カメラ = 天体の Logical 位置 + オフセットを Logical で足すので、時間倍率が高く天体が高速に動いても天体に対して揺れない。

@@ -56,7 +56,7 @@ namespace Omni.PlanetSurface
         /// trueなら、Scene BRGから登録解除したパッチのGameObjectとMeshの破棄を30フレーム遅らせます(opt-in、既定はfalseで従来どおり)。
         /// 登録解除はBRGの次の更新(RadialSceneBatchRendererService.Tick)まで保留されますが、カメラ描画の前の常駐データ更新は
         /// 同じフレームのうちに走ります。同じフレームで破棄すると、その更新が破棄済みのRendererに当たり、BRGが停止します
-        /// (観測: EarthToMoon2で静止軌道へシークした直後の "Logical resident Renderer was destroyed after registration")。
+        /// (観測: EarthToMoonで静止軌道へシークした直後の "Logical resident Renderer was destroyed after registration")。
         /// 待つ間はRendererを無効にしておき、通常の描画経路にも出しません。Initializeより前に設定します。
         /// </summary>
         public bool DeferRendererDestruction { get; set; }

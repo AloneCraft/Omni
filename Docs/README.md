@@ -20,8 +20,8 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | Shader variant の設計原則と検査 | [ShaderVariantPolicy.md](ShaderVariantPolicy.md) |
 | Standard/Radial 比較表示 | [RadialComparisonDisplay.md](RadialComparisonDisplay.md) |
 | 描画キャッシュと BRG の所有権 | [Plans/OmniRenderCacheCoherencyArchitecture.md](Plans/OmniRenderCacheCoherencyArchitecture.md) |
-| Earth to Moon デモ | [Plans/EarthToMoonQualityGate.md](Plans/EarthToMoonQualityGate.md) |
-| Earth to Moon 2 デモ | [Plans/EarthToMoon2Design.md](Plans/EarthToMoon2Design.md) |
+| Earth to Moon デモの仕様と検証 | [Plans/EarthToMoonQualityGate.md](Plans/EarthToMoonQualityGate.md) |
+| Earth to Moon デモの設計 | [Plans/EarthToMoonDesign.md](Plans/EarthToMoonDesign.md) |
 | Solar System デモ | [Plans/SolarSystemDesign.md](Plans/SolarSystemDesign.md) |
 | Saturn デモ | [Plans/SaturnDemoDesign.md](Plans/SaturnDemoDesign.md) |
 | 描画旧資産の移行・削除Gate | [Plans/RenderingRegressionMigration.md](Plans/RenderingRegressionMigration.md) |

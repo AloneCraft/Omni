@@ -11,7 +11,7 @@ using UnityEngine.SceneManagement;
 namespace Omni.Editor.Build
 {
     /// <summary>
-    /// Forward+ しか使わない開発用の Player ビルド（EarthToMoon2、SolarSystem のデモ）の間だけ、ビルドに入る URP 資産の
+    /// Forward+ しか使わない開発用の Player ビルド（EarthToMoon、SolarSystem のデモ）の間だけ、ビルドに入る URP 資産の
     /// Forward の Renderer を Forward+ に切り替えます。URP は資産の Renderer に1つでも Forward があると、Lit 系の
     /// ForwardLit に Forward 用の組合せ（<c>_CLUSTER_LIGHT_LOOP</c> なし）を残すので、Forward+ だけなら約 4分の1 になります。
     /// ビルドする Scene のカメラが Forward の Renderer を使っていたら、見た目が変わるので切り替えずに止めます。

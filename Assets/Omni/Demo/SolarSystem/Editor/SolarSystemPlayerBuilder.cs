@@ -17,7 +17,7 @@ using UnityEngine.SceneManagement;
 
 namespace Omni.SolarSystem.Editor{
     /// <summary>
-    /// SolarSystem の Player を作ります。Windows（D3D12 単独）と WebGPU（単独）の2種類で、EarthToMoon2PlayerBuilder と同じ手順です
+    /// SolarSystem の Player を作ります。Windows（D3D12 単独）と WebGPU（単独）の2種類で、EarthToMoonPlayerBuilder と同じ手順です
     /// （描画 API・圧縮・品質をビルドの間だけ変えて戻す、BRG sidecar の照合、Scene で使わないシェーダーの間引き、SSAO の shader cache の同期）。
     /// 共有 Editor のビルド対象を切り替えないよう、Tools/Build-SolarSystemPlayer.ps1 が同期した複製プロジェクトを -buildTarget で開いたバッチモードから呼びます。
     /// 出力は Build/SolarSystem/Windows/SolarSystem.exe と Build/SolarSystem/WebGPU、内訳は build-report.json です。WebGPU 版は 200MB 未満にします。
@@ -142,7 +142,7 @@ namespace Omni.SolarSystem.Editor{
         /// <summary>残すシェーダーの計算（OmniBuildShaderScope）へ渡す入力です。Scene の依存、対象ビルドの URP 資産、シェーダー自身の宣言から使うシェーダーを集めます。</summary>
         private static OmniBuildShaderRequest CreateShaderRequest(BuildTarget target){
             // Terrainは置かず実行時にも作らないので、Terrain細部・草のShaderは残さない。理由の無いHidden/と、移行前から手書きで
-            // 残していたURP Lit/Unlitなども残さない(EarthToMoon2と同じ。理由はEarthToMoon2PlayerBuilder.CreateShaderRequest)。
+            // 残していたURP Lit/Unlitなども残さない(EarthToMoonと同じ。理由はEarthToMoonPlayerBuilder.CreateShaderRequest)。
             var request=new OmniBuildShaderRequest{Label="SolarSystemビルド",Target=target,SkipTerrainDetailShadersWhenNoDetails=true,StripUnclassifiedHidden=true};
             request.ScenePaths.Add(SolarSystemSceneBuilder.ScenePath);
             return request;
@@ -150,7 +150,7 @@ namespace Omni.SolarSystem.Editor{
 
         /// <summary>
         /// SSAO の Renderer feature の shader cache を Omni の Radial 対応 SSAO へ合わせます（バッチモードでは描画が起きず、ビルドの検査で
-        /// 「SSAO runtime shader cache is stale」として止まるため）。EarthToMoon2PlayerBuilder と同じく内部の同期処理を名前で呼び、無ければ中止します。
+        /// 「SSAO runtime shader cache is stale」として止まるため）。EarthToMoonPlayerBuilder と同じく内部の同期処理を名前で呼び、無ければ中止します。
         /// </summary>
         internal static void SynchronizeSsao(){
             s_Renderers.Clear();

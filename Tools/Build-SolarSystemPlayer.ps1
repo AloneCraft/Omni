@@ -1,5 +1,5 @@
 # Builds the SolarSystem Player (Windows D3D12 or WebGPU) in a clone of this project so the shared Editor never switches
-# its build target (same approach as EarthToMoon2, see Docs/Plans/EarthToMoon2Design.md "Player").
+# its build target (same approach as EarthToMoon, see Docs/Plans/EarthToMoonDesign.md "Player").
 # Steps: refuse if a Unity process has the clone open -> robocopy /MIR Assets, Packages, ProjectSettings (Library is kept)
 # -> optional overlay copy -> Unity -batchmode -buildTarget <Win64|WebGL> -executeMethod SolarSystemPlayerBuilder.*
 # -> copy the clone's Build/SolarSystem/<Target> back into this project.

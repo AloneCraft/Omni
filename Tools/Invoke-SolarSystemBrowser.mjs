@@ -1,5 +1,5 @@
 // SolarSystem の WebGPU 版(Build/SolarSystem/WebGPU)を localhost で配信し、自前で起動した Chrome で受入(?solar-acceptance=<モード>)を実行して証跡を回収する。
-// Tools/Invoke-EarthToMoon2Browser.mjs の分岐で、配信・CDP の手順は同じ。
+// Tools/Invoke-EarthToMoonBrowser.mjs の分岐で、配信・CDP の手順は同じ。
 // 使い方: node Tools/Invoke-SolarSystemBrowser.mjs [chrome|edge] [--build <フォルダー>] [--modes shots,static] [--query <追加のクエリ>] [--headless]
 // 出力: Logs/SolarSystem/WebGPU/<RunId>/(report.json、complete.json、<ショット>.png、console.log、browser-result.json、browser-final.png)
 // 合格条件: WebGPU のアダプターがあり(フォールバックでない)、Player 側の受入が完了し(エラー0件)、コンソールのエラーが0件、
@@ -172,7 +172,7 @@ try {
         const names = JSON.parse(evaluated.result.value ?? '[]');
         if (names.includes('complete.json')) break;
     }
-    // 証跡は1件ずつ取り出す(PNGをまとめて文字列にするとCDPの応答が60秒の待ち時間を超える、EarthToMoon2で観測)。
+    // 証跡は1件ずつ取り出す(PNGをまとめて文字列にするとCDPの応答が60秒の待ち時間を超える、EarthToMoonで観測)。
     const listed = await call('Runtime.evaluate', {
         expression: `JSON.stringify(Object.keys(globalThis.solarSystemArtifacts || {}))`, returnByValue: true,
     });

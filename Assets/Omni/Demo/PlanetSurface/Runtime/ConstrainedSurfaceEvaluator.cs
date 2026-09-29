@@ -8,7 +8,7 @@ namespace Omni.PlanetSurface{
     }
     /// <summary>
     /// 頂点法線に、形状とは別の高さを使う源の追加契約です(opt-in)。形状には入れるが陰影は画素ごとに別に付ける細部
-    /// (EarthToMoon2の月面の生成クレーター)を、頂点法線へ二重に入れないために使います。
+    /// (EarthToMoonの月面の生成クレーター)を、頂点法線へ二重に入れないために使います。
     /// 実装しない源では、SurfacePatchBuilderは従来どおり形状と同じ高さから法線を求めます。
     /// </summary>
     public interface ISurfaceShadingHeightSource:IBandLimitedSurfaceHeightSource{

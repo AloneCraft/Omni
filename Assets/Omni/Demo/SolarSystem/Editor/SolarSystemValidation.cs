@@ -37,7 +37,7 @@ namespace Omni.SolarSystem.Editor{
                 CheckScene(scene,failures,notes);
                 CheckCatalog(failures,notes);
                 CheckTextures(failures,notes);
-                if(EditorBuildSettings.scenes.Any(s=>s.path==SolarSystemSceneBuilder.ScenePath)){failures.Add("SolarSystem.unity が Build Settings に登録されています（製品デモの先頭は EarthToMoon2 のまま）。");}
+                if(EditorBuildSettings.scenes.Any(s=>s.path==SolarSystemSceneBuilder.ScenePath)){failures.Add("SolarSystem.unity が Build Settings に登録されています（製品デモの先頭は EarthToMoon のまま）。");}
             }finally{
                 if(opened){EditorSceneManager.CloseScene(scene,true);}
             }

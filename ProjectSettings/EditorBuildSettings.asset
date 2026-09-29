@@ -6,7 +6,7 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Omni/Demo/EarthToMoon2/EarthToMoon2.unity
+    path: Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity
     guid: bbc68b9cb602cd34a8b1c4ba23454471
   - enabled: 1
     path: Assets/Scenes/Terminal/TerminalScene.unity

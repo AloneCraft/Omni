@@ -237,21 +237,21 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### SHADER-DEMO-001: デモのForward+専用ビルド（OmniForwardPlusOnlyBuildScope）はコンパイル数を変えない
 
-- 状態: 測定済み（2026-09-30、`probe-shader-variants:census:earthtomoon2[-baseline]`）。
-- Fact: EarthToMoon2で、スコープの有無にかかわらずコンパイルへ回るvariantは同じ（変更前48,156件、変更後30,632件のどちらも有無で一致）。スコープで減るのは、strip前の組合せの用意だけ（Radial LitのForwardLitのfpが、設定で絞った後に18,874,368→5,505,024通り。Shaderの処理時間は156秒→133秒）。
+- 状態: 測定済み（2026-09-30、`probe-shader-variants:census:earthtomoon[-baseline]`）。
+- Fact: EarthToMoonで、スコープの有無にかかわらずコンパイルへ回るvariantは同じ（変更前48,156件、変更後30,632件のどちらも有無で一致）。スコープで減るのは、strip前の組合せの用意だけ（Radial LitのForwardLitのfpが、設定で絞った後に18,874,368→5,505,024通り。Shaderの処理時間は156秒→133秒）。
 - 判断待ち: スコープを残すか（用意の時間を約15%縮めるが、コンパイル数は変えない）。
 
 ### SHADER-PREP-001: 一度もコンパイルされないShaderの「用意」に時間がかかる
 
-- Fact（2026-09-30、censusのビルドのEditor.logの`Processed in`の合計）: 回帰Playerでは179秒のうち142秒、EarthToMoon2では133秒のうち64秒が、開発用ビルドの間引きで最後に全部外すShader（TMP_SDF-URP Lit、URPとRadialのComplex Lit／Simple Lit、URP Lit／Terrain Litなど）の組合せの用意とstripに使われている。間引きはstripの段で外すので、この時間は縮まない。
+- Fact（2026-09-30、censusのビルドのEditor.logの`Processed in`の合計）: 回帰Playerでは179秒のうち142秒、EarthToMoonでは133秒のうち64秒が、開発用ビルドの間引きで最後に全部外すShader（TMP_SDF-URP Lit、URPとRadialのComplex Lit／Simple Lit、URP Lit／Terrain Litなど）の組合せの用意とstripに使われている。間引きはstripの段で外すので、この時間は縮まない。
 - Fact: これらは`Assets/Omni/Radial/Resources/OmniShaderCatalog.asset`（目録。コメントでは「Player収録の正本」）とTextMeshProのResourcesから、Playerに必ず入る。
-- Fact: censusのビルド（Shaderのコンパイルなし）の工程別時間は、EarthToMoon2で174秒のうち「Writing asset files」が158秒（`resources.assets` 85秒、Sceneの`sharedassets0` 71秒）、Player向けのスクリプトのコンパイルは1.8秒（`report-last-build-steps`）。ビルドの前に、ステージした資産の取り込み（Asset Pipeline Refresh）が毎回25〜32秒ある。
+- Fact: censusのビルド（Shaderのコンパイルなし）の工程別時間は、EarthToMoonで174秒のうち「Writing asset files」が158秒（`resources.assets` 85秒、Sceneの`sharedassets0` 71秒）、Player向けのスクリプトのコンパイルは1.8秒（`report-last-build-steps`）。ビルドの前に、ステージした資産の取り込み（Asset Pipeline Refresh）が毎回25〜32秒ある。
 - 次（要相談）: 開発用ビルドの間だけ、目録などResources経由の未使用Shaderを収録しない方法。目録を収録の正本とする設計に関わる。
 
 ### RENDER-2D-001: 2D Rendererの資源のShaderがコンパイルされる（記録のみ）
 
 - Fact: コミット済みのURPグローバル設定の`Renderer2DResources.m_LightShader`は、Radial forkの`Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Light2D.shader`を指している。
-- Fact: `PC_High`に2D Renderer（`DotsRadialRenderer2D`）があるので、URPは`Renderer2DResources`をPlayerに入れ、開発用ビルドでもRadialのLight2Dなどがコンパイルされる（census: 回帰3,106件、EarthToMoon2 2,082件）。2D Rendererは製品でFail Closed（`OmniUniversalInvariants.md`）。closureは「対象ビルドのURP資産に2D Rendererが無いとき」だけ残さない。
+- Fact: `PC_High`に2D Renderer（`DotsRadialRenderer2D`）があるので、URPは`Renderer2DResources`をPlayerに入れ、開発用ビルドでもRadialのLight2Dなどがコンパイルされる（census: 回帰3,106件、EarthToMoon 2,082件）。2D Rendererは製品でFail Closed（`OmniUniversalInvariants.md`）。closureは「対象ビルドのURP資産に2D Rendererが無いとき」だけ残さない。
 - 次（要相談）: 品質レベルのURP資産から2D Rendererを外すか、開発用ビルドの間だけ外すか。
 
 ### RENDER-BRG-MV-001: Scene BRGの物体がObject MotionVectorsを書かない
@@ -277,7 +277,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - `RenderingRegressionSceneBuilder`のDecal Materialと`SharedFixture_Decal…`テストは、保存は元のMaterial・Radial版は使うときに作る形へ揃えた（`run-rendering-regression-contract-tests`で合格）。Player build（`RenderingRegressionPlayerBuilder`のstaged Scene）は、保存が元のMaterialになったため、Radial化（統合切替相当）をstagedのコピーへ適用してからビルドする必要がある。未着手・未検証。
 - Decal: `DecalVerificationSceneBuilder`は元のMaterialだけをSceneへ保存する形にした（`report-scene-references`で生成物への参照0）。Radial版が要る検証は、開いた直後に`UseRadialCopies(scene)`（Scene内のRendererとDecal ProjectorをRadial版の写しへ差し替え、Sceneも元のMaterialも保存しない）か`RadialLoadedScenesScope`で切り替え、写しを直接見る箇所は`RadialVersionOf`／`EnsureTerminalCheckerRadialMaterial`で用意する。BRG診断用の`DecalBrg*Diagnostic`9クラスと`DecalBuildSequenceDiagnostic`、そのコマンド（`run-decal-brg-*`。`run-decal-brg-rebuild-test`は残す）、`Invoke-OmniDecalGate.ps1`の分岐、文書の行は、ユーザー判断で削除した（2026-09-29）。
 - Decalスイート（`run-decal-verification-tests`）の現状: 30合格・4失敗（`SurfaceInputs_RemainFixedAcrossOctaveSteps`のBRG 4件が、スイート全体の中で「最初の床が描かれない」）。同じ8件だけを単独で実行すると、BRG用の生成物（`Assets/Radial/BRG`のsidecarとShader）が出そろっていれば8/8合格する（4回確認）。つまり、(a) 生成物が無い状態ではBRGの8件（`Checker_RemainsAttachedWhenOctaveStepChanges`と`SurfaceInputs…`の`brg=True`）が失敗し、(b) 生成物があっても、スイート内で先に走るテストの後にBRGの状態が悪化する。CPU側のBRG状態（登録、常駐、カリング、描画コマンド）は合格時と同一で、描画だけが空になる。試して効果がなかった対策: 描画前にEditorの更新を2回挟む、生成したBRG用Materialの全Passを同期コンパイル、切替の直後にアセットを保存して再取り込み、`UnityTest`化（この環境では`TestCase`／`TestCaseSource`と併用できない）。原因は未確定。
-- 残り: 下記のビルダー・テスト、ほかに生成物の固定パスを前提にするテスト（`CanonicalRadialLitOwnershipTests`のsidecar、`DecalBrg*Diagnostic`、`PlanetSurfaceBuildDataProfileTests`と`EarthToMoon2PlayerBuilder`の`Assets/Radial/PlanetSurfaceBuild`、`SphereLabelPrefabBuilder`、`GalaxyScaleProbe`）。
+- 残り: 下記のビルダー・テスト、ほかに生成物の固定パスを前提にするテスト（`CanonicalRadialLitOwnershipTests`のsidecar、`DecalBrg*Diagnostic`、`PlanetSurfaceBuildDataProfileTests`と`EarthToMoonPlayerBuilder`の`Assets/Radial/PlanetSurfaceBuild`、`SphereLabelPrefabBuilder`、`GalaxyScaleProbe`）。
 - 事実: 次の検証用ビルダー・道具・テストは、旧方式の変換器（`RadialMaterialConverter`）で`Assets/Radial/Project`に写しを作り、その写しを使うScene・比較を組み立てる。生成物を追跡しない現在は、新規cloneで写しが無く、ビルダーを実行すると写しを参照するSceneが保存される（Decalの検証スイートは実行中にDecal／DecalDemoを作り直して保存する。コミットしない）。
   - `LightingVerificationTerminalSsaoIsolation`、`LightingVerificationTerminalBallReduction`（パスの接頭辞`Assets/Radial/Project/`で元Materialを逆算する）
   - `DecalOctaveDemoWindow`、Galaxyのビルダー（`GalaxyMaterialBuilder`、`GalaxyScaleProbe`）、旧`EarthToMoonBuilder`
@@ -287,7 +287,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 - Decal: BRGで床のチェッカーが描かれない（`SurfaceInputs_RemainFixedAcrossOctaveSteps`の4件ほか）。`TestResults/DecalOctave`の記録で、2026-09-27 01:29の実行は赤69,682画素、01:36以降は0画素。今回の変更より前から。
 - 解決済み（2026-09-29）: `Assets/Omni/Runtime/AssemblyInfo.cs` の `InternalsVisibleTo("OmniVerification.Runtime")` を外した。検証の撮影が使っていた3つの内部メンバー（`DrawTransform.TryComposeLocalPoint`、`RadialGlobalRenderSystem.WriteGpuFrameParameters`、`WriteRadialTransformParametersForPicking`）は公開にした。`DepthVerificationSceneTests` 5/5。
-- `TransformSceneSerializationTests.AllScenes_TransformUsesCurrentRawLimbContract`: 6.6で保存したSceneの末尾`q`（UPGRADE-005）。EarthToMoon2など今回触れていないSceneも該当する。
+- `TransformSceneSerializationTests.AllScenes_TransformUsesCurrentRawLimbContract`: 6.6で保存したSceneの末尾`q`（UPGRADE-005）。EarthToMoonなど今回触れていないSceneも該当する。
 - `OmniTmpUrpMaterialMigrationTests`の3件: 期待する`Assets/Radial/Project/Development/ReferenceAssets/...`はHEADにも作業前の複製にも存在しない。
 - `OmniDotsRadialGuardTests.BuildValidation_RejectsRadialCameraTogetherWithSubScene`: `DotsRadialResearchBase`の有効なRadialCameraがプレビュー読み込みで検出されない（Sceneとコードは今回未変更）。
 - `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal`（`run-planet-surface-tests`）: 月面のBRG Shader（`ProceduralSurface`の生成物）を生成したEditorセッションで、その後の最初の実行だけ失敗し、2回目以降は合格する（3回再現）。失敗時の画素は背景色そのもの（draw数は1で、物体が1画素も描かれない）。生成をスイートの途中から開始前へ移しても同じ。Cameraの近遠・投影・culling行列は合格時と同一。テスト用Shaderは`DOTS_INSTANCING_ON`の1 variantだけで、事前に同期コンパイル済み。原因は未確定。以前は生成物を追跡していたため、新規cloneでも生成が起きず表面化しなかった。

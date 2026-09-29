@@ -1,6 +1,6 @@
 ﻿<Solution>
   <Project Path="Omni.Manager.Tests.csproj" />
-  <Project Path="Omni.EarthToMoon2.Runtime.csproj" />
+  <Project Path="Omni.EarthToMoon.Runtime.csproj" />
   <Project Path="Omni.Galaxy.Tests.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Omni.Editor.csproj" />
@@ -11,7 +11,7 @@
   <Project Path="Omni.SolarSystem.Ephemeris.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
   <Project Path="Omni.Sequencer.Runtime.csproj" />
-  <Project Path="Omni.EarthToMoon2.Editor.csproj" />
+  <Project Path="Omni.EarthToMoon.Editor.csproj" />
   <Project Path="Radial.Runtime.csproj" />
   <Project Path="Omni.PlanetSurface.Tests.csproj" />
   <Project Path="Omni.Converter.csproj" />
@@ -20,7 +20,7 @@
   <Project Path="Omni.BatchRendering.Runtime.Tests.csproj" />
   <Project Path="Omni.Galaxy.Runtime.csproj" />
   <Project Path="Omni.DotsRadial.Sample.Tests.csproj" />
-  <Project Path="Omni.EarthToMoon2.Tests.csproj" />
+  <Project Path="Omni.EarthToMoon.Tests.csproj" />
   <Project Path="Omni.ShaderManufacturing.csproj" />
   <Project Path="Omni.Manager.csproj" />
   <Project Path="Omni.Galaxy.Editor.csproj" />

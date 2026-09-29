@@ -141,7 +141,7 @@ namespace Omni.BatchRendering.Tests
         /// <summary>
         /// BatchKeyのMesh/Materialは、EntityIdを32bitへ畳んだ値です。別のMeshが同じキーになっても、
         /// 描画束(SceneBatchData)は実際のMesh/Materialごとに分かれ、各residentを自分のMeshで描きます。
-        /// 観測: EarthToMoon2の地球LODで684個のMeshがキーを共有し、351 residentが別パッチのMesh
+        /// 観測: EarthToMoonの地球LODで684個のMeshがキーを共有し、351 residentが別パッチのMesh
         /// (最大2000km級)で描かれて、画面を覆う巨大な面になりました。
         /// </summary>
         [Test, Category("Unit")]
