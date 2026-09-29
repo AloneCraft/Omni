@@ -248,14 +248,19 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Fact: censusのビルド（Shaderのコンパイルなし）の工程別時間は、EarthToMoonで174秒のうち「Writing asset files」が158秒（`resources.assets` 85秒、Sceneの`sharedassets0` 71秒）、Player向けのスクリプトのコンパイルは1.8秒（`report-last-build-steps`）。ビルドの前に、ステージした資産の取り込み（Asset Pipeline Refresh）が毎回25〜32秒ある。
 - 次（要相談）: 開発用ビルドの間だけ、目録などResources経由の未使用Shaderを収録しない方法。目録を収録の正本とする設計に関わる。
 
-### SHADER-BUDGET-001: デモの実Windows Playerビルドが variant 予算で止まる
+### SHADER-BUDGET-001: デモの実Windows Playerビルドが variant 予算で止まる（原因特定済み、修正は判断待ち）
 
-- 状態: 未解決（2026-09-30）。Player を作れないので、リネーム後の Player の描画確認は未実施。
+- 状態: 原因を特定（2026-09-30）。修正は判断待ち。
 - Fact: `build-earthtomoon-windows`（D3D12単独）は、開始の約9分後に `Shader variant上限超過: shader=Omni/Radial/.../Shaders/Lit, pass=ForwardLit, stage=Fragment, variants=9,984, limit=8,192` で失敗する（`OmniShaderVariantBudget.PerStageLimit`、`Logs/Editor.log`）。
-- Fact: census は生き残りを記録した後に全部外す（order int.MaxValue-1）ので、予算検査（order int.MaxValue、`OmniShaderBuildGuard`）に一度も掛からない。census が示す Radial Lit の ForwardLit Fragment は 18,432 件（2 回の呼出し）で、リネーム前（00:28）と後（07:04）、Forward+ 専用スコープの有無、SolarSystem のどれでも同じ。リネームが原因ではない。
-- Fact: 最後に成功した実ビルドは `Build/SolarSystem/Windows/build-report.json`（2026-09-27 03:13）で、9月29日のスコープ関連の変更より前。
-- Hypothesis: 9月27日以降の Lit 系の変更（Radial の depth prepass など）で variant が増えた。未検証。
-- 判断待ち: 予算を上げるか、Radial Lit の variant を減らすか。予算は fail-closed の意図なので、黙って上げない。
+- Fact: census は生き残りを記録した後に全部外す（order int.MaxValue-1）ので、予算検査（order int.MaxValue、`OmniShaderBuildGuard`）に一度も掛からない。census の Radial Lit の ForwardLit Fragment は 18,432 件（2 回の呼出しで最大 9,984）で、リネーム前（00:28）と後（07:04）、Forward+ 専用スコープの有無、SolarSystem のどれでも同じ。リネームが原因ではない。
+- Fact（原因）: 9月28日のコミット 99aecd80（DOTS Radial サンプル）が、製品の URP 資産 `Assets/Settings/PC/PC_High.asset` の `m_RendererDataList` へ開発用サンプルの Renderer を 2 つ足した（`Assets/Development/Samples/DotsRadial/Generated/Rendering/` の `DotsRadialForwardPlusRenderer.asset`、`DotsRadialRenderer2D.asset`）。URP は資産内の全 Renderer の和で variant を残す。この 2 つを外すと、census の EarthToMoon は全体 30,632 → 10,005 件、Radial Lit の ForwardLit Fragment は 18,432 → 6,144 件（最大 6,144）になり、予算に収まる。
+- Fact: 最後に成功した実ビルドは `Build/SolarSystem/Windows/build-report.json`（2026-09-27 03:13）で、99aecd80 より前。
+- 判断待ち: サンプルの Renderer を PC_High から外し、サンプル専用の URP 資産へ移すか（サンプルの Camera が使う Renderer 番号 5、6 が変わる）、デモのビルドの間だけ `OmniForwardPlusOnlyBuildScope` のように一覧から外すか。予算を上げる案は、上の測定から不要。
+
+### SHADER-CENSUS-001: census の直後に通常のビルドをすると Shader の無い Player ができる（修正済み）
+
+- Fact（2026-09-30）: census は全 variant を外したまま Player データを `Library/PlayerDataCache/<platform>` に書く。入力が同じ次のビルドはそれを使い回し（ログに「player data was not rebuilt」）、Shader の処理を通らずに 82 秒で「成功」した。`build-report.json` の `types` に Shader が無い。
+- 対策: census の最後に、census が書いた `Library/PlayerDataCache` の下を消す（`OmniShaderVariantProbe.InvalidatePlayerDataCache`）。census の後の通常ビルドはデータを作り直す。
 
 ### SHADER-API-001: Windows ビルドが dx11 も dx12 と一緒にコンパイルした回があった
 

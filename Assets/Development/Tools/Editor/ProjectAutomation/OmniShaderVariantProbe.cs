@@ -42,6 +42,8 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
         public string stage;
         public int variants;
         public int calls;
+        public int maxCall;
+        public string[] keywordCounts;
         public bool radial;
         public string decision;
         public string reason;
@@ -69,6 +71,7 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
 
     private static Dictionary<string, CensusEntry> s_Census;
     private static SortedSet<string> s_CensusEmpty;
+    private static Dictionary<CensusEntry, Dictionary<string, int>> s_CensusKeywords;
     private static bool s_CensusScopeSeen;
 
     [Serializable]
@@ -224,8 +227,10 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
         SolarSystemPlayerBuilder.WindowsOutputOverride = outputFolder + "/SolarSystem.exe";
         s_Census = new Dictionary<string, CensusEntry>(StringComparer.Ordinal);
         s_CensusEmpty = new SortedSet<string>(StringComparer.Ordinal);
+        s_CensusKeywords = new Dictionary<CensusEntry, Dictionary<string, int>>();
         s_CensusScopeSeen = false;
         string[] urpAssets = DescribeUrpAssets(BuildTarget.StandaloneWindows64);
+        DateTime censusStartUtc = DateTime.UtcNow;
         var stopwatch = Stopwatch.StartNew();
         string buildResult;
         try
@@ -243,12 +248,24 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
             RenderingRegressionPlayerBuilder.WindowsOutputOverride = null;
             EarthToMoonPlayerBuilder.WindowsOutputOverride = null;
             SolarSystemPlayerBuilder.WindowsOutputOverride = null;
+            InvalidatePlayerDataCache(censusStartUtc);
         }
 
         Dictionary<string, CensusEntry> census = s_Census;
         SortedSet<string> empty = s_CensusEmpty;
+        Dictionary<CensusEntry, Dictionary<string, int>> keywordCounts = s_CensusKeywords;
         s_Census = null;
         s_CensusEmpty = null;
+        s_CensusKeywords = null;
+        foreach (KeyValuePair<CensusEntry, Dictionary<string, int>> pair in keywordCounts)
+        {
+            pair.Key.keywordCounts = pair.Value
+                .OrderByDescending(count => count.Value)
+                .ThenBy(count => count.Key, StringComparer.Ordinal)
+                .Select(count => count.Key + "=" + count.Value)
+                .ToArray();
+        }
+
         CensusEntry[] entries = census.Values
             .OrderByDescending(entry => entry.variants)
             .ThenBy(entry => entry.shader, StringComparer.Ordinal)
@@ -381,8 +398,60 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
 
         entry.variants += data.Count;
         entry.calls++;
+        entry.maxCall = Math.Max(entry.maxCall, data.Count);
+        // 1 回の呼出しが 4,096 件を超える組は、どのキーワードが何件に入っているかも残す（variant 予算の 8,192 を超える原因の切り分け用）。
+        if (data.Count > 4096)
+        {
+            AddKeywordCounts(entry, data);
+        }
+
         // 数えるだけで、コンパイルはさせない。
         data.Clear();
+    }
+
+    /// <summary>
+    /// census の Player はコンパイル済みの Shader を持ちません。Unity は入力が同じなら Library/PlayerDataCache のデータを次のビルドで使い回す
+    /// （ログに「player data was not rebuilt」と出る）ので、census の直後に通常のビルドをすると Shader の無い Player ができます。
+    /// census が書いたキャッシュを消して、次のビルドがデータを作り直すようにします。
+    /// </summary>
+    private static void InvalidatePlayerDataCache(DateTime sinceUtc)
+    {
+        const string root = "Library/PlayerDataCache";
+        if (!Directory.Exists(root))
+        {
+            return;
+        }
+
+        DateTime threshold = sinceUtc.AddSeconds(-1);
+        foreach (string folder in Directory.GetDirectories(root))
+        {
+            if (Directory.GetLastWriteTimeUtc(folder) >= threshold)
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+    }
+
+    private static void AddKeywordCounts(CensusEntry entry, IList<ShaderCompilerData> data)
+    {
+        if (!s_CensusKeywords.TryGetValue(entry, out Dictionary<string, int> counts))
+        {
+            counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            s_CensusKeywords.Add(entry, counts);
+        }
+
+        counts.TryGetValue("(variants)", out int total);
+        counts["(variants)"] = total + data.Count;
+        for (int index = 0; index < data.Count; index++)
+        {
+            ShaderKeyword[] keywords = data[index].shaderKeywordSet.GetShaderKeywords();
+            for (int keyword = 0; keyword < keywords.Length; keyword++)
+            {
+                string name = keywords[keyword].name;
+                counts.TryGetValue(name, out int count);
+                counts[name] = count + 1;
+            }
+        }
     }
 
     public void OnProcessShader(Shader shader, ShaderSnippetData snippet, IList<ShaderCompilerData> data)
