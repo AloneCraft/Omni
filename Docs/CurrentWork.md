@@ -240,7 +240,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 ### RADIAL-GEN-002: 今回の全回帰で見つかった、以前からの失敗
 
 - Decal: BRGで床のチェッカーが描かれない（`SurfaceInputs_RemainFixedAcrossOctaveSteps`の4件ほか）。`TestResults/DecalOctave`の記録で、2026-09-27 01:29の実行は赤69,682画素、01:36以降は0画素。今回の変更より前から。
-- `DepthVerificationSceneTests.ProductSources_DoNotReferenceVerificationAssemblyOrAssets`: `Assets/Omni/Runtime/AssemblyInfo.cs` の `InternalsVisibleTo("OmniVerification.Runtime")`（7f43f8ac、APV／Light Probeのfixture追加）が製品側からVerificationを参照する。今回の変更より前から。
+- 解決済み（2026-09-29）: `Assets/Omni/Runtime/AssemblyInfo.cs` の `InternalsVisibleTo("OmniVerification.Runtime")` を外した。検証の撮影が使っていた3つの内部メンバー（`DrawTransform.TryComposeLocalPoint`、`RadialGlobalRenderSystem.WriteGpuFrameParameters`、`WriteRadialTransformParametersForPicking`）は公開にした。`DepthVerificationSceneTests` 5/5。
 - `TransformSceneSerializationTests.AllScenes_TransformUsesCurrentRawLimbContract`: 6.6で保存したSceneの末尾`q`（UPGRADE-005）。EarthToMoon2など今回触れていないSceneも該当する。
 - `OmniTmpUrpMaterialMigrationTests`の3件: 期待する`Assets/Radial/Project/Development/ReferenceAssets/...`はHEADにも作業前の複製にも存在しない。
 - `OmniDotsRadialGuardTests.BuildValidation_RejectsRadialCameraTogetherWithSubScene`: `DotsRadialResearchBase`の有効なRadialCameraがプレビュー読み込みで検出されない（Sceneとコードは今回未変更）。

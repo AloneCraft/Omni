@@ -5612,12 +5612,12 @@ namespace Omni
         }
 
         /// <summary>
-        /// Editor の自己中心 Radial GPU Picking へ、描画と同じ camera-relative frame を
-        /// MaterialPropertyBlock へ書き込みます。公開ランタイム API ではありません。
+        /// Editor の自己中心 Radial GPU Picking と検証の撮影へ、描画と同じ camera-relative frame を
+        /// MaterialPropertyBlock へ書き込みます。検証アセンブリが内部メンバーを参照しないよう公開しています。
         /// </summary>
         /// <param name="block">値を書き込む一時 MaterialPropertyBlock。null は無視します。</param>
         /// <param name="frame">直近の描画で確定した有限な Radial GPU frame。</param>
-        internal static void WriteGpuFrameParameters(
+        public static void WriteGpuFrameParameters(
             MaterialPropertyBlock block, in Omni.Rendering.Radial.GpuFrame frame)
         {
             if (block == null)
@@ -5642,7 +5642,7 @@ namespace Omni
         /// <param name="block">値を書き込む一時 MaterialPropertyBlock。</param>
         /// <param name="radialTransform">対象 Renderer の論理姿勢から作った変換。</param>
         /// <param name="rigidAnchor">剛体アンカー用シェーダーなら true。</param>
-        internal static void WriteRadialTransformParametersForPicking(
+        public static void WriteRadialTransformParametersForPicking(
             MaterialPropertyBlock block,
             in Omni.Rendering.Radial.DrawTransform radialTransform,
             bool rigidAnchor)

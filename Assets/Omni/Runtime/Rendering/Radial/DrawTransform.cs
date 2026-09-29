@@ -285,7 +285,7 @@ namespace Omni.Rendering.Radial
         /// Mesh頂点は描画時だけ存在する連続な相対値です。Logicalの最小量子より小さい
         /// 表面オフセットを保持するため、合成結果をLogical.Vector3へ戻しません。
         /// </remarks>
-        internal bool TryComposeLocalPoint(
+        public bool TryComposeLocalPoint(
             in float3 positionOS,
             out float3 relativeMantissa,
             out float relativeExponent)
