@@ -1615,13 +1615,16 @@ namespace Omni.Converter{
             return true;
         }
 
-        private static void ApplyDefinedKeywords(Material material,string[] names){
+        internal static void ApplyDefinedKeywords(Material material,string[] names){
             material.shaderKeywords=Array.Empty<string>();
             if(material.shader==null||names==null){
                 return;
             }
+            // Materialは今のShaderが宣言しない古いkeywordを保存していることがある。効かないので読み飛ばす。
+            // new LocalKeyword(shader,name) は宣言が無いとErrorログを出すので、FindKeywordで調べる。
+            LocalKeywordSpace keywordSpace=material.shader.keywordSpace;
             for(int index=0;index<names.Length;index++){
-                var keyword=new LocalKeyword(material.shader,names[index]);
+                LocalKeyword keyword=keywordSpace.FindKeyword(names[index]);
                 if(keyword.isValid){
                     material.SetKeyword(keyword,true);
                 }

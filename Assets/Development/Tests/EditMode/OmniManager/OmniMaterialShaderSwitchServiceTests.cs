@@ -635,6 +635,19 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(sameNamed[0].SourcePath,Is.Not.EqualTo(sameNamed[1].SourcePath));
         }
 
+        [Test]
+        public void ApplyDefinedKeywords_SkipsKeywordsTheShaderDoesNotDeclareWithoutLoggingAnError()
+        {
+            // Materialは、今のShaderが宣言しない古いkeyword（ControlPanel_Matの_EMISSIONなど）を保存していることがある。
+            // 宣言の無いkeywordは効かないので読み飛ばすだけでよく、Errorログ（LocalKeywordのコンストラクタが出す）を出してはならない。
+            Material material=CreateMaterial("StaleKeyword",this.m_Source);
+            OmniMaterialShaderSwitchService.ApplyDefinedKeywords(
+                material,new[] { "_EMISSION","_OMNI_TEST_KEYWORD_THE_SHADER_DOES_NOT_DECLARE" });
+
+            Assert.That(material.IsKeywordEnabled("_EMISSION"),Is.True);
+            Assert.That(material.shaderKeywords,Is.EquivalentTo(new[] { "_EMISSION" }));
+        }
+
         private Material CreateMaterial(string name,Shader shader)
         {
             string path=TestRoot+"/"+name+".mat";

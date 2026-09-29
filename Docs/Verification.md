@@ -25,6 +25,7 @@
 | 描画統合回帰Playerの生成（Windows D3D12。Sceneが使わないShaderのvariantはビルド中だけ外す） | `build-rendering-regression-windows`（数十分かかることがあり、呼び出し側の待ち時間を超えても Editor 内のビルドは続く。終了は `Logs/Editor.log` で判定する） |
 | Shader variantの実測（生き残りキーワード。対象以外はコンパイルせず、記録後にビルドを打ち切る） | `probe-shader-variants`（TMP_SDF-URP Lit）、`probe-shader-variants:terrain`（URP Terrain/Litとそのfork）。出力は`TestResults/ShaderVariants/*.json` |
 | 残すShaderの計算（回帰Player、EarthToMoon2、SolarSystem。ビルドせずに理由別の内訳と旧規則との差を出す） | `report-shader-closure`（`TestResults/ShaderClosure/closure-report.txt`） |
+| Shader切替の履歴に残るMaterialのkeywordのうち、Shaderが宣言しないもの（切替中＝Radial有効で実行。`_EMISSION`のErrorログの調査に使った） | `report-material-keyword-mismatch`（`TestResults/MaterialKeywords/keyword-mismatch.txt`） |
 | Shader keyword の方針の検査（`Docs/ShaderVariantPolicy.md`。fork と URP 原本の keyword 集合、手書き Shader の Budget） | `report-shader-keywords`（`TestResults/ShaderKeywords/keyword-report.txt`）、`run-editmode-tests:Omni.Editor.Manager.Tests.OmniShaderKeywordInventoryTests` |
 | Checker Decal専用Sceneの生成 | `build-decal-verification` |
 | Functions検証Sceneの共通操作と一覧 | `run-functions-verification-tests`、`build-functions-verification-list`、`install-verification-scene-controls` |

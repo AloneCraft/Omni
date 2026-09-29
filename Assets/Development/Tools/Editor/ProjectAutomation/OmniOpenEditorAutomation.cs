@@ -1034,6 +1034,12 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "report-material-keyword-mismatch")
+            {
+                WriteResponse(id, true, OmniMaterialKeywordMismatchReport.Run());
+                return;
+            }
+
             const string probeShaderVariantsPrefix = "probe-shader-variants:";
             if (command.StartsWith(probeShaderVariantsPrefix, StringComparison.Ordinal))
             {

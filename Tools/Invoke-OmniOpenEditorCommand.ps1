@@ -78,6 +78,7 @@ param(
             'probe-shader-variants',
             'report-shader-closure',
             'report-shader-keywords',
+            'report-material-keyword-mismatch',
             'build-rendering-regression-webgpu',
             'run-planet-surface-tests',
             'run-overlay-brg-regression-tests',
