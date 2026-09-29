@@ -223,12 +223,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### RADIAL-GEN-001: 旧方式の写しに依存する検証の作り直し
 
-- 状態: 未着手（2026-09-29に`Assets/Radial`を追跡から外した後の残り。ユーザー判断で次の作業）。
+- 状態: 作業中（2026-09-29〜）。
+- 決定（ユーザー判断、2026-09-29）: 比較する検証は、同じCamera・同じフレームで「URP本来のShader／Radial恒等／Radial対数」を並べる。Radial恒等はRadial ShaderのままRendererまたはTerrainごとに写像を恒等にしたもの（`RadialIdentityWarp`、`Architecture.md`）で、Legacy経路だけで描く（Scene BRGは対数の列で検証する）。カリングがURPと変わっても問題にしない（記録はする）。保存するSceneは元Materialだけを参照し、Radial側の列は使うときにMaterialを差し替える（保存しない）。対象は、TerminalShadowIsolation（全6被写体を「URP／恒等Legacy／対数Legacy／対数Scene BRG」の4列）と、標準URP Shader検証Module（22 Moduleを3列。TerrainとSpatialMappingWireframeも含む）。
+- 済み: `RadialIdentityWarp`（46a3c286）。生成済みのBRG Shaderがある前提だったテスト（`RadialSceneBatchRendererServiceTests.RuntimeDetail_PreservesAtlasInDrawReference`、PlanetSurfaceの`SurfaceMaterialLayoutTests`・`SurfaceRuntimeMaterialTests`）は、使う前に`RadialSceneBrgEditorIntegration.TryEnsureBrgShader`で生成する。
+- 残り: 標準URP Moduleの3列化、TerminalShadowIsolationの4列化と使うときの差替、下記のビルダー・テスト、ほかに生成物の固定パスを前提にするテスト（`CanonicalRadialLitOwnershipTests`のsidecar、`DecalBrg*Diagnostic`、`PlanetSurfaceBuildDataProfileTests`と`EarthToMoon2PlayerBuilder`の`Assets/Radial/PlanetSurfaceBuild`、`SphereLabelPrefabBuilder`、`GalaxyScaleProbe`）。
 - 事実: 次の検証用ビルダー・道具・テストは、旧方式の変換器（`RadialMaterialConverter`）で`Assets/Radial/Project`に写しを作り、その写しを使うScene・比較を組み立てる。生成物を追跡しない現在は、新規cloneで写しが無く、ビルダーを実行すると写しを参照するSceneが保存される（Decalの検証スイートは実行中にDecal／DecalDemoを作り直して保存する。コミットしない）。
   - `LightingVerificationSceneBuilder`、`LightingVerificationTerminalSsaoIsolation`、`LightingVerificationTerminalBallReduction`（パスの接頭辞`Assets/Radial/Project/`で元Materialを逆算する）
   - `DecalVerificationSceneBuilder`、`DecalOctaveDemoWindow`、Galaxyのビルダー（`GalaxyMaterialBuilder`、`GalaxyScaleProbe`）、旧`EarthToMoonBuilder`
   - テスト: `LightingVerificationSceneTests.TerminalShadowIsolationScene_HasTerminalScaleAndBrgStressControls`、`RenderingRegressionSceneTests.SharedFixture_DecalUsesAssetsRadialMaterialAndShaderGraph`、`OmniAssetGenerationContractTests`（旧パス）、`DecalVerificationSceneTests.TerminalGraphChecker_*`（前のテストが残した写しで実行順に依存）
-- 次の判断: 各検証を「標準状態で保存し、使うときに切り替える」方式へ移すか、写しに依存する検証Sceneを生成物として扱い使う前にビルダーで作り直すか。
 
 ### RADIAL-GEN-002: 今回の全回帰で見つかった、以前からの失敗
 
@@ -236,6 +238,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - `TransformSceneSerializationTests.AllScenes_TransformUsesCurrentRawLimbContract`: 6.6で保存したSceneの末尾`q`（UPGRADE-005）。EarthToMoon2など今回触れていないSceneも該当する。
 - `OmniTmpUrpMaterialMigrationTests`の3件: 期待する`Assets/Radial/Project/Development/ReferenceAssets/...`はHEADにも作業前の複製にも存在しない。
 - `OmniDotsRadialGuardTests.BuildValidation_RejectsRadialCameraTogetherWithSubScene`: `DotsRadialResearchBase`の有効なRadialCameraがプレビュー読み込みで検出されない（Sceneとコードは今回未変更）。
+- `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal`（`run-planet-surface-tests`）: 月面のBRG Shader（`ProceduralSurface`の生成物）を生成したEditorセッションで、その後の最初の実行だけ失敗し、2回目以降は合格する（3回再現）。失敗時の画素は背景色そのもの（draw数は1で、物体が1画素も描かれない）。生成をスイートの途中から開始前へ移しても同じ。Cameraの近遠・投影・culling行列は合格時と同一。テスト用Shaderは`DOTS_INSTANCING_ON`の1 variantだけで、事前に同期コンパイル済み。原因は未確定。以前は生成物を追跡していたため、新規cloneでも生成が起きず表面化しなかった。
 - `OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`: 切替で新しく記録する生成物があることを前提にし、既に生成済みだと保存が試行されず失敗する（実行順に依存）。
 - 統合切替の標準化は、検証用に意図してOmni同梱Shaderを使うMaterial（Module 16の`_Omni`、`FloorUvDemo_Current`等）も元のURP Shaderへ戻す。それを往復するテストは実行のたびに差分を作る（HEADへ戻して扱った）。
 - Garden（21件）とOasis（30件）の切れた参照: MeshCollider／MeshFilter／Particleのメッシュ、PlayableDirectorのSceneバインディング。今回の書き換えの対象外。

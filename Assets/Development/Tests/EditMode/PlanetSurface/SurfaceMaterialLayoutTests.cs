@@ -2,13 +2,18 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
 
 namespace Omni.PlanetSurface.Tests{
     /// <summary>BRGが描画を拒否するパス間の材質定数バッファ不一致を検出します。</summary>
     public sealed class SurfaceMaterialLayoutTests{
-        [TestCase("Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader")]
-        [TestCase("Assets/Radial/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader")]
-        public void EveryPass_HasIdenticalMaterialConstantLayout(string path){
+        private const string SourceShaderPath="Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader";
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void EveryPass_HasIdenticalMaterialConstantLayout(bool generated){
+            string path=generated?GeneratedShaderPath():SourceShaderPath;
             var blocks=Regex.Matches(File.ReadAllText(path),@"CBUFFER_START\(UnityPerMaterial\)(.*?)CBUFFER_END",RegexOptions.Singleline)
                 .Cast<Match>().Select(m=>Regex.Replace(m.Groups[1].Value,@"\s+","")).ToArray();
             Assert.That(blocks.Length,Is.EqualTo(4),"Forward/Shadow/Depth/DepthNormalsをすべて検証します。");
@@ -40,10 +45,7 @@ namespace Omni.PlanetSurface.Tests{
                 "微細カラーはNASA低周波カラーを最大3%だけ変化させます。");
             const string modulation=
                 "color.rgb *= SurfaceDetailAlbedoMultiplier(detailRoughness, detailBlend, microGrain);";
-            string[] paths={
-                "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader",
-                "Assets/Radial/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader"
-            };
+            string[] paths={SourceShaderPath,GeneratedShaderPath()};
             foreach(string path in paths){
                 string shader=File.ReadAllText(path);
                 Assert.That(Regex.Matches(shader,Regex.Escape(modulation)).Count,Is.EqualTo(1),
@@ -72,10 +74,7 @@ namespace Omni.PlanetSurface.Tests{
             string inject=File.ReadAllText("Assets/Omni/Runtime/Sharders/RadialInject.hlsl");
             StringAssert.Contains("OmniRadialObjectToLogicalCameraRelative",inject,
                 "巨大な絶対座標やRadial warp後座標を影行列へ渡してはいけません。");
-            string[] paths={
-                "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader",
-                "Assets/Radial/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader"
-            };
+            string[] paths={SourceShaderPath,GeneratedShaderPath()};
             foreach(string path in paths){
                 string shader=File.ReadAllText(path);
                 Assert.That(Regex.Matches(shader,"OmniRadialObjectToLogicalCameraRelative\\(").Count,
@@ -84,6 +83,15 @@ namespace Omni.PlanetSurface.Tests{
                 StringAssert.Contains("ApplyShadowBias",shader,
                     $"{path} のShadowCasterはURPの標準shadow biasを適用します。");
             }
+        }
+
+        /// <summary>BRG Shaderは追跡しない生成物なので、以前の生成が残っている前提にせず、ここで作ります。</summary>
+        internal static string GeneratedShaderPath(){
+            Shader source=AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
+            Assert.That(source,Is.Not.Null);
+            Assert.That(Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.TryEnsureBrgShader(
+                source,out Shader generated,out string reason),Is.True,reason);
+            return AssetDatabase.GetAssetPath(generated);
         }
     }
 }

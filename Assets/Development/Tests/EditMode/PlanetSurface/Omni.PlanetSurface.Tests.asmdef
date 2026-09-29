@@ -7,6 +7,7 @@
     "Radial.Runtime",
     "Omni.BatchRendering.Runtime",
     "Omni.Converter",
+    "Omni.Editor",
     "Unity.RenderPipelines.Universal.Runtime",
     "Unity.RenderPipelines.Core.Runtime"
   ],

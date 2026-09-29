@@ -678,10 +678,13 @@ namespace Omni.BatchRendering.Tests
                 out Material sidecar);
             Shader surfaceShader = AssetDatabase.LoadAssetAtPath<Shader>(
                 "Assets/Omni/Demo/EarthToMoon/Shaders/PlanetSurface/ProceduralSurface.shader");
-            Shader generatedShader = AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Radial/BRG/Shaders/95f0dc79d8a5e3e4c8099230636e4f4c_BRG.shader");
             Assert.That(surfaceShader, Is.Not.Null);
-            Assert.That(generatedShader, Is.Not.Null);
+            // BRG Shaderは追跡しない生成物なので、以前の生成が残っている前提にせず、ここで作ります。
+            Assert.That(
+                Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.TryEnsureBrgShader(
+                    surfaceShader, out Shader generatedShader, out string generationReason),
+                Is.True,
+                generationReason);
             source.name = "MoonProcedural";
             source.shader = surfaceShader;
             source.enableInstancing = true;

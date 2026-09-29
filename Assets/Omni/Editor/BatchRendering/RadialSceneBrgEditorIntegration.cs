@@ -2000,6 +2000,42 @@ namespace Omni.Editor.BatchRendering
 
         internal static Shader GetExpectedBrgShaderForTests(Shader source) =>
             GetExpectedBrgShader(source);
+
+        /// <summary>
+        /// 元ShaderのBRG Shader（UsePass先を含む）だけを生成します。sidecarとManifestには書きません。
+        /// BRG Shaderは追跡しない生成物なので、テストや検証は以前の生成が残っている前提にせず、使う前にこれで作ります。
+        /// </summary>
+        internal static bool TryEnsureBrgShader(
+            Shader source,
+            out Shader brgShader,
+            out string reason)
+        {
+            brgShader = null;
+            EnsureFolder(OmniGeneratedAssetPaths.GeneratedRoot, "BRG");
+            EnsureFolder(GeneratedRoot, "Shaders");
+            var plans = new Dictionary<Shader, BrgShaderPlan>();
+            var orderedPlans = new List<BrgShaderPlan>();
+            if (!TryPlanBrgShaderTree(
+                    source, null, plans, orderedPlans, new HashSet<Shader>(),
+                    out BrgShaderPlan plan, out reason))
+            {
+                return false;
+            }
+
+            foreach (BrgShaderPlan ordered in orderedPlans)
+            {
+                bool terrainInputChanged = false;
+                if (ordered.UsesTerrainInput)
+                {
+                    terrainInputChanged =
+                        WriteBrgTerrainInput(ordered.TerrainInputPath, ordered.TerrainInputText);
+                }
+                WriteBrgShader(ordered, terrainInputChanged);
+            }
+
+            brgShader = plan.Result;
+            return brgShader != null;
+        }
         /// <summary>
         /// 元Shaderを変更せず、全HLSL passへDOTS variantを持つBRG Shader本文を作ります。
         /// ここではファイルを書き込みません。変換できない場合は理由を返し、呼出し側は

@@ -3,6 +3,7 @@
     "rootNamespace": "Omni.BatchRendering.Tests",
     "references": [
         "Omni.BatchRendering.Runtime",
+        "Omni.Editor",
         "Radial.Runtime",
         "Unity.Collections",
         "UnityEngine.TestRunner",
