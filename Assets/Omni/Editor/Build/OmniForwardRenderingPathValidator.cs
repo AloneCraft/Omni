@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -36,15 +38,93 @@ namespace Omni.Editor.Build
             }
 
             GameObject[] roots = scene.GetRootGameObjects();
+            bool validatedBuildTargetRenderers = false;
             for (int rootIndex = 0; rootIndex < roots.Length; rootIndex++)
             {
                 RadialCamera[] radialCameras =
                     roots[rootIndex].GetComponentsInChildren<RadialCamera>(true);
                 for (int cameraIndex = 0; cameraIndex < radialCameras.Length; cameraIndex++)
                 {
+                    if (!validatedBuildTargetRenderers)
+                    {
+                        validatedBuildTargetRenderers = true;
+                        if (!TryValidateBuildTargetRenderers(report.summary.platform, out string targetReason))
+                        {
+                            throw new BuildFailedException(
+                                $"Omni camera '{radialCameras[cameraIndex].name}' in scene '{scene.path}' " +
+                                $"is built with unsupported URP Renderers. {targetReason}");
+                        }
+                    }
+
                     ValidateCamera(radialCameras[cameraIndex], pipeline, scene.path);
                 }
             }
+        }
+
+        /// <summary>
+        /// ビルド対象の品質レベルが参照する URP 資産の Renderer に、Deferred / Deferred+ が無いことを検証します。
+        /// URP は対象資産の Renderer に 1 つでも Deferred があると、使わなくても全 Shader の GBuffer パスと
+        /// Deferred 用 Shader を Player に入れます。Omni は Deferred 非対応なので、Shader variant の
+        /// コンパイル時間を増やすだけの設定を、Radial Camera を含む Player build で fail-closed にします。
+        /// </summary>
+        internal static bool TryValidateBuildTargetRenderers(BuildTarget target, out string reason)
+        {
+            var renderers = new List<(string label, RenderingMode mode)>();
+            var assets = new List<UniversalRenderPipelineAsset>();
+            NamedBuildTarget named =
+                NamedBuildTarget.FromBuildTargetGroup(BuildPipeline.GetBuildTargetGroup(target));
+            QualitySettings.GetRenderPipelineAssetsForPlatform(
+                named.TargetName, out HashSet<UniversalRenderPipelineAsset> qualityAssets,
+                out bool allQualityLevelsAreOverridden);
+            assets.AddRange(qualityAssets);
+            if ((assets.Count == 0 || !allQualityLevelsAreOverridden) &&
+                GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset defaultAsset)
+            {
+                assets.Add(defaultAsset);
+            }
+
+            for (int assetIndex = 0; assetIndex < assets.Count; assetIndex++)
+            {
+                UniversalRenderPipelineAsset asset = assets[assetIndex];
+                if (asset == null)
+                {
+                    continue;
+                }
+
+                foreach (ScriptableRendererData data in asset.rendererDataList)
+                {
+                    if (data is UniversalRendererData universal)
+                    {
+                        renderers.Add(($"{asset.name} > {universal.name}", universal.renderingMode));
+                    }
+                }
+            }
+
+            reason = DescribeUnsupportedRenderers(renderers);
+            return reason.Length == 0;
+        }
+
+        /// <summary>Deferred / Deferred+ の Renderer を列挙した文言を返します。無ければ空文字列です。</summary>
+        internal static string DescribeUnsupportedRenderers(
+            IEnumerable<(string label, RenderingMode mode)> renderers)
+        {
+            var found = new StringBuilder();
+            foreach ((string label, RenderingMode mode) in renderers)
+            {
+                if (mode == RenderingMode.Deferred || mode == RenderingMode.DeferredPlus)
+                {
+                    found.Append(found.Length == 0 ? string.Empty : ", ").Append(label).Append(" (").Append(mode).Append(')');
+                }
+            }
+
+            if (found.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            return "Omni supports only URP Forward and Forward+. These Renderers are in the URP assets " +
+                "included in this build and use Deferred, which adds unused GBuffer passes to every " +
+                "shader: " + found + ". Set them to Forward+ (or Forward).";
         }
 
         internal static bool TryValidateRenderingMode(

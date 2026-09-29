@@ -9,6 +9,7 @@
     "Omni.BatchRendering.Runtime",
     "Omni.Converter",
     "Omni.Editor",
+    "Omni.Manager",
     "Unity.Mathematics",
     "Unity.RenderPipelines.Core.Editor",
     "Unity.RenderPipelines.Core.Runtime",

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using Omni.Editor.Build;
 using UnityEditor;
@@ -27,6 +28,44 @@ namespace Omni.Editor.Manager.Tests
                 OmniForwardRenderingPathValidator.TryValidateRenderingMode(
                     mode, out string reason));
             StringAssert.Contains("only URP Forward and Forward+", reason);
+        }
+
+        [Test]
+        public void DescribeUnsupportedRenderers_ListsOnlyDeferredRenderers()
+        {
+            {
+                // Forward と Forward+ だけなら空
+                string reason = OmniForwardRenderingPathValidator.DescribeUnsupportedRenderers(
+                    new List<(string, RenderingMode)>
+                    {
+                        ("PC_High > High", RenderingMode.ForwardPlus),
+                        ("PC_High > Cockpit", RenderingMode.Forward),
+                    });
+                Assert.AreEqual(string.Empty, reason);
+            }
+            {
+                // Deferred と Deferred+ は資産名つきで列挙し、Forward 系は載せない
+                string reason = OmniForwardRenderingPathValidator.DescribeUnsupportedRenderers(
+                    new List<(string, RenderingMode)>
+                    {
+                        ("PC_Low > Low", RenderingMode.Deferred),
+                        ("PC_High > High", RenderingMode.ForwardPlus),
+                        ("Mobile_Low > Low", RenderingMode.DeferredPlus),
+                    });
+                StringAssert.Contains("PC_Low > Low (Deferred)", reason);
+                StringAssert.Contains("Mobile_Low > Low (DeferredPlus)", reason);
+                StringAssert.DoesNotContain("PC_High", reason);
+            }
+        }
+
+        [TestCase(BuildTarget.StandaloneWindows64)]
+        [TestCase(BuildTarget.WebGL)]
+        public void BuildTargetRenderers_ContainNoDeferredRenderer(BuildTarget target)
+        {
+            Assert.IsTrue(
+                OmniForwardRenderingPathValidator.TryValidateBuildTargetRenderers(
+                    target, out string reason),
+                reason);
         }
 
         [Test]

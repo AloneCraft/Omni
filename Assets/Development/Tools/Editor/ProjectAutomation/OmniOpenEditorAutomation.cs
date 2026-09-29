@@ -1022,6 +1022,18 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "report-shader-closure")
+            {
+                WriteResponse(id, true, OmniShaderClosureReport.Run());
+                return;
+            }
+
+            if (command == "probe-shader-variants")
+            {
+                WriteResponse(id, true, OmniShaderVariantProbe.Run());
+                return;
+            }
+
             if (command == "build-rendering-regression-webgpu")
             {
                 WriteResponse(

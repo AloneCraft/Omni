@@ -22,6 +22,9 @@
 | Radial Shader 変換・Forward制約 | `run-shader-pipeline-validator-tests` |
 | 描画統合回帰の生成 | `build-rendering-regression` |
 | 描画統合回帰の契約 | `run-rendering-regression-contract-tests` |
+| 描画統合回帰Playerの生成（Windows D3D12。Sceneが使わないShaderのvariantはビルド中だけ外す） | `build-rendering-regression-windows`（数十分かかることがあり、呼び出し側の待ち時間を超えても Editor 内のビルドは続く。終了は `Logs/Editor.log` で判定する） |
+| Shader variantの実測（TMP_SDF-URP Litの生き残りキーワード。記録後にビルドを打ち切る） | `probe-shader-variants`（`TestResults/ShaderVariants/*.json`） |
+| 残すShaderの計算（回帰Player、EarthToMoon2、SolarSystem。ビルドせずに理由別の内訳と旧規則との差を出す） | `report-shader-closure`（`TestResults/ShaderClosure/closure-report.txt`） |
 | Checker Decal専用Sceneの生成 | `build-decal-verification` |
 | Functions検証Sceneの共通操作と一覧 | `run-functions-verification-tests`、`build-functions-verification-list`、`install-verification-scene-controls` |
 | 実旧床UV式の独立した比較デモ | `build-legacy-floor-uv-demo`（専用Shaderのみ）、`build-floor-uv-demo-scene`（永続Scene/材質/mesh）、`run-legacy-floor-uv-demo-tests` |
@@ -248,3 +251,21 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File Tools/Invoke-OmniTermina
 正式条件は120 warmup＋600 sampleを3回、正順・逆順・正順で実行します。`SV-04`だけはOverlayを表示したまま計測セッション限定hover停止を使用し、終了、例外、Play Mode遷移、Domain Reloadで通常値へ復元します。`SV-07`は3軸Grid平面だけを停止します。開始・終了のworkspace fingerprintが異なるrunは無効です。
 
 Scene View hover原因を`CONFIRMED`とするには、`SV-03`が`SV-01`より3回ともP50またはP95で1 ms以上かつ15%以上悪化し、`SV-04`で差の80%以上が回復し、専用marker合計がMain Thread差の70%以上を説明する必要があります。修正後は`SV-03`と`SV-01`のP50/P95差を1 ms未満または10%未満とし、修正後P95へ15%または1 msの大きい方を回帰guard bandとして設定します。Standaloneは同じrevisionの`build-performance:Terminal`で生成したWindows 64-bit Development IL2CPP Playerだけを比較対象にします。
+
+## 開発用Playerビルドのshader間引き
+
+回帰Player、EarthToMoon2、SolarSystemの3つのビルダーだけが、ビルドの間だけ共通の仕組み（`OmniBuildShaderScope`、`Assets/Omni/Editor/Build/`）でShader variantを外します。製品のPlayer Buildには適用しません（利用者のコードが実行時に探すShaderを落とす危険があるため）。各ビルダーは、対象Sceneと、理由つきで追加で残すShaderだけを渡します。
+
+- 残すShaderは`OmniBuildShaderClosure`が資産のパスと理由で求めます（名前は表示用）。理由は次のとおりです。
+  - `scene`: Sceneの`AssetDatabase.GetDependencies`にあるShader。
+  - `pipeline`: 対象ビルドの品質レベルが参照するURP資産、Renderer Data（2D Rendererは除く。Sceneが参照していれば`scene`）、URPグローバル設定（Editorアセンブリの設定は除く）が直接持つShader。
+  - `project-settings`: `ProjectSettings/GraphicsSettings.asset`と`VFXManager.asset`が直接持つShader。
+  - `brg-sidecar`: SceneのMaterialに対応するBRG sidecar MaterialのShader。
+  - `dependency` / `usepass` / `fallback`: 残すShaderのShaderLab本文の宣言を辿ったもの。`Dependency`は名前だけを読み、`Shader.GetDependency`で解決します（例: URP Terrainの`AddPassShader`／`BaseMapShader`／`BaseMapGenShader`）。Shader Graphの生成Shaderは本文が読めないので、Fallbackは固定の内部Shaderを残します。
+  - `runtime-lookup`: 実行時に`Shader.Find`で探すShader。探すコードを持つアセンブリ自身が`[assembly: OmniRuntimeShaderLookup("名前", "理由")]`で宣言し、`OmniRuntimeShaderLookups`が読み込み済みのアセンブリから集めます（製品が検証などの他アセンブリのShader名を持たないため）。コード中の`Shader.Find("...")`の文字列が、そのファイルのアセンブリの宣言に含まれることは、テスト（`OmniRuntimeShaderLookupsTests`）が検査します。
+  - `catalog-pair`: 残したShaderの、`OmniShaderCatalog`にある元 ↔ Radialの対応先。
+  - `extra`: ビルダーが理由つきで足したShader。
+- 元のURP版のShaderは、Sceneが参照していれば外しません（URP標準のTerrainなどが使えなくなるため）。目録の対応は、外す判断ではなく、対の片方を一緒に残すために使います。
+- 版が合わないとき: 目録の`UnityVersion`／`UrpVersion`が今のUnity／URPと一致しない、または目録が無いときは、対応を使わず、**何も外さずに**警告を出します（除外は最適化であり、正しさの条件ではないためビルドは止めません）。
+- `Hidden/`の扱い: どの理由にも当たらない`Hidden/`のShaderは、`StripUnclassifiedHidden`がfalseのとき外さずにログへ出します（デモの既定）。回帰Playerはtrueです。前回のビルドでコンパイルされた`Hidden/`の109個のうち107個が理由を持ち、残る2個（`Hidden/Omni/EditorGridDepth`、`Hidden/VoxelizeShader`）はEditor専用であることを`report-shader-closure`で確認しました。
+- 外した数と、残した理由別の数は、ビルドの最後にログへ出ます。長いビルドは呼び出し側の待ち時間（1,800秒）を超えても、Editor内では続きます。完了は`Logs/Editor.log`の`Build Finished`で判定します。

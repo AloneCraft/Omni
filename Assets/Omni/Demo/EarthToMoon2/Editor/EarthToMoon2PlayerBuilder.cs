@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using Omni.Editor.Build;
 using Omni.PlanetSurface;
 using UnityEditor;
 using UnityEditor.Build;
@@ -133,18 +134,16 @@ namespace Omni.EarthToMoon2.Editor{
             if(Directory.Exists(folder)){Directory.Delete(folder,true);}
             Debug.Log(LogPrefix+target+"のビルドを始めます。出力="+location);
             BuildReport report;
-            UsedShaders=CollectUsedShaders();
-            s_Stripped.Clear();
             Building=true;
             try{
-                report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
-                    scenes=new[]{EarthToMoon2SceneBuilder.ScenePath},locationPathName=location,target=target,targetGroup=group,options=BuildOptions.None
-                });
+                using(OmniBuildShaderScope.Begin(CreateShaderRequest(target))){
+                    report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
+                        scenes=new[]{EarthToMoon2SceneBuilder.ScenePath},locationPathName=location,target=target,targetGroup=group,options=BuildOptions.None
+                    });
+                }
             }finally{
                 Building=false;
-                UsedShaders=null;
             }
-            LogStripped();
             if(report.summary.result!=BuildResult.Succeeded){
                 throw new InvalidOperationException(target+"のビルドに失敗しました: "+report.summary.result+" エラー"+report.summary.totalErrors+"件");
             }
@@ -184,37 +183,21 @@ namespace Omni.EarthToMoon2.Editor{
         internal static bool Building{get;private set;}
         /// <summary>このビルダーのWebGPU版を作っている間か(EarthToMoon2WebGpuSceneDegraderが見ます)。</summary>
         internal static bool BuildingWebGpu{get;private set;}
-        /// <summary>EarthToMoon2のSceneから使われるシェーダーの名前(とそのBRG版)。ビルドの間だけ設定します。</summary>
-        internal static HashSet<string> UsedShaders{get;private set;}
-        private static readonly Dictionary<string,int> s_Stripped=new Dictionary<string,int>();
+        /// <summary>移行前から手書きで残していたシェーダー。実行時に既定の材質や変換で使われうるため、理由つきで残す（共通の仕組みへ移した後も同じものが残ること）。</summary>
+        private static readonly string[] s_LegacyKeep={
+            "Universal Render Pipeline/Lit","Universal Render Pipeline/Unlit","Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit","Custom/StencilOnly"
+        };
 
         /// <summary>
-        /// Sceneの依存(材質とコンポーネントが参照するシェーダー。WebGPU版では差し替える月の定義の依存も)から、使うシェーダーの名前を集めます。
-        /// BRGのsidecarシェーダーは元のシェーダーのGUIDで名付けられる(Omni/Generated/BRG/&lt;GUID&gt;)ので、それも加えます。
+        /// 残すシェーダーの計算(OmniBuildShaderScope)へ渡す入力です。Sceneの依存(WebGPU版では差し替える月の定義の依存も)、
+        /// 対象ビルドのURP資産、シェーダー自身のDependency/UsePass/Fallbackの宣言から、使うシェーダーを集めます。
         /// </summary>
-        private static HashSet<string> CollectUsedShaders(){
-            var names=new HashSet<string>(StringComparer.Ordinal);
-            var roots=new List<string>{EarthToMoon2SceneBuilder.ScenePath};
-            if(BuildingWebGpu){roots.Add(WebGpuMoonDefinitionPath);}
-            foreach(string path in AssetDatabase.GetDependencies(roots.ToArray(),true)){
-                var shader=AssetDatabase.LoadAssetAtPath<Shader>(path);
-                if(shader==null){continue;}
-                names.Add(shader.name);
-                names.Add("Omni/Generated/BRG/"+AssetDatabase.AssetPathToGUID(path));
-            }
-            Debug.Log(LogPrefix+"Sceneが使うシェーダーは"+(names.Count/2)+"個です: "+string.Join(", ",names.Where(name=>!name.StartsWith("Omni/Generated/BRG/",StringComparison.Ordinal))));
-            return names;
-        }
-
-        internal static void RecordStripped(string shader,int variants){
-            s_Stripped.TryGetValue(shader,out int count);
-            s_Stripped[shader]=count+variants;
-        }
-
-        private static void LogStripped(){
-            if(s_Stripped.Count==0){return;}
-            Debug.Log(LogPrefix+"Sceneで使わないシェーダー"+s_Stripped.Count+"個の組み合わせ"+s_Stripped.Values.Sum()+"個を外しました: "+
-                string.Join(", ",s_Stripped.OrderByDescending(pair=>pair.Value).Select(pair=>pair.Key+"("+pair.Value+")")));
+        private static OmniBuildShaderRequest CreateShaderRequest(BuildTarget target){
+            var request=new OmniBuildShaderRequest{Label="EarthToMoon2ビルド",Target=target};
+            request.ScenePaths.Add(EarthToMoon2SceneBuilder.ScenePath);
+            if(BuildingWebGpu){request.ExtraRootAssetPaths.Add(WebGpuMoonDefinitionPath);}
+            foreach(string shaderName in s_LegacyKeep){request.KeepShader(Shader.Find(shaderName),"移行前から残していた既定の材質用");}
+            return request;
         }
 
         /// <summary>
@@ -364,30 +347,6 @@ namespace Omni.EarthToMoon2.Editor{
         public void OnProcessScene(Scene scene,BuildReport report){
             if(report==null||!EarthToMoon2PlayerBuilder.Building){return;}
             EarthToMoon2PlayerBuilder.SynchronizeSsao();
-        }
-    }
-
-    /// <summary>
-    /// EarthToMoon2PlayerBuilderのビルド中だけ、EarthToMoon2のSceneで使わないシェーダーの組み合わせを外します。
-    /// プロジェクトのResourcesなどから、TerrainやParticles、SpeedTree、ComplexLit、SimpleLit、TextMeshProのURP Litなどの
-    /// Radial版と元のURP版が入り、WebGPU版では圧縮前で約150MBを占めていました。Hidden/で始まる内部用のシェーダー、
-    /// Unity内蔵のシェーダー、Sceneが使うシェーダーとそのBRG版、下の一覧は残します。
-    /// </summary>
-    internal sealed class EarthToMoon2BuildShaderStripper:IPreprocessShaders{
-        /// <summary>Sceneの依存には現れないが、実行時に既定の材質や変換で使われうるため残すシェーダー。</summary>
-        private static readonly HashSet<string> s_Keep=new HashSet<string>(StringComparer.Ordinal){
-            "Universal Render Pipeline/Lit","Universal Render Pipeline/Unlit","Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit","Custom/StencilOnly"
-        };
-        public int callbackOrder=>10000;
-        public void OnProcessShader(Shader shader,ShaderSnippetData snippet,IList<ShaderCompilerData> data){
-            HashSet<string> used=EarthToMoon2PlayerBuilder.UsedShaders;
-            if(!EarthToMoon2PlayerBuilder.Building||used==null||data.Count==0){return;}
-            string name=shader.name;
-            if(name.StartsWith("Hidden/",StringComparison.Ordinal)||used.Contains(name)||s_Keep.Contains(name)){return;}
-            string path=AssetDatabase.GetAssetPath(shader);
-            if(!path.StartsWith("Assets/",StringComparison.Ordinal)&&!path.StartsWith("Packages/",StringComparison.Ordinal)){return;}
-            EarthToMoon2PlayerBuilder.RecordStripped(name,data.Count);
-            data.Clear();
         }
     }
 

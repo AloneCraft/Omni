@@ -75,6 +75,8 @@ param(
             'capture-lighting-reflection',
             'bake-lighting-verification',
             'build-rendering-regression-windows',
+            'probe-shader-variants',
+            'report-shader-closure',
             'build-rendering-regression-webgpu',
             'run-planet-surface-tests',
             'run-overlay-brg-regression-tests',

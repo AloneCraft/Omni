@@ -208,6 +208,15 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 受入: 非DOTS版を使った同一セッションでもBRG拒否0件・マゼンタ画素0。ShaderPatcherCorpus、HlslSidecarMaterializer、BRG Resident、Logical Projection、Camera組合せ、DOTSサンプルの各Gateが通ること。DOTSサンプルREADMEの「Unlitはcbuffer配置でBRGが拒否」の記述とEG経路の割り当てを再評価する。
 - Guardrail: エラー抑制、Error Pause解除、Editor再起動を修正として扱わない。
 
+### RENDER-PLAYER-001: 回帰Playerのスモークで、MeshRenderer経路の6件が描画されない
+
+- 状態: 未解決・原因の切り分け待ち（2026-09-29）。
+- 事実: Windows D3D12のPlayer（`Build/OmniRenderingRegression/Windows`、Unity 6000.6.0f1）でSmokeを2回実行し、どちらも20件中14件が合格、6件（DEP-001の2件、SCL-001の4件）が「rendered-sample evidence無し」（renderedSampleCount=0、画面は全面黒）で不合格。VFX、ECS Omni BRG、VFX Hybridは合格。同じSmokeをEditor（`run-rendering-regression-smoke`）で実行すると、DEP-001は合格（サンプル15,730）、SCL-001は描画されるが画面誤差38pxで不合格、VFXとECSは色誤差で不合格。Editor側にも別の不合格がある。
+- 観測: Playerログに、BRG sidecar Shader `Omni/Generated/BRG/d5c4fa78…`（`RadialGlobalLit`由来と推定）が「not SRP Batcher compatible. Reason: UnityPerMaterial CBuffer inconsistent size inside a SubShader」で拒否される警告が出る。MeshRenderer経路はSceneのBRG sidecarで描かれるので、これが原因の候補（仮説。未確認）。関連する既知の項目: RENDER-SRPB-001（Radial Shaderのcbuffer配置。理由の文言は異なる）。
+- 切り分け済み: 2回目の実行でも同じ（再現する）。ストリッパーは残す集合のShaderのvariantを変えないので原因ではないはずだが、ストリッパーを止めたビルドとの比較（約40分）はまだ。6.6のWindows Player実描画は、これが初回の実行で、比較できる基準がない（`Docs/RenderingRegression.md`のNotRun）。
+- 次: (1) ストリッパー無効のビルド（`StripUnusedShaders=false`）で同じ6件が出るかを確認する。(2) 出るなら、sidecar Shaderの`UnityPerMaterial`をPlayerのvariantごとに調べる（`probe-shader-variants`の対象を広げる）。
+- Guardrail: 警告の抑制、Error Pause解除、ケースの除外を修正として扱わない。
+
 ### RENDER-BRG-MV-001: Scene BRGの物体がObject MotionVectorsを書かない
 
 - 状態: 標準描画（RadialCamera無効）で移動するScene BRG物体は修正・GPU検証済み（2026-09-28）。RadialCamera有効時のBRGのObject MotionVectorsは未検証。

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using Omni.Editor.Build;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -96,13 +97,12 @@ namespace Omni.SolarSystem.Editor{
             if(Directory.Exists(folder)){Directory.Delete(folder,true);}
             Debug.Log(LogPrefix+target+" のビルドを始めます。出力="+location);
             BuildReport report;
-            UsedShaders=CollectUsedShaders();
-            s_Stripped.Clear();
             Building=true;
             try{
-                report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{SolarSystemSceneBuilder.ScenePath},locationPathName=location,target=target,targetGroup=group,options=BuildOptions.None});
-            }finally{Building=false;UsedShaders=null;}
-            if(s_Stripped.Count>0){Debug.Log(LogPrefix+"Scene で使わないシェーダー "+s_Stripped.Count+" 個の組み合わせ "+s_Stripped.Values.Sum()+" 個を外しました。");}
+                using(OmniBuildShaderScope.Begin(CreateShaderRequest(target))){
+                    report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{SolarSystemSceneBuilder.ScenePath},locationPathName=location,target=target,targetGroup=group,options=BuildOptions.None});
+                }
+            }finally{Building=false;}
             if(report.summary.result!=BuildResult.Succeeded){
                 throw new InvalidOperationException(target+" のビルドに失敗しました: "+report.summary.result+" エラー "+report.summary.totalErrors+" 件");
             }
@@ -133,23 +133,19 @@ namespace Omni.SolarSystem.Editor{
         }
 
         internal static bool Building{get;private set;}
-        internal static HashSet<string> UsedShaders{get;private set;}
-        private static readonly Dictionary<string,int> s_Stripped=new Dictionary<string,int>();
 
-        /// <summary>Scene の依存（材質が参照するシェーダー）とその BRG 版（Omni/Generated/BRG/&lt;GUID&gt;）の名前を集めます。</summary>
-        private static HashSet<string> CollectUsedShaders(){
-            var names=new HashSet<string>(StringComparer.Ordinal);
-            foreach(string path in AssetDatabase.GetDependencies(new[]{SolarSystemSceneBuilder.ScenePath},true)){
-                var shader=AssetDatabase.LoadAssetAtPath<Shader>(path);
-                if(shader==null){continue;}
-                names.Add(shader.name);
-                names.Add("Omni/Generated/BRG/"+AssetDatabase.AssetPathToGUID(path));
-            }
-            Debug.Log(LogPrefix+"Scene が使うシェーダー: "+string.Join(", ",names.Where(n=>!n.StartsWith("Omni/Generated/BRG/",StringComparison.Ordinal))));
-            return names;
+        /// <summary>移行前から手書きで残していたシェーダー。実行時に既定の材質や変換で使われうるため、理由つきで残す（共通の仕組みへ移した後も同じものが残ること）。</summary>
+        private static readonly string[] s_LegacyKeep={
+            "Universal Render Pipeline/Lit","Universal Render Pipeline/Unlit","Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit","Custom/StencilOnly"
+        };
+
+        /// <summary>残すシェーダーの計算（OmniBuildShaderScope）へ渡す入力です。Scene の依存、対象ビルドの URP 資産、シェーダー自身の宣言から使うシェーダーを集めます。</summary>
+        private static OmniBuildShaderRequest CreateShaderRequest(BuildTarget target){
+            var request=new OmniBuildShaderRequest{Label="SolarSystemビルド",Target=target};
+            request.ScenePaths.Add(SolarSystemSceneBuilder.ScenePath);
+            foreach(string shaderName in s_LegacyKeep){request.KeepShader(Shader.Find(shaderName),"移行前から残していた既定の材質用");}
+            return request;
         }
-
-        internal static void RecordStripped(string shader,int variants){s_Stripped.TryGetValue(shader,out int count);s_Stripped[shader]=count+variants;}
 
         /// <summary>
         /// SSAO の Renderer feature の shader cache を Omni の Radial 対応 SSAO へ合わせます（バッチモードでは描画が起きず、ビルドの検査で
@@ -252,27 +248,6 @@ namespace Omni.SolarSystem.Editor{
         public void OnProcessScene(Scene scene,BuildReport report){
             if(report==null||!SolarSystemPlayerBuilder.Building){return;}
             SolarSystemPlayerBuilder.SynchronizeSsao();
-        }
-    }
-
-    /// <summary>
-    /// SolarSystemPlayerBuilder のビルド中だけ、Scene で使わないシェーダーの組み合わせを外します（EarthToMoon2BuildShaderStripper と同じ規則）。
-    /// Hidden/ で始まる内部用、Unity 内蔵、Scene が使うシェーダーとその BRG 版、既定の材質で使われうる URP の Lit/Unlit は残します。
-    /// </summary>
-    internal sealed class SolarSystemBuildShaderStripper:IPreprocessShaders{
-        private static readonly HashSet<string> s_Keep=new HashSet<string>(StringComparer.Ordinal){
-            "Universal Render Pipeline/Lit","Universal Render Pipeline/Unlit","Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit","Custom/StencilOnly",
-        };
-        public int callbackOrder=>10000;
-        public void OnProcessShader(Shader shader,ShaderSnippetData snippet,IList<ShaderCompilerData> data){
-            HashSet<string> used=SolarSystemPlayerBuilder.UsedShaders;
-            if(!SolarSystemPlayerBuilder.Building||used==null||data.Count==0){return;}
-            string name=shader.name;
-            if(name.StartsWith("Hidden/",StringComparison.Ordinal)||used.Contains(name)||s_Keep.Contains(name)){return;}
-            string path=AssetDatabase.GetAssetPath(shader);
-            if(!path.StartsWith("Assets/",StringComparison.Ordinal)&&!path.StartsWith("Packages/",StringComparison.Ordinal)){return;}
-            SolarSystemPlayerBuilder.RecordStripped(name,data.Count);
-            data.Clear();
         }
     }
 }
