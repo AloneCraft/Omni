@@ -84,10 +84,10 @@ namespace Omni.Editor.Manager.Radial
         /// <para>
         /// TerminalScene 等で「歩くと地面の影が動く」不具合の根本原因（ShadowCaster パスは
         /// 実座標、受け手はワープ後座標という空間不一致）を、影座標計算だけ実座標へ
-        /// 差し替えることで直すための土台です。現在は対象を LitForwardPass.hlsl だけに
-        /// 絞っています。他のシェーダーfamily（SimpleLit・Particles・SpeedTree・Terrain）は
-        /// マッチング規則の一般化自体は検証済み（<c>HlslRewriteRuleTests</c>）ですが、
-        /// 実際にサイドカー化・書き換えを適用するのは個別の検証を経てからにします。
+        /// 差し替えることで直すための土台として始まりました。現在の対象は下の
+        /// <see cref="Universal"/> の一覧（Lit／SimpleLit／BakedLit／Unlit の Forward・DepthOnly・
+        /// DepthNormals 系、Particles、SpeedTree、Terrain）で、family ごとの検証
+        /// （<c>HlslRewriteRuleTests</c>、<c>HlslSidecarMaterializerTests</c>）を経て加えたものです。
         /// </para>
         /// </summary>
         internal Dictionary<string, string> PassFileForks;

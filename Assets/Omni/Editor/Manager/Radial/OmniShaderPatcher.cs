@@ -54,8 +54,8 @@ namespace Omni.Editor.Manager.Radial
     /// <see cref="Hlsl.HlslRewriteRules"/>、対象は読み取り専用パッケージファイルなので
     /// <see cref="Hlsl.HlslSidecarMaterializer"/> がプロジェクトへ複製してから書き換え、
     /// その複製への <c>#include</c> 差し替えが <see cref="RadialPipelineProfile.PassFileForks"/>
-    /// とパッチ6（<see cref="AddPassFileForkEdits"/>）です。現在の対象は
-    /// <c>LitForwardPass.hlsl</c> だけで、他のシェーダーfamilyへの拡大は個別の検証を経てから。
+    /// とパッチ6（<see cref="AddPassFileForkEdits"/>）です。対象のファイルは
+    /// <see cref="RadialPipelineProfile.PassFileForks"/> の一覧です。
     /// </para>
     /// </item>
     /// <item>

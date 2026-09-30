@@ -11,13 +11,14 @@
 |---|---|
 | Radial の切替 | keyword ではない。`_RadialGlobal_UseRadialTransform`（Material／DOTS instance の値）と `_OmniRadialCamera_State.x`（camera packet）による runtime 分岐（`Assets/Omni/Runtime/Sharders/RadialInject.hlsl`） |
 | 診断表示 | `_OmniRadialDiagnosticMask`（int uniform）。keyword を使わない |
-| Omni 独自の keyword | 名前に `OMNI`／`RADIAL` を含む keyword は 0（`report-shader-keywords`）。`OMNI_BRG_SIDECAR` などは生成時の `#define` で、variant を作らない |
-| URP fork | 目録（`OmniShaderCatalog`）の 22組すべてで、Pass・stage ごとの keyword 集合が URP 原本と完全に同じ（`UsePass` で借りた Pass は借り先で数える）。fork は `ScenePickingPass`／`SceneSelectionPass` を足す（加算。台帳に登録） |
+| Omni 独自の keyword | Unity の package（URP、core、Shader Graph、VFX Graph）が宣言しない keyword は `_PLANET_ALBEDO_ARRAY` だけ（`RadialGlobalLit`、`LunarSurfaceLit`、`ProceduralLit` の `shader_feature_local`。惑星表面の albedo を Texture Array で読むか単一テクスチャで読むか。sampler の構成が変わる）。台帳に登録済み。2026-09-30 までの名前（`OMNI`／`RADIAL`）による判定はこれを見逃していた。`OMNI_BRG_SIDECAR` などは生成時の `#define` で、variant を作らない |
+| URP fork | 目録（`OmniShaderCatalog`）の 17組すべてで、Pass・stage ごとの keyword 集合が URP 原本と完全に同じ（`UsePass` で借りた Pass は借り先で数える）。fork は `ScenePickingPass`／`SceneSelectionPass` を足す（加算。台帳に登録）。2D の5組は 2026-09-30 に目録から外した（`CurrentWork.md` の RENDER-2D-001） |
 | fork の `#pragma target` | fork は多くの Pass で target を 2.0／3.0 から 4.5 に上げる。理由は Depth Priming の欠け（`RenderingLayers.hlsl` が fragment だけ 4.5 に上げるので、低い target が残ると Forward と DepthNormals で深度がずれる。`OmniShaderPatcher`）。Spatial Mapping Occlusion は、`SV_Depth` のために物体空間の位置を `TEXCOORD13` で渡すので 3.5（`HlslSpatialMappingFamilyRewrite`）。どちらも台帳に理由を登録。Lit の fork は target を上げても strip 後の数が原本と同じ（7,360）で、target の引き上げだけで数は増えていない |
 | Terrain の variant 数 | Radial の TerrainLit の ForwardLit は、原本の 2倍（vp 768 対 384、fp 8,192 対 3,584。8,192 は既存の段ごとの上限に等しい）。原因は `shader_feature_local _TERRAIN_INSTANCED_PERPIXEL_NORMAL`：fork は、この keyword が ON の Material（`drawInstanced` の Terrain が使う、Unity 既定の Terrain Material の管理された写し `Assets/Radial/ManagedBuiltInMaterials/BuiltIn_*.mat`）と OFF の Material の両方から使われる。原本はパイプラインの既定として残るだけで、Material からは使われないので OFF だけ。この keyword を除くと、fork の生き残り 768 は原本の 384 とまったく同じ組合せ（`probe-shader-variants:terrain` で確認）。宣言の差ではなく、Material の使われ方の差 |
 | 手書き Shader | Omni が自分で書いた keyword の軸（URP の keyword だけの行を除く）は、どの Shader でも最大 2（`RadialGlobalLit`、`LunarSurfaceLit`、`ProceduralSurface` など） |
 | URP 17.6 の `dynamic_branch` | `Fog.hlsl`、`UberPost`、`FinalPost`、`BlitHDROverlay`、`HDRDebugView` の5ファイルだけ。Lit 系の Lighting keyword は `multi_compile` のまま |
-| 品質レベル（プリセット） | Mobile Low、Mobile High、PC Low、PC High の4つ。Windows のビルドは PC Low と PC High だけ（Mobile は Standalone を除外）。WebGL／WebGPU は4つすべてが入り、URP はその和で variant を残す（EarthToMoon と SolarSystem のビルダーは、ビルドの間だけ Mobile High の1つに絞る）。品質レベルでない URP 資産に `Assets/Omni/Verification/Generated/Lighting/PC_High_APV.asset`（APV 有効、照明の検証 Scene 2つが参照）があり、URP が残す variant を決めるときには数えられない。この Scene を Player に入れると APV の variant が外れている可能性がある（未確認） |
+| 能力の下限 | fork の ForwardLit／DepthOnly／DepthNormals は `#pragma target 4.5`（OpenGL ES 3.1 相当）。Radial Lit の fork は SubShader が1つで Fallback は `FallbackError` なので、WebGL 2／OpenGL ES 3.0 では Radial の物体がエラー色になる。Player には Material を URP 原本へ戻す仕組みが無いので、RadialCamera を含む Player build をビルド時に止める（`OmniBuildTargetCapabilityValidator`：モバイル、Web の WebGPU 以外、OpenGLES3、macOS の OpenGL Core を拒否） |
+| 品質レベル（プリセット） | 開発用ホストの設定（URP 3D Sample 由来。配布しない。Omni の品質プロファイルではない）。Mobile Low、Mobile High、PC Low、PC High の4つ。Low 系の主 Renderer は 2026-09-29 に Deferred から Forward+ へ変えた。Windows のビルドは PC Low と PC High だけ（Mobile は Standalone を除外）。WebGL／WebGPU は4つすべてが入り、URP はその和で variant を残す（EarthToMoon と SolarSystem のビルダーは、ビルドの間だけ Mobile High の1つに絞る）。品質レベルでない URP 資産に `Assets/Omni/Verification/Generated/Lighting/PC_High_APV.asset`（APV 有効、照明の検証 Scene 2つが参照）があり、URP が残す variant を決めるときには数えられない。この Scene を Player に入れると APV の variant が外れている可能性がある（未確認） |
 | 回帰 Player のビルドの実測（2026-09-29） | 間引きなし（推定）: variant 約111,000、Shader の圧縮後 約214 MB。間引きあり: variant 52,635、Shaders 85.0 MB（約28分）。さらに Terrain の Add Pass（層が4以下）を外すと variant 39,707、Shaders 59.2 MB（Shader のローカルキャッシュが効いて約6分）。2026-09-30 に残す Shader を Radial 対象と Scene が実際に使うものに絞った後は variant 25,149（コンパイル 24,524＋ローカルキャッシュ 625。census の数と一致）、Shaders 47.1 MB（137個）。このときは Radial Terrain 系がキャッシュに当たらず、Build player 2,708 秒（資産の書き出し 2,284 秒）。Smoke 20件は直前の結果と数値まで一致。残る大半は Radial の Terrain 系（約18,000）で、Scene が実際に使う |
 | 開発用ビルドの総数 | 開発用ビルドの間引き（`OmniBuildShaderScope`）を止めて回帰 Player をビルドすると、累計が既存の上限 100,000 を超えて失敗する（2026-09-29 の実測。間引きありでは 52,635） |
 | 実測例 | TMP_SDF-URP Lit の ForwardLit（Windows、URP 資産 PC_Low＋PC_High）: vp 384 = 8×3×2^4、fp 3,072 = 32×3×2^5。32 は相関するライティング群（影・追加ライト・Forward+ のクラスタなど）の実在する組合せ、3 はインスタンシング（なし／`INSTANCING_ON`／`DOTS_INSTANCING_ON`） |
@@ -61,19 +62,19 @@ V(pass, stage) = Π k_i        Shader 全体 = Σ_pass Σ_stage V
 | Main Light の影、Lightmap | URP の keyword | sampler や interpolator の構成が変わる |
 | Normal Map、Emission など | `shader_feature_local` | sampler と interpolator が増える。Material で決まる |
 | `SV_Depth` の出力 | 別 Shader（fork） | early-Z を失う。通常の Shader に混ぜない |
-| 品質（sample 数など） | 原則 runtime | loop の上限を uniform で。上限が大きく変わるときだけ enum |
+| 品質（sample 数など） | Omni の手書き効果・内容に限り runtime | loop の上限を uniform で。上限が大きく変わるときだけ enum。fork（URP 派生）には品質の軸を足さない（下の「品質・能力・内容の分担」） |
 | 色・係数・閾値 | property | 常に property |
 
-**runtime 分岐のコスト（Hypothesis、未計測）**: draw 内で一定の条件は、desktop GPU では warp 内の全画素が同じ側を通るので divergence は起きない。残るのは Shader のサイズと、両側の一時変数による register の圧迫。mobile や WebGPU では両側を実行する平坦化になることがあるので、縮退先（EarthToMoon の WebGPU）で測ってから決める。
+**runtime 分岐のコスト（Hypothesis、未計測）**: draw 内（BRG では instance 内）で一定の条件は、warp／wave 内で発散しない。残るのは分岐命令、両側を含む命令キャッシュ、重い側に合わせた register の確保による占有率の低下（Unity 6.6 の「Optimize custom shaders」）。Arm は Mali で uniform による制御フローより経路ごとの特殊化を勧める。Radial fork では、分岐そのものより `SV_Depth`（early-Z／HSR の喪失）と、深度を解くための画素ごとの写像の再計算が主な費用の候補。計測は下の「計測計画」で行う。
 
 ## Radial の描画
 
 現行の「fork（構造の差）＋ fork 内の runtime 分岐（有無）」を維持します。
 
-- **vertex stage**: 写像はここで完結させる。頂点数は画素数より少なく、条件は draw 内で一定。
-- **fragment stage**: `SV_Depth` の解決と物理位置の復元だけ。Lighting 本体に Radial の分岐を持ち込まない（Physical Lighting Data を入力として渡す現行の契約）。
+- **vertex stage**: ラスタ位置の写像を行う。条件は draw 内（BRG は instance 内）で一定。
+- **fragment stage**: `SV_Depth` の解決（`OmniRadialResolveFragmentDepth`）のため、同次の物体空間位置から**写像を画素ごとに再計算する**（`RadialInject.hlsl` の `OmniRadialObjectToCameraRelative` → `OmniRadialObjectSample`）。物理位置と視線も画素ごとに復元する。Lighting 本体に Radial の分岐を持ち込まない（Physical Lighting Data を入力として渡す現行の契約）。`SV_Depth` は宣言した時点で early-Z を失うので、Radial が無効なカメラや恒等の物体でも費用は残る。
 - **ShadowCaster／Meta**: Radial 投影を行わない（現行）。分岐も置かない。
-- keyword（`multi_compile _ OMNI_RADIAL` のような）にしない理由: Camera 単位で切り替わるので global keyword になり、Scene View と Game View が同じ frame で別の状態を要求する。batch も割れる。
+- keyword（`multi_compile _ OMNI_RADIAL` のような）にしない理由: (1) Radial の状態は物体ごとに違い（`_RadialGlobal_UseRadialTransform`、恒等・剛体アンカー・ラベル）、同じカメラの中に混在するので global keyword では表せない。(2) 全 Radial Pass の variant が倍になり、原本・fork・BRG sidecar の全てに乗る（Radial Lit ForwardLit fp 6,144→12,288 で段ごとの上限 8,192 を超える。TerrainLit は既に 8,192）。(3) 切替のたびに新しい PSO が要る（`RadialCameraToggle` の実行時切替で止まる）。(4) R01・R09。なお「Scene View と Game View が同じ frame で別の状態」は決定打ではない（URP はカメラごとに global keyword を CommandBuffer で設定し直す。`ScriptableRenderer.cs` の `ClearRenderingState`）。
 
 ## Shader Graph
 
@@ -94,6 +95,29 @@ Graph 1本あたり、Omni 由来の keyword は 0、作者由来は初期値で
 - Omni が制御できるのは、URP 資産の prefiltering、Strip の設定（`OmniShaderBuildPolicy` が Strip Unused Variants を必須にしている）、ビルドに入る Renderer の種類（`OmniForwardRenderingPathValidator`）の3つだけです。
 - URP の原本の Shader は書き換えません。利用者のプロジェクトでは利用者の設定が優先します。
 
+## 品質・能力・内容の分担（2026-09-30 の判断）
+
+Omni は「PC/Mobile × Low/High」のような品質プロファイルを持たず、Omni の Shader に品質の keyword も品質の uniform も足しません。品質と能力を次の4層に分けます。
+
+| 層 | 決まる時点 | 持ち主 | 仕組み | 例 |
+|---|---|---|---|---|
+| 契約 | 不変 | Omni | 全品質・全 Pass で同じ | Radial の写像と精度（仮数・指数）、`SV_Depth`、Physical Lighting Data、Picking／Culling／Shadow の空間の一致 |
+| 能力 | ビルド時（自動） | Omni が検査、Unity が決める | ビルド時に Fail Closed。実装の差はビルド対象ごとの compile-time（`SHADER_API_*`）だけで、結果は契約と同じ | Shader Model 4.5、Web は WebGPU だけ、0.1 はモバイル非対応、Forward／Forward+ |
+| 品質 | ロード時（品質レベルの切替） | 利用者の URP 資産と Quality Settings | Omni は検査と指針だけ | Render Scale、影、SSAO、MSAA、HDR、Soft Shadows の品質 |
+| 内容 | 実行時 | デモ・内容 | 連続量は uniform、機能の有無は C# で Pass を積まない、Material で決まる構造の差は `shader_feature_local`（R01 の台帳） | 雲の段数、表面 LOD の予算、`_PLANET_ALBEDO_ARRAY` |
+
+- **Radial の写像を品質で変えない。** 自己中心 Radial の安全域内の画像は Standard と同じでなければならず（`OmniUniversalInvariants.md`）、簡略した写像は「粗い絵」ではなく遮蔽・深度・Picking のずれになる。CPU と GPU、深度を書く全 Pass、MotionVectors が同じ写像で一致している必要がある。重いのは `SV_Depth` と画素ごとの再計算で、写像を簡略しても消えない。精度の規約は1つで、float だけの版は機能の喪失になる。許されるのは、契約の自由パラメータ（曲線の S、R、View Scale）を CPU と GPU が同じ camera packet で共有したまま選ぶことだけ。
+- **Omni 固有の性能の手段は品質段ではなく、契約を保つ最適化として扱う**（計測と証明が先）: カメラで一定の値（eye sample など）の CPU での前計算、fragment で読まれない varying の削除、`?:` の両側評価の解消、証明できる条件での高速経路、恒久的に Radial でない物体を URP 原本のまま残す、Radial 用 Renderer の Depth Priming の推奨。conservative depth は写像の弦誤差の符号が一定でないので、無条件には使えない。
+- **品質段は keyword に効かない設定で作る**（利用者向けの指針）。URP はビルド対象の全品質レベルの URP 資産×全 Renderer の和で variant を残す（URP の `ShaderBuildPreprocessor`、`ShaderScriptableStripper`）。
+
+| URP の設定 | variant への影響 |
+|---|---|
+| Render Scale、Upscaling（Point 以外）、影の解像度・距離・Cascade 数・bias、Soft Shadows の品質（Quest XR 以外は uniform）、MSAA、HDR の精度、Volume の値 | なし |
+| Soft Shadows の有無（OFF は常に残る）、追加ライトの影、Light Layers、Terrain Holes、LOD Cross Fade、Fast sRGB、Reflection Probe の Blending／Box Projection、APV、Rendering Path、Renderer Feature（SSAO、Decal など） | あり。品質レベルごとに違うと和になる |
+
+- 契約に触れる URP の設定（Rendering Path、Depth Priming、MSAA、SSAO、2D Renderer）は Omni が検査・助言する。Deferred と 2D は Fail Closed 済み。Depth Priming と MSAA の推奨は計測（下の「計測計画」）で決める。
+- 製品のコードは品質レベルの名前に依存しない（`CurrentWork.md` の SHADER-QUALITY-002）。
+
 ## Strip の位置づけ
 
 ```
@@ -108,7 +132,7 @@ Graph 1本あたり、Omni 由来の keyword は 0、作者由来は初期値で
 
 ## 規則
 
-- **R01** Omni 由来の keyword は既定で禁止。足すときは台帳に登録し、レビューを受ける。
+- **R01** Omni 由来の keyword は既定で禁止。足すときは台帳に登録し、レビューを受ける。Omni 由来かどうかは名前ではなく、Unity の package（URP、core、Shader Graph、VFX Graph）の Shader が宣言する keyword の和集合に無いことで判定する。fork には品質の keyword（`OMNI_QUALITY_*`、core の `MATERIAL_QUALITY_*` を含む）を置かない。
 - **R02** Camera・View・object 単位で変わる状態は uniform／instance data で渡す。global keyword にしない。
 - **R03** 数値・色・閾値・mask は property にする。
 - **R04** keyword にしてよいのは、Shader のインターフェース（入力、interpolator、sampler、出力、Pass）が変わるときだけ。
@@ -117,7 +141,7 @@ Graph 1本あたり、Omni 由来の keyword は 0、作者由来は初期値で
 - **R07** Material で決まるものは `shader_feature_local`。実行時に切り替えるなら、理由を台帳に書く。
 - **R08** 構造が違う経路は別 Shader・別 Pass にする（足し算）。
 - **R09** URP fork の keyword 集合は、Pass・stage ごとに原本と一致させる。比べるのは本文の行ではなく、コンパイラが見た集合（`ShaderUtil.GetPassKeywords`）。原本に無い Pass（`ScenePickingPass` など）と、置き換えた Pass は台帳に登録する。
-- **R10** fragment の runtime 分岐は、条件が draw 内で一定で、分岐先に sample か loop があるときに `UNITY_BRANCH`。それ以外は平坦化する。
+- **R10** fragment の runtime 分岐は、条件が draw 内で一定で、分岐先に sample か loop があるときに `UNITY_BRANCH`。それ以外は平坦化する。BRG の Radial の状態は instance の値なので、「draw 内で一定」は「instance 内で一定」と読む（小さいメッシュでは wave が instance をまたぐ）。
 - **R11** 自前の include に `#pragma multi_compile` を置かない。例外は、URP の `#include_with_pragmas` の include を同じ宣言で置き換えるとき（`RadialObjectMotionVectors.hlsl` が URP の `ObjectMotionVectors.hlsl` と同じ `multi_compile_instancing` を持つ）。
 - **R12** keyword を足す変更には、前後の variant 数の実測を添える。
 - **R13** 製品のビルドでは、Omni が URP や利用者の Shader を削らない。
@@ -145,7 +169,8 @@ Graph 1本あたり、Omni 由来の keyword は 0、作者由来は初期値で
 |---|---|---|
 | 報告 | 目録の各組の keyword 集合の差、fork だけの Pass、手書き Shader の Budget、`OMNI`／`RADIAL` を含む keyword | `report-shader-keywords`（`TestResults/ShaderKeywords/keyword-report.txt`）。実装は `Assets/Development/Tools/Editor/ShaderManufacturing/OmniShaderKeywordInventory.cs` |
 | 台帳 | 許す差と理由（足した Pass、置き換えた Pass、上げた target、Omni 由来の keyword）。台帳の項目を1つ消すとテストが失敗し、戻すと通ることを確認済み | `ProjectSettings/Omni/ShaderKeywordLedger.json` |
-| テスト | R09（keyword 集合の一致と Pass の差）、R15（target の引き上げ）、R01（Omni 由来の keyword）。台帳にない差で失敗する | `OmniShaderKeywordInventoryTests`（`run-editmode-tests`） |
+| テスト | R09（keyword 集合の一致と Pass の差）、R15（target の引き上げ）、R01（Unity の package が宣言しない keyword。名前では判定しない）。台帳にない差で失敗する。R01 は名前判定から構造判定へ変えた時点で `_PLANET_ALBEDO_ARRAY` を検出して失敗し、台帳に登録して通ることを確認済み（2026-09-30） | `OmniShaderKeywordInventoryTests`（`run-editmode-tests`） |
+| ビルド時（能力） | RadialCamera を含む Player build のビルド対象と Graphics API | `OmniBuildTargetCapabilityValidator`（`OmniForwardRenderingPathValidator` から呼ぶ）、`OmniBuildTargetCapabilityValidatorTests` |
 | 実測 | ビルドで生き残った keyword の組合せ。対象を記録したらビルドを打ち切る | `probe-shader-variants`、`probe-shader-variants:terrain`（`TestResults/ShaderVariants/*.json`） |
 | 実測（census） | 開発用ビルドで実際にコンパイルへ回る Shader・Pass・stage ごとの数と、残した理由。間引きを有効にしたまま数え、全部外してコンパイルさせずにビルドを最後まで進める（数分）。ビルドの工程別時間も記録する | `probe-shader-variants:census:<regression｜earthtomoon[-baseline]｜solarsystem[-baseline]>`（`TestResults/ShaderCensus/<対象>/`）、直前のビルドの工程別時間は `report-last-build-steps` |
 | ビルド時 | 段ごと・累計の上限 | `OmniShaderBuildGuard` |
@@ -185,3 +210,21 @@ strip 後に実際に残っている軸だけを挙げます（`TestResults/Shad
 - デモ（EarthToMoon、SolarSystem）の Player ビルドは、ビルドの間だけ URP 資産の Forward の Renderer を Forward+ にする（2026-09-29 の判断。`OmniForwardPlusOnlyBuildScope`）。デモのカメラは Forward+ の Renderer（番号 0）しか使わないが、同じ URP 資産に Cockpit と回帰用の Forward の Renderer が並ぶので、URP は Lit 系の Forward 用の組合せを残していた（TMP の実測では fp 3,072 のうち Forward+ 用は 768）。ビルドする Scene のカメラが Forward の Renderer を使うときは、見た目が変わるので切り替えずに止める。製品と回帰 Player は Forward と Forward+ の両方を対象にするので使わない。census の実測（2026-09-30）では、EarthToMoon でコンパイルへ回る数はスコープの有無で同じで、strip 前の組合せの用意（Shader の処理時間 156 秒→133 秒）だけが減る（`Docs/CurrentWork.md` の SHADER-DEMO-001）。
 - **一度もコンパイルされない Shader の用意**: 目録（Resources）と TextMeshPro の Resources から Player に入る Shader は、開発用ビルドの間引きで最後に全部外しても、strip 前の組合せの用意とstripに時間がかかる（回帰 Player で Shader の処理時間 179 秒のうち 142 秒。`Docs/CurrentWork.md` の SHADER-PREP-001）。strip では縮まない。
 - 次の段階: Probe の対象の一般化と基準 JSON の保存、`OmniShaderBuildGuard` への基準比の追加、手書き Shader（`RadialGlobalLit`、`EarthSurfaceLit`、`LunarSurfaceLit`、`ProceduralSurface`）の点検、uniform 分岐の GPU 時間（D3D12 と WebGPU）の計測。
+
+## 計測計画（2026-09-30 登録。実行はマイルストーン時、Windows D3D12 と WebGPU）
+
+品質段ではなく、Radial fork に固有の費用を測ります（`Docs/CurrentWork.md` の SHADER-QUALITY-001）。
+
+| ID | 内容 | 方法 |
+|---|---|---|
+| M0 | 品質レベルの和による variant の増え方 | HEAD で Standalone を {PC High}、{PC Low, PC High}、keyword に効く設定をそろえた PC Low で `probe-shader-variants:census`。設定を変える測定は隔離した複製で行う |
+| M1 | 命令数・レジスタ・`?:` の両側評価・読まれない varying | `ShaderData.Pass.CompileVariant`（外部ツール用出力）で URP Lit、Radial Lit、BRG sidecar を census 上位の keyword で出して比べる。RGA などの外部ツールの取得には利用者の許可が要る |
+| M2 | GPU 時間 | 既存の `Omni_Performance` 行列（120 warmup＋1,000 frame、中央値と p95）と EarthToMoon 受入の `e2-warp=0/1` で Radial の有効／無効、URP 原本の Material との差、Depth Priming の Forced／Disabled と穴の数を取る。足りなければ overdraw・頂点・画素の負荷を分けた小さな Scene を `Assets/Development` に作る |
+| M3 | 品質レベルの実行時切替 | 別の URP 資産の品質レベルへ `QualitySettings.SetQualityLevel` で切り替えた後（パイプラインの再生成）も、camera packet と BRG が古い状態を残さないことの回帰テスト |
+
+判断規則（初期値。計測後に Fact として書き直す）:
+
+- T1: fork（Radial 無効）と URP 原本の差が 5% 以内かつ 1080p で 0.5 ms 以内なら現行の uniform 分岐を維持する。超えたら上の「契約を保つ最適化」を検討する。
+- T2: `SV_Depth` の有無の差（4枚重ねの overdraw）が 1.15 倍以内なら厳密な深度を維持する。超えたら、深度の出し方を能力ごとに分ける設計を 0.2 以降で検討する。
+- T3: Depth Priming Forced が Disabled より 3% 以上速くなければ、Radial 用 Renderer の推奨を Disabled にする。穴があれば深度経路の `precise` を検討する。
+- どの結果でも、fork に品質の keyword は足さない。

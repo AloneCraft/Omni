@@ -31,7 +31,7 @@ namespace Omni
     /// 無視され、かつグローバルは複数カメラ（Game/Scene 同時）で「最後に書いた
     /// カメラが勝つ」共有状態になります。MaterialPropertyBlock は Unity が
     /// beginCameraRendering → DrawRenderers のカメラごとの記録時に読み取るため、
-    /// カメラごとに正しくスコープされます（ScaleSpaceRenderSystem と同方式）。
+    /// カメラごとに正しくスコープされます。
     /// </summary>
     public static class RadialGlobalRenderSystem
     {
@@ -5951,9 +5951,9 @@ namespace Omni
         /// <summary>
         /// グローバル uniform 側へ書きます。
         /// <para>
-        /// 手書きシェーダー経路（<c>RadialInject.hlsl</c>）は <c>_RadialGlobal_*</c> を
-        /// CBUFFER の外の plain global として宣言しており、MPB の per-instance 上書きが
-        /// 実 GPU 値へ反映されません。そのため MPB とは別にここへも書きます。
+        /// 非 DOTS 版の <c>RadialInject.hlsl</c> は <c>_RadialGlobal_*</c> を独自の CBUFFER
+        /// （<c>RadialGlobalPerMaterial</c>。<c>UnityPerMaterial</c> ではない。CurrentWork の
+        /// RENDER-SRPB-001）に置いています。MPB とは別に、ここでグローバルへも書きます。
         /// </para>
         /// <para>
         /// <b>対象 Renderer が 0 件でも呼びます。</b>フルスクリーンパスや Renderer Feature は

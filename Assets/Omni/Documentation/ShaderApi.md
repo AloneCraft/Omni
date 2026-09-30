@@ -8,6 +8,9 @@
 | Object MotionVectors | 現在／前フレームのRadial clip位置 | MotionVectors／XRMotionVectors | `RadialObjectMotionVectors.hlsl`を使用し、履歴が無い場合は偽の速度を生成しない |
 | Camera MotionVectors | Camera packetの現在／前状態 | URP Camera MotionVectors | Managerの明示的なRenderer設定操作で導入する |
 | Lighting data | Radial raster位置と物理Lighting data | Lit Forward／Forward+ | 物理Lighting dataを注入できない経路はFail Closed |
+| Fragment深度 | 物理点を写像した深度（`SV_Depth`） | Forward、DepthOnly、DepthNormals、Picking | 深度を解くためfragmentでも同じ写像を画素ごとに評価する。深度を書く全Passが同じ深度を書く |
+
+変換したShaderの深度Passと色PassはShader Model 4.5（OpenGL ES 3.1相当）を必要とします。WebGL 2とOpenGL ES 3.0では動かないため、RadialCameraを含むPlayer buildはビルド時に止まります。写像・深度・Lighting dataの契約は品質レベルによって変わりません。
 
 ## 実在includeと入口
 

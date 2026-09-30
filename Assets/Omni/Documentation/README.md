@@ -11,6 +11,24 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 
 上記はこのパッケージを作成・検証した環境です。別バージョンへ導入する場合は、まず`Verification/Hub.unity`で描画経路を確認してください。
 
+### ビルド対象（0.1）
+
+RadialのShaderはShader Model 4.5（OpenGL ES 3.1相当）を必要とします。RadialCameraを含むSceneのPlayer buildは、対応外の対象や、Shader Model 4.5未満のGraphics APIを含む設定のときにビルドの開始時に止まります。
+
+| ビルド対象とGraphics API | 扱い |
+| --- | --- |
+| Windows（Direct3D 12） | 対応（受入済み） |
+| Web（WebGPUだけ） | 対応（デモで受入済み）。Auto Graphics APIを外し、WebGL 2を一覧から外してください |
+| Windows（Direct3D 11）、macOS（Metal）、Linux（Vulkan、OpenGL Core）、コンソール | 未検証（ビルドは止めません） |
+| Android、iOS、tvOS、visionOS | 非対応（ビルドが止まります） |
+| WebGL 2、OpenGL ES 3.0、macOSのOpenGL | 非対応（Shader Model 4.5未満のため、ビルドが止まります） |
+
+### 描画品質の調整
+
+Omniは独自の品質プロファイルや品質設定を持ちません。品質はプロジェクトのURP資産とQuality Settingsで調整します。Radialの写像と深度は品質レベルによって変わりません。
+
+品質レベルを複数使う場合は、段ごとの差を次の設定で作ると、Shader variantが増えません: Render Scale、影の解像度・距離・Cascade数、Soft Shadowsの品質、MSAA、HDRの精度。Soft Shadowsの有無、追加ライトの影、Light Layers、Terrain Holes、LOD Cross Fade、RendererのRendering PathとRenderer Feature（SSAO、Decalなど）は、同じビルド対象の品質レベルの間でそろえることを勧めます。URPはビルド対象のすべての品質レベルのURP資産の和でvariantを残すため、そろえないとvariantが増え、Omniのvariant上限（1つのPass・stageあたり8,192）に当たることがあります。
+
 ## フォルダ
 
 | フォルダ | 内容 |

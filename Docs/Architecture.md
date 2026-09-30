@@ -43,6 +43,20 @@ Logical 値は必要な境界まで保持します。CameraやViewに依存す�
 - 写像の曲線と論理Near／Farはカメラの性質で、`RadialCamera` が持ちます。写像は目からの距離の関数なので、1台のカメラが見る全対象に同じ曲線をかけます。既定のモードは `SmoothLinearLog`（`RadialSettings.DefaultMode`）です。近距離も傾き1/ln2で圧縮され、ハードウェアNearは論理Nearと一致せず安全側へ倒れます。近傍を1:1に保つ構成（Near面の一致を前提にする検証など）は `ThresholdLinearLog` を明示します。既存Sceneの保存値は変えません。
 - 照明（Light Probe、APV、Lighting）は、それぞれの空間のComponentを表示Rootへ付けて対数描画に対応させます（`OmniLightProbeSpace`＋`OmniLightProbeSpaceRequirement`、`OmniAdaptiveProbeVolumeSpace`＋`OmniAdaptiveProbeVolumeSpaceRequirement`、`OmniLightingSpace`）。Radial専用の総合Componentは作りません。将来これらを1つのComponentへまとめる余地は残します。写像を持つ `RadialCamera` と、その切替 `RadialCameraToggle` はカメラ側に置きます。
 
+## 品質と対応プラットフォーム
+
+品質と能力は、契約（不変）、能力（ビルド時に自動で決まる）、品質（利用者のURP資産とQuality Settings）、内容（デモ・効果の予算）の4層に分けます。Omniは品質プロファイルや品質のkeywordを持たず、Radialの写像と深度は品質レベルで変わりません。詳細は [ShaderVariantPolicy.md](ShaderVariantPolicy.md) の「品質・能力・内容の分担」を参照してください。
+
+| ビルド対象とGraphics API（0.1） | 扱い |
+| --- | --- |
+| Windows（Direct3D 12） | 対応（受入済み） |
+| Web（WebGPUだけ） | 対応（デモで受入済み。製品の描画統合回帰のWebGPU受入は6.6移行後に未実施） |
+| Windows（Direct3D 11）、macOS（Metal）、Linux（Vulkan、OpenGL Core）、コンソール | 未検証（ビルドは止めない） |
+| Android、iOS、tvOS、visionOS | 非対応。RadialCameraを含むPlayer buildをFail Closed |
+| WebGL 2、OpenGL ES 3.0、macOSのOpenGL | 非対応（Shader Model 4.5未満）。RadialCameraを含むPlayer buildをFail Closed |
+
+ビルド時の検査は `OmniBuildTargetCapabilityValidator`（`OmniForwardRenderingPathValidator` から呼ぶ）です。開発用ホストの4つの品質レベル（Mobile Low／Mobile High／PC Low／PC High、URP 3D Sample由来）は検証用の設定で、製品の品質プロファイルではありません。
+
 ## Editor と入力
 
 Scene View操作は、実OS入力またはUnity Editor入力から、viewport、gesture state、Logical camera操作、再描画へ流れます。PickingはGPU・Unity・UI Panelの各観測を使い、`Hit`、`Miss`、`Unavailable`を区別します。操作仕様は [SceneViewNavigation.md](SceneViewNavigation.md)、比較表示は [RadialComparisonDisplay.md](RadialComparisonDisplay.md) を参照してください。

@@ -204,7 +204,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 症状: 同じRadial Shaderの非DOTS版がEditorセッション内でロード・コンパイルされた後（MeshRendererでの描画、Shader再取り込み等）、Entities Graphics等のBRGが「A BatchDrawCommand is using a pass ... not SRP Batcher compatible. Reason: Material property is found in another cbuffer than UnityPerMaterial (_RadialGlobal_RadialScale)」でdrawを拒否し、マゼンタになる。Console errorでError Pauseもかかる。Editor再起動後、非DOTS版を使うまでは発生しない。
 - 原因: `Assets/Omni/Runtime/Sharders/RadialInject.hlsl` が非DOTS版で `_RadialGlobal_*`（ShaderのPropertiesにあるMaterialプロパティ）を独自の `RadialGlobalPerMaterial` cbufferへ宣言している。
 - 根拠（実験）: 再起動直後は0件。ParticlesUnlitだけ `_RadialGlobal_*` を `UnityPerMaterial` へ移すと、Shader再取り込み後のエラーはBakedLit／ComplexLit／SimpleLit／ParticlesLit／ParticlesSimpleLitの5件となり、ParticlesUnlitは消えた（実験変更は元に戻し済み）。
-- 修正案（ver0.2）: 生成器で各Input HLSLを複製し、`CBUFFER_START(UnityPerMaterial)` の末尾へ `_RadialGlobal_*` を追加して識別マクロを定義する（無い／複数ならFail Closed）。ShadowCaster／Metaを含む全Passが同じInputを使うようにし、`RadialInject.hlsl` はマクロがあるとき独自cbufferとsidecar用static constを出さない。Shader内にcbufferを直接持つ2D／Spatial Mapping等はShaderパッチャー側で同様に扱う。製品22 Shader、goldens、BRG sidecar、購入者生成Shaderを再生成する。
+- 修正案（ver0.2）: 生成器で各Input HLSLを複製し、`CBUFFER_START(UnityPerMaterial)` の末尾へ `_RadialGlobal_*` を追加して識別マクロを定義する（無い／複数ならFail Closed）。ShadowCaster／Metaを含む全Passが同じInputを使うようにし、`RadialInject.hlsl` はマクロがあるとき独自cbufferとsidecar用static constを出さない。Shader内にcbufferを直接持つSpatial Mapping等はShaderパッチャー側で同様に扱う（2Dの fork は RENDER-2D-001 で削除済み）。製品17 Shader（2D の5組を外した後。RENDER-2D-001）、goldens、BRG sidecar、購入者生成Shaderを再生成する。
 - 受入: 非DOTS版を使った同一セッションでもBRG拒否0件・マゼンタ画素0。ShaderPatcherCorpus、HlslSidecarMaterializer、BRG Resident、Logical Projection、Camera組合せ、DOTSサンプルの各Gateが通ること。DOTSサンプルREADMEの「Unlitはcbuffer配置でBRGが拒否」の記述とEG経路の割り当てを再評価する。
 - Guardrail: エラー抑制、Error Pause解除、Editor再起動を修正として扱わない。
 
@@ -376,6 +376,34 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 完了条件: 同じ Case ID を Entities Graphics 経路で実行し、Forward/Forward+、複数 Camera、MotionVectors、Windows Standalone を確認します。
 - Guardrail: DOTS 駆動 VFX Hybrid または Omni BRG の成功を、Entities Graphics ネイティブ描画の成功として扱いません。
 - 詳細: [OmniEntitiesGraphicsIntegration](Plans/OmniEntitiesGraphicsIntegration.md)。
+
+### SHADER-QUALITY-001: Radial fork の画素側の費用の計測（品質プロファイルを持たない判断の後続）
+
+- 判断（2026-09-30）: Omni は品質プロファイル（PC/Mobile × Low/High）も品質の keyword も持たず、Radial の写像・深度・Physical Lighting Data は全品質で同じ（`ShaderVariantPolicy.md` の「品質・能力・内容の分担」）。0.1 はモバイル非対応、Web は WebGPU だけ、Shader Model 4.5 未満の API は RadialCamera を含む Player build で Fail Closed（`OmniBuildTargetCapabilityValidator`）。
+- 未計測: fork の `SV_Depth`（early-Z／HSR の喪失）、深度を解くための画素ごとの写像の再計算、Depth Priming Forced の利得と穴、剛体／ラベル経路の `?:` の両側評価（`RadialInject.hlsl`）、fragment で読まれない varying。
+- 計画と判断規則: `ShaderVariantPolicy.md` の「計測計画」（M0〜M3、T1〜T3）。実行はマイルストーン時、Windows D3D12 と WebGPU。
+- Guardrail: どの結果でも fork に品質の keyword を足さない。計測の前に写像や深度の出し方を変えない。
+
+### SHADER-QUALITY-002: 製品コードが開発用ホストの品質レベル名に依存している
+
+- Fact: `Assets/Omni/Runtime/Diagnostics/OmniPerformanceBenchmarkRunner.cs`、`OmniBenchmarkComparisonValidator.cs`、`OmniGalaxyPerformanceComparison.cs` が品質レベル名 "PC High" を期待する。配布される `EarthToMoonPlayerBuilder`／`SolarSystemPlayerBuilder` は "PC High"／"Mobile High" が無いと例外になる。これらの名前は URP 3D Sample 由来の開発用ホストの設定で、購入者のプロジェクトには無い。
+- 方針案（要相談）: ベンチマークは品質レベル名を記録するだけにする。デモのビルダーは発行者用の道具として扱い、名前が無いときの扱いを決める。
+
+### SHADER-QUALITY-003: 配布境界の不整合（Verification）
+
+- Fact: `Docs/Architecture.md` と製品 README は `Assets/Omni/Verification`（Hub）を購入者向けとするが、`OmniDistributionPackageBuilder` と `Tools/Test-OmniUnityPackage.ps1` は配布物に含めない。PC High の主 Renderer（`Assets/Omni/Verification/Settings/PC_High_Renderer.asset`）もここにある。
+- 判断待ち: Verification を配布するか。
+
+### SHADER-QUALITY-004: API によって結果が変わりうる Shader の警告
+
+- Fact（2026-09-30）: 共有 Editor の Shader warning 107 件の大半が `RadialInject.hlsl` などの "use of potentially uninitialized variable"。
+- Inference: D3D では未初期化の値が未定義、WGSL では 0 初期化なので、D3D12 と WebGPU で結果が分かれる余地がある。
+- 次: 警告の出る関数の戻り値を全経路で初期化し、描画結果が変わらないことを回帰で確かめる。
+
+### L10N-CATALOG-001: Tr 原文の一部が ja.po に無い（既存の失敗）
+
+- Fact（2026-09-30）: `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries` が失敗する。対象は `OmniGuidManifest.cs`、`OmniManagerWindow.cs`、`RadialRenderingSwitch.cs`、`RadialSceneBatchBackend.Build.cs`、`HlslSidecarMaterializer.cs`、`OmniPerformancePlayerBuilder.cs`、`LinearReferenceMeshRenderer.cs` の既存の原文 13 件。2026-09-30 に能力検査で足した原文は含まれない。
+- 次: 原文と ja.po の msgid をそろえるか、訳さない原文を許可リスト（`Assets/Development/Tests/EditMode/OmniManager/OmniL10nUntranslatedSourceLiterals.txt`）へ入れる。
 
 ## 製品判断待ち
 

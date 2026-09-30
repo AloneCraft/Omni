@@ -33,13 +33,14 @@ namespace Omni.EarthToMoon.Editor{
         /// <summary>Unity Playへ上げられるWebGPU版の出力の上限(バイト)。</summary>
         public const long WebGpuSizeLimitBytes=200L*1024*1024;
         /// <summary>
-        /// WebGPU版の品質。WebGLの既定(Mobile Low)とPC LowはDeferredで、Omniは受け付けません(OmniForwardRenderingPathValidator)。
-        /// Mobile HighはForward+で、HDR、描画解像度0.8倍、影は1段(1024)です。
+        /// WebGPU版の品質。WebGLの対象には4つの品質レベルが全部入り、URPはそのURP資産の和でシェーダーの組み合わせを残すため、
+        /// ビルドの間だけこの段だけにします。Mobile HighはForward+で、HDR、描画解像度0.8倍、影は1段(1024)です。
         /// </summary>
         public const string WebGpuQualityLevel="Mobile High";
         /// <summary>
-        /// Windows版の品質(製品の最高品質)。既定では全品質(Mobile Low/High、PC Low/High)のURP資産の機能を合わせたシェーダーの組み合わせが入り、
-        /// Radial LitのForwardLitが9216通りになってOmniの上限(8192)で止まったため、ビルドの間だけPC Highだけにします。
+        /// Windows版の品質(デモの最高品質)。既定ではStandaloneの品質(PC LowとPC High)のURP資産の機能を合わせたシェーダーの組み合わせが入り、
+        /// Radial LitのForwardLitが9216通りになってOmniの上限(8192)で止まったため、ビルドの間だけPC Highだけにします
+        /// (当時はPC Highに開発用のRendererが入り、PC LowはDeferredでした)。
         /// </summary>
         public const string WindowsQualityLevel="PC High";
         /// <summary>
@@ -198,7 +199,7 @@ namespace Omni.EarthToMoon.Editor{
             }
         }
 
-        /// <summary>このビルダーのBuildPlayerの実行中か(EarthToMoonBuildSsaoSynchronizerとEarthToMoonBuildShaderStripperが見ます)。</summary>
+        /// <summary>このビルダーのBuildPlayerの実行中か(EarthToMoonBuildSsaoSynchronizerが見ます)。</summary>
         internal static bool Building{get;private set;}
         /// <summary>このビルダーのWebGPU版を作っている間か(EarthToMoonWebGpuSceneDegraderが見ます)。</summary>
         internal static bool BuildingWebGpu{get;private set;}

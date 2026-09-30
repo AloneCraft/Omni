@@ -29,7 +29,7 @@ namespace Omni.SolarSystem.Editor{
         /// <summary>null以外なら、WindowsのPlayerをこのexeのパスへ出します(開発用の実測censusが、通常のPlayerを上書きしないために使います)。</summary>
         internal static string WindowsOutputOverride{get;set;}
         public const long WebGpuSizeLimitBytes=200L*1024*1024;
-        /// <summary>WebGPU 版の品質（Forward+ の Mobile High。WebGL 既定の Mobile Low と PC Low は Deferred で Omni が受け付けない）。</summary>
+        /// <summary>WebGPU 版の品質（Forward+ の Mobile High）。WebGL の対象には4つの品質レベルが全部入り、URP はその和でシェーダーの組み合わせを残すため、ビルドの間だけこの段だけにします。</summary>
         public const string WebGpuQualityLevel="Mobile High";
         /// <summary>Windows 版の品質（PC High、Forward+）。他の品質の URP 資産のシェーダーの組み合わせを入れないため、ビルドの間だけこの段だけにします。</summary>
         public const string WindowsQualityLevel="PC High";
