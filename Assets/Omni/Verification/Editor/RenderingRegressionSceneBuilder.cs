@@ -39,7 +39,9 @@ namespace Omni.Verification.Editor
         public const string AlphaClipMaterialPath = Generated + "/Materials/RenderingRegression_AlphaClip.mat";
         public const string TransparentRedMaterialPath = Generated + "/Materials/RenderingRegression_TransparentRed.mat";
         public const string TransparentBlueMaterialPath = Generated + "/Materials/RenderingRegression_TransparentBlue.mat";
-        public const string DecalMaterialPath = Generated + "/Materials/RenderingRegression_Decal.mat";
+        // URP既定のDecal Material（package内）をGUIDで参照します。複製はしません。
+        public const string DecalMaterialPath =
+            "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Decal.mat";
         public const string AlphaTexturePath = Generated + "/Materials/RenderingRegression_AlphaMask.asset";
         public const string ForwardRendererPath = Generated + "/Rendering/RenderingRegression_ForwardRenderer.asset";
         public const string ForwardPlusRendererPath = Generated + "/Rendering/RenderingRegression_ForwardPlusRenderer.asset";
@@ -482,18 +484,16 @@ namespace Omni.Verification.Editor
 
         private static Material CreateDecalMaterial()
         {
-            const string sourcePath =
-                "Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/" +
-                "Decals/PaintSplat/PaintSplat_Mat.mat";
-            Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
+            Material source = AssetDatabase.LoadAssetAtPath<Material>(DecalMaterialPath);
             if (source == null)
             {
-                throw new FileNotFoundException("URP Decal source material is missing.", sourcePath);
+                throw new FileNotFoundException("URP default Decal material is missing.", DecalMaterialPath);
             }
 
-            // 保存するfixtureは元のMaterialだけを参照します（Radialの生成物は追跡しない）。
-            // Radial版は、Radialへ切り替えるとき（統合切替、またはPlayer buildの準備）にその場で作られます。
-            return CopyMaterial(DecalMaterialPath, source);
+            // 保存するfixtureはURP既定のMaterialだけを参照します（Radialの生成物は追跡しない）。
+            // Radial版は、Radialへ切り替えるとき（統合切替、またはPlayer buildの準備）に、
+            // 同梱カタログのDecal Graphを使う管理Materialとしてその場で作られます。
+            return source;
         }
 
         private static Material CopyMaterial(string path, Material source)

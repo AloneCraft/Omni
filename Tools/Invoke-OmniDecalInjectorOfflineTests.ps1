@@ -101,7 +101,6 @@ $realCases = [ordered]@{
     'urp-package' = Join-Path $urpDirectories[0].FullName 'Shaders\Decal.shadergraph'
     'terminal-source' = Join-Path $projectRoot 'Assets\Scenes\Terminal\Shaders\Decal_Graph.shadergraph'
     'terminal-generated' = Join-Path $projectRoot 'Assets\Radial\User\Scenes\Terminal\Shaders\Decal_Graph.shadergraph'
-    'checker-source' = Join-Path $projectRoot 'Assets\Omni\Verification\Generated\Shaders\DecalChecker_Source.shadergraph'
 }
 foreach ($entry in $realCases.GetEnumerator()) {
     Run-ContractCase ('real-' + $entry.Key) {

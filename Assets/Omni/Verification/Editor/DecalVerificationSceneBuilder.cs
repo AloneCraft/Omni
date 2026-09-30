@@ -27,7 +27,6 @@ namespace Omni.Verification.Editor
         public const string AlphaCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalAlphaChecker_Source.mat";
         public const string LightmapCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalLightmapChecker_Source.mat";
         public const string LightmapCheckerTexturePath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalLightmapChecker_Texture.asset";
-        private const string CheckerGraphPath = RenderingRegressionSceneBuilder.Generated + "/Shaders/DecalChecker_Source.shadergraph";
         private const string PackageDecalGraphPath = "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
         private const string ReceiverMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalReceiver_Source.mat";
         private const string MarkerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalMarker_Source.mat";
@@ -58,7 +57,6 @@ namespace Omni.Verification.Editor
             {
                 EnsureFolder(RenderingRegressionSceneBuilder.Scenes);
                 EnsureFolder(RenderingRegressionSceneBuilder.Generated + "/Materials");
-                EnsureFolder(RenderingRegressionSceneBuilder.Generated + "/Shaders");
                 var decals = new List<Material> { CreateCheckerMaterial(CreateCheckerTexture()) };
                 Material receiver = CreateSurfaceMaterial(SurfaceCheckerMaterialPath,
                     "Universal Render Pipeline/Lit", Color.white, CreateSurfaceCheckerTexture());
@@ -355,19 +353,11 @@ namespace Omni.Verification.Editor
 
         private static Material CreateCheckerMaterial(Texture2D texture)
         {
-            // Package shaderは同梱catalog以外の暗黙生成を拒否するため、検証用の元Graphを明示所有します。
-            string sourcePath = UnityAssetPathResolver.GetFullPath(PackageDecalGraphPath);
-            if (string.IsNullOrEmpty(sourcePath) || !File.Exists(sourcePath))
-                throw new FileNotFoundException("URP Decal Shader Graph was not found.", sourcePath);
-            string sourceText = File.ReadAllText(sourcePath);
-            if (!File.Exists(CheckerGraphPath) || File.ReadAllText(CheckerGraphPath) != sourceText)
-            {
-                File.WriteAllText(CheckerGraphPath, sourceText);
-                AssetDatabase.ImportAsset(CheckerGraphPath,
-                    ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
-            }
-            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(CheckerGraphPath);
-            if (shader == null) throw new InvalidOperationException("Decal checker source Shader Graph was not imported.");
+            // URP既定のDecal Graphは同梱カタログに入っているため、複製せずpackageのGraphを参照します。
+            // checker模様はこのMaterialに割り当てるOmni生成のテクスチャだけで作ります。
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(PackageDecalGraphPath);
+            if (shader == null)
+                throw new FileNotFoundException("URP Decal Shader Graph was not found.", PackageDecalGraphPath);
             Material source = CreateSourceMaterial(CheckerMaterialPath, shader);
             if (!source.HasProperty("Base_Map") || !source.HasProperty("Normal_Blend"))
                 throw new InvalidOperationException("URP Decal checker property contract has changed.");

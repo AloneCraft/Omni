@@ -53,9 +53,9 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 
 生成前に、開いている未命名Sceneは一度保存してください。未命名Sceneがある場合は資産生成前に停止します。保存先のある別Sceneの未保存変更とLightmap設定は保持します。
 
-HubのDecal fixtureはURP Package Samplesの`Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/Decals/PaintSplat`を標準入力とし、対数変換後のShader GraphとMaterialは`Assets/Radial/User/Samples`および`Assets/Radial/Project/Samples`から利用します。
+HubのDecal fixtureは、URP既定の`Decal.mat`（package内の資産をGUIDで参照）をそのまま使います。Radialへ切り替えると、同梱カタログのDecal Graph（`Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph`）を使う管理Materialが`Assets/Radial`配下にその場で作られ、参照が差し替わります。
 
-`Functions/Decal.unity`は、不透明なcyan／magentaの64×64投影checkerと、赤／緑の64×64床checkerを別々に測る専用Sceneです。`Tools/Invoke-OmniOpenEditorCommand.ps1 -Command build-decal-verification`で生成し、`-Command run-decal-verification-tests`で比較します。checker textureと元Graph／Materialは`Generated`に、Radial変換物は既存の変換器とmanifestを通して`Assets/Radial`に生成されます。
+`Functions/Decal.unity`は、不透明なcyan／magentaの64×64投影checkerと、赤／緑の64×64床checkerを別々に測る専用Sceneです。`Tools/Invoke-OmniOpenEditorCommand.ps1 -Command build-decal-verification`で生成し、`-Command run-decal-verification-tests`で比較します。checker textureとMaterialは`Generated`に生成します。MaterialのShaderはURP既定のDecal Graphで、複製はしません。Radial版のMaterialは既存の変換器を通して`Assets/Radial`に生成され、Shaderには同梱カタログのDecal Graphを使います。
 
 専用テストはForward／Forward+の設定済みDBuffer経路で、Legacy／BRG、原点／Terminal相当の平行移動 `(74, 364, -2419)`、Radialの`OctaveStep = 1 / 0.1 / 0.01`を比較します。床と投影のGPU ID mask、両色の可視性を確認してから模様の一致を判定し、`TestResults/DecalSurfaceOctave/<RunId>/`および`TestResults/DecalOctave/<RunId>/`へ結果とPNG／ID maskを保存します。詳細撮影はHDR EXRも保存しますが、反復する床入力8件は容量節約のためHDR／Depth／Normalsをメモリ上で比較し、PNG・JSON・数値結果と省略方針を保存します。Terminal本体は同一Game Camera／BRGで`capture-terminal-decal-octave-isolation`を別途実行し、Projector有効／無効の寄与を確認します。VFX Decal、Screen Space Decal、Scene View、Playerは別の検証です。
 
