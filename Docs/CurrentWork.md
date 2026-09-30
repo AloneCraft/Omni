@@ -392,7 +392,8 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 ### SHADER-QUALITY-003: 配布境界の不整合（Verification）
 
 - Fact: `Docs/Architecture.md` と製品 README は `Assets/Omni/Verification`（Hub）を購入者向けとするが、`OmniDistributionPackageBuilder` と `Tools/Test-OmniUnityPackage.ps1` は配布物に含めない。PC High の主 Renderer（`Assets/Omni/Verification/Settings/PC_High_Renderer.asset`）もここにある。
-- 判断待ち: Verification を配布するか。
+- 判断（ユーザー、2026-09-30）: Verification（Hub を含む）は購入者が使い方を確かめ、切り分けるために選別して配布する。外部由来の資産（URP 3D Sample 由来の `PC_High_Renderer.asset`・`Settings/Stencil`、URP Package Samples 等）は含めず、Omni 製に作り直すか `Assets/Development` へ移す。
+- 未実装: 配布ビルダーと `Test-OmniUnityPackage.ps1` はまだ Verification を除外している。
 
 ### SHADER-QUALITY-004: API によって結果が変わりうる Shader の警告
 

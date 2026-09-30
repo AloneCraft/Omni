@@ -131,21 +131,6 @@ InitTestScene*.unity*
 !/[Aa]ssets/Radial/Mappings/Renderer2DResourceLedger.asset.meta
 /ProjectSettings/Omni/Generated.manifest.json
 
-# Buyer-local Material restoration data and test transactions.
-/[Aa]ssets/OmniUserData/Mappings/
-/[Aa]ssets/OmniUserData/Mappings.meta
-/[Aa]ssets/OmniUserData/Tests/
-/[Aa]ssets/OmniUserData/Tests.meta
-
-# Project-local output produced when a buyer converts, bakes, or validates assets.
-# The GUID manifest beside this folder stays versioned in this repository, while
-# the generated payload itself is reproducible and excluded from the Asset Store package.
-/[Aa]ssets/OmniUserData/Generated/*
-/[Aa]ssets/OmniUserData/Generated.meta
-/[Aa]ssets/OmniUserData/Resources/
-/[Aa]ssets/OmniUserData/Resources.meta
-/[Aa]ssets/OmniUserData.meta
-
 # Omni diagnostic probe output (Temp/ gets cleared by Unity itself, so probes write here instead)
 /ProbeOutput/
 
