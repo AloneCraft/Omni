@@ -38,7 +38,7 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 | `Converter` | Shader、Material、VFXの変換と生成物GUID管理 |
 | `Resources` | Omniが実行時に読み込む設定と描画資産 |
 | `Localization` | Editor UIの翻訳カタログ |
-| `Demo` | `EarthToMoon`および`PlanetTour`のデモ |
+| `Demo` | `EarthToMoon`と`SolarSystem`のデモ、デモ共有の部品（`PlanetSurface`、`Materials`） |
 | `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
 | `Radial/VFX` | パッケージと一緒に配布するVFX変換マニフェスト |
 | `Radial/Universal Render Pipeline` | 製品製造で事前変換したURP Shader／Shader Graphと製造manifest |
@@ -57,7 +57,7 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
 ## デモ
 
 - `Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity`は、巨大座標、天体間移動、月面詳細をまとめて確認するデモです。
-- 公開デモSceneは`EarthToMoon.unity`だけです。Shader、月面、旧Planet Tourの確認Sceneは`Assets/Omni/Verification`配下にあります。
+- 公開デモSceneは`EarthToMoon.unity`だけです。Shaderと月面の確認Sceneは`Assets/Omni/Verification`配下にあります。
 
 ## 生成物
 

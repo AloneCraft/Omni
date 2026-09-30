@@ -5,7 +5,6 @@ using Omni.Converter;
 using Omni.Core;
 using Omni.Editor.BatchRendering;
 using Omni.Localization;
-using Unity.Cinemachine;
 using UnityEditor;
 using UnityEngine;
 using UnityEditor.SceneManagement;
@@ -193,6 +192,34 @@ namespace Omni.Editor.Manager
             }
         }
 
+        // Cinemachineは任意のpackageなので、型名で検出してコンパイル時の依存を持たない。
+        private const string CinemachineBrainTypeName = "Unity.Cinemachine.CinemachineBrain";
+        private const string CinemachineVirtualCameraBaseTypeName = "Unity.Cinemachine.CinemachineVirtualCameraBase";
+
+        /// <summary>
+        /// GameObjectがCinemachineBrainかvcam（CinemachineVirtualCameraBaseの派生）を持てばtrueです。
+        /// どちらもTransformの書き手になるため、LogicalTransformと同居できません。
+        /// </summary>
+        internal static bool HasCinemachineTransformWriter(GameObject go)
+        {
+            foreach (Component component in go.GetComponents<Component>())
+            {
+                if (component == null)
+                {
+                    continue;
+                }
+                for (System.Type type = component.GetType(); type != null; type = type.BaseType)
+                {
+                    if (type.FullName == CinemachineBrainTypeName ||
+                        type.FullName == CinemachineVirtualCameraBaseTypeName)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         private static string GetHierarchyPath(Transform t)
         {
             string path = t.name;
@@ -345,8 +372,7 @@ namespace Omni.Editor.Manager
                 GlobalObjectId id = GlobalObjectId.GetGlobalObjectIdSlow(lt);
 
 
-                if (go.GetComponent<CinemachineBrain>() != null ||
-                    go.GetComponent<CinemachineVirtualCameraBase>() != null)
+                if (HasCinemachineTransformWriter(go))
                 {
                     issues.Add(new OmniIssue
                     {

@@ -531,6 +531,19 @@ namespace Omni.Verification.Tests
                             path, out _), Is.EqualTo(RenderingRegressionStatus.NotRun));
                     }
                 }
+                {
+                    // VFX Graph を要する経路の判定。開発環境には com.unity.visualeffectgraph があるので、
+                    // 無い環境の Unsupported はクリーンなプロジェクトへの import 試験で確かめる
+                    Assert.That(RenderingRegressionExecutionBackends.IsVfxGraphInstalled, Is.True);
+                    Assert.That(RenderingRegressionExecutionBackends.RequiresVfxGraph(
+                        RenderingRegressionExecutionPath.VfxMonoBehaviour), Is.True);
+                    Assert.That(RenderingRegressionExecutionBackends.RequiresVfxGraph(
+                        RenderingRegressionExecutionPath.EcsVfxHybrid), Is.True);
+                    Assert.That(RenderingRegressionExecutionBackends.RequiresVfxGraph(
+                        RenderingRegressionExecutionPath.GameObjectMonoBehaviour), Is.False);
+                    Assert.That(RenderingRegressionExecutionBackends.RequiresVfxGraph(
+                        RenderingRegressionExecutionPath.EcsOmniBrg), Is.False);
+                }
             }
             finally
             {

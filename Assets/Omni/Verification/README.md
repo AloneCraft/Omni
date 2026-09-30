@@ -1,8 +1,12 @@
 # Omni Verification
 
-床の旧UV式を比べる場合は `Window > Omni Development > Verification > Decal Octave Demo` の下段から `Functions/FloorUvDemo.unity` を開きます。橙／青の同じ2三角形床で「現在の床 UV 補正」「実旧式の床 UV 補間」と `0.01 / 0.1 / 1` を比較します。対数描画はON、ProjectorはOFF、床だけNative/Legacy固定です。全体BRG設定は変更しません。投影デカールの対数OFFや元Terminalメッシュの完全再現とは区別してください。初回は別Sceneを開いた状態で下段の明示生成を実行します。材質とmeshは永続assetなので保存・再読込みでき、閉窓でも選択は戻りません。詳細な制約・検証は `Docs/Verification.md` を参照してください。
-
 `Hub.unity`は、Omniを導入したプロジェクトで描画、深度、尺度、VFX、ECS/BRG、Cameraの状態を同じ操作系で確認する入口です。
+
+## 必要な環境
+
+- Hubは描画にOmniの専用URP資産（`Settings/OmniVerification_URP.asset`、Renderer は`Generated/Rendering`の回帰用ForwardとForward+の2つ）を使います。Play中だけ有効なURP資産をこれに切り替え、Playを終えると元へ戻します。プロジェクトの設定（Quality／Graphics）は書き換えません。
+- ECS系の実行経路（`ECS`系列、ECS/Omni BRG、ECS/VFX hybrid）には`com.unity.entities`が必要です。無い環境でもコンパイルでき、これらの経路は理由付きの`Unsupported`になります。
+- VFXを描く実行経路（VFX、ECS/VFX hybrid）には`com.unity.visualeffectgraph`が必要です。無い環境ではfixtureの`.vfx`を読み込めないので、これらの経路は理由付きの`Unsupported`になります。
 
 ## Hubの使い方
 
@@ -28,13 +32,12 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | フォルダ | 用途 |
 | --- | --- |
 | `Functions/Decal.unity` | checker DecalのOctaveStep変更時の位置固定と原点依存性 |
-| `Functions/DecalDemo.unity` | Terminalと同じGraphの橙／青16×16投影checkerによる目視比較（受入fixtureとは別Scene） |
 | `Functions/Depth` | eye plane、depth priming、巨大床の境界確認 |
 | `Functions/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
-| `Functions/Diagnostics` | Scene View専用確認と性能計測 |
+| `Functions/Diagnostics` | Scene View専用の確認（Selection、Picking、Gizmo、複数View） |
 | `Functions/FunctionsVerification.unity` | Functions配下の全Sceneの一覧（1つずつ開く入口） |
 | `Functions/Lighting` | Reflection Probe、Realtime Shadow、Lightmapの確認 |
-| `Functions/Shaders/Modules` | 標準URP Shader（3D 17、2D 5）を1 Shaderずつ分離した単体Sceneと、変換できないShaderの負例 |
+| `Functions/Shaders/Modules` | 同梱カタログの手書きShader 17種を1 Shaderずつ分離した単体Sceneと、変換できないShaderの負例（カタログのDecal Graphは`Functions/Decal.unity`で確認） |
 | `Functions/Shaders/EarthToMoonStandardComparison.unity` | EarthToMoon用材質の標準Renderer比較 |
 | `Functions/PlanetSurface/MoonSurfaceVerification.unity` | 月面ShaderとLODの単独確認 |
 
@@ -47,19 +50,11 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 - Edit Mode: Scene Viewの「Omni Verification」OverlayとInspectorで、Radial（対数）と標準描画を切り替えます。BakeやCaptureなどScene固有の操作も同じ場所に出ます（メニューには置きません）。
 - Play: 画面左上のパネルで、Radial／標準の切替、Motion（比較対象の往復）、Motion Vectors（URP Rendering Debuggerの全画面表示）、一覧へ戻る、を操作します。自由飛行は右ドラッグです。
 
-`Window > Omni Development > Verification > Decal Octave Demo` では、Terminal同一Graphの橙／青と汎用シアン／マゼンタを切り替え、`1 / 0.1 / 0.01`を往復できます。デカールの対数対応OFFは未変換Graphの負例で、旧不具合の完全再現とは別です。目視デモSceneの変更はUndo可能ですが窓終了時には戻りません。保存しても自動テスト用Decal.unityは変えません。デモ生成にはこのcheckoutのTerminal元Graphが必要です。
-
-デモ未生成時の初回Openは、固定fixtureと目視デモの両Scene・生成材質を作成します。通常のON/OFFやOctaveStep切替では材質assetは変更しません。共通比較のOFFで微小・巨大対象が表示範囲外へ出る場合も、ONへ戻して描画が復帰するか確認してください。
-
-生成前に、開いている未命名Sceneは一度保存してください。未命名Sceneがある場合は資産生成前に停止します。保存先のある別Sceneの未保存変更とLightmap設定は保持します。
-
 HubのDecal fixtureは、URPのDecal Graph（package内の資産をGUIDで参照）へOmniが生成した模様（中央の円だけ不透明）を割り当てた`Generated/Materials/RenderingRegression_Decal.mat`を使います。URP既定の`Decal.mat`は投影範囲の全面を白く塗り、同じ範囲に置いたVFXなど他のFixtureの色を上書きするため使いません。Radialへ切り替えると、同梱カタログのDecal Graph（`Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph`）を使うRadial版のMaterialが`Assets/Radial`配下にその場で作られます。
 
-`Functions/Decal.unity`は、不透明なcyan／magentaの64×64投影checkerと、赤／緑の64×64床checkerを別々に測る専用Sceneです。`Tools/Invoke-OmniOpenEditorCommand.ps1 -Command build-decal-verification`で生成し、`-Command run-decal-verification-tests`で比較します。checker textureとMaterialは`Generated`に生成します。MaterialのShaderはURP既定のDecal Graphで、複製はしません。Radial版のMaterialは既存の変換器を通して`Assets/Radial`に生成され、Shaderには同梱カタログのDecal Graphを使います。
+`Functions/Decal.unity`は、不透明なcyan／magentaの64×64投影checkerと、赤／緑の64×64床checkerを別々に確かめる専用Sceneです。checker textureとMaterialは`Generated`にあり、MaterialのShaderはURP既定のDecal Graph（package内の資産をGUIDで参照）です。Radialへ切り替えると、Radial版のMaterialが既存の変換器を通して`Assets/Radial`に作られ、Shaderには同梱カタログのDecal Graphを使います。OctaveStepを`1 / 0.1 / 0.01`と変えても、床と投影の模様の位置が変わらないことを確認します。
 
-専用テストはForward／Forward+の設定済みDBuffer経路で、Legacy／BRG、原点／Terminal相当の平行移動 `(74, 364, -2419)`、Radialの`OctaveStep = 1 / 0.1 / 0.01`を比較します。床と投影のGPU ID mask、両色の可視性を確認してから模様の一致を判定し、`TestResults/DecalSurfaceOctave/<RunId>/`および`TestResults/DecalOctave/<RunId>/`へ結果とPNG／ID maskを保存します。詳細撮影はHDR EXRも保存しますが、反復する床入力8件は容量節約のためHDR／Depth／Normalsをメモリ上で比較し、PNG・JSON・数値結果と省略方針を保存します。Terminal本体は同一Game Camera／BRGで`capture-terminal-decal-octave-isolation`を別途実行し、Projector有効／無効の寄与を確認します。VFX Decal、Screen Space Decal、Scene View、Playerは別の検証です。
-
-標準URP Shaderの比較Sceneは開発環境でカタログ製造後に `build-standard-urp-verification` で生成します。各Module Sceneを開くと、左がURP元Shader、中央がRadial恒等、右が同梱Omni Shader（Radial対数）です。各列の見出しとSceneの説明は、Play中は画面上に、Edit ModeではScene ViewとOverlayに出ます。Playで「Motion」をONにすると組が往復し、「Motion Vectors」で速度を確認できます。Particle系はPlay ModeでParticle Systemも確認し、Scene保存後にMaterialのShader参照が変化していないことも確認してください。
+各Module Sceneを開くと、左がURP元Shader、中央がRadial恒等、右が同梱Omni Shader（Radial対数）です。各列の見出しとSceneの説明は、Play中は画面上に、Edit ModeではScene ViewとOverlayに出ます。Playで「Motion」をONにすると組が往復し、「Motion Vectors」で速度を確認できます。Particle系はPlay ModeでParticle Systemも確認し、Scene保存後にMaterialのShader参照が変化していないことも確認してください。
 
 ## 判定上の注意
 

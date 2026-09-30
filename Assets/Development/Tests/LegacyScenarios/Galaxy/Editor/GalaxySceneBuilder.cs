@@ -27,7 +27,7 @@ namespace Omni.Galaxy.Editor{
         public const string ScenePath=SceneFolderPath+"/Galaxy.unity";
         internal const string PostFxFolder=SceneFolderPath+"/PostFX";
         internal const string VolumeProfilePath=PostFxFolder+"/GalaxyVolumeProfile.asset";
-        internal const string SourceVolumeProfilePath="Assets/Omni/Demo/PlanetTour/GlobalVolumeProfile.asset";
+        internal const string SourceVolumeProfilePath="Assets/Development/Samples/PlanetTour/GlobalVolumeProfile.asset";
         internal const string FontAssetPath="Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
 
         /// <summary>

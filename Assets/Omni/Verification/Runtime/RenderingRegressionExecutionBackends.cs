@@ -5,12 +5,36 @@ namespace Omni.Verification
     /// <summary>
     /// Entities に依存する実行経路（ECS→Omni BRG、ECS→VFX Hybrid）の差し込み口です。
     /// com.unity.entities が無い環境では OmniVerification.Ecs がコンパイルされず登録も無いので、
-    /// これらの経路は理由付きで Unsupported になります。
+    /// これらの経路は理由付きで Unsupported になります。VFX を描く経路（VFX、ECS→VFX Hybrid）は、
+    /// com.unity.visualeffectgraph が無いと fixture の .vfx を import できないので、同じく Unsupported です。
     /// </summary>
     public static class RenderingRegressionExecutionBackends
     {
         public const string EntitiesMissingReason =
             "com.unity.entities is not installed, so the ECS execution paths are unavailable.";
+
+        public const string VfxGraphMissingReason =
+            "com.unity.visualeffectgraph is not installed, so the VFX execution paths are unavailable.";
+
+        /// <summary>com.unity.visualeffectgraph が導入されていれば true です。</summary>
+        public static bool IsVfxGraphInstalled
+        {
+            get
+            {
+#if OMNI_VERIFICATION_VFX_GRAPH
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
+        /// <summary>VFX Graph の fixture を描く経路なら true です。</summary>
+        public static bool RequiresVfxGraph(RenderingRegressionExecutionPath path)
+        {
+            return path == RenderingRegressionExecutionPath.VfxMonoBehaviour ||
+                path == RenderingRegressionExecutionPath.EcsVfxHybrid;
+        }
 
         /// <summary>slot へ ECS→Omni BRG の driver を追加して設定します。</summary>
         public static Action<RenderingRegressionEcsBrgSlot> EcsBrgInstaller { get; private set; }

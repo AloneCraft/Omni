@@ -108,8 +108,8 @@ Entities `6.5.0`→`6.6.0`、Burst `1.8.30`→`2.0.0` への未コミット更�
   `SG_Dart.shadergraph`（GUID `331b7aa3...`）を使う「Flying Darts」VFXコンテキストを削除して
   「Strip Index」へ置き換えた。対応する生成物`Assets/Omni/Verification/Generated/VFX/ShaderGraphs/
   SG_Dart.shadergraph`自体は削除されず孤立した（コミット由来のクリーンアップ漏れ）。
-  次の判断: `SG_Dart.shadergraph`を削除するか、`VFX_ShaderGraph.vfx`に参照を復元するかは
-  製品判断（このShaderGraphがまだ検証対象として必要か）。
+  解消（2026-09-30）: VFX fixture 5つをOmni自作へ置き換え、`SG_Dart.shadergraph`と
+  `SG_RobotPliers.shadergraph`を削除した（`RenderingRegression.md`のVFX fixture）。
 - `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`: `OmniShaderPipelineValidator.cs`に
   追加された新しいTr()原文がja.poに無い。**これはUnity 6.6更新と無関係**（直近コミットでの
   翻訳漏れ、`OmniShaderPipelineValidator.cs`はd435ef04以降に変更されている）。
@@ -122,7 +122,7 @@ Entities `6.5.0`→`6.6.0`、Burst `1.8.30`→`2.0.0` への未コミット更�
 | 12 | UPGRADE-002/003（Gravelsの孤立ファイル削除・golden再採取） | **解決済み・検証済み** |
 | 4 | テスト順序依存（CreateSphereTests 1、OmniApproachDriverTests 2、LogDepthGpuTests 1） | 確定・Unity 6.6と無関係 |
 | 2 | BRG sidecar Material（LogDepthSceneViewTests、generate-scene-brg-sidecars再実行） | **解決済み・検証済み** |
-| 1 | VFX_ShaderGraph.vfx再構成によるSG_Dart孤立 | 確定・コミット由来（55cc7187）、製品判断待ち |
+| 1 | VFX_ShaderGraph.vfx再構成によるSG_Dart孤立 | 確定・コミット由来（55cc7187）、2026-09-30にfixture置換で解消 |
 | 1 | ja.po翻訳漏れ（OmniL10nTests） | 確定・コミット由来 |
 | **24** | **合計** | |
 
@@ -225,6 +225,8 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 修正（ユーザー判断: 押したときだけ動く）: 目視検証は1〜4キーかボタンで条件を選んだときだけ動く。0キーか「0: Regression view」で戻り、Suite開始時とCapture開始時にも自動で戻る（複製を隠し、元のFixtureとCameraの向きを戻し、Fixture driverが回帰の配置を付け直す）。Hubの操作パネルの重なりも解消した（共通操作は左上、回帰UIは右上、照明と目視検証はその下）。
 - 検証: 照明の読込口がある状態のSmokeが、読込口を無効にしたときと20件すべて一致（Run 20260930-085600-834Z）。Play中に条件2を選んで撮影し、回帰のCaptureで条件が解除されCameraが(0, 1, -8)へ戻ること、その後に再び条件を選べることを確認した。
 - 残り: VFX の fixture は Omni 自作へ置き換えた（2026-09-30。`RenderingRegression.md` の VFX Graph 節）。bridge の契約どおり、件数 1 の Case では大きさ 0.05D の粒子が1個だけ写り、撮影では数画素になる（VFX-001／004 は 2 画素、VFX-003 は 7 画素）。Evaluator の「前景1画素以上」の条件は、背景だけの合格を十分に防げていない（未解決）。
+- 同じ弱点の実例（2026-10-01、クリーンなプロジェクトへの import 試験）: VFX Graph の無い環境で VFX-012 が、生存粒子 0 のまま Passed になった（対象範囲に写った別の物体の 1,678 サンプルで Forward と Forward+ が一致）。VFX Graph が無い環境の VFX 経路は理由付きの Unsupported にしたので、この組は起きなくなった。VFX Graph があって粒子が出ない場合（fixture の欠陥）は、まだ同じ偽の合格が起こりうる。開発環境の直近の Smoke／Regression／Performance の VFX 行は、すべて生存粒子が 1 以上。
+- 次: VFX 経路の合格に、生存粒子 1 以上と、対象範囲の画素が VFX 由来であること（ID mask など）を要求する。
 - Guardrail: 目視用の機能を回帰の撮影と同居させるときは、撮影前に必ず回帰の配置へ戻す。背景だけに近い画像を合格証拠にしない。
 
 ### RENDER-DECAL-001: Radial化したDecal GraphのMesh用Passがコンパイルできない（解決）
@@ -416,8 +418,10 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 依存の閉包: `AssetDatabase.GetDependencies` の結果と asmdef の参照が、配布物・package・組込み資源で閉じていること。
   - 取り込み資産: 導入済み package の `Samples~` や TMP Essentials と同じ GUID の資産が無いこと。
 - 検査で見つかって直したもの: `Assets/Omni/Resources/Omni/SaturnRingDefinition.asset` は、開発専用の `SaturnRingDefinitionAsset`（Saturn Legacy Scenario）で直列化されていて、購入者の環境では missing script になっていた。読むのは開発側の Galaxy と `SolarSystemValidation` だけなので、開発側の Resources（`Assets/Development/Tests/LegacyScenarios/Saturn/Resources/Omni/`）へ GUID ごと移した。
-- 検査の限界: GUID を変えて取り込んだ資産は見つからない。例として、`Assets/Omni/Demo/PlanetTour` の Unity サンプル由来のモデル・材質・照明は `Third-Party Notices.md` に記載のうえ配布物に入っている。
-- 判断待ち: PlanetTour の上記資産を配布の原則に合わせるか。
+- 検査の限界: GUID を変えて取り込んだ資産と、どこにも存在しない GUID への参照（missing script／reference）は、この検査では見つからない。後者はクリーンなプロジェクトへの import 試験（`Verification.md` の「配布パッケージの受入」）で見つける。
+- import 試験で見つかって直したもの（2026-10-01）:
+  - `Omni.Manager` が Cinemachine を必須にしていた（`OmniValidator` が `CinemachineBrain` 型を直接使う）。README の対応環境（URP と Input System）に Cinemachine は無く、URP テンプレートのプロジェクトではコンパイルに失敗した。検出を型名で行い、asmdef の参照を外した。
+  - `Assets/Omni/Demo/PlanetTour` は、配布する Scene から参照されない残骸だった。Unity サンプルのモデル（`SamplesFixture.fbx`、`UnityMaterialBall.fbx` など）を含み、Prefab 3つは Cinemachine のコンポーネントを持ち（Cinemachine の無い環境では missing script）、`Earth.prefab` の元 Prefab は開発環境にも無く、`LightingData.asset` は存在しない Scene を参照していた。配布の原則に従い、GUID ごと `Assets/Development/Samples/PlanetTour` へ移した（天体テクスチャと Volume Profile は開発側の Galaxy が使う）。
 
 ### SHADER-QUALITY-004: API によって結果が変わりうる Shader の警告
 

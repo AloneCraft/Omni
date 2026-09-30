@@ -16,6 +16,12 @@
   "precompiledReferences": [],
   "autoReferenced": true,
   "defineConstraints": [],
-  "versionDefines": [],
+  "versionDefines": [
+    {
+      "name": "com.unity.visualeffectgraph",
+      "expression": "",
+      "define": "OMNI_VERIFICATION_VFX_GRAPH"
+    }
+  ],
   "noEngineReferences": false
 }

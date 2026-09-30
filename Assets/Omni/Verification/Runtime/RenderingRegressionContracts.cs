@@ -313,6 +313,12 @@ namespace Omni.Verification
                 reason = RenderingRegressionExecutionBackends.EntitiesMissingReason;
                 return RenderingRegressionStatus.Unsupported;
             }
+            if (RenderingRegressionExecutionBackends.RequiresVfxGraph(path) &&
+                !RenderingRegressionExecutionBackends.IsVfxGraphInstalled)
+            {
+                reason = RenderingRegressionExecutionBackends.VfxGraphMissingReason;
+                return RenderingRegressionStatus.Unsupported;
+            }
 
             reason = string.Empty;
             return RenderingRegressionStatus.NotRun;

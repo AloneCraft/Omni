@@ -8,7 +8,6 @@ Omniに同梱される第三者提供データとサンプル資産の通知で�
 
 - `Assets/Omni/Radial/Universal Render Pipeline`内のMaterial用17 ShaderとDecal用1 Shader Graph、および`Assets/Omni/Radial/Hlsl`内の変更済み依存HLSL（URP `17.6.0`由来。ファイル単位の元論理パス・入力SHA-256・出力SHA-256・変換理由・分類は`StandardUrp.manifest.json`に記録）
 - `Assets/Omni/Runtime/UI/UnityDefaultRuntimeTheme.tss`
-- `Assets/Omni/Demo/PlanetTour`内のUnityサンプル由来のモデル、マテリアル、照明資産
 
 Copyright © Unity Technologies ApS.
 
