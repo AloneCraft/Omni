@@ -520,6 +520,8 @@ namespace Omni.Verification
                 NormalCoverageTolerance = normalCoverageMeasurementAvailable
                     ? 0.001f
                     : float.NaN,
+                RequiresVfxParticles = RenderingRegressionExecutionBackends.RequiresVfxGraph(executionPath),
+                AliveVfxParticleCount = vfxState?.AliveParticleCount ?? 0,
             };
             RenderingRegressionEvaluationResult evaluation =
                 support == RenderingRegressionStatus.Unsupported ||

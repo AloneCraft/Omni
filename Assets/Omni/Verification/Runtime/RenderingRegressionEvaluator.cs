@@ -21,6 +21,10 @@ namespace Omni.Verification
         public float NormalCoverageInteriorError = float.NaN;
         public float DepthCoverageTolerance = float.NaN;
         public float NormalCoverageTolerance = float.NaN;
+
+        /// <summary>VFX fixture を描く経路なら true です。対象範囲の画素だけでは VFX の証拠になりません。</summary>
+        public bool RequiresVfxParticles;
+        public int AliveVfxParticleCount;
     }
 
     /// <summary>評価状態と、合否の根拠になる測定名を返します。</summary>
@@ -54,6 +58,11 @@ namespace Omni.Verification
             if (input.RenderedSampleCount <= 0)
             {
                 return Failed("The target produced no rendered-sample evidence.", 0);
+            }
+            // 対象範囲には受け側の床など VFX 以外も写るため、粒子が無いまま一致しても合格にしない。
+            if (input.RequiresVfxParticles && input.AliveVfxParticleCount <= 0)
+            {
+                return Failed("The VFX fixture had no alive particles, so the capture has no VFX evidence.", 0);
             }
 
             var failures = new List<string>();

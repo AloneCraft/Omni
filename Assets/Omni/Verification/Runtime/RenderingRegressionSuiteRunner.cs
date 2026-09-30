@@ -542,6 +542,9 @@ namespace Omni.Verification
                     RenderedSampleCount = result.renderedSampleCount,
                     ColorAbsoluteError = error,
                     ColorTolerance = result.colorAbsoluteTolerance,
+                    RequiresVfxParticles =
+                        RenderingRegressionExecutionBackends.RequiresVfxGraph(result.executionPath),
+                    AliveVfxParticleCount = result.aliveVfxParticleCount,
                 });
             result.status = evaluation.Status;
             result.reason = evaluation.Reason;

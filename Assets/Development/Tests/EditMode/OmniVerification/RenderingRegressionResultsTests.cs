@@ -369,6 +369,51 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void Evaluator_VfxPathRequiresAliveParticles()
+        {
+            {
+                // VFX 経路で粒子が無いときは、受け側の床などの画素が一致しても合格にしない（VFX-012 の偽の合格）
+                var input = new RenderingRegressionEvaluationInput
+                {
+                    RenderedSampleCount = 1678,
+                    ColorAbsoluteError = 0f,
+                    ColorTolerance = 0.01f,
+                    RequiresVfxParticles = true,
+                    AliveVfxParticleCount = 0,
+                };
+                RenderingRegressionEvaluationResult result = RenderingRegressionEvaluator.Evaluate(input);
+                Assert.That(result.Status, Is.EqualTo(RenderingRegressionStatus.Failed));
+                Assert.That(result.Reason, Does.Contain("alive particles"));
+            }
+            {
+                // 粒子があれば従来どおり測定で判定する
+                var input = new RenderingRegressionEvaluationInput
+                {
+                    RenderedSampleCount = 7,
+                    ColorAbsoluteError = 0f,
+                    ColorTolerance = 0.01f,
+                    RequiresVfxParticles = true,
+                    AliveVfxParticleCount = 16,
+                };
+                Assert.That(RenderingRegressionEvaluator.Evaluate(input).Status,
+                    Is.EqualTo(RenderingRegressionStatus.Passed));
+            }
+            {
+                // VFX 以外の経路は粒子数を見ない
+                var input = new RenderingRegressionEvaluationInput
+                {
+                    RenderedSampleCount = 2010,
+                    ColorAbsoluteError = 0f,
+                    ColorTolerance = 0.01f,
+                    RequiresVfxParticles = false,
+                    AliveVfxParticleCount = 0,
+                };
+                Assert.That(RenderingRegressionEvaluator.Evaluate(input).Status,
+                    Is.EqualTo(RenderingRegressionStatus.Passed));
+            }
+        }
+
+        [Test]
         public void CaptureImplementation_UsesAsyncGpuReadbackInsteadOfSynchronousReadPixels()
         {
             string source = File.ReadAllText(Path.Combine(
