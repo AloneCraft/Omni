@@ -14,7 +14,8 @@ namespace Omni.Development.ShaderManufacturing
     /// <summary>
     /// Shader の Pass・stage ごとの keyword 集合を、コンパイラが見た形（<see cref="ShaderUtil.GetPassKeywords"/>）で集めます。
     /// 本文の <c>#pragma</c> 行ではなく、<c>#include_with_pragmas</c> や <c>#pragma target</c> で入る組込み keyword も含みます。
-    /// Omni Shader Variant Policy（Docs/ShaderVariantPolicy.md）の R09（fork は原本と同じ keyword 集合）の検査に使います。
+    /// Omni Shader Variant Policy（Docs/ShaderVariantPolicy.md）の R09（fork は原本と同じ keyword 集合）と
+    /// R01（Unity が宣言しない keyword は台帳に登録する）の検査に使います。
     /// </summary>
     internal static class OmniShaderKeywordInventory
     {
@@ -390,6 +391,62 @@ namespace Omni.Development.ShaderManufacturing
                 foreach (PassStage stage in Collect(entry?.SourceShader))
                 {
                     result.UnionWith(stage.Keywords);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>Unity が宣言する keyword を集める package。Unity 組込みの keyword（INSTANCING_ON など）もこれらの Shader に現れる。</summary>
+        internal static readonly string[] UnityPackageShaderRoots =
+        {
+            "Packages/com.unity.render-pipelines.universal",
+            "Packages/com.unity.render-pipelines.core",
+            "Packages/com.unity.shadergraph",
+            "Packages/com.unity.visualeffectgraph",
+        };
+
+        /// <summary>
+        /// <see cref="UnityPackageShaderRoots"/> の全 Shader の keyword の和集合です。Omni の Shader の keyword のうち、
+        /// これに無いものは Omni が書いた軸なので、台帳への登録が要ります（R01）。名前（OMNI／RADIAL など）では判定しません。
+        /// </summary>
+        internal static HashSet<string> UnityPackageKeywords()
+        {
+            var result = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string guid in AssetDatabase.FindAssets("t:Shader", UnityPackageShaderRoots))
+            {
+                var shader = AssetDatabase.LoadAssetAtPath<Shader>(AssetDatabase.GUIDToAssetPath(guid));
+                if (shader == null || ShaderUtil.ShaderHasError(shader))
+                {
+                    continue;
+                }
+
+                foreach (PassStage stage in Collect(shader))
+                {
+                    result.UnionWith(stage.Keywords);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Unity の package の keyword にも台帳にも無い keyword を「Shader 名 Pass・stage: keyword」で返します（R01）。
+        /// </summary>
+        internal static List<string> FindUnregisteredOmniKeywords(
+            IEnumerable<(string ShaderName, PassStage Stage)> stages,
+            ICollection<string> unityKeywords,
+            ICollection<string> ledgerKeywords)
+        {
+            var result = new List<string>();
+            foreach ((string shaderName, PassStage stage) in stages)
+            {
+                foreach (string keyword in stage.Keywords)
+                {
+                    if (!unityKeywords.Contains(keyword) && !ledgerKeywords.Contains(keyword))
+                    {
+                        result.Add(shaderName + " " + stage.Key + ": " + keyword);
+                    }
                 }
             }
 

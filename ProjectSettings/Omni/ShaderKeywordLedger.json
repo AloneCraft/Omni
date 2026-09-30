@@ -1,6 +1,8 @@
 {
   "comment": "Omni Shader Variant Policy (Docs/ShaderVariantPolicy.md) の台帳。URP 原本と Radial fork の差と、Omni 由来の keyword を理由つきで許す。台帳にない差は OmniShaderKeywordInventoryTests が失敗にする。",
-  "omniKeywords": [],
+  "omniKeywords": [
+    "_PLANET_ALBEDO_ARRAY"
+  ],
   "addedPasses": [
     {
       "pass": "ScenePickingPass",

@@ -67,23 +67,54 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Collect()
         {
-            // R01: Omni の Shader に、名前に OMNI / RADIAL を含む keyword は、台帳にあるものだけ
+            // R01: Omni の Shader の keyword のうち、Unity の package が宣言しないもの（Omni が書いた軸）は台帳にあるものだけ。
+            // 名前（OMNI／RADIAL／QUALITY など）では判定しない。品質段などの keyword を名前を変えて足しても検出する
             var allowed = new HashSet<string>(OmniShaderKeywordInventory.LoadLedger().omniKeywords, StringComparer.Ordinal);
-            var unregistered = new List<string>();
+            HashSet<string> unityKeywords = OmniShaderKeywordInventory.UnityPackageKeywords();
+            Assert.That(unityKeywords, Does.Contain("_SHADOWS_SOFT"), "Unity の package の keyword を集められていません。");
+            var stages = new List<(string ShaderName, OmniShaderKeywordInventory.PassStage Stage)>();
             foreach (string guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets/Omni" }))
             {
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(AssetDatabase.GUIDToAssetPath(guid));
                 foreach (OmniShaderKeywordInventory.PassStage stage in OmniShaderKeywordInventory.Collect(shader))
                 {
-                    unregistered.AddRange(stage.Keywords
-                        .Where(keyword => (keyword.IndexOf("OMNI", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                           keyword.IndexOf("RADIAL", StringComparison.OrdinalIgnoreCase) >= 0) &&
-                                          !allowed.Contains(keyword))
-                        .Select(keyword => shader.name + " " + stage.Key + ": " + keyword));
+                    stages.Add((shader.name, stage));
                 }
             }
 
-            Assert.IsEmpty(unregistered.Distinct(), "台帳にない Omni 由来の keyword:\n" + string.Join("\n", unregistered.Distinct()));
+            List<string> unregistered = OmniShaderKeywordInventory.FindUnregisteredOmniKeywords(stages, unityKeywords, allowed)
+                .Distinct()
+                .ToList();
+            Assert.IsEmpty(unregistered, "台帳 " + OmniShaderKeywordInventory.LedgerPath + " にない Omni 由来の keyword:\n" +
+                string.Join("\n", unregistered));
+        }
+
+        [Test]
+        public void FindUnregisteredOmniKeywords()
+        {
+            var unityKeywords = new HashSet<string>(StringComparer.Ordinal) { "_SHADOWS_SOFT", "INSTANCING_ON" };
+            var stage = new OmniShaderKeywordInventory.PassStage { Key = "0/ForwardLit/Fragment" };
+            stage.Keywords.Add("_SHADOWS_SOFT");
+            stage.Keywords.Add("INSTANCING_ON");
+            stage.Keywords.Add("_DETAIL_HIGH");
+            stage.Keywords.Add("_PLANET_ALBEDO_ARRAY");
+            var stages = new[] { ("Omni/Test", stage) };
+            {
+                // Unity が宣言しない keyword は、名前に OMNI／RADIAL が無くても検出する
+                List<string> found = OmniShaderKeywordInventory.FindUnregisteredOmniKeywords(
+                    stages, unityKeywords, new HashSet<string>(StringComparer.Ordinal));
+                Assert.That(found, Is.EquivalentTo(new[]
+                {
+                    "Omni/Test 0/ForwardLit/Fragment: _DETAIL_HIGH",
+                    "Omni/Test 0/ForwardLit/Fragment: _PLANET_ALBEDO_ARRAY",
+                }));
+            }
+            {
+                // 台帳にある keyword は検出しない
+                List<string> found = OmniShaderKeywordInventory.FindUnregisteredOmniKeywords(
+                    stages, unityKeywords, new HashSet<string>(StringComparer.Ordinal) { "_PLANET_ALBEDO_ARRAY" });
+                Assert.That(found, Is.EqualTo(new[] { "Omni/Test 0/ForwardLit/Fragment: _DETAIL_HIGH" }));
+            }
         }
 
         /// <summary>「SubShader 番号/Pass 名/stage」から Pass 名（「~n」は除く）を取り出す。</summary>
