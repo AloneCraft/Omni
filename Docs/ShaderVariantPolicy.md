@@ -116,7 +116,7 @@ Omni は「PC/Mobile × Low/High」のような品質プロファイルを持た
 | Soft Shadows の有無（OFF は常に残る）、追加ライトの影、Light Layers、Terrain Holes、LOD Cross Fade、Fast sRGB、Reflection Probe の Blending／Box Projection、APV、Rendering Path、Renderer Feature（SSAO、Decal など） | あり。品質レベルごとに違うと和になる |
 
 - 契約に触れる URP の設定（Rendering Path、Depth Priming、MSAA、SSAO、2D Renderer）は Omni が検査・助言する。Deferred と 2D は Fail Closed 済み。Depth Priming と MSAA の推奨は計測（下の「計測計画」）で決める。
-- 製品のコードは品質レベルの名前に依存しない（`CurrentWork.md` の SHADER-QUALITY-002）。
+- 性能計測（`OmniPerformanceBenchmarkRunner`、Benchmark の比較）とデモのビルダー（`EarthToMoonPlayerBuilder`、`SolarSystemPlayerBuilder`）は、品質レベル "PC High"（WebGPU 版のデモは "Mobile High"）を前提にする（2026-09-30 の判断）。これは計測とデモ作成の条件であり、Radial の Shader や実行時の描画は品質レベルの名前に依存しない。
 
 ## Strip の位置づけ
 

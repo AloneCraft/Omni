@@ -384,10 +384,10 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 計画と判断規則: `ShaderVariantPolicy.md` の「計測計画」（M0〜M3、T1〜T3）。実行はマイルストーン時、Windows D3D12 と WebGPU。
 - Guardrail: どの結果でも fork に品質の keyword を足さない。計測の前に写像や深度の出し方を変えない。
 
-### SHADER-QUALITY-002: 製品コードが開発用ホストの品質レベル名に依存している
+### SHADER-QUALITY-002: 製品コードが開発用ホストの品質レベル名に依存している（判断済み、2026-09-30）
 
 - Fact: `Assets/Omni/Runtime/Diagnostics/OmniPerformanceBenchmarkRunner.cs`、`OmniBenchmarkComparisonValidator.cs`、`OmniGalaxyPerformanceComparison.cs` が品質レベル名 "PC High" を期待する。配布される `EarthToMoonPlayerBuilder`／`SolarSystemPlayerBuilder` は "PC High"／"Mobile High" が無いと例外になる。これらの名前は URP 3D Sample 由来の開発用ホストの設定で、購入者のプロジェクトには無い。
-- 方針案（要相談）: ベンチマークは品質レベル名を記録するだけにする。デモのビルダーは発行者用の道具として扱い、名前が無いときの扱いを決める。
+- 判断（ユーザー、2026-09-30）: "PC High" を前提にする。性能計測とデモのビルダーは今のまま "PC High"（WebGPU 版のデモは "Mobile High"）を要求し、コードは変えない。Radial の Shader と実行時の描画は品質レベル名に依存しない（`ShaderVariantPolicy.md`）。
 
 ### SHADER-QUALITY-003: 配布境界の不整合（Verification）
 
