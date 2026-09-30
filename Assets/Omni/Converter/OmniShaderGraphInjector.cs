@@ -144,9 +144,9 @@ namespace Omni.Converter
                 return sourceBytes;
             }
 
-            // Decal Graph はDecal Projectorの投影ボリューム用passです。Meshの
+            // Decal Graph はDecal Projectorの投影ボリューム用passを持ちます。Meshの
             // VertexDescriptionへRadial頂点変換は注入せず、scene depthの逆変換を
-            // 有効にする意味保存Alphaノードだけを追加します。
+            // 有効にする意味保存Alphaノードと、Radialのper-object packetの宣言を追加します。
             if (text.IndexOf(
                     "UnityEditor.Rendering.Universal.ShaderGraph.UniversalDecalSubTarget",
                     StringComparison.Ordinal) >= 0)
@@ -404,6 +404,9 @@ namespace Omni.Converter
         /// ShaderPassDecal.hlslより前にRadialWarpNode.hlslをincludeさせます。
         /// Projector cubeへ通常Mesh用の頂点warpは入れず、scene depth復元だけを
         /// 差し替えるためのDecal専用経路です。
+        /// Mesh用Pass（DBufferMesh等）ではRadialの頂点フックが有効なため、Lit Graphと同じ
+        /// _RadialGlobal_*をBlackboardへ宣言します（未宣言だとMesh用Passがコンパイルできない）。
+        /// 全Passが同じUnityPerMaterialの宣言を読みます。
         /// </summary>
         private static byte[] InjectRadialDecalProjector(
             string shaderGraphPath,
@@ -413,45 +416,100 @@ namespace Omni.Converter
             List<JsonObject> objects = ParseObjects(text);
             DecalAlphaContract contract = ValidateDecalAlphaContract(
                 objects, shaderGraphPath, requireInjection: false);
-            if (!string.IsNullOrEmpty(contract.FunctionId))
+            bool hasFunction = !string.IsNullOrEmpty(contract.FunctionId);
+            int declaredProperties = CountRadialPropertyDeclarations(objects);
+            if (declaredProperties != 0 && declaredProperties != CURRENT_PROPERTIES.Length)
+            {
+                throw new InvalidDataException(
+                    $"Decal ShaderGraph declares only part of the Radial properties: {shaderGraphPath}");
+            }
+            bool hasProperties = declaredProperties == CURRENT_PROPERTIES.Length;
+            if (hasFunction && hasProperties)
             {
                 Debug.Log($"[ShaderGraphInjector] Decal Graph現行schema: {shaderGraphPath}");
                 return sourceBytes;
             }
 
+            var stableIds = new StableIds(shaderGraphPath);
+            string rootJson = objects[0].json;
+            var newObjects = new List<string>();
+            if (!hasFunction)
+            {
+                rootJson = InjectDecalAlphaFunction(rootJson, contract, stableIds, newObjects);
+            }
+            if (!hasProperties)
+            {
+                string[] propertyIds = new Ids(stableIds).propertyIds;
+                for (int i = 0; i < CURRENT_PROPERTIES.Length; i++)
+                {
+                    PropertyDefinition property = CURRENT_PROPERTIES[i];
+                    newObjects.Add(property.IsVector
+                        ? BuildVector4Property(property, propertyIds[i])
+                        : BuildFloatProperty(property, propertyIds[i]));
+                }
+                rootJson = InjectIdRefs(rootJson, "\"m_Properties\"", propertyIds);
+                rootJson = InjectIdRefs(rootJson, "\"m_ChildObjectList\"", propertyIds);
+            }
+
+            byte[] result = BuildGraphBytes(rootJson, objects, newObjects);
+            Debug.Log($"[ShaderGraphInjector] Decal Projector復元注入完了: {shaderGraphPath}");
+            return result;
+        }
+
+        private static int CountRadialPropertyDeclarations(List<JsonObject> objects)
+        {
+            int count = 0;
+            foreach (PropertyDefinition property in CURRENT_PROPERTIES)
+            {
+                foreach (JsonObject item in objects)
+                {
+                    if ((HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.Internal.Vector1ShaderProperty") ||
+                         HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.Internal.Vector4ShaderProperty")) &&
+                        HasFieldValue(item.json, "m_DefaultReferenceName", property.ReferenceName))
+                    {
+                        count++;
+                        break;
+                    }
+                }
+            }
+            return count;
+        }
+
+        private static string InjectDecalAlphaFunction(
+            string rootJson,
+            DecalAlphaContract contract,
+            StableIds stableIds,
+            List<string> newObjects)
+        {
+
             string alphaBlockId = contract.BlockId;
             int alphaBlockSlot = contract.SlotNumber;
             int alphaSourceCount = CountInputEdges(
-                objects[0].json, alphaBlockId, alphaBlockSlot);
+                rootJson, alphaBlockId, alphaBlockSlot);
 
             string alphaSourceNode = null;
             int alphaSourceSlot = 0;
             bool hasAlphaSource = alphaSourceCount == 1 && TryGetInputSource(
-                objects[0].json,
+                rootJson,
                 alphaBlockId,
                 alphaBlockSlot,
                 out alphaSourceNode,
                 out alphaSourceSlot);
             float alphaDefault = contract.Value;
 
-            string rootJson = alphaSourceCount == 1
-                ? RemoveInputEdges(objects[0].json, alphaBlockId, alphaBlockSlot)
-                : objects[0].json;
-            var stableIds = new StableIds(shaderGraphPath);
+            if (alphaSourceCount == 1)
+                rootJson = RemoveInputEdges(rootJson, alphaBlockId, alphaBlockSlot);
             string functionNode = stableIds.For("decal-function-node");
             string inputSlot = stableIds.For("decal-function-input-slot");
             string outputSlot = stableIds.For("decal-function-output-slot");
-            var newObjects = new List<string>
-            {
-                BuildFloatInputSlot(
-                    inputSlot, 0, "OriginalAlpha", alphaDefault, stageCapability: 2),
-                BuildVector1OutputSlot(
-                    outputSlot, 1, "Out", stageCapability: 2),
-                BuildCFNNode(
-                    functionNode,
-                    PRESERVE_DECAL_ALPHA_FUNCTION_NAME,
-                    new[] { inputSlot, outputSlot }),
-            };
+            newObjects.Add(BuildFloatInputSlot(
+                inputSlot, 0, "OriginalAlpha", alphaDefault, stageCapability: 2));
+            newObjects.Add(BuildVector1OutputSlot(
+                outputSlot, 1, "Out", stageCapability: 2));
+            newObjects.Add(BuildCFNNode(
+                functionNode,
+                PRESERVE_DECAL_ALPHA_FUNCTION_NAME,
+                new[] { inputSlot, outputSlot }));
 
             rootJson = InjectIdRefs(rootJson, "\"m_Nodes\"", new[] { functionNode });
             var edges = new StringBuilder();
@@ -465,11 +523,7 @@ namespace Omni.Converter
                     0);
             }
             AddEdge(edges, functionNode, 1, alphaBlockId, alphaBlockSlot);
-            rootJson = InjectEdges(rootJson, edges.ToString());
-
-            byte[] result = BuildGraphBytes(rootJson, objects, newObjects);
-            Debug.Log($"[ShaderGraphInjector] Decal Projector復元注入完了: {shaderGraphPath}");
-            return result;
+            return InjectEdges(rootJson, edges.ToString());
         }
 
         private sealed class DecalAlphaContract
@@ -487,8 +541,13 @@ namespace Omni.Converter
         {
             try
             {
-                ValidateDecalAlphaContract(ParseObjects(text ?? string.Empty),
-                    "generated Decal Graph", requireInjection: true);
+                List<JsonObject> objects = ParseObjects(text ?? string.Empty);
+                ValidateDecalAlphaContract(objects, "generated Decal Graph", requireInjection: true);
+                if (CountRadialPropertyDeclarations(objects) != CURRENT_PROPERTIES.Length)
+                {
+                    reason = "generated Decal Graph does not declare the Radial per-object properties.";
+                    return false;
+                }
                 reason = string.Empty;
                 return true;
             }

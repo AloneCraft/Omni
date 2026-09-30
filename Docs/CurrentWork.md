@@ -227,12 +227,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 残り: 回帰の配置では VFX-003（5サンプル）と VFX-004（8サンプル）がほぼ描かれていないのに合格する。VFX Graph の `Samples~` の資産（テクスチャ・Mesh）を参照したままのfixtureで、Verificationの配布作業でOmni自作のfixtureへ置き換える。Evaluatorの「前景1画素以上」の条件は背景だけの合格を十分に防げていない。
 - Guardrail: 目視用の機能を回帰の撮影と同居させるときは、撮影前に必ず回帰の配置へ戻す。背景だけに近い画像を合格証拠にしない。
 
-### RENDER-DECAL-001: Radial化したPaintSplat_GraphのDBufferMesh Passがコンパイルできない
+### RENDER-DECAL-001: Radial化したDecal GraphのMesh用Passがコンパイルできない（解決）
 
-- 状態: 未解決・原因未調査（2026-09-29）。
-- 事実: 回帰Playerのビルドで、`Shader Graphs/PaintSplat_Graph`（`Assets/Radial/User/Samples/.../Decals/PaintSplat/PaintSplat_Graph.shadergraph`、Radial注入後）が「undeclared identifier '_RadialGlobal_UseRadialTransform'」「'OmniRadialUseTransformValue': function must return a value」（`RadialInject.hlsl(242)`）でコンパイルできない。対象はDBufferMesh Passのキーワード組（`_DBUFFER_MRT3` など、DOTS無し）。ビルド自体は成功する。以前のビルドのログにも同じエラーが出ていた。
-- 仮説（未確認）: `OMNI_RADIAL_SHADERGRAPH_PROPERTIES` が定義されるのに、Shader Graphの生成コードがDBufferMesh Passへ`_RadialGlobal_*`のプロパティを宣言しない。
-- 次: 注入後のShader GraphのDBufferMesh Pass生成コードを見て、プロパティ宣言の有無を確かめる。Decalの実描画（DEC-xxx）で見た目に影響するかを確かめる。
+- 状態: 解決（2026-09-30）。
+- 症状: Radial化したDecal Graph（URP既定の`Decal.shadergraph`、PaintSplat_Graphなど）の、Mesh用Pass（DBufferMesh、DecalScreenSpaceMesh、DecalGBufferMesh）が「undeclared identifier '_RadialGlobal_UseRadialTransform'」でコンパイルできない。Projector用Passは描けるため、Decal Projectorの検証には現れず、Playerビルドのログにだけ出ていた。
+- 原因（確定）: Decal Graphの注入器は、Projector用の意味保存ノード（`RadialPreserveDecalAlpha`）だけを足し、Radialのper-object property（`_RadialGlobal_*`）をBlackboardへ宣言していなかった。一方`RadialWarpNode.hlsl`は、Projector以外のPassではpropertyの宣言をGraphに任せる（`OMNI_RADIAL_SHADERGRAPH_PROPERTIES`）。Mesh用PassはRadialの頂点フックが有効なので、宣言の無いpropertyを読んでいた。
+- 修正: Decal Graphにも他のGraphと同じ`_RadialGlobal_*`を宣言し、全PassがGraphの`UnityPerMaterial`の宣言を読む。宣言の無い古い生成Graphは検証で拒否し、Materialを用意するときに現行の注入器で作り直す。
+- 検証: `ShaderPatcherCorpusTests.PackageDecalShaderGraph_AllPassesCompileAfterRadialConversion`（全Passを`ShaderUtil.CompilePass`でコンパイル。修正前に失敗、修正後に合格）。Decalスイートは30合格・4失敗で、失敗は下の既知のBRG 4件だけ（Run 2026-09-30）。
+- Guardrail: Graphのimport成功だけで合格にしない。使われていないPassのコンパイル失敗はimportでは出ない。
 
 ### TERRAIN-IDENTITY-001: Radial有効のCameraで、Radial恒等のTerrainが床と一緒だと描かれない（期待どおりとして扱う。消える仕組みは未解明）
 

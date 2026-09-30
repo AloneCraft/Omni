@@ -20,11 +20,9 @@
     #define OMNI_RADIAL_HOOKS_DISABLED
 #endif
 
-// ShaderGraph は同名Blackboard propertyをUnityPerMaterialへ宣言済みです。
-// RadialInjectの専用CBUFFERを作らず、その宣言を直接使います。
-#if !defined(OMNI_RADIAL_DECAL_PROJECTOR)
-    #define OMNI_RADIAL_SHADERGRAPH_PROPERTIES 1
-#endif
+// ShaderGraph は同名Blackboard propertyをUnityPerMaterialへ宣言済みです（Decal Graphも
+// 注入器が宣言します）。RadialInjectの専用CBUFFERを作らず、全Passがその宣言を直接使います。
+#define OMNI_RADIAL_SHADERGRAPH_PROPERTIES 1
 #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
 
 #if defined(OMNI_RADIAL_DECAL_PROJECTOR)

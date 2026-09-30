@@ -186,7 +186,10 @@ namespace Omni.Converter
 
             string radialShaderPath=RadialMaterialConverter.GetOmniOutputPath(shaderPath);
             radialShader=LoadShader(radialShaderPath);
-            if(regenerateUserShader||radialShader==null)
+            // 旧い注入規約で生成されたDecal Graph（Radialのper-object propertyを宣言しない等）は
+            // そのまま使わず、現行の注入器で作り直す。
+            bool outdatedDecal=radialShader!=null&&IsOutdatedGeneratedDecalGraph(radialShader);
+            if(regenerateUserShader||radialShader==null||outdatedDecal)
             {
                 if(!allowUserGeneration)
                 {
@@ -275,6 +278,32 @@ namespace Omni.Converter
                 exception is UnauthorizedAccessException)
             {
                 reason = $"Cannot validate generated ShaderGraph: {shaderPath}. {exception.Message}";
+                return false;
+            }
+        }
+
+        private static bool IsOutdatedGeneratedDecalGraph(Shader shader)
+        {
+            string shaderPath = AssetDatabase.GetAssetPath(shader);
+            if (!RadialSourceResolver.IsGeneratedPath(shaderPath) ||
+                !shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            try
+            {
+                string fullPath = Path.GetFullPath(shaderPath);
+                if (!File.Exists(fullPath)) return false;
+                string text = File.ReadAllText(fullPath);
+                return text.IndexOf("UniversalDecalSubTarget", StringComparison.Ordinal) >= 0 &&
+                    !OmniShaderGraphInjector.TryValidateDecalProjectorGraph(text, out _);
+            }
+            catch (Exception exception) when (
+                exception is ArgumentException ||
+                exception is IOException ||
+                exception is UnauthorizedAccessException)
+            {
                 return false;
             }
         }

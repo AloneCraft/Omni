@@ -253,6 +253,45 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// Radial化したURP既定のDecal Graphは、Projector用だけでなくMesh用Pass（DBufferMesh、
+        /// DecalScreenSpaceMesh、DecalGBufferMesh）もコンパイルできなければいけません（RENDER-DECAL-001）。
+        /// Mesh用PassではRadialの頂点フックが有効なため、Graph側に_RadialGlobal_*の宣言が要ります。
+        /// </summary>
+        [Test]
+        public void PackageDecalShaderGraph_AllPassesCompileAfterRadialConversion()
+        {
+            string converterPath = ShaderGraphTestRoot + "/PackageDecalAllPasses.shadergraph";
+            Assert.AreEqual(converterPath,
+                Converter.RadialMaterialConverter.ConvertShaderGraphForTests(
+                    DecalPackageGraphPath, converterPath));
+            var shader = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(converterPath);
+            Assert.IsNotNull(shader);
+            var material = new UnityEngine.Material(shader);
+            try
+            {
+                var passNames = new List<string>();
+                for (int pass = 0; pass < material.passCount; pass++)
+                {
+                    passNames.Add(material.GetPassName(pass));
+                    ShaderUtil.CompilePass(material, pass, true);
+                }
+                CollectionAssert.IsSupersetOf(passNames,
+                    new[] { "DBufferMesh", "DecalScreenSpaceMesh", "DecalGBufferMesh" });
+                var errors = new StringBuilder();
+                foreach (ShaderMessage message in ShaderUtil.GetShaderMessages(shader))
+                {
+                    if (message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                        errors.AppendLine(message.message + " (" + message.file + ":" + message.line + ")");
+                }
+                Assert.AreEqual(string.Empty, errors.ToString());
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(material);
+            }
+        }
+
+        /// <summary>
         /// Terminalで実際に使うDecal Graphも、Packageの検体だけでなく同じProjector復元契約で
         /// 再生成できることを確認します。出力先のmetaは維持されるため、既存Material参照の
         /// GUIDを変えずに生成内容だけを更新します。
