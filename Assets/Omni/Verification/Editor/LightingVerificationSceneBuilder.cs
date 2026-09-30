@@ -27,7 +27,6 @@ namespace Omni.Verification.Editor
         public const string LightmapLightingSettingsPath =
             GeneratedRoot + "/Lightmaps Lighting Settings.asset";
 
-        private const string ProductPipelinePath = "Assets/Settings/PC/PC_High.asset";
         private const string OmniLitPath =
             "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
 
@@ -235,9 +234,6 @@ namespace Omni.Verification.Editor
             RenderPipelineAsset previousPipeline = QualitySettings.renderPipeline;
             try
             {
-                QualitySettings.renderPipeline =
-                    AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
-                        ProductPipelinePath);
                 Scene scene = EditorSceneManager.OpenScene(
                     LightingVerificationPaths.LightmapScene,
                     OpenSceneMode.Single);
@@ -248,6 +244,11 @@ namespace Omni.Verification.Editor
                 {
                     throw new InvalidOperationException(
                         "Lightmap verification controller was not found.");
+                }
+                // 導入先の有効なURP資産で撮ります。必要な設定が無ければ撮影しません。
+                if (!controller.TryValidateActivePipeline(out string pipelineReason))
+                {
+                    throw new InvalidOperationException(pipelineReason);
                 }
                 if (!HasLoadedLightmapData(scene))
                     throw new InvalidOperationException(
@@ -326,9 +327,6 @@ namespace Omni.Verification.Editor
             List<(ScriptableRendererFeature Feature, int Source)> ssaoSourceStates = null;
             try
             {
-                QualitySettings.renderPipeline =
-                    AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
-                        ProductPipelinePath);
                 Scene scene = EditorSceneManager.OpenScene(
                     LightingVerificationPaths.ReflectionScene, OpenSceneMode.Single);
                 if (!string.Equals(
@@ -347,6 +345,11 @@ namespace Omni.Verification.Editor
                 {
                     throw new InvalidOperationException(
                         "Reflection Probe verification controller was not found.");
+                }
+                // 導入先の有効なURP資産で撮ります。必要な設定が無ければ撮影しません。
+                if (!controller.TryValidateActivePipeline(out string pipelineReason))
+                {
+                    throw new InvalidOperationException(pipelineReason);
                 }
 
                 controller.ApplyOctaveStep(LightingVerificationController.ProductOctaveStep);
@@ -817,8 +820,6 @@ namespace Omni.Verification.Editor
                 LightingVerificationFeature.ReflectionProbes,
                 camera, witness, witness, lightingSpace, moving.transform,
                 baked, realtime, overlap,
-                pipelineAsset: AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(
-                    ProductPipelinePath),
                 referenceCamera: standardCamera,
                 referenceMaterial: materials.StandardMetal,
                 candidateMaterial: materials.OmniMetal);
@@ -949,8 +950,6 @@ namespace Omni.Verification.Editor
             controller.Configure(
                 LightingVerificationFeature.Lightmaps,
                 camera, witness, witness, lightingSpace,
-                pipelineAsset: AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(
-                    ProductPipelinePath),
                 lightingData: settings,
                 referenceCamera: standardCamera,
                 referenceMaterial: materials.StandardDiffuse,

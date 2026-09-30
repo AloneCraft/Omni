@@ -33,7 +33,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | `Functions/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
 | `Functions/Diagnostics` | Scene View専用確認と性能計測 |
 | `Functions/FunctionsVerification.unity` | Functions配下の全Sceneの一覧（1つずつ開く入口） |
-| `Functions/Lighting` | Reflection Probe、Realtime Shadow、Lightmap、APV／Light Probe、Terminal照明の確認 |
+| `Functions/Lighting` | Reflection Probe、Realtime Shadow、Lightmapの確認 |
 | `Functions/Shaders/Modules` | 標準URP Shader（3D 17、2D 5）を1 Shaderずつ分離した単体Sceneと、変換できないShaderの負例 |
 | `Functions/Shaders/EarthToMoonStandardComparison.unity` | EarthToMoon用材質の標準Renderer比較 |
 | `Functions/PlanetSurface/MoonSurfaceVerification.unity` | 月面ShaderとLODの単独確認 |
@@ -67,3 +67,5 @@ HubのDecal fixtureは、URPのDecal Graph（package内の資産をGUIDで参照
 - `Unsupported`は、選択したRendererまたはExecution Pathを現在の環境で確認できない状態です。
 - `Failed`は、fixture、描画サンプル、Renderer選択、測定値のいずれかが契約を満たさない状態です。
 - 背景だけの画像一致は合格根拠にしません。`renderedSampleCount`と対象物の存在を先に確認してください。
+
+`Functions/Lighting` のLightmapとReflection ProbeのSceneは、専用のURP資産へ切り替えず、プロジェクトで有効なURP資産で描きます。Lightmapの確認にはLight Probe Systemが「Light Probe Groups」でMixed Lightingが有効なURP資産、Reflection Probeの確認にはReflection ProbeのBlendingとBox Projectionが有効なURP資産が必要です。足りない設定はSceneを開いたときにConsoleへ警告し、撮影はその理由を返して止まります。

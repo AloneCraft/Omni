@@ -343,6 +343,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 状態: 2026-09-29にUnityを最大化したOS入力で確認済み: Overlayの一覧から入口Sceneを開く、Playの一覧から01_BakedLitを開く、パネルのRadial切替（表示がOFF (standard)へ変わる）、Motion（組が往復する）、Motion Vectors表示（全画面へ切り替わる）、一覧へ戻る（Motion Vectors表示はScene離脱で元に戻る）、Edit ModeのOverlayのRadial切替（Undo可能でSceneがdirtyになる）、TerminalのRootのInspectorのValidate（読むだけでSceneは変わらない）。
 - 未確認: Motion Vectorsをパネルのボタンで OFF にする操作。Radial化したTerminalでValidateが「正常」になること（クリーン後の状態ではMaterialがRadialでないため「対象外」と正しく判定された）。
 
+### LIGHT-CAPTURE-001: Lightmapの撮影で比較できる画素が0
+
+- 状態: 未解決（2026-09-30に見つかった）。
+- 事実: `Lightmaps.unity`の`LightingVerificationController.feature`が2（固定した列挙値ではTerminalLighting）で保存されていて、`capture-lighting-lightmap`は「Lightmap verification controller was not found.」で止まっていた（以前の合格記録は無い）。値を3（Lightmaps）へ直すと撮影まで進むが、`pixels=0`で不合格になる。`Lightmaps-inputs.json`では、GPU IDの画素は標準側とOmni側とも2975あるのに、深度で見える標本が標準側21、Omni側988で、比較した深度標本は0（2197件すべて除外）。品質レベルはPC High（PC_High）で、撮影に使うURP資産は修正前と同じ。
+- 同じ撮影条件のReflection Probe（`capture-lighting-reflection`）は、比較画素984、一致率0.936で不合格（今回の変更の前後で撮影条件は同じ）。
+- 次: 標準側のCameraで深度の標本がほとんど見えない理由を確かめる（深度テクスチャの取得、深度の許容幅、Lightmapの床とwitnessの位置関係）。Reflectionの合格条件（一致率の閾値）と不一致の画素の分布を確認する。
+
 ### LIGHT-PROBE-SPACE-001: Light Probe空間変換の対象範囲
 
 - 状態: `RadialLightProbeSampling` の空間変換はScene BRGのMeshRendererだけに入る。BRGを使わない経路（Legacy）のRendererと `SkinnedMeshRenderer` には入っていない。Light Probe Proxy Volumeは未対応。補間のsample位置はprobe anchorが無ければ物体のpivot（objectToWorldの平行移動）で、Unity標準のbounds中心とは異なる。いずれも画面では未確認。

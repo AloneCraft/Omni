@@ -19,6 +19,9 @@ namespace Omni.Verification.Editor
     // 開発環境だけの照明検証（Terminal の美術と APV）。配布パッケージには含めない。
     public static partial class LightingVerificationSceneBuilder
     {
+        // 開発環境だけのScene（APV、Terminal）が使う製品のURP資産です。配布するLightmap／Reflection Probeの
+        // Sceneは、導入先の有効なURP資産で描きます。
+        private const string ProductPipelinePath = "Assets/Settings/PC/PC_High.asset";
         public const string DevelopmentGeneratedRoot =
             DevelopmentVerificationPaths.Generated + "/Lighting";
         public const string ApvPipelinePath = DevelopmentGeneratedRoot + "/PC_High_APV.asset";

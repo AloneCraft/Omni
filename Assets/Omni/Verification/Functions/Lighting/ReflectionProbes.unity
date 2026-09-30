@@ -449,7 +449,7 @@ MonoBehaviour:
   realtimeProbe: {fileID: 1972936875}
   overlapProbe: {fileID: 219713120}
   lightingSpace: {fileID: 665905749}
-  requiredPipelineAsset: {fileID: 11400000, guid: 4b83569d67af61e458304325a23e5dfd, type: 2}
+  requiredPipelineAsset: {fileID: 0}
   bakedDataAsset: {fileID: 0}
 --- !u!4 &293353956
 Transform:

@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Omni.Lighting;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.Verification
 {
@@ -250,13 +252,90 @@ namespace Omni.Verification
                         : "Lightmaps missing",
                 _ => "Unknown"
             };
+            string pipelineState = this.TryValidateActivePipeline(out string pipelineReason)
+                ? "pipeline ready"
+                : pipelineReason;
             return $"{feature}; {bakedState}; octave={OctaveStep:G6}; " +
-                $"realtimeComplete={RealtimeProbeFinished}";
+                $"realtimeComplete={RealtimeProbeFinished}; {pipelineState}";
+        }
+
+        /// <summary>
+        /// この検証が使うURP資産（専用の資産が無ければ有効な資産）が、必要な設定を持つかを確かめます。
+        /// </summary>
+        public bool TryValidateActivePipeline(out string reason)
+        {
+            RenderPipelineAsset pipeline = requiredPipelineAsset != null
+                ? requiredPipelineAsset
+                : GraphicsSettings.currentRenderPipeline;
+            return TryValidatePipeline(feature, pipeline, out reason);
+        }
+
+        /// <summary>
+        /// Lightmapの検証は従来のLight ProbeとMixed Lighting、Reflection Probeの検証はBlendingとBox Projectionを
+        /// URP資産に要求します。LightmapとReflection ProbeのSceneは専用のURP資産へ切り替えず、導入先のプロジェクトの
+        /// 資産で描くため、設定が足りなければ理由を返します（撮影はFail Closedにします）。
+        /// </summary>
+        public static bool TryValidatePipeline(
+            LightingVerificationFeature feature,
+            RenderPipelineAsset pipeline,
+            out string reason)
+        {
+            reason = string.Empty;
+            if (feature != LightingVerificationFeature.Lightmaps &&
+                feature != LightingVerificationFeature.ReflectionProbes)
+            {
+                return true;
+            }
+
+            if (pipeline is not UniversalRenderPipelineAsset urp)
+            {
+                reason = $"{feature} verification requires an active URP asset.";
+                return false;
+            }
+
+            var missing = new List<string>();
+            if (feature == LightingVerificationFeature.Lightmaps)
+            {
+                if (urp.lightProbeSystem != LightProbeSystem.LegacyLightProbes)
+                {
+                    missing.Add("Light Probe System: Light Probe Groups");
+                }
+                if (!urp.supportsMixedLighting)
+                {
+                    missing.Add("Mixed Lighting");
+                }
+            }
+            else
+            {
+                if (!urp.reflectionProbeBlending)
+                {
+                    missing.Add("Reflection Probe Blending");
+                }
+                if (!urp.reflectionProbeBoxProjection)
+                {
+                    missing.Add("Reflection Probe Box Projection");
+                }
+            }
+
+            if (missing.Count == 0)
+            {
+                return true;
+            }
+
+            reason = $"{feature} verification needs {string.Join(", ", missing)} in URP asset '{urp.name}'.";
+            return false;
         }
 
         private void OnEnable()
         {
-            if (requiredPipelineAsset == null) return;
+            if (requiredPipelineAsset == null)
+            {
+                if (!this.TryValidateActivePipeline(out string reason))
+                {
+                    Debug.LogWarning("[Omni Verification] " + reason, this);
+                }
+                return;
+            }
 
             RenderPipelineAsset currentPipeline = QualitySettings.renderPipeline;
             if (currentPipeline == requiredPipelineAsset)

@@ -905,6 +905,86 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void LightingController_TryValidatePipeline()
+        {
+            {
+                // 開発環境の製品URP資産は、LightmapとReflection Probeの検証に必要な設定を持つ
+                var product = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(
+                    "Assets/Settings/PC/PC_High.asset");
+                Assert.That(product, Is.Not.Null);
+                foreach (LightingVerificationFeature feature in new[]
+                         {
+                             LightingVerificationFeature.Lightmaps,
+                             LightingVerificationFeature.ReflectionProbes,
+                         })
+                {
+                    Assert.That(LightingVerificationController.TryValidatePipeline(
+                        feature, product, out string reason), Is.True, reason);
+                }
+            }
+            {
+                // URP資産が無い（Built-in）ときは理由付きで失敗する
+                Assert.That(LightingVerificationController.TryValidatePipeline(
+                    LightingVerificationFeature.Lightmaps, null, out string reason), Is.False);
+                Assert.That(reason, Does.Contain("URP"));
+            }
+            {
+                // Reflection Probe の Blending と Box Projection が無ければ、足りない設定を名指しして失敗する
+                UniversalRenderPipelineAsset asset = UniversalRenderPipelineAsset.Create();
+                try
+                {
+                    var serialized = new SerializedObject(asset);
+                    serialized.FindProperty("m_ReflectionProbeBlending").boolValue = false;
+                    serialized.FindProperty("m_ReflectionProbeBoxProjection").boolValue = false;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                    Assert.That(LightingVerificationController.TryValidatePipeline(
+                        LightingVerificationFeature.ReflectionProbes, asset, out string reason), Is.False);
+                    Assert.That(reason, Does.Contain("Reflection Probe Blending"));
+                    Assert.That(reason, Does.Contain("Reflection Probe Box Projection"));
+                }
+                finally
+                {
+                    Object.DestroyImmediate(asset);
+                }
+            }
+        }
+
+        [Test]
+        public void ShippedLightingScenes_UseTheActivePipeline()
+        {
+            SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                foreach ((string path, LightingVerificationFeature feature) in new[]
+                         {
+                             (LightingVerificationPaths.LightmapScene, LightingVerificationFeature.Lightmaps),
+                             (LightingVerificationPaths.ReflectionScene, LightingVerificationFeature.ReflectionProbes),
+                         })
+                {
+                    EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                    LightingVerificationController controller =
+                        Object.FindAnyObjectByType<LightingVerificationController>();
+                    Assert.That(controller, Is.Not.Null, path);
+                    Assert.That(controller.Feature, Is.EqualTo(feature), path);
+                    // 配布するSceneは開発用のURP資産を参照せず、導入先の有効な資産を使う
+                    object required = typeof(LightingVerificationController)
+                        .GetField("requiredPipelineAsset",
+                            System.Reflection.BindingFlags.Instance |
+                            System.Reflection.BindingFlags.NonPublic)
+                        ?.GetValue(controller);
+                    Assert.That(required as RenderPipelineAsset, Is.Null, path);
+                }
+            }
+            finally
+            {
+                if (setup.Length > 0)
+                {
+                    EditorSceneManager.RestoreSceneManagerSetup(setup);
+                }
+            }
+        }
+
+        [Test]
         public void LightingController_DisableWithoutOwnedOverride_KeepsCurrentPipeline()
         {
             const string pipelinePath = "Assets/Settings/PC/PC_High.asset";

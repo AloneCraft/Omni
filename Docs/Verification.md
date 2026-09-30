@@ -197,6 +197,8 @@ Light Probe空間診断は、表示Rootに付けた `Omni Light Probe Space` の
 
 既知の問題: 同じビルダーの誤りで、保存済み `Lightmaps.unity` の平行光源は意図(Mixed)と異なりRealtimeのままです。ビルダーは修正済みなので、Sceneを作り直してベイクし直すまで、Lightmap検証の結果は平行光源の焼き込みを含みません。
 
+配布するLightmapとReflection ProbeのSceneは、開発用のURP資産（`Assets/Settings/PC/PC_High.asset`）を参照せず、有効なURP資産で描きます（`requiredPipelineAsset`は空）。`capture-lighting-lightmap`／`capture-lighting-reflection`は有効なURP資産を切り替えず、`LightingVerificationController.TryValidateActivePipeline`で必要な設定（LightmapはLight Probe GroupsとMixed Lighting、Reflection ProbeはBlendingとBox Projection）を確かめ、足りなければ撮影を止めます。開発環境では品質レベル「PC High」（PC_High）が有効な状態で撮ります。`Lightmaps.unity`の`feature`は2026-09-30まで2（TerminalLighting）で保存されていて、Lightmapの撮影は「Controllerが見つからない」で止まっていました（`CurrentWork.md`のLIGHT-CAPTURE-001）。
+
 ## 実行記録
 
 ### Scene View RMB描画エラー
