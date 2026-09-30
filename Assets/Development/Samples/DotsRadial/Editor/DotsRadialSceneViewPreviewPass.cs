@@ -11,18 +11,13 @@ namespace Omni.Development.DotsRadial.Editor
 {
     /// <summary>
     /// サンプルSceneのScene Viewだけに、Editor専用の実Entity展示プレビューを投入します。
-    /// 2DはRenderer2Dの照明結果ではなく、中立色の位置・形状プレビューです。
     /// </summary>
     [InitializeOnLoad]
     internal static class DotsRadialSceneViewPreviewPass
     {
-        private const string PreviewShaderName =
-            "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit";
         private static readonly List<DotsRadialSceneViewExhibit> s_Exhibits = new(15);
         private static readonly DrawPass s_OpaquePass = new(false);
         private static readonly DrawPass s_TransparentPass = new(true);
-        private static Material s_TwoDimensionalMaterial;
-        private static bool s_ReportedMissingShader;
 
         static DotsRadialSceneViewPreviewPass()
         {
@@ -51,15 +46,6 @@ namespace Omni.Development.DotsRadial.Editor
                     owner.CollectSceneViewExhibits(s_Exhibits);
                 }
             }
-            else if (activeScene.path == DotsRadialSampleBuilder.TwoDimensionalScenePath)
-            {
-                DotsRadial2DBootstrap owner = FindActiveOwner<DotsRadial2DBootstrap>(activeScene);
-                if (owner != null && owner.isActiveAndEnabled &&
-                    owner.gameObject.scene == activeScene)
-                {
-                    owner.CollectSceneViewExhibits(s_Exhibits);
-                }
-            }
 
             // 同じ可視Scene／Layer条件をカラーと選択BRGへ渡す。Prefab Stage等で
             // CameraがScene maskを限定しているとき、色だけ見えて選べない状態を防ぐ。
@@ -81,15 +67,6 @@ namespace Omni.Development.DotsRadial.Editor
                 return;
             }
 
-            Material previewMaterial = s_Exhibits[0].IsTwoDimensional
-                ? GetTwoDimensionalMaterial()
-                : null;
-            if (s_Exhibits[0].IsTwoDimensional && previewMaterial == null)
-            {
-                DotsRadialSelectionOnlyBrg.DeactivateCamera(camera, "noPreviewMaterial");
-                return;
-            }
-
             ScriptableRenderer renderer = pipeline.scriptableRenderer;
             if (renderer == null)
             {
@@ -102,51 +79,10 @@ namespace Omni.Development.DotsRadial.Editor
             DotsRadialSelectionOnlyBrg.RefreshForCamera(camera, s_Exhibits);
 
             DotsRadialSceneViewExhibit[] snapshot = s_Exhibits.ToArray();
-            s_OpaquePass.SetExhibits(snapshot, previewMaterial, camera);
+            s_OpaquePass.SetExhibits(snapshot, camera);
             renderer.EnqueuePass(s_OpaquePass);
-            if (!snapshot[0].IsTwoDimensional)
-            {
-                s_TransparentPass.SetExhibits(snapshot, null, camera);
-                renderer.EnqueuePass(s_TransparentPass);
-            }
-        }
-
-        private static Material GetTwoDimensionalMaterial()
-        {
-            if (s_TwoDimensionalMaterial != null)
-            {
-                return s_TwoDimensionalMaterial;
-            }
-
-            Shader shader = Shader.Find(PreviewShaderName);
-            if (shader == null)
-            {
-                if (!s_ReportedMissingShader)
-                {
-                    Debug.LogWarning("DOTS Radial Scene View preview: Radial Unlit shader is unavailable.");
-                    s_ReportedMissingShader = true;
-                }
-                return null;
-            }
-
-            s_TwoDimensionalMaterial = new Material(shader)
-            {
-                hideFlags = HideFlags.HideAndDontSave,
-                name = "DOTS Radial 2D Scene View Preview",
-            };
-            s_TwoDimensionalMaterial.SetFloat("_Cull", 0f);
-            s_TwoDimensionalMaterial.SetFloat("_ZWrite", 1f);
-            if (s_TwoDimensionalMaterial.FindPass("Unlit") < 0)
-            {
-                UnityEngine.Object.DestroyImmediate(s_TwoDimensionalMaterial);
-                s_TwoDimensionalMaterial = null;
-                if (!s_ReportedMissingShader)
-                {
-                    Debug.LogWarning("DOTS Radial Scene View preview: Unlit pass is unavailable.");
-                    s_ReportedMissingShader = true;
-                }
-            }
-            return s_TwoDimensionalMaterial;
+            s_TransparentPass.SetExhibits(snapshot, camera);
+            renderer.EnqueuePass(s_TransparentPass);
         }
 
         private static T FindActiveOwner<T>(Scene scene) where T : Component
@@ -166,11 +102,6 @@ namespace Omni.Development.DotsRadial.Editor
         private static void Release()
         {
             DotsRadialSelectionOnlyBrg.Release();
-            if (s_TwoDimensionalMaterial != null)
-            {
-                UnityEngine.Object.DestroyImmediate(s_TwoDimensionalMaterial);
-                s_TwoDimensionalMaterial = null;
-            }
         }
 
         private sealed class DrawPass : ScriptableRenderPass
@@ -202,7 +133,6 @@ namespace Omni.Development.DotsRadial.Editor
 
             private readonly bool m_Transparent;
             private DotsRadialSceneViewExhibit[] m_Exhibits = Array.Empty<DotsRadialSceneViewExhibit>();
-            private Material m_TwoDimensionalMaterial;
             private Camera m_Camera;
 
             internal DrawPass(bool transparent)
@@ -218,11 +148,9 @@ namespace Omni.Development.DotsRadial.Editor
 
             internal void SetExhibits(
                 DotsRadialSceneViewExhibit[] exhibits,
-                Material twoDimensionalMaterial,
                 Camera camera)
             {
                 m_Exhibits = exhibits;
-                m_TwoDimensionalMaterial = twoDimensionalMaterial;
                 m_Camera = camera;
             }
 
@@ -262,15 +190,10 @@ namespace Omni.Development.DotsRadial.Editor
                         continue;
                     }
 
-                    Material material = exhibit.IsTwoDimensional
-                        ? m_TwoDimensionalMaterial
-                        : exhibit.Material;
-                    Mesh mesh = exhibit.IsSpriteMask
-                        ? DotsRadialSelectionOnlyBrg.SpriteMaskMarkerMesh
-                        : exhibit.Mesh;
+                    Material material = exhibit.Material;
+                    Mesh mesh = exhibit.Mesh;
                     if (material == null || mesh == null ||
-                        (!exhibit.IsTwoDimensional &&
-                         (material.renderQueue >= (int)RenderQueue.Transparent) != m_Transparent))
+                        (material.renderQueue >= (int)RenderQueue.Transparent) != m_Transparent)
                     {
                         continue;
                     }
@@ -311,21 +234,11 @@ namespace Omni.Development.DotsRadial.Editor
                         block.SetFloat("_RadialGlobal_UseRadialTransform", 0f);
                         DotsRadialPacketUtility.WriteRendererEquivalentLighting(block);
                     }
-                    if (exhibit.IsTwoDimensional)
-                    {
-                        Color neutral = exhibit.IsSpriteMask
-                            ? new Color(0.95f, 0.85f, 0.25f, 1f)
-                            : Color.Lerp(exhibit.PreviewColor, Color.gray, 0.45f);
-                        block.SetColor("_BaseColor", neutral);
-                    }
-
                     items.Add(new DrawItem
                     {
                         Mesh = mesh,
                         Material = material,
-                        PassIndex = exhibit.IsTwoDimensional
-                            ? material.FindPass("Unlit")
-                            : exhibit.PassIndex,
+                        PassIndex = exhibit.PassIndex,
                         PropertyBlock = block,
                         Matrix = matrix,
                     });

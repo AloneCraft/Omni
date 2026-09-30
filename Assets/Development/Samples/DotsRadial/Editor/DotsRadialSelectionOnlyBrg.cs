@@ -15,7 +15,7 @@ using EntityId = UnityEngine.EntityId;
 namespace Omni.Development.DotsRadial.Editor
 {
     /// <summary>
-    /// DotsRadialResearchBaseとDotsRadial2DLabの明示描画Entityだけを、
+    /// DotsRadialResearchBaseの明示描画Entityだけを、
     /// Unity標準のScene Picking／Selection Outlineへ提出するEditor専用BRGです。
     /// Camera viewは選択経路の登録にのみ使い、色描画は提出しません。
     /// </summary>
@@ -108,7 +108,6 @@ namespace Omni.Development.DotsRadial.Editor
         private static GraphicsBuffer s_Buffer;
         private static Material s_Material;
         private static BatchMaterialID s_MaterialId;
-        private static Mesh s_SpriteMaskMarkerMesh;
         private static int s_SnapshotFingerprint;
         private static bool s_HasSnapshot;
         private static string s_LastError = string.Empty;
@@ -140,15 +139,6 @@ namespace Omni.Development.DotsRadial.Editor
             EditorApplication.playModeStateChanged += _ => Release("playModeChanged");
             UnityEditor.SceneManagement.EditorSceneManager.sceneClosed += _ => Release("sceneClosed");
         }
-
-        /// <summary>
-        /// Sprite-MaskのColorMask 0と独立して読める、薄い疑問符の選択面です。
-        /// Preview passとPicking BRGが同じMeshを使います。
-        /// </summary>
-        internal static Mesh SpriteMaskMarkerMesh =>
-            s_SpriteMaskMarkerMesh != null
-                ? s_SpriteMaskMarkerMesh
-                : s_SpriteMaskMarkerMesh = CreateSpriteMaskMarkerMesh();
 
         internal static int RegisteredEntityCount => s_DrawItems.Count;
 
@@ -390,11 +380,6 @@ namespace Omni.Development.DotsRadial.Editor
         private static void ReleaseAll()
         {
             Release("assemblyReload");
-            if (s_SpriteMaskMarkerMesh != null)
-            {
-                UnityEngine.Object.DestroyImmediate(s_SpriteMaskMarkerMesh);
-                s_SpriteMaskMarkerMesh = null;
-            }
         }
 
         private static bool HasLiveNativePickingCandidates(ulong cameraId)
@@ -621,9 +606,7 @@ namespace Omni.Development.DotsRadial.Editor
                     continue;
                 }
 
-                Mesh mesh = exhibit.IsSpriteMask
-                    ? SpriteMaskMarkerMesh
-                    : exhibit.Mesh;
+                Mesh mesh = exhibit.Mesh;
                 if (mesh == null ||
                     !TryWriteRecord(packedWords, accepted.Count, exhibit))
                 {
@@ -664,9 +647,7 @@ namespace Omni.Development.DotsRadial.Editor
                 for (int index = 0; index < accepted.Count; index++)
                 {
                     DotsRadialSceneViewExhibit exhibit = accepted[index];
-                    Mesh mesh = exhibit.IsSpriteMask
-                        ? SpriteMaskMarkerMesh
-                        : exhibit.Mesh;
+                    Mesh mesh = exhibit.Mesh;
                     BatchMeshID meshId = s_Group.RegisterMesh(mesh);
                     s_DrawItems.Add(new DrawItem(
                         exhibit.World,
@@ -703,7 +684,6 @@ namespace Omni.Development.DotsRadial.Editor
                 hash.Add(exhibit.Pose.Position);
                 hash.Add(exhibit.Pose.Basis);
                 hash.Add(exhibit.SceneCullingMask);
-                hash.Add(exhibit.IsSpriteMask);
             }
 
             return hash.ToHashCode();
@@ -1086,46 +1066,5 @@ namespace Omni.Development.DotsRadial.Editor
             return false;
         }
 
-        private static Mesh CreateSpriteMaskMarkerMesh()
-        {
-            var vertices = new List<Vector3>(24);
-            var triangles = new List<int>(36);
-            AddRectangle(vertices, triangles, -0.25f, 0.29f, 0.25f, 0.42f);
-            AddRectangle(vertices, triangles, 0.12f, 0.05f, 0.25f, 0.34f);
-            AddRectangle(vertices, triangles, -0.08f, -0.05f, 0.20f, 0.08f);
-            AddRectangle(vertices, triangles, -0.08f, -0.20f, 0.05f, 0.02f);
-            AddRectangle(vertices, triangles, -0.08f, -0.41f, 0.05f, -0.28f);
-            var mesh = new Mesh
-            {
-                name = "Dots Radial Sprite-Mask ? Marker",
-                hideFlags = HideFlags.HideAndDontSave,
-                vertices = vertices.ToArray(),
-                triangles = triangles.ToArray(),
-            };
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
-        }
-
-        private static void AddRectangle(
-            List<Vector3> vertices,
-            List<int> triangles,
-            float x0,
-            float y0,
-            float x1,
-            float y1)
-        {
-            int start = vertices.Count;
-            vertices.Add(new Vector3(x0, y0, 0f));
-            vertices.Add(new Vector3(x1, y0, 0f));
-            vertices.Add(new Vector3(x1, y1, 0f));
-            vertices.Add(new Vector3(x0, y1, 0f));
-            triangles.Add(start);
-            triangles.Add(start + 1);
-            triangles.Add(start + 2);
-            triangles.Add(start);
-            triangles.Add(start + 2);
-            triangles.Add(start + 3);
-        }
     }
 }

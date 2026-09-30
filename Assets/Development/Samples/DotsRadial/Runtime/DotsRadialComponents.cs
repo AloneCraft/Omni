@@ -25,13 +25,6 @@ namespace Omni.Development.DotsRadial
         public float Diameter;
     }
 
-    /// <summary>2D Renderer adapterが読むカタログ参照です。</summary>
-    public struct DotsRadial2DRenderable : IComponentData
-    {
-        public int CatalogIndex;
-        public int SortingOrder;
-    }
-
     /// <summary>3D明示描画adapterが読むカタログ参照です。</summary>
     public struct DotsRadialExplicitRenderable : IComponentData
     {

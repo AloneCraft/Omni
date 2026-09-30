@@ -15,7 +15,6 @@ namespace Omni.Development.DotsRadial
         private const float MarkerHalfSize = 12f;
 
         [SerializeField] private DotsRadialBootstrap threeDimensional;
-        [SerializeField] private DotsRadial2DBootstrap twoDimensional;
 
         private readonly List<DotsRadialExplanationTarget> m_Targets = new();
         private readonly List<DotsRadialProjectedExplanationTarget> m_Projected = new();
@@ -27,7 +26,6 @@ namespace Omni.Development.DotsRadial
         private VisualElement m_InteractionSurface;
         private VisualElement m_TargetMarker;
         private VisualElement m_Connector;
-        private VisualElement m_SpriteMaskMarker;
         private VisualElement m_Callout;
         private VisualElement m_CalloutDetails;
         private VisualElement m_CalloutCandidates;
@@ -86,17 +84,13 @@ namespace Omni.Development.DotsRadial
             }
             RefreshTargetCache(force: false);
             ProjectTargets();
-            UpdateSpriteMaskMarker();
             UpdateExplanationDisplay();
         }
 
         /// <summary>Scene生成器が対象bootstrapを設定します。</summary>
-        public void Configure(
-            DotsRadialBootstrap threeDimensionalBootstrap,
-            DotsRadial2DBootstrap twoDimensionalBootstrap)
+        public void Configure(DotsRadialBootstrap threeDimensionalBootstrap)
         {
             threeDimensional = threeDimensionalBootstrap;
-            twoDimensional = twoDimensionalBootstrap;
             RefreshTargetCache(force: true);
         }
 
@@ -107,7 +101,6 @@ namespace Omni.Development.DotsRadial
             m_InteractionSurface = m_Root.Q<VisualElement>("interaction-surface");
             m_TargetMarker = m_Root.Q<VisualElement>("target-marker");
             m_Connector = m_Root.Q<VisualElement>("target-connector");
-            m_SpriteMaskMarker = m_Root.Q<VisualElement>("sprite-mask-marker");
             m_Callout = m_Root.Q<VisualElement>("callout");
             m_CalloutDetails = m_Root.Q<VisualElement>("callout-details");
             m_CalloutCandidates = m_Root.Q<VisualElement>("callout-candidates");
@@ -174,9 +167,7 @@ namespace Omni.Development.DotsRadial
         {
             int revision = threeDimensional != null
                 ? threeDimensional.ExplanationRevision
-                : twoDimensional != null
-                    ? twoDimensional.ExplanationRevision
-                    : 0;
+                : 0;
             if (!force && revision == m_ObservedRevision) return;
 
             string pinnedId = IsPinned && m_PinnedTargetIndex < m_Targets.Count
@@ -185,10 +176,6 @@ namespace Omni.Development.DotsRadial
             if (threeDimensional != null)
             {
                 threeDimensional.CollectExplanationTargets(m_Targets);
-            }
-            else if (twoDimensional != null)
-            {
-                twoDimensional.CollectExplanationTargets(m_Targets);
             }
             else
             {
@@ -352,31 +339,10 @@ namespace Omni.Development.DotsRadial
             m_Connector.style.width = Mathf.Abs(bubbleEdge - anchor.x);
         }
 
-        private void UpdateSpriteMaskMarker()
-        {
-            if (m_SpriteMaskMarker == null) return;
-            for (int index = 0; index < m_Targets.Count; index++)
-            {
-                if (!m_Targets[index].AlwaysShowMarker ||
-                    !TryFindProjection(index, out DotsRadialProjectedExplanationTarget projected) ||
-                    !projected.OnScreen)
-                {
-                    continue;
-                }
-                m_SpriteMaskMarker.style.display = DisplayStyle.Flex;
-                m_SpriteMaskMarker.style.left = projected.PanelPosition.x - 15f;
-                m_SpriteMaskMarker.style.top = projected.PanelPosition.y - 15f;
-                return;
-            }
-            m_SpriteMaskMarker.style.display = DisplayStyle.None;
-        }
-
         private void ApplyRouteClass(string route, DotsRadialExplanationKind kind)
         {
             m_CalloutRoute.EnableInClassList("route-explicit",
                 string.Equals(route, "Explicit Forward+", StringComparison.Ordinal));
-            m_CalloutRoute.EnableInClassList("route-2d",
-                string.Equals(route, "Renderer2D Adapter", StringComparison.Ordinal));
             m_CalloutRoute.EnableInClassList("route-load",
                 kind == DotsRadialExplanationKind.LoadGroup);
         }

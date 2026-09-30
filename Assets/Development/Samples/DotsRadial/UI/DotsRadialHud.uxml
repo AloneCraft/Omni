@@ -26,9 +26,6 @@
     <ui:VisualElement name="target-marker" class="target-marker" picking-mode="Ignore">
         <ui:Label text="" class="target-marker-core" />
     </ui:VisualElement>
-    <ui:VisualElement name="sprite-mask-marker" class="sprite-mask-marker" picking-mode="Ignore">
-        <ui:Label text="?" />
-    </ui:VisualElement>
     <ui:VisualElement name="callout" class="callout" picking-mode="Ignore">
         <ui:VisualElement class="callout-header">
             <ui:Label name="callout-title" text="展示物" class="callout-title" />

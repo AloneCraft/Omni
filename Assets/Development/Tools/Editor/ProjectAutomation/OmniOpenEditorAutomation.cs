@@ -1856,11 +1856,9 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if (command == "capture-dots-radial-sample" ||
-                command == "capture-dots-radial-2d-sample")
+            if (command == "capture-dots-radial-sample")
             {
                 Omni.Development.DotsRadial.Editor.DotsRadialSampleGpuCapture.Begin(
-                    command == "capture-dots-radial-2d-sample",
                     (succeeded, message) => WriteResponse(id, succeeded, message));
                 return;
             }
@@ -1933,9 +1931,6 @@ public static class OmniOpenEditorAutomation
                 "open-dots-radial-sample" =>
                     Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder
                         .OpenThreeDimensionalAndReport(),
-                "open-dots-radial-2d-sample" =>
-                    Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder
-                        .OpenTwoDimensionalAndReport(),
                 "dots-radial-sceneview-reported-pose" =>
                     Omni.Development.DotsRadial.Editor.DotsRadialSceneViewDiagnostics
                         .ApplyReportedPose(),

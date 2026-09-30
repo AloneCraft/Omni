@@ -40,7 +40,7 @@ namespace Omni.Development.DotsRadial.Tests
         }
 
         [Test]
-        public void ComparisonCatalog_ContainsDarkExhibitsAndControlsWithoutRenderer2D()
+        public void ComparisonCatalog_ContainsDarkExhibitsAndControls()
         {
             DotsRadialCatalogAsset catalog =
                 AssetDatabase.LoadAssetAtPath<DotsRadialCatalogAsset>(
@@ -50,7 +50,6 @@ namespace Omni.Development.DotsRadial.Tests
             foreach (int index in DotsRadialSampleBuilder.ComparisonCatalogIndices)
             {
                 DotsRadialCatalogAsset.Entry entry = catalog.Entries[index];
-                Assert.That(entry.Route, Is.Not.EqualTo(DotsRadialRenderRoute.Renderer2D));
                 Assert.That(ids.Add(entry.Id), Is.True, entry.Id);
             }
 

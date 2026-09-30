@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Omni.Development.DotsRadial
 {
-    /// <summary>Developmentサンプルが所有する22 ShaderのMaterial、Mesh、Logical配置です。</summary>
+    /// <summary>Developmentサンプルが所有する17 ShaderのMaterial、Mesh、Logical配置です。</summary>
     [CreateAssetMenu(menuName = "Omni Development/DOTS Radial Catalog")]
     public sealed class DotsRadialCatalogAsset : ScriptableObject
     {

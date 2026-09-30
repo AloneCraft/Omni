@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace Omni.Development.DotsRadial.Editor
 {
     /// <summary>
-    /// 3D Research Baseと2D Laboratoryを直接開いた直後だけ、展示が見えないScene Viewを
+    /// 3D Research Baseを直接開いた直後だけ、展示が見えないScene Viewを
     /// 有限なGallery範囲へ合わせます。以後の手動視点は更新しません。
     /// </summary>
     internal static class DotsRadialSceneViewInitialFramer
@@ -222,19 +222,6 @@ namespace Omni.Development.DotsRadial.Editor
                     sourceCamera = owner.EditorPreviewCamera;
                     return true;
                 }
-
-                DotsRadial2DBootstrap twoDimensional =
-                    root.GetComponentInChildren<DotsRadial2DBootstrap>(true);
-                if (twoDimensional == null || !twoDimensional.isActiveAndEnabled ||
-                    twoDimensional.EntityCount != 5 ||
-                    twoDimensional.EditorPreviewCamera == null)
-                {
-                    continue;
-                }
-
-                twoDimensional.CollectExplanationTargets(s_Targets);
-                sourceCamera = twoDimensional.EditorPreviewCamera;
-                return true;
             }
 
             return false;
@@ -385,8 +372,7 @@ namespace Omni.Development.DotsRadial.Editor
         private static bool IsSampleScene(Scene scene)
         {
             return scene.IsValid() && scene.isLoaded &&
-                   (scene.path == DotsRadialSampleBuilder.ThreeDimensionalScenePath ||
-                    scene.path == DotsRadialSampleBuilder.TwoDimensionalScenePath);
+                   scene.path == DotsRadialSampleBuilder.ThreeDimensionalScenePath;
         }
     }
 }

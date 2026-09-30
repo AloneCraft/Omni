@@ -14,7 +14,7 @@ namespace Omni.Development.DotsRadial.Editor
     {
         private static CaptureSession active;
 
-        public static void Begin(bool expectTwoDimensional, Action<bool, string> completed)
+        public static void Begin(Action<bool, string> completed)
         {
             if (completed == null)
             {
@@ -25,7 +25,7 @@ namespace Omni.Development.DotsRadial.Editor
                 throw new InvalidOperationException("A DOTS Radial GPU capture is already running.");
             }
 
-            active = new CaptureSession(expectTwoDimensional, completed);
+            active = new CaptureSession(completed);
             try
             {
                 active.Start();
@@ -43,7 +43,6 @@ namespace Omni.Development.DotsRadial.Editor
             private const int SettleFrames = 20;
             private const double TimeoutSeconds = 45d;
 
-            private readonly bool expectTwoDimensional;
             private readonly Action<bool, string> completed;
             private IEnumerator captureRoutine;
             private RenderingRegressionCaptureService.Capture capture;
@@ -56,13 +55,9 @@ namespace Omni.Development.DotsRadial.Editor
             private string gameViewImagePath;
             private Camera camera;
             private DotsRadialBootstrap threeDimensional;
-            private DotsRadial2DBootstrap twoDimensional;
 
-            internal CaptureSession(
-                bool expectTwoDimensional,
-                Action<bool, string> completed)
+            internal CaptureSession(Action<bool, string> completed)
             {
-                this.expectTwoDimensional = expectTwoDimensional;
                 this.completed = completed;
             }
 
@@ -76,9 +71,7 @@ namespace Omni.Development.DotsRadial.Editor
                 }
 
                 Scene scene = SceneManager.GetActiveScene();
-                string expectedPath = expectTwoDimensional
-                    ? DotsRadialSampleBuilder.TwoDimensionalScenePath
-                    : DotsRadialSampleBuilder.ThreeDimensionalScenePath;
+                string expectedPath = DotsRadialSampleBuilder.ThreeDimensionalScenePath;
                 if (!scene.IsValid() || !scene.isLoaded ||
                     !string.Equals(scene.path, expectedPath, StringComparison.Ordinal))
                 {
@@ -94,13 +87,11 @@ namespace Omni.Development.DotsRadial.Editor
                 }
 
                 threeDimensional = UnityEngine.Object.FindAnyObjectByType<DotsRadialBootstrap>();
-                twoDimensional = UnityEngine.Object.FindAnyObjectByType<DotsRadial2DBootstrap>();
                 ValidateRuntimeState();
 
                 string stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff");
                 outputDirectory = Path.GetFullPath(Path.Combine(
-                    "TestResults", "DotsRadial", stamp +
-                    (expectTwoDimensional ? "-2d" : "-3d")));
+                    "TestResults", "DotsRadial", stamp + "-3d"));
                 Directory.CreateDirectory(outputDirectory);
                 imagePath = Path.Combine(outputDirectory, "color.png");
                 startFrame = Time.frameCount;
@@ -189,34 +180,17 @@ namespace Omni.Development.DotsRadial.Editor
                 }
             }
 
-            private int EntityCount => expectTwoDimensional
-                ? twoDimensional != null ? twoDimensional.EntityCount : 0
-                : threeDimensional != null ? threeDimensional.EntityCount : 0;
+            private int EntityCount => threeDimensional != null ? threeDimensional.EntityCount : 0;
 
-            private int ShaderEntityCount => expectTwoDimensional
-                ? twoDimensional != null ? twoDimensional.EntityCount : 0
-                : threeDimensional != null ? threeDimensional.ShaderEntityCount : 0;
+            private int ShaderEntityCount =>
+                threeDimensional != null ? threeDimensional.ShaderEntityCount : 0;
 
-            private string LastError => expectTwoDimensional
-                ? twoDimensional != null ? twoDimensional.LastError : "2D bootstrap is missing."
-                : threeDimensional != null ? threeDimensional.LastError : "3D bootstrap is missing.";
+            private string LastError =>
+                threeDimensional != null ? threeDimensional.LastError : "3D bootstrap is missing.";
 
             private void ValidateRuntimeState()
             {
-                if (expectTwoDimensional)
-                {
-                    if (twoDimensional == null || threeDimensional != null ||
-                        twoDimensional.EntityCount != 5 ||
-                        !string.IsNullOrEmpty(twoDimensional.LastError))
-                    {
-                        throw new InvalidOperationException(
-                            "Renderer2D sample is not ready: entities=" + EntityCount +
-                            ", reason=" + LastError);
-                    }
-                    return;
-                }
-
-                if (threeDimensional == null || twoDimensional != null ||
+                if (threeDimensional == null ||
                     threeDimensional.EntityCount < 21 ||
                     threeDimensional.ShaderEntityCount != 17 ||
                     threeDimensional.EntitiesGraphicsShaderEntityCount != 6 ||

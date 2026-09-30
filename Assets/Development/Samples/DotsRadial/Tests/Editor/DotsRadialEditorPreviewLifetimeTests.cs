@@ -15,7 +15,7 @@ using Unity.Transforms;
 namespace Omni.Development.DotsRadial.Tests
 {
     /// <summary>
-    /// Research Baseと2D Laboratoryを編集時に直接開く操作で、Galleryだけが
+    /// Research Baseを編集時に直接開く操作で、Galleryだけが
     /// Editor Worldへ構築され、Scene切替時に前SceneのEntityが残らないことを確認します。
     /// </summary>
     public sealed class DotsRadialEditorPreviewLifetimeTests
@@ -62,22 +62,14 @@ namespace Omni.Development.DotsRadial.Tests
             AssertGalleryCullingProxiesReady();
             Assert.That(CountSceneGeometry(), Is.Zero);
 
-            EditorSceneManager.OpenScene(
-                DotsRadialSampleBuilder.TwoDimensionalScenePath, OpenSceneMode.Single);
-            DotsRadial2DBootstrap twoDimensional = null;
-            for (int update = 0; update < 12; update++)
+            // Scene切替後は、旧3D Galleryとprototypeを残しません。
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            for (int update = 0; update < 12 && CountSampleLogicalPoseEntities() != 0; update++)
             {
-                twoDimensional = FindInActiveScene<DotsRadial2DBootstrap>();
-                if (twoDimensional != null && twoDimensional.EntityCount == 5)
-                {
-                    break;
-                }
                 yield return null;
             }
 
-            Assert.That(twoDimensional, Is.Not.Null);
-            Assert.That(twoDimensional.EntityCount, Is.EqualTo(5));
-            Assert.That(CountSampleLogicalPoseEntities(), Is.EqualTo(5),
+            Assert.That(CountSampleLogicalPoseEntities(), Is.Zero,
                 "Scene切替後は旧3D Galleryとprototypeを残しません。");
             Assert.That(CountSceneGeometry(), Is.Zero);
         }
@@ -150,24 +142,6 @@ namespace Omni.Development.DotsRadial.Tests
             Assert.That(CountSampleLogicalPoseEntities(), Is.EqualTo(21));
 
             threeDimensional.ReleaseEditorPreview();
-            GameObject twoDimensionalOwner = new("2D editor preview lifecycle test");
-            DotsRadial2DBootstrap twoDimensional =
-                twoDimensionalOwner.AddComponent<DotsRadial2DBootstrap>();
-            Assert.That(twoDimensional.EntityCount, Is.Zero);
-            Assert.That(twoDimensional.ExplanationRevision, Is.Zero);
-            Assert.That(twoDimensional.LastError, Is.Empty);
-
-            twoDimensional.Configure(catalog, camera);
-            twoDimensional.EnsureEditorPreview();
-            AssertTwoDimensionalPreview(twoDimensional, 1);
-            Assert.That(CountSampleLogicalPoseEntities(), Is.EqualTo(5));
-
-            twoDimensional.ReleaseEditorPreview();
-            Assert.That(twoDimensional.EntityCount, Is.Zero);
-            Assert.That(CountSampleLogicalPoseEntities(), Is.Zero);
-            twoDimensional.EnsureEditorPreview();
-            AssertTwoDimensionalPreview(twoDimensional, 2);
-            Assert.That(CountSampleLogicalPoseEntities(), Is.EqualTo(5));
         }
 
         [TestCase(false, false, false, true)]
@@ -267,14 +241,6 @@ namespace Omni.Development.DotsRadial.Tests
                     Is.GreaterThanOrEqualTo(
                         DotsRadialPacketUtility.GalleryObservationWorldExtent - 1f));
             }
-        }
-
-        private static void AssertTwoDimensionalPreview(
-            DotsRadial2DBootstrap bootstrap, int revision)
-        {
-            Assert.That(bootstrap.EntityCount, Is.EqualTo(5));
-            Assert.That(bootstrap.ExplanationRevision, Is.EqualTo(revision));
-            Assert.That(bootstrap.LastError, Is.Empty);
         }
 
         private static int CountSceneGeometry()

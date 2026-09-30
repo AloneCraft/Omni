@@ -82,36 +82,6 @@ namespace Omni.Development.DotsRadial.Tests
             }
         }
 
-        [UnityTest]
-        public IEnumerator ReloadDisabled_TwoDimensionalScene_TwoPlayRoundTrips_RebindCurrentWorldAndProviderOnce()
-        {
-            string scenePath = DotsRadialSampleBuilder.TwoDimensionalScenePath;
-            OpenSampleScene(scenePath);
-            DotsRadial2DBootstrap bootstrap = FindSingle<DotsRadial2DBootstrap>();
-            m_BootstrapEntityId = bootstrap.GetEntityId();
-            m_PreviousDefaultWorld = GetCreatedDefaultWorld("initial 2D Editor World");
-
-            for (int round = 1; round <= 2; round++)
-            {
-                AssertLoadedSampleScene(scenePath);
-                // falseは「Domain Reloadを期待しない」の指定で、設定変更ではありません。
-                yield return new EnterPlayMode(expectDomainReload: false);
-
-                Assert.That(Application.isPlaying, Is.True);
-                Assert.That(EditorSettings.enterPlayModeOptionsEnabled, Is.True);
-                Assert.That(EditorSettings.enterPlayModeOptions, Is.EqualTo(ReloadDisabled));
-                AssertTwoDimensionalRoundState(round, "Play入場", scenePath);
-
-                yield return new ExitPlayMode();
-                Assert.That(EditorApplication.isPlayingOrWillChangePlaymode, Is.False);
-                // EnteredEditModeで予約されたEditor World復元の正規delayCall境界です。
-                yield return null;
-                AssertTwoDimensionalRoundState(round, "Edit復帰", scenePath);
-                TestContext.WriteLine(
-                    $"DOTS Radial 2D reload-disabled round trip {round}: completed.");
-            }
-        }
-
         [UnityTearDown]
         public IEnumerator TearDown()
         {
@@ -176,36 +146,8 @@ namespace Omni.Development.DotsRadial.Tests
                 $"round {round} {phase}: 3D Entities Graphicsは現在のDefault Worldへ復元されます。");
             Assert.That(CountEntities<DotsRadialExplicitRenderable>(currentWorld), Is.EqualTo(12),
                 $"round {round} {phase}: Explicit 3D Entityは現在のDefault Worldへ復元されます。");
-            Assert.That(CountEntities<DotsRadial2DRenderable>(currentWorld), Is.Zero,
-                $"round {round} {phase}: 3D SceneへRenderer2D Entityを混在させません。");
 
             AssertSingleThreeDimensionalProviderEvaluation(round, phase, threeDimensional);
-            AssertLoadedSampleScene(scenePath);
-        }
-
-        private void AssertTwoDimensionalRoundState(
-            int round,
-            string phase,
-            string scenePath)
-        {
-            AssertLoadedSampleScene(scenePath);
-            World currentWorld = AssertNewWorldGeneration(round, phase);
-            DotsRadial2DBootstrap twoDimensional = FindSingle<DotsRadial2DBootstrap>();
-            Assert.That(twoDimensional.GetEntityId(),
-                Is.EqualTo(m_BootstrapEntityId),
-                $"round {round} {phase}: Scene Reloadが発生しました。");
-            Assert.That(twoDimensional.isActiveAndEnabled, Is.True);
-            Assert.That(twoDimensional.LastError, Is.Empty);
-            Assert.That(twoDimensional.EntityCount, Is.EqualTo(5));
-
-            Assert.That(CountEntities<DotsRadialGalleryExhibit>(currentWorld), Is.Zero,
-                $"round {round} {phase}: 2D Sceneへ3D Entities Graphicsを混在させません。");
-            Assert.That(CountEntities<DotsRadialExplicitRenderable>(currentWorld), Is.Zero,
-                $"round {round} {phase}: 2D SceneへExplicit 3D Entityを混在させません。");
-            Assert.That(CountEntities<DotsRadial2DRenderable>(currentWorld), Is.EqualTo(5),
-                $"round {round} {phase}: Renderer2D Entityは現在のDefault Worldへ復元されます。");
-
-            AssertSingleTwoDimensionalProviderEvaluation(round, phase, twoDimensional);
             AssertLoadedSampleScene(scenePath);
         }
 
@@ -228,34 +170,12 @@ namespace Omni.Development.DotsRadial.Tests
             Assert.That(threeDimensional.LastRequirementIncludedCameraRelativeData, Is.False);
         }
 
-        private static void AssertSingleTwoDimensionalProviderEvaluation(
-            int round,
-            string phase,
-            DotsRadial2DBootstrap twoDimensional)
-        {
-            twoDimensional.ResetSharedCameraPacketRequirementDiagnostics();
-            Omni.RadialGlobalRenderSystem.MarkDirty();
-            Omni.RadialGlobalRenderSystem.TryGetViewportVeto(out _);
-
-            Assert.That(twoDimensional.SharedCameraPacketRequirementQueryCount,
-                Is.EqualTo(1),
-                $"round {round} {phase}: 2D providerは一重登録である必要があります。");
-            Assert.That(twoDimensional.LastRequirementIncludedGlobalShaderPacket, Is.True);
-            Assert.That(twoDimensional.LastRequirementIncludedSceneViewContent,
-                Is.EqualTo(HasSceneViewEligibleForSample(twoDimensional)),
-                "2D previewを描けるScene Viewがあるときだけviewport contentを要求します。");
-            Assert.That(twoDimensional.LastRequirementIncludedCameraRelativeData, Is.False);
-        }
-
         private static bool HasSceneViewEligibleForSample(Component owner)
         {
             if (owner == null || owner.gameObject.scene != SceneManager.GetActiveScene() ||
                 UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is not
                     UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset pipeline ||
-                pipeline.scriptableRenderer == null ||
-                (owner is DotsRadial2DBootstrap &&
-                 Shader.Find(
-                     "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit") == null))
+                pipeline.scriptableRenderer == null)
             {
                 return false;
             }

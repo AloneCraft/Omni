@@ -37,21 +37,17 @@ namespace Omni.Development.DotsRadial.Tests
         }
 
         [Test]
-        public void ShaderDefinitions_CoverTwentyTwoUniqueManufacturedShaders()
+        public void ShaderDefinitions_CoverSeventeenUniqueManufacturedShaders()
         {
             IReadOnlyList<DotsRadialShaderDefinition> definitions =
                 DotsRadialShaderDefinitions.All;
-            Assert.That(definitions.Count, Is.EqualTo(22));
-            Assert.That(definitions.Select(value => value.Id).Distinct().Count(), Is.EqualTo(22));
-            Assert.That(definitions.Select(value => value.ShaderName).Distinct().Count(), Is.EqualTo(22));
-            Assert.That(definitions.Count(value =>
-                value.Family == DotsRadialShaderFamily.Renderer2D), Is.EqualTo(5));
+            Assert.That(definitions.Count, Is.EqualTo(17));
+            Assert.That(definitions.Select(value => value.Id).Distinct().Count(), Is.EqualTo(17));
+            Assert.That(definitions.Select(value => value.ShaderName).Distinct().Count(), Is.EqualTo(17));
             Assert.That(definitions.Count(value =>
                 value.Route == DotsRadialRenderRoute.EntitiesGraphics), Is.EqualTo(6));
             Assert.That(definitions.Count(value =>
                 value.Route == DotsRadialRenderRoute.Explicit3D), Is.EqualTo(11));
-            Assert.That(definitions.Count(value =>
-                value.Route == DotsRadialRenderRoute.Renderer2D), Is.EqualTo(5));
             Assert.That(definitions.All(value =>
                 value.ShaderName.StartsWith("Omni/Radial/", StringComparison.Ordinal)), Is.True);
         }
@@ -517,7 +513,7 @@ namespace Omni.Development.DotsRadial.Tests
                 AssetDatabase.LoadAssetAtPath<DotsRadialCatalogAsset>(
                     DotsRadialSampleBuilder.CatalogPath);
             Assert.That(catalog, Is.Not.Null);
-            Assert.That(catalog.Entries.Count, Is.EqualTo(22));
+            Assert.That(catalog.Entries.Count, Is.EqualTo(17));
             for (int index = 0; index < catalog.Entries.Count; index++)
             {
                 DotsRadialCatalogAsset.Entry entry = catalog.Entries[index];
@@ -544,7 +540,7 @@ namespace Omni.Development.DotsRadial.Tests
             try
             {
                 string report = DotsRadialSampleBuilder.Validate();
-                StringAssert.Contains("catalog=22", report);
+                StringAssert.Contains("catalog=17", report);
             }
             finally
             {
@@ -565,21 +561,12 @@ namespace Omni.Development.DotsRadial.Tests
             UniversalRendererData forward =
                 AssetDatabase.LoadAssetAtPath<UniversalRendererData>(
                     DotsRadialSampleBuilder.ForwardPlusRendererPath);
-            Renderer2DData twoDimensional =
-                AssetDatabase.LoadAssetAtPath<Renderer2DData>(
-                    DotsRadialSampleBuilder.Renderer2DPath);
 
             Assert.That(forward, Is.Not.Null);
-            Assert.That(twoDimensional, Is.Not.Null);
             Assert.That(forward.rendererFeatures, Has.None.Null);
-            Assert.That(twoDimensional.rendererFeatures, Has.None.Null);
             Assert.That(forward.rendererFeatures.Count(feature =>
                 feature is DotsRadialExplicitRendererFeature), Is.EqualTo(1));
-            Assert.That(twoDimensional.rendererFeatures.Count(feature =>
-                feature is DotsRadial2DRendererFeature), Is.EqualTo(1));
             Assert.That(forward.rendererFeatures.Select(feature => feature.name),
-                Does.Not.Contain("DOTS Radial Camera Packet"));
-            Assert.That(twoDimensional.rendererFeatures.Select(feature => feature.name),
                 Does.Not.Contain("DOTS Radial Camera Packet"));
         }
 
@@ -593,7 +580,7 @@ namespace Omni.Development.DotsRadial.Tests
         }
 
         [Test]
-        public void RenderAdapters_AcceptOnlyTheirConfiguredGameCamera()
+        public void RenderAdapter_AcceptsOnlyItsConfiguredGameCamera()
         {
             var owner = new GameObject("Render camera ownership test");
             owner.SetActive(false);
@@ -612,13 +599,6 @@ namespace Omni.Development.DotsRadial.Tests
                 Assert.That(threeDimensional.IsTargetCamera(configuredCamera), Is.True);
                 Assert.That(threeDimensional.IsTargetCamera(otherCamera), Is.False);
                 Assert.That(threeDimensional.IsTargetCamera(null), Is.False);
-
-                DotsRadial2DBootstrap twoDimensional =
-                    owner.AddComponent<DotsRadial2DBootstrap>();
-                twoDimensional.Configure(null, configuredCamera);
-                Assert.That(twoDimensional.IsTargetCamera(configuredCamera), Is.True);
-                Assert.That(twoDimensional.IsTargetCamera(otherCamera), Is.False);
-                Assert.That(twoDimensional.IsTargetCamera(null), Is.False);
             }
             finally
             {
@@ -633,7 +613,7 @@ namespace Omni.Development.DotsRadial.Tests
         {
             IReadOnlyList<DotsRadialExplanationCopy> explanations =
                 DotsRadialExplanationCatalog.All;
-            Assert.That(explanations.Count, Is.EqualTo(22));
+            Assert.That(explanations.Count, Is.EqualTo(17));
             CollectionAssert.AreEqual(
                 DotsRadialShaderDefinitions.All.Select(value => value.Id).ToArray(),
                 explanations.Select(value => value.Id).ToArray());
@@ -643,7 +623,6 @@ namespace Omni.Development.DotsRadial.Tests
                 Assert.That(explanation.Detail, Is.Not.Null.And.Not.Empty, explanation.Id);
                 Assert.That(explanation.MeshLabel, Is.Not.Null.And.Not.Empty, explanation.Id);
             }
-            Assert.That(explanations[20].Detail, Does.Contain("ColorMask 0"));
         }
 
         [Test]
@@ -679,15 +658,6 @@ namespace Omni.Development.DotsRadial.Tests
                     value.Kind == DotsRadialExplanationKind.LoadGroup).Detail,
                     Does.Contain("100"));
 
-                UnityEngine.Object.DestroyImmediate(threeDimensional);
-                DotsRadial2DBootstrap twoDimensional =
-                    owner.AddComponent<DotsRadial2DBootstrap>();
-                twoDimensional.Configure(catalog);
-                twoDimensional.CollectExplanationTargets(targets);
-                Assert.That(targets.Count, Is.EqualTo(5));
-                Assert.That(targets.Count(value => value.AlwaysShowMarker), Is.EqualTo(1));
-                Assert.That(targets.Single(value => value.AlwaysShowMarker).Id,
-                    Is.EqualTo("shader-21"));
             }
             finally
             {
@@ -733,7 +703,7 @@ namespace Omni.Development.DotsRadial.Tests
             TemplateContainer root = asset.CloneTree();
             foreach (string name in new[]
                      {
-                         "interaction-surface", "target-marker", "sprite-mask-marker",
+                         "interaction-surface", "target-marker",
                          "callout", "callout-title", "callout-summary", "callout-details",
                          "callout-close", "callout-next",
                      })

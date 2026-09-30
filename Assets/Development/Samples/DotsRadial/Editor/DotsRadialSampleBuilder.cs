@@ -15,14 +15,13 @@ using Object = UnityEngine.Object;
 
 namespace Omni.Development.DotsRadial.Editor
 {
-    /// <summary>DOTS Radial研究展示の資産と2つのSceneを決定的に生成します。</summary>
+    /// <summary>DOTS Radial研究展示の資産と、研究展示・経路比較の2つのSceneを決定的に生成します。</summary>
     public static class DotsRadialSampleBuilder
     {
         public const string Root = "Assets/Development/Samples/DotsRadial";
         public const string GeneratedRoot = Root + "/Generated";
         public const string CatalogPath = GeneratedRoot + "/DotsRadialCatalog.asset";
         public const string ThreeDimensionalScenePath = Root + "/Scenes/DotsRadialResearchBase.unity";
-        public const string TwoDimensionalScenePath = Root + "/Scenes/DotsRadial2DLab.unity";
         public const string ComparisonScenePath = Root + "/Scenes/DotsRadialRouteComparison.unity";
 
         /// <summary>
@@ -34,7 +33,6 @@ namespace Omni.Development.DotsRadial.Editor
             1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14,
         };
         public const string ForwardPlusRendererPath = GeneratedRoot + "/Rendering/DotsRadialForwardPlusRenderer.asset";
-        public const string Renderer2DPath = GeneratedRoot + "/Rendering/DotsRadialRenderer2D.asset";
         public const string PanelSettingsPath = GeneratedRoot + "/UI/DotsRadialPanelSettings.asset";
         public const string UxmlPath = Root + "/UI/DotsRadialHud.uxml";
         public const string UssPath = Root + "/UI/DotsRadialHud.uss";
@@ -54,12 +52,6 @@ namespace Omni.Development.DotsRadial.Editor
             OpenThreeDimensional();
         }
 
-        [MenuItem("Window/Omni Development/DOTS Radial/Open 2D Lab")]
-        public static void OpenTwoDimensionalMenu()
-        {
-            OpenTwoDimensional();
-        }
-
         /// <summary>生成資産とSceneを再構築します。</summary>
         public static string Build()
         {
@@ -72,7 +64,6 @@ namespace Omni.Development.DotsRadial.Editor
                 DotsRadialCatalogAsset catalog = CreateCatalog(in meshes);
                 UniversalRenderPipelineAsset pipeline = ResolvePipeline();
                 int forwardPlusIndex = EnsureForwardPlusRenderer(pipeline);
-                int renderer2DIndex = EnsureRenderer2D(pipeline);
                 PanelSettings panel = CreatePanelSettings();
                 VisualTreeAsset visualTree =
                     AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(UxmlPath);
@@ -85,8 +76,6 @@ namespace Omni.Development.DotsRadial.Editor
 
                 BuildThreeDimensionalScene(
                     catalog, panel, visualTree, styleSheet, forwardPlusIndex);
-                BuildTwoDimensionalScene(
-                    catalog, panel, visualTree, styleSheet, renderer2DIndex);
                 BuildComparisonScene(catalog, forwardPlusIndex);
                 AssetDatabase.SaveAssets();
                 ValidateComparisonScene();
@@ -110,7 +99,7 @@ namespace Omni.Development.DotsRadial.Editor
             {
                 DotsRadialCatalogAsset catalog =
                     AssetDatabase.LoadAssetAtPath<DotsRadialCatalogAsset>(CatalogPath);
-                if (catalog == null || catalog.Entries.Count != 22)
+                if (catalog == null || catalog.Entries.Count != 17)
                 {
                     throw new InvalidOperationException(
                         "Build the DOTS Radial sample before the route comparison scene.");
@@ -139,12 +128,6 @@ namespace Omni.Development.DotsRadial.Editor
             EditorSceneManager.OpenScene(ThreeDimensionalScenePath, OpenSceneMode.Single);
         }
 
-        /// <summary>2D Sceneを開きます。</summary>
-        public static void OpenTwoDimensional()
-        {
-            EditorSceneManager.OpenScene(TwoDimensionalScenePath, OpenSceneMode.Single);
-        }
-
         /// <summary>3D Sceneを開き、自動化向け要約を返します。</summary>
         public static string OpenThreeDimensionalAndReport()
         {
@@ -152,21 +135,14 @@ namespace Omni.Development.DotsRadial.Editor
             return "Opened DOTS Radial 3D scene: " + ThreeDimensionalScenePath;
         }
 
-        /// <summary>2D Sceneを開き、自動化向け要約を返します。</summary>
-        public static string OpenTwoDimensionalAndReport()
-        {
-            OpenTwoDimensional();
-            return "Opened DOTS Radial 2D scene: " + TwoDimensionalScenePath;
-        }
-
         /// <summary>カタログ・Scene構造・Renderer種別を検証し、要約を返します。</summary>
         public static string Validate()
         {
             DotsRadialCatalogAsset catalog =
                 AssetDatabase.LoadAssetAtPath<DotsRadialCatalogAsset>(CatalogPath);
-            if (catalog == null || catalog.Entries.Count != 22)
+            if (catalog == null || catalog.Entries.Count != 17)
             {
-                throw new InvalidOperationException("Generated DOTS Radial catalog must contain 22 entries.");
+                throw new InvalidOperationException("Generated DOTS Radial catalog must contain 17 entries.");
             }
 
             var shaderNames = new HashSet<string>(StringComparer.Ordinal);
@@ -182,12 +158,9 @@ namespace Omni.Development.DotsRadial.Editor
                 }
             }
 
-            ValidateSceneStructure(ThreeDimensionalScenePath, expectTwoDimensional: false);
-            ValidateSceneStructure(TwoDimensionalScenePath, expectTwoDimensional: true);
+            ValidateSceneStructure(ThreeDimensionalScenePath);
             UniversalRendererData forward =
                 AssetDatabase.LoadAssetAtPath<UniversalRendererData>(ForwardPlusRendererPath);
-            Renderer2DData twoDimensional =
-                AssetDatabase.LoadAssetAtPath<Renderer2DData>(Renderer2DPath);
             if (forward == null || forward.renderingMode != RenderingMode.ForwardPlus ||
                 forward.rendererFeatures.Any(feature => feature == null) ||
                 forward.rendererFeatures.Any(feature =>
@@ -199,20 +172,8 @@ namespace Omni.Development.DotsRadial.Editor
                     "The 3D sample renderer must be Forward+ with the explicit fallback feature.");
             }
 
-            if (twoDimensional == null ||
-                twoDimensional.rendererFeatures.Any(feature => feature == null) ||
-                twoDimensional.rendererFeatures.Any(feature =>
-                    string.Equals(feature.name, "DOTS Radial Camera Packet",
-                        StringComparison.Ordinal)) ||
-                !twoDimensional.rendererFeatures.Any(feature => feature is DotsRadial2DRendererFeature))
-            {
-                throw new InvalidOperationException(
-                    "The 2D sample renderer must contain its Development adapter feature.");
-            }
-
-            return "DOTS Radial sample built: catalog=22, 3D=6 Entities Graphics + " +
-                   "11 entity-owned explicit material shaders, 2D=5 entity-owned " +
-                   "Renderer2D material shaders, scenes=2.";
+            return "DOTS Radial sample built: catalog=17, 3D=6 Entities Graphics + " +
+                   "11 entity-owned explicit material shaders, scenes=2.";
         }
 
         private static DotsRadialCatalogAsset CreateCatalog(in MeshSet meshes)
@@ -289,7 +250,6 @@ namespace Omni.Development.DotsRadial.Editor
             SetColorIfPresent(material, "_BaseColor", color);
             SetColorIfPresent(material, "_Color", color);
             SetColorIfPresent(material, "_TintColor", color);
-            SetColorIfPresent(material, "_RendererColor", Color.white);
             SetTextureIfPresent(material, "_BaseMap", Texture2D.whiteTexture);
             SetTextureIfPresent(material, "_MainTex", Texture2D.whiteTexture);
             SetTextureIfPresent(material, "_BaseColorMap", Texture2D.whiteTexture);
@@ -330,43 +290,10 @@ namespace Omni.Development.DotsRadial.Editor
             camera.farClipPlane = 4000f;
             bootstrap.Configure(catalog, camera, DotsRadialLoadPreset.Gallery);
             CreateThreeDimensionalLights(root.transform);
-            CreateHud(root.transform, panel, visualTree, styleSheet, bootstrap, null);
+            CreateHud(root.transform, panel, visualTree, styleSheet, bootstrap);
             if (!EditorSceneManager.SaveScene(scene, ThreeDimensionalScenePath, false))
             {
                 throw new IOException("Could not save DOTS Radial 3D scene.");
-            }
-        }
-
-        private static void BuildTwoDimensionalScene(
-            DotsRadialCatalogAsset catalog,
-            PanelSettings panel,
-            VisualTreeAsset visualTree,
-            StyleSheet styleSheet,
-            int rendererIndex)
-        {
-            Scene scene = EditorSceneManager.NewScene(
-                NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            scene.name = "DotsRadial2DLab";
-            var root = new GameObject("DOTS Radial 2D Laboratory");
-            AddLogicalRoot(root);
-            var runtime = new GameObject("Runtime");
-            runtime.transform.SetParent(root.transform, false);
-            var bootstrap = runtime.AddComponent<DotsRadial2DBootstrap>();
-
-            Camera camera = CreateCamera(
-                root.transform,
-                "2D Laboratory Camera",
-                new UnityEngine.Vector3(0f, 0f, -18f),
-                new UnityEngine.Vector3(0f, 0f, 20f),
-                rendererIndex,
-                orthographic: false);
-            bootstrap.Configure(catalog, camera);
-            camera.backgroundColor = new Color(0.09f, 0.06f, 0.14f, 1f);
-            CreateTwoDimensionalLights(root.transform);
-            CreateHud(root.transform, panel, visualTree, styleSheet, null, bootstrap);
-            if (!EditorSceneManager.SaveScene(scene, TwoDimensionalScenePath, false))
-            {
-                throw new IOException("Could not save DOTS Radial 2D scene.");
             }
         }
 
@@ -577,36 +504,16 @@ namespace Omni.Development.DotsRadial.Editor
             beacon.intensity = 2600f;
         }
 
-        private static void CreateTwoDimensionalLights(Transform parent)
-        {
-            var globalOwner = new GameObject("Global 2D Laboratory Light");
-            globalOwner.transform.SetParent(parent, false);
-            Light2D global = globalOwner.AddComponent<Light2D>();
-            global.lightType = Light2D.LightType.Global;
-            global.color = new Color(0.48f, 0.61f, 0.92f);
-            global.intensity = 0.8f;
-
-            var pointOwner = new GameObject("Radial 2D Probe Light");
-            pointOwner.transform.SetParent(parent, false);
-            pointOwner.transform.position = new UnityEngine.Vector3(-3f, 2f, 0f);
-            Light2D point = pointOwner.AddComponent<Light2D>();
-            point.lightType = Light2D.LightType.Point;
-            point.color = new Color(0.2f, 0.9f, 1f);
-            point.intensity = 1.4f;
-            point.pointLightOuterRadius = 9f;
-        }
-
         private static void CreateHud(
             Transform parent,
             PanelSettings panel,
             VisualTreeAsset visualTree,
             StyleSheet styleSheet,
-            DotsRadialBootstrap threeDimensional,
-            DotsRadial2DBootstrap twoDimensional)
+            DotsRadialBootstrap threeDimensional)
         {
-            // Opening the second generated Scene can unload an asset-backed wrapper
-            // that was only referenced by the first Scene. Resolve fresh objects at
-            // assignment time so the 2D UIDocument cannot serialize a null panel.
+            // Opening another generated Scene can unload an asset-backed wrapper
+            // that was only referenced by the previous Scene. Resolve fresh objects at
+            // assignment time so the UIDocument cannot serialize a null panel.
             panel = AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelSettingsPath);
             visualTree = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(UxmlPath);
             styleSheet = AssetDatabase.LoadAssetAtPath<StyleSheet>(UssPath);
@@ -624,10 +531,10 @@ namespace Omni.Development.DotsRadial.Editor
             document.sortingOrder = 100;
             DotsRadialHudController controller =
                 owner.AddComponent<DotsRadialHudController>();
-            controller.Configure(threeDimensional, twoDimensional, styleSheet);
+            controller.Configure(threeDimensional, styleSheet);
             DotsRadialExplanationController explanation =
                 owner.AddComponent<DotsRadialExplanationController>();
-            explanation.Configure(threeDimensional, twoDimensional);
+            explanation.Configure(threeDimensional);
         }
 
         private static int EnsureForwardPlusRenderer(UniversalRenderPipelineAsset pipeline)
@@ -652,23 +559,6 @@ namespace Omni.Development.DotsRadial.Editor
                 target, ForwardPlusRendererPath, "DOTS Radial Explicit 3D Adapter");
             EditorUtility.SetDirty(target);
             return AppendRendererData(pipeline, target);
-        }
-
-        private static int EnsureRenderer2D(UniversalRenderPipelineAsset pipeline)
-        {
-            Renderer2DData data =
-                AssetDatabase.LoadAssetAtPath<Renderer2DData>(Renderer2DPath);
-            if (data == null)
-            {
-                data = ScriptableObject.CreateInstance<Renderer2DData>();
-                data.name = "DotsRadialRenderer2D";
-                AssetDatabase.CreateAsset(data, Renderer2DPath);
-            }
-
-            EnsureFeature<DotsRadial2DRendererFeature>(
-                data, Renderer2DPath, "DOTS Radial Renderer2D Adapter");
-            EditorUtility.SetDirty(data);
-            return AppendRendererData(pipeline, data);
         }
 
         private static void EnsureFeature<T>(
@@ -877,7 +767,6 @@ namespace Omni.Development.DotsRadial.Editor
                 DotsRadialShaderFamily.Particle => meshes.Quad,
                 DotsRadialShaderFamily.SpatialMapping => meshes.Cube,
                 DotsRadialShaderFamily.Terrain => meshes.Grid,
-                DotsRadialShaderFamily.Renderer2D => meshes.Quad,
                 _ => meshes.Cube,
             };
         }
@@ -888,17 +777,6 @@ namespace Omni.Development.DotsRadial.Editor
             out UnityEngine.Vector3 position,
             out UnityEngine.Vector3 scale)
         {
-            if (family == DotsRadialShaderFamily.Renderer2D)
-            {
-                int twoDimensionalIndex = index - 17;
-                position = new UnityEngine.Vector3(
-                    (twoDimensionalIndex - 2) * 4.2f,
-                    0f,
-                    16f + Mathf.Abs(twoDimensionalIndex - 2) * 2f);
-                scale = new UnityEngine.Vector3(3.2f, 3.2f, 1f);
-                return;
-            }
-
             int column = index % 5;
             int row = index / 5;
             position = new UnityEngine.Vector3(
@@ -921,9 +799,7 @@ namespace Omni.Development.DotsRadial.Editor
             };
         }
 
-        private static void ValidateSceneStructure(
-            string path,
-            bool expectTwoDimensional)
+        private static void ValidateSceneStructure(string path)
         {
             if (!File.Exists(Path.GetFullPath(path)))
             {
@@ -945,10 +821,7 @@ namespace Omni.Development.DotsRadial.Editor
 
             bool hasThreeDimensional = roots.Any(root =>
                 root.GetComponentInChildren<DotsRadialBootstrap>(true) != null);
-            bool hasTwoDimensional = roots.Any(root =>
-                root.GetComponentInChildren<DotsRadial2DBootstrap>(true) != null);
-            if (hasTwoDimensional != expectTwoDimensional ||
-                hasThreeDimensional == expectTwoDimensional)
+            if (!hasThreeDimensional)
             {
                 throw new InvalidOperationException(
                     path + " has the wrong DOTS Radial bootstrap type.");

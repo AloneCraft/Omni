@@ -133,30 +133,6 @@
     background-color: rgba(98, 229, 255, 0.72);
 }
 
-.sprite-mask-marker {
-    position: absolute;
-    display: none;
-    width: 30px;
-    height: 30px;
-    border-left-width: 1px;
-    border-right-width: 1px;
-    border-top-width: 1px;
-    border-bottom-width: 1px;
-    border-left-color: rgba(176, 126, 255, 0.75);
-    border-right-color: rgba(176, 126, 255, 0.75);
-    border-top-color: rgba(176, 126, 255, 0.75);
-    border-bottom-color: rgba(176, 126, 255, 0.75);
-    border-top-left-radius: 15px;
-    border-top-right-radius: 15px;
-    border-bottom-left-radius: 15px;
-    border-bottom-right-radius: 15px;
-    background-color: rgba(88, 46, 126, 0.38);
-    color: rgb(224, 194, 255);
-    font-size: 18px;
-    -unity-font-style: bold;
-    -unity-text-align: middle-center;
-}
-
 .callout {
     position: absolute;
     display: none;
@@ -271,10 +247,6 @@
 
 .route-explicit {
     background-color: rgb(127, 76, 23);
-}
-
-.route-2d {
-    background-color: rgb(87, 48, 128);
 }
 
 .route-load {

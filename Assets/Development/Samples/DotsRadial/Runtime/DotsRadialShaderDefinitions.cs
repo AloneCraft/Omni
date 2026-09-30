@@ -11,7 +11,6 @@ namespace Omni.Development.DotsRadial
         Particle,
         SpatialMapping,
         Terrain,
-        Renderer2D,
     }
 
     /// <summary>Play Modeで実測した互換性に基づくサンプル内の描画経路です。</summary>
@@ -19,10 +18,9 @@ namespace Omni.Development.DotsRadial
     {
         EntitiesGraphics,
         Explicit3D,
-        Renderer2D,
     }
 
-    /// <summary>製造済み標準URP Radial Material Shader 22件の固定順序です。</summary>
+    /// <summary>製造済み標準URP Radial Material Shader 17件の固定順序です。</summary>
     public readonly struct DotsRadialShaderDefinition
     {
         /// <summary>定義を構築します。</summary>
@@ -56,7 +54,7 @@ namespace Omni.Development.DotsRadial
         public DotsRadialRenderRoute Route { get; }
     }
 
-    /// <summary>manifestのMaterialConversion 22件と同じ順序を共有するカタログです。</summary>
+    /// <summary>manifestのMaterialConversion 17件と同じ順序を共有するカタログです。</summary>
     public static class DotsRadialShaderDefinitions
     {
         private const string ShaderRoot =
@@ -84,14 +82,9 @@ namespace Omni.Development.DotsRadial
             Create("16", "TerrainLitBasemapGen", "Terrain/TerrainLitBasemapGen", DotsRadialShaderFamily.Terrain, DotsRadialRenderRoute.Explicit3D),
             // Unlitは現行生成ShaderでSRP Batcher非互換のためBRGに載せず、元Materialを明示描画します。
             Create("17", "Unlit", "Unlit", DotsRadialShaderFamily.Surface, DotsRadialRenderRoute.Explicit3D),
-            Create("18", "Mesh2D-Lit-Default", "2D/Mesh2D-Lit-Default", DotsRadialShaderFamily.Renderer2D, DotsRadialRenderRoute.Renderer2D),
-            Create("19", "Mesh2D-Unlit-Default", "2D/Mesh2D-Unlit-Default", DotsRadialShaderFamily.Renderer2D, DotsRadialRenderRoute.Renderer2D),
-            Create("20", "Sprite-Lit-Default", "2D/Sprite-Lit-Default", DotsRadialShaderFamily.Renderer2D, DotsRadialRenderRoute.Renderer2D),
-            Create("21", "Sprite-Mask", "2D/Sprite-Mask", DotsRadialShaderFamily.Renderer2D, DotsRadialRenderRoute.Renderer2D),
-            Create("22", "Sprite-Unlit-Default", "2D/Sprite-Unlit-Default", DotsRadialShaderFamily.Renderer2D, DotsRadialRenderRoute.Renderer2D),
         };
 
-        /// <summary>22件をmanifest順で返します。</summary>
+        /// <summary>17件をmanifest順で返します。</summary>
         public static IReadOnlyList<DotsRadialShaderDefinition> All => s_All;
 
         private static DotsRadialShaderDefinition Create(

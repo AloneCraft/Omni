@@ -85,7 +85,7 @@ namespace Omni.Development.DotsRadial
 
         /// <summary>現在所有する描画Entity数です。</summary>
         public int EntityCount => m_Instances.Count + m_ExplicitRecords.Count;
-        /// <summary>22件中、この3D SceneがEntities Graphicsへ登録する項目数です。</summary>
+        /// <summary>17件中、この3D SceneがEntities Graphicsへ登録する項目数です。</summary>
         public int ShaderEntityCount { get; private set; }
         /// <summary>実測互換性によりEntities Graphicsへ登録したShader Entity数です。</summary>
         public int EntitiesGraphicsShaderEntityCount { get; private set; }
@@ -204,7 +204,7 @@ namespace Omni.Development.DotsRadial
                 throw new ArgumentNullException(nameof(destination));
             }
             if (m_World == null || !m_World.IsCreated ||
-                catalog == null || catalog.Entries.Count != 22)
+                catalog == null || catalog.Entries.Count != 17)
             {
                 return;
             }
@@ -227,8 +227,6 @@ namespace Omni.Development.DotsRadial
                     m_Manager.GetComponentData<DotsRadialLogicalPose>(record.Entity),
                     m_Manager.GetComponentData<DotsRadialLogicalBounds>(record.Entity),
                     entry.DisplayColor,
-                    false,
-                    false,
                     gameObject.sceneCullingMask));
             }
         }
@@ -415,9 +413,9 @@ namespace Omni.Development.DotsRadial
                 return;
             }
 
-            if (catalog == null || catalog.Entries.Count != 22)
+            if (catalog == null || catalog.Entries.Count != 17)
             {
-                FailClosed("DOTS Radial catalog with exactly 22 entries is required.");
+                FailClosed("DOTS Radial catalog with exactly 17 entries is required.");
                 return;
             }
 
@@ -491,7 +489,7 @@ namespace Omni.Development.DotsRadial
                 throw new ArgumentNullException(nameof(destination));
             }
             destination.Clear();
-            if (catalog == null || catalog.Entries.Count != 22)
+            if (catalog == null || catalog.Entries.Count != 17)
             {
                 return;
             }
@@ -576,7 +574,7 @@ namespace Omni.Development.DotsRadial
             for (int index = 0; index < catalog.Entries.Count; index++)
             {
                 DotsRadialCatalogAsset.Entry entry = catalog.Entries[index];
-                if (entry.Route != DotsRadialRenderRoute.Renderer2D && IncludesExhibit(index))
+                if (IncludesExhibit(index))
                 {
                     count++;
                 }
@@ -673,8 +671,7 @@ namespace Omni.Development.DotsRadial
             for (int index = 0; index < catalog.Entries.Count; index++)
             {
                 DotsRadialCatalogAsset.Entry entry = catalog.Entries[index];
-                if (entry.Route == DotsRadialRenderRoute.Renderer2D ||
-                    !IncludesExhibit(index) ||
+                if (!IncludesExhibit(index) ||
                     !entry.TryGetLogicalPosition(out Omni.Logical.Position3 position) ||
                     !DotsRadialPacketUtility.TryCreateBasis(
                         entry.LogicalScale, out Omni.Logical.Matrix3x3 basis))
@@ -721,8 +718,7 @@ namespace Omni.Development.DotsRadial
                 position,
                 entry.LogicalScale,
                 entry.DisplayColor,
-                priority: 0,
-                alwaysShowMarker: false);
+                priority: 0);
         }
 
         private void AddArchitectureExplanation(
@@ -754,8 +750,7 @@ namespace Omni.Development.DotsRadial
                 position,
                 scale,
                 entry.DisplayColor,
-                priority: 1,
-                alwaysShowMarker: false));
+                priority: 1));
         }
 
         private void AddLoadExplanation(
@@ -800,8 +795,7 @@ namespace Omni.Development.DotsRadial
                 position,
                 size,
                 new Color(0.35f, 0.86f, 1f, 1f),
-                priority: 2,
-                alwaysShowMarker: false));
+                priority: 2));
         }
 
         private void CreateLoadEntities(int count)
@@ -1228,8 +1222,7 @@ namespace Omni.Development.DotsRadial
             int count = 0;
             for (int index = 0; index < catalog.Entries.Count; index++)
             {
-                if (catalog.Entries[index].Family != DotsRadialShaderFamily.Renderer2D &&
-                    IncludesExhibit(index))
+                if (IncludesExhibit(index))
                 {
                     count++;
                 }

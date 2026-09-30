@@ -16,8 +16,6 @@ namespace Omni.Development.DotsRadial
         internal readonly DotsRadialLogicalPose Pose;
         internal readonly DotsRadialLogicalBounds Bounds;
         internal readonly Color PreviewColor;
-        internal readonly bool IsSpriteMask;
-        internal readonly bool IsTwoDimensional;
         internal readonly ulong SceneCullingMask;
 
         internal DotsRadialSceneViewExhibit(
@@ -29,8 +27,6 @@ namespace Omni.Development.DotsRadial
             in DotsRadialLogicalPose pose,
             in DotsRadialLogicalBounds bounds,
             Color previewColor,
-            bool isSpriteMask,
-            bool isTwoDimensional,
             ulong sceneCullingMask)
         {
             World = world;
@@ -41,8 +37,6 @@ namespace Omni.Development.DotsRadial
             Pose = pose;
             Bounds = bounds;
             PreviewColor = previewColor;
-            IsSpriteMask = isSpriteMask;
-            IsTwoDimensional = isTwoDimensional;
             SceneCullingMask = sceneCullingMask;
         }
     }

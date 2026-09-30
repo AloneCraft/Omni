@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace Omni.Development.DotsRadial.Editor
 {
     /// <summary>
-    /// 3D Research Baseと2D Laboratoryの編集用Entityを、現在のEditor Worldへ一重に所有させます。
+    /// 3D Research Baseの編集用Entityを、現在のEditor Worldへ一重に所有させます。
     /// SceneにGeometry GameObjectを保存せず、Play移行とScene終了前に編集用Entityを解放します。
     /// </summary>
     [InitializeOnLoad]
@@ -153,8 +153,7 @@ namespace Omni.Development.DotsRadial.Editor
         private static bool IsSampleScenePath(Scene scene)
         {
             return scene.IsValid() &&
-                   (scene.path == DotsRadialSampleBuilder.ThreeDimensionalScenePath ||
-                    scene.path == DotsRadialSampleBuilder.TwoDimensionalScenePath);
+                   scene.path == DotsRadialSampleBuilder.ThreeDimensionalScenePath;
         }
 
         private static void EnsureLoadedOwners()
@@ -178,14 +177,6 @@ namespace Omni.Development.DotsRadial.Editor
                         }
                     }
 
-                    foreach (DotsRadial2DBootstrap owner in
-                             root.GetComponentsInChildren<DotsRadial2DBootstrap>(true))
-                    {
-                        if (owner != null && owner.isActiveAndEnabled)
-                        {
-                            owner.EnsureEditorPreview();
-                        }
-                    }
                 }
             }
         }
@@ -217,14 +208,6 @@ namespace Omni.Development.DotsRadial.Editor
                         }
                     }
 
-                    foreach (DotsRadial2DBootstrap owner in
-                             root.GetComponentsInChildren<DotsRadial2DBootstrap>(true))
-                    {
-                        if (owner != null && owner.isActiveAndEnabled)
-                        {
-                            owner.EnsurePlayAfterEditorPreviewRelease();
-                        }
-                    }
                 }
             }
         }
@@ -252,11 +235,6 @@ namespace Omni.Development.DotsRadial.Editor
                     owner?.ReleaseEditorPreview();
                 }
 
-                foreach (DotsRadial2DBootstrap owner in
-                         root.GetComponentsInChildren<DotsRadial2DBootstrap>(true))
-                {
-                    owner?.ReleaseEditorPreview();
-                }
             }
         }
 

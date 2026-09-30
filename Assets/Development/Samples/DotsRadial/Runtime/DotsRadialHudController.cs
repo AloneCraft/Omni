@@ -10,7 +10,6 @@ namespace Omni.Development.DotsRadial
     public sealed class DotsRadialHudController : MonoBehaviour
     {
         [SerializeField] private DotsRadialBootstrap threeDimensional;
-        [SerializeField] private DotsRadial2DBootstrap twoDimensional;
         [SerializeField] private StyleSheet styleSheet;
 
         private UIDocument m_Document;
@@ -44,11 +43,9 @@ namespace Omni.Development.DotsRadial
         /// <summary>Scene生成器が対象bootstrapを設定します。</summary>
         public void Configure(
             DotsRadialBootstrap threeDimensionalBootstrap,
-            DotsRadial2DBootstrap twoDimensionalBootstrap,
             StyleSheet sampleStyleSheet)
         {
             threeDimensional = threeDimensionalBootstrap;
-            twoDimensional = twoDimensionalBootstrap;
             styleSheet = sampleStyleSheet;
         }
 
@@ -122,9 +119,7 @@ namespace Omni.Development.DotsRadial
             {
                 m_Title.text = threeDimensional != null
                     ? "DOTS RADIAL RESEARCH BASE"
-                    : twoDimensional != null
-                        ? "DOTS RADIAL 2D LABORATORY"
-                        : "DOTS RADIAL SAMPLE";
+                    : "DOTS RADIAL SAMPLE";
             }
 
             if (m_Stats != null)
@@ -139,26 +134,17 @@ namespace Omni.Development.DotsRadial
                         $"  •  total {threeDimensional.EntityCount:N0}" +
                         $"  •  update {threeDimensional.UpdateRatio:P0}";
                 }
-                else if (twoDimensional != null)
-                {
-                    m_Stats.text =
-                        "Entity-owned Renderer2D adapter" +
-                        $"  •  shaders {twoDimensional.EntityCount}/5\n" +
-                        "Editor observation  •  Player Fail Closed";
-                }
             }
 
             if (m_Status != null)
             {
                 string error = threeDimensional != null
                     ? threeDimensional.LastError
-                    : twoDimensional != null
-                        ? twoDimensional.LastError
-                        : string.Empty;
+                    : string.Empty;
                 m_Status.text = string.IsNullOrEmpty(error)
                     ? threeDimensional != null
                         ? "BRGの優位性は仮定しません。Entity数・material種類・更新率を別々に計測します。"
-                        : "色を出す4 Shaderを表示。Sprite-MaskはColorMask 0なので4番目の空き枠が正常です。PlayerはFail Closedです。"
+                        : string.Empty
                     : "FAIL CLOSED: " + error;
             }
         }

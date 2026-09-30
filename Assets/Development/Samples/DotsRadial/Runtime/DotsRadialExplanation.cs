@@ -12,7 +12,7 @@ namespace Omni.Development.DotsRadial
         LoadGroup,
     }
 
-    /// <summary>22 Shaderの表示用説明文です。</summary>
+    /// <summary>17 Shaderの表示用説明文です。</summary>
     public readonly struct DotsRadialExplanationCopy
     {
         public DotsRadialExplanationCopy(
@@ -49,8 +49,7 @@ namespace Omni.Development.DotsRadial
             Omni.Logical.Position3 position,
             Vector3 logicalSize,
             Color color,
-            int priority,
-            bool alwaysShowMarker)
+            int priority)
         {
             Id = id;
             Title = title;
@@ -65,7 +64,6 @@ namespace Omni.Development.DotsRadial
             LogicalSize = logicalSize;
             Color = color;
             Priority = priority;
-            AlwaysShowMarker = alwaysShowMarker;
         }
 
         public string Id { get; }
@@ -81,7 +79,6 @@ namespace Omni.Development.DotsRadial
         public Vector3 LogicalSize { get; }
         public Color Color { get; }
         public int Priority { get; }
-        public bool AlwaysShowMarker { get; }
     }
 
     /// <summary>Shaderごとの説明文を一元管理します。</summary>
@@ -123,16 +120,6 @@ namespace Omni.Development.DotsRadial
                 "Explicit Forward+経路でpass実行を観測します。生成済みBasemapの画質評価ではありません。", "Grid"),
             Copy("17", "Lighting非依存の標準Surfaceです。",
                 "Explicit Forward+経路でUnlitのRadial位置変換と色出力を観測します。現行生成ShaderはSRP Batcher非互換のためEntities Graphicsへは提出しません。", "Sphere"),
-            Copy("18", "2D Lightingを受けるMesh Materialです。",
-                "Entity所有のRenderer2D adapterがMesh2D-Lit-Defaultを描画します。", "Quad"),
-            Copy("19", "Lighting非依存の2D Mesh Materialです。",
-                "Entity所有のRenderer2D adapterがMesh2D-Unlit-Defaultを描画します。", "Quad"),
-            Copy("20", "2D Lightingを受けるSprite Materialです。",
-                "Entity所有adapterがSpriteRenderer相当のneutral per-draw値を供給して描画します。", "Quad"),
-            Copy("21", "Sprite Mask書込み専用のMaterialです。",
-                "ColorMask 0のため色が見えない空き枠が正常です。薄い?マーカーは説明対象の位置だけを示します。", "Quad"),
-            Copy("22", "Lighting非依存のSprite Materialです。",
-                "Entity所有adapterがSprite-Unlit-DefaultのRadial位置変換と色出力を観測します。", "Quad"),
         };
 
         public static IReadOnlyList<DotsRadialExplanationCopy> All => s_All;
@@ -159,7 +146,6 @@ namespace Omni.Development.DotsRadial
             DotsRadialShaderFamily.Particle => "Particle",
             DotsRadialShaderFamily.SpatialMapping => "Spatial Mapping",
             DotsRadialShaderFamily.Terrain => "Terrain",
-            DotsRadialShaderFamily.Renderer2D => "Renderer2D",
             _ => "Unknown",
         };
 
@@ -167,7 +153,6 @@ namespace Omni.Development.DotsRadial
         {
             DotsRadialRenderRoute.EntitiesGraphics => "Entities Graphics",
             DotsRadialRenderRoute.Explicit3D => "Explicit Forward+",
-            DotsRadialRenderRoute.Renderer2D => "Renderer2D Adapter",
             _ => "Unknown",
         };
 
