@@ -82,7 +82,7 @@ namespace Omni.Converter
         /// シーンのマテリアルを元へ戻します。
         /// <para>
         /// 実装は <see cref="RadialSceneMaterialState.Revert"/> に移りました。旧実装は
-        /// 生成物のパス文字列から元を<b>推測</b>するだけで、<c>Generated/User/</c> 配下・
+        /// 生成物のパス文字列から元を<b>推測</b>するだけで、当時の <c>Generated/User/</c>（現在の <c>Assets/Radial/User/</c>）配下・
         /// <c>unity_builtin_extra</c>・<c>.fbx</c> 以外のコンテナの埋め込みマテリアルを
         /// 構造的に戻せず、しかも失敗しても無言で飛ばしていました
         /// （「復元完了」と表示されて半分残る）。
@@ -245,57 +245,6 @@ namespace Omni.Converter
             }
 
             return RadialCamera.GetOrAdd(main);
-        }
-
-        // ── Menu Items ──────────────────────────────────────────
-
-        /// <summary>
-        /// UI の状態に一切依存しない復元コマンドです。
-        /// <para>
-        /// Omni Manager のボタンが押せない状況でもここから必ず戻せます。
-        /// 旧 <c>Revert Radial from Scene (一時的)</c> はメモリ上の static キャッシュに
-        /// 依存しており、ドメインリロード後は<b>何もせずに「元に戻しました」と表示する</b>
-        /// 嘘をついていました。それをこれで置き換えています。
-        /// </para>
-        /// <para>
-        /// 事故歴（2026-08-01 に約 120 箇所がダングリング）を踏まえ、
-        /// <b>既定でドライラン</b>し、件数と未解決を見せてから実行します。
-        /// </para>
-        /// </summary>
-        private static void MenuRevertInScene()
-        {
-            RadialSceneMaterialState.RevertResult preview =
-                RadialSceneMaterialState.Revert(dryRun: true);
-
-            if (preview.Aborted)
-            {
-                EditorUtility.DisplayDialog(OmniL10n.Tr("Restore Original Materials"), preview.AbortReason, "OK");
-                return;
-            }
-
-            if (preview.Renderers == 0 && preview.Terrains == 0 &&
-                (preview.Unresolved == null || preview.Unresolved.Count == 0))
-            {
-                EditorUtility.DisplayDialog(OmniL10n.Tr("Restore Original Materials"),
-                    OmniL10n.Tr("No Radial materials are applied in this scene."), "OK");
-                return;
-            }
-
-            string body = RadialSceneMaterialState.Describe(in preview);
-            if (!EditorUtility.DisplayDialog(OmniL10n.Tr("Restore Original Materials"),
-                    body + "\n" + OmniL10n.Tr("Run this?"), OmniL10n.Tr("Run"), OmniL10n.Tr("Cancel")))
-                return;
-
-            RadialSceneMaterialState.RevertResult result =
-                RadialSceneMaterialState.Revert(dryRun: false);
-
-            string message = RadialSceneMaterialState.Describe(in result);
-            if (result.Unresolved != null && result.Unresolved.Count > 0)
-                Debug.LogWarning("[RadialRevert] " + message);
-            else
-                Debug.Log("[RadialRevert] " + message);
-
-            EditorUtility.DisplayDialog(OmniL10n.Tr("Restore Original Materials"), message, "OK");
         }
     }
 }
