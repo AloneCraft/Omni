@@ -66,10 +66,12 @@ namespace Omni.Editor.Build
         /// URP は対象資産の Renderer に 1 つでも Deferred があると、使わなくても全 Shader の GBuffer パスと
         /// Deferred 用 Shader を Player に入れます。Omni は Deferred 非対応なので、Shader variant の
         /// コンパイル時間を増やすだけの設定を、Radial Camera を含む Player build で fail-closed にします。
+        /// 同じ理由で、Assets/Development の開発用 Renderer が製品の URP 資産の Renderer 一覧に入っていることも拒否します。
         /// </summary>
         internal static bool TryValidateBuildTargetRenderers(BuildTarget target, out string reason)
         {
             var renderers = new List<(string label, RenderingMode mode)>();
+            var developmentRenderers = new List<(string label, string path)>();
             var assets = new List<UniversalRenderPipelineAsset>();
             NamedBuildTarget named =
                 NamedBuildTarget.FromBuildTargetGroup(BuildPipeline.GetBuildTargetGroup(target));
@@ -97,11 +99,52 @@ namespace Omni.Editor.Build
                     {
                         renderers.Add(($"{asset.name} > {universal.name}", universal.renderingMode));
                     }
+
+                    if (data != null)
+                    {
+                        developmentRenderers.Add(
+                            ($"{asset.name} > {data.name}", AssetDatabase.GetAssetPath(data)));
+                    }
                 }
             }
 
-            reason = DescribeUnsupportedRenderers(renderers);
+            string deferred = DescribeUnsupportedRenderers(renderers);
+            string development = DescribeDevelopmentRenderers(developmentRenderers);
+            reason = deferred.Length == 0
+                ? development
+                : development.Length == 0
+                    ? deferred
+                    : deferred + " " + development;
             return reason.Length == 0;
+        }
+
+        /// <summary>
+        /// Assets/Development の Renderer を列挙した文言を返します。無ければ空文字列です。
+        /// URP は資産内の全 Renderer の和で Shader variant を残すため、サンプル用 Renderer が製品の URP 資産に
+        /// あると、使わない Shader までコンパイルされ、variant の上限も超えます。
+        /// </summary>
+        internal static string DescribeDevelopmentRenderers(
+            IEnumerable<(string label, string path)> renderers)
+        {
+            var found = new StringBuilder();
+            foreach ((string label, string path) in renderers)
+            {
+                if (path != null &&
+                    path.StartsWith("Assets/Development/", StringComparison.Ordinal))
+                {
+                    found.Append(found.Length == 0 ? string.Empty : ", ")
+                        .Append(label).Append(" (").Append(path).Append(')');
+                }
+            }
+
+            if (found.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            return "The URP assets included in this build list Development-only Renderers: " +
+                found + ". Development samples must not modify product URP assets; remove them " +
+                "from the Renderer List (URP keeps the union of every listed Renderer's Shader variants).";
         }
 
         /// <summary>Deferred / Deferred+ の Renderer を列挙した文言を返します。無ければ空文字列です。</summary>
@@ -164,25 +207,14 @@ namespace Omni.Editor.Build
                     $"in scene '{scenePath}'. {resolutionError}");
             }
 
-            if (OmniRenderer2DResourceAdapter.IsRenderer2DData(rendererData))
+            if (OmniRenderer2DDetection.IsRenderer2DData(rendererData))
             {
-                if (!OmniRenderer2DResourceAdapter.TryValidateInstalled(
-                        out string renderer2DError))
-                {
-                    throw new BuildFailedException(
-                        $"Omni camera '{camera.name}' in scene '{scenePath}' uses " +
-                        $"Renderer2DData '{rendererData.name}', but its URP 17.6 " +
-                        $"Light/Shadow resources are not ready. {renderer2DError}");
-                }
-                if (!OmniRenderer2DResourceAdapter.TryValidateAcceptance(
-                        out string acceptanceError))
-                {
-                    throw new BuildFailedException(
-                        $"Omni camera '{camera.name}' in scene '{scenePath}' uses " +
-                        $"Renderer2DData '{rendererData.name}', but Renderer2D support " +
-                        $"is not enabled for production builds. {acceptanceError}");
-                }
-                return;
+                throw new BuildFailedException(
+                    $"Omni camera '{camera.name}' in scene '{scenePath}' uses " +
+                    $"Renderer2DData '{rendererData.name}', but Renderer2D is not supported " +
+                    "for Radial cameras. Use a UniversalRendererData configured as Forward or " +
+                    "Forward+. To show 2D content, render it with a separate camera that has no " +
+                    "RadialCamera.");
             }
 
             if (rendererData is not UniversalRendererData universalRenderer)

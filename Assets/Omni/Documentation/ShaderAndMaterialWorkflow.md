@@ -29,9 +29,11 @@ CameraだけのSceneは、対象Cameraがすべて指定状態なら成功しま
 
 OmniはUnity `6000.6.0f1`、URP `17.6.0`で製造した標準Shaderを`Assets/Omni/Radial/Universal Render Pipeline`へ、変更が必要な同梱HLSLを`Assets/Omni/Radial/Hlsl`へ収録します。利用者環境では`OmniShaderCatalog`が元Shaderと対数Shaderを実参照で双方向に解決します。同梱対数Shaderを独自Shader生成対象へ回すことはありません。Import、Editor起動、Play、通常Buildも製品Shader製造器を実行しません。
 
-Materialカタログには、従来17系統にSprite／MeshのLit・UnlitとSprite Maskの5系統を加えた22件を登録します。Renderer2DのLight／Shadow用内部Shader 8件はMaterialカタログへ混ぜず、製造manifestと専用アダプターから参照します。`RadialCameraMotionVectors.shader`も製品資産として収録検査されます。対応表にない標準URP Shaderは似たShaderへ推測置換せず、対象Material、Shader、使用Scene、オブジェクト、スロットと理由を復元台帳へ記録して専用診断表示にします。
+Materialカタログには17系統を登録します。URP標準の2D Shader（Sprite／Mesh2DのLit・Unlit、Sprite Mask）とRenderer2D内部のLight／Shadow用Shaderは、Radialへ変換しません。Radial版を持たず、カタログにも登録しません（カタログは「標準→Radial」の対なので、Radial側が空の登録は未登録扱いになり、診断表示とPlayer Buildの中止を招くためです）。`RadialCameraMotionVectors.shader`も製品資産として収録検査されます。対応表にない標準URP Shaderは似たShaderへ推測置換せず、対象Material、Shader、使用Scene、オブジェクト、スロットと理由を復元台帳へ記録して専用診断表示にします。
 
-Renderer2Dの内部資産が接続済みであることと、2D描画対応の受入完了は別状態です。Light2D、Shadow、Normals、SpriteMask、保守的Culling、Scene／Game View、Windows Mono／IL2CPP Playerの専用受入が揃うまでは、2D Rendererを使用するBuildをFail Closedにします。資産が存在するだけでは2D対応完了と表示しません。
+URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準のまま残します（Omni Managerでは「変換不要・対象外」）。名前ではなくパッケージ内の正確なパス（`OmniRadialExemptShaders`）で判定します。RadialCameraが有効な間、`Omni.Logical.Transform`の下にある2D材質のRendererは安全側でそのカメラだけ非表示になり、下に無ければ通常のUnity Rendererとして実距離で描かれます（対数のワープは掛かりません）。RadialCameraのカメラがRenderer2Dを使うPlayer BuildはFail Closedです。
+
+遠い位置の2Dを出したいときは、RadialCameraを付けない別カメラで2DをRenderTextureへ描き、メインカメラで合成します。2D用カメラの`cullingMask`を2D専用のレイヤーに絞り、2Dの物体は`Omni.Logical.Transform`の下に置かず、2Dカメラの近く（局所座標）に置きます。合成はFullscreenパス（Radialの変換対象外）か画面固定のクアッドで行います。Camera Stackingは、BaseとOverlayのRendererの種類が違うとURPが描かないため、2D RendererとUniversal Rendererを混ぜるときは使えません。3Dとの前後関係（深度）は付きません。
 
 `StandardUrp.manifest.json`には元パッケージ、版、元GUIDとlocal ID、依存ハッシュ、出力ハッシュ、生成器版、検証Pass、ライセンスを記録します。生成本文には日時や開発機の絶対パスを入れません。
 
@@ -59,7 +61,7 @@ Materialタブは診断表示専用です。通常操作の「再スキャン」
 
 上部の「対象範囲」は「ロード済みScene」と「プロジェクト全体（書換可能なAssets）」を切り替えます。Project範囲は`Assets/`配下の独立した書換可能な`.mat`だけを集計・切替し、`Packages/`、モデル内蔵Material、読取専用Materialは理由付きの「読取専用・対象外」件数として別表示します。
 
-画面専用のFullscreen／Blit ShaderとSkyboxは、物体頂点の前後関係を持たないため変換対象へ入れません。除外はShader GraphのFullscreen SubTarget、全描画PassのFullscreen依存、Skyboxタグのように用途を証明できる情報だけで判定します。Shader名に`UI`、`2D`、`Sprite`、`Overlay`、`Screen`が含まれること、透明Queueであることだけでは除外しません。World Space Canvas、TextMeshPro、SpriteRenderer、Tilemap、2D用Meshなど3D空間へ配置できる描画は前後関係を維持する必要があるため、通常のRadial変換対象です。
+画面専用のFullscreen／Blit ShaderとSkyboxは、物体頂点の前後関係を持たないため変換対象へ入れません。除外はShader GraphのFullscreen SubTarget、全描画PassのFullscreen依存、Skyboxタグのように用途を証明できる情報だけで判定します。Shader名に`UI`、`2D`、`Sprite`、`Overlay`、`Screen`が含まれること、透明Queueであることだけでは除外しません。World Space CanvasやTextMeshProなど3D空間へ配置できる描画は前後関係を維持する必要があるため、通常のRadial変換対象です。ただしURP標準の2D Shader（Sprite／Mesh2D）は、名前ではなくパッケージ内の正確なパスで、変換対象から外します（上記）。
 
 ## Materialの適用と復元
 

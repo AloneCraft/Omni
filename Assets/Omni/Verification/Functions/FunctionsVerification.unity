@@ -224,16 +224,6 @@ MonoBehaviour:
   - m_Group: Shaders/Modules
     m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Modules/17_Unlit.unity
   - m_Group: Shaders/Modules
-    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Modules/18_Mesh2D-Lit-Default.unity
-  - m_Group: Shaders/Modules
-    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Modules/19_Mesh2D-Unlit-Default.unity
-  - m_Group: Shaders/Modules
-    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Modules/20_Sprite-Lit-Default.unity
-  - m_Group: Shaders/Modules
-    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Modules/21_Sprite-Mask.unity
-  - m_Group: Shaders/Modules
-    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Modules/22_Sprite-Unlit-Default.unity
-  - m_Group: Shaders/Modules
     m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Modules/90_UnsupportedShaderConversion.unity
   m_Theme: {fileID: -4733365628477956816, guid: 05f001042bb1368448ecacb6db50b14f, type: 3}
 --- !u!4 &1016829056

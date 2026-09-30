@@ -551,6 +551,11 @@ namespace Omni.Editor.Manager
             Material material,string shaderPath,out string reason)
         {
             reason=string.Empty;
+            if(OmniRadialExemptShaders.IsExemptPath(shaderPath))
+            {
+                reason="変換不要・対象外: URP標準の2D ShaderはRadialの変換対象にしません。";
+                return true;
+            }
             string previewType=material.GetTag("PreviewType",false,string.Empty);
             if(string.Equals(previewType,"Skybox",StringComparison.OrdinalIgnoreCase))
             {

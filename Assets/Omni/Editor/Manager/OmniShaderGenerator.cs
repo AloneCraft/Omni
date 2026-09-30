@@ -103,35 +103,6 @@ namespace Omni.Editor.Manager
             return result;
         }
 
-        /// <summary>
-        /// 開発用製造工程がRenderer内部Shaderを製品領域へ出力します。
-        /// Hidden除外を意図的に迂回するため、呼出し側は検証済みの固定一覧だけを渡します。
-        /// Material切替カタログへは登録しません。
-        /// </summary>
-        public static string GenerateProductRendererInternal(string shaderPath)
-        {
-            if (string.IsNullOrEmpty(shaderPath) ||
-                !shaderPath.StartsWith(
-                    "Packages/com.unity.render-pipelines.universal/Shaders/2D/",
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                Debug.LogError(
-                    "[OmniShaderGen] 2D renderer resource generation accepts URP 2D package Shaders only: " +
-                    shaderPath);
-                return null;
-            }
-
-            string result = GenerateWrapper(
-                shaderPath,
-                GetProductStandardOutputPath(shaderPath),
-                RadialPipelineProfile.Universal);
-            if (!string.IsNullOrEmpty(result))
-            {
-                RadialGlobalRenderSystem.MarkDirty();
-            }
-            return result;
-        }
-
         public const string ProductSsaoShaderSourcePath =
             "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceAmbientOcclusion.shader";
         public const string ProductSsaoShaderName =

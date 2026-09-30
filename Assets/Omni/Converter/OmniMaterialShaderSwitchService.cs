@@ -53,6 +53,8 @@ namespace Omni.Converter{
             public readonly List<DiagnosticPlanItem> DiagnosticItems=
                 new List<DiagnosticPlanItem>();
             public readonly List<Material> AlreadyRadialMaterials=new List<Material>();
+            /// <summary>Radialの変換対象にしない標準URP Shader(URPの2D Shader)の材質です。何も変えません。</summary>
+            public readonly List<Material> ExemptMaterials=new List<Material>();
             public readonly HashSet<Material> ProblemMaterials=new HashSet<Material>();
             public readonly List<string> Issues=new List<string>();
             public readonly List<string> HardIssues=new List<string>();
@@ -649,6 +651,12 @@ namespace Omni.Converter{
                 string path=AssetDatabase.GetAssetPath(material);
                 if(string.IsNullOrEmpty(path)||!EditorUtility.IsPersistent(material)){
                     AddHardIssue(plan,material,"Material is not a persistent asset: "+material.name);
+                    continue;
+                }
+
+                // URPの2D Shaderはフォークもカタログ項目も無く、診断表示にも変換にもしません。
+                if(OmniRadialExemptShaders.IsExempt(material.shader)){
+                    plan.ExemptMaterials.Add(material);
                     continue;
                 }
 

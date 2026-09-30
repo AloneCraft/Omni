@@ -58,9 +58,37 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void DescribeDevelopmentRenderers_ListsOnlyRenderersUnderAssetsDevelopment()
+        {
+            {
+                // 製品の Renderer だけなら空
+                string reason = OmniForwardRenderingPathValidator.DescribeDevelopmentRenderers(
+                    new List<(string, string)>
+                    {
+                        ("PC_High > High", "Assets/Settings/PC/PC_High_Renderer.asset"),
+                        ("PC_High > Null", null),
+                    });
+                Assert.AreEqual(string.Empty, reason);
+            }
+            {
+                // Assets/Development の Renderer は資産名とパスつきで列挙し、製品の Renderer は載せない
+                string reason = OmniForwardRenderingPathValidator.DescribeDevelopmentRenderers(
+                    new List<(string, string)>
+                    {
+                        ("PC_High > High", "Assets/Settings/PC/PC_High_Renderer.asset"),
+                        ("PC_High > DotsRadialForwardPlusRenderer",
+                            "Assets/Development/Samples/DotsRadial/Generated/Rendering/DotsRadialForwardPlusRenderer.asset"),
+                    });
+                StringAssert.Contains("PC_High > DotsRadialForwardPlusRenderer", reason);
+                StringAssert.Contains("Assets/Development/Samples/DotsRadial", reason);
+                StringAssert.DoesNotContain("PC_High_Renderer.asset", reason);
+            }
+        }
+
         [TestCase(BuildTarget.StandaloneWindows64)]
         [TestCase(BuildTarget.WebGL)]
-        public void BuildTargetRenderers_ContainNoDeferredRenderer(BuildTarget target)
+        public void BuildTargetRenderers_ContainNoDeferredOrDevelopmentRenderer(BuildTarget target)
         {
             Assert.IsTrue(
                 OmniForwardRenderingPathValidator.TryValidateBuildTargetRenderers(

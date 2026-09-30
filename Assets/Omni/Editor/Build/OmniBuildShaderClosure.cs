@@ -492,7 +492,7 @@ namespace Omni.Editor.Build
             {
                 foreach (ScriptableRendererData data in asset.rendererDataList)
                 {
-                    if (OmniRenderer2DResourceAdapter.IsRenderer2DData(data))
+                    if (OmniRenderer2DDetection.IsRenderer2DData(data))
                     {
                         return true;
                     }
@@ -511,7 +511,7 @@ namespace Omni.Editor.Build
                 foreach (ScriptableRendererData data in asset.rendererDataList)
                 {
                     // 2D Renderer は製品では Fail Closed（Docs/OmniUniversalInvariants.md）。Scene が参照していれば Scene の理由で残る。
-                    if (data != null && !OmniRenderer2DResourceAdapter.IsRenderer2DData(data))
+                    if (data != null && !OmniRenderer2DDetection.IsRenderer2DData(data))
                     {
                         paths.Add(AssetDatabase.GetAssetPath(data));
                     }

@@ -85,13 +85,6 @@ namespace Omni.Editor.Manager
                 return false;
             }
 
-            if(!Omni.Editor.Build.OmniRenderer2DResourceAdapter.TryInstall(
-                    out string renderer2DError))
-            {
-                report="[OmniStandardUrpManufacturer] Renderer2D接続に失敗しました。 "+
-                    renderer2DError;
-                return false;
-            }
             if(!Omni.Editor.Build.OmniSsaoResourceAdapter.TryInstall(
                     out string ssaoError))
             {
@@ -163,37 +156,6 @@ namespace Omni.Editor.Manager
             }
 
             var rendererResourceEntries=new List<ManifestEntry>();
-            foreach(string sourcePath in
-                    OmniSrpShaderBatchGenerator.ProductRenderer2DSourcePaths)
-            {
-                string outputPath=OmniShaderGenerator.GetProductStandardOutputPath(sourcePath);
-                Shader source=AssetDatabase.LoadAssetAtPath<Shader>(sourcePath);
-                Shader output=AssetDatabase.LoadAssetAtPath<Shader>(outputPath);
-                if(source==null||output==null||ShaderUtil.ShaderHasError(output))
-                {
-                    errors.Add(outputPath+": Renderer2D product Shader is missing or invalid");
-                    continue;
-                }
-                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
-                    source,out string sourceGuid,out long sourceLocalId);
-                rendererResourceEntries.Add(new ManifestEntry
-                {
-                    sourcePath=sourcePath,
-                    sourceGuid=sourceGuid,
-                    sourceLocalId=sourceLocalId,
-                    sourcePackage="com.unity.render-pipelines.universal",
-                    sourceVersion=
-                        Omni.Editor.Build.OmniRenderer2DResourceAdapter.SupportedUrpVersion,
-                    inputHash=ComputeDependencyHash(sourcePath),
-                    outputPath=outputPath,
-                    outputHash=ComputeFileHash(outputPath),
-                    shaderName=output.name,
-                    capabilities=CollectCapabilities(output),
-                    license="Unity Companion License",
-                    classification="RendererInternal",
-                    conversionReason="Renderer2D light, mask, shadow or flattening projection",
-                });
-            }
             string ssaoSourcePath=OmniShaderGenerator.ProductSsaoShaderSourcePath;
             string ssaoOutputPath=OmniShaderGenerator.ProductSsaoShaderOutputPath;
             Shader ssaoSource=AssetDatabase.LoadAssetAtPath<Shader>(ssaoSourcePath);
@@ -251,8 +213,7 @@ namespace Omni.Editor.Manager
                 "0.1.0",Application.unityVersion,urpVersion,catalogEntries);
             EditorUtility.SetDirty(catalog);
             // Importing the JSON manifest may refresh assets and reload the catalog.
-            // Persist the ordered catalog first so the original 17 module identities
-            // remain stable and the five 2D entries stay in their appended group.
+            // Persist the ordered catalog first so the 17 module identities remain stable.
             AssetDatabase.SaveAssets();
 
             var manifest=new Manifest
@@ -287,12 +248,9 @@ namespace Omni.Editor.Manager
             {
                 paths.Add(path);
             }
-            // Keep the original 17 verification modules stable, then append the
-            // five Renderer2D material shaders as a separately countable group.
+            // The 17 verification modules keep a stable, path-ordered identity.
             return paths
-                .OrderBy(path=>
-                    path.IndexOf("/Shaders/2D/",StringComparison.Ordinal)>=0?1:0)
-                .ThenBy(path=>path,StringComparer.Ordinal)
+                .OrderBy(path=>path,StringComparer.Ordinal)
                 .ToList();
         }
 

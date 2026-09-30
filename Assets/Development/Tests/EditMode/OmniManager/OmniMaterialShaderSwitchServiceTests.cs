@@ -408,6 +408,37 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void Analyze_UrpTwoDimensionalMaterialIsLeftStandardWithoutDiagnostic()
+        {
+            Shader sprite=Shader.Find("Universal Render Pipeline/2D/Sprite-Lit-Default");
+            Assert.That(sprite,Is.Not.Null);
+            Material spriteMaterial=CreateMaterial("ExemptSprite",sprite);
+            {
+                // 2D Materialだけ: 変換も診断表示も無く、Shaderはそのまま
+                OmniMaterialShaderSwitchService.Plan plan=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { spriteMaterial });
+
+                Assert.That(plan.IsApplicable,Is.True,string.Join(", ",plan.Issues));
+                Assert.That(plan.ExemptMaterials,Has.Count.EqualTo(1));
+                Assert.That(plan.Items,Is.Empty);
+                Assert.That(plan.BuiltInItems,Is.Empty);
+                Assert.That(plan.DiagnosticItems,Is.Empty);
+                Assert.That(spriteMaterial.shader,Is.SameAs(sprite));
+            }
+            {
+                // 通常の対象が混ざっても、対象外になるのは2Dだけ
+                Material lit=CreateMaterial("StillConverted",this.m_Source);
+                OmniMaterialShaderSwitchService.Plan plan=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { spriteMaterial,lit });
+
+                Assert.That(plan.IsApplicable,Is.True,string.Join(", ",plan.Issues));
+                Assert.That(plan.ExemptMaterials,Has.Count.EqualTo(1));
+                Assert.That(plan.Items,Has.Count.EqualTo(1));
+                Assert.That(plan.Items[0].Material,Is.SameAs(lit));
+            }
+        }
+
+        [Test]
         public void Analyze_BuiltInMaterialWithExactCatalogMappingUsesManagedReplacementPlan()
         {
             Material builtIn=AssetDatabase.GetBuiltinExtraResource<Material>("Default-Material.mat");
@@ -591,7 +622,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void MaterialScanner_DoesNotExcludeWorldSpace2DOrUiShaders()
+        public void MaterialScanner_ExcludesUrpTwoDimensionalShadersButNotUiShaders()
         {
             Shader sprite=Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
             Shader gui=Shader.Find("GUI/Text Shader");
@@ -608,8 +639,10 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(spriteEntry,Is.Not.Null);
             Assert.That(uiEntry,Is.Not.Null);
-            Assert.That(spriteEntry.IsExcluded,Is.False,
-                "2D Material can be rendered in 3D space and must preserve radial depth ordering.");
+            Assert.That(spriteEntry.IsExcluded,Is.True,
+                "URP standard 2D shaders are not Radial targets (2026-09-30 decision).");
+            Assert.That(spriteEntry.GenerationOrigin,Is.EqualTo("変換不要・対象外"));
+            Assert.That(spriteEntry.ExclusionDetail,Does.Contain("2D"));
             Assert.That(uiEntry.IsExcluded,Is.False,
                 "UI/Text Material can be rendered in world space and must remain a conversion target.");
             Assert.That(uiEntry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.BuiltInStandard));

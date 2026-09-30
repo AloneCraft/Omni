@@ -151,7 +151,7 @@ namespace Omni.Editor.Manager
             Debug.Log(Build());
         }
 
-        /// <summary>既存17組と2D 5組の比較Module Sceneを決定的に再構築し、各Sceneの主Cameraで撮影します。</summary>
+        /// <summary>17組の比較Module Sceneを決定的に再構築し、各Sceneの主Cameraで撮影します。</summary>
         public static string Build()
         {
             SceneSetup[] previousSetup=EditorSceneManager.GetSceneManagerSetup();
@@ -185,10 +185,10 @@ namespace Omni.Editor.Manager
             ValidateProductBuildScene();
             OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
                 OmniGeneratedAssetPaths.ProductShaderCatalogPath);
-            if(catalog==null||catalog.Entries.Count!=22)
+            if(catalog==null||catalog.Entries.Count!=17)
             {
                 throw new InvalidOperationException(
-                    "Verified OmniShaderCatalog with 22 entries is required before building the verification scenes.");
+                    "Verified OmniShaderCatalog with 17 entries is required before building the verification scenes.");
             }
 
             EnsureFolder(MaterialRoot);
@@ -230,10 +230,6 @@ namespace Omni.Editor.Manager
             CaptureReport capture=Capture(entries,modulePaths,rootNames);
             if(!IsUnsupportedModuleCurrent())
                 CreateUnsupportedShaderModule();
-            AssetDatabase.DeleteAsset(
-                MaterialRoot+"/Unsupported/UnsupportedUrp2D.mat");
-            AssetDatabase.DeleteAsset(
-                MaterialRoot+"/Unsupported/UnsupportedSprite.asset");
             DeleteUnexpectedModuleScenes(expectedModulePaths);
             // 同じフレームの列どうしを比べ、欠ける／暗くなるModuleを結果に明示します（判定は変えず、隠さない）。
             // Radial対数をRadial恒等と比べると対数写像だけの影響、Radial恒等をURPと比べると生成Shaderの忠実度が分かります。
@@ -969,39 +965,6 @@ namespace Omni.Editor.Manager
             fixture.GetComponent<Renderer>().sharedMaterial=material;
         }
 
-        private static void CreateUnsupportedSprite(Transform parent)
-        {
-            const string spritePath=MaterialRoot+"/Unsupported/UnsupportedSprite.asset";
-            EnsureFolder(Path.GetDirectoryName(spritePath)?.Replace('\\','/'));
-            Texture2D texture=AssetDatabase.LoadAssetAtPath<Texture2D>(spritePath);
-            Sprite sprite=null;
-            if(texture==null)
-            {
-                texture=new Texture2D(4,4,TextureFormat.RGBA32,false,false);
-                texture.name="UnsupportedSpriteTexture";
-                var pixels=Enumerable.Repeat(Color.white,16).ToArray();
-                texture.SetPixels(pixels);
-                texture.Apply(false,false);
-                AssetDatabase.CreateAsset(texture,spritePath);
-                sprite=Sprite.Create(texture,new Rect(0f,0f,4f,4f),
-                    new Vector2(0.5f,0.5f),1f);
-                sprite.name="UnsupportedSprite";
-                AssetDatabase.AddObjectToAsset(sprite,texture);
-            }
-            if(sprite==null)
-                sprite=AssetDatabase.LoadAllAssetsAtPath(spritePath).OfType<Sprite>().FirstOrDefault();
-            Material material=GetOrCreateUnsupportedMaterial(
-                $"{MaterialRoot}/Unsupported/UnsupportedUrp2D.mat",
-                "Universal Render Pipeline/2D/Sprite-Unlit-Default",Color.white);
-            var gameObject=new GameObject("UnsupportedUrp2D");
-            gameObject.transform.SetParent(parent,false);
-            gameObject.transform.localPosition=new Vector3(3.2f,1.1f,0f);
-            gameObject.transform.localScale=Vector3.one*0.7f;
-            SpriteRenderer renderer=gameObject.AddComponent<SpriteRenderer>();
-            renderer.sprite=sprite;
-            renderer.sharedMaterial=material;
-        }
-
         private static Material GetOrCreateUnsupportedMaterial(
             string path,string shaderName,Color color)
         {
@@ -1352,15 +1315,7 @@ namespace Omni.Editor.Manager
                 totalMagenta+=metrics.ErrorMagentaPixels+standard.ErrorMagentaPixels;
                 bool visualVerified=
                     metrics.NonBackgroundPixels>=200&&metrics.ErrorMagentaPixels<=20;
-                bool maskWriterStructuralOnly=entries[index].SourcePath.EndsWith(
-                    "/Shaders/2D/Sprite-Mask.shader",
-                    StringComparison.OrdinalIgnoreCase)&&
-                    metrics.ErrorMagentaPixels==0&&
-                    entries[index].SourceShader.isSupported&&
-                    entries[index].OmniShader.isSupported;
-                string visualStatus=maskWriterStructuralOnly
-                    ? "StructuralMaskWriterOnly; Renderer2D mask effect requires the dedicated 2D gate"
-                    : visualVerified
+                string visualStatus=visualVerified
                     ? RequiresTerrainClosureFixture(entries[index].SourcePath)
                         ? "OwnerTerrainClosureRendered"
                         : "Rendered"
@@ -1370,7 +1325,7 @@ namespace Omni.Editor.Manager
                       $"geometry={SystemInfo.supportsGeometryShaders}, "+
                       $"sourceSupported={entries[index].SourceShader.isSupported}, "+
                       $"omniSupported={entries[index].OmniShader.isSupported}";
-                if(!visualVerified&&!maskWriterStructuralOnly)
+                if(!visualVerified)
                 {
                     visualFailures.Add(modulePaths[index]+": "+visualStatus);
                 }

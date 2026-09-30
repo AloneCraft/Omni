@@ -51,7 +51,7 @@ namespace Omni.Editor.Tests
                 Has.None.EqualTo(OmniProductDemo.SolarSystemScenePath));
             string[] modules=Directory.GetFiles(
                 Path.GetFullPath(ModuleRoot),"*.unity",SearchOption.TopDirectoryOnly);
-            Assert.That(modules.Length,Is.EqualTo(23));
+            Assert.That(modules.Length,Is.EqualTo(18));
             Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(
                 OmniStandardUrpShaderVerificationBuilder.UnsupportedModuleScenePath),Is.Not.Null);
         }
@@ -70,7 +70,7 @@ namespace Omni.Editor.Tests
                 string[] modules=OmniStandardUrpShaderVerificationBuilder.GetModuleScenePaths()
                     .Append(OmniStandardUrpShaderVerificationBuilder.UnsupportedModuleScenePath)
                     .ToArray();
-                Assert.That(modules,Has.Length.EqualTo(23));
+                Assert.That(modules,Has.Length.EqualTo(18));
                 foreach(string module in modules)
                 {
                     UnityEngine.SceneManagement.Scene scene=
@@ -127,7 +127,7 @@ namespace Omni.Editor.Tests
             try
             {
                 string[] modules=OmniStandardUrpShaderVerificationBuilder.GetModuleScenePaths();
-                Assert.That(modules,Has.Length.EqualTo(22));
+                Assert.That(modules,Has.Length.EqualTo(17));
                 foreach(string module in modules)
                 {
                     EditorSceneManager.OpenScene(module,OpenSceneMode.Single);
@@ -147,7 +147,7 @@ namespace Omni.Editor.Tests
             {
                 RestoreSceneSetup(setup);
             }
-            Assert.That(labelMaterials,Has.Count.EqualTo(22));
+            Assert.That(labelMaterials,Has.Count.EqualTo(17));
         }
 
         [Test]
@@ -204,14 +204,14 @@ namespace Omni.Editor.Tests
             OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
                 OmniGeneratedAssetPaths.ProductShaderCatalogPath);
             Assert.That(catalog,Is.Not.Null);
-            Assert.That(catalog.Entries.Count,Is.EqualTo(22));
+            Assert.That(catalog.Entries.Count,Is.EqualTo(17));
             Material[] materials=AssetDatabase.FindAssets("t:Material",new[] { MaterialRoot })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Select(AssetDatabase.LoadAssetAtPath<Material>)
                 .Where(material=>material!=null&&
                     (material.name.EndsWith("_Source")||material.name.EndsWith("_Omni")))
                 .ToArray();
-            Assert.That(materials.Length,Is.EqualTo(44));
+            Assert.That(materials.Length,Is.EqualTo(34));
             foreach(OmniShaderCatalog.Entry entry in catalog.Entries)
             {
                 Assert.That(materials.Count(material=>material.shader==entry.SourceShader),Is.EqualTo(1),
