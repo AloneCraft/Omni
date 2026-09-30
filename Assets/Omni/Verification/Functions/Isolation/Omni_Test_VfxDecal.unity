@@ -438,10 +438,7 @@ VisualEffect:
     m_Gradient:
       m_Array: []
     m_NamedObject:
-      m_Array:
-      - m_Value: {fileID: 1139622139}
-        m_Name: New SkinnedMeshRenderer
-        m_Overridden: 1
+      m_Array: []
     m_Bool:
       m_Array: []
 --- !u!114 &70968322

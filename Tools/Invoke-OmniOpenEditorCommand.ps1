@@ -212,6 +212,7 @@ param(
             'switch-rendering-standard',
             'switch-rendering-radial',
             'generate-radial-vfx',
+            'author-rendering-regression-vfx-fixtures',
             'generate-rendering-regression-vfx',
             'generate-build-radial-vfx',
             'check-generated-shader-errors',

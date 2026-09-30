@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Omni.Verification.Vfx;
@@ -52,13 +53,27 @@ namespace Omni.Verification.Editor
             Generated + "/Geometry/RenderingRegressionVfxDecalSkinnedMesh.asset";
         private const string LegacyD01 = Root + "/Scenes/D01_HugeTriangleAndCrossing.unity";
 
-        private static readonly VfxTemplate[] VfxTemplates =
+        // 回帰用VFX fixtureはOmniが作ってコミットした資産です（VFX Graph packageのContext・Blockと
+        // URPの出力だけで構成し、packageのTemplateやSamples~を複製しない）。開発環境の
+        // author-rendering-regression-vfx-fixtures（RenderingRegressionVfxFixtureAuthoring）が作ります。
+        // 作り方を変えたら、この版を上げてProfileの記録を更新します。
+        internal const string VfxFixtureAuthoringVersion = "omni-vfx-fixtures-v1";
+
+        private static readonly VfxFixture[] VfxFixtures =
         {
-            new("VFX_Quad", "Packages/com.unity.visualeffectgraph/Editor/Templates/Simple_Burst.vfx", "Quad", false),
-            new("VFX_Mesh", "Packages/com.unity.visualeffectgraph/Editor/Templates/Simple_Burst.vfx", "Mesh", false),
-            new("VFX_Strip", "Packages/com.unity.visualeffectgraph/Samples~/VFXLearningTemplates/VFX/StripProperties.vfx", "Strip", false),
-            new("VFX_ShaderGraph", "Packages/com.unity.visualeffectgraph/Samples~/VFXLearningTemplates/VFX/MultiStripSingleBurst.vfx", "ShaderGraph", true),
-            new("VFX_LitDecal", "Packages/com.unity.visualeffectgraph/Samples~/VFXLearningTemplates/VFX/DecalParticles.vfx", "URP Lit Decal", false),
+            new("VFX_Quad", "Quad", false),
+            new("VFX_Mesh", "Mesh", false),
+            new("VFX_Strip", "Strip", false),
+            new("VFX_ShaderGraph", "ShaderGraph", true),
+            new("VFX_LitDecal", "URP Lit Decal", false),
+        };
+
+        // bridge（RenderingRegressionEcsVfxBridge）がCaseごとに設定する公開プロパティです。
+        internal static readonly (string Name, Type Type)[] RequiredVfxProperties =
+        {
+            ("ParticleCount", typeof(uint)),
+            ("ParticleSize", typeof(float)),
+            ("EmitterRange", typeof(float)),
         };
 
         [MenuItem("Window/Omni Development/Verification/Build Rendering Regression")]
@@ -80,7 +95,7 @@ namespace Omni.Verification.Editor
             ValidateDepthMaterialKeywords("fixture generation");
             Material ecsMaterial = CreateEcsMaterial();
             CreateVerificationRendering();
-            VisualEffectAsset[] vfxAssets = CopyVfxFixtures();
+            VisualEffectAsset[] vfxAssets = LoadVfxFixtures();
             ValidateDepthMaterialKeywords("backend generation");
 
             AugmentRuntimeScene(panel, fixture, ecsMaterial, vfxAssets);
@@ -930,127 +945,61 @@ namespace Omni.Verification.Editor
             }
         }
 
-        private static VisualEffectAsset[] CopyVfxFixtures()
+        private static VisualEffectAsset[] LoadVfxFixtures()
         {
-            CopyVfxShaderGraphDependency(
-                "Packages/com.unity.visualeffectgraph/Samples~/VFXLearningTemplates/Shaders/SG_RobotPliers.shadergraph",
-                Generated + "/VFX/ShaderGraphs/SG_RobotPliers.shadergraph");
-            var assets = new VisualEffectAsset[VfxTemplates.Length];
-            for (int index = 0; index < VfxTemplates.Length; index++)
+            var assets = new VisualEffectAsset[VfxFixtures.Length];
+            for (int index = 0; index < VfxFixtures.Length; index++)
             {
-                VfxTemplate template = VfxTemplates[index];
-                string destination = Generated + "/VFX/" + template.Name + ".vfx";
-                string sourceText = File.ReadAllText(template.Source);
-                // 検証用Graphは現在／前フレーム頂点を比較するMotionVectors Passを
-                // 必ず生成する。package sampleの既定値(0)を継承するとRadial履歴helperを
-                // 注入してもOutput Context自体がMotionVectors描画へ参加しない。
-                sourceText = sourceText.Replace(
-                    "generateMotionVector: 0",
-                    "generateMotionVector: 1");
-                if (template.Output is "Quad" or "Mesh")
+                VfxFixture fixture = VfxFixtures[index];
+                string path = Generated + "/VFX/" + fixture.Name + ".vfx";
+                VisualEffectAsset asset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(path);
+                if (asset == null)
                 {
-                    // URP 17.5はVFX object motionをOpaque Outputだけで生成する。
-                    // Alphaのpackage sampleをそのまま使うと設定値がtrueでも
-                    // VFX_FEATURE_MOTION_VECTORSが定義されずCamera motionへ縮退する。
-                    sourceText = sourceText.Replace("blendMode: 1", "blendMode: 3");
+                    throw new FileNotFoundException("Omni VFX fixture is missing.", path);
                 }
-                if (template.Output == "Mesh")
-                {
-                    sourceText = sourceText
-                        .Replace(
-                            "a0b9e6b9139e58d4c957ec54595da7d3",
-                            "7f7a196c2fc0e28498f906f9af84b44f")
-                        .Replace("m_Label: Render Quad", "m_Label: Render Mesh");
-                }
-                string sourceFingerprint = Hash128.Compute(sourceText).ToString();
-                string profilePath = Generated + "/Profiles/" + template.Name + ".asset";
-                RenderingRegressionVfxProfile existingProfile =
-                    AssetDatabase.LoadAssetAtPath<RenderingRegressionVfxProfile>(profilePath);
-                string existingText = File.Exists(destination)
-                    ? File.ReadAllText(destination)
-                    : null;
-                bool importedSourceIsCurrent = existingProfile != null &&
-                    string.Equals(existingProfile.sourceFingerprint, sourceFingerprint,
-                        StringComparison.Ordinal) &&
-                    existingText != null;
-                // VFX importerはMotionVectors用slotを.vfxへ追記する。そのimport結果を
-                // package templateの生textと毎回比較すると、生成のたびにassetを削除して
-                // local file IDを作り直す。入力fingerprintが同じ間はimport済みassetを保持する。
-                if (!importedSourceIsCurrent &&
-                    !string.Equals(existingText, sourceText, StringComparison.Ordinal))
-                {
-                    ReplaceTextAssetPreservingMeta(destination, sourceText);
-                }
-                assets[index] = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(destination);
-                CreateVfxProfile(
-                    template, destination, assets[index], sourceFingerprint);
+                ValidateVfxFixture(asset, path);
+                assets[index] = asset;
+                CreateVfxProfile(fixture, path, asset);
             }
             return assets;
         }
 
-        private static void ReplaceTextAssetPreservingMeta(string destination, string content)
+        private static void ValidateVfxFixture(VisualEffectAsset asset, string path)
         {
-            string metaPath = destination + ".meta";
-            string metaText = File.Exists(metaPath) ? File.ReadAllText(metaPath) : null;
-            if (AssetDatabase.LoadMainAssetAtPath(destination) != null)
+            var exposed = new List<VFXExposedProperty>();
+            asset.GetExposedProperties(exposed);
+            foreach ((string name, Type type) in RequiredVfxProperties)
             {
-                if (!AssetDatabase.DeleteAsset(destination))
+                if (!exposed.Any(property => property.name == name && property.type == type))
                 {
-                    throw new IOException("Could not release generated asset: " + destination);
+                    throw new InvalidOperationException(
+                        $"{path} does not expose {type.Name} {name}.");
                 }
             }
-            File.WriteAllText(
-                destination,
-                content,
-                new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            if (!string.IsNullOrEmpty(metaText))
+            foreach (string dependency in AssetDatabase.GetDependencies(path, true))
             {
-                File.WriteAllText(
-                    metaPath,
-                    metaText,
-                    new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                if (IsImportedSampleAsset(dependency))
+                {
+                    throw new InvalidOperationException(
+                        $"{path} depends on an imported sample or template asset: {dependency}");
+                }
             }
-            AssetDatabase.ImportAsset(destination, ImportAssetOptions.ForceSynchronousImport);
         }
 
-        private static void CopyVfxShaderGraphDependency(string source, string destination)
+        /// <summary>packageのSamples~・Template、またはAssets/Samplesへ取り込んだ資産ならtrueです。</summary>
+        internal static bool IsImportedSampleAsset(string path)
         {
-            EnsureFolder(Path.GetDirectoryName(destination)?.Replace('\\', '/'));
-            string sourceText = File.ReadAllText(source);
-            string destinationText = File.Exists(destination)
-                ? File.ReadAllText(destination)
-                : null;
-            if (!string.Equals(sourceText, destinationText, StringComparison.Ordinal))
-            {
-                File.WriteAllText(
-                    destination,
-                    sourceText,
-                    new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            }
-
-            string sourceMeta = source + ".meta";
-            string destinationMeta = destination + ".meta";
-            string sourceMetaText = File.ReadAllText(sourceMeta);
-            string destinationMetaText = File.Exists(destinationMeta)
-                ? File.ReadAllText(destinationMeta)
-                : null;
-            if (!string.Equals(sourceMetaText, destinationMetaText, StringComparison.Ordinal))
-            {
-                File.WriteAllText(
-                    destinationMeta,
-                    sourceMetaText,
-                    new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            }
-            AssetDatabase.ImportAsset(destination, ImportAssetOptions.ForceSynchronousImport);
+            return path.IndexOf("/Samples~/", StringComparison.Ordinal) >= 0 ||
+                path.IndexOf("/Editor/Templates/", StringComparison.Ordinal) >= 0 ||
+                path.StartsWith("Assets/Samples/", StringComparison.Ordinal);
         }
 
         private static void CreateVfxProfile(
-            VfxTemplate template,
+            VfxFixture fixture,
             string assetPath,
-            VisualEffectAsset asset,
-            string sourceFingerprint)
+            VisualEffectAsset asset)
         {
-            string path = Generated + "/Profiles/" + template.Name + ".asset";
+            string path = Generated + "/Profiles/" + fixture.Name + ".asset";
             RenderingRegressionVfxProfile profile =
                 AssetDatabase.LoadAssetAtPath<RenderingRegressionVfxProfile>(path);
             if (profile == null)
@@ -1064,14 +1013,16 @@ namespace Omni.Verification.Editor
                 profile = ScriptableObject.CreateInstance<RenderingRegressionVfxProfile>();
                 AssetDatabase.CreateAsset(profile, path);
             }
-            profile.profileId = template.Name;
-            profile.description = "Actual .vfx fixture copied from installed VFX Graph 17.5 package: " + assetPath;
+            profile.profileId = fixture.Name;
+            profile.description =
+                "Omni-authored .vfx fixture (VFX Graph package blocks and URP outputs only): " + assetPath;
             profile.visualEffectAsset = asset;
-            profile.outputKind = template.Output;
-            profile.shaderGraphOutput = template.ShaderGraph;
+            profile.outputKind = fixture.Output;
+            profile.shaderGraphOutput = fixture.ShaderGraph;
             profile.requiresPreviousHistory = true;
-            profile.sourceFingerprint = sourceFingerprint;
-            profile.features = FeatureForOutput(template.Output);
+            profile.sourceFingerprint =
+                Hash128.Compute(fixture.Name + "|" + VfxFixtureAuthoringVersion).ToString();
+            profile.features = FeatureForOutput(fixture.Output);
             EditorUtility.SetDirty(profile);
         }
 
@@ -1269,7 +1220,7 @@ namespace Omni.Verification.Editor
                 Transform litDecalOwner = null;
                 for (int index = 0; index < vfxAssets.Length; index++)
                 {
-                    var owner = new GameObject(VfxTemplates[index].Name);
+                    var owner = new GameObject(VfxFixtures[index].Name);
                     owner.transform.SetParent(vfxRoot.transform, false);
                     owner.transform.localPosition = new Vector3((index - 2) * 2f, 2f, 10f);
                     owner.AddComponent<Omni.Logical.Transform>();
@@ -1277,7 +1228,7 @@ namespace Omni.Verification.Editor
                     effect.visualEffectAsset = vfxAssets[index];
                     effect.pause = true;
                     effects[index] = effect;
-                    if (string.Equals(VfxTemplates[index].Name, "VFX_LitDecal",
+                    if (string.Equals(VfxFixtures[index].Name, "VFX_LitDecal",
                             StringComparison.Ordinal))
                     {
                         litDecalOwner = owner.transform;
@@ -1302,9 +1253,6 @@ namespace Omni.Verification.Editor
                 decalSkinned.bones = new[] { decalBone.transform };
                 decalSkinned.localBounds = decalSkinned.sharedMesh.bounds;
                 decalSkinned.updateWhenOffscreen = true;
-                VisualEffect litDecalEffect = litDecalOwner.GetComponent<VisualEffect>();
-                litDecalEffect.SetSkinnedMeshRenderer(
-                    "New SkinnedMeshRenderer", decalSkinned);
                 RenderingRegressionEcsVfxBridge bridge =
                     vfxRoot.AddComponent<RenderingRegressionEcsVfxBridge>();
                 bridge.Configure(controller, effects);
@@ -1398,17 +1346,15 @@ namespace Omni.Verification.Editor
             AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
         }
 
-        private readonly struct VfxTemplate
+        private readonly struct VfxFixture
         {
-            public VfxTemplate(string name, string source, string output, bool shaderGraph)
+            public VfxFixture(string name, string output, bool shaderGraph)
             {
                 Name = name;
-                Source = source;
                 Output = output;
                 ShaderGraph = shaderGraph;
             }
             public string Name { get; }
-            public string Source { get; }
             public string Output { get; }
             public bool ShaderGraph { get; }
         }

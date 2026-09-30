@@ -35,15 +35,19 @@
 
 ## VFX Graph
 
-`Assets/Omni/Verification/Generated/VFX/` に、導入済み VFX Graph 17.6 package の実 `.vfx` を検証用 GUID で複製しています。
+`Assets/Omni/Verification/Generated/VFX/` の5つの `.vfx` は Omni が作った fixture です。VFX Graph package の標準の Context・Block・Operator と、URP が提供する出力だけで組み、package の Template や `Samples~` は複製しません。開発環境の `author-rendering-regression-vfx-fixtures`（`RenderingRegressionVfxFixtureAuthoring`）が作り、生成物をコミットします。購入者の環境では作り直さず、`RenderingRegressionSceneBuilder` はコミット済みの fixture を読んで、公開プロパティと依存（取り込んだサンプル資産に依存しないこと）を検証するだけです。
 
-| Profile | 元 template / sample | 対象 |
+全 fixture は、bridge が Case ごとに設定する公開プロパティ `ParticleCount`（uint、容量 100,000）、`ParticleSize`、`EmitterRange`（float）を持ちます。1回の Burst で `ParticleCount` 個を出し、半径 `EmitterRange` の球の内側に置き、大きさを `ParticleSize` にします。寿命は付けません。bridge は Effect を粒子寸法へ縮尺する（LitDecal だけは直径 D）ので、Graph の1単位が粒子寸法になります。
+
+| Profile | 出力 | 内容 |
 | --- | --- | --- |
-| VFX_Quad | `Simple_Burst.vfx` | Quad/Billboard |
-| VFX_Mesh | `Simple_Burst.vfx` | 判定を混乱させない単一 Mesh Output |
-| VFX_Strip | `StripProperties.vfx` | Particle Strip |
-| VFX_ShaderGraph | `MultiStripSingleBurst.vfx` | 内部のRobot Pliers Mesh Shader Graph／Strip Output |
-| VFX_LitDecal | `DecalParticles.vfx` | URP decal output |
+| VFX_Quad | Unlit Quad（`VFXPlanarPrimitiveOutput`） | 不透明、Motion Vectors、Local 空間 |
+| VFX_Mesh | URP Lit Mesh ×2 | Local 空間と World 空間のシステムを1つずつ持ち、影を落とす。World 側は Effect の縮尺を大きさに掛け、Local 側と同じ大きさにする |
+| VFX_Strip | Unlit Strip と URP Lit Strip | 1本の Strip（`ParticleCount`×16 個の粒子） |
+| VFX_ShaderGraph | ShaderGraph 出力 | VFX Graph package 既定の `VFXDefault.shadergraph` を GUID で参照し、出力側で Surface を不透明にする |
+| VFX_LitDecal | URP Decal | Graph 原点の単位球（Skinned Mesh の受け面）の周りへ投影する |
+
+Case の件数が 1 のときは、大きさ 0.05D の粒子が1個だけ写ります（撮影では数画素）。VFX の Case は「前景 1 画素以上」で判定しているので、見た目の妥当性はまだ採点していません。
 
 外部化 backend の patch schema は 5、manifest schema は 6 です。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。Renderer と Camera の組ごとに現在／前の precise Logical anchor と basis を保持し、初回または履歴無効時だけ現在値を前値として扱います。
 

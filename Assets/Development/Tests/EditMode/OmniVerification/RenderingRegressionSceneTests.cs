@@ -408,6 +408,50 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void VfxFixtures_AreOmniAuthoredAndExposeRegressionProperties()
+        {
+            {
+                // 5つのfixtureは、bridgeが設定する公開プロパティを持ち、取り込んだサンプル資産に依存しない
+                foreach (string name in new[]
+                         {
+                             "VFX_Quad", "VFX_Mesh", "VFX_Strip", "VFX_ShaderGraph", "VFX_LitDecal",
+                         })
+                {
+                    string path = "Assets/Omni/Verification/Generated/VFX/" + name + ".vfx";
+                    var asset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(path);
+                    Assert.That(asset, Is.Not.Null, path);
+                    var exposed = new List<VFXExposedProperty>();
+                    asset.GetExposedProperties(exposed);
+                    foreach ((string property, System.Type type) in
+                             Editor.RenderingRegressionSceneBuilder.RequiredVfxProperties)
+                    {
+                        Assert.That(exposed.Any(item => item.name == property && item.type == type),
+                            Is.True, path + " must expose " + type.Name + " " + property);
+                    }
+                    string[] imported = AssetDatabase.GetDependencies(path, true)
+                        .Where(Editor.RenderingRegressionSceneBuilder.IsImportedSampleAsset)
+                        .ToArray();
+                    Assert.That(imported, Is.Empty, path);
+                }
+                Assert.That(AssetDatabase.IsValidFolder(
+                    "Assets/Omni/Verification/Generated/VFX/ShaderGraphs"), Is.False);
+            }
+            {
+                // packageのSamples~・Template、Assets/Samplesへ取り込んだ資産を見分ける
+                Assert.That(Editor.RenderingRegressionSceneBuilder.IsImportedSampleAsset(
+                    "Packages/com.unity.visualeffectgraph/Samples~/VFXLearningTemplates/VFX/DecalParticles.vfx"),
+                    Is.True);
+                Assert.That(Editor.RenderingRegressionSceneBuilder.IsImportedSampleAsset(
+                    "Packages/com.unity.visualeffectgraph/Editor/Templates/Simple_Burst.vfx"), Is.True);
+                Assert.That(Editor.RenderingRegressionSceneBuilder.IsImportedSampleAsset(
+                    "Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/Decals/PaintSplat/PaintSplat_Mat.mat"),
+                    Is.True);
+                Assert.That(Editor.RenderingRegressionSceneBuilder.IsImportedSampleAsset(
+                    "Packages/com.unity.visualeffectgraph/ShaderGraph/VFXDefault.shadergraph"), Is.False);
+            }
+        }
+
+        [Test]
         public void VfxProfiles_RecordEntitiesGraphicsAsSeparateFollowUp()
         {
             string[] names =

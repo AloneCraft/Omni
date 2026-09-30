@@ -13,11 +13,11 @@ MonoBehaviour:
   m_Name: VFX_ShaderGraph
   m_EditorClassIdentifier: OmniVerification.Runtime::Omni.Verification.RenderingRegressionVfxProfile
   profileId: VFX_ShaderGraph
-  description: 'Actual .vfx fixture copied from installed VFX Graph 17.5 package: Assets/Omni/Verification/Generated/VFX/VFX_ShaderGraph.vfx'
+  description: 'Omni-authored .vfx fixture (VFX Graph package blocks and URP outputs only): Assets/Omni/Verification/Generated/VFX/VFX_ShaderGraph.vfx'
   features: 1
   visualEffectAsset: {fileID: 8926484042661614526, guid: 9d03fcb2279ab054c8a3cf53de4e21b9, type: 3}
   outputKind: ShaderGraph
   shaderGraphOutput: 1
   localSimulation: 0
   requiresPreviousHistory: 1
-  sourceFingerprint: eb39356ec3bc5a8ba906f2f235d284f1
+  sourceFingerprint: 546860543b6f923c7db64a6ee8dc4da0

@@ -228,7 +228,7 @@ namespace Omni.Verification.Vfx
                     continue;
                 }
                 logical.LocalPosition = anchor.Value;
-                // Decal GraphはSkinnedMesh上で投影位置と投影体積を構築します。
+                // Decal Graphは受け面（Graph原点の単位球のSkinned Mesh）を囲む範囲へ投影体積を置きます。
                 // Effect全体を粒子寸法へ縮小すると受け面・Emitter範囲まで同時に縮み、
                 // Anchor/範囲/粒子寸法を分離する契約に反します。検証用Decal Graphは
                 // 1 Graph unit = D とし、Graph内の決定的な相対サイズを粒子寸法にします。

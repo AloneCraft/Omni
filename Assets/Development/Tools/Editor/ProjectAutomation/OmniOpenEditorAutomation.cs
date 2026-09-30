@@ -2099,6 +2099,8 @@ public static class OmniOpenEditorAutomation
                 "capture-terminal-lighting-inputs-current-backend" =>
                     CaptureTerminalLightingInputsCurrentBackend(),
                 "generate-radial-vfx" => GenerateRadialVfx(),
+                "author-rendering-regression-vfx-fixtures" =>
+                    Omni.Verification.Editor.RenderingRegressionVfxFixtureAuthoring.AuthorAll(),
                 "generate-rendering-regression-vfx" => GenerateRenderingRegressionVfx(),
                 "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
                 "check-generated-shader-errors" => CheckGeneratedShaderErrors(),
