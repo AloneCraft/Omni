@@ -46,7 +46,8 @@ namespace Omni.Verification
         private void OnGUI()
         {
             if (!Application.isPlaying) return;
-            GUILayout.BeginArea(new Rect(12f, 12f, 390f, 205f), GUI.skin.box);
+            // 左上は各Scene共通の操作パネル、右上は回帰UIが使うため、その下へ置く。
+            GUILayout.BeginArea(new Rect(12f, 210f, 390f, 205f), GUI.skin.box);
             GUILayout.Label("Omni Lighting Verification");
             GUILayout.Label("Loaded: " + (string.IsNullOrEmpty(LoadedScenePath)
                 ? "none" : LoadedScenePath));

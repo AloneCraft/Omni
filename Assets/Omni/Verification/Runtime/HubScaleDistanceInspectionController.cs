@@ -9,6 +9,7 @@ namespace Omni.Verification
     /// Hubの既存Fixtureを「通常/巨大」×「近傍/超遠方」の4条件へ複製し、
     /// Logical座標を失わず各条件の近傍へ主Cameraを移動する目視検証用Controllerです。
     /// Scene assetは変更せず、Play Mode中だけ一時Objectを生成します。
+    /// 条件を選んだときだけ動き、回帰の撮影（Suite／Capture）の前には元のCameraとFixtureへ戻します。
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(10000)]
@@ -66,8 +67,11 @@ namespace Omni.Verification
         private string m_LastFixtureId = string.Empty;
         private bool m_SourceFixtureWasActive;
         private bool m_SourceFixtureVisibilityCaptured;
+        private bool m_Inspecting;
+        private Omni.Logical.Quaternion m_SavedCameraRotation = Omni.Logical.Quaternion.Identity;
 
         public int PatternCount => m_Specs?.Length ?? 0;
+        public bool IsInspecting => m_Inspecting;
         public int RuntimeInstanceCount => m_Instances.Count;
         public int SelectedPatternIndex => m_SelectedIndex;
         public Camera InspectionCamera => inspectionCamera;
@@ -154,10 +158,10 @@ namespace Omni.Verification
         private void LateUpdate()
         {
             if (!Application.isPlaying) return;
-            if (m_Instances.Count == 0)
+            if (m_Specs == null)
             {
                 TryInitialize();
-                if (m_Instances.Count == 0) return;
+                if (m_Specs == null) return;
             }
 
             Keyboard keyboard = Keyboard.current;
@@ -167,8 +171,10 @@ namespace Omni.Verification
                 if (keyboard.digit2Key.wasPressedThisFrame) SelectPattern(1);
                 if (keyboard.digit3Key.wasPressedThisFrame) SelectPattern(2);
                 if (keyboard.digit4Key.wasPressedThisFrame) SelectPattern(3);
+                if (keyboard.digit0Key.wasPressedThisFrame) ReleaseInspection();
             }
 
+            if (!m_Inspecting) return;
             string fixtureId = fixtureDriver != null
                 ? fixtureDriver.ActiveFixtureId
                 : string.Empty;
@@ -180,13 +186,48 @@ namespace Omni.Verification
 
         private void OnDestroy()
         {
+            ReleaseInspection();
+        }
+
+        /// <summary>
+        /// 目視検証を止め、複製を隠して元のFixture・Cameraの向き・回帰のCamera配置へ戻します。
+        /// 回帰の撮影は目視検証の配置を撮ってはいけないため、Suite／Captureの前に呼ばれます。
+        /// </summary>
+        public void ReleaseInspection()
+        {
+            if (!m_Inspecting) return;
+            m_Inspecting = false;
+            m_SelectedIndex = -1;
+            if (m_RuntimeRoot != null)
+                m_RuntimeRoot.SetActive(false);
             if (m_SourceFixtureVisibilityCaptured && fixtureDriver != null &&
                 fixtureDriver.FixtureRoot != null)
             {
                 fixtureDriver.FixtureRoot.SetActive(m_SourceFixtureWasActive);
             }
+            m_SourceFixtureVisibilityCaptured = false;
+            if (m_CameraLogicalTransform != null)
+            {
+                m_CameraLogicalTransform.LocalRotation = m_SavedCameraRotation;
+                m_CameraLogicalTransform.SyncUnityTransform();
+            }
             if (fixtureDriver != null)
+            {
+                // 回帰のCamera配置（位置・Radial設定）は Fixture driver が現在のCaseから付け直す。
                 fixtureDriver.SetExternalCameraControl(false);
+                fixtureDriver.ApplyCurrent();
+            }
+        }
+
+        /// <summary>読み込まれている全ての目視検証を止めます。</summary>
+        public static void ReleaseAll()
+        {
+            foreach (HubScaleDistanceInspectionController controller in
+                     FindObjectsByType<HubScaleDistanceInspectionController>(
+                         FindObjectsSortMode.None))
+            {
+                controller.ReleaseInspection();
+            }
         }
 
         private void OnGUI()
@@ -194,22 +235,27 @@ namespace Omni.Verification
             if (!Application.isPlaying || m_Specs == null || m_Specs.Length != 4)
                 return;
 
-            GUILayout.BeginArea(new Rect(12f, 225f, 390f, 245f), GUI.skin.box);
+            // 共通操作は左上、回帰UIは右上にあるため、照明の読込口の下へ重ねずに置く。
+            GUILayout.BeginArea(new Rect(12f, 425f, 390f, 270f), GUI.skin.box);
             GUILayout.Label("Scale / distance inspection (runtime only)");
-            GUILayout.Label("1-4: teleport, RMB+WASDQE: move, Shift: fast");
+            GUILayout.Label("1-4: teleport, 0: back, RMB+WASDQE: move, Shift: fast");
             for (int index = 0; index < m_Specs.Length; index++)
             {
                 string prefix = index == m_SelectedIndex ? "> " : "  ";
                 if (GUILayout.Button(prefix + m_Specs[index].DisplayName))
                     SelectPattern(index);
             }
+            string backPrefix = m_Inspecting ? "  " : "> ";
+            if (GUILayout.Button(backPrefix + "0: Regression view"))
+                ReleaseInspection();
             GUILayout.Label("Selected: " +
-                (string.IsNullOrEmpty(SelectedPatternId) ? "none" : SelectedPatternId));
+                (string.IsNullOrEmpty(SelectedPatternId) ? "regression view" : SelectedPatternId));
             GUILayout.EndArea();
         }
 
         public bool SelectPattern(int index)
         {
+            if (m_Specs == null) TryInitialize();
             if (m_Specs == null || index < 0 || index >= m_Specs.Length ||
                 inspectionCamera == null)
             {
@@ -222,6 +268,7 @@ namespace Omni.Verification
                     inspectionCamera.GetComponent<Omni.Logical.Transform>();
             }
             if (m_CameraLogicalTransform == null) return false;
+            if (!m_Inspecting) EnterInspection();
 
             PatternSpec spec = m_Specs[index];
             for (int instanceIndex = 0;
@@ -274,7 +321,7 @@ namespace Omni.Verification
             int activeInstances = 0;
             foreach (PatternInstance instance in m_Instances)
             {
-                if (instance.Root != null && instance.Root.activeSelf)
+                if (instance.Root != null && instance.Root.activeInHierarchy)
                     activeInstances++;
             }
             Renderer selectedRenderer = SelectedTargetRenderer;
@@ -314,20 +361,31 @@ namespace Omni.Verification
 
         private void TryInitialize()
         {
-            if (!Application.isPlaying || m_RuntimeRoot != null ||
-                !ResolveDependencies())
+            // 条件の一覧だけを用意し、複製とCameraの移動は条件を選んだときに行う。
+            if (!Application.isPlaying || m_Specs != null || !ResolveDependencies())
             {
                 return;
             }
 
+            m_Specs = CreatePatternSpecs();
+        }
+
+        private void EnterInspection()
+        {
             BuildRuntimePatterns();
-            SelectPattern(0);
+            m_RuntimeRoot.SetActive(true);
+            SynchronizeFixtureSelection(fixtureDriver.ActiveFixtureId);
+            m_SourceFixtureWasActive = fixtureDriver.FixtureRoot.activeSelf;
+            m_SourceFixtureVisibilityCaptured = true;
+            fixtureDriver.FixtureRoot.SetActive(false);
+            m_SavedCameraRotation = m_CameraLogicalTransform.LocalRotation;
+            m_Inspecting = true;
         }
 
         private void BuildRuntimePatterns()
         {
             if (m_RuntimeRoot != null) return;
-            m_Specs = CreatePatternSpecs();
+            if (m_Specs == null) m_Specs = CreatePatternSpecs();
             m_RuntimeRoot = new GameObject("Hub Scale-Distance Inspection (runtime)");
             m_RuntimeRoot.transform.SetParent(transform, false);
             m_RuntimeRoot.AddComponent<Omni.Logical.Transform>();
@@ -356,10 +414,6 @@ namespace Omni.Verification
                 });
             }
 
-            SynchronizeFixtureSelection(fixtureDriver.ActiveFixtureId);
-            m_SourceFixtureWasActive = fixtureDriver.FixtureRoot.activeSelf;
-            m_SourceFixtureVisibilityCaptured = true;
-            fixtureDriver.FixtureRoot.SetActive(false);
         }
 
         private void SynchronizeFixtureSelection(string fixtureId)

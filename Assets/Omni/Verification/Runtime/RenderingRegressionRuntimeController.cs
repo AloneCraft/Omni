@@ -323,6 +323,8 @@ namespace Omni.Verification
                 yield break;
             }
             m_CaptureInProgress = true;
+            // 目視検証の配置を回帰の結果として撮らない。
+            HubScaleDistanceInspectionController.ReleaseAll();
             string runId = RenderingRegressionResultRecorder.CreateRunId(DateTime.UtcNow);
             var run = new RenderingRegressionRun
             {
@@ -727,6 +729,12 @@ namespace Omni.Verification
             }
 
             root.Clear();
+            // 左上は各Scene共通の操作パネル（OmniVerificationSceneControls）が使うため右上へ置く。
+            root.style.position = Position.Absolute;
+            root.style.left = StyleKeyword.Auto;
+            root.style.bottom = StyleKeyword.Auto;
+            root.style.right = 12f;
+            root.style.top = 12f;
             root.style.width = 420f;
             root.style.paddingLeft = 12f;
             root.style.paddingRight = 12f;
@@ -773,7 +781,10 @@ namespace Omni.Verification
             });
             root.Add(rendererField);
 
-            var buttons = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            var buttons = new VisualElement
+            {
+                style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap },
+            };
             buttons.Add(new Button(PlayTimeline) { text = "Play" });
             buttons.Add(new Button(PauseTimeline) { text = "Pause" });
             buttons.Add(new Button(ResetTimeline) { text = "Rewind" });

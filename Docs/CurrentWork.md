@@ -214,8 +214,18 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 原因: `RadialGlobalLit.shader` のMotionVectors Passだけが、URP標準の`LitInput.hlsl`の`UnityPerMaterial`を持ち込んでおり、他の4 Pass（ForwardLit／ShadowCaster／DepthOnly／DepthNormals）の9プロパティの自前cbufferと大きさが違った。BRG（Scene BRG sidecar `Omni/Generated/BRG/d5c4fa78…`）は、Playerで「UnityPerMaterial CBuffer inconsistent size inside a SubShader」として描画を拒否し、DEP-001×2とSCL-001×4が黒画面（renderedSampleCount=0）になった。Editorでは同じ警告が出ず、検出できなかった（Editorで出ない理由は未調査）。
 - 修正: MotionVectors Passも同じ9プロパティのcbufferを宣言し（`Core.hlsl`＋`SurfaceInput.hlsl`＋自前cbuffer）、`LitInput.hlsl`を使わない。`RadialGlobalLitShaderTests.UnityPerMaterial_IsIdenticalInEveryPass` が、原文でPass間の一致を固定する（元のShaderでは失敗、修正版で合格）。
 - 検証（Player Buildの手順とストリッパーは変えず、Shaderだけ変えた）: Windows D3D12 Player Smokeで、DEP-001が合格（15,730サンプル、Editorと同数）。SCL-001は描画されるようになり、画面誤差38.4pxで不合格（Editorと同じ値）。SRP Batcher警告は0件。Player 20件の結果は、Editor Smoke（`run-rendering-regression-smoke`）の20件と一致した。ストリッパー、TerrainのAdd Pass除去は原因ではなかった。
-- 残り（Editorでも同じ不合格。この項目の範囲外）: SCL-001×4の画面誤差38.4px（許容1）、VFX-001／002／003／004／012とECS-001／002のForward対Forward+の色誤差（0.10〜0.33、許容0.01）。以前のPlayerでVFX／ECSが合格に見えたのは、MeshRenderer経路が黒のままForward・Forward+で同一だったため（描画サンプル数が約半分）。
+- 残りとして記録していた不合格（SCL-001×4の画面誤差38.4px、VFX-001／002／003／004／012とECS-001／002のForward対Forward+の色誤差0.10〜0.33）は、Hubの目視検証（`HubScaleDistanceInspectionController`、照明の読込口がPlay開始時に追加）が原因だった（2026-09-30、RENDER-HUB-001）。この検証がPlay開始時に条件1へ入り、元のFixtureを隠して複製を置き、Cameraを外部制御にしていたため、Smokeは回帰の配置でない絵を撮っていた。上の15,730サンプルもこの状態の値。修正後のEditor Smokeは20件すべて合格（DEP-001は2,010サンプル）。Playerでの再計測は未実施。
 - Guardrail: 警告の抑制、Error Pause解除、ケースの除外を修正として扱わない。UnityPerMaterialはPass間で同一に保つ。
+
+### RENDER-HUB-001: Hubの目視検証が回帰の撮影を乗っ取っていた（解決済み）
+
+- 状態: 解決済み（2026-09-30）。
+- 原因: `LightingVerificationHubController` がPlay開始時に追加する `HubScaleDistanceInspectionController` が、開始直後に条件1（normal-near）を自動で選び、Fixtureを4条件へ複製して元を隠し、`SetExternalCameraControl(true)` でCameraを動かしていた。Smoke／Captureは同じHubで走るため、回帰の配置でない絵を撮っていた。
+- 根拠（実験）: 同じコードで照明の読込口だけを無効にすると、Smoke 20件の描画サンプル数が約1/8になり、不合格18件がすべて合格した（Run 20260930-084342-723Z と 084531-601Z）。
+- 修正（ユーザー判断: 押したときだけ動く）: 目視検証は1〜4キーかボタンで条件を選んだときだけ動く。0キーか「0: Regression view」で戻り、Suite開始時とCapture開始時にも自動で戻る（複製を隠し、元のFixtureとCameraの向きを戻し、Fixture driverが回帰の配置を付け直す）。Hubの操作パネルの重なりも解消した（共通操作は左上、回帰UIは右上、照明と目視検証はその下）。
+- 検証: 照明の読込口がある状態のSmokeが、読込口を無効にしたときと20件すべて一致（Run 20260930-085600-834Z）。Play中に条件2を選んで撮影し、回帰のCaptureで条件が解除されCameraが(0, 1, -8)へ戻ること、その後に再び条件を選べることを確認した。
+- 残り: 回帰の配置では VFX-003（5サンプル）と VFX-004（8サンプル）がほぼ描かれていないのに合格する。VFX Graph の `Samples~` の資産（テクスチャ・Mesh）を参照したままのfixtureで、Verificationの配布作業でOmni自作のfixtureへ置き換える。Evaluatorの「前景1画素以上」の条件は背景だけの合格を十分に防げていない。
+- Guardrail: 目視用の機能を回帰の撮影と同居させるときは、撮影前に必ず回帰の配置へ戻す。背景だけに近い画像を合格証拠にしない。
 
 ### RENDER-DECAL-001: Radial化したPaintSplat_GraphのDBufferMesh Passがコンパイルできない
 

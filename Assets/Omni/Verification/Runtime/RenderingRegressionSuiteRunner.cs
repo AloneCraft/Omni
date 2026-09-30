@@ -256,6 +256,8 @@ namespace Omni.Verification
             }
 
             IsRunning = true;
+            // 目視検証の配置を回帰の結果として撮らない。
+            HubScaleDistanceInspectionController.ReleaseAll();
             string runId = RenderingRegressionResultRecorder.CreateRunId(DateTime.UtcNow);
             var run = new RenderingRegressionRun
             {
