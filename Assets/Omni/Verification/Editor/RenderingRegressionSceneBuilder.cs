@@ -43,6 +43,7 @@ namespace Omni.Verification.Editor
         public const string AlphaTexturePath = Generated + "/Materials/RenderingRegression_AlphaMask.asset";
         public const string ForwardRendererPath = Generated + "/Rendering/RenderingRegression_ForwardRenderer.asset";
         public const string ForwardPlusRendererPath = Generated + "/Rendering/RenderingRegression_ForwardPlusRenderer.asset";
+        public const string VerificationPipelinePath = Root + "/Settings/OmniVerification_URP.asset";
         public const string TerrainDataPath = Generated + "/Geometry/RenderingRegressionTerrain.asset";
         public const string SkinnedMeshPath = Generated + "/Geometry/RenderingRegressionSkinnedMesh.asset";
         public const string VfxDecalSkinnedMeshPath =
@@ -76,7 +77,7 @@ namespace Omni.Verification.Editor
             GameObject fixture = CreateFixturePrefab(terrainData, skinnedMesh);
             ValidateDepthMaterialKeywords("fixture generation");
             Material ecsMaterial = CreateEcsMaterial();
-            CreateAndRegisterRendererModes();
+            CreateVerificationRendering();
             VisualEffectAsset[] vfxAssets = CopyVfxFixtures();
             ValidateDepthMaterialKeywords("backend generation");
 
@@ -621,111 +622,312 @@ namespace Omni.Verification.Editor
             return material;
         }
 
-        private static void CreateAndRegisterRendererModes()
+        /// <summary>
+        /// 回帰用 Renderer 2本と、その2本だけを Renderer List に持つ検証用 URP 資産を作ります。
+        /// 開発用ホストの資産（URP 3D Sample 由来）は複製も参照もせず、描画条件の値だけをコードで明示します。
+        /// 値は開発用ホストの PC High（主 Renderer と URP 資産）と同じで、これまでの回帰結果と比べられます。
+        /// </summary>
+        private static UniversalRenderPipelineAsset CreateVerificationRendering()
         {
-            const string sourcePath = "Assets/Settings/PC/PC_High_Renderer.asset";
-            UniversalRendererData source =
-                AssetDatabase.LoadAssetAtPath<UniversalRendererData>(sourcePath);
-            if (source == null)
-            {
-                throw new FileNotFoundException(
-                    "The product PC renderer source was not found.", sourcePath);
-            }
-
             EnsureFolder(Generated + "/Rendering");
-            UniversalRendererData forward = CreateRendererDataCopy(
-                source, ForwardRendererPath, RenderingMode.Forward);
-            UniversalRendererData forwardPlus = CreateRendererDataCopy(
-                source, ForwardPlusRendererPath, RenderingMode.ForwardPlus);
-
-            foreach (string guid in AssetDatabase.FindAssets("t:UniversalRenderPipelineAsset",
-                         new[] { "Assets/Settings" }))
-            {
-                string path = AssetDatabase.GUIDToAssetPath(guid);
-                UniversalRenderPipelineAsset pipeline =
-                    AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
-                if (pipeline == null)
-                {
-                    continue;
-                }
-                AppendRendererData(pipeline, forward);
-                AppendRendererData(pipeline, forwardPlus);
-                EditorUtility.SetDirty(pipeline);
-            }
+            EnsureFolder(Root + "/Settings");
+            UniversalRendererData forward =
+                CreateRendererData(ForwardRendererPath, RenderingMode.Forward);
+            UniversalRendererData forwardPlus =
+                CreateRendererData(ForwardPlusRendererPath, RenderingMode.ForwardPlus);
+            AssetDatabase.SaveAssets();
+            return CreateVerificationPipeline(forward, forwardPlus);
         }
 
-        private static UniversalRendererData CreateRendererDataCopy(
-            UniversalRendererData source,
-            string path,
-            RenderingMode mode)
+        /// <summary>検証用 URP 資産を読み込みます。無ければ生成手順を示して止めます。</summary>
+        internal static UniversalRenderPipelineAsset LoadVerificationPipeline()
         {
-            UniversalRendererData target =
-                AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);
+            UniversalRenderPipelineAsset pipeline =
+                AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(VerificationPipelinePath);
+            if (pipeline == null)
+            {
+                throw new FileNotFoundException(
+                    "The verification URP asset is missing. Run Build Rendering Regression first.",
+                    VerificationPipelinePath);
+            }
+            return pipeline;
+        }
+
+        /// <summary>
+        /// Camera に Play 中だけ検証用 URP 資産へ切り替える部品を付けます。保存する Renderer 番号は既定（-1）とし、
+        /// Play 中は検証用資産の中から名前で選びます（<see cref="RenderingRegressionRendererModeSelector"/>）。
+        /// </summary>
+        internal static void InstallVerificationPipeline(Camera camera)
+        {
+            if (!camera.TryGetComponent(out OmniVerificationPipelineScope scope))
+            {
+                scope = camera.gameObject.AddComponent<OmniVerificationPipelineScope>();
+            }
+            scope.Configure(LoadVerificationPipeline());
+            camera.GetUniversalAdditionalCameraData().SetRenderer(-1);
+            EditorUtility.SetDirty(scope);
+        }
+
+        private static UniversalRendererData CreateRendererData(string path, RenderingMode mode)
+        {
+            string name = Path.GetFileNameWithoutExtension(path);
+            UniversalRendererData fresh = ScriptableObject.CreateInstance<UniversalRendererData>();
+            fresh.name = name;
+            UniversalRendererData target = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);
             if (target == null)
             {
-                target = Object.Instantiate(source);
-                target.name = Path.GetFileNameWithoutExtension(path);
-                AssetDatabase.CreateAsset(target, path);
+                AssetDatabase.CreateAsset(fresh, path);
+                target = fresh;
             }
             else
             {
-                EditorUtility.CopySerialized(source, target);
-                target.name = Path.GetFileNameWithoutExtension(path);
+                // GUID を保ったまま中身を作り直す（Scene と開発用ホストの参照を切らない）。
+                EditorUtility.CopySerialized(fresh, target);
+                Object.DestroyImmediate(fresh);
+                target.name = name;
             }
-            target.renderingMode = mode;
-            EnsureAuxiliaryBufferFeature(target, path);
+
+            var serialized = new SerializedObject(target);
+            SetSerialized(serialized, "m_RenderingMode", (int)mode);
+            SetSerialized(serialized, "m_DepthPrimingMode", 2);
+            SetSerialized(serialized, "m_CopyDepthMode", 0);
+            SetSerialized(serialized, "m_DepthAttachmentFormat", 0);
+            SetSerialized(serialized, "m_DepthTextureFormat", 0);
+            SetSerialized(serialized, "m_AccurateGbufferNormals", 0);
+            SetSerialized(serialized, "m_IntermediateTextureMode", 0);
+            SetSerialized(serialized, "m_ShadowTransparentReceive", 1);
+            SetSerialized(serialized, "m_PrepassLayerMask.m_Bits", uint.MaxValue);
+            SetSerialized(serialized, "m_OpaqueLayerMask.m_Bits", uint.MaxValue);
+            SetSerialized(serialized, "m_TransparentLayerMask.m_Bits", uint.MaxValue);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            ScriptableRendererFeature ssao = EnsureFeature(
+                target, path, typeof(ScreenSpaceAmbientOcclusion), "ScreenSpaceAmbientOcclusion");
+            var ssaoSerialized = new SerializedObject(ssao);
+            SetSerialized(ssaoSerialized, "m_Settings.AOMethod", 0);
+            SetSerialized(ssaoSerialized, "m_Settings.Downsample", 0);
+            SetSerialized(ssaoSerialized, "m_Settings.AfterOpaque", 0);
+            SetSerialized(ssaoSerialized, "m_Settings.Source", 1);
+            SetSerialized(ssaoSerialized, "m_Settings.NormalSamples", 1);
+            SetSerialized(ssaoSerialized, "m_Settings.Intensity", 0.4f);
+            SetSerialized(ssaoSerialized, "m_Settings.DirectLightingStrength", 0.25f);
+            SetSerialized(ssaoSerialized, "m_Settings.Radius", 0.3f);
+            SetSerialized(ssaoSerialized, "m_Settings.Samples", 1);
+            SetSerialized(ssaoSerialized, "m_Settings.BlurQuality", 0);
+            SetSerialized(ssaoSerialized, "m_Settings.Falloff", 100f);
+            ssaoSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+            ScriptableRendererFeature decal = EnsureFeature(
+                target, path, typeof(DecalRendererFeature), "DecalRendererFeature");
+            var decalSerialized = new SerializedObject(decal);
+            SetSerialized(decalSerialized, "m_Settings.technique", 1);
+            SetSerialized(decalSerialized, "m_Settings.maxDrawDistance", 1000f);
+            SetSerialized(decalSerialized, "m_Settings.decalLayers", 1);
+            SetSerialized(decalSerialized, "m_Settings.dBufferSettings.surfaceData", 2);
+            SetSerialized(decalSerialized, "m_Settings.screenSpaceSettings.normalBlend", 0);
+            decalSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+            ScriptableRendererFeature auxiliary = EnsureFeature(
+                target, path, typeof(RenderingRegressionAuxiliaryBufferFeature),
+                "Rendering Regression Auxiliary Buffers");
+            SetFeatures(target, path, ssao, decal, auxiliary);
             EditorUtility.SetDirty(target);
             return target;
         }
 
-        private static void EnsureAuxiliaryBufferFeature(
+        private static ScriptableRendererFeature EnsureFeature(
             UniversalRendererData rendererData,
-            string rendererAssetPath)
+            string rendererAssetPath,
+            Type featureType,
+            string featureName)
         {
-            RenderingRegressionAuxiliaryBufferFeature feature =
-                AssetDatabase.LoadAllAssetsAtPath(rendererAssetPath)
-                    .OfType<RenderingRegressionAuxiliaryBufferFeature>()
-                    .FirstOrDefault();
+            var feature = (ScriptableRendererFeature)AssetDatabase.LoadAllAssetsAtPath(rendererAssetPath)
+                .FirstOrDefault(item => item != null && item.GetType() == featureType);
             if (feature == null)
             {
-                feature = ScriptableObject.CreateInstance<
-                    RenderingRegressionAuxiliaryBufferFeature>();
-                feature.name = "Rendering Regression Auxiliary Buffers";
+                feature = (ScriptableRendererFeature)ScriptableObject.CreateInstance(featureType);
                 AssetDatabase.AddObjectToAsset(feature, rendererData);
             }
-
-            rendererData.rendererFeatures.RemoveAll(item =>
-                item is RenderingRegressionAuxiliaryBufferFeature);
-            rendererData.rendererFeatures.Add(feature);
+            feature.name = featureName;
             feature.SetActive(true);
             EditorUtility.SetDirty(feature);
+            return feature;
+        }
+
+        // Feature はすべてこの Renderer 資産の sub-asset にし、外部資産の Feature を参照しない。
+        private static void SetFeatures(
+            UniversalRendererData rendererData,
+            string rendererAssetPath,
+            params ScriptableRendererFeature[] features)
+        {
+            foreach (Object subAsset in AssetDatabase.LoadAllAssetsAtPath(rendererAssetPath))
+            {
+                if (subAsset is ScriptableRendererFeature stale && Array.IndexOf(features, stale) < 0)
+                {
+                    AssetDatabase.RemoveObjectFromAsset(stale);
+                    Object.DestroyImmediate(stale, true);
+                }
+            }
+
+            rendererData.rendererFeatures.Clear();
+            rendererData.rendererFeatures.AddRange(features);
+            var serialized = new SerializedObject(rendererData);
+            SerializedProperty map = serialized.FindProperty("m_RendererFeatureMap");
+            map.ClearArray();
+            for (int index = 0; index < features.Length; index++)
+            {
+                if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                        features[index], out string _, out long localId))
+                {
+                    throw new InvalidOperationException(
+                        "Renderer feature was not saved as a sub-asset: " + features[index].name);
+                }
+                map.InsertArrayElementAtIndex(index);
+                map.GetArrayElementAtIndex(index).longValue = localId;
+            }
+            serialized.ApplyModifiedPropertiesWithoutUndo();
             rendererData.SetDirty();
         }
 
-        private static void AppendRendererData(
-            UniversalRenderPipelineAsset pipeline,
-            UniversalRendererData rendererData)
+        private static UniversalRenderPipelineAsset CreateVerificationPipeline(
+            UniversalRendererData forward,
+            UniversalRendererData forwardPlus)
         {
+            string name = Path.GetFileNameWithoutExtension(VerificationPipelinePath);
+            UniversalRenderPipelineAsset fresh = UniversalRenderPipelineAsset.Create(forward);
+            fresh.name = name;
+            UniversalRenderPipelineAsset pipeline =
+                AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(VerificationPipelinePath);
+            if (pipeline == null)
+            {
+                AssetDatabase.CreateAsset(fresh, VerificationPipelinePath);
+                pipeline = fresh;
+            }
+            else
+            {
+                EditorUtility.CopySerialized(fresh, pipeline);
+                Object.DestroyImmediate(fresh);
+                pipeline.name = name;
+            }
+
             var serialized = new SerializedObject(pipeline);
             SerializedProperty list = serialized.FindProperty("m_RendererDataList");
-            if (list == null)
+            list.ClearArray();
+            list.InsertArrayElementAtIndex(0);
+            list.GetArrayElementAtIndex(0).objectReferenceValue = forward;
+            list.InsertArrayElementAtIndex(1);
+            list.GetArrayElementAtIndex(1).objectReferenceValue = forwardPlus;
+            SetSerialized(serialized, "m_DefaultRendererIndex", 0);
+            // Volume Profile は持たない（開発用ホストの Volume は URP 3D Sample 由来で配布しない）。
+            SetSerialized(serialized, "m_VolumeProfile", null);
+            foreach ((string path, object value) in VerificationPipelineSettings)
+            {
+                SetSerialized(serialized, path, value);
+            }
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(pipeline);
+            AssetDatabase.SaveAssets();
+            return pipeline;
+        }
+
+        // 回帰の描画条件。値は開発用ホストの PC High と同じ（影、HDR、追加ライト、反射 Probe など）。
+        private static readonly (string Path, object Value)[] VerificationPipelineSettings =
+        {
+            ("m_RequireDepthTexture", 0),
+            ("m_RequireOpaqueTexture", 1),
+            ("m_OpaqueDownsampling", 1),
+            ("m_SupportsTerrainHoles", 1),
+            ("m_SupportsHDR", 1),
+            ("m_HDRColorBufferPrecision", 0),
+            ("m_MSAA", 1),
+            ("m_RenderScale", 1f),
+            ("m_UpscalingFilter", 0),
+            ("m_EnableLODCrossFade", 1),
+            ("m_LODCrossFadeDitheringType", 1),
+            ("m_ShEvalMode", 0),
+            ("m_LightProbeSystem", 0),
+            ("m_MainLightRenderingMode", 1),
+            ("m_MainLightShadowsSupported", 1),
+            ("m_MainLightShadowmapResolution", 2048),
+            ("m_AdditionalLightsRenderingMode", 1),
+            ("m_AdditionalLightsPerObjectLimit", 4),
+            ("m_AdditionalLightShadowsSupported", 1),
+            ("m_AdditionalLightsShadowmapResolution", 2048),
+            ("m_AdditionalLightsShadowResolutionTierLow", 256),
+            ("m_AdditionalLightsShadowResolutionTierMedium", 512),
+            ("m_AdditionalLightsShadowResolutionTierHigh", 1024),
+            ("m_ReflectionProbeBlending", 1),
+            ("m_ReflectionProbeBoxProjection", 1),
+            ("m_ReflectionProbeAtlas", 1),
+            ("m_ShadowDistance", 50f),
+            ("m_ShadowCascadeCount", 4),
+            ("m_Cascade2Split", 0.25f),
+            ("m_Cascade3Split", new Vector2(0.1f, 0.3f)),
+            ("m_Cascade4Split", new Vector3(0.12299999f, 0.2926f, 0.53599995f)),
+            ("m_CascadeBorder", 0.107758604f),
+            ("m_ShadowDepthBias", 0.1f),
+            ("m_ShadowNormalBias", 0.5f),
+            ("m_AnyShadowsSupported", 1),
+            ("m_SoftShadowsSupported", 1),
+            ("m_ConservativeEnclosingSphere", 1),
+            ("m_NumIterationsEnclosingSphere", 64),
+            ("m_SoftShadowQuality", 3),
+            ("m_AdditionalLightsCookieResolution", 2048),
+            ("m_AdditionalLightsCookieFormat", 3),
+            ("m_UseSRPBatcher", 1),
+            ("m_SupportsDynamicBatching", 0),
+            ("m_MixedLightingSupported", 1),
+            ("m_SupportsLightCookies", 1),
+            ("m_SupportsLightLayers", 1),
+            ("m_ColorGradingMode", 0),
+            ("m_ColorGradingLutSize", 32),
+            ("m_UseFastSRGBLinearConversion", 0),
+            ("m_GPUResidentDrawerMode", 0),
+        };
+
+        private static void SetSerialized(SerializedObject serialized, string path, object value)
+        {
+            SerializedProperty property = serialized.FindProperty(path);
+            if (property == null)
             {
                 throw new InvalidOperationException(
-                    "URP did not expose m_RendererDataList in its serialized contract.");
+                    "URP no longer exposes the serialized field " + path + " on " +
+                    serialized.targetObject.GetType().Name + ".");
             }
-            for (int index = 0; index < list.arraySize; index++)
+
+            switch (property.propertyType)
             {
-                if (ReferenceEquals(
-                        list.GetArrayElementAtIndex(index).objectReferenceValue,
-                        rendererData))
-                {
-                    return;
-                }
+                case SerializedPropertyType.Boolean:
+                    property.boolValue = Convert.ToInt32(value) != 0;
+                    break;
+                case SerializedPropertyType.Integer:
+                case SerializedPropertyType.Enum:
+                case SerializedPropertyType.LayerMask:
+                    if (value is uint unsignedValue)
+                    {
+                        property.uintValue = unsignedValue;
+                    }
+                    else
+                    {
+                        property.intValue = Convert.ToInt32(value);
+                    }
+                    break;
+                case SerializedPropertyType.Float:
+                    property.floatValue = Convert.ToSingle(value);
+                    break;
+                case SerializedPropertyType.Vector2:
+                    property.vector2Value = (Vector2)value;
+                    break;
+                case SerializedPropertyType.Vector3:
+                    property.vector3Value = (Vector3)value;
+                    break;
+                case SerializedPropertyType.ObjectReference:
+                    property.objectReferenceValue = (Object)value;
+                    break;
+                default:
+                    throw new InvalidOperationException(
+                        "Unsupported serialized field type for " + path + ": " + property.propertyType);
             }
-            int appended = list.arraySize;
-            list.InsertArrayElementAtIndex(appended);
-            list.GetArrayElementAtIndex(appended).objectReferenceValue = rendererData;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static VisualEffectAsset[] CopyVfxFixtures()
@@ -1110,6 +1312,7 @@ namespace Omni.Verification.Editor
 
             controller.ConfigureExecutionRoots(fixtureInstance, ecsRoot, vfxRootObject, fixtureDriver);
             controller.ConfigureCaptureCamera(camera);
+            InstallVerificationPipeline(camera);
             fixtureDriver.Configure(controller, camera, fixtureInstance);
             suiteRunner.Configure(controller);
         }

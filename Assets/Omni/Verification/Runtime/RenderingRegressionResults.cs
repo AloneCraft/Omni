@@ -16,6 +16,7 @@ namespace Omni.Verification
         public string runId;
         public string unityVersion;
         public string renderPipeline;
+        public string renderPipelineAsset;
         public string graphicsApi;
         public string graphicsDeviceName;
         public string graphicsDeviceVendor;
@@ -40,6 +41,10 @@ namespace Omni.Verification
                 renderPipeline = GraphicsSettings.currentRenderPipeline == null
                     ? "Built-in"
                     : GraphicsSettings.currentRenderPipeline.GetType().FullName,
+                // 検証 Scene は Play 中だけ検証用 URP 資産へ切り替えるため、実際に使った資産を残す。
+                renderPipelineAsset = GraphicsSettings.currentRenderPipeline == null
+                    ? string.Empty
+                    : GraphicsSettings.currentRenderPipeline.name,
                 graphicsApi = SystemInfo.graphicsDeviceType.ToString(),
                 graphicsDeviceName = SystemInfo.graphicsDeviceName,
                 graphicsDeviceVendor = SystemInfo.graphicsDeviceVendor,

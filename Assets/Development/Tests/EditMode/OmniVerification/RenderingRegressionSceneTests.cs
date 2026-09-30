@@ -99,10 +99,115 @@ namespace Omni.Verification.Tests
             Assert.That(forwardPlus, Is.Not.Null);
             Assert.That(forward.renderingMode, Is.EqualTo(RenderingMode.Forward));
             Assert.That(forwardPlus.renderingMode, Is.EqualTo(RenderingMode.ForwardPlus));
-            Assert.That(forward.rendererFeatures.OfType<
-                RenderingRegressionAuxiliaryBufferFeature>().Count(), Is.EqualTo(1));
-            Assert.That(forwardPlus.rendererFeatures.OfType<
-                RenderingRegressionAuxiliaryBufferFeature>().Count(), Is.EqualTo(1));
+            foreach (UniversalRendererData renderer in new[] { forward, forwardPlus })
+            {
+                string rendererPath = AssetDatabase.GetAssetPath(renderer);
+                // Feature は SSAO・Decal・補助バッファの3つで、どれもこの Renderer 資産自身の sub-asset
+                Assert.That(renderer.rendererFeatures.Select(feature => feature.GetType()), Is.EqualTo(new[]
+                {
+                    typeof(ScreenSpaceAmbientOcclusion),
+                    typeof(DecalRendererFeature),
+                    typeof(RenderingRegressionAuxiliaryBufferFeature),
+                }));
+                foreach (ScriptableRendererFeature feature in renderer.rendererFeatures)
+                {
+                    Assert.That(AssetDatabase.GetAssetPath(feature), Is.EqualTo(rendererPath), feature.name);
+                    Assert.That(feature.isActive, Is.True, feature.name);
+                }
+                AssertReferencesOnlyShippedOrPackageAssets(rendererPath);
+            }
+
+            // 検証用 URP 資産は回帰用 Renderer 2本だけを持ち、開発用ホストの Volume を参照しない
+            UniversalRenderPipelineAsset pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
+                Editor.RenderingRegressionSceneBuilder.VerificationPipelinePath);
+            Assert.That(pipeline, Is.Not.Null);
+            Assert.That(pipeline.rendererDataList.ToArray(),
+                Is.EqualTo(new ScriptableRendererData[] { forward, forwardPlus }));
+            Assert.That(pipeline.volumeProfile, Is.Null);
+            AssertReferencesOnlyShippedOrPackageAssets(
+                Editor.RenderingRegressionSceneBuilder.VerificationPipelinePath);
+        }
+
+        [Test]
+        public void RegressionScenes_UseVerificationPipelineOnlyDuringPlay()
+        {
+            UniversalRenderPipelineAsset pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
+                Editor.RenderingRegressionSceneBuilder.VerificationPipelinePath);
+            string[] scenes =
+            {
+                Editor.RenderingRegressionSceneBuilder.RuntimeScene,
+                Editor.RenderingRegressionSceneBuilder.EditorScene,
+                Editor.RenderingRegressionSceneBuilder.VfxDecalIsolationScene,
+                Editor.RenderingRegressionSceneBuilder.ScaleProjectionIsolationScene,
+                Editor.RenderingRegressionSceneBuilder.RenderBuffersIsolationScene,
+                Editor.RenderingRegressionSceneBuilder.EcsVfxHistoryIsolationScene,
+                Editor.DecalVerificationSceneBuilder.ScenePath,
+            };
+            foreach (string scenePath in scenes)
+            {
+                using var scope = new SceneScope(scenePath);
+                OmniVerificationPipelineScope[] pipelineScopes =
+                    FindAllInScene<OmniVerificationPipelineScope>(scope.Scene);
+                Assert.That(pipelineScopes, Has.Length.EqualTo(1), scenePath);
+                Assert.That(pipelineScopes[0].PipelineAsset, Is.SameAs(pipeline), scenePath);
+                Camera camera = pipelineScopes[0].GetComponent<Camera>();
+                Assert.That(camera, Is.Not.Null, scenePath);
+                // 保存する Renderer 番号は既定（-1）。回帰用 Renderer は Play 中に検証用資産から名前で選ぶ
+                var cameraData = new SerializedObject(camera.GetUniversalAdditionalCameraData());
+                Assert.That(cameraData.FindProperty("m_RendererIndex").intValue, Is.EqualTo(-1), scenePath);
+            }
+        }
+
+        [Test]
+        public void PipelineScope_RestoresThePipelineActiveBeforeTheFirstEnter()
+        {
+            UniversalRenderPipelineAsset pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
+                Editor.RenderingRegressionSceneBuilder.VerificationPipelinePath);
+            UnityEngine.Rendering.RenderPipelineAsset previous = QualitySettings.renderPipeline;
+            try
+            {
+                {
+                    // 複数の検証 Scene が重なっても、最後の Exit で最初の資産へ戻る
+                    OmniVerificationPipelineScope.Enter(pipeline);
+                    OmniVerificationPipelineScope.Enter(pipeline);
+                    Assert.That(QualitySettings.renderPipeline, Is.SameAs(pipeline));
+                    OmniVerificationPipelineScope.Exit();
+                    Assert.That(QualitySettings.renderPipeline, Is.SameAs(pipeline));
+                    OmniVerificationPipelineScope.Exit();
+                    Assert.That(QualitySettings.renderPipeline, Is.SameAs(previous));
+                    Assert.That(OmniVerificationPipelineScope.ActiveCount, Is.EqualTo(0));
+                }
+                {
+                    // 対応の無い Exit は何もしない
+                    OmniVerificationPipelineScope.Exit();
+                    Assert.That(QualitySettings.renderPipeline, Is.SameAs(previous));
+                }
+            }
+            finally
+            {
+                while (OmniVerificationPipelineScope.ActiveCount > 0)
+                {
+                    OmniVerificationPipelineScope.Exit();
+                }
+                QualitySettings.renderPipeline = previous;
+            }
+        }
+
+        private static void AssertReferencesOnlyShippedOrPackageAssets(string assetPath)
+        {
+            string text = File.ReadAllText(assetPath);
+            foreach (System.Text.RegularExpressions.Match match in
+                     System.Text.RegularExpressions.Regex.Matches(text, "guid: ([0-9a-f]{32})"))
+            {
+                string referenced = AssetDatabase.GUIDToAssetPath(match.Groups[1].Value);
+                if (string.IsNullOrEmpty(referenced))
+                {
+                    continue;
+                }
+                Assert.That(referenced.StartsWith("Assets/Omni/", System.StringComparison.Ordinal) ||
+                    referenced.StartsWith("Packages/", System.StringComparison.Ordinal),
+                    Is.True, assetPath + " references " + referenced);
+            }
         }
 
         [Test]

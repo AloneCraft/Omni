@@ -52,6 +52,8 @@ namespace Omni.Verification
         private string m_ContextReason = string.Empty;
         private bool m_CaptureInProgress;
         private int m_ConfiguredInstanceCount = 1;
+        private bool m_RendererSelected;
+        private string m_RendererSelectionReason = string.Empty;
         private bool m_InstanceConfigurationSucceeded = true;
         private string m_InstanceConfigurationReason = string.Empty;
         private RenderingRegressionMaskResolution m_Resolution;
@@ -92,8 +94,7 @@ namespace Omni.Verification
             AcquireGlobals();
             ApplyMask();
             ApplyExecutionPath();
-            RenderingRegressionRendererModeSelector.TrySelect(
-                ResolveCaptureCamera(), renderingMode, out _);
+            SelectRenderer();
             ResolveExecutionContext();
             BuildUi();
         }
@@ -166,8 +167,7 @@ namespace Omni.Verification
         public void SelectRenderingMode(RenderingRegressionRenderingMode mode)
         {
             renderingMode = mode;
-            RenderingRegressionRendererModeSelector.TrySelect(
-                ResolveCaptureCamera(), mode, out _);
+            SelectRenderer();
             RefreshStateLabel();
         }
 
@@ -188,9 +188,15 @@ namespace Omni.Verification
         public void ConfigureCaptureCamera(Camera camera)
         {
             captureCamera = camera;
-            RenderingRegressionRendererModeSelector.TrySelect(
-                ResolveCaptureCamera(), renderingMode, out _);
+            SelectRenderer();
             RefreshStateLabel();
+        }
+
+        // 回帰用 Renderer が有効な URP 資産に無いときは、撮影を Failed ではなく理由付きの Unsupported にする。
+        private void SelectRenderer()
+        {
+            m_RendererSelected = RenderingRegressionRendererModeSelector.TrySelect(
+                ResolveCaptureCamera(), renderingMode, out m_RendererSelectionReason);
         }
 
         public bool TryGetExecutionContext(out RenderingRegressionExecutionContext context)
@@ -356,6 +362,8 @@ namespace Omni.Verification
         {
             EnsureDefinitions();
             ResolveExecutionContext();
+            // 有効な URP 資産は Play 中に切り替わりうるため、撮影の直前に選び直す。
+            SelectRenderer();
             RenderingRegressionCase selectedCase =
                 m_Cases.FirstOrDefault(item => item.id == selectedCaseId);
             RenderingRegressionPreset preset = GetSelectedPreset();
@@ -375,6 +383,11 @@ namespace Omni.Verification
             {
                 support = RenderingRegressionStatus.Failed;
                 reason = m_ContextReason;
+            }
+            else if (support != RenderingRegressionStatus.Unsupported && !m_RendererSelected)
+            {
+                support = RenderingRegressionStatus.Unsupported;
+                reason = m_RendererSelectionReason;
             }
             else if (support != RenderingRegressionStatus.Unsupported &&
                      !m_InstanceConfigurationSucceeded)

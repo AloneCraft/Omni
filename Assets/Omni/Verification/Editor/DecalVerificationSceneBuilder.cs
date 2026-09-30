@@ -227,9 +227,8 @@ namespace Omni.Verification.Editor
             radial.linearRadius = 10f;
             radial.SetIdentityViewScale();
             OmniVerificationSceneControlsEditorUtility.Install(camera);
-            if (!RenderingRegressionRendererModeSelector.TrySelect(camera,
-                    RenderingRegressionRenderingMode.Forward, out string reason))
-                throw new InvalidOperationException("Decal verification Forward renderer is unavailable: " + reason);
+            // 回帰用 Forward Renderer は Play 中だけ検証用 URP 資産から選ぶ。
+            RenderingRegressionSceneBuilder.InstallVerificationPipeline(camera);
             return camera;
         }
 
