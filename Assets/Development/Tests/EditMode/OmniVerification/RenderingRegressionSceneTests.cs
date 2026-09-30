@@ -276,17 +276,15 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
-        public void SharedFixture_DecalUsesUrpDefaultMaterialAndRadialVersionUsesBundledGraph()
+        public void SharedFixture_DecalUsesOmniPatternOnUrpGraphAndRadialVersionUsesBundledGraph()
         {
             const string urpDecalGraphPath =
                 "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
             const string bundledRadialGraphPath =
                 "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph";
 
-            Assert.That(Editor.RenderingRegressionSceneBuilder.DecalMaterialPath,
-                Is.EqualTo("Packages/com.unity.render-pipelines.universal/Runtime/Materials/Decal.mat"));
             Assert.That(AssetDatabase.AssetPathToGUID(Editor.RenderingRegressionSceneBuilder.DecalMaterialPath),
-                Is.EqualTo("31d0dcc6f2dd4e4408d18036a2c93862"));
+                Is.EqualTo("f4bae0fedc991cc46abfeb312b837a8a"));
             Assert.That(AssetDatabase.AssetPathToGUID(urpDecalGraphPath),
                 Is.EqualTo("9b4e681081e2b4c469111bb649e2f7ee"));
             Assert.That(AssetDatabase.IsValidFolder(
@@ -299,13 +297,20 @@ namespace Omni.Verification.Tests
 
             Assert.That(projector, Is.Not.Null);
             Assert.That(projector.material, Is.Not.Null);
-            // 保存するfixtureはURP既定のMaterial（package内、GUID参照）だけを参照する。
+            // 保存するfixtureは、URPのDecal GraphへOmniの模様を割り当てた元のMaterialだけを参照する。
             Assert.That(
                 AssetDatabase.GetAssetPath(projector.material),
                 Is.EqualTo(Editor.RenderingRegressionSceneBuilder.DecalMaterialPath));
             Assert.That(
                 AssetDatabase.GetAssetPath(projector.material.shader),
                 Is.EqualTo(urpDecalGraphPath));
+            var pattern = projector.material.GetTexture("Base_Map") as Texture2D;
+            Assert.That(AssetDatabase.GetAssetPath(pattern),
+                Is.EqualTo(Editor.RenderingRegressionSceneBuilder.DecalPatternTexturePath));
+            // 投影範囲の縁は透明で、他のFixtureを塗らない。中央の円だけが不透明。
+            Assert.That(pattern.GetPixel(0, 0).a, Is.EqualTo(0f));
+            Assert.That(pattern.GetPixel(pattern.width / 2, 2).a, Is.EqualTo(0f));
+            Assert.That(pattern.GetPixel(pattern.width / 2, pattern.height / 2).a, Is.EqualTo(1f));
 
             // Radial版は利用者環境で生成せず、同梱カタログのDecal Graphを使う。
             Assert.That(

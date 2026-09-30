@@ -53,7 +53,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 
 生成前に、開いている未命名Sceneは一度保存してください。未命名Sceneがある場合は資産生成前に停止します。保存先のある別Sceneの未保存変更とLightmap設定は保持します。
 
-HubのDecal fixtureは、URP既定の`Decal.mat`（package内の資産をGUIDで参照）をそのまま使います。Radialへ切り替えると、同梱カタログのDecal Graph（`Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph`）を使う管理Materialが`Assets/Radial`配下にその場で作られ、参照が差し替わります。
+HubのDecal fixtureは、URPのDecal Graph（package内の資産をGUIDで参照）へOmniが生成した模様（中央の円だけ不透明）を割り当てた`Generated/Materials/RenderingRegression_Decal.mat`を使います。URP既定の`Decal.mat`は投影範囲の全面を白く塗り、同じ範囲に置いたVFXなど他のFixtureの色を上書きするため使いません。Radialへ切り替えると、同梱カタログのDecal Graph（`Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph`）を使うRadial版のMaterialが`Assets/Radial`配下にその場で作られます。
 
 `Functions/Decal.unity`は、不透明なcyan／magentaの64×64投影checkerと、赤／緑の64×64床checkerを別々に測る専用Sceneです。`Tools/Invoke-OmniOpenEditorCommand.ps1 -Command build-decal-verification`で生成し、`-Command run-decal-verification-tests`で比較します。checker textureとMaterialは`Generated`に生成します。MaterialのShaderはURP既定のDecal Graphで、複製はしません。Radial版のMaterialは既存の変換器を通して`Assets/Radial`に生成され、Shaderには同梱カタログのDecal Graphを使います。
 

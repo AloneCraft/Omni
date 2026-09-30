@@ -40,9 +40,11 @@ namespace Omni.Verification.Editor
         public const string AlphaClipMaterialPath = Generated + "/Materials/RenderingRegression_AlphaClip.mat";
         public const string TransparentRedMaterialPath = Generated + "/Materials/RenderingRegression_TransparentRed.mat";
         public const string TransparentBlueMaterialPath = Generated + "/Materials/RenderingRegression_TransparentBlue.mat";
-        // URP既定のDecal Material（package内）をGUIDで参照します。複製はしません。
-        public const string DecalMaterialPath =
-            "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Decal.mat";
+        public const string DecalMaterialPath = Generated + "/Materials/RenderingRegression_Decal.mat";
+        public const string DecalPatternTexturePath =
+            Generated + "/Materials/RenderingRegression_DecalPattern.asset";
+        private const string UrpDecalGraphPath =
+            "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
         public const string AlphaTexturePath = Generated + "/Materials/RenderingRegression_AlphaMask.asset";
         public const string ForwardRendererPath = Generated + "/Rendering/RenderingRegression_ForwardRenderer.asset";
         public const string ForwardPlusRendererPath = Generated + "/Rendering/RenderingRegression_ForwardPlusRenderer.asset";
@@ -499,16 +501,77 @@ namespace Omni.Verification.Editor
 
         private static Material CreateDecalMaterial()
         {
-            Material source = AssetDatabase.LoadAssetAtPath<Material>(DecalMaterialPath);
-            if (source == null)
+            // URPのDecal Graph（同梱カタログにRadial版がある）へ、Omniが生成した模様を割り当てます。
+            // URP既定のDecal.matはBase_Mapが空で投影範囲の全面を白く塗り、同じ範囲に置いたVFXなど
+            // 他のFixtureの色を上書きするため使いません。模様は中央の円だけが不透明です。
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(UrpDecalGraphPath);
+            if (shader == null)
             {
-                throw new FileNotFoundException("URP default Decal material is missing.", DecalMaterialPath);
+                throw new FileNotFoundException("URP Decal Shader Graph was not found.", UrpDecalGraphPath);
             }
+            Texture2D pattern = CreateDecalPatternTexture();
+            var generated = new Material(shader)
+            {
+                name = Path.GetFileNameWithoutExtension(DecalMaterialPath),
+                enableInstancing = true,
+            };
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(DecalMaterialPath);
+            if (material == null)
+            {
+                AssetDatabase.CreateAsset(generated, DecalMaterialPath);
+                material = generated;
+            }
+            else
+            {
+                // GUIDを保ったまま、以前のShaderの保存値を残さず作り直します。
+                EditorUtility.CopySerialized(generated, material);
+                Object.DestroyImmediate(generated);
+            }
+            if (!material.HasProperty("Base_Map") || !material.HasProperty("Normal_Blend"))
+            {
+                throw new InvalidOperationException("URP Decal property contract has changed.");
+            }
+            material.SetTexture("Base_Map", pattern);
+            material.SetFloat("Normal_Blend", 0f);
+            // 保存するfixtureは元のMaterialだけを参照します（Radialの生成物は追跡しない）。
+            // Radial版は、Radialへ切り替えるとき（統合切替、またはPlayer buildの準備）にその場で作られます。
+            EditorUtility.SetDirty(material);
+            return material;
+        }
 
-            // 保存するfixtureはURP既定のMaterialだけを参照します（Radialの生成物は追跡しない）。
-            // Radial版は、Radialへ切り替えるとき（統合切替、またはPlayer buildの準備）に、
-            // 同梱カタログのDecal Graphを使う管理Materialとしてその場で作られます。
-            return source;
+        private static Texture2D CreateDecalPatternTexture()
+        {
+            const int size = 64;
+            var generated = new Texture2D(size, size, TextureFormat.RGBA32, false, false)
+            {
+                name = "RenderingRegression_DecalPattern",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Point,
+            };
+            var pixels = new Color32[size * size];
+            const float center = (size - 1) * 0.5f;
+            const float radius = size * 0.25f;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - center;
+                float dy = y - center;
+                pixels[y * size + x] = dx * dx + dy * dy <= radius * radius
+                    ? new Color32(255, 200, 40, 255)
+                    : new Color32(0, 0, 0, 0);
+            }
+            generated.SetPixels32(pixels);
+            generated.Apply(false, false);
+            Texture2D existing = AssetDatabase.LoadAssetAtPath<Texture2D>(DecalPatternTexturePath);
+            if (existing == null)
+            {
+                AssetDatabase.CreateAsset(generated, DecalPatternTexturePath);
+                return generated;
+            }
+            EditorUtility.CopySerialized(generated, existing);
+            Object.DestroyImmediate(generated);
+            EditorUtility.SetDirty(existing);
+            return existing;
         }
 
         private static Material CopyMaterial(string path, Material source)

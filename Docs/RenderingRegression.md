@@ -25,7 +25,7 @@
 | `Isolation/Omni_Test_RenderBuffers` | BUF-001のPass／補助buffer調査Scene |
 | `Isolation/Omni_Test_EcsVfxHistory` | ECS-002の固定時計・generation・履歴調査Scene |
 
-`Assets/Omni/Verification/Generated/Prefabs/RenderingRegressionFixture.prefab` は基準球の直径および基準 Box の最大辺長を D とする共通 Fixture です。Particle System、1 bone の実 Skinned Mesh、有限な 8×2×8 の TerrainData を専用子 Fixture として分離しています。これらの存在・参照契約は自動検証しますが、変形軌道・Terrain layer・画像採点はまだ `NotRun` です。Decal Projector の子 Fixture は URP 既定の `Decal.mat`（package 内の資産を GUID で参照）を使います。DEC-001〜003 は描画の証跡を記録しますが、Decal の見た目の期待値を測らないため `NotRun` です。Decal の投影位置と OctaveStep 不変性は `Functions/Decal.unity` の専用テスト（`run-decal-verification-tests`）で判定します。
+`Assets/Omni/Verification/Generated/Prefabs/RenderingRegressionFixture.prefab` は基準球の直径および基準 Box の最大辺長を D とする共通 Fixture です。Particle System、1 bone の実 Skinned Mesh、有限な 8×2×8 の TerrainData を専用子 Fixture として分離しています。これらの存在・参照契約は自動検証しますが、変形軌道・Terrain layer・画像採点はまだ `NotRun` です。Decal Projector の子 Fixture と照明 Fixture の Projector は、URP の Decal Graph（package 内の資産を GUID で参照）へ Omni が生成した模様（中央の円だけ不透明）を割り当てた `RenderingRegression_Decal.mat` を使います。URP 既定の `Decal.mat` は投影範囲の全面を白く塗り、同じ範囲に置く VFX などの色を上書きするため使いません。DEC-001〜003 は描画の証跡を記録しますが、Decal の見た目の期待値を測らないため `NotRun` です。Decal の投影位置と OctaveStep 不変性は `Functions/Decal.unity` の専用テスト（`run-decal-verification-tests`）で判定します。
 
 ## スケールと Case
 
