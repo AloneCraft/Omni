@@ -5,13 +5,12 @@ namespace Omni.Celestial{
     /// <summary>
     /// Resourcesに置いた唯一のSaturnリングAuthoring assetから不変物理Snapshotを読みます。
     /// GalaxyはSaturn Runtimeの具体型を参照せず、このproviderを通じてリング寸法を取得します。
+    /// Authoring assetとその型は開発環境（Saturn Legacy Scenario）にだけあり、配布物には含みません。
+    /// 無い環境では<see cref="TryGetSnapshot"/>が理由付きでfalseを返します。
     /// </summary>
     public static class SaturnRingSnapshotProvider{
         /// <summary>Playerで使うResources相対パスです。</summary>
         public const string ResourcePath="Omni/SaturnRingDefinition";
-
-        /// <summary>Editor Builderが同一GUIDを維持して読み書きするassetパスです。</summary>
-        public const string AssetPath="Assets/Omni/Resources/Omni/SaturnRingDefinition.asset";
 
         /// <summary>
         /// 現在のAuthoring assetから検証済み物理Snapshotを取得します。

@@ -410,8 +410,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### SHADER-QUALITY-003: 配布境界の不整合（Verification）
 
-- Fact: `Docs/Architecture.md` と製品 README は `Assets/Omni/Verification`（Hub）を購入者向けとするが、`OmniDistributionPackageBuilder` と `Tools/Test-OmniUnityPackage.ps1` は配布物に含めない。PC High の主 Renderer（`Assets/Omni/Verification/Settings/PC_High_Renderer.asset`）もここにある。
-- 判断待ち: Verification を配布するか。
+- 状態: 解決（2026-09-30）。Verification は選別して配布する（ユーザー判断）。開発専用の Scene・資産は `Assets/Development/Verification` へ移した。
+- 配布の原則（ユーザー判断、2026-09-30）: 外部から取り込んだもの（Unity 公式サンプル、URP 3D Sample 由来の資産、package の `Samples~` や `Templates` の複製、TMP Essentials など）は配布しない。package 内の資産を GUID で参照するのは可、複製は不可。例外は製品本体の Radial fork（ライセンス表記付き）。
+- 実装: `OmniDistributionPackageBuilder` は `Assets/Omni/Verification` と `Assets/Omni/Radial/Diagnostics` を含める。書き出しの前に次を検査し、違反があれば `TestResults/Distribution/Omni-0.1.0.dependency-violations.txt` に一覧を書いて止まる。
+  - 依存の閉包: `AssetDatabase.GetDependencies` の結果と asmdef の参照が、配布物・package・組込み資源で閉じていること。
+  - 取り込み資産: 導入済み package の `Samples~` や TMP Essentials と同じ GUID の資産が無いこと。
+- 検査で見つかって直したもの: `Assets/Omni/Resources/Omni/SaturnRingDefinition.asset` は、開発専用の `SaturnRingDefinitionAsset`（Saturn Legacy Scenario）で直列化されていて、購入者の環境では missing script になっていた。読むのは開発側の Galaxy と `SolarSystemValidation` だけなので、開発側の Resources（`Assets/Development/Tests/LegacyScenarios/Saturn/Resources/Omni/`）へ GUID ごと移した。
+- 検査の限界: GUID を変えて取り込んだ資産は見つからない。例として、`Assets/Omni/Demo/PlanetTour` の Unity サンプル由来のモデル・材質・照明は `Third-Party Notices.md` に記載のうえ配布物に入っている。
+- 判断待ち: PlanetTour の上記資産を配布の原則に合わせるか。
 
 ### SHADER-QUALITY-004: API によって結果が変わりうる Shader の警告
 

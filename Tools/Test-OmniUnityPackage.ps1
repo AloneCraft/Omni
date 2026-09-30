@@ -40,7 +40,6 @@ $unexpected = @($actual | Where-Object { $_ -notin $expected })
 
 $deniedPatterns = @(
     '^Assets/Development(?:/|$)',
-    '^Assets/Omni/Verification(?:/|$)',
     '^Assets/Radial(?:/|$)',
     '(^|/)(Library|Logs|Temp)(/|$)',
     '(?i)(^|/)(\.env|[^/]*credential[^/]*|[^/]*secret[^/]*|[^/]*\.(pfx|p12|pem|key))$'
@@ -54,7 +53,10 @@ $denied = @(
 
 $required = @(
     'Assets/Omni/Radial/Resources/OmniShaderCatalog.asset',
-    'Assets/Omni/Radial/StandardUrp/StandardUrp.manifest.json',
+    'Assets/Omni/Radial/Universal Render Pipeline/StandardUrp.manifest.json',
+    'Assets/Omni/Radial/Diagnostics/UnsupportedConversion.shader',
+    'Assets/Omni/Verification/Hub.unity',
+    'Assets/Omni/Verification/Functions/FunctionsVerification.unity',
     'Assets/Omni/Runtime/Sharders/RadialCameraMotionVectors.shader',
     'Assets/Omni/Third-Party Notices.txt',
     'Assets/Omni/Documentation/Licenses/com.unity.render-pipelines.universal-LICENSE.md'
@@ -81,7 +83,8 @@ $report = [ordered]@{
     inspectionRoot = $inspectionRoot
 }
 $reportPath = Join-Path (Split-Path $manifestFull) 'Omni-0.1.0.package-inspection.json'
-$report | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8NoBOM -LiteralPath $reportPath
+# Windows PowerShell 5.1 has no utf8NoBOM encoding; write UTF-8 without BOM explicitly.
+[IO.File]::WriteAllText($reportPath, ($report | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
 
 if (-not $passed) {
     throw "Omni unitypackage inspection failed. See $reportPath"
