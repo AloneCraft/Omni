@@ -47,10 +47,13 @@ namespace Omni.Editor.Manager
         {
             OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
                 OmniGeneratedAssetPaths.ProductShaderCatalogPath);
-            if(catalog==null||catalog.Entries.Count!=17)
+            if(catalog==null||
+                catalog.Entries.Count!=OmniStandardUrpShaderManufacturer.ProductCatalogEntryCount)
             {
                 throw new InvalidOperationException(
-                    "Verified OmniShaderCatalog with 17 entries is required before export.");
+                    "Verified OmniShaderCatalog with "+
+                    OmniStandardUrpShaderManufacturer.ProductCatalogEntryCount+
+                    " entries is required before export.");
             }
 
             var paths=new HashSet<string>(StringComparer.Ordinal);

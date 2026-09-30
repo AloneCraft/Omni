@@ -295,6 +295,20 @@ namespace Omni.Converter
                 shaderGraphPath,GetOmniOutputPath(shaderGraphPath));
         }
 
+        /// <summary>
+        /// 変換器が書き込むGraphのバイト列です。生成物の陳腐化判定も同じ関数で期待値を作ります。
+        /// </summary>
+        internal static byte[] CreateShaderGraphBytes(
+            byte[] sourceBytes,string dstPath,string graphCategory)
+        {
+            byte[] generatedBytes=OmniShaderGraphInjector.CreateInjectedGraphBytes(sourceBytes,dstPath);
+            if(!string.IsNullOrEmpty(graphCategory))
+            {
+                generatedBytes=OmniShaderGraphInjector.SetGraphCategory(generatedBytes,graphCategory);
+            }
+            return generatedBytes;
+        }
+
         internal static string ConvertShaderGraphForTests(
             string shaderGraphPath,string destinationPath,Action<string> afterImport = null)
         {
@@ -302,8 +316,12 @@ namespace Omni.Converter
         }
 
         /// <summary>ManagerとMaterial変換から同じ注入・import・復旧トランザクションを使います。</summary>
+        /// <param name="graphCategory">
+        /// 指定時は生成GraphのShader名の分類（<c>m_Path</c>）を差し替えます。製品同梱の標準URP Graph専用です。
+        /// </param>
         internal static string ConvertShaderGraphToPath(
-            string shaderGraphPath,string dstPath,Action<string> afterImport = null)
+            string shaderGraphPath,string dstPath,Action<string> afterImport = null,
+            string graphCategory = null)
         {
             if (string.IsNullOrEmpty(shaderGraphPath) ||
                 !shaderGraphPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase) ||
@@ -347,7 +365,7 @@ namespace Omni.Converter
                 // IDは生成先asset pathから導出されるため、そのパスを使って完成形を先に計算します。
                 // 同一内容の再生成でShaderを破棄・再importすると、同一Editor描画中のBRGが
                 // 古いnative Shader状態を参照し得るため、検証済みのno-opだけを省きます。
-                byte[] generatedBytes = OmniShaderGraphInjector.CreateInjectedGraphBytes(sourceBytes, dstPath);
+                byte[] generatedBytes = CreateShaderGraphBytes(sourceBytes, dstPath, graphCategory);
                 if (afterImport == null && previousAsset != null && previousMeta != null &&
                     !string.IsNullOrEmpty(previousGuid) && AreBytesEqual(previousAsset, generatedBytes) &&
                     TryValidateImportedShaderGraph(dstPath, requiresDecalProjector, out _) &&

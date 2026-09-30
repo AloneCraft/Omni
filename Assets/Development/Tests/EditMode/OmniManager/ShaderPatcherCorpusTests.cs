@@ -253,6 +253,68 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// URP既定のDecal Graphは製品カタログに入り、同梱Graphは変換器の現在の出力と一致しなければいけません。
+        /// Shader名はURP原本（Shader Graphs/Decal）と衝突しない同梱名にします。
+        /// </summary>
+        [Test]
+        public void ShippedDecalShaderGraph_IsCatalogedAndMatchesConverterOutput()
+        {
+            CollectionAssert.Contains(
+                OmniSrpShaderBatchGenerator.ProductStandardShaderGraphPaths, DecalPackageGraphPath);
+            string shippedPath = OmniShaderGenerator.GetProductStandardOutputPath(DecalPackageGraphPath);
+            Assert.AreEqual(
+                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph", shippedPath);
+            var source = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(DecalPackageGraphPath);
+            var shipped = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(shippedPath);
+            Assert.IsNotNull(source);
+            Assert.IsNotNull(shipped, "同梱Decal Graphがありません（Manufacture Standard URP Shaders）。");
+
+            // カタログの項目は元Graphの実参照（GUID、localId、パス）と同梱Graphを結ぶ
+            Assert.IsTrue(Converter.OmniShaderCatalogResolver.TryResolve(
+                source, out UnityEngine.Shader resolved, out string reason), reason);
+            Assert.That(resolved, Is.SameAs(shipped));
+            OmniShaderCatalog.Entry entry = null;
+            foreach (OmniShaderCatalog.Entry item in Converter.OmniShaderCatalogResolver.Catalog.Entries)
+            {
+                if (item.OmniShader == shipped) entry = item;
+            }
+            Assert.IsNotNull(entry);
+            Assert.IsTrue(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                source, out string sourceGuid, out long sourceLocalId));
+            Assert.AreEqual(sourceGuid, entry.SourceGuid);
+            Assert.AreEqual(sourceLocalId, entry.SourceLocalId);
+            Assert.AreEqual(DecalPackageGraphPath, entry.SourcePath);
+
+            // 同梱名はURP原本と衝突しない
+            Assert.AreEqual("Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal", shipped.name);
+            Assert.AreNotEqual(source.name, shipped.name);
+
+            // 同梱Graphは変換器の現在の出力と一致する
+            Assert.IsFalse(OmniShaderGenerator.IsProductStandardShaderStale(
+                DecalPackageGraphPath, out string staleReason), staleReason);
+
+            // Decal Projectorの復元契約を満たし、元GraphのPass構成を変えない
+            Assert.IsTrue(Converter.OmniShaderGraphInjector.TryValidateDecalProjectorGraph(
+                File.ReadAllText(Path.GetFullPath(shippedPath)), out string contractReason), contractReason);
+            CollectionAssert.AreEqual(ReadPassNames(source), ReadPassNames(shipped));
+        }
+
+        private static List<string> ReadPassNames(UnityEngine.Shader shader)
+        {
+            var names = new List<string>();
+            ShaderData data = ShaderUtil.GetShaderData(shader);
+            for (int subShader = 0; subShader < data.SubshaderCount; subShader++)
+            {
+                ShaderData.Subshader current = data.GetSubshader(subShader);
+                for (int pass = 0; pass < current.PassCount; pass++)
+                {
+                    names.Add(current.GetPass(pass).Name);
+                }
+            }
+            return names;
+        }
+
+        /// <summary>
         /// Radial化したURP既定のDecal Graphは、Projector用だけでなくMesh用Pass（DBufferMesh、
         /// DecalScreenSpaceMesh、DecalGBufferMesh）もコンパイルできなければいけません（RENDER-DECAL-001）。
         /// Mesh用PassではRadialの頂点フックが有効なため、Graph側に_RadialGlobal_*の宣言が要ります。

@@ -103,6 +103,52 @@ namespace Omni.Editor.Manager
             return result;
         }
 
+        /// <summary>
+        /// 開発用製造工程が標準URPのShaderGraphを製品領域へ変換します。Shader名は手書きShaderの
+        /// 製品出力と同じ「Omni/Radial/&lt;package相対パス&gt;」にし、URP原本と同名にしません。
+        /// </summary>
+        public static string GenerateProductStandardShaderGraph(string shaderGraphPath)
+        {
+            if(string.IsNullOrEmpty(shaderGraphPath)||
+                !shaderGraphPath.StartsWith(
+                    "Packages/com.unity.render-pipelines.universal/",
+                    StringComparison.OrdinalIgnoreCase)||
+                !shaderGraphPath.EndsWith(".shadergraph",StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.LogError("[OmniShaderGen] Product ShaderGraph generation accepts URP package ShaderGraphs only: "+
+                    shaderGraphPath);
+                return null;
+            }
+
+            if(!OmniShaderPipelineValidator.TryValidatePath(shaderGraphPath,out string validationError))
+            {
+                Debug.LogError("[OmniShaderGen] "+validationError);
+                return null;
+            }
+
+            string result=Omni.Converter.RadialMaterialConverter.ConvertShaderGraphToPath(
+                shaderGraphPath,
+                GetProductStandardOutputPath(shaderGraphPath),
+                graphCategory:GetProductStandardShaderGraphCategory(shaderGraphPath));
+            if(!string.IsNullOrEmpty(result))
+            {
+                RadialGlobalRenderSystem.MarkDirty();
+            }
+            return result;
+        }
+
+        /// <summary>同梱Graphの分類です。Shader名は「分類/ファイル名」になります。</summary>
+        internal static string GetProductStandardShaderGraphCategory(string shaderGraphPath)
+        {
+            string uniqueName=GetUniqueShaderName(shaderGraphPath);
+            int slash=uniqueName.LastIndexOf('/');
+            if(slash<0)
+            {
+                return "Omni/Radial";
+            }
+            return "Omni/Radial/"+uniqueName.Substring(0,slash);
+        }
+
         public const string ProductSsaoShaderSourcePath =
             "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceAmbientOcclusion.shader";
         public const string ProductSsaoShaderName =
@@ -213,10 +259,22 @@ namespace Omni.Editor.Manager
                 reason="Shipped product output is missing.";
                 return true;
             }
-            string source=File.ReadAllText(Path.GetFullPath(shaderPath));
-            OmniShaderPatcher.PatchResult result=PatchText(source,shaderPath);
             string actual=NormalizeLineEndings(File.ReadAllText(Path.GetFullPath(destination)));
-            string expected=NormalizeLineEndings(result.Text);
+            string expected;
+            if(shaderPath.EndsWith(".shadergraph",StringComparison.OrdinalIgnoreCase))
+            {
+                byte[] expectedBytes=Omni.Converter.RadialMaterialConverter.CreateShaderGraphBytes(
+                    File.ReadAllBytes(Path.GetFullPath(shaderPath)),
+                    destination,
+                    GetProductStandardShaderGraphCategory(shaderPath));
+                expected=NormalizeLineEndings(new UTF8Encoding(false).GetString(expectedBytes));
+            }
+            else
+            {
+                string source=File.ReadAllText(Path.GetFullPath(shaderPath));
+                OmniShaderPatcher.PatchResult result=PatchText(source,shaderPath);
+                expected=NormalizeLineEndings(result.Text);
+            }
             if(!string.Equals(actual,expected,StringComparison.Ordinal))
             {
                 reason="Shipped product output does not match the current patcher.";

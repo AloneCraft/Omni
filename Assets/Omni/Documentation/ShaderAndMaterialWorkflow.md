@@ -29,7 +29,7 @@ CameraだけのSceneは、対象Cameraがすべて指定状態なら成功しま
 
 OmniはUnity `6000.6.0f1`、URP `17.6.0`で製造した標準Shaderを`Assets/Omni/Radial/Universal Render Pipeline`へ、変更が必要な同梱HLSLを`Assets/Omni/Radial/Hlsl`へ収録します。利用者環境では`OmniShaderCatalog`が元Shaderと対数Shaderを実参照で双方向に解決します。同梱対数Shaderを独自Shader生成対象へ回すことはありません。Import、Editor起動、Play、通常Buildも製品Shader製造器を実行しません。
 
-Materialカタログには17系統を登録します。URP標準の2D Shader（Sprite／Mesh2DのLit・Unlit、Sprite Mask）とRenderer2D内部のLight／Shadow用Shaderは、Radialへ変換しません。Radial版を持たず、カタログにも登録しません（カタログは「標準→Radial」の対なので、Radial側が空の登録は未登録扱いになり、診断表示とPlayer Buildの中止を招くためです）。`RadialCameraMotionVectors.shader`も製品資産として収録検査されます。対応表にない標準URP Shaderは似たShaderへ推測置換せず、対象Material、Shader、使用Scene、オブジェクト、スロットと理由を復元台帳へ記録して専用診断表示にします。
+Materialカタログには18系統を登録します。手書きShaderの17系統と、URP既定のDecal Shader Graph（`Decal.shadergraph`。URP既定の`Decal.mat`が使う）です。Decal Graphは`Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph`に収録し、Shader名は`Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal`です（URP原本の`Shader Graphs/Decal`と別名）。Decal Projector用のPassでは頂点を写像せず、scene depthから復元した位置だけをRadialで逆変換します。Mesh用のPass（DBufferMesh等）は他のGraphと同じく頂点を写像します。URP標準の2D Shader（Sprite／Mesh2DのLit・Unlit、Sprite Mask）とRenderer2D内部のLight／Shadow用Shaderは、Radialへ変換しません。Radial版を持たず、カタログにも登録しません（カタログは「標準→Radial」の対なので、Radial側が空の登録は未登録扱いになり、診断表示とPlayer Buildの中止を招くためです）。`RadialCameraMotionVectors.shader`も製品資産として収録検査されます。対応表にない標準URP Shaderは似たShaderへ推測置換せず、対象Material、Shader、使用Scene、オブジェクト、スロットと理由を復元台帳へ記録して専用診断表示にします。
 
 URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準のまま残します（Omni Managerでは「変換不要・対象外」）。名前ではなくパッケージ内の正確なパス（`OmniRadialExemptShaders`）で判定します。RadialCameraが有効な間、`Omni.Logical.Transform`の下にある2D材質のRendererは安全側でそのカメラだけ非表示になり、下に無ければ通常のUnity Rendererとして実距離で描かれます（対数のワープは掛かりません）。RadialCameraのカメラがRenderer2Dを使うPlayer BuildはFail Closedです。
 

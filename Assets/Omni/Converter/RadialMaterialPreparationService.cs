@@ -241,7 +241,7 @@ namespace Omni.Converter
         /// Decal Projectorは通常Meshのper-object頂点warpを使わず、scene depthを
         /// camera packetで逆変換する。そのため通常のMaterial property契約ではなく、
         /// 生成先ShaderGraphの有効なAlphaへ専用Custom Functionが接続済みであることを契約とする。
-        /// 元ShaderGraphを誤って合格させないようGenerated配下だけを対象にする。
+        /// 元ShaderGraphを誤って合格させないよう、Generated配下と同梱カタログのGraphだけを対象にする。
         /// </summary>
         private static bool IsGeneratedRadialDecal(Shader shader, out string reason)
         {
@@ -252,7 +252,8 @@ namespace Omni.Converter
             }
 
             string shaderPath = AssetDatabase.GetAssetPath(shader);
-            if (!RadialSourceResolver.IsGeneratedPath(shaderPath) ||
+            if ((!RadialSourceResolver.IsGeneratedPath(shaderPath) &&
+                 !OmniShaderCatalogResolver.IsBundledOmniShader(shader)) ||
                 !shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
             {
                 return false;

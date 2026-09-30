@@ -22,6 +22,9 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class OmniStandardUrpShaderVerificationBuilder
     {
+        /// <summary>比較Module Sceneの数です。Decal Projector用のGraphは含みません。</summary>
+        public const int ModuleCount=17;
+
         public const string ModuleSceneRoot=
             "Assets/Omni/Verification/Functions/Shaders/Modules";
         public const string UnsupportedModuleScenePath=
@@ -151,7 +154,10 @@ namespace Omni.Editor.Manager
             Debug.Log(Build());
         }
 
-        /// <summary>17組の比較Module Sceneを決定的に再構築し、各Sceneの主Cameraで撮影します。</summary>
+        /// <summary>
+        /// 17組の比較Module Scene（カタログのうちDecal Projector用を除く項目）を決定的に再構築し、
+        /// 各Sceneの主Cameraで撮影します。
+        /// </summary>
         public static string Build()
         {
             SceneSetup[] previousSetup=EditorSceneManager.GetSceneManagerSetup();
@@ -185,14 +191,16 @@ namespace Omni.Editor.Manager
             ValidateProductBuildScene();
             OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
                 OmniGeneratedAssetPaths.ProductShaderCatalogPath);
-            if(catalog==null||catalog.Entries.Count!=17)
+            IReadOnlyList<OmniShaderCatalog.Entry> entries=
+                catalog!=null?GetModuleEntries(catalog):Array.Empty<OmniShaderCatalog.Entry>();
+            if(entries.Count!=ModuleCount)
             {
                 throw new InvalidOperationException(
-                    "Verified OmniShaderCatalog with 17 entries is required before building the verification scenes.");
+                    "Verified OmniShaderCatalog with "+ModuleCount+
+                    " module entries is required before building the verification scenes.");
             }
 
             EnsureFolder(MaterialRoot);
-            IReadOnlyList<OmniShaderCatalog.Entry> entries=catalog.Entries;
             DeleteUnexpectedGeneratedMaterials(entries);
             SyncLabelMaterials(entries.Count);
 
@@ -1589,7 +1597,24 @@ namespace Omni.Editor.Manager
             {
                 return Array.Empty<string>();
             }
-            return catalog.Entries.Select(GetModuleScenePath).ToArray();
+            return GetModuleEntries(catalog).Select(GetModuleScenePath).ToArray();
+        }
+
+        /// <summary>
+        /// 比較Module Sceneを持つカタログ項目です。Decal Projector用のShaderはMeshの比較対に
+        /// ならないため除き、<c>Functions/Decal.unity</c>で検証します。並びはカタログ順のままです。
+        /// </summary>
+        public static IReadOnlyList<OmniShaderCatalog.Entry> GetModuleEntries(OmniShaderCatalog catalog)
+        {
+            return catalog.Entries
+                .Where(entry=>entry!=null&&!IsDecalProjectorEntry(entry))
+                .ToArray();
+        }
+
+        private static bool IsDecalProjectorEntry(OmniShaderCatalog.Entry entry)
+        {
+            return entry.ValidatedCapabilities!=null&&
+                entry.ValidatedCapabilities.Contains("LightMode:DBufferProjector");
         }
 
         private static string GetModuleScenePath(OmniShaderCatalog.Entry entry,int index)

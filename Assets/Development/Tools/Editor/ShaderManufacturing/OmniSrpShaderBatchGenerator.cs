@@ -50,6 +50,17 @@ namespace Omni.Editor.Manager
         /// <summary>製品へ同梱する標準URP Shaderソースの確定一覧です。</summary>
         public static IReadOnlyList<string> ProductStandardSourcePaths=>s_ProductStandardSourcePaths;
 
+        // URPが既定Materialとして提供するShaderGraphです。購入者がURP既定のDecalを使っても
+        // Radial化できるよう、手書きShaderと同じ製品カタログへ入れます。
+        private static readonly string[] s_ProductStandardShaderGraphPaths=
+        {
+            "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph",
+        };
+
+        /// <summary>製品へ同梱する標準URP ShaderGraphソースの確定一覧です。</summary>
+        public static IReadOnlyList<string> ProductStandardShaderGraphPaths=>
+            s_ProductStandardShaderGraphPaths;
+
         public static void RunAndLog()
         {
             (int generated, int skipped, List<string> failed) = GenerateAll();
@@ -71,8 +82,12 @@ namespace Omni.Editor.Manager
         /// <returns>生成数・スキップ数・失敗したソースパス一覧。</returns>
         public static (int generated, int skipped, List<string> failed) GenerateAll()
         {
-            List<string> targets = CollectProductStandardTargets(out int skipped);
+            List<string> targets = CollectProductStandardTargets(
+                s_ProductStandardSourcePaths, out int skipped);
             targets.Sort(StringComparer.Ordinal);
+            List<string> graphTargets = CollectProductStandardTargets(
+                s_ProductStandardShaderGraphPaths, out int skippedGraphs);
+            skipped += skippedGraphs;
             if (!OmniShaderPipelineValidator.TryValidateAllPaths(
                     targets, out string validationReport))
             {
@@ -126,18 +141,27 @@ namespace Omni.Editor.Manager
                 EditorUtility.ClearProgressBar();
             }
 
+            // ShaderGraphは変換器自身が同期importと検証まで行うため、StartAssetEditingの外で生成します。
+            for (int i = 0; i < graphTargets.Count; i++)
+            {
+                string result = OmniShaderGenerator.GenerateProductStandardShaderGraph(graphTargets[i]);
+                if (result != null) generated++;
+                else failed.Add(graphTargets[i]);
+            }
+
             Omni.Converter.RadialMaterialConverter.SaveGuidManifest();
             AssetDatabase.Refresh();
             return (generated, skipped, failed);
         }
 
-        private static List<string> CollectProductStandardTargets(out int skipped)
+        private static List<string> CollectProductStandardTargets(
+            string[] sourcePaths,out int skipped)
         {
             skipped=0;
             var targets=new List<string>();
-            for(int index=0;index<s_ProductStandardSourcePaths.Length;index++)
+            for(int index=0;index<sourcePaths.Length;index++)
             {
-                string path=s_ProductStandardSourcePaths[index];
+                string path=sourcePaths[index];
                 if(AssetDatabase.LoadAssetAtPath<Shader>(path)==null)
                 {
                     skipped++;

@@ -599,3 +599,37 @@ MonoBehaviour:
     - Picking
     - SceneSelectionPass
     - XRMotionVectors
+  - m_SourceShader: {fileID: -6465566751694194690, guid: 9b4e681081e2b4c469111bb649e2f7ee, type: 3}
+    m_OmniShader: {fileID: -6465566751694194690, guid: 075727c1d242b4c41aba4576c8927e78, type: 3}
+    m_SourcePackage: com.unity.render-pipelines.universal
+    m_SourceVersion: 17.6.0
+    m_SourcePath: Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph
+    m_SourceGuid: 9b4e681081e2b4c469111bb649e2f7ee
+    m_SourceLocalId: -6465566751694194690
+    m_InputHash: 2b310bf790614fa3770205d7f32b08bbf2d84c6311f5ce51b14c25d7730db1aa
+    m_OutputHash: cb1f29f2f0b789df6671baaa11ee6a0725bd666d1d7b816c714ea343d6fe0a85
+    m_GeneratorVersion: standard-urp-catalog-v3
+    m_License: Unity Companion License
+    m_ValidatedCapabilities:
+    - DBufferMesh
+    - DBufferProjector
+    - DecalGBufferMesh
+    - DecalGBufferProjector
+    - DecalScreenSpaceMesh
+    - DecalScreenSpaceProjector
+    - LightMode:DBufferMesh
+    - LightMode:DBufferProjector
+    - LightMode:DecalGBufferMesh
+    - LightMode:DecalGBufferProjector
+    - LightMode:DecalScreenSpaceMesh
+    - LightMode:DecalScreenSpaceProjector
+    - LightMode:Picking
+    - Pass:<Unnamed Pass 0>
+    - Pass:DBufferMesh
+    - Pass:DBufferProjector
+    - Pass:DecalGBufferMesh
+    - Pass:DecalGBufferProjector
+    - Pass:DecalScreenSpaceMesh
+    - Pass:DecalScreenSpaceProjector
+    - Pass:ScenePickingPass
+    - Picking

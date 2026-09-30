@@ -537,6 +537,34 @@ namespace Omni.Converter
         /// <summary>
         /// Material受入と再注入で同じDecal契約を検証します。孤立CFNの名前だけで成功させません。
         /// </summary>
+        /// <summary>
+        /// Graphの分類（GraphDataの<c>m_Path</c>）を差し替えます。ShaderGraphのShader名は
+        /// 「分類/ファイル名」なので、同梱する標準URP Graphを元のURP Graphと同名にしないために使います。
+        /// </summary>
+        internal static byte[] SetGraphCategory(byte[] graphBytes, string category)
+        {
+            if (graphBytes == null) throw new ArgumentNullException(nameof(graphBytes));
+            if (string.IsNullOrEmpty(category) || category.IndexOf('"') >= 0 || category.IndexOf('\\') >= 0)
+                throw new ArgumentException("ShaderGraph category is empty or not a plain JSON string.", nameof(category));
+
+            string text;
+            using (var reader = new StreamReader(new MemoryStream(graphBytes, false), Encoding.UTF8, true))
+                text = reader.ReadToEnd();
+            List<JsonObject> objects = ParseObjects(text);
+            if (objects.Count == 0)
+                throw new InvalidDataException("ShaderGraph contains no serializable objects.");
+            string rootJson = objects[0].json;
+            MatchCollection matches = Regex.Matches(
+                rootJson, "\"m_Path\"\\s*:\\s*\"[^\"]*\"", RegexOptions.CultureInvariant);
+            if (matches.Count != 1)
+                throw new InvalidDataException("ShaderGraph root must declare exactly one m_Path.");
+            Match match = matches[0];
+            rootJson = rootJson.Substring(0, match.Index) +
+                "\"m_Path\": \"" + category + "\"" +
+                rootJson.Substring(match.Index + match.Length);
+            return BuildGraphBytes(rootJson, objects, null);
+        }
+
         internal static bool TryValidateDecalProjectorGraph(string text, out string reason)
         {
             try

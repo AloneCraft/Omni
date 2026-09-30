@@ -19,6 +19,8 @@ namespace Omni.Editor.Manager
     public static class OmniStandardUrpShaderManufacturer
     {
         public const string GeneratorVersion="standard-urp-catalog-v3";
+        /// <summary>同梱カタログの件数です。手書きShader 17組（比較Module Sceneと1対1）とURPのDecal Graphです。</summary>
+        public const int ProductCatalogEntryCount=18;
         public const string ManifestPath=
             OmniGeneratedAssetPaths.ProductUniversalRenderPipelineRoot+
             "/StandardUrp.manifest.json";
@@ -114,6 +116,14 @@ namespace Omni.Editor.Manager
                 if(ShaderUtil.ShaderHasError(output))
                 {
                     errors.Add(outputPath+": Shader compile error");
+                    continue;
+                }
+                // ShaderGraphはimportが成功しても、使われていないPassのコンパイル失敗が残り得ます
+                // （RENDER-DECAL-001）。同梱前に全Passをコンパイルして失敗を拒否します。
+                if(outputPath.EndsWith(".shadergraph",StringComparison.OrdinalIgnoreCase)&&
+                    !TryCompileAllPasses(output,out string passError))
+                {
+                    errors.Add(outputPath+": "+passError);
                     continue;
                 }
 
@@ -249,9 +259,44 @@ namespace Omni.Editor.Manager
                 paths.Add(path);
             }
             // The 17 verification modules keep a stable, path-ordered identity.
-            return paths
+            List<string> ordered=paths
                 .OrderBy(path=>path,StringComparer.Ordinal)
                 .ToList();
+            // ShaderGraphはModule Sceneを持たないため、既存17組の番号を変えないよう末尾に置きます。
+            ordered.AddRange(OmniSrpShaderBatchGenerator.ProductStandardShaderGraphPaths);
+            return ordered;
+        }
+
+        private static bool TryCompileAllPasses(Shader shader,out string error)
+        {
+            error=string.Empty;
+            var material=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
+            try
+            {
+                for(int pass=0;pass<material.passCount;pass++)
+                {
+                    ShaderUtil.CompilePass(material,pass,true);
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(material);
+            }
+
+            var messages=new List<string>();
+            foreach(ShaderMessage message in ShaderUtil.GetShaderMessages(shader))
+            {
+                if(message.severity==UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                {
+                    messages.Add(message.message+" ("+message.file+":"+message.line+")");
+                }
+            }
+            if(messages.Count>0)
+            {
+                error="Pass compile error: "+string.Join(" | ",messages);
+                return false;
+            }
+            return true;
         }
 
         private static string[] CollectCapabilities(Shader shader)

@@ -56,8 +56,9 @@ namespace Omni.Converter
         /// <see cref="RadialMaterialConverter.ConvertMaterial"/> はシェーダー解決に失敗しても
         /// 元シェーダーを指したまま成功扱いでマテリアルを返すため（当時ログのみ）、生成物として
         /// 存在するのに未ワープのままのマテリアルが実在します（2026-09、CameraCombinationVerification
-        /// の`*Metallic`系7本で確認）。自動生成Shaderは生成物パスで判定します。Omni自身が
-        /// 所有する手書きShaderは、<c>OmniRadial=True</c>タグ、Radial Transform property、
+        /// の`*Metallic`系7本で確認）。自動生成Shaderは生成物パスで判定します。同梱カタログの
+        /// Shader（ShaderGraphを含む）は製造工程で検証済みなので、カタログの実参照で判定します。
+        /// Omni自身が所有する手書きShaderは、<c>OmniRadial=True</c>タグ、Radial Transform property、
         /// 対応Shaderの3点が揃う場合だけ同じ契約を満たすものとして認めます。
         /// </remarks>
         public static bool IsRadialInjected(Material material)
@@ -67,7 +68,8 @@ namespace Omni.Converter
                 return false;
             }
 
-            if (IsGeneratedPath(AssetDatabase.GetAssetPath(material.shader)))
+            if (IsGeneratedPath(AssetDatabase.GetAssetPath(material.shader)) ||
+                OmniShaderCatalogResolver.IsBundledOmniShader(material.shader))
             {
                 return true;
             }

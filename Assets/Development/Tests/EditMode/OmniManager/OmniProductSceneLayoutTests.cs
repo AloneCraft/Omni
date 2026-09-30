@@ -127,7 +127,7 @@ namespace Omni.Editor.Tests
             try
             {
                 string[] modules=OmniStandardUrpShaderVerificationBuilder.GetModuleScenePaths();
-                Assert.That(modules,Has.Length.EqualTo(17));
+                Assert.That(modules,Has.Length.EqualTo(OmniStandardUrpShaderVerificationBuilder.ModuleCount));
                 foreach(string module in modules)
                 {
                     EditorSceneManager.OpenScene(module,OpenSceneMode.Single);
@@ -147,7 +147,7 @@ namespace Omni.Editor.Tests
             {
                 RestoreSceneSetup(setup);
             }
-            Assert.That(labelMaterials,Has.Count.EqualTo(17));
+            Assert.That(labelMaterials,Has.Count.EqualTo(OmniStandardUrpShaderVerificationBuilder.ModuleCount));
         }
 
         [Test]
@@ -204,15 +204,18 @@ namespace Omni.Editor.Tests
             OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
                 OmniGeneratedAssetPaths.ProductShaderCatalogPath);
             Assert.That(catalog,Is.Not.Null);
-            Assert.That(catalog.Entries.Count,Is.EqualTo(17));
+            Assert.That(catalog.Entries.Count,Is.EqualTo(OmniStandardUrpShaderManufacturer.ProductCatalogEntryCount));
+            System.Collections.Generic.IReadOnlyList<OmniShaderCatalog.Entry> modules=
+                OmniStandardUrpShaderVerificationBuilder.GetModuleEntries(catalog);
+            Assert.That(modules.Count,Is.EqualTo(OmniStandardUrpShaderVerificationBuilder.ModuleCount));
             Material[] materials=AssetDatabase.FindAssets("t:Material",new[] { MaterialRoot })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Select(AssetDatabase.LoadAssetAtPath<Material>)
                 .Where(material=>material!=null&&
                     (material.name.EndsWith("_Source")||material.name.EndsWith("_Omni")))
                 .ToArray();
-            Assert.That(materials.Length,Is.EqualTo(34));
-            foreach(OmniShaderCatalog.Entry entry in catalog.Entries)
+            Assert.That(materials.Length,Is.EqualTo(OmniStandardUrpShaderVerificationBuilder.ModuleCount*2));
+            foreach(OmniShaderCatalog.Entry entry in modules)
             {
                 Assert.That(materials.Count(material=>material.shader==entry.SourceShader),Is.EqualTo(1),
                     entry.SourcePath+" source reference");
