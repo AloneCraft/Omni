@@ -17,7 +17,15 @@
   "overrideReferences": false,
   "precompiledReferences": [],
   "autoReferenced": true,
-  "defineConstraints": [],
-  "versionDefines": [],
+  "defineConstraints": [
+    "OMNI_VERIFICATION_ENTITIES"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.entities",
+      "expression": "1.0.0",
+      "define": "OMNI_VERIFICATION_ENTITIES"
+    }
+  ],
   "noEngineReferences": false
 }

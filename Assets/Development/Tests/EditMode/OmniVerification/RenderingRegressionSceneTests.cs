@@ -275,8 +275,8 @@ namespace Omni.Verification.Tests
                 Editor.RenderingRegressionSceneBuilder.RuntimeScene);
             RenderingRegressionRuntimeController controller =
                 FindInScene<RenderingRegressionRuntimeController>(scope.Scene);
-            RenderingRegressionEcsBrgDriver driver =
-                FindInScene<RenderingRegressionEcsBrgDriver>(scope.Scene);
+            RenderingRegressionEcsBrgSlot slot =
+                FindInScene<RenderingRegressionEcsBrgSlot>(scope.Scene);
             UIDocument document = FindInScene<UIDocument>(scope.Scene);
             VisualEffect[] effects = FindAllInScene<VisualEffect>(scope.Scene);
             RenderingRegressionEcsVfxBridge hybrid =
@@ -285,12 +285,22 @@ namespace Omni.Verification.Tests
             Assert.That(controller, Is.Not.Null);
             Assert.That(document, Is.Not.Null);
             Assert.That(document.panelSettings, Is.Not.Null);
+            Assert.That(slot, Is.Not.Null);
+            Assert.That(slot.Controller, Is.SameAs(controller));
+            Assert.That(slot.Mesh, Is.Not.Null);
+            Assert.That(slot.GetComponent<Renderer>(), Is.Null);
+            // 配布する Scene は Entities に依存しない slot だけを保存し、driver を直列化しない。
+            Assert.That(FindInScene<RenderingRegressionEcsBrgDriver>(scope.Scene), Is.Null);
+            Assert.That(slot.TryInstall(), Is.True,
+                "Entities がある開発環境では OmniVerification.Ecs が driver を登録しているはずです。");
+            RenderingRegressionEcsBrgDriver driver = slot.GetComponent<RenderingRegressionEcsBrgDriver>();
             Assert.That(driver, Is.Not.Null);
             Assert.That(driver.UsesEntitiesGraphics, Is.False);
-            Assert.That(driver.GetComponent<Renderer>(), Is.Null);
+            Object.DestroyImmediate(driver);
             Material ecsMaterial = AssetDatabase.LoadAssetAtPath<Material>(
                 Editor.RenderingRegressionSceneBuilder.EcsMaterialPath);
             Assert.That(ecsMaterial, Is.Not.Null);
+            Assert.That(slot.Material, Is.SameAs(ecsMaterial));
             Assert.That(ecsMaterial.enableInstancing, Is.True);
             Assert.That(ecsMaterial.IsKeywordEnabled("DOTS_INSTANCING_ON"), Is.True,
                 "BRG must select the DOTS variant that reads the camera header and entity records.");
@@ -324,6 +334,65 @@ namespace Omni.Verification.Tests
                 RenderingRegressionExecutionPath.EntitiesGraphics, out string reason),
                 Is.EqualTo(RenderingRegressionStatus.Unsupported));
             Assert.That(reason, Does.Contain("RENDER-EG-001"));
+        }
+
+        [Test]
+        public void ExecutionBackends_WithoutEntitiesReportEcsPathsAsUnsupported()
+        {
+            var ecsBrgInstaller = RenderingRegressionExecutionBackends.EcsBrgInstaller;
+            var vfxHybridFactory = RenderingRegressionExecutionBackends.VfxHybridAnchorFactory;
+            try
+            {
+                {
+                    // Entities がある開発環境では両経路が登録されている
+                    Assert.That(RenderingRegressionExecutionBackends.IsAvailable(
+                        RenderingRegressionExecutionPath.EcsOmniBrg), Is.True);
+                    Assert.That(RenderingRegressionExecutionBackends.IsAvailable(
+                        RenderingRegressionExecutionPath.EcsVfxHybrid), Is.True);
+                }
+                {
+                    // 購入者の環境に com.unity.entities が無い（登録が無い）ときは理由付きで Unsupported
+                    RenderingRegressionExecutionBackends.RegisterEcs(null, null);
+                    foreach (RenderingRegressionExecutionPath path in new[]
+                             {
+                                 RenderingRegressionExecutionPath.EcsOmniBrg,
+                                 RenderingRegressionExecutionPath.EcsVfxHybrid,
+                             })
+                    {
+                        Assert.That(RenderingRegressionSupportPolicy.GetExecutionPathStatus(
+                            path, out string reason), Is.EqualTo(RenderingRegressionStatus.Unsupported));
+                        Assert.That(reason, Does.Contain("com.unity.entities"));
+                    }
+                    var slotOwner = new GameObject("ECS slot without Entities");
+                    try
+                    {
+                        RenderingRegressionEcsBrgSlot slot =
+                            slotOwner.AddComponent<RenderingRegressionEcsBrgSlot>();
+                        Assert.That(slot.TryInstall(), Is.False);
+                        Assert.That(slotOwner.GetComponents<MonoBehaviour>(), Has.Length.EqualTo(1));
+                    }
+                    finally
+                    {
+                        Object.DestroyImmediate(slotOwner);
+                    }
+                }
+                {
+                    // Entities に依存しない経路は影響を受けない
+                    foreach (RenderingRegressionExecutionPath path in new[]
+                             {
+                                 RenderingRegressionExecutionPath.GameObjectMonoBehaviour,
+                                 RenderingRegressionExecutionPath.VfxMonoBehaviour,
+                             })
+                    {
+                        Assert.That(RenderingRegressionSupportPolicy.GetExecutionPathStatus(
+                            path, out _), Is.EqualTo(RenderingRegressionStatus.NotRun));
+                    }
+                }
+            }
+            finally
+            {
+                RenderingRegressionExecutionBackends.RegisterEcs(ecsBrgInstaller, vfxHybridFactory);
+            }
         }
 
         [Test]

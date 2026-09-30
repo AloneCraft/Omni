@@ -3,7 +3,6 @@
   "rootNamespace": "Omni.Verification.Editor",
   "references": [
     "OmniVerification.Runtime",
-    "OmniVerification.Ecs",
     "OmniVerification.Vfx",
     "Radial.Runtime",
     "Omni.BatchRendering.Runtime",
@@ -13,8 +12,8 @@
     "Unity.Mathematics",
     "Unity.RenderPipelines.Core.Editor",
     "Unity.RenderPipelines.Core.Runtime",
-    "Unity.RenderPipelines.Universal.Runtime"
-    ,"Unity.VisualEffectGraph.Runtime"
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.VisualEffectGraph.Runtime"
   ],
   "includePlatforms": [
     "Editor"

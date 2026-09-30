@@ -48,28 +48,11 @@ namespace Omni.Verification.Vfx
             in RenderingRegressionVfxEcsClock clock,
             out Omni.Logical.Position3 anchor)
         {
-            anchor = clock.AnchorCenter;
-            return Omni.Logical.Scalar.TryFromFloat(
-                       (float)System.Math.Sin(clock.TimeSeconds), out Omni.Logical.Scalar sin) &&
-                Omni.Logical.Scalar.TryFromFloat(
-                    (float)System.Math.Cos(clock.TimeSeconds), out Omni.Logical.Scalar cos) &&
-                Omni.Logical.Scalar.TryMultiply(
-                    clock.TranslationAmplitude, sin, out Omni.Logical.Scalar x) &&
-                Omni.Logical.Scalar.TryMultiply(
-                    clock.TranslationAmplitude, cos, out Omni.Logical.Scalar z) &&
-                Omni.Logical.Vector3.TryAdd(
-                    clock.AnchorCenter.Value,
-                    new Omni.Logical.Vector3(x, Omni.Logical.Scalar.Zero, z),
-                    out Omni.Logical.Vector3 position) &&
-                Assign(position, out anchor);
-        }
-
-        private static bool Assign(
-            in Omni.Logical.Vector3 position,
-            out Omni.Logical.Position3 anchor)
-        {
-            anchor = new Omni.Logical.Position3(position);
-            return true;
+            return RenderingRegressionVfxAnchor.TryEvaluate(
+                clock.TimeSeconds,
+                clock.AnchorCenter,
+                clock.TranslationAmplitude,
+                out anchor);
         }
     }
 }

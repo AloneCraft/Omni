@@ -374,8 +374,11 @@ namespace Omni.Verification
                 support = RenderingRegressionStatus.Failed;
                 reason = m_ContextReason;
             }
-            else if (!m_InstanceConfigurationSucceeded)
+            else if (support != RenderingRegressionStatus.Unsupported &&
+                     !m_InstanceConfigurationSucceeded)
             {
+                // 経路そのものが使えない（Entities が無い等）ときは、受け手が無いことを
+                // 失敗ではなく Unsupported の理由として残します。
                 support = RenderingRegressionStatus.Failed;
                 reason = m_InstanceConfigurationReason;
             }

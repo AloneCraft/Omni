@@ -308,6 +308,11 @@ namespace Omni.Verification
                 reason = "Entities Graphics is not implemented (RENDER-EG-001).";
                 return RenderingRegressionStatus.Unsupported;
             }
+            if (!RenderingRegressionExecutionBackends.IsAvailable(path))
+            {
+                reason = RenderingRegressionExecutionBackends.EntitiesMissingReason;
+                return RenderingRegressionStatus.Unsupported;
+            }
 
             reason = string.Empty;
             return RenderingRegressionStatus.NotRun;

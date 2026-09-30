@@ -1,13 +1,13 @@
 using System;
-using Unity.Entities;
 using UnityEngine;
 using UnityEngine.VFX;
 
 namespace Omni.Verification.Vfx
 {
     /// <summary>
-    /// 実 Entity/System の固定時計・seed・Logical anchor 履歴を VisualEffect へ接続します。
-    /// 描画自体は VFX Graph であり Entities Graphics ではない Hybrid 経路です。
+    /// 固定時計・seed・Logical anchor 履歴を VisualEffect へ接続します。MonoBehaviour 経路は自分で
+    /// anchor を計算し、Hybrid 経路は実 Entity/System（OmniVerification.Ecs が登録する時計）から受け取ります。
+    /// 描画自体は VFX Graph であり Entities Graphics ではありません。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class RenderingRegressionEcsVfxBridge : MonoBehaviour,
@@ -17,10 +17,7 @@ namespace Omni.Verification.Vfx
         [SerializeField] private RenderingRegressionRuntimeController controller;
         [SerializeField] private VisualEffect[] effects = Array.Empty<VisualEffect>();
 
-        private World m_World;
-        private Entity m_ClockEntity;
-        private Entity m_StateEntity;
-        private RenderingRegressionVfxEcsSystem m_System;
+        private IRenderingRegressionVfxHybridAnchor m_Hybrid;
         private uint m_LastSimulatedStep;
         private string m_PreviousCaseId = string.Empty;
         private RenderingRegressionExecutionPath m_PreviousPath =
@@ -30,8 +27,8 @@ namespace Omni.Verification.Vfx
 
         public bool UsesEntitiesGraphics => false;
         public int ConfiguredInstanceCount => m_ConfiguredInstanceCount;
-        public int EntityCount => m_World != null && m_World.IsCreated ? 2 : 0;
-        public bool IsReady => m_World != null && m_World.IsCreated && effects.Length > 0;
+        public int EntityCount => m_Hybrid != null ? m_Hybrid.EntityCount : 0;
+        public bool IsReady => effects.Length > 0;
         public int ActiveEffectCount
         {
             get
@@ -104,22 +101,12 @@ namespace Omni.Verification.Vfx
 
         private void OnEnable()
         {
-            if (m_World != null && m_World.IsCreated)
+            if (m_Hybrid != null)
             {
                 return;
             }
-            m_World = new World("Omni Rendering Regression VFX Hybrid");
-            m_System = m_World.GetOrCreateSystemManaged<RenderingRegressionVfxEcsSystem>();
-            EntityManager manager = m_World.EntityManager;
-            m_ClockEntity = manager.CreateEntity(typeof(RenderingRegressionVfxEcsClock));
-            m_StateEntity = manager.CreateEntity(typeof(RenderingRegressionVfxEcsState));
-            manager.SetComponentData(m_StateEntity, new RenderingRegressionVfxEcsState
-            {
-                CurrentAnchor = Omni.Logical.Position3.Zero,
-                PreviousAnchor = Omni.Logical.Position3.Zero,
-                Seed = 0x4f4d4e49U,
-                Generation = 1U,
-            });
+            // Entities が無い環境では登録が無く、Hybrid 経路は Unsupported になります。
+            m_Hybrid = RenderingRegressionExecutionBackends.VfxHybridAnchorFactory?.Invoke();
         }
 
         private void Update()
@@ -161,28 +148,11 @@ namespace Omni.Verification.Vfx
             uint targetStep = controller.Clock.StepIndex;
             if (path == RenderingRegressionExecutionPath.EcsVfxHybrid)
             {
-                m_World.EntityManager.SetComponentData(m_ClockEntity,
-                    new RenderingRegressionVfxEcsClock
-                    {
-                        TimeSeconds = controller.Clock.TimeSeconds,
-                        StepIndex = targetStep,
-                        Seed = seed,
-                        AnchorCenter = anchorCenter,
-                        TranslationAmplitude = amplitude,
-                    });
-                // 手動 World は既定 group へ自動登録されないため所有 System を直接更新します。
-                m_System.Update();
-                RenderingRegressionVfxEcsState state =
-                    m_World.EntityManager.GetComponentData<RenderingRegressionVfxEcsState>(m_StateEntity);
-                targetStep = state.StepIndex;
-                seed = state.Seed;
-                PreviousAnchor = state.HistoryValid != 0
-                    ? state.PreviousAnchor : state.CurrentAnchor;
-                CurrentAnchor = state.CurrentAnchor;
-            }
-            else
-            {
-                var clock = new RenderingRegressionVfxEcsClock
+                if (m_Hybrid == null)
+                {
+                    return;
+                }
+                var input = new RenderingRegressionVfxHybridInput
                 {
                     TimeSeconds = controller.Clock.TimeSeconds,
                     StepIndex = targetStep,
@@ -190,9 +160,22 @@ namespace Omni.Verification.Vfx
                     AnchorCenter = anchorCenter,
                     TranslationAmplitude = amplitude,
                 };
+                if (!m_Hybrid.TryStep(in input, out RenderingRegressionVfxHybridState state))
+                {
+                    return;
+                }
+                targetStep = state.StepIndex;
+                seed = state.Seed;
+                PreviousAnchor = state.HistoryValid
+                    ? state.PreviousAnchor : state.CurrentAnchor;
+                CurrentAnchor = state.CurrentAnchor;
+            }
+            else
+            {
                 PreviousAnchor = CurrentAnchor;
-                if (!RenderingRegressionVfxEcsSystem.TryEvaluateAnchor(
-                        in clock, out Omni.Logical.Position3 monoAnchor))
+                if (!RenderingRegressionVfxAnchor.TryEvaluate(
+                        controller.Clock.TimeSeconds, anchorCenter, amplitude,
+                        out Omni.Logical.Position3 monoAnchor))
                 {
                     return;
                 }
@@ -313,19 +296,7 @@ namespace Omni.Verification.Vfx
                 ? 1U : SimulationGeneration + 1U;
             PreviousAnchor = Omni.Logical.Position3.Zero;
             CurrentAnchor = Omni.Logical.Position3.Zero;
-            if (m_World != null && m_World.IsCreated &&
-                m_World.EntityManager.Exists(m_StateEntity))
-            {
-                RenderingRegressionVfxEcsState state =
-                    m_World.EntityManager.GetComponentData<RenderingRegressionVfxEcsState>(
-                        m_StateEntity);
-                state.Generation = state.Generation == uint.MaxValue
-                    ? 1U : state.Generation + 1U;
-                state.StepIndex = 0U;
-                state.HistoryValid = 0;
-                state.PreviousAnchor = state.CurrentAnchor;
-                m_World.EntityManager.SetComponentData(m_StateEntity, state);
-            }
+            m_Hybrid?.Reset();
             for (int index = 0; index < effects.Length; index++)
             {
                 VisualEffect effect = effects[index];
@@ -371,12 +342,8 @@ namespace Omni.Verification.Vfx
 
         private void OnDisable()
         {
-            if (m_World != null && m_World.IsCreated)
-            {
-                m_World.Dispose();
-            }
-            m_World = null;
-            m_System = null;
+            m_Hybrid?.Dispose();
+            m_Hybrid = null;
             LastStepIndex = 0U;
         }
     }

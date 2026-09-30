@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using Omni.Verification.Ecs;
 using Omni.Verification.Vfx;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -82,6 +81,8 @@ namespace Omni.Verification.Editor
             ValidateDepthMaterialKeywords("backend generation");
 
             AugmentRuntimeScene(panel, fixture, ecsMaterial, vfxAssets);
+            // Hub は照明検証の読込口も持つ。作り直しで欠けないよう同じ生成で付け直す。
+            LightingVerificationSceneBuilder.AugmentHub();
             ValidateDepthMaterialKeywords("runtime scene");
             BuildStandaloneScene(EditorScene, "Omni Editor Scene View", panel, fixture,
                 includeEcs: false, ecsMaterial: null, includeVfx: true, vfxAssets: vfxAssets);
@@ -1043,9 +1044,11 @@ namespace Omni.Verification.Editor
             {
                 var ecsOwner = new GameObject("ECS System to Omni BRG (not Entities Graphics)");
                 ecsOwner.transform.SetParent(parent, false);
-                RenderingRegressionEcsBrgDriver driver =
-                    ecsOwner.AddComponent<RenderingRegressionEcsBrgDriver>();
-                driver.Configure(controller, Resources.GetBuiltinResource<Mesh>("Cube.fbx"),
+                // Scene には Entities に依存しない slot だけを保存し、driver は
+                // OmniVerification.Ecs（Entities がある環境だけ）が Play 開始時に追加します。
+                RenderingRegressionEcsBrgSlot slot =
+                    ecsOwner.AddComponent<RenderingRegressionEcsBrgSlot>();
+                slot.Configure(controller, Resources.GetBuiltinResource<Mesh>("Cube.fbx"),
                     ecsMaterial, new[] { camera });
             }
 

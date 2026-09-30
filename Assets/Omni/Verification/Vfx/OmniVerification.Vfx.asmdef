@@ -4,8 +4,6 @@
   "references": [
     "OmniVerification.Runtime",
     "Radial.Runtime",
-    "Unity.Collections",
-    "Unity.Entities",
     "Unity.Mathematics",
     "Unity.VisualEffectGraph.Runtime"
   ],

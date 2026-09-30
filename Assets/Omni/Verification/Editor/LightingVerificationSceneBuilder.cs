@@ -1289,7 +1289,7 @@ namespace Omni.Verification.Editor
             return settings;
         }
 
-        private static void AugmentHub()
+        internal static void AugmentHub()
         {
             Scene hub = EditorSceneManager.OpenScene(
                 RenderingRegressionSceneBuilder.RuntimeScene, OpenSceneMode.Single);
