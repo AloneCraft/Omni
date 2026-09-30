@@ -275,7 +275,8 @@ namespace Omni.Verification
                 foreach (RenderingRegressionRunRequest request in requests)
                 {
                     controller.PauseTimeline();
-                    bool reusePreparedState = IsReusableRendererPair(previousRequest, request);
+                    bool reusePreparedState = IsReusableRendererPair(
+                        previousRequest, request, selectedSuite);
                     if (reusePreparedState)
                     {
                         // Motionを要求しないVFX A/Bは同じGPU particle slotsを共有する。
@@ -358,11 +359,18 @@ namespace Omni.Verification
             }
         }
 
-        private static bool IsReusableRendererPair(
+        /// <summary>
+        /// Forward+の撮影で、直前のForwardの粒子状態をそのまま使えるならtrueです。Performanceは
+        /// 計測のために時計を進めるので使い回さず、両Rendererを同じseedから同じstepまで再生します
+        /// （使い回すと2つ目が別のstepで撮られ、同じ固定stepでの比較にならない）。
+        /// </summary>
+        internal static bool IsReusableRendererPair(
             RenderingRegressionRunRequest previous,
-            RenderingRegressionRunRequest current)
+            RenderingRegressionRunRequest current,
+            RenderingRegressionSuite suite)
         {
-            if (previous == null || current == null ||
+            if (suite == RenderingRegressionSuite.Performance ||
+                previous == null || current == null ||
                 current.executionPath is not (RenderingRegressionExecutionPath.VfxMonoBehaviour or
                     RenderingRegressionExecutionPath.EcsVfxHybrid) ||
                 previous.rendererMode != RenderingRegressionRenderingMode.Forward ||

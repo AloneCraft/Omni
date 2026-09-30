@@ -380,6 +380,37 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void SuiteRunner_ReusesVfxRendererPairOnlyWhenNoFramesAreMeasuredBetweenCaptures()
+        {
+            var forward = new RenderingRegressionRunRequest
+            {
+                caseId = "VFX-011",
+                presetId = "P-STD",
+                rendererMode = RenderingRegressionRenderingMode.Forward,
+                executionPath = RenderingRegressionExecutionPath.EcsVfxHybrid,
+                instanceCount = 100,
+            };
+            var forwardPlus = new RenderingRegressionRunRequest
+            {
+                caseId = "VFX-011",
+                presetId = "P-STD",
+                rendererMode = RenderingRegressionRenderingMode.ForwardPlus,
+                executionPath = RenderingRegressionExecutionPath.EcsVfxHybrid,
+                instanceCount = 100,
+            };
+            {
+                // 通常のスイートでは、Forward+はForwardの粒子状態を同じstepのまま使う
+                Assert.That(RenderingRegressionSuiteRunner.IsReusableRendererPair(
+                    forward, forwardPlus, RenderingRegressionSuite.Extended), Is.True);
+            }
+            {
+                // Performanceは計測で時計を進めるため、両Rendererを同じstepまで再生し直す
+                Assert.That(RenderingRegressionSuiteRunner.IsReusableRendererPair(
+                    forward, forwardPlus, RenderingRegressionSuite.Performance), Is.False);
+            }
+        }
+
+        [Test]
         public void PlayerArguments_SelectRegressionSuiteAndRequestedCases()
         {
             string[] arguments =
