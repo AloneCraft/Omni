@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -14,7 +15,8 @@ namespace Omni.Editor.Build
     /// <summary>
     /// Omni Radial カメラが使用する URP Renderer を Forward / Forward+ に限定します。
     /// Renderer asset は利用者の共有設定なので自動変更せず、Player Build を fail-closed
-    /// で中止します。
+    /// で中止します。最初の Radial カメラでは、ビルド対象と Graphics API の能力
+    /// （<see cref="OmniBuildTargetCapabilityValidator"/>）も検証します。
     /// </summary>
     internal sealed class OmniForwardRenderingPathValidator : IProcessSceneWithReport
     {
@@ -48,7 +50,22 @@ namespace Omni.Editor.Build
                     if (!validatedBuildTargetRenderers)
                     {
                         validatedBuildTargetRenderers = true;
-                        if (!TryValidateBuildTargetRenderers(report.summary.platform, out string targetReason))
+                        BuildTarget platform = report.summary.platform;
+                        if (!OmniBuildTargetCapabilityValidator.TryValidate(
+                                platform,
+                                PlayerSettings.GetGraphicsAPIs(platform),
+                                PlayerSettings.GetUseDefaultGraphicsAPIs(platform),
+                                out string capabilityReason))
+                        {
+                            throw new BuildFailedException(OmniL10n.Tr(
+                                "Omni camera '{0}' in scene '{1}' cannot be built for {2}. {3}",
+                                radialCameras[cameraIndex].name,
+                                scene.path,
+                                platform,
+                                capabilityReason));
+                        }
+
+                        if (!TryValidateBuildTargetRenderers(platform, out string targetReason))
                         {
                             throw new BuildFailedException(
                                 $"Omni camera '{radialCameras[cameraIndex].name}' in scene '{scene.path}' " +

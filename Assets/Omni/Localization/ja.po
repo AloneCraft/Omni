@@ -3827,3 +3827,18 @@ msgstr "Scene \"{0}\" のLight Probe空間の問題: {1}"
 
 msgid "Run Validate in the Omni Light Probe Space Inspector of the display root to review the diagnosis and apply the confirmed repair when it is unambiguous."
 msgstr "表示RootのOmni Light Probe SpaceのInspectorでValidateを実行して診断を確認し、一意に修復できる場合は確認付きの修復を適用してください。"
+
+msgid "Omni 0.1 does not support logarithmic rendering on {0}. Build this scene for Windows, macOS, Linux, or the web with WebGPU."
+msgstr "Omni 0.1では{0}で対数レンダリングを使えません。このSceneはWindows、macOS、Linux、またはWebGPUのWeb向けにビルドしてください。"
+
+msgid "Omni Radial shaders require Shader Model 4.5, which WebGL 2 cannot run. In Player Settings > Web > Other Settings, turn off Auto Graphics API and keep WebGPU as the only graphics API. Current graphics APIs: {0}."
+msgstr "OmniのRadial ShaderはShader Model 4.5を必要とし、WebGL 2では動きません。Player Settings > Web > Other SettingsでAuto Graphics APIを外し、Graphics APIをWebGPUだけにしてください。現在のGraphics API: {0}。"
+
+msgid "Omni Radial shaders require Shader Model 4.5, which OpenGL ES 3.0 devices cannot run. Remove OpenGLES3 from the graphics APIs for {0}. Current graphics APIs: {1}."
+msgstr "OmniのRadial ShaderはShader Model 4.5を必要とし、OpenGL ES 3.0の端末では動きません。{0}のGraphics APIからOpenGLES3を外してください。現在のGraphics API: {1}。"
+
+msgid "Omni Radial shaders require Shader Model 4.5, which OpenGL on macOS (up to 4.1) cannot run. Use Metal for macOS. Current graphics APIs: {0}."
+msgstr "OmniのRadial ShaderはShader Model 4.5を必要とし、macOSのOpenGL（4.1まで）では動きません。macOSではMetalを使ってください。現在のGraphics API: {0}。"
+
+msgid "Omni camera '{0}' in scene '{1}' cannot be built for {2}. {3}"
+msgstr "Scene '{1}' のOmniカメラ '{0}' は{2}向けにビルドできません。{3}"
