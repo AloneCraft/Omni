@@ -15,9 +15,9 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | Batch Rendering | `Assets/Omni/Runtime/BatchRendering/`、`Editor/BatchRendering/` | BRG resident、culling、GPU buffer、Camera Component Entity ID単位のpacket。 |
 | Editor | `Assets/Omni/Editor/` | Scene View viewport、Overlay、入力、Picking、診断、生成・検証ツール。 |
 | Generator | `Assets/Omni/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
-| Verification | `Assets/Omni/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。 |
+| Verification | `Assets/Omni/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。外部から取り込んだ資産を含まない。 |
 | Demos | `Assets/Omni/Demo/` | Earth to MoonとPlanet Tourの配布デモ。 |
-| Development | `Assets/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化。Asset Store配布対象外。 |
+| Development | `Assets/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化、開発専用の検証Scene（`Assets/Development/Verification/`。Terminal、APV、性能計測、目視デモ）。Asset Store配布対象外。 |
 | External templates | `Assets/Scenes/` など各提供物の既定パス | 提供元の構造を変更せず導入する検証用プロジェクト。Asset Store配布対象外。 |
 | User Generated | `Assets/Radial/`、`ProjectSettings/Omni/Generated.manifest.json` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物とGUIDマニフェスト。 |
 

@@ -82,7 +82,7 @@ Scene固有の操作（Bake／Captureなど）は、メニューではなく対�
 
 ### 床UVの実旧式との比較
 
-`Decal Octave Demo` ウィンドウ下段の「床 UV デモを開く」は、投影比較とは別の `Functions/FloorUvDemo.unity` を開きます。「現在の床 UV 補正」と「実旧式の床 UV 補間」を選び、`0.01 → 1 → 0.01` を比較します。投影ProjectorはOFF、対数形状・深度はONのままです。同じ橙／青16×16 checkerと粗い2三角形の平面で、実旧式のUV補間誤差を見やすくします。Terminal元meshや旧Projector復元の完全再現ではありません。
+`Decal Octave Demo` ウィンドウ下段の「床 UV デモを開く」は、投影比較とは別の `Assets/Development/Verification/Functions/FloorUvDemo.unity`（開発環境だけ）を開きます。「現在の床 UV 補正」と「実旧式の床 UV 補間」を選び、`0.01 → 1 → 0.01` を比較します。投影ProjectorはOFF、対数形状・深度はONのままです。同じ橙／青16×16 checkerと粗い2三角形の平面で、実旧式のUV補間誤差を見やすくします。Terminal元meshや旧Projector復元の完全再現ではありません。
 
 床だけを既存のBRG除外指定でNative/Legacyへ固定し、全体backendは変更しません。現在式／旧式の材質とquadは永続assetなので、式とStepの変更はUndoでき、そのままScene保存・再読込みできます。窓を閉じても設定は戻りません。Play中、Projector有効、未知の材質/Shader/meshなど前提外の状態では切替を拒否します。
 
@@ -92,9 +92,9 @@ Scene固有の操作（Bake／Captureなど）は、メニューではなく対�
 
 ### DecalのOctaveStep比較
 
-目視確認は `Window > Omni Development > Verification > Decal Octave Demo` を開きます。「検証シーンを開く」で `Functions/DecalDemo.unity` を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。OctaveStep `1 / 0.1 / 0.01` と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
+目視確認は `Window > Omni Development > Verification > Decal Octave Demo` を開きます。「検証シーンを開く」で `Assets/Development/Verification/Functions/DecalDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。OctaveStep `1 / 0.1 / 0.01` と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
 
-`build-decal-verification` は `Assets/Omni/Verification/Functions/Decal.unity` の固定fixtureと `DecalDemo.unity` の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
+`build-decal-verification` は配布する `Assets/Omni/Verification/Functions/Decal.unity` の固定fixtureと、開発環境の `DecalDemo.unity` の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
 
 `run-decal-verification-tests` は設定済みのDBuffer経路をForward／Forward+、Legacy／BRG、原点／Terminalと同じroot平行移動 `(74, 364, -2419)` で描画します。床checkerと投影checkerを別々に測り、Radial `OctaveStep = 1 / 0.1 / 0.01` の色分類と位置を比較します。Legacyの投影checkerにはStandard比較も含みます。GPU ID maskに加えて両色が十分に描かれたことを確認し、結果を `TestResults/DecalSurfaceOctave/<RunId>/` と `TestResults/DecalOctave/<RunId>/` に保存します。
 
@@ -147,6 +147,16 @@ Standard URP ShaderのModule Scene（`Functions/Shaders/Modules`。カタログ�
 - `resave-asset:<path>`: Assetを変更せずに保存し直します。Unity／URPの保存時の自動更新だけで出る差分を、Omniの処理による差分と区別します。
 
 Radial状態を前提にするテストは、Sceneを開いた直後に `RadialLoadedScenesScope.Enter(scene)` で切り替え、finallyで `Dispose` して標準へ戻します（`Omni.Manager.Tests`と`OmniVerification.Tests`に同じ補助があります）。切替はMaterialのShaderをその場で差し替えるため、戻さないと追跡中のMaterialがRadialのまま残ります。対象Sceneを渡し、テストランナーの既定Scene（Main CameraとDirectional Light）にRadialCameraを足してdirtyにしないようにします。
+
+## 配布パッケージの受入
+
+1. `export-omni-package` で `TestResults/Distribution/Omni-0.1.0.unitypackage` を書き出す。書き出しの前に `OmniDistributionPackageBuilder` が依存の閉包と取り込み資産（package の `Samples~` や TMP Essentials と同じ GUID）を検査し、違反があれば `Omni-0.1.0.dependency-violations.txt` に一覧を書いて止まる。
+2. `Tools/Test-OmniUnityPackage.ps1` で、パッケージの中身が manifest と一致し、開発専用の資産を含まないことを確かめる。
+3. マイルストーンでは `Tools/Invoke-OmniCleanImportAcceptance.ps1` を、テンプレートのまま（構成名 `Urp`）と、`-WithEntities -WithVfxGraph`（`Urp-Entities-VfxGraph`）で1回ずつ実行する。Unity 同梱の URP テンプレート（`com.unity.template.urp-blank`）から試験用プロジェクトを `..\OmniCleanImport\<RunId>-<構成>` に作り、Input System と、指定したときは Entities、VFX Graph だけをこのリポジトリと同じ版にそろえて import する。
+   - 合格の条件: コンパイルエラーが 0。`Assets/Omni` の Scene・Prefab・asset・Material に missing script／reference が 0。Shader エラーが 0。Hub の Smoke に Failed が無い（VFX Graph や Entities が無い環境の経路は理由付きの Unsupported）。
+   - 結果は `TestResults/CleanImport/<RunId>-<構成>/` の `clean-import.json`、各段のログ、`scan.txt`、`smoke.json`。
+   - 検査コード（`Tools/CleanImportCheck`）は試験用プロジェクトにだけ置き、Omni の型へは反射で触れる（Omni の assembly がコンパイルに失敗しても検査コードは動く）。Smoke は購入者と同じく Hub を開いて Play へ入り、`RenderingRegressionSuiteRunner.RunSuite` を呼ぶ。Smoke だけはウィンドウのある Editor で実行する（batchmode では VFX Graph の粒子がシミュレーションされても描かれず、VFX 系と ECS-002 の描画サンプルが 0 になる）。テンプレート由来の「Packages with Errors」ダイアログが出たら閉じる（Omni とは無関係。原因は未特定）。
+   - 自分が動かす Unity を1つに保つため、開発 Editor を閉じてから実行する。メモリ使用率が 85% を超えていれば止まる。
 
 ## Omni導入前の状態へ戻す（デバッグ用）
 

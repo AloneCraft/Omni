@@ -422,6 +422,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - import 試験で見つかって直したもの（2026-10-01）:
   - `Omni.Manager` が Cinemachine を必須にしていた（`OmniValidator` が `CinemachineBrain` 型を直接使う）。README の対応環境（URP と Input System）に Cinemachine は無く、URP テンプレートのプロジェクトではコンパイルに失敗した。検出を型名で行い、asmdef の参照を外した。
   - `Assets/Omni/Demo/PlanetTour` は、配布する Scene から参照されない残骸だった。Unity サンプルのモデル（`SamplesFixture.fbx`、`UnityMaterialBall.fbx` など）を含み、Prefab 3つは Cinemachine のコンポーネントを持ち（Cinemachine の無い環境では missing script）、`Earth.prefab` の元 Prefab は開発環境にも無く、`LightingData.asset` は存在しない Scene を参照していた。配布の原則に従い、GUID ごと `Assets/Development/Samples/PlanetTour` へ移した（天体テクスチャと Volume Profile は開発側の Galaxy が使う）。
+- 受入の結果（2026-10-01、`TestResults/CleanImport/20261001-final-*`、パッケージ sha256 `978bea46…`、資産 1227）: テンプレートのまま（Entities と VFX Graph なし）と、Entities と VFX Graph ありの両方で、コンパイルエラー 0、`Assets/Omni` の Scene 36 個などの missing script／reference 0、Shader エラー 0。Hub の Smoke は前者が Passed 6／Unsupported 14（VFX 系は VFX Graph なし、ECS 系は Entities なしの理由付き）、後者が 20 件すべて Passed（ウィンドウのある Editor で実行）。
+
+### VERIFICATION-PLAYER-001: Hub の Player での確認が未検証
+
+- 状態: 未検証（2026-10-01）。
+- Fact: Hub は Play 中だけ有効な URP 資産を `OmniVerification_URP`（回帰用 Forward／Forward+ の Renderer 2本）へ切り替える（`OmniVerificationPipelineScope`、2026-09-30）。Player でも同じ部品が切り替えるが、この形になってから Player のビルドと実行は確かめていない。開発用の `RenderingRegressionPlayerBuilder` も専用の URP 資産を扱っていない。
+- 仮説（未確認）: Player のビルドで URP が Shader variant を間引く基準は Quality／Graphics に登録された URP 資産なので、部品からだけ参照される専用資産の機能（Forward+、Decal の DBuffer など）の variant が間引かれ、Player で描画が欠けうる。
+- 次: Hub を含む Player を作り、Smoke の結果を Editor と比べる。欠けるなら購入者向けの手順（専用資産を品質レベルに登録する等）か、ビルド時の検査を決める。
 
 ### SHADER-QUALITY-004: API によって結果が変わりうる Shader の警告
 

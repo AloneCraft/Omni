@@ -19,7 +19,7 @@
 | --- | --- |
 | `Hub` | D01 の巨大三角形・交差条件、共通 Fixture、Light/Decal、実 VFX、ECS→Omni BRG を統合する Runtime 入口 |
 | `Omni_EditorSceneView` | 共通 Fixture を使う Scene View、Selection、Picking、Gizmo、複数 View の入口 |
-| `Omni_Performance` | 同じ Fixture / VFX / ECS 経路を使う負荷計測入口 |
+| `Omni_Performance` | 同じ Fixture / VFX / ECS 経路を使う負荷計測入口（開発環境だけ。`Assets/Development/Verification/Functions/Diagnostics/`） |
 | `Isolation/Omni_Test_VfxDecal` | VFX-012 URP Lit Decalだけを開く短時間調査Scene |
 | `Isolation/Omni_Test_ScaleProjection` | SCL-001とLogical camera配置を開く短時間調査Scene |
 | `Isolation/Omni_Test_RenderBuffers` | BUF-001のPass／補助buffer調査Scene |
