@@ -153,9 +153,9 @@ namespace Omni.Editor.Manager.Tests
             // Moduleは共通操作の主Cameraを持ちます。標準へ戻した後は、そのRadialCameraが無効です。
             Assert.That(Object.FindObjectsByType<Camera>(FindObjectsInactive.Include).All(camera=>
                 camera.GetComponent<RadialCamera>()==null||!camera.GetComponent<RadialCamera>().enabled),Is.True);
-            // 元／Omniの組と閉包ownerの組、名札、影を受ける床の6枚です。
+            // 元／Omniの組と閉包ownerの組、影を受ける床の5枚です（名札は共通操作のUIで出し、材質を持たない）。
             var initial=OmniMaterialScanner.ScanUsedInActiveScene();
-            Assert.That(initial,Has.Count.EqualTo(6));
+            Assert.That(initial,Has.Count.EqualTo(5));
             Assert.That(initial.Any(entry=>entry.ShaderName=="GUI/Text Shader"),Is.False);
             Assert.That(initial.Any(entry=>
                 entry.RadialState==RadialVersionState.Unsupported||

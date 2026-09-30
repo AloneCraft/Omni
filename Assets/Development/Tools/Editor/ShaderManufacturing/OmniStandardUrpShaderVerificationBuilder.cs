@@ -6,7 +6,6 @@ using System.Security.Cryptography;
 using System.Text;
 using Omni.Converter;
 using Omni.Verification;
-using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -37,15 +36,11 @@ namespace Omni.Editor.Manager
             MaterialRoot+"/TerrainFixture";
         private const string TerrainDataPath=
             TerrainFixtureRoot+"/ComparisonTerrain.asset";
-        private const string TmpFontPath=
-            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
-        private const string TmpUrpLitMaterialPath=
-            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string EvidenceRoot="TestResults/ShaderVerification";
         private const string ModuleGenerationStamp=
-            "__OmniStandardUrpVerificationModule_v6";
+            "__OmniStandardUrpVerificationModule_v7";
         private const string UnsupportedGenerationStamp=
-            "__OmniUnsupportedShaderVerification_v4";
+            "__OmniUnsupportedShaderVerification_v5";
         private const string ModuleCameraName="Main Camera";
         private const string ModuleLightName="Verification Directional Light";
         private const int ModuleCaptureWidth=640;
@@ -202,7 +197,6 @@ namespace Omni.Editor.Manager
 
             EnsureFolder(MaterialRoot);
             DeleteUnexpectedGeneratedMaterials(entries);
-            SyncLabelMaterials(entries.Count);
 
             EnsureFolder(ModuleSceneRoot);
             var expectedModulePaths=new HashSet<string>(StringComparer.Ordinal);
@@ -226,7 +220,17 @@ namespace Omni.Editor.Manager
                 SceneManager.MoveGameObjectToScene(fixtureRoot,module);
                 GameObject pair=CreatePair(fixtureRoot.transform,entries[index],index);
                 CreateGenerationStamp(fixtureRoot.transform,ModuleGenerationStamp);
-                CreateModuleEnvironment(module,fixtureRoot,pair.transform,ComputeFocus(pair));
+                OmniVerificationSceneControls controls=
+                    CreateModuleEnvironment(module,fixtureRoot,pair.transform,ComputeFocus(pair));
+                controls.ConfigureLabels(
+                    Path.GetFileNameWithoutExtension(entries[index].SourcePath),
+                    new[]
+                    {
+                        new OmniVerificationSceneControls.ColumnLabel("URP",FindFixture(pair.transform,"Source")),
+                        new OmniVerificationSceneControls.ColumnLabel(
+                            "Radial identity",FindFixture(pair.transform,"Identity")),
+                        new OmniVerificationSceneControls.ColumnLabel("Radial log",FindFixture(pair.transform,"Omni")),
+                    });
                 if(!EditorSceneManager.SaveScene(module,modulePath,false))
                 {
                     throw new IOException("Could not save shader verification module: "+modulePath);
@@ -319,8 +323,7 @@ namespace Omni.Editor.Manager
                     throw new InvalidOperationException(
                         "Unsupported module did not produce exactly three conversion diagnostics: "+
                         radial.Reason);
-                Renderer[] fixtures=root.GetComponentsInChildren<Renderer>(true)
-                    .Where(renderer=>renderer.GetComponent<TextMeshPro>()==null).ToArray();
+                Renderer[] fixtures=root.GetComponentsInChildren<Renderer>(true);
                 int diagnosticRenderers=fixtures.Count(renderer=>renderer.sharedMaterials.Any(
                     material=>material!=null&&material.shader!=null&&
                     material.shader.name==OmniMaterialShaderSwitchService.DiagnosticShaderName));
@@ -491,10 +494,19 @@ namespace Omni.Editor.Manager
                     omniFixture.transform.localPosition,
                     sourceFixture.transform.localScale,0);
             }
-            CreateLabel(root.transform,
-                sourceName+"\nURP                Radial identity                Radial log",
-                $"{MaterialRoot}/Labels/{index+1:00}_Label.mat");
             return root;
+        }
+
+        /// <summary>Moduleの比較列（Source／Identity／Omni）のFixtureを返します。</summary>
+        private static Transform FindFixture(Transform pair,string column)
+        {
+            string prefix=column+" - ";
+            foreach(Transform child in pair)
+            {
+                if(child.name.StartsWith(prefix,StringComparison.Ordinal))
+                    return child;
+            }
+            throw new InvalidOperationException("Module fixture was not found: "+column+" in "+pair.name);
         }
 
         private static void DeleteUnexpectedGeneratedMaterials(
@@ -508,14 +520,12 @@ namespace Omni.Editor.Manager
                 string prefix=$"{MaterialRoot}/{index+1:00}_{safeName}";
                 expected.Add(prefix+"_Source.mat");
                 expected.Add(prefix+"_Omni.mat");
-                expected.Add($"{MaterialRoot}/Labels/{index+1:00}_Label.mat");
                 if(RequiresTerrainClosureFixture(entries[index].SourcePath))
                 {
                     expected.Add(prefix+"_ClosureSource.mat");
                     expected.Add(prefix+"_ClosureOmni.mat");
                 }
             }
-            expected.Add($"{MaterialRoot}/Labels/90_Label.mat");
             foreach(string guid in AssetDatabase.FindAssets(
                         "t:Material",new[] { MaterialRoot }))
             {
@@ -527,8 +537,7 @@ namespace Omni.Editor.Manager
                     file.EndsWith("_Source.mat",StringComparison.Ordinal)||
                     file.EndsWith("_Omni.mat",StringComparison.Ordinal)||
                     file.EndsWith("_ClosureSource.mat",StringComparison.Ordinal)||
-                    file.EndsWith("_ClosureOmni.mat",StringComparison.Ordinal)||
-                    file.EndsWith("_Label.mat",StringComparison.Ordinal);
+                    file.EndsWith("_ClosureOmni.mat",StringComparison.Ordinal);
                 if(numbered&&generatedSuffix&&!expected.Contains(path))
                 {
                     AssetDatabase.DeleteAsset(path);
@@ -846,73 +855,6 @@ namespace Omni.Editor.Manager
             return texture;
         }
 
-        private static void CreateLabel(Transform parent,string text,string materialPath)
-        {
-            var labelObject=new GameObject("Label");
-            labelObject.transform.SetParent(parent,false);
-            labelObject.transform.localPosition=new Vector3(0f,3.4f,0f);
-            labelObject.transform.localRotation=Quaternion.Euler(90f,0f,0f);
-            TextMeshPro label=labelObject.AddComponent<TextMeshPro>();
-            TMP_FontAsset font=AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TmpFontPath);
-            Material labelMaterial=GetOrCreateTmpLabelMaterial(materialPath);
-            if(font==null||labelMaterial==null)
-            {
-                throw new InvalidOperationException(
-                    "TMP LiberationSans SDF and TMP_SDF-URP Lit are required for verification labels.");
-            }
-            label.font=font;
-            label.fontSharedMaterial=labelMaterial;
-            label.text=text;
-            label.fontSize=4f;
-            label.alignment=TextAlignmentOptions.Center;
-            label.color=Color.white;
-            label.rectTransform.sizeDelta=new Vector2(12f,3f);
-        }
-
-        /// <summary>
-        /// 名札のMaterialを元のTMP URP Lit Materialと同じShaderへ揃えます。元のMaterialはOmniの切替やクリーンで
-        /// Radial版と元のShaderを行き来するため、最新と判定したModuleでも毎回揃えます（揃えないと、消えたShaderを
-        /// 参照した名札でScene BRGのPlay準備が止まります）。
-        /// </summary>
-        private static void SyncLabelMaterials(int count)
-        {
-            for(int index=0;index<count;index++)
-            {
-                SyncLabelMaterial($"{MaterialRoot}/Labels/{index+1:00}_Label.mat");
-            }
-            SyncLabelMaterial($"{MaterialRoot}/Labels/90_Label.mat");
-        }
-
-        private static void SyncLabelMaterial(string path)
-        {
-            if(AssetDatabase.LoadAssetAtPath<Material>(path)!=null&&GetOrCreateTmpLabelMaterial(path)==null)
-            {
-                throw new InvalidOperationException(
-                    "TMP_SDF-URP Lit source material is required for verification labels: "+TmpUrpLitMaterialPath);
-            }
-        }
-
-        private static Material GetOrCreateTmpLabelMaterial(string path)
-        {
-            EnsureFolder(Path.GetDirectoryName(path)?.Replace('\\','/'));
-            Material source=AssetDatabase.LoadAssetAtPath<Material>(TmpUrpLitMaterialPath);
-            if(source==null)
-                return null;
-            Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(material==null)
-            {
-                material=new Material(source) { name=Path.GetFileNameWithoutExtension(path) };
-                AssetDatabase.CreateAsset(material,path);
-            }
-            else
-            {
-                material.shader=source.shader;
-                material.CopyPropertiesFromMaterial(source);
-            }
-            EditorUtility.SetDirty(material);
-            return material;
-        }
-
         private static void CreateUnsupportedShaderModule()
         {
             Scene module=EditorSceneManager.NewScene(
@@ -927,14 +869,22 @@ namespace Omni.Editor.Manager
                 new Vector3(3.2f,0f,0f),
                 "Omni/Tests/Unsupported/UrpDeferredOnly",
                 new Color(1f,0.2f,0.1f,1f));
-            CreateLabel(root.transform,
-                "Expected conversion errors\nLegacy GUI/Text   Legacy Diffuse   URP Deferred-only",
-                $"{MaterialRoot}/Labels/90_Label.mat");
             CreateGenerationStamp(root.transform,UnsupportedGenerationStamp);
             // 変換診断は対数へ切り替えた時にだけ起きるため、この物体は動かさず（往復対象なし）、
             // Cameraは従来の撮影位置（中心の上4.5m・手前10m、視野60度）へ置きます。
-            CreateModuleEnvironment(module,root,null,new Vector3(0f,1.1f,0f),
-                new Vector3(0f,4.5f,-10f),60f);
+            OmniVerificationSceneControls controls=CreateModuleEnvironment(
+                module,root,null,new Vector3(0f,1.1f,0f),new Vector3(0f,4.5f,-10f),60f);
+            controls.ConfigureLabels(
+                "Expected conversion errors",
+                new[]
+                {
+                    new OmniVerificationSceneControls.ColumnLabel(
+                        "Legacy GUI/Text",root.transform.Find("LegacyGUIText")),
+                    new OmniVerificationSceneControls.ColumnLabel(
+                        "Legacy Diffuse",root.transform.Find("LegacyDiffuse")),
+                    new OmniVerificationSceneControls.ColumnLabel(
+                        "URP Deferred-only",root.transform.Find("UnsupportedUrpForward")),
+                });
 
             if(!EditorSceneManager.SaveScene(module,UnsupportedModuleScenePath,false))
                 throw new IOException("Could not save unsupported shader module: "+
@@ -1013,6 +963,9 @@ namespace Omni.Editor.Manager
             return cameras.Length==1&&cameras[0].name==ModuleCameraName&&
                 cameras[0].GetComponent<RadialCamera>()!=null&&
                 cameras[0].GetComponent<OmniVerificationSceneControls>()!=null&&
+                cameras[0].GetComponent<OmniVerificationSceneControls>().ColumnLabels.Count==3&&
+                cameras[0].GetComponent<OmniVerificationSceneControls>().ColumnLabels
+                    .All(column=>column.anchor!=null)&&
                 cameras[0].GetComponent<OmniVerificationFlyCamera>()!=null&&
                 root.GetComponent<OmniVerificationMotion>()!=null&&
                 module.GetRootGameObjects().Any(item=>item.name==ModuleLightName)&&
@@ -1023,11 +976,6 @@ namespace Omni.Editor.Manager
             GameObject root,OmniShaderCatalog.Entry entry,int index)
         {
             if(root.GetComponentsInChildren<TextMesh>(true).Length!=0)
-                return false;
-            TextMeshPro[] labels=root.GetComponentsInChildren<TextMeshPro>(true);
-            string labelPath=$"{MaterialRoot}/Labels/{index+1:00}_Label.mat";
-            if(labels.Length!=1||labels[0].fontSharedMaterial==null||
-               AssetDatabase.GetAssetPath(labels[0].fontSharedMaterial)!=labelPath)
                 return false;
             Renderer[] renderers=root.GetComponentsInChildren<Renderer>(true);
             bool shaderReferencesCurrent=
@@ -1067,17 +1015,13 @@ namespace Omni.Editor.Manager
             if(!SceneHasGenerationStamp(
                    UnsupportedModuleScenePath,UnsupportedGenerationStamp))
                 return false;
-            Material label=AssetDatabase.LoadAssetAtPath<Material>(
-                $"{MaterialRoot}/Labels/90_Label.mat");
             Material gui=AssetDatabase.LoadAssetAtPath<Material>(
                 $"{MaterialRoot}/Unsupported/LegacyGUIText.mat");
             Material diffuse=AssetDatabase.LoadAssetAtPath<Material>(
                 $"{MaterialRoot}/Unsupported/LegacyDiffuse.mat");
             Material unsupportedUrp=AssetDatabase.LoadAssetAtPath<Material>(
                 $"{MaterialRoot}/Unsupported/UnsupportedUrpForward.mat");
-            Material tmpSource=AssetDatabase.LoadAssetAtPath<Material>(TmpUrpLitMaterialPath);
-            return label!=null&&tmpSource!=null&&
-                    gui?.shader?.name=="GUI/Text Shader"&&
+            return gui?.shader?.name=="GUI/Text Shader"&&
                     diffuse?.shader?.name=="Legacy Shaders/Diffuse"&&
                     unsupportedUrp?.shader?.name==
                         "Omni/Tests/Unsupported/UrpDeferredOnly";
@@ -1097,10 +1041,10 @@ namespace Omni.Editor.Manager
                 marker.transform.SetParent(parent,false);
         }
 
-        private static void CreateModuleEnvironment(
+        private static OmniVerificationSceneControls CreateModuleEnvironment(
             Scene scene,GameObject moduleRoot,Transform motionTarget,Vector3 focus)
         {
-            CreateModuleEnvironment(scene,moduleRoot,motionTarget,focus,
+            return CreateModuleEnvironment(scene,moduleRoot,motionTarget,focus,
                 new Vector3(0f,4.8f,-9.5f),52f);
         }
 
@@ -1109,7 +1053,7 @@ namespace Omni.Editor.Manager
         /// 主CameraはRadialCamera（既定の写像、表示倍率は恒等）、自由飛行、共通操作を持ち、
         /// <paramref name="motionTarget"/> があればModule rootの往復対象にします。
         /// </summary>
-        private static void CreateModuleEnvironment(
+        private static OmniVerificationSceneControls CreateModuleEnvironment(
             Scene scene,GameObject moduleRoot,Transform motionTarget,Vector3 focus,
             Vector3 cameraOffset,float fieldOfView)
         {
@@ -1143,16 +1087,14 @@ namespace Omni.Editor.Manager
             OmniVerificationMotion motion=moduleRoot.AddComponent<OmniVerificationMotion>();
             if(motionTarget!=null)
                 motion.Configure(new[] { motionTarget },1f);
-            OmniVerificationSceneControls.Install(camera,motion,
+            return OmniVerificationSceneControls.Install(camera,motion,
                 AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.ThemeStyleSheet>(
                     OmniVerificationSceneControls.DefaultThemePath));
         }
 
         private static Vector3 ComputeFocus(GameObject root)
         {
-            Renderer[] fixtureRenderers=root.GetComponentsInChildren<Renderer>(true)
-                .Where(renderer=>renderer.GetComponent<TextMeshPro>()==null)
-                .ToArray();
+            Renderer[] fixtureRenderers=root.GetComponentsInChildren<Renderer>(true);
             if(fixtureRenderers.Length==0)
             {
                 throw new InvalidOperationException(
@@ -1390,7 +1332,7 @@ namespace Omni.Editor.Manager
 
         /// <summary>
         /// Module rootを主Cameraで撮影します。<paramref name="standard"/> ならRadialCameraを一時的に無効にした標準描画で撮ります。
-        /// 名札（TextMeshPro）と床は画素判定に入れないため撮影中だけ隠し、
+        /// 床は画素判定に入れないため撮影中だけ隠し、
         /// Particleは1秒進めてから撮ります。表示状態は撮影後に戻します。
         /// 非同期Shaderコンパイル中の最初の描画は未コンパイルの物体を描かないため、撮影中は同期コンパイルにします
         /// （作り直した直後の1枚目で床とOmni側が欠けたまま合格した観測に対する修正）。
@@ -1401,9 +1343,8 @@ namespace Omni.Editor.Manager
             RadialCamera radial=camera.GetComponent<RadialCamera>();
             bool radialEnabled=radial!=null&&radial.enabled;
             Color background=camera.backgroundColor;
-            GameObject[] hidden=root.GetComponentsInChildren<TextMeshPro>(true)
-                .Select(label=>label.gameObject)
-                .Concat(root.scene.GetRootGameObjects().Where(item=>item.name=="Plane"))
+            GameObject[] hidden=root.scene.GetRootGameObjects()
+                .Where(item=>item.name=="Plane")
                 .ToArray();
             bool[] hiddenStates=hidden.Select(item=>item.activeSelf).ToArray();
             bool asyncCompilation=ShaderUtil.allowAsyncCompilation;

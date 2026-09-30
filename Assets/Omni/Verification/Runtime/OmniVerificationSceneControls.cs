@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
@@ -10,6 +11,8 @@ namespace Omni.Verification
     /// Functions検証Sceneの主Cameraへ付ける共通操作です。Play中は画面左上のパネルから、
     /// 対数（Radial）／標準描画の切替、物体の往復、MotionVectorsの表示、検証一覧への復帰を行います。
     /// Edit ModeではScene ViewのOverlayとInspectorが同じ <see cref="SetRadialEnabled"/> を使います。
+    /// Sceneの説明文と比較列の見出しもここが持ち、Play中はパネルと画面上に、Edit ModeではScene Viewに出します
+    /// （3D文字の資産を使わないため）。
     /// </summary>
     /// <remarks>
     /// MotionVectorsの表示はURPのRendering Debugger（<see cref="DebugFullScreenMode.MotionVector"/>）を
@@ -26,6 +29,28 @@ namespace Omni.Verification
         internal const string MotionButtonName = "omni-verification-motion";
         internal const string MotionVectorsButtonName = "omni-verification-motion-vectors";
         internal const string BackButtonName = "omni-verification-back";
+        internal const string DescriptionLabelName = "omni-verification-description";
+        internal const string ColumnLabelClassName = "omni-verification-column-label";
+
+        /// <summary>列見出しを基準の物体から上へ離す距離（m）です。</summary>
+        public const float ColumnLabelHeight = 1.6f;
+
+        /// <summary>比較する列の見出しです。基準の物体の上に表示します。</summary>
+        [System.Serializable]
+        public struct ColumnLabel
+        {
+            [Tooltip("見出しの文字です。")]
+            public string text;
+
+            [Tooltip("見出しを出す位置の基準にする物体です。")]
+            public Transform anchor;
+
+            public ColumnLabel(string text, Transform anchor)
+            {
+                this.text = text;
+                this.anchor = anchor;
+            }
+        }
 
         /// <summary>Editorの生成器がパネルへ設定する、Omni同梱のRuntimeテーマです。</summary>
         public const string DefaultThemePath = "Assets/Omni/Runtime/UI/UnityDefaultRuntimeTheme.tss";
@@ -46,6 +71,14 @@ namespace Omni.Verification
         [SerializeField]
         private int m_SortingOrder = 1001;
 
+        [Tooltip("このSceneで何を確かめるかの説明です。")]
+        [SerializeField, TextArea]
+        private string m_Description = string.Empty;
+
+        [Tooltip("比較する列の見出しです。")]
+        [SerializeField]
+        private ColumnLabel[] m_ColumnLabels = System.Array.Empty<ColumnLabel>();
+
         private static string s_ReturnScenePath;
 
         private GameObject m_UiObject;
@@ -57,6 +90,7 @@ namespace Omni.Verification
         private bool m_ShowingMotionVectors;
         private DebugFullScreenMode m_PreviousFullScreenMode;
         private int m_PreviousFullScreenPercent;
+        private readonly List<Label> m_ColumnElements = new List<Label>();
 
         /// <summary>
         /// 検証一覧から開いたときに戻り先となるScene pathです。一覧を経由しないPlayでは空です。
@@ -107,6 +141,25 @@ namespace Omni.Verification
 
         /// <summary>MotionVectorsを表示中ならtrueです。</summary>
         public bool ShowingMotionVectors => this.m_ShowingMotionVectors;
+
+        /// <summary>このSceneで何を確かめるかの説明です。</summary>
+        public string Description => this.m_Description;
+
+        /// <summary>比較する列の見出しです。</summary>
+        public IReadOnlyList<ColumnLabel> ColumnLabels => this.m_ColumnLabels;
+
+        /// <summary>説明文と列見出しを設定します。表示中のパネルには次にパネルを作るときに反映します。</summary>
+        public void ConfigureLabels(string description, ColumnLabel[] columns)
+        {
+            this.m_Description = description ?? string.Empty;
+            this.m_ColumnLabels = columns ?? System.Array.Empty<ColumnLabel>();
+        }
+
+        /// <summary>列見出しを出すワールド位置です。基準の物体の上です。</summary>
+        public static Vector3 ColumnLabelPosition(ColumnLabel column)
+        {
+            return column.anchor.position + Vector3.up * ColumnLabelHeight;
+        }
 
         /// <summary>
         /// MotionVectorsを表示できる環境ならtrueです。URPのRendering DebuggerはEditorと開発ビルドにだけあります。
@@ -243,6 +296,47 @@ namespace Omni.Verification
             this.DestroyPanel();
         }
 
+        private void LateUpdate()
+        {
+            if (this.m_ColumnElements.Count == 0)
+            {
+                return;
+            }
+
+            Camera camera = this.GetComponent<Camera>();
+            IPanel panel = this.m_ColumnElements[0].panel;
+            if (camera == null || panel == null)
+            {
+                return;
+            }
+
+            // 見出しは物体のTransform位置（Radialの写像前）から置きます。Radial表示では物体が少し
+            // ずれて見えることがありますが、列の見出しとしては十分です。
+            for (int index = 0; index < this.m_ColumnElements.Count; index++)
+            {
+                Label element = this.m_ColumnElements[index];
+                ColumnLabel column = this.m_ColumnLabels[index];
+                if (column.anchor == null)
+                {
+                    element.style.display = DisplayStyle.None;
+                    continue;
+                }
+
+                Vector3 screen = camera.WorldToScreenPoint(ColumnLabelPosition(column));
+                if (screen.z <= 0f)
+                {
+                    element.style.display = DisplayStyle.None;
+                    continue;
+                }
+
+                Vector2 position = RuntimePanelUtils.ScreenToPanel(
+                    panel, new Vector2(screen.x, Screen.height - screen.y));
+                element.style.display = DisplayStyle.Flex;
+                element.style.left = position.x - element.resolvedStyle.width * 0.5f;
+                element.style.top = position.y - element.resolvedStyle.height;
+            }
+        }
+
         private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
             if (camera == null || camera.gameObject != this.gameObject)
@@ -296,6 +390,39 @@ namespace Omni.Verification
             title.style.paddingBottom = 4;
             title.style.fontSize = 13;
             panel.Add(title);
+
+            if (!string.IsNullOrEmpty(this.m_Description))
+            {
+                Label description = new Label(this.m_Description)
+                {
+                    name = DescriptionLabelName
+                };
+                description.style.color = Color.white;
+                description.style.backgroundColor = new Color(0.1f, 0.1f, 0.1f, 0.85f);
+                description.style.whiteSpace = WhiteSpace.Normal;
+                description.style.maxWidth = 360;
+                description.style.paddingLeft = 8;
+                description.style.paddingRight = 8;
+                description.style.paddingBottom = 4;
+                description.style.fontSize = 12;
+                panel.Add(description);
+            }
+
+            foreach (ColumnLabel column in this.m_ColumnLabels)
+            {
+                Label element = new Label(column.text);
+                element.AddToClassList(ColumnLabelClassName);
+                element.pickingMode = PickingMode.Ignore;
+                element.style.position = Position.Absolute;
+                element.style.color = Color.white;
+                element.style.backgroundColor = new Color(0.1f, 0.1f, 0.1f, 0.7f);
+                element.style.paddingLeft = 6;
+                element.style.paddingRight = 6;
+                element.style.fontSize = 13;
+                element.style.display = DisplayStyle.None;
+                root.Add(element);
+                this.m_ColumnElements.Add(element);
+            }
 
             this.m_RadialButton = CreateButton(RadialButtonName, () => this.SetRadialEnabled(!this.RadialEnabled));
             panel.Add(this.m_RadialButton);
@@ -365,6 +492,7 @@ namespace Omni.Verification
             this.m_RadialButton = null;
             this.m_MotionButton = null;
             this.m_MotionVectorsButton = null;
+            this.m_ColumnElements.Clear();
         }
 
         private void UpdateButtons()

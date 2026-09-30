@@ -39,6 +39,46 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void ConfigureLabels()
+        {
+            var cameraObject = new GameObject("Labels Camera", typeof(Camera));
+            var anchorObject = new GameObject("Labels Anchor");
+            try
+            {
+                anchorObject.transform.position = new Vector3(1f, 2f, 3f);
+                OmniVerificationSceneControls controls =
+                    OmniVerificationSceneControls.Install(cameraObject.GetComponent<Camera>(), null, null);
+                {
+                    // 既定では説明文も列見出しも無い
+                    Assert.That(controls.Description, Is.Empty);
+                    Assert.That(controls.ColumnLabels, Is.Empty);
+                }
+                {
+                    // 説明文と列見出しを保持し、見出しは基準の物体の上に置く
+                    controls.ConfigureLabels("Lit", new[]
+                    {
+                        new OmniVerificationSceneControls.ColumnLabel("URP", anchorObject.transform),
+                    });
+                    Assert.That(controls.Description, Is.EqualTo("Lit"));
+                    Assert.That(controls.ColumnLabels.Count, Is.EqualTo(1));
+                    Assert.That(OmniVerificationSceneControls.ColumnLabelPosition(controls.ColumnLabels[0]),
+                        Is.EqualTo(new Vector3(1f, 2f + OmniVerificationSceneControls.ColumnLabelHeight, 3f)));
+                }
+                {
+                    // nullは空として扱う
+                    controls.ConfigureLabels(null, null);
+                    Assert.That(controls.Description, Is.Empty);
+                    Assert.That(controls.ColumnLabels, Is.Empty);
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(anchorObject);
+                UnityEngine.Object.DestroyImmediate(cameraObject);
+            }
+        }
+
+        [Test]
         public void SetRadialEnabled()
         {
             {

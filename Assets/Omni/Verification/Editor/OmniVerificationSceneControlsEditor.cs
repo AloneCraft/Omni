@@ -257,6 +257,13 @@ namespace Omni.Verification.Editor
             }
 
             this.m_Root.Add(new Label(controls.gameObject.scene.name));
+            if (!string.IsNullOrEmpty(controls.Description))
+            {
+                this.m_Root.Add(new Label(controls.Description)
+                {
+                    style = { whiteSpace = WhiteSpace.Normal, maxWidth = 320, marginBottom = 4 }
+                });
+            }
             var radialButton = new Button();
             radialButton.clicked += () =>
             {
@@ -286,6 +293,59 @@ namespace Omni.Verification.Editor
             }
 
             this.m_Root.Add(status);
+        }
+    }
+
+    /// <summary>
+    /// Edit ModeのScene Viewへ、検証Sceneの比較列の見出しを基準の物体の上に描きます。
+    /// Play中はGame Viewのパネルが同じ見出しを出します。
+    /// </summary>
+    [InitializeOnLoad]
+    internal static class OmniVerificationSceneColumnLabels
+    {
+        private static GUIStyle s_Style;
+
+        static OmniVerificationSceneColumnLabels()
+        {
+            SceneView.duringSceneGui += Draw;
+        }
+
+        private static void Draw(SceneView sceneView)
+        {
+            if (Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+
+            OmniVerificationSceneControls[] all = Object.FindObjectsByType<OmniVerificationSceneControls>(
+                FindObjectsInactive.Exclude);
+            if (all.Length == 0)
+            {
+                return;
+            }
+
+            if (s_Style == null)
+            {
+                s_Style = new GUIStyle(EditorStyles.boldLabel)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    normal = { textColor = Color.white, background = Texture2D.grayTexture },
+                    padding = new RectOffset(6, 6, 2, 2)
+                };
+            }
+
+            foreach (OmniVerificationSceneControls controls in all)
+            {
+                foreach (OmniVerificationSceneControls.ColumnLabel column in controls.ColumnLabels)
+                {
+                    if (column.anchor == null || string.IsNullOrEmpty(column.text))
+                    {
+                        continue;
+                    }
+
+                    Handles.Label(OmniVerificationSceneControls.ColumnLabelPosition(column), column.text, s_Style);
+                }
+            }
         }
     }
 }

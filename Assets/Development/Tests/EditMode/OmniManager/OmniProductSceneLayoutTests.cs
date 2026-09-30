@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using Omni.Converter;
 using Omni.Editor.Manager;
+using Omni.Verification;
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -116,14 +117,9 @@ namespace Omni.Editor.Tests
         }
 
         [Test]
-        public void PositiveModulesUseDedicatedTmpUrpLitLabelsOnly()
+        public void PositiveModulesLabelTheirColumnsWithoutTextAssets()
         {
             SceneSetup[] setup=EditorSceneManager.GetSceneManagerSetup();
-            var labelMaterials=new System.Collections.Generic.HashSet<Material>();
-            Material tmpSource=AssetDatabase.LoadAssetAtPath<Material>(
-                "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat");
-            Assert.That(tmpSource,Is.Not.Null);
-            Assert.That(tmpSource.shader,Is.Not.Null);
             try
             {
                 string[] modules=OmniStandardUrpShaderVerificationBuilder.GetModuleScenePaths();
@@ -131,23 +127,23 @@ namespace Omni.Editor.Tests
                 foreach(string module in modules)
                 {
                     EditorSceneManager.OpenScene(module,OpenSceneMode.Single);
-                    Assert.That(Object.FindObjectsByType<TextMesh>(FindObjectsInactive.Include),Is.Empty,
-                        module+" must not contain legacy TextMesh.");
-                    TextMeshPro[] labels=Object.FindObjectsByType<TextMeshPro>(FindObjectsInactive.Include);
-                    Assert.That(labels,Has.Length.EqualTo(1),module);
-                    Material material=labels[0].fontSharedMaterial;
-                    Assert.That(material,Is.Not.Null,module);
-                    // 名札は元のTMP URP Lit Material（現在はOmniのRadial版Shaderを参照）と同じShaderに揃えます。
-                    Assert.That(material.shader,Is.SameAs(tmpSource.shader),module);
-                    Assert.That(labelMaterials.Add(material),Is.True,
-                        module+" must own a dedicated label Material.");
+                    // 名札は3D文字の資産（TextMesh／TextMeshPro）を使わず、共通操作のUIで出す。
+                    Assert.That(Object.FindObjectsByType<TextMesh>(FindObjectsInactive.Include),Is.Empty,module);
+                    Assert.That(Object.FindObjectsByType<TextMeshPro>(FindObjectsInactive.Include),Is.Empty,module);
+                    OmniVerificationSceneControls controls=
+                        Object.FindAnyObjectByType<OmniVerificationSceneControls>(FindObjectsInactive.Include);
+                    Assert.That(controls,Is.Not.Null,module);
+                    Assert.That(controls.Description,Is.Not.Empty,module);
+                    Assert.That(controls.ColumnLabels.Select(column=>column.text),
+                        Is.EqualTo(new[] { "URP","Radial identity","Radial log" }),module);
+                    Assert.That(controls.ColumnLabels.All(column=>column.anchor!=null),Is.True,module);
                 }
             }
             finally
             {
                 RestoreSceneSetup(setup);
             }
-            Assert.That(labelMaterials,Has.Count.EqualTo(OmniStandardUrpShaderVerificationBuilder.ModuleCount));
+            Assert.That(AssetDatabase.IsValidFolder(MaterialRoot+"/Labels"),Is.False);
         }
 
         [Test]
@@ -159,10 +155,18 @@ namespace Omni.Editor.Tests
                 EditorSceneManager.OpenScene(
                     OmniStandardUrpShaderVerificationBuilder.UnsupportedModuleScenePath,
                     OpenSceneMode.Single);
+                // TextMeshは意図した負例（Legacy GUI/Text）の1つだけで、名札は共通操作のUIで出す。
                 Assert.That(Object.FindObjectsByType<TextMesh>(FindObjectsInactive.Include),
                     Has.Length.EqualTo(1));
                 Assert.That(Object.FindObjectsByType<TextMeshPro>(FindObjectsInactive.Include),
-                    Has.Length.EqualTo(1));
+                    Is.Empty);
+                OmniVerificationSceneControls controls=
+                    Object.FindAnyObjectByType<OmniVerificationSceneControls>(FindObjectsInactive.Include);
+                Assert.That(controls,Is.Not.Null);
+                Assert.That(controls.Description,Is.EqualTo("Expected conversion errors"));
+                Assert.That(controls.ColumnLabels.Select(column=>column.text),
+                    Is.EqualTo(new[] { "Legacy GUI/Text","Legacy Diffuse","URP Deferred-only" }));
+                Assert.That(controls.ColumnLabels.All(column=>column.anchor!=null),Is.True);
                 AssertShader("LegacyGUIText","GUI/Text Shader");
                 AssertShader("LegacyDiffuse","Legacy Shaders/Diffuse");
                 AssertShader("UnsupportedUrpForward",

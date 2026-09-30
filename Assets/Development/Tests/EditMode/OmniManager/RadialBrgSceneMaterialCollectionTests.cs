@@ -886,7 +886,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result, Does.StartWith("Loaded Scene BRG sidecars ready:"));
             HashSet<Material> sources =
                 RadialSceneBrgEditorIntegration.CollectSceneMaterialsForTests(scene);
-            Assert.That(sources.Count, Is.GreaterThanOrEqualTo(4));
+            // Terrain閉包の元／Radial版と影の受け面です（名札はTextMeshProの材質を使わなくなった）。
+            Assert.That(sources.Count, Is.GreaterThanOrEqualTo(3));
             foreach (Material source in sources)
             {
                 AssertSidecarContract(source);
