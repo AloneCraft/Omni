@@ -12,11 +12,10 @@ using Object = UnityEngine.Object;
 
 namespace Omni.Verification.Editor
 {
-    /// <summary>固定64分割fixtureと、保存可能な目視用Terminal checkerデモを別Sceneへ生成します。</summary>
-    public static class DecalVerificationSceneBuilder
+    /// <summary>固定64分割のDecal fixture Sceneを生成します。</summary>
+    public static partial class DecalVerificationSceneBuilder
     {
         public const string ScenePath = RenderingRegressionSceneBuilder.Scenes + "/Decal.unity";
-        internal const string DemoScenePath = RenderingRegressionSceneBuilder.Scenes + "/DecalDemo.unity";
         public const string CameraName = "Decal Verification Camera";
         public const string ReceiverName = "Decal Checker Receiver";
         public const string ProjectorName = "Decal Checker Projector";
@@ -28,12 +27,6 @@ namespace Omni.Verification.Editor
         public const string AlphaCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalAlphaChecker_Source.mat";
         public const string LightmapCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalLightmapChecker_Source.mat";
         public const string LightmapCheckerTexturePath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalLightmapChecker_Texture.asset";
-        internal const string TerminalGraphPath = "Assets/Scenes/Terminal/Shaders/Decal_Graph.shadergraph";
-        internal const string TerminalCheckerTexturePath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalTerminalChecker_Texture.asset";
-        internal const string TerminalCheckerMaskTexturePath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalTerminalChecker_Mask.asset";
-        internal const string TerminalCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalTerminalChecker_Source.mat";
-        internal static string TerminalCheckerRadialMaterialPath => RadialMaterialConverter.GetOmniOutputPath(TerminalCheckerMaterialPath);
-        internal static string TerminalCheckerRadialShaderPath => RadialMaterialConverter.GetOmniOutputPath(TerminalGraphPath);
         private const string CheckerGraphPath = RenderingRegressionSceneBuilder.Generated + "/Shaders/DecalChecker_Source.shadergraph";
         private const string PackageDecalGraphPath = "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
         private const string ReceiverMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalReceiver_Source.mat";
@@ -42,43 +35,49 @@ namespace Omni.Verification.Editor
         [MenuItem("Window/Omni Development/Verification/Build Decal Verification")]
         private static void BuildMenu() => Debug.Log(Build());
 
-        /// <summary>専用の2 Sceneだけを加算生成し、元Sceneの未保存内容とactive Sceneを保持します。</summary>
+        /// <summary>専用Sceneだけを加算生成し、元Sceneの未保存内容とactive Sceneを保持します。</summary>
         public static string Build()
         {
-            ValidateEditorState();
+            var paths = new List<string> { ScenePath };
+            AddDevelopmentScenePaths(paths);
+            ValidateEditorState(paths);
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
             Scene previousActive = SceneManager.GetActiveScene();
-            Scene previousTarget = SceneManager.GetSceneByPath(ScenePath);
-            Scene previousDemo = SceneManager.GetSceneByPath(DemoScenePath);
-            bool reloadsSetup = (previousTarget.IsValid() && previousTarget.isLoaded) ||
-                (previousDemo.IsValid() && previousDemo.isLoaded);
+            var previousTargets = new Scene[paths.Count];
+            bool reloadsSetup = false;
+            for (int index = 0; index < paths.Count; index++)
+            {
+                previousTargets[index] = SceneManager.GetSceneByPath(paths[index]);
+                reloadsSetup |= previousTargets[index].IsValid() && previousTargets[index].isLoaded;
+            }
             // Additive生成・終了でUnityのactive Lightmap配列が変わっても、元Sceneをreloadせず戻します。
             LightmapsMode previousLightmapsMode = LightmapSettings.lightmapsMode;
             LightmapData[] previousLightmaps = CopyLightmaps(LightmapSettings.lightmaps);
-            string[] paths = { ScenePath, DemoScenePath };
-            Scene[] previousTargets = { previousTarget, previousDemo };
-            Scene[] generatedScenes = new Scene[paths.Length];
+            Scene[] generatedScenes = new Scene[paths.Count];
             try
             {
                 EnsureFolder(RenderingRegressionSceneBuilder.Scenes);
                 EnsureFolder(RenderingRegressionSceneBuilder.Generated + "/Materials");
                 EnsureFolder(RenderingRegressionSceneBuilder.Generated + "/Shaders");
-                Material decal = CreateCheckerMaterial(CreateCheckerTexture());
+                var decals = new List<Material> { CreateCheckerMaterial(CreateCheckerTexture()) };
                 Material receiver = CreateSurfaceMaterial(SurfaceCheckerMaterialPath,
                     "Universal Render Pipeline/Lit", Color.white, CreateSurfaceCheckerTexture());
                 Material marker = CreateSurfaceMaterial(MarkerMaterialPath,
                     "Universal Render Pipeline/Unlit", new Color(1f, 0.85f, 0.08f, 1f));
                 CreateInputCheckerMaterials();
-                Material terminalDecal = CreateTerminalCheckerMaterial();
+                AddDevelopmentSceneDecals(decals);
+                if (decals.Count != paths.Count)
+                    throw new InvalidOperationException("Each Decal scene needs exactly one projector material.");
                 RadialMaterialConverter.SaveGuidManifest();
-                for (int index = 0; index < paths.Length; index++)
+                for (int index = 0; index < paths.Count; index++)
                 {
+                    EnsureFolder(Path.GetDirectoryName(paths[index])?.Replace('\\', '/'));
                     string previousGuid = AssetDatabase.AssetPathToGUID(paths[index]);
                     Scene scene = generatedScenes[index] = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
                     SceneManager.SetActiveScene(scene);
                     if (previousTargets[index].IsValid() && previousTargets[index].isLoaded)
                         EditorSceneManager.CloseScene(previousTargets[index], true);
-                    PopulateScene(index == 0 ? decal : terminalDecal, receiver, marker);
+                    PopulateScene(decals[index], receiver, marker);
                     if (!EditorSceneManager.SaveScene(scene, paths[index]))
                         throw new IOException("Could not save Decal scene: " + paths[index]);
                     if (!string.IsNullOrEmpty(previousGuid) && AssetDatabase.AssetPathToGUID(paths[index]) != previousGuid)
@@ -102,9 +101,15 @@ namespace Omni.Verification.Editor
                 }
                 finally { RestoreLightmaps(previousLightmapsMode, previousLightmaps); }
             }
-            return "Built fixed Decal verification: " + ScenePath + "; visual Terminal checker demo: " + DemoScenePath +
+            return "Built Decal verification: " + string.Join(", ", paths) +
                 "; restored lightmaps=" + previousLightmaps.Length + ", mode=" + previousLightmapsMode;
         }
+
+        // 開発環境だけの目視デモ（DecalDemo）は Assets/Development 側の partial が足す。
+        // 配布パッケージでは実装が無く、呼び出しごと消える。
+        static partial void AddDevelopmentScenePaths(List<string> paths);
+
+        static partial void AddDevelopmentSceneDecals(List<Material> decals);
 
         private static LightmapData[] CopyLightmaps(LightmapData[] source)
         {
@@ -166,13 +171,16 @@ namespace Omni.Verification.Editor
             CreateLight(root.transform);
         }
 
-        private static void ValidateEditorState()
+        private static void ValidateEditorState(IReadOnlyList<string> paths)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("Decal verification generation requires Edit Mode.");
-            Scene target = SceneManager.GetSceneByPath(ScenePath);
-            Scene demo = SceneManager.GetSceneByPath(DemoScenePath);
-            bool reloadsSetup = (target.IsValid() && target.isLoaded) || (demo.IsValid() && demo.isLoaded);
+            bool reloadsSetup = false;
+            foreach (string path in paths)
+            {
+                Scene target = SceneManager.GetSceneByPath(path);
+                reloadsSetup |= target.IsValid() && target.isLoaded;
+            }
             for (int index = 0; index < SceneManager.sceneCount; index++)
             {
                 Scene scene = SceneManager.GetSceneAt(index);
@@ -182,7 +190,10 @@ namespace Omni.Verification.Editor
                         "Decal verification generation requires every loaded scene to be saved once; an untitled scene is loaded: " + scene.name);
                 // 初回生成は既存Sceneを閉じず、専用Sceneだけを加算して閉じます。
                 // 既に開いている対象を再生成する場合だけ、全構成の再読込にcleanを要求します。
-                if (scene.isDirty && (reloadsSetup || scene.path == ScenePath || scene.path == DemoScenePath))
+                bool isTarget = false;
+                foreach (string path in paths)
+                    isTarget |= scene.path == path;
+                if (scene.isDirty && (reloadsSetup || isTarget))
                     throw new InvalidOperationException(
                         "Decal verification generation stopped because a loaded scene is dirty: " + scene.path);
             }
@@ -369,56 +380,6 @@ namespace Omni.Verification.Editor
             return source;
         }
 
-        /// <summary>Terminal元Graphを変更せず、同じ通常変換経路へ目視用orange/blue checkerを渡します。</summary>
-        internal static Material CreateTerminalCheckerMaterial()
-        {
-            if (EditorApplication.isPlayingOrWillChangePlaymode)
-                throw new InvalidOperationException("Terminal checker generation requires Edit Mode.");
-            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(TerminalGraphPath);
-            if (shader == null) throw new InvalidOperationException("The original Terminal Decal Graph is unavailable.");
-            RequireTerminalProperty(shader, "_BaseMap", ShaderPropertyType.Texture);
-            RequireTerminalProperty(shader, "_MaskMap", ShaderPropertyType.Texture);
-            RequireTerminalProperty(shader, "_Color", ShaderPropertyType.Color);
-            string originalGraph = File.ReadAllText(TerminalGraphPath);
-            string originalGuid = AssetDatabase.AssetPathToGUID(TerminalGraphPath);
-            EnsureFolder(RenderingRegressionSceneBuilder.Generated + "/Materials");
-            Material source = CreateSourceMaterial(TerminalCheckerMaterialPath, shader);
-            source.SetTexture("_BaseMap", CreateTerminalCheckerTexture(TerminalCheckerTexturePath, false));
-            source.SetTextureScale("_BaseMap", Vector2.one);
-            source.SetTextureOffset("_BaseMap", Vector2.zero);
-            source.SetColor("_Color", Color.white);
-            // 元GraphはMAOSも投影するため、R=metal0/G=occlusion1/A=smoothness0を明示します。
-            // BaseMapのalpha=1はAlphaとMAOSAlphaの両方へ元Graphどおり接続されます。
-            source.SetTexture("_MaskMap", CreateTerminalCheckerTexture(TerminalCheckerMaskTexturePath, true));
-            source.SetTextureScale("_MaskMap", Vector2.one);
-            source.SetTextureOffset("_MaskMap", Vector2.zero);
-            Material radial = PrepareRadialMaterial(source);
-            if (AssetDatabase.GetAssetPath(radial.shader) != TerminalCheckerRadialShaderPath ||
-                AssetDatabase.GetAssetPath(radial) != TerminalCheckerRadialMaterialPath ||
-                File.ReadAllText(TerminalGraphPath) != originalGraph ||
-                AssetDatabase.AssetPathToGUID(TerminalGraphPath) != originalGuid)
-                throw new InvalidOperationException("Terminal checker conversion changed source identity or selected a different shader route.");
-            RequireTerminalProperty(radial.shader, "_BaseMap", ShaderPropertyType.Texture);
-            RequireTerminalProperty(radial.shader, "_MaskMap", ShaderPropertyType.Texture);
-            RequireTerminalProperty(radial.shader, "_Color", ShaderPropertyType.Color);
-            if (radial.GetTexture("_BaseMap") != source.GetTexture("_BaseMap") ||
-                radial.GetTexture("_MaskMap") != source.GetTexture("_MaskMap") ||
-                radial.GetColor("_Color") != Color.white || radial.FindPass("DBufferProjector") < 0)
-                throw new InvalidOperationException("Terminal checker texture/color/Projector pass contract was not preserved.");
-            RadialMaterialConverter.SaveGuidManifest();
-            // Radial版の写し（TerminalCheckerRadialMaterialPath）は検証用に用意するだけで、Sceneは元のMaterialを保存します。
-            return source;
-        }
-
-        /// <summary>
-        /// Terminal checkerのRadial版の写しを用意して返します。Sceneが参照しないため、これを使う検証が先に呼びます。
-        /// </summary>
-        internal static Material EnsureTerminalCheckerRadialMaterial()
-        {
-            CreateTerminalCheckerMaterial();
-            return AssetDatabase.LoadAssetAtPath<Material>(TerminalCheckerRadialMaterialPath);
-        }
-
         /// <summary>元のMaterialのRadial版の写しを用意して返します（無ければ生成し、あれば作り直します）。</summary>
         internal static Material RadialVersionOf(Material source)
         {
@@ -464,41 +425,6 @@ namespace Omni.Verification.Editor
                     if (mapped != projector.material) projector.material = mapped;
                 }
             }
-        }
-
-        private static void RequireTerminalProperty(Shader shader, string name, ShaderPropertyType type)
-        {
-            int index = shader.FindPropertyIndex(name);
-            if (index < 0 || shader.GetPropertyType(index) != type)
-                throw new InvalidOperationException("Terminal Decal Graph property contract changed: " + name + " must be " + type + ".");
-        }
-
-        private static Texture2D CreateTerminalCheckerTexture(string path, bool neutralMask)
-        {
-            int size = neutralMask ? 1 : 16;
-            var generated = new Texture2D(size, size, TextureFormat.RGBA32, false, neutralMask)
-            {
-                name = Path.GetFileNameWithoutExtension(path), filterMode = FilterMode.Point,
-                wrapMode = TextureWrapMode.Clamp, anisoLevel = 0
-            };
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-                pixels[y * size + x] = neutralMask ? new Color32(0, 255, 0, 0) :
-                    ((x + y) & 1) == 0 ? new Color32(255, 112, 0, 255) : new Color32(0, 80, 255, 255);
-            generated.SetPixels32(pixels);
-            generated.Apply(false, false);
-            Texture2D existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-            if (existing == null)
-            {
-                AssetDatabase.CreateAsset(generated, path);
-                return generated;
-            }
-            EditorUtility.CopySerialized(generated, existing);
-            Object.DestroyImmediate(generated);
-            EditorUtility.SetDirty(existing);
-            AssetDatabase.SaveAssetIfDirty(existing);
-            return existing;
         }
 
         /// <summary>Functions/Decal の各入力を単独で測る元材質を、通常の変換器で準備します。</summary>

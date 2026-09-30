@@ -16,14 +16,13 @@ using Object = UnityEngine.Object;
 namespace Omni.Verification.Editor
 {
     /// <summary>共通 Fixture と3つの統合入口 Scene を決定的に生成します。</summary>
-    public static class RenderingRegressionSceneBuilder
+    public static partial class RenderingRegressionSceneBuilder
     {
         public const string Root = "Assets/Omni/Verification";
         public const string Scenes = Root + "/Functions";
         public const string Generated = Root + "/Generated";
         public const string RuntimeScene = Root + "/Hub.unity";
         public const string EditorScene = Scenes + "/Diagnostics/Omni_EditorSceneView.unity";
-        public const string PerformanceScene = Scenes + "/Diagnostics/Omni_Performance.unity";
         public const string IsolationScenes = Scenes + "/Isolation";
         public const string VfxDecalIsolationScene =
             IsolationScenes + "/Omni_Test_VfxDecal.unity";
@@ -86,8 +85,7 @@ namespace Omni.Verification.Editor
             ValidateDepthMaterialKeywords("runtime scene");
             BuildStandaloneScene(EditorScene, "Omni Editor Scene View", panel, fixture,
                 includeEcs: false, ecsMaterial: null, includeVfx: true, vfxAssets: vfxAssets);
-            BuildStandaloneScene(PerformanceScene, "Omni Performance", panel, fixture,
-                includeEcs: true, ecsMaterial: ecsMaterial, includeVfx: true, vfxAssets: vfxAssets);
+            BuildDevelopmentScenes(panel, fixture, ecsMaterial, vfxAssets);
             BuildIsolationScenes(panel, fixture, ecsMaterial, vfxAssets);
             DecalVerificationSceneBuilder.Build();
             ValidateDepthMaterialKeywords("scene generation");
@@ -99,6 +97,14 @@ namespace Omni.Verification.Editor
                 "four isolation scenes; " + ownershipResult + "; D01 GUID preserved; " +
                 "D02-D04 retained pending visual acceptance.";
         }
+
+        // 開発環境だけの Scene（性能計測の Omni_Performance）は Assets/Development 側の partial が作る。
+        // 配布パッケージでは実装が無く、呼び出しごと消える。
+        static partial void BuildDevelopmentScenes(
+            PanelSettings panel,
+            GameObject fixture,
+            Material ecsMaterial,
+            VisualEffectAsset[] vfxAssets);
 
         private static void MigrateD01PreservingGuid()
         {
@@ -616,7 +622,7 @@ namespace Omni.Verification.Editor
 
         private static void CreateAndRegisterRendererModes()
         {
-            const string sourcePath = "Assets/Omni/Verification/Settings/PC_High_Renderer.asset";
+            const string sourcePath = "Assets/Settings/PC/PC_High_Renderer.asset";
             UniversalRendererData source =
                 AssetDatabase.LoadAssetAtPath<UniversalRendererData>(sourcePath);
             if (source == null)

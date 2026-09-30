@@ -885,7 +885,7 @@ namespace Omni.Editor.Manager.Tests
         public void Patcher_CompleteRadialStencil_DoesNotDuplicateOwnedContract()
         {
             const string path =
-                "Assets/Omni/Verification/Settings/Stencil/StencilOnly.shader";
+                "Assets/SharedAssets/Shaders/HLSL/StencilOnly.shader";
             string source = ReadSource(path);
             Assert.IsNotNull(source, path + " が見つかりません");
 

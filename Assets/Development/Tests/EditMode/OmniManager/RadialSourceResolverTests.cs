@@ -42,7 +42,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Shader radialShader = AssetDatabase.LoadAssetAtPath<Shader>(
                 "Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader");
-            // Verification/Settings/Stencil/StencilOnly.shader はRenderObjectsのoverride用に
+            // SharedAssets/Shaders/HLSL/StencilOnly.shader はRenderObjectsのoverride用に
             // 対数契約を直接実装しているので、通常のURP Shaderの例にはURP Litを使います。
             Shader sourceShader = Shader.Find("Universal Render Pipeline/Lit");
             Assert.That(radialShader, Is.Not.Null);

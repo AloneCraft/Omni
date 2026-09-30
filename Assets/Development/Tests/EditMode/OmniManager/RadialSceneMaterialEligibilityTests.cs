@@ -116,7 +116,7 @@ namespace Omni.Editor.Manager.Tests
         public void NativeRadialMaterial_IsNotCountedAsApplied()
         {
             var material = AssetDatabase.LoadAssetAtPath<Material>(
-                "Assets/Omni/Verification/Settings/Stencil/StencilOnly_Mat.mat");
+                "Assets/Scenes/Terminal/Art/Props/Materials/StencilOnly_Mat.mat");
             Assert.That(material, Is.Not.Null);
             Assert.That(RadialSourceResolver.IsRadialInjected(material), Is.True);
             RadialSceneState before = RadialSceneMaterialState.Scan();

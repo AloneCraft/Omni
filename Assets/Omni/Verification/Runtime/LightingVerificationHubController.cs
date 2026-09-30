@@ -52,7 +52,12 @@ namespace Omni.Verification
                 ? "none" : LoadedScenePath));
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Reflection")) Load(LightingVerificationFeature.ReflectionProbes);
-            if (GUILayout.Button("APV")) Load(LightingVerificationFeature.AdaptiveProbeVolumes);
+            if (LightingVerificationPaths.TryGetScene(
+                    LightingVerificationFeature.AdaptiveProbeVolumes, out _) &&
+                GUILayout.Button("APV"))
+            {
+                Load(LightingVerificationFeature.AdaptiveProbeVolumes);
+            }
             if (GUILayout.Button("Lightmap")) Load(LightingVerificationFeature.Lightmaps);
             GUILayout.EndHorizontal();
 

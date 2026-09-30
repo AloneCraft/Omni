@@ -210,7 +210,7 @@ Shader "Hidden/Omni/Verification/LegacyFloorUvNegative"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Verification/Generated/Shaders/LegacyFloorUvNegative/LitForwardPass.hlsl"
+            #include "Assets/Development/Verification/Generated/Shaders/LegacyFloorUvNegative/LitForwardPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -401,7 +401,7 @@ Shader "Hidden/Omni/Verification/LegacyFloorUvNegative"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Verification/Generated/Shaders/LegacyFloorUvNegative/DepthOnlyPass.hlsl"
+            #include "Assets/Development/Verification/Generated/Shaders/LegacyFloorUvNegative/DepthOnlyPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -460,7 +460,7 @@ Shader "Hidden/Omni/Verification/LegacyFloorUvNegative"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Verification/Generated/Shaders/LegacyFloorUvNegative/LitDepthNormalsPass.hlsl"
+            #include "Assets/Development/Verification/Generated/Shaders/LegacyFloorUvNegative/LitDepthNormalsPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL

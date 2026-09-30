@@ -24,9 +24,9 @@ namespace Omni.Verification.Tests
             {
                 "Assets/Omni/Verification/Functions/Lighting/ReflectionProbes.unity",
                 "Assets/Omni/Verification/Functions/Lighting/RealtimeShadows.unity",
-                "Assets/Omni/Verification/Functions/Lighting/TerminalShadowIsolation.unity",
-                "Assets/Omni/Verification/Functions/Lighting/TerminalLightingRegression.unity",
-                "Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity",
+                "Assets/Development/Verification/Functions/Lighting/TerminalShadowIsolation.unity",
+                "Assets/Development/Verification/Functions/Lighting/TerminalLightingRegression.unity",
+                "Assets/Development/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity",
                 "Assets/Omni/Verification/Functions/Lighting/Lightmaps.unity"
             };
 
@@ -326,7 +326,7 @@ namespace Omni.Verification.Tests
         }
 
         private const string TerminalShadowIsolationScenePath =
-            "Assets/Omni/Verification/Functions/Lighting/TerminalShadowIsolation.unity";
+            "Assets/Development/Verification/Functions/Lighting/TerminalShadowIsolation.unity";
 
         private static TerminalShadowIsolationRoute[] FindIsolationRoutes(Scene scene)
         {
@@ -616,9 +616,9 @@ namespace Omni.Verification.Tests
         public void ApvScene_HasSavedBakedDataAndSceneRegistration()
         {
             const string scenePath =
-                "Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity";
+                "Assets/Development/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity";
             const string bakingSetPath =
-                "Assets/Omni/Verification/Generated/Lighting/" +
+                "Assets/Development/Verification/Generated/Lighting/" +
                 "AdaptiveProbeVolumes Baking Set.asset";
             ProbeVolumeBakingSet bakingSet =
                 AssetDatabase.LoadAssetAtPath<ProbeVolumeBakingSet>(bakingSetPath);
@@ -665,7 +665,7 @@ namespace Omni.Verification.Tests
         public void ApvScene_HasBakedGiSourcesAndPairedMovingWitness()
         {
             const string scenePath =
-                "Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity";
+                "Assets/Development/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity";
             Scene existingScene = SceneManager.GetSceneByPath(scenePath);
             bool closeWhenDone = !existingScene.IsValid() || !existingScene.isLoaded;
             Scene scene = closeWhenDone

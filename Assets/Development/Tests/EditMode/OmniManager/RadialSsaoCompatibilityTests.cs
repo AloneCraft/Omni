@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class RadialSsaoCompatibilityTests
     {
         private const string RadialRendererPath =
-            "Assets/Omni/Verification/Settings/PC_High_Renderer.asset";
+            "Assets/Settings/PC/PC_High_Renderer.asset";
         private const string ScreenRendererPath =
             "Assets/Settings/PC/PC_High_ScreenRenderer.asset";
 

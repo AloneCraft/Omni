@@ -13,7 +13,7 @@ namespace Omni.Verification.Editor
     /// （<see cref="OmniVerificationSceneControls"/>）を明示的に配線します。
     /// 比較Cameraを推測で変更しません。Shader Module Sceneは生成器が同じ配線を作ります。
     /// </summary>
-    public static class OmniVerificationFlyCameraSceneInstaller
+    public static partial class OmniVerificationFlyCameraSceneInstaller
     {
         internal readonly struct SceneCameraTarget
         {
@@ -27,30 +27,37 @@ namespace Omni.Verification.Editor
             internal string CameraName { get; }
         }
 
-        private static readonly SceneCameraTarget[] s_Targets =
+        private static SceneCameraTarget[] CreateTargets()
+        {
+            var targets = new List<SceneCameraTarget>(s_ProductTargets);
+            AddDevelopmentTargets(targets);
+            return targets.ToArray();
+        }
+
+        // 開発環境だけの Scene は Assets/Development 側の partial が足す。
+        static partial void AddDevelopmentTargets(List<SceneCameraTarget> targets);
+
+        private static readonly SceneCameraTarget[] s_ProductTargets =
         {
             new("Assets/Omni/Verification/Hub.unity", "Regression Camera"),
             new(DecalVerificationSceneBuilder.ScenePath, DecalVerificationSceneBuilder.CameraName),
-            new("Assets/Omni/Verification/Functions/DecalDemo.unity", DecalVerificationSceneBuilder.CameraName),
-            new("Assets/Omni/Verification/Functions/FloorUvDemo.unity", DecalVerificationSceneBuilder.CameraName),
             new("Assets/Omni/Verification/Functions/Depth/D02_EyePlaneStraddling.unity", "Reference Camera"),
             new("Assets/Omni/Verification/Functions/Depth/D03_DepthPrimingPasses.unity", "Reference Camera"),
             new("Assets/Omni/Verification/Functions/Depth/D04_HugeFloorLimit.unity", "Reference Camera"),
             new("Assets/Omni/Verification/Functions/Diagnostics/Omni_EditorSceneView.unity", "Regression Camera"),
-            new("Assets/Omni/Verification/Functions/Diagnostics/Omni_Performance.unity", "Regression Camera"),
             new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_EcsVfxHistory.unity", "Regression Camera"),
             new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_RenderBuffers.unity", "Regression Camera"),
             new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_ScaleProjection.unity", "Regression Camera"),
             new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_VfxDecal.unity", "Regression Camera"),
             new("Assets/Omni/Verification/Functions/Lighting/ReflectionProbes.unity", "Lighting Verification Camera"),
-            new("Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity", "Lighting Verification Camera"),
             new("Assets/Omni/Verification/Functions/Lighting/Lightmaps.unity", "Lighting Verification Camera"),
             new("Assets/Omni/Verification/Functions/Lighting/RealtimeShadows.unity", "Lighting Verification Camera"),
-            new("Assets/Omni/Verification/Functions/Lighting/TerminalLightingRegression.unity", "Lighting Verification Camera"),
-            new("Assets/Omni/Verification/Functions/Lighting/TerminalShadowIsolation.unity", "Lighting Verification Camera"),
             new("Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity", "Main Camera"),
             new("Assets/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison.unity", "Standard Main Camera"),
         };
+
+        // s_ProductTargets より後に初期化する（静的初期化子は宣言順に実行される）。
+        private static readonly SceneCameraTarget[] s_Targets = CreateTargets();
 
         internal static IReadOnlyList<SceneCameraTarget> Targets => s_Targets;
 

@@ -11,7 +11,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniRenderObjectsBrgCompatibilityValidatorTests
     {
         private const string StencilShaderPath =
-            "Assets/Omni/Verification/Settings/Stencil/StencilOnly.shader";
+            "Assets/SharedAssets/Shaders/HLSL/StencilOnly.shader";
         private const string StencilPassPath =
             "Assets/Omni/Runtime/Sharders/RadialStencilPass.hlsl";
 

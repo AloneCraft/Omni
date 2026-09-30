@@ -40,7 +40,7 @@ namespace Omni.Editor.Manager.Tests
             }
 
             m_TemporaryAnchorPath =
-                "Assets/Omni/Verification/Generated/Lighting/APV-Test-Anchor-" +
+                "Assets/Development/Verification/Generated/Lighting/APV-Test-Anchor-" +
                 System.Guid.NewGuid().ToString("N") + ".unity";
             if (!EditorSceneManager.SaveScene(active, m_TemporaryAnchorPath))
                 throw new System.InvalidOperationException(
@@ -896,7 +896,7 @@ namespace Omni.Editor.Manager.Tests
             Scene scene = EditorSceneManager.NewScene(
                 NewSceneSetup.EmptyScene, NewSceneMode.Additive);
             string path =
-                "Assets/Omni/Verification/Generated/Lighting/APV-Test-Scene-" +
+                "Assets/Development/Verification/Generated/Lighting/APV-Test-Scene-" +
                 System.Guid.NewGuid().ToString("N") + ".unity";
             if (!EditorSceneManager.SaveScene(scene, path))
                 throw new System.InvalidOperationException(

@@ -4,12 +4,13 @@ using UnityEngine;
 namespace Omni.Verification
 {
     /// <summary>照明検証シーンが担当する機能です。</summary>
+    /// <remarks>Scene に数値で保存されるので、値を明示して固定します。</remarks>
     public enum LightingVerificationFeature
     {
-        ReflectionProbes,
-        AdaptiveProbeVolumes,
-        TerminalLighting,
-        Lightmaps
+        ReflectionProbes = 0,
+        AdaptiveProbeVolumes = 1,
+        TerminalLighting = 2,
+        Lightmaps = 3
     }
 
     /// <summary>標準URPとOmniの線形HDR比較結果です。</summary>
@@ -190,33 +191,39 @@ namespace Omni.Verification
     }
 
     /// <summary>照明検証で共有するシーンと出力の規約です。</summary>
-    public static class LightingVerificationPaths
+    public static partial class LightingVerificationPaths
     {
         public const string Root = "Assets/Omni/Verification/Functions/Lighting";
         public const string ReflectionScene = Root + "/ReflectionProbes.unity";
         public const string RealtimeShadowScene = Root + "/RealtimeShadows.unity";
-        public const string TerminalShadowIsolationScene =
-            Root + "/TerminalShadowIsolation.unity";
-        public const string TerminalLightingScene =
-            Root + "/TerminalLightingRegression.unity";
-        public const string AdaptiveProbeVolumeScene = Root + "/AdaptiveProbeVolumes.unity";
         public const string LightmapScene = Root + "/Lightmaps.unity";
 
         public static string SceneFor(LightingVerificationFeature feature)
         {
+            if (TryGetScene(feature, out string path))
+                return path;
+            throw new ArgumentOutOfRangeException(nameof(feature), feature, null);
+        }
+
+        /// <summary>この環境にその機能の検証 Scene があるときだけ true を返します。</summary>
+        public static bool TryGetScene(LightingVerificationFeature feature, out string path)
+        {
             switch (feature)
             {
                 case LightingVerificationFeature.ReflectionProbes:
-                    return ReflectionScene;
-                case LightingVerificationFeature.AdaptiveProbeVolumes:
-                    return AdaptiveProbeVolumeScene;
-                case LightingVerificationFeature.TerminalLighting:
-                    return TerminalLightingScene;
+                    path = ReflectionScene;
+                    return true;
                 case LightingVerificationFeature.Lightmaps:
-                    return LightmapScene;
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(feature), feature, null);
+                    path = LightmapScene;
+                    return true;
             }
+
+            // APV と Terminal の Scene は開発環境（Assets/Development）にだけあります。
+            path = null;
+            GetDevelopmentScene(feature, ref path);
+            return path != null;
         }
+
+        static partial void GetDevelopmentScene(LightingVerificationFeature feature, ref string path);
     }
 }

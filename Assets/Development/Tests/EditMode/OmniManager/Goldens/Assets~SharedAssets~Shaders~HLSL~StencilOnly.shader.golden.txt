@@ -1,4 +1,4 @@
-Shader "Omni/Radial/Omni/Verification/Settings/Stencil/StencilOnly"
+Shader "Omni/Radial/SharedAssets/Shaders/HLSL/StencilOnly"
 {
     Properties
     {

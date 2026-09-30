@@ -20,17 +20,17 @@ namespace Omni.Verification.Editor
     {
         internal const string SourceShaderPath = "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
         internal const string SourceIncludes = "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders";
-        internal const string OutputRoot = RenderingRegressionSceneBuilder.Generated + "/Shaders/LegacyFloorUvNegative";
+        internal const string OutputRoot = DevelopmentVerificationPaths.Generated + "/Shaders/LegacyFloorUvNegative";
         internal const string ShaderPath = OutputRoot + "/LegacyFloorUv.shader";
         internal const string ShaderName = "Hidden/Omni/Verification/LegacyFloorUvNegative";
         internal const string ProvenancePath = OutputRoot + "/provenance.json";
         internal const string Header = "// Omni verification: actual pre-fix surface UV interpolation; radial geometry/depth remain enabled.\n";
         internal static readonly string[] PassFiles = { "LitForwardPass.hlsl", "DepthOnlyPass.hlsl", "LitDepthNormalsPass.hlsl" };
         internal const string HistoricalCommit = "e1af224c8864428c895081724355fbb868bcee04";
-        internal const string ScenePath = RenderingRegressionSceneBuilder.Scenes + "/FloorUvDemo.unity";
-        internal const string CurrentMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/FloorUvDemo_Current.mat";
-        internal const string HistoricalMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/FloorUvDemo_Historical.mat";
-        internal const string MeshPath = RenderingRegressionSceneBuilder.Generated + "/Meshes/FloorUvDemo_Quad.asset";
+        internal const string ScenePath = DevelopmentVerificationPaths.Scenes + "/FloorUvDemo.unity";
+        internal const string CurrentMaterialPath = DevelopmentVerificationPaths.Generated + "/Materials/FloorUvDemo_Current.mat";
+        internal const string HistoricalMaterialPath = DevelopmentVerificationPaths.Generated + "/Materials/FloorUvDemo_Historical.mat";
+        internal const string MeshPath = DevelopmentVerificationPaths.Generated + "/Meshes/FloorUvDemo_Quad.asset";
 
         /// <summary>明示操作専用。保存可能な材質/meshと別Sceneを生成し、元Sceneをreloadしません。</summary>
         internal static string BuildScene()
@@ -299,7 +299,9 @@ namespace Omni.Verification.Editor
         }
 
         internal static string Normalize(string text) => text.Replace("\r\n", "\n");
-        internal static string FileSha256(string path) => Hash(File.ReadAllBytes(path));
+        // git の core.autocrlf で checkout ごとに改行が変わるため、改行をそろえた内容で数える。
+        internal static string FileSha256(string path) =>
+            Hash(new UTF8Encoding(false).GetBytes(Normalize(File.ReadAllText(path))));
 
         private static SourceRecord Record(string source, string output, string text, int removed) => new()
         {

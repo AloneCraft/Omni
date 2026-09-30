@@ -157,14 +157,8 @@ MonoBehaviour:
     m_ScenePath: Assets/Omni/Verification/Functions/Depth/D04_HugeFloorLimit.unity
   - m_Group: Diagnostics
     m_ScenePath: Assets/Omni/Verification/Functions/Diagnostics/Omni_EditorSceneView.unity
-  - m_Group: Diagnostics
-    m_ScenePath: Assets/Omni/Verification/Functions/Diagnostics/Omni_Performance.unity
   - m_Group: Functions
     m_ScenePath: Assets/Omni/Verification/Functions/Decal.unity
-  - m_Group: Functions
-    m_ScenePath: Assets/Omni/Verification/Functions/DecalDemo.unity
-  - m_Group: Functions
-    m_ScenePath: Assets/Omni/Verification/Functions/FloorUvDemo.unity
   - m_Group: Isolation
     m_ScenePath: Assets/Omni/Verification/Functions/Isolation/Omni_Test_EcsVfxHistory.unity
   - m_Group: Isolation
@@ -174,17 +168,11 @@ MonoBehaviour:
   - m_Group: Isolation
     m_ScenePath: Assets/Omni/Verification/Functions/Isolation/Omni_Test_VfxDecal.unity
   - m_Group: Lighting
-    m_ScenePath: Assets/Omni/Verification/Functions/Lighting/AdaptiveProbeVolumes.unity
-  - m_Group: Lighting
     m_ScenePath: Assets/Omni/Verification/Functions/Lighting/Lightmaps.unity
   - m_Group: Lighting
     m_ScenePath: Assets/Omni/Verification/Functions/Lighting/RealtimeShadows.unity
   - m_Group: Lighting
     m_ScenePath: Assets/Omni/Verification/Functions/Lighting/ReflectionProbes.unity
-  - m_Group: Lighting
-    m_ScenePath: Assets/Omni/Verification/Functions/Lighting/TerminalLightingRegression.unity
-  - m_Group: Lighting
-    m_ScenePath: Assets/Omni/Verification/Functions/Lighting/TerminalShadowIsolation.unity
   - m_Group: PlanetSurface
     m_ScenePath: Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity
   - m_Group: Shaders

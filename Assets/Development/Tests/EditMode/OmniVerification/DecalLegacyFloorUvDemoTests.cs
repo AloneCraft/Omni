@@ -25,7 +25,7 @@ namespace Omni.Verification.Tests
             Assert.That(File.Exists(LegacyFloorUvDemoBuilder.ShaderPath), Is.True,
                 "承認済みの Editor 生成で LegacyFloorUvDemoBuilder.Build() を先に実行してください。");
             string source = File.ReadAllText(LegacyFloorUvDemoBuilder.SourceShaderPath);
-            Assert.That(File.ReadAllText(LegacyFloorUvDemoBuilder.ShaderPath),
+            Assert.That(LegacyFloorUvDemoBuilder.Normalize(File.ReadAllText(LegacyFloorUvDemoBuilder.ShaderPath)),
                 Is.EqualTo(LegacyFloorUvDemoBuilder.BuildShaderText(source)));
             var provenance = JsonUtility.FromJson<LegacyFloorUvDemoBuilder.Provenance>(
                 File.ReadAllText(LegacyFloorUvDemoBuilder.ProvenancePath));
@@ -40,7 +40,8 @@ namespace Omni.Verification.Tests
             foreach (string file in LegacyFloorUvDemoBuilder.PassFiles)
             {
                 string current = File.ReadAllText(LegacyFloorUvDemoBuilder.SourceIncludes + "/" + file);
-                string negative = File.ReadAllText(LegacyFloorUvDemoBuilder.OutputRoot + "/" + file);
+                string negative = LegacyFloorUvDemoBuilder.Normalize(
+                    File.ReadAllText(LegacyFloorUvDemoBuilder.OutputRoot + "/" + file));
                 Assert.That(negative, Is.EqualTo(LegacyFloorUvDemoBuilder.RevertSurfaceUv(current, file, out int removed)));
                 Assert.That(removed, Is.EqualTo(file == "LitForwardPass.hlsl" ? 6 : 2));
                 StringAssert.Contains("output.uv *= output.omniDepthPositionOS.w;", current);
