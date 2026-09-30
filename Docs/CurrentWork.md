@@ -248,14 +248,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Fact: censusのビルド（Shaderのコンパイルなし）の工程別時間は、EarthToMoonで174秒のうち「Writing asset files」が158秒（`resources.assets` 85秒、Sceneの`sharedassets0` 71秒）、Player向けのスクリプトのコンパイルは1.8秒（`report-last-build-steps`）。ビルドの前に、ステージした資産の取り込み（Asset Pipeline Refresh）が毎回25〜32秒ある。
 - 次（要相談）: 開発用ビルドの間だけ、目録などResources経由の未使用Shaderを収録しない方法。目録を収録の正本とする設計に関わる。
 
-### SHADER-BUDGET-001: デモの実Windows Playerビルドが variant 予算で止まる（原因特定済み、修正は判断待ち）
+### SHADER-BUDGET-001: デモの実Windows Playerビルドが variant 予算で止まる（解決済み、2026-09-30）
 
-- 状態: 原因を特定（2026-09-30）。修正は判断待ち。
-- Fact: `build-earthtomoon-windows`（D3D12単独）は、開始の約9分後に `Shader variant上限超過: shader=Omni/Radial/.../Shaders/Lit, pass=ForwardLit, stage=Fragment, variants=9,984, limit=8,192` で失敗する（`OmniShaderVariantBudget.PerStageLimit`、`Logs/Editor.log`）。
-- Fact: census は生き残りを記録した後に全部外す（order int.MaxValue-1）ので、予算検査（order int.MaxValue、`OmniShaderBuildGuard`）に一度も掛からない。census の Radial Lit の ForwardLit Fragment は 18,432 件（2 回の呼出しで最大 9,984）で、リネーム前（00:28）と後（07:04）、Forward+ 専用スコープの有無、SolarSystem のどれでも同じ。リネームが原因ではない。
-- Fact（原因）: 9月28日のコミット 99aecd80（DOTS Radial サンプル）が、製品の URP 資産 `Assets/Settings/PC/PC_High.asset` の `m_RendererDataList` へ開発用サンプルの Renderer を 2 つ足した（`Assets/Development/Samples/DotsRadial/Generated/Rendering/` の `DotsRadialForwardPlusRenderer.asset`、`DotsRadialRenderer2D.asset`）。URP は資産内の全 Renderer の和で variant を残す。この 2 つを外すと、census の EarthToMoon は全体 30,632 → 10,005 件、Radial Lit の ForwardLit Fragment は 18,432 → 6,144 件（最大 6,144）になり、予算に収まる。
-- Fact: 最後に成功した実ビルドは `Build/SolarSystem/Windows/build-report.json`（2026-09-27 03:13）で、99aecd80 より前。
-- 判断待ち: サンプルの Renderer を PC_High から外し、サンプル専用の URP 資産へ移すか（サンプルの Camera が使う Renderer 番号 5、6 が変わる）、デモのビルドの間だけ `OmniForwardPlusOnlyBuildScope` のように一覧から外すか。予算を上げる案は、上の測定から不要。
+- Fact（症状）: `build-earthtomoon-windows`（D3D12単独）は、開始の約9分後に `Shader variant上限超過: shader=Omni/Radial/.../Shaders/Lit, pass=ForwardLit, stage=Fragment, variants=9,984, limit=8,192` で失敗した（`OmniShaderVariantBudget.PerStageLimit`、`Logs/Editor.log`）。census は生き残りを記録した後に全部外す（order int.MaxValue-1）ので、予算検査（order int.MaxValue、`OmniShaderBuildGuard`）に一度も掛からず、気づけなかった。リネームとは無関係（census の値はリネーム前後で同じ）。
+- Fact（原因）: 9月28日のコミット 99aecd80（DOTS Radial サンプル）が、製品の URP 資産 `Assets/Settings/PC/PC_High.asset` の `m_RendererDataList` へ開発用サンプルの Renderer を 2 つ足していた（`DotsRadialForwardPlusRenderer`、`DotsRadialRenderer2D`）。URP は資産内の全 Renderer の和で variant を残す。census は 30,632 件で、Radial Lit の ForwardLit Fragment は 18,432 件（2 回の呼出しで最大 9,984）だった。
+- 対応（e52eb472、7a6de892、ee94ec57）: `PC_High` から 2 つを外し、サンプルの 2D Laboratory ごと削除した。Radial カメラを含む Player ビルドは、URP 資産の Renderer 一覧に `Assets/Development` の Renderer があると拒否する（`OmniForwardRenderingPathValidator.DescribeDevelopmentRenderers`）。
+- 結果: census は EarthToMoon 10,005 件（Radial 9,047 / 非Radial 958）、SolarSystem 9,499 件。Radial Lit の ForwardLit Fragment は 6,144 件（最大 6,144）。実ビルドは成功し（Shader ビルドガード `accepted variants=10,005`、D3D12 のみ、Shader 68 MB）、Player の受入は合格した（通し再生 p95 11.26 ms、p99 13.46 ms、全ショット NaN なし、Player ログのエラー 0）。
+- Guardrail: `Assets/Development` のサンプルが有効な URP 資産を書き換えると再発する。`DotsRadialSampleBuilder.Build` は今も有効な URP 資産へ `DotsRadialForwardPlusRenderer` を足す。生成後は `git checkout -- Assets/Settings/PC/PC_High.asset` で戻す（ビルドの検査が止める）。恒久対応（サンプル専用の URP 資産へ移す）は未実装。
 
 ### SHADER-CENSUS-001: census の直後に通常のビルドをすると Shader の無い Player ができる（修正済み）
 
@@ -269,11 +268,12 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Hypothesis: `PrepareScene` の後の再取り込み（ログに `ProjectSettings.asset` の取り込みが 2 回ある）で設定が読み直され、指定が外れた。未確認。
 - 対策: `EarthToMoonPlayerBuilder` / `SolarSystemPlayerBuilder` の `Build` に、コンパイルへ入る直前の D3D12 単独の検証（`RequireDirect3D12Only`）を足した。外れていれば数秒で失敗する。原因の確定は再発したとき。
 
-### RENDER-2D-001: 2D Rendererの資源のShaderがコンパイルされる（記録のみ）
+### RENDER-2D-001: 2D Rendererの資源のShaderがコンパイルされる（解決済み、2026-09-30）
 
-- Fact: コミット済みのURPグローバル設定の`Renderer2DResources.m_LightShader`は、Radial forkの`Assets/Omni/Radial/Universal Render Pipeline/Shaders/2D/Light2D.shader`を指している。
-- Fact: `PC_High`に2D Renderer（`DotsRadialRenderer2D`）があるので、URPは`Renderer2DResources`をPlayerに入れ、開発用ビルドでもRadialのLight2Dなどがコンパイルされる（census: 回帰3,106件、EarthToMoon 2,082件）。2D Rendererは製品でFail Closed（`OmniUniversalInvariants.md`）。closureは「対象ビルドのURP資産に2D Rendererが無いとき」だけ残さない。
-- 次（要相談）: 品質レベルのURP資産から2D Rendererを外すか、開発用ビルドの間だけ外すか。
+- 原因: `PC_High` に 2D Renderer（`DotsRadialRenderer2D`）が入っていたため、URP が `Renderer2DResources` を Player に入れていた（census: EarthToMoon で 2D Shader 20 個・2,082 件）。GlobalSettings の `Renderer2DResources` も Radial フォークを指していた。
+- 判断（ユーザー、2026-09-30）: URP の 2D Shader は Radial に変換しない。カタログにも登録しない（カタログは「標準→Radial」の対で、Radial 側が空だと未登録扱いになり、診断表示と Player ビルドの中止を招く）。Radial の 2D フォーク 13 個、Renderer2D のアダプターと台帳、DOTS Radial の 2D Lab は削除した（履歴に残る）。
+- 対応（7a6de892）: 材質の変換計画と Manager のスキャナは、URP 標準の 2D 材質 5 Shader（正確なパスで判定、`OmniRadialExemptShaders`）を「変換不要・対象外」にする。GlobalSettings は URP 原本へ戻した。Radial カメラが `Renderer2DData` を使う Player ビルドは常に失敗する。カタログは 17 件。census で 2D Shader は 0 個。
+- 使い方: 遠い位置の 2D は、RadialCamera を付けない別カメラで RenderTexture へ描き、メインカメラで合成する（`Assets/Omni/Documentation/ShaderAndMaterialWorkflow.md`）。
 
 ### RENDER-BRG-MV-001: Scene BRGの物体がObject MotionVectorsを書かない
 
