@@ -10,7 +10,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Paths_ResolveToUrpTwoDimensionalMaterialShaders()
         {
-            Assert.That(OmniRadialExemptShaders.Paths,Has.Count.EqualTo(5));
+            Assert.That(OmniRadialExemptShaders.Paths.Count,Is.EqualTo(5));
             for(int index=0;index<OmniRadialExemptShaders.Paths.Count;index++)
             {
                 string path=OmniRadialExemptShaders.Paths[index];
