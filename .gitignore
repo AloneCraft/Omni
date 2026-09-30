@@ -12,6 +12,7 @@
 #
 .utmp/
 /[Ll]ibrary/
+/[Ll]ibrary[.-][Bb]ak*/
 /[Tt]emp/
 /[Oo]bj/
 /[Bb]uild/
@@ -176,3 +177,13 @@ __pycache__/
 /Assets/Resources.meta
 /TestResults
 /work/
+
+# Local-only files: IDE/agent/QA working state (kept on disk, not versioned).
+/out
+/*.slnx
+/.vscode/
+/.claude/
+/.github/
+/qa/
+/QA_WORKFLOW.md
+/ExploratoryDebugging/
