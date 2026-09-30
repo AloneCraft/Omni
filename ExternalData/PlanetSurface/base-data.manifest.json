@@ -65,8 +65,8 @@
       "target": "WebGPU",
       "generatedAtBuild": true,
       "sourceProfile": "windows-standard",
-      "height": { "path": "Assets/OmniUserData/Generated/PlanetSurfaceBuild/WebGpuStandard/MoonHeight2880x1440-meters.bytes", "width": 2880, "height": 1440, "processing": "box-2x2-float32-v1" },
-      "albedo": { "path": "Assets/OmniUserData/Generated/PlanetSurfaceBuild/WebGpuStandard/MoonAlbedo2k.png", "width": 2048, "height": 1024, "processing": "box-2x2-rgb8-v1" },
+      "height": { "path": "Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/MoonHeight2880x1440-meters.bytes", "width": 2880, "height": 1440, "processing": "box-2x2-float32-v1" },
+      "albedo": { "path": "Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/MoonAlbedo2k.png", "width": 2048, "height": 1024, "processing": "box-2x2-rgb8-v1" },
       "sharedIdentity": ["bodyId", "radiusMeters", "generation.seed", "generation.algorithmVersion", "rocks"]
     }
   ],

@@ -1547,15 +1547,6 @@ msgstr "Renderer: {0}件\nTerrain: {1}件\n\nRadialCamera を MainCamera に確�
 msgid "Restore Original Materials"
 msgstr "元のマテリアルへ復元"
 
-msgid "No Radial materials are applied in this scene."
-msgstr "このシーンに Radial マテリアルは適用されていません。"
-
-msgid "Run this?"
-msgstr "実行しますか？"
-
-msgid "Run"
-msgstr "実行"
-
 msgid "Cancel"
 msgstr "キャンセル"
 

@@ -2,7 +2,7 @@
 
 外部テンプレートおよびサンプルは、提供元が定める既定のインポート先を維持する。
 Omni独自の `ReferenceScenes` や `Acceptance` フォルダーへ移動しない。生成したShader、Material、診断結果は
-`Assets/OmniUserData` に分離し、外部資産の元ファイルとGUIDを変更しない。
+`Assets/Radial` に分離し、外部資産の元ファイルとGUIDを変更しない。
 
 現在導入済みのURPテンプレートSceneは `Assets/Scenes/Cockpit`、`Garden`、`Oasis`、`Terminal` にある。
 付随する `Assets/SharedAssets`、`Assets/Settings`、`Assets/Tree_Textures`、`Assets/Tutorials`、
@@ -30,5 +30,5 @@ Package Managerから導入したURP Samplesは、Unityの既定位置
 ## 導入後の検証
 
 導入ごとに、元資産が既定パスにあること、GUID差分が意図したImportだけであること、Omniの生成物が
-`Assets/OmniUserData` に限定されることを確認する。標準URP Shaderは同梱カタログで解決し、不足を
+`Assets/Radial` に限定されることを確認する。標準URP Shaderは同梱カタログで解決し、不足を
 開発用生成器の自動実行で補わない。検証終了後も外部資産をOmni配布一覧へ追加しない。

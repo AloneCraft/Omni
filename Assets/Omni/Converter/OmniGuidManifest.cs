@@ -99,7 +99,7 @@ namespace Omni.Converter
             //
             // v1 は「生成物のパスと GUID」しか持たず、元へ戻すときは生成物パスの
             // 文字列から元パスを *推測* するしかありませんでした。その推測は
-            // Generated/User/ 配下・unity_builtin_extra・.fbx 以外のコンテナに属する
+            // 当時の Generated/User/（現在の Assets/Radial/User/）配下・unity_builtin_extra・.fbx 以外のコンテナに属する
             // 埋め込みマテリアルを構造的に扱えず、「復元完了と表示されて半分残る」
             // 原因になっていました。
             //
@@ -454,7 +454,7 @@ namespace Omni.Converter
         /// <para>
         /// <paramref name="source"/> を渡せる呼び出し（マテリアル変換など）は必ずこちらを使ってください。
         /// これが入っていないと Revert が生成物パスからの推測に頼ることになり、
-        /// <c>Generated/User/</c> 配下や埋め込みマテリアルを戻せません。
+        /// <c>Assets/Radial/User/</c> 配下や埋め込みマテリアルを戻せません。
         /// </para>
         /// </summary>
         public static void RecordGuid(string dstPath, UnityEngine.Object asset,

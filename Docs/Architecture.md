@@ -19,7 +19,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | Demos | `Assets/Omni/Demo/` | Earth to MoonとPlanet Tourの配布デモ。 |
 | Development | `Assets/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化。Asset Store配布対象外。 |
 | External templates | `Assets/Scenes/` など各提供物の既定パス | 提供元の構造を変更せず導入する検証用プロジェクト。Asset Store配布対象外。 |
-| User Generated | `Assets/OmniUserData/` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物とGUIDマニフェスト。 |
+| User Generated | `Assets/Radial/`、`ProjectSettings/Omni/Generated.manifest.json` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物とGUIDマニフェスト。 |
 
 ## データフロー
 
@@ -63,7 +63,7 @@ Scene View操作は、実OS入力またはUnity Editor入力から、viewport、
 
 ## 名前と生成物
 
-現行のプロジェクト名、namespace、生成契約は `Omni` です。Radial Shaderの公開識別子は `_RadialGlobal_*`、`OmniRadial*`、`OMNI_RADIAL_*` を使用します。配布に必要な固定資産は`Assets/Omni`、利用プロジェクトごとの再生成可能な成果物は`Assets/OmniUserData/Generated`へ置きます。生成物を直接の設計正本にせず、generator、manifest、変換規約を先に確認します。詳細は [RadialGenerator.md](RadialGenerator.md) を参照してください。
+現行のプロジェクト名、namespace、生成契約は `Omni` です。Radial Shaderの公開識別子は `_RadialGlobal_*`、`OmniRadial*`、`OMNI_RADIAL_*` を使用します。配布に必要な固定資産は`Assets/Omni`、利用プロジェクトごとの再生成可能な成果物は`Assets/Radial`（元の相対パスを保って`User`／`Project`／`Packages`等へ振り分け）へ置きます。生成物を直接の設計正本にせず、generator、manifest、変換規約を先に確認します。詳細は [RadialGenerator.md](RadialGenerator.md) を参照してください。
 
 ## デモと外部データ
 
