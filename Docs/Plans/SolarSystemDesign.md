@@ -35,7 +35,7 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 
 - 時計の正本は J2000.0 TT からの経過時間を Q63.64 秒で持つ `Omni.Units.Duration`(`SolarSystemClock`)。毎フレーム「実時間の差分 × 時間倍率」を固定小数点で足す。倍率は停止と ±{1 秒/秒, 1 日/時(24 倍), 1 分, 1 時間, 1 日, 1 週, 1 月, 1 年}/秒。既定は 24 倍(2026-09-27 のユーザー判断: 地球が実時間の 1 時間で 1 回自転する速さ。他の天体は実際の周期の比で回り、公転も 24 倍)。
 - UTC と TT は IERS の閏秒表で変換する(TT−UTC = 69.184 s、2017 年以降)。1972 年より前は 42.184 s に固定し、TDB と TT は同一視する(どちらも暦モデルの誤差より十分小さい)。
-- Standish Table 1 の有効範囲(1800〜2050 年)を出たら端で止め、HUD に表示する(Fail Closed)。範囲の内側へ向かう操作でだけ再開できる。
+- デモ全体の有効範囲は 1900〜2050 年(`SolarTime.ValidFromUtc/ValidToUtc`。惑星の Standish Table 1 と月の級数は 1800〜2050 年、衛星の暦が 1900〜2050 年なので全天体に共通する範囲)。範囲を出たら端で止め、HUD に表示する(Fail Closed)。範囲の内側へ向かう操作でだけ再開できる。
 - 起動時刻は現在の UTC。起動引数・URL クエリ `solar-epoch=<ISO 8601>`、`solar-timescale=<倍率>`、Scene の上書き値で固定できる(受入は固定時刻・倍率 0)。
 
 ## 暦
@@ -44,7 +44,8 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 - 倍精度の刻みは 30 AU で約 1 mm、1 AU で 30 µm で、暦モデルの誤差より 9〜12 桁小さい。評価の直後に Logical へ移し、カメラと天体の差は Logical で引いてから倍精度にする。
 - Horizons との差(2026-09-26 の実測、1850〜2050 年と 2016〜2026 年の月次): 水星 11.7″/3,095 km、金星 18.3″/9,691 km、地球 21.5″/15,486 km、火星 66.6″/70,717 km、木星 309″/1,149,805 km、土星 610″/4,395,661 km、天王星 103″/1,388,879 km、海王星 45″/1,099,284 km、月 13.1″/23.9 km(三角級数、2016〜2026 年の月次 132 件。当てはめに使っていない時刻での最大は経度 17.6″・緯度 16.6″・距離 9.5 km で、生成時のゲートは 60″/50 km)。テストの閾値はこの最大値の約 1.3 倍で、公称誤差は JPL の記載を参照。
 - 衛星 19 個(`SolarBody` の 10〜28。火星 2、木星 4、土星 7、天王星 5、海王星 1。月は上の三角級数)の惑星中心位置は `SatelliteEphemeris`(`SatelliteElementsTable.g.cs`、`Tools/FitSolarSystemSatelliteElements.py` が Horizons の惑星中心ベクトルへ当てて生成)。基準面は JPL 衛星平均要素の Laplace 面の極(天王星は自転軸)を当てはめで微調整した面で、窓の中心を 4 年間隔(1900〜2052 年)に置き、幅 8 年の窓ごとに a・e・i 一定、近点黄経と昇交点黄経が一定の速さで歳差し、平均経度が 2 次で進む楕円を最小二乗で当てはめて、隣り合う 2 窓の位置を Hann 窓の重みで混ぜる(連続)。全期間 1 本の式では、共鳴する系(Mimas–Tethys の秤動、Enceladus–Dione、ガリレオ衛星)で数千〜数万 km 外れたため区間ごとにした。範囲は 1900〜2050 年(Horizons は 1800 年や 2200 年まで持つ衛星もあるが、Triton が 1800-01-02 から)。JPL 平均要素の周期 P は衛星ごとに近点月と恒星月が混在していて使えず、歳差の初期値は距離 r と面外成分 z のスペクトルから推定する。
-- 衛星の誤差(Horizons の独立した 24 時点、2026-10-02): Phobos 3.7 km、Deimos 17 km、Io 116 km、Europa 1,289 km、Ganymede 1,422 km、Callisto 475 km、Mimas 641 km、Enceladus 1,038 km、Tethys 74 km、Dione 231 km、Rhea 127 km、Titan 147 km、Iapetus 1,570 km、Miranda 632 km、Ariel 123 km、Umbriel 290 km、Titania 848 km、Oberon 1,043 km、Triton 0.3 km。残る誤差の主因は衛星どうしの相互摂動の短周期項(例: Ganymede の Europa との会合周期 7.05 日、振幅約 0.05°)で、窓ごとの歳差楕円では表せない。改善する場合は、会合周期の引数(同じ惑星系の衛星の平均経度の差)の項を窓ごとに加える。
+- 衛星の暦には、窓ごとの歳差楕円に**摂動項**を足してある: 同じ惑星系の衛星の平均経度と、太陽の見かけの平均経度(惑星の日心平均経度、Standish の表)の整数係数の組合せ ψ = c₀·λ_自身 + Σ c·λ_相手を引数とし、軌道方向・動径方向へ sin/cos を足す(窓ごとに係数が違う、1 衛星あたり最大 6 項)。引数は全窓の残差から貪欲法で選び(残差の二乗和を全体の 2% 以上減らす項だけ)、係数は基本パラメータと同時に当てはめる。Ganymede では Io・Europa・Callisto との組合せ(Laplace 共鳴の会合項)が選ばれ、rms が 1,084 km から 96 km になった。
+- 衛星の誤差(Horizons の独立した 24 時点、1903〜2049 年、最大値、2026-10-02): Phobos 3.3 km、Deimos 17 km、Io 69 km、Europa 416 km、Ganymede 175 km、Callisto 290 km、Mimas 298 km、Enceladus 916 km、Tethys 55 km、Dione 182 km、Rhea 55 km、Titan 121 km、Iapetus 2,314 km、Miranda 89 km、Ariel 64 km、Umbriel 123 km、Titania 116 km、Oberon 171 km、Triton 0.2 km。摂動項の導入前(最大値): Europa 1,289 km、Ganymede 1,422 km、Enceladus 1,038 km、Iapetus 1,570 km、Oberon 1,043 km、Titania 848 km、Miranda 632 km、Mimas 641 km。Enceladus(惑星系の半径 252 km に対し約 3.6 倍)と Iapetus は、項数を 9・閾値 0.4% まで緩めても改善が小さく(Enceladus 453→447 km)、同じ形の項では頭打ち。改善するなら、近点・昇交点の経度を含む引数(共鳴の秤動)を候補へ加える。
 - GM は NAIF `gm_de440.tpc`(`BodyGmTable.g.cs`、`BodyGm`)。衛星の接触楕円の中心天体の GM は親の惑星と衛星の GM の和。
 
 - 直径・質量・環の寸法の正本は共有カタログ(`CelestialCatalogRuntime`、`SaturnRingSnapshotProvider`)で、時間で変わる近似モデル(Standish、月、IAU の自転)は出典付きのデモ内生成データとする。カタログのスキーマは拡張しない。形は IAU の三軸半径で、体積平均直径はカタログと 0.1% 以内(検査で確認)。

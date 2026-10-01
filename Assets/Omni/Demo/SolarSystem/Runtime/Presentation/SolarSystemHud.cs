@@ -140,7 +140,7 @@ namespace Omni.SolarSystem{
             };
             this.m_Status.text=$"{mode}\nNearest  {nearest}  ·  altitude  {FormatDistance(altitude)}\nSpeed  {FormatDistance(camera.LastSpeed)}/s\nSunlight on  {this.m_Director.Lighting.Target}  ({this.m_Director.Lighting.TargetDistance/PlanetEphemeris.AstronomicalUnitMeters:0.000} au)";
             this.m_Fps.text=this.m_SmoothedFrameSeconds>0?$"{1/this.m_SmoothedFrameSeconds:0.0} FPS  ·  {this.m_SmoothedFrameSeconds*1000:0.0} ms":"";
-            this.m_Warning.text=clock.RangeLimited?"Ephemeris valid 1800-2050: time stopped at the limit":"";
+            this.m_Warning.text=clock.RangeLimited?"Ephemeris valid 1900-2050: time stopped at the limit":"";
         }
 
         private void LateUpdate(){

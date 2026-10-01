@@ -4,7 +4,7 @@ namespace Omni.SolarSystem.Ephemeris{
     /// <summary>
     /// 衛星 19 個（<see cref="SolarBodies.Satellites"/>、月を除く）の惑星中心位置（J2000 黄道、メートル）。
     /// <see cref="SatelliteElementsTable"/> の窓ごとの楕円（a・e・i 一定、ϖ・Ω 一定の速さで歳差、λ は 2 次）を評価し、
-    /// 隣り合う 2 つの窓の位置を Hann 窓の重みで混ぜます。表は Horizons への当てはめで、範囲は
+    /// 各窓には、衛星どうしと太陽の見かけの経度の組合せを引数とする摂動項（軌道方向・動径方向）を足し、隣り合う 2 つの窓の位置を Hann 窓の重みで混ぜます。表は Horizons への当てはめで、範囲は
     /// <see cref="ValidFromYear"/>〜<see cref="ValidToYear"/> 年（外側は端の窓の外挿で、誤差が増える）。
     /// </summary>
     public static class SatelliteEphemeris{
@@ -79,7 +79,41 @@ namespace Omni.SolarSystem.Ephemeris{
             Double3 z=(bz+bx*dx+by*dy).Normalized;
             Double3 x=(bx-z*Double3.Dot(bx,z)).Normalized;
             Double3 y=Double3.Cross(z,x);
-            return x*lx+y*ly+z*lz;
+            Double3 position=x*lx+y*ly+z*lz;
+            int[] arguments=SatelliteElementsTable.TermArguments[index];
+            int termCount=arguments.Length/5;
+            if(termCount==0){return position;}
+            // 摂動項: 動径方向と軌道方向（進行方向）へ、衛星どうしと太陽の見かけの経度の組合せ ψ の sin/cos を足す。
+            Double3 radial=position*(1.0/position.Length);
+            Double3 normal=x*(si*sn)+y*(-si*cn)+z*ci;
+            Double3 along=Double3.Cross(normal,radial);
+            double[] coefficients=SatelliteElementsTable.TermCoefficients[index];
+            double dAlong=0,dRadial=0;
+            for(int j=0;j<termCount;j++){
+                int a0=j*5;
+                double psi=arguments[a0]*lambda;
+                for(int slot=0;slot<2;slot++){
+                    int other=arguments[a0+1+slot*2];
+                    if(other<0){continue;}
+                    int c=arguments[a0+2+slot*2];
+                    psi+=c*(other==SatelliteElementsTable.SunIndex
+                        ?SatelliteElementsTable.SunLongitudeRad[index]+SatelliteElementsTable.SunMeanMotionRadPerDay[index]*days
+                        :MeanLongitude(other,k,t));
+                }
+                int o2=(k*termCount+j)*4;
+                double sin=Math.Sin(psi),cos=Math.Cos(psi);
+                dAlong+=coefficients[o2]*sin+coefficients[o2+1]*cos;
+                dRadial+=coefficients[o2+2]*sin+coefficients[o2+3]*cos;
+            }
+            return position+along*dAlong+radial*dRadial;
+        }
+
+        /// <summary>衛星 other の窓 k の平均経度（t は窓の中心からの日数）。</summary>
+        private static double MeanLongitude(int other,int k,double t){
+            const int P=SatelliteElementsTable.ParameterCount;
+            double[] w=SatelliteElementsTable.Windows[other];
+            int o=k*P;
+            return w[o+1]+w[o+2]*t+0.5*w[o+3]*t*t;
         }
     }
 }

@@ -39,12 +39,13 @@ namespace Omni.SolarSystem.Tests{
 
 
         // 衛星の惑星中心位置の誤差の上限（km）。Horizons の独立した 24 時点（1903〜2049 年、名場面の日付を含む）の最大値（2026-10-02）の約 1.3 倍。
-        // 衛星どうしの相互摂動（Ganymede の Europa との会合周期 7.05 日など、振幅 0.05° 前後）は区間ごとの歳差楕円では表せず、誤差に残る。
+        // 区間ごとの歳差楕円に、衛星どうしと太陽の見かけの経度の組合せを引数とする摂動項（最大 6 項）を足してある。
+        // Enceladus・Iapetus は同じ形の項では頭打ちで、誤差が相対的に大きい。
         private static readonly Dictionary<SolarBody,double> SatelliteLimitsKm=new Dictionary<SolarBody,double>{
-            {SolarBody.Phobos,5},{SolarBody.Deimos,22},{SolarBody.Io,150},{SolarBody.Europa,1700},{SolarBody.Ganymede,1850},
-            {SolarBody.Callisto,620},{SolarBody.Mimas,830},{SolarBody.Enceladus,1350},{SolarBody.Tethys,100},{SolarBody.Dione,300},
-            {SolarBody.Rhea,170},{SolarBody.Titan,190},{SolarBody.Iapetus,2050},{SolarBody.Miranda,820},{SolarBody.Ariel,160},
-            {SolarBody.Umbriel,380},{SolarBody.Titania,1100},{SolarBody.Oberon,1360},{SolarBody.Triton,1},
+            {SolarBody.Phobos,5},{SolarBody.Deimos,22},{SolarBody.Io,90},{SolarBody.Europa,550},{SolarBody.Ganymede,230},
+            {SolarBody.Callisto,380},{SolarBody.Mimas,390},{SolarBody.Enceladus,1200},{SolarBody.Tethys,75},{SolarBody.Dione,240},
+            {SolarBody.Rhea,75},{SolarBody.Titan,160},{SolarBody.Iapetus,3000},{SolarBody.Miranda,120},{SolarBody.Ariel,85},
+            {SolarBody.Umbriel,160},{SolarBody.Titania,155},{SolarBody.Oberon,225},{SolarBody.Triton,1},
         };
 
         private static Reference Load(){
@@ -66,6 +67,15 @@ namespace Omni.SolarSystem.Tests{
             Assert.Throws<ArgumentOutOfRangeException>(()=>KeplerSolver.SolveEccentricAnomaly(double.NaN,0.1));
         }
 
+        /// <summary>デモ全体の有効範囲が、惑星・月・衛星の各表の有効範囲に含まれること（範囲内で表の外へ出ない）。</summary>
+        [Test]
+        public void DemoValidRangeIsInsideEveryEphemerisRange(){
+            double from=SolarTime.ValidFromUtc.Year,to=SolarTime.ValidToUtc.Year+1;
+            Assert.That(from,Is.GreaterThanOrEqualTo(StandishTable1.ValidFromYear));Assert.That(to,Is.LessThanOrEqualTo(StandishTable1.ValidToYear+1));
+            Assert.That(from,Is.GreaterThanOrEqualTo(MoonSeriesTable.ValidFromYear));Assert.That(to,Is.LessThanOrEqualTo(MoonSeriesTable.ValidToYear+1));
+            Assert.That(from,Is.GreaterThanOrEqualTo(SatelliteElementsTable.ValidFromYear));Assert.That(to,Is.LessThanOrEqualTo(SatelliteElementsTable.ValidToYear+1));
+        }
+
         [Test]
         public void TimeScalesMatchIersLeapSeconds(){
             Assert.That(SolarTime.TtSecondsToUtc(0),Is.EqualTo(new DateTime(2000,1,1,11,58,55,816,DateTimeKind.Utc)));
@@ -77,7 +87,8 @@ namespace Omni.SolarSystem.Tests{
             foreach(DateTime utc in new[]{new DateTime(1850,3,1,6,0,0,DateTimeKind.Utc),new DateTime(2026,9,26,12,34,56,DateTimeKind.Utc),new DateTime(2050,6,1,0,0,0,DateTimeKind.Utc)}){
                 Assert.That((SolarTime.TtSecondsToUtc(SolarTime.UtcToTtSeconds(utc))-utc).Duration().TotalMilliseconds,Is.LessThan(1),utc.ToString("O"));
             }
-            Assert.That(SolarTime.IsWithinValidRange(new DateTime(1799,12,31,0,0,0,DateTimeKind.Utc)),Is.False);
+            Assert.That(SolarTime.IsWithinValidRange(new DateTime(1899,12,31,0,0,0,DateTimeKind.Utc)),Is.False);
+            Assert.That(SolarTime.IsWithinValidRange(new DateTime(1900,1,1,0,0,0,DateTimeKind.Utc)),Is.True);
             Assert.That(SolarTime.IsWithinValidRange(new DateTime(2051,1,1,0,0,0,DateTimeKind.Utc)),Is.False);
         }
 
@@ -207,7 +218,8 @@ namespace Omni.SolarSystem.Tests{
                     int window=(int)Math.Round((year-centers[0])/(centers[1]-centers[0]));
                     double n=SatelliteElementsTable.Windows[(int)body-(int)SolarBody.Phobos][window*SatelliteElementsTable.ParameterCount+2];
                     double keplerN=Math.Sqrt(BodyGm.SystemGmM3PerS2(body)/Math.Pow(orbit.SemiMajorAxis,3))*86400.0;
-                    Assert.That(keplerN/n,Is.EqualTo(1.0).Within(0.015),$"{body} {year} mean motion (Kepler third law)");
+                    // Iapetus は太陽の摂動項（振幅が大きい）で接触要素が揺れ、3.5% 差になる（2026-10-02 の実測。他は 0.5% 以下）。
+                    Assert.That(keplerN/n,Is.EqualTo(1.0).Within(body==SolarBody.Iapetus?0.05:0.015),$"{body} {year} mean motion (Kepler third law)");
                 }
             }
         }

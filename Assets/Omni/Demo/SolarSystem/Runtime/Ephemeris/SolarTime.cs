@@ -10,8 +10,11 @@ namespace Omni.SolarSystem.Ephemeris{
         public const double SecondsPerDay=86400.0;
         public const double DaysPerJulianCentury=36525.0;
         public const double J2000JulianDay=2451545.0;
-        /// <summary>Standish Table 1 の有効範囲（1800-01-01 から 2050-12-31 まで、UTC）。</summary>
-        public static readonly DateTime ValidFromUtc=new DateTime(1800,1,1,0,0,0,DateTimeKind.Utc);
+        /// <summary>
+        /// デモ全体の有効範囲（1900-01-01 から 2050-12-31 まで、UTC）。惑星（Standish Table 1）と月の級数は 1800〜2050 年、
+        /// 衛星の暦（<see cref="SatelliteElementsTable"/>）は 1900〜2050 年なので、全天体に共通する範囲に揃えます。
+        /// </summary>
+        public static readonly DateTime ValidFromUtc=new DateTime(1900,1,1,0,0,0,DateTimeKind.Utc);
         public static readonly DateTime ValidToUtc=new DateTime(2050,12,31,0,0,0,DateTimeKind.Utc);
         private static readonly DateTime J2000Tt=new DateTime(2000,1,1,12,0,0,DateTimeKind.Utc);
         private const double TtMinusTai=32.184;
@@ -66,7 +69,7 @@ namespace Omni.SolarSystem.Ephemeris{
         /// <summary>ユリウス日（TDB/TT）を J2000.0 からの秒へ。</summary>
         public static double JulianDayToSeconds(double julianDay)=>(julianDay-J2000JulianDay)*SecondsPerDay;
 
-        /// <summary>UTC 日時が Standish Table 1 の有効範囲内なら true。</summary>
+        /// <summary>UTC 日時がデモ全体の有効範囲（<see cref="ValidFromUtc"/>〜<see cref="ValidToUtc"/>）内なら true。</summary>
         public static bool IsWithinValidRange(DateTime utc){
             utc=Normalize(utc);
             return utc>=ValidFromUtc&&utc<=ValidToUtc;

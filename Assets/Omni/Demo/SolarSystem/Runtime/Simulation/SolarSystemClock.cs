@@ -5,7 +5,7 @@ namespace Omni.SolarSystem{
     /// <summary>
     /// SolarSystem デモのシミュレーション時計。正本は J2000.0 TT からの経過時間を Q63.64 秒で持つ <see cref="Units.Duration"/> で、
     /// 毎フレーム「実時間の差分 × 時間倍率」を固定小数点で足すため、長時間回しても丸め誤差が累積しません。
-    /// 時間倍率は固定の段（停止・±1秒/秒〜±1年/秒）から選びます。Standish の表の有効範囲（1800〜2050年）を出たら
+    /// 時間倍率は固定の段（停止・±1秒/秒〜±1年/秒）から選びます。暦の有効範囲（1900〜2050年。衛星の暦が 1900 年から）を出たら
     /// 範囲の端で止め、<see cref="RangeLimited"/> を立てます（範囲外の外挿は根拠のない配置になるため Fail Closed）。
     /// SolarSystem.unity の SolarSystemDirector が所有し、HUD とキー操作から操作します。
     /// </summary>
