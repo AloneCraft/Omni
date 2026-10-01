@@ -36,6 +36,14 @@
             "generatedShaderCount": 3
         },
         {
+            "assetPath": "Assets/Omni/Verification/Generated/VFX/VFX_SoftParticle.vfx",
+            "assetName": "VFX_SoftParticle",
+            "assetGuid": "e0a0d7df597a38547969743f2806517a",
+            "dependencyHash": "c1f9c82675e06d0e45dde06da2fd5a1a",
+            "generatedShaderHash": "5d822e5ef4c0f2a28cb28a5a4aca8313",
+            "generatedShaderCount": 6
+        },
+        {
             "assetPath": "Assets/Omni/Verification/Generated/VFX/VFX_Strip.vfx",
             "assetName": "VFX_Strip",
             "assetGuid": "ed329a02b3134e940a621b81c198b5fe",

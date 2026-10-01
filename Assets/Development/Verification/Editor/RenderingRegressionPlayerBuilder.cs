@@ -28,6 +28,7 @@ namespace Omni.Verification.Editor
             "Assets/Omni/Verification/Generated/VFX/VFX_Strip.vfx",
             "Assets/Omni/Verification/Generated/VFX/VFX_ShaderGraph.vfx",
             "Assets/Omni/Verification/Generated/VFX/VFX_LitDecal.vfx",
+            "Assets/Omni/Verification/Generated/VFX/VFX_SoftParticle.vfx",
         };
 
         /// <summary>

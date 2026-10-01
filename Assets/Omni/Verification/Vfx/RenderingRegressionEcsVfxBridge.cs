@@ -232,17 +232,26 @@ namespace Omni.Verification.Vfx
                 // Effect全体を粒子寸法へ縮小すると受け面・Emitter範囲まで同時に縮み、
                 // Anchor/範囲/粒子寸法を分離する契約に反します。検証用Decal Graphは
                 // 1 Graph unit = D とし、Graph内の決定的な相対サイズを粒子寸法にします。
-                Omni.Logical.Scalar presentationScale = string.Equals(
-                    effect.gameObject.name,
-                    "VFX_LitDecal",
-                    StringComparison.Ordinal)
-                    ? diameter
-                    : particleSize;
+                // soft particle fixtureも直径Dにします。0.05Dの粒子は画面上で数画素になり、
+                // 受け面に重なる画素から不透明度を読めないためです。
+                Omni.Logical.Scalar presentationScale = particleSize;
+                if (string.Equals(effect.gameObject.name, "VFX_LitDecal", StringComparison.Ordinal) ||
+                    string.Equals(effect.gameObject.name, RenderingRegressionSoftParticleFixture.FixtureName,
+                        StringComparison.Ordinal))
+                {
+                    presentationScale = diameter;
+                }
                 logical.LocalScale = new Omni.Logical.Vector3(
                     presentationScale, presentationScale, presentationScale);
                 logical.SyncUnityTransform();
                 SetFloatIfPresent(effect, "EmitterRange", 1f);
                 SetFloatIfPresent(effect, "ParticleSize", 1f);
+                // soft particleの薄める距離は世界単位なので、Effectの縮尺を掛けてGraph単位にそろえます。
+                if (presentationScale.TryToFloat(out float scale))
+                {
+                    SetFloatIfPresent(effect, RenderingRegressionSoftParticleFixture.FadeDistanceProperty,
+                        scale * RenderingRegressionSoftParticleFixture.FadeDistance);
+                }
             }
         }
 

@@ -68,6 +68,7 @@ namespace Omni.Verification.Editor
             new("VFX_Strip", "Strip", false),
             new("VFX_ShaderGraph", "ShaderGraph", true),
             new("VFX_LitDecal", "URP Lit Decal", false),
+            new(RenderingRegressionSoftParticleFixture.FixtureName, "Soft particle Quad", false),
         };
 
         // bridge（RenderingRegressionEcsVfxBridge）がCaseごとに設定する公開プロパティです。

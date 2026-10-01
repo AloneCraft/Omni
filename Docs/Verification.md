@@ -43,7 +43,7 @@
 | Terminal自然Game Viewの床描画・色固定の証明 | `capture-terminal-natural-floor-proof`（同じMainCameraで `.01 / 1 / .01` の各StepをDepth観測OFF→ONの6自然フレームで撮る。ONでは同一revisionの実Camera raw depthと元床Meshの独立Picking/DepthOnlyを照合し、下41%・2px侵食・1万画素以上の固定床maskを作る。後続床mask欠落0、各OFF/ON・Step間・往復の床色差は平均RGB絶対差≤1/255かつ最大channel差≤8/255を要求。観測passの影響、Depth不一致、復元失敗は不合格。`TestResults/TerminalNaturalGameView/<RunId>/capture-report.json` と画像、深度診断を確認する） |
 | Terminalの自然Game Viewでの影対照 | `capture-terminal-natural-shadow-control`（元の影／Light.shadows=None／復元の各3枚、計9枚） |
 | Terminal実材質の部品別模様診断 | `capture-terminal-decal-decomposition`（床のみ → 床＋Mesh Decal Ring → 床＋寄与のあるProjector 1個） |
-| 回帰用 VFX fixture 5資産の作り直し（開発環境のみ。作った `.vfx` をコミット） | `author-rendering-regression-vfx-fixtures` |
+| 回帰用 VFX fixture 6資産の作り直し（開発環境のみ。作った `.vfx` をコミット） | `author-rendering-regression-vfx-fixtures` |
 | 描画統合回帰 VFX 5資産 | `generate-rendering-regression-vfx`（5/5 Ready 必須） |
 | 描画統合回帰 Play 状態 | `open-rendering-regression` → `enter-playmode` → `rendering-regression-state` |
 | 描画統合回帰の証拠採取 | `capture-rendering-regression`（PNG/JSON。期待値未採点は `NotRun`） |

@@ -434,6 +434,7 @@ namespace Omni.Verification
             bool depthCoverageMeasurementAvailable = false;
             bool normalCoverageMeasurementAvailable = false;
             string comparisonSource = "Independent expected-value measurement unavailable";
+            bool softParticleMeasurement = false;
             if (capture.Succeeded && selectedCase != null &&
                 string.Equals(selectedCase.id, "SCL-001", StringComparison.Ordinal) &&
                 fixtureDriver != null &&
@@ -458,6 +459,22 @@ namespace Omni.Verification
                 comparisonSource =
                     "Logical ray-plane nearest intersection versus red/blue target ID at witness";
             }
+            else if (capture.Succeeded && selectedCase != null &&
+                string.Equals(selectedCase.fixtureId, RenderingRegressionSoftParticleFixture.FixtureName,
+                    StringComparison.Ordinal) &&
+                TryGetSoftParticleExpectation(captureCamera, out float expectedFade))
+            {
+                float measuredFade = RenderingRegressionSoftParticleFixture.MeasureFade(capture.Pixels);
+                colorError = Mathf.Abs(measuredFade - expectedFade);
+                colorMeasurementAvailable = true;
+                softParticleMeasurement = true;
+                comparisonSource = string.Format(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    "Soft particle opacity over an opaque receiver at a known depth offset " +
+                    "(expected {0:0.000}, measured {1:0.000})",
+                    expectedFade,
+                    measuredFade);
+            }
 
             float screenTolerance = selectedCase != null && screenMeasurementAvailable
                 ? selectedCase.screenPositionTolerancePixels
@@ -465,6 +482,13 @@ namespace Omni.Verification
             float colorTolerance = selectedCase != null && colorMeasurementAvailable
                 ? preset?.colorAbsoluteTolerance ?? float.NaN
                 : float.NaN;
+            // 結果に記録する許容差も、判定に使った値にそろえます。
+            float recordedColorTolerance = preset?.colorAbsoluteTolerance ?? float.NaN;
+            if (softParticleMeasurement)
+            {
+                colorTolerance = RenderingRegressionSoftParticleFixture.FadeTolerance;
+                recordedColorTolerance = colorTolerance;
+            }
 
             RenderingRegressionCaptureService.AuxiliaryEvidence auxiliary =
                 capture.Auxiliary ?? new RenderingRegressionCaptureService.AuxiliaryEvidence();
@@ -573,7 +597,7 @@ namespace Omni.Verification
                 motionTolerancePixels = selectedCase?.motionVectorTolerancePixels ?? float.NaN,
                 normalToleranceDegrees = selectedCase?.normalToleranceDegrees ?? float.NaN,
                 relativePositionTolerance = selectedCase?.relativePositionTolerance ?? float.NaN,
-                colorAbsoluteTolerance = preset?.colorAbsoluteTolerance ?? float.NaN,
+                colorAbsoluteTolerance = recordedColorTolerance,
                 comparisonSource = comparisonSource,
                 configuredInstanceCount = m_ConfiguredInstanceCount,
                 instanceConfigurationSucceeded = m_InstanceConfigurationSucceeded,
@@ -708,6 +732,30 @@ namespace Omni.Verification
             Shader.SetGlobalInteger(s_DiagnosticEnabledId, m_PreviousEnabled);
             Shader.SetGlobalInteger(s_DiagnosticMaskId, m_PreviousMask);
             m_OwnsGlobals = false;
+        }
+
+        /// <summary>
+        /// soft particle fixtureの期待不透明度です。粒子と受け面はどちらもカメラ面に正対するので、深度差は
+        /// 受け面のずれ（Effectの前方）をカメラの前方へ射影した長さです。Effectの縮尺は受け面のずれと
+        /// 薄める距離（bridgeが同じ縮尺で設定）の両方に掛かるので、比はGraph単位のままです。
+        /// </summary>
+        private bool TryGetSoftParticleExpectation(Camera camera, out float expected)
+        {
+            expected = 0f;
+            if (camera == null || vfxFixtureRoot == null)
+            {
+                return false;
+            }
+            Transform effect = vfxFixtureRoot.transform.Find(RenderingRegressionSoftParticleFixture.FixtureName);
+            if (effect == null)
+            {
+                return false;
+            }
+            float alignment = Vector3.Dot(camera.transform.forward, effect.forward);
+            expected = RenderingRegressionSoftParticleFixture.ExpectedFade(
+                RenderingRegressionSoftParticleFixture.ReceiverOffset * alignment,
+                RenderingRegressionSoftParticleFixture.FadeDistance);
+            return true;
         }
 
         private void ApplyExecutionPath()

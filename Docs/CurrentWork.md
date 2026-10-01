@@ -229,6 +229,15 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 残り: 対象範囲の画素が VFX 由来であること（ID mask など）はまだ確かめていない。VFX-012 のように受け側の床も対象範囲に写る Case では、粒子があっても床の画素だけで一致しうる。
 - Guardrail: 目視用の機能を回帰の撮影と同居させるときは、撮影前に必ず回帰の配置へ戻す。背景だけに近い画像を合格証拠にしない。
 
+### RENDER-VFX-002: VFX-006（Soft particle）が soft particle を描かずに合格していた（解決、2026-10-01）
+
+- 原因: VFX-006 の fixture は `VFX_Quad`（不透明で soft particle を使わない）で、Forward と Forward+ の一致（前景 2 サンプル）だけで合格していた。soft particle を使う出力はどの fixture にも無く、この機能は回帰で一度も描かれていなかった。
+- 修正: 専用の fixture `VFX_SoftParticle` を足した（`RenderingRegression.md` の VFX Graph 節）。VFX-006 は、既知の深度差から求めた不透明度 0.5 と、撮影から読んだ値を許容差 0.05 で比べる（Color 比較、`RenderingRegressionSoftParticleFixture`）。
+- 検証: Regression（Run 20261001-060332-881Z）で Forward／Forward+ とも期待 0.500、実測 0.494、22,201 サンプルで合格。基準（20260930-203842-382Z）との判定の変化は 0 件。
+- 途中で分かったこと: Hub では同じ範囲に置いた Decal の模様（線形で 255,147,5）が受け面に投影され、最初の測定は 0.967 だった（Run 20261001-054240-697Z）。fixture は緑と青だけで描くので、赤を含む画素は読まない。
+- 残り: Shader の動的診断マスクに `VfxSoftParticle` が無いので、soft particle を切り替えた A/B 比較は無い。線形の範囲を超える縮尺で、薄める距離を物理と写像後のどちらの単位で扱うかは決めていない（推測: VFX Graph は深度バッファと粒子の深度の差で薄めるが、Radial ではどちらも写像後の値なので、対数圧縮の範囲では物理の距離で考えたときより薄まる）。
+- 記録: `RadialVfxManifest.json` の `dependencyHash` は環境で変わる。この worktree で manifest を作り直すと、HEAD とバイト単位で同じ既存5つの `.vfx`（依存は VFX Graph と URP の package のスクリプトだけ）の値も変わった。既存5件はコミット済みの値のままにし、`VFX_SoftParticle` の行だけを足した。この行の値も別の環境では古いと判定されうる（原因は未確定）。
+
 ### RENDER-DECAL-001: Radial化したDecal GraphのMesh用Passがコンパイルできない（解決）
 
 - 状態: 解決（2026-09-30）。
@@ -448,6 +457,9 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 生成物（追跡しない `Assets/Radial`）がこの worktree に無い: `OmniTmpUrpMaterialMigrationTests` 3件。
   - 修正の有無に関係なく単独でも失敗: `OmniPresentationOrbitTests` 3件、`RepeatedNanoFocus_PreservesCameraPosition`、`TryResolveObserverModeGizmoPivot`、`AllScenes_TransformUsesCurrentRawLimbContract`。ほかに `RadialDepthTargetTests` 3件と `UpstreamContractTests.SceneViewComparison_UsesGpuForWireframeAndShading`（どちらも今回変えていない Shader 変換・ソース文字列の検査）。
 - 状態依存の失敗: `TerminalSceneReflectionProbeTests` は、材質を git で戻した直後の実行で1回失敗し、その後は修正の有無にかかわらず合格した。Decal 検証の BRG の Checker 4件は、Editor の起動直後の1回目だけ失敗した。
+- Verification のテスト: `RenderingRegressionContractsTests.RadialGlobalLit_AllMaterialCbuffersUseOneSrpBatcherLayout`（期待 4、実際 5）は d569f664（2026-09-29）から失敗している。
+- Rendering Regression の Regression スイート: CAM-001〜003 は Forward／Forward+ とも、この worktree の最初の実行（20260930-101823-278Z）から毎回、色誤差 0.224（許容差 0.01）で失敗している（未調査）。
+- 1回だけの失敗: Run 20261001-054240-697Z で ALP-001 の Forward+ と ECS-001 の Forward が描画サンプル 0 で失敗した。次の実行（20261001-060332-881Z）で基準と同じ結果に戻った。2回の間に変えたのは VFX-006 の測定だけで、この2件の経路は通らない。原因は未確定。
 
 ### SUBSHADER-SELECTION-001: URP が描画する前の Editor で、Material 経由で SubShader の情報を読んでいた（解決）
 

@@ -105,6 +105,11 @@ namespace Omni.Verification.Tests
                 RenderingRegressionFeature.VfxStrip) != 0, Is.True);
             Assert.That(cases.Single(item => item.id == "VFX-012").applicableOutputs,
                 Does.Contain("URP Lit Decal"));
+            // VFX-006は専用のsoft particle fixtureを、既知の深度差から求めた不透明度（色）で採点する
+            Assert.That(cases.Single(item => item.id == "VFX-006").fixtureId,
+                Is.EqualTo(RenderingRegressionSoftParticleFixture.FixtureName));
+            Assert.That(cases.Single(item => item.id == "VFX-006").comparison,
+                Is.EqualTo(RenderingRegressionComparison.Color));
         }
 
         [Test]

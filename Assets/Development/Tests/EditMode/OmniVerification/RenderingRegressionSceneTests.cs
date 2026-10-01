@@ -403,7 +403,7 @@ namespace Omni.Verification.Tests
             Assert.That(ecsMaterial.enableInstancing, Is.True);
             Assert.That(ecsMaterial.IsKeywordEnabled("DOTS_INSTANCING_ON"), Is.True,
                 "BRG must select the DOTS variant that reads the camera header and entity records.");
-            Assert.That(effects, Has.Length.EqualTo(5));
+            Assert.That(effects, Has.Length.EqualTo(6));
             Assert.That(hybrid, Is.Not.Null);
             Assert.That(hybrid.UsesEntitiesGraphics, Is.False);
             foreach (VisualEffect effect in effects)
@@ -416,10 +416,11 @@ namespace Omni.Verification.Tests
         public void VfxFixtures_AreOmniAuthoredAndExposeRegressionProperties()
         {
             {
-                // 5つのfixtureは、bridgeが設定する公開プロパティを持ち、取り込んだサンプル資産に依存しない
+                // 6つのfixtureは、bridgeが設定する公開プロパティを持ち、取り込んだサンプル資産に依存しない
                 foreach (string name in new[]
                          {
                              "VFX_Quad", "VFX_Mesh", "VFX_Strip", "VFX_ShaderGraph", "VFX_LitDecal",
+                             "VFX_SoftParticle",
                          })
                 {
                     string path = "Assets/Omni/Verification/Generated/VFX/" + name + ".vfx";
@@ -462,6 +463,7 @@ namespace Omni.Verification.Tests
             string[] names =
             {
                 "VFX_Quad", "VFX_Mesh", "VFX_Strip", "VFX_ShaderGraph", "VFX_LitDecal",
+                "VFX_SoftParticle",
             };
             foreach (string name in names)
             {

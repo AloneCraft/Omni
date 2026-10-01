@@ -308,6 +308,7 @@ namespace Omni.Verification.Tests
         [TestCase("VFX_Strip.vfx")]
         [TestCase("VFX_ShaderGraph.vfx")]
         [TestCase("VFX_LitDecal.vfx")]
+        [TestCase("VFX_SoftParticle.vfx")]
         public void GeneratedVfxFixture_EnablesMotionVectorsOnEveryOutput(string fileName)
         {
             string source = File.ReadAllText(
@@ -321,6 +322,12 @@ namespace Omni.Verification.Tests
             {
                 Assert.That(source, Does.Contain("blendMode: 3"),
                     "URP 17.5 only generates VFX object motion for opaque outputs.");
+            }
+            if (string.Equals(fileName, "VFX_SoftParticle.vfx", StringComparison.Ordinal))
+            {
+                // 不透明な受け面（深度を書く）と、soft particleの半透明の粒子
+                Assert.That(source, Does.Contain("blendMode: 3"));
+                Assert.That(source, Does.Contain("useSoftParticle: 1"));
             }
             if (!string.Equals(fileName, "VFX_LitDecal.vfx", StringComparison.Ordinal))
             {

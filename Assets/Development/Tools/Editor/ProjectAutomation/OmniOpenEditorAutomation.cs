@@ -7827,6 +7827,7 @@ public static class OmniOpenEditorAutomation
             "Assets/Omni/Verification/Generated/VFX/VFX_Strip.vfx",
             "Assets/Omni/Verification/Generated/VFX/VFX_ShaderGraph.vfx",
             "Assets/Omni/Verification/Generated/VFX/VFX_LitDecal.vfx",
+            "Assets/Omni/Verification/Generated/VFX/VFX_SoftParticle.vfx",
         };
         if (!RadialVfxBackend.GenerateForAssetPaths(assetPaths, manifestPath, out string error))
         {

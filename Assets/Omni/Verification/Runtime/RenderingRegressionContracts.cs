@@ -562,8 +562,8 @@ namespace Omni.Verification
         private static string GetFixturePart2(string family, int index) => family switch
         {
             "VFX" => Pick(index, "VFX_Quad", "VFX_Mesh", "VFX_Strip", "VFX_ShaderGraph",
-                "VFX_Mesh", "VFX_Quad", "VFX_Quad", "VFX_Quad", "VFX_Mesh",
-                "VFX_Mesh", "VFX_Quad", "VFX_LitDecal"),
+                "VFX_Mesh", RenderingRegressionSoftParticleFixture.FixtureName, "VFX_Quad", "VFX_Quad",
+                "VFX_Mesh", "VFX_Mesh", "VFX_Quad", "VFX_LitDecal"),
             "ECS" => index == 1 ? "ReferenceDiameter" : "VFX_Quad",
             _ => "ReferenceDiameter",
         };
@@ -612,6 +612,8 @@ namespace Omni.Verification
                 ? RenderingRegressionComparison.Position : RenderingRegressionComparison.Screen;
             if (family == "ED") return index == 2
                 ? RenderingRegressionComparison.Screen : RenderingRegressionComparison.Interaction;
+            // VFX-006はsoft particleの不透明度を、受け面との既知の深度差から求めた期待値と比べます。
+            if (family == "VFX" && index == 6) return RenderingRegressionComparison.Color;
             return RenderingRegressionComparison.Equivalence;
         }
 

@@ -35,9 +35,9 @@
 
 ## VFX Graph
 
-`Assets/Omni/Verification/Generated/VFX/` の5つの `.vfx` は Omni が作った fixture です。VFX Graph package の標準の Context・Block・Operator と、URP が提供する出力だけで組み、package の Template や `Samples~` は複製しません。開発環境の `author-rendering-regression-vfx-fixtures`（`RenderingRegressionVfxFixtureAuthoring`）が作り、生成物をコミットします。購入者の環境では作り直さず、`RenderingRegressionSceneBuilder` はコミット済みの fixture を読んで、公開プロパティと依存（取り込んだサンプル資産に依存しないこと）を検証するだけです。
+`Assets/Omni/Verification/Generated/VFX/` の6つの `.vfx` は Omni が作った fixture です。VFX Graph package の標準の Context・Block・Operator と、URP が提供する出力だけで組み、package の Template や `Samples~` は複製しません。開発環境の `author-rendering-regression-vfx-fixtures`（`RenderingRegressionVfxFixtureAuthoring`）が作り、生成物をコミットします。購入者の環境では作り直さず、`RenderingRegressionSceneBuilder` はコミット済みの fixture を読んで、公開プロパティと依存（取り込んだサンプル資産に依存しないこと）を検証するだけです。
 
-全 fixture は、bridge が Case ごとに設定する公開プロパティ `ParticleCount`（uint、容量 100,000）、`ParticleSize`、`EmitterRange`（float）を持ちます。1回の Burst で `ParticleCount` 個を出し、半径 `EmitterRange` の球の内側に置き、大きさを `ParticleSize` にします。寿命は付けません。bridge は Effect を粒子寸法へ縮尺する（LitDecal だけは直径 D）ので、Graph の1単位が粒子寸法になります。
+全 fixture は、bridge が Case ごとに設定する公開プロパティ `ParticleCount`（uint、容量 100,000）、`ParticleSize`、`EmitterRange`（float）を持ちます。1回の Burst で `ParticleCount` 個を出し、半径 `EmitterRange` の球の内側に置き、大きさを `ParticleSize` にします。寿命は付けません。bridge は Effect を粒子寸法へ縮尺する（LitDecal と SoftParticle は直径 D）ので、Graph の1単位が粒子寸法になります。
 
 | Profile | 出力 | 内容 |
 | --- | --- | --- |
@@ -46,6 +46,9 @@
 | VFX_Strip | Unlit Strip と URP Lit Strip | 1本の Strip（`ParticleCount`×16 個の粒子） |
 | VFX_ShaderGraph | ShaderGraph 出力 | VFX Graph package 既定の `VFXDefault.shadergraph` を GUID で参照し、出力側で Surface を不透明にする |
 | VFX_LitDecal | URP Decal | Graph 原点の単位球（Skinned Mesh の受け面）の周りへ投影する |
+| VFX_SoftParticle | Unlit Quad ×2 | 不透明な受け面（青、一辺 4×`EmitterRange`）と、その手前 0.5 単位に soft particle の粒子（緑、Alpha、`useSoftParticle`）を固定位置に置き、どちらもカメラ面に正対させる。公開プロパティ `SoftParticleFadeDistance` を bridge が Effect の縮尺×1 単位に設定する |
+
+VFX-006（Soft particle/depth fade）は `VFX_SoftParticle` を撮り、色の比較で採点します。深度差は薄める距離のちょうど半分なので、VFX Graph の `VFXGetSoftParticleFade`（深度差÷薄める距離を saturate して smoothstep）により粒子の不透明度は 0.5 になります。Controller は撮影の緑の割合 g/(g+b) の最大値（粒子の中心）を測り、期待値（カメラの向きと Effect の向きから求めた深度差で計算）との差を許容差 0.05 で判定します（`RenderingRegressionSoftParticleFixture`）。赤を含む画素は別の fixture（Hub では受け面に投影される Decal の模様）なので読みません。受け面が無いか soft particle が効かなければ不透明度は 1 になり、粒子が描かれなければ 0 になるので、どちらも不合格です。Radial では粒子と受け面の深度がどちらも写像後の空間にあるので、P-STD の縮尺（線形の範囲）では物理の深度差と一致します。線形の範囲を超える縮尺で薄める距離が物理と写像後のどちらの単位になるべきかは、まだ決めていません。Shader の動的診断マスク（`_OmniRadialDiagnosticMask`、`RenderingRegressionSupportPolicy.DynamicDiagnosticFeatures`）には `VfxSoftParticle` が入っていないので、soft particle を切り替えた A/B 比較はしていません。
 
 Case の件数が 1 のときは、大きさ 0.05D の粒子が1個だけ写ります（撮影では数画素）。VFX の Case は「前景 1 画素以上」で判定しているので、見た目の妥当性はまだ採点していません。
 
@@ -69,7 +72,7 @@ Logical Bounds provider は Camera の Logical near/far と各 Entity の半径�
 
 ## VFX Hybrid
 
-`OmniVerification.Vfx` は VFX Graph 固有依存を本体・ECS BRG assembly から分離します。`RenderingRegressionEcsVfxBridge` は独自 World の実 Entity/System に現在/前 Logical anchor、固定時刻、step、seed、generation、履歴有効性を保持し、`EcsVfxHybrid` 選択時だけ VisualEffect を固定 step で手動 simulation します。`VfxMonoBehaviour` 選択時は同じ5つの VisualEffect を通常更新へ戻します。両経路は同じ Controller 時計と seed を使い、Entities Graphics とは表示・結果上も区別します。
+`OmniVerification.Vfx` は VFX Graph 固有依存を本体・ECS BRG assembly から分離します。`RenderingRegressionEcsVfxBridge` は独自 World の実 Entity/System に現在/前 Logical anchor、固定時刻、step、seed、generation、履歴有効性を保持し、`EcsVfxHybrid` 選択時だけ VisualEffect を固定 step で手動 simulation します。`VfxMonoBehaviour` 選択時は同じ6つの VisualEffect を通常更新へ戻します。両経路は同じ Controller 時計と seed を使い、Entities Graphics とは表示・結果上も区別します。
 
 ## Package 解決の事実
 

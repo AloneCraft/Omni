@@ -42,7 +42,7 @@ namespace Omni.Verification.Editor
         [MenuItem("Window/Omni Development/Verification/Author Rendering Regression VFX Fixtures")]
         private static void AuthorMenu() => Debug.Log(AuthorAll());
 
-        /// <summary>5つのfixtureを作り直し、公開プロパティと依存を検証します。</summary>
+        /// <summary>6つのfixtureを作り直し、公開プロパティと依存を検証します。</summary>
         public static string AuthorAll()
         {
             var authored = new List<string>
@@ -52,16 +52,18 @@ namespace Omni.Verification.Editor
                 Author("VFX_Strip", BuildStrip),
                 Author("VFX_ShaderGraph", BuildShaderGraph),
                 Author("VFX_LitDecal", BuildLitDecal),
+                Author(RenderingRegressionSoftParticleFixture.FixtureName, BuildSoftParticle, allowNew: true),
             };
             AssetDatabase.SaveAssets();
             return "Authored Omni VFX fixtures: " + string.Join(", ", authored);
         }
 
-        private static string Author(string name, Action<GraphBuilder> build)
+        private static string Author(string name, Action<GraphBuilder> build, bool allowNew = false)
         {
             string path = RenderingRegressionSceneBuilder.Generated + "/VFX/" + name + ".vfx";
             string metaPath = path + ".meta";
-            if (!File.Exists(metaPath))
+            // 既存のfixtureはGUIDを保つため、.metaが無ければ作らずに止めます（新しく足すfixtureだけ作ります）。
+            if (!allowNew && !File.Exists(metaPath))
             {
                 throw new FileNotFoundException(
                     "The fixture GUID must already exist so that scenes and profiles keep their references.",
@@ -254,6 +256,62 @@ namespace Omni.Verification.Editor
             graph.Link(initialize, output);
         }
 
+        private static void BuildSoftParticle(GraphBuilder graph)
+        {
+            // VFX-006: 不透明な受け面（深度を書く、青）と、その手前のsoft particleの粒子（緑、半透明）。
+            // 位置はランダムにせず固定し、深度差を薄める距離の半分にします（RenderingRegressionSoftParticleFixture）。
+            Parameters parameters = graph.RegressionParameters();
+            object fadeDistance = graph.ExposedParameter(typeof(float),
+                RenderingRegressionSoftParticleFixture.FadeDistanceProperty,
+                RenderingRegressionSoftParticleFixture.FadeDistance, new Vector2(-600f, 500f));
+            object spawner = BuildSpawner(graph, parameters, strip: false);
+
+            object receiver = BuildFixedSystem(graph, spawner, -400f,
+                new Vector3(0f, 0f, RenderingRegressionSoftParticleFixture.ReceiverOffset),
+                RenderingRegressionSoftParticleFixture.ReceiverColor);
+            // 受け面の一辺はEmitterRange（bridgeは1を設定）に比例させ、粒子より十分大きくします。
+            object receiverSize = graph.Block(receiver, "SetAttribute", ("attribute", "size"));
+            object multiply = graph.Operator("Multiply", new Vector2(-700f, 600f));
+            graph.Connect(parameters.EmitterRange, graph.Input(multiply, 0));
+            graph.SetValue(graph.Input(multiply, 1), RenderingRegressionSoftParticleFixture.ReceiverSize);
+            graph.LinkSlots(graph.Output(multiply, 0), graph.FirstInput(receiverSize));
+            object receiverOutput = graph.Context("VFXPlanarPrimitiveOutput", new Vector2(-400f, 800f));
+            graph.Set(receiverOutput, "primitiveType", "Quad");
+            ConfigureOpaqueOutput(graph, receiverOutput, castShadows: false);
+            graph.Block(receiverOutput, "Orient", ("mode", "FaceCameraPlane"));
+            graph.Link(receiver, receiverOutput);
+
+            object particle = BuildFixedSystem(graph, spawner, 400f, Vector3.zero,
+                RenderingRegressionSoftParticleFixture.ParticleColor);
+            object particleSize = graph.Block(particle, "SetAttribute", ("attribute", "size"));
+            graph.Connect(parameters.ParticleSize, graph.FirstInput(particleSize));
+            object particleOutput = graph.Context("VFXPlanarPrimitiveOutput", new Vector2(400f, 800f));
+            graph.Set(particleOutput, "primitiveType", "Quad");
+            graph.Set(particleOutput, "blendMode", "Alpha");
+            graph.Set(particleOutput, "useSoftParticle", true);
+            // URPは半透明出力のobject motionを生成しませんが、全fixtureで設定を有効にそろえます。
+            graph.Set(particleOutput, "generateMotionVector", true);
+            graph.Set(particleOutput, "castShadows", false);
+            graph.Connect(fadeDistance, graph.Slot(particleOutput, "softParticleFadeDistance"));
+            graph.Block(particleOutput, "Orient", ("mode", "FaceCameraPlane"));
+            graph.Link(particle, particleOutput);
+        }
+
+        // 位置と色を固定値で与える粒子システムです（EmitterRangeの球へ散らさない）。
+        private static object BuildFixedSystem(
+            GraphBuilder graph, object spawner, float x, Vector3 position, Color color)
+        {
+            object initialize = graph.Context("VFXBasicInitialize", new Vector2(x, 300f));
+            graph.Set(graph.DataOf(initialize), "capacity", Capacity);
+            graph.SetSpace(initialize, "Local");
+            graph.Link(spawner, initialize);
+            object setPosition = graph.Block(initialize, "SetAttribute", ("attribute", "position"));
+            graph.SetPositionValue(graph.FirstInput(setPosition), position);
+            object setColor = graph.Block(initialize, "SetAttribute", ("attribute", "color"));
+            graph.SetValue(graph.FirstInput(setColor), new Vector3(color.r, color.g, color.b));
+            return initialize;
+        }
+
         private static void ConfigureOpaqueOutput(GraphBuilder graph, object output, bool castShadows)
         {
             // URPはVFXのobject motionをOpaque出力でだけ生成します。
@@ -385,6 +443,24 @@ namespace Omni.Verification.Editor
                 LinkSlots(Output(parameter, 0), input);
                 // 接続を保持するUIノードを作ります（Graphを開いたときにも接続が見えるように）。
                 Vfx.Invoke(parameter, "ValidateNodes");
+            }
+
+            public object ExposedParameter(Type type, string exposedName, object value, Vector2 position) =>
+                Parameter(type, exposedName, value, position);
+
+            /// <summary>Position型のslot（SetAttribute positionの入力）へ、Local空間の固定位置を入れます。</summary>
+            public void SetPositionValue(object slot, Vector3 position)
+            {
+                Type positionType = Vfx.FindType("Position");
+                if (positionType == null || positionType.FullName != "UnityEditor.VFX.Position")
+                {
+                    throw new InvalidOperationException(
+                        "UnityEditor.VFX.Position was not found: " + positionType?.FullName);
+                }
+                object value = Activator.CreateInstance(positionType);
+                Vfx.SetFieldValue(value, "position", position);
+                SetSlotSpace(slot, "Local");
+                SetValue(slot, value);
             }
 
             private object Parameter(Type type, string exposedName, object value, Vector2 position)
