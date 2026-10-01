@@ -30,6 +30,8 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 
 Scene View の利用者向け Overlay 操作は [Assets/Omni/Documentation/SceneViewRadialOverlay.md](../Assets/Omni/Documentation/SceneViewRadialOverlay.md)、深度・巨大三角形・段階 Scene の fixture は [Assets/Omni/Verification/README.md](../Assets/Omni/Verification/README.md) を参照してください。
 
+リポジトリ直下の `Tools/`（検証・生成・ビルドのスクリプト）は git で追跡しないローカル専用のフォルダーです（2026-10-01 から）。新しい clone には無いので、必要なときは既存の環境から写してください。
+
 ## 情報の優先順位
 
 要求、不変条件、現在のコードと設定、現在のテスト実行結果の順に照合します。古い文書、コミット、コメント、ログは現在の仕様や検証結果の根拠にしません。仕様が不明なときは推測で補わず、影響する契約と確認先を `CurrentWork.md` に限定して記録します。
