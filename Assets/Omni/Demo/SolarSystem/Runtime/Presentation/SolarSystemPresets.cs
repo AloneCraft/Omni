@@ -70,10 +70,10 @@ namespace Omni.SolarSystem{
                 new SolarPreset("MarsApproach2003",SolarPresetKind.LookFrom,Utc(2003,8,27,9,55),0,SolarBody.Earth,SolarBody.Mars,1.5,0,0,0.1),
                 // 2012-06-06 01:29 UTC 前後に金星が太陽面を通過する（視野 1°、1 秒 = 1 分）。
                 new SolarPreset("VenusTransit2012",SolarPresetKind.LookFrom,Utc(2012,6,6,0,50),60,SolarBody.Earth,SolarBody.Sun,1.5,0,0,1.0),
-                // 木星系・土星系・地球と月の遠景（1 秒 = 1 時間または 1 日）。
-                new SolarPreset("JupiterSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,3600,SolarBody.Jupiter,none,0,0,0,0),
-                new SolarPreset("SaturnSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,3600,SolarBody.Saturn,none,0,0,0,0),
-                new SolarPreset("EarthMoonSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,86400,SolarBody.Earth,none,0,0,0,0),
+                // 木星系・土星系（1 秒 = 10 分: 木星の自転 9.9 時間が約 1 分、イオの公転 1.77 日が約 4 分）、地球と月（1 秒 = 1 時間: 地球の自転が 24 秒、月の公転が 11 分）の遠景。1 日/秒だと地球の自転（360.9856°/日）が画面の更新と重なって止まって見えるので使わない。
+                new SolarPreset("JupiterSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,600,SolarBody.Jupiter,none,0,0,0,0),
+                new SolarPreset("SaturnSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,600,SolarBody.Saturn,none,0,0,0,0),
+                new SolarPreset("EarthMoonSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,3600,SolarBody.Earth,none,0,0,0,0),
             };
         }
 

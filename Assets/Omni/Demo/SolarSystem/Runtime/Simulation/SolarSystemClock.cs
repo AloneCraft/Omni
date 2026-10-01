@@ -11,8 +11,8 @@ namespace Omni.SolarSystem{
     /// </summary>
     public sealed class SolarSystemClock{
         /// <summary>選べる時間倍率（シミュレーション秒 / 実秒）。0 は停止。</summary>
-        public static readonly double[] Steps={1,24,60,3600,86400,604800,2629800,31557600};
-        private static readonly string[] StepNames={"1 s/s","1 day/h","1 min/s","1 h/s","1 day/s","1 week/s","1 month/s","1 year/s"};
+        public static readonly double[] Steps={1,24,60,600,3600,86400,604800,2629800,31557600};
+        private static readonly string[] StepNames={"1 s/s","1 day/h","1 min/s","10 min/s","1 h/s","1 day/s","1 week/s","1 month/s","1 year/s"};
         /// <summary>既定は 24 倍（地球が実時間の 1 時間で 1 回自転する速さ）。</summary>
         public const int DefaultStepIndex=1;
         private Units.Duration m_Elapsed;

@@ -74,11 +74,11 @@ namespace Omni.SolarSystem{
             Add("preset.VenusTransit2012.name","Transit of Venus 2012","2012年 金星の太陽面通過");
             Add("preset.VenusTransit2012.text","6 Jun 2012: Venus crosses the Sun's disc as seen from Earth. The next transit is in December 2117 (1 min per second).","2012年6月6日: 地球から見て金星が太陽の面を横切ります。次は2117年12月です（1秒で1分）。");
             Add("preset.JupiterSystem.name","Jupiter and its moons","木星と衛星");
-            Add("preset.JupiterSystem.text","Jupiter and the four Galilean moons, orbit by orbit (1 hour per second).","木星と4つの大きな衛星の公転（1秒で1時間）。");
+            Add("preset.JupiterSystem.text","Jupiter spins once in 9.9 hours; Io circles it every 1.77 days (10 minutes per second).","木星は9.9時間で自転し、イオは1.77日で公転します（1秒で10分）。");
             Add("preset.SaturnSystem.name","Saturn and its moons","土星と衛星");
-            Add("preset.SaturnSystem.text","Saturn, its rings and seven large moons (1 hour per second).","土星と環、7つの大きな衛星（1秒で1時間）。");
+            Add("preset.SaturnSystem.text","Saturn, its rings and seven large moons (10 minutes per second).","土星と環、7つの大きな衛星（1秒で10分）。");
             Add("preset.EarthMoonSystem.name","Earth and the Moon","地球と月");
-            Add("preset.EarthMoonSystem.text","The Moon's orbit at true scale: 384,000 km, about 30 Earth diameters (1 day per second).","実寸の月の公転: 38万4千 km、地球の直径の約30倍（1日で1秒）。");
+            Add("preset.EarthMoonSystem.text","The Moon's orbit at true scale: 384,000 km, about 30 Earth diameters. Earth spins once in 24 s, the Moon circles it in 11 minutes (1 hour per second).","実寸の月の公転: 38万4千 km、地球の直径の約30倍。地球は24秒で1回転、月は11分で1周します（1秒で1時間）。");
             // 計測と大きさ比較
             Add("toggle.measure","Measure","計測");Add("toggle.compare","Size","大きさ比較");
             Add("measure.title","Measure","計測");
@@ -101,7 +101,7 @@ namespace Omni.SolarSystem{
             Add("time.scale","TIME  {0}","時間  {0}");
             Add("time.slower","<<  Slower","<<  遅く");Add("time.faster","Faster  >>","速く  >>");
             Add("time.pause","Pause","停止");Add("time.play","Play","再生");Add("time.reverse","Reverse","逆行");Add("time.now","Now","現在");
-            Add("scale.PAUSED","PAUSED","停止中");Add("scale.1 s/s","1 s/s","1 秒/秒");Add("scale.1 day/h","1 day/h","1 日/時");Add("scale.1 min/s","1 min/s","1 分/秒");
+            Add("scale.PAUSED","PAUSED","停止中");Add("scale.1 s/s","1 s/s","1 秒/秒");Add("scale.1 day/h","1 day/h","1 日/時");Add("scale.1 min/s","1 min/s","1 分/秒");Add("scale.10 min/s","10 min/s","10 分/秒");
             Add("scale.1 h/s","1 h/s","1 時間/秒");Add("scale.1 day/s","1 day/s","1 日/秒");Add("scale.1 week/s","1 week/s","1 週/秒");
             Add("scale.1 month/s","1 month/s","1 か月/秒");Add("scale.1 year/s","1 year/s","1 年/秒");
             Add("warn.range","Ephemeris valid 1900-2050: time stopped at the limit","暦の有効範囲は 1900〜2050 年: 端で時間を止めました");

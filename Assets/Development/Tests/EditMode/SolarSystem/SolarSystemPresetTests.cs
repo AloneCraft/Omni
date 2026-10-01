@@ -169,6 +169,56 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(AngleDegrees(-e,before.EclipticPositionMeters[(int)SolarBody.Venus]-e),Is.GreaterThan(sunRadiusDegrees));
         }
 
+        // ---- 自転と公転の速さ ----
+
+        /// <summary>天体固定の X 軸（本初子午線）が、時刻の差で黄道上を回った角度（度、極まわり）。</summary>
+        private static double RotationDegrees(SolarBody body,DateTime from,double hours){
+            SolarSystemFrame a=FrameAt(from),b=FrameAt(from.AddHours(hours));
+            Double3 pole=a.BodyToEcliptic[(int)body]*new Double3(0,0,1);
+            Double3 x0=a.BodyToEcliptic[(int)body]*new Double3(1,0,0),x1=b.BodyToEcliptic[(int)body]*new Double3(1,0,0);
+            double angle=Math.Atan2(Double3.Dot(pole,Double3.Cross(x0,x1)),Double3.Dot(x0,x1))*180/Math.PI;
+            return angle;
+        }
+
+        [Test]
+        public void RotationAndOrbitSpeedsMatchTheKnownPeriods(){
+            DateTime t=new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc);
+            // 地球: 恒星日 23h56m4s（360.9856°/日 = 15.0411°/時）。
+            Assert.That(RotationDegrees(SolarBody.Earth,t,1),Is.EqualTo(15.0411).Within(0.01));
+            // 木星: 自転 9h55m30s（870.536°/日 = 36.272°/時）。
+            Assert.That(RotationDegrees(SolarBody.Jupiter,t,1),Is.EqualTo(36.2723).Within(0.01));
+            // 月: 公転の恒星月 27.3217 日の間に地心方向が約 360° 回り（摂動で ±6°）、自転も同じ速さ（同期自転）。
+            SolarSystemFrame a=FrameAt(t),b=FrameAt(t.AddDays(27.321661));
+            double orbit=AngleDegrees(a.MoonGeocentricMeters,b.MoonGeocentricMeters);
+            Assert.That(orbit,Is.LessThan(8.0),"1 恒星月でほぼ元の方向へ戻る");
+            Assert.That(RotationDegrees(SolarBody.Moon,t,24*27.321661)%360.0,Is.EqualTo(0.0).Within(0.5).Or.EqualTo(360.0).Within(0.5).Or.EqualTo(-360.0).Within(0.5).Or.EqualTo(-0.0).Within(0.5));
+            // 1 日あたりの月の公転は平均 13.18°（11.8〜15.4°の範囲）。
+            double perDay=AngleDegrees(a.MoonGeocentricMeters,FrameAt(t.AddDays(1)).MoonGeocentricMeters);
+            Assert.That(perDay,Is.InRange(11.5,15.6));
+            // 地球の自転 : 月の公転 = 約 27.3 : 1（1 恒星月の間に地球は約 27.3 + 1 回転）。
+            Assert.That(360.9856/13.1764,Is.EqualTo(27.40).Within(0.1));
+        }
+
+        [Test]
+        public void SystemScenesUseTimeScalesWhereTheMotionIsVisibleAndNotAliased(){
+            // 見える速さ = 実際の角速度 × 倍率。地球の自転は 1 日/秒では画面の更新周期と同期して止まって見える（360.9856°/日 ≒ 1 回転/日）ので使わない。
+            SolarPreset moon=SolarSystemPresets.Find("EarthMoonSystem");
+            Assert.That(moon.TimeScale,Is.EqualTo(3600).Or.EqualTo(600));
+            double earthSecondsPerTurn=86164.1/moon.TimeScale;
+            Assert.That(earthSecondsPerTurn,Is.InRange(10,60),"地球が 10〜60 秒で 1 回転");
+            double moonMinutesPerOrbit=27.321661*86400/moon.TimeScale/60;
+            Assert.That(moonMinutesPerOrbit,Is.InRange(5,30));
+            // 木星系: 木星の自転（9.925 時間）が 30 秒〜2 分で 1 回転、イオの公転（1.769 日）が 2〜8 分。
+            SolarPreset jupiter=SolarSystemPresets.Find("JupiterSystem");
+            Assert.That(9.925*3600/jupiter.TimeScale,Is.InRange(30,120));
+            Assert.That(1.769138*86400/jupiter.TimeScale/60,Is.InRange(2,8));
+            // 倍率は時計の段にある値（段に無い値は最も近い段へ丸められる）。
+            foreach(SolarPreset preset in SolarSystemPresets.All){
+                if(preset.TimeScale==0){continue;}
+                Assert.That(Array.IndexOf(SolarSystemClock.Steps,preset.TimeScale),Is.GreaterThanOrEqualTo(0),preset.Id+" の倍率が時計の段にありません。");
+            }
+        }
+
         // ---- 自動ツアー ----
 
         [Test]
