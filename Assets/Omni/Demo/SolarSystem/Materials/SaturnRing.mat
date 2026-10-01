@@ -8,21 +8,20 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: SaturnRing
-  m_Shader: {fileID: 4800000, guid: de63d0f55e2a4524f8b16cfb10945afa, type: 3}
+  m_Shader: {fileID: 4800000, guid: 247e98c0c1d666c4b89e6c36af57c2e7, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords:
+  m_ValidKeywords: []
+  m_InvalidKeywords:
   - _ALPHAPREMULTIPLY_ON
   - _ENVIRONMENTREFLECTIONS_OFF
   - _SPECULARHIGHLIGHTS_OFF
   - _SURFACE_TYPE_TRANSPARENT
-  m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
-  m_CustomRenderQueue: 3000
-  stringTagMap:
-    RenderType: Transparent
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
   disabledShaderPasses:
   - DepthOnly
   - SHADOWCASTER
@@ -146,6 +145,9 @@ Material:
     - _RadialGlobal_ViewRow0: {r: 1, g: 0, b: 0, a: 0}
     - _RadialGlobal_ViewRow1: {r: 0, g: 1, b: 0, a: 0}
     - _RadialGlobal_ViewRow2: {r: 0, g: 0, b: -1, a: 0}
+    - _SolarBody: {r: 7, g: 3, b: 0, a: 0}
+    - _SolarRadii: {r: 60268000, g: 54364000, b: 60268000, a: 0}
+    - _SolarRing: {r: 0.3, g: 1, b: 0, a: 0}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

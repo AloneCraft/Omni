@@ -9,8 +9,8 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 ## 構成
 
 - asmdef は 3 つ。`Omni.SolarSystem.Ephemeris`(`Runtime/Ephemeris`、`noEngineReferences`、倍精度の暦だけ)、`Omni.SolarSystem.Runtime`(`Runtime`)、`Omni.SolarSystem.Editor`(`Editor`)。テストは `Assets/Development/Tests/EditMode/SolarSystem`(`Omni.SolarSystem.Tests`)。
-- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 10 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `Sunlight`(Directional)、`SolarSystem Director`、`SolarSystem HUD`、`Post Process`。保存する初期姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に Director が起動時刻へ置き直す。
-- 1 フレームの処理は `SolarSystemDirector.Update`(実行順 −100)が一括で行う: 時計 → 暦 → 天体の Logical 位置と姿勢の書き込み → カメラ → 照明。ラベルは HUD の `LateUpdate`。
+- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 10 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `SolarSystem Director`、`SolarSystem Shading`(照明と影の入力)、`SolarSystem HUD`、`Post Process`(Directional Light は使わない)。保存する初期姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に Director が起動時刻へ置き直す。
+- 1 フレームの処理は `SolarSystemDirector.Update`(実行順 −100)が一括で行う: 時計 → 暦 → 天体の Logical 位置と姿勢の書き込み → カメラ → 照明の対象(見かけ最大の天体、露出用)。その後に `SolarSystemShading`(実行順 −90、ExecuteAlways)が天体ごとの太陽方向・放射照度・掩蔽体を shader の global 配列へ書く。ラベルは HUD の `LateUpdate`。
 - Logical と倍精度の変換は `SolarSystemScalarConversion`(`EarthToMoonScalarConversion` と同じ規約を小数ビット数で一般化し、回転成分は float を経由せず小数 126 bit へ丸める)。内部実装との一致をテストで固定する。
 
 ## データと出典
@@ -19,8 +19,8 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 
 | 天体 | 元データ | 加工 |
 | --- | --- | --- |
-| 地球 | Blue Marble NG 2004-12、5400×2700 | 4096×2048、大気の青を加算(下記) |
-| 月 | SVS 4720 LROC カラー 4k(16bit) | 8bit |
+| 地球 | EarthToMoon の `EarthDay8k.jpg`(昼)・`EarthNight8k.jpg`(街明かり)・`EarthLandMask8k.png`(陸海)・`EarthClouds8k.png`(雲)を参照で再利用 | 取り込み設定には触れない。霞は shader で足す |
+| 月 | PlanetSurface の `LrocGlobal4k.png`(SVS 4720 LROC カラー、旧 `Moon.jpg` と同じ画像・同じ向きで相関 0.9999)を参照で再利用 | 取り込み設定には触れない |
 | 水星 | MESSENGER 全球モザイク PIA15063(6132×3066、単色) | 極の未撮影域を行平均で埋めて 4096×2048 |
 | 金星 | NASA 3D Resources の Magellan レーダー図 1440×720 | 2048×1024 |
 | 木星 | Cassini PIA07782(3601×1801、両端含む格子登録) | 画素中心 4096×2048 |
@@ -59,13 +59,15 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 ## 描画
 
 - 球は共有の 1 メッシュ(512×256 分割、UInt32 索引、`SolarSystemMeshBuilder`)。巨大な球の角張り(`Docs/UserBugHunt.md` の既知の限界)は、この分割数と下記のカメラ設定では出ない: 満ちた円板の輪郭と暦の楕円体の差は、木星と太陽の高度 3〜0.02 赤道半径で最大 1.3 px(画素の量子化と同程度、2026-09-26、`sweep:`)。
-- 材質は Radial Lit(`Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader`)を直接使う。惑星は `_BaseMap`、Metallic 0、Smoothness 0.05、鏡面の点と環境の映り込みなし。太陽は発光(`_EmissionMap`、HDR 1.6。4 では ACES で黄一色に飽和した)。環は上下 2 層・Cull Back の半透明(アルファ合成、深度書き込みなし)。影は落とさない(環の影・本体の影なし)。
+- 材質は `Shaders/SolarBodyLit.shader`(不透明、keyword なし)と `Shaders/SolarRing.shader`(環、半透明)で、パス構造・Radial 契約・BRG の約束は EarthToMoon の `LunarSurfaceLit` と同じ(全パスで `UnityPerMaterial` を同一にし、頂点関数は 1 引数)。深度を書くパス(ForwardLit・DepthOnly・DepthNormals)は `Common/SolarDepthInvariance.hlsl`(EarthToMoon の `E2DepthInvariance.hlsl` の複製。デモを消してもコンパイルできるよう他のデモのコードは読まない)の `precise` 関数でクリップ座標と `SV_Depth` を一致させ、Picking と SceneSelection は製品の `RadialPickingPass.hlsl` を使う。材質の種類は `_SolarBody.y`: 0 拡散面、1 太陽(発光と周縁減光)、2 地球(昼夜、街明かり、陸海の反射差、雲、霞、縁の青い輝き)、環は `SolarRing`。材質に置くのは `_SolarBody`(添字と種類)、`_SolarRadii`(Mesh ローカル軸ごとの半径)、`_SolarEarth` など定数だけ。
 - ポストエフェクトは Main Camera だけで、Scene の Volume が ACES と Bloom(しきい値 1、強度 0.35)を掛ける。星空は EarthToMoon の手続き生成の星(`Starfield.mat`、共有資産、書き込まない)。
 
 ## 照明
 
-- Directional Light 1 灯を、太陽から「カメラから見た見かけの半径が最大の天体(太陽以外)」へ向ける。方向は Logical で差を取ってから求め、対象の位相と明暗境界は正確。他の天体も同じ向きで照らされるが、実寸では画素より小さい(地球と月でも方向差は 0.15° 以下)。対象の切り替えは 1.1 倍のヒステリシスと 0.3 秒の向きの移し替え。点光源は使わない(天文単位の距離で float の Proxy 位置と URP の減衰・カリングを検証していないため)。
-- 強さは逆二乗の減衰を露出補正 c で圧縮した I = I₁AU·(1AU/d)^(2(1−c))、I₁AU = 2、c = 0.75(海王星で地球の約 0.18 倍)。環境光はごく暗い単色。
+- URP の主光源・Directional Light は使わない。`SolarSystemShading`(`SolarShadingModel` の純計算)が毎フレーム 1 回、受光天体ごとに「太陽方向(天体固定座標=Mesh ローカル)、放射照度、太陽の角半径、掩蔽体(最大 4、受光天体中心からの Mesh ローカル座標とメートルの半径)」を global 配列(`_SolarSun`、`_SolarSunWorld`、`_SolarOcc`、添字は `SolarBody`)へ入れ、`SolarBodyLit` が画素ごとに受光天体の天体固定座標(メートル)で計算する。画素の位置は `OmniRadialDepthPosition` の同次座標から復元した単位球の object 座標を直径(2a, 2c, 2b)でスケールしたもの。
+- 太陽円板の可視率は、円板の重なり面積(角半径 r₁ の太陽円板のうち、角半径 r₂ の掩蔽体に隠されない割合)。分離なら 1、掩蔽体が太陽を覆えば 0(皆既)、小さければ金環、重なりの途中は半影。複数の掩蔽体は積で合成する。CPU の参照実装は `SolarShadingModel.DiscVisibleFraction`、HLSL は `SolarDiscVisibleFraction`(同じ式)。2027-08-02 の皆既日食(地表に本影と広い半影)と 2028-12-31 の皆既月食(月が地球の本影の中)を暦から再現するテストで固定している。
+- 強さは既存の圧縮した逆二乗 I = I₁AU·(1AU/d)^(2(1−c))、I₁AU = 2、c = 0.75(`SolarSystemLighting.IntensityFor`、海王星で地球の約 0.18 倍)。拡散光は albedo × I × max(N·L, 0) × 可視率 + 弱い環境光。`SolarSystemLighting` は照明の対象(見かけが最大の天体、露出と状態表示用)の選択に残す。
+- 環は `SolarRing`: 土星の太陽方向で、太陽側の面は反射(cos)、反対側の面は透過光(弱い)。土星(回転楕円体)の本影が環へ落ちる(楕円体を単位球へ正規化した光線の判定)。土星本体への環の影は未実装。
 
 ## カメラと操作
 
@@ -93,7 +95,7 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 - Editor の Play: 受入ショット 12/12(中心の誤差 0〜1.8 px、`Logs/SolarSystem/Acceptance/20260926-111812/`)。輪郭の調査は上記「描画」のとおり。実入力 9 手順すべて成功(`TestResults/SolarSystem/EditorInput/20260926-202659/`)。
 - Windows D3D12 Player(2026-09-27 の再ビルド、1920x1080 のウィンドウ、垂直同期なし、NVIDIA Lovelace、`Logs/SolarSystem/Player/d3d12-2026-09-26T18-16-55-191Z/`): ショット 12/12、静止 1000 フレームの p95 は地球 4.26 ms(p99 19.58 ms で目安 20 ms に近い)・木星 3.62 ms、全天体の巡回(35811 フレーム)は p95 2.88 ms・p99 3.50 ms・最大 24.2 ms。出力 257.7 MB(IL2CPP のシンボルの控えは数えない)。通常起動の Player で Shift+6 の遠景へ移り、HUD・ラベル・軌道線が表示されることを画面で確かめた(120 FPS、垂直同期あり)。
 - WebGPU(2026-09-27 の再ビルド、Chrome、NVIDIA Lovelace、1280x720、`Logs/SolarSystem/WebGPU/chrome-2026-09-26T18-27-45-100Z/`): 出力 86.1 MB、ショット 12/12、NaN/Inf 0、コンソールのエラー 0。静止 1000 フレームの平均 8.33 ms(画面の更新周期で頭打ち)。
-- 地球の海: Blue Marble は大気を除いた地表の反射率で、海は sRGB 平均 (3, 8, 26) とほぼ黒く、位相角 0 の太平洋が沈んでいた。宇宙から見た海が青いのは大気のレイリー散乱の光路輝度なので、単球の代わりにテクスチャ生成で線形の (0.02, 0.045, 0.12) を screen 合成で焼き込む(`PrepareSolarSystemTextures.py` の `EARTH_ATMOSPHERE_HAZE_LINEAR`、海の平均は sRGB (40, 62, 101) になる)。全体の光を強くすると月(LROC、平均 190)が飽和するため、地球だけで扱う。
+- 地球の海: 昼の画像(EarthDay8k、Blue Marble)は大気を除いた地表の反射率で、海はほぼ黒い。宇宙から見た海が青いのは大気のレイリー散乱の光路輝度なので、`SolarBodyLit` が線形の (0.02, 0.045, 0.12) を screen 合成で足す(旧方式はテクスチャへ焼き込んでいた)。海面には太陽の照り返し(Blinn-Phong、フレネル反射率 0.02)、陸海マスクで陸は照り返さない。
 
 ## 既知の制限
 

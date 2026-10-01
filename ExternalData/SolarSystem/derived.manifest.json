@@ -4,27 +4,6 @@
   "convention": "equirectangular, pixel-centred, u=0.5 at longitude 0, east increases with u, north at the top",
   "files": [
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Earth.jpg",
-      "bytes": 2323381,
-      "sha256": "805384bd25ea026cf4ed03d3e49e786f44410f6413d01eef9c011bc9ca0ee7d4",
-      "size": [
-        4096,
-        2048
-      ],
-      "sources": [
-        "earth-bmng-200412"
-      ],
-      "processing": "Blue Marble NG December 5400x2700 (0 deg at centre); Lanczos in linear -> 4096x2048; atmosphere haze screen-blended in linear (0.02, 0.045, 0.12)",
-      "script": "Tools/PrepareSolarSystemTextures.py",
-      "validation": {
-        "oceanSrgbMean": [
-          39.6,
-          61.6,
-          101.1
-        ]
-      }
-    },
-    {
       "path": "Assets/Omni/Demo/SolarSystem/Textures/Jupiter.jpg",
       "bytes": 1869285,
       "sha256": "08bf4630b155b2a3c618434a97e10fb93b9141f6ff6065fa13c28635b1bd4aab",
@@ -79,20 +58,6 @@
       "validation": {
         "polarPixelsFilled": 270563
       }
-    },
-    {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Moon.jpg",
-      "bytes": 3318972,
-      "sha256": "37b8d3cfa13a5767ec1e3ad57d40a28a8597ccec25f288a8de133b0f65a4a3f1",
-      "size": [
-        4096,
-        2048
-      ],
-      "sources": [
-        "moon-lroc-4k"
-      ],
-      "processing": "SVS CGI Moon Kit LROC color 4096x2048 16-bit sRGB (0 deg at centre) -> 8-bit sRGB",
-      "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
       "path": "Assets/Omni/Demo/SolarSystem/Textures/Neptune.jpg",

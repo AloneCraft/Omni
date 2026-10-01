@@ -37,7 +37,7 @@ RenderSettings:
   m_ReflectionBounces: 1
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
-  m_Sun: {fileID: 1199865370}
+  m_Sun: {fileID: 0}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
@@ -238,8 +238,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
   m_PositionX: 000070a147f45e963701000000000000q
-  m_PositionY: 0070d3b0cfbd2731feffffffffffffffq
-  m_PositionZ: 0000e00b01c5cc075902000000000000q
+  m_PositionY: 0050d3b0cfbd2731feffffffffffffffq
+  m_PositionZ: 0000200c01c5cc075902000000000000q
   m_RotationX: 000000000000000000b1a33ef895f0ebq
   m_RotationY: 000000000000000000ead1b83c4584dbq
   m_RotationZ: 000000000000000000fc44b13de20425q
@@ -443,6 +443,67 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemGeneratedRole
   m_Id: LogicalWorld
+--- !u!1 &657606633
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 657606636}
+  - component: {fileID: 657606635}
+  - component: {fileID: 657606634}
+  m_Layer: 0
+  m_Name: SolarSystem Shading
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &657606634
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 657606633}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0fb781cf9e88a864da493c983c38a78a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemShading
+  m_Director: {fileID: 1343781258}
+  m_IntensityAt1Au: 2
+  m_ExposureCompensation: 0.75
+--- !u!114 &657606635
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 657606633}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6775a7c101d6f141b16d1739f6dc32a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemGeneratedRole
+  m_Id: SolarSystem Shading
+--- !u!4 &657606636
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 657606633}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &754530038
 GameObject:
   m_ObjectHideFlags: 0
@@ -562,8 +623,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
   m_PositionX: 0080e70a3ece8268fbffffffffffffffq
-  m_PositionY: 00c02218b8004126ffffffffffffffffq
-  m_PositionZ: 00000f6e9af66370f0ffffffffffffffq
+  m_PositionY: 00b02218b8004126ffffffffffffffffq
+  m_PositionZ: 00800e6e9af66370f0ffffffffffffffq
   m_RotationX: 0000000000000000e07aba06aa02a5fcq
   m_RotationY: 0000000000000000006296c380cb30c1q
   m_RotationZ: 00000000000000000079d65e6d330a02q
@@ -703,8 +764,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
   m_PositionX: 000080cffa98fd480f04000000000000q
-  m_PositionY: 0000e6e15f411e13e7ffffffffffffffq
-  m_PositionZ: 0000fa118a4e0c5c2f00000000000000q
+  m_PositionY: 0000e7e15f411e13e7ffffffffffffffq
+  m_PositionZ: 000000128a4e0c5c2f00000000000000q
   m_RotationX: 000000000000000080fc5185114c1bf2q
   m_RotationY: 0000000000000000009efa8e3e8182c3q
   m_RotationZ: 000000000000000040b55783355e7407q
@@ -755,7 +816,7 @@ Transform:
   m_GameObject: {fileID: 920043892}
   serializedVersion: 2
   m_LocalRotation: {x: 0.20292166, y: -0.037198775, z: -0.009042793, w: 0.97844636}
-  m_LocalPosition: {x: 1.4985748e+11, y: -575101, z: 6.699627e+9}
+  m_LocalPosition: {x: 1.498575e+11, y: -582332.3, z: 6.6993976e+9}
   m_LocalScale: {x: 12756273, y: 12713504, z: 12756273}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -843,9 +904,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000c652b2b533e42200000000000000q
-  m_PositionY: 12f15efb8239f7ffffffffffffffffffq
-  m_PositionZ: 003079331632548f0100000000000000q
+  m_PositionX: 00007c40c71434e42200000000000000q
+  m_PositionY: ecaf97aa431df7ffffffffffffffffffq
+  m_PositionZ: 00f014cb71b2508f0100000000000000q
   m_RotationX: 000000000000000080d8328021abfc0cq
   m_RotationY: 0000000000000000202f81a609899efdq
   m_RotationZ: 0000000000000000c8e932edc6d76bffq
@@ -1067,8 +1128,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0080549db1970fc50600000000000000q
-  m_PositionY: 00c0cd3ad6282ef50000000000000000q
+  m_PositionX: 0000559db1970fc50600000000000000q
+  m_PositionY: 00d0cd3ad6282ef50000000000000000q
   m_PositionZ: 0000e044c30d179f3500000000000000q
   m_RotationX: 0000000000000000c0a7d85ed1d92ffbq
   m_RotationY: 0000000000000000804ab85c143037f3q
@@ -1090,147 +1151,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemBody
   m_Body: 5
---- !u!1 &1199865369
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1199865372}
-  - component: {fileID: 1199865371}
-  - component: {fileID: 1199865370}
-  - component: {fileID: 1199865373}
-  m_Layer: 0
-  m_Name: Sunlight
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!108 &1199865370
-Light:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1199865369}
-  m_Enabled: 1
-  serializedVersion: 13
-  m_Type: 1
-  m_Color: {r: 1, g: 0.98, b: 0.95, a: 1}
-  m_Intensity: 1.9972696
-  m_Range: 10
-  m_SpotAngle: 30
-  m_InnerSpotAngle: 21.80208
-  m_CookieSize2D: {x: 0.5, y: 0.5}
-  m_Shadows:
-    m_Type: 0
-    m_Resolution: -1
-    m_CustomResolution: -1
-    m_Strength: 1
-    m_Bias: 0.05
-    m_NormalBias: 0.4
-    m_NearPlane: 0.2
-    m_CullingMatrixOverride:
-      e00: 1
-      e01: 0
-      e02: 0
-      e03: 0
-      e10: 0
-      e11: 1
-      e12: 0
-      e13: 0
-      e20: 0
-      e21: 0
-      e22: 1
-      e23: 0
-      e30: 0
-      e31: 0
-      e32: 0
-      e33: 1
-    m_UseCullingMatrixOverride: 0
-  m_Cookie: {fileID: 0}
-  m_DrawHalo: 0
-  m_Flare: {fileID: 0}
-  m_RenderMode: 0
-  m_CullingMask:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_RenderingLayerMask: 1
-  m_Lightmapping: 4
-  m_LightShadowCasterMode: 0
-  m_AreaSize: {x: 1, y: 1}
-  m_BounceIntensity: 1
-  m_ColorTemperature: 6570
-  m_UseColorTemperature: 0
-  m_BoundingSphereOverride: {x: 0, y: 0, z: 0, w: 0}
-  m_UseBoundingSphereOverride: 0
-  m_UseViewFrustumForShadowCasterCull: 1
-  m_ForceVisible: 0
-  m_ShapeRadius: 0.025
-  m_ShadowAngle: 0
-  m_LightUnit: 1
-  m_LuxAtDistance: 1
-  m_EnableSpotReflector: 1
---- !u!114 &1199865371
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1199865369}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d6775a7c101d6f141b16d1739f6dc32a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemGeneratedRole
-  m_Id: Sunlight
---- !u!4 &1199865372
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1199865369}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0.0000013853996, y: 0.69113606, z: -0.000001324847, w: 0.7227247}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1199865373
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1199865369}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
-  m_UsePipelineSettings: 1
-  m_AdditionalLightsShadowResolutionTier: 2
-  m_CustomShadowLayers: 0
-  m_LightCookieSize: {x: 1, y: 1}
-  m_LightCookieOffset: {x: 0, y: 0}
-  m_SoftShadowQuality: 0
-  m_RenderingLayersMask:
-    serializedVersion: 0
-    m_Bits: 1
-  m_ShadowRenderingLayersMask:
-    serializedVersion: 0
-    m_Bits: 1
-  m_Version: 4
-  m_LightLayerMask: 1
-  m_ShadowLayerMask: 1
-  m_RenderingLayers: 1
-  m_ShadowRenderingLayers: 1
 --- !u!1 &1232488382
 GameObject:
   m_ObjectHideFlags: 0
@@ -1350,8 +1270,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000090a0ac18eba94201000000000000q
-  m_PositionY: 0000df7cd1ac5019f2ffffffffffffffq
+  m_PositionX: 000080a0ac18eba94201000000000000q
+  m_PositionY: 0080df7cd1ac5019f2ffffffffffffffq
   m_PositionZ: 00006426c26729003d00000000000000q
   m_RotationX: 00000000000000008005c02a881fed0cq
   m_RotationY: 000000000000000000b1f533528ba8e7q
@@ -1466,7 +1386,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
   mode: 2
   octaveStep: 20
   linearRadius: 100
@@ -1540,7 +1459,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1300443019}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.048460014, y: 0.8280166, z: -0.07244367, w: 0.55388826}
+  m_LocalRotation: {x: 0.048459966, y: 0.828017, z: -0.07244372, w: 0.55388755}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -1559,13 +1478,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00e416a20d5dd1e22200000000000000q
-  m_PositionY: 46513b2363d33a000000000000000000q
-  m_PositionZ: c8ea56b3a089e68f0100000000000000q
-  m_RotationX: 0000000000000000f007d4df04f81903q
-  m_RotationY: 0000000000000000804dca970a39fe34q
-  m_RotationZ: 0000000000000000909d30ac3c155dfbq
-  m_RotationW: 0000000000000000807032469ce77223q
+  m_PositionX: 00bcb4c431bcd1e22200000000000000q
+  m_PositionY: 5041199524b73a000000000000000000q
+  m_PositionZ: 30b34607200ae38f0100000000000000q
+  m_RotationX: 0000000000000000e8775571d3f71903q
+  m_RotationY: 00000000000000000066517af63afe34q
+  m_RotationZ: 0000000000000000003a46d500155dfbq
+  m_RotationW: 000000000000000080e55aa1b9e47223q
   m_ScaleX: 00000000010000000000000000000000q
   m_ScaleY: 00000000010000000000000000000000q
   m_ScaleZ: 00000000010000000000000000000000q
@@ -1599,7 +1518,7 @@ Transform:
   m_GameObject: {fileID: 1306928321}
   serializedVersion: 2
   m_LocalRotation: {x: -0.006846906, y: -0.9998604, z: -0.011568889, w: 0.009926565}
-  m_LocalPosition: {x: 1.502393e+11, y: 13301250, z: 6.639698e+9}
+  m_LocalPosition: {x: 1.5023733e+11, y: 13889029, z: 6.6583347e+9}
   m_LocalScale: {x: 3474800, y: 3474800, z: 3474800}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1687,9 +1606,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00935c9533d2f5fa2200000000000000q
-  m_PositionY: f26bff2602f6ca000000000000000000q
-  m_PositionZ: 40621db5b9c0c18b0100000000000000q
+  m_PositionX: 00e26ad8b8a1d7fa2200000000000000q
+  m_PositionY: a4e2d55205eed3000000000000000000q
+  m_PositionZ: c0534328bc20de8c0100000000000000q
   m_RotationX: 000000000000000034006bbcfed18fffq
   m_RotationY: 00000000000000000014f5e2ae4902c0q
   m_RotationZ: 0000000000000000c0e290c48f7442ffq
@@ -1753,7 +1672,6 @@ MonoBehaviour:
   - {fileID: 806355045}
   m_CameraPose: {fileID: 1300443026}
   m_Camera: {fileID: 1300443020}
-  m_Sun: {fileID: 1199865370}
   m_EpochOverrideUtc: 
   m_InitialTimeScale: 24
   m_StartTarget: 3
@@ -2048,8 +1966,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
   m_PositionX: 0000eb6306d19e7d1800000000000000q
-  m_PositionY: 00905d88c00a0980feffffffffffffffq
-  m_PositionZ: 00c0a6cfc85705b0f9ffffffffffffffq
+  m_PositionY: 00a05d88c00a0980feffffffffffffffq
+  m_PositionZ: 0000a7cfc85705b0f9ffffffffffffffq
   m_RotationX: 000000000000000038847cb7b500c7ffq
   m_RotationY: 000000000000000000dc35edffe3bbcfq
   m_RotationZ: 00000000000000007883e456ee4558ffq
@@ -2253,7 +2171,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
   m_PositionX: 000060bcbe9d836f87ffffffffffffffq
   m_PositionY: 0060b5be3755b71d0200000000000000q
-  m_PositionZ: 000070620128c2ea8b00000000000000q
+  m_PositionZ: 000078620128c2ea8b00000000000000q
   m_RotationX: 0000000000000000e0716a22566cc3feq
   m_RotationY: 000000000000000000c1e887999eb119q
   m_RotationZ: 0000000000000000a68dc5fa84c2f7ffq
@@ -2279,7 +2197,7 @@ SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 581938842}
-  - {fileID: 1199865372}
   - {fileID: 1343781260}
   - {fileID: 1000821276}
   - {fileID: 2005629835}
+  - {fileID: 657606636}

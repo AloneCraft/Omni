@@ -23,6 +23,8 @@ namespace Omni.SolarSystem.Editor{
         public static int Apply(){
             int changed=0;
             foreach(SolarBody body in SolarBodies.All){
+                // 地球と月は共有資産（EarthToMoon、PlanetSurface）を参照するので、取り込み設定には触れません。
+                if(body==SolarBody.Earth||body==SolarBody.Moon){continue;}
                 if(Configure(TexturePath(body),StandaloneMaxSize(body),Math.Min(WebGlMaxSize,StandaloneMaxSize(body)),false)){changed++;}
             }
             if(Configure(RingPath,4096,4096,true)){changed++;}

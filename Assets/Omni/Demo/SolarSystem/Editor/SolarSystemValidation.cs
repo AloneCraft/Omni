@@ -49,8 +49,9 @@ namespace Omni.SolarSystem.Editor{
         private static void CheckScene(Scene scene,List<string> failures,List<string> notes){
             GameObject world=scene.GetRootGameObjects().FirstOrDefault(r=>Role(r)=="LogicalWorld");
             if(world==null||world.GetComponent<L.Transform>()==null){failures.Add("LogicalWorld（Logical Transform）がありません。");return;}
-            string litPath=SolarSystemSceneBuilder.RadialLitShaderPath;
-            Shader lit=AssetDatabase.LoadAssetAtPath<Shader>(litPath);
+            Shader bodyShader=AssetDatabase.LoadAssetAtPath<Shader>(SolarSystemSceneBuilder.BodyShaderPath);
+            Shader ringShader=AssetDatabase.LoadAssetAtPath<Shader>(SolarSystemSceneBuilder.RingShaderPath);
+            if(bodyShader==null||ringShader==null){failures.Add("SolarBodyLit / SolarRing シェーダーがありません。");}
             foreach(SolarBody body in SolarBodies.All){
                 Transform t=world.transform.Cast<Transform>().FirstOrDefault(c=>Role(c.gameObject)==body.ToString());
                 if(t==null){failures.Add("天体がありません: "+body);continue;}
@@ -59,12 +60,19 @@ namespace Omni.SolarSystem.Editor{
                 var pose=t.GetComponent<L.Transform>();
                 if(pose==null){failures.Add("Logical Transform がありません: "+body);continue;}
                 if(!pose.LocalScale.Equals(SolarSystemBody.DiameterScale(body))){failures.Add("直径の Logical 値が IAU の三軸半径と一致しません: "+body);}
+                if(AssetDatabase.LoadAssetAtPath<Texture2D>(SolarSystemSceneBuilder.BodyTexturePath(body))==null){failures.Add("表面の画像がありません（地球は EarthToMoon、月は PlanetSurface の共有資産が必要です）: "+SolarSystemSceneBuilder.BodyTexturePath(body));}
             }
             foreach(MeshRenderer renderer in world.GetComponentsInChildren<MeshRenderer>(true)){
                 foreach(Material material in renderer.sharedMaterials){
                     string path=material!=null?AssetDatabase.GetAssetPath(material):"(null)";
                     if(material==null||!path.StartsWith(SolarSystemSceneBuilder.Folder+"/Materials/",StringComparison.Ordinal)){failures.Add("SolarSystem の材質以外が使われています: "+renderer.name+" "+path);continue;}
-                    if(material.shader!=lit){failures.Add("Radial Lit 以外のシェーダーです: "+path);}
+                    bool ring=renderer.gameObject.name=="SaturnRing";
+                    if(material.shader!=(ring?ringShader:bodyShader)){failures.Add((ring?"SolarRing":"SolarBodyLit")+" 以外のシェーダーです: "+path);}
+                    else{
+                        Vector4 id=material.GetVector("_SolarBody");
+                        SolarSystemBody owner=renderer.GetComponentInParent<SolarSystemBody>();
+                        if(owner!=null&&Mathf.RoundToInt(id.x)!=(int)owner.Body){failures.Add("材質の _SolarBody.x が天体の SolarBody と一致しません: "+path);}
+                    }
                     if(!material.HasProperty("_RadialGlobal_UseRadialTransform")){failures.Add("Radial の変換プロパティがありません: "+path);}
                 }
                 if(renderer.shadowCastingMode!=UnityEngine.Rendering.ShadowCastingMode.Off){failures.Add("影を落とす設定です: "+renderer.name);}
@@ -77,9 +85,9 @@ namespace Omni.SolarSystem.Editor{
                 if(radial==null){failures.Add("RadialCamera がありません。");}
                 else if(!((L.Scalar)radial.farClip).Equals(L.Scalar.MaxValue)){failures.Add("RadialCamera の far が上限ではありません（太陽系全体が入らない）。");}
             }
-            GameObject sun=scene.GetRootGameObjects().FirstOrDefault(r=>Role(r)=="Sunlight");
-            Light light=sun!=null?sun.GetComponent<Light>():null;
-            if(light==null||light.type!=LightType.Directional||light.shadows!=LightShadows.None){failures.Add("Sunlight は影なしの Directional Light が必要です。");}
+            if(scene.GetRootGameObjects().Any(r=>Role(r)=="Sunlight")){failures.Add("Sunlight（Directional Light）は撤去済みです。照明は SolarSystemShading が天体ごとに求めます。");}
+            if(!scene.GetRootGameObjects().Any(r=>r.GetComponent<SolarSystemShading>()!=null)){failures.Add("SolarSystem Shading（SolarSystemShading）がありません。");}
+            if(scene.GetRootGameObjects().Any(r=>r.GetComponentInChildren<Light>(true)!=null)){failures.Add("Scene に Light があります（照明は Light を使いません）。");}
             var director=scene.GetRootGameObjects().Select(r=>r.GetComponent<SolarSystemDirector>()).FirstOrDefault(d=>d!=null);
             if(director==null){failures.Add("SolarSystem Director がありません。");}
             else if(director.Bodies==null||director.Bodies.Length!=SolarBodies.Count||director.Bodies.Any(b=>b==null)||director.RenderCamera==null||director.CameraPose==null){failures.Add("SolarSystem Director の参照が不足しています。");}

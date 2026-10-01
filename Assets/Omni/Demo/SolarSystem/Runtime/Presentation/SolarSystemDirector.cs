@@ -22,7 +22,6 @@ namespace Omni.SolarSystem{
         [SerializeField]private SolarSystemBody[] m_Bodies=new SolarSystemBody[SolarBodies.Count];
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Camera m_Camera;
-        [SerializeField]private Light m_Sun;
         [Tooltip("空なら起動時の UTC。ISO 8601（例 2026-09-26T00:00:00Z）を入れるとその時刻から始めます。")]
         [SerializeField]private string m_EpochOverrideUtc="";
         [SerializeField]private double m_InitialTimeScale=24;
@@ -57,8 +56,8 @@ namespace Omni.SolarSystem{
         public bool InputSuppressed{get;set;}
 
         /// <summary>SolarSystemSceneBuilder が同じ Scene の参照を設定します。</summary>
-        public void Configure(SolarSystemBody[] bodies,L.Transform cameraPose,Camera renderCamera,Light sun){
-            this.m_Bodies=bodies;this.m_CameraPose=cameraPose;this.m_Camera=renderCamera;this.m_Sun=sun;
+        public void Configure(SolarSystemBody[] bodies,L.Transform cameraPose,Camera renderCamera){
+            this.m_Bodies=bodies;this.m_CameraPose=cameraPose;this.m_Camera=renderCamera;
         }
 
         public L.Vector3 Position(SolarBody body)=>this.m_Simulation.Position(body);
@@ -144,11 +143,9 @@ namespace Omni.SolarSystem{
             this.m_CameraPose.SyncUnityTransform();
         }
 
+        /// <summary>照明の対象（見かけが最大の天体）と強さを更新します。描画の照明は SolarSystemShading が天体ごとに求めます。</summary>
         private void UpdateLight(double dt){
             this.m_Lighting.Update(this.m_CameraController.Position,this,dt);
-            if(this.m_Sun==null){return;}
-            this.m_Sun.transform.rotation=Q.LookRotation(SolarSystemMath.ToVector3(this.m_Lighting.Direction));
-            this.m_Sun.intensity=(float)this.m_Lighting.Intensity;
         }
 
         private SolarSystemInputSnapshot ReadInput(){
