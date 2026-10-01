@@ -115,7 +115,9 @@ Solar System は、太陽・8 惑星・月と 19 の衛星(計 29 天体)・土�
 - Editor の Play: 受入ショット 35/35(円板の中心・半径、影ショット E1・E2・E3・R2 は影ありと影なしの輝度比が暦の予測と 100% 一致)、実入力 22/22(`TestResults/SolarSystem/EditorInput/`)。
 - Windows D3D12 Player(`Tools/Invoke-SolarSystemPlayer.mjs`、1920x1080、NVIDIA RTX 4060 Ti、PC High、BRG Active 30 件、`Logs/SolarSystem/Player/d3d12-2026-10-01T18-06-50-976Z/`): 全モード合格(ショット 35、名場面 11、大きさ比較 3 組、計測、Player 側のエラー 0)。静止 1000 フレームの p95 は地球 4.34 ms・木星 4.16 ms(従来 4.26 ms 前後、p99 4.5 ms)、29 天体 × 4 秒の巡回(30347 フレーム)は p95 4.51 ms・p99 4.86 ms。出力 367 MB(IL2CPP のシンボルの控えは数えない)。
 - 自転と公転(`python Tools/Invoke-SolarSystemOfflineEphemeris.py rates`): 29 天体の自転周期が公表値と 1% 以内(天王星の衛星は IAU の北極の取り方で符号が逆、海王星は IAU 現行値 15.97 時間、フォボスは 1 周期の平均)、惑星・月・衛星 27 個の公転周期ぶんの累積角が 360°(±0.3%、月は 1°)。時間倍率は時計の段(1 秒/秒・1 日/時・1 分/秒・10 分/秒・1 時間/秒・1 日/秒…)から選び、名場面の木星系・土星系は 10 分/秒(木星の自転が約 1 分)、地球と月は 1 時間/秒(地球の自転が 24 秒、1 日/秒は 360.9856°/日が画面の更新と重なり止まって見える)。
-- 未実施: WebGPU のビルドとブラウザの受入、クリーン import の Smoke(どちらも第 2 の Unity が要り、共有 Editor を閉じる必要がある。ユーザーの判断待ち)、Third-Party Notices の EarthToMoon 側の抜け(GEBCO、Poly Haven、Black Marble の別作業)。
+- WebGPU(Chrome、NVIDIA Lovelace、1280x720、`Logs/SolarSystem/WebGPU/chrome-2026-10-01T18-41-27-033Z/`): 出力 47 MB(200 MB 未満)、ショット 35・名場面 11・大きさ比較 3 組がすべて合格、NaN/Inf 0、コンソールのエラー 0、静止 1000 フレームの平均 8.33 ms(画面の更新周期で頭打ち)。
+- クリーン import(`Tools/Invoke-OmniCleanImportAcceptance.ps1`、URP テンプレートの新規プロジェクトへ配布パッケージ 1312 資産を取り込み): コンパイルエラー 0、欠落した参照 0、Hub の Smoke 成功、SolarSystem の Smoke(Scene を開き 600 フレーム再生、Director 開始・29 天体・BRG Active 30 件・Play 後のエラー 0)成功。最初の実行で、Earth と Moon の材質が削除済みの旧テクスチャを `_MainTex` に残して「欠落した参照」になっていたのを見つけ、ビルダーが `_BaseMap` と同じ画像で上書きするよう直した(開発プロジェクトでは見えない不具合)。
+- 未対応: Third-Party Notices の EarthToMoon 側の抜け(GEBCO、Poly Haven、Black Marble、別作業)。
 - 地球の海: 昼の画像(EarthDay8k、Blue Marble)は大気を除いた地表の反射率で、海はほぼ黒い。宇宙から見た海が青いのは大気のレイリー散乱の光路輝度なので、`SolarBodyLit` が線形の (0.02, 0.045, 0.12) を screen 合成で足す。海面には太陽の照り返し(Blinn-Phong、フレネル反射率 0.02、指数 4000、上限 6)、陸海マスクで陸は照り返さない。
 
 ## 既知の制限
