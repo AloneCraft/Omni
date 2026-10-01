@@ -2,9 +2,12 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Reflection;
 using UnityEditor;
+using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using Object=UnityEngine.Object;
 
@@ -122,9 +125,20 @@ public static class OmniCleanImportCheck{
                 report.AppendLine("  shader error: "+path);
             }
         }
+        // Package Managerがエラーとして数えるpackage（起動時の「Packages with Errors」ダイアログの対象）。
+        int packageErrors=0;
+        foreach(UnityEditor.PackageManager.PackageInfo package in UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages()){
+            foreach(UnityEditor.PackageManager.Error error in package.errors){
+                packageErrors++;
+                report.AppendLine("  package error: "+package.name+"@"+package.version+" "+error.errorCode+" "+error.message);
+            }
+            if(package.isDeprecated){
+                report.AppendLine("  package deprecated: "+package.name+"@"+package.version);
+            }
+        }
         report.AppendLine("TOTAL scenes="+scenes.Length+" missingScripts="+missingScripts+
             " missingReferences="+missingReferences+" materialsWithoutShader="+errorMaterials+
-            " shaderErrors="+shaderErrors);
+            " shaderErrors="+shaderErrors+" packageErrors="+packageErrors);
         File.WriteAllText(Path.Combine(s_ReportDirectory,"scan.txt"),report.ToString(),new UTF8Encoding(false));
         Debug.Log("[OmniCleanImportCheck] scan finished");
     }
@@ -142,6 +156,153 @@ public static class OmniCleanImportCheck{
         SessionState.SetString(ResultKey,string.Empty);
         EditorApplication.update+=Poll;
         EditorApplication.EnterPlaymode();
+    }
+
+    /// <summary>
+    /// 購入者の手順（Omni ManagerのRadial切替、ShadersタブのCamera MotionVectorsとSSAOの接続、専用URP資産の品質レベル、
+    /// Build SettingsへのHubの追加、Scene BRGの準備）で
+    /// Hubを含むWindows Playerを作る。無人で走らせるため、Hubの複製でSuiteRunnerの自動実行と終了だけを有効にする。
+    /// 出力先は -omniCleanPlayerOutput で渡す。-quitなしで呼ぶ。
+    /// </summary>
+    public static void BuildHubPlayer(){
+        Directory.CreateDirectory(s_ReportDirectory);
+        var log=new StringBuilder();
+        int code;
+        try{
+            string output=FindArgument("-omniCleanPlayerOutput")??Path.Combine(s_ReportDirectory,"Player","OmniHub.exe");
+            const string staged="Assets/OmniCleanImportCheck/HubPlayer.unity";
+            AssetDatabase.DeleteAsset(staged);
+            if(!AssetDatabase.CopyAsset(HubPath,staged)){
+                throw new InvalidOperationException("Could not copy "+HubPath);
+            }
+            Scene scene=EditorSceneManager.OpenScene(staged,OpenSceneMode.Single);
+            Type runnerType=RequireType("Omni.Verification.RenderingRegressionSuiteRunner");
+            Type controllerType=RequireType("Omni.Verification.RenderingRegressionRuntimeController");
+            Type suiteType=RequireType("Omni.Verification.RenderingRegressionSuite");
+            Component runner=null;
+            foreach(GameObject root in scene.GetRootGameObjects()){
+                runner=root.GetComponentInChildren(runnerType,true);
+                if(runner!=null){
+                    break;
+                }
+            }
+            if(runner==null){
+                throw new InvalidOperationException("Hub has no SuiteRunner.");
+            }
+            runnerType.GetMethod("Configure").Invoke(runner,new[]{
+                runner.GetComponent(controllerType),Enum.Parse(suiteType,"Smoke"),(object)true,(object)true});
+            EditorUtility.SetDirty(runner);
+            EditorSceneManager.SaveScene(scene);
+
+            Type switchType=RequireType("Omni.Editor.Manager.RadialRenderingSwitch");
+            Type modeType=switchType.GetNestedType("RenderingMode");
+            object switched=switchType.GetMethod("TrySwitch",new[]{modeType})
+                .Invoke(null,new[]{Enum.Parse(modeType,"Logarithmic")});
+            bool switchSucceeded=(bool)switched.GetType().GetProperty("Succeeded").GetValue(switched);
+            log.AppendLine("switch to Radial: "+switchSucceeded+" "+switched.GetType().GetProperty("Reason").GetValue(switched));
+            if(!switchSucceeded){
+                throw new InvalidOperationException("Radial switch failed.");
+            }
+
+            Type installer=RequireType("Omni.Editor.Build.OmniUniversalRendererResourceInstaller");
+            var installArguments=new object[]{null};
+            bool installed=(bool)installer.GetMethod("TryInstall",BindingFlags.Static|BindingFlags.NonPublic)
+                .Invoke(null,installArguments);
+            log.AppendLine("camera motion vectors: "+installed+" "+installArguments[0]);
+            if(!installed){
+                throw new InvalidOperationException("Camera MotionVectors installation failed.");
+            }
+            // ShadersタブのSSAO行（テンプレートのPC_RendererはSSAOが有効）。
+            Type ssao=RequireType("Omni.Editor.Build.OmniSsaoResourceAdapter");
+            var ssaoArguments=new object[]{null};
+            bool ssaoInstalled=(bool)ssao.GetMethod("TryInstall",BindingFlags.Static|BindingFlags.NonPublic)
+                .Invoke(null,ssaoArguments);
+            log.AppendLine("ssao: "+ssaoInstalled+" "+ssaoArguments[0]);
+            if(!ssaoInstalled){
+                throw new InvalidOperationException("SSAO installation failed.");
+            }
+
+            // READMEの手順: Hubが再生中に使う専用URP資産を、品質レベルを1つ足して割り当てる。URPはビルド対象の
+            // 品質レベルのURP資産だけを見てShader variantを間引くので、これが無いとDecalなどが間引かれる。
+            RenderPipelineAsset verificationPipeline=AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(
+                "Assets/Omni/Verification/Settings/OmniVerification_URP.asset");
+            if(verificationPipeline==null){
+                throw new InvalidOperationException("OmniVerification_URP.asset was not found.");
+            }
+            AddQualityLevel("Omni Verification",verificationPipeline);
+            log.AppendLine("quality level added; build pipeline assets: "+DescribeBuildPipelineAssets());
+            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(staged,true)};
+
+            Type brg=RequireType("Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration");
+            brg.GetMethod("GenerateSidecars").Invoke(null,null);
+            log.AppendLine("scene brg: "+brg.GetMethod("PrepareLoadedSceneSidecarsForAutomation").Invoke(null,null));
+            EditorSceneManager.SaveScene(scene);
+            AssetDatabase.SaveAssets();
+
+            BuildReport report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
+                scenes=new[]{staged},
+                locationPathName=output,
+                target=BuildTarget.StandaloneWindows64,
+                targetGroup=BuildTargetGroup.Standalone,
+                options=BuildOptions.None,
+            });
+            log.AppendLine("build: "+report.summary.result+" errors="+report.summary.totalErrors+
+                " size="+report.summary.totalSize+" output="+output);
+            if(report.summary.result==BuildResult.Succeeded){
+                code=0;
+            }else{
+                code=10;
+            }
+        }catch(Exception exception){
+            log.AppendLine("FAILED "+exception);
+            code=11;
+        }
+        File.WriteAllText(Path.Combine(s_ReportDirectory,"player-build.txt"),log.ToString(),new UTF8Encoding(false));
+        Debug.Log("[OmniCleanImportCheck] player build "+code);
+        EditorApplication.Exit(code);
+    }
+
+    private static void AddQualityLevel(string name,RenderPipelineAsset pipeline){
+        Object manager=AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset")[0];
+        var serialized=new SerializedObject(manager);
+        SerializedProperty levels=serialized.FindProperty("m_QualitySettings");
+        int last=levels.arraySize-1;
+        levels.InsertArrayElementAtIndex(last);
+        SerializedProperty level=levels.GetArrayElementAtIndex(last+1);
+        level.FindPropertyRelative("name").stringValue=name;
+        level.FindPropertyRelative("customRenderPipeline").objectReferenceValue=pipeline;
+        level.FindPropertyRelative("excludedTargetPlatforms").ClearArray();
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        AssetDatabase.SaveAssets();
+    }
+
+    // URPがShader variantの間引きに使うURP資産の一覧（Core EditorのBuildTargetExtensions.TryGetRenderPipelineAssets）。
+    private static string DescribeBuildPipelineAssets(){
+        Type extensions=RequireType("UnityEditor.Rendering.BuildTargetExtensions");
+        MethodInfo method=extensions.GetMethods(BindingFlags.Static|BindingFlags.Public)
+            .First(item=>item.Name=="TryGetRenderPipelineAssets"&&item.IsGenericMethodDefinition)
+            .MakeGenericMethod(typeof(RenderPipelineAsset));
+        var assets=new System.Collections.Generic.List<RenderPipelineAsset>();
+        method.Invoke(null,new object[]{EditorUserBuildSettings.activeBuildTarget,assets});
+        return string.Join(",",assets.Where(asset=>asset!=null).Select(asset=>asset.name));
+    }
+
+    private static string FindArgument(string name){
+        string[] arguments=Environment.GetCommandLineArgs();
+        for(int index=0;index+1<arguments.Length;index++){
+            if(arguments[index]==name){
+                return arguments[index+1];
+            }
+        }
+        return null;
+    }
+
+    private static Type RequireType(string fullName){
+        Type type=FindType(fullName);
+        if(type==null){
+            throw new InvalidOperationException(fullName+" was not found.");
+        }
+        return type;
     }
 
     private static void Poll(){

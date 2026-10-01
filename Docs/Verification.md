@@ -152,10 +152,11 @@ Radial状態を前提にするテストは、Sceneを開いた直後に `RadialL
 
 1. `export-omni-package` で `TestResults/Distribution/Omni-0.1.0.unitypackage` を書き出す。書き出しの前に `OmniDistributionPackageBuilder` が依存の閉包と取り込み資産（package の `Samples~` や TMP Essentials と同じ GUID）を検査し、違反があれば `Omni-0.1.0.dependency-violations.txt` に一覧を書いて止まる。
 2. `Tools/Test-OmniUnityPackage.ps1` で、パッケージの中身が manifest と一致し、開発専用の資産を含まないことを確かめる。
-3. マイルストーンでは `Tools/Invoke-OmniCleanImportAcceptance.ps1` を、テンプレートのまま（構成名 `Urp`）と、`-WithEntities -WithVfxGraph`（`Urp-Entities-VfxGraph`）で1回ずつ実行する。Unity 同梱の URP テンプレート（`com.unity.template.urp-blank`）から試験用プロジェクトを `..\OmniCleanImport\<RunId>-<構成>` に作り、Input System と、指定したときは Entities、VFX Graph だけをこのリポジトリと同じ版にそろえて import する。
+3. マイルストーンでは `Tools/Invoke-OmniCleanImportAcceptance.ps1` を、テンプレートのまま（構成名 `Urp`）と、`-WithEntities -WithVfxGraph`（`Urp-Entities-VfxGraph`）で1回ずつ実行する。Unity 同梱の URP テンプレート（`com.unity.template.urp-blank`）から、Unity Hub と同じ `-createProject … -cloneFromTemplate …` で試験用プロジェクトを `..\OmniCleanImport\<RunId>-<構成>` に作り、Input System と、指定したときは Entities、VFX Graph だけをこのリポジトリと同じ版にそろえて import する。
    - 合格の条件: コンパイルエラーが 0。`Assets/Omni` の Scene・Prefab・asset・Material に missing script／reference が 0。Shader エラーが 0。Hub の Smoke に Failed が無い（VFX Graph や Entities が無い環境の経路は理由付きの Unsupported）。
    - 結果は `TestResults/CleanImport/<RunId>-<構成>/` の `clean-import.json`、各段のログ、`scan.txt`、`smoke.json`。
-   - 検査コード（`Tools/CleanImportCheck`）は試験用プロジェクトにだけ置き、Omni の型へは反射で触れる（Omni の assembly がコンパイルに失敗しても検査コードは動く）。Smoke は購入者と同じく Hub を開いて Play へ入り、`RenderingRegressionSuiteRunner.RunSuite` を呼ぶ。Smoke だけはウィンドウのある Editor で実行する（batchmode では VFX Graph の粒子がシミュレーションされても描かれず、VFX 系と ECS-002 の描画サンプルが 0 になる）。テンプレート由来の「Packages with Errors」ダイアログが出たら閉じる（Omni とは無関係。原因は未特定）。
+   - `-WithPlayer` を付けると、購入者の手順（`Assets/Omni/Verification/README.md` の「Playerで確認する場合」。Radial 切替、Shaders タブの Camera MotionVectors と SSAO の接続、`OmniVerification_URP` を割り当てた品質レベルの追加、Build Settings への Hub の追加）と Scene BRG の準備で Hub を含む Windows Player を作り、Smoke を自動実行して `player-smoke.json` を残す。自動実行と終了の設定だけは Hub の複製に入れる（購入者は画面のパネルから実行する）。
+   - 検査コード（`Tools/CleanImportCheck`）は試験用プロジェクトにだけ置き、Omni の型へは反射で触れる（Omni の assembly がコンパイルに失敗しても検査コードは動く）。Smoke は購入者と同じく Hub を開いて Play へ入り、`RenderingRegressionSuiteRunner.RunSuite` を呼ぶ。Smoke だけはウィンドウのある Editor で実行する（batchmode では VFX Graph の粒子がシミュレーションされても描かれず、VFX 系と ECS-002 の描画サンプルが 0 になる）。テンプレートのフォルダーを写すだけで作ると、Unity が版の無い古いプロジェクトとして既定 package を足し、非推奨の `com.unity.purchasing` のために「Packages with Errors」ダイアログが出て Smoke が止まる（Hub と同じ作り方なら出ない）。
    - 自分が動かす Unity を1つに保つため、開発 Editor を閉じてから実行する。メモリ使用率が 85% を超えていれば止まる。
 
 ## Omni導入前の状態へ戻す（デバッグ用）

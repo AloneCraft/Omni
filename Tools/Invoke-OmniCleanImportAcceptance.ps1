@@ -15,6 +15,9 @@ param(
 
     [switch]$SkipSmoke,
 
+    # Build a Windows Player with the Hub through the purchaser steps and run its Smoke suite.
+    [switch]$WithPlayer,
+
     [ValidateRange(60, 7200)]
     [int]$TimeoutSecondsPerStep = 3600,
 
@@ -75,21 +78,42 @@ if (Test-Path -LiteralPath $testProject) {
     throw "infrastructure: the test project already exists: $testProject"
 }
 
-$extract = Join-Path $runRoot 'Template'
-New-Item -ItemType Directory -Force -Path $extract | Out-Null
-& tar -xzf $template[-1].FullName -C $extract
-if ($LASTEXITCODE -ne 0) {
-    throw "infrastructure: could not extract $($template[-1].FullName)"
-}
-New-Item -ItemType Directory -Force -Path $testProject | Out-Null
-foreach ($folder in 'Assets', 'Packages', 'ProjectSettings') {
-    Copy-Item -Recurse -LiteralPath (Join-Path $extract "package\ProjectData~\$folder") -Destination (Join-Path $testProject $folder)
+function Format-Argument([string]$Value) {
+    if ($Value -match '\s') {
+        return '"' + $Value + '"'
+    }
+    return $Value
 }
 
-# Keep the template package versions. Only Input System (listed in the product README) and the
-# optional Entities / VFX Graph packages are aligned with this repository.
-$repositoryManifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $projectRoot 'Packages\manifest.json') | ConvertFrom-Json
+function Invoke-Unity([string]$Step, [string[]]$Arguments, [bool]$BatchMode = $true, [bool]$WithProject = $true) {
+    $log = Join-Path $resultRoot "$Step.log"
+    $all = @('-logFile', $log) + $Arguments
+    if ($WithProject) {
+        $all = @('-projectPath', $testProject) + $all
+    }
+    if ($BatchMode) {
+        $all = @('-batchmode') + $all
+    }
+    $process = Start-Process -FilePath $UnityPath -ArgumentList ($all | ForEach-Object { Format-Argument $_ }) -PassThru
+    if (-not $process.WaitForExit($TimeoutSecondsPerStep * 1000)) {
+        $process.Kill()
+        throw "Unity step '$Step' timed out after $TimeoutSecondsPerStep seconds. See $log"
+    }
+    return [pscustomobject]@{ exitCode = $process.ExitCode; log = $log }
+}
+
+# Create the project the way Unity Hub does (-cloneFromTemplate). Copying the template folders instead
+# makes Unity treat the project as a legacy one and add deprecated default packages (com.unity.purchasing),
+# which shows a "Packages with Errors" dialog in the windowed Smoke.
+$create = Invoke-Unity 'create' @('-quit', '-createProject', $testProject, '-cloneFromTemplate', $template[-1].FullName) $true $false
 $manifestPath = Join-Path $testProject 'Packages\manifest.json'
+if ($create.exitCode -ne 0 -or -not (Test-Path -LiteralPath $manifestPath)) {
+    throw "infrastructure: could not create the test project from $($template[-1].Name). See $($create.log)"
+}
+
+# Keep the package versions the template resolves to. Only Input System (listed in the product README) and
+# the optional Entities / VFX Graph packages are aligned with this repository.
+$repositoryManifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $projectRoot 'Packages\manifest.json') | ConvertFrom-Json
 $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath $manifestPath | ConvertFrom-Json
 $aligned = @('com.unity.inputsystem')
 if ($WithEntities) {
@@ -110,20 +134,6 @@ foreach ($name in $aligned) {
 $checkFolder = Join-Path $testProject 'Assets\OmniCleanImportCheck\Editor'
 New-Item -ItemType Directory -Force -Path $checkFolder | Out-Null
 Copy-Item -Path (Join-Path $PSScriptRoot 'CleanImportCheck\*') -Destination $checkFolder
-
-function Invoke-Unity([string]$Step, [string[]]$Arguments, [bool]$BatchMode = $true) {
-    $log = Join-Path $resultRoot "$Step.log"
-    $all = @('-projectPath', $testProject, '-logFile', $log) + $Arguments
-    if ($BatchMode) {
-        $all = @('-batchmode') + $all
-    }
-    $process = Start-Process -FilePath $UnityPath -ArgumentList $all -PassThru
-    if (-not $process.WaitForExit($TimeoutSecondsPerStep * 1000)) {
-        $process.Kill()
-        throw "Unity step '$Step' timed out after $TimeoutSecondsPerStep seconds. See $log"
-    }
-    return [pscustomobject]@{ exitCode = $process.ExitCode; log = $log }
-}
 
 function Get-CompileErrors([string]$Log) {
     return @(Select-String -LiteralPath $Log -Pattern 'error CS\d+' | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique)
@@ -162,7 +172,7 @@ if ($report.compileErrors.Count -eq 0) {
     if (-not $SkipSmoke) {
         # The Smoke runs in a windowed Editor: in -batchmode the VFX Graph particles simulate but are
         # not drawn (VFX-001..004 and ECS-002 capture 0 samples), while the windowed Editor matches
-        # the development results. A windowed run can show Unity dialogs that must be closed by hand.
+        # the development results.
         $smoke = Invoke-Unity 'smoke' @('-executeMethod', 'OmniCleanImportCheck.Smoke') $false
         $report.smokeExitCode = $smoke.exitCode
         $status = Join-Path $reportDirectory 'smoke-status.txt'
@@ -176,6 +186,39 @@ if ($report.compileErrors.Count -eq 0) {
     }
 }
 
+if ($WithPlayer -and $report.compileErrors.Count -eq 0) {
+    $playerExe = Join-Path $runRoot 'Player\OmniHub.exe'
+    $build = Invoke-Unity 'player-build' @('-executeMethod', 'OmniCleanImportCheck.BuildHubPlayer', '-omniCleanPlayerOutput', $playerExe)
+    $report.playerBuildExitCode = $build.exitCode
+    $buildText = Join-Path $reportDirectory 'player-build.txt'
+    if (Test-Path -LiteralPath $buildText) {
+        Copy-Item -LiteralPath $buildText -Destination $resultRoot
+        # Plain strings: Get-Content adds provider note properties that ConvertTo-Json expands without bound.
+        $report.playerBuild = [IO.File]::ReadAllLines($buildText)
+    }
+    if ($build.exitCode -eq 0 -and (Test-Path -LiteralPath $playerExe)) {
+        $settings = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $testProject 'ProjectSettings\ProjectSettings.asset')
+        $company = [regex]::Match($settings, '(?m)^\s*companyName:\s*(.+)$').Groups[1].Value.Trim()
+        $product = [regex]::Match($settings, '(?m)^\s*productName:\s*(.+)$').Groups[1].Value.Trim()
+        $playerResults = Join-Path $env:USERPROFILE "AppData\LocalLow\$company\$product\OmniRenderingRegression"
+        $started = Get-Date
+        $playerArguments = @('-screen-width', '1280', '-screen-height', '720', '-screen-fullscreen', '0',
+            '-logFile', (Join-Path $resultRoot 'player.log'), '-omniRenderingRegressionSuite', 'Smoke')
+        $player = Start-Process -FilePath $playerExe -ArgumentList ($playerArguments | ForEach-Object { Format-Argument $_ }) -PassThru
+        if (-not $player.WaitForExit($TimeoutSecondsPerStep * 1000)) {
+            $player.Kill()
+            throw "The Hub Player did not finish within $TimeoutSecondsPerStep seconds."
+        }
+        $report.playerExitCode = $player.ExitCode
+        $playerJson = @(Get-ChildItem -LiteralPath $playerResults -Filter 'rendering-regression.json' -File -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.LastWriteTime -ge $started } | Sort-Object LastWriteTime)
+        if ($playerJson.Count -gt 0) {
+            Copy-Item -LiteralPath $playerJson[-1].FullName -Destination (Join-Path $resultRoot 'player-smoke.json')
+            $report.playerSmoke = $playerJson[-1].FullName
+        }
+    }
+}
+
 $reportPath = Join-Path $resultRoot 'clean-import.json'
 [IO.File]::WriteAllText($reportPath, ($report | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-"Clean import ($variant): compileErrors=$($report.compileErrors.Count), $($report.scanTotal), smoke=$($report.smokeStatus), report=$reportPath"
+"Clean import ($variant): compileErrors=$($report.compileErrors.Count), $($report.scanTotal), smoke=$($report.smokeStatus), playerExit=$($report.playerExitCode), report=$reportPath"

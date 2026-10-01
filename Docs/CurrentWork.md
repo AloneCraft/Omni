@@ -225,8 +225,8 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 修正（ユーザー判断: 押したときだけ動く）: 目視検証は1〜4キーかボタンで条件を選んだときだけ動く。0キーか「0: Regression view」で戻り、Suite開始時とCapture開始時にも自動で戻る（複製を隠し、元のFixtureとCameraの向きを戻し、Fixture driverが回帰の配置を付け直す）。Hubの操作パネルの重なりも解消した（共通操作は左上、回帰UIは右上、照明と目視検証はその下）。
 - 検証: 照明の読込口がある状態のSmokeが、読込口を無効にしたときと20件すべて一致（Run 20260930-085600-834Z）。Play中に条件2を選んで撮影し、回帰のCaptureで条件が解除されCameraが(0, 1, -8)へ戻ること、その後に再び条件を選べることを確認した。
 - 残り: VFX の fixture は Omni 自作へ置き換えた（2026-09-30。`RenderingRegression.md` の VFX Graph 節）。bridge の契約どおり、件数 1 の Case では大きさ 0.05D の粒子が1個だけ写り、撮影では数画素になる（VFX-001／004 は 2 画素、VFX-003 は 7 画素）。Evaluator の「前景1画素以上」の条件は、背景だけの合格を十分に防げていない（未解決）。
-- 同じ弱点の実例（2026-10-01、クリーンなプロジェクトへの import 試験）: VFX Graph の無い環境で VFX-012 が、生存粒子 0 のまま Passed になった（対象範囲に写った別の物体の 1,678 サンプルで Forward と Forward+ が一致）。VFX Graph が無い環境の VFX 経路は理由付きの Unsupported にしたので、この組は起きなくなった。VFX Graph があって粒子が出ない場合（fixture の欠陥）は、まだ同じ偽の合格が起こりうる。開発環境の直近の Smoke／Regression／Performance の VFX 行は、すべて生存粒子が 1 以上。
-- 次: VFX 経路の合格に、生存粒子 1 以上と、対象範囲の画素が VFX 由来であること（ID mask など）を要求する。
+- 同じ弱点の実例（2026-10-01、クリーンなプロジェクトへの import 試験）: VFX Graph の無い環境で VFX-012 が、生存粒子 0 のまま Passed になった（対象範囲に写った別の物体の 1,678 サンプルで Forward と Forward+ が一致）。VFX Graph が無い環境の VFX 経路は理由付きの Unsupported にしたので、この組は起きなくなった。VFX Graph があって粒子が出ない場合（fixture の欠陥）に備え、VFX 経路は生存粒子が 0 なら Failed にした（2026-10-01、`RenderingRegressionEvaluator`、`Evaluator_VfxPathRequiresAliveParticles`）。開発環境の変更前の Smoke／Regression／Performance の VFX 行はすべて生存粒子が 1 以上で、変更後の Regression も判定の変化は 0 件。
+- 残り: 対象範囲の画素が VFX 由来であること（ID mask など）はまだ確かめていない。VFX-012 のように受け側の床も対象範囲に写る Case では、粒子があっても床の画素だけで一致しうる。
 - Guardrail: 目視用の機能を回帰の撮影と同居させるときは、撮影前に必ず回帰の配置へ戻す。背景だけに近い画像を合格証拠にしない。
 
 ### RENDER-DECAL-001: Radial化したDecal GraphのMesh用Passがコンパイルできない（解決）
@@ -377,6 +377,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 ### RENDER-ECS-001: ECS Omni BRG の Logical Bounds と全 Pass
 
 - 状態: 実 Entity/System と128-byte現在/前 pose record の BRG 描画は動作済みです。現在の provider は conservative all-visible、検証 shader は基礎 Forward/Depth のみです。
+- 計測（2026-10-01、開発環境の Editor、Performance スイート全20件合格、Run 20260930-204031-984Z）: ECS-001 の CPU 主スレッド中央値は件数に比例して伸びる（1件 17ms、100件 25ms、1,000件 96ms、10,000件 812〜926ms、100,000件 7.8 秒。100,000件は1行に約2.5時間かかる）。2026-09-30 の実行（820〜867ms）と同じで、今回の変更による退行ではない。同じ件数の VFX-011（ECS→VFX Hybrid）は 100,000件でも 16〜20ms のまま。合否の閾値は無いので、1件あたり約 0.09ms の CPU 費用は未評価の性能特性として残る。
 - 残作業: camera-relative Logical Bounds/Culling、Lit、ShadowCaster、DepthNormals、MotionVectors を同じ resident generation と Camera packet へ接続します。
 - 受入: ECS-001 と関連 DEP/SHD/MOT/CAM Case を GameObject 経路と同じ期待値で合格させます。
 - Guardrail: 巨大 Bounds や all-visible を正常 Culling 対応の代用にしません。
@@ -421,15 +422,43 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 検査の限界: GUID を変えて取り込んだ資産と、どこにも存在しない GUID への参照（missing script／reference）は、この検査では見つからない。後者はクリーンなプロジェクトへの import 試験（`Verification.md` の「配布パッケージの受入」）で見つける。
 - import 試験で見つかって直したもの（2026-10-01）:
   - `Omni.Manager` が Cinemachine を必須にしていた（`OmniValidator` が `CinemachineBrain` 型を直接使う）。README の対応環境（URP と Input System）に Cinemachine は無く、URP テンプレートのプロジェクトではコンパイルに失敗した。検出を型名で行い、asmdef の参照を外した。
-  - `Assets/Omni/Demo/PlanetTour` は、配布する Scene から参照されない残骸だった。Unity サンプルのモデル（`SamplesFixture.fbx`、`UnityMaterialBall.fbx` など）を含み、Prefab 3つは Cinemachine のコンポーネントを持ち（Cinemachine の無い環境では missing script）、`Earth.prefab` の元 Prefab は開発環境にも無く、`LightingData.asset` は存在しない Scene を参照していた。配布の原則に従い、GUID ごと `Assets/Development/Samples/PlanetTour` へ移した（天体テクスチャと Volume Profile は開発側の Galaxy が使う）。
-- 受入の結果（2026-10-01、`TestResults/CleanImport/20261001-final-*`、パッケージ sha256 `978bea46…`、資産 1227）: テンプレートのまま（Entities と VFX Graph なし）と、Entities と VFX Graph ありの両方で、コンパイルエラー 0、`Assets/Omni` の Scene 36 個などの missing script／reference 0、Shader エラー 0。Hub の Smoke は前者が Passed 6／Unsupported 14（VFX 系は VFX Graph なし、ECS 系は Entities なしの理由付き）、後者が 20 件すべて Passed（ウィンドウのある Editor で実行）。
+  - `Assets/Omni/Demo/PlanetTour` は、配布する Scene から参照されない残骸だった。Unity サンプルのモデル（`SamplesFixture.fbx`、`UnityMaterialBall.fbx` など）を含み、Prefab 3つは Cinemachine のコンポーネントを持ち（Cinemachine の無い環境では missing script）、`Earth.prefab` の元 Prefab は開発環境にも無く、`LightingData.asset` は存在しない Scene を参照していた。配布の原則に従い、GUID ごと `Assets/Development/Tests/LegacyScenarios/PlanetTour` へ移した（天体テクスチャと Volume Profile は開発側の Galaxy が使う。開発用の `Samples` に置いてよいのは DotsRadial だけ）。
+- 受入の結果（2026-10-01、最終パッケージ sha256 `c9cc4c7c…`、資産 1228）:
+  - テンプレートのまま（Run `20261001-final3-Urp`）: コンパイルエラー 0（17 assembly）、`Assets/Omni` の Scene 36 個などの missing script／reference 0、Shader エラー 0、package エラー 0。Hub の Smoke は Passed 6／Unsupported 14（VFX 系は VFX Graph なし、ECS 系は Entities なしの理由付き）。
+  - Entities と VFX Graph あり（Run `20261001-final4-Urp-Entities-VfxGraph`）: コンパイルエラー 0（19 assembly）、欠落 0。Editor の Smoke 20/20、README の手順で作った Windows Player の Smoke 20/20（終了コード 0）。
 
-### VERIFICATION-PLAYER-001: Hub の Player での確認が未検証
+### VERIFICATION-PLAYER-001: Hub の Player での確認（解決）
 
-- 状態: 未検証（2026-10-01）。
-- Fact: Hub は Play 中だけ有効な URP 資産を `OmniVerification_URP`（回帰用 Forward／Forward+ の Renderer 2本）へ切り替える（`OmniVerificationPipelineScope`、2026-09-30）。Player でも同じ部品が切り替えるが、この形になってから Player のビルドと実行は確かめていない。開発用の `RenderingRegressionPlayerBuilder` も専用の URP 資産を扱っていない。
-- 仮説（未確認）: Player のビルドで URP が Shader variant を間引く基準は Quality／Graphics に登録された URP 資産なので、部品からだけ参照される専用資産の機能（Forward+、Decal の DBuffer など）の variant が間引かれ、Player で描画が欠けうる。
-- 次: Hub を含む Player を作り、Smoke の結果を Editor と比べる。欠けるなら購入者向けの手順（専用資産を品質レベルに登録する等）か、ビルド時の検査を決める。
+- 状態: 解決（2026-10-01）。手順は `Assets/Omni/Verification/README.md` の「Playerで確認する場合」。
+- Fact（クリーンな URP テンプレートのプロジェクト、Windows Player、D3D11）:
+  - 最初は Radial 切替が止まった（SUBSHADER-SELECTION-001）。直した後は、ビルドが SSAO の接続で止まった。購入者が Camera MotionVectors と SSAO を接続する入口が Shaders タブに無く、ビルドのエラーは配布物に無い開発用の generator を案内していた（8007a8be で入口を戻し、SSAO を足した）。
+  - 接続した Player では DEP-001 の2件が失敗した。原因は URP の Shader variant の間引き。ビルド対象の品質レベルの URP 資産（テンプレートの PC_RPAsset）に Decal の機能が無く、Hub が再生中に切り替える `OmniVerification_URP` は間引きの判断に入らない。そのため Radial 版 Decal Shader の全 Pass が「After scriptable stripping: 0」になり、Decal がエラー表示（マゼンタ）で fixture を覆った。
+  - 品質レベルを1つ足して `OmniVerification_URP` を割り当てると、間引きの判断に入り（`TryGetRenderPipelineAssets` = `PC_RPAsset,OmniVerification_URP`）、Player の Smoke は 20 件すべて合格した。
+- 補足: URP の `IncludeAdditionalRPAssets.includeReferencedInScenes`（Build Settings の Scene が参照する URP 資産も含める）も同じ目的の仕組みだが、Graphics 設定の画面に表示されないため、購入者向けの手順にはしなかった。
+- 残り（候補）: 専用資産が間引きの判断に入っていないときにビルドを止める検査。開発環境のビルド（品質レベルの URP 資産に回帰用 Renderer が入っている）への影響を確かめてから決める。
+
+### TEST-BASELINE-20261001: Manager 全回帰の既存の失敗（記録）
+
+- 2026-10-01、`verification-dist`（隔離 worktree）で 2,068 件中 31 件が失敗した。今回の配布作業が原因だったもの（PlanetTour の置き場所、同名の生成物、TerrainBasemap の連鎖で書き換わった材質）は直した。
+- 残りは今回の変更と関係しない（変更したファイルを通らないか、変更の有無で結果が同じ）:
+  - 外部入力を使う `LogDepthSceneViewTests` 9件。
+  - 既知の `OmniDotsRadialGuardTests`、`OmniL10nTests`（L10N-CATALOG-001）、`TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`。
+  - 改行コードの環境差: `ScenePickingPassAndSceneSelectionPass_AreAddedToWarpedSubShaders`（この worktree は CRLF で展開され、生成テキストの改行が `\r\n` になる）。
+  - 他セッションが移したファイルを参照: `OmniEditorPolicyTests.ProductAuthoringMenus_RemainAvailable`（`PlanetSurfaceDefinition.cs` は 81d4e81f で移動済み）。
+  - 生成物（追跡しない `Assets/Radial`）がこの worktree に無い: `OmniTmpUrpMaterialMigrationTests` 3件。
+  - 修正の有無に関係なく単独でも失敗: `OmniPresentationOrbitTests` 3件、`RepeatedNanoFocus_PreservesCameraPosition`、`TryResolveObserverModeGizmoPivot`、`AllScenes_TransformUsesCurrentRawLimbContract`。ほかに `RadialDepthTargetTests` 3件と `UpstreamContractTests.SceneViewComparison_UsesGpuForWireframeAndShading`（どちらも今回変えていない Shader 変換・ソース文字列の検査）。
+- 状態依存の失敗: `TerminalSceneReflectionProbeTests` は、材質を git で戻した直後の実行で1回失敗し、その後は修正の有無にかかわらず合格した。Decal 検証の BRG の Checker 4件は、Editor の起動直後の1回目だけ失敗した。
+
+### SUBSHADER-SELECTION-001: URP が描画する前の Editor で、Material 経由で SubShader の情報を読んでいた（解決）
+
+- 状態: 解決（2026-10-01）。
+- Fact: `Material.passCount`／`GetPassName`／`FindPass`／`GetTag` と `Shader.passCount` は、`Shader.globalRenderPipeline` に合う SubShader を見る。この値は URP が一度描画するまで空で、そのあいだは RenderPipeline タグの無い代替 SubShader や Fallback Shader が選ばれる（クリーンなプロジェクトで確認。描画前は同梱 Decal Graph の Pass が `<Unnamed Pass 0>` の1つだけ、カメラを1回描画すると Projector など7つ）。開発環境の Editor は描画済みなので表に出なかった。
+- 影響（クリーンなプロジェクトの batchmode で、Hub を Player 用に Radial へ切り替えたときに観測）:
+  - Decal の検査が「Projector Pass が無い」と誤判定して切り替えを止めた。
+  - Omni 自身の Radial 対応 Shader（`Omni/RadialGlobalLit`、Hub の 45 材質）の `OmniRadial` タグが見えず「標準」に数えられ、事後検証が止めた。
+  - 切替サービスが Pass の有効／無効を取りこぼし、無効にしていた MotionVectors が往復の後に有効のまま残った（`ApplyAndRevert_BeforeUrpHasRendered_RestoresDisabledPass` が修正前に失敗）。
+- 修正: URP 用 SubShader（RenderPipeline タグが UniversalPipeline か無し）の Pass 名とタグを ShaderData から読む `OmniUrpSubshader` を足し、`RadialMaterialConverter.ReadShaderPassNames`（c72fc2cb）、`RadialSourceResolver.IsRadialInjected`、切替サービスの Pass の退避・復元・比較、`OmniShaderPipelineValidator`（Graph が URP 用かの判定）、`OmniRenderObjectsBrgCompatibilityValidator`（Pass 番号の範囲）、`RadialBaker` をこれに置き換えた。`Shader.globalRenderPipeline` は書き換えない（URP が持つ状態のため）。
+- 残り: 実行時と診断用の箇所（`RadialBrgRuntimeMaterialCache`、Overlay の Picking、診断の出力）は描画中に動くので対象外とした。
 
 ### SHADER-QUALITY-004: API によって結果が変わりうる Shader の警告
 

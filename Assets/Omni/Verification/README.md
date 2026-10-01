@@ -21,6 +21,17 @@
 
 Editorでは結果をプロジェクトの`Logs/OmniRenderingRegression`へ、Playerでは`Application.persistentDataPath/OmniRenderingRegression`へ保存します。画像だけで判断せず、`status`、`reason`、要求Renderer、実効Renderer、描画サンプル数も確認してください。
 
+## Playerで確認する場合
+
+HubをPlayerへ入れるときは、ビルドの前に次を行います。
+
+1. Omni ManagerでRadial（対数）描画へ切り替えます。
+2. Omni ManagerのShadersタブで、Camera MotionVectorsの「Omni Shaderを導入」を押します。有効なURP資産のRendererでSSAOを使っている場合は、SSAOの「Omni Shaderを導入」も押します（URPテンプレートの`PC_Renderer`はSSAOが有効です）。接続していないと、RadialCameraを含むSceneのビルドは理由を示して止まります。
+3. Project Settings > Qualityで品質レベルを1つ追加し、Render Pipeline Assetに`Settings/OmniVerification_URP.asset`を設定します。URPはビルド対象の品質レベルのURP資産だけを見てShader variantを間引きます。これが無いと、Hubが再生中に切り替える専用資産の機能（Decalなど）のvariantが間引かれ、PlayerでDecalがエラー表示（マゼンタ）になります。
+4. Build Settingsに`Hub.unity`を入れてビルドします。
+
+Playerでは画面左上のパネルから操作します。結果は`Application.persistentDataPath/OmniRenderingRegression`に保存されます。
+
 ## プロファイル
 
 Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、Preset、Renderer、Execution Path、インスタンス数の組み合わせです。同じfixtureと判定契約を使うため、プロファイルごとに内容がずれることを防ぎます。
