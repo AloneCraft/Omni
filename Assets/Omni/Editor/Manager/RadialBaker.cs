@@ -781,10 +781,7 @@ namespace Omni.Editor.Manager
                 }
 
                 if (string.Equals(
-                        material.GetTag(
-                            "OmniRadial",
-                            false,
-                            string.Empty),
+                        Omni.Converter.OmniUrpSubshader.Tag(material.shader, "OmniRadial", string.Empty),
                         "True",
                         StringComparison.OrdinalIgnoreCase) ||
                     RadialMaterialContract.DeclaresRadialTransform(material))

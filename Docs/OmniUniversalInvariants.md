@@ -57,6 +57,7 @@
 - 再生成後も GUID、Scene／Material 参照、RenderQueue、Keywords、Pass、Properties を保持する。変換経路と命名は [RadialGenerator](RadialGenerator.md) を正本とする。
 - URP 更新で include、関数、Pass、resource フィールドの anchor が変わった場合は、部分変換を継続せず生成または build を失敗させる。対象 Unity／URP 版で sidecar、Camera MotionVectors resource、Shader compile、Forward／Forward+ の回帰を再確認してから対応版とする。
 
+- Editor の検査・変換は、URP がすでに描画したかどうかで結果を変えない。SubShader の Pass やタグは `Material`／`Shader.passCount` からではなく、URP 用 SubShader から読む（`OmniUrpSubshader`）。`Shader.globalRenderPipeline` は URP が初めて描画するまで空で、そのあいだ Material は代替 SubShader を見るため、起動直後の自動処理、batchmode、CI で判定が変わる。
 - 配布物（`OmniDistributionPackageBuilder` の製品 root）は、外部から取り込んだ資産（Unity 公式サンプル、package の `Samples~` や Templates の複製、TMP Essentials など）を含まない。package の資産は GUID で参照し、複製しない（例外はライセンス表記付きの Radial fork）。依存の閉包は配布物・package・組込み資源で閉じ、配布ビルダーが書き出しの前に検査して、違反があれば止まる。
 
 ## Reload と状態復元

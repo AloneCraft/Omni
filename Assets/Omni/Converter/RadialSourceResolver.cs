@@ -74,13 +74,11 @@ namespace Omni.Converter
                 return true;
             }
 
+            // タグはURP用SubShaderから読みます。Material.GetTagは、URPが描画する前は代替SubShaderを見ます。
             return material.shader.isSupported &&
                    RadialMaterialContract.DeclaresRadialTransform(material) &&
                    string.Equals(
-                       material.GetTag(
-                           RadialTagName,
-                           searchFallbacks: false,
-                           defaultValue: string.Empty),
+                       OmniUrpSubshader.Tag(material.shader, RadialTagName, string.Empty),
                        "True",
                        StringComparison.OrdinalIgnoreCase);
         }

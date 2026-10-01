@@ -370,18 +370,24 @@ namespace Omni.Editor.Manager
             string.Equals(value, "UniversalPipeline", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(value, "UniversalRenderPipeline", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// URP向けのSubShaderがあればそのRenderPipelineタグ、無ければ最初に見つかったタグを返します。
+        /// Materialから読むと、URPが描画する前は代替SubShaderのタグ（空）になり、URPのGraphを拒否していました。
+        /// </summary>
         private static string GetShaderPipelineTag(Shader shader)
         {
             if (shader == null) return string.Empty;
-            var probe = new Material(shader);
-            try
+            ShaderData data = ShaderUtil.GetShaderData(shader);
+            if (data == null) return string.Empty;
+            var tagId = new UnityEngine.Rendering.ShaderTagId(RenderPipelineTag);
+            string first = string.Empty;
+            for (int index = 0; index < data.SubshaderCount; index++)
             {
-                return probe.GetTag(RenderPipelineTag, false, string.Empty);
+                string value = data.GetSubshader(index).FindTagValue(tagId).name;
+                if (IsUniversalPipeline(value)) return value;
+                if (string.IsNullOrEmpty(first) && !string.IsNullOrEmpty(value)) first = value;
             }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(probe);
-            }
+            return first;
         }
 
         private static string JoinErrors(List<string> errors)

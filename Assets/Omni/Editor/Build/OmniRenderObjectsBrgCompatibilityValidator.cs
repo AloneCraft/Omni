@@ -178,9 +178,11 @@ namespace Omni.Editor.Build
                 reason = "Override shader is null.";
                 return OmniBrgOverrideCompatibility.Incompatible;
             }
-            if (passIndex < 0 || passIndex >= shader.passCount)
+            // URP用SubShaderのPass数で判定します。Shader.passCountは、URPが描画する前は代替SubShaderの数です。
+            int passCount = Omni.Converter.OmniUrpSubshader.PassNames(shader).Length;
+            if (passIndex < 0 || passIndex >= passCount)
             {
-                reason = $"Pass index {passIndex} is outside 0..{shader.passCount - 1}.";
+                reason = $"Pass index {passIndex} is outside 0..{passCount - 1}.";
                 return OmniBrgOverrideCompatibility.Incompatible;
             }
             if (ShaderUtil.ShaderHasError(shader))
@@ -296,7 +298,8 @@ namespace Omni.Editor.Build
 
         private static string ResolvePassName(Shader shader, int passIndex)
         {
-            if (shader == null || passIndex < 0 || passIndex >= shader.passCount)
+            if (shader == null || passIndex < 0 ||
+                passIndex >= Omni.Converter.OmniUrpSubshader.PassNames(shader).Length)
             {
                 return "<invalid>";
             }

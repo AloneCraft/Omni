@@ -177,6 +177,56 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// URPがまだ描画していない（Shader.globalRenderPipelineが空の）Editorで切り替えても、
+        /// 無効にしていたPassを取りこぼさないこと。Materialからは代替SubShaderのPassしか見えない状態です。
+        /// </summary>
+        [Test]
+        public void ApplyAndRevert_BeforeUrpHasRendered_RestoresDisabledPass()
+        {
+            Shader radialLit=AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader");
+            Assert.That(radialLit,Is.Not.Null);
+            var entry=new OmniShaderCatalog.Entry();
+            entry.SetManufacturedData(
+                this.m_Source,radialLit,"test","1",AssetDatabase.GetAssetPath(this.m_Source),
+                "test-guid",1,"input","output","test","test",new[] { "Forward" });
+            this.m_Catalog.ReplaceManufacturedEntries(
+                "test",Application.unityVersion,"test",new List<OmniShaderCatalog.Entry> { entry });
+
+            Material material=CreateMaterial("PassBeforeRender",this.m_Source);
+            material.SetShaderPassEnabled("MotionVectors",false);
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+
+            string previous=Shader.globalRenderPipeline;
+            try
+            {
+                Shader.globalRenderPipeline=string.Empty;
+                OmniMaterialShaderSwitchService.Plan plan=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { material });
+                Assert.That(OmniMaterialShaderSwitchService.Apply(plan).Succeeded,Is.True);
+                Assert.That(material.shader,Is.SameAs(radialLit));
+                // 適用中にURPがMotionVectorsを有効にした状態を作ります（Radial ShaderはURPにとって未知のShader）
+                material.SetShaderPassEnabled("MotionVectors",true);
+                EditorUtility.SetDirty(material);
+                AssetDatabase.SaveAssets();
+
+                OmniMaterialShaderSwitchService.Result reverted=
+                    OmniMaterialShaderSwitchService.RevertAll(false);
+                Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+            }
+            finally
+            {
+                Shader.globalRenderPipeline=previous;
+            }
+            string path=AssetDatabase.GetAssetPath(material);
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);
+            Material reloaded=AssetDatabase.LoadAssetAtPath<Material>(path);
+            Assert.That(reloaded.shader,Is.SameAs(this.m_Source));
+            Assert.That(reloaded.GetShaderPassEnabled("MotionVectors"),Is.False);
+        }
+
         [Test]
         public void MixedUnsupportedSet_CreatesApplicableDiagnosticPlanWithoutMutatingMaterials()
         {

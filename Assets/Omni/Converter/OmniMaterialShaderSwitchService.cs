@@ -1541,10 +1541,11 @@ namespace Omni.Converter{
             }
         }
 
+        // Pass名はURP用SubShaderから読みます（OmniUrpSubshader）。Materialから読むと、URPが描画する前は
+        // 代替SubShaderのPassしか見えず、無効にしたPassを取りこぼします。
         private static List<OmniMaterialShaderMappingStore.PassState> CapturePasses(Material material){
             var result=new List<OmniMaterialShaderMappingStore.PassState>();
-            for(int index=0;index<material.passCount;index++){
-                string name=material.GetPassName(index);
+            foreach(string name in OmniUrpSubshader.PassNames(material.shader)){
                 result.Add(new OmniMaterialShaderMappingStore.PassState{
                     Name=name,
                     Enabled=material.GetShaderPassEnabled(name),
@@ -1561,7 +1562,7 @@ namespace Omni.Converter{
             }
 
             for(int index=0;index<passes.Count;index++){
-                if(material.FindPass(passes[index].Name)>=0){
+                if(OmniUrpSubshader.FindPass(material.shader,passes[index].Name)>=0){
                     material.SetShaderPassEnabled(passes[index].Name,passes[index].Enabled);
                 }
             }
@@ -1599,7 +1600,7 @@ namespace Omni.Converter{
                 if(ignored.Contains(expected[index].Name)){
                     continue;
                 }
-                if(material.FindPass(expected[index].Name)>=0&&
+                if(OmniUrpSubshader.FindPass(material.shader,expected[index].Name)>=0&&
                     material.GetShaderPassEnabled(expected[index].Name)!=expected[index].Enabled){
                     return false;
                 }

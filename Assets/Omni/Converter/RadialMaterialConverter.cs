@@ -514,30 +514,8 @@ namespace Omni.Converter
             return true;
         }
 
-        /// <summary>
-        /// URPで使われるSubShader（RenderPipelineタグがUniversalPipelineか無し）のPass名です。
-        /// Materialから読むと、URPがまだ一度も描画していないとき（起動直後の自動処理、batchmode、CI）は
-        /// Shader.globalRenderPipelineが空で代替のSubShaderが選ばれ、Decal GraphのProjector Passが見えません。
-        /// </summary>
-        internal static string[] ReadShaderPassNames(Shader shader)
-        {
-            ShaderData data = ShaderUtil.GetShaderData(shader);
-            var renderPipelineTag = new ShaderTagId("RenderPipeline");
-            for (int index = 0; index < data.SubshaderCount; index++)
-            {
-                ShaderData.Subshader subshader = data.GetSubshader(index);
-                string pipeline = subshader.FindTagValue(renderPipelineTag).name;
-                if (!string.IsNullOrEmpty(pipeline) &&
-                    !string.Equals(pipeline, "UniversalPipeline", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-                var names = new string[subshader.PassCount];
-                for (int pass = 0; pass < names.Length; pass++) names[pass] = subshader.GetPass(pass).Name;
-                return names;
-            }
-            return Array.Empty<string>();
-        }
+        /// <summary>URPで使われるSubShaderのPass名です（<see cref="OmniUrpSubshader"/>）。</summary>
+        internal static string[] ReadShaderPassNames(Shader shader) => OmniUrpSubshader.PassNames(shader);
 
         private static bool ShaderPassNamesMatch(string[] expected, string[] actual)
         {
