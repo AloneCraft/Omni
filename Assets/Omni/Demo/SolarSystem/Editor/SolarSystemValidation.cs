@@ -22,7 +22,7 @@ namespace Omni.SolarSystem.Editor{
     public static class SolarSystemValidation{
         /// <summary>IAU 三軸半径の体積平均直径と、共有カタログ（平均直径）の許容差。</summary>
         public const double DiameterTolerance=0.005;
-        /// <summary>派生 manifest の環の半径と、共有カタログの土星の環（SaturnRingSnapshot）の許容差。</summary>
+        /// <summary>派生 manifest の環の半径と、NASA の環の表（SaturnRingTable）の許容差。</summary>
         public const double RingTolerance=0.05;
 
         public static string Run(){
@@ -98,12 +98,13 @@ namespace Omni.SolarSystem.Editor{
                 notes.Add(FormattableString.Invariant($"{body}: IAU mean diameter {mean/1000:0.0} km, catalog {catalogDiameter/1000:0.0} km ({error:P3})"));
             }
             SolarSystemSceneBuilder.RingRadii(out double inner,out double outer);
-            SaturnRingSnapshot ring=SaturnRingSnapshotProvider.GetSnapshotOrThrow();
-            double equatorial=SolarSystemEphemeris.RadiiMeters(SolarBody.Saturn).X;
-            double catalogInner=ring.InnerRadiusMeters/equatorial,catalogOuter=ring.OuterRadiusMeters/equatorial;
-            string ringNote=FormattableString.Invariant($"ring: NASA model {inner:0.000}-{outer:0.000} Req, shared catalog {catalogInner:0.000}-{catalogOuter:0.000} Req");
+            // NASA の環の表（SaturnRingTable、NSSDCA Saturnian Rings Fact Sheet）の C 環の内縁と F 環の半径と比べる。共有カタログの環定義は開発環境にしかない。
+            double equatorial=SaturnRingTable.EquatorialRadiusKm;
+            double tableInner=SaturnRingTable.CRingInnerEdgeKm/equatorial,tableOuter=SaturnRingTable.FRingKm/equatorial;
+            string ringNote=FormattableString.Invariant($"ring: NASA model {inner:0.000}-{outer:0.000} Req, NASA fact sheet C inner edge - F ring {tableInner:0.000}-{tableOuter:0.000} Req");
             notes.Add(ringNote);
-            if(Math.Abs(inner-catalogInner)/catalogInner>RingTolerance){failures.Add("環の内縁が共有カタログと大きく異なります: "+ringNote);}
+            if(Math.Abs(inner-tableInner)/tableInner>RingTolerance){failures.Add("環の内縁が NASA の表と大きく異なります: "+ringNote);}
+            if(Math.Abs(outer-tableOuter)/tableOuter>RingTolerance){failures.Add("環の外縁が NASA の表と大きく異なります: "+ringNote);}
         }
 
         private static void CheckTextures(List<string> failures,List<string> notes){

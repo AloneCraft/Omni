@@ -212,6 +212,20 @@
       "redistributable": false,
       "sha256": "924ddf4fb9ead9fe8a1aa55780bcabde40b09d00065d58226e24b68d8092f140",
       "bytes": 12406
+    },
+    {
+      "id": "nssdc-saturn-rings",
+      "provider": "nasa",
+      "use": "model-data",
+      "url": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html",
+      "landingPage": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html",
+      "path": "NASA/satring_factsheet.html",
+      "license": "NASA-Media-Guidelines",
+      "attribution": "NASA NSSDCA Saturnian Rings Fact Sheet (D. R. Williams)",
+      "redistributable": false,
+      "volatile": true,
+      "sha256": "95d44c887d4fa6f235ec0ba0cce2352c6c542243c05cf66e20cdf86ceeddd957",
+      "bytes": 5566
     }
   ]
 }
