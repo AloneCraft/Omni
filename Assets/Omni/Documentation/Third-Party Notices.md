@@ -26,16 +26,30 @@ Copyright © Unity Technologies ApS.
 
 同梱データの加工内容、寸法、SHA-256、座標規約はEarthToMoonのデータmanifestに記録されています。NASAの名称や識別標章は、NASAによるOmniの承認を意味しません。
 
-## NASA planetary imagery and JPL / NAIF model data (Solar System demo)
+## NASA planetary imagery, models and JPL / NAIF data (Solar System demo)
 
-`Assets/Omni/Demo/SolarSystem/Textures`の天体画像は、次のNASAの公開資料を正距円筒図へ加工したものです。取得元URL、SHA-256、加工内容と検証値は`ExternalData/SolarSystem/sources.json`と`ExternalData/SolarSystem/derived.manifest.json`に記録されています（`Tools/Get-SolarSystemOriginal.py`、`Tools/PrepareSolarSystemTextures.py`で再生成できます）。
+SolarSystemデモの天体画像と形状は、次のNASAの公開資料を加工したものです。取得元URL、SHA-256、加工内容と検証値は`ExternalData/SolarSystem/sources.json`と`ExternalData/SolarSystem/derived.manifest.json`に記録されています（`Tools/Get-SolarSystemOriginal.py`、`Tools/PrepareSolarSystemTextures.py`、`Tools/PrepareSolarSystemSatellites.py`で再生成できます）。
 
-- Earth: NASA Earth Observatory, Blue Marble: Next Generation (Reto Stöckli) — <https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry>
-- Moon: NASA's Scientific Visualization Studio, CGI Moon Kit (LRO / LROC) — <https://svs.gsfc.nasa.gov/4720>
+- Sun, Saturn and Saturn's rings, Uranus, Neptune, Jupiter, Mars and 19 satellites (Phobos, Deimos, Io, Europa, Ganymede, Callisto, Mimas, Enceladus, Tethys, Dione, Rhea, Titan, Iapetus, Miranda, Ariel, Umbriel, Titania, Oberon, Triton): NASA Visualization Technology Applications and Development (VTAD) 3D models（<https://science.nasa.gov/3d-resources/>）。Mimas、Phobos、Deimosは形状も使います。Phobos、Deimosの形状はNASA/JPL-Caltechの資料に基づきます。
 - Mercury: NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of Washington (MESSENGER, PIA15063)
 - Venus: NASA/JPL-Caltech, Magellan radar mosaic (NASA 3D Resources)
 - Jupiter: NASA/JPL/Space Science Institute (Cassini, PIA07782)
-- Sun, Saturn and Saturn's rings, Uranus, Neptune: NASA Visualization Technology Applications and Development (VTAD) 3D models
-- Mars: NASA/JPL-Caltech, Mars 3D model
+- Earth（EarthToMoonデモの資産を共用）: NASA Earth Observatory, Blue Marble: Next Generation (Reto Stöckli)の昼・雲の画像、NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA's Goddard Space Flight Center（Black Marble 2016）の夜の画像、およびGEBCO（General Bathymetric Chart of the Oceans）に基づく陸海マスク
+- Moon（PlanetSurfaceデモの資産を共用）: 上の「NASA lunar data」を参照
 
-軌道と自転の計算には、JPL Solar System DynamicsのKeplerian Elements for Approximate Positions of the Major Planets（E. M. Standish、Table 1）、JPL Planetary Satellite Mean Elements、NAIF generic PCK `pck00011.tpc`（IAU WGCCRE 2015、Archinal et al. 2018）の値を使っています。これらの画像とデータは描画用に加工したもので、科学的な解析には元のデータを使ってください。
+軌道と自転の計算には、次の値を使っています。
+
+- JPL Solar System DynamicsのKeplerian Elements for Approximate Positions of the Major Planets（E. M. Standish、Table 1）
+- NAIF generic PCK `pck00011.tpc`（IAU WGCCRE 2015、Archinal et al. 2018）と`gm_de440.tpc`（質量のGM値、DE440）
+- 月と19衛星の位置は、JPL Horizons System（<https://ssd.jpl.nasa.gov/horizons/>）の暦に当てた三角級数と歳差楕円（`Tools/FitSolarSystemMoonSeries.py`、`Tools/FitSolarSystemSatelliteElements.py`）です。精度は設計書（`Docs/Plans/SolarSystemDesign.md`）に記録しています。
+- 土星の環の寸法: NASA NSSDC Planetary Fact Sheet（Saturn Ring Fact Sheet）
+
+これらの画像とデータは描画用に加工したもので、科学的な解析には元のデータを使ってください。NASA、JPLの名称や識別標章は、NASAによるOmniの承認を意味しません。
+
+## Noto Sans JP (Solar System demo, WebGL)
+
+`Assets/Omni/Demo/SolarSystem/Resources/SolarSystem/HudFont.ttf`は、Noto Sans JP（weight 400）の部分集合です（`Tools/Build-SolarSystemHudFont.py`が文言表の文字だけを取り出して作ります）。WebGLはOSのフォントを使えないためだけに同梱しており、デスクトップ版はOSの日本語フォントを使います。
+
+© 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+
+SIL Open Font License, Version 1.1（<https://openfontlicense.org>）に従います。ライセンス全文は`Assets/Omni/Documentation/Licenses/NotoSansJP-OFL.txt`です。
