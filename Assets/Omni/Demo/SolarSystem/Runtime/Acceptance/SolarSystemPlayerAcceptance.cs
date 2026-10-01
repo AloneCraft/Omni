@@ -21,9 +21,9 @@ namespace Omni.SolarSystem{
     public sealed class SolarSystemPlayerAcceptance:MonoBehaviour{
         private const string LogPrefix="[SolarSystem受入] ";
         private const int StaticFrames=1000;
-        private const double TourSecondsPerBody=8;
+        private const double TourSecondsPerBody=4;
         private static readonly string[] StaticShots={"B-Earth","B-Jupiter"};
-        private static readonly SolarBody[] TourOrder={SolarBody.Mercury,SolarBody.Venus,SolarBody.Earth,SolarBody.Moon,SolarBody.Mars,SolarBody.Jupiter,SolarBody.Saturn,SolarBody.Uranus,SolarBody.Neptune,SolarBody.Sun};
+        private static readonly IReadOnlyList<SolarBody> TourOrder=SolarBodies.All;
         private string m_Modes="",m_Output="";
         private Report m_Report;
 
