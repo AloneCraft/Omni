@@ -107,19 +107,22 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 - 実入力(`Tools/Invoke-SolarSystemEditorInput.ps1 -UnityPid <PID> [-MarsButtonX -MarsButtonY]`): Game View へ Editor の焦点(`focus-verification-game-view`)と子ウィンドウの OS 焦点を与え、SendInput で操作し、`status` の前後を比べる。Input System はキーを生入力のスキャンコードで識別し、マウスの移動量を相対移動から取るので(観測)、キーはスキャンコード付き、右ドラッグとホバーは相対移動で送る。共通の `Tools/Invoke-OmniUserQaInput.ps1` も 2026-09-27 に同じ送り方へ直した(Play 中の SolarSystem で数字キー 5 のジャンプと右ドラッグの視点回転が届くことを確認)。結果は `TestResults/SolarSystem/EditorInput/<RunId>/result.json`。
 - Player: `Tools/Build-SolarSystemPlayer.ps1 -Target Windows|WebGPU` が複製プロジェクト(`F:\Unity\OmniE2BuildWin`、`F:\Unity\OmniE2Build`)を同期してバッチモードで `SolarSystemPlayerBuilder` を呼ぶ(Windows は D3D12 と PC High だけ、WebGPU は WebGPU 単独・Brotli と展開のフォールバック・Mobile High・200 MB 未満、Scene で使わないシェーダーを外し、BRG sidecar と SSAO の cache を照合)。受入は `node Tools/Invoke-SolarSystemPlayer.mjs`(shots・static・tour、`Logs/SolarSystem/Player/<RunId>/`)と `node Tools/Invoke-SolarSystemBrowser.mjs`(`Logs/SolarSystem/WebGPU/<RunId>/`)。
 
-## 受入の結果(2026-09-26)
+## 受入の結果(2026-10-02)
 
 値は現時点の検証例で、恒久的な閾値ではない。
 
-- EditMode: `Omni.SolarSystem.Tests` 30 件がすべて成功(2026-09-27、軌道線・遠景・既定倍率の追加後)。`ProductDemoScenesAreAllowListedAndStandardShadersStayInVerification`(旧名 `ProductDemoScenesAreAllowListed`)で製品デモの許可リストを確認する。
-- Editor の Play: 受入ショット 12/12(中心の誤差 0〜1.8 px、`Logs/SolarSystem/Acceptance/20260926-111812/`)。輪郭の調査は上記「描画」のとおり。実入力 9 手順すべて成功(`TestResults/SolarSystem/EditorInput/20260926-202659/`)。
-- Windows D3D12 Player(2026-09-27 の再ビルド、1920x1080 のウィンドウ、垂直同期なし、NVIDIA Lovelace、`Logs/SolarSystem/Player/d3d12-2026-09-26T18-16-55-191Z/`): ショット 12/12、静止 1000 フレームの p95 は地球 4.26 ms(p99 19.58 ms で目安 20 ms に近い)・木星 3.62 ms、全天体の巡回(35811 フレーム)は p95 2.88 ms・p99 3.50 ms・最大 24.2 ms。出力 257.7 MB(IL2CPP のシンボルの控えは数えない)。通常起動の Player で Shift+6 の遠景へ移り、HUD・ラベル・軌道線が表示されることを画面で確かめた(120 FPS、垂直同期あり)。
-- WebGPU(2026-09-27 の再ビルド、Chrome、NVIDIA Lovelace、1280x720、`Logs/SolarSystem/WebGPU/chrome-2026-09-26T18-27-45-100Z/`): 出力 86.1 MB、ショット 12/12、NaN/Inf 0、コンソールのエラー 0。静止 1000 フレームの平均 8.33 ms(画面の更新周期で頭打ち)。
-- 地球の海: 昼の画像(EarthDay8k、Blue Marble)は大気を除いた地表の反射率で、海はほぼ黒い。宇宙から見た海が青いのは大気のレイリー散乱の光路輝度なので、`SolarBodyLit` が線形の (0.02, 0.045, 0.12) を screen 合成で足す(旧方式はテクスチャへ焼き込んでいた)。海面には太陽の照り返し(Blinn-Phong、フレネル反射率 0.02)、陸海マスクで陸は照り返さない。
+- EditMode: `Omni.SolarSystem.Tests` 91 件がすべて成功(暦・衛星・影・名場面・計測・大きさ比較・文言・フォント・ショットの定義)。
+- Editor の Play: 受入ショット 35/35(円板の中心・半径、影ショット E1・E2・E3・R2 は影ありと影なしの輝度比が暦の予測と 100% 一致)、実入力 22/22(`TestResults/SolarSystem/EditorInput/`)。
+- Windows D3D12 Player(`Tools/Invoke-SolarSystemPlayer.mjs`、1920x1080、NVIDIA RTX 4060 Ti、PC High、BRG Active 30 件、`Logs/SolarSystem/Player/d3d12-2026-10-01T18-06-50-976Z/`): 全モード合格(ショット 35、名場面 11、大きさ比較 3 組、計測、Player 側のエラー 0)。静止 1000 フレームの p95 は地球 4.34 ms・木星 4.16 ms(従来 4.26 ms 前後、p99 4.5 ms)、29 天体 × 4 秒の巡回(30347 フレーム)は p95 4.51 ms・p99 4.86 ms。出力 367 MB(IL2CPP のシンボルの控えは数えない)。
+- 自転と公転(`python Tools/Invoke-SolarSystemOfflineEphemeris.py rates`): 29 天体の自転周期が公表値と 1% 以内(天王星の衛星は IAU の北極の取り方で符号が逆、海王星は IAU 現行値 15.97 時間、フォボスは 1 周期の平均)、惑星・月・衛星 27 個の公転周期ぶんの累積角が 360°(±0.3%、月は 1°)。時間倍率は時計の段(1 秒/秒・1 日/時・1 分/秒・10 分/秒・1 時間/秒・1 日/秒…)から選び、名場面の木星系・土星系は 10 分/秒(木星の自転が約 1 分)、地球と月は 1 時間/秒(地球の自転が 24 秒、1 日/秒は 360.9856°/日が画面の更新と重なり止まって見える)。
+- 未実施: WebGPU のビルドとブラウザの受入、クリーン import の Smoke(どちらも第 2 の Unity が要り、共有 Editor を閉じる必要がある。ユーザーの判断待ち)、Third-Party Notices の EarthToMoon 側の抜け(GEBCO、Poly Haven、Black Marble の別作業)。
+- 地球の海: 昼の画像(EarthDay8k、Blue Marble)は大気を除いた地表の反射率で、海はほぼ黒い。宇宙から見た海が青いのは大気のレイリー散乱の光路輝度なので、`SolarBodyLit` が線形の (0.02, 0.045, 0.12) を screen 合成で足す。海面には太陽の照り返し(Blinn-Phong、フレネル反射率 0.02、指数 4000、上限 6)、陸海マスクで陸は照り返さない。
 
 ## 既知の制限
 
-- 月の級数は Horizons の DE 暦への当てはめで、惑星摂動の小さな項は含まない(誤差は上記)。Standish の表と月の級数は 1800〜2050 年だけ。衛星の暦は 1900〜2050 年(端の外側は外挿で誤差が増える)。衛星 19 個は暦・GM・自転(IAU)の表だけで、Scene・描画・操作にはまだ載せていない。
-- ガス惑星と太陽の模様の経度は任意(木星の大赤斑も実際には移動する)。水星の図は単色。
-- 高い時間倍率では月の公転や自転が 1 フレームで大きく進み、車輪の逆回りのように見える。
+- 月の級数と衛星の暦は Horizons の DE 暦への当てはめで、惑星摂動・衛星どうしの摂動の小さな項は含まない(誤差は上記、最大でもイアペトス 2.3 千 km・エンケラドス 0.9 千 km)。デモ全体の有効範囲は 1900〜2050 年(端で時間が止まる)。
+- ガス惑星と太陽の模様の経度は任意(木星の大赤斑も実際には移動する)。水星の図は単色。ミマスの極の向きは画像の上を北と仮定している。
+- 影は掩蔽(日食・月食・衛星の影、半影つき)・土星の環と本体の影・月の屈折光まで。環の厚み・惑星の大気による影の縁のぼけ・複数回の反射は描かない。大きさ比較の間は暦の影を出さない(一様な照明)。
+- 高い時間倍率では自転や公転が 1 フレームで大きく進み、車輪の逆回りのように見える(1 日/秒以上)。
 - 2026 年の土星は春分(2025 年)の直後で環がほぼ真横を向き、暗く細く見える(正しい挙動)。
+- 大きさ比較でラベルが重なる(惑星どうしが数画素の間隔)。HUD の下のバーは名場面の一覧を閉じているときに 4 段。
