@@ -30,7 +30,7 @@ Copyright © Unity Technologies ApS.
 
 `Assets/Omni/Demo/EarthToMoon`（と、これを読むSolarSystemデモの地球）の資産は、次の出典を加工したものです。取得元URL、SHA-256、加工条件は`ExternalData/EarthToMoon/sources.json`と`derived.manifest.json`に記録されています（`Tools/Get-EarthToMoonOriginal.py`、`Tools/PrepareEarthToMoonEarth.py`などで再生成できます）。
 
-- 地球の昼の画像: NASA Earth Observatory, Blue Marble: Next Generation with Topography and Bathymetry (Reto Stöckli) — <https://visibleearth.nasa.gov/images/73909>
+- 地球の昼の画像: NASA Earth Observatory, Blue Marble: Next Generation with Topography and Bathymetry (Reto Stöckli) — <https://visibleearth.nasa.gov/images/73751>
 - 地球の雲の画像: NASA Goddard Space Flight Center, Blue Marble clouds (Reto Stöckli) — <https://visibleearth.nasa.gov/images/57747>
 - 地球の夜の画像（街明かり）: NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA Goddard Space Flight Center (Black Marble 2016) — <https://earthobservatory.nasa.gov/images/144898>
 - 地球の陸標高と陸海マスク: NASA Earth Observatory imagery based on data from GEBCO (General Bathymetric Chart of the Oceans, GEBCO_08 grid) — <https://visibleearth.nasa.gov/images/73934>。GEBCOのデータはGEBCOの利用条件（出典の明記）に従います。<https://www.gebco.net/data-products/gridded-bathymetry-data>
