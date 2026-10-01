@@ -36,6 +36,9 @@ namespace Omni.SolarSystem{
         private readonly SolarSystemLighting m_Lighting=new SolarSystemLighting();
         private bool m_RightLook,m_Started;
         private SolarSystemInputSnapshot? m_InjectedInput;
+        private SolarBody? m_TrackTarget;
+        private float m_DefaultFov = 50f;
+        private SolarSystemTour m_Tour;
 
         public SolarSystemClock Clock=>this.m_Clock;
         public SolarSystemSimulation Simulation=>this.m_Simulation;
@@ -73,6 +76,11 @@ namespace Omni.SolarSystem{
         public bool OrbitsVisible{get;set;}=true;
         /// <summary>true の間は Input System を読まず、<see cref="InjectInput"/> の値だけを使います（自動化の固定ショット用）。</summary>
         public bool InputSuppressed{get;set;}
+        /// <summary>今流している名場面（無ければ null）。カメラを動かす操作・別の天体への移動で外れます。</summary>
+        public SolarPreset ActivePreset{get;private set;}
+        public event Action<SolarPreset> PresetChanged;
+        /// <summary>放置中の自動ツアーが流れているか（solar-tour=1 のときだけ）。</summary>
+        public bool TourRunning=>this.m_Tour!=null&&this.m_Tour.Running;
 
         /// <summary>SolarSystemSceneBuilder が同じ Scene の参照を設定します。</summary>
         public void Configure(SolarSystemBody[] bodies,L.Transform cameraPose,Camera renderCamera){
@@ -94,6 +102,11 @@ namespace Omni.SolarSystem{
             this.WriteCamera();
             this.UpdateLight(0);
             this.m_Started=true;
+            if(this.m_Camera!=null){this.m_DefaultFov=this.m_Camera.fieldOfView;}
+            string[] arguments=Environment.GetCommandLineArgs();
+            if(FindArgument(SolarSystemPresets.TourArgument,arguments,Application.absoluteURL)=="1"){this.m_Tour=new SolarSystemTour(SolarSystemPresets.All.Count,UnityEngine.Time.realtimeSinceStartupAsDouble);}
+            SolarPreset startPreset=SolarSystemPresets.Find(FindArgument(SolarSystemPresets.PresetArgument,arguments,Application.absoluteURL));
+            if(startPreset!=null){this.ApplyPreset(startPreset);}
             if(!Application.isEditor){QualitySettings.vSyncCount=1;Application.targetFrameRate=-1;}
         }
 
@@ -102,10 +115,15 @@ namespace Omni.SolarSystem{
             float dt=UnityEngine.Time.unscaledDeltaTime;
             SolarSystemInputSnapshot input=this.m_InjectedInput??(this.InputSuppressed?new SolarSystemInputSnapshot():this.ReadInput());
             this.m_InjectedInput=null;input.DeltaTime=dt;
+            // 名場面の追尾・視野は、カメラを動かす操作と別の天体への移動で外す。
+            bool navigates=input.Move.sqrMagnitude>0||input.LookDelta!=Vector2.zero||input.OrbitDelta!=Vector2.zero||input.Jump.HasValue||input.Release||input.Overview.HasValue;
+            if(navigates){this.ClearPresetView();}
+            if(this.m_Tour!=null){this.UpdateTour(navigates||input.Scroll!=0||this.DetectActivity());}
             if(input.Overview.HasValue){this.ShowOverview(input.Overview.Value);input.Overview=null;}
             this.m_Clock.Advance(dt);
             this.EvaluateAndApply();
             this.m_CameraController.Update(input,this);
+            if(this.m_TrackTarget.HasValue){this.AimAtTrackTarget();}
             this.WriteCamera();
             this.UpdateLight(dt);
         }
@@ -130,6 +148,7 @@ namespace Omni.SolarSystem{
         /// <summary>惑星系の遠景: 惑星と、その衛星の軌道全体（遠点距離の円）が画面に収まる位置へ移動します（衛星の無い惑星は通常の移動）。</summary>
         public void ShowSystemOverview(SolarBody planet){
             if(SolarBodies.IsSatellite(planet)){planet=SolarBodies.Parent(planet);}
+            this.ClearPresetView(true);
             var satellites=SolarBodies.SatellitesOf(planet);
             if(planet==SolarBody.Sun||satellites.Count==0){this.GoTo(planet);return;}
             double extent=0;
@@ -185,6 +204,7 @@ namespace Omni.SolarSystem{
         /// <summary>遠景へ移動します。Sun は太陽全体、惑星はその軌道全体（遠日点距離の円）が画面に入る位置で、到着後は太陽を追従します。</summary>
         public void ShowOverview(SolarBody scope){
             if(scope==SolarBody.Moon){throw new ArgumentOutOfRangeException(nameof(scope));}
+            this.ClearPresetView();
             double extent=scope==SolarBody.Sun?this.Radius(SolarBody.Sun):
                 PlanetEphemeris.AphelionDistance(scope,this.m_Clock.TtSeconds/(36525.0*86400.0));
             Double3 hint=SolarSystemMath.Difference(this.m_CameraController.Position,this.Position(SolarBody.Sun));
@@ -206,6 +226,69 @@ namespace Omni.SolarSystem{
             this.m_CameraController.PlaceRelative(body,SolarSystemMath.ToDouble3(direction.normalized)*(this.Radius(body)*distanceInRadii),this);
             if(lookYawDegrees!=0){this.m_CameraController.SetRotation(Q.AngleAxis((float)lookYawDegrees,V.up)*this.m_CameraController.Rotation);}
             this.WriteCamera();this.UpdateLight(1);
+        }
+
+        // ─────────────────────────── 名場面 ───────────────────────────
+
+        /// <summary>名場面を流します: 時刻・時間倍率・カメラの配置・（LookFrom の）視野と追尾を一括で設定します。</summary>
+        public void ApplyPreset(SolarPreset preset){
+            if(preset==null){throw new ArgumentNullException(nameof(preset));}
+            this.ClearPresetView();
+            this.m_Clock.SetScale(preset.TimeScale);
+            this.SetEpoch(preset.EpochUtc);
+            switch(preset.Kind){
+                case SolarPresetKind.Orbit:
+                    this.Select(preset.Body);
+                    this.PlaceShot(preset.Body,preset.DistanceInRadii,preset.PhaseDegrees,preset.ElevationDegrees);
+                    break;
+                case SolarPresetKind.LookFrom:
+                    this.Select(preset.Target==SolarBody.Sun?(SolarBody?)null:preset.Target);
+                    this.PlaceLookFrom(preset.Body,preset.Target,preset.DistanceInRadii,preset.FovDegrees);
+                    break;
+                default:
+                    this.ShowSystemOverview(preset.Body);
+                    break;
+            }
+            this.ActivePreset=preset;
+            this.PresetChanged?.Invoke(preset);
+        }
+
+        /// <summary>
+        /// 観測者の天体の近く（中心から distanceInRadii 倍、見る先の方向）へカメラを置き、見る先を毎フレーム画面の中心で追います。
+        /// fovDegrees が正ならその縦の視野角にします（地球から惑星を見る狭い視野）。見る先が太陽以外なら照明の対象も見る先にします（露出を合わせる）。
+        /// </summary>
+        public void PlaceLookFrom(SolarBody observer,SolarBody target,double distanceInRadii,double fovDegrees){
+            Double3 toTarget=SolarSystemMath.Difference(this.Position(target),this.Position(observer)).Normalized;
+            this.m_CameraController.PlaceRelative(observer,toTarget*(this.Radius(observer)*distanceInRadii),this);
+            this.m_TrackTarget=target;
+            if(fovDegrees>0&&this.m_Camera!=null){this.m_Camera.fieldOfView=(float)fovDegrees;}
+            this.m_Lighting.ForcedTarget=target==SolarBody.Sun?(SolarBody?)null:target;
+            this.AimAtTrackTarget();
+            this.WriteCamera();this.UpdateLight(1);
+        }
+
+        private void AimAtTrackTarget(){
+            if(!this.m_TrackTarget.HasValue){return;}
+            this.m_CameraController.AimAlong(SolarSystemMath.Difference(this.Position(this.m_TrackTarget.Value),this.m_CameraController.Position));
+        }
+
+        /// <summary>名場面の追尾と視野を戻します。keepPreset が true なら今の名場面は外しません（惑星系の遠景は名場面の一部）。</summary>
+        private void ClearPresetView(bool keepPreset=false){
+            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;
+            if(this.m_Camera!=null){this.m_Camera.fieldOfView=this.m_DefaultFov;}
+            if(!keepPreset&&this.ActivePreset!=null){this.ActivePreset=null;this.PresetChanged?.Invoke(null);}
+        }
+
+        private bool DetectActivity(){
+            Keyboard k=Keyboard.current;Mouse m=Mouse.current;
+            if(k!=null&&k.anyKey.isPressed){return true;}
+            if(m!=null&&(m.delta.ReadValue()!=Vector2.zero||m.leftButton.isPressed||m.rightButton.isPressed||m.scroll.ReadValue()!=Vector2.zero)){return true;}
+            return false;
+        }
+
+        private void UpdateTour(bool activity){
+            int next=this.m_Tour.Update(UnityEngine.Time.realtimeSinceStartupAsDouble,activity);
+            if(next>=0){this.ApplyPreset(SolarSystemPresets.All[next]);}
         }
 
         private void RefreshCamera(){

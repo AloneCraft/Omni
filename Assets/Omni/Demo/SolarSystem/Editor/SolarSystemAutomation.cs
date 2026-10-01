@@ -17,7 +17,7 @@ namespace Omni.SolarSystem.Editor{
     /// SolarSystem 専用のファイル要求ブリッジ。Temp/SolarSystem/request.txt を読み、response.txt へ結果を書きます（Tools/Invoke-SolarSystem.ps1）。
     /// EarthToMoon など他のブリッジとは別のファイルを使い、要求を奪い合いません。共有 Editor で他の作業を止めないよう、
     /// Scene を開く・Play に入る操作は未保存の Scene や Play 中の他 Scene があれば拒否します。
-    /// コマンド: build | validate | status | open | play | stop | test | epoch:&lt;ISO&gt; | timescale:&lt;x&gt; | jump:&lt;Body&gt; | free |
+    /// コマンド: build | validate | status | open | play | stop | test | epoch:&lt;ISO&gt; | timescale:&lt;x&gt; | jump:&lt;Body&gt; | preset:&lt;Id&gt; | free |
     /// pose:&lt;Body&gt;:&lt;半径倍&gt;:&lt;位相°&gt;:&lt;仰角°&gt; | shot:&lt;Id&gt; | shots | grab:&lt;名前&gt; | sweep:&lt;Body&gt; | labels:&lt;0|1&gt; | gameview-rect
     /// </summary>
     [InitializeOnLoad]
@@ -85,6 +85,11 @@ namespace Omni.SolarSystem.Editor{
             if(text.StartsWith("timescale:",StringComparison.Ordinal)){director.Clock.SetScale(double.Parse(text.Substring(10),CultureInfo.InvariantCulture));return Status();}
             if(text.StartsWith("jump:",StringComparison.Ordinal)){director.JumpTo(ParseBody(text.Substring(5)));return "jump requested";}
             if(text.StartsWith("overview:",StringComparison.Ordinal)){director.ShowOverview(ParseBody(text.Substring(9)));return "overview requested";}
+            if(text.StartsWith("preset:",StringComparison.Ordinal)){
+                SolarPreset preset=SolarSystemPresets.Find(text.Substring(7));
+                if(preset==null){throw new ArgumentException("未知の名場面: "+text.Substring(7));}
+                director.ApplyPreset(preset);return "preset applied: "+preset.Id;
+            }
             if(text=="free"){director.InjectInput(new SolarSystemInputSnapshot{Release=true});return "release requested";}
             if(text.StartsWith("labels:",StringComparison.Ordinal)){director.LabelsVisible=text.EndsWith("1",StringComparison.Ordinal);return "labels="+director.LabelsVisible;}
             if(text.StartsWith("pose:",StringComparison.Ordinal)){
@@ -134,7 +139,7 @@ namespace Omni.SolarSystem.Editor{
             text.Append("\nNearest="+nearest+" altitude="+altitude.ToString("R",CultureInfo.InvariantCulture));
             text.Append("\nLight target="+director.Lighting.Target+" intensity="+director.Lighting.Intensity.ToString("R",CultureInfo.InvariantCulture));
             text.Append("\nLabels="+director.LabelsVisible+" pointerOverUi="+director.PointerOverUi+" frame="+Time.frameCount);
-            text.Append("\nSelected="+(director.SelectedBody.HasValue?director.SelectedBody.Value.ToString():"None")+" language="+SolarSystemStrings.Language+" ui="+(director.UiHidden?"Hidden":"Shown")+" tech="+director.TechVisible+" music="+(director.MusicMuted?"muted":"on"));
+            text.Append("\nSelected="+(director.SelectedBody.HasValue?director.SelectedBody.Value.ToString():"None")+" language="+SolarSystemStrings.Language+" ui="+(director.UiHidden?"Hidden":"Shown")+" tech="+director.TechVisible+" music="+(director.MusicMuted?"muted":"on")+" preset="+(director.ActivePreset!=null?director.ActivePreset.Id:"None")+" fov="+(director.RenderCamera!=null?director.RenderCamera.fieldOfView.ToString("0.###",CultureInfo.InvariantCulture):"?"));
             text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
             return text.ToString();
         }

@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+using Omni.SolarSystem.Ephemeris;
+
+namespace Omni.SolarSystem{
+    public enum SolarPresetKind{
+        /// <summary>天体のまわりの配置（太陽を背にした位相角と仰角）。</summary>
+        Orbit,
+        /// <summary>ある天体（観測者）の近くから、別の天体を狭い視野で追って見る（地球から見た会合・通過・環の面の横切り）。</summary>
+        LookFrom,
+        /// <summary>惑星系の遠景（惑星と衛星の軌道全体）。</summary>
+        SystemOverview,
+    }
+
+    /// <summary>
+    /// 名場面 1 件。時刻（UTC）・時間倍率・カメラの配置を決めます。文言は文言表の preset.&lt;Id&gt;.name / preset.&lt;Id&gt;.text。
+    /// 日時は暦から探した最大の時刻（Tools/SolarSystemOffline の events）で、PresetValidity テストが暦で確かめます。
+    /// </summary>
+    public sealed class SolarPreset{
+        public string Id{get;}
+        public SolarPresetKind Kind{get;}
+        public DateTime EpochUtc{get;}
+        /// <summary>1 秒あたりのシミュレーション秒（0 で停止）。</summary>
+        public double TimeScale{get;}
+        /// <summary>Orbit: 対象の天体、LookFrom: 観測者の天体、SystemOverview: 惑星。</summary>
+        public SolarBody Body{get;}
+        /// <summary>LookFrom の見る先。</summary>
+        public SolarBody Target{get;}
+        public double DistanceInRadii{get;}
+        public double PhaseDegrees{get;}
+        public double ElevationDegrees{get;}
+        /// <summary>0 以外なら縦の視野角（度）。LookFrom は 0.05〜1°。</summary>
+        public double FovDegrees{get;}
+
+        public SolarPreset(string id,SolarPresetKind kind,DateTime epochUtc,double timeScale,SolarBody body,SolarBody target,
+            double distanceInRadii,double phaseDegrees,double elevationDegrees,double fovDegrees){
+            this.Id=id;this.Kind=kind;this.EpochUtc=epochUtc;this.TimeScale=timeScale;this.Body=body;this.Target=target;
+            this.DistanceInRadii=distanceInRadii;this.PhaseDegrees=phaseDegrees;this.ElevationDegrees=elevationDegrees;this.FovDegrees=fovDegrees;
+        }
+
+        public string NameId=>"preset."+this.Id+".name";
+        public string TextId=>"preset."+this.Id+".text";
+    }
+
+    /// <summary>名場面の一覧。起動引数・URL クエリ solar-preset=&lt;Id&gt; で始めの 1 件を選べます。</summary>
+    public static class SolarSystemPresets{
+        public const string PresetArgument="solar-preset=";
+        public const string TourArgument="solar-tour=";
+
+        private static DateTime Utc(int y,int mo,int d,int h=0,int mi=0)=>new DateTime(y,mo,d,h,mi,0,DateTimeKind.Utc);
+
+        public static IReadOnlyList<SolarPreset> All{get;}=Build();
+
+        private static SolarPreset[] Build(){
+            var none=SolarBody.Sun;
+            return new[]{
+                // 2027-08-02 10:07 UTC に皆既日食の最大。地球の昼面を月の影が横切る（1 秒 = 1 分）。
+                new SolarPreset("Eclipse2027",SolarPresetKind.Orbit,Utc(2027,8,2,9,10),60,SolarBody.Earth,none,3,0,0,0),
+                // 2028-12-31 16:52 UTC に皆既月食の最大。月が地球の本影に入り、赤銅色になる。
+                new SolarPreset("LunarEclipse2028",SolarPresetKind.Orbit,Utc(2028,12,31,15,0),60,SolarBody.Moon,none,3,0,0,0),
+                // 2026-10-03 21:22 UTC 前後にイオの影が木星の円盤の中心近くを通る。
+                new SolarPreset("IoShadow2026",SolarPresetKind.Orbit,Utc(2026,10,3,19,40),60,SolarBody.Jupiter,none,2,0,0,0),
+                // 環が大きく開いた 2017-10-15 の土星（南半球に環の影）。
+                new SolarPreset("SaturnRings2017",SolarPresetKind.Orbit,Utc(2017,10,15),0,SolarBody.Saturn,none,6,30,-20,0),
+                // 2025-03-23 に地球が土星の環の面を横切り、環が真横になる（地球から視野 0.05° で見る）。
+                new SolarPreset("RingCrossing2025",SolarPresetKind.LookFrom,Utc(2025,3,23,6,0),0,SolarBody.Earth,SolarBody.Saturn,1.5,0,0,0.05),
+                // 2020-12-22 04:33 UTC に木星と土星が地球から 0.1° まで近づく（視野 0.3°）。
+                new SolarPreset("Conjunction2020",SolarPresetKind.LookFrom,Utc(2020,12,22,4,33),0,SolarBody.Earth,SolarBody.Jupiter,1.5,0,0,0.3),
+                // 2003-08-27 09:55 UTC 前後に火星が地球に 5580 万 km まで近づく（視野 0.1°）。
+                new SolarPreset("MarsApproach2003",SolarPresetKind.LookFrom,Utc(2003,8,27,9,55),0,SolarBody.Earth,SolarBody.Mars,1.5,0,0,0.1),
+                // 2012-06-06 01:29 UTC 前後に金星が太陽面を通過する（視野 1°、1 秒 = 1 分）。
+                new SolarPreset("VenusTransit2012",SolarPresetKind.LookFrom,Utc(2012,6,6,0,50),60,SolarBody.Earth,SolarBody.Sun,1.5,0,0,1.0),
+                // 木星系・土星系・地球と月の遠景（1 秒 = 1 時間または 1 日）。
+                new SolarPreset("JupiterSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,3600,SolarBody.Jupiter,none,0,0,0,0),
+                new SolarPreset("SaturnSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,3600,SolarBody.Saturn,none,0,0,0,0),
+                new SolarPreset("EarthMoonSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,86400,SolarBody.Earth,none,0,0,0,0),
+            };
+        }
+
+        public static SolarPreset Find(string id){
+            foreach(SolarPreset preset in All){if(string.Equals(preset.Id,id,StringComparison.OrdinalIgnoreCase)){return preset;}}
+            return null;
+        }
+    }
+}

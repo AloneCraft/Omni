@@ -16,7 +16,11 @@ namespace Omni.SolarSystem{
     /// </summary>
     public sealed class SolarSystemHud:MonoBehaviour{
         [SerializeField]private SolarSystemDirector m_Director;
-        private VisualElement m_Root,m_LabelLayer,m_OrbitLayer,m_Bottom,m_PlanetRow,m_SatelliteRow,m_Panel,m_PanelRows,m_Tech,m_Hint,m_Ui;
+        private VisualElement m_Root,m_LabelLayer,m_OrbitLayer,m_Bottom,m_PlanetRow,m_SatelliteRow,m_PresetRow,m_Panel,m_PanelRows,m_Tech,m_Hint,m_Ui,m_Scene;
+        private Label m_SceneTitle,m_SceneText;
+        private readonly List<Button> m_PresetButtons=new List<Button>();
+        /// <summary>名場面の一覧を出しているか（言語の切り替えで HUD を作り直しても保つ）。下のバーを高くしないため、既定は閉じています。</summary>
+        private bool m_PresetsOpen;
         private readonly List<Vector2>[] m_OrbitLines=new List<Vector2>[SolarBodies.Count];
         private static readonly Color OrbitColor=new Color(0.4f,0.88f,0.86f,0.38f);
         private static readonly Color MoonOrbitColor=new Color(0.75f,0.8f,0.85f,0.3f);
@@ -96,6 +100,11 @@ namespace Omni.SolarSystem{
             top.Add(Text(SolarSystemStrings.Get("app.title"),34));
             top.Add(Text(SolarSystemStrings.Get("app.credit"),13));
             this.m_Hint=Text(SolarSystemStrings.Get("hint.start"),14);this.m_Hint.style.marginTop=14;this.m_Hint.style.color=new Color(1f,0.92f,0.6f);top.Add(this.m_Hint);
+            // 名場面の見出しと説明（流している間だけ出す）。
+            this.m_Scene=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Scene.style.marginTop=14;this.m_Scene.style.maxWidth=520;this.m_Scene.style.display=DisplayStyle.None;
+            this.m_SceneTitle=Text("",20);this.m_SceneTitle.style.color=Accent;this.m_Scene.Add(this.m_SceneTitle);
+            this.m_SceneText=Text("",14);this.m_SceneText.style.whiteSpace=WhiteSpace.Normal;this.m_Scene.Add(this.m_SceneText);
+            top.Add(this.m_Scene);
             VisualElement right=new VisualElement{pickingMode=PickingMode.Ignore};
             right.style.position=Position.Absolute;right.style.right=42;right.style.top=30;right.style.alignItems=Align.FlexEnd;this.m_Ui.Add(right);
             this.m_Time=Text("",22);right.Add(this.m_Time);
@@ -160,10 +169,18 @@ namespace Omni.SolarSystem{
             this.AddButton(controls,SolarSystemStrings.Get("toggle.music"),()=>this.m_Director.MusicMuted=!this.m_Director.MusicMuted,72);
             this.AddButton(controls,SolarSystemStrings.Get("toggle.language"),()=>this.SetLanguage(SolarSystemStrings.Language==SolarLanguage.Japanese?SolarLanguage.English:SolarLanguage.Japanese),120);
             this.AddButton(controls,SolarSystemStrings.Get("toggle.tech"),()=>this.m_Director.TechVisible=!this.m_Director.TechVisible,96);
+            this.AddButton(controls,SolarSystemStrings.Get("preset.title"),()=>{this.m_PresetsOpen=!this.m_PresetsOpen;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;},96);
             this.m_PlanetRow=Row();this.m_PlanetRow.style.marginTop=4;bottom.Add(this.m_PlanetRow);
             foreach(SolarBody body in SolarBodies.Primary){
                 if(body==SolarBody.Moon){continue;}
                 this.m_BodyButtons[(int)body]=this.AddBodyButton(this.m_PlanetRow,body);
+            }
+            this.m_PresetRow=Row();this.m_PresetRow.style.marginTop=4;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;bottom.Add(this.m_PresetRow);
+            Label presetTitle=Text(SolarSystemStrings.Get("preset.title"),12);presetTitle.style.width=150;this.m_PresetRow.Add(presetTitle);
+            this.m_PresetButtons.Clear();
+            foreach(SolarPreset preset in SolarSystemPresets.All){
+                SolarPreset captured=preset;
+                this.m_PresetButtons.Add(this.AddButton(this.m_PresetRow,SolarSystemStrings.Get(preset.NameId),()=>this.m_Director.ApplyPreset(captured),176));
             }
             this.m_SatelliteRow=Row();this.m_SatelliteRow.style.marginTop=4;bottom.Add(this.m_SatelliteRow);
             Label help=Text(SolarSystemStrings.Get("help.line"),12);
@@ -189,6 +206,19 @@ namespace Omni.SolarSystem{
             if(satellites.Count==0){return;}
             Label title=Text(SolarSystemStrings.Format("row.satellites",SolarSystemStrings.BodyName(planet)),12);title.style.width=150;this.m_SatelliteRow.Add(title);
             foreach(SolarBody satellite in satellites){this.m_BodyButtons[(int)satellite]=this.AddBodyButton(this.m_SatelliteRow,satellite);}
+        }
+
+        /// <summary>流している名場面の見出しと説明、一覧のボタンの強調。</summary>
+        private void UpdateScene(){
+            SolarPreset active=this.m_Director.ActivePreset;
+            if(this.m_Scene!=null){
+                this.m_Scene.style.display=active!=null?DisplayStyle.Flex:DisplayStyle.None;
+                if(active!=null){this.m_SceneTitle.text=SolarSystemStrings.Get(active.NameId);this.m_SceneText.text=SolarSystemStrings.Get(active.TextId);}
+                if(this.m_Hint!=null&&active!=null){this.m_Hint.style.display=DisplayStyle.None;}
+            }
+            for(int i=0;i<this.m_PresetButtons.Count;i++){
+                this.m_PresetButtons[i].style.backgroundColor=active!=null&&SolarSystemPresets.All[i]==active?SelectedColor:ButtonColor;
+            }
         }
 
         /// <summary>選択中の天体のボタンを強調します。</summary>
@@ -255,6 +285,7 @@ namespace Omni.SolarSystem{
             this.m_Fps.text=this.m_SmoothedFrameSeconds>0?SolarSystemStrings.Format("status.fps",(1/this.m_SmoothedFrameSeconds).ToString("0.0",CultureInfo.InvariantCulture),(this.m_SmoothedFrameSeconds*1000).ToString("0.0",CultureInfo.InvariantCulture)):"";
             this.m_Warning.text=clock.RangeLimited?SolarSystemStrings.Get("warn.range"):"";
             this.RefreshBodyButtons();
+            this.UpdateScene();
             this.UpdatePanel(now);
             this.UpdateTech();
         }

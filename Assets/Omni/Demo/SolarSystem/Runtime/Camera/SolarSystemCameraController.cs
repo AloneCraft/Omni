@@ -67,6 +67,9 @@ namespace Omni.SolarSystem{
         /// <summary>位置と操作モードを変えずに向きだけを設定します（受入の固定ショットで天体の縁を画面に入れるため）。</summary>
         public void SetRotation(Q rotation){this.m_Rotation=Normalize(rotation);}
 
+        /// <summary>向きだけを、与えた方向（Unity 座標、黄道北を上）へ向けます。位置とモードは変えません（名場面で別の天体を追うため）。</summary>
+        public void AimAlong(Double3 direction){if(direction.Length>0){this.m_Rotation=LookAt(direction);}}
+
         /// <summary>天体から見た配置でカメラを置き、その天体を追従します（受入の固定ショットと自動化で使います）。</summary>
         public void PlaceRelative(SolarBody target,Double3 offset,IBodyState bodies){
             this.m_Target=target;this.m_Offset=offset;this.m_Mode=Mode.Follow;

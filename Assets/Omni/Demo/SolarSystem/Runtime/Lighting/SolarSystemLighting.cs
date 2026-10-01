@@ -23,6 +23,8 @@ namespace Omni.SolarSystem{
 
         public double ExposureCompensation{get;set;}=DefaultExposureCompensation;
         public double IntensityAt1Au{get;set;}=DefaultIntensityAt1Au;
+        /// <summary>null 以外なら、見かけの大きさによらずこの天体を照明の対象にします（地球から別の天体を狭い視野で見る名場面）。</summary>
+        public SolarBody? ForcedTarget{get;set;}
         public SolarBody Target=>this.m_Target??SolarBody.Earth;
         /// <summary>光の進む向き（Unity 座標の単位ベクトル、太陽→対象）。</summary>
         public Double3 Direction{get;private set;}=new Double3(0,0,1);
@@ -32,7 +34,7 @@ namespace Omni.SolarSystem{
 
         /// <summary>見かけの半径が最大の天体を選び、向きと強さを更新します。</summary>
         public void Update(L.Vector3 cameraPosition,SolarSystemCameraController.IBodyState bodies,double realDeltaSeconds){
-            SolarBody candidate=SelectTarget(cameraPosition,bodies,this.m_Target);
+            SolarBody candidate=this.ForcedTarget??SelectTarget(cameraPosition,bodies,this.m_Target);
             if(this.m_Target.HasValue&&candidate!=this.m_Target.Value){
                 this.m_PreviousTarget=this.m_Target.Value;this.m_FadeElapsed=0;
             }

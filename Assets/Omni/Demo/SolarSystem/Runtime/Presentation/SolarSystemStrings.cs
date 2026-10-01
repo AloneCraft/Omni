@@ -55,6 +55,30 @@ namespace Omni.SolarSystem{
             Add("body.Dione","Dione","ディオーネ");Add("body.Rhea","Rhea","レア");Add("body.Titan","Titan","タイタン");Add("body.Iapetus","Iapetus","イアペトス");
             Add("body.Uranus","Uranus","天王星");Add("body.Miranda","Miranda","ミランダ");Add("body.Ariel","Ariel","アリエル");Add("body.Umbriel","Umbriel","アンブリエル");
             Add("body.Titania","Titania","タイタニア");Add("body.Oberon","Oberon","オベロン");Add("body.Neptune","Neptune","海王星");Add("body.Triton","Triton","トリトン");
+            // 名場面
+            Add("preset.title","Scenes","名場面");
+            Add("preset.Eclipse2027.name","Total solar eclipse 2027","2027年 皆既日食");
+            Add("preset.Eclipse2027.text","2 Aug 2027: the Moon's shadow sweeps across Egypt and the Red Sea (1 min per second).","2027年8月2日: 月の影がエジプトと紅海を横切ります（1秒で1分）。");
+            Add("preset.LunarEclipse2028.name","Total lunar eclipse 2028","2028年 皆既月食");
+            Add("preset.LunarEclipse2028.text","31 Dec 2028: the Moon enters Earth's shadow and glows copper-red from sunlight bent through Earth's atmosphere (1 min per second).","2028年12月31日: 月が地球の影に入り、地球の大気で曲がった太陽光で赤銅色に光ります（1秒で1分）。");
+            Add("preset.IoShadow2026.name","Io's shadow on Jupiter","木星に落ちるイオの影");
+            Add("preset.IoShadow2026.text","3 Oct 2026: Io's shadow, about 3,600 km across, crosses a planet 143,000 km wide (1 min per second).","2026年10月3日: 幅約3,600 kmのイオの影が、直径14万3千 kmの木星の面を横切ります（1秒で1分）。");
+            Add("preset.SaturnRings2017.name","Saturn's rings, 2017","2017年 土星の環");
+            Add("preset.SaturnRings2017.text","Oct 2017, rings wide open: the planet's shadow falls on the rings, and the rings' shadow on the southern hemisphere.","2017年10月、環が大きく開いた土星: 本体の影が環に、環の影が南半球に落ちます。");
+            Add("preset.RingCrossing2025.name","Rings edge-on, 2025","2025年 環が消える日");
+            Add("preset.RingCrossing2025.text","23 Mar 2025: Earth crosses Saturn's ring plane. Seen edge-on, rings over 270,000 km wide but under about a kilometre thick almost vanish.","2025年3月23日: 地球が土星の環の面を横切ります。幅27万 km以上で厚さ約1 km未満の環は、真横から見るとほとんど消えます。");
+            Add("preset.Conjunction2020.name","Jupiter-Saturn conjunction 2020","2020年 木星と土星の大接近");
+            Add("preset.Conjunction2020.text","22 Dec 2020: seen from Earth, Jupiter and Saturn come within 0.1 degrees, the closest in about 400 years.","2020年12月22日: 地球から見て木星と土星が0.1度まで近づきます。約400年ぶりの近さです。");
+            Add("preset.MarsApproach2003.name","Mars at its closest, 2003","2003年 火星大接近");
+            Add("preset.MarsApproach2003.text","27 Aug 2003: Mars comes within 55.8 million km of Earth, the closest in nearly 60,000 years.","2003年8月27日: 火星が地球に5580万 kmまで近づきます。約6万年ぶりの近さです。");
+            Add("preset.VenusTransit2012.name","Transit of Venus 2012","2012年 金星の太陽面通過");
+            Add("preset.VenusTransit2012.text","6 Jun 2012: Venus crosses the Sun's disc as seen from Earth. The next transit is in December 2117 (1 min per second).","2012年6月6日: 地球から見て金星が太陽の面を横切ります。次は2117年12月です（1秒で1分）。");
+            Add("preset.JupiterSystem.name","Jupiter and its moons","木星と衛星");
+            Add("preset.JupiterSystem.text","Jupiter and the four Galilean moons, orbit by orbit (1 hour per second).","木星と4つの大きな衛星の公転（1秒で1時間）。");
+            Add("preset.SaturnSystem.name","Saturn and its moons","土星と衛星");
+            Add("preset.SaturnSystem.text","Saturn, its rings and seven large moons (1 hour per second).","土星と環、7つの大きな衛星（1秒で1時間）。");
+            Add("preset.EarthMoonSystem.name","Earth and the Moon","地球と月");
+            Add("preset.EarthMoonSystem.text","The Moon's orbit at true scale: 384,000 km, about 30 Earth diameters (1 day per second).","実寸の月の公転: 38万4千 km、地球の直径の約30倍（1日で1秒）。");
             // 画面の見出し
             Add("app.title","REAL SCALE","実寸の太陽系");
             Add("app.credit","JPL ephemeris  ·  IAU rotation  ·  NASA imagery","JPL 暦  ·  IAU 自転  ·  NASA 画像");
