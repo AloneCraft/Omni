@@ -55,6 +55,8 @@ namespace Omni.SolarSystem{
             public int screenWidth,screenHeight;
             public double firstFrameSeconds;
             public double totalAllocatedMegabytes,totalReservedMegabytes;
+            public string brgBackendState="";
+            public int brgResidentInstances;
             public List<ShotSummary> shots=new List<ShotSummary>();
             public List<FrameSummary> frames=new List<FrameSummary>();
             public List<string> errors=new List<string>();
@@ -101,6 +103,8 @@ namespace Omni.SolarSystem{
             }
             this.m_Report.screenWidth=Screen.width;this.m_Report.screenHeight=Screen.height;
             this.m_Report.totalAllocatedMegabytes=UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()/1048576.0;
+            this.m_Report.brgBackendState=Omni.BatchRendering.RadialSceneBatchRendererService.BackendState.ToString();
+            this.m_Report.brgResidentInstances=Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount;
             this.m_Report.totalReservedMegabytes=UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong()/1048576.0;
             this.m_Report.completed=this.m_Report.errors.Count==0;
             Application.logMessageReceived-=this.OnLog;
