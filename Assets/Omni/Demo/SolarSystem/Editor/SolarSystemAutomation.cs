@@ -31,7 +31,7 @@ namespace Omni.SolarSystem.Editor{
         private static double s_Next;
         private static Job s_Job;
         private static readonly string[] RelatedTests={
-            "Omni.Editor.Tests.OmniProductSceneLayoutTests.ProductDemoScenesAreAllowListed",
+            "Omni.Editor.Tests.OmniProductSceneLayoutTests.ProductDemoScenesAreAllowListedAndStandardShadersStayInVerification",
         };
 
         static SolarSystemAutomation(){EditorApplication.update+=Poll;}
