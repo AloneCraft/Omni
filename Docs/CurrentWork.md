@@ -236,6 +236,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 検証: Regression（Run 20261001-060332-881Z）で Forward／Forward+ とも期待 0.500、実測 0.494、22,201 サンプルで合格。基準（20260930-203842-382Z）との判定の変化は 0 件。
 - 途中で分かったこと: Hub では同じ範囲に置いた Decal の模様（線形で 255,147,5）が受け面に投影され、最初の測定は 0.967 だった（Run 20261001-054240-697Z）。fixture は緑と青だけで描くので、赤を含む画素は読まない。
 - 残り: Shader の動的診断マスクに `VfxSoftParticle` が無いので、soft particle を切り替えた A/B 比較は無い。線形の範囲を超える縮尺で、薄める距離を物理と写像後のどちらの単位で扱うかは決めていない（推測: VFX Graph は深度バッファと粒子の深度の差で薄めるが、Radial ではどちらも写像後の値なので、対数圧縮の範囲では物理の距離で考えたときより薄まる）。
+- クリーンなプロジェクトへの import 試験（e6d1b771 の配布パッケージ、2026-10-01）: テンプレートのままでは 6 Passed／14 Unsupported、Entities＋VFX Graph の Player は 20/20 で、以前と同じ。同じ構成の Editor Smoke は1回目だけ、最初の1件（DEP-001 Forward）を書いた後に進まなくなり、45分の制限時間で止まった。そのあと Forward+ 用の Shader コンパイラーが一度も起動しておらず、描画が止まっていたとみられる。同じプロジェクトでの再実行は約70秒で 20/20 合格したので、fixture の追加による再現する停止ではない。原因は未確定（推測: 試験用の Editor のウィンドウが描画されない状態になった）。撮影の GPU 読み戻しの待ち（`RenderingRegressionCaptureService`）には制限時間が無く、止まると Smoke の制限時間まで待ち続ける。
 - 記録: `RadialVfxManifest.json` の `dependencyHash` は環境で変わる。この worktree で manifest を作り直すと、HEAD とバイト単位で同じ既存5つの `.vfx`（依存は VFX Graph と URP の package のスクリプトだけ）の値も変わった。既存5件はコミット済みの値のままにし、`VFX_SoftParticle` の行だけを足した。この行の値も別の環境では古いと判定されうる（原因は未確定）。
 
 ### RENDER-DECAL-001: Radial化したDecal GraphのMesh用Passがコンパイルできない（解決）
