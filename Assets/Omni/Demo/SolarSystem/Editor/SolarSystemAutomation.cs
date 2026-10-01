@@ -134,6 +134,7 @@ namespace Omni.SolarSystem.Editor{
             text.Append("\nNearest="+nearest+" altitude="+altitude.ToString("R",CultureInfo.InvariantCulture));
             text.Append("\nLight target="+director.Lighting.Target+" intensity="+director.Lighting.Intensity.ToString("R",CultureInfo.InvariantCulture));
             text.Append("\nLabels="+director.LabelsVisible+" pointerOverUi="+director.PointerOverUi+" frame="+Time.frameCount);
+            text.Append("\nSelected="+(director.SelectedBody.HasValue?director.SelectedBody.Value.ToString():"None")+" language="+SolarSystemStrings.Language+" ui="+(director.UiHidden?"Hidden":"Shown")+" tech="+director.TechVisible+" music="+(director.MusicMuted?"muted":"on"));
             text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
             return text.ToString();
         }

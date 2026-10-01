@@ -50,6 +50,25 @@ namespace Omni.SolarSystem{
         /// <summary>画面の下端を HUD が覆う高さの比（SolarSystemHud がレイアウトのたびに設定します）。遠景の構図で除きます。</summary>
         public float BottomOccludedFraction{get;set;}
         public bool LabelsVisible{get;set;}=true;
+        /// <summary>選択中の天体（HUD の情報パネルに出す）。クリック・Tab・ボタン・数字キーで変わり、Esc で外れます。</summary>
+        public SolarBody? SelectedBody{get;private set;}
+        /// <summary>H で UI（HUD）を隠す撮影用の表示。</summary>
+        public bool UiHidden{get;set;}
+        /// <summary>F3 の技術情報オーバーレイ。</summary>
+        public bool TechVisible{get;set;}
+        /// <summary>M で音楽をミュートするか。</summary>
+        public bool MusicMuted{get;set;}
+        public event Action<SolarBody?> SelectionChanged;
+        public const string MusicArgument="solar-music=";
+        private bool m_LeftDown,m_LeftDragged,m_RightDown,m_RightDragged;
+        private Vector2 m_LeftDownPosition,m_RightDownPosition;
+        private double m_LastClickTime=-10;
+        private SolarBody? m_LastClickBody;
+        /// <summary>左ボタンのドラッグと見なす、押した位置からの移動量（画素）。</summary>
+        public const float DragThresholdPixels=6;
+        public const double DoubleClickSeconds=0.35;
+        /// <summary>入力が一度でもあったか（WebGL の自動再生制限のため、音楽は最初の入力の後に鳴らします）。</summary>
+        public bool AnyInputSeen{get;private set;}
         /// <summary>軌道線（惑星は日心、月は地心の楕円）を表示するか。O キーで切り替えます。</summary>
         public bool OrbitsVisible{get;set;}=true;
         /// <summary>true の間は Input System を読まず、<see cref="InjectInput"/> の値だけを使います（自動化の固定ショット用）。</summary>
@@ -97,6 +116,71 @@ namespace Omni.SolarSystem{
         /// <summary>時刻を移して、その時刻の配置を直ちに反映します。</summary>
         public void SetEpoch(DateTime utc){this.m_Clock.SetUtc(utc);this.EvaluateAndApply();this.RefreshCamera();}
         public void JumpTo(SolarBody body){this.InjectInput(new SolarSystemInputSnapshot{Jump=body});}
+
+        /// <summary>選択を変えます（null で解除）。変わったときだけ <see cref="SelectionChanged"/> を呼びます。</summary>
+        public void Select(SolarBody? body){
+            if(this.SelectedBody==body){return;}
+            this.SelectedBody=body;
+            this.SelectionChanged?.Invoke(body);
+        }
+
+        /// <summary>天体を選んで、その天体へ移動して周回します。</summary>
+        public void GoTo(SolarBody body){this.Select(body);this.JumpTo(body);}
+
+        /// <summary>惑星系の遠景: 惑星と、その衛星の軌道全体（遠点距離の円）が画面に収まる位置へ移動します（衛星の無い惑星は通常の移動）。</summary>
+        public void ShowSystemOverview(SolarBody planet){
+            if(SolarBodies.IsSatellite(planet)){planet=SolarBodies.Parent(planet);}
+            var satellites=SolarBodies.SatellitesOf(planet);
+            if(planet==SolarBody.Sun||satellites.Count==0){this.GoTo(planet);return;}
+            double extent=0;
+            foreach(SolarBody satellite in satellites){
+                OrbitEllipse orbit=SolarSystemEphemeris.Orbit(satellite,this.m_Clock.TtSeconds);
+                extent=Math.Max(extent,orbit.SemiMajorAxis*(1+orbit.Eccentricity));
+            }
+            extent=Math.Max(extent,this.Radius(planet)*1.5);
+            Double3 hint=SolarSystemMath.Difference(this.m_CameraController.Position,this.Position(planet));
+            Double3 offset=SolarSystemCameraController.OverviewOffset(extent,this.m_Camera.fieldOfView,this.m_Camera.aspect,hint,
+                1-2*Mathf.Clamp(this.BottomOccludedFraction,0,0.45f));
+            this.Select(planet);
+            this.m_CameraController.TravelTo(planet,offset,this);
+        }
+
+        /// <summary>Tab（+1）・Shift+Tab（−1）で次に選ぶ衛星。選択中（無ければ追従中）の天体の惑星系、衛星の無い天体なら木星系。</summary>
+        public SolarBody NextSatellite(int direction){
+            SolarBody anchor=this.SelectedBody??this.m_CameraController.Target;
+            SolarBody planet=SolarBodies.IsSatellite(anchor)?SolarBodies.Parent(anchor):anchor;
+            var list=SolarBodies.SatellitesOf(planet);
+            if(list.Count==0){planet=SolarBody.Jupiter;list=SolarBodies.SatellitesOf(planet);}
+            int index=-1;
+            for(int i=0;i<list.Count;i++){if(list[i]==anchor){index=i;}}
+            int next=index<0?(direction>0?0:list.Count-1):((index+direction)%list.Count+list.Count)%list.Count;
+            return list[next];
+        }
+
+        /// <summary>惑星系の衛星を順に選んで移動します。</summary>
+        public void CycleSatellite(int direction)=>this.GoTo(this.NextSatellite(direction));
+
+        private SolarPickResult PickAt(Vector2 screen){
+            Camera camera=this.m_Camera;
+            if(camera==null||this.m_Clock==null){return SolarPickResult.Unavailable;}
+            Rect rect=camera.pixelRect;
+            return SolarSystemPicking.Pick(this.m_CameraController.Position,this.m_CameraController.Rotation,camera.fieldOfView,camera.pixelWidth,camera.pixelHeight,
+                this,screen.x-rect.x,rect.yMax-screen.y,this.PointerOverUi);
+        }
+
+        private void HandleClick(Vector2 screen,bool left,ref SolarSystemInputSnapshot input){
+            SolarPickResult result=this.PickAt(screen);
+            if(result.Kind==SolarPickKind.Hit){
+                double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
+                bool again=left&&this.SelectedBody==result.Body;
+                bool doubleClick=left&&this.m_LastClickBody==result.Body&&now-this.m_LastClickTime<DoubleClickSeconds;
+                this.m_LastClickBody=result.Body;this.m_LastClickTime=now;
+                this.Select(result.Body);
+                if(again||doubleClick){input.Jump=result.Body;}
+            }else if(result.Kind==SolarPickKind.Miss&&left){
+                this.Select(null);
+            }
+        }
 
         /// <summary>遠景へ移動します。Sun は太陽全体、惑星はその軌道全体（遠日点距離の円）が画面に入る位置で、到着後は太陽を追従します。</summary>
         public void ShowOverview(SolarBody scope){
@@ -162,8 +246,19 @@ namespace Omni.SolarSystem{
                 input.Move=move;input.Boost=k.leftShiftKey.isPressed||k.rightShiftKey.isPressed;
                 SolarBody? digit=JumpKey(k);
                 if(digit.HasValue&&input.Boost){if(digit.Value!=SolarBody.Moon){input.Overview=digit;}}
-                else{input.Jump=digit;}
-                input.Release=k.escapeKey.wasPressedThisFrame;
+                else if(digit.HasValue){input.Jump=digit;this.Select(digit);}
+                if(k.escapeKey.wasPressedThisFrame){
+                    // Esc: 選択があれば選択だけを外し、無ければ追従を解除して自由飛行へ。
+                    if(this.SelectedBody.HasValue){this.Select(null);}else{input.Release=true;}
+                }
+                if(k.fKey.wasPressedThisFrame&&this.SelectedBody.HasValue){input.Jump=this.SelectedBody.Value;}
+                // 入力の読み取り中に JumpTo すると、直後の Update が積まれた要求を消すので、ジャンプは input へ入れます。
+                if(k.tabKey.wasPressedThisFrame){SolarBody next=this.NextSatellite(input.Boost?-1:1);this.Select(next);input.Jump=next;}
+                if(k.homeKey.wasPressedThisFrame){this.Select(SolarBody.Sun);input.Jump=SolarBody.Sun;}
+                if(k.hKey.wasPressedThisFrame){this.UiHidden=!this.UiHidden;}
+                if(k.f3Key.wasPressedThisFrame){this.TechVisible=!this.TechVisible;}
+                if(k.mKey.wasPressedThisFrame){this.MusicMuted=!this.MusicMuted;}
+                if(k.anyKey.isPressed){this.AnyInputSeen=true;}
                 if(k.commaKey.wasPressedThisFrame){this.m_Clock.Slower();}
                 if(k.periodKey.wasPressedThisFrame){this.m_Clock.Faster();}
                 if(k.slashKey.wasPressedThisFrame){this.m_Clock.ToggleReverse();}
@@ -173,9 +268,20 @@ namespace Omni.SolarSystem{
                 if(k.oKey.wasPressedThisFrame){this.OrbitsVisible=!this.OrbitsVisible;}
             }
             if(m!=null){
-                if(m.rightButton.wasPressedThisFrame){this.m_RightLook=!this.PointerOverUi;}
+                Vector2 position=m.position.ReadValue();
+                if(m.leftButton.wasPressedThisFrame||m.rightButton.wasPressedThisFrame||m.scroll.ReadValue()!=Vector2.zero){this.AnyInputSeen=true;}
+                if(m.rightButton.wasPressedThisFrame){this.m_RightLook=!this.PointerOverUi;this.m_RightDown=!this.PointerOverUi;this.m_RightDragged=false;this.m_RightDownPosition=position;}
                 if(!m.rightButton.isPressed){this.m_RightLook=false;}
                 if(this.m_RightLook){input.LookDelta=m.delta.ReadValue();}
+                if(this.m_RightDown&&m.rightButton.isPressed&&(position-this.m_RightDownPosition).sqrMagnitude>DragThresholdPixels*DragThresholdPixels){this.m_RightDragged=true;}
+                if(m.rightButton.wasReleasedThisFrame&&this.m_RightDown){this.m_RightDown=false;if(!this.m_RightDragged){this.HandleClick(position,false,ref input);}}
+                // 左ボタン: ドラッグで周回、動かさずに離すとクリック（選択）。
+                if(m.leftButton.wasPressedThisFrame){this.m_LeftDown=!this.PointerOverUi;this.m_LeftDragged=false;this.m_LeftDownPosition=position;}
+                if(this.m_LeftDown&&m.leftButton.isPressed){
+                    if(!this.m_LeftDragged&&(position-this.m_LeftDownPosition).sqrMagnitude>DragThresholdPixels*DragThresholdPixels){this.m_LeftDragged=true;}
+                    if(this.m_LeftDragged){input.OrbitDelta=m.delta.ReadValue();}
+                }
+                if(m.leftButton.wasReleasedThisFrame&&this.m_LeftDown){this.m_LeftDown=false;if(!this.m_LeftDragged){this.HandleClick(position,true,ref input);}}
                 if(!this.PointerOverUi){input.Scroll=Mathf.Sign(m.scroll.ReadValue().y)*(Mathf.Abs(m.scroll.ReadValue().y)>0?1:0);}
             }
             return input;
@@ -210,6 +316,9 @@ namespace Omni.SolarSystem{
             if(!string.IsNullOrEmpty(text)&&double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out double value)&&!double.IsNaN(value)&&!double.IsInfinity(value)){return value;}
             return fallback;
         }
+
+        /// <summary>起動引数・URL クエリの <paramref name="prefix"/>（例 "solar-lang="）の値。無ければ null。</summary>
+        public static string FindArgumentValue(string prefix,string[] arguments,string url)=>FindArgument(prefix,arguments,url);
 
         private static string FindArgument(string prefix,string[] arguments,string url){
             if(arguments!=null){

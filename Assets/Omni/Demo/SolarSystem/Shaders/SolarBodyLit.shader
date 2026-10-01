@@ -190,9 +190,10 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                         float water = saturate(1.0 - land) * (1.0 - cloud);
                         // 海面の太陽の照り返し(Blinn-Phong、フレネル反射率0.02)。
                         float3 halfVector = normalize(sunWS + viewWS);
-                        float exponent = 1200.0;
-                        glint = water * 0.02 * (exponent + 2.0) / (2.0 * 3.14159265) * pow(saturate(dot(normalWS, halfVector)), exponent)
-                            * saturate(dot(normalWS, sunWS)) * _SolarEarth.w;
+                        float exponent = 4000.0;
+                        // 鋭いローブのピークは HDR で大きくなりすぎるので上限を置く（Bloom で白い円板に潰れない）。
+                        glint = min(water * 0.02 * (exponent + 2.0) / (2.0 * 3.14159265) * pow(saturate(dot(normalWS, halfVector)), exponent)
+                            * saturate(dot(normalWS, sunWS)) * _SolarEarth.w, 6.0);
                         // 夜側の街明かり(昼夜境界より夜側、雲の下では弱める)。
                         float night = smoothstep(0.08, -0.12, sunCosine) * (1.0 - cloud * 0.8);
                         emission = SAMPLE_TEXTURE2D(_NightMap, sampler_NightMap, input.uv).rgb * _SolarEarth.z * night;

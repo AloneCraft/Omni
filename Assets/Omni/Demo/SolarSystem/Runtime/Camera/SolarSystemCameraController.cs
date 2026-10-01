@@ -12,7 +12,9 @@ namespace Omni.SolarSystem{
         public V Move;
         /// <summary>視点回転に使うマウス移動量（画素）。右ボタンを押している間だけ非ゼロ。</summary>
         public Vector2 LookDelta;
-        /// <summary>ホイールの段数（上が正）。</summary>
+        /// <summary>左ドラッグで周回するためのマウス移動量（画素）。追従中の天体のまわりを回します（自由飛行では無視）。</summary>
+        public Vector2 OrbitDelta;
+        /// <summary>ホイールの段数（上が正）。追従中は天体との距離（上で近づく）、自由飛行では移動速度の係数を変えます。</summary>
         public float Scroll;
         public bool Boost;
         /// <summary>移動先の天体（null なら要求なし）。</summary>
@@ -38,6 +40,9 @@ namespace Omni.SolarSystem{
         public const double MinimumSpeedFactor=0.005,MaximumSpeedFactor=50,DefaultSpeedFactor=0.5;
         public const double MinimumSpeed=1,MaximumSpeed=1e13;
         private const float LookDegreesPerPixel=0.12f;
+        private const float OrbitDegreesPerPixel=0.25f;
+        /// <summary>周回中のホイール 1 段あたりの距離の倍率。</summary>
+        public const double ZoomStep=1.2;
 
         private L.Vector3 m_Position;
         private Q m_Rotation=Q.identity;
@@ -79,8 +84,10 @@ namespace Omni.SolarSystem{
             if(bodies==null){throw new ArgumentNullException(nameof(bodies));}
             double dt=Math.Max(0,(double)input.DeltaTime);
             if(Math.Abs(input.Scroll)>0){
-                this.m_SpeedFactor=Math.Clamp(this.m_SpeedFactor*Math.Pow(1.65,Math.Sign(input.Scroll)),MinimumSpeedFactor,MaximumSpeedFactor);
+                if(this.m_Mode==Mode.Follow){this.Zoom(input.Scroll,bodies);}
+                else{this.m_SpeedFactor=Math.Clamp(this.m_SpeedFactor*Math.Pow(1.65,Math.Sign(input.Scroll)),MinimumSpeedFactor,MaximumSpeedFactor);}
             }
+            if(input.OrbitDelta!=Vector2.zero&&this.m_Mode==Mode.Follow){this.Orbit(input.OrbitDelta,bodies);}
             if(input.Jump.HasValue){this.BeginTravel(input.Jump.Value,bodies);}
             if(input.Release&&this.m_Mode!=Mode.Free){this.m_Mode=Mode.Free;}
             this.Look(input.LookDelta);
@@ -89,6 +96,35 @@ namespace Omni.SolarSystem{
                 case Mode.Follow:this.UpdateFollow(input,dt,bodies);break;
                 default:this.UpdateFree(input,dt,bodies);break;
             }
+        }
+
+        /// <summary>追従中の天体のまわりを周回します。ヨーは黄道北まわり、ピッチはカメラの右軸まわりで、天体を向いたまま回ります。</summary>
+        public void Orbit(Vector2 delta,IBodyState bodies){
+            if(delta==Vector2.zero||this.m_Mode!=Mode.Follow){return;}
+            // 距離は倍精度で保ち（float の長さだと周回のたびに数 m ずつずれる）、向きだけを float で回します。
+            double length=this.m_Offset.Length;
+            if(!(length>0)){return;}
+            V direction=SolarSystemMath.ToVector3(this.m_Offset*(1.0/length));
+            V rotated=Q.AngleAxis(-delta.x*OrbitDegreesPerPixel,V.up)*direction;
+            V axis=V.Cross(V.up,rotated);
+            if(axis.sqrMagnitude<1e-8f){axis=V.right;}
+            V pitched=Q.AngleAxis(delta.y*OrbitDegreesPerPixel,axis.normalized)*rotated;
+            // 黄道北の真上・真下を越えて裏返らないよう、極から 1° 以内の方向は捨てます。
+            if(Mathf.Abs(V.Dot(pitched.normalized,V.up))<0.9998f){rotated=pitched;}
+            this.m_Offset=SolarSystemMath.ToDouble3(rotated).Normalized*length;
+            this.m_Position=SolarSystemMath.Add(bodies.Position(this.m_Target),SolarSystemMath.Vector(this.m_Offset));
+            this.m_Rotation=LookAt(-this.m_Offset);
+        }
+
+        /// <summary>追従中の天体との距離をホイール 1 段あたり <see cref="ZoomStep"/> 倍します（上で近づく）。表面には入りません。</summary>
+        public void Zoom(float steps,IBodyState bodies){
+            if(this.m_Mode!=Mode.Follow||steps==0){return;}
+            double radius=bodies.Radius(this.m_Target);
+            double length=this.m_Offset.Length;
+            double minimum=radius*(1+this.MinimumAltitudeFraction);
+            double wanted=Math.Max(minimum,length*Math.Pow(ZoomStep,-steps));
+            this.m_Offset=this.m_Offset*(wanted/Math.Max(length,1e-9));
+            this.m_Position=SolarSystemMath.Add(bodies.Position(this.m_Target),SolarSystemMath.Vector(this.m_Offset));
         }
 
         private void Look(Vector2 delta){

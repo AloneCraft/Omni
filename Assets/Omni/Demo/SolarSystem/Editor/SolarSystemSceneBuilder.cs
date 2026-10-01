@@ -33,6 +33,8 @@ namespace Omni.SolarSystem.Editor{
         public const string EarthNightPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthNight8k.jpg";
         public const string EarthLandMaskPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthLandMask8k.png";
         public const string EarthCloudsPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png";
+        /// <summary>BGM（EarthToMoon の自作合成音。共有資産で、書き込みません）。</summary>
+        public const string MusicPath="Assets/Omni/Demo/EarthToMoon/Audio/LunarScore.wav";
         public const string MoonTexturePath="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
         /// <summary>天体の表面の画像。地球と月は共有資産、それ以外は SolarSystem/Textures。</summary>
         public static string BodyTexturePath(SolarBody body)=>body==SolarBody.Earth?EarthDayPath:body==SolarBody.Moon?MoonTexturePath:SolarSystemTextureImport.TexturePath(body);
@@ -122,6 +124,7 @@ namespace Omni.SolarSystem.Editor{
             director.Configure(bodies,cameraPose,camera);EditorUtility.SetDirty(director);
             var shading=ConfigureShading(scene,director);
             ConfigureHud(scene,director);
+            ConfigureMusic(scene,director);
             ConfigurePostProcess(scene,shading);
             int swept=Sweep(world);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(0.015f,0.016f,0.02f);
@@ -210,6 +213,15 @@ namespace Omni.SolarSystem.Editor{
             if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
             EditorUtility.SetDirty(camera);EditorUtility.SetDirty(data);EditorUtility.SetDirty(radial);
             return camera;
+        }
+
+        private static void ConfigureMusic(Scene scene,SolarSystemDirector director){
+            GameObject g=RootObject(scene,"SolarSystem Music");
+            var source=g.GetComponent<AudioSource>();if(source==null){source=g.AddComponent<AudioSource>();}
+            source.playOnAwake=false;source.loop=true;
+            var music=g.GetComponent<SolarSystemMusic>();if(music==null){music=g.AddComponent<SolarSystemMusic>();}
+            music.Configure(director,Load<AudioClip>(MusicPath));
+            EditorUtility.SetDirty(music);EditorUtility.SetDirty(source);
         }
 
         private static SolarSystemShading ConfigureShading(Scene scene,SolarSystemDirector director){

@@ -23,6 +23,9 @@ namespace Omni.SolarSystem.Ephemeris{
             this.m_Angles=angles;this.m_NutRa=nutRa;this.m_NutDec=nutDec;this.m_NutPm=nutPm;this.m_RadiiKm=radiiKm;
         }
 
+        /// <summary>自転角 W の 1 日あたりの変化率（度/日、負なら逆行自転）。周期項は含みません。</summary>
+        public double RotationRateDegreesPerDay=>this.m_PrimeMeridian[1];
+
         /// <summary>三軸半径（x=本初子午線方向の赤道半径, y, z=極半径、メートル）。</summary>
         public Double3 RadiiMeters=>new Double3(this.m_RadiiKm[0]*1000.0,this.m_RadiiKm[1]*1000.0,this.m_RadiiKm[2]*1000.0);
 

@@ -4,6 +4,7 @@
     "references": [
         "Omni.SolarSystem.Ephemeris",
         "Radial.Runtime",
+        "Omni.BatchRendering.Runtime",
         "Omni.Celestial.Core",
         "Unity.InputSystem",
         "Unity.RenderPipelines.Core.Runtime",
