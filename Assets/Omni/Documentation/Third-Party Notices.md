@@ -26,6 +26,19 @@ Copyright © Unity Technologies ApS.
 
 同梱データの加工内容、寸法、SHA-256、座標規約はEarthToMoonのデータmanifestに記録されています。NASAの名称や識別標章は、NASAによるOmniの承認を意味しません。
 
+## Earth imagery, GEBCO elevation, Poly Haven textures and Noto Sans JP (Earth to Moon demo)
+
+`Assets/Omni/Demo/EarthToMoon`（と、これを読むSolarSystemデモの地球）の資産は、次の出典を加工したものです。取得元URL、SHA-256、加工条件は`ExternalData/EarthToMoon/sources.json`と`derived.manifest.json`に記録されています（`Tools/Get-EarthToMoonOriginal.py`、`Tools/PrepareEarthToMoonEarth.py`などで再生成できます）。
+
+- 地球の昼の画像: NASA Earth Observatory, Blue Marble: Next Generation with Topography and Bathymetry (Reto Stöckli) — <https://visibleearth.nasa.gov/images/73909>
+- 地球の雲の画像: NASA Goddard Space Flight Center, Blue Marble clouds (Reto Stöckli) — <https://visibleearth.nasa.gov/images/57747>
+- 地球の夜の画像（街明かり）: NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA Goddard Space Flight Center (Black Marble 2016) — <https://earthobservatory.nasa.gov/images/144898>
+- 地球の陸標高と陸海マスク: NASA Earth Observatory imagery based on data from GEBCO (General Bathymetric Chart of the Oceans, GEBCO_08 grid) — <https://visibleearth.nasa.gov/images/73934>。GEBCOのデータはGEBCOの利用条件（出典の明記）に従います。<https://www.gebco.net/data-products/gridded-bathymetry-data>
+- 島・月面・施設の近景の質感、スキャン岩（`moon_01`〜`moon_04`、`moon_dusted_02`/`04`、`moon_macro_01`、`moon_flat_macro_01`、`moon_footprints_01`/`02`、`moon_track_01`、`moon_meteor_01`、`coast_sand_01`、`damp_beach_sand`、`rock_face`、`rocky_gravel`、`dry_ground_01`、`aerial_grass_rock`、`coral_gravel`、`concrete_floor_01`、`metal_plate`、`metal_plate_02`、`blue_metal_plate`、`painted_metal_shutter`、`worn_asphalt`、`moon_rock_01`〜`07`）: Poly Haven（<https://polyhaven.com>）。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。
+- HUDの日本語フォント`UI/Fonts/EarthToMoonHudJP.ttf`: Noto Sans JP（weight 400）の部分集合。SIL Open Font License 1.1、ライセンス全文は`Assets/Omni/Demo/EarthToMoon/UI/Fonts/OFL.txt`です。
+
+NASAの名称や識別標章は、NASAによるOmniの承認を意味しません。
+
 ## NASA planetary imagery, models and JPL / NAIF data (Solar System demo)
 
 SolarSystemデモの天体画像と形状は、次のNASAの公開資料を加工したものです。取得元URL、SHA-256、加工内容と検証値は`ExternalData/SolarSystem/sources.json`と`ExternalData/SolarSystem/derived.manifest.json`に記録されています（`Tools/Get-SolarSystemOriginal.py`、`Tools/PrepareSolarSystemTextures.py`、`Tools/PrepareSolarSystemSatellites.py`で再生成できます）。

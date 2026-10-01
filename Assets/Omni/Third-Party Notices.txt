@@ -21,7 +21,9 @@ Other Unity and NASA-derived assets
 -----------------------------------
 
 See Assets/Omni/Documentation/Third-Party Notices.md for the file-level Unity
-sample inventory, NASA lunar-data sources, the NASA planetary imagery and
+sample inventory, NASA lunar-data sources, the Earth imagery (NASA Blue Marble and
+Black Marble, GEBCO elevation), Poly Haven (CC0) textures and the Noto Sans JP font
+subset of the Earth to Moon demo, the NASA planetary imagery and
 JPL / NAIF model data used by the Solar System demo, the Noto Sans JP subset
 (SIL Open Font License 1.1, Assets/Omni/Documentation/Licenses/NotoSansJP-OFL.txt),
 processing records and disclaimers.
