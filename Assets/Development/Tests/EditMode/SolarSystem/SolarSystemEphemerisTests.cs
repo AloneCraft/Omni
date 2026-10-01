@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Omni.SolarSystem.Tests{
     /// <summary>
-    /// SolarSystem デモの暦（Standish Table 1・JPL 月平均要素・IAU 自転モデル）を JPL Horizons の固定値と比べます。
+    /// SolarSystem デモの暦（Standish Table 1・Horizons へ当てた月の三角級数・IAU 自転モデル）を JPL Horizons の固定値と比べます。
     /// 正解値は Tools/Get-SolarSystemHorizonsReference.py で取得した Data/horizons-reference.json（日心/地心の J2000 黄道ベクトル、太陽直下点）。
     /// 閾値は JPL が示す公称誤差を目安に、初回実測（2026-09-26）の最大値の約1.3倍で固定しています。座標系・単位・時刻系の取り違えは
     /// 度・天文単位の桁で外れるので、この閾値で検出できます。
@@ -33,7 +33,7 @@ namespace Omni.SolarSystem.Tests{
             {"Saturn",(800,6000000)},       // 公称 600″/1,500,000 km、実測 610″/4,395,661 km
             {"Uranus",(150,2000000)},       // 公称 50″/1,000,000 km、実測 103″/1,388,879 km
             {"Neptune",(60,1500000)},       // 公称 10″/200,000 km、実測 45″/1,099,284 km
-            {"Moon",(4.0*3600,30000)},      // 平均要素（摂動なし）。実測 3.32°/21,594 km
+            {"Moon",(17,31)},                // Horizons へ当てた三角級数。実測 13.1″/23.9 km（2026-10-01、月次132件）
         };
 
         private static Reference Load(){
@@ -128,12 +128,38 @@ namespace Omni.SolarSystem.Tests{
             }
         }
 
+        /// <summary>級数の平均引数の速度から、既知の月（近点月 27.55455 日、交点月 27.21222 日）が得られること。</summary>
         [Test]
-        public void MoonMeanElementsReproduceKnownMonths(){
-            double anomalistic=360/MoonEphemeris.MeanAnomalyRateDegreesPerDay;
-            double draconic=360/(360/MoonMeanElementsTable.SiderealPeriodDays-MoonEphemeris.NodeRateDegreesPerDay);
+        public void MoonSeriesReproducesKnownMonths(){
+            const double centuryDays=36525;
+            double sidereal=MoonSeriesTable.MeanLongitudeDeg[1];
+            double anomalistic=360/((MoonSeriesTable.MoonAnomalyDeg[1])/centuryDays);
+            double draconic=360/((MoonSeriesTable.ArgumentOfLatitudeDeg[1])/centuryDays);
+            Assert.That(360/(sidereal/centuryDays),Is.EqualTo(27.32166).Within(0.005));
             Assert.That(anomalistic,Is.EqualTo(27.55455).Within(0.005));
             Assert.That(draconic,Is.EqualTo(27.21222).Within(0.005));
+        }
+
+        /// <summary>月の接触楕円が、その時刻の月の位置を通り、速度・離心率・長半径が月として妥当であること。</summary>
+        [Test]
+        public void MoonOrbitEllipsePassesThroughTheMoon(){
+            foreach(double year in new[]{1850.3,1950.7,2000.0,2026.74,2049.9}){
+                double days=(year-2000.0)*365.25;
+                OrbitEllipse orbit=MoonEphemeris.Orbit(days);
+                Double3 position=MoonEphemeris.GeocentricPosition(days);
+                Assert.That((orbit.Point(orbit.CurrentEccentricAnomaly)-position).Length,Is.LessThan(1.0),$"{year} position (m)");
+                Assert.That(orbit.Eccentricity,Is.InRange(0.01,0.1),$"{year} e");
+                Assert.That(orbit.SemiMajorAxis/1000,Is.InRange(360000,410000),$"{year} a (km)");
+                Assert.That(MoonEphemeris.GeocentricVelocity(days).Length,Is.InRange(900,1150),$"{year} speed (m/s)");
+            }
+        }
+
+        /// <summary>MoonSeriesTable の holdout 誤差の記録値が、生成時のゲート（60″、50 km）を満たしていること。</summary>
+        [Test]
+        public void MoonSeriesTableRecordsHoldoutErrorWithinGate(){
+            Assert.That(MoonSeriesTable.HoldoutLongitudeMaxArcsec,Is.LessThanOrEqualTo(60));
+            Assert.That(MoonSeriesTable.HoldoutLatitudeMaxArcsec,Is.LessThanOrEqualTo(60));
+            Assert.That(MoonSeriesTable.HoldoutRadiusMaxKm,Is.LessThanOrEqualTo(50));
         }
 
         [Test]

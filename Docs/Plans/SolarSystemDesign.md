@@ -28,7 +28,7 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 
 - VTAD の glb の内蔵アトラスは立方体展開(4×3)で、モデルの系統ごとに写像が違うことを実測で確かめた。火星(2034 頂点の系統)はアトラスが gnomonic の立方体マップで、面の軸をメッシュから求めて変換する。Viking 図(NASA 3D Resources)との 2 次元相関が gnomonic で最大(0.59、緯度倍率 1.00、経度 180° ずれ、鏡像なし)。太陽と土星(1649 頂点の系統)はアトラスがモデルのメッシュ UV に焼かれていて(gnomonic にすると帯が 90° 周期で波打つ)、中心からの光線とメッシュの交点の UV で再投影する(`Tools/SolarSystemReprojection.py`)。天王星と海王星は内蔵の正距円筒をメッシュ UV で通す。環は土星モデルの環ストリップ(4096×16、u = 半径、内縁 1.232・外縁 2.331 赤道半径をメッシュから当てはめた値)。
 - 再投影器は合成データの自己テスト(`--self-test`、往復誤差 0.5 texel 未満)と、木星(Cassini 図との鏡像なし)、火星(Viking 図との相関・経度)、金星(Maxwell 山の経度)の検査を通らなければ生成を止める。
-- 暦と自転の表は `Tools/GenerateSolarSystemModelData.py` が一次資料から生成する(`Runtime/Ephemeris/*.g.cs`、手で編集しない): JPL「Approximate Positions of the Major Planets」の Table 1(`https://ssd.jpl.nasa.gov/planets/approx_pos.html`、`txt/p_elem_t1.txt` は 404)、JPL 衛星平均要素(月)、NAIF `pck00011.tpc`(IAU WGCCRE 2015)。
+- 暦と自転の表は `Tools/GenerateSolarSystemModelData.py` が一次資料から生成する(`Runtime/Ephemeris/*.g.cs`、手で編集しない): JPL「Approximate Positions of the Major Planets」の Table 1(`https://ssd.jpl.nasa.gov/planets/approx_pos.html`、`txt/p_elem_t1.txt` は 404)、NAIF `pck00011.tpc`(IAU WGCCRE 2015)。月は JPL Horizons の地心ベクトル(1800〜2050 年、6 時間刻み)へ当てはめた三角級数で、`Tools/FitSolarSystemMoonSeries.py` が `MoonSeriesTable.g.cs` を生成する(入力は `ExternalData/SolarSystem/Originals/Horizons/` にキャッシュ、Git 管理外)。
 - テストの正解値は `Tools/Get-SolarSystemHorizonsReference.py` で JPL Horizons API から取り、`Data/horizons-reference.json` に固定する(日心・地心の J2000 黄道ベクトル 450 件、太陽直下点 27 件)。
 
 ## 時刻
@@ -40,9 +40,9 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 
 ## 暦
 
-- 惑星は Standish Table 1(J2000 の平均黄道・春分点)を Kepler 方程式(Newton 法、|ΔE| < 1e-14、16 回で収束しなければ例外)で解く。地球 = 地球月系の重心 − 月の地心ベクトル × μ(μ は共有カタログの地球と月の質量から)。月は JPL の平均要素(昇交点と近点が歳差する楕円、摂動なし)で、Logical では地球の位置に地心ベクトルを足して置く(地球と月の相対位置が巨大な日心座標の丸めを受けない)。
+- 惑星は Standish Table 1(J2000 の平均黄道・春分点)を Kepler 方程式(Newton 法、|ΔE| < 1e-14、16 回で収束しなければ例外)で解く。地球 = 地球月系の重心 − 月の地心ベクトル × μ(μ は共有カタログの地球と月の質量から)。月は日付の平均黄道の黄経・黄緯・距離を Delaunay 引数(D, M, M', F)の三角級数(黄経 100 項・黄緯 50 項・距離 60 項、`MoonSeriesTable`)で求め、歳差回転(Meeus 第21章、`Precession`)で J2000 黄道へ戻す。軌道線は位置と速度(級数の中心差分)から求めた接触楕円(`OrbitEllipse.FromState`)。Logical では地球の位置に地心ベクトルを足して置く(地球と月の相対位置が巨大な日心座標の丸めを受けない)。
 - 倍精度の刻みは 30 AU で約 1 mm、1 AU で 30 µm で、暦モデルの誤差より 9〜12 桁小さい。評価の直後に Logical へ移し、カメラと天体の差は Logical で引いてから倍精度にする。
-- Horizons との差(2026-09-26 の実測、1850〜2050 年と 2016〜2026 年の月次): 水星 11.7″/3,095 km、金星 18.3″/9,691 km、地球 21.5″/15,525 km、火星 66.6″/70,717 km、木星 309″/1,149,805 km、土星 610″/4,395,661 km、天王星 103″/1,388,879 km、海王星 45″/1,099,284 km、月 3.3°/21,594 km(摂動の出差・二均差・年差を含まないため)。テストの閾値はこの最大値の約 1.3 倍で、公称誤差は JPL の記載を参照。
+- Horizons との差(2026-09-26 の実測、1850〜2050 年と 2016〜2026 年の月次): 水星 11.7″/3,095 km、金星 18.3″/9,691 km、地球 21.5″/15,486 km、火星 66.6″/70,717 km、木星 309″/1,149,805 km、土星 610″/4,395,661 km、天王星 103″/1,388,879 km、海王星 45″/1,099,284 km、月 13.1″/23.9 km(三角級数、2016〜2026 年の月次 132 件。当てはめに使っていない時刻での最大は経度 17.6″・緯度 16.6″・距離 9.5 km で、生成時のゲートは 60″/50 km)。テストの閾値はこの最大値の約 1.3 倍で、公称誤差は JPL の記載を参照。
 - 直径・質量・環の寸法の正本は共有カタログ(`CelestialCatalogRuntime`、`SaturnRingSnapshotProvider`)で、時間で変わる近似モデル(Standish、月、IAU の自転)は出典付きのデモ内生成データとする。カタログのスキーマは拡張しない。形は IAU の三軸半径で、体積平均直径はカタログと 0.1% 以内(検査で確認)。
 
 ## 自転と座標
@@ -91,7 +91,7 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 
 ## 既知の制限
 
-- 月の位置は平均要素のため黄経で最大 3° 程度ずれる。Standish の表は 1800〜2050 年だけ。
+- 月の級数は Horizons の DE 暦への当てはめで、惑星摂動の小さな項は含まない(誤差は上記)。Standish の表と月の級数は 1800〜2050 年だけ。
 - ガス惑星と太陽の模様の経度は任意(木星の大赤斑も実際には移動する)。水星の図は単色。
 - 照明は対象の天体に合わせた 1 灯で、環と本体の影、食は描かない。
 - 高い時間倍率では月の公転や自転が 1 フレームで大きく進み、車輪の逆回りのように見える。
