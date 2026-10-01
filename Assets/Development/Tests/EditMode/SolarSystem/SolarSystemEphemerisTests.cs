@@ -17,7 +17,8 @@ namespace Omni.SolarSystem.Tests{
         private const string ReferencePath="Assets/Development/Tests/EditMode/SolarSystem/Data/horizons-reference.json";
         private const double ArcSecond=1.0/3600.0;
 
-        [Serializable] private sealed class Reference{public VectorRow[] vectors;public SubSolarSet[] subSolar;}
+        [Serializable] private sealed class Reference{public VectorRow[] vectors;public SubSolarSet[] subSolar;public SatelliteRow[] satellites;}
+        [Serializable] private sealed class SatelliteRow{public string target;public double jdTdb;public double[] positionKm;}
         [Serializable] private sealed class VectorRow{public string target;public string center;public double jdTdb;public double[] positionKm;public bool monthly;}
         [Serializable] private sealed class SubSolarSet{public string target;public string longitudePositive;public double[] radiiKm;public SubSolarRow[] rows;}
         [Serializable] private sealed class SubSolarRow{public double jdTt;public double lonDeg;public double latDeg;}
@@ -34,6 +35,16 @@ namespace Omni.SolarSystem.Tests{
             {"Uranus",(150,2000000)},       // 公称 50″/1,000,000 km、実測 103″/1,388,879 km
             {"Neptune",(60,1500000)},       // 公称 10″/200,000 km、実測 45″/1,099,284 km
             {"Moon",(17,31)},                // Horizons へ当てた三角級数。実測 13.1″/23.9 km（2026-10-01、月次132件）
+        };
+
+
+        // 衛星の惑星中心位置の誤差の上限（km）。Horizons の独立した 24 時点（1903〜2049 年、名場面の日付を含む）の最大値（2026-10-02）の約 1.3 倍。
+        // 衛星どうしの相互摂動（Ganymede の Europa との会合周期 7.05 日など、振幅 0.05° 前後）は区間ごとの歳差楕円では表せず、誤差に残る。
+        private static readonly Dictionary<SolarBody,double> SatelliteLimitsKm=new Dictionary<SolarBody,double>{
+            {SolarBody.Phobos,5},{SolarBody.Deimos,22},{SolarBody.Io,150},{SolarBody.Europa,1700},{SolarBody.Ganymede,1850},
+            {SolarBody.Callisto,620},{SolarBody.Mimas,830},{SolarBody.Enceladus,1350},{SolarBody.Tethys,100},{SolarBody.Dione,300},
+            {SolarBody.Rhea,170},{SolarBody.Titan,190},{SolarBody.Iapetus,2050},{SolarBody.Miranda,820},{SolarBody.Ariel,160},
+            {SolarBody.Umbriel,380},{SolarBody.Titania,1100},{SolarBody.Oberon,1360},{SolarBody.Triton,1},
         };
 
         private static Reference Load(){
@@ -160,6 +171,105 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(MoonSeriesTable.HoldoutLongitudeMaxArcsec,Is.LessThanOrEqualTo(60));
             Assert.That(MoonSeriesTable.HoldoutLatitudeMaxArcsec,Is.LessThanOrEqualTo(60));
             Assert.That(MoonSeriesTable.HoldoutRadiusMaxKm,Is.LessThanOrEqualTo(50));
+        }
+
+        [Test]
+        public void SatellitePositionsMatchHorizonsWithinLimits(){
+            Reference reference=Load();
+            var worst=new Dictionary<SolarBody,double>();
+            foreach(SatelliteRow row in reference.satellites){
+                SolarBody body=Enum.Parse<SolarBody>(row.target);
+                Double3 expected=new Double3(row.positionKm[0],row.positionKm[1],row.positionKm[2])*1000;
+                Double3 actual=SatelliteEphemeris.PlanetocentricPosition(body,row.jdTdb-SolarTime.J2000JulianDay);
+                worst.TryGetValue(body,out double previous);
+                worst[body]=Math.Max(previous,(actual-expected).Length/1000);
+            }
+            Assert.That(reference.satellites.Length,Is.EqualTo(19*24),"正解値の件数");
+            foreach(SolarBody body in SolarBodies.Satellites){
+                double radius=SolarSystemEphemeris.RadiiMeters(body).X/1000;
+                TestContext.WriteLine($"{body}: {worst[body]:0.0} km ({worst[body]/radius:0.00} R, limit {SatelliteLimitsKm[body]} km)");
+                Assert.That(worst[body],Is.LessThanOrEqualTo(SatelliteLimitsKm[body]),body.ToString());
+                Assert.That(SatelliteEphemeris.ValidationMaxKm(body),Is.LessThanOrEqualTo(SatelliteLimitsKm[body]*2),body+" table validation");
+            }
+        }
+
+        /// <summary>衛星の接触楕円がその時刻の位置を通り、離心率・周期が衛星として妥当であること。ケプラー第三法則（親と衛星の GM の和）と整合すること。</summary>
+        [Test]
+        public void SatelliteOrbitEllipsePassesThroughTheSatellite(){
+            foreach(SolarBody body in SolarBodies.Satellites){
+                foreach(double year in new[]{1925.3,2000.0,2026.74,2043.1}){
+                    double days=(year-2000.0)*365.25;
+                    OrbitEllipse orbit=SatelliteEphemeris.Orbit(body,days);
+                    Double3 position=SatelliteEphemeris.PlanetocentricPosition(body,days);
+                    Assert.That((orbit.Point(orbit.CurrentEccentricAnomaly)-position).Length,Is.LessThan(1.0),$"{body} {year} position (m)");
+                    Assert.That(orbit.Eccentricity,Is.LessThan(0.1),$"{body} {year} e");
+                    double[] centers=SatelliteElementsTable.WindowCentersYears;
+                    int window=(int)Math.Round((year-centers[0])/(centers[1]-centers[0]));
+                    double n=SatelliteElementsTable.Windows[(int)body-(int)SolarBody.Phobos][window*SatelliteElementsTable.ParameterCount+2];
+                    double keplerN=Math.Sqrt(BodyGm.SystemGmM3PerS2(body)/Math.Pow(orbit.SemiMajorAxis,3))*86400.0;
+                    Assert.That(keplerN/n,Is.EqualTo(1.0).Within(0.015),$"{body} {year} mean motion (Kepler third law)");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 衛星はすべて同期自転なので、衛星から見た惑星の方向は天体固定座標でほぼ経度 0°・緯度 0° にある（秤動と暦の誤差で数°動く）。
+        /// IAU の自転モデル（極・自転角の符号と軸の入れ替え）と衛星の位置の整合を検出します。2026-10-02 の実測は経度 ≤ 12.6°（Mimas）、緯度 ≤ 0.8°。
+        /// </summary>
+        [Test]
+        public void SynchronousSatellitesFaceTheirPlanet(){
+            foreach(SolarBody body in SolarBodies.Satellites){
+                double worstLongitude=0,worstLatitude=0;
+                for(int year=1905;year<=2045;year+=7){
+                    double tt=SolarTime.UtcToTtSeconds(new DateTime(year,3,9,5,17,0,DateTimeKind.Utc));
+                    Double3 toPlanet=-SatelliteEphemeris.PlanetocentricPosition(body,SolarTime.Days(tt));
+                    Double3 local=SolarSystemEphemeris.Rotation(body).BodyToEcliptic(tt).Transposed*toPlanet.Normalized;
+                    worstLongitude=Math.Max(worstLongitude,Math.Abs(Math.Atan2(local.Y,local.X)*180/Math.PI));
+                    worstLatitude=Math.Max(worstLatitude,Math.Abs(Math.Asin(local.Z)*180/Math.PI));
+                }
+                TestContext.WriteLine($"{body}: |lon| {worstLongitude:0.00}° |lat| {worstLatitude:0.00}°");
+                Assert.That(worstLongitude,Is.LessThan(15),body+" longitude");
+                Assert.That(worstLatitude,Is.LessThan(1.5),body+" latitude");
+            }
+        }
+
+        [Test]
+        public void SatelliteEphemerisRejectsNonSatellites(){
+            Assert.Throws<ArgumentOutOfRangeException>(()=>SatelliteEphemeris.PlanetocentricPosition(SolarBody.Moon,0));
+            Assert.Throws<ArgumentOutOfRangeException>(()=>SatelliteEphemeris.PlanetocentricPosition(SolarBody.Jupiter,0));
+            Assert.That(SatelliteElementsTable.Windows.Length,Is.EqualTo(19));
+            Assert.That(SatelliteElementsTable.BasisColumns.Length,Is.EqualTo(19));
+            foreach(double[] windows in SatelliteElementsTable.Windows){
+                Assert.That(windows.Length,Is.EqualTo(SatelliteElementsTable.WindowCentersYears.Length*SatelliteElementsTable.ParameterCount));
+            }
+        }
+
+        /// <summary>衛星 19 個の親・NAIF ID・並びが矛盾せず、全天体に GM があること。</summary>
+        [Test]
+        public void SatelliteTopologyAndGmTableAreConsistent(){
+            Assert.That(SolarBodies.Satellites.Length,Is.EqualTo(19));
+            Assert.That(SolarBodies.Total,Is.EqualTo(SolarBodies.Count+19));
+            var ids=new HashSet<int>();
+            var counts=new Dictionary<SolarBody,int>();
+            foreach(SolarBody body in SolarBodies.All){Assert.That(ids.Add(SolarBodies.NaifId(body)),Is.True,body.ToString());}
+            foreach(SolarBody satellite in SolarBodies.Satellites){
+                Assert.That(ids.Add(SolarBodies.NaifId(satellite)),Is.True,satellite.ToString());
+                SolarBody parent=SolarBodies.Parent(satellite);
+                Assert.That(SolarBodies.SatellitesOf(parent),Does.Contain(satellite),satellite.ToString());
+                counts[parent]=counts.TryGetValue(parent,out int n)?n+1:1;
+            }
+            Assert.That(counts[SolarBody.Mars],Is.EqualTo(2));Assert.That(counts[SolarBody.Jupiter],Is.EqualTo(4));
+            Assert.That(counts[SolarBody.Saturn],Is.EqualTo(7));Assert.That(counts[SolarBody.Uranus],Is.EqualTo(5));
+            Assert.That(counts[SolarBody.Neptune],Is.EqualTo(1));
+            Assert.That(SolarBodies.Parent(SolarBody.Moon),Is.EqualTo(SolarBody.Earth));
+            Assert.Throws<ArgumentOutOfRangeException>(()=>SolarBodies.Parent(SolarBody.Jupiter));
+            foreach(int id in ids){Assert.That(Array.IndexOf(BodyGmTable.NaifIds,id),Is.GreaterThanOrEqualTo(0),"GM "+id);}
+            Assert.That(BodyGmTable.NaifIds.Length,Is.EqualTo(BodyGmTable.GmKm3PerS2.Length));
+            // 月の質量比は GM の比から得られる（既定の μ と 1e-9 で一致）。
+            double gmEarth=BodyGmTable.GmKm3PerS2[Array.IndexOf(BodyGmTable.NaifIds,399)];
+            double gmMoon=BodyGmTable.GmKm3PerS2[Array.IndexOf(BodyGmTable.NaifIds,301)];
+            Assert.That(gmMoon/(gmEarth+gmMoon),Is.EqualTo(SolarSystemEphemeris.DefaultMoonMassFraction).Within(1e-9));
+            Assert.That((gmEarth+gmMoon)*1e9,Is.EqualTo(MoonEphemeris.EarthMoonGm).Within(1e5));
         }
 
         [Test]

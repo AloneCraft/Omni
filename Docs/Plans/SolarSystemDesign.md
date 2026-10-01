@@ -43,6 +43,10 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 - 惑星は Standish Table 1(J2000 の平均黄道・春分点)を Kepler 方程式(Newton 法、|ΔE| < 1e-14、16 回で収束しなければ例外)で解く。地球 = 地球月系の重心 − 月の地心ベクトル × μ(μ は共有カタログの地球と月の質量から)。月は日付の平均黄道の黄経・黄緯・距離を Delaunay 引数(D, M, M', F)の三角級数(黄経 100 項・黄緯 50 項・距離 60 項、`MoonSeriesTable`)で求め、歳差回転(Meeus 第21章、`Precession`)で J2000 黄道へ戻す。軌道線は位置と速度(級数の中心差分)から求めた接触楕円(`OrbitEllipse.FromState`)。Logical では地球の位置に地心ベクトルを足して置く(地球と月の相対位置が巨大な日心座標の丸めを受けない)。
 - 倍精度の刻みは 30 AU で約 1 mm、1 AU で 30 µm で、暦モデルの誤差より 9〜12 桁小さい。評価の直後に Logical へ移し、カメラと天体の差は Logical で引いてから倍精度にする。
 - Horizons との差(2026-09-26 の実測、1850〜2050 年と 2016〜2026 年の月次): 水星 11.7″/3,095 km、金星 18.3″/9,691 km、地球 21.5″/15,486 km、火星 66.6″/70,717 km、木星 309″/1,149,805 km、土星 610″/4,395,661 km、天王星 103″/1,388,879 km、海王星 45″/1,099,284 km、月 13.1″/23.9 km(三角級数、2016〜2026 年の月次 132 件。当てはめに使っていない時刻での最大は経度 17.6″・緯度 16.6″・距離 9.5 km で、生成時のゲートは 60″/50 km)。テストの閾値はこの最大値の約 1.3 倍で、公称誤差は JPL の記載を参照。
+- 衛星 19 個(`SolarBody` の 10〜28。火星 2、木星 4、土星 7、天王星 5、海王星 1。月は上の三角級数)の惑星中心位置は `SatelliteEphemeris`(`SatelliteElementsTable.g.cs`、`Tools/FitSolarSystemSatelliteElements.py` が Horizons の惑星中心ベクトルへ当てて生成)。基準面は JPL 衛星平均要素の Laplace 面の極(天王星は自転軸)を当てはめで微調整した面で、窓の中心を 4 年間隔(1900〜2052 年)に置き、幅 8 年の窓ごとに a・e・i 一定、近点黄経と昇交点黄経が一定の速さで歳差し、平均経度が 2 次で進む楕円を最小二乗で当てはめて、隣り合う 2 窓の位置を Hann 窓の重みで混ぜる(連続)。全期間 1 本の式では、共鳴する系(Mimas–Tethys の秤動、Enceladus–Dione、ガリレオ衛星)で数千〜数万 km 外れたため区間ごとにした。範囲は 1900〜2050 年(Horizons は 1800 年や 2200 年まで持つ衛星もあるが、Triton が 1800-01-02 から)。JPL 平均要素の周期 P は衛星ごとに近点月と恒星月が混在していて使えず、歳差の初期値は距離 r と面外成分 z のスペクトルから推定する。
+- 衛星の誤差(Horizons の独立した 24 時点、2026-10-02): Phobos 3.7 km、Deimos 17 km、Io 116 km、Europa 1,289 km、Ganymede 1,422 km、Callisto 475 km、Mimas 641 km、Enceladus 1,038 km、Tethys 74 km、Dione 231 km、Rhea 127 km、Titan 147 km、Iapetus 1,570 km、Miranda 632 km、Ariel 123 km、Umbriel 290 km、Titania 848 km、Oberon 1,043 km、Triton 0.3 km。残る誤差の主因は衛星どうしの相互摂動の短周期項(例: Ganymede の Europa との会合周期 7.05 日、振幅約 0.05°)で、窓ごとの歳差楕円では表せない。改善する場合は、会合周期の引数(同じ惑星系の衛星の平均経度の差)の項を窓ごとに加える。
+- GM は NAIF `gm_de440.tpc`(`BodyGmTable.g.cs`、`BodyGm`)。衛星の接触楕円の中心天体の GM は親の惑星と衛星の GM の和。
+
 - 直径・質量・環の寸法の正本は共有カタログ(`CelestialCatalogRuntime`、`SaturnRingSnapshotProvider`)で、時間で変わる近似モデル(Standish、月、IAU の自転)は出典付きのデモ内生成データとする。カタログのスキーマは拡張しない。形は IAU の三軸半径で、体積平均直径はカタログと 0.1% 以内(検査で確認)。
 
 ## 自転と座標
@@ -73,7 +77,8 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 
 ## 確認コマンド
 
-- データ: `python Tools/Get-SolarSystemOriginal.py [--verify-only]`、`python -B Tools/PrepareSolarSystemTextures.py [--self-test]`、`python -B Tools/GenerateSolarSystemModelData.py`、`python -B Tools/Get-SolarSystemHorizonsReference.py [--refresh]`。
+- 暦の Editor なしの評価: `python Tools/Invoke-SolarSystemOfflineEphemeris.py`(Unity 同梱の .NET 8 で `Runtime/Ephemeris` を直接コンパイルし、惑星・月・衛星の Horizons との誤差、衛星の同期自転、接触楕円を表示)。
+- データ: `python Tools/Get-SolarSystemOriginal.py [--verify-only]`、`python -B Tools/PrepareSolarSystemTextures.py [--self-test]`、`python -B Tools/GenerateSolarSystemModelData.py`、`python -B Tools/Get-SolarSystemHorizonsReference.py [--refresh]`、`python -B Tools/FitSolarSystemMoonSeries.py`、`python -B Tools/FitSolarSystemSatelliteElements.py --emit`(衛星は Horizons から約 100 万行を取得し数十分かかる)。
 - Editor(`Tools/Invoke-SolarSystem.ps1`、`Temp/SolarSystem/request.txt`): `build`、`validate`(読み取り専用の検査: 階層・直径・材質・カメラ・照明・Build Settings 未登録・テクスチャの sha256 と NASA 出典)、`test`(`Omni.SolarSystem.Tests` と `OmniProductSceneLayoutTests.ProductDemoScenesAreAllowListed`、結果 XML は `Logs/SolarSystem/Tests/last.xml`)、`open`、`play`、`stop`、`status`(時計・カメラの Logical raw 値)、`epoch:`、`timescale:`、`jump:`、`free`、`pose:`、`labels:`、`shots`/`shot:<Id>`(受入ショット)、`sweep:<天体>`(輪郭の調査)、`grab:`、`gameview-rect`。
 - 受入ショット(`SolarSystemShots`): 各天体を赤道半径の 3 倍・太陽を背にして撮り、黒背景・ポストエフェクトなしの線形値で円板の中心と等価半径を投影の予測と比べる(中心 3 px、半径は極半径比 −3%〜+3%。背景だけの画像は不合格)。R1 は環が開いた 2017-10-15 の土星、C1 は高度 0.1 赤道半径の木星。
 - 実入力(`Tools/Invoke-SolarSystemEditorInput.ps1 -UnityPid <PID> [-MarsButtonX -MarsButtonY]`): Game View へ Editor の焦点(`focus-verification-game-view`)と子ウィンドウの OS 焦点を与え、SendInput で操作し、`status` の前後を比べる。Input System はキーを生入力のスキャンコードで識別し、マウスの移動量を相対移動から取るので(観測)、キーはスキャンコード付き、右ドラッグとホバーは相対移動で送る。共通の `Tools/Invoke-OmniUserQaInput.ps1` も 2026-09-27 に同じ送り方へ直した(Play 中の SolarSystem で数字キー 5 のジャンプと右ドラッグの視点回転が届くことを確認)。結果は `TestResults/SolarSystem/EditorInput/<RunId>/result.json`。
@@ -91,7 +96,7 @@ Solar System は、太陽・8 惑星・月・土星の環を**実寸**(距離も
 
 ## 既知の制限
 
-- 月の級数は Horizons の DE 暦への当てはめで、惑星摂動の小さな項は含まない(誤差は上記)。Standish の表と月の級数は 1800〜2050 年だけ。
+- 月の級数は Horizons の DE 暦への当てはめで、惑星摂動の小さな項は含まない(誤差は上記)。Standish の表と月の級数は 1800〜2050 年だけ。衛星の暦は 1900〜2050 年(端の外側は外挿で誤差が増える)。衛星 19 個は暦・GM・自転(IAU)の表だけで、Scene・描画・操作にはまだ載せていない。
 - ガス惑星と太陽の模様の経度は任意(木星の大赤斑も実際には移動する)。水星の図は単色。
 - 照明は対象の天体に合わせた 1 灯で、環と本体の影、食は描かない。
 - 高い時間倍率では月の公転や自転が 1 フレームで大きく進み、車輪の逆回りのように見える。

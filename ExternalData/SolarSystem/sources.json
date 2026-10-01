@@ -199,6 +199,19 @@
       "redistributable": false,
       "sha256": "3dff7b1dbeceaa01f25467767d3fa25816051c85d162d1edf04acb310ee28bb1",
       "bytes": 131226
+    },
+    {
+      "id": "naif-gm-de440",
+      "provider": "nasa-jpl",
+      "use": "model-data",
+      "url": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/gm_de440.tpc",
+      "landingPage": "https://naif.jpl.nasa.gov/naif/data_generic.html",
+      "path": "NAIF/gm_de440.tpc",
+      "license": "NASA-Media-Guidelines",
+      "attribution": "NAIF/JPL gm_de440.tpc (DE440 and planetary satellite GM values)",
+      "redistributable": false,
+      "sha256": "924ddf4fb9ead9fe8a1aa55780bcabde40b09d00065d58226e24b68d8092f140",
+      "bytes": 12406
     }
   ]
 }
