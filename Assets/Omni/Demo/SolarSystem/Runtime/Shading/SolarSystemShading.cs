@@ -21,7 +21,12 @@ namespace Omni.SolarSystem{
         private readonly SolarShadingData m_Data=new SolarShadingData();
         private SolarSystemSimulation m_EditSimulation;
 
+        private static readonly int ShadowsOffId=Shader.PropertyToID("_SolarShadowsOff");
+
         public SolarShadingData Data=>this.m_Data;
+
+        /// <summary>検証用: 影（掩蔽・環の影・屈折光）を切った画面を撮り、影ありと比べるための切り替え。通常は影あり。</summary>
+        public static void SetShadowsOff(bool off){Shader.SetGlobalFloat(ShadowsOffId,off?1f:0f);}
         /// <summary>SolarSystemSceneBuilder が同じ Scene の Director を設定します。</summary>
         public void Configure(SolarSystemDirector director){this.m_Director=director;}
 

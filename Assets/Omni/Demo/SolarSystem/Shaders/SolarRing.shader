@@ -136,7 +136,7 @@ Shader "Omni/SolarSystem/SolarRing"
                 float3 d = sunLocal / radii;
                 float closest = -dot(p, d) / dot(d, d);
                 float axisDistance = length(cross(p, d)) / length(d);
-                float shadow = closest > 0.0 ? smoothstep(1.0, 1.0 - 0.003, axisDistance) : 0.0;
+                float shadow = (closest > 0.0 && _SolarShadowsOff < 0.5) ? smoothstep(1.0, 1.0 - 0.003, axisDistance) : 0.0;
                 float lit = (reflected + transmitted) * (1.0 - shadow);
                 float3 color = ring.rgb * _BaseColor.rgb * (irradiance * lit + 0.015);
                 outputColor = half4(color, ring.a * _SolarRing.y);

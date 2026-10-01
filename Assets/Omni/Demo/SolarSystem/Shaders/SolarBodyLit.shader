@@ -14,11 +14,12 @@ Shader "Omni/SolarSystem/SolarBodyLit"
         _NightMap("Night Lights (Earth)", 2D) = "black" {}
         _LandMask("Land Mask (Earth)", 2D) = "black" {}
         _CloudMap("Clouds (Earth)", 2D) = "black" {}
-        // x = SolarBodyの値(globalの配列の添字)、y = 材質の種類(0 拡散、1 太陽、2 地球)。
-        [HideInInspector] _SolarBody("Solar Body (index, kind)", Vector) = (0, 0, 0, 0)
+        _RingMap("Ring (Saturn: ring shadow on the planet, u = radius)", 2D) = "black" {}
+        // x = SolarBodyの値(globalの配列の添字)、y = 材質の種類(0 拡散、1 太陽、2 地球、4 実形状)、z = 地球の大気で屈折した光を本影へ足すなら1(月)。
+        [HideInInspector] _SolarBody("Solar Body (index, kind, refracted light)", Vector) = (0, 0, 0, 0)
         // Meshローカル軸(X=本初子午線、Y=北極、Z=東経90°)ごとの半径(メートル)。
         [HideInInspector] _SolarRadii("Radii (a, c, b) m", Vector) = (1, 1, 1, 0)
-        // 環(土星): x = 内縁(赤道半径の倍数)、y = 外縁、z = 環の影を使うなら1。
+        // 環(土星): x = 内縁(赤道半径の倍数)、y = 外縁、z = 環の影を使うなら1(_RingMapの不透明度が太陽光を遮る)。
         [HideInInspector] _SolarRing("Ring (inner, outer, enabled)", Vector) = (0, 0, 0, 0)
         // 地球: x = 霞(0〜1)、y = 雲の不透明度、z = 街明かりの強さ、w = 海の光沢(照り返し)の強さ。
         [HideInInspector] _SolarEarth("Earth (haze, cloud, night, glint)", Vector) = (1, 0.85, 1.5, 1)
@@ -80,6 +81,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
             TEXTURE2D(_NightMap);  SAMPLER(sampler_NightMap);
             TEXTURE2D(_LandMask);  SAMPLER(sampler_LandMask);
             TEXTURE2D(_CloudMap);  SAMPLER(sampler_CloudMap);
+            TEXTURE2D(_RingMap);   SAMPLER(sampler_RingMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -172,6 +174,16 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                     float irradiance = _SolarSun[body].w;
                     float sunCosine = dot(normalLocal, sunLocal);
                     float visibility = SolarSunVisibility(body, positionLocal);
+                    if (_SolarRing.z > 0.5)
+                    {
+                        // 土星の環が本体へ落とす影: 太陽へ向かう光線が環の面を通る位置の環の不透明度だけ、太陽光が遮られる。
+                        float ringU = SolarRingCoordinate(positionLocal, sunLocal, _SolarRadii.x, _SolarRing.xy);
+                        if (ringU >= 0.0)
+                        {
+                            visibility *= 1.0 - SAMPLE_TEXTURE2D_LOD(_RingMap, sampler_RingMap, float2(ringU, 0.5), 0).a;
+                        }
+                    }
+                    float refracted = _SolarBody.z > 0.5 ? SolarRefractedWeight(body, positionLocal) : 0.0;
                     float3 sunWS = _SolarSunWorld[body].xyz;
                     float3 ambient = float3(0.015, 0.016, 0.02);
                     float3 emission = 0;
@@ -201,7 +213,9 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                         rim = pow(1.0 - saturate(dot(normalWS, viewWS)), 4.0) * saturate(sunCosine + 0.15);
                     }
                     float diffuse = saturate(sunCosine) * visibility;
-                    color = surfaceAlbedo * (irradiance * diffuse + ambient) + irradiance * visibility * glint
+                    // 本影の中は、屈折して届く赤い光を足す(直接光が弱いほど効く)。
+                    float3 refractedLight = SOLAR_REFRACTED_TINT * (SOLAR_REFRACTED_BRIGHTNESS * refracted * (1.0 - visibility) * saturate(sunCosine));
+                    color = surfaceAlbedo * (irradiance * (diffuse + refractedLight) + ambient) + irradiance * visibility * glint
                         + emission + float3(0.10, 0.24, 0.60) * (irradiance * rim * 0.35 * _SolarEarth.x * (kind == 2 ? 1.0 : 0.0));
                 }
                 outputColor = half4(color, 1);

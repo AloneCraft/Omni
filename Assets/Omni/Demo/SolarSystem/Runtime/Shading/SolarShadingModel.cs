@@ -83,6 +83,64 @@ namespace Omni.SolarSystem{
             return Math.Clamp(1.0-lens/(Math.PI*r1*r1),0,1);
         }
 
+        /// <summary>地球の大気で屈折した光の明るさ（太陽が見えるときに対する比）。SolarShading.hlsl の SOLAR_REFRACTED_BRIGHTNESS と同じ値。</summary>
+        public const double RefractedBrightness=0.04;
+
+        /// <summary>本影へ屈折光を足す受光天体（月）。_SolarBody.z と同じ規則。</summary>
+        public static bool ReceivesRefractedLight(SolarBody body)=>body==SolarBody.Moon;
+
+        /// <summary>
+        /// 本影の中の点（Mesh ローカル、メートル）へ、大気で屈折して届く光の重み（0〜1）。掩蔽体の円板の縁の近くが明るく、中心へ向かって弱まり、
+        /// 円板の外では 0。SolarShading.hlsl の SolarRefractedWeight と同じ式。
+        /// </summary>
+        public static double RefractedWeight(SolarShadingData data,SolarBody body,Double3 positionLocal){
+            int index=(int)body;
+            Vector4 sun=data.Sun[index];
+            double sunAngle=data.SunWorld[index].w;
+            var sunDirection=new Double3(sun.x,sun.y,sun.z);
+            double weight=0;
+            for(int k=0;k<SolarShadingData.OccludersPerBody;k++){
+                Vector4 occluder=data.Occluders[index*SolarShadingData.OccludersPerBody+k];
+                if(!(occluder.w>0)){continue;}
+                Double3 toOccluder=new Double3(occluder.x,occluder.y,occluder.z)-positionLocal;
+                double distance=Math.Max(toOccluder.Length,occluder.w);
+                double cosine=Double3.Dot(toOccluder*(1.0/distance),sunDirection);
+                if(cosine<=0){continue;}
+                double occluderAngle=Math.Asin(Math.Min(occluder.w/distance,1.0));
+                double separation=Math.Acos(Math.Clamp(cosine,-1,1));
+                double umbraEdge=Math.Max(occluderAngle-sunAngle,0);
+                double inside=1.0-SmoothStep(umbraEdge,Math.Max(occluderAngle+sunAngle,umbraEdge+1e-7),separation);
+                double depth=0.25+0.75*SmoothStep(0,occluderAngle,separation);
+                weight=Math.Max(weight,inside*depth);
+            }
+            return weight;
+        }
+
+        /// <summary>直接光の可視率と屈折光を合わせた、太陽の明るさに対する実効の割合（露出の計算用）。</summary>
+        public static double EffectiveSunFraction(SolarShadingData data,SolarBody body,Double3 positionLocal){
+            double visible=SunVisibility(data,body,positionLocal);
+            if(!ReceivesRefractedLight(body)){return visible;}
+            return visible+(1-visible)*RefractedBrightness*RefractedWeight(data,body,positionLocal);
+        }
+
+        /// <summary>
+        /// 太陽へ向かう光線が環の面（Mesh ローカルの Y=0）を横切る位置を、環の内縁 0・外縁 1 に正規化した座標で返します（環に当たらなければ −1）。
+        /// SolarShading.hlsl の SolarRingCoordinate と同じ式。equatorialRadius はメートル、inner と outer は赤道半径の倍数。
+        /// </summary>
+        public static double RingCoordinate(Double3 positionLocal,Double3 sunLocal,double equatorialRadius,double inner,double outer){
+            if(Math.Abs(sunLocal.Y)<1e-5){return -1;}
+            double t=-positionLocal.Y/sunLocal.Y;
+            if(t<=0){return -1;}
+            double hitX=positionLocal.X+t*sunLocal.X,hitZ=positionLocal.Z+t*sunLocal.Z;
+            double u=(Math.Sqrt(hitX*hitX+hitZ*hitZ)/equatorialRadius-inner)/(outer-inner);
+            return u>0&&u<1?u:-1;
+        }
+
+        private static double SmoothStep(double edge0,double edge1,double x){
+            double t=Math.Clamp((x-edge0)/(edge1-edge0),0,1);
+            return t*t*(3-2*t);
+        }
+
         /// <summary>受光天体の表面の点（Mesh ローカル、メートル）で見える太陽円板の割合。data は <see cref="Compute"/> の結果。</summary>
         public static double SunVisibility(SolarShadingData data,SolarBody body,Double3 positionLocal){
             int index=(int)body;

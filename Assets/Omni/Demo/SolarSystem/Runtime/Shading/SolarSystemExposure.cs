@@ -76,7 +76,7 @@ namespace Omni.SolarSystem{
             Double3 local=this.m_Director.Simulation.Frame.UnityRotation(body).Transposed*toCamera.Normalized;
             Double3 radii=SolarSystemEphemeris.RadiiMeters(body);
             var point=new Double3(local.X*radii.X,local.Y*radii.Z,local.Z*radii.Y);
-            float visibility=(float)SolarShadingModel.SunVisibility(this.m_Shading.Data,body,point);
+            float visibility=(float)SolarShadingModel.EffectiveSunFraction(this.m_Shading.Data,body,point);
             return EvFor(irradiance,MeanAlbedo(body),visibility);
         }
     }

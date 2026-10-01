@@ -14,9 +14,16 @@ namespace Omni.SolarSystem{
         public readonly double PhaseDegrees,ElevationDegrees;
         /// <summary>true なら円板の位置・大きさの検査を行います（環のある土星と全景は対象外）。</summary>
         public readonly bool CheckDisk;
-        public SolarSystemShot(string id,SolarBody body,DateTime epochUtc,double distanceInRadii,double phaseDegrees,double elevationDegrees,bool checkDisk){
+        /// <summary>影の検査（影ありと影なしの輝度比を CPU の予測と比べる）の種類。None なら行いません。</summary>
+        public readonly SolarShadowKind Shadow;
+        /// <summary>影の検査: 掩蔽の予測との許容差（比の絶対値）、赤い屈折光を期待するか、予測した影の中の平均比の上限。</summary>
+        public readonly double ShadowTolerance,MaxMeanShadowedRatio;
+        public readonly bool ExpectRed;
+        public SolarSystemShot(string id,SolarBody body,DateTime epochUtc,double distanceInRadii,double phaseDegrees,double elevationDegrees,bool checkDisk,
+            SolarShadowKind shadow=SolarShadowKind.None,double shadowTolerance=0.08,bool expectRed=false,double maxMeanShadowedRatio=1.0){
             this.Id=id;this.Body=body;this.EpochUtc=epochUtc;this.DistanceInRadii=distanceInRadii;
             this.PhaseDegrees=phaseDegrees;this.ElevationDegrees=elevationDegrees;this.CheckDisk=checkDisk;
+            this.Shadow=shadow;this.ShadowTolerance=shadowTolerance;this.ExpectRed=expectRed;this.MaxMeanShadowedRatio=maxMeanShadowedRatio;
         }
     }
 
@@ -42,6 +49,13 @@ namespace Omni.SolarSystem{
             }
             shots.Add(new SolarSystemShot("R1",SolarBody.Saturn,RingEpochUtc,6,20,25,false));
             shots.Add(new SolarSystemShot("C1",SolarBody.Jupiter,DefaultEpochUtc,1.1,30,5,false));
+            // 影の検査（P5）。時刻は Tools/SolarSystemOffline の events（暦から求めた食の最大・衛星の影が木星の中心近くを通る時刻）。
+            // E1: 2027-08-02 の皆既日食の最大（月の影が地球の昼面に落ちる）。E2: 2028-12-31 の皆既月食の最大（月が地球の本影に入り、屈折光で赤く見える）。
+            // E3: 木星へ落ちるイオの影（2026-10-03）。R2: 土星の環が南半球へ落とす影（環が開いた 2017-10-15、南から見る）。
+            shots.Add(new SolarSystemShot("E1",SolarBody.Earth,new DateTime(2027,8,2,10,7,0,DateTimeKind.Utc),3,0,0,false,SolarShadowKind.Occultation,0.08));
+            shots.Add(new SolarSystemShot("E2",SolarBody.Moon,new DateTime(2028,12,31,16,52,0,DateTimeKind.Utc),3,0,0,false,SolarShadowKind.Occultation,0.02,true));
+            shots.Add(new SolarSystemShot("E3",SolarBody.Jupiter,new DateTime(2026,10,3,21,22,0,DateTimeKind.Utc),2,0,0,false,SolarShadowKind.Occultation,0.08));
+            shots.Add(new SolarSystemShot("R2",SolarBody.Saturn,RingEpochUtc,5,30,-20,false,SolarShadowKind.RingShadow,0.08,false,0.7));
             return shots.ToArray();
         }
 

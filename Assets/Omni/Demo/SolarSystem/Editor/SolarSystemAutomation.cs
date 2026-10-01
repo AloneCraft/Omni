@@ -158,7 +158,7 @@ namespace Omni.SolarSystem.Editor{
                 SolarSystemShot shot=SolarSystemShots.Resolve(id);
                 job.Steps.Enqueue(new Step{
                     Setup=()=>{director.InputSuppressed=true;director.Clock.SetScale(0);director.SetEpoch(shot.EpochUtc);director.PlaceShot(shot.Body,shot.DistanceInRadii,shot.PhaseDegrees,shot.ElevationDegrees);},
-                    Capture=()=>CaptureShot(director,job,shot.Id,shot.Body,shot.CheckDisk),
+                    Capture=()=>CaptureShot(director,job,shot),
                 });
             }
             Start(job);
@@ -218,7 +218,8 @@ namespace Omni.SolarSystem.Editor{
             if(director!=null){director.InputSuppressed=false;}
         }
 
-        private static string CaptureShot(SolarSystemDirector director,Job job,string id,SolarBody body,bool checkDisk){
+        private static string CaptureShot(SolarSystemDirector director,Job job,SolarSystemShot shot){
+            string id=shot.Id;SolarBody body=shot.Body;bool checkDisk=shot.CheckDisk;
             Camera camera=director.RenderCamera;
             string png=RenderPng(camera,job.Folder,id);
             float[] pixels=RenderLinear(camera);
@@ -226,8 +227,18 @@ namespace Omni.SolarSystem.Editor{
             Double3 radii=SolarSystemEphemeris.RadiiMeters(body);
             SolarSystemImageMetrics metrics=SolarSystemImageAnalysis.Measure(pixels,CaptureWidth,CaptureHeight,expected,radii.Z/radii.X,checkDisk);
             bool passed=metrics.DiskPassed;
+            string shadowNote="";
+            if(shot.Shadow!=SolarShadowKind.None){
+                // 同じ画面を影なしでも撮り、画素ごとの輝度比を CPU の予測と比べる。
+                SolarSystemShading.SetShadowsOff(true);
+                float[] unshadowed;
+                try{unshadowed=RenderLinear(camera);}finally{SolarSystemShading.SetShadowsOff(false);}
+                SolarShadowCheckResult shadow=SolarSystemShadowCheck.EvaluateShot(director,shot,pixels,unshadowed,CaptureWidth,CaptureHeight);
+                passed&=shadow.Passed;
+                shadowNote=" shadow["+(shadow.Passed?"PASS":"FAIL")+" "+shadow.Note+"]";
+            }
             if(passed){job.Passed++;}else{job.Failed++;}
-            string line=FormattableString.Invariant($"{id}: {(passed?"PASS":"FAIL")} nonFinite={metrics.NonFinite} lit={metrics.LitPixels} center=({metrics.CenterX:0.0},{metrics.CenterY:0.0}) expected=({metrics.ExpectedX:0.0},{metrics.ExpectedY:0.0}) r={metrics.EquivalentRadius:0.0}/{metrics.ExpectedRadius:0.0} meanLum={metrics.MeanLuminance:0.0000} {metrics.Note}");
+            string line=FormattableString.Invariant($"{id}: {(passed?"PASS":"FAIL")} nonFinite={metrics.NonFinite} lit={metrics.LitPixels} center=({metrics.CenterX:0.0},{metrics.CenterY:0.0}) expected=({metrics.ExpectedX:0.0},{metrics.ExpectedY:0.0}) r={metrics.EquivalentRadius:0.0}/{metrics.ExpectedRadius:0.0} meanLum={metrics.MeanLuminance:0.0000} {metrics.Note}")+shadowNote;
             File.WriteAllText(job.Folder+"/"+id+".txt",line+"\npng="+png+"\n");
             return line;
         }

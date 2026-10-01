@@ -47,6 +47,9 @@ namespace Omni.SolarSystem{
             public double centerX,centerY,expectedX,expectedY,equivalentRadius,expectedRadius;
             public string note="";
             public string file="";
+            /// <summary>影の検査（P5）の対象か、合格か、結果の内訳。</summary>
+            public bool shadowChecked,shadowPassed;
+            public string shadowNote="";
         }
 
         [Serializable]
@@ -126,8 +129,9 @@ namespace Omni.SolarSystem{
                 var summary=new ShotSummary{id=shot.Id,diskChecked=shot.CheckDisk};
                 yield return this.Capture(director,shot,summary);
                 this.m_Report.shots.Add(summary);
-                Debug.Log(LogPrefix+"ショット"+shot.Id+": 円板="+summary.diskPassed+" NaN/Inf="+summary.nanCount+" "+summary.note);
+                Debug.Log(LogPrefix+"ショット"+shot.Id+": 円板="+summary.diskPassed+" NaN/Inf="+summary.nanCount+" "+summary.note+(summary.shadowChecked?" 影="+summary.shadowPassed+" "+summary.shadowNote:""));
                 if(!summary.diskPassed){this.Fail("ショット"+shot.Id+"の検査に失敗しました: "+summary.note+" NaN/Inf="+summary.nanCount);}
+                if(summary.shadowChecked&&!summary.shadowPassed){this.Fail("ショット"+shot.Id+"の影の検査に失敗しました: "+summary.shadowNote);}
             }
         }
 
@@ -197,6 +201,15 @@ namespace Omni.SolarSystem{
             summary.meanLuminance=metrics.MeanLuminance;summary.diskPassed=metrics.DiskPassed&&summary.nanCount==0;summary.note=metrics.Note;
             summary.centerX=metrics.CenterX;summary.centerY=metrics.CenterY;summary.expectedX=metrics.ExpectedX;summary.expectedY=metrics.ExpectedY;
             summary.equivalentRadius=metrics.EquivalentRadius;summary.expectedRadius=metrics.ExpectedRadius;
+            if(shot.Shadow!=SolarShadowKind.None){
+                // 影なしの同じ画面を撮り、画素ごとの輝度比を CPU の予測と比べる。
+                float[] unshadowed=null;
+                SolarSystemShading.SetShadowsOff(true);
+                try{yield return this.Render(camera,width,height,true,values=>unshadowed=values);}finally{SolarSystemShading.SetShadowsOff(false);}
+                if(unshadowed==null){yield break;}
+                SolarShadowCheckResult shadow=SolarSystemShadowCheck.EvaluateShot(director,shot,metric,unshadowed,width,height);
+                summary.shadowChecked=true;summary.shadowPassed=shadow.Passed;summary.shadowNote=shadow.Note;
+            }
         }
 
         private IEnumerator Render(Camera camera,int width,int height,bool metric,Action<float[]> done){

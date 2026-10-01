@@ -101,6 +101,55 @@ namespace Omni.SolarSystem.Tests{
         }
 
         [Test]
+        public void RefractedLightReachesOnlyTheUmbraAndFadesTowardsTheCentre(){
+            SolarShadingData data=ComputeAt(new DateTime(2028,12,31,16,52,0,DateTimeKind.Utc));
+            double center=SolarShadingModel.RefractedWeight(data,SolarBody.Moon,Double3.Zero);
+            Assert.That(center,Is.InRange(0.25,0.6),"本影の中心では弱いが 0 ではない");
+            double effective=SolarShadingModel.EffectiveSunFraction(data,SolarBody.Moon,Double3.Zero);
+            Assert.That(effective,Is.InRange(0.004,0.03),"皆既中の月は太陽が見えるときの 1% 程度の明るさ（屈折光だけ）");
+            SolarShadingData after=ComputeAt(new DateTime(2028,12,31,22,52,0,DateTimeKind.Utc));
+            Assert.That(SolarShadingModel.RefractedWeight(after,SolarBody.Moon,Double3.Zero),Is.EqualTo(0.0));
+            Assert.That(SolarShadingModel.EffectiveSunFraction(after,SolarBody.Moon,Double3.Zero),Is.EqualTo(1.0));
+            // 月以外は屈折光を受けない。
+            Assert.That(SolarShadingModel.ReceivesRefractedLight(SolarBody.Earth),Is.False);
+            Assert.That(SolarShadingModel.ReceivesRefractedLight(SolarBody.Moon),Is.True);
+        }
+
+        [Test]
+        public void RingShadowCoordinateFollowsTheRayThroughTheRingPlane(){
+            double radius=1.0;
+            // 太陽が環の面から 45° 北にあるとき、赤道面の真下（南半球）の点から太陽へ向かう光線は、点の真上ではなく太陽側へずれた位置で環の面を通る。
+            var sun=new Double3(Math.Sqrt(0.5),Math.Sqrt(0.5),0);
+            // 点 (0,-0.8,0) → t = 0.8/sin45 → 水平方向のずれ = 0.8（太陽側 +X）→ 環の半径 0.8（土星の半径より内側なので環の外）。
+            Assert.That(SolarShadingModel.RingCoordinate(new Double3(0,-0.8,0),sun,radius,1.2,2.3),Is.EqualTo(-1.0));
+            // 点 (0.9,-0.7,0): ずれ 0.7 → x=1.6 → 内縁 1.2、外縁 2.3 の間 → u=(1.6-1.2)/1.1。
+            Assert.That(SolarShadingModel.RingCoordinate(new Double3(0.9,-0.7,0),sun,radius,1.2,2.3),Is.EqualTo(0.4/1.1).Within(1e-9));
+            // 北半球の点は太陽側（北）へ向かうので環の面を通らない。
+            Assert.That(SolarShadingModel.RingCoordinate(new Double3(0.9,0.7,0),sun,radius,1.2,2.3),Is.EqualTo(-1.0));
+            // 太陽が環の面の真横にあれば影は落ちない。
+            Assert.That(SolarShadingModel.RingCoordinate(new Double3(0.9,-0.7,0),new Double3(1,0,0),radius,1.2,2.3),Is.EqualTo(-1.0));
+        }
+
+        [Test]
+        public void ShadowCheckFindsTheNearSideOfAnEllipsoidAndRejectsMisses(){
+            var radii=new Double3(2,1,2);
+            Assert.That(SolarSystemShadowCheck.Intersect(new Double3(10,0,0),new Double3(-1,0,0),radii,out Double3 hit),Is.True);
+            Assert.That(hit.X,Is.EqualTo(2.0).Within(1e-9));
+            Assert.That(SolarSystemShadowCheck.Intersect(new Double3(0,10,0),new Double3(0,-1,0),radii,out hit),Is.True);
+            Assert.That(hit.Y,Is.EqualTo(1.0).Within(1e-9));
+            Assert.That(SolarSystemShadowCheck.Intersect(new Double3(10,3,0),new Double3(-1,0,0),radii,out _),Is.False);
+            Assert.That(SolarSystemShadowCheck.Intersect(new Double3(10,0,0),new Double3(1,0,0),radii,out _),Is.False,"背後");
+        }
+
+        [Test]
+        public void ShadowShotsAreDefinedWithTheirKinds(){
+            Assert.That(SolarSystemShots.Resolve("E1").Shadow,Is.EqualTo(SolarShadowKind.Occultation));
+            Assert.That(SolarSystemShots.Resolve("E2").ExpectRed,Is.True);
+            Assert.That(SolarSystemShots.Resolve("E3").Body,Is.EqualTo(SolarBody.Jupiter));
+            Assert.That(SolarSystemShots.Resolve("R2").Shadow,Is.EqualTo(SolarShadowKind.RingShadow));
+        }
+
+        [Test]
         public void OccludersAreChosenOnlyWhenTheyOverlapTheSunDisc(){
             SolarShadingData data=ComputeAt(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc));
             foreach(SolarBody primary in SolarBodies.Primary){int i=(int)primary;

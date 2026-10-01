@@ -77,6 +77,10 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _RingMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _SpecGlossMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -153,7 +157,7 @@ Material:
     - _RadialGlobal_ViewRow0: {r: 1, g: 0, b: 0, a: 0}
     - _RadialGlobal_ViewRow1: {r: 0, g: 1, b: 0, a: 0}
     - _RadialGlobal_ViewRow2: {r: 0, g: 0, b: -1, a: 0}
-    - _SolarBody: {r: 4, g: 0, b: 0, a: 0}
+    - _SolarBody: {r: 4, g: 0, b: 1, a: 0}
     - _SolarEarth: {r: 1, g: 0.85, b: 1.5, a: 1}
     - _SolarRadii: {r: 1737400, g: 1737400, b: 1737400, a: 0}
     - _SolarRing: {r: 0, g: 0, b: 0, a: 0}

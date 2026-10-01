@@ -154,7 +154,8 @@ namespace Omni.SolarSystem.Editor{
             Material material=ShaderMaterial(Folder+"/Materials/"+body+".mat",body.ToString(),BodyShaderPath);
             Double3 radii=SolarSystemEphemeris.RadiiMeters(body);
             int kind=body==SolarBody.Sun?1:body==SolarBody.Earth?2:SolarBodies.HasRealShape(body)?4:0;
-            material.SetVector("_SolarBody",new Vector4((int)body,kind,0,0));
+            // z: 月は地球の大気で屈折した光を本影へ足す（皆既月食の赤銅色）。
+            material.SetVector("_SolarBody",new Vector4((int)body,kind,body==SolarBody.Moon?1f:0f,0));
             // Mesh ローカル軸（X=本初子午線、Y=北極、Z=東経90°）ごとの半径 (a, c, b)。
             material.SetVector("_SolarRadii",new Vector4((float)radii.X,(float)radii.Z,(float)radii.Y,0));
             material.SetTexture("_BaseMap",Load<Texture2D>(BodyTexturePath(body)));
@@ -165,7 +166,11 @@ namespace Omni.SolarSystem.Editor{
             material.SetTexture("_LandMask",earth?Load<Texture2D>(EarthLandMaskPath):null);
             material.SetTexture("_CloudMap",earth?Load<Texture2D>(EarthCloudsPath):null);
             material.SetVector("_SolarEarth",new Vector4(1f,0.85f,1.5f,1f));
-            material.SetVector("_SolarRing",Vector4.zero);
+            // 土星: 環が本体へ落とす影（環の寸法は赤道半径の倍数、不透明度は環の画像のアルファ）。
+            bool saturn=body==SolarBody.Saturn;
+            material.SetTexture("_RingMap",saturn?Load<Texture2D>(SolarSystemTextureImport.RingPath):null);
+            if(saturn){RingRadii(out double ringInner,out double ringOuter);material.SetVector("_SolarRing",new Vector4((float)ringInner,(float)ringOuter,1f,0));}
+            else{material.SetVector("_SolarRing",Vector4.zero);}
             EditorUtility.SetDirty(material);
             return material;
         }

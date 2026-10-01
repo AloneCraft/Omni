@@ -77,6 +77,10 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _RingMap:
+        m_Texture: {fileID: 2800000, guid: abcec24f670484d4abfa0092188b8ce6, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _SpecGlossMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -156,7 +160,7 @@ Material:
     - _SolarBody: {r: 7, g: 0, b: 0, a: 0}
     - _SolarEarth: {r: 1, g: 0.85, b: 1.5, a: 1}
     - _SolarRadii: {r: 60268000, g: 54364000, b: 60268000, a: 0}
-    - _SolarRing: {r: 0, g: 0, b: 0, a: 0}
+    - _SolarRing: {r: 1.23221, g: 2.330728, b: 1, a: 0}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
