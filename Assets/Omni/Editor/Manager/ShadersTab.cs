@@ -107,6 +107,10 @@ namespace Omni.Editor.Manager
         public void OnGUI()
         {
             DrawToolbar();
+            // RadialCameraを含むPlayer buildは、URPの共有resource（Camera MotionVectors、SSAOを使う場合はSSAO）が
+            // Omni版へ接続されていることを要求します（OmniForwardRenderingPathValidator）。購入者が接続する入口です。
+            DrawCameraMotionVectorsSettings();
+            DrawSsaoSettings();
             EditorGUILayout.Space(); // マテリアルタブとグリッド開始位置を揃える
             DrawShaderSummary();
             DrawSelectedProblem();
@@ -131,6 +135,28 @@ namespace Omni.Editor.Manager
                 {
                     OmniUniversalRendererResourceInstaller.RestoreDefault();
                     AppendLog(OmniL10n.Tr("Restored the URP Camera MotionVectors Shader."));
+                }
+            }
+        }
+
+        private void DrawSsaoSettings()
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            {
+                EditorGUILayout.LabelField(OmniL10n.Tr("SSAO:"), GUILayout.Width(145f));
+                if (GUILayout.Button(OmniL10n.Tr("Install Omni Shader")))
+                {
+                    if (OmniSsaoResourceAdapter.TryInstall(out string error))
+                        AppendLog(OmniL10n.Tr("Installed the Omni SSAO Shader."));
+                    else
+                        AppendLog(OmniL10n.Tr("SSAO installation failed: {0}", error));
+                }
+                if (GUILayout.Button(OmniL10n.Tr("Restore URP Shader")))
+                {
+                    if (OmniSsaoResourceAdapter.TryRestore(out string error))
+                        AppendLog(OmniL10n.Tr("Restored the URP SSAO Shader."));
+                    else
+                        AppendLog(OmniL10n.Tr("SSAO restore failed: {0}", error));
                 }
             }
         }

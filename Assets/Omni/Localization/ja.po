@@ -3381,6 +3381,21 @@ msgstr "URP Shaderへ復元"
 msgid "Restored the URP Camera MotionVectors Shader."
 msgstr "URP Camera MotionVectors Shaderへ復元しました。"
 
+msgid "SSAO:"
+msgstr "SSAO:"
+
+msgid "Installed the Omni SSAO Shader."
+msgstr "Omni SSAO Shaderを導入しました。"
+
+msgid "SSAO installation failed: {0}"
+msgstr "SSAOの導入に失敗しました: {0}"
+
+msgid "Restored the URP SSAO Shader."
+msgstr "URP SSAO Shaderへ復元しました。"
+
+msgid "SSAO restore failed: {0}"
+msgstr "SSAOの復元に失敗しました: {0}"
+
 msgid "Specify a supported interaction stage, EarthToMoon, Scale, or Garden for {0}."
 msgstr "{0}には対応する段階Scene、EarthToMoon、Scale、Gardenのいずれかを指定してください。"
 

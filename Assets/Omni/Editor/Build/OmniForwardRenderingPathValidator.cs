@@ -250,7 +250,7 @@ namespace Omni.Editor.Build
                     $"Omni camera '{camera.name}' in scene '{scenePath}' uses active " +
                     $"SSAO on renderer '{universalRenderer.name}', but the Radial-aware " +
                     $"URP 17.6 resource is not ready. {ssaoError} " +
-                    "Run the Omni SRP Shader generator before building.");
+                    "Connect it with Omni Manager > Shaders > SSAO > Install Omni Shader before building.");
             }
             if (!OmniUniversalRendererResourceInstaller.TryValidateInstalled(
                     out string resourceError))
@@ -258,7 +258,8 @@ namespace Omni.Editor.Build
                 throw new BuildFailedException(
                     $"Omni camera '{camera.name}' in scene '{scenePath}' requires the " +
                     $"Omni-aware URP Camera MotionVectors resource. {resourceError} " +
-                    "Run the Omni SRP Shader generator before building.");
+                    "Connect it with Omni Manager > Shaders > Camera MotionVectors > Install Omni Shader " +
+                    "before building.");
             }
 
             if (!TryValidateRenderingMode(universalRenderer.renderingMode, out string reason))
