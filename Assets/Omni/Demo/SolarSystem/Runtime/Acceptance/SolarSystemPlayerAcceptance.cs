@@ -186,9 +186,11 @@ namespace Omni.SolarSystem{
             foreach(SolarCompareSet set in SolarSystemCompare.Sets){
                 director.BeginCompare(set);
                 for(int i=0;i<10;i++){yield return null;}
+                // 撮影の解像度（Capture と同じ: WebGL は 1280x720）で投影し、描画画素数と円板面積を同じ単位で比べる。
+                int captureWidth=Application.platform==RuntimePlatform.WebGLPlayer?1280:1920,captureHeight=Application.platform==RuntimePlatform.WebGLPlayer?720:1080;
                 var placements=new SolarSystemLabelPlacement[SolarBodies.Count];
                 Camera camera=director.RenderCamera;
-                SolarSystemLabelProjection.Project(director.CameraController.Position,director.CameraController.Rotation,camera.fieldOfView,1920,1080,director,placements);
+                SolarSystemLabelProjection.Project(director.CameraController.Position,director.CameraController.Rotation,camera.fieldOfView,captureWidth,captureHeight,director,placements);
                 double minimumRatio=double.MaxValue,maximumRatio=0,areaSum=0;
                 bool allVisible=true;
                 foreach(SolarBody body in set.Bodies){
