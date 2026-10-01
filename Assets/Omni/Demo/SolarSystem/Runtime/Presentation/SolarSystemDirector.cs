@@ -39,6 +39,8 @@ namespace Omni.SolarSystem{
         private SolarBody? m_TrackTarget;
         private float m_DefaultFov = 50f;
         private SolarSystemTour m_Tour;
+        private SolarSystemCameraController.State m_PreCompareCamera;
+        private bool m_PreComparePaused;
 
         public SolarSystemClock Clock=>this.m_Clock;
         public SolarSystemSimulation Simulation=>this.m_Simulation;
@@ -79,6 +81,15 @@ namespace Omni.SolarSystem{
         /// <summary>今流している名場面（無ければ null）。カメラを動かす操作・別の天体への移動で外れます。</summary>
         public SolarPreset ActivePreset{get;private set;}
         public event Action<SolarPreset> PresetChanged;
+        /// <summary>計測（2 天体の距離）の状態。Active の間、クリックは選択ではなく計測の天体の指定になります。</summary>
+        public bool MeasureActive{get;private set;}
+        public SolarBody? MeasureA{get;private set;}
+        public SolarBody? MeasureB{get;private set;}
+        public event Action MeasureChanged;
+        /// <summary>今の大きさ比較の組（無ければ null）。比較中は天体を実寸のまま一列に並べた表示用の位置にし、暦の位置へは Esc で戻ります。</summary>
+        public SolarCompareSet CompareSet{get;private set;}
+        public bool CompareActive=>this.CompareSet!=null;
+        public event Action CompareChanged;
         /// <summary>放置中の自動ツアーが流れているか（solar-tour=1 のときだけ）。</summary>
         public bool TourRunning=>this.m_Tour!=null&&this.m_Tour.Running;
 
@@ -117,6 +128,7 @@ namespace Omni.SolarSystem{
             this.m_InjectedInput=null;input.DeltaTime=dt;
             // 名場面の追尾・視野は、カメラを動かす操作と別の天体への移動で外す。
             bool navigates=input.Move.sqrMagnitude>0||input.LookDelta!=Vector2.zero||input.OrbitDelta!=Vector2.zero||input.Jump.HasValue||input.Release||input.Overview.HasValue;
+            if(input.Jump.HasValue&&this.CompareActive){this.EndCompare();}
             if(navigates){this.ClearPresetView();}
             if(this.m_Tour!=null){this.UpdateTour(navigates||input.Scroll!=0||this.DetectActivity());}
             if(input.Overview.HasValue){this.ShowOverview(input.Overview.Value);input.Overview=null;}
@@ -189,6 +201,11 @@ namespace Omni.SolarSystem{
 
         private void HandleClick(Vector2 screen,bool left,ref SolarSystemInputSnapshot input){
             SolarPickResult result=this.PickAt(screen);
+            if(this.MeasureActive){
+                // 計測中のクリックは選択ではなく、計測する天体の指定（移動はしない）。
+                if(result.Kind==SolarPickKind.Hit){this.MeasurePick(result.Body);}
+                return;
+            }
             if(result.Kind==SolarPickKind.Hit){
                 double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
                 bool again=left&&this.SelectedBody==result.Body;
@@ -226,6 +243,90 @@ namespace Omni.SolarSystem{
             this.m_CameraController.PlaceRelative(body,SolarSystemMath.ToDouble3(direction.normalized)*(this.Radius(body)*distanceInRadii),this);
             if(lookYawDegrees!=0){this.m_CameraController.SetRotation(Q.AngleAxis((float)lookYawDegrees,V.up)*this.m_CameraController.Rotation);}
             this.WriteCamera();this.UpdateLight(1);
+        }
+
+        // ─────────────────────────── 計測と大きさ比較 ───────────────────────────
+
+        /// <summary>計測を始めます: 続けて 2 つの天体をクリックします（大きさ比較の間は始められません）。</summary>
+        public void BeginMeasure(){
+            if(this.CompareActive){return;}
+            this.MeasureActive=true;this.MeasureA=null;this.MeasureB=null;
+            this.MeasureChanged?.Invoke();
+        }
+
+        public void CancelMeasure(){
+            if(!this.MeasureActive){return;}
+            this.MeasureActive=false;this.MeasureA=null;this.MeasureB=null;
+            this.MeasureChanged?.Invoke();
+        }
+
+        /// <summary>計測する天体を指定します。1 つ目、2 つ目の順で、2 つ揃った後は新しい 1 つ目になります（同じ天体を 2 つ目には選べません）。</summary>
+        public void MeasurePick(SolarBody body){
+            if(!this.MeasureActive){return;}
+            if(!this.MeasureA.HasValue||this.MeasureB.HasValue){this.MeasureA=body;this.MeasureB=null;}
+            else if(body!=this.MeasureA.Value){this.MeasureB=body;}
+            this.MeasureChanged?.Invoke();
+        }
+
+        /// <summary>2 つ揃っているときの計測値（天体の今の位置で毎回求めます）。</summary>
+        public SolarMeasurement? CurrentMeasurement=>this.MeasureA.HasValue&&this.MeasureB.HasValue&&this.m_Started
+            ?SolarSystemMeasure.Compute(this,this.MeasureA.Value,this.MeasureB.Value):(SolarMeasurement?)null;
+
+        /// <summary>大きさ比較を始めます（実寸のまま一列に並べ、時間は止めます）。始める前のカメラ・時間倍率は <see cref="EndCompare"/> で戻ります。</summary>
+        public void BeginCompare(SolarCompareSet set){
+            if(set==null){throw new ArgumentNullException(nameof(set));}
+            if(!this.CompareActive){
+                this.m_PreCompareCamera=this.m_CameraController.Save();
+                this.m_PreComparePaused=this.m_Clock.Paused;
+            }
+            this.CancelMeasure();this.ClearPresetView();this.Select(null);
+            this.CompareSet=set;
+            this.m_Clock.SetPaused(true);
+            this.ApplyCompareLayout();
+            this.CompareChanged?.Invoke();
+        }
+
+        /// <summary>大きさ比較を終え、天体を暦の位置へ、カメラと時間倍率を始める前へ戻します。</summary>
+        public void EndCompare(){
+            if(!this.CompareActive){return;}
+            this.CompareSet=null;
+            this.m_Simulation.ClearDisplayPoses();
+            this.m_CameraController.Restore(this.m_PreCompareCamera);
+            this.m_Clock.SetPaused(this.m_PreComparePaused);
+            this.EvaluateAndApply();
+            this.WriteCamera();this.UpdateLight(1);
+            this.CompareChanged?.Invoke();
+        }
+
+        /// <summary>比較の組を順に切り替えます（最後の次は終了）。</summary>
+        public void CycleCompare(){
+            var sets=SolarSystemCompare.Sets;
+            int index=-1;
+            for(int i=0;i<sets.Count;i++){if(sets[i]==this.CompareSet){index=i;}}
+            if(index+1>=sets.Count){this.EndCompare();}
+            else{this.BeginCompare(sets[index+1]);}
+        }
+
+        private void ApplyCompareLayout(){
+            float fov=this.m_Camera!=null?this.m_DefaultFov:50f;
+            double aspect=this.m_Camera!=null?this.m_Camera.aspect:16.0/9.0;
+            SolarCompareLayout layout=SolarSystemCompare.Layout(this.CompareSet,fov,aspect,this.BottomOccludedFraction);
+            // 組に無い天体は、カメラの後ろ（描かれず、ラベル・ピッキングにも出ない）へ置く。
+            var positions=new L.Vector3[SolarBodies.Count];
+            L.Vector3 hidden=SolarSystemMath.Vector(new Double3(0,0,-4e13));
+            for(int i=0;i<positions.Length;i++){positions[i]=hidden;}
+            for(int i=0;i<layout.Bodies.Count;i++){positions[(int)layout.Bodies[i]]=SolarSystemMath.Vector(layout.Positions[i]);}
+            this.m_Simulation.SetDisplayPoses(positions);
+            this.EvaluateAndApply();
+            this.m_CameraController.Place(SolarSystemMath.Vector(layout.CameraPosition),Q.identity);
+            this.WriteCamera();this.UpdateLight(1);
+        }
+
+        /// <summary>この天体が今、描かれる位置にあるか（大きさ比較で組に無い天体は画面の外に置かれます）。</summary>
+        public bool IsDisplayed(SolarBody body){
+            if(this.CompareSet==null){return true;}
+            foreach(SolarBody member in this.CompareSet.Bodies){if(member==body){return true;}}
+            return false;
         }
 
         // ─────────────────────────── 名場面 ───────────────────────────
@@ -332,7 +433,9 @@ namespace Omni.SolarSystem{
                 else if(digit.HasValue){input.Jump=digit;this.Select(digit);}
                 if(k.escapeKey.wasPressedThisFrame){
                     // Esc: 選択があれば選択だけを外し、無ければ追従を解除して自由飛行へ。
-                    if(this.SelectedBody.HasValue){this.Select(null);}else{input.Release=true;}
+                    if(this.MeasureActive){this.CancelMeasure();}
+                    else if(this.CompareActive){this.EndCompare();}
+                    else if(this.SelectedBody.HasValue){this.Select(null);}else{input.Release=true;}
                 }
                 if(k.fKey.wasPressedThisFrame&&this.SelectedBody.HasValue){input.Jump=this.SelectedBody.Value;}
                 // 入力の読み取り中に JumpTo すると、直後の Update が積まれた要求を消すので、ジャンプは input へ入れます。

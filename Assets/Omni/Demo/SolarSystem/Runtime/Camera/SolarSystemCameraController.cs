@@ -67,6 +67,22 @@ namespace Omni.SolarSystem{
         /// <summary>位置と操作モードを変えずに向きだけを設定します（受入の固定ショットで天体の縁を画面に入れるため）。</summary>
         public void SetRotation(Q rotation){this.m_Rotation=Normalize(rotation);}
 
+        /// <summary>カメラの状態（位置・向き・追従・速度係数）。大きさ比較から戻るときに復元します。移動中は途中の位置で自由飛行にします。</summary>
+        public readonly struct State{
+            public readonly Mode Mode;public readonly SolarBody Target;public readonly Double3 Offset;
+            public readonly L.Vector3 Position;public readonly Q Rotation;public readonly double SpeedFactor;
+            public State(Mode mode,SolarBody target,Double3 offset,L.Vector3 position,Q rotation,double speedFactor){
+                this.Mode=mode;this.Target=target;this.Offset=offset;this.Position=position;this.Rotation=rotation;this.SpeedFactor=speedFactor;
+            }
+        }
+
+        public State Save()=>new State(this.m_Mode==Mode.Travel?Mode.Free:this.m_Mode,this.m_Target,this.m_Offset,this.m_Position,this.m_Rotation,this.m_SpeedFactor);
+
+        public void Restore(State state){
+            this.m_Mode=state.Mode;this.m_Target=state.Target;this.m_Offset=state.Offset;
+            this.m_Position=state.Position;this.m_Rotation=state.Rotation;this.m_SpeedFactor=state.SpeedFactor;
+        }
+
         /// <summary>向きだけを、与えた方向（Unity 座標、黄道北を上）へ向けます。位置とモードは変えません（名場面で別の天体を追うため）。</summary>
         public void AimAlong(Double3 direction){if(direction.Length>0){this.m_Rotation=LookAt(direction);}}
 

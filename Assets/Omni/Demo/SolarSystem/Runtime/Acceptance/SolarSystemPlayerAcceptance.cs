@@ -7,6 +7,7 @@ using Omni.SolarSystem.Ephemeris;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using L=Omni.Logical;
 
 namespace Omni.SolarSystem{
     /// <summary>
@@ -100,6 +101,8 @@ namespace Omni.SolarSystem{
                     string mode=raw.Trim();
                     if(mode=="shots"){yield return this.Shots(director);}
                     else if(mode=="presets"){yield return this.Presets(director);}
+                    else if(mode=="compare"){yield return this.Compare(director);}
+                    else if(mode=="measure"){yield return this.Measure(director);}
                     else if(mode=="static"){yield return this.Static(director);}
                     else if(mode=="tour"){yield return this.Tour(director);}
                     else{this.Fail("未知のモードです: "+mode);}
@@ -168,6 +171,68 @@ namespace Omni.SolarSystem{
             director.JumpTo(SolarBody.Sun);
             for(int i=0;i<30;i++){yield return null;}
             if(director.ActivePreset!=null||Math.Abs(director.RenderCamera.fieldOfView-50f)>1e-3f){this.Fail("場面を外しても視野角が戻りません: fov="+director.RenderCamera.fieldOfView);}
+        }
+
+        /// <summary>
+        /// 大きさ比較を組ごとに流して画面を撮り、(1) 組の天体がすべて画面に入り、見かけの半径が実寸に比例すること（同じ奥行きなので画素半径 / 実半径が揃う）、
+        /// (2) NaN/Inf が 0 で描画があること、(3) 描かれた画素数が円板の面積の和の 0.5〜2 倍に入ること、(4) 終えると暦の位置・カメラ・時間が元に戻ることを確かめます。
+        /// </summary>
+        private IEnumerator Compare(SolarSystemDirector director){
+            Pose(director,SolarSystemShots.Resolve("B-Earth"));
+            for(int i=0;i<10;i++){yield return null;}
+            L.Vector3 positionBefore=director.CameraController.Position;
+            L.Vector3 earthBefore=director.Position(SolarBody.Earth);
+            bool pausedBefore=director.Clock.Paused;
+            foreach(SolarCompareSet set in SolarSystemCompare.Sets){
+                director.BeginCompare(set);
+                for(int i=0;i<10;i++){yield return null;}
+                var placements=new SolarSystemLabelPlacement[SolarBodies.Count];
+                Camera camera=director.RenderCamera;
+                SolarSystemLabelProjection.Project(director.CameraController.Position,director.CameraController.Rotation,camera.fieldOfView,1920,1080,director,placements);
+                double minimumRatio=double.MaxValue,maximumRatio=0,areaSum=0;
+                bool allVisible=true;
+                foreach(SolarBody body in set.Bodies){
+                    SolarSystemLabelPlacement placement=placements[(int)body];
+                    if(!placement.Visible||placement.RadiusPixels<=0){allVisible=false;continue;}
+                    double ratio=placement.RadiusPixels/SolarSystemEphemeris.RadiiMeters(body).X;
+                    minimumRatio=Math.Min(minimumRatio,ratio);maximumRatio=Math.Max(maximumRatio,ratio);
+                    areaSum+=Math.PI*placement.RadiusPixels*placement.RadiusPixels;
+                }
+                var shot=new SolarSystemShot("S-"+set.Id,set.Bodies[0],SolarSystemShots.DefaultEpochUtc,1,0,0,false);
+                var summary=new ShotSummary{id=shot.Id};
+                yield return this.Capture(director,shot,summary);
+                bool proportional=maximumRatio>0&&maximumRatio/minimumRatio<1.03;
+                double areaRatio=areaSum>0?summary.litPixels/areaSum:0;
+                bool areaOk=areaRatio>0.5&&areaRatio<2.0;
+                summary.diskPassed=summary.diskPassed&&allVisible&&proportional&&areaOk;
+                summary.note=FormattableString.Invariant($"全天体が画面内={allVisible} 半径比のばらつき={(maximumRatio>0?maximumRatio/minimumRatio:0):0.0000} 描画画素/円板面積の和={areaRatio:0.00}");
+                this.m_Report.shots.Add(summary);
+                Debug.Log(LogPrefix+"比較"+set.Id+": 合格="+summary.diskPassed+" "+summary.note);
+                if(!summary.diskPassed){this.Fail("大きさ比較"+set.Id+"の検査に失敗しました: "+summary.note);}
+            }
+            director.EndCompare();
+            for(int i=0;i<5;i++){yield return null;}
+            bool restored=!director.CompareActive&&director.CameraController.Position.Equals(positionBefore)
+                &&SolarSystemMath.Difference(director.Position(SolarBody.Earth),earthBefore).Length<1e6&&director.Clock.Paused==pausedBefore;
+            if(!restored){this.Fail("大きさ比較を終えても暦の位置・カメラ・時間が戻りません。");}
+        }
+
+        /// <summary>計測: 地球と月、太陽と地球の中心の距離を暦から独立に求めた値と比べ、光の到達時間が距離 / 光速であることを確かめます。</summary>
+        private IEnumerator Measure(SolarSystemDirector director){
+            Pose(director,SolarSystemShots.Resolve("B-Earth"));
+            for(int i=0;i<10;i++){yield return null;}
+            director.BeginMeasure();
+            director.MeasurePick(SolarBody.Earth);director.MeasurePick(SolarBody.Moon);
+            SolarMeasurement? earthMoon=director.CurrentMeasurement;
+            double expected=director.Simulation.Frame.MoonGeocentricMeters.Length;
+            if(!earthMoon.HasValue||Math.Abs(earthMoon.Value.CenterDistanceMeters-expected)>1.0){this.Fail("地球と月の距離が暦と合いません: "+(earthMoon.HasValue?earthMoon.Value.CenterDistanceMeters:double.NaN)+" / "+expected);}
+            else if(Math.Abs(earthMoon.Value.LightSeconds*SolarSystemMeasure.SpeedOfLight-earthMoon.Value.CenterDistanceMeters)>1e-3){this.Fail("光の到達時間が距離 / 光速と合いません。");}
+            director.MeasurePick(SolarBody.Sun);director.MeasurePick(SolarBody.Earth);
+            SolarMeasurement? sunEarth=director.CurrentMeasurement;
+            double sunExpected=director.Simulation.Frame.EclipticPositionMeters[(int)SolarBody.Earth].Length;
+            if(!sunEarth.HasValue||Math.Abs(sunEarth.Value.CenterDistanceMeters-sunExpected)>10.0){this.Fail("太陽と地球の距離が暦と合いません: "+(sunEarth.HasValue?sunEarth.Value.CenterDistanceMeters:double.NaN)+" / "+sunExpected);}
+            Debug.Log(LogPrefix+"計測: 地球-月 "+(earthMoon.HasValue?earthMoon.Value.CenterDistanceMeters/1000:double.NaN).ToString("0")+" km、太陽-地球 "+(sunEarth.HasValue?sunEarth.Value.LightSeconds:double.NaN).ToString("0.0")+" 秒");
+            director.CancelMeasure();
         }
 
         private IEnumerator Static(SolarSystemDirector director){

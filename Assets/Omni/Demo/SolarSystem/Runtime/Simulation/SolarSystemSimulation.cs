@@ -18,7 +18,17 @@ namespace Omni.SolarSystem{
         public SolarSystemSimulation(double moonMassFraction){this.m_MoonMassFraction=moonMassFraction;}
 
         public SolarSystemFrame Frame=>this.m_Frame;
-        public L.Vector3 Position(SolarBody body)=>this.m_Positions[(int)body];
+        private L.Vector3[] m_Display;
+
+        /// <summary>表示用の位置（大きさ比較）を使っているか。使っている間は暦の位置の代わりにこの位置を返し、天体へ書きます。</summary>
+        public bool HasDisplayPoses=>this.m_Display!=null;
+        public void SetDisplayPoses(L.Vector3[] positions){
+            if(positions==null||positions.Length<SolarBodies.Count){throw new ArgumentException("位置の配列が短すぎます。",nameof(positions));}
+            this.m_Display=positions;
+        }
+        public void ClearDisplayPoses(){this.m_Display=null;}
+
+        public L.Vector3 Position(SolarBody body)=>this.m_Display!=null?this.m_Display[(int)body]:this.m_Positions[(int)body];
         public L.Quaternion Rotation(SolarBody body)=>this.m_Rotations[(int)body];
 
         /// <summary>J2000.0 TT からの経過秒で全天体を評価します。</summary>
@@ -44,7 +54,7 @@ namespace Omni.SolarSystem{
             if(bodies==null){throw new ArgumentNullException(nameof(bodies));}
             foreach(SolarSystemBody body in bodies){
                 if(body==null){continue;}
-                body.Apply(this.m_Positions[(int)body.Body],this.m_Rotations[(int)body.Body]);
+                body.Apply(this.Position(body.Body),this.m_Rotations[(int)body.Body]);
             }
         }
 

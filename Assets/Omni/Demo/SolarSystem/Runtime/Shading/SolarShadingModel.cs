@@ -41,6 +41,25 @@ namespace Omni.SolarSystem{
             }
         }
 
+        /// <summary>
+        /// 大きさ比較用の一様な照明: 全天体を同じ向き（天体から光源へ、Unity 座標）と強さで照らし、掩蔽体は無し。位置が表示用の配置で
+        /// 暦の太陽方向が意味を持たないため、本来の影（日食・環）は出さず、並べた天体を同じ条件で見比べられるようにします。
+        /// </summary>
+        public static void ComputeUniform(SolarSystemFrame frame,Double3 lightDirectionWorld,double intensity,SolarShadingData data){
+            if(frame==null){throw new ArgumentNullException(nameof(frame));}
+            if(data==null){throw new ArgumentNullException(nameof(data));}
+            Double3 light=lightDirectionWorld.Normalized;
+            double sunAngle=Math.Asin(SolarSystemEphemeris.RadiiMeters(SolarBody.Sun).X/PlanetEphemeris.AstronomicalUnitMeters);
+            foreach(SolarBody body in SolarBodies.All){
+                if(body==SolarBody.Sun){continue;}
+                int index=(int)body;
+                Double3 local=frame.UnityRotation(body).Transposed*light;
+                data.Sun[index]=new Vector4((float)local.X,(float)local.Y,(float)local.Z,(float)intensity);
+                data.SunWorld[index]=new Vector4((float)light.X,(float)light.Y,(float)light.Z,(float)sunAngle);
+                for(int k=0;k<SolarShadingData.OccludersPerBody;k++){data.Occluders[index*SolarShadingData.OccludersPerBody+k]=Vector4.zero;}
+            }
+        }
+
         private static void FillOccluders(SolarSystemFrame frame,SolarBody receiver,Double3 position,Double3 sunWorld,double sunAngle,Matrix3 toLocal,SolarShadingData data){
             double receiverRadius=SolarSystemEphemeris.RadiiMeters(receiver).X;
             var candidates=new System.Collections.Generic.List<(double angle,SolarBody body)>(4);

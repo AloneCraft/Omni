@@ -79,6 +79,21 @@ namespace Omni.SolarSystem{
             Add("preset.SaturnSystem.text","Saturn, its rings and seven large moons (1 hour per second).","土星と環、7つの大きな衛星（1秒で1時間）。");
             Add("preset.EarthMoonSystem.name","Earth and the Moon","地球と月");
             Add("preset.EarthMoonSystem.text","The Moon's orbit at true scale: 384,000 km, about 30 Earth diameters (1 day per second).","実寸の月の公転: 38万4千 km、地球の直径の約30倍（1日で1秒）。");
+            // 計測と大きさ比較
+            Add("toggle.measure","Measure","計測");Add("toggle.compare","Size","大きさ比較");
+            Add("measure.title","Measure","計測");
+            Add("measure.pickFirst","Click the first body","1つ目の天体をクリック");Add("measure.pickSecond","Click the second body","2つ目の天体をクリック");
+            Add("measure.between","{0}  -  {1}","{0}  -  {1}");
+            Add("measure.center","Center to center","中心どうし");Add("measure.surface","Surface to surface","表面どうし");Add("measure.light","Light travel time","光が届く時間");
+            Add("measure.exit","Esc: finish","Esc: 終了");
+            Add("unit.lightms","{0} ms","{0} ミリ秒");Add("unit.lights","{0} s","{0} 秒");Add("unit.lightmin","{0} min","{0} 分");Add("unit.lighth","{0} h","{0} 時間");Add("unit.lightd","{0} days","{0} 日");
+            Add("compare.title","Size comparison","大きさ比べ");Add("compare.exit","Esc: back to the real positions","Esc: 実際の位置へ戻る");
+            Add("compare.SunPlanets.name","Sun and planets","太陽と惑星");
+            Add("compare.SunPlanets.text","All to true scale in one row (distances are not to scale). The Sun is about 109 times wider than Earth.","すべて実寸で一列に並べています（距離は実際とは違います）。太陽の直径は地球の約109倍です。");
+            Add("compare.PlanetsMoon.name","Planets and the Moon, by size","惑星と月（大きさ順）");
+            Add("compare.PlanetsMoon.text","Jupiter is about 11 times wider than Earth, and Earth is about 3.7 times wider than the Moon.","木星は地球の約11倍、地球は月の約3.7倍の直径です。");
+            Add("compare.Moons.name","Large moons, Mercury and Earth","大きな衛星と水星・地球");
+            Add("compare.Moons.text","Ganymede (5,268 km) and Titan (5,150 km) are larger than Mercury (4,879 km).","ガニメデ（5,268 km）とタイタン（5,150 km）は水星（4,879 km）より大きい衛星です。");
             // 画面の見出し
             Add("app.title","REAL SCALE","実寸の太陽系");
             Add("app.credit","JPL ephemeris  ·  IAU rotation  ·  NASA imagery","JPL 暦  ·  IAU 自転  ·  NASA 画像");

@@ -21,6 +21,8 @@ namespace Omni.SolarSystem{
         private readonly SolarShadingData m_Data=new SolarShadingData();
         private SolarSystemSimulation m_EditSimulation;
 
+        /// <summary>大きさ比較の光の向き（天体から光源へ、Unity 座標）: カメラ側（−Z）の左（−X）の上（+Y）。</summary>
+        public static readonly Double3 CompareLightDirection=new Double3(-0.55,0.35,-0.75);
         private static readonly int ShadowsOffId=Shader.PropertyToID("_SolarShadowsOff");
 
         public SolarShadingData Data=>this.m_Data;
@@ -47,7 +49,12 @@ namespace Omni.SolarSystem{
                 }
                 frame=this.m_EditSimulation.Frame;
             }
-            SolarShadingModel.Compute(frame,intensity,compensation,this.m_Data);
+            if(Application.isPlaying&&this.m_Director!=null&&this.m_Director.CompareActive){
+                // 大きさ比較: 並べた天体を同じ向き（手前の左上から）・同じ強さで照らす。
+                SolarShadingModel.ComputeUniform(frame,CompareLightDirection,intensity,this.m_Data);
+            }else{
+                SolarShadingModel.Compute(frame,intensity,compensation,this.m_Data);
+            }
             Shader.SetGlobalVectorArray(SunId,this.m_Data.Sun);
             Shader.SetGlobalVectorArray(SunWorldId,this.m_Data.SunWorld);
             Shader.SetGlobalVectorArray(OccluderId,this.m_Data.Occluders);
