@@ -49,7 +49,7 @@ namespace Omni.Galaxy{
     /// </summary>
     public static class GalaxyPresentationCatalog{
         /// <summary>既存プロジェクト内の天体テクスチャ置き場です。</summary>
-        private const string DemoTextureFolder="Assets/Development/Samples/PlanetTour/";
+        private const string DemoTextureFolder="Assets/Development/Tests/LegacyScenarios/PlanetTour/";
 
         /// <summary>Galaxyデモ専用テクスチャ置き場です。</summary>
         private const string GalaxyTextureFolder="Assets/Development/Tests/LegacyScenarios/Galaxy/Textures/";
