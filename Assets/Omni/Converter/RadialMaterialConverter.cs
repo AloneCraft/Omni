@@ -514,19 +514,29 @@ namespace Omni.Converter
             return true;
         }
 
-        private static string[] ReadShaderPassNames(Shader shader)
+        /// <summary>
+        /// URPで使われるSubShader（RenderPipelineタグがUniversalPipelineか無し）のPass名です。
+        /// Materialから読むと、URPがまだ一度も描画していないとき（起動直後の自動処理、batchmode、CI）は
+        /// Shader.globalRenderPipelineが空で代替のSubShaderが選ばれ、Decal GraphのProjector Passが見えません。
+        /// </summary>
+        internal static string[] ReadShaderPassNames(Shader shader)
         {
-            var material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-            try
+            ShaderData data = ShaderUtil.GetShaderData(shader);
+            var renderPipelineTag = new ShaderTagId("RenderPipeline");
+            for (int index = 0; index < data.SubshaderCount; index++)
             {
-                var names = new string[material.passCount];
-                for (int index = 0; index < names.Length; index++) names[index] = material.GetPassName(index);
+                ShaderData.Subshader subshader = data.GetSubshader(index);
+                string pipeline = subshader.FindTagValue(renderPipelineTag).name;
+                if (!string.IsNullOrEmpty(pipeline) &&
+                    !string.Equals(pipeline, "UniversalPipeline", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                var names = new string[subshader.PassCount];
+                for (int pass = 0; pass < names.Length; pass++) names[pass] = subshader.GetPass(pass).Name;
                 return names;
             }
-            finally
-            {
-                Object.DestroyImmediate(material);
-            }
+            return Array.Empty<string>();
         }
 
         private static bool ShaderPassNamesMatch(string[] expected, string[] actual)

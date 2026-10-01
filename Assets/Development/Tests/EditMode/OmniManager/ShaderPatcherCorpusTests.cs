@@ -253,6 +253,38 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// URPがまだ描画していない（Shader.globalRenderPipelineが空の）Editorでも、同梱Decal Graphの
+        /// Projector Passを読めること。クリーンなプロジェクトのbatchmodeでRadial切替が誤って止まった回帰です。
+        /// </summary>
+        [Test]
+        public void ImportedDecalGraphValidation_DoesNotDependOnTheActivePipelineTag()
+        {
+            string shippedPath = OmniShaderGenerator.GetProductStandardOutputPath(DecalPackageGraphPath);
+            string previous = UnityEngine.Shader.globalRenderPipeline;
+            try
+            {
+                {
+                    // URPが描画する前と同じく、パイプラインのタグが空
+                    UnityEngine.Shader.globalRenderPipeline = string.Empty;
+                    Assert.IsTrue(Converter.RadialMaterialConverter.TryValidateImportedShaderGraph(
+                        shippedPath, true, out string reason), reason);
+                    CollectionAssert.Contains(Converter.RadialMaterialConverter.ReadShaderPassNames(
+                        AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(shippedPath)), "DBufferProjector");
+                }
+                {
+                    // URPが描画した後のタグでも同じPassを読む
+                    UnityEngine.Shader.globalRenderPipeline = "UniversalPipeline";
+                    Assert.IsTrue(Converter.RadialMaterialConverter.TryValidateImportedShaderGraph(
+                        shippedPath, true, out string reason), reason);
+                }
+            }
+            finally
+            {
+                UnityEngine.Shader.globalRenderPipeline = previous;
+            }
+        }
+
+        /// <summary>
         /// URP既定のDecal Graphは製品カタログに入り、同梱Graphは変換器の現在の出力と一致しなければいけません。
         /// Shader名はURP原本（Shader Graphs/Decal）と衝突しない同梱名にします。
         /// </summary>
