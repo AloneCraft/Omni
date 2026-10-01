@@ -272,6 +272,19 @@ namespace Omni.SolarSystem.Tests{
             Assert.That((gmEarth+gmMoon)*1e9,Is.EqualTo(MoonEphemeris.EarthMoonGm).Within(1e5));
         }
 
+        /// <summary>GM/G で求めた質量が、共有カタログの質量（太陽・惑星・月）と 1% 以内で一致すること（単位・桁の取り違えの検出）。</summary>
+        [Test]
+        public void GmMassesAgreeWithSharedCatalog(){
+            CelestialCatalogSnapshot catalog=CelestialCatalogRuntime.GetSnapshotOrThrow();
+            foreach(SolarBody body in SolarBodies.All){
+                Assert.That(catalog.TryGet(body.ToString(),out CelestialBodySnapshot snapshot),Is.True,body.ToString());
+                Assert.That(double.TryParse(snapshot.Physical.Mass.ToString(),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double catalogMass),Is.True,body.ToString());
+                double fromGm=BodyGm.MassKg(body);
+                TestContext.WriteLine($"{body}: GM/G {fromGm:E4} kg, catalog {catalogMass:E4} kg");
+                Assert.That(Math.Abs(fromGm-catalogMass)/catalogMass,Is.LessThan(0.01),body.ToString());
+            }
+        }
+
         [Test]
         public void EvaluationIsDeterministic(){
             var a=new SolarSystemFrame();var b=new SolarSystemFrame();
