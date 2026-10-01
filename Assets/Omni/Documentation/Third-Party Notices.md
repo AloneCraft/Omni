@@ -35,6 +35,7 @@ Copyright © Unity Technologies ApS.
 - 地球の夜の画像（街明かり）: NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA Goddard Space Flight Center (Black Marble 2016) — <https://earthobservatory.nasa.gov/images/144898>
 - 地球の陸標高と陸海マスク: NASA Earth Observatory imagery based on data from GEBCO (General Bathymetric Chart of the Oceans, GEBCO_08 grid) — <https://visibleearth.nasa.gov/images/73934>。GEBCOのデータはGEBCOの利用条件（出典の明記）に従います。<https://www.gebco.net/data-products/gridded-bathymetry-data>
 - 島・月面・施設の近景の質感、スキャン岩（`moon_01`〜`moon_04`、`moon_dusted_02`/`04`、`moon_macro_01`、`moon_flat_macro_01`、`moon_footprints_01`/`02`、`moon_track_01`、`moon_meteor_01`、`coast_sand_01`、`damp_beach_sand`、`rock_face`、`rocky_gravel`、`dry_ground_01`、`aerial_grass_rock`、`coral_gravel`、`concrete_floor_01`、`metal_plate`、`metal_plate_02`、`blue_metal_plate`、`painted_metal_shutter`、`worn_asphalt`、`moon_rock_01`〜`07`）: Poly Haven（<https://polyhaven.com>）。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。
+- 音声`Audio/LunarScore.wav`（BGM。SolarSystemデモも使います）と`Audio/CabinAmbience.wav`（キャビンの環境音）: AI（生成AI）により生成したものです。第三者の既存の音源やサンプルは含みません。
 - HUDの日本語フォント`UI/Fonts/EarthToMoonHudJP.ttf`: Noto Sans JP（weight 400）の部分集合。SIL Open Font License 1.1、ライセンス全文は`Assets/Omni/Demo/EarthToMoon/UI/Fonts/OFL.txt`です。
 
 NASAの名称や識別標章は、NASAによるOmniの承認を意味しません。
