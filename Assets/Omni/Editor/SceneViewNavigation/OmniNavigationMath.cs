@@ -18,6 +18,135 @@ namespace Omni.Editor.SceneViewNavigation
     /// </remarks>
     internal static class OmniNavigationMath
     {
+        /// <summary>見えているオブジェクトの内側に目があるときの基準距離を、その直径に対する比で与えます。</summary>
+        internal const float InsideTargetDistanceDiameterRatio = 0.01f;
+
+        /// <summary>
+        /// 選択が無いときの自由飛行の基準距離を、表示しているオブジェクト群から求めます。
+        /// 各候補の外接球について「目から中心までの距離 − 半径」（表面距離）を求め、
+        /// 視錐台の円錐（目の前方向・対角の半視野角、外接球の見かけの半径を加算）に入る候補の最小値を返します。
+        /// 見えている候補が無ければ全候補の最小値、候補が無ければfalseです。目が外接球の内側にいる候補は
+        /// 直径の<see cref="InsideTargetDistanceDiameterRatio"/>を距離とみなします（速度が0にならないように）。
+        /// </summary>
+        /// <param name="halfDiagonalRadians">視錐台の対角の半角（radian）。0以下なら視錐台の判定を行わず全候補を対象にします。</param>
+        internal static bool TryResolveVisibleReferenceDistance(
+            System.Collections.Generic.IReadOnlyList<OmniNavigationTarget> candidates,
+            in Omni.Logical.Position3 eye,
+            Vector3 forward,
+            float halfDiagonalRadians,
+            out Omni.Logical.Scalar distance)
+        {
+            distance = Omni.Logical.Scalar.Zero;
+            if (candidates == null || candidates.Count == 0)
+            {
+                return false;
+            }
+
+            bool useCone = halfDiagonalRadians > 0f &&
+                float.IsFinite(halfDiagonalRadians) &&
+                forward.sqrMagnitude > 1e-12f;
+            Vector3 forwardUnit = useCone ? forward.normalized : Vector3.forward;
+            bool hasVisible = false;
+            bool hasAny = false;
+            Omni.Logical.Scalar bestVisible = Omni.Logical.Scalar.Zero;
+            Omni.Logical.Scalar bestAny = Omni.Logical.Scalar.Zero;
+            for (int index = 0; index < candidates.Count; index++)
+            {
+                OmniNavigationTarget candidate = candidates[index];
+                if (!(candidate.Diameter > Omni.Logical.Scalar.Zero) ||
+                    !Omni.Logical.Position3.TryDifference(
+                        candidate.Position, eye, out Omni.Logical.Vector3 toCentre) ||
+                    !Omni.Logical.Vector3.TryLength(toCentre, out Omni.Logical.Scalar centreDistance) ||
+                    !Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                        candidate.Diameter, -1, out Omni.Logical.Scalar radius))
+                {
+                    continue;
+                }
+
+                Omni.Logical.Scalar surface;
+                bool inside = !(centreDistance > radius);
+                if (inside)
+                {
+                    if (!Omni.Logical.Scalar.TryFromFloat(
+                            InsideTargetDistanceDiameterRatio, out Omni.Logical.Scalar ratio) ||
+                        !Omni.Logical.Scalar.TryMultiply(candidate.Diameter, ratio, out surface) ||
+                        !(surface > Omni.Logical.Scalar.Zero))
+                    {
+                        continue;
+                    }
+                }
+                else if (!Omni.Logical.Scalar.TrySubtract(centreDistance, radius, out surface) ||
+                         !(surface > Omni.Logical.Scalar.Zero))
+                {
+                    continue;
+                }
+
+                if (!hasAny || surface < bestAny)
+                {
+                    bestAny = surface;
+                    hasAny = true;
+                }
+
+                bool visible = !useCone || inside;
+                if (!visible &&
+                    Omni.Logical.Vector3.TryNormalize(toCentre, out Omni.Logical.Vector3 unit) &&
+                    unit.TryToFloat3(out float3 direction) &&
+                    Omni.Logical.Scalar.TryDivide(radius, centreDistance, out Omni.Logical.Scalar sine) &&
+                    sine.TryToFloat(out float sineValue))
+                {
+                    float angularRadius = Mathf.Asin(Mathf.Clamp01(sineValue));
+                    float cosine = Vector3.Dot(
+                        new Vector3(direction.x, direction.y, direction.z), forwardUnit);
+                    float angle = Mathf.Acos(Mathf.Clamp(cosine, -1f, 1f));
+                    visible = angle <= halfDiagonalRadians + angularRadius;
+                }
+
+                if (visible && (!hasVisible || surface < bestVisible))
+                {
+                    bestVisible = surface;
+                    hasVisible = true;
+                }
+            }
+
+            if (hasVisible)
+            {
+                distance = bestVisible;
+                return true;
+            }
+
+            if (hasAny)
+            {
+                distance = bestAny;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 基準距離を対数領域で指数平滑します（物の出入りで飛行速度が段差にならないように）。
+        /// previousが0以下なら平滑化せずtargetを返します。
+        /// </summary>
+        internal static float SmoothReferenceDistance(
+            float previous, float target, double deltaSeconds, double timeConstantSeconds)
+        {
+            if (!(target > 0f) || !float.IsFinite(target))
+            {
+                return previous > 0f ? previous : 0f;
+            }
+
+            if (!(previous > 0f) || !float.IsFinite(previous) ||
+                !(timeConstantSeconds > 0d) || !double.IsFinite(deltaSeconds) || !(deltaSeconds > 0d))
+            {
+                return target;
+            }
+
+            double blend = 1d - System.Math.Exp(-deltaSeconds / timeConstantSeconds);
+            double logValue = System.Math.Log(previous) + ((System.Math.Log(target) - System.Math.Log(previous)) * blend);
+            double value = System.Math.Exp(logValue);
+            return float.IsFinite((float)value) && value > 0d ? (float)value : target;
+        }
+
         /// <summary>倍率が壊れているときに使う既定の1段階比です。</summary>
         internal const float DefaultSpeedStepRatio = 2f;
 

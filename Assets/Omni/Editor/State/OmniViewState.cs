@@ -639,6 +639,8 @@ namespace Omni.Editor.State
         // （OrthoWarpDepthOffset等と同じ、毎フレーム更新される内部専用値のパターン）。
 
         private int m_FlightSpeedStep;
+        private float m_FlightReferenceDistance;
+        private double m_FlightReferenceLastUpdate;
         private double m_FlightScrollAccumulator;
         private double m_FlightLastFrameTime;
         private bool m_FlightWasFlying;
@@ -675,6 +677,20 @@ namespace Omni.Editor.State
         {
             get => m_FlightSpeedStep;
             set => m_FlightSpeedStep = value;
+        }
+
+        /// <summary>選択が無いときの自由飛行の基準距離（平滑化済み、メートル）です。0なら未算出です。</summary>
+        internal float FlightReferenceDistance
+        {
+            get => m_FlightReferenceDistance;
+            set => m_FlightReferenceDistance = value;
+        }
+
+        /// <summary>基準距離を最後に更新した<c>EditorApplication.timeSinceStartup</c>です。</summary>
+        internal double FlightReferenceLastUpdate
+        {
+            get => m_FlightReferenceLastUpdate;
+            set => m_FlightReferenceLastUpdate = value;
         }
 
         /// <summary>飛行中のホイール入力の端数蓄積です。</summary>

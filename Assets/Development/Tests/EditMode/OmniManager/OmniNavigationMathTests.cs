@@ -1822,5 +1822,156 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(value.TryToFloat(out float actual), Is.True);
             Assert.That(actual, Is.EqualTo(expected).Within(tolerance));
         }
+        // ---- 選択が無いときの自由飛行の基準距離（表示しているオブジェクト群から） ----
+
+        private static Omni.Logical.Position3 PositionAt(double x, double y, double z)
+        {
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(x, out Omni.Logical.Scalar sx), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(y, out Omni.Logical.Scalar sy), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(z, out Omni.Logical.Scalar sz), Is.True);
+            return new Omni.Logical.Position3(new Omni.Logical.Vector3(sx, sy, sz));
+        }
+
+        private static OmniNavigationTarget TargetAt(double x, double y, double z, double diameter)
+        {
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(diameter, out Omni.Logical.Scalar d), Is.True);
+            return new OmniNavigationTarget(PositionAt(x, y, z), d);
+        }
+
+        private static double ToDouble(in Omni.Logical.Scalar value)
+        {
+            Assert.That(value.TryToFloat(out float result), Is.True);
+            return result;
+        }
+
+        /// <summary>画角60度・16:9の対角の半角（radian）。</summary>
+        private static float HalfDiagonal()
+        {
+            float tanV = Mathf.Tan(30f * Mathf.Deg2Rad);
+            float tanH = tanV * (16f / 9f);
+            return Mathf.Atan(Mathf.Sqrt((tanV * tanV) + (tanH * tanH)));
+        }
+
+        [Test]
+        public void VisibleReferenceDistanceUsesTheNearestVisibleSurface()
+        {
+            var candidates = new List<OmniNavigationTarget>
+            {
+                TargetAt(0d, 0d, 1000d, 100d),     // 前方、表面距離 950
+                TargetAt(0d, 0d, 400d, 20d),       // 前方、表面距離 390
+                TargetAt(0d, 0d, -50d, 10d),       // 後ろ（視野外）、表面距離 45
+            };
+
+            Assert.That(
+                OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                    candidates, Omni.Logical.Position3.Zero, Vector3.forward,
+                    HalfDiagonal(), out Omni.Logical.Scalar distance),
+                Is.True);
+            Assert.That(ToDouble(distance), Is.EqualTo(390d).Within(0.01d), "後ろにある近い物は数えない");
+        }
+
+        [Test]
+        public void VisibleReferenceDistanceFallsBackToTheNearestOverallWhenNothingIsVisible()
+        {
+            var candidates = new List<OmniNavigationTarget>
+            {
+                TargetAt(0d, 0d, -300d, 10d),
+                TargetAt(0d, 0d, -80d, 10d),
+            };
+
+            Assert.That(
+                OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                    candidates, Omni.Logical.Position3.Zero, Vector3.forward,
+                    HalfDiagonal(), out Omni.Logical.Scalar distance),
+                Is.True);
+            Assert.That(ToDouble(distance), Is.EqualTo(75d).Within(0.01d));
+        }
+
+        [Test]
+        public void VisibleReferenceDistanceCountsAnObjectThatOnlyGrazesTheFrustum()
+        {
+            // 視野の外側にある中心でも、巨大な外接球の縁が視野へ入っていれば見えている（地球の縁など）。
+            var candidates = new List<OmniNavigationTarget>
+            {
+                TargetAt(10000d, 0d, 1000d, 20000d),   // 中心は右へ大きく外れるが、半径10000の球が視野へかかる
+            };
+
+            Assert.That(
+                OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                    candidates, Omni.Logical.Position3.Zero, Vector3.forward,
+                    HalfDiagonal(), out Omni.Logical.Scalar distance),
+                Is.True);
+            Assert.That(ToDouble(distance), Is.EqualTo(Math.Sqrt((10000d * 10000d) + (1000d * 1000d)) - 10000d).Within(0.5d));
+        }
+
+        [Test]
+        public void VisibleReferenceDistanceUsesAFractionOfTheDiameterInsideAnObject()
+        {
+            var candidates = new List<OmniNavigationTarget>
+            {
+                TargetAt(0d, 0d, 0d, 2000d),      // 目はこの球の内側
+            };
+
+            Assert.That(
+                OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                    candidates, Omni.Logical.Position3.Zero, Vector3.forward,
+                    HalfDiagonal(), out Omni.Logical.Scalar distance),
+                Is.True);
+            Assert.That(
+                ToDouble(distance),
+                Is.EqualTo(2000d * OmniNavigationMath.InsideTargetDistanceDiameterRatio).Within(0.01d),
+                "内側では速度が0にならないよう、直径の一定割合を距離とする");
+        }
+
+        [Test]
+        public void VisibleReferenceDistanceWithoutCandidatesFails()
+        {
+            Assert.That(
+                OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                    new List<OmniNavigationTarget>(), Omni.Logical.Position3.Zero, Vector3.forward,
+                    HalfDiagonal(), out _),
+                Is.False);
+            Assert.That(
+                OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                    null, Omni.Logical.Position3.Zero, Vector3.forward, HalfDiagonal(), out _),
+                Is.False);
+        }
+
+        [Test]
+        public void VisibleReferenceDistanceIgnoresTheFrustumWhenTheHalfAngleIsZero()
+        {
+            // 正投影など視錐台の円錐が使えないときは、後ろの物も含めて全体の最寄りを返す。
+            var candidates = new List<OmniNavigationTarget>
+            {
+                TargetAt(0d, 0d, 500d, 10d),
+                TargetAt(0d, 0d, -60d, 10d),
+            };
+
+            Assert.That(
+                OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                    candidates, Omni.Logical.Position3.Zero, Vector3.forward,
+                    0f, out Omni.Logical.Scalar distance),
+                Is.True);
+            Assert.That(ToDouble(distance), Is.EqualTo(55d).Within(0.01d));
+        }
+
+        [Test]
+        public void SmoothReferenceDistanceMovesInLogSpaceWithoutOvershoot()
+        {
+            // 初回（previous=0）は平滑化せず目標をそのまま使う。
+            Assert.That(OmniNavigationMath.SmoothReferenceDistance(0f, 100f, 0.1d, 0.3d), Is.EqualTo(100f));
+            // 目標が10000倍へ跳んでも、1ステップでは対数領域で途中までしか進まず、目標を越えない。
+            float next = OmniNavigationMath.SmoothReferenceDistance(100f, 1e6f, 0.1d, 0.3d);
+            Assert.That(next, Is.GreaterThan(100f).And.LessThan(1e6f));
+            // 幾何平均より手前（ブレンド < 0.5）で、段差にならない。
+            Assert.That(next, Is.LessThan(1e4f));
+            // 十分長い時間では目標へ収束する。
+            Assert.That(OmniNavigationMath.SmoothReferenceDistance(100f, 1e6f, 30d, 0.3d), Is.EqualTo(1e6f).Within(1e3f));
+            // 目標が不正なら前の値を保つ。
+            Assert.That(OmniNavigationMath.SmoothReferenceDistance(50f, float.NaN, 0.1d, 0.3d), Is.EqualTo(50f));
+            // 下りも対称。
+            float down = OmniNavigationMath.SmoothReferenceDistance(1e6f, 100f, 0.1d, 0.3d);
+            Assert.That(down, Is.LessThan(1e6f).And.GreaterThan(100f));
+        }
     }
 }

@@ -109,6 +109,10 @@ namespace Omni.Editor.State
         [SerializeField]
         private double m_FlightAutoSpeedSeconds=10.0;
 
+        // 自由飛行の速度を4倍にした変更（2026-10-02）を、保存済みの秒数へ1回だけ適用したか（0=未適用）。
+        [SerializeField]
+        private int m_FlightAutoSpeedFourfoldApplied;
+
         [SerializeField]
         private double m_FlightMaxFrameDeltaSeconds=0.25;
 
@@ -508,13 +512,32 @@ namespace Omni.Editor.State
         /// <remarks>
         /// 基準速度(速度段0) = 対象までの距離 ÷ この秒数、という単純なETA基準です。
         /// 対象を選び直すたびに、その距離だけおおよそこの秒数で詰められる速さへ自動的に
-        /// 合います。既定10秒は<see cref="Omni.Editor.SceneViewNavigation.OmniApproachDriver"/>
+        /// 合います。既定2.5秒（以前の10秒の4倍速）は<see cref="Omni.Editor.SceneViewNavigation.OmniApproachDriver"/>
         /// のホイール接近が想定する体感（1ノッチ5%・数百ノッチで全域踏破）と揃えた値です。
         /// </remarks>
         internal double FlightAutoSpeedSeconds
         {
-            get => ResolvePositive(this.m_FlightAutoSpeedSeconds,10.0);
-            set => this.SetPositive(ref this.m_FlightAutoSpeedSeconds,value);
+            get
+            {
+                if(this.m_FlightAutoSpeedFourfoldApplied==0)
+                {
+                    // 保存済みの秒数（既定10、利用者の調整値を含む）を、速度を4倍にするため一度だけ1/4にします。
+                    if(double.IsFinite(this.m_FlightAutoSpeedSeconds)&&this.m_FlightAutoSpeedSeconds>0.0)
+                    {
+                        this.m_FlightAutoSpeedSeconds/=4.0;
+                    }
+
+                    this.m_FlightAutoSpeedFourfoldApplied=1;
+                    this.Save(true);
+                }
+
+                return ResolvePositive(this.m_FlightAutoSpeedSeconds,2.5);
+            }
+            set
+            {
+                this.m_FlightAutoSpeedFourfoldApplied=1;
+                this.SetPositive(ref this.m_FlightAutoSpeedSeconds,value);
+            }
         }
 
         /// <summary>

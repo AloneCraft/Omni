@@ -480,7 +480,7 @@ namespace Omni.Editor.SceneViewNavigation
                 return Omni.Logical.Scalar.Zero;
             }
 
-            Omni.Logical.Scalar referenceDistance = ResolveSpeedReferenceDistance(sceneView);
+            Omni.Logical.Scalar referenceDistance = ResolveSpeedReferenceDistance(sceneView, viewState);
             Omni.Logical.Scalar baseSpeed = OmniNavigationMath.ResolveAutoFlightSpeed(
                 referenceDistance, settings.FlightAutoSpeedSeconds, fallbackSpeed);
             float multiplier = OmniNavigationMath.ResolveSpeedMultiplier(
@@ -511,7 +511,7 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>基準速度の算出に使う距離を選択対象の表面までのLogical距離として求めます。</summary>
-        private static Omni.Logical.Scalar ResolveSpeedReferenceDistance(SceneView sceneView)
+        private static Omni.Logical.Scalar ResolveSpeedReferenceDistance(SceneView sceneView, OmniViewState viewState)
         {
             if (OmniApproachDriver.TryResolveNavigationTarget(
                     Selection.activeGameObject, out OmniNavigationTarget target) &&
@@ -533,11 +533,101 @@ namespace Omni.Editor.SceneViewNavigation
                 return surfaceDistance;
             }
 
+            // 選択が無い（または目が選択対象の内側）ときは、表示しているオブジェクト群の最寄りの表面距離から決めます。
+            if (TryResolveVisibleReferenceDistance(sceneView, viewState, out Omni.Logical.Scalar visibleDistance))
+            {
+                return visibleDistance;
+            }
+
             return Omni.Logical.Scalar.TryFromFloat(
                 sceneView.cameraDistance, out Omni.Logical.Scalar cameraDistance) &&
                 cameraDistance > Omni.Logical.Scalar.Zero
                 ? cameraDistance
                 : Omni.Logical.Scalar.Zero;
+        }
+
+        /// <summary>基準距離を更新する間隔（秒）。毎フレーム全Rendererを走査しないための間引きです。</summary>
+        private const double ReferenceUpdateIntervalSeconds = 0.1;
+
+        /// <summary>基準距離の指数平滑の時定数（秒）。物が視野へ出入りしても飛行速度が段差にならないようにします。</summary>
+        private const double ReferenceSmoothingSeconds = 0.3;
+
+        /// <summary>Rendererの一覧を取り直す間隔（秒）。</summary>
+        private const double RendererListIntervalSeconds = 1.0;
+
+        private static Renderer[] s_VisibleRenderers = System.Array.Empty<Renderer>();
+        private static double s_VisibleRenderersTime = double.NegativeInfinity;
+        private static readonly List<OmniNavigationTarget> s_VisibleCandidates = new List<OmniNavigationTarget>();
+
+        /// <summary>
+        /// 選択が無いときの自由飛行の基準距離（メートル）を、表示しているオブジェクト群から求めます。
+        /// 0.1秒ごとに最寄りの表面距離（視錐台に入るものを優先）を求め、対数領域で平滑化した値を返します。
+        /// </summary>
+        private static bool TryResolveVisibleReferenceDistance(
+            SceneView sceneView, OmniViewState viewState, out Omni.Logical.Scalar distance)
+        {
+            distance = Omni.Logical.Scalar.Zero;
+            if (sceneView == null || viewState == null)
+            {
+                return false;
+            }
+
+            double now = EditorApplication.timeSinceStartup;
+            float cached = viewState.FlightReferenceDistance;
+            double elapsed = now - viewState.FlightReferenceLastUpdate;
+            if (cached > 0f && elapsed >= 0d && elapsed < ReferenceUpdateIntervalSeconds)
+            {
+                return Omni.Logical.Scalar.TryFromFloat(cached, out distance) &&
+                    distance > Omni.Logical.Scalar.Zero;
+            }
+
+            if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 eye))
+            {
+                return false;
+            }
+
+            if (now - s_VisibleRenderersTime >= RendererListIntervalSeconds)
+            {
+                s_VisibleRenderers = UnityEngine.Object.FindObjectsByType<Renderer>(
+                    FindObjectsInactive.Exclude);
+                s_VisibleRenderersTime = now;
+            }
+
+            s_VisibleCandidates.Clear();
+            for (int index = 0; index < s_VisibleRenderers.Length; index++)
+            {
+                Renderer renderer = s_VisibleRenderers[index];
+                if (renderer != null && renderer.enabled &&
+                    OmniApproachDriver.TryResolveRendererTarget(renderer, out OmniNavigationTarget candidate))
+                {
+                    s_VisibleCandidates.Add(candidate);
+                }
+            }
+
+            Camera camera = sceneView.camera;
+            float halfDiagonal = 0f;
+            if (camera != null && !camera.orthographic)
+            {
+                float tanVertical = Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                float tanHorizontal = tanVertical * Mathf.Max(camera.aspect, 0.1f);
+                halfDiagonal = Mathf.Atan(Mathf.Sqrt((tanVertical * tanVertical) + (tanHorizontal * tanHorizontal)));
+            }
+
+            if (!OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                    s_VisibleCandidates, in eye, sceneView.rotation * Vector3.forward,
+                    halfDiagonal, out Omni.Logical.Scalar nearest) ||
+                !nearest.TryToFloat(out float target))
+            {
+                return false;
+            }
+
+            float smoothed = OmniNavigationMath.SmoothReferenceDistance(
+                cached, target, cached > 0f ? elapsed : 0d, ReferenceSmoothingSeconds);
+            viewState.FlightReferenceDistance = smoothed;
+            viewState.FlightReferenceLastUpdate = now;
+            return Omni.Logical.Scalar.TryFromFloat(smoothed, out distance) &&
+                distance > Omni.Logical.Scalar.Zero;
         }
 
         /// <summary>Unity入力方向・回転・Logical速度・経過秒から1フレーム分のLogical並進量を求めます。</summary>

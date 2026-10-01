@@ -35,7 +35,8 @@ MonoBehaviour:
   m_FlightSpeedBase:
     m_Limbs: 00000000640000000000000000000000q
   m_FlightSpeedStepMultiplier: 1000
-  m_FlightAutoSpeedSeconds: 21.75
+  m_FlightAutoSpeedSeconds: 5.4375
+  m_FlightAutoSpeedFourfoldApplied: 1
   m_FlightMaxFrameDeltaSeconds: 0.25
   m_ApproachStepMultiplier: 1.0526316
   m_ApproachMinimumSurfaceDistance:

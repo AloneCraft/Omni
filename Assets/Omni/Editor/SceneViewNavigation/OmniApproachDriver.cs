@@ -904,6 +904,35 @@ namespace Omni.Editor.SceneViewNavigation
                 (UnityEngine.Object)selected, out focus, out radius);
         }
 
+        private static readonly Renderer[] s_SingleRendererBuffer = new Renderer[1];
+
+        /// <summary>
+        /// 1つのRendererの外接球（Logical位置と全直径）を返します。選択が無いときの自由飛行速度の基準距離に使います。
+        /// </summary>
+        internal static bool TryResolveRendererTarget(
+            Renderer renderer,
+            out OmniNavigationTarget target)
+        {
+            target = default;
+            if (renderer == null)
+            {
+                return false;
+            }
+
+            s_SingleRendererBuffer[0] = renderer;
+            bool resolved = TryResolveRendererEnvelope(
+                s_SingleRendererBuffer,
+                out Omni.Logical.Position3 focus,
+                out Omni.Logical.Scalar diameter);
+            s_SingleRendererBuffer[0] = null;
+            if (resolved)
+            {
+                target = new OmniNavigationTarget(focus, diameter);
+            }
+
+            return resolved;
+        }
+
         /// <summary>
         /// 各RendererのローカルBoundsの8頂点を世界Logical座標へ変換し、全体を囲む球を返します。
         /// </summary>
