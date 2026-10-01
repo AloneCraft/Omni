@@ -89,6 +89,19 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(SolarSystemFonts.ChooseJapanese(null),Is.Null);
         }
 
+        [Test]
+        public void EmbeddedHudFontCoversEveryCharacterOfTheStringTable(){
+            Font font=Resources.Load<Font>(SolarSystemFonts.EmbeddedResourcePath);
+            Assert.That(font,Is.Not.Null,"WebGL 用の同梱フォントがありません。Tools/Build-SolarSystemHudFont.py で作ります。");
+            var missing=new SortedSet<char>();
+            foreach(string id in SolarSystemStrings.Ids){
+                foreach(string text in new[]{SolarSystemStrings.English(id),SolarSystemStrings.Japanese(id)}){
+                    foreach(char c in text){if(c>=' '&&!font.HasCharacter(c)){missing.Add(c);}}
+                }
+            }
+            Assert.That(string.Concat(missing),Is.Empty,"文言表に使う文字が同梱フォントにありません。");
+        }
+
         // ---- クリックでの選択 ----
 
         private static SolarSystemLabelPlacement[] Placements(params (SolarBody body,float x,float y,float radius,double distance,bool visible)[] items){
