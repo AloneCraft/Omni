@@ -158,7 +158,10 @@ namespace Omni.SolarSystem.Editor{
             material.SetVector("_SolarBody",new Vector4((int)body,kind,body==SolarBody.Moon?1f:0f,0));
             // Mesh ローカル軸（X=本初子午線、Y=北極、Z=東経90°）ごとの半径 (a, c, b)。
             material.SetVector("_SolarRadii",new Vector4((float)radii.X,(float)radii.Z,(float)radii.Y,0));
-            material.SetTexture("_BaseMap",Load<Texture2D>(BodyTexturePath(body)));
+            Texture2D bodyTexture=Load<Texture2D>(BodyTexturePath(body));
+            material.SetTexture("_BaseMap",bodyTexture);
+            // _MainTex（[MainTexture] の旧名）は、削除した旧テクスチャの GUID を残すと配布先で「欠落した参照」になるので、_BaseMap と同じ画像で上書きする。
+            material.SetTexture("_MainTex",bodyTexture);
             material.SetColor("_BaseColor",Color.white);
             material.SetColor("_EmissionColor",body==SolarBody.Sun?Color.white*SunEmission:Color.black);
             bool earth=body==SolarBody.Earth;
