@@ -111,6 +111,21 @@ namespace Omni.SolarSystem.Tests{
             }
         }
 
+        [Test]
+        public void ExposureKeepsTheEarthReferenceAndLiftsDimBodiesWithinLimits(){
+            Assert.That(SolarSystemExposure.EvFor(2f,SolarSystemExposure.MeanAlbedo(SolarBody.Earth),1f),Is.EqualTo(SolarSystemExposure.EarthEv).Within(1e-5));
+            float moon=SolarSystemExposure.EvFor(2f,SolarSystemExposure.MeanAlbedo(SolarBody.Moon),1f);
+            float neptune=SolarSystemExposure.EvFor(0.37f,SolarSystemExposure.MeanAlbedo(SolarBody.Neptune),1f);
+            Assert.That(moon,Is.GreaterThan(SolarSystemExposure.EarthEv+1f),"反射率の低い月は持ち上げる");
+            Assert.That(neptune,Is.GreaterThan(SolarSystemExposure.EarthEv+1f),"太陽から遠い惑星は持ち上げる");
+            // 食で太陽円板が全て隠れても無限には持ち上げない。
+            Assert.That(SolarSystemExposure.EvFor(2f,0.12f,0f),Is.EqualTo(SolarSystemExposure.MaxEv));
+            Assert.That(SolarSystemExposure.EvFor(1000f,1f,1f),Is.EqualTo(SolarSystemExposure.MinEv));
+            Assert.That(SolarSystemExposure.Step(0f,1f,0.1f),Is.EqualTo(0.1f).Within(1e-6));
+            Assert.That(SolarSystemExposure.Step(0f,0.05f,0.1f),Is.EqualTo(0.05f).Within(1e-6));
+            Assert.That(SolarSystemExposure.Step(0f,-1f,0.1f),Is.EqualTo(-0.1f).Within(1e-6));
+        }
+
         // ---- シェーダーの静的な約束 ----
 
         private static string[] PassBlocks(string text)=>Regex.Split(text,@"\n\s*Pass\s*\n").Skip(1).ToArray();

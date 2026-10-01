@@ -1999,6 +1999,7 @@ GameObject:
   - component: {fileID: 2005629835}
   - component: {fileID: 2005629834}
   - component: {fileID: 2005629833}
+  - component: {fileID: 2005629836}
   m_Layer: 0
   m_Name: Post Process
   m_TagString: Untagged
@@ -2051,6 +2052,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2005629836
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2005629832}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f27aeea3da32ccb45a748a6353622c9b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemExposure
+  m_Director: {fileID: 1343781258}
+  m_Shading: {fileID: 657606634}
+  m_Volume: {fileID: 2005629833}
 --- !u!1 &2043982903
 GameObject:
   m_ObjectHideFlags: 0

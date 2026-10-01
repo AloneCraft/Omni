@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Omni.SolarSystem.Ephemeris;
 using UnityEditor;
@@ -119,9 +120,9 @@ namespace Omni.SolarSystem.Editor{
             GameObject directorObject=RootObject(scene,"SolarSystem Director");
             var director=directorObject.GetComponent<SolarSystemDirector>();if(director==null){director=directorObject.AddComponent<SolarSystemDirector>();}
             director.Configure(bodies,cameraPose,camera);EditorUtility.SetDirty(director);
-            ConfigureShading(scene,director);
+            var shading=ConfigureShading(scene,director);
             ConfigureHud(scene,director);
-            ConfigurePostProcess(scene);
+            ConfigurePostProcess(scene,shading);
             int swept=Sweep(world);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(0.015f,0.016f,0.02f);
             RenderSettings.skybox=Load<Material>(StarfieldPath);RenderSettings.sun=null;
@@ -204,10 +205,11 @@ namespace Omni.SolarSystem.Editor{
             return camera;
         }
 
-        private static void ConfigureShading(Scene scene,SolarSystemDirector director){
+        private static SolarSystemShading ConfigureShading(Scene scene,SolarSystemDirector director){
             GameObject g=RootObject(scene,"SolarSystem Shading");
             var shading=g.GetComponent<SolarSystemShading>();if(shading==null){shading=g.AddComponent<SolarSystemShading>();}
             shading.Configure(director);EditorUtility.SetDirty(shading);
+            return shading;
         }
 
         /// <summary>撤去した生成物（役割 ID が id のルート）を Scene から削除します。</summary>
@@ -232,17 +234,24 @@ namespace Omni.SolarSystem.Editor{
             hud.Configure(director);EditorUtility.SetDirty(hud);EditorUtility.SetDirty(document);
         }
 
-        /// <summary>Main Camera だけがポストエフェクトを描き、この Scene のグローバル Volume で ACES と Bloom（太陽のにじみ）を掛けます。</summary>
-        private static void ConfigurePostProcess(Scene scene){
+        /// <summary>
+        /// Main Camera だけがポストエフェクトを描き、この Scene のグローバル Volume で ACES、Bloom（しきい値1、強度0.3）、弱い Vignette、
+        /// 露出（SolarSystemExposure が毎フレーム設定）を掛けます。値は EarthToMoon と同じです。SSAO・被写界深度・モーションブラーは使いません。
+        /// </summary>
+        private static void ConfigurePostProcess(Scene scene,SolarSystemShading shading){
             VolumeProfile profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProcessPath);
             if(profile==null){profile=ScriptableObject.CreateInstance<VolumeProfile>();AssetDatabase.CreateAsset(profile,PostProcessPath);}
             ProfileComponent<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
-            var bloom=ProfileComponent<Bloom>(profile);bloom.threshold.Override(1);bloom.intensity.Override(0.35f);
+            var bloom=ProfileComponent<Bloom>(profile);bloom.threshold.Override(1);bloom.intensity.Override(0.3f);
+            var vignette=ProfileComponent<Vignette>(profile);vignette.intensity.Override(0.15f);vignette.smoothness.Override(0.4f);
+            ProfileComponent<ColorAdjustments>(profile).postExposure.Override(SolarSystemExposure.EarthEv);
             EditorUtility.SetDirty(profile);
             GameObject g=RootObject(scene,"Post Process");
             var volume=g.GetComponent<Volume>();if(volume==null){volume=g.AddComponent<Volume>();}
             volume.isGlobal=true;volume.priority=0;volume.weight=1;volume.sharedProfile=profile;
-            EditorUtility.SetDirty(volume);
+            var exposure=g.GetComponent<SolarSystemExposure>();if(exposure==null){exposure=g.AddComponent<SolarSystemExposure>();}
+            exposure.Configure(g.scene.GetRootGameObjects().Select(r=>r.GetComponent<SolarSystemDirector>()).FirstOrDefault(d=>d!=null),shading,volume);
+            EditorUtility.SetDirty(volume);EditorUtility.SetDirty(exposure);
         }
 
         private static T ProfileComponent<T>(VolumeProfile profile) where T:VolumeComponent{

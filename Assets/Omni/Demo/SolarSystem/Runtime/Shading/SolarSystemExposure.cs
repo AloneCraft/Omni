@@ -1,0 +1,83 @@
+using System;
+using Omni.SolarSystem.Ephemeris;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Omni.SolarSystem{
+    /// <summary>
+    /// SolarSystem の Main Camera 用の露出。Volume（Builder が作る PostProcess.asset）の ColorAdjustments.postExposure を毎フレーム設定します。
+    /// 目標 EV は、照明の対象（見かけの大きさが最大の天体、または選択中の天体）で、画面に映る昼面の明るさ（放射照度 × 平均反射率 × 太陽円板の可視率）が
+    /// 地球と同じ明るさになるように求めます。太陽に近いほど明るく、遠い惑星や反射率の低い月は大きく持ち上げます。
+    /// 食で暗くなっても無限には持ち上げず、上下限（<see cref="MinEv"/>〜<see cref="MaxEv"/>）で止めます。
+    /// 規則は EarthToMoonPhaseExposure と同じで、変化は 1 フレームあたり <see cref="MaxStepEv"/> 以下、時刻が 1 秒を超えて飛んだときと最初のフレームだけ目標へ合わせます。
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class SolarSystemExposure:MonoBehaviour{
+        /// <summary>地球を映すときの基準の露出補正（EarthToMoon の地球と同じ）。</summary>
+        public const float EarthEv=0.2f;
+        public const float MinEv=-1.0f,MaxEv=4.0f,MaxStepEv=0.1f;
+        /// <summary>基準の昼面の明るさ（地球: 放射照度 2 × 平均反射率 0.3）。</summary>
+        public const float ReferenceRadiance=0.6f;
+        [SerializeField]private SolarSystemDirector m_Director;
+        [SerializeField]private SolarSystemShading m_Shading;
+        [SerializeField]private Volume m_Volume;
+        private ColorAdjustments m_Adjustments;
+        private bool m_Settled;
+        private double m_LastTime;
+        public float CurrentEv{get;private set;}
+        public float TargetEv{get;private set;}
+
+        public void Configure(SolarSystemDirector director,SolarSystemShading shading,Volume volume){this.m_Director=director;this.m_Shading=shading;this.m_Volume=volume;}
+
+        /// <summary>天体の平均反射率（線形、見た目の昼面の目安）。表にない天体は 0.3。</summary>
+        public static float MeanAlbedo(SolarBody body)=>body switch{
+            SolarBody.Sun=>1.0f,SolarBody.Mercury=>0.12f,SolarBody.Venus=>0.5f,SolarBody.Earth=>0.3f,SolarBody.Moon=>0.12f,SolarBody.Mars=>0.2f,
+            SolarBody.Jupiter=>0.45f,SolarBody.Saturn=>0.45f,SolarBody.Uranus=>0.5f,SolarBody.Neptune=>0.4f,_=>0.3f,
+        };
+
+        /// <summary>放射照度・平均反射率・太陽円板の可視率から目標 EV を返します（地球の昼面で <see cref="EarthEv"/>）。</summary>
+        public static float EvFor(float irradiance,float albedo,float visibility){
+            float radiance=Mathf.Max(irradiance*albedo*Mathf.Max(visibility,1e-4f),1e-6f);
+            return Mathf.Clamp(EarthEv+Mathf.Log(ReferenceRadiance/radiance,2f),MinEv,MaxEv);
+        }
+
+        public static float Step(float current,float target,float maxStep){
+            float delta=target-current;
+            if(Mathf.Abs(delta)<=maxStep){return target;}
+            return delta>0?current+maxStep:current-maxStep;
+        }
+
+        private void OnEnable(){this.m_Settled=false;}
+
+        private void LateUpdate(){
+            if(!Application.isPlaying||this.m_Director==null||!this.m_Director.Started||this.m_Volume==null||this.m_Shading==null){return;}
+            if(this.m_Adjustments==null){
+                // profile は実行時の複製を返すので、資産の値を書き換えません。
+                if(!this.m_Volume.profile.TryGet(out this.m_Adjustments)){return;}
+                this.m_Adjustments.postExposure.overrideState=true;
+            }
+            SolarBody target=this.m_Director.Lighting.Target;
+            this.TargetEv=this.ComputeTarget(target);
+            double time=this.m_Director.Clock.TtSeconds;
+            if(!this.m_Settled||Math.Abs(time-this.m_LastTime)>1){this.CurrentEv=this.TargetEv;this.m_Settled=true;}
+            else{this.CurrentEv=Step(this.CurrentEv,this.TargetEv,MaxStepEv);}
+            this.m_LastTime=time;
+            this.m_Adjustments.postExposure.value=this.CurrentEv;
+        }
+
+        private float ComputeTarget(SolarBody body){
+            if(body==SolarBody.Sun){return EarthEv;}
+            int index=(int)body;
+            float irradiance=this.m_Shading.Data.Sun[index].w;
+            // カメラに最も近い表面の点（天体中心からカメラへの方向）で太陽円板がどれだけ見えるか。
+            Double3 toCamera=SolarSystemMath.Difference(this.m_Director.CameraController.Position,this.m_Director.Position(body));
+            if(!(toCamera.Length>0)){return EvFor(irradiance,MeanAlbedo(body),1f);}
+            Double3 local=this.m_Director.Simulation.Frame.UnityRotation(body).Transposed*toCamera.Normalized;
+            Double3 radii=SolarSystemEphemeris.RadiiMeters(body);
+            var point=new Double3(local.X*radii.X,local.Y*radii.Z,local.Z*radii.Y);
+            float visibility=(float)SolarShadingModel.SunVisibility(this.m_Shading.Data,body,point);
+            return EvFor(irradiance,MeanAlbedo(body),visibility);
+        }
+    }
+}
