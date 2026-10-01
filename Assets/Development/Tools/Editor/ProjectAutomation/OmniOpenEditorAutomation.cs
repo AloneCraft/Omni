@@ -1839,6 +1839,38 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            const string brgResidentBufferPrefix = "brg-resident-buffer:";
+            if (command.StartsWith(brgResidentBufferPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, ReportBrgResidentBuffer(
+                    command.Substring(brgResidentBufferPrefix.Length)));
+                return;
+            }
+
+            const string rendererProbeAnchorPrefix = "renderer-probes-anchor-self:";
+            if (command.StartsWith(rendererProbeAnchorPrefix, StringComparison.Ordinal))
+            {
+                string filter = command.Substring(rendererProbeAnchorPrefix.Length);
+                foreach (MeshRenderer renderer in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                {
+                    if (renderer != null && renderer.name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        renderer.probeAnchor = renderer.probeAnchor == null ? renderer.transform : null;
+                    }
+                }
+
+                WriteResponse(id, true, ReportRendererProbes(filter));
+                return;
+            }
+
+            const string rendererProbesPrefix = "renderer-probes:";
+            if (command.StartsWith(rendererProbesPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, ReportRendererProbes(
+                    command.Substring(rendererProbesPrefix.Length)));
+                return;
+            }
+
             const string moduleDiagnosticPrefix = "diagnose-module:";
             if (command.StartsWith(moduleDiagnosticPrefix, StringComparison.Ordinal))
             {
@@ -1996,6 +2028,9 @@ public static class OmniOpenEditorAutomation
                 "discard-active-scene-changes" => OmniSceneReferenceDiagnostics.DiscardActiveSceneChanges(),
                 "open-empty-scene" => OmniSceneReferenceDiagnostics.OpenEmptyScene(false),
                 "discard-scenes-open-empty" => OmniSceneReferenceDiagnostics.OpenEmptyScene(true),
+                "loaded-scenes" => ReportLoadedScenes(),
+                "mapping-store-drop-externally-reverted" => DropExternallyRevertedMappings(),
+                "subdivide-floor-planes" => SubdivideFloorPlanes(),
                 "save-camera-combination-scene" => SaveCameraCombinationScene(),
                 "scene-culling-state" => ReportSceneCullingState(),
                 "scene-culling-on" => SetSceneCullingForDiagnostics(true),
@@ -2004,8 +2039,10 @@ public static class OmniOpenEditorAutomation
                 "precise-basis-resident-on" => SetPreciseBasisResidentState(true),
                 "precise-basis-resident-off" => SetPreciseBasisResidentState(false),
                 "scene-brg-state" => ReportSceneBrgState(),
+                "scene-brg-failure" => ReportSceneBrgFailure(),
                 "scene-brg-preparation-status" => ReportSceneBrgPreparationStatus(),
                 "play-attach-radial-camera-toggle" => AttachRadialCameraToggleInPlayMode(),
+                "play-add-radial-camera" => AddRadialCameraInPlayMode(),
                 "radial-camera-toggle-state" => ReportRadialCameraToggleState(),
                 "scene-brg-legacy" => SetSceneBrgMode(RadialSceneBatchBackendMode.Legacy),
                 "scene-brg-batch" => SetSceneBrgMode(RadialSceneBatchBackendMode.BatchRendererGroup),
@@ -5002,6 +5039,26 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>Scene Mesh BRGバックエンドの現在状態を返します。</summary>
+    /// <summary>Scene BRG を使っていない理由（停止理由、Forward による停止、作り直しの要求）を読み取り専用で返します。</summary>
+    private static string ReportSceneBrgFailure()
+    {
+        Type serviceType = typeof(RadialSceneBatchRendererService);
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+        object forwardBlocked = serviceType.GetField("s_ForwardRenderingBlocked", flags)?.GetValue(null);
+        object rebuildRequested = serviceType.GetField("s_RebuildRequested", flags)?.GetValue(null);
+        object driver = serviceType.GetField("s_Driver", flags)?.GetValue(null);
+        object pending = serviceType.GetField("s_EditorManifestPreparationPending", flags)?.GetValue(null);
+        object manifest = serviceType.GetField("s_EditorManifest", flags)?.GetValue(null);
+        return "active=" + RadialSceneBatchRendererService.IsActive +
+               ", forwardBlocked=" + forwardBlocked +
+               ", rebuildRequested=" + rebuildRequested +
+               ", driver=" + (driver != null) +
+               ", editorManifestPending=" + pending +
+               ", editorManifest=" + (manifest != null) +
+               ", mode=" + RadialBatchRendererRegistry.Mode +
+               ", failure=" + RadialSceneBatchRendererService.LastFailureReason;
+    }
+
     private static string ReportSceneBrgState()
     {
         RadialSceneBatchRendererService.EnsureInitialized();
@@ -5306,6 +5363,28 @@ public static class OmniOpenEditorAutomation
     /// Sceneを元に戻すため、検証用Sceneを保存・汚染しません。実入力がボタンへ届いたかを
     /// radial-camera-toggle-stateで確かめられるよう、Panelが受けたPointer操作を記録します。
     /// </summary>
+    /// <summary>
+    /// Play中にRadialCameraの無いCameraへRadialCameraを付けます。RadialCameraの無いSceneで
+    /// Radial投影を要求しない基準のまま有効にしたScene BRGが、その場で止まるかを確かめるために使います。
+    /// </summary>
+    private static string AddRadialCameraInPlayMode()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            throw new InvalidOperationException("play-add-radial-camera requires Play Mode.");
+        }
+
+        Camera camera = Camera.main;
+        if (camera == null)
+        {
+            throw new InvalidOperationException("No main Camera was found.");
+        }
+
+        bool existed = camera.TryGetComponent(out Omni.RadialCamera _);
+        Omni.RadialCamera.GetOrAdd(camera);
+        return "camera=" + camera.name + ", added=" + (!existed) + "; " + ReportSceneBrgPreparationStatus();
+    }
+
     private static string AttachRadialCameraToggleInPlayMode()
     {
         if (!EditorApplication.isPlaying)
@@ -5460,6 +5539,124 @@ public static class OmniOpenEditorAutomation
             "loaded=[" + string.Join(", ", labels) + "]";
     }
 
+    /// <summary>
+    /// 切替の記録のうち、Materialが記録の元Shaderへ外部で戻されたもの（gitで元へ戻した場合など）だけを外します。
+    /// 記録は切替済みなのに実体が標準のままだと、統合切替は双方向とも「外部で変更された」として止まります。
+    /// それ以外の食い違い（第三のShader、Material欠落）は触らずに数だけ返します。
+    /// </summary>
+    private static string DropExternallyRevertedMappings()
+    {
+        Omni.Converter.OmniMaterialShaderMappingStore store = Omni.Converter.OmniMaterialShaderMappingStore.LoadOrCreate();
+        var dropped = new List<string>();
+        int otherConflicts = 0;
+        for (int index = store.Entries.Count - 1; index >= 0; index--)
+        {
+            Omni.Converter.OmniMaterialShaderMappingStore.Entry entry = store.Entries[index];
+            if (entry.Material == null || entry.Material.shader == entry.OmniShader)
+            {
+                continue;
+            }
+
+            if (entry.Material.shader == entry.OriginalShader)
+            {
+                dropped.Add(AssetDatabase.GetAssetPath(entry.Material));
+                store.Remove(entry);
+            }
+            else
+            {
+                otherConflicts++;
+            }
+        }
+
+        if (dropped.Count > 0)
+        {
+            EditorUtility.SetDirty(store);
+            AssetDatabase.SaveAssetIfDirty(store);
+        }
+
+        return "dropped=" + dropped.Count + " otherConflicts=" + otherConflicts + " [" + string.Join(", ", dropped) + "]";
+    }
+
+    /// <summary>
+    /// 読み込み済みSceneの"Floor"という名前のMeshRendererのMeshを、同じ大きさで200×200に細かく分けた
+    /// 一時Meshへ替えます（Sceneは保存しない。調べた後はdiscard-active-scene-changesで戻す）。
+    /// 巨大な三角形が対数描画の深度を狂わせているかを切り分ける診断です。
+    /// </summary>
+    private static string SubdivideFloorPlanes()
+    {
+        const int cells = 200;
+        var replaced = new List<string>();
+        foreach (MeshFilter filter in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude))
+        {
+            if (filter == null || filter.name != "Floor" || filter.sharedMesh == null)
+            {
+                continue;
+            }
+
+            Bounds bounds = filter.sharedMesh.bounds;
+            var vertices = new Vector3[(cells + 1) * (cells + 1)];
+            var normals = new Vector3[vertices.Length];
+            var uvs = new Vector2[vertices.Length];
+            for (int z = 0; z <= cells; z++)
+            {
+                for (int x = 0; x <= cells; x++)
+                {
+                    int index = z * (cells + 1) + x;
+                    float u = x / (float)cells;
+                    float v = z / (float)cells;
+                    vertices[index] = new Vector3(
+                        Mathf.Lerp(bounds.min.x, bounds.max.x, u), bounds.center.y, Mathf.Lerp(bounds.min.z, bounds.max.z, v));
+                    normals[index] = Vector3.up;
+                    uvs[index] = new Vector2(u, v);
+                }
+            }
+
+            var triangles = new int[cells * cells * 6];
+            int t = 0;
+            for (int z = 0; z < cells; z++)
+            {
+                for (int x = 0; x < cells; x++)
+                {
+                    int i0 = z * (cells + 1) + x;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + cells + 1;
+                    int i3 = i2 + 1;
+                    triangles[t++] = i0; triangles[t++] = i2; triangles[t++] = i1;
+                    triangles[t++] = i1; triangles[t++] = i2; triangles[t++] = i3;
+                }
+            }
+
+            var mesh = new Mesh { name = "FloorSubdivided(Omni diagnostic)", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.triangles = triangles;
+            mesh.RecalculateBounds();
+            mesh.RecalculateTangents();
+            filter.sharedMesh = mesh;
+            replaced.Add(filter.gameObject.scene.name + "/" + filter.name);
+        }
+
+        SceneView.RepaintAll();
+        return "subdivided=[" + string.Join(", ", replaced) + "]";
+    }
+
+    /// <summary>読み込み済みのSceneのパスを返します（自動化の途中で利用者が別のSceneを開いていないかの確認用）。</summary>
+    private static string ReportLoadedScenes()
+    {
+        var labels = new List<string>();
+        for (int index = 0; index < SceneManager.sceneCount; index++)
+        {
+            Scene scene = SceneManager.GetSceneAt(index);
+            if (scene.isLoaded)
+            {
+                labels.Add(DescribeSceneLabel(scene));
+            }
+        }
+
+        return "loaded=[" + string.Join(", ", labels) + "]";
+    }
+
     private static string DescribeSceneLabel(Scene scene)
     {
         if (string.IsNullOrEmpty(scene.path))
@@ -5477,6 +5674,85 @@ public static class OmniOpenEditorAutomation
         RadialSceneBatchRendererService.ProcessPendingChanges();
         SceneView.RepaintAll();
         return "Scene BRG mode=" + mode;
+    }
+
+    /// <summary>
+    /// 名前で指定したRendererについて、Scene BRGのresident buffer（行列・法線行列・SHなど）と、
+    /// 同じ位置でUnityが通常Rendererへ渡すLight Probe補間値・ambient probeを並べて返します。
+    /// BRGだけが暗い・黒いときに、環境光の入力の差を切り分けるための読み取り専用診断です。
+    /// </summary>
+    private static string ReportBrgResidentBuffer(string rendererName)
+    {
+        Type serviceType = typeof(RadialSceneBatchRendererService);
+        const BindingFlags staticFlags = BindingFlags.Static | BindingFlags.NonPublic;
+        object backend = serviceType.GetField("s_Backend", staticFlags)?.GetValue(null);
+        string residentText = "<backend missing>";
+        if (backend != null)
+        {
+            MethodInfo method = backend.GetType().GetMethod(
+                "ResidentBufferDiagnosticsForRenderer",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            residentText = method == null ? "<diagnostic missing>" :
+                (string)method.Invoke(backend, new object[] { rendererName });
+        }
+
+        var native = new StringBuilder();
+        foreach (MeshRenderer renderer in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include))
+        {
+            if (renderer == null || renderer.name != rendererName)
+            {
+                continue;
+            }
+
+            UnityEngine.Rendering.SphericalHarmonicsL2 probe;
+            LightProbes.GetInterpolatedProbe(renderer.bounds.center, renderer, out probe);
+            UnityEngine.Rendering.SphericalHarmonicsL2 ambient = RenderSettings.ambientProbe;
+            native.Append(" native[").Append(renderer.name).Append("] usage=").Append(renderer.lightProbeUsage)
+                .Append(" probeL0=(").Append(probe[0, 0].ToString("F4")).Append(',')
+                .Append(probe[1, 0].ToString("F4")).Append(',').Append(probe[2, 0].ToString("F4"))
+                .Append(") ambientL0=(").Append(ambient[0, 0].ToString("F4")).Append(',')
+                .Append(ambient[1, 0].ToString("F4")).Append(',').Append(ambient[2, 0].ToString("F4"))
+                .Append(") lightProbes=").Append(LightmapSettings.lightProbes == null ? 0 : LightmapSettings.lightProbes.count)
+                .Append(" ambientMode=").Append(RenderSettings.ambientMode)
+                .Append(" ambientIntensity=").Append(RenderSettings.ambientIntensity.ToString("F3"));
+            break;
+        }
+
+        return "brg-resident-buffer: " + residentText + " |" + native;
+    }
+
+    /// <summary>
+    /// 名前に指定文字列を含むMeshRendererごとに、現在のworld／local Boundsと、Unityがそのboundsから選ぶ
+    /// Reflection Probe（重み付き）を返します。Radialの保守Boundsが反射の選択を変えるかを切り分ける読み取り専用診断です。
+    /// </summary>
+    private static string ReportRendererProbes(string nameFilter)
+    {
+        var text = new StringBuilder("renderer-probes:");
+        var probes = new List<UnityEngine.Rendering.ReflectionProbeBlendInfo>();
+        foreach (MeshRenderer renderer in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+        {
+            if (renderer == null || renderer.name.IndexOf(nameFilter, StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                continue;
+            }
+
+            renderer.GetClosestReflectionProbes(probes);
+            text.Append(" [").Append(renderer.name).Append(" usage=").Append(renderer.reflectionProbeUsage)
+                .Append(" bounds=").Append(renderer.bounds.center.ToString("F2")).Append('/')
+                .Append(renderer.bounds.extents.ToString("F2"))
+                .Append(" local=").Append(renderer.localBounds.center.ToString("F2")).Append('/')
+                .Append(renderer.localBounds.extents.ToString("F2"))
+                .Append(" probes=");
+            foreach (UnityEngine.Rendering.ReflectionProbeBlendInfo info in probes)
+            {
+                text.Append(info.probe == null ? "<null>" : info.probe.name).Append(':')
+                    .Append(info.weight.ToString("F2")).Append(',');
+            }
+
+            text.Append(']');
+        }
+
+        return text.ToString();
     }
 
     private static string ReportTerminalShadowBallBufferState()

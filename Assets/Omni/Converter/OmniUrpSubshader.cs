@@ -21,6 +21,21 @@ namespace Omni.Converter
         public static bool TryGet(Shader shader, out ShaderData.Subshader subshader)
         {
             subshader = null;
+            if (!TryGetIndex(shader, out int index))
+            {
+                return false;
+            }
+            subshader = ShaderUtil.GetShaderData(shader).GetSubshader(index);
+            return true;
+        }
+
+        /// <summary>
+        /// URPが選ぶSubShaderの番号を返します。<see cref="UnityEngine.Rendering.PassIdentifier"/>
+        /// （<see cref="ShaderUtil.GetPassKeywords(Shader, in PassIdentifier, ShaderType)"/> など）に使います。
+        /// </summary>
+        public static bool TryGetIndex(Shader shader, out int index)
+        {
+            index = -1;
             if (shader == null)
             {
                 return false;
@@ -30,14 +45,14 @@ namespace Omni.Converter
             {
                 return false;
             }
-            for (int index = 0; index < data.SubshaderCount; index++)
+            for (int candidateIndex = 0; candidateIndex < data.SubshaderCount; candidateIndex++)
             {
-                ShaderData.Subshader candidate = data.GetSubshader(index);
+                ShaderData.Subshader candidate = data.GetSubshader(candidateIndex);
                 string pipeline = candidate.FindTagValue(s_RenderPipelineTag).name;
                 if (string.IsNullOrEmpty(pipeline) ||
                     string.Equals(pipeline, "UniversalPipeline", StringComparison.Ordinal))
                 {
-                    subshader = candidate;
+                    index = candidateIndex;
                     return true;
                 }
             }

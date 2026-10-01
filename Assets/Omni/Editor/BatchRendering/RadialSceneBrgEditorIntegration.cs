@@ -60,8 +60,37 @@ namespace Omni.Editor.BatchRendering
         private static bool s_HasReconciledSourceSet;
         private static string s_LastAutomaticFailure = string.Empty;
 
+        /// <summary>
+        /// 読み込み済みSceneに有効なRadialCameraが無く、Render Objectsの上書きにRadial投影を要求しない基準で
+        /// 検査して有効にしたときtrueです。この状態でRadialCameraが有効になったら検査し直します。
+        /// Play開始のDomain Reloadをまたいで保持します（Play中の準備は検査し直さないため）。
+        /// </summary>
+        private static bool RenderObjectsValidatedWithoutRadial
+        {
+            get => SessionState.GetBool(RenderObjectsValidatedWithoutRadialKey, false);
+            set => SessionState.SetBool(RenderObjectsValidatedWithoutRadialKey, value);
+        }
+
+        private const string RenderObjectsValidatedWithoutRadialKey =
+            "Omni.SceneBrg.RenderObjectsValidatedWithoutRadial";
+
+        /// <summary>
+        /// 上の状態でRadialCameraが有効になり、Radial投影を要求する基準で通らなかったため止めているときtrueです。
+        /// Play中の準備は検査せずにmanifestを戻すので、Edit Modeで検査し直すまで有効にしません。
+        /// </summary>
+        private static bool BlockedUntilRadialRevalidation
+        {
+            get => SessionState.GetBool(BlockedUntilRadialRevalidationKey, false);
+            set => SessionState.SetBool(BlockedUntilRadialRevalidationKey, value);
+        }
+
+        private const string BlockedUntilRadialRevalidationKey =
+            "Omni.SceneBrg.BlockedUntilRadialRevalidation";
+
         static RadialSceneBrgEditorIntegration()
         {
+            RadialCamera.Enabled -= OnRadialCameraEnabled;
+            RadialCamera.Enabled += OnRadialCameraEnabled;
             // Domain Reload/Scene切替の最初の更新では、Manifestとsidecarの読込・準備が
             // まだ終わっていないため、BRG Service側の空Manifest判定を一時停止します。
             RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
@@ -82,6 +111,83 @@ namespace Omni.Editor.BatchRendering
             EditorSceneManager.sceneClosing += OnSceneClosing;
             EditorSceneManager.sceneClosed += OnSceneClosed;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
+
+        /// <summary>
+        /// 読み込み済みSceneに有効な（GameObjectも有効な）RadialCameraがあるかを返します。Preview Sceneは除きます。
+        /// 無効なRadialCameraは数えません。後から有効になったときは、Play中は<see cref="RadialCamera.Enabled"/>、
+        /// Edit ModeはInspector等のプロパティ変更（<see cref="OnObjectChangesPublished"/>）で検査し直します。
+        /// </summary>
+        internal static bool LoadedScenesContainEnabledRadialCamera()
+        {
+            foreach (RadialCamera camera in UnityEngine.Object.FindObjectsByType<RadialCamera>(
+                         FindObjectsInactive.Include))
+            {
+                if (camera != null && camera.enabled && camera.gameObject.activeInHierarchy &&
+                    !EditorSceneManager.IsPreviewScene(camera.gameObject.scene))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Radial投影を要求しない基準で有効にした後にRadialCameraが有効になったら、Radial投影を要求する基準で
+        /// その場で検査し直し、通らなければ描画前にBRGを止めます（上書きPassだけ物理位置へ描かれるのを防ぎます）。
+        /// </summary>
+        internal static void OnRadialCameraEnabled()
+        {
+            if (!RenderObjectsValidatedWithoutRadial)
+            {
+                return;
+            }
+
+            RenderObjectsValidatedWithoutRadial = false;
+            if (OmniRenderObjectsBrgCompatibilityValidator.TryValidateActiveRendererData(
+                    true,
+                    out string reason))
+            {
+                return;
+            }
+
+            string failure =
+                "Render Objects override is not Scene BRG compatible once a RadialCamera is enabled. " +
+                reason;
+            BlockedUntilRadialRevalidation = true;
+            RadialSceneBatchRendererService.BlockEditorActivation(failure);
+            Debug.LogError("[Omni][Scene BRG] Activation blocked: " + failure);
+            if (!EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                QueueRefresh();
+            }
+        }
+
+        /// <summary>変更されたObjectがRadialCamera、またはRadialCameraを持つGameObjectならtrueです。</summary>
+        private static bool IsRadialCameraEnableChange(UnityEngine.Object changedObject)
+        {
+            if (changedObject is RadialCamera)
+            {
+                return true;
+            }
+
+            return changedObject is GameObject gameObject &&
+                gameObject.GetComponentInChildren<RadialCamera>(true) != null;
+        }
+
+        /// <summary>テスト用: Radial投影を要求しない基準で有効にした状態を設定・取得します。</summary>
+        internal static bool RenderObjectsValidatedWithoutRadialForTests
+        {
+            get => RenderObjectsValidatedWithoutRadial;
+            set => RenderObjectsValidatedWithoutRadial = value;
+        }
+
+        /// <summary>テスト用: RadialCameraが有効になったため止めているかを返し、消せます。</summary>
+        internal static bool BlockedUntilRadialRevalidationForTests
+        {
+            get => BlockedUntilRadialRevalidation;
+            set => BlockedUntilRadialRevalidation = value;
         }
 
         /// <summary>
@@ -443,7 +549,7 @@ namespace Omni.Editor.BatchRendering
             QueueRefresh();
         }
 
-        private static void QueueRefresh()
+        internal static void QueueRefresh()
         {
             s_FullRebuildQueued = true;
             QueueRefreshWork();
@@ -518,6 +624,12 @@ namespace Omni.Editor.BatchRendering
                 return;
             }
 
+            // Play中にRadialCameraが有効になって止めた後は、検査しないmanifest復元で戻しません。
+            if (EditorApplication.isPlaying && BlockedUntilRadialRevalidation)
+            {
+                return;
+            }
+
             if (EditorApplication.isPlaying &&
                 RadialBatchRendererRegistry.Mode != RadialSceneBatchBackendMode.Legacy &&
                 (RadialSceneBatchRendererService.EditorManifestPreparationPendingForDiagnostics ||
@@ -569,8 +681,14 @@ namespace Omni.Editor.BatchRendering
                     return;
                 }
 
+                // 有効なRadialCameraが無いSceneでは上書きPassにRadial投影は要らず、BRGのinstanceを読めれば足ります。
+                // 後から有効になったときはOnRadialCameraEnabledで、描画前に検査し直します。
+                bool requireRadialProjection = LoadedScenesContainEnabledRadialCamera();
+                RenderObjectsValidatedWithoutRadial = false;
                 if (!OmniRenderObjectsBrgCompatibilityValidator
-                        .TryValidateActiveRendererData(out string compatibilityReason))
+                        .TryValidateActiveRendererData(
+                            requireRadialProjection,
+                            out string compatibilityReason))
                 {
                     string failure =
                         "Render Objects override is not Scene BRG compatible. " +
@@ -592,6 +710,8 @@ namespace Omni.Editor.BatchRendering
                     return;
                 }
 
+                RenderObjectsValidatedWithoutRadial = !requireRadialProjection;
+                BlockedUntilRadialRevalidation = false;
                 s_LastAutomaticFailure = string.Empty;
                 RadialSceneBatchRendererService.SetEditorManifest(preparation.Manifest);
                 if (!preparation.SkippedAsUnchanged || manual)
@@ -693,6 +813,13 @@ namespace Omni.Editor.BatchRendering
                             out ChangeGameObjectOrComponentPropertiesEventArgs properties);
                         UnityEngine.Object propertyObject =
                             EditorUtility.EntityIdToObject(properties.entityId);
+                        // Edit ModeではRadialCameraのOnEnableが呼ばれないので、有効化（Inspectorの
+                        // チェックやGameObjectの有効化）をここで受けて検査し直します。
+                        if (IsRadialCameraEnableChange(propertyObject) &&
+                            LoadedScenesContainEnabledRadialCamera())
+                        {
+                            OnRadialCameraEnabled();
+                        }
                         if (RequiresMembershipPatchForPropertyObject(propertyObject))
                         {
                             requiresMembershipPatch = true;

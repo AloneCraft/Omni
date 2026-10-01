@@ -826,6 +826,44 @@ namespace Omni.Converter{
             foreach(DecalProjector projector in RadialSceneMaterialState.EnumerateDecalProjectors()){
                 AddMaterial(projector.material,materials,usageCount);
             }
+
+            var pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            foreach(Material material in CollectRenderObjectsOverrideMaterials(pipeline)){
+                AddMaterial(material,materials,usageCount);
+            }
+        }
+
+        /// <summary>
+        /// URP資産のRendererが持つ有効なRender Objectsの上書きMaterialを返します。
+        /// 上書きPassはScene BRGが描く物体も描き直すので、Sceneの材質と一緒にRadialへ切り替え、
+        /// 標準へ戻すときも一緒に戻します（OmniRenderObjectsBrgCompatibilityValidatorが同じ範囲を検査します）。
+        /// Shaderだけを上書きする設定はMaterialを持たないので含みません。
+        /// </summary>
+        internal static List<Material> CollectRenderObjectsOverrideMaterials(
+            UniversalRenderPipelineAsset pipeline){
+            var result=new List<Material>();
+            if(pipeline==null){
+                return result;
+            }
+
+            ReadOnlySpan<ScriptableRendererData> rendererDataList=pipeline.rendererDataList;
+            for(int rendererIndex=0;rendererIndex<rendererDataList.Length;rendererIndex++){
+                if(rendererDataList[rendererIndex] is not UniversalRendererData rendererData){
+                    continue;
+                }
+
+                foreach(ScriptableRendererFeature feature in rendererData.rendererFeatures){
+                    if(feature is RenderObjects renderObjects&&renderObjects.isActive&&
+                        renderObjects.settings!=null&&
+                        renderObjects.settings.overrideMode==
+                            RenderObjects.RenderObjectsSettings.OverrideMaterialMode.Material&&
+                        renderObjects.settings.overrideMaterial!=null){
+                        result.Add(renderObjects.settings.overrideMaterial);
+                    }
+                }
+            }
+
+            return result;
         }
 
         private static void AddLoadedSceneScopeDetails(Plan plan,HashSet<Material> materials){

@@ -18,10 +18,10 @@
 | 手書き Shader | Omni が自分で書いた keyword の軸（URP の keyword だけの行を除く）は、どの Shader でも最大 2（`RadialGlobalLit`、`LunarSurfaceLit`、`ProceduralSurface` など） |
 | URP 17.6 の `dynamic_branch` | `Fog.hlsl`、`UberPost`、`FinalPost`、`BlitHDROverlay`、`HDRDebugView` の5ファイルだけ。Lit 系の Lighting keyword は `multi_compile` のまま |
 | 能力の下限 | fork の ForwardLit／DepthOnly／DepthNormals は `#pragma target 4.5`（OpenGL ES 3.1 相当）。Radial Lit の fork は SubShader が1つで Fallback は `FallbackError` なので、WebGL 2／OpenGL ES 3.0 では Radial の物体がエラー色になる。Player には Material を URP 原本へ戻す仕組みが無いので、RadialCamera を含む Player build をビルド時に止める（`OmniBuildTargetCapabilityValidator`：モバイル、Web の WebGPU 以外、OpenGLES3、macOS の OpenGL Core を拒否） |
-| 品質レベル（プリセット） | 開発用ホストの設定（URP 3D Sample 由来。配布しない。Omni の品質プロファイルではない）。Mobile Low、Mobile High、PC Low、PC High の4つ。Low 系の主 Renderer は 2026-09-29 に Deferred から Forward+ へ変えた。Windows のビルドは PC Low と PC High だけ（Mobile は Standalone を除外）。WebGL／WebGPU は4つすべてが入り、URP はその和で variant を残す（EarthToMoon と SolarSystem のビルダーは、ビルドの間だけ Mobile High の1つに絞る）。品質レベルでない URP 資産に `Assets/Omni/Verification/Generated/Lighting/PC_High_APV.asset`（APV 有効、照明の検証 Scene 2つが参照）があり、URP が残す variant を決めるときには数えられない。この Scene を Player に入れると APV の variant が外れている可能性がある（未確認） |
+| 品質レベル（プリセット） | 開発用ホストの設定（URP 3D Sample 由来。配布しない。Omni の品質プロファイルではない）。Mobile High と PC High の2つ（Mobile Low と PC Low は 2026-10-01 に資産ごと削除）。Windows のビルドは PC High だけ（Mobile High は Standalone を除外）。WebGL／WebGPU は2つとも入り、URP はその和で variant を残す（EarthToMoon と SolarSystem のビルダーは、ビルドの間だけ Mobile High の1つに絞る）。品質レベルでない URP 資産に `Assets/Omni/Verification/Generated/Lighting/PC_High_APV.asset`（APV 有効、照明の検証 Scene 2つが参照）があり、URP が残す variant を決めるときには数えられない。この Scene を Player に入れると APV の variant が外れている可能性がある（未確認） |
 | 回帰 Player のビルドの実測（2026-09-29） | 間引きなし（推定）: variant 約111,000、Shader の圧縮後 約214 MB。間引きあり: variant 52,635、Shaders 85.0 MB（約28分）。さらに Terrain の Add Pass（層が4以下）を外すと variant 39,707、Shaders 59.2 MB（Shader のローカルキャッシュが効いて約6分）。2026-09-30 に残す Shader を Radial 対象と Scene が実際に使うものに絞った後は variant 25,149（コンパイル 24,524＋ローカルキャッシュ 625。census の数と一致）、Shaders 47.1 MB（137個）。このときは Radial Terrain 系がキャッシュに当たらず、Build player 2,708 秒（資産の書き出し 2,284 秒）。Smoke 20件は直前の結果と数値まで一致。残る大半は Radial の Terrain 系（約18,000）で、Scene が実際に使う |
 | 開発用ビルドの総数 | 開発用ビルドの間引き（`OmniBuildShaderScope`）を止めて回帰 Player をビルドすると、累計が既存の上限 100,000 を超えて失敗する（2026-09-29 の実測。間引きありでは 52,635） |
-| 実測例 | TMP_SDF-URP Lit の ForwardLit（Windows、URP 資産 PC_Low＋PC_High）: vp 384 = 8×3×2^4、fp 3,072 = 32×3×2^5。32 は相関するライティング群（影・追加ライト・Forward+ のクラスタなど）の実在する組合せ、3 はインスタンシング（なし／`INSTANCING_ON`／`DOTS_INSTANCING_ON`） |
+| 実測例 | TMP_SDF-URP Lit の ForwardLit（Windows、URP 資産 PC_Low＋PC_High。PC_Low 削除前の測定）: vp 384 = 8×3×2^4、fp 3,072 = 32×3×2^5。32 は相関するライティング群（影・追加ライト・Forward+ のクラスタなど）の実在する組合せ、3 はインスタンシング（なし／`INSTANCING_ON`／`DOTS_INSTANCING_ON`） |
 
 Omni は既に「Radial を runtime で切り替え、構造が違う経路は別 Shader に分ける」設計です。この文書は、その暗黙の設計を明文化し、破られたら検出できるようにするものです。
 
@@ -217,7 +217,7 @@ strip 後に実際に残っている軸だけを挙げます（`TestResults/Shad
 
 | ID | 内容 | 方法 |
 |---|---|---|
-| M0 | 品質レベルの和による variant の増え方 | HEAD で Standalone を {PC High}、{PC Low, PC High}、keyword に効く設定をそろえた PC Low で `probe-shader-variants:census`。設定を変える測定は隔離した複製で行う |
+| M0 | 品質レベルの和による variant の増え方 | Standalone の品質レベルを {PC High} と、keyword に効く設定を変えた品質レベルを足した組で `probe-shader-variants:census` を比べる（PC Low は 2026-10-01 に削除したので、比べる品質レベルは隔離した複製で作る）。設定を変える測定は隔離した複製で行う |
 | M1 | 命令数・レジスタ・`?:` の両側評価・読まれない varying | `ShaderData.Pass.CompileVariant`（外部ツール用出力）で URP Lit、Radial Lit、BRG sidecar を census 上位の keyword で出して比べる。RGA などの外部ツールの取得には利用者の許可が要る |
 | M2 | GPU 時間 | 既存の `Omni_Performance`（開発環境の `Assets/Development/Verification/Functions/Diagnostics/Omni_Performance.unity`）行列（120 warmup＋1,000 frame、中央値と p95）と EarthToMoon 受入の `e2-warp=0/1` で Radial の有効／無効、URP 原本の Material との差、Depth Priming の Forced／Disabled と穴の数を取る。足りなければ overdraw・頂点・画素の負荷を分けた小さな Scene を `Assets/Development` に作る |
 | M3 | 品質レベルの実行時切替 | 別の URP 資産の品質レベルへ `QualitySettings.SetQualityLevel` で切り替えた後（パイプラインの再生成）も、camera packet と BRG が古い状態を残さないことの回帰テスト |

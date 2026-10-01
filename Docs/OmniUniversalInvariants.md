@@ -48,6 +48,8 @@
 
 - BRG の状態は Camera GameObject ではなく Camera Component Entity ID ごとに扱う。backend generation と culling sequence を組にして評価する。
 - Scene BRG の group-level bounds は Camera 依存の頂点変形を通すための有限な view 近傍 Proxy とし、宇宙全体を包む固定 Bounds を使わない。実 instance の可視性は culling callback で判定し、Directional Shadow の caster 範囲を巨大な Bounds で汚染しない。
+- Unity は BRG の描画命令を Camera の Culling Mask で絞らない。Scene BRG の culling callback が、batch の layer を `cullingLayerMask` と照合して外す（`RadialSceneBatchBackend.IsLayerExcluded`）。
+- URP Forward（Forward+ ではない）は追加ライトを物体ごとの一覧で渡し、BRG の物体はそれを読めない。Forward の Renderer で描く Game／Scene View の Camera がある間は Scene BRG を使わず Legacy で描く（Fail Closed。`RadialSceneBatchRendererService` の Forward 判定、描画直前にも確認する）。Legacy の Radial は保守 Bounds を使うので、Forward の物体ごとの Reflection Probe と Light Probe の選択は標準とずれる。Radial で標準と同じ照明を求める Scene は Forward+ の Renderer を使う。
 - Renderer 抑止、BRG 所有、visible packet、GPU 画像は別の観測点である。画像比較の前に対象が実際に描画されていることを確認する。
 - キャッシュの正本、version stamp、lease、resident slot と generation、復元条件は [OmniRenderCacheCoherencyArchitecture](Plans/OmniRenderCacheCoherencyArchitecture.md) を正本とする。
 

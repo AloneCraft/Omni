@@ -457,9 +457,10 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 他セッションが移したファイルを参照: `OmniEditorPolicyTests.ProductAuthoringMenus_RemainAvailable`（`PlanetSurfaceDefinition.cs` は 81d4e81f で移動済み）。
   - 生成物（追跡しない `Assets/Radial`）がこの worktree に無い: `OmniTmpUrpMaterialMigrationTests` 3件。
   - 修正の有無に関係なく単独でも失敗: `OmniPresentationOrbitTests` 3件、`RepeatedNanoFocus_PreservesCameraPosition`、`TryResolveObserverModeGizmoPivot`、`AllScenes_TransformUsesCurrentRawLimbContract`。ほかに `RadialDepthTargetTests` 3件と `UpstreamContractTests.SceneViewComparison_UsesGpuForWireframeAndShading`（どちらも今回変えていない Shader 変換・ソース文字列の検査）。
-- 状態依存の失敗: `TerminalSceneReflectionProbeTests` は、材質を git で戻した直後の実行で1回失敗し、その後は修正の有無にかかわらず合格した。Decal 検証の BRG の Checker 4件は、Editor の起動直後の1回目だけ失敗した。
+- 状態依存の失敗: `TerminalSceneReflectionProbeTests` は、材質を git で戻した直後の実行で1回失敗し、その後は修正の有無にかかわらず合格した。Decal 検証の BRG の Checker 4件は、Editor の起動直後の1回目だけ失敗した（D: でも 2026-10-01 に同じ）。
+- D: の作業ツリーで 2026-10-01 に観測（原因は未調査）: `DecalVerificationSceneTests.SurfaceInputs_RemainFixedAcrossOctaveSteps` の第3引数が True の4件のうち3〜4件が、続けて3回失敗した（「The initial opaque floor must really be drawn」、checker 値 0）。開いていた Scene（DecalDemo、Hub）に関係なく、Samples 用の URP 資産の切替を外したコードでも失敗したので、その切替とは無関係。2026-09-27 の D: の結果にも同じ4件が失敗した回がある。なお、このテストは `Decal.unity` と `DecalDemo.unity` を作り直す（fileID が変わる）ので、実行後は別の Scene を開いてから git で戻す。
 - Verification のテスト: `RenderingRegressionContractsTests.RadialGlobalLit_AllMaterialCbuffersUseOneSrpBatcherLayout`（期待 4、実際 5）は d569f664（2026-09-29）から失敗している。
-- Rendering Regression の Regression スイート: CAM-001〜003 は Forward／Forward+ とも、この worktree の最初の実行（20260930-101823-278Z）から毎回、色誤差 0.224（許容差 0.01）で失敗している（未調査）。
+- Rendering Regression の Regression スイート: CAM-001〜003 は Forward／Forward+ とも、この worktree の最初の実行（20260930-101823-278Z）から毎回、色誤差 0.224（許容差 0.01）で失敗していた。2026-10-01 に Scene BRG が Camera の Culling Mask を守るよう直した後は合格している（推測: この修正が原因。修正の前後だけを切り替えた比較はしていない）。
 - 1回だけの失敗: Run 20261001-054240-697Z で ALP-001 の Forward+ と ECS-001 の Forward が描画サンプル 0 で失敗した。次の実行（20261001-060332-881Z）で基準と同じ結果に戻った。2回の間に変えたのは VFX-006 の測定だけで、この2件の経路は通らない。原因は未確定。
 
 ### SUBSHADER-SELECTION-001: URP が描画する前の Editor で、Material 経由で SubShader の情報を読んでいた（解決）
@@ -485,6 +486,27 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 次: 原文と ja.po の msgid をそろえるか、訳さない原文を許可リスト（`Assets/Development/Tests/EditMode/OmniManager/OmniL10nUntranslatedSourceLiterals.txt`）へ入れる。
 
 ## 製品判断待ち
+
+### SAMPLES-BRG-001: URP Package Samples の Scene BRG が有効にならない（解決）
+
+- 状態: 解決（2026-10-01）。BRG を有効にして見えた差も解決した（下の「BRG で見えた差」）。
+- Fact（原因）: Scene BRG の自動準備は、有効な URP 資産の全 Renderer の Render Objects の上書き Pass を検査する（`OmniRenderObjectsBrgCompatibilityValidator.TryValidateActiveRendererData`）。上書き Pass は BRG が描く物体も描き直すので、DOTS instancing と Radial の投影が要る。`PackageSamplesURPAsset` の `OcclusionEffect_Renderer` は Shader Graph（`Dither_Graph`）で上書きしており、検査は `.shader` のソースしか読めず Unknown として止めていた。一方、BRG の sidecar は Radial 化した Shader Graph をそのまま描く（`RadialSceneBrgEditorIntegration.TryPlanBrgShader`）。
+- 修正: (1) 検査は Shader Graph の上書きを sidecar と同じ基準で判定する（`ValidateShaderGraph`: Radial 契約の宣言、`isSupported`、上書き Pass の vertex に `DOTS_INSTANCING_ON`。`ShaderUtil.GetPassKeywords` で確認）。Radial 化していない Graph は Unknown ではなく非互換として理由を出す。(2) 統合切替は、有効な URP 資産の Render Objects の上書き Material も Scene の Material と一緒に Radial へ切り替え、標準で戻す（`OmniMaterialShaderSwitchService.CollectRenderObjectsOverrideMaterials`）。製品の上書き（`Custom/StencilOnly`）は Radial 契約を直接持つので変わらない。
+- 確認: 対数へ切り替えた OcclusionEffect（BRG resident 7）と 3DSkybox（205）で Scene BRG が Active。OcclusionEffect の点描（上書き Pass）は BRG でも標準と同じ位置に描かれた。
+- 標準のとき（ユーザー判断 2026-10-01、案A）: 標準の Scene でも BRG は物体を描く（Terminal の標準状態で resident 293）。Editor の自動準備は、読み込み済み Scene に有効な RadialCamera が無ければ、上書き Pass に Radial 契約を要求せず DOTS instancing だけを要求する。後から RadialCamera が有効になったら描画前に検査し直し、通らなければ BRG を止める（`RadialCamera.Enabled` と Edit Mode のプロパティ変更、状態は Domain Reload をまたいで `SessionState` に保持）。Player Build は常に Radial 契約を要求する。確認: OcclusionEffect を標準で開くと BRG Active（Error なし）、Play 中に RadialCamera を足すとその場で Disabled＋Error、Play を出ると Active、対数→標準の往復で Error なし。
+- BRG で見えた差（解決）:
+  - 3DSkybox の街の並び: Scene BRG が Camera の Culling Mask を無視し、ミニチュアの街が別の Camera にも描かれていた。culling callback で batch の layer を照合するよう直した（`RadialSceneBatchBackend.IsLayerExcluded`）。
+  - 暗さ（OcclusionEffect の柱など）: Samples の Renderer は URP Forward で、Forward の追加ライト（2本目の平行光など）は BRG の物体に当たらない（Hub の DEP-001 でも Forward だけ色が違った）。Forward の Camera がある間は Legacy で描くようにした（`RadialSceneBatchRendererService`）。回帰用の `OmniVerification_URP` の既定 Renderer は Forward+ にした（Scene View の Camera が Forward で BRG を止めないように）。
+  - Reflection Probes の反射: Legacy の Radial は保守 Bounds（原点中心、約1万 m）を Renderer に設定するので、Forward が物体ごとに選ぶ Reflection Probe が変わり、空だけが映った。probeAnchor では変わらなかった。Samples は Scene を開いている間だけ Renderer をメモリ上で Forward+ にする（`ExternalVerificationProjects.md`）。Forward+ は Probe を画素ごとに引き、Scene BRG も使える。
+- 関連: `Assets/Omni/Editor/Build/OmniRenderObjectsBrgCompatibilityValidator.cs`、`Assets/Omni/Converter/OmniMaterialShaderSwitchService.cs`、`Assets/Omni/Editor/BatchRendering/RadialSceneBrgEditorIntegration.cs`、`Assets/Omni/Runtime/BatchRendering/RadialSceneBatchRendererService.cs`。
+
+### SAMPLES-RADIAL-001: URP Package Samples の対数（Radial）対応の残り
+
+- 状態（2026-10-01、18 Scene を標準と対数で撮って比べた）: 18 Scene すべてで統合切替が成功し、下の BlitToRTHandle・DepthBlit・Lit を除く 15 Scene は標準と同じ画像になった（KeepFrame と LensFlareShowroom は Play で確認）。BRG は Particle だけ・材質なしの2 Scene を除いて Active。
+- BlitToRTHandle: 前のフレームの色を写す効果なので、撮るまでの再描画の回数で絵が変わる（標準でも再描画を重ねると同じ球の並びになる）。Radial の問題ではない。
+- DepthBlit: 深度バッファの生の値を色として重ねるサンプル。Radial は描画中だけ near／far を変え、深度も写像後の値なので、生の値の見え方が変わる。物理の深度として使う効果（SSAO など）は補正が要るが（`OmniUniversalInvariants.md`）、生の値を表示するだけの効果は対象外とした。
+- Lit: 文字の `3DText.shader` は固定機能（SetTexture）の Shader で、変換器は Fail Closed で拒否する。外部資産の元ファイルは変えない規約なので、変換できない Shader に代わりの URP Shader を登録する仕組み（`OmniRadialShaderSubstitutes`、`RadialGenerator.md`）を製品に足し、開発環境だけの登録表と代わりの Shader を `Assets/Development/Samples/UrpPackageSamples/` に置いた。これで Lit も切替が成功し（86 材質、エラーなし）、文字は対数でも描かれ、標準へ戻すと元の Shader に戻る。
+- Lit の床（制約、未対応）: 床は Unity 標準の Plane を 50 倍したもの（三角形1つ約 50 m）で、対数では手前の台（Podium）とその上の文字を覆う。Scene BRG でも Legacy でも同じで、床を 200×200 に分けると標準と同じ絵になった（診断コマンド `subdivide-floor-planes`）。巨大な三角形は Radial の既知の制約（`RadialGenerator.md`）。サンプルの元ファイルは変えないので、この Scene はこの差を残す。
 
 ### UB-009: 既にRadial対応済みの独自Materialの表示
 

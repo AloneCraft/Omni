@@ -529,6 +529,28 @@ namespace Omni.BatchRendering.Tests
         }
 
         /// <summary>
+        /// BRGではUnityがdraw commandをlayerで選別しないため、CameraのCulling Maskに無いlayerの描画束を
+        /// culling側で除外します（Camera Stackingで別Camera用のlayerが全Cameraに描かれた不具合の回帰）。
+        /// </summary>
+        [TestCase(0, 0xFFFFFFFFu, false)]
+        [TestCase(4, 0x25u, true)]
+        [TestCase(0, 0x25u, false)]
+        [TestCase(5, 0x25u, false)]
+        [TestCase(31, 0x80000000u, false)]
+        [TestCase(31, 0x7FFFFFFFu, true)]
+        [TestCase(-1, 0u, false)]
+        [TestCase(32, 0u, false)]
+        public void IsLayerExcluded_CameraのCullingMaskに無いlayerを除外する(
+            int layer,
+            uint cullingLayerMask,
+            bool expected)
+        {
+            Assert.That(
+                RadialSceneBatchBackend.IsLayerExcluded(layer, cullingLayerMask),
+                Is.EqualTo(expected));
+        }
+
+        /// <summary>
         /// URPのDirectional shadowはCamera描画中にLight viewとしてBRGへ来ます。
         /// Light自身のview IDにはcamera-relative packetがないため、描画中Cameraのslotを使います。
         /// </summary>

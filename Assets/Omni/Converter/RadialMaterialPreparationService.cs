@@ -174,7 +174,20 @@ namespace Omni.Converter
                 return true;
             }
 
-            string shaderPath=AssetDatabase.GetAssetPath(source);
+            // 変換できないShaderに利用者が代わりのURP Shaderを登録していれば、そこからRadial版を作ります。
+            // 元のShaderは検証を通さないまま残り、Materialを戻すときは元のShaderへ戻ります。
+            Shader conversionSource=source;
+            if(OmniRadialShaderSubstitutes.TryGetSubstitute(source,out Shader substitute,out string substituteReason))
+            {
+                conversionSource=substitute;
+            }
+            else if(!string.IsNullOrEmpty(substituteReason))
+            {
+                reason=substituteReason;
+                return false;
+            }
+
+            string shaderPath=AssetDatabase.GetAssetPath(conversionSource);
             if(shaderPath.StartsWith(
                     "Packages/com.unity.render-pipelines.universal/",
                     StringComparison.OrdinalIgnoreCase))

@@ -26,6 +26,7 @@ namespace Omni.BatchRendering
         BackendUnavailable = 1 << 11,
         MeshBoundsInvariantRecovery = 1 << 12,
         LightProbeSpaceChanged = 1 << 13,
+        CameraRenderingPathChanged = 1 << 14,
     }
 
 #if UNITY_EDITOR
@@ -87,6 +88,14 @@ namespace Omni.BatchRendering
         private static readonly Omni.Diagnostics.OmniBenchmarkSceneBrgStatusProvider
             s_BenchmarkStatusProvider = GetBenchmarkStatus;
         private static string s_LastFailureReason = string.Empty;
+
+        /// <summary>
+        /// URP Forward の Camera が描くため Scene BRG を使わず Legacy で描いている間 true です。
+        /// Forward の追加ライトは物体ごとの一覧で渡され、BRG（DOTS instancing）の物体には当たらないためです。
+        /// </summary>
+        private static bool s_ForwardRenderingBlocked;
+        private static bool s_ForwardRenderingLogged;
+        private static Camera[] s_CameraScratch = new Camera[8];
         private static readonly HashSet<RadialBrgSceneManifest> s_SceneManifests = new();
         private static readonly HashSet<MeshRenderer> s_VisibilityUpdateRequests =
             new();
@@ -796,6 +805,25 @@ namespace Omni.BatchRendering
             }
 #endif
 
+            if (RadialBatchRendererRegistry.Mode != RadialSceneBatchBackendMode.Legacy)
+            {
+                // 描画より前に、Forward の Camera があれば Legacy へ戻し、無くなったら作り直します。
+                Camera forwardCamera = FindForwardPerObjectLightCamera();
+                if (forwardCamera != null)
+                {
+                    BlockForForwardRendering(forwardCamera);
+                    return;
+                }
+
+                if (s_ForwardRenderingBlocked)
+                {
+                    s_ForwardRenderingBlocked = false;
+                    s_ForwardRenderingLogged = false;
+                    s_LastFailureReason = string.Empty;
+                    RequestRebuild(RadialSceneBatchRebuildReason.CameraRenderingPathChanged);
+                }
+            }
+
             if (RadialBatchRendererRegistry.Mode == RadialSceneBatchBackendMode.Legacy)
             {
                 ReleaseBackend();
@@ -893,6 +921,92 @@ namespace Omni.BatchRendering
             }
             s_Driver = null;
             s_ShuttingDown = false;
+        }
+
+        /// <summary>Scene BRG が URP Forward の Camera のために Legacy で描いている間 true です。</summary>
+        internal static bool ForwardRenderingBlockedForDiagnostics => s_ForwardRenderingBlocked;
+
+        /// <summary>
+        /// 描画対象の Game Camera と Scene View の Camera のうち、URP Forward の Renderer を使うものを返します。
+        /// 無ければ null です。
+        /// </summary>
+        private static Camera FindForwardPerObjectLightCamera()
+        {
+            int count = Camera.allCamerasCount;
+            if (s_CameraScratch.Length < count)
+            {
+                s_CameraScratch = new Camera[Mathf.NextPowerOfTwo(count)];
+            }
+
+            count = Camera.GetAllCameras(s_CameraScratch);
+            Camera found = null;
+            for (int index = 0; index < count; index++)
+            {
+                Camera camera = s_CameraScratch[index];
+                s_CameraScratch[index] = null;
+                if (found == null && camera != null &&
+                    camera.cameraType == CameraType.Game &&
+                    OmniCameraRenderingPath.UsesForwardPerObjectLights(camera))
+                {
+                    found = camera;
+                }
+            }
+
+#if UNITY_EDITOR
+            if (found == null)
+            {
+                foreach (UnityEditor.SceneView sceneView in UnityEditor.SceneView.sceneViews)
+                {
+                    if (sceneView != null && sceneView.camera != null &&
+                        OmniCameraRenderingPath.UsesForwardPerObjectLights(sceneView.camera))
+                    {
+                        found = sceneView.camera;
+                        break;
+                    }
+                }
+            }
+#endif
+            return found;
+        }
+
+        /// <summary>
+        /// Scene BRG を解放して Legacy（元の Renderer）へ戻します。Fail Closed: 追加ライトを渡せない経路で
+        /// もっともらしいが誤った照明を描きません。Forward の Camera が無くなると Tick で作り直します。
+        /// </summary>
+        private static void BlockForForwardRendering(Camera camera)
+        {
+            s_ForwardRenderingBlocked = true;
+            s_LastFailureReason =
+                "Scene BRG is not used while camera '" + camera.name + "' renders with URP Forward. " +
+                "Forward passes additional lights per object, which BatchRendererGroup instances cannot " +
+                "read. Use Forward+ to draw with Scene BRG.";
+            ReleaseBackend();
+            s_RebuildRequested = false;
+            s_PendingRebuildReasons = RadialSceneBatchRebuildReason.None;
+            s_PatchRequested = false;
+            ClearPendingMembershipRequests();
+            s_VisibilityUpdateRequests.Clear();
+            if (!s_ForwardRenderingLogged)
+            {
+                s_ForwardRenderingLogged = true;
+                Debug.Log(FormatTimestampedLog("[Omni][Scene BRG] " + s_LastFailureReason));
+            }
+        }
+
+        /// <summary>
+        /// Tick と描画の間に Camera の Renderer が Forward へ替わった場合（同じ更新内で切り替えて撮る等）も、
+        /// その Camera の culling より前に Legacy へ戻します。
+        /// </summary>
+        private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
+        {
+            if (s_Backend == null || camera == null ||
+                (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView) ||
+                !OmniCameraRenderingPath.UsesForwardPerObjectLights(camera))
+            {
+                return;
+            }
+
+            BlockForForwardRendering(camera);
         }
 
         private static void ForwardSharedCameraPacket(
@@ -1306,6 +1420,7 @@ namespace Omni.BatchRendering
             SceneManager.sceneUnloaded += OnSceneUnloaded;
             SceneManager.activeSceneChanged += OnActiveSceneChanged;
             OmniLightProbeSpace.LightProbeSpaceChanged += OnLightProbeSpaceChanged;
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
             Application.quitting += Shutdown;
             s_Subscribed = true;
         }
@@ -1321,6 +1436,7 @@ namespace Omni.BatchRendering
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
             SceneManager.activeSceneChanged -= OnActiveSceneChanged;
             OmniLightProbeSpace.LightProbeSpaceChanged -= OnLightProbeSpaceChanged;
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             Application.quitting -= Shutdown;
             s_Subscribed = false;
         }

@@ -768,6 +768,39 @@ namespace Omni.Editor.Manager.Tests
             return names;
         }
 
+        [Test]
+        public void CollectRenderObjectsOverrideMaterials()
+        {
+            {
+                //Samples の URP 資産は OcclusionEffect の Render Objects の上書き材質を返す
+                var samples=AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset>(
+                    "Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/SharedAssets/Settings/PackageSamplesURPAsset.asset");
+                Assert.That(samples,Is.Not.Null);
+                List<string> paths=OmniMaterialShaderSwitchService.CollectRenderObjectsOverrideMaterials(samples)
+                    .ConvertAll(AssetDatabase.GetAssetPath);
+                Assert.That(paths,Does.Contain(
+                    "Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/RendererFeatures/OcclusionEffect/Dither_Material.mat"));
+            }
+            {
+                //製品の PC_High は Radial 契約を直接持つ StencilOnly_Mat だけを返す
+                var pcHigh=AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset>(
+                    "Assets/Settings/PC/PC_High.asset");
+                Assert.That(pcHigh,Is.Not.Null);
+                List<Material> materials=OmniMaterialShaderSwitchService.CollectRenderObjectsOverrideMaterials(pcHigh);
+                Assert.That(materials,Is.Not.Empty);
+                foreach(Material material in materials)
+                {
+                    Assert.That(AssetDatabase.GetAssetPath(material),
+                        Is.EqualTo("Assets/Scenes/Terminal/Art/Props/Materials/StencilOnly_Mat.mat"));
+                    Assert.That(RadialMaterialContract.DeclaresRadialTransform(material),Is.True);
+                }
+            }
+            {
+                //URP 資産が無ければ空
+                Assert.That(OmniMaterialShaderSwitchService.CollectRenderObjectsOverrideMaterials(null),Is.Empty);
+            }
+        }
+
         private static int GetSerializedQueue(Material material)
         {
             var serialized=new SerializedObject(material);

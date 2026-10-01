@@ -43,6 +43,10 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 
 ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接続できないGraph、fullscreen用途、対応外pass、必要なPropertyやincludeを安全に解決できないassetは、黙って通常の成功結果へ混ぜません。
 
+変換できないShader（固定機能、Built-in専用など）は、利用者が登録表 `OmniRadialShaderSubstitutes`（Create > Omni > Radial Shader Substitutes）で代わりのURP Shaderを指定できます。Materialを切り替えるときだけ代わりのShaderからRadial版を生成し、元のShaderとそのファイルは変えません（標準へ戻すと元のShaderへ戻る）。代わりのShaderは元の全Propertyを同じ名前・同じ型で宣言し、`Hidden/` 以外の名前で、通常の検証を通らなければなりません。表どうしが食い違う、Propertyが足りないなどの場合は理由を出して変換しません（`OmniRadialShaderSubstitutes.TryGetSubstitute`、`RadialMaterialPreparationService`）。
+
+1つの三角形が線形域（`linearRadius`）より大きく、対数の範囲まで伸びる面（例: Unity標準のPlaneを50倍した床、三角形1つが約50 m）は、頂点ごとの写像では被覆と深度が崩れ、近くの物体を覆うことがあります。こうした面は分割して作ります（`LogDepthGpuTests` の巨大床の診断、DEP-003/004）。
+
 ## 描画・深度・照明
 
 Color、Depth、Picking、境界の投影は同じ空間契約を満たします。`HlslRadialDepthRewrite`と`RadialInject.hlsl`の出力は、対応するForward passで整合していなければなりません。Physical Lighting Dataを注入できないLit経路はFail Closedです。

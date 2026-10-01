@@ -38,8 +38,16 @@ namespace Omni.Editor.Build
             "Assets/Omni/Verification/Settings/",
         };
 
-        /// <summary>現在の URP Asset が保持する全 RendererData を検証します。</summary>
-        internal static bool TryValidateActiveRendererData(out string reason)
+        /// <summary>現在の URP Asset が保持する全 RendererData を、Radial 投影まで要求して検証します（Build 用）。</summary>
+        internal static bool TryValidateActiveRendererData(out string reason) =>
+            TryValidateActiveRendererData(true, out reason);
+
+        /// <summary>
+        /// 現在の URP Asset が保持する全 RendererData を検証します。
+        /// <paramref name="requireRadialProjection"/> が false なら、上書き Pass には BRG の instance を読めること
+        /// （DOTS instancing）だけを要求します。RadialCamera が無い Scene では Radial 投影を使わないためです。
+        /// </summary>
+        internal static bool TryValidateActiveRendererData(bool requireRadialProjection, out string reason)
         {
             reason = string.Empty;
             UniversalRenderPipelineAsset pipeline =
@@ -54,7 +62,7 @@ namespace Omni.Editor.Build
             for (int index = 0; index < rendererDataList.Length; index++)
             {
                 if (rendererDataList[index] is UniversalRendererData rendererData &&
-                    !TryValidateRendererData(rendererData, out reason))
+                    !TryValidateRendererData(rendererData, requireRadialProjection, out reason))
                 {
                     return false;
                 }
@@ -88,9 +96,15 @@ namespace Omni.Editor.Build
             return true;
         }
 
+        /// <summary>一つの RendererData に含まれる有効な Render Objects を、Radial 投影まで要求して検証します。</summary>
+        internal static bool TryValidateRendererData(
+            UniversalRendererData rendererData,
+            out string reason) => TryValidateRendererData(rendererData, true, out reason);
+
         /// <summary>一つの RendererData に含まれる有効な Render Objects を検証します。</summary>
         internal static bool TryValidateRendererData(
             UniversalRendererData rendererData,
+            bool requireRadialProjection,
             out string reason)
         {
             reason = string.Empty;
@@ -148,7 +162,7 @@ namespace Omni.Editor.Build
                 }
 
                 OmniBrgOverrideCompatibility compatibility =
-                    ValidateShader(shader, passIndex, out string detail);
+                    ValidateShader(shader, passIndex, requireRadialProjection, out string detail);
                 if (compatibility == OmniBrgOverrideCompatibility.Compatible)
                 {
                     continue;
@@ -165,11 +179,17 @@ namespace Omni.Editor.Build
 
         internal static OmniBrgOverrideCompatibility ValidateSourceForTests(
             string source,
-            out string reason) => ValidateSource(source, out reason);
+            out string reason) => ValidateSource(source, true, out reason);
+
+        internal static OmniBrgOverrideCompatibility ValidateSourceForTests(
+            string source,
+            bool requireRadialProjection,
+            out string reason) => ValidateSource(source, requireRadialProjection, out reason);
 
         private static OmniBrgOverrideCompatibility ValidateShader(
             Shader shader,
             int passIndex,
+            bool requireRadialProjection,
             out string reason)
         {
             reason = string.Empty;
@@ -192,10 +212,15 @@ namespace Omni.Editor.Build
             }
 
             string path = AssetDatabase.GetAssetPath(shader);
+            if (!string.IsNullOrWhiteSpace(path) &&
+                path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+            {
+                return ValidateShaderGraph(shader, passIndex, requireRadialProjection, out reason);
+            }
             if (string.IsNullOrWhiteSpace(path) ||
                 !path.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
             {
-                reason = "Only source-backed .shader override passes can be proven BRG-compatible.";
+                reason = "Only source-backed .shader or Radial Shader Graph override passes can be proven BRG-compatible.";
                 return OmniBrgOverrideCompatibility.Unknown;
             }
             if (!TryReadSourceClosure(path, out string source, out reason))
@@ -203,11 +228,72 @@ namespace Omni.Editor.Build
                 return OmniBrgOverrideCompatibility.Unknown;
             }
 
-            return ValidateSource(source, out reason);
+            return ValidateSource(source, requireRadialProjection, out reason);
+        }
+
+        /// <summary>
+        /// Shader Graph の override pass を、Scene BRG の sidecar と同じ基準で判定します。
+        /// sidecar は Radial 化した Shader Graph を複製せずそのまま描きます（Shader Graph の importer が
+        /// DOTS instancing の variant を作るため。RadialSceneBrgEditorIntegration.TryPlanBrgShader）。
+        /// override pass も同じ Graph なら BRG の instance と Radial 投影を読めます。ソースを文字列で読めない代わりに、
+        /// Radial 契約の宣言と、その pass の vertex program が DOTS_INSTANCING_ON を持つことを確かめます。
+        /// </summary>
+        internal static OmniBrgOverrideCompatibility ValidateShaderGraph(
+            Shader shader,
+            int passIndex,
+            out string reason) => ValidateShaderGraph(shader, passIndex, true, out reason);
+
+        /// <summary>
+        /// <paramref name="requireRadialProjection"/> が false なら Radial 契約を要求せず、
+        /// DOTS instancing の variant だけを確かめます。
+        /// </summary>
+        internal static OmniBrgOverrideCompatibility ValidateShaderGraph(
+            Shader shader,
+            int passIndex,
+            bool requireRadialProjection,
+            out string reason)
+        {
+            if (requireRadialProjection && !Omni.RadialMaterialContract.DeclaresRadialTransform(shader))
+            {
+                reason = "Shader Graph override is not converted to Radial. Switch the loaded Scenes to " +
+                    "Radial rendering so that the override Material is converted.";
+                return OmniBrgOverrideCompatibility.Incompatible;
+            }
+            if (!shader.isSupported)
+            {
+                reason = "Shader Graph is not supported on this platform.";
+                return OmniBrgOverrideCompatibility.Incompatible;
+            }
+            if (!Omni.Converter.OmniUrpSubshader.TryGetIndex(shader, out int subshaderIndex))
+            {
+                reason = "URP SubShader was not found.";
+                return OmniBrgOverrideCompatibility.Incompatible;
+            }
+
+            ShaderData.Pass pass = ShaderUtil.GetShaderData(shader).GetSubshader(subshaderIndex).GetPass(passIndex);
+            if (!pass.HasShaderStage(UnityEditor.Rendering.ShaderType.Vertex))
+            {
+                reason = "Override pass has no vertex program.";
+                return OmniBrgOverrideCompatibility.Incompatible;
+            }
+
+            var id = new PassIdentifier((uint)subshaderIndex, (uint)passIndex);
+            foreach (LocalKeyword keyword in ShaderUtil.GetPassKeywords(shader, in id, UnityEditor.Rendering.ShaderType.Vertex))
+            {
+                if (string.Equals(keyword.name, "DOTS_INSTANCING_ON", StringComparison.Ordinal))
+                {
+                    reason = string.Empty;
+                    return OmniBrgOverrideCompatibility.Compatible;
+                }
+            }
+
+            reason = "DOTS_INSTANCING_ON variant is missing in the Shader Graph override pass.";
+            return OmniBrgOverrideCompatibility.Incompatible;
         }
 
         private static OmniBrgOverrideCompatibility ValidateSource(
             string source,
+            bool requireRadialProjection,
             out string reason)
         {
             if (string.IsNullOrWhiteSpace(source))
@@ -227,8 +313,9 @@ namespace Omni.Editor.Build
                 reason = "Vertex instance ID declaration or setup is missing.";
                 return OmniBrgOverrideCompatibility.Incompatible;
             }
-            if (!source.Contains(RadialInjectPath, StringComparison.Ordinal) ||
-                !source.Contains("OMNI_BRG_SIDECAR", StringComparison.Ordinal))
+            if (requireRadialProjection &&
+                (!source.Contains(RadialInjectPath, StringComparison.Ordinal) ||
+                 !source.Contains("OMNI_BRG_SIDECAR", StringComparison.Ordinal)))
             {
                 reason = "Omni Radial BRG projection contract is missing.";
                 return OmniBrgOverrideCompatibility.Incompatible;

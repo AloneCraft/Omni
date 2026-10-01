@@ -896,7 +896,10 @@ namespace Omni.Verification.Editor
             list.GetArrayElementAtIndex(0).objectReferenceValue = forward;
             list.InsertArrayElementAtIndex(1);
             list.GetArrayElementAtIndex(1).objectReferenceValue = forwardPlus;
-            SetSerialized(serialized, "m_DefaultRendererIndex", 0);
+            // 既定は Forward+。Renderer を明示しない Camera（Play 中の Scene View など）が Forward で描くと、
+            // Scene BRG は追加ライトを渡せないので Legacy へ戻ります（RadialSceneBatchRendererService）。
+            // 回帰用の Camera は Play 中に Forward／Forward+ を名前で選ぶので、この既定は使いません。
+            SetSerialized(serialized, "m_DefaultRendererIndex", 1);
             // Volume Profile は持たない（開発用ホストの Volume は URP 3D Sample 由来で配布しない）。
             SetSerialized(serialized, "m_VolumeProfile", null);
             foreach ((string path, object value) in VerificationPipelineSettings)

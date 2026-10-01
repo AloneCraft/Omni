@@ -55,7 +55,7 @@ Logical 値は必要な境界まで保持します。CameraやViewに依存す�
 | Android、iOS、tvOS、visionOS | 非対応。RadialCameraを含むPlayer buildをFail Closed |
 | WebGL 2、OpenGL ES 3.0、macOSのOpenGL | 非対応（Shader Model 4.5未満）。RadialCameraを含むPlayer buildをFail Closed |
 
-ビルド時の検査は `OmniBuildTargetCapabilityValidator`（`OmniForwardRenderingPathValidator` から呼ぶ）です。開発用ホストの4つの品質レベル（Mobile Low／Mobile High／PC Low／PC High、URP 3D Sample由来）は検証用の設定で、製品の品質プロファイルではありません。
+ビルド時の検査は `OmniBuildTargetCapabilityValidator`（`OmniForwardRenderingPathValidator` から呼ぶ）です。開発用ホストの2つの品質レベル（Mobile High／PC High、URP 3D Sample由来。Mobile Low と PC Low は 2026-10-01 に削除）は検証用の設定で、製品の品質プロファイルではありません。
 
 ## Editor と入力
 

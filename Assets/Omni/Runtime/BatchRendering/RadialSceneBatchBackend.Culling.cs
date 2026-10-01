@@ -130,7 +130,8 @@ namespace Omni.BatchRendering
                     return default;
                 }
                 CountOutput(context.cullingPlanes, failOpen, perInstanceCommands,
-                    reflectionStaticMask, out int visibleCount, out int commandCount);
+                    reflectionStaticMask, context.cullingLayerMask,
+                    out int visibleCount, out int commandCount);
                 if (context.viewType == BatchCullingViewType.Camera)
                 {
                     EntityId cameraViewId = context.viewID.GetEntityId();
@@ -248,6 +249,7 @@ namespace Omni.BatchRendering
             bool failOpen,
             bool forcePerInstance,
             bool[] reflectionStaticMask,
+            uint cullingLayerMask,
             out int visibleCount,
             out int commandCount)
         {
@@ -256,6 +258,7 @@ namespace Omni.BatchRendering
             for (int batchIndex = 0; batchIndex < m_Batches.Length; batchIndex++)
             {
                 SceneBatchData batch = m_Batches[batchIndex];
+                if (IsLayerExcluded(batch.Layer, cullingLayerMask)) continue;
                 int batchVisible = 0;
                 for (int offset = 0; offset < batch.InstanceCount; offset++)
                 {
@@ -287,6 +290,7 @@ namespace Omni.BatchRendering
             for (int batchIndex = 0; batchIndex < m_Batches.Length; batchIndex++)
             {
                 SceneBatchData batch = m_Batches[batchIndex];
+                if (IsLayerExcluded(batch.Layer, context.cullingLayerMask)) continue;
                 bool oneCommandPerInstance = batch.Transparent != 0 || forcePerInstance;
                 int opaqueVisibleStart = visibleCount;
                 for (int offset = 0; offset < batch.InstanceCount; offset++)
@@ -324,6 +328,18 @@ namespace Omni.BatchRendering
                     commandCount++;
                 }
             }
+        }
+
+        /// <summary>
+        /// 描画束の Unity layer が view の culling layer mask（Camera の Culling Mask）に含まれないなら true です。
+        /// BRG では Unity が draw command を layer で選別しないので、culling callback 側で除外します
+        /// （Entities Graphics の DrawCommandGeneration と同じ）。除外しないと、別の Camera 用の layer
+        /// （Camera Stacking のミニチュアなど）まで全 Camera に描かれます。
+        /// </summary>
+        internal static bool IsLayerExcluded(int layer, uint cullingLayerMask)
+        {
+            if (layer < 0 || layer > 31) return false;
+            return ((1u << layer) & cullingLayerMask) == 0u;
         }
 
         internal static int RequiredVisibleSlotCount(

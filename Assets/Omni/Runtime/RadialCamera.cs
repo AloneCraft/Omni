@@ -277,6 +277,18 @@ namespace Omni
         }
 
         /// <summary>
+        /// RadialCameraが有効になったときに呼ばれます。Editorの Scene BRG は、RadialCameraが無いSceneでは
+        /// Render Objects の上書きに Radial 投影を要求せずに有効になるため、Play中に RadialCamera が
+        /// 有効になったらその場で止めて検査し直します（Editor だけが購読します）。
+        /// </summary>
+        internal static event System.Action Enabled;
+
+        private void OnEnable()
+        {
+            Enabled?.Invoke();
+        }
+
+        /// <summary>
         /// Cameraが（Inspectorの「Remove Component」等で）取り除かれたら、道連れに自身も
         /// 削除します。RadialCameraはCamera無しでは意味を持たないデータホルダなので、
         /// 昔の<c>[RequireComponent(typeof(Camera))]</c>（Camera削除をブロックする方向）ではなく、
