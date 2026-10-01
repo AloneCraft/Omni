@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using Omni.Celestial;
 using Omni.SolarSystem.Ephemeris;
@@ -260,10 +261,11 @@ namespace Omni.SolarSystem.Tests{
         [Test]
         public void SatelliteTopologyAndGmTableAreConsistent(){
             Assert.That(SolarBodies.Satellites.Length,Is.EqualTo(19));
-            Assert.That(SolarBodies.Total,Is.EqualTo(SolarBodies.Count+19));
+            Assert.That(SolarBodies.Total,Is.EqualTo(29));Assert.That(SolarBodies.All.Length,Is.EqualTo(29));Assert.That(SolarBodies.Primary.Length,Is.EqualTo(10));
+            Assert.That(SolarBodies.All.Distinct().Count(),Is.EqualTo(29),"全天体は重複しない");
             var ids=new HashSet<int>();
             var counts=new Dictionary<SolarBody,int>();
-            foreach(SolarBody body in SolarBodies.All){Assert.That(ids.Add(SolarBodies.NaifId(body)),Is.True,body.ToString());}
+            foreach(SolarBody body in SolarBodies.Primary){Assert.That(ids.Add(SolarBodies.NaifId(body)),Is.True,body.ToString());}
             foreach(SolarBody satellite in SolarBodies.Satellites){
                 Assert.That(ids.Add(SolarBodies.NaifId(satellite)),Is.True,satellite.ToString());
                 SolarBody parent=SolarBodies.Parent(satellite);
@@ -288,7 +290,7 @@ namespace Omni.SolarSystem.Tests{
         [Test]
         public void GmMassesAgreeWithSharedCatalog(){
             CelestialCatalogSnapshot catalog=CelestialCatalogRuntime.GetSnapshotOrThrow();
-            foreach(SolarBody body in SolarBodies.All){
+            foreach(SolarBody body in SolarBodies.Primary){
                 Assert.That(catalog.TryGet(body.ToString(),out CelestialBodySnapshot snapshot),Is.True,body.ToString());
                 Assert.That(double.TryParse(snapshot.Physical.Mass.ToString(),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double catalogMass),Is.True,body.ToString());
                 double fromGm=BodyGm.MassKg(body);
@@ -319,7 +321,7 @@ namespace Omni.SolarSystem.Tests{
             SolarSystemEphemeris.Evaluate(t+86400,SolarSystemEphemeris.DefaultMoonMassFraction,later);
             // 自転の向きは 10 分後の本初子午線で判定します（1 日後だと火星は 350.9° 回って −9° に見え、逆行と誤判定した）。
             SolarSystemEphemeris.Evaluate(t+600,SolarSystemEphemeris.DefaultMoonMassFraction,soon);
-            foreach(SolarBody body in SolarBodies.All){
+            foreach(SolarBody body in SolarBodies.Primary){
                 Assert.That(catalog.TryGet(body.ToString(),out CelestialBodySnapshot snapshot),Is.True,body.ToString());
                 Assert.That(snapshot.Physical.AxialTiltDegrees.TryToFloat(out float tilt),Is.True);
                 Double3 pole=frame.BodyToEcliptic[(int)body]*new Double3(0,0,1);

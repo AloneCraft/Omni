@@ -90,5 +90,26 @@ namespace Omni.SolarSystem.Editor{
             mesh.bounds=new Bounds(Vector3.zero,new Vector3(extent,0.001f,extent));
             return mesh;
         }
+
+        /// <summary>
+        /// Tools/PrepareSolarSystemSatellites.py が書く実形状のメッシュ（.mesh.bytes: "SSMESH1\0"、頂点数と三角形数、
+        /// 位置・法線・UV の float32、索引 uint32）から Mesh を作ります。位置は Mesh ローカル（X=本初子午線、Y=北極、Z=東経90°）で各軸 ±0.5。
+        /// </summary>
+        public static Mesh CreateFromBytes(byte[] data,string name){
+            if(data==null||data.Length<16||System.Text.Encoding.ASCII.GetString(data,0,7)!="SSMESH1"){throw new ArgumentException("実形状メッシュの形式が不正です: "+name);}
+            int vertexCount=BitConverter.ToInt32(data,8),triangleCount=BitConverter.ToInt32(data,12);
+            int offset=16;
+            var positions=new Vector3[vertexCount];var normals=new Vector3[vertexCount];var uvs=new Vector2[vertexCount];
+            for(int i=0;i<vertexCount;i++){positions[i]=new Vector3(BitConverter.ToSingle(data,offset),BitConverter.ToSingle(data,offset+4),BitConverter.ToSingle(data,offset+8));offset+=12;}
+            for(int i=0;i<vertexCount;i++){normals[i]=new Vector3(BitConverter.ToSingle(data,offset),BitConverter.ToSingle(data,offset+4),BitConverter.ToSingle(data,offset+8));offset+=12;}
+            for(int i=0;i<vertexCount;i++){uvs[i]=new Vector2(BitConverter.ToSingle(data,offset),BitConverter.ToSingle(data,offset+4));offset+=8;}
+            var indices=new int[triangleCount*3];
+            for(int i=0;i<indices.Length;i++){indices[i]=(int)BitConverter.ToUInt32(data,offset);offset+=4;}
+            if(offset!=data.Length){throw new ArgumentException("実形状メッシュのサイズが一致しません: "+name);}
+            var mesh=new Mesh{name=name,indexFormat=vertexCount>65535?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16};
+            mesh.SetVertices(positions);mesh.SetNormals(normals);mesh.SetUVs(0,uvs);mesh.SetIndices(indices,MeshTopology.Triangles,0,true);
+            mesh.bounds=new Bounds(Vector3.zero,Vector3.one);
+            return mesh;
+        }
     }
 }

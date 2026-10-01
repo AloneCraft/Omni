@@ -20,7 +20,7 @@ namespace Omni.SolarSystem.Editor{
     /// Assets/Omni/Demo/SolarSystem/SolarSystem.unity を、役割 ID（SolarSystemGeneratedRole）ごとの差分で生成・更新します。
     /// Scene が無ければ新規作成し、あれば既存の参照・ユーザーオブジェクトを保ったまま生成物だけを更新します（GUID は保持）。
     /// SolarSystemAutomation の build コマンドと EditMode テストから呼ばれます。MenuItem は追加しません。
-    /// 構成: LogicalWorld の直下に 10 天体（単位直径の球 + Radial Lit、LocalScale = IAU 三軸直径）と Main Camera、土星の子に環。
+    /// 構成: LogicalWorld の直下に 29 天体（太陽・惑星・月・衛星 19 個。単位直径の球 + SolarBodyLit、Mimas・Phobos・Deimos は実形状のメッシュ。LocalScale = IAU 三軸直径）と Main Camera、土星の子に環。
     /// ルートに SolarSystem Director、SolarSystem Shading（照明と影の入力）、SolarSystem HUD、Post Process（Directional Light は使いません）。初期姿勢は <see cref="BuildEpochUtc"/> の暦です。
     /// </summary>
     public static class SolarSystemSceneBuilder{
@@ -103,7 +103,7 @@ namespace Omni.SolarSystem.Editor{
                 pose.LocalScale=SolarSystemBody.DiameterScale(body);pose.SyncUnityTransform();
                 var component=pose.GetComponent<SolarSystemBody>();if(component==null){component=pose.gameObject.AddComponent<SolarSystemBody>();}
                 component.Configure(body);EditorUtility.SetDirty(component);
-                Renderer(pose.gameObject,sphere,BodyMaterial(body));
+                Renderer(pose.gameObject,SolarBodies.HasRealShape(body)?RealShapeMesh(body):sphere,BodyMaterial(body));
                 bodies[(int)body]=component;
             }
             Transform saturn=bodies[(int)SolarBody.Saturn].transform;
@@ -140,10 +140,17 @@ namespace Omni.SolarSystem.Editor{
             if(!(inner>1&&outer>inner&&outer<3)){throw new InvalidDataException("環の半径が範囲外です。");}
         }
 
+        /// <summary>実形状の天体（Mimas、Phobos、Deimos）のメッシュ資産。Tools/PrepareSolarSystemSatellites.py が書いたデータから作ります。</summary>
+        private static Mesh RealShapeMesh(SolarBody body){
+            string source=Folder+"/Meshes/"+body+".mesh.bytes";
+            if(!File.Exists(source)){throw new FileNotFoundException("実形状のメッシュデータがありません（Tools/PrepareSolarSystemSatellites.py を実行してください）。",source);}
+            return SaveAsset(SolarSystemMeshBuilder.CreateFromBytes(File.ReadAllBytes(source),body+"Shape"),Folder+"/Meshes/"+body+".asset");
+        }
+
         private static Material BodyMaterial(SolarBody body){
             Material material=ShaderMaterial(Folder+"/Materials/"+body+".mat",body.ToString(),BodyShaderPath);
             Double3 radii=SolarSystemEphemeris.RadiiMeters(body);
-            int kind=body==SolarBody.Sun?1:body==SolarBody.Earth?2:0;
+            int kind=body==SolarBody.Sun?1:body==SolarBody.Earth?2:SolarBodies.HasRealShape(body)?4:0;
             material.SetVector("_SolarBody",new Vector4((int)body,kind,0,0));
             // Mesh ローカル軸（X=本初子午線、Y=北極、Z=東経90°）ごとの半径 (a, c, b)。
             material.SetVector("_SolarRadii",new Vector4((float)radii.X,(float)radii.Z,(float)radii.Y,0));

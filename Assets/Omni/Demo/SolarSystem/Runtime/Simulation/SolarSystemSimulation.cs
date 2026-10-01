@@ -24,11 +24,16 @@ namespace Omni.SolarSystem{
         /// <summary>J2000.0 TT からの経過秒で全天体を評価します。</summary>
         public void Evaluate(double ttSeconds){
             SolarSystemEphemeris.Evaluate(ttSeconds,this.m_MoonMassFraction,this.m_Frame);
-            foreach(SolarBody body in SolarBodies.All){
+            foreach(SolarBody body in SolarBodies.Primary){
                 if(body==SolarBody.Moon){continue;}
                 this.m_Positions[(int)body]=SolarSystemMath.Vector(this.m_Frame.UnityPosition(body));
             }
-            this.m_Positions[(int)SolarBody.Moon]=SolarSystemMath.Add(this.m_Positions[(int)SolarBody.Earth],SolarSystemMath.Vector(this.m_Frame.MoonGeocentricMeters.SwapYZ));
+            // 衛星（月を含む）は親の Logical 位置へ親中心の位置を足して置きます（相対位置が巨大な日心座標の丸めを受けないように）。
+            foreach(SolarBody body in SolarBodies.All){
+                if(!SolarBodies.IsSatellite(body)){continue;}
+                this.m_Positions[(int)body]=SolarSystemMath.Add(this.m_Positions[(int)SolarBodies.Parent(body)],
+                    SolarSystemMath.Vector(this.m_Frame.ParentRelativeEclipticMeters[(int)body].SwapYZ));
+            }
             foreach(SolarBody body in SolarBodies.All){
                 this.m_Rotations[(int)body]=SolarSystemMath.Rotation(this.m_Frame.UnityRotation(body));
             }

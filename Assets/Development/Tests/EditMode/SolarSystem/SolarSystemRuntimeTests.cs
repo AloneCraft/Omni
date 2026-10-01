@@ -227,7 +227,8 @@ namespace Omni.SolarSystem.Tests{
                 foreach(SolarBody body in SolarBodies.All){
                     if(body==SolarBody.Sun){continue;}
                     OrbitEllipse orbit=SolarSystemEphemeris.Orbit(body,tt);
-                    Double3 expected=body==SolarBody.Moon?frame.MoonGeocentricMeters:
+                    // 軌道線は、惑星は日心（地球は地球月系の重心）、衛星（月を含む）は親の天体の中心から見た位置を通る。
+                    Double3 expected=SolarBodies.IsSatellite(body)?frame.ParentRelativeEclipticMeters[(int)body]:
                         body==SolarBody.Earth?frame.EarthMoonBarycenterMeters:frame.EclipticPositionMeters[(int)body];
                     Assert.That((orbit.Point(orbit.CurrentEccentricAnomaly)-expected).Length,Is.LessThan(1e-3),body.ToString());
                 }

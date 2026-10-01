@@ -42,6 +42,7 @@ namespace Omni.SolarSystem{
         }
 
         private static void FillOccluders(SolarSystemFrame frame,SolarBody receiver,Double3 position,Double3 sunWorld,double sunAngle,Matrix3 toLocal,SolarShadingData data){
+            double receiverRadius=SolarSystemEphemeris.RadiiMeters(receiver).X;
             var candidates=new System.Collections.Generic.List<(double angle,SolarBody body)>(4);
             foreach(SolarBody other in SolarBodies.All){
                 if(other==receiver||other==SolarBody.Sun){continue;}
@@ -52,8 +53,9 @@ namespace Omni.SolarSystem{
                 double cosine=Double3.Dot(toOther*(1.0/distance),sunWorld);
                 if(cosine<=0){continue;}
                 double occluderAngle=Math.Asin(radius/distance);
-                // 太陽円板へ重なる可能性のあるものだけ。
-                if(Math.Acos(Math.Clamp(cosine,-1,1))>=sunAngle+occluderAngle){continue;}
+                // 受光天体の表面のどこかで太陽円板へ重なる可能性のあるものだけ（受光天体の大きさ分の余裕を持つ。皆既日食は地球の縁でも起こる）。
+                double receiverMargin=receiverRadius/distance;
+                if(Math.Acos(Math.Clamp(cosine,-1,1))>=sunAngle+occluderAngle+receiverMargin){continue;}
                 candidates.Add((occluderAngle,other));
             }
             // 見かけの大きい順に最大 4 つ。

@@ -86,13 +86,13 @@ namespace Omni.SolarSystem{
             this.AddButton(timeRow,"Reverse",()=>this.m_Director.Clock.ToggleReverse(),80);
             this.AddButton(timeRow,"Now",()=>this.m_Director.SetEpoch(DateTime.UtcNow),64);
             VisualElement gap=new VisualElement();gap.style.width=24;timeRow.Add(gap);
-            foreach(SolarBody body in SolarBodies.All){
+            foreach(SolarBody body in SolarBodies.Primary){
                 SolarBody captured=body;
                 this.AddButton(timeRow,body.ToString(),()=>this.m_Director.JumpTo(captured),76);
             }
             VisualElement viewRow=Row();viewRow.style.marginTop=4;bottom.Add(viewRow);
             Label viewTitle=Text("Overview",12);viewTitle.style.width=96;viewRow.Add(viewTitle);
-            foreach(SolarBody body in SolarBodies.All){
+            foreach(SolarBody body in SolarBodies.Primary){
                 if(body==SolarBody.Moon){continue;}
                 SolarBody captured=body;
                 this.AddButton(viewRow,body==SolarBody.Sun?"Whole Sun":body+" orbit",()=>this.m_Director.ShowOverview(captured),body==SolarBody.Sun?84:104);
@@ -158,7 +158,7 @@ namespace Omni.SolarSystem{
                 int i=(int)body;
                 SolarSystemLabelPlacement placement=this.m_Placements[i];
                 VisualElement marker=this.m_Markers[i];Label name=this.m_Names[i];
-                if(!placement.Visible){marker.style.display=DisplayStyle.None;name.style.display=DisplayStyle.None;continue;}
+                if(!placement.Visible||(SolarBodies.IsSatellite(body)&&!this.SatelliteLabelVisible(body))){marker.style.display=DisplayStyle.None;name.style.display=DisplayStyle.None;continue;}
                 Vector2 screen=new Vector2(placement.X+pixelRect.x,placement.Y+(Screen.height-pixelRect.yMax));
                 Vector2 panel=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,screen);
                 bool large=placement.RadiusPixels>MarkerHideRadiusPixels;
@@ -170,6 +170,27 @@ namespace Omni.SolarSystem{
             }
         }
 
+        /// <summary>画面上で親の天体から離れる距離（画素）。衛星のラベルを出す最小の距離です。</summary>
+        public const float SatelliteLabelMinimumSeparationPixels=28;
+        /// <summary>衛星の軌道線を描く、軌道の見かけの半径（画素）の下限。これより小さいと親の円板の中に潰れます。</summary>
+        public const float SatelliteOrbitMinimumRadiusPixels=12;
+
+        /// <summary>
+        /// 衛星のラベルとマーカーは、親から <see cref="SatelliteLabelMinimumSeparationPixels"/> 以上離れたとき、
+        /// または惑星系（親・その衛星）を追従・移動しているときだけ出します。
+        /// </summary>
+        private bool SatelliteLabelVisible(SolarBody body){
+            SolarBody parent=SolarBodies.Parent(body);
+            SolarSystemCameraController camera=this.m_Director.CameraController;
+            if(camera.CurrentMode!=SolarSystemCameraController.Mode.Free){
+                SolarBody target=camera.Target;
+                if(target==parent||target==body||(SolarBodies.IsSatellite(target)&&SolarBodies.Parent(target)==parent)){return true;}
+            }
+            SolarSystemLabelPlacement child=this.m_Placements[(int)body],owner=this.m_Placements[(int)parent];
+            if(!owner.Visible){return true;}
+            return Mathf.Sqrt((child.X-owner.X)*(child.X-owner.X)+(child.Y-owner.Y)*(child.Y-owner.Y))>=SatelliteLabelMinimumSeparationPixels;
+        }
+
         private void UpdateOrbits(){
             bool show=this.m_Director.OrbitsVisible;
             this.m_OrbitLayer.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
@@ -179,10 +200,18 @@ namespace Omni.SolarSystem{
             foreach(SolarBody body in SolarBodies.All){
                 List<Vector2> line=this.m_OrbitLines[(int)body];
                 if(body==SolarBody.Sun){line.Clear();continue;}
-                SolarBody center=body==SolarBody.Moon?SolarBody.Earth:SolarBody.Sun;
+                SolarBody center=SolarBodies.IsSatellite(body)?SolarBodies.Parent(body):SolarBody.Sun;
+                OrbitEllipse orbit=SolarSystemEphemeris.Orbit(body,tt);
+                if(SolarBodies.IsSatellite(body)){
+                    // 軌道の見かけの半径が小さいと親の円板の中に潰れるので描かない。
+                    double distanceToParent=SolarSystemMath.Difference(this.m_Director.Position(center),this.m_Director.CameraController.Position).Length;
+                    double tanHalf=Math.Tan(camera.fieldOfView*Math.PI/360.0);
+                    double radiusPixels=orbit.SemiMajorAxis/Math.Max(distanceToParent,1)/tanHalf*camera.pixelHeight*0.5;
+                    if(!(radiusPixels>=SatelliteOrbitMinimumRadiusPixels)){line.Clear();continue;}
+                }
                 SolarSystemOrbitProjection.Project(this.m_Director.CameraController.Position,this.m_Director.CameraController.Rotation,
                     camera.fieldOfView,camera.pixelWidth,camera.pixelHeight,this.m_Director,this.m_Director.Position(center),
-                    SolarSystemEphemeris.Orbit(body,tt),line);
+                    orbit,line);
             }
             // 画素 → パネル座標はアフィンなので、2 点の変換から係数を求めて全点に使います。
             Rect pixelRect=camera.pixelRect;
@@ -200,7 +229,7 @@ namespace Omni.SolarSystem{
             foreach(SolarBody body in SolarBodies.All){
                 List<Vector2> line=this.m_OrbitLines[(int)body];
                 if(line==null||line.Count<2){continue;}
-                painter.strokeColor=body==SolarBody.Moon?MoonOrbitColor:OrbitColor;
+                painter.strokeColor=SolarBodies.IsSatellite(body)?MoonOrbitColor:OrbitColor;
                 painter.BeginPath();
                 bool open=false;
                 foreach(Vector2 point in line){

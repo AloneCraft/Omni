@@ -103,7 +103,7 @@ namespace Omni.SolarSystem.Tests{
         [Test]
         public void OccludersAreChosenOnlyWhenTheyOverlapTheSunDisc(){
             SolarShadingData data=ComputeAt(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc));
-            for(int i=0;i<SolarBodies.Count;i++){
+            foreach(SolarBody primary in SolarBodies.Primary){int i=(int)primary;
                 for(int k=0;k<SolarShadingData.OccludersPerBody;k++){
                     float radius=data.Occluders[i*SolarShadingData.OccludersPerBody+k].w;
                     if(radius>0){Assert.Fail($"{(SolarBody)i} に掩蔽体が選ばれています（日食でない時刻）");}

@@ -1,7 +1,8 @@
 // SolarSystemの天体(太陽・惑星・月・衛星)の描画。Radial(対数圧縮)に対応した不透明シェーダーで、keywordは使いません。
 // 照明はURPの主光源を使わず、SolarSystemShadingが毎フレーム入れるglobal配列(Common/SolarShading.hlsl)から、
 // 受光天体の天体固定座標(メートル)で計算します。太陽円板の可視率(日食・月食・衛星の影、半影つき)を拡散光へ掛けます。
-// 材質の種類(_SolarBody.y): 0=拡散面(水星・金星・火星・月・木星型・衛星)、1=太陽(発光と周縁減光)、2=地球(昼夜・街明かり・陸海の反射差・雲・霞)。
+// 材質の種類(_SolarBody.y): 0=拡散面(水星・金星・火星・月・木星型・衛星)、1=太陽(発光と周縁減光)、2=地球(昼夜・街明かり・陸海の反射差・雲・霞)、
+// 4=実形状のメッシュの天体(Mimas・Phobos・Deimos: 法線は楕円体ではなくメッシュの頂点法線)。
 // パス構造・Radial契約・BRG用の約束は、EarthToMoonのLunarSurfaceLitと同じです(全パスでUnityPerMaterialを同一にし、頂点関数は1引数)。
 Shader "Omni/SolarSystem/SolarBodyLit"
 {
@@ -106,6 +107,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 float3 normalWS   : TEXCOORD1;
                 float3 logicalViewDirectionWS : TEXCOORD2;
                 float4 positionOS : TEXCOORD3;
+                float3 normalOS   : TEXCOORD4;
             };
 
             Varyings LitPassVertex(Attributes input)
@@ -130,6 +132,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                     output.logicalViewDirectionWS = GetWorldSpaceNormalizeViewDir(trueWS);
                 }
                 output.positionOS = SolarInvariantDepthPosition(positionOS);
+                output.normalOS = input.normalOS;
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 return output;
             }
@@ -160,6 +163,11 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 else
                 {
                     float3 normalLocal = SolarEllipsoidNormal(positionLocal, _SolarRadii.xyz);
+                    if (kind == 4)
+                    {
+                        // 実形状のメッシュ: 単位直径の物体空間の法線を、直径(2a, 2c, 2b)のスケールの逆転置で天体固定座標へ。
+                        normalLocal = normalize(input.normalOS / (2.0 * _SolarRadii.xyz));
+                    }
                     float3 sunLocal = _SolarSun[body].xyz;
                     float irradiance = _SolarSun[body].w;
                     float sunCosine = dot(normalLocal, sunLocal);

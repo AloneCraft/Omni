@@ -51,15 +51,23 @@ namespace Omni.SolarSystem.Ephemeris{
     }
 
     public static class SolarBodies{
+        /// <summary>太陽・惑星・月・衛星を合わせた天体の数（<see cref="SolarBody"/> の値の個数）。暦・姿勢・Scene の配列の長さです。</summary>
+        public const int Count=29;
+        /// <summary><see cref="Count"/> の別名（全天体の数）。</summary>
+        public const int Total=Count;
         /// <summary>
-        /// 暦・姿勢の配列（<c>SolarSystemFrame</c>、<c>IauRotationTable</c>）が持つ天体の数（太陽・惑星・月）。
-        /// 衛星 19 個を加えた全数は <see cref="Total"/> で、衛星を配列へ載せる段階（Scene へ追加するとき）に <see cref="All"/> とともに広げます。
+        /// 表示順の全天体（太陽から外側へ、衛星は親の天体の直後で内側から外側の順）。配列の添字は並びではなく <c>(int)SolarBody</c> です。
         /// </summary>
-        public const int Count=10;
-        /// <summary>太陽・惑星・月・衛星を合わせた天体の数（<see cref="SolarBody"/> の値の個数）。</summary>
-        public const int Total=29;
-        /// <summary>表示順（太陽から外側へ、月は地球の次）の太陽・惑星・月です。</summary>
         public static readonly SolarBody[] All={
+            SolarBody.Sun,SolarBody.Mercury,SolarBody.Venus,SolarBody.Earth,SolarBody.Moon,
+            SolarBody.Mars,SolarBody.Phobos,SolarBody.Deimos,
+            SolarBody.Jupiter,SolarBody.Io,SolarBody.Europa,SolarBody.Ganymede,SolarBody.Callisto,
+            SolarBody.Saturn,SolarBody.Mimas,SolarBody.Enceladus,SolarBody.Tethys,SolarBody.Dione,SolarBody.Rhea,SolarBody.Titan,SolarBody.Iapetus,
+            SolarBody.Uranus,SolarBody.Miranda,SolarBody.Ariel,SolarBody.Umbriel,SolarBody.Titania,SolarBody.Oberon,
+            SolarBody.Neptune,SolarBody.Triton,
+        };
+        /// <summary>太陽・惑星・月（従来の 10 天体、表示順）。惑星の一覧・遠景・数字キーなど、衛星を含めない操作に使います。</summary>
+        public static readonly SolarBody[] Primary={
             SolarBody.Sun,SolarBody.Mercury,SolarBody.Venus,SolarBody.Earth,SolarBody.Moon,
             SolarBody.Mars,SolarBody.Jupiter,SolarBody.Saturn,SolarBody.Uranus,SolarBody.Neptune,
         };
@@ -71,6 +79,12 @@ namespace Omni.SolarSystem.Ephemeris{
             SolarBody.Miranda,SolarBody.Ariel,SolarBody.Umbriel,SolarBody.Titania,SolarBody.Oberon,
             SolarBody.Triton,
         };
+
+        /// <summary>
+        /// 球（回転楕円体）ではなく、NASA のモデルの実形状のメッシュで描く天体（Mimas、Phobos、Deimos）。
+        /// メッシュは IAU の三軸半径で単位直径へ正規化して持ち、Scale に IAU の直径を入れます。
+        /// </summary>
+        public static bool HasRealShape(SolarBody body)=>body==SolarBody.Mimas||body==SolarBody.Phobos||body==SolarBody.Deimos;
 
         /// <summary>衛星（月を含む）なら true。</summary>
         public static bool IsSatellite(SolarBody body)=>body==SolarBody.Moon||(body>=SolarBody.Phobos&&body<=SolarBody.Triton);

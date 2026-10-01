@@ -4,6 +4,199 @@
   "convention": "equirectangular, pixel-centred, u=0.5 at longitude 0, east increases with u, north at the top",
   "files": [
     {
+      "path": "Assets/Omni/Demo/SolarSystem/Meshes/Deimos.mesh.bytes",
+      "bytes": 922928,
+      "sha256": "98d5636b0b06ae93c8ae13ef21e3dbcd0fef935b0a7abff4b2225ea1d04f637d",
+      "size": [
+        16649,
+        32512
+      ],
+      "sources": [
+        "deimos-vtad"
+      ],
+      "processing": "glb mesh (16649 vertices, 32512 triangles) rotated to the IAU body-fixed frame by principal axes (no landmark), translated to the bounding-box centre and normalised per axis to +-0.5 (Mesh local: X=prime meridian, Y=north pole, Z=east 90 deg); scaled by the IAU radii at runtime",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "halfExtentOverIauRadius": [
+          0.949,
+          0.989,
+          1.02
+        ]
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Meshes/Mimas.mesh.bytes",
+      "bytes": 309064,
+      "sha256": "3e83058740eda7a8644cb7611e76a091929b00a218383d0c74f2b15e1d1b8440",
+      "size": [
+        5559,
+        10930
+      ],
+      "sources": [
+        "mimas-vtad"
+      ],
+      "processing": "glb mesh (5559 vertices, 10930 triangles) rotated to the IAU body-fixed frame using the landmark (u,v)=(0.698, 0.291) at lon -112 lat 0, translated to the bounding-box centre and normalised per axis to +-0.5 (Mesh local: X=prime meridian, Y=north pole, Z=east 90 deg); scaled by the IAU radii at runtime",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "halfExtentOverIauRadius": [
+          0.931,
+          1.049,
+          1.022
+        ]
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Meshes/Phobos.mesh.bytes",
+      "bytes": 910864,
+      "sha256": "955fefe9df39f074daddd1e8ff765e90715b2638e1dcad4890b93fdf0c3ccfb0",
+      "size": [
+        16449,
+        32040
+      ],
+      "sources": [
+        "phobos-vtad"
+      ],
+      "processing": "glb mesh (16449 vertices, 32040 triangles) rotated to the IAU body-fixed frame using the landmark (u,v)=(0.356, 0.708) at lon -49 lat 1, translated to the bounding-box centre and normalised per axis to +-0.5 (Mesh local: X=prime meridian, Y=north pole, Z=east 90 deg); scaled by the IAU radii at runtime",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "halfExtentOverIauRadius": [
+          1.042,
+          1.067,
+          1.139
+        ]
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Ariel.jpg",
+      "bytes": 250894,
+      "sha256": "e650f863c84d48841e6e4a9109f979e66123e7570fa8750868d1fbf6e54aabd2",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "ariel-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_09.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Callisto.jpg",
+      "bytes": 797156,
+      "sha256": "3b0da9925b4dd43e80fbf3d3d83c15f031b5e38584d1c2bedf2acf4513d508ef",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "callisto-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_10.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Deimos.jpg",
+      "bytes": 135554,
+      "sha256": "4f43bdfb07cb6b1c3427abfd1c3f7e3b8492e6d2365af5d71cf8abb506e813b2",
+      "size": [
+        1024,
+        1024
+      ],
+      "sources": [
+        "deimos-vtad"
+      ],
+      "processing": "glb embedded deimos_tex_01.jpg (the model's own UV atlas, used with the model mesh) -> sRGB JPEG <=1024 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Dione.jpg",
+      "bytes": 1262631,
+      "sha256": "de10dcfffc6f3fbf61901fc27d5c3dd2e624fb9529ebab3df44fd6680077f8aa",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "dione-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_09.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Enceladus.jpg",
+      "bytes": 1335436,
+      "sha256": "2861a64ba573d27a13cc6666267d27e5c841e28b9a5271b02a32e2a2c16d1e7f",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "enceladus-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_09.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Europa.jpg",
+      "bytes": 696330,
+      "sha256": "b880916d1dc40f778567bfbe36391dbd62d3895fc71315b0e75edd68c565b990",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "europa-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_10.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Ganymede.jpg",
+      "bytes": 678913,
+      "sha256": "9ca17e7d7011e044c164fee37c6b95391bf877074f80f399696a2cc61e9eca72",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "ganymede-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_10.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Iapetus.jpg",
+      "bytes": 898607,
+      "sha256": "f77b3b3524a3c678ac54f6afd482ed9c31a849cb5ccd5bc6b82c6cc49c77a603",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "iapetus-vtad"
+      ],
+      "processing": "glb embedded color_2016_07_13.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py",
+      "validation": {
+        "brightHemisphereLongitudeDeg": 91.7,
+        "expectedDeg": 90.0
+      }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Io.jpg",
+      "bytes": 794917,
+      "sha256": "85a6ddb8d36d16ec8222095c29af331c86e480cf2b4c1bcad766a5f79e709055",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "io-vtad"
+      ],
+      "processing": "glb embedded color_2016_04_28.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
       "path": "Assets/Omni/Demo/SolarSystem/Textures/Jupiter.jpg",
       "bytes": 1869285,
       "sha256": "08bf4630b155b2a3c618434a97e10fb93b9141f6ff6065fa13c28635b1bd4aab",
@@ -60,6 +253,34 @@
       }
     },
     {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Mimas.jpg",
+      "bytes": 809860,
+      "sha256": "373f074cf64de406e8cf5e3ab9c74dfa1c0c28806fe0f372d8cd4545ecdfbaa4",
+      "size": [
+        2048,
+        2048
+      ],
+      "sources": [
+        "mimas-vtad"
+      ],
+      "processing": "glb embedded Mimas_diff.jpg (the model's own UV atlas, used with the model mesh) -> sRGB JPEG <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Miranda.jpg",
+      "bytes": 92204,
+      "sha256": "6ae68fd86577e592f7655767b9a862e0385d156c1696fdb7a38cd184c1adfd28",
+      "size": [
+        1024,
+        512
+      ],
+      "sources": [
+        "miranda-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_09.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
       "path": "Assets/Omni/Demo/SolarSystem/Textures/Neptune.jpg",
       "bytes": 88362,
       "sha256": "500eb18dbb36d334752d2016379a12326b5e858ef49ba6bb5166375ea94a1a45",
@@ -76,6 +297,48 @@
         "missedPixels": 0,
         "fallbackPixels": 0
       }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Oberon.jpg",
+      "bytes": 165426,
+      "sha256": "46f8fc3cc6bfc91fdb4ec6e86167552d1497b8c8fab253e1dca7545148869bdb",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "oberon-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_09.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Phobos.jpg",
+      "bytes": 559177,
+      "sha256": "6e34f0507ff743af6412b815fc418c0e8b3cd827aee1b2a9a55670804579687d",
+      "size": [
+        2048,
+        2048
+      ],
+      "sources": [
+        "phobos-vtad"
+      ],
+      "processing": "glb embedded phobos_tex_01.jpg (the model's own UV atlas, used with the model mesh) -> sRGB JPEG <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Rhea.jpg",
+      "bytes": 1385132,
+      "sha256": "4199d40a037b0ea3e1a7396c31c480b794f0bea0c3ee53677120c736887ed9d2",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "rhea-vtad"
+      ],
+      "processing": "glb embedded color_2018_01_29.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
       "path": "Assets/Omni/Demo/SolarSystem/Textures/Saturn.jpg",
@@ -131,6 +394,76 @@
         "missedPixels": 0,
         "fallbackPixels": 0
       }
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Tethys.jpg",
+      "bytes": 1297019,
+      "sha256": "5fa78840f6abe9b1126ab15887501b84a2aa42319b98d26b1df304f2306a624f",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "tethys-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_09.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Titan.jpg",
+      "bytes": 50760,
+      "sha256": "c2c7c00a13ab9ad788167bbba62f31cf2af588f4eebafb4178aa90399798e116",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "titan-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_24.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Titania.jpg",
+      "bytes": 267557,
+      "sha256": "a46dc09e50b35e8519d81be711c96e5b0bcde77dbf89453aeb28ddcdcc1eb191",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "titania-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_09.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Triton.jpg",
+      "bytes": 431367,
+      "sha256": "bf771cdb507755c053b442db54a7b2c31da402db8fb49f6562d9fe631f472d43",
+      "size": [
+        2048,
+        1024
+      ],
+      "sources": [
+        "triton-vtad"
+      ],
+      "processing": "glb embedded color_2016_03_08.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Umbriel.jpg",
+      "bytes": 50286,
+      "sha256": "64edaf7906c9e070a4b741111ad12b9b36a2af5c9a3c388b6a2211b48b8c3485",
+      "size": [
+        1024,
+        512
+      ],
+      "sources": [
+        "umbriel-vtad"
+      ],
+      "processing": "glb embedded color_2016_06_22.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
+      "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
       "path": "Assets/Omni/Demo/SolarSystem/Textures/Uranus.jpg",

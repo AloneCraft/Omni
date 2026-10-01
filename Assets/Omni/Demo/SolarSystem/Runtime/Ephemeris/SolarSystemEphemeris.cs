@@ -11,6 +11,11 @@ namespace Omni.SolarSystem.Ephemeris{
         public readonly Matrix3[] BodyToEcliptic=new Matrix3[SolarBodies.Count];
         /// <summary>月の地心位置（J2000 黄道、メートル）。地球の Logical 位置へ足して月を置くのに使います。</summary>
         public Double3 MoonGeocentricMeters;
+        /// <summary>
+        /// 衛星（月を含む）の親の天体の中心から見た位置（J2000 黄道、メートル）。親の Logical 位置へ足して衛星を置くので、
+        /// 親と衛星の相対位置は巨大な日心座標の丸めを受けません。惑星・太陽は 0。
+        /// </summary>
+        public readonly Double3[] ParentRelativeEclipticMeters=new Double3[SolarBodies.Count];
         /// <summary>地球月系の重心の日心位置（J2000 黄道、メートル）。</summary>
         public Double3 EarthMoonBarycenterMeters;
 
@@ -43,6 +48,7 @@ namespace Omni.SolarSystem.Ephemeris{
         public static OrbitEllipse Orbit(SolarBody body,double ttSeconds){
             if(body==SolarBody.Sun){throw new ArgumentOutOfRangeException(nameof(body));}
             if(body==SolarBody.Moon){return MoonEphemeris.Orbit(SolarTime.Days(ttSeconds));}
+            if(SolarBodies.IsSatellite(body)){return SatelliteEphemeris.Orbit(body,SolarTime.Days(ttSeconds));}
             PlanetEphemeris.TryGetRow(body,out StandishBody row);
             return PlanetEphemeris.Orbit(row,SolarTime.JulianCenturies(ttSeconds));
         }
@@ -55,7 +61,7 @@ namespace Omni.SolarSystem.Ephemeris{
             double centuries=SolarTime.JulianCenturies(ttSeconds);
             frame.TtSeconds=ttSeconds;
             frame.EclipticPositionMeters[(int)SolarBody.Sun]=Double3.Zero;
-            foreach(SolarBody body in SolarBodies.All){
+            foreach(SolarBody body in SolarBodies.Primary){
                 if(PlanetEphemeris.TryGetRow(body,out StandishBody row)){
                     frame.EclipticPositionMeters[(int)body]=PlanetEphemeris.HeliocentricPosition(row,centuries);
                 }
@@ -67,6 +73,13 @@ namespace Omni.SolarSystem.Ephemeris{
             frame.MoonGeocentricMeters=moon;
             frame.EclipticPositionMeters[(int)SolarBody.Earth]=earth;
             frame.EclipticPositionMeters[(int)SolarBody.Moon]=earth+moon;
+            frame.ParentRelativeEclipticMeters[(int)SolarBody.Moon]=moon;
+            double days=SolarTime.Days(ttSeconds);
+            foreach(SolarBody satellite in SolarBodies.Satellites){
+                Double3 relative=SatelliteEphemeris.PlanetocentricPosition(satellite,days);
+                frame.ParentRelativeEclipticMeters[(int)satellite]=relative;
+                frame.EclipticPositionMeters[(int)satellite]=frame.EclipticPositionMeters[(int)SolarBodies.Parent(satellite)]+relative;
+            }
             foreach(SolarBody body in SolarBodies.All){
                 frame.BodyToEcliptic[(int)body]=Rotation(body).BodyToEcliptic(ttSeconds);
             }

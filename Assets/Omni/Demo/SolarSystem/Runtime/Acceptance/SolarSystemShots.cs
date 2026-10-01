@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Omni.SolarSystem.Ephemeris;
 
 namespace Omni.SolarSystem{
@@ -35,7 +36,9 @@ namespace Omni.SolarSystem{
             var shots=new List<SolarSystemShot>();
             foreach(SolarBody body in SolarBodies.All){
                 // 位相角 0（太陽を背にした真正面）で撮り、明暗境界による重心のずれを避けます（10° では約 3px ずれる見積もり）。
-                shots.Add(new SolarSystemShot("B-"+body,body,DefaultEpochUtc,3,0,0,body!=SolarBody.Saturn));
+                // 円板の検査は球に近い太陽・惑星・月だけ（土星は環、実形状の天体は輪郭が楕円体と違い、衛星は背景に親の惑星が写る）。
+                bool checkDisk=!SolarBodies.Satellites.Contains(body)&&body!=SolarBody.Saturn;
+                shots.Add(new SolarSystemShot("B-"+body,body,DefaultEpochUtc,3,0,0,checkDisk));
             }
             shots.Add(new SolarSystemShot("R1",SolarBody.Saturn,RingEpochUtc,6,20,25,false));
             shots.Add(new SolarSystemShot("C1",SolarBody.Jupiter,DefaultEpochUtc,1.1,30,5,false));
