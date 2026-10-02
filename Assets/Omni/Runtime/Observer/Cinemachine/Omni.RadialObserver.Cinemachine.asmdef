@@ -1,0 +1,32 @@
+{
+  "name": "Omni.RadialObserver.Cinemachine",
+  "rootNamespace": "Omni.Observer",
+  "references": [
+    "Omni.RadialObserver",
+    "Unity.Cinemachine",
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "OMNI_OBSERVER_HAS_CINEMACHINE",
+    "OMNI_OBSERVER_HAS_INPUTSYSTEM"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.cinemachine",
+      "expression": "3.0.0",
+      "define": "OMNI_OBSERVER_HAS_CINEMACHINE"
+    },
+    {
+      "name": "com.unity.inputsystem",
+      "expression": "1.0.0",
+      "define": "OMNI_OBSERVER_HAS_INPUTSYSTEM"
+    }
+  ],
+  "noEngineReferences": false
+}

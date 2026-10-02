@@ -331,6 +331,21 @@ namespace Omni.Editor.Manager.Tests
             CollectionAssert.AreEqual(ReadPassNames(source), ReadPassNames(shipped));
         }
 
+        /// <summary>
+        /// 同梱の対数Shader（Assets/Omni/Radial）は利用者のShaderとして作り直しません。作り直すと
+        /// 同名の写しがAssets/Radial/User/Omni/Radialへでき、同梱Decal Graphと衝突しました。
+        /// </summary>
+        [Test]
+        public void ShippedRadialShaders_AreNeverRegeneratedAsUserShaders()
+        {
+            Assert.IsTrue(Converter.RadialMaterialConverter.ShouldSkip(
+                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph"));
+            Assert.IsTrue(Converter.RadialMaterialConverter.ShouldSkip(
+                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader"));
+            Assert.IsFalse(Converter.RadialMaterialConverter.ShouldSkip(
+                "Assets/SharedAssets/Shaders/Water.shadergraph"));
+        }
+
         private static List<string> ReadPassNames(UnityEngine.Shader shader)
         {
             var names = new List<string>();

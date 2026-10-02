@@ -191,7 +191,13 @@ float4 OmniWarpWorldToHClip(float3 positionWS)
     {
         // BuildVaryingsはGetVertexPositionInputs直後にここを呼ぶため、同じ頂点で
         // 保存したmapped clipを返します。physical positionWSを再写像しません。
-        return _OmniRadialGraphMappedPositionCS;
+        if (_OmniRadialGraphMappedPositionCS.w != 0.0f)
+            return _OmniRadialGraphMappedPositionCS;
+        // fragmentでは保存値がありません（Screen Positionを物理positionWSから作る経路）。
+        // 以前は未設定の0を返し、Screen Positionが0除算で壊れていました。物理位置の標準投影を
+        // 返します。写像は視線方向を保つので画面上の位置は同じで、wは物理の深度になり、
+        // 物理へ戻したScene Depthと同じ規約で比べられます。
+        return TransformWorldToHClip(positionWS);
     }
 #endif
     return OmniRadialUsesAnyTransform()

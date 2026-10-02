@@ -91,7 +91,16 @@ namespace Omni.Editor.Manager
             StandardMaterials==SwitchTargetMaterials;
         public bool IsFullyRadial=>Reliable&&SwitchTargetMaterials>0&&
             RadialMaterials==SwitchTargetMaterials;
-        public bool IsMixedOrError=>!IsFullyStandard&&!IsFullyRadial;
+        /// <summary>
+        /// 変換できたMaterialはすべて対数で、残りは変換できず診断表示になっている状態です。
+        /// 切替は完了扱い（警告付き）で、診断表示が変換できない箇所を画面上で示します。
+        /// </summary>
+        public bool IsRadialWithWarnings=>Reliable&&DiagnosticMaterials>0&&
+            StandardMaterials==0&&UnresolvedMaterials==0&&
+            RadialMaterials+DiagnosticMaterials==SwitchTargetMaterials;
+        /// <summary>対数への切替が済んでいる（警告付きを含む）状態です。上部ラジオの「対数」に使います。</summary>
+        public bool IsRadialComplete=>IsFullyRadial||IsRadialWithWarnings;
+        public bool IsMixedOrError=>!IsFullyStandard&&!IsRadialComplete;
 
         /// <summary>Material一覧の現在値から、ラジオ表示専用の構成を集計します。</summary>
         public static MaterialRenderingComposition FromEntries(
@@ -331,6 +340,14 @@ namespace Omni.Editor.Manager
 
         private static MaterialEntry CreateEntry(Material material,UsageRecord usage)
         {
+            return CreateEntry(material,usage,ignoreLedger:false);
+        }
+
+        /// <param name="ignoreLedger">切替台帳の記録を無いものとして分類します。台帳と食い違う
+        /// 記録は次の切替で<see cref="OmniMaterialShaderSwitchService.ReconcileLedger"/>が整理するため、
+        /// 表示は整理後と同じ分類にします（走査は書き込みをしません）。</param>
+        private static MaterialEntry CreateEntry(Material material,UsageRecord usage,bool ignoreLedger)
+        {
             string materialPath=AssetDatabase.GetAssetPath(material);
             Shader shader=material.shader;
             string shaderPath=shader!=null?AssetDatabase.GetAssetPath(shader):string.Empty;
@@ -399,22 +416,20 @@ namespace Omni.Editor.Manager
                 return entry;
             }
 
-            if(OmniMaterialShaderSwitchService.TryGetAppliedShaderMapping(
+            if(!ignoreLedger&&OmniMaterialShaderSwitchService.TryGetAppliedShaderMapping(
                     material,out Shader mappedSource,out Shader mappedRadial,out bool conflict))
             {
+                if(conflict)
+                {
+                    MaterialEntry reconciled=CreateEntry(material,usage,ignoreLedger:true);
+                    reconciled.RestoreDetail=string.IsNullOrEmpty(reconciled.RestoreDetail)
+                        ?StaleLedgerDetail
+                        :reconciled.RestoreDetail+" / "+StaleLedgerDetail;
+                    return reconciled;
+                }
                 entry.SourceShaderPath=AssetDatabase.GetAssetPath(mappedSource);
                 entry.RadialShaderPath=AssetDatabase.GetAssetPath(mappedRadial);
                 entry.GenerationOrigin="Omni切替台帳";
-                if(conflict)
-                {
-                    entry.ShaderUsage=RadialSourceResolver.IsRadialInjected(material)
-                        ?MaterialShaderUsageKind.CustomRadial
-                        :MaterialShaderUsageKind.CustomStandard;
-                    entry.RadialState=RadialVersionState.ManualConflict;
-                    entry.Status=MaterialStatus.Conflict;
-                    entry.ProblemDetail="切替後にShaderが手編集されています。自動上書きせず確認が必要です。";
-                    return entry;
-                }
             }
 
             if(TryGetConversionExclusion(material,shaderPath,out string exclusionReason))
@@ -451,7 +466,7 @@ namespace Omni.Editor.Manager
                 return entry;
             }
 
-            bool radialInUse=OmniMaterialShaderSwitchService.IsApplied(material)||
+            bool radialInUse=(!ignoreLedger&&OmniMaterialShaderSwitchService.IsApplied(material))||
                 RadialSourceResolver.IsRadialInjected(material)||
                 RadialSourceResolver.IsGeneratedPath(shaderPath);
             if(radialInUse)
@@ -468,7 +483,7 @@ namespace Omni.Editor.Manager
                 entry.Status=entry.RadialState==RadialVersionState.InUse
                     ?MaterialStatus.Generated
                     :MaterialStatus.SourceChanged;
-                if(!OmniMaterialShaderSwitchService.IsApplied(material)&&
+                if((ignoreLedger||!OmniMaterialShaderSwitchService.IsApplied(material))&&
                     !TryResolveGeneratedSourceShader(shaderPath,out _))
                 {
                     entry.RestoreDetail="標準へ復元不可：標準Shaderとの対応が登録されていません。";
@@ -527,6 +542,9 @@ namespace Omni.Editor.Manager
             }
             return entry;
         }
+
+        private const string StaleLedgerDetail=
+            "古い切替記録あり（Unityの外で元に戻された等）。次の切替で自動的に整理します。";
 
         private static bool IsUnityBuiltIn(string path)
         {

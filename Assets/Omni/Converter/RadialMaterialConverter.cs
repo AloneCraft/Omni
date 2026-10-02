@@ -598,6 +598,10 @@ namespace Omni.Converter
             return IsExternallyOwnedAsset(assetPath) ||
                 assetPath.StartsWith(
                     OmniGeneratedAssetPaths.GeneratedRoot + "/", StringComparison.OrdinalIgnoreCase) ||
+                // 同梱の対数Shader／HLSL（製品の製造物）を利用者のShaderとして作り直すと、
+                // 同名のShaderがAssets/Radial/User/Omni/Radialへ写され、同梱品と衝突します。
+                assetPath.StartsWith(
+                    OmniProductRoot + "/Radial/", StringComparison.OrdinalIgnoreCase) ||
                 assetPath.StartsWith(
                     OmniProductRoot + "/Runtime/Sharders/", StringComparison.OrdinalIgnoreCase) ||
                 assetPath.StartsWith(

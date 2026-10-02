@@ -21,6 +21,7 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 - MaterialがRadial対応か（描画対象、Scene BRGのShader解決、切替の「変換済み」、Bake）は、Shaderが `_RadialGlobal_UseRadialTransform` を宣言しているかで判定します（`RadialMaterialContract`）。`Material.HasProperty` はShaderが宣言していない保存済みPropertyにもtrueを返すため使いません（過去の切替の値を残したURP MaterialがRadial対応と誤認され、切替で変換されず、Scene BRGにも取り込まれていました）。
 - 対数契約を直接実装したShader（`Custom/StencilOnly`、`Omni/RadialGlobalLit`等）のMaterialは標準版を持たないため、適用済みにも標準にも数えません（`RadialSceneState.NativeRadialSlots`）。数えると、それを使うSceneは標準へ戻せなくなります。
 - 切替が走査・変更するSceneは`RadialSwitchSceneScope.Limit`で一時的に限定できます（限定しない間はロード済みの全Scene）。ほかのSceneを開いたまま特定のSceneだけを切り替える検証で使います。
+- 対数への切替が完了した直後（変換エラーの診断表示を含む。事前停止とロールバックでは行わない）に、元のShader／Materialを失った生成物を`RadialOrphanGeneratedAssetSweeper`がOSのごみ箱へ移します。対象は許可リストの分類だけです：旧コピーMaterial（`Project`、`Packages`、`User`の`*_Materials`）、`User`の生成Shader、BRG sidecar（`<元GUID>_BRG.mat`）、BRG Shader（`<基底GUID>_BRG.shader`）、管理Material（対応表に記録が無いか、元Materialが消えたもの）。`Bake`、`Resources`、`Mappings`、`PlanetSurfaceBuild`、`BRG/Editor`、`Hlsl`などには触れません。元の消失を証明できないもの（コンテナはあるが名前が一致しない、元のPackage自体が見つからない等）と、候補以外のアセット・ロード済みScene（未保存の状態を含む）・Prefab Stage・ProjectSettingsから参照されるものは残してConsoleとManagerに報告します。参照中の孤児は「Restore Orphaned Sources」で元を作り直せる場合があります。ごみ箱へ移せたものだけ、GUID manifest、対応表、BRG manifestから記録を消します。元Materialが消えた対応表の記録と、生成物も元も消えたGUID manifestのエントリもあわせて消します。判定だけを見るには`report-radial-orphan-sweep`を使います。
 - Scene BRGのsidecarは元Materialの写しなので、元がMaterial Variantだと写しもVariantになりShaderを設定できません。sidecarは親を外してからBRG Shaderを設定します（外さないと準備全体が「incomplete」で止まり、Legacy経路へ落ちていました）。
 
 ## 命名契約
@@ -61,7 +62,7 @@ Color、Depth、Picking、境界の投影は同じ空間契約を満たします
 
 ShadowCasterとMetaは描画カメラ基準のRadial投影を行わず、physical空間を維持します。標準meshのMotionVectorsは現在／前フレームのcamera packetとUnityの前フレームobject matrixから別々にRadial位置を復元します。画面全体のCamera MotionVectorsは、公開`UniversalRendererResources.cameraMotionVector`を通常Camera互換のOmni-aware Shaderへ差し替え、Radial depthを現在の論理相対位置へ逆写像してから前フレームのcurve／eye／centerで再投影します。初回または履歴欠落時はゼロ速度へfail closedします。URP 17.5標準Particle ShaderにはMotionVectors passが存在しないため、変換器が架空のpassを追加しません。VFX Graph／Shader Graphのmotion経路は各専用変換契約で扱います。XR Camera MotionVectorsは別resource経路のため、現時点の対応範囲に含めません。
 
-Camera MotionVectorsの差し替えはShader一括生成時に保存され、Player buildへ含まれます。Shader内でcamera packetの有無を分岐するため、通常CameraとOmni Cameraが同じ共有resourceを使用できます。URP標準参照へ戻す処理は `OmniUniversalRendererResourceInstaller.RestoreDefault` です。製品にはこれを呼ぶメニューが無く（未対応、`CurrentWork.md`）、開発用の `Window/Omni Development/Debug/Clean Project to Pre-Omni State…` が実行時に呼びます。
+Camera MotionVectorsの差し替え（SSAOのShaderも同様）は、対数への切替が完了したときに `RadialRenderingSwitch.EnsureRadialRendererResources` が保存し、Player buildへ含まれます。Shader内でcamera packetの有無を分岐するため、通常CameraとOmni Cameraが同じ共有resourceを使用できます。URP標準参照へ戻す処理は `OmniUniversalRendererResourceInstaller.RestoreDefault` で、Omni ManagerのShadersタブ「Camera MotionVectors / SSAO」欄のボタンと、開発用の `Window/Omni Development/Debug/Clean Project to Pre-Omni State…` が呼びます。
 
 URP更新時はアンカー不一致を部分変換せず失敗させます。Unity／URPを更新した後はsidecar再生成、validator、golden、生成Shaderコンパイルを必ず実行し、新版のpass構成を確認してから対応済みとします。
 

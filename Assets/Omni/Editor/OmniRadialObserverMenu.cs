@@ -1,0 +1,139 @@
+using System;
+using Omni.Localization;
+using UnityEditor;
+using UnityEditor.PackageManager;
+using UnityEditor.PackageManager.Requests;
+using UnityEngine;
+
+namespace Omni.Editor
+{
+    /// <summary>
+    /// <c>GameObject &gt; Omni &gt; Radial Observer Camera</c>。変形後の世界を別方向から俯瞰する観察Rigをシーンへ置きます。
+    /// <para>
+    /// Rig Prefabは Cinemachine を使います。Cinemachine は Omni の必須環境ではないため、このメニューは
+    /// Cinemachine の型を参照せず（型名で有無を調べ）、未導入なら確認のうえ Package Manager から追加します。
+    /// Omni.RadialObserver.Cinemachine などの assembly は Cinemachine が入るまでコンパイル対象外のため、
+    /// 導入が終わり再コンパイルされるまで Prefab のスクリプトは未解決です。
+    /// </para>
+    /// </summary>
+    internal static class OmniRadialObserverMenu
+    {
+        private const string MenuPath = "GameObject/Omni/Radial Observer Camera";
+        private const string PrefabPath = "Assets/Omni/Runtime/Observer/Prefabs/RadialObserverRig.prefab";
+        private const string CinemachinePackageId = "com.unity.cinemachine";
+        private const string CinemachineBrainTypeName = "Unity.Cinemachine.CinemachineBrain, Unity.Cinemachine";
+
+        private static AddRequest s_AddRequest;
+
+        [MenuItem(MenuPath, false, 100)]
+        private static void CreateRig(MenuCommand command)
+        {
+            if (!IsCinemachineAvailable())
+            {
+                OfferCinemachineInstall();
+                return;
+            }
+
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+            if (prefab == null)
+            {
+                Debug.LogError(OmniL10n.Tr(
+                    "[Omni] Radial Observer prefab was not found at '{0}'.", PrefabPath));
+                return;
+            }
+
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            GameObject parent = command.context as GameObject;
+            if (parent == null)
+            {
+                // SceneMetaDataを持つ複数シーン構成（Terminal／Garden／Cockpit／Oasis）では、Awakeで
+                // Root・PlayerRig以外のシーン直下が全て非アクティブにされ、Rigが動かない。Rootの子へ置く。
+                parent = ResolveSceneMetaDataRoot(
+                    UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+            }
+
+            GameObjectUtility.SetParentAndAlign(instance, parent);
+            Undo.RegisterCreatedObjectUndo(instance, "Create Radial Observer Camera");
+            Selection.activeGameObject = instance;
+        }
+
+        /// <summary>
+        /// シーンの <c>SceneMetaData.Root</c> を返します（無ければnull）。<c>SceneMetaData</c>は
+        /// Assembly-CSharp（asmdefなし）にあるため、型名とフィールド名で読みます。
+        /// </summary>
+        internal static GameObject ResolveSceneMetaDataRoot(UnityEngine.SceneManagement.Scene scene)
+        {
+            if (!scene.IsValid() || !scene.isLoaded)
+            {
+                return null;
+            }
+
+            foreach (GameObject go in scene.GetRootGameObjects())
+            {
+                foreach (MonoBehaviour behaviour in go.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (behaviour == null || behaviour.GetType().Name != "SceneMetaData")
+                    {
+                        continue;
+                    }
+
+                    return behaviour.GetType().GetField("Root")?.GetValue(behaviour) as GameObject;
+                }
+            }
+
+            return null;
+        }
+
+        internal static bool IsCinemachineAvailable()
+        {
+            return Type.GetType(CinemachineBrainTypeName, throwOnError: false) != null;
+        }
+
+        private static void OfferCinemachineInstall()
+        {
+            if (s_AddRequest != null && !s_AddRequest.IsCompleted)
+            {
+                Debug.Log(OmniL10n.Tr("[Omni] Cinemachine is already being installed."));
+                return;
+            }
+
+            bool install = EditorUtility.DisplayDialog(
+                OmniL10n.Tr("Radial Observer Camera"),
+                OmniL10n.Tr(
+                    "The Radial Observer Camera uses Cinemachine, which is not installed in this project.\n\n" +
+                    "Install the Cinemachine package ({0}) now?", CinemachinePackageId),
+                OmniL10n.Tr("Install"),
+                OmniL10n.Tr("Cancel"));
+            if (!install)
+            {
+                return;
+            }
+
+            s_AddRequest = Client.Add(CinemachinePackageId);
+            EditorApplication.update += WaitForInstall;
+        }
+
+        private static void WaitForInstall()
+        {
+            if (s_AddRequest == null || !s_AddRequest.IsCompleted)
+            {
+                return;
+            }
+
+            EditorApplication.update -= WaitForInstall;
+            if (s_AddRequest.Status == StatusCode.Success)
+            {
+                Debug.Log(OmniL10n.Tr(
+                    "[Omni] Installed {0}. Run Radial Observer Camera again after scripts recompile.",
+                    CinemachinePackageId));
+            }
+            else
+            {
+                Debug.LogError(OmniL10n.Tr(
+                    "[Omni] Failed to install {0}: {1}", CinemachinePackageId, s_AddRequest.Error?.message));
+            }
+
+            s_AddRequest = null;
+        }
+    }
+}

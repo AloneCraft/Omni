@@ -84,6 +84,12 @@ namespace Omni.Editor.Manager
             }
 
             public bool Succeeded { get; }
+            /// <summary>
+            /// 切替が完了したか。変換できないMaterialを診断表示にした完了
+            /// （<see cref="SwitchOutcome.CompletedWithConversionErrors"/>、警告付き）を含みます。
+            /// </summary>
+            public bool IsCompleted =>
+                Succeeded || Outcome == SwitchOutcome.CompletedWithConversionErrors;
             public SwitchOutcome Outcome { get; }
             public State FinalState { get; }
             public FailureStage FailedAt { get; }
@@ -96,6 +102,47 @@ namespace Omni.Editor.Manager
             public bool RequiresStandardRestore { get; }
             public bool ManifestPersistenceDeferred { get; }
             public string ManifestPersistenceReason { get; }
+        }
+
+        /// <summary>切替が止まった段階の、利用者向けの名前です。</summary>
+        public static string DescribeStage(FailureStage stage)
+        {
+            switch (stage)
+            {
+                case FailureStage.PreValidation: return OmniL10n.Tr("pre-check");
+                case FailureStage.Generation: return OmniL10n.Tr("preparation (analysis and Shader generation)");
+                case FailureStage.SceneMutation: return OmniL10n.Tr("apply");
+                case FailureStage.PostValidation: return OmniL10n.Tr("post-check");
+                default: return string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// 直前の切替で整理した古い切替記録の要約です。整理が無ければ空です。
+        /// </summary>
+        public static string LastLedgerReconcileSummary { get; private set; } = string.Empty;
+
+        /// <summary>
+        /// 切替の解析の前に、台帳の古い記録（Unityの外で元に戻されたMaterial等）を整理します。
+        /// 整理しないと「Applied Material has a conflicting Shader」で切替が両方向とも止まります。
+        /// </summary>
+        private static void ReconcileLedgerBeforeSwitch(
+            IEnumerable<Material> materials,
+            OmniMaterialShaderSwitchService.ReferenceScope scope)
+        {
+            var details = new List<string>();
+            int count = OmniMaterialShaderSwitchService.ReconcileLedger(materials, scope, details);
+            if (count == 0)
+            {
+                LastLedgerReconcileSummary = string.Empty;
+                return;
+            }
+
+            LastLedgerReconcileSummary = OmniL10n.Tr(
+                "Cleaned up {0} stale switch record(s) (for example Materials restored outside Unity).",
+                count);
+            Debug.Log("[RadialSwitch] " + LastLedgerReconcileSummary + Environment.NewLine +
+                string.Join(Environment.NewLine, details));
         }
 
         /// <summary>ラジオボタンの表示状態です。</summary>
@@ -198,9 +245,9 @@ namespace Omni.Editor.Manager
         {
             try
             {
-                return mode == RenderingMode.Logarithmic
-                    ? TrySwitchToRadial()
-                    : TrySwitchToUnity();
+                return RecordRenderingMode(mode, mode == RenderingMode.Logarithmic
+                    ? SweepOrphansAfterRadial(EnsureRendererResourcesAfterRadial(TrySwitchToRadial()))
+                    : TrySwitchToUnity());
             }
             catch (Exception exception)
             {
@@ -233,15 +280,193 @@ namespace Omni.Editor.Manager
 
             try
             {
-                return mode==RenderingMode.Logarithmic
-                    ?TrySwitchProjectToRadial(unique)
-                    :TrySwitchProjectToStandard(unique);
+                return RecordRenderingMode(mode,mode==RenderingMode.Logarithmic
+                    ?SweepOrphansAfterRadial(
+                        EnsureRendererResourcesAfterRadial(TrySwitchProjectToRadial(unique)))
+                    :TrySwitchProjectToStandard(unique));
             }
             catch(Exception exception)
             {
                 Debug.LogError("[RadialSwitch] Unexpected Project Material failure: "+exception);
                 return UnexpectedFailure(exception);
             }
+        }
+
+        /// <summary>
+        /// ロード済みSceneのカメラだけを切り替えます（Project範囲の切替から使います）。
+        /// 対数: RadialCameraの無いカメラへ追加し、無効なものを有効化します。標準: 有効なものを無効化します
+        /// （追加したComponentは削除しません）。観察Rigの枠カメラと保存されない隠しカメラは対象外です
+        /// （<see cref="OmniCameraScanner.IsRadialSwitchTarget"/>）。
+        /// </summary>
+        public static RadialRenderingSwitchResult TrySwitchLoadedSceneCameras(RenderingMode mode)
+        {
+            try
+            {
+                var missing = new List<Camera>();
+                var disabled = new List<RadialCamera>();
+                var enabled = new List<RadialCamera>();
+                foreach (Camera cam in OmniCameraScanner.EnumerateCameras())
+                {
+                    var rc = cam.GetComponent<RadialCamera>();
+                    if (rc == null) missing.Add(cam);
+                    else if (rc.enabled) enabled.Add(rc);
+                    else disabled.Add(rc);
+                }
+
+                Undo.IncrementCurrentGroup();
+                int undoGroup = Undo.GetCurrentGroup();
+                Undo.SetCurrentGroupName(mode == RenderingMode.Logarithmic
+                    ? OmniL10n.Tr("Omni: Enable Radial Cameras")
+                    : OmniL10n.Tr("Omni: Disable Radial Cameras"));
+                if (mode == RenderingMode.Logarithmic)
+                {
+                    OmniCameraScanner.AddRadialCameraComponents(missing);
+                    OmniCameraScanner.EnableRadialCameraComponents(disabled);
+                }
+                else
+                {
+                    OmniCameraScanner.DisableRadialCameraComponents(enabled);
+                }
+
+                Undo.CollapseUndoOperations(undoGroup);
+                if (mode == RenderingMode.Logarithmic)
+                {
+                    EnsureRadialRendererResources();
+                }
+                OmniRenderingModeSettings.SetMode(mode == RenderingMode.Logarithmic
+                    ? OmniRenderingModeSettings.RenderingMode.Logarithmic
+                    : OmniRenderingModeSettings.RenderingMode.Standard);
+                Debug.Log(OmniL10n.Tr(
+                    "[RadialSwitch] Loaded Scene cameras: added {0}, enabled {1}, disabled {2}",
+                    mode == RenderingMode.Logarithmic ? missing.Count : 0,
+                    mode == RenderingMode.Logarithmic ? disabled.Count : 0,
+                    mode == RenderingMode.Logarithmic ? 0 : enabled.Count));
+                return Succeeded(SafeScan(), default);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError("[RadialSwitch] Unexpected Camera switch failure: " + exception);
+                return UnexpectedFailure(exception);
+            }
+        }
+
+        /// <summary>
+        /// 切替が完了したら、選んだ描画方式をプロジェクトに記録します。対数の記録があると、
+        /// ほかのSceneを開いたとき、Play、Player BuildでもCameraへRadialCameraが付きます
+        /// （<see cref="OmniRenderingModeSettings"/>）。完了しなかった切替は記録を変えません。
+        /// </summary>
+        private static RadialRenderingSwitchResult RecordRenderingMode(
+            RenderingMode mode, RadialRenderingSwitchResult result)
+        {
+            if (result.IsCompleted)
+            {
+                OmniRenderingModeSettings.SetMode(mode == RenderingMode.Logarithmic
+                    ? OmniRenderingModeSettings.RenderingMode.Logarithmic
+                    : OmniRenderingModeSettings.RenderingMode.Standard);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// 直前の対数切替で、URP共有resource（Camera MotionVectors／SSAO）をOmni版へ
+        /// 接続できなかった理由です。接続済み、または接続できたときは空です。
+        /// </summary>
+        public static string LastRendererResourceWarning { get; private set; } = string.Empty;
+
+        private static RadialRenderingSwitchResult EnsureRendererResourcesAfterRadial(
+            RadialRenderingSwitchResult result)
+        {
+            if (result.IsCompleted)
+            {
+                EnsureRadialRendererResources();
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// 対数の深度に対応したCamera MotionVectors／SSAOのShaderを、URPの共有resourceへ接続します。
+        /// RadialCameraを含むSceneのPlayer Buildはこの接続を要求します
+        /// （<see cref="Omni.Editor.Build.OmniForwardRenderingPathValidator"/>）。Omni版はRadialCameraの
+        /// 無いCameraでは標準と同じ計算をするため、標準へ戻しても外しません。URP標準以外の値へ
+        /// 他者が変えている場合は上書きせず、理由を残します。
+        /// </summary>
+        internal static void EnsureRadialRendererResources()
+        {
+            var warnings = new List<string>();
+            try
+            {
+                if (!Omni.Editor.Build.OmniUniversalRendererResourceInstaller.TryValidateInstalled(out _))
+                {
+                    string current = CurrentCameraMotionVectorPath();
+                    if (!string.IsNullOrEmpty(current) &&
+                        current != Omni.Editor.Build.OmniUniversalRendererResourceInstaller.DefaultCameraMotionShaderPath)
+                    {
+                        warnings.Add(OmniL10n.Tr(
+                            "Camera MotionVectors uses a Shader set by another owner; Omni did not overwrite it: {0}",
+                            current));
+                    }
+                    else if (Omni.Editor.Build.OmniUniversalRendererResourceInstaller.TryInstall(out string error))
+                    {
+                        Debug.Log(OmniL10n.Tr("[RadialSwitch] Installed the Omni Camera MotionVectors Shader."));
+                    }
+                    else
+                    {
+                        warnings.Add(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", error));
+                    }
+                }
+
+                if (!Omni.Editor.Build.OmniSsaoResourceAdapter.TryValidateInstalled(out _))
+                {
+                    if (Omni.Editor.Build.OmniSsaoResourceAdapter.TryInstall(out string error))
+                    {
+                        Debug.Log(OmniL10n.Tr("[RadialSwitch] Installed the Omni SSAO Shader."));
+                    }
+                    else
+                    {
+                        warnings.Add(OmniL10n.Tr("SSAO installation failed: {0}", error));
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                warnings.Add(exception.Message);
+            }
+
+            LastRendererResourceWarning = string.Join(Environment.NewLine, warnings);
+            if (warnings.Count > 0)
+            {
+                Debug.LogWarning("[RadialSwitch] " + LastRendererResourceWarning);
+            }
+        }
+
+        private static string CurrentCameraMotionVectorPath()
+        {
+            if (!UnityEngine.Rendering.GraphicsSettings.TryGetRenderPipelineSettings(
+                    out UnityEngine.Rendering.Universal.UniversalRendererResources resources) ||
+                resources == null || resources.cameraMotionVector == null)
+            {
+                return string.Empty;
+            }
+
+            return AssetDatabase.GetAssetPath(resources.cameraMotionVector)?.Replace('\\', '/') ?? string.Empty;
+        }
+
+        /// <summary>
+        /// 対数への切替が完了した（変換エラーの診断表示を含む）ときだけ、元を失った生成物を
+        /// 掃除します。事前停止やロールバックでは何も触りません。掃除の成否は切替結果を変えません。
+        /// </summary>
+        private static RadialRenderingSwitchResult SweepOrphansAfterRadial(
+            RadialRenderingSwitchResult result)
+        {
+            if (result.Outcome == SwitchOutcome.Completed ||
+                result.Outcome == SwitchOutcome.CompletedWithConversionErrors)
+            {
+                RadialOrphanGeneratedAssetSweeper.RunAfterRadialSwitch();
+            }
+
+            return result;
         }
 
         private static RadialRenderingSwitchResult TrySwitchProjectToRadial(
@@ -255,6 +480,8 @@ namespace Omni.Editor.Manager
                 return Failed(FailureStage.PreValidation, dotsReason, rollbackSucceeded: true);
             }
 
+            ReconcileLedgerBeforeSwitch(
+                materials,OmniMaterialShaderSwitchService.ReferenceScope.ProjectAssets);
             OmniMaterialShaderSwitchService.Plan plan=
                 OmniMaterialShaderSwitchService.PrepareProjectAssets(materials);
             if(!plan.IsApplicable)
@@ -312,6 +539,8 @@ namespace Omni.Editor.Manager
         private static RadialRenderingSwitchResult TrySwitchProjectToStandard(
             HashSet<Material> materials)
         {
+            ReconcileLedgerBeforeSwitch(
+                materials,OmniMaterialShaderSwitchService.ReferenceScope.ProjectAssets);
             OmniMaterialShaderSwitchService.Result preflight=
                 OmniMaterialShaderSwitchService.RevertProjectAssets(materials,dryRun:true);
             if(!preflight.Succeeded)
@@ -384,6 +613,9 @@ namespace Omni.Editor.Manager
 
             // 解析、必要なユーザーShader生成、生成後の再解析をScene変更前に完了します。
             // 同梱URP Shaderはカタログから解決され、製品Shader生成器へは渡されません。
+            ReconcileLedgerBeforeSwitch(
+                OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials(),
+                OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes);
             OmniMaterialShaderSwitchService.Plan materialPlan=
                 OmniMaterialShaderSwitchService.PrepareLoadedScenes();
             if(!materialPlan.IsApplicable)
@@ -571,6 +803,9 @@ namespace Omni.Editor.Manager
                 if (rc != null) present.Add(rc);
             }
 
+            ReconcileLedgerBeforeSwitch(
+                OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials(),
+                OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes);
             OmniMaterialShaderSwitchService.Result directPreflight=
                 OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun:true);
             if(!directPreflight.Succeeded)
@@ -757,9 +992,21 @@ namespace Omni.Editor.Manager
             var builder=new StringBuilder();
             builder.AppendLine(OmniL10n.Tr(
                 "No Camera or Material has been changed. Resolve the following items:"));
-            for(int index=0;index<plan.Issues.Count;index++)
+            for(int index=0;index<plan.HardIssues.Count;index++)
             {
-                builder.AppendLine("  ・"+plan.Issues[index]);
+                builder.AppendLine("  ・"+plan.HardIssues[index]);
+            }
+            if(plan.DiagnosticItems.Count>0)
+            {
+                // 診断表示になるMaterialは切替を止めません。止めた理由と混ぜて並べると、
+                // 利用者が直す必要のない項目まで直そうとするため分けて示します。
+                builder.AppendLine();
+                builder.AppendLine(OmniL10n.Tr(
+                    "These cannot be converted and will be shown with the diagnostic Shader (they do not stop the switch):"));
+                for(int index=0;index<plan.DiagnosticItems.Count;index++)
+                {
+                    builder.AppendLine("  ・"+plan.DiagnosticItems[index].FailureReason);
+                }
             }
             if(plan.LoadedUsageLocations.Count>0)
             {

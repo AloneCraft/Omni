@@ -731,6 +731,148 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(material.shaderKeywords,Is.EquivalentTo(new[] { "_EMISSION" }));
         }
 
+        /// <summary>
+        /// Unityの外（フォルダの上書き、git checkout）でMaterialが元のShaderへ戻ると、台帳は「適用済み」の
+        /// ままになり、切替が「Applied Material has a conflicting Shader」で止まっていました。整理すると
+        /// 記録が消え、通常どおり変換し直せます。
+        /// </summary>
+        [Test]
+        public void ReconcileLedger_MaterialRestoredOutsideUnity_UnblocksTheSwitch()
+        {
+            Material material=CreateMaterial("RestoredOutside",this.m_Source);
+            Assert.That(OmniMaterialShaderSwitchService.Apply(
+                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
+            material.shader=this.m_Source;
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+            Assert.That(OmniMaterialShaderSwitchService.Analyze(new[] { material }).IsApplicable,
+                Is.False,"The stale record blocks the switch before reconciliation.");
+
+            var details=new List<string>();
+            int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
+                new[] { material },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,details);
+
+            Assert.That(reconciled,Is.EqualTo(1));
+            Assert.That(details,Has.Count.EqualTo(1));
+            Assert.That(this.m_Store.Entries,Is.Empty);
+            OmniMaterialShaderSwitchService.Plan plan=
+                OmniMaterialShaderSwitchService.Analyze(new[] { material });
+            Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
+            OmniMaterialShaderSwitchService.Result applied=OmniMaterialShaderSwitchService.Apply(plan);
+            Assert.That(applied.Succeeded,Is.True,applied.Reason);
+            Assert.That(material.shader,Is.SameAs(this.m_Target));
+            Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void ReconcileLedger_MaterialRestoredOutsideUnity_StandardRevertSucceeds()
+        {
+            Material material=CreateMaterial("RestoredOutsideRevert",this.m_Source);
+            Assert.That(OmniMaterialShaderSwitchService.Apply(
+                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
+            material.shader=this.m_Source;
+            Assert.That(OmniMaterialShaderSwitchService.Revert(new[] { material },dryRun:true).Succeeded,
+                Is.False,"The stale record blocks the standard switch before reconciliation.");
+
+            OmniMaterialShaderSwitchService.ReconcileLedger(
+                new[] { material },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
+
+            OmniMaterialShaderSwitchService.Result reverted=
+                OmniMaterialShaderSwitchService.Revert(new[] { material },dryRun:false);
+            Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+            Assert.That(material.shader,Is.SameAs(this.m_Source));
+        }
+
+        /// <summary>切替後に別のShaderへ替えたMaterialは、現在のShaderを新しい元として扱います。</summary>
+        [Test]
+        public void ReconcileLedger_ShaderChangedToAnotherShader_TreatsCurrentShaderAsTheNewOriginal()
+        {
+            Shader other=Shader.Find("Universal Render Pipeline/Simple Lit");
+            Assert.That(other,Is.Not.Null);
+            Material material=CreateMaterial("ChangedAfterSwitch",this.m_Source);
+            Assert.That(OmniMaterialShaderSwitchService.Apply(
+                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
+            material.shader=other;
+
+            int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
+                new[] { material },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
+
+            Assert.That(reconciled,Is.EqualTo(1));
+            Assert.That(material.shader,Is.SameAs(other),"Reconciliation must not overwrite the user's Shader.");
+            Assert.That(this.m_Store.Entries,Is.Empty);
+            Assert.That(OmniMaterialShaderSwitchService.Analyze(new[] { material }).HardIssues,Is.Empty);
+        }
+
+        [Test]
+        public void ReconcileLedger_DeletedMaterial_RemovesRecordSoRevertAllSucceeds()
+        {
+            Material material=CreateMaterial("DeletedAfterSwitch",this.m_Source);
+            Assert.That(OmniMaterialShaderSwitchService.Apply(
+                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
+            AssetDatabase.DeleteAsset(TestRoot+"/DeletedAfterSwitch.mat");
+            Assert.That(OmniMaterialShaderSwitchService.RevertAll(dryRun:true).Succeeded,Is.False,
+                "The record of a deleted Material blocks RevertAll before reconciliation.");
+
+            int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
+                null,OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
+
+            Assert.That(reconciled,Is.EqualTo(1));
+            Assert.That(this.m_Store.Entries,Is.Empty);
+            Assert.That(OmniMaterialShaderSwitchService.RevertAll(dryRun:true).Succeeded,Is.True);
+        }
+
+        [Test]
+        public void ReconcileLedger_ConsistentRecord_IsKept()
+        {
+            Material material=CreateMaterial("Consistent",this.m_Source);
+            Assert.That(OmniMaterialShaderSwitchService.Apply(
+                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
+
+            int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
+                null,OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
+
+            Assert.That(reconciled,Is.Zero);
+            Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1));
+            Assert.That(material.shader,Is.SameAs(this.m_Target));
+        }
+
+        /// <summary>走査は台帳を書き換えず、食い違う記録を整理後と同じ分類で表示します。</summary>
+        [Test]
+        public void MaterialScanner_StaleLedgerRecordIsShownAsStandardInsteadOfManualConflict()
+        {
+            Material material=CreateMaterial("ScannerStale",this.m_Source);
+            Assert.That(OmniMaterialShaderSwitchService.Apply(
+                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
+            material.shader=this.m_Source;
+
+            MaterialEntry entry=OmniMaterialScanner.Scan(TestRoot).Find(item=>item.SourceMaterial==material);
+
+            Assert.That(entry,Is.Not.Null);
+            Assert.That(entry.RadialState,Is.Not.EqualTo(RadialVersionState.ManualConflict));
+            Assert.That(entry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.UrpStandard));
+            Assert.That(entry.RestoreDetail,Is.Not.Empty);
+            Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1),"Scanning must not write the ledger.");
+        }
+
+        /// <summary>
+        /// Shader自身がRadial変換を実装している（StencilOnly）なら、生成先が無くても「未生成」にしません。
+        /// 切替処理は同じShaderを対数化済みとして扱い、生成しないためです。
+        /// </summary>
+        [Test]
+        public void ShaderScanner_NativeRadialShaderIsNotReportedAsNotGenerated()
+        {
+            const string StencilOnlyPath="Assets/SharedAssets/Shaders/HLSL/StencilOnly.shader";
+            Shader stencil=AssetDatabase.LoadAssetAtPath<Shader>(StencilOnlyPath);
+            Assert.That(stencil,Is.Not.Null,StencilOnlyPath);
+            Assert.That(RadialMaterialContract.DeclaresRadialTransform(stencil),Is.True);
+
+            List<ShaderEntry> entries=OmniShaderScanner.Scan(new[] { "Assets/SharedAssets/Shaders/HLSL" });
+            ShaderEntry entry=entries.Find(item=>item.SourcePath==StencilOnlyPath);
+
+            Assert.That(entry,Is.Not.Null);
+            Assert.That(entry.Status,Is.EqualTo(ShaderStatus.NativeRadial));
+        }
+
         private Material CreateMaterial(string name,Shader shader)
         {
             string path=TestRoot+"/"+name+".mat";

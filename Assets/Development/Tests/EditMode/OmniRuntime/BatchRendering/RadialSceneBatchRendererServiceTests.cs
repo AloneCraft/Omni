@@ -2414,37 +2414,40 @@ namespace Omni.BatchRendering.Tests
         }
 
         /// <summary>
-        /// 非Active Rendererの未知MPBは、Omniの残留MPBとして暗黙採用せず従来どおり拒否します。
+        /// 非Active Rendererの未知MPBは、Omniの残留MPBとして暗黙採用しません。そのRendererだけを
+        /// 通常描画へ残し（MPBを保持）、他RendererのScene BRG有効化は妨げません。以前はScene全体の
+        /// 有効化を中止していたため、除外マーカーを失った素材を読み込むだけでBRGが止まりました。
         /// </summary>
         [Test]
-        public void ProcessPendingChanges_InactiveExternalPropertyBlock_RemainsRejected()
+        public void ProcessPendingChanges_InactiveExternalPropertyBlock_StaysNativeWithoutBlockingActivation()
         {
             CreateRenderer(
-                out MeshRenderer renderer,
+                out MeshRenderer residentRenderer,
                 out _,
                 out Material source,
                 out Material sidecar);
+            MeshRenderer renderer = DuplicateRenderer(residentRenderer, "InactiveExternal");
             var block = new MaterialPropertyBlock();
             block.SetColor("_BaseColor", Color.magenta);
             renderer.SetPropertyBlock(block);
             renderer.gameObject.SetActive(false);
             SetManifest(CreateManifest(source, sidecar));
             LogAssert.Expect(
-                LogType.Error,
+                LogType.Log,
                 new Regex(
-                    @"\[Omni\]\[Scene BRG\] Activation blocked: .*" +
-                    "external MaterialPropertyBlock",
+                    @"\[Omni\]\[Scene BRG\] InactiveExternal has an external MaterialPropertyBlock",
                     RegexOptions.CultureInvariant));
 
             ProcessBrgRebuild();
 
-            Assert.That(RadialSceneBatchRendererService.IsActive, Is.False);
-            StringAssert.Contains(
-                "external MaterialPropertyBlock",
-                RadialSceneBatchRendererService.LastFailureReason);
+            Assert.That(RadialSceneBatchRendererService.IsActive, Is.True);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(residentRenderer.forceRenderingOff, Is.True);
+            Assert.That(renderer.forceRenderingOff, Is.False);
             var restored = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(restored);
             Assert.That(restored.GetColor("_BaseColor"), Is.EqualTo(Color.magenta));
+            LogAssert.NoUnexpectedReceived();
         }
 
         /// <summary>通常のRepaint相当の更新ではLogical姿勢を再解決しません。</summary>
@@ -2829,12 +2832,15 @@ namespace Omni.BatchRendering.Tests
                 RadialBatchRendererRegistry.Unregister(registration);
             }
         }
-        /// <summary>Radial Shaderでも既知Omni値を持たないMPBは外部overrideとして拒否します。</summary>
+        /// <summary>
+        /// Radial Shaderでも既知Omni値を持たないMPBは外部overrideとして扱い、BRGへ採用しません。
+        /// そのRendererだけを通常描画へ残し、MPBを保持します。
+        /// </summary>
         [Test]
-        public void ProcessPendingChanges_RadialExternalPropertyBlock_RemainsRejected()
+        public void ProcessPendingChanges_RadialExternalPropertyBlock_StaysNativeWithoutBlockingActivation()
         {
             CreateRenderer(
-                out MeshRenderer renderer,
+                out MeshRenderer residentRenderer,
                 out _,
                 out Material source,
                 out Material sidecar);
@@ -2843,23 +2849,26 @@ namespace Omni.BatchRendering.Tests
             Assert.That(radialShader, Is.Not.Null);
             source.shader = radialShader;
             sidecar.shader = radialShader;
+            MeshRenderer renderer = DuplicateRenderer(residentRenderer, "RadialExternal");
             var block = new MaterialPropertyBlock();
             block.SetColor("_BaseColor", Color.cyan);
             renderer.SetPropertyBlock(block);
             SetManifest(CreateManifest(source, sidecar));
             LogAssert.Expect(
-                LogType.Error,
+                LogType.Log,
                 new Regex(
-                    @"\[Omni\]\[Scene BRG\] Activation blocked: .*" +
-                    "external MaterialPropertyBlock",
+                    @"\[Omni\]\[Scene BRG\] RadialExternal has an external MaterialPropertyBlock",
                     RegexOptions.CultureInvariant));
 
             ProcessBrgRebuild();
 
-            Assert.That(RadialSceneBatchRendererService.IsActive, Is.False);
+            Assert.That(RadialSceneBatchRendererService.IsActive, Is.True);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(renderer.forceRenderingOff, Is.False);
             var restored = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(restored);
             Assert.That(restored.GetColor("_BaseColor"), Is.EqualTo(Color.cyan));
+            LogAssert.NoUnexpectedReceived();
         }
 
         private void ProcessBrgRebuild()

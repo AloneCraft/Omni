@@ -6,6 +6,7 @@
     "Omni.Converter",
     "Omni.Editor",
     "Omni.BatchRendering.Runtime",
+    "Omni.RadialObserver",
     "Unity.RenderPipelines.Universal.Runtime"
   ],
   "includePlatforms": [

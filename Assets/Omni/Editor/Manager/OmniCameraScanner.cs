@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Omni;
 using Omni.Localization;
+using Omni.Observer;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -53,8 +54,65 @@ namespace Omni.Editor.Manager
                 if (c == null) continue;
                 if (EditorSceneManager.IsPreviewScene(c.gameObject.scene)) continue;
                 if (!Omni.Converter.RadialSwitchSceneScope.Includes(c.gameObject.scene)) continue;
+                if (!IsRadialSwitchTarget(c)) continue;
                 yield return c;
             }
+        }
+
+        /// <summary>
+        /// 統合スイッチが <see cref="RadialCamera"/> を追加・有効化・無効化してよいカメラかを返します。
+        /// <para>
+        /// 保存されない隠しカメラ（Scene View の隠しアンカー等。<c>WarpCameraSelection</c> と同じ規則）と、
+        /// 観察Rigの枠カメラは対象外です。観察カメラに <see cref="RadialCamera"/> を付けると、描画カメラ自身が
+        /// ワープ中心（Owner）になり、メインカメラの変形後の世界を観察できなくなります。
+        /// </para>
+        /// </summary>
+        public static bool IsRadialSwitchTarget(Camera camera)
+        {
+            if (camera == null) return false;
+            if ((camera.hideFlags & (HideFlags.HideAndDontSave | HideFlags.DontSave)) != 0) return false;
+            return camera.GetComponentInParent<RadialObserverSlot>(true) == null;
+        }
+
+        /// <summary>
+        /// 1つのSceneの切替対象カメラへ <see cref="RadialCamera"/> を付けて有効にします
+        /// （<see cref="OmniRenderingModeSettings"/> の対数モード用）。Undoへ記録せず、Sceneを
+        /// 未保存（dirty）にもしません。PlayとBuildの処理中に呼ばれるためと、開くたびに保存を
+        /// 求めないためです。
+        /// </summary>
+        /// <returns>追加または有効化したカメラの数です。</returns>
+        public static int EnsureRadialCameras(UnityEngine.SceneManagement.Scene scene)
+        {
+            if (!scene.IsValid() || !scene.isLoaded ||
+                !Omni.Converter.RadialSwitchSceneScope.Includes(scene))
+            {
+                return 0;
+            }
+
+            int changed = 0;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (Camera camera in root.GetComponentsInChildren<Camera>(true))
+                {
+                    if (!IsRadialSwitchTarget(camera))
+                    {
+                        continue;
+                    }
+
+                    if (!camera.TryGetComponent(out RadialCamera radial))
+                    {
+                        camera.gameObject.AddComponent<RadialCamera>();
+                        changed++;
+                    }
+                    else if (!radial.enabled)
+                    {
+                        radial.enabled = true;
+                        changed++;
+                    }
+                }
+            }
+
+            return changed;
         }
 
         /// <summary>

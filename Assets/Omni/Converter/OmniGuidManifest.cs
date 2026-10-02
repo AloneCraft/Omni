@@ -586,6 +586,41 @@ namespace Omni.Converter
         }
 
         /// <summary>
+        /// 記録済みの元アセットGUIDを返します。<see cref="ResolveSource"/> と違い、元が消えていても
+        /// GUIDを返すので、「元が消えた」と「逆引きが未記録」を区別できます。
+        /// </summary>
+        public static bool TryGetSourceGuid(string generatedPath, out string sourceGuid)
+        {
+            EnsureLoaded();
+            sourceGuid = null;
+            if (string.IsNullOrEmpty(generatedPath) ||
+                !s_Lookup.TryGetValue(generatedPath, out Entry e) ||
+                string.IsNullOrEmpty(e.sourceGuid))
+            {
+                return false;
+            }
+
+            sourceGuid = e.sourceGuid;
+            return true;
+        }
+
+        /// <summary>
+        /// 生成物のエントリを取り除きます。元が消えた生成物を削除した後だけに使います
+        /// （元が残っている生成物のエントリを消すと、再生成でGUIDが変わりScene参照が壊れます）。
+        /// </summary>
+        public static bool RemoveEntry(string generatedPath)
+        {
+            EnsureLoaded();
+            if (string.IsNullOrEmpty(generatedPath) || !s_Lookup.Remove(generatedPath))
+            {
+                return false;
+            }
+
+            s_Dirty = true;
+            return true;
+        }
+
+        /// <summary>
         /// 別の生成系が所有する元asset prefixに対応した製品manifest entryを除去します。
         /// 返した生成物pathの削除可否は、所有者側が参照を確認して判断します。
         /// </summary>

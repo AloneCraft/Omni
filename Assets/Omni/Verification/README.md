@@ -26,7 +26,7 @@ Editorでは結果をプロジェクトの`Logs/OmniRenderingRegression`へ、Pl
 HubをPlayerへ入れるときは、ビルドの前に次を行います。
 
 1. Omni ManagerでRadial（対数）描画へ切り替えます。
-2. Omni ManagerのShadersタブで、Camera MotionVectorsの「Omni Shaderを導入」を押します。有効なURP資産のRendererでSSAOを使っている場合は、SSAOの「Omni Shaderを導入」も押します（URPテンプレートの`PC_Renderer`はSSAOが有効です）。接続していないと、RadialCameraを含むSceneのビルドは理由を示して止まります。
+2. Camera MotionVectorsとSSAOのShaderがOmni版へ接続されていることを、Omni ManagerのShadersタブの「Camera MotionVectors / SSAO」欄で確認します。手順1の切替が自動で接続します。URP標準以外の値を他者が設定していた場合は上書きしないので、Manager上部の警告を確認し、欄内の「Omni Shaderを導入」を押します。接続していないと、RadialCameraを含むSceneのビルドは理由を示して止まります。
 3. Project Settings > Qualityで品質レベルを1つ追加し、Render Pipeline Assetに`Settings/OmniVerification_URP.asset`を設定します。URPはビルド対象の品質レベルのURP資産だけを見てShader variantを間引きます。これが無いと、Hubが再生中に切り替える専用資産の機能（Decalなど）のvariantが間引かれ、PlayerでDecalがエラー表示（マゼンタ）になります。
 4. Build Settingsに`Hub.unity`を入れてビルドします。
 

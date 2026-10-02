@@ -233,6 +233,115 @@ namespace Omni.Converter
             return null;
         }
 
+        /// <summary>パス規則で元アセットを探した結果です。</summary>
+        public enum PathRuleSourceProbe
+        {
+            /// <summary>生成物のフォルダ（Project/Packages/User）に当てはまらない。</summary>
+            NotApplicable,
+            /// <summary>元アセットが見つかった。</summary>
+            Found,
+            /// <summary>元の候補（ファイルまたは同名コンテナ）が一つも存在しない。</summary>
+            Missing,
+            /// <summary>候補はあるが一致を確定できない、または元のPackage自体が見つからない。</summary>
+            Unverifiable,
+        }
+
+        /// <summary>
+        /// パス規則で元アセットの有無を判定します。<see cref="ResolveByPathRule"/> と違い、
+        /// 「元が無いと言い切れる」場合と「判定できない」場合を区別します。
+        /// 元が消えた生成物を削除してよいかの判定に使うため、迷う場合は必ず
+        /// <see cref="PathRuleSourceProbe.Unverifiable"/> を返します。
+        /// </summary>
+        /// <param name="materialName">Materialの名前。Shaderなどでは null。</param>
+        public static PathRuleSourceProbe ProbeSourceByPathRule(
+            string generatedPath, string materialName, out string sourcePath)
+        {
+            sourcePath = null;
+            if (string.IsNullOrEmpty(generatedPath)) return PathRuleSourceProbe.NotApplicable;
+
+            foreach ((string generatedPrefix, string[] sourcePrefixes) in s_PrefixMap)
+            {
+                if (!generatedPath.StartsWith(generatedPrefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                string relative = generatedPath.Substring(generatedPrefix.Length).Replace('\\', '/');
+                string directory = Path.GetDirectoryName(relative)?.Replace('\\', '/');
+                string directoryName = directory != null ? Path.GetFileName(directory) : null;
+                bool embedded = !string.IsNullOrEmpty(directoryName) &&
+                                directoryName.EndsWith(EmbeddedSuffix, StringComparison.OrdinalIgnoreCase);
+                bool candidateExists = false;
+                foreach (string sourcePrefix in sourcePrefixes)
+                {
+                    if (embedded)
+                    {
+                        string containerName =
+                            directoryName.Substring(0, directoryName.Length - EmbeddedSuffix.Length);
+                        string parent = Path.GetDirectoryName(directory)?.Replace('\\', '/');
+                        string containerDir = sourcePrefix + (string.IsNullOrEmpty(parent) ? "" : parent);
+                        foreach (string container in EnumerateContainers(
+                                     PhysicalDirectory(containerDir), containerDir, containerName))
+                        {
+                            candidateExists = true;
+                            Material found = LoadNamedMaterial(container, materialName);
+                            if (found != null)
+                            {
+                                sourcePath = container;
+                                return PathRuleSourceProbe.Found;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        string candidate = sourcePrefix + relative;
+                        if (AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(candidate) != null)
+                        {
+                            sourcePath = candidate;
+                            return PathRuleSourceProbe.Found;
+                        }
+
+                        if (File.Exists(PhysicalDirectory(candidate)))
+                            candidateExists = true;
+                    }
+                }
+
+                if (candidateExists || !IsPackageRootPresentOrNotPackage(relative, generatedPrefix))
+                    return PathRuleSourceProbe.Unverifiable;
+                return PathRuleSourceProbe.Missing;
+            }
+
+            return PathRuleSourceProbe.NotApplicable;
+        }
+
+        /// <summary>
+        /// 元がPackageにある可能性があるのに、そのPackage自体が見つからない場合は false。
+        /// Package解決の一時的な失敗で生成物を孤児と誤認しないためです。
+        /// </summary>
+        private static bool IsPackageRootPresentOrNotPackage(string relative, string generatedPrefix)
+        {
+            string firstSegment = relative.Split('/')[0];
+            bool mayBePackage =
+                generatedPrefix.EndsWith("/Packages/", StringComparison.OrdinalIgnoreCase) ||
+                (generatedPrefix.EndsWith("/User/", StringComparison.OrdinalIgnoreCase) &&
+                 firstSegment.IndexOf('.') >= 0);
+            return !mayBePackage || AssetDatabase.IsValidFolder("Packages/" + firstSegment);
+        }
+
+        /// <summary>
+        /// 論理パスを物理パスへ変換します。<c>Packages/</c> は Library/PackageCache 等にあるため、
+        /// <see cref="Path.GetFullPath(string)"/> では実体を指しません。
+        /// </summary>
+        private static string PhysicalDirectory(string logicalPath)
+        {
+            try
+            {
+                return Path.GetFullPath(FileUtil.GetPhysicalPath(logicalPath.TrimEnd('/')));
+            }
+            catch (ArgumentException)
+            {
+                return string.Empty;
+            }
+        }
+
         /// <summary>
         /// パス命名規則から元アセットのパスを逆算し、マテリアルを読み込みます。
         /// <para>
@@ -308,10 +417,16 @@ namespace Omni.Converter
             }
             catch (ArgumentException)
             {
-                yield break;
+                return Array.Empty<string>();
             }
 
-            if (!Directory.Exists(full)) yield break;
+            return EnumerateContainers(full, directory, containerName);
+        }
+
+        private static IEnumerable<string> EnumerateContainers(
+            string full, string directory, string containerName)
+        {
+            if (string.IsNullOrEmpty(full) || !Directory.Exists(full)) yield break;
 
             foreach (string file in Directory.GetFiles(full))
             {

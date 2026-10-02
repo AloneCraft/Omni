@@ -132,6 +132,83 @@ static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
 #undef OMNI_RADIAL_SHADERGRAPH_PATH
 #undef OMNI_RADIAL_SHADERGRAPH_PROPERTIES
 
+// Graphのfragmentが見る位置（Position、Screen Position）は物理（Logical）値ですが、
+// 深度バッファにはRadialで写像した位置の深度が入っています。Scene Depthノードや
+// Custom FunctionのSampleSceneDepth（水面の深度フェード、画面空間反射など）がそのまま
+// 比べると、写像で縮んだ深度と物理深度の差になり、水が透明になる・反射が消えるなどの
+// 誤った結果になります。深度を「同じ画素の物理位置の深度」へ戻して返します。
+// 写像は視線方向を保つ（Eye中心）ため、同じUVのまま物理の深度へ置き換えられます。
+// REQUIRE_DEPTH_TEXTUREのときだけShaderGraphFunctionsがDeclareDepthTextureを先に読み込みます。
+// それ以外でSampleSceneDepthを置き換えると、後から読まれるDeclareDepthTextureの関数定義まで
+// 置換されて二重定義になります（Decal GraphのMesh pass）。
+#if defined(SHADERGRAPH_SAMPLE_SCENE_DEPTH) && defined(REQUIRE_DEPTH_TEXTURE) && \
+    !defined(OMNI_RADIAL_DECAL_PROJECTOR) && !defined(OMNI_RADIAL_HOOKS_DISABLED)
+float3 OmniRadialGraphPhysicalCameraRelative(float3 mappedCameraRelative)
+{
+    float4 state = OmniRadialCameraStateValue();
+    float4 curve = OmniRadialCameraCurveValue();
+    float4 eye = OmniRadialCameraEyeRelativeValue();
+    RadialMapSample eyeSample;
+    if (state.z > 0.5f)
+        eyeSample = RadialSampleRelativeExponent(float3(0, 0, 0), 0, 1, 2, 10, 0);
+    else if (state.z < -0.5f)
+        eyeSample = RadialSampleRelativeExponent(eye.xyz, eye.w, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0);
+    else
+        eyeSample = RadialSampleRelativeExponent(eye.xyz, eye.w, curve.x, curve.y, curve.z, curve.w);
+
+    float3 mantissa;
+    float exponent;
+    RadialUnmapRelativeExponent(
+        mappedCameraRelative + eyeSample.mappedRelative,
+        curve.x, curve.y, curve.z, curve.w,
+        mantissa, exponent);
+    // 表示Eyeの写像はP-Eを直接写すので、Eyeを引く必要はありません（RadialScreenSpaceと同じ規則）。
+    if (state.z <= 0.5f)
+    {
+        float3 differenceMantissa;
+        float differenceExponent;
+        RadialAddExponentVectors(
+            mantissa, exponent, -eye.xyz, eye.w,
+            differenceMantissa, differenceExponent);
+        mantissa = differenceMantissa;
+        exponent = differenceExponent;
+    }
+
+    return mantissa * exp2(clamp(exponent, -80.0f, 80.0f));
+}
+
+float OmniRadialGraphPhysicalSceneDepth(float2 uv)
+{
+    float rawDepth = shadergraph_LWSampleSceneDepth(uv);
+    if (OmniRadialCameraStateValue().x <= 0.5f || unity_OrthoParams.w > 0.5f)
+        return rawDepth;
+#if UNITY_REVERSED_Z
+    if (rawDepth <= 0.0f)
+        return rawDepth;
+#else
+    if (rawDepth >= 1.0f)
+        return rawDepth;
+#endif
+
+    float4 mappedViewH = mul(UNITY_MATRIX_I_P, ComputeClipSpacePosition(uv, rawDepth));
+    float3 mappedView = mappedViewH.xyz / mappedViewH.w;
+    float3 mappedCameraRelative =
+        OmniRadialCameraViewRow0Value().xyz * mappedView.x +
+        OmniRadialCameraViewRow1Value().xyz * mappedView.y +
+        OmniRadialCameraViewRow2Value().xyz * mappedView.z;
+    float3 physicalCameraRelative = OmniRadialGraphPhysicalCameraRelative(mappedCameraRelative);
+    float physicalEyeDepth = max(
+        -dot(OmniRadialCameraViewRow2Value().xyz, physicalCameraRelative), 1.0e-4f);
+    // LinearEyeDepth(raw) = 1 / (_ZBufferParams.z * raw + _ZBufferParams.w) の逆です。
+    return (rcp(physicalEyeDepth) - _ZBufferParams.w) / _ZBufferParams.z;
+}
+
+#undef SHADERGRAPH_SAMPLE_SCENE_DEPTH
+#define SHADERGRAPH_SAMPLE_SCENE_DEPTH(uv) OmniRadialGraphPhysicalSceneDepth(uv)
+// このincludeより後に展開されるCustom FunctionのHLSL（SampleSceneDepthを直接呼ぶもの）にも同じ規約を渡します。
+#define SampleSceneDepth(uv) OmniRadialGraphPhysicalSceneDepth(uv)
+#endif
+
 // ShaderGraphのCustomInterpolatorノードから呼び出されます。Emissionを恒等通過
 // させながら、PBR初期化より前にfragment invocation固有のLogical視線を保存します。
 // static値は頂点間・pixel間で共有されず、同一fragment invocationだけで有効です。

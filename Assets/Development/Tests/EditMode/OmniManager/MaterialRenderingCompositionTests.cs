@@ -51,6 +51,45 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(state.IsFullyRadial,Is.False);
         }
 
+        /// <summary>
+        /// 変換できたものが対数で、残りが診断表示なら「対数（警告付き）」として完了扱いです。
+        /// 標準や未解決が1件でも残れば完了ではありません。
+        /// </summary>
+        [Test]
+        public void RadialWithDiagnostics_IsCompleteWithWarningsOnlyWhenNothingStandardRemains()
+        {
+            MaterialRenderingComposition warnings=Compose(
+                MaterialShaderUsageKind.UrpRadial,
+                MaterialShaderUsageKind.DiagnosticRadial,
+                MaterialShaderUsageKind.Excluded);
+            MaterialRenderingComposition diagnosticOnly=Compose(
+                MaterialShaderUsageKind.DiagnosticRadial);
+            MaterialRenderingComposition fullyRadial=Compose(
+                MaterialShaderUsageKind.UrpRadial);
+            MaterialRenderingComposition withStandard=Compose(
+                MaterialShaderUsageKind.UrpRadial,
+                MaterialShaderUsageKind.DiagnosticRadial,
+                MaterialShaderUsageKind.UrpStandard);
+            MaterialRenderingComposition withUnresolved=Compose(
+                MaterialShaderUsageKind.UrpRadial,
+                MaterialShaderUsageKind.DiagnosticRadial,
+                MaterialShaderUsageKind.Missing);
+            MaterialRenderingComposition unreliable=MaterialRenderingComposition.FromEntries(
+                new[]{Entry(MaterialShaderUsageKind.UrpRadial),
+                    Entry(MaterialShaderUsageKind.DiagnosticRadial)},reliable:false);
+
+            Assert.That(warnings.IsRadialWithWarnings,Is.True);
+            Assert.That(warnings.IsRadialComplete,Is.True);
+            Assert.That(warnings.IsFullyRadial,Is.False);
+            Assert.That(warnings.IsMixedOrError,Is.False);
+            Assert.That(diagnosticOnly.IsRadialComplete,Is.True);
+            Assert.That(fullyRadial.IsRadialWithWarnings,Is.False);
+            Assert.That(fullyRadial.IsRadialComplete,Is.True);
+            Assert.That(withStandard.IsRadialComplete,Is.False);
+            Assert.That(withUnresolved.IsRadialComplete,Is.False);
+            Assert.That(unreliable.IsRadialComplete,Is.False);
+        }
+
         [Test]
         public void ManualConflict_IsUnresolvedAndSelectsNeither()
         {

@@ -1,0 +1,138 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using Omni.Editor.Manager;
+using Omni.Observer;
+using UnityEngine;
+
+namespace Omni.Editor.Manager.Tests
+{
+    /// <summary>
+    /// 「対数レンダリング」を選んだときのカメラの扱い（追加・有効化・除外）を検証します。
+    /// </summary>
+    [TestFixture]
+    public sealed class OmniManagerCameraSwitchTests
+    {
+        private readonly List<GameObject> m_Objects = new();
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (GameObject go in m_Objects)
+            {
+                if (go != null)
+                {
+                    Object.DestroyImmediate(go);
+                }
+            }
+
+            m_Objects.Clear();
+        }
+
+        private Camera CreateCamera(string name, Transform parent = null)
+        {
+            var go = new GameObject(name);
+            m_Objects.Add(go);
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+            }
+
+            Camera camera = go.AddComponent<Camera>();
+            camera.enabled = false;
+            return camera;
+        }
+
+        private Camera CreateObserverSlotCamera()
+        {
+            var rigObject = new GameObject("RadialObserverTests Rig");
+            m_Objects.Add(rigObject);
+            var slotObject = new GameObject("Slot");
+            slotObject.transform.SetParent(rigObject.transform, false);
+            slotObject.AddComponent<RadialObserverSlot>();
+            var cameraObject = new GameObject("Camera");
+            cameraObject.transform.SetParent(slotObject.transform, false);
+            Camera camera = cameraObject.AddComponent<Camera>();
+            camera.enabled = false;
+            return camera;
+        }
+
+        [Test]
+        public void IsRadialSelected_RequiresEnabledRadialCamerasOnEveryTarget()
+        {
+            var allEnabled = new RadialRenderingSwitch.State { CamerasTotal = 2, CamerasWithRadialEnabled = 2 };
+            var oneDisabled = new RadialRenderingSwitch.State
+            {
+                CamerasTotal = 2, CamerasWithRadialEnabled = 1, CamerasWithRadialDisabled = 1,
+            };
+            var oneMissing = new RadialRenderingSwitch.State
+            {
+                CamerasTotal = 2, CamerasWithRadialEnabled = 1, CamerasWithoutRadial = 1,
+            };
+            var noCameras = default(RadialRenderingSwitch.State);
+
+            Assert.That(OmniManagerWindow.IsRadialSelected(true, in allEnabled), Is.True);
+            Assert.That(OmniManagerWindow.IsRadialSelected(true, in noCameras), Is.True);
+            Assert.That(OmniManagerWindow.IsRadialSelected(true, in oneDisabled), Is.False,
+                "disabled RadialCamera must not look like a finished Radial switch");
+            Assert.That(OmniManagerWindow.IsRadialSelected(true, in oneMissing), Is.False);
+            Assert.That(OmniManagerWindow.IsRadialSelected(false, in allEnabled), Is.False);
+        }
+
+        [Test]
+        public void EnumerateCameras_SkipsHiddenCamerasAndObserverSlotCameras()
+        {
+            Camera normal = CreateCamera("CameraSwitchTests Normal");
+            Camera hidden = CreateCamera("CameraSwitchTests Hidden");
+            hidden.gameObject.hideFlags = HideFlags.HideAndDontSave;
+            Camera observer = CreateObserverSlotCamera();
+
+            var found = new List<Camera>(OmniCameraScanner.EnumerateCameras());
+
+            Assert.That(found.Contains(normal), Is.True);
+            Assert.That(found.Contains(hidden), Is.False);
+            Assert.That(found.Contains(observer), Is.False);
+            Assert.That(OmniCameraScanner.IsRadialSwitchTarget(normal), Is.True);
+            Assert.That(OmniCameraScanner.IsRadialSwitchTarget(observer), Is.False);
+        }
+
+        [Test]
+        public void SwitchLoadedSceneCameras_AddsAndEnablesRadialCamerasButNotOnObservers()
+        {
+            Camera missing = CreateCamera("CameraSwitchTests Missing");
+            Camera disabled = CreateCamera("CameraSwitchTests Disabled");
+            RadialCamera disabledDriver = disabled.gameObject.AddComponent<RadialCamera>();
+            disabledDriver.enabled = false;
+            Camera alreadyEnabled = CreateCamera("CameraSwitchTests Enabled");
+            alreadyEnabled.gameObject.AddComponent<RadialCamera>();
+            Camera observer = CreateObserverSlotCamera();
+
+            RadialRenderingSwitch.RadialRenderingSwitchResult result =
+                RadialRenderingSwitch.TrySwitchLoadedSceneCameras(
+                    RadialRenderingSwitch.RenderingMode.Logarithmic);
+
+            Assert.That(result.Succeeded, Is.True, result.Reason);
+            Assert.That(missing.TryGetComponent(out RadialCamera added), Is.True);
+            Assert.That(added.enabled, Is.True);
+            Assert.That(disabledDriver.enabled, Is.True);
+            Assert.That(alreadyEnabled.GetComponent<RadialCamera>().enabled, Is.True);
+            Assert.That(observer.TryGetComponent(out RadialCamera _), Is.False,
+                "observer cameras must never receive a RadialCamera");
+        }
+
+        [Test]
+        public void SwitchLoadedSceneCameras_StandardDisablesButKeepsTheComponent()
+        {
+            Camera camera = CreateCamera("CameraSwitchTests Radial");
+            RadialCamera driver = camera.gameObject.AddComponent<RadialCamera>();
+            driver.enabled = true;
+
+            RadialRenderingSwitch.RadialRenderingSwitchResult result =
+                RadialRenderingSwitch.TrySwitchLoadedSceneCameras(
+                    RadialRenderingSwitch.RenderingMode.Standard);
+
+            Assert.That(result.Succeeded, Is.True, result.Reason);
+            Assert.That(camera.GetComponent<RadialCamera>(), Is.Not.Null);
+            Assert.That(driver.enabled, Is.False);
+        }
+    }
+}

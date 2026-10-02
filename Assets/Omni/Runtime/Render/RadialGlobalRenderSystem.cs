@@ -3408,8 +3408,8 @@ namespace Omni
 
             // このカメラのワープ元を解決します。優先順位は
             //   1. カメラ自身の RadialCamera（Game 等）
-            //   2. RadialGlobalWarpSourceRegistry（Debug MiniMap の外部観察カメラ等。
-            //      「カメラAの投影を適用した世界をカメラBから観察する」ための対応付け）
+            //   2. RadialGlobalWarpSourceRegistry（観察カメラ。「カメラAの投影を適用した
+            //      世界をカメラBから観察する」ための対応付け。仮想論理視点も一緒に供給される）
             //   3. Editor が供給する Scene View 用ドライバ（ActiveScaleCamera）
             // いずれも無ければ何もしません（干渉しない）。
             RadialCamera ownDriver;
@@ -3422,9 +3422,13 @@ namespace Omni
                     ? RadialWarpSource.Owner(ownDriver)
                     : RadialWarpSource.None;
 
+                bool resolvedFromRegistry = false;
+                logicalContext = Omni.Logical.SceneViewRenderContext.None;
                 if (!source.HasDriver)
                 {
-                    if (!RadialGlobalWarpSourceRegistry.TryResolve(camera, out source))
+                    resolvedFromRegistry = RadialGlobalWarpSourceRegistry.TryResolve(
+                        camera, out source, out logicalContext);
+                    if (!resolvedFromRegistry)
                     {
                         source = SceneViewDriverProvider != null
                             ? SceneViewDriverProvider(camera)
@@ -3432,9 +3436,14 @@ namespace Omni
                     }
                 }
 
-                logicalContext = SceneViewContextProvider != null
-                    ? SceneViewContextProvider(camera)
-                    : Omni.Logical.SceneViewRenderContext.None;
+                // 登録経由の観察カメラは、登録時の供給元だけが仮想論理視点を決めます。
+                // Editor の Scene View 用供給元をGame／Playerのカメラへ重ねません。
+                if (!resolvedFromRegistry)
+                {
+                    logicalContext = SceneViewContextProvider != null
+                        ? SceneViewContextProvider(camera)
+                        : Omni.Logical.SceneViewRenderContext.None;
+                }
             }
             // 論理Scene ViewのCPUカリングはUnity標準行列へ委ねます。論理座標は頂点側で
             // camera-relativeへ圧縮され、Renderer側の代理Boundsもカメラ中心へ同期されるため、

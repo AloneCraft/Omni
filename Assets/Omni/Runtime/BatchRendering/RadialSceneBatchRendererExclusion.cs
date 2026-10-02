@@ -59,6 +59,16 @@ namespace Omni.BatchRendering
             if (!renderer.TryGetComponent(out RadialSceneBatchRendererExclusion marker) ||
                 !marker.isActiveAndEnabled)
             {
+                // マーカーが無くても、外部のMaterialPropertyBlock（Animatorがmaterial.*を書く等）を
+                // 持つRendererはBRGで表現できないので、そのRendererだけ通常のMeshRenderer経路へ残します。
+                // 以前はScene全体のBRGを中止していたため、マーカーを付け忘れた（素材を上書きして
+                // 失った）だけでSceneのBRGが動きませんでした。
+                if (HasExternalPropertyBlock(renderer))
+                {
+                    LogExternalPropertyBlockExclusionOnce(renderer);
+                    return true;
+                }
+
                 return false;
             }
 
@@ -126,6 +136,36 @@ namespace Omni.BatchRendering
                 $"[Omni][Scene BRG] {renderer.name} is excluded by " +
                 $"{nameof(RadialSceneBatchRendererExclusion)} and remains on the native Radial renderer path. " +
                 $"rendererEntityId={entityId}, ownerEntityId={ownerEntityId}, " +
+                $"backendGeneration={RadialSceneBatchRendererService.BackendGeneration}.",
+                renderer);
+        }
+
+        private static readonly System.Collections.Generic.HashSet<ulong> s_ExternalPropertyBlockLogged =
+            new System.Collections.Generic.HashSet<ulong>();
+
+        /// <summary>
+        /// Omniが配ったもの以外のMaterialPropertyBlockを持つかを返します。条件はBRG構築時の
+        /// 失敗判定（<c>RadialSceneBatchBackend.Build</c>）と同じで、明示登録されたRendererは除きます。
+        /// </summary>
+        internal static bool HasExternalPropertyBlock(MeshRenderer renderer)
+        {
+            return renderer != null && renderer.HasPropertyBlock() &&
+                !RadialBatchRendererRegistry.TryGetValues(renderer, out _) &&
+                !RadialGlobalRenderSystem.IsOmniOwnedPropertyBlock(renderer) &&
+                !RadialGlobalRenderSystem.IsWarpExcluded(renderer);
+        }
+
+        private static void LogExternalPropertyBlockExclusionOnce(MeshRenderer renderer)
+        {
+            ulong entityId = EntityId.ToULong(renderer.GetEntityId());
+            if (!s_ExternalPropertyBlockLogged.Add(entityId))
+            {
+                return;
+            }
+
+            Debug.Log(
+                $"[Omni][Scene BRG] {renderer.name} has an external MaterialPropertyBlock and remains on " +
+                $"the native Radial renderer path. rendererEntityId={entityId}, " +
                 $"backendGeneration={RadialSceneBatchRendererService.BackendGeneration}.",
                 renderer);
         }

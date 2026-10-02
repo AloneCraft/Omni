@@ -17,6 +17,7 @@ namespace Omni.Editor.Manager
         private string m_Log = "";
         private string m_SearchFilter = "";
         private bool m_ShowOnlyMissing;
+        private bool m_ShowRendererResources;
         private int m_ScanScope; // 0=シーン使用中, 1=Assets全体
         private float m_LastRefreshTime;
         private EditorWindow m_HostWindow;
@@ -108,14 +109,32 @@ namespace Omni.Editor.Manager
         {
             DrawToolbar();
             // RadialCameraを含むPlayer buildは、URPの共有resource（Camera MotionVectors、SSAOを使う場合はSSAO）が
-            // Omni版へ接続されていることを要求します（OmniForwardRenderingPathValidator）。購入者が接続する入口です。
-            DrawCameraMotionVectorsSettings();
-            DrawSsaoSettings();
+            // Omni版へ接続されていることを要求します（OmniForwardRenderingPathValidator）。接続は対数への切替が
+            // 自動で行うため（RadialRenderingSwitch.EnsureRadialRendererResources）、ここは状態の確認と
+            // 手動の導入・復元のための折りたたみ欄です。
+            DrawRendererResourceSettings();
+            DrawLog();
             EditorGUILayout.Space(); // マテリアルタブとグリッド開始位置を揃える
             DrawShaderSummary();
             DrawSelectedProblem();
             EditorGUILayout.Space();
             DrawShaderList();
+        }
+
+        private void DrawRendererResourceSettings()
+        {
+            bool motionReady = OmniUniversalRendererResourceInstaller.TryValidateInstalled(out _);
+            bool ssaoReady = OmniSsaoResourceAdapter.TryValidateInstalled(out _);
+            string summary = OmniL10n.Tr(
+                "Camera MotionVectors / SSAO: {0} / {1} (installed automatically when switching to logarithmic)",
+                motionReady ? OmniL10n.Tr("Omni version") : OmniL10n.Tr("Not installed"),
+                ssaoReady ? OmniL10n.Tr("Omni version") : OmniL10n.Tr("Not installed"));
+            m_ShowRendererResources = EditorGUILayout.Foldout(m_ShowRendererResources, summary, true);
+            if (!m_ShowRendererResources)
+                return;
+
+            DrawCameraMotionVectorsSettings();
+            DrawSsaoSettings();
         }
 
         private void DrawCameraMotionVectorsSettings()
@@ -185,7 +204,7 @@ namespace Omni.Editor.Manager
                 }
 
                 m_ShowOnlyMissing = GUILayout.Toggle(
-                    m_ShowOnlyMissing, OmniL10n.Tr("Needs preparation"));
+                    m_ShowOnlyMissing, OmniL10n.Tr("Show only shaders that need generation"));
 
                 GUILayout.FlexibleSpace();
 
@@ -218,7 +237,7 @@ namespace Omni.Editor.Manager
                 var e = m_Entries[i];
                 if (e.Kind == ShaderKind.HandWritten) handWritten++;
                 else shaderGraph++;
-                if (e.Status == ShaderStatus.Generated) generated++;
+                if (e.Status == ShaderStatus.Generated || e.Status == ShaderStatus.NativeRadial) generated++;
                 else if (e.Status == ShaderStatus.NotGenerated) notGenerated++;
                 else if (e.Status == ShaderStatus.Stale) stale++;
                 else if (e.Status == ShaderStatus.InvalidReference) invalid++;
@@ -494,12 +513,14 @@ namespace Omni.Editor.Manager
             ShaderStatus.NotGenerated => OmniL10n.Tr("None"),
             ShaderStatus.Stale => OmniL10n.Tr("Stale"),
             ShaderStatus.InvalidReference => OmniL10n.Tr("Invalid"),
+            ShaderStatus.NativeRadial => OmniL10n.Tr("Native"),
             _ => OmniL10n.Tr("Skip"),
         };
 
         private static Color StatusColor(ShaderStatus s) => s switch
         {
             ShaderStatus.Generated => new Color(0.3f, 0.85f, 0.3f),
+            ShaderStatus.NativeRadial => new Color(0.3f, 0.85f, 0.3f),
             ShaderStatus.NotGenerated => new Color(0.9f, 0.7f, 0.2f),
             // 生成物が古いまま使われ続けるのは「未生成」より気付きにくく害が大きいので、
             // 未生成の警告色より強い赤寄りにします。

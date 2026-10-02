@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | Radial頂点変換 | ObjectからRadial clip空間 | 対応する描画Passのvertex段階 | Forward、Depth、DepthNormals、Picking、MotionVectorsで同じ空間契約を使う |
 | Object MotionVectors | 現在／前フレームのRadial clip位置 | MotionVectors／XRMotionVectors | `RadialObjectMotionVectors.hlsl`を使用し、履歴が無い場合は偽の速度を生成しない |
-| Camera MotionVectors | Camera packetの現在／前状態 | URP Camera MotionVectors | Managerの明示的なRenderer設定操作で導入する |
+| Camera MotionVectors | Camera packetの現在／前状態 | URP Camera MotionVectors | 対数への切替が完了したときに自動で導入する（ManagerのShadersタブで手動の導入・復元も可） |
 | Lighting data | Radial raster位置と物理Lighting data | Lit Forward／Forward+ | 物理Lighting dataを注入できない経路はFail Closed |
 | Fragment深度 | 物理点を写像した深度（`SV_Depth`） | Forward、DepthOnly、DepthNormals、Picking | 深度を解くためfragmentでも同じ写像を画素ごとに評価する。深度を書く全Passが同じ深度を書く |
 

@@ -332,10 +332,10 @@ namespace Omni.Editor.Manager.Radial
             // MaterialPropertyBlock / Material.SetXxx が GPU の uniform へ届くには
             // Properties 宣言が要ります（未宣言だと HasProperty=false で書き込みが
             // 黙って無視される）。
-            string properties = RadialProperties;
+            string properties = Lf(RadialProperties);
             if (supportsRadialTransform)
             {
-                properties += RadialTransformProperties;
+                properties += Lf(RadialTransformProperties);
             }
 
             string existing = source.Substring(
@@ -1063,8 +1063,14 @@ namespace Omni.Editor.Manager.Radial
                     "OmniPickingSelectionFrag"));
             }
 
-            return builder.ToString();
+            return Lf(builder.ToString());
         }
+
+        /// <summary>
+        /// 逐語的文字列のテンプレートは、このファイルのチェックアウト時の改行（autocrlfでCRLF）を
+        /// そのまま持ちます。生成テキストが環境ごとに変わらないよう、改行をLFへ揃えます。
+        /// </summary>
+        private static string Lf(string text) => text.Replace("\r\n", "\n");
 
         private static string BuildScenePickingPass(
             RadialPipelineProfile profile,

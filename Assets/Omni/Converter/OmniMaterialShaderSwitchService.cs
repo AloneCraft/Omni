@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -96,6 +97,13 @@ namespace Omni.Converter{
             Plan plan=Analyze(materials,usageCount,true);
             AddLoadedSceneScopeDetails(plan,materials);
             return plan;
+        }
+
+        /// <summary>ロード済みSceneの切替対象Materialを重複なく返します（解析や変更はしません）。</summary>
+        public static HashSet<Material> CollectLoadedSceneMaterials(){
+            var materials=new HashSet<Material>();
+            CollectLoadedSceneMaterials(materials,new Dictionary<Material,int>());
+            return materials;
         }
 
         /// <summary>ロード済みSceneの永続Materialを重複なく収集し、変更せずに解析します。</summary>
@@ -376,6 +384,188 @@ namespace Omni.Converter{
             }
             return RevertInternal(
                 target,dryRun,includeBundledCatalogMaterials:true,ReferenceScope.ProjectAssets);
+        }
+
+        /// <summary>
+        /// 台帳の記録のうち、現在のMaterialと食い違うものを整理します。切替（対数・標準とも）の
+        /// 解析の前に呼びます。台帳はUnityの外での変更（フォルダの上書き、git checkout、生成物の削除）
+        /// を知らないため、食い違いを残すと切替が両方向とも止まり、利用者には直す手段がありません。
+        /// 整理の規則:
+        /// ・Materialが元のShaderに戻っている：記録だけを消す（元の状態がそこにある）。
+        /// ・対数Shaderが消えた（Shaderが欠落またはエラーShader）：元のShaderと状態へ戻して記録を消す。
+        /// ・別のRadial Shaderへ替わっている：元の情報を残したまま、記録の対数Shaderを付け替える。
+        /// ・それ以外のShaderへ替わっている：記録を消し、現在のShaderを元として変換し直させる。
+        /// ・Materialが消えている：記録を消す。
+        /// ・管理Material（読取専用Materialの写し／診断表示）が欠けている、または食い違う：
+        ///   参照を元のMaterialへ戻し、管理Materialと記録を消す（次の適用で作り直す）。
+        /// 途中終了した適用（TransactionInProgress）は起動時の復旧に任せ、ここでは触りません。
+        /// </summary>
+        /// <param name="targetMaterials">対象のMaterial。nullなら台帳の全記録が対象です。
+        /// Materialが消えた記録は範囲にかかわらず整理します。</param>
+        /// <param name="details">整理した内容を1件1行で追加します（null可）。</param>
+        /// <returns>整理した記録の数です。</returns>
+        public static int ReconcileLedger(
+            IEnumerable<Material> targetMaterials,ReferenceScope referenceScope,List<string> details){
+            OmniMaterialShaderMappingStore store=GetStore(false);
+            if(store==null||store.TransactionInProgress){
+                return 0;
+            }
+            HashSet<Material> targets=null;
+            if(targetMaterials!=null){
+                targets=new HashSet<Material>();
+                foreach(Material material in targetMaterials){
+                    if(material!=null){
+                        targets.Add(material);
+                    }
+                }
+            }
+
+            int undoGroup=Undo.GetCurrentGroup();
+            Undo.RecordObject(store,"Omni: Reconcile Material Ledger");
+            int reconciled=0;
+            for(int index=store.Entries.Count-1;index>=0;index--){
+                OmniMaterialShaderMappingStore.Entry entry=store.Entries[index];
+                Material material=entry.Material;
+                if(material==null){
+                    store.Remove(entry);
+                    reconciled++;
+                    AddDetail(details,OmniL10n.Tr(
+                        "Removed a ledger record whose Material no longer exists: {0}",
+                        entry.MaterialGuid??"(missing guid)"));
+                    continue;
+                }
+                if(targets!=null&&!targets.Contains(material)){
+                    continue;
+                }
+                Shader current=material.shader;
+                if(entry.OmniShader!=null&&current==entry.OmniShader){
+                    continue;
+                }
+
+                string path=AssetDatabase.GetAssetPath(material);
+                if(entry.OriginalShader!=null&&current==entry.OriginalShader){
+                    store.Remove(entry);
+                    AddDetail(details,OmniL10n.Tr(
+                        "Material is back on its original Shader; removed the old switch record: {0}",
+                        path));
+                }else if(IsMissingShader(current)){
+                    if(entry.OriginalShader!=null){
+                        Undo.RecordObject(material,"Omni: Reconcile Material Ledger");
+                        RestoreOriginal(entry,true,out _);
+                        AddDetail(details,OmniL10n.Tr(
+                            "Logarithmic Shader was missing; restored the original Shader so it is generated again: {0}",
+                            path));
+                    }else{
+                        AddDetail(details,OmniL10n.Tr(
+                            "Both the logarithmic and the original Shader are missing; removed the record: {0}",
+                            path));
+                    }
+                    store.Remove(entry);
+                }else if(IsRadialShader(material)){
+                    entry.OmniShader=current;
+                    CaptureAppliedState(material,entry);
+                    AddDetail(details,OmniL10n.Tr(
+                        "Material uses a different logarithmic Shader; updated the record: {0}",
+                        path));
+                }else{
+                    store.Remove(entry);
+                    AddDetail(details,OmniL10n.Tr(
+                        "Shader was changed after the switch; the current Shader ({1}) becomes the new original and is converted again: {0}",
+                        path,current!=null?current.name:"(missing)"));
+                }
+                reconciled++;
+            }
+
+            for(int index=store.BuiltInReplacements.Count-1;index>=0;index--){
+                OmniMaterialShaderMappingStore.BuiltInReplacement entry=store.BuiltInReplacements[index];
+                if(targets!=null&&!targets.Contains(entry.OriginalMaterial)&&
+                    !targets.Contains(entry.ManagedMaterial)){
+                    continue;
+                }
+                bool missing=entry.OriginalMaterial==null||entry.ManagedMaterial==null;
+                if(!missing&&entry.ManagedMaterial.shader==entry.OmniShader){
+                    continue;
+                }
+                if(!TryDropManagedReplacement(referenceScope,entry.OriginalMaterial,
+                        entry.ManagedMaterial,entry.SourceIdentity,details)){
+                    continue;
+                }
+                store.Remove(entry);
+                reconciled++;
+            }
+
+            for(int index=store.DiagnosticReplacements.Count-1;index>=0;index--){
+                OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
+                    store.DiagnosticReplacements[index];
+                if(targets!=null&&!targets.Contains(entry.OriginalMaterial)&&
+                    !targets.Contains(entry.ManagedMaterial)){
+                    continue;
+                }
+                bool missing=entry.OriginalMaterial==null||entry.ManagedMaterial==null;
+                if(!missing&&entry.ManagedMaterial.shader==entry.DiagnosticShader){
+                    continue;
+                }
+                if(!TryDropManagedReplacement(referenceScope,entry.OriginalMaterial,
+                        entry.ManagedMaterial,entry.SourceIdentity,details)){
+                    continue;
+                }
+                store.Remove(entry);
+                reconciled++;
+            }
+
+            if(reconciled>0){
+                EditorUtility.SetDirty(store);
+                AssetDatabase.SaveAssets();
+                Undo.CollapseUndoOperations(undoGroup);
+                RadialGlobalRenderSystem.MarkDirty();
+            }
+            return reconciled;
+        }
+
+        /// <summary>
+        /// 欠けた、または食い違った管理Materialを外します。参照は元のMaterialへ戻し、
+        /// 管理Materialの資産を消します。参照を戻せない（未保存Sceneなどで止まる）ときは
+        /// 記録を残してfalseを返します。
+        /// </summary>
+        private static bool TryDropManagedReplacement(ReferenceScope referenceScope,
+            Material original,Material managed,string sourceIdentity,List<string> details){
+            if(original!=null&&managed!=null){
+                try{
+                    if(referenceScope==ReferenceScope.ProjectAssets){
+                        ValidateProjectReferenceMutation(new[]{managed});
+                    }
+                    ReplaceMaterialReferences(referenceScope,managed,original,true,
+                        "Omni: Reconcile Managed Material");
+                }catch(Exception exception){
+                    AddDetail(details,OmniL10n.Tr(
+                        "Could not restore references of a stale managed Material ({0}): {1}",
+                        sourceIdentity,exception.Message));
+                    return false;
+                }
+            }
+            string managedPath=managed!=null?AssetDatabase.GetAssetPath(managed):string.Empty;
+            if(!string.IsNullOrEmpty(managedPath)){
+                AssetDatabase.DeleteAsset(managedPath);
+            }
+            AddDetail(details,OmniL10n.Tr(
+                "Removed a stale managed Material record; it is created again on the next switch: {0}",
+                sourceIdentity));
+            return true;
+        }
+
+        private static bool IsMissingShader(Shader shader){
+            return shader==null||
+                string.Equals(shader.name,"Hidden/InternalErrorShader",StringComparison.Ordinal);
+        }
+
+        private static bool IsRadialShader(Material material){
+            return OmniShaderCatalogResolver.IsBundledOmniShader(material.shader)||
+                RadialSourceResolver.IsGeneratedPath(AssetDatabase.GetAssetPath(material.shader))||
+                RadialSourceResolver.IsRadialInjected(material);
+        }
+
+        private static void AddDetail(List<string> details,string detail){
+            details?.Add(detail);
         }
 
         /// <summary>明示されたMaterialだけを復元します。限定復元のテストにも使用します。</summary>

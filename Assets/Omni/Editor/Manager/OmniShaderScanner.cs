@@ -29,6 +29,13 @@ namespace Omni.Editor.Manager
         /// </summary>
         Stale,
         InvalidReference,
+
+        /// <summary>
+        /// Shader自身が最初からRadial変換を実装している（例: <c>StencilOnly.shader</c>）。
+        /// 切替は対数化済みとして扱い、生成も変更もしないため、生成先の有無を問いません。
+        /// 判定は切替処理と同じ <see cref="RadialMaterialContract.DeclaresRadialTransform(Shader)"/> です。
+        /// </summary>
+        NativeRadial,
     }
 
     public class ShaderEntry
@@ -85,13 +92,17 @@ namespace Omni.Editor.Manager
 
                 ShaderKind kind = Classify(path);
 
-                string omniPath = ResolveExpectedOmniPath(path, out bool catalogOwned);
+                bool nativeRadial = RadialMaterialContract.DeclaresRadialTransform(scannedShader);
+                string omniPath = nativeRadial
+                    ? path
+                    : ResolveExpectedOmniPath(path, out _);
                 bool omniExists = AssetExists(omniPath);
 
                 // 同梱カタログShaderは製品側で検証済みのため、ユーザー生成物として
                 // stale判定しません。それ以外のAssets全体走査も負荷を抑えるため存在確認だけです。
-                ShaderStatus status = ResolveStatus(
-                    path, omniExists, checkStale: false, catalogOwned);
+                ShaderStatus status = nativeRadial
+                    ? ShaderStatus.NativeRadial
+                    : ResolveStatus(path, omniExists, checkStale: false, IsCatalogPair(path, omniPath));
 
                 entries.Add(new ShaderEntry
                 {
@@ -242,16 +253,22 @@ namespace Omni.Editor.Manager
             {
                 string path = pair.Key;
                 ShaderKind kind = Classify(path);
-                string omniPath = !string.IsNullOrEmpty(pair.Value.ExpectedOmniPath)
-                    ? pair.Value.ExpectedOmniPath
-                    : ResolveExpectedOmniPath(path, out _);
+                bool nativeRadial = !pair.Value.InvalidReference &&
+                    RadialMaterialContract.DeclaresRadialTransform(LoadShader(path));
+                string omniPath = nativeRadial
+                    ? path
+                    : !string.IsNullOrEmpty(pair.Value.ExpectedOmniPath)
+                        ? pair.Value.ExpectedOmniPath
+                        : ResolveExpectedOmniPath(path, out _);
                 bool omniExists = AssetExists(omniPath);
                 bool catalogOwned = IsCatalogPair(path,omniPath);
 
                 // 不正参照は生成処理で上書きせず、現在値と期待値を診断として残します。
                 ShaderStatus status = pair.Value.InvalidReference
                     ? ShaderStatus.InvalidReference
-                    : ResolveStatus(path, omniExists, checkStale: true, catalogOwned);
+                    : nativeRadial
+                        ? ShaderStatus.NativeRadial
+                        : ResolveStatus(path, omniExists, checkStale: true, catalogOwned);
 
                 entries.Add(new ShaderEntry
                 {

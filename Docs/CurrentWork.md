@@ -198,6 +198,15 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ## 後続レンダリング対応
 
+### OBSERVER-001: Radial観察カメラの描画が未検証（コードとPrefabは契約テスト合格）
+
+- 状態: 未コミット（2026-10-02）。`RadialGlobalWarpSourceRegistry` の `Register`／`Unregister` を復活し、`Assets/Omni/Runtime/Observer/` に Rig・Prefab を追加した。仕様は [RadialObserverCamera.md](RadialObserverCamera.md)。
+- 検証済み: `RadialObserverTests` 96件（枠取り・レイアウト・Registry・Prefab 構成）が隔離プロジェクトと現在の Editor の両方で合格。
+- 未検証（描画）: (1) Play 中の観察 Camera が対象を実際に描くか。`RENDER-BRG-MV-001` の (1)「Play中の二次Cameraでは、Legacy の Radial Renderer が1画素も写らない」と同じ条件。(2) 比較モード（視点は物理位置のまま）を Game の Camera に適用したときの Observer カリング（`includeUnwarpedCullingVolume`）と BRG の `ViewSnapshot` の整合。(3) Scene View「客観」と同じ視点の画像が一致するか。
+- 次の確認: Radial の対象がある Scene で Rig を置いて Play し、観察 Camera の画像で対象画素が実在することを先に確認する（背景だけの一致は合格にしない）。写らなければ (1) の原因切り分けから始める。
+- 未確認の配布: Cinemachine の無い環境でのクリーン import（asmdef の `defineConstraints` が未存在 assembly を黙って無視するか、メニューの導入支援が動くか）。
+- 描画の確認を先に延ばした理由: 共有 Editor を他チャットが使っており、検証 Scene を開けなかったため。
+
 ### RENDER-SRPB-001: 非DOTS版RadialShaderのcbuffer配置によるBRG拒否（ver0.2で対応）
 
 - 状態: 原因特定済み・製品0.1.0には入れない（ユーザー判断 2026-09-28）。ver0.2で生成器を修正する。
@@ -254,7 +263,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 左が表示される理由（事実）: `switch-rendering-radial` は開いているSceneの全MaterialをRadial Shaderへ替えるので、左の「URP原本」Terrainも、描画時には右と同じOmni RadialのTerrainLit（`_RadialGlobal_UseRadialTransform=1`、Mode=0）になる。`diagnose-module:floor-size:1065x720` の出力 `atBeginCameraRendering:` で、Source（左）とOmni（右）は同じShaderと値、Identity（中）だけ Use=0・Mode=-1 と確認した。Standardへ戻すと元のURP Shaderに戻る。つまりRadial有効では左は「URP原本」ではなく、右と同じ対数のTerrain（見た目が近いのは、この近距離では写像がほぼ線形のため）。したがって `RadialIdentityWarp` の説明にある「URP、恒等、対数を同じCamera・同じフレームで並べて比べる」は、Radial有効ではURP列に当たらない。
 - 中（恒等）が消える条件（事実。床あり、`camera.Render()`でも実画面と同じく再現）: 床（Plane。対数で写像される）が有効だと消え、影だけが落ちる。床を消す、または診断Maskの Geometry（bit0）を切る（床が写像されなくなる）と出る。次には関係しなかった: Depth Priming（`Forced`→`Disabled`）、Scene BRG（Active／Legacy）、撮影の大きさと縦横比、床の高さ（100 m下げても消える）、Terrainの位置（左と中を入れ替えると、消えるのは位置ではなく物体に付く）、恒等のTerrainの出力深度を最前面へ固定しても消える。DEPTH_WRITE（bit1）を切ると3つとも消える。
 - 深度の食い違いという以前の仮説は、出力深度を最前面に固定しても直らないため、それだけでは説明できない。
-- 再現・切り分けの手順: `open-scene-single:Assets/Omni/Verification/Functions/Shaders/Modules/13_TerrainLit.unity`、`switch-rendering-radial`（`Assets/Radial/Mappings/MaterialShaderMappings.asset` に古い履歴があると「conflicting Shader」で失敗するので、Standardの状態でこのファイルを消してから）、`diagnose-module:floor-size:<幅>x<高さ>`（各列のTerrain面の画素数。画像は `TestResults/ModuleDiagnostics/`）。実画面の撮影の前には `repaint-all-views`（Game Viewは変更後に自動では描き直されない）。
+- 再現・切り分けの手順: `open-scene-single:Assets/Omni/Verification/Functions/Shaders/Modules/13_TerrainLit.unity`、`switch-rendering-radial`、`diagnose-module:floor-size:<幅>x<高さ>`（各列のTerrain面の画素数。画像は `TestResults/ModuleDiagnostics/`）。実画面の撮影の前には `repaint-all-views`（Game Viewは変更後に自動では描き直されない）。
 - 次（必要になったら）: GPUキャプチャ（Frame Debugger等）で、恒等TerrainのForwardLitの描画が発行されているか、発行されてもどのテストで落ちるかを見る。
 - 決めたいこと（ユーザー判断）: 比較Sceneの列の意味。Radial有効ではURP列がRadialになるため、URPとの比較は別のCamera（Radial無効）で撮る、またはURP列を切替の対象から外す、のどちらにするか。
 - Guardrail: 床を隠して合格にしない。恒等のTerrainを床から離して隠さない。
@@ -337,7 +346,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - `OmniDotsRadialGuardTests.BuildValidation_RejectsRadialCameraTogetherWithSubScene`: `DotsRadialResearchBase`の有効なRadialCameraがプレビュー読み込みで検出されない（Sceneとコードは今回未変更）。
 - `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal`（`run-planet-surface-tests`）: 月面のBRG Shader（`ProceduralSurface`の生成物）を生成したEditorセッションで、その後の最初の実行だけ失敗し、2回目以降は合格する（3回再現）。失敗時の画素は背景色そのもの（draw数は1で、物体が1画素も描かれない）。生成をスイートの途中から開始前へ移しても同じ。Cameraの近遠・投影・culling行列は合格時と同一。テスト用Shaderは`DOTS_INSTANCING_ON`の1 variantだけで、事前に同期コンパイル済み。原因は未確定。以前は生成物を追跡していたため、新規cloneでも生成が起きず表面化しなかった。
 - 解決済み（2026-09-29）: Terminal Sceneの切替（Radial化・標準化）で出ていた「Local keyword _EMISSION doesn't exist in the shader.」のErrorログ。原因は、`ControlPanel_Mat`（`Shader Graphs/ScreenBlockerDissolve_Graph`。このGraphは`_EMISSION`を宣言しない）が古い`_EMISSION` keywordを保存していたこと（`report-material-keyword-mismatch`で切替履歴46件中この1件と特定）。`OmniMaterialShaderSwitchService.ApplyDefinedKeywords`は宣言の無いkeywordを読み飛ばす意図だったが、`new LocalKeyword(shader, name)`が先にErrorを出していた（描画への影響は無い）。`LocalKeywordSpace.FindKeyword`に替え、`OmniMaterialShaderSwitchServiceTests.ApplyDefinedKeywords_SkipsKeywordsTheShaderDoesNotDeclareWithoutLoggingAnError`が修正前に失敗・修正後に合格。切替の往復でErrorログは増えず、`OwnedHiddenSceneViewSsaoGpuTests`も合格（`CaptureRendererGpuMask`の既定引数の経路もこれで確認）。Materialの保存済みkeywordは変えていない。
-- 切替の履歴（`Assets/Radial/Mappings/MaterialShaderMappings.asset`）に古い記録が残ると、`switch-rendering-radial` が「Applied Material has a conflicting Shader」で止まる（2026-09-29、`ShadowReceiver.mat`。履歴は「適用済み」、Materialは元のURP Shaderのまま。Editorが異常終了したあとに起きたと推測、未確認）。Fail Closedとして止まるのは意図どおりだが、復旧手順が無い。Standardの状態（適用済みMaterialが0）でこのファイルを消すと直る。
+- 切替の履歴（`Assets/Radial/Mappings/MaterialShaderMappings.asset`）に古い記録が残ると、`switch-rendering-radial` が「Applied Material has a conflicting Shader」で止まる（2026-09-29、`ShadowReceiver.mat`。履歴は「適用済み」、Materialは元のURP Shaderのまま。Editorが異常終了したあとに起きたと推測、未確認）。解決済み（2026-10-03）: 切替の前に台帳を整理する `OmniMaterialShaderSwitchService.ReconcileLedger` を追加した（規則は `Assets/Omni/Documentation/ShaderAndMaterialWorkflow.md` の「台帳の自動整理」）。4 Sceneのフォルダを上書きしたあとの「プロジェクト全体」の対数切替が、この記録86件で止まったのが発端。
 - `OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`: 切替で新しく記録する生成物があることを前提にし、既に生成済みだと保存が試行されず失敗する（実行順に依存）。
 - 統合切替の標準化は、検証用に意図してOmni同梱Shaderを使うMaterial（Module 16の`_Omni`、`FloorUvDemo_Current`等）も元のURP Shaderへ戻す。それを往復するテストは実行のたびに差分を作る（HEADへ戻して扱った）。
 - Garden（21件）とOasis（30件）の切れた参照: MeshCollider／MeshFilter／Particleのメッシュ、PlayableDirectorのSceneバインディング。今回の書き換えの対象外。
@@ -453,7 +462,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 残りは今回の変更と関係しない（変更したファイルを通らないか、変更の有無で結果が同じ）:
   - 外部入力を使う `LogDepthSceneViewTests` 9件。
   - 既知の `OmniDotsRadialGuardTests`、`OmniL10nTests`（L10N-CATALOG-001）、`TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`。
-  - 改行コードの環境差: `ScenePickingPassAndSceneSelectionPass_AreAddedToWarpedSubShaders`（この worktree は CRLF で展開され、生成テキストの改行が `\r\n` になる）。
+  - 解決済み（2026-10-03）: 改行コードの環境差 `ScenePickingPassAndSceneSelectionPass_AreAddedToWarpedSubShaders`（CRLFで展開した作業ツリーでは逐語的テンプレートの改行が `\r\n` になっていた）。`OmniShaderPatcher` がテンプレートの改行をLFへ揃える。
   - 他セッションが移したファイルを参照: `OmniEditorPolicyTests.ProductAuthoringMenus_RemainAvailable`（`PlanetSurfaceDefinition.cs` は 81d4e81f で移動済み）。
   - 生成物（追跡しない `Assets/Radial`）がこの worktree に無い: `OmniTmpUrpMaterialMigrationTests` 3件。
   - 修正の有無に関係なく単独でも失敗: `OmniPresentationOrbitTests` 3件、`RepeatedNanoFocus_PreservesCameraPosition`、`TryResolveObserverModeGizmoPivot`、`AllScenes_TransformUsesCurrentRawLimbContract`。ほかに `RadialDepthTargetTests` 3件と `UpstreamContractTests.SceneViewComparison_UsesGpuForWireframeAndShading`（どちらも今回変えていない Shader 変換・ソース文字列の検査）。

@@ -3848,3 +3848,160 @@ msgstr "OmniのRadial ShaderはShader Model 4.5を必要とし、macOSのOpenGL�
 
 msgid "Omni camera '{0}' in scene '{1}' cannot be built for {2}. {3}"
 msgstr "Scene '{1}' のOmniカメラ '{0}' は{2}向けにビルドできません。{3}"
+
+msgid "Orphaned generated assets: cleanup skipped ({0})"
+msgstr "元を失った生成物: 掃除を見送りました（{0}）"
+
+msgid "Orphaned generated assets: moved to trash {0} / kept (referenced) {1} / unverifiable {2} / failed {3}"
+msgstr "元を失った生成物: ごみ箱へ {0} / 参照中で残した {1} / 判定不能 {2} / 失敗 {3}"
+
+msgid "See the Console for the paths and referrers."
+msgstr "パスと参照元はConsoleを確認してください。"
+
+msgid "[RadialOrphanSweep] Cleanup of orphaned generated assets failed. The rendering switch result is unaffected: {0}"
+msgstr "[RadialOrphanSweep] 元を失った生成物の掃除に失敗しました。描画方式の切替結果には影響しません: {0}"
+
+msgid "Play Mode is active."
+msgstr "Play Mode中です。"
+
+msgid "Scripts are compiling or assets are being imported."
+msgstr "スクリプトのコンパイル中、またはアセットのインポート中です。"
+
+msgid "A material switch transaction is still in progress."
+msgstr "Materialの切替処理がまだ完了していません。"
+
+msgid "The source asset of GUID {0} no longer exists."
+msgstr "GUID {0} の元アセットがもう存在しません。"
+
+msgid "The recorded source asset (GUID {0}) no longer exists."
+msgstr "記録された元アセット（GUID {0}）がもう存在しません。"
+
+msgid "The recorded source asset could not be loaded: {0}"
+msgstr "記録された元アセットを読み込めませんでした: {0}"
+
+msgid "The recorded source material no longer exists inside {0}."
+msgstr "記録された元Materialが {0} の中にもう存在しません。"
+
+msgid "No source asset exists at the path the generated asset mirrors."
+msgstr "生成物のパスに対応する元アセットが存在しません。"
+
+msgid "A source candidate exists but does not match, or its package is not available."
+msgstr "元の候補はあるが一致しない、または元のPackageが見つかりません。"
+
+msgid "The material mapping store is missing, so the source cannot be determined."
+msgstr "Material切替の台帳が無いため、元を判定できません。"
+
+msgid "No record in the material mapping store refers to this managed material."
+msgstr "この管理Materialを指す記録がMaterial切替の台帳にありません。"
+
+msgid "The recorded source material is missing, but the asset it came from still exists."
+msgstr "記録された元Materialは見つかりませんが、それを含んでいたアセットはまだ存在します。"
+
+msgid "The source material of this managed material no longer exists."
+msgstr "この管理Materialの元Materialがもう存在しません。"
+
+msgid "Its source {0} is also an orphan being removed."
+msgstr "元の {0} も削除対象の孤児です。"
+
+msgid "Loaded Scene '{0}'"
+msgstr "ロード済みScene '{0}'"
+
+msgid "Prefab Stage '{0}'"
+msgstr "Prefab Stage '{0}'"
+
+msgid "[RadialOrphanSweep] Skipped the cleanup of orphaned generated assets: {0}"
+msgstr "[RadialOrphanSweep] 元を失った生成物の掃除を見送りました: {0}"
+
+msgid "[RadialOrphanSweep] Orphaned generated assets: moved to trash {0} / kept (referenced) {1} / unverifiable {2} / failed {3} / records removed {4}"
+msgstr "[RadialOrphanSweep] 元を失った生成物: ごみ箱へ {0} / 参照中で残した {1} / 判定不能 {2} / 失敗 {3} / 削除した記録 {4}"
+
+msgid "  Moved to trash: {0} ({1})"
+msgstr "  ごみ箱へ移動: {0}（{1}）"
+
+msgid "  Kept because it is referenced: {0} <- {1}"
+msgstr "  参照中のため残しました: {0} <- {1}"
+
+msgid "  Kept (cannot verify the source): {0} ({1})"
+msgstr "  元を判定できないため残しました: {0}（{1}）"
+
+msgid "  Could not move to trash: {0}"
+msgstr "  ごみ箱へ移動できませんでした: {0}"
+
+msgid "Referenced orphans may be recoverable with Restore Orphaned Sources, or replace the references and switch again."
+msgstr "参照中の孤児は「元のマテリアルへ復元」（Restore Orphaned Sources）で元を作り直せる場合があります。または参照を差し替えてから、もう一度切り替えてください。"
+
+
+msgid "Removed a ledger record whose Material no longer exists: {0}"
+msgstr "Materialが存在しない切替記録を消しました: {0}"
+
+msgid "Material is back on its original Shader; removed the old switch record: {0}"
+msgstr "Materialが元のShaderに戻っていたため、古い切替記録を消しました: {0}"
+
+msgid "Logarithmic Shader was missing; restored the original Shader so it is generated again: {0}"
+msgstr "対数Shaderが無かったため、元のShaderへ戻しました（切替で作り直します）: {0}"
+
+msgid "Both the logarithmic and the original Shader are missing; removed the record: {0}"
+msgstr "対数Shaderも元のShaderも無いため、切替記録を消しました: {0}"
+
+msgid "Material uses a different logarithmic Shader; updated the record: {0}"
+msgstr "Materialが別の対数Shaderを使っていたため、切替記録を更新しました: {0}"
+
+msgid "Shader was changed after the switch; the current Shader ({1}) becomes the new original and is converted again: {0}"
+msgstr "切替後にShaderが変更されていたため、現在のShader（{1}）を新しい元として変換し直します: {0}"
+
+msgid "Could not restore references of a stale managed Material ({0}): {1}"
+msgstr "古い管理Materialの参照を元へ戻せませんでした（{0}）: {1}"
+
+msgid "Removed a stale managed Material record; it is created again on the next switch: {0}"
+msgstr "古い管理Materialを消しました（次の切替で作り直します）: {0}"
+
+msgid "pre-check"
+msgstr "事前確認"
+
+msgid "preparation (analysis and Shader generation)"
+msgstr "準備（解析とShader生成）"
+
+msgid "apply"
+msgstr "適用"
+
+msgid "post-check"
+msgstr "事後確認"
+
+msgid "Cleaned up {0} stale switch record(s) (for example Materials restored outside Unity)."
+msgstr "古い切替記録を{0}件整理しました（Unityの外で元に戻されたMaterialなど）。"
+
+msgid "These cannot be converted and will be shown with the diagnostic Shader (they do not stop the switch):"
+msgstr "次のMaterialは変換できないため、診断表示になります（切替は止めません）:"
+
+msgid "Camera MotionVectors uses a Shader set by another owner; Omni did not overwrite it: {0}"
+msgstr "Camera MotionVectorsには他者が設定したShaderが使われているため、上書きしませんでした: {0}"
+
+msgid "[RadialSwitch] Installed the Omni Camera MotionVectors Shader."
+msgstr "[RadialSwitch] Omni版のCamera MotionVectors Shaderを導入しました。"
+
+msgid "[RadialSwitch] Installed the Omni SSAO Shader."
+msgstr "[RadialSwitch] Omni版のSSAO Shaderを導入しました。"
+
+msgid "Logarithmic (warnings {0})"
+msgstr "対数（警告 {0}件）"
+
+msgid "Switched to logarithmic rendering. Materials that cannot be converted are shown with the diagnostic Shader: {0}"
+msgstr "対数レンダリングへ切り替えました。変換できないMaterialは診断表示です: {0}"
+
+msgid "Camera MotionVectors / SSAO: {0} / {1} (installed automatically when switching to logarithmic)"
+msgstr "Camera MotionVectors / SSAO: {0} / {1}（対数への切替で自動導入）"
+
+msgid "Omni version"
+msgstr "Omni版"
+
+msgid "Not installed"
+msgstr "未導入"
+
+msgid "Show only shaders that need generation"
+msgstr "生成が必要なものだけ表示"
+
+msgid "Native"
+msgstr "対応済"
+
+msgid "Auto-add RadialCamera (opened Scenes / Play / Build)"
+msgstr "RadialCameraを自動で付ける（開いたScene・Play・Build）"

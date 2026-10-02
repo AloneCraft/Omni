@@ -8,6 +8,10 @@ Omni Manager上部の「標準レンダリング／対数レンダリング」�
 2. 必要な独自Shader／VFXだけを生成する
 3. 生成物のコンパイルと対数描画契約を再検証する
 4. 全対象の準備完了後にRadialCameraを追加・有効化し、Materialへ対数Shaderを適用する
+
+RadialCameraを追加・有効化する対象はロード済みSceneのCameraです。Project範囲の切替でも、Materialを切り替えた後にロード済みSceneのCameraへ同じ追加・有効化を行います（標準へ戻すときは無効化。追加したComponentは削除しません）。Materialが全て対数でもCameraのRadialCameraが無効または未追加なら「対数レンダリング」は選択済みと見なされず、選ぶと追加・有効化が走ります。観察Rig（`RadialObserverRig`）の枠Cameraと、保存されない隠しCamera（Scene Viewの隠しアンカー等）は対象外です。観察CameraへRadialCameraを付けると、そのCamera自身がワープ中心になって観察が成立しないためです。
+
+切替が完了すると、選んだ描画方式を`ProjectSettings/Omni/RenderingMode.json`に記録します（対象範囲によらず、対数なら`Logarithmic`、標準なら`Standard`）。Cameraへ付けたRadialCameraはSceneの変更なので、保存しないまま開き直す、別のSceneを開く、Player Buildする、のいずれでも失われます。そのため対数が記録されている間は、Sceneを開いたとき、Domain Reloadの後、Playを終えて編集に戻ったとき（`OmniRenderingModeAutoApply`）と、Playの開始時とPlayer Build時（`OmniRenderingModeSceneProcessor`）に、対象Cameraへ自動でRadialCameraを付けて有効にします。対象Cameraの規則は上と同じです。自動で付けるときはUndoへ記録せず、Sceneを未保存にもしません。開くたびに保存を求めないためと、未保存のSceneがあるとテストが始まらないためです。PlayとBuildでは毎回付け直すので、保存しなくても対数で表示されます。Build時はBuild用のSceneの写しだけを変え、元のSceneファイルは変えません。標準が記録されているときと、記録が無いときは何もしません（RadialCameraを有効にして保存したデモSceneを壊さないため、自動で外すことはしません）。Project範囲の切替は`Assets`配下の書換可能なMaterialをすべて対数にするので、対数を記録したあとは、開いていなかったSceneも開けば対数で表示されます。Scene範囲で切り替えた場合は、ほかのSceneのMaterialは標準のままです。テスト実行中は自動付与と記録の書き換えを止めます（開発用の`OmniRenderingModeTestRunGuard`）。記録はManager上部の「RadialCameraを自動で付ける（開いたScene・Play・Build）」で確認・変更できます。オフにしても付いているRadialCameraは外しません（外すのは「標準レンダリング」です）。
 5. Camera、Material、VFX、復元台帳を事後確認して完了状態を更新する
 6. 必要なSceneだけを最適化ベイクする
 
@@ -45,7 +49,7 @@ Materialタブは診断表示専用です。通常操作の「再スキャン」
 
 一覧は一つのMaterial参照につき一行です。同名でも別のMaterialは別行です。VFX Graphが所有する非Assetの実行時Materialはこの一覧へ入れず、VFXの準備状態で別途検証します。主列は「Material」「使用中のShader」「現在のShader状態」「使用数」で、行を選択するとアセットパス、元／対数Shader、対数版の準備状態、生成元、復元可否、使用Scene・オブジェクト・スロットを表示します。
 
-「現在のShader状態」はMaterialに今割り当てられているShaderを示します。標準Shaderなら「標準」、対数Shaderなら「対数」、管理診断Materialなら「変換エラー・診断表示中」を表示し、変換不要な対象と参照切れ・手編集の競合も区別します。対数Shaderの準備状況は行の詳細に表示します。切替後も標準が残る場合は完了として扱わず、切替が返した失敗段階・対象・理由をManager上部に表示します。再試行または対象Scene・範囲の変更で古い失敗表示を消します。
+「現在のShader状態」はMaterialに今割り当てられているShaderを示します。標準Shaderなら「標準」、対数Shaderなら「対数」、管理診断Materialなら「変換エラー・診断表示中」を表示し、変換不要な対象と参照切れも区別します。対数Shaderの準備状況は行の詳細に表示します。切替後も標準が残る場合は完了として扱わず、切替が返した失敗段階（事前確認／準備／適用／事後確認）・対象・理由をManager上部に表示します。変換できないMaterialだけが診断表示で残った場合は「対数（警告 N件）」として完了扱いにし、Cameraも切り替えて警告を表示します。再試行または対象Scene・範囲の変更で古い失敗表示を消します。
 
 詳細欄の「対数版の準備状態」には、通常は次のいずれかを表示します。
 
@@ -57,7 +61,7 @@ Materialタブは診断表示専用です。通常操作の「再スキャン」
 - 診断・対数: `変換エラー・診断表示中`
 - 変換不要・対象外: 物体空間を持たないことを確認済みのFullscreen／Blit、またはSkybox
 
-`GUI/Text Shader`や`Legacy Shaders/Diffuse`は独自ShaderではなくBuiltinRPとして分類します。BuiltinRP分類そのものは対応済みを意味せず、完全一致する対数Shaderがなければ変換不能です。詳細欄には準備状態として `更新が必要`、`使用中・更新が必要`、`生成中…`、`生成失敗`、`変換非対応`、`変換エラー・診断表示中`、`手編集あり・確認が必要`、`参照切れ` も表示します。「表示: すべて／準備が必要／問題あり」で絞り込めます。準備状態の「使用中」はMaterialに対数Shaderが割り当てられている意味です。診断ShaderはRadial座標変換を実装していても対応済みには数えません。Camera、VFX、Rendererの準備状態は切替時の検証と警告へ残しますが、上部ラジオは選択範囲内のMaterial Shader構成だけを表します。
+`GUI/Text Shader`や`Legacy Shaders/Diffuse`は独自ShaderではなくBuiltinRPとして分類します。BuiltinRP分類そのものは対応済みを意味せず、完全一致する対数Shaderがなければ変換不能です。詳細欄には準備状態として `更新が必要`、`使用中・更新が必要`、`生成中…`、`生成失敗`、`変換非対応`、`変換エラー・診断表示中`、`参照切れ` も表示します。「表示: すべて／準備が必要／問題あり」で絞り込めます。準備状態の「使用中」はMaterialに対数Shaderが割り当てられている意味です。診断ShaderはRadial座標変換を実装していても対応済みには数えません。Camera、VFX、Rendererの準備状態は切替時の検証と警告へ残しますが、上部ラジオは選択範囲内のMaterial Shader構成だけを表します。「対数」が選ばれるのは、標準と未解決が0件で、残りがすべて対数または診断表示のときです（診断表示が1件以上なら「対数（警告 N件）」）。
 
 上部の「対象範囲」は「ロード済みScene」と「プロジェクト全体（書換可能なAssets）」を切り替えます。Project範囲は`Assets/`配下の独立した書換可能な`.mat`だけを集計・切替し、`Packages/`、モデル内蔵Material、読取専用Materialは理由付きの「読取専用・対象外」件数として別表示します。
 
@@ -69,7 +73,20 @@ Materialタブは診断表示専用です。通常操作の「再スキャン」
 
 再適用は無変更です。同じ未対応Materialが複数スロットで使われている場合は一つの管理診断Materialを再利用し、台帳へ元Materialとの対応を記録します。ロード済みScene範囲の標準復元では診断スロットを元Material参照へ戻してから、対象になっている通常MaterialとCameraを復元します。Project範囲ではScene、Prefab、ScriptableObject等の書換可能なForceText参照を管理診断Materialへ置換し、標準復元で元Materialへ戻します。安全に書き換えられない依存資産があれば、Material変更前のHardBlockerとして停止します。同梱対数Shaderを使用中のMaterialは、カタログの逆対応で同じMaterialを標準Shaderへ戻します。
 
-復元時、Omniが変更した値は現在値が適用直後と同じ場合だけ元へ戻します。適用後に利用者が変更した共通プロパティと、元Shaderでも意味を保てるKeyword、Pass、Queue設定は保持します。元Shader消失、台帳競合、意味を保持できない状態では変更前に停止します。対数描画に対応していても標準Shaderへの対応が確定できない独自Shaderは、詳細に「標準へ復元不可」と理由を表示します。
+復元時、Omniが変更した値は現在値が適用直後と同じ場合だけ元へ戻します。適用後に利用者が変更した共通プロパティと、元Shaderでも意味を保てるKeyword、Pass、Queue設定は保持します。元Shader消失、意味を保持できない状態では変更前に停止します。対数描画に対応していても標準Shaderへの対応が確定できない独自Shaderは、詳細に「標準へ復元不可」と理由を表示します。
+
+### 台帳の自動整理
+
+台帳はUnityの外での変更（フォルダの上書き、git checkout、`Assets/Radial`の削除）を知りません。そのため標準・対数のどちらへの切替でも、解析の前に台帳と現在のMaterialを突き合わせて整理します（`OmniMaterialShaderSwitchService.ReconcileLedger`）。整理しないと「Applied Material has a conflicting Shader」で切替が両方向とも止まり、利用者には直す手段がありません。
+
+- Materialが元のShaderに戻っている：記録だけを消し、通常どおり変換し直します。
+- 対数Shaderが消えた（Shaderが欠落またはエラーShader）：元のShaderと状態へ戻して記録を消し、切替で作り直します。
+- 別の対数Shaderへ替わっている：元の情報を残したまま、記録の対数Shaderを付け替えます。
+- それ以外のShaderへ替わっている：利用者のShaderは変えずに記録を消し、現在のShaderを新しい元として変換し直します。
+- Materialが消えている：記録を消します。
+- 管理Material（読取専用Materialの写し、診断表示）が欠けている、または食い違う：参照を元のMaterialへ戻し、管理Materialと記録を消します（次の適用で作り直します）。
+
+整理した件数はManager上部に、内容はConsoleに出ます。途中で終了した適用（Transaction）は起動時の復旧に任せ、整理しません。Material一覧は台帳を書き換えず、食い違う記録は整理後と同じ分類で表示し、詳細に「古い切替記録あり」と示します。
 
 適用後の検証までを一つの変更単位として扱い、予期しない例外では今回変更したCamera、Material、診断参照、台帳を同じUndoグループで復元します。DiagnosticEligibleだけはユーザーへ使用箇所を可視化するため自動ロールバックせず、「標準レンダリング」で明示的に復元します。Domain Reload、Editor再起動、Scene再オープン後も台帳から診断状態を再検出します。安全に生成済みとなった未使用Shaderは再利用可能な資産として残る場合がありますが、Scene切替の成功とは区別します。
 
@@ -80,6 +97,14 @@ Materialタブは診断表示専用です。通常操作の「再スキャン」
 独自Shader／Shader Graphは`Assets/Radial/User`へ、変換が必要な独自HLSLは元の論理パスを保って`Assets/Radial/Hlsl`へ生成します。未変更のPackage includeは複製せず元の`Packages/...`を参照します。手動の事前生成は不要で、対数レンダリングへの統合切替が必要な生成と再検証を行います。Forward、Depth、DepthNormals、ShadowCaster、MotionVectors、Picking、MetaとカスタムPassを個別に診断します。Shadow／Metaへ描画Cameraの変換を一律注入しません。
 
 Shader Graphは既存Injector、VFXは専用出力変換とmanifestを使用します。生成物を手編集した場合は出力ハッシュ不一致として上書きを停止します。VFXの互換処理にはUnity 6000.6／VFX Graph 17.6向けの既存Reflection境界が残っています。新しい内部API依存は追加していません。
+
+## Shadersタブ
+
+Shadersタブは、ロード済みScene（または`Assets`全体）が使うShaderと、その対数版の状態を確認する画面です。生成は上部の統合切替が行うため、生成ボタンは置きません。
+
+- 状態は、`済`（生成済み、または同梱カタログ）、`対応済`（Shader自身がRadial変換を実装していて生成不要。例: `StencilOnly.shader`）、`未生成`、`要再生成`（生成物が現在の生成器の出力と食い違う）、`不正参照`（同梱対数Shaderと同じ名前で別GUIDのShaderを参照）です。`対応済`の判定は切替処理と同じ`_RadialGlobal_UseRadialTransform`の宣言です。
+- 「生成が必要なものだけ表示」は`未生成`と`要再生成`だけに絞る表示フィルターです。
+- 「Camera MotionVectors / SSAO」の折りたたみ欄は、URPの共有resource（画面全体のCamera MotionVectors Shaderと、SSAOのShader）がOmni版かどうかを示します。対数の深度を論理位置へ戻してから計算するOmni版でないと、RadialCameraを含むSceneのPlayer Buildは止まります。対数への切替が完了すると自動で接続します（Omni版はRadialCameraの無いCameraでは標準と同じ計算をするため、標準へ戻しても外しません）。URP標準以外の値へ他者が変えている場合は上書きせず、理由をManager上部に警告として出します。欄内のボタンで手動の導入とURP標準への復元もでき、結果はタブ内のログに出ます。
 
 ## BuiltinRP Materialと自動対応の限界
 
@@ -106,6 +131,8 @@ sidecarはOmni Managerを開いていなくても、Sceneの開閉、Asset変更
 - 準備完了: ロード済みSceneが必要とするsidecarとmanifestが揃っています。
 - 準備中: 準備を予約済み、または実行中です。
 - 失敗: 段階、元Material、Shader、理由、影響するRendererを表示します。準備が成功するまで、Scene BRGはRendererの引き継ぎと更新を行いません（Fail Closed）。Material切替の成否とは別の結果です。
+
+外部のMaterialPropertyBlock（Animatorが`material.*`を書くRenderer等）を持つRendererは、BRGで表現できないので、そのRendererだけを通常のRadial MeshRenderer経路へ残します（MPBは保持します）。`RadialSceneBatchRendererExclusion`を付けた場合と同じ扱いで、Scene全体のBRGは止めません。Omniが配ったMPBと明示登録されたRendererは対象外です。判定はBRGの構築時に行うため、構築の後で付いたMPBは次の再構築で判定されます。
 - 不要（Legacy backend）: 描画にsidecarを使いません。直近の準備結果は参考として表示します。
 
 「Scene BRG」タブの「ロード済みSceneのsidecarを再確認・再生成」は、ロード済みSceneのsidecarを確認し、不足・古いものを再生成し、全sidecarを元Materialから写し直します。保存前にスクリプトで変更した元Materialの値を反映したい場合にも使います。「Build SettingsのSceneを含めて全体生成…」は、Build Settingsの有効Sceneとロード済みSceneを対象に全sidecarを生成し、manifestをその集合で作り直します。どちらも次の安全なEditor更新で実行し、Play中・コンパイル中は実行できません。
@@ -117,5 +144,7 @@ sidecarはOmni Managerを開いていなくても、Sceneの開閉、Asset変更
 対数版URP Shaderは同梱済みであり、ベイクしなくても描画機能は成立します。ベイクは必要なキャッシュや生成物を事前準備する性能最適化です。統合切替の描画確認後に必要なSceneだけをベイクし、ベイクに失敗しても結果は「対数切替完了・最適化未完了」として報告します。描画切替そのものを失敗へ戻しません。
 
 ## 更新と削除
+
+元のShaderやMaterialを削除・移動すると、`Assets/Radial`には対応する生成物だけが残ります。対数レンダリングへの切替が完了するたびに、元が消えたと確認できて、どこからも参照されていない生成物（生成Shader、生成Material、BRG sidecar、管理Material）をOSのごみ箱へ移し、対応する記録を消します。確認ダイアログは出しません。まだSceneやPrefabから参照されているものと、元の有無を確定できないものは削除せずに残し、ConsoleとManager上部に件数と理由を表示します。Bakeデータ、`Resources`、Materialの対応表などには触れません。
 
 Omni更新前に`Assets/Radial`と`ProjectSettings/Omni/Generated.manifest.json`をバージョン管理またはバックアップしてください。削除前はManager上部で標準レンダリングへ戻し、対象Materialが標準Shaderへ復元されたことを確認します。旧`Assets/Radial/Generated.manifest.json`は移行確認が済むまで読取専用の互換データとして保持してください。製品の`Radial/Universal Render Pipeline`と`Radial/Hlsl`を利用者環境で再製造する必要はありません。

@@ -1,0 +1,36 @@
+{
+  "name": "Omni.RadialObserver.Editor",
+  "rootNamespace": "Omni.Observer.Editor",
+  "references": [
+    "Radial.Runtime",
+    "Omni.RadialObserver",
+    "Omni.RadialObserver.Cinemachine",
+    "Unity.Cinemachine",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "OMNI_OBSERVER_HAS_CINEMACHINE",
+    "OMNI_OBSERVER_HAS_INPUTSYSTEM"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.cinemachine",
+      "expression": "3.0.0",
+      "define": "OMNI_OBSERVER_HAS_CINEMACHINE"
+    },
+    {
+      "name": "com.unity.inputsystem",
+      "expression": "1.0.0",
+      "define": "OMNI_OBSERVER_HAS_INPUTSYSTEM"
+    }
+  ],
+  "noEngineReferences": false
+}

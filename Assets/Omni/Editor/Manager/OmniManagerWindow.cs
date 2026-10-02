@@ -42,6 +42,12 @@ namespace Omni.Editor.Manager
         [NonSerialized]
         private string m_SwitchFailureTarget;
 
+        /// <summary>
+        /// 切替は完了したが、変換できないMaterialを診断表示にした（警告付きの完了）かどうかです。
+        /// </summary>
+        [NonSerialized]
+        private bool m_SwitchCompletedWithWarnings;
+
         [NonSerialized]
         private bool m_ShowSwitchFailureDetails;
 
@@ -209,10 +215,11 @@ namespace Omni.Editor.Manager
                             RequestSwitch(RadialRenderingSwitch.RenderingMode.Standard,scope);
 
                         string radialLabel = OmniL10n.Tr("Logarithmic Rendering");
+                        bool radialSelected = IsRadialSelected(composition.IsRadialComplete, in state);
                         bool newRadial = GUILayout.Toggle(
-                            composition.IsFullyRadial, radialLabel, EditorStyles.radioButton,
+                            radialSelected, radialLabel, EditorStyles.radioButton,
                             GUILayout.Width(RadioButtonWidth(radialLabel)));
-                        if (newRadial && !composition.IsFullyRadial)
+                        if (newRadial && !radialSelected)
                             RequestSwitch(RadialRenderingSwitch.RenderingMode.Logarithmic,scope);
                     }
                     GUILayout.Space(8f);
@@ -220,14 +227,17 @@ namespace Omni.Editor.Manager
                         ?OmniL10n.Tr("Processing...")
                         :materials!=null&&materials.ScopeRefreshPending
                             ?OmniL10n.Tr("Scanning...")
-                            :composition.IsFullyRadial
-                                ?OmniL10n.Tr("Logarithmic")
+                            :IsRadialSelected(composition.IsRadialComplete,in state)
+                                ?composition.IsRadialWithWarnings
+                                    ?OmniL10n.Tr("Logarithmic (warnings {0})",
+                                        composition.DiagnosticMaterials)
+                                    :OmniL10n.Tr("Logarithmic")
                                 :composition.IsFullyStandard
                                     ?OmniL10n.Tr("Standard")
                                     :OmniL10n.Tr("Mixed / Error");
                     EditorGUILayout.LabelField(
                         OmniL10n.Tr("Current: {0}",actualMode),EditorStyles.miniLabel,
-                        GUILayout.Width(150f));
+                        GUILayout.Width(220f));
                     GUILayout.FlexibleSpace();
                 }
 
@@ -241,6 +251,8 @@ namespace Omni.Editor.Manager
                 EditorGUILayout.LabelField(DescribeLoadedSceneTarget(),EditorStyles.miniLabel);
                 EditorGUILayout.LabelField(DescribeState(in state),EditorStyles.miniLabel);
                 DrawSceneBrgStatusLine();
+                DrawOrphanSweepStatusLine();
+                DrawSwitchMaintenanceLines();
             }
 
             DrawPlayModeNotice();
@@ -257,9 +269,18 @@ namespace Omni.Editor.Manager
                 string firstLine=m_SwitchFailureReason.Split('\n')[0].Trim();
                 string target=string.IsNullOrEmpty(m_SwitchFailureTarget)
                     ?string.Empty:" / "+m_SwitchFailureTarget;
-                EditorGUILayout.HelpBox(OmniL10n.Tr(
-                    "Rendering switch did not complete at {0}{1}: {2}",
-                    m_SwitchFailureStage,target,firstLine),MessageType.Error);
+                if(m_SwitchCompletedWithWarnings)
+                {
+                    EditorGUILayout.HelpBox(OmniL10n.Tr(
+                        "Switched to logarithmic rendering. Materials that cannot be converted are shown with the diagnostic Shader: {0}",
+                        firstLine),MessageType.Warning);
+                }
+                else
+                {
+                    EditorGUILayout.HelpBox(OmniL10n.Tr(
+                        "Rendering switch did not complete at {0}{1}: {2}",
+                        m_SwitchFailureStage,target,firstLine),MessageType.Error);
+                }
                 if(m_SwitchFailureReason.Contains("\n"))
                 {
                     m_ShowSwitchFailureDetails=EditorGUILayout.Foldout(
@@ -291,6 +312,84 @@ namespace Omni.Editor.Manager
                         RetryManifestPersistence();
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// 直前の切替で自動的に行った整備（古い切替記録の整理、URP共有resourceの接続）を示します。
+        /// </summary>
+        private static void DrawSwitchMaintenanceLines()
+        {
+            DrawRenderingModeSetting();
+            string reconciled=RadialRenderingSwitch.LastLedgerReconcileSummary;
+            if(!string.IsNullOrEmpty(reconciled))
+            {
+                EditorGUILayout.LabelField(reconciled,EditorStyles.miniLabel);
+            }
+            string resourceWarning=RadialRenderingSwitch.LastRendererResourceWarning;
+            if(!string.IsNullOrEmpty(resourceWarning))
+            {
+                EditorGUILayout.HelpBox(resourceWarning,MessageType.Warning);
+            }
+        }
+
+        /// <summary>
+        /// 対数モードの記録（<see cref="OmniRenderingModeSettings"/>）を表示・変更します。
+        /// オンの間は、開いたScene・Play・Player BuildでCameraへRadialCameraを自動で付けます。
+        /// 切替が完了すると自動で設定されますが、ここで個別に入切できます。オフにしても
+        /// 付いているRadialCameraは外しません（外すのは「標準レンダリング」です）。
+        /// </summary>
+        private static void DrawRenderingModeSetting()
+        {
+            OmniRenderingModeSettings.RenderingMode mode=OmniRenderingModeSettings.Mode;
+            using(new EditorGUILayout.HorizontalScope())
+            {
+                string label=OmniL10n.Tr("Auto-add RadialCamera (opened Scenes / Play / Build)");
+                bool current=mode==OmniRenderingModeSettings.RenderingMode.Logarithmic;
+                bool next=EditorGUILayout.ToggleLeft(label,current,EditorStyles.miniLabel);
+                if(next!=current)
+                {
+                    OmniRenderingModeSettings.SetMode(next
+                        ?OmniRenderingModeSettings.RenderingMode.Logarithmic
+                        :OmniRenderingModeSettings.RenderingMode.Standard);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 対数切替後に行った、元を失った生成物の掃除の結果を1行で示します。
+        /// 参照中で残したもの・削除に失敗したものがあれば警告にします。
+        /// </summary>
+        private static void DrawOrphanSweepStatusLine()
+        {
+            RadialOrphanGeneratedAssetSweeper.Result result =
+                RadialOrphanGeneratedAssetSweeper.LastResult;
+            if (result == null || (!result.HasWork && result.SkipReason == null))
+            {
+                return;
+            }
+
+            if (result.SkipReason != null)
+            {
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Orphaned generated assets: cleanup skipped ({0})", result.SkipReason),
+                    EditorStyles.miniLabel);
+                return;
+            }
+
+            string text = OmniL10n.Tr(
+                "Orphaned generated assets: moved to trash {0} / kept (referenced) {1} / " +
+                "unverifiable {2} / failed {3}",
+                result.Trashed.Count, result.KeptReferenced, result.Unverifiable, result.Failed.Count);
+            if (result.KeptReferenced > 0 || result.Failed.Count > 0)
+            {
+                EditorGUILayout.HelpBox(
+                    text + "\n" + OmniL10n.Tr("See the Console for the paths and referrers."),
+                    MessageType.Warning);
+            }
+            else
+            {
+                EditorGUILayout.LabelField(text, EditorStyles.miniLabel);
             }
         }
 
@@ -582,14 +681,17 @@ namespace Omni.Editor.Manager
                         if(!result.Value.Succeeded)
                         {
                             m_SwitchFailureReason=result.Value.Reason;
-                            m_SwitchFailureStage=result.Value.FailedAt.ToString();
+                            m_SwitchFailureStage=
+                                RadialRenderingSwitch.DescribeStage(result.Value.FailedAt);
                             m_SwitchFailureTarget=result.Value.TargetAsset;
+                            m_SwitchCompletedWithWarnings=result.Value.IsCompleted;
                         }
                     }
                 }
                 catch (Exception exception)
                 {
-                    m_SwitchFailureStage=RadialRenderingSwitch.FailureStage.SceneMutation.ToString();
+                    m_SwitchFailureStage=RadialRenderingSwitch.DescribeStage(
+                        RadialRenderingSwitch.FailureStage.SceneMutation);
                     m_SwitchFailureReason=exception.ToString();
                     Debug.LogError("[OmniManager] Rendering switch UI failure: " + exception);
                 }
@@ -629,20 +731,56 @@ namespace Omni.Editor.Manager
             return OmniL10n.Tr("Target: {0} loaded Scene(s) [{1}]",0,OmniL10n.Tr("None"));
         }
 
+        /// <summary>
+        /// 「対数レンダリング」が選択済みかを返します。Materialが完全に対数であることに加えて、
+        /// ロード済みSceneの全対象カメラが有効な <see cref="RadialCamera"/> を持つことを要求します。
+        /// Materialだけで判定すると、カメラが無効（保存値は標準状態で <c>m_Enabled: 0</c>）のままでも
+        /// 選択済みに見え、クリックしても切替が走らない状態になります。
+        /// </summary>
+        internal static bool IsRadialSelected(
+            bool materialsFullyRadial,in RadialRenderingSwitch.State cameras)
+        {
+            return materialsFullyRadial&&
+                cameras.CamerasWithoutRadial==0&&cameras.CamerasWithRadialDisabled==0;
+        }
+
         private RadialRenderingSwitch.RadialRenderingSwitchResult? SwitchToUnityIfReliable(
             MaterialScanScope scope)
         {
             MaterialsTab materials=MaterialsTabForTesting;
-            if(materials==null||materials.ScopeRefreshPending||
-                materials.RenderingCompositionSnapshot.IsFullyStandard)
+            if(materials==null||materials.ScopeRefreshPending)
             {
                 return null;
             }
             if(scope==MaterialScanScope.ProjectAssets)
             {
-                return RadialRenderingSwitch.TrySwitchProjectMaterials(
-                    RadialRenderingSwitch.RenderingMode.Standard,
-                    CollectProjectSwitchMaterials(materials));
+                RadialRenderingSwitch.State cameraState=
+                    m_RadialSwitchStateCache!=null&&
+                    m_RadialSwitchStateCache.TryRefreshImmediately(out RadialRenderingSwitch.State fresh)
+                        ?fresh:default;
+                bool materialsDone=materials.RenderingCompositionSnapshot.IsFullyStandard;
+                if(materialsDone&&cameraState.CamerasWithRadialEnabled==0)
+                {
+                    return null;
+                }
+                if(!materialsDone)
+                {
+                    RadialRenderingSwitch.RadialRenderingSwitchResult project=
+                        RadialRenderingSwitch.TrySwitchProjectMaterials(
+                            RadialRenderingSwitch.RenderingMode.Standard,
+                            CollectProjectSwitchMaterials(materials));
+                    if(!project.Succeeded)
+                    {
+                        return project;
+                    }
+                }
+                // Project範囲でも、ロード済みSceneのカメラは対数と同じく標準へ揃えます。
+                return RadialRenderingSwitch.TrySwitchLoadedSceneCameras(
+                    RadialRenderingSwitch.RenderingMode.Standard);
+            }
+            if(materials.RenderingCompositionSnapshot.IsFullyStandard)
+            {
+                return null;
             }
             if (m_RadialSwitchStateCache == null ||
                 !m_RadialSwitchStateCache.TryRefreshImmediately(out _))
@@ -658,21 +796,43 @@ namespace Omni.Editor.Manager
             MaterialScanScope scope)
         {
             MaterialsTab materials=MaterialsTabForTesting;
-            if(materials==null||materials.ScopeRefreshPending||
-                materials.RenderingCompositionSnapshot.IsFullyRadial)
+            if(materials==null||materials.ScopeRefreshPending)
+            {
+                return null;
+            }
+            if (m_RadialSwitchStateCache == null ||
+                !m_RadialSwitchStateCache.TryRefreshImmediately(out RadialRenderingSwitch.State cameraState))
+            {
+                return null;
+            }
+
+            bool materialsDone=materials.RenderingCompositionSnapshot.IsRadialComplete;
+            if(IsRadialSelected(materialsDone,in cameraState))
             {
                 return null;
             }
             if(scope==MaterialScanScope.ProjectAssets)
             {
-                return RadialRenderingSwitch.TrySwitchProjectMaterials(
-                    RadialRenderingSwitch.RenderingMode.Logarithmic,
-                    CollectProjectSwitchMaterials(materials));
-            }
-            if (m_RadialSwitchStateCache == null ||
-                !m_RadialSwitchStateCache.TryRefreshImmediately(out _))
-            {
-                return null;
+                if(!materialsDone)
+                {
+                    RadialRenderingSwitch.RadialRenderingSwitchResult project=
+                        RadialRenderingSwitch.TrySwitchProjectMaterials(
+                            RadialRenderingSwitch.RenderingMode.Logarithmic,
+                            CollectProjectSwitchMaterials(materials));
+                    if(!project.IsCompleted)
+                    {
+                        return project;
+                    }
+                    // Project範囲でも、ロード済みSceneのカメラへRadialCameraを追加・有効化します。
+                    // 変換できないMaterialが診断表示になった完了（警告付き）でもカメラは切り替え、
+                    // カメラが成功したときは警告付きの結果を返します。
+                    RadialRenderingSwitch.RadialRenderingSwitchResult cameras=
+                        RadialRenderingSwitch.TrySwitchLoadedSceneCameras(
+                            RadialRenderingSwitch.RenderingMode.Logarithmic);
+                    return cameras.Succeeded?project:cameras;
+                }
+                return RadialRenderingSwitch.TrySwitchLoadedSceneCameras(
+                    RadialRenderingSwitch.RenderingMode.Logarithmic);
             }
 
             return RadialRenderingSwitch.TrySwitch(
@@ -1003,6 +1163,7 @@ namespace Omni.Editor.Manager
 
         private void ClearSwitchFailure()
         {
+            m_SwitchCompletedWithWarnings=false;
             m_SwitchFailureReason=null;
             m_SwitchFailureStage=null;
             m_SwitchFailureTarget=null;

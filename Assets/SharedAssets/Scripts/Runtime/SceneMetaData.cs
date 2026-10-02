@@ -49,11 +49,12 @@ public class SceneMetaData : MonoBehaviour
     private void SetUp()
     {
         Scene = gameObject.scene;
+        GameObject playerRig = PlayerRig != null ? PlayerRig : FindStartPlayerRig();
 
         //Disable objects that shouldn't be used in a multi scene setup
         foreach (var go in Scene.GetRootGameObjects())
         {
-            if (go != gameObject && go != PlayerRig && !(go == Root && StartActive))
+            if (go != gameObject && go != playerRig && !(go == Root && StartActive))
             {
                 go.SetActive(false);
             }
@@ -61,5 +62,37 @@ public class SceneMetaData : MonoBehaviour
 
         //Register scene
         SceneTransitionManager.RegisterScene(Scene.name, this);
+    }
+
+    /// <summary>
+    /// PlayerRig が未設定の開始シーン（StartActive）で、MainCamera を含むトップレベルオブジェクトを返します。
+    /// 元のサンプルのシーンには PlayerRig 欄が無いため、上書き・再導入したシーンでは空のままになり、
+    /// プレイヤー（FPS_Controller）ごとカメラが無効化されて「No cameras rendering」になっていました。
+    /// 加算ロードされる隣接シーンでは探しません（そちらの PlayerInput は無効化する必要があるため）。
+    /// </summary>
+    private GameObject FindStartPlayerRig()
+    {
+        if (!StartActive)
+        {
+            return null;
+        }
+
+        foreach (var go in Scene.GetRootGameObjects())
+        {
+            if (go == gameObject || go == Root)
+            {
+                continue;
+            }
+
+            foreach (var camera in go.GetComponentsInChildren<Camera>(true))
+            {
+                if (camera.CompareTag("MainCamera"))
+                {
+                    return go;
+                }
+            }
+        }
+
+        return null;
     }
 }

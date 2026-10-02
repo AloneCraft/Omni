@@ -130,6 +130,8 @@ InitTestScene*.unity*
 !/[Aa]ssets/Radial/Mappings/Renderer2DResourceLedger.asset
 !/[Aa]ssets/Radial/Mappings/Renderer2DResourceLedger.asset.meta
 /ProjectSettings/Omni/Generated.manifest.json
+# Omni Managerで選んだ描画方式（対数モード）。開発リポジトリのSceneは標準状態で保存するため追跡しない。
+/ProjectSettings/Omni/RenderingMode.json
 
 # Omni diagnostic probe output (Temp/ gets cleared by Unity itself, so probes write here instead)
 /ProbeOutput/
