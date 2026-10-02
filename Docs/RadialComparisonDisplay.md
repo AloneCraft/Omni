@@ -12,6 +12,7 @@
 - 表示、Picking、Hover、Outline、Shadow、カメラ単位の抑止は同じ対象集合と所有者情報を使う。見えている対象だけを別の規則で選択・非表示にしない。
 - Standard と Radial の切替は Scene View ごとの状態であり、別の Scene View、Game View、Player へ波及しない。
 - 比較中に選択対象が変わっても、比較状態は Selection に依存して再構成しない。
+- 選択外の対象へ描く物があるのは Standard の Wireframe／Shading、Radial の Wireframe、対応点を結ぶ=ON だけである。それ以外（既定の Standard=None、Radial=Shading）は選択中の輪郭しか描かないため、Repaint ごとに全対象の Logical 姿勢を解決せず選択中の対象だけを走査する。この場合の候補件数は画面内の対象数ではないため、Overlay は「画面内に対象がない」と断定しない。
 
 ## 座標と投影の契約
 
@@ -32,3 +33,8 @@
 ## 確認
 
 比較表示の変更では、Legacy／BRG／Terrain の描画対象、Picking／Hover／Outline／Shadow、camera packet slot 単位の抑止、Scene View 間の隔離をそれぞれ確認する。通常表示、両方 None、復帰の GPU 画像で対象ピクセルが存在する、消える、再び存在することを検査し、背景だけの一致を合格証拠にしない。実入力と選択結果も含める。共通手順は [Verification](Verification.md) を参照する。
+
+## 比較表示の負荷上限
+
+- Standard Shadingは対象ごとに固有のMaterialPropertyBlockを持つプロキシRendererを描くため、同時に出す数を近い順に256個までに限ります（`MaxStandardProxies`）。数千個を同時に出すとGraphics Ring Bufferを使い切り、GPUが数秒止まってD3D12デバイスが失われます（2026-10-02に実際にEditorが落ちました）。打ち切った分はOverlayに「負荷上限のため N 件を描画していません」と出し、`Hit`／`Miss`の判定には影響しません。
+- 頂点予算（`MaxVerticesPerFrame`）はWireframe・Connection Wire・選択中Shadingの輪郭だけに掛かります。Radial Shadingは実物のGPU描画を使うため上限はありません。

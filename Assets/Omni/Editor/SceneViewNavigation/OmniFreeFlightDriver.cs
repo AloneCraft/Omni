@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Omni.Core;
 using Omni.Diagnostics;
 using Omni.Editor.State;
+using Omni.Editor.Viewport;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -473,6 +474,16 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>現在の自由飛行速度をLogical速度(m/s)として求めます。</summary>
         internal static Omni.Logical.Scalar ResolveFlightSpeed(SceneView sceneView, OmniViewState viewState)
         {
+            return ResolveFlightSpeed(sceneView, viewState, ReferenceUpdateIntervalSeconds);
+        }
+
+        /// <summary>
+        /// <paramref name="referenceIntervalSeconds"/>は、選択が無いときの基準距離を取り直す最短間隔です。
+        /// 表示だけが目的のOverlayは、飛行中の0.1秒より長い間隔を渡して走査を減らします。
+        /// </summary>
+        internal static Omni.Logical.Scalar ResolveFlightSpeed(
+            SceneView sceneView, OmniViewState viewState, double referenceIntervalSeconds)
+        {
             OmniEditorSettings settings = OmniEditorSettings.instance;
             Omni.Logical.Scalar fallbackSpeed = settings.FlightSpeedBase;
             if (!(fallbackSpeed > Omni.Logical.Scalar.Zero))
@@ -480,20 +491,22 @@ namespace Omni.Editor.SceneViewNavigation
                 return Omni.Logical.Scalar.Zero;
             }
 
-            Omni.Logical.Scalar referenceDistance = ResolveSpeedReferenceDistance(sceneView, viewState);
+            Omni.Logical.Scalar referenceDistance = ResolveSpeedReferenceDistance(
+                sceneView, viewState, referenceIntervalSeconds);
             Omni.Logical.Scalar baseSpeed = OmniNavigationMath.ResolveAutoFlightSpeed(
                 referenceDistance, settings.FlightAutoSpeedSeconds, fallbackSpeed);
             float multiplier = OmniNavigationMath.ResolveSpeedMultiplier(
                 viewState.FlightSpeedStep, settings.FlightSpeedStepRatio);
+            bool nothingSelected = Selection.activeObject == null;
             if (!Omni.Logical.Scalar.TryFromFloat(multiplier, out Omni.Logical.Scalar logicalMultiplier) ||
                 !Omni.Logical.Scalar.TryMultiply(
                     baseSpeed, logicalMultiplier, out Omni.Logical.Scalar speed) ||
                 !(speed > Omni.Logical.Scalar.Zero))
             {
-                return fallbackSpeed;
+                return OmniNavigationMath.ApplyUnselectedFlightSpeed(in fallbackSpeed, nothingSelected);
             }
 
-            return speed;
+            return OmniNavigationMath.ApplyUnselectedFlightSpeed(in speed, nothingSelected);
         }
 
         /// <summary>Shift保持中だけ自由飛行速度を正確に2倍へ上げます。</summary>
@@ -511,7 +524,8 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>基準速度の算出に使う距離を選択対象の表面までのLogical距離として求めます。</summary>
-        private static Omni.Logical.Scalar ResolveSpeedReferenceDistance(SceneView sceneView, OmniViewState viewState)
+        private static Omni.Logical.Scalar ResolveSpeedReferenceDistance(
+            SceneView sceneView, OmniViewState viewState, double referenceIntervalSeconds)
         {
             if (OmniApproachDriver.TryResolveNavigationTarget(
                     Selection.activeGameObject, out OmniNavigationTarget target) &&
@@ -534,7 +548,9 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             // 選択が無い（または目が選択対象の内側）ときは、表示しているオブジェクト群の最寄りの表面距離から決めます。
-            if (TryResolveVisibleReferenceDistance(sceneView, viewState, out Omni.Logical.Scalar visibleDistance))
+            if (TryResolveVisibleReferenceDistance(
+                    sceneView, viewState, referenceIntervalSeconds,
+                    out Omni.Logical.Scalar visibleDistance))
             {
                 return visibleDistance;
             }
@@ -563,8 +579,68 @@ namespace Omni.Editor.SceneViewNavigation
         /// 選択が無いときの自由飛行の基準距離（メートル）を、表示しているオブジェクト群から求めます。
         /// 0.1秒ごとに最寄りの表面距離（視錐台に入るものを優先）を求め、対数領域で平滑化した値を返します。
         /// </summary>
+        internal static readonly Unity.Profiling.ProfilerMarker VisibleReferenceMarker =
+            new("Omni.Nav.VisibleReference");
+
+        internal static int VisibleReferenceScanCount;
+
+        // Rendererごとの外接球（Logical位置と全直径）です。姿勢・親・局所Bounds・論理値の世代が
+        // 同じ間は結果が変わらないため、0.1秒ごとの走査で毎回作り直さず再利用します
+        // （GardenSceneの約4,000 Rendererで構築だけで約300msかかっていました）。
+        /// <summary>Rendererの外接球と、候補の絞り込みに使う倍精度の近似です。</summary>
+        private struct NavigationTargetValue
+        {
+            internal OmniNavigationTarget Target;
+            internal double X;
+            internal double Y;
+            internal double Z;
+            internal double Radius;
+        }
+
+        // 鍵の比較・破棄は共有キャッシュに任せ、ここは計算（外接球の構築）だけを持ちます。
+        // 計算はRendererのtransform・局所Bounds・物理安全域設定だけに依存する純関数です。
+        private static readonly OmniRendererDerivedCache<NavigationTargetValue> s_TargetCache = new(
+            ComputeNavigationTarget,
+            static (a, b) => a.Target.Position.Equals(b.Target.Position) &&
+                a.Target.Diameter.Equals(b.Target.Diameter));
+
+        private static readonly List<double> s_VisibleApproximate = new List<double>();
+        private static readonly List<OmniNavigationTarget> s_PrunedScratch = new List<OmniNavigationTarget>();
+
+        private static bool ComputeNavigationTarget(
+            Renderer renderer, in Bounds localBounds, out NavigationTargetValue value)
+        {
+            value = default;
+            if (!OmniApproachDriver.TryResolveRendererTarget(renderer, out OmniNavigationTarget target))
+            {
+                return false;
+            }
+
+            value.Target = target;
+            // 倍精度の近似は候補の絞り込みにだけ使います。変換できなければ半径0（無効）にして、
+            // 絞り込みでは常に正確な判定へ回します。
+            if (target.Position.Value.X.TryToDouble(out value.X) &&
+                target.Position.Value.Y.TryToDouble(out value.Y) &&
+                target.Position.Value.Z.TryToDouble(out value.Z) &&
+                target.Diameter.TryToDouble(out double diameter))
+            {
+                value.Radius = diameter * 0.5;
+            }
+
+            return true;
+        }
+
+        private static bool TryGetCachedNavigationTarget(
+            Renderer renderer, out NavigationTargetValue value)
+        {
+            value = default;
+            return OmniApproachDriver.TryGetAuthoringLocalBounds(renderer, out Bounds localBounds) &&
+                s_TargetCache.TryGet(renderer, in localBounds, out value);
+        }
+
         private static bool TryResolveVisibleReferenceDistance(
-            SceneView sceneView, OmniViewState viewState, out Omni.Logical.Scalar distance)
+            SceneView sceneView, OmniViewState viewState, double referenceIntervalSeconds,
+            out Omni.Logical.Scalar distance)
         {
             distance = Omni.Logical.Scalar.Zero;
             if (sceneView == null || viewState == null)
@@ -575,7 +651,7 @@ namespace Omni.Editor.SceneViewNavigation
             double now = EditorApplication.timeSinceStartup;
             float cached = viewState.FlightReferenceDistance;
             double elapsed = now - viewState.FlightReferenceLastUpdate;
-            if (cached > 0f && elapsed >= 0d && elapsed < ReferenceUpdateIntervalSeconds)
+            if (cached > 0f && elapsed >= 0d && elapsed < referenceIntervalSeconds)
             {
                 return Omni.Logical.Scalar.TryFromFloat(cached, out distance) &&
                     distance > Omni.Logical.Scalar.Zero;
@@ -587,6 +663,8 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
+            using var scanScope = VisibleReferenceMarker.Auto();
+            VisibleReferenceScanCount++;
             if (now - s_VisibleRenderersTime >= RendererListIntervalSeconds)
             {
                 s_VisibleRenderers = UnityEngine.Object.FindObjectsByType<Renderer>(
@@ -594,14 +672,21 @@ namespace Omni.Editor.SceneViewNavigation
                 s_VisibleRenderersTime = now;
             }
 
+            s_TargetCache.TrimTo(s_VisibleRenderers.Length);
+
             s_VisibleCandidates.Clear();
+            s_VisibleApproximate.Clear();
             for (int index = 0; index < s_VisibleRenderers.Length; index++)
             {
                 Renderer renderer = s_VisibleRenderers[index];
                 if (renderer != null && renderer.enabled &&
-                    OmniApproachDriver.TryResolveRendererTarget(renderer, out OmniNavigationTarget candidate))
+                    TryGetCachedNavigationTarget(renderer, out NavigationTargetValue entry))
                 {
-                    s_VisibleCandidates.Add(candidate);
+                    s_VisibleCandidates.Add(entry.Target);
+                    s_VisibleApproximate.Add(entry.X);
+                    s_VisibleApproximate.Add(entry.Y);
+                    s_VisibleApproximate.Add(entry.Z);
+                    s_VisibleApproximate.Add(entry.Radius);
                 }
             }
 
@@ -614,9 +699,10 @@ namespace Omni.Editor.SceneViewNavigation
                 halfDiagonal = Mathf.Atan(Mathf.Sqrt((tanVertical * tanVertical) + (tanHorizontal * tanHorizontal)));
             }
 
-            if (!OmniNavigationMath.TryResolveVisibleReferenceDistance(
-                    s_VisibleCandidates, in eye, sceneView.rotation * Vector3.forward,
-                    halfDiagonal, out Omni.Logical.Scalar nearest) ||
+            if (!OmniNavigationMath.TryResolveVisibleReferenceDistancePruned(
+                    s_VisibleCandidates, s_VisibleApproximate, in eye,
+                    sceneView.rotation * Vector3.forward,
+                    halfDiagonal, s_PrunedScratch, out Omni.Logical.Scalar nearest) ||
                 !nearest.TryToFloat(out float target))
             {
                 return false;

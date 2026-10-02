@@ -1973,5 +1973,181 @@ namespace Omni.Editor.Manager.Tests
             float down = OmniNavigationMath.SmoothReferenceDistance(1e6f, 100f, 0.1d, 0.3d);
             Assert.That(down, Is.LessThan(1e6f).And.GreaterThan(100f));
         }
+
+        private static List<double> ApproximateOf(List<OmniNavigationTarget> targets)
+        {
+            var approximate = new List<double>();
+            foreach (OmniNavigationTarget target in targets)
+            {
+                Assert.That(target.Position.Value.X.TryToDouble(out double x), Is.True);
+                Assert.That(target.Position.Value.Y.TryToDouble(out double y), Is.True);
+                Assert.That(target.Position.Value.Z.TryToDouble(out double z), Is.True);
+                Assert.That(target.Diameter.TryToDouble(out double diameter), Is.True);
+                approximate.Add(x);
+                approximate.Add(y);
+                approximate.Add(z);
+                approximate.Add(diameter * 0.5d);
+            }
+
+            return approximate;
+        }
+
+        /// <summary>候補を絞り込む版は、全候補へ正確な演算を掛ける版と同じ値を返します。</summary>
+        [Test]
+        public void PrunedVisibleReferenceDistanceMatchesTheExactSearch()
+        {
+            var random = new System.Random(2468);
+            var scratch = new List<OmniNavigationTarget>();
+            for (int round = 0; round < 60; round++)
+            {
+                // 近距離から宇宙規模まで、桁の違う配置を混ぜます。
+                double scale = System.Math.Pow(10d, round % 6 * 3);
+                var candidates = new List<OmniNavigationTarget>();
+                for (int i = 0; i < 150; i++)
+                {
+                    candidates.Add(TargetAt(
+                        (random.NextDouble() - 0.5d) * 200d * scale,
+                        (random.NextDouble() - 0.5d) * 200d * scale,
+                        (random.NextDouble() - 0.5d) * 200d * scale,
+                        0.5d + (random.NextDouble() * 20d * scale)));
+                }
+
+                List<double> approximate = ApproximateOf(candidates);
+                for (int query = 0; query < 8; query++)
+                {
+                    Omni.Logical.Position3 eye = PositionAt(
+                        (random.NextDouble() - 0.5d) * 250d * scale,
+                        (random.NextDouble() - 0.5d) * 250d * scale,
+                        (random.NextDouble() - 0.5d) * 250d * scale);
+                    Vector3 forward = new Vector3(
+                        (float)(random.NextDouble() - 0.5d),
+                        (float)(random.NextDouble() - 0.5d),
+                        (float)(random.NextDouble() - 0.5d)).normalized;
+                    float half = query % 4 == 0 ? 0f : HalfDiagonal();
+
+                    bool expectedOk = OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                        candidates, in eye, forward, half, out Omni.Logical.Scalar expected);
+                    bool actualOk = OmniNavigationMath.TryResolveVisibleReferenceDistancePruned(
+                        candidates, approximate, in eye, forward, half, scratch,
+                        out Omni.Logical.Scalar actual);
+
+                    Assert.That(actualOk, Is.EqualTo(expectedOk), $"round={round} query={query}");
+                    if (expectedOk)
+                    {
+                        Assert.That(actual.Equals(expected), Is.True, $"round={round} query={query}");
+                    }
+                }
+            }
+        }
+
+        /// <summary>目が球の内側にいる・何も見えない・近似が無いときも、正確な版と同じ値を返します。</summary>
+        [Test]
+        public void PrunedVisibleReferenceDistanceHandlesInsideNothingVisibleAndMissingApproximation()
+        {
+            var scratch = new List<OmniNavigationTarget>();
+            var inside = new List<OmniNavigationTarget>
+            {
+                TargetAt(0d, 0d, 0d, 100d),
+                TargetAt(0d, 0d, 500d, 10d),
+            };
+            var behind = new List<OmniNavigationTarget>
+            {
+                TargetAt(0d, 0d, -300d, 10d),
+                TargetAt(0d, 0d, -80d, 10d),
+            };
+
+            foreach (List<OmniNavigationTarget> candidates in new[] { inside, behind })
+            {
+                Assert.That(
+                    OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                        candidates, Omni.Logical.Position3.Zero, Vector3.forward,
+                        HalfDiagonal(), out Omni.Logical.Scalar expected),
+                    Is.True);
+                Assert.That(
+                    OmniNavigationMath.TryResolveVisibleReferenceDistancePruned(
+                        candidates, ApproximateOf(candidates), Omni.Logical.Position3.Zero,
+                        Vector3.forward, HalfDiagonal(), scratch, out Omni.Logical.Scalar actual),
+                    Is.True);
+                Assert.That(actual.Equals(expected), Is.True);
+
+                // 近似を渡さない、または半径0（無効）の候補も正確な判定へ回ります。
+                Assert.That(
+                    OmniNavigationMath.TryResolveVisibleReferenceDistancePruned(
+                        candidates, new List<double>(), Omni.Logical.Position3.Zero,
+                        Vector3.forward, HalfDiagonal(), scratch, out Omni.Logical.Scalar withoutApproximation),
+                    Is.True);
+                Assert.That(withoutApproximation.Equals(expected), Is.True);
+
+                List<double> invalidated = ApproximateOf(candidates);
+                for (int i = 3; i < invalidated.Count; i += 4)
+                {
+                    invalidated[i] = 0d;
+                }
+
+                Assert.That(
+                    OmniNavigationMath.TryResolveVisibleReferenceDistancePruned(
+                        candidates, invalidated, Omni.Logical.Position3.Zero,
+                        Vector3.forward, HalfDiagonal(), scratch, out Omni.Logical.Scalar fromInvalid),
+                    Is.True);
+                Assert.That(fromInvalid.Equals(expected), Is.True);
+            }
+        }
+
+        /// <summary>未選択のときだけ、自由飛行速度が正確に4倍になります。</summary>
+        [Test]
+        public void UnselectedFlightSpeedIsExactlyFourTimesOnlyWhenNothingIsSelected()
+        {
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(12.5d, out Omni.Logical.Scalar speed), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(50d, out Omni.Logical.Scalar fourTimes), Is.True);
+
+            Assert.That(
+                OmniNavigationMath.ApplyUnselectedFlightSpeed(in speed, nothingSelected: true).Equals(fourTimes),
+                Is.True);
+            Assert.That(
+                OmniNavigationMath.ApplyUnselectedFlightSpeed(in speed, nothingSelected: false).Equals(speed),
+                Is.True);
+            Assert.That(
+                OmniNavigationMath.ApplyUnselectedFlightSpeed(
+                    in Omni.Logical.Scalar.Zero, nothingSelected: true).IsZero,
+                Is.True);
+        }
+
+        /// <summary>自由飛行速度の解決は、選択が無いときだけ選択ありの4倍を返します。</summary>
+        [Test]
+        public void ResolveFlightSpeed_IsFourTimesLargerWhenNothingIsSelected()
+        {
+            SceneView view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+            UnityEngine.Object previousSelection = Selection.activeObject;
+            float previousDistance = state.FlightReferenceDistance;
+            double previousUpdate = state.FlightReferenceLastUpdate;
+            var placeholder = new GameObject("Flight speed selection placeholder");
+            try
+            {
+                // 基準距離は直前の値を再利用させ、全Renderer走査の結果に依存させません。
+                state.FlightReferenceDistance = 100f;
+                state.FlightReferenceLastUpdate = EditorApplication.timeSinceStartup;
+
+                Selection.activeObject = placeholder;
+                Omni.Logical.Scalar selected = OmniFreeFlightDriver.ResolveFlightSpeed(view, state, 3600d);
+                Selection.activeObject = null;
+                state.FlightReferenceLastUpdate = EditorApplication.timeSinceStartup;
+                Omni.Logical.Scalar unselected = OmniFreeFlightDriver.ResolveFlightSpeed(view, state, 3600d);
+
+                Assert.That(selected > Omni.Logical.Scalar.Zero, Is.True);
+                Assert.That(
+                    Omni.Logical.Scalar.TryScaleByPowerOfTwo(selected, 2, out Omni.Logical.Scalar expected),
+                    Is.True);
+                Assert.That(unselected.Equals(expected), Is.True);
+            }
+            finally
+            {
+                Selection.activeObject = previousSelection;
+                state.FlightReferenceDistance = previousDistance;
+                state.FlightReferenceLastUpdate = previousUpdate;
+                UnityEngine.Object.DestroyImmediate(placeholder);
+            }
+        }
     }
 }

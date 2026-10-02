@@ -1074,7 +1074,7 @@ namespace Omni.Editor.SceneViewNavigation
         /// Mesh／TMPは既存のMesh側Boundsを使い、それを持たないLegacy TextMesh等は
         /// Radial描画がlocalBoundsへ一時適用する前の値をRegistryから取得します。
         /// </summary>
-        private static bool TryGetAuthoringLocalBounds(Renderer renderer, out Bounds localBounds)
+        internal static bool TryGetAuthoringLocalBounds(Renderer renderer, out Bounds localBounds)
         {
             localBounds = default;
             if (renderer == null)

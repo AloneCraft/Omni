@@ -1322,8 +1322,12 @@ namespace Omni.Editor.Overlay
         /// 「今何を基準に動いているか読めない」への回答です。ホイール接近の基準
         /// （選択中の対象、または無選択ならpivot）と、RMB+WASDでの飛行速度を1行で示します。
         /// </summary>
+        internal static readonly Unity.Profiling.ProfilerMarker NavigationStatusMarker =
+            new("Omni.Nav.Status");
+
         private static string BuildNavigationStatus(SceneView sceneView)
         {
+            using var statusScope = NavigationStatusMarker.Auto();
             if (sceneView == null || sceneView.camera == null)
             {
                 return string.Empty;
@@ -1344,7 +1348,8 @@ namespace Omni.Editor.Overlay
             Omni.Logical.Scalar speed = Omni.Logical.Scalar.Zero;
             if (state != null)
             {
-                speed = OmniFreeFlightDriver.ResolveFlightSpeed(sceneView, state);
+                // 表示だけが目的なので、飛行中（0.1秒）より長い間隔で基準距離を取り直します。
+                speed = OmniFreeFlightDriver.ResolveFlightSpeed(sceneView, state, 1.0);
             }
             else if (!Omni.Logical.Scalar.TryFromFloat(10f, out speed))
             {

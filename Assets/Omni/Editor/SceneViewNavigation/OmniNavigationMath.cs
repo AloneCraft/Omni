@@ -124,6 +124,139 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
+        /// <see cref="TryResolveVisibleReferenceDistance"/>と同じ結果を、倍精度の近似で候補を絞ってから
+        /// 正確なLogical演算で求めます。全候補にLogical演算を掛けると約4,000候補で約90msかかるためです。
+        /// </summary>
+        /// <remarks>
+        /// 各候補の中心・半径は倍精度へ変換済みの値（<paramref name="approximate"/>、候補ごとに
+        /// x,y,z,半径の4要素、半径が0以下なら無効）を渡します。近似の誤差を保守的に見積もり、
+        /// 正解（可視候補の最小・全候補の最小）になり得る候補だけを残して、残りには従来の
+        /// 正確な関数を適用します。近似を使えないとき（変換失敗）は全候補へ従来の関数を適用します。
+        /// </remarks>
+        internal static bool TryResolveVisibleReferenceDistancePruned(
+            System.Collections.Generic.IReadOnlyList<OmniNavigationTarget> candidates,
+            System.Collections.Generic.IReadOnlyList<double> approximate,
+            in Omni.Logical.Position3 eye,
+            Vector3 forward,
+            float halfDiagonalRadians,
+            System.Collections.Generic.List<OmniNavigationTarget> scratch,
+            out Omni.Logical.Scalar distance)
+        {
+            distance = Omni.Logical.Scalar.Zero;
+            if (candidates == null || candidates.Count == 0)
+            {
+                return false;
+            }
+
+            if (approximate == null || approximate.Count < candidates.Count * 4 ||
+                !eye.Value.X.TryToDouble(out double ex) ||
+                !eye.Value.Y.TryToDouble(out double ey) ||
+                !eye.Value.Z.TryToDouble(out double ez))
+            {
+                return TryResolveVisibleReferenceDistance(
+                    candidates, in eye, forward, halfDiagonalRadians, out distance);
+            }
+
+            bool useCone = halfDiagonalRadians > 0f &&
+                float.IsFinite(halfDiagonalRadians) &&
+                forward.sqrMagnitude > 1e-12f;
+            Vector3 forwardUnit = useCone ? forward.normalized : Vector3.forward;
+            double fx = forwardUnit.x, fy = forwardUnit.y, fz = forwardUnit.z;
+            double half = halfDiagonalRadians;
+            // 単精度で判定している円錐の境界付近は結果が揺れるため、角度に余裕を持たせます。
+            const double AngleMargin = 2e-3;
+
+            double upperVisible = double.PositiveInfinity;
+            double upperAny = double.PositiveInfinity;
+            bool hasStrictVisible = false;
+            int count = candidates.Count;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                if (pass == 1)
+                {
+                    scratch.Clear();
+                }
+
+                for (int i = 0; i < count; i++)
+                {
+                    double radius = approximate[(i * 4) + 3];
+                    if (!(radius > 0.0))
+                    {
+                        // 近似を持たない候補は絞り込めないので、正確な判定へ回します。
+                        if (pass == 1)
+                        {
+                            scratch.Add(candidates[i]);
+                        }
+
+                        continue;
+                    }
+
+                    double dx = approximate[i * 4] - ex;
+                    double dy = approximate[(i * 4) + 1] - ey;
+                    double dz = approximate[(i * 4) + 2] - ez;
+                    double d = System.Math.Sqrt((dx * dx) + (dy * dy) + (dz * dz));
+                    double magnitude =
+                        System.Math.Abs(approximate[i * 4]) + System.Math.Abs(approximate[(i * 4) + 1]) +
+                        System.Math.Abs(approximate[(i * 4) + 2]) +
+                        System.Math.Abs(ex) + System.Math.Abs(ey) + System.Math.Abs(ez);
+                    double error = (1e-14 * (magnitude + radius)) + (1e-9 * d) + 1e-12;
+                    double surface = d - radius;
+                    double lower = surface - error;
+                    double upper = surface + error;
+
+                    // 目が球の内側（または境界付近）にある候補は少数なので、無条件に正確な判定へ回します。
+                    bool forced = !(d > radius + error) || !(lower > 0.0);
+                    bool strictVisible = false;
+                    bool looseVisible = true;
+                    if (useCone && !forced)
+                    {
+                        double cosine = ((dx * fx) + (dy * fy) + (dz * fz)) / d;
+                        double angle = System.Math.Acos(System.Math.Max(-1.0, System.Math.Min(1.0, cosine)));
+                        double angularRadius = System.Math.Asin(System.Math.Min(1.0, radius / d));
+                        strictVisible = angle + AngleMargin <= half + angularRadius - AngleMargin;
+                        looseVisible = angle - AngleMargin <= half + angularRadius + AngleMargin;
+                    }
+                    else if (!useCone)
+                    {
+                        strictVisible = true;
+                    }
+
+                    if (pass == 0)
+                    {
+                        if (forced)
+                        {
+                            continue;
+                        }
+
+                        upperAny = System.Math.Min(upperAny, upper);
+                        if (strictVisible)
+                        {
+                            hasStrictVisible = true;
+                            upperVisible = System.Math.Min(upperVisible, upper);
+                        }
+
+                        continue;
+                    }
+
+                    bool keep = forced || lower <= upperAny ||
+                        (looseVisible && (!hasStrictVisible || lower <= upperVisible));
+                    if (keep)
+                    {
+                        scratch.Add(candidates[i]);
+                    }
+                }
+            }
+
+            if (scratch.Count == 0)
+            {
+                return false;
+            }
+
+            return TryResolveVisibleReferenceDistance(
+                scratch, in eye, forward, halfDiagonalRadians, out distance);
+        }
+
+        /// <summary>
         /// 基準距離を対数領域で指数平滑します（物の出入りで飛行速度が段差にならないように）。
         /// previousが0以下なら平滑化せずtargetを返します。
         /// </summary>
@@ -665,6 +798,28 @@ namespace Omni.Editor.SceneViewNavigation
 
             return speed;
         }
+        /// <summary>未選択のとき、自由飛行速度へ掛ける倍率の2進指数です（2なら4倍）。</summary>
+        internal const int UnselectedFlightSpeedLog2 = 2;
+
+        /// <summary>
+        /// 何も選択していないときだけ、自由飛行速度を4倍にします。
+        /// 選択が無いと基準距離が「見えている物の最近距離」になり、広い場面では選択時より
+        /// 遅く感じるため、速度の係数として持ち上げます。Logicalのまま2進指数で拡大します。
+        /// </summary>
+        internal static Omni.Logical.Scalar ApplyUnselectedFlightSpeed(
+            in Omni.Logical.Scalar speed, bool nothingSelected)
+        {
+            if (!nothingSelected || !(speed > Omni.Logical.Scalar.Zero))
+            {
+                return speed;
+            }
+
+            return Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    speed, UnselectedFlightSpeedLog2, out Omni.Logical.Scalar boosted)
+                ? boosted
+                : speed;
+        }
+
         /// <summary>
         /// ホイール接近・後退後の新しい表面距離をLogicalのまま求めます。
         /// </summary>

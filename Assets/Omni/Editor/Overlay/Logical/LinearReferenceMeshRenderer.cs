@@ -298,6 +298,104 @@ namespace Omni.Logical
         private static readonly Color RadialOutlineLow = new(0.80f, 0.28f, 0.02f, 1.0f);
         private static readonly Color RadialOutlineHigh = new(1.0f, 0.66f, 0.20f, 1.0f);
 
+        // 比較表示のRepaint費用を段階別に測るProfiler markerです（診断専用）。
+        /// <summary>Rendererの姿勢から導出する、安全な物理Boundsと論理姿勢です。</summary>
+        private struct SafeBoundsValue
+        {
+            internal bool BoundsOk;
+            internal Bounds Bounds;
+            internal bool PoseValid;
+            internal Omni.Logical.RenderPose Pose;
+        }
+
+        // 鍵の比較・破棄は共有キャッシュに任せ、ここは計算（姿勢→安全Bounds）だけを持ちます。
+        // 計算はRendererのtransform・局所Bounds・物理安全域設定だけに依存する純関数です。
+        private static readonly OmniRendererDerivedCache<SafeBoundsValue> s_SafeBoundsCache = new(
+            ComputeSafeBoundsValue,
+            static (a, b) => a.BoundsOk == b.BoundsOk && a.Bounds.Equals(b.Bounds) && a.PoseValid == b.PoseValid);
+
+        // DrawComparisons 1回の間だけ有効な、比較用packetのフレーム共通部分です。
+        // Camera・描画context・Radial中心・WarpParametersは対象ごとに変わらないのに、
+        // 対象ごとに作り直すと対象数に比例して費用が掛かっていました。
+        private struct PacketFrame
+        {
+            internal bool Valid;
+            internal bool Ok;
+            internal Omni.Logical.SceneViewRenderContext Context;
+            internal RadialWarpSource Source;
+            internal RadialGlobalRenderSystem.WarpParameters Frame;
+
+            // 自己中心のRadial中心がcontext上のカメラ位置として解決できるときだけ有効です。
+            internal bool HasCenter;
+            internal Omni.Logical.Position3 Center;
+        }
+
+        /// <summary>
+        /// 対象のDrawTransformを作ります。同じRepaintで解決済みの論理姿勢とRadial中心があれば、
+        /// 姿勢の再解決・中心の再解決・basisの再符号化を省きます（結果は同じ入力から同じ値）。
+        /// </summary>
+        private static bool TryCreateTargetDrawTransform(
+            in PacketFrame frameState,
+            Camera camera,
+            Renderer sourceRenderer,
+            UnityEngine.Transform fallbackTransform,
+            out Omni.Rendering.Radial.DrawTransform drawTransform)
+        {
+            if (s_InDrawComparisons && frameState.HasCenter && sourceRenderer != null &&
+                TryGetCachedPose(sourceRenderer, out Omni.Logical.RenderPose cachedPose) &&
+                RadialGlobalRenderSystem.TryGetRadialBasisResident(
+                    sourceRenderer, in cachedPose,
+                    out Omni.Rendering.Radial.BasisPacket basisPacket) &&
+                Omni.Rendering.Radial.DrawTransform.TryCreate(
+                    frameState.Center, in cachedPose, in basisPacket, out drawTransform))
+            {
+                return true;
+            }
+
+            return RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
+                camera,
+                in frameState.Source,
+                in frameState.Context,
+                fallbackTransform,
+                out drawTransform);
+        }
+
+        private static readonly PacketFrame[] s_PacketFrames = new PacketFrame[3];
+        private static bool s_InDrawComparisons;
+
+        // 候補の可視判定で、どちらの側の位置を見るかです。描かない側の位置が視錐台に
+        // 入っているかは表示に関係しないので、その側の判定（ワープ後の境界計算を含む）は省きます。
+        private static bool s_CheckStandardSide = true;
+        private static bool s_CheckRadialSide = true;
+        private static int s_BudgetSkippedCount;
+        private static int s_StandardProxiesThisFrame;
+
+        // 1フレームに出すStandard Shadingプロキシの上限です。
+        private const int MaxStandardProxies = 256;
+
+        // 視錐台から外れたプロキシを破棄せず、この回数のRepaintだけ無効化して残します。
+        // 視点を動かすたびに生成と破棄を繰り返すと、生成のたびにRadial対象の再収集が走り
+        // 秒単位の停止になります（実測）。
+        private const int ProxyGraceFrames = 600;
+        private static int s_ProxyFrame;
+        private static readonly Dictionary<(GameObject Object, MeshSide Side), int> s_ProxyLastTouched = new();
+        private static readonly Dictionary<MeshRenderer, int> s_ProxySyncHash = new();
+
+        internal static class ComparisonMarkers
+        {
+            internal static readonly Unity.Profiling.ProfilerMarker Draw = new("Omni.Comparison.Draw");
+            internal static readonly Unity.Profiling.ProfilerMarker Targets = new("Omni.Comparison.Targets");
+            internal static readonly Unity.Profiling.ProfilerMarker Candidates = new("Omni.Comparison.Candidates");
+            internal static readonly Unity.Profiling.ProfilerMarker Loop = new("Omni.Comparison.Loop");
+            internal static readonly Unity.Profiling.ProfilerMarker Resolve = new("Omni.Comparison.Resolve");
+            internal static readonly Unity.Profiling.ProfilerMarker Proxy = new("Omni.Comparison.Proxy");
+            internal static readonly Unity.Profiling.ProfilerMarker Buffers = new("Omni.Comparison.Buffers");
+            internal static readonly Unity.Profiling.ProfilerMarker Wire = new("Omni.Comparison.Wire");
+            internal static readonly Unity.Profiling.ProfilerMarker Prune = new("Omni.Comparison.Prune");
+            internal static int ProxyCreated;
+            internal static int ProxyDestroyed;
+        }
+
         // ── 負荷の予算 ────────────────────────────────────────────────────
         // 1オブジェクトあたりの頂点数上限。超えるメッシュは一度だけ警告して飛ばします。
         private const int MaxVerticesPerObject = 20000;
@@ -782,10 +880,26 @@ namespace Omni.Logical
             s_ProxySetChanged = false;
             s_SelectedHighlightDrawn = false;
 
-            DrawComparisons(state, warpCamera, sceneView, curve, ref linesDrawn);
+            ComparisonMarkers.Draw.Begin();
+            s_ProxyFrame++;
+            s_PacketFrames[0].Valid = false;
+            s_PacketFrames[1].Valid = false;
+            s_PacketFrames[2].Valid = false;
+            s_InDrawComparisons = true;
+            try
+            {
+                DrawComparisons(state, warpCamera, sceneView, curve, ref linesDrawn);
+            }
+            finally
+            {
+                s_InDrawComparisons = false;
+                ComparisonMarkers.Draw.End();
+            }
             s_ConnectionVertexCount = linesDrawn;
 
+            ComparisonMarkers.Prune.Begin();
             PruneStaleProxies();
+            ComparisonMarkers.Prune.End();
 
             // プロキシの増減は、この Repaint の**カメラ描画が終わった後**に起きています
             // （duringSceneGui は SceneView.OnGUI の中で DoDrawSceneView の後に呼ばれます）。
@@ -4568,7 +4682,10 @@ namespace Omni.Logical
                 connectorColor = Color.Lerp(ConnectorColorLow, ConnectorColorHigh, pulse);
             }
 
+            ComparisonMarkers.Targets.Begin();
             IReadOnlyList<Renderer> radialTargets = RefreshRadialTargetLookups();
+            ComparisonMarkers.Targets.End();
+            s_SafeBoundsCache.TrimTo(radialTargets.Count);
 
             // 画面外は描く意味が無いので落とします。実シーンでは対象の大半が画面外なので
             // これが最も効きます。判定はワープ前とワープ後の**両方**の境界で行い、
@@ -4580,67 +4697,81 @@ namespace Omni.Logical
             global::UnityEngine.Vector3 viewPosition = sceneView.camera.transform.position;
 
             s_Candidates.Clear();
-
-            for (int i = 0; i < radialTargets.Count; i++)
+            ComparisonMarkers.Candidates.Begin();
+            s_CheckStandardSide = state.StandardDisplayMode != OmniMeshDisplayMode.None ||
+                state.ConnectionWireEnabled;
+            s_CheckRadialSide = state.RadialDisplayMode != OmniMeshDisplayMode.None ||
+                state.ConnectionWireEnabled;
+            if (!s_CheckStandardSide && !s_CheckRadialSide)
             {
-                Renderer renderer = radialTargets[i];
-                if (renderer == null)
-                {
-                    continue;
-                }
-
-                float sqrDistance=0.0f;
-                if(TryGetSafePhysicalBounds(renderer,out Bounds bounds)&&
-                    !IsVisibleEitherWay(
-                        bounds,warpCenter,curve,viewPosition,out sqrDistance))
-                {
-                    continue;
-                }
-
-                s_Candidates.Add((sqrDistance, renderer, null));
+                // 両方None: 描く物が無いので、選択の輪郭（候補が選択のみ）用に両側を見ます。
+                s_CheckStandardSide = true;
+                s_CheckRadialSide = true;
             }
 
-            IReadOnlyList<Terrain> radialTerrains = s_ComparisonTargets.Terrains;
-            for (int i = 0; i < radialTerrains.Count; i++)
+            // 選択外の対象にも描く物があるのはStandard表示・Radial Wireframe・接続線だけです。
+            // 既定のStandard=None／Radial=Shadingでは選択中の輪郭しか描かないため、全対象の
+            // 論理姿勢を毎Repaint解決せず、選択中の対象だけを候補にします（GardenSceneの
+            // 約4,200 Rendererでは全走査がRepaintごとに約100msかかり、操作が重くなっていた）。
+            bool selectionOnly = !DrawsUnselectedTargets(
+                state.StandardDisplayMode, state.RadialDisplayMode, state.ConnectionWireEnabled);
+            if (selectionOnly)
             {
-                Terrain terrain = radialTerrains[i];
-                if (terrain == null)
+                foreach (GameObject selected in s_SelectedObjects)
                 {
-                    continue;
-                }
+                    if (selected == null)
+                    {
+                        continue;
+                    }
 
-                // Terrain は Renderer 派生ではないため bounds を自前で組みます。
-                TerrainData data = terrain.terrainData;
-                if (data == null)
-                {
-                    continue;
-                }
+                    if (selected.TryGetComponent(out Renderer renderer) &&
+                        s_ComparisonTargets.Contains(renderer))
+                    {
+                        AddRendererCandidate(renderer, warpCenter, curve, viewPosition);
+                    }
 
-                global::UnityEngine.Vector3 size = data.size;
-                var bounds = new Bounds(terrain.transform.position + (size * 0.5f), size);
-                if (!IsVisibleEitherWay(
-                        bounds, warpCenter, curve, viewPosition, out float sqrDistance))
-                {
-                    continue;
+                    if (selected.TryGetComponent(out Terrain terrain) &&
+                        s_ComparisonTargets.Contains(terrain))
+                    {
+                        AddTerrainCandidate(terrain, warpCenter, curve, viewPosition);
+                    }
                 }
-
-                s_Candidates.Add((sqrDistance, null, terrain));
             }
+            else
+            {
+                for (int i = 0; i < radialTargets.Count; i++)
+                {
+                    AddRendererCandidate(radialTargets[i], warpCenter, curve, viewPosition);
+                }
+
+                IReadOnlyList<Terrain> radialTerrains = s_ComparisonTargets.Terrains;
+                for (int i = 0; i < radialTerrains.Count; i++)
+                {
+                    AddTerrainCandidate(radialTerrains[i], warpCenter, curve, viewPosition);
+                }
+            }
+
+            ComparisonMarkers.Candidates.End();
 
             // 近い順に描きます。予算で打ち切られるのが常に「遠くて小さく見える物」に
             // なるようにするためです。
+            ComparisonMarkers.Loop.Begin();
             s_Candidates.Sort(static (a, b) => a.SqrDistance.CompareTo(b.SqrDistance));
 
             int drawnVertices = 0;
             s_SkippedCount = 0;
+            s_BudgetSkippedCount = 0;
+            s_StandardProxiesThisFrame = 0;
 
             for (int i = 0; i < s_Candidates.Count; i++)
             {
                 (_, Renderer renderer, Terrain terrain) = s_Candidates[i];
 
+                ComparisonMarkers.Resolve.Begin();
                 bool resolved = renderer != null
                     ? TryGetTarget(renderer, out ComparisonTarget target)
                     : TryGetTerrainTarget(terrain, out target);
+                ComparisonMarkers.Resolve.End();
                 if (!resolved)
                 {
                     continue;
@@ -4655,9 +4786,84 @@ namespace Omni.Logical
                 }
             }
 
+            ComparisonMarkers.Loop.End();
+            s_SkippedCount += s_BudgetSkippedCount;
             s_CandidateCount = s_Candidates.Count;
-            s_StatsValid = true;
+            // 選択だけを走査した回の件数は「画面内の比較対象数」ではないため、
+            // Overlayが「画面内に対象がありません」と断定しないよう無効として公開します。
+            s_StatsValid = !selectionOnly;
             s_Candidates.Clear();
+        }
+
+        /// <summary>
+        /// 選択されていない比較対象にも何かを描く表示設定かを返します。
+        /// </summary>
+        /// <remarks>
+        /// Standard側はWireframe・Shadingプロキシとも全対象に描き、Radial側はWireframeだけが
+        /// 全対象に描きます。Radial=Shadingは実物のGPU描画をそのまま使い、選択中の輪郭だけを
+        /// 足します。接続線は全対象に描きます。
+        /// </remarks>
+        internal static bool DrawsUnselectedTargets(
+            OmniMeshDisplayMode standardDisplayMode,
+            OmniMeshDisplayMode radialDisplayMode,
+            bool connectionWireEnabled)
+        {
+            return standardDisplayMode != OmniMeshDisplayMode.None ||
+                radialDisplayMode == OmniMeshDisplayMode.Wireframe ||
+                connectionWireEnabled;
+        }
+
+        /// <summary>Rendererが視錐台に入っていれば比較候補へ加えます。</summary>
+        private static void AddRendererCandidate(
+            Renderer renderer,
+            global::UnityEngine.Vector3 warpCenter,
+            in RadialSettings curve,
+            global::UnityEngine.Vector3 viewPosition)
+        {
+            if (renderer == null)
+            {
+                return;
+            }
+
+            float sqrDistance=0.0f;
+            if(TryGetSafePhysicalBounds(renderer,out Bounds bounds)&&
+                !IsVisibleEitherWay(
+                    bounds,warpCenter,curve,viewPosition,out sqrDistance))
+            {
+                return;
+            }
+
+            s_Candidates.Add((sqrDistance, renderer, null));
+        }
+
+        /// <summary>Terrainが視錐台に入っていれば比較候補へ加えます。</summary>
+        private static void AddTerrainCandidate(
+            Terrain terrain,
+            global::UnityEngine.Vector3 warpCenter,
+            in RadialSettings curve,
+            global::UnityEngine.Vector3 viewPosition)
+        {
+            if (terrain == null)
+            {
+                return;
+            }
+
+            // Terrain は Renderer 派生ではないため bounds を自前で組みます。
+            TerrainData data = terrain.terrainData;
+            if (data == null)
+            {
+                return;
+            }
+
+            global::UnityEngine.Vector3 size = data.size;
+            var bounds = new Bounds(terrain.transform.position + (size * 0.5f), size);
+            if (!IsVisibleEitherWay(
+                    bounds, warpCenter, curve, viewPosition, out float sqrDistance))
+            {
+                return;
+            }
+
+            s_Candidates.Add((sqrDistance, null, terrain));
         }
 
         /// <summary>
@@ -4675,8 +4881,14 @@ namespace Omni.Logical
             global::UnityEngine.Vector3 viewPosition,
             out float sqrDistance)
         {
-            bool unwarpedVisible = GeometryUtility.TestPlanesAABB(s_FrustumPlanes, source);
+            bool unwarpedVisible = TestFrustum(source);
             float unwarpedSqr = (source.center - viewPosition).sqrMagnitude;
+
+            if (!s_CheckRadialSide)
+            {
+                sqrDistance = unwarpedSqr;
+                return unwarpedVisible;
+            }
 
             if (!TryGetWarpedBounds(source, warpCenter, curve, out Bounds warped))
             {
@@ -4686,7 +4898,14 @@ namespace Omni.Logical
                 return unwarpedVisible;
             }
 
-            bool warpedVisible = GeometryUtility.TestPlanesAABB(s_FrustumPlanes, warped);
+            bool warpedVisible = TestFrustum(warped);
+            if (!s_CheckStandardSide)
+            {
+                // Standardを描かないとき、ワープ前の位置が視錐台に入っているかは関係しません。
+                sqrDistance = warpedVisible ? (warped.center - viewPosition).sqrMagnitude : 0.0f;
+                return warpedVisible;
+            }
+
             if (!unwarpedVisible && !warpedVisible)
             {
                 sqrDistance = 0.0f;
@@ -4699,6 +4918,33 @@ namespace Omni.Logical
         }
 
         /// <summary>
+        /// 視錐台とAABBの交差判定です（<see cref="GeometryUtility.TestPlanesAABB"/>と同じ判定を
+        /// ネイティブ呼び出しなしで行います。対象数ぶん毎Repaint呼ぶため）。
+        /// </summary>
+        private static bool TestFrustum(in Bounds bounds)
+        {
+            global::UnityEngine.Vector3 center = bounds.center;
+            global::UnityEngine.Vector3 extents = bounds.extents;
+            for (int i = 0; i < s_FrustumPlanes.Length; i++)
+            {
+                global::UnityEngine.Vector3 normal = s_FrustumPlanes[i].normal;
+                float distance = s_FrustumPlanes[i].distance;
+                float radius =
+                    (extents.x * Mathf.Abs(normal.x)) +
+                    (extents.y * Mathf.Abs(normal.y)) +
+                    (extents.z * Mathf.Abs(normal.z));
+                float signedDistance =
+                    (normal.x * center.x) + (normal.y * center.y) + (normal.z * center.z) + distance;
+                if (signedDistance + radius < 0.0f)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// UnityのRenderer.boundsを生成せず、論理姿勢とMeshアセットBoundsだけから安全な
         /// 物理Boundsを組み立てます。安全域外は呼び出し側で論理経路へ回します。
         /// </summary>
@@ -4706,26 +4952,60 @@ namespace Omni.Logical
         {
             bounds=default;
             if(!Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer,out Bounds localBounds)||
-                !Omni.Logical.RenderPose.TryResolve(renderer.transform,out Omni.Logical.RenderPose pose))
+                !s_SafeBoundsCache.TryGet(renderer,in localBounds,out SafeBoundsValue value))
             {
                 return false;
             }
 
-            Omni.Logical.PhysicalSafetyResult safety=Omni.Logical.PhysicalSafety.Evaluate(in pose,in localBounds);
-            if(!safety.IsSafe)
+            bounds=value.Bounds;
+            return value.BoundsOk;
+        }
+
+        /// <summary>
+        /// 比較packetが使う論理姿勢を返します。鍵を毎回検証するので、候補収集の後に姿勢が変わっても
+        /// 古い値は返りません（収集済みという前提には頼りません）。
+        /// </summary>
+        private static bool TryGetCachedPose(Renderer renderer,out Omni.Logical.RenderPose pose)
+        {
+            pose=default;
+            if(!Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer,out Bounds localBounds)||
+                !s_SafeBoundsCache.TryGet(renderer,in localBounds,out SafeBoundsValue value)||
+                !value.PoseValid)
             {
                 return false;
+            }
+
+            pose=value.Pose;
+            return true;
+        }
+
+        private static bool ComputeSafeBoundsValue(
+            Renderer renderer,in Bounds localBounds,out SafeBoundsValue value)
+        {
+            value=default;
+            value.PoseValid=Omni.Logical.RenderPose.TryResolve(renderer.transform,out value.Pose);
+            if(!value.PoseValid)
+            {
+                return true;
+            }
+
+            Omni.Logical.PhysicalSafetyResult safety=
+                Omni.Logical.PhysicalSafety.Evaluate(in value.Pose,in localBounds);
+            if(!safety.IsSafe)
+            {
+                return true;
             }
 
             float3 center=(safety.Minimum+safety.Maximum)*0.5f;
             float3 extents=(safety.Maximum-safety.Minimum)*0.5f;
             if(!math.all(math.isfinite(center))||!math.all(math.isfinite(extents)))
             {
-                return false;
+                return true;
             }
 
-            bounds=new Bounds(
+            value.Bounds=new Bounds(
                 ToVector3(center),ToVector3(extents*2.0f));
+            value.BoundsOk=true;
             return true;
         }
 
@@ -4748,8 +5028,22 @@ namespace Omni.Logical
                 source.center.y - warpCenter.y,
                 source.center.z - warpCenter.z);
 
-            if (!Omni.Logical.Vector3.TryFromFloat3(relative, out Omni.Logical.Vector3 logicalRelative) ||
-                !curve.TryProject(logicalRelative, out float3 mapped, out float log2Scale))
+            // 境界の近似にはfloatの物理差分で足ります。Logical固定小数への変換とTryProjectは
+            // 対象数ぶん毎Repaint呼ぶと重い（約4µs/個）ため、同じ写像（方向を保存して距離だけ
+            // 再写像）をfloatで求め、求まらないときだけ従来のLogical経路へ戻します。
+            float3 mapped;
+            float log2Scale;
+            float relativeLength = math.length(relative);
+            float log2Length = math.log2(relativeLength);
+            if (relativeLength > 0.0f && float.IsFinite(relativeLength) &&
+                curve.TryMapLog2Distance(log2Length, out float mappedDistance) &&
+                mappedDistance > 0.0f)
+            {
+                mapped = relative * (mappedDistance / relativeLength);
+                log2Scale = math.log2(mappedDistance) - log2Length;
+            }
+            else if (!Omni.Logical.Vector3.TryFromFloat3(relative, out Omni.Logical.Vector3 logicalRelative) ||
+                !curve.TryProject(logicalRelative, out mapped, out log2Scale))
             {
                 warped = default;
                 return false;
@@ -4764,8 +5058,7 @@ namespace Omni.Logical
                 return false;
             }
 
-            float diameter = Mathf.Pow(
-                2.0f, Mathf.Log(sourceDiameter, 2.0f) + log2Scale);
+            float diameter = sourceDiameter * Mathf.Pow(2.0f, log2Scale);
             if (!float.IsFinite(diameter) || diameter <= 0.0f)
             {
                 warped = default;
@@ -4792,15 +5085,50 @@ namespace Omni.Logical
         {
             // MaxVerticesPerObject / MaxVerticesPerFrame は**CPU頂点処理の予算**です。
             // Standard=Shading のプロキシは Mesh とマテリアルの参照を差すだけでCPU頂点処理が
-            // 無いので、予算判定より前に通します。予算で切ると、視点を動かすたびに切り口が
-            // ずれてプロキシのGameObjectが毎フレーム破棄・再生成され、かえって重くなります。
-            if (state.StandardDisplayMode == OmniMeshDisplayMode.Shading)
+            // 無いので、頂点予算の判定より前に通します。ただしプロキシは対象ごとに固有の
+            // MaterialPropertyBlockを持つ通常のRendererとして描かれるため、数千個を同時に出すと
+            // GPUへ渡す描画ごとの定数がGraphics Ring Bufferを使い切り、GPUが数秒止まって
+            // D3D12デバイスが失われます（実測。Editorがクラッシュした）。そのため、近い順に
+            // MaxStandardProxies個までで打ち切ります（打ち切った分は「描画していません」に数えます）。
+            bool standardShading = state.StandardDisplayMode == OmniMeshDisplayMode.Shading;
+            if (standardShading)
             {
+                if (s_StandardProxiesThisFrame >= MaxStandardProxies)
+                {
+                    return false;
+                }
+
+                s_StandardProxiesThisFrame++;
+                ComparisonMarkers.Proxy.Begin();
                 EnsureStandardProxy(target, warpCamera, sceneView);
+                ComparisonMarkers.Proxy.End();
+            }
+
+            bool isSelected = s_SelectedObjects.Contains(target.Owner);
+
+            // 予算が掛かるのは、CPUで頂点を処理する・対象ごとに即時描画する処理だけです。
+            // Standard Shadingのプロキシ（上で作成済み）とRadial Shadingの実物描画は
+            // 対象数に関係なく予算の外なので、Shadingだけの表示では何も打ち切りません。
+            bool budgeted =
+                state.StandardDisplayMode == OmniMeshDisplayMode.Wireframe ||
+                state.RadialDisplayMode == OmniMeshDisplayMode.Wireframe ||
+                state.ConnectionWireEnabled ||
+                (isSelected &&
+                 (standardShading || state.RadialDisplayMode == OmniMeshDisplayMode.Shading));
+            if (!budgeted)
+            {
+                return true;
             }
 
             if (drawnVertices >= MaxVerticesPerFrame)
             {
+                if (standardShading)
+                {
+                    // 後続の対象にもプロキシが要るので、打ち切らず予算外の処理だけ飛ばします。
+                    s_BudgetSkippedCount++;
+                    return true;
+                }
+
                 return false;
             }
 
@@ -4810,8 +5138,6 @@ namespace Omni.Logical
                 WarnOnceAboutVertexLimit(target.Owner, localVertices.Length);
                 return true;
             }
-
-            bool isSelected = s_SelectedObjects.Contains(target.Owner);
 
             // CPU側の頂点ワープ（FillVertexPairs、Logical入力のcurve.TryMap）が必要なのは、選択中
             // オブジェクトのShading輪郭表示だけです。Wireframe表示（DrawWireframeGpu）と
@@ -4829,10 +5155,12 @@ namespace Omni.Logical
                 FillVertexPairs(target, warpCenter, curve);
             }
 
+            ComparisonMarkers.Buffers.Begin();
             DrawComparisonBuffers(
                 target, warpCamera, sceneView, state, isSelected, needsVertexData,
                 connectorColor,
                 ref linesDrawn);
+            ComparisonMarkers.Buffers.End();
 
             drawnVertices += localVertices.Length;
             return true;
@@ -5114,7 +5442,9 @@ namespace Omni.Logical
                         s_SelectedHighlightDrawn = true;
                     }
 
+                    ComparisonMarkers.Wire.Begin();
                     DrawWireframeGpu(target, side, wireDrawColor, warpCamera, sceneView);
+                    ComparisonMarkers.Wire.End();
                     break;
 
                 case OmniMeshDisplayMode.Shading:
@@ -5426,6 +5756,25 @@ namespace Omni.Logical
             }
         }
 
+        /// <summary>視錐台とAABBの交差判定が<see cref="GeometryUtility.TestPlanesAABB"/>と一致することを固定します。</summary>
+        internal static bool TestFrustumForTesting(Camera camera, in Bounds bounds)
+        {
+            GeometryUtility.CalculateFrustumPlanes(camera, s_FrustumPlanes);
+            return TestFrustum(in bounds);
+        }
+
+        /// <summary>ワープ後境界の近似が従来のLogical経路と一致することを固定します。</summary>
+        internal static bool TryGetWarpedBoundsForTesting(
+            in Bounds source,
+            global::UnityEngine.Vector3 warpCenter,
+            in RadialSettings curve,
+            out Bounds warped) =>
+            TryGetWarpedBounds(in source, warpCenter, in curve, out warped);
+
+        /// <summary>安全な物理Boundsのキャッシュが、姿勢の変更で更新されることを固定します。</summary>
+        internal static bool TryGetSafePhysicalBoundsForTesting(Renderer renderer, out Bounds bounds) =>
+            TryGetSafePhysicalBounds(renderer, out bounds);
+
         /// <summary>比較表示の選択ハイライト集合を更新し、対象数をテストへ返します。</summary>
         internal static int RefreshSelectedHighlightOwnersForTesting()
         {
@@ -5476,8 +5825,71 @@ namespace Omni.Logical
         {
             packet = default;
             if (target.Owner == null || warpCamera == null || sceneView == null ||
-                sceneView.camera == null ||
-                !warpCamera.TryGetComponent(out RadialCamera driver) || !driver.enabled)
+                sceneView.camera == null)
+            {
+                return false;
+            }
+
+            ref PacketFrame frameState = ref s_PacketFrames[side == MeshSide.Standard ? 0 : 1];
+            if (!s_InDrawComparisons || !frameState.Valid)
+            {
+                frameState.Ok = TryCreatePacketFrame(
+                    side, warpCamera, sceneView,
+                    out frameState.Context, out frameState.Source, out frameState.Frame);
+                frameState.HasCenter = frameState.Ok && TryResolveSelfCenteredCenter(
+                    in frameState, sceneView.camera, out frameState.Center);
+                frameState.Valid = s_InDrawComparisons;
+            }
+
+            if (!frameState.Ok)
+            {
+                return false;
+            }
+
+            if (!TryCreateTargetDrawTransform(
+                    in frameState,
+                    sceneView.camera,
+                    target.SourceRenderer,
+                    target.Owner.transform,
+                    out Omni.Rendering.Radial.DrawTransform drawTransform))
+            {
+                return false;
+            }
+
+            packet = new ComparisonDrawPacket(in frameState.Frame, in drawTransform);
+            return true;
+        }
+
+        /// <summary>
+        /// 自己中心のRadial中心を、描画contextのカメラ位置として解決します。
+        /// <c>RadialGlobalRenderSystem</c>が中心を解決する最初の分岐と同じ条件のときだけ成功します。
+        /// </summary>
+        private static bool TryResolveSelfCenteredCenter(
+            in PacketFrame frameState,
+            Camera camera,
+            out Omni.Logical.Position3 center)
+        {
+            center = Omni.Logical.Position3.Zero;
+            return camera != null &&
+                frameState.Source.IsSelfCentered &&
+                frameState.Context.IsActive &&
+                !frameState.Context.IsComparisonMode &&
+                frameState.Context.TryGetCameraPosition(camera.transform, out center);
+        }
+
+        /// <summary>packetのうち、対象に依存しないフレーム共通部分を作ります。</summary>
+        private static bool TryCreatePacketFrame(
+            MeshSide side,
+            Camera warpCamera,
+            SceneView sceneView,
+            out Omni.Logical.SceneViewRenderContext packetContext,
+            out RadialWarpSource source,
+            out RadialGlobalRenderSystem.WarpParameters frame)
+        {
+            packetContext = default;
+            source = default;
+            frame = default;
+            if (!warpCamera.TryGetComponent(out RadialCamera driver) || !driver.enabled)
             {
                 return false;
             }
@@ -5489,8 +5901,6 @@ namespace Omni.Logical
                 return false;
             }
 
-            Omni.Logical.SceneViewRenderContext packetContext;
-            RadialWarpSource source;
             if (side == MeshSide.Standard)
             {
                 if (!renderedContext.TryGetCameraPosition(
@@ -5517,24 +5927,12 @@ namespace Omni.Logical
                     includeUnwarpedCullingVolume: true);
             }
 
-            if (!RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
-                    sceneView.camera,
-                    in source,
-                    in packetContext,
-                    identity: side == MeshSide.Standard,
-                    out RadialGlobalRenderSystem.WarpParameters frame) ||
-                !RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
-                    sceneView.camera,
-                    in source,
-                    in packetContext,
-                    target.Owner.transform,
-                    out Omni.Rendering.Radial.DrawTransform drawTransform))
-            {
-                return false;
-            }
-
-            packet = new ComparisonDrawPacket(in frame, in drawTransform);
-            return true;
+            return RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
+                sceneView.camera,
+                in source,
+                in packetContext,
+                identity: side == MeshSide.Standard,
+                out frame);
         }
 
         /// <summary>有限packetを比較用Shaderの独立uniformへ書きます。</summary>
@@ -5735,6 +6133,7 @@ namespace Omni.Logical
 
             (GameObject Object, MeshSide Side) key = (target.Owner, MeshSide.Standard);
             s_TouchedThisFrame.Add(key);
+            s_ProxyLastTouched[key] = s_ProxyFrame;
 
             if (!s_Proxies.TryGetValue(key, out GameObject proxy) || proxy == null)
             {
@@ -5768,7 +6167,7 @@ namespace Omni.Logical
             // これを省くと形と位置は一致してもLightmap、Light Probe、Reflection Probe、
             // Rendering Layer、MPBが既定値になり、Standardだけが暗い偽の比較になります。
             s_StandardBlock ??= new MaterialPropertyBlock();
-            SynchronizeStandardProxyRendererState(
+            SynchronizeStandardProxyRendererStateIfChanged(
                 target.SourceRenderer,
                 renderer,
                 s_StandardBlock);
@@ -5787,6 +6186,7 @@ namespace Omni.Logical
             // だけではマテリアル側の値に負けます。
             renderer.enabled = TryWriteSceneViewCenteredStandardPacket(
                 target.Owner.transform,
+                target.SourceRenderer,
                 warpCamera,
                 sceneView,
                 s_StandardBlock);
@@ -5834,6 +6234,50 @@ namespace Omni.Logical
             source.GetPropertyBlock(destinationBlock);
         }
 
+        /// <summary>
+        /// 元Rendererの照明入力が前回の同期から変わったときだけ、proxyのRenderer設定を書き直します。
+        /// Rendererのsetterは値が同じでもdirtyを立てるため、対象数ぶん毎Repaint書くと重くなります。
+        /// MPBは毎回元Rendererから読み直します（packetを毎フレーム載せるため）。
+        /// </summary>
+        private static void SynchronizeStandardProxyRendererStateIfChanged(
+            Renderer source,
+            MeshRenderer proxy,
+            MaterialPropertyBlock destinationBlock)
+        {
+            if (source == null || proxy == null || destinationBlock == null)
+            {
+                SynchronizeStandardProxyRendererState(source, proxy, destinationBlock);
+                return;
+            }
+
+            var hash = new HashCode();
+            hash.Add(source.gameObject.layer);
+            hash.Add(source.receiveShadows);
+            hash.Add(source.lightmapIndex);
+            hash.Add(source.lightmapScaleOffset);
+            hash.Add(source.realtimeLightmapIndex);
+            hash.Add(source.realtimeLightmapScaleOffset);
+            hash.Add((int)source.lightProbeUsage);
+            hash.Add((int)source.reflectionProbeUsage);
+            hash.Add(source.probeAnchor);
+            hash.Add(source.lightProbeProxyVolumeOverride);
+            hash.Add(source.renderingLayerMask);
+            hash.Add(source.sortingLayerID);
+            hash.Add(source.sortingOrder);
+            hash.Add(source.rendererPriority);
+            int current = hash.ToHashCode();
+            if (s_ProxySyncHash.TryGetValue(proxy, out int previous) && previous == current &&
+                proxy.shadowCastingMode == ShadowCastingMode.Off)
+            {
+                destinationBlock.Clear();
+                source.GetPropertyBlock(destinationBlock);
+                return;
+            }
+
+            SynchronizeStandardProxyRendererState(source, proxy, destinationBlock);
+            s_ProxySyncHash[proxy] = current;
+        }
+
         /// <summary>Standard proxy照明同期の回帰テスト境界です。</summary>
         internal static void SynchronizeStandardProxyRendererStateForTesting(
             Renderer source,
@@ -5847,13 +6291,62 @@ namespace Omni.Logical
         /// </summary>
         private static bool TryWriteSceneViewCenteredStandardPacket(
             global::UnityEngine.Transform target,
+            Renderer sourceRenderer,
             Camera warpCamera,
             SceneView sceneView,
             MaterialPropertyBlock block)
         {
             if (target == null || warpCamera == null || sceneView == null ||
-                sceneView.camera == null || block == null ||
-                !warpCamera.TryGetComponent(out RadialCamera driver) || !driver.enabled)
+                sceneView.camera == null || block == null)
+            {
+                return false;
+            }
+
+            // Scene View Eye基準のframe共通部分は対象に依存しないので、Repaint中は1回だけ作ります。
+            ref PacketFrame frameState = ref s_PacketFrames[2];
+            if (!s_InDrawComparisons || !frameState.Valid)
+            {
+                frameState.Ok = TryCreateStandardProxyPacketFrame(
+                    warpCamera, sceneView,
+                    out frameState.Context, out frameState.Source, out frameState.Frame);
+                frameState.HasCenter = frameState.Ok && TryResolveSelfCenteredCenter(
+                    in frameState, sceneView.camera, out frameState.Center);
+                frameState.Valid = s_InDrawComparisons;
+            }
+
+            if (!frameState.Ok)
+            {
+                return false;
+            }
+
+            if (!TryCreateTargetDrawTransform(
+                    in frameState,
+                    sceneView.camera,
+                    sourceRenderer,
+                    target,
+                    out Omni.Rendering.Radial.DrawTransform drawTransform))
+            {
+                return false;
+            }
+
+            RadialGlobalRenderSystem.WriteWarpParameters(block, in frameState.Frame);
+            RadialGlobalRenderSystem.WriteRadialTransformParameters(
+                block,
+                in drawTransform);
+            return true;
+        }
+
+        private static bool TryCreateStandardProxyPacketFrame(
+            Camera warpCamera,
+            SceneView sceneView,
+            out Omni.Logical.SceneViewRenderContext selfCenteredContext,
+            out RadialWarpSource source,
+            out RadialGlobalRenderSystem.WarpParameters parameters)
+        {
+            selfCenteredContext = default;
+            source = default;
+            parameters = default;
+            if (!warpCamera.TryGetComponent(out RadialCamera driver) || !driver.enabled)
             {
                 return false;
             }
@@ -5867,35 +6360,20 @@ namespace Omni.Logical
                 return false;
             }
 
-            var selfCenteredContext = new Omni.Logical.SceneViewRenderContext(
+            selfCenteredContext = new Omni.Logical.SceneViewRenderContext(
                 logicalEye,
                 sceneView.camera.transform.position,
                 false,
                 logicalEye);
-            RadialWarpSource source = RadialWarpSource.SelfCentered(
+            source = RadialWarpSource.SelfCentered(
                 driver,
                 applyShellCulling: false);
-            if (!RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
-                    sceneView.camera,
-                    in source,
-                    in selfCenteredContext,
-                    identity: true,
-                    out RadialGlobalRenderSystem.WarpParameters parameters) ||
-                !RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
-                    sceneView.camera,
-                    in source,
-                    in selfCenteredContext,
-                    target,
-                    out Omni.Rendering.Radial.DrawTransform drawTransform))
-            {
-                return false;
-            }
-
-            RadialGlobalRenderSystem.WriteWarpParameters(block, in parameters);
-            RadialGlobalRenderSystem.WriteRadialTransformParameters(
-                block,
-                in drawTransform);
-            return true;
+            return RadialGlobalRenderSystem.TryCreateCameraRelativeWarpParameters(
+                sceneView.camera,
+                in source,
+                in selfCenteredContext,
+                identity: true,
+                out parameters);
         }
 
         /// <summary>
@@ -5957,6 +6435,7 @@ namespace Omni.Logical
 
             s_ProxyRenderers.Add(renderer);
             s_ProxySetChanged = true;
+            ComparisonMarkers.ProxyCreated++;
             return proxy;
         }
 
@@ -5970,10 +6449,26 @@ namespace Omni.Logical
             s_StaleKeyBuffer.Clear();
             foreach (KeyValuePair<(GameObject Object, MeshSide Side), GameObject> pair in s_Proxies)
             {
-                if (!s_TouchedThisFrame.Contains(pair.Key))
+                if (s_TouchedThisFrame.Contains(pair.Key))
                 {
-                    s_StaleKeyBuffer.Add(pair.Key);
+                    continue;
                 }
+
+                // 今フレーム使われなかったproxyは、まず描画だけ止めて残します。視点を戻したときに
+                // 作り直さず再利用でき、GameObjectの生成・破棄による再収集を避けられます。
+                if (s_ProxyLastTouched.TryGetValue(pair.Key, out int lastTouched) &&
+                    s_ProxyFrame - lastTouched <= ProxyGraceFrames &&
+                    pair.Value != null)
+                {
+                    if (pair.Value.TryGetComponent(out MeshRenderer idle) && idle.enabled)
+                    {
+                        idle.enabled = false;
+                    }
+
+                    continue;
+                }
+
+                s_StaleKeyBuffer.Add(pair.Key);
             }
 
             for (int i = 0; i < s_StaleKeyBuffer.Count; i++)
@@ -5984,6 +6479,7 @@ namespace Omni.Logical
 
         private static void RemoveProxy((GameObject Object, MeshSide Side) key)
         {
+            s_ProxyLastTouched.Remove(key);
             if (s_Proxies.TryGetValue(key, out GameObject proxy))
             {
                 s_Proxies.Remove(key);
@@ -6008,6 +6504,11 @@ namespace Omni.Logical
 
             if (proxy.TryGetComponent(out Renderer r))
             {
+                if (r is MeshRenderer meshRenderer)
+                {
+                    s_ProxySyncHash.Remove(meshRenderer);
+                }
+
                 s_ProxyRenderers.Remove(r);
                 s_CameraHiddenProxies.Remove(r);
                 RadialGlobalRenderSystem.SetWarpExcluded(r, false);
@@ -6015,6 +6516,7 @@ namespace Omni.Logical
 
             UnityEngine.Object.DestroyImmediate(proxy);
             s_ProxySetChanged = true;
+            ComparisonMarkers.ProxyDestroyed++;
         }
 
         // ── 後始末（2系統。新しい出口を作らないこと）──────────────────────
@@ -6054,6 +6556,8 @@ namespace Omni.Logical
             s_Proxies.Clear();
             s_ProxyRenderers.Clear();
             s_CameraHiddenProxies.Clear();
+            s_ProxyLastTouched.Clear();
+            s_ProxySyncHash.Clear();
 
             // これらはプロキシ描画中だけ必要な一時データです。放置するとシーン切り替えや
             // 多数オブジェクト表示で無制限に増加します。
