@@ -12,6 +12,18 @@ namespace Omni.BatchRendering
     public sealed class RadialSceneBatchRendererExclusion : MonoBehaviour
     {
         private static System.Func<Material, bool> s_ExternalMaterialOwnership;
+        private static System.Func<MeshRenderer, int, Material, bool> s_UnmappedSceneMaterial;
+
+        /// <summary>
+        /// 正本（永続Material）へ戻せないScene Materialを判定する関数を登録します（Editor側が登録）。
+        /// スクリプトがEditモードで作った照明ごとの複製などはsidecarを作れないため、そのRendererだけ
+        /// Scene BRGから外して通常の描画へ残します。Play準備全体を止めないためです。
+        /// </summary>
+        public static void RegisterUnmappedSceneMaterial(
+            System.Func<MeshRenderer, int, Material, bool> predicate)
+        {
+            s_UnmappedSceneMaterial = predicate;
+        }
 
         [System.NonSerialized]
         private bool m_DiagnosticLogged;
@@ -65,7 +77,15 @@ namespace Omni.BatchRendering
                 // 失った）だけでSceneのBRGが動きませんでした。
                 if (HasExternalPropertyBlock(renderer))
                 {
-                    LogExternalPropertyBlockExclusionOnce(renderer);
+                    LogNativeExclusionOnce(renderer,
+                        "has an external MaterialPropertyBlock");
+                    return true;
+                }
+
+                if (HasUnmappedSceneMaterial(renderer))
+                {
+                    LogNativeExclusionOnce(renderer,
+                        "uses a Material that is not a persistent asset (for example a per-light copy made by a script)");
                     return true;
                 }
 
@@ -155,7 +175,26 @@ namespace Omni.BatchRendering
                 !RadialGlobalRenderSystem.IsWarpExcluded(renderer);
         }
 
-        private static void LogExternalPropertyBlockExclusionOnce(MeshRenderer renderer)
+        private static bool HasUnmappedSceneMaterial(MeshRenderer renderer)
+        {
+            if (s_UnmappedSceneMaterial == null)
+            {
+                return false;
+            }
+
+            Material[] materials = renderer.sharedMaterials;
+            for (int index = 0; materials != null && index < materials.Length; index++)
+            {
+                if (materials[index] != null && s_UnmappedSceneMaterial(renderer, index, materials[index]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static void LogNativeExclusionOnce(MeshRenderer renderer, string cause)
         {
             ulong entityId = EntityId.ToULong(renderer.GetEntityId());
             if (!s_ExternalPropertyBlockLogged.Add(entityId))
@@ -164,7 +203,7 @@ namespace Omni.BatchRendering
             }
 
             Debug.Log(
-                $"[Omni][Scene BRG] {renderer.name} has an external MaterialPropertyBlock and remains on " +
+                $"[Omni][Scene BRG] {renderer.name} {cause} and remains on " +
                 $"the native Radial renderer path. rendererEntityId={entityId}, " +
                 $"backendGeneration={RadialSceneBatchRendererService.BackendGeneration}.",
                 renderer);

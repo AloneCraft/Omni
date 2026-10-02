@@ -704,6 +704,16 @@ namespace Omni.Converter{
                 ReplaceMaterialReferences(
                     referenceScope,entry.ManagedMaterial,entry.OriginalMaterial,true,
                     "Omni: Restore Built-in Material");
+                // Project範囲は全参照を元Materialへ戻すので、記録と写しも消します（診断Materialと同じ）。
+                // 残すと元Materialが「対数」と数えられ、標準へ戻った状態を確認できません。
+                // ロード済みScene範囲では、ほかのSceneがまだ写しを参照し得るので残します。
+                if(referenceScope==ReferenceScope.ProjectAssets){
+                    string managedPath=AssetDatabase.GetAssetPath(entry.ManagedMaterial);
+                    store.Remove(entry);
+                    if(!string.IsNullOrEmpty(managedPath)){
+                        AssetDatabase.DeleteAsset(managedPath);
+                    }
+                }
             }
             for(int index=0;index<diagnosticReplacements.Count;index++){
                 OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
@@ -811,6 +821,34 @@ namespace Omni.Converter{
             originalShader=entry.OriginalShader;
             failureReason=entry.FailureReason??string.Empty;
             return true;
+        }
+
+        /// <summary>
+        /// 元Material（Material VariantやPackage内の読取専用Material）を、対数Shaderの管理Material
+        /// （Assets/Radial配下の写し）へ置き換え済みかを返します。参照は写しへ差し替わっているので、
+        /// 一覧では元Materialの行を対数として数えます。
+        /// </summary>
+        public static bool TryGetManagedBuiltInReplacement(Material original,
+            out Material managed,out Shader radialShader){
+            managed=null;
+            radialShader=null;
+            if(original==null){
+                return false;
+            }
+            OmniMaterialShaderMappingStore store=GetStore(false);
+            if(store==null){
+                return false;
+            }
+            for(int index=0;index<store.BuiltInReplacements.Count;index++){
+                OmniMaterialShaderMappingStore.BuiltInReplacement entry=store.BuiltInReplacements[index];
+                if(entry.OriginalMaterial==original&&entry.ManagedMaterial!=null&&
+                    entry.ManagedMaterial.shader==entry.OmniShader){
+                    managed=entry.ManagedMaterial;
+                    radialShader=entry.OmniShader;
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>

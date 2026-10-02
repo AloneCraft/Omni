@@ -81,7 +81,9 @@ namespace Omni.Editor.Manager
         /// 求めないためです。
         /// </summary>
         /// <returns>追加または有効化したカメラの数です。</returns>
-        public static int EnsureRadialCameras(UnityEngine.SceneManagement.Scene scene)
+        /// <param name="onChanged">付けた・有効にしたRadialCameraごとに呼びます（第2引数は新規に付けたか）。</param>
+        public static int EnsureRadialCameras(
+            UnityEngine.SceneManagement.Scene scene, Action<RadialCamera, bool> onChanged = null)
         {
             if (!scene.IsValid() || !scene.isLoaded ||
                 !Omni.Converter.RadialSwitchSceneScope.Includes(scene))
@@ -101,12 +103,14 @@ namespace Omni.Editor.Manager
 
                     if (!camera.TryGetComponent(out RadialCamera radial))
                     {
-                        camera.gameObject.AddComponent<RadialCamera>();
+                        RadialCamera added = camera.gameObject.AddComponent<RadialCamera>();
+                        onChanged?.Invoke(added, true);
                         changed++;
                     }
                     else if (!radial.enabled)
                     {
                         radial.enabled = true;
+                        onChanged?.Invoke(radial, false);
                         changed++;
                     }
                 }

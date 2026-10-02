@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
 
 namespace Omni.Editor.Manager
 {
@@ -130,14 +132,26 @@ namespace Omni.Editor.Manager
     /// 未保存のSceneがあるとテストが始まらないためです。PlayとPlayer Buildでは
     /// <see cref="OmniRenderingModeSceneProcessor"/> が毎回付け直すので、保存されなくても困りません。
     /// </para>
+    /// <para>
+    /// 自動で付けた分はSceneファイルへ保存しません。新しく付けたComponentは
+    /// <see cref="HideFlags.DontSaveInEditor"/> にし、保存済みの無効なRadialCameraを有効にした分は
+    /// 保存の直前に無効へ戻して保存後に有効へ戻します。Omni自身がScene参照を書き換えて保存するとき
+    /// （Project範囲の切替）に、自動付与まで書き込まれて標準へ戻しても残る不具合がありました。
+    /// 記録が対数でなくなったら、自動で付けた分を外します。
+    /// </para>
     /// </summary>
     [InitializeOnLoad]
     public static class OmniRenderingModeAutoApply
     {
+        private const string EnabledKey = "Omni.RenderingModeAutoApply.Enabled";
+
         static OmniRenderingModeAutoApply()
         {
             EditorSceneManager.sceneOpened += OnSceneOpened;
+            EditorSceneManager.sceneSaving += OnSceneSaving;
+            EditorSceneManager.sceneSaved += OnSceneSaved;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            SceneManager.sceneLoaded += OnSceneLoadedInPlay;
             // Domain Reload直後のロード済みSceneにも付けます（AssetDatabaseが使える次の更新で）。
             EditorApplication.delayCall += ApplyToLoadedScenes;
         }
@@ -153,9 +167,44 @@ namespace Omni.Editor.Manager
             {
                 ApplyToLoadedScenes();
             }
+            else if (change == PlayModeStateChange.EnteredPlayMode)
+            {
+                // Editモードで自動で付けた分はDontSaveInEditorのためPlay用のSceneへ引き継がれません。
+                // Play開始時の処理（OmniRenderingModeSceneProcessor）より後で消えるので、ここで付け直します。
+                for (int index = 0; index < SceneManager.sceneCount; index++)
+                {
+                    ApplyInPlay(SceneManager.GetSceneAt(index));
+                }
+
+                // AwakeでDontDestroyOnLoadへ移されたCamera（URP 3DサンプルのTerminal等）も対象にします。
+                var probe = new GameObject("OmniRenderingModeDontDestroyOnLoadProbe");
+                Object.DontDestroyOnLoad(probe);
+                Scene persistent = probe.scene;
+                Object.DestroyImmediate(probe);
+                ApplyInPlay(persistent);
+            }
         }
 
-        /// <summary>ロード済みの全Sceneへ反映します。Play中は何もしません（Playは別経路で付けます）。</summary>
+        private static void OnSceneLoadedInPlay(Scene scene, LoadSceneMode mode)
+        {
+            if (Application.isPlaying)
+            {
+                ApplyInPlay(scene);
+            }
+        }
+
+        private static void ApplyInPlay(Scene scene)
+        {
+            if (OmniRenderingModeSettings.AutoApplyActive && scene.IsValid() && scene.isLoaded)
+            {
+                OmniCameraScanner.EnsureRadialCameras(scene);
+            }
+        }
+
+        /// <summary>
+        /// ロード済みの全Sceneへ反映します。対数でなければ自動で付けた分を外します。
+        /// Play中は何もしません（Playは別経路で付けます）。
+        /// </summary>
         public static void ApplyToLoadedScenes()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -165,7 +214,15 @@ namespace Omni.Editor.Manager
 
             for (int index = 0; index < SceneManager.sceneCount; index++)
             {
-                Apply(SceneManager.GetSceneAt(index));
+                Scene scene = SceneManager.GetSceneAt(index);
+                if (OmniRenderingModeSettings.AutoApplyActive)
+                {
+                    Apply(scene);
+                }
+                else
+                {
+                    Withdraw(scene, forSave: false);
+                }
             }
         }
 
@@ -177,7 +234,115 @@ namespace Omni.Editor.Manager
                 return;
             }
 
-            OmniCameraScanner.EnsureRadialCameras(scene);
+            OmniCameraScanner.EnsureRadialCameras(scene, (radial, added) =>
+            {
+                if (added)
+                {
+                    radial.hideFlags |= HideFlags.DontSaveInEditor;
+                }
+                else
+                {
+                    RememberEnabled(radial);
+                }
+            });
+        }
+
+        private static void OnSceneSaving(Scene scene, string path)
+        {
+            Withdraw(scene, forSave: true);
+        }
+
+        private static void OnSceneSaved(Scene scene)
+        {
+            if (Application.isPlaying)
+            {
+                return;
+            }
+
+            foreach (RadialCamera radial in TrackedEnabled(scene))
+            {
+                radial.enabled = true;
+            }
+        }
+
+        /// <summary>
+        /// 自動で有効にした分を無効へ戻します。保存のためでなければ、自動で付けたComponentも外し、記録も消します。
+        /// </summary>
+        private static void Withdraw(Scene scene, bool forSave)
+        {
+            if (!scene.IsValid() || !scene.isLoaded || Application.isPlaying)
+            {
+                return;
+            }
+
+            foreach (RadialCamera radial in TrackedEnabled(scene))
+            {
+                radial.enabled = false;
+            }
+
+            if (forSave)
+            {
+                return;
+            }
+
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (RadialCamera radial in root.GetComponentsInChildren<RadialCamera>(true))
+                {
+                    if ((radial.hideFlags & HideFlags.DontSaveInEditor) != 0)
+                    {
+                        Object.DestroyImmediate(radial);
+                    }
+                }
+            }
+
+            ForgetScene(scene);
+        }
+
+        private static void RememberEnabled(RadialCamera radial)
+        {
+            string id = GlobalObjectId.GetGlobalObjectIdSlow(radial).ToString();
+            var ids = new List<string>(SessionState.GetString(EnabledKey, string.Empty)
+                .Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
+            if (!ids.Contains(id))
+            {
+                ids.Add(id);
+                SessionState.SetString(EnabledKey, string.Join("|", ids));
+            }
+        }
+
+        private static List<RadialCamera> TrackedEnabled(Scene scene)
+        {
+            var result = new List<RadialCamera>();
+            foreach (string id in SessionState.GetString(EnabledKey, string.Empty)
+                .Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (GlobalObjectId.TryParse(id, out GlobalObjectId globalId) &&
+                    GlobalObjectId.GlobalObjectIdentifierToObjectSlow(globalId) is RadialCamera radial &&
+                    radial != null && radial.gameObject.scene == scene)
+                {
+                    result.Add(radial);
+                }
+            }
+
+            return result;
+        }
+
+        private static void ForgetScene(Scene scene)
+        {
+            var keep = new List<string>();
+            foreach (string id in SessionState.GetString(EnabledKey, string.Empty)
+                .Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!(GlobalObjectId.TryParse(id, out GlobalObjectId globalId) &&
+                      GlobalObjectId.GlobalObjectIdentifierToObjectSlow(globalId) is RadialCamera radial &&
+                      radial != null && radial.gameObject.scene == scene))
+                {
+                    keep.Add(id);
+                }
+            }
+
+            SessionState.SetString(EnabledKey, string.Join("|", keep));
         }
     }
 }

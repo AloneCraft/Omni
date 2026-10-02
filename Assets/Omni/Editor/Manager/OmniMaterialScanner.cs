@@ -260,6 +260,17 @@ namespace Omni.Editor.Manager
                 Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
                 if(material==null)
                     continue;
+                // Omniの生成物（BRG sidecar、管理Material、生成Material）は利用者のMaterialではなく、
+                // 標準にも対数にも切り替えません。数えると「プロジェクト全体」が常に混在になります。
+                if(path.StartsWith(OmniGeneratedAssetPaths.GeneratedRoot+"/",StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Exclusions.Add(new MaterialScanExclusion
+                    {
+                        AssetPath=path,
+                        Reason="Omniの生成物（"+OmniGeneratedAssetPaths.GeneratedRoot+"）は切替の対象外です。",
+                    });
+                    continue;
+                }
                 if(!TryGetWritableProjectMaterial(material,path,out string reason))
                 {
                     result.Exclusions.Add(new MaterialScanExclusion
@@ -271,6 +282,7 @@ namespace Omni.Editor.Manager
                 }
                 usageMap.TryGetValue(material,out UsageRecord usage);
                 MaterialEntry entry=CreateEntry(material,usage);
+                ApplyProjectScopeClassification(material,entry);
                 Material logical=entry.SourceMaterial!=null?entry.SourceMaterial:material;
                 if(seenMaterials.Add(logical))
                     result.Entries.Add(entry);
@@ -297,6 +309,44 @@ namespace Omni.Editor.Manager
 
             Sort(entries);
             return entries;
+        }
+
+        /// <summary>
+        /// Project範囲だけの分類です。Scene範囲は実際にRendererが使うMaterialを数えるので変えません。
+        /// ・Material VariantやPackage内のMaterialは、参照を管理Material（対数版の写し）へ差し替えて
+        ///   切り替えます。写しへ置き換え済みなら元Materialの行を対数として数えます。
+        /// ・Shader自身がRadial変換を実装していて標準版の無いMaterial（Omni/RadialGlobalLit等）は、
+        ///   標準へ戻す対象も対数へ切り替える対象も無いので、対象外として数えます。
+        /// </summary>
+        private static void ApplyProjectScopeClassification(Material material,MaterialEntry entry)
+        {
+            if(entry.ShaderUsage!=MaterialShaderUsageKind.DiagnosticRadial&&
+                OmniMaterialShaderSwitchService.TryGetManagedBuiltInReplacement(
+                    material,out Material managed,out Shader managedShader))
+            {
+                entry.OmniMaterial=managed;
+                entry.OmniPath=AssetDatabase.GetAssetPath(managed);
+                entry.RadialShaderPath=AssetDatabase.GetAssetPath(managedShader);
+                entry.ShaderUsage=OmniShaderCatalogResolver.IsBundledOmniShader(managedShader)
+                    ?MaterialShaderUsageKind.UrpRadial
+                    :MaterialShaderUsageKind.CustomRadial;
+                entry.RadialState=RadialVersionState.InUse;
+                entry.Status=MaterialStatus.Generated;
+                entry.AppliedInScene=true;
+                entry.GenerationOrigin="管理Material（Material Variant・読取専用Materialの写し）";
+                entry.RestoreDetail="「標準レンダリング」で元に戻せます";
+                return;
+            }
+
+            if(entry.ShaderUsage==MaterialShaderUsageKind.CustomRadial&&
+                !OmniMaterialShaderSwitchService.IsApplied(material)&&
+                !RadialSourceResolver.IsGeneratedPath(AssetDatabase.GetAssetPath(material.shader))&&
+                !TryResolveGeneratedSourceShader(AssetDatabase.GetAssetPath(material.shader),out _))
+            {
+                entry.ShaderUsage=MaterialShaderUsageKind.Excluded;
+                entry.Status=MaterialStatus.Skipped;
+                entry.ExclusionDetail="変換不要・対象外: Shader自身が対数描画を実装していて、標準版がありません。";
+            }
         }
 
         public static bool TryGetWritableProjectMaterial(
