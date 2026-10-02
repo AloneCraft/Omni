@@ -218,6 +218,23 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
+        /// Wheelの連続入力（burst）がまだ続いているか返します。最後のWheelから
+        /// <see cref="OmniNavigationMath.WheelBurstMaximumIntervalSeconds"/>以内なら継続中です。
+        /// </summary>
+        /// <remarks>
+        /// Wheelはgestureを持たず、終了を示すイベントもありません。視点が動き続ける間は
+        /// hover更新を止めるための操作中判定として、アンカー表示と同じ時間窓を使います。
+        /// </remarks>
+        internal static bool IsWheelBurstActive(SceneView sceneView)
+        {
+            return sceneView != null &&
+                States.TryGetValue(sceneView, out RouterState state) &&
+                state.HasWheelAnchor &&
+                EditorApplication.timeSinceStartup - state.LastWheelTime <=
+                    OmniNavigationMath.WheelBurstMaximumIntervalSeconds;
+        }
+
+        /// <summary>
         /// 直近に完了したOrbitで実際に論理正本へ適用した差分Quaternionを返します。
         /// </summary>
         /// <remarks>

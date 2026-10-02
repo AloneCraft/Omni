@@ -1,10 +1,15 @@
+using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using Omni.Editor.Overlay;
+using Omni.Editor.SceneViewNavigation;
+using Omni.Editor.State;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.TestTools;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -318,6 +323,244 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 OmniSelfCenteredRadialGpuPicker.IsUsableSnapshotForTesting(in snapshot),
                 Is.True);
+        }
+
+        // ── ホバー用の全画面IDフレーム ───────────────────────────────────────────
+
+        /// <summary>
+        /// 既存Sceneの描画対象から十分離れた位置です。Sceneに他のRendererがあっても、
+        /// ここへ向けたカメラには検証用Cubeだけが映ります。物理安全域（10000m）の内側に置き、
+        /// Scene Viewが有限Proxyへ退避しない範囲で比較します。
+        /// </summary>
+        private const float HoverFixtureOrigin = 3000.0f;
+
+        /// <summary>
+        /// ホバー判定はカメラ状態ごとの全画面IDフレームから画素を引きます。ポインターの移動では
+        /// 描き直さず、同期Pickingと同じ最前面と確定Missを返し、視点またはSceneが変わったときだけ
+        /// 描き直すことを固定します。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator HoverFrame_UnityContract_AgreesWithSynchronousPickAndRebuildsOnlyOnChange()
+        {
+            using var fixture = new HoverFixture();
+            yield return fixture.Prepare();
+            // 追加直後のCubeは最初の同期Pickingでtarget収集に載り、描画キャッシュの世代が進みます。
+            // その1回を済ませてから、再利用と再描画の回数を数えます。
+            OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                fixture.View, fixture.State, fixture.Center, out _);
+            OmniPointerSurfaceResolver.TryResolveTarget(
+                fixture.View, fixture.State, fixture.Center, out _);
+            OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                fixture.View, fixture.State, fixture.Center, out _);
+            int builds = OmniSelfCenteredRadialGpuPicker.HoverFrameBuildCount;
+
+            OmniPointerSurfaceStatus hover = OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                fixture.View, fixture.State, fixture.Center, out GameObject hoverTarget);
+            OmniPointerSurfaceStatus exact = OmniPointerSurfaceResolver.TryResolveTarget(
+                fixture.View, fixture.State, fixture.Center, out GameObject exactTarget);
+            string dbg = "exact=" + exact + "; " + OmniSelfCenteredRadialGpuPicker.LastCandidateDiagnostic;
+            Assert.That(hover, Is.EqualTo(OmniPointerSurfaceStatus.Hit), dbg);
+            Assert.That(exact, Is.EqualTo(OmniPointerSurfaceStatus.Hit));
+            Assert.That(hoverTarget, Is.SameAs(fixture.Cube));
+            Assert.That(exactTarget, Is.SameAs(fixture.Cube));
+
+            // 背景は、ホバーも同期Pickingも確定Missです（Unavailableではありません）。
+            Vector2 background = new(4.0f, 4.0f);
+            hover = OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                fixture.View, fixture.State, background, out hoverTarget);
+            exact = OmniPointerSurfaceResolver.TryResolveTarget(
+                fixture.View, fixture.State, background, out exactTarget);
+            Assert.That(hover, Is.EqualTo(OmniPointerSurfaceStatus.Miss));
+            Assert.That(exact, Is.EqualTo(OmniPointerSurfaceStatus.Miss));
+            Assert.That(hoverTarget, Is.Null);
+
+            // ポインターを動かしても同じフレームを使い、描き直しません。
+            OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                fixture.View, fixture.State, fixture.Center + new Vector2(1.0f, 1.0f), out _);
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.HoverFrameBuildCount - builds,
+                Is.EqualTo(0),
+                "pointer movement and synchronous picks must reuse the hover ID frame");
+
+            // Sceneの変更通知で描き直し、結果は変わりません。
+            OmniSelfCenteredRadialGpuPicker.NotifySceneChangedForTesting();
+            hover = OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                fixture.View, fixture.State, fixture.Center, out hoverTarget);
+            Assert.That(hover, Is.EqualTo(OmniPointerSurfaceStatus.Hit));
+            Assert.That(hoverTarget, Is.SameAs(fixture.Cube));
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.HoverFrameBuildCount - builds,
+                Is.EqualTo(1),
+                "a scene change must rebuild the hover ID frame");
+
+            // 視点が変わると描き直し、Cubeが画面外へ出たので確定Missになります。
+            Assert.That(
+                Omni.Logical.Vector3.TryFromFloat3(
+                    new Unity.Mathematics.float3(
+                        HoverFixtureOrigin + 200.0f, HoverFixtureOrigin, HoverFixtureOrigin - 10.0f),
+                    out Omni.Logical.Vector3 movedEye),
+                Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                    fixture.View, new Omni.Logical.Position3(movedEye), Quaternion.identity),
+                Is.True);
+            for (int frame = 0; frame < 3; frame++)
+            {
+                fixture.View.Repaint();
+                yield return null;
+            }
+
+            hover = OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                fixture.View, fixture.State, fixture.Center, out hoverTarget);
+            Assert.That(hover, Is.EqualTo(OmniPointerSurfaceStatus.Miss));
+            Assert.That(hoverTarget, Is.Null);
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.HoverFrameBuildCount - builds,
+                Is.EqualTo(2),
+                "a camera change must rebuild the hover ID frame");
+        }
+
+        /// <summary>
+        /// 視点操作の間はホバー判定を行わず、操作が終わった後に
+        /// 溜まった更新を1回だけ判定することを固定します。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SceneHover_DefersWhileNavigationIsActive_ThenRefreshesOnce()
+        {
+            using var fixture = new HoverFixture();
+            yield return fixture.Prepare();
+            bool previousNavigatorVisible =
+                OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(fixture.View);
+            bool previousNavigation = OmniSceneHover.SetNavigationActiveForTesting(true);
+            OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(fixture.View, true);
+            try
+            {
+                OmniSceneHover.Clear(fixture.View);
+                int refreshes = OmniSceneHover.RefreshCount;
+                OmniSceneHover.TrackPointer(
+                    fixture.View, fixture.State, fixture.Center, overSceneCanvas: true);
+                for (int frame = 0; frame < 10; frame++)
+                {
+                    fixture.View.Repaint();
+                    yield return null;
+                }
+
+                Assert.That(
+                    OmniSceneHover.TryGetTarget(fixture.View, out _), Is.False,
+                    "hover must not refresh while a navigation operation is active");
+                Assert.That(OmniSceneHover.RefreshCount, Is.EqualTo(refreshes));
+
+                OmniSceneHover.SetNavigationActiveForTesting(false);
+                GameObject hovered = null;
+                for (int frame = 0;
+                     frame < 60 && !OmniSceneHover.TryGetTarget(fixture.View, out hovered);
+                     frame++)
+                {
+                    fixture.View.Repaint();
+                    yield return null;
+                }
+
+                Assert.That(hovered, Is.SameAs(fixture.Cube));
+                for (int frame = 0; frame < 5; frame++)
+                {
+                    fixture.View.Repaint();
+                    yield return null;
+                }
+
+                Assert.That(
+                    OmniSceneHover.RefreshCount - refreshes,
+                    Is.EqualTo(1),
+                    "deferred hover updates must collapse into one refresh");
+            }
+            finally
+            {
+                OmniSceneHover.SetNavigationActiveForTesting(previousNavigation);
+                OmniSceneHover.Clear(fixture.View);
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
+                    fixture.View, previousNavigatorVisible);
+            }
+        }
+
+        /// <summary>
+        /// 標準投影のScene Viewを、既存Sceneから離れた位置にある1個のCubeへ向けるフィクスチャです。
+        /// Cubeはアクティブなsceneへ置き、終了時にScene View状態とともに元へ戻します。
+        /// </summary>
+        private sealed class HoverFixture : System.IDisposable
+        {
+            private bool m_PreviousOverlayHidden;
+            private bool m_PreviousOrthographic;
+            private bool m_HasPreviousEye;
+            private Omni.Logical.Position3 m_PreviousEye;
+            private Quaternion m_PreviousRotation;
+
+            internal SceneView View { get; private set; }
+
+            internal OmniViewState State { get; private set; }
+
+            internal GameObject Cube { get; private set; }
+
+            internal Vector2 Center =>
+                new Vector2(View.camera.pixelWidth, View.camera.pixelHeight) /
+                (2.0f * Mathf.Max(EditorGUIUtility.pixelsPerPoint, 1e-6f));
+
+            internal IEnumerator Prepare()
+            {
+                View = SceneView.lastActiveSceneView;
+                Assert.That(View, Is.Not.Null);
+                State = OmniViewStateRegistry.GetOrCreate(View);
+                m_PreviousOverlayHidden = State.OverlayHidden;
+                m_PreviousOrthographic = View.orthographic;
+                m_PreviousRotation = View.rotation;
+                m_HasPreviousEye = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    View, out m_PreviousEye);
+
+                Cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Cube.transform.position = new Vector3(
+                    HoverFixtureOrigin, HoverFixtureOrigin, HoverFixtureOrigin);
+
+                // Overlay非表示は標準（Unity契約）の投影を使います。
+                State.OverlayHidden = true;
+                View.orthographic = false;
+                // Scene Viewの視点はLogical cameraが正本です。Unityのpivotではなく、
+                // Cubeの10m手前へLogical eyeを移します。
+                Assert.That(
+                    Omni.Logical.Vector3.TryFromFloat3(
+                        new Unity.Mathematics.float3(
+                            HoverFixtureOrigin, HoverFixtureOrigin, HoverFixtureOrigin - 10.0f),
+                        out Omni.Logical.Vector3 eyeOffset),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        View, new Omni.Logical.Position3(eyeOffset), Quaternion.identity),
+                    Is.True);
+                for (int frame = 0; frame < 3; frame++)
+                {
+                    View.Repaint();
+                    yield return null;
+                }
+
+                Assert.That(View.camera.pixelWidth, Is.GreaterThan(0));
+                Assert.That(State.IsRadialSceneViewActive, Is.False);
+            }
+
+            public void Dispose()
+            {
+                if (View != null)
+                {
+                    State.OverlayHidden = m_PreviousOverlayHidden;
+                    View.orthographic = m_PreviousOrthographic;
+                    if (m_HasPreviousEye)
+                    {
+                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                            View, m_PreviousEye, m_PreviousRotation);
+                    }
+                }
+
+                if (Cube != null)
+                {
+                    Object.DestroyImmediate(Cube);
+                }
+            }
         }
 
         private static Color32 EncodeId(int id)

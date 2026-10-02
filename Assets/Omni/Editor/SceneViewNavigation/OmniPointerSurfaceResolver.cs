@@ -40,6 +40,31 @@ namespace Omni.Editor.SceneViewNavigation
             Vector2 guiPosition,
             out GameObject target)
         {
+            return ResolveTarget(sceneView, viewState, guiPosition, hoverFrame: false, out target);
+        }
+
+        /// <summary>
+        /// ホバー輪郭用に、ポインター先端の最前面描画対象を取得します。
+        /// 視点とSceneが変わらない間は全画面IDフレームを再利用するため、ポインター移動ごとに
+        /// GPU描画しません。クリックやMMBの確定には使わず、
+        /// それらは<see cref="TryResolveTarget"/>で現在フレームを再取得します。
+        /// </summary>
+        internal static OmniPointerSurfaceStatus TryResolveHoverTarget(
+            SceneView sceneView,
+            OmniViewState viewState,
+            Vector2 guiPosition,
+            out GameObject target)
+        {
+            return ResolveTarget(sceneView, viewState, guiPosition, hoverFrame: true, out target);
+        }
+
+        private static OmniPointerSurfaceStatus ResolveTarget(
+            SceneView sceneView,
+            OmniViewState viewState,
+            Vector2 guiPosition,
+            bool hoverFrame,
+            out GameObject target)
+        {
             target = null;
             if (sceneView?.camera == null || viewState == null || !IsFinite(guiPosition))
             {
@@ -74,12 +99,21 @@ namespace Omni.Editor.SceneViewNavigation
                 Omni.Logical.SceneViewRenderContext context =
                     Omni.Logical.SceneViewViewportController.GetLastRenderedContext(
                         sceneView.camera);
-                result = OmniSelfCenteredRadialGpuPicker.TryPickDetailed(
-                    sceneView,
-                    in context,
-                    pixelPosition,
-                    excluded: null,
-                    samplePixelIndex: ExactPickPixelIndex);
+                result = hoverFrame
+                    ? OmniSelfCenteredRadialGpuPicker.TryPickHover(
+                        sceneView, in context, radial: true, pixelPosition)
+                    : OmniSelfCenteredRadialGpuPicker.TryPickDetailed(
+                        sceneView,
+                        in context,
+                        pixelPosition,
+                        excluded: null,
+                        samplePixelIndex: ExactPickPixelIndex);
+            }
+            else if (hoverFrame)
+            {
+                Omni.Logical.SceneViewRenderContext context = default;
+                result = OmniSelfCenteredRadialGpuPicker.TryPickHover(
+                    sceneView, in context, radial: false, pixelPosition);
             }
             else
             {

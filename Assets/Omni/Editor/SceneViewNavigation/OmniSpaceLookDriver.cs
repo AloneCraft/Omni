@@ -603,6 +603,10 @@ namespace Omni.Editor.SceneViewNavigation
             EditorGUIUtility.SetWantsMouseJumping(0);
         }
 
+        /// <summary>このScene ViewでRMB回転gestureが進行中か返します。</summary>
+        internal static bool IsActive(SceneView sceneView) =>
+            sceneView != null && States.TryGetValue(sceneView, out DragState state) && state.Active;
+
         internal static bool ShouldSuppressContextMenu(SceneView sceneView) =>
             sceneView != null && States.TryGetValue(sceneView, out DragState state) && state.SuppressContextMenu;
 

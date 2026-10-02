@@ -25,7 +25,7 @@
 | --- | --- |
 | FまたはHierarchyダブルクリック | 標準表示、設定元カメラ基準の対数表示、Scene View自己中心対数表示のすべてで、UnityのグローバルSelectionが指す対象をフレーミングします。GameObjectを持たないEntity選択は`EntitySelectionProxy`を維持したまま登録済みAdapterでLogical対象へ接続します。同じLogical所有者への繰返しは`far → near → far`を交互に適用し、入力ごとの適用回数を一度だけ確定します。サイクル状態はScene Viewごとに独立します。 |
 | Wheel | 現在の投影・Near・Logicalカメラ条件を保ったまま接近または離脱します。非GameObject選択のresolverが現在の表示空間でLogical対象を解決した場合は、その中心と全直径をNavigation Anchorに使います。resolverが選択を所有しつつ`DeferToUnity`を返したStandard表示ではUnity標準ズームへ委譲し、その結果だけをLogical状態へ吸収します。入力前後の数値だけでなく見かけの変化を検証します。 |
-| Pointer hover | Scene canvas上のポインター先端にある最前面Rendererだけを、選択を変更せずシアン2 GUIポイントで縁取ります。輪郭はGPU Pickingと同じ投影・深度で生成した可視IDマスクから合成し、UI上、背景、View外では消します。 |
+| Pointer hover | Scene canvas上のポインター先端にある最前面Rendererだけを、選択を変更せずシアン2 GUIポイントで縁取ります。輪郭はGPU Pickingと同じ投影・深度で生成した可視IDマスクから合成し、UI上、背景、View外では消します。視点操作中（Orbit／Dolly／RMB回転・飛行／Wheel連続入力、およびScene Viewの補間などで視点が連続して動いている間）は判定を止めて輪郭を外し、動きが止まった後に1回だけ判定します。Panは開始時に掴んだ対象へ固定します。 |
 | MMB drag | 押下画素の最前面Rendererと表面点をGPU ID Pickingとワープ後三角形交差で確定し、その表面点をカーソル総移動量へ1:1で追従させます。物体は動かさずLogical視点を開始状態から絶対計算します。背景Hitだけは現在のPivotで通常パンし、`Unavailable`では開始しません。 |
 | Alt + LMB | 透視・正投影とも現在の注視点を中心とするOrbitです。rotation、物理Camera位置、Logical eyeを更新し、注視点と開始時距離を維持します。RMBのeye固定規則は適用しません。投影によって入力方向・感度・回転基準を切り替えません。 |
 | RMB | View基準またはWorld基準の明示されたlook basisで回転します。基準を暗黙にWorld Yへ固定しません。透視・正投影ともRMB単独のLookはLogical eyeをraw一致で維持します。Unity標準入力へ委譲する場合も、float pivotの再構成丸めや正投影のpivot周回を並進として正本へ加算しません。Alt操作・MMB・Wheel・移動キー併用は純回転と区別します。2Dモードと回転ロックの挙動は変更しません。 |
@@ -58,7 +58,12 @@ UnityのグローバルSelectionを選択状態の正本とします。Entities 
 
 Entityの標準選択輪郭を表示するには、Scene View上部の`Gizmos`メニューで`Selection Outline`をオンにします。オフならEntityの輪郭は表示しません。この項目はGame Viewにはありません。
 
-ホバー判定とMMB押下時の表面取得は、ポインター先端の同じ画素と同じGPU候補・投影・深度契約を使います。MMB押下時は現在フレームで再取得し、古いホバー結果をアンカーにしません。ColliderやPhysics Raycastは必要としません。ドラッグ中は対象と表面点を開始時の値へ固定し、解放後に現在位置のホバー判定へ戻します。
+ホバー判定とMMB押下時の表面取得は、ポインター先端の画素と同じGPU候補・投影・深度契約を使います。ColliderやPhysics Raycastは必要としません。ドラッグ中は対象と表面点を開始時の値へ固定し、解放後に現在位置のホバー判定へ戻します。
+
+- **ホバー**: 視点・投影・Radial GPU frame・Scene（階層、Project、Undo、可視状態、描画キャッシュの所有世代、Logical値）が変わらない間は、全候補を一度だけ描いた全画面IDフレームを再利用し、ポインター位置の画素を引くだけで判定します（ポインター移動ごとにGPU描画しません）。いずれかが変わると次の判定で描き直します。同じフレームのマスクがホバー輪郭の合成にも使われ、ID番号は両者で共通です。Play中はScriptが通知なしにTransformを動かすため、判定ごとに描き直します。ポインター移動は1回のEditor更新へまとめます。
+- **クリック選択とMMB押下**: 現在フレームを同期Pickingで再取得し、ホバー結果やIDフレームを確定の根拠にしません。`Hit`／`Miss`／`Unavailable`の契約はこちらが守ります。
+- ホバー用IDフレームの描画に失敗した場合は`Unavailable`を返し、輪郭を出しません（`Miss`と同一視しません）。
+- 同じ位置で深度が一致する重なり（LOD0／LOD1／LOD2など）では、ホバーとクリックが同じ兄弟Rendererを返すとは限りません。ラスタの深度同値をどちらが勝つかは投影の差に依存し、以前からの性質です。
 
 透視パンは開始時の表面前方奥行きを使うため、同じ画面移動量でも遠い対象ほどLogical視点の空間移動量が大きくなります。正投影は開始時の投影サイズに従います。GUIポイントと描画ピクセルは開始時の`pixelsPerPoint`で相互変換し、各入力後の再描画で表面点とカーソルを1描画ピクセル以内に保つことを受入条件とします。
 

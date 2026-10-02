@@ -12,12 +12,25 @@ namespace Omni.Editor.SceneViewNavigation
     /// <remarks>
     /// EarthToMoonを含むOmni管理Scene Viewの補助表示です。Selectionは変更せず、
     /// ポインター移動かカメラ投影の変更時だけGPU Pickingを更新します。
+    /// ポインター移動は1回のEditor更新へまとめ、視点操作（Orbit／Dolly／RMB回転・飛行／Wheel）や
+    /// Scene Viewの補間などで視点が連続して動く間は、更新も輪郭描画も止めて、
+    /// 動きが止まった後に1回だけ更新します。
     /// </remarks>
     [InitializeOnLoad]
     internal static class OmniSceneHover
     {
         private static readonly Dictionary<SceneView, HoverState> States = new();
+        private static readonly List<SceneView> PendingScratch = new();
         private static bool s_RefreshSuppressedForDiagnostics;
+        private static bool s_PumpRegistered;
+        private static bool s_NavigationActiveForTesting;
+
+        // 視点が連続して動いている間は、操作の種類を問わず（Scene Viewの補間、Unity標準操作を含む）
+        // hover判定を止めます。連続とは、この間隔以内に視点が2回以上変わったことです。
+        private const double CameraMotionWindowSeconds = 0.25d;
+
+        // 視点の最後の変化からこの時間が経てば、動きが止まったとみなします。
+        private const double CameraQuietSeconds = 0.12d;
 
         static OmniSceneHover()
         {
@@ -51,6 +64,7 @@ namespace Omni.Editor.SceneViewNavigation
             if (!overSceneCanvas || viewState == null ||
                 !OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView))
             {
+                state.RefreshPending = false;
                 if (!state.Pinned)
                 {
                     SetTarget(sceneView, state, null, OmniPointerSurfaceStatus.Miss);
@@ -61,16 +75,17 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (!state.Pinned)
             {
-                OmniSceneViewPerformanceDiagnostics.RecordRefreshReason(
-                    pointerChanged: true,
-                    cameraChanged: false,
-                    invalidated: true);
                 if (s_RefreshSuppressedForDiagnostics)
                 {
                     SetTarget(sceneView, state, null, OmniPointerSurfaceStatus.Miss);
                     return;
                 }
-                Refresh(sceneView, viewState, state);
+
+                // 1フレームに複数届くポインター移動ごとにGPU Pickingを走らせず、
+                // 次のEditor更新で最新位置に対して1回だけ判定します。
+                state.ViewState = viewState;
+                state.RefreshPending = true;
+                EnsurePump();
             }
         }
 
@@ -116,9 +131,26 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             CameraSignature signature = CameraSignature.Capture(sceneView, viewState);
-            if (state.Invalidated || !signature.Equals(state.Signature))
+            ObserveCameraMotion(state, in signature);
+            bool cameraChanged = !signature.Equals(state.Signature);
+            if (state.Invalidated || cameraChanged)
             {
-                bool cameraChanged = !signature.Equals(state.Signature);
+                state.ViewState = viewState;
+                if (IsNavigating(sceneView, viewState, state))
+                {
+                    // 視点操作中は判定を止めます。視点が動く間に対象を残すと、輪郭の
+                    // IDマスクがフレームごとに描き直されるため、動いた時点で対象を外し、
+                    // 操作が終わった後に1回だけ判定します。
+                    if (cameraChanged)
+                    {
+                        SetTarget(sceneView, state, null, OmniPointerSurfaceStatus.Miss);
+                    }
+
+                    state.RefreshPending = true;
+                    EnsurePump();
+                    return;
+                }
+
                 OmniSceneViewPerformanceDiagnostics.RecordRefreshReason(
                     state.PointerChanged,
                     cameraChanged,
@@ -129,6 +161,116 @@ namespace Omni.Editor.SceneViewNavigation
                     return;
                 }
                 Refresh(sceneView, viewState, state);
+            }
+        }
+
+        /// <summary>
+        /// 視点操作が進行中、または視点が連続して動いているかを返します。Panは対象を固定するため
+        /// ここには含めません（<see cref="Pin"/>）。
+        /// </summary>
+        private static bool IsNavigating(
+            SceneView sceneView,
+            OmniViewState viewState,
+            HoverState state)
+        {
+            return s_NavigationActiveForTesting ||
+                OmniSceneNavigationGestureRouter.IsGestureActive(sceneView) ||
+                OmniSceneNavigationGestureRouter.IsWheelBurstActive(sceneView) ||
+                OmniSpaceLookDriver.IsActive(sceneView) ||
+                (viewState != null && viewState.FlightWasFlying) ||
+                IsCameraInMotion(state);
+        }
+
+        /// <summary>Repaintごとに視点の変化を観測し、連続して動いているかを記録します。</summary>
+        private static void ObserveCameraMotion(HoverState state, in CameraSignature signature)
+        {
+            if (signature.Equals(state.Observed))
+            {
+                return;
+            }
+
+            double now = EditorApplication.timeSinceStartup;
+            state.CameraChangeStreak = now - state.LastCameraChangeTime <= CameraMotionWindowSeconds
+                ? state.CameraChangeStreak + 1
+                : 1;
+            state.LastCameraChangeTime = now;
+            state.Observed = signature;
+        }
+
+        private static bool IsCameraInMotion(HoverState state)
+        {
+            return state.CameraChangeStreak >= 2 &&
+                EditorApplication.timeSinceStartup - state.LastCameraChangeTime < CameraQuietSeconds;
+        }
+
+        private static void EnsurePump()
+        {
+            if (!s_PumpRegistered)
+            {
+                s_PumpRegistered = true;
+                EditorApplication.update += PumpPendingRefreshes;
+            }
+        }
+
+        private static void ReleasePump()
+        {
+            if (s_PumpRegistered)
+            {
+                s_PumpRegistered = false;
+                EditorApplication.update -= PumpPendingRefreshes;
+            }
+        }
+
+        /// <summary>
+        /// 保留中のhover判定をEditor更新ごとに最大1回実行します。視点操作中の保留は
+        /// 操作が終わるまで持ち越し、終了後の最初の更新で1回だけ判定します。
+        /// </summary>
+        private static void PumpPendingRefreshes()
+        {
+            PendingScratch.Clear();
+            foreach (KeyValuePair<SceneView, HoverState> pair in States)
+            {
+                if (pair.Value.RefreshPending)
+                {
+                    PendingScratch.Add(pair.Key);
+                }
+            }
+
+            bool deferred = false;
+            for (int i = 0; i < PendingScratch.Count; i++)
+            {
+                SceneView sceneView = PendingScratch[i];
+                if (!States.TryGetValue(sceneView, out HoverState state))
+                {
+                    continue;
+                }
+
+                if (sceneView == null || sceneView.camera == null || state.Pinned ||
+                    !state.PointerOverSceneCanvas || state.ViewState == null ||
+                    s_RefreshSuppressedForDiagnostics ||
+                    !OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView))
+                {
+                    state.RefreshPending = false;
+                    continue;
+                }
+
+                if (IsNavigating(sceneView, state.ViewState, state))
+                {
+                    deferred = true;
+                    continue;
+                }
+
+                OmniSceneViewPerformanceDiagnostics.RecordRefreshReason(
+                    state.PointerChanged,
+                    !CameraSignature.Capture(sceneView, state.ViewState).Equals(state.Signature),
+                    state.Invalidated);
+                Refresh(sceneView, state.ViewState, state);
+            }
+
+            PendingScratch.Clear();
+            if (!deferred)
+            {
+                ReleasePump();
             }
         }
 
@@ -155,6 +297,20 @@ namespace Omni.Editor.SceneViewNavigation
         internal static bool IsRefreshSuppressedForDiagnostics =>
             s_RefreshSuppressedForDiagnostics;
 
+        /// <summary>診断用に、hover判定（GPU Picking）を実行した累計回数を返します。</summary>
+        internal static int RefreshCount { get; private set; }
+
+        /// <summary>
+        /// 視点操作中のhover抑止を、実入力なしで検証するためだけに強制します。
+        /// 実際の操作中判定（gesture／Wheel／RMB回転／自由飛行）は変更しません。
+        /// </summary>
+        internal static bool SetNavigationActiveForTesting(bool active)
+        {
+            bool previous = s_NavigationActiveForTesting;
+            s_NavigationActiveForTesting = active;
+            return previous;
+        }
+
         /// <summary>現在描くべきホバー対象を返します。</summary>
         internal static bool TryGetTarget(SceneView sceneView, out GameObject target)
         {
@@ -179,6 +335,7 @@ namespace Omni.Editor.SceneViewNavigation
 
             state.PointerOverSceneCanvas = false;
             state.Invalidated = true;
+            state.RefreshPending = false;
             if (!state.Pinned)
             {
                 SetTarget(sceneView, state, null, OmniPointerSurfaceStatus.Miss);
@@ -204,9 +361,10 @@ namespace Omni.Editor.SceneViewNavigation
         {
             OmniPointerSurfaceStatus status;
             GameObject target;
+            RefreshCount++;
             using (OmniSceneViewPerformanceDiagnostics.HoverRefresh.Auto())
             {
-                status = OmniPointerSurfaceResolver.TryResolveTarget(
+                status = OmniPointerSurfaceResolver.TryResolveHoverTarget(
                     sceneView, viewState, state.PointerPosition, out target);
             }
             OmniSceneViewPerformanceDiagnostics.RecordHoverResult(
@@ -215,6 +373,7 @@ namespace Omni.Editor.SceneViewNavigation
             state.Signature = CameraSignature.Capture(sceneView, viewState);
             state.Invalidated = false;
             state.PointerChanged = false;
+            state.RefreshPending = false;
             SetTarget(
                 sceneView,
                 state,
@@ -272,12 +431,15 @@ namespace Omni.Editor.SceneViewNavigation
         private static void ClearAll()
         {
             States.Clear();
+            PendingScratch.Clear();
+            ReleasePump();
             ResetDiagnosticOverrides();
         }
 
         private static void ResetDiagnosticOverrides()
         {
             s_RefreshSuppressedForDiagnostics = false;
+            s_NavigationActiveForTesting = false;
         }
 
         private sealed class HoverState
@@ -287,6 +449,11 @@ namespace Omni.Editor.SceneViewNavigation
             internal bool Pinned;
             internal bool Invalidated = true;
             internal bool PointerChanged;
+            internal bool RefreshPending;
+            internal OmniViewState ViewState;
+            internal CameraSignature Observed;
+            internal double LastCameraChangeTime = double.NegativeInfinity;
+            internal int CameraChangeStreak;
             internal GameObject Target;
             internal OmniPointerSurfaceStatus Status = OmniPointerSurfaceStatus.Miss;
             internal CameraSignature Signature;
