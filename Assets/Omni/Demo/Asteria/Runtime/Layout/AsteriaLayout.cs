@@ -168,6 +168,9 @@ namespace Omni.Asteria{
         private readonly int coastLevel;
         private readonly double continentFrequency,seaThreshold,crystalFrequency,crystalThreshold,activeFraction;
         private readonly int continentOctaves;
+        private readonly double regionalFrequency,regionalLow,regionalHigh;
+        private readonly int regionalOctaves;
+        private double[] continentGrid,crystalGrid;
         private readonly Circle artificialSea;
         private readonly Circle[] crystalFields;
         private readonly double beltHalfAngle;
@@ -198,6 +201,11 @@ namespace Omni.Asteria{
             this.crystalFrequency=sp.Number("crystalFrequency");
             this.crystalThreshold=sp.Number("crystalThreshold");
             this.activeFraction=sp.Number("activeDistrictFraction");
+            this.regionalFrequency=sp.Number("regionalFrequency");
+            this.regionalOctaves=sp.Integer("regionalOctaves");
+            double[] contrast=sp.Numbers("regionalContrast");
+            if(contrast.Length!=2||!(contrast[1]>contrast[0])){throw new FormatException("surfacePattern.regionalContrast は [下限, 上限] の 2 つの数です。");}
+            this.regionalLow=contrast[0];this.regionalHigh=contrast[1];
             AsteriaNode lm=world.Node("landmarks");
             AsteriaNode sea=lm.Child("artificialSea");
             this.artificialSea=new Circle(sea.Number("latitudeDeg"),sea.Number("longitudeDeg"),sea.Number("radius"));
@@ -232,6 +240,188 @@ namespace Omni.Asteria{
             this.oceanRingHalfWidth=lm.Child("oceanRingSection").Number("width")/2;
         }
 
+        /// <summary>海岸と結晶の格子の階層（L7、区画の 1 辺 約 80 km）。</summary>
+        public int CoastCellLevel=>this.coastLevel;
+        /// <summary>海岸と結晶の格子の区画の 1 辺（m、等角の立方体面の近似。距離の換算に使う）。</summary>
+        public double CoastCellSize=>this.radius*(Math.PI/2)/(1L<<this.coastLevel);
+        /// <summary>海と陸を分ける大陸の値のしきい値（これより小さいと海）。</summary>
+        public double SeaThreshold=>this.seaThreshold;
+        /// <summary>結晶地帯の値のしきい値（これより大きい陸が結晶地帯）。</summary>
+        public double CrystalThreshold=>this.crystalThreshold;
+        /// <summary>惑星の半径（m）。</summary>
+        public double Radius=>this.radius;
+        /// <summary>乱数の種。</summary>
+        public uint Seed=>this.seed;
+        /// <summary>今も稼働する区の割合。</summary>
+        public double ActiveFraction=>this.activeFraction;
+        /// <summary>赤道の環状都市帯の半幅（ラジアン）。</summary>
+        public double BeltHalfAngle=>this.beltHalfAngle;
+        /// <summary>子午線の超大構造の半幅（m）。</summary>
+        public double MeridianHalfWidth=>this.meridianHalfWidth;
+        /// <summary>北極の中枢と南極の節点の半径（m）。</summary>
+        public double HubRadius=>this.hubRadius;
+        public double SouthNodeRadius=>this.southRadius;
+        /// <summary>広場の外周の半径（m）。</summary>
+        public double PlazaRadius=>this.plazaRadius;
+        /// <summary>メガキャニオンの半幅（m）。</summary>
+        public double CanyonHalfWidth=>this.canyonHalfWidth;
+        /// <summary>海上のリング施設の断面の半幅（m）。</summary>
+        public double OceanRingHalfWidth=>this.oceanRingHalfWidth;
+
+        /// <summary>配置の座標での円の中心（単位方向）と半径（m）。shader の global 配列とテストに使います。</summary>
+        public readonly struct Disc{
+            public readonly double X,Y,Z,Radius;
+            public Disc(double x,double y,double z,double radius){this.X=x;this.Y=y;this.Z=z;this.Radius=radius;}
+        }
+
+        /// <summary>配置の座標での大円の弧（両端の単位方向）。</summary>
+        public readonly struct ArcEnds{
+            public readonly double Ax,Ay,Az,Bx,By,Bz;
+            public ArcEnds(double ax,double ay,double az,double bx,double by,double bz){this.Ax=ax;this.Ay=ay;this.Az=az;this.Bx=bx;this.By=by;this.Bz=bz;}
+        }
+
+        public Disc ArtificialSea=>ToDisc(this.artificialSea);
+        public Disc Spire=>ToDisc(this.spire);
+        public Disc Layered=>ToDisc(this.layered);
+        public Disc[] CrystalFields=>Array.ConvertAll(this.crystalFields,ToDisc);
+        public Disc[] OceanRings=>Array.ConvertAll(this.oceanRings,ToDisc);
+        public ArcEnds[] CanyonArcs=>Array.ConvertAll(this.canyon,a=>new ArcEnds(a.Ax,a.Ay,a.Az,a.Bx,a.By,a.Bz));
+        private static Disc ToDisc(Circle c)=>new Disc(c.X,c.Y,c.Z,c.Radius);
+
+        /// <summary>メガキャニオンの中心線までの距離（m、配置の座標の単位方向）。</summary>
+        public double CanyonDistance(double x,double y,double z){
+            double best=double.PositiveInfinity;
+            foreach(Arc arc in this.canyon){best=Math.Min(best,AngleToArc(x,y,z,arc)*this.radius);}
+            return best;
+        }
+
+        /// <summary>子午線の中心線までの距離（m）。子午線のある半球（経度 0° 側）でなければ無限大。</summary>
+        public double MeridianDistance(double x,double y,double z){
+            if(x*this.meridianCx+y*this.meridianCy+z*this.meridianCz<=0){return double.PositiveInfinity;}
+            double s=Math.Clamp(x*this.meridianNx+y*this.meridianNy+z*this.meridianNz,-1,1);
+            return Math.Abs(Math.Asin(s))*this.radius;
+        }
+
+        /// <summary>2 点の間の大円の距離（m、配置の座標の単位方向）。</summary>
+        public double Distance(double x,double y,double z,Disc to)=>Angle(x,y,z,to.X,to.Y,to.Z)*this.radius;
+
+        /// <summary>
+        /// 海岸と結晶の格子（L7 の格子点、6 面 × (n+1)²、添字は (面 × (n+1) + iy) × (n+1) + ix）を、初めて使うときに計算します。
+        /// 大陸と結晶の fBm を格子点だけで評価し、点の値は三角形ごとの線形補間（TriangleField）で求めます。
+        /// 面の境の格子点は隣の面と同じ方向なので、場は面をまたいで連続します。
+        /// </summary>
+        private void EnsureGrids(){
+            if(this.continentGrid!=null){return;}
+            int n=1<<this.coastLevel,m=n+1;
+            var continent=new double[6*m*m];
+            var crystal=new double[6*m*m];
+            for(int face=0;face<6;face++){
+                for(int iy=0;iy<=n;iy++){
+                    for(int ix=0;ix<=n;ix++){
+                        AsteriaCube.Direction(face,(double)ix/n*2-1,(double)iy/n*2-1,out double x,out double y,out double z);
+                        int i=(face*m+iy)*m+ix;
+                        continent[i]=AsteriaNoise.Fbm(x,y,z,this.continentFrequency,this.continentOctaves,this.seed^0x5EAu);
+                        crystal[i]=AsteriaNoise.Fbm(x,y,z,this.crystalFrequency,4,this.seed^0xC75u);
+                    }
+                }
+            }
+            this.crystalGrid=crystal;
+            this.continentGrid=continent;
+        }
+
+        /// <summary>格子点の値（大陸と結晶）。テストで基準実装と照合します。</summary>
+        public void CoastGridValue(int face,int ix,int iy,out double continent,out double crystal){
+            this.EnsureGrids();
+            int m=(1<<this.coastLevel)+1;
+            int i=(face*m+iy)*m+ix;
+            continent=this.continentGrid[i];
+            crystal=this.crystalGrid[i];
+        }
+
+        /// <summary>
+        /// 地表のシェーダーへ渡す格子（6 面 × (n+1)²、各点は大陸と結晶の 2 つの float）。容量に入らない実行時の生成物です。
+        /// </summary>
+        public float[] BakeCoastGrid(){
+            this.EnsureGrids();
+            var values=new float[this.continentGrid.Length*2];
+            for(int i=0;i<this.continentGrid.Length;i++){
+                values[i*2]=(float)this.continentGrid[i];
+                values[i*2+1]=(float)this.crystalGrid[i];
+            }
+            return values;
+        }
+
+        /// <summary>
+        /// 格子の値を、区画を対角線 (1,0)-(0,1) で 2 つに分けた三角形ごとに線形に補間します（基準実装の triangle_field と同じ式）。
+        /// 勾配は区画の単位あたり。しきい値の線は三角形の中で直線なので、岸は任意の向きの直線をつないだ折れ線になります。
+        /// </summary>
+        private double TriangleField(double[] grid,int face,double a,double b,out double gx,out double gy){
+            AsteriaCube.Cell(a,b,this.coastLevel,out long ix,out long iy,out double fx,out double fy);
+            int m=(1<<this.coastLevel)+1;
+            long i=(face*m+iy)*m+ix;
+            double v00=grid[i],v10=grid[i+1],v01=grid[i+m],v11=grid[i+m+1];
+            if(fx+fy<=1){
+                gx=v10-v00;gy=v01-v00;
+                return v00+fx*(v10-v00)+fy*(v01-v00);
+            }
+            gx=v11-v01;gy=v11-v10;
+            return v11+(1-fx)*(v01-v11)+(1-fy)*(v10-v11);
+        }
+
+        /// <summary>値としきい値の差を、三角形の中の勾配で割った符号付きの距離（m）。三角形の中では等値線までの距離そのものです。</summary>
+        private double SignedDistance(double value,double threshold,double gx,double gy){
+            double g=Math.Sqrt(gx*gx+gy*gy)/this.CoastCellSize;
+            return g>1e-15?(value-threshold)/g:(value>=threshold?1e9:-1e9);
+        }
+
+        /// <summary>岸までの符号付きの距離（m、陸が正。人工の海の円は含まない）。高さ源と地表のシェーダーが同じ式を使います。</summary>
+        public double CoastSignedDistance(int face,double a,double b){
+            this.EnsureGrids();
+            double v=this.TriangleField(this.continentGrid,face,a,b,out double gx,out double gy);
+            return this.SignedDistance(v,this.seaThreshold,gx,gy);
+        }
+
+        /// <summary>結晶地帯の候補の縁までの符号付きの距離（m、候補の中が正。陸のときだけ結晶地帯になる）。</summary>
+        public double CrystalSignedDistance(int face,double a,double b){
+            this.EnsureGrids();
+            double v=this.TriangleField(this.crystalGrid,face,a,b,out double gx,out double gy);
+            return this.SignedDistance(v,this.crystalThreshold,gx,gy);
+        }
+
+        /// <summary>
+        /// 区（L8）が稼働する確率。地方の fBm を区の中心で評価し、0〜2×割合（最大 1）へ写します（平均はおよそ割合と同じ）。
+        /// 灯りの多い地方と消えた地方ができ、遠景の夜側に灯りの塊として見えます。
+        /// </summary>
+        public double ActiveProbability(int face,long ix8,long iy8){
+            AsteriaCube.Direction(face,(ix8+0.5)/256*2-1,(iy8+0.5)/256*2-1,out double x,out double y,out double z);
+            double regional=AsteriaNoise.Fbm(x,y,z,this.regionalFrequency,this.regionalOctaves,this.seed^0xAC7u);
+            double t=Math.Clamp((regional-this.regionalLow)/(this.regionalHigh-this.regionalLow),0,1);
+            return Math.Min(1.0,2*this.activeFraction*(t*t*(3-2*t)));
+        }
+
+        /// <summary>区（L8）が稼働しているか（Classify の Active と同じ式）。</summary>
+        public bool IsDistrictActive(int face,long ix8,long iy8){
+            return AsteriaHash.Unit(AsteriaHash.Hash4((uint)face,(uint)ix8,(uint)iy8,this.seed^0xA11u))<this.ActiveProbability(face,ix8,iy8);
+        }
+
+        /// <summary>
+        /// 区（L8）の稼働を面ごとに焼きます（6 面 × 256 × 256、添字は (面 × 256 + iy) × 256 + ix、稼働は 255、停止は 0）。
+        /// 地表のシェーダーは区の中心の値を補間し、遠景ではミップマップの平均として引くので、夜の灯りがちらつかず、区の四角にも見えません。
+        /// 容量に入らない実行時の生成物です。
+        /// </summary>
+        public byte[] BakeDistrictActivity(){
+            const int n=256;
+            var values=new byte[6*n*n];
+            for(int face=0;face<6;face++){
+                for(int iy=0;iy<n;iy++){
+                    for(int ix=0;ix<n;ix++){
+                        values[(face*n+iy)*n+ix]=this.IsDistrictActive(face,ix,iy)?(byte)255:(byte)0;
+                    }
+                }
+            }
+            return values;
+        }
+
         /// <summary>緯度・経度（度）の区域。</summary>
         public AsteriaSurfaceSample ClassifyLatLon(double latitudeDeg,double longitudeDeg){
             AsteriaCube.FromLatLon(latitudeDeg,longitudeDeg,out double x,out double y,out double z);
@@ -246,18 +436,16 @@ namespace Omni.Asteria{
         private AsteriaSurfaceSample Classify(double x,double y,double z,double latitude){
             AsteriaZone zone=AsteriaZone.Land;
             AsteriaCube.Face(x,y,z,out int face,out double a,out double b);
-            // 海: 大きな形は fBm。値は L7 の区画の中心で評価するので、岸は区画に沿った階段状になる。
-            AsteriaCube.Cell(a,b,this.coastLevel,out long ix7,out long iy7,out _,out _);
-            long n7=1L<<this.coastLevel;
-            AsteriaCube.Direction(face,(ix7+0.5)/n7*2-1,(iy7+0.5)/n7*2-1,out double cx,out double cy,out double cz);
-            double land=AsteriaNoise.Fbm(cx,cy,cz,this.continentFrequency,this.continentOctaves,this.seed^0x5EAu);
+            // 海: 大きな形は fBm。L7 の格子点の値を三角形ごとに線形に補間するので、岸は任意の向きの直線をつないだ折れ線になる。
+            this.EnsureGrids();
+            double land=this.TriangleField(this.continentGrid,face,a,b,out _,out _);
             if(land<this.seaThreshold){zone=AsteriaZone.Sea;}
             if(this.Within(x,y,z,this.artificialSea)){zone=AsteriaZone.Sea;}
             // 結晶地帯（明示の円と、別の fBm の高い所。陸だけ）
             foreach(Circle c in this.crystalFields){
                 if(zone==AsteriaZone.Land&&this.Within(x,y,z,c)){zone=AsteriaZone.CrystalField;}
             }
-            double crystal=AsteriaNoise.Fbm(cx,cy,cz,this.crystalFrequency,4,this.seed^0xC75u);
+            double crystal=this.TriangleField(this.crystalGrid,face,a,b,out _,out _);
             if(crystal>this.crystalThreshold&&zone==AsteriaZone.Land){zone=AsteriaZone.CrystalField;}
             // 赤道の環状都市帯
             if(Math.Abs(latitude)<this.beltHalfAngle){zone=AsteriaZone.EquatorialBelt;}
@@ -281,9 +469,9 @@ namespace Omni.Asteria{
                 double d=Angle(x,y,z,ring.X,ring.Y,ring.Z)*this.radius;
                 if(Math.Abs(d-ring.Radius)<this.oceanRingHalfWidth){zone=AsteriaZone.OceanRing;}
             }
-            // 区（L8）の稼働と明るさのゆらぎ
+            // 区（L8）の稼働（地方の濃淡つき）と明るさのゆらぎ
             AsteriaCube.Cell(a,b,8,out long ix8,out long iy8,out _,out _);
-            bool active=AsteriaHash.Unit(AsteriaHash.Hash4((uint)face,(uint)ix8,(uint)iy8,this.seed^0xA11u))<this.activeFraction;
+            bool active=this.IsDistrictActive(face,ix8,iy8);
             double tone=AsteriaHash.Unit(AsteriaHash.Hash4((uint)face,(uint)ix8,(uint)iy8,this.seed^0x70Eu));
             return new AsteriaSurfaceSample(zone,active,tone);
         }

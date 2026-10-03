@@ -165,14 +165,17 @@
   },
   "surfacePattern": {
     "provenance": "sf",
-    "note": "海と結晶地帯の形。fBm を L7 の区画の中心で評価し、岸を区画に沿った階段状にする（基準実装は 仕様/Asteria/blender/asteria_layout.py）。",
+    "note": "海と結晶地帯の形。fBm を L7 の格子点で評価し、区画を対角線で分けた三角形ごとに線形に補間する（岸は任意の向きの直線をつないだ造成の折れ線）。区の稼働は地方の fBm（regional*）で濃淡を付ける。基準実装は 仕様/Asteria/blender/asteria_layout.py。",
     "coastCellLevel": 7,
     "continentFrequency": 1.6,
     "continentOctaves": 5,
     "seaThreshold": 0.50,
     "crystalFrequency": 3.0,
     "crystalThreshold": 0.68,
-    "activeDistrictFraction": 0.25
+    "activeDistrictFraction": 0.25,
+    "regionalFrequency": 6.0,
+    "regionalOctaves": 3,
+    "regionalContrast": [0.40, 0.60]
   },
   "city": {
     "provenance": "sf",

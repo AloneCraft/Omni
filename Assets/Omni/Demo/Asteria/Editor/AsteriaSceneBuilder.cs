@@ -1,0 +1,186 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using Omni.PlanetSurface;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using L=Omni.Logical;
+
+namespace Omni.Asteria.Editor{
+    /// <summary>
+    /// Assets/Omni/Demo/Asteria/Asteria.unity を、役割 ID（AsteriaGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
+    /// AsteriaAutomation の build コマンドから呼ばれます。MenuItem は追加しません。
+    /// 構成: LogicalWorld（原点 = 惑星アステリアの中心、AsteriaShading）の直下に Planet（AsteriaPlanetSurface）と Main Camera（RadialCamera）。
+    /// URP のライトは使いません（地表は AsteriaShading が書く主星の向きの global で照らします）。
+    /// 形はすべて実行時に生成するので、保存する資産は材質・LOD の定義と、共有の LOD が要求する 4×2 の空の基礎データだけです。
+    /// </summary>
+    public static class AsteriaSceneBuilder{
+        public const string Folder="Assets/Omni/Demo/Asteria";
+        public const string ScenePath=Folder+"/Asteria.unity";
+        public const string SurfaceShaderPath=Folder+"/Shaders/AsteriaSurface.shader";
+        public const string SurfaceMaterialPath=Folder+"/Materials/AsteriaSurface.mat";
+        public const string SurfaceDefinitionPath=Folder+"/Configuration/AsteriaSurface.asset";
+        public const string BaseHeightPath=Folder+"/Configuration/AsteriaBaseHeight.bytes";
+        public const string BaseAlbedoPath=Folder+"/Configuration/AsteriaBaseAlbedo.asset";
+        /// <summary>共有の LOD が要求する基礎データの大きさ（Asteria の高さは AsteriaHeightSource が返すので、中身は使いません）。</summary>
+        public const int BaseWidth=4,BaseRows=2;
+        /// <summary>Edit モードの初期カメラ: 北緯 10°・経度 10° の上空 20,000 km から惑星の中心を見ます（物語のカメラは Director が動かします）。</summary>
+        public const double InitialLatitude=10,InitialLongitude=10,InitialAltitude=2e7;
+
+        /// <summary>Scene を生成・差分更新して保存します。呼出し前のアクティブ Scene へ戻し、自分で開いた Scene は閉じます。</summary>
+        public static string Build(){
+            if(EditorApplication.isPlaying||EditorApplication.isCompiling){throw new InvalidOperationException("Play とコンパイルの終了が必要です。");}
+            Scene previous=SceneManager.GetActiveScene();
+            foreach(string dir in new[]{"Configuration","Materials"}){Directory.CreateDirectory(Folder+"/"+dir);}
+            Scene scene=SceneManager.GetSceneByPath(ScenePath);
+            bool opened=false;
+            if(!scene.IsValid()){
+                // 開いているのが無題で未変更の Scene だけなら置き換えます（Unity は無題の Scene の横へ加算で開けないため）。
+                bool replaceUntitled=SceneManager.sceneCount==1&&string.IsNullOrEmpty(previous.path)&&!previous.isDirty;
+                OpenSceneMode openMode=replaceUntitled?OpenSceneMode.Single:OpenSceneMode.Additive;
+                if(File.Exists(ScenePath)){scene=EditorSceneManager.OpenScene(ScenePath,openMode);}
+                else{scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,replaceUntitled?NewSceneMode.Single:NewSceneMode.Additive);EditorSceneManager.SaveScene(scene,ScenePath);}
+                opened=!replaceUntitled;
+            }
+            if(scene.isDirty){throw new InvalidOperationException("Asteria に未保存の変更があります。保存または破棄してから生成してください。");}
+            try{
+                SceneManager.SetActiveScene(scene);
+                string report=Populate(scene);
+                EditorSceneManager.MarkSceneDirty(scene);
+                if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("Asteria の保存に失敗しました。");}
+                AssetDatabase.SaveAssets();
+                // 材質を更新しても BRG 用の複製（sidecar）は自動では作り直されないため、読み込み中 Scene の sidecar を照合します。
+                report+="\n"+Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
+                Debug.Log("[Asteria] Scene を生成しました。\n"+report);
+                return report;
+            }finally{
+                if(previous.IsValid()&&previous.isLoaded&&previous!=scene){SceneManager.SetActiveScene(previous);}
+                if(opened&&!scene.isDirty&&previous!=scene&&SceneManager.sceneCount>1){EditorSceneManager.CloseScene(scene,true);}
+            }
+        }
+
+        private static string Populate(Scene scene){
+            TextAsset worldAsset=Load<TextAsset>(AsteriaWorld.AssetPath);
+            AsteriaWorld world=AsteriaWorld.FromAsset(worldAsset);
+            GameObject worldObject=RootObject(scene,"LogicalWorld");
+            L.Transform worldPose=worldObject.GetComponent<L.Transform>();
+            if(worldPose==null){worldPose=worldObject.AddComponent<L.Transform>();}
+            worldPose.LocalPosition=L.Vector3.Zero;worldPose.LocalRotation=L.Quaternion.Identity;worldPose.SyncUnityTransform();
+            L.Transform planet=Child(worldObject.transform,"Planet",L.Vector3.Zero,L.Quaternion.Identity);
+            InitialCameraPose(world.PlanetRadius,out L.Vector3 cameraPosition,out L.Quaternion cameraRotation);
+            L.Transform cameraPose=Child(worldObject.transform,"Main Camera",cameraPosition,cameraRotation);
+            ConfigureCamera(cameraPose.gameObject);
+            var shading=worldObject.GetComponent<AsteriaShading>();if(shading==null){shading=worldObject.AddComponent<AsteriaShading>();}
+            shading.Configure(worldAsset,planet.transform);EditorUtility.SetDirty(shading);
+            PlanetSurfaceDefinition definition=SurfaceDefinition(world);
+            Material material=SurfaceMaterial();
+            var surface=planet.GetComponent<AsteriaPlanetSurface>();if(surface==null){surface=planet.gameObject.AddComponent<AsteriaPlanetSurface>();}
+            surface.Configure(definition,material,cameraPose,shading);EditorUtility.SetDirty(surface);
+            RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
+            RenderSettings.skybox=null;RenderSettings.sun=null;
+            return FormattableString.Invariant($"radius={world.PlanetRadius:R} m; maximumLevel={definition.MaximumLevel}; camera altitude={InitialAltitude:R} m above ({InitialLatitude},{InitialLongitude})");
+        }
+
+        /// <summary>緯度・経度の上空から惑星の中心を見る姿勢（天体座標 = LogicalWorld の座標。北を画面の上にします）。</summary>
+        internal static void InitialCameraPose(double radius,out L.Vector3 position,out L.Quaternion rotation){
+            AsteriaFrames.BodyFromLatLon(InitialLatitude,InitialLongitude,out double x,out double y,out double z);
+            double r=radius+InitialAltitude;
+            position=AsteriaMath.Vector(x*r,y*r,z*r);
+            rotation=AsteriaMath.Rotation(Quaternion.LookRotation(new Vector3((float)-x,(float)-y,(float)-z),Vector3.forward));
+        }
+
+        /// <summary>
+        /// 地表の LOD の定義: 半径は寸法表、最大階層 20（頂点間隔 約0.78 m）、セル 6 画素。
+        /// 共有の LOD は基礎データ（高さとアルベド）の大きさからメモリの上限を見積もるので、4×2 の空の値を入れます（描画には使いません）。
+        /// 起伏比 0・帯域 1（共有の詳細アトラスは使わない）、岩なし。
+        /// </summary>
+        private static PlanetSurfaceDefinition SurfaceDefinition(AsteriaWorld world){
+            if(!File.Exists(BaseHeightPath)||new FileInfo(BaseHeightPath).Length!=BaseWidth*BaseRows*4){
+                File.WriteAllBytes(BaseHeightPath,new byte[BaseWidth*BaseRows*4]);
+                AssetDatabase.ImportAsset(BaseHeightPath,ImportAssetOptions.ForceSynchronousImport);
+            }
+            var albedo=AssetDatabase.LoadAssetAtPath<Texture2D>(BaseAlbedoPath);
+            if(albedo==null){
+                albedo=new Texture2D(BaseWidth,BaseRows,TextureFormat.RGBA32,false){name="AsteriaBaseAlbedo"};
+                var gray=new Color32[BaseWidth*BaseRows];
+                for(int i=0;i<gray.Length;i++){gray[i]=new Color32(128,128,128,255);}
+                albedo.SetPixels32(gray);albedo.Apply(false,false);
+                AssetDatabase.CreateAsset(albedo,BaseAlbedoPath);
+            }
+            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(SurfaceDefinitionPath);
+            if(definition==null){definition=ScriptableObject.CreateInstance<PlanetSurfaceDefinition>();AssetDatabase.CreateAsset(definition,SurfaceDefinitionPath);}
+            definition.Configure("Asteria",world.PlanetRadius,20,6);
+            string hash;
+            using(var sha=SHA256.Create()){hash=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(BaseHeightPath))).Replace("-","").ToLowerInvariant();}
+            var generation=new SurfaceGenerationSettings{Seed=(int)(world.Seed&0x7FFFFFFF),AlgorithmVersion=1,LargestDetailMeters=64,ReliefRatio=0,BandCount=1};
+            definition.ConfigureBaseData(Load<TextAsset>(BaseHeightPath),albedo,BaseWidth,BaseRows,hash,generation);
+            definition.Rocks.DensityPerSquareMeter=0;
+            EditorUtility.SetDirty(definition);
+            return definition;
+        }
+
+        private static Material SurfaceMaterial(){
+            Shader shader=Load<Shader>(SurfaceShaderPath);
+            var material=AssetDatabase.LoadAssetAtPath<Material>(SurfaceMaterialPath);
+            if(material==null){material=new Material(shader){name="AsteriaSurface"};AssetDatabase.CreateAsset(material,SurfaceMaterialPath);}
+            if(material.shader!=shader){material.shader=shader;}
+            material.SetFloat("_SurfaceMorphEnabled",1);
+            material.SetVector("_AsteriaBody",Vector4.zero);
+            material.enableInstancing=false;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Camera ConfigureCamera(GameObject g){
+            g.tag="MainCamera";
+            Camera camera=g.GetComponent<Camera>();if(camera==null){camera=g.AddComponent<Camera>();}
+            camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
+            camera.orthographic=false;camera.fieldOfView=40;camera.nearClipPlane=0.3f;camera.farClipPlane=1000;
+            var data=g.GetComponent<UniversalAdditionalCameraData>();if(data==null){data=g.AddComponent<UniversalAdditionalCameraData>();}
+            data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            data.requiresColorOption=CameraOverrideOption.UsePipelineSettings;data.requiresDepthOption=CameraOverrideOption.UsePipelineSettings;
+            RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
+            // SolarSystem・EarthToMoon・CosmicScale と同じ設定（ThresholdLinearLog、線形半径 100 m、論理 near 3 cm）。far は上限（恒星系の外縁まで見るため）。
+            radial.mode=RadialMode.ThresholdLinearLog;radial.linearRadius=100;radial.octaveStep=20;radial.autoRadialScale=true;
+            radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.Scalar.MaxValue;
+            if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
+            EditorUtility.SetDirty(camera);EditorUtility.SetDirty(data);EditorUtility.SetDirty(radial);
+            return camera;
+        }
+
+        private static GameObject RootObject(Scene scene,string id){
+            foreach(GameObject root in scene.GetRootGameObjects()){
+                var role=root.GetComponent<AsteriaGeneratedRole>();
+                if(role!=null&&role.Id==id){return root;}
+            }
+            foreach(GameObject root in scene.GetRootGameObjects()){if(root.name==id){throw new InvalidOperationException("生成役割名と未所有オブジェクトが競合しています: "+id);}}
+            var created=new GameObject(id);SceneManager.MoveGameObjectToScene(created,scene);
+            created.AddComponent<AsteriaGeneratedRole>().Configure(id);
+            return created;
+        }
+
+        /// <summary>Logical Transform を持つ生成子。Logical Transform は SetParent より先に付けます（祖先の検査ダイアログを出さないため）。</summary>
+        private static L.Transform Child(Transform parent,string id,L.Vector3 position,L.Quaternion rotation){
+            GameObject g=null;
+            for(int i=0;i<parent.childCount;i++){
+                Transform child=parent.GetChild(i);
+                var role=child.GetComponent<AsteriaGeneratedRole>();
+                if(role!=null&&role.Id==id){g=child.gameObject;break;}
+            }
+            if(g==null){g=new GameObject(id);g.AddComponent<L.Transform>();g.transform.SetParent(parent,false);g.AddComponent<AsteriaGeneratedRole>().Configure(id);}
+            var pose=g.GetComponent<L.Transform>();if(pose==null){pose=g.AddComponent<L.Transform>();}
+            pose.LocalPosition=position;pose.LocalRotation=rotation;pose.SyncUnityTransform();
+            return pose;
+        }
+
+        private static T Load<T>(string path) where T:UnityEngine.Object{
+            T asset=AssetDatabase.LoadAssetAtPath<T>(path);
+            if(asset==null){throw new FileNotFoundException("資産がありません: "+path);}
+            return asset;
+        }
+    }
+}

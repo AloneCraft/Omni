@@ -3,16 +3,22 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using Unity.Collections;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEditor.TestTools.TestRunner.Api;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using L=Omni.Logical;
 
 namespace Omni.Asteria.Editor{
     /// <summary>
     /// Asteria 専用のファイル要求ブリッジ。Temp/Asteria/request.txt を読み、response.txt へ結果を書きます（Tools/Invoke-Asteria.ps1）。
     /// 他のデモのブリッジ（Temp/CosmicScale など）とは別のファイルを使い、要求を奪い合いません。
-    /// コマンド: status | refresh | test
-    /// （Scene の生成・Play・撮影のコマンドは、Asteria.unity を作る段階で足します。）
+    /// コマンド: status | refresh | test | build | open | play | stop
+    ///   view:&lt;緯度&gt;:&lt;経度&gt;:&lt;高度 m&gt;[:&lt;俯角°&gt;[:&lt;方位°&gt;[:&lt;視野角°&gt;]]]  … Play 中のカメラを置きます（俯角 90 = 真下、方位 0 = 北、視野角は省略で惑星が収まる値）。
+    ///   shot:&lt;名前&gt;:&lt;緯度&gt;:&lt;経度&gt;:&lt;高度 m&gt;[:...]  … カメラを置き、地表の LOD の収束を待って撮影・検査します。
+    ///   shots  … M2 の遠景の標準ショット（100 万 km → 1,000 km）。
     /// </summary>
     [InitializeOnLoad]
     public static class AsteriaAutomation{
@@ -20,9 +26,23 @@ namespace Omni.Asteria.Editor{
         private const string Response="Temp/Asteria/response.txt";
         /// <summary>テスト結果などを置くフォルダー（プロジェクトの Logs の下、git の対象外）。</summary>
         public const string LogFolder="Logs/Asteria";
+        public const int CaptureWidth=1920,CaptureHeight=1080;
+        /// <summary>撮影の待機中に使う地表 LOD の更新予算（ミリ秒）。</summary>
+        private const double ShotUpdateBudgetMilliseconds=40;
+        /// <summary>地表の LOD の収束を待つ上限（秒）。過ぎたら未収束のまま撮り、記録します。</summary>
+        private const double ShotDeadlineSeconds=240;
         private static double s_Next;
+        private static Job s_Job;
         private static readonly string[] RelatedTests={
             "Omni.Editor.Tests.OmniProductSceneLayoutTests",
+        };
+
+        /// <summary>M2 の遠景の標準ショット（真下を見る。主星の直下点は北緯 5°・西経 40° なので、東経 20° は昼側）。</summary>
+        private static readonly string[] StandardShots={
+            "far1e6km:10:20:1e9",
+            "far1e5km:10:20:1e8",
+            "far1e4km:5:10:1e7",
+            "far1e3km:1.4:3.1:1e6",
         };
 
         static AsteriaAutomation(){EditorApplication.update+=Poll;}
@@ -30,11 +50,14 @@ namespace Omni.Asteria.Editor{
         private static void Poll(){
             if(EditorApplication.timeSinceStartup<s_Next||EditorApplication.isCompiling||EditorApplication.isUpdating){return;}
             s_Next=EditorApplication.timeSinceStartup+0.3;
+            if(s_Job!=null){PollJob();return;}
             if(!File.Exists(Request)){return;}
             string text=File.ReadAllText(Request).Trim();
             File.Delete(Request);
             try{
                 if(text=="test"){RunTests();return;}
+                if(text=="shots"){BeginShots(StandardShots);return;}
+                if(text.StartsWith("shot:",StringComparison.Ordinal)){BeginShots(new[]{text.Substring(5)});return;}
                 Write("OK\n"+Execute(text));
             }catch(Exception e){
                 Write("ERROR\n"+e);
@@ -47,22 +70,254 @@ namespace Omni.Asteria.Editor{
             File.WriteAllText(Response,body);
         }
 
+        private static double Number(string text)=>double.Parse(text,NumberStyles.Float,CultureInfo.InvariantCulture);
+
         internal static string Execute(string text){
             if(text=="status"){return Status();}
             if(text=="refresh"){
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
                 return "refreshed; compiling="+EditorApplication.isCompiling;
             }
+            if(text=="build"){return AsteriaSceneBuilder.Build();}
+            if(text=="open"){OpenSceneSingle();return "opened "+AsteriaSceneBuilder.ScenePath;}
+            if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
+            if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
+            if(text.StartsWith("view:",StringComparison.Ordinal)){Place(Shot.Parse(text));return Status();}
             throw new ArgumentException("未知のコマンド: "+text);
+        }
+
+        private static void OpenSceneSingle(){
+            if(EditorApplication.isPlaying){throw new InvalidOperationException("既に Play 中です。");}
+            Scene active=SceneManager.GetActiveScene();
+            if(active.path==AsteriaSceneBuilder.ScenePath&&SceneManager.sceneCount==1){return;}
+            var dirty=new List<string>();
+            for(int i=0;i<SceneManager.sceneCount;i++){Scene scene=SceneManager.GetSceneAt(i);if(scene.isDirty){dirty.Add(string.IsNullOrEmpty(scene.path)?"(untitled)":scene.path);}}
+            if(dirty.Count>0){throw new InvalidOperationException("未保存の Scene があるため Asteria を開きません: "+string.Join(", ",dirty));}
+            EditorSceneManager.OpenScene(AsteriaSceneBuilder.ScenePath,OpenSceneMode.Single);
         }
 
         private static string Status(){
             var b=new StringBuilder();
             b.AppendLine("project="+Path.GetFullPath("."));
             b.AppendLine("playing="+EditorApplication.isPlaying+" compiling="+EditorApplication.isCompiling);
+            b.AppendLine("activeScene="+SceneManager.GetActiveScene().path+" loadedScenes="+SceneManager.sceneCount);
             b.AppendLine("time="+DateTime.Now.ToString("HH:mm:ss",CultureInfo.InvariantCulture));
+            if(EditorApplication.isPlaying){
+                AsteriaPlanetSurface surface=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
+                if(surface!=null&&surface.Lod!=null){
+                    var d=surface.Diagnostics;
+                    b.AppendLine(FormattableString.Invariant($"lod leaves={d.LeafCount} renderers={d.RendererCount} level={d.DeepestLevel}/{d.DesiredLevel} altitude={d.ViewerAltitudeMeters:R} stage={surface.Lod.LastTerrainWorkStage} memoryOk={surface.Lod.SurfaceMemoryWithinBudget}"));
+                }else{b.AppendLine("lod=none");}
+                b.AppendLine("BRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
+                b.AppendLine("frame="+Time.frameCount+" dt="+Time.unscaledDeltaTime.ToString("0.0000",CultureInfo.InvariantCulture));
+            }
             return b.ToString();
         }
+
+        // ─────────────────────────── カメラの配置 ───────────────────────────
+
+        private sealed class Shot{
+            public string Label;
+            public double Latitude,Longitude,Altitude,Pitch=90,Heading,Fov=double.NaN;
+
+            /// <summary>名前:緯度:経度:高度[:俯角[:方位[:視野角]]]</summary>
+            public static Shot Parse(string spec){
+                string[] p=spec.Split(':');
+                if(p.Length<4||p.Length>7){throw new ArgumentException("名前:緯度:経度:高度[:俯角[:方位[:視野角]]] の形式で指定します: "+spec);}
+                var s=new Shot{Label=p[0],Latitude=Number(p[1]),Longitude=Number(p[2]),Altitude=Number(p[3])};
+                if(p.Length>4){s.Pitch=Number(p[4]);}
+                if(p.Length>5){s.Heading=Number(p[5]);}
+                if(p.Length>6){s.Fov=Number(p[6]);}
+                if(!(s.Altitude>0)||Math.Abs(s.Latitude)>90||!(s.Pitch>=-90&&s.Pitch<=90)){throw new ArgumentOutOfRangeException(nameof(spec),spec);}
+                return s;
+            }
+        }
+
+        private static Camera FindCamera(out L.Transform pose){
+            Camera camera=Camera.main;
+            if(camera==null){throw new InvalidOperationException("Main Camera がありません。");}
+            pose=camera.GetComponent<L.Transform>();
+            if(pose==null){throw new InvalidOperationException("Main Camera に Logical Transform がありません。");}
+            return camera;
+        }
+
+        /// <summary>
+        /// カメラを緯度・経度の上空（惑星の半径からの高度）に置きます。俯角 90 で真下（方位の向きを画面の上）、0 で水平。
+        /// 天体座標は LogicalWorld の座標と同じ（惑星は原点で回転なし）。位置は倍精度から Logical へ直接変換します。
+        /// </summary>
+        private static void Place(Shot shot){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
+            if(shading==null){throw new InvalidOperationException("AsteriaShading がありません。");}
+            double radius=shading.World.PlanetRadius;
+            Camera camera=FindCamera(out L.Transform pose);
+            double lat=shot.Latitude*Math.PI/180,lon=shot.Longitude*Math.PI/180;
+            AsteriaFrames.BodyFromLatLon(shot.Latitude,shot.Longitude,out double ux,out double uy,out double uz);
+            // 天体座標での東（経度の増える向き）と北（緯度の増える向き）。
+            double ex=Math.Cos(lon),ey=-Math.Sin(lon),ez=0;
+            double nx=-Math.Sin(lat)*Math.Sin(lon),ny=-Math.Sin(lat)*Math.Cos(lon),nz=Math.Cos(lat);
+            double h=shot.Heading*Math.PI/180,p=shot.Pitch*Math.PI/180;
+            double hx=Math.Cos(h)*nx+Math.Sin(h)*ex,hy=Math.Cos(h)*ny+Math.Sin(h)*ey,hz=Math.Cos(h)*nz+Math.Sin(h)*ez;
+            var forward=new Vector3((float)(Math.Cos(p)*hx-Math.Sin(p)*ux),(float)(Math.Cos(p)*hy-Math.Sin(p)*uy),(float)(Math.Cos(p)*hz-Math.Sin(p)*uz));
+            var up=new Vector3((float)(Math.Sin(p)*hx+Math.Cos(p)*ux),(float)(Math.Sin(p)*hy+Math.Cos(p)*uy),(float)(Math.Sin(p)*hz+Math.Cos(p)*uz));
+            double r=radius+shot.Altitude;
+            pose.LocalPosition=AsteriaMath.Vector(ux*r,uy*r,uz*r);
+            pose.LocalRotation=AsteriaMath.Rotation(Quaternion.LookRotation(forward,up));
+            pose.SyncUnityTransform();
+            double fov=shot.Fov;
+            if(double.IsNaN(fov)){
+                // 惑星の円盤の直径の 1.25 倍が画面の縦に収まる視野角（0.5〜60°）。
+                double angular=2*Math.Asin(Math.Min(1,radius/r))*180/Math.PI;
+                fov=Math.Clamp(angular*1.25,0.5,60);
+            }
+            camera.fieldOfView=(float)fov;
+            shot.Fov=fov;
+        }
+
+        // ─────────────────────────── 撮影 ───────────────────────────
+
+        private sealed class Job{
+            public string Folder;
+            public readonly Queue<Shot> Shots=new();
+            public Shot Current;
+            public double Placed,LeavesSince,ReadySince=-1;
+            public int LastLeaves=-1;
+            public readonly StringBuilder Report=new();
+            public int Passed,Failed;
+        }
+
+        private static void BeginShots(string[] specs){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ撮影できます（play を先に実行してください）。");}
+            var job=new Job{Folder=LogFolder+"/Shots/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
+            foreach(string spec in specs){job.Shots.Enqueue(Shot.Parse(spec));}
+            Directory.CreateDirectory(job.Folder);
+            s_Job=job;
+        }
+
+        private static void PollJob(){
+            Job job=s_Job;
+            try{
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("撮影中に Play が終了しました。");}
+                AsteriaPlanetSurface surface=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
+                if(surface==null||surface.Lod==null){throw new InvalidOperationException("惑星の地表の LOD がありません。");}
+                double now=EditorApplication.timeSinceStartup;
+                if(job.Current==null){
+                    if(job.Shots.Count==0){Finish(job);return;}
+                    job.Current=job.Shots.Dequeue();
+                    Place(job.Current);
+                    surface.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);
+                    job.Placed=now;job.LeavesSince=now;job.LastLeaves=-1;job.ReadySince=-1;
+                    return;
+                }
+                // 収束の判定（EarthToMoon と同じ）: 必要な階層に達して作業がない、または葉の数が 5 秒変わらない状態が 2 秒続く。
+                var d=surface.Diagnostics;
+                if(d.LeafCount!=job.LastLeaves){job.LastLeaves=d.LeafCount;job.LeavesSince=now;}
+                bool idle=d.DesiredLevel>0&&d.DeepestLevel>=d.DesiredLevel&&surface.Lod.LastTerrainWorkStage=="idle";
+                bool ready=(idle||now-job.LeavesSince>=5)&&now-job.Placed>=2;
+                if(!ready){job.ReadySince=-1;}else if(job.ReadySince<0){job.ReadySince=now;}
+                bool expired=now-job.Placed>ShotDeadlineSeconds;
+                if(!expired&&(job.ReadySince<0||now-job.ReadySince<2)){return;}
+                surface.OverrideUpdateBudget(null);
+                string lod=FormattableString.Invariant($"settled={!expired} waited={now-job.Placed:0}s level={d.DeepestLevel}/{d.DesiredLevel} leaves={d.LeafCount} renderers={d.RendererCount} stage={surface.Lod.LastTerrainWorkStage}");
+                job.Report.AppendLine(Capture(job,job.Current,lod));
+                job.Current=null;
+            }catch(Exception e){
+                s_Job=null;
+                AsteriaPlanetSurface surface=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>():null;
+                if(surface!=null){surface.OverrideUpdateBudget(null);}
+                Write("ERROR\n"+job.Report+"\n"+e);Debug.LogException(e);
+            }
+        }
+
+        private static void Finish(Job job){
+            s_Job=null;
+            string summary=FormattableString.Invariant($"passed={job.Passed} failed={job.Failed} folder={Path.GetFullPath(job.Folder)}");
+            File.WriteAllText(job.Folder+"/summary.txt",summary+"\n"+job.Report);
+            Write((job.Failed>0?"ERROR\n":"OK\n")+summary+"\n"+job.Report+Status());
+        }
+
+        /// <summary>
+        /// 受入ショット: PNG（ポストエフェクトあり）と、黒背景・ポストエフェクトなしの線形値の検査。
+        /// 合格条件: NaN/Inf が 0、真下を見るショットでは惑星の円盤（投影した半径）の画素の 9 割以上に描画があること（背景だけの画像は不合格）。
+        /// 斜めのショットは描画がある画素が 1 割以上あることだけを見ます。
+        /// </summary>
+        private static string Capture(Job job,Shot shot,string lod){
+            Camera camera=FindCamera(out _);
+            string png=RenderPng(camera,job.Folder,shot.Label);
+            float[] pixels=RenderLinear(camera);
+            AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
+            double radius=shading.World.PlanetRadius,r=radius+shot.Altitude;
+            bool nadir=Math.Abs(shot.Pitch-90)<1e-9;
+            double discPixels=Math.Tan(Math.Asin(Math.Min(1,radius/r)))/Math.Tan(shot.Fov*Math.PI/360)*CaptureHeight*0.5;
+            int nonFinite=0,lit=0,disc=0,litDisc=0;
+            double maxLuminance=0;
+            for(int y=0;y<CaptureHeight;y++){
+                for(int x=0;x<CaptureWidth;x++){
+                    int i=(y*CaptureWidth+x)*3;
+                    float cr=pixels[i],cg=pixels[i+1],cb=pixels[i+2];
+                    if(!float.IsFinite(cr)||!float.IsFinite(cg)||!float.IsFinite(cb)){nonFinite++;continue;}
+                    double luminance=0.2126*cr+0.7152*cg+0.0722*cb;
+                    bool on=luminance>1e-4;
+                    if(on){lit++;maxLuminance=Math.Max(maxLuminance,luminance);}
+                    double dx=x+0.5-CaptureWidth*0.5,dy=y+0.5-CaptureHeight*0.5;
+                    // 縁の 2 画素は判定から外します（アンチエイリアスと LOD の粗さ）。
+                    if(dx*dx+dy*dy<(discPixels-2)*(discPixels-2)){disc++;if(on){litDisc++;}}
+                }
+            }
+            double total=(double)CaptureWidth*CaptureHeight;
+            bool covered=nadir?disc>0&&litDisc>=0.9*disc:lit>=0.1*total;
+            bool passed=nonFinite==0&&covered;
+            if(passed){job.Passed++;}else{job.Failed++;}
+            string line=FormattableString.Invariant($"{shot.Label}: {(passed?"PASS":"FAIL")} nonFinite={nonFinite} lit={lit/total:P1} disc={disc} litDisc={(disc>0?litDisc/(double)disc:0):P1} discRadiusPx={discPixels:0} maxLum={maxLuminance:0.###} fov={shot.Fov:0.###} {lod}");
+            File.WriteAllText(job.Folder+"/"+shot.Label+".txt",line+"\npng="+png+"\n");
+            return line;
+        }
+
+        /// <summary>Main Camera を 1920x1080 の RenderTexture へ描画し PNG で保存します（CosmicScaleAutomation と同じ手順の複製）。</summary>
+        private static string RenderPng(Camera camera,string folder,string label){
+            var target=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGB32){name="AsteriaCapture"};
+            RenderTexture previous=camera.targetTexture;
+            try{
+                camera.targetTexture=target;camera.Render();
+                RenderTexture active=RenderTexture.active;RenderTexture.active=target;
+                var image=new Texture2D(CaptureWidth,CaptureHeight,TextureFormat.RGB24,false);
+                image.ReadPixels(new Rect(0,0,CaptureWidth,CaptureHeight),0,0);image.Apply();
+                RenderTexture.active=active;
+                Directory.CreateDirectory(folder);
+                string path=Path.GetFullPath(folder+"/"+label+".png");
+                File.WriteAllBytes(path,image.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(image);
+                return path;
+            }finally{camera.targetTexture=previous;target.Release();UnityEngine.Object.DestroyImmediate(target);}
+        }
+
+        /// <summary>黒背景・ポストエフェクトなしで浮動小数の線形値として描画し、RGB 配列（行は下から上）を返します。</summary>
+        private static float[] RenderLinear(Camera camera){
+            var target=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGBFloat,RenderTextureReadWrite.Linear){name="AsteriaMetrics"};
+            RenderTexture previous=camera.targetTexture;CameraClearFlags flags=camera.clearFlags;Color background=camera.backgroundColor;
+            var cameraData=camera.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            bool postProcessing=cameraData!=null&&cameraData.renderPostProcessing;
+            try{
+                camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
+                if(cameraData!=null){cameraData.renderPostProcessing=false;}
+                camera.targetTexture=target;camera.Render();
+                RenderTexture active=RenderTexture.active;RenderTexture.active=target;
+                var image=new Texture2D(CaptureWidth,CaptureHeight,TextureFormat.RGBAFloat,false,true);
+                image.ReadPixels(new Rect(0,0,CaptureWidth,CaptureHeight),0,0);image.Apply();
+                RenderTexture.active=active;
+                NativeArray<float> data=image.GetPixelData<float>(0);
+                var rgb=new float[CaptureWidth*CaptureHeight*3];
+                for(int i=0;i<CaptureWidth*CaptureHeight;i++){rgb[i*3]=data[i*4];rgb[i*3+1]=data[i*4+1];rgb[i*3+2]=data[i*4+2];}
+                UnityEngine.Object.DestroyImmediate(image);
+                return rgb;
+            }finally{
+                camera.clearFlags=flags;camera.backgroundColor=background;camera.targetTexture=previous;
+                if(cameraData!=null){cameraData.renderPostProcessing=postProcessing;}
+                target.Release();UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        // ─────────────────────────── テスト ───────────────────────────
 
         private static void RunTests(){
             var api=ScriptableObject.CreateInstance<TestRunnerApi>();

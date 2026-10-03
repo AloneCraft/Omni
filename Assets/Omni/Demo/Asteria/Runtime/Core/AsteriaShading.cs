@@ -1,0 +1,195 @@
+using System;
+using UnityEngine;
+using UnityEngine.Rendering;
+using L=Omni.Logical;
+
+namespace Omni.Asteria{
+    /// <summary>
+    /// Asteria.unity の LogicalWorld に付き、寸法表（Data/AsteriaWorld.json）から配置の規則を作り、Asteria のシェーダーへ global の値を渡します。
+    /// ・海岸と結晶の格子（L7 の格子点の大陸と結晶の値、RGFloat）と区（L8）の稼働（R8、ミップマップ付き）を、起動時に 6 面のテクスチャへ焼きます
+    ///   （保存しない実行時の生成物）。
+    /// ・赤道帯・子午線・峡谷などの規則の値を global に書きます（BRG は材質を一度しか写さないため、材質の値にしない）。
+    /// ・カメラごとに、カメラの惑星座標（倍精度で求めた Logical の差）と主星の向きを書きます。
+    /// 惑星（Planet の AsteriaPlanetSurface）はここから同じ配置の規則を受け取り、高さ源を作ります。
+    /// </summary>
+    [ExecuteAlways]
+    [DisallowMultipleComponent]
+    public sealed class AsteriaShading:MonoBehaviour{
+        private static readonly int CameraPlanetId=Shader.PropertyToID("_AsteriaCameraPlanet");
+        private static readonly int SunDirectionId=Shader.PropertyToID("_AsteriaSunDirection");
+        private static readonly int SunColorId=Shader.PropertyToID("_AsteriaSunColor");
+        private static readonly int ParamsId=Shader.PropertyToID("_AsteriaParams");
+        private static readonly int CoastGridId=Shader.PropertyToID("_AsteriaCoastGrid");
+        private static readonly int DistrictsId=Shader.PropertyToID("_AsteriaDistricts");
+
+        [SerializeField]private TextAsset m_World;
+        [SerializeField]private Transform m_Planet;
+        /// <summary>主星が真上にある地点（緯度・経度、度）。M2 の撮影用の固定値。物語の時刻からの計算は M5 で置き換えます。</summary>
+        [SerializeField]private Vector2 m_SubsolarLatLon=new Vector2(5,-40);
+        [SerializeField]private float m_NightLights=1.5f;
+        [SerializeField]private float m_Ambient=0.02f;
+        [SerializeField]private float m_Exposure=1.0f;
+
+        // 実行時の生成物（Editor のドメイン再読込で古い値が戻らないよう、保存しない）
+        [NonSerialized]private AsteriaWorld world;
+        [NonSerialized]private AsteriaLayout layout;
+        [NonSerialized]private Texture2DArray gridTexture;
+        [NonSerialized]private Texture2DArray districtTexture;
+
+        /// <summary>寸法表（初めて読むときに解析します）。</summary>
+        public AsteriaWorld World{
+            get{
+                this.EnsureInitialized();
+                return this.world;
+            }
+        }
+
+        /// <summary>配置の規則。</summary>
+        public AsteriaLayout Layout{
+            get{
+                this.EnsureInitialized();
+                return this.layout;
+            }
+        }
+
+        /// <summary>主星へ向かう単位方向（天体座標）。</summary>
+        public Vector3 SunDirection{
+            get{
+                AsteriaFrames.BodyFromLatLon(this.m_SubsolarLatLon.x,this.m_SubsolarLatLon.y,out double x,out double y,out double z);
+                return new Vector3((float)x,(float)y,(float)z);
+            }
+        }
+
+        /// <summary>Editor の組み立てから参照を設定します。</summary>
+        public void Configure(TextAsset world,Transform planet){
+            this.m_World=world;
+            this.m_Planet=planet;
+            this.world=null;
+            this.layout=null;
+            this.ReleaseTexture();
+            if(this.isActiveAndEnabled){this.EnsureInitialized();}
+        }
+
+        /// <summary>主星が真上にある地点を変えます（撮影や物語の時刻から）。</summary>
+        public void SetSubsolarPoint(double latitudeDeg,double longitudeDeg){
+            this.m_SubsolarLatLon=new Vector2((float)latitudeDeg,(float)longitudeDeg);
+        }
+
+        private void OnEnable(){
+            RenderPipelineManager.beginCameraRendering+=this.BeginCamera;
+            // AddComponent の直後（Configure の前）は寸法表が未設定なので、Configure まで待ちます。
+            if(this.m_World!=null){this.EnsureInitialized();}
+        }
+
+        private void OnDisable(){
+            RenderPipelineManager.beginCameraRendering-=this.BeginCamera;
+            Shader.SetGlobalVector(CameraPlanetId,Vector4.zero);
+            this.ReleaseTexture();
+        }
+
+        private void ReleaseTexture(){
+            Release(ref this.gridTexture);
+            Release(ref this.districtTexture);
+        }
+
+        private static void Release(ref Texture2DArray texture){
+            if(texture==null){return;}
+            if(Application.isPlaying){Destroy(texture);}else{DestroyImmediate(texture);}
+            texture=null;
+        }
+
+        private void EnsureInitialized(){
+            if(this.layout!=null&&this.gridTexture!=null&&this.districtTexture!=null){return;}
+            if(this.m_World==null){throw new InvalidOperationException("AsteriaShading に寸法表（AsteriaWorld.json）が設定されていません。AsteriaSceneBuilder を実行してください。");}
+            this.world??=AsteriaWorld.FromAsset(this.m_World);
+            if(Math.Abs(this.world.Node("megastructures","meridian").Number("longitudeDeg"))>1e-12){
+                throw new NotSupportedException("地表のシェーダーは子午線の経度 0° を前提にしています（AsteriaLayout.hlsl）。");
+            }
+            this.layout??=new AsteriaLayout(this.world);
+            this.UploadLayout();
+        }
+
+        private void UploadLayout(){
+            int n=1<<this.layout.CoastCellLevel,m=n+1;
+            if(this.gridTexture==null){
+                // 格子点の値はシェーダーが整数座標で読み（Load）、C# と同じ三角形補間をします（フィルタリングしない）。
+                float[] grid=this.layout.BakeCoastGrid();
+                this.gridTexture=new Texture2DArray(m,m,6,TextureFormat.RGFloat,false,true){
+                    name="AsteriaCoastGrid",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp,hideFlags=HideFlags.HideAndDontSave,
+                };
+                var slice=new float[m*m*2];
+                for(int face=0;face<6;face++){
+                    Array.Copy(grid,face*m*m*2,slice,0,m*m*2);
+                    this.gridTexture.SetPixelData(slice,0,face);
+                }
+                this.gridTexture.Apply(false,true);
+            }
+            Shader.SetGlobalTexture(CoastGridId,this.gridTexture);
+            if(this.districtTexture==null){
+                // 区（L8）の稼働。区の中心が texel の中心なので、双線形で区の間を補間し、遠景はミップマップの平均で引きます。
+                const int d=256;
+                byte[] districts=this.layout.BakeDistrictActivity();
+                this.districtTexture=new Texture2DArray(d,d,6,TextureFormat.R8,true,true){
+                    name="AsteriaDistricts",filterMode=FilterMode.Trilinear,wrapMode=TextureWrapMode.Clamp,hideFlags=HideFlags.HideAndDontSave,
+                };
+                var slice=new byte[d*d];
+                for(int face=0;face<6;face++){
+                    Array.Copy(districts,face*d*d,slice,0,d*d);
+                    this.districtTexture.SetPixelData(slice,0,face);
+                }
+                this.districtTexture.Apply(true,true);
+            }
+            Shader.SetGlobalTexture(DistrictsId,this.districtTexture);
+            uint seed=this.layout.Seed;
+            Shader.SetGlobalVector("_AsteriaLayout0",new Vector4((float)this.layout.Radius,seed&0xFFFF,seed>>16,n));
+            Shader.SetGlobalVector("_AsteriaLayout3",new Vector4((float)this.layout.SeaThreshold,(float)this.layout.CrystalThreshold,(float)this.layout.CoastCellSize,0));
+            Shader.SetGlobalVector("_AsteriaLayout1",new Vector4((float)this.layout.ActiveFraction,(float)AsteriaLayout.CentralCityRadius,(float)this.layout.PlazaRadius,(float)this.layout.CanyonHalfWidth));
+            Shader.SetGlobalVector("_AsteriaLayout2",new Vector4((float)this.layout.BeltHalfAngle,(float)this.layout.MeridianHalfWidth,(float)this.layout.HubRadius,(float)this.layout.SouthNodeRadius));
+            AsteriaLayout.Disc[] crystals=this.layout.CrystalFields;
+            AsteriaLayout.Disc[] rings=this.layout.OceanRings;
+            AsteriaLayout.ArcEnds[] arcs=this.layout.CanyonArcs;
+            const int Max=4;
+            if(crystals.Length>Max||rings.Length>Max||arcs.Length>Max){throw new NotSupportedException("結晶の円・海上のリング・峡谷の弧は、それぞれ 4 つまでです（AsteriaLayout.hlsl）。");}
+            Shader.SetGlobalVector("_AsteriaLayoutCounts",new Vector4(crystals.Length,rings.Length,arcs.Length,(float)this.layout.OceanRingHalfWidth));
+            Shader.SetGlobalVector("_AsteriaSpire",Disc(this.layout.Spire,0));
+            Shader.SetGlobalVector("_AsteriaLayered",Disc(this.layout.Layered,this.layout.Layered.Radius));
+            Shader.SetGlobalVector("_AsteriaArtificialSea",Disc(this.layout.ArtificialSea,this.layout.ArtificialSea.Radius));
+            var crystalArray=new Vector4[Max];
+            var ringArray=new Vector4[Max];
+            var arcA=new Vector4[Max];
+            var arcB=new Vector4[Max];
+            for(int i=0;i<crystals.Length;i++){crystalArray[i]=Disc(crystals[i],crystals[i].Radius);}
+            for(int i=0;i<rings.Length;i++){ringArray[i]=Disc(rings[i],rings[i].Radius);}
+            for(int i=0;i<arcs.Length;i++){
+                arcA[i]=new Vector4((float)arcs[i].Ax,(float)arcs[i].Ay,(float)arcs[i].Az,0);
+                arcB[i]=new Vector4((float)arcs[i].Bx,(float)arcs[i].By,(float)arcs[i].Bz,0);
+            }
+            Shader.SetGlobalVectorArray("_AsteriaCrystals",crystalArray);
+            Shader.SetGlobalVectorArray("_AsteriaOceanRings",ringArray);
+            Shader.SetGlobalVectorArray("_AsteriaCanyonA",arcA);
+            Shader.SetGlobalVectorArray("_AsteriaCanyonB",arcB);
+        }
+
+        private static Vector4 Disc(AsteriaLayout.Disc d,double w)=>new Vector4((float)d.X,(float)d.Y,(float)d.Z,(float)w);
+
+        private void Update(){
+            if(this.layout==null){return;}
+            Vector3 sun=this.SunDirection;
+            Shader.SetGlobalVector(SunDirectionId,new Vector4(sun.x,sun.y,sun.z,1));
+            // 5,013 K の黒体（線形 sRGB、最大成分 1 に正規化）
+            Shader.SetGlobalVector(SunColorId,new Vector4(1.0f,0.80f,0.65f,this.m_Exposure));
+            Shader.SetGlobalVector(ParamsId,new Vector4(Time.time,this.m_NightLights,this.m_Ambient,0));
+        }
+
+        private void BeginCamera(ScriptableRenderContext context,Camera camera){
+            if(this.layout==null){return;}
+            this.Update();
+            Vector4 value=Vector4.zero;
+            if(this.m_Planet!=null&&AsteriaMath.TryGetEye(camera,out L.Position3 eye)&&AsteriaMath.TryGetWorldPosition(this.m_Planet,out L.Position3 planet)&&
+               AsteriaMath.TryDifference(eye,planet,out double x,out double y,out double z)){
+                value=new Vector4((float)x,(float)y,(float)z,1);
+            }
+            Shader.SetGlobalVector(CameraPlanetId,value);
+        }
+    }
+}

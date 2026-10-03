@@ -7,7 +7,7 @@ namespace Omni.Asteria.Tests{
     /// <summary>
     /// 惑星配置の規則の C# 版（AsteriaLayout）が、基準実装（仕様/Asteria/blender/asteria_layout.py）と同じ結果を返すことを確かめます。
     /// 参照値は Fixtures/AsteriaLayoutReference.json（仕様/Asteria/tools/make_layout_fixture.py が生成）。
-    /// 整数ハッシュは完全一致、ノイズは 1e-12 以内、区域は三角関数の最後の桁の差で区画の境目にある点だけ食い違ってよい（0.2% まで）。
+    /// 整数ハッシュは完全一致、ノイズと海岸の格子点の値は 1e-12 以内、区域は三角関数の最後の桁の差で境目にある点だけ食い違ってよい（0.2% まで）。
     /// </summary>
     public sealed class AsteriaLayoutTests{
         private const string FixturePath="Assets/Development/Tests/EditMode/Asteria/Fixtures/AsteriaLayoutReference.json";
@@ -67,6 +67,57 @@ namespace Omni.Asteria.Tests{
             Assert.That(toneMismatch,Is.LessThanOrEqualTo(allowed),"区の稼働・明るさの食い違い");
             // すべての区域の種類が参照値に含まれている（どの規則も検査されている）
             for(int z=0;z<perZone.Length;z++){Assert.That(perZone[z],Is.GreaterThan(0),((AsteriaZone)z).ToString());}
+        }
+
+        [Test]
+        public void CoastGridMatchesTheReference(){
+            var layout=new AsteriaLayout(this.world);
+            foreach(object row in this.List("coastGrid")){
+                var r=(List<object>)row;
+                layout.CoastGridValue((int)(double)r[0],(int)(double)r[1],(int)(double)r[2],out double continent,out double crystal);
+                Assert.That(continent,Is.EqualTo((double)r[3]).Within(1e-12));
+                Assert.That(crystal,Is.EqualTo((double)r[4]).Within(1e-12));
+            }
+        }
+
+        /// <summary>地表のシェーダーへ渡す区の稼働（焼いた値）は、基準実装の区の稼働と同じ（遠景の灯りと近景の建物が同じ規則）。</summary>
+        [Test]
+        public void BakedDistrictActivityMatchesTheReference(){
+            var layout=new AsteriaLayout(this.world);
+            byte[] baked=layout.BakeDistrictActivity();
+            List<object> lat=this.List("latitudeDeg"),lon=this.List("longitudeDeg"),active=this.List("active");
+            int mismatch=0;
+            for(int i=0;i<lat.Count;i++){
+                AsteriaCube.FromLatLon((double)lat[i],(double)lon[i],out double x,out double y,out double z);
+                AsteriaCube.Face(x,y,z,out int face,out double a,out double b);
+                AsteriaCube.Cell(a,b,8,out long ix,out long iy,out _,out _);
+                bool on=baked[(face*256+iy)*256+ix]==255;
+                if(on!=((int)(double)active[i]==1)){mismatch++;}
+            }
+            Assert.That(mismatch,Is.LessThanOrEqualTo(Math.Max(1,lat.Count/500)),"区の稼働の食い違い");
+        }
+
+        /// <summary>
+        /// 高さ源と地表のシェーダーが使う岸の符号付きの距離は、区域の海・陸と同じ側を向く（地形の岸と色の岸がずれない）。
+        /// 人工の海の円と、海・陸以外の区域（赤道帯など）は対象外です。
+        /// </summary>
+        [Test]
+        public void CoastSignedDistanceAgreesWithZones(){
+            var layout=new AsteriaLayout(this.world);
+            var rng=new System.Random(11);
+            int checkedPoints=0;
+            for(int i=0;i<20000;i++){
+                double z=rng.NextDouble()*2-1,lon=rng.NextDouble()*2*Math.PI;
+                double c=Math.Sqrt(1-z*z),x=c*Math.Cos(lon),y=c*Math.Sin(lon);
+                AsteriaSurfaceSample s=layout.Classify(x,y,z);
+                if(s.Zone!=AsteriaZone.Sea&&s.Zone!=AsteriaZone.Land&&s.Zone!=AsteriaZone.CrystalField){continue;}
+                if(layout.Distance(x,y,z,layout.ArtificialSea)<layout.ArtificialSea.Radius){continue;}
+                AsteriaCube.Face(x,y,z,out int face,out double a,out double b);
+                double d=layout.CoastSignedDistance(face,a,b);
+                Assert.That(s.Zone==AsteriaZone.Sea?d<0:d>=0,Is.True,$"#{i} {s.Zone} d={d}");
+                checkedPoints++;
+            }
+            Assert.That(checkedPoints,Is.GreaterThan(10000));
         }
 
         [Test]
