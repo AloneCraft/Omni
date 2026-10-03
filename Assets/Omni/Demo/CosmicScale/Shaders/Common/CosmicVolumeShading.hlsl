@@ -75,15 +75,17 @@ CosmicMedium CosmicHiiRegion(float3 q, float t, float fp)
     float r = length(q);
     float3 drift = float3(t * 0.006, t * 0.003, 0);
     if (r > 1.0) return m;
-    float cloud = CosmicFbmTex(q * 2.2 + _CosmicBody.z + drift, 5, fp * 2.2, 2.05, 0.55);
-    float detail = CosmicFbmTex(q * 7.0 - drift, 3, fp * 7.0, 2.1, 0.5);
     // 不規則な外形: 低周波のノイズで半径をゆがめ、雲の切れ目を作ります（球の塊に見せない）。
-    float shape = CosmicFbmTex(q * 1.3 + _CosmicBody.z * 3.1, 3, fp * 1.3, 2.0, 0.5);
+    // 外形を先に求め、外側では高い周波数の雲を引きません（1歩あたりのテクスチャ参照を減らす）。
+    float shape = CosmicFbmTex(q * 1.3 + _CosmicBody.z * 3.1, 2, fp * 1.3, 2.0, 0.5);
     float envelope = smoothstep(1.0, 0.45, r * (1.0 - 0.45 * shape));
+    if (envelope <= 0.0) return m;
+    float cloud = CosmicFbmTex(q * 2.2 + _CosmicBody.z + drift, 4, fp * 2.2, 2.05, 0.55);
+    float detail = CosmicFbmTex(q * 7.0 - drift, 2, fp * 7.0, 2.1, 0.5);
     float density = saturate(smoothstep(-0.15, 0.45, cloud + 0.25 * shape) * 1.2 + detail * 0.25) * envelope;
     float core = exp(-pow(r / 0.35, 2.0));
     // 塵の柱（わし星雲の「創造の柱」を連想させる、ノイズの筋）。
-    float pillars = _CosmicP2.x > 0.05 ? smoothstep(0.15, 0.45, CosmicFbmTex(float3(q.x * 4.0, q.y * 1.2, q.z * 4.0) + _CosmicBody.z * 2.0, 3, fp * 4.0, 2.0, 0.5)) * _CosmicP2.x : 0.0;
+    float pillars = _CosmicP2.x > 0.05 ? smoothstep(0.15, 0.45, CosmicFbmTex(float3(q.x * 4.0, q.y * 1.2, q.z * 4.0) + _CosmicBody.z * 2.0, 2, fp * 4.0, 2.0, 0.5)) * _CosmicP2.x : 0.0;
     float dust = saturate(smoothstep(0.1, 0.5, detail) * 0.6 + pillars) * envelope;
     m.emission = (_CosmicP0.rgb * density + _CosmicP1.rgb * core * density * 1.5) * (1.0 - 0.5 * dust);
     m.absorption = dust * _CosmicP2.y;
@@ -120,7 +122,7 @@ CosmicMedium CosmicDiskGalaxy(float3 q, float t, float fp)
     float2 barAxis = float2(cos(pattern * 1.3), sin(pattern * 1.3));
     float along = dot(q.xz, barAxis), across = dot(q.xz, float2(-barAxis.y, barAxis.x));
     float bar = exp(-pow(along / 0.32, 2.0) - pow(across / 0.07, 2.0)) * _CosmicP2.z;
-    float stars = 0, dustNoise = 0;
+    float stars = 0;
     [unroll] for (int j = 0; j < 2; j++)
     {
         float tau, weight, epoch;
@@ -129,8 +131,9 @@ CosmicMedium CosmicDiskGalaxy(float3 q, float t, float fp)
         float3 p = CosmicRotateY(q, -omega * tau * 60.0);
         float3 domain = p * float3(6.0, 12.0, 6.0) + (CosmicHash3(int3((int)epoch, j, (int)_CosmicBody.z)) - 0.5) * 4.0;
         stars += (0.5 + 0.5 * CosmicFbmTex(domain, 3, fp * 12.0, 2.1, 0.55)) * weight;
-        dustNoise += (0.5 + 0.5 * CosmicFbmTex(domain * 1.7 + 9.0, 2, fp * 20.0, 2.0, 0.5)) * weight;
     }
+    // 塵のむらは差動回転させず、剛体回転する腕と一緒に回します（2位相分のテクスチャ参照を省く）。
+    float dustNoise = 0.5 + 0.5 * CosmicFbmTex(CosmicRotateY(q, -pattern) * float3(10.0, 20.0, 10.0) + 9.0 + _CosmicBody.z, 2, fp * 20.0, 2.0, 0.5);
     float irregular = _CosmicP3.x;
     float armMask = lerp(pow(armWave, 2.0) * (0.6 + 0.6 * stars), stars, irregular);
     float young = armMask * stars;

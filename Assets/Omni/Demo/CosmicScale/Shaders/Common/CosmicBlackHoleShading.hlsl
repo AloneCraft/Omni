@@ -18,7 +18,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicSkyFunctions.hlsl"
 
-#define COSMIC_BH_STEPS 180
+#define COSMIC_BH_STEPS 150
 
 // 円盤の乱流の明るさ（0.3..1.6 程度）。点 x（Rs）を内側ほど速く回して標本化します。
 float CosmicDiskTurbulence(float3 x, float r, float t, float innerPeriod, float rin, float footprint, float seed, int octaves)
@@ -95,7 +95,7 @@ float4 CosmicShellShade(CosmicRay ray)
     [loop] for (int i = 0; i < COSMIC_BH_STEPS; i++)
     {
         float r = length(x);
-        float dt = clamp(0.06 * r * r / (r + 2.0), 0.015, 0.5);
+        float dt = clamp(0.08 * r * r / (r + 2.0), 0.02, 0.6);
         float3 a = -1.5 * h2 * x / (r * r * r * r * r);
         float3 vNext = v + a * dt;
         float3 xNext = x + vNext * dt;
@@ -127,7 +127,7 @@ float4 CosmicShellShade(CosmicRay ray)
             {
                 float g = CosmicRedshift(xNext, rr, -normalize(vNext));
                 // 体積の放射は歩数ぶん評価するので、オクターブを減らします（光学的に薄く、細部は平均されて見えにくい）。
-                float turbulence = CosmicDiskTurbulence(xNext, rr, t, _CosmicP1.w, _CosmicP2.x, pixelRs * 0.9, seed, 3);
+                float turbulence = CosmicDiskTurbulence(xNext, rr, t, _CosmicP1.w, _CosmicP2.x, pixelRs * 0.9, seed, 2);
                 float3 color = CosmicBlackbodyChroma(peakTemperature * g) * pow(g, 3.0) * shell * turbulence * (0.6 + _CosmicP2.z * 0.4);
                 emission += transmittance * color * dt * 0.9;
             }

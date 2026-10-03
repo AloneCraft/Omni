@@ -215,12 +215,21 @@ namespace Omni.CosmicScale.Editor{
             CosmicScaleDirector director=PlayingDirector();
             var job=new Job{Folder=LogFolder+"/Timing"};
             var samples=new List<double>();
+            // GPU の時間（FrameTimingManager）も集めます。Editor は画面の更新周期で頭打ちになりやすく、フレーム間隔では描画の重さの差が見えないため。
+            var gpu=new List<double>();
+            var timings=new FrameTiming[1];
             job.Steps.Enqueue(new Step{Setup=()=>{director.InputSuppressed=true;director.Playing=false;director.Seek(u);},Capture=()=>"",Frames=10});
-            for(int i=0;i<frames;i++){job.Steps.Enqueue(new Step{Setup=()=>{},Capture=()=>{samples.Add(Time.unscaledDeltaTime*1000.0);return null;},Frames=1});}
+            for(int i=0;i<frames;i++){job.Steps.Enqueue(new Step{Setup=()=>{},Capture=()=>{
+                samples.Add(Time.unscaledDeltaTime*1000.0);
+                FrameTimingManager.CaptureFrameTimings();
+                if(FrameTimingManager.GetLatestTimings(1,timings)>0&&timings[0].gpuFrameTime>0){gpu.Add(timings[0].gpuFrameTime);}
+                return null;
+            },Frames=1});}
             job.Steps.Enqueue(new Step{Setup=()=>{},Frames=0,Capture=()=>{
-                samples.Sort();
+                samples.Sort();gpu.Sort();
                 double mean=samples.Average(),p95=samples[(int)(samples.Count*0.95)],p99=samples[Math.Min(samples.Count-1,(int)(samples.Count*0.99))];
-                return FormattableString.Invariant($"timing u={u:0.###} frames={samples.Count} mean={mean:0.00}ms p95={p95:0.00}ms p99={p99:0.00}ms max={samples[samples.Count-1]:0.00}ms");
+                string gpuText=gpu.Count>0?FormattableString.Invariant($" gpuMean={gpu.Average():0.00}ms gpuP95={gpu[(int)(gpu.Count*0.95)]:0.00}ms"):" gpu=unavailable";
+                return FormattableString.Invariant($"timing u={u:0.###} frames={samples.Count} mean={mean:0.00}ms p95={p95:0.00}ms p99={p99:0.00}ms max={samples[samples.Count-1]:0.00}ms")+gpuText;
             }});
             Start(job);
         }
