@@ -16,7 +16,7 @@ Cosmic Scale は、月から観測可能な宇宙まで、カメラがほぼ真�
 ## 構成
 
 - asmdef は 2 つ。`Omni.CosmicScale.Runtime`（`Runtime`）、`Omni.CosmicScale.Editor`（`Editor`）。テストは `Assets/Development/Tests/EditMode/CosmicScale`（`Omni.CosmicScale.Tests`）。他のデモのコードは参照しない（Scalar と倍精度の変換、深度一致の include、球メッシュの生成は SolarSystem の複製）。
-- Scene は `CosmicScaleSceneBuilder.Build()` が役割 ID（`CosmicScaleGeneratedRole`）ごとの差分で生成・更新する（GUID を保つ。MenuItem は持たない）。`LogicalWorld`（原点 = 天の川銀河の中心）の直下に 34 段（単位直径の球 + 種類ごとのシェーダー、恒星は子にコロナの殻）と `Main Camera`。ルートに `CosmicScale Director`、`CosmicScale HUD`、`Post Process`。URP のライトは使わない。
+- Scene は `CosmicScaleSceneBuilder.Build()` が役割 ID（`CosmicScaleGeneratedRole`）ごとの差分で生成・更新する（GUID を保つ。MenuItem は持たない）。`LogicalWorld`（原点 = 天の川銀河の中心）の直下に 34 段（単位直径の球 + 種類ごとのシェーダー、恒星は子にコロナの殻）と `Main Camera`。ルートに `CosmicScale Director`、`CosmicScale HUD`、`Post Process`、`CosmicScale Music`、`RadialObserverRig`。URP のライトは使わない。
 - 物理データ（寸法・出典・位置）は `CosmicCatalog`、見た目（材質の定数）は `CosmicScaleLooks`（Editor）、配置は `CosmicLayout`（純関数）、カメラは `CosmicShot`（再生位置 u の純関数）に分ける。天体の Logical 姿勢は保存した配置のまま変えず、自転や流れはシェーダーが時間で描く。
 
 ## データ
@@ -37,7 +37,8 @@ Cosmic Scale は、月から観測可能な宇宙まで、カメラがほぼ真�
 - 段と段の間は距離の対数を補間し（見かけの縮小速度が一定）、注視点を距離の増え方に比例して次の段へ移す。横移動量が距離に比例するので画面上は一定の緩やかな流れになり、次の天体は画面の右端から現れる（テストで固定）。段の中の緩急は `f − 0.72/(2π)·sin(2πf)`。
 - 向きはピッチ 7°（斜め上から）、ヨー 7° で、入れ子の段階だけヨーを最大 23° まで増やす。視野角 50°。
 - 並びの最後（アルキオネウス）から入れ子へ移る区間で、並びの天体（天の川銀河を除く）を消し、構造を 1 つずつ出す。構造はカメラがその外へ出てから現れる（中から見た構造が画面を覆わないように）。
-- 自動再生: 1 段 6 秒、最初に 3 秒、最後に 10 秒止まって最初へ戻る。Space 一時停止、←→ 前後の段へ移動、ホイール 0.1 段、Home 最初から、L 言語、O ワイプ、H UI 非表示、F3 技術情報。
+- 自動再生: 1 段 6 秒、最初に 3 秒、最後に 10 秒止まって最初へ戻る。Space 一時停止、←→ 前後の段へ移動、ホイール 0.1 段、Home 最初から、L 言語、M 音楽、O ワイプ、H UI 非表示、F3 技術情報。
+- BGM: `Audio/cosmic_navigation_loop.ogg`（Synth-thetic「Cosmic Navigation」、CC0、OpenGameArt。配布元のループ用 FLAC をサンプル数を変えずに OGG へ変換）を `CosmicScaleMusic` がループ再生する。Windows は起動から、Web はブラウザの自動再生制限のため最初の入力から鳴らす。`cosmic-music=0` で無効。圧縮したままメモリに置く。
 - ワイプ: 右下（画面の 28%）に製品の `RadialObserverRig`（Prefab のインスタンス、OrbitWipe）を置き、Radial で奥行きを対数で圧縮した世界を外から周回して見せる。ワイプの Camera は星空で消去し、ポスト処理と深度テクスチャ（ブラックホールのレンズの空の判定）を有効にする。HUD がワイプの枠と見出しを描き、対数の物差しはワイプと重ならないよう画面の上側（高さの 8〜66%）に置く。Rig の Prefab は Cinemachine を使う（このプロジェクトには入っている）。起動引数・URL クエリ `cosmic-u=`、`cosmic-autoplay=0`、`cosmic-lang=ja|en`。
 - `RadialCamera` は SolarSystem と同じ（ThresholdLinearLog、線形半径 100 m、自動の Radial スケール、論理 near 3 cm、far = `Scalar.MaxValue`）。Game View の Radial（自己中心）は視線方向を保つので、見かけの大きさは実寸の透視と同じで、遠くの小さな天体は 1 画素未満になる。HUD は 1 段前までを個別のラベル、それより前の 1 画素未満の段を「月 … 木星」のように束ねたラベルで示す。
 

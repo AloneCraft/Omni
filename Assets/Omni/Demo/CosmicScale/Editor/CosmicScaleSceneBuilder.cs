@@ -33,6 +33,8 @@ namespace Omni.CosmicScale.Editor{
         public const string PanelPath=Folder+"/UI/CosmicScalePanel.asset";
         public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
         public const string SkyMaterialPath=Folder+"/Materials/CosmicSky.mat";
+        /// <summary>BGM（Synth-thetic「Cosmic Navigation」、CC0、OpenGameArt。ループ用に作られた曲を OGG へ変換）。</summary>
+        public const string MusicPath=Folder+"/Audio/cosmic_navigation_loop.ogg";
         /// <summary>製品の観察 Rig（Prefab）。ワイプとして右下に置きます。</summary>
         public const string ObserverPrefabPath="Assets/Omni/Runtime/Observer/Prefabs/RadialObserverRig.prefab";
         private const string ObserverRole="RadialObserverRig";
@@ -117,6 +119,7 @@ namespace Omni.CosmicScale.Editor{
             acceptance.Configure(director);EditorUtility.SetDirty(acceptance);
             ConfigureHud(scene,director);
             ConfigurePostProcess(scene,director);
+            ConfigureMusic(scene,director);
             director.ConfigureObserver(ConfigureObserver(scene,camera.GetComponent<RadialCamera>()));EditorUtility.SetDirty(director);
             int swept=Sweep(world);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
@@ -247,6 +250,23 @@ namespace Omni.CosmicScale.Editor{
             }
             rigObject.SetActive(true);
             return rigObject;
+        }
+
+        private static void ConfigureMusic(Scene scene,CosmicScaleDirector director){
+            // 長い曲なので圧縮したままメモリに置きます（展開すると約 29 MB）。
+            var importer=AssetImporter.GetAtPath(MusicPath) as AudioImporter;
+            if(importer!=null){
+                AudioImporterSampleSettings settings=importer.defaultSampleSettings;
+                if(settings.loadType!=AudioClipLoadType.CompressedInMemory||importer.forceToMono){
+                    settings.loadType=AudioClipLoadType.CompressedInMemory;importer.defaultSampleSettings=settings;importer.forceToMono=false;importer.SaveAndReimport();
+                }
+            }
+            GameObject g=RootObject(scene,"CosmicScale Music");
+            var source=g.GetComponent<AudioSource>();if(source==null){source=g.AddComponent<AudioSource>();}
+            source.playOnAwake=false;source.loop=true;source.spatialBlend=0;
+            var music=g.GetComponent<CosmicScaleMusic>();if(music==null){music=g.AddComponent<CosmicScaleMusic>();}
+            music.Configure(director,Load<AudioClip>(MusicPath));
+            EditorUtility.SetDirty(music);EditorUtility.SetDirty(source);
         }
 
         /// <summary>Main Camera のポストエフェクト: ACES、Bloom（しきい値 1、強度 0.4）、弱い Vignette、露出（CosmicExposure が u から設定）。</summary>

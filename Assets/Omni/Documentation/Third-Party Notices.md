@@ -68,6 +68,7 @@ CosmicScaleデモは新しい外部の画像・動画・テクスチャを含み
 - 地球と月の画像は、上の「Earth imagery」と「NASA lunar data」の資産（`Demo/EarthToMoon/Textures/Earth/`、`Demo/PlanetSurface/Textures/LrocGlobal4k.png`）を参照で再利用しています。
 - 天体の寸法・質量・位置は公表された事実の値で、出典（NASA・ESAの資料と査読論文）を`Assets/Omni/Demo/CosmicScale/Runtime/Catalog/CosmicCatalog.cs`の各段に記録しています。説明文は出典の文章を写さず、独自に書いています。推定の幅が大きい値は画面に「大きさの推定には幅があります」と表示します。
 - 日本語の表示はOSのフォントを実行時に使うだけで、フォントを再配布しません。
+- BGM`Assets/Omni/Demo/CosmicScale/Audio/cosmic_navigation_loop.ogg`: Synth-thetic, "Cosmic Navigation" — <https://opengameart.org/content/cosmic-navigation>。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。配布元のループ用FLACを、サンプル数を変えずにOGG Vorbisへ変換しました。
 
 NASA、ESAの名称や識別標章は、それらの機関によるOmniの承認を意味しません。
 

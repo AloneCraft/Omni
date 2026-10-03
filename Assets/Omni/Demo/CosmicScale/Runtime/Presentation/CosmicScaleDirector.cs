@@ -57,6 +57,10 @@ namespace Omni.CosmicScale{
         public Camera RenderCamera=>this.m_Camera;
         public bool UiHidden{get;set;}
         public bool TechVisible{get;set;}
+        /// <summary>BGM のミュート（M キー）。</summary>
+        public bool MusicMuted{get;set;}
+        /// <summary>キーかマウスの入力が一度でもあったか（Web の自動再生制限のため、BGM はこれを待って鳴らす）。</summary>
+        public bool AnyInputSeen{get;private set;}
         /// <summary>自動化・受入が入力を止めるとき true（キーとホイールを読まない）。</summary>
         public bool InputSuppressed{get;set;}
         /// <summary>言語の切り替えが要求されたとき HUD が受け取ります。</summary>
@@ -119,7 +123,10 @@ namespace Omni.CosmicScale{
                 if(k.f3Key.wasPressedThisFrame){this.TechVisible=!this.TechVisible;}
                 if(k.lKey.wasPressedThisFrame){this.LanguageToggleRequested?.Invoke();}
                 if(k.oKey.wasPressedThisFrame&&this.m_Observer!=null){this.m_Observer.SetActive(!this.m_Observer.activeSelf);}
+                if(k.mKey.wasPressedThisFrame){this.MusicMuted=!this.MusicMuted;}
+                if(k.anyKey.wasPressedThisFrame){this.AnyInputSeen=true;}
             }
+            if(m!=null&&(m.leftButton.wasPressedThisFrame||m.rightButton.wasPressedThisFrame||Math.Abs(m.scroll.ReadValue().y)>0.01f)){this.AnyInputSeen=true;}
             if(m!=null){
                 float wheel=m.scroll.ReadValue().y;
                 if(Math.Abs(wheel)>0.01f){

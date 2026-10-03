@@ -139,6 +139,8 @@ namespace Omni.CosmicScale.Editor{
             text.Append("\nCameraLogical="+state.CameraPosition.X+" "+state.CameraPosition.Y+" "+state.CameraPosition.Z);
             text.Append(FormattableString.Invariant($"\nDistance={state.Distance:R} map={state.MapWeight:0.###} ev={state.ExposureEv:0.###} language={CosmicStrings.Language}"));
             text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
+            AudioSource music=UnityEngine.Object.FindFirstObjectByType<CosmicScaleMusic>()?.GetComponent<AudioSource>();
+            text.Append("\nMusic="+(music==null?"none":(music.isPlaying?"playing":"stopped")+" mute="+music.mute+" clip="+(music.clip!=null?music.clip.name:"null")));
             return text.ToString();
         }
 
