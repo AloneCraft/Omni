@@ -135,8 +135,15 @@ public class _3DSkybox : MonoBehaviour
         }
 #endif
 
-        static ShaderTagId[] s_ShaderTagValues = new ShaderTagId[1];
-        static RenderStateBlock[] s_RenderStateBlocks = new RenderStateBlock[1];
+        static ShaderTagId[] s_ShaderTagValues;
+        static RenderStateBlock[] s_RenderStateBlocks;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            s_ShaderTagValues = new ShaderTagId[1];
+            s_RenderStateBlocks = new RenderStateBlock[1];
+        }
 
         private void DrawSkyboxObjects(ref RenderingData renderingData, ScriptableRenderContext context, ref CommandBuffer cmd)
         {

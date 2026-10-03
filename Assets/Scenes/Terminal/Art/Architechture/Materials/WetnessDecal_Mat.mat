@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: WetnessDecal_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: ccb856833d228344ca1a5694af1771b2, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: a7bca1e4a0c337841afee7cc4a5e1a13, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

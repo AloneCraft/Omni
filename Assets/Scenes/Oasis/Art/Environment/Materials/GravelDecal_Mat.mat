@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: GravelDecal_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 21cd24890ed9446e1915b8843121a238, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: dbc142efa392d8343a41e0920aad510b, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

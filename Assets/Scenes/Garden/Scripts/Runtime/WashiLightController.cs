@@ -2,16 +2,14 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using System.Linq;
-using Omni.BatchRendering;
 
-public class WashiLightController : MonoBehaviour, IRadialBatchMaterialDependencyProvider
+public class WashiLightController : MonoBehaviour
 {
     [SerializeField]
     private Vector3 size = new Vector3(4f, 2f, 0.5f);
     [SerializeField]
     private Material referenceMaterial;
     private Material _instancedMaterial;
-    private readonly Dictionary<MeshRenderer, RadialBatchInstanceHandle> batchHandles = new();
     private Material instancedMaterial
     {
         get
@@ -74,7 +72,7 @@ public class WashiLightController : MonoBehaviour, IRadialBatchMaterialDependenc
         bounds.Encapsulate(transform.TransformPoint(new Vector3(x, -y, -z)));
         bounds.Encapsulate(transform.TransformPoint(new Vector3(-x, -y, -z)));
 
-        renderers = FindObjectsByType<Renderer>(FindObjectsInactive.Include).Where(r => {
+        renderers = FindObjectsByType<Renderer>().Where(r => {
             return r.bounds.Intersects(bounds) && r.gameObject.name.Contains(objectsSearchFilter) && ((shaderSearchFilter == null) ? true : r.sharedMaterials.Any(m => m.shader == shaderSearchFilter));
         }).ToArray();
     }
@@ -125,14 +123,11 @@ public class WashiLightController : MonoBehaviour, IRadialBatchMaterialDependenc
         var intensity = Mathf.Lerp(minIntensity, maxIntensity, Mathf.PerlinNoise(Time.time / randomDuration, intensitySeed));
         var isHere = (presenceAmount >= 1)? true : Mathf.PerlinNoise(Time.time / presenceRandomDuration, presenceSeed) < presenceAmount;
 
-        bool useBatchRenderer = RadialBatchRendererRegistry.Mode ==
-            RadialSceneBatchBackendMode.BatchRendererGroup;
-        instancedMaterial.SetFloat("_Intensity", isHere || !useBatchRenderer ? intensity : 0f);
+        instancedMaterial.SetFloat("_Intensity", intensity);
 
         foreach (var r in renderers)
         {
-            // BRGではRenderer.enabledを書き換えず、共有batch Materialの強度で表示を切り替えます。
-            r.enabled = useBatchRenderer || isHere;
+            r.enabled = isHere;
         }
     }
 
@@ -177,34 +172,7 @@ public class WashiLightController : MonoBehaviour, IRadialBatchMaterialDependenc
         foreach (var r in renderers)
         {
             r.sharedMaterial = instancedMaterial;
-            if (r is not MeshRenderer meshRenderer)
-                continue;
-            instancedMaterial.enableInstancing = true;
-            if (batchHandles.TryGetValue(meshRenderer, out RadialBatchInstanceHandle handle))
-                RadialBatchRendererRegistry.MarkDirty(
-                    handle, RadialBatchDirtyFlags.GeometryOrMaterial);
-            else
-                batchHandles.Add(
-                    meshRenderer, RadialBatchRendererRegistry.Register(meshRenderer));
         }
-    }
-
-    private void OnDestroy()
-    {
-        foreach (RadialBatchInstanceHandle handle in batchHandles.Values)
-            RadialBatchRendererRegistry.Unregister(handle);
-        batchHandles.Clear();
-        if (_instancedMaterial != null)
-            Destroy(_instancedMaterial);
-    }
-
-    /// <summary>Play時に複製する正本MaterialをBRG生成器へ申告します。</summary>
-    public void CollectBatchMaterialDependencies(List<Material> destination)
-    {
-        if (destination == null)
-            throw new System.ArgumentNullException(nameof(destination));
-        if (referenceMaterial != null)
-            destination.Add(referenceMaterial);
     }
 
     private void OnDrawGizmosSelected()

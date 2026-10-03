@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Cliff_02_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: d7106592a3926fd42888ed7b8c03e540, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 229e58938f231b041a3a4ce5876df86e, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

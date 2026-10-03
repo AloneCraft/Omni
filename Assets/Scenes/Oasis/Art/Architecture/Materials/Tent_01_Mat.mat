@@ -21,12 +21,11 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Tent_01_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: bfd4f20c08839cd41866d10a198f1afa, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 4c24ae481be52bf4b8d484ae7986d0fd, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
-  m_InvalidKeywords:
-  - _EMISSION
+  m_InvalidKeywords: []
   m_LightmapFlags: 2
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 1

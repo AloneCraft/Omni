@@ -84,9 +84,12 @@ public class DynamicLightsManager
 
     static List<DynamicLightController> m_dynamicLightsControllers = new List<DynamicLightController>();
 
-    [RuntimeInitializeOnLoadMethod]
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Init()
     {
+        m_instance = null;
+        m_dynamicLightsControllers.Clear();
+        RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
         RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
         Application.quitting += () => RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering ;
     }

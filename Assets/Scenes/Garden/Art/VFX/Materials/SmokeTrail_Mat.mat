@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: SmokeTrail_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: cd3a4f9c33bd6714bbcb0e79ca7c4cc3, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 36a7ce1817b0ac640bd85838b3b01819, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

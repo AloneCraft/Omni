@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: AsteroidCluster_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: c910c8e3982ea4551987e3c88109c9f1, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: e79d38705824810409bbbaa075e0a6f8, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -127,7 +127,7 @@ Material:
     - _Mode: 0
     - _OcclusionStrength: 1
     - _Parallax: 0.005
-    - _QueueControl: 0
+    - _QueueControl: 1
     - _QueueOffset: 0
     - _ReceiveShadows: 1
     - _SampleGI: 0

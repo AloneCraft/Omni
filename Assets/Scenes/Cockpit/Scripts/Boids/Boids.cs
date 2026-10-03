@@ -10,6 +10,12 @@ public class Boids : MonoBehaviour
 {
     private static Boids _instance;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
+    {
+        _instance = null;
+    }
+
     public static Boids Instance
     {
         get
@@ -29,9 +35,9 @@ public class Boids : MonoBehaviour
     public ParticleSystem system;
     private ParticleSystemRenderer systemRenderer;
     public ParticleSystem explosionSystem;
-    public ParticleSystem.EmitParams explosionSystem_ep;
+    [NonSerialized] public ParticleSystem.EmitParams explosionSystem_ep;
     public ParticleSystem laserSystem;
-    public ParticleSystem.EmitParams laserSystem_ep;
+    [NonSerialized] public ParticleSystem.EmitParams laserSystem_ep;
 
     public float spawnRate = 2.0f;
 

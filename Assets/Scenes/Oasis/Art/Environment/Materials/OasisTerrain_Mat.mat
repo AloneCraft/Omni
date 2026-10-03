@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: OasisTerrain_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 943758cc600df734d9e8319d784c2acd, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: c18ad50cbab38194dbe52227a29f5aa8, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

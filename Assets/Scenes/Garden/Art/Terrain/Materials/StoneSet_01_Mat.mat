@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: StoneSet_01_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 3b215c3e58f4f47418634a57cc5c6c2e, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 50034d0dea21f3d419ed3c54c74aa713, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -141,6 +141,9 @@ Material:
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
     - _Surface: 0
+    - _Triplanar_Blend: 0
+    - _Triplanar_Tile: 1
+    - _Use_Triplanar: 0
     - _WorkflowMode: 1
     - _ZWrite: 1
     m_Colors:
@@ -151,5 +154,6 @@ Material:
     - _MossColorA: {r: 0.4194255, g: 0.4716981, b: 0.18912424, a: 0}
     - _MossColorB: {r: 0.23584908, g: 0.19592768, b: 0, a: 0}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
+    - _Triplanar_Scale: {r: 0.3, g: 0.8, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

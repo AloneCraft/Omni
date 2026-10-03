@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Grass_01_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 64bceed5b003d65409c99b255e552b72, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 9045f86c35a990145b5ba9252de60404, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
