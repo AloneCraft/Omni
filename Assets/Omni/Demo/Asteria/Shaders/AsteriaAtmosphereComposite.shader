@@ -31,6 +31,8 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
             // 主星の色（最大成分 1）と露出。地表・構造物と同じ値（AsteriaShading が書く）で、雲の明るさに使います。
             float4 _AsteriaSunColor;
             float4 _AsteriaSunDirection;
+            // z = 環境光の強さ（地表と同じ値。夜の雲が完全な黒にならないように雲にも足す）
+            float4 _AsteriaParams;
             static const int ViewSteps = 32;
 
             #define ASTERIA_ATM_FROXEL_SIZE 32
@@ -169,7 +171,7 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
                     {
                         float3 p = origin + direction * tCumulus;
                         float3 up = normalize(p);
-                        float3 ambient = sunBase * 0.22 * saturate(dot(sun, up) + 0.25);
+                        float3 ambient = sunBase * (0.22 * saturate(dot(sun, up) + 0.25) + _AsteriaParams.z);
                         float footprint = tCumulus * pixelAngle / max(abs(dot(direction, up)), 0.1);
                         cumulus = AsteriaAtmShadeCloud(p, direction, AsteriaCumulusDensity(p, footprint), ASTERIA_ATM_CUMULUS_THICKNESS_KM, sunBase, ambient);
                     }
@@ -177,7 +179,7 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
                     {
                         float3 p = origin + direction * tCirrus;
                         float3 up = normalize(p);
-                        float3 ambient = sunBase * 0.3 * saturate(dot(sun, up) + 0.25);
+                        float3 ambient = sunBase * (0.3 * saturate(dot(sun, up) + 0.25) + _AsteriaParams.z);
                         float footprint = tCirrus * pixelAngle / max(abs(dot(direction, up)), 0.1);
                         cirrus = AsteriaAtmShadeCloud(p, direction, AsteriaCirrusDensity(p, footprint), 0.3, sunBase, ambient);
                     }

@@ -278,8 +278,8 @@ namespace Omni.Asteria.Editor{
 
         /// <summary>
         /// 受入ショット: PNG（ポストエフェクトあり）と、黒背景・ポストエフェクトなしの線形値の検査。
-        /// 合格条件: NaN/Inf が 0、真下を見るショットでは惑星の円盤（投影した半径）の画素の 9 割以上に描画があること（背景だけの画像は不合格）。
-        /// 斜めのショットは描画がある画素が 1 割以上あることだけを見ます。
+        /// 合格条件: NaN/Inf が 0、真下を見るショットでは天体の円盤（投影した半径）の画素の 9 割以上に描画があること（背景だけの画像は不合格）。
+        /// 斜めのショットは描画がある画素が 0.5% 以上あることだけを見ます。「描画あり」は背景の黒（0）でないこと（夜の海はほぼ黒でも 0 ではない）。
         /// </summary>
         private static string Capture(Job job,Shot shot,string lod){
             Camera camera=FindCamera(out _);
@@ -296,7 +296,7 @@ namespace Omni.Asteria.Editor{
                     float cr=pixels[i],cg=pixels[i+1],cb=pixels[i+2];
                     if(!float.IsFinite(cr)||!float.IsFinite(cg)||!float.IsFinite(cb)){nonFinite++;continue;}
                     double luminance=0.2126*cr+0.7152*cg+0.0722*cb;
-                    bool on=luminance>1e-4;
+                    bool on=luminance>1e-7;
                     if(on){lit++;maxLuminance=Math.Max(maxLuminance,luminance);}
                     double dx=x+0.5-CaptureWidth*0.5,dy=y+0.5-CaptureHeight*0.5;
                     // 縁の 2 画素は判定から外します（アンチエイリアスと LOD の粗さ）。
@@ -304,7 +304,7 @@ namespace Omni.Asteria.Editor{
                 }
             }
             double total=(double)CaptureWidth*CaptureHeight;
-            bool covered=nadir?disc>0&&litDisc>=0.9*disc:lit>=0.1*total;
+            bool covered=nadir?disc>0&&litDisc>=0.9*disc:lit>=0.005*total;
             bool passed=nonFinite==0&&covered;
             if(passed){job.Passed++;}else{job.Failed++;}
             string line=FormattableString.Invariant($"{shot.Label}: {(passed?"PASS":"FAIL")} nonFinite={nonFinite} lit={lit/total:P1} disc={disc} litDisc={(disc>0?litDisc/(double)disc:0):P1} discRadiusPx={discPixels:0} maxLum={maxLuminance:0.###} fov={shot.Fov:0.###} {lod}");

@@ -35,11 +35,13 @@ TEXTURE2D(_AsteriaAtmSkyViewLut);
 TEXTURE2D(_AsteriaAtmMultiScatteringLut);
 SAMPLER(sampler_AsteriaAtmLinearClamp);
 
+// 光線と球（中心は原点）の交点までの距離。b² − c の形はカメラが遠い（100 万 km）と float の桁落ちで交点が約 10 km ずれ、
+// 雲の殻（地面から数 km）と地面の前後が入れ替わったので、球の中心から光線までの垂線の長さで判別式を求めます。
 float2 AsteriaAtmRaySphere(float3 origin, float3 direction, float radius)
 {
     float b = dot(origin, direction);
-    float c = dot(origin, origin) - radius * radius;
-    float h = b * b - c;
+    float3 perpendicular = origin - b * direction;
+    float h = radius * radius - dot(perpendicular, perpendicular);
     if (h < 0)
     {
         return float2(-1, -1);
