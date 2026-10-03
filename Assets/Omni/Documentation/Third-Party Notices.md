@@ -69,6 +69,8 @@ CosmicScaleデモは新しい外部の画像・動画・テクスチャを含み
 - 天体の寸法・質量・位置は公表された事実の値で、出典（NASA・ESAの資料と査読論文）を`Assets/Omni/Demo/CosmicScale/Runtime/Catalog/CosmicCatalog.cs`の各段に記録しています。説明文は出典の文章を写さず、独自に書いています。推定の幅が大きい値は画面に「大きさの推定には幅があります」と表示します。
 - 日本語の表示はOSのフォントを実行時に使うだけで、フォントを再配布しません。
 - BGM`Assets/Omni/Demo/CosmicScale/Audio/cosmic_navigation_loop.ogg`: Synth-thetic, "Cosmic Navigation" — <https://opengameart.org/content/cosmic-navigation>。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。配布元のループ用FLACを、サンプル数を変えずにOGG Vorbisへ変換しました。
+- CosmicHierarchy（同じデモの2つ目のScene）のBGM`Assets/Omni/Demo/CosmicScale/Audio/outer_space_loop.ogg`: wipics, "Outer Space Loop" — <https://opengameart.org/content/outer-space-loop>。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。配布元のMP3（`outer_space_2.mp3`）から、エンコーダーが前後に加えた無音（先頭528サンプル、末尾2165サンプル）を除き、OGG Vorbisへ変換しました（ループの継ぎ目に隙間を作らないため）。
+- CosmicHierarchyの天体・銀河・銀河団の位置・距離・寸法と座標系の定義は公表された事実の値で、出典を`Assets/Omni/Demo/CosmicScale/Runtime/Hierarchy/CosmicHierarchyCatalog.cs`の各ノードと`CosmicFrames.cs`・`CosmicOrbit.cs`に記録しています。推定で補った位置・形は画面に「推定」と表示します。
 
 NASA、ESAの名称や識別標章は、それらの機関によるOmniの承認を意味しません。
 

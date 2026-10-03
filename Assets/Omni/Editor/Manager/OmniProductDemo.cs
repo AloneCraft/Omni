@@ -20,5 +20,11 @@ namespace Omni.Editor.Manager
         /// Build Settingsには登録しません。Docs/Plans/CosmicScaleDesign.mdを参照してください。
         /// </summary>
         public const string CosmicScaleScenePath="Assets/Omni/Demo/CosmicScale/CosmicScale.unity";
+
+        /// <summary>
+        /// 月 → 地球 → 太陽 → 天の川銀河 → 局所銀河群 → 超銀河団 → フィラメント → 観測可能な宇宙の入れ子を、実際の配置の3D空間で見せるSceneです。
+        /// 2026-10-03のユーザー判断でCosmicScaleデモの2つ目のSceneとして同梱し、Build Settingsには登録しません。Docs/Plans/CosmicHierarchyDesign.mdを参照してください。
+        /// </summary>
+        public const string CosmicHierarchyScenePath="Assets/Omni/Demo/CosmicScale/CosmicHierarchy.unity";
     }
 }

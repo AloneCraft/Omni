@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Omni.CosmicScale{
+    /// <summary>
+    /// CosmicHierarchy.unity の HUD（"CosmicHierarchy HUD" の UIDocument、UI Toolkit を C# で組みます）。
+    /// 左に入れ子の階層（観測可能な宇宙 → … → 月を字下げで並べ、今説明している子と親を強調）、左下に場面の説明・時間の倍率・注記、
+    /// 右端にカメラ距離の対数の物差し、天体のラベルとマーカー、F3 の技術情報を出します。
+    /// ラベルは今の場面の親と子、その構成員だけに出し（過密を避ける）、手前の不透明な天体の円板に隠れるものは出しません。
+    /// </summary>
+    public sealed class CosmicHierarchyHud:MonoBehaviour{
+        [SerializeField]private CosmicHierarchyDirector m_Director;
+        private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe;
+        private Label m_Brand,m_Title,m_Subtitle,m_State,m_Heading,m_Body,m_Time,m_Note,m_Hint,m_TechText,m_TreeTitle;
+        private readonly List<Label> m_Tree=new List<Label>();
+        private readonly List<VisualElement> m_Markers=new List<VisualElement>();
+        private readonly List<Label> m_Names=new List<Label>();
+        private string[] m_LabelTexts=Array.Empty<string>();
+        private bool m_Built,m_LanguageResolved;
+        private float m_RulerFraction;
+        private int m_TreeKey=-1;
+        private CosmicLabelPlacement[] m_Placements=Array.Empty<CosmicLabelPlacement>();
+        private CosmicVector[] m_Directions=Array.Empty<CosmicVector>();
+        private double[] m_Angular=Array.Empty<double>();
+        private static readonly Color Accent=new Color(0.55f,0.86f,0.96f);
+        private static readonly Color Soft=new Color(0.86f,0.9f,0.95f,0.92f);
+        private static readonly Color Dim=new Color(0.55f,0.62f,0.7f,0.85f);
+        private static readonly Color Warm=new Color(1f,0.85f,0.55f,0.95f);
+        public const float MarkerHideRadiusPixels=14;
+        public const double RulerMinLog10=6,RulerMaxLog10=28;
+        public const float RulerTop=0.08f,RulerBottom=0.66f;
+
+        public void Configure(CosmicHierarchyDirector director){this.m_Director=director;}
+        public VisualElement Root=>this.m_Root;
+
+        private void OnEnable(){this.m_Built=false;}
+        private void OnDisable(){this.m_Root=null;this.m_Built=false;if(this.m_Director!=null){this.m_Director.LanguageToggleRequested-=this.ToggleLanguage;}}
+        private void Start(){if(this.m_Director!=null){this.m_Director.LanguageToggleRequested+=this.ToggleLanguage;}}
+
+        private void ToggleLanguage(){
+            if(CosmicFonts.IsWeb){return;}
+            CosmicLanguage next=CosmicStrings.Language==CosmicLanguage.Japanese?CosmicLanguage.English:CosmicLanguage.Japanese;
+            if(next==CosmicLanguage.Japanese&&!CosmicFonts.JapaneseAvailable){return;}
+            CosmicStrings.Language=next;this.m_Built=false;
+        }
+
+        private void ResolveLanguage(){
+            if(this.m_LanguageResolved){return;}
+            this.m_LanguageResolved=true;
+            string argument=CosmicScaleDirector.FindArgument(CosmicStrings.LanguageArgument,Environment.GetCommandLineArgs(),Application.absoluteURL);
+            CosmicStrings.Language=CosmicStrings.Resolve(argument,Application.systemLanguage==SystemLanguage.Japanese,!CosmicFonts.IsWeb&&CosmicFonts.JapaneseAvailable);
+        }
+
+        private void Build(){
+            UIDocument document=this.GetComponent<UIDocument>();
+            if(document==null||this.m_Director==null){return;}
+            this.m_Root=document.rootVisualElement;if(this.m_Root==null){return;}
+            this.ResolveLanguage();
+            this.m_Root.Clear();this.m_Root.pickingMode=PickingMode.Ignore;
+            this.m_Root.style.unityFont=CosmicFonts.For(CosmicStrings.Language);
+            this.m_Root.style.color=Soft;
+            this.m_LabelLayer=Layer();this.m_Root.Add(this.m_LabelLayer);
+            this.m_Markers.Clear();this.m_Names.Clear();
+            int count=CosmicHierarchyCatalog.Count;
+            this.m_LabelTexts=new string[count];
+            for(int i=0;i<count;i++){
+                CosmicNode node=CosmicHierarchyCatalog.All[i];
+                this.m_LabelTexts[i]=CosmicHierarchyStrings.Name(node)+"  <color=#A9BDCB>"+CosmicStrings.Size(node.Diameter)+"</color>";
+                VisualElement marker=Marker(node.Level>=0?Accent:Warm);Label name=Text(this.m_LabelTexts[i],node.Level>=0?13:12);
+                name.enableRichText=true;name.style.position=Position.Absolute;name.style.color=node.Level>=0?Accent:Warm;
+                this.m_LabelLayer.Add(marker);this.m_LabelLayer.Add(name);this.m_Markers.Add(marker);this.m_Names.Add(name);
+            }
+            this.m_Ui=Layer();this.m_Root.Add(this.m_Ui);
+            var top=new VisualElement{pickingMode=PickingMode.Ignore};top.style.position=Position.Absolute;top.style.left=40;top.style.top=28;top.style.maxWidth=760;this.m_Ui.Add(top);
+            this.m_Brand=Text(CosmicHierarchyStrings.Get("hier.brand"),13);this.m_Brand.style.color=Accent;top.Add(this.m_Brand);
+            this.m_Title=Text(CosmicHierarchyStrings.Get("hier.title"),26);top.Add(this.m_Title);
+            this.m_Subtitle=Text(CosmicHierarchyStrings.Get("hier.subtitle"),13);this.m_Subtitle.style.whiteSpace=WhiteSpace.Normal;top.Add(this.m_Subtitle);
+            this.m_State=Text("",13);this.m_State.style.marginTop=8;this.m_State.style.color=new Color(1f,0.85f,0.5f);top.Add(this.m_State);
+            // 入れ子の階層（上が外側）。
+            var tree=new VisualElement{pickingMode=PickingMode.Ignore};tree.style.position=Position.Absolute;tree.style.left=40;tree.style.top=Length.Percent(24);this.m_Ui.Add(tree);
+            this.m_TreeTitle=Text(CosmicHierarchyStrings.Get("hier.tree"),11);this.m_TreeTitle.style.color=Dim;this.m_TreeTitle.style.marginBottom=4;tree.Add(this.m_TreeTitle);
+            this.m_Tree.Clear();
+            for(int level=CosmicHierarchyCatalog.LevelCount-1;level>=0;level--){
+                int index=CosmicHierarchyCatalog.LevelNode(level);
+                int depth=CosmicHierarchyCatalog.LevelCount-1-level;
+                string prefix=depth==0?"":new string(' ',depth*2)+(CosmicStrings.Language==CosmicLanguage.Japanese?"└ ":"- ");
+                Label line=Text(prefix+CosmicHierarchyStrings.Name(CosmicHierarchyCatalog.All[index]),12);line.style.color=Dim;
+                tree.Add(line);this.m_Tree.Add(line);
+            }
+            this.m_TreeKey=-1;
+            var bottom=new VisualElement{pickingMode=PickingMode.Ignore};bottom.style.position=Position.Absolute;bottom.style.left=40;bottom.style.bottom=54;bottom.style.maxWidth=680;this.m_Ui.Add(bottom);
+            this.m_Heading=Text("",30);bottom.Add(this.m_Heading);
+            this.m_Body=Text("",15);this.m_Body.style.whiteSpace=WhiteSpace.Normal;this.m_Body.style.marginTop=4;bottom.Add(this.m_Body);
+            this.m_Time=Text("",14);this.m_Time.style.color=Accent;this.m_Time.style.marginTop=6;bottom.Add(this.m_Time);
+            this.m_Note=Text("",12);this.m_Note.style.whiteSpace=WhiteSpace.Normal;this.m_Note.style.color=new Color(1f,0.8f,0.55f);this.m_Note.style.marginTop=2;bottom.Add(this.m_Note);
+            this.m_Hint=Text(CosmicHierarchyStrings.Get(CosmicFonts.IsWeb?"hier.hint.web":"hier.hint"),12);
+            this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.bottom=22;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
+            this.m_RulerLayer=Layer();this.m_Ui.Add(this.m_RulerLayer);this.m_RulerLayer.generateVisualContent+=this.DrawRuler;
+            for(int e=(int)RulerMinLog10;e<=(int)RulerMaxLog10;e+=3){
+                Label tick=Text("1e"+e.ToString(CultureInfo.InvariantCulture)+" m",10);
+                tick.style.position=Position.Absolute;tick.style.right=36;tick.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
+                tick.name="ruler-"+e.ToString(CultureInfo.InvariantCulture);this.m_RulerLayer.Add(tick);
+            }
+            Label rulerTitle=Text(CosmicStrings.Get("ruler.title"),11);rulerTitle.name="ruler-title";rulerTitle.style.position=Position.Absolute;rulerTitle.style.right=22;rulerTitle.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
+            this.m_RulerLayer.Add(rulerTitle);
+            this.m_Tech=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Tech.style.position=Position.Absolute;this.m_Tech.style.right=110;this.m_Tech.style.top=28;
+            this.m_Tech.style.backgroundColor=new Color(0.01f,0.02f,0.04f,0.82f);this.m_Tech.style.paddingLeft=12;this.m_Tech.style.paddingRight=12;this.m_Tech.style.paddingTop=8;this.m_Tech.style.paddingBottom=8;
+            this.m_Tech.Add(Text(CosmicStrings.Get("tech.title"),15));this.m_TechText=Text("",12);this.m_Tech.Add(this.m_TechText);this.m_Ui.Add(this.m_Tech);
+            float wipe=CosmicScaleHud.WipeArea*100f;
+            this.m_Wipe=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Wipe.style.position=Position.Absolute;
+            this.m_Wipe.style.right=0;this.m_Wipe.style.bottom=0;this.m_Wipe.style.width=Length.Percent(wipe);this.m_Wipe.style.height=Length.Percent(wipe);
+            var wipeColor=new Color(0.6f,0.7f,0.78f,0.55f);
+            this.m_Wipe.style.borderLeftWidth=1;this.m_Wipe.style.borderTopWidth=1;this.m_Wipe.style.borderLeftColor=wipeColor;this.m_Wipe.style.borderTopColor=wipeColor;
+            Label caption=Text(CosmicStrings.Get("wipe.caption"),11);caption.style.color=new Color(0.7f,0.78f,0.85f,0.85f);caption.style.marginLeft=8;caption.style.marginTop=5;
+            this.m_Wipe.Add(caption);this.m_Ui.Add(this.m_Wipe);
+            this.m_Built=true;
+        }
+
+        private void LateUpdate(){
+            if(this.m_Director==null||!this.m_Director.Started){return;}
+            if(!this.m_Built){this.Build();if(!this.m_Built){return;}}
+            bool hidden=this.m_Director.UiHidden;
+            this.m_Ui.style.display=hidden?DisplayStyle.None:DisplayStyle.Flex;
+            this.m_LabelLayer.style.display=hidden?DisplayStyle.None:DisplayStyle.Flex;
+            this.m_Wipe.style.display=this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy?DisplayStyle.Flex:DisplayStyle.None;
+            this.m_Tech.style.display=this.m_Director.TechVisible?DisplayStyle.Flex:DisplayStyle.None;
+            float width=this.m_Root.layout.width,height=this.m_Root.layout.height;
+            if(!(width>0&&height>0)){return;}
+            CosmicHierarchyState state=this.m_Director.State;
+            this.UpdateCaption(state);
+            this.UpdateLabels(state,width,height);
+            this.UpdateRuler(state,height);
+            if(this.m_Director.TechVisible){this.UpdateTech(state);}
+            this.m_State.text=this.m_Director.Playing?"":CosmicStrings.Get("state.paused");
+        }
+
+        private void UpdateCaption(CosmicHierarchyState state){
+            int key=Math.Clamp(state.Key,0,CosmicHierarchyShot.Keys.Length-1);
+            CosmicHierarchyKey k=CosmicHierarchyShot.Keys[key];
+            this.m_Heading.text=CosmicHierarchyStrings.Get(k.CaptionId+".title");
+            this.m_Body.text=CosmicHierarchyStrings.Get(k.CaptionId+".body");
+            this.m_Time.text=CosmicHierarchyStrings.Rate(state.TimeRate);
+            var notes=new List<string>();
+            if(state.LensActive){notes.Add(CosmicHierarchyStrings.Get("hier.note.lens"));}
+            if(k.ParentLevel>=4){notes.Add(CosmicHierarchyStrings.Get("hier.note.static"));}
+            if(k.ParentLevel>=4){notes.Add(CosmicHierarchyStrings.Get("hier.note.approximate"));}
+            if(CosmicHierarchyCatalog.All[CosmicHierarchyCatalog.LevelNode(k.ParentLevel)].Estimated){notes.Add(CosmicHierarchyStrings.Get("hier.note.estimated"));}
+            this.m_Note.text=string.Join("  ",notes);
+            float title=(float)(1-CosmicMath.SmoothStep(0.6,1.4,state.U));
+            this.m_Title.style.opacity=title;this.m_Subtitle.style.opacity=title;
+            if(this.m_TreeKey!=key){
+                this.m_TreeKey=key;
+                for(int line=0;line<this.m_Tree.Count;line++){
+                    int level=CosmicHierarchyCatalog.LevelCount-1-line;
+                    bool child=level==k.ChildLevel,parent=level==k.ParentLevel;
+                    this.m_Tree[line].style.color=child?Accent:parent?Warm:Dim;
+                    this.m_Tree[line].style.unityFontStyleAndWeight=child||parent?FontStyle.Bold:FontStyle.Normal;
+                }
+            }
+        }
+
+        /// <summary>
+        /// ラベルの優先度（大きいほど先に置く。0 は出さない）: 今の場面の親の段 3、子の段 2、その直接の構成員 1。
+        /// 構成員の構成員（アンドロメダの伴銀河など）は出しません（過密を避ける）。
+        /// </summary>
+        private static int LabelPriority(int index,CosmicHierarchyKey key){
+            CosmicNode node=CosmicHierarchyCatalog.All[index];
+            if(node.Level>=0){return node.Level==key.ParentLevel?3:node.Level==key.ChildLevel?2:0;}
+            int parent=CosmicHierarchyCatalog.ParentIndex(index);
+            if(parent<0){return 0;}
+            int level=CosmicHierarchyCatalog.All[parent].Level;
+            return level>=0&&(level==key.ParentLevel||level==key.ChildLevel)?1:0;
+        }
+        /// <summary>置いたラベルどうしが重ならないための最小の間隔（画素）。</summary>
+        public const float LabelSpacingX=150,LabelSpacingY=16;
+        private readonly List<int> m_Order=new List<int>();
+        private readonly List<Vector2> m_Placed=new List<Vector2>();
+
+        private void UpdateLabels(CosmicHierarchyState state,float width,float height){
+            int count=CosmicHierarchyCatalog.Count;
+            CosmicHierarchyKey key=CosmicHierarchyShot.Keys[Math.Clamp(state.Key,0,CosmicHierarchyShot.Keys.Length-1)];
+            Quaternion inverse=Quaternion.Inverse(state.CameraRotation.ToUnity());
+            double tanHalf=Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360.0);
+            if(this.m_Placements.Length!=count){this.m_Placements=new CosmicLabelPlacement[count];this.m_Directions=new CosmicVector[count];this.m_Angular=new double[count];}
+            CosmicLabelPlacement[] placements=this.m_Placements;CosmicVector[] directions=this.m_Directions;double[] angular=this.m_Angular;
+            for(int i=0;i<count;i++){
+                placements[i]=CosmicLabelProjection.Project(state.CameraPosition,inverse,tanHalf,width,height,state.World[i],CosmicHierarchyCatalog.All[i].Radius,out directions[i],out angular[i]);
+            }
+            int sun=CosmicHierarchyCatalog.IndexOf("Sun");
+            // 優先度の高い順（同じ優先度は画面上で大きい順）に置き、先に置いたラベルに近すぎるものは省きます。
+            this.m_Order.Clear();this.m_Placed.Clear();
+            for(int i=0;i<count;i++){this.m_Order.Add(i);}
+            this.m_Order.Sort((a,b)=>{
+                int pa=state.LensActive&&a==sun?4:LabelPriority(a,key),pb=state.LensActive&&b==sun?4:LabelPriority(b,key);
+                return pa!=pb?pb.CompareTo(pa):placements[b].RadiusPixels.CompareTo(placements[a].RadiusPixels);
+            });
+            foreach(int i in this.m_Order){
+                CosmicLabelPlacement p=placements[i];
+                // 重力レンズの場面では、太陽のラベルを「実際の方向」として出します（像はレンズで曲がって別の場所に見えます）。
+                bool lensSun=state.LensActive&&i==sun;
+                int priority=lensSun?4:state.LensActive?(i==CosmicHierarchyCatalog.IndexOf("SgrA")?3:0):LabelPriority(i,key);
+                // カメラがその天体（銀河・構造）の中にいるときは出しません（円板が画面より大きく、位置に意味が無い）。
+                bool inside=p.Distance<CosmicHierarchyCatalog.All[i].Radius;
+                bool show=p.Visible&&priority>0&&!inside;
+                for(int j=0;show&&j<count;j++){
+                    if(j==i||!CosmicHierarchyCatalog.All[j].IsOpaque||placements[j].Distance>=p.Distance){continue;}
+                    double separation=Math.Acos(Math.Clamp(CosmicVector.Dot(directions[i],directions[j]),-1,1));
+                    if(separation<angular[j]){show=false;}
+                }
+                var anchor=new Vector2(p.X,p.RadiusPixels<MarkerHideRadiusPixels?p.Y:p.Y-p.RadiusPixels);
+                foreach(Vector2 placed in this.m_Placed){
+                    if(show&&Math.Abs(placed.x-anchor.x)<LabelSpacingX&&Math.Abs(placed.y-anchor.y)<LabelSpacingY){show=false;}
+                }
+                if(show){this.m_Placed.Add(anchor);}
+                Place(this.m_Markers[i],this.m_Names[i],p,show,lensSun?CosmicHierarchyStrings.Get("hier.label.sun.direction"):this.m_LabelTexts[i]);
+            }
+        }
+
+        private static void Place(VisualElement marker,Label name,CosmicLabelPlacement p,bool show,string text){
+            if(!show){marker.style.display=DisplayStyle.None;name.style.display=DisplayStyle.None;return;}
+            bool small=p.RadiusPixels<MarkerHideRadiusPixels;
+            marker.style.display=small?DisplayStyle.Flex:DisplayStyle.None;
+            marker.style.left=p.X-5;marker.style.top=p.Y-5;
+            name.style.display=DisplayStyle.Flex;
+            if(name.text!=text){name.text=text;}
+            name.style.left=p.X+(small?9:-20);
+            name.style.top=small?p.Y-8:Math.Max(4,p.Y-p.RadiusPixels-20);
+        }
+
+        private void UpdateRuler(CosmicHierarchyState state,float height){
+            double log=Math.Log10(Math.Max(state.Distance,1));
+            this.m_RulerFraction=(float)Math.Clamp((log-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10),0,1);
+            float top=height*RulerTop,bottom=height*RulerBottom;
+            foreach(VisualElement child in this.m_RulerLayer.Children()){
+                if(child.name=="ruler-title"){child.style.top=top-28;continue;}
+                if(child.name!=null&&child.name.StartsWith("ruler-",StringComparison.Ordinal)
+                   &&int.TryParse(child.name.Substring(6),NumberStyles.Integer,CultureInfo.InvariantCulture,out int e)){
+                    float f=(float)((e-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10));
+                    child.style.top=bottom-(bottom-top)*f-7;
+                }
+            }
+            this.m_RulerLayer.MarkDirtyRepaint();
+        }
+
+        private void DrawRuler(MeshGenerationContext context){
+            float width=this.m_RulerLayer.layout.width,height=this.m_RulerLayer.layout.height;
+            if(!(width>0&&height>0)){return;}
+            Painter2D painter=context.painter2D;
+            float x=width-26,top=height*RulerTop,bottom=height*RulerBottom;
+            painter.strokeColor=new Color(0.6f,0.7f,0.78f,0.5f);painter.lineWidth=1.5f;
+            painter.BeginPath();painter.MoveTo(new Vector2(x,top));painter.LineTo(new Vector2(x,bottom));painter.Stroke();
+            for(int e=(int)RulerMinLog10;e<=(int)RulerMaxLog10;e++){
+                float y=bottom-(bottom-top)*(float)((e-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10));
+                float tick=e%3==0?8:4;
+                painter.BeginPath();painter.MoveTo(new Vector2(x-tick,y));painter.LineTo(new Vector2(x,y));painter.Stroke();
+            }
+            float cy=bottom-(bottom-top)*this.m_RulerFraction;
+            painter.fillColor=Accent;
+            painter.BeginPath();painter.MoveTo(new Vector2(x+2,cy));painter.LineTo(new Vector2(x+12,cy-6));painter.LineTo(new Vector2(x+12,cy+6));painter.ClosePath();painter.Fill();
+        }
+
+        private void UpdateTech(CosmicHierarchyState state){
+            double fromOrigin=CosmicMath.Read(state.CameraPosition).Length;
+            double ulp=fromOrigin>0?Math.Pow(2,Math.Floor(Math.Log(fromOrigin,2))-23)*0.5:0;
+            DateTime date;
+            try{date=CosmicOrbit.J2000.AddSeconds(state.Time);}catch(ArgumentOutOfRangeException){date=DateTime.MaxValue;}
+            string when=Math.Abs(state.Time)<2.5e11?date.ToString("yyyy-MM-dd HH:mm",CultureInfo.InvariantCulture)+" UTC":(state.Time/CosmicOrbit.JulianYearSeconds).ToString("0.###e0",CultureInfo.InvariantCulture)+" yr";
+            this.m_TechText.text=CosmicStrings.Format("tech.distance",state.Distance.ToString("0.###e0",CultureInfo.InvariantCulture))+"\n"
+                +CosmicStrings.Format("tech.origin",fromOrigin.ToString("0.###e0",CultureInfo.InvariantCulture))+"\n"
+                +CosmicStrings.Format("tech.float",ulp.ToString("0.##e0",CultureInfo.InvariantCulture))+"\n"
+                +CosmicStrings.Get("tech.logical")+"\n"+CosmicStrings.Get("tech.radial")+"\n"
+                +CosmicStrings.Format("tech.brg",Omni.BatchRendering.RadialSceneBatchRendererService.BackendState.ToString())
+                +"\nu="+state.U.ToString("0.000",CultureInfo.InvariantCulture)+"  T="+when;
+        }
+
+        private static VisualElement Layer(){
+            var layer=new VisualElement{pickingMode=PickingMode.Ignore};
+            layer.style.position=Position.Absolute;layer.style.left=0;layer.style.top=0;layer.style.right=0;layer.style.bottom=0;
+            return layer;
+        }
+        private static VisualElement Marker(Color color){
+            var marker=new VisualElement{pickingMode=PickingMode.Ignore};
+            marker.style.position=Position.Absolute;marker.style.width=10;marker.style.height=10;
+            marker.style.borderLeftWidth=1.5f;marker.style.borderRightWidth=1.5f;marker.style.borderTopWidth=1.5f;marker.style.borderBottomWidth=1.5f;
+            marker.style.borderLeftColor=color;marker.style.borderRightColor=color;marker.style.borderTopColor=color;marker.style.borderBottomColor=color;
+            marker.style.borderTopLeftRadius=5;marker.style.borderTopRightRadius=5;marker.style.borderBottomLeftRadius=5;marker.style.borderBottomRightRadius=5;
+            return marker;
+        }
+        private static Label Text(string text,int size){
+            var label=new Label(text){pickingMode=PickingMode.Ignore};
+            label.style.fontSize=size;label.style.marginLeft=0;label.style.marginRight=0;label.style.paddingLeft=0;label.style.paddingRight=0;
+            return label;
+        }
+    }
+}

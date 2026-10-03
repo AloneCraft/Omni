@@ -1,0 +1,266 @@
+using System;
+using L=Omni.Logical;
+
+namespace Omni.CosmicScale{
+    /// <summary>視点の基準の向き。</summary>
+    public enum CosmicViewBasis{
+        /// <summary>注視する天体の向こう側から親の天体の方向を見る（月の向こうに地球）。上は黄道の北。</summary>
+        TowardParent,
+        /// <summary>黄道面（基準 = 地球から太陽への向き）。照らされた側が見えるように太陽を基準にします。</summary>
+        EclipticSun,
+        /// <summary>黄道面（基準 = 春分点）。</summary>
+        Ecliptic,
+        /// <summary>銀河面（基準 = 銀河中心から太陽への向き、上 = 円盤の法線）。</summary>
+        Galactic,
+        /// <summary>重力レンズ: いて座A* の太陽と反対側から太陽の方向を見る（太陽がブラックホールの真後ろ）。上 = 円盤の法線。</summary>
+        LensToSun,
+        /// <summary>超銀河面（基準 = 超銀河座標の X、上 = 北超銀河極）。</summary>
+        Supergalactic,
+    }
+
+    /// <summary>台本の1場面（u の整数位置）。</summary>
+    public sealed class CosmicHierarchyKey{
+        public string Pivot;
+        public CosmicViewBasis Basis;
+        /// <summary>基準の向きからの方位と仰角（度）、場面の間に方位をゆっくり回す速さ（度/段）。</summary>
+        public double Yaw,Pitch,Drift;
+        /// <summary>枠取りの半径（メートル）と、それが画面の高さの半分に占める割合。<see cref="Distance"/> が正ならそちらを使います。</summary>
+        public double FrameRadius,Fill=0.42,Distance;
+        /// <summary>時間の倍率（シミュレーションの秒 / 実時間の秒）。</summary>
+        public double TimeRate;
+        /// <summary>説明する関係（子の段 ⊂ 親の段）。同じなら1つの段の紹介。</summary>
+        public int ChildLevel,ParentLevel;
+        public double ExposureEv;
+        public string CaptionId;
+    }
+
+    /// <summary>ある u・T のカメラと表示の状態。</summary>
+    public sealed class CosmicHierarchyState{
+        public double U,Time,TimeRate,Distance;
+        public L.Vector3 CameraPosition,Aim;
+        public CosmicRotation CameraRotation;
+        public int Key;
+        public float ExposureEv;
+        /// <summary>重力レンズの描画が要るか（いて座A* の場面の前後）。</summary>
+        public bool LensActive;
+        /// <summary>shader の global（x = 表示の重み、y = 発光、z = 軌道線の天体の角度、w = 光点の重み）。</summary>
+        public readonly float[] Fade,Emission,Angle,Glow;
+        /// <summary>全ノードのワールド位置（Logical）。</summary>
+        public readonly L.Vector3[] World;
+        public CosmicHierarchyState(){
+            int states=CosmicHierarchyModel.StateCount;
+            this.Fade=new float[states];this.Emission=new float[states];this.Angle=new float[states];this.Glow=new float[states];
+            this.World=new L.Vector3[CosmicHierarchyCatalog.Count];
+        }
+    }
+
+    /// <summary>
+    /// 階層の Scene のカメラの台本（純関数）。u = k で k 番目の場面、場面の間は距離の対数・向きの slerp・注視点の Logical 差で補間します。
+    /// CosmicScale の「横へずれるだけ」と違い、場面ごとに基準の座標系（黄道 → 銀河面 → 超銀河面）と方位・仰角を変え、
+    /// 場面の中でも方位をゆっくり回し続けて視差を出します（2026-10-03 のユーザー指摘: 横移動だけではビルボードに見える）。
+    /// 同じ (u, T, ドラッグ) は常に同じ画面になります（受入とテストのため）。
+    /// </summary>
+    public static class CosmicHierarchyShot{
+        public const double VerticalFovDegrees=50;
+        public const double Easing=0.72;
+        public const double Day=86400,Year=CosmicOrbit.JulianYearSeconds;
+        /// <summary>レンズの場面のカメラといて座A* の距離（シュバルツシルト半径 Rs の倍数）。</summary>
+        public const double LensCameraRs=30;
+
+        public static readonly CosmicHierarchyKey[] Keys={
+            new CosmicHierarchyKey{Pivot="Moon",Basis=CosmicViewBasis.TowardParent,Yaw=30,Pitch=10,Drift=3,FrameRadius=1737400,Fill=0.8,TimeRate=3600,ChildLevel=0,ParentLevel=0,ExposureEv=0.2f,CaptionId="hier.key.moon"},
+            new CosmicHierarchyKey{Pivot="Earth",Basis=CosmicViewBasis.EclipticSun,Yaw=110,Pitch=32,Drift=6,FrameRadius=4.3e8,TimeRate=Day,ChildLevel=0,ParentLevel=1,ExposureEv=0.2f,CaptionId="hier.key.earth"},
+            new CosmicHierarchyKey{Pivot="Sun",Basis=CosmicViewBasis.Ecliptic,Yaw=40,Pitch=28,Drift=6,FrameRadius=1.2*CosmicOrbit.AstronomicalUnit,TimeRate=12*Day,ChildLevel=1,ParentLevel=2,ExposureEv=0,CaptionId="hier.key.sun"},
+            new CosmicHierarchyKey{Pivot="MilkyWay",Basis=CosmicViewBasis.Galactic,Yaw=-35,Pitch=38,Drift=5,FrameRadius=62000*CosmicHierarchyCatalog.LightYear,TimeRate=8e6*Year,ChildLevel=2,ParentLevel=3,ExposureEv=0.9f,CaptionId="hier.key.galaxy"},
+            new CosmicHierarchyKey{Pivot="SgrA",Basis=CosmicViewBasis.LensToSun,Yaw=0,Pitch=0,Drift=0,Distance=-1,TimeRate=Day,ChildLevel=3,ParentLevel=3,ExposureEv=-0.3f,CaptionId="hier.key.lens"},
+            new CosmicHierarchyKey{Pivot="SgrA",Basis=CosmicViewBasis.LensToSun,Yaw=28,Pitch=9,Drift=0,Distance=-1,TimeRate=Day,ChildLevel=3,ParentLevel=3,ExposureEv=-0.3f,CaptionId="hier.key.lens2"},
+            new CosmicHierarchyKey{Pivot="MilkyWay",Basis=CosmicViewBasis.Galactic,Yaw=150,Pitch=62,Drift=5,FrameRadius=75000*CosmicHierarchyCatalog.LightYear,TimeRate=8e6*Year,ChildLevel=3,ParentLevel=3,ExposureEv=0.9f,CaptionId="hier.key.galaxy2"},
+            new CosmicHierarchyKey{Pivot="LocalGroup",Basis=CosmicViewBasis.Supergalactic,Yaw=30,Pitch=25,Drift=6,FrameRadius=1.15*CosmicHierarchyCatalog.Megaparsec,TimeRate=8e6*Year,ChildLevel=3,ParentLevel=4,ExposureEv=0.9f,CaptionId="hier.key.group"},
+            new CosmicHierarchyKey{Pivot="VirgoSC",Basis=CosmicViewBasis.Supergalactic,Yaw=65,Pitch=35,Drift=6,FrameRadius=20*CosmicHierarchyCatalog.Megaparsec,TimeRate=8e6*Year,ChildLevel=4,ParentLevel=5,ExposureEv=0.9f,CaptionId="hier.key.virgo"},
+            new CosmicHierarchyKey{Pivot="Laniakea",Basis=CosmicViewBasis.Supergalactic,Yaw=105,Pitch=30,Drift=6,FrameRadius=85*CosmicHierarchyCatalog.Megaparsec,TimeRate=8e6*Year,ChildLevel=5,ParentLevel=6,ExposureEv=0.9f,CaptionId="hier.key.laniakea"},
+            new CosmicHierarchyKey{Pivot="PiscesCetus",Basis=CosmicViewBasis.Supergalactic,Yaw=145,Pitch=32,Drift=6,FrameRadius=165*CosmicHierarchyCatalog.Megaparsec,TimeRate=8e6*Year,ChildLevel=6,ParentLevel=7,ExposureEv=0.9f,CaptionId="hier.key.filament"},
+            new CosmicHierarchyKey{Pivot="ObservableUniverse",Basis=CosmicViewBasis.Supergalactic,Yaw=185,Pitch=25,Drift=4,FrameRadius=46.5e9*CosmicHierarchyCatalog.LightYear,Fill=0.8,TimeRate=8e6*Year,ChildLevel=7,ParentLevel=8,ExposureEv=0.9f,CaptionId="hier.key.universe"},
+        };
+        public static double MaxU=>Keys.Length-1;
+        /// <summary>重力レンズの場面の範囲（u）。</summary>
+        public static int LensFirstKey=>4;
+        public static int LensLastKey=>5;
+
+        public static double Ease(double f)=>f-Easing/(2*Math.PI)*Math.Sin(2*Math.PI*f);
+
+        /// <summary>場面 k の注視点からカメラまでの距離。</summary>
+        public static double KeyDistance(int k){
+            CosmicHierarchyKey key=Keys[k];
+            if(key.Distance<0){return LensCameraRs*CosmicHierarchyCatalog.Find("SgrA").Radius;}
+            if(key.Distance>0){return key.Distance;}
+            double angular=Math.Atan(key.Fill*Math.Tan(VerticalFovDegrees*Math.PI/360));
+            return key.FrameRadius/Math.Sin(angular);
+        }
+
+        /// <summary>u・T・ドラッグのずれ（度）から状態を求めます。<paramref name="state"/>.World は先に <paramref name="model"/> で埋めます。</summary>
+        public static void Evaluate(CosmicHierarchyModel model,double u,double t,double dragYaw,double dragPitch,CosmicHierarchyState state){
+            u=Math.Clamp(u,0,MaxU);
+            model.WorldPositions(t,state.World);
+            int k=Math.Min((int)Math.Floor(u),Keys.Length-2);
+            double s=Ease(u-k);
+            double d0=KeyDistance(k),d1=KeyDistance(k+1);
+            double distance=Math.Exp(CosmicMath.Lerp(Math.Log(d0),Math.Log(d1),s));
+            // 注視点は距離の変わり方に合わせて移します（小さい主役が縮みきるまで画面の中央に残る）。
+            double w=Math.Abs(d1-d0)>0?Math.Clamp((distance-d0)/(d1-d0),0,1):s;
+            L.Vector3 p0=state.World[CosmicHierarchyCatalog.IndexOf(Keys[k].Pivot)],p1=state.World[CosmicHierarchyCatalog.IndexOf(Keys[k+1].Pivot)];
+            L.Vector3 aim=CosmicMath.Offset(p0,CosmicMath.Difference(p1,p0)*w);
+            CosmicRotation r0=KeyRotation(model,k,u,t,state.World),r1=KeyRotation(model,k+1,u,t,state.World);
+            CosmicRotation rotation=Slerp(r0,r1,s);
+            if(dragYaw!=0||dragPitch!=0){
+                CosmicVector up=rotation.Rotate(new CosmicVector(0,1,0)),right=rotation.Rotate(new CosmicVector(1,0,0));
+                CosmicRotation yaw=AxisAngle(up,dragYaw*Math.PI/180),pitch=AxisAngle(right,dragPitch*Math.PI/180);
+                rotation=Multiply(yaw,Multiply(pitch,rotation));
+            }
+            CosmicVector forward=rotation.Rotate(new CosmicVector(0,0,1));
+            state.U=u;state.Time=t;state.Distance=distance;state.Key=(int)Math.Round(u);state.Aim=aim;
+            state.CameraRotation=rotation;
+            state.CameraPosition=CosmicMath.Offset(aim,forward*-distance);
+            state.TimeRate=Math.Exp(CosmicMath.Lerp(Math.Log(Keys[k].TimeRate),Math.Log(Keys[k+1].TimeRate),s));
+            state.ExposureEv=(float)CosmicMath.Lerp(Keys[k].ExposureEv,Keys[k+1].ExposureEv,CosmicMath.SmoothStep(0,1,u-k));
+            state.LensActive=u>LensFirstKey-0.85&&u<LensLastKey+0.85;
+            EvaluateWeights(model,state);
+        }
+
+        /// <summary>場面 k の向き（u で方位がゆっくり回る）。</summary>
+        public static CosmicRotation KeyRotation(CosmicHierarchyModel model,int k,double u,double t,L.Vector3[] world){
+            CosmicHierarchyKey key=Keys[k];
+            int pivot=CosmicHierarchyCatalog.IndexOf(key.Pivot);
+            CosmicVector up,reference;
+            switch(key.Basis){
+                case CosmicViewBasis.TowardParent:{
+                    up=CosmicFrames.WorldFromEcliptic.Transform(new CosmicVector(0,0,1));
+                    // カメラは注視する天体の向こう側（親と反対側）。基準の向き = 親から注視点への向き。
+                    reference=CosmicMath.Difference(world[pivot],world[model.Parent(pivot)]);
+                    break;
+                }
+                case CosmicViewBasis.EclipticSun:{
+                    up=CosmicFrames.WorldFromEcliptic.Transform(new CosmicVector(0,0,1));
+                    reference=model.SunDirectionFromEarth(t);
+                    break;
+                }
+                case CosmicViewBasis.Ecliptic:up=CosmicFrames.WorldFromEcliptic.Transform(new CosmicVector(0,0,1));reference=CosmicFrames.WorldFromEcliptic.Transform(new CosmicVector(1,0,0));break;
+                case CosmicViewBasis.Galactic:up=model.GalacticNormal;reference=CosmicMath.Difference(world[CosmicHierarchyCatalog.IndexOf("Sun")],world[pivot]);break;
+                case CosmicViewBasis.LensToSun:{
+                    up=model.GalacticNormal;
+                    // カメラは太陽と反対側（基準 = 太陽から いて座A* への向き）。
+                    reference=CosmicMath.Difference(world[pivot],world[CosmicHierarchyCatalog.IndexOf("Sun")]);
+                    break;
+                }
+                default:{
+                    CosmicMatrix3 sg=CosmicFrames.WorldFromSupergalactic;
+                    up=sg.Transform(new CosmicVector(0,0,1));reference=sg.Transform(new CosmicVector(1,0,0));
+                    break;
+                }
+            }
+            up=up.Normalized;
+            // 座標面の基準は面へ射影します。天体どうしの向き（月の向こうの地球、ブラックホールの真後ろの太陽）は射影せず、
+            // その向きのまま方位・仰角を足します（太陽は銀河面から z⊙ 上にあり、射影すると真後ろから 0.14° ずれた）。
+            bool exact=key.Basis==CosmicViewBasis.TowardParent||key.Basis==CosmicViewBasis.LensToSun;
+            reference=exact?reference.Normalized:(reference-up*CosmicVector.Dot(reference,up)).Normalized;
+            double yaw=(key.Yaw+key.Drift*(u-k))*Math.PI/180,pitch=key.Pitch*Math.PI/180;
+            // カメラの位置の向き（注視点から見た）: 基準を上の軸まわりに方位だけ回し、上へ仰角だけ傾けます。前方はその逆向き。
+            if(key.Basis==CosmicViewBasis.TowardParent){
+                // 照らされた側が見えるよう、方位を太陽の側へ回します（どちらへ回すかは今の太陽の向きで決まる）。
+                CosmicVector sun=model.SunDirectionFromEarth(t);
+                if(CosmicVector.Dot(AxisAngle(up,-yaw).Rotate(reference),sun)>CosmicVector.Dot(AxisAngle(up,yaw).Rotate(reference),sun)){yaw=-yaw;}
+            }
+            CosmicVector yawed=AxisAngle(up,yaw).Rotate(reference);
+            CosmicVector lift=(up-yawed*CosmicVector.Dot(up,yawed)).Normalized;
+            CosmicVector offset=pitch==0?yawed:(yawed*Math.Cos(pitch)+lift*Math.Sin(pitch)).Normalized;
+            return Look(-offset,up);
+        }
+
+        /// <summary>前方 <paramref name="forward"/>（物体の +Z）と上 <paramref name="up"/> の回転（Unity の LookRotation と同じ規約、倍精度）。</summary>
+        public static CosmicRotation Look(CosmicVector forward,CosmicVector up){
+            CosmicVector f=forward.Normalized;
+            CosmicVector r=CosmicVector.Cross(up,f);
+            if(r.Length<1e-9){r=CosmicVector.Cross(Math.Abs(f.Y)<0.9?new CosmicVector(0,1,0):new CosmicVector(1,0,0),f);}
+            r=r.Normalized;
+            return CosmicRotation.FromAxes(r,CosmicVector.Cross(f,r));
+        }
+
+        public static CosmicRotation AxisAngle(CosmicVector axis,double radians){
+            CosmicVector a=axis.Normalized*Math.Sin(radians*0.5);
+            return new CosmicRotation(a.X,a.Y,a.Z,Math.Cos(radians*0.5));
+        }
+
+        public static CosmicRotation Multiply(CosmicRotation a,CosmicRotation b)=>new CosmicRotation(
+            a.W*b.X+a.X*b.W+a.Y*b.Z-a.Z*b.Y,
+            a.W*b.Y-a.X*b.Z+a.Y*b.W+a.Z*b.X,
+            a.W*b.Z+a.X*b.Y-a.Y*b.X+a.Z*b.W,
+            a.W*b.W-a.X*b.X-a.Y*b.Y-a.Z*b.Z);
+
+        public static CosmicRotation Slerp(CosmicRotation a,CosmicRotation b,double t){
+            double dot=a.X*b.X+a.Y*b.Y+a.Z*b.Z+a.W*b.W;
+            double bx=b.X,by=b.Y,bz=b.Z,bw=b.W;
+            if(dot<0){dot=-dot;bx=-bx;by=-by;bz=-bz;bw=-bw;}
+            double wa,wb;
+            if(dot>0.9995){wa=1-t;wb=t;}
+            else{double theta=Math.Acos(dot),sin=Math.Sin(theta);wa=Math.Sin((1-t)*theta)/sin;wb=Math.Sin(t*theta)/sin;}
+            double x=a.X*wa+bx*wb,y=a.Y*wa+by*wb,z=a.Z*wa+bz*wb,w=a.W*wa+bw*wb;
+            double length=Math.Sqrt(x*x+y*y+z*z+w*w);
+            return new CosmicRotation(x/length,y/length,z/length,w/length);
+        }
+
+        /// <summary>
+        /// 表示の重み。体積（銀河・構造）はカメラがその外へ出てから現れます（中から見た体積が画面を覆わないため）。
+        /// 光点は親の系の広がりが画面上で十分に大きいときだけ出します（遠くで光点が1画素に重なって明るい塊にならないため）。
+        /// 軌道線と境界の殻は、その関係を説明する場面の前後だけ出します。
+        /// </summary>
+        public static void EvaluateWeights(CosmicHierarchyModel model,CosmicHierarchyState state){
+            int count=CosmicHierarchyCatalog.Count;
+            double u=state.U;
+            double pixelsPerRadian=540/Math.Tan(VerticalFovDegrees*Math.PI/360);
+            for(int i=0;i<count;i++){
+                CosmicNode node=CosmicHierarchyCatalog.All[i];
+                double distance=Math.Max(CosmicMath.Difference(state.World[i],state.CameraPosition).Length,1e-3);
+                float fade=1;
+                if(node.Visual==CosmicNodeVisual.Galaxy){fade=(float)CosmicMath.SmoothStep(1.02,1.3,distance/node.Radius);}
+                else if(node.Visual==CosmicNodeVisual.Structure||node.Visual==CosmicNodeVisual.Universe){
+                    // 構造は、その段を親として説明する場面の手前から出します（まだ説明していない上の段が先に画面を占めないように）。
+                    double first=FirstKeyWithParentLevel(node.Level);
+                    fade=(float)(CosmicMath.SmoothStep(1.05,1.6,distance/node.Radius)*CosmicMath.SmoothStep(first-0.9,first-0.4,u));
+                }
+                state.Fade[i]=fade;state.Emission[i]=1;state.Angle[i]=0;
+                // 光点: 親の系の広がり（親の半径と、親から見た自分の距離の大きい方）が画面で 15〜40 画素以上のとき。
+                int parent=model.Parent(i);
+                double extent=node.Radius;
+                if(parent>=0){
+                    extent=Math.Max(CosmicHierarchyCatalog.All[parent].Radius,CosmicMath.Difference(state.World[i],state.World[parent]).Length);
+                    double parentDistance=Math.Max(CosmicMath.Difference(state.World[parent],state.CameraPosition).Length,1e-3);
+                    distance=Math.Min(distance,parentDistance);
+                }
+                double extentPixels=extent/distance*pixelsPerRadian;
+                state.Glow[i]=(float)CosmicMath.SmoothStep(15,40,extentPixels);
+            }
+            for(int line=0;line<CosmicHierarchyModel.OrbitLineCount;line++){
+                int index=CosmicHierarchyModel.OrbitLineStateIndex(line);
+                double fade=line switch{
+                    0=>Window(u,0.25,2.55),
+                    1=>Window(u,1.3,3.55),
+                    _=>Math.Max(Window(u,2.35,3.4),Window(u,5.6,7.6)),
+                };
+                state.Fade[index]=(float)fade;state.Emission[index]=1;state.Glow[index]=0;
+                state.Angle[index]=(float)model.OrbitLine(line,state.Time).Angle;
+            }
+            for(int shell=0;shell<CosmicHierarchyModel.ShellCount;shell++){
+                int index=CosmicHierarchyModel.ShellStateIndex(shell);
+                state.Fade[index]=(float)Window(u,6.3+shell,8.6+shell);state.Emission[index]=1;state.Angle[index]=0;state.Glow[index]=0;
+            }
+        }
+
+        /// <summary>段 <paramref name="level"/> を親として説明する最初の場面の番号（無ければ最後の場面）。</summary>
+        public static int FirstKeyWithParentLevel(int level){
+            for(int k=0;k<Keys.Length;k++){if(Keys[k].ParentLevel==level){return k;}}
+            return Keys.Length-1;
+        }
+
+        /// <summary>u が [a, b] の内側で 1、両端の 0.35 段で滑らかに 0 へ。</summary>
+        public static double Window(double u,double a,double b)=>CosmicMath.SmoothStep(a-0.35,a,u)*(1-CosmicMath.SmoothStep(b,b+0.35,u));
+    }
+}

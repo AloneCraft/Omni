@@ -38,7 +38,7 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 | `Converter` | Shader、Material、VFXの変換と生成物GUID管理 |
 | `Resources` | Omniが実行時に読み込む設定と描画資産 |
 | `Localization` | Editor UIの翻訳カタログ |
-| `Demo` | `EarthToMoon`、`SolarSystem`、`CosmicScale`のデモ、デモ共有の部品（`PlanetSurface`、`Materials`） |
+| `Demo` | `EarthToMoon`、`SolarSystem`、`CosmicScale`（2つのScene）のデモ、デモ共有の部品（`PlanetSurface`、`Materials`） |
 | `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
 | `Radial/VFX` | パッケージと一緒に配布するVFX変換マニフェスト |
 | `Radial/Universal Render Pipeline` | 製品製造で事前変換したURP Shader／Shader Graphと製造manifest |
@@ -67,7 +67,12 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
   - 自動で再生し、最後まで行くと最初に戻ります。Spaceで一時停止、←→で前後の天体へ、ホイールで前後、Homeで最初から、Lで言語、Mで音楽、Oで右下のワイプ（Radial で圧縮した世界を外から見る RadialObserverRig）、Hで UI非表示、F3で技術情報（float32なら生じる位置の誤差など）です。
   - 地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、`Demo`フォルダー全体を取り込んでください。
   - 日本語の表示は、デスクトップではOSの日本語フォントを使います（無い環境では英語）。Web（WebGPU）版は英語だけで、フォントは同梱しません。
-- 公開デモSceneは`EarthToMoon.unity`、`SolarSystem.unity`、`CosmicScale.unity`です。Shaderと月面の確認Sceneは`Assets/Omni/Verification`配下にあります。
+- `Assets/Omni/Demo/CosmicScale/CosmicHierarchy.unity`は、同じデモの2つ目のSceneです。月は地球を、地球は太陽を、太陽は天の川銀河の中心のブラックホール（いて座A*）を回り、天の川銀河は局所銀河群に、局所銀河群はおとめ座超銀河団に、それはラニアケア超銀河団に、ラニアケアはうお座・くじら座超銀河団複合体（フィラメント）に、それは観測可能な宇宙に属します。この入れ子を、実際の配置の3D空間で、視点の向きを変えながら見せます。
+  - 位置と座標系は公表された値（IAUの座標系の定義、JPLの軌道要素、査読論文の距離）を使い、分からない部分は推定で補って画面に明示します。月の満ち欠けは実行した日時のとおりです。
+  - 時間は段ごとに速めます（1秒 = 1時間 → 1日 → 12日 → 800万年）。局所銀河群より上は観測された配置のまま置き、運動は描きません。
+  - いて座A*の場面では、ブラックホールの向こう側から太陽の方向を見て、2万7,000光年先の太陽の光が重力で曲がってアインシュタインリングになる様子を、視点を動かしながら見せます。
+  - 操作はCosmicScaleと同じで、ドラッグで注視点のまわりを回せます（Homeで戻ります）。
+- 公開デモSceneは`EarthToMoon.unity`、`SolarSystem.unity`、`CosmicScale.unity`、`CosmicHierarchy.unity`です。Shaderと月面の確認Sceneは`Assets/Omni/Verification`配下にあります。
 
 ## 生成物
 

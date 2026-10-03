@@ -27,7 +27,8 @@ subset of the Earth to Moon demo, the NASA planetary imagery and
 JPL / NAIF model data used by the Solar System demo, the reused Earth and Moon
 imagery, the published size figures (facts with citations) and the CC0
 background music ("Cosmic Navigation" by Synth-thetic, OpenGameArt) of the Cosmic
-Scale demo, the Noto Sans JP subset
+Scale demo, the CC0 background music ("Outer Space Loop" by wipics, OpenGameArt)
+of its second scene Cosmic Hierarchy, the Noto Sans JP subset
 (SIL Open Font License 1.1, Assets/Omni/Documentation/Licenses/NotoSansJP-OFL.txt),
 processing records and disclaimers.
 
