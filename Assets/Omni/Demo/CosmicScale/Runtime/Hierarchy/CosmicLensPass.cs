@@ -20,15 +20,21 @@ namespace Omni.CosmicScale{
         public static int RecordedCount{get;private set;}
         [Tooltip("Edit モード（Scene View）でもレンズを描くか。有効にすると Edit モードの間、毎フレーム全カメラで画面を写します（既定は無効。Edit モードではブラックホールは描かれません）。")]
         [SerializeField]private bool m_InEditMode;
+        [Tooltip("突入の場面（全画面の光線追跡）の材質（Hidden/Omni/CosmicScale/CosmicPlunge）。")]
+        [SerializeField]private Material m_PlungeMaterial;
         public void ConfigureEditMode(bool enabled){this.m_InEditMode=enabled;}
+        public void ConfigurePlunge(Material material){this.m_PlungeMaterial=material;}
         private Pass m_Pass;
 
         private void OnEnable(){this.m_Pass??=new Pass();RenderPipelineManager.beginCameraRendering+=this.BeginCamera;}
         private void OnDisable(){RenderPipelineManager.beginCameraRendering-=this.BeginCamera;}
 
         private void BeginCamera(ScriptableRenderContext context,Camera camera){
-            bool active=Application.isPlaying?CosmicHierarchyDirector.LensActive:this.m_InEditMode;
-            if(!active){return;}
+            bool plunge=Application.isPlaying&&CosmicHierarchyDirector.PlungeActive&&this.m_PlungeMaterial!=null&&camera.cameraType==CameraType.Game;
+            bool lens=Application.isPlaying?CosmicHierarchyDirector.LensActive:this.m_InEditMode;
+            if(!plunge&&!lens){return;}
+            this.m_Pass.Lens=lens;
+            this.m_Pass.Plunge=plunge?this.m_PlungeMaterial:null;
             if(camera.cameraType!=CameraType.Game&&camera.cameraType!=CameraType.SceneView){return;}
             var data=camera.GetComponent<UniversalAdditionalCameraData>();
             ScriptableRenderer renderer=data!=null?data.scriptableRenderer:null;
@@ -47,11 +53,29 @@ namespace Omni.CosmicScale{
             private static readonly int SourceId=Shader.PropertyToID(SourceName);
             private sealed class CopyData{public TextureHandle Source;}
             private sealed class DrawData{public RendererListHandle List;}
+            private sealed class PlungeData{public Material Material;}
+            /// <summary>レンズのブラックホールを描くか。</summary>
+            public bool Lens;
+            /// <summary>突入の場面の材質（null なら描かない）。レンズの後に、不透明度で重ねて描きます。</summary>
+            public Material Plunge;
             public Pass(){this.renderPassEvent=RenderPassEvent.AfterRenderingTransparents;}
 
             public override void RecordRenderGraph(RenderGraph renderGraph,ContextContainer frameData){
                 var resources=frameData.Get<UniversalResourceData>();
                 if(resources.isActiveTargetBackBuffer){return;}
+                if(this.Lens){this.RecordLens(renderGraph,frameData,resources);}
+                if(this.Plunge!=null){
+                    // 突入: 画面全体を、自由落下するカメラから見た光線追跡で描き替えます（全画面の三角形、切り替えの間は重ねる）。
+                    using(var builder=renderGraph.AddRasterRenderPass<PlungeData>("CosmicLens Plunge",out var plunge)){
+                        plunge.Material=this.Plunge;
+                        builder.SetRenderAttachment(resources.activeColorTexture,0,AccessFlags.ReadWrite);
+                        builder.SetRenderFunc((PlungeData d,RasterGraphContext ctx)=>ctx.cmd.DrawProcedural(Matrix4x4.identity,d.Material,0,MeshTopology.Triangles,3,1));
+                    }
+                }
+                RecordedCount++;
+            }
+
+            private void RecordLens(RenderGraph renderGraph,ContextContainer frameData,UniversalResourceData resources){
                 var renderingData=frameData.Get<UniversalRenderingData>();
                 var cameraData=frameData.Get<UniversalCameraData>();
                 var lightData=frameData.Get<UniversalLightData>();
@@ -81,7 +105,6 @@ namespace Omni.CosmicScale{
                     builder.SetRenderAttachmentDepth(resources.activeDepthTexture,AccessFlags.Read);
                     builder.SetRenderFunc((DrawData d,RasterGraphContext ctx)=>ctx.cmd.DrawRendererList(d.List));
                 }
-                RecordedCount++;
             }
         }
     }

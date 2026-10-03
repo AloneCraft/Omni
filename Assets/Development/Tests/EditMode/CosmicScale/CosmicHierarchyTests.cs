@@ -175,6 +175,124 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(state.LensActive,Is.False);
         }
 
+        /// <summary>カタログ（BSC5・2MRS を変換したバイナリ）: 件数、シリウスの距離、おとめ座銀河団の方向の銀河の密集。</summary>
+        [Test]
+        public void CatalogsMatchKnownObjects(){
+            var stars=CosmicHierarchyCatalogData.ReadStars(System.IO.File.ReadAllBytes(CosmicHierarchySceneBuilder.StarDataPath));
+            var galaxies=CosmicHierarchyCatalogData.ReadGalaxies(System.IO.File.ReadAllBytes(CosmicHierarchySceneBuilder.GalaxyDataPath));
+            Assert.That(stars.Length,Is.InRange(9000,9200));
+            Assert.That(galaxies.Length,Is.EqualTo(43533));
+            var sirius=stars.OrderBy(x=>x.V).First();
+            Assert.That(sirius.V,Is.EqualTo(-1.46).Within(0.01));
+            Assert.That(CosmicHierarchyCatalogData.Position(sirius).Length/CosmicHierarchyCatalog.LightYear,Is.EqualTo(8.6).Within(0.3));
+            var points=CosmicHierarchyCatalogData.GalaxyPoints(galaxies);
+            Assert.That(points.Count,Is.GreaterThan(43000));
+            CosmicVector virgo=CosmicFrames.Heliocentric(187.70593,12.39112,16.5*CosmicHierarchyCatalog.Megaparsec);
+            CosmicVector comparison=CosmicFrames.Heliocentric(10,-40,16.5*CosmicHierarchyCatalog.Megaparsec);
+            int Near(CosmicVector center)=>points.Count(q=>(q.Position*CosmicHierarchyCatalogData.GalaxyCloudRadius-center).Length<3*CosmicHierarchyCatalog.Megaparsec);
+            Assert.That(Near(virgo),Is.GreaterThan(30));
+            Assert.That(Near(comparison),Is.LessThan(5));
+            // 物体空間は float の頂点になるので、点群の半径を 1 とする単位で 2 を超えないこと（精度の目安）。
+            Assert.That(points.Max(q=>q.Position.Length),Is.LessThan(2.0));
+            Assert.That(CosmicHierarchyCatalogData.MilkyWayPoints(2000,7).Count,Is.EqualTo(2000));
+            Assert.That(CosmicHierarchyCatalogData.WebPoints(500,11).All(q=>q.Position.Length<=1&&q.Position.Length*CosmicHierarchyCatalogData.WebCloudRadius>=CosmicHierarchyCatalogData.GalaxyCloudRadius*0.999),Is.True);
+        }
+
+        /// <summary>銀河以上の段の「中から見る」場面では、カメラがその段の構造の内側にいる（2026-10-03 のユーザー判断: 内側から外へ出る）。</summary>
+        [Test]
+        public void InsideKeysPutTheCameraInsideTheStructure(){
+            CosmicHierarchyModel model=CosmicHierarchyModel.Default;
+            var state=new CosmicHierarchyState();
+            int checkedKeys=0;
+            for(int k=0;k<CosmicHierarchyShot.Keys.Length;k++){
+                CosmicHierarchyKey key=CosmicHierarchyShot.Keys[k];
+                if(!key.CaptionId.StartsWith("hier.key.in",StringComparison.Ordinal)){continue;}
+                CosmicHierarchyShot.Evaluate(model,k,J2026,0,0,state);
+                int node=CosmicHierarchyCatalog.LevelNode(key.ParentLevel);
+                double distance=CosmicMath.Difference(state.CameraPosition,state.World[node]).Length;
+                Assert.That(distance,Is.LessThan(CosmicHierarchyCatalog.All[node].Radius),key.CaptionId);
+                checkedKeys++;
+            }
+            Assert.That(checkedKeys,Is.GreaterThanOrEqualTo(5));
+        }
+
+        [Test]
+        public void GalaxySelectionCorrectionAndThinningRandomAreBounded(){
+            // 近くはほぼ補正なし、遠いほど増え、上限で止まる。
+            Assert.That(CosmicHierarchyCatalogData.SelectionWeight(20e6),Is.InRange(1.0,1.1));
+            double previous=0;
+            foreach(double mpc in new[]{20,50,100,150,200,300,400}){
+                double w=CosmicHierarchyCatalogData.SelectionWeight(mpc*1e6);
+                Assert.That(w,Is.GreaterThanOrEqualTo(previous),mpc+" Mpc");
+                previous=w;
+            }
+            Assert.That(CosmicHierarchyCatalogData.SelectionWeight(1e9),Is.EqualTo(CosmicHierarchyCatalogData.MaximumSelectionWeight));
+            // 間引きの乱数は [0, 1) で決定的、偏りがない。
+            double sum=0;
+            for(int i=0;i<20000;i++){
+                float r=CosmicHierarchyCatalogData.PointRandom(i);
+                Assert.That(r,Is.GreaterThanOrEqualTo(0f).And.LessThan(1f));
+                sum+=r;
+            }
+            Assert.That(sum/20000,Is.EqualTo(0.5).Within(0.01));
+            Assert.That(CosmicHierarchyCatalogData.PointRandom(123),Is.EqualTo(CosmicHierarchyCatalogData.PointRandom(123)));
+        }
+
+        [Test]
+        public void PlungeFollowsTheFreeFallGeodesic(){
+            CosmicPlungeTrajectory trajectory=CosmicPlungeTrajectory.Default;
+            double l=trajectory.AngularMomentum;
+            Assert.That(l,Is.LessThan(2.0),"L < 2 Rs·c なら E = 1 の落下は必ず捕まる（周回して戻らない）");
+            var samples=trajectory.Samples;
+            for(int i=1;i<samples.Count;i++){
+                CosmicPlungeSample a=samples[i-1],b=samples[i];
+                double dt=b.Tau-a.Tau;
+                Assert.That(dt,Is.GreaterThan(0));
+                // E = 1: (dr/dτ)² = 1 − (1 − 1/r)(1 + L²/r²)、dφ/dτ = L / r²（区間の中点で比べる）。
+                double r=0.5*(a.Radius+b.Radius);
+                double radial=-Math.Sqrt(1-(1-1/r)*(1+l*l/(r*r)));
+                Assert.That((b.Radius-a.Radius)/dt,Is.EqualTo(radial).Within(Math.Abs(radial)*0.03+1e-4),"r="+r);
+                Assert.That((b.Phi-a.Phi)/dt,Is.EqualTo(l/(r*r)).Within(l/(r*r)*0.03+1e-4),"r="+r);
+                // 雨粒の系に対する速さは光速未満。
+                double speed=Math.Sqrt(b.BetaRadial*b.BetaRadial+b.BetaTangential*b.BetaTangential);
+                Assert.That(speed,Is.LessThan(1.0),"r="+b.Radius);
+            }
+            Assert.That(trajectory.At(trajectory.HorizonTau).Radius,Is.EqualTo(1.0).Within(2e-3));
+            // 地平面の内側の固有時（いて座A* の Rs/c = 約 42 秒）: NASA SVS 14576 の 12.8 秒と同じ桁。
+            double insideSeconds=(trajectory.Duration-trajectory.HorizonTau)*CosmicHierarchyDirector.RsOverC;
+            Assert.That(insideSeconds,Is.InRange(8.0,20.0));
+            // L = 0 のカメラは雨粒の観測者そのもの（相対速度 0）。
+            foreach(CosmicPlungeSample s in new CosmicPlungeTrajectory(0,50).Samples){
+                Assert.That(Math.Abs(s.BetaRadial)+Math.Abs(s.BetaTangential),Is.LessThan(1e-9),"r="+s.Radius);
+            }
+            // 再生の速さ: 地平面の内側は実時間、外へ向かって単調に速くなる。
+            Assert.That(CosmicPlungeTrajectory.PlaybackRate(0.5),Is.EqualTo(1.0));
+            Assert.That(CosmicPlungeTrajectory.PlaybackRate(1.0001),Is.EqualTo(1.0).Within(1e-3));
+            double rate=1;
+            for(double radius=1;radius<=150;radius*=1.1){
+                double next=CosmicPlungeTrajectory.PlaybackRate(radius);
+                Assert.That(next,Is.GreaterThanOrEqualTo(rate-1e-12),"r="+radius);
+                rate=next;
+            }
+        }
+
+        [Test]
+        public void PlungeShadowMatchesTheStaticObserverThroughAberration(){
+            foreach(double r in new[]{3.0,5,10,50,150}){
+                // 静止した観測者の影の縁（sinα = (√27/2)(1/r)√(1 − 1/r)）を、内向きに v = √(1/r) で落ちる雨粒の観測者へ光行差で移すと、
+                // 衝突係数の式 r sinψ = b (1 − v cosψ) の解（シェーダーの式）に一致する。
+                double alpha=CosmicPlungeOptics.StaticShadowAngle(r),v=Math.Sqrt(1/r);
+                double expected=Math.Acos((Math.Cos(alpha)+v)/(1+v*Math.Cos(alpha)));
+                Assert.That(CosmicPlungeOptics.RaindropShadowAngle(r),Is.EqualTo(expected).Within(1e-9),"r="+r);
+            }
+            // 速度 0 で中心を向いたカメラなら、影は半径 tanψ × (高さ / 2) / tan(画角 / 2) の円。
+            double radius=10,tanHalf=Math.Tan(30*Math.PI/180);
+            double psi=CosmicPlungeOptics.RaindropShadowAngle(radius);
+            double area=CosmicPlungeOptics.ShadowAreaPixels(new CosmicVector(0,0,-radius),CosmicVector.Zero,new CosmicVector(1,0,0),new CosmicVector(0,1,0),new CosmicVector(0,0,1),tanHalf,1920,1080);
+            double pixels=Math.Tan(psi)*540/tanHalf;
+            Assert.That(area,Is.EqualTo(Math.PI*pixels*pixels).Within(Math.PI*pixels*pixels*1e-3));
+        }
+
         [Test]
         public void EveryKeyHasCaptionsInBothLanguagesAndEnglishIsAscii(){
             foreach(CosmicHierarchyKey key in CosmicHierarchyShot.Keys){

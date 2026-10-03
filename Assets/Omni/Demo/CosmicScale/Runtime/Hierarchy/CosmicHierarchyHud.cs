@@ -16,6 +16,7 @@ namespace Omni.CosmicScale{
         private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe;
         private Label m_Brand,m_Title,m_Subtitle,m_State,m_Heading,m_Body,m_Time,m_Note,m_Hint,m_TechText,m_TreeTitle;
         private readonly List<Label> m_Tree=new List<Label>();
+        private VisualElement m_TreeRoot;
         private readonly List<VisualElement> m_Markers=new List<VisualElement>();
         private readonly List<Label> m_Names=new List<Label>();
         private string[] m_LabelTexts=Array.Empty<string>();
@@ -29,7 +30,14 @@ namespace Omni.CosmicScale{
         private static readonly Color Soft=new Color(0.86f,0.9f,0.95f,0.92f);
         private static readonly Color Dim=new Color(0.55f,0.62f,0.7f,0.85f);
         private static readonly Color Warm=new Color(1f,0.85f,0.55f,0.95f);
-        public const float MarkerHideRadiusPixels=14;
+        public const float MarkerHideRadiusPixels=18;
+        /// <summary>
+        /// 文字の大きさ（基準 1920x1080 の画素）。YouTube の標準の再生枠（約 0.6 倍）で見ても読める大きさにしています
+        /// （2026-10-03 のユーザー指摘: 動画では文字が小さすぎた）。説明は 0.6 倍でも 19 画素以上になります。
+        /// </summary>
+        public const int TitleSize=64,HeadingSize=56,BodySize=32,DetailSize=28,NoteSize=26,LabelSize=26,MemberLabelSize=24,TreeSize=24,SmallSize=22,BrandSize=20,RulerSize=20;
+        /// <summary>階層ツリーの1段の字下げ（画素、基準 1080p）。枝の記号「└ 」の幅とほぼ同じ。</summary>
+        public const int TreeIndent=30;
         public const double RulerMinLog10=6,RulerMaxLog10=28;
         public const float RulerTop=0.08f,RulerBottom=0.66f;
 
@@ -69,52 +77,56 @@ namespace Omni.CosmicScale{
             for(int i=0;i<count;i++){
                 CosmicNode node=CosmicHierarchyCatalog.All[i];
                 this.m_LabelTexts[i]=CosmicHierarchyStrings.Name(node)+"  <color=#A9BDCB>"+CosmicStrings.Size(node.Diameter)+"</color>";
-                VisualElement marker=Marker(node.Level>=0?Accent:Warm);Label name=Text(this.m_LabelTexts[i],node.Level>=0?13:12);
+                VisualElement marker=Marker(node.Level>=0?Accent:Warm);Label name=Text(this.m_LabelTexts[i],node.Level>=0?LabelSize:MemberLabelSize);
                 name.enableRichText=true;name.style.position=Position.Absolute;name.style.color=node.Level>=0?Accent:Warm;
                 this.m_LabelLayer.Add(marker);this.m_LabelLayer.Add(name);this.m_Markers.Add(marker);this.m_Names.Add(name);
             }
             this.m_Ui=Layer();this.m_Root.Add(this.m_Ui);
-            var top=new VisualElement{pickingMode=PickingMode.Ignore};top.style.position=Position.Absolute;top.style.left=40;top.style.top=28;top.style.maxWidth=760;this.m_Ui.Add(top);
-            this.m_Brand=Text(CosmicHierarchyStrings.Get("hier.brand"),13);this.m_Brand.style.color=Accent;top.Add(this.m_Brand);
-            this.m_Title=Text(CosmicHierarchyStrings.Get("hier.title"),26);top.Add(this.m_Title);
-            this.m_Subtitle=Text(CosmicHierarchyStrings.Get("hier.subtitle"),13);this.m_Subtitle.style.whiteSpace=WhiteSpace.Normal;top.Add(this.m_Subtitle);
-            this.m_State=Text("",13);this.m_State.style.marginTop=8;this.m_State.style.color=new Color(1f,0.85f,0.5f);top.Add(this.m_State);
-            // 入れ子の階層（上が外側）。
-            var tree=new VisualElement{pickingMode=PickingMode.Ignore};tree.style.position=Position.Absolute;tree.style.left=40;tree.style.top=Length.Percent(24);this.m_Ui.Add(tree);
-            this.m_TreeTitle=Text(CosmicHierarchyStrings.Get("hier.tree"),11);this.m_TreeTitle.style.color=Dim;this.m_TreeTitle.style.marginBottom=4;tree.Add(this.m_TreeTitle);
+            var top=new VisualElement{pickingMode=PickingMode.Ignore};top.style.position=Position.Absolute;top.style.left=40;top.style.top=28;top.style.maxWidth=1300;this.m_Ui.Add(top);
+            this.m_Brand=Text(CosmicHierarchyStrings.Get("hier.brand"),BrandSize);this.m_Brand.style.color=Accent;top.Add(this.m_Brand);
+            this.m_Title=Text(CosmicHierarchyStrings.Get("hier.title"),TitleSize);top.Add(this.m_Title);
+            this.m_Subtitle=Text(CosmicHierarchyStrings.Get("hier.subtitle"),NoteSize);this.m_Subtitle.style.whiteSpace=WhiteSpace.Normal;top.Add(this.m_Subtitle);
+            this.m_State=Text("",NoteSize);this.m_State.style.marginTop=8;this.m_State.style.color=new Color(1f,0.85f,0.5f);top.Add(this.m_State);
+            // 入れ子の階層（上が外側）。題・副題・状態の下に続けて並べます（副題が折り返して状態の行が下がっても重ならない）。
+            // 9 段が下の説明に重ならないよう、行間は詰めます（基準 1080p で 1 段 約 32 px）。
+            var tree=new VisualElement{pickingMode=PickingMode.Ignore};tree.style.marginTop=14;top.Add(tree);this.m_TreeRoot=tree;
+            this.m_TreeTitle=Text(CosmicHierarchyStrings.Get("hier.tree"),SmallSize);this.m_TreeTitle.style.color=Dim;this.m_TreeTitle.style.marginBottom=4;tree.Add(this.m_TreeTitle);
             this.m_Tree.Clear();
             for(int level=CosmicHierarchyCatalog.LevelCount-1;level>=0;level--){
                 int index=CosmicHierarchyCatalog.LevelNode(level);
                 int depth=CosmicHierarchyCatalog.LevelCount-1-level;
-                string prefix=depth==0?"":new string(' ',depth*2)+(CosmicStrings.Language==CosmicLanguage.Japanese?"└ ":"- ");
-                Label line=Text(prefix+CosmicHierarchyStrings.Name(CosmicHierarchyCatalog.All[index]),12);line.style.color=Dim;
+                // 字下げは左の余白で付けます（Label は行頭の空白を詰めるので、空白では全段が同じ位置になる）。1段ごとに枝の記号の幅だけ右へずらし、
+                // 子の枝が親の名前の書き出しの下に来るようにします。
+                string prefix=depth==0?"":CosmicStrings.Language==CosmicLanguage.Japanese?"└ ":"- ";
+                Label line=Text(prefix+CosmicHierarchyStrings.Name(CosmicHierarchyCatalog.All[index]),TreeSize);line.style.marginTop=0;line.style.color=Dim;
+                line.style.marginLeft=depth==0?0:(depth-1)*TreeIndent;
                 tree.Add(line);this.m_Tree.Add(line);
             }
             this.m_TreeKey=-1;
-            var bottom=new VisualElement{pickingMode=PickingMode.Ignore};bottom.style.position=Position.Absolute;bottom.style.left=40;bottom.style.bottom=54;bottom.style.maxWidth=680;this.m_Ui.Add(bottom);
-            this.m_Heading=Text("",30);bottom.Add(this.m_Heading);
-            this.m_Body=Text("",15);this.m_Body.style.whiteSpace=WhiteSpace.Normal;this.m_Body.style.marginTop=4;bottom.Add(this.m_Body);
-            this.m_Time=Text("",14);this.m_Time.style.color=Accent;this.m_Time.style.marginTop=6;bottom.Add(this.m_Time);
-            this.m_Note=Text("",12);this.m_Note.style.whiteSpace=WhiteSpace.Normal;this.m_Note.style.color=new Color(1f,0.8f,0.55f);this.m_Note.style.marginTop=2;bottom.Add(this.m_Note);
-            this.m_Hint=Text(CosmicHierarchyStrings.Get(CosmicFonts.IsWeb?"hier.hint.web":"hier.hint"),12);
-            this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.bottom=22;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
+            var bottom=new VisualElement{pickingMode=PickingMode.Ignore};bottom.style.position=Position.Absolute;bottom.style.left=40;bottom.style.bottom=62;bottom.style.maxWidth=1250;this.m_Ui.Add(bottom);
+            this.m_Heading=Text("",HeadingSize);bottom.Add(this.m_Heading);
+            this.m_Body=Text("",BodySize);this.m_Body.style.whiteSpace=WhiteSpace.Normal;this.m_Body.style.marginTop=4;bottom.Add(this.m_Body);
+            this.m_Time=Text("",DetailSize);this.m_Time.style.color=Accent;this.m_Time.style.marginTop=6;bottom.Add(this.m_Time);
+            this.m_Note=Text("",NoteSize);this.m_Note.style.whiteSpace=WhiteSpace.Normal;this.m_Note.style.color=new Color(1f,0.8f,0.55f);this.m_Note.style.marginTop=2;bottom.Add(this.m_Note);
+            this.m_Hint=Text(CosmicHierarchyStrings.Get(CosmicFonts.IsWeb?"hier.hint.web":"hier.hint"),SmallSize);
+            this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.bottom=20;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
             this.m_RulerLayer=Layer();this.m_Ui.Add(this.m_RulerLayer);this.m_RulerLayer.generateVisualContent+=this.DrawRuler;
             for(int e=(int)RulerMinLog10;e<=(int)RulerMaxLog10;e+=3){
-                Label tick=Text("1e"+e.ToString(CultureInfo.InvariantCulture)+" m",10);
-                tick.style.position=Position.Absolute;tick.style.right=36;tick.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
+                Label tick=Text("1e"+e.ToString(CultureInfo.InvariantCulture)+" m",RulerSize);
+                tick.style.position=Position.Absolute;tick.style.right=40;tick.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
                 tick.name="ruler-"+e.ToString(CultureInfo.InvariantCulture);this.m_RulerLayer.Add(tick);
             }
-            Label rulerTitle=Text(CosmicStrings.Get("ruler.title"),11);rulerTitle.name="ruler-title";rulerTitle.style.position=Position.Absolute;rulerTitle.style.right=22;rulerTitle.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
+            Label rulerTitle=Text(CosmicStrings.Get("ruler.title"),RulerSize);rulerTitle.name="ruler-title";rulerTitle.style.position=Position.Absolute;rulerTitle.style.right=22;rulerTitle.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
             this.m_RulerLayer.Add(rulerTitle);
-            this.m_Tech=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Tech.style.position=Position.Absolute;this.m_Tech.style.right=110;this.m_Tech.style.top=28;
+            this.m_Tech=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Tech.style.position=Position.Absolute;this.m_Tech.style.right=150;this.m_Tech.style.top=28;
             this.m_Tech.style.backgroundColor=new Color(0.01f,0.02f,0.04f,0.82f);this.m_Tech.style.paddingLeft=12;this.m_Tech.style.paddingRight=12;this.m_Tech.style.paddingTop=8;this.m_Tech.style.paddingBottom=8;
-            this.m_Tech.Add(Text(CosmicStrings.Get("tech.title"),15));this.m_TechText=Text("",12);this.m_Tech.Add(this.m_TechText);this.m_Ui.Add(this.m_Tech);
+            this.m_Tech.Add(Text(CosmicStrings.Get("tech.title"),NoteSize));this.m_TechText=Text("",SmallSize);this.m_Tech.Add(this.m_TechText);this.m_Ui.Add(this.m_Tech);
             float wipe=CosmicScaleHud.WipeArea*100f;
             this.m_Wipe=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Wipe.style.position=Position.Absolute;
             this.m_Wipe.style.right=0;this.m_Wipe.style.bottom=0;this.m_Wipe.style.width=Length.Percent(wipe);this.m_Wipe.style.height=Length.Percent(wipe);
             var wipeColor=new Color(0.6f,0.7f,0.78f,0.55f);
             this.m_Wipe.style.borderLeftWidth=1;this.m_Wipe.style.borderTopWidth=1;this.m_Wipe.style.borderLeftColor=wipeColor;this.m_Wipe.style.borderTopColor=wipeColor;
-            Label caption=Text(CosmicStrings.Get("wipe.caption"),11);caption.style.color=new Color(0.7f,0.78f,0.85f,0.85f);caption.style.marginLeft=8;caption.style.marginTop=5;
+            Label caption=Text(CosmicStrings.Get("wipe.caption"),SmallSize);caption.style.color=new Color(0.7f,0.78f,0.85f,0.85f);caption.style.marginLeft=8;caption.style.marginTop=5;
             this.m_Wipe.Add(caption);this.m_Ui.Add(this.m_Wipe);
             this.m_Built=true;
         }
@@ -140,6 +152,8 @@ namespace Omni.CosmicScale{
         private void UpdateCaption(CosmicHierarchyState state){
             int key=Math.Clamp(state.Key,0,CosmicHierarchyShot.Keys.Length-1);
             CosmicHierarchyKey k=CosmicHierarchyShot.Keys[key];
+            if(this.m_Director.Plunging){this.UpdatePlungeCaption();return;}
+            this.m_TreeRoot.style.opacity=1;
             this.m_Heading.text=CosmicHierarchyStrings.Get(k.CaptionId+".title");
             this.m_Body.text=CosmicHierarchyStrings.Get(k.CaptionId+".body");
             this.m_Time.text=CosmicHierarchyStrings.Rate(state.TimeRate);
@@ -148,6 +162,8 @@ namespace Omni.CosmicScale{
             if(k.ParentLevel>=4){notes.Add(CosmicHierarchyStrings.Get("hier.note.static"));}
             if(k.ParentLevel>=4){notes.Add(CosmicHierarchyStrings.Get("hier.note.approximate"));}
             if(CosmicHierarchyCatalog.All[CosmicHierarchyCatalog.LevelNode(k.ParentLevel)].Estimated){notes.Add(CosmicHierarchyStrings.Get("hier.note.estimated"));}
+            // 点群（実際のカタログ）が主役の場面では、カタログの名前を出します。
+            if(k.ParentLevel>=3&&!state.LensActive){notes.Add(CosmicHierarchyStrings.Get("hier.note.catalog"));}
             this.m_Note.text=string.Join("  ",notes);
             float title=(float)(1-CosmicMath.SmoothStep(0.6,1.4,state.U));
             this.m_Title.style.opacity=title;this.m_Subtitle.style.opacity=title;
@@ -160,6 +176,30 @@ namespace Omni.CosmicScale{
                     this.m_Tree[line].style.unityFontStyleAndWeight=child||parent?FontStyle.Bold:FontStyle.Normal;
                 }
             }
+        }
+
+        /// <summary>突入中の説明: 中心からの距離、落下の速さ（地平面の外だけ）、地平面または終わりまでの固有時。</summary>
+        private void UpdatePlungeCaption(){
+            CosmicPlungeSample sample=this.m_Director.PlungeSample;
+            this.m_Heading.text=CosmicHierarchyStrings.Get("hier.plunge.title");
+            this.m_Body.text=CosmicHierarchyStrings.Get("hier.plunge.body");
+            double rs=CosmicHierarchyCatalog.Find("SgrA").Radius;
+            double km=sample.Radius*rs/1000;
+            double unit=CosmicStrings.Language==CosmicLanguage.Japanese?km/1e4:km/1e6;
+            string radius=CosmicHierarchyStrings.Format("hier.plunge.radius",sample.Radius.ToString(sample.Radius<10?"0.00":"0",CultureInfo.InvariantCulture),
+                unit.ToString(unit>=100?"#,0":unit>=10?"0.0":"0.00",CultureInfo.InvariantCulture));
+            string second;
+            if(sample.Radius>1){
+                second=CosmicHierarchyStrings.Format("hier.plunge.speed",(sample.RaindropSpeed*100).ToString("0.0",CultureInfo.InvariantCulture))
+                    +"\n"+CosmicHierarchyStrings.Format("hier.plunge.horizon",Math.Max(0,this.m_Director.PlungeHorizonSeconds).ToString("0",CultureInfo.InvariantCulture));
+            }else{
+                second=CosmicHierarchyStrings.Format("hier.plunge.inside",Math.Max(0,this.m_Director.PlungeRemainingSeconds).ToString("0.0",CultureInfo.InvariantCulture));
+            }
+            this.m_Time.text=radius+"\n"+second;
+            this.m_Note.text=CosmicHierarchyStrings.Get("hier.plunge.note");
+            this.m_Title.style.opacity=0;this.m_Subtitle.style.opacity=0;
+            // 階層のツリーは突入には関係しないので隠します（円盤の像に重なる）。
+            this.m_TreeRoot.style.opacity=0;
         }
 
         /// <summary>
@@ -175,7 +215,7 @@ namespace Omni.CosmicScale{
             return level>=0&&(level==key.ParentLevel||level==key.ChildLevel)?1:0;
         }
         /// <summary>置いたラベルどうしが重ならないための最小の間隔（画素）。</summary>
-        public const float LabelSpacingX=150,LabelSpacingY=16;
+        public const float LabelSpacingX=300,LabelSpacingY=32;
         private readonly List<int> m_Order=new List<int>();
         private readonly List<Vector2> m_Placed=new List<Vector2>();
 
@@ -199,6 +239,7 @@ namespace Omni.CosmicScale{
             });
             foreach(int i in this.m_Order){
                 CosmicLabelPlacement p=placements[i];
+                if(this.m_Director.Plunging){Place(this.m_Markers[i],this.m_Names[i],p,false,null);continue;}
                 // 重力レンズの場面では、太陽のラベルを「実際の方向」として出します（像はレンズで曲がって別の場所に見えます）。
                 bool lensSun=state.LensActive&&i==sun;
                 int priority=lensSun?4:state.LensActive?(i==CosmicHierarchyCatalog.IndexOf("SgrA")?3:0):LabelPriority(i,key);
@@ -223,11 +264,11 @@ namespace Omni.CosmicScale{
             if(!show){marker.style.display=DisplayStyle.None;name.style.display=DisplayStyle.None;return;}
             bool small=p.RadiusPixels<MarkerHideRadiusPixels;
             marker.style.display=small?DisplayStyle.Flex:DisplayStyle.None;
-            marker.style.left=p.X-5;marker.style.top=p.Y-5;
+            marker.style.left=p.X-7;marker.style.top=p.Y-7;
             name.style.display=DisplayStyle.Flex;
             if(name.text!=text){name.text=text;}
-            name.style.left=p.X+(small?9:-20);
-            name.style.top=small?p.Y-8:Math.Max(4,p.Y-p.RadiusPixels-20);
+            name.style.left=p.X+(small?14:-30);
+            name.style.top=small?p.Y-15:Math.Max(4,p.Y-p.RadiusPixels-36);
         }
 
         private void UpdateRuler(CosmicHierarchyState state,float height){
@@ -235,11 +276,11 @@ namespace Omni.CosmicScale{
             this.m_RulerFraction=(float)Math.Clamp((log-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10),0,1);
             float top=height*RulerTop,bottom=height*RulerBottom;
             foreach(VisualElement child in this.m_RulerLayer.Children()){
-                if(child.name=="ruler-title"){child.style.top=top-28;continue;}
+                if(child.name=="ruler-title"){child.style.top=top-40;continue;}
                 if(child.name!=null&&child.name.StartsWith("ruler-",StringComparison.Ordinal)
                    &&int.TryParse(child.name.Substring(6),NumberStyles.Integer,CultureInfo.InvariantCulture,out int e)){
                     float f=(float)((e-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10));
-                    child.style.top=bottom-(bottom-top)*f-7;
+                    child.style.top=bottom-(bottom-top)*f-13;
                 }
             }
             this.m_RulerLayer.MarkDirtyRepaint();
@@ -249,17 +290,17 @@ namespace Omni.CosmicScale{
             float width=this.m_RulerLayer.layout.width,height=this.m_RulerLayer.layout.height;
             if(!(width>0&&height>0)){return;}
             Painter2D painter=context.painter2D;
-            float x=width-26,top=height*RulerTop,bottom=height*RulerBottom;
-            painter.strokeColor=new Color(0.6f,0.7f,0.78f,0.5f);painter.lineWidth=1.5f;
+            float x=width-30,top=height*RulerTop,bottom=height*RulerBottom;
+            painter.strokeColor=new Color(0.6f,0.7f,0.78f,0.6f);painter.lineWidth=2f;
             painter.BeginPath();painter.MoveTo(new Vector2(x,top));painter.LineTo(new Vector2(x,bottom));painter.Stroke();
             for(int e=(int)RulerMinLog10;e<=(int)RulerMaxLog10;e++){
                 float y=bottom-(bottom-top)*(float)((e-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10));
-                float tick=e%3==0?8:4;
+                float tick=e%3==0?12:6;
                 painter.BeginPath();painter.MoveTo(new Vector2(x-tick,y));painter.LineTo(new Vector2(x,y));painter.Stroke();
             }
             float cy=bottom-(bottom-top)*this.m_RulerFraction;
             painter.fillColor=Accent;
-            painter.BeginPath();painter.MoveTo(new Vector2(x+2,cy));painter.LineTo(new Vector2(x+12,cy-6));painter.LineTo(new Vector2(x+12,cy+6));painter.ClosePath();painter.Fill();
+            painter.BeginPath();painter.MoveTo(new Vector2(x+2,cy));painter.LineTo(new Vector2(x+18,cy-9));painter.LineTo(new Vector2(x+18,cy+9));painter.ClosePath();painter.Fill();
         }
 
         private void UpdateTech(CosmicHierarchyState state){
@@ -283,10 +324,10 @@ namespace Omni.CosmicScale{
         }
         private static VisualElement Marker(Color color){
             var marker=new VisualElement{pickingMode=PickingMode.Ignore};
-            marker.style.position=Position.Absolute;marker.style.width=10;marker.style.height=10;
-            marker.style.borderLeftWidth=1.5f;marker.style.borderRightWidth=1.5f;marker.style.borderTopWidth=1.5f;marker.style.borderBottomWidth=1.5f;
+            marker.style.position=Position.Absolute;marker.style.width=14;marker.style.height=14;
+            marker.style.borderLeftWidth=2f;marker.style.borderRightWidth=2f;marker.style.borderTopWidth=2f;marker.style.borderBottomWidth=2f;
             marker.style.borderLeftColor=color;marker.style.borderRightColor=color;marker.style.borderTopColor=color;marker.style.borderBottomColor=color;
-            marker.style.borderTopLeftRadius=5;marker.style.borderTopRightRadius=5;marker.style.borderBottomLeftRadius=5;marker.style.borderBottomRightRadius=5;
+            marker.style.borderTopLeftRadius=7;marker.style.borderTopRightRadius=7;marker.style.borderBottomLeftRadius=7;marker.style.borderBottomRightRadius=7;
             return marker;
         }
         private static Label Text(string text,int size){

@@ -28,6 +28,34 @@ namespace Omni.CosmicScale{
         private static readonly int TimeId=Shader.PropertyToID("_CosmicTime");
         private static readonly int KeyLightId=Shader.PropertyToID("_CosmicKeyLight");
         private static readonly int SkyId=Shader.PropertyToID("_CosmicSky");
+        private static readonly int PointExposureId=Shader.PropertyToID("_CosmicPointExposure");
+        private static readonly int PlungePositionId=Shader.PropertyToID("_CosmicPlungePosition");
+        private static readonly int PlungeVelocityId=Shader.PropertyToID("_CosmicPlungeVelocity");
+        private static readonly int PlungeRightId=Shader.PropertyToID("_CosmicPlungeRight");
+        private static readonly int PlungeUpId=Shader.PropertyToID("_CosmicPlungeUp");
+        private static readonly int PlungeForwardId=Shader.PropertyToID("_CosmicPlungeForward");
+        private static readonly int PlungeDiskId=Shader.PropertyToID("_CosmicPlungeDisk");
+        private static readonly int PlungeDiskXId=Shader.PropertyToID("_CosmicPlungeDiskX");
+        private static readonly int PlungeParamsId=Shader.PropertyToID("_CosmicPlungeParams");
+        /// <summary>突入の円盤（Rs）と温度（K、NASA SVS 14576 の橙色の円盤に合わせた表示上の値）。</summary>
+        public const float PlungeDiskInner=3,PlungeDiskOuter=12,PlungeDiskTemperature=5200;
+        /// <summary>円盤の明るさ（突入とレンズのブラックホールで同じ値、切り替えで明るさが跳ばないように）。</summary>
+        public const float PlungeDiskBrightness=0.5f;
+        /// <summary>突入の最初に通常の画面から切り替える半径の区間（Rs、実時間で約 2 秒）。</summary>
+        public const double PlungeCrossfadeStart=150,PlungeCrossfadeEnd=100;
+        /// <summary>
+        /// 地平面の近くで、カメラを中心の向きから「進む向きの反対側」へ回す角度（度）と、その半径の区間（Rs）。
+        /// r ≲ 2 では影（捕まる光）が中心から進む向きの側へ寄り、空と円盤の像は反対側に残ります（シェーダーと同じ判定を CPU で再現した全方位の地図で確認、
+        /// 2026-10-03）。中心を向いたままだと最後は像が画面の端へ逃げ、進む向きへ回すと影の中を見て真っ黒になります（同日の撮影）。
+        /// </summary>
+        public const double PlungeTurnDegrees=40,PlungeTurnStart=2.5,PlungeTurnEnd=0.3;
+        /// <summary>
+        /// 突入で円盤に近づく区間の露出の下げ幅（EV）と、その半径の区間（Rs）。円盤が画面を覆うと白く飛ぶため。円盤の内縁（3 Rs）より内側では
+        /// 下げ幅を戻し、地平面の付近からは上げます（残るのは暗い空と円盤の細い像だけ）。
+        /// </summary>
+        public const double PlungeExposureDrop=2.3,PlungeExposureStart=20,PlungeExposureEnd=6,PlungeExposureRecoverStart=2.5,PlungeExposureRecoverEnd=1.2,PlungeExposureInsideBoost=0.8;
+        /// <summary>突入の最後に暗転する時間と、暗転したまま止まる時間（実時間の秒）。</summary>
+        public const double PlungeFadeSeconds=1.5,PlungeBlackSeconds=3.0;
 
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Camera m_Camera;
@@ -72,6 +100,23 @@ namespace Omni.CosmicScale{
         public event Action LanguageToggleRequested;
         /// <summary>今の再生位置で重力レンズの描画が要るか（CosmicLensPass が読む）。</summary>
         public static bool LensActive{get;private set;}
+        /// <summary>突入の場面（全画面の光線追跡）を描くか（CosmicLensPass が読む）。</summary>
+        public static bool PlungeActive{get;private set;}
+        /// <summary>突入中か、固有時（Rs/c）、今の状態、終わりまでの固有時（秒）。</summary>
+        public bool Plunging=>this.m_Plunging;
+        public double PlungeTau=>this.m_PlungeTau;
+        public CosmicPlungeSample PlungeSample{get;private set;}
+        public double PlungeRemainingSeconds=>(CosmicPlungeTrajectory.Default.Duration-this.m_PlungeTau)*RsOverC;
+        public double PlungeHorizonSeconds=>(CosmicPlungeTrajectory.Default.HorizonTau-this.m_PlungeTau)*RsOverC;
+        /// <summary>いて座A* の Rs/c（秒）。</summary>
+        public static double RsOverC=>CosmicHierarchyCatalog.Find("SgrA").Radius/299792458.0;
+        private bool m_Plunging;
+        private double m_PlungeTau,m_PlungeBlack;
+        private CosmicVector m_PlungeRadial,m_PlungeTangent,m_PlungeOrbitNormal,m_PlungeUp;
+        /// <summary>検算の表示（無限遠へ出る光は白、捕まる光は黒、円盤なし）。自動化の影の大きさの照合だけが使います。</summary>
+        public bool PlungeDiagnostic{get;set;}
+        /// <summary>最後に書いた突入のカメラ（Rs 単位の位置、雨粒の系に対する速度、右・上・前）。</summary>
+        private CosmicVector m_PlungePosition,m_PlungeBeta,m_PlungeRight,m_PlungeUpAxis,m_PlungeForward;
 
         private void Start(){
             this.m_Model=CosmicHierarchyModel.Default;
@@ -89,7 +134,7 @@ namespace Omni.CosmicScale{
             this.Apply();
         }
 
-        private void OnDisable(){LensActive=false;}
+        private void OnDisable(){LensActive=false;PlungeActive=false;}
 
         /// <summary>開始時刻（J2000.0 からの秒）。ISO 8601 の UTC か秒の数値。読めなければ <paramref name="fallback"/>。</summary>
         public static double ParseEpoch(string text,DateTime fallback){
@@ -106,17 +151,25 @@ namespace Omni.CosmicScale{
             this.m_Seconds=(this.m_Seconds+dt)%TimeWrapSeconds;
             if(!this.InputSuppressed){this.ReadInput();}
             this.Advance(dt);
-            if(this.m_Playing||this.m_Target.HasValue){this.m_SimulationTime+=this.m_State.TimeRate*dt;}
+            if((this.m_Playing||this.m_Target.HasValue)&&!this.m_Plunging){this.m_SimulationTime+=this.m_State.TimeRate*dt;}
+            if(this.m_Plunging){this.AdvancePlunge(dt);}
             this.Apply();
             this.UpdateMusic();
         }
 
         /// <summary>再生位置を直接設定します（自動化・受入）。</summary>
-        public void Seek(double u){this.m_U=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);this.m_Target=null;this.m_Hold=0;this.Apply();}
+        public void Seek(double u){this.m_U=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);this.m_Target=null;this.m_Hold=0;this.m_Plunging=false;this.Apply();}
+        /// <summary>突入の固有時（Rs/c）へ直接移ります（自動化・受入）。最後の場面から始めた状態で、その固有時の位置に置きます。</summary>
+        public void SeekPlunge(double tau){
+            this.m_U=CosmicHierarchyShot.MaxU;this.m_Target=null;this.m_Hold=0;
+            this.BeginPlunge();
+            this.m_PlungeTau=Math.Clamp(tau,0,CosmicPlungeTrajectory.Default.Duration);this.m_PlungeBlack=0;
+            this.Apply();
+        }
         /// <summary>時刻（J2000.0 からの秒）を直接設定します（自動化・受入の再現のため）。</summary>
         public void SetSimulationTime(double seconds){this.m_SimulationTime=seconds;this.Apply();}
         public void TravelTo(double u){this.m_Target=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);this.m_Hold=0;}
-        public void Restart(){this.m_U=0;this.m_Target=null;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;this.m_DragYaw=0;this.m_DragPitch=0;}
+        public void Restart(){this.m_U=0;this.m_Target=null;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;this.m_DragYaw=0;this.m_DragPitch=0;this.m_Plunging=false;}
         public void SetDrag(double yaw,double pitch){this.m_DragYaw=yaw;this.m_DragPitch=Math.Clamp(pitch,-80,80);this.Apply();}
         public double DragYaw=>this.m_DragYaw;
         public double DragPitch=>this.m_DragPitch;
@@ -130,21 +183,26 @@ namespace Omni.CosmicScale{
                 return;
             }
             if(!this.m_Playing){return;}
+            if(this.m_Plunging){return;}
             if(this.m_Hold>0){
                 this.m_Hold-=dt;
-                if(this.m_Hold<=0&&this.m_U>=CosmicHierarchyShot.MaxU){this.Restart();}
+                // 最後の場面（いて座A* を外から見る）で少し止まった後、突入します。
+                if(this.m_Hold<=0&&this.m_U>=CosmicHierarchyShot.MaxU){this.BeginPlunge();}
                 return;
             }
-            this.m_U=Math.Min(CosmicHierarchyShot.MaxU,this.m_U+dt/SegmentSeconds);
-            if(this.m_U>=CosmicHierarchyShot.MaxU){this.m_Hold=EndingHoldSeconds;}
+            this.m_U=Math.Min(CosmicHierarchyShot.MaxU,this.m_U+dt/CosmicHierarchyShot.SegmentSeconds((int)Math.Floor(this.m_U),SegmentSeconds));
+            if(this.m_U>=CosmicHierarchyShot.MaxU){this.m_Hold=4;}
         }
 
         private void ReadInput(){
             Keyboard k=Keyboard.current;Mouse m=Mouse.current;
             if(k!=null){
                 if(k.spaceKey.wasPressedThisFrame){this.m_Playing=!this.m_Playing;}
-                if(k.rightArrowKey.wasPressedThisFrame){this.TravelTo(Math.Floor(this.m_U+0.5)+1);}
-                if(k.leftArrowKey.wasPressedThisFrame){this.TravelTo(Math.Ceiling(this.m_U-0.5)-1);}
+                if(k.rightArrowKey.wasPressedThisFrame){
+                    if(this.m_U>=CosmicHierarchyShot.MaxU-1e-6&&!this.m_Plunging){this.BeginPlunge();}
+                    else{this.m_Plunging=false;this.TravelTo(Math.Floor(this.m_U+0.5)+1);}
+                }
+                if(k.leftArrowKey.wasPressedThisFrame){this.m_Plunging=false;this.TravelTo(Math.Ceiling(this.m_U-0.5)-1);}
                 if(k.homeKey.wasPressedThisFrame){this.Restart();}
                 if(k.hKey.wasPressedThisFrame){this.UiHidden=!this.UiHidden;}
                 if(k.f3Key.wasPressedThisFrame){this.TechVisible=!this.TechVisible;}
@@ -158,7 +216,7 @@ namespace Omni.CosmicScale{
             if(m.leftButton.wasPressedThisFrame||m.rightButton.wasPressedThisFrame||Math.Abs(wheel)>0.01f){this.AnyInputSeen=true;}
             if(Math.Abs(wheel)>0.01f){
                 // ホイール 1 段（120）で 0.1 場面。前（上）へ回すと近づく。
-                this.m_Playing=false;this.m_Target=null;
+                this.m_Playing=false;this.m_Target=null;this.m_Plunging=false;
                 this.m_U=Math.Clamp(this.m_U-wheel/120.0*0.1,0,CosmicHierarchyShot.MaxU);
             }
             if(m.leftButton.isPressed){
@@ -188,6 +246,8 @@ namespace Omni.CosmicScale{
                 if(pose==null){continue;}
                 WriteOrbitLine(pose,this.m_Model.OrbitLine(line,t));
             }
+            if(this.m_Plunging){this.ApplyPlunge();}
+            PlungeActive=this.m_Plunging;
             if(this.m_CameraPose!=null){
                 this.m_CameraPose.LocalPosition=this.m_State.CameraPosition;
                 this.m_CameraPose.LocalRotation=this.m_State.CameraRotation.ToLogical();
@@ -198,6 +258,80 @@ namespace Omni.CosmicScale{
             WriteGlobals(this.m_Model,this.m_State,this.m_Seconds,this.m_GlobalState);
             this.ApplyExposure();
         }
+
+        /// <summary>最後の場面のカメラの位置から、測地線に沿った突入を始めます。軌道面は、カメラの向きと円盤の法線から決めます。</summary>
+        private void BeginPlunge(){
+            int hole=CosmicHierarchyCatalog.IndexOf("SgrA");
+            CosmicHierarchyShot.Evaluate(this.m_Model,CosmicHierarchyShot.MaxU,this.m_SimulationTime,0,0,this.m_State);
+            CosmicVector offset=CosmicMath.Difference(this.m_State.CameraPosition,this.m_State.World[hole]);
+            this.m_PlungeRadial=offset.Normalized;
+            CosmicVector normal=this.m_Model.Rotation(hole,this.m_SimulationTime).Rotate(new CosmicVector(0,1,0));
+            CosmicVector tangent=CosmicVector.Cross(normal,this.m_PlungeRadial);
+            if(tangent.Length<1e-6){tangent=CosmicVector.Cross(new CosmicVector(0,1,0),this.m_PlungeRadial);}
+            this.m_PlungeTangent=tangent.Normalized;
+            // 画面の回転（ロール）は最後の場面のカメラから引き継ぎ、軌道を回る角度だけ軌道面の法線のまわりに回して運びます。
+            this.m_PlungeOrbitNormal=CosmicVector.Cross(this.m_PlungeRadial,this.m_PlungeTangent).Normalized;
+            this.m_PlungeUp=this.m_State.CameraRotation.Rotate(new CosmicVector(0,1,0));
+            this.m_Plunging=true;this.m_PlungeTau=0;this.m_PlungeBlack=0;this.m_DragYaw=0;this.m_DragPitch=0;
+        }
+
+        private void AdvancePlunge(double dt){
+            if(!this.m_Playing){return;}
+            CosmicPlungeTrajectory trajectory=CosmicPlungeTrajectory.Default;
+            if(this.m_PlungeTau>=trajectory.Duration){
+                this.m_PlungeBlack+=dt;
+                if(this.m_PlungeBlack>=PlungeBlackSeconds){this.Restart();}
+                return;
+            }
+            double radius=trajectory.At(this.m_PlungeTau).Radius;
+            this.m_PlungeTau=Math.Min(trajectory.Duration,this.m_PlungeTau+dt/RsOverC*CosmicPlungeTrajectory.PlaybackRate(radius));
+        }
+
+        /// <summary>突入中のカメラ（Logical）と、光線追跡の global を書きます。</summary>
+        private void ApplyPlunge(){
+            int hole=CosmicHierarchyCatalog.IndexOf("SgrA");
+            CosmicPlungeSample sample=CosmicPlungeTrajectory.Default.At(this.m_PlungeTau);
+            this.PlungeSample=sample;
+            double rs=CosmicHierarchyCatalog.All[hole].Radius;
+            CosmicVector radial=this.m_PlungeRadial*Math.Cos(sample.Phi)+this.m_PlungeTangent*Math.Sin(sample.Phi);
+            CosmicVector forwardMotion=this.m_PlungeRadial*-Math.Sin(sample.Phi)+this.m_PlungeTangent*Math.Cos(sample.Phi);
+            CosmicVector normal=this.m_Model.Rotation(hole,this.m_SimulationTime).Rotate(new CosmicVector(0,1,0));
+            CosmicVector n=this.m_PlungeOrbitNormal;
+            CosmicVector carriedUp=this.m_PlungeUp*Math.Cos(sample.Phi)+CosmicVector.Cross(n,this.m_PlungeUp)*Math.Sin(sample.Phi)+n*(CosmicVector.Dot(n,this.m_PlungeUp)*(1-Math.Cos(sample.Phi)));
+            double turn=PlungeTurnDegrees*Math.PI/180*CosmicMath.SmoothStep(PlungeTurnStart,PlungeTurnEnd,sample.Radius);
+            CosmicVector look=-radial*Math.Cos(turn)-forwardMotion*Math.Sin(turn);
+            CosmicRotation rotation=CosmicHierarchyShot.Look(look,carriedUp);
+            double opacity=CosmicMath.SmoothStep(PlungeCrossfadeStart,PlungeCrossfadeEnd,sample.Radius);
+            this.m_State.CameraPosition=CosmicMath.Offset(this.m_State.World[hole],radial*(sample.Radius*rs));
+            this.m_State.CameraRotation=rotation;
+            this.m_State.Distance=sample.Radius*rs;
+            // 切り替えの途中は、下に通常の画面（レンズのブラックホール）も描きます。
+            this.m_State.LensActive=opacity<1;
+            double drop=PlungeExposureDrop*CosmicMath.SmoothStep(PlungeExposureStart,PlungeExposureEnd,sample.Radius)*(1-CosmicMath.SmoothStep(PlungeExposureRecoverStart,PlungeExposureRecoverEnd,sample.Radius));
+            double boost=PlungeExposureInsideBoost*CosmicMath.SmoothStep(PlungeExposureRecoverStart,PlungeExposureRecoverEnd,sample.Radius);
+            this.m_State.ExposureEv=(float)(CosmicHierarchyShot.Keys[CosmicHierarchyShot.Keys.Length-1].ExposureEv-drop+boost);
+            CosmicVector beta=radial*sample.BetaRadial+forwardMotion*sample.BetaTangential;
+            CosmicVector right=rotation.Rotate(new CosmicVector(1,0,0)),up=rotation.Rotate(new CosmicVector(0,1,0)),forward=rotation.Rotate(new CosmicVector(0,0,1));
+            CosmicVector diskX=this.m_Model.Rotation(hole,this.m_SimulationTime).Rotate(new CosmicVector(1,0,0));
+            double tanHalf=Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360);
+            CosmicPlungeTrajectory trajectory=CosmicPlungeTrajectory.Default;
+            double fadeTau=PlungeFadeSeconds/RsOverC;
+            float fade=(float)Math.Clamp((trajectory.Duration-this.m_PlungeTau)/fadeTau,0,1);
+            Shader.SetGlobalVector(PlungePositionId,new Vector4((float)(radial.X*sample.Radius),(float)(radial.Y*sample.Radius),(float)(radial.Z*sample.Radius),(float)sample.Radius));
+            this.m_PlungePosition=radial*sample.Radius;this.m_PlungeBeta=beta;this.m_PlungeRight=right;this.m_PlungeUpAxis=up;this.m_PlungeForward=forward;
+            bool diagnostic=this.PlungeDiagnostic;
+            Shader.SetGlobalVector(PlungeVelocityId,new Vector4((float)beta.X,(float)beta.Y,(float)beta.Z,diagnostic?1:(float)opacity));
+            Shader.SetGlobalVector(PlungeRightId,new Vector4((float)right.X,(float)right.Y,(float)right.Z,0));
+            Shader.SetGlobalVector(PlungeUpId,new Vector4((float)up.X,(float)up.Y,(float)up.Z,0));
+            Shader.SetGlobalVector(PlungeForwardId,new Vector4((float)forward.X,(float)forward.Y,(float)forward.Z,(float)tanHalf));
+            Shader.SetGlobalVector(PlungeDiskId,new Vector4((float)normal.X,(float)normal.Y,(float)normal.Z,diagnostic?1e6f:PlungeDiskInner));
+            Shader.SetGlobalVector(PlungeDiskXId,new Vector4((float)diskX.X,(float)diskX.Y,(float)diskX.Z,diagnostic?0:PlungeDiskOuter));
+            Shader.SetGlobalVector(PlungeParamsId,new Vector4(PlungeDiskTemperature,PlungeDiskBrightness,diagnostic?-1:1,diagnostic?1:fade));
+        }
+
+        /// <summary>今の突入のカメラから見た影の理論上の面積（画素²、幅 × 高さの描画先）。GPU の検算の表示と比べます。</summary>
+        public double PlungeShadowAreaPixels(int width,int height)=>CosmicPlungeOptics.ShadowAreaPixels(this.m_PlungePosition,this.m_PlungeBeta,
+            this.m_PlungeRight,this.m_PlungeUpAxis,this.m_PlungeForward,Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360),width,height);
 
         /// <summary>静的なノードの相対位置と向き（Scene の保存値と同じ。カタログを変えたときの食い違いを防ぐため起動時にも書きます）。</summary>
         private void WriteStaticNodes(){
@@ -235,8 +369,11 @@ namespace Omni.CosmicScale{
             int milkyWay=CosmicHierarchyCatalog.IndexOf("MilkyWay");
             double inside=CosmicMath.Difference(state.CameraPosition,state.World[milkyWay]).Length/CosmicHierarchyCatalog.All[milkyWay].Radius;
             float stars=(float)(1-CosmicMath.SmoothStep(1.0,1.6,inside));
-            float field=(float)((1-stars)*(1-CosmicMath.SmoothStep(7.5,8.5,state.U)));
-            Shader.SetGlobalVector(SkyId,new Vector4(stars,field*0.6f,(float)CosmicMath.SmoothStep(7.5,8.5,state.U),0));
+            // 銀河の外では、実測の銀河（2MRS の点群）が主役なので、手続きの遠方の銀河の場は淡くします。
+            float field=(1-stars)*0.2f;
+            Shader.SetGlobalVector(SkyId,new Vector4(stars,field,0,0));
+            // 点群の露出: カメラと注視点の距離（pc）の常用対数（CosmicPointCloudShading.hlsl）。
+            Shader.SetGlobalVector(PointExposureId,new Vector4((float)Math.Log10(Math.Max(state.Distance,1)/CosmicHierarchyCatalog.Parsec),0,0,0));
         }
 
         private void ApplyExposure(){

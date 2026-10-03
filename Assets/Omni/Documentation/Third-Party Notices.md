@@ -71,6 +71,11 @@ CosmicScaleデモは新しい外部の画像・動画・テクスチャを含み
 - BGM`Assets/Omni/Demo/CosmicScale/Audio/cosmic_navigation_loop.ogg`: Synth-thetic, "Cosmic Navigation" — <https://opengameart.org/content/cosmic-navigation>。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。配布元のループ用FLACを、サンプル数を変えずにOGG Vorbisへ変換しました。
 - CosmicHierarchy（同じデモの2つ目のScene）のBGM`Assets/Omni/Demo/CosmicScale/Audio/outer_space_loop.ogg`: wipics, "Outer Space Loop" — <https://opengameart.org/content/outer-space-loop>。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。配布元のMP3（`outer_space_2.mp3`）から、エンコーダーが前後に加えた無音（先頭528サンプル、末尾2165サンプル）を除き、OGG Vorbisへ変換しました（ループの継ぎ目に隙間を作らないため）。
 - CosmicHierarchyの天体・銀河・銀河団の位置・距離・寸法と座標系の定義は公表された事実の値で、出典を`Assets/Omni/Demo/CosmicScale/Runtime/Hierarchy/CosmicHierarchyCatalog.cs`の各ノードと`CosmicFrames.cs`・`CosmicOrbit.cs`に記録しています。推定で補った位置・形は画面に「推定」と表示します。
+- CosmicHierarchyの恒星の点群（`Assets/Omni/Demo/CosmicScale/Data/HierarchyStars.bytes`）: エール輝星カタログ第5版（Yale Bright Star Catalog, 5th Revised Ed.、Hoffleit & Warren 1991）。NASA HEASARCの`bsc5p`表から取得しました。パブリックドメインです。赤経・赤緯・V等級・B−V・スペクトル型・視差から、位置（一部はスペクトル型からの推定距離）・絶対等級・色を計算した小さなバイナリだけを同梱し、元の表は同梱しません。
+- CosmicHierarchyの銀河の点群（`Assets/Omni/Demo/CosmicScale/Data/HierarchyGalaxies.bytes`）: 2MASS Redshift Survey（Huchra et al. 2012, ApJS 199, 26）。NASA HEASARCの`twomassrsc`表から取得しました。赤経・赤緯・視線速度・Ks等級・形態から、位置・絶対等級・形態の区分を計算した小さなバイナリだけを同梱し、元の表は同梱しません。
+  - This research has made use of data and/or software provided by the High Energy Astrophysics Science Archive Research Center (HEASARC), which is a service of the Astrophysics Science Division at NASA/GSFC.
+  - This publication makes use of data products from the Two Micron All Sky Survey, which is a joint project of the University of Massachusetts and the Infrared Processing and Analysis Center/California Institute of Technology, funded by the National Aeronautics and Space Administration and the National Science Foundation.
+- CosmicHierarchyの天の川の円盤の大部分と、2MRSより遠い宇宙の網の点は、公表された密度モデル（指数円盤など）に沿った手続き生成の推定です。いて座A*への突入の場面は、NASA SVS 14576の演出を参考に、シュバルツシルト時空の光線追跡で独自に描いています。NASAの映像・画像は使っていません。
 
 NASA、ESAの名称や識別標章は、それらの機関によるOmniの承認を意味しません。
 

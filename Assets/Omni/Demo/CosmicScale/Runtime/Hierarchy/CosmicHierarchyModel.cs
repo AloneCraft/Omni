@@ -28,14 +28,24 @@ namespace Omni.CosmicScale{
     /// 観測可能な宇宙の中心は観測者（J2000 の太陽の位置）です。
     /// </summary>
     public sealed class CosmicHierarchyModel{
-        public const int OrbitLineCount=3,ShellCount=4;
+        public const int OrbitLineCount=3,ShellCount=4,CloudCount=4;
+        /// <summary>
+        /// 点群（内部構造）の Id・親ノード・半径（物体空間の 1 に当たるメートル）。恒星は太陽とともに動き、天の川は銀河の円盤の向き、
+        /// 銀河と宇宙の網は観測可能な宇宙の中心（J2000 の観測者）に置きます。
+        /// </summary>
+        public static readonly string[] CloudIds={"StarCloud","MilkyWayCloud","GalaxyCloud","WebCloud"};
+        public static readonly string[] CloudParents={"Sun","MilkyWay","ObservableUniverse","ObservableUniverse"};
+        public static readonly double[] CloudRadii={CosmicHierarchyCatalogData.StarCloudRadius,CosmicHierarchyCatalogData.MilkyWayCloudRadius,CosmicHierarchyCatalogData.GalaxyCloudRadius,CosmicHierarchyCatalogData.WebCloudRadius};
+        public static int CloudStateIndex(int cloud)=>CosmicHierarchyCatalog.Count+OrbitLineCount+ShellCount+cloud;
+        /// <summary>点群の向き（天の川の点群だけ円盤の向き、ほかはワールドの軸）。</summary>
+        public CosmicRotation CloudRotation(int cloud)=>cloud==1?this.m_StaticRotation[this.m_MilkyWay]:CosmicRotation.Identity;
         /// <summary>軌道線の Id（親ノードの子に置きます）と親ノード。</summary>
         public static readonly string[] OrbitLineIds={"MoonOrbit","EarthOrbit","SunOrbit"};
         public static readonly string[] OrbitLineParents={"Earth","Sun","MilkyWay"};
         /// <summary>shader の global 配列の添字: ノード 0..N-1、軌道線、境界の殻の順。</summary>
         public static int OrbitLineStateIndex(int line)=>CosmicHierarchyCatalog.Count+line;
         public static int ShellStateIndex(int shell)=>CosmicHierarchyCatalog.Count+OrbitLineCount+shell;
-        public static int StateCount=>CosmicHierarchyCatalog.Count+OrbitLineCount+ShellCount;
+        public static int StateCount=>CosmicHierarchyCatalog.Count+OrbitLineCount+ShellCount+CloudCount;
 
         private readonly int m_Count;
         private readonly int[] m_Parent;

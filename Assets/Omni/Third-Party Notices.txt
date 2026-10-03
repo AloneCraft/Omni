@@ -28,7 +28,9 @@ JPL / NAIF model data used by the Solar System demo, the reused Earth and Moon
 imagery, the published size figures (facts with citations) and the CC0
 background music ("Cosmic Navigation" by Synth-thetic, OpenGameArt) of the Cosmic
 Scale demo, the CC0 background music ("Outer Space Loop" by wipics, OpenGameArt)
-of its second scene Cosmic Hierarchy, the Noto Sans JP subset
+of its second scene Cosmic Hierarchy, the star and galaxy point data of Cosmic
+Hierarchy derived from the Yale Bright Star Catalog (public domain) and the 2MASS
+Redshift Survey (Huchra et al. 2012) obtained from NASA HEASARC, the Noto Sans JP subset
 (SIL Open Font License 1.1, Assets/Omni/Documentation/Licenses/NotoSansJP-OFL.txt),
 processing records and disclaimers.
 

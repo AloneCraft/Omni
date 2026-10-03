@@ -34,6 +34,14 @@ namespace Omni.CosmicScale.Editor{
         public const string GlowShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPointGlow.shader";
         public const string ShellShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicBoundaryShell.shader";
         public const string LensShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicLensingBlackHole.shader";
+        public const string CloudShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPointCloud.shader";
+        public const string PlungeShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPlunge.shader";
+        /// <summary>カタログを変換した小さなバイナリ（Tools/Build-CosmicHierarchyCatalogs.py が作る）。</summary>
+        public const string StarDataPath=Folder+"/Data/HierarchyStars.bytes",GalaxyDataPath=Folder+"/Data/HierarchyGalaxies.bytes";
+        /// <summary>手続き生成の点の数とシード（推定の点群）。</summary>
+        public const int MilkyWayPointCount=40000,WebPointCount=30000,MilkyWaySeed=7,WebSeed=11;
+        /// <summary>点群の基準の等級（光束 1 の見かけの等級）の上限と、間引きの閾値（光束）。</summary>
+        public const float StarReferenceLimit=8.5f,MilkyWayReferenceLimit=16.4f,GalaxyReferenceLimit=12.5f,WebReferenceLimit=24f,PointThreshold=0.04f;
         /// <summary>保存する Scene の時刻（2026-01-01 00:00 UTC）。実行時は起動時の時刻から始めます。</summary>
         public static readonly DateTime BuildEpoch=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
         /// <summary>重力レンズの境界の球の半径と、厳密に曲げる範囲（シュバルツシルト半径 Rs の倍数）。カメラ（30 Rs）は球の内側です。</summary>
@@ -46,7 +54,7 @@ namespace Omni.CosmicScale.Editor{
             Scene previous=SceneManager.GetActiveScene();
             foreach(string dir in new[]{"Configuration","Materials/Hierarchy","Meshes","UI"}){Directory.CreateDirectory(Folder+"/"+dir);}
             // include を後から書いたシェーダーは「include を開けない」エラーのまま残ることがあるので、生成の前に取り込み直します。
-            foreach(string path in new[]{OrbitShaderPath,GlowShaderPath,ShellShaderPath,LensShaderPath}){AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);}
+            foreach(string path in new[]{OrbitShaderPath,GlowShaderPath,ShellShaderPath,LensShaderPath,CloudShaderPath,PlungeShaderPath}){AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);}
             Scene scene=SceneManager.GetSceneByPath(ScenePath);
             bool opened=false;
             if(!scene.IsValid()){
@@ -116,8 +124,11 @@ namespace Omni.CosmicScale.Editor{
                     case CosmicNodeVisual.BlackHole:{
                         CosmicLook look=CosmicScaleLooks.For(CosmicCatalog.Find("SgrA"));
                         look.P0.x=LensBoundaryRs;look.P2.w=LensCoreRs;
-                        // 高温ガスの光は控えめにして、後ろの天体が曲がって見えるアインシュタインリングを主役にします。
-                        look.P1.y=0.45f;
+                        // 円盤は突入の場面（CosmicPlungeShading.hlsl）と同じ薄い円盤（3〜12 Rs、同じ温度と明るさ）にして、最後の場面から突入へ
+                        // 切り替えるときに見た目が跳ばないようにします（CosmicScale のいて座A* は厚い高温ガスの殻）。明るさは控えめで、
+                        // 後ろの天体が曲がって見えるアインシュタインリングが主役のまま。
+                        look.P0.y=CosmicHierarchyDirector.PlungeDiskInner;look.P0.z=CosmicHierarchyDirector.PlungeDiskOuter;look.P0.w=0;
+                        look.P1.x=CosmicHierarchyDirector.PlungeDiskTemperature;look.P1.y=CosmicHierarchyDirector.PlungeDiskBrightness;
                         // 境界の球の直径 = 2 × 境界の半径（Rs）× Rs = 境界の半径 × 事象の地平面の直径。
                         body=Logical(system.transform,node.Id+" Body",L.Vector3.Zero,model.Rotation(i,t).ToLogical(),node.Diameter*LensBoundaryRs);
                         Material material=BodyMaterial(i,node.Id,LensShaderPath,look);
@@ -171,6 +182,7 @@ namespace Omni.CosmicScale.Editor{
                 EditorUtility.SetDirty(material);
                 Renderer(pose.gameObject,sphere,material);
             }
+            int clouds=ConfigureClouds(model,nodes);
             L.Transform cameraPose=Logical(world,"Main Camera",L.Vector3.Zero,L.Quaternion.Identity,1);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
             var state=new CosmicHierarchyState();
@@ -180,7 +192,9 @@ namespace Omni.CosmicScale.Editor{
             var director=directorObject.GetComponent<CosmicHierarchyDirector>();if(director==null){director=directorObject.AddComponent<CosmicHierarchyDirector>();}
             director.Configure(cameraPose,camera,nodes,bodies,lines);
             var lens=directorObject.GetComponent<CosmicLensPass>();if(lens==null){lens=directorObject.AddComponent<CosmicLensPass>();}
-            lens.ConfigureEditMode(false);EditorUtility.SetDirty(lens);
+            lens.ConfigureEditMode(false);
+            Material plunge=ShaderMaterial(MaterialFolder+"/Plunge.mat","Plunge",PlungeShaderPath);EditorUtility.SetDirty(plunge);
+            lens.ConfigurePlunge(plunge);EditorUtility.SetDirty(lens);
             ConfigureHud(scene,director);
             Volume volume=ConfigurePostProcess(scene);
             AudioSource music=ConfigureMusic(scene);
@@ -190,7 +204,80 @@ namespace Omni.CosmicScale.Editor{
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
             RenderSettings.skybox=CosmicScaleSceneBuilder.Load<Material>(CosmicScaleSceneBuilder.SkyMaterialPath);RenderSettings.sun=null;
             CosmicHierarchyDirector.WriteGlobals(model,state,0,new Vector4[CosmicScaleDirector.MaxBodies]);
-            return FormattableString.Invariant($"nodes={count}; volumes={volumes}; glows={glows}; orbitLines={lines.Length}; shells={CosmicHierarchyModel.ShellCount}; swept={swept}");
+            return FormattableString.Invariant($"nodes={count}; volumes={volumes}; glows={glows}; orbitLines={lines.Length}; shells={CosmicHierarchyModel.ShellCount}; cloudPoints={clouds}; swept={swept}");
+        }
+
+        /// <summary>
+        /// 点群（内部構造）: 恒星（BSC5、太陽中心）、天の川（推定）、銀河（2MRS、観測者中心）、宇宙の網（推定）。メッシュはデータから作って保存します（実行時に解析しない）。
+        /// 材質の定数: P0 = (物体空間の 1 が何 pc、基準の絶対等級、点の半径 画素、明るさ)、P1 = (基準のずらし 等級、固定の限界等級)。
+        /// </summary>
+        private static int ConfigureClouds(CosmicHierarchyModel model,L.Transform[] nodes){
+            var stars=CosmicHierarchyCatalogData.ReadStars(File.ReadAllBytes(StarDataPath));
+            var galaxies=CosmicHierarchyCatalogData.ReadGalaxies(File.ReadAllBytes(GalaxyDataPath));
+            var points=new[]{
+                CosmicHierarchyCatalogData.StarPoints(stars),
+                CosmicHierarchyCatalogData.MilkyWayPoints(MilkyWayPointCount,MilkyWaySeed),
+                CosmicHierarchyCatalogData.GalaxyPoints(galaxies),
+                CosmicHierarchyCatalogData.WebPoints(WebPointCount,WebSeed),
+            };
+            // 基準の等級（露出）はカメラの距離に合わせて上げ、下限と上限で止めます（CosmicPointCloudShading.hlsl）。恒星の下限は肉眼の限界 6.5 等。
+            // 上限は、その点群を外から見たときに白く飛ばない面輝度になる値（撮影で決めた。天の川は円盤の外へ出た場面 約 30 kpc の露出）。
+            var p0=new[]{new Vector4(5000,0,3.0f,1.4f),new Vector4(25000,-3,2.6f,1.0f),new Vector4(4e8f,-24,3.0f,1.2f),new Vector4(1.43e10f,-24,3.0f,0.9f)};
+            var p1=new[]{new Vector4(2.5f,6.5f,StarReferenceLimit,PointThreshold),new Vector4(2.0f,6.5f,MilkyWayReferenceLimit,PointThreshold),
+                new Vector4(2.5f,-100,GalaxyReferenceLimit,PointThreshold),new Vector4(2.5f,-100,WebReferenceLimit,PointThreshold)};
+            int total=0;
+            for(int c=0;c<CosmicHierarchyModel.CloudCount;c++){
+                string id=CosmicHierarchyModel.CloudIds[c];
+                L.Transform parent=nodes[CosmicHierarchyCatalog.IndexOf(CosmicHierarchyModel.CloudParents[c])];
+                L.Transform pose=Logical(parent.transform,id,L.Vector3.Zero,model.CloudRotation(c).ToLogical(),CosmicHierarchyModel.CloudRadii[c]);
+                Mesh mesh=SaveCloudMesh(CreateCloud(points[c],"Hierarchy"+id),Folder+"/Meshes/Hierarchy"+id+".asset");
+                Material material=ShaderMaterial(MaterialFolder+"/"+id+".mat",id,CloudShaderPath);
+                Apply(material,CosmicHierarchyModel.CloudStateIndex(c),0,0,p0[c],p1[c],Vector4.zero,Vector4.zero);
+                EditorUtility.SetDirty(material);
+                Renderer(pose.gameObject,mesh,material);
+                total+=points[c].Count;
+            }
+            return total;
+        }
+
+        /// <summary>
+        /// 点群のメッシュを保存します。既存があれば GUID を保ったまま、位置・uv・uv2・色・添字をすべて写して GPU のバッファも送り直します
+        /// （CosmicScale の SaveAsset は位置・法線・uv0 だけを写すので、点群の絶対等級と色が落ちる）。
+        /// </summary>
+        private static Mesh SaveCloudMesh(Mesh source,string path){
+            Mesh existing=AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if(existing==null){AssetDatabase.CreateAsset(source,path);return source;}
+            existing.Clear();
+            existing.name=source.name;existing.indexFormat=source.indexFormat;
+            existing.vertices=source.vertices;existing.uv=source.uv;
+            var data=new System.Collections.Generic.List<Vector4>();source.GetUVs(1,data);existing.SetUVs(1,data);
+            existing.colors32=source.colors32;existing.triangles=source.triangles;existing.bounds=source.bounds;
+            existing.UploadMeshData(false);
+            UnityEngine.Object.DestroyImmediate(source);
+            EditorUtility.SetDirty(existing);
+            return existing;
+        }
+
+        /// <summary>点群のメッシュ: 1点 = 4頂点（位置 = 点の中心、uv = 角 -1..1、uv2 = (絶対等級, 大きさ, 間引きの乱数)、色）。</summary>
+        public static Mesh CreateCloud(System.Collections.Generic.List<CosmicCloudPoint> points,string name){
+            int n=points.Count;
+            var vertices=new Vector3[n*4];var uvs=new Vector2[n*4];var data=new System.Collections.Generic.List<Vector4>(n*4);var colors=new Color32[n*4];var triangles=new int[n*6];
+            Vector2[] corners={new Vector2(-1,-1),new Vector2(1,-1),new Vector2(-1,1),new Vector2(1,1)};
+            float extent=0;
+            for(int i=0;i<n;i++){
+                CosmicCloudPoint p=points[i];
+                var center=new Vector3((float)p.Position.X,(float)p.Position.Y,(float)p.Position.Z);
+                extent=Mathf.Max(extent,center.magnitude);
+                var color=new Color32((byte)(p.R*255),(byte)(p.G*255),(byte)(p.B*255),255);
+                float random=CosmicHierarchyCatalogData.PointRandom(i);
+                for(int k=0;k<4;k++){vertices[i*4+k]=center;uvs[i*4+k]=corners[k];data.Add(new Vector4(p.AbsoluteMagnitude,p.Size,random,0));colors[i*4+k]=color;}
+                int v=i*4,t=i*6;
+                triangles[t]=v;triangles[t+1]=v+2;triangles[t+2]=v+1;triangles[t+3]=v+1;triangles[t+4]=v+2;triangles[t+5]=v+3;
+            }
+            var mesh=new Mesh{name=name,indexFormat=IndexFormat.UInt32};
+            mesh.vertices=vertices;mesh.uv=uvs;mesh.SetUVs(1,data);mesh.colors32=colors;mesh.triangles=triangles;
+            mesh.bounds=new Bounds(Vector3.zero,Vector3.one*(2*Mathf.Max(extent,1e-3f)));
+            return mesh;
         }
 
         /// <summary>体積の見た目。CosmicScale の同じ種類の天体の見た目を元に、シードと色を変えます（形はどれも手続き生成の概略）。</summary>

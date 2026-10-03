@@ -54,6 +54,8 @@ namespace Omni.CosmicScale.Editor{
                 if(text.StartsWith("screen:",StringComparison.Ordinal)){BeginScreen(text.Substring(7));return;}
                 if(text.StartsWith("timing:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginTiming(Number(p[1]),int.Parse(p[2],CultureInfo.InvariantCulture));return;}
                 if(text.StartsWith("lens:",StringComparison.Ordinal)){BeginLens(Number(text.Substring(5)));return;}
+                if(text.StartsWith("plunge:",StringComparison.Ordinal)){BeginPlunge(text.Substring(7));return;}
+                if(text.StartsWith("plunge-shadow:",StringComparison.Ordinal)){BeginPlungeShadow(text.Substring(14));return;}
                 Write("OK\n"+Execute(text));
             }catch(Exception e){
                 Write("ERROR\n"+e);Debug.LogException(e);
@@ -200,6 +202,96 @@ namespace Omni.CosmicScale.Editor{
                 return LensReport(director,with,without);
             }});
             Start(job);
+        }
+
+        /// <summary>
+        /// 突入の撮影: plunge:&lt;固有時 Rs/c をカンマ区切り&gt;。各時点で PNG と線形値の検査（NaN、画面の明るさ）を書きます。
+        /// 「all」なら、地平面の手前・横断・内側を含む代表の時点を撮ります。
+        /// </summary>
+        private static void BeginPlunge(string spec){
+            CosmicHierarchyDirector director=PlayingDirector();
+            CosmicPlungeTrajectory trajectory=CosmicPlungeTrajectory.Default;
+            double[] taus;
+            if(spec=="all"){
+                double h=trajectory.HorizonTau;
+                taus=new[]{0,h*0.5,h-40,h-10,h-3,h-0.5,h+0.05,h+0.15,h+0.3,trajectory.Duration-0.02};
+            }else{taus=spec.Split(',').Select(Number).ToArray();}
+            var job=new Job{Folder=LogFolder+"/Plunge/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
+            foreach(double tau in taus){
+                double value=tau;
+                job.Steps.Enqueue(new Step{
+                    Setup=()=>{director.InputSuppressed=true;director.Playing=false;director.SetSimulationTime(FixedEpoch);director.SeekPlunge(value);},
+                    Capture=()=>{
+                        string label="tau"+value.ToString("0000.00",CultureInfo.InvariantCulture);
+                        CosmicScaleAutomation.RenderPng(director.RenderCamera,job.Folder,label);
+                        float[] pixels=CosmicScaleAutomation.RenderLinear(director.RenderCamera);
+                        int nonFinite=0,lit=0;
+                        for(int i=0;i<pixels.Length;i+=3){
+                            float r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+                            if(float.IsNaN(r+g+b)||float.IsInfinity(r+g+b)){nonFinite++;continue;}
+                            if(0.2126f*r+0.7152f*g+0.0722f*b>0.01f){lit++;}
+                        }
+                        CosmicPlungeSample sample=director.PlungeSample;
+                        bool passed=nonFinite==0&&lit>0;
+                        if(passed){job.Passed++;}else{job.Failed++;}
+                        return FormattableString.Invariant($"{label} r={sample.Radius:0.000}Rs betaR={sample.BetaRadial:0.000} betaT={sample.BetaTangential:0.000}: {(passed?"PASS":"FAIL")} nonFinite={nonFinite} lit={lit}");
+                    },
+                });
+            }
+            Start(job);
+        }
+
+        /// <summary>
+        /// 突入の影の検算: plunge-shadow:&lt;半径 Rs をカンマ区切り&gt;。検算の表示（無限遠へ出る光は白、捕まる光は黒）で撮り、黒い画素の数を、
+        /// 雨粒の観測者の影の縁を光行差でカメラの系へ移して投影した多角形の面積（CosmicPlungeOptics）と比べます。差 3% 以内で合格。
+        /// </summary>
+        private static void BeginPlungeShadow(string spec){
+            CosmicHierarchyDirector director=PlayingDirector();
+            CosmicPlungeTrajectory trajectory=CosmicPlungeTrajectory.Default;
+            var job=new Job{Folder=LogFolder+"/PlungeShadow/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
+            foreach(double radius in spec.Split(',').Select(Number)){
+                double tau=TauAtRadius(trajectory,radius);
+                job.Steps.Enqueue(new Step{
+                    Setup=()=>{director.InputSuppressed=true;director.Playing=false;director.SetSimulationTime(FixedEpoch);director.PlungeDiagnostic=true;director.SeekPlunge(tau);},
+                    Capture=()=>{
+                        string label="r"+radius.ToString("000.00",CultureInfo.InvariantCulture);
+                        CosmicScaleAutomation.RenderPng(director.RenderCamera,job.Folder,label);
+                        float[] pixels=CosmicScaleAutomation.RenderLinear(director.RenderCamera);
+                        double expected=director.PlungeShadowAreaPixels(CosmicScaleAutomation.CaptureWidth,CosmicScaleAutomation.CaptureHeight);
+                        director.PlungeDiagnostic=false;
+                        float max=0;
+                        for(int i=0;i<pixels.Length;i+=3){max=Math.Max(max,0.2126f*pixels[i]+0.7152f*pixels[i+1]+0.0722f*pixels[i+2]);}
+                        int dark=0,nonFinite=0;
+                        for(int i=0;i<pixels.Length;i+=3){
+                            float l=0.2126f*pixels[i]+0.7152f*pixels[i+1]+0.0722f*pixels[i+2];
+                            if(float.IsNaN(l)||float.IsInfinity(l)){nonFinite++;continue;}
+                            if(l<0.5f*max){dark++;}
+                        }
+                        double ratio=dark/Math.Max(expected,1);
+                        bool passed=nonFinite==0&&max>0&&Math.Abs(ratio-1)<0.03;
+                        if(double.IsNaN(expected)){
+                            // 影の縁の一部がカメラの後ろ: 面積で比べられない（失敗にも合格にも数えない）。
+                            return FormattableString.Invariant($"{label} tau={tau:0.00}: SKIP shadow edge behind the camera darkPx={dark} nonFinite={nonFinite}");
+                        }
+                        if(passed){job.Passed++;}else{job.Failed++;}
+                        CosmicPlungeSample sample=director.PlungeSample;
+                        return FormattableString.Invariant($"{label} tau={tau:0.00} r={sample.Radius:0.000}Rs psiRaindrop={CosmicPlungeOptics.RaindropShadowAngle(sample.Radius)*180/Math.PI:0.000}deg alphaStatic={CosmicPlungeOptics.StaticShadowAngle(sample.Radius)*180/Math.PI:0.000}deg: {(passed?"PASS":"FAIL")} darkPx={dark} expectedPx={expected:0} ratio={ratio:0.0000} nonFinite={nonFinite}");
+                    },
+                });
+            }
+            Start(job);
+        }
+
+        /// <summary>軌道がその半径を通る固有時（Rs/c）。</summary>
+        private static double TauAtRadius(CosmicPlungeTrajectory trajectory,double radius){
+            var samples=trajectory.Samples;
+            for(int i=1;i<samples.Count;i++){
+                if(samples[i].Radius<=radius){
+                    CosmicPlungeSample a=samples[i-1],b=samples[i];
+                    return a.Tau+(b.Tau-a.Tau)*(a.Radius-radius)/Math.Max(a.Radius-b.Radius,1e-12);
+                }
+            }
+            return trajectory.Duration;
         }
 
         private static Renderer FindRenderer(string id){

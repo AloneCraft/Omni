@@ -32,6 +32,12 @@ namespace Omni.CosmicScale{
         public int ChildLevel,ParentLevel;
         public double ExposureEv;
         public string CaptionId;
+        /// <summary>この場面で見せる軌道線（1 月、2 地球、4 太陽）と境界の殻（1 局所銀河群、2 おとめ座超銀河団、4 ラニアケア、8 複合体）。</summary>
+        public int Lines,Shells;
+        /// <summary>重力レンズ（いて座A*）を描く場面か。</summary>
+        public bool Lens;
+        /// <summary>この場面から次の場面までの自動再生の秒数（0 なら既定）。</summary>
+        public double Seconds;
     }
 
     /// <summary>ある u・T のカメラと表示の状態。</summary>
@@ -66,32 +72,66 @@ namespace Omni.CosmicScale{
         public const double Day=86400,Year=CosmicOrbit.JulianYearSeconds;
         /// <summary>レンズの場面のカメラといて座A* の距離（シュバルツシルト半径 Rs の倍数）。</summary>
         public const double LensCameraRs=30;
+        /// <summary>復路の最後にいて座A* を外から見る距離（Rs の倍数、境界の球 80 Rs の外）。</summary>
+        public const double ApproachCameraRs=150;
 
+        private const double Ly=CosmicHierarchyCatalog.LightYear,Mpc=CosmicHierarchyCatalog.Megaparsec;
+        /// <summary>
+        /// 場面の一覧。往路は月 → 観測可能な宇宙（銀河以上の段は「中から見る」場面と「外から見る」場面の対、2026-10-03 のユーザー判断）、
+        /// 復路は観測可能な宇宙の外から各段を外から中へ入り、いて座A* へ向かいます。
+        /// </summary>
         public static readonly CosmicHierarchyKey[] Keys={
-            new CosmicHierarchyKey{Pivot="Moon",Basis=CosmicViewBasis.TowardParent,Yaw=30,Pitch=10,Drift=3,FrameRadius=1737400,Fill=0.8,TimeRate=3600,ChildLevel=0,ParentLevel=0,ExposureEv=0.2f,CaptionId="hier.key.moon"},
-            new CosmicHierarchyKey{Pivot="Earth",Basis=CosmicViewBasis.EclipticSun,Yaw=110,Pitch=32,Drift=6,FrameRadius=4.3e8,TimeRate=Day,ChildLevel=0,ParentLevel=1,ExposureEv=0.2f,CaptionId="hier.key.earth"},
-            new CosmicHierarchyKey{Pivot="Sun",Basis=CosmicViewBasis.Ecliptic,Yaw=40,Pitch=28,Drift=6,FrameRadius=1.2*CosmicOrbit.AstronomicalUnit,TimeRate=12*Day,ChildLevel=1,ParentLevel=2,ExposureEv=0,CaptionId="hier.key.sun"},
-            new CosmicHierarchyKey{Pivot="MilkyWay",Basis=CosmicViewBasis.Galactic,Yaw=-35,Pitch=38,Drift=5,FrameRadius=62000*CosmicHierarchyCatalog.LightYear,TimeRate=8e6*Year,ChildLevel=2,ParentLevel=3,ExposureEv=0.9f,CaptionId="hier.key.galaxy"},
-            new CosmicHierarchyKey{Pivot="SgrA",Basis=CosmicViewBasis.LensToSun,Yaw=0,Pitch=0,Drift=0,Distance=-1,TimeRate=Day,ChildLevel=3,ParentLevel=3,ExposureEv=-0.3f,CaptionId="hier.key.lens"},
-            new CosmicHierarchyKey{Pivot="SgrA",Basis=CosmicViewBasis.LensToSun,Yaw=28,Pitch=9,Drift=0,Distance=-1,TimeRate=Day,ChildLevel=3,ParentLevel=3,ExposureEv=-0.3f,CaptionId="hier.key.lens2"},
-            new CosmicHierarchyKey{Pivot="MilkyWay",Basis=CosmicViewBasis.Galactic,Yaw=150,Pitch=62,Drift=5,FrameRadius=75000*CosmicHierarchyCatalog.LightYear,TimeRate=8e6*Year,ChildLevel=3,ParentLevel=3,ExposureEv=0.9f,CaptionId="hier.key.galaxy2"},
-            new CosmicHierarchyKey{Pivot="LocalGroup",Basis=CosmicViewBasis.Supergalactic,Yaw=30,Pitch=25,Drift=6,FrameRadius=1.15*CosmicHierarchyCatalog.Megaparsec,TimeRate=8e6*Year,ChildLevel=3,ParentLevel=4,ExposureEv=0.9f,CaptionId="hier.key.group"},
-            new CosmicHierarchyKey{Pivot="VirgoSC",Basis=CosmicViewBasis.Supergalactic,Yaw=65,Pitch=35,Drift=6,FrameRadius=20*CosmicHierarchyCatalog.Megaparsec,TimeRate=8e6*Year,ChildLevel=4,ParentLevel=5,ExposureEv=0.9f,CaptionId="hier.key.virgo"},
-            new CosmicHierarchyKey{Pivot="Laniakea",Basis=CosmicViewBasis.Supergalactic,Yaw=105,Pitch=30,Drift=6,FrameRadius=85*CosmicHierarchyCatalog.Megaparsec,TimeRate=8e6*Year,ChildLevel=5,ParentLevel=6,ExposureEv=0.9f,CaptionId="hier.key.laniakea"},
-            new CosmicHierarchyKey{Pivot="PiscesCetus",Basis=CosmicViewBasis.Supergalactic,Yaw=145,Pitch=32,Drift=6,FrameRadius=165*CosmicHierarchyCatalog.Megaparsec,TimeRate=8e6*Year,ChildLevel=6,ParentLevel=7,ExposureEv=0.9f,CaptionId="hier.key.filament"},
-            new CosmicHierarchyKey{Pivot="ObservableUniverse",Basis=CosmicViewBasis.Supergalactic,Yaw=185,Pitch=25,Drift=4,FrameRadius=46.5e9*CosmicHierarchyCatalog.LightYear,Fill=0.8,TimeRate=8e6*Year,ChildLevel=7,ParentLevel=8,ExposureEv=0.9f,CaptionId="hier.key.universe"},
+            // ── 往路 ──
+            new CosmicHierarchyKey{Pivot="Moon",Basis=CosmicViewBasis.TowardParent,Yaw=30,Pitch=10,Drift=3,FrameRadius=1737400,Fill=0.8,TimeRate=3600,ChildLevel=0,ParentLevel=0,ExposureEv=0.2,CaptionId="hier.key.moon",Lines=1},
+            new CosmicHierarchyKey{Pivot="Earth",Basis=CosmicViewBasis.EclipticSun,Yaw=110,Pitch=32,Drift=6,FrameRadius=4.3e8,TimeRate=Day,ChildLevel=0,ParentLevel=1,ExposureEv=0.2,CaptionId="hier.key.earth",Lines=1|2},
+            new CosmicHierarchyKey{Pivot="Sun",Basis=CosmicViewBasis.Ecliptic,Yaw=40,Pitch=28,Drift=6,FrameRadius=1.2*CosmicOrbit.AstronomicalUnit,TimeRate=12*Day,ChildLevel=1,ParentLevel=2,ExposureEv=0,CaptionId="hier.key.sun",Lines=2},
+            new CosmicHierarchyKey{Pivot="Sun",Basis=CosmicViewBasis.Galactic,Yaw=70,Pitch=12,Drift=14,FrameRadius=120*Ly,Fill=0.6,TimeRate=1e3*Year,ChildLevel=2,ParentLevel=3,ExposureEv=0.3,CaptionId="hier.key.inmw"},
+            new CosmicHierarchyKey{Pivot="Sun",Basis=CosmicViewBasis.Galactic,Yaw=110,Pitch=55,Drift=6,FrameRadius=6000*Ly,TimeRate=1e5*Year,ChildLevel=2,ParentLevel=3,ExposureEv=0.5,CaptionId="hier.key.leavemw",Lines=4},
+            new CosmicHierarchyKey{Pivot="MilkyWay",Basis=CosmicViewBasis.Galactic,Yaw=-35,Pitch=38,Drift=5,FrameRadius=62000*Ly,TimeRate=8e6*Year,ChildLevel=2,ParentLevel=3,ExposureEv=0.9,CaptionId="hier.key.galaxy",Lines=4},
+            new CosmicHierarchyKey{Pivot="SgrA",Basis=CosmicViewBasis.LensToSun,Yaw=0,Pitch=0,Drift=0,Distance=-1,TimeRate=Day,ChildLevel=3,ParentLevel=3,ExposureEv=-0.3,CaptionId="hier.key.lens",Lens=true},
+            new CosmicHierarchyKey{Pivot="SgrA",Basis=CosmicViewBasis.LensToSun,Yaw=28,Pitch=9,Drift=0,Distance=-1,TimeRate=Day,ChildLevel=3,ParentLevel=3,ExposureEv=-0.3,CaptionId="hier.key.lens2",Lens=true},
+            new CosmicHierarchyKey{Pivot="MilkyWay",Basis=CosmicViewBasis.Galactic,Yaw=150,Pitch=62,Drift=5,FrameRadius=75000*Ly,TimeRate=8e6*Year,ChildLevel=3,ParentLevel=3,ExposureEv=0.9,CaptionId="hier.key.galaxy2",Lines=4},
+            new CosmicHierarchyKey{Pivot="LocalGroup",Basis=CosmicViewBasis.Supergalactic,Yaw=200,Pitch=12,Drift=10,Distance=0.55*Mpc,TimeRate=8e6*Year,ChildLevel=3,ParentLevel=4,ExposureEv=0.9,CaptionId="hier.key.inlg",Shells=1},
+            new CosmicHierarchyKey{Pivot="LocalGroup",Basis=CosmicViewBasis.Supergalactic,Yaw=30,Pitch=25,Drift=6,FrameRadius=1.15*Mpc,TimeRate=8e6*Year,ChildLevel=3,ParentLevel=4,ExposureEv=0.9,CaptionId="hier.key.group",Shells=1|2},
+            new CosmicHierarchyKey{Pivot="VirgoSC",Basis=CosmicViewBasis.Supergalactic,Yaw=75,Pitch=5,Drift=10,Distance=12*Mpc,TimeRate=8e6*Year,ChildLevel=4,ParentLevel=5,ExposureEv=0.9,CaptionId="hier.key.invirgo",Shells=1|2},
+            new CosmicHierarchyKey{Pivot="VirgoSC",Basis=CosmicViewBasis.Supergalactic,Yaw=65,Pitch=35,Drift=6,FrameRadius=20*Mpc,Fill=0.85,TimeRate=8e6*Year,ChildLevel=4,ParentLevel=5,ExposureEv=0.9,CaptionId="hier.key.virgo",Shells=1|2|4},
+            new CosmicHierarchyKey{Pivot="Laniakea",Basis=CosmicViewBasis.Supergalactic,Yaw=120,Pitch=5,Drift=10,Distance=55*Mpc,TimeRate=8e6*Year,ChildLevel=5,ParentLevel=6,ExposureEv=0.9,CaptionId="hier.key.inlaniakea",Shells=2|4},
+            new CosmicHierarchyKey{Pivot="Laniakea",Basis=CosmicViewBasis.Supergalactic,Yaw=105,Pitch=30,Drift=6,FrameRadius=85*Mpc,Fill=0.7,TimeRate=8e6*Year,ChildLevel=5,ParentLevel=6,ExposureEv=0.9,CaptionId="hier.key.laniakea",Shells=2|4|8},
+            new CosmicHierarchyKey{Pivot="PiscesCetus",Basis=CosmicViewBasis.Supergalactic,Yaw=145,Pitch=32,Drift=6,FrameRadius=165*Mpc,TimeRate=8e6*Year,ChildLevel=6,ParentLevel=7,ExposureEv=0.9,CaptionId="hier.key.filament",Shells=4|8},
+            new CosmicHierarchyKey{Pivot="ObservableUniverse",Basis=CosmicViewBasis.Supergalactic,Yaw=200,Pitch=15,Drift=8,Distance=1500*Mpc,TimeRate=8e6*Year,ChildLevel=7,ParentLevel=8,ExposureEv=0.9,CaptionId="hier.key.inuniverse",Shells=8},
+            new CosmicHierarchyKey{Pivot="ObservableUniverse",Basis=CosmicViewBasis.Supergalactic,Yaw=185,Pitch=25,Drift=4,FrameRadius=46.5e9*Ly,Fill=0.8,TimeRate=8e6*Year,ChildLevel=7,ParentLevel=8,ExposureEv=0.9,CaptionId="hier.key.universe",Seconds=18},
+            // ── 復路（観測可能な宇宙の外から いて座A* へ） ──
+            new CosmicHierarchyKey{Pivot="PiscesCetus",Basis=CosmicViewBasis.Supergalactic,Yaw=320,Pitch=-20,Drift=6,FrameRadius=200*Mpc,TimeRate=8e6*Year,ChildLevel=7,ParentLevel=8,ExposureEv=0.9,CaptionId="hier.key.back.filament",Shells=8|4},
+            new CosmicHierarchyKey{Pivot="Laniakea",Basis=CosmicViewBasis.Supergalactic,Yaw=260,Pitch=-15,Drift=6,FrameRadius=85*Mpc,TimeRate=8e6*Year,ChildLevel=6,ParentLevel=7,ExposureEv=0.9,CaptionId="hier.key.back.laniakea",Shells=4|2},
+            new CosmicHierarchyKey{Pivot="VirgoSC",Basis=CosmicViewBasis.Supergalactic,Yaw=230,Pitch=20,Drift=6,FrameRadius=20*Mpc,TimeRate=8e6*Year,ChildLevel=5,ParentLevel=6,ExposureEv=0.9,CaptionId="hier.key.back.virgo",Shells=2|1},
+            new CosmicHierarchyKey{Pivot="LocalGroup",Basis=CosmicViewBasis.Supergalactic,Yaw=120,Pitch=-25,Drift=6,FrameRadius=1.15*Mpc,TimeRate=8e6*Year,ChildLevel=4,ParentLevel=5,ExposureEv=0.9,CaptionId="hier.key.back.group",Shells=1},
+            new CosmicHierarchyKey{Pivot="MilkyWay",Basis=CosmicViewBasis.Galactic,Yaw=90,Pitch=70,Drift=5,FrameRadius=62000*Ly,TimeRate=8e6*Year,ChildLevel=3,ParentLevel=4,ExposureEv=0.9,CaptionId="hier.key.back.galaxy"},
+            new CosmicHierarchyKey{Pivot="SgrA",Basis=CosmicViewBasis.Galactic,Yaw=200,Pitch=15,Drift=8,FrameRadius=300*Ly,Fill=0.6,TimeRate=1e3*Year,ChildLevel=3,ParentLevel=3,ExposureEv=0.6,CaptionId="hier.key.back.center"},
+            new CosmicHierarchyKey{Pivot="SgrA",Basis=CosmicViewBasis.Galactic,Yaw=230,Pitch=12,Drift=4,Distance=-2,TimeRate=Day,ChildLevel=3,ParentLevel=3,ExposureEv=-0.3,CaptionId="hier.key.back.hole",Lens=true,Seconds=16},
         };
         public static double MaxU=>Keys.Length-1;
         /// <summary>重力レンズの場面の範囲（u）。</summary>
-        public static int LensFirstKey=>4;
-        public static int LensLastKey=>5;
+        public static int LensFirstKey=>FirstKey(k=>k.Lens);
+        public static int LensLastKey=>FirstKey(k=>k.CaptionId=="hier.key.lens2");
+        public static int FirstKey(Func<CosmicHierarchyKey,bool> predicate){for(int k=0;k<Keys.Length;k++){if(predicate(Keys[k])){return k;}}return -1;}
+        /// <summary>場面 k から次の場面までの自動再生の秒数。</summary>
+        public static double SegmentSeconds(int k,double fallback){CosmicHierarchyKey key=Keys[Math.Clamp(k,0,Keys.Length-1)];return key.Seconds>0?key.Seconds:fallback;}
+        /// <summary>場面の印の重み: 印を持つ場面の ±0.6 段で 1、±1 段で 0。</summary>
+        public static double KeyWeight(double u,Func<CosmicHierarchyKey,bool> predicate){
+            double weight=0;
+            for(int k=0;k<Keys.Length;k++){
+                if(!predicate(Keys[k])){continue;}
+                weight=Math.Max(weight,1-CosmicMath.SmoothStep(0.6,1.0,Math.Abs(u-k)));
+            }
+            return weight;
+        }
 
         public static double Ease(double f)=>f-Easing/(2*Math.PI)*Math.Sin(2*Math.PI*f);
 
         /// <summary>場面 k の注視点からカメラまでの距離。</summary>
         public static double KeyDistance(int k){
             CosmicHierarchyKey key=Keys[k];
-            if(key.Distance<0){return LensCameraRs*CosmicHierarchyCatalog.Find("SgrA").Radius;}
+            if(key.Distance<0){return (key.Distance<-1.5?ApproachCameraRs:LensCameraRs)*CosmicHierarchyCatalog.Find("SgrA").Radius;}
             if(key.Distance>0){return key.Distance;}
             double angular=Math.Atan(key.Fill*Math.Tan(VerticalFovDegrees*Math.PI/360));
             return key.FrameRadius/Math.Sin(angular);
@@ -122,7 +162,7 @@ namespace Omni.CosmicScale{
             state.CameraPosition=CosmicMath.Offset(aim,forward*-distance);
             state.TimeRate=Math.Exp(CosmicMath.Lerp(Math.Log(Keys[k].TimeRate),Math.Log(Keys[k+1].TimeRate),s));
             state.ExposureEv=(float)CosmicMath.Lerp(Keys[k].ExposureEv,Keys[k+1].ExposureEv,CosmicMath.SmoothStep(0,1,u-k));
-            state.LensActive=u>LensFirstKey-0.85&&u<LensLastKey+0.85;
+            state.LensActive=KeyWeight(u,key=>key.Lens)>0;
             EvaluateWeights(model,state);
         }
 
@@ -240,17 +280,18 @@ namespace Omni.CosmicScale{
             }
             for(int line=0;line<CosmicHierarchyModel.OrbitLineCount;line++){
                 int index=CosmicHierarchyModel.OrbitLineStateIndex(line);
-                double fade=line switch{
-                    0=>Window(u,0.25,2.55),
-                    1=>Window(u,1.3,3.55),
-                    _=>Math.Max(Window(u,2.35,3.4),Window(u,5.6,7.6)),
-                };
-                state.Fade[index]=(float)fade;state.Emission[index]=1;state.Glow[index]=0;
+                int bit=1<<line;
+                state.Fade[index]=(float)KeyWeight(u,key=>(key.Lines&bit)!=0);state.Emission[index]=1;state.Glow[index]=0;
                 state.Angle[index]=(float)model.OrbitLine(line,state.Time).Angle;
             }
             for(int shell=0;shell<CosmicHierarchyModel.ShellCount;shell++){
                 int index=CosmicHierarchyModel.ShellStateIndex(shell);
-                state.Fade[index]=(float)Window(u,6.3+shell,8.6+shell);state.Emission[index]=1;state.Angle[index]=0;state.Glow[index]=0;
+                int bit=1<<shell;
+                state.Fade[index]=(float)KeyWeight(u,key=>(key.Shells&bit)!=0);state.Emission[index]=1;state.Angle[index]=0;state.Glow[index]=0;
+            }
+            for(int cloud=0;cloud<CosmicHierarchyModel.CloudCount;cloud++){
+                int index=CosmicHierarchyModel.CloudStateIndex(cloud);
+                state.Fade[index]=1;state.Emission[index]=1;state.Angle[index]=0;state.Glow[index]=0;
             }
         }
 
