@@ -2025,6 +2025,7 @@ public static class OmniOpenEditorAutomation
                 "save-active-scene" => SaveActiveScene(),
                 "report-scene-references" => OmniSceneReferenceDiagnostics.ReportLoadedSceneReferences(),
                 "report-rendering-switch-state" => OmniSceneReferenceDiagnostics.ReportRenderingSwitchState(),
+                "report-radial-orphan-sweep" => ReportRadialOrphanSweep(),
                 "discard-active-scene-changes" => OmniSceneReferenceDiagnostics.DiscardActiveSceneChanges(),
                 "open-empty-scene" => OmniSceneReferenceDiagnostics.OpenEmptyScene(false),
                 "discard-scenes-open-empty" => OmniSceneReferenceDiagnostics.OpenEmptyScene(true),
@@ -5655,6 +5656,38 @@ public static class OmniOpenEditorAutomation
         }
 
         return "loaded=[" + string.Join(", ", labels) + "]";
+    }
+
+    /// <summary>
+    /// 対数切替後に掃除される、元を失ったAssets/Radial生成物の判定結果を返します。何も変更しません。
+    /// </summary>
+    private static string ReportRadialOrphanSweep()
+    {
+        Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.Plan plan =
+            Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.CollectPlan();
+        var lines = new List<string>
+        {
+            "delete=" + plan.Count(Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.Decision.Delete) +
+            " keptReferenced=" +
+            plan.Count(Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.Decision.KeptReferenced) +
+            " unverifiable=" +
+            plan.Count(Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.Decision.Unverifiable) +
+            " manifestEntries=" + plan.ManifestEntriesToRemove.Count +
+            " storeRecords=" + plan.StoreRecordsToRemove +
+            " skip=" + (plan.SkipReason ?? "none"),
+        };
+        foreach (Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.Item item in plan.Items)
+        {
+            lines.Add(item.Decision + " " + item.Kind + " " + item.Path + " | " + item.Reason +
+                      (item.Referrers.Count > 0 ? " <- " + string.Join(", ", item.Referrers) : string.Empty));
+        }
+
+        foreach (string path in plan.ManifestEntriesToRemove)
+        {
+            lines.Add("ManifestEntry " + path);
+        }
+
+        return string.Join(Environment.NewLine, lines);
     }
 
     private static string DescribeSceneLabel(Scene scene)
