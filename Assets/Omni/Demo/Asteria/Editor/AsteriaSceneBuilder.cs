@@ -15,7 +15,7 @@ namespace Omni.Asteria.Editor{
     /// Assets/Omni/Demo/Asteria/Asteria.unity を、役割 ID（AsteriaGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
     /// AsteriaAutomation の build コマンドから呼ばれます。MenuItem は追加しません。
     /// 構成: LogicalWorld（原点 = 惑星アステリアの中心、AsteriaShading）の直下に Planet（AsteriaPlanetSurface）、Rings（AsteriaRings）、
-    /// Main Camera（RadialCamera）。地表のパッチとリングの区間は実行時に作ります（Scene には保存しない）。
+    /// Main Camera（RadialCamera、AsteriaAtmosphere）。地表のパッチとリングの区間は実行時に作ります（Scene には保存しない）。
     /// URP のライトは使いません（地表は AsteriaShading が書く主星の向きの global で照らします）。
     /// 形はすべて実行時に生成するので、保存する資産は材質・LOD の定義と、共有の LOD が要求する 4×2 の空の基礎データだけです。
     /// </summary>
@@ -26,6 +26,10 @@ namespace Omni.Asteria.Editor{
         public const string SurfaceMaterialPath=Folder+"/Materials/AsteriaSurface.mat";
         public const string StructureShaderPath=Folder+"/Shaders/AsteriaStructure.shader";
         public const string CityMaterialPath=Folder+"/Materials/AsteriaOrbitalCity.mat";
+        public const string SkyShaderPath=Folder+"/Shaders/AsteriaSky.shader";
+        public const string SkyMaterialPath=Folder+"/Materials/AsteriaSky.mat";
+        public const string AtmosphereShaderPath=Folder+"/Shaders/AsteriaAtmosphereComposite.shader";
+        public const string AtmosphereLutShaderPath=Folder+"/Shaders/AsteriaAtmosphereLut.shader";
         public const string SurfaceDefinitionPath=Folder+"/Configuration/AsteriaSurface.asset";
         public const string BaseHeightPath=Folder+"/Configuration/AsteriaBaseHeight.bytes";
         public const string BaseAlbedoPath=Folder+"/Configuration/AsteriaBaseAlbedo.asset";
@@ -94,8 +98,11 @@ namespace Omni.Asteria.Editor{
             Material city=StructureMaterial(CityMaterialPath,"AsteriaOrbitalCity",new Vector4(1,1000,(float)ringModel.CityWidth,1.5f),new Color(0.55f,0.56f,0.60f));
             var rings=ringsPose.GetComponent<AsteriaRings>();if(rings==null){rings=ringsPose.gameObject.AddComponent<AsteriaRings>();}
             rings.Configure(shading,ringMaterials,city);EditorUtility.SetDirty(rings);
+            var atmosphere=cameraPose.GetComponent<AsteriaAtmosphere>();if(atmosphere==null){atmosphere=cameraPose.gameObject.AddComponent<AsteriaAtmosphere>();}
+            atmosphere.Configure(Load<Shader>(AtmosphereShaderPath),Load<Shader>(AtmosphereLutShaderPath),cameraPose.GetComponent<Camera>(),shading,planet.transform);
+            EditorUtility.SetDirty(atmosphere);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
-            RenderSettings.skybox=null;RenderSettings.sun=null;
+            RenderSettings.skybox=SkyMaterial();RenderSettings.sun=null;
             return FormattableString.Invariant($"radius={world.PlanetRadius:R} m; maximumLevel={definition.MaximumLevel}; camera altitude={InitialAltitude:R} m above ({InitialLatitude},{InitialLongitude})");
         }
 
@@ -149,6 +156,17 @@ namespace Omni.Asteria.Editor{
             return material;
         }
 
+        /// <summary>空（AsteriaSky、スカイボックス）。</summary>
+        private static Material SkyMaterial(){
+            Shader shader=Load<Shader>(SkyShaderPath);
+            var material=AssetDatabase.LoadAssetAtPath<Material>(SkyMaterialPath);
+            if(material==null){material=new Material(shader){name="AsteriaSky"};AssetDatabase.CreateAsset(material,SkyMaterialPath);}
+            if(material.shader!=shader){material.shader=shader;}
+            material.SetFloat("_Exposure",1);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
         /// <summary>構造物の材質（AsteriaStructure）。値は区間ごとに変わらないので材質に置きます（BRG は材質を一度だけ写す）。</summary>
         private static Material StructureMaterial(string path,string name,Vector4 structure,Color albedo){
             Shader shader=Load<Shader>(StructureShaderPath);
@@ -166,7 +184,7 @@ namespace Omni.Asteria.Editor{
         private static Camera ConfigureCamera(GameObject g){
             g.tag="MainCamera";
             Camera camera=g.GetComponent<Camera>();if(camera==null){camera=g.AddComponent<Camera>();}
-            camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
+            camera.clearFlags=CameraClearFlags.Skybox;camera.backgroundColor=Color.black;
             camera.orthographic=false;camera.fieldOfView=40;camera.nearClipPlane=0.3f;camera.farClipPlane=1000;
             var data=g.GetComponent<UniversalAdditionalCameraData>();if(data==null){data=g.AddComponent<UniversalAdditionalCameraData>();}
             data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;

@@ -26,7 +26,7 @@ RenderSettings:
   m_AmbientIntensity: 1
   m_AmbientMode: 3
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 0}
+  m_SkyboxMaterial: {fileID: 2100000, guid: 5758ec9d28eaf924d9a491facc4ed0d8, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -224,6 +224,7 @@ GameObject:
   - component: {fileID: 312489532}
   - component: {fileID: 312489531}
   - component: {fileID: 312489530}
+  - component: {fileID: 312489536}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -334,7 +335,7 @@ Camera:
   m_GameObject: {fileID: 312489528}
   m_Enabled: 1
   serializedVersion: 2
-  m_ClearFlags: 2
+  m_ClearFlags: 1
   m_BackGroundColor: {r: 0, g: 0, b: 0, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
@@ -404,6 +405,26 @@ Transform:
   m_Children: []
   m_Father: {fileID: 300135305}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &312489536
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 312489528}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 929605b5a4604e547af61ec80b4ebb84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaAtmosphere
+  m_Shader: {fileID: 4800000, guid: e1920ce46cb73784fbf4bcaae98d9bc1, type: 3}
+  m_LutShader: {fileID: 4800000, guid: 153bbca1d130e6543ac96ff5edeb5627, type: 3}
+  m_Camera: {fileID: 312489533}
+  m_Shading: {fileID: 300135302}
+  m_Planet: {fileID: 1265772238}
+  m_GroundAlbedo: 0.2
+  m_AnalyticGroundDistanceKm: 20
+  m_Clouds: 1
 --- !u!1 &365862714
 GameObject:
   m_ObjectHideFlags: 0

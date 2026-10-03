@@ -142,6 +142,8 @@ namespace Omni.Asteria{
             Shader.SetGlobalTexture(DistrictsId,this.districtTexture);
             uint seed=this.layout.Seed;
             Shader.SetGlobalFloat("_AsteriaPlanetRadius",(float)this.layout.Radius);
+            // 空の向き（天体座標 → 空の慣性座標）。自転と公転は M5 で物語の時刻から書きます。
+            Shader.SetGlobalMatrix("_AsteriaSkyRotation",Matrix4x4.identity);
             Shader.SetGlobalVector("_AsteriaLayout0",new Vector4((float)this.layout.Radius,seed&0xFFFF,seed>>16,n));
             Shader.SetGlobalVector("_AsteriaLayout3",new Vector4((float)this.layout.SeaThreshold,(float)this.layout.CrystalThreshold,(float)this.layout.CoastCellSize,0));
             Shader.SetGlobalVector("_AsteriaLayout1",new Vector4((float)this.layout.ActiveFraction,(float)AsteriaLayout.CentralCityRadius,(float)this.layout.PlazaRadius,(float)this.layout.CanyonHalfWidth));

@@ -1,0 +1,265 @@
+// アステリアの大気モデル。合成（AsteriaAtmosphereComposite）と LUT 生成（AsteriaAtmosphereLut）が共有します。
+// EarthToMoon の E2AtmosphereCommon.hlsl の複製で（デモどうしはコードを共有しない）、大気の濃さを寸法表から変えられるようにしました。
+// 単位は km。Rayleigh・Mie・オゾンの単一散乱に、多重散乱 LUT（Hillaire 2020）の 2 次以上の散乱を足します。
+// 大気の濃さ（_AsteriaAtmDensity）: x = Rayleigh のスケールハイト、y = Mie のスケールハイト（km）、z = 地表の密度の地球比。
+// 散乱係数は地球の海面の値（Bruneton と Hillaire の値）に地表の密度の比を掛けます。
+//
+// 透過率 LUT（256x64）: Bruneton（2017）の写像で、半径 r と天頂角の余弦 mu から大気上端までの透過率を引きます。
+// SkyView LUT（192x108）: カメラ位置ごとの空の放射輝度（太陽円盤なし、太陽の放射照度倍率を掛ける前）。
+//     横は太陽との方位差（0〜180度、空は太陽を含む面で左右対称）、縦は仰角で、地平線付近に解像度を寄せます（Hillaire 2020）。
+// 多重散乱 LUT（32x32）: 横は太陽の天頂角の余弦、縦は高度。Ψ_ms = L2 / (1 - f_ms)（Hillaire 2020）。
+#ifndef ASTERIA_ATM_ATMOSPHERE_COMMON_INCLUDED
+#define ASTERIA_ATM_ATMOSPHERE_COMMON_INCLUDED
+
+static const float3 AsteriaAtmRayleighScattering = float3(5.802e-3, 13.558e-3, 33.1e-3);
+static const float AsteriaAtmMieScattering = 2.0e-3;
+static const float AsteriaAtmMieAbsorption = 0.22e-3;
+static const float3 AsteriaAtmOzoneAbsorption = float3(0.650e-3, 1.881e-3, 0.085e-3);
+static const float AsteriaAtmMieG = 0.8;
+#define ASTERIA_ATM_TRANSMITTANCE_WIDTH 256
+#define ASTERIA_ATM_TRANSMITTANCE_HEIGHT 64
+#define ASTERIA_ATM_SKYVIEW_WIDTH 192
+#define ASTERIA_ATM_SKYVIEW_HEIGHT 108
+#define ASTERIA_ATM_MULTISCATTERING_SIZE 32
+
+// xyz: 太陽への方向（Logical ワールド軸 = 天体座標）、w: 太陽の放射照度倍率
+float4 _AsteriaAtmSun;
+// x: Rayleigh のスケールハイト（km）、y: Mie のスケールハイト（km）、z: 地表の密度の地球比、w: 未使用
+float4 _AsteriaAtmDensity;
+// x: 地表半径(km)、y: 大気上端半径(km)、z: 多重散乱LUTの地面の反射率、w: 遠方を解析交点へ置き換える距離(km)
+float4 _AsteriaAtmPlanet;
+// xyz: 惑星の中心から見たカメラ位置（km、Logical ワールド軸）、w: 1 で有効（このカメラの値が設定済み）
+float4 _AsteriaAtmCamera;
+TEXTURE2D(_AsteriaAtmTransmittanceLut);
+TEXTURE2D(_AsteriaAtmSkyViewLut);
+TEXTURE2D(_AsteriaAtmMultiScatteringLut);
+SAMPLER(sampler_AsteriaAtmLinearClamp);
+
+float2 AsteriaAtmRaySphere(float3 origin, float3 direction, float radius)
+{
+    float b = dot(origin, direction);
+    float c = dot(origin, origin) - radius * radius;
+    float h = b * b - c;
+    if (h < 0)
+    {
+        return float2(-1, -1);
+    }
+    h = sqrt(h);
+    return float2(-b - h, -b + h);
+}
+
+void AsteriaAtmDensity(float height, out float rayleigh, out float mie, out float ozone)
+{
+    rayleigh = _AsteriaAtmDensity.z * exp(-max(height, 0) / _AsteriaAtmDensity.x);
+    mie = _AsteriaAtmDensity.z * exp(-max(height, 0) / _AsteriaAtmDensity.y);
+    ozone = _AsteriaAtmDensity.z * max(0, 1 - abs(height - 25.0) / 15.0);
+}
+
+float3 AsteriaAtmExtinction(float height)
+{
+    float r, m, o;
+    AsteriaAtmDensity(height, r, m, o);
+    return AsteriaAtmRayleighScattering * r + (AsteriaAtmMieScattering + AsteriaAtmMieAbsorption) * m + AsteriaAtmOzoneAbsorption * o;
+}
+
+float AsteriaAtmHenyeyGreenstein(float mu, float g)
+{
+    float g2 = g * g;
+    return (1 - g2) / (4 * PI * pow(max(1 + g2 - 2 * g * mu, 1e-4), 1.5));
+}
+
+float AsteriaAtmRayleighPhase(float mu)
+{
+    return 3.0 / (16.0 * PI) * (1 + mu * mu);
+}
+
+// ── 透過率LUTの写像(Bruneton 2017) ──
+float2 AsteriaAtmTransmittanceUv(float r, float mu)
+{
+    float rg = _AsteriaAtmPlanet.x;
+    float rt = _AsteriaAtmPlanet.y;
+    float h = sqrt(rt * rt - rg * rg);
+    float rho = sqrt(max(r * r - rg * rg, 0));
+    float discriminant = r * r * (mu * mu - 1) + rt * rt;
+    float d = max(-r * mu + sqrt(max(discriminant, 0)), 0);
+    float dMin = rt - r;
+    float dMax = rho + h;
+    float xMu = (d - dMin) / max(dMax - dMin, 1e-6);
+    float xR = rho / h;
+    float2 size = float2(ASTERIA_ATM_TRANSMITTANCE_WIDTH, ASTERIA_ATM_TRANSMITTANCE_HEIGHT);
+    return 0.5 / size + float2(xMu, xR) * (1 - 1 / size);
+}
+
+void AsteriaAtmTransmittanceRMu(float2 uv, out float r, out float mu)
+{
+    float2 size = float2(ASTERIA_ATM_TRANSMITTANCE_WIDTH, ASTERIA_ATM_TRANSMITTANCE_HEIGHT);
+    float2 x = saturate((uv - 0.5 / size) / (1 - 1 / size));
+    float rg = _AsteriaAtmPlanet.x;
+    float rt = _AsteriaAtmPlanet.y;
+    float h = sqrt(rt * rt - rg * rg);
+    float rho = h * x.y;
+    r = sqrt(rho * rho + rg * rg);
+    float dMin = rt - r;
+    float dMax = rho + h;
+    float d = dMin + x.x * (dMax - dMin);
+    mu = 1;
+    if (d > 0)
+    {
+        mu = clamp((h * h - rho * rho - d * d) / (2 * r * d), -1, 1);
+    }
+}
+
+// 点(惑星の中心からの位置、km)から方向sunへの透過率。地面に遮られると0、大気の外で大気を通らない向きは1です。
+float3 AsteriaAtmSunTransmittance(float3 p, float3 sun)
+{
+    float r = length(p);
+    float mu = dot(p / r, sun);
+    float2 ground = AsteriaAtmRaySphere(p, sun, _AsteriaAtmPlanet.x);
+    if (ground.x > 0)
+    {
+        return 0;
+    }
+    if (r > _AsteriaAtmPlanet.y)
+    {
+        float2 top = AsteriaAtmRaySphere(p, sun, _AsteriaAtmPlanet.y);
+        if (top.x < 0)
+        {
+            return 1;
+        }
+        p += sun * top.x;
+        r = _AsteriaAtmPlanet.y;
+        mu = dot(p / r, sun);
+    }
+    return SAMPLE_TEXTURE2D_LOD(_AsteriaAtmTransmittanceLut, sampler_AsteriaAtmLinearClamp, AsteriaAtmTransmittanceUv(r, mu), 0).rgb;
+}
+
+// ── SkyView LUTの写像 ──
+// カメラの局所座標: up=惑星の中心からの向き、forward=太陽の方位(水平成分)。
+void AsteriaAtmSkyFrame(float3 camera, float3 sun, out float3 up, out float3 forward, out float3 right)
+{
+    up = normalize(camera);
+    float3 horizontal = sun - up * dot(sun, up);
+    if (dot(horizontal, horizontal) < 1e-8)
+    {
+        horizontal = float3(1, 0, 0);
+        if (abs(up.y) < 0.9)
+        {
+            horizontal = float3(0, 1, 0);
+        }
+        horizontal -= up * dot(horizontal, up);
+    }
+    forward = normalize(horizontal);
+    right = cross(up, forward);
+}
+
+float2 AsteriaAtmSkyViewUv(float r, float3 direction, float3 up, float3 forward, float3 right)
+{
+    // 幾何学的な地平線の仰角(地上ではわずかに負)。
+    float horizon = -acos(clamp(_AsteriaAtmPlanet.x / r, -1, 1));
+    float elevation = asin(clamp(dot(direction, up), -1, 1));
+    float v;
+    if (elevation >= horizon)
+    {
+        float coord = (elevation - horizon) / (0.5 * PI - horizon);
+        v = 0.5 + 0.5 * sqrt(saturate(coord));
+    }
+    else
+    {
+        float coord = (horizon - elevation) / (horizon + 0.5 * PI);
+        v = 0.5 - 0.5 * sqrt(saturate(coord));
+    }
+    float2 flat = float2(dot(direction, forward), abs(dot(direction, right)));
+    float azimuth = atan2(flat.y, flat.x);
+    float u = azimuth / PI;
+    float2 size = float2(ASTERIA_ATM_SKYVIEW_WIDTH, ASTERIA_ATM_SKYVIEW_HEIGHT);
+    return 0.5 / size + float2(u, v) * (1 - 1 / size);
+}
+
+float3 AsteriaAtmSkyViewDirection(float2 uv, float r, float3 up, float3 forward, float3 right)
+{
+    float2 size = float2(ASTERIA_ATM_SKYVIEW_WIDTH, ASTERIA_ATM_SKYVIEW_HEIGHT);
+    float2 x = saturate((uv - 0.5 / size) / (1 - 1 / size));
+    // 幾何学的な地平線の仰角(地上ではわずかに負)。
+    float horizon = -acos(clamp(_AsteriaAtmPlanet.x / r, -1, 1));
+    float elevation;
+    if (x.y >= 0.5)
+    {
+        float coord = (x.y - 0.5) * 2;
+        elevation = horizon + coord * coord * (0.5 * PI - horizon);
+    }
+    else
+    {
+        float coord = (0.5 - x.y) * 2;
+        elevation = horizon - coord * coord * (horizon + 0.5 * PI);
+    }
+    float azimuth = x.x * PI;
+    float c = cos(elevation);
+    return up * sin(elevation) + (forward * cos(azimuth) + right * sin(azimuth)) * c;
+}
+
+// 空の放射輝度(太陽の放射照度倍率を掛ける前)。カメラ位置の設定がなければ0を返します。
+float3 AsteriaAtmSampleSkyView(float3 direction)
+{
+    if (_AsteriaAtmCamera.w < 0.5)
+    {
+        return 0;
+    }
+    float3 up, forward, right;
+    AsteriaAtmSkyFrame(_AsteriaAtmCamera.xyz, normalize(_AsteriaAtmSun.xyz), up, forward, right);
+    float r = max(length(_AsteriaAtmCamera.xyz), _AsteriaAtmPlanet.x + 0.001);
+    float2 uv = AsteriaAtmSkyViewUv(r, direction, up, forward, right);
+    return SAMPLE_TEXTURE2D_LOD(_AsteriaAtmSkyViewLut, sampler_AsteriaAtmLinearClamp, uv, 0).rgb;
+}
+
+// ── 多重散乱LUTの写像 ──
+float2 AsteriaAtmMultiScatteringUv(float r, float muS)
+{
+    float2 x = float2(muS * 0.5 + 0.5, saturate((r - _AsteriaAtmPlanet.x) / (_AsteriaAtmPlanet.y - _AsteriaAtmPlanet.x)));
+    float size = ASTERIA_ATM_MULTISCATTERING_SIZE;
+    return 0.5 / size + x * (1 - 1 / size);
+}
+
+void AsteriaAtmMultiScatteringRMu(float2 uv, out float r, out float muS)
+{
+    float size = ASTERIA_ATM_MULTISCATTERING_SIZE;
+    float2 x = saturate((uv - 0.5 / size) / (1 - 1 / size));
+    muS = x.x * 2 - 1;
+    // 地表と上端ちょうどは交点計算が不安定なので、10mだけ内側にします。
+    r = clamp(_AsteriaAtmPlanet.x + x.y * (_AsteriaAtmPlanet.y - _AsteriaAtmPlanet.x), _AsteriaAtmPlanet.x + 0.01, _AsteriaAtmPlanet.y - 0.01);
+}
+
+float3 AsteriaAtmSampleMultiScattering(float3 p, float3 sun)
+{
+    float r = length(p);
+    return SAMPLE_TEXTURE2D_LOD(_AsteriaAtmMultiScatteringLut, sampler_AsteriaAtmLinearClamp, AsteriaAtmMultiScatteringUv(r, dot(p / r, sun)), 0).rgb;
+}
+
+// originからdirectionへ[start,end](km)を積分した、散乱光(太陽倍率前)と透過率。steps回のレイマーチです。
+void AsteriaAtmIntegrateScattering(float3 origin, float3 direction, float start, float end, int steps, out float3 light, out float3 transmittance)
+{
+    float3 sun = normalize(_AsteriaAtmSun.xyz);
+    float mu = dot(direction, sun);
+    float phaseR = AsteriaAtmRayleighPhase(mu);
+    float phaseM = AsteriaAtmHenyeyGreenstein(mu, AsteriaAtmMieG);
+    float dt = (end - start) / steps;
+    transmittance = 1;
+    light = 0;
+    for (int i = 0; i < steps; i++)
+    {
+        float t = start + dt * (i + 0.5);
+        float3 p = origin + direction * t;
+        float height = length(p) - _AsteriaAtmPlanet.x;
+        float r, m, o;
+        AsteriaAtmDensity(height, r, m, o);
+        float3 extinction = AsteriaAtmRayleighScattering * r + (AsteriaAtmMieScattering + AsteriaAtmMieAbsorption) * m + AsteriaAtmOzoneAbsorption * o;
+        float3 sunT = AsteriaAtmSunTransmittance(p, sun);
+        float3 single = (AsteriaAtmRayleighScattering * r * phaseR + AsteriaAtmMieScattering * m * phaseM) * sunT;
+        // 2次以上の散乱(多重散乱LUT)。地面に遮られた点でも、周りの空からの光で明るさが残ります。
+        float3 multiple = (AsteriaAtmRayleighScattering * r + AsteriaAtmMieScattering * m) * AsteriaAtmSampleMultiScattering(p, sun);
+        float3 stepT = exp(-extinction * dt);
+        light += transmittance * (single + multiple) * (1 - stepT) / max(extinction, 1e-6);
+        transmittance *= stepT;
+    }
+}
+
+#endif
