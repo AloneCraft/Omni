@@ -363,6 +363,8 @@ namespace Omni.Editor.Manager
                 reason="Read-only Material outside Assets.";
                 return false;
             }
+            if(OmniMaterialShaderSwitchService.IsEmbeddedFullscreenGraphMaterial(material,path))
+                return true; // 管理Materialの写しへ参照を差し替えて切り替える。
             if(!string.Equals(Path.GetExtension(path),".mat",StringComparison.OrdinalIgnoreCase)||
                 AssetDatabase.LoadMainAssetAtPath(path)!=material)
             {
@@ -643,13 +645,8 @@ namespace Omni.Editor.Manager
                     return false;
                 if(string.Equals(extension,".shadergraph",StringComparison.OrdinalIgnoreCase))
                 {
-                    if(source.IndexOf(
-                            "UnityEditor.Rendering.Universal.ShaderGraph.UniversalFullscreenSubTarget",
-                            StringComparison.Ordinal)>=0)
-                    {
-                        reason="変換不要・対象外: Fullscreen Shader Graphは画面クリップ空間を直接描画します。";
-                        return true;
-                    }
+                    // Fullscreen Shader Graphも変換します（頂点は変換せず、深度バッファの写像後の深度を
+                    // 物理へ戻す注入だけを行う。OmniShaderGraphInjector）。
                     return false;
                 }
                 if(!string.Equals(extension,".shader",StringComparison.OrdinalIgnoreCase))

@@ -21,6 +21,7 @@ namespace Omni.Converter
         private const string LOGICAL_VIEW_FUNCTION_NAME = "RadialGetLogicalViewDirection";
         private const string PRESERVE_EMISSION_FUNCTION_NAME = "RadialPreserveEmission";
         private const string PRESERVE_DECAL_ALPHA_FUNCTION_NAME = "RadialPreserveDecalAlpha";
+        private const string PRESERVE_FULLSCREEN_COLOR_FUNCTION_NAME = "RadialPreserveFullscreenColor";
         private const string LOGICAL_VIEW_BLOCK_NAME = "OmniLogicalViewDirection";
 
         private sealed class PropertyDefinition
@@ -135,13 +136,13 @@ namespace Omni.Converter
             using (var reader = new StreamReader(new MemoryStream(sourceBytes, false), Encoding.UTF8, true))
                 text = reader.ReadToEnd();
             // Fullscreen Graph は画面全体の三角形を描くため、Logical object の頂点を
-            // 対数圧縮してはいけません。専用のFullscreen回帰テスト経路へ委ねます。
+            // 対数圧縮してはいけません。頂点は触らず、深度バッファ（Radialの写像後の深度）から
+            // 物理の深度・world位置を復元する契約（RadialWarpNode.hlslのSceneDepth置換）だけを有効にします。
             if (text.IndexOf(
                     "UnityEditor.Rendering.Universal.ShaderGraph.UniversalFullscreenSubTarget",
                     StringComparison.Ordinal) >= 0)
             {
-                Debug.Log($"[ShaderGraphInjector] Fullscreen Graphは頂点注入対象外: {destinationGraphPath}");
-                return sourceBytes;
+                return InjectRadialFullscreen(destinationGraphPath, text, sourceBytes);
             }
 
             // Decal Graph はDecal Projectorの投影ボリューム用passを持ちます。Meshの
@@ -453,6 +454,105 @@ namespace Omni.Converter
 
             byte[] result = BuildGraphBytes(rootJson, objects, newObjects);
             Debug.Log($"[ShaderGraphInjector] Decal Projector復元注入完了: {shaderGraphPath}");
+            return result;
+        }
+
+        /// <summary>
+        /// Fullscreen Graph用の注入です。頂点は変換せず、Radialのper-object propertyの宣言と、
+        /// RadialWarpNode.hlslを展開させる恒等のBaseColorノードだけを足します（Fullscreen Graphは
+        /// 必ずBaseColorを持ちます。Alphaを持たないGraphがあるため、Alphaではなく色を使います）。
+        /// 展開されたScene Depth置換が、深度バッファの写像後の深度を物理の深度へ戻します（霧・深度表示など）。
+        /// </summary>
+        private static byte[] InjectRadialFullscreen(
+            string shaderGraphPath,
+            string text,
+            byte[] sourceBytes)
+        {
+            List<JsonObject> objects = ParseObjects(text);
+            if (objects.Count == 0)
+                throw new InvalidDataException(
+                    $"ShaderGraph contains no serializable objects: {shaderGraphPath}");
+            int declaredProperties = CountRadialPropertyDeclarations(objects);
+            if (declaredProperties != 0 && declaredProperties != CURRENT_PROPERTIES.Length)
+            {
+                throw new InvalidDataException(
+                    $"Fullscreen ShaderGraph declares only part of the Radial properties: {shaderGraphPath}");
+            }
+
+            bool hasProperties = declaredProperties == CURRENT_PROPERTIES.Length;
+            bool hasFunction = false;
+            string colorBlockId = FindBlockNodeId(objects, "SurfaceDescription.BaseColor");
+            foreach (JsonObject item in objects)
+            {
+                if (HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.CustomFunctionNode") &&
+                    HasFieldValue(item.json, "m_FunctionName", PRESERVE_FULLSCREEN_COLOR_FUNCTION_NAME))
+                    hasFunction = true;
+            }
+
+            if (string.IsNullOrEmpty(colorBlockId))
+            {
+                throw new InvalidDataException(
+                    $"Fullscreen ShaderGraph has no SurfaceDescription.BaseColor block: {shaderGraphPath}");
+            }
+
+            if (hasFunction && hasProperties)
+            {
+                Debug.Log($"[ShaderGraphInjector] Fullscreen Graph現行schema: {shaderGraphPath}");
+                return sourceBytes;
+            }
+
+            var stableIds = new StableIds(shaderGraphPath);
+            string rootJson = objects[0].json;
+            var newObjects = new List<string>();
+            if (!hasFunction)
+            {
+                int colorSlotNumber = FindFirstSlotNumber(objects, colorBlockId);
+                int sourceCount = CountInputEdges(rootJson, colorBlockId, colorSlotNumber);
+                string sourceNode = null;
+                int sourceSlot = 0;
+                bool hasSource = sourceCount == 1 && TryGetInputSource(
+                    rootJson, colorBlockId, colorSlotNumber, out sourceNode, out sourceSlot);
+                if (sourceCount > 1)
+                {
+                    throw new InvalidDataException(
+                        $"Fullscreen ShaderGraph BaseColor has multiple input edges: {shaderGraphPath}");
+                }
+
+                if (sourceCount == 1)
+                    rootJson = RemoveInputEdges(rootJson, colorBlockId, colorSlotNumber);
+                string functionNode = stableIds.For("fullscreen-function-node");
+                string inputSlot = stableIds.For("fullscreen-function-input-slot");
+                string outputSlot = stableIds.For("fullscreen-function-output-slot");
+                newObjects.Add(BuildVector3InputSlot(inputSlot, 0, "OriginalColor"));
+                newObjects.Add(BuildVector3OutputSlot(outputSlot, 1, "Out"));
+                newObjects.Add(BuildCFNNode(
+                    functionNode,
+                    PRESERVE_FULLSCREEN_COLOR_FUNCTION_NAME,
+                    new[] { inputSlot, outputSlot }));
+                rootJson = InjectIdRefs(rootJson, "\"m_Nodes\"", new[] { functionNode });
+                var edges = new StringBuilder();
+                if (hasSource)
+                    AddEdge(edges, sourceNode, sourceSlot, functionNode, 0);
+                AddEdge(edges, functionNode, 1, colorBlockId, colorSlotNumber);
+                rootJson = InjectEdges(rootJson, edges.ToString());
+            }
+
+            if (!hasProperties)
+            {
+                string[] propertyIds = new Ids(stableIds).propertyIds;
+                for (int i2 = 0; i2 < CURRENT_PROPERTIES.Length; i2++)
+                {
+                    PropertyDefinition property = CURRENT_PROPERTIES[i2];
+                    newObjects.Add(property.IsVector
+                        ? BuildVector4Property(property, propertyIds[i2])
+                        : BuildFloatProperty(property, propertyIds[i2]));
+                }
+                rootJson = InjectIdRefs(rootJson, "\"m_Properties\"", propertyIds);
+                rootJson = InjectIdRefs(rootJson, "\"m_ChildObjectList\"", propertyIds);
+            }
+
+            byte[] result = BuildGraphBytes(rootJson, objects, newObjects);
+            Debug.Log($"[ShaderGraphInjector] Fullscreen深度復元注入完了: {shaderGraphPath}");
             return result;
         }
 

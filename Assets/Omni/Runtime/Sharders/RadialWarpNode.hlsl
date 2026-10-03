@@ -22,6 +22,14 @@
 
 // ShaderGraph は同名Blackboard propertyをUnityPerMaterialへ宣言済みです（Decal Graphも
 // 注入器が宣言します）。RadialInjectの専用CBUFFERを作らず、全Passがその宣言を直接使います。
+// Fullscreen Graph（霧など）は画面全体の三角形を描くので頂点は変換しません。深度バッファの
+// 写像後の深度を物理へ戻すScene Depth置換だけを使います（下のOmniRadialGraphPhysicalSceneDepth）。
+// Shader Graphのfullscreen passのtemplateが必ず定義するmacroで判定します。
+#if defined(FULLSCREEN_SHADERGRAPH)
+    #define OMNI_RADIAL_FULLSCREEN 1
+    #define OMNI_RADIAL_HOOKS_DISABLED
+#endif
+
 #define OMNI_RADIAL_SHADERGRAPH_PROPERTIES 1
 #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
 
@@ -93,6 +101,18 @@ void RadialKeepObjectPosition_half(
     Out = PositionOS;
 }
 
+// Fullscreen Graphへこのincludeを保持させるための意味保存ノードです。色は一切変えず、
+// 展開されたScene Depth置換（OMNI_RADIAL_FULLSCREEN）を有効にすることだけが目的です。
+void RadialPreserveFullscreenColor_float(float3 OriginalColor, out float3 Out)
+{
+    Out = OriginalColor;
+}
+
+void RadialPreserveFullscreenColor_half(half3 OriginalColor, out half3 Out)
+{
+    Out = OriginalColor;
+}
+
 // Decal Graphへこのincludeを保持させるための意味保存ノードです。Alpha値自体は
 // 一切変更せず、Projector passで上のdepth逆変換macroを有効にすることだけが目的です。
 void RadialPreserveDecalAlpha_float(float OriginalAlpha, out float Out)
@@ -143,7 +163,8 @@ static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
 // それ以外でSampleSceneDepthを置き換えると、後から読まれるDeclareDepthTextureの関数定義まで
 // 置換されて二重定義になります（Decal GraphのMesh pass）。
 #if defined(SHADERGRAPH_SAMPLE_SCENE_DEPTH) && defined(REQUIRE_DEPTH_TEXTURE) && \
-    !defined(OMNI_RADIAL_DECAL_PROJECTOR) && !defined(OMNI_RADIAL_HOOKS_DISABLED)
+    !defined(OMNI_RADIAL_DECAL_PROJECTOR) && \
+    (!defined(OMNI_RADIAL_HOOKS_DISABLED) || defined(OMNI_RADIAL_FULLSCREEN))
 float3 OmniRadialGraphPhysicalCameraRelative(float3 mappedCameraRelative)
 {
     float4 state = OmniRadialCameraStateValue();

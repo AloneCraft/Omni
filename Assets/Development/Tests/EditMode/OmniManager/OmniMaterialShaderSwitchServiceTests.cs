@@ -654,7 +654,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void MaterialScanner_ExcludesProvenFullscreenGraph()
+        public void MaterialScanner_ConvertsFullscreenGraph()
         {
             const string graphPath=
                 "Assets/Scenes/Terminal/Shaders/FullscreenTransition_Graph.shadergraph";
@@ -665,10 +665,11 @@ namespace Omni.Editor.Manager.Tests
             MaterialEntry entry=OmniMaterialScanner.Scan(TestRoot)
                 .Find(candidate=>candidate.SourceMaterial==material);
 
+            // Fullscreen Graphも変換します。深度バッファの写像後の深度を物理へ戻す注入が入るため、
+            // 霧など深度から距離を求める効果が標準と一致します（FullscreenGraphDepthRecoveryTests）。
             Assert.That(entry,Is.Not.Null);
-            Assert.That(entry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.Excluded));
-            Assert.That(entry.ExclusionDetail,Does.Contain("Fullscreen"));
-            Assert.That(entry.GenerationOrigin,Is.EqualTo("変換不要・対象外"));
+            Assert.That(entry.IsExcluded,Is.False);
+            Assert.That(entry.ShaderUsage,Is.Not.EqualTo(MaterialShaderUsageKind.Excluded));
         }
 
         [Test]

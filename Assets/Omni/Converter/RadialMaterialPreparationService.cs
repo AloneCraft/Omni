@@ -201,7 +201,8 @@ namespace Omni.Converter
             radialShader=LoadShader(radialShaderPath);
             // 旧い注入規約で生成されたDecal Graph（Radialのper-object propertyを宣言しない等）は
             // そのまま使わず、現行の注入器で作り直す。
-            bool outdatedDecal=radialShader!=null&&IsOutdatedGeneratedDecalGraph(radialShader);
+            bool outdatedDecal=radialShader!=null&&
+                (IsOutdatedGeneratedDecalGraph(radialShader)||IsOutdatedGeneratedFullscreenGraph(radialShader));
             if(regenerateUserShader||radialShader==null||outdatedDecal)
             {
                 if(!allowUserGeneration)
@@ -292,6 +293,38 @@ namespace Omni.Converter
                 exception is UnauthorizedAccessException)
             {
                 reason = $"Cannot validate generated ShaderGraph: {shaderPath}. {exception.Message}";
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 深度復元の注入（Radialのproperty宣言と恒等Alphaノード）が入る前に生成されたFullscreen Graphは、
+        /// そのまま使わず現行の注入器で作り直します（霧などが写像後の深度を物理と取り違える）。
+        /// </summary>
+        private static bool IsOutdatedGeneratedFullscreenGraph(Shader shader)
+        {
+            string shaderPath=AssetDatabase.GetAssetPath(shader);
+            if(!RadialSourceResolver.IsGeneratedPath(shaderPath)||
+                !shaderPath.EndsWith(".shadergraph",StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            try
+            {
+                string fullPath=Path.GetFullPath(shaderPath);
+                if(!File.Exists(fullPath))
+                {
+                    return false;
+                }
+                string text=File.ReadAllText(fullPath);
+                return text.IndexOf("UniversalFullscreenSubTarget",StringComparison.Ordinal)>=0&&
+                    text.IndexOf("RadialPreserveFullscreenColor",StringComparison.Ordinal)<0;
+            }
+            catch(Exception exception) when(
+                exception is ArgumentException||
+                exception is IOException||
+                exception is UnauthorizedAccessException)
+            {
                 return false;
             }
         }
