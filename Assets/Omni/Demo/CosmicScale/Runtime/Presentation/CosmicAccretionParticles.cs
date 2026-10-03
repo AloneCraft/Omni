@@ -44,7 +44,10 @@ namespace Omni.CosmicScale{
 
         private void OnEnable(){
             this.m_Effect=this.GetComponent<VisualEffect>();
-            bool ready=this.m_Effect!=null&&this.m_Effect.visualEffectAsset!=null&&this.m_Effect.HasVector3(ObserverId)&&this.m_Effect.HasTexture(LensTableId);
+            // Web（WebGPU）では VFX Graph の対応が実験段階なので粒子を使わず、光線追跡の体積の円盤のままにします。
+            bool ready=Application.platform!=RuntimePlatform.WebGLPlayer&&SystemInfo.supportsComputeShaders&&
+                this.m_Effect!=null&&this.m_Effect.visualEffectAsset!=null&&this.m_Effect.HasVector3(ObserverId)&&this.m_Effect.HasTexture(LensTableId);
+            if(!ready&&this.m_Effect!=null){this.m_Effect.enabled=false;}
             if(this.m_Index>=0&&this.m_Index<s_Available.Length){s_Available[this.m_Index]=ready;}
             if(!ready){return;}
             this.m_Effect.SetTexture(LensTableId,CosmicLensTable.Texture);

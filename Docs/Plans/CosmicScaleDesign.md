@@ -91,4 +91,5 @@ Cosmic Scale は、月から観測可能な宇宙まで、カメラがほぼ真�
 - 体積の前後は renderQueue の固定なので、入れ子以外で体積どうしが画面上で重なると順序が正しくない場合がある。
 - 体積（特に HII 領域）は画面を大きく覆うと 1 フレーム 30 ms 近くかかることがある（解像度を下げた描画などの最適化は未実施）。
 - 画像のガイドから作った星雲は、主役の位置から大きく外れた斜めの視線（隣の段の主役のとき画面の端に入る場合など）では、奥行き方向の筋が見える。
-- 未実施: WebGPU の Player（ビルダーは Windows だけ）、配布物のクリーン import。
+- WebGPU の Player は `CosmicScalePlayerBuilder.BuildWebGpu`（自動化 `build-webgpu`、WebGL がビルド対象の隔離 Editor で実行。WebGPU 単独、Brotli、品質は Mobile High だけ、200MB 未満を確認）。Web では VFX Graph の対応が実験段階なので降着円盤の粒子は使わず、体積の円盤だけで描く。3次元密度の atlas は解像度を半分にする。
+- 未実施: WebGPU の Player のビルドと受入、配布物のクリーン import、新しい描画（3次元密度・VFX・ワイプ）を入れた後の Windows Player の性能の再計測（どれも共有 Editor のほかに Unity を起動する必要があり、Editor は全体で1つまでの取り決めのため、共有 Editor が閉じているときに行う）。

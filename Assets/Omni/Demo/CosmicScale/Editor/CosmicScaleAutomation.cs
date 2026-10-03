@@ -76,6 +76,7 @@ namespace Omni.CosmicScale.Editor{
         internal static string Execute(string text){
             if(text=="build"){return CosmicScaleSceneBuilder.Build();}
             if(text=="build-windows"){return CosmicScalePlayerBuilder.BuildWindows();}
+            if(text=="build-webgpu"){return CosmicScalePlayerBuilder.BuildWebGpu();}
             if(text=="status"){return Status();}
             if(text=="open"){OpenSceneSingle();return "opened "+CosmicScaleSceneBuilder.ScenePath;}
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}

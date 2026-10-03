@@ -17,10 +17,11 @@ using UnityEngine.SceneManagement;
 
 namespace Omni.CosmicScale.Editor{
     /// <summary>
-    /// CosmicScale の Windows（D3D12 単独）の Player を作ります。SolarSystemPlayerBuilder と同じ手順です（デモどうしはコードを共有しないため複製）:
+    /// CosmicScale の Windows（D3D12 単独）と WebGPU（単独）の Player を作ります。SolarSystemPlayerBuilder と同じ手順です（デモどうしはコードを共有しないため複製）:
     /// 描画 API と品質をビルドの間だけ変えて戻す、BRG sidecar の照合、Scene で使わないシェーダーの間引き、SSAO の shader cache の同期。
-    /// 隔離した検証用 Editor（Windows がビルド対象）の自動化コマンド build-windows から呼びます。出力は Build/CosmicScale/Windows/CosmicScale.exe、内訳は build-report.json。
-    /// 受入は出力した exe を -cosmic-acceptance で起動します（CosmicScalePlayerAcceptance）。WebGPU 版のビルドは未実装です。
+    /// 隔離した検証用 Editor の自動化コマンド build-windows（Windows がビルド対象）、build-webgpu（WebGL がビルド対象）から呼びます。
+    /// 出力は Build/CosmicScale/Windows/CosmicScale.exe と Build/CosmicScale/WebGPU、内訳は build-report.json。WebGPU 版は 200MB 未満にします。
+    /// 受入は出力した exe を -cosmic-acceptance で起動します（CosmicScalePlayerAcceptance）。
     /// </summary>
     public static class CosmicScalePlayerBuilder{
         private const string LogPrefix="[CosmicScaleビルド] ";
@@ -29,8 +30,45 @@ namespace Omni.CosmicScale.Editor{
         internal static string WindowsOutputOverride{get;set;}
         /// <summary>Windows 版の品質（PC High、Forward+）。他の品質の URP 資産のシェーダーの組み合わせを入れないため、ビルドの間だけこの段だけにします。</summary>
         public const string WindowsQualityLevel="PC High";
+        public const string WebGpuOutput="Build/CosmicScale/WebGPU";
+        public const long WebGpuSizeLimitBytes=200L*1024*1024;
+        /// <summary>WebGPU 版の品質（Forward+ の Mobile High）。WebGL の対象には品質レベルが全部入り、URP はその和でシェーダーの組み合わせを残すため、ビルドの間だけこの段だけにします。</summary>
+        public const string WebGpuQualityLevel="Mobile High";
 
         public static void BuildWindowsCommandLine(){Run(BuildWindows);}
+        public static void BuildWebGpuCommandLine(){Run(BuildWebGpu);}
+
+        /// <summary>WebGPU 単独、Brotli 圧縮、最大メモリ 4GB でビルドし、設定は元に戻します。Web 版は英語だけ（フォントを同梱しない、CosmicFonts）。</summary>
+        public static string BuildWebGpu(){
+            if(EditorUserBuildSettings.activeBuildTarget!=BuildTarget.WebGL){
+                throw new InvalidOperationException("ビルド対象が WebGL ではありません（現在: "+EditorUserBuildSettings.activeBuildTarget+"）。-buildTarget WebGL で起動してください。");
+            }
+            bool automatic=PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.WebGL);
+            GraphicsDeviceType[] apis=PlayerSettings.GetGraphicsAPIs(BuildTarget.WebGL);
+            WebGLCompressionFormat compression=PlayerSettings.WebGL.compressionFormat;
+            bool fallback=PlayerSettings.WebGL.decompressionFallback;
+            int maximumMemory=PlayerSettings.WebGL.maximumMemorySize;
+            try{
+                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,false);
+                PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,new[]{GraphicsDeviceType.WebGPU});
+                GraphicsDeviceType[] applied=PlayerSettings.GetGraphicsAPIs(BuildTarget.WebGL);
+                if(PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.WebGL)||applied.Length!=1||applied[0]!=GraphicsDeviceType.WebGPU){
+                    throw new InvalidOperationException("WebGPU 単独の設定を適用できませんでした。");
+                }
+                PlayerSettings.WebGL.compressionFormat=WebGLCompressionFormat.Brotli;
+                PlayerSettings.WebGL.decompressionFallback=true;
+                PlayerSettings.WebGL.maximumMemorySize=4096;
+                Action restore=RestrictQuality("WebGL",WebGpuQualityLevel);
+                try{return Build(WebGpuOutput,WebGpuOutput,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);}
+                finally{restore();}
+            }finally{
+                PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,apis);
+                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,automatic);
+                PlayerSettings.WebGL.compressionFormat=compression;
+                PlayerSettings.WebGL.decompressionFallback=fallback;
+                PlayerSettings.WebGL.maximumMemorySize=maximumMemory;
+            }
+        }
 
         private static void Run(Func<string> build){
             try{Debug.Log(LogPrefix+build());EditorApplication.Exit(0);}
